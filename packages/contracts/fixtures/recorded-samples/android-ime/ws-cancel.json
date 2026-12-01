@@ -1,0 +1,9 @@
+{
+  "client": "android-ime",
+  "channel": "/ws/speech/runs/:runId",
+  "direction": "upstream",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:81,125",
+  "message": {
+    "type": "cancel"
+  }
+}

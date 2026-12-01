@@ -1,0 +1,4 @@
+# Local personal account coverage: replacement of bundle id prefix, development team, and entitlements.
+# The purpose of this is to ensure that these changes never appear in the workspace diff.
+Config/Local.xcconfig
+PressayMobile/PressayMobile.local.entitlements

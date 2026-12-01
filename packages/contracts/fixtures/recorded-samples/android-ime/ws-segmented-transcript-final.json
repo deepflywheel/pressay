@@ -1,0 +1,14 @@
+{
+  "client": "android-ime",
+  "channel": "/ws/speech/runs/:runId",
+  "direction": "upstream",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:122-131",
+  "note": "Android JVM 回放转录序列化函数，保留分段静音切分所用的起止时间。",
+  "message": {
+    "type": "transcript_final",
+    "text": "请明天交付",
+    "language": "zh",
+    "startMs": 510,
+    "endMs": 1020
+  }
+}

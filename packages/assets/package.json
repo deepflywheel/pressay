@@ -1,0 +1,11 @@
+{
+  "name": "@pressay/assets",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify": "node verify.mjs"
+  },
+  "devDependencies": {
+    "sharp": "0.35.3"
+  }
+}

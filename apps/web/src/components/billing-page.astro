@@ -1,0 +1,33 @@
+---
+import Base from '../layouts/base.astro';
+import Brand from './brand.astro';
+import BillingPage, { type BillingPageMode } from '../react/billing';
+import { BILLING_COPY } from '../content/billing';
+import { pick } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+interface Props {
+  locale: SiteLocale;
+  mode: BillingPageMode;
+}
+const { locale, mode } = Astro.props;
+const copy = Object.fromEntries(
+  Object.entries(BILLING_COPY).map(([key, value]) => [key, pick(locale, value)]),
+) as { [K in keyof typeof BILLING_COPY]: string };
+const title =
+  mode === 'subscribe' ? copy.subscribe : mode === 'return' ? copy.returnTitle : copy.billing;
+---
+
+<Base
+  title={`${title} — Pressay`}
+  description={title}
+  locale={locale}
+  noIndex
+  hideHeaderCta
+  hideFooter
+>
+  <section class="section py-12 md:py-20">
+    <BillingPage client:load locale={locale} copy={copy} mode={mode}
+      ><Brand size={48} class="text-accent"
+    /></BillingPage>
+  </section>
+</Base>

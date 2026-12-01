@@ -1,0 +1,13 @@
+{
+  "signal": "session-expired",
+  "recordedFrom": "apps/server/src/platform/http/authenticate.ts",
+  "note": "服务端对失效 Bearer 的统一响应。这是认证面唯一必须自首个公开发行版起冻结的 wire 事实：已发布客户端只认它回到登录界面。三端各取它的不同部分——Android 按 status 短路，iOS 按 body.code 派生行动，服务端门禁两者都对账——所以样本必须同时钉住 status、字段集合与 code。",
+  "status": 401,
+  "bodyFields": ["code", "message"],
+  "frozen": {
+    "code": "unauthorized"
+  },
+  "action": "reauth",
+  "diagnosticOnly": ["message"],
+  "diagnosticNote": "`message` 是服务端诊断文案，不属冻结面：客户端只按 `code` 派生的行动分支，任何一端对它取值断言都会把诊断文案变成兼容承诺。"
+}

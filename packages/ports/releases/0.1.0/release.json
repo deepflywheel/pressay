@@ -1,0 +1,19 @@
+{
+  "name": "@deepflywheel/ports",
+  "version": "0.1.0",
+  "sourceCommit": "bfc870d97ff4222f5489a08e7b59d1b06c776058",
+  "sourceSha256": "1fc8c182842f40931a016fa02b868aae0a76e4e73d0dc8b5074c52245f0d0e6a",
+  "sha256": "155cfa1b756a78758245032003477144223c2e4366d992e55efc292b6d0eea9c",
+  "bundled": {},
+  "verification": {
+    "install": true,
+    "esm": true,
+    "cjs": true,
+    "types": true,
+    "entries": [
+      "@deepflywheel/ports",
+      "@deepflywheel/ports/canonical"
+    ],
+    "logSha256": "dcf95c2067cf4b75906046f1807cc6449556a840c5ad0b203f37f359f581f430"
+  }
+}

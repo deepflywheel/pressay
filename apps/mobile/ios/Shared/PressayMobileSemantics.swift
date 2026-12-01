@@ -1,0 +1,376 @@
+import Foundation
+
+/** The asynchronous result is only visible to the host level that initiated it. */
+enum PressayHostSessionPolicy {
+  static func accepts(expectedGeneration: Int, currentGeneration: Int, visible: Bool) -> Bool {
+    visible && expectedGeneration == currentGeneration
+  }
+}
+
+/** Quota target bound to the run lifecycle; the complete recording cannot be truncated by a short TTL starting from T_press. */
+enum PressayQuotaNoticeTargetPolicy {
+  static let terminalEnhancementSeconds: TimeInterval = 45
+
+  static func expiresAt(runActive: Bool, terminalAt: Date) -> Date? {
+    runActive ? nil : terminalAt.addingTimeInterval(terminalEnhancementSeconds)
+  }
+}
+
+/** The notice may arrive before the result poll; the active runs of the same visible host are only delayed, not lost in the mailbox. */
+struct PressayQuotaNoticeDeferralGate {
+  enum ReceiveDecision: Equatable { case drop, deferUntilTerminal, presentNow }
+
+  private var pending: (requestId: String, generation: Int)?
+
+  mutating func receive(
+    requestId: String,
+    activeRequestId: String?,
+    generation: Int,
+    validEnvelope: Bool
+  ) -> ReceiveDecision {
+    guard validEnvelope else { return .drop }
+    guard let activeRequestId else {
+      pending = nil
+      return .presentNow
+    }
+    guard activeRequestId == requestId else { return .drop }
+    pending = (requestId, generation)
+    return .deferUntilTerminal
+  }
+
+  /** Match final state only once; no repeated display after a second reset. */
+  mutating func consumeAfterTerminal(requestId: String, generation: Int) -> Bool {
+    guard pending?.requestId == requestId, pending?.generation == generation else { return false }
+    pending = nil
+    return true
+  }
+
+  mutating func reset() { pending = nil }
+}
+
+/**
+ * Resident keyboard process cannot detect host app switching account: each convergence point
+ * (Before appearance, before writing, before receiving the ticket, before the main text is released) Currently reading the memory status of the owner `auth.json`
+ * During temporary storage, the owner comparison is performed. If it does not match, the entire account-level memory state is cleared. `nil` (not logged in) is also a valid value.
+ * Login, logout, and account switching follow the same criteria, with no exceptions for either side.
+ */
+enum PressayAccountOwnerPolicy {
+  /// The result remains the original account, even if a historical write that triggers a change of binding occurs.
+  static func ownsResult(resultOwnerId: String?, stashedOwnerId: String?, currentOwnerId: String?) -> Bool {
+    guard let resultOwnerId else { return false }
+    return resultOwnerId == stashedOwnerId && resultOwnerId == currentOwnerId
+  }
+
+  static func requiresRebind(stashedOwnerId: String?, currentOwnerId: String?) -> Bool {
+    stashedOwnerId != currentOwnerId
+  }
+}
+
+/**
+ * Preferable snapshot is also the account-level memory state:
+ * If the owner at the merge point remains unchanged, the temporary snapshot will be retained; if the owner changes, the entire process will be invalidated, and only the new owner's current state will be used.
+ * `account.json` Reconstruction. The current read is missing (unlogged, file corrupted), resulting in an empty snapshot—downstream is treated as "unknown":
+ * historyRetention: Does not compress the data for the specified retention period, and never reverts to the previous owner's values.
+ */
+enum PressayPreferencesSnapshotPolicy {
+  static func snapshotAtRendezvous(
+    stashedOwnerId: String?,
+    currentOwnerId: String?,
+    stashedSnapshot: [String: Any],
+    freshlyLoadedForCurrentOwner: () -> [String: Any]
+  ) -> [String: Any] {
+    guard PressayAccountOwnerPolicy.requiresRebind(
+      stashedOwnerId: stashedOwnerId,
+      currentOwnerId: currentOwnerId
+    ) else { return stashedSnapshot }
+    return freshlyLoadedForCurrentOwner()
+  }
+}
+
+/**
+ * Owner determination for quota receipt acknowledgment: The acknowledgment is only used for "temporary display during presentation" when it is stored in the database.
+ * "Owner", and compare it with the current owner at the moment of saving; if not equal (switching accounts, logging out), then discard the entire ack.
+ * Remove the banner—the "read" status of the old account cannot be transferred to the new account's scope. `device.json`
+ */
+enum PressayQuotaNoticeAckPolicy {
+  static func allowsAck(shownOwnerId: String?, currentOwnerId: String?) -> Bool {
+    guard let shownOwnerId, let currentOwnerId else { return false }
+    return shownOwnerId == currentOwnerId
+  }
+}
+
+/**
+ * Decision on whether to write back patterns and instructions.
+ *
+ * Living in Shared instead of controller allows it to be overridden by XCTest: a single misreading of the electoral district will suffice.
+ * When the instructions are written into the host, when written back, a single comparison less than once will rewrite the user's current focus.
+ */
+enum PressayCommandModePolicy {
+  /** Two press entries for the voice interface: the microphone capsule and the「Help Me Write」key. */
+  enum Entry: Equatable {
+    case microphone
+    case commandKey
+  }
+
+  enum Mode: Equatable {
+    case dictation
+    /** Translation target is set at `T_confirm`: It will not be obtained when pressed, but is read back from `commit.json` only during recovery. */
+    case translation(language: String)
+    /** Instruction material may be missing: No selection generated as required, selection modified or written based on it. */
+    case command(selection: String?)
+  }
+
+  /**
+   * `T_press`: The mode is determined by the entrance; the presence or absence of a selection does not change the mode. The capsule always contains the spoken candidate, and no selection is read at any time.
+   * The "Help Me Write" key is always a command. The selection is read only once at this moment—if the input context is secure, it is not read; if it is not readable or empty, there is no material.
+   * `readSelection` Called at most once—no screen reading, no synthesis or replication, no guessing.
+   */
+  static func modeAtPress(entry: Entry, secureInput: Bool, readSelection: () -> String?) -> Mode {
+    guard entry == .commandKey else { return .dictation }
+    guard !secureInput, let selection = readSelection(), !selection.isEmpty else { return .command(selection: nil) }
+    return .command(selection: selection)
+  }
+
+  /**
+   * Pattern restoration after keyboard reconstruction: `request.mode == "command"` is the instruction (`selection` can be omitted);
+   * Otherwise, refer to `commit.json.outputLanguage`. If it exists, I will translate it; if not, I will give a oral explanation.
+   */
+  static func restoredMode(request: [String: Any]?, commit: [String: Any]?) -> Mode {
+    if request?["mode"] as? String == "command" {
+      return .command(selection: (request?["selection"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+    }
+    if let language = commit?["outputLanguage"] as? String, !language.isEmpty {
+      return .translation(language: language)
+    }
+    return .dictation
+  }
+
+  /**
+   * Identity confirmation before writing back the command: The initiating application and input document recorded upon pressing must be consistent with the current state.
+   * After the system reconstruction, this record is no longer available. To jump to the host app for recording and then return, it will need to be recreated. Upon returning, the document identifier will have changed.
+   * Host identity cannot be read (verified on real device), and no comparison can be made. At this point, no direct downgrade is performed; it is left to the constituency for verification.
+   */
+  static func originConfirmed(
+    recorded: (app: String, document: UUID)?,
+    currentApp: String?,
+    currentDocument: UUID?,
+    rebuilt: Bool
+  ) -> Bool {
+    if let recorded { return recorded.app == currentApp && recorded.document == currentDocument }
+    return rebuilt
+  }
+
+  /** Intention of delivering writing instructions. */
+  enum Delivery: Equatable {
+    case replace
+    case insert
+  }
+
+  /// The receipt for writing must clearly state the delivery intent. If there are no materials available, it can only be inserted.
+  static func delivery(metadata: String?, frozenSelection: String?) -> Delivery? {
+    switch metadata {
+    case "replace": return frozenSelection?.isEmpty == false ? .replace : nil
+    case "insert": return .insert
+    default: return nil
+    }
+  }
+
+  enum WriteBack: Equatable {
+    case replace
+    case insert
+    case landInHistory
+  }
+
+  /// Read through again before writing back: Only replace if it's exactly the same as the frozen value. If it's different, disappeared, unreadable, or the keyboard is not present, it will be marked as historical and will not be rewritten.
+  static func writeBack(frozenSelection: String, currentSelection: String?, keyboardPresent: Bool) -> WriteBack {
+    keyboardPresent && currentSelection?.utf16.elementsEqual(frozenSelection.utf16) == true ? .replace : .landInHistory
+  }
+
+  /**
+   * Write-back decision for command results:
+   * replace replaces only when the frozen selection is not empty and matches the current selection word for word; insert only when there is no selection when the button is pressed, and there is still no selection at this moment.
+   * Insert the cursor position; the rest will be discarded, never overwriting the material or other selections.
+   */
+  static func writeBack(
+    delivery: Delivery,
+    frozenSelection: String?,
+    currentSelection: String?,
+    keyboardPresent: Bool
+  ) -> WriteBack {
+    let frozen = frozenSelection ?? ""
+    switch delivery {
+    case .replace:
+      guard !frozen.isEmpty else { return .landInHistory }
+      return writeBack(frozenSelection: frozen, currentSelection: currentSelection, keyboardPresent: keyboardPresent)
+    case .insert:
+      return keyboardPresent && frozen.isEmpty && (currentSelection ?? "").isEmpty ? .insert : .landInHistory
+    }
+  }
+
+  /// Empty result means "instruction did not take effect"; if you require a replacement that is not word-for-word identical to the original, please return the original without changes. Please rephrase the request.
+  static func resultTakesEffect(result: String, selection: String?, delivery: Delivery) -> Bool {
+    guard !result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+    return delivery == .insert || selection?.utf16.elementsEqual(result.utf16) != true
+  }
+
+  /// Pattern of historical lines: The command record includes a frozen selection. If the selection cannot be read or there is no selection when pressed, it is set to nil (only details are lost).
+  enum HistoryMode: Equatable {
+    case dictation
+    case translation
+    case command(selection: String?)
+  }
+
+  /**
+   * Historical lines with `mode`, optional `inputMode` and optional `command` (storage historical lines): New records must be written in this mode.
+   * The `mode` for "run" is still oral, write it as `inputMode: translation` instead;
+   * Instructions are recorded only when the frozen selection and oral instructions are both provided—if either is missing, the details are not recorded, but the result is still valid.
+   * Instructions are transmitted by the host app along with the `result.json` metadata, and only affect the local history; they do not affect the host.
+   */
+  static func historyFields(_ mode: HistoryMode, instruction: String?) -> [String: Any] {
+    switch mode {
+    case .dictation:
+      return ["mode": "dictation"]
+    case .translation:
+      return ["mode": "dictation", "inputMode": "translation"]
+    case .command(let selection):
+      guard let selection, !selection.isEmpty, let instruction, !instruction.isEmpty else { return ["mode": "command"] }
+      return ["mode": "command", "command": ["original": selection, "instruction": instruction]]
+    }
+  }
+}
+
+/**
+ * Translation mode keyboard-side determination.
+ * List preferences for accounts, keyboard in read-only mode; the selected target must still be in the list.
+ */
+enum PressayTranslationPolicy {
+  static let maximumTargets = 3
+
+  /**
+   * Model's `translationLanguages`: Fixed order of accounts, up to 3 items;
+   * Unable to read account preferences, not logged in (preferences empty), or empty when security input is entered. Bad entries are discarded, and duplicates are retained only for the first occurrence.
+   */
+  static func languages(preferences: [String: Any], secureInput: Bool) -> [String] {
+    guard !secureInput, let raw = preferences["translationLanguages"] as? [Any] else { return [] }
+    var seen = Set<String>()
+    var languages: [String] = []
+    for case let code as String in raw where !code.isEmpty && seen.insert(code).inserted {
+      languages.append(code)
+      if languages.count == maximumTargets { break }
+    }
+    return languages
+  }
+
+  /// Verification: If the target is not in the current account list, it will be treated as a cancellation.
+  static func accepts(language: String, in languages: [String]) -> Bool {
+    !language.isEmpty && languages.contains(language)
+  }
+
+  /// The translation results for `raw_recovery` are not automatically generated by the system. They are stored in a history and a confirmation message is provided for explicit restoration. The quality of the translation for the rest of the text is provided as described in the oral delivery.
+  static func writesHost(quality: String?) -> Bool {
+    quality != "raw_recovery"
+  }
+}
+
+/**
+ * live.json and result share the same cancellation gate: after the final state (result) or cancellation/abandonment marker is set.
+ * Do not save the text again—otherwise, the remaining live.json file when the host app is killed will be filled with the text.
+ * Cleaning cycle.
+ */
+enum PressayKeyboardLiveWritePolicy {
+  static func allowsWrite(resultExists: Bool, cancelExists: Bool, abortExists: Bool) -> Bool {
+    !resultExists && !cancelExists && !abortExists
+  }
+}
+
+/** Secure transition: Write "cancel" first. The final state boundary of the host app determines whether the main text is allowed to be saved. */
+enum PressayKeyboardRunCompletionPolicy {
+  enum Decision: Equatable { case writeResult, discardCancelled }
+
+  static func decision(cancelMarkerExists: Bool) -> Decision {
+    cancelMarkerExists ? .discardCancelled : .writeResult
+  }
+
+  /**
+   * Can the delivered marks be cleared after finishing the process? The result indicates that the run exits the “in progress” state of the host app immediately.
+   * Cancel writing the result on the tombstone; leave the directory for cleaning. It will still be enumerated by the per-second control timer. The marker is cleared, and it will be re-released once per second (verified on real device).
+   */
+  static func clearsEmittedControls(_ decision: Decision) -> Bool {
+    decision == .writeResult
+  }
+}
+
+/**
+ * Is the result, which is read as empty from the keyboard, an empty final state or a failure: No action taken, ended without confirmation.
+ * The termination of the system is not a failure. The host app writes "no error" as a JSON null, and when read back, it is an NSNull instead of nil. Only strings are considered errors.
+ * Using nil as the condition will cause the "voice input failed" message to be displayed for all empty final states.
+ */
+enum PressayKeyboardRunResultPolicy {
+  static func isEmptyTerminal(text: Any?, error: Any?) -> Bool {
+    (text as? String)?.isEmpty == true && !(error is String)
+  }
+}
+
+/**
+ * Should the keyboard continue to function after the point is ended in the host app? Any progress made by the host app after stopping should indicate that it has received the stop command—either in preparation or as a result of success or failure.
+ * Empty final state: idle. The silent run concludes with an idle state; if it is missed, the empty result will still lead the user away from the host (verified with real devices).
+ */
+enum PressayKeyboardStopWakePolicy {
+  static func mainAppAcknowledgedStop(lastPhase: PressayRunPhase?) -> Bool {
+    guard let lastPhase else { return false }
+    switch lastPhase {
+    case .refining, .succeeded, .failed, .idle: return true
+    case .preparing, .sustained: return false
+    }
+  }
+}
+
+/**
+ * The host app sends the recorded judgment to JS: Only sent once in the same process, and if there is already a result, no further sending.
+ * A run with a cancel/abort flag only allows one cancellation attempt; further recordings are not allowed. No result is written for the cancellation actions.
+ * This type of run remains ongoing in the eyes of the host app, and the replenishment process is repeatedly restarted by the control timer every second, never ending.
+ */
+enum PressayKeyboardStartEmissionPolicy {
+  static func mayEmitStart(alreadyEmitted: Bool, completed: Bool, tombstoned: Bool) -> Bool {
+    !alreadyEmitted && !completed && !tombstoned
+  }
+}
+
+/** JS timer is only at the experience level; the native audio capture boundary uses the same upper limit to independently halt at monotonic clocks. */
+enum PressayCaptureHardStopPolicy {
+  static func remainingSeconds(elapsedSinceConfirm: TimeInterval, maximum: TimeInterval) -> TimeInterval {
+    max(0, maximum - max(0, elapsedSinceConfirm))
+  }
+}
+
+/** The iOS proxy only provides accessible segments; this only limits the local retention quantity and does not move the cursor to retrieve additional content. */
+enum PressayDictationContext {
+  static func input(before: String?, after: String?, selected: String?) -> [String: String] {
+    func clipped(_ text: String, _ limit: Int, suffix: Bool = false) -> String {
+      let units = Array(text.utf16)
+      guard units.count > limit else { return text }
+      var start = suffix ? units.count - limit : 0
+      var end = suffix ? units.count : limit
+      if start > 0 && (0xDC00 ... 0xDFFF).contains(units[start]) { start += 1 }
+      if end > 0 && (0xD800 ... 0xDBFF).contains(units[end - 1]) { end -= 1 }
+      return String(decoding: units[start ..< end], as: UTF16.self)
+    }
+    var result: [String: String] = [:]
+    result["before"] = before.map { clipped($0, 1000, suffix: true) }
+    result["after"] = after.map { clipped($0, 1000) }
+    result["selected"] = selected.map { clipped($0, 30000) }
+    return result
+  }
+
+  /**
+   * Historical line `context`: This is the version handed over to the model at the time of initiating the oral narration, and is preserved as it was.
+   * Do not write instructions when no content has been obtained (empty or missing).
+   */
+  static func historyContext(_ context: [String: Any]?, mode: PressayCommandModePolicy.HistoryMode) -> [String: Any]? {
+    if case .command = mode { return nil }
+    guard let context else { return nil }
+    var texts = [context["appId"] as? String ?? ""]
+    if let input = context["input"] as? [String: Any] { texts += input.values.map { $0 as? String ?? "" } }
+    return texts.contains { !$0.isEmpty } ? context : nil
+  }
+}

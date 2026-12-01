@@ -1,0 +1,38 @@
+.sidebar-quota__summary {
+  display: grid;
+  grid-template-rows: minmax(0, 0fr);
+}
+
+.sidebar-quota__description {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.sidebar-quota:is(:hover, :focus-within) .sidebar-quota__summary {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.sidebar-quota:is(:hover, :focus-within) .sidebar-quota__description {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-quota__summary {
+    transition: grid-template-rows 200ms ease-in-out;
+  }
+
+  .sidebar-quota__description {
+    transition:
+      opacity 200ms ease-in-out,
+      visibility 0s 200ms;
+  }
+
+  .sidebar-quota:is(:hover, :focus-within) .sidebar-quota__description {
+    transition:
+      opacity 200ms ease-in-out,
+      visibility 0s;
+  }
+}

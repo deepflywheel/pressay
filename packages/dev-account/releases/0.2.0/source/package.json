@@ -1,0 +1,43 @@
+{
+  "name": "@deepflywheel/dev-account",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "exports": {
+    ".": {
+      "deepflywheel-source": "./src/index.ts",
+      "types": "./dist/cjs/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js",
+      "default": "./dist/esm/index.js"
+    }
+  },
+  "scripts": {
+    "build": "pnpm run build:library",
+    "test": "pnpm run build && pnpm run test:source",
+    "typecheck": "node tools/tasks.mjs typecheck:source",
+    "verify": "pnpm run build:library && pnpm run verify:prepared",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "build:library": "node tools/tasks.mjs build:source",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit",
+    "test:source": "node --test tests/*.test.mjs",
+    "verify:prepared": "pnpm run typecheck -- --prepared && pnpm run test:source",
+    "build:source": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json && tsc -p tsconfig.esm.json && node tools/write-esm-package.mjs dist/cjs commonjs && node tools/write-esm-package.mjs dist/esm module",
+    "release": "node tools/release/cli.mjs publish",
+    "release:version": "node tools/release/cli.mjs version"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "turbo": "2.10.8",
+    "semver": "7.8.5"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "packageManager": "pnpm@11.7.0+sha512.19cc852c120c7125760f2443ee6be0ca5b40f9f50598de1a09a1f177503e010e57c23c77646e01e761de59bf874fb22a3398c33ab9691fc13eb946b6f0f4d620"
+}

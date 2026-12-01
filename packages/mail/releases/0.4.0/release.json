@@ -1,0 +1,18 @@
+{
+  "name": "@deepflywheel/mail",
+  "version": "0.4.0",
+  "sourceCommit": "f3192f04e20b9446972be1e20f40f9259df873b0",
+  "sourceSha256": "d9fba6742389c0135f288a62ec2a538bbf168c996017a82b2abb408cf86da9a5",
+  "sha256": "860b5335643ce06258ec2de88c183bbab2a8e2386964172faf589cf1176cefd7",
+  "bundled": {},
+  "verification": {
+    "install": true,
+    "esm": true,
+    "cjs": true,
+    "types": true,
+    "entries": [
+      "@deepflywheel/mail"
+    ],
+    "logSha256": "680f3ba55e0616c34c3bf2b775328922b4f8ea65b454ea55543064781ec41e4c"
+  }
+}

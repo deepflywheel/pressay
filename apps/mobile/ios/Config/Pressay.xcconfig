@@ -1,0 +1,24 @@
+DF_BUNDLE_PREFIX = com.deepflywheel.pressay
+DF_APP_GROUP = group.$(DF_BUNDLE_PREFIX).shared
+
+// Entitlements should be replaced as a whole file instead of modifying values: This capability must be available for accounts.
+// Side activation, personal account cannot be signed in. You can only replace the entire account—changing the value does not work for a key that cannot be signed in.
+DF_ENTITLEMENTS_MAIN = PressayMobile/PressayMobile.entitlements
+DF_ENTITLEMENTS_KEYBOARD = PressayKeyboard/PressayKeyboard.entitlements
+
+// Release uses manual signing. Debug uses automatic signing.
+// `[config=...]` is a build configuration condition for xcconfig, which is more specific and effective than unconditional assignment.
+DF_CODE_SIGN_STYLE = Manual
+DF_CODE_SIGN_STYLE[config=Debug] = Automatic
+DF_CODE_SIGN_IDENTITY = Apple Distribution
+DF_CODE_SIGN_IDENTITY[config=Debug] = Apple Development
+
+DF_MOBILE_ARTIFACTS = $(SRCROOT)/../../../artifacts/mobile
+
+// The compilation cache is only for the current product workspace and does not use user-level shared state.
+COMPILATION_CACHE_CAS_PATH = $(SRCROOT)/../node_modules/.cache/xcode/cas
+CLANG_MODULE_CACHE_PATH = $(SRCROOT)/../node_modules/.cache/xcode/modules
+
+// Personal local override. `?` indicates a silent skip when the file is missing, so CI and new cloning do not require any preparation.
+// Must be placed last: the value obtained from xcconfig is used to win.
+#include? "Local.xcconfig"

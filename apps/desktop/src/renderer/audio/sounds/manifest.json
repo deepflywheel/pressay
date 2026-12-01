@@ -1,0 +1,23 @@
+{
+  "family": "Pressay sonic feedback v11",
+  "provenance": "Deterministically synthesized from mathematical oscillators; no external samples or generated-audio models. All three files are reproduced by scripts/synthesize-feedback-sounds.mjs.",
+  "format": {
+    "sampleRateHz": 48000,
+    "channels": 2,
+    "bitDepth": 16
+  },
+  "sounds": {
+    "ready-to-speak.wav": {
+      "durationMs": 180,
+      "sha256": "eea59e9984639eea8b5d4ec8a7d74ae7773f9a882b8c9263714c5ba8dcac6fda"
+    },
+    "refinement-complete.wav": {
+      "durationMs": 220,
+      "sha256": "4ccee21afc8e62d79ef71f28fb120db9e6bd11d09691589401c98783b8295272"
+    },
+    "attention-required.wav": {
+      "durationMs": 470,
+      "sha256": "6adb957e20979c302cccfb182e29d86784c8711d4baf5bd885178912560323b2"
+    }
+  }
+}

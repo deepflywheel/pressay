@@ -1,0 +1,54 @@
+# Simplified Pinyin Full Key.
+#
+# All written by myself, without copying any upstream or competitor's proposal documents, key binding, or punctuation tables.
+#
+# Component table deliberately short:
+#   - script_translator: Groups sentences by syllables. It is responsible for displaying entire sentences, individual words, and continuing the grouping of partially selected text.
+#     table_translator only directly queries the code table and cannot generate sentences. This is a fundamental flaw in the initial version introduced in 2026-08.
+#   - No punctuation marks —— Punctuation is output by the key's own layer when pressed long, and does not enter the engine;
+#   - No key_binder —— Page navigation and word selection are handled by the client via API calls based on indexes, not relying on the engine's button binding.
+#   - No lua/script components —— ime does not enable script plugins, so the extension does not rely on librime-lua.
+schema:
+  schema_id: zh_hans_pinyin
+  name: 简体拼音
+  version: '2'
+
+switches:
+  - name: ascii_mode
+    reset: 0
+
+engine:
+  processors:
+    - ascii_composer
+    - speller
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - abc_segmentor
+    - fallback_segmentor
+  translators:
+    - script_translator
+  filters:
+    - uniquifier
+
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+  # Separators: spaces and apostrophes. Multi-syllable codes in the dictionary are separated by spaces, and users can explicitly break the silent syllables using apostrophes.
+  delimiter: " '"
+  # Abbreviation: You can use only the first letter of each syllable, while zh/ch/sh can be abbreviated to just two letters (bjdx, zhg, w).
+  algebra:
+    - abbrev/^([zcs]h).+$/$1/
+    - abbrev/^([a-z]).+$/$1/
+
+translator:
+  dictionary: zh_hans_pinyin
+  # Even if it's only half-written, words still need to be generated: in voice products, the keyboard is a supplementary tool that only provides candidate options when the user completes a complete syllable. This is too late.
+  enable_completion: true
+  enable_sentence: true
+  # User word frequency is not enabled currently: It must be implemented with account isolation, command clearing, and ensuring that security inputs are not written.
+  enable_user_dict: false
+
+menu:
+  page_size: 12

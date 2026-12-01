@@ -1,0 +1,10 @@
+{
+  "client": "android-ime",
+  "channel": "/ws/speech/runs/:runId",
+  "direction": "upstream",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:80,125",
+  "note": "供应商 finalized 后只发送 stop；不携带其他字段。",
+  "message": {
+    "type": "stop"
+  }
+}

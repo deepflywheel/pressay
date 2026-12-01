@@ -1,0 +1,14 @@
+{
+  "contact": {
+    "firstName": "Example",
+    "lastName": "Maintainer",
+    "phoneEnv": "APP_STORE_REVIEW_CONTACT_PHONE",
+    "email": "maintainer@example.invalid"
+  },
+  "demoAccountRequired": true,
+  "demoAccount": {
+    "name": "app-review@example.invalid",
+    "passwordEnv": "PRESSAY_IOS_REVIEW_OTP"
+  },
+  "notes": "Sign in with app-review@example.invalid."
+}

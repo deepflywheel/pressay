@@ -1,0 +1,23 @@
+# Account SQLite schema
+
+## History
+
+| Local columns                                                                        | Purpose                                                                                                          |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `id`, `status`, `text`, `transcript`                                                 | Record identity, delivery status, result, and optional original transcript.                                      |
+| `mode`, `delivery`, `command`                                                        | Task mode and command delivery intent and details.                                                               |
+| `appName`, `detectedLanguage`, `durationMs`, `wordCount`, `createdAt`, `asrComplete` | Application, detected language, duration, task word count, creation time, and optional transcription completion. |
+| `audio_context`, `audio_local_path`, `audio_metadata`                                | Encrypted audio context, path relative to the account directory, and recording metadata.                         |
+
+When an updated history row points to a different recording, the previous recording keeps its own retention period.
+
+## Schema migrations
+
+Apply migrations in order and verify the SHA-256 of previously applied SQL.
+Published migration IDs and SQL are immutable, including comments and formatting.
+
+| Column       | Type                        | Purpose                                                                                |
+| ------------ | --------------------------- | -------------------------------------------------------------------------------------- |
+| `id`         | `TEXT NOT NULL PRIMARY KEY` | Sequential migration identity.                                                         |
+| `checksum`   | `TEXT NOT NULL`             | SHA-256 of the SQL.                                                                    |
+| `applied_at` | `TEXT`                      | Execution time. May be null for historical migrations whose execution time is unknown. |

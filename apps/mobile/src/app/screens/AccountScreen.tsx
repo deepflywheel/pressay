@@ -1,0 +1,68 @@
+import React from 'react';
+import { StyleSheet } from 'react-native';
+
+import { useApp } from '../AppProvider';
+import { mobileRuntime } from '../../native/mobile-runtime';
+import { Card, EntitlementBadge, PageHeader, Row, Screen } from '../../ui/primitives';
+import { localizedWebUrl, translate, useLocale } from '../../ui/i18n';
+
+export type DetailPage = 'settings' | 'about' | 'account-settings';
+
+export function AccountScreen({ open }: { open(page: DetailPage): void }): React.JSX.Element {
+  const { state, stats } = useApp();
+  const locale = useLocale();
+  const user = state.account?.user;
+  const pro = stats?.entitlement.source === 'pro';
+
+  return (
+    <Screen header={<PageHeader title="账户" />}>
+      {/* The row order is the same as for the Typeless account page; the entries are organized in the four sections of the desktop settings: Account, Settings, About, and Help. */}
+      <Card style={styles.group}>
+        <Row
+          icon="user"
+          descriptionAccessory={<EntitlementBadge pro={pro} />}
+          onPress={() => open('account-settings')}
+          // The email address is part of the user’s information; the alternative name is what actually determines the content of the message. Decisions are made independently within each branch, without relying on the rule “Don’t click unless it contains @”.
+          title={user?.email ?? translate(locale, 'Pressay 用户')}
+          titleIsUserContent
+        />
+      </Card>
+
+      <Card style={styles.group}>
+        <Row icon="gear" onPress={() => open('settings')} title="设置" />
+        <Row icon="info" onPress={() => open('about')} title="关于" />
+      </Card>
+
+      <Card style={styles.group}>
+        <Row
+          external
+          icon="help"
+          onPress={() => void openUrl(localizedWebUrl(locale, '/help'))}
+          title="帮助中心"
+        />
+        <Row
+          external
+          icon="changelog"
+          onPress={() => void openUrl(localizedWebUrl(locale, '/updates'))}
+          title="mobile.account.release_notes"
+        />
+        {/* Same as Typeless: Do not open emails, instead open the website of the current interface language in the browser. */}
+        <Row
+          external
+          icon="mail"
+          onPress={() => void openUrl(localizedWebUrl(locale, '/contact'))}
+          title="mobile.account.contact"
+        />
+      </Card>
+    </Screen>
+  );
+}
+
+async function openUrl(url: string): Promise<void> {
+  await mobileRuntime.openUrl(url);
+}
+
+const styles = StyleSheet.create({
+  // The group is 24 units away from another group, which has the same value as the `mb-6` indicated in the official list (components「Pages and Lists)».
+  group: { marginBottom: 24 },
+});

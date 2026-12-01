@@ -1,0 +1,479 @@
+@import 'tailwindcss';
+/* HeroUI components and Pressay share the official Discord color palette. */
+@import '@heroui/styles';
+@import '../../../theme/discord.css';
+
+/* Use the same system font stack as HeroUI Pro Dashboard to maintain consistent cross-platform fallback order. */
+@theme {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial,
+    sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
+/*
+ * Admin's page skeleton.
+ *
+ * Colors, rounded corners, shadows, and control styling all come from the HeroUI components and semantic variables; this section only covers the layout and the page skeleton that is independent of HeroUI.
+ * Do not write the color value, do not write prefers-color-scheme media queries: The light/dark mode is only switched on/off in the <html> tag using color-scheme.ts.
+ * Custom classes always have a "admin-" prefix to avoid overlapping with the block names of HeroUI (button, card, chip, modal, table, etc.).
+ */
+
+@layer base {
+  /* The first two classes are not present before the module script execution: no background color is applied first, allowing the browser canvas to be drawn with the system's appearance. In a dark system, the light background will not flash immediately. */
+  :root:not(.light, .dark) {
+    color-scheme: light dark;
+  }
+
+  :root:is(.light, .dark) body {
+    background-color: var(--background);
+  }
+
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    color: var(--foreground);
+    @apply font-sans antialiased;
+  }
+}
+
+@layer components {
+  .admin-banner {
+    @apply mb-4;
+  }
+
+  /* —— Login —— */
+
+  .admin-login {
+    @apply grid min-h-screen place-content-center justify-items-center gap-6 p-6;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Login Card: Same as Better Auth UI (HeroUI v3), with a width of 384px, a padding of 24px, and a spacing of 16px between items. */
+  .admin-login-card {
+    @apply w-full max-w-sm gap-4 p-6;
+  }
+
+  .admin-login-header {
+    @apply items-center gap-2 text-center;
+  }
+
+  .admin-login-heading {
+    @apply flex items-center justify-center gap-2;
+  }
+
+  .admin-login-mark {
+    @apply shrink-0 text-accent;
+  }
+
+  /* Login title taken from HeroUI Typography's h4 level (20/28, 600, tracking-tight). */
+  .admin-login-title {
+    @apply text-xl leading-7 font-semibold tracking-tight;
+  }
+
+  .admin-form {
+    @apply flex flex-col gap-4;
+  }
+
+  /* —— Backend Skeleton: 240px Sidebar + Main Area of the Pro Dashboard Template—— */
+
+  .admin-shell {
+    @apply grid min-h-screen;
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .admin-sidebar {
+    @apply sticky top-0 flex h-screen flex-col gap-4 border-e border-separator bg-background px-3 py-4;
+  }
+
+  /* Sidebar Header: The Pro version of the sidebar header consists of a avatar, a name (14 characters per entry, with a total of 500 entries possible), and a color scheme for the character (12 characters per entry, with a total of 500 characters possible). If the email address is too long, it will be truncated. */
+  .admin-identity {
+    @apply flex min-h-11 min-w-0 items-center gap-3 px-4 text-foreground;
+  }
+
+  /* Both lines of the Pro sidebar account use a line height of 1.25, which covers the wider line height of the Typography main document. */
+  .admin-identity .typography {
+    @apply leading-tight;
+  }
+
+  /* Pro sidebar menu items should be spaced 2px apart. */
+  .admin-nav {
+    @apply grid gap-0.5;
+  }
+
+  /* Pro Sidebar Menu Items: 36px height, 16px rounded corners, 400 for unchecked state, 500 for checked state; the background color and interaction remain the same as HeroUI ghost buttons. */
+  .admin-nav-item {
+    @apply justify-start rounded-2xl font-normal;
+  }
+
+  /* Current Location: Neutral default color on the Pro sidebar, not highlighted in blue; only modifying the component variables for the HeroUI buttons themselves. */
+  .admin-nav-item[aria-current='page'] {
+    --button-bg: var(--default);
+    --button-bg-hover: var(--default-hover);
+    --button-bg-pressed: var(--default-hover);
+    @apply font-medium;
+  }
+
+  .admin-sidebar-footer {
+    @apply mt-auto grid gap-3;
+  }
+
+  .admin-sidebar-actions {
+    @apply flex items-center justify-between gap-2;
+  }
+
+  .admin-sidebar-locale {
+    @apply flex-none;
+  }
+
+  /* The narrow-screen navigation button only appears when the sidebar is collapsed (see narrow-screen breakpoint at the end of the document). */
+  .admin-nav-toggle {
+    @apply hidden;
+  }
+
+  .admin-content {
+    @apply w-full min-w-0 pb-10;
+  }
+
+  /* Top bar 64px: The title block is vertically centered with the SM button. */
+  .admin-header {
+    @apply mb-4 flex min-h-16 items-center justify-between gap-5 px-5 sm:px-6;
+  }
+
+  .admin-page-body {
+    @apply mx-auto w-full max-w-7xl min-w-0 px-5;
+  }
+
+  .admin-header-title {
+    @apply flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1;
+  }
+
+  /* The page title remains h1, with a font size of h4 (20/28), which is the same as the Pro top bar title. */
+  .admin-page-title {
+    @apply text-xl leading-7 tracking-normal;
+  }
+
+  /* —— Metric Cards and Panels —— */
+
+  .metrics {
+    @apply mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4;
+  }
+
+  /* Tags may wrap to the next line: Numbers should be centered, and the numbers on the same line of cards should be on the same baseline. */
+  .admin-metric {
+    @apply min-w-0 justify-between gap-4;
+  }
+
+  /* If the metric name contains field names without spaces, they must be able to break line at any position within the card; otherwise, the entire page will scroll horizontally on a narrow screen. */
+  .admin-metric-label {
+    @apply font-medium;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-metric-value {
+    @apply text-2xl leading-8 tracking-tight tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-panel-title {
+    @apply flex-row items-center justify-between gap-5;
+  }
+
+  .admin-attention {
+    @apply gap-0;
+  }
+
+  .admin-attention-row {
+    @apply flex justify-between gap-4 py-3;
+  }
+
+  /* —— Table Partitioning: Title Row + HeroUI Table Style Class —— */
+
+  .admin-section-title {
+    @apply mb-4 flex items-center justify-between gap-5;
+  }
+
+  /* The title of the list section is set to the h6 level (16/24) of HeroUI Typography, the same level as the Pro list titles. */
+  .admin-section-heading {
+    @apply text-base leading-6 tracking-normal;
+  }
+
+  .admin-search {
+    @apply w-60;
+  }
+
+  /* Enterprise Consulting: Maintain readability by keeping the width consistent, with auxiliary information provided, and natural line wrapping on narrow screens. */
+  .admin-inquiry-toolbar {
+    @apply flex flex-wrap items-center justify-between gap-3;
+  }
+
+  .admin-inquiry-search {
+    @apply flex w-full items-center gap-2 sm:ms-auto sm:w-80;
+  }
+
+  .admin-table .table__cell {
+    @apply whitespace-nowrap;
+  }
+
+  /* Right-align the inline operations (Actions column of the Pro order table). */
+  .admin-table-action {
+    @apply text-end;
+  }
+
+  .admin-section + .admin-section {
+    @apply mt-4;
+  }
+
+  /* —— Audit —— */
+
+  .admin-audit {
+    @apply gap-0 py-1;
+  }
+
+  .admin-audit-entry {
+    @apply flex flex-col gap-1.5 py-4;
+  }
+
+  .admin-audit-target {
+    @apply flex items-center gap-2.5;
+  }
+
+  /* —— Loading skeleton: The same spacing as the cards and lists after loading completed —— */
+
+  .admin-list-skeleton {
+    @apply gap-0 py-1;
+  }
+
+  .admin-list-skeleton-row {
+    @apply flex flex-col gap-2 py-4;
+  }
+
+  /* —— Dialog Box: HeroUI Modal comes with icons, titles, descriptions, and spacing between buttons. Only fields are arranged here. —— */
+
+  .admin-dialog-body {
+    @apply flex flex-col gap-4;
+  }
+
+  /* The text for both the description and the AlertDialog should be 14px in size, with a line height of 1.43. */
+  .admin-dialog-description {
+    @apply leading-5;
+  }
+
+  /* —— Time consumption —— */
+
+  .timing-details {
+    @apply flex flex-col gap-6 text-sm leading-6;
+  }
+
+  .timing-identifiers {
+    @apply grid gap-x-6 gap-y-2;
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+  }
+
+  .timing-identifiers > div {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+  }
+
+  .timing-identifiers dt {
+    @apply text-muted;
+  }
+
+  .timing-identifiers dt,
+  .timing-identifiers dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .timing-identifiers dd {
+    @apply m-0 text-foreground;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .timing-details .admin-section-title {
+    @apply mb-3;
+  }
+
+  .timing-details .admin-section + .admin-section {
+    @apply mt-0;
+  }
+
+  .timing-details .admin-section > .timing-identifiers + p {
+    @apply mt-3;
+  }
+
+  @media (max-width: 480px) {
+    .timing-identifiers {
+      @apply grid-cols-1 gap-y-3;
+    }
+
+    .timing-identifiers > div {
+      @apply gap-y-0;
+    }
+  }
+
+  .timing-calls-table .table__content {
+    table-layout: fixed;
+  }
+
+  .timing-calls-table .table__cell,
+  .timing-calls-table .table__column {
+    @apply align-top whitespace-normal;
+    overflow-wrap: anywhere;
+  }
+
+  .timing-calls-table .table__cell:first-child,
+  .timing-calls-table .table__column:first-child {
+    @apply sticky left-0 z-10;
+    width: min(220px, 45vw);
+  }
+
+  .timing-calls-table .table__cell:first-child,
+  .timing-sample-action.table__cell {
+    @apply bg-surface;
+  }
+
+  .timing-calls-table .table__column,
+  .timing-samples-table .table__column {
+    @apply bg-surface-secondary;
+  }
+
+  .timing-definition {
+    @apply mb-4;
+  }
+
+  .timing-table-tools {
+    @apply mb-4 flex flex-wrap items-center gap-2;
+  }
+
+  .admin-tool-menu {
+    width: max-content;
+    max-width: calc(100vw - 32px);
+  }
+
+  .admin-tool-menu [data-slot='label'] {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .timing-sample-action {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    text-align: right;
+  }
+
+  .timing-notes {
+    @apply pt-6 text-xs leading-5 text-muted;
+  }
+
+  .timing-pagination {
+    @apply mt-4 flex flex-wrap items-center justify-end gap-3;
+  }
+
+  .timing-row-error {
+    @apply flex min-w-48 items-center justify-end gap-2;
+  }
+
+  .timing-detail-drawer[data-placement='right'],
+  .admin-feedback-drawer[data-placement='right'] {
+    width: min(100vw, 960px);
+    max-width: 100vw;
+  }
+
+  /* —— Feedback —— */
+
+  /* Unprocessed items at the end of the sidebar menu items: Count badge for Pro sidebar menu items, located on the right. */
+  .admin-nav-count {
+    @apply ms-auto tabular-nums;
+  }
+
+  /* The feedback text in the list is summarized in a single line, with the full text available in the details drawer. */
+  .admin-feedback-summary {
+    @apply max-w-64;
+  }
+
+  .admin-feedback-more {
+    @apply mt-4 flex justify-center;
+  }
+
+  .admin-feedback-more-error {
+    @apply mt-4;
+  }
+
+  .admin-feedback-detail {
+    @apply flex flex-col gap-6 text-sm leading-6;
+  }
+
+  .admin-feedback-actions {
+    @apply flex flex-wrap items-center justify-between gap-3;
+  }
+
+  .admin-feedback-action-buttons {
+    @apply flex flex-wrap items-center gap-2;
+  }
+
+  .admin-feedback-section {
+    @apply flex flex-col gap-3;
+  }
+
+  /* Organize results and oral original text side by side; arrange items below 640px in a narrow format. */
+  .admin-feedback-compare {
+    @apply grid grid-cols-1 gap-4 sm:grid-cols-2;
+  }
+
+  .admin-feedback-block {
+    @apply flex min-w-0 flex-col gap-1.5;
+  }
+
+  /* User Text: Keep lines separated, long text should scroll vertically within the block, do not expand the drawer. */
+  .admin-feedback-text {
+    @apply max-h-80 overflow-y-auto rounded-2xl bg-surface-secondary p-3 text-sm leading-6 whitespace-pre-wrap text-foreground;
+    overflow-wrap: anywhere;
+  }
+
+  .admin-feedback-audio {
+    @apply flex flex-col items-start gap-2;
+  }
+
+  .admin-feedback-player {
+    @apply w-full max-w-md;
+  }
+
+  /*
+   * Pro Dashboard Tool Row: When the width is less than 640px, the tab column is at the top, and the tools are below it.
+   * The tab is on the left at 640px and the tools are on the right. When the tools cannot be placed on the right side, the user can wrap the text on their own side to the available width.
+   */
+  .admin-toolbar {
+    @apply flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between;
+  }
+
+  .admin-toolbar-tools {
+    @apply flex flex-wrap items-center gap-2;
+  }
+
+  .admin-tab-list {
+    @apply sm:w-fit sm:flex-none;
+  }
+
+  .admin-tab-panel {
+    @apply px-0 pb-0;
+  }
+
+  /* —— Narrow screen (768px and below): The sidebars are collapsed, and the HeroUI Drawer can be opened via the top bar button (Mobile version of Pro template) —— */
+
+  @media (max-width: 768px) {
+    .admin-shell {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .admin-sidebar {
+      @apply hidden;
+    }
+
+    .admin-nav-toggle {
+      @apply inline-flex;
+    }
+  }
+}

@@ -1,0 +1,68 @@
+# Resolve react_native_pods.rb with node to allow for hoisting
+require Pod::Executable.execute_command('node', ['-p',
+  'require.resolve(
+    "react-native/scripts/react_native_pods.rb",
+    {paths: [process.argv[1]]},
+  )', __dir__]).strip
+require_relative './pod-paths'
+
+Pod::Executable.execute_command('node', [File.expand_path('../scripts/prepare-build-layout.mjs', __dir__), 'ios'])
+
+platform :ios, min_ios_version_supported
+prepare_react_native_project!
+
+linkage = ENV['USE_FRAMEWORKS']
+if linkage != nil
+  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
+  use_frameworks! :linkage => linkage.to_sym
+end
+
+target 'PressayMobile' do
+  config = use_native_modules!
+
+  use_react_native!(
+    :path => config[:reactNativePath],
+    # An absolute path to your application root.
+    :app_path => "#{Pod::Config.instance.installation_root}/.."
+  )
+
+  # The keyboard interface is a set of RN components: it shares the same RN pods as the host app.
+  # Nested plus inherit! :complete is the standard method provided by CocoaPods for app extensions. The same dependency is not installed separately in two targets.
+  target 'PressayKeyboard' do
+    inherit! :complete
+  end
+
+  post_install do |installer|
+    react_native_post_install(
+      installer,
+      config[:reactNativePath],
+      :mac_catalyst_enabled => false,
+      # :ccache_enabled => true
+    )
+
+    # RN writes REACT_NATIVE_PATH according to the physical path. Under pnpm, it will result in a .pnpm directory with dependency hashes. If the dependencies change, the project will be misaligned.
+    # Pods are not soft links; instead, they use the stable path of the app's own node_modules soft link.
+    ReactNativePodsUtils.set_build_setting(
+      installer,
+      build_setting: 'REACT_NATIVE_PATH',
+      value: File.join('${PODS_ROOT}', '..', '..', 'node_modules', 'react-native'),
+    )
+
+    # RN makes extensive use of non-extension-safe APIs such as UIApplication: When extended, CocoaPods will handle the pod accordingly.
+    # Set APPLICATION_EXTENSION_API_ONLY to YES, and the compilation will fail immediately; setting it back to NO is a prerequisite for installing the RN into the keyboard extension.
+    # Some third-party pods (such as react-native-svg's filter pod) still declare iOS 12.4, while Xcode 27 only supports versions 15.0 and above.
+    # Upgraded to the lowest version of RN, as the deployment target of the App is inherently higher than that.
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |configuration|
+        configuration.build_settings['COMPILATION_CACHE_ENABLE_CACHING'] = 'YES'
+        configuration.build_settings['COMPILATION_CACHE_CAS_PATH'] = '$(SRCROOT)/../../node_modules/.cache/xcode/cas'
+        configuration.build_settings['CLANG_MODULE_CACHE_PATH'] = '$(SRCROOT)/../../node_modules/.cache/xcode/modules'
+        configuration.build_settings['APPLICATION_EXTENSION_API_ONLY'] = 'NO'
+        deployment = configuration.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+        if deployment && Gem::Version.new(deployment) < Gem::Version.new(min_ios_version_supported)
+          configuration.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = min_ios_version_supported
+        end
+      end
+    end
+  end
+end

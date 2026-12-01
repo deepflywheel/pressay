@@ -1,0 +1,44 @@
+{
+  "id": "pressay",
+  "kind": "SoftwareApplication",
+  "publisher": "deepflywheel",
+  "origin": "https://pressay.ai",
+  "live": true,
+  "names": {
+    "en": {
+      "name": "Pressay",
+      "aliases": []
+    },
+    "zh-hans": {
+      "name": "Pressay",
+      "aliases": []
+    },
+    "zh-hant": {
+      "name": "Pressay",
+      "aliases": []
+    }
+  },
+  "tagline": {
+    "en": "Press, say, don’t type",
+    "zh-hans": "按下说话，不必打字。",
+    "zh-hant": "按下說話，不必打字。"
+  },
+  "homepages": {
+    "en": "https://pressay.ai/en",
+    "zh-hans": "https://pressay.ai/zh-hans",
+    "zh-hant": "https://pressay.ai/zh-hant"
+  },
+  "category": "ProductivityApplication",
+  "operatingSystems": ["macOS", "Windows", "iOS", "Android"],
+  "stores": [
+    {
+      "platform": "ios",
+      "url": "https://apps.apple.com/app/id6793432219"
+    },
+    {
+      "platform": "android",
+      "url": "https://play.google.com/store/apps/details?id=com.deepflywheel.pressay"
+    }
+  ],
+  "sameAs": []
+}

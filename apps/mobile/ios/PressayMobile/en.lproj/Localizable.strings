@@ -1,0 +1,9 @@
+"error.microphone.start" = "Couldn't start the microphone";
+"error.microphone.route_unavailable" = "No microphone input is available";
+"error.microphone.format_unsupported" = "This microphone format isn't supported";
+"error.microphone.start_cancelled" = "Starting the microphone was cancelled";
+"error.microphone.start_timeout" = "Starting the microphone timed out";
+"error.pip.unsupported" = "This device doesn't support Picture in Picture";
+"error.pip.ui_not_ready" = "Pressay isn't ready yet. Try again in a moment";
+"error.pip.unavailable" = "Picture in Picture is unavailable. Keep Pressay in the foreground and try again";
+"error.pip.stopped" = "Picture in Picture stopped";

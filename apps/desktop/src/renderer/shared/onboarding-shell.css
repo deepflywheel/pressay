@@ -1,0 +1,307 @@
+/*
+ * Login and shared window skeleton for initial setup: Just grids and whitespace.
+ * All colors are based on HeroUI semantic variables, with shades switched according to `<html class="dark">`. No media queries for color changes are included in this file.
+ */
+.onboarding-shell {
+  --onboarding-padding-x: clamp(32px, 4.6vw, 72px);
+  display: grid;
+  grid-template-rows: 68px minmax(0, 1fr);
+  height: 100vh;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.onboarding-header {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  padding: 0 28px 3px;
+  background: var(--surface);
+}
+
+.onboarding-shell[data-platform='darwin'] .onboarding-brand {
+  padding-left: 82px;
+}
+
+.onboarding-split {
+  display: grid;
+  grid-template-columns: 55% 45%;
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.onboarding-content {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+  padding: 28px var(--onboarding-padding-x) 36px;
+}
+
+.onboarding-back {
+  min-height: 32px;
+  flex-shrink: 0;
+}
+
+.onboarding-body {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding-block: clamp(32px, 8vh, 64px) 24px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.onboarding-body > * {
+  flex-shrink: 0;
+}
+
+.onboarding-footer {
+  flex-shrink: 0;
+  padding-top: 20px;
+}
+
+/* All action buttons in the guide use the same medium-sized button style from the HeroUI default (md). The width varies according to the respective text, and the primary and secondary status are distinguished by the HeroUI variant. */
+.onboarding-footer .button,
+.onboarding-intro-action {
+  flex-shrink: 0;
+}
+
+.onboarding-complete {
+  padding-inline: 0;
+  text-align: center;
+}
+
+.onboarding-complete .onboarding-body {
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--onboarding-padding-x);
+  scrollbar-gutter: auto;
+}
+
+.onboarding-complete .onboarding-footer {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding-inline: var(--onboarding-padding-x);
+}
+
+.onboarding-title {
+  /* HeroUI Typography h2: 30/36, 600, tight line spacing. */
+  font-size: var(--text-3xl);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: var(--tracking-tight);
+  text-wrap: balance;
+  color: var(--foreground);
+}
+
+/* Shortcut key next to the title: HeroUI keycap is enlarged by one level, matching the title font size. */
+.onboarding-shortcut .kbd {
+  height: 32px;
+  padding-inline: 10px;
+  font-size: var(--text-base);
+}
+
+/* When not bound to Fn, the right column does not display the keyboard; only the currently bound keycap is enlarged and displayed. Pressing it will emphasize the blue color, which is the same as the physical keyboard. */
+.onboarding-key-display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px 32px;
+}
+
+/* The operations are placed on the return line of the practice page, following the two-column layout of the text and examples. */
+.onboarding-practice-split {
+  position: relative;
+  --practice-nav-top: 28px;
+}
+
+.onboarding-practice-nav {
+  position: absolute;
+  z-index: 1;
+  inset: var(--practice-nav-top) 32px auto var(--onboarding-padding-x);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.onboarding-practice-action {
+  margin-inline-start: auto;
+  min-width: 76px;
+}
+
+.onboarding-practice-host {
+  height: 360px;
+  max-height: 100%;
+}
+
+/* Three value statements always remain in place: the practice window stops at the same position before and after the receipt arrives. */
+.onboarding-practice-value {
+  display: flex;
+  height: 108px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+  padding-inline: 4px;
+}
+
+/*
+ * Questionnaire option grid: HeroUI single-choice (RadioGroup + Radio) arranged in a card grid.
+ * The card shape is based on the official example of HeroUI, written in the Radio.Content class (survey-other.tsx `SURVEY_CHOICE_CLASS`). Here, it is simply treated as a grid.
+ */
+.onboarding-survey-grid {
+  display: grid;
+  gap: 8px;
+  /* Leave a 3px focus ring for HeroUI: The lead text will be cut horizontally, and half of the focus ring in the edge column will be removed. */
+  padding: 3px;
+}
+
+.onboarding-survey-option,
+.onboarding-survey-other {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.onboarding-survey-option {
+  align-items: stretch;
+}
+
+/* Self-filled note: HeroUI TextArea replaces the "other" field in place; centered, on one line, up to four lines (when in three columns, one line can only hold about eight Chinese characters, so 28 characters require more than three lines), with the width filling the space, and the height adjusting according to the content displayed by the browser. */
+.onboarding-survey-other-input {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  max-height: 84px;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  text-align: center;
+}
+
+/* Do not show only two lines of summary when not entering (as in Typeless), with the names of other options also starting from the left; keep the grid compact. */
+.onboarding-survey-other-text {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 17px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.onboarding-artwork {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  padding: 48px 32px;
+  overflow: hidden;
+  background: var(--background);
+}
+
+/*
+ * Background of the transition page between the placeholder area and the full window: The same pair of background images rendered in the website code, distributed with the package.
+ * The light color is a pair of light accentuated blue halos on the `background` background, while the dark color has the same hue halos on the `background` background.
+ * Select the corresponding image according to `<html class="dark">`. The image will be replaced when the system switches between light and dark modes. The light-colored image will not be darkened or inverted.
+ */
+.onboarding-artwork::before,
+.onboarding-backdrop::before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: url('../../../public/artwork/backdrop.webp') center / cover;
+  pointer-events: none;
+}
+
+.dark .onboarding-artwork::before,
+.dark .onboarding-backdrop::before {
+  background-image: url('../../../public/artwork/backdrop-dark.webp');
+}
+
+/* Window background: The same background image and brightness processing as the right-side illustration area, but applied to the entire page. */
+.onboarding-backdrop {
+  position: relative;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.onboarding-backdrop > .onboarding-content {
+  position: relative;
+}
+
+/* Centered composition focuses only on the main text; the return point remains in the upper left, starting from the same point as the other steps. */
+.onboarding-backdrop .onboarding-back {
+  padding-inline: var(--onboarding-padding-x);
+  text-align: left;
+}
+
+@media (max-width: 800px) {
+  .onboarding-header {
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+    padding-inline: 20px;
+  }
+  .onboarding-header ol {
+    justify-self: end;
+  }
+  .onboarding-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    height: auto;
+    min-height: 100%;
+  }
+  .onboarding-artwork {
+    min-height: 300px;
+    padding-block: 32px;
+  }
+  .onboarding-content {
+    padding-block: 24px;
+  }
+  .onboarding-practice-split {
+    --practice-nav-top: 24px;
+  }
+  .onboarding-body {
+    padding-block: 24px;
+    overflow: visible;
+  }
+  .onboarding-complete .onboarding-footer {
+    width: 100%;
+  }
+  .onboarding-title {
+    font-size: var(--text-2xl);
+  }
+}
+
+@media (max-height: 660px) and (min-width: 801px) {
+  .onboarding-content {
+    padding-block: 20px;
+  }
+  .onboarding-practice-split {
+    --practice-nav-top: 20px;
+  }
+  .onboarding-body {
+    padding-block: 20px;
+  }
+  .onboarding-artwork {
+    padding-block: 28px;
+  }
+  .onboarding-practice-host {
+    height: 340px;
+  }
+}

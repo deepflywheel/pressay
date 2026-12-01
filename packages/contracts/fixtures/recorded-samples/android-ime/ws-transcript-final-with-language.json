@@ -1,0 +1,11 @@
+{
+  "client": "android-ime",
+  "channel": "/ws/speech/runs/:runId",
+  "direction": "upstream",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:76-81",
+  "message": {
+    "type": "transcript_final",
+    "text": "明天上午十点开会。",
+    "language": "zh"
+  }
+}

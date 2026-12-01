@@ -1,0 +1,148 @@
+import { expect, it } from 'vitest';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { verifyFullRegression, verifySegmentedNameRegression } from './prompt-regression.mjs';
+import { productRoot } from './state.mjs';
+
+it('正式发版调用批量入口，拒绝失败、旧 HEAD、少跑样本及修复掩盖的拒绝', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'pressay-full-regression-'));
+  const receiptPath = path.join(directory, 'receipt.json');
+  const receipt = {
+    head: 'candidate',
+    passed: true,
+    dirty: false,
+    model: 'us.openai.gpt-6.1-terra',
+    reasoningEffort: 'none',
+    rounds: 1,
+    casesPerRound: 112,
+    plannedExecutions: 112,
+    completedExecutions: 112,
+    patchRejections: { total: 0 },
+  };
+  const execute = (patch) => (command, args, options) => {
+    expect(command).toBe(process.execPath);
+    expect(args).toEqual([
+      'scripts/runtime/run-local.mjs',
+      'node apps/server/scripts/prompt-test/run.mjs',
+      '--suite',
+      'full-regression',
+      '--rounds',
+      '1',
+      '--receipt',
+      receiptPath,
+    ]);
+    expect(options).toEqual({ cwd: productRoot });
+    writeFileSync(receiptPath, JSON.stringify({ ...receipt, ...patch }));
+  };
+  try {
+    const evidence = verifyFullRegression('candidate', receiptPath, execute({}));
+
+    expect(evidence.head).toBe('candidate');
+    expect(evidence.sha256).toMatch(/^[a-f0-9]{64}$/u);
+    for (const patch of [
+      { passed: false },
+      { dirty: true },
+      { head: 'old' },
+      { completedExecutions: 111 },
+      { rounds: 3 },
+      { plannedExecutions: 300 },
+      { model: 'other' },
+      { model: 'us.openai.gpt-6.1-sol' },
+      { reasoningEffort: 'low' },
+      { reasoningEffort: undefined },
+      { patchRejections: { total: 1 } },
+    ]) {
+      expect(() => verifyFullRegression('candidate', receiptPath, execute(patch))).toThrow(
+        /回归未通过/,
+      );
+    }
+
+    expect(() =>
+      verifyFullRegression('candidate', receiptPath, () => {
+        throw new Error('调用失败');
+      }),
+    ).toThrow('调用失败');
+    // Upstream is completely unavailable: Batch entries exit with failure, no 2xx status codes in the response, and no patch rejections. Only those with authorized sources are exempted.
+    const down =
+      (patch) =>
+      (...invocation) => {
+        execute({ passed: false, api: { attempted: 113, succeeded: 0 }, ...patch })(...invocation);
+        throw new Error('评测执行失败（1）');
+      };
+
+    expect(() => verifyFullRegression('candidate', receiptPath, down({}))).toThrow('评测执行失败');
+    expect(() =>
+      verifyFullRegression('candidate', receiptPath, down({}), { waiver: '  ' }),
+    ).toThrow('评测执行失败');
+    const waived = verifyFullRegression('candidate', receiptPath, down({}), {
+      waiver: '本轮授权原文',
+    });
+
+    expect(waived.passedAt).toBeUndefined();
+    expect(waived.waived).toMatchObject({
+      reason: 'upstream_unavailable',
+      authorization: '本轮授权原文',
+      apiAttempted: 113,
+    });
+    for (const patch of [
+      { api: { attempted: 113, succeeded: 1 } },
+      { api: { attempted: 0, succeeded: 0 } },
+      { api: undefined },
+      { patchRejections: { total: 1 } },
+      { head: 'old' },
+      { dirty: true },
+      { completedExecutions: 40 },
+      { model: 'other' },
+    ]) {
+      expect(() =>
+        verifyFullRegression('candidate', receiptPath, down(patch), { waiver: '本轮授权原文' }),
+      ).toThrow('评测执行失败');
+    }
+
+    expect(
+      verifyFullRegression('candidate', receiptPath, execute({}), { waiver: '本轮授权原文' })
+        .waived,
+    ).toBeUndefined();
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it('分段姓名门禁绑定当前候选，四个原始用例必须全部通过', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'pressay-segmented-regression-'));
+  const file = path.join(directory, 'receipt.json');
+  const receipt = {
+    head: 'candidate',
+    dirty: false,
+    segmented: true,
+    caseIds: [
+      'zh-CN/correction/single',
+      'zh-CN/correction/split',
+      'zh-TW/correction/single',
+      'zh-TW/correction/split',
+    ],
+    race: { samples: 4, failures: 0, qualityPassRate: 1 },
+  };
+  const execute = (patch) => (command, args) => {
+    expect(command).toBe('node');
+    expect(args).toContain(`DF_BENCH_REPORT=${file}`);
+    expect(args.at(-1)).toBe('--name-regression');
+    writeFileSync(file, JSON.stringify({ ...receipt, ...patch }));
+  };
+  try {
+    expect(verifySegmentedNameRegression('candidate', file, execute({})).head).toBe('candidate');
+    for (const patch of [
+      { head: 'old' },
+      { dirty: true },
+      { caseIds: receipt.caseIds.slice(0, 3) },
+      { race: { samples: 4, failures: 0, qualityPassRate: 0.75 } },
+    ]) {
+      expect(() => verifySegmentedNameRegression('candidate', file, execute(patch))).toThrow(
+        /分段姓名回归未通过/,
+      );
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

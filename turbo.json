@@ -1,0 +1,119 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "envMode": "strict",
+  "cacheMaxAge": "14d",
+  "cacheMaxSize": "5GB",
+  "remoteCache": {
+    "enabled": false
+  },
+  "globalPassThroughEnv": [
+    "DF_PRESSAY_PR_MOBILE_PLATFORMS",
+    "DF_SOURCE_DOWNLOAD_CACHE_ROOT",
+    "DF_CI_LIBRARY_SESSION",
+    "DF_CI_BUILD_PHASE",
+    "DF_BUILD_CACHE",
+    "TURBO_CACHE_DIR",
+    "ELECTRON_CACHE",
+    "electron_config_cache",
+    "ELECTRON_BUILDER_CACHE",
+    "GRADLE_USER_HOME",
+    "DF_GRADLE_DOWNLOAD_CACHE_ROOT",
+    "npm_config_devdir",
+    "npm_package_config_node_gyp_devdir",
+    "CP_CACHE_DIR",
+    "NUGET_PACKAGES",
+    "NUGET_HTTP_CACHE_PATH",
+    "NUGET_SCRATCH",
+    "CP_HOME_DIR",
+    "BUNDLE_USER_HOME",
+    "BUNDLE_USER_CACHE",
+    "BUNDLE_GLOBAL_GEM_CACHE",
+    "BUNDLE_USER_CONFIG",
+    "BUNDLE_USER_PLUGIN",
+    "BUNDLE_APP_CONFIG",
+    "BUNDLE_PATH",
+    "BUNDLE_DISABLE_SHARED_GEMS",
+    "DF_BUNDLER_DOWNLOAD_CACHE_ROOT",
+    "RestoreConfigFile",
+    "DOTNET_CLI_HOME",
+    "NUGET_PLUGINS_CACHE_PATH"
+  ],
+  "globalEnv": [
+    "DEV_LOG_CONSOLE",
+    "DEV_LOG_DIR",
+    "DEV_LOG_ENABLED",
+    "DEV_LOG_LEVEL",
+    "DEV_LOG_SAMPLING_RATE",
+    "PRESSAY_CAPTURE",
+    "PRESSAY_CAPTURE_DIR"
+  ],
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "build": {
+      "cache": false,
+      "dependsOn": ["^build"],
+      "outputs": [
+        "dist/**",
+        "dist-browser/**",
+        ".next/**",
+        "!.next/cache/**",
+        ".next-build/**",
+        "!.next-build/cache/**"
+      ]
+    },
+    "lint": {
+      "cache": true,
+      "dependsOn": ["^lint"]
+    },
+    "typecheck": {
+      "cache": false,
+      "dependsOn": ["^typecheck"]
+    },
+    "test": {
+      "cache": false,
+      "dependsOn": ["^test"],
+      "outputs": ["coverage/**"]
+    },
+    "test:coverage": {
+      "cache": false,
+      "dependsOn": ["^test:coverage"],
+      "outputs": ["coverage/**"]
+    },
+    "test:e2e": {
+      "cache": false,
+      "outputs": ["playwright-report/**", "test-results/**"]
+    },
+    "ui:inspect": {
+      "cache": false,
+      "outputs": ["test-results/ui-inspect/**"]
+    },
+    "verify": {
+      "cache": false,
+      "dependsOn": ["^verify"],
+      "outputs": ["dist/**", "build/**", ".next/**", "!.next/cache/**"]
+    },
+    "build:library": {
+      "cache": false,
+      "dependsOn": ["^build:library"]
+    },
+    "verify:prepared": {
+      "cache": false,
+      "dependsOn": ["build:library", "^verify:prepared"]
+    },
+    "verify:contracts": {
+      "cache": true,
+      "dependsOn": ["^build", "^verify:contracts"]
+    },
+    "clean": {
+      "cache": false
+    },
+    "//#dev:infra": {
+      "cache": false,
+      "passThroughEnv": ["ProgramW6432"]
+    }
+  }
+}

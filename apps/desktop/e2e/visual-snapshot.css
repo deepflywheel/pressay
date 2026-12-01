@@ -1,0 +1,16 @@
+/*
+ * The machine baseline of Playwright retains font metrics, line breaks, and layout, only removing the font fill pixels.
+ * The complete text screenshot is written by the case in the original application state in the local artifacts directory for manual review.
+ */
+body,
+body * {
+  -webkit-text-fill-color: transparent !important;
+  caret-color: transparent !important;
+  text-shadow: none !important;
+}
+
+/* The font color of the selected state is inherited independently from the highlight style, and the transparent fill of ordinary elements cannot override it. */
+::selection {
+  color: transparent !important;
+  text-shadow: none !important;
+}

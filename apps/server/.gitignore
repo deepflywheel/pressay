@@ -1,0 +1,4 @@
+# Prohibit restoring app-local plaintext ENVs; actual configurations are uniformly maintained in the repository root env/server/*.private.env in SOPS ciphertext format.
+.env
+.env.local
+.env.production

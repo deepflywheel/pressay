@@ -1,0 +1,29 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.cs]
+indent_size = 4
+csharp_new_line_before_open_brace = all
+
+[*.{bat,cmd,ps1,sln}]
+end_of_line = crlf
+
+[*.{kt,kts}]
+ktlint_code_style = android_studio
+max_line_length = 120
+# Keep the formatter focused on source layout.
+ktlint_standard_function-naming = disabled
+ktlint_standard_kdoc = disabled
+ktlint_standard_max-line-length = disabled
+ktlint_standard_no-wildcard-imports = disabled
+ktlint_standard_property-naming = disabled

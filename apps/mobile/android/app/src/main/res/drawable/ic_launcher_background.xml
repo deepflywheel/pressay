@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Same base as brand/icon/app-icon.svg: HeroUI features a solid blue accent #5865F2, without gradients or highlighter layers.
+    The color changes must be synchronized in two places (generate-app-icons.mjs does not cover this document; tests/ui/brand-assets.test.ts should reconcile both).
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#5865F2" />
+        </shape>
+    </item>
+</layer-list>

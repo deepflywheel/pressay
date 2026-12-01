@@ -1,0 +1,1114 @@
+#!/bin/bash
+# df-e2e — macOS desktop E2E test runner (implemented in the repository, manual entry: pnpm run pressay:ops:e2e-vm).
+#
+# Scope: E2E macOS desktop, global shortcut testing, and system input injection testing run in the Tart guest machine.
+# Web and browser extensions' end-to-end testing is conducted on the host; platform-specific routing follows the unified repository the verification rules.
+# The access points are used in pnpm run verify --gate e2e and verify --gate macos-update; they are entered into the guest machine through this script.
+#
+#   df-e2e run <host-dir> [--build '<host compilation>'] [--warm] -- <commands within VM>
+#       For official operation, use a clean, one-time runner; channel detection → host compilation → SSH image → run inside the VM → recycling → termination
+#       --warm is only for manual iteration, reusable live versions can be discarded; it is not used at the official gate.
+#   df-e2e up | down | status | reset | shell | cache-gc | init-base | selftest | doctor
+#
+# Local status (lock, base identity, cache attestation, per-round product receipt) is down
+# ${XDG_STATE_HOME:-~/.local/state}/df-e2e-vm, can be regenerated, not a factual source.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd -P)"
+DF_TEST_PRODUCT=pressay
+export DF_TEST_PRODUCT
+STATE_HOME="$REPO_ROOT/artifacts/e2e-vm"
+export TART_HOME="$REPO_ROOT/artifacts/tart"
+
+# Local VM Naming Convention: df-<channel>-<role>[-<n>]
+#   channel = The name of the channel that owns it (The channel for df-e2e is e2e).
+#   role ∈ base|cache|live|runner|scratch
+#   "Live" refers to persistent live objects, while "runner" refers to one-time copies that are destroyed after execution—they have different life cycles, so the names must be distinguished.
+#   Seeing the runner, one knows it will disappear at any moment, and nothing should be stored within it.
+#   The role suffix is always explicitly specified; bare names are not allowed. Bare names sound like "master," while the live entity is precisely the one that can be discarded at any time.
+#   The name must point the danger gradient in the correct direction (reset destroys live, not base).
+# The name is derived from NS rather than being fixed in various places; therefore, the specification is structured, rather than consisting of scattered literal quantities.
+NS="df-e2e"
+BASE_VM="$NS-base"                   # Immutable OS/toolchain seed, never executed
+RUNNER_VM="$NS-runner"               # Formal Gate: Each round of cloning will be terminated after completion.
+LIVE_VM="$NS-live"                   # Manual --warm iteration; no formal delivery evidence generated
+GUEST_USER="admin"
+GUEST_WORK="/Users/$GUEST_USER/work"
+GUEST_REPO="$GUEST_WORK/run"
+GUEST_STATE="$GUEST_REPO/artifacts/e2e-vm/state"
+GUEST_SEED_MANIFEST="$GUEST_REPO/node_modules/.df-e2e-seed.manifest"
+TART="$(command -v tart || echo /opt/homebrew/bin/tart)"
+HOST_RSYNC="$(command -v /opt/homebrew/bin/rsync || command -v rsync)"
+STATE_DIR="$STATE_HOME/state"
+OUT_DIR="$STATE_HOME/out"
+SEED_SCHEMA="12"  # 12: The product workspace root directly serves as the customer machine image root
+CACHE_PREFIX="$NS-cache"
+CACHE_STATE_DIR="$STATE_DIR/caches"
+BASE_IDENTITY="$STATE_DIR/base.identity"
+LEGACY_SEED_ATTESTATION="$STATE_DIR/base-seed.attestation"
+CHANNEL_LOCK="$STATE_DIR/channel.lock"
+LAST_BOOT_UUID="$STATE_DIR/last-boot-uuid"
+ACTIVE_VM=""
+ACTIVE_IP=""
+ONE_SHOT_VM=""
+PREPARED_RUNNER_VM=""
+LOCK_HELD=0
+SEED_SCRATCH_VMS=()
+ACTIVE_CACHE_VM=""
+ACTIVE_SEED_INPUT=""
+ACTIVE_SEED_FULL=""
+ACTIVE_SEED_NODE=""
+ACTIVE_SEED_PNPM=""
+ACTIVE_SEED_OS=""
+ACTIVE_SEED_LOCK=""
+ACTIVE_BASE_INSTANCE=""
+
+SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
+          -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=8)
+RSYNC_SSH="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=8"
+
+# Excluded during synchronization, there are only three categories:
+#   - node_modules: The pnpm symbolic link points to the host's absolute path and host store. This needs to be disconnected. The guest has its own copy that is mirrored.
+#   .git / Large cache: Not related to test execution.
+#   Product artifacts are excluded by default, while desktop E2E compilation inputs are explicitly allowed by the product filtering list.
+# The compilation output of the shared package is from the artifacts image. The VM only runs without compilation.
+EXCLUDES=(node_modules .git AGENTS.md CLAUDE.md constitution .turbo .next .venv
+          DerivedData .gradle Pods .eslintcache '*.log'
+          .env '.env.*' '*.private.env' '*.p8' '*.p12' '*.mobileprovision' '*.keystore' '*.jks'
+          release dist-dev dist-review coverage playwright-report test-results .codex
+          '**/android/**/build/***' '**/android/**/.cxx/***'
+          '**/ios/build/***' '**/mobile/audio/build/***')
+
+log()  { printf '\033[36m[df-e2e]\033[0m %s\n' "$*" >&2; }
+warn() { printf '\033[33m[df-e2e]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[31m[df-e2e]\033[0m %s\n' "$*" >&2; exit 1; }
+
+remote_quote() { printf '%q' "$1"; }
+
+quote_argv() {
+  local argument quoted output=""
+  for argument in "$@"; do
+    printf -v quoted '%q' "$argument"
+    output+="${output:+ }$quoted"
+  done
+  printf '%s' "$output"
+}
+
+# The tart will provide incomplete output at the moment of VM state transition; all queries should be retried to avoid link failure due to a single jitter.
+vm_query() {
+  local want="$1" name="$2" out
+  for _ in 1 2 3; do
+    out="$("$TART" list --format json 2>/dev/null | python3 -c "
+import json,sys
+try: vms = json.load(sys.stdin)
+except Exception: sys.exit(3)
+for v in vms:
+    if v.get('Name') == '$name':
+        print('yes' if ('$want' == 'exists' or v.get('Running')) else 'no'); break
+else: print('no')
+" 2>/dev/null)" && [[ -n "$out" ]] && { [[ "$out" == yes ]]; return; }
+    sleep 1
+  done
+  return 1
+}
+vm_exists()  { vm_query exists  "$1"; }
+vm_running() { vm_query running "$1"; }
+vm_ip()      { "$TART" ip "${1:-${ACTIVE_VM:-$LIVE_VM}}" 2>/dev/null || true; }
+
+gssh() {
+  [[ -n "$ACTIVE_IP" ]] || die "内部错误：尚未绑定客机 IP"
+  # Parameters will be expanded in the verified passenger aircraft shell.
+  # shellcheck disable=SC2029
+  ssh "${SSH_OPTS[@]}" "$GUEST_USER@$ACTIVE_IP" "$@"
+}
+
+acquire_channel_lock() {
+  mkdir -p "$STATE_DIR"
+  exec 9>"$CHANNEL_LOCK"
+  /usr/bin/lockf -t 0 9 || die "df-e2e 通道正在使用；run/up/down/reset/shell/cache-gc 不得并行"
+  printf '%s\n' "$$" 1>&9
+  LOCK_HELD=1
+}
+
+release_channel_lock() {
+  if [[ "$LOCK_HELD" == 1 ]]; then
+    exec 9>&-
+    LOCK_HELD=0
+  fi
+}
+
+stop_vm() {
+  local name="$1"
+  vm_exists "$name" || return 0
+  "$TART" stop "$name" 2>/dev/null || true
+  local deadline=$((SECONDS + 30))
+  while vm_running "$name" && ((SECONDS < deadline)); do sleep 1; done
+  if vm_running "$name"; then
+    warn "客机未能在 30 秒内停止：$name"
+    return 1
+  fi
+}
+
+delete_vm() {
+  local name="$1"
+  vm_exists "$name" || return 0
+  stop_vm "$name" || return 1
+  "$TART" delete "$name" >/dev/null 2>&1 || return 1
+  if vm_exists "$name"; then
+    warn "客机删除后仍存在：$name"
+    return 1
+  fi
+}
+
+wait_ssh() {
+  local name="$1" timeout="${2:-180}" min_boot_epoch="${3:-0}"
+  local deadline=$((SECONDS + timeout)) ip identity boot_epoch boot_uuid last_uuid
+  while ((SECONDS < deadline)); do
+    ip="$(vm_ip "$name")"
+    if [[ -n "$ip" ]]; then
+      identity="$(ssh "${SSH_OPTS[@]}" "$GUEST_USER@$ip" \
+        'printf "%s|%s" "$(sysctl -n kern.boottime | sed -E '\''s/^\{ sec = ([0-9]+),.*/\1/'\'')" "$(sysctl -n kern.bootsessionuuid)"' \
+        2>/dev/null || true)"
+      boot_epoch="${identity%%|*}"
+      boot_uuid="${identity#*|}"
+      last_uuid="$(cat "$LAST_BOOT_UUID" 2>/dev/null || true)"
+      if [[ "$boot_epoch" =~ ^[0-9]+$ ]] \
+        && ((boot_epoch + 5 >= min_boot_epoch)) \
+        && [[ -n "$boot_uuid" && "$boot_uuid" != "$identity" && "$boot_uuid" != "$last_uuid" ]]; then
+        ACTIVE_VM="$name"
+        ACTIVE_IP="$ip"
+        printf '%s\n' "$boot_uuid" > "$LAST_BOOT_UUID.tmp"
+        mv "$LAST_BOOT_UUID.tmp" "$LAST_BOOT_UUID"
+        return 0
+      fi
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+start_vm() {
+  local name="$1" started nonce returned
+  vm_exists "$name" || die "客机不存在：$name"
+  if vm_running "$name"; then stop_vm "$name"; fi
+  "$TART" set "$name" --random-mac >/dev/null
+  started="$(date +%s)"
+  mkdir -p "$STATE_DIR"
+  nohup "$TART" run "$name" --no-graphics >"$STATE_DIR/$name.log" 2>&1 &
+  wait_ssh "$name" 180 "$started" || die "客机 $name SSH 未就绪；见 $STATE_DIR/$name.log"
+  nonce="$(uuidgen)"
+  gssh "sudo scutil --set LocalHostName $(remote_quote "$name") >/dev/null && mkdir -p $(remote_quote "$GUEST_STATE") && printf '%s' $(remote_quote "$nonce") > $(remote_quote "$GUEST_STATE/run-nonce")"
+  returned="$(gssh "cat $(remote_quote "$GUEST_STATE/run-nonce") && printf '|' && scutil --get LocalHostName")"
+  [[ "$returned" == "$nonce|$name" ]] || die "客机身份核验失败：$name"
+}
+
+cleanup_on_exit() {
+  local rc=$? cleanup_failed=0
+  trap - EXIT INT TERM HUP
+  if [[ -n "$ONE_SHOT_VM" ]] && ! delete_vm "$ONE_SHOT_VM"; then
+    warn "一次性 runner 未销毁：$ONE_SHOT_VM"
+    cleanup_failed=1
+  fi
+  local scratch
+  for scratch in "${SEED_SCRATCH_VMS[@]-}"; do
+    [[ -n "$scratch" ]] || continue
+    [[ "$scratch" == "$BASE_VM" || "$scratch" == "$ACTIVE_CACHE_VM" ]] && continue
+    if vm_exists "$scratch" && ! delete_vm "$scratch"; then
+      warn "临时客机未销毁：$scratch"
+      cleanup_failed=1
+    fi
+  done
+  release_channel_lock
+  if ((cleanup_failed)) && ((rc == 0)); then rc=70; fi
+  exit "$rc"
+}
+
+# Find the repository root containing .git and sync the entire repository. Workspace packages depend on one another, so a subdirectory alone cannot install.
+repo_root_for() {
+  local d; d="$(cd "$1" && pwd -P)"
+  while [[ "$d" != "/" ]]; do
+    [[ -e "$d/.git" ]] && { printf '%s' "$d"; return 0; }
+    d="$(dirname "$d")"
+  done
+  die "找不到 git 仓库根：$1"
+}
+
+guest_path_for() {
+  local workdir repo="$2" d rel
+  workdir="$1"
+  d="$(cd "$workdir" && pwd -P)"
+  case "$d" in
+    "$repo") printf '%s' "$GUEST_REPO" ;;
+    "$repo"/*) rel="${d#"$repo"/}"; printf '%s/%s' "$GUEST_REPO" "$rel" ;;
+    *) die "工作目录不在 repo 内：$d" ;;
+  esac
+}
+
+repo_key_for() { printf '%s' "$1" | shasum -a 256 | awk '{print $1}'; }
+
+atomic_write() {
+  local target="$1"; shift
+  local tmp="$target.tmp.$$"
+  mkdir -p "$(dirname "$target")"
+  printf '%s\n' "$@" > "$tmp"
+  python3 - "$tmp" <<'PY'
+import os, sys
+path = sys.argv[1]
+with open(path, "rb") as stream:
+    os.fsync(stream.fileno())
+PY
+  mv "$tmp" "$target"
+  python3 - "$target" <<'PY'
+import os, sys
+fd = os.open(os.path.dirname(sys.argv[1]), os.O_RDONLY)
+try:
+    os.fsync(fd)
+finally:
+    os.close(fd)
+PY
+}
+
+dependency_input_hash() {
+  local host_repo="$1"
+  python3 - "$host_repo" "$SEED_SCHEMA" <<'PY'
+import hashlib, json, os, pathlib, subprocess, sys
+
+root = pathlib.Path(sys.argv[1]).resolve()
+schema = sys.argv[2]
+selected = set()
+workspace = root
+for name in ('pnpm-lock.yaml','pnpm-workspace.yaml','.npmrc','.nvmrc'):
+    candidate = workspace / name
+    if candidate.is_file(): selected.add(candidate)
+# The installation entry and its environment closure are also part of the seed input.
+for candidate in (workspace / 'scripts').glob('*.mjs'):
+    selected.add(candidate)
+release_directories = subprocess.check_output(
+    ['node', str(workspace / 'scripts/verification/e2e/desktop-mirror-inputs.mjs'), str(root), '--releases'], text=True).splitlines()
+for directory in release_directories:
+    for name in ('package.tgz', 'release.json', 'CHANGELOG.md'):
+        candidate = root / directory / name
+        if candidate.is_file(): selected.add(candidate)
+workspaces = [workspace]
+for workspace in workspaces:
+    projects = json.loads(subprocess.check_output(
+        ["pnpm", "--dir", str(workspace), "-r", "list", "--depth", "-1", "--json"], text=True))
+    if not projects: raise SystemExit("pnpm 未返回 workspace 安装输入")
+    for project in projects:
+        manifest = pathlib.Path(project["path"]) / "package.json"
+        manifest.relative_to(root)
+        if not manifest.is_file(): raise SystemExit(f"workspace 清单缺失: {manifest}")
+        selected.add(manifest)
+    patches = workspace / "patches"
+    if patches.is_dir(): selected.update(path for path in patches.rglob("*") if path.is_file())
+# package.json only includes fields that will change the results of pnpm installation: dependencies of four types and their metadata, workspace links required
+# name/version, pnpm fields, packageManager/engines/os/cpu/libc, and the lifecycle that will be executed during the install period
+# Scripts. Changes in build/test/dev, description, etc. in the scripts do not affect the installation result and do not trigger a reinstallation.
+# If parsing fails, revert to the entire file bytes; it's better to have too much than to miss any.
+INSTALL_FIELDS = (
+    "name", "version", "packageManager", "engines", "os", "cpu", "libc", "pnpm",
+    "dependencies", "devDependencies", "optionalDependencies", "peerDependencies",
+    "peerDependenciesMeta", "dependenciesMeta", "bundledDependencies", "bundleDependencies",
+    "overrides", "resolutions", "workspaces",
+)
+INSTALL_SCRIPTS = ("preinstall", "install", "postinstall", "prepare", "preprepare", "postprepare", "prepublish")
+def install_inputs(path):
+    if path.name != "package.json":
+        return path.read_bytes()
+    try:
+        manifest = json.loads(path.read_bytes())
+        if not isinstance(manifest, dict):
+            raise ValueError("package.json 不是对象")
+    except Exception:
+        return path.read_bytes()
+    projected = {key: manifest[key] for key in INSTALL_FIELDS if key in manifest}
+    scripts = manifest.get("scripts")
+    if isinstance(scripts, dict):
+        lifecycle = {key: scripts[key] for key in INSTALL_SCRIPTS if key in scripts}
+        if lifecycle:
+            projected["scripts"] = lifecycle
+    return json.dumps(projected, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+digest = hashlib.sha256()
+digest.update(f"df-e2e-seed-schema={schema}\nplatform=darwin\narch=arm64\n".encode())
+for path in sorted(selected, key=lambda item: item.relative_to(root).as_posix()):
+    relative = path.relative_to(root).as_posix().encode()
+    content = install_inputs(path)
+    digest.update(len(relative).to_bytes(4, "big"))
+    digest.update(relative)
+    digest.update(len(content).to_bytes(8, "big"))
+    digest.update(content)
+print(digest.hexdigest())
+PY
+}
+
+expected_node_version() {
+  local f="$1/.nvmrc"
+  tr -d '[:space:]' < "$f"
+}
+# Warehouse layout detection: deepflywheel tooling for single warehouses, reverts the warehouse root for independent warehouses (such as pressay).
+impl_rel_for() { printf '%s' '.'; }
+expected_pnpm_version() {
+  python3 - "$1/package.json" <<'PY'
+import json, pathlib, re, sys
+value = json.loads(pathlib.Path(sys.argv[1]).read_text())["packageManager"]
+match = re.fullmatch(r"pnpm@([^+]+)(?:\+.*)?", value)
+if not match:
+    raise SystemExit(f"invalid packageManager: {value}")
+print(match.group(1))
+PY
+}
+
+lockfile_hash() {
+  local f
+  f="$1/$(impl_rel_for "$1")/pnpm-lock.yaml"
+  shasum -a 256 "$f" | awk '{print $1}'
+}
+
+attestation_value() {
+  local key="$1" file="$2"
+  [[ -f "$file" ]] || return 1
+  sed -n "s/^${key}=//p" "$file" | head -n 1
+}
+
+write_sync_sentinel() {
+  local host_repo="$1" repo_key="$2" host_file guest_file host_hash guest_hash head
+  mkdir -p "$STATE_DIR/sync"
+  host_file="$STATE_DIR/sync/$repo_key.sentinel"
+  guest_file="$GUEST_STATE/sync/$repo_key.sentinel"
+  head="$(git -C "$host_repo" rev-parse HEAD 2>/dev/null || echo no-head)"
+  atomic_write "$host_file" \
+    "schema=1" "repo_key=$repo_key" "head=$head" "nonce=$(uuidgen)" \
+    "created_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  gssh "mkdir -p $(remote_quote "$GUEST_STATE/sync")"
+  "$HOST_RSYNC" -rlptc -e "$RSYNC_SSH" "$host_file" \
+    "$GUEST_USER@$ACTIVE_IP:$guest_file"
+  host_hash="$(shasum -a 256 "$host_file" | awk '{print $1}')"
+  guest_hash="$(gssh "shasum -a 256 $(remote_quote "$guest_file")" | awk '{print $1}')"
+  [[ "$host_hash" == "$guest_hash" ]] || die "同步 receipt 在宿主与客机间不一致"
+}
+
+remove_sync_residue() {
+  local cleanup_script
+  cleanup_script="$(cat <<'NODE'
+const fs = require("node:fs"), path = require("node:path");
+const root = path.resolve(process.argv[1]), realRoot = fs.realpathSync(root), selected = new Set();
+const relativePaths = fs.readFileSync(0, "utf8").split("\0").filter(Boolean).sort();
+for (const relative of relativePaths) {
+  const target = path.resolve(root, relative);
+  if (path.isAbsolute(relative) || !target.startsWith(root + path.sep)) throw new Error("残留路径越界");
+  let parent = path.dirname(target), covered = selected.has(target);
+  while (parent !== root) {
+    if (selected.has(parent)) covered = true;
+    parent = path.dirname(parent);
+  }
+  if (covered) continue;
+  try {
+    const realParent = fs.realpathSync(path.dirname(target));
+    if (realParent !== realRoot && !realParent.startsWith(realRoot + path.sep)) throw new Error("残留目录父级越界");
+  } catch (error) {if (error.code === "ENOENT") continue; throw error;}
+  selected.add(target);
+}
+for (const target of selected) fs.rmSync(target, {recursive: true, force: true});
+NODE
+)"
+  # stdin can handle any number of paths, with commands being bounded in size; no SSH session is opened for each path individually.
+  printf '%s\0' "$@" | gssh "node -e $(remote_quote "$cleanup_script") $(remote_quote "$GUEST_REPO")"
+}
+
+sync_tree() {
+  local host_repo="$1" repo_key="$2" drift e
+  # The build directory may point to artifacts through symlinks within the product; the actual products are brought in only when the directory links are expanded.
+  # The node_modules are still excluded/protected from being included in the seed, and do not follow the dependency links.
+  # Image semantics: Host tree = Current host source code + Host's own dependencies and build cache.
+  # The official runner uses verified clean cache in each round; the regular drift is cleaned up using --delete.
+  # The excluded dependencies and build cache are part of the seed, and cannot be forcibly deleted using --delete-excluded.
+  # This option will bypass the receiver protect and fail with exit 23 in the pnpm symbolic link tree.
+  local base=(-rlpt --copy-dirlinks --delete --delete-delay
+    --filter='protect **/node_modules/***' --filter='protect **/.turbo/***')
+  # Recheck content, permissions, and tree structure; the built dist in the cache may only have mtime
+  # Unlike the host, timestamps are not considered part of the source code drift and cannot cause false rechecksum checks.
+  local verify=(-n -rlpc --copy-dirlinks --delete --delete-delay --itemize-changes)
+  local repair=(-rlptc --copy-dirlinks --delete --delete-delay)
+  for e in "${EXCLUDES[@]}"; do
+    base+=(--exclude="$e")
+    verify+=(--exclude="$e")
+    repair+=(--exclude="$e")
+  done
+  local scope_filter
+  scope_filter="$(mktemp "$STATE_DIR/source-filter.XXXXXX")"
+  node "$host_repo/scripts/verification/e2e/desktop-mirror-inputs.mjs" "$host_repo" > "$scope_filter"
+  base+=(--filter="merge $scope_filter")
+  verify+=(--filter="merge $scope_filter")
+  repair+=(--filter="merge $scope_filter")
+  log "宿主单向镜像源码 → $ACTIVE_VM:$GUEST_REPO"
+  gssh "mkdir -p $(remote_quote "$GUEST_REPO")"
+  # On the passenger side, openrsync may delete deep directory trees containing symlinks, such as .app bundles.
+  # unlinkat failed (exit 23). The path cannot be resolved, so try again after explicitly performing rm -rf on the directory.
+  # node_modules/.turbo is a protected target and will never be included in an explicit cleanup.
+  # The card points are exposed layer by layer: after removing the surface directory, the next round of rsync can reveal deeper remnants.
+  # A single fix will not converge on a completely new worktree (without a large number of build directories). Therefore, it is necessary to clear the directory in rounds until it is clean.
+  local sync_stderr stuck rel attempt owner
+  local cleanup_targets=()
+  for attempt in 1 2 3 4 5 6; do
+    if sync_stderr="$("$HOST_RSYNC" "${base[@]}" -e "$RSYNC_SSH" "$host_repo/" \
+      "$GUEST_USER@$ACTIVE_IP:$GUEST_REPO/" 2>&1 >/dev/null)"; then
+      break
+    fi
+    [[ -n "$sync_stderr" ]] && printf '%s
+' "$sync_stderr" >&2
+    stuck="$(printf '%s
+' "$sync_stderr" \
+      | sed -n 's/^rsync([0-9]*): error: \(.*\): unlinkat.*/\1/p' | sort -u)"
+    [[ -n "$stuck" ]] || die "源码镜像失败"
+    [[ "$attempt" -lt 6 ]] || die "源码镜像失败：残留目录清除 6 轮未收敛"
+    warn "客机残留目录树删除受阻，显式清除后重镜像（第 $attempt 轮）"
+    # SSH will consume the remaining standard input from while read, and unless redirected, only the first remaining entry will be cleared per iteration.
+    cleanup_targets=()
+    while IFS= read -r rel; do
+      [[ -n "$rel" ]] || continue
+      case "$rel" in /*|../*|*/../*|*/..) die "拒绝越界残留路径：$rel" ;; esac
+      case "/$rel/" in
+        */node_modules/*|*/.turbo/*)
+          # The dependency and build cache are set to seed, and the host will never explicitly clear it if the package is still available.
+          # When the host deletes the entire package (such as when the package is migrated to the product), the cache has no owner and is cleared along with the package directory.
+          # Otherwise, the protected node_modules directory cannot be deleted permanently using --delete.
+          owner="${rel%%/node_modules*}"; owner="${owner%%/.turbo*}"
+          [[ -n "$owner" && "$owner" != "$rel" && ! -e "$host_repo/$owner" ]] || continue
+          cleanup_targets+=("$owner")
+          continue ;;
+      esac
+      cleanup_targets+=("$rel")
+    done <<< "$stuck"
+    if ((${#cleanup_targets[@]})); then remove_sync_residue "${cleanup_targets[@]}"; fi
+  done
+  log "产品输入 checksum 复验（不信任共享文件系统或 size+mtime）"
+  drift="$("$HOST_RSYNC" "${verify[@]}" -e "$RSYNC_SSH" "$host_repo/" \
+    "$GUEST_USER@$ACTIVE_IP:$GUEST_REPO/")"
+  if [[ -n "$drift" ]]; then
+    warn "checksum 发现镜像漂移，执行一次内容修复"
+    "$HOST_RSYNC" "${repair[@]}" -e "$RSYNC_SSH" "$host_repo/" \
+      "$GUEST_USER@$ACTIVE_IP:$GUEST_REPO/"
+    drift="$("$HOST_RSYNC" "${verify[@]}" -e "$RSYNC_SSH" "$host_repo/" \
+      "$GUEST_USER@$ACTIVE_IP:$GUEST_REPO/")"
+  fi
+  if [[ -n "$drift" ]]; then
+    printf '%s\n' "$drift" >&2
+    die "源码镜像 checksum 复验失败"
+  fi
+  write_sync_sentinel "$host_repo" "$repo_key"
+  rm -f "$scope_filter"
+}
+
+full_seed_hash() {
+  printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
+    "$SEED_SCHEMA" "$1" "$2" "$3" "$4" "$5" "$6" | shasum -a 256 | awk '{print $1}'
+}
+
+write_guest_seed_manifest() {
+  local input_hash="$1" full_hash="$2" node_version="$3" pnpm_version="$4" os_build="$5" lock_hash="$6" base_instance="$7"
+  gssh "mkdir -p $(remote_quote "$GUEST_REPO/${REPO_IMPL_REL:-.}/node_modules") && printf '%s\n' \
+    $(remote_quote "schema=$SEED_SCHEMA") \
+    $(remote_quote "input_hash=$input_hash") \
+    $(remote_quote "full_hash=$full_hash") \
+    $(remote_quote "node=$node_version") \
+    $(remote_quote "pnpm=$pnpm_version") \
+    $(remote_quote "os_build=$os_build") \
+    $(remote_quote "lock_hash=$lock_hash") \
+    $(remote_quote "base_instance=$base_instance") > $(remote_quote "$GUEST_SEED_MANIFEST")"
+}
+
+validate_guest_seed() {
+  local input_hash="$1" full_hash="$2" node_version="$3" pnpm_version="$4" os_build="$5" lock_hash="$6" base_instance="$7"
+  local report expected
+  report="$(gssh "printf '%s\n' \
+    \"schema=\$(sed -n 's/^schema=//p' $(remote_quote "$GUEST_SEED_MANIFEST") 2>/dev/null)\" \
+    \"input_hash=\$(sed -n 's/^input_hash=//p' $(remote_quote "$GUEST_SEED_MANIFEST") 2>/dev/null)\" \
+    \"full_hash=\$(sed -n 's/^full_hash=//p' $(remote_quote "$GUEST_SEED_MANIFEST") 2>/dev/null)\" \
+    \"base_instance=\$(sed -n 's/^base_instance=//p' $(remote_quote "$GUEST_SEED_MANIFEST") 2>/dev/null)\" \
+    \"node=\$(node --version 2>/dev/null || true)\" \
+    \"pnpm=\$(cd $(remote_quote "$GUEST_REPO/${REPO_IMPL_REL:-.}") 2>/dev/null && pnpm --version 2>/dev/null || true)\" \
+    \"os_build=\$(sw_vers -buildVersion 2>/dev/null | tr -d '[:space:]')\" \
+    \"arch=\$(uname -m 2>/dev/null)\" \
+    \"lock_hash=\$(shasum -a 256 $(remote_quote "$GUEST_REPO/${REPO_IMPL_REL:-.}/pnpm-lock.yaml") 2>/dev/null | awk '{print \$1}')\" \
+    \"modules=\$(test -f $(remote_quote "$GUEST_REPO/${REPO_IMPL_REL:-.}/node_modules/.modules.yaml") && echo yes || echo no)\" \
+    \"turbo=\$(test -x $(remote_quote "$GUEST_REPO/${REPO_IMPL_REL:-.}/node_modules/.bin/turbo") && echo yes || echo no)\" \
+    \"electron=\$(cd $(remote_quote "$GUEST_REPO/apps/desktop") && test -x \"\$(node -p 'require(\"electron\")' 2>/dev/null)\" && echo yes || echo no)\"")"
+  expected="$(printf '%s\n' \
+    "schema=$SEED_SCHEMA" "input_hash=$input_hash" "full_hash=$full_hash" \
+    "base_instance=$base_instance" "node=v$node_version" "pnpm=$pnpm_version" \
+    "os_build=$os_build" "arch=arm64" "lock_hash=$lock_hash" \
+    "modules=yes" "turbo=yes" "electron=yes")"
+  if [[ "$report" != "$expected" ]]; then
+    warn "seed attestation 不一致："
+    printf '%s\n' "$report" >&2
+    return 1
+  fi
+}
+
+base_instance_id() {
+  local vm_dir="$TART_HOME/vms/$BASE_VM"
+  [[ -f "$vm_dir/config.json" && -f "$vm_dir/disk.img" ]] || die "黄金 OS seed 文件不完整：$BASE_VM"
+  {
+    shasum -a 256 "$vm_dir/config.json"
+    stat -f 'disk_inode=%i disk_mtime=%m disk_size=%z' "$vm_dir/disk.img"
+  } | shasum -a 256 | awk '{print $1}'
+}
+
+resolve_base_os_build() {
+  local instance="$1" recorded_instance recorded_os probe txn
+  recorded_instance="$(attestation_value base_instance "$BASE_IDENTITY" || true)"
+  recorded_os="$(attestation_value os_build "$BASE_IDENTITY" || true)"
+  if [[ "$recorded_instance" == "$instance" && -n "$recorded_os" ]]; then
+    printf '%s' "$recorded_os"
+    return 0
+  fi
+  # Migration from schema 2 single-trough security: This attestation is the result of the last proof for the current base.
+  recorded_os="$(attestation_value os_build "$LEGACY_SEED_ATTESTATION" || true)"
+  if [[ -n "$recorded_os" ]]; then
+    atomic_write "$BASE_IDENTITY" "base_instance=$instance" "os_build=$recorded_os"
+    printf '%s' "$recorded_os"
+    return 0
+  fi
+  txn="$(date +%s)-$$"
+  probe="df-scratch-e2e-os-$txn"
+  SEED_SCRATCH_VMS+=("$probe")
+  "$TART" clone "$BASE_VM" "$probe"
+  start_vm "$probe"
+  recorded_os="$(gssh 'sw_vers -buildVersion' | tr -d '[:space:]')"
+  [[ -n "$recorded_os" ]] || die "无法读取 base OS build"
+  if ! stop_vm "$probe" || ! delete_vm "$probe"; then die "OS proof 客机清理失败"; fi
+  ACTIVE_VM=""; ACTIVE_IP=""
+  atomic_write "$BASE_IDENTITY" "base_instance=$instance" "os_build=$recorded_os"
+  printf '%s' "$recorded_os"
+}
+
+cache_attestation_for() { printf '%s/%s.attestation' "$CACHE_STATE_DIR" "$1"; }
+cache_vm_for() { printf '%s-%s' "$CACHE_PREFIX" "${1:0:48}"; }
+
+write_cache_attestation() {
+  local file="$1"
+  atomic_write "$file" \
+    "schema=$SEED_SCHEMA" "input_hash=$ACTIVE_SEED_INPUT" "full_hash=$ACTIVE_SEED_FULL" \
+    "node=$ACTIVE_SEED_NODE" "pnpm=$ACTIVE_SEED_PNPM" "os_build=$ACTIVE_SEED_OS" \
+    "lock_hash=$ACTIVE_SEED_LOCK" "base_instance=$ACTIVE_BASE_INSTANCE" \
+    "cache_vm=$ACTIVE_CACHE_VM" "verified_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    "last_used_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+
+validate_active_seed() {
+  validate_guest_seed "$ACTIVE_SEED_INPUT" "$ACTIVE_SEED_FULL" "$ACTIVE_SEED_NODE" \
+    "$ACTIVE_SEED_PNPM" "$ACTIVE_SEED_OS" "$ACTIVE_SEED_LOCK" "$ACTIVE_BASE_INSTANCE"
+}
+
+# Select the starting point for incremental build: the proven cache that was most recently used and matches the base instance/Node/pnpm/OS of this round.
+# Its pnpm store and Electron cache already contain most of the content; the frozen install only needs to complete the remaining parts.
+# The proof chain for fingerprints, attestation, and proof clone does not vary depending on the starting point; the base is never executed or rewritten.
+warm_seed_source() {
+  local file vm
+  [[ -d "$CACHE_STATE_DIR" ]] || return 1
+  while IFS= read -r file; do
+    [[ -n "$file" ]] || continue
+    [[ "$(attestation_value schema "$file" || true)" == "$SEED_SCHEMA" ]] || continue
+    vm="$(attestation_value cache_vm "$file" || true)"
+    case "$vm" in "$CACHE_PREFIX"-[0-9a-f]*) ;; *) continue ;; esac
+    [[ "$(attestation_value base_instance "$file" || true)" == "$ACTIVE_BASE_INSTANCE" ]] || continue
+    [[ "$(attestation_value node "$file" || true)" == "$ACTIVE_SEED_NODE" ]] || continue
+    [[ "$(attestation_value pnpm "$file" || true)" == "$ACTIVE_SEED_PNPM" ]] || continue
+    [[ "$(attestation_value os_build "$file" || true)" == "$ACTIVE_SEED_OS" ]] || continue
+    vm_exists "$vm" || continue
+    printf '%s' "$vm"
+    return 0
+  done < <(find "$CACHE_STATE_DIR" -type f -name '*.attestation' -print0 \
+    | xargs -0 ls -1t 2>/dev/null || true)
+  return 1
+}
+
+build_seed_cache() {
+  local host_repo="$1" repo_key="$2"
+  local txn candidate proof attestation legacy_input legacy_full install_mode="online" source_vm="$BASE_VM" warm
+  txn="$(date +%s)-$$"
+  candidate="df-scratch-e2e-seed-$txn"
+  proof="df-scratch-e2e-proof-$txn"
+  SEED_SCRATCH_VMS+=("$candidate" "$proof")
+  attestation="$(cache_attestation_for "$ACTIVE_SEED_FULL")"
+  stop_vm "$LIVE_VM"
+  delete_vm "$RUNNER_VM"
+  delete_vm "$candidate"
+  legacy_input="$(attestation_value input_hash "$LEGACY_SEED_ATTESTATION" || true)"
+  legacy_full="$(attestation_value full_hash "$LEGACY_SEED_ATTESTATION" || true)"
+  if [[ "$legacy_input" == "$ACTIVE_SEED_INPUT" && -n "$legacy_full" ]]; then
+    install_mode="offline"
+  elif warm="$(warm_seed_source)"; then
+    install_mode="incremental"
+    source_vm="$warm"
+  fi
+  log "准备不可变依赖 cache：${ACTIVE_CACHE_VM}（${install_mode} install，起点 ${source_vm}）"
+  "$TART" clone "$source_vm" "$candidate"
+  start_vm "$candidate"
+  # The online seed does not inherit the historical repository trees that may remain in the OS base; it will be reinstalled with dependencies in this round.
+  # Only clear the fixed path within the one-time candidate, never rewrite base/cache.
+  # Both offline migration and incremental methods retain the old dependencies: node_modules is managed by frozen install, with additions and removals based on the lockfile.
+  # pnpm store uses content addressing, removing unnecessary content while retaining Electron cache.
+  if [[ "$install_mode" == online ]]; then
+    gssh "test $(remote_quote "$GUEST_REPO") = /Users/admin/work/run && rm -rf $(remote_quote "$GUEST_REPO") && mkdir -p $(remote_quote "$GUEST_REPO")"
+  else
+    gssh "mkdir -p $(remote_quote "$GUEST_REPO")"
+  fi
+  sync_tree "$host_repo" "$repo_key"
+  if [[ "$install_mode" == offline ]]; then
+    gssh "cd $(remote_quote "$GUEST_REPO") && node scripts/runtime/product-command.mjs install --offline"
+  else
+    gssh "cd $(remote_quote "$GUEST_REPO") && node scripts/runtime/product-command.mjs install"
+  fi
+  # The new version of the Electron npm package requires an explicit installer to be run. The binary and dependencies are included in the candidate image and checked by proof.
+  gssh "cd $(remote_quote "$GUEST_REPO/apps/desktop") && pnpm exec install-electron --no"
+  log "离线复验依赖 seed"
+  gssh "cd $(remote_quote "$GUEST_REPO") && node scripts/runtime/product-command.mjs install --offline --reporter=silent"
+  gssh "rm -rf $(remote_quote "$GUEST_REPO/apps/desktop/.e2e-user-data") $(remote_quote "$GUEST_REPO/artifacts/desktop/runtime-shells")"
+  write_guest_seed_manifest "$ACTIVE_SEED_INPUT" "$ACTIVE_SEED_FULL" "$ACTIVE_SEED_NODE" \
+    "$ACTIVE_SEED_PNPM" "$ACTIVE_SEED_OS" "$ACTIVE_SEED_LOCK" "$ACTIVE_BASE_INSTANCE"
+  validate_active_seed \
+    || die "candidate seed 验证失败"
+  gssh sync
+  stop_vm "$candidate" || die "candidate seed 未能停止"
+  ACTIVE_VM=""; ACTIVE_IP=""
+  if vm_exists "$ACTIVE_CACHE_VM"; then
+    warn "移除同 hash 但未通过证明的 cache：$ACTIVE_CACHE_VM"
+    delete_vm "$ACTIVE_CACHE_VM" || die "无效 cache 无法删除"
+  fi
+  "$TART" rename "$candidate" "$ACTIVE_CACHE_VM"
+  "$TART" clone "$ACTIVE_CACHE_VM" "$proof"
+  start_vm "$proof"
+  validate_active_seed \
+    || die "新 seed 的 proof clone 验证失败"
+  # Proof: Read-only probe, no workload executed; allows it to directly become the one-time executor for this round.
+  # The immutable cache has been stopped and released. Testing can only contaminate this clone. The termination will still be terminated by the trap.
+  PREPARED_RUNNER_VM="$proof"
+  write_cache_attestation "$attestation"
+  log "依赖 cache 已发布；base 从未删除或改写"
+}
+
+ensure_seed_cache() {
+  local host_repo="$1" repo_key="$2" attestation instance os_build
+  vm_exists "$BASE_VM" || die "黄金 OS seed $BASE_VM 不存在；运行 df-e2e doctor 查看安全重建入口"
+  mkdir -p "$CACHE_STATE_DIR"
+  REPO_IMPL_REL="$(impl_rel_for "$host_repo")"
+  GUEST_SEED_MANIFEST="$GUEST_REPO/$REPO_IMPL_REL/node_modules/.df-e2e-seed.manifest"
+  ACTIVE_SEED_INPUT="$(dependency_input_hash "$host_repo")"
+  ACTIVE_SEED_NODE="$(expected_node_version "$host_repo")"
+  ACTIVE_SEED_PNPM="$(expected_pnpm_version "$host_repo")"
+  ACTIVE_SEED_LOCK="$(lockfile_hash "$host_repo")"
+  instance="$(base_instance_id)"
+  os_build="$(resolve_base_os_build "$instance")"
+  ACTIVE_BASE_INSTANCE="$instance"
+  ACTIVE_SEED_OS="$os_build"
+  ACTIVE_SEED_FULL="$(full_seed_hash "$ACTIVE_SEED_INPUT" "$ACTIVE_SEED_NODE" \
+    "$ACTIVE_SEED_PNPM" "$ACTIVE_SEED_OS" "$ACTIVE_SEED_LOCK" "$ACTIVE_BASE_INSTANCE")"
+  ACTIVE_CACHE_VM="$(cache_vm_for "$ACTIVE_SEED_FULL")"
+  attestation="$(cache_attestation_for "$ACTIVE_SEED_FULL")"
+  if ! vm_exists "$ACTIVE_CACHE_VM" || [[ "$(attestation_value full_hash "$attestation" || true)" != "$ACTIVE_SEED_FULL" ]]; then
+    build_seed_cache "$host_repo" "$repo_key"
+  else
+    write_cache_attestation "$attestation"
+    log "命中依赖 cache：${ACTIVE_CACHE_VM}（零安装）"
+  fi
+  prune_seed_caches "${DF_E2E_CACHE_KEEP:-4}"
+}
+
+prune_seed_caches() {
+  local keep="$1" file vm index=0
+  [[ "$keep" =~ ^[1-9][0-9]*$ ]] || die "DF_E2E_CACHE_KEEP 必须是正整数"
+  [[ -d "$CACHE_STATE_DIR" ]] || return 0
+  while IFS= read -r file; do
+    [[ -n "$file" ]] || continue
+    index=$((index + 1))
+    ((index <= keep)) && continue
+    vm="$(attestation_value cache_vm "$file" || true)"
+    case "$vm" in "$CACHE_PREFIX"-[0-9a-f]*) ;; *) warn "忽略非法 cache attestation：$file"; continue ;; esac
+    [[ "$vm" == "$ACTIVE_CACHE_VM" ]] && continue
+    delete_vm "$vm" || die "旧 cache 无法删除：$vm"
+    rm -f "$file"
+    log "清理旧依赖 cache：$vm"
+  done < <(find "$CACHE_STATE_DIR" -type f -name '*.attestation' -print0 \
+    | xargs -0 ls -1t 2>/dev/null || true)
+}
+
+# Only "test conclusions" are collected: reports, screenshots, traces, logs.
+# runtime-shells is an Electron shell generated by the VM itself (200MB in size, includes framework symbolic links).
+# Moving back to the host is useless and will cause openrsync to report a series of errors in the symbolic link directories.
+ARTIFACT_EXCLUDES=(runtime-shells node_modules '*.app' '/desktop/dist-e2e/***' '/desktop/native/***' '/desktop/package.json' '/shared/packages/***')
+
+collect_artifacts() {
+  local host_repo="$1" repo_key="$2" run_token="$3" stage receipt e
+  local args=(-rlpt --delete)
+  stage="$OUT_DIR/$repo_key/$run_token/tooling/artifacts"
+  receipt="$OUT_DIR/$repo_key/$run_token/receipt.txt"
+  for e in "${ARTIFACT_EXCLUDES[@]}"; do args+=(--exclude="$e"); done
+  case "$stage" in "$OUT_DIR"/*/tooling/artifacts) ;; *) die "非法产物 stage：$stage" ;; esac
+  rm -rf "$stage"
+  mkdir -p "$stage"
+  if gssh "test -d $(remote_quote "$GUEST_REPO/artifacts")" 2>/dev/null; then
+    "$HOST_RSYNC" "${args[@]}" -e "$RSYNC_SSH" \
+      "$GUEST_USER@$ACTIVE_IP:$GUEST_REPO/artifacts/" "$stage/" \
+      || { warn "产物回收失败"; return 1; }
+  fi
+  python3 - "$stage" "$receipt" "$run_token" "$ACTIVE_VM" "$ACTIVE_SEED_FULL" <<'PY'
+import hashlib, os, pathlib, sys, tempfile
+root, receipt, token, vm, seed = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), *sys.argv[3:]
+rows = []
+for path in sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink()):
+    rows.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(root).as_posix()}")
+payload = "\n".join(["schema=1", f"run_token={token}", f"vm={vm}", f"seed={seed}", *rows, ""])
+receipt.parent.mkdir(parents=True, exist_ok=True)
+fd, temporary = tempfile.mkstemp(dir=receipt.parent, prefix=receipt.name + ".")
+with os.fdopen(fd, "w") as stream:
+    stream.write(payload); stream.flush(); os.fsync(stream.fileno())
+os.replace(temporary, receipt)
+PY
+  mkdir -p "$host_repo/artifacts"
+  "$HOST_RSYNC" -rlpt "${args[@]:2}" "$stage/" "$host_repo/artifacts/" \
+    || { warn "产物合并回仓库失败"; return 1; }
+  log "本轮产物与 hash receipt：$OUT_DIR/$repo_key/$run_token"
+}
+
+cmd_run() {
+  local workdir="${1:-$PWD}"; shift || true
+  local build_cmd="" prewarm_cmd="" warm="${DF_E2E_WARM:-0}" cold=0 formal=0
+  while (( $# )); do
+    case "$1" in
+      --build)   build_cmd="$2"; shift 2 ;;
+      --prewarm) prewarm_cmd="$2"; shift 2 ;;
+      --warm)    warm=1; shift ;;
+      --formal)  formal=1; shift ;;
+      --cold)    cold=1; shift ;;
+      --) shift; break ;;
+      *) break ;;
+    esac
+  done
+  (( $# )) || die "用法：df-e2e run <host-dir> [--build '<host 编译命令>'] -- <VM 内命令...>"
+  [[ "$formal" == 1 && "$warm" == 1 ]] && die "正式门禁禁止 warm 会话；清除 DF_E2E_WARM 或 --warm"
+  [[ "$warm" == 1 && "$cold" == 1 ]] && die "--warm 与 --cold 不能同时使用"
+
+  local host_repo guest_dir repo_key execution_vm run_token post_build_hash guest_command
+  host_repo="$(repo_root_for "$workdir")"
+  # The channel only serves the repository tree it belongs to: a repository may have multiple worktrees, and a guessed path in another worktree will be incorrect.
+  [[ "$host_repo" == "$REPO_ROOT" ]] || die "只能跑本脚本所在的仓库树 $REPO_ROOT：$host_repo"
+  guest_dir="$(guest_path_for "$workdir" "$host_repo")"
+  repo_key="$(repo_key_for "$host_repo")"
+  guest_command="$(quote_argv "$@")"
+
+  acquire_channel_lock
+  trap cleanup_on_exit EXIT
+  trap 'exit 130' INT TERM HUP
+
+  # There used to be a guard that said "Abandon when dev server detected": dev and e2e share the dist.
+  # Synchronization will remove the tearing state, with symptoms of random suspension in the VM. Starting from 2026-08-19, the product side will handle the process by profile.
+  # Moved to dist / dist-dev / dist-e2e; conflicts no longer exist at the root level, and the guard has been deleted accordingly.
+  # Elimination rules are superior to detection rules. Refer to the Desktop operating Profile Control Plane for each product.
+
+  # First verify that the channel and dependencies are ready, then pay for the host product build; after the build, the installation inputs must be re-verified.
+  ensure_seed_cache "$host_repo" "$repo_key"
+
+  if [[ "$warm" == 1 ]]; then
+    execution_vm="$LIVE_VM"
+    if ! vm_exists "$execution_vm"; then "$TART" clone "$ACTIVE_CACHE_VM" "$execution_vm"; fi
+    log "人工迭代复用 ${execution_vm}（正式 gate 不使用 --warm）"
+  else
+    if [[ -n "$PREPARED_RUNNER_VM" ]]; then
+      execution_vm="$PREPARED_RUNNER_VM"
+      log "复用已通过只读证明、尚未运行测试的 proof clone：$execution_vm"
+    else
+      execution_vm="$RUNNER_VM"
+      delete_vm "$execution_vm"
+      "$TART" clone "$ACTIVE_CACHE_VM" "$execution_vm"
+    fi
+    ONE_SHOT_VM="$execution_vm"
+    log "正式 gate 使用一次性 ${execution_vm}；结束后必销毁"
+  fi
+
+  if [[ "$execution_vm" != "$PREPARED_RUNNER_VM" || -z "$PREPARED_RUNNER_VM" ]]; then
+    start_vm "$execution_vm"
+  else
+    if [[ "$ACTIVE_VM" != "$execution_vm" ]] || ! vm_running "$execution_vm"; then
+      die "proof ownership 已失效"
+    fi
+  fi
+  if ! validate_active_seed; then
+    if [[ "$warm" == 1 ]]; then
+      warn "人工 live 不属于当前 cache；只重建可丢的 live"
+      stop_vm "$execution_vm" || die "旧 live 未能停止"
+      delete_vm "$execution_vm" || die "旧 live 未能删除"
+      "$TART" clone "$ACTIVE_CACHE_VM" "$execution_vm"
+      start_vm "$execution_vm"
+      validate_active_seed || die "重建后的 live 仍不匹配 cache"
+    else
+      warn "正式 runner 不匹配其来源 cache；丢弃该 cache 并重建一次"
+      stop_vm "$execution_vm" || die "损坏 runner 未能停止"
+      delete_vm "$execution_vm" || die "损坏 runner 未能删除"
+      ONE_SHOT_VM=""
+      delete_vm "$ACTIVE_CACHE_VM" || die "损坏 cache 无法删除"
+      rm -f "$(cache_attestation_for "$ACTIVE_SEED_FULL")"
+      build_seed_cache "$host_repo" "$repo_key"
+      if [[ -n "$PREPARED_RUNNER_VM" ]]; then
+        execution_vm="$PREPARED_RUNNER_VM"
+      else
+        "$TART" clone "$ACTIVE_CACHE_VM" "$execution_vm"
+        start_vm "$execution_vm"
+      fi
+      ONE_SHOT_VM="$execution_vm"
+      validate_active_seed || die "重建后的执行客机仍不匹配 cache"
+    fi
+  fi
+
+  # Host compilation: The turbo cache is busy, filling the host completely, and the output is then sent to the VM via SSH one-way mirroring.
+  if [[ -n "$build_cmd" ]]; then
+    log "host 编译：$build_cmd"
+    ( cd "$workdir" && eval "$build_cmd" ) || die "host 编译失败，没有进 VM"
+  fi
+
+  sync_tree "$host_repo" "$repo_key"
+  post_build_hash="$(dependency_input_hash "$host_repo")"
+  [[ "$post_build_hash" == "$ACTIVE_SEED_INPUT" ]] \
+    || die "源码镜像期间安装输入发生变化；拒绝用旧依赖运行"
+  validate_active_seed || die "最终源码镜像与依赖 cache 不一致"
+
+  # Preheating: A single-process preparation run within the VM before testing (e.g., building the Electron shell).
+  # Some preparatory work is triggered simultaneously by multiple processes during the testing framework collection phase. It is more stable to handle it in a single process first.
+  if [[ -n "$prewarm_cmd" ]]; then
+    log "VM 内预热：$prewarm_cmd"
+    gssh "cd $(remote_quote "$guest_dir") && $prewarm_cmd" \
+      || die "VM 内预热失败；不在坏前置状态上继续测试"
+  fi
+
+  log "在 VM 内执行：$guest_command"
+  local rc=0
+  run_token="$(date -u +%Y%m%dT%H%M%SZ)-$$-$(uuidgen | tr '[:upper:]' '[:lower:]')"
+  gssh "cd $(remote_quote "$guest_dir") && $guest_command" || rc=$?
+  if ! collect_artifacts "$host_repo" "$repo_key" "$run_token"; then
+    ((rc == 0)) && rc=74
+  fi
+  if ((rc == 0)); then log "通过 ✅"; else warn "失败 ❌ (exit $rc)"; fi
+  return $rc
+}
+
+ensure_live() {
+  local cache_vm
+  if [[ -d "$CACHE_STATE_DIR" ]]; then
+    cache_vm="$(find "$CACHE_STATE_DIR" -type f -name '*.attestation' -print0 2>/dev/null \
+      | xargs -0 ls -1t 2>/dev/null | head -n 1 | xargs -I{} sed -n 's/^cache_vm=//p' {} | head -n 1)"
+  fi
+  if [[ -z "$cache_vm" ]] || ! vm_exists "$cache_vm"; then
+    die "没有已证明的依赖 cache；先执行一次 df-e2e run"
+  fi
+  if ! vm_exists "$LIVE_VM"; then "$TART" clone "$cache_vm" "$LIVE_VM"; fi
+  start_vm "$LIVE_VM"
+}
+
+cmd_up() {
+  acquire_channel_lock
+  trap cleanup_on_exit EXIT
+  ensure_live
+  log "人工 live 已就绪：$ACTIVE_IP"
+  ONE_SHOT_VM=""
+}
+cmd_status() {
+  local running="否" ip="" cache_count
+  if vm_running "$LIVE_VM"; then
+    running="live"; ip="$(vm_ip "$LIVE_VM")"
+  elif vm_running "$RUNNER_VM"; then
+    running="runner"; ip="$(vm_ip "$RUNNER_VM")"
+  fi
+  printf 'base   : %s\n' "$(vm_exists "$BASE_VM" && echo 存在 || echo 缺失)"
+  printf 'live   : %s\n' "$(vm_exists "$LIVE_VM" && echo 存在 || echo 缺失)"
+  printf 'runner : %s\n' "$(vm_exists "$RUNNER_VM" && echo 存在 || echo 缺失)"
+  if [[ -d "$CACHE_STATE_DIR" ]]; then
+    cache_count="$(find "$CACHE_STATE_DIR" -type f -name '*.attestation' | wc -l | tr -d ' ')"
+  else
+    cache_count=0
+  fi
+  printf 'caches : %s\n' "$cache_count"
+  printf 'running: %s\n' "$running"
+  printf 'ip     : %s\n' "$ip"
+}
+cmd_down() {
+  acquire_channel_lock
+  trap cleanup_on_exit EXIT
+  stop_vm "$LIVE_VM" || die "live 未能停止"
+  delete_vm "$RUNNER_VM" || die "runner 未能删除"
+  log "人工 live 已停；残留 runner 已清理。"
+}
+cmd_reset() {
+  acquire_channel_lock
+  trap cleanup_on_exit EXIT
+  delete_vm "$RUNNER_VM" || die "runner 未能删除"
+  delete_vm "$LIVE_VM" || die "live 未能删除"
+  log "已丢弃人工 live；正式 run 会从已验证 seed clone 新 runner。"
+}
+cmd_shell() {
+  acquire_channel_lock
+  trap cleanup_on_exit EXIT
+  ensure_live
+  # The target username and IP are both fixed and verified by the local runner.
+  # shellcheck disable=SC2029
+  ssh "${SSH_OPTS[@]}" "$GUEST_USER@$ACTIVE_IP"
+}
+cmd_rebase() {
+  die "禁止把跑过测试的 live 反向固化为 seed；依赖变化由 df-e2e run 自动在 clean candidate 中刷新"
+}
+
+cmd_cache_gc() {
+  acquire_channel_lock
+  trap cleanup_on_exit EXIT
+  prune_seed_caches "${DF_E2E_CACHE_KEEP:-4}"
+}
+
+cmd_selftest() {
+  mkdir -p "$STATE_DIR"
+  local forbidden
+  bash -n "$0" "$SCRIPT_DIR/guard-e2e.sh" "$SCRIPT_DIR/guard-selftest.sh" "$SCRIPT_DIR/provision-base.sh"
+  command -v shellcheck >/dev/null || die "selftest 需要 shellcheck（brew install shellcheck）"
+  shellcheck -x "$0" "$SCRIPT_DIR/guard-e2e.sh"
+  "$SCRIPT_DIR/guard-selftest.sh" >/dev/null
+  forbidden='delete_vm .BASE'_'VM.|clone .*backup.*BASE'_'VM|rename .*BASE'_'VM.*candidate'
+  ! grep -Eq "$forbidden" "$0" \
+    || die "selftest：发现可破坏不可变 base 的路径"
+  grep -q 'validate_active_seed || die "最终源码镜像与依赖 cache 不一致"' "$0" \
+    || die "selftest：缺少镜像后的依赖复核"
+  grep -q 'checksum 发现镜像漂移' "$0" || die "selftest：缺少 checksum 修复路径"
+  TMPDIR="$STATE_DIR" node --test "$REPO_ROOT/tests/repository/e2e-mirror-inputs.test.mjs"
+  local probe="$STATE_DIR/selftest.lock"
+  exec 8>"$probe"
+  /usr/bin/lockf -t 0 8 || die "selftest：无法取得探针锁"
+  if /usr/bin/lockf -t 0 "$probe" /usr/bin/true 2>/dev/null; then
+    die "selftest：并发锁未排他"
+  fi
+  exec 8>&-
+  log "通道静态、锁、guard 自检通过"
+}
+
+cmd_init_base() {
+  [[ "${1:-}" == --yes ]] || die "仅在 base 缺失时运行：df-e2e init-base --yes"
+  acquire_channel_lock
+  trap cleanup_on_exit EXIT
+  vm_exists "$BASE_VM" && die "$BASE_VM 已存在；不可覆盖不可变 base"
+  local source="ghcr.io/cirruslabs/macos-sequoia-base:latest" txn candidate proof os_build node_version pnpm_version
+  # The passenger toolchain version is derived from the workspace .nvmrc and packageManager.
+  node_version="$(expected_node_version "$REPO_ROOT")"
+  pnpm_version="$(expected_pnpm_version "$REPO_ROOT")"
+  txn="$(date +%s)-$$"
+  candidate="df-scratch-e2e-os-seed-$txn"
+  proof="df-scratch-e2e-os-proof-$txn"
+  SEED_SCRATCH_VMS+=("$candidate" "$proof")
+  vm_exists "$source" || "$TART" pull "$source"
+  "$TART" clone "$source" "$candidate"
+  "$TART" set "$candidate" --cpu 8 --memory 32768 --disk-size 140
+  start_vm "$candidate"
+  scp "${SSH_OPTS[@]}" "$SCRIPT_DIR/provision-base.sh" "$GUEST_USER@$ACTIVE_IP:/tmp/provision-base.sh" >/dev/null
+  gssh "DF_VM_NAME=$(remote_quote "$candidate") DF_NODE_VERSION=$(remote_quote "$node_version") DF_PNPM_VERSION=$(remote_quote "$pnpm_version") bash /tmp/provision-base.sh"
+  os_build="$(gssh 'sw_vers -buildVersion' | tr -d '[:space:]')"
+  gssh 'rm -rf ~/work/run ~/work/.df-e2e-sync; sync'
+  stop_vm "$candidate" || die "OS candidate 未能停止"
+  ACTIVE_VM=""; ACTIVE_IP=""
+  "$TART" clone "$candidate" "$proof"
+  start_vm "$proof"
+  gssh "test \"\$(node --version)\" = $(remote_quote "v$node_version") && test \"\$(pnpm --version)\" = $(remote_quote "$pnpm_version") && test -f ~/.df-e2e-provisioned" \
+    || die "OS base proof 失败"
+  if ! stop_vm "$proof" || ! delete_vm "$proof"; then die "OS proof 清理失败"; fi
+  ACTIVE_VM=""; ACTIVE_IP=""
+  "$TART" rename "$candidate" "$BASE_VM"
+  ACTIVE_BASE_INSTANCE="$(base_instance_id)"
+  atomic_write "$BASE_IDENTITY" "base_instance=$ACTIVE_BASE_INSTANCE" "os_build=$os_build"
+  log "不可变 OS base 已安全初始化：$BASE_VM"
+}
+# Explicit registration of the owner of the channel. The owner should be explicitly declared, not inferred.
+# When adding a new channel, register a line here; otherwise, the user will be considered unregistered and subject to audit.
+channel_owner() {
+  case "$1" in
+    e2e)  echo "scripts/toolchain/scripts/e2e-vm/df-e2e（macOS 桌面 E2E 客机通道，入口 pnpm run verify --gate e2e）" ;;
+    host) echo "scripts/toolchain/scripts/host-vm/（AX 契约通道，入口 pnpm run verify --gate macos-host）" ;;
+    *)    return 1 ;;
+  esac
+}
+
+# Orphan VM's cannot be prevented by naming conventions—there have been instances in history where VMs without a host, like df-host-base, have existed.
+# Holding a mirror without any script references. Prose specifications cannot stop them; this check can.
+# Only audit df-prefix: The repository only has its own channel host; other Tart VMs on other machines are not under the jurisdiction of this channel.
+audit_names() {
+  local n ch bad=0 names
+  names="$("$TART" list --format json 2>/dev/null | python3 -c "
+import json,sys
+try: vms = json.load(sys.stdin)
+except Exception: sys.exit(0)
+for v in vms:
+    if v.get('Source') == 'local': print(v.get('Name',''))
+" 2>/dev/null)"
+  while IFS= read -r n; do
+    [[ -z "$n" ]] && continue
+    case "$n" in
+      df-scratch-*)
+        echo "  $n — 手工试验 VM，允许存在；确认无用即可 tart delete" ;;
+      df-*-base|df-*-live|df-*-live-[0-9]*|df-*-runner|df-e2e-cache-[0-9a-f]*)
+        ch="${n#df-}"; ch="${ch%%-*}"
+        if owner="$(channel_owner "$ch")"; then
+          echo "  $n — OK（owner: ${owner}）"
+        else
+          echo "  $n — ⚠ channel「${ch}」未登记；在 df-e2e 的 channel_owner() 里登记，确无用途再删"; bad=1
+        fi ;;
+      df-*)
+        echo "  $n — ⚠ 不符合 df-<channel>-<role> 规范；确无用途请删除"; bad=1 ;;
+      *)
+        echo "  $n — 非本通道客机，忽略" ;;
+    esac
+  done <<< "$names"
+  return $bad
+}
+
+# The two namespace (tart's and mDNS's) must be consistent, otherwise the screen sharing will not be able to identify which device it is connected to.
+# After alignment, the name becomes the address: $LIVE_VM.local can be connected directly, eliminating the need for frequent changes in DHCP IP addresses.
+audit_hostname() {
+  local hn name ip
+  if vm_running "$RUNNER_VM"; then name="$RUNNER_VM"; else name="$LIVE_VM"; fi
+  vm_running "$name" || { echo "  (VM 未运行，跳过 hostname 核对)"; return 0; }
+  ip="$(vm_ip "$name")"
+  hn="$(ssh "${SSH_OPTS[@]}" "$GUEST_USER@$ip" 'scutil --get LocalHostName' 2>/dev/null | tr -d '\r')"
+  if [[ "$hn" == "$name" ]]; then
+    echo "  guest LocalHostName = $hn ✅  → ssh $GUEST_USER@$name.local"
+  else
+    echo "  ⚠ guest LocalHostName = ${hn:-?}，应为 $name"
+    echo "    修：df-e2e shell 后 sudo scutil --set LocalHostName $name"
+  fi
+}
+
+cmd_doctor() {
+  cmd_status
+  echo
+  echo "VM 命名审计（规范 df-<channel>-<role>[-<n>]）："
+  echo "  role：base=黄金镜像不运行  live=常驻活体  runner=一次性副本  scratch=手工试验"
+  echo "  不得手工建 VM；确需试验用 df-scratch-<日期> 并自行删除。新增通道在 channel_owner() 登记。"
+  audit_names || true
+  echo
+  echo "名字即地址："
+  audit_hostname || true
+  echo
+  echo "若 OS base 缺失，唯一受支持的重建入口："
+  echo "  pnpm run pressay:ops:e2e-vm init-base --yes"
+  echo "该入口只构建 scratch、proof 后发布；已有 base 时拒绝覆盖。"
+  echo
+  echo "VM 日志：$STATE_DIR/<vm-name>.log"
+}
+
+case "${1:-}" in
+  run)    shift; cmd_run "$@" ;;
+  up)     cmd_up ;;
+  down)   cmd_down ;;
+  reset)  cmd_reset ;;
+  status) cmd_status ;;
+  shell)  cmd_shell ;;
+  rebase) cmd_rebase ;;
+  cache-gc) cmd_cache_gc ;;
+  selftest) cmd_selftest ;;
+  init-base) shift; cmd_init_base "$@" ;;
+  doctor) cmd_doctor ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

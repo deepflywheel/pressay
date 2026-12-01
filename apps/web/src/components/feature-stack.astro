@@ -1,0 +1,17 @@
+---
+import SceneSpeech from './scene-speech.astro';
+interface Props {
+  instruction?: string;
+}
+const { instruction } = Astro.props;
+---
+
+<div class="feature-stack" data-feature-stack>
+  <div class="feature-source" data-feature-source>
+    {instruction && <div class="feature-context"><slot name="source" /></div>}
+    <SceneSpeech>
+      {instruction ? <p class="scene-instruction">{instruction}</p> : <slot name="source" />}
+    </SceneSpeech>
+  </div>
+  <div class="feature-result" data-feature-result><slot name="result" /></div>
+</div>

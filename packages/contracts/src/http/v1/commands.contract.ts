@@ -1,0 +1,76 @@
+import { z } from 'zod';
+import { withContractFieldInvariant } from '../../common/field-semantics.js';
+
+import {
+  defineEndpointContract,
+  REQUEST_BODY_LIMIT,
+  type EndpointMeta,
+  type InferEndpointBody,
+} from '../../common/endpoint.js';
+import { VOCABULARY_TERM_SCHEMA } from '../../common/dictionary.js';
+
+/* -------------------------------------------------------------------------- */
+/* POST /v1/commands — Execute confirmed command                                        */
+/* -------------------------------------------------------------------------- */
+
+export const COMMAND_ENDPOINT = {
+  key: 'commands.create',
+  method: 'POST',
+  path: '/v1/commands',
+  auth: 'bearer-session',
+  idempotent: true,
+  maxBodyBytes: REQUEST_BODY_LIMIT.textWithVocabulary,
+  summary: '对一段素材执行一条已确认指令，模型处理完成后一次返回整体替换文本。',
+} as const satisfies EndpointMeta;
+
+/** Maximum number of characters for a single command; if a voice command exceeds this limit, the client will explicitly fail and will not truncate the execution. */
+export const COMMAND_INSTRUCTION_MAX_LENGTH = 500;
+
+/**
+ * Command execution server hard limit: The three-way competition starts from the moment execution begins. The model is terminated upon expiration, no measurement is performed, and a service unavailability failure occurs.
+ * The timeout should be shorter than the client request timeout (30 seconds) to ensure the server receives the response first.
+ */
+export const COMMAND_EXECUTION_TIMEOUT_MS = 25_000;
+
+/** The unique machine projection of the document `COMMAND_BODY`. */
+export const COMMAND_BODY_SCHEMA = z
+  .object({
+    /** Each time a user confirms an instruction, a new id is generated; retrying must reuse the original id. */
+    requestId: z.string().min(1).max(64),
+    /** Test case for freezing the entire selected area at a specified time. */
+    text: z.string().min(0).max(20_000),
+    semantics: z.literal('writing').optional(),
+    /** Dictionary entry; there is no misheard form, which is `heardAs: []`. */
+    vocabulary: z.array(VOCABULARY_TERM_SCHEMA).max(200).default([]),
+    /** Single editing instruction confirmed by the user; maintains an independent literal boundary from the main text. */
+    instruction: z.string().trim().min(1).max(COMMAND_INSTRUCTION_MAX_LENGTH),
+  })
+  .strict();
+
+export const COMMAND_REQUEST_SCHEMA = withContractFieldInvariant(
+  z
+    .object({ body: COMMAND_BODY_SCHEMA })
+    .strict()
+    .refine(({ body }) => body.semantics === 'writing' || body.text.length > 0, {
+      path: ['body', 'text'],
+      message: '旧指令需要非空素材',
+    }),
+  'command.writing-empty-source',
+);
+
+/** Response body: Text of the overall replacement material and the quantity used this time; any failure will result in an HTTP error body. */
+export const COMMAND_RESULT_SCHEMA = z.object({
+  requestId: z.string(),
+  text: z.string(),
+  wordCount: z.number().int().nonnegative(),
+  delivery: z.enum(['replace', 'insert']).optional(),
+});
+
+export const commandContract = defineEndpointContract({
+  meta: COMMAND_ENDPOINT,
+  request: COMMAND_REQUEST_SCHEMA,
+  response: COMMAND_RESULT_SCHEMA,
+});
+
+export type CommandRequestBody = InferEndpointBody<typeof commandContract>;
+export type CommandResult = z.infer<typeof COMMAND_RESULT_SCHEMA>;

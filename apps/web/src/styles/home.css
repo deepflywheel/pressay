@@ -1,0 +1,1304 @@
+:root {
+  --motion-fade: 150ms;
+  --motion-pill-complete: 240ms;
+  --size-wave-slot: 38px;
+  --size-transcribe-padding-x: 12px;
+  --size-control-height: 28px;
+  --size-wave-bar: 2.5px;
+  --size-capsule-outline: 1px;
+  --float-alpha-capsule-outline: 24%;
+  --float-alpha-button-hover: 10%;
+  --float-alpha-shadow-far: 18%;
+}
+
+:root.dark {
+  --float-alpha-shadow-far: 45%;
+}
+
+/*
+ * Homepage Marketing Surface: Switches between the HeroUI light and dark themes based on the system appearance. Colors are only taken from the HeroUI semantic variables and the Pressay floating surface tokens.
+ * Background illustrations, demonstrations, and text are separated and layered independently.
+ */
+.home-page {
+  --home-gap: 128px;
+  --section-space: 64px;
+  --feature-space: 48px;
+  --scene-selection: var(--accent-soft);
+  --scene-dictation: var(--color-float);
+  --scene-command: var(--default);
+  --scene-replacement: var(--foreground);
+  --scene-radius: var(--radius-3xl);
+  --scene-raised-shadow: 0 16px 40px -16px
+    color-mix(in srgb, var(--color-float-shadow) 18%, transparent);
+}
+.home-page [hidden] {
+  display: none !important;
+}
+.home-width {
+  width: min(calc(100% - var(--site-gutter) * 2), var(--site-content-max));
+  margin-inline: auto;
+}
+.home-section {
+  padding-block: var(--section-space);
+  scroll-margin-top: var(--site-anchor-offset);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.home-hero {
+  min-height: calc(100svh - 80px);
+  padding-block: 80px 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+/* Homepage Hero uses a display level and a broader subheading. */
+.home-hero h1 {
+  font-size: 96px;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+.home-hero h1 span {
+  display: inline-block;
+  white-space: nowrap;
+}
+.home-hero h1 span:last-child {
+  color: var(--muted);
+}
+.hero-lede {
+  max-width: 1000px;
+  margin: 28px auto 40px;
+  font-size: 20px;
+  line-height: 1.7;
+  color: var(--foreground);
+  text-wrap: pretty;
+  word-break: keep-all;
+}
+.hero-download {
+  min-height: 52px;
+  padding-inline: 28px;
+  font-size: 18px;
+}
+.hero-platforms {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--foreground);
+}
+.hero-platform-pending {
+  white-space: nowrap;
+}
+.hero-lede strong {
+  font-weight: 500;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+.speed-section {
+  padding-top: 0;
+}
+.speed-demo {
+  text-align: left;
+  width: 100%;
+}
+/* narrower keyboard width: width ratio compared to the aligned Typeless website is 403 : 846. */
+.speed-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 403fr) minmax(0, 846fr);
+  grid-template-rows: auto auto auto;
+  column-gap: 24px;
+  row-gap: 40px;
+}
+.speed-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--scene-radius);
+  padding: 8px 8px 32px;
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+}
+.speed-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: baseline;
+  align-content: center;
+  column-gap: 20px;
+  row-gap: 6px;
+  min-height: 140px;
+  padding: 10px 20px;
+  border-radius: calc(var(--scene-radius) - 8px);
+  background: var(--surface);
+}
+.speed-stat,
+.speed-savings {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  align-items: baseline;
+}
+/* Digital sharing baseline, 45 remains adjacent to 220; benefits and speed are compared on the same line. */
+.typing-panel .speed-stat {
+  grid-column: 1 / -1;
+  justify-self: end;
+  text-align: right;
+}
+.typing-panel .speed-metric {
+  justify-content: flex-end;
+}
+.speed-heading h2,
+.speed-savings-label {
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.speed-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+.speed-metric strong {
+  font-size: 76px;
+  line-height: 1.1;
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.speed-metric abbr,
+.speed-metric > span {
+  font-size: 16px;
+  color: var(--foreground);
+  text-decoration: none;
+}
+.speed-savings {
+  text-align: right;
+  padding-inline-end: 12px;
+}
+.speed-savings-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+}
+.speed-savings-value strong {
+  font-size: 38px;
+  line-height: 1.1;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.speed-savings-value > span {
+  font-size: 16px;
+  color: var(--foreground);
+}
+.typing-keyboard {
+  width: 196px;
+  max-width: 100%;
+  margin: 0 auto;
+  min-height: 71px;
+  padding: 12px 16px;
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 3px;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--surface-shadow);
+}
+.typing-keyboard > div {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+}
+.typing-keyboard span {
+  width: 12px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--border);
+  color: transparent;
+  font-size: 1px;
+}
+[data-speed-demo][data-playing='true'] .typing-keyboard span {
+  transition:
+    transform var(--motion-fade) ease-in-out,
+    background var(--motion-fade) ease-in-out;
+}
+[data-speed-demo][data-playing='true'] [data-key-active] {
+  transform: translateY(2px) scale(0.9);
+  background: var(--muted);
+}
+.typing-keyboard .space-key {
+  width: 70px;
+}
+/* The floating color capsule features a thin border with a floating foreground color. The background color below the floating element is similar to the surface it resides on, and the thin border serves to define its boundary, following the same approach as desktop notifications. */
+.voice-capsule {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--size-wave-slot) * 1.6 + var(--size-transcribe-padding-x) * 4);
+  height: calc(var(--size-control-height) * 1.6);
+  border-radius: var(--radius-pill);
+  color: var(--color-float-foreground);
+  background: var(--scene-dictation, var(--color-float));
+  box-shadow:
+    inset 0 0 0 1px
+      color-mix(in srgb, var(--color-float-foreground) var(--float-alpha-button-hover), transparent),
+    0 5px 12px
+      color-mix(in srgb, var(--color-float-shadow) var(--float-alpha-shadow-far), transparent);
+}
+.waveform {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  width: calc(var(--size-wave-slot) * 1.35);
+}
+.waveform i {
+  display: block;
+  height: var(--bar-height);
+  width: calc(var(--size-wave-bar) * 1.35);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+.section-heading {
+  max-width: 760px;
+  margin-bottom: 32px;
+}
+.section-heading.centered {
+  margin-inline: auto;
+  text-align: center;
+}
+.heading-phrase {
+  display: inline-block;
+  white-space: nowrap;
+}
+/* Partition title: heroui.pro: 48 / 500 / -0.015em, Subtitle 16px `muted`, Top margin 8px. */
+.section-heading h2,
+.final-cta h2 {
+  font-size: 48px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.section-heading > p {
+  font-size: 16px;
+  line-height: 1.7;
+  margin-top: 8px;
+  color: var(--foreground);
+  text-wrap: pretty;
+}
+.places-section > .section-heading {
+  max-width: none;
+  width: 100%;
+  margin-bottom: 56px;
+}
+.places-section h2 {
+  max-width: 1100px;
+  font-size: 80px;
+  line-height: 1.1;
+  font-weight: 600;
+  text-align: left;
+}
+.places-title-line {
+  display: block;
+}
+.places-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 48px;
+  margin-top: 32px;
+}
+.places-details > p {
+  max-width: 680px;
+  font-size: 18px;
+  line-height: 1.7;
+  color: var(--foreground);
+  text-wrap: pretty;
+}
+.places-details > .platform-list {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 12px;
+  max-width: 100%;
+  margin: 0;
+}
+.places-details .platform,
+.devices-platforms .platform {
+  min-width: 132px;
+  min-height: 48px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.places-details .platform img,
+.devices-platforms .platform img {
+  width: 20px;
+  height: 20px;
+}
+/* Two application flows laid out on a unified marketing background, without using card shadows to emphasize containers. */
+.app-scene {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding-block: 40px;
+  border-radius: var(--scene-radius);
+}
+.app-marquee-window {
+  display: grid;
+  gap: 48px;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+.app-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: home-app-flow 56s linear infinite paused;
+}
+.app-marquee-track[data-marquee-direction='right'] {
+  animation-direction: reverse;
+}
+[data-marquee-playing='true'] .app-marquee-track {
+  animation-play-state: running;
+}
+.app-marquee-group {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 40px;
+  padding-inline: 20px;
+}
+.app-tile {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 auto;
+}
+.app-tile img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  border-radius: 12px;
+}
+@keyframes home-app-flow {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.platform-list {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 28px;
+}
+/* The platform interface will uniformly use HeroUI tertiary, while iOS will retain the disabled state. */
+.platform {
+  width: 100%;
+  min-width: 0;
+}
+.platform img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+/* Multi-Device Area: Left text content and platform entrance, right schematic diagram; platform buttons and the same component across applications, only layout changed. */
+.devices-grid {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 56px;
+  align-items: start;
+}
+.devices-copy.section-heading {
+  margin: 0;
+  max-width: none;
+  min-width: 0;
+}
+.devices-platforms {
+  justify-content: start;
+  gap: 12px;
+  width: 100%;
+  margin: 28px 0 0;
+}
+.devices-copy h2 {
+  max-width: 560px;
+  white-space: pre-line;
+  text-wrap: balance;
+}
+.devices-platforms .platform {
+  width: auto;
+  gap: 8px;
+}
+.devices-platforms small {
+  font-size: 11px;
+}
+.devices-copy > p {
+  max-width: 512px;
+}
+.language-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto auto;
+  column-gap: 28px;
+}
+.cleanup-pages {
+  display: grid;
+  gap: 0;
+}
+/* Homepage remaining titles and division titles have the same font weight and spacing: Card subtitles at 24px, function group titles at 36px. */
+.home-page h3 {
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.home-page .cleanup-copy h3,
+.home-page .command-copy h3 {
+  font-size: 36px;
+  line-height: 1.25;
+}
+.feature-page {
+  min-width: 0;
+  padding-block: var(--feature-space);
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: 64px;
+}
+.cleanup-copy,
+.command-copy {
+  min-width: 0;
+  max-width: 420px;
+  text-align: left;
+}
+/* The functional group only uses margins along the chapter edges and within the group to allocate space, avoiding the overlap of two layers of padding with the viewport height. */
+.section-heading.mode-section-heading {
+  max-width: 1080px;
+  margin-bottom: var(--feature-space);
+}
+.mode-section-heading h2 {
+  font-size: 80px;
+  line-height: 1.1;
+  font-weight: 600;
+}
+.cleanup-pages > .feature-page:first-child,
+.mode-section-heading + .feature-page {
+  padding-top: 0;
+}
+#translation > .feature-page:last-child,
+#commands > .feature-page:last-child {
+  padding-bottom: 0;
+}
+.language-card > p {
+  margin-top: 8px;
+  color: var(--foreground);
+  line-height: 1.7;
+  font-size: 16px;
+}
+.cleanup-copy > p,
+.command-copy > p {
+  margin-top: 16px;
+  color: var(--foreground);
+  line-height: 1.7;
+  font-size: 16px;
+  text-wrap: pretty;
+}
+.cleanup-scene {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  border-radius: var(--scene-radius);
+}
+.language-scene,
+.dictionary-scene {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--scene-radius);
+  aspect-ratio: 7 / 5;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+}
+.language-card {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  min-width: 0;
+}
+.language-card > h3 {
+  margin-top: 26px;
+  padding-inline: 12px;
+}
+.language-card > p {
+  padding-inline: 12px;
+}
+.language-grid {
+  padding-top: var(--feature-space);
+  align-content: center;
+}
+/* Maintain the relationship between font, controls, and whitespace in the fixed design coordinates. The entire illustration scales proportionally with the canvas. */
+.language-cloud,
+.dictionary-design {
+  position: absolute;
+  width: 640px;
+  height: 457px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(calc(100cqw / 640px));
+}
+.language-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: 22px 16px;
+  padding: 44px;
+}
+.language-cloud span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  color: var(--foreground);
+  border-radius: var(--radius-3xl);
+  padding: 16px 24px;
+  font-size: 28px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.language-cloud span:nth-child(4n + 1) {
+  transform: rotate(-9deg);
+}
+.language-cloud span:nth-child(4n + 2) {
+  transform: rotate(7deg) translateY(-4px);
+}
+.language-cloud span:nth-child(4n + 3) {
+  transform: rotate(-4deg) translateY(5px);
+}
+.language-cloud span:nth-child(4n) {
+  transform: rotate(8deg);
+}
+.dictionary-design {
+  display: grid;
+  place-items: center;
+}
+.dictionary-preview {
+  width: 560px;
+  padding: 24px;
+  border-radius: var(--radius-3xl);
+  background: var(--background);
+}
+.dictionary-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+.dictionary-toolbar [role='tab'] {
+  gap: 4px;
+  padding-inline: 10px;
+}
+.dictionary-source-mark {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.dictionary-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.dictionary-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-2xl);
+}
+.dictionary-term {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.command-scene {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--scene-radius);
+  overflow: hidden;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* The independent translation window retains the HeroUI control, using a wide fade-out effect for floating, without adding outline. */
+.translation-result {
+  position: relative;
+  align-self: center;
+  width: 100%;
+  gap: 0;
+  box-shadow: var(--scene-raised-shadow);
+  padding: 20px;
+}
+.result-header {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--foreground);
+}
+.translation-result p {
+  margin: 12px 0;
+  font-size: 16px;
+  line-height: 1.7;
+}
+.privacy-section {
+  min-height: 580px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--background);
+  margin-block: 0;
+}
+.privacy-panel {
+  position: relative;
+  z-index: 1;
+  padding-block: 0;
+}
+.privacy-content {
+  width: 56%;
+  max-width: 680px;
+  min-width: 0;
+}
+.privacy-intro.section-heading {
+  margin: 0;
+  min-width: 0;
+}
+.privacy-points {
+  display: grid;
+  gap: 24px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.privacy-points li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 18px;
+}
+.privacy-points svg {
+  margin-top: 3px;
+  color: var(--muted);
+}
+.home-page .privacy-points h3 {
+  font-size: 20px;
+  line-height: 1.4;
+  text-wrap: pretty;
+  word-break: keep-all;
+}
+.privacy-points p {
+  margin-top: 4px;
+  color: var(--foreground);
+  font-size: 16px;
+  line-height: 1.7;
+}
+/*
+ * The shield is a low-contrast relief on the background and takes up no content space. Its luminance comes from the HeroUI surface color, while hue and saturation come from the background glow,
+ * The same rules apply to light and dark themes; when applying dark text on a dark background, the surface color will be pressed into a black shadow.
+ */
+.privacy-shield {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  right: max(var(--site-gutter), calc((100% - var(--site-content-max)) / 2));
+  width: clamp(420px, 42vw, 580px);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.privacy-shield > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.privacy-shield-light {
+  stop-color: var(--surface);
+}
+.privacy-shield-paper {
+  stop-color: var(--background);
+}
+.privacy-shield-mid {
+  stop-color: var(--surface-tertiary);
+}
+.privacy-shield-shade {
+  stop-color: var(--border);
+}
+.privacy-shield-shadow {
+  fill: var(--muted);
+  opacity: 0.25;
+}
+.privacy-shield-rim {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 1.5;
+  opacity: 0.8;
+}
+.final-cta {
+  position: relative;
+  isolation: isolate;
+  margin-top: var(--section-space);
+  padding: clamp(80px, 8vw, 144px) 32px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  overflow: hidden;
+  border-radius: var(--radius-4xl);
+}
+/* The source is set as a block by the base style; the image metadata is not allowed to occupy a single row of the grid, squeezing the content group downward. */
+/* Core proposition: Use independent display levels; the background remains unchanged, buttons reuse the first-screen display file, and the canvas expands naturally as the content changes. */
+.final-cta > .home-width {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  max-width: 1080px;
+}
+.final-cta h2 {
+  margin: 0;
+  font-size: 80px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+.final-cta p {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.7;
+  color: var(--foreground);
+  max-width: 720px;
+  text-wrap: balance;
+}
+.final-cta .cta-download {
+  margin-top: 20px;
+}
+.assistant-section {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-block: var(--home-gap) 0;
+  padding: 64px 40px clamp(140px, 18vw, 240px);
+  border-radius: var(--scene-radius);
+  text-align: center;
+  scroll-margin-top: var(--site-anchor-offset);
+}
+.assistant-section h2 {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.assistant-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 32px;
+}
+.assistant-wordmark {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: calc((100% - 80px) * 0.88);
+  aspect-ratio: 182.57 / 30.6068;
+  transform: translateX(-50%);
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--white);
+}
+.assistant-wordmark svg {
+  width: 100%;
+  height: auto;
+}
+.assistant-links a {
+  min-height: 56px;
+  height: auto;
+  padding-inline: 28px;
+  font-size: 18px;
+  font-weight: 600;
+}
+/* The consultation portal uses the HeroUI tertiary real-depth marketing display format. The logo is only displayed at the top and does not contribute to the overall text height. */
+.assistant-links a img {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  filter: grayscale(1);
+}
+.assistant-links a .assistant-external {
+  color: var(--foreground);
+  flex-shrink: 0;
+}
+@keyframes home-voice {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* The speed canvas uses code backgrounds alongside other illustrations, maintaining the original wide and light projection along with foreground geometry. */
+.voice-panel {
+  box-shadow: var(--surface-shadow);
+}
+.speed-panel .voice-capsule {
+  width: calc(var(--size-wave-slot) * 2.2 + var(--size-transcribe-padding-x) * 5.8);
+  height: calc(var(--size-control-height) * 2.2);
+  box-shadow:
+    inset 0 0 0 var(--size-capsule-outline)
+      color-mix(
+        in srgb,
+        var(--color-float-foreground) var(--float-alpha-capsule-outline),
+        transparent
+      ),
+    0 4px 12px color-mix(in srgb, var(--color-float-shadow) 10%, transparent);
+}
+.speed-panel .waveform {
+  width: calc(var(--size-wave-slot) * 1.8);
+  height: 40px;
+  gap: 5px;
+}
+.speed-panel .waveform i {
+  width: calc(var(--size-wave-bar) * 1.8);
+  height: calc(var(--bar-height) * 1.25);
+}
+.assistant-section {
+  background: var(--surface-secondary);
+}
+.speed-panel > .voice-demo {
+  display: contents;
+}
+.voice-demo {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 28px;
+}
+.voice-demo-capsule {
+  display: flex;
+  justify-content: center;
+  min-height: 49px;
+}
+.speed-panel .voice-demo-capsule {
+  min-height: 71px;
+  align-items: center;
+}
+.speed-panel .typing-keyboard {
+  align-self: center;
+  box-shadow: none;
+}
+.voice-demo .text-field {
+  flex: 1;
+}
+.voice-demo:not([data-phase='listening']) .waveform i {
+  height: auto;
+  aspect-ratio: 1;
+}
+[data-playing='true'] .voice-demo[data-phase='listening'] .waveform i {
+  animation: home-voice calc(var(--motion-pill-complete) * 3) ease-in-out infinite alternate;
+  animation-delay: calc(var(--bar-index) * var(--motion-fade) * -1);
+}
+.text-field-measure::after,
+.voice-demo[data-enhanced='true']:not([data-phase='complete']) [data-voice-text]::after,
+[data-playing='true'] [data-type-text]::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  background: var(--foreground);
+  vertical-align: -0.12em;
+  margin-left: 2px;
+}
+[data-playing='true'] .voice-demo[data-phase='idle'] [data-voice-text]::after {
+  animation: home-caret 300ms steps(2, jump-none) infinite;
+}
+@keyframes home-caret {
+  to {
+    opacity: 0;
+  }
+}
+.scene-result,
+.translation-result p {
+  color: var(--scene-replacement);
+}
+.scene-instruction {
+  display: inline-block;
+  padding: 8px 16px;
+  background: var(--scene-command);
+  color: var(--default-foreground);
+  border-radius: var(--radius-xl);
+}
+
+/* The speed and time benefit of the wide-screen first page are displayed, while the main text and download button still retain sufficient space for reading. */
+@media (min-width: 1001px) {
+  .home-hero {
+    min-height: calc(100svh - 300px);
+    padding-block: 120px 56px;
+  }
+}
+
+/* The three concluding chapters are fully displayed on the screen, with space reserved for navigation and the bottom edge; long texts and enlarged text can still be displayed at a higher height. */
+@media (min-width: 1200px) and (min-height: 800px) {
+  .privacy-section,
+  .devices-section,
+  .final-cta {
+    min-height: calc(100svh - 128px);
+    padding-block: clamp(32px, 5svh, 64px);
+  }
+  .devices-grid {
+    align-items: center;
+  }
+}
+
+@media (max-width: 1100px) {
+  .places-details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .places-details > .platform-list {
+    justify-content: start;
+  }
+}
+
+@media (max-width: 1000px) {
+  .app-marquee-group {
+    gap: 32px;
+  }
+  /* The narrow desktop breakpoints are arranged horizontally (Typeless's website also only supports horizontal arrangement); both sides are positioned to the left when arranged horizontally. */
+  .speed-panels {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    row-gap: 24px;
+  }
+  .typing-panel .speed-heading {
+    justify-content: flex-start;
+  }
+  .typing-panel .speed-stat {
+    justify-self: start;
+    text-align: left;
+  }
+  .typing-panel .speed-metric {
+    justify-content: flex-start;
+  }
+  .speed-panel {
+    grid-row: auto;
+    grid-template-rows: auto auto 71px;
+    row-gap: 32px;
+  }
+  .speed-heading {
+    column-gap: 12px;
+    padding-inline: 12px;
+  }
+  .speed-savings {
+    padding-inline-end: 0;
+  }
+  .speed-metric abbr,
+  .speed-metric > span {
+    font-size: 14px;
+  }
+  .platform-list {
+    gap: 12px;
+  }
+  .feature-page {
+    gap: 32px;
+  }
+  .final-cta h2 {
+    font-size: 64px;
+  }
+  .devices-grid {
+    grid-template-columns: 1fr;
+    gap: 44px;
+  }
+}
+@media (max-width: 850px) {
+  .places-details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .speed-heading {
+    column-gap: 8px;
+  }
+  .speed-heading h2,
+  .speed-savings-label {
+    font-size: 16px;
+  }
+  .speed-metric strong {
+    font-size: 52px;
+  }
+  .speed-savings-value strong {
+    font-size: 24px;
+  }
+  .speed-savings-value > span {
+    font-size: 12px;
+  }
+  .language-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(2, 1fr auto auto);
+    min-height: 0;
+  }
+  .language-card:not(:last-child) {
+    padding-bottom: 40px;
+  }
+  .feature-page {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .cleanup-copy,
+  .command-copy {
+    max-width: 640px;
+  }
+  .privacy-section {
+    min-height: 0;
+  }
+  .privacy-content {
+    width: 100%;
+    max-width: none;
+  }
+  .privacy-shield {
+    right: -150px;
+    width: 500px;
+    opacity: 0.25;
+  }
+}
+@media (max-width: 640px) {
+  .home-page {
+    --home-gap: 80px;
+    --section-space: 40px;
+    --feature-space: 32px;
+  }
+  .home-hero {
+    padding-block: 64px 56px;
+    min-height: 0;
+  }
+  .home-hero h1 {
+    font-size: 48px;
+    line-height: 1.2;
+  }
+  .home-hero h1 span {
+    display: block;
+  }
+  .hero-download {
+    min-height: 48px;
+  }
+  .hero-lede {
+    margin: 20px auto 32px;
+    max-width: 350px;
+    font-size: 16px;
+  }
+  .speed-demo {
+    margin-top: 0;
+  }
+  .speed-panels {
+    gap: 15px;
+  }
+  .speed-panel {
+    row-gap: 28px;
+    border-radius: 20px;
+  }
+  .speed-heading {
+    border-radius: 12px;
+  }
+  .speed-panel .voice-capsule {
+    width: calc(var(--size-wave-slot) * 1.9 + var(--size-transcribe-padding-x) * 5);
+    height: calc(var(--size-control-height) * 1.9);
+  }
+  .speed-panel .waveform {
+    transform: scale(0.85);
+  }
+  .speed-heading {
+    column-gap: 14px;
+  }
+  .speed-metric strong {
+    font-size: 52px;
+  }
+  .section-heading {
+    margin-bottom: 24px;
+  }
+  .section-heading h2,
+  .final-cta h2 {
+    font-size: 36px;
+    line-height: 1.3;
+  }
+  .places-section > .section-heading {
+    margin-bottom: 32px;
+  }
+  .places-section h2 {
+    font-size: 40px;
+    line-height: 1.2;
+  }
+  .mode-section-heading h2 {
+    font-size: 44px;
+    line-height: 1.2;
+  }
+  .places-details > p {
+    font-size: 16px;
+  }
+  .places-details > .platform-list {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: none;
+  }
+  .app-scene {
+    padding-block: 28px;
+    border-radius: 20px;
+  }
+  .app-marquee-window {
+    gap: 22px;
+  }
+  .app-marquee-group {
+    gap: 26px;
+    padding-inline: 13px;
+  }
+  .app-tile,
+  .app-tile img {
+    width: 40px;
+    height: 40px;
+    border-radius: 9px;
+  }
+  .platform-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    max-width: 360px;
+    margin-inline: auto;
+  }
+  .devices-platforms {
+    width: 100%;
+    max-width: 360px;
+    margin: 24px 0 0;
+  }
+  .devices-platforms .platform {
+    width: 100%;
+  }
+  .cleanup-pages {
+    gap: 0;
+  }
+  .home-page .cleanup-copy h3,
+  .home-page .command-copy h3 {
+    font-size: 30px;
+  }
+  .cleanup-scene {
+    border-radius: 20px;
+  }
+  .language-card > h3,
+  .language-card > p {
+    padding-inline: 4px;
+  }
+  .language-scene,
+  .dictionary-scene {
+    border-radius: 20px;
+  }
+  .command-scene {
+    border-radius: 20px;
+  }
+
+  .translation-result {
+    padding: 16px;
+  }
+  .privacy-points {
+    margin-top: 32px;
+    gap: 28px;
+  }
+  .privacy-points li {
+    gap: 14px;
+  }
+  .home-page .privacy-points h3 {
+    font-size: 18px;
+  }
+  .privacy-shield {
+    right: -180px;
+    width: 460px;
+    opacity: 0.2;
+  }
+  .final-cta {
+    padding: 64px 24px;
+  }
+  .final-cta > .home-width {
+    gap: 20px;
+  }
+  .final-cta p {
+    max-width: 330px;
+    font-size: 16px;
+  }
+  .final-cta h2 {
+    font-size: 40px;
+    line-height: 1.2;
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+  .final-cta .heading-phrase {
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .final-cta .cta-download {
+    margin-top: 16px;
+  }
+  .assistant-section {
+    padding: 48px 24px 96px;
+    border-radius: 20px;
+  }
+  .assistant-section h2 {
+    margin: 0;
+    font-size: 28px;
+  }
+  .assistant-wordmark {
+    width: calc((100% - 48px) * 0.88);
+  }
+  .assistant-links {
+    flex-direction: column;
+    margin-top: 24px;
+    max-width: 290px;
+    margin-inline: auto;
+  }
+  .assistant-links a {
+    width: 100%;
+    min-height: 52px;
+    font-size: 16px;
+    padding-inline: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-page *,
+  .home-page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

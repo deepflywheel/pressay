@@ -1,0 +1,18 @@
+---
+import InstallReady from './install-ready.astro';
+import { WINDOWS_READY } from '../content/download';
+import { desktopDownloads } from '../lib/downloads';
+import type { SiteLocale } from '../lib/site-locale';
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+---
+
+<InstallReady
+  locale={locale}
+  title={WINDOWS_READY.title}
+  description={WINDOWS_READY.description}
+  steps={WINDOWS_READY.steps}
+  installerUrl={desktopDownloads().windowsUrl}
+/>

@@ -1,0 +1,2 @@
+<!-- Earth Key: Self-drawn, with a circle, meridian ellipse, and two parallel latitudes. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><g fill="none" stroke="#000" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3,12H21M4.6,7.5H19.4M4.6,16.5H19.4"/></g></svg>

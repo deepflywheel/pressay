@@ -1,0 +1,13 @@
+---
+import { HOME_COMPOSER } from '../content/home';
+import { pick } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+---
+
+<div class="text-field" data-text-field role="group" aria-label={pick(locale, HOME_COMPOSER.label)}>
+  <div class="text-field-body"><slot /></div>
+</div>

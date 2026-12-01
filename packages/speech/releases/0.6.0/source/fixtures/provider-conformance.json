@@ -1,0 +1,421 @@
+{
+  "comment": "由 scripts/generate-provider-conformance.mjs 从 TS 实现生成；TS 与镜像实现共同的回放门禁，不得手改。",
+  "input": {
+    "sampleRateHz": 16000,
+    "credentialSecret": "fixture-secret-0123456789abcdef",
+    "terms": [
+      "SampleProduct",
+      "DeepFlywheel",
+      "语音输入"
+    ],
+    "languageHints": [
+      "zh",
+      "en"
+    ]
+  },
+  "providers": {
+    "soniox": {
+      "model": "stt-rt-v5",
+      "websocketUrl": "wss://stt-rt.soniox.com/transcribe-websocket",
+      "networkFrameBytes": 640,
+      "hostCases": [
+        {
+          "host": "stt-rt.soniox.com",
+          "trusted": true
+        },
+        {
+          "host": "soniox.com",
+          "trusted": true
+        },
+        {
+          "host": "attacker-soniox.com",
+          "trusted": false
+        },
+        {
+          "host": "soniox.com.attacker.invalid",
+          "trusted": false
+        }
+      ],
+      "url": "wss://stt-rt.soniox.com/transcribe-websocket",
+      "headers": {
+        "authorization": "Bearer fixture-secret-0123456789abcdef"
+      },
+      "readyOnOpen": true,
+      "openMessages": [
+        {
+          "model": "stt-rt-v5",
+          "audio_format": "auto",
+          "language_hints": [
+            "zh",
+            "en"
+          ],
+          "language_hints_strict": false,
+          "enable_language_identification": true,
+          "enable_endpoint_detection": false,
+          "context": {
+            "terms": [
+              "SampleProduct",
+              "DeepFlywheel",
+              "语音输入"
+            ]
+          }
+        }
+      ],
+      "finishMessages": [
+        {
+          "type": "finalize"
+        }
+      ],
+      "decodeCases": [
+        {
+          "name": "processed-empty-tokens",
+          "message": {
+            "tokens": [],
+            "total_audio_proc_ms": 240
+          },
+          "events": [
+            {
+              "kind": "audio_progress",
+              "processedAudioMs": 240
+            }
+          ]
+        },
+        {
+          "name": "processed-with-finalized",
+          "message": {
+            "tokens": [
+              {
+                "text": "尾句",
+                "is_final": true
+              }
+            ],
+            "total_audio_proc_ms": 320,
+            "finished": true
+          },
+          "events": [
+            {
+              "kind": "final",
+              "text": "尾句"
+            },
+            {
+              "kind": "audio_progress",
+              "processedAudioMs": 320
+            },
+            {
+              "kind": "finalized"
+            }
+          ]
+        },
+        {
+          "name": "final+partial 与语言权重",
+          "message": {
+            "tokens": [
+              {
+                "text": "你好",
+                "is_final": true,
+                "language": "zh",
+                "start_ms": 0,
+                "end_ms": 400
+              },
+              {
+                "text": "，",
+                "is_final": true,
+                "language": "zh",
+                "start_ms": 400,
+                "end_ms": 400
+              },
+              {
+                "text": " wor",
+                "is_final": false,
+                "language": "en",
+                "start_ms": 400,
+                "end_ms": 700
+              }
+            ]
+          },
+          "events": [
+            {
+              "kind": "final",
+              "text": "你好，",
+              "language": "en"
+            },
+            {
+              "kind": "partial",
+              "text": " wor"
+            }
+          ]
+        },
+        {
+          "name": "控制 token 被过滤",
+          "message": {
+            "tokens": [
+              {
+                "text": "<end>",
+                "is_final": true
+              },
+              {
+                "text": "done",
+                "is_final": true,
+                "language": "en",
+                "start_ms": 0,
+                "end_ms": 100
+              }
+            ]
+          },
+          "events": [
+            {
+              "kind": "final",
+              "text": "done",
+              "language": "en"
+            }
+          ]
+        },
+        {
+          "name": "finished 终态",
+          "message": {
+            "finished": true,
+            "tokens": []
+          },
+          "events": [
+            {
+              "kind": "finalized"
+            }
+          ]
+        },
+        {
+          "name": "fin token 终态",
+          "message": {
+            "tokens": [
+              {
+                "text": "<fin>",
+                "is_final": true
+              }
+            ]
+          },
+          "events": [
+            {
+              "kind": "finalized"
+            }
+          ]
+        },
+        {
+          "name": "凭据错误不可重试",
+          "message": {
+            "error_code": 401,
+            "error_message": "unauthorized"
+          },
+          "events": [
+            {
+              "kind": "error",
+              "retryable": false
+            }
+          ]
+        },
+        {
+          "name": "服务错误可重试",
+          "message": {
+            "error_code": 500,
+            "error_message": "oops"
+          },
+          "events": [
+            {
+              "kind": "error",
+              "retryable": true
+            }
+          ]
+        }
+      ]
+    },
+    "bailian": {
+      "model": "qwen-audio-3.0-asr-flash-streaming",
+      "websocketUrl": "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
+      "networkFrameBytes": 640,
+      "hostCases": [
+        {
+          "host": "dashscope.aliyuncs.com",
+          "trusted": true
+        },
+        {
+          "host": "aliyuncs.com",
+          "trusted": false
+        },
+        {
+          "host": "attacker-dashscope.aliyuncs.com",
+          "trusted": false
+        },
+        {
+          "host": "dashscope.aliyuncs.com.attacker.invalid",
+          "trusted": false
+        }
+      ],
+      "url": "wss://dashscope.aliyuncs.com/api-ws/v1/inference",
+      "headers": {
+        "authorization": "Bearer fixture-secret-0123456789abcdef"
+      },
+      "readyOnOpen": false,
+      "openMessages": [
+        {
+          "header": {
+            "action": "run-task",
+            "task_id": "<TASK_ID>",
+            "streaming": "duplex"
+          },
+          "payload": {
+            "task_group": "audio",
+            "task": "asr",
+            "function": "recognition",
+            "model": "qwen-audio-3.0-asr-flash-streaming",
+            "parameters": {
+              "sample_rate": 16000,
+              "format": "opus",
+              "semantic_punctuation_enabled": false,
+              "vocabulary": {
+                "SampleProduct": 4,
+                "DeepFlywheel": 4,
+                "语音输入": 4
+              }
+            },
+            "input": {}
+          }
+        }
+      ],
+      "finishMessages": [
+        {
+          "header": {
+            "action": "finish-task",
+            "task_id": "<TASK_ID>",
+            "streaming": "duplex"
+          },
+          "payload": {
+            "input": {}
+          }
+        }
+      ],
+      "decodeCases": [
+        {
+          "name": "task-started 就绪",
+          "message": {
+            "header": {
+              "event": "task-started",
+              "task_id": "x"
+            }
+          },
+          "events": [
+            {
+              "kind": "ready"
+            }
+          ]
+        },
+        {
+          "name": "result partial",
+          "message": {
+            "header": {
+              "event": "result-generated"
+            },
+            "payload": {
+              "output": {
+                "sentence": {
+                  "text": "你好",
+                  "sentence_end": false,
+                  "begin_time": 0
+                }
+              }
+            }
+          },
+          "events": [
+            {
+              "kind": "partial",
+              "text": "你好"
+            }
+          ]
+        },
+        {
+          "name": "result final 带语言",
+          "message": {
+            "header": {
+              "event": "result-generated"
+            },
+            "payload": {
+              "output": {
+                "sentence": {
+                  "text": "你好，世界",
+                  "sentence_end": true,
+                  "begin_time": 0,
+                  "end_time": 900,
+                  "language": "zh"
+                }
+              }
+            }
+          },
+          "events": [
+            {
+              "kind": "final",
+              "text": "你好，世界",
+              "language": "zh"
+            }
+          ]
+        },
+        {
+          "name": "空文本忽略",
+          "message": {
+            "header": {
+              "event": "result-generated"
+            },
+            "payload": {
+              "output": {
+                "sentence": {
+                  "text": "  ",
+                  "sentence_end": false
+                }
+              }
+            }
+          },
+          "events": []
+        },
+        {
+          "name": "task-finished 终态",
+          "message": {
+            "header": {
+              "event": "task-finished"
+            }
+          },
+          "events": [
+            {
+              "kind": "finalized"
+            }
+          ]
+        },
+        {
+          "name": "凭据错误不可重试",
+          "message": {
+            "header": {
+              "event": "task-failed",
+              "error_code": "InvalidApiKey"
+            }
+          },
+          "events": [
+            {
+              "kind": "error",
+              "retryable": false
+            }
+          ]
+        },
+        {
+          "name": "限流可重试",
+          "message": {
+            "header": {
+              "event": "task-failed",
+              "error_code": "Throttling.RateQuota"
+            }
+          },
+          "events": [
+            {
+              "kind": "error",
+              "retryable": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

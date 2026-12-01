@@ -1,0 +1,9 @@
+"error.microphone.start" = "無法啟動麥克風";
+"error.microphone.route_unavailable" = "麥克風輸入路由無法使用";
+"error.microphone.format_unsupported" = "不支援目前的麥克風格式";
+"error.microphone.start_cancelled" = "麥克風啟動已取消";
+"error.microphone.start_timeout" = "麥克風啟動逾時";
+"error.pip.unsupported" = "目前裝置不支援子母畫面";
+"error.pip.ui_not_ready" = "Pressay 介面尚未就緒，請稍後再試";
+"error.pip.unavailable" = "子母畫面暫時無法使用，請將 Pressay 保持在前景後再試";
+"error.pip.stopped" = "子母畫面已停止";

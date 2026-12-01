@@ -1,0 +1,38 @@
+/* The desktop capsule shares the same dimensions, animations, and transparency as the notification. */
+:root {
+  --radius-pill: 999px;
+  --size-control-height: 28px;
+  --size-transcribe-padding-x: 12px;
+  --size-wave-slot: 38px;
+  --size-capsule-height: 34px;
+  --size-capsule-button: 28px;
+  --size-capsule-button-inset: 3px;
+  --size-capsule-outline: 1px;
+  --size-desktop-wave-bar: 2px;
+  --size-desktop-wave-gap: 2px;
+  --size-capsule-hit-width: 118px;
+  --size-notice-body-max-height: 160px;
+  --size-notice-width: 420px;
+  --size-notice-status-width: 400px;
+  --size-notice-result-body-max-height: 240px;
+  --motion-spring: cubic-bezier(0.2, 0.9, 0.35, 1);
+  --motion-fade: 150ms;
+  --motion-pill-complete: 240ms;
+  --motion-revision-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-swap: 220ms;
+  --float-alpha-shadow-near: 14%;
+  --float-alpha-shadow-far: 18%;
+  --float-alpha-wave: 85%;
+  --float-alpha-content-secondary: 70%;
+  --float-alpha-progress: 18%;
+  --float-alpha-capsule-outline: 24%;
+  --float-alpha-button-hover: 10%;
+  --float-alpha-duration: 78%;
+  --float-alpha-keycap: 22%;
+}
+
+:root.dark {
+  --float-alpha-shadow-near: 40%;
+  --float-alpha-shadow-far: 45%;
+  --float-alpha-wave: 90%;
+}

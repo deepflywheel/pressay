@@ -1,0 +1,2 @@
+<!-- Identical to SearchIcon of the desktop Hub (apps/desktop/src/renderer/hub/icons.tsx); the graphic needs to be modified together at both ends. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><g stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-3.6-3.6"/></g></svg>

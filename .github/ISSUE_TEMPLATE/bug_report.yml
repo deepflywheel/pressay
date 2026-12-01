@@ -1,0 +1,26 @@
+name: Bug report
+description: Report a problem with Pressay.
+title: 'Bug: '
+body:
+  - type: markdown
+    attributes:
+      value: Use the private channel in [SECURITY.md](https://github.com/deepflywheel/pressay/security/policy) for vulnerabilities. Remove account details, transcripts, audio, and credentials before posting.
+  - type: input
+    id: environment
+    attributes:
+      label: Pressay version, platform, and OS version
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Use sample text or other synthetic data.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true

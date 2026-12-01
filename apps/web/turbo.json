@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": { "env": ["PRESSAY_IOS_ASSOCIATED_APP_ID"] },
+    "dev": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": [
+        "PRESSAY_SERVER_ORIGIN",
+        "DF_PORTS_LEASE_FILE",
+        "PRESSAY_IOS_ASSOCIATED_APP_ID"
+      ]
+    }
+  }
+}
