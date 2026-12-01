@@ -1,0 +1,176 @@
+/*
+ * HeroUI styles are introduced as needed: layer order, animation library, themes, tools, and variants are arranged as per `@heroui/styles`'s dist/index.css.
+ * The component styles are only selected based on those required by the `@heroui/react` components actually used in the page. The relative order within the components/index.css file remains unchanged.
+ * (The ranking of rules at the same level is determined by the source order.) tw-animate-css is the entry and exit animation for HeroUI dropdown menus, alerts, and accordions.
+ * The components used are derived mechanically from the `@heroui/react` usage in the source code by tests/site/theme.test.ts and reconciled here.
+ */
+@layer theme, base, components, utilities;
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@heroui/styles/base' layer(base);
+@import '@heroui/styles/base/scrollbar.css' layer(base);
+@import '@heroui/styles/components/close-button.css' layer(components);
+@import '@heroui/styles/components/field-error.css' layer(components);
+@import '@heroui/styles/components/label.css' layer(components);
+@import '@heroui/styles/components/accordion.css' layer(components);
+@import '@heroui/styles/components/link.css' layer(components);
+@import '@heroui/styles/components/tabs.css' layer(components);
+@import '@heroui/styles/components/button.css' layer(components);
+@import '@heroui/styles/components/dropdown.css' layer(components);
+@import '@heroui/styles/components/list-box-item.css' layer(components);
+@import '@heroui/styles/components/list-box.css' layer(components);
+@import '@heroui/styles/components/menu-item.css' layer(components);
+@import '@heroui/styles/components/menu-section.css' layer(components);
+@import '@heroui/styles/components/chip.css' layer(components);
+@import '@heroui/styles/components/alert.css' layer(components);
+@import '@heroui/styles/components/skeleton.css' layer(components);
+@import '@heroui/styles/components/spinner.css' layer(components);
+@import '@heroui/styles/components/checkbox.css' layer(components);
+@import '@heroui/styles/components/input-otp.css' layer(components);
+@import '@heroui/styles/components/input.css' layer(components);
+@import '@heroui/styles/components/radio-group.css' layer(components);
+@import '@heroui/styles/components/radio.css' layer(components);
+@import '@heroui/styles/components/textfield.css' layer(components);
+@import '@heroui/styles/components/textarea.css' layer(components);
+@import '@heroui/styles/components/card.css' layer(components);
+@import '@heroui/styles/components/header.css' layer(components);
+@import '@heroui/styles/components/separator.css' layer(components);
+@import '@heroui/styles/components/alert-dialog.css' layer(components);
+@import '@heroui/styles/components/modal.css' layer(components);
+@import '@heroui/styles/components/popover.css' layer(components);
+@import '@heroui/styles/components/select.css' layer(components);
+@import '@heroui/styles/components/typography.css' layer(components);
+@import '@heroui/styles/components/scroll-shadow.css' layer(components);
+@import '@heroui/styles/themes/default' layer(theme);
+@import '@heroui/styles/utilities';
+@import '@heroui/styles/variants';
+@import '../../../../theme/discord.css';
+@import './discord-overlay.generated.css';
+
+:root {
+  --radius-pill: 999px;
+}
+
+/**
+ * The website uses HeroUI components and shared Discord themes. The floating surfaces and oral geometry are also provided by a shared token.
+ *
+ * Layout scale is another matter: the website communicates through font size and whitespace, while applications communicate through density. The two are deliberately different.
+ */
+
+@layer base {
+  html {
+    --site-content-max: 1440px;
+    --site-gutter: 20px;
+    --site-anchor-offset: 96px;
+    scroll-behavior: smooth;
+  }
+
+  /* 56px capsule + top spacing + 24px content padding; consistent with the narrow-screen breakpoint of the page header. */
+  @media (max-width: 640px) {
+    html {
+      --site-anchor-offset: 88px;
+    }
+  }
+  :where([id]) {
+    scroll-margin-top: var(--site-anchor-offset);
+  }
+
+  @media (min-width: 768px) {
+    html {
+      --site-gutter: 40px;
+    }
+  }
+  @media (min-width: 1280px) {
+    html {
+      --site-gutter: 80px;
+    }
+  }
+
+  /* The login page should scroll immediately when focused and pressed, to avoid hitting different elements when pressing and releasing. */
+  html:has([data-email-form]) {
+    scroll-behavior: auto;
+  }
+
+  /*
+   * Use `clip` instead of `hidden` for horizontal overflow: When the dialog box opens, React Aria adds `overflow: hidden` to the HTML.
+   * At this point, the hidden part of the body is no longer uploaded to the viewport. The body itself becomes a scrolling container, and the top header will scroll along with the text. The clip does not create a scrolling container.
+   */
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    overflow-x: clip;
+  }
+}
+
+@layer components {
+  /**
+   * The maximum content width does not include left and right margins; the first page, navigation, and general pages share the same outer edge.
+   */
+  .section {
+    margin-inline: auto;
+    width: 100%;
+    max-width: calc(var(--site-content-max) + var(--site-gutter) * 2);
+    padding-inline: var(--site-gutter);
+  }
+
+  /**
+   * Header rhythm: The title is 64/80px from the page header, consistent with the first screen of heroui.pro.
+   */
+  .page-hero {
+    @apply pt-16 pb-12 text-center md:pt-20 md:pb-16;
+    padding-inline: var(--site-gutter);
+  }
+
+  /** Marketing page header title (pricing, download, and readiness page): heroui.pro value 48 / 500 / -0.015em, narrow screen 36. */
+  .display-title {
+    @apply text-[36px] leading-[1.2] font-medium tracking-[-0.015em] text-balance md:text-[48px];
+  }
+
+  /** Content Page Title: HeroUI Typography h1 (36 / 40 / 600 / tracking-tight). */
+  .page-title {
+    @apply text-4xl font-semibold tracking-tight text-balance;
+  }
+
+  /** Header subtitle: heroui.pro’s 16px `foreground`, maximum width 512px; the CJK line height adheres to the minimum requirement of 1.7. */
+  .page-subtitle {
+    @apply mx-auto mt-4 max-w-[512px] text-[16px] leading-[1.7] text-foreground;
+  }
+
+  /** Title: Bold blue 16/500 (14 for narrow screens) based on heroui.pro. */
+  .eyebrow {
+    @apply text-[14px] font-medium text-accent md:text-[16px];
+  }
+}
+
+/*
+ * Astro encapsulates the child components passed to the React component during the build phase within astro-static-slot; it cannot act as a separate layout container.
+ * Otherwise, the spacing between the icon and text in HeroUI buttons, as well as the flex layout in cards, will be affected by the wrapping layer.
+ * Astro only injects the same rule when there is an interactive island on the page; for pure static pages, it is supplemented here.
+ */
+astro-island,
+astro-slot,
+astro-static-slot {
+  display: contents;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+:is(.card__description, .alert-dialog__body, .modal__body, .accordion__body-inner) {
+  color: var(--foreground);
+  line-height: 1.7;
+}
+/* Login page arrival marker (lib/login-flow.ts `loginArrival`): The entrance is hidden when present, only waiting is displayed. After React takes over, it cancels the previous state based on the result. */
+html[data-login-arrival] [data-methods],
+html[data-login-arrival] [data-login-heading],
+html[data-login-arrival] [data-login-intro],
+.login-card:has([data-code-form]:not([hidden])) + [data-login-intro],
+html:not([data-login-arrival]) [data-arrival-waiting] {
+  display: none;
+}
+/* The short form description remains in component hierarchy order, maintaining the reading pace when there are multiple lines of Chinese text. */
+:is([data-email-form], [data-code-form], [data-account-dialog]) p {
+  line-height: 1.7;
+}

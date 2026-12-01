@@ -1,0 +1,15 @@
+{
+  "client": "ios-keyboard",
+  "endpoint": "POST /v1/events",
+  "recordedFrom": "apps/mobile/ios/Shared/PressayWirePayloads.swift:9-20",
+  "note": "原生生产 serializer 上报编码失败专用原因；缺失耗时与服务端 run 身份仍可统计。",
+  "body": {
+    "eventId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+    "name": "run_failed",
+    "mode": "dictation",
+    "platform": "ios",
+    "clientVersion": "0.6",
+    "serverRunId": null,
+    "reason": "audio_encoding_failed"
+  }
+}

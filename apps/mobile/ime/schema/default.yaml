@@ -1,0 +1,12 @@
+# Pressay's RIME default configuration.
+#
+# Intentional minimalism: Do not import any presets from upstream, nor write key mappings or punctuation tables. Punctuation and layers of the keyboard
+# The switching with the Earth key is entirely handled on the client side. The engine is only responsible for the process of "encoding string → candidate list".
+config_version: '2'
+
+schema_list:
+  - schema: zh_hans_pinyin
+
+# The sole source of information for the candidate page capacity; the candidate column only consumes this value.
+menu:
+  page_size: 12

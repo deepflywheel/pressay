@@ -1,0 +1,107 @@
+import { lightColors } from '../../src/integrations/email/discord-colors.generated.js';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { DISPLAY_LOCALE_SCHEMA } from '@pressay/contracts';
+import { describe, expect, it } from 'vitest';
+
+import {
+  OTP_EMAIL_COLORS,
+  OTP_EMAIL_COPY,
+  renderOtpEmailContent,
+} from '../../src/integrations/email/otp-mailer.js';
+
+/**
+ * Use the criterion shared by the entire product for reconciling simplicity and placeholders (scripts/localization/chinese-script.mjs).
+ * Not inline word list: The inline blacklist only checks in one direction and may misreport common words like "need" and "first" as traditional Chinese characters.
+ */
+const chineseScript = (await import(
+  pathToFileURL(
+    path.join(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../../../../scripts/localization/chinese-script.mjs',
+    ),
+  ).href
+)) as {
+  auditCatalogs(catalogs: Record<string, Record<string, string>>): string[];
+  placeholdersIn(text: string): string[];
+};
+
+const LOCALES = DISPLAY_LOCALE_SCHEMA.options;
+const FIELDS = ['subject', 'heading', 'body', 'security', 'help'] as const;
+
+describe('验证码邮件文案目录', () => {
+  it('三语目录 key、占位符与字形纯度对齐', () => {
+    // The table is composed of three identical forms, which are checked item by item: missing fields, empty text content, different forms for placeholders, mixed simplified and traditional Chinese characters.
+    // Fail explicitly if Traditional Chinese contains simplified characters or English contains Chinese characters.
+    expect(
+      chineseScript.auditCatalogs(
+        Object.fromEntries(LOCALES.map((locale) => [locale, OTP_EMAIL_COPY[locale]])),
+      ),
+    ).toEqual([]);
+  });
+
+  it.each(LOCALES)('%s 渲染出的五个字段全非空且插值已落位', (locale) => {
+    const content = renderOtpEmailContent('123456', locale, 10);
+    const template = OTP_EMAIL_COPY[locale];
+
+    for (const field of FIELDS) {
+      expect(template[field].trim(), field).not.toBe('');
+      // The placeholders declared in the template must be filled in completely; any omission will only result in the user receiving the literal {ttlMinutes}.
+      const filled = field === 'subject' ? content.subject : content.text;
+      for (const placeholder of chineseScript.placeholdersIn(template[field])) {
+        expect(filled, `${field}:${placeholder}`).not.toContain(`{${placeholder}}`);
+      }
+    }
+
+    expect(content.subject).toContain('123456');
+    expect(content.text).toContain('123456');
+    expect(content.html).toContain('123456');
+    expect(content.text).toContain('10');
+    // All five fields must be included in both the text and HTML; missing one means "the copy was written but not rendered," which is harder to detect than a lack of copy.
+    for (const field of ['heading', 'body', 'security', 'help'] as const) {
+      const expected = renderedField(template[field]);
+      expect(content.text, field).toContain(expected);
+      expect(content.html, field).toContain(expected);
+    }
+    // Brand boundary: Product emails should not include the company name or support email address.
+    expect(content.text).not.toContain('DeepFlywheel');
+    expect(content.text).not.toContain('support@deepflywheel.com');
+  });
+
+  it.each([
+    ['en-US', 'en-US'],
+    ['zh-CN', 'zh-CN'],
+    ['zh-TW', 'zh-Hant-TW'],
+  ] as const)('%s 的 <html lang> 声明为 %s', (locale, tag) => {
+    // For traditional Chinese text, it is necessary to include the character encoding "Hant". When only "zh-TW" is used, some email clients may render the traditional Chinese text in simplified font styles.
+    expect(renderOtpEmailContent('123456', locale, 10).html).toContain(`<html lang="${tag}">`);
+  });
+
+  it('邮件内联色值与 HeroUI Discord 浅色预设一致', () => {
+    const html = renderOtpEmailContent('123456', 'zh-CN', 10).html;
+
+    for (const name of Object.keys(OTP_EMAIL_COLORS) as Array<keyof typeof OTP_EMAIL_COLORS>) {
+      expect(OTP_EMAIL_COLORS[name]).toBe(lightColors[name]);
+    }
+    expect(html).toContain(`background:${lightColors.background}`);
+    expect(html).toContain(`background:${lightColors.surface}`);
+    expect(html).toContain(`background:${lightColors.default}`);
+    expect(html).toContain(`color:${lightColors.foreground}`);
+    expect(html).toContain(`color:${lightColors.muted}`);
+    expect(html).toContain(`border-top:1px solid ${lightColors.border}`);
+    // Only the values registered above should be used: the old paper ink red color value, the translucent ink color, and the color values of words not in the registration form shall not remain.
+    const literals = new Set(
+      [...html.matchAll(/#[0-9a-f]{6}\b/giu)].map((match) => match[0].toLowerCase()),
+    );
+
+    expect([...literals].sort()).toEqual(Object.values(OTP_EMAIL_COLORS).sort());
+    expect(html).not.toMatch(/rgba?\(/iu);
+    expect(html).not.toMatch(/#(?:F6F4EE|FDFCF8|EDEAE2|17161C|B7332B)/iu);
+  });
+
+  /** The placeholders in the template are replaced with the values of the test cases, making it easier to render the assertion results word for word. */
+  function renderedField(template: string): string {
+    return template.replace('{code}', '123456').replace('{ttlMinutes}', '10');
+  }
+});

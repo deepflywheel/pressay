@@ -1,0 +1,1124 @@
+/* Host example retains the label color of X. */
+:root {
+  --color-host-x-hashtag: #1d6fd1;
+}
+:root.dark {
+  --color-host-x-hashtag: #6ab7ff;
+}
+
+/* The functional illustrations consist of a static background, a host input surface, and a Pressay floating layer. */
+.mode-scene {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: start;
+  padding: 32px;
+  min-height: 380px;
+  border-radius: var(--scene-radius);
+}
+.mode-scene .text-field-body {
+  min-height: 130px;
+}
+.mode-scene .text-field-body > p {
+  font-size: 20px;
+}
+/* The input box retains the HeroUI field with rounded corners at the bottom; the marketing display area has no shadows, host brand, or send controls. */
+.text-field {
+  width: 100%;
+  min-width: 0;
+  padding: 28px;
+  border-radius: var(--field-radius);
+  background: var(--field-background);
+  color: var(--field-foreground);
+  box-shadow: none;
+  text-align: left;
+}
+.text-field-body {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: var(--composer-min-height, 0px);
+}
+.text-field-body > p {
+  grid-area: 1 / 1;
+  font-size: 20px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.text-field-measure {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+/* Full-text reservation height, dynamic text stacking, input and loop reset do not affect the box geometry. */
+.text-field-measure ~ :is([data-type-text], [data-voice-text]) {
+  position: absolute;
+  inset: 0;
+}
+.speed-panel .text-field {
+  display: grid;
+  align-content: start;
+  padding: 20px;
+  margin-inline: auto;
+  --composer-min-height: 108px;
+  box-shadow: none;
+}
+.speed-panel > .text-field {
+  width: min(calc(100% - 48px), 320px);
+  margin-block: 0;
+}
+.speed-panel .voice-demo > .text-field {
+  width: min(calc(100% - 96px), 560px);
+}
+/* The original text appears above, and the organized results follow below; the text is always rendered by HTML. */
+.feature-stack {
+  width: min(100%, 640px);
+  min-width: 0;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.feature-source {
+  position: relative;
+  z-index: 2;
+  align-self: flex-end;
+  width: calc(100% - 48px);
+  min-width: 0;
+  border-radius: var(--radius-3xl);
+  background: var(--surface);
+  box-shadow: var(--scene-raised-shadow);
+}
+.feature-result {
+  position: relative;
+  width: calc(100% - 24px);
+  min-width: 0;
+  --feature-overlap: 20px;
+  margin-top: calc(-1 * var(--feature-overlap));
+}
+.feature-result > .text-field {
+  padding: 48px 28px 28px;
+  border-radius: var(--radius-3xl);
+  background: var(--surface);
+}
+.feature-context {
+  margin: 26px 28px 0;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--separator);
+}
+.feature-context .scene-original {
+  font-size: 18px;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+.scene-speech {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  padding: 26px 28px;
+}
+.scene-speech .waveform {
+  flex-shrink: 0;
+  width: 30px;
+  height: 34px;
+  gap: 2px;
+  color: var(--foreground);
+}
+.scene-speech .waveform i {
+  width: 2.5px;
+  height: calc(var(--bar-height) * 0.8);
+}
+.scene-utterance {
+  min-width: 0;
+  flex: 1;
+}
+.scene-utterance > p {
+  font-size: 24px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.feature-context + .scene-speech {
+  padding-block: 19px 22px;
+}
+.feature-source .scene-instruction {
+  padding: 0;
+  background: none;
+}
+.feature-context + .scene-speech .scene-instruction {
+  font-size: 18px;
+}
+.selection-ink {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  background: var(--scene-selection);
+  box-shadow: 0 0 0 3px var(--scene-selection);
+}
+/* Adjust the arrow to a line width of 20px so that the pointer stays close to the last character without being pushed to the next line. */
+.selection-pointer {
+  display: inline-block;
+  margin-left: -2px;
+  margin-right: -18px;
+  vertical-align: -12px;
+}
+.removed-word {
+  display: inline-block;
+  white-space: pre;
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  background: var(--default);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.cleanup-scene .text-field-body > p {
+  font-size: 24px;
+}
+/*
+ * Multi-device demonstration: The computer window is at the back, and the mobile phone is in front. Both devices dictate the same note; the mobile phone keyboard is arranged in a voice recording mode.
+ * The phone frame is hardware. Adopt HeroUI's Eclipse Black primary color, which does not change to a white frame with the theme (the light color has the same value as the foreground color).
+ */
+.devices-scene {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  align-items: start;
+  overflow: hidden;
+  min-height: 0;
+  padding-top: 32px;
+  border-radius: var(--scene-radius);
+}
+.device-note h4 {
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+.device-note p {
+  color: var(--foreground);
+}
+.device-desktop {
+  position: relative;
+  grid-area: 1 / 7 / 2 / 20;
+  min-width: 0;
+  padding-bottom: 60px;
+  border-radius: var(--radius-2xl);
+  background: var(--surface);
+  box-shadow: var(--scene-raised-shadow);
+}
+.device-window-chrome {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--separator);
+}
+.device-window-chrome span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.device-window-chrome em {
+  flex: 1;
+  margin-right: 44px;
+  text-align: center;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+}
+/* The phone covers the left side of the window; the text starts at 20% of the window width, and remains visible on the right side of the phone regardless of the window width. */
+.device-desktop .device-note {
+  padding: 22px 28px 6px 20%;
+}
+.device-desktop .device-note h4 {
+  font-size: 21px;
+  margin-bottom: 10px;
+}
+.device-desktop .device-note p {
+  font-size: 15px;
+  line-height: 1.75;
+}
+.device-desktop-capsule {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+}
+.device-phone {
+  position: relative;
+  grid-area: 1 / 2 / 2 / 9;
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  max-width: 250px;
+  min-height: 400px;
+  margin-top: 64px;
+  overflow: hidden;
+  border: 8px solid var(--eclipse);
+  border-bottom: 0;
+  border-radius: 36px 36px 0 0;
+  background: var(--surface);
+  box-shadow: var(--scene-raised-shadow);
+}
+.device-status-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.device-signal {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 10px;
+}
+.device-signal i {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--foreground);
+}
+.device-signal i:nth-child(1) {
+  height: 4px;
+}
+.device-signal i:nth-child(2) {
+  height: 6px;
+}
+.device-signal i:nth-child(3) {
+  height: 8px;
+}
+.device-signal i:nth-child(4) {
+  height: 10px;
+}
+.device-phone .device-note {
+  flex: 1;
+  padding: 22px 20px;
+}
+.device-phone .device-note h4 {
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+.device-phone .device-note p {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.device-caret::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  background: var(--foreground);
+  vertical-align: -0.15em;
+}
+.device-keyboard {
+  border-top: 1px solid var(--separator);
+  background: var(--surface-tertiary);
+}
+.device-keyboard-top {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.device-voice-surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  height: 160px;
+}
+.device-finish {
+  font-size: 12px;
+  color: var(--foreground);
+}
+.device-mic {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  color: var(--color-float-foreground);
+  background: var(--color-float);
+  box-shadow:
+    inset 0 0 0 1px
+      color-mix(in srgb, var(--color-float-foreground) var(--float-alpha-button-hover), transparent),
+    0 8px 18px
+      color-mix(in srgb, var(--color-float-shadow) var(--float-alpha-shadow-far), transparent);
+}
+.device-mic .waveform {
+  width: 56px;
+  height: 34px;
+  gap: 3px;
+}
+.device-mic .waveform i {
+  width: 3px;
+}
+.device-globe {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--muted);
+  background: var(--surface);
+}
+@media (max-width: 1000px) {
+  .cleanup-scene .scene-utterance > p,
+  .cleanup-scene .text-field-body > p {
+    font-size: 20px;
+  }
+  .mode-scene {
+    padding: 36px 22px 22px;
+  }
+  .devices-scene {
+    min-height: 520px;
+  }
+}
+@media (max-width: 640px) {
+  .mode-scene {
+    padding: 32px 16px;
+    gap: 24px;
+    min-height: 360px;
+    border-radius: 20px;
+  }
+  .mode-scene .text-field-body > p {
+    font-size: 17px;
+  }
+  .text-field {
+    padding: 16px;
+    gap: 14px;
+    border-radius: 15px;
+  }
+  .text-field-body > p {
+    font-size: 17px;
+  }
+  .feature-source {
+    width: calc(100% - 12px);
+    border-radius: 16px;
+  }
+  .feature-result {
+    width: calc(100% - 8px);
+    --feature-overlap: 10px;
+    margin-top: calc(-1 * var(--feature-overlap));
+  }
+  .feature-result > .text-field {
+    padding: 26px 16px 20px;
+  }
+  .scene-speech {
+    padding: 20px 16px;
+    gap: 12px;
+  }
+  .scene-speech .waveform {
+    width: 25px;
+    gap: 1.5px;
+    height: 29px;
+  }
+  .scene-speech .waveform i {
+    width: 2px;
+    height: calc(var(--bar-height) * 0.7);
+  }
+  .cleanup-scene .scene-utterance > p,
+  .cleanup-scene .text-field-body > p {
+    font-size: 17px;
+  }
+  .scene-utterance > p,
+  .feature-context .scene-original,
+  .feature-context + .scene-speech .scene-instruction {
+    font-size: 16px;
+  }
+  .feature-context {
+    margin: 20px 16px 0;
+    padding-bottom: 18px;
+  }
+  .feature-context + .scene-speech {
+    padding-block: 16px;
+  }
+  .speed-panel .text-field {
+    padding: 20px;
+    --composer-min-height: 100px;
+  }
+  .speed-panel > .text-field {
+    width: calc(100% - 32px);
+    margin-block: 0;
+  }
+  .speed-panel .voice-demo > .text-field {
+    width: calc(100% - 32px);
+  }
+  /* Change to vertical arrangement: The window is on top, and the phone is below, no longer overlapping each other. */
+  .devices-scene {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 0;
+    padding: 18px 16px 0;
+    border-radius: 20px;
+  }
+  .device-desktop {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    padding-bottom: 66px;
+    border-radius: 12px;
+  }
+  .device-desktop .device-note {
+    padding: 16px 18px 4px;
+  }
+  .device-desktop .device-note h4 {
+    font-size: 17px;
+  }
+  .device-desktop .device-note p {
+    font-size: 13px;
+  }
+  .device-phone {
+    position: static;
+    align-self: auto;
+    width: 210px;
+    max-width: 100%;
+    min-height: 360px;
+    margin-top: 20px;
+    border-width: 6px;
+    border-radius: 28px 28px 0 0;
+  }
+  .device-status-bar {
+    padding: 10px 14px 0;
+    font-size: 10px;
+  }
+  .device-phone .device-note {
+    padding: 14px;
+  }
+  .device-phone .device-note h4 {
+    font-size: 14px;
+  }
+  .device-phone .device-note p {
+    font-size: 12px;
+  }
+  .device-keyboard-top {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 11px;
+  }
+  .device-voice-surface {
+    height: 150px;
+    gap: 10px;
+  }
+  .device-finish {
+    font-size: 11px;
+  }
+  .device-mic {
+    width: 72px;
+    height: 72px;
+  }
+  .device-mic .waveform {
+    width: 44px;
+  }
+  .device-globe {
+    left: 10px;
+    bottom: 10px;
+    width: 28px;
+    height: 28px;
+  }
+}
+
+.command-scene .scene-speech {
+  padding: 20px;
+}
+.command-scene .feature-context {
+  margin: 20px 20px 0;
+  padding-bottom: 16px;
+}
+.command-scene .text-field-body > p,
+.command-scene .scene-original,
+.command-scene .scene-instruction {
+  font-size: 20px;
+}
+
+/* Application Window: Same format as the first experience practice window. Translate two examples to use it to identify WhatsApp and Chrome. */
+.app-window {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-3xl);
+  background: var(--surface);
+  text-align: left;
+  box-shadow: none;
+}
+.app-window-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(16px + var(--feature-overlap, 0px)) 22px 14px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--surface);
+  font-size: 15px;
+  font-weight: 600;
+}
+.app-window-header img {
+  flex-shrink: 0;
+  border-radius: 6px;
+}
+.app-window-body {
+  padding: 22px;
+}
+.app-window-body p {
+  font-size: 20px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.draft-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 3px;
+  background: var(--foreground);
+  vertical-align: -0.15em;
+}
+
+/* Voice translation retains the main text and the translation; the selection translation retains the original text in Chrome and the separate result window. */
+.translate-field-scene .scene-instruction,
+.translate-screen-scene .scene-instruction {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.translate-field-scene .feature-source,
+.translate-screen-scene .feature-source {
+  width: 100%;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.translate-field-scene .feature-context,
+.translate-screen-scene .feature-context {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.translate-field-scene .scene-speech,
+.translate-screen-scene .scene-speech {
+  position: relative;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: -8px 0 0 24px;
+  padding: 14px 18px;
+  border-radius: var(--radius-2xl);
+  background: var(--scene-command);
+  color: var(--default-foreground);
+  box-shadow: none;
+}
+.translate-field-scene .feature-result,
+.translate-screen-scene .feature-result {
+  align-self: flex-end;
+  width: calc(100% - 48px);
+  --feature-overlap: 0px;
+  margin-top: 16px;
+}
+.translate-screen-scene .translation-result {
+  padding: 20px 22px;
+}
+.translate-screen-scene .translation-result p {
+  font-size: 20px;
+  line-height: 1.8;
+}
+.result-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .app-window {
+    border-radius: 15px;
+  }
+  .app-window-header {
+    padding: calc(14px + var(--feature-overlap, 0px)) 16px 12px;
+    font-size: 14px;
+  }
+  .app-window-body {
+    padding: 18px 16px;
+  }
+  .app-window-body p {
+    font-size: 16px;
+  }
+  .translate-field-scene .scene-original,
+  .translate-field-scene .scene-instruction,
+  .translate-field-scene .scene-result {
+    font-size: 16px;
+  }
+  .translate-field-scene .scene-speech,
+  .translate-screen-scene .scene-speech {
+    margin-left: 12px;
+    max-width: calc(100% - 12px);
+    padding: 12px 14px;
+  }
+  .translate-field-scene .feature-result,
+  .translate-screen-scene .feature-result {
+    width: calc(100% - 16px);
+  }
+  .translate-screen-scene .translation-result {
+    padding: 18px 16px;
+  }
+  .translate-screen-scene .scene-instruction,
+  .translate-screen-scene .translation-result p {
+    font-size: 16px;
+  }
+}
+
+/* Command editor uses X draft as the host, retaining the static original text, voice commands, and rewritten results. */
+.x-composer {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-3xl);
+  background: var(--surface);
+  text-align: left;
+  box-shadow: none;
+}
+.x-composer-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(26px + var(--feature-overlap, 0px)) 22px 14px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--surface);
+  font-size: 17px;
+  font-weight: 600;
+}
+.x-composer-header img {
+  flex-shrink: 0;
+  border-radius: 6px;
+}
+.x-composer-body {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+}
+.x-composer-body p {
+  font-size: 20px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.x-composer-body .x-composer-tags {
+  font-size: 16px;
+  color: var(--color-host-x-hashtag);
+}
+@media (max-width: 640px) {
+  .x-composer {
+    border-radius: 15px;
+  }
+  .x-composer-header {
+    padding: calc(22px + var(--feature-overlap, 0px)) 16px 12px;
+    font-size: 16px;
+  }
+  .x-composer-body {
+    padding: 18px 16px;
+    gap: 14px;
+  }
+  .x-composer-body p {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .command-scene .text-field-body > p,
+  .command-scene .scene-original,
+  .command-scene .scene-instruction {
+    font-size: 16px;
+  }
+}
+
+/* The wide-screen function canvas is designed with a coordinate scale of 800 × 520; the narrow-screen version restores natural layout at the bottom. */
+.feature-page :is(.cleanup-scene, .command-scene) {
+  container-type: inline-size;
+  aspect-ratio: 20 / 13;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.feature-page .feature-stack {
+  width: 640px;
+  max-width: none;
+  margin: 0;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(calc(100cqw / 800px));
+}
+.feature-page .feature-source {
+  width: calc(100% - 48px);
+  border-radius: var(--radius-3xl);
+}
+.feature-page .feature-result {
+  width: calc(100% - 24px);
+  --feature-overlap: 20px;
+  margin-top: -20px;
+}
+.feature-page .feature-result > .text-field {
+  padding: 48px 28px 28px;
+  border-radius: var(--radius-3xl);
+}
+.feature-page .scene-speech {
+  padding: 26px 28px;
+  gap: 18px;
+}
+.feature-page .scene-speech .waveform {
+  width: 30px;
+  height: 34px;
+  gap: 2px;
+}
+.feature-page .scene-speech .waveform i {
+  width: 2.5px;
+  height: calc(var(--bar-height) * 0.8);
+}
+.feature-page .scene-utterance > p,
+.feature-page .text-field-body > p {
+  font-size: 24px;
+}
+.feature-page .command-scene :is(.scene-original, .scene-instruction, .app-window-body p) {
+  font-size: 20px;
+}
+.feature-page .app-window {
+  border-radius: var(--radius-3xl);
+}
+.feature-page .app-window-header {
+  padding: calc(16px + var(--feature-overlap, 0px)) 22px 14px;
+  font-size: 15px;
+}
+.feature-page .app-window-body {
+  padding: 22px;
+}
+.feature-page :is(.translate-field-scene, .translate-screen-scene) .feature-source {
+  width: 100%;
+}
+.feature-page :is(.translate-field-scene, .translate-screen-scene) .scene-speech {
+  max-width: calc(100% - 24px);
+  margin: -8px 0 0 24px;
+  padding: 14px 18px;
+}
+.feature-page :is(.translate-field-scene, .translate-screen-scene) .feature-result {
+  width: calc(100% - 48px);
+  --feature-overlap: 0px;
+  margin-top: 16px;
+}
+.feature-page :is(.translate-screen-scene, .edit-text-scene) .feature-stack {
+  width: 752px;
+}
+.feature-page
+  :is(.translate-screen-scene, .edit-text-scene)
+  :is(.scene-original, .scene-instruction, .translation-result p, .x-composer-body p) {
+  font-size: 16px;
+  line-height: 1.7;
+}
+.feature-page .translate-screen-scene :is(.app-window-body, .translation-result) {
+  padding: 16px;
+}
+.feature-page .edit-text-scene .feature-context {
+  margin: 16px 20px 0;
+  padding-bottom: 12px;
+}
+.feature-page .edit-text-scene .scene-speech {
+  padding: 16px 20px;
+}
+.feature-page .x-composer {
+  border-radius: var(--radius-3xl);
+}
+.feature-page .x-composer-header {
+  padding: 36px 22px 14px;
+  font-size: 17px;
+}
+.feature-page .x-composer-body {
+  padding: 16px;
+  gap: 12px;
+}
+
+/* The voice message floats in front of the WhatsApp translation window, with the page header overlapping the height of the window. */
+.feature-page .translate-field-scene .feature-source {
+  width: calc(100% - 48px);
+  box-shadow: var(--scene-raised-shadow);
+}
+.feature-page .translate-field-scene .scene-speech {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 24px;
+}
+.feature-page .translate-field-scene .feature-result {
+  align-self: flex-start;
+  width: calc(100% - 48px);
+  --feature-overlap: 24px;
+  margin-top: -24px;
+}
+
+/* The top password, the middle original text, and the bottom translation follow the modified cascading rhythm. */
+.feature-page .translate-screen-scene .feature-stack {
+  width: 752px;
+}
+.feature-page .translate-screen-scene .feature-stack > .scene-speech {
+  position: relative;
+  z-index: 4;
+  align-self: flex-end;
+  width: calc(100% - 72px);
+  max-width: none;
+  margin: 0;
+  padding: 20px;
+  border-radius: var(--radius-3xl);
+  background: var(--scene-command);
+  box-shadow: var(--scene-raised-shadow);
+}
+.feature-page .translate-screen-scene .feature-source {
+  z-index: 1;
+  align-self: center;
+  width: calc(100% - 96px);
+  margin-top: -16px;
+}
+.feature-page .translate-screen-scene .app-window,
+.feature-page .translate-screen-scene .app-window-header {
+  background: var(--surface-secondary);
+}
+.feature-page .translate-screen-scene .app-window-header {
+  padding-top: 32px;
+}
+.feature-page .translate-screen-scene .app-window-body {
+  padding: 20px;
+}
+.feature-page .translate-screen-scene .feature-result {
+  z-index: 3;
+  align-self: flex-start;
+  width: calc(100% - 24px);
+  --feature-overlap: 16px;
+  margin-top: -16px;
+}
+.feature-page .translate-screen-scene .translation-result {
+  padding: 24px 20px 20px;
+}
+.feature-page .translate-screen-scene :is(.scene-original, .translation-result p) {
+  font-size: 20px;
+  line-height: 1.7;
+}
+
+/* Email example retains the paragraph and signature by changing the line break, sharing the card style with other results. */
+[data-cleanup-page='formatting'] .scene-result,
+[data-command-page='create'] .scene-result {
+  white-space: pre-line;
+}
+
+/* For narrow-screen devices, prioritize readability by ensuring text does not shrink with the canvas, and the height is maintained by the full content. */
+@media (max-width: 1599px) {
+  .feature-page :is(.cleanup-scene, .command-scene) {
+    aspect-ratio: auto;
+    padding: 24px 16px;
+  }
+  .feature-page .feature-stack {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    max-width: 640px;
+    transform: none;
+  }
+  .feature-page .feature-source {
+    width: calc(100% - 12px);
+    border-radius: 16px;
+  }
+  .feature-page .feature-result {
+    width: calc(100% - 8px);
+    --feature-overlap: 10px;
+    margin-top: -10px;
+  }
+  .feature-page .feature-result > .text-field {
+    padding: 26px 16px 20px;
+    border-radius: 16px;
+  }
+  .feature-page .scene-speech {
+    padding: 20px 16px;
+    gap: 12px;
+  }
+  .feature-page .scene-speech .waveform {
+    width: 25px;
+    height: 29px;
+    gap: 1.5px;
+  }
+  .feature-page .scene-speech .waveform i {
+    width: 2px;
+    height: calc(var(--bar-height) * 0.7);
+  }
+  .feature-page
+    :is(.cleanup-scene, .command-scene)
+    :is(
+      .scene-original,
+      .scene-instruction,
+      .scene-utterance > p,
+      .text-field-body > p,
+      .app-window-body p,
+      .translation-result p,
+      .x-composer-body p
+    ) {
+    font-size: 16px;
+    line-height: 1.7;
+  }
+  .feature-page .feature-context {
+    margin: 20px 16px 0;
+    padding-bottom: 18px;
+  }
+  .feature-page .app-window,
+  .feature-page .x-composer {
+    border-radius: 16px;
+  }
+  .feature-page .app-window-header {
+    padding: calc(14px + var(--feature-overlap, 0px)) 16px 12px;
+    font-size: 14px;
+  }
+  .feature-page .app-window-body {
+    padding: 18px 16px;
+  }
+  .feature-page :is(.translate-field-scene, .translate-screen-scene) .feature-source {
+    width: 100%;
+  }
+  .feature-page :is(.translate-field-scene, .translate-screen-scene) .feature-context {
+    margin: 0;
+    padding: 0;
+  }
+  .feature-page :is(.translate-field-scene, .translate-screen-scene) .scene-speech {
+    max-width: calc(100% - 12px);
+    margin: -8px 0 0 12px;
+    padding: 12px 14px;
+  }
+  .feature-page :is(.translate-field-scene, .translate-screen-scene) .feature-result {
+    width: calc(100% - 16px);
+    --feature-overlap: 0px;
+    margin-top: 16px;
+  }
+  .feature-page :is(.translate-screen-scene, .edit-text-scene) .feature-stack {
+    width: 100%;
+  }
+  .feature-page .translate-screen-scene :is(.app-window-body, .translation-result) {
+    padding: 18px 16px;
+  }
+  .feature-page .edit-text-scene .feature-context {
+    margin: 16px 16px 0;
+    padding-bottom: 12px;
+  }
+  .feature-page .edit-text-scene .scene-speech {
+    padding: 16px;
+  }
+  .feature-page .x-composer-header {
+    padding: calc(22px + var(--feature-overlap, 0px)) 16px 12px;
+    font-size: 14px;
+  }
+  .feature-page .x-composer-body {
+    padding: 18px 16px;
+    gap: 14px;
+  }
+  .feature-page .scene-original:has(> .selection-pointer) {
+    padding-right: 18px;
+  }
+  .feature-page .removed-word {
+    display: inline;
+    white-space: pre-wrap;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+}
+
+@media (max-width: 1599px) {
+  .feature-page .translate-screen-scene .feature-stack > .scene-speech {
+    width: calc(100% - 12px);
+    padding: 16px;
+  }
+  .feature-page .translate-screen-scene .feature-source {
+    width: calc(100% - 24px);
+    margin-top: -12px;
+  }
+  .feature-page .translate-screen-scene .app-window-header {
+    padding-top: 28px;
+  }
+  .feature-page .translate-screen-scene .app-window-body {
+    padding: 18px 16px 24px;
+  }
+  .feature-page .translate-screen-scene .feature-result {
+    width: calc(100% - 8px);
+    --feature-overlap: 12px;
+    margin-top: -12px;
+  }
+  .feature-page .translate-screen-scene .translation-result {
+    padding: 20px 16px;
+  }
+}
+
+@media (max-width: 1599px) {
+  .feature-page .translate-field-scene .feature-source {
+    width: calc(100% - 12px);
+  }
+  .feature-page .translate-field-scene .scene-speech {
+    max-width: none;
+    margin: 0;
+    padding: 20px 16px;
+  }
+  .feature-page .translate-field-scene .feature-result {
+    width: calc(100% - 12px);
+    --feature-overlap: 12px;
+    margin-top: -12px;
+  }
+}
+
+/* Rewritten: Independent password on top, selection move back, X draft stacked forward. */
+.feature-page .edit-text-scene .feature-stack > .scene-speech {
+  position: relative;
+  z-index: 4;
+  align-self: flex-end;
+  width: calc(100% - 72px);
+  padding: 20px;
+  border-radius: var(--radius-3xl);
+  background: var(--scene-command);
+  box-shadow: var(--scene-raised-shadow);
+}
+.feature-page .edit-text-scene .feature-source {
+  z-index: 1;
+  align-self: center;
+  width: calc(100% - 96px);
+  margin-top: -16px;
+  padding: 32px 20px 24px;
+  background: var(--surface-secondary);
+  box-shadow: none;
+}
+.feature-page .edit-text-scene .feature-result {
+  z-index: 3;
+  width: calc(100% - 24px);
+  --feature-overlap: 16px;
+  margin-top: -16px;
+}
+.feature-page .edit-text-scene .x-composer-header {
+  padding-top: 24px;
+}
+@media (max-width: 1599px) {
+  .feature-page .edit-text-scene .feature-stack > .scene-speech {
+    width: calc(100% - 12px);
+    padding: 16px;
+  }
+  .feature-page .edit-text-scene .feature-source {
+    width: calc(100% - 24px);
+    margin-top: -12px;
+    padding: 28px 16px 24px;
+  }
+  .feature-page .edit-text-scene .feature-result {
+    width: calc(100% - 8px);
+    --feature-overlap: 12px;
+    margin-top: -12px;
+  }
+}

@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Pressay accessibility permission walkthrough (macOS replica)</title>
+    <style>
+      /* ---- macOS palette: light by default, dark under prefers-color-scheme ---- */
+      :root {
+        --desk-a: #d9e2f0;
+        --desk-b: #eef1f6;
+        --win: #f3f3f5;
+        --sidebar: #e9e9ec;
+        --content: #f6f6f8;
+        --box: #ffffff;
+        --band: #f1f1f3;
+        --hair: rgba(0, 0, 0, 0.09);
+        --box-border: rgba(0, 0, 0, 0.08);
+        --text: rgba(0, 0, 0, 0.85);
+        --text2: rgba(0, 0, 0, 0.5);
+        --text3: rgba(0, 0, 0, 0.3);
+        --field: rgba(0, 0, 0, 0.06);
+        --accent: #0a7aff;
+        --sel: #0a66ff;
+        --sw-off: rgba(120, 120, 128, 0.18);
+        --sw-border: rgba(0, 0, 0, 0.06);
+        --knob: #ffffff;
+        --panel: #ececee;
+        --panel-border: rgba(0, 0, 0, 0.1);
+        --btn: rgba(0, 0, 0, 0.06);
+        --btn-text: rgba(0, 0, 0, 0.85);
+        --btn-primary: #0a7aff;
+        --btn-primary-text: #ffffff;
+        --sheet: #f2f2f4;
+        --dim: rgba(0, 0, 0, 0.2);
+        --shadow: 0 22px 60px rgba(0, 0, 0, 0.28), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+        --tl-red: #ff5f57;
+        --tl-yellow: #febc2e;
+        --tl-green: #28c840;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --desk-a: #1d2130;
+          --desk-b: #2b2f3d;
+          --win: #262628;
+          --sidebar: #2b2b2d;
+          --content: #1f1f21;
+          --box: #2c2c2e;
+          --band: #272729;
+          --hair: rgba(255, 255, 255, 0.08);
+          --box-border: rgba(255, 255, 255, 0.06);
+          --text: rgba(255, 255, 255, 0.88);
+          --text2: rgba(255, 255, 255, 0.55);
+          --text3: rgba(255, 255, 255, 0.3);
+          --field: rgba(255, 255, 255, 0.08);
+          --accent: #0a84ff;
+          --sel: #0a66ff;
+          --sw-off: rgba(120, 120, 128, 0.36);
+          --sw-border: rgba(255, 255, 255, 0.04);
+          --knob: #e6e6e8;
+          --panel: #2a2a2c;
+          --panel-border: rgba(255, 255, 255, 0.1);
+          --btn: rgba(255, 255, 255, 0.1);
+          --btn-text: rgba(255, 255, 255, 0.9);
+          --btn-primary: #0a84ff;
+          --btn-primary-text: #ffffff;
+          --sheet: #2d2d2f;
+          --dim: rgba(0, 0, 0, 0.42);
+          --shadow: 0 22px 60px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        width: 800px;
+        height: 600px;
+        overflow: hidden;
+        color: var(--text);
+        font:
+          13px/1.35 -apple-system,
+          'SF Pro Text',
+          'Helvetica Neue',
+          system-ui,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .stage {
+        position: relative;
+        width: 800px;
+        height: 600px;
+        overflow: hidden;
+        background: linear-gradient(160deg, var(--desk-a), var(--desk-b));
+      }
+      .layer {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+      }
+
+      /* ---- Accessibility Access prompt (TCC) ---- */
+      .prompt {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 440px;
+        transform: translate(-50%, -56%);
+        background: var(--panel);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+        padding: 0 0 14px;
+      }
+      .prompt .titlebar {
+        height: 28px;
+        line-height: 28px;
+        text-align: left;
+        padding-left: 16px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text2);
+      }
+      .prompt .body {
+        display: flex;
+        gap: 16px;
+        padding: 4px 20px 0 18px;
+      }
+      .prompt .body h2 {
+        margin: 0 0 6px;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.35;
+      }
+      .prompt .body p {
+        margin: 0;
+        font-size: 11px;
+        line-height: 1.4;
+        color: var(--text);
+      }
+      .prompt .foot {
+        display: flex;
+        align-items: center;
+        margin-top: 14px;
+        padding: 0 16px 0 14px;
+      }
+      .help {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--btn);
+        box-shadow: 0 0 0 0.5px var(--panel-border);
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text2);
+      }
+      .btn {
+        height: 26px;
+        padding: 0 14px;
+        border-radius: 13px;
+        font-size: 13px;
+        line-height: 26px;
+        white-space: nowrap;
+        background: var(--btn);
+        color: var(--btn-text);
+        box-shadow:
+          0 0 0 0.5px var(--panel-border),
+          0 1px 1px rgba(0, 0, 0, 0.05);
+      }
+      .btn.primary {
+        background: var(--btn-primary);
+        color: var(--btn-primary-text);
+        box-shadow: 0 1px 2px rgba(10, 122, 255, 0.35);
+      }
+      .btn.pressed {
+        filter: brightness(0.82);
+      }
+      .prompt .foot .btn + .btn {
+        margin-left: 10px;
+      }
+      .prompt .foot .btn {
+        border-radius: 6px;
+        height: 24px;
+        line-height: 24px;
+        padding: 0 12px;
+      }
+
+      /* ---- System Settings window ---- */
+      .win {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 740px;
+        height: 540px;
+        transform-origin: 0 0;
+        background: var(--win);
+        border-radius: 12px;
+        box-shadow: var(--shadow);
+        overflow: hidden;
+        display: grid;
+        grid-template-columns: 232px 1fr;
+      }
+      .sidebar {
+        background: var(--sidebar);
+        padding: 10px 10px 0;
+        position: relative;
+      }
+      .lights {
+        display: flex;
+        gap: 8px;
+        padding: 4px 4px 12px;
+      }
+      .lights i {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        display: block;
+        box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+      }
+      .search {
+        height: 28px;
+        border-radius: 8px;
+        background: var(--field);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 8px;
+        color: var(--text2);
+        font-size: 13px;
+      }
+      .account {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 14px 6px 12px;
+      }
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: linear-gradient(#b8bcc6, #8e93a0);
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+      }
+      .account b {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .account small {
+        display: block;
+        font-size: 11px;
+        color: var(--text2);
+      }
+      .nav {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .nav li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 26px;
+        padding: 0 6px;
+        border-radius: 7px;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .nav li.sel {
+        background: var(--sel);
+        color: #fff;
+      }
+      .nav li.gap {
+        height: 10px;
+      }
+      .ic {
+        width: 20px;
+        height: 20px;
+        border-radius: 5px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+      }
+      .ic svg {
+        width: 12px;
+        height: 12px;
+      }
+      .content {
+        background: var(--content);
+        position: relative;
+      }
+      .toolbar {
+        height: 52px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 16px 0 12px;
+      }
+      .seg {
+        display: flex;
+        height: 30px;
+        border-radius: 15px;
+        background: var(--field);
+        overflow: hidden;
+      }
+      .seg span {
+        width: 34px;
+        display: grid;
+        place-items: center;
+        color: var(--text2);
+        font-size: 15px;
+      }
+      .seg span + span {
+        box-shadow: -0.5px 0 0 var(--hair);
+      }
+      .toolbar h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .pane {
+        padding: 6px 20px 0;
+      }
+      .box {
+        background: var(--box);
+        border-radius: 10px;
+        box-shadow:
+          0 0 0 0.5px var(--box-border),
+          0 1px 2px rgba(0, 0, 0, 0.04);
+        overflow: hidden;
+      }
+      .band {
+        background: var(--band);
+        padding: 10px 14px;
+        font-size: 13px;
+        color: var(--text2);
+        line-height: 1.4;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 42px;
+        padding: 0 14px 0 12px;
+        box-shadow: 0 -0.5px 0 var(--hair);
+        background: var(--box);
+      }
+      .row .appicon {
+        width: 22px;
+        height: 22px;
+        border-radius: 5px;
+        flex-shrink: 0;
+      }
+      .row .name {
+        font-size: 13px;
+      }
+      .row.blur .name {
+        display: block;
+        height: 10px;
+        width: 90px;
+        border-radius: 5px;
+        background: var(--text3);
+        filter: blur(2.5px);
+      }
+      .row.blur .appicon {
+        background: var(--text3);
+        filter: blur(2px);
+        opacity: 0.7;
+      }
+      .foot2 {
+        display: flex;
+        gap: 0;
+        height: 30px;
+        align-items: center;
+        padding: 0 8px;
+        background: var(--band);
+        box-shadow: 0 -0.5px 0 var(--hair);
+        color: var(--text2);
+        font-size: 15px;
+      }
+      .foot2 span {
+        width: 24px;
+        text-align: center;
+      }
+      .foot2 span + span {
+        box-shadow: -0.5px 0 0 var(--hair);
+      }
+
+      /* NSSwitch */
+      .sw {
+        margin-left: auto;
+        width: 36px;
+        height: 20px;
+        border-radius: 10px;
+        position: relative;
+        flex-shrink: 0;
+        background: color-mix(in srgb, var(--accent) calc(var(--on, 0) * 100%), var(--sw-off));
+        box-shadow: inset 0 0 0 0.5px var(--sw-border);
+      }
+      .sw::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--knob);
+        box-shadow:
+          0 1px 2px rgba(0, 0, 0, 0.25),
+          0 0 0 0.5px rgba(0, 0, 0, 0.06);
+        transform: translateX(calc(var(--on, 0) * 16px));
+      }
+      .sw.blur {
+        opacity: 0.55;
+        filter: blur(1px);
+      }
+
+      /* ---- Authentication sheet (Tahoe) ---- */
+      .dim {
+        position: absolute;
+        inset: 0;
+        background: var(--dim);
+      }
+      .sheet {
+        position: absolute;
+        left: 50%;
+        top: 0;
+        width: 300px;
+        transform: translate(-50%, 0);
+        background: var(--sheet);
+        border-radius: 0 0 24px 24px;
+        box-shadow: var(--shadow);
+        padding: 22px 22px 18px;
+      }
+      .sheet .tid {
+        position: relative;
+        width: 56px;
+        height: 56px;
+        margin-bottom: 14px;
+      }
+      .sheet h2 {
+        margin: 0 0 6px;
+        font-size: 15px;
+        font-weight: 700;
+        line-height: 1.3;
+      }
+      .sheet p {
+        margin: 0 0 18px;
+        font-size: 13px;
+        line-height: 1.4;
+        color: var(--text2);
+      }
+      .sheet .btn {
+        display: block;
+        width: 100%;
+        height: 32px;
+        line-height: 32px;
+        border-radius: 16px;
+        text-align: center;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .sheet .btn + .btn {
+        margin-top: 8px;
+      }
+
+      /* Mouse cursor */
+      .cursor {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 21px;
+        height: 30px;
+        z-index: 50;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage">
+      <!-- Scene A: the accessibility prompt -->
+      <div class="layer" id="layerA">
+        <div class="prompt">
+          <div class="titlebar" id="promptTitle">Accessibility Access</div>
+          <div class="body">
+            <svg
+              width="64"
+              height="64"
+              viewBox="0 0 64 64"
+              aria-hidden="true"
+              style="flex-shrink: 0"
+            >
+              <path
+                d="M20 28v-7a12 12 0 0 1 24 0v7"
+                fill="none"
+                stroke="#BDBDC2"
+                stroke-width="6"
+                stroke-linecap="round"
+              />
+              <rect x="12" y="27" width="40" height="30" rx="7" fill="#F1B33C" />
+              <rect x="12" y="27" width="40" height="30" rx="7" fill="url(#lockShade)" />
+              <defs>
+                <linearGradient
+                  id="lockShade"
+                  x1="0"
+                  y1="27"
+                  x2="0"
+                  y2="57"
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0" stop-color="#FFD37A" />
+                  <stop offset="1" stop-color="#E4A02A" />
+                </linearGradient>
+              </defs>
+              <g transform="translate(36 38)">
+                <circle cx="12" cy="12" r="13" fill="#2F8BFF" stroke="#fff" stroke-width="2" />
+                <circle cx="12" cy="7" r="2.3" fill="#fff" />
+                <path
+                  d="M6.5 10.5h11M12 10.5v5l-3 5M12 15.5l3 5"
+                  fill="none"
+                  stroke="#fff"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </g>
+            </svg>
+            <div>
+              <h2 id="promptHead">
+                “Pressay” would like to control this computer using accessibility features.
+              </h2>
+              <p id="promptBody">
+                Grant access to this application in Privacy &amp; Security settings, located in
+                System Settings.
+              </p>
+            </div>
+          </div>
+          <div class="foot">
+            <span class="help">?</span>
+            <span style="flex: 1"></span>
+            <span class="btn" id="btnOpen">Open System Settings</span>
+            <span class="btn">Deny</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scene B: System Settings window -->
+      <div class="layer" id="layerB">
+        <div class="win" id="win">
+          <aside class="sidebar">
+            <div class="lights">
+              <i style="background: var(--tl-red)"></i><i style="background: var(--tl-yellow)"></i
+              ><i style="background: var(--tl-green)"></i>
+            </div>
+            <div class="search">
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              >
+                <circle cx="5" cy="5" r="3.6" />
+                <path d="m8 8 3 3" />
+              </svg>
+              Search
+            </div>
+            <div class="account">
+              <div class="avatar">
+                <svg width="36" height="36" viewBox="0 0 36 36">
+                  <circle cx="18" cy="14" r="6.5" fill="#fff" />
+                  <path d="M6 34c1.5-8 6.5-11 12-11s10.5 3 12 11z" fill="#fff" />
+                </svg>
+              </div>
+              <div><b>Sign in</b><small>Apple Account</small></div>
+            </div>
+            <ul class="nav" id="nav"></ul>
+          </aside>
+          <section class="content">
+            <div class="toolbar">
+              <div class="seg"><span>‹</span><span>›</span></div>
+              <h1 id="paneTitle">Accessibility</h1>
+            </div>
+            <div class="pane">
+              <div class="box">
+                <div class="band" id="paneDesc">
+                  Allow the applications below to control your computer.
+                </div>
+                <div class="row blur">
+                  <span class="appicon"></span><span class="name"></span
+                  ><span class="sw blur"></span>
+                </div>
+                <div class="row blur">
+                  <span class="appicon"></span><span class="name"></span
+                  ><span class="sw blur" style="--on: 1"></span>
+                </div>
+                <div class="row" id="rowPressay">
+                  <svg class="appicon" viewBox="0 0 1024 1024" aria-hidden="true">
+                    <rect x="100" y="100" width="824" height="824" rx="185" fill="#5865F2" />
+                    <g transform="translate(100 100) scale(17.16666667)">
+                      <g
+                        transform="translate(-0.00382865 2.24592851) scale(0.99497735)"
+                        fill="none"
+                      >
+                        <rect x="10.5" y="7" width="7" height="34" rx="3.5" fill="#FFFFFF" />
+                        <path
+                          d="M14 10 A12.85 9 0 0 1 14 28"
+                          stroke="#FFFFFF"
+                          stroke-width="6"
+                          stroke-linecap="round"
+                        />
+                        <path
+                          d="M29.41862607 6.53584893 C32.89362014 9.43639601 35.55 14.01495181 35.55 19 C35.55 23.98504819 32.89362014 28.56360399 29.41862607 31.46415107"
+                          stroke="#FFFFFF"
+                          stroke-width="4.4"
+                          stroke-linecap="round"
+                        />
+                      </g>
+                    </g>
+                  </svg>
+                  <span class="name">Pressay</span>
+                  <span class="sw" id="sw"></span>
+                </div>
+                <div class="row blur">
+                  <span class="appicon"></span><span class="name"></span
+                  ><span class="sw blur"></span>
+                </div>
+                <div class="foot2"><span>+</span><span>−</span></div>
+              </div>
+            </div>
+
+            <!-- Scene C: authentication sheet, attached to the window top -->
+            <div class="layer" id="layerC">
+              <div class="dim"></div>
+              <div class="sheet" id="sheet">
+                <div class="tid">
+                  <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
+                    <circle cx="26" cy="26" r="24" fill="#F4F4F6" stroke="rgba(0,0,0,0.08)" />
+                    <g fill="none" stroke="#E0364B" stroke-width="2.2" stroke-linecap="round">
+                      <path d="M14 27c0-7 5.4-12.5 12-12.5S38 20 38 27v4" />
+                      <path d="M18.5 30c0-4.5 3.2-8 7.5-8s7.5 3.5 7.5 8v6" />
+                      <path d="M23 33.5c0-2 1.3-3.5 3-3.5s3 1.5 3 3.5v6" />
+                      <path d="M26 39v3" />
+                      <path d="M11.5 22.5C13.8 15.5 19.4 11 26 11s12.2 4.5 14.5 11.5" />
+                    </g>
+                    <g transform="translate(32 32)">
+                      <rect
+                        x="0"
+                        y="0"
+                        width="22"
+                        height="22"
+                        rx="5"
+                        fill="#2F8BFF"
+                        stroke="#fff"
+                        stroke-width="2"
+                      />
+                      <path
+                        d="M8 14V7.5a1.2 1.2 0 0 1 2.4 0V12M10.4 7a1.2 1.2 0 0 1 2.4 0v5M12.8 8a1.2 1.2 0 0 1 2.4 0v4.5M6.2 11.5a1.1 1.1 0 0 1 1.8 0V15c0 2 1.5 3.2 3.5 3.2h1.2c2 0 3.3-1.2 3.3-3.2v-3.5a1.1 1.1 0 0 1 2.2 0V15"
+                        fill="none"
+                        stroke="#fff"
+                        stroke-width="1.1"
+                        stroke-linejoin="round"
+                      />
+                    </g>
+                  </svg>
+                </div>
+                <h2 id="authTitle">
+                  Privacy &amp; Security is trying to modify your system settings.
+                </h2>
+                <p id="authBody">
+                  Touch ID or enter your password to continue with Privacy &amp; Security.
+                </p>
+                <span class="btn" id="btnPwd">Use Password…</span>
+                <span class="btn">Cancel</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <svg class="cursor" id="cursor" viewBox="0 0 17 24" aria-hidden="true">
+        <path
+          d="M1.5 1.5v18.2l4.6-4.3 3 7.1 3.3-1.4-3-7h6.6z"
+          fill="#000"
+          stroke="#fff"
+          stroke-width="1.6"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </div>
+
+    <script>
+      // ---- Wording per macOS generation. Switch with ?os=27 ----
+      const WORDING = {
+        tahoe: {
+          paneTitle: 'Accessibility',
+          paneDesc: 'Allow the applications below to control your computer.',
+          promptTitle: 'Accessibility Access',
+          promptHead: '“Pressay” would like to control this computer using accessibility features.',
+          promptBody:
+            'Grant access to this application in Privacy & Security settings, located in System Settings.',
+          authTitle: 'Privacy & Security is trying to modify your system settings.',
+          authBody: 'Touch ID or enter your password to continue with Privacy & Security.',
+        },
+        27: {
+          paneTitle: 'Device Control and Data Access',
+          paneDesc:
+            'Apps with this access can view and send email, edit contacts and photos, monitor your keyboard, track websites, record your screen, control any app on your Mac, and more.',
+          promptTitle: 'Device Control and Data Access',
+          promptHead: '“Pressay” would like to control this computer using accessibility features.',
+          promptBody:
+            'Grant access to this application in Privacy & Security settings, located in System Settings.',
+          authTitle: 'Privacy & Security is trying to modify your system settings.',
+          authBody: 'Touch ID or enter your password to continue with Privacy & Security.',
+        },
+      };
+      const params = new URLSearchParams(location.search);
+      const W = WORDING[params.get('os') || 'tahoe'];
+      for (const [id, key] of [
+        ['paneTitle', 'paneTitle'],
+        ['paneDesc', 'paneDesc'],
+        ['promptTitle', 'promptTitle'],
+        ['promptHead', 'promptHead'],
+        ['promptBody', 'promptBody'],
+        ['authTitle', 'authTitle'],
+        ['authBody', 'authBody'],
+      ]) {
+        document.getElementById(id).textContent = W[key];
+      }
+
+      // ---- Sidebar items (macOS 26/27 order; glyphs are simplified shapes, not Apple artwork) ----
+      const NAV = [
+        ['General', '#8E8E93', 'gear'],
+        ['Accessibility', '#0A7AFF', 'person'],
+        ['Appearance', '#1C1C1E', 'circle-half'],
+        ['Desktop & Dock', '#1C1C1E', 'dock'],
+        ['Displays', '#0A7AFF', 'display'],
+        ['Menu Bar', '#8E8E93', 'menubar'],
+        ['Siri', 'linear-gradient(135deg,#FF2D55,#AF52DE,#5AC8FA)', 'siri'],
+        ['Spotlight', '#8E8E93', 'search'],
+        ['Wallpaper', '#30B0C7', 'wall'],
+        'gap',
+        ['Notifications', '#FF3B30', 'bell'],
+        ['Sound', '#FF3B30', 'sound'],
+        ['Focus', '#5E5CE6', 'moon'],
+        ['Screen Time', '#5E5CE6', 'hourglass'],
+        'gap',
+        ['Lock Screen', '#1C1C1E', 'lock'],
+        ['Privacy & Security', '#0A7AFF', 'hand', 'sel'],
+        ['Users & Groups', '#0A7AFF', 'people'],
+      ];
+      const GLYPH = {
+        gear: '<circle cx="6" cy="6" r="2" fill="none" stroke="#fff" stroke-width="1.4"/><circle cx="6" cy="6" r="4.6" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="1.6 1.6"/>',
+        person:
+          '<circle cx="6" cy="3" r="1.4" fill="#fff"/><path d="M2.5 5.2h7M6 5.2v3l-2 3M6 8.2l2 3" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>',
+        'circle-half':
+          '<circle cx="6" cy="6" r="4.6" fill="none" stroke="#fff" stroke-width="1.4"/><path d="M6 1.4v9.2A4.6 4.6 0 0 0 6 1.4z" fill="#fff"/>',
+        dock: '<rect x="1.5" y="2" width="9" height="8" rx="1.2" fill="none" stroke="#fff" stroke-width="1.3"/><path d="M3 8.2h6" stroke="#fff" stroke-width="1.3"/>',
+        display:
+          '<rect x="1.5" y="2" width="9" height="6.2" rx="1" fill="none" stroke="#fff" stroke-width="1.3"/><path d="M4 10.5h4" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>',
+        menubar:
+          '<rect x="1.5" y="2" width="9" height="8" rx="1.2" fill="none" stroke="#fff" stroke-width="1.3"/><path d="M1.5 4.3h9" stroke="#fff" stroke-width="1.3"/>',
+        siri: '<circle cx="6" cy="6" r="3.2" fill="#fff" opacity="0.9"/>',
+        search:
+          '<circle cx="5.2" cy="5.2" r="3" fill="none" stroke="#fff" stroke-width="1.4"/><path d="m7.6 7.6 2.6 2.6" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>',
+        wall: '<rect x="1.5" y="2" width="9" height="8" rx="1.2" fill="none" stroke="#fff" stroke-width="1.3"/><path d="m2.5 9 2.5-3 2 2 1.5-1.5L10 9" fill="none" stroke="#fff" stroke-width="1.2"/>',
+        bell: '<path d="M3 8.5V6a3 3 0 0 1 6 0v2.5l.8 1H2.2z" fill="#fff"/><path d="M5 10.5h2" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>',
+        sound:
+          '<path d="M2 4.5h2l2.5-2v7L4 7.5H2z" fill="#fff"/><path d="M8 4.3a2.4 2.4 0 0 1 0 3.4" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>',
+        moon: '<path d="M7.5 1.8A4.5 4.5 0 1 0 10.2 8 3.6 3.6 0 0 1 7.5 1.8z" fill="#fff"/>',
+        hourglass:
+          '<path d="M3 1.8h6M3 10.2h6M3.8 1.8c0 3 4.4 3 4.4 4.2s-4.4 1.2-4.4 4.2M8.2 1.8c0 3-4.4 3-4.4 4.2s4.4 1.2 4.4 4.2" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>',
+        lock: '<rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2" fill="#fff"/><path d="M4 5.2V4a2 2 0 0 1 4 0v1.2" fill="none" stroke="#fff" stroke-width="1.3"/>',
+        hand: '<path d="M4.2 7.5V3.2a.8.8 0 0 1 1.6 0V6M5.8 2.8a.8.8 0 0 1 1.6 0v3.2M7.4 3.6a.8.8 0 0 1 1.6 0v2.9M3 6.4a.7.7 0 0 1 1.2 0v2.2c0 1.3 1 2.1 2.2 2.1h.9c1.3 0 2.1-.8 2.1-2.1V6.5a.7.7 0 0 1 1.4 0v2.1" fill="none" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>',
+        people:
+          '<circle cx="4.5" cy="4.2" r="1.7" fill="#fff"/><circle cx="8.3" cy="4.6" r="1.4" fill="#fff"/><path d="M1.5 10c.3-2.4 1.6-3.6 3-3.6S7.2 7.6 7.5 10zM7.2 10c.2-1.5.8-2.6 1.6-2.9 1.2 0 1.9 1 2.1 2.9z" fill="#fff"/>',
+      };
+      document.getElementById('nav').innerHTML = NAV.map((n) =>
+        n === 'gap'
+          ? '<li class="gap"></li>'
+          : `<li class="${n[3] || ''}"><span class="ic" style="background:${n[1]}"><svg viewBox="0 0 12 12">${GLYPH[n[2]]}</svg></span>${n[0]}</li>`,
+      ).join('');
+
+      // ---- Timeline: a pure function of t (ms), so it can be played live or rendered frame by frame ----
+      const DUR = 8400;
+      const $ = (id) => document.getElementById(id);
+      const stage = $('stage');
+      const clamp = (k) => (k < 0 ? 0 : k > 1 ? 1 : k);
+      const ease = (k) => {
+        k = clamp(k);
+        return (1 - Math.cos(Math.PI * k)) / 2;
+      };
+      const easeOut = (k) => {
+        k = clamp(k);
+        return 1 - Math.pow(1 - k, 3);
+      };
+      const lerp = (a, b, k) => a + (b - a) * k;
+      const seg = (t, a, b) => (t - a) / (b - a);
+      const between = (t, a, b) => t >= a && t < b;
+
+      // Window placement: full view (scale 0.9, centered) then zoomed into the pane.
+      const WIN = { w: 740, h: 540 };
+      const FULL = { s: 0.9, x: (800 - WIN.w * 0.9) / 2, y: (600 - WIN.h * 0.9) / 2 };
+      const ZOOM = { s: 1.5, x: 26 - 232 * 1.5, y: 34 };
+      function winTransform(t) {
+        const k = ease(seg(t, 2900, 3500));
+        const s = lerp(FULL.s, ZOOM.s, k),
+          x = lerp(FULL.x, ZOOM.x, k),
+          y = lerp(FULL.y, ZOOM.y, k);
+        return { s, x, y };
+      }
+      // Convert a window-local point to stage coordinates for the cursor.
+      function winPoint(el, t) {
+        const tr = winTransform(t);
+        const w = $('win').getBoundingClientRect(),
+          r = el.getBoundingClientRect();
+        const cs = w.width / WIN.w; // current on-screen scale
+        const lx = (r.left - w.left) / cs + r.width / cs / 2,
+          ly = (r.top - w.top) / cs + r.height / cs / 2;
+        return { x: tr.x + lx * tr.s, y: tr.y + ly * tr.s };
+      }
+      function stagePoint(el) {
+        const s = stage.getBoundingClientRect(),
+          r = el.getBoundingClientRect();
+        return { x: r.left - s.left + r.width / 2, y: r.top - s.top + r.height / 2 };
+      }
+      function cursorAt(p) {
+        $('cursor').style.transform = `translate(${p.x - 1.5}px, ${p.y - 1.5}px)`;
+      }
+      function move(from, to, t0, t1, t) {
+        const k = ease(seg(t, t0, t1));
+        cursorAt({ x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k) });
+      }
+
+      window.render = function render(t) {
+        t = ((t % DUR) + DUR) % DUR;
+        const A = $('layerA'),
+          B = $('layerB'),
+          C = $('layerC'),
+          win = $('win'),
+          sw = $('sw'),
+          sheet = $('sheet');
+
+        // Scene A: prompt 300 → 1800
+        const aIn = easeOut(seg(t, 300, 480)),
+          aOut = 1 - easeOut(seg(t, 1800, 1920));
+        A.style.opacity = between(t, 300, 1920) ? Math.min(aIn, aOut) : 0;
+        A.querySelector('.prompt').style.transform =
+          `translate(-50%, -54%) scale(${lerp(1.36, 1.42, aIn)})`;
+        $('btnOpen').classList.toggle('pressed', between(t, 1620, 1800));
+
+        // Scene B: window 1950 →
+        const bIn = easeOut(seg(t, 1950, 2200));
+        B.style.opacity = t >= 1950 ? bIn : 0;
+        const tr = winTransform(t);
+        const pop = lerp(0.97, 1, bIn);
+        win.style.transform = `translate(${tr.x}px, ${tr.y}px) scale(${tr.s * pop})`;
+
+        // Scene C: sheet 4650 → 6200
+        const cIn = easeOut(seg(t, 4650, 4900)),
+          cOut = 1 - easeOut(seg(t, 6050, 6250));
+        const cVis = between(t, 4650, 6250);
+        C.style.opacity = cVis ? Math.min(cIn, cOut) : 0;
+        sheet.style.transform = `translate(-50%, ${lerp(-24, 0, Math.min(cIn, cOut))}px)`;
+        $('btnPwd').classList.toggle('pressed', between(t, 5850, 6050));
+
+        // Switch flips right after the sheet leaves
+        sw.style.setProperty('--on', t < 6250 ? 0 : easeOut(seg(t, 6250, 6480)));
+
+        // Cursor path
+        const rest = { x: 470, y: 430 };
+        const cur = $('cursor');
+        cur.style.opacity = t < 300 ? 0 : 1;
+        if (t < 1950) {
+          const target = stagePoint($('btnOpen'));
+          move(rest, { x: target.x + 30, y: target.y + 4 }, 500, 1500, t);
+        } else if (t < 4650) {
+          const from = stagePoint($('btnOpen'));
+          from.x += 30;
+          from.y += 4;
+          const toggle = winPoint(sw, t);
+          toggle.x += 6;
+          toggle.y += 2;
+          if (t < 3500) cursorAt(from);
+          else move(from, toggle, 3550, 4350, t);
+        } else if (t < 6250) {
+          const toggle = winPoint(sw, t);
+          toggle.x += 6;
+          toggle.y += 2;
+          const pwd = winPoint($('btnPwd'), t);
+          pwd.x += 40;
+          pwd.y += 3;
+          move(toggle, pwd, 4950, 5750, t);
+        } else {
+          const pwd = winPoint($('btnPwd'), t);
+          pwd.x += 40;
+          pwd.y += 3;
+          const park = winPoint(sw, t);
+          park.x -= 40;
+          park.y += 90;
+          move(pwd, park, 6300, 7000, t);
+        }
+        cur.style.transform +=
+          between(t, 1620, 1780) || between(t, 4420, 4580) || between(t, 5850, 6000)
+            ? ' scale(0.9)'
+            : '';
+
+        // Loop seam: fade the whole stage in the last 300 ms
+        stage.style.opacity = t > DUR - 300 ? (DUR - t) / 300 : 1;
+      };
+
+      if (!params.has('seek')) {
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) render(7200);
+        else {
+          const t0 = performance.now();
+          (function loop() {
+            render(performance.now() - t0);
+            requestAnimationFrame(loop);
+          })();
+        }
+      }
+    </script>
+  </body>
+</html>

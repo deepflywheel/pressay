@@ -1,0 +1,35 @@
+{
+  "head": "c2add5d11ca2dd24e642ef99727e6f6ed911d72b",
+  "datasetSha256": "b68ad747c17d51f0690dc4fddc1cb88ab9f9cc86bf9bffeb5e126b1a0adccb04",
+  "environment": {
+    "node": "v24.15.0",
+    "platform": "win32",
+    "arch": "x64",
+    "os": "10.0.26200"
+  },
+  "metrics": {
+    "finalRoundP50Ms": 1006,
+    "finalRoundP95Ms": 1489,
+    "meanEstimatedTokens": 7784.21,
+    "reportedUsageCoverage": 0.4269340974212034,
+    "qualityPassRate": 1
+  },
+  "source": {
+    "measuredAt": "2026-11-26T12:46:23.716Z",
+    "models": ["us.openai.gpt-6.1-terra", "us.anthropic.claude-sonnet-5-5", "qwen3.8-flash"],
+    "samplesPerMode": 100,
+    "race": {
+      "endToEndP50Ms": 1006,
+      "endToEndP95Ms": 2906,
+      "retriedSamples": 24
+    },
+    "single": {
+      "p50Ms": 1021,
+      "p95Ms": 3016,
+      "finalRoundP95Ms": 1546,
+      "retriedSamples": 25,
+      "failures": 0,
+      "qualityPassRate": 1
+    }
+  }
+}

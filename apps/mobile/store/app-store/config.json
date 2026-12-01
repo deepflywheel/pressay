@@ -1,0 +1,13 @@
+{
+  "appId": "6793432219",
+  "version": "1.4.0",
+  "build": "63",
+  "testFlightGroup": "DeepFlywheel Internal QA",
+  "screenshotDisplayType": "APP_IPHONE_65",
+  "baseTerritory": "USA",
+  "initialTerritories": ["USA", "CAN", "GBR", "AUS", "NZL", "JPN", "SGP", "HKG", "MAC", "TWN"],
+  "copyright": "2026 Beijing DeepFlywheel Technology Development Co., Ltd.",
+  "contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
+  "primaryCategory": "PRODUCTIVITY",
+  "secondaryCategory": "UTILITIES"
+}

@@ -1,0 +1,38 @@
+{
+  "client": "android-ime",
+  "channel": "/ws/speech/runs/:runId",
+  "direction": "upstream",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:40,61-72",
+  "note": "口述开始消息可携带当前输入框旁证；缺少 context 的旧客户端仍有效。",
+  "message": {
+    "type": "start",
+    "config": {
+      "mode": "dictation",
+      "outputLanguage": "auto",
+      "displayLocale": "zh-TW",
+      "spokenLanguages": [
+        "zh",
+        "en"
+      ],
+      "vocabulary": [
+        {
+          "word": "Pressay",
+          "heardAs": [
+            "press eight"
+          ]
+        },
+        {
+          "word": "DeepFlywheel",
+          "heardAs": []
+        }
+      ],
+      "context": {
+        "appId": "com.example.editor",
+        "input": {
+          "before": "星澜项目",
+          "after": "明天讨论"
+        }
+      }
+    }
+  }
+}

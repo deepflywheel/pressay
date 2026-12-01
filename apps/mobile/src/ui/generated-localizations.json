@@ -1,0 +1,921 @@
+{
+  "{language} · 推荐": {
+    "en": "{language} · Recommended",
+    "zhHant": "{language} · 推薦",
+    "reviewed": true
+  },
+  "{seconds}s 后重发": {
+    "en": "Resend in {seconds}s",
+    "zhHant": "{seconds} 秒後重發",
+    "reviewed": true
+  },
+  "1 个月": {
+    "en": "1 month",
+    "zhHant": "1 個月",
+    "reviewed": true
+  },
+  "1 周": {
+    "en": "1 week",
+    "zhHant": "1 週",
+    "reviewed": true
+  },
+  "24 小时": {
+    "en": "24 hours",
+    "zhHant": "24 小時",
+    "reviewed": true
+  },
+  "6 位验证码": {
+    "en": "6-digit verification code",
+    "zhHant": "6 位驗證碼",
+    "reviewed": true
+  },
+  "按住键盘上的地球键，在弹出的菜单里选 Pressay": {
+    "en": "Hold the globe key on the keyboard, then choose Pressay in the menu",
+    "zhHant": "按住鍵盤上的地球鍵，在彈出的選單裡選 Pressay",
+    "reviewed": true
+  },
+  "按住下面的": {
+    "en": "Hold the",
+    "zhHant": "按住下方的",
+    "reviewed": true
+  },
+  "版本": {
+    "en": "Version",
+    "zhHant": "版本",
+    "reviewed": true
+  },
+  "帮助中心": {
+    "en": "Help Center",
+    "zhHant": "幫助中心",
+    "reviewed": true
+  },
+  "保存": {
+    "en": "Save",
+    "zhHant": "儲存",
+    "reviewed": true
+  },
+  "本期额度": {
+    "en": "This period's quota",
+    "zhHant": "本期額度",
+    "reviewed": true
+  },
+  "编辑": {
+    "en": "Edit",
+    "zhHant": "編輯",
+    "reviewed": true
+  },
+  "不再显示": {
+    "en": "Don't show again",
+    "zhHant": "不再顯示",
+    "reviewed": true
+  },
+  "触觉反馈": {
+    "en": "Haptic feedback",
+    "zhHant": "觸覺回饋",
+    "reviewed": true
+  },
+  "词典": {
+    "en": "Dictionary",
+    "zhHant": "字典"
+  },
+  "从底部边缘横向滑动": {
+    "en": "Swipe horizontally from the bottom edge",
+    "zhHant": "從底部邊緣橫向滑動",
+    "reviewed": true
+  },
+  "打开“设置”，进入 通用 > 键盘": {
+    "en": "Go to Settings > General > Keyboard",
+    "zhHant": "開啟「設定」，進入「通用」＞「鍵盤」",
+    "reviewed": true
+  },
+  "打开系统设置": {
+    "en": "Open System Settings",
+    "zhHant": "開啟系統設定"
+  },
+  "登录未完成，请重试。": {
+    "en": "Sign-in did not finish. Try again.",
+    "zhHant": "登入未完成，請重試。",
+    "reviewed": true
+  },
+  "登录状态已失效，请重新登录": {
+    "en": "Your session expired. Sign in again.",
+    "zhHant": "登入狀態已失效，請重新登入"
+  },
+  "点 键盘 > 添加新键盘，选择 Pressay": {
+    "en": "Tap Keyboard > Add New Keyboard > Select Pressay",
+    "zhHant": "點 鍵盤 > 新增新鍵盤，選擇 Pressay",
+    "reviewed": true
+  },
+  "点按开始连续口述，再次点按停止。": {
+    "en": "Tap to start continuous dictation, then tap again to stop.",
+    "zhHant": "點按開始連續口述，再次點按停止。",
+    "reviewed": true
+  },
+  "点下方「切换键盘」，然后选择 Pressay。": {
+    "en": "Tap Switch keyboard below, then choose Pressay.",
+    "zhHant": "點下方「切換鍵盤」，然後選擇 Pressay。",
+    "reviewed": true
+  },
+  "点一下 · 开始说": {
+    "en": "Tap · start speaking",
+    "zhHant": "點一下 · 開始說",
+    "reviewed": true
+  },
+  "电子邮件": {
+    "en": "Email",
+    "zhHant": "電子郵件",
+    "reviewed": true
+  },
+  "额度每周一自动重置，用量以服务端已完成的口述为准。": {
+    "en": "Quota resets automatically every Monday. Usage is based on dictations completed by the service.",
+    "zhHant": "額度於每週一自動重置，用量以服務端已完成的口述為準。",
+    "reviewed": true
+  },
+  "返回": {
+    "en": "Back",
+    "zhHant": "返回",
+    "reviewed": true
+  },
+  "分钟": {
+    "en": "min",
+    "zhHant": "分鐘",
+    "reviewed": true
+  },
+  "服务返回了无法识别的数据": {
+    "en": "Service returned unrecognized data",
+    "zhHant": "服務傳回無法辨識的資料",
+    "reviewed": true
+  },
+  "服务条款": {
+    "en": "Terms of Service",
+    "zhHant": "服務條款",
+    "reviewed": true
+  },
+  "服务暂时不可用，请稍后重试": {
+    "en": "Service temporarily unavailable. Try again later.",
+    "zhHant": "服務暫時不可用，請稍後重試",
+    "reviewed": true
+  },
+  "复制": {
+    "en": "Copy",
+    "zhHant": "複製",
+    "reviewed": true
+  },
+  "关闭": {
+    "en": "Close",
+    "zhHant": "關閉",
+    "reviewed": true
+  },
+  "关于": {
+    "en": "About",
+    "zhHant": "關於",
+    "reviewed": true
+  },
+  "还没有口述记录": {
+    "en": "No dictation history yet",
+    "zhHant": "還沒有口述紀錄",
+    "reviewed": true
+  },
+  "还没有完全访问": {
+    "en": "Full Access is still off",
+    "zhHant": "還沒有完整取用",
+    "reviewed": true
+  },
+  "和": {
+    "en": "and",
+    "zhHant": "和",
+    "reviewed": true
+  },
+  "滑回原 App 继续": {
+    "en": "Swipe back to original app to continue",
+    "zhHant": "滑回原 App 繼續",
+    "reviewed": true
+  },
+  "换一个写法：词条至少两个字符，且不能是纯数字、网址或跨行的内容。": {
+    "en": "Try another form: a term needs at least two characters, and cannot be digits alone, a URL, or span lines.",
+    "zhHant": "換一個寫法：詞條至少兩個字元，且不能是純數字、網址或跨行的內容。",
+    "reviewed": true
+  },
+  "继续": {
+    "en": "Continue",
+    "zhHant": "繼續",
+    "reviewed": true
+  },
+  "简体中文": {
+    "en": "Simplified Chinese",
+    "zhHant": "簡體中文",
+    "reviewed": true
+  },
+  "键。选择 Pressay。": {
+    "en": "key below. Choose Pressay.",
+    "zhHant": "鍵。選擇 Pressay。",
+    "reviewed": true
+  },
+  "键盘": {
+    "en": "Keyboard",
+    "zhHant": "鍵盤",
+    "reviewed": true
+  },
+  "键盘设置…": {
+    "en": "Keyboard Settings…",
+    "zhHant": "鍵盤設定⋯",
+    "reviewed": true
+  },
+  "键盘已安装！": {
+    "en": "Keyboard installed!",
+    "zhHant": "鍵盤已安裝！",
+    "reviewed": true
+  },
+  "将用于识别": {
+    "en": "Used for recognition",
+    "zhHant": "將用於識別",
+    "reviewed": true
+  },
+  "节省的时间": {
+    "en": "Time saved",
+    "zhHant": "節省的時間",
+    "reviewed": true
+  },
+  "界面语言": {
+    "en": "Interface language",
+    "zhHant": "介面語言",
+    "reviewed": true
+  },
+  "今天": {
+    "en": "Today",
+    "zhHant": "今天",
+    "reviewed": true
+  },
+  "开启「麦克风」": {
+    "en": "Turn on Microphone",
+    "zhHant": "開啟「麥克風」",
+    "reviewed": true
+  },
+  "开启「允许完全访问」": {
+    "en": "Turn on Allow Full Access",
+    "zhHant": "開啟「允許完整取用」",
+    "reviewed": true
+  },
+  "开启「Pressay」": {
+    "en": "Turn on Pressay",
+    "zhHant": "開啟「Pressay」",
+    "reviewed": true
+  },
+  "开启麦克风权限": {
+    "en": "Turn on microphone access",
+    "zhHant": "開啟麥克風權限",
+    "reviewed": true
+  },
+  "开启完全访问后，Pressay 才能在任何 App 里工作。": {
+    "en": "Pressay needs Full Access to work in any app.",
+    "zhHant": "開啟完整取用後，Pressay 才能在任何 App 裡運作。",
+    "reviewed": true
+  },
+  "开启完全访问后，Pressay 才能在任何 App 里工作。开启后回到这里，再切换一次。": {
+    "en": "Pressay needs Full Access to work in any app. Turn it on, come back here, and switch once more.",
+    "zhHant": "開啟完整取用後，Pressay 才能在任何 App 裡運作。開啟後回到這裡，再切換一次。",
+    "reviewed": true
+  },
+  "开始使用": {
+    "en": "Get started",
+    "zhHant": "開始使用",
+    "reviewed": true
+  },
+  "开始体验": {
+    "en": "Start exploring",
+    "zhHant": "開始體驗",
+    "reviewed": true
+  },
+  "可选的服务已更新，请重新选择": {
+    "en": "The available services changed. Please choose again",
+    "zhHant": "可選的服務已更新，請重新選擇",
+    "reviewed": true
+  },
+  "累计字数": {
+    "en": "Total words",
+    "zhHant": "累計字數",
+    "reviewed": true
+  },
+  "历史记录": {
+    "en": "History",
+    "zhHant": "歷史記錄",
+    "reviewed": true
+  },
+  "历史记录保存在这台设备上。你可以在这里设置保存期限或删除记录。": {
+    "en": "History is saved on this device. You can choose how long to keep it or delete entries here.",
+    "zhHant": "歷史紀錄儲存在這台裝置上。你可以在這裡設定保存期限或刪除紀錄。",
+    "reviewed": true
+  },
+  "历史已关闭": {
+    "en": "History disabled",
+    "zhHant": "歷史已關閉",
+    "reviewed": true
+  },
+  "麦克风已就绪": {
+    "en": "Microphone ready",
+    "zhHant": "麥克風已就緒",
+    "reviewed": true
+  },
+  "麦克风已开启，回去后开始说话": {
+    "en": "Microphone is on—return and start speaking",
+    "zhHant": "麥克風已開啟，回去後開始說話",
+    "reviewed": true
+  },
+  "麦克风已由 Pressay 开启。现在从屏幕底部横向滑动，回到刚才的 App。": {
+    "en": "Microphone enabled by Pressay. Now swipe horizontally from the bottom of the screen to return to your previous app.",
+    "zhHant": "麥克風已由 Pressay 開啟。現在從螢幕底部橫向滑動，回到剛才的 App。",
+    "reviewed": true
+  },
+  "没有匹配的键盘": {
+    "en": "No matching keyboards",
+    "zhHant": "沒有相符的鍵盤",
+    "reviewed": true
+  },
+  "没有听到内容": {
+    "en": "No audio detected",
+    "zhHant": "沒有聽到內容",
+    "reviewed": true
+  },
+  "没有找到所请求的内容": {
+    "en": "The requested item was not found.",
+    "zhHant": "找不到要求的內容",
+    "reviewed": true
+  },
+  "没有执行此操作的权限": {
+    "en": "You do not have permission to do that.",
+    "zhHant": "沒有執行此操作的權限",
+    "reviewed": true
+  },
+  "每分钟字数": {
+    "en": "WPM",
+    "zhHant": "字/分鐘",
+    "reviewed": true
+  },
+  "内建键盘都已添加": {
+    "en": "All built-in keyboards are added",
+    "zhHant": "內建鍵盤都已新增",
+    "reviewed": true
+  },
+  "内容已更新，请刷新后重试": {
+    "en": "This item changed elsewhere. Refresh and try again.",
+    "zhHant": "內容已更新，請重新整理後再試",
+    "reviewed": true
+  },
+  "你通常说什么语言？": {
+    "en": "Which languages do you usually speak?",
+    "zhHant": "你通常說什麼語言？",
+    "reviewed": true
+  },
+  "您的数据保持私密": {
+    "en": "Your data stays private",
+    "zhHant": "你的資料保持私密",
+    "reviewed": true
+  },
+  "拼": {
+    "en": "Spell",
+    "zhHant": "拼字",
+    "reviewed": true
+  },
+  "拼音": {
+    "en": "Pinyin",
+    "zhHant": "拼音",
+    "reviewed": true
+  },
+  "拼音 · 全键": {
+    "en": "Pinyin · Full",
+    "zhHant": "拼音 · 全鍵",
+    "reviewed": true
+  },
+  "平均口述速度": {
+    "en": "Average dictation speed",
+    "zhHant": "平均口述速度",
+    "reviewed": true
+  },
+  "启用 Pressay 键盘": {
+    "en": "Enable Pressay keyboard",
+    "zhHant": "啟用 Pressay 鍵盤",
+    "reviewed": true
+  },
+  "启用 Pressay，并在系统警告里点「确定」。这是所有 Android 键盘都要经过的标准步骤。": {
+    "en": "Enable Pressay and tap OK on the system warning. Every Android keyboard goes through this standard step.",
+    "zhHant": "啟用 Pressay，並在系統警告中點「確定」。這是所有 Android 鍵盤都要經過的標準步驟。",
+    "reviewed": true
+  },
+  "前往设置": {
+    "en": "Go to Settings",
+    "zhHant": "前往設定",
+    "reviewed": true
+  },
+  "切换到 Pressay": {
+    "en": "Switch to Pressay",
+    "zhHant": "切換到 Pressay",
+    "reviewed": true
+  },
+  "切换键盘": {
+    "en": "Switch keyboard",
+    "zhHant": "切換鍵盤",
+    "reviewed": true
+  },
+  "切换键盘以激活 Pressay。": {
+    "en": "Switch keyboards to activate Pressay.",
+    "zhHant": "切換鍵盤以啟用 Pressay。",
+    "reviewed": true
+  },
+  "轻点「键盘」": {
+    "en": "Tap Keyboards",
+    "zhHant": "點一下「鍵盤」",
+    "reviewed": true
+  },
+  "请求过于频繁，请稍后重试": {
+    "en": "Too many requests. Try again later.",
+    "zhHant": "請求過於頻繁，請稍後重試",
+    "reviewed": true
+  },
+  "请求无效，请更新 Pressay 后重试": {
+    "en": "The request was rejected. Update Pressay and try again.",
+    "zhHant": "要求無效，請更新 Pressay 後重試",
+    "reviewed": true
+  },
+  "请稍后重试": {
+    "en": "Please try again later",
+    "zhHant": "請稍後再試",
+    "reviewed": true
+  },
+  "请先打开 Pressay 登录": {
+    "en": "Please open Pressay and log in first",
+    "zhHant": "請先開啟 Pressay 並登入"
+  },
+  "请先登录": {
+    "en": "Please log in first",
+    "zhHant": "請先登入",
+    "reviewed": true
+  },
+  "取消": {
+    "en": "Cancel",
+    "zhHant": "取消"
+  },
+  "确定": {
+    "en": "OK",
+    "zhHant": "確定"
+  },
+  "确认并继续": {
+    "en": "Confirm and continue",
+    "zhHant": "確認並繼續",
+    "reviewed": true
+  },
+  "认识 Pressay": {
+    "en": "Meet Pressay",
+    "zhHant": "認識 Pressay",
+    "reviewed": true
+  },
+  "如何启用": {
+    "en": "How to enable",
+    "zhHant": "如何啟用",
+    "reviewed": true
+  },
+  "删除": {
+    "en": "Delete",
+    "zhHant": "刪除",
+    "reviewed": true
+  },
+  "删除后，Pressay 将不再优先采用这个写法。": {
+    "en": "After deletion, Pressay will no longer prefer this spelling.",
+    "zhHant": "刪除後，Pressay 將不再優先採用這個寫法。",
+    "reviewed": true
+  },
+  "删除账户": {
+    "en": "Delete account",
+    "zhHant": "刪除帳戶",
+    "reviewed": true
+  },
+  "删除这个词语？": {
+    "en": "Delete this term?",
+    "zhHant": "刪除這個詞語？",
+    "reviewed": true
+  },
+  "删除这条记录？": {
+    "en": "Delete this record?",
+    "zhHant": "刪除這筆記錄？",
+    "reviewed": true
+  },
+  "上移": {
+    "en": "Move up",
+    "zhHant": "上移",
+    "reviewed": true
+  },
+  "稍后提醒": {
+    "en": "Remind me later",
+    "zhHant": "稍後提醒",
+    "reviewed": true
+  },
+  "设置": {
+    "en": "Settings",
+    "zhHant": "設定",
+    "reviewed": true
+  },
+  "设置 Pressay 键盘": {
+    "en": "Set up Pressay keyboard",
+    "zhHant": "設定 Pressay 鍵盤",
+    "reviewed": true
+  },
+  "设置未保存": {
+    "en": "Setting not saved",
+    "zhHant": "設定未儲存",
+    "reviewed": true
+  },
+  "设置未完成": {
+    "en": "Setup incomplete",
+    "zhHant": "設定未完成",
+    "reviewed": true
+  },
+  "使用 Google 登录": {
+    "en": "Sign in with Google",
+    "zhHant": "使用 Google 登入",
+    "reviewed": true
+  },
+  "首页": {
+    "en": "Home",
+    "zhHant": "首頁",
+    "reviewed": true
+  },
+  "顺序就是键盘顶部切换条的顺序。列表至少保留一项；未开启完全访问权限时，内建英文键盘仍可打字。": {
+    "en": "This order is the order of the switcher at the top of the keyboard. At least one keyboard always remains. Without Full Access, the built-in English keyboard still types.",
+    "zhHant": "順序就是鍵盤頂部切換條的順序。清單至少保留一項；未開啟完全存取權限時，內建英文鍵盤仍可打字。",
+    "reviewed": true
+  },
+  "搜索": {
+    "en": "Search",
+    "zhHant": "搜尋",
+    "reviewed": true
+  },
+  "搜索语言": {
+    "en": "Search language",
+    "zhHant": "搜尋語言",
+    "reviewed": true
+  },
+  "它会从键盘顶部的切换条上消失，之后仍可在本页重新添加。": {
+    "en": "It disappears from the switcher at the top of the keyboard. You can add it back on this page at any time.",
+    "zhHant": "它會從鍵盤頂部的切換條上消失，之後仍可在本頁重新新增。",
+    "reviewed": true
+  },
+  "添加 Pressay 键盘": {
+    "en": "Add Pressay keyboard",
+    "zhHant": "新增 Pressay 鍵盤",
+    "reviewed": true
+  },
+  "添加 Pressay 键盘，在任何 App 里一点即用。": {
+    "en": "Add the Pressay keyboard and it's one tap away in any app.",
+    "zhHant": "新增 Pressay 鍵盤，在任何 App 裡一點即用。",
+    "reviewed": true
+  },
+  "添加并继续": {
+    "en": "Add and continue",
+    "zhHant": "新增並繼續",
+    "reviewed": true
+  },
+  "添加打字键盘": {
+    "en": "Add typing keyboards",
+    "zhHant": "新增打字鍵盤",
+    "reviewed": true
+  },
+  "添加单词": {
+    "en": "Add word",
+    "zhHant": "新增單字",
+    "reviewed": true
+  },
+  "添加到词典": {
+    "en": "Add to dictionary",
+    "zhHant": "加入詞典"
+  },
+  "添加新单词": {
+    "en": "Add new word",
+    "zhHant": "新增單字",
+    "reviewed": true
+  },
+  "添加新键盘": {
+    "en": "Add new keyboard",
+    "zhHant": "新增鍵盤",
+    "reviewed": true
+  },
+  "跳过": {
+    "en": "Skip",
+    "zhHant": "跳過",
+    "reviewed": true
+  },
+  "同意并继续": {
+    "en": "Agree and continue",
+    "zhHant": "同意並繼續",
+    "reviewed": true
+  },
+  "统计会在联网后更新": {
+    "en": "Stats update when you're online",
+    "zhHant": "統計會在連線後更新",
+    "reviewed": true
+  },
+  "退出登录": {
+    "en": "Sign out",
+    "zhHant": "登出",
+    "reviewed": true
+  },
+  "退出登录失败": {
+    "en": "Failed to log out",
+    "zhHant": "登出失敗",
+    "reviewed": true
+  },
+  "完成": {
+    "en": "Done",
+    "zhHant": "完成",
+    "reviewed": true
+  },
+  "网络请求超时，请检查连接后重试": {
+    "en": "Network request timed out. Please check your connection and try again.",
+    "zhHant": "網路請求逾時，請檢查連線後再試一次",
+    "reviewed": true
+  },
+  "为什么需要完全访问？": {
+    "en": "Why does Pressay need Full Access?",
+    "zhHant": "為什麼需要完整取用？",
+    "reviewed": true
+  },
+  "下移": {
+    "en": "Move down",
+    "zhHant": "下移",
+    "reviewed": true
+  },
+  "小时": {
+    "en": "hr",
+    "zhHant": "小時",
+    "reviewed": true
+  },
+  "需要在系统设置里启用 Pressay，才能在任何 App 里使用。这是所有 Android 键盘都要经过的标准步骤。": {
+    "en": "Enable Pressay in system settings to use it in any app. Every Android keyboard goes through this standard step.",
+    "zhHant": "需要在系統設定中啟用 Pressay，才能在任何 App 裡使用。這是所有 Android 鍵盤都要經過的標準步驟。",
+    "reviewed": true
+  },
+  "选择 0–3 种常用语言。空余位置会推荐中文和英文，确认前都可以删除。": {
+    "en": "Choose up to 3 languages you commonly speak. Open slots are filled with removable Chinese and English recommendations.",
+    "zhHant": "選擇 0–3 種常用語言。空餘位置會推薦中文和英文，確認前都可以刪除。",
+    "reviewed": true
+  },
+  "选择「仅在使用该应用时允许」": {
+    "en": "Choose Allow only while using the app",
+    "zhHant": "選擇「僅在使用該應用程式時允許」",
+    "reviewed": true
+  },
+  "选择常用语言": {
+    "en": "Choose languages",
+    "zhHant": "選擇常用語言",
+    "reviewed": true
+  },
+  "选择用户界面中使用的语言。": {
+    "en": "Select the language used in the user interface.",
+    "zhHant": "選擇使用者介面中使用的語言。",
+    "reviewed": true
+  },
+  "验证码不正确": {
+    "en": "Invalid verification code",
+    "zhHant": "驗證碼不正確",
+    "reviewed": true
+  },
+  "验证码发送失败，请稍后重试": {
+    "en": "We couldn't send the code. Try again later.",
+    "zhHant": "驗證碼傳送失敗，請稍後重試",
+    "reviewed": true
+  },
+  "验证码已过期，请重新获取": {
+    "en": "This code expired. Request a new one.",
+    "zhHant": "驗證碼已過期，請重新取得",
+    "reviewed": true
+  },
+  "也可以打开 App 切换器，再点回刚才的 App。": {
+    "en": "You can also open the App Switcher and tap back into the previous app.",
+    "zhHant": "也可以打開 App 切換器，再點回剛才的 App。",
+    "reviewed": true
+  },
+  "移除": {
+    "en": "Remove",
+    "zhHant": "移除",
+    "reviewed": true
+  },
+  "移除这个键盘？": {
+    "en": "Remove this keyboard?",
+    "zhHant": "移除這個鍵盤？",
+    "reviewed": true
+  },
+  "已复制": {
+    "en": "Copied",
+    "zhHant": "已複製",
+    "reviewed": true
+  },
+  "隐私优先设计": {
+    "en": "Private by design",
+    "zhHant": "隱私優先設計",
+    "reviewed": true
+  },
+  "隐私政策": {
+    "en": "Privacy Policy",
+    "zhHant": "隱私政策",
+    "reviewed": true
+  },
+  "英文": {
+    "en": "English",
+    "zhHant": "英文",
+    "reviewed": true
+  },
+  "英语": {
+    "en": "English",
+    "zhHant": "英語",
+    "reviewed": true
+  },
+  "永久": {
+    "en": "Forever",
+    "zhHant": "永久",
+    "reviewed": true
+  },
+  "永久删除账户？": {
+    "en": "Permanently delete account?",
+    "zhHant": "永久刪除帳戶？",
+    "reviewed": true
+  },
+  "语言": {
+    "en": "Language",
+    "zhHant": "語言",
+    "reviewed": true
+  },
+  "语音服务暂时不可用，请重试": {
+    "en": "Speech service is temporarily unavailable. Please try again.",
+    "zhHant": "語音服務暫時無法使用，請重試",
+    "reviewed": true
+  },
+  "语音输入失败": {
+    "en": "Speech input failed",
+    "zhHant": "語音輸入失敗"
+  },
+  "原 App": {
+    "en": "Original App",
+    "zhHant": "原 App",
+    "reviewed": true
+  },
+  "允许麦克风": {
+    "en": "Allow Microphone",
+    "zhHant": "允許麥克風"
+  },
+  "允许麦克风访问": {
+    "en": "Allow microphone access",
+    "zhHant": "允許麥克風存取",
+    "reviewed": true
+  },
+  "允许完全访问": {
+    "en": "Allow Full Access",
+    "zhHant": "允許完整取用",
+    "reviewed": true
+  },
+  "在设置里找不到「键盘」？": {
+    "en": "Can't find Keyboards in Settings?",
+    "zhHant": "在設定裡找不到「鍵盤」？",
+    "reviewed": true
+  },
+  "在桌面上使用 Pressay": {
+    "en": "Use Pressay on desktop",
+    "zhHant": "在桌面上使用 Pressay",
+    "reviewed": true
+  },
+  "增删与排序切换条上的键盘": {
+    "en": "Add, remove and reorder keyboards in the switcher",
+    "zhHant": "新增、移除與排序切換條上的鍵盤",
+    "reviewed": true
+  },
+  "账户": {
+    "en": "Account",
+    "zhHant": "帳戶",
+    "reviewed": true
+  },
+  "账户删除失败，请稍后重试": {
+    "en": "Account deletion failed. Please try again later.",
+    "zhHant": "帳戶刪除失敗，請稍後重試",
+    "reviewed": true
+  },
+  "账户设置": {
+    "en": "Account Settings",
+    "zhHant": "帳戶設定",
+    "reviewed": true
+  },
+  "这个词已经在词典里": {
+    "en": "Already in your dictionary",
+    "zhHant": "這個詞已經在詞典裡"
+  },
+  "这会删除账户、登录状态和服务端用量记录。本机历史与词典也会在完成后清空，且无法恢复。": {
+    "en": "This will delete your account, login status, and server usage records. Local history and dictionary will also be cleared upon completion and cannot be recovered.",
+    "zhHant": "這會刪除帳戶、登入狀態與伺服器用量紀錄。本機歷史與詞典也會於完成後清空，且無法復原。",
+    "reviewed": true
+  },
+  "这条本机历史将永久删除，无法恢复。": {
+    "en": "This local history record will be permanently deleted and cannot be recovered.",
+    "zhHant": "這筆本機歷史將永久刪除，無法復原。",
+    "reviewed": true
+  },
+  "这条指令没能改动正文，请把要改什么说得更具体": {
+    "en": "That instruction changed nothing. Say what to change, more specifically.",
+    "zhHant": "這條指令沒能改動正文，請把要改什麼說得更具體",
+    "reviewed": true
+  },
+  "正在连接麦克风": {
+    "en": "Connecting to microphone...",
+    "zhHant": "正在連接麥克風",
+    "reviewed": true
+  },
+  "正在删除…": {
+    "en": "Deleting…",
+    "zhHant": "正在刪除…",
+    "reviewed": true
+  },
+  "正在退出…": {
+    "en": "Signing out…",
+    "zhHant": "正在登出…",
+    "reviewed": true
+  },
+  "正在整理文字": {
+    "en": "Formatting text...",
+    "zhHant": "正在整理文字",
+    "reviewed": true
+  },
+  "之后随时可以在设置的「Pressay 键盘」里增删和排序。": {
+    "en": "You can add, remove and reorder them anytime under Pressay keyboard in Settings.",
+    "zhHant": "之後隨時可以在設定的「Pressay 鍵盤」新增、移除與排序。",
+    "reviewed": true
+  },
+  "知道了": {
+    "en": "Got it",
+    "zhHant": "知道了"
+  },
+  "指令练习文本": {
+    "en": "Command practice text",
+    "zhHant": "指令練習文字",
+    "reviewed": true
+  },
+  "重新发送": {
+    "en": "Resend",
+    "zhHant": "重新傳送",
+    "reviewed": true
+  },
+  "桌面版提示选项": {
+    "en": "Desktop app prompt options",
+    "zhHant": "桌面版提示選項",
+    "reviewed": true
+  },
+  "字": {
+    "en": "words",
+    "zhHant": "字",
+    "reviewed": true
+  },
+  "总口述时间": {
+    "en": "Total dictation time",
+    "zhHant": "總口述時間",
+    "reviewed": true
+  },
+  "最多选择 {max} 种 · 当前 {count}/{max}": {
+    "en": "Select up to {max} · {count}/{max} selected",
+    "zhHant": "最多選擇 {max} 種 · 目前 {count}/{max}",
+    "reviewed": true
+  },
+  "昨天": {
+    "en": "Yesterday",
+    "zhHant": "昨天",
+    "reviewed": true
+  },
+  "Pressay 键盘": {
+    "en": "Pressay keyboard",
+    "zhHant": "Pressay 鍵盤",
+    "reviewed": true
+  },
+  "Pressay 键盘默认只有语音。添加打字键盘后，可以在键盘顶部的切换条里随时切换。": {
+    "en": "The Pressay keyboard starts with voice only. Add typing keyboards and switch between them anytime from the switcher at the top of the keyboard.",
+    "zhHant": "Pressay 鍵盤預設只有語音。新增打字鍵盤後，可以在鍵盤頂部的切換條隨時切換。",
+    "reviewed": true
+  },
+  "Pressay 需要麦克风把你的声音转成文字，只在你点按语音键时使用。": {
+    "en": "Pressay needs the microphone to turn your voice into text. It's only used when you tap the voice key.",
+    "zhHant": "Pressay 需要麥克風把你的聲音轉成文字，只在你點按語音鍵時使用。",
+    "reviewed": true
+  },
+  "Pressay 需要麦克风把你的声音转成文字。为了不中断语音输入，请在系统弹窗里选择「使用应用时允许」。": {
+    "en": "Pressay needs the microphone to turn your voice into text. To keep voice typing uninterrupted, choose While using the app when prompted.",
+    "zhHant": "Pressay 需要麥克風把你的聲音轉成文字。為了不中斷語音輸入，請在系統彈窗中選擇「使用應用程式時允許」。",
+    "reviewed": true
+  },
+  "Pressay 用户": {
+    "en": "Pressay User",
+    "zhHant": "Pressay 使用者",
+    "reviewed": true
+  },
+  "Pressay 原生运行时未连接": {
+    "en": "Pressay native runtime is not connected",
+    "zhHant": "Pressay 原生執行時未連線",
+    "reviewed": true
+  },
+  "useApp 必须在 AppProvider 内使用": {
+    "en": "useApp must be used within AppProvider.",
+    "zhHant": "useApp 必須在 AppProvider 內使用",
+    "reviewed": true
+  }
+}

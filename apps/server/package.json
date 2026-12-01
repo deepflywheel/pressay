@@ -1,0 +1,94 @@
+{
+  "name": "@pressay/server",
+  "version": "1.3.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "dev": "cross-env NODE_ENV=development node --watch --watch-preserve-output --import tsx src/main.ts",
+    "start": "node ../../artifacts/server/build/dist/main.js",
+    "migrate": "node ../../artifacts/server/build/dist/migrate.js",
+    "build": "node ../../scripts/toolchain/scripts/app-build.mjs",
+    "typecheck": "node ../../scripts/toolchain/scripts/typecheck.mjs",
+    "test": "vitest --run --silent=passed-only --reporter=dot",
+    "test:coverage": "vitest --run --coverage --silent=passed-only --reporter=dot",
+    "lint": "pnpm -C ../.. exec eslint --cache --cache-location apps/server/.eslintcache apps/server",
+    "clean": "rm -rf ../../artifacts/server/build/dist",
+    "verify": "pnpm run lint && pnpm run typecheck && pnpm run test:coverage && pnpm run build",
+    "smoke:prod": "tsx scripts/prod-smoke.mts",
+    "probe:provider-direct": "tsx scripts/provider-direct-probe.mts",
+    "probe:bailian-us": "tsx scripts/bailian-us-probe.mts",
+    "probe:dictation-quality": "tsx scripts/prompt-test/quality.mts",
+    "sim:dictation-flow": "tsx scripts/dictation-flow-sim.mts",
+    "probe:dictation-long": "tsx scripts/dictation-long-probe.mts",
+    "probe:asr": "tsx scripts/asr-probe.mts",
+    "qa:dictation-audio": "tsx scripts/dictation-audio-gen.mts",
+    "eval:lexeme": "tsx scripts/lexeme-eval.mts",
+    "bench:full-race": "node --conditions=deepflywheel-source --import tsx scripts/full-race-benchmark.mts",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tests.json --noEmit",
+    "build:prepare": "node scripts/copy-prompt-assets.mjs --prepare",
+    "build:source": "tsc -p tsconfig.json && node scripts/copy-prompt-assets.mjs",
+    "build:deps": "pnpm --filter @pressay/server^... --sort --if-present run build"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1094.0",
+    "@aws-sdk/s3-request-presigner": "3.1094.0",
+    "@deepflywheel/billing": "file:../../packages/billing/releases/0.4.0/package.tgz",
+    "@deepflywheel/dev-account": "file:../../packages/dev-account/releases/0.2.0/package.tgz",
+    "@deepflywheel/devlog": "file:../../packages/devlog/releases/0.2.0/package.tgz",
+    "@deepflywheel/llm": "file:../../packages/llm/releases/0.6.0/package.tgz",
+    "@deepflywheel/mail": "file:../../packages/mail/releases/0.4.0/package.tgz",
+    "@deepflywheel/oauth": "file:../../packages/oauth/releases/0.1.0/package.tgz",
+    "@deepflywheel/speech": "file:../../packages/speech/releases/0.6.0/package.tgz",
+    "@fastify/cors": "^11.1.0",
+    "@fastify/websocket": "^11.2.0",
+    "@pressay/contracts": "workspace:*",
+    "@pressay/word-count": "workspace:*",
+    "fastify": "^5.6.1",
+    "pg": "^8.16.3",
+    "semver": "^7.8.5",
+    "stripe": "22.5.0",
+    "ws": "^8.21.0",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/pg": "^8.15.6",
+    "@types/semver": "^7.7.1",
+    "@types/ws": "^8.18.1",
+    "@vitest/coverage-v8": "4.1.12",
+    "cross-env": "^7.0.3",
+    "embedded-postgres": "18.4.0-beta.17",
+    "pg-mem": "^3.0.5",
+    "tsx": "^4.21.0",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0"
+  },
+  "dfTypecheck": {
+    "projects": [
+      "tsconfig.json",
+      "tsconfig.tests.json"
+    ],
+    "environment": []
+  },
+  "dfAppBuild": {
+    "outputDirectory": "../../artifacts/server/build",
+    "outputs": [
+      "dist"
+    ],
+    "environment": [],
+    "tools": [
+      "typescript"
+    ],
+    "workspaceDependencies": true,
+    "sources": {
+      "exclude": [
+        "README.md",
+        "AGENTS.md",
+        "docs/**"
+      ]
+    }
+  }
+}

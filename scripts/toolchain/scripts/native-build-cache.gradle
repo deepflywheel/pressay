@@ -1,0 +1,14 @@
+// The SDK result cache is owned by Gradle, and it cannot be skipped during official delivery and testing.
+if (System.getenv('DF_BUILD_CACHE') == 'off') {
+    gradle.startParameter.buildCacheEnabled = false
+}
+gradle.beforeProject { project ->
+    project.tasks.configureEach { task ->
+        def name = task.name.toLowerCase(java.util.Locale.ROOT)
+        if (['test', 'verify', 'check', 'sign', 'package', 'bundle', 'install', 'publish', 'upload'].any { name.startsWith(it) } ||
+                task instanceof org.gradle.api.tasks.testing.Test) {
+            task.outputs.cacheIf { false }
+            task.outputs.upToDateWhen { false }
+        }
+    }
+}

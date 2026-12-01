@@ -1,0 +1,20 @@
+{
+  "name": "@deepflywheel/billing",
+  "version": "0.4.0",
+  "sourceCommit": "61d401da49bc9a52e5712a3a1b626e2a309c8549",
+  "sourceSha256": "ef5818b1cea499ad92cf2d9293eadc239708b4510589031768b071051630d701",
+  "sha256": "90ef96b095c63d837641289e7497752192fa6fcf7224d37e23a9e8e9ed6664e8",
+  "bundled": {},
+  "verification": {
+    "install": true,
+    "esm": true,
+    "cjs": false,
+    "types": true,
+    "entries": [
+      "@deepflywheel/billing",
+      "@deepflywheel/billing/stripe",
+      "@deepflywheel/billing/revenuecat"
+    ],
+    "logSha256": "45179a76213f48e4aaa8e3cfcac96ff323d2fee86be264bb96ad799abdac1761"
+  }
+}

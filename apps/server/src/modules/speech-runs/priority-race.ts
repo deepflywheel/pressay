@@ -1,0 +1,60 @@
+/** Candidates are arranged in priority order, soft deadlines only end the priority waiting, hard deadlines always release the caller. */
+export function selectPriorityResult<T>(
+  work: readonly Promise<T>[],
+  priorityExpired: AbortSignal,
+  hardTimeout: AbortSignal,
+  cancelled?: AbortSignal,
+): Promise<{ result: T; index: number }> {
+  return new Promise((resolve, reject) => {
+    const candidates = new Map<number, T>();
+    const pending = new Set(work.keys());
+    let finished = false;
+    const cleanup = () => {
+      finished = true;
+      priorityExpired.removeEventListener('abort', check);
+      hardTimeout.removeEventListener('abort', check);
+      cancelled?.removeEventListener('abort', check);
+    };
+    function check() {
+      if (finished) return;
+      if (cancelled?.aborted) {
+        cleanup();
+        reject(cancelled.reason);
+        return;
+      }
+      const best = work.findIndex((_, index) => candidates.has(index));
+      if (
+        best !== -1 &&
+        (priorityExpired.aborted ||
+          hardTimeout.aborted ||
+          ![...pending].some((index) => index < best))
+      ) {
+        const result = candidates.get(best)!;
+        cleanup();
+        resolve({ result, index: best });
+      } else if (hardTimeout.aborted || pending.size === 0) {
+        cleanup();
+        reject(hardTimeout.reason ?? new Error('所有整理模型均未返回合格结果'));
+      }
+    }
+    priorityExpired.addEventListener('abort', check);
+    hardTimeout.addEventListener('abort', check);
+    cancelled?.addEventListener('abort', check);
+    work.forEach((promise, index) => {
+      void promise.then(
+        (result) => {
+          if (finished) return;
+          candidates.set(index, result);
+          pending.delete(index);
+          check();
+        },
+        () => {
+          if (finished) return;
+          pending.delete(index);
+          check();
+        },
+      );
+    });
+    check();
+  });
+}

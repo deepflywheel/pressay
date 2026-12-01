@@ -1,0 +1,91 @@
+package com.deepflywheel.pressay
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PressaySpeechContinuityTest {
+  @Test fun 分段简历重播仅保留未接受的稳定文本() {
+    val history = PressayRawHistory()
+    history.add("前句。", "zh")
+    history.add("第二句。", "zh")
+    history.add("Last.", "en")
+    val replay = history.replay(4)
+    assertEquals(listOf("二句。", "Last."), replay.map { it.getString("text") })
+    assertEquals(listOf("zh", "en"), replay.map { it.getString("language") })
+    assertEquals(0, history.replay(history.text().length).size)
+  }
+
+  @Test fun 分段本地回退保留快照避免重复稳定尾部() {
+    val snapshot = PressaySegmentedSnapshot("已整理。", 3, "稳定尾")
+    assertEquals("已整理。稳定尾临时", snapshot.recover("前句。稳定", "临时"))
+    assertEquals("已整理。稳定尾临时", snapshot.recover("前句。稳定尾", "临时"))
+  }
+
+  @Test fun 退避按生成序列执行并重复最后一档() {
+    assertEquals(listOf(500L, 1_000L, 2_000L, 4_000L, 5_000L, 5_000L, 5_000L), (0..6).map(PressaySpeechContinuityPolicy::backoffMs))
+  }
+
+  @Test fun 录音期间没有等待预算且从点击停止起最多等待八秒() {
+    assertEquals(Long.MAX_VALUE, PressaySpeechContinuityPolicy.budgetRemainingMs(false, 0, 99_999))
+    assertEquals(8_000L, PressaySpeechContinuity.RECONNECT_AFTER_STOP_BUDGET_MS)
+    assertEquals(8_000L, PressaySpeechContinuityPolicy.budgetRemainingMs(true, 10_000, 10_000))
+    assertEquals(1L, PressaySpeechContinuityPolicy.budgetRemainingMs(true, 10_000, 17_999))
+    assertEquals(0L, PressaySpeechContinuityPolicy.budgetRemainingMs(true, 10_000, 18_000))
+  }
+
+  @Test fun 仅传输失败和retry_later保持重连() {
+    assertTrue(PressaySpeechContinuityPolicy.retryable(null))
+    assertTrue(PressaySpeechContinuityPolicy.retryable(PressayClientAction.RETRY_LATER))
+    assertFalse(PressaySpeechContinuityPolicy.retryable(PressayClientAction.REAUTH))
+    assertFalse(PressaySpeechContinuityPolicy.retryable(PressayClientAction.WAIT_QUOTA))
+    assertFalse(PressaySpeechContinuityPolicy.retryable(PressayClientAction.UPDATE_CLIENT))
+  }
+
+  @Test fun 原始历史重放按顺序排列并合并用于本地原始传输() {
+    val history = PressayRawHistory()
+    assertFalse(history.hasStableText())
+    history.add(" ", null)
+    assertFalse(history.hasStableText())
+    history.add("第一句。", "zh")
+    history.add("Second.", null)
+    assertTrue(history.hasStableText())
+    assertEquals(
+      listOf(
+        listOf("transcript_final", " ", null),
+        listOf("transcript_final", "第一句。", "zh"),
+        listOf("transcript_final", "Second.", null)
+      ),
+      history.replay().map { listOf(it.getString("type"), it.getString("text"), it.opt("language")) }
+    )
+    assertEquals(" 第一句。Second.", history.text())
+    assertEquals("zh", history.language())
+    history.clear()
+    assertNull(history.language())
+    assertEquals("", history.text())
+  }
+
+  @Test fun 原始转录偏好获胜文件文本缺失任何() {
+    val history = PressayRawHistory()
+    assertNull(PressayRawTranscript.of(null, history))
+    history.add(" ", null)
+    assertNull(PressayRawTranscript.of("", history))
+    history.add("第一句。", "zh")
+    history.add("Second.", null)
+    assertEquals(" 第一句。Second.", PressayRawTranscript.of(null, history))
+    assertEquals(" 第一句。Second.", PressayRawTranscript.of("  ", history))
+    // After the entire file is identified as winning, the remaining half of the final code left by the real-time branch is not the original text of this run.
+    assertEquals("文件全文", PressayRawTranscript.of("文件全文", history))
+  }
+
+  @Test fun 历史线仅在有记录时才携带转录内容() {
+    assertFalse(PressayRawTranscript.putInto(org.json.JSONObject().put("text", "正文"), null).has("transcript"))
+    assertFalse(PressayRawTranscript.putInto(org.json.JSONObject().put("text", "正文"), "").has("transcript"))
+    assertFalse(PressayRawTranscript.putInto(org.json.JSONObject().put("text", "正文"), "  ").has("transcript"))
+    val line = PressayRawTranscript.putInto(org.json.JSONObject().put("text", "正文。"), "正文")
+    assertEquals("正文", line.getString("transcript"))
+    assertEquals("正文。", line.getString("text"))
+  }
+}

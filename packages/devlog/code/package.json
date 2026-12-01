@@ -1,0 +1,63 @@
+{
+  "name": "@deepflywheel/devlog",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/cjs/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js",
+      "default": "./dist/esm/index.js"
+    },
+    "./node": {
+      "types": "./dist/cjs/node/index.d.ts",
+      "import": "./dist/esm/node/index.js",
+      "require": "./dist/cjs/node/index.js",
+      "default": "./dist/esm/node/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cjs/cli/index.d.ts",
+      "import": "./dist/esm/cli/index.js",
+      "require": "./dist/cjs/cli/index.js",
+      "default": "./dist/esm/cli/index.js"
+    }
+  },
+  "scripts": {
+    "build": "pnpm run build:library",
+    "test": "pnpm run build && pnpm run test:source",
+    "typecheck": "node tools/tasks.mjs typecheck:source",
+    "verify": "pnpm run build:library && pnpm run verify:prepared && node --experimental-vm-modules --experimental-import-meta-resolve tools/browser-entry.mjs dist/esm/index.js",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "build:library": "node tools/tasks.mjs build:source",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit",
+    "test:source": "node --test tests/*.test.cjs dist/cjs/*.test.js dist/cjs/node/*.test.js dist/cjs/cli/*.test.js dist/esm/cli/*.test.js",
+    "verify:prepared": "pnpm run typecheck -- --prepared && pnpm run test:source",
+    "build:source": "tsc -p tsconfig.json && tsc -p tsconfig.esm.json && node tools/write-esm-package.mjs dist/cjs commonjs && node tools/write-esm-package.mjs dist/esm module",
+    "release": "node tools/release/cli.mjs publish",
+    "release:version": "node tools/release/cli.mjs version"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "typescript": "^5.9.3",
+    "turbo": "2.10.8",
+    "semver": "7.8.5"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "dependencies": {
+    "@deepflywheel/diagnostics": "file:../../../packages/diagnostics/releases/0.2.0/package.tgz",
+    "split2": "^4.2.0",
+    "yargs": "^17.7.2"
+  },
+  "files": [
+    "dist"
+  ],
+  "bin": {
+    "deepflywheel-devlog": "dist/esm/cli/cli.js"
+  },
+  "packageManager": "pnpm@11.7.0+sha512.19cc852c120c7125760f2443ee6be0ca5b40f9f50598de1a09a1f177503e010e57c23c77646e01e761de59bf874fb22a3398c33ab9691fc13eb946b6f0f4d620"
+}

@@ -1,0 +1,380 @@
+---
+import { Link } from '@heroui/react';
+import { androidDownload, iosDownloadUrl } from '../lib/downloads';
+import SceneBackdrop from './scene-backdrop.astro';
+import {
+  HOME_META,
+  HOME_HERO,
+  HOME_CLAIMS,
+  HOME_PLACES,
+  HOME_MODES,
+  HOME_DICTATION,
+  HOME_LANGUAGE,
+  HOME_COMMAND,
+  HOME_CTA,
+  HOME_ASSISTANT,
+} from '../content/home';
+import { pick, type Copy } from '../content/locale-copy';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
+import { SEO_ENTITY } from '../lib/seo';
+import Base from '../layouts/base.astro';
+import Brand from './brand.astro';
+import DownloadLabel from './download-label.astro';
+import HeroDemo from './hero-demo.astro';
+import AppCompatibility from './app-compatibility.astro';
+import FeatureStack from './feature-stack.astro';
+import TextField from './text-field.astro';
+import AppWindow from './app-window.astro';
+import SelectionPointer from './selection-pointer.astro';
+import SceneSpeech from './scene-speech.astro';
+import HomePrivacy from './home-privacy.astro';
+import HomeDevices from './home-devices.astro';
+import { DictionaryCard, NoticeCard } from '../react/home-illustrations';
+import { LinkButton } from '../react/links';
+import '../styles/home.css';
+import '../styles/home-scenes.css';
+
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const t = (copy: Copy) => pick(locale, copy);
+const download = localizedPath('/download/', locale);
+const heroPlatforms = [
+  { id: 'macos', name: 'macOS', available: true },
+  { id: 'windows', name: 'Windows', available: true },
+  { id: 'android', name: 'Android', available: Boolean(androidDownload()) },
+  { id: 'ios', name: 'iOS', available: Boolean(iosDownloadUrl()) },
+];
+const assistantQuestion = t(HOME_ASSISTANT.question).replace('{homepage}', `${SEO_ENTITY.origin}/`);
+const assistants = [
+  { name: 'ChatGPT', file: 'chatgpt', href: 'https://chatgpt.com/?q=' },
+  { name: 'Claude', file: 'claude', href: 'https://claude.ai/new?q=' },
+  { name: 'Perplexity', file: 'perplexity', href: 'https://www.perplexity.ai/?q=' },
+  { name: 'DeepSeek', file: 'deepseek', href: 'https://chat.deepseek.com/?q=' },
+];
+---
+
+<Base
+  title={t(HOME_META.title)}
+  description={t(HOME_META.description)}
+  locale={locale}
+  home
+  mainClass="home-page"
+>
+  <section class="home-hero home-width" aria-labelledby="home-title">
+    <h1 id="home-title">
+      <span>{t(HOME_HERO.first)}</span
+      >{locale === 'en-US' ? ' ' : ''}<span>{t(HOME_HERO.second)}</span>
+    </h1>
+    <p class="hero-lede">
+      {t(HOME_HERO.lede)}<strong>{locale === 'en-US' ? ' ' : ''}{t(HOME_CLAIMS.speed)}</strong>
+    </p>
+    <LinkButton
+      href={download}
+      data-mac-download
+      data-platform-cta
+      variant="primary"
+      size="lg"
+      className="hero-download"
+    >
+      <DownloadLabel locale={locale} />
+    </LinkButton>
+    <div class="hero-platforms">
+      {heroPlatforms.map((platform, index) => (
+        <>
+          {index > 0 && <span aria-hidden="true">·</span>}
+          {platform.available ? (
+            <Link
+              href={`${download}#${platform.id}`}
+              className="text-sm text-foreground whitespace-nowrap"
+              >{platform.name}</Link
+            >
+          ) : (
+            <span class="hero-platform-pending">{platform.name} ({t(HOME_HERO.comingSoon)})</span>
+          )}
+        </>
+      ))}
+    </div>
+  </section>
+
+  <section class="home-width home-section speed-section" id="speed" aria-label={t(HOME_HERO.title)}>
+    <HeroDemo locale={locale} />
+  </section>
+
+  <section
+    class="home-width home-section places-section"
+    id="everywhere"
+    aria-labelledby="places-title"
+  >
+    <div class="section-heading">
+      <h2 id="places-title">
+        {HOME_PLACES.title.map((phrase, index) => <span class="places-title-line"
+          >{index > 0 && locale === 'en-US' ? ' ' : ''}{t(phrase)}</span
+        >)}
+      </h2>
+    </div>
+    <AppCompatibility locale={locale} download={download} />
+  </section>
+
+  <section class="home-width home-section" id="dictation" aria-labelledby="dictation-title">
+    <div class="section-heading centered mode-section-heading">
+      <h2 id="dictation-title">{t(HOME_MODES.cards[0].title)}</h2>
+      <p>{t(HOME_MODES.cards[0].body)}</p>
+    </div>
+    <div class="cleanup-pages">
+      {HOME_DICTATION.examples.map((example) => <article
+        class="cleanup-page feature-page"
+        data-cleanup-page={example.id}
+        aria-labelledby={`cleanup-${example.id}-title`}
+      >
+        <div class="cleanup-copy">
+          <h3 id={`cleanup-${example.id}-title`}>{t(example.title)}</h3>
+          <p>{t(example.body)}</p>
+        </div>
+        <figure
+          class="cleanup-scene"
+          data-cleanup-demo
+          data-static-scene
+          data-scene="cleanup"
+          aria-labelledby={`cleanup-${example.id}-title`}
+        >
+          <SceneBackdrop />
+          <FeatureStack>
+            <!-- prettier-ignore -->
+            <p slot="source" class="cleanup-text">{example.parts.map((part) =>
+              part.remove ? <del class="removed-word" data-removed>{t(part.text)}</del> : <span>{t(part.text)}</span>,
+            )}</p>
+            <TextField slot="result" locale={locale}>
+              <p
+                class="scene-result"
+                set:text={
+                  'result' in example && example.result
+                    ? t(example.result)
+                    : example.parts
+                        .filter((part) => !part.remove)
+                        .map((part) => t(part.text))
+                        .join('')
+                }
+              />
+            </TextField>
+          </FeatureStack>
+        </figure>
+      </article>)}
+    </div>
+    <div class="language-grid">
+      <article class="language-card">
+        <div class="language-scene" role="img" aria-label={t(HOME_LANGUAGE.languageScene)}>
+          <SceneBackdrop />
+          <div class="language-cloud" aria-hidden="true">
+            {HOME_LANGUAGE.greetings.map((greeting) => <span>{greeting}</span>)}
+          </div>
+        </div>
+        <h3>{t(HOME_CLAIMS.languages)}</h3>
+        <p>{t(HOME_LANGUAGE.body)}</p>
+      </article>
+      <article class="language-card">
+        <div class="dictionary-scene" role="img" aria-label={t(HOME_LANGUAGE.dictionaryScene)}>
+          <SceneBackdrop />
+          <div class="dictionary-design">
+            <DictionaryCard
+              label={t(HOME_LANGUAGE.dictionaryTitle)}
+              terms={HOME_LANGUAGE.terms}
+              all={t(HOME_LANGUAGE.dictionaryAll)}
+              auto={t(HOME_LANGUAGE.dictionaryAuto)}
+              manual={t(HOME_LANGUAGE.dictionaryManual)}
+            />
+          </div>
+        </div>
+        <h3>{t(HOME_LANGUAGE.dictionaryTitle)}</h3>
+        <p>{t(HOME_LANGUAGE.dictionaryBody)}</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="home-width home-section" id="translation" aria-labelledby="translation-title">
+    <div class="section-heading centered mode-section-heading">
+      <h2 id="translation-title">{t(HOME_MODES.cards[1].title)}</h2>
+      <p>{t(HOME_MODES.cards[1].body)}</p>
+    </div>
+    <article class="command-row feature-page" data-command-page="field">
+      <div class="command-copy">
+        <h3>{t(HOME_COMMAND.fieldTitle)}</h3>
+        <p>{t(HOME_COMMAND.fieldBody)}</p>
+      </div>
+      <div
+        class="command-scene translate-field-scene"
+        data-static-scene
+        data-scene="translate-field"
+      >
+        <SceneBackdrop />
+        <FeatureStack>
+          <p slot="source" class="scene-original">{t(HOME_COMMAND.fieldRaw)}</p>
+          <AppWindow
+            slot="result"
+            app={HOME_COMMAND.fieldApp}
+            icon="WhatsApp"
+            label={t(HOME_COMMAND.fieldLabel)}
+            ><p class="text-sm text-foreground">{t(HOME_COMMAND.fieldInstruction)}</p>
+            <!-- prettier-ignore -->
+            <p class="scene-result">{t(HOME_COMMAND.fieldResult)}<span class="draft-caret" aria-hidden="true"></span></p></AppWindow
+          >
+        </FeatureStack>
+      </div>
+    </article>
+  </section>
+
+  <section class="home-width home-section" id="commands" aria-labelledby="command-title">
+    <div class="section-heading centered mode-section-heading">
+      <h2 id="command-title">{t(HOME_MODES.cards[2].title)}</h2>
+      <p>{t(HOME_MODES.cards[2].body)}</p>
+    </div>
+    <article
+      class="command-row feature-page"
+      data-command-page="edit"
+      aria-labelledby="edit-text-title"
+    >
+      <div class="command-copy">
+        <h3 id="edit-text-title">{t(HOME_COMMAND.editTitle)}</h3>
+        <p>{t(HOME_COMMAND.editBody)}</p>
+      </div>
+      <div class="command-scene edit-text-scene" data-static-scene data-scene="edit-text">
+        <SceneBackdrop />
+        <div class="feature-stack" data-feature-stack>
+          <SceneSpeech
+            ><p class="scene-instruction">{t(HOME_COMMAND.editInstruction)}</p></SceneSpeech
+          >
+          <div class="feature-source" data-feature-source>
+            <p class="scene-original">
+              <span class="selection-ink">{t(HOME_COMMAND.editRaw)}</span><SelectionPointer />
+            </p>
+          </div>
+          <div class="feature-result" data-feature-result>
+            <div
+              class="x-composer"
+              data-x-composer
+              role="group"
+              aria-label={t(HOME_COMMAND.editLabel)}
+            >
+              <div class="x-composer-header">
+                <img src="/app-icons/x.webp" alt="" width="28" height="28" loading="lazy" /><span
+                  >X (Twitter)</span
+                >
+              </div>
+              <div class="x-composer-body">
+                <p class="scene-result">{t(HOME_COMMAND.editResult)}</p>
+                <p class="x-composer-tags">{t(HOME_COMMAND.editTags)}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+    <article class="command-row feature-page" data-command-page="screen">
+      <div class="command-copy">
+        <h3>{t(HOME_COMMAND.screenTitle)}</h3>
+        <p>{t(HOME_COMMAND.screenBody)}</p>
+      </div>
+      <div
+        class="command-scene translate-screen-scene"
+        data-static-scene
+        data-scene="translate-screen"
+      >
+        <SceneBackdrop />
+        <div class="feature-stack" data-feature-stack>
+          <SceneSpeech
+            ><p class="scene-instruction">{t(HOME_COMMAND.screenInstruction)}</p></SceneSpeech
+          >
+          <div class="feature-source" data-feature-source>
+            <AppWindow
+              app={HOME_COMMAND.screenApp}
+              icon="chrome"
+              label={t(HOME_COMMAND.articleLabel)}
+              ><p class="scene-original">
+                <span class="selection-ink">{t(HOME_COMMAND.selection)}</span><SelectionPointer />
+              </p></AppWindow
+            >
+          </div>
+          <div class="feature-result" data-feature-result>
+            <NoticeCard
+              label={t(HOME_COMMAND.resultLabel)}
+              title={t(HOME_COMMAND.screenResultTitle)}
+              body={t(HOME_COMMAND.translation)}
+              copy={t(HOME_COMMAND.copy)}
+              ><Brand size={19} class="text-accent"
+            /></NoticeCard>
+          </div>
+        </div>
+      </div>
+    </article>
+    <article class="command-row feature-page" data-command-page="create">
+      <div class="command-copy">
+        <h3>{t(HOME_COMMAND.createTitle)}</h3>
+        <p>{t(HOME_COMMAND.createBody)}</p>
+      </div>
+      <div class="command-scene" data-static-scene data-scene="create">
+        <SceneBackdrop />
+        <FeatureStack>
+          <p slot="source" class="scene-instruction">{t(HOME_COMMAND.createInstruction)}</p>
+          <AppWindow slot="result" app="Gmail" icon="gmail" label={t(HOME_COMMAND.createLabel)}
+            ><!-- prettier-ignore -->
+            <p class="scene-result">{t(HOME_COMMAND.createResult)}<span class="draft-caret" aria-hidden="true"></span></p></AppWindow
+          >
+        </FeatureStack>
+      </div>
+    </article>
+  </section>
+
+  <HomePrivacy locale={locale} />
+  <HomeDevices locale={locale} download={download} />
+
+  <section class="final-cta home-width" aria-labelledby="cta-title">
+    <SceneBackdrop />
+    <div class="home-width">
+      <h2 id="cta-title">{t(HOME_CTA.title)}</h2>
+      <p>{t(HOME_CLAIMS.saved)}</p>
+      <LinkButton
+        href={download}
+        data-mac-download
+        variant="primary"
+        size="lg"
+        className="hero-download cta-download"
+        ><DownloadLabel locale={locale}
+      /></LinkButton>
+    </div>
+  </section>
+  <section class="home-width assistant-section" id="ask" aria-labelledby="assistant-title">
+    <h2 id="assistant-title">{t(HOME_ASSISTANT.title)}</h2>
+    <div class="assistant-links">
+      {assistants.map((assistant) => <LinkButton
+        href={`${assistant.href}${encodeURIComponent(assistantQuestion)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        variant="tertiary"
+        ><img
+          src={`/app-icons/${assistant.file}.webp`}
+          alt=""
+          width="20"
+          height="20"
+          loading="lazy"
+        />{`${t(HOME_ASSISTANT.ask)} ${assistant.name}`}<svg
+          class="assistant-external"
+          viewBox="0 0 16 16"
+          width="16"
+          height="16"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M5 11 11 5M6 5h5v5"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg></LinkButton
+      >)}
+    </div>
+    <div class="assistant-wordmark" aria-hidden="true"><Brand wordmarkOnly /></div>
+  </section>
+</Base>

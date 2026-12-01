@@ -1,0 +1,9 @@
+"error.microphone.start" = "无法启动麦克风";
+"error.microphone.route_unavailable" = "麦克风输入路由不可用";
+"error.microphone.format_unsupported" = "不支持当前麦克风格式";
+"error.microphone.start_cancelled" = "麦克风启动已取消";
+"error.microphone.start_timeout" = "麦克风启动超时";
+"error.pip.unsupported" = "当前设备不支持画中画";
+"error.pip.ui_not_ready" = "Pressay 界面尚未就绪，请稍后重试";
+"error.pip.unavailable" = "画中画暂时不可用，请保持 Pressay 在前台后重试";
+"error.pip.stopped" = "画中画已停止";

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from the Discord preset. Run pnpm run generate:native-sources from the mobile directory to update. -->
+<resources>
+    <color name="pressay_background">#050609</color>
+</resources>

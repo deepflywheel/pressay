@@ -1,0 +1,36 @@
+import { resolveDevPort } from '@deepflywheel/ports';
+import { darkColors, lightColors } from './src/discord-colors.generated.js';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+
+// When the specified port is occupied, it will be adjusted according to the port lease rules; dev and preview share the same lease.
+const adminPort = await resolveDevPort({
+  appKey: process.env.PRESSAY_PORT_LEASE_KEY ?? 'pressay',
+  service: 'admin',
+  port: 10042,
+});
+
+export default defineConfig({
+  base: '/admin/',
+  clearScreen: false,
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'pressay-discord-theme-color',
+      transformIndexHtml: (html) =>
+        html
+          .replace('%PRESSAY_DISCORD_LIGHT%', lightColors.background)
+          .replace('%PRESSAY_DISCORD_DARK%', darkColors.background),
+    },
+  ],
+  build: { outDir: 'dist', sourcemap: false },
+  server: {
+    port: adminPort,
+    proxy: {
+      '/api': process.env['PRESSAY_SERVER_ORIGIN'] ?? 'http://127.0.0.1:10040',
+    },
+  },
+  preview: { port: adminPort },
+});

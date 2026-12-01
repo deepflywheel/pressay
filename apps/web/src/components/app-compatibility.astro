@@ -1,0 +1,76 @@
+---
+import { HOME_PLACES } from '../content/home';
+import { pick } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+import PlatformList from './platform-list.astro';
+import SceneBackdrop from './scene-backdrop.astro';
+interface Props {
+  locale: SiteLocale;
+  download: string;
+}
+const { locale, download } = Astro.props;
+const rows = [
+  [
+    'gmail',
+    'notion',
+    'Slack',
+    'chatgpt',
+    'applenotes',
+    'x',
+    'claude',
+    'figma',
+    'imessage',
+    'linear',
+    'vscode',
+    'docs',
+    'WhatsApp',
+    'Obsidian',
+  ],
+  [
+    'Telegram',
+    'outlook',
+    'Google_Keep',
+    'perplexity',
+    'Microsoft_Excel',
+    'Bear',
+    'teams',
+    'github',
+    'mail',
+    'canva',
+    'Notability',
+    'Cursor',
+    'Numbers',
+    'TextEdit',
+  ],
+];
+---
+
+<div
+  class="app-scene"
+  data-app-marquee
+  data-marquee-playing="false"
+  role="img"
+  aria-label={pick(locale, HOME_PLACES.graphicLabel)}
+>
+  <SceneBackdrop />
+  <div class="app-marquee-window">
+    {rows.map((apps, index) => <div
+      class="app-marquee-track"
+      data-marquee-direction={index === 0 ? 'right' : 'left'}
+    >
+      {[0, 1].map(() => <div class="app-marquee-group" aria-hidden="true">
+        {apps.map((file) => <div class="app-tile">
+          <img src={`/app-icons/${file}.webp`} alt="" width="60" height="60" loading="lazy" />
+        </div>)}
+      </div>)}
+    </div>)}
+  </div>
+</div>
+<div class="places-details">
+  <p>{pick(locale, HOME_PLACES.body)}</p>
+  <PlatformList download={download} variant="tertiary" />
+</div>
+<script>
+  import { mountAppMarquee } from '../lib/home-demo';
+  document.querySelectorAll<HTMLElement>('[data-app-marquee]').forEach(mountAppMarquee);
+</script>

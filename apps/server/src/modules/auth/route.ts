@@ -1,0 +1,296 @@
+import { createAppleLogin } from './apple.js';
+import {
+  APPLE_START_ENDPOINT,
+  APPLE_START_REQUEST_SCHEMA,
+  APPLE_CALLBACK_ENDPOINT,
+  APPLE_CALLBACK_BODY_SCHEMA,
+  GOOGLE_START_ENDPOINT,
+  GOOGLE_START_REQUEST_SCHEMA,
+  GOOGLE_CALLBACK_ENDPOINT,
+  GOOGLE_CALLBACK_QUERY_SCHEMA,
+} from '@pressay/contracts';
+import { createGoogleLogin, googleWebOrigins } from './google.js';
+import {
+  DELETE_ADMIN_SESSION_ENDPOINT,
+  CREATE_BROWSER_EMAIL_OTP_CHALLENGE_ENDPOINT,
+  CREATE_ADMIN_SESSION_ENDPOINT,
+  createAdminSessionContract,
+  REQUEST_BODY_LIMIT,
+  CREATE_AUTH_SESSION_ENDPOINT,
+  CREATE_AUTH_SESSION_REQUEST_SCHEMA,
+  CREATE_EMAIL_OTP_CHALLENGE_ENDPOINT,
+  CREATE_EMAIL_OTP_CHALLENGE_REQUEST_SCHEMA,
+  CREATE_HANDOFF_TICKET_ENDPOINT,
+  CREATE_HANDOFF_TICKET_REQUEST_SCHEMA,
+  CREATE_WEBSITE_SESSION_ENDPOINT,
+  DELETE_AUTH_SESSION_ENDPOINT,
+  DELETE_WEBSITE_SESSION_ENDPOINT,
+  GET_WEBSITE_SESSION_ENDPOINT,
+} from '@pressay/contracts';
+import type { FastifyInstance } from 'fastify';
+
+import { getServerEnv } from '../../config/env.js';
+import { handoffTicketRepository } from '../../data-access/handoff-ticket.repository.js';
+import { usageRecordRepository } from '../../data-access/usage-record.repository.js';
+import { toAuthUser } from '../../data-access/user.repository.js';
+import {
+  readWebsiteSessionToken,
+  revokeWebsiteSession,
+  serializeExpiredWebsiteSessionCookie,
+  serializeWebsiteSessionCookie,
+} from '../../platform/http/website-session.js';
+import { parseBody } from '../../platform/http/validate.js';
+import {
+  failure,
+  sendNoContentResult,
+  sendServiceResult,
+} from '../../platform/http/service-result.js';
+
+import { authService } from './service.js';
+import { invalidateSpeechRunTicketsForSession } from '../speech-runs/route.js';
+import { routeOptions } from '../../platform/http/http-semantics.js';
+
+/**
+ * The routing is only responsible for registration and middleware orchestration. All paths and methods are derived from the contracts.
+ * Such drift issues as "changing the contract without changing the route" will be exposed during the compilation phase.
+ */
+function requestIsAppleCallback(url: string | undefined): boolean {
+  return url === APPLE_CALLBACK_ENDPOINT.path || url === `/api${APPLE_CALLBACK_ENDPOINT.path}`;
+}
+
+export function registerAuthRoutes(
+  app: FastifyInstance,
+  dependencies: {
+    apple?: ReturnType<typeof createAppleLogin>;
+    google?: ReturnType<typeof createGoogleLogin>;
+  } = {},
+): void {
+  // Each Server instance reuses the OIDC/JWKS cache; configuration changes take effect after service restart.
+  const apple = dependencies.apple === undefined ? createAppleLogin() : dependencies.apple;
+  const google = dependencies.google === undefined ? createGoogleLogin() : dependencies.google;
+  // Login initiation for session exchange is not within the process, and IP throttling is applied: Decision of access to WAF is based solely on the source IP.
+  // The cooling time based on the email code and the maximum attempts per challenge are consistent across tasks in the database.
+  if (!app.hasContentTypeParser('application/x-www-form-urlencoded'))
+    app.addContentTypeParser(
+      'application/x-www-form-urlencoded',
+      { parseAs: 'string', bodyLimit: REQUEST_BODY_LIMIT.compact },
+      (_request, body, done) => {
+        if (!requestIsAppleCallback(_request.routeOptions.url))
+          return done(Object.assign(new Error('Invalid form route'), { statusCode: 400 }));
+        const params = new URLSearchParams(String(body));
+        if ([...params.keys()].some((key) => params.getAll(key).length !== 1))
+          return done(Object.assign(new Error('Invalid form body'), { statusCode: 400 }));
+        done(null, Object.fromEntries(params));
+      },
+    );
+  app.post(
+    APPLE_START_ENDPOINT.path,
+    routeOptions(APPLE_START_ENDPOINT),
+    async (request, reply) => {
+      const parsed = parseBody(APPLE_START_REQUEST_SCHEMA, request.body);
+      if (!parsed.ok) return sendServiceResult(reply, parsed);
+      if (!apple)
+        return sendServiceResult(
+          reply,
+          failure('upstream_unavailable', 'Apple 登录暂不可用，请使用其他方式'),
+        );
+      try {
+        return reply.send(await apple.start(parsed.body, request.headers.origin));
+      } catch {
+        return sendServiceResult(reply, failure('invalid_request', 'Apple 登录请求无效'));
+      }
+    },
+  );
+  app.post(
+    APPLE_CALLBACK_ENDPOINT.path,
+    routeOptions(APPLE_CALLBACK_ENDPOINT),
+    async (request, reply) => {
+      const parsed = APPLE_CALLBACK_BODY_SCHEMA.safeParse(request.body);
+      if (!parsed.success)
+        return sendServiceResult(reply, failure('invalid_request', 'Apple 回调无效'));
+      if (!apple)
+        return sendServiceResult(reply, failure('upstream_unavailable', 'Apple 登录暂不可用'));
+      try {
+        return reply
+          .code(303)
+          .header('Referrer-Policy', 'no-referrer')
+          .redirect(
+            await apple.callback({
+              state: parsed.data.state,
+              ...(parsed.data.code ? { code: parsed.data.code } : {}),
+              ...(parsed.data.error ? { error: parsed.data.error } : {}),
+            }),
+          );
+      } catch {
+        return sendServiceResult(reply, failure('invalid_request', 'Apple 登录请求已失效'));
+      }
+    },
+  );
+  app.post(
+    GOOGLE_START_ENDPOINT.path,
+    routeOptions(GOOGLE_START_ENDPOINT),
+    async (request, reply) => {
+      const parsed = parseBody(GOOGLE_START_REQUEST_SCHEMA, request.body);
+      if (!parsed.ok) return sendServiceResult(reply, parsed);
+      if (!google)
+        return sendServiceResult(
+          reply,
+          failure('upstream_unavailable', 'Google 登录暂不可用，请使用邮箱'),
+        );
+      try {
+        return reply.send(await google.start(parsed.body, request.headers.origin));
+      } catch {
+        return sendServiceResult(reply, failure('invalid_request', 'Google 登录请求无效'));
+      }
+    },
+  );
+  app.get(
+    GOOGLE_CALLBACK_ENDPOINT.path,
+    routeOptions(GOOGLE_CALLBACK_ENDPOINT),
+    async (request, reply) => {
+      const parsed = GOOGLE_CALLBACK_QUERY_SCHEMA.safeParse(request.query);
+      if (!parsed.success)
+        return sendServiceResult(reply, failure('invalid_request', 'Google 回调无效'));
+      if (!google)
+        return sendServiceResult(reply, failure('upstream_unavailable', 'Google 登录暂不可用'));
+      try {
+        return reply.header('Referrer-Policy', 'no-referrer').redirect(
+          await google.callback({
+            state: parsed.data.state,
+            ...(parsed.data.code ? { code: parsed.data.code } : {}),
+            ...(parsed.data.error ? { error: parsed.data.error } : {}),
+          }),
+        );
+      } catch {
+        return sendServiceResult(reply, failure('invalid_request', 'Google 登录请求已失效'));
+      }
+    },
+  );
+  for (const endpoint of [
+    CREATE_EMAIL_OTP_CHALLENGE_ENDPOINT,
+    CREATE_BROWSER_EMAIL_OTP_CHALLENGE_ENDPOINT,
+  ]) {
+    app.post(endpoint.path, routeOptions(endpoint), async (request, reply) => {
+      const parsed = parseBody(CREATE_EMAIL_OTP_CHALLENGE_REQUEST_SCHEMA, request.body);
+      if (!parsed.ok) return sendServiceResult(reply, parsed);
+      return sendServiceResult(reply, await authService.createEmailOtpChallenge(parsed.body));
+    });
+  }
+
+  app.post(
+    CREATE_ADMIN_SESSION_ENDPOINT.path,
+    routeOptions(CREATE_ADMIN_SESSION_ENDPOINT),
+    async (request, reply) => {
+      const input = createAdminSessionContract.request.safeParse({ body: request.body });
+      if (!input.success)
+        return sendServiceResult(reply, failure('invalid_request', '登录信息无效'));
+      return sendServiceResult(reply, await authService.createAdminSession(input.data.body));
+    },
+  );
+  app.post(
+    CREATE_AUTH_SESSION_ENDPOINT.path,
+    routeOptions(CREATE_AUTH_SESSION_ENDPOINT),
+    async (request, reply) => {
+      const parsed = parseBody(CREATE_AUTH_SESSION_REQUEST_SCHEMA, request.body);
+      if (!parsed.ok) return sendServiceResult(reply, parsed);
+      if (
+        (parsed.body.grantType === 'google_oauth' || parsed.body.grantType === 'apple_oauth') &&
+        request.headers.origin
+      )
+        return sendServiceResult(reply, failure('invalid_request', '客户端不匹配'));
+      return sendServiceResult(reply, await authService.createSession(parsed.body));
+    },
+  );
+
+  app.post(
+    CREATE_WEBSITE_SESSION_ENDPOINT.path,
+    routeOptions(CREATE_WEBSITE_SESSION_ENDPOINT),
+    async (request, reply) => {
+      const parsed = parseBody(CREATE_AUTH_SESSION_REQUEST_SCHEMA, request.body);
+      if (!parsed.ok) return sendServiceResult(reply, parsed);
+
+      if (
+        (parsed.body.grantType === 'google_oauth' || parsed.body.grantType === 'apple_oauth') &&
+        !googleWebOrigins().includes(request.headers.origin ?? '')
+      )
+        return sendServiceResult(reply, failure('invalid_request', '来源不匹配'));
+      const result = await authService.createSession(parsed.body, 'web', request.headers.origin);
+      if (!result.ok) return sendServiceResult(reply, result);
+
+      const env = getServerEnv();
+      reply.header(
+        'Set-Cookie',
+        serializeWebsiteSessionCookie({
+          token: result.body.session.accessToken,
+          expiresAt: result.body.session.expiresAt,
+          isProduction: env.isProduction,
+        }),
+      );
+      return reply.status(204).send();
+    },
+  );
+
+  app.get(
+    GET_WEBSITE_SESSION_ENDPOINT.path,
+    routeOptions(GET_WEBSITE_SESSION_ENDPOINT),
+    async (request, reply) => {
+      // The authentication hook has been atomically postponed and reissued with a Cookie. The handler only returns the account view and rights; the rights are the same as those found in /v1/me.
+      const account = request.authUser!;
+      const policy = await usageRecordRepository.quotaPolicy(account.id, account.plan);
+      return sendServiceResult(reply, {
+        ok: true,
+        body: { user: toAuthUser(account), entitlement: { source: policy.source } },
+      });
+    },
+  );
+
+  // Website-based ticket activation: The only way to transfer the current Cookie session to the desktop app.
+  // Each call generates a new ticket. Every time the page clicks "Open Pressay", a new ticket is created, and expired tickets are not reused.
+  app.post(
+    CREATE_HANDOFF_TICKET_ENDPOINT.path,
+    routeOptions(CREATE_HANDOFF_TICKET_ENDPOINT),
+    async (request, reply) => {
+      const parsed = CREATE_HANDOFF_TICKET_REQUEST_SCHEMA.safeParse({ body: request.body });
+      if (!parsed.success)
+        return sendServiceResult(reply, failure('invalid_request', 'Invalid handoff request'));
+      if (
+        parsed.data.body?.expectedUserId &&
+        parsed.data.body.expectedUserId !== request.authUser!.id
+      )
+        return sendServiceResult(reply, failure('invalid_request', 'Website account changed'));
+      const issued = await handoffTicketRepository.issue(
+        request.authUser!.id,
+        new Date(),
+        parsed.data.body?.codeChallenge,
+      );
+      return sendServiceResult(reply, { ok: true, body: issued });
+    },
+  );
+
+  app.delete(
+    DELETE_WEBSITE_SESSION_ENDPOINT.path,
+    routeOptions(DELETE_WEBSITE_SESSION_ENDPOINT),
+    async (request, reply) => {
+      const env = getServerEnv();
+      // Is isomorphic to Bearer-side DELETE /v1/auth/sessions: Logout invalidates the preheated session that was not exchanged.
+      // Speech Run ticket; the survival verification on the exchange side is just a backup mechanism.
+      const websiteToken = readWebsiteSessionToken(request.headers.cookie, env.isProduction);
+      if (websiteToken) invalidateSpeechRunTicketsForSession(websiteToken);
+      await revokeWebsiteSession(request.headers.cookie);
+      reply.header('Set-Cookie', serializeExpiredWebsiteSessionCookie(env.isProduction));
+      return reply.status(204).send();
+    },
+  );
+
+  for (const endpoint of [DELETE_AUTH_SESSION_ENDPOINT, DELETE_ADMIN_SESSION_ENDPOINT]) {
+    app.delete(endpoint.path, routeOptions(endpoint), async (request, reply) => {
+      // Logout and invalidation of the session voids ongoing tasks:
+      // The unredeemed speech run tickets that were preheated during the session are cleared along with the revoked tickets. The redemption side has additional survival checks in place.
+      invalidateSpeechRunTicketsForSession(request.authToken as string);
+      return sendNoContentResult(
+        reply,
+        await authService.deleteSession(request.authToken as string),
+      );
+    });
+  }
+}

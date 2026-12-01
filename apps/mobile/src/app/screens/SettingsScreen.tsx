@@ -1,0 +1,440 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Separator } from 'heroui-native';
+import {
+  MAX_SPOKEN_LANGUAGES,
+  TRANSCRIPTION_LANGUAGES,
+  resolveSpokenLanguages,
+  type GetSpeechProvidersResponse,
+} from '@pressay/contracts';
+
+import { useApp } from '../AppProvider';
+import { resolveSystemDisplayLocale, selectPreferences } from '../../domain/mobile-state';
+import { getSpeechProviders, MOBILE_SUPPORTED_PROVIDER_IDS } from '../../services/api-client';
+import { clientActionOf, userFacingErrorKey } from '../../services/api-error';
+import { mobileRuntime } from '../../native/mobile-runtime';
+import { KeyboardsScreen } from './KeyboardsScreen';
+import { TranslationLanguagesScreen } from './TranslationLanguagesScreen';
+import {
+  Card,
+  CheckList,
+  Field,
+  PageHeader,
+  RadioList,
+  Row,
+  Screen,
+  Sheet,
+  TextLink,
+} from '../../ui/primitives';
+import { showAlert } from '../../ui/AlertDialog';
+import { useTheme, type Theme } from '../../ui/theme';
+import { Text, translate, useLocale } from '../../ui/i18n';
+import { localizedLanguageName } from '../../ui/language-display';
+import { INTERFACE_LANGUAGE_NAMES } from '../../ui/language-names.localized';
+import { formatList } from '../../ui/list-format.localized';
+
+type PickerKind = 'interface' | 'spoken' | null;
+
+/** Order of writing follows the localization rules: Follow the system → English → Simplified Chinese → Traditional Chinese; terms referring to languages are self-referenced and not translated along with the interface. */
+const INTERFACE_LOCALES = ['en-US', 'zh-CN', 'zh-TW'] as const;
+/** The client-side code is adapted for the provider; all other IDs in the directory are not displayed, and the code support set cannot be expanded by the server-side directory. */
+const MOBILE_SUPPORTED = new Set<string>(MOBILE_SUPPORTED_PROVIDER_IDS);
+/** In the interface language radio button, the value of "Follow System" is selected. This is not a language code; selecting it will clear the local overrides. */
+const FOLLOW_SYSTEM = 'system';
+export function SettingsScreen({
+  initialPage = 'root',
+  onBack,
+  onOpenHistory,
+}: {
+  /** The deep link (pressay://keyboards) directly leads to the keyboard page, which is transmitted by the route. */
+  initialPage?: 'root' | 'keyboards';
+  onBack(): void;
+  onOpenHistory(): void;
+}): React.JSX.Element {
+  const { state, updatePreferences, setDisplayLocale } = useApp();
+  const locale = useLocale();
+  const preferences = selectPreferences(state);
+  const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  const [picker, setPicker] = useState<PickerKind>(null);
+  // Keyboard management is a sub-page under the settings page, not the account details page; it copies the existing conditions of the repository and returns the navigation paradigm.
+  const [page, setPage] = useState<'root' | 'keyboards' | 'translation'>(initialPage);
+  useEffect(() => {
+    setPage(initialPage);
+  }, [initialPage]);
+  const [query, setQuery] = useState('');
+  // "Follow System (X)" appears twice in the main row and selection panel, and must come from the same source.
+  // `useLocale()` is the result of the parsing chain (local override → account language → system). Use it as the "system language".
+  // When the account language is set on another device, it will be displayed as the system language, resulting in a self-contradiction on the same screen.
+  const systemLocale = resolveSystemDisplayLocale();
+  // The interface language description for the radio button reads: "Explicit selection effective now: Local overrides take precedence, followed by the language stored in the account (only available when reinstalling or switching devices)."
+  // Neither approach is the best way to follow the system. Even when the interface is displayed in the account's language, using the term "follow the system" still seems contradictory.
+  const accountLocale = state.account?.preferences?.locale;
+  const explicitLocale =
+    state.device.localeOverride ??
+    (accountLocale && accountLocale in INTERFACE_LANGUAGE_NAMES
+      ? (accountLocale as keyof typeof INTERFACE_LANGUAGE_NAMES)
+      : null);
+
+  /** PATCH Preference Failure: Action branch follows the contract, not the code branch. */
+  const handlePreferenceFailure = (error: unknown) => {
+    const title = translate(locale, '设置未保存');
+    switch (clientActionOf(error)) {
+      case 'reread_then_retry':
+        showAlert(title, translate(locale, '可选的服务已更新，请重新选择'));
+        return;
+      case 'reauth':
+      case 'fix_input':
+      case 'give_up':
+      case 'report_defect':
+      case 'restart_flow':
+      case 'wait_quota':
+        showAlert(title, translate(locale, userFacingErrorKey(error, '请稍后重试')));
+        return;
+      case 'retry_later':
+      case null:
+        showAlert(title, translate(locale, '请稍后重试'));
+        return;
+    }
+  };
+
+  const languages = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    return TRANSCRIPTION_LANGUAGES.filter(
+      (item) =>
+        !needle ||
+        item.native.toLocaleLowerCase().includes(needle) ||
+        item.english.toLocaleLowerCase().includes(needle) ||
+        localizedLanguageName(locale, item.code).toLocaleLowerCase().includes(needle),
+    );
+  }, [locale, query]);
+
+  // Account preferences will take effect locally first. PATCH failures will be left as pending patches for resending. Only when the server explicitly rejects them will a prompt be displayed.
+  const savePreference = (patch: Parameters<typeof updatePreferences>[0]) => {
+    updatePreferences(patch).catch((error) => {
+      if (
+        clientActionOf(error) === 'retry_later' ||
+        clientActionOf(error) === null ||
+        clientActionOf(error) === 'reauth'
+      )
+        return;
+      handlePreferenceFailure(error);
+    });
+  };
+
+  const toggleSpokenLanguage = (code: string) => {
+    // Empty list: Save using the product's default settings; select and save to make a clear choice, without adding default items.
+    const list = preferences.spokenLanguages;
+    const next = list.includes(code)
+      ? list.filter((item) => item !== code)
+      : [...list, code].slice(0, 3);
+    savePreference({ spokenLanguages: next });
+  };
+
+  if (page === 'keyboards') return <KeyboardsScreen onBack={() => setPage('root')} />;
+  if (page === 'translation') return <TranslationLanguagesScreen onBack={() => setPage('root')} />;
+
+  return (
+    <Screen header={<PageHeader onBack={onBack} title="设置" />}>
+      {/* Partition and desktop settings have the same name and order: Keyboard → Language (Interface, Common Narratives, Translation Target) → Privacy; Only items that have been applied on mobile devices are displayed. */}
+      <SectionHeader first title="键盘" />
+      <Card>
+        <Row
+          description="增删与排序切换条上的键盘"
+          onPress={() => setPage('keyboards')}
+          title="Pressay 键盘"
+        />
+      </Card>
+
+      {/*
+       * According to the official list of HeroUI Native ():
+       * One group name next to the next card, line separator; the current value is written in the description field under the line title (official example: Language / English).
+       * No single card is listed, and there are no instructions for using cards outside the card. Instructions for each item are found in the selection panel that you enter and on the translation language page.
+       */}
+      <SectionHeader title="语言" />
+      <Card>
+        <Row
+          description={
+            explicitLocale
+              ? INTERFACE_LANGUAGE_NAMES[explicitLocale]
+              : translate(locale, 'mobile.language.follow_system', {
+                  language: INTERFACE_LANGUAGE_NAMES[systemLocale],
+                })
+          }
+          descriptionIsUserContent
+          onPress={() => setPicker('interface')}
+          title="界面语言"
+        />
+        <Row
+          description={
+            preferences.spokenLanguages.length === 0
+              ? translate(locale, 'mobile.settings.dictation_languages.default', {
+                  languages: formatList(
+                    locale,
+                    resolveSpokenLanguages([]).map((code) => localizedLanguageName(locale, code)),
+                  ),
+                })
+              : formatList(
+                  locale,
+                  preferences.spokenLanguages.map((code) => localizedLanguageName(locale, code)),
+                )
+          }
+          descriptionIsUserContent
+          onPress={() => setPicker('spoken')}
+          title="mobile.settings.dictation_languages"
+        />
+        <Row
+          description={
+            preferences.translationLanguages.length === 0
+              ? translate(locale, 'mobile.translation.choose')
+              : formatList(
+                  locale,
+                  preferences.translationLanguages.map((code) =>
+                    localizedLanguageName(locale, code),
+                  ),
+                )
+          }
+          descriptionIsUserContent
+          onPress={() => setPage('translation')}
+          title="mobile.translation.title"
+        />
+      </Card>
+
+      <PrivacySection accessToken={state.auth?.session.accessToken} onOpenHistory={onOpenHistory} />
+
+      <Sheet
+        description="选择用户界面中使用的语言。"
+        onClose={() => setPicker(null)}
+        size="content"
+        title="界面语言"
+        visible={picker === 'interface'}
+      >
+        <RadioList
+          onChange={(code) => {
+            // Follow system: Only the local device is cleared, the account language is retained explicitly, and the interface reverts to the account language (L3).
+            void setDisplayLocale(code === FOLLOW_SYSTEM ? null : code);
+            setPicker(null);
+          }}
+          options={[
+            {
+              value: FOLLOW_SYSTEM,
+              label: translate(locale, 'mobile.language.follow_system', {
+                language: INTERFACE_LANGUAGE_NAMES[systemLocale],
+              }),
+            },
+            ...INTERFACE_LOCALES.map((code) => ({
+              value: code,
+              label: INTERFACE_LANGUAGE_NAMES[code],
+            })),
+          ]}
+          value={explicitLocale ?? FOLLOW_SYSTEM}
+        />
+      </Sheet>
+
+      <Sheet
+        description="mobile.language.picker_description"
+        onClose={() => {
+          setPicker(null);
+          setQuery('');
+        }}
+        title="mobile.settings.dictation_languages"
+        visible={picker === 'spoken'}
+      >
+        {picker === 'spoken' ? (
+          <>
+            <Field onChangeText={setQuery} placeholder="搜索语言" value={query} />
+            <Text localize={false} style={styles.limit}>
+              {translate(locale, '最多选择 {max} 种 · 当前 {count}/{max}', {
+                count: preferences.spokenLanguages.length,
+                max: MAX_SPOKEN_LANGUAGES,
+              })}
+            </Text>
+            <CheckList
+              onToggle={toggleSpokenLanguage}
+              options={languages.map((language) => {
+                const displayName = localizedLanguageName(locale, language.code);
+                const secondary = locale === 'en-US' ? language.native : language.english;
+                return {
+                  key: language.code,
+                  label: displayName,
+                  description: secondary !== displayName ? secondary : undefined,
+                  checked: preferences.spokenLanguages.includes(language.code),
+                };
+              })}
+            />
+          </>
+        ) : null}
+      </Sheet>
+    </Screen>
+  );
+}
+
+/**
+ * The partition header is the name of a plain text group in the official list grouping: 14-point light-colored regular font, without icons.
+ * The first partition is close to the page header, and the rest are 24 units away from the previous group.
+ */
+function SectionHeader({
+  title,
+  first = false,
+}: {
+  title: string;
+  first?: boolean;
+}): React.JSX.Element {
+  const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  return (
+    <Text
+      accessibilityRole="header"
+      style={[styles.sectionTitle, first && styles.sectionTitleFirst]}
+    >
+      {title}
+    </Text>
+  );
+}
+
+function PrivacySection({
+  accessToken,
+  onOpenHistory,
+}: {
+  accessToken: string | undefined;
+  onOpenHistory(): void;
+}): React.JSX.Element {
+  const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  const [directory, setDirectory] = useState<{
+    token: string;
+    providers: GetSpeechProvidersResponse['providers'];
+  } | null>(null);
+  const providers = directory?.token === accessToken ? directory?.providers : undefined;
+  // Only retrieve the latest ruling for failed receipts, without allowing changes to its reference to re-pull the directory.
+  const { adjudicateSessionError } = useApp();
+  const adjudicate = useRef(adjudicateSessionError);
+  adjudicate.current = adjudicateSessionError;
+
+  useEffect(() => {
+    if (!accessToken) return undefined;
+    let mounted = true;
+    void getSpeechProviders(accessToken)
+      .then(({ providers }) => {
+        if (mounted)
+          setDirectory({
+            token: accessToken,
+            providers: providers.filter((provider) => MOBILE_SUPPORTED.has(provider.id)),
+          });
+      })
+      .catch((error: unknown) => {
+        // 401 Handed over to session arbitration: Logout is only cleared when the request is still from the current session; 401 for old sessions that arrived late.
+        // 403. Both network disconnection and service exceptions retain the current session, only indicating that the directory is unavailable. Late acknowledgments after uninstallation are also handled according to the credentials.
+        adjudicate.current(error, accessToken);
+        if (mounted) setDirectory({ token: accessToken, providers: [] });
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [accessToken]);
+
+  return (
+    <>
+      <SectionHeader title="mobile.settings.section.privacy" />
+      <View style={styles.privacy}>
+        <Text style={styles.caption}>mobile.settings.privacy.overview</Text>
+        <View style={styles.disclosure}>
+          <Text accessibilityRole="header" style={styles.disclosureTitle}>
+            mobile.settings.privacy.live
+          </Text>
+          <Text style={styles.caption}>mobile.settings.privacy.live_intro</Text>
+          {providers?.length === 0 ? (
+            <Text style={styles.caption}>mobile.settings.privacy.unavailable</Text>
+          ) : null}
+          {providers?.map((provider) => (
+            <ProviderCard
+              key={provider.id}
+              name={provider.displayName}
+              url={provider.privacyPolicyUrl}
+              description={
+                provider.id === 'soniox'
+                  ? 'mobile.settings.privacy.soniox'
+                  : 'mobile.settings.privacy.other'
+              }
+            />
+          ))}
+        </View>
+        <View style={styles.disclosure}>
+          <Text accessibilityRole="header" style={styles.disclosureTitle}>
+            mobile.settings.privacy.file
+          </Text>
+          <Text style={styles.caption}>mobile.settings.privacy.file_intro</Text>
+          <ProviderCard
+            name="ElevenLabs"
+            url="https://elevenlabs.io/privacy-policy"
+            description="mobile.settings.privacy.elevenlabs"
+          />
+        </View>
+        <Separator />
+        <View style={styles.disclosure}>
+          <Text accessibilityRole="header" style={styles.disclosureTitle}>
+            mobile.settings.privacy.local
+          </Text>
+          <Text style={styles.caption}>mobile.settings.privacy.local_body</Text>
+          <TextLink
+            label="mobile.settings.privacy.history"
+            size="sm"
+            onPress={onOpenHistory}
+            style={styles.historyLink}
+          />
+        </View>
+      </View>
+    </>
+  );
+}
+
+function ProviderCard({
+  name,
+  url,
+  description,
+}: {
+  name: string;
+  url: string;
+  description: string;
+}): React.JSX.Element {
+  const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  return (
+    <Card style={styles.provider}>
+      <View style={styles.providerHeader}>
+        <Text localize={false} style={styles.disclosureTitle}>
+          {name}
+        </Text>
+        <TextLink label="隐私政策" size="sm" onPress={() => void mobileRuntime.openUrl(url)} />
+      </View>
+      <Text style={styles.caption}>{description}</Text>
+    </Card>
+  );
+}
+
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    sectionTitle: {
+      fontSize: 14,
+      lineHeight: 20,
+      color: theme.muted,
+      marginTop: 24,
+      marginBottom: 8,
+      marginLeft: 8,
+    },
+    sectionTitleFirst: { marginTop: 8 },
+    privacy: { gap: 18 },
+    caption: { fontSize: 14, lineHeight: 20, color: theme.muted },
+    disclosure: { gap: 7 },
+    disclosureTitle: { fontSize: 15, fontWeight: '600', color: theme.foreground },
+    historyLink: { alignSelf: 'flex-start' },
+    provider: { padding: 12, gap: 5 },
+    providerHeader: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: 8,
+    },
+    limit: { fontSize: 12, color: theme.muted, marginVertical: 12 },
+  });

@@ -1,0 +1,10 @@
+/*
+ * The notification and translation selector uses a transparent BrowserWindow, with the floating content having a transparent background and rounded corners.
+ * shared/theme.css: Set HeroUI `background` for regular pages. This must be undone after all shared styles.
+ * The exposed window rectangle will cover the main interface of the accommodation and also become a dead zone.
+ */
+html,
+body,
+#root {
+  background: transparent;
+}

@@ -1,0 +1,29 @@
+/* Use Discord's secondary surface colors to decorate the website scene, ensuring that the interface maintains visual focus compared to the written demo. */
+:has(> .scene-backdrop) {
+  background-color: var(--surface-secondary);
+}
+.scene-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--surface-secondary);
+}
+/* The page header and login interface use the same layer; the system installation screenshots and the default components of each page continue to carry their respective content. */
+.marketing-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--radius-3xl);
+}
+.marketing-page-hero {
+  width: min(calc(100% - var(--site-gutter) * 2), var(--site-content-max));
+  margin-inline: auto;
+}
+.marketing-heading {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--radius-3xl);
+  padding: 32px 20px;
+}

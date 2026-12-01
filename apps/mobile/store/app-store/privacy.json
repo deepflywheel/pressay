@@ -1,0 +1,31 @@
+{
+  "tracking": false,
+  "dataTypes": [
+    {
+      "type": "EMAIL_ADDRESS",
+      "linkedToUser": true,
+      "purposes": ["APP_FUNCTIONALITY"]
+    },
+    {
+      "type": "USER_ID",
+      "linkedToUser": true,
+      "purposes": ["APP_FUNCTIONALITY"]
+    },
+    {
+      "type": "AUDIO_DATA",
+      "linkedToUser": true,
+      "purposes": ["APP_FUNCTIONALITY"]
+    },
+    {
+      "type": "OTHER_USER_CONTENT",
+      "linkedToUser": true,
+      "purposes": ["APP_FUNCTIONALITY"]
+    },
+    {
+      "type": "OTHER_USAGE_DATA",
+      "linkedToUser": true,
+      "purposes": ["APP_FUNCTIONALITY"]
+    }
+  ],
+  "notes": "Audio and free-form content are conservatively disclosed because cloud processors receive them for the user-initiated request. Pressay does not use collected data for tracking, advertising, or marketing. OTHER_USER_CONTENT includes nearby text obtained from the current keyboard input field for dictation. This context is not retained in history or the dictionary; the iOS shared-container handoff is temporary."
+}

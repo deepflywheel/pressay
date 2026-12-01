@@ -1,0 +1,19 @@
+# Local development of PostgreSQL by Pressay. Entry point: `pnpm run db:start` (in the product root directory).
+# For fixed-development secrets and server env variables, they correspond to DATABASE_URL by default.
+# postgres://pressay:pressay@127.0.0.1:5437/pressay
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: pressay
+      POSTGRES_PASSWORD: pressay
+      POSTGRES_DB: pressay
+    ports:
+      - '127.0.0.1:${PRESSAY_DB_PORT:-5437}:5432'
+    volumes:
+      - ../artifacts/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pressay']
+      interval: 5s
+      timeout: 5s
+      retries: 10

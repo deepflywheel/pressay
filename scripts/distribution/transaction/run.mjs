@@ -1,0 +1,978 @@
+#!/usr/bin/env node
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { releaseGateEvidencePath } from '../../verification/verify.mjs';
+import { prepare, deploy } from '../../../scripts/toolchain/scripts/deployment/release.mjs';
+import { resolveBuildEnvironment } from '../../../scripts/toolchain/scripts/deployment/build-environment.mjs';
+import {
+  activateClients,
+  assertAndroidCandidateVersion,
+  assertClientVersions,
+  assertPreviousFeeds,
+  clientTargets,
+  prepareClient,
+  readClientClaims,
+  verifyClientPublic,
+} from '../publish-release.mjs';
+import {
+  assertClientOnlyCompatible,
+  clientPlatforms,
+  fileDigest,
+  gitRoot,
+  identity,
+  loadManifest,
+  productRoot,
+  readJSON,
+  releaseGateRan,
+  releaseScope,
+  requiredGates,
+  save,
+  transition,
+  validateCandidate,
+  validateLocalCI,
+} from './state.mjs';
+import { registration, run } from './io.mjs';
+import { releaseStoreConfig, siteStoreFor } from './release-store.mjs';
+import {
+  acquireLock,
+  createAwsRunner,
+  resolveEcsTarget,
+  rollService,
+  runtimeRelease,
+  serviceState,
+} from '../../../scripts/toolchain/scripts/deployment/ecs.mjs';
+import { verifyFullRegression, verifySegmentedNameRegression } from './prompt-regression.mjs';
+import { devSmokePorts, ensureSocketSafeTemporaryDirectory, runDevSmoke } from './dev-smoke.mjs';
+import {
+  assertPreflight,
+  exec,
+  formatPreflight,
+  loadWarning,
+  mustExec,
+  releaseChecks,
+  runPreflight,
+} from './preflight.mjs';
+import { assertReleaseAcceptance } from './verify-acceptance-evidence.mjs';
+import { assertManualAttestations } from './attestation.mjs';
+
+const serverArgs = ['--dir', productRoot, '--filter', '@pressay/server', 'run'];
+// Windows signature requires a manned SimplySign session, followed by credential pre-checking; macOS notarization and Android signature do not require manual sessions.
+const prepareOrder = ['windows', 'macos', 'android'];
+const scoped = (m) => clientPlatforms.filter((p) => m.scope[p]);
+// Drill transaction performs a full transaction for the new stack before switching DNS: checks the drill entry registered for public network access.
+const PRODUCTION_SITE = 'https://pressay.ai';
+const PRODUCTION_API = 'https://api.pressay.ai';
+const siteOrigin = (m) => m.rehearse?.site ?? PRODUCTION_SITE;
+const apiOrigin = (m) => m.rehearse?.api ?? PRODUCTION_API;
+export function rehearseOrigins(values) {
+  if (!values['rehearse-site'] && !values['rehearse-api']) return null;
+  const origins = { site: values['rehearse-site'], api: values['rehearse-api'] };
+  for (const [name, origin] of Object.entries(origins)) {
+    let url = null;
+    try {
+      url = new URL(origin);
+    } catch {
+      /* The following is a unified error report. */
+    }
+    if (
+      !url ||
+      url.protocol !== 'https:' ||
+      url.origin !== origin ||
+      [PRODUCTION_SITE, PRODUCTION_API].includes(origin)
+    ) {
+      throw new Error(`演练入口 --rehearse-${name} 必须是正式域名以外的 https origin`);
+    }
+  }
+  return origins;
+}
+/**
+ * The release platform is exclusive to the release acceptance (verify.mjs's `--profile release`); `verify --gate default` before the deployer packaging
+ * It is a complete product acceptance. Platform variables written in this transaction will be rejected by plan(). Therefore, they are temporarily removed during the call, and restored to their original state after the call ends.
+ */
+export function withoutReleasePlatforms(task, env = process.env) {
+  const had = Object.hasOwn(env, 'DF_PRESSAY_RELEASE_PLATFORMS');
+  const value = env.DF_PRESSAY_RELEASE_PLATFORMS;
+  delete env.DF_PRESSAY_RELEASE_PLATFORMS;
+  try {
+    return task();
+  } finally {
+    if (had) env.DF_PRESSAY_RELEASE_PLATFORMS = value;
+  }
+}
+/**
+ * After the website pointer is reversed, CloudFront takes several seconds to take effect. The three-language download page must complete all projections within a bounded retry period before the current installation package is considered aligned.
+ * Failure occurs if the alignment is not achieved despite retries, without relaxing the criteria.
+ */
+export async function awaitAlignedDownloads(
+  origin,
+  versions,
+  {
+    attempts = 12,
+    delayMs = 5_000,
+    fetchPage = fetch,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  } = {},
+) {
+  const installers = [
+    `Pressay-${versions.macos}.dmg`,
+    `Pressay-${versions.windows}-windows.exe`,
+    ...(versions.android ? [`Pressay-${versions.android}.apk`] : []),
+  ];
+  for (const locale of ['en', 'zh-hans', 'zh-hant']) {
+    for (let attempt = 1; ; attempt += 1) {
+      const html = await fetchPage(`${origin}/${locale}/download/`, {
+        signal: AbortSignal.timeout(15_000),
+      }).catch(() => null);
+      const body = html?.ok ? await html.text() : '';
+      if (installers.every((name) => body.includes(name))) break;
+      if (attempt >= attempts)
+        throw new Error(`官网 ${locale} 下载版本未对齐（重试 ${attempts} 次）`);
+      await sleep(delayMs);
+    }
+  }
+}
+let siteDeployment;
+function assertDeploymentFingerprint(manifest) {
+  if (manifest.deploymentFingerprint !== registration.deploymentFingerprint) {
+    throw new Error('部署配置摘要与发布 manifest 不一致，请切回原部署配置');
+  }
+}
+async function configureSiteDeployment() {
+  if (!registration.target.dockerfile) throw new Error('部署目标必须声明 dockerfile');
+  const file = process.env.DF_PRESSAY_SITE_DEPLOYMENT;
+  if (!file || !path.isAbsolute(file))
+    throw new Error('请通过 DF_PRESSAY_SITE_DEPLOYMENT 提供站点发布模块的绝对路径');
+  siteDeployment = await import(pathToFileURL(file).href);
+  const methods = [
+    'createKeyValueStore',
+    'stageSite',
+    'activateSite',
+    'rollbackSite',
+    'pruneSiteRoutes',
+    'assertKvsCapacity',
+  ];
+  if (
+    methods.some((name) => typeof siteDeployment[name] !== 'function') ||
+    !Number.isFinite(siteDeployment.KVS_RELEASE_ESTIMATE_BYTES)
+  ) {
+    throw new Error('站点发布模块缺少必需接口');
+  }
+}
+
+let ecsState = null;
+/** Resource identification only takes the stack output (registration.target); parsed once within the same process. */
+function ecs() {
+  if (!ecsState) {
+    const aws = createAwsRunner();
+    ecsState = { aws, resolved: resolveEcsTarget(aws, registration) };
+  }
+  return ecsState;
+}
+function sites() {
+  const config = releaseStoreConfig(registration);
+  return { store: siteStoreFor(config), kvs: siteDeployment.createKeyValueStore(config.kvsArn) };
+}
+const lockTarget = () => ({
+  bucket: ecs().resolved.deployBucket,
+  key: registration.target.lockKey,
+  region: ecs().resolved.primary.region,
+});
+/** Continue running and resume only recognizing locks held by this transaction: The lock object records the candidate HEAD. */
+function assertLockOwner(m) {
+  const { bucket, key, region } = lockTarget();
+  const body = ecs().aws(['s3', 'cp', `s3://${bucket}/${key}`, '-', '--only-show-errors'], {
+    region,
+    json: false,
+  });
+  if (JSON.parse(body).ref !== m.head) throw new Error('部署锁不属于本事务');
+}
+function releaseLock() {
+  const { bucket, key, region } = lockTarget();
+  try {
+    ecs().aws(['s3api', 'delete-object', '--bucket', bucket, '--key', key], { region });
+  } catch {
+    process.stderr.write(`部署锁清理失败：s3://${bucket}/${key}\n`);
+  }
+}
+/** Observation period and continuation criteria for the live environment: The service has only one deployment and is running under the expected revision. At least one health target in the target group is healthy. */
+function assertRuntime(taskDefinition) {
+  const {
+    aws,
+    resolved: { primary },
+  } = ecs();
+  const service = aws(
+    ['ecs', 'describe-services', '--cluster', primary.cluster, '--services', primary.service],
+    { region: primary.region },
+  ).services[0];
+  if (
+    service.taskDefinition !== taskDefinition ||
+    service.deployments.length !== 1 ||
+    service.runningCount < Math.max(1, service.desiredCount)
+  ) {
+    throw new Error('现网服务不在预期修订或未就绪');
+  }
+  const targets =
+    aws(['elbv2', 'describe-target-health', '--target-group-arn', primary.targetGroupArn], {
+      region: primary.region,
+    }).TargetHealthDescriptions ?? [];
+  if (!targets.some((target) => target.TargetHealth?.State === 'healthy'))
+    throw new Error('目标组没有健康目标');
+}
+function releaseAcceptance(m) {
+  const artifacts = [];
+  if (m.backend)
+    artifacts.push({
+      path: path.relative(gitRoot, m.backend.packagePath),
+      sha256: m.backend.sha256,
+    });
+  if (m.web) artifacts.push({ path: path.relative(gitRoot, m.web.archive), sha256: m.web.sha256 });
+  for (const platform of clientPlatforms.filter((p) => m.scope[p])) {
+    for (const f of m[platform]?.files ?? [])
+      artifacts.push({
+        path: path.relative(gitRoot, path.join(clientTargets[platform].packageDir, f.name)),
+        sha256: f.sha256,
+      });
+  }
+  return assertReleaseAcceptance(m, { root: gitRoot, artifacts });
+}
+/**
+ * Complete door access evidence selection verification. Actual product acceptance (pressay:verify:release --candidate) is to rewrite the file with the same HEAD as designed.
+ * Add frozen candidate summaries, product snapshots, and actual product steps; the local_verified phase only accepts this one rewrite and it should be pinned to the new summary.
+ * Any other changes (other HEADs, unapproved changes, source code changes during acceptance, missing frozen candidate summaries), as well as any changes in subsequent stages, are still rejected.
+ */
+export function repinReleaseGates(m, { digest = fileDigest, read = readJSON } = {}) {
+  if (!m.releaseGates) return false;
+  const actual = digest(m.releaseGates.path);
+  if (actual === m.releaseGates.sha256) return false;
+  const evidence = m.state === 'local_verified' ? read(m.releaseGates.path) : null;
+  if (
+    evidence?.head !== m.head ||
+    evidence.status !== 'passed' ||
+    evidence.sourceUnchanged !== true ||
+    !/^[0-9a-f]{64}$/u.test(evidence.frozenCandidateSha256 ?? '')
+  )
+    throw new Error('完整门禁证据已改变');
+  m.releaseGates = { path: m.releaseGates.path, sha256: actual };
+  return true;
+}
+function checkEvidence(m) {
+  if (!['candidate_committed', 'local_verified'].includes(m.state)) {
+    const actual = releaseAcceptance(m);
+    if (!m.releaseAcceptance || m.releaseAcceptance.sha256 !== actual.sha256)
+      throw new Error('实际发布验收证据已变化');
+  }
+  if (
+    m.fullRegression &&
+    (m.fullRegression.head !== m.head ||
+      fileDigest(m.fullRegression.path) !== m.fullRegression.sha256)
+  ) {
+    throw new Error('完整上下文回归回执已改变或不属于候选 HEAD');
+  }
+  if (!['candidate_committed', 'local_verified'].includes(m.state) && !m.fullRegression) {
+    throw new Error('缺少正式发版完整上下文回归回执');
+  }
+  if (!['candidate_committed', 'local_verified'].includes(m.state) && m.devSmoke?.head !== m.head) {
+    throw new Error('缺少同 HEAD 的上传前 dev 冒烟');
+  }
+  const ci = readJSON(m.localCI.path);
+  if (fileDigest(m.localCI.path) !== m.localCI.sha256) throw new Error('Local CI 证据已改变');
+  const repinned = repinReleaseGates(m);
+  validateLocalCI(
+    ci,
+    m.head,
+    m.releaseGates ? readJSON(m.releaseGates.path) : null,
+    ['candidate_committed', 'local_verified'].includes(m.state) ? [] : requiredGates(m.scope),
+  );
+  if (!m.scope.backend) return repinned;
+  const rehearsal = readJSON(m.databaseRehearsal.path);
+  if (
+    fileDigest(m.databaseRehearsal.path) !== m.databaseRehearsal.sha256 ||
+    rehearsal.head !== m.head ||
+    rehearsal.status !== 'passed' ||
+    !rehearsal.previousCompatible
+  )
+    throw new Error('缺少同 HEAD 数据库升级与旧版本兼容演练');
+  return repinned;
+}
+function productionRuntime() {
+  const { aws, resolved } = ecs();
+  const { taskDefinition } = serviceState(aws, resolved.primary);
+  return runtimeRelease(
+    aws,
+    { region: resolved.primary.region, repositoryName: resolved.repositoryName },
+    taskDefinition,
+    resolved.primary.container,
+  );
+}
+function initialize(file, options) {
+  if (existsSync(file)) throw new Error('manifest 已存在，不能覆盖发布历史');
+  if (!options.scope || !options.authorization)
+    throw new Error('init 需要 --scope 与 --authorization');
+  const scope = releaseScope(options.scope);
+  if (scope.backend !== Boolean(options.rehearsal)) {
+    throw new Error(
+      scope.backend
+        ? '含后端的发布需要 --rehearsal 数据库升级与旧版本兼容演练'
+        : '仅客户端发布不迁移数据库，不接受 --rehearsal',
+    );
+  }
+  const { head, dirty } = identity();
+  const version = readJSON(path.join(productRoot, 'apps/desktop/package.json')).version;
+  const m = validateCandidate(
+    {
+      schemaVersion: 2,
+      head,
+      version,
+      authorization: options.authorization,
+      scope,
+      deploymentFingerprint: registration.deploymentFingerprint,
+      observationSeconds: Number(options.observe ?? 60),
+      state: 'candidate_committed',
+      events: [],
+      createdAt: new Date().toISOString(),
+      node: { hostname: hostname(), node: process.version },
+      ...(rehearseOrigins(options) ? { rehearse: rehearseOrigins(options) } : {}),
+      build: Object.fromEntries(clientPlatforms.filter((p) => scope[p]).map((p) => [p, version])),
+      ...(scope.backend
+        ? {
+            databaseRehearsal: {
+              path: path.resolve(options.rehearsal),
+              sha256: fileDigest(options.rehearsal),
+            },
+          }
+        : {}),
+      localCI: { path: path.join(productRoot, 'artifacts/ci', head, 'summary.json') },
+    },
+    { head, dirty },
+  );
+  m.localCI.sha256 = fileDigest(m.localCI.path);
+  const gates = releaseGateEvidencePath(head);
+  if (existsSync(gates)) m.releaseGates = { path: gates, sha256: fileDigest(gates) };
+  checkEvidence(m);
+  // Manual confirmation: If there is no valid confirmation for the critical path on the relevant client platforms, a manifest creation will be rejected.
+  const attested = clientPlatforms.filter((p) => scope[p]);
+  if (attested.length > 0)
+    m.manualAttestation = assertManualAttestations({ head, platforms: attested });
+  // Client version is not released on the website and does not occupy the version line.
+  if (scope.android) assertAndroidCandidateVersion(m.version);
+  if (clientPlatforms.some((p) => scope[p]))
+    assertClientVersions(m.version, m.head, readClientClaims(m.version), scope);
+  if (scope.backend) {
+    const production = productionRuntime();
+    m.rollbackRelease = production.releaseId;
+    m.rollbackTaskDefinition = production.taskDefinition;
+    m.previousHead = production.gitRef;
+  } else {
+    m.production = productionRuntime();
+    m.previousHead = m.production.gitRef;
+    assertClientOnlyCompatible(m.production.gitRef, head, {
+      deploymentFingerprint: m.deploymentFingerprint,
+      productionFingerprint: m.production.deploymentFingerprint,
+    });
+  }
+  save(file, m);
+  const verified = {
+    localCI: m.localCI,
+    ...(m.releaseGates ? { releaseGates: m.releaseGates } : {}),
+    ...(m.manualAttestation ? { manualAttestation: m.manualAttestation } : {}),
+  };
+  transition(
+    file,
+    m,
+    'local_verified',
+    scope.backend
+      ? { ...verified, databaseRehearsal: m.databaseRehearsal }
+      : { ...verified, production: m.production, contracts: 'unchanged' },
+  );
+  return m;
+}
+function walk(dir, prefix = '') {
+  return readdirSync(path.join(dir, prefix), { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((entry) => {
+      const name = path.join(prefix, entry.name);
+      return entry.isDirectory() ? walk(dir, name) : [name];
+    });
+}
+/** Website projected client version: For platforms within this scope, the candidate version will be used; for the rest, the currently activated version will be used; for Android, it will be null if not activated yet. */
+function projectedClientVersions(m) {
+  const claims = clientPlatforms.every((platform) => m.scope[platform])
+    ? null
+    : readClientClaims(m.version);
+  return Object.fromEntries(
+    clientPlatforms.map((platform) => [
+      platform,
+      m.scope[platform] ? m.version : claims[platform].activated || null,
+    ]),
+  );
+}
+function websiteVersionEnv(versions) {
+  return {
+    PRESSAY_MACOS_RELEASE_VERSION: versions.macos,
+    PRESSAY_WINDOWS_RELEASE_VERSION: versions.windows,
+    ...(versions.android ? { PRESSAY_ANDROID_RELEASE_VERSION: versions.android } : {}),
+  };
+}
+function webReleaseId(m) {
+  // When including the backend, the aggregated release comes with a copy of the website (the activated version is retained). The projection website is distinguished by a different suffix, and the object prefixes of both are not overlapping.
+  if (m.backend) return `${m.backend.manifest.releaseId}-web`;
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\..+$/, '')
+    .replace('T', '-');
+  return `${stamp}-${m.head.slice(0, 12)}`;
+}
+function prepareWebsite(file, m) {
+  const output = path.join(path.dirname(file), 'web-activated');
+  if (!m.web) {
+    // Only activated downloads are displayed on the website: The client platform for this round will follow the current online version.
+    const versions = projectedClientVersions(m);
+    run(
+      process.execPath,
+      [
+        path.join(productRoot, 'scripts/distribution/transaction/clean-build.mjs'),
+        '@pressay/web...',
+      ],
+      {
+        env: { ...resolveBuildEnvironment(registration), ...websiteVersionEnv(versions) },
+      },
+    );
+    // The previous interruption may have left old builds and old checksums.sha256; these remnants will be included in the list as this round of files.
+    rmSync(output, { recursive: true, force: true });
+    mkdirSync(output, { recursive: true });
+    cpSync(path.join(gitRoot, 'artifacts/web/build/dist'), output, { recursive: true });
+    const checksums =
+      walk(output)
+        .map((name) => `${fileDigest(path.join(output, name))}  ${name}`)
+        .join('\n') + '\n';
+    writeFileSync(path.join(output, 'checksums.sha256'), checksums);
+    const archive = `${output}.tgz`;
+    run('tar', ['--no-xattrs', '-czf', archive, '-C', output, '.'], {
+      env: { COPYFILE_DISABLE: '1' },
+    });
+    m.web = {
+      archive,
+      sha256: fileDigest(archive),
+      output,
+      releaseId: webReleaseId(m),
+      head: m.head,
+      versions,
+    };
+    save(file, m);
+  }
+  // In the preparation phase, only the object and routing collection are uploaded, without flipping pointers; when the same release is retried, the summaries are checked one by one and skipped.
+  if (fileDigest(m.web.archive) !== m.web.sha256) throw new Error('已准备官网摘要改变');
+  siteDeployment.stageSite('web', m.web.releaseId, m.web.output, sites());
+}
+/** Default evidence is reusable: the source code is clean, the release acceptance evidence has not been altered, and the record book HEAD has actually passed the default. */
+export function defaultGateReusable(
+  m,
+  { dirty = identity().dirty, digest = fileDigest, read = readJSON } = {},
+) {
+  if (
+    dirty ||
+    !m.releaseGates ||
+    !existsSync(m.releaseGates.path) ||
+    digest(m.releaseGates.path) !== m.releaseGates.sha256
+  )
+    return false;
+  return releaseGateRan(read(m.releaseGates.path), m.head, 'default');
+}
+/** Pre-check the actual implementation of dependencies; the criteria are located in preflight.mjs. Here, we only handle the live network, storage, and executor. */
+function preflightDeps({ rehearse } = {}) {
+  return {
+    gitRemote: () =>
+      mustExec('git', ['ls-remote', '--exit-code', 'origin', 'refs/heads/main'], {
+        cwd: gitRoot,
+        timeoutMs: 30_000,
+      }),
+    // Regaining the same SDK for parsing credentials with the full context: The CLI's role caching can mask the expiration of SSO sessions.
+    awsSdkCredentials: () =>
+      mustExec(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          "const {createRequire}=await import('node:module'); const require=createRequire(process.cwd()+'/package.json'); const {BedrockRuntimeClient}=createRequire(require.resolve('@deepflywheel/llm'))('@aws-sdk/client-bedrock-runtime'); await new BedrockRuntimeClient({region: 'us-west-2'}).config.credentials();",
+        ],
+        { cwd: path.join(productRoot, 'apps/server'), timeoutMs: 30_000 },
+      ),
+    productionHead: async () => productionRuntime().gitRef,
+    isAncestor: async (ancestor, head) =>
+      (await exec('git', ['merge-base', '--is-ancestor', ancestor, head], { cwd: gitRoot }))
+        .status === 0,
+    productionLogin: () => verifyLogin({ rehearse }),
+    clientVersions: async (version, head, scope) =>
+      assertClientVersions(version, head, readClientClaims(version), scope),
+    deployLockFree: async () => {
+      const { bucket, key, region } = lockTarget();
+      const result = await exec(
+        'aws',
+        ['s3api', 'head-object', '--bucket', bucket, '--key', key, '--region', region],
+        { timeoutMs: 30_000 },
+      );
+      if (result.status === 0) throw new Error(`部署锁 s3://${bucket}/${key} 存在`);
+      if (!/Not Found|404/u.test(result.stderr))
+        throw new Error(`读取部署锁失败：${result.stderr.split('\n').at(-1)}`);
+    },
+    productionRuntimeStable: async () => {
+      const { aws, resolved } = ecs();
+      assertRuntime(serviceState(aws, resolved.primary).taskDefinition);
+    },
+    signing: async (platform) => {
+      const target = clientTargets[platform];
+      if (!target.preflightCommands) return target.preflight();
+      for (const [command, args] of target.preflightCommands)
+        await mustExec(command, args, { cwd: productRoot, timeoutMs: 150_000 });
+    },
+    previousWindowsInstaller: async (version) => {
+      const { activated } = readClientClaims(version).windows;
+      const base = `${clientTargets.windows.publicRoot}/${activated}/Pressay-${activated}-windows.exe`;
+      for (const url of [base, `${base}.sha256`]) {
+        const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(20_000) });
+        if (!response.ok) throw new Error(`${url} 返回 ${response.status}`);
+      }
+    },
+    kvsCapacity: () => {
+      const warning = siteDeployment.assertKvsCapacity(
+        sites().kvs.usage(),
+        siteDeployment.KVS_RELEASE_ESTIMATE_BYTES,
+      );
+      if (warning) process.stderr.write(`[前置检查] 提示：${warning}\n`);
+    },
+    devPorts: Object.values(devSmokePorts),
+  };
+}
+async function preflight(stage, facts) {
+  const warning = loadWarning();
+  if (warning) process.stderr.write(`[前置检查] 提示：${warning}\n`);
+  const report = await runPreflight(releaseChecks({ stage, ...facts }, preflightDeps(facts)));
+  process.stderr.write(`${formatPreflight(report)}\n`);
+  assertPreflight(report);
+  return report;
+}
+const candidateVersion = () =>
+  readJSON(path.join(productRoot, 'apps/desktop/package.json')).version;
+async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
+  if (m.state !== 'local_verified') throw new Error('prepare 需要 local_verified');
+  // When the actual product acceptance is rewritten with complete access evidence from HEAD, the modification is immediately saved, and subsequent interruptions do not need to be judged again.
+  if (checkEvidence(m)) save(file, m);
+  // Before going live, run the candidate in the dev mode on the local machine first: the drift of the script and candidate behavior should be exposed before the paid regression, version number assignment, and switch to production.
+  if (m.devSmoke?.head !== m.head) {
+    await runDevSmoke({ logDirectory: path.join(path.dirname(file), 'dev-smoke') });
+    m.devSmoke = { head: m.head, target: 'dev', passedAt: new Date().toISOString() };
+    save(file, m);
+  }
+  // The paid real model regression will only be executed during the official release preparation phase, while the MR and daily access control will only undergo offline self-tests.
+  // The upstream system is unavailable, and this round of authorization grants an exemption from the original requirements. The receipt and exemption should be attached to the manifest.
+  if (!m.fullRegression)
+    m.fullRegression = verifyFullRegression(
+      m.head,
+      path.join(path.dirname(file), 'full-regression-receipt.json'),
+      undefined,
+      { waiver: waiveFullRegression },
+    );
+  if (
+    m.scope.backend &&
+    process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true' &&
+    !m.segmentedNameRegression
+  ) {
+    m.segmentedNameRegression = verifySegmentedNameRegression(
+      m.head,
+      path.join(path.dirname(file), 'segmented-name-regression.json'),
+    );
+  }
+  save(file, m);
+  const clients = prepareOrder.filter((p) => m.scope[p]);
+  // Credentials precede any build: if signature or notarization on any platform is unavailable, the rest of the build will not be wasted.
+  for (const platform of clients.filter((p) => !m[p]?.preparedAt))
+    clientTargets[platform].preflight();
+  for (const platform of clients) prepareClient(file, m, platform);
+  if (m.scope.backend && !m.backend) {
+    // The release acceptance for the same clean HEAD has actually been passed by default. This evidence is reused, and the same acceptance is not run again before packaging by the deployer. If there is no evidence, the acceptance will still be run as usual.
+    const reused = defaultGateReusable(m);
+    m.backend = withoutReleasePlatforms(() => prepare('pressay', { skipVerify: reused }));
+    m.backend.verify = reused
+      ? { reused: 'releaseGates', sha256: m.releaseGates.sha256 }
+      : { ran: 'default' };
+    m.backend.sha256 = fileDigest(m.backend.packagePath);
+    save(file, m);
+  }
+  // The website of the aggregated release and the Admin are uploaded during the preparation phase. Only the KVS pointers are translated during deployment.
+  if (m.scope.backend) {
+    for (const site of ['web', 'admin'])
+      siteDeployment.stageSite(
+        site,
+        m.backend.manifest.releaseId,
+        path.join(m.backend.releaseRoot, 'apps', site),
+        sites(),
+      );
+  }
+  if (m.scope.web) prepareWebsite(file, m);
+  validateCandidate(m);
+  m.releaseAcceptance = releaseAcceptance(m);
+  const gates = releaseGateEvidencePath(m.head);
+  m.releaseGates = { path: gates, sha256: fileDigest(gates) };
+  validateLocalCI(readJSON(m.localCI.path), m.head, readJSON(gates), requiredGates(m.scope));
+  save(file, m);
+  transition(file, m, 'artifacts_ready', {
+    releaseAcceptance: m.releaseAcceptance,
+    devSmoke: m.devSmoke,
+    ...(m.scope.backend ? { backend: m.backend.sha256 } : {}),
+    ...(m.scope.web ? { web: m.web.sha256 } : {}),
+    ...Object.fromEntries(clients.map((p) => [p, m[p].files])),
+  });
+}
+function smoke(m) {
+  run('pnpm', [...serverArgs, 'smoke:prod'], {
+    env: { PROBE_BASE_URL: siteOrigin(m), PROBE_SOCKET_URL: apiOrigin(m) },
+    timeout: 90_000,
+  });
+}
+function verifyProduct(m, audio, commandAudio) {
+  smoke(m);
+  run('pnpm', [...serverArgs, 'probe:provider-direct', path.resolve(audio)], {
+    env: {
+      PROBE_BASE_URL: apiOrigin(m),
+      PROBE_MATRIX: 'dictation,command',
+      PROBE_COMMAND_AUDIO: path.resolve(commandAudio),
+      PROBE_RECOVERY: '1',
+    },
+    timeout: 180_000,
+  });
+}
+function assertAudio(audio, commandAudio) {
+  if (!audio || !existsSync(audio))
+    throw new Error('生产验证必须提供可用 PCM WAV --audio，用于口述模式与恢复探针');
+  if (!commandAudio || !existsSync(commandAudio))
+    throw new Error('生产验证需要 --command-audio 指令模式录音');
+}
+async function verifyLogin(m) {
+  const auth = readJSON(
+    path.join(process.env.HOME, 'Library/Application Support/Pressay/auth.json'),
+  );
+  const response = await fetch(`${apiOrigin(m)}/api/v1/me`, {
+    headers: { authorization: `Bearer ${auth.session.accessToken}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (response.status !== 200) throw new Error(`生产登录会话不可用：HTTP ${response.status}`);
+  await response.body?.cancel();
+}
+async function deployCandidate(file, m, audio, commandAudio) {
+  if (m.state !== 'artifacts_ready') throw new Error('部署需要 artifacts_ready');
+  assertAudio(audio, commandAudio);
+  checkEvidence(m);
+  if (
+    fileDigest(m.backend.packagePath) !== m.backend.sha256 ||
+    fileDigest(m.web.archive) !== m.web.sha256
+  )
+    throw new Error('已准备产物摘要改变');
+  await verifyLogin(m);
+  const label = m.backend.manifest.releaseId;
+  // Zero-interruption deployment: No maintenance required, no scale-down needed, no need for continuous writing of data.
+  // The migration only performs expansion; failures are only reported to the code and website pointers. The database is not automatically restored.
+  await deploy('pressay', {
+    prepared: m.backend,
+    ecs: { aws: ecs().aws },
+    transaction: {
+      assertPrevious: async (ctx) => {
+        if (ctx.record.previous.taskDefinition !== m.rollbackTaskDefinition)
+          throw new Error('现网修订与 manifest 记录的回滚目标不一致');
+        m.ecs = { previous: ctx.record.previous, candidate: ctx.record.candidate };
+        save(file, m);
+      },
+      afterSwitch: async (ctx) => {
+        m.snapshot = ctx.record.snapshot;
+        const store = sites();
+        m.site = {
+          web: siteDeployment.activateSite('web', label, store),
+          admin: siteDeployment.activateSite('admin', label, store),
+        };
+        save(file, m);
+      },
+      afterRecovery: async (ctx) => {
+        m.snapshot = ctx.record.snapshot;
+        rollbackSites(m);
+      },
+      canRollback: () =>
+        ['artifacts_ready', 'backend_deployed', 'production_verified'].includes(m.state),
+      onRecovered: async () => {
+        smoke(m);
+        transition(file, m, 'rolled_back', {
+          releaseId: m.rollbackRelease,
+          snapshot: m.snapshot ?? null,
+          dataRecovery: m.snapshot ? `manual: ${m.snapshot} 或时间点恢复` : null,
+        });
+      },
+      verify: async (ctx) => {
+        assertRuntime(ctx.record.candidate);
+        transition(file, m, 'backend_deployed', {
+          releaseId: label,
+          taskDefinition: ctx.record.candidate,
+          image: ctx.record.image.digest,
+          snapshot: m.snapshot ?? null,
+        });
+        verifyProduct(m, audio, commandAudio);
+        transition(file, m, 'production_verified', {
+          runtimeHead: m.head,
+          smoke: 'passed',
+          providerDirect: ['dictation', 'command'],
+          commandExecution: 'passed',
+          recovery: 'passed',
+        });
+      },
+      commit: async () => publishAndObserve(file, m),
+    },
+  });
+}
+/** Release only to the client and website without switching the backend: Use the same deployment lock to activate or switch to the website after performing the same set of production verifications on the unchanged live backend. */
+async function releaseClients(file, m, audio, commandAudio) {
+  if (m.state !== 'artifacts_ready') throw new Error('不切换后端的发布需要 artifacts_ready');
+  assertAudio(audio, commandAudio);
+  checkEvidence(m);
+  if (m.scope.web && fileDigest(m.web.archive) !== m.web.sha256)
+    throw new Error('已准备官网摘要改变');
+  await verifyLogin(m);
+  acquireLock(ecs().aws, lockTarget(), {
+    ref: m.head,
+    releaseId: m.production.releaseId,
+    startedAt: new Date().toISOString(),
+  });
+  try {
+    assertRuntime(m.production.taskDefinition);
+    verifyProduct(m, audio, commandAudio);
+    transition(file, m, 'production_verified', {
+      runtimeHead: m.production.gitRef,
+      releaseId: m.production.releaseId,
+      backend: 'unchanged',
+      smoke: 'passed',
+      providerDirect: ['dictation', 'command'],
+      commandExecution: 'passed',
+      recovery: 'passed',
+    });
+  } catch (error) {
+    // No switch to the live network before activation; release the lock to rerun.
+    releaseLock();
+    throw error;
+  }
+  await publishAndObserve(file, m);
+  releaseLock();
+}
+async function publishAndObserve(file, m) {
+  const clients = scoped(m).length > 0;
+  if (clients && ['production_verified', 'activation_started'].includes(m.state))
+    activateClients(file, m);
+  // No client activation available on the website; switch directly to the website after production validation.
+  if (m.state === (clients ? 'clients_activated' : 'production_verified') && m.scope.web) {
+    const current = projectedClientVersions(m);
+    for (const platform of clientPlatforms) {
+      if (current[platform] !== m.web.versions[platform]) {
+        throw new Error(
+          `现网 ${clientTargets[platform].label} 已是 ${current[platform]}，候选官网投影的 ${m.web.versions[platform]} 已过期`,
+        );
+      }
+    }
+    const previous = siteDeployment.activateSite('web', m.web.releaseId, sites());
+    // The release before flipping is a manual rollback target, and the final cleanup should retain its routing collection.
+    m.web.previous = previous ?? null;
+    save(file, m);
+    await awaitAlignedDownloads(siteOrigin(m), m.web.versions);
+    transition(file, m, 'web_published', {
+      releaseId: m.web.releaseId,
+      previous: previous ?? 'none',
+      sha256: m.web.sha256,
+    });
+  }
+  if (m.state !== (m.scope.web ? 'web_published' : 'clients_activated'))
+    throw new Error('官网切换阶段不允许继续');
+  // The client is now activated externally, and only forward improvements are allowed.
+  smoke(m);
+  const runtime = m.scope.backend ? m.ecs.candidate : m.production.taskDefinition;
+  const until = Date.now() + m.observationSeconds * 1000;
+  while (Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, Math.min(15_000, until - Date.now())));
+    assertRuntime(runtime);
+  }
+  smoke(m);
+  for (const platform of scoped(m)) verifyClientPublic(m, platform, true);
+  transition(file, m, 'observed', {
+    seconds: m.observationSeconds,
+    health: 'passed',
+    publicDownloads: 'passed',
+  });
+  if (m.scope.web || m.scope.backend) pruneRoutesAfterRelease(m);
+}
+/**
+ * After observing and passing the validation, the old website route collection is cleaned up to free up KVS space for the next release.
+ * Failure only alerts: This release has been successful, the next capacity access check will be conducted.
+ */
+function pruneRoutesAfterRelease(m) {
+  try {
+    const keep = [m.web?.previous, m.site?.web].filter(Boolean);
+    const result = siteDeployment.pruneSiteRoutes(sites(), { keep });
+    process.stderr.write(
+      `[KVS 清理] 删除 ${result.releases.length} 个旧官网 release 的 ${result.deleted} 条路由键；` +
+        `用量 ${result.before.size} → ${result.after.size} 字节\n`,
+    );
+  } catch (error) {
+    process.stderr.write(
+      `[KVS 清理] 失败（发布不受影响，按 Runbook「KVS 容量」手工清理）：${error.message}\n`,
+    );
+  }
+}
+/** The release before switching back to the website and Admin pointers; the new stack is released without the old pointers, remaining a candidate. */
+function rollbackSites(m) {
+  const store = sites();
+  for (const site of ['web', 'admin'])
+    if (m.site?.[site]) siteDeployment.rollbackSite(site, m.site[site], store);
+}
+/**
+ * Manual recovery after interruption is synchronized with transaction rollback: Old revisions roll back according to the original number of tasks → Website and Admin pointers are reset.
+ * Database unchanged: Migration is backward compatible, and old revisions will continue to serve on the new schema. Restoring data using a snapshot is an incident process.
+ */
+function recoverInterrupted(m) {
+  if (!m.ecs) throw new Error('事务尚未登记回滚目标，现网未被切换，释放部署锁后重跑 run');
+  const { aws, resolved } = ecs();
+  rollService(aws, resolved.primary, {
+    taskDefinition: m.ecs.previous.taskDefinition,
+    desiredCount: m.ecs.previous.desiredCount,
+  });
+  rollbackSites(m);
+}
+export async function runRelease(args) {
+  // The regression and production probe are started using tsx: The sub-processes of the entire transaction share a temporary directory that does not exceed the socket path limit.
+  ensureSocketSafeTemporaryDirectory();
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      scope: { type: 'string' },
+      authorization: { type: 'string' },
+      rehearsal: { type: 'string' },
+      observe: { type: 'string' },
+      audio: { type: 'string' },
+      'command-audio': { type: 'string' },
+      'rehearse-site': { type: 'string' },
+      'rehearse-api': { type: 'string' },
+      'waive-full-regression': { type: 'string' },
+    },
+  });
+  const [action, filename] = positionals;
+  if (action === 'preflight' && (values.scope || filename) && positionals.length <= 2) {
+    // Individual pre-check: Check before a long task starts. --scope is used before init, and the manifest is checked according to its scope and stage.
+    await configureSiteDeployment();
+    const m = filename ? loadManifest(path.resolve(filename)) : null;
+    if (m) assertDeploymentFingerprint(m);
+    const stage = !m ? 'init' : m.state === 'local_verified' ? 'prepare' : 'run';
+    await preflight(stage, {
+      scope: m?.scope ?? releaseScope(values.scope),
+      version: m?.version ?? candidateVersion(),
+      ...identity(),
+      manifest: m ?? undefined,
+      rehearse: m?.rehearse ?? rehearseOrigins(values) ?? undefined,
+      audio: values.audio,
+      commandAudio: values['command-audio'],
+    });
+    return;
+  }
+  if (
+    !['init', 'prepare', 'run', 'resume', 'recover', 'status'].includes(action) ||
+    !filename ||
+    positionals.length !== 2
+  ) {
+    throw new Error(
+      '用法：pressay:deploy init|prepare|run|resume|recover|status <manifest.json>；init 要求 --scope --authorization，含后端时另要求 --rehearsal，切换 DNS 前演练另给 --rehearse-site --rehearse-api；run 要求 --audio --command-audio；preflight --scope <范围> 或 preflight <manifest.json> 只做前置检查',
+    );
+  }
+  if (action !== 'status') await configureSiteDeployment();
+  const file = path.resolve(filename);
+  mkdirSync(path.dirname(file), { recursive: true });
+  const lock = `${file}.lock`;
+  mkdirSync(lock);
+  try {
+    // Prechecks are performed before any long tasks: check once before init builds the manifest, once before prepare builds, and once before run switching. Proceed only if all checks pass.
+    if (action === 'init' && values.scope) {
+      await preflight('init', {
+        scope: releaseScope(values.scope),
+        version: candidateVersion(),
+        ...identity(),
+        rehearse: rehearseOrigins(values) ?? undefined,
+      });
+    }
+    const m = action === 'init' ? initialize(file, values) : loadManifest(file);
+    if (action !== 'status') assertDeploymentFingerprint(m);
+    if (action === 'prepare' || action === 'run') {
+      await preflight(action, {
+        scope: m.scope,
+        version: m.version,
+        ...identity(),
+        manifest: m,
+        rehearse: m.rehearse,
+        audio: values.audio,
+        commandAudio: values['command-audio'],
+      });
+    }
+    // The public network verification of drill transactions (including installation package feed and download page) is conducted through the drill entry point, which is uniformly read by the storage side.
+    if (m.rehearse) process.env.DF_PRESSAY_PUBLIC_ORIGIN = m.rehearse.site;
+    process.env.DF_PRESSAY_RELEASE_PLATFORMS =
+      [...clientPlatforms, 'ios'].filter((platform) => m.scope[platform]).join(',') || 'none';
+    if (values['waive-full-regression'] !== undefined && action !== 'prepare')
+      throw new Error('--waive-full-regression 只用于 prepare');
+    if (action === 'prepare')
+      await prepareArtifacts(file, m, {
+        waiveFullRegression: values['waive-full-regression'] ?? null,
+      });
+    if (action === 'run') {
+      if (m.scope.backend) await deployCandidate(file, m, values.audio, values['command-audio']);
+      else await releaseClients(file, m, values.audio, values['command-audio']);
+    }
+    if (action === 'recover') {
+      if (!m.scope.backend)
+        throw new Error('仅客户端发布在激活前没有生产切换，释放部署锁后直接重跑 run');
+      if (!['artifacts_ready', 'backend_deployed', 'production_verified'].includes(m.state))
+        throw new Error('激活开始后禁止自动退库');
+      assertPreviousFeeds(m);
+      assertLockOwner(m);
+      recoverInterrupted(m);
+      smoke(m);
+      transition(file, m, 'rolled_back', {
+        releaseId: m.rollbackRelease,
+        snapshot: m.snapshot ?? null,
+        interrupted: true,
+        dataRecovery: m.snapshot ? `manual: ${m.snapshot} 或时间点恢复` : null,
+      });
+      releaseLock();
+    }
+    if (action === 'resume') {
+      const resumable = [
+        'activation_started',
+        'clients_activated',
+        'web_published',
+        ...(m.scope.backend ? [] : ['production_verified']),
+      ];
+      if (!resumable.includes(m.state) || !m.production_verified_at)
+        throw new Error('只能恢复已经通过生产验证的同一事务');
+      checkEvidence(m);
+      assertRuntime(m.scope.backend ? m.ecs.candidate : m.production.taskDefinition);
+      assertLockOwner(m);
+      await publishAndObserve(file, m);
+      releaseLock();
+    }
+    console.log(
+      JSON.stringify(
+        { manifest: file, head: m.head, version: m.version, scope: m.scope, state: m.state },
+        null,
+        2,
+      ),
+    );
+  } finally {
+    rmSync(lock, { recursive: true });
+  }
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  await runRelease(process.argv.slice(2));
+}

@@ -1,0 +1,41 @@
+---
+import Base from '../layouts/base.astro';
+import Faq from '../react/faq';
+import PricingCards from '../react/pricing-cards';
+import { PRICING_FAQS, PRICING_FAQ_HEADING, PRICING_HERO, PRICING_META } from '../content/pricing';
+import { pick } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const title = pick(locale, PRICING_META.title);
+const description = pick(locale, PRICING_META.description);
+---
+
+<Base title={title} description={description} locale={locale}>
+  <section class="page-hero">
+    <h1 class="display-title">
+      {pick(locale, PRICING_HERO.titleLead)}<span class="inline-block"
+        >{pick(locale, PRICING_HERO.tail)}</span
+      >
+    </h1>
+  </section>
+
+  <section class="section pb-20"><PricingCards client:load locale={locale} /></section>
+
+  {/* Common Issues on heroui.pro: Centered title with default HeroUI Accordion variant, maximum width 512px. */}
+  <section class="section pt-12 pb-20 md:pt-16">
+    <h2 class="display-title text-center">{pick(locale, PRICING_FAQ_HEADING)}</h2>
+    <div class="mx-auto mt-8 max-w-[512px]">
+      <Faq
+        client:visible
+        items={PRICING_FAQS.map((faq, index) => ({
+          id: `faq-${index}`,
+          question: pick(locale, faq.question),
+          answer: pick(locale, faq.answer),
+        }))}
+      />
+    </div>
+  </section>
+</Base>
