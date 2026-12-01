@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "@pressay/contracts": "workspace:*",
-    "zod": "3.25.76"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "4.1.12",

@@ -35,7 +35,7 @@
   "dependencies": {
     "@deepflywheel/speech": "file:../../packages/speech/releases/0.6.0/package.tgz",
     "semver": "^7.8.5",
-    "zod": "3.25.76"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@types/semver": "^7.7.1",

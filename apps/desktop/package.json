@@ -57,7 +57,7 @@
     "diff": "^9.0.0",
     "electron-updater": "^6.7.2",
     "koffi": "2.15.1",
-    "zod": "3.25.76",
+    "zod": "4.6.6",
     "codec-parser": "2.5.0",
     "@pressay/speech-client": "workspace:*",
     "@pressay/notifications": "workspace:*"
