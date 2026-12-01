@@ -1,0 +1,85 @@
+---
+import SceneBackdrop from './scene-backdrop.astro';
+import { HOME_DEVICES } from '../content/home';
+import { pick, type Copy } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+import PlatformList from './platform-list.astro';
+import VoiceCapsule from './voice-capsule.astro';
+import VoiceWaveform from './voice-waveform.astro';
+interface Props {
+  locale: SiteLocale;
+  download: string;
+}
+const { locale, download } = Astro.props;
+const t = (copy: Copy) => pick(locale, copy);
+---
+
+<section
+  class="home-width home-section devices-section"
+  id="devices"
+  aria-labelledby="devices-title"
+>
+  <div class="devices-grid">
+    <div class="devices-copy section-heading">
+      <h2 id="devices-title">{t(HOME_DEVICES.title)}</h2>
+      <p>{t(HOME_DEVICES.body)}</p>
+      <PlatformList
+        download={download}
+        class="devices-platforms"
+        variant="tertiary"
+        pendingLabel={t(HOME_DEVICES.pending)}
+      />
+    </div>
+    <div
+      class="devices-scene"
+      data-static-scene
+      data-scene="devices"
+      role="img"
+      aria-label={t(HOME_DEVICES.sceneLabel)}
+    >
+      <SceneBackdrop />
+      <div class="device-desktop" aria-hidden="true">
+        <div class="device-window-chrome">
+          <span></span><span></span><span></span><em>{t(HOME_DEVICES.windowTitle)}</em>
+        </div>
+        <div class="device-note">
+          <h4>{t(HOME_DEVICES.noteTitle)}</h4>
+          {HOME_DEVICES.noteLines.map((line) => <p>{t(line)}</p>)}
+        </div>
+        <div class="device-desktop-capsule"><VoiceCapsule /></div>
+      </div>
+      <div class="device-phone" aria-hidden="true">
+        <div class="device-status-bar">
+          <span>10:24</span><span class="device-signal"><i></i><i></i><i></i><i></i></span>
+        </div>
+        <div class="device-note">
+          <h4>{t(HOME_DEVICES.phoneTitle)}</h4>
+          {HOME_DEVICES.phoneLines.map((line, index) => (
+            <p
+              class:list={{ 'device-caret': index === HOME_DEVICES.phoneLines.length - 1 }}
+              set:text={t(line)}
+            />
+          ))}
+        </div>
+        <div class="device-keyboard">
+          <div class="device-keyboard-top"><span>Pressay</span></div>
+          <div class="device-voice-surface">
+            <p class="device-finish">{t(HOME_DEVICES.finish)}</p>
+            <div class="device-mic"><VoiceWaveform /></div>
+            <span class="device-globe"
+              ><svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" />
+                <path
+                  d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+              </svg></span
+            >
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

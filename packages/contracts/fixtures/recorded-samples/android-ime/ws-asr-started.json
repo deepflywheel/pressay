@@ -1,0 +1,10 @@
+{
+  "client": "android-ime",
+  "channel": "/ws/speech/runs/:runId",
+  "direction": "upstream",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:84",
+  "note": "首帧真实音频被供应商连接接受后只发送一次；不携带客户端自报时长。",
+  "message": {
+    "type": "asr_started"
+  }
+}

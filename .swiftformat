@@ -1,0 +1,6 @@
+# Keep formatting mechanical. Swift lint and source rewrites are separate concerns.
+--rules consecutiveBlankLines,indent,linebreakAtEndOfFile,linebreaks,spaceAroundBraces,spaceAroundBrackets,spaceAroundComments,spaceAroundGenerics,spaceAroundOperators,spaceAroundParens,spaceInsideBraces,spaceInsideBrackets,spaceInsideGenerics,spaceInsideParens,trailingSpace
+--indent 2
+--linebreaks lf
+--swift-version 5.0
+--exclude **/*.generated.swift

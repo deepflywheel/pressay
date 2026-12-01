@@ -1,0 +1,206 @@
+<!doctype html>
+<!--
+  Copy of the code for the macOS Microphone Permission Pop-up: The looping animation in the right column of the permission page.
+  The same 800×600 stage as accessibility.html, the same pointer: pop-up appears → move the pointer to Allow → press → pop-up fades out.
+  Text fixed English——It replicates the system interface, and the system language is not determined by Pressay; the light and dark colors are switched using prefers-color-scheme.
+  `window.render(t)` Evaluate over time, the generator takes screenshots frame by frame; automatically loop when without ?seek.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        --bg: #dcdde2;
+        --panel: #f4f4f6;
+        --text: #1d1d1f;
+        --text2: #6e6e73;
+        --line: rgba(0, 0, 0, 0.12);
+        --btn: #ffffff;
+        --accent: #0a7aff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #232326;
+          --panel: #2f2f31;
+          --text: #f5f5f7;
+          --text2: #a1a1a6;
+          --line: rgba(255, 255, 255, 0.14);
+          --btn: #3d3d40;
+        }
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        width: 800px;
+        height: 600px;
+        overflow: hidden;
+        background: var(--bg);
+        font-family: -apple-system, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        color: var(--text);
+      }
+      .stage {
+        position: relative;
+        width: 800px;
+        height: 600px;
+        overflow: hidden;
+      }
+      .prompt {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 300px;
+        padding: 24px 22px 20px;
+        border-radius: 16px;
+        background: var(--panel);
+        box-shadow:
+          0 24px 60px rgba(0, 0, 0, 0.3),
+          0 0 0 1px var(--line);
+        text-align: center;
+        transform: translate(-50%, -50%);
+      }
+      .icon {
+        width: 72px;
+        height: 72px;
+        margin: 0 auto 14px;
+        border-radius: 18px;
+        background: #5865f2;
+        display: grid;
+        place-items: center;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+      }
+      .icon svg {
+        width: 72px;
+        height: 72px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+        line-height: 1.35;
+      }
+      p {
+        margin: 10px 0 0;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--text2);
+      }
+      .buttons {
+        display: flex;
+        gap: 10px;
+        margin-top: 18px;
+      }
+      button {
+        flex: 1;
+        height: 32px;
+        border-radius: 8px;
+        border: 0;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        background: var(--btn);
+        color: var(--text);
+        box-shadow: 0 0 0 1px var(--line);
+      }
+      button.primary {
+        background: var(--accent);
+        color: #fff;
+        box-shadow: none;
+      }
+      button.primary.pressed {
+        filter: brightness(0.82);
+      }
+      .cursor {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 17px;
+        height: 24px;
+        transform-origin: 1.5px 1.5px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="prompt" id="prompt">
+        <div class="icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <g transform="translate(-0.00382865 2.24592851) scale(0.99497735)">
+              <rect x="10.5" y="7" width="7" height="34" rx="3.5" fill="#fff" />
+              <path
+                d="M14 10 A12.85 9 0 0 1 14 28"
+                stroke="#fff"
+                stroke-width="6"
+                stroke-linecap="round"
+              />
+              <path
+                d="M29.41862607 6.53584893 C32.89362014 9.43639601 35.55 14.01495181 35.55 19 C35.55 23.98504819 32.89362014 28.56360399 29.41862607 31.46415107"
+                stroke="#fff"
+                stroke-width="4.4"
+                stroke-linecap="round"
+              />
+            </g>
+          </svg>
+        </div>
+        <h1>“Pressay” would like to access the microphone.</h1>
+        <p>Pressay records only while you are dictating, and stays off in between.</p>
+        <div class="buttons">
+          <button type="button">Don’t Allow</button>
+          <button type="button" class="primary" id="allow">Allow</button>
+        </div>
+      </div>
+      <svg class="cursor" id="cursor" viewBox="0 0 17 24" aria-hidden="true">
+        <path
+          d="M1.5 1.5v18.2l4.6-4.3 3 7.1 3.3-1.4-3-7h6.6z"
+          fill="#000"
+          stroke="#fff"
+          stroke-width="1.6"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </div>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const $ = (id) => document.getElementById(id);
+      const clamp = (v) => Math.min(1, Math.max(0, v));
+      const seg = (t, a, b) => clamp((t - a) / (b - a));
+      const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+      const between = (t, a, b) => t >= a && t < b;
+      const DURATION = 3600;
+      // The pointer starts from the bottom right corner and lands at the center of Allow; the coordinates are calculated based on the 800×600 stage and pop-up geometry.
+      const START = { x: 660, y: 520 };
+      const allowCenter = () => {
+        const r = $('allow').getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      };
+      window.render = function render(t) {
+        t = t % DURATION;
+        const prompt = $('prompt');
+        const appear = easeOut(seg(t, 200, 500));
+        const vanish = 1 - easeOut(seg(t, 2500, 2800));
+        prompt.style.opacity = String(Math.min(appear, vanish));
+        prompt.style.transform = `translate(-50%, -50%) scale(${0.96 + 0.04 * Math.min(appear, vanish)})`;
+        const target = allowCenter();
+        const move = easeOut(seg(t, 700, 1600));
+        const x = START.x + (target.x - START.x) * move;
+        const y = START.y + (target.y - START.y) * move;
+        const cursor = $('cursor');
+        cursor.style.opacity = String(Math.min(appear, vanish));
+        cursor.style.transform =
+          `translate(${x}px, ${y}px)` + (between(t, 1800, 1980) ? ' scale(0.9)' : '');
+        $('allow').classList.toggle('pressed', between(t, 1800, 1980));
+      };
+      if (!params.has('seek')) {
+        const started = performance.now();
+        const tick = () => {
+          render(performance.now() - started);
+          requestAnimationFrame(tick);
+        };
+        tick();
+      } else {
+        render(0);
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,2 @@
+<!-- Identical to QuillIcon of the desktop Hub (apps/desktop/src/renderer/hub/icons.tsx); the graphic is modified together at both ends. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><g stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M20 4C13 4.3 7.6 8.4 6.5 15.5L6 18l2.5-.5C15.6 16.4 19.7 11 20 4Z"/><path d="M4 20 13.5 10.5"/></g></svg>

@@ -1,0 +1,62 @@
+---
+import { pick } from '../content/locale-copy';
+import { STATUS_META, STATUS_PAGE } from '../content/status';
+import { Card, Chip } from '@heroui/react';
+
+import Base from '../layouts/base.astro';
+import type { SiteLocale } from '../lib/site-locale';
+
+/**
+ * The service status page is only responsible for static layout, and the copy facts are sourced from `content/status.ts`.
+ * There were once `title?` / `description?` properties that were covered, remaining from the era of plain packaging pages.
+ * After removing the packaging page, there are no callers. Keeping it would only lead to a second possible answer for "what is this page called".
+ */
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const heading = pick(locale, STATUS_PAGE.heading);
+const summary = pick(locale, STATUS_PAGE.summary);
+const detail = pick(locale, STATUS_PAGE.detail);
+const web = pick(locale, STATUS_PAGE.web);
+const api = pick(locale, STATUS_PAGE.api);
+const voice = pick(locale, STATUS_PAGE.voice);
+const loaded = pick(locale, STATUS_PAGE.loaded);
+const checkedWhenUsed = pick(locale, STATUS_PAGE.checkedWhenUsed);
+const checkedOnRequest = pick(locale, STATUS_PAGE.checkedOnRequest);
+---
+
+<Base
+  title={pick(locale, STATUS_META.title)}
+  description={pick(locale, STATUS_META.description)}
+  locale={locale}
+>
+  {/* The status markers on the right side follow the status column of the HeroUI Pro template: HeroUI Chip sm soft, neutral color; the website only confirms that it has been loaded, without any status colors. */}
+  <section class="page-hero">
+    <p class="eyebrow">PRESSAY STATUS</p>
+    <h1 class="page-title mt-2">{heading}</h1>
+  </section>
+  <section class="section pb-20">
+    <div class="mx-auto max-w-[820px]">
+      <Card className="flex-row items-center gap-3"
+        ><span class="size-3 shrink-0 rounded-full bg-muted" aria-hidden="true"></span>
+        <div>
+          <h2 class="text-base font-medium" data-health-title>{summary}</h2>
+          <p class="mt-0.5 text-sm text-foreground">{detail}</p>
+        </div></Card
+      >
+      <div class="mt-3 grid gap-3 md:grid-cols-3">
+        <Card className="flex-row items-center justify-between"
+          ><span class="text-sm font-medium">{web}</span
+          ><Chip size="sm" variant="soft">{loaded}</Chip></Card
+        ><Card className="flex-row items-center justify-between"
+          ><span class="text-sm font-medium">{api}</span
+          ><Chip size="sm" variant="soft" data-api-label>{checkedWhenUsed}</Chip></Card
+        ><Card className="flex-row items-center justify-between"
+          ><span class="text-sm font-medium">{voice}</span
+          ><Chip size="sm" variant="soft" data-voice-label>{checkedOnRequest}</Chip></Card
+        >
+      </div>
+    </div>
+  </section>
+</Base>

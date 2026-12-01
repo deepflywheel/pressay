@@ -1,0 +1,16 @@
+{
+  "client": "ios-keyboard",
+  "endpoint": "POST /v1/dictionary/candidates",
+  "recordedFrom": "apps/mobile/ios/Shared/PressayWirePayloads.swift:22-42",
+  "note": "iOS 键盘扩展的直写观察窗判定：insertedText 是本次写入的口述终稿；before 是开窗那一刻宿主给出的光标前后文拼成的输入框全文（写入文字已在其中）；after 是窗口结束时的全文；键盘读不到宿主应用身份，不带 application。",
+  "body": {
+    "requestId": "6f0a1b2c-3d4e-4f50-8a6b-7c8d9e0f1a2b",
+    "insertedText": "今天中国人民共和过成立了",
+    "before": {
+      "fullFieldContent": "记录：今天中国人民共和过成立了"
+    },
+    "after": {
+      "fullFieldContent": "记录：今天中国人民共和国成立了"
+    }
+  }
+}

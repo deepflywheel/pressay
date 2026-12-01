@@ -1,0 +1,29 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": ["pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc"],
+  "globalEnv": ["DF_PACKAGE_TOOLCHAIN", "DF_PACKAGE_RELEASES"],
+  "tasks": {
+    "build:source": {
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": ["dist/**"]
+    },
+    "typecheck:source": {
+      "cache": false,
+      "outputs": []
+    }
+  },
+  "envMode": "strict",
+  "remoteCache": {
+    "enabled": false
+  },
+  "cacheMaxAge": "14d",
+  "cacheMaxSize": "5GB",
+  "globalPassThroughEnv": [
+    "DF_BUILD_CACHE",
+    "TURBO_CACHE_DIR",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "XDG_CACHE_HOME"
+  ]
+}

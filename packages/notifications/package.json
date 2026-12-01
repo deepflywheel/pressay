@@ -1,0 +1,53 @@
+{
+  "name": "@pressay/notifications",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "fixtures"
+  ],
+  "scripts": {
+    "build": "pnpm run build:library",
+    "typecheck": "node ../../scripts/toolchain/scripts/typecheck.mjs",
+    "test": "vitest --run --silent=passed-only --reporter=dot",
+    "verify": "pnpm run verify:checks && pnpm run build",
+    "verify:checks": "pnpm run typecheck && pnpm run test",
+    "clean": "node ../../scripts/toolchain/scripts/library-output.mjs clean",
+    "prebuild:source": "node ../../scripts/toolchain/scripts/library-output.mjs prepare-source",
+    "build:source": "tsc -p tsconfig.json",
+    "build:library": "node ../../scripts/toolchain/scripts/library-build.mjs",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "dfLibraryBuild": {
+    "outputDirectory": "../../artifacts/shared/packages/notifications",
+    "outputs": [
+      "dist"
+    ],
+    "environment": [],
+    "cache": true
+  },
+  "dfTypecheck": {
+    "projects": [
+      "tsconfig.json"
+    ],
+    "environment": []
+  }
+}

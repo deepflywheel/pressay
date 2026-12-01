@@ -1,0 +1,15 @@
+{
+  "client": "android-ime",
+  "endpoint": "POST /v1/events",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:12-22",
+  "note": "原生生产 serializer 上报编码失败专用原因；缺失耗时与服务端 run 身份仍可统计。",
+  "body": {
+    "eventId": "7d2f4b8a-1c3e-4a5f-9b6d-0e1f2a3b4c5d",
+    "name": "run_failed",
+    "mode": "dictation",
+    "platform": "android",
+    "clientVersion": "0.6.0",
+    "serverRunId": null,
+    "reason": "audio_encoding_failed"
+  }
+}

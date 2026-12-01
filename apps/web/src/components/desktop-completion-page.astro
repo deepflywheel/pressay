@@ -1,0 +1,34 @@
+---
+import SceneBackdrop from './scene-backdrop.astro';
+import Base from '../layouts/base.astro';
+import Brand from './brand.astro';
+import { DESKTOP_COMPLETION } from '../content/desktop-completion';
+import { pick } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+import DesktopCompletion from '../react/desktop-completion';
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const copy = Object.fromEntries(
+  Object.entries(DESKTOP_COMPLETION).map(([key, value]) => [key, pick(locale, value)]),
+) as { [K in keyof typeof DESKTOP_COMPLETION]: string };
+---
+
+<Base
+  title={`${copy.title} — Pressay`}
+  description={copy.hint}
+  locale={locale}
+  noIndex
+  hideHeaderCta
+  hideFooter
+>
+  <section
+    class="marketing-hero section flex min-h-[calc(100vh-64px)] items-center justify-center py-12"
+  >
+    <SceneBackdrop />
+    <DesktopCompletion client:load copy={copy}>
+      <Brand size={44} class="justify-center text-accent" />
+    </DesktopCompletion>
+  </section>
+</Base>

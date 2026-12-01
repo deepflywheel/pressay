@@ -1,0 +1,71 @@
+---
+import SceneBackdrop from './scene-backdrop.astro';
+import Base from '../layouts/base.astro';
+import Brand from './brand.astro';
+import DesktopLogin from '../react/desktop-login';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
+import { pick } from '../content/locale-copy';
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const copy = {
+  title: { 'en-US': 'Continue in Pressay', 'zh-CN': '返回 Pressay', 'zh-TW': '返回 Pressay' },
+  body: {
+    'en-US': 'Confirm your account, then open Pressay to finish signing in.',
+    'zh-CN': '确认账户后打开 Pressay，完成登录。',
+    'zh-TW': '確認帳戶後開啟 Pressay，完成登入。',
+  },
+  pending: {
+    'en-US': 'Checking your account…',
+    'zh-CN': '正在确认账户…',
+    'zh-TW': '正在確認帳戶…',
+  },
+  redirect: {
+    'en-US': 'Opening {provider}…',
+    'zh-CN': '正在前往 {provider}…',
+    'zh-TW': '正在前往 {provider}…',
+  },
+  account: {
+    'en-US': 'Continue as {email}',
+    'zh-CN': '使用 {email} 继续',
+    'zh-TW': '使用 {email} 繼續',
+  },
+  open: { 'en-US': 'Open Pressay', 'zh-CN': '打开 Pressay', 'zh-TW': '開啟 Pressay' },
+  change: { 'en-US': 'Use another account', 'zh-CN': '换个账户', 'zh-TW': '換個帳戶' },
+  failed: {
+    'en-US': 'Sign-in could not continue. Return to Pressay and try again.',
+    'zh-CN': '登录未能继续，请返回 Pressay 重试。',
+    'zh-TW': '登入未能繼續，請返回 Pressay 重試。',
+  },
+};
+---
+
+<Base
+  title={pick(locale, copy.title)}
+  description={pick(locale, copy.body)}
+  locale={locale}
+  hideHeaderCta
+  noIndex
+>
+  <section
+    class="marketing-hero section flex min-h-[calc(100vh-64px)] items-center justify-center py-12"
+  >
+    <SceneBackdrop />
+    <DesktopLogin
+      client:load
+      loginHref={localizedPath('/login/', locale)}
+      locale={locale}
+      title={pick(locale, copy.title)}
+      body={pick(locale, copy.body)}
+      pending={pick(locale, copy.pending)}
+      redirect={pick(locale, copy.redirect)}
+      accountTemplate={pick(locale, copy.account)}
+      open={pick(locale, copy.open)}
+      change={pick(locale, copy.change)}
+      failed={pick(locale, copy.failed)}
+    >
+      <Brand size={44} class="justify-center text-accent" />
+    </DesktopLogin>
+  </section>
+</Base>

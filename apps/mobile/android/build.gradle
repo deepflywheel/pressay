@@ -1,0 +1,28 @@
+buildscript {
+    ext {
+        buildToolsVersion = "36.0.0"
+        minSdkVersion = 24
+        compileSdkVersion = 36
+        targetSdkVersion = 36
+        ndkVersion = "27.1.12297006"
+        kotlinVersion = "2.0.21"
+    }
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath("com.android.tools.build:gradle")
+        classpath("com.facebook.react:react-native-gradle-plugin")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+    }
+}
+
+ext.mobileAndroidArtifacts = file("../../../artifacts/mobile/android")
+layout.buildDirectory.set(new File(mobileAndroidArtifacts, 'gradle/root'))
+// React Native searches for its codegen output by the default path of third-party modules.
+['app', 'audio', 'ime', 'word-count'].each { module ->
+    project(":${module}").layout.buildDirectory.set(new File(mobileAndroidArtifacts, "gradle/${module}"))
+}
+
+apply plugin: "com.facebook.react.rootproject"

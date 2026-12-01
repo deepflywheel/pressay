@@ -1,0 +1,130 @@
+import { execFileSync } from 'node:child_process';
+import { loadWorkspacePackagesAtRef } from '../../../scripts/toolchain/scripts/agent-delivery/config.mjs';
+import { dependencyClosure } from '../../../scripts/toolchain/scripts/verification.mjs';
+import { isAttestationInput } from '../../../scripts/toolchain/scripts/agent-delivery/app-scope.mjs';
+
+const appPlatforms = {
+  admin: [],
+  desktop: ['macos', 'windows'],
+  mobile: ['android', 'ios'],
+  server: [],
+  web: [],
+};
+function nativePlatforms(app, relative) {
+  if (app === 'mobile') {
+    if (relative.startsWith('android/')) return ['android'];
+    if (relative.startsWith('ios/')) return ['ios'];
+    // These files are only read by the public Vitest entry point; they are not read during native compilation and packaging.
+    if (relative.startsWith('tests/') || /^src\/.*\.test\.tsx?$/u.test(relative)) return [];
+  }
+  if (app === 'desktop') {
+    if (relative.startsWith('native/windows-helper/')) return ['windows'];
+    if (/^native\/mac-(?:helper|panel)\//u.test(relative)) return ['macos'];
+  }
+  // Only narrow the root directory that is exclusively for the platform, with public scripts, configurations, and bridging to be conservatively covered on both ends.
+  return appPlatforms[app];
+}
+
+export function selectPullRequestScope(files, before, after) {
+  const selectedApps = new Set(),
+    platforms = new Set(),
+    productPackages = new Set();
+  const reasons = {};
+  const full = new Set();
+  const addReason = (target, file) => (reasons[target] ??= new Set()).add(file);
+  const addApp = (app, file, affectedPlatforms = appPlatforms[app]) => {
+    selectedApps.add(app);
+    addReason(app, file);
+    for (const platform of affectedPlatforms) {
+      platforms.add(platform);
+      addReason(platform, file);
+    }
+  };
+  const oldByDirectory = new Map(before.map((pkg) => [pkg.directory, pkg]));
+  const byDirectory = new Map(after.map((pkg) => [pkg.directory, pkg]));
+  const consumerGraphs = [before, after].map((graph) =>
+    graph.map((pkg) => [pkg, dependencyClosure(pkg, graph)]),
+  );
+  let attestation = false;
+
+  for (const file of files) {
+    if (isAttestationInput(file)) {
+      attestation = true;
+      addReason('attestation', file);
+      continue;
+    }
+    if (/^(?:docs\/)?contracts\//u.test(file)) {
+      full.add(file);
+      continue;
+    }
+    if (file === 'config/seo/gate.json') {
+      addApp('web', file);
+      continue;
+    }
+    const environment = /^env\/(admin|desktop|mobile|server|web)\//u.exec(file);
+    if (environment) addApp(environment[1], file);
+    else if (file.startsWith('env/')) full.add(file);
+    if (environment || /^(?:docs|artifacts)\//u.test(file)) continue;
+
+    const relative = file;
+    const app = /^apps\/([^/]+)\/(.*)$/u.exec(relative);
+    if (app && Object.hasOwn(appPlatforms, app[1]) && byDirectory.has('apps/' + app[1])) {
+      addApp(app[1], file, nativePlatforms(app[1], app[2]));
+      continue;
+    }
+
+    const group = /^(packages\/[^/]+)\//u.exec(relative);
+    const current = group && byDirectory.get(group[1]);
+    const previous = group && oldByDirectory.get(group[1]);
+    if (!current || (previous && current.name !== previous.name)) {
+      full.add(file);
+      continue;
+    }
+
+    productPackages.add(current.name);
+    addReason(current.name, file);
+    for (const graph of consumerGraphs) {
+      for (const [consumer, dependencies] of graph) {
+        if (!dependencies.has(current.name)) continue;
+        const owner = consumer.directory.split('/').at(-1);
+        const currentConsumer = byDirectory.get(consumer.directory);
+        if (!currentConsumer || currentConsumer.name !== consumer.name) {
+          full.add(file);
+        } else if (consumer.directory === 'apps/' + owner && Object.hasOwn(appPlatforms, owner)) {
+          addApp(owner, file);
+        } else if (consumer.directory.startsWith('packages/')) {
+          productPackages.add(currentConsumer.name);
+          addReason(currentConsumer.name, file);
+        }
+      }
+    }
+  }
+
+  if (full.size) {
+    for (const file of full) addReason('full', file);
+  }
+  if (!full.size && !selectedApps.size && !productPackages.size && !attestation)
+    throw new Error('PR 未命中 Pressay 验证范围');
+  return {
+    full: full.size > 0,
+    apps: full.size ? Object.keys(appPlatforms) : [...selectedApps].sort(),
+    platforms: full.size ? ['android', 'ios', 'macos', 'windows'] : [...platforms].sort(),
+    productPackages: [...productPackages].sort(),
+    attestation,
+    reasons: Object.fromEntries(
+      Object.entries(reasons).map(([target, paths]) => [target, [...paths].sort()]),
+    ),
+  };
+}
+
+export function pullRequestScope(base, head, packages, gitRoot) {
+  if (![base, head].every((ref) => /^[a-f0-9]{40}$/u.test(ref ?? '')))
+    throw new Error('PR 提交范围无效');
+  const git = (args) =>
+    execFileSync('git', args, { cwd: gitRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  git(['merge-base', '--is-ancestor', base, head]);
+  const files = git(['diff', '--no-renames', '--name-only', '-z', base, head])
+    .split('\0')
+    .filter(Boolean);
+  return selectPullRequestScope(files, loadWorkspacePackagesAtRef(git, base), packages);
+}

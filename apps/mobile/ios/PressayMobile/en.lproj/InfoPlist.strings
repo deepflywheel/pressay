@@ -1,0 +1,2 @@
+"CFBundleDisplayName" = "Pressay";
+"NSMicrophoneUsageDescription" = "Pressay uses the microphone only for voice input you start. While idle, Pressay does not read, save, transcribe, or send audio.";

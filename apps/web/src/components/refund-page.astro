@@ -1,0 +1,21 @@
+---
+import Prose from '../layouts/prose.astro';
+import { pick } from '../content/locale-copy';
+import { REFUND_TITLE, REFUND_PARAGRAPHS } from '../content/refund';
+import type { SiteLocale } from '../lib/site-locale';
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const title = pick(locale, REFUND_TITLE);
+---
+
+<Prose
+  title={`${title} — Pressay`}
+  description={title}
+  heading={title}
+  updated="2026-11-02"
+  locale={locale}
+>
+  {pick(locale, REFUND_PARAGRAPHS).map((paragraph) => <p>{paragraph}</p>)}
+</Prose>

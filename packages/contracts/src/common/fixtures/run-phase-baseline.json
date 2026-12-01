@@ -1,0 +1,37 @@
+{
+  "phases": [
+    "idle",
+    "preparing",
+    "sustained",
+    "refining",
+    "succeeded",
+    "failed"
+  ],
+  "transitions": {
+    "idle": [
+      "preparing"
+    ],
+    "preparing": [
+      "failed",
+      "idle",
+      "refining",
+      "sustained"
+    ],
+    "sustained": [
+      "failed",
+      "idle",
+      "refining"
+    ],
+    "refining": [
+      "failed",
+      "idle",
+      "succeeded"
+    ],
+    "succeeded": [
+      "idle"
+    ],
+    "failed": [
+      "idle"
+    ]
+  }
+}

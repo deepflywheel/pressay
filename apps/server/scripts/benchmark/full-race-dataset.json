@@ -1,0 +1,50 @@
+{
+  "samplesPerMode": 100,
+  "cases": [
+    {
+      "input": {
+        "baseRevision": 0,
+        "rawHistory": "",
+        "formattedSnapshot": "",
+        "newRaw": "嗯我们周四下午三点发布桌面版，先邀请现有用户试用，然后收集反馈。",
+        "outputLanguage": "auto",
+        "vocabulary": []
+      },
+      "expectedContains": ["周四", "桌面版", "反馈"]
+    },
+    {
+      "input": {
+        "baseRevision": 1,
+        "rawHistory": "我们周三发布桌面版",
+        "formattedSnapshot": "我们周三发布桌面版。",
+        "newRaw": "不对，把周三改成周四，其他保持不变。",
+        "outputLanguage": "auto",
+        "vocabulary": []
+      },
+      "expectedContains": ["周四", "桌面版"]
+    },
+    {
+      "input": {
+        "baseRevision": 0,
+        "rawHistory": "",
+        "formattedSnapshot": "",
+        "newRaw": "Well, we will release the desktop version on Thursday at three in the afternoon. Please invite existing users first, then collect their feedback.",
+        "outputLanguage": "auto",
+        "vocabulary": []
+      },
+      "expectedContains": ["Thursday", "feedback"]
+    },
+    {
+      "input": {
+        "baseRevision": 0,
+        "rawHistory": "",
+        "formattedSnapshot": "",
+        "newRaw": "今天讨论三个事项。第一项是桌面版发布，进展是功能开发完成，风险是兼容性还没有验证，下一步周四做测试。第二项是官网更新，进展是文案已完成，风险是翻译待确认，下一步请同事审核。第三项是用户反馈，进展是已经收集二十条，风险是样本偏少，下一步邀请更多用户试用。",
+        "outputLanguage": "auto",
+        "vocabulary": [],
+        "finalTail": true
+      },
+      "expectedContains": ["桌面版发布", "官网更新", "用户反馈"]
+    }
+  ]
+}

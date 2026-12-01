@@ -1,0 +1,37 @@
+.translation-window {
+  width: max-content;
+  --translation-float-background: var(--color-float);
+}
+.translation-picker {
+  width: min(360px, calc(100vw - 24px));
+  padding: 18px;
+  border-radius: 20px;
+  background: var(--translation-float-background);
+  color: var(--color-float-foreground);
+  border: 1px solid
+    color-mix(
+      in oklch,
+      var(--color-float-foreground) var(--float-alpha-capsule-outline),
+      transparent
+    );
+  box-shadow:
+    0 8px 24px
+      color-mix(in oklch, var(--color-float-shadow) var(--float-alpha-shadow-far), transparent),
+    0 2px 6px
+      color-mix(in oklch, var(--color-float-shadow) var(--float-alpha-shadow-near), transparent);
+}
+.translation-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 216px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(
+      in oklch,
+      var(--color-float-foreground) var(--float-alpha-keycap),
+      transparent
+    )
+    transparent;
+}

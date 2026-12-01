@@ -1,0 +1,323 @@
+{
+  "en-US": {
+    "app": "en-US",
+    "contact": { "name": "Emma", "monogram": "E" },
+    "shots": [
+      { "file": "01-slogan.png", "scene": "slogan", "title": "Press, say,\ndon’t type" },
+      {
+        "file": "02-speed.png",
+        "scene": "speed",
+        "title": "4× faster\nthan typing",
+        "typing": "Typing",
+        "voice": "Pressay dictation",
+        "typingWpm": 45,
+        "voiceWpm": 220
+      },
+      {
+        "file": "03-filler.png",
+        "scene": "filler",
+        "title": "Ums and repeats,\ngone",
+        "spoken": [
+          { "text": "Um, so ", "removed": true },
+          { "text": "I think we should" },
+          { "text": ", uh, we should", "removed": true },
+          { "text": " push the review to Friday" },
+          { "text": ", like", "removed": true },
+          { "text": ", if everyone’s free." }
+        ]
+      },
+      {
+        "file": "04-format.png",
+        "scene": "format",
+        "title": "Organized\nas you speak",
+        "spoken": "Things to pack for the weekend: a power bank, an umbrella, and a water bottle, oh wait, skip the water bottle, sunscreen instead.",
+        "draft": "Things to pack for the weekend:\n\n1. Power bank\n2. Umbrella\n3. Sunscreen"
+      },
+      {
+        "file": "05-write.png",
+        "scene": "write",
+        "title": "Say what you need,\nget it written",
+        "instruction": "Write a message telling my team I’ll be ten minutes late tomorrow",
+        "draft": "Heads-up: I’ll be about ten minutes late tomorrow. Please start without me."
+      },
+      {
+        "file": "06-translate.png",
+        "scene": "translate",
+        "title": "Hold and swipe up\nto translate",
+        "spoken": "Can we move tomorrow’s meeting to 3 p.m.? I’ll send the updated slides before then.",
+        "languages": ["zh-CN", "es-ES", "ja"],
+        "target": 1,
+        "draft": "¿Podemos pasar la reunión de mañana a las 3 de la tarde? Te envío las diapositivas actualizadas antes."
+      },
+      {
+        "file": "07-any-app.png",
+        "scene": "anyApp",
+        "title": "Speak\nin any app",
+        "places": ["Messages", "Email", "Docs", "Search", "AI prompts"],
+        "draft": "Submit the expense report to finance by Friday"
+      },
+      {
+        "file": "08-privacy.png",
+        "scene": "privacy",
+        "title": "Private\nby design",
+        "banner": "Your voice never passes through Pressay servers"
+      }
+    ],
+    "messageDraft": "Just got off the call with the client and it went well. They agreed to move the launch up to the 15th next month, but they want the full test report first. I’ll post a draft in the group chat tonight.",
+    "history": [
+      {
+        "mode": "dictation",
+        "text": "Hey team, quick update: the launch deck is ready for review. I moved pricing to the end and added the customer quotes we discussed on Monday.",
+        "detectedLanguage": "en",
+        "durationMs": 9800,
+        "wordCount": 27
+      },
+      {
+        "mode": "command",
+        "text": "Let’s meet tomorrow at 3 p.m. to go over the final design.",
+        "detectedLanguage": "en",
+        "durationMs": 4100,
+        "wordCount": 12,
+        "command": {
+          "original": "我们明天下午三点碰一下最终设计。",
+          "instruction": "Translate to English"
+        }
+      },
+      {
+        "mode": "dictation",
+        "text": "Remind me to call the landlord at 10 tomorrow morning about renewing the lease.",
+        "detectedLanguage": "en",
+        "durationMs": 5200,
+        "wordCount": 15
+      },
+      {
+        "mode": "dictation",
+        "text": "Thanks for the quick turnaround! I’ll review the contract tonight and send my comments first thing tomorrow.",
+        "detectedLanguage": "en",
+        "durationMs": 6900,
+        "wordCount": 19
+      },
+      {
+        "mode": "dictation",
+        "text": "Let’s hike the coastal trail this Saturday. Meet at the station at 8, and bring water and sunscreen.",
+        "detectedLanguage": "en",
+        "durationMs": 6300,
+        "wordCount": 19
+      }
+    ]
+  },
+  "zh-Hans": {
+    "app": "zh-CN",
+    "contact": { "name": "林晓", "monogram": "林" },
+    "shots": [
+      { "file": "01-slogan.png", "scene": "slogan", "title": "按下说话\n不必打字" },
+      {
+        "file": "02-speed.png",
+        "scene": "speed",
+        "title": "比打字快\n4 倍",
+        "typing": "键盘输入",
+        "voice": "Pressay 口述",
+        "typingWpm": 45,
+        "voiceWpm": 220
+      },
+      {
+        "file": "03-filler.png",
+        "scene": "filler",
+        "title": "口头禅和重复\n自动去掉",
+        "spoken": [
+          { "text": "嗯那个，", "removed": true },
+          { "text": "我们" },
+          { "text": "周五，呃，", "removed": true },
+          { "text": "周五下午开个会吧，" },
+          { "text": "就是，", "removed": true },
+          { "text": "把方案再过一遍。" }
+        ]
+      },
+      {
+        "file": "04-format.png",
+        "scene": "format",
+        "title": "随口一说\n自动排好",
+        "spoken": "周末出门要带的东西：充电宝，雨伞，还有水杯，哦不对，水杯不用了，换成防晒霜。",
+        "draft": "周末出门要带的东西：\n\n1. 充电宝\n2. 雨伞\n3. 防晒霜"
+      },
+      {
+        "file": "05-write.png",
+        "scene": "write",
+        "title": "说出要求\n帮你写好",
+        "instruction": "帮我写一条消息，告诉同事我明天晚到十分钟",
+        "draft": "我明天会晚到十分钟左右，你们先开始，不用等我。"
+      },
+      {
+        "file": "06-translate.png",
+        "scene": "translate",
+        "title": "按住上滑\n开口就翻译",
+        "spoken": "明天的会能改到下午三点吗？我会提前把更新的幻灯片发你。",
+        "languages": ["ja", "en-US", "ko"],
+        "target": 1,
+        "draft": "Could we move tomorrow’s meeting to 3 p.m.? I’ll send the updated slides before then."
+      },
+      {
+        "file": "07-any-app.png",
+        "scene": "anyApp",
+        "title": "在任何 App 里\n开口就写",
+        "places": ["消息", "邮件", "文档", "搜索", "AI 提问"],
+        "draft": "周五前把报销单交给财务"
+      },
+      {
+        "file": "08-privacy.png",
+        "scene": "privacy",
+        "title": "隐私优先\n数据属于你",
+        "banner": "语音不经过 Pressay 服务器"
+      }
+    ],
+    "messageDraft": "刚和客户开完会，整体很顺利。他们同意把上线时间提前到下个月十五号，但希望先看到完整的测试报告。我今晚整理一版发到群里。",
+    "history": [
+      {
+        "mode": "dictation",
+        "text": "大家好，发布会的演示稿已经准备好了。我把价格页挪到了最后，周一讨论的客户反馈也加进去了，麻烦下班前帮忙看一下。",
+        "detectedLanguage": "zh",
+        "durationMs": 9600,
+        "wordCount": 52
+      },
+      {
+        "mode": "command",
+        "text": "感谢你这么快回复，我今晚就看合同，明早第一时间把意见发给你。",
+        "detectedLanguage": "zh",
+        "durationMs": 4400,
+        "wordCount": 29,
+        "command": {
+          "original": "Thanks for the quick turnaround! I’ll review the contract tonight.",
+          "instruction": "翻译成中文"
+        }
+      },
+      {
+        "mode": "dictation",
+        "text": "提醒我明天上午十点给房东打电话，问一下续租合同的事。",
+        "detectedLanguage": "zh",
+        "durationMs": 4800,
+        "wordCount": 25
+      },
+      {
+        "mode": "dictation",
+        "text": "这周六我们去爬香山吧，早上八点在地铁站集合，记得带水和防晒。",
+        "detectedLanguage": "zh",
+        "durationMs": 5700,
+        "wordCount": 28
+      },
+      {
+        "mode": "dictation",
+        "text": "会议纪要：一、下周三前完成新版首页；二、客服话术统一更新；三、月底复盘用户反馈。",
+        "detectedLanguage": "zh",
+        "durationMs": 8200,
+        "wordCount": 37
+      }
+    ]
+  },
+  "zh-Hant": {
+    "app": "zh-TW",
+    "contact": { "name": "林曉", "monogram": "林" },
+    "shots": [
+      { "file": "01-slogan.png", "scene": "slogan", "title": "按下說話\n不必打字" },
+      {
+        "file": "02-speed.png",
+        "scene": "speed",
+        "title": "比打字快\n4 倍",
+        "typing": "鍵盤輸入",
+        "voice": "Pressay 口述",
+        "typingWpm": 45,
+        "voiceWpm": 220
+      },
+      {
+        "file": "03-filler.png",
+        "scene": "filler",
+        "title": "口頭禪和重複\n自動去掉",
+        "spoken": [
+          { "text": "嗯那個，", "removed": true },
+          { "text": "我們" },
+          { "text": "週五，呃，", "removed": true },
+          { "text": "週五下午開個會吧，" },
+          { "text": "就是，", "removed": true },
+          { "text": "把方案再過一遍。" }
+        ]
+      },
+      {
+        "file": "04-format.png",
+        "scene": "format",
+        "title": "隨口一說\n自動排好",
+        "spoken": "週末出門要帶的東西：行動電源，雨傘，還有水杯，喔不對，水杯不用了，換成防曬乳。",
+        "draft": "週末出門要帶的東西：\n\n1. 行動電源\n2. 雨傘\n3. 防曬乳"
+      },
+      {
+        "file": "05-write.png",
+        "scene": "write",
+        "title": "說出要求\n幫你寫好",
+        "instruction": "幫我寫一則訊息，告訴同事我明天晚到十分鐘",
+        "draft": "我明天會晚到十分鐘左右，你們先開始，不用等我。"
+      },
+      {
+        "file": "06-translate.png",
+        "scene": "translate",
+        "title": "按住上滑\n開口就翻譯",
+        "spoken": "明天的會議能改到下午三點嗎？我會提前把更新的簡報寄給你。",
+        "languages": ["ja", "en-US", "ko"],
+        "target": 1,
+        "draft": "Could we move tomorrow’s meeting to 3 p.m.? I’ll send the updated slides before then."
+      },
+      {
+        "file": "07-any-app.png",
+        "scene": "anyApp",
+        "title": "在任何 App 裡\n開口就寫",
+        "places": ["訊息", "郵件", "文件", "搜尋", "AI 提問"],
+        "draft": "週五前把報帳單交給財務"
+      },
+      {
+        "file": "08-privacy.png",
+        "scene": "privacy",
+        "title": "隱私優先\n資料屬於你",
+        "banner": "語音不經過 Pressay 伺服器"
+      }
+    ],
+    "messageDraft": "剛和客戶開完會，整體很順利。他們同意把上線時間提前到下個月十五號，但希望先看到完整的測試報告。我今晚整理一版發到群組。",
+    "history": [
+      {
+        "mode": "dictation",
+        "text": "大家好，發表會的簡報已經準備好了。我把價格頁移到最後，週一討論的客戶回饋也加進去了，麻煩下班前幫忙看一下。",
+        "detectedLanguage": "zh",
+        "durationMs": 9600,
+        "wordCount": 52
+      },
+      {
+        "mode": "command",
+        "text": "謝謝你這麼快回覆，我今晚就看合約，明天一早把意見寄給你。",
+        "detectedLanguage": "zh",
+        "durationMs": 4400,
+        "wordCount": 27,
+        "command": {
+          "original": "Thanks for the quick turnaround! I’ll review the contract tonight.",
+          "instruction": "翻譯成中文"
+        }
+      },
+      {
+        "mode": "dictation",
+        "text": "提醒我明天早上十點打電話給房東，問一下續約的事。",
+        "detectedLanguage": "zh",
+        "durationMs": 4800,
+        "wordCount": 23
+      },
+      {
+        "mode": "dictation",
+        "text": "這週六我們去爬陽明山吧，早上八點在捷運站集合，記得帶水和防曬。",
+        "detectedLanguage": "zh",
+        "durationMs": 5700,
+        "wordCount": 29
+      },
+      {
+        "mode": "dictation",
+        "text": "會議紀錄：一、下週三前完成新版首頁；二、客服話術統一更新；三、月底檢討使用者回饋。",
+        "detectedLanguage": "zh",
+        "durationMs": 8200,
+        "wordCount": 38
+      }
+    ]
+  }
+}

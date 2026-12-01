@@ -1,0 +1,2 @@
+"CFBundleDisplayName" = "Pressay";
+"NSMicrophoneUsageDescription" = "Pressay 仅在你主动发起语音输入时使用麦克风；空闲时不读取、保存、转写或发送音频。";

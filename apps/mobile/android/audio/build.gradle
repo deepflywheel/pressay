@@ -1,0 +1,35 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+def codecBuild = new File(rootProject.ext.mobileAndroidArtifacts.parentFile, 'recording-codec')
+android {
+ namespace 'com.deepflywheel.pressay.audio'
+ compileSdk rootProject.ext.compileSdkVersion
+ ndkVersion rootProject.ext.ndkVersion
+ defaultConfig {
+  minSdkVersion rootProject.ext.minSdkVersion
+  externalNativeBuild { cmake { arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
+   "-DFETCHCONTENT_SOURCE_DIR_OPUS=${codecBuild}/vendor/opus-1.6.1",
+   "-DFETCHCONTENT_SOURCE_DIR_OPUSENC=${codecBuild}/vendor/libopusenc-0.3",
+   "-DFETCHCONTENT_SOURCE_DIR_OGG=${codecBuild}/vendor/libogg-1.3.6",
+   "-DFETCHCONTENT_SOURCE_DIR_OPUSFILE=${codecBuild}/vendor/opusfile-0.12" } }
+ }
+ externalNativeBuild {
+  cmake {
+   path '../../audio/codec/CMakeLists.txt'
+   version '3.22.1'
+   buildStagingDirectory new File(rootProject.ext.mobileAndroidArtifacts, 'cmake/audio')
+  }
+ }
+ sourceSets { main { assets.srcDirs += file("${codecBuild}/licenses") } }
+ buildTypes { productionQa { initWith release } }
+}
+
+def prepareCodec = tasks.register('prepareRecordingCodec', Exec) {
+ workingDir file("${rootDir}/..")
+ commandLine System.getenv('NODE_BINARY') ?: 'node', 'scripts/prepare-recording-codec.mjs'
+}
+tasks.named('preBuild') { dependsOn prepareCodec }
+tasks.configureEach { task ->
+ if (task.name.startsWith('configureCMake') || task.name.startsWith('buildCMake')) task.dependsOn prepareCodec
+}

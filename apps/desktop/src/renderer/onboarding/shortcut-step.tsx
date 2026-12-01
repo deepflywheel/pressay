@@ -1,0 +1,163 @@
+import { useEffect, useState, type ReactNode } from 'react';
+
+import { Button } from '@heroui/react';
+import { shortcutBindingMatchesPressed, type ShortcutBinding } from '../../shared/shortcuts.js';
+
+import type { DesktopSettingsView } from '../../shared/ipc-contract.js';
+
+import { bridge } from '../shared/bridge.js';
+import { ShortcutKeys } from '../shared/shortcut-keys.js';
+import { OnboardingArtwork, OnboardingContent } from '../shared/onboarding-shell.js';
+import { ShortcutRecorder } from '../shared/shortcut-recorder.js';
+import { useDesktopLocalization } from '../shared/i18n.js';
+
+import { KeyboardMap, keyboardMapShows, ShortcutKeyDisplay } from './keyboard-map.js';
+import {
+  ActionRow,
+  BackButton,
+  ShortcutInstruction,
+  StepDescription,
+  StepTitle,
+} from './layout.js';
+import type { OnboardingStep } from './steps.js';
+
+const EMPTY_BINDING: ShortcutBinding = [];
+
+/** Three-mode shared real key confirmation; only observe key input, no recording initiated. */
+interface ShortcutStepProps {
+  step: OnboardingStep;
+  settings: DesktopSettingsView;
+  platform: string;
+  onBack: () => void;
+  onNext: () => void;
+}
+export function ShortcutStep(props: ShortcutStepProps): ReactNode {
+  const field =
+    props.step.mode === 'translation'
+      ? 'translationShortcut'
+      : props.step.mode === 'command'
+        ? 'commandShortcut'
+        : 'voiceShortcut';
+  return <ShortcutConfirmation key={JSON.stringify(props.settings.device[field])} {...props} />;
+}
+function ShortcutConfirmation({
+  step,
+  settings,
+  platform,
+  onBack,
+  onNext,
+}: ShortcutStepProps): ReactNode {
+  const { t } = useDesktopLocalization();
+  const field =
+    step.mode === 'translation'
+      ? 'translationShortcut'
+      : step.mode === 'command'
+        ? 'commandShortcut'
+        : 'voiceShortcut';
+  const binding = settings.device[field] ?? EMPTY_BINDING;
+  const signature = JSON.stringify(binding);
+  const [pressed, setPressed] = useState<string[]>([]);
+  const [everPressed, setEverPressed] = useState(false);
+  const [matchedBinding, setMatchedBinding] = useState<string | null>(null);
+  const matchedOnce = matchedBinding === signature && binding.length > 0;
+  const [recorderOpen, setRecorderOpen] = useState(false);
+
+  useEffect(() => {
+    const api = bridge();
+    api.onboarding.setShortcutDemoActive(true);
+    return () => api.onboarding.setShortcutDemoActive(false);
+  }, []);
+
+  useEffect(() => {
+    // When the recording mode is enabled, it takes over the button flow. Let's move aside for now to avoid monitoring the same events in two places simultaneously.
+    if (recorderOpen) return;
+    return bridge().keyboard.onKeysChanged((keys) => {
+      if (!document.hasFocus()) {
+        setPressed([]);
+        return;
+      }
+      setPressed(keys);
+      if (keys.length > 0) setEverPressed(true);
+      if (binding.length > 0 && shortcutBindingMatchesPressed(binding, keys)) {
+        setMatchedBinding(signature);
+      }
+    });
+  }, [binding, recorderOpen, signature]);
+
+  const active = binding.length > 0 && shortcutBindingMatchesPressed(binding, pressed);
+
+  return (
+    <div className="onboarding-split">
+      <OnboardingContent
+        back={<BackButton onClick={onBack} />}
+        footer={
+          <ActionRow
+            beside={
+              <Button variant="tertiary" onPress={() => setRecorderOpen(true)}>
+                {t('onboarding.shortcut_answer_no')}
+              </Button>
+            }
+            right={
+              // Yes must be true: If no real key press has been received for this binding, then no response can be given.
+              <Button isDisabled={!matchedOnce} onPress={onNext}>
+                {t('onboarding.answer_yes')}
+              </Button>
+            }
+          />
+        }
+      >
+        <StepTitle accessory={<ShortcutKeys binding={binding} active={active} />}>
+          {t(step.title)}
+        </StepTitle>
+        <StepDescription>{step.description ? t(step.description) : undefined}</StepDescription>
+        {/* Recommended key to start on a new line per platform: macOS uses Fn, Windows uses Right Alt; copywriting follows Typeless format. */}
+        <p
+          data-testid="onboarding-shortcut-recommendation"
+          className="mt-1 text-base leading-[1.7] text-muted"
+        >
+          {field === 'voiceShortcut'
+            ? t(
+                platform === 'win32'
+                  ? 'onboarding.shortcut_recommend_windows'
+                  : 'onboarding.shortcut_recommend_mac',
+              )
+            : binding.length === 0
+              ? t('modes.disabled')
+              : null}
+        </p>
+        <p role="status" className="mt-10 text-base font-medium leading-[1.7] text-foreground">
+          {matchedOnce ? (
+            t('onboarding.shortcut_received')
+          ) : (
+            <ShortcutInstruction
+              message={t(
+                everPressed ? 'onboarding.shortcut_wrong_key' : 'onboarding.shortcut_prompt',
+              )}
+              binding={binding}
+            />
+          )}
+        </p>
+      </OnboardingContent>
+
+      <OnboardingArtwork>
+        {keyboardMapShows(binding, platform) ? (
+          <KeyboardMap binding={binding} pressedKeys={pressed} platform={platform} />
+        ) : (
+          <ShortcutKeyDisplay binding={binding} pressedKeys={pressed} />
+        )}
+      </OnboardingArtwork>
+
+      <ShortcutRecorder
+        field={field}
+        open={recorderOpen}
+        onClose={() => setRecorderOpen(false)}
+        onCapture={async (captured) => {
+          await bridge().settings.update({ device: { [field]: captured } });
+          setMatchedBinding(null);
+          setEverPressed(false);
+          setPressed([]);
+        }}
+      />
+    </div>
+  );
+}

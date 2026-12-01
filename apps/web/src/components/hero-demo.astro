@@ -1,0 +1,63 @@
+---
+import { HOME_CLAIMS, HOME_DEMO } from '../content/home';
+import { pick } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+import VoiceDemo from './voice-demo.astro';
+import SceneBackdrop from './scene-backdrop.astro';
+import TextField from './text-field.astro';
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const t = (value: Parameters<typeof pick<string>>[1]) => pick(locale, value);
+---
+
+<div class="speed-demo" data-speed-demo data-playing="false">
+  <div class="speed-panels">
+    <article class="speed-panel typing-panel">
+      <SceneBackdrop />
+      <div class="speed-heading">
+        <div class="speed-stat">
+          <h2>{t(HOME_DEMO.typing)}</h2>
+          <p class="speed-metric">
+            <strong data-speed-rate>{HOME_CLAIMS.typingWpm}</strong
+            ><abbr title={t(HOME_DEMO.wordsPerMinute)}>wpm</abbr>
+          </p>
+        </div>
+      </div>
+      <TextField locale={locale}
+        ><p class="text-field-measure" aria-hidden="true">{t(HOME_DEMO.typingText)}</p>
+        <p data-type-text>{t(HOME_DEMO.typingText)}</p></TextField
+      >
+      <div class="typing-keyboard" aria-hidden="true">
+        {['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((row) => <div>
+          {[...row].map((key) => <span data-typing-key={key}>{key}</span>)}
+        </div>)}
+        <div><span class="space-key" data-typing-key=" "></span></div>
+      </div>
+    </article>
+    <article class="speed-panel voice-panel">
+      <SceneBackdrop />
+      <div class="speed-heading">
+        <div class="speed-stat">
+          <h2>{t(HOME_DEMO.voice)}</h2>
+          <p class="speed-metric">
+            <strong data-speed-rate>{HOME_CLAIMS.voiceWpm}</strong
+            ><abbr title={t(HOME_DEMO.wordsPerMinute)}>wpm</abbr>
+          </p>
+        </div>
+        <div class="speed-savings" data-time-saved>
+          <p class="speed-savings-label">{t(HOME_DEMO.save)}</p>
+          <p class="speed-savings-value">
+            <strong>{t(HOME_CLAIMS.savedTime)}</strong><span>{t(HOME_DEMO.perWeek)}</span>
+          </p>
+        </div>
+      </div>
+      <VoiceDemo locale={locale} text={t(HOME_DEMO.voiceText)} />
+    </article>
+  </div>
+</div>
+<script>
+  import { mountSpeedDemo } from '../lib/home-demo';
+  document.querySelectorAll<HTMLElement>('[data-speed-demo]').forEach(mountSpeedDemo);
+</script>

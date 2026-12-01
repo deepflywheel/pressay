@@ -1,0 +1,11 @@
+{
+  "client": "android-ime",
+  "channel": "/ws/speech/runs/:runId",
+  "direction": "upstream",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:134-139",
+  "note": "Android JVM 回放生产序列化函数生成的分段协议样本。",
+  "message": {
+    "type": "stop",
+    "completion": "finalized"
+  }
+}

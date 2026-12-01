@@ -1,0 +1,27 @@
+{
+  "owner": "packages/contracts/src/common/auth-session.ts · normalizeDisplayLocaleOrDefault",
+  "why": "系统语言归一化在契约、Swift、Kotlin 里各写一份。三份漂移的后果不是抽象的：同一台设备上主 App 与键盘会给出不同的界面语言，而用户看到的是同一个 Pressay。这份 fixture 住在产品根而不是某一端里，因为它不属于任何一端：契约、Swift 与 Kotlin 三方的单测跑同一批取值，任一侧改动而另一侧没跟上就直接红。",
+  "cases": [
+    {"input": "en-US", "expected": "en-US"},
+    {"input": "en", "expected": "en-US"},
+    {"input": "en-GB", "expected": "en-US"},
+    {"input": "ja", "expected": "en-US"},
+    {"input": "fr-FR", "expected": "en-US"},
+    {"input": "english", "expected": "en-US"},
+    {"input": "", "expected": "en-US"},
+    {"input": "zha", "expected": "en-US"},
+    {"input": "zh-CN", "expected": "zh-CN"},
+    {"input": "zh", "expected": "zh-CN"},
+    {"input": "zh-SG", "expected": "zh-CN"},
+    {"input": "zh-Hans", "expected": "zh-CN"},
+    {"input": "zh-Hans-HK", "expected": "zh-CN"},
+    {"input": "yue", "expected": "zh-CN"},
+    {"input": "zh-TW", "expected": "zh-TW"},
+    {"input": "zh_TW", "expected": "zh-TW"},
+    {"input": "zh-HK", "expected": "zh-TW"},
+    {"input": "zh-MO", "expected": "zh-TW"},
+    {"input": "zh-Hant", "expected": "zh-TW"},
+    {"input": "zh-Hant-HK", "expected": "zh-TW"},
+    {"input": "yue-Hant-HK", "expected": "zh-TW"}
+  ]
+}

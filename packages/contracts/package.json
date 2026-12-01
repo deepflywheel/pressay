@@ -1,0 +1,63 @@
+{
+  "name": "@pressay/contracts",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "languages:generate": "node scripts/generate-language-catalog.mjs",
+    "run-phase:generate": "node scripts/generate-run-phase.mjs",
+    "build": "pnpm run build:library",
+    "typecheck": "node ../../scripts/toolchain/scripts/typecheck.mjs",
+    "test": "vitest --run --silent=passed-only --reporter=dot",
+    "test:coverage": "vitest --run --coverage --silent=passed-only --reporter=dot",
+    "lint": "pnpm -C ../.. exec eslint --cache --cache-location packages/contracts/.eslintcache packages/contracts",
+    "clean": "node ../../scripts/toolchain/scripts/library-output.mjs clean",
+    "verify": "pnpm run verify:checks && pnpm run build",
+    "verify:checks": "pnpm run lint && pnpm run typecheck && pnpm run test:coverage",
+    "prebuild:source": "node ../../scripts/toolchain/scripts/library-output.mjs prepare-source",
+    "build:source": "tsc -p tsconfig.json",
+    "build:library": "node ../../scripts/toolchain/scripts/library-build.mjs",
+    "build:prepare": "node scripts/generate-run-phase.mjs",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@deepflywheel/speech": "file:../../packages/speech/releases/0.7.0/package.tgz",
+    "semver": "^7.8.5",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@types/semver": "^7.7.1",
+    "@vitest/coverage-v8": "4.1.12",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0"
+  },
+  "dfLibraryBuild": {
+    "outputDirectory": "../../artifacts/shared/packages/contracts",
+    "outputs": [
+      "dist"
+    ],
+    "environment": [],
+    "cache": true,
+    "inputs": [
+      "scripts/generate-run-phase.mjs"
+    ]
+  },
+  "dfTypecheck": {
+    "projects": [
+      "tsconfig.json"
+    ],
+    "environment": []
+  }
+}

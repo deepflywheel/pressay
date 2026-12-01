@@ -1,0 +1,52 @@
+{
+  "name": "@deepflywheel/ports",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/cjs/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js",
+      "default": "./dist/esm/index.js"
+    },
+    "./canonical": {
+      "types": "./dist/cjs/canonical.d.ts",
+      "import": "./dist/esm/canonical.js",
+      "require": "./dist/cjs/canonical.js",
+      "default": "./dist/esm/canonical.js"
+    }
+  },
+  "scripts": {
+    "build": "pnpm run build:library",
+    "typecheck": "pnpm run typecheck:source",
+    "test": "pnpm run test:source",
+    "verify": "pnpm run build:library && pnpm run verify:prepared",
+    "clean": "rm -rf dist",
+    "build:library": "node ../../scripts/library-build.mjs",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit",
+    "test:source": "vitest --run --silent=passed-only --reporter=dot",
+    "verify:prepared": "pnpm run typecheck:source && pnpm run test:source",
+    "build:source": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json && tsc -p tsconfig.esm.json && node ../../scripts/write-esm-package.mjs dist/cjs commonjs && node ../../scripts/write-esm-package.mjs dist/esm module",
+    "release": "node ../../scripts/package-release/cli.mjs publish"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "dfLibraryBuild": {
+    "outputs": [
+      "dist"
+    ],
+    "environment": []
+  },
+  "files": [
+    "dist"
+  ]
+}

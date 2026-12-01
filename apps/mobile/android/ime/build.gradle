@@ -1,0 +1,76 @@
+apply plugin: "com.android.library"
+apply plugin: "org.jetbrains.kotlin.android"
+
+/**
+ * Input Method Engine: The Android shell of the librime session core.
+ *
+ * As an independent library module, it comes with CMake: The RN Gradle plugin will handle the externalNativeBuild of the app module.
+ * Build the default appmodules; you can only choose one of them when put together.
+ * The static library and solution compilation artifacts of librime are generated idempotently by scripts under mobile/scripts during the build process and are not added to Git.
+ */
+def mobileRoot = file("${rootDir}/..")
+def librimeAndroid = file("${mobileRoot}/../../artifacts/mobile/librime/android")
+def rimeAssets = layout.buildDirectory.dir("generated/rime-assets")
+def nodeBinary = System.getenv("NODE_BINARY") ?: "node"
+def architectures = (findProperty("reactNativeArchitectures") ?: "arm64-v8a").split(",").collect { it.trim() }
+
+android {
+    buildFeatures { prefab true }
+    namespace "com.deepflywheel.pressay.ime"
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    defaultConfig {
+        minSdkVersion rootProject.ext.minSdkVersion
+        ndk { abiFilters(*architectures) }
+        externalNativeBuild {
+            cmake {
+                // The same libc++ as React Native, aligned by 16 KB pages (consistent with RN plugins' settings for appmodules).
+                arguments "-DANDROID_STL=c++_shared",
+                    "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                    "-DPRESSAY_LIBRIME_DIR=${librimeAndroid}",
+                    "-DPRESSAY_IME_CPP_DIR=${mobileRoot}/ime/cpp"
+            }
+        }
+    }
+    buildTypes {
+        productionQa { initWith release }
+    }
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            buildStagingDirectory new File(rootProject.ext.mobileAndroidArtifacts, 'cmake/ime')
+            version "3.22.1"
+        }
+    }
+    sourceSets {
+        main { assets.srcDirs += rimeAssets }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+
+// Uses the same OpenSSL static component as react-native-quick-crypto.
+dependencies { implementation 'io.github.ronickg:openssl-static:3.6.2-3' }
+
+def buildLibrime = tasks.register("buildLibrime", Exec) {
+    workingDir mobileRoot
+    commandLine nodeBinary, "scripts/build-librime.mjs", "android"
+}
+
+def buildRimeSchema = tasks.register("buildRimeSchema", Exec) {
+    workingDir mobileRoot
+    outputs.dir(rimeAssets)
+    outputs.upToDateWhen { false }
+    commandLine nodeBinary, "scripts/build-rime-schema.mjs", "--copy-to", rimeAssets.get().dir("rime").asFile.absolutePath
+}
+
+tasks.named("preBuild") { dependsOn(buildLibrime, buildRimeSchema) }
+tasks.configureEach { task ->
+    if (task.name.startsWith("configureCMake") || task.name.startsWith("buildCMake")) task.dependsOn(buildLibrime)
+    if (task.name.startsWith("merge") && task.name.endsWith("Assets")) task.dependsOn(buildRimeSchema)
+}

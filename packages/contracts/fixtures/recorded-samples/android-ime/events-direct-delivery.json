@@ -1,0 +1,14 @@
+{
+  "client": "android-ime",
+  "endpoint": "POST /v1/events",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:12-22",
+  "note": "Android IME 上报带模式的 run 终态；eventId 等于 run UUID，不采集时长。",
+  "body": {
+    "eventId": "7d2f4b8a-1c3e-4a5f-9b6d-0e1f2a3b4c5d",
+    "name": "run_editable_inserted",
+    "mode": "dictation",
+    "platform": "android",
+    "clientVersion": "0.6.0",
+    "serverRunId": null
+  }
+}

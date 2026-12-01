@@ -1,0 +1,14 @@
+{
+  "client": "android-ime",
+  "endpoint": "POST /v1/speech/runs",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:32-49",
+  "note": "上一 run 失败后的冷却提示分支：avoidProviderId 只在它属于 supportedProviderIds 时放入。",
+  "body": {
+    "requestId": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+    "avoidProviderId": "soniox",
+    "supportedProviderIds": [
+      "soniox",
+      "bailian"
+    ]
+  }
+}

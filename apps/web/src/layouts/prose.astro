@@ -1,0 +1,56 @@
+---
+import { Typography } from '@heroui/react';
+
+import { localeTag, type SiteLocale } from '../lib/site-locale';
+
+import Base from './base.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  heading: string;
+  /** ISO date independent of language; the three-language setting has only one value, and the presentation format is determined by the locale. */
+  updated?: string;
+  locale?: SiteLocale;
+}
+
+const { title, description, heading, updated, locale } = Astro.props;
+const updatedLabel = locale === 'en-US' ? 'Last updated' : '最近更新';
+/*
+ * Date stored in ISO format, presentation handled by the platform.
+ *
+ * Previously, for each language, a separate date string was manually entered: the Simplified Chinese version used “`2026-08-11`”, while the Traditional Chinese version used “August 6, 2026”.
+ * The English page is written as `August 6, 2026`—there are three independent values in three places. Therefore, the same privacy policy is displayed on the simplified version on August 11th.
+ * On August 6th, nothing was found to indicate any inconsistencies.
+ * Please interpret in UTC to avoid the date being shifted by one day due to the build machine's time zone.
+ */
+const updatedText = updated
+  ? new Intl.DateTimeFormat(localeTag(locale ?? 'zh-CN'), {
+      dateStyle: 'long',
+      timeZone: 'UTC',
+    }).format(new Date(`${updated}T00:00:00Z`))
+  : undefined;
+---
+
+<Base title={title} description={description} locale={locale}>
+  <article class="px-5 pt-16 pb-20 md:pt-20">
+    <header class="mx-auto max-w-[960px] text-center">
+      <h1 class="page-title">
+        {heading}
+      </h1>
+      {updatedText && <p class="mt-3 text-sm text-foreground">{updatedLabel}: {updatedText}</p>}
+    </header>
+
+    <!--
+      The text layout is concentrated here. The legal and help pages only contain content, without separate styling.
+      The text uses the default font sizes of HeroUI Typography.Prose: 30 for h2, 24 for h3, 16 for body text. The background color for body text and the color for links and underlines are also used.
+      Only paragraph spacing and the minimum CJK line height are provided here.
+    -->
+    <Typography.Prose
+      className="mx-auto mt-12 max-w-[768px] [&_h2]:mt-12 [&_h2]:mb-4 [&_h3]:mt-8 [&_h3]:mb-3
+        [&_li]:leading-[1.7] [&_ol]:mt-4 [&_p]:mt-4 [&_p]:leading-[1.7] [&_ul]:mt-4"
+    >
+      <slot />
+    </Typography.Prose>
+  </article>
+</Base>

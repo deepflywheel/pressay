@@ -1,0 +1,75 @@
+{
+  "name": "@deepflywheel/speech",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client-entry.d.ts",
+      "import": "./dist/client-entry.js",
+      "default": "./dist/client-entry.js"
+    },
+    "./client-node": {
+      "types": "./dist/client-node-entry.d.ts",
+      "node": {
+        "import": "./dist/client-node-entry.js",
+        "default": "./dist/client-node-entry.js"
+      }
+    },
+    "./file-client-node": {
+      "types": "./dist/file-client-node-entry.d.ts",
+      "node": {
+        "import": "./dist/file-client-node-entry.js",
+        "default": "./dist/file-client-node-entry.js"
+      }
+    },
+    "./file-server": {
+      "types": "./dist/file-server-entry.d.ts",
+      "node": {
+        "import": "./dist/file-server-entry.js",
+        "default": "./dist/file-server-entry.js"
+      }
+    },
+    "./provider-conformance.json": "./fixtures/provider-conformance.json"
+  },
+  "scripts": {
+    "build": "pnpm run build:library",
+    "typecheck": "node tools/tasks.mjs typecheck:source",
+    "test": "vitest --run --silent=passed-only --reporter=dot",
+    "verify": "pnpm run typecheck && pnpm run test && pnpm run build",
+    "clean": "rm -rf dist",
+    "build:source": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
+    "build:library": "node tools/tasks.mjs build:source",
+    "release": "node tools/release/cli.mjs publish",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit",
+    "release:version": "node tools/release/cli.mjs version"
+  },
+  "dependencies": {
+    "codec-parser": "2.5.0",
+    "ws": "^8.21.0",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/ws": "^8.18.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0",
+    "turbo": "2.10.8",
+    "semver": "7.8.5"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "files": [
+    "dist",
+    "fixtures/provider-conformance.json"
+  ],
+  "packageManager": "pnpm@11.7.0+sha512.19cc852c120c7125760f2443ee6be0ca5b40f9f50598de1a09a1f177503e010e57c23c77646e01e761de59bf874fb22a3398c33ab9691fc13eb946b6f0f4d620"
+}

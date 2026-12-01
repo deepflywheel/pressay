@@ -1,0 +1,20 @@
+---
+import { DOWNLOAD_CTA } from '../content/download';
+import { pick } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+
+/** Static pages retain generic download copy; base layout updates according to system requirements, and links always lead to the same language download page. */
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+---
+
+<span
+  data-download-label
+  data-macos-label={pick(locale, DOWNLOAD_CTA.mac)}
+  data-windows-label={pick(locale, DOWNLOAD_CTA.windows)}
+  data-android-label={pick(locale, DOWNLOAD_CTA.android)}
+  data-ios-label={pick(locale, DOWNLOAD_CTA.ios)}
+  >{pick(locale, DOWNLOAD_CTA.generic)}</span
+>

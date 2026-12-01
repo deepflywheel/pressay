@@ -1,0 +1,30 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "types": ["node", "vitest/globals"]
+  },
+  "include": [
+    "src/**/*.ts",
+    "tests/**/*.ts",
+    "scripts/prod-smoke.mts",
+    "scripts/billing-sandbox.mts",
+    "scripts/billing-product-probe.mts",
+    "scripts/billing-checkout-probe.mts",
+    "scripts/billing-device-observe.mts",
+    "scripts/billing-negative-probe.mts",
+    "scripts/billing-portal-probe.mts",
+    "scripts/billing-remaining-probe.mts",
+    "scripts/billing-operations.mts",
+    "scripts/provider-direct-probe.mts",
+    "scripts/bailian-us-probe.mts",
+    "scripts/speech-files-probe.mts",
+    "scripts/dictation-long-probe.mts",
+    "scripts/dictation-flow-sim.mts",
+    "scripts/prompt-test/**/*.mts",
+    "scripts/prompt-test/**/*.test.ts",
+    "scripts/full-race-benchmark.mts",
+    "scripts/asr-probe.mts"
+  ]
+}

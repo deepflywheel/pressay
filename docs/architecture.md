@@ -1,0 +1,34 @@
+# Architecture
+
+`apps/` contains the product entry points. `packages/` contains shared
+code and runtime contracts. `scripts/` contains build, verification, and
+release tooling.
+
+| Workspace                                  | Responsibility                                                                                                        |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| [Desktop](../apps/desktop)                 | Electron app with native macOS and Windows helpers for shortcuts, interaction with the active app, and text delivery. |
+| [Mobile](../apps/mobile)                   | React Native host app, iOS Keyboard Extension, and Android IME.                                                       |
+| [Server](../apps/server)                   | Fastify API for accounts, speech sessions, billing, and service integrations.                                         |
+| [Web](../apps/web)                         | Astro website, account entry points, and downloads.                                                                   |
+| [Admin](../apps/admin)                     | Operator console backed by the server API.                                                                            |
+| [Runtime contracts](../packages/contracts) | API schemas, endpoint definitions, and protocol fixtures shared by clients and server.                                |
+| [Local storage](../packages/local-storage) | Shared client-side file schemas and account SQLite migrations.                                                        |
+
+## Voice and data flow
+
+1. The desktop or mobile client handles microphone capture and opens a speech
+   session with its configured server.
+2. For supported direct transcription routes, the server issues scoped
+   authorization and the client sends audio to a speech provider. The
+   configured route determines which services receive audio.
+3. The client receives transcription results. A configured text provider can
+   process text for refinement, translation, or commands. The client
+   delivers the result to the target input and manages local history and
+   recording retention through its local storage.
+4. The server stores account, entitlement, and service records in PostgreSQL.
+   Local history schemas are documented in the
+   [account SQLite schema](../packages/local-storage/SCHEMA.md).
+
+The official desktop and store builds use the Pressay service. Development
+builds can use a local server. Deploy a server with your own database and
+provider credentials using the [deployment guide](deployment.md).

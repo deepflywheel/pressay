@@ -1,0 +1,94 @@
+---
+import Prose from '../layouts/prose.astro';
+import { pick } from '../content/locale-copy';
+import {
+  LEGAL_PAGES,
+  LEGAL_UPDATED,
+  SUPPORT_EMAIL,
+  fillLegalTokens,
+  type LegalBlock,
+  type LegalKind,
+  type LegalToken,
+} from '../content/legal';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
+
+interface Props {
+  locale: SiteLocale;
+  kind: LegalKind;
+}
+
+const { locale, kind } = Astro.props;
+const page = LEGAL_PAGES[kind];
+
+/**
+ * All values that change with deployment or language are calculated here once.
+ * If fixed in the sentence, changing the price, domain name, or adding a language will cause inconsistencies in more than thirty strings.
+ * Inconsistency on the legal page means telling readers in different languages different things.
+ */
+const tokens: Record<LegalToken, string> = {
+  host: Astro.site?.hostname ?? 'pressay.ai',
+  email: SUPPORT_EMAIL,
+  dataControlsHref: localizedPath('/data-controls/', locale),
+  cookiesHref: localizedPath('/cookies/', locale),
+  privacyHref: localizedPath('/privacy/', locale),
+  refundHref: localizedPath('/refund/', locale),
+};
+
+const fill = (text: string): string => fillLegalTokens(text, tokens);
+
+/**
+ * The content modules are nested (section → optional h3 subblock → paragraph/list). The template contains three nested ternary structures that are difficult to understand.
+ * Flatten these into sibling nodes first, restoring the Simplified Chinese baseline DOM:
+ * prose.astro uses descendant selectors such as `[&_h2]` and `[&_p]`. Headings and body elements are flat siblings.
+ */
+type Node =
+  | { readonly tag: 'h2' | 'h3' | 'p'; readonly html: string; readonly id?: string }
+  | { readonly tag: 'ul'; readonly items: readonly string[] };
+
+function blockNodes(blocks: readonly LegalBlock[]): Node[] {
+  return blocks.flatMap<Node>((block) => {
+    const body = pick(locale, block.body);
+    if (block.kind === 'ul') return [{ tag: 'ul', items: body.map(fill) }];
+    return body.map((paragraph) => ({ tag: 'p', html: fill(paragraph) }));
+  });
+}
+
+const nodes: Node[] = [
+  ...pick(locale, page.intro).map<Node>((paragraph) => ({ tag: 'p', html: fill(paragraph) })),
+  ...page.sections.flatMap<Node>((section) => [
+    { tag: 'h2', id: section.id, html: pick(locale, section.heading) },
+    ...blockNodes(section.blocks),
+    ...(section.subsections ?? []).flatMap<Node>((subsection) => [
+      { tag: 'h3', id: subsection.id, html: pick(locale, subsection.heading) },
+      ...blockNodes(subsection.blocks),
+    ]),
+  ]),
+];
+---
+
+<Prose
+  title={pick(locale, page.title)}
+  description={pick(locale, page.description)}
+  heading={pick(locale, page.heading)}
+  updated={LEGAL_UPDATED[kind]}
+  locale={locale}
+>
+  {
+    /* In the copy text, only <strong> and <a> two inline tags are allowed, and all are static strings within the repository, with no external input. */
+    nodes.map((node) =>
+      node.tag === 'ul' ? (
+        <ul>
+          {node.items.map((item) => (
+            <li set:html={item} />
+          ))}
+        </ul>
+      ) : node.tag === 'h2' ? (
+        <h2 id={node.id} set:html={node.html} />
+      ) : node.tag === 'h3' ? (
+        <h3 id={node.id} set:html={node.html} />
+      ) : (
+        <p set:html={node.html} />
+      ),
+    )
+  }
+</Prose>

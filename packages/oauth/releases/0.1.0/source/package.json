@@ -1,0 +1,47 @@
+{
+  "name": "@deepflywheel/oauth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "deepflywheel-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "deepflywheel-source": "./src/client.ts",
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    }
+  },
+  "scripts": {
+    "build": "pnpm run build:library",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --silent=passed-only --reporter=dot",
+    "verify": "pnpm run typecheck && pnpm run test && pnpm run build",
+    "build:source": "tsc -p tsconfig.json",
+    "build:library": "node ../../scripts/library-build.mjs",
+    "release": "node ../../scripts/package-release/cli.mjs publish"
+  },
+  "dependencies": {
+    "jose": "6.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "dfLibraryBuild": {
+    "outputs": [
+      "dist"
+    ],
+    "environment": []
+  },
+  "files": [
+    "dist"
+  ]
+}

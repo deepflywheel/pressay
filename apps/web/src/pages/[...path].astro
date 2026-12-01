@@ -1,0 +1,21 @@
+---
+import LocaleGateway from '../components/locale-gateway.astro';
+import { UNPREFIXED_PAGE_PATHS } from '../lib/site-pages';
+
+/**
+ * Prefix-free page gateway.
+ *
+ * Links without language prefixes (such as `/privacy/`) will redirect to the same page in the visitor's language instead of causing a 404 error.
+ * The original query string and the entire anchor string are retained. The gateway itself does not carry the main text, does not include indexing or sitemap, and the three-language entry for this page is listed when the script is not available.
+ */
+export function getStaticPaths() {
+  return UNPREFIXED_PAGE_PATHS.map((path) => ({ params: { path }, props: { path: `${path}/` } }));
+}
+
+interface Props {
+  path: string;
+}
+const { path } = Astro.props;
+---
+
+<LocaleGateway path={path} />
