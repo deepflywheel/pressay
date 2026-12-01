@@ -1,0 +1,68 @@
+---
+import { Link } from '@heroui/react';
+
+import { COOKIES_LABEL } from '../content/cookies';
+import { REFUND_TITLE } from '../content/refund';
+import { FOOTER } from '../content/chrome';
+import { pick } from '../content/locale-copy';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
+
+interface Props {
+  locale?: SiteLocale;
+}
+const { locale = 'zh-CN' } = Astro.props;
+
+/**
+ * Footer: heroui.pro: One line of centered bold text with a link, followed by a line of copyright information, not listed separately, without branding.
+ * Four items ranked highest in terms of security and privacy: a tool that runs in the background, requires microphone permissions, and allows writing in the currently editable input box.
+ * What users want to know first is not what features it has, but whether it will take something away. The copywriting fact source is `content/chrome.ts`.
+ */
+const LINKS = [
+  { href: localizedPath('/privacy/', locale), label: pick(locale, FOOTER.privacy), security: true },
+  {
+    href: localizedPath('/data-controls/', locale),
+    label: pick(locale, FOOTER.controls),
+    security: true,
+  },
+  { href: localizedPath('/terms/', locale), label: pick(locale, FOOTER.terms), security: true },
+  { href: localizedPath('/cookies/', locale), label: pick(locale, COOKIES_LABEL), security: true },
+  { href: localizedPath('/refund/', locale), label: pick(locale, REFUND_TITLE), security: false },
+  {
+    href: localizedPath('/download/', locale),
+    label: pick(locale, FOOTER.download),
+    security: false,
+  },
+  {
+    href: localizedPath('/pricing/', locale),
+    label: pick(locale, FOOTER.pricing),
+    security: false,
+  },
+  { href: localizedPath('/help/', locale), label: pick(locale, FOOTER.help), security: false },
+  {
+    href: localizedPath('/updates/', locale),
+    label: pick(locale, FOOTER.updates),
+    security: false,
+  },
+  {
+    href: localizedPath('/contact/', locale),
+    label: pick(locale, FOOTER.contact),
+    security: false,
+  },
+];
+
+const year = new Date().getFullYear();
+---
+
+<!-- heroui.pro Footer Values: Top margin 80px, link spacing 12px/400 `muted`, item spacing 24px, copyright 12px `muted`. -->
+<footer class="site-footer mt-20">
+  <div class="mx-auto flex max-w-5xl flex-col items-center gap-6 px-6 py-12 text-center">
+    <ul class="flex flex-wrap justify-center gap-x-6 gap-y-3">
+      {LINKS.map((link) => <li data-footer-security={link.security ? '' : undefined}>
+        <Link href={link.href} className="text-xs font-normal text-foreground">
+          {link.label}
+        </Link>
+      </li>)}
+    </ul>
+    <p class="text-xs text-foreground">© {year} Pressay</p>
+  </div>
+</footer>

@@ -1,0 +1,52 @@
+name: Formatting
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '8.0.129'
+      - name: Install workspace formatters
+        run: |
+          npm install --global pnpm@11.7.0
+          pnpm install --filter pressay --frozen-lockfile --ignore-scripts
+      - name: Install native formatters
+        run: |
+          tools="${RUNNER_TEMP}/pressay-format"
+          mkdir -p "$tools/bin"
+
+          curl -fsSL --retry 3 https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.7/swiftformat_linux.zip -o "$tools/swiftformat.zip"
+          echo "819aea026e1c630f46b234ed84481e56d9eb3cfe7024cd51b1af55169c8e13bb  $tools/swiftformat.zip" | sha256sum --check
+          unzip -q "$tools/swiftformat.zip" -d "$tools"
+          install -m 0755 "$tools/swiftformat_linux" "$tools/bin/swiftformat"
+
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/pinterest/ktlint/ktlint-cli/1.8.0/ktlint-cli-1.8.0-all.jar -o "$tools/ktlint.jar"
+          echo "369ad2b789f95a011f807e1fcb690ccef80bd7cd014fd139e73ae82dcc0baeab  $tools/ktlint.jar" | sha256sum --check
+
+          python3 -m venv "$tools/clang"
+          "$tools/clang/bin/pip" install --only-binary=:all: clang-format==21.1.8
+
+          echo "$tools/bin" >> "$GITHUB_PATH"
+          echo "$tools/clang/bin" >> "$GITHUB_PATH"
+          echo "DF_PRESSAY_KTLINT_JAR=$tools/ktlint.jar" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - name: Check formatting
+        run: pnpm format:check

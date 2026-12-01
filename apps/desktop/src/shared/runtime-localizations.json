@@ -1,0 +1,646 @@
+{
+  "version": 2,
+  "messages": {
+    "legacy.main.updates.update-service.de049603d2": {
+      "source": "当前运行身份不检查正式版更新",
+      "en": "This build does not check for production updates",
+      "zhTW": "目前執行版本不檢查正式版更新",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.main.updates.update-service.b0b9270849": {
+      "source": "新版本",
+      "en": "new version",
+      "zhTW": "新版本",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.main.updates.update-service.4c92066b0d": {
+      "source": "应用关闭后会自动重新打开，请勿手动启动",
+      "en": "The app will reopen automatically after it closes. Do not launch it manually.",
+      "zhTW": "應用程式關閉後會自動重新打開，請勿手動啟動",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.main.updates.update-service.c03cac962a": {
+      "source": "安装未完成，请退出 Pressay 并等待它自动重新打开",
+      "en": "Installation is not complete. Quit Pressay and wait for it to reopen automatically.",
+      "zhTW": "安裝未完成，請退出 Pressay 並等待它自動重新開啟",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.main.updates.update-service.34a5364fa2": {
+      "source": "网络不通，稍后会自动重试",
+      "en": "The network is unavailable. It will automatically try again later.",
+      "zhTW": "網路不通，稍後會自動重試",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.main.updates.update-service.85b30760bb": {
+      "source": "更新包签名校验失败，请从官网重新下载",
+      "en": "The update package's signature could not be verified. Download Pressay again from the official website.",
+      "zhTW": "更新套件簽章驗證失敗，請從官網重新下載",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.main.updates.update-service.1fd89525fd": {
+      "source": "暂时查不到更新信息",
+      "en": "Update information is temporarily unavailable",
+      "zhTW": "暫時查不到更新訊息",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.main.updates.update-service.15360fde9c": {
+      "source": "检查更新失败，稍后会自动重试",
+      "en": "Could not check for updates. Pressay will try again later.",
+      "zhTW": "檢查更新失敗，稍後會自動重試",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.main.voice.voice-channel-warm-slot.dc29c0352e": {
+      "source": "登录已失效，请重新登录",
+      "en": "Your session has expired. Sign in again.",
+      "zhTW": "登入已失效，請重新登入",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.main.voice.voice-run-controller.e7813d5d61": {
+      "source": "无法开始语音输入",
+      "en": "Could not start voice input",
+      "zhTW": "無法開始語音輸入",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.main.ff93ad0e4e": {
+      "source": "首页",
+      "en": "Home",
+      "zhTW": "首頁",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.main.c3d92b20c8": {
+      "source": "账户",
+      "en": "Account",
+      "zhTW": "帳戶",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.main.7debf9cb03": {
+      "source": "设置",
+      "en": "Settings",
+      "zhTW": "設定",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.pages.dictionary.dictionary-page.9ba1dac256": {
+      "source": "今天用过",
+      "en": "Used today",
+      "zhTW": "今天用過",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.pages.dictionary.dictionary-page.3c9ac49443": {
+      "source": "昨天用过",
+      "en": "Used yesterday",
+      "zhTW": "昨天用過",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.pages.dictionary.dictionary-page.3b36786a13": {
+      "source": "很久没用了",
+      "en": "Not used in a while",
+      "zhTW": "很久沒用了",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.pages.dictionary.dictionary-page.d6678f673c": {
+      "source": "新词",
+      "en": "New word",
+      "zhTW": "新詞",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.pages.dictionary.dictionary-page.7bcf18641f": {
+      "source": "置顶",
+      "en": "Pin",
+      "zhTW": "置頂",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.pages.dictionary.dictionary-page.cfb5cd4d38": {
+      "source": "取消置顶",
+      "en": "Unpin",
+      "zhTW": "取消置頂",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.pages.history.history-page.1089ceda9d": {
+      "source": "从不",
+      "en": "Never",
+      "zhTW": "從不",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.pages.history.history-page.284b075148": {
+      "source": "24 小时",
+      "en": "24 hours",
+      "zhTW": "24 小時",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.pages.history.history-page.03f320229a": {
+      "source": "1 周",
+      "en": "1 week",
+      "zhTW": "1 週",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.pages.history.history-page.1788026c88": {
+      "source": "1 个月",
+      "en": "1 month",
+      "zhTW": "1 個月",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.pages.history.history-page.03a329e6a2": {
+      "source": "永远",
+      "en": "Forever",
+      "zhTW": "永遠",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.pages.history.history-page.3e3c8068bb": {
+      "source": "失败",
+      "en": "Failed",
+      "zhTW": "失敗",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.pages.history.history-page.960c272165": {
+      "source": "还没有记录",
+      "en": "No records yet",
+      "zhTW": "還沒有記錄",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.pages.history.history-page.6b97a80891": {
+      "source": "加载更早记录",
+      "en": "Load older records",
+      "zhTW": "載入更早記錄",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.pages.history.history-page.7f2112f600": {
+      "source": "删除这条记录？",
+      "en": "Delete this record?",
+      "zhTW": "刪除這條記錄？",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.about-pane.989d1affa0": {
+      "source": "版本",
+      "en": "Version",
+      "zhTW": "版本",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.about-pane.a6df38586d": {
+      "source": "检查更新",
+      "en": "Check for updates",
+      "zhTW": "檢查更新",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.account-pane.a5a2443c8d": {
+      "source": "免费版",
+      "en": "Free",
+      "zhTW": "免費方案",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.account-pane.d466dde40a": {
+      "source": "专业版",
+      "en": "Pro",
+      "zhTW": "Pro 方案",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.account-pane.64b2c1c54c": {
+      "source": "电子邮件",
+      "en": "Email",
+      "zhTW": "電子郵件",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.account-pane.e8041a8c93": {
+      "source": "未登录",
+      "en": "Not signed in",
+      "zhTW": "未登入",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.account-pane.444903bb98": {
+      "source": "套餐",
+      "en": "Plan",
+      "zhTW": "方案",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.account-pane.a589dc17db": {
+      "source": "危险区域",
+      "en": "Danger zone",
+      "zhTW": "危險區域",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.account-pane.9259840611": {
+      "source": "删除账户",
+      "en": "Delete account",
+      "zhTW": "刪除帳戶",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.account-pane.094774b4a7": {
+      "source": "退出登录",
+      "en": "Sign out",
+      "zhTW": "登出",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.delete-account-dialog.97d03ae1e7": {
+      "source": "永久删除账户？",
+      "en": "Permanently delete account?",
+      "zhTW": "永久刪除帳戶？",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.delete-account-dialog.90bbe71196": {
+      "source": "这会删除账户、全部会话与服务端用量记录，同时清空这台电脑上的历史和词典。此操作无法撤销。",
+      "en": "This deletes your account, all sessions, and server usage records, then clears history and your dictionary on this computer. This cannot be undone.",
+      "zhTW": "這會刪除你的帳戶、所有工作階段與伺服器用量紀錄，並清除這台電腦上的歷史紀錄和詞典。此操作無法復原。",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.delete-account-dialog.a86c629adc": {
+      "source": "账户邮箱",
+      "en": "Account email",
+      "zhTW": "帳戶電子郵件",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.delete-account-dialog.1c5b5a4bb0": {
+      "source": "六位验证码",
+      "en": "Six-digit code",
+      "zhTW": "六位驗證碼",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.delete-account-dialog.a4e6f10bf1": {
+      "source": "重新发送",
+      "en": "Resend",
+      "zhTW": "重新發送",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.delete-account-dialog.42e8edb226": {
+      "source": "发送验证码",
+      "en": "Send code",
+      "zhTW": "傳送驗證碼",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.delete-account-dialog.91647936fd": {
+      "source": "正在删除…",
+      "en": "Deleting…",
+      "zhTW": "正在刪除…",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.delete-account-dialog.a7fadbe126": {
+      "source": "永久删除",
+      "en": "Delete permanently",
+      "zhTW": "永久刪除",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.dialog.bed172efc9": {
+      "source": "关于",
+      "en": "About",
+      "zhTW": "關於",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.dialog.b871857c3b": {
+      "source": "Pressay 设置",
+      "en": "Pressay Settings",
+      "zhTW": "Pressay 設定",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.general-pane.021cf99c0d": {
+      "source": "键盘快捷键",
+      "en": "Keyboard shortcut",
+      "zhTW": "鍵盤快速鍵",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.general-pane.cd99b225a0": {
+      "source": "语言",
+      "en": "Language",
+      "zhTW": "語言",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.general-pane.d5d8edd12c": {
+      "source": "界面语言",
+      "en": "Interface language",
+      "zhTW": "介面語言",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.general-pane.2d99fca7ca": {
+      "source": "常用口述语言",
+      "en": "Dictation languages",
+      "zhTW": "常用口述語言",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.general-pane.461189f186": {
+      "source": "音频",
+      "en": "Audio",
+      "zhTW": "音訊",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.general-pane.bbefc72e6f": {
+      "source": "麦克风",
+      "en": "Microphone",
+      "zhTW": "麥克風",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.general-pane.835a86545d": {
+      "source": "交互声音",
+      "en": "Sound effects",
+      "zhTW": "互動聲音",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.general-pane.ee7a654b78": {
+      "source": "应用行为",
+      "en": "App behavior",
+      "zhTW": "App 行為",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.general-pane.bd1d89d0bd": {
+      "source": "登录时启动应用",
+      "en": "Launch at login",
+      "zhTW": "登入時啟動 App",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.general-pane.539169f549": {
+      "source": "在 Dock 中显示应用",
+      "en": "Show in Dock",
+      "zhTW": "在 Dock 中顯示 App",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.help-pane.d3a69c9a20": {
+      "source": "使用引导",
+      "en": "Setup guide",
+      "zhTW": "使用引導",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.help-pane.79cc871ca9": {
+      "source": "开始",
+      "en": "Start",
+      "zhTW": "開始",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.hub.settings.help-pane.8506f9cb91": {
+      "source": "版本说明",
+      "en": "Release Notes",
+      "zhTW": "版本說明",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.privacy-section.4334e71fe8": {
+      "source": "隐私",
+      "en": "Privacy",
+      "zhTW": "隱私",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.sign-out-dialog.e4a252c300": {
+      "source": "要退出 Pressay 吗？",
+      "en": "Sign out of Pressay?",
+      "zhTW": "要登出 Pressay 嗎？",
+      "provenance": "curated"
+    },
+    "legacy.renderer.hub.settings.sign-out-dialog.195d8d901b": {
+      "source": "你可以随时重新登录。",
+      "en": "You can sign in again at any time.",
+      "zhTW": "你可以隨時重新登入。",
+      "provenance": "curated"
+    },
+    "legacy.renderer.shared.update-dialog.df0ebfb5d3": {
+      "source": "更新已下载",
+      "en": "Update downloaded",
+      "zhTW": "更新已下載",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.f29e0ee093": {
+      "source": "立即重启以体验最新功能和改进。",
+      "en": "Restart now to get the latest features and improvements.",
+      "zhTW": "立即重新啟動以體驗最新功能和改進。",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.385c272e35": {
+      "source": "重启",
+      "en": "Restart",
+      "zhTW": "重啟",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.51592654aa": {
+      "source": "正在安装更新",
+      "en": "Installing updates",
+      "zhTW": "正在安裝更新",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.fdbc9fe95e": {
+      "source": "Pressay 即将关闭并自动重新打开。安装期间请勿手动启动应用。",
+      "en": "Pressay will close and reopen automatically. Do not launch the app manually during installation.",
+      "zhTW": "Pressay 即將關閉並自動重新開啟。安裝期間請勿手動啟動應用程式。",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.fb725db7da": {
+      "source": "有可用更新",
+      "en": "Update available",
+      "zhTW": "有可用更新",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.b70d452473": {
+      "source": "已是最新版本。",
+      "en": "You’re up to date.",
+      "zhTW": "已是最新版本。",
+      "provenance": "curated"
+    },
+    "legacy.renderer.shared.update-dialog.8d0c1ab2d0": {
+      "source": "无法检查更新",
+      "en": "Unable to check for updates",
+      "zhTW": "無法檢查更新",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.a7b979418c": {
+      "source": "检查更新失败，请稍后再试。",
+      "en": "Failed to check for updates, please try again later.",
+      "zhTW": "檢查更新失敗，請稍後再試。",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.45e580a4fb": {
+      "source": "更新 Pressay",
+      "en": "Update Pressay",
+      "zhTW": "更新 Pressay",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.onboarding.language-step.62b46f24ae": {
+      "source": "推荐",
+      "en": "Recommended",
+      "zhTW": "推薦",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.onboarding.language-step.9ca32f988d": {
+      "source": "正在保存…",
+      "en": "Saving…",
+      "zhTW": "正在儲存…",
+      "provenance": "curated"
+    },
+    "legacy.renderer.onboarding.language-step.82eb65e225": {
+      "source": "确认并继续",
+      "en": "Confirm and continue",
+      "zhTW": "確認並繼續",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.microphone-picker.c4dc12d3de": {
+      "source": "蓝牙",
+      "en": "Bluetooth",
+      "zhTW": "藍牙",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.microphone-picker.3a3a78defa": {
+      "source": "蓝牙麦克风",
+      "en": "Bluetooth microphone",
+      "zhTW": "藍牙麥克風",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.microphone-picker.e5aa52b1c8": {
+      "source": "外接麦克风",
+      "en": "External microphone",
+      "zhTW": "外接麥克風",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.microphone-picker.09ceea7644": {
+      "source": "内置",
+      "en": "Built-in",
+      "zhTW": "內建",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.microphone-picker.00ab1b8858": {
+      "source": "自动检测",
+      "en": "Automatic detection",
+      "zhTW": "自動偵測",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.microphone-picker.a85f2ef7a1": {
+      "source": "使用系统默认麦克风",
+      "en": "Use system default microphone",
+      "zhTW": "使用系統預設麥克風",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.microphone-picker.f0497da8ad": {
+      "source": "未知设备",
+      "en": "Unknown device",
+      "zhTW": "未知設備",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.microphone-picker.f29ae1137a": {
+      "source": "选中哪个就试听哪个。指示条不动，就换下一个试试。",
+      "en": "Select a microphone to test it. If the level meter doesn’t move, try another.",
+      "zhTW": "選擇麥克風即可試聽；若音量指示沒有變化，請改試另一支。",
+      "provenance": "curated"
+    },
+    "legacy.renderer.shared.microphone-picker.c445850462": {
+      "source": "没有麦克风权限",
+      "en": "No microphone permission",
+      "zhTW": "沒有麥克風權限",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.microphone-picker.8e2aab476e": {
+      "source": "到「设置 → 隐私和安全性 → 麦克风」里打开，然后回到这里。",
+      "en": "Enable it in Settings → Privacy & Security → Microphone, then return here.",
+      "zhTW": "請前往「設定 → 隱私權與安全性 → 麥克風」開啟權限，再回到這裡。",
+      "provenance": "curated"
+    },
+    "legacy.renderer.shared.microphone-picker.63c91a2da7": {
+      "source": "到「系统设置 → 隐私与安全性 → 麦克风」里打开，然后回到这里。",
+      "en": "Enable it in System Settings → Privacy & Security → Microphone, then return here.",
+      "zhTW": "請前往「系統設定 → 隱私權與安全性 → 麥克風」開啟權限，再回到這裡。",
+      "provenance": "curated"
+    },
+    "legacy.renderer.shared.microphone-picker.ab2061f529": {
+      "source": "没有检测到麦克风",
+      "en": "No microphone detected",
+      "zhTW": "沒有偵測到麥克風",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.microphone-picker.ddd12dc857": {
+      "source": "检查设备连接，或插上一个外接麦克风。",
+      "en": "Check your device connections, or plug in an external microphone.",
+      "zhTW": "檢查設備連接，或插入外接麥克風。",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.onboarding-shell.3cd6b10f76": {
+      "source": "体验一下",
+      "en": "Try it",
+      "zhTW": "體驗一下",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.onboarding-shell.6ea6be3305": {
+      "source": "首次设置进度",
+      "en": "Getting started",
+      "zhTW": "首次設定進度",
+      "provenance": "curated"
+    },
+    "legacy.renderer.shared.onboarding-shell.4dc8567462": {
+      "source": "明天下午四点开会，资料我晚点发。",
+      "en": "The meeting is tomorrow at 4 pm. I’ll send the materials later.",
+      "zhTW": "明天下午四點開會，資料我晚點傳。",
+      "provenance": "curated"
+    },
+    "legacy.renderer.shared.onboarding-shell.30fd4ed55b": {
+      "source": "示例",
+      "en": "Example",
+      "zhTW": "範例",
+      "provenance": "curated"
+    },
+    "legacy.renderer.shared.onboarding-shell.877cac2334": {
+      "source": "在任何应用里，用说的代替打字。",
+      "en": "Speak instead of typing, in any app.",
+      "zhTW": "在任何 App 裡，用說的代替打字。",
+      "provenance": "curated"
+    },
+    "legacy.renderer.shared.sign-in.24b486bcb9": {
+      "source": "已登录 Pressay",
+      "en": "Signed in to Pressay",
+      "zhTW": "已登入 Pressay",
+      "provenance": "curated"
+    },
+    "legacy.renderer.shared.sign-in.50c9845f51": {
+      "source": "继续设置",
+      "en": "Continue setup",
+      "zhTW": "繼續設定",
+      "provenance": "curated"
+    }
+  }
+}

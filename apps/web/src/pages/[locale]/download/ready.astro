@@ -1,0 +1,16 @@
+---
+import MacDownload from '../../../components/mac-download.astro';
+import { PREFIXES, SITE_LOCALES, type SiteLocale } from '../../../lib/site-locale';
+export function getStaticPaths() {
+  return SITE_LOCALES.map((locale) => ({
+    params: { locale: PREFIXES[locale] },
+    props: { locale },
+  }));
+}
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+---
+
+<MacDownload locale={locale} />

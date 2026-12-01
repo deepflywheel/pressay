@@ -1,0 +1,68 @@
+{
+  "keyKinds": [
+    "backspace",
+    "character",
+    "globe",
+    "return",
+    "shift",
+    "space",
+    "spacer",
+    "switchView"
+  ],
+  "keyLayers": [
+    "alpha",
+    "numeric",
+    "symbol"
+  ],
+  "fields": [
+    "appearance",
+    "autoShift",
+    "coach",
+    "face",
+    "height",
+    "hostGeneration",
+    "keyboards",
+    "locale",
+    "needsGlobe",
+    "notice",
+    "platform",
+    "returnKey",
+    "secureInput",
+    "selectedId",
+    "switchTutorial",
+    "translationLanguages",
+    "typing",
+    "voice",
+    "voiceHintPending"
+  ],
+  "voiceFields": [
+    "contentTone",
+    "micFilled",
+    "runActive",
+    "showMic",
+    "state",
+    "text",
+    "waving"
+  ],
+  "actions": [
+    "abortRun",
+    "advanceInputMode",
+    "commandPressIn",
+    "commandPressOut",
+    "deleteBackward",
+    "haptic",
+    "insertText",
+    "log",
+    "markSwitchTutorialSeen",
+    "noticeAction",
+    "openKeyboardSettings",
+    "performReturn",
+    "ready",
+    "selectKeyboard",
+    "setComposition",
+    "setGlobeFrame",
+    "voicePressIn",
+    "voicePressOut",
+    "voiceTranslate"
+  ]
+}

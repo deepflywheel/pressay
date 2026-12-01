@@ -1,0 +1,66 @@
+{
+  "name": "@pressay/word-count",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./native": "./native/CMakeLists.txt",
+    "./native/build": "./scripts/build-native.mjs",
+    "./android": "./android/build.gradle",
+    "./fixtures/cases.json": "./fixtures/cases.json"
+  },
+  "files": [
+    "dist",
+    "fixtures",
+    "LICENSE-Unicode.txt",
+    "LICENSE-ICU.txt",
+    "native",
+    "android",
+    "scripts/build-native.mjs",
+    "scripts/generate-native-data.mjs"
+  ],
+  "scripts": {
+    "build": "pnpm run build:library",
+    "typecheck": "node ../../scripts/toolchain/scripts/typecheck.mjs",
+    "test": "pnpm run build && vitest --run --silent=passed-only --reporter=dot",
+    "verify": "pnpm run verify:checks",
+    "verify:checks": "pnpm run typecheck && pnpm run test",
+    "clean": "node ../../scripts/toolchain/scripts/library-output.mjs clean",
+    "prebuild:source": "node ../../scripts/toolchain/scripts/library-output.mjs prepare-source",
+    "build:source": "tsc -p tsconfig.json && node scripts/build-wasm.mjs",
+    "build:library": "node ../../scripts/toolchain/scripts/library-build.mjs",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "dfLibraryBuild": {
+    "outputDirectory": "../../artifacts/shared/packages/word-count",
+    "outputs": [
+      "dist"
+    ],
+    "environment": [],
+    "cache": true,
+    "inputs": [
+      "../../scripts/development/cache/native-source-cache.mjs"
+    ]
+  },
+  "dfTypecheck": {
+    "projects": [
+      "tsconfig.json"
+    ],
+    "environment": []
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "dev": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": [
+        "PRESSAY_API_BASE_URL",
+        "VITE_PRESSAY_BILLING_WEBSITE_ORIGIN",
+        "DF_PORTS_LEASE_FILE"
+      ]
+    }
+  }
+}

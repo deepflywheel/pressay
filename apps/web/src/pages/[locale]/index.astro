@@ -1,0 +1,17 @@
+---
+import HomePage from '../../components/home-page.astro';
+import type { SiteLocale } from '../../lib/site-locale';
+import { localizedHomePaths } from '../../lib/site-pages';
+
+/** The three languages use the same component; the simplified version no longer has a separate handwritten version. */
+export function getStaticPaths() {
+  return localizedHomePaths();
+}
+
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+---
+
+<HomePage locale={locale} />

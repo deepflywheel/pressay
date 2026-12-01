@@ -1,0 +1,21 @@
+.home-page {
+  container: home / inline-size;
+  width: 100%;
+  min-height: 100%;
+  background: var(--background);
+}
+
+/* Test Case: Demonstrate the relaxation of strokes and character spacing, and raise the level when the width is sufficient. */
+.home-title {
+  font-size: 48px;
+  line-height: 56px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+@container home (min-width: 960px) {
+  .home-title {
+    font-size: 52px;
+    line-height: 60px;
+  }
+}

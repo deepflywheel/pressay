@@ -1,0 +1,82 @@
+---
+import { pick } from '../content/locale-copy';
+import { NOT_FOUND_META, NOT_FOUND_PAGE } from '../content/not-found';
+import Base from '../layouts/base.astro';
+import { LinkButton } from '../react/links';
+import {
+  LOCALE_STORAGE_KEY,
+  SITE_PREFIXES,
+  SITE_PREFIX_RUNTIME_GLOBAL,
+  SITE_PREFIX_RUNTIME_SOURCE,
+  VISITOR_PREFIX_RUNTIME_GLOBAL,
+  VISITOR_PREFIX_RUNTIME_SOURCE,
+  localizedPath,
+  type SiteLocale,
+} from '../lib/site-locale';
+
+/**
+ * 404 Layout. The source of the copywriting facts is `content/not-found.ts`.
+ *
+ * The site is a pure static build, and there is no opportunity to infer the language based on the request path during runtime.
+ * Therefore, the locale must be explicitly passed via separate 404 pages for each language prefix.
+ *
+ * `redirectUnprefixed` 404 error for the root: Unknown path without a prefix. Convert to the same path in the visitor's language before rendering.
+ * Handle 404 errors in that language; the machine path, files with extensions, and paths with prefixes remain unchanged.
+ */
+interface Props {
+  locale: SiteLocale;
+  redirectUnprefixed?: boolean;
+}
+const { locale, redirectUnprefixed = false } = Astro.props;
+---
+
+<Base
+  title={pick(locale, NOT_FOUND_META.title)}
+  description={pick(locale, NOT_FOUND_META.description)}
+  locale={locale}
+  hideFooter
+  mainClass="min-h-[calc(100vh-64px)]"
+>
+  {redirectUnprefixed && (
+    <script slot="head" is:inline set:html={SITE_PREFIX_RUNTIME_SOURCE}></script>
+  )}
+  {redirectUnprefixed && (
+    <script slot="head" is:inline set:html={VISITOR_PREFIX_RUNTIME_SOURCE}></script>
+  )}
+  {redirectUnprefixed && <script
+    slot="head"
+    is:inline
+    define:vars={{
+      storageKey: LOCALE_STORAGE_KEY,
+      prefixes: SITE_PREFIXES,
+      normalizerName: SITE_PREFIX_RUNTIME_GLOBAL,
+      visitorName: VISITOR_PREFIX_RUNTIME_GLOBAL,
+    }}
+  >
+    (() => {
+      const path = location.pathname;
+      if (prefixes.some((prefix) => path === `/${prefix}` || path.startsWith(`/${prefix}/`)))
+        return;
+      // `/keyboard/` is an iOS Universal Link (.well-known/apple-app-site-association), which is associated with an app rather than the website language page.
+      if (
+        /^\/(?:api|releases|downloads|keyboard|_astro|\.well-known)(?:\/|$)/u.test(path) ||
+        /\.[a-z0-9]+$/iu.test(path)
+      )
+        return;
+      const target = globalThis[visitorName](storageKey, prefixes, globalThis[normalizerName]);
+      location.replace(`/${target}${path}${location.search}${location.hash}`);
+    })();
+  </script>}
+  <section
+    class="section flex min-h-[calc(100vh-64px)] flex-col items-center justify-center pb-16 text-center"
+  >
+    <p class="text-[48px] leading-none font-medium tracking-[-0.015em] md:text-[72px]">404</p>
+    <h1 class="mt-6 text-xl font-semibold tracking-tight">
+      {pick(locale, NOT_FOUND_PAGE.heading)}
+    </h1>
+    <p class="mt-1 text-sm text-foreground">{pick(locale, NOT_FOUND_PAGE.body)}</p>
+    <LinkButton href={localizedPath('/', locale)} variant="primary" className="mt-6"
+      >{pick(locale, NOT_FOUND_PAGE.action)}</LinkButton
+    >
+  </section>
+</Base>

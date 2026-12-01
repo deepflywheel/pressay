@@ -1,0 +1,153 @@
+{
+  "name": "@pressay/desktop",
+  "productName": "Pressay",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Pressay Desktop — press and say, everywhere you type",
+  "main": "dist/main/index.js",
+  "homepage": "https://pressay.ai",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "locales:generate": "node scripts/localization/generate-localizations.mjs",
+    "locales:release": "node scripts/localization/check-localizations.mjs --release",
+    "dev": "pnpm run build:native && vite",
+    "dev:renderer": "vite",
+    "build:native": "node ./scripts/native-build/build-native.mjs",
+    "version:verify": "node ./scripts/verify-package-version.mjs",
+    "shoot:ui-review": "node ./scripts/ui-review/shoot-ui-review.mjs",
+    "dev:web-assets": "vite --config vite.web-assets.config.mts",
+    "build": "node ../../scripts/toolchain/scripts/app-build.mjs",
+    "build:e2e": "node ../../scripts/toolchain/scripts/app-build.mjs --variant=e2e",
+    "package:mac": "pnpm run version:verify && pnpm run locales:release && node ./scripts/mac-package/mac-package-output.mjs && node ../../scripts/distribution/transaction/clean-build.mjs '@pressay/desktop^...' && node ../../scripts/distribution/signing/unlock-signing-keychain.mjs && pnpm run build && electron-builder --config electron-builder.yml --mac",
+    "package:mac:update-smoke": "pnpm run version:verify && pnpm run locales:release && node ../../scripts/distribution/signing/unlock-signing-keychain.mjs && pnpm run clean:dist && pnpm run build:native && vite build --mode update-smoke && node ./scripts/verify-production-profile-artifact.mjs --update-smoke && node ./scripts/mac-package/package-mac-update-smoke.mjs",
+    "package:win": "pnpm run version:verify && pnpm run locales:release && node ./scripts/windows-package/package-windows.mjs",
+    "typecheck": "node ../../scripts/toolchain/scripts/typecheck.mjs",
+    "test:bundle-scope": "vite build && pnpm run bundle:scope",
+    "bundle:scope": "node ../../scripts/distribution/transaction/attestation.mjs bundle-scope --platforms macos,windows --inputs ../../artifacts/desktop/bundle-inputs",
+    "test": "node scripts/native-build/build-recording-codec.mjs && vitest --run --silent=passed-only --reporter=dot",
+    "test:collection": "node scripts/verification/verify-test-collection.mjs",
+    "test:coverage": "node scripts/native-build/build-recording-codec.mjs && vitest --run --coverage --silent=passed-only --reporter=dot",
+    "test:windows-host": "node scripts/verification/run-windows-helper-probe.mjs",
+    "test:windows-package-host": "node scripts/windows-package/run-windows-package-probe.mjs",
+    "lint": "pnpm -C ../.. exec eslint --cache --cache-location apps/desktop/.eslintcache apps/desktop",
+    "clean:dist": "node scripts/desktop-artifacts.mjs dist",
+    "clean:dist:e2e": "node scripts/desktop-artifacts.mjs dist-e2e",
+    "clean": "node scripts/desktop-artifacts.mjs all",
+    "locales:check": "node scripts/localization/check-localizations.mjs",
+    "verify": "pnpm run locales:check && pnpm run lint && pnpm run typecheck && pnpm run test:collection --if-needed && pnpm run test:coverage && pnpm run build && pnpm run bundle:scope",
+    "artwork:permissions": "node scripts/permission-visuals/render.mjs",
+    "typecheck:source": "tsc --noEmit",
+    "build:deps": "pnpm --filter @pressay/desktop^... --sort --if-present run build && pnpm run build:native",
+    "build:source": "vite build",
+    "build:verify": "node ./scripts/verify-production-profile-artifact.mjs",
+    "build:source:e2e": "vite build --mode e2e",
+    "build:prepare": "pnpm run build:native && node scripts/desktop-artifacts.mjs prepare"
+  },
+  "dependencies": {
+    "@deepflywheel/devlog": "file:../../packages/devlog/releases/0.2.0/package.tgz",
+    "@deepflywheel/oauth": "file:../../packages/oauth/releases/0.1.0/package.tgz",
+    "@deepflywheel/speech": "file:../../packages/speech/releases/0.6.0/package.tgz",
+    "@pressay/contracts": "workspace:*",
+    "@pressay/insights": "workspace:*",
+    "@pressay/local-storage": "workspace:*",
+    "@pressay/word-count": "workspace:*",
+    "diff": "^9.0.0",
+    "electron-updater": "^6.7.2",
+    "koffi": "2.15.1",
+    "zod": "3.25.76",
+    "codec-parser": "2.5.0",
+    "@pressay/speech-client": "workspace:*",
+    "@pressay/notifications": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepflywheel/ports": "file:../../packages/ports/releases/0.1.0/package.tgz",
+    "@electron/osx-sign": "1.3.3",
+    "@heroui/react": "3.2.8",
+    "@heroui/styles": "3.2.8",
+    "@iconify-icons/gravity-ui": "2.0.2",
+    "@iconify/react": "6.0.4",
+    "@playwright/test": "1.61.1",
+    "@pressay/assets": "workspace:*",
+    "@tailwindcss/vite": "4.2.4",
+    "@testing-library/user-event": "14.6.1",
+    "@types/node": "^24.10.1",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "^5.1.0",
+    "@vitest/coverage-v8": "4.1.12",
+    "electron": "^43.4.1",
+    "electron-builder": "^26.0.24",
+    "jsdom": "^30.0.1",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "tailwindcss": "4.2.4",
+    "typescript": "5.9.3",
+    "vite": "^7.3.5",
+    "vite-plugin-electron": "^0.29.0",
+    "vitest": "4.1.0",
+    "zustand": "^5.0.8",
+    "semver": "7.8.5",
+    "yaml": "2.8.3",
+    "react-aria-components": "1.22.1"
+  },
+  "dfTypecheck": {
+    "projects": [
+      "tsconfig.json"
+    ],
+    "environment": []
+  },
+  "dfAppBuild": {
+    "inputs": [
+      "../../theme/discord.css"
+    ],
+    "outputDirectory": "../../artifacts/desktop",
+    "outputs": [
+      "dist",
+      "bundle-inputs"
+    ],
+    "environment": [
+      "NODE_ENV"
+    ],
+    "environmentPrefixes": [
+      "VITE_"
+    ],
+    "tools": [
+      "vite"
+    ],
+    "variants": {
+      "e2e": {
+        "source": "build:source:e2e",
+        "outputs": [
+          "dist-e2e"
+        ],
+        "verify": false
+      }
+    },
+    "workspaceDependencies": true,
+    "sources": {
+      "exclude": [
+        "README.md",
+        "AGENTS.md",
+        "docs/**",
+        "tests/**",
+        "test/**",
+        "**/__tests__/**",
+        "**/*.test.*",
+        "**/*.spec.*"
+      ]
+    },
+    "uncached": {
+      "build:native": {
+        "engine": "native",
+        "reason": "原生 helper 与 codec 使用自己的工具链缓存，准备每次执行。"
+      },
+      "bundle:scope": {
+        "engine": "verify",
+        "reason": "源码清单验证逐次执行，不属于编译。"
+      }
+    }
+  }
+}

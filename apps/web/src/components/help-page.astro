@@ -1,0 +1,62 @@
+---
+/**
+ * Unique rendering implementation for the help center, shared in three languages.
+ *
+ * Before the revision, a handwritten document was prepared in `pages/zh-hans/help.astro` format. The English version is from `[slug].astro`.
+ * `en ? [...] : [...]`, there are two sets of skeletons and two sets of classification tables on the same page. Only one set is kept here: all the text comes from
+ * `content/help.ts`, the template does not contain any judgment for language bifurcation. The only language input is the `locale` property.
+ *
+ * The layout follows `help-doc.astro` (sticky directory + partitioned text), which has already been argued as why the help content
+ * Not a accordion; this component is only responsible for translating the three-language texts into the current language and connecting two internal links.
+ */
+import Base from '../layouts/base.astro';
+import HelpDoc from './help-doc.astro';
+import { Separator } from '@heroui/react';
+
+import { InlineLink } from '../react/links';
+import { HELP_CATEGORIES, HELP_FOOTNOTE, HELP_META, format, helpValues } from '../content/help';
+import { pick } from '../content/locale-copy';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
+
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+
+// The host name is only used in the SmartScreen answer; when there is no site configuration for the local preview, the official domain name is returned.
+// To avoid including an undefined download source in the text.
+const values = helpValues(locale, Astro.site?.hostname ?? 'pressay.ai');
+
+// Anchor point refers to the category ID: the directory, block, and external links share the same value. Inserting a category does not cause any misalignment of the old anchors.
+const sections = HELP_CATEGORIES.map((category) => ({
+  id: category.id,
+  title: pick(locale, category.title),
+  description: pick(locale, category.description),
+  items: category.entries.map((entry) => ({
+    question: format(pick(locale, entry.question), values),
+    answer: format(pick(locale, entry.answer), values),
+  })),
+}));
+---
+
+<Base
+  title={pick(locale, HELP_META.title)}
+  description={pick(locale, HELP_META.description)}
+  locale={locale}
+>
+  <HelpDoc
+    heading={pick(locale, HELP_META.heading)}
+    tocLabel={pick(locale, HELP_META.tocLabel)}
+    sections={sections}
+  >
+    <Separator className="mt-14" />
+    <p class="pt-6 text-[14px] text-foreground">
+      {pick(locale, HELP_FOOTNOTE.before)}<InlineLink href={localizedPath('/download/', locale)}
+        >{pick(locale, HELP_FOOTNOTE.downloadLabel)}</InlineLink
+      >{pick(locale, HELP_FOOTNOTE.between)}<InlineLink
+        href={localizedPath('/data-controls/', locale)}
+        >{pick(locale, HELP_FOOTNOTE.dataControlsLabel)}</InlineLink
+      >{pick(locale, HELP_FOOTNOTE.after)}
+    </p>
+  </HelpDoc>
+</Base>

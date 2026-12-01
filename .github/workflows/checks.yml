@@ -1,0 +1,85 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+      - name: Install test tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg rsync
+      - name: Install workspace
+        run: |
+          npm install --global pnpm@11.7.0
+          pnpm install --frozen-lockfile
+      - name: Build shared packages
+        run: |
+          python3 --version
+          cmake --version
+          pnpm run build:packages
+      - name: Test applications and libraries
+        run: |
+          pnpm --filter '@pressay/*' --filter '!@pressay/mobile' --filter '!@pressay/desktop' --sort --if-present --no-bail run test
+      - name: Build server and test the repository
+        run: |
+          pnpm --filter @pressay/server run build
+          pnpm run verify:repository
+          pnpm exec vitest run --config config/vitest.product.config.mjs --reporter=dot
+      - name: Check local server startup
+        id: smoke
+        run: |
+          pnpm run db:start
+          server_log="$RUNNER_TEMP/pressay-server.log"
+          pnpm run dev:server >"$server_log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+
+          for _ in {1..60}; do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:10040/livez &&
+              curl --fail --silent --max-time 2 http://127.0.0.1:10040/readyz; then
+              exit 0
+            fi
+            kill -0 "$server_pid" 2>/dev/null || break
+            sleep 1
+          done
+          cat "$server_log"
+          exit 1
+      - name: Stop development database
+        if: always() && (steps.smoke.outcome == 'success' || steps.smoke.outcome == 'failure')
+        run: pnpm run db:stop
+
+  clients:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+      - name: Install workspace and build shared packages
+        run: |
+          npm install --global pnpm@11.7.0
+          pnpm install --frozen-lockfile
+          pnpm run build:packages
+      - name: Test the desktop and mobile clients
+        run: |
+          pnpm --filter @pressay/desktop run test
+          pnpm --filter @pressay/mobile run test:ts
+          pnpm exec vitest run --config config/vitest.release.config.mjs --reporter=dot

@@ -1,0 +1,18 @@
+---
+import type { SiteLocale } from '../lib/site-locale';
+import TextField from './text-field.astro';
+import VoiceCapsule from './voice-capsule.astro';
+interface Props {
+  locale: SiteLocale;
+  text: string;
+}
+const { locale, text } = Astro.props;
+---
+
+<div class="voice-demo" data-voice-demo data-phase="complete">
+  <TextField locale={locale}>
+    <p class="text-field-measure" aria-hidden="true">{text}</p>
+    <p data-voice-text>{text}</p>
+  </TextField>
+  <div class="voice-demo-capsule"><VoiceCapsule /></div>
+</div>

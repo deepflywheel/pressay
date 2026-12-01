@@ -1,0 +1,20 @@
+pluginManagement { includeBuild("../node_modules/@react-native/gradle-plugin") }
+plugins { id("com.facebook.react.settings") }
+// The automatic linking and CLI of RN still read the fixed build path.
+def layoutPreparation = providers.exec {
+    workingDir(rootDir)
+    commandLine(System.getenv('NODE_BINARY') ?: 'node', '../scripts/prepare-build-layout.mjs', 'android')
+}
+layoutPreparation.result.get().assertNormalExitValue()
+
+extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autolinkLibrariesFromCommand() }
+rootProject.name = 'PressayMobile'
+include ':app'
+include ':ime'
+includeBuild('../node_modules/@react-native/gradle-plugin')
+
+include ':audio'
+include ':word-count'
+project(':word-count').projectDir = file('../../../packages/word-count/android')
+
+apply from: new File(rootDir, "../../../scripts/toolchain/scripts/native-build-cache.gradle")

@@ -1,0 +1,325 @@
+// OpenAI-compatible 基座：任何暴露 Chat Completions 协议的供应商共用的
+// 请求构造、响应/流归一化与错误映射；generate 与 stream 只在传输层分叉（adapters.md）。
+// 供应商差异通过三个参数表达：能力声明、固定协议字段（extraParams）与
+// 私有托管检索传输（search 钩子）；供应商私有字段不越过各自 adapter。
+
+import OpenAI from 'openai';
+
+import {
+  LlmError,
+  type LlmCapabilities,
+  type LlmFinishReason,
+  type LlmRequest,
+  type LlmResult,
+  type LlmStreamEvent,
+  type LlmToolCall,
+  type LlmUsage,
+} from '../contract.js';
+import {
+  assertSupported,
+  createCallSignal,
+  createStreamCallSignal,
+  invalidResponse,
+  isAbortLike,
+  nextStreamEvent,
+  validateRequest,
+} from './protocol.js';
+
+export function toOpenAIMessages(
+  request: LlmRequest,
+): OpenAI.Chat.Completions.ChatCompletionMessageParam[] {
+  return request.messages.map((message) => {
+    switch (message.role) {
+      case 'system':
+        return { role: 'system', content: message.content };
+      case 'user':
+        return {
+          role: 'user',
+          content:
+            typeof message.content === 'string'
+              ? message.content
+              : message.content.map((part) =>
+                  part.type === 'text'
+                    ? { type: 'text' as const, text: part.text }
+                    : {
+                        type: 'image_url' as const,
+                        image_url: {
+                          url: `data:${part.mimeType};base64,${Buffer.from(part.data).toString('base64')}`,
+                        },
+                      },
+                ),
+        };
+      case 'assistant':
+        return {
+          role: 'assistant',
+          content: message.content,
+          ...(message.toolCalls?.length
+            ? {
+                tool_calls: message.toolCalls.map((call) => ({
+                  id: call.id,
+                  type: 'function' as const,
+                  function: { name: call.name, arguments: call.arguments },
+                })),
+              }
+            : {}),
+        };
+      case 'tool':
+        return {
+          role: 'tool',
+          tool_call_id: message.toolCallId,
+          content: message.content,
+        };
+    }
+  });
+}
+
+export function toOpenAITools(
+  request: LlmRequest,
+): OpenAI.Chat.Completions.ChatCompletionTool[] | undefined {
+  if (!request.tools?.length) return undefined;
+  return request.tools.map((tool) => ({
+    type: 'function' as const,
+    function: {
+      name: tool.name,
+      ...(tool.description !== undefined ? { description: tool.description } : {}),
+      parameters: tool.parameters,
+    },
+  }));
+}
+
+export function toOpenAIFinishReason(
+  raw: string | null | undefined,
+  hasToolCalls = false,
+): LlmFinishReason | null {
+  // 部分兼容实现（已观察到百炼）在强制工具调用成功后返回 stop。
+  // 已出现工具调用时，规范语义应由实际输出决定，而不是泄漏供应商差异。
+  if (raw === 'stop' && hasToolCalls) return 'tool_calls';
+  switch (raw) {
+    case 'stop':
+      return 'stop';
+    case 'length':
+      return 'length';
+    case 'tool_calls':
+      return 'tool_calls';
+    case 'content_filter':
+      return 'content_filter';
+    case null:
+    case undefined:
+      return null;
+    default:
+      return 'other';
+  }
+}
+
+export function toOpenAIUsage(
+  raw: OpenAI.CompletionUsage | null | undefined,
+): LlmUsage {
+  if (!raw) return {};
+  const cached = raw.prompt_tokens_details?.cached_tokens ?? 0;
+  return {
+    ...(typeof raw.prompt_tokens === 'number' ? { inputTokens: raw.prompt_tokens - cached } : {}),
+    ...(typeof raw.completion_tokens === 'number'
+      ? { outputTokens: raw.completion_tokens }
+      : {}),
+    cacheReadInputTokens: cached,
+    cacheWriteInputTokens: 0,
+    ...(typeof raw.total_tokens === 'number' ? { totalTokens: raw.total_tokens } : {}),
+  };
+}
+
+/** HTTP/SDK 错误统一映射；消息只描述类别，不携带 provider 正文（calls.md）。 */
+export function mapOpenAICompatibleError(error: unknown): LlmError {
+  if (error instanceof LlmError) return error;
+  if (isAbortLike(error)) {
+    // 由调用侧的 CallSignal 决定 aborted / timeout；这里只兜底。
+    return new LlmError('aborted', '调用已中止', false);
+  }
+  if (error instanceof OpenAI.APIConnectionTimeoutError) {
+    return new LlmError('timeout', '供应商连接超时', true);
+  }
+  if (error instanceof OpenAI.APIConnectionError) {
+    return new LlmError('unavailable', '无法连接供应商', true);
+  }
+  if (error instanceof OpenAI.APIError) {
+    const status = typeof error.status === 'number' ? error.status : undefined;
+    if (status === 401 || status === 403) {
+      return new LlmError('unauthorized', `供应商拒绝凭据（HTTP ${status}）`, false);
+    }
+    if (status === 429) {
+      return new LlmError('rate_limited', '供应商限流（HTTP 429）', true);
+    }
+    if (status === 408 || status === 504) {
+      return new LlmError('timeout', `供应商超时（HTTP ${status}）`, true);
+    }
+    if (status !== undefined && status >= 400 && status < 500) {
+      return new LlmError('invalid_request', `供应商拒绝请求（HTTP ${status}）`, false);
+    }
+    return new LlmError(
+      'unavailable',
+      `供应商不可用（HTTP ${status ?? '未知'}）`,
+      true,
+    );
+  }
+  return new LlmError('unavailable', '供应商调用发生未知网络错误', true);
+}
+
+export interface OpenAICompatibleSearchTransport {
+  generate(request: LlmRequest): Promise<LlmResult>;
+  stream(request: LlmRequest): AsyncIterable<LlmStreamEvent>;
+}
+
+export interface OpenAICompatibleCoreConfig {
+  readonly client: OpenAI;
+  readonly model: string;
+  readonly timeoutMs: number;
+  readonly capabilities: LlmCapabilities;
+  /** 固定协议字段（如百炼 enable_thinking:false）；随每次请求发送，不暴露给产品。 */
+  readonly extraParams?: Record<string, unknown>;
+  /** provider 私有托管检索传输；能力位声明 search 时必须提供。 */
+  readonly search?: OpenAICompatibleSearchTransport;
+}
+
+export function createOpenAICompatibleCore(config: OpenAICompatibleCoreConfig) {
+  function buildParams(request: LlmRequest) {
+    const tools = toOpenAITools(request);
+    return {
+      model: config.model,
+      messages: toOpenAIMessages(request),
+      ...(tools ? { tools } : {}),
+      ...(request.toolChoice === 'auto'
+        ? { tool_choice: 'auto' as const }
+        : request.toolChoice
+          ? {
+              tool_choice: {
+                type: 'function' as const,
+                function: { name: request.toolChoice.name },
+              },
+            }
+          : {}),
+      ...(request.responseFormat === 'json_object'
+        ? { response_format: { type: 'json_object' as const } }
+        : {}),
+      ...(request.temperature !== undefined
+        ? { temperature: request.temperature }
+        : {}),
+      ...(request.maxOutputTokens !== undefined
+        ? { max_tokens: request.maxOutputTokens }
+        : {}),
+      ...(config.extraParams ?? {}),
+    };
+  }
+
+  async function generate(request: LlmRequest): Promise<LlmResult> {
+    validateRequest(request);
+    assertSupported(config.capabilities, request);
+    if (request.search) {
+      if (!config.search) throw invalidResponse('adapter 声明了 search 能力但未提供检索传输');
+      return config.search.generate(request);
+    }
+    const call = createCallSignal(request, config.timeoutMs);
+    let completion: OpenAI.Chat.Completions.ChatCompletion;
+    try {
+      completion = await config.client.chat.completions.create(
+        { ...buildParams(request), stream: false },
+        { signal: call.signal },
+      );
+    } catch (error) {
+      throw call.signal.aborted ? call.abortError() : mapOpenAICompatibleError(error);
+    }
+    const choice = completion.choices?.[0];
+    if (!choice?.message) {
+      throw invalidResponse('供应商响应缺少 choices[0].message');
+    }
+    const toolCalls: LlmToolCall[] = [];
+    for (const raw of choice.message.tool_calls ?? []) {
+      if (raw.type !== 'function') continue;
+      toolCalls.push({
+        id: raw.id,
+        name: raw.function.name,
+        arguments: raw.function.arguments,
+      });
+    }
+    const finishReason = toOpenAIFinishReason(choice.finish_reason, toolCalls.length > 0);
+    if (!finishReason) {
+      throw invalidResponse('供应商响应缺少 finish_reason');
+    }
+    return {
+      text: choice.message.content ?? '',
+      toolCalls,
+      finishReason,
+      usage: toOpenAIUsage(completion.usage),
+      citations: [],
+      searched: false,
+    };
+  }
+
+  async function* stream(request: LlmRequest): AsyncIterable<LlmStreamEvent> {
+    validateRequest(request);
+    assertSupported(config.capabilities, request);
+    if (request.search) {
+      if (!config.search) throw invalidResponse('adapter 声明了 search 能力但未提供检索传输');
+      yield* config.search.stream(request);
+      return;
+    }
+    const call = createStreamCallSignal(request, config.timeoutMs);
+    let finishReason: LlmFinishReason | null = null;
+    let usage: LlmUsage | null = null;
+    let hasToolCalls = false;
+    try {
+      call.arm();
+      const chunks = await config.client.chat.completions.create(
+        {
+          ...buildParams(request),
+          stream: true,
+          stream_options: { include_usage: true },
+        },
+        { signal: call.signal },
+      );
+      call.disarm();
+      const iterator = chunks[Symbol.asyncIterator]();
+      let iteratorDone = false;
+      try {
+        while (true) {
+          const next = await nextStreamEvent(iterator, call);
+          if (next.done) {
+            iteratorDone = true;
+            break;
+          }
+          const chunk = next.value;
+          const choice = chunk.choices?.[0];
+          if (choice?.delta?.content) {
+            yield { type: 'text_delta', text: choice.delta.content };
+          }
+          for (const toolCall of choice?.delta?.tool_calls ?? []) {
+            hasToolCalls = true;
+            yield {
+              type: 'tool_call_delta',
+              index: toolCall.index,
+              ...(toolCall.id !== undefined ? { id: toolCall.id } : {}),
+              ...(toolCall.function?.name !== undefined
+                ? { name: toolCall.function.name }
+                : {}),
+              argumentsDelta: toolCall.function?.arguments ?? '',
+            };
+          }
+          const chunkFinish = toOpenAIFinishReason(choice?.finish_reason, hasToolCalls);
+          if (chunkFinish) finishReason = chunkFinish;
+          if (chunk.usage) usage = toOpenAIUsage(chunk.usage);
+        }
+      } finally {
+        if (!iteratorDone) await iterator.return?.();
+      }
+    } catch (error) {
+      throw call.signal.aborted ? call.abortError() : mapOpenAICompatibleError(error);
+    } finally {
+      call.dispose();
+    }
+    if (!finishReason) {
+      throw invalidResponse('供应商流结束但未交付 finish_reason');
+    }
+    if (usage) yield { type: 'usage', usage };
+    yield { type: 'finish', finishReason, citations: [], searched: false };
+  }
+
+  return { generate, stream };
+}

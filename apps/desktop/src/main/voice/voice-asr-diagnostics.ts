@@ -1,0 +1,120 @@
+import { performance } from 'node:perf_hooks';
+
+import { CLIENT_ASR_DIAGNOSTICS_SCHEMA, type ClientAsrDiagnostics } from '@pressay/contracts';
+
+import type { VoiceRuntimeDiagnostic } from '../../shared/ipc-contract.js';
+
+type FileAsrStep = NonNullable<ClientAsrDiagnostics['fileAsrFailureStep']>;
+type FileAsrResult = NonNullable<ClientAsrDiagnostics['fileAsrResult']>;
+type AsrFinishAttempt = Extract<VoiceRuntimeDiagnostic, { event: 'asr_finish_attempt' }>;
+
+export class VoiceAsrDiagnostics {
+  private fileAsrRunId: string | null = null;
+  private asrDiagnostics: ClientAsrDiagnostics = {
+    realtimeAsrResult: 'not_attempted',
+    realtimeAsrFailureStep: null,
+  };
+  private realtimeAsrStep: ClientAsrDiagnostics['realtimeAsrFailureStep'] = null;
+  private diagnosticsFrozen = false;
+  private asrFinishStartedAt: number | null = null;
+  private fileAsrStartedAt: number | null = null;
+  private fileAsrPending = false;
+  private fileAsrStep: NonNullable<ClientAsrDiagnostics['fileAsrFailureStep']> = 'prepare';
+
+  get frozen(): boolean {
+    return this.diagnosticsFrozen;
+  }
+
+  usedFileAsr(runId: string): boolean {
+    return this.fileAsrRunId === runId;
+  }
+
+  beginFile(runId: string | null): void {
+    this.fileAsrRunId = runId;
+    this.fileAsrStartedAt ??= performance.now();
+    this.fileAsrPending = true;
+  }
+
+  cancelFile(report: (step: FileAsrStep, result: FileAsrResult) => void): void {
+    if (this.fileAsrPending) report(this.fileAsrStep, 'cancelled');
+  }
+
+  reportFile(step: FileAsrStep, result?: FileAsrResult): void {
+    this.fileAsrStep = step;
+    if (result === undefined) return;
+    this.fileAsrPending = false;
+    this.asrDiagnostics.fileAsrWaitMs = Math.min(
+      2147483647,
+      Math.max(0, Math.round(performance.now() - this.fileAsrStartedAt!)),
+    );
+    this.asrDiagnostics.fileAsrResult = result;
+    this.asrDiagnostics.fileAsrFailureStep =
+      result === 'succeeded' || result === 'empty' ? null : step;
+  }
+
+  failRealtime(): void {
+    this.reportRealtime(this.realtimeAsrStep, 'error');
+  }
+
+  beginFinish(): void {
+    this.asrFinishStartedAt = performance.now();
+  }
+
+  reportFinish({ waitMs, result }: AsrFinishAttempt): void {
+    const parsed = CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse({
+      asrFinishWaitMs: waitMs,
+      asrFinishResult: result,
+    });
+    if (parsed.success && this.asrFinishStartedAt !== null) {
+      Object.assign(this.asrDiagnostics, parsed.data);
+      this.asrFinishStartedAt = null;
+    }
+  }
+
+  reportRealtime(
+    step: ClientAsrDiagnostics['realtimeAsrFailureStep'],
+    result?: NonNullable<ClientAsrDiagnostics['realtimeAsrResult']>,
+  ): void {
+    if (
+      this.diagnosticsFrozen ||
+      (this.asrDiagnostics.realtimeAsrResult &&
+        this.asrDiagnostics.realtimeAsrResult !== 'not_attempted')
+    )
+      return;
+    this.realtimeAsrStep = step ?? this.realtimeAsrStep;
+    this.asrDiagnostics.realtimeAsrResult = result ?? null;
+    this.asrDiagnostics.realtimeAsrFailureStep =
+      result === 'succeeded' ||
+      result === 'empty' ||
+      result === 'not_attempted' ||
+      result === undefined
+        ? null
+        : (this.realtimeAsrStep ?? null);
+  }
+
+  freeze(): ClientAsrDiagnostics {
+    if (this.realtimeAsrStep && this.asrDiagnostics.realtimeAsrResult == null) {
+      this.reportRealtime(this.realtimeAsrStep, 'cancelled');
+    }
+    const now = performance.now();
+    if (this.asrFinishStartedAt !== null) {
+      this.asrDiagnostics.asrFinishWaitMs = Math.min(
+        2147483647,
+        Math.max(0, Math.round(now - this.asrFinishStartedAt)),
+      );
+      this.asrDiagnostics.asrFinishResult = 'cancelled';
+      this.asrFinishStartedAt = null;
+    }
+    if (this.fileAsrPending && this.fileAsrStartedAt !== null) {
+      this.asrDiagnostics.fileAsrWaitMs = Math.min(
+        2147483647,
+        Math.max(0, Math.round(now - this.fileAsrStartedAt)),
+      );
+      this.asrDiagnostics.fileAsrResult = 'cancelled';
+      this.asrDiagnostics.fileAsrFailureStep = this.fileAsrStep;
+      this.fileAsrPending = false;
+    }
+    this.diagnosticsFrozen = true;
+    return { ...this.asrDiagnostics };
+  }
+}

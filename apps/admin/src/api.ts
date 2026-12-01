@@ -1,0 +1,326 @@
+import {
+  getAdminClientPoliciesContract,
+  replaceAdminClientPolicyContract,
+  type ClientPolicyLine,
+  type ClientKind,
+} from '@pressay/contracts';
+import {
+  getAdminEnterpriseInquiriesContract,
+  type EnterpriseInquiriesQuery,
+  createAdminSessionContract,
+  createAdminFeedbackAudioUrlContract,
+  createAdminFeedbackDeletionContract,
+  createBrowserEmailOtpChallengeContract,
+  deleteAdminSessionContract,
+  getAdminAuditLogsContract,
+  getAdminFeedbackContract,
+  listAdminFeedbackContract,
+  replaceAdminFeedbackStatusContract,
+  getAdminOverviewContract,
+  getAdminTimingSampleContract,
+  getAdminSpeechPolicyContract,
+  getAdminSpeechProvidersContract,
+  getAdminUsersContract,
+  getAdminMeContract,
+  updateAdminPreferencesContract,
+  replaceAdminSpeechPolicyContract,
+  clientActionFor,
+  externalApiPath,
+  toRequestInit,
+  type ClientAction,
+  type EndpointContract,
+  type ApiErrorCode,
+  type CreateAuthSessionResponse,
+  type CreateEmailOtpChallengeResponse,
+  type GetAdminAuditLogsResponse,
+  type GetAdminOverviewResponse,
+  type GetAdminTimingSampleResponse,
+  type GetAdminSpeechProvidersResponse,
+  type GetAdminUsersResponse,
+  type GetAdminSpeechPolicyResponse,
+  type GetMeResponse,
+  type PutAdminSpeechPolicyBody,
+  type PutAdminSpeechPolicyResponse,
+  type AdminUser,
+  type AdminFeedback,
+  type AdminFeedbackAudioUrl,
+  type AdminFeedbackQuery,
+  type AdminTimingQuery,
+  type FeedbackStatus,
+  type ListAdminFeedbackResponse,
+  type DisplayLocale,
+} from '@pressay/contracts';
+import type { z } from 'zod';
+import { devError } from './devlog.js';
+import type { MessageKey } from './i18n.js';
+
+/**
+ * The client branches only on `action`, derived from `clientActionFor` in the contracts package.
+ * Callers use the code to look up localized copy and must avoid branching on the literal code.
+ */
+export class ApiError extends Error {
+  constructor(
+    readonly messageKey: MessageKey,
+    readonly status: number,
+    readonly action: ClientAction,
+  ) {
+    super(messageKey);
+  }
+}
+
+/** The exhaustive Record fails to compile when the contract adds an error code without corresponding copy. */
+const ERROR_MESSAGES: Record<ApiErrorCode, MessageKey> = {
+  otp_invalid: 'error.otp_invalid',
+  otp_expired: 'error.otp_expired',
+  unauthorized: 'error.sign_in',
+  forbidden: 'error.forbidden',
+  client_unsupported: 'error.update_client',
+  invalid_client_header: 'error.report_defect',
+  invalid_request: 'error.report_defect',
+  not_found: 'error.not_found',
+  conflict: 'error.conflict',
+  rate_limited: 'error.retry_later',
+  email_undeliverable: 'error.retry_later',
+  quota_exhausted: 'error.wait_quota',
+  command_instruction_unclear: 'error.fix_input',
+  upstream_unavailable: 'error.retry_later',
+  internal_error: 'error.report_defect',
+};
+
+/** Treat unrecognized or missing error codes as `report_defect`. These represent client defects that users cannot resolve. */
+const FALLBACK_MESSAGE: MessageKey = 'error.report_defect';
+
+const adminSessionFailureListeners = new Set<{
+  token: string;
+  notify(action: 'reauth' | 'give_up'): void;
+}>();
+
+/** Notify only the admin app still subscribed to the same credentials so a late failure cannot affect a new sign-in. Unsubscribe on unmount. */
+export function subscribeAdminSessionFailure(
+  token: string,
+  notify: (action: 'reauth' | 'give_up') => void,
+): () => void {
+  const listener = { token, notify };
+  adminSessionFailureListeners.add(listener);
+  return () => {
+    adminSessionFailureListeners.delete(listener);
+  };
+}
+
+type AnyEndpointContract = EndpointContract<string, z.ZodTypeAny, z.ZodTypeAny>;
+
+/**
+ * Validate against the request schema in the contracts package before sending. Reject an invalid body and throw `report_defect`.
+ * This client defect requires neither user action nor a round trip to receive a server 400.
+ * Contract requests have the shape `{ body }`, or `{}` for endpoints without a request body. `toRequestInit` validates path parameters separately.
+ * The Admin has not accessed the canonical Devlog, so the endpoint key and issue path can only be left through the `devlog.ts`'s development channel.
+ */
+function assertRequestConforms(
+  contract: AnyEndpointContract,
+  body: unknown,
+  query?: Record<string, string | number | undefined>,
+  params?: Record<string, string>,
+): void {
+  const parsed = contract.request.safeParse({
+    ...(params === undefined ? {} : { params }),
+    ...(body === undefined ? {} : { body }),
+    ...(query === undefined ? {} : { query }),
+  });
+  if (parsed.success) return;
+  const issues = parsed.error.issues.map((issue) => ({
+    path: issue.path.join('.'),
+    message: issue.message,
+  }));
+  // Details of breach only during development phase. Console: It is a diagnostic string for developers to view, not interface text. Placing it in the DOM would cause language inconsistencies.
+  // Issue message is generated by the local contract schema, not a dynamic string sent by the server, can be left unchanged.
+  devError(`请求违反契约，未发出：${contract.meta.key}`, issues);
+  throw new ApiError('error.report_defect', 0, 'report_defect');
+}
+
+/**
+ * Only accept contract objects instead of raw `{ method, path }`: request body validation, request headers, presence of request body and path parameters
+ * Derived entirely from the contract (`assertRequestConforms` + `toRequestInit`), and the caller cannot bypass it.
+ */
+async function request<C extends AnyEndpointContract>(
+  contract: C,
+  options: {
+    token?: string;
+    body?: unknown;
+    params?: Record<string, string>;
+    query?: Record<string, string | number | undefined>;
+    signal?: AbortSignal;
+  } = {},
+): Promise<z.infer<C['response']>> {
+  assertRequestConforms(
+    contract,
+    options.body,
+    options.query,
+    contract.meta.key === replaceAdminClientPolicyContract.meta.key ? options.params : undefined,
+  );
+  const init = toRequestInit(contract.meta, options);
+  const response = await fetch(externalApiPath(init.path), {
+    method: init.method,
+    headers: init.headers,
+    ...(options.signal ? { signal: options.signal } : {}),
+    ...(init.body === undefined ? {} : { body: init.body }),
+  });
+  if (!response.ok) {
+    // Only solved `code`: `message` without entering any channels, and no trace was left in the type, so as not to be read again by later users.
+    const payload = (await response.json().catch(() => ({}))) as { code?: string };
+    const messageKey =
+      (ERROR_MESSAGES as Partial<Record<string, MessageKey>>)[payload.code ?? ''] ??
+      FALLBACK_MESSAGE;
+    // The server-side `message` does not add content to the DOM (The client displays local text based on the error code).
+    // The placement of the interface is equivalent to translating languages between English and Traditional Chinese interfaces, and it does not enter the console.
+    // (Dynamic server error messages are not logged in the console).
+    // Only stable quantities are retained here—endpoint keys, HTTP status codes, and error codes: determining which endpoint returns which code.
+    // Specific wording should be checked in the same trace on the server side Devlog; there is no need, and it should not be repeated on the browser side.
+    devError(`服务端返回错误：${contract.meta.key}`, {
+      status: response.status,
+      code: payload.code ?? null,
+    });
+    const action = clientActionFor(payload.code);
+    if (
+      action === 'reauth' ||
+      (contract.meta.auth === 'admin-session' && response.status === 403 && action === 'give_up')
+    ) {
+      for (const listener of adminSessionFailureListeners)
+        if (listener.token === options.token) listener.notify(action);
+    }
+    throw new ApiError(messageKey, response.status, action);
+  }
+  if (response.status === 204) return null as z.infer<C['response']>;
+  return contract.response.parse(await response.json()) as z.infer<C['response']>;
+}
+
+export const adminApi = {
+  clientPolicies: (token: string, signal?: AbortSignal) =>
+    request(getAdminClientPoliciesContract, { token, ...(signal ? { signal } : {}) }),
+  saveClientPolicy: (token: string, kind: ClientKind, body: ClientPolicyLine) =>
+    request(replaceAdminClientPolicyContract, { token, params: { kind }, body }),
+  enterpriseInquiries: (token: string, query: EnterpriseInquiriesQuery, signal?: AbortSignal) =>
+    request(getAdminEnterpriseInquiriesContract, { token, query, signal }),
+  requestCode(email: string, locale: DisplayLocale): Promise<CreateEmailOtpChallengeResponse> {
+    return request(createBrowserEmailOtpChallengeContract, {
+      body: { email, locale },
+    });
+  },
+
+  verifyCode(challengeToken: string, emailOtpCode: string): Promise<CreateAuthSessionResponse> {
+    return request(createAdminSessionContract, {
+      body: { grantType: 'email_otp', challengeToken, emailOtpCode },
+    });
+  },
+
+  /** Current admin identity: sessionStorage only stores tokens, email, and other display information. These are read back from the server each time and are not stored locally. */
+  me(token: string): Promise<GetMeResponse> {
+    return request(getAdminMeContract, { token });
+  },
+
+  timingSample(
+    token: string,
+    eventId: string,
+    signal?: AbortSignal,
+  ): Promise<GetAdminTimingSampleResponse> {
+    return request(getAdminTimingSampleContract, {
+      token,
+      params: { eventId },
+      ...(signal ? { signal } : {}),
+    });
+  },
+  overview(
+    token: string,
+    query?: AdminTimingQuery,
+    signal?: AbortSignal,
+  ): Promise<GetAdminOverviewResponse> {
+    return request(getAdminOverviewContract, {
+      token,
+      ...(query ? { query } : {}),
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  users(token: string): Promise<GetAdminUsersResponse> {
+    return request(getAdminUsersContract, { token });
+  },
+
+  auditLogs(token: string): Promise<GetAdminAuditLogsResponse> {
+    return request(getAdminAuditLogsContract, { token });
+  },
+
+  speechProviders(token: string): Promise<GetAdminSpeechProvidersResponse> {
+    return request(getAdminSpeechProvidersContract, { token });
+  },
+
+  speechPolicy(token: string): Promise<GetAdminSpeechPolicyResponse> {
+    return request(getAdminSpeechPolicyContract, { token });
+  },
+
+  replaceSpeechPolicy(
+    token: string,
+    body: PutAdminSpeechPolicyBody,
+  ): Promise<PutAdminSpeechPolicyResponse> {
+    return request(replaceAdminSpeechPolicyContract, { token, body });
+  },
+
+  /** Feedback list: `status` Default to server-side retrieval; `before` Retrieve the previous page's `nextBefore`. */
+  feedbackList(
+    token: string,
+    query: Partial<AdminFeedbackQuery> = {},
+    signal?: AbortSignal,
+  ): Promise<ListAdminFeedbackResponse> {
+    return request(listAdminFeedbackContract, { token, query, ...(signal ? { signal } : {}) });
+  },
+
+  feedback(token: string, feedbackId: string, signal?: AbortSignal): Promise<AdminFeedback> {
+    return request(getAdminFeedbackContract, {
+      token,
+      params: { feedbackId },
+      ...(signal ? { signal } : {}),
+    });
+  },
+
+  setFeedbackStatus(token: string, feedbackId: string, status: FeedbackStatus): Promise<null> {
+    return request(replaceAdminFeedbackStatusContract, {
+      token,
+      body: { status },
+      params: { feedbackId },
+    });
+  },
+
+  /**
+   * Short-play address for issuing recordings. An audit entry is written on the server for each call, so it is only called when played at the operational point, without pre-fetching.
+   * The returned address is only retained in the component state of the caller and is not written to any persistent storage or logs.
+   */
+  feedbackAudioUrl(token: string, feedbackId: string): Promise<AdminFeedbackAudioUrl> {
+    return request(createAdminFeedbackAudioUrlContract, { token, params: { feedbackId } });
+  },
+
+  deleteFeedback(token: string, feedbackId: string, reason: string): Promise<null> {
+    return request(createAdminFeedbackDeletionContract, {
+      token,
+      body: { reason },
+      params: { feedbackId },
+    });
+  },
+
+  /** Explicitly selected interface language written back to the account; `null` indicates switching back to "Follow the System", and the account side is cleared together. */
+  setLocale(token: string, locale: DisplayLocale | null): Promise<unknown> {
+    return request(updateAdminPreferencesContract, { token, body: { locale } });
+  },
+
+  signOut(token: string): Promise<null> {
+    return request(deleteAdminSessionContract, { token });
+  },
+};
+
+/**
+ * Exhaustive mapping from each entitlement source to a copy key.
+ *
+ * Returning Simplified Chinese literals such as `'单独覆盖'` used to display them in English and Traditional Chinese interfaces.
+ * New contract sources fail compilation here until they have a key for all three locales.
+ */
+export const ENTITLEMENT_SOURCE_LABELS = {
+  free: 'entitlement.source.free',
+  pro: 'entitlement.source.pro',
+} as const satisfies Record<AdminUser['entitlementSource'], MessageKey>;

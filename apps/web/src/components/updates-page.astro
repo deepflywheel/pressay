@@ -1,0 +1,568 @@
+---
+import { Card, Chip, Separator } from '@heroui/react';
+
+import { LinkButton } from '../react/links';
+import Base from '../layouts/base.astro';
+import { desktopDownloads } from '../lib/downloads';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
+
+interface Props {
+  locale: SiteLocale;
+  title?: string;
+  description?: string;
+}
+interface ReleaseCopy {
+  version: string;
+  date: string;
+  title: string;
+  items: readonly string[];
+}
+
+const { locale } = Astro.props;
+const en = locale === 'en-US';
+const hant = locale === 'zh-TW';
+const { macVersion, windowsVersion } = desktopDownloads();
+/**
+ * SemVer Priority: The core three versions are compared first (numerical sorting, 1.0.10 is higher than 1.0.2); if the core versions are the same, the pre-release version is lower than the official version.
+ * The lower limit is only applicable to the official version.
+ */
+function atLeastRelease(version: string, floor: string) {
+  const order = version.replace(/-.*$/u, '').localeCompare(floor, 'en', { numeric: true });
+  return order > 0 || (order === 0 && !version.includes('-'));
+}
+// 1.1 Each version will only be displayed when both macOS and Windows have the corresponding version or higher activated; the patch for 1.0 is incorporated into 1.0 and is not listed separately.
+const bothAtLeast = (floor: string) =>
+  atLeastRelease(macVersion, floor) && atLeastRelease(windowsVersion, floor);
+const currentVersion = bothAtLeast('1.4.0')
+  ? '1.4'
+  : bothAtLeast('1.3.0')
+    ? '1.3'
+    : bothAtLeast('1.2.0')
+      ? '1.2'
+      : bothAtLeast('1.1.0')
+        ? '1.1'
+        : /^1\./u.test(macVersion)
+          ? '1.0'
+          : macVersion.startsWith('0.9.') && windowsVersion.startsWith('0.9.')
+            ? '0.9'
+            : '0.8';
+
+const page = en
+  ? {
+      title: "What's new — Pressay",
+      description: `See what changed in Pressay 0.1 through ${currentVersion}.`,
+      heading: "What's new",
+      intro:
+        'Pressay keeps getting easier to use, more reliable, and more transparent about your data.',
+      current: 'Current release',
+      download: 'Download Pressay',
+    }
+  : hant
+    ? {
+        title: '產品更新 — Pressay',
+        description: `Pressay 0.1 至 ${currentVersion} 的產品更新。`,
+        heading: '產品更新',
+        intro: 'Pressay 持續變得更容易使用、更可靠，也更透明地處理你的資料。',
+        current: '目前版本',
+        download: '下載 Pressay',
+      }
+    : {
+        title: '产品更新 — Pressay',
+        description: `Pressay 0.1 至 ${currentVersion} 的产品更新。`,
+        heading: '产品更新',
+        intro: 'Pressay 一直在变得更容易使用、更可靠，也更透明地处理你的数据。',
+        current: '当前版本',
+        download: '下载 Pressay',
+      };
+const pageTitle = Astro.props.title ?? page.title;
+const pageDescription = Astro.props.description ?? page.description;
+
+const releases: readonly ReleaseCopy[] = en
+  ? [
+      {
+        version: '1.4',
+        date: 'November 29, 2026',
+        title: 'Updated everywhere: a new blue-violet look and a quicker sign-in',
+        items: [
+          'A new blue-violet look, the same on all four platforms.',
+          'Signing in takes one step fewer: the app opens the authorization page directly.',
+          'Voice privacy settings are reorganized, and before first use Pressay tells you where your data goes.',
+        ],
+      },
+      {
+        version: '1.3',
+        date: 'November 5, 2026',
+        title: 'New Translation Mode: dictation, translation, and commands each do one job',
+        items: [
+          'Dictation, translation, and commands each start from their own entry — three shortcuts on desktop, each editable, with an immediate warning if a key clashes.',
+          'New Translation Mode: pick a target language once, then just speak; the translation lands in the field you are in.',
+          'Selected text is only source material now: dictation writes over it, and only commands change it.',
+        ],
+      },
+      {
+        version: '1.2',
+        date: 'October 31, 2026',
+        title: 'Steadier dictation: recordings cached on your device, one-click recovery',
+        items: [
+          'Recordings are cached on this device, so a dropped connection does not lose them — keep talking.',
+          'Interrupted or cancelled dictations can be recovered from the recording in your history.',
+          'The last few words are no longer cut off, and long dictations finish faster.',
+        ],
+      },
+      {
+        version: '1.1',
+        date: 'October 20, 2026',
+        title: 'Updated everywhere: a more modern design language',
+        items: [
+          'A fresh visual design with soft rounded corners, clear hierarchy, and light motion makes the interface simpler and more intuitive.',
+          'More reliable clipboard writes, with better recognition and refinement of the last words of a dictation.',
+          'Lower standby memory use on macOS for steadier long-running sessions.',
+        ],
+      },
+      {
+        version: '1.0',
+        date: 'October 16, 2026',
+        title: 'Now on every platform: macOS, Windows, iOS, and Android',
+        items: [
+          'Two modes: with no text selected, it’s Dictation Mode; with text selected, it’s Command Mode.',
+          'Sign in with Google.',
+          'Sign in with Apple.',
+        ],
+      },
+      {
+        version: '0.9',
+        date: 'August 29, 2026',
+        title: 'Tap once, then speak',
+        items: [
+          'Tap once to start and tap again to stop. Quick thoughts go straight into the current field; open the composer when you want to review longer writing first.',
+          'Your personal dictionary now syncs across your devices. Only dictionary entries are synced — never the text they were learned from.',
+          'A new paper, ink, vermilion, and seal-inspired icon and interface make every state calmer and easier to read.',
+        ],
+      },
+      {
+        version: '0.8',
+        date: 'August 20, 2026',
+        title: 'A dictionary that grows on its own',
+        items: [
+          'Words you correct in the workspace are added to your dictionary automatically — you are told every time and can undo it, and the dictionary never leaves this device.',
+          'Your dictionary now changes what you get back: your own spelling is preferred, so you stop fixing the same name twice.',
+          'History keeps only the text you finally delivered, audio is never written to disk, and how long history stays is yours to set.',
+        ],
+      },
+      {
+        version: '0.7',
+        date: 'August 16, 2026',
+        title: 'Edit your draft by voice',
+        items: [
+          'A new Edit by Voice button in the workspace: give any instruction in any language — rewrite, expand, translate, look something up — and the result goes straight into the editor.',
+          'New semantic sound cues: hear at once when you can start speaking, when refinement is done, and when something needs you — no need to watch the screen.',
+          'Refined text follows written norms more faithfully: paragraphs, lists, and numbers keep what you said and only tidy how it is written.',
+        ],
+      },
+      {
+        version: '0.6',
+        date: 'August 14, 2026',
+        title: 'Faster, steadier continuous dictation',
+        items: [
+          'A new sentence-by-sentence refinement engine finalizes each sentence as you speak, and long dictations stay just as fast from the first minute to the last.',
+          'Recording starts the instant you press, so the first words are never lost.',
+          'The capsule and workspace now follow the window you are writing into, across apps and screens.',
+        ],
+      },
+      {
+        version: '0.5',
+        date: 'August 11, 2026',
+        title: 'More transparent and easier to start',
+        items: [
+          'Practice both hold-to-insert and tap-to-workspace with a real dictation.',
+          'Raw audio goes directly to the selected speech provider. It does not pass through Pressay servers or enter your history.',
+          'Set a preferred speech recognition service; connection failures can move to the backup before audio starts.',
+        ],
+      },
+      {
+        version: '0.4',
+        date: 'August 10, 2026',
+        title: 'One shortcut, two ways to write',
+        items: [
+          'Hold, speak, and release to insert directly.',
+          'Tap once to open the workspace and continue dictating.',
+          'Live refinement removes verbal clutter and follows natural corrections.',
+        ],
+      },
+      {
+        version: '0.3',
+        date: 'August 2, 2026',
+        title: 'Live refinement you can see',
+        items: [
+          'Stable sentences and changing recognition use clear visual levels.',
+          'Pauses freeze completed sentences instead of making the whole draft jump.',
+          'A redesigned Hub makes status and recent activity easier to scan.',
+        ],
+      },
+      {
+        version: '0.2',
+        date: 'July 27, 2026',
+        title: 'Longer, more reliable dictation',
+        items: [
+          'Dictate for up to 20 minutes with warnings near the limit.',
+          'Follow the most recently focused field as you move between apps.',
+          'Fall back to the clipboard when a target cannot be written safely.',
+        ],
+      },
+      {
+        version: '0.1',
+        date: 'July 21, 2026',
+        title: 'The first Pressay release',
+        items: [
+          'Start voice input with a global shortcut.',
+          'Turn natural speech into text ready to use.',
+          'Keep generated text in local history.',
+        ],
+      },
+    ]
+  : hant
+    ? [
+        {
+          version: '1.4',
+          date: '2026 年 11 月 29 日',
+          title: '全平台更新：全新藍紫主題，登入更省事',
+          items: [
+            '全新藍紫視覺主題，四端統一。',
+            '登入少跳一步：從 App 直接進入授權頁。',
+            '語音隱私設定重新整理，首次使用前先說明資料傳往哪裡。',
+          ],
+        },
+        {
+          version: '1.3',
+          date: '2026 年 11 月 5 日',
+          title: '新增翻譯模式：口述、翻譯、指令各管一件事',
+          items: [
+            '口述、翻譯、指令分開啟動；桌面端是三組快捷鍵，可分別修改，撞鍵當場提示。',
+            '新增翻譯模式：選一次目標語言，之後直接說，譯文寫進目前的輸入框。',
+            '選取的文字只當素材：口述照寫正文，指令才會改。',
+          ],
+        },
+        {
+          version: '1.2',
+          date: '2026 年 10 月 31 日',
+          title: '口述更穩：本機快取錄音，一鍵恢復',
+          items: [
+            '錄音快取在本機，中途斷線也不丟，可以一直說下去。',
+            '中斷或取消的口述，可以從歷史記錄裡的錄音恢復文字。',
+            '結尾最後幾個字不再被截斷，長段口述也更快出結果。',
+          ],
+        },
+        {
+          version: '1.1',
+          date: '2026 年 10 月 20 日',
+          title: '全平台更新：更現代的 UI 設計語言',
+          items: [
+            '全新視覺設計，以柔和圓角、清晰層次與輕盈動效，讓介面更簡潔、操作更直觀。',
+            '提升剪貼簿寫入的可靠性，優化口述尾端文字的辨識與整理效果。',
+            '優化 macOS 待機記憶體占用，提升長時間執行的穩定性。',
+          ],
+        },
+        {
+          version: '1.0',
+          date: '2026 年 10 月 16 日',
+          title: '全平台上線：macOS、Windows、iOS、Android',
+          items: [
+            '支援兩種模式：沒有選取文字時，口述模式；選取文字後，指令模式。',
+            '支援 Google 登入。',
+            '支援 Apple 登入。',
+          ],
+        },
+        {
+          version: '0.9',
+          date: '2026 年 8 月 29 日',
+          title: '點一下，開口說',
+          items: [
+            '點按一次開始錄音，再點按一次結束。短內容直接寫入目前輸入框；需要先確認長文時，再打開編輯區。',
+            '個人詞典現在會隨帳戶同步到每台裝置；只同步詞條，不會上傳學到它們的正文。',
+            '全新的紙、墨、朱、印圖示與介面，讓每個狀態更安靜、更容易讀懂。',
+          ],
+        },
+        {
+          version: '0.8',
+          date: '2026 年 8 月 20 日',
+          title: '會自己長出來的詞典',
+          items: [
+            '你在工作區改對的詞會自動加進詞典——每次都會告訴你、隨時可以撤銷，詞典也只留在這台裝置上。',
+            '詞典現在真的會改變結果：優先採用你自己的寫法，同一個名字不必再改第二遍。',
+            '歷史只保留你最終交出去的那段文字，錄音一律不落磁碟，保留多久由你決定。',
+          ],
+        },
+        {
+          version: '0.7',
+          date: '2026 年 8 月 16 日',
+          title: '用語音編輯草稿',
+          items: [
+            '工作區新增「語音編輯」：用任何語言說出任何指令——改寫、擴寫、翻譯、查資料——結果直接寫進編輯框。',
+            '新增語義提示音：開始說、整理完成、需要處理一聽即知，不必盯著螢幕等。',
+            '成稿更貼近書面規範：分段、列表和數字保留你說的內容，只整理寫法。',
+          ],
+        },
+        {
+          version: '0.6',
+          date: '2026 年 8 月 14 日',
+          title: '更快、更穩的連續口述',
+          items: [
+            '全新逐句整理引擎，每句話說完即定稿，長時間口述從頭到尾一樣快。',
+            '按下即開始收音，開頭的字不再遺漏。',
+            '懸浮膠囊與工作區現在緊跟你要寫入的視窗，跨應用、跨螢幕自動跟隨。',
+          ],
+        },
+        {
+          version: '0.5',
+          date: '2026 年 8 月 11 日',
+          title: '更透明，也更容易上手',
+          items: [
+            '以一次真實口述練習按住直寫與輕點工作區。',
+            '原始音訊直接送往所選辨識服務，不經過 Pressay 伺服器，也不進入歷史。',
+            '可設定首選語音辨識服務；送出音訊前連線失敗會嘗試備用服務。',
+          ],
+        },
+        {
+          version: '0.4',
+          date: '2026 年 8 月 10 日',
+          title: '一個快捷鍵，兩種寫法',
+          items: [
+            '按住、說話、放開，整理結果直接寫入。',
+            '輕點一次開啟工作區並持續口述。',
+            '即時整理口頭重複並處理自然改口。',
+          ],
+        },
+        {
+          version: '0.3',
+          date: '2026 年 8 月 2 日',
+          title: '即時整理，現在看得見',
+          items: [
+            '穩定句子與仍在辨識的內容使用清楚層級。',
+            '停頓後凍結已完成句子，避免整段文字反覆跳動。',
+            '全新 Hub 更容易查看狀態與最近內容。',
+          ],
+        },
+        {
+          version: '0.2',
+          date: '2026 年 7 月 27 日',
+          title: '更長、更可靠的口述',
+          items: [
+            '單次口述最長 20 分鐘，接近上限時提前提醒。',
+            '切換 App 時跟隨最近聚焦的輸入框。',
+            '無法安全寫入時回退到剪貼簿。',
+          ],
+        },
+        {
+          version: '0.1',
+          date: '2026 年 7 月 21 日',
+          title: 'Pressay 的第一個版本',
+          items: [
+            '使用全域快捷鍵開始語音輸入。',
+            '把自然口述整理成可直接使用的文字。',
+            '在本機歷史中保留產生的文字。',
+          ],
+        },
+      ]
+    : [
+        {
+          version: '1.4',
+          date: '2026 年 11 月 29 日',
+          title: '全平台更新：全新蓝紫主题，登录更省事',
+          items: [
+            '全新蓝紫视觉主题，四端统一。',
+            '登录少跳一步：从 App 直接进入授权页。',
+            '语音隐私设置重新整理，首次使用前先说明数据发往哪里。',
+          ],
+        },
+        {
+          version: '1.3',
+          date: '2026 年 11 月 5 日',
+          title: '新增翻译模式：口述、翻译、指令各管一件事',
+          items: [
+            '口述、翻译、指令分开启动；桌面端是三组快捷键，可分别改，撞键当场提示。',
+            '新增翻译模式：选一次目标语言，之后直接说，译文写进当前输入框。',
+            '选中的文字只当素材：口述照写正文，指令才会改。',
+          ],
+        },
+        {
+          version: '1.2',
+          date: '2026 年 10 月 31 日',
+          title: '口述更稳：本地缓存录音，一键恢复',
+          items: [
+            '录音缓存在本机，中途掉线也不丢，可以一直说下去。',
+            '中断或取消的口述，可以从历史记录里的录音恢复文字。',
+            '结尾最后几个字不再被截断，长段口述也更快出结果。',
+          ],
+        },
+        {
+          version: '1.1',
+          date: '2026 年 10 月 20 日',
+          title: '全平台更新：更现代的 UI 设计语言',
+          items: [
+            '全新视觉设计，以柔和圆角、清晰层次与轻盈动效，让界面更简洁、操作更直观。',
+            '提升剪贴板写入的可靠性，优化口述尾部文字的识别与整理效果。',
+            '优化 macOS 待机内存占用，提升长时间运行的稳定性。',
+          ],
+        },
+        {
+          version: '1.0',
+          date: '2026 年 10 月 16 日',
+          title: '全平台上线：macOS、Windows、iOS、Android',
+          items: [
+            '支持两种模式：没有选中文字时，口述模式；选中文字后，指令模式。',
+            '支持 Google 登录。',
+            '支持 Apple 登录。',
+          ],
+        },
+        {
+          version: '0.9',
+          date: '2026 年 8 月 29 日',
+          title: '点一下，开口说',
+          items: [
+            '点按一次开始录音，再点按一次结束。短内容直接写入当前输入框；需要先确认长文时，再打开编辑区。',
+            '个人词典现在会随账户同步到每台设备；只同步词条，不会上传学到它们的正文。',
+            '全新的纸、墨、朱、印图标与界面，让每个状态更安静、更容易读懂。',
+          ],
+        },
+        {
+          version: '0.8',
+          date: '2026 年 8 月 20 日',
+          title: '会自己长出来的词典',
+          items: [
+            '你在工作区改对的词会自动加进词典——每次都会告诉你、随时可以撤销，词典也只留在这台设备上。',
+            '词典现在真的会改变结果：优先采用你自己的写法，同一个名字不用再改第二遍。',
+            '历史只保留你最终交出去的那段文字，录音一律不落盘，保留多久由你决定。',
+          ],
+        },
+        {
+          version: '0.7',
+          date: '2026 年 8 月 16 日',
+          title: '用指令模式草稿',
+          items: [
+            '工作区新增「指令模式」：用任何语言说出任何指令——改写、扩写、翻译、查资料——结果直接写进编辑框。',
+            '新增语义提示音：开始说、整理完成、需要处理一听即知，不必盯着屏幕等。',
+            '成稿更贴近书面规范：分段、列表和数字保留你说的内容，只整理写法。',
+          ],
+        },
+        {
+          version: '0.6',
+          date: '2026 年 8 月 14 日',
+          title: '更快、更稳的连续口述',
+          items: [
+            '全新逐句整理引擎，每句话说完即定稿，长时间口述从头到尾一样快。',
+            '按下即开始收音，开头的字不再丢失。',
+            '悬浮胶囊与工作区现在紧跟你要写入的窗口，跨应用、跨屏幕自动跟随。',
+          ],
+        },
+        {
+          version: '0.5',
+          date: '2026 年 8 月 11 日',
+          title: '更透明，也更容易上手',
+          items: [
+            '通过一次真实口述练习按住直写与轻按工作区。',
+            '原始音频直接发送给所选识别服务，不经过 Pressay 服务器，也不进入历史。',
+            '可以设置首选语音识别服务；发送音频前连接失败会尝试备用服务。',
+          ],
+        },
+        {
+          version: '0.4',
+          date: '2026 年 8 月 10 日',
+          title: '一个快捷键，两种写法',
+          items: [
+            '按住、说话、松开，整理结果直接写入。',
+            '轻按一次打开工作区并持续口述。',
+            '实时整理口头重复并处理自然改口。',
+          ],
+        },
+        {
+          version: '0.3',
+          date: '2026 年 8 月 2 日',
+          title: '实时整理，现在看得见',
+          items: [
+            '稳定句子与仍在识别的内容使用清楚层级。',
+            '停顿后冻结已经完成的句子，避免整段文字反复跳动。',
+            '全新 Hub 更容易查看状态和最近内容。',
+          ],
+        },
+        {
+          version: '0.2',
+          date: '2026 年 7 月 27 日',
+          title: '更长、更可靠的口述',
+          items: [
+            '单次口述最长 20 分钟，接近上限时提前提醒。',
+            '切换应用时跟随最近聚焦的输入框。',
+            '无法安全写入时回退到剪贴板。',
+          ],
+        },
+        {
+          version: '0.1',
+          date: '2026 年 7 月 21 日',
+          title: 'Pressay 的第一个版本',
+          items: [
+            '使用全局快捷键开始语音输入。',
+            '把自然口述整理成可以直接使用的文字。',
+            '在本地历史中保留生成的文字。',
+          ],
+        },
+      ];
+const visibleReleases = releases.slice(
+  releases.findIndex((release) => release.version === currentVersion),
+);
+---
+
+<Base title={pageTitle} description={pageDescription} locale={locale}>
+  <h1 class="sr-only">{page.heading}</h1>
+  <section class="section pt-8 pb-20">
+    {/*
+      更新卡：HeroUI 默认 Card、内边距 24px。
+      品牌只在页头出现一次：版本号与日期退成一行元信息，标题取 h2 30px，是每张卡唯一的视觉重心；
+      卡内不设摘要等第三层文字，标题下直接是三条变化，每条前是与定价卡能力清单同一枚 20px 圆圈勾。
+    */}
+    <div class="mx-auto max-w-[820px] space-y-5">
+      {visibleReleases.map((release, index) => <article data-release-version={release.version}>
+        <Card className="block p-6">
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold text-foreground">v{release.version}</span>
+              {index === 0 && <Chip size="sm" variant="soft" color="accent">{page.current}</Chip>}
+            </div>
+            <time class="ml-auto shrink-0 text-xs text-muted">{release.date}</time>
+          </div>
+          <Separator className="mt-3" />
+          <h2 class="mt-3 text-3xl font-semibold tracking-tight text-foreground">
+            {release.title}
+          </h2>
+          <ul class="mt-4 space-y-3">
+            {release.items.map((item) => <li
+              class="flex items-start gap-3 text-base leading-[1.7] text-foreground"
+            >
+              <svg
+                data-release-check
+                viewBox="0 0 20 20"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="mt-1 shrink-0 text-muted"
+                aria-hidden="true"
+              >
+                <circle cx="10" cy="10" r="8" />
+                <path d="m6 10 2.5 2.5 5.5-6" />
+              </svg
+              >{item}
+            </li>)}
+          </ul>
+          {index === 0 && <LinkButton
+            href={localizedPath('/download/', locale)}
+            variant="primary"
+            className="mt-6"
+            >{page.download}</LinkButton
+          >}
+        </Card>
+      </article>)}
+    </div>
+  </section>
+</Base>

@@ -1,0 +1,6 @@
+[
+  {"name": "empty-uses-product-default", "saved": [], "effective": ["zh", "en"]},
+  {"name": "single-language-is-exclusive", "saved": ["ja"], "effective": ["ja"]},
+  {"name": "explicit-pair-keeps-order", "saved": ["en", "zh"], "effective": ["en", "zh"]},
+  {"name": "three-explicit-languages", "saved": ["ja", "fr", "de"], "effective": ["ja", "fr", "de"]}
+]

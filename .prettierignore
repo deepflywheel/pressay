@@ -1,0 +1,22 @@
+# Release snapshots and generated files.
+/packages/*/releases/
+**/*.generated.*
+**/generated-localizations.json
+**/runtime-localizations.json
+/apps/mobile/src/keyboard/translation-language-names.localized.ts
+/apps/mobile/src/uniwind-types.d.ts
+
+# Tool-managed and upstream files.
+**/pnpm-lock.yaml
+**/package-lock.json
+**/Podfile.lock
+**/vendor/
+/theme/discord.css
+
+# These Markdown files are loaded verbatim as model inputs.
+/apps/server/src/prompts/**/*.md
+
+# Keep recorded test inputs and snapshots in their original form.
+**/__snapshots__/
+**/fixtures/**/*.json
+**/*.fixtures.json

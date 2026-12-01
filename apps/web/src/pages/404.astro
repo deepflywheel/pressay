@@ -1,0 +1,11 @@
+---
+import NotFoundPage from '../components/not-found-page.astro';
+
+/**
+ * Root 404 for prefixless unknown paths.
+ * When the script is available, first switch to the same path in the visitor's language, and handle the 404 error in that language.
+ * The script is presented in simplified Chinese when unavailable, and provides multilingual access. However, this does not indicate that the root path has ever contained simplified Chinese text.
+ */
+---
+
+<NotFoundPage locale="zh-CN" redirectUnprefixed />

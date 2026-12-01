@@ -1,0 +1,21 @@
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'com.deepflywheel.pressay.wordcount'
+    compileSdk rootProject.ext.compileSdkVersion
+    ndkVersion rootProject.ext.ndkVersion
+    defaultConfig {
+        minSdkVersion rootProject.ext.minSdkVersion
+        externalNativeBuild {
+            cmake { arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON' }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path '../native/CMakeLists.txt'
+            version '3.22.1'
+            buildStagingDirectory new File(rootProject.ext.mobileAndroidArtifacts, 'cmake/word-count')
+        }
+    }
+    buildTypes { productionQa { initWith release } }
+}

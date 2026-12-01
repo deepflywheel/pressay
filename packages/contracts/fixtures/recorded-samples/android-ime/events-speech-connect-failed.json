@@ -1,0 +1,14 @@
+{
+  "client": "android-ime",
+  "endpoint": "POST /v1/events",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:37-48",
+  "note": "原生生产 serializer 上报实时连接失败：已领 grant、收到供应商首条识别或进度消息前连接失败；不是 run 终态，不带 mode 与 run 身份。",
+  "body": {
+    "eventId": "3b9c1e6a-5f2d-4c8b-a7e1-9d0f2c4b6a8e",
+    "name": "speech_connect_failed",
+    "platform": "android",
+    "clientVersion": "0.6.0",
+    "speechProvider": "soniox",
+    "reason": "service_unavailable"
+  }
+}

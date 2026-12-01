@@ -1,0 +1,349 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { test } from 'node:test';
+import { selectPullRequestScope } from '../../scripts/verification/pr/scope.mjs';
+import { pressayPullRequestPlan } from '../../scripts/verification/pr/run.mjs';
+import {
+  pressayPreflightPathSelected,
+  pressayPreflightStages,
+} from '../../scripts/verification/preflight/run.mjs';
+import {
+  productVerificationPlan,
+  workspacePackages,
+} from '../../scripts/toolchain/scripts/verification.mjs';
+
+const code = '';
+const packages = workspacePackages();
+const scope = (...paths) => selectPullRequestScope(paths, packages, packages);
+const plan = (...paths) => pressayPullRequestPlan(scope(...paths), packages);
+const ids = (steps) => steps.map((step) => step.gateId);
+
+test('Server 改动只准备 workspace 并执行 Server 及依赖', () => {
+  const file = code + 'apps/server/src/example.ts';
+  assert.deepEqual(scope(file).apps, ['server']);
+  assert.deepEqual(scope(file).reasons.server, [file]);
+  const steps = plan(file);
+  assert.equal(steps[0].gateId, 'install');
+  assert.deepEqual(steps[0].rawCommand.args.slice(-2), ['install', '--skip-test-machine-prep']);
+  assert.deepEqual(ids(steps), [
+    'install',
+    'format:check',
+    'app-deps-build',
+    'preflight',
+    'server:verify',
+    'test:product',
+    'test:release',
+  ]);
+  const preflight = steps.find(({ gateId }) => gateId === 'preflight');
+  assert.deepEqual(preflight.resources, ['worktree']);
+  assert.ok(preflight.rawCommand.args.includes('--dependencies-prepared'));
+  assert.ok(
+    !pressayPreflightStages({ apps: ['server'], prPlatforms: [] }).includes(
+      'platform-dependencies',
+    ),
+  );
+});
+
+test('Web 私有变更只验证本应用和读取其输入的回归用例', () => {
+  const steps = plan(code + 'apps/web/src/example.ts');
+  assert.deepEqual(ids(steps), [
+    'install',
+    'format:check',
+    'app-deps-build',
+    'preflight',
+    'web:verify',
+    'test:product',
+    'test:release',
+    'web-e2e',
+  ]);
+  const productTests = steps.find((step) => step.gateId === 'test:product').rawCommand.args;
+  assert.ok(!productTests.includes('tests/server/contract-fields.test.ts'));
+  assert.ok(productTests.includes('tests/server/privacy-disclosure.test.ts'));
+  assert.ok(productTests.includes('tests/server/session-decoupling.test.ts'));
+});
+
+test('Android 专属改动只准备 Android，公共 Mobile 路径保留 iOS', () => {
+  const file = code + 'apps/mobile/android/app/src/main/example.kt';
+  const testFile = code + 'apps/mobile/tests/distribution/release-safety.test.ts';
+  const nativeProjectionTest = code + 'apps/mobile/tests/generated/run-phase-native.test.ts';
+  const steps = plan(file, testFile, nativeProjectionTest);
+  assert.deepEqual(scope(file, testFile, nativeProjectionTest).platforms, ['android']);
+  assert.deepEqual(scope(nativeProjectionTest).apps, ['mobile']);
+  assert.ok(
+    steps
+      .find((step) => step.gateId === 'test:release')
+      .rawCommand.args.includes('scripts/distribution/publish-ios-app-store.test.ts'),
+  );
+  const productTests = steps.find((step) => step.gateId === 'test:product').rawCommand.args;
+  assert.ok(!productTests.some((file) => file.endsWith('run-phase-native.test.ts')));
+  assert.ok(ids(steps).includes('prepare-android'));
+  assert.ok(!ids(steps).some((id) => ['prepare-macos', 'ios-host', 'windows-helper'].includes(id)));
+  const mobile = steps.find((step) => step.gateId === 'mobile:verify');
+  assert.deepEqual(mobile.environment, { DF_PRESSAY_PR_MOBILE_PLATFORMS: 'android' });
+  assert.ok(ids(plan(code + 'apps/mobile/src/shared.ts')).includes('ios-host'));
+  const selected = new Set([code + 'apps/mobile', code + 'packages/local-storage']);
+  assert.ok(pressayPreflightPathSelected(file, selected, ['android']));
+  assert.ok(
+    !pressayPreflightPathSelected(code + 'apps/mobile/ios/FooTests.swift', selected, ['android']),
+  );
+  assert.ok(
+    !pressayPreflightPathSelected(code + 'apps/web/tests/foo.test.ts', selected, ['android']),
+  );
+  assert.ok(
+    pressayPreflightPathSelected(code + 'packages/local-storage/src/foo.test.ts', selected, [
+      'android',
+    ]),
+  );
+});
+
+test('桌面原生、应用自有素材与产品共享输入按归属选择', () => {
+  const windows = plan(code + 'apps/desktop/native/windows-helper/main.cs');
+  assert.ok(ids(windows).includes('windows-helper'));
+  assert.ok(
+    windows
+      .find((step) => step.gateId === 'test:release')
+      .rawCommand.args.includes('scripts/artwork/generate-dmg-artwork.test.ts'),
+  );
+  assert.ok(!ids(windows).includes('macos-host'));
+  const mac = plan(code + 'apps/desktop/native/mac-helper/main.swift');
+  assert.ok(ids(mac).includes('macos-host'));
+  assert.ok(!ids(mac).includes('windows-helper'));
+  assert.ok(!mac.find((step) => step.gateId === 'preflight').resources.includes('windows-host'));
+  assert.deepEqual(mac.find((step) => step.gateId === 'desktop:verify').environment, {
+    DF_PRESSAY_DESKTOP_COLLECTION_PREPARED: '1',
+  });
+  assert.deepEqual(scope(code + 'apps/desktop/build-resources/dmg-background.png').apps, [
+    'desktop',
+  ]);
+  assert.deepEqual(scope(code + 'apps/web/public/app-icons/Slack.webp').apps, ['web']);
+  assert.deepEqual(
+    scope(code + 'packages/contracts/fixtures/recorded-samples/android-ime/sample.json').platforms,
+    ['android', 'ios', 'macos', 'windows'],
+  );
+});
+
+test('共享资产选择包自身及登记的应用，依赖构建与包验证分别选择', () => {
+  const file = code + 'packages/assets/backdrops/backdrop.webp';
+  const selected = scope(file);
+  assert.equal(selected.full, false);
+  assert.deepEqual(selected.apps, ['desktop', 'mobile', 'web']);
+  assert.deepEqual(selected.productPackages, ['@pressay/assets']);
+  const command = plan(file).find((step) => step.gateId === 'app-deps');
+  assert.deepEqual(command.rawCommand.args.slice(2), [
+    '--filter',
+    '@pressay/assets',
+    '--sort',
+    '--if-present',
+    'run',
+    'verify',
+  ]);
+});
+
+test('语音凭据回归测试由 Server 和 Mobile 各自的验证入口收集', () => {
+  const files = [
+    code + 'apps/mobile/src/services/ticket-lifecycle-qa.test.ts',
+    code + 'apps/server/tests/speech-runs/speech-flow-ws-route.test.ts',
+  ];
+  const selected = scope(...files);
+  assert.equal(selected.full, false);
+  assert.deepEqual(selected.apps, ['mobile', 'server']);
+  assert.deepEqual(selected.productPackages, []);
+  assert.deepEqual(selected.platforms, []);
+  const steps = plan(...files);
+  assert.equal(
+    steps.find((step) => step.gateId === 'mobile:verify').environment
+      .DF_PRESSAY_PR_MOBILE_PLATFORMS,
+    'none',
+  );
+  assert.ok(ids(steps).includes('server:verify'));
+});
+
+test('客户端投影和原生样本变更由所属 App 验证入口收集', () => {
+  const projections = [
+    ['admin', 'contract-projection.test.ts'],
+    ['desktop', 'guards/contract-projection.test.ts'],
+    ['mobile', 'contracts/contract-projection.test.ts'],
+    ['mobile', 'contracts/recorded-samples.test.ts'],
+    ['web', 'contract-projection.test.ts'],
+  ];
+  for (const [app, file] of projections) {
+    const input = code + `apps/${app}/tests/${file}`;
+    const selected = scope(input);
+    assert.equal(selected.full, false);
+    assert.deepEqual(selected.apps, [app]);
+    const steps = pressayPullRequestPlan(selected, packages);
+    assert.deepEqual(
+      ids(steps).filter((id) => id.endsWith(':verify')),
+      [`${app}:verify`],
+    );
+    assert.ok(
+      !steps
+        .find((step) => step.gateId === 'test:product')
+        .rawCommand.args.some((arg) => arg.endsWith(`/${file.split('/').at(-1)}`)),
+    );
+    if (app === 'mobile') assert.deepEqual(selected.platforms, []);
+  }
+});
+
+test('共享契约扫描器变更验证包、全部客户端和扫描器自测', () => {
+  const source = code + 'packages/contracts/testing/client-projection.ts';
+  const selected = scope(source);
+  assert.ok(selected.productPackages.includes('@pressay/contracts'));
+  for (const app of ['admin', 'desktop', 'mobile', 'web']) assert.ok(selected.apps.includes(app));
+  const steps = pressayPullRequestPlan(selected, packages);
+  assert.ok(
+    steps
+      .find((step) => step.gateId === 'test:product')
+      .rawCommand.args.includes('tests/server/projections/harness.test.ts'),
+  );
+});
+
+test('局部回归只向产品 runner 传入仍由它负责的测试文件', () => {
+  const samples = [
+    'apps/admin/src/example.ts',
+    'apps/desktop/src/example.ts',
+    'apps/mobile/src/example.ts',
+    'apps/server/src/example.ts',
+    'apps/web/src/example.ts',
+    'packages/assets/backdrops/backdrop.webp',
+    'packages/contracts/src/common/run-phase.ts',
+  ];
+  for (const sample of samples) {
+    for (const step of plan(code + sample)) {
+      if (!['test:product', 'test:release'].includes(step.gateId)) continue;
+      const files = step.rawCommand.args.filter((arg) => /\.test\.[cm]?[jt]s$/u.test(arg));
+      assert.ok(files.length > 0, step.gateId);
+      for (const file of files)
+        assert.ok(existsSync(new URL(`../../${file}`, import.meta.url)), file);
+    }
+  }
+});
+
+test('预检阶段按用途、平台和依赖准备状态选取，保持执行顺序', () => {
+  const full = pressayPreflightStages();
+  assert.deepEqual(full.slice(-2), ['platform-dependencies', 'windows-host']);
+  const mac = pressayPreflightStages({
+    apps: ['desktop'],
+    prPlatforms: ['macos'],
+    dependenciesPrepared: true,
+  });
+  assert.deepEqual(
+    mac,
+    full.filter((stage) => !['windows-host', 'dist-prerequisites'].includes(stage)),
+  );
+  const windows = pressayPreflightStages({
+    apps: ['desktop'],
+    purpose: 'release',
+    platforms: ['windows'],
+  });
+  assert.deepEqual(windows.slice(-3), [
+    'platform-dependencies',
+    'certificate-and-provenance',
+    'windows-host',
+  ]);
+  assert.throws(() => pressayPreflightStages({ prPlatforms: ['ios'] }), /局部 PR 预检/u);
+});
+
+test('共享包覆盖自身、直接和传递消费者，也查看基线图', () => {
+  assert.deepEqual(scope(code + 'packages/local-storage/src/foo.ts').apps, ['desktop', 'mobile']);
+  const storage = packages.find((pkg) => pkg.name === '@pressay/local-storage');
+  const orphan = { ...storage, directory: code + 'packages/orphan', name: '@pressay/orphan' };
+  const after = [...packages, orphan];
+  const before = after.map((pkg) => {
+    if (pkg.name === '@pressay/server') return { ...pkg, dependencies: ['@pressay/local-storage'] };
+    return pkg.name === '@pressay/local-storage'
+      ? { ...pkg, dependencies: ['@pressay/orphan'] }
+      : pkg;
+  });
+  assert.deepEqual(selectPullRequestScope([code + 'packages/orphan/foo.ts'], before, after).apps, [
+    'desktop',
+    'mobile',
+    'server',
+  ]);
+  const local = selectPullRequestScope([code + 'packages/orphan/foo.ts'], after, after);
+  assert.deepEqual(local.apps, []);
+  const steps = pressayPullRequestPlan(local, after);
+  assert.ok(ids(steps).includes('app-deps'));
+  assert.ok(
+    steps.find((step) => step.gateId === 'app-deps').rawCommand.args.includes('@pressay/orphan'),
+  );
+  assert.equal(
+    steps.find((step) => step.gateId === 'app-deps').rawCommand.args.at(-1),
+    'verify:checks',
+  );
+  assert.ok(
+    steps.find((step) => step.gateId === 'preflight').rawCommand.args.includes('@pressay/orphan'),
+  );
+  const development = productVerificationPlan('pressay', {
+    apps: [],
+    packages: after,
+    productPackages: [orphan.name],
+  });
+  assert.ok(ids(development).includes('app-deps'));
+  assert.ok(pressayPreflightStages({ apps: [] }).includes('test-collection'));
+  assert.throws(
+    () =>
+      productVerificationPlan('pressay', {
+        apps: [],
+        packages: [],
+        productPackages: [orphan.name],
+      }),
+    /验收目标不存在/u,
+  );
+});
+
+test('移动路径两侧都参与归属，公共配置和未知路径回退完整计划', () => {
+  const moved = scope(code + 'apps/admin/a.ts', code + 'apps/server/a.ts');
+  assert.deepEqual(moved.apps, ['admin', 'server']);
+  for (const relative of [
+    'pnpm-lock.yaml',
+    'scripts/toolchain/scripts/vitest-coverage.mjs',
+    'packages/deleted/src/a.ts',
+  ]) {
+    const result = scope(code + relative);
+    assert.equal(result.full, true);
+    assert.ok(ids(pressayPullRequestPlan(result, packages)).includes('default'));
+  }
+  assert.equal(scope(code + 'apps/server/foo.ts', 'acceptance/README.md').attestation, true);
+  assert.deepEqual(scope(code + 'config/seo/gate.json').apps, ['web']);
+  assert.deepEqual(
+    scope(code + 'apps/server/foo.ts', code + 'apps/web/src/data/seo/entity.json').apps,
+    ['server', 'web'],
+  );
+});
+
+test('公共输入与人工确认同时变更时保留全部验证和专项包反查', () => {
+  const manual = code + 'config/manual-cases.md';
+  assert.equal(scope(code + 'config/bundle-scope.md').attestation, true);
+  const global = code + 'pnpm-lock.yaml';
+  const scoped = plan(
+    code + 'apps/web/src/example.ts',
+    code + 'packages/local-storage/src/example.ts',
+    manual,
+  );
+  for (const id of ['web:verify', 'desktop:verify', 'mobile:verify', 'app-deps', 'attestation']) {
+    assert.equal(ids(scoped).filter((step) => step === id).length, 1);
+  }
+  assert.equal(
+    scoped.find((step) => step.gateId === 'attestation').rawCommand.args.at(-1),
+    'verify:attestation:prepared',
+  );
+  assert.ok(!ids(scoped).includes('test:release'), '专项已执行发布回归');
+  assert.deepEqual(ids(plan(manual)), ['install', 'format:check', 'app-deps-build', 'attestation']);
+  const full = plan(global, manual);
+  assert.deepEqual(ids(full).slice(0, 5), [
+    'install',
+    'prepare-android',
+    'prepare-macos',
+    'app-deps-build',
+    'preflight',
+  ]);
+  assert.deepEqual(full.find((step) => step.gateId === 'default').environment, {
+    DF_PRESSAY_DESKTOP_COLLECTION_PREPARED: '1',
+    DF_PRESSAY_DEPENDENCIES_PREPARED: '1',
+  });
+  assert.deepEqual(
+    full.filter((step) => step.gateId === 'attestation').map((step) => step.rawCommand.args.at(-1)),
+    ['verify:attestation:bundles'],
+  );
+});

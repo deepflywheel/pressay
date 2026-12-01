@@ -1,0 +1,56 @@
+---
+import ContactPage from '../../components/contact-page.astro';
+import BillingPage from '../../components/billing-page.astro';
+import RefundPage from '../../components/refund-page.astro';
+import DesktopLoginPage from '../../components/desktop-login-page.astro';
+import ClaimProPage from '../../components/claim-pro-page.astro';
+import DesktopCompletionPage from '../../components/desktop-completion-page.astro';
+import DownloadPage from '../../components/download-page.astro';
+import HelpPage from '../../components/help-page.astro';
+import LegalPage from '../../components/legal-page.astro';
+import LocalizedLoginPage from '../../components/localized-login-page.astro';
+import PricingPage from '../../components/pricing-page.astro';
+import StatusPage from '../../components/status-page.astro';
+import UpdatesPage from '../../components/updates-page.astro';
+import type { LegalKind } from '../../content/legal';
+import type { SiteLocale } from '../../lib/site-locale';
+import { localizedPagePaths, type PageSlug } from '../../lib/site-pages';
+
+/**
+ * Unique rendering path for the three-language content page.
+ *
+ * Previously, only English and Traditional Chinese were generated. The Simplified Chinese version is covered by a complete set of handwritten pages in `pages/zh-hans/*.astro`.
+ * The two sets of page trees do not share a common narrative framework, requiring manual replication for all content—hence the simplified Chinese version of 24 questions in the help center and 10 questions in the English-French version.
+ * The privacy policy has both a "last updated" date and another value. Currently, the three-language version follows the same path and the same copywriting facts source.
+ */
+export function getStaticPaths() {
+  return localizedPagePaths();
+}
+
+interface Props {
+  locale: SiteLocale;
+  slug: PageSlug;
+}
+const { locale, slug } = Astro.props;
+---
+
+{slug === 'download' && <DownloadPage locale={locale} />}
+{slug === 'pricing' && <PricingPage locale={locale} />}
+{slug === 'help' && <HelpPage locale={locale} />}
+{slug === 'contact' && <ContactPage locale={locale} />}
+{(slug === 'privacy' || slug === 'data-controls' || slug === 'terms' || slug === 'cookies') && (
+  <LegalPage locale={locale} kind={slug as LegalKind} />
+)}
+{slug === 'login' && <LocalizedLoginPage locale={locale} />}
+{slug === 'updates' && <UpdatesPage locale={locale} />}
+{slug === 'status' && <StatusPage locale={locale} />}
+
+{slug === 'login-complete' && <DesktopCompletionPage locale={locale} />}
+{slug === 'claim-pro' && <ClaimProPage locale={locale} />}
+
+{slug === 'desktop-login' && <DesktopLoginPage locale={locale} />}
+
+{(slug === 'subscribe' || slug === 'billing-subscription') && (
+  <BillingPage locale={locale} mode={slug === 'subscribe' ? 'subscribe' : 'billing'} />
+)}
+{slug === 'refund' && <RefundPage locale={locale} />}

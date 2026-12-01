@@ -1,0 +1,14 @@
+{
+  "client": "ios-keyboard",
+  "endpoint": "POST /v1/events",
+  "recordedFrom": "apps/mobile/ios/Shared/PressayWirePayloads.swift:9-20",
+  "note": "iOS 键盘上报带模式的 run 终态；eventId 等于 requestId；不携带 durationMs。",
+  "body": {
+    "eventId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+    "name": "run_editable_inserted",
+    "mode": "dictation",
+    "platform": "ios",
+    "clientVersion": "0.6",
+    "serverRunId": null
+  }
+}

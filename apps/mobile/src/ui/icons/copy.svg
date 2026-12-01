@@ -1,0 +1,2 @@
+<!-- Identical to the CopyIcon of the desktop Hub (apps/desktop/src/renderer/hub/icons.tsx); modify the graphic by adjusting both ends together. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><g stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></g></svg>

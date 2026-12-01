@@ -1,0 +1,62 @@
+<resources>
+    <string name="recording_channel_name">Pressay voice input</string>
+    <string name="recording_notification_title">Pressay voice input is active</string>
+    <string name="recording_notification_text">Tap Stop here or use the voice key to finish</string>
+    <string name="action_stop_recording">Stop</string>
+
+    <string name="status_inserted">Inserted</string>
+    <string name="hint_no_hold">No need to hold — tap once to start dictating</string>
+    <string name="recording_tap_to_finish">Tap again to finish</string>
+
+    <string name="status_connecting">Preparing to record…</string>
+    <string name="status_refining">Refining…</string>
+    <string name="status_one_minute_remaining">Ending automatically in under a minute</string>
+    <string name="status_auto_ending">Ending automatically in %1$ds</string>
+    <string name="status_secure_voice_discarded">Secure input: dictation not retained</string>
+
+
+
+    <string name="quota_notice_low">Quota running low</string>
+    <string name="quota_notice_exhausted">Quota used up</string>
+    <string name="error_data_sending_consent_required">Confirm data sharing in Pressay to use voice</string>
+    <string name="error_microphone_permission">Microphone permission required</string>
+    <string name="error_microphone_busy">Microphone unavailable</string>
+    <string name="error_voice_response_empty">The voice connection returned an empty response</string>
+    <string name="error_session_expired_open_app">Session expired</string>
+    <string name="error_voice_service_retry">Voice service is temporarily unavailable. Please try again.</string>
+    <string name="error_network_unavailable">Check your network connection</string>
+    <string name="error_microphone_init">Couldn\'t initialize the microphone</string>
+    <string name="error_microphone_start">Couldn\'t start the microphone</string>
+    <string name="error_operation_kept_original">Operation failed · original text kept</string>
+    <string name="error_state_read">Couldn\'t read Pressay local state</string>
+    <string name="error_activity_unavailable">Pressay can\'t show the system permission dialog right now</string>
+    <string name="error_permission_required">Microphone permission is required</string>
+    <string name="error_quota_exhausted_open_app">Quota used up</string>
+    <string name="error_retry_later">Service is busy · try again later</string>
+    <string name="error_reread_then_retry">Content changed · try again</string>
+    <string name="error_fix_input">Couldn\'t apply this instruction · try saying it differently</string>
+    <string name="error_restart_flow">This flow has expired</string>
+    <string name="error_report_defect">Something went wrong · update Pressay and try again</string>
+    <string name="error_give_up">This action isn\'t available</string>
+    <string name="error_update_client">Update Pressay to continue</string>
+    <string name="capsule_idle">Tap to speak</string>
+    <string name="capsule_command_mode_listening">Say what you want · tap again to finish</string>
+    <string name="capsule_translation_listening">Translating to %1$s · tap again to finish</string>
+    <string name="hint_add_translation_languages">Add translation languages in Pressay first</string>
+    <string name="status_microphone_truncated">Microphone interrupted; dictation ended</string>
+    <string name="action_open_app">Open Pressay</string>
+    <string name="hint_manual_open_app">Open Pressay from your Home Screen</string>
+    <string name="delivery_copied">Not inserted · Copied</string>
+    <string name="delivery_copy_failed">Not inserted · Copy failed</string>
+    <string name="action_copy_result">Copy</string>
+    <string name="quota_backup_slow">Taking longer than usual…</string>
+    <string name="quota_backup_upgrade">Upgrade to Pro</string>
+    <string name="quota_backup_title">Free quota used up</string>
+    <string name="quota_notice_week_low">%1$s words left this week</string>
+    <string name="quota_notice_week_low_one">%1$s word left this week</string>
+    <string name="quota_notice_low_slow">Results may take longer once you use up your quota.</string>
+    <string name="error_rate_limited">Too many requests. Try again in a moment.</string>
+    <string name="update_recommended">Update available</string>
+    <string name="update_action">Update</string>
+    <string name="version_remind_later">Remind me later</string>
+</resources>

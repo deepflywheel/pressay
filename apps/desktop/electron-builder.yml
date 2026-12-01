@@ -1,0 +1,192 @@
+appId: ai.pressay.desktop
+productName: Pressay
+copyright: © 2026 Pressay
+
+# Do not run @electron/rebuild: The main process and rendering layer are packaged by Vite, and Koffi uses the stable N-API.
+# The native encoding library is built using build-recording-codec.mjs; Koffi provides the N-API pre-compiled module and unpacks it.
+# The native code for system integration is compiled by scripts/native-build/build-native-helper.mjs and placed outside the asar directory:
+# Swift helper is an independent executable file; panel-activation is an N-API module compiled according to the Node header file, with a stable ABI.
+# No need to recompile for Electron. The rebuild process will look for the workspace package in the flattening directory of pnpm.
+# Cannot be found within this monorepo layout.
+npmRebuild: false
+asarUnpack:
+  - node_modules/koffi/**/*
+
+directories:
+  output: ../../artifacts/desktop/package
+  buildResources: build-resources
+
+beforePack: scripts/mac-package/before-pack-macos.mjs
+# The packaging directories for each architecture first pass the app.asar scope guard (scripts/asar-scope.mjs), and then are processed specifically for the platform.
+afterPack: scripts/after-pack.mjs
+
+# The rendering layer and the main process have been compiled into self-contained artifacts by Vite.
+# Move dist and package.json into asar; Koffi unpacks them, and codec-parser retains the independent source code and license.
+#
+# The allowlist is fully written in mac.files / win.files, without a top-level files: electron-builder will handle the top-level files.
+# Organize into independent rule groups. If the platform files only contain excluded items, the default rule group will be supplemented `**/*`.
+# The entire project directory, including two Windows helper build artifacts, will be included in asar—1.3.1 results in an additional several hundred MB of size.
+# The two lists must be consistent, with only differences in the Koffi platform's customizations; out-of-bounds accesses are intercepted by the afterPack gatekeeping mechanism.
+mac:
+  files:
+    - package.json
+    - node_modules/koffi/**/*
+    - node_modules/codec-parser/**/*
+    - '!**/*.map'
+    # The Koffi runtime only loads build/koffi/<platform>_<architecture>/koffi.node; the source code and header files are only used for source code compilation.
+    - '!node_modules/koffi/{src,vendor,doc}/**/*'
+    - '!node_modules/koffi/build/koffi/{freebsd_*,openbsd_*,linux_*,musl_*,win32_*}/**/*'
+    - from: ../../artifacts/desktop/dist
+      to: dist
+      filter:
+        - '**/*'
+        - '!assets/appIconDev.png'
+        - '!assets/appIconE2E.png'
+        - '!**/*.map'
+  category: public.app-category.productivity
+  icon: build-resources/icon.icns
+  # Universal: A package that runs on both Apple chips and Intel.
+  # There is only one way to update the source, eliminating the need to deal with the issue of running a x64 package on an Apple chip.
+  target:
+    - target: dmg
+      arch: [universal]
+    - target: zip
+      arch: [universal]
+  minimumSystemVersion: '13.0'
+  # Koffi loads by using the architecture directory; both applications include the same thin modules, and they are not lipoed together during packaging.
+  x64ArchFiles: '**/node_modules/koffi/build/koffi/darwin_*/koffi.node'
+  hardenedRuntime: true
+  entitlements: build-resources/entitlements.mac.plist
+  entitlementsInherit: build-resources/entitlements.mac.plist
+  # It is necessary to use a valid Developer ID, and this ID must be notarized. Do not use ad-hoc signatures at all.
+  # Before updating, Squirrel.Mac will compare the code signatures of the old and new bundles.
+  # The ad-hoc signature fails—the automatic update fails silently, and users see nothing.
+  # Without the 'Developer ID Application:' prefix—electron-builder selects certificates by type itself.
+  # In version 26.x, this item only accepts boolean values; the Team ID is obtained from the signature identity and the APPLE_TEAM_ID environment variable.
+  #
+  # Notarization is not an optional feature: without it, users will be blocked by Gatekeeper when they double-click to download the package.
+  # It can only be bypassed by right-clicking to "open"—and "teaching users to bypass security prompts" is a bad habit in itself.
+  #
+  # Note: Apple updates the Program License Agreement several times each year. Once the agreement is updated,
+  # Before the account holder accepts the new version, notarytool will return a 403 error.
+  # （"A required agreement is missing or has expired"）。
+  # That's not a code issue; just go to developer.apple.com to accept the agreement.
+  notarize: true
+  # Deep chain. It must be declared here, otherwise LaunchServices will not pass the pressay:// route to us at all.
+  # The line setAsDefaultProtocolClient in the main process has become superfluous.
+  protocols:
+    - name: Pressay
+      schemes: [pressay]
+  extendInfo:
+    NSMicrophoneUsageDescription: Pressay 需要使用麦克风，才能把你说的话转成文字。仅在你按下快捷键时录音。
+    # Sticky menu bar, not occupying space in the dock (display controlled by app settings).
+    LSUIElement: false
+  extraResources:
+    - from: ../../artifacts/desktop/native/recording-codec/macos/libpressay-opusenc.dylib
+      to: native/libpressay-opusenc.dylib
+    - from: ../../artifacts/desktop/native/recording-codec/macos/licenses
+      to: native/recording-codec-licenses
+    # The native helper must remain outside of asar: it should be spawned as a separate process.
+    # The file in asar does not have a real path, making it inoperable.
+    - from: ../../artifacts/desktop/native/mac-helper/pressay-mac-helper
+      to: native/pressay-mac-helper
+    # N-API module with the "Prevent Activation" tag for capsule windows: dlopen also requires a real path.
+    - from: ../../artifacts/desktop/native/mac-panel/pressay-panel-activation.node
+      to: native/pressay-panel-activation.node
+  publish:
+    provider: generic
+    url: https://pressay.ai/releases/desktop/macos
+    channel: latest
+
+win:
+  files:
+    - package.json
+    - node_modules/koffi/**/*
+    - node_modules/codec-parser/**/*
+    - '!**/*.map'
+    - '!node_modules/koffi/{src,vendor,doc}/**/*'
+    - '!node_modules/koffi/build/koffi/{darwin_*,freebsd_*,openbsd_*,linux_*,musl_*,win32_ia32}/**/*'
+    - from: ../../artifacts/desktop/dist
+      to: dist
+      filter:
+        - '**/*'
+        - '!assets/appIconDev.png'
+        - '!assets/appIconE2E.png'
+        - '!**/*.map'
+  icon: build-resources/icon.ico
+  # The two applications embedded in Universal NSIS have been compressed into .nsis.7z files respectively; now NSIS can use zlib for compression.
+  # Repeating the process hardly reduces the size, but it will cause makensis under macOS/Wine to exceed a 4-minute hard timeout.
+  compression: store
+  # Smart App Control does not grant application-level permissions for unknown and unsigned binaries. Official Windows version.
+  # The product must fail directly when the company's Authenticode identity is missing, and cannot silently degrade to an unsigned state.
+  forceCodeSigning: true
+  # The built-in DLLs, main program, installer, and our own helper tools in Electron all belong to the execution boundary.
+  # Only signing the outermost installer will delay the interception until the first function call after installation.
+  # Distributed component (d3dcompiler_47.dll) shipped with a valid Microsoft signature, retaining the original signature.
+  # Verify the signature, accepting Microsoft signers (signtool reports success but does not replace it).
+  signExts:
+    - .exe
+    - .dll
+    - .node
+  signtoolOptions:
+    # Parallels only shares Documents by default; custom hooks are signed using a short staging period.
+    # Do not expose the entire Mac Home to the virtual machine for construction purposes.
+    sign: scripts/windows-package/sign-windows.mjs
+    certificateSubjectName: Beijing Deep Flywheel Technology Development Co., Ltd.
+    publisherName: Beijing Deep Flywheel Technology Development Co., Ltd.
+    signingHashAlgorithms: [sha256]
+    timeStampServer: http://time.certum.pl
+    rfc3161TimeStampServer: http://time.certum.pl
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+  # Windows does not have the fat Mach-O like macOS; NSIS carries two signed applications in one installer.
+  # Select with IsNativeARM64 on the target machine and install only the corresponding architecture.
+  artifactName: Pressay-${version}-windows.${ext}
+  protocols:
+    - name: Pressay
+      schemes: [pressay]
+  extraResources:
+    - from: ../../artifacts/desktop/native/recording-codec/win-${arch}/pressay-opusenc.dll
+      to: native/pressay-opusenc.dll
+    - from: ../../artifacts/desktop/native/recording-codec/win-${arch}/licenses
+      to: native/recording-codec-licenses
+    - from: ../../artifacts/desktop/native/windows-helper/win-${arch}/pressay-windows-helper.exe
+      to: native/pressay-windows-helper.exe
+  publish:
+    provider: generic
+    url: https://pressay.ai/releases/desktop/windows
+    channel: latest
+
+nsis:
+  buildUniversalInstaller: true
+  # Electron registers pressay:// at runtime, so the uninstaller must explicitly recycle this HKCU registration.
+  # The customUnInstall function of installer.nsh is executed together with the installer; testing the access control does not replace it to remove remnants.
+  include: build-resources/installer.nsh
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Pressay
+  runAfterFinish: true
+
+dmg:
+  # The name that the user sees after downloading must include a version number:
+  # If you choose the latest version, the download folder will contain files like "Pressay-latest (1).dmg".
+  # It's hard to tell which version it is. The arch suffix is omitted—only a universal package is released, and it doesn't carry any information.
+  artifactName: Pressay-${version}.dmg
+  background: build-resources/dmg-background.png
+  window:
+    width: 640
+    height: 420
+  iconSize: 96
+  iconTextSize: 14
+  contents:
+    - x: 170
+      y: 240
+      type: file
+    - x: 470
+      y: 240
+      type: link
+      path: /Applications

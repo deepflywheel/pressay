@@ -1,0 +1,24 @@
+{
+  "client": "android-ime",
+  "channel": "/ws/speech/runs/:runId",
+  "direction": "upstream",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:70-81",
+  "note": "Android JVM 回放生产序列化函数生成的分段协议样本。",
+  "message": {
+    "type": "start",
+    "config": {
+      "mode": "dictation",
+      "outputLanguage": "en-US",
+      "spokenLanguages": [
+        "zh",
+        "en"
+      ],
+      "vocabulary": [],
+      "flow": "segmented",
+      "resume": {
+        "acceptedRawChars": 5,
+        "formattedText": "Meet at three."
+      }
+    }
+  }
+}

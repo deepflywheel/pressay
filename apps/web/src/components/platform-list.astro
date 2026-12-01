@@ -1,0 +1,52 @@
+---
+import { Button } from '@heroui/react';
+
+import { iosListed } from '../lib/downloads';
+import { LinkButton } from '../react/links';
+// The platform entrance shares the download status; the multi-device area can provide brief descriptions of platforms that are not yet available.
+// iOS is released on the App Store with a previews section that is not clickable.
+interface Props {
+  download: string;
+  class?: string;
+  iosAvailable?: boolean;
+  variant?: 'outline' | 'tertiary';
+  pendingLabel?: string;
+}
+const {
+  download,
+  class: className = '',
+  iosAvailable = iosListed,
+  variant = 'outline',
+  pendingLabel,
+} = Astro.props;
+---
+
+<div class:list={['platform-list', className]}>
+  <LinkButton href={download} data-mac-download variant={variant} className="platform"
+    ><img src="/platform-icons/apple.svg" width="16" height="16" alt="" /><span
+      >macOS</span
+    ></LinkButton
+  >
+  <LinkButton href={download} data-windows-download variant={variant} className="platform"
+    ><img src="/platform-icons/windows.svg" width="16" height="16" alt="" /><span
+      >Windows</span
+    ></LinkButton
+  >
+  {iosAvailable ? (
+    <LinkButton href={download} data-ios-download variant={variant} className="platform"
+      ><img src="/platform-icons/apple.svg" width="16" height="16" alt="" /><span
+        >iOS</span
+      ></LinkButton
+    >
+  ) : (
+    <Button isDisabled data-ios-download variant={variant} className="platform"
+      ><img src="/platform-icons/apple.svg" width="16" height="16" alt="" /><span>iOS</span
+      >{pendingLabel && <small>{pendingLabel}</small>}</Button
+    >
+  )}
+  <LinkButton href={download} data-android-download variant={variant} className="platform"
+    ><img src="/platform-icons/android.svg" width="16" height="16" alt="" /><span
+      >Android</span
+    ></LinkButton
+  >
+</div>

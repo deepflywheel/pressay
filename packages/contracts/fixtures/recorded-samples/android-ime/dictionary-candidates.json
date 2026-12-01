@@ -1,0 +1,20 @@
+{
+  "client": "android-ime",
+  "endpoint": "POST /v1/dictionary/candidates",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:98-125",
+  "note": "Android IME 的直写观察窗判定：insertedText 是本次写入的口述终稿；before 是开窗那一刻的输入框快照（写入文字已在其中，光标前后各至多 1000 字符）；after 是窗口结束时的输入框全文；application 取宿主包名与应用名，读不到即省略。",
+  "body": {
+    "requestId": "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f",
+    "insertedText": "今天中国人民共和过成立了",
+    "before": {
+      "fullFieldContent": "记录：今天中国人民共和过成立了"
+    },
+    "after": {
+      "fullFieldContent": "记录：今天中国人民共和国成立了"
+    },
+    "application": {
+      "name": "备忘录",
+      "identifier": "com.example.notes"
+    }
+  }
+}

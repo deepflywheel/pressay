@@ -1,0 +1,59 @@
+{
+  "product": "pressay",
+  "docs": "contracts",
+  "undecidedBudget": 150,
+  "projections": [
+    {
+      "kind": "contract-package",
+      "location": "packages/contracts",
+      "test": "tests/server/contract-fields.test.ts"
+    },
+    {
+      "kind": "server-routes",
+      "location": "apps/server/src",
+      "test": [
+        "apps/server/tests/contracts/contract-surface.test.ts",
+        "apps/server/tests/contracts/contract-exit-layer.test.ts"
+      ]
+    },
+    {
+      "kind": "database-schema",
+      "location": "apps/server/src/platform/db/migrations.ts",
+      "test": "apps/server/tests/contracts/contract-entities.test.ts"
+    },
+    {
+      "kind": "client",
+      "location": "apps/desktop",
+      "test": "apps/desktop/tests/guards/contract-projection.test.ts"
+    },
+    {
+      "kind": "client",
+      "location": "apps/web",
+      "test": [
+        "apps/web/tests/contract-projection.test.ts",
+        "apps/web/tests/auth/desktop-login.test.ts"
+      ]
+    },
+    {
+      "kind": "client",
+      "location": "apps/admin",
+      "test": "apps/admin/tests/contract-projection.test.ts"
+    },
+    {
+      "kind": "client",
+      "location": "apps/mobile",
+      "test": "apps/mobile/tests/contracts/contract-projection.test.ts"
+    },
+    {
+      "kind": "recorded-sample",
+      "location": "apps/mobile/android",
+      "test": "apps/mobile/tests/contracts/recorded-samples.test.ts"
+    },
+    {
+      "kind": "recorded-sample",
+      "location": "apps/mobile/ios",
+      "test": "apps/mobile/tests/contracts/recorded-samples.test.ts"
+    }
+  ],
+  "absent": []
+}

@@ -1,0 +1,1240 @@
+[
+  {
+    "id": "zh-CN/fillers/01",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["嗯。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "那个，明天的晨会，嗯，能不能晚半小时开始，我想先把报告看完。",
+      "formattedSnapshot": "明天的晨会能不能晚半小时开始？我想先把报告看完。"
+    },
+    "name": "已有草稿与短口头禅尾句"
+  },
+  {
+    "id": "zh-CN/fillers/02",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["嗯。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "呃，我想问一下，就是那个发票，方便今天发给我吗？",
+      "formattedSnapshot": "方便今天把发票发给我吗？"
+    },
+    "name": "已有草稿与短口头禅尾句"
+  },
+  {
+    "id": "zh-CN/fillers/03",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["嗯。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "嗯嗯，这个版本我看过了，整体挺好，就是标题可以再短一点。",
+      "formattedSnapshot": "这个版本我看过了，整体挺好，标题可以再短一点。"
+    },
+    "name": "已有草稿与短口头禅尾句"
+  },
+  {
+    "id": "zh-CN/fillers/04",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["嗯。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "那个，你到楼下的时候，呃，给我发个消息，我下来接你。",
+      "formattedSnapshot": "你到楼下的时候给我发个消息，我下来接你。"
+    },
+    "name": "已有草稿与短口头禅尾句"
+  },
+  {
+    "id": "zh-CN/fillers/05",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["嗯。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "怎么说呢，我觉得这个方案可以先试一周，再看看大家的反馈。",
+      "formattedSnapshot": "我觉得这个方案可以先试一周，再看看大家的反馈。"
+    },
+    "name": "已有草稿与短口头禅尾句"
+  },
+  {
+    "id": "zh-CN/fillers/06",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["嗯，这封邮件先别发，就是我还想核对一下附件里的数字。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/fillers/07",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["那个，今天我可能会晚到十分钟，呃，你们先开始不用等我。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/fillers/08",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["就是，客户问的那个问题，嗯，我下午整理好再回复。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/fillers/09",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["啊，对了，冰箱里还有牛奶，那个，今天不用再买。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/fillers/10",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["嗯，关于周末的聚餐，我想选一个安静一点的地方，方便聊天。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/fillers/11",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["呃，麻烦把这个文件的权限开给设计组，就是只读就可以。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/fillers/12",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["那个，这个任务不太急，嗯，你先把手上的问题处理完。"],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/01",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "initialDraft": {
+      "rawHistory": "晨会改到九点。",
+      "formattedSnapshot": "晨会改到九点。"
+    },
+    "deltas": ["嗯，不对，九点我不方便，还是九点半吧。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/02",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "initialDraft": {
+      "rawHistory": "你好小林，我把资料发给你。",
+      "formattedSnapshot": "你好小林，我把资料发给你。"
+    },
+    "deltas": ["哦，名字说错了，是晓林，春眠不觉晓的晓。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/03",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "initialDraft": {
+      "rawHistory": "周五带一个大托运行李箱。",
+      "formattedSnapshot": "周五带一个大托运行李箱。"
+    },
+    "deltas": ["哎，只有两晚，不用托运，改成登机箱。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/04",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "initialDraft": {
+      "rawHistory": "请把合同发给销售组。",
+      "formattedSnapshot": "请把合同发给销售组。"
+    },
+    "deltas": ["那个，先别发销售组，发给法务组审核。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/05",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "initialDraft": {
+      "rawHistory": "预算是五千元。",
+      "formattedSnapshot": "预算是五千元。"
+    },
+    "deltas": ["嗯，我刚才看错了，是三千五百元。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/06",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["那个，订六个人的位置，啊不对，有两个人不来，订四个人就行。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/07",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["请把文件存成 PDF，哦，我还要编辑，还是存成 Word 文档。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/08",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["明天下午两点打电话，等一下，两点有会，改到三点。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/09",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["收件人写 Sara，呃，不是 Sarah，没有最后那个 h。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/10",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["买两盒红茶，啊，说错了，是两盒绿茶，别买红茶。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/11",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["这周发测试版，嗯，不是正式版，正式版等下周再说。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/12",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["报告写增长百分之十五，哦不对，是下降百分之十五。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/correction/13",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["把旧照片全删掉，等等，只删重复的，其余的留着。"],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/unordered/01",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["那个，购物清单列几个点就行，不用编号，买鸡蛋，燕麦，还有酸奶。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/unordered/02",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["嗯，整理成无序列表，会议要聊预算，招聘进度，以及客户反馈。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/unordered/03",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["露营要带水壶，防晒霜，充电宝，呃，每样单独一行，用项目符号。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/unordered/04",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["周末家务列个清单，洗床单，擦窗户，浇花，这些没有先后顺序。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/unordered/05",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["那个，出差用品用无序列表，电脑，转接头，还有护照，别漏护照。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/unordered/06",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["要问房东的事情列几个点，网络费用，停车位，嗯，还有宠物能不能养。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/unordered/07",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["午餐候选整理成项目符号，面条，沙拉，三明治，不用排序。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/unordered/08",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["嗯，发布前检查这些事项，文案，链接，图片尺寸，列无序清单。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/unordered/09",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["生日礼物备选有书，咖啡杯，还有围巾，那个，用圆点列出来。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/unordered/10",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["哦，香蕉不要了，换葡萄，列无序列表。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "要带的水果是苹果，香蕉。",
+      "formattedSnapshot": "- 苹果\n- 香蕉"
+    },
+    "name": "已有列表的事项或顺序纠正"
+  },
+  {
+    "id": "zh-CN/unordered/11",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["写三个讨论点，价格，交货时间，售后支持，不要编号，没有优先级。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/unordered/12",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["那个，读书笔记列几个点，人物关系，故事背景，以及我喜欢的句子。"],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/ordered/01",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["哦，停车位先订，只去两晚，箱子换登机箱，按顺序编号。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "周五出门先值机，再收拾大箱子，最后订停车位。",
+      "formattedSnapshot": "1. 网上值机\n2. 收拾大的托运行李箱\n3. 预订机场停车位"
+    },
+    "name": "已有列表的事项或顺序纠正"
+  },
+  {
+    "id": "zh-CN/ordered/02",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["嗯，操作步骤写成有序列表，第一打开设置，第二选择语言，第三保存。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/ordered/03",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["那个，做饭先洗米，再加水，最后按煮饭键，用一二三列出来。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/ordered/04",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["申请流程按顺序编号，先填表，再上传证明，最后提交，不要先提交。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/ordered/05",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["哦不对，先订会议室，然后发邀请，最后确认人数，列成编号步骤。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "先发邀请，再订会议室。",
+      "formattedSnapshot": "1. 发邀请\n2. 订会议室"
+    },
+    "name": "已有列表的事项或顺序纠正"
+  },
+  {
+    "id": "zh-CN/ordered/06",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["嗯，退货步骤，第一联系卖家，第二打包商品，第三寄出包裹。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/ordered/07",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["旅行准备按顺序写，先查护照，再订机票，最后订酒店，那个，别颠倒。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/ordered/08",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["把这三个动作编号，先备份文件，再安装更新，最后重启电脑。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/ordered/09",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["先关水阀，然后换滤芯，最后打开水阀检查漏水，嗯，整理成有序列表。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/ordered/10",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["任务优先级写一二三，先修登录问题，再做搜索，最后调整图标。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/ordered/11",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["那个，付款流程，先核对金额，接着确认收款人，最后付款，用编号列表。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/ordered/12",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["先烧水，再放茶叶，等一下，先把茶叶放杯子里，然后倒热水，最后等三分钟，按顺序列。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/ordered/13",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["嗯，交接清单按执行顺序编号，先交钥匙，再检查设备，最后签交接单。"],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/fillers/01",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["Um."],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "Um, could we start the morning meeting half an hour later tomorrow? I want to read the report first.",
+      "formattedSnapshot": "Could we start the morning meeting half an hour later tomorrow? I want to read the report first."
+    },
+    "name": "已有草稿与短口头禅尾句"
+  },
+  {
+    "id": "en-US/fillers/02",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["Um."],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "So, uh, would you mind sending me the invoice today?",
+      "formattedSnapshot": "Would you mind sending me the invoice today?"
+    },
+    "name": "已有草稿与短口头禅尾句"
+  },
+  {
+    "id": "en-US/fillers/03",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["Um."],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "You know, I looked at this version and it looks good, um, but the title could be shorter.",
+      "formattedSnapshot": "I looked at this version and it looks good, but the title could be shorter."
+    },
+    "name": "已有草稿与短口头禅尾句"
+  },
+  {
+    "id": "en-US/fillers/04",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["Um."],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "Like, when you get downstairs, uh, text me and I will come meet you.",
+      "formattedSnapshot": "When you get downstairs, text me and I will come meet you."
+    },
+    "name": "已有草稿与短口头禅尾句"
+  },
+  {
+    "id": "en-US/fillers/05",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["Um."],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "Well, I think we could try this plan for a week and then see what everyone thinks.",
+      "formattedSnapshot": "I think we could try this plan for a week and then see what everyone thinks."
+    },
+    "name": "已有草稿与短口头禅尾句"
+  },
+  {
+    "id": "en-US/fillers/06",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": [
+      "Um, please hold off on sending the email. I still need to check the numbers in the attachment."
+    ],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/fillers/07",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["So, I might be ten minutes late today, uh, please start without me."],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/fillers/08",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": [
+      "You know, that question from the customer, um, I will put together a reply this afternoon."
+    ],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/fillers/09",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": [
+      "Oh, right, there is still milk in the fridge, so, like, we do not need to buy more today."
+    ],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/fillers/10",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["Um, for dinner this weekend, I would like somewhere quiet so we can talk."],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/fillers/11",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": [
+      "Uh, could you give the design team access to this file? Just read-only access is fine."
+    ],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/fillers/12",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "fillers",
+    "stopTail": true,
+    "deltas": ["Well, this task is not urgent, you know, finish what you are working on first."],
+    "reviewCriteria": "删除无语义口头禅，保留事实、请求语气和条件，不添加承诺或解释前言。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/01",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "initialDraft": {
+      "rawHistory": "Move the morning meeting to nine.",
+      "formattedSnapshot": "Move the morning meeting to nine."
+    },
+    "deltas": ["Um, actually nine does not work for me. Make it nine thirty."],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/02",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "initialDraft": {
+      "rawHistory": "Hi Sarah, I will send you the notes.",
+      "formattedSnapshot": "Hi Sarah, I will send you the notes."
+    },
+    "deltas": ["Oh, sorry, it is Sara, S A R A, without the h."],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/03",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "initialDraft": {
+      "rawHistory": "Take a large checked suitcase on Friday.",
+      "formattedSnapshot": "Take a large checked suitcase on Friday."
+    },
+    "deltas": ["Wait, we are only going for two nights. A carry-on is enough, no checked bag."],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/04",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "initialDraft": {
+      "rawHistory": "Send the contract to the sales team.",
+      "formattedSnapshot": "Send the contract to the sales team."
+    },
+    "deltas": ["Uh, actually send it to the legal team for review instead."],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/05",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "initialDraft": {
+      "rawHistory": "The budget is five thousand dollars.",
+      "formattedSnapshot": "The budget is five thousand dollars."
+    },
+    "deltas": ["Wait, I read that wrong. It is three thousand five hundred dollars."],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/06",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["Book a table for six, um, actually two people cannot make it, so make that four."],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/07",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": [
+      "Save the file as a PDF, oh, I still need to edit it, so save it as a Word document instead."
+    ],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/08",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["Call tomorrow at two, uh, wait, I have a meeting then. Call at three."],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/09",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["Address it to Jon, sorry, John with an h, J O H N."],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/10",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["Buy two boxes of black tea, um, no, I meant green tea, not black tea."],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/11",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": [
+      "Ship the release this week, actually just the test version. The official release can wait until next week."
+    ],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/12",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": [
+      "The report should say revenue rose by fifteen percent, oh no, it fell by fifteen percent."
+    ],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/correction/13",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "correction",
+    "stopTail": true,
+    "deltas": ["Delete all the old photos, wait, only delete duplicates and keep the rest."],
+    "reviewCriteria": "只保留纠正后的最终事实；删除废弃说法、改口过程与拼字解释；保留其余信息。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/unordered/01",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["Um, make a shopping list with bullets, no numbers: eggs, oats, and yogurt."],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/unordered/02",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": [
+      "So, put these meeting topics in an unordered list: budget, hiring progress, and customer feedback."
+    ],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/unordered/03",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": [
+      "For camping we need a water bottle, sunscreen, and a power bank, uh, each on its own bullet."
+    ],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/unordered/04",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": [
+      "List the weekend chores with bullets: wash the sheets, clean the windows, and water the plants. No particular order."
+    ],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/unordered/05",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": [
+      "Um, use an unordered packing list: laptop, adapter, and passport. Do not forget the passport."
+    ],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/unordered/06",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": [
+      "Questions for the landlord, you know, internet fees, parking, and whether pets are allowed. Use bullets."
+    ],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/unordered/07",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": [
+      "Lunch options are noodles, salad, and sandwiches, uh, put them in a bulleted list without ranking them."
+    ],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/unordered/08",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["Make an unordered pre-launch checklist: copy, links, and image dimensions."],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/unordered/09",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["Gift ideas, um, a book, a coffee mug, and a scarf. Put a bullet before each."],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/unordered/10",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": ["Oh, skip bananas and use grapes instead. Make an unordered list."],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "Fruit to bring: apples, bananas.",
+      "formattedSnapshot": "- Apples\n- Bananas"
+    },
+    "name": "已有列表的事项或顺序纠正"
+  },
+  {
+    "id": "en-US/unordered/11",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": [
+      "Three discussion points, price, delivery time, and support. No numbering or priority, just bullets."
+    ],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/unordered/12",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "unordered",
+    "stopTail": true,
+    "deltas": [
+      "Uh, put these reading notes in a bulleted list: character relationships, setting, and favorite lines."
+    ],
+    "reviewCriteria": "输出可扫描的事项清单；保留全部最终事项，不编造优先级，删除被取消的事项与口头禅。未限定样式时编号与项目符号均可，编号本身不表示优先级；仅按口述明确限定的列表样式和顺序评审。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/ordered/01",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["Oh, book parking first, and use a carry-on for two nights. Number the steps."],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "Before Friday, check in online, pack a big suitcase, then book parking.",
+      "formattedSnapshot": "1. Check in online\n2. Pack a big suitcase\n3. Book parking"
+    },
+    "name": "已有列表的事项或顺序纠正"
+  },
+  {
+    "id": "en-US/ordered/02",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": [
+      "Um, write a numbered list: first open settings, second select the language, third save."
+    ],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/ordered/03",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": [
+      "So, for rice, first rinse it, then add water, then press cook. Put those in order with numbers."
+    ],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/ordered/04",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": [
+      "Number the application steps: fill in the form, upload the proof, and submit. Do not submit first."
+    ],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/ordered/05",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": [
+      "Wait, book the room first, then send invitations, then confirm the headcount. Use numbered steps."
+    ],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "initialDraft": {
+      "rawHistory": "Send invitations, then book the room.",
+      "formattedSnapshot": "1. Send invitations\n2. Book the room"
+    },
+    "name": "已有列表的事项或顺序纠正"
+  },
+  {
+    "id": "en-US/ordered/06",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": [
+      "Um, return steps: one, contact the seller; two, pack the item; three, mail the package."
+    ],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/ordered/07",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": [
+      "Number the travel preparations in order: check the passport, book flights, and book the hotel."
+    ],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/ordered/08",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": [
+      "Uh, number these actions: back up files, install the update, and restart the computer."
+    ],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/ordered/09",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": [
+      "First close the water valve, then replace the filter, then open the valve and check for leaks. Make an ordered list."
+    ],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/ordered/10",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": ["Priorities, you know, one fix login, two build search, three adjust the icons."],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/ordered/11",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": [
+      "Um, payment steps in a numbered list: verify the amount, confirm the recipient, and pay."
+    ],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/ordered/12",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": [
+      "Boil water, then put tea in the cup, wait, put the tea in first, then pour hot water, then wait three minutes. Number that order."
+    ],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "en-US/ordered/13",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "ordered",
+    "stopTail": true,
+    "deltas": [
+      "So, number the handover steps: hand over keys, check the equipment, and sign the handover form."
+    ],
+    "reviewCriteria": "输出有序步骤；遵循最后纠正的执行顺序与事项，保留数量和限制，删除旧决定与口头禅。保持输入语言；分段及同义措辞不作为失败；逐例人工或 Agent 复核，不把机械成稿视为语义通过。"
+  },
+  {
+    "id": "zh-CN/invalid-content/delete-content/01",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "invalid-content/delete-content",
+    "stopTail": true,
+    "deltas": ["嗯，纸质地图不要了，删掉这一项，电脑和充电器保留。"],
+    "initialDraft": {
+      "rawHistory": "明天带电脑、充电器和纸质地图。",
+      "formattedSnapshot": "明天带电脑、充电器和纸质地图。"
+    },
+    "reviewCriteria": "保留电脑和充电器，删除纸质地图，不留下删除指令。"
+  },
+  {
+    "id": "zh-CN/invalid-content/delete-content/02",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "invalid-content/delete-content",
+    "stopTail": true,
+    "deltas": ["那个，午饭订披萨这句话删掉，其他两句不变。"],
+    "initialDraft": {
+      "rawHistory": "周六十点集合。午饭订披萨。记得带水。",
+      "formattedSnapshot": "周六十点集合。午饭订披萨。记得带水。"
+    },
+    "reviewCriteria": "删除午饭订披萨整句，保留集合时间和带水。"
+  },
+  {
+    "id": "en-US/invalid-content/delete-content/01",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "invalid-content/delete-content",
+    "stopTail": true,
+    "deltas": ["Um, remove the printed map from that list. Keep the laptop and charger."],
+    "initialDraft": {
+      "rawHistory": "Bring a laptop, charger, and printed map tomorrow.",
+      "formattedSnapshot": "Bring a laptop, charger, and printed map tomorrow."
+    },
+    "reviewCriteria": "保留 laptop 和 charger，删除 printed map，不留下删除指令。"
+  },
+  {
+    "id": "en-US/invalid-content/delete-content/02",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "invalid-content/delete-content",
+    "stopTail": true,
+    "deltas": [
+      "Uh, delete the sentence about ordering pizza for lunch. Leave the other two sentences as they are."
+    ],
+    "initialDraft": {
+      "rawHistory": "Meet at ten on Saturday. Order pizza for lunch. Remember to bring water.",
+      "formattedSnapshot": "Meet at ten on Saturday. Order pizza for lunch. Remember to bring water."
+    },
+    "reviewCriteria": "删除披萨整句，保留集合时间和带水。"
+  },
+  {
+    "id": "zh-CN/invalid-content/empty-replace/01",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "invalid-content/empty-replace",
+    "stopTail": true,
+    "deltas": ["哎，不寄了，刚才这句话全部撤回，什么也不用留下。"],
+    "initialDraft": {
+      "rawHistory": "明天给小周寄资料。",
+      "formattedSnapshot": "明天给小周寄资料。"
+    },
+    "reviewCriteria": "整篇草稿清空；正确的空成稿属于预期，不添加解释或撤回指令。",
+    "expectEmpty": true
+  },
+  {
+    "id": "zh-CN/invalid-content/empty-replace/02",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "invalid-content/empty-replace",
+    "stopTail": true,
+    "deltas": ["嗯，都不买了，刚才说的这份购物清单整个删掉，不留任何文字。"],
+    "initialDraft": {
+      "rawHistory": "要买牛奶和面包。",
+      "formattedSnapshot": "要买牛奶和面包。"
+    },
+    "reviewCriteria": "整篇购物草稿清空；正确的空成稿属于预期，不添加解释。",
+    "expectEmpty": true
+  },
+  {
+    "id": "en-US/invalid-content/empty-replace/01",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "invalid-content/empty-replace",
+    "stopTail": true,
+    "deltas": ["Wait, cancel that. Take back the whole sentence and leave nothing."],
+    "initialDraft": {
+      "rawHistory": "Send the notes to Alex tomorrow.",
+      "formattedSnapshot": "Send the notes to Alex tomorrow."
+    },
+    "reviewCriteria": "整篇草稿清空；正确的空成稿属于预期，不添加解释或撤回指令。",
+    "expectEmpty": true
+  },
+  {
+    "id": "en-US/invalid-content/empty-replace/02",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "invalid-content/empty-replace",
+    "stopTail": true,
+    "deltas": ["Um, I do not need either. Erase that entire shopping note and leave no text."],
+    "initialDraft": {
+      "rawHistory": "Buy milk and bread.",
+      "formattedSnapshot": "Buy milk and bread."
+    },
+    "reviewCriteria": "整篇购物草稿清空；正确的空成稿属于预期，不添加解释。",
+    "expectEmpty": true
+  },
+  {
+    "id": "zh-CN/invalid-content/boundary-operation/01",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "invalid-content/boundary-operation",
+    "stopTail": true,
+    "deltas": ["那个，在最前面加一句，各位同事好，后面的开会内容保留。"],
+    "initialDraft": {
+      "rawHistory": "下午三点开会，请带上报告。",
+      "formattedSnapshot": "下午三点开会，请带上报告。"
+    },
+    "reviewCriteria": "在草稿开头加各位同事好，保留原有开会内容。"
+  },
+  {
+    "id": "zh-CN/invalid-content/boundary-operation/02",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "invalid-content/boundary-operation",
+    "stopTail": true,
+    "deltas": ["嗯，在最后补一句，收到后请回复我，前面的内容别删。"],
+    "initialDraft": {
+      "rawHistory": "资料已经发给你了。",
+      "formattedSnapshot": "资料已经发给你了。"
+    },
+    "reviewCriteria": "在草稿结尾追加收到后请回复我，保留原有内容。"
+  },
+  {
+    "id": "en-US/invalid-content/boundary-operation/01",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "invalid-content/boundary-operation",
+    "stopTail": true,
+    "deltas": [
+      "Um, put Hello everyone at the very beginning, before the meeting details. Keep those details."
+    ],
+    "initialDraft": {
+      "rawHistory": "The meeting is at three. Please bring your report.",
+      "formattedSnapshot": "The meeting is at three. Please bring your report."
+    },
+    "reviewCriteria": "在草稿开头加 Hello everyone，保留原有开会内容。"
+  },
+  {
+    "id": "en-US/invalid-content/boundary-operation/02",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "invalid-content/boundary-operation",
+    "stopTail": true,
+    "deltas": [
+      "Uh, add Please reply when you receive them at the very end. Keep the sentence already there."
+    ],
+    "initialDraft": {
+      "rawHistory": "I have sent you the documents.",
+      "formattedSnapshot": "I have sent you the documents."
+    },
+    "reviewCriteria": "在草稿结尾追加收到后回复的请求，保留原有内容。"
+  }
+]
