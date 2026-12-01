@@ -1,0 +1,76 @@
+{
+  "name": "@deepflywheel/devlog",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/cjs/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/cjs/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js",
+      "default": "./dist/esm/index.js"
+    },
+    "./node": {
+      "types": "./dist/cjs/node/index.d.ts",
+      "import": "./dist/esm/node/index.js",
+      "require": "./dist/cjs/node/index.js",
+      "default": "./dist/esm/node/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cjs/cli/index.d.ts",
+      "import": "./dist/esm/cli/index.js",
+      "require": "./dist/cjs/cli/index.js",
+      "default": "./dist/esm/cli/index.js"
+    }
+  },
+  "scripts": {
+    "build": "pnpm run build:library",
+    "test": "pnpm run build && pnpm run test:source",
+    "typecheck": "node ../../scripts/typecheck.mjs",
+    "verify": "pnpm run build:library && pnpm run verify:prepared",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "build:library": "node ../../scripts/library-build.mjs",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit",
+    "test:source": "node --test tests/*.test.cjs dist/cjs/*.test.js dist/cjs/node/*.test.js dist/cjs/cli/*.test.js dist/esm/cli/*.test.js",
+    "verify:prepared": "pnpm run typecheck -- --prepared && pnpm run test:source",
+    "build:source": "node ../../scripts/ensure-dist-target.mjs && tsc -p tsconfig.json && tsc -p tsconfig.esm.json && node ../../scripts/write-esm-package.mjs dist/cjs commonjs && node ../../scripts/write-esm-package.mjs dist/esm module",
+    "release": "node ../../scripts/package-release/cli.mjs publish"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "dependencies": {
+    "@deepflywheel/diagnostics": "file:../../../_releases/packages/diagnostics/0.2.0/package.tgz",
+    "split2": "^4.2.0",
+    "yargs": "^17.7.2"
+  },
+  "dfLibraryBuild": {
+    "outputs": [
+      "dist"
+    ],
+    "environment": [],
+    "cache": true,
+    "inputs": [
+      "../../scripts/ensure-dist-target.mjs",
+      "../../scripts/write-esm-package.mjs"
+    ]
+  },
+  "files": [
+    "dist"
+  ],
+  "dfTypecheck": {
+    "projects": [
+      "tsconfig.json"
+    ],
+    "environment": []
+  },
+  "bin": {
+    "deepflywheel-devlog": "dist/esm/cli/cli.js"
+  }
+}

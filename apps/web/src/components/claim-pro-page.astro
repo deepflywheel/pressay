@@ -1,0 +1,40 @@
+---
+import Base from '../layouts/base.astro';
+import Brand from './brand.astro';
+import { CLAIM_PRO, CLAIM_PRO_META } from '../content/claim-pro';
+import { pick } from '../content/locale-copy';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
+import ClaimPro from '../react/claim-pro';
+
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const copy = Object.fromEntries(
+  Object.entries(CLAIM_PRO).map(([key, value]) => [key, pick(locale, value)]),
+) as { [K in keyof typeof CLAIM_PRO]: string };
+/** Go to the login page without logging in first. After logging in, return to this page to view the end-of-beta announcement. */
+const claimPath = localizedPath('/claim-pro/', locale);
+const loginHref = `${localizedPath('/login/', locale)}?next=${encodeURIComponent(claimPath)}`;
+---
+
+<Base
+  title={pick(locale, CLAIM_PRO_META.title)}
+  description={pick(locale, CLAIM_PRO_META.description)}
+  locale={locale}
+  noIndex
+  hideHeaderCta
+  hideFooter
+>
+  <section class="section flex min-h-[calc(100vh-64px)] items-center justify-center py-12">
+    <ClaimPro
+      client:load
+      copy={copy}
+      loginHref={loginHref}
+      downloadHref={localizedPath('/download/', locale)}
+      pricingHref={localizedPath('/subscribe/', locale)}
+    >
+      <Brand size={44} class="justify-center text-accent" />
+    </ClaimPro>
+  </section>
+</Base>

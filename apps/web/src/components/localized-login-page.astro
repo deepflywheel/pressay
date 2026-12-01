@@ -1,0 +1,98 @@
+---
+import SceneBackdrop from './scene-backdrop.astro';
+import { Card } from '@heroui/react';
+import {
+  CREATE_BROWSER_EMAIL_OTP_CHALLENGE_ENDPOINT,
+  CREATE_WEBSITE_SESSION_ENDPOINT,
+  GET_WEBSITE_SESSION_ENDPOINT,
+} from '@pressay/contracts';
+
+import { LOGIN_ERRORS, LOGIN_METHOD, LOGIN_META, LOGIN_PAGE, LOGIN_STATUS } from '../content/login';
+import { pick } from '../content/locale-copy';
+import Base from '../layouts/base.astro';
+import { LOGIN_ARRIVAL_ATTRIBUTE, LOGIN_ARRIVAL_RUNTIME_SOURCE } from '../lib/login-flow';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
+import LoginFlow, { type LoginFlowCopy } from '../react/login-flow';
+
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+/**
+ * The text on this page is sourced from `content/login.ts`; the page only extracts the current language content and passes it to the login process component.
+ * `pick` instead of batch mapping: Batch mapping can only return to named fields through `as` assertions.
+ * Assertion one plus: Typing the wrong field name is no longer a compilation error.
+ */
+const heading = pick(locale, LOGIN_PAGE.heading);
+const copy: LoginFlowCopy = {
+  google: pick(locale, LOGIN_METHOD.google),
+  apple: pick(locale, LOGIN_METHOD.apple),
+  heading,
+  or: pick(locale, LOGIN_METHOD.or),
+  googleFailed: pick(locale, LOGIN_METHOD.googleFailed),
+  appleFailed: pick(locale, LOGIN_METHOD.appleFailed),
+  consent: pick(locale, LOGIN_METHOD.consent),
+  terms: pick(locale, LOGIN_METHOD.terms),
+  and: pick(locale, LOGIN_METHOD.and),
+  privacy: pick(locale, LOGIN_METHOD.privacy),
+  back: pick(locale, LOGIN_METHOD.back),
+  emailLabel: pick(locale, LOGIN_PAGE.email),
+  send: pick(locale, LOGIN_PAGE.send),
+  codeTitle: pick(locale, LOGIN_PAGE.codeTitle),
+  codeLabel: pick(locale, LOGIN_PAGE.code),
+  verify: pick(locale, LOGIN_PAGE.verify),
+  change: pick(locale, LOGIN_PAGE.change),
+  resend: pick(locale, LOGIN_PAGE.resend),
+  sent: pick(locale, LOGIN_PAGE.sent),
+  expiry: pick(locale, LOGIN_PAGE.expiry),
+  failed: pick(locale, LOGIN_STATUS.failed),
+  signingIn: pick(locale, LOGIN_STATUS.signingIn),
+  countdown: pick(locale, LOGIN_STATUS.countdown),
+  /** Copy text is taken from the code for localization (allowed); actions are derived only from the contract package `API_ERROR_ACTION`, and do not follow code branches within the process. */
+  errors: {
+    otp_invalid: pick(locale, LOGIN_ERRORS.otpInvalid),
+    otp_expired: pick(locale, LOGIN_ERRORS.otpExpired),
+    rate_limited: pick(locale, LOGIN_ERRORS.rateLimited),
+    email_undeliverable: pick(locale, LOGIN_ERRORS.undeliverable),
+  },
+};
+---
+
+<Base
+  title={pick(locale, LOGIN_META.title)}
+  description={pick(locale, LOGIN_META.description)}
+  locale={locale}
+  hideHeaderCta
+  noIndex
+>
+  {/* Account Page Shared Card: Maximum width 384px, padding 20–24px, 20px/600 for titles. */}
+  <section
+    class="marketing-hero section flex min-h-[calc(100vh-64px)] flex-col items-center justify-center py-12"
+  >
+    <SceneBackdrop />
+    {/* Card parsing pre-marking arrival method: Authorization callback and App handover first frame only display waiting (lib/login-flow.ts `loginArrival`). */}
+    <script
+      is:inline
+      set:html={`(() => {
+      ${LOGIN_ARRIVAL_RUNTIME_SOURCE}
+      if (loginArrival(location.search, location.hash)) document.documentElement.setAttribute('${LOGIN_ARRIVAL_ATTRIBUTE}', '');
+    })();`}
+    />
+    <Card className="login-card w-full max-w-sm gap-0 p-5 text-center md:p-6">
+      <LoginFlow
+        client:load
+        locale={locale}
+        homePath={localizedPath('/', locale)}
+        termsHref={localizedPath('/terms/', locale)}
+        privacyHref={localizedPath('/privacy/', locale)}
+        challengeEndpoint={`/api${CREATE_BROWSER_EMAIL_OTP_CHALLENGE_ENDPOINT.path}`}
+        websiteSessionEndpoint={`/api${CREATE_WEBSITE_SESSION_ENDPOINT.path}`}
+        sessionStatusEndpoint={`/api${GET_WEBSITE_SESSION_ENDPOINT.path}`}
+        copy={copy}
+      />
+    </Card>
+    <p data-login-intro class="mt-6 max-w-sm text-center text-sm text-foreground">
+      {pick(locale, LOGIN_PAGE.intro)}
+    </p>
+  </section>
+</Base>

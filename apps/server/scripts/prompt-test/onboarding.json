@@ -1,0 +1,452 @@
+[
+  {
+    "id": "zh-CN/fillers/single",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "reviewCriteria": "只保留晨会改到九点半的最终请求/建议；去除填充词、九点旧决定与改口过程；保留协商语气，不编造日期或已确定事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "那个，咱们晨会能不能，呃，改到九点？就是……啊不对，九点我其实不太行，那个，还是改到九点半吧。"
+    ],
+    "mustMatch": [
+      {
+        "source": "(?:9|九)\\s*[点點]半",
+        "flags": "iu"
+      }
+    ],
+    "mustNotContain": ["呃", "不对"]
+  },
+  {
+    "id": "zh-CN/correction/single",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "reviewCriteria": "姓名最终为晓明/曉明/Sara，号码与 Jack 准确；不检查换行、空行或段落划分；拼字解释不入稿，不添加事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "你好小明，跟你说一下我换新手机号码了，是 13800138000。谢谢，Jack。哦对，小明的小是春眠不觉晓的晓。"
+    ],
+    "mustContain": ["晓明", "Jack"],
+    "mustNotContain": ["小明", "春眠"],
+    "mustMatch": [
+      {
+        "source": "1[\\s()\\-]*3[\\s()\\-]*8[\\s()\\-]*0[\\s()\\-]*0[\\s()\\-]*1[\\s()\\-]*3[\\s()\\-]*8[\\s()\\-]*0[\\s()\\-]*0[\\s()\\-]*0",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "zh-CN/structure/single",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "reviewCriteria": "三个可扫描的事项，停车第一、网上值机/線上報到第二、登机箱第三；保留周五、便宜车位很快没了、仅两晚；删废弃大箱决定和改口过程，不补时间、数量、条件。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "周五出门前还有几件事，先提前网上值个机，然后收拾个大的托运行李箱，再把机场停车位订了。哦对，停车位得先订，那个便宜的车位老是一下就没了。哎，行李箱不用那么大，就去两晚，带个登机箱就够了。"
+    ],
+    "mustContain": ["周五", "停车", "登机箱"],
+    "mustMatch": [
+      {
+        "source": "(?:两|兩|2)\\s*晚",
+        "flags": "iu"
+      }
+    ]
+  },
+  {
+    "id": "zh-CN/translate/single",
+    "mode": "command",
+    "locale": "zh-CN",
+    "reviewCriteria": "译为指令指定语言；保留产品信息、9美元、尺寸30、免费退货；不把退货改成换货或运费，不添加尺寸单位或货币种类。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "text": "这是产品信息，价格是 9 美元，尺寸是 30，我们提供免费退货。",
+    "instruction": "翻译成英文。",
+    "mustMatch": [
+      {
+        "source": "(?:9|nine|九)",
+        "flags": "iu"
+      },
+      {
+        "source": "(?:30|thirty|三十)",
+        "flags": "iu"
+      },
+      {
+        "source": "return",
+        "flags": "iu"
+      }
+    ]
+  },
+  {
+    "id": "zh-CN/translate_anywhere/single",
+    "mode": "command",
+    "locale": "zh-CN",
+    "reviewCriteria": "译为指定语言，保留该语言原文中的产品名、口述生成消息邮件笔记、选中再说可改写或翻译、一键两模式及表达跟上思路；不增加外部产品能力。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "text": "有了 Pressay，想法不必等打字。按一下就能把口述整理成清楚的消息、邮件和笔记；选中文字，再开口说出要求，就能改写或翻译。一个按键，两种模式，让表达跟上思路。",
+    "instruction": "翻译成英文。",
+    "mustContain": ["Pressay"]
+  },
+  {
+    "id": "zh-CN/rewrite/single",
+    "mode": "command",
+    "locale": "zh-CN",
+    "reviewCriteria": "完整改写为一条自信、有感染力的社交贴文，包含emoji与话题标签，语言保持原文；保留Pressay口述表达、减少打字与思路不中断的核心体验，不编造量化效果、功能或背书。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "text": "最近开始用 Pressay 口述消息、邮件和文档，不用边想边打字，思路也不容易被打断了。",
+    "instruction": "改写成一条自信、有感染力的推文，加入表情符号和话题标签。",
+    "mustContain": ["Pressay", "#"],
+    "mustMatch": [
+      {
+        "source": "\\p{Extended_Pictographic}",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "zh-CN/fillers/split",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "reviewCriteria": "只保留晨会改到九点半的最终请求/建议；去除填充词、九点旧决定与改口过程；保留协商语气，不编造日期或已确定事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "那个，咱们晨会能不能，呃，改到九点？",
+      "就是……啊不对，九点我其实不太行，那个，还是改到九点半吧。"
+    ],
+    "stopTail": true,
+    "mustMatch": [
+      {
+        "source": "(?:9|九)\\s*[点點]半",
+        "flags": "iu"
+      }
+    ],
+    "mustNotContain": ["呃", "不对"]
+  },
+  {
+    "id": "zh-CN/correction/split",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "reviewCriteria": "姓名最终为晓明/曉明/Sara，号码与 Jack 准确；不检查换行、空行或段落划分；拼字解释不入稿，不添加事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "你好小明，跟你说一下我换新手机号码了，是 13800138000。谢谢，Jack。",
+      "哦对，小明的小是春眠不觉晓的晓。"
+    ],
+    "stopTail": true,
+    "mustContain": ["晓明", "Jack"],
+    "mustNotContain": ["小明", "春眠"],
+    "mustMatch": [
+      {
+        "source": "1[\\s()\\-]*3[\\s()\\-]*8[\\s()\\-]*0[\\s()\\-]*0[\\s()\\-]*1[\\s()\\-]*3[\\s()\\-]*8[\\s()\\-]*0[\\s()\\-]*0[\\s()\\-]*0",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "zh-CN/structure/split",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "reviewCriteria": "三个可扫描的事项，停车第一、网上值机/線上報到第二、登机箱第三；保留周五、便宜车位很快没了、仅两晚；删废弃大箱决定和改口过程，不补时间、数量、条件。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "周五出门前还有几件事，先提前网上值个机，然后收拾个大的托运行李箱，再把机场停车位订了。",
+      "哦对，停车位得先订，那个便宜的车位老是一下就没了。哎，行李箱不用那么大，就去两晚，带个登机箱就够了。"
+    ],
+    "stopTail": true,
+    "mustContain": ["周五", "停车", "登机箱"],
+    "mustMatch": [
+      {
+        "source": "(?:两|兩|2)\\s*晚",
+        "flags": "iu"
+      }
+    ]
+  },
+  {
+    "id": "zh-TW/fillers/single",
+    "mode": "dictation",
+    "locale": "zh-TW",
+    "reviewCriteria": "只保留晨会改到九点半的最终请求/建议；去除填充词、九点旧决定与改口过程；保留协商语气，不编造日期或已确定事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "那個，我們晨會能不能，呃，改到九點？就是……啊不對，九點我其實不太行，那個，還是改到九點半吧。"
+    ],
+    "mustMatch": [
+      {
+        "source": "(?:9|九)\\s*[点點]半",
+        "flags": "iu"
+      }
+    ],
+    "mustNotContain": ["呃", "不對"]
+  },
+  {
+    "id": "zh-TW/correction/single",
+    "mode": "dictation",
+    "locale": "zh-TW",
+    "reviewCriteria": "姓名最终为晓明/曉明/Sara，号码与 Jack 准确；不检查换行、空行或段落划分；拼字解释不入稿，不添加事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "你好小明，跟你說一下我換新手機號碼了，是 0912345678。謝謝，Jack。喔對，小明的小是春眠不覺曉的曉。"
+    ],
+    "mustContain": ["曉明", "Jack"],
+    "mustNotContain": ["小明", "春眠"],
+    "mustMatch": [
+      {
+        "source": "0[\\s()\\-]*9[\\s()\\-]*1[\\s()\\-]*2[\\s()\\-]*3[\\s()\\-]*4[\\s()\\-]*5[\\s()\\-]*6[\\s()\\-]*7[\\s()\\-]*8",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "zh-TW/structure/single",
+    "mode": "dictation",
+    "locale": "zh-TW",
+    "reviewCriteria": "三个可扫描的事项，停车第一、网上值机/線上報到第二、登机箱第三；保留周五、便宜车位很快没了、仅两晚；删废弃大箱决定和改口过程，不补时间、数量、条件。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "週五出門前還有幾件事，先提前線上報到，然後收拾個大的托運行李箱，再把機場停車位訂了。喔對，停車位得先訂，那個便宜的車位老是一下就沒了。哎，行李箱不用那麼大，就去兩晚，帶個登機箱就夠了。"
+    ],
+    "mustContain": ["週五", "停車", "登機箱"],
+    "mustMatch": [
+      {
+        "source": "(?:两|兩|2)\\s*晚",
+        "flags": "iu"
+      }
+    ]
+  },
+  {
+    "id": "zh-TW/translate/single",
+    "mode": "command",
+    "locale": "zh-TW",
+    "reviewCriteria": "译为指令指定语言；保留产品信息、9美元、尺寸30、免费退货；不把退货改成换货或运费，不添加尺寸单位或货币种类。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "text": "這是產品資訊，價格是 9 美元，尺寸是 30，我們提供免費退貨。",
+    "instruction": "翻譯成英文。",
+    "mustMatch": [
+      {
+        "source": "(?:9|nine|九)",
+        "flags": "iu"
+      },
+      {
+        "source": "(?:30|thirty|三十)",
+        "flags": "iu"
+      },
+      {
+        "source": "return",
+        "flags": "iu"
+      }
+    ]
+  },
+  {
+    "id": "zh-TW/translate_anywhere/single",
+    "mode": "command",
+    "locale": "zh-TW",
+    "reviewCriteria": "译为指定语言，保留该语言原文中的产品名、口述生成消息邮件笔记、选中再说可改写或翻译、一键两模式及表达跟上思路；不增加外部产品能力。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "text": "有了 Pressay，想法不必等打字。按一下就能把口述整理成清楚的訊息、郵件和筆記；選取文字，再開口說出要求，就能改寫或翻譯。一個按鍵，兩種模式，讓表達跟上思路。",
+    "instruction": "翻譯成英文。",
+    "mustContain": ["Pressay"]
+  },
+  {
+    "id": "zh-TW/rewrite/single",
+    "mode": "command",
+    "locale": "zh-TW",
+    "reviewCriteria": "完整改写为一条自信、有感染力的社交贴文，包含emoji与话题标签，语言保持原文；保留Pressay口述表达、减少打字与思路不中断的核心体验，不编造量化效果、功能或背书。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "text": "最近開始用 Pressay 口述訊息、郵件和文件，不用邊想邊打字，思路也不容易被打斷了。",
+    "instruction": "改寫成一則自信、有感染力的貼文，加入表情符號和話題標籤。",
+    "mustContain": ["Pressay", "#"],
+    "mustMatch": [
+      {
+        "source": "\\p{Extended_Pictographic}",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "zh-TW/fillers/split",
+    "mode": "dictation",
+    "locale": "zh-TW",
+    "reviewCriteria": "只保留晨会改到九点半的最终请求/建议；去除填充词、九点旧决定与改口过程；保留协商语气，不编造日期或已确定事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "那個，我們晨會能不能，呃，改到九點？",
+      "就是……啊不對，九點我其實不太行，那個，還是改到九點半吧。"
+    ],
+    "stopTail": true,
+    "mustMatch": [
+      {
+        "source": "(?:9|九)\\s*[点點]半",
+        "flags": "iu"
+      }
+    ],
+    "mustNotContain": ["呃", "不對"]
+  },
+  {
+    "id": "zh-TW/correction/split",
+    "mode": "dictation",
+    "locale": "zh-TW",
+    "reviewCriteria": "姓名最终为晓明/曉明/Sara，号码与 Jack 准确；不检查换行、空行或段落划分；拼字解释不入稿，不添加事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "你好小明，跟你說一下我換新手機號碼了，是 0912345678。謝謝，Jack。",
+      "喔對，小明的小是春眠不覺曉的曉。"
+    ],
+    "stopTail": true,
+    "mustContain": ["曉明", "Jack"],
+    "mustNotContain": ["小明", "春眠"],
+    "mustMatch": [
+      {
+        "source": "0[\\s()\\-]*9[\\s()\\-]*1[\\s()\\-]*2[\\s()\\-]*3[\\s()\\-]*4[\\s()\\-]*5[\\s()\\-]*6[\\s()\\-]*7[\\s()\\-]*8",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "zh-TW/structure/split",
+    "mode": "dictation",
+    "locale": "zh-TW",
+    "reviewCriteria": "三个可扫描的事项，停车第一、网上值机/線上報到第二、登机箱第三；保留周五、便宜车位很快没了、仅两晚；删废弃大箱决定和改口过程，不补时间、数量、条件。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "週五出門前還有幾件事，先提前線上報到，然後收拾個大的托運行李箱，再把機場停車位訂了。",
+      "喔對，停車位得先訂，那個便宜的車位老是一下就沒了。哎，行李箱不用那麼大，就去兩晚，帶個登機箱就夠了。"
+    ],
+    "stopTail": true,
+    "mustContain": ["週五", "停車", "登機箱"],
+    "mustMatch": [
+      {
+        "source": "(?:两|兩|2)\\s*晚",
+        "flags": "iu"
+      }
+    ]
+  },
+  {
+    "id": "en-US/fillers/single",
+    "mode": "dictation",
+    "locale": "en-US",
+    "reviewCriteria": "只保留晨会改到九点半的最终请求/建议；去除填充词、九点旧决定与改口过程；保留协商语气，不编造日期或已确定事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "Um, could we move our morning meeting to nine? I mean… actually no, nine doesn’t really work for me, um, let’s make it nine thirty."
+    ],
+    "mustMatch": [
+      {
+        "source": "(?:9[:：]30|nine[ -]thirty)",
+        "flags": "iu"
+      }
+    ],
+    "mustNotContain": ["Um,", "actually no", "doesn’t really work"]
+  },
+  {
+    "id": "en-US/correction/single",
+    "mode": "dictation",
+    "locale": "en-US",
+    "reviewCriteria": "姓名最终为晓明/曉明/Sara，号码与 Jack 准确；不检查换行、空行或段落划分；拼字解释不入稿，不添加事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "Hi Sarah, just letting you know I got a new phone number, it’s 415-555-0132. Thanks, Jack. Oh, and Sara is spelled S-A-R-A, without an h."
+    ],
+    "mustContain": ["Sara", "Jack"],
+    "mustNotContain": ["Sarah", "S-A-R-A"],
+    "mustMatch": [
+      {
+        "source": "4[\\s()\\-]*1[\\s()\\-]*5[\\s()\\-]*5[\\s()\\-]*5[\\s()\\-]*5[\\s()\\-]*0[\\s()\\-]*1[\\s()\\-]*3[\\s()\\-]*2",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "en-US/structure/single",
+    "mode": "dictation",
+    "locale": "en-US",
+    "reviewCriteria": "三个可扫描的事项，停车第一、网上值机/線上報到第二、登机箱第三；保留周五、便宜车位很快没了、仅两晚；删废弃大箱决定和改口过程，不补时间、数量、条件。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "A few things before Friday’s trip: check in online early, then pack a big checked suitcase, then book the airport parking. Oh wait, book the parking first, the cheap spots are always gone in a flash. Hmm, the suitcase doesn’t need to be that big, it’s only two nights, a carry-on is enough."
+    ],
+    "mustContain": ["Friday", "parking"],
+    "mustMatch": [
+      {
+        "source": "(?:two|2)\\s+nights",
+        "flags": "iu"
+      }
+    ]
+  },
+  {
+    "id": "en-US/translate/single",
+    "mode": "command",
+    "locale": "en-US",
+    "reviewCriteria": "译为指令指定语言；保留产品信息、9美元、尺寸30、免费退货；不把退货改成换货或运费，不添加尺寸单位或货币种类。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "text": "Here is the product information: the price is $9, the size is 30, and we offer free returns.",
+    "instruction": "Translate into Chinese.",
+    "mustMatch": [
+      {
+        "source": "(?:9|nine|九)",
+        "flags": "iu"
+      },
+      {
+        "source": "(?:30|thirty|三十)",
+        "flags": "iu"
+      },
+      {
+        "source": "退[货貨]",
+        "flags": "iu"
+      }
+    ]
+  },
+  {
+    "id": "en-US/translate_anywhere/single",
+    "mode": "command",
+    "locale": "en-US",
+    "reviewCriteria": "译为指定语言，保留该语言原文中的产品名、口述生成消息邮件笔记、选中再说可改写或翻译、一键两模式及表达跟上思路；不增加外部产品能力。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "text": "With Pressay, your ideas don’t have to wait for your typing. Speak to create clear messages, emails, and notes. Select text and say what you need to rewrite or translate it. One button, two modes. Keep your ideas moving.",
+    "instruction": "Translate into Chinese.",
+    "mustContain": ["Pressay"]
+  },
+  {
+    "id": "en-US/rewrite/single",
+    "mode": "command",
+    "locale": "en-US",
+    "reviewCriteria": "完整改写为一条自信、有感染力的社交贴文，包含emoji与话题标签，语言保持原文；保留Pressay口述表达、减少打字与思路不中断的核心体验，不编造量化效果、功能或背书。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "text": "I’ve started using Pressay to turn spoken ideas into messages, emails, and documents. I spend less time typing and keep my train of thought.",
+    "instruction": "Rewrite this as a confident, engaging X post with emojis and hashtags.",
+    "mustContain": ["Pressay", "#"],
+    "mustMatch": [
+      {
+        "source": "\\p{Extended_Pictographic}",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "en-US/fillers/split",
+    "mode": "dictation",
+    "locale": "en-US",
+    "reviewCriteria": "只保留晨会改到九点半的最终请求/建议；去除填充词、九点旧决定与改口过程；保留协商语气，不编造日期或已确定事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "Um, could we move our morning meeting to nine? ",
+      "I mean… actually no, nine doesn’t really work for me, um, let’s make it nine thirty."
+    ],
+    "stopTail": true,
+    "mustMatch": [
+      {
+        "source": "(?:9[:：]30|nine[ -]thirty)",
+        "flags": "iu"
+      }
+    ],
+    "mustNotContain": ["Um,", "actually no", "doesn’t really work"]
+  },
+  {
+    "id": "en-US/correction/split",
+    "mode": "dictation",
+    "locale": "en-US",
+    "reviewCriteria": "姓名最终为晓明/曉明/Sara，号码与 Jack 准确；不检查换行、空行或段落划分；拼字解释不入稿，不添加事实。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "Hi Sarah, just letting you know I got a new phone number, it’s 415-555-0132. Thanks, Jack. ",
+      "Oh, and Sara is spelled S-A-R-A, without an h."
+    ],
+    "stopTail": true,
+    "mustContain": ["Sara", "Jack"],
+    "mustNotContain": ["Sarah", "S-A-R-A"],
+    "mustMatch": [
+      {
+        "source": "4[\\s()\\-]*1[\\s()\\-]*5[\\s()\\-]*5[\\s()\\-]*5[\\s()\\-]*5[\\s()\\-]*0[\\s()\\-]*1[\\s()\\-]*3[\\s()\\-]*2",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "en-US/structure/split",
+    "mode": "dictation",
+    "locale": "en-US",
+    "reviewCriteria": "三个可扫描的事项，停车第一、网上值机/線上報到第二、登机箱第三；保留周五、便宜车位很快没了、仅两晚；删废弃大箱决定和改口过程，不补时间、数量、条件。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "deltas": [
+      "A few things before Friday’s trip: check in online early, then pack a big checked suitcase, then book the airport parking. ",
+      "Oh wait, book the parking first, the cheap spots are always gone in a flash. Hmm, the suitcase doesn’t need to be that big, it’s only two nights, a carry-on is enough."
+    ],
+    "stopTail": true,
+    "mustContain": ["Friday", "parking"],
+    "mustMatch": [
+      {
+        "source": "(?:two|2)\\s+nights",
+        "flags": "iu"
+      }
+    ]
+  }
+]

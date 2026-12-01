@@ -1,0 +1,377 @@
+[
+  {
+    "name": "回执 FIFO，等待不计时",
+    "events": [
+      {
+        "at": 0,
+        "op": "post",
+        "key": "a",
+        "content": "A",
+        "fifo": true,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "A"
+      },
+      {
+        "at": 1000,
+        "op": "post",
+        "key": "b",
+        "content": "B",
+        "fifo": true,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "A"
+      },
+      {
+        "at": 5000,
+        "op": "tick",
+        "expected": "B"
+      },
+      {
+        "at": 9999,
+        "op": "tick",
+        "expected": "B"
+      },
+      {
+        "at": 10000,
+        "op": "tick",
+        "expected": null
+      }
+    ]
+  },
+  {
+    "name": "状态替换，旧实例撤销无效",
+    "events": [
+      {
+        "at": 0,
+        "op": "post",
+        "key": "state",
+        "content": "old",
+        "fifo": false,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "old"
+      },
+      {
+        "at": 1000,
+        "op": "post",
+        "key": "state",
+        "content": "new",
+        "fifo": false,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "new"
+      },
+      {
+        "at": 2000,
+        "op": "removeToken",
+        "expected": "new",
+        "token": "old"
+      },
+      {
+        "at": 6000,
+        "op": "tick",
+        "expected": null
+      }
+    ]
+  },
+  {
+    "name": "同档后来优先，恢复余额",
+    "events": [
+      {
+        "at": 0,
+        "op": "post",
+        "key": "a",
+        "content": "A",
+        "fifo": false,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "A"
+      },
+      {
+        "at": 1000,
+        "op": "post",
+        "key": "b",
+        "content": "B",
+        "fifo": false,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "B"
+      },
+      {
+        "at": 6000,
+        "op": "tick",
+        "expected": "A"
+      },
+      {
+        "at": 10000,
+        "op": "tick",
+        "expected": null
+      }
+    ]
+  },
+  {
+    "name": "高优先级抢占，保留可见余额",
+    "events": [
+      {
+        "at": 0,
+        "op": "post",
+        "key": "a",
+        "content": "A",
+        "fifo": false,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "A"
+      },
+      {
+        "at": 2000,
+        "op": "post",
+        "key": "b",
+        "content": "B",
+        "fifo": false,
+        "priority": 0,
+        "duration": 5000,
+        "expected": "B"
+      },
+      {
+        "at": 7000,
+        "op": "tick",
+        "expected": "A"
+      },
+      {
+        "at": 10000,
+        "op": "tick",
+        "expected": null
+      }
+    ]
+  },
+  {
+    "name": "回执优先于阻塞状态",
+    "events": [
+      {
+        "at": 0,
+        "op": "post",
+        "key": "state",
+        "content": "S",
+        "fifo": false,
+        "priority": 0,
+        "duration": 5000,
+        "expected": "S"
+      },
+      {
+        "at": 1000,
+        "op": "post",
+        "key": "receipt",
+        "content": "R",
+        "fifo": true,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "R"
+      },
+      {
+        "at": 6000,
+        "op": "tick",
+        "expected": "S"
+      },
+      {
+        "at": 10000,
+        "op": "tick",
+        "expected": null
+      }
+    ]
+  },
+  {
+    "name": "隐藏暂停，恢复不重置",
+    "events": [
+      {
+        "at": 0,
+        "op": "post",
+        "key": "a",
+        "content": "A",
+        "fifo": false,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "A"
+      },
+      {
+        "at": 2000,
+        "op": "visible",
+        "expected": "A",
+        "visible": false
+      },
+      {
+        "at": 62000,
+        "op": "tick",
+        "expected": "A"
+      },
+      {
+        "at": 62000,
+        "op": "visible",
+        "expected": "A",
+        "visible": true
+      },
+      {
+        "at": 65000,
+        "op": "tick",
+        "expected": null
+      }
+    ]
+  },
+  {
+    "name": "撤销等待项与当前项",
+    "events": [
+      {
+        "at": 0,
+        "op": "post",
+        "key": "a",
+        "content": "A",
+        "fifo": true,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "A"
+      },
+      {
+        "at": 100,
+        "op": "post",
+        "key": "b",
+        "content": "B",
+        "fifo": true,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "A"
+      },
+      {
+        "at": 200,
+        "op": "post",
+        "key": "state",
+        "content": "S",
+        "fifo": false,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "A"
+      },
+      {
+        "at": 300,
+        "op": "remove",
+        "expected": "A",
+        "key": "b"
+      },
+      {
+        "at": 400,
+        "op": "remove",
+        "expected": "S",
+        "key": "a"
+      },
+      {
+        "at": 500,
+        "op": "remove",
+        "expected": null,
+        "key": "state"
+      }
+    ]
+  },
+  {
+    "name": "更新内容保留身份和余额",
+    "events": [
+      {
+        "at": 0,
+        "op": "post",
+        "key": "a",
+        "content": "A",
+        "fifo": true,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "A"
+      },
+      {
+        "at": 2000,
+        "op": "update",
+        "expected": "updated",
+        "key": "a",
+        "content": "updated"
+      },
+      {
+        "at": 5000,
+        "op": "tick",
+        "expected": null
+      }
+    ]
+  },
+  {
+    "name": "常驻状态可撤销",
+    "events": [
+      {
+        "at": 0,
+        "op": "post",
+        "key": "a",
+        "content": "A",
+        "fifo": false,
+        "priority": 2,
+        "duration": null,
+        "expected": "A"
+      },
+      {
+        "at": 60000,
+        "op": "tick",
+        "expected": "A"
+      },
+      {
+        "at": 60001,
+        "op": "remove",
+        "expected": null,
+        "key": "a"
+      }
+    ]
+  },
+  {
+    "name": "清场覆盖等待项，旧身份不能影响新通知",
+    "events": [
+      {
+        "at": 0,
+        "op": "post",
+        "key": "a",
+        "content": "old",
+        "fifo": true,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "old"
+      },
+      {
+        "at": 100,
+        "op": "post",
+        "key": "b",
+        "content": "queued",
+        "fifo": true,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "old"
+      },
+      {
+        "at": 200,
+        "op": "clear",
+        "expected": null
+      },
+      {
+        "at": 300,
+        "op": "post",
+        "key": "a",
+        "content": "new",
+        "fifo": true,
+        "priority": 2,
+        "duration": 5000,
+        "expected": "new"
+      },
+      {
+        "at": 400,
+        "op": "removeToken",
+        "expected": "new",
+        "token": "old"
+      },
+      {
+        "at": 5300,
+        "op": "tick",
+        "expected": null
+      }
+    ]
+  }
+]

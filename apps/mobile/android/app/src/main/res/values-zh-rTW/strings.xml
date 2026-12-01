@@ -1,0 +1,62 @@
+<resources>
+    <string name="recording_channel_name">Pressay 語音輸入</string>
+    <string name="recording_notification_title">Pressay 語音輸入已開啟</string>
+    <string name="recording_notification_text">可在這裡點停止，或點按鍵盤語音鍵結束</string>
+    <string name="action_stop_recording">停止</string>
+
+    <string name="status_inserted">已輸入</string>
+    <string name="hint_no_hold">無需長按，點按一下即可開始錄音</string>
+    <string name="recording_tap_to_finish">再次點擊以完成</string>
+
+    <string name="status_connecting">準備錄音中…</string>
+    <string name="status_refining">正在整理…</string>
+    <string name="status_one_minute_remaining">將在一分鐘內自動結束</string>
+    <string name="status_auto_ending">將在 %1$d 秒後自動結束</string>
+    <string name="status_secure_voice_discarded">安全輸入，口述未保留</string>
+
+
+
+    <string name="quota_notice_low">額度快用完了</string>
+    <string name="quota_notice_exhausted">額度用完了</string>
+    <string name="error_data_sending_consent_required">使用語音前，請在 Pressay 確認資料傳送</string>
+    <string name="error_microphone_permission">請先允許麥克風權限</string>
+    <string name="error_microphone_busy">麥克風暫不可用</string>
+    <string name="error_voice_response_empty">語音連線回應為空</string>
+    <string name="error_session_expired_open_app">登入狀態已失效</string>
+    <string name="error_voice_service_retry">語音服務暫時無法使用，請重試</string>
+    <string name="error_network_unavailable">網路不可用，請檢查連線</string>
+    <string name="error_microphone_init">麥克風初始化失敗</string>
+    <string name="error_microphone_start">無法啟動麥克風</string>
+    <string name="error_operation_kept_original">操作失敗，已保留原文</string>
+    <string name="error_state_read">無法讀取 Pressay 本機狀態</string>
+    <string name="error_activity_unavailable">Pressay 目前無法顯示系統權限對話框</string>
+    <string name="error_permission_required">需要麥克風權限</string>
+    <string name="error_quota_exhausted_open_app">額度用完了</string>
+    <string name="error_retry_later">服務繁忙，請稍後重試</string>
+    <string name="error_reread_then_retry">內容已更新，請重試</string>
+    <string name="error_fix_input">這條指令沒能執行，請換個說法</string>
+    <string name="error_restart_flow">流程已失效</string>
+    <string name="error_report_defect">出了點問題，請更新 Pressay 後重試</string>
+    <string name="error_give_up">無法執行此操作</string>
+    <string name="error_update_client">請更新 Pressay</string>
+    <string name="capsule_idle">點擊開始說話</string>
+    <string name="capsule_command_mode_listening">說出要求 · 再次點擊以完成</string>
+    <string name="capsule_translation_listening">譯為 %1$s · 再次點擊以完成</string>
+    <string name="hint_add_translation_languages">先在 Pressay 裡加入翻譯語言</string>
+    <string name="status_microphone_truncated">麥克風中斷，口述已結束</string>
+    <string name="action_open_app">開啟 Pressay</string>
+    <string name="hint_manual_open_app">請從主畫面開啟 Pressay</string>
+    <string name="delivery_copied">未寫入，已複製</string>
+    <string name="delivery_copy_failed">未寫入，複製失敗</string>
+    <string name="action_copy_result">複製</string>
+    <string name="quota_backup_slow">比平常花的時間更長……</string>
+    <string name="quota_backup_upgrade">升級 Pro</string>
+    <string name="quota_backup_title">免費額度已用完</string>
+    <string name="quota_notice_week_low">本週額度還剩 %1$s 字</string>
+    <string name="quota_notice_week_low_one">本週額度還剩 %1$s 字</string>
+    <string name="quota_notice_low_slow">額度用完後，結果可能會慢一些。</string>
+    <string name="error_rate_limited">請求過於頻繁，請稍後再試。</string>
+    <string name="update_recommended">有新版本可更新</string>
+    <string name="update_action">前往更新</string>
+    <string name="version_remind_later">稍後提醒</string>
+</resources>

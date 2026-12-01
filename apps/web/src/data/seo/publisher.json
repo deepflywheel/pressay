@@ -1,0 +1,35 @@
+{
+  "id": "deepflywheel",
+  "kind": "Organization",
+  "publisher": null,
+  "origin": "https://deepflywheel.com",
+  "live": true,
+  "names": {
+    "en": {
+      "name": "DeepFlywheel",
+      "aliases": []
+    },
+    "zh-hans": {
+      "name": "深度飞轮",
+      "aliases": ["DeepFlywheel"]
+    },
+    "zh-hant": {
+      "name": "深度飛輪",
+      "aliases": ["DeepFlywheel"]
+    }
+  },
+  "tagline": {
+    "en": "Let every mind compound.",
+    "zh-hans": "让智慧复利。",
+    "zh-hant": "讓智慧複利。"
+  },
+  "homepages": {
+    "en": "https://deepflywheel.com/en",
+    "zh-hans": "https://deepflywheel.com/zh-hans",
+    "zh-hant": "https://deepflywheel.com/zh-hant"
+  },
+  "category": null,
+  "operatingSystems": [],
+  "stores": [],
+  "sameAs": []
+}

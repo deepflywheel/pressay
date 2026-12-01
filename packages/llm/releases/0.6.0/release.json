@@ -1,0 +1,18 @@
+{
+  "name": "@deepflywheel/llm",
+  "version": "0.6.0",
+  "sourceCommit": "8c60337f793a7bd54c746ba5462ef94ffbfc2d99",
+  "sourceSha256": "4f2a66eb8d94f25aa9dbad971d3105560959a8c5b636b3b675e237f6879066e9",
+  "sha256": "35d88cabc27c5c88f55ea6d359f2dceff6c9a844c8a1c58c12302dc020c7602c",
+  "bundled": {},
+  "verification": {
+    "install": true,
+    "esm": true,
+    "cjs": true,
+    "types": true,
+    "entries": [
+      "@deepflywheel/llm"
+    ],
+    "logSha256": "5a519df5197efb398ad9dc1e4e05ceedf3c1234ce79150d0d25ef4745516f904"
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Identical to Typeless: No system subtype declared (Internal keyboard only in Pressay's self-defined list).
+     The system keyboard list settings opens the host app; no custom switch key is provided, and switching input methods is handled by the system. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+  android:isDefault="false"
+  android:settingsActivity="com.deepflywheel.pressay.MainActivity"
+  android:supportsSwitchingToNextInputMethod="false" />

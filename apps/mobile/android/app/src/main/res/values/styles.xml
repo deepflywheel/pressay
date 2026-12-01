@@ -1,0 +1,11 @@
+<resources>
+
+    <!-- Base application theme. -->
+    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <!-- Customize your theme here. -->
+        <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <!-- The background color of the startup window is set to HeroUI background (pre-set by Discord, dark color in values-night). No white or black flash occurs before the first frame of RN. -->
+        <item name="android:windowBackground">@color/pressay_background</item>
+    </style>
+
+</resources>

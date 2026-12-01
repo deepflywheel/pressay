@@ -1,0 +1,352 @@
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "com.facebook.react"
+
+/**
+ * This is the configuration block to customize your React Native Android app.
+ * By default you don't need to apply any configuration, just uncomment the lines you need.
+ */
+react {
+    /* Folders */
+    //   The root of your project, i.e. where "package.json" lives. Default is '../..'
+    // root = file("../../")
+    //   The folder where the react-native NPM package is. Default is ../../node_modules/react-native
+    // reactNativeDir = file("../../node_modules/react-native")
+    //   The folder where the react-native Codegen package is. Default is ../../node_modules/@react-native/codegen
+    // codegenDir = file("../../node_modules/@react-native/codegen")
+    //   The cli.js file which is the React Native CLI entrypoint. Default is ../../node_modules/react-native/cli.js
+    // cliFile = file("../../node_modules/react-native/cli.js")
+
+    /* Variants */
+    //   The list of variants to that are debuggable. For those we're going to
+    //   skip the bundling of the JS bundle and the assets. By default is just 'debug'.
+    //   If you add flavors like lite, prod, etc. you'll have to list your debuggableVariants.
+    // debuggableVariants = ["liteDebug", "prodDebug"]
+
+    /* Bundling */
+    //   A list containing the node command and its flags. Default is just 'node'.
+    // nodeExecutableAndArgs = ["node"]
+    //
+    //   The command to run when bundling. By default is 'bundle'
+    // bundleCommand = "ram-bundle"
+    //
+    //   The path to the CLI configuration file. Default is empty.
+    // bundleConfig = file(../rn-cli.config.js)
+    //
+    //   The name of the generated asset file containing your JS bundle
+    // bundleAssetName = "MyApplication.android.bundle"
+    //
+    //   The entry file for bundle generation. Default is 'index.android.js' or 'index.js'
+    // entryFile = file("../js/MyApplication.android.js")
+    //
+    //   A list of extra flags to pass to the 'bundle' commands.
+    //   See https:commands#bundle
+    // extraPackagerArgs = []
+
+    /* Hermes Commands */
+    //   The hermes compiler command to run. By default it is 'hermesc'
+    // hermesCommand = "$rootDir/my-custom-hermesc/bin/hermesc"
+    //
+    //   The list of flags to pass to the Hermes compiler. By default is "-O", "-output-source-map"
+    // hermesFlags = ["-O", "-output-source-map"]
+
+    /* Autolinking */
+    autolinkLibrariesWithApp()
+
+    // Starting from RN 0.82, hermesc is distributed along with the dependencies of react-native `hermes-compiler`. The plugin can be found in the app directory.
+    // pnpm does not upgrade indirect dependencies; it only parses from the actual location of react-native, ensuring that the bytecode is the same version as the runtime.
+    hermesCommand = [
+        System.getenv("NODE_BINARY") ?: "node", "--print",
+        "require('path').join(require('path').dirname(require.resolve('hermes-compiler/package.json', {paths: [require('path').dirname(require.resolve('react-native/package.json'))]})), 'hermesc', '%OS-BIN%', 'hermesc')",
+    ].execute(null, file("${rootDir}/..")).text.trim()
+}
+
+// React Native only tracks script source files by default. Localization resources and Uniwind styles also affect the embedded bundle.
+tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
+    inputs.files(fileTree("${rootDir}/../src") { include("**/*.json", "**/*.css") })
+    inputs.file(file("${rootDir}/../store/app-store/config.json"))
+}
+
+/**
+ * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
+ */
+def enableProguardInReleaseBuilds = false
+
+/**
+ * The preferred build flavor of JavaScriptCore (JSC)
+ *
+ * For example, to use the international variant, you can use:
+ * `def jscFlavor = 'org.webkit:android-jsc-intl:+'`
+ *
+ * The international variant includes ICU i18n library and necessary data
+ * allowing to use e.g. `Date.toLocaleString` and `String.localeCompare` that
+ * give correct results when using with locales other than en-US. Note that
+ * this variant is about 6MiB larger per architecture than default.
+ */
+def jscFlavor = 'org.webkit:android-jsc:+'
+def releaseKeystorePath = System.getenv("DF_ANDROID_KEYSTORE")
+def releaseKeystorePassword = System.getenv("DF_ANDROID_KEYSTORE_PASSWORD")
+def releaseKeyAlias = System.getenv("DF_ANDROID_KEY_ALIAS")
+def releaseKeyPassword = System.getenv("DF_ANDROID_KEY_PASSWORD")
+def hasReleaseSigning = [releaseKeystorePath, releaseKeystorePassword, releaseKeyAlias, releaseKeyPassword].every { it }
+def speechFixture = file(["node", "--print", "require.resolve('@deepflywheel/speech/provider-conformance.json')"].execute(null, rootDir).text.trim())
+def displayLocaleFixture = file("${rootDir}/../../../packages/contracts/fixtures/display-locale.json")
+def recordedSamplesRoot = file("${rootDir}/../../../packages/contracts/fixtures/recorded-samples")
+def reauthSignalFixture = file("${rootDir}/../../../packages/contracts/fixtures/reauth-signal.json")
+def wordCountFixture = file("${rootDir}/../../../packages/word-count/fixtures/cases.json")
+def spokenLanguagesFixture = file("${rootDir}/../../../packages/contracts/fixtures/spoken-languages.json")
+def requiresReleaseSigning = { taskName ->
+    def lower = taskName.toLowerCase()
+    (lower.contains("release") || lower.contains("developmentplay")) && ["assemble", "bundle", "package", "sign", "publish", "upload"].any { lower.startsWith(it) }
+}
+def requiresDevelopmentPlayChannel = { taskName ->
+    requiresReleaseSigning(taskName) && taskName.toLowerCase().contains("developmentplay")
+}
+
+def wordCountHostBuild = new File(rootProject.ext.mobileAndroidArtifacts, 'word-count-host')
+def wordCountHost = tasks.register('prepareWordCountHost', Exec) {
+    workingDir rootDir
+    commandLine System.getenv('NODE_BINARY') ?: 'node',
+        new File(rootDir, '../../../packages/word-count/scripts/build-native.mjs'), 'jvm', wordCountHostBuild
+    environment 'JAVA_HOME', System.getProperty('java.home')
+}
+tasks.withType(Test).configureEach {
+    dependsOn wordCountHost
+    systemProperty 'java.library.path', wordCountHostBuild.absolutePath + File.pathSeparator + System.getProperty('java.library.path')
+    inputs.file(new File(wordCountHostBuild, System.mapLibraryName('pressay_word_count')))
+        .withPropertyName('pressayWordCountNative')
+}
+
+android {
+    externalNativeBuild {
+        cmake { buildStagingDirectory new File(rootProject.ext.mobileAndroidArtifacts, 'cmake/app') }
+    }
+    def distributionChannel = providers.gradleProperty("pressayDistributionChannel").orElse("website").get()
+    if (!(distributionChannel in ["play", "website"])) throw new GradleException("Invalid pressayDistributionChannel")
+    ndkVersion rootProject.ext.ndkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
+
+    namespace "com.deepflywheel.pressay"
+    // The official APK is a universal package for all four ABI formats and can be directly downloaded by users: The native libraries are not compressed by default.
+    // The download size is approximately 160 MB; after compression, it is about 70 MB. During installation, only the libraries for the current ABI are extracted, and the installation size (approximately 108 MB) is smaller than the uncompressed package.
+    // Play: Distribute single ABI packages by device, without compression.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = distributionChannel == "website"
+        }
+    }
+    defaultConfig {
+        buildConfigField "String", "DISTRIBUTION_CHANNEL", "\"${distributionChannel}\""
+        applicationId "com.deepflywheel.pressay"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 12
+        versionName "1.4.0"
+        // Official Login Re-entry Protocol: Debug connect to 127.0.0.1 development site at pressay-dev.
+        // When installing with Release, the system will not present a two-choice option; the rollback will only affect the installation initiated in the process.
+        manifestPlaceholders = [usesCleartextTraffic: "false", authCallbackScheme: "pressay"]
+        // Application name and keyboard name are only provided by the build type: Brand names are not translated. Writing them into values-zh-* will enable Chinese support.
+        // Replace the name of the build type with Debug, as Debug has the same name as the official version on Chinese mobile devices.
+        resValue "string", "app_name", "Pressay"
+        resValue "string", "keyboard_name", "Pressay"
+        testInstrumentationRunner "android.test.InstrumentationTestRunner"
+    }
+    // The device access control must run in the same domain as release, and the isolation of QA variants in the development mode must be removed.
+    // AndroidTest should not default to debug mode; otherwise, real IME/network configuration evidence will prove the wrong object.
+    testBuildType "productionQa"
+    signingConfigs {
+        def debugKeystore = System.getenv('PRESSAY_ANDROID_DEBUG_KEYSTORE')
+        if (debugKeystore) {
+            debug {
+                storeFile file(debugKeystore)
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
+        }
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseKeystorePath)
+                storePassword releaseKeystorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+            // Non-production builds must not be reused with production Identifiers:
+            // When used with applicationId, debug and production installations cannot coexist, and they share the notification channel registration.
+            // Permission authorization and OS status; cleaning on one side will overwrite the other side, and failure is silent.
+            // The Kotlin namespace maintains the formal package name, following the same pattern as productionQa.
+            applicationIdSuffix ".dev"
+            versionNameSuffix "-dev"
+            manifestPlaceholders = [usesCleartextTraffic: "true", authCallbackScheme: "pressay-dev"]
+            resValue "string", "app_name", "Pressay Dev"
+            resValue "string", "keyboard_name", "Pressay Dev"
+        }
+        productionQa {
+            initWith release
+            applicationIdSuffix ".qa"
+            versionNameSuffix "-qa"
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ["release"]
+        }
+        developmentPlay {
+            initWith release
+            applicationIdSuffix ".dev"
+            versionNameSuffix "-dev"
+            debuggable false
+            if (hasReleaseSigning) signingConfig signingConfigs.release
+            matchingFallbacks = ["release"]
+            manifestPlaceholders = [usesCleartextTraffic: "true", authCallbackScheme: "pressay-dev"]
+            resValue "string", "app_name", "Pressay Dev"
+            resValue "string", "keyboard_name", "Pressay Dev"
+        }
+        release {
+            if (hasReleaseSigning) signingConfig signingConfigs.release
+            minifyEnabled enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+        }
+    }
+    testOptions {
+        unitTests.all {
+            // Protocol consistency fixtures are generated by packages/speech/code; mirror implementations must adhere to the same access control.
+            systemProperty "pressay.speechFixtures", speechFixture.absolutePath
+            systemProperty "pressay.displayLocaleFixture", displayLocaleFixture.absolutePath
+            systemProperty "pressay.recordedSamplesRoot", recordedSamplesRoot.absolutePath
+            systemProperty "pressay.reauthSignalFixture", reauthSignalFixture.absolutePath
+            // Cross-language unique acceptance of measurement rules: The native implementation must pass all tests using the same fixture.
+            def notificationFixture = file("../../../../packages/notifications/fixtures/scenarios.json")
+            systemProperty "pressay.notificationFixtures", notificationFixture.absolutePath
+            inputs.file(notificationFixture).withPropertyName("pressayNotificationFixtures")
+            systemProperty "pressay.wordCountFixtures", wordCountFixture.absolutePath
+            systemProperty "pressay.spokenLanguagesFixture", spokenLanguagesFixture.absolutePath
+            inputs.file(spokenLanguagesFixture)
+                .withPropertyName("pressaySpokenLanguagesFixture")
+                .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+            inputs.file(speechFixture)
+                .withPropertyName("pressaySpeechFixtures")
+                .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+            inputs.file(displayLocaleFixture)
+                .withPropertyName("pressayDisplayLocaleFixture")
+                .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+            inputs.dir(recordedSamplesRoot)
+                .withPropertyName("pressayRecordedSamples")
+                .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+            inputs.file(reauthSignalFixture)
+                .withPropertyName("pressayReauthSignalFixture")
+                .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+            inputs.file(wordCountFixture)
+                .withPropertyName("pressayWordCountFixtures")
+                .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+        }
+    }
+}
+
+/**
+ * The keyboard surface is the second bundle: the index.android.bundle for the host app
+ * Separate for each variant, all variants are included in the package—IME is not connected to Metro. The output is in the build directory, as additional assets and res sources.
+ */
+/**
+ * Verification of Google Play AAB before upload using bundletool to read the package list;
+ * Gradle will parse the versions and dependencies related to AGP. No additional tools are required. The script scripts/store/release-android.mjs reads the class paths specified here.
+ */
+tasks.register("printBundletoolClasspath") {
+    def bundletool = configurations.detachedConfiguration(dependencies.create("com.android.tools.build:bundletool:1.18.1"))
+    doLast { println(bundletool.resolve().join(File.pathSeparator)) }
+}
+
+def keyboardMobileRoot = file("${rootDir}/..")
+def keyboardBundleDir = layout.buildDirectory.dir("generated/pressay-keyboard")
+def keyboardNodeBinary = System.getenv("NODE_BINARY") ?: "node"
+def bundlePressayKeyboard = tasks.register("bundlePressayKeyboard", Exec) {
+    workingDir keyboardMobileRoot
+    inputs.file(new File(keyboardMobileRoot, "index.keyboard.js"))
+    inputs.dir(new File(keyboardMobileRoot, "src/keyboard"))
+    inputs.file(new File(keyboardMobileRoot, "src/ui/theme.ts"))
+    inputs.file(new File(keyboardMobileRoot, "src/ui/discord-colors.generated.json"))
+    inputs.file(new File(keyboardMobileRoot, "scripts/bundle-keyboard.mjs"))
+    inputs.file(new File(keyboardMobileRoot, "scripts/mobile-artifacts.mjs"))
+    outputs.dir(keyboardBundleDir)
+    def out = keyboardBundleDir.get().asFile
+    commandLine keyboardNodeBinary, "scripts/bundle-keyboard.mjs", "--platform", "android",
+        "--bundle-out", new File(out, "assets/keyboard.android.bundle").absolutePath,
+        "--assets-out", new File(out, "res").absolutePath
+}
+android.sourceSets.main.assets.srcDirs += keyboardBundleDir.get().dir("assets").asFile
+android.sourceSets.test.java.srcDir('src/testShared/java')
+android.sourceSets.androidTest.java.srcDir('src/testShared/java')
+android.sourceSets.androidTest.assets.srcDir(wordCountFixture.parentFile)
+android.sourceSets.main.res.srcDirs += keyboardBundleDir.get().dir("res").asFile
+tasks.named("preBuild") { dependsOn(bundlePressayKeyboard) }
+
+gradle.taskGraph.whenReady { graph ->
+    // Only look at the tasks of the app itself: dependency libraries are compiled for their release variants according to matchingFallbacks for productionQa.
+    // Those library tasks like `packageReleaseResources` do not produce installation packages that require formal signing.
+    def requestsRelease = graph.allTasks.any { task ->
+        task.project == project && requiresReleaseSigning(task.name)
+    }
+    if (requestsRelease && !hasReleaseSigning) {
+        throw new GradleException("Release 构建缺少 DF_ANDROID_KEYSTORE、DF_ANDROID_KEYSTORE_PASSWORD、DF_ANDROID_KEY_ALIAS 或 DF_ANDROID_KEY_PASSWORD")
+    }
+    if (graph.allTasks.any { it.project == project && requiresDevelopmentPlayChannel(it.name) }
+        && providers.gradleProperty("pressayDistributionChannel").orNull != "play") {
+        throw new GradleException("developmentPlay 必须显式指定 -PpressayDistributionChannel=play")
+    }
+}
+
+tasks.register("verifyReleaseSigningGuard") {
+    doLast {
+        assert !requiresReleaseSigning("clean")
+        assert !requiresReleaseSigning("cleanRelease")
+        assert !requiresReleaseSigning("testReleaseUnitTest")
+        assert requiresReleaseSigning("assembleRelease")
+        assert requiresReleaseSigning("bundleRelease")
+        assert requiresReleaseSigning("packageReleaseBundle")
+        assert requiresReleaseSigning("bundleDevelopmentPlay")
+        assert !requiresReleaseSigning("testDevelopmentPlayUnitTest")
+        assert requiresDevelopmentPlayChannel("assembleDevelopmentPlay")
+        assert requiresDevelopmentPlayChannel("bundleDevelopmentPlay")
+        assert !requiresDevelopmentPlayChannel("assembleProductionQa")
+        assert !requiresDevelopmentPlayChannel("preDevelopmentPlayBuild")
+        assert !requiresDevelopmentPlayChannel("cleanDevelopmentPlay")
+        assert !requiresDevelopmentPlayChannel("testDevelopmentPlayUnitTest")
+    }
+}
+
+dependencies {
+    implementation "androidx.sqlite:sqlite-bundled:2.6.2"
+    implementation "com.android.billingclient:billing:8.3.0"
+    implementation project(':audio')
+    implementation project(':word-count')
+    // The version of react-native is set by the React Native Gradle Plugin
+    implementation("com.facebook.react:react-android")
+    implementation(project(":ime"))
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Official system authorization page for login (handoff "Mobile Entrance)": Official Custom Tabs, embedded WebView is prohibited.
+    implementation("androidx.browser:browser:1.8.0")
+
+    // JVM unit test for protocol consistency fixtures of the speech package; org.json provides a real JSONObject implementation.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // The measurement rule dictionary path is used in JVM unit tests with ICU4J, and the same API as android.icu on the device.
+
+    // InstrumentationTestCase is part of the android.test.base shared library provided with the platform along with the device.
+    // Only include the stub of the local compileSdk in the compilation class path; never package a copy or download the AndroidX runner from the internet.
+    androidTestCompileOnly files(
+        "${android.sdkDirectory}/platforms/android-${rootProject.ext.compileSdkVersion}/optional/android.test.base.jar",
+    )
+
+    if (hermesEnabled.toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    } else {
+        implementation jscFlavor
+    }
+}
+
+// Four parties consume the same immutable migration from the storage package.
+android.sourceSets.main.assets.srcDirs += file("../../../../packages/local-storage/sqlite")

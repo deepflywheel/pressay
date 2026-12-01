@@ -1,0 +1,82 @@
+---
+import SceneBackdrop from './scene-backdrop.astro';
+import { HOME_PRIVACY } from '../content/home';
+import { pick, type Copy } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const t = (copy: Copy) => pick(locale, copy);
+// Gravity UI's cloud-slash, ban, and display features have official geometry; they are in the same group as desktop and mobile guidance, and these graphical elements need to be changed together.
+const icons: Record<string, string> = {
+  retention:
+    'M3.364 4.424L1.97 3.03a.75.75 0 0 1 1.06-1.06l11 11a.75.75 0 1 1-1.06 1.06l-.612-.612a4.5 4.5 0 0 1-.858.082H3.75a3.75 3.75 0 0 1-.747-7.426a4.7 4.7 0 0 1 .36-1.65M10.939 12H3.751a2.25 2.25 0 0 1-.003-4.5h.03a.75.75 0 0 0 .747-.843a3.3 3.3 0 0 1 .036-1.036zm-.388-7.4a4.5 4.5 0 0 0-1.863.886l1.07 1.07a3 3 0 0 1 1.842-.554a3 3 0 0 1 2.343 4.74l1.07 1.07a4.5 4.5 0 0 0-2.826-7.26A4.75 4.75 0 0 0 5.351 2.15l1.115 1.115A3.25 3.25 0 0 1 10.55 4.6',
+  training:
+    'M11.323 12.383a5.5 5.5 0 0 1-7.706-7.706zm1.06-1.06L4.677 3.617a5.5 5.5 0 0 1 7.706 7.706M15 8A7 7 0 1 1 1 8a7 7 0 0 1 14 0',
+  history:
+    'M12 3H4a1.5 1.5 0 0 0-1.5 1.5v4A1.5 1.5 0 0 0 4 10h8a1.5 1.5 0 0 0 1.5-1.5v-4A1.5 1.5 0 0 0 12 3M4 1.5a3 3 0 0 0-3 3v4a3 3 0 0 0 3 3h3.25V13h-2.5a.75.75 0 0 0 0 1.5h6.5a.75.75 0 0 0 0-1.5h-2.5v-1.5H12a3 3 0 0 0 3-3v-4a3 3 0 0 0-3-3z',
+};
+---
+
+<section class="home-section privacy-section" id="privacy" aria-labelledby="privacy-title">
+  <SceneBackdrop />
+  <div class="privacy-panel home-width">
+    <div class="privacy-content">
+      <div class="privacy-intro section-heading">
+        <h2 id="privacy-title">{t(HOME_PRIVACY.title)}</h2>
+      </div>
+      <ul class="privacy-points">
+        {HOME_PRIVACY.points.map((point) => <li data-privacy-point={point.id}>
+          <svg viewBox="0 0 16 16" width="26" height="26" aria-hidden="true">
+            <path d={icons[point.id]} fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" />
+          </svg>
+          <div>
+            <h3>{t(point.title)}</h3>
+            <p>{t(point.body)}</p>
+          </div>
+        </li>)}
+      </ul>
+    </div>
+  </div>
+  <div class="privacy-shield" aria-hidden="true">
+    <svg viewBox="0 0 400 480" width="400" height="480" fill="none" focusable="false">
+      <defs>
+        <path
+          id="privacy-shield-shape"
+          d="M200 44C242 73 293 92 348 100L341 244C337 323 285 380 200 430C115 380 63 323 59 244L52 100C107 92 158 73 200 44Z"
+        />
+        <linearGradient id="privacy-shield-edge" x1="0" y1="0" x2="1" y2="1">
+          <stop class="privacy-shield-light" offset="0" />
+          <stop class="privacy-shield-mid" offset=".5" />
+          <stop class="privacy-shield-shade" offset="1" />
+        </linearGradient>
+        <linearGradient id="privacy-shield-face" x1="0" y1="0" x2="1" y2="1">
+          <stop class="privacy-shield-light" offset="0" />
+          <stop class="privacy-shield-paper" offset=".55" />
+          <stop class="privacy-shield-mid" offset="1" />
+        </linearGradient>
+        <filter id="privacy-shield-soft-shadow" x="-40%" y="-30%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="16" />
+        </filter>
+      </defs>
+      <use
+        href="#privacy-shield-shape"
+        class="privacy-shield-shadow"
+        transform="translate(8 18)"
+        filter="url(#privacy-shield-soft-shadow)"
+      />
+      <use href="#privacy-shield-shape" fill="url(#privacy-shield-edge)" />
+      <use
+        href="#privacy-shield-shape"
+        fill="url(#privacy-shield-face)"
+        transform="translate(11 13) scale(.945)"
+      />
+      <use
+        href="#privacy-shield-shape"
+        class="privacy-shield-rim"
+        transform="translate(18 21) scale(.91)"
+      />
+    </svg>
+  </div>
+</section>

@@ -1,0 +1,21 @@
+---
+/**
+ * Application Window: The same layout as the first experience practice window—icons and names on top, text below.
+ * Translation and instruction cases now use it to identify the host device (WhatsApp, Chrome, Gmail). There’s no need to create separate interfaces for email drafts and browser borders.
+ */
+interface Props {
+  app: string;
+  icon: string;
+  label?: string;
+}
+const { app, icon, label } = Astro.props;
+---
+
+<div class="app-window" role="group" aria-label={label}>
+  <div class="app-window-header">
+    <img src={`/app-icons/${icon}.webp`} alt="" width="28" height="28" loading="lazy" /><span
+      >{app}</span
+    >
+  </div>
+  <div class="app-window-body"><slot /></div>
+</div>

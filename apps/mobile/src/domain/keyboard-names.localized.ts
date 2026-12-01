@@ -1,0 +1,37 @@
+/**
+ * Simple Chinese names for layout keyboards: Only used for panel search purposes. Users with Chinese interfaces can also find "German" by searching for Deutsch.
+ * The name is taken from the ICU language name; this file comes with both Chinese spellings, and it is not a source text in simplified Chinese that needs translation, so it is not included in the interface text catalog.
+ */
+export const KEYBOARD_CHINESE_NAMES: Readonly<Record<string, readonly string[]>> = {
+  'ime:nl-NL:qwerty': ['荷兰语（荷兰）', '荷蘭文（荷蘭）'],
+  'ime:es-ES:qwerty': ['西班牙语（西班牙）', '西班牙文（西班牙）'],
+  'ime:es-MX:qwerty': ['西班牙语（墨西哥）', '西班牙文（墨西哥）'],
+  'ime:id-ID:qwerty': ['印度尼西亚语', '印尼文'],
+  'ime:pt-PT:qwerty': ['葡萄牙语（葡萄牙）', '葡萄牙文（葡萄牙）'],
+  'ime:pt-BR:qwerty': ['葡萄牙语（巴西）', '葡萄牙文（巴西）'],
+  'ime:fr-FR:azerty': ['法语（法国）', '法文（法國）'],
+  'ime:fr-CA:qwerty': ['法语（加拿大）', '法文（加拿大）'],
+  'ime:ru-RU:jcuken': ['俄语', '俄文'],
+  'ime:de-DE:qwertz': ['德语（德国）', '德文（德國）'],
+  'ime:hr:qwerty': ['克罗地亚语', '克羅埃西亞文'],
+  'ime:hu:qwerty': ['匈牙利语', '匈牙利文'],
+  'ime:et:qwerty': ['爱沙尼亚语', '愛沙尼亞文'],
+  'ime:fi:qwerty': ['芬兰语', '芬蘭文'],
+  'ime:it:qwerty': ['意大利语', '義大利文'],
+  'ime:lv-LV:qwerty': ['拉脱维亚语（拉脱维亚）', '拉脫維亞文（拉脫維亞）'],
+  'ime:lt-LT:qwerty': ['立陶宛语（立陶宛）', '立陶宛文（立陶宛）'],
+  'ime:ms-MY:qwerty': ['马来语（马来西亚）', '馬來文（馬來西亞）'],
+  'ime:nb-NO:qwerty': ['书面挪威语（挪威）', '書面挪威文（挪威）'],
+  'ime:pl-PL:qwerty': ['波兰语（波兰）', '波蘭文（波蘭）'],
+  'ime:bg:standard': ['保加利亚语', '保加利亞文'],
+  'ime:ca:qwerty': ['加泰罗尼亚语', '加泰蘭文'],
+  'ime:da:qwerty': ['丹麦语', '丹麥文'],
+  'ime:ro-RO:qwerty': ['罗马尼亚语', '羅馬尼亞文'],
+  'ime:sk-SK:qwerty': ['斯洛伐克语', '斯洛伐克文'],
+  'ime:sl-SI:qwerty': ['斯洛文尼亚语', '斯洛維尼亞文'],
+  'ime:sr-RS:qwerty': ['塞尔维亚语（拉丁文）', '塞爾維亞文（拉丁字母）'],
+  'ime:sv-SE:qwerty': ['瑞典语', '瑞典文'],
+  'ime:sw-KE:qwerty': ['斯瓦希里语', '史瓦希里文'],
+  'ime:tr-TR:qwerty': ['土耳其语', '土耳其文'],
+  'ime:uk-UA:jcuken': ['乌克兰语', '烏克蘭文'],
+};

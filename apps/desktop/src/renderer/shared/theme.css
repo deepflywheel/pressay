@@ -1,0 +1,88 @@
+@import 'tailwindcss';
+/* HeroUI components and Pressay share the official Discord color palette. */
+@import '@heroui/styles';
+@import '../../../../../theme/discord.css';
+@import './discord-overlay.generated.css';
+@import './surface-style.css';
+
+/**
+ * Global styles for the desktop client.
+ *
+ * Just write about HeroUI, regardless of anything else. Things that must be included in a borderless desktop window: the window background color and foreground color, the optional text range.
+ * Drag area, keyboard focus ring for non-HeroUI elements. Depth can be adjusted using `<html class="dark">` as the variable.
+ * (shared/color-scheme.ts) does not include any `prefers-color-scheme` media queries, nor does it specify any text color values.
+ */
+@layer base {
+  body {
+    color: var(--foreground);
+    background: var(--background);
+    -webkit-font-smoothing: antialiased;
+    /* In the desktop application, text is not selectable by default; only the content areas that are explicitly marked are selectable.
+       Otherwise, the tag text may be accidentally selected when dragging the interface. */
+    user-select: none;
+    cursor: default;
+  }
+
+  input,
+  textarea,
+  [data-selectable] {
+    user-select: text;
+  }
+
+  /* Borderless desktop windows without system controls to focus the keyboard: The HeroUI component comes with a focus ring.
+     Other interactive elements should adopt the same `focus` color when the Tab is reached. */
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* Drag the borderless window towards this area. */
+  [data-drag] {
+    -webkit-app-region: drag;
+  }
+
+  [data-drag] button,
+  [data-no-drag] {
+    -webkit-app-region: no-drag;
+  }
+}
+
+@layer components {
+  /*
+   * The inline actions for the historical rows only appear when hovered over. Hovering and focusing must occur in pairs.
+   * When hovering, the keyboard user will Tab to an invisible delete button, and this does not cause an error—it is incorporated into a named class.
+   * The keyboard focus is determined by HeroUI/React Aria's data-focus-visible feature. After clicking on a menu item, the focus is restored without lingering.
+   * The line itself is retained when navigated with focus-visible. Only transparency is applied; the width of the action column is retained. The text is not rearranged when it floats.
+   */
+  .row-actions {
+    opacity: 0;
+    transition: opacity 150ms ease;
+  }
+  .group:hover .row-actions,
+  .group:focus-visible .row-actions,
+  .group:has([data-focus-visible='true']) .row-actions {
+    opacity: 1;
+  }
+
+  /* The guidance exercise box distinguishes the selection area from the input box background color with a highlighted color, with the focus expressed by the host window. */
+  .practice-field::selection {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .practice-field:focus-visible {
+    outline: none;
+  }
+}
+
+/* Preset background color of 2px between the blue-violet button and the focus ring of the same color; the focus of the search box is carried by the outer layer. */
+@layer utilities {
+  [data-dictionary-page] :is(.button, .checkbox__control) {
+    --tw-ring-offset-color: var(--background);
+  }
+
+  [data-dictionary-page] .dictionary-search-group:has(:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--background);
+  }
+}

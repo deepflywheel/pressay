@@ -1,0 +1,19 @@
+{
+  "name": "@deepflywheel/diagnostics",
+  "version": "0.2.0",
+  "sourceCommit": "88334c77f3fc2e6682570ff9441f87bef949dd6d",
+  "sourceSha256": "526fb18a9b226ec434d08ac01532495674b97b601bcc1c43655c5174811d2881",
+  "sha256": "59c60def62a715d2efc17167dabba5e11e803b64665d8c6f3eaa2fd3cb1550ab",
+  "bundled": {},
+  "verification": {
+    "install": true,
+    "esm": true,
+    "cjs": true,
+    "types": true,
+    "entries": [
+      "@deepflywheel/diagnostics",
+      "@deepflywheel/diagnostics/node"
+    ],
+    "logSha256": "b2e34520abf2034236b68c768d2c97c11834df1bf6c8e5e49f5b23710d5a2c46"
+  }
+}

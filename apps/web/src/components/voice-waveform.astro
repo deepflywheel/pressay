@@ -1,0 +1,9 @@
+---
+const bars = [8, 15, 23, 30, 21, 14, 7];
+---
+
+<span class="waveform" aria-hidden="true">
+  {bars.map((height, index) => (
+    <i style={`--bar-height:${height}px;--bar-index:${index}`}></i>
+  ))}
+</span>

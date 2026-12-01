@@ -1,0 +1,75 @@
+/* Generated from theme/discord.css. Run pnpm theme:generate to update. */
+@layer theme {
+  :root {
+    @variant light {
+      --background: oklch(97.02% 0.01 273.85);
+      --border: oklch(90% 0.01 273.85);
+      --default: oklch(94% 0.01 273.85);
+      --default-foreground: oklch(21.03% 0.0059 273.85);
+      --field-background: oklch(100% 0.005 273.85);
+      --field-border: oklch(90% 0.01 273.85);
+      --field-foreground: oklch(21.03% 0.01 273.85);
+      --field-placeholder: oklch(55.17% 0.02 273.85);
+      --foreground: oklch(21.03% 0.01 273.85);
+      --link: oklch(21.03% 0.01 273.85);
+      --muted: oklch(55.17% 0.02 273.85);
+      --overlay: oklch(100% 0.003 273.85);
+      --overlay-foreground: oklch(21.03% 0.01 273.85);
+      --scrollbar: oklch(87.1% 0.01 273.85);
+      --segment: oklch(100% 0.01 273.85);
+      --segment-foreground: oklch(21.03% 0.01 273.85);
+      --separator: oklch(92% 0.01 273.85);
+      --surface: oklch(100% 0.005 273.85);
+      --surface-foreground: oklch(21.03% 0.01 273.85);
+      --surface-secondary: oklch(95.24% 0.015 273.85);
+      --surface-secondary-foreground: oklch(21.03% 0.01 273.85);
+      --surface-tertiary: oklch(93.73% 0.015 273.85);
+      --surface-tertiary-foreground: oklch(21.03% 0.01 273.85);
+      --accent: oklch(57.74% 0.2092 273.85);
+      --accent-foreground: oklch(99.11% 0 0);
+      --focus: oklch(57.74% 0.2092 273.85);
+      --success: oklch(0.532 0.1238 151.57);
+      --success-foreground: oklch(99.11% 0 0);
+      --warning: oklch(0.9218 0.1571 99.87);
+      --warning-foreground: oklch(15% 0.0471 99.87);
+      --danger: oklch(0.5884 0.1993 24.39);
+      --danger-foreground: oklch(99.11% 0 0);
+      --radius: 0.25rem;
+    }
+    @variant dark {
+      --background: oklch(12% 0.01 273.85);
+      --border: oklch(28% 0.01 273.85);
+      --default: oklch(27.4% 0.01 273.85);
+      --default-foreground: oklch(99.11% 0 0);
+      --field-background: oklch(21.03% 0.02 273.85);
+      --field-border: oklch(28% 0.01 273.85);
+      --field-foreground: oklch(99.11% 0.01 273.85);
+      --field-placeholder: oklch(70.5% 0.02 273.85);
+      --foreground: oklch(99.11% 0.01 273.85);
+      --link: oklch(99.11% 0.01 273.85);
+      --muted: oklch(70.5% 0.02 273.85);
+      --overlay: oklch(21.03% 0.02 273.85);
+      --overlay-foreground: oklch(99.11% 0.01 273.85);
+      --scrollbar: oklch(70.5% 0.01 273.85);
+      --segment: oklch(39.64% 0.01 273.85);
+      --segment-foreground: oklch(99.11% 0.01 273.85);
+      --separator: oklch(25% 0.01 273.85);
+      --surface: oklch(21.03% 0.02 273.85);
+      --surface-foreground: oklch(99.11% 0.01 273.85);
+      --surface-secondary: oklch(25.7% 0.015 273.85);
+      --surface-secondary-foreground: oklch(99.11% 0.01 273.85);
+      --surface-tertiary: oklch(27.21% 0.015 273.85);
+      --surface-tertiary-foreground: oklch(99.11% 0.01 273.85);
+      --accent: oklch(57.74% 0.2092 273.85);
+      --accent-foreground: oklch(99.11% 0 0);
+      --focus: oklch(57.74% 0.2092 273.85);
+      --success: oklch(0.8548 0.1967 150.16);
+      --success-foreground: oklch(15% 0.05 150.16);
+      --warning: oklch(0.9218 0.1571 99.87);
+      --warning-foreground: oklch(15% 0.0471 99.87);
+      --danger: oklch(0.6318 0.2075 24.57);
+      --danger-foreground: oklch(99.11% 0 0);
+      --radius: 0.25rem;
+    }
+  }
+}

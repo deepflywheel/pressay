@@ -1,0 +1,107 @@
+import { JSDOM } from 'jsdom';
+import { describe, expect, it } from 'vitest';
+import { DOWNLOAD_PAGE } from '../../src/content/download';
+import { pick } from '../../src/content/locale-copy';
+import { iosListed } from '../../src/lib/downloads';
+import { SEO_ENTITY } from '../../src/lib/seo';
+import { LOCALES, pageHtml, read, renders } from '../support/site';
+
+describe('下载入口', () => {
+  const source = read('src/components/download-page.astro');
+
+  it('公开下载严格取已激活 feed 版本；iPhone 链实体表的 App Store 产品页，Android 分别提供 Google Play 与已激活的版本化 APK', () => {
+    const downloadUrls = read('src/lib/downloads.ts');
+
+    expect(source).toContain('desktopDownloads()');
+    expect(downloadUrls).not.toContain('desktop/package.json');
+    expect(downloadUrls).toContain('PRESSAY_MACOS_RELEASE_VERSION');
+    expect(downloadUrls).toContain('PRESSAY_WINDOWS_RELEASE_VERSION');
+    expect(downloadUrls).toContain('PRESSAY_ANDROID_RELEASE_VERSION');
+    const appStore = SEO_ENTITY.stores.find((store) => store.platform === 'ios')?.url;
+
+    expect(appStore).toBe('https://apps.apple.com/app/id6793432219');
+    expect(source).not.toContain('PRESSAY_IOS_TESTFLIGHT_URL');
+    for (const { prefix } of LOCALES) {
+      const html = pageHtml(prefix, 'download');
+      expect(html, `${prefix} 下载页缺 macOS 版本化链接`).toContain('Pressay-1.3.1.dmg');
+      expect(html, `${prefix} 下载页缺 macOS 就绪路径`).toContain(`/${prefix}/download/ready/`);
+      expect(html, `${prefix} 下载页缺 Windows 就绪路径`).toContain(
+        `/${prefix}/download/windows/ready/`,
+      );
+      expect(pageHtml(prefix, 'download/ready'), `${prefix} macOS 就绪页缺手动重试链接`).toContain(
+        'Pressay-1.3.1.dmg',
+      );
+      expect(
+        pageHtml(prefix, 'download/windows/ready'),
+        `${prefix} Windows 就绪页缺手动重试链接`,
+      ).toContain('Pressay-1.3.1-windows.exe');
+      expect(html, `${prefix} 下载页缺 Windows 版本化链接`).toContain('Pressay-1.3.1-windows.exe');
+      const doc = new JSDOM(html).window.document;
+      // The product page cannot be opened before launching on the App Store: The iPhone card indicates that it will be launched soon, without any App Store link provided.
+      expect(
+        [...doc.querySelectorAll('a[href*="apps.apple.com"]')].map((link) =>
+          link.getAttribute('href'),
+        ),
+        `${prefix} iPhone 卡片`,
+      ).toEqual(iosListed ? [appStore] : []);
+      expect(
+        doc.querySelector('[data-download-pending="ios"]') === null,
+        `${prefix} iPhone 未上架卡片`,
+      ).toBe(iosListed);
+      const play = doc.querySelector('a[data-download-store="google-play"]');
+      expect(play?.getAttribute('href')).toBe(
+        'https://play.google.com/store/apps/details?id=com.deepflywheel.pressay',
+      );
+      expect(play?.hasAttribute('download')).toBe(false);
+      expect(play?.querySelector('.download-store-caption')?.textContent).toBe('GET IT ON');
+      expect(play?.querySelector('.download-store-name')?.textContent).toBe('Google Play');
+      const ios = doc.querySelector('#ios');
+      expect(ios?.querySelector('.download-store-name')?.textContent).toBe('App Store');
+      const locale = LOCALES.find((item) => item.prefix === prefix)!.locale;
+      expect(ios?.querySelector('.download-store-caption')?.textContent).toBe(
+        iosListed ? 'Download on the' : pick(locale, DOWNLOAD_PAGE.iosStorePending),
+      );
+      expect(
+        [
+          ...doc.querySelectorAll('[aria-labelledby="download-mobile"] .download-platform-button'),
+        ].map((button) => button.id),
+      ).toEqual(['ios', 'android', 'apk']);
+      // Snapshot taken when local build is not injected with feed: Android activated to 1.1.0, cards directly given versioned APK.
+      expect(
+        doc.querySelector('[data-download-pending="android"]'),
+        `${prefix} Android 已激活却标即将推出`,
+      ).toBeNull();
+      expect(
+        doc.querySelector('a[data-download-apk]')?.getAttribute('href'),
+        `${prefix} Android APK`,
+      ).toBe('https://pressay.ai/releases/android/1.1.0/Pressay-1.1.0.apk');
+      // Five equally weighted buttons are part of the HeroUI primary lg banner: The available and disabled options are distinguished by the disabled state, without using light blue text for differentiation.
+      const buttons = [
+        ...doc.querySelectorAll(
+          '[data-download-file], [data-download-store], [data-download-apk], [data-download-pending]',
+        ),
+      ];
+      expect(buttons, `${prefix} 下载页按钮数`).toHaveLength(5);
+      for (const button of buttons) {
+        expect([...button.classList], `${prefix} 下载卡按钮形制`).toEqual(
+          expect.arrayContaining(['button', 'button--primary', 'button--lg', 'button--full-width']),
+        );
+        expect(
+          button.classList.contains('button--secondary'),
+          `${prefix} 下载卡按钮不取 secondary`,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it('三语下载页仅显示选择下载标题并移除卡片下方备注', () => {
+    for (const { locale, prefix } of LOCALES) {
+      const html = pageHtml(prefix, 'download');
+      expect(renders(html, pick(locale, DOWNLOAD_PAGE.heading)), `${prefix} 缺下载标题`).toBe(true);
+      const doc = new JSDOM(html).window.document;
+      expect(doc.querySelector('.page-subtitle')).toBeNull();
+      expect(doc.querySelector('.download-group-notes, .download-notes')).toBeNull();
+      expect(doc.querySelector('main a[href$="/updates/"]')).toBeNull();
+    }
+  });
+});

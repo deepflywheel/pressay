@@ -1,0 +1,5 @@
+/* Generated from theme/discord.css. Run pnpm theme:generate to update. */
+html, body { margin: 0; height: 100%; background: #f3f5fc; overflow: hidden; }
+@media (prefers-color-scheme: dark) {
+  html, body { background: #050609; }
+}

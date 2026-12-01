@@ -1,0 +1,563 @@
+import { SPEECH_RUN_FLOW_HEADER } from '@pressay/contracts';
+import {
+  API_ERROR_CODES,
+  API_ERROR_CODE_SCHEMA,
+  DF_CLIENT_HEADER,
+  CLIENT_DOWNLOAD_URLS,
+  ClientPolicySession,
+  CLIENT_POLICY_SCHEMA,
+  CLIENT_POLICY_SNAPSHOT_SCHEMA,
+  DF_CLIENT_CAPABILITIES_HEADER,
+  QUOTA_BACKUP_CAPABILITY,
+  GET_CLIENT_POLICY_CONTRACT,
+  createAuthSessionContract,
+  type LegalAcceptance,
+  createEmailOtpChallengeContract,
+  createClientEventContract,
+  createSpeechRunContract,
+  grantSpeechFileContract,
+  completeSpeechFileContract,
+  createFeedbackContract,
+  confirmFeedbackAudioContract,
+  type CreateFeedbackBody,
+  type GrantSpeechFileBody,
+  type CompleteSpeechFileBody,
+  deleteAuthSessionContract,
+  deleteMeContract,
+  externalApiPath,
+  getMeContract,
+  listDictionaryEntriesContract,
+  mergeDictionaryEntriesContract,
+  getSpeechProvidersContract,
+  toDictionaryPushEntry,
+  formatClientHeader,
+  toRequestInit,
+  updateMyPreferencesContract,
+  type DictionaryEntry,
+  type ListDictionaryEntriesResponse,
+  type MergeDictionaryEntriesResponse,
+  type CreateClientEventBody,
+  type EndpointContract,
+  type MyPreferences,
+  type DisplayLocale,
+  type UpdateMyPreferencesBody,
+  type GetClientPolicyResponse,
+  type GetMeResponse,
+  type GetSpeechProvidersResponse,
+  type SpeechProvider,
+  SPEECH_FLOW_TICKET_TIMEOUT_MS,
+  SPEECH_FALLBACK,
+  commandContract,
+  createBillingStoreContextContract,
+  createBillingStorePurchaseContract,
+  createBillingStorePurchaseOutcomeContract,
+  getBillingStorePurchaseContract,
+  reconcileBillingStorePurchasesContract,
+  getBillingAccountContract,
+  type BillingStorePurchaseRequest,
+  type CommandRequestBody,
+  type CommandResult,
+} from '@pressay/contracts';
+import { Platform } from 'react-native';
+import type { z } from 'zod';
+
+import packageJson from '../../package.json';
+import { mobileRuntime } from '../native/mobile-runtime';
+
+import { ApiError, NoResponseError } from './api-error';
+import { devlog } from './devlog';
+import { makeWebSocketUrl } from './websocket-url';
+
+/** The local platform determines only once: the version header and the product event envelope are shared, so they do not each speak separately. */
+const CLIENT_PLATFORM = Platform.OS === 'android' ? 'android' : 'ios';
+
+/** Version self-provisioning: Identities are not credentials and do not participate in authentication. */
+const kind =
+  CLIENT_PLATFORM === 'android'
+    ? (mobileRuntime.clientIdentity?.clientKind ?? 'pressay-android-direct')
+    : 'pressay-ios';
+export const mobileDownloadUrl = CLIENT_DOWNLOAD_URLS[kind];
+export const CLIENT_HEADER_VALUE = formatClientHeader({
+  kind,
+  version: mobileRuntime.clientIdentity?.clientVersion ?? packageJson.version,
+});
+function createMobilePolicy(): Pick<
+  ClientPolicySession,
+  'check' | 'snapshot' | 'subscribe' | 'dismiss' | 'businessRejected'
+> {
+  const android = mobileRuntime.androidPolicyBridge;
+  if (!android)
+    return new ClientPolicySession(
+      mobileRuntime.clientPolicyCache,
+      (snapshot) => mobileRuntime.writeClientPolicy(snapshot),
+      () => getClientPolicy(),
+    );
+
+  // The Android host app and the input method have different React instances. Requests from the same native owner are merged, and atomic changes are blocked.
+  let previous: string | undefined;
+  let state = CLIENT_POLICY_SNAPSHOT_SCHEMA.parse({
+    blocked: false,
+    policy: null,
+    dismissedAt: null,
+  });
+  const snapshot = () => {
+    const raw = android.read();
+    if (raw !== previous) {
+      const parsed = CLIENT_POLICY_SNAPSHOT_SCHEMA.safeParse(JSON.parse(raw));
+      if (parsed.success) state = parsed.data;
+      previous = raw;
+    }
+    return state;
+  };
+  const check = async (reason: 'auto' | 'manual' | 'rejected') => {
+    const raw = await android.check(reason);
+    return raw ? CLIENT_POLICY_SCHEMA.parse(JSON.parse(raw)) : null;
+  };
+  return {
+    snapshot,
+    subscribe: android.observe,
+    dismiss: android.dismiss,
+    check,
+    businessRejected: () => check('rejected'),
+  };
+}
+
+export const mobilePolicy = createMobilePolicy();
+let pendingBusinessRejections = 0;
+
+export function checkMobileActivation(): void {
+  const rejection = mobileRuntime.keyboardVersionRejection?.();
+  if (rejection) {
+    void mobilePolicy.businessRejected().then((policy) => {
+      if (policy) mobileRuntime.acknowledgeKeyboardVersionRejection(rejection);
+    });
+  } else void mobilePolicy.check('auto');
+}
+
+/** Source field of the product event envelope: Same origin as the version self-head. */
+export const CLIENT_EVENT_ORIGIN: Pick<CreateClientEventBody, 'platform' | 'clientVersion'> = {
+  platform: CLIENT_PLATFORM,
+  clientVersion: packageJson.version,
+};
+
+export const API_BASE_URL = mobileRuntime.developmentBuild
+  ? mobileRuntime.developmentApiBaseUrl()
+  : 'https://api.pressay.ai';
+
+interface ErrorPayload {
+  message?: string;
+  code?: string;
+}
+const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
+/** Rewriting a long selection may significantly exceed the usual request, so a wider budget is required separately (equivalent to the desktop version). */
+const COMMAND_TIMEOUT_MS = 30_000;
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const abort = () => controller.abort();
+  options.signal?.addEventListener('abort', abort, { once: true });
+  if (options.signal?.aborted) controller.abort();
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new NoResponseError('网络请求超时，请检查连接后重试');
+    }
+    throw new NoResponseError(error instanceof Error ? error.message : String(error));
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', abort);
+  }
+}
+
+type AnyEndpointContract = EndpointContract<string, z.ZodTypeAny, z.ZodTypeAny>;
+
+/** All non-2xx responses are structured and thrown: the consumption point acts according to the contract (ApiError.action). Session failures and network issues follow completely different recovery paths. */
+async function apiErrorFrom(response: Response, business: boolean): Promise<ApiError> {
+  // The status code-related messages should only be displayed in the Devlog and exception logs. The text for each message is determined based on the corresponding code. If the code is empty, a default message will be used as a fallback option.
+  let message = `request failed with HTTP ${response.status}`;
+  let code: string | null = null;
+  try {
+    const body = (await response.json()) as ErrorPayload;
+    if (body.message) message = body.message;
+    if (body.code) code = body.code;
+  } catch {
+    // Non-JSON error pages retain the status code to avoid parsing errors masking the real cause.
+  }
+  // The contract action for 401 can only be reauth (API_ERROR_STATUS: 401 ↔ unauthorized). Gateway or reverse production output.
+  // Non-JSON 401: No code. If code is allowed to be set to null, report_defect will be triggered, and the session will never be resolved.
+  if (response.status === 401 && !API_ERROR_CODE_SCHEMA.safeParse(code).success) {
+    code = API_ERROR_CODES.unauthorized;
+  }
+  if (business && response.status === 403 && code === API_ERROR_CODES.clientUnsupported) {
+    pendingBusinessRejections++;
+    void mobilePolicy
+      .businessRejected()
+      .catch(() => null)
+      .finally(() => {
+        pendingBusinessRejections--;
+      });
+  }
+  return new ApiError(message, response.status, code);
+}
+
+/**
+ * Self-check by contract package's request schema before sending: Non-compliant requests are not sent at all.
+ * Throw `report_defect` (this is a client-side defect, not an input that the user can fix), and only record endpoint and field paths in the local Devlog.
+ */
+function assertRequestShape(
+  contract: AnyEndpointContract,
+  body: unknown,
+  query: Readonly<Record<string, string | number | boolean | undefined>> | undefined,
+  params?: Readonly<Record<string, string>>,
+): void {
+  const parsed = contract.request.safeParse({
+    ...(body === undefined ? {} : { body }),
+    ...(query === undefined ? {} : { query }),
+    ...(params === undefined ? {} : { params }),
+  });
+  if (parsed.success) return;
+  const endpoint = `${contract.meta.method} ${contract.meta.path}`;
+  const issues = parsed.error.issues.map((issue) =>
+    issue.path.length > 0 ? issue.path.join('.') : '<root>',
+  );
+  devlog('error', 'api.request.contract_violation', { endpoint, issues });
+  // This message never appears on the screen: `invalid_request` has its own three-language version, and the consumption point retrieves the copy by code.
+  // Written in ASCII format to ensure that the "Chinese characters in the src must be translated into readable interface text" without exception.
+  throw new ApiError(`request violates contract: ${endpoint}`, 0, 'invalid_request');
+}
+
+/**
+ * The request headers and request body are derived from the credential carrier via contract metadata (`toRequestInit`). The wire path only comes from `*_ENDPOINT`.
+ * The request body is verified against the contract request schema before sending. Calls that violate the contract will throw an error locally, without waiting for the server response, resulting in a 400 error.
+ */
+async function request<C extends AnyEndpointContract>(
+  contract: C,
+  options: {
+    token?: string;
+    body?: unknown;
+    segmentedSpeech?: boolean;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    params?: Readonly<Record<string, string>>;
+    query?: Readonly<Record<string, string | number | boolean | undefined>>;
+  } = {},
+): Promise<z.infer<C['response']>> {
+  assertRequestShape(contract, options.body, options.query, options.params);
+  const endpoint = contract.meta;
+  if (
+    endpoint.key !== GET_CLIENT_POLICY_CONTRACT.meta.key &&
+    (pendingBusinessRejections > 0 ||
+      mobilePolicy.snapshot().blocked ||
+      mobileRuntime.keyboardVersionRejection?.())
+  ) {
+    throw new ApiError('mobile.update.blocked_body', 403, API_ERROR_CODES.clientUnsupported, false);
+  }
+  const init = toRequestInit(endpoint, {
+    ...(options.token ? { token: options.token } : {}),
+    ...(options.body === undefined ? {} : { body: options.body }),
+    ...(options.query === undefined ? {} : { query: options.query }),
+    ...(options.params === undefined ? {} : { params: options.params }),
+    headers: {
+      accept: 'application/json',
+      [DF_CLIENT_HEADER]: CLIENT_HEADER_VALUE,
+      [DF_CLIENT_CAPABILITIES_HEADER]: QUOTA_BACKUP_CAPABILITY,
+      ...(options.segmentedSpeech ? { [SPEECH_RUN_FLOW_HEADER]: 'segmented' } : {}),
+    },
+  });
+  const response = await fetchWithTimeout(
+    `${API_BASE_URL}${externalApiPath(init.path)}`,
+    {
+      signal: options.signal,
+      method: init.method,
+      headers: init.headers,
+      ...(init.body === undefined ? {} : { body: init.body }),
+    },
+    options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+  );
+  if (!response.ok)
+    throw await apiErrorFrom(response, endpoint.key !== GET_CLIENT_POLICY_CONTRACT.meta.key);
+  const body: unknown = response.status === 204 ? null : await response.json();
+  const parsed = contract.response.safeParse(body);
+  if (!parsed.success) throw new Error('服务返回了无法识别的数据');
+  return parsed.data as z.infer<C['response']>;
+}
+
+/** Public Version Policy Endpoint: GET /api/client-policy. Identifies clients only through version self-hashes, without the need for credentials. */
+export async function getClientPolicy(): Promise<GetClientPolicyResponse> {
+  return request(GET_CLIENT_POLICY_CONTRACT);
+}
+
+/** The wireless data license only requires confirmation that the request receives a response; HEAD does not read or apply policies, nor does it consume a reminder interval. */
+export async function probeNetworkAccess(): Promise<void> {
+  await fetchWithTimeout(
+    `${API_BASE_URL}${externalApiPath(GET_CLIENT_POLICY_CONTRACT.meta.path)}`,
+    {
+      method: 'HEAD',
+      headers: { [DF_CLIENT_HEADER]: CLIENT_HEADER_VALUE },
+    },
+    DEFAULT_REQUEST_TIMEOUT_MS,
+  );
+}
+
+export async function requestEmailOtp(email: string, locale: DisplayLocale) {
+  return request(createEmailOtpChallengeContract, {
+    body: { email, locale },
+  });
+}
+
+export async function signInWithEmail(
+  challengeToken: string,
+  emailOtpCode: string,
+  legalAcceptance: LegalAcceptance,
+) {
+  return request(createAuthSessionContract, {
+    body: { grantType: 'email_otp', challengeToken, emailOtpCode, legalAcceptance },
+  });
+}
+
+/** The website handover document, along with this verifier exchange Bearer session; the document can only be exchanged once. */
+export async function exchangeHandoffTicket(ticket: string, codeVerifier: string) {
+  return request(createAuthSessionContract, {
+    body: { grantType: 'handoff_ticket', ticket, codeVerifier },
+  });
+}
+
+/** Logging out when the session has expired is already implemented on the server side, and does not count as a failure. */
+async function ignoreUnauthorized(run: Promise<null>): Promise<void> {
+  try {
+    await run;
+  } catch (error) {
+    if (error instanceof ApiError && error.action === 'reauth') return;
+    throw error;
+  }
+}
+
+export async function deleteSession(accessToken: string): Promise<void> {
+  await ignoreUnauthorized(
+    request(deleteAuthSessionContract, { token: accessToken }).catch((error: unknown) => {
+      if (error instanceof ApiError) throw error;
+      throw new Error('退出登录失败');
+    }),
+  );
+}
+
+/** Account dictionary merge copy: `sinceRevision` is the account serial number obtained from the last pull, 0 indicates full data. */
+export async function listDictionaryEntries(
+  accessToken: string,
+  sinceRevision: number,
+): Promise<ListDictionaryEntriesResponse> {
+  return request(listDictionaryEntriesContract, { token: accessToken, query: { sinceRevision } });
+}
+
+export async function mergeDictionaryEntries(
+  accessToken: string,
+  entries: readonly DictionaryEntry[],
+): Promise<MergeDictionaryEntriesResponse> {
+  // Revision is allocated by the server side and does not go into the request body; the same implementation is separated using a contract package, and neither end writes the same code.
+  return request(mergeDictionaryEntriesContract, {
+    token: accessToken,
+    body: { entries: entries.map(toDictionaryPushEntry) },
+  });
+}
+
+export async function getMe(accessToken: string): Promise<GetMeResponse> {
+  return request(getMeContract, { token: accessToken });
+}
+
+export function getBillingAccount(token: string, timeoutMs?: number) {
+  return request(getBillingAccountContract, { token, timeoutMs });
+}
+export function getStorePurchaseContext(
+  token: string,
+  store: 'apple' | 'google_play',
+  timeoutMs?: number,
+) {
+  return request(createBillingStoreContextContract, { token, body: { store }, timeoutMs });
+}
+export function prepareStorePurchase(token: string, body: BillingStorePurchaseRequest) {
+  return request(createBillingStorePurchaseContract, { token, body });
+}
+export function getStorePurchase(token: string, orderId: string, timeoutMs?: number) {
+  return request(getBillingStorePurchaseContract, { token, params: { orderId }, timeoutMs });
+}
+export function recordStorePurchaseOutcome(
+  token: string,
+  orderId: string,
+  outcome: 'started' | 'cancelled' | 'pending' | 'unknown' | 'resume',
+  attemptId?: string,
+) {
+  return request(createBillingStorePurchaseOutcomeContract, {
+    token,
+    params: { orderId },
+    body: { outcome, ...(attemptId ? { attemptId } : {}) },
+  });
+}
+export function reconcileStorePurchases(token: string, timeoutMs?: number) {
+  return request(reconcileBillingStorePurchasesContract, { token, timeoutMs });
+}
+
+/**
+ * Account preferences are all managed through this entry: fields of any subset.
+ * The response represents a complete representation of the preferred resources, which the caller receives as is in the account.json file.
+ */
+export async function updatePreferences(
+  accessToken: string,
+  patch: UpdateMyPreferencesBody,
+): Promise<MyPreferences> {
+  return request(updateMyPreferencesContract, {
+    token: accessToken,
+    body: patch,
+  });
+}
+
+/**
+ * Account deletion is only considered complete after server-side confirmation of status 2xx (Account deletion is only deleted from the directory after server-side confirmation).
+ * 401 is not a confirmation—the account is still valid when the session expires, and local data must be kept recoverable. The error is passed to the caller as it is.
+ * When the error code (OTPInvalid) or challenge expiration occurs, the server does not delete any data and simply throws it, requiring the caller to take action according to the contract.
+ */
+export async function deleteAccount(
+  accessToken: string,
+  challengeToken: string,
+  emailOtpCode: string,
+): Promise<void> {
+  await request(deleteMeContract, {
+    token: accessToken,
+    body: { challengeToken, emailOtpCode },
+  }).catch((error: unknown) => {
+    if (error instanceof ApiError) throw error;
+    throw new Error('账户删除失败，请稍后重试');
+  });
+}
+
+/** The actual adapter for the mobile App (RN path) is the vendor; it is stated that the candidate on the server side can only be reduced in size. */
+export const MOBILE_SUPPORTED_PROVIDER_IDS = ['soniox', 'bailian'] as const;
+
+/** Idempotent keys with the same preheating; reuse it after timeout and cooling retries, and invalidate it upon success. */
+let pendingVoiceRunRequestId: string | null = null;
+/**
+ * Idempotent key for the same quota continuation: Fixed by the source ticket, reused for retries after response loss (including provider switching).
+ * Hit the server playback instead of encountering the message "Continuation ticket used".
+ */
+let continuationRequest: { readonly from: string; readonly requestId: string } | null = null;
+
+/** Owner binding changes are invalid: The idempotency key used during the preheating of the previous account must not be carried over to the next generation. */
+export function resetPendingVoiceRunRequestId(): void {
+  pendingVoiceRunRequestId = null;
+  continuationRequest = null;
+}
+
+function makeVoiceRunRequestId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+export async function createVoiceRun(
+  accessToken: string,
+  avoidProvider?: SpeechProvider,
+  prewarm = false,
+  continuationTicket?: string,
+  segmentedSpeech = false,
+) {
+  // avoidProvider has changed the candidate set, which is another warm-up. The previous ticket cannot be recalled.
+  if (continuationTicket && continuationRequest?.from !== continuationTicket) {
+    continuationRequest = { from: continuationTicket, requestId: makeVoiceRunRequestId() };
+  }
+  const requestId = continuationTicket
+    ? continuationRequest!.requestId
+    : avoidProvider
+      ? makeVoiceRunRequestId()
+      : (pendingVoiceRunRequestId ??= makeVoiceRunRequestId());
+  const response = await request(createSpeechRunContract, {
+    token: accessToken,
+    segmentedSpeech,
+    body: {
+      requestId,
+      ...(prewarm ? { warmHolder: 'app' as const } : {}),
+      ...(continuationTicket ? { continuationTicket } : {}),
+      ...(avoidProvider ? { avoidProviderId: avoidProvider } : {}),
+      // The support set includes the handshake authentication capabilities required by the adapter.
+      supportedProviderIds: MOBILE_SUPPORTED_PROVIDER_IDS,
+    },
+    timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS,
+  });
+  if (!avoidProvider) pendingVoiceRunRequestId = null;
+  return response;
+}
+
+/**
+ * Command Mode: The host app initiates for the iOS keyboard. The command is for stable transcription, and the material is a frozen selection.
+ * Full response for one request; if failed, an HTTP error will be returned, and no partial output will be provided.
+ */
+export async function executeCommand(
+  accessToken: string,
+  body: CommandRequestBody,
+  signal?: AbortSignal,
+): Promise<CommandResult> {
+  return request(commandContract, {
+    token: accessToken,
+    body,
+    signal,
+    timeoutMs: COMMAND_TIMEOUT_MS,
+  });
+}
+
+/** provider Catalog: Rereads every time it is opened; retains the automatic setting if it fails. */
+export async function getSpeechProviders(accessToken: string): Promise<GetSpeechProvidersResponse> {
+  return request(getSpeechProvidersContract, { token: accessToken });
+}
+
+/**
+ * Product Event Reporting: Contains only a limited enumeration of values, no text, audio, or host identity information.
+ * The server-side execution fact is not a ClientEvent and is not within `CreateClientEventBody.name`.
+ */
+export async function reportClientEvent(
+  accessToken: string,
+  body: CreateClientEventBody,
+): Promise<void> {
+  await request(createClientEventContract, { token: accessToken, body });
+}
+
+export function toWebSocketUrl(path: string, ticket: string): string {
+  return makeWebSocketUrl(API_BASE_URL, path, ticket);
+}
+
+export function grantSpeechFile(token: string, body: GrantSpeechFileBody, signal?: AbortSignal) {
+  return request(grantSpeechFileContract, {
+    token,
+    body,
+    signal,
+    timeoutMs: SPEECH_FALLBACK.fileGrantTimeoutMs,
+  });
+}
+export function completeSpeechFile(token: string, body: CompleteSpeechFileBody) {
+  return request(completeSpeechFileContract, { token, body, timeoutMs: 10_000 });
+}
+export function createFileVoiceRun(
+  token: string,
+  requestId: string,
+  fileTaskId: string,
+  fileTranscript: string,
+) {
+  return request(createSpeechRunContract, {
+    token,
+    body: { requestId, fileTaskId, fileTranscript },
+    timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS,
+  });
+}
+
+/**
+ * Historical Record Feedback: Submit text and accompanying content first; provide a one-time upload link when attaching a recording.
+ * The same `feedbackId` retries only affect one line at a time. The upload address will be reissued before confirmation. The request body is user-generated content and is not logged.
+ */
+export function createFeedback(token: string, body: CreateFeedbackBody, signal?: AbortSignal) {
+  return request(createFeedbackContract, { token, body, signal });
+}
+/** After the recording is directly transferred to private storage, confirm with the server; the server verifies that the object exists and that the number of bytes matches the declaration. */
+export function confirmFeedbackAudio(token: string, feedbackId: string, signal?: AbortSignal) {
+  return request(confirmFeedbackAudioContract, { token, params: { feedbackId }, signal });
+}

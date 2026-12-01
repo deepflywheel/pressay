@@ -1,0 +1,57 @@
+{
+  "name": "@deepflywheel/billing",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "deepflywheel-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./stripe": {
+      "deepflywheel-source": "./src/adapters/stripe.ts",
+      "types": "./dist/adapters/stripe.d.ts",
+      "import": "./dist/adapters/stripe.js",
+      "default": "./dist/adapters/stripe.js"
+    },
+    "./revenuecat": {
+      "deepflywheel-source": "./src/revenuecat.ts",
+      "types": "./dist/revenuecat.d.ts",
+      "import": "./dist/revenuecat.js",
+      "default": "./dist/revenuecat.js"
+    }
+  },
+  "scripts": {
+    "build": "pnpm run build:library",
+    "typecheck": "node tools/tasks.mjs typecheck:source",
+    "test": "vitest --run --silent=passed-only --reporter=dot",
+    "verify": "pnpm run typecheck && pnpm run test && pnpm run build",
+    "clean": "node -e \"require('node:fs').rmSync('dist', {recursive: true, force: true})\"",
+    "build:source": "node -e \"require('node:fs').rmSync('dist', {recursive: true, force: true})\" && tsc -p tsconfig.json",
+    "build:library": "node tools/tasks.mjs build:source",
+    "release": "node tools/release/cli.mjs publish",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit",
+    "release:version": "node tools/release/cli.mjs version"
+  },
+  "dependencies": {
+    "stripe": "22.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0",
+    "turbo": "2.10.8",
+    "semver": "7.8.5"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "packageManager": "pnpm@11.7.0+sha512.19cc852c120c7125760f2443ee6be0ca5b40f9f50598de1a09a1f177503e010e57c23c77646e01e761de59bf874fb22a3398c33ab9691fc13eb946b6f0f4d620"
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@deepflywheel/dev-account",
+  "version": "0.2.0",
+  "sourceCommit": "26d75bd904ed69884f5dba81fae7f5fb0765ad26",
+  "sourceSha256": "d2b125f415f9745cef64ded2002aa6777c344a254127eeadb2eed530f7cfccc5",
+  "sha256": "f30713d13f54230fcd617cb8845eeaa9de79d43139a40165ce54db37d5c09557",
+  "bundled": {},
+  "verification": {
+    "install": true,
+    "esm": true,
+    "cjs": true,
+    "types": true,
+    "entries": [
+      "@deepflywheel/dev-account"
+    ],
+    "logSha256": "1304156247350794a1962989b3d1f98363adea07a3c9f2f47ca24a3ddb3272a1"
+  }
+}

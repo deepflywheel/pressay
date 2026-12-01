@@ -1,0 +1,76 @@
+/*
+ * The Capsule BrowserWindow is a transparent floating layer. The shared/theme.css file sets the HeroUI `background` at the bottom for the regular page.
+ * This must be explicitly canceled after all shared styles, otherwise the entire window rectangle will be exposed and create an input dead zone.
+ */
+html,
+body,
+#root {
+  background: transparent;
+}
+
+.capsule-translation-target {
+  box-sizing: content-box;
+  margin: 12px 12px 8px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--color-float);
+  color: var(--color-float-foreground);
+  border: 1px solid
+    color-mix(
+      in oklch,
+      var(--color-float-foreground) var(--float-alpha-capsule-outline),
+      transparent
+    );
+  box-shadow: var(--cmp-shadow);
+  overflow: hidden;
+  transition:
+    width var(--motion-swap) var(--motion-spring),
+    height var(--motion-swap) var(--motion-spring);
+}
+
+.capsule-translation-content {
+  width: max-content;
+  max-width: 420px;
+}
+
+.capsule-translation-option {
+  white-space: normal;
+  height: auto;
+  min-height: 32px;
+  padding-block: 8px;
+  text-align: start;
+  color: var(--color-float-foreground);
+}
+
+.capsule-translation-option[aria-pressed='true'] {
+  background: var(--color-float-foreground);
+  color: var(--color-float);
+}
+
+@media (hover: hover) {
+  .capsule-translation-target
+    .button:not([aria-pressed='true']):not(:disabled):is(:hover, [data-hovered='true']) {
+    background: color-mix(
+      in srgb,
+      var(--color-float-foreground) var(--float-alpha-button-hover),
+      var(--color-float)
+    );
+  }
+
+  .capsule-translation-option[aria-pressed='true']:not(:disabled):is(
+      :hover,
+      [data-hovered='true']
+    ) {
+    background: color-mix(
+      in srgb,
+      var(--color-float) var(--float-alpha-button-hover),
+      var(--color-float-foreground)
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capsule-translation-target {
+    transition: none;
+  }
+}

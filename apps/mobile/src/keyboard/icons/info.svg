@@ -1,0 +1,2 @@
+<!-- Identical to the InfoIcon of the desktop Hub (apps/desktop/src/renderer/hub/icons.tsx); modify the graphic by adjusting both ends together. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><g stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.2"/><path d="M12 7.8h.01"/></g></svg>

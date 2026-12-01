@@ -1,0 +1,41 @@
+{
+  "aliases": [],
+  "assets": [
+    {
+      "source": "packages/assets/app-illustrations/Slack.webp",
+      "target": "apps/web/public/app-icons/Slack.webp"
+    },
+    {
+      "source": "packages/assets/app-illustrations/gmail.webp",
+      "target": "apps/web/public/app-icons/gmail.webp"
+    },
+    {
+      "source": "packages/assets/app-illustrations/notion.webp",
+      "target": "apps/web/public/app-icons/notion.webp"
+    },
+    {
+      "source": "packages/assets/app-illustrations/WhatsApp.webp",
+      "target": "apps/web/public/app-icons/WhatsApp.webp"
+    },
+    {
+      "source": "packages/assets/dmg/dmg-background.png",
+      "target": "apps/desktop/build-resources/dmg-background.png"
+    },
+    {
+      "source": "config/company-identity/1.0.0/organization.json",
+      "target": "apps/web/src/data/seo/publisher.json"
+    }
+  ],
+  "environments": {
+    "private": {
+      "server": ["dev", "prod"]
+    },
+    "public": ["web"],
+    "command": "scripts/toolchain/scripts/sops-env.mjs"
+  },
+  "database": {
+    "composeFile": "config/docker-compose.dev.yml",
+    "waitOnStart": true
+  },
+  "channels": ["host", "e2e"]
+}

@@ -1,0 +1,562 @@
+/**
+ * Exclusive floating-layer appearance: Capsule and notification window shared.
+ *
+ * Hue comes only from the `float-*` family shared by the token; this file is only for the overlay.
+ * Transparency-derived and color-mix-derived, no new color values are introduced. Floating is the identity of this indicator itself:
+ * A dark floating background ensures visibility when hovering over the host.
+ */
+:root {
+  --cmp-shadow:
+    0 2px 6px
+      color-mix(in srgb, var(--color-float-shadow) var(--float-alpha-shadow-near), transparent),
+    0 12px 32px
+      color-mix(in srgb, var(--color-float-shadow) var(--float-alpha-shadow-far), transparent);
+  --cmp-text-secondary: var(--muted);
+  --cmp-wave: color-mix(in srgb, var(--color-float-wave) var(--float-alpha-wave), transparent);
+}
+
+/*
+ * One pill: The outer layer is uniformly rounded, with a consistent background color and projection. There is a round button at each end, and only a wavy pattern in the middle.
+ * Button and Pill Concentricity: The inner margin is the distance from the button to the edge of the pill. Button radius = Pill radius − Inner margin.
+ */
+.cmp-capsule-transcribe-control {
+  position: relative;
+  display: inline-flex;
+  height: var(--size-capsule-height);
+  flex: none;
+  align-items: center;
+  padding: 0 var(--size-capsule-button-inset);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  /*
+   * Both ends must be true semicircles: The composite layer element (transition of the button, will-change for progress) will cause the overflow to have rounded corners.
+   * Degenerate to jagged lines; the clip-path operates independently with an anti-aliasing mask, and isolation brings the sub-layer into its own composite group.
+   */
+  clip-path: inset(0 round var(--radius-pill));
+  isolation: isolate;
+  background: var(--color-float);
+  color: var(--color-float-foreground);
+  box-shadow: var(--cmp-shadow);
+  /* The two buttons are brothers of the inner pills. The secondary foreground should be derived from the floating foreground if it is on the outer layer; otherwise, it will fall to the `muted` default value on the page. */
+  --cmp-text-secondary: color-mix(
+    in srgb,
+    var(--color-float-foreground) var(--float-alpha-content-secondary),
+    transparent
+  );
+}
+/* The inner contour covers the progress layer and does not participate in the box model; shadows outside the window on an unknown host background are guaranteed to be distinguishable. */
+.cmp-capsule-transcribe-control::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 var(--size-capsule-outline)
+    color-mix(
+      in srgb,
+      var(--color-float-foreground) var(--float-alpha-capsule-outline),
+      transparent
+    );
+}
+/*
+ * The floating state inner pills no longer form their own positioning context: Adjust the progress to be positioned at inset: 0.
+ * Let it fall onto the outer layer, and the progress will sweep across the entire area (including the positions of the two buttons), rather than only advancing within the waveform slots.
+ */
+.cmp-capsule-transcribe-control .cmp-transcribe-pill[data-surface='overlay'] {
+  position: static;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  /* The spacing between buttons and waveforms is calculated from the hit window width: the total width is always equal to the hit window. Increasing the button size only compresses the spacing, without changing the lane. */
+  padding: 0
+    calc(
+      (
+          var(--size-capsule-hit-width) - 2 * var(--size-capsule-button-inset) - 2 *
+            var(--size-capsule-button) - var(--size-wave-slot)
+        ) /
+        2
+    );
+}
+
+/*
+ * Dual round buttons (interaction): The left hollow fork is the secondary exit, and the right solid hook is the main exit. The secondary and main exits are firmly separated by a hollow space, with the same diameter.
+ * Only hide and not uninstall when not present: The placeholder remains unchanged, ensuring the phase-switching pill does not shrink.
+ */
+.cmp-capsule-button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  width: var(--size-capsule-button);
+  height: var(--size-capsule-button);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: default;
+  transition:
+    opacity var(--motion-fade) ease,
+    background-color var(--motion-fade) ease,
+    color var(--motion-fade) ease,
+    visibility 0s linear;
+}
+.cmp-capsule-button[data-edge='leading'] {
+  color: var(--cmp-text-secondary);
+  box-shadow: inset 0 0 0 1.5px var(--cmp-text-secondary);
+}
+.cmp-capsule-button[data-edge='leading']:hover {
+  color: var(--color-float-foreground);
+  background: color-mix(
+    in srgb,
+    var(--color-float-foreground) var(--float-alpha-button-hover),
+    transparent
+  );
+}
+.cmp-capsule-button[data-edge='trailing'] {
+  /* The foreground and background should change synchronously to avoid ticking through the low contrast range during reverse gradient changes. */
+  transition-property: opacity, visibility;
+  transition-duration: var(--motion-fade), 0s;
+  transition-timing-function: ease, linear;
+  transition-delay: 0s, 0s;
+  color: var(--color-float);
+  background: var(--color-float-foreground);
+}
+/* Confirm the shot: Press the right button to activate the accent (composition「Suspended Surface」 is the only exception), and as the right button fades out, the static state does not receive an emphasized blue color. */
+.cmp-capsule-button[data-edge='trailing']:active,
+.cmp-capsule-button[data-edge='trailing'][data-pressed='true'] {
+  color: var(--accent-foreground);
+  background: var(--accent);
+}
+.cmp-capsule-button[data-active='false'] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0s, 0s, 0s, var(--motion-fade);
+}
+.cmp-capsule-button[data-edge='trailing'][data-active='false'] {
+  transition-delay: 0s, var(--motion-fade);
+}
+.cmp-transcribe-pill {
+  position: relative;
+  display: inline-flex;
+  height: var(--size-control-height);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--size-transcribe-padding-x);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+}
+/*
+ * The foreground color for all backgrounds is a floating color with a warm white vertical strip.
+ * Both recording and organization are machine activities, with progress derived solely from the floating foreground, without any emphasis in blue.
+ */
+.cmp-transcribe-pill {
+  background: var(--color-float);
+  color: var(--color-float-foreground);
+  --cmp-wave: var(--color-float-wave);
+  --cmp-text-secondary: color-mix(
+    in srgb,
+    var(--color-float-foreground) var(--float-alpha-content-secondary),
+    transparent
+  );
+  --cmp-progress: color-mix(
+    in srgb,
+    var(--color-float-foreground) var(--float-alpha-progress),
+    transparent
+  );
+}
+
+/*
+ * When approaching the maximum recording duration, a desktop prompt appears to replace the waveform slots, with an embedded prompt indicating the use of separate fixed slots; the number of countdown digits changes with the interface language switch.
+ * Neither can it push the signature waveform or make the pill widen over time. The warning file only increases the foreground brightness and does not introduce red error semantics.
+ */
+.cmp-transcribe-duration {
+  display: inline-flex;
+  width: 66px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin-left: 8px;
+  color: color-mix(in srgb, var(--color-float-foreground) var(--float-alpha-duration), transparent);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cmp-transcribe-pill[data-surface='overlay'] .cmp-transcribe-duration {
+  width: var(--size-wave-slot);
+  margin-left: 0;
+}
+.cmp-transcribe-duration[data-urgency='urgent'] {
+  color: var(--color-float-foreground);
+  font-weight: 700;
+}
+/* Projected in a floating state: It must prove its boundaries on an unknown host. */
+.cmp-transcribe-pill[data-surface='overlay'] {
+  box-shadow: var(--cmp-shadow);
+}
+
+/* Ensure that the organized text fills at least the entire waveform slot. This ensures that the recording and organization use the same capsule, rather than changing the size. */
+.cmp-refining-label {
+  display: inline-flex;
+  min-width: var(--size-wave-slot);
+  justify-content: center;
+}
+/*
+ * Two states overlap in the same cell: The hidden state still occupies the space, and the slot width is always equal to the sum of the two states.
+ * By using visibility instead of uninstallation, the width will not fluctuate with phase switching.
+ */
+.cmp-pill-slot {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+}
+.cmp-pill-slot > .cmp-pill-slot-item {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cmp-pill-slot > .cmp-pill-slot-item[data-active='false'] {
+  visibility: hidden;
+}
+.cmp-pill-wave-placeholder {
+  display: inline-block;
+  width: var(--size-wave-slot);
+}
+
+/*
+ * Copy class main button: The width is determined by the text and overlapping grids, remains unchanged before and after clicking.
+ * Only one checkmark remains after the dot, the text is hidden but still occupies space. The main button for result notification is assigned a different control with a unified height (.cmp-notice-primary).
+ * The common prompts use the same inline button size, with only shared indented and cross transitions (.cmp-notice-primary-slot).
+ * Text and check cross-transition: Text fades out above, check floats in from below, using only transparency and slight displacement.
+ * The duration and curve are taken from the runtime table.
+ */
+.cmp-notice-primary-slot {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+}
+.cmp-notice-primary-slot > * {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  transition:
+    opacity var(--motion-fade) ease,
+    transform var(--motion-swap) var(--motion-spring);
+}
+.cmp-notice-primary-slot > [data-active='false'][data-role='label'] {
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+}
+.cmp-notice-primary-slot > [data-active='false'][data-role='check'] {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+}
+.cmp-notice-primary-slot > [data-active='true'] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/*
+ * Notification for the floating surface with the same material as the capsule: background color, foreground color, and transparency files
+ * Take the floating surface token as it is, without introducing new color values; the projection is at the same level as the capsule, and falls within the inner margin reserved in alert/main.tsx.
+ * In a dark system, the host may also have a dark base, and the fine bright edges serve to define its boundaries.
+ */
+.cmp-notice {
+  background: var(--color-float);
+  color: var(--color-float-foreground);
+  box-shadow:
+    inset 0 0 0 1px
+      color-mix(in srgb, var(--color-float-foreground) var(--float-alpha-button-hover), transparent),
+    var(--cmp-shadow);
+}
+.cmp-notice {
+  padding: 18px 20px 16px;
+}
+.cmp-notice-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.cmp-notice-title {
+  flex: 1;
+  min-width: 0;
+  margin-top: 1px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.15px;
+}
+.cmp-notice-close {
+  flex: none;
+  margin: -4px -6px -4px 0;
+}
+.cmp-notice-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 24px;
+  color: color-mix(
+    in srgb,
+    var(--color-float-foreground) var(--float-alpha-content-secondary),
+    transparent
+  );
+}
+.cmp-notice-icon[data-level='success'] {
+  color: var(--color-float-success);
+}
+.cmp-notice-icon[data-level='warning'] {
+  color: var(--color-float-warning);
+}
+.cmp-notice-icon[data-level='danger'] {
+  color: var(--color-float-danger);
+}
+.cmp-notice-description {
+  margin: 7px 12px 0 30px;
+  font-size: 13px;
+  line-height: 21px;
+  color: color-mix(in srgb, var(--color-float-foreground) var(--float-alpha-duration), transparent);
+}
+.cmp-notice-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+}
+.cmp-notice-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: color-mix(
+    in srgb,
+    var(--color-float-foreground) var(--float-alpha-content-secondary),
+    transparent
+  );
+}
+.cmp-notice-primary-slot > [data-role='label'] {
+  gap: 6px;
+}
+.cmp-notice-primary-slot > [data-role='check'] {
+  color: var(--color-float-success);
+}
+.cmp-notice[data-family='receipt'] {
+  padding: 16px 18px;
+}
+.cmp-notice[data-family='receipt'] .cmp-notice-heading {
+  align-items: center;
+}
+.cmp-notice[data-family='receipt'] .cmp-notice-title {
+  font-size: 14px;
+  margin-top: 0;
+}
+.cmp-notice[data-family='receipt'] .cmp-notice-footer {
+  margin-top: 12px;
+}
+.cmp-notice-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.cmp-notice-body {
+  font-size: 14px;
+  line-height: 23px;
+}
+.cmp-notice:not([data-presentation='result']) .cmp-notice-body {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid
+    color-mix(in srgb, var(--color-float-foreground) var(--float-alpha-button-hover), transparent);
+}
+.cmp-notice[data-presentation='result'] .cmp-notice-body {
+  max-height: var(--size-notice-result-body-max-height);
+}
+.cmp-notice[data-presentation='result'] .cmp-notice-footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid
+    color-mix(in srgb, var(--color-float-foreground) var(--float-alpha-button-hover), transparent);
+}
+.cmp-notice-copy-hint {
+  font-size: 11px;
+  color: color-mix(
+    in srgb,
+    var(--color-float-foreground) var(--float-alpha-content-secondary),
+    transparent
+  );
+}
+.cmp-notice-copy-error {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--color-float-warning);
+}
+
+/*
+ * Notification of entry and exit (anchor final state notification takeover capsule drop point):
+ * Entry: 8px upward animation with fade-in, duration matching the filling time of the capsule; exit only with fade-out.
+ * The window size is set according to the final content volume before showing. The animation only performs transform within the window, without changing the window geometry.
+ */
+.cmp-notice[data-motion='enter'] {
+  animation: cmp-notice-enter var(--motion-pill-complete) var(--motion-spring) both;
+}
+.cmp-notice[data-motion='leave'] {
+  animation: cmp-notice-leave var(--motion-fade) ease both;
+}
+@keyframes cmp-notice-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes cmp-notice-leave {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes cmp-notice-enter-still {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes cmp-notice-leave-still {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* Diminution of motion effect: Only retain changes in transparency, cancel all displacements. */
+@media (prefers-reduced-motion: reduce) {
+  .cmp-notice[data-motion='enter'] {
+    animation: cmp-notice-enter-still var(--motion-fade) ease both;
+  }
+  .cmp-notice[data-motion='leave'] {
+    animation: cmp-notice-leave-still var(--motion-fade) ease both;
+  }
+  .cmp-notice-primary-slot > * {
+    transition: opacity var(--motion-fade) ease;
+    transform: none !important;
+  }
+}
+
+/* Perception of progress; true completion is determined only by the run state. */
+.cmp-refining-progress {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  /* Use the transparency level of the floating foreground for the same floating pill; emphasize the blue color without marking machine activity. */
+  background: var(
+    --cmp-progress,
+    color-mix(in srgb, var(--color-float-foreground) var(--float-alpha-progress), transparent)
+  );
+  transform: scaleX(0.04);
+  transform-origin: left center;
+  animation: cmp-refining-progress 12s linear forwards;
+  will-change: transform;
+}
+
+/*
+ * Completed by the outer layer: The background color is on the outer layer. If only the inner layer fades out, the pill will first become an empty shell and then disappear.
+ * The inner layer will fade again, multiplying the transparency, and the rhythm will speed up immediately.
+ */
+.cmp-capsule-transcribe-control[data-presentation='complete'] {
+  animation: cmp-transcribe-pill-exit var(--motion-pill-complete) var(--motion-revision-ease)
+    var(--cmp-pill-exit-delay) forwards;
+  will-change: opacity;
+}
+.cmp-capsule-transcribe-control .cmp-transcribe-pill[data-presentation='complete'] {
+  animation: none;
+}
+
+/* The final version arrived, and the completion was only changed in terms of progress and transparency. The capsule box model remained unchanged from start to end. */
+.cmp-transcribe-pill[data-presentation='complete'] {
+  animation: cmp-transcribe-pill-exit var(--motion-pill-complete) var(--motion-revision-ease)
+    var(--cmp-pill-exit-delay) forwards;
+  will-change: opacity;
+}
+
+/* At 800ms P50 / 2s P95: Initially builds a sense of progression quickly, then the long tail gradually slows down and stops at 98%. */
+@keyframes cmp-refining-progress {
+  0% {
+    transform: scaleX(0.04);
+  }
+  1.667% {
+    transform: scaleX(0.32);
+  }
+  4.167% {
+    transform: scaleX(0.58);
+  }
+  6.667% {
+    transform: scaleX(0.74);
+  }
+  10% {
+    transform: scaleX(0.84);
+  }
+  16.667% {
+    transform: scaleX(0.92);
+  }
+  33.333% {
+    transform: scaleX(0.96);
+  }
+  100% {
+    transform: scaleX(0.98);
+  }
+}
+
+@keyframes cmp-transcribe-pill-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmp-refining-progress {
+    animation: none !important;
+    opacity: 0.45;
+    transform: scaleX(1);
+  }
+}
+
+/*
+ * Notice for the main content: The maximum height is set to runtime, scroll beyond this limit within the notice.
+ * The text can be copied selectively but cannot be edited. It remains in its original format with line breaks preserved.
+ */
+.cmp-alert-body {
+  max-height: var(--size-notice-body-max-height);
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}

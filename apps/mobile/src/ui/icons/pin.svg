@@ -1,0 +1,2 @@
+<!-- Same shape as PinIcon on the desktop Hub (apps/desktop/src/renderer/hub/icons.tsx); modify the graphic by adjusting both ends together. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><g stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M9 4.5h6l-1 5.5 3 3.5H7l3-3.5Z"/><path d="M12 13.5V20"/></g></svg>

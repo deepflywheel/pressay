@@ -1,0 +1,131 @@
+---
+import Brand from './brand.astro';
+import { LinkButton } from '../react/links';
+import { darkColors, lightColors } from '../styles/discord-colors.generated.ts';
+import '../styles/global.css';
+import {
+  LOCALE_STORAGE_KEY,
+  SITE_PREFIXES,
+  SITE_PREFIX_RUNTIME_GLOBAL,
+  SITE_PREFIX_RUNTIME_SOURCE,
+  VISITOR_PREFIX_RUNTIME_GLOBAL,
+  VISITOR_PREFIX_RUNTIME_SOURCE,
+} from '../lib/site-locale';
+/**
+ * Language Gateway (Company-level the localization rules; web "Language and Routing").
+ *
+ * Gateway does not carry the main content: The inline script jumps to the corresponding language by "Local Save Preferences → Browser Language Normalization" before rendering.
+ * When the script is unavailable, this page serves as a multilingual entry point. The normalization follows company rules: traditional Chinese/Chinese for Taiwan, Hong Kong, and Macau → zh-hant, other Chinese → zh-hans, the rest → en.
+ *
+ * `path` Empty means root gateway: lands on the language homepage, discards query parameters and anchor points, is an indexable hreflang x-default.
+ * `path` If not empty, it indicates no prefix and the same page gateway (such as `privacy/`): Falls on the same page in this language. The original query string and the entire anchor string are retained and not included in the index.
+ */
+interface Props {
+  path?: string;
+}
+const { path = '' } = Astro.props;
+const root = path === '';
+const TARGETS = [
+  { prefix: 'en', hreflang: 'en', label: 'English' },
+  { prefix: 'zh-hans', hreflang: 'zh-Hans', label: '简体中文' },
+  { prefix: 'zh-hant', hreflang: 'zh-Hant', label: '繁體中文' },
+].map((target) => ({ ...target, href: `/${target.prefix}/${path}` }));
+---
+
+<!doctype html>
+<html data-design-theme="discord" lang="en" data-color-scheme="system">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pressay</title>
+    <meta name="description" content="The AI composer for every app. AI 输入框，写遍每个应用。" />
+    {root ? (
+      <link rel="canonical" href="https://pressay.ai/" />
+    ) : (
+      <meta name="robots" content="noindex" />
+    )}
+    {TARGETS.map((t) => (
+      <link rel="alternate" hreflang={t.hreflang} href={`https://pressay.ai${t.href}`} />
+    ))}
+    <link rel="alternate" hreflang="x-default" href="https://pressay.ai/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: light)"
+      content={lightColors.background}
+    />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content={darkColors.background} />
+    <!--
+      Gateway does not follow the base layout: Similarly, add or remove the `dark` classes of HeroUI before the first frame according to the system appearance. The frame before the jump also follows the system depth.
+      Environments without matchMedia (including isolated executors with redirect checks) maintain the default light colors of HeroUI.
+    -->
+    <script is:inline>
+      (() => {
+        const query = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+        if (!query) return;
+        const apply = () => document.documentElement.classList.toggle('dark', query.matches);
+        apply();
+        query.addEventListener('change', apply);
+      })();
+    </script>
+    <script is:inline set:html={SITE_PREFIX_RUNTIME_SOURCE}></script>
+    <script is:inline set:html={VISITOR_PREFIX_RUNTIME_SOURCE}></script>
+    <script
+      is:inline
+      define:vars={{
+        path,
+        storageKey: LOCALE_STORAGE_KEY,
+        prefixes: SITE_PREFIXES,
+        normalizerName: SITE_PREFIX_RUNTIME_GLOBAL,
+        visitorName: VISITOR_PREFIX_RUNTIME_GLOBAL,
+      }}
+    >
+      (() => {
+        // The preference is the URL prefix recorded on arrival at the language page. The gateway validates it and uses it directly in the path, with no separate mapping.
+        const target = globalThis[visitorName](storageKey, prefixes, globalThis[normalizerName]);
+        let search = '';
+        if (path) {
+          const url = new URL(location.href);
+          if (url.searchParams.has('__pressay_referrer'))
+            url.searchParams.delete('__pressay_referrer');
+          search = url.search + url.hash;
+        }
+        location.replace(`/${target}/${path}${search}`);
+      })();
+    </script>
+    <style>
+      /* Colors are only taken from the HeroUI theme variables, switching with the `dark` class; the language entry is a HeroUI link button rendered during the build process, usable without any scripts. */
+      body {
+        margin: 0;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        background: var(--background);
+        color: var(--foreground);
+      }
+      .gateway {
+        text-align: center;
+        padding: 24px;
+      }
+      nav {
+        margin-top: 28px;
+        display: grid;
+        gap: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="gateway">
+      <Brand size={30} withWordmark class="mx-auto" />
+      <nav aria-label="Language">
+        {TARGETS.map((t) => <LinkButton
+          href={t.href}
+          hrefLang={t.hreflang}
+          variant="tertiary"
+          className="min-w-[220px]"
+          >{t.label}</LinkButton
+        >)}
+      </nav>
+    </main>
+  </body>
+</html>

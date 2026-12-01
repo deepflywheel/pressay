@@ -1,0 +1,135 @@
+{
+  "accountMigrations": ["35949ed62c4ac7f9f8a67934128c59cdf9c6f511f3f0980fafe23c07ceefff8c", "9c97a18c534c4733b5714272a4498efc5eb6261d74fba28b66f8b0ff04f59ecd"],
+  "accountMigrationIds": ["0001_initial_schema", "0002_migration_ledger"],
+  "auth": [
+    "session",
+    "userId"
+  ],
+  "account": [
+    "encryptionPublicKey",
+    "pendingPatch",
+    "preferences",
+    "user"
+  ],
+  "preferences": [
+    "displayName",
+    "historyRetention",
+    "lastTranslationLanguage",
+    "locale",
+    "onboardingCompleted",
+    "outputLanguage",
+    "speechProvider",
+    "spokenLanguages",
+    "translationLanguages"
+  ],
+  "keyboard": [
+    "fullAccessGranted",
+    "lastSeenAt",
+    "selectedKeyboardId",
+    "voiceKeyHintSeen"
+  ],
+  "request": [
+    "context",
+    "mode",
+    "ownerId",
+    "pressedAtTicks",
+    "requestId",
+    "selection",
+    "startedAt",
+    "timeSourceId"
+  ],
+  "mobileDevice": [
+    "consentOwnerId",
+    "consentOwnerIds",
+    "desktopBannerDismissed",
+    "keyboardHaptics",
+    "keyboards",
+    "keyboardsOptedOut",
+    "knownKeyboardIds",
+    "localeOverride",
+    "onboardingOwnerId",
+    "onboardingStep",
+    "quotaNoticeAcknowledgment"
+  ],
+  "history": [
+    "appName",
+    "asrComplete",
+    "command",
+    "context",
+    "createdAt",
+    "delivery",
+    "detectedLanguage",
+    "durationMs",
+    "id",
+    "inputMode",
+    "mode",
+    "recordingId",
+    "status",
+    "text",
+    "transcript",
+    "wordCount"
+  ],
+  "tombstone": [
+    "deletedAt",
+    "id"
+  ],
+  "learned": [
+    "createdAt",
+    "heardAs",
+    "id",
+    "op",
+    "word"
+  ],
+  "recordingFiles": [
+    "audio.ogg",
+    "recording.json"
+  ],
+  "recordingManifest": [
+    "abandonRequested",
+    "attemptRequestId",
+    "cancelled",
+    "createdAt",
+    "id",
+    "mode",
+    "noSpeech",
+    "recoveredText",
+    "sampleCount",
+    "sha256",
+    "state",
+    "taskId",
+    "version"
+  ],
+  "runFiles": [
+    "abort.json",
+    "cancel.json",
+    "commit.json",
+    "live.json",
+    "phase.json",
+    "request.json",
+    "result.json",
+    "stop.json"
+  ],
+  "localFiles": [
+    "account.json",
+    "account.sqlite",
+    "auth.json",
+    "client-events.json",
+    "device.json",
+    "dictionary.json",
+    "dictionary.keyboard.jsonl",
+    "history.app.jsonl",
+    "history.jsonl",
+    "history.keyboard.jsonl",
+    "keyboard.json",
+    "pending-delete",
+    "quota-notice-ack.json",
+    "quota-notice.json",
+    "vocabulary.json"
+  ],
+  "localDirectories": [
+    "account-deletions",
+    "accounts",
+    "recordings",
+    "runs"
+  ]
+}

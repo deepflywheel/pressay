@@ -1,0 +1,88 @@
+{
+  "name": "@pressay/admin",
+  "version": "1.3.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "node ../../scripts/toolchain/scripts/app-build.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "typecheck": "node ../../scripts/toolchain/scripts/typecheck.mjs",
+    "test": "vitest --run --silent=passed-only --reporter=dot",
+    "test:coverage": "vitest --run --coverage --silent=passed-only --reporter=dot",
+    "lint": "pnpm -C ../.. exec eslint --cache --cache-location apps/admin/.eslintcache apps/admin",
+    "verify": "pnpm run locales:check && pnpm run lint && pnpm run typecheck && pnpm run test:coverage && pnpm run build",
+    "locales:check": "node scripts/check-localizations.mjs",
+    "typecheck:source": "tsc --noEmit",
+    "build:source": "vite build",
+    "build:deps": "pnpm --filter @pressay/admin^... --sort --if-present run build"
+  },
+  "dependencies": {
+    "@heroui/react": "3.2.8",
+    "@heroui/styles": "3.2.8",
+    "@iconify-icons/gravity-ui": "2.0.2",
+    "@iconify/react": "6.0.4",
+    "@internationalized/date": "3.12.4",
+    "@pressay/contracts": "workspace:*",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@deepflywheel/ports": "file:../../packages/ports/releases/0.1.0/package.tgz",
+    "@tailwindcss/vite": "4.2.4",
+    "@testing-library/react": "16.3.2",
+    "@testing-library/user-event": "14.6.1",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "^5.1.0",
+    "@vitest/coverage-v8": "4.1.12",
+    "jsdom": "28.1.0",
+    "tailwindcss": "4.2.4",
+    "typescript": "5.9.3",
+    "vite": "^7.3.5",
+    "vitest": "4.1.0"
+  },
+  "dfTypecheck": {
+    "projects": [
+      "tsconfig.json"
+    ],
+    "environment": []
+  },
+  "dfAppBuild": {
+    "inputs": [
+      "../../theme/discord.css"
+    ],
+    "outputs": [
+      "dist"
+    ],
+    "environment": [
+      "PRESSAY_SERVER_ORIGIN",
+      "BROWSERSLIST",
+      "BROWSERSLIST_ENV",
+      "SOURCE_DATE_EPOCH"
+    ],
+    "tools": [
+      "vite"
+    ],
+    "environmentPrefixes": [
+      "VITE_"
+    ],
+    "workspaceDependencies": true,
+    "sources": {
+      "exclude": [
+        "README.md",
+        "AGENTS.md",
+        "docs/**",
+        "tests/**",
+        "test/**",
+        "**/__tests__/**",
+        "**/*.test.*",
+        "**/*.spec.*"
+      ]
+    }
+  }
+}

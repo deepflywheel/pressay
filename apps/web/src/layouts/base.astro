@@ -1,0 +1,191 @@
+---
+import '../styles/global.css';
+import { BROWSER_PLATFORM_RUNTIME_SOURCE } from '../lib/browser-platform';
+import { darkColors, lightColors } from '../styles/discord-colors.generated.ts';
+
+import Footer from '../components/footer.astro';
+import Header from '../components/header.astro';
+import {
+  SEO_ENTITY,
+  SOFTWARE_ID,
+  renderJsonLd,
+  siteStructuredData,
+  socialImageMetadata,
+  softwareStructuredData,
+  webPageStructuredData,
+} from '../lib/seo';
+import {
+  LOCALE_CHOICE_HASH,
+  LOCALE_STORAGE_KEY,
+  PREFIXES,
+  SITE_LOCALES,
+  localeFromPath,
+  localeTag,
+  localizedPath,
+  type SiteLocale,
+} from '../lib/site-locale';
+
+interface Props {
+  title: string;
+  description: string;
+  /** For download pages with specific target audiences, there is no need to re-host the top CTA again. */
+  hideHeaderCta?: boolean;
+  /** 404: Such single-screen status pages do not require a footer. */
+  hideFooter?: boolean;
+  mainClass?: string;
+  locale?: SiteLocale;
+  noIndex?: boolean;
+  /** Homepage is true: JSON-LD adds the SoftwareApplication node to the entity table. */
+  home?: boolean;
+}
+
+const {
+  title,
+  description,
+  hideHeaderCta = false,
+  hideFooter = false,
+  mainClass = '',
+  noIndex = false,
+  home = false,
+} = Astro.props;
+const locale = Astro.props.locale ?? localeFromPath(Astro.url.pathname);
+const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://pressay.ai').toString();
+const site = Astro.site ?? new URL('https://pressay.ai');
+const alternates = [
+  {
+    hreflang: 'zh-Hans',
+    href: new URL(localizedPath(Astro.url.pathname, 'zh-CN'), site).toString(),
+  },
+  { hreflang: 'en', href: new URL(localizedPath(Astro.url.pathname, 'en-US'), site).toString() },
+  {
+    hreflang: 'zh-Hant',
+    href: new URL(localizedPath(Astro.url.pathname, 'zh-TW'), site).toString(),
+  },
+];
+// x-default: Unified pointing to the language gateway (the localization rules).
+const xDefault = new URL('/', site).toString();
+const social = socialImageMetadata(locale);
+const socialImage = new URL(social.path, site).toString();
+// Entity table-driven structured data (the structured data schema): Non-indexed pages are not output.
+const jsonLd = noIndex
+  ? null
+  : renderJsonLd([
+      ...siteStructuredData(locale),
+      ...(home ? [softwareStructuredData(locale, description)] : []),
+      webPageStructuredData({
+        canonical,
+        title,
+        description,
+        locale,
+        about: home ? SOFTWARE_ID : undefined,
+      }),
+    ]);
+---
+
+<!doctype html>
+<!-- The HeroUI components of type `dark` (including composition “Surface Rhythm” and runtime “Consumption Discipline”) will be added or removed alongside the modification of the system interface in this version. -->
+<html data-design-theme="discord" lang={localeTag(locale)} data-color-scheme="system">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {noIndex && <meta name="robots" content="noindex, nofollow, noarchive" />}
+    <link rel="canonical" href={canonical} />
+    {alternates.map((item) => (
+      <link rel="alternate" hreflang={item.hreflang} href={item.href} />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={xDefault} />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SEO_ENTITY.names.en.name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={locale.replace('-', '_')} />
+    {SITE_LOCALES.filter((item) => item !== locale).map((item) => (
+      <meta property="og:locale:alternate" content={item.replace('-', '_')} />
+    ))}
+    <meta property="og:image" content={socialImage} />
+    <meta property="og:image:type" content={social.type} />
+    <meta property="og:image:width" content={String(social.width)} />
+    <meta property="og:image:height" content={String(social.height)} />
+    <meta property="og:image:alt" content={social.alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={socialImage} />
+    <meta name="twitter:image:alt" content={social.alt} />
+    {jsonLd && <script is:inline type="application/ld+json" set:html={jsonLd} />}
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta
+      name="theme-color"
+      media="(prefers-color-scheme: light)"
+      content={lightColors.background}
+    />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content={darkColors.background} />
+    <!-- HeroUI only recognizes `dark` types: modify them according to the system appearance before the first frame, and update them in real-time with system switching. -->
+    <script is:inline>
+      (() => {
+        const root = document.documentElement;
+        const query = window.matchMedia('(prefers-color-scheme: dark)');
+        const apply = () => root.classList.toggle('dark', query.matches);
+        apply();
+        query.addEventListener('change', apply);
+      })();
+    </script>
+    <slot name="head" />
+  </head>
+
+  <body data-count-website-view={noIndex ? undefined : true}>
+    <Header hideCta={hideHeaderCta} locale={locale} pathname={Astro.url.pathname} />
+    <script>
+      import { mountWebsiteTraffic } from '../lib/website-traffic';
+      mountWebsiteTraffic();
+    </script>
+    <main class={mainClass}>
+      <slot />
+    </main>
+    {!hideFooter && <Footer locale={locale} />}
+
+    <!--
+      Prefer to write the preference file after reaching the language page, based on the page prefix:
+      Only write the arrival markers with a language menu. The key value is the URL prefix, and the language gateway will directly concatenate the path after reading it.
+      The gateway normalizes the page display according to the browser language, without adding tags or keys. The "follow system" status remains persistent. Once the tags are used up, they are removed from the address bar.
+    -->
+    <script
+      is:inline
+      define:vars={{
+        storageKey: LOCALE_STORAGE_KEY,
+        prefix: PREFIXES[locale],
+        choiceHash: LOCALE_CHOICE_HASH,
+      }}
+    >
+      if (location.hash === choiceHash) {
+        try {
+          localStorage.setItem(storageKey, prefix);
+        } catch (error) {
+          /* In privacy mode, localStorage is unavailable, and the gateway returns the browser language. */
+        }
+        history.replaceState(history.state, '', location.pathname + location.search);
+      }
+    </script>
+
+    <!-- Home and navigation share the same system identification; mobile evidence is prioritized, and unknown systems retain general descriptions. -->
+    <script
+      is:inline
+      set:html={`
+      (() => {
+        ${BROWSER_PLATFORM_RUNTIME_SOURCE}
+        const system = detectBrowserPlatform(navigator);
+        if (system === 'unknown') return;
+        for (const label of document.querySelectorAll('[data-download-label]')) {
+          const text = label.getAttribute('data-' + system + '-label');
+          if (text) label.textContent = text;
+        }
+      })();
+    `}
+    />
+  </body>
+</html>

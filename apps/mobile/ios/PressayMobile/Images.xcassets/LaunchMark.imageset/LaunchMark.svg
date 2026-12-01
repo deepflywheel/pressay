@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" role="img" aria-label="Pressay">
+  <rect x="0" y="0" width="1024" height="1024" rx="230" fill="#5865F2" />
+  <g transform="translate(0 0) scale(21.33333333)">
+    <g transform="translate(-0.00382865 2.24592851) scale(0.99497735)" fill="none">
+      <rect x="10.5" y="7" width="7" height="34" rx="3.5" fill="#FFFFFF" />
+      <path d="M14 10 A12.85 9 0 0 1 14 28" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" />
+      <path d="M29.41862607 6.53584893 C32.89362014 9.43639601 35.55 14.01495181 35.55 19 C35.55 23.98504819 32.89362014 28.56360399 29.41862607 31.46415107" stroke="#FFFFFF" stroke-width="4.4" stroke-linecap="round" />
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,13 @@
+{
+  "client": "android-ime",
+  "endpoint": "POST /v1/speech/runs",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:32-49",
+  "body": {
+    "requestId": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+    "supportedProviderIds": [
+      "soniox",
+      "bailian"
+    ],
+    "warmHolder": "ime"
+  }
+}

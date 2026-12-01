@@ -1,0 +1,65 @@
+---
+/**
+ * Shared layout of macOS and Windows installation ready pages, following the download completion page of the reference product:
+ * One line of small text, one line of title, followed by a serial number for each step, a screenshot, and a centered description; "Encountered problems? Re-download" is placed at the end.
+ */
+import Base from '../layouts/base.astro';
+import InstallShot from './install-shot.astro';
+import { InlineLink } from '../react/links';
+import { INSTALL_READY, type InstallStep } from '../content/download';
+import { pick, type Copy } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+import '../styles/download.css';
+
+interface Props {
+  locale: SiteLocale;
+  title: Copy;
+  description: Copy;
+  steps: readonly InstallStep[];
+  installerUrl: string;
+}
+const { locale, title, description, steps, installerUrl } = Astro.props;
+const t = (copy: Copy) => pick(locale, copy);
+// Browser names files based on the URL suffix: The names shown in the diagram and description are the same names that users see in the download list.
+const file = installerUrl.split('/').pop()!;
+/** In the description, `**…**` is bolded, and `{file}` is filled in with the file name. */
+const parts = (copy: Copy) =>
+  t(copy)
+    .replaceAll('{file}', file)
+    .split(/(\*\*[^*]+\*\*)/u)
+    .filter(Boolean)
+    .map((part) => (part.startsWith('**') ? { strong: part.slice(2, -2) } : { text: part }));
+---
+
+<Base
+  title={t(title)}
+  description={t(description)}
+  locale={locale}
+  hideHeaderCta
+  noIndex
+  mainClass="download-page"
+>
+  <section class="install-ready">
+    <div class="install-ready-heading">
+      <p class="install-ready-kicker">{t(INSTALL_READY.eyebrow)}</p>
+      <h1 class="display-title">{t(INSTALL_READY.heading)}</h1>
+    </div>
+    <ol class="install-ready-steps" style={`--install-columns: ${steps.length}`}>
+      {steps.map((step, index) => <li data-install-step>
+        <span class="install-ready-number">{index + 1}</span>
+        <InstallShot locale={locale} shot={step.shot} file={file} />
+        <p class="install-ready-caption">
+          {parts(step.caption).map((part) =>
+            'strong' in part ? <strong>{part.strong}</strong> : part.text,
+          )}
+        </p>
+      </li>)}
+    </ol>
+    <p class="install-ready-retry">
+      {t(INSTALL_READY.trouble)}
+      <InlineLink href={installerUrl} download data-download-file
+        >{t(INSTALL_READY.retry)}</InlineLink
+      >
+    </p>
+  </section>
+</Base>

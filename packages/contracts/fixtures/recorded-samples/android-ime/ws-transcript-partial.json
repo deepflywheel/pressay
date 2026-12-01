@@ -1,0 +1,11 @@
+{
+  "client": "android-ime",
+  "channel": "/ws/speech/runs/:runId",
+  "direction": "upstream",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:76-81",
+  "note": "partial 只有 type 与 text：契约 transcript_partial 不定义 language，供应商给出的语言只随 transcript_final 发送。",
+  "message": {
+    "type": "transcript_partial",
+    "text": "明天上午十点"
+  }
+}

@@ -1,0 +1,44 @@
+name: PR checks
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-checks:
+    name: PR checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check patch and identify documentation-only changes
+        id: scope
+        run: |
+          git diff --check HEAD^1 HEAD
+          if git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude,glob)**/*.md' ':(exclude,glob)docs/**'; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: steps.scope.outputs.docs_only == 'false'
+        with:
+          node-version-file: .nvmrc
+      - name: Check repository object connectivity
+        run: git fsck --connectivity-only --no-dangling
+      - name: Validate workspace dependencies
+        if: steps.scope.outputs.docs_only == 'false'
+        run: |
+          npm install --global pnpm@11.7.0
+          pnpm install --filter pressay --frozen-lockfile --ignore-scripts
+      - name: Check formatting of changed source files
+        if: steps.scope.outputs.docs_only == 'false'
+        run: pnpm format:check web --base HEAD^1

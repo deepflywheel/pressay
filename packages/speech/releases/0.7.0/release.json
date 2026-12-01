@@ -1,0 +1,23 @@
+{
+  "name": "@deepflywheel/speech",
+  "version": "0.7.0",
+  "sourceCommit": "6fcfcc1b3006570ba9f52a197765dd9936b462d1",
+  "sourceSha256": "8540613ff5cb1c5b195335fde2f963bce59935aea21fd79069b072938b01d867",
+  "sha256": "b3191224f4a418e2db5bb7a18659147c896303da2fc844d1352fb2d8902f2ea6",
+  "bundled": {},
+  "verification": {
+    "install": true,
+    "esm": true,
+    "cjs": false,
+    "types": true,
+    "entries": [
+      "@deepflywheel/speech",
+      "@deepflywheel/speech/client",
+      "@deepflywheel/speech/client-node",
+      "@deepflywheel/speech/file-client-node",
+      "@deepflywheel/speech/file-server",
+      "@deepflywheel/speech/provider-conformance.json"
+    ],
+    "logSha256": "a691a5801f51a9d18a94e98b1f913564e1f982e8f2e924eee806e411570be401"
+  }
+}

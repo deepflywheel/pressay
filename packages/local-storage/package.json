@@ -1,0 +1,55 @@
+{
+  "name": "@pressay/local-storage",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "pnpm run build:library",
+    "typecheck": "node ../../scripts/toolchain/scripts/typecheck.mjs",
+    "test": "vitest --run --silent=passed-only --reporter=dot",
+    "test:coverage": "vitest --run --coverage --silent=passed-only --reporter=dot",
+    "lint": "pnpm -C ../.. exec eslint --cache --cache-location packages/local-storage/.eslintcache packages/local-storage",
+    "clean": "node ../../scripts/toolchain/scripts/library-output.mjs clean",
+    "verify": "pnpm run verify:checks && pnpm run build",
+    "verify:checks": "pnpm run lint && pnpm run typecheck && pnpm run test:coverage",
+    "prebuild:source": "node ../../scripts/toolchain/scripts/library-output.mjs prepare-source",
+    "build:source": "tsc -p tsconfig.json",
+    "build:library": "node ../../scripts/toolchain/scripts/library-build.mjs",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@pressay/contracts": "workspace:*",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "4.1.12",
+    "typescript": "5.9.3",
+    "vitest": "4.1.0"
+  },
+  "dfLibraryBuild": {
+    "outputDirectory": "../../artifacts/shared/packages/local-storage",
+    "outputs": [
+      "dist"
+    ],
+    "environment": [],
+    "cache": true
+  },
+  "dfTypecheck": {
+    "projects": [
+      "tsconfig.json"
+    ],
+    "environment": []
+  }
+}

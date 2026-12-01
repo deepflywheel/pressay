@@ -1,0 +1,13 @@
+---
+import BillingPage from '../../../components/billing-page.astro';
+import { localizedHomePaths } from '../../../lib/site-pages';
+import type { SiteLocale } from '../../../lib/site-locale';
+export function getStaticPaths() {
+  return localizedHomePaths();
+}
+interface Props {
+  locale: SiteLocale;
+}
+---
+
+<BillingPage locale={Astro.props.locale} mode="return" />

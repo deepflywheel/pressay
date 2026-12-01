@@ -1,0 +1,288 @@
+import { expect, test } from '../fixtures';
+import { mockBilling } from '../billing-fixture';
+import { BILLING_COPY } from '../../../src/content/billing';
+
+for (const [prefix, locale] of [
+  ['en', 'en-US'],
+  ['zh-hans', 'zh-CN'],
+  ['zh-hant', 'zh-TW'],
+] as const) {
+  for (const narrow of [false, true])
+    for (const colorScheme of ['light', 'dark'] as const) {
+      test(`账单三卡 ${prefix} ${narrow ? 'narrow' : 'wide'} ${colorScheme}`, async ({
+        page,
+      }, info) => {
+        const account = await mockBilling(page, true);
+        await page.route('**/api/v1/billing/account', (route) =>
+          route.fulfill({
+            json: {
+              ...account,
+              storeSubscriptions: [
+                ...[
+                  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+                  'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+                ].map((id) => ({
+                  id,
+                  provider: 'apple',
+                  interval: 'year',
+                  productId: 'pressay_pro_yearly_v1',
+                  basePlanId: null,
+                  status: 'ended',
+                  autoRenews: false,
+                  accessExpiresAt: null,
+                  managementUrl: 'https://apps.apple.com/account/subscriptions',
+                  canSwitchInterval: false,
+                })),
+                {
+                  id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+                  provider: 'google_play',
+                  interval: 'month',
+                  productId: 'pressay_pro',
+                  basePlanId: 'monthly',
+                  status: 'ended',
+                  autoRenews: false,
+                  accessExpiresAt: null,
+                  managementUrl: 'https://play.google.com/store/account/subscriptions',
+                  canSwitchInterval: false,
+                },
+              ],
+            },
+          }),
+        );
+        await page.setViewportSize({ width: narrow ? 390 : 1280, height: 1000 });
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        await page.goto(`/${prefix}/billing-subscription/`);
+        const panel = page.locator('[data-billing-page]');
+        const cards = panel.locator('[data-slot="card"]');
+
+        await expect(cards).toHaveCount(3);
+        await expect(cards.nth(0)).toContainText('billing-test@example.com');
+        await expect(
+          cards.nth(0).getByRole('button', { name: BILLING_COPY.signOut[locale], exact: true }),
+        ).toBeVisible();
+        await expect(
+          cards
+            .nth(0)
+            .getByRole('button', { name: BILLING_COPY.deleteAccount[locale], exact: true }),
+        ).toBeVisible();
+        await expect(cards.nth(1).getByRole('heading')).toHaveText(BILLING_COPY.payment[locale]);
+        await expect(cards.nth(1).getByRole('button')).toHaveText(BILLING_COPY.receipt[locale]);
+        await expect(cards.nth(1).locator('time')).toContainText('UTC');
+        await expect(cards.nth(1).locator('time')).toHaveAttribute(
+          'datetime',
+          '2027-01-02T00:00:00Z',
+        );
+        await expect(cards.nth(2).getByRole('heading')).toHaveText(
+          BILLING_COPY.subscription[locale],
+        );
+        await expect(cards.nth(2).getByRole('button')).toHaveText(
+          BILLING_COPY.subscription[locale],
+        );
+        await expect(panel.getByRole('button')).toHaveCount(4);
+        // pressay-rf-2026-11-09-2: Multiple store histories should not generate management or purchase record entries.
+        await expect(panel.locator('a[href*="apple.com"], a[href*="google.com"]')).toHaveCount(0);
+        const refund = panel.locator(`a[href="/${prefix}/refund/"]`);
+
+        await expect(cards.nth(0).locator(`a[href="/${prefix}/refund/"]`)).toHaveCount(1);
+        await expect(refund).toHaveText(BILLING_COPY.refundVerb[locale]);
+        const deleteButton = cards
+          .nth(0)
+          .getByRole('button', { name: BILLING_COPY.deleteAccount[locale], exact: true });
+
+        expect((await refund.boundingBox())!.y).toBeGreaterThan(
+          (await deleteButton.boundingBox())!.y,
+        );
+        if (prefix !== 'en') {
+          await page.locator('[data-session-menu] button').click();
+          await expect(page.getByRole('menuitem', { name: '登出', exact: true })).toBeVisible();
+          await expect(page.getByRole('menuitem', { name: '注销', exact: true })).toHaveCount(0);
+          await page.keyboard.press('Escape');
+        }
+
+        await expect(refund.locator('..').locator('..')).toHaveJSProperty('tagName', 'P');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await page.screenshot({ path: info.outputPath('billing-management.png'), fullPage: true });
+      });
+    }
+}
+
+test('Receipt与Subscription均即时生成本人Portal；外站返回新地址', async ({ page, baseURL }) => {
+  await mockBilling(page, true);
+  let requests = 0;
+  await page.route('**/api/v1/billing/portal-sessions', (route) => {
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().postDataJSON()).toEqual({ locale: 'en-US' });
+    requests++;
+    return route.fulfill({ json: { url: 'https://billing.stripe.com/p/session/test' } });
+  });
+  await page.route('https://billing.stripe.com/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<a href="${baseURL}/en/billing-subscription/">Return to Pressay</a>`,
+    }),
+  );
+  await page.goto('/en/billing-subscription/');
+  for (const name of ['Receipt', 'Subscription']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page).toHaveURL('https://billing.stripe.com/p/session/test');
+    await page.getByRole('link', { name: 'Return to Pressay' }).click();
+    await expect(page).toHaveURL(`${baseURL}/en/billing-subscription/`);
+  }
+
+  expect(requests).toBe(2);
+});
+
+test('登出确认可取消；网络失败保留账户，重试成功返回首页', async ({ page, baseURL }) => {
+  await mockBilling(page, true);
+  let signouts = 0;
+  await page.route('**/api/v1/auth/website-sessions/current', async (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    signouts++;
+    return route.fulfill({
+      status: signouts === 1 ? 503 : 204,
+      body: signouts === 1 ? '{"code":"upstream_unavailable"}' : '',
+    });
+  });
+  await page.goto('/en/billing-subscription/');
+  const open = page
+    .locator('[data-billing-page]')
+    .getByRole('button', { name: 'Sign out', exact: true });
+  await open.click();
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  expect(signouts).toBe(0);
+  await open.click();
+  await dialog.getByRole('button', { name: 'Sign out', exact: true }).click();
+
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(page.locator('[data-billing-page]')).toContainText('billing-test@example.com');
+
+  await dialog.getByRole('button', { name: 'Sign out', exact: true }).click();
+
+  await expect(page).toHaveURL(`${baseURL}/en/`);
+  expect(signouts).toBe(2);
+});
+
+test('删号须邮箱和OTP双确认；切回邮箱保留步骤，失败后可重试', async ({ page, baseURL }) => {
+  await mockBilling(page, true);
+  let sends = 0;
+  let deletes = 0;
+  await page.route('**/api/v1/browser/auth/email-otp/challenges', (route) => {
+    sends++;
+    expect(route.request().postDataJSON()).toEqual({
+      email: 'billing-test@example.com',
+      locale: 'en-US',
+    });
+    return route.fulfill({ json: { challengeToken: 'test-challenge', resendAfterSeconds: 60 } });
+  });
+  await page.route('**/api/v1/me', (route) => {
+    deletes++;
+    expect(route.request().method()).toBe('DELETE');
+    expect(route.request().postDataJSON()).toEqual({
+      challengeToken: 'test-challenge',
+      emailOtpCode: '123456',
+    });
+    return route.fulfill({
+      status: deletes === 1 ? 503 : 204,
+      body: deletes === 1 ? '{"code":"upstream_unavailable"}' : '',
+    });
+  });
+  await page.goto('/en/billing-subscription/');
+  await page
+    .locator('[data-billing-page]')
+    .getByRole('button', { name: 'Delete account', exact: true })
+    .click();
+  const dialog = page.getByRole('alertdialog');
+  const send = dialog.getByRole('button', { name: /Send verification code/ });
+  const confirm = dialog.getByRole('button', { name: 'Delete account', exact: true });
+
+  await expect(send).toBeDisabled();
+  await expect(confirm).toBeDisabled();
+
+  await dialog.getByLabel('Enter your account email to continue').fill('wrong@example.com');
+
+  await expect(send).toBeDisabled();
+  await dialog
+    .getByLabel('Enter your account email to continue')
+    .fill(' BILLING-TEST@example.com ');
+  await send.click();
+
+  await expect(dialog.getByLabel('Verification code', { exact: true })).toBeVisible();
+  await expect(send).toBeDisabled();
+  expect(sends).toBe(1);
+  const revalidated = page.waitForResponse((response) =>
+    response.url().endsWith('/billing/account'),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await revalidated;
+
+  await expect(dialog.getByLabel('Verification code', { exact: true })).toBeEnabled();
+
+  await dialog.getByLabel('Verification code', { exact: true }).fill('12345');
+
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel('Verification code', { exact: true }).fill('123456');
+  await confirm.click();
+
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(page).toHaveURL(`${baseURL}/en/billing-subscription/`);
+
+  await confirm.click();
+
+  await expect(page).toHaveURL(`${baseURL}/en/`);
+  expect(deletes).toBe(2);
+});
+
+test('验证码在途请求被焦点重验取消后可重试；账户变化关闭旧确认', async ({ page }) => {
+  await mockBilling(page, true);
+  let sends = 0;
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/v1/browser/auth/email-otp/challenges', async (route) => {
+    if (++sends === 1) await delayed;
+    await route.fulfill({ json: { challengeToken: 'test-challenge', resendAfterSeconds: 60 } });
+  });
+  await page.goto('/en/billing-subscription/');
+  await page
+    .locator('[data-billing-page]')
+    .getByRole('button', { name: 'Delete account', exact: true })
+    .click();
+  const dialog = page.getByRole('alertdialog');
+  await dialog.getByLabel('Enter your account email to continue').fill('billing-test@example.com');
+  const sent = page.waitForRequest('**/api/v1/browser/auth/email-otp/challenges');
+  const send = dialog.getByRole('button', { name: /Send verification code/ });
+  await send.click();
+  await sent;
+  const refresh = page.waitForResponse((response) => response.url().endsWith('/billing/account'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await refresh;
+
+  await expect(send).toBeEnabled();
+  release();
+  await send.click();
+
+  await expect(dialog.getByLabel('Verification code', { exact: true })).toBeVisible();
+  expect(sends).toBe(2);
+  await page.route('**/api/v1/auth/website-sessions/current', (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          email: 'other@example.com',
+          createdAt: '2026-11-02T00:00:00Z',
+        },
+        entitlement: { source: 'free' },
+      },
+    }),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event('pressay:auth-changed')));
+
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('[data-billing-page]')).toContainText('other@example.com');
+});

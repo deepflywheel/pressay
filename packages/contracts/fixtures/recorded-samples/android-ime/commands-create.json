@@ -1,0 +1,24 @@
+{
+  "client": "android-ime",
+  "endpoint": "POST /v1/commands",
+  "recordedFrom": "apps/mobile/android/app/src/main/java/com/deepflywheel/pressay/PressayWirePayloads.kt:116-126",
+  "note": "Android IME 的指令模式（writing 语义）：text 是「帮我写」键按下时冻结的选区，无选区为空串；instruction 是 run 的稳定转录；不下发缺省翻译目标与 cursorOffset。",
+  "body": {
+    "requestId": "7b2c4d6e-8f10-4a12-9b34-5c6d7e8f9a0b",
+    "semantics": "writing",
+    "text": "明天上午十点开会，记得带上季度报告。",
+    "instruction": "翻译成英文",
+    "vocabulary": [
+      {
+        "word": "Pressay",
+        "heardAs": [
+          "press eight"
+        ]
+      },
+      {
+        "word": "DeepFlywheel",
+        "heardAs": []
+      }
+    ]
+  }
+}

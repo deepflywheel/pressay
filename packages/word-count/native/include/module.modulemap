@@ -1,0 +1,4 @@
+module PressayWordCountCore {
+  header "pressay_word_count.h"
+  export *
+}
