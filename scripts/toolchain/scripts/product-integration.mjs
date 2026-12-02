@@ -40,8 +40,6 @@ export function loadProductCapability(id, capability) {
   return fs.existsSync(file) ? require(file).default : null;
 }
 export const productDirectories = () => ['pressay'];
-export const publicEnvironmentDirectory = (id, root = repositoryRoot) =>
-  productPaths(id, root).environment;
 export const productProcessEnvironment = (id, source = process.env) => {
   assertProduct(id);
   return localEnvironment(source, codeRoot);

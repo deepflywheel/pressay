@@ -1,16 +1,12 @@
 #!/usr/bin/env node
 import {
-  publicEnvironmentDirectory,
-  productProcessEnvironment,
   codeRoot,
+  loadProductCapability,
+  productProcessEnvironment,
 } from './product-integration.mjs';
-import { loadProductCapability } from './product-integration.mjs';
 
 import { spawn, spawnSync } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
-import { parseEnv } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
 import {
   claimDevMatrixLock,
@@ -46,21 +42,6 @@ const withEnvSet = (product, apps, command) => [
   '--',
   ...command,
 ];
-const withPublicEnvs = (product, apps, command) => {
-  const assignments = apps.flatMap((app) => {
-    const envFile = path.join(
-      repositoryRoot,
-      publicEnvironmentDirectory(product, repositoryRoot),
-      app,
-      'dev.public.env',
-    );
-    return Object.entries(parseEnv(fs.readFileSync(envFile, 'utf8'))).map(
-      ([name, value]) => `${name}=${value}`,
-    );
-  });
-  return ['env', ...assignments, ...command];
-};
-
 const product = process.argv[2];
 const matrix = loadProductCapability(product, 'dev');
 if (!matrix) throw new Error(`未知 dev matrix：${product ?? '<empty>'}`);
@@ -75,7 +56,7 @@ if (flags.has('--stop')) {
   process.exit(0);
 }
 const commands = matrix(
-  { controlCommand, packageCommand, withEnv, withEnvSet, withPublicEnvs },
+  { controlCommand, packageCommand, withEnv, withEnvSet },
   { stream: flags.has('--stream') || !process.stdout.isTTY },
 );
 let lock;

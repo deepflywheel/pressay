@@ -26,6 +26,7 @@ const products = Object.fromEntries(
         id: product.id,
         impl: product.directory,
         environment: productPaths(product.id, repositoryRoot).environment,
+        publicApps: product.config.environments?.public ?? [],
         personalAws: product.config.environments?.personalAws,
       },
     ]),
@@ -44,7 +45,12 @@ function resolveEnvironment(appName) {
   const privateFile = privateEnvironmentFile(appName, stage);
   const publicFile = publicEnvironmentFile(appName, stage);
   if (!privateFile && appName === 'server' && stage === 'dev') {
-    return { app: appName, isPrivate: false, values: { NODE_ENV: 'development' } };
+    return {
+      app: appName,
+      isPrivate: false,
+      values: { NODE_ENV: 'development' },
+      inheritEnvironment: true,
+    };
   }
   const candidates = [privateFile, publicFile].filter((file) => {
     if (!file) return false;
@@ -55,6 +61,13 @@ function resolveEnvironment(appName) {
       return false;
     }
   });
+  if (
+    candidates.length === 0 &&
+    productConfig.publicApps.includes(appName) &&
+    !existsSync(publicFile)
+  ) {
+    return { app: appName, isPrivate: false, values: {} };
+  }
   if (candidates.length !== 1) {
     throw new Error(
       `${product}/${appName}/${stage} 必须且只能有一份 private 或 public ENV；找到 ${candidates.length} 份`,
@@ -216,9 +229,9 @@ if (action === 'edit') {
   if (isPrivate) {
     launch([...awsFiles, envFile]);
   } else {
-    const env = envFile
-      ? { ...sanitizedPublicEnvironment(), ...parseEnv(readFileSync(envFile, 'utf8')) }
-      : { ...environments[0].values, ...process.env };
+    const env = environments[0].inheritEnvironment
+      ? { ...environments[0].values, ...process.env }
+      : mergedPublicEnvironment(environments);
     launch(awsFiles, { env, replaceEnv: true });
   }
 } else if (action === 'run-set') {
