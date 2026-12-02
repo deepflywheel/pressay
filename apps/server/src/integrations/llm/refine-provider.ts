@@ -11,7 +11,11 @@ import {
 } from '@deepflywheel/llm';
 
 import { readServerEnvironment } from '../../config/environment-names.js';
-import { applyRegionFallback } from './region-fallback.js';
+import {
+  applyRegionFallback,
+  LLM_FALLBACK_REGION_ENV,
+  LlmFallbackConfigError,
+} from './region-fallback.js';
 
 export interface RefineRuntimeIdentity {
   readonly provider: string;
@@ -124,8 +128,83 @@ function bindUsCapabilities(runtime: LlmRuntime): LlmRuntime {
   return bound;
 }
 
-/** Returns null when not configured (normal state for dev, reverts to original transcription at higher levels); other configuration errors are thrown as they are. */
+export class NumberedLlmConfigError extends LlmError {
+  constructor(message: string) {
+    super('invalid_config', message, false);
+  }
+}
+
+function numberedRefineEnvironments(env: EnvSource): [string, EnvSource][] {
+  const branches = new Map<string, EnvSource>();
+  for (const [name, value] of Object.entries(env)) {
+    const match = /^DF_LLM_(\d+)_([A-Z0-9_]+)$/u.exec(name);
+    if (!match || value === undefined) continue;
+    const number = match[1]!;
+    const field = match[2]!;
+    if (number.startsWith('0')) {
+      throw new NumberedLlmConfigError(
+        `PRESSAY_LLM_${number}_* requires a positive number without leading zeros`,
+      );
+    }
+    let branch = branches.get(number);
+    if (!branch) {
+      branch = { NODE_ENV: env.NODE_ENV };
+      branches.set(number, branch);
+    }
+    branch[`DF_LLM_${field}`] = value;
+  }
+  // Compare decimal strings by length first so large numbers keep their exact order.
+  return [...branches].sort(([a], [b]) => a.length - b.length || a.localeCompare(b));
+}
+
+export function getNumberedRefineRuntimes(
+  source: EnvSource = process.env,
+): readonly LlmRuntime[] | null {
+  const env = readServerEnvironment(source);
+  const branches = numberedRefineEnvironments(env);
+  if (branches.length === 0) return null;
+  return branches.map(([number, branch]) => {
+    const prefix = `PRESSAY_LLM_${number}_`;
+    const provider = branch.DF_LLM_PROVIDER?.trim().toLowerCase();
+    if (provider === 'bedrock') {
+      // Deployments may inject a shared Bedrock region for all instances in a given region.
+      branch.DF_LLM_REGION ??= env.DF_LLM_REGION;
+      branch[LLM_FALLBACK_REGION_ENV] = env[LLM_FALLBACK_REGION_ENV];
+    }
+    const required = ['PROVIDER', 'MODEL'];
+    if (provider === 'bedrock') required.push('REGION');
+    if (provider === 'bailian') required.push('BASE_URL', 'API_KEY');
+    if (provider === 'openai-compatible') required.push('BASE_URL');
+    const missing = required.filter((field) => !branch[`DF_LLM_${field}`]?.trim());
+    if (missing.length)
+      throw new NumberedLlmConfigError(
+        `Missing ${missing.map((field) => prefix + field).join(', ')}`,
+      );
+    // Use a distinct runtime cache slot per branch, with its own environment and credentials.
+    const profile = `branch_${number}`;
+    try {
+      assertNormalizedLlmRegion(branch);
+      return applyRegionFallback(
+        bindUsCapabilities(getLlmFromEnv({ env: branch, profile })),
+        branch,
+        profile,
+      );
+    } catch (error) {
+      if (
+        error instanceof LlmError ||
+        error instanceof LlmRegionViolationError ||
+        error instanceof LlmFallbackConfigError
+      ) {
+        throw new NumberedLlmConfigError(`Invalid ${prefix}* configuration`);
+      }
+      throw error;
+    }
+  });
+}
+
 export function getRefineRuntime(source: EnvSource = process.env): LlmRuntime | null {
+  const numbered = getNumberedRefineRuntimes(source);
+  if (numbered) return numbered[0]!;
   const env = readServerEnvironment(source);
   assertNormalizedLlmRegion(env);
   try {
@@ -141,7 +220,25 @@ export function getRefineRuntime(source: EnvSource = process.env): LlmRuntime | 
  * Uncovered keys fall back to the default block, so when not configured separately, the limited context round is the same model as the full context round.
  */
 export function getBoundedRuntime(source: EnvSource = process.env): LlmRuntime | null {
-  const env = readServerEnvironment(source);
+  let env = readServerEnvironment(source);
+  const first = numberedRefineEnvironments(env)[0]?.[1];
+  if (first) {
+    const overrides = Object.entries(env).filter(([key]) => key.startsWith('DF_LLM_BOUNDED_'));
+    if (!overrides.length) return getNumberedRefineRuntimes(source)![0]!;
+    const provider = first.DF_LLM_PROVIDER?.trim().toLowerCase();
+    const override = env.DF_LLM_BOUNDED_PROVIDER?.trim().toLowerCase() || provider;
+    env = {
+      NODE_ENV: env.NODE_ENV,
+      ...(override === provider ? first : {}),
+      ...Object.fromEntries(overrides),
+      ...(override === 'bedrock'
+        ? {
+            DF_LLM_REGION: first.DF_LLM_REGION ?? env.DF_LLM_REGION,
+            [LLM_FALLBACK_REGION_ENV]: env[LLM_FALLBACK_REGION_ENV],
+          }
+        : {}),
+    };
+  }
   assertNormalizedLlmRegion(env, 'bounded');
   try {
     return applyRegionFallback(
@@ -185,6 +282,15 @@ export function getFullBailianRuntime(source: EnvSource = process.env): LlmRunti
   };
   assertNormalizedLlmRegion(scoped, 'full_race_bailian');
   return bindUsCapabilities(getLlmFromEnv({ env: scoped, profile: 'full_race_bailian' }));
+}
+
+export function getFullRefineRuntimes(source: EnvSource = process.env): readonly LlmRuntime[] {
+  return (
+    getNumberedRefineRuntimes(source) ??
+    [getRefineRuntime(source), getFullRaceRuntime(source), getFullBailianRuntime(source)].filter(
+      (runtime): runtime is LlmRuntime => runtime !== null,
+    )
+  );
 }
 
 export function isRefineProviderConfigured(env: EnvSource = process.env): boolean {

@@ -498,8 +498,8 @@ importers:
         specifier: file:../../packages/devlog/releases/0.2.0/package.tgz
         version: file:packages/devlog/releases/0.2.0/package.tgz
       '@deepflywheel/llm':
-        specifier: file:../../packages/llm/releases/0.6.0/package.tgz
-        version: file:packages/llm/releases/0.6.0/package.tgz(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.6.8)(ws@8.21.0)(zod@4.6.6)
+        specifier: file:../../packages/llm/releases/0.7.0/package.tgz
+        version: file:packages/llm/releases/0.7.0/package.tgz(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.6.8)(ws@8.21.0)(zod@4.6.6)
       '@deepflywheel/mail':
         specifier: file:../../packages/mail/releases/0.4.0/package.tgz
         version: file:packages/mail/releases/0.4.0/package.tgz
@@ -1928,9 +1928,9 @@ packages:
     bundledDependencies:
       - '@deepflywheel/diagnostics'
 
-  '@deepflywheel/llm@file:packages/llm/releases/0.6.0/package.tgz':
-    resolution: {integrity: sha512-7XHSl9tVhH5OAZUQv1AJkI730WmOkwiGsSWFx9ML5uX5OnFPrajF8AZ9tZlEMOOV4kLi0fjk7bL6GQHrTD5Xjg==, tarball: file:packages/llm/releases/0.6.0/package.tgz}
-    version: 0.6.0
+  '@deepflywheel/llm@file:packages/llm/releases/0.7.0/package.tgz':
+    resolution: {integrity: sha512-Ruu5GqdjGQMHcjjqrcqvJL2FzsI1PtWqEp4LEj5Cgax/7oEq/u/IxLVCceLmlZ2wZF7OVfsnJFOH4nhKUqXRvQ==, tarball: file:packages/llm/releases/0.7.0/package.tgz}
+    version: 0.7.0
     engines: {node: '>=24.15.0'}
 
   '@deepflywheel/mail@file:packages/mail/releases/0.4.0/package.tgz':
@@ -11245,7 +11245,7 @@ snapshots:
       split2: 4.2.0
       yargs: 17.7.3
 
-  '@deepflywheel/llm@file:packages/llm/releases/0.6.0/package.tgz(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.6.8)(ws@8.21.0)(zod@4.6.6)':
+  '@deepflywheel/llm@file:packages/llm/releases/0.7.0/package.tgz(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.6.8)(ws@8.21.0)(zod@4.6.6)':
     dependencies:
       '@aws-sdk/client-bedrock-runtime': 3.1094.0
       openai: 6.49.0(@aws-sdk/credential-provider-node@3.972.71)(@smithy/signature-v4@5.6.8)(ws@8.21.0)(zod@4.6.6)

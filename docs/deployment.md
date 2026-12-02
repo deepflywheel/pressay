@@ -13,7 +13,7 @@ Use your own PostgreSQL database and load the [production configuration](#produc
 
 `pnpm run dev:server` sets `NODE_ENV=development` and starts local PostgreSQL. The [development template](../env/server/dev.env.example) can be loaded as-is for local sign-in and client connectivity. Development uses a local email sink until a delivery provider is configured. Set `DATABASE_URL` only if you want to connect to a different database.
 
-For live dictation, supply `PRESSAY_SPEECH_SONIOX_API_KEY` for realtime speech. For text processing, set `PRESSAY_LLM_PROVIDER` and `PRESSAY_LLM_MODEL` together with the [provider-specific settings](#text-model-providers). Add only the settings you use to an untracked `.env.local`, then start the server with:
+For live dictation, supply `PRESSAY_SPEECH_SONIOX_API_KEY` for realtime speech. For text processing, add a [numbered model block](#text-model-providers). Add only the settings you use to an untracked `.env.local`, then start the server with:
 
 ```sh
 node --env-file=.env.local scripts/runtime/run-local.mjs --script dev:server
@@ -24,19 +24,26 @@ node --env-file=.env.local scripts/runtime/run-local.mjs --script dev:server
 Start with the [production template](../env/server/prod.env.example). Use the `PRESSAY_` names for application settings and omit unused assignments entirely. Some settings reject an empty string. The server accepts previous names for existing deployments and rejects conflicting values when both names for a setting are supplied.
 
 - Set `NODE_ENV=production`, `DATABASE_URL`, `PRESSAY_AUTH_SESSION_SIGNING_KEY` (at least 32 characters), and `PRESSAY_SPEECH_SONIOX_API_KEY`. For a remote PostgreSQL database, the connection string must specify `sslmode=verify-full` and `sslrootcert`.
-- Set `PRESSAY_LLM_PROVIDER` and `PRESSAY_LLM_MODEL`, plus one of the [text model provider configurations](#text-model-providers).
+- Configure at least one [numbered text model](#text-model-providers).
 - Set `PRESSAY_MAIL_PROVIDER` and `PRESSAY_MAIL_FROM`. Use a sender such as `Example <message@notify.example.org>`. For `resend`, supply `PRESSAY_MAIL_RESEND_API_KEY`. For `directmail`, supply `PRESSAY_MAIL_DIRECTMAIL_SMTP_HOST`, `PRESSAY_MAIL_DIRECTMAIL_SMTP_USER`, and `PRESSAY_MAIL_DIRECTMAIL_SMTP_PASSWORD`. Production DirectMail accepts `smtpdm.aliyun.com` or `smtpdm-ap-southeast-1.aliyun.com` and requires the SMTP user to match the sender mailbox.
 
 ### Text model providers
 
-| Provider value | Required settings                                                                                                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `bedrock`      | Set `PRESSAY_LLM_REGION` to a supported US AWS region and make AWS credentials available to the server through the AWS credential chain. Use a model supported by the Pressay build. |
-| `bailian`      | Set `PRESSAY_LLM_API_KEY` and explicitly set `PRESSAY_LLM_BASE_URL` to the endpoint accepted for the current runtime mode. The key must have access to that workspace.               |
+Use `PRESSAY_LLM_1_PROVIDER` and `PRESSAY_LLM_1_MODEL` for one model. For each additional branch, use its own positive integer in the same field names. The first branch is the one with the lowest number. Gaps are allowed and line order is irrelevant.
+
+| Provider value      | Other fields in the same numbered block                                                                           |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `bedrock`           | `REGION` uses a supported US AWS region. Provide AWS credentials through the standard credential chain.           |
+| `bailian`           | `BASE_URL` and `API_KEY` must match the allowed workspace for this mode.                                          |
+| `openai-compatible` | `BASE_URL` points to the Chat Completions API base. Set `API_KEY` if the endpoint requires Bearer authentication. |
+
+Full-context dictation and voice commands launch the configured branches simultaneously. During the priority wait, a qualified result can win as soon as every higher-priority branch has failed. When the wait expires, the highest-priority qualified result wins. If no result is available at that point, the first qualified result before the existing hard deadline wins. The server cancels pending requests after selection. Dictionary learning uses the first numbered model. If a numbered block is present but incomplete, the server reports the missing fields at startup.
+
+With no numbered fields, the server still accepts the existing unnumbered model and race settings. For Bedrock branches, `PRESSAY_LLM_REGION` can provide a shared region when the numbered `REGION` field is absent. Existing model pricing checks still apply to `/readyz`. Self-hosted deployments using new model IDs need matching entries in `model_prices` for priced readiness.
 
 #### Bailian Base URL restriction
 
-The Pressay text runtime compares the full Base URL against a single configured workspace per runtime mode. It expects `https://<workspace-id>.us-east-1.maas.aliyuncs.com/compatible-mode/v1`, using the workspace ID selected in the [runtime source](../apps/server/src/integrations/llm/refine-provider.ts). Production mode selects the production workspace. Other modes select the development workspace. The runtime rejects missing URLs, another workspace ID, alternate endpoints, and changes to the expected path. A key for an arbitrary self-hosted Bailian workspace is therefore insufficient. Use Bedrock if you lack access to the accepted Bailian workspace. Startup schema validation alone does not verify that the text runtime will accept a Bailian endpoint.
+The `bailian` adapter accepts one configured workspace per runtime mode. Its Base URL is `https://<workspace-id>.us-east-1.maas.aliyuncs.com/compatible-mode/v1`, with the workspace selected in the [runtime source](../apps/server/src/integrations/llm/refine-provider.ts). To connect a separate workspace through its Chat Completions API, use `openai-compatible` with that workspace's URL and key.
 
 ## Optional configuration
 
@@ -62,9 +69,9 @@ Omit both OAuth groups to use email sign-in alone. For an enabled integration, r
 
 ### Text model profiles
 
-- `PRESSAY_LLM_REASONING_EFFORT` sets a Bedrock reasoning override where the model supports it. Omit it for Bailian.
+- Set `REASONING_EFFORT` on a numbered Bedrock block where the model supports it, for example `PRESSAY_LLM_1_REASONING_EFFORT`.
 - `PRESSAY_LLM_BOUNDED_MODEL` and `PRESSAY_LLM_BOUNDED_REASONING_EFFORT` override the short-context model and reasoning. Unspecified overrides inherit the primary settings.
-- `PRESSAY_LLM_FULL_RACE_MODEL` enables a second full-context branch. `PRESSAY_LLM_FULL_RACE_REASONING_EFFORT` optionally overrides its reasoning setting.
+- With unnumbered settings, `PRESSAY_LLM_FULL_RACE_MODEL` enables a second full-context branch. `PRESSAY_LLM_FULL_RACE_REASONING_EFFORT` optionally overrides its reasoning setting.
 - `PRESSAY_LLM_FULL_RACE_BAILIAN_MODEL` enables the third full-context branch, which always uses Bailian. When enabled, set `PRESSAY_LLM_FULL_RACE_BAILIAN_BASE_URL` explicitly. This URL follows the same [workspace restriction](#bailian-base-url-restriction) as the primary provider. Set `PRESSAY_LLM_FULL_RACE_BAILIAN_API_KEY` to use a dedicated key, or omit it to use `PRESSAY_LLM_API_KEY`.
 
 ### File speech recovery

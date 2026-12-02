@@ -4,6 +4,7 @@ import { registerProductAnalytics } from './modules/product/analytics.js';
 import { registerDictionaryCleanup } from './modules/dictionary/cleanup.js';
 import { registerFeedbackCleanup } from './modules/feedback/route.js';
 import { getServerEnv } from './config/env.js';
+import { NumberedLlmConfigError } from './integrations/llm/refine-provider.js';
 import { sessionRepository } from './data-access/session.repository.js';
 import { closeDatabase, initializeDatabase } from './platform/db/database.js';
 import {
@@ -76,11 +77,15 @@ async function main(): Promise<void> {
 
 void main().catch(async (error: unknown) => {
   const diagnostic = describeServerStartupFailure(error);
+  const cause = getServerStartupCause(error);
+  if (cause instanceof NumberedLlmConfigError) {
+    process.stderr.write(`[pressay-server] ${cause.message}\n`);
+  }
   try {
     logServerEvent('error', {
       eventName: 'server.start_failed',
       attrs: serverStartupDiagnosticAttributes(diagnostic),
-      error: getServerStartupCause(error),
+      error: cause,
     });
   } catch {
     // A diagnostic failure should not replace the original startup failure.

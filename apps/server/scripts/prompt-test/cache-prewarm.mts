@@ -6,14 +6,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
-import { getLlmFromEnv, type LlmRuntime, type LlmUsage } from '@deepflywheel/llm';
-import { readServerEnvironment } from '../../src/config/environment-names.js';
+import { type LlmRuntime, type LlmUsage } from '@deepflywheel/llm';
 import {
   formatDraftRevision,
   type DraftRevisionInput,
 } from '../../src/modules/speech-runs/draft-engine.js';
 import { buildFullSystem } from '../../src/prompts-legacy/dictation/full.js';
-import { getFullRaceRuntime } from '../../src/integrations/llm/refine-provider.js';
+import { getFullRefineRuntimes } from '../../src/integrations/llm/refine-provider.js';
 import {
   isCompletePrice,
   modelPriceRepository,
@@ -133,8 +132,7 @@ async function main() {
     console.log(JSON.stringify({ dryRun: true, ...plan }, null, 2));
     return;
   }
-  const primary = getLlmFromEnv({ env: readServerEnvironment() });
-  const secondary = getFullRaceRuntime();
+  const [primary, secondary] = getFullRefineRuntimes();
   const runtimes =
     values.model === 'primary'
       ? [primary]

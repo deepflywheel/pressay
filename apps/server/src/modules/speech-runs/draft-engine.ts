@@ -40,6 +40,7 @@ import {
 } from './exact-text-patch.js';
 import {
   getRefineRuntime,
+  getNumberedRefineRuntimes,
   getBoundedRuntime,
   getFullRaceRuntime,
   getFullBailianRuntime,
@@ -52,6 +53,10 @@ const BOUNDED_PATCH_OUTPUT_TOKENS = 1_024;
 const PATCH_REPAIR_ATTEMPTS = 1;
 const DRAFT_REVISION_TIMEOUT_MS = 15_000;
 const SEGMENT_TIMEOUT_MS = 5_000;
+const FULL_RACE_PRIORITY_WAIT_MS = 1_500;
+const FIRST_RACE_WINNERS = ['primary', 'secondary', 'tertiary'] as const;
+const FIRST_RACE_METRIC_SIDES = ['primary', 'race', 'bailian'] as const;
+export type FullRaceWinner = (typeof FIRST_RACE_WINNERS)[number] | number;
 
 export type DraftRevisionTier = 'bounded' | 'full';
 
@@ -74,7 +79,7 @@ export interface DraftRevisionInput extends FullCheckpoint, DraftLanguageOptions
   /** Only fill in the missing usage of the losing competitor; independent of the actual call sequence. */
   readonly onModelUsageEstimate?: (model: string, usage: LlmUsage) => void;
   /** QA calculates the success rate of independent requests; the same model must also be able to distinguish between requests. */
-  readonly onFullRaceWinner?: (branch: 'primary' | 'secondary' | 'tertiary') => void;
+  readonly onFullRaceWinner?: (branch: FullRaceWinner) => void;
   readonly context?: DictationContext;
   readonly baseRevision: number;
   readonly newRaw: string;
@@ -132,12 +137,15 @@ export interface DraftRevisionResult {
  */
 export async function formatDraftRevision(
   input: DraftRevisionInput,
-  runtime: LlmRuntime | null = getRefineRuntime(),
+  runtime: LlmRuntime | readonly LlmRuntime[] | null = getNumberedRefineRuntimes() ??
+    getRefineRuntime(),
   boundedRuntime: LlmRuntime | null = getBoundedRuntime(),
   fullRaceRuntime: LlmRuntime | null = getFullRaceRuntime(),
   fullBailianRuntime: LlmRuntime | null = getFullBailianRuntime(),
 ): Promise<DraftRevisionResult> {
-  if (!runtime) throw new RefineNotConfiguredError();
+  const numbered = runtime && !('identity' in runtime) ? runtime : null;
+  const primary = runtime && 'identity' in runtime ? runtime : numbered?.[0];
+  if (!primary) throw new RefineNotConfiguredError();
   const system = input.system ?? buildFullSystem(promptContext(input));
   if (
     input.segmented?.tailStartedAt !== undefined &&
@@ -166,8 +174,10 @@ export async function formatDraftRevision(
     const attempt = await raceBoundedRevision(
       scoped,
       system,
-      boundedRuntime ?? runtime,
-      fullBailianRuntime,
+      boundedRuntime ?? primary,
+      numbered
+        ? (numbered.slice(1).find((model) => model.identity.provider === 'bailian') ?? null)
+        : fullBailianRuntime,
     );
     if (attempt.result) return attempt.result;
     escalation = { reason: attempt.escalationReason };
@@ -181,22 +191,24 @@ export async function formatDraftRevision(
     initialUsage: carriedUsage,
     initialAttempts: carriedAttempts,
   };
-  const branches = [
-    { runtime, winner: 'primary' as const, side: 'primary' as const },
-    ...(fullRaceRuntime
-      ? [{ runtime: fullRaceRuntime, winner: 'secondary' as const, side: 'race' as const }]
-      : []),
-    ...(fullBailianRuntime
-      ? [{ runtime: fullBailianRuntime, winner: 'tertiary' as const, side: 'bailian' as const }]
-      : []),
+  const branches = numbered ?? [
+    primary,
+    ...(fullRaceRuntime ? [fullRaceRuntime] : []),
+    ...(fullBailianRuntime ? [fullBailianRuntime] : []),
   ];
-  if (input.segmented && branches.length !== 3) throw new RefineNotConfiguredError();
   if (branches.length === 1 && original)
-    return executeDraftPatch(scoped, system, original, runtime, options);
+    return executeDraftPatch(scoped, system, original, primary, options);
   const controllers = branches.map(() => new AbortController());
   const branchCalls: DraftCallTiming[][] = branches.map(() => []);
   let winnerIndex: number | undefined;
-  const work = branches.map(({ runtime: model, side }, index) => {
+  const work = branches.map((model, index) => {
+    const side = numbered
+      ? (FIRST_RACE_METRIC_SIDES[index] ?? 'additional')
+      : index === 0
+        ? 'primary'
+        : index === 1 && fullRaceRuntime
+          ? 'race'
+          : 'bailian';
     let callStartMs: number | undefined;
     const branch = {
       ...scoped,
@@ -229,18 +241,20 @@ export async function formatDraftRevision(
     return pending;
   });
   try {
-    const winner = input.segmented
-      ? await selectPriorityResult(
-          work,
-          input.segmented.priorityExpired,
-          timeoutSignal,
-          input.signal,
-        )
+    const priorityExpired =
+      input.segmented?.priorityExpired ??
+      (numbered && branches.length > 1 ? AbortSignal.timeout(FULL_RACE_PRIORITY_WAIT_MS) : null);
+    const winner = priorityExpired
+      ? await selectPriorityResult(work, priorityExpired, timeoutSignal, input.signal)
       : await Promise.any(
           work.map((pending, index) => pending.then((result) => ({ result, index }))),
         );
     winnerIndex = winner.index;
-    input.onFullRaceWinner?.(branches[winner.index]!.winner);
+    input.onFullRaceWinner?.(
+      !numbered && winner.index === 1 && !fullRaceRuntime
+        ? 'tertiary'
+        : (FIRST_RACE_WINNERS[winner.index] ?? winner.index + 1),
+    );
     return winner.result;
   } catch (error) {
     signal.throwIfAborted();

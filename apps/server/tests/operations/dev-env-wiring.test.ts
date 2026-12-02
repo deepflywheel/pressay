@@ -14,11 +14,16 @@ const privateEnvironment = (root: string, stage: string) =>
   parseEnv(readFileSync(path.join(root, 'env', 'server', `${stage}.private.env`), 'utf8'));
 
 const officialModelKeys = [
-  'PRESSAY_LLM_MODEL',
-  'PRESSAY_LLM_REASONING_EFFORT',
-  'PRESSAY_LLM_FULL_RACE_MODEL',
-  'PRESSAY_LLM_FULL_RACE_BAILIAN_MODEL',
-  'PRESSAY_LLM_FULL_RACE_BAILIAN_BASE_URL',
+  'PRESSAY_LLM_1_PROVIDER',
+  'PRESSAY_LLM_1_MODEL',
+  'PRESSAY_LLM_1_REASONING_EFFORT',
+  'PRESSAY_LLM_2_PROVIDER',
+  'PRESSAY_LLM_2_MODEL',
+  'PRESSAY_LLM_2_REASONING_EFFORT',
+  'PRESSAY_LLM_3_PROVIDER',
+  'PRESSAY_LLM_3_MODEL',
+  'PRESSAY_LLM_3_BASE_URL',
+  'PRESSAY_LLM_3_API_KEY',
 ];
 const inheritedModelKeys = [
   'PRESSAY_LLM_BOUNDED_MODEL',
@@ -57,10 +62,9 @@ describe('Pressay Server environment wiring', () => {
         'NODE_ENV',
         'PRESSAY_AUTH_SESSION_SIGNING_KEY',
         'PRESSAY_SPEECH_SONIOX_API_KEY',
-        'PRESSAY_LLM_PROVIDER',
-        'PRESSAY_LLM_MODEL',
-        'PRESSAY_LLM_REGION',
-        'PRESSAY_LLM_API_KEY',
+        'PRESSAY_LLM_1_PROVIDER',
+        'PRESSAY_LLM_1_MODEL',
+        'PRESSAY_LLM_1_REGION',
         'PRESSAY_MAIL_FROM',
         'PRESSAY_MAIL_PROVIDER',
         'PRESSAY_MAIL_RESEND_API_KEY',
@@ -74,7 +78,12 @@ describe('Pressay Server environment wiring', () => {
   });
 
   it('documents the optional model configuration and omits retired keys from the guide', () => {
-    for (const key of [...officialModelKeys, ...inheritedModelKeys, 'PRESSAY_LLM_BASE_URL']) {
+    for (const key of [
+      'PRESSAY_LLM_1_PROVIDER',
+      'PRESSAY_LLM_1_MODEL',
+      'PRESSAY_LLM_1_REASONING_EFFORT',
+      ...inheritedModelKeys,
+    ]) {
       expect(guide).toContain(`\`${key}`);
     }
     for (const key of deprecatedKeys) expect(guide).not.toContain(key);
@@ -86,6 +95,11 @@ describe('Pressay Server environment wiring', () => {
       (stage) => {
         const keys = Object.keys(privateEnvironment(privateRoot, stage));
         expect(keys).toEqual(expect.arrayContaining(officialModelKeys));
+        if (stage === 'dev') {
+          expect(keys).toEqual(
+            expect.arrayContaining(['PRESSAY_LLM_1_REGION', 'PRESSAY_LLM_2_REGION']),
+          );
+        }
         for (const key of [...inheritedModelKeys, ...deprecatedKeys])
           expect(keys).not.toContain(key);
       },
@@ -108,16 +122,25 @@ describe('Pressay Server environment wiring', () => {
           (key) => !key.startsWith('sops_'),
         )
       : [];
-    expect(task?.passThroughEnv).toEqual(
-      expect.arrayContaining([
-        ...productionKeys,
-        ...optionalKeys,
-        ...privateKeys,
-        ...reviewKeys,
-        'PRESSAY_LLM_BASE_URL',
-      ]),
-    );
+    const patterns = task?.passThroughEnv ?? [];
+    const matches = (key: string, negative: boolean) =>
+      patterns.some(
+        (pattern) =>
+          pattern.startsWith('!') === negative &&
+          path.matchesGlob(key, negative ? pattern.slice(1) : pattern),
+      );
+    const forwarded = (key: string) => matches(key, false) && !matches(key, true);
+    for (const key of [
+      ...productionKeys,
+      ...optionalKeys,
+      ...privateKeys,
+      ...reviewKeys,
+      'PRESSAY_LLM_37_API_KEY',
+      'DF_LLM_137_MODEL',
+    ]) {
+      expect(forwarded(key), key).toBe(true);
+    }
     expect(task?.env).toBeUndefined();
-    for (const key of deprecatedKeys) expect(task?.passThroughEnv).not.toContain(key);
+    for (const key of deprecatedKeys) expect(forwarded(key), key).toBe(false);
   });
 });

@@ -15,6 +15,7 @@ import { boundedRaceBranches, raceRuntimes, type RaceBranch } from '../../integr
 import {
   completeRefinePrompt,
   getBoundedRuntime,
+  getNumberedRefineRuntimes,
   getRefineRuntime,
 } from '../../integrations/llm/refine-provider.js';
 
@@ -124,9 +125,10 @@ export async function extractLexemes(
 ): Promise<DictionaryCandidate[]> {
   // At the end, the entire box remains as written, indicating "no changes": no model adjustment.
   if (input.after.fullFieldContent.includes(input.insertedText)) return [];
-  // The word learning algorithm uses a finite context model and a hundred trials to compete, see the product behavior for details on judgment and dictionary integration.
-  const primary = configured ? null : (getBoundedRuntime() ?? getRefineRuntime());
-  const branches = configured ?? (primary ? boundedRaceBranches(primary) : []);
+  const numbered = configured ? null : getNumberedRefineRuntimes();
+  const primary = configured ? null : (numbered?.[0] ?? getBoundedRuntime() ?? getRefineRuntime());
+  const branches =
+    configured ?? (primary ? boundedRaceBranches(primary, numbered ? null : undefined) : []);
   if (branches.length === 0)
     throw new LexemeUnavailableError('当前 Realm 未配置文本模型（DF_LLM_*）');
 

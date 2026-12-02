@@ -26,9 +26,7 @@ import {
 } from './data-access/model-price.repository.js';
 import {
   getBoundedRuntime,
-  getFullRaceRuntime,
-  getFullBailianRuntime,
-  getRefineRuntime,
+  getFullRefineRuntimes,
   getRefineRuntimeIdentity,
 } from './integrations/llm/refine-provider.js';
 import { SUPPORTED_SPEECH_PROVIDERS } from './modules/speech/provider-directory.js';
@@ -79,12 +77,7 @@ export function billableModels(): { capability: PriceCapability; model: string }
   const models = new Map<string, { capability: PriceCapability; model: string }>();
   for (const provider of SUPPORTED_SPEECH_PROVIDERS)
     models.set(`asr:${provider.model}`, { capability: 'asr', model: provider.model });
-  for (const runtime of [
-    getRefineRuntime(),
-    getBoundedRuntime(),
-    getFullRaceRuntime(),
-    getFullBailianRuntime(),
-  ]) {
+  for (const runtime of [...getFullRefineRuntimes(), getBoundedRuntime()]) {
     if (runtime)
       models.set(`llm:${runtime.identity.model}`, {
         capability: 'llm',

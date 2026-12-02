@@ -2,7 +2,10 @@
 import assert from 'node:assert/strict';
 import { LlmError } from '@deepflywheel/llm';
 import { readServerEnvironment } from '../src/config/environment-names.js';
-import { getFullBailianRuntime } from '../src/integrations/llm/refine-provider.js';
+import {
+  getFullBailianRuntime,
+  getNumberedRefineRuntimes,
+} from '../src/integrations/llm/refine-provider.js';
 
 const args = process.argv.slice(2);
 const [stage, consent, model = 'qwen3.8-flash'] = args[0] === '--' ? args.slice(1) : args;
@@ -29,10 +32,19 @@ assert(
 
 const started = performance.now();
 try {
-  const runtime = getFullBailianRuntime({
-    ...readServerEnvironment(),
-    DF_LLM_FULL_RACE_BAILIAN_MODEL: model,
-  });
+  const env = readServerEnvironment();
+  const numberedProvider = Object.keys(env)
+    .filter((key) => /^DF_LLM_[1-9]\d*_PROVIDER$/u.test(key) && env[key] === 'bailian')
+    .sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
+  // Isolate the selected branch so the probe does not require other model credentials.
+  const prefix = numberedProvider?.slice(0, -'PROVIDER'.length);
+  const runtime = prefix
+    ? getNumberedRefineRuntimes({
+        ...Object.fromEntries(Object.entries(env).filter(([key]) => key.startsWith(prefix))),
+        NODE_ENV: env.NODE_ENV,
+        [`${prefix}MODEL`]: model,
+      })?.[0]
+    : getFullBailianRuntime({ ...env, DF_LLM_FULL_RACE_BAILIAN_MODEL: model });
   assert(runtime, '缺少百炼配置');
   const result = await runtime.generate({
     messages: [{ role: 'user', content: 'Return only OK.' }],
