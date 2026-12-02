@@ -26,7 +26,6 @@ Start with the [production template](../env/server/prod.env.example). Use the `P
 - Set `NODE_ENV=production`, `DATABASE_URL`, `PRESSAY_AUTH_SESSION_SIGNING_KEY` (at least 32 characters), and `PRESSAY_SPEECH_SONIOX_API_KEY`. For a remote PostgreSQL database, the connection string must specify `sslmode=verify-full` and `sslrootcert`.
 - Set `PRESSAY_LLM_PROVIDER` and `PRESSAY_LLM_MODEL`, plus one of the [text model provider configurations](#text-model-providers).
 - Set `PRESSAY_MAIL_PROVIDER` and `PRESSAY_MAIL_FROM`. Use a sender such as `Example <message@notify.example.org>`. For `resend`, supply `PRESSAY_MAIL_RESEND_API_KEY`. For `directmail`, supply `PRESSAY_MAIL_DIRECTMAIL_SMTP_HOST`, `PRESSAY_MAIL_DIRECTMAIL_SMTP_USER`, and `PRESSAY_MAIL_DIRECTMAIL_SMTP_PASSWORD`. Production DirectMail accepts `smtpdm.aliyun.com` or `smtpdm-ap-southeast-1.aliyun.com` and requires the SMTP user to match the sender mailbox.
-- Production startup outside staging requires `PRESSAY_STORE_REVIEW_IOS_EMAIL`, `PRESSAY_STORE_REVIEW_IOS_OTP`, `PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL`, and `PRESSAY_STORE_REVIEW_GOOGLE_PLAY_OTP`, including when store billing is disabled. Supply two distinct valid email addresses and two distinct six-digit codes.
 
 ### Text model providers
 
@@ -89,6 +88,17 @@ Store billing is disabled by default and is available in the global realm. Set `
 - Shared credentials use `PRESSAY_REVENUECAT_PROJECT_ID`, `PRESSAY_REVENUECAT_SECRET_KEY`, `PRESSAY_REVENUECAT_WEBHOOK_AUTHORIZATION`, and `PRESSAY_REVENUECAT_WEBHOOK_SIGNING_SECRET`.
 - Apple binds `PRESSAY_REVENUECAT_APPLE_APP_ID` with `PRESSAY_REVENUECAT_APPLE_PUBLIC_KEY`.
 - Google Play binds `PRESSAY_REVENUECAT_GOOGLE_APP_ID` with `PRESSAY_REVENUECAT_GOOGLE_PUBLIC_KEY`. `PRESSAY_STORE_BILLING_GOOGLE_PLAY_PACKAGE_NAME` defaults to `com.deepflywheel.pressay`; development can use `com.deepflywheel.pressay.dev`.
+
+## Store review accounts
+
+For ordinary self-hosting, omit all four review settings. This leaves review sign-in and its billing sandbox disabled while regular email sign-in remains available.
+
+To enable review identities in a production instance outside staging, set both pairs together:
+
+- iOS uses `PRESSAY_STORE_REVIEW_IOS_EMAIL` and `PRESSAY_STORE_REVIEW_IOS_OTP`.
+- Google Play uses `PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL` and `PRESSAY_STORE_REVIEW_GOOGLE_PLAY_OTP`.
+
+Supplying any one setting requires all four. Use distinct valid email addresses and distinct six-digit codes. Keep leading zeroes. Review sign-in uses the configured code without sending mail. Development and staging leave these identities disabled. The official release preflight requires both pairs.
 
 ## Release packaging and website
 

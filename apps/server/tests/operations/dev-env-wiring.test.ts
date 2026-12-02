@@ -30,6 +30,12 @@ const deprecatedKeys = [
   'PRESSAY_LLM_US_API_KEY',
   'PRESSAY_LLM_US_BASE_URL',
 ];
+const reviewKeys = [
+  'PRESSAY_STORE_REVIEW_IOS_EMAIL',
+  'PRESSAY_STORE_REVIEW_IOS_OTP',
+  'PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL',
+  'PRESSAY_STORE_REVIEW_GOOGLE_PLAY_OTP',
+];
 
 describe('Pressay Server environment wiring', () => {
   it('keeps local development to defaults and includes current production requirements', () => {
@@ -52,12 +58,10 @@ describe('Pressay Server environment wiring', () => {
         'PRESSAY_MAIL_DIRECTMAIL_SMTP_HOST',
         'PRESSAY_MAIL_DIRECTMAIL_SMTP_USER',
         'PRESSAY_MAIL_DIRECTMAIL_SMTP_PASSWORD',
-        'PRESSAY_STORE_REVIEW_IOS_EMAIL',
-        'PRESSAY_STORE_REVIEW_IOS_OTP',
-        'PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL',
-        'PRESSAY_STORE_REVIEW_GOOGLE_PLAY_OTP',
       ].sort(),
     );
+    const reviewSection = guide.split('## Store review accounts')[1]?.split('\n## ')[0] ?? '';
+    for (const key of reviewKeys) expect(reviewSection).toContain(`\`${key}\``);
   });
 
   it('documents the optional model configuration and omits retired keys from the guide', () => {
@@ -96,6 +100,7 @@ describe('Pressay Server environment wiring', () => {
         ...productionKeys,
         ...optionalKeys,
         ...privateKeys,
+        ...reviewKeys,
         'PRESSAY_LLM_BASE_URL',
       ]),
     );

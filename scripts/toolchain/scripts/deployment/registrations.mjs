@@ -47,6 +47,7 @@ export const registrations = {
     apps: {
       server: {
         requiredEnv: [
+          // Official releases require both review identities even though self-hosting can omit them.
           'PRESSAY_STORE_REVIEW_IOS_EMAIL',
           'PRESSAY_STORE_REVIEW_IOS_OTP',
           'PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL',

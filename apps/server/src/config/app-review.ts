@@ -10,6 +10,10 @@ export function loadReviewAccounts(input: NodeJS.ProcessEnv): ReadonlyMap<string
     (value) => value?.toLowerCase() === 'staging',
   );
   if (input.NODE_ENV !== 'production' || staging) return accounts;
+  if (
+    !reviewAccounts.some(([email, otp]) => input[email] !== undefined || input[otp] !== undefined)
+  )
+    return accounts;
 
   for (const [emailVariable, otpVariable] of reviewAccounts) {
     const email = input[emailVariable]?.trim().toLowerCase();

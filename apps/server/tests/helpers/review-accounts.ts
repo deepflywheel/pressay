@@ -9,9 +9,7 @@ export const reviewTestEmails = {
   PRESSAY_PLAY_REVIEW_EMAIL: 'play-review@example.test',
 };
 
-export const reviewProductionFixture = {
-  ...reviewTestCodes,
-  ...reviewTestEmails,
+export const productionWithoutReviewFixture = {
   NODE_ENV: 'production',
   DF_ENVIRONMENT: 'production',
   DATABASE_URL: 'postgres://fixture:fixture@127.0.0.1:5432/fixture',
@@ -23,4 +21,10 @@ export const reviewProductionFixture = {
   DF_LLM_MODEL: 'qwen-plus',
   DF_LLM_API_KEY: 'fixture',
   DF_SPEECH_SONIOX_API_KEY: 'fixture',
+} as const;
+
+export const reviewProductionFixture = {
+  ...productionWithoutReviewFixture,
+  ...reviewTestCodes,
+  ...reviewTestEmails,
 } as const;
