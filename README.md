@@ -74,11 +74,10 @@ Run `pnpm run db:stop` to stop the database container and keep its data.
 | Admin     | `pnpm run dev:admin`                                                                                                                                                             |
 | Mobile    | Follow the [iOS and Android setup](apps/mobile/README.md).                                                                                                                       |
 
-Development supports local sign-in. Configure your own speech and text
-providers for live voice requests, and your own accounts for OAuth and
-payments. See the [development environment template](env/server/dev.env.example)
-for configuration keys. Export the values you need before starting the server.
-For a local env file, include only the settings you use and launch it with
+Development supports local sign-in with the default configuration in the
+[development template](env/server/dev.env.example). See the
+[development configuration guide](docs/deployment.md#development-configuration)
+to enable live voice requests. Add the settings you use to `.env.local` and launch with
 `node --env-file=.env.local scripts/runtime/run-local.mjs --script dev:server`.
 
 Run `pnpm run build` for the workspace JavaScript build and desktop artifacts.
@@ -103,7 +102,7 @@ Formatters skip generated sources, dependency lockfiles, runtime prompt Markdown
 
 ## Self-hosting
 
-The [server environment template](env/server/dev.env.example) lists the local settings and integration entry points. Load the settings into the server process and use your own provider, OAuth and Stripe credentials. See [deployment](docs/deployment.md) for the server build and migration commands.
+Start with the [production environment template](env/server/prod.env.example) and follow the [deployment guide](docs/deployment.md) to build the server, migrate the database, and configure the providers you use. OAuth, billing, and other integrations are listed under [optional configuration](docs/deployment.md#optional-configuration).
 
 The existing store and desktop releases are built for the official service. Development clients have local backend options. Full production signing, store submissions, and third-party provider paths require separate validation.
 

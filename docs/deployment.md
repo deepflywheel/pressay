@@ -7,11 +7,90 @@ pnpm install --frozen-lockfile
 pnpm --filter '@pressay/server...' run build
 ```
 
-Use your own PostgreSQL database and supply environment variables (see the [production key template](../env/server/prod.env.example), omitting unused empty entries) to the server process. To run the migration, set `DATABASE_URL`, then run `pnpm --filter @pressay/server run migrate apply`. Set `NODE_ENV=production` and supply the required runtime configuration before running `pnpm --filter @pressay/server start`. Keep provider keys server-side. Remote production PostgreSQL requires certificate verification.
+Use your own PostgreSQL database and load the [production configuration](#production-configuration) into the server process. Run `pnpm --filter @pressay/server run migrate apply` to apply database migrations, then run `pnpm --filter @pressay/server start`. Keep provider keys server-side.
 
-Use the `PRESSAY_` names in the template for application settings. The server continues to accept previous names for existing deployments, and rejects conflicting values when both names for a setting are supplied. Keep the process and database settings `NODE_ENV`, `DATABASE_URL`, `HOST`, and `PORT` as written.
+## Development configuration
 
-Payment integration uses Stripe test or live credentials with a corresponding webhook secret. Browser OAuth uses provider client credentials and a callback URL registered with the corresponding account. Configure the supported providers before enabling live traffic.
+`pnpm run dev:server` sets `NODE_ENV=development` and starts local PostgreSQL. The [development template](../env/server/dev.env.example) can be loaded as-is for local sign-in and client connectivity. Development uses a local email sink until a delivery provider is configured. Set `DATABASE_URL` only if you want to connect to a different database.
+
+For live dictation, supply `PRESSAY_SPEECH_SONIOX_API_KEY` for realtime speech. For text processing, set `PRESSAY_LLM_PROVIDER` and `PRESSAY_LLM_MODEL` together with the [provider-specific settings](#text-model-providers). Add only the settings you use to an untracked `.env.local`, then start the server with:
+
+```sh
+node --env-file=.env.local scripts/runtime/run-local.mjs --script dev:server
+```
+
+## Production configuration
+
+Start with the [production template](../env/server/prod.env.example). Use the `PRESSAY_` names for application settings and omit unused assignments entirely. Some settings reject an empty string. The server accepts previous names for existing deployments and rejects conflicting values when both names for a setting are supplied.
+
+- Set `NODE_ENV=production`, `DATABASE_URL`, `PRESSAY_AUTH_SESSION_SIGNING_KEY` (at least 32 characters), and `PRESSAY_SPEECH_SONIOX_API_KEY`. For a remote PostgreSQL database, the connection string must specify `sslmode=verify-full` and `sslrootcert`.
+- Set `PRESSAY_LLM_PROVIDER` and `PRESSAY_LLM_MODEL`, plus one of the [text model provider configurations](#text-model-providers).
+- Set `PRESSAY_MAIL_PROVIDER` and `PRESSAY_MAIL_FROM`. Use a sender such as `Example <message@notify.example.org>`. For `resend`, supply `PRESSAY_MAIL_RESEND_API_KEY`. For `directmail`, supply `PRESSAY_MAIL_DIRECTMAIL_SMTP_HOST`, `PRESSAY_MAIL_DIRECTMAIL_SMTP_USER`, and `PRESSAY_MAIL_DIRECTMAIL_SMTP_PASSWORD`. Production DirectMail accepts `smtpdm.aliyun.com` or `smtpdm-ap-southeast-1.aliyun.com` and requires the SMTP user to match the sender mailbox.
+- Production startup outside staging requires `PRESSAY_STORE_REVIEW_IOS_EMAIL`, `PRESSAY_STORE_REVIEW_IOS_OTP`, `PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL`, and `PRESSAY_STORE_REVIEW_GOOGLE_PLAY_OTP`, including when store billing is disabled. Supply two distinct valid email addresses and two distinct six-digit codes.
+
+### Text model providers
+
+| Provider value | Required settings                                                                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bedrock`      | Set `PRESSAY_LLM_REGION` to a supported US AWS region and make AWS credentials available to the server through the AWS credential chain. Use a model supported by the Pressay build. |
+| `bailian`      | Set `PRESSAY_LLM_API_KEY` and explicitly set `PRESSAY_LLM_BASE_URL` to the endpoint accepted for the current runtime mode. The key must have access to that workspace.               |
+
+#### Bailian Base URL restriction
+
+The Pressay text runtime compares the full Base URL against a single configured workspace per runtime mode. It expects `https://<workspace-id>.us-east-1.maas.aliyuncs.com/compatible-mode/v1`, using the workspace ID selected in the [runtime source](../apps/server/src/integrations/llm/refine-provider.ts). Production mode selects the production workspace. Other modes select the development workspace. The runtime rejects missing URLs, another workspace ID, alternate endpoints, and changes to the expected path. A key for an arbitrary self-hosted Bailian workspace is therefore insufficient. Use Bedrock if you lack access to the accepted Bailian workspace. Startup schema validation alone does not verify that the text runtime will accept a Bailian endpoint.
+
+## Optional configuration
+
+Add settings here only when overriding a default or enabling the corresponding feature.
+
+### Server and deployment defaults
+
+| Setting                                | When to configure                                                                                                                                              |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HOST`, `PORT`                         | Override the default bind address `127.0.0.1` or port `10040`, for example inside a container.                                                                 |
+| `PRESSAY_CORS_ALLOWED_ORIGINS`         | Supply a comma-separated allowlist for browser deployments that use different origins. The defaults are `http://127.0.0.1:10041` and `http://127.0.0.1:10042`. |
+| `PRESSAY_REALM`                        | Defaults to `global`. Set `cn` for a China-realm deployment.                                                                                                   |
+| `PRESSAY_AUTH_ADMIN_EMAIL_ALLOWLIST`   | Supply a comma-separated list of administrator emails. An empty allowlist denies Admin access.                                                                 |
+| `PRESSAY_FREE_WEEKLY_WORD_LIMIT`       | Override the default weekly Free limit of 50,000 words. The value must be a positive integer.                                                                  |
+| `PRESSAY_CLOUDFRONT_ORIGIN_VERIFY_KEY` | Set only for a deployment that sends a matching `X-DF-Origin-Verify` header from CloudFront to the API.                                                        |
+
+### Browser sign-in
+
+Omit both OAuth groups to use email sign-in alone. For an enabled integration, register its callback with the provider and supply every setting in that group.
+
+- Google uses `PRESSAY_AUTH_GOOGLE_CLIENT_ID`, `PRESSAY_AUTH_GOOGLE_CLIENT_SECRET`, and `PRESSAY_AUTH_GOOGLE_REDIRECT_URI`. The callback path is `/api/v1/auth/oauth/google/callback`. Production requires the origin `https://api.pressay.ai`; development uses HTTP on `127.0.0.1`.
+- Apple uses `PRESSAY_AUTH_APPLE_CLIENT_ID`, `PRESSAY_AUTH_APPLE_TEAM_ID`, `PRESSAY_AUTH_APPLE_KEY_ID`, `PRESSAY_AUTH_APPLE_PRIVATE_KEY`, and `PRESSAY_AUTH_APPLE_REDIRECT_URI`. The callback path is `/api/v1/auth/oauth/apple/callback`, with an HTTPS origin. Production requires the origin `https://api.pressay.ai`.
+
+### Text model profiles
+
+- `PRESSAY_LLM_REASONING_EFFORT` sets a Bedrock reasoning override where the model supports it. Omit it for Bailian.
+- `PRESSAY_LLM_BOUNDED_MODEL` and `PRESSAY_LLM_BOUNDED_REASONING_EFFORT` override the short-context model and reasoning. Unspecified overrides inherit the primary settings.
+- `PRESSAY_LLM_FULL_RACE_MODEL` enables a second full-context branch. `PRESSAY_LLM_FULL_RACE_REASONING_EFFORT` optionally overrides its reasoning setting.
+- `PRESSAY_LLM_FULL_RACE_BAILIAN_MODEL` enables the third full-context branch. When enabled, set `PRESSAY_LLM_FULL_RACE_BAILIAN_PROVIDER=bailian` and set `PRESSAY_LLM_FULL_RACE_BAILIAN_BASE_URL` explicitly. This URL follows the same [workspace restriction](#bailian-base-url-restriction) as the primary provider. If no branch-specific key is supplied, the branch uses `PRESSAY_LLM_API_KEY`.
+
+### File speech recovery
+
+File speech is disabled by default. To enable it in the global realm, set `PRESSAY_SPEECH_FILE_ENABLED=true`, `PRESSAY_SPEECH_FILE_PROVIDER=elevenlabs`, and an independent ElevenLabs `PRESSAY_SPEECH_FILE_API_KEY`. The current file model and region default to `scribe_v2` and `us`.
+
+### Mail delivery options
+
+`PRESSAY_MAIL_DIRECTMAIL_SMTP_PORT` defaults to `465`. To use DirectMail as a fallback for a Resend primary, supply the DirectMail settings and set `PRESSAY_MAIL_FALLBACK_PROVIDER=directmail`.
+
+### Stripe billing
+
+Stripe billing is disabled by default and is available in the global realm. To enable it, set `PRESSAY_BILLING_ENABLED=true` and `PRESSAY_BETA_PRO_ENABLED=false`. Supply `PRESSAY_STRIPE_ACCOUNT_ID`, `PRESSAY_STRIPE_SECRET_KEY`, `PRESSAY_STRIPE_WEBHOOK_SECRET`, `PRESSAY_STRIPE_PAYMENT_METHOD_CONFIGURATION_ID`, and `PRESSAY_STRIPE_PORTAL_CONFIGURATION_ID`.
+
+`PRESSAY_STRIPE_ENVIRONMENT` defaults to `live` in production and `sandbox` otherwise. When configuring Stripe in staging, set `sandbox` explicitly. Use matching account credentials and webhook secrets. Automatic tax is optional through `PRESSAY_STRIPE_AUTOMATIC_TAX_ENABLED`. To enable recurring Alipay, set `PRESSAY_STRIPE_ALIPAY_RECURRING_ENABLED=true` and supply a separate `PRESSAY_STRIPE_MONTHLY_PAYMENT_METHOD_CONFIGURATION_ID`.
+
+### Store billing
+
+Store billing is disabled by default and is available in the global realm. Set `PRESSAY_STORE_BILLING_APPLE_ENABLED=true` or `PRESSAY_STORE_BILLING_GOOGLE_PLAY_ENABLED=true` for the desired store, and set `PRESSAY_BETA_PRO_ENABLED=false`.
+
+- Shared credentials use `PRESSAY_REVENUECAT_PROJECT_ID`, `PRESSAY_REVENUECAT_SECRET_KEY`, `PRESSAY_REVENUECAT_WEBHOOK_AUTHORIZATION`, and `PRESSAY_REVENUECAT_WEBHOOK_SIGNING_SECRET`.
+- Apple binds `PRESSAY_REVENUECAT_APPLE_APP_ID` with `PRESSAY_REVENUECAT_APPLE_PUBLIC_KEY`.
+- Google Play binds `PRESSAY_REVENUECAT_GOOGLE_APP_ID` with `PRESSAY_REVENUECAT_GOOGLE_PUBLIC_KEY`. `PRESSAY_STORE_BILLING_GOOGLE_PLAY_PACKAGE_NAME` defaults to `com.deepflywheel.pressay`; development can use `com.deepflywheel.pressay.dev`.
+
+## Release packaging and website
 
 The product can also assemble a release package independently of the deployment target. The ECS deployment entry point accepts a target JSON file through `DF_PRESSAY_DEPLOYMENT_TARGET` with a `dockerfile` path relative to that JSON file, or an absolute path. The release transaction accepts an absolute site deployment module path through `DF_PRESSAY_SITE_DEPLOYMENT`. Set `releaseStore.bucket`, `releaseStore.siteBucket`, and `releaseStore.lockBucket` in the target configuration before publishing artifacts. Authorized cloud credentials are required for production deployment.
 
