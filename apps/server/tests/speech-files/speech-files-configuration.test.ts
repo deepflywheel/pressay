@@ -3,21 +3,30 @@ import { getFileSpeechRuntime } from '../../src/modules/speech-files/configurati
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
-it('accepts canonical file speech settings with the default model and region', () => {
-  vi.stubEnv('PRESSAY_SPEECH_FILE_PROVIDER', 'elevenlabs');
+it('[speech.files-fixed-binding] issues the fixed ElevenLabs grant with only a dedicated key', async () => {
   vi.stubEnv('PRESSAY_SPEECH_FILE_API_KEY', 'fixture');
-  expect(getFileSpeechRuntime()).toMatchObject({
+  const fetch = vi.fn().mockResolvedValue(
+    new Response(JSON.stringify({ token: 'batch-fixture' }), {
+      headers: { 'content-type': 'application/json' },
+    }),
+  );
+  vi.stubGlobal('fetch', fetch);
+
+  const runtime = getFileSpeechRuntime();
+  await expect(runtime.issueGrant()).resolves.toMatchObject({
     provider: 'elevenlabs',
     model: 'scribe_v2',
     region: 'us',
   });
+  expect(fetch).toHaveBeenCalledWith(
+    'https://api.elevenlabs.io/v1/single-use-token/batch_scribe',
+    expect.objectContaining({ method: 'POST', headers: { 'xi-api-key': 'fixture' } }),
+  );
 });
 
 it('Pressay 只接受独立 ElevenLabs 文件配置，不借用文本凭据', () => {
-  vi.stubEnv('DF_SPEECH_FILE_PROVIDER', 'elevenlabs');
-  vi.stubEnv('DF_SPEECH_FILE_MODEL', 'scribe_v2');
-  vi.stubEnv('DF_SPEECH_FILE_REGION', 'us');
   vi.stubEnv('DF_SPEECH_FILE_API_KEY', undefined);
   vi.stubEnv('DF_LLM_API_KEY', 'text-only');
 
@@ -30,11 +39,16 @@ it('Pressay 只接受独立 ElevenLabs 文件配置，不借用文本凭据', ()
     region: 'us',
   });
 });
-it('包仍支持百炼，但 Pressay 不接受百炼文件绑定', () => {
+it('ignores retired provider, model, and region settings', () => {
+  vi.stubEnv('PRESSAY_SPEECH_FILE_PROVIDER', 'elevenlabs');
   vi.stubEnv('DF_SPEECH_FILE_PROVIDER', 'bailian');
-  vi.stubEnv('DF_SPEECH_FILE_MODEL', 'qwen-audio-3.0-asr-flash');
-  vi.stubEnv('DF_SPEECH_FILE_REGION', 'cn');
-  vi.stubEnv('DF_SPEECH_FILE_API_KEY', 'bailian-only');
+  vi.stubEnv('PRESSAY_SPEECH_FILE_MODEL', 'qwen-audio-3.0-asr-flash');
+  vi.stubEnv('PRESSAY_SPEECH_FILE_REGION', 'cn');
+  vi.stubEnv('DF_SPEECH_FILE_API_KEY', 'file-only');
 
-  expect(() => getFileSpeechRuntime()).toThrow('Pressay 文件识别仅支持');
+  expect(getFileSpeechRuntime()).toMatchObject({
+    provider: 'elevenlabs',
+    model: 'scribe_v2',
+    region: 'us',
+  });
 });

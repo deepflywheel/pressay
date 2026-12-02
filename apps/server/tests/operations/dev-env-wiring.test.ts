@@ -21,7 +21,6 @@ const modelKeys = [
   'PRESSAY_LLM_FULL_RACE_MODEL',
   'PRESSAY_LLM_FULL_RACE_REASONING_EFFORT',
   'PRESSAY_LLM_FULL_RACE_BAILIAN_MODEL',
-  'PRESSAY_LLM_FULL_RACE_BAILIAN_PROVIDER',
   'PRESSAY_LLM_FULL_RACE_BAILIAN_BASE_URL',
 ];
 const deprecatedKeys = [
@@ -29,6 +28,14 @@ const deprecatedKeys = [
   'DF_LLM_US_BASE_URL',
   'PRESSAY_LLM_US_API_KEY',
   'PRESSAY_LLM_US_BASE_URL',
+  'PRESSAY_LLM_FULL_RACE_BAILIAN_PROVIDER',
+  'DF_LLM_FULL_RACE_BAILIAN_PROVIDER',
+  'PRESSAY_SPEECH_FILE_PROVIDER',
+  'DF_SPEECH_FILE_PROVIDER',
+  'PRESSAY_SPEECH_FILE_MODEL',
+  'DF_SPEECH_FILE_MODEL',
+  'PRESSAY_SPEECH_FILE_REGION',
+  'DF_SPEECH_FILE_REGION',
 ];
 const reviewKeys = [
   'PRESSAY_STORE_REVIEW_IOS_EMAIL',
@@ -88,7 +95,8 @@ describe('Pressay Server environment wiring', () => {
     const productionKeys = Object.keys(publicEnvironment('prod'));
     const optionalSection = guide.split('## Optional configuration')[1]?.split('\n## ')[0] ?? '';
     const optionalKeys = new Set(optionalSection.match(/\b(?:PRESSAY_[A-Z0-9_]+|HOST|PORT)\b/gu));
-    expect([...optionalKeys].filter((key) => !productionKeys.includes(key))).toHaveLength(50);
+    expect(optionalKeys.has('PRESSAY_LLM_FULL_RACE_BAILIAN_API_KEY')).toBe(true);
+    expect(optionalKeys.has('PRESSAY_SPEECH_FILE_API_KEY')).toBe(true);
 
     const privateKeys = privateRoot
       ? Object.keys(privateEnvironment(privateRoot, 'dev')).filter(
@@ -105,5 +113,6 @@ describe('Pressay Server environment wiring', () => {
       ]),
     );
     expect(task?.env).toBeUndefined();
+    for (const key of deprecatedKeys) expect(task?.passThroughEnv).not.toContain(key);
   });
 });

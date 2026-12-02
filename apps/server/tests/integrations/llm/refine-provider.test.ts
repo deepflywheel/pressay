@@ -125,7 +125,6 @@ describe('文本改写供应商', () => {
       getFullRaceRuntime({ ...BAILIAN_ENV, DF_LLM_FULL_RACE_MODEL: 'qwen3.8-flash' }),
       getFullBailianRuntime({
         ...BAILIAN_ENV,
-        DF_LLM_FULL_RACE_BAILIAN_PROVIDER: 'bailian',
         DF_LLM_FULL_RACE_BAILIAN_MODEL: 'qwen3.8-flash',
         DF_LLM_FULL_RACE_BAILIAN_BASE_URL: BAILIAN_ENV.DF_LLM_BASE_URL,
       }),
@@ -352,16 +351,13 @@ describe('百炼第三路配置隔离', () => {
     PRESSAY_LLM_FALLBACK_REGION: 'us-east-1',
     DF_LLM_INFERENCE_PROFILE_ARN: 'bedrock-only',
     DF_LLM_API_KEY: 'third-key',
-    DF_LLM_FULL_RACE_BAILIAN_PROVIDER: 'bailian',
     DF_LLM_FULL_RACE_BAILIAN_MODEL: 'qwen3.8-flash',
     DF_LLM_FULL_RACE_BAILIAN_BASE_URL:
       'https://ws-8l2l258lf5qrkzwt.us-east-1.maas.aliyuncs.com/compatible-mode/v1',
   };
   it('未配置不启用，显式配置错误不得静默关闭', () => {
     expect(getFullBailianRuntime(BEDROCK_ENV)).toBeNull();
-    expect(() =>
-      getFullBailianRuntime({ ...env, DF_LLM_FULL_RACE_BAILIAN_PROVIDER: 'bedrock' }),
-    ).toThrow();
+    expect(getFullBailianRuntime(env)?.identity.provider).toBe('bailian');
     expect(() =>
       getFullBailianRuntime({ ...env, DF_LLM_FULL_RACE_BAILIAN_BASE_URL: '' }),
     ).toThrow();
@@ -378,6 +374,14 @@ describe('百炼第三路配置隔离', () => {
         DF_LLM_FULL_RACE_BAILIAN_BASE_URL: 'https://dashscope-intl.aliyuncs.com/v1',
       }),
     ).toThrow(LlmRegionViolationError);
+  });
+  it('keeps the fixed Bailian provider even when retired settings disagree', () => {
+    const runtime = getFullBailianRuntime({
+      ...env,
+      PRESSAY_LLM_FULL_RACE_BAILIAN_PROVIDER: 'bailian',
+      DF_LLM_FULL_RACE_BAILIAN_PROVIDER: 'bedrock',
+    });
+    expect(runtime?.identity).toMatchObject({ provider: 'bailian', model: 'qwen3.8-flash' });
   });
   it.each([
     ['development', 'ws-8l2l258lf5qrkzwt'],

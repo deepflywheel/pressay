@@ -65,11 +65,11 @@ Omit both OAuth groups to use email sign-in alone. For an enabled integration, r
 - `PRESSAY_LLM_REASONING_EFFORT` sets a Bedrock reasoning override where the model supports it. Omit it for Bailian.
 - `PRESSAY_LLM_BOUNDED_MODEL` and `PRESSAY_LLM_BOUNDED_REASONING_EFFORT` override the short-context model and reasoning. Unspecified overrides inherit the primary settings.
 - `PRESSAY_LLM_FULL_RACE_MODEL` enables a second full-context branch. `PRESSAY_LLM_FULL_RACE_REASONING_EFFORT` optionally overrides its reasoning setting.
-- `PRESSAY_LLM_FULL_RACE_BAILIAN_MODEL` enables the third full-context branch. When enabled, set `PRESSAY_LLM_FULL_RACE_BAILIAN_PROVIDER=bailian` and set `PRESSAY_LLM_FULL_RACE_BAILIAN_BASE_URL` explicitly. This URL follows the same [workspace restriction](#bailian-base-url-restriction) as the primary provider. If no branch-specific key is supplied, the branch uses `PRESSAY_LLM_API_KEY`.
+- `PRESSAY_LLM_FULL_RACE_BAILIAN_MODEL` enables the third full-context branch, which always uses Bailian. When enabled, set `PRESSAY_LLM_FULL_RACE_BAILIAN_BASE_URL` explicitly. This URL follows the same [workspace restriction](#bailian-base-url-restriction) as the primary provider. Set `PRESSAY_LLM_FULL_RACE_BAILIAN_API_KEY` to use a dedicated key, or omit it to use `PRESSAY_LLM_API_KEY`.
 
 ### File speech recovery
 
-File speech is disabled by default. To enable it in the global realm, set `PRESSAY_SPEECH_FILE_ENABLED=true`, `PRESSAY_SPEECH_FILE_PROVIDER=elevenlabs`, and an independent ElevenLabs `PRESSAY_SPEECH_FILE_API_KEY`. The current file model and region default to `scribe_v2` and `us`.
+File speech is disabled by default. To enable it in the global realm, set `PRESSAY_SPEECH_FILE_ENABLED=true` and supply an independent ElevenLabs `PRESSAY_SPEECH_FILE_API_KEY`. Pressay fixes the provider, model, and region to ElevenLabs, `scribe_v2`, and `us`.
 
 ### Mail delivery options
 

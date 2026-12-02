@@ -17,6 +17,12 @@ const legacyNames: Readonly<Record<string, string>> = {
 const providerNamespace =
   /^(?:LLM_|MAIL_|FEEDBACK_|VENDOR_WATCH_|SPEECH_(?:FILE_|SONIOX_|BAILIAN_|TIMEOUT_))/u;
 const oauthNamespace = /^(?:APPLE|GOOGLE)_/u;
+const fixedBindingKeys = new Set([
+  'DF_LLM_FULL_RACE_BAILIAN_PROVIDER',
+  'DF_SPEECH_FILE_PROVIDER',
+  'DF_SPEECH_FILE_MODEL',
+  'DF_SPEECH_FILE_REGION',
+]);
 
 export function legacyServerEnvironmentName(name: string): string | undefined {
   if (Object.hasOwn(legacyNames, name)) return legacyNames[name];
@@ -44,9 +50,12 @@ export function canonicalServerEnvironmentName(name: string): string | undefined
 export function readServerEnvironment(input: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const environment = { ...input };
   for (const [name, value] of Object.entries(input)) {
-    if (value === undefined) continue;
     const legacy = legacyServerEnvironmentName(name);
-    if (!legacy) continue;
+    if (fixedBindingKeys.has(legacy ?? name)) {
+      delete environment[name];
+      continue;
+    }
+    if (value === undefined || !legacy) continue;
     if (input[legacy] !== undefined && input[legacy] !== value) {
       throw new Error(`Conflicting environment variables: ${name} and ${legacy}`);
     }

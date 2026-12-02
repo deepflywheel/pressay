@@ -173,18 +173,16 @@ export function getFullBailianRuntime(source: EnvSource = process.env): LlmRunti
   const prefix = 'DF_LLM_FULL_RACE_BAILIAN_';
   const model = env[`${prefix}MODEL`]?.trim();
   if (!model) return null;
-  if (env[`${prefix}PROVIDER`]?.trim() !== 'bailian' || !env[`${prefix}BASE_URL`]?.trim()) {
-    throw new LlmError(
-      'invalid_config',
-      '百炼第三路必须显式配置 PROVIDER=bailian 与美国 BASE_URL',
-      false,
-    );
-  }
-  const scoped: EnvSource = { NODE_ENV: env['NODE_ENV'] };
-  for (const key of ['PROVIDER', 'MODEL', 'BASE_URL', 'API_KEY', 'TIMEOUT_MS']) {
-    scoped[`${prefix}${key}`] =
-      key === 'BASE_URL' ? env[`${prefix}${key}`] : readLlmEnv(env, key, 'full_race_bailian');
-  }
+  const baseUrl = env[`${prefix}BASE_URL`]?.trim();
+  if (!baseUrl) throw new LlmError('invalid_config', '百炼第三路必须显式配置美国 BASE_URL', false);
+  const scoped: EnvSource = {
+    NODE_ENV: env['NODE_ENV'],
+    [`${prefix}PROVIDER`]: 'bailian',
+    [`${prefix}MODEL`]: model,
+    [`${prefix}BASE_URL`]: baseUrl,
+    [`${prefix}API_KEY`]: readLlmEnv(env, 'API_KEY', 'full_race_bailian'),
+    [`${prefix}TIMEOUT_MS`]: readLlmEnv(env, 'TIMEOUT_MS', 'full_race_bailian'),
+  };
   assertNormalizedLlmRegion(scoped, 'full_race_bailian');
   return bindUsCapabilities(getLlmFromEnv({ env: scoped, profile: 'full_race_bailian' }));
 }
