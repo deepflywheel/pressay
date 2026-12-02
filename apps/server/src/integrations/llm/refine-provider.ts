@@ -10,6 +10,7 @@ import {
   type LlmUsage,
 } from '@deepflywheel/llm';
 
+import { readServerEnvironment } from '../../config/environment-names.js';
 import { applyRegionFallback } from './region-fallback.js';
 
 export interface RefineRuntimeIdentity {
@@ -48,7 +49,11 @@ function readLlmEnv(env: EnvSource, key: string, profile?: string): string | und
 }
 
 /** Bailian must explicitly specify the US location, preventing the Beijing default address from falling into shared packages. */
-export function assertLlmRegion(env: EnvSource = process.env, profile?: string): void {
+export function assertLlmRegion(source: EnvSource = process.env, profile?: string): void {
+  assertNormalizedLlmRegion(readServerEnvironment(source), profile);
+}
+
+function assertNormalizedLlmRegion(env: EnvSource, profile?: string): void {
   const provider = readLlmEnv(env, 'PROVIDER', profile)?.toLowerCase();
   if (provider === 'bailian') {
     const baseUrl = readLlmEnv(env, 'BASE_URL', profile);
@@ -120,8 +125,9 @@ function bindUsCapabilities(runtime: LlmRuntime): LlmRuntime {
 }
 
 /** Returns null when not configured (normal state for dev, reverts to original transcription at higher levels); other configuration errors are thrown as they are. */
-export function getRefineRuntime(env: EnvSource = process.env): LlmRuntime | null {
-  assertLlmRegion(env);
+export function getRefineRuntime(source: EnvSource = process.env): LlmRuntime | null {
+  const env = readServerEnvironment(source);
+  assertNormalizedLlmRegion(env);
   try {
     return applyRegionFallback(bindUsCapabilities(getLlmFromEnv({ env })), env);
   } catch (error) {
@@ -134,8 +140,9 @@ export function getRefineRuntime(env: EnvSource = process.env): LlmRuntime | nul
  * Limited Context Rotation (Sentence-Level) Model: `DF_LLM_BOUNDED_*` covers small models specified by blocks;
  * Uncovered keys fall back to the default block, so when not configured separately, the limited context round is the same model as the full context round.
  */
-export function getBoundedRuntime(env: EnvSource = process.env): LlmRuntime | null {
-  assertLlmRegion(env, 'bounded');
+export function getBoundedRuntime(source: EnvSource = process.env): LlmRuntime | null {
+  const env = readServerEnvironment(source);
+  assertNormalizedLlmRegion(env, 'bounded');
   try {
     return applyRegionFallback(
       bindUsCapabilities(getLlmFromEnv({ env, profile: 'bounded' })),
@@ -149,9 +156,10 @@ export function getBoundedRuntime(env: EnvSource = process.env): LlmRuntime | nu
 }
 
 /** Explicit configuration is required to enable the second full branch, to avoid repeated calls of the same model due to profile fallback. */
-export function getFullRaceRuntime(env: EnvSource = process.env): LlmRuntime | null {
+export function getFullRaceRuntime(source: EnvSource = process.env): LlmRuntime | null {
+  const env = readServerEnvironment(source);
   if (!env['DF_LLM_FULL_RACE_MODEL']?.trim()) return null;
-  assertLlmRegion(env, 'full_race');
+  assertNormalizedLlmRegion(env, 'full_race');
   return applyRegionFallback(
     bindUsCapabilities(getLlmFromEnv({ env, profile: 'full_race' })),
     env,
@@ -160,23 +168,22 @@ export function getFullRaceRuntime(env: EnvSource = process.env): LlmRuntime | n
 }
 
 /** The third path only projects the Bailin field, does not inherit the Bedrock inference parameters or regional retries. */
-export function getFullBailianRuntime(env: EnvSource = process.env): LlmRuntime | null {
+export function getFullBailianRuntime(source: EnvSource = process.env): LlmRuntime | null {
+  const env = readServerEnvironment(source);
   const prefix = 'DF_LLM_FULL_RACE_BAILIAN_';
   const model = env[`${prefix}MODEL`]?.trim();
   if (!model) return null;
-  if (env[`${prefix}PROVIDER`]?.trim() !== 'bailian' || !env[`${prefix}BASE_URL`]?.trim()) {
-    throw new LlmError(
-      'invalid_config',
-      '百炼第三路必须显式配置 PROVIDER=bailian 与美国 BASE_URL',
-      false,
-    );
-  }
-  const scoped: EnvSource = { NODE_ENV: env['NODE_ENV'] };
-  for (const key of ['PROVIDER', 'MODEL', 'BASE_URL', 'API_KEY', 'TIMEOUT_MS']) {
-    scoped[`${prefix}${key}`] =
-      key === 'BASE_URL' ? env[`${prefix}${key}`] : readLlmEnv(env, key, 'full_race_bailian');
-  }
-  assertLlmRegion(scoped, 'full_race_bailian');
+  const baseUrl = env[`${prefix}BASE_URL`]?.trim();
+  if (!baseUrl) throw new LlmError('invalid_config', '百炼第三路必须显式配置美国 BASE_URL', false);
+  const scoped: EnvSource = {
+    NODE_ENV: env['NODE_ENV'],
+    [`${prefix}PROVIDER`]: 'bailian',
+    [`${prefix}MODEL`]: model,
+    [`${prefix}BASE_URL`]: baseUrl,
+    [`${prefix}API_KEY`]: readLlmEnv(env, 'API_KEY', 'full_race_bailian'),
+    [`${prefix}TIMEOUT_MS`]: readLlmEnv(env, 'TIMEOUT_MS', 'full_race_bailian'),
+  };
+  assertNormalizedLlmRegion(scoped, 'full_race_bailian');
   return bindUsCapabilities(getLlmFromEnv({ env: scoped, profile: 'full_race_bailian' }));
 }
 

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { loadServerEnv } from '../../src/config/env.js';
+import { getRefineRuntime } from '../../src/integrations/llm/refine-provider.js';
 
 // Production test cases require a real, creatable file path, which is nailed by the persistent idempotent library in the mail package.
 const MAIL_IDEMPOTENCY_FILE = join(tmpdir(), 'pressay-env-test-mail-idempotency.sqlite');
@@ -27,6 +28,37 @@ const PRODUCTION_LLM_ENV = {
 };
 
 describe('服务端法域配置', () => {
+  it('loads canonical settings in production and keeps provider bindings usable', () => {
+    const source = {
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://127.0.0.1/pressay',
+      PRESSAY_AUTH_SESSION_SIGNING_KEY: 'x'.repeat(32),
+      PRESSAY_AUTH_ADMIN_EMAIL_ALLOWLIST: 'admin@example.test',
+      PRESSAY_CORS_ALLOWED_ORIGINS: 'https://example.test',
+      PRESSAY_REALM: 'global',
+      PRESSAY_SPEECH_SONIOX_API_KEY: 'speech-fixture',
+      PRESSAY_LLM_PROVIDER: 'bedrock',
+      PRESSAY_LLM_MODEL: 'us.amazon.nova-2-lite-v1:0',
+      PRESSAY_LLM_REGION: 'us-west-2',
+      PRESSAY_MAIL_PROVIDER: 'resend',
+      PRESSAY_MAIL_FROM: 'Example <message@notify.example.test>',
+      PRESSAY_MAIL_RESEND_API_KEY: 'mail-fixture',
+      PRESSAY_STORE_REVIEW_IOS_EMAIL: 'ios@example.test',
+      PRESSAY_STORE_REVIEW_IOS_OTP: '123456',
+      PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL: 'play@example.test',
+      PRESSAY_STORE_REVIEW_GOOGLE_PLAY_OTP: '654321',
+    };
+    const config = loadServerEnv({ ...source, DF_LLM_REGION: source.PRESSAY_LLM_REGION });
+    expect(config.authSecret).toBe(source.PRESSAY_AUTH_SESSION_SIGNING_KEY);
+    expect(config.adminEmails.has('admin@example.test')).toBe(true);
+    expect(config.corsAllowedOrigins).toEqual(['https://example.test']);
+    expect(config.reviewAccounts.size).toBe(2);
+    expect(getRefineRuntime(source)?.identity.model).toBe(source.PRESSAY_LLM_MODEL);
+    expect(() => loadServerEnv({ ...source, DF_LLM_REGION: 'us-east-1' })).toThrow(
+      /PRESSAY_LLM_REGION and DF_LLM_REGION/,
+    );
+  });
+
   it('开发数据库跟随 worktree 端口，显式连接串优先且不改变测试库', () => {
     const local = { NODE_ENV: 'development', PRESSAY_DB_PORT: '31247' };
 

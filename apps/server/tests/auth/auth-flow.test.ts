@@ -22,7 +22,11 @@ import {
 import { resetServerEnvForTests } from '../../src/config/env.js';
 import { sessionRepository } from '../../src/data-access/session.repository.js';
 import { userRepository } from '../../src/data-access/user.repository.js';
-import { reviewProductionFixture } from '../helpers/review-accounts.js';
+import {
+  reviewProductionFixture,
+  reviewTestCodes,
+  reviewTestEmails,
+} from '../helpers/review-accounts.js';
 import { authService, createAuthService } from '../../src/modules/auth/service.js';
 import { UserVisibleOutboundDeliveryError } from '../../src/platform/user-visible-outbound.js';
 import { issueDeliveredChallengeToken } from '../helpers/issue-otp.js';
@@ -96,6 +100,32 @@ describe('email OTP 登录', () => {
     afterEach(() => {
       vi.unstubAllEnvs();
       resetServerEnvForTests();
+    });
+
+    it('[auth.app-review-configuration] production without review settings sends the regular OTP', async () => {
+      for (const name of Object.keys({ ...reviewTestCodes, ...reviewTestEmails })) {
+        vi.stubEnv(name, undefined);
+      }
+      resetServerEnvForTests();
+
+      const deliveries: { email: string; code: string }[] = [];
+      const service = createAuthService({
+        deliverOtpEmail: async ({ email, code }) => {
+          deliveries.push({ email, code });
+        },
+      });
+      const email = reviewTestEmails.PRESSAY_IOS_REVIEW_EMAIL;
+      const challenge = await service.createEmailOtpChallenge({ email });
+      expect(challenge.ok).toBe(true);
+      expect(deliveries).toEqual([{ email, code: expect.stringMatching(/^\d{6}$/u) }]);
+      if (!challenge.ok) return;
+
+      const session = await service.createSession({
+        grantType: 'email_otp',
+        challengeToken: challenge.body.challengeToken,
+        emailOtpCode: deliveries[0]!.code,
+      });
+      expect(session).toMatchObject({ ok: true, body: { user: { email } } });
     });
 
     it('[auth.app-review-identity] 两个平台分别以自己的固定码完成生产登录，交换验证码失败', async () => {

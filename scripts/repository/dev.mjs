@@ -1,5 +1,5 @@
 export default function plan(
-  { controlCommand, packageCommand, withEnv, withEnvSet, withPublicEnvs },
+  { controlCommand, packageCommand, withEnv, withEnvSet },
   { scope = 'all', stream = false } = {},
 ) {
   const definition = ({ stream = false } = {}) => [

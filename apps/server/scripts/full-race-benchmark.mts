@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { benchmarkUsage, retryOverheadMs } from './full-race-metrics.mjs';
 import { parseCases } from './prompt-test/engine.mjs';
 import { getLlmFromEnv } from '@deepflywheel/llm';
+import { readServerEnvironment } from '../src/config/environment-names.js';
 import {
   getFullRaceRuntime,
   getFullBailianRuntime,
@@ -20,7 +21,7 @@ const nameRegression = process.argv.includes('--name-regression');
 const segmented = nameRegression || process.argv.includes('--segmented');
 if (!Number.isInteger(count) || count < 1 || count > 1000)
   throw new Error('samples 必须在 1..1000');
-const primary = getLlmFromEnv();
+const primary = getLlmFromEnv({ env: readServerEnvironment() });
 const secondary = getFullRaceRuntime();
 const tertiary = getFullBailianRuntime();
 if (!tertiary) throw new Error('必须配置百炼第三路');

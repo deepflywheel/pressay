@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import {
   acquireLock,
@@ -617,6 +618,43 @@ test('预检任务经 sops 解密并检查必需键与运行面注入键；现�
     deployment.cleanup();
   }
 });
+
+test(
+  'ECS preflight accepts the legacy runtime name and rejects conflicting names',
+  {
+    skip: process.platform === 'win32',
+  },
+  () => {
+    const config = {
+      apps: {
+        server: {
+          environment: 'fixture.env',
+          runtimeEnv: ['PRESSAY_LLM_REGION'],
+          runtimeEnvAliases: { PRESSAY_LLM_REGION: 'DF_LLM_REGION' },
+        },
+      },
+    };
+    assert.throws(
+      () => assertRuntimeEnvDisjoint(config, '/r', () => 'DF_LLM_REGION=ENC[fixture]\n'),
+      /DF_LLM_REGION/,
+    );
+    const [shell, flag, script] = preflightCommand(config, '/r');
+    const check = (settings) =>
+      spawnSync(shell, [flag, `sops() { eval "$3"; }; ${script}`], {
+        env: { PATH: process.env.PATH, ...settings },
+        encoding: 'utf8',
+      });
+    assert.equal(check({ DF_LLM_REGION: 'us-west-2' }).status, 0);
+    assert.equal(check({ PRESSAY_LLM_REGION: 'us-west-2' }).status, 0);
+    assert.match(check({}).stderr, /PRESSAY_LLM_REGION/);
+    const conflicting = check({
+      PRESSAY_LLM_REGION: 'us-west-2',
+      DF_LLM_REGION: 'us-east-1',
+    });
+    assert.notEqual(conflicting.status, 0);
+    assert.match(conflicting.stderr, /PRESSAY_LLM_REGION \/ DF_LLM_REGION/);
+  },
+);
 
 test('同一提交重建得到不同的 Git 镜像标签，且都能反查出完整提交', () => {
   const ref = 'a'.repeat(40);

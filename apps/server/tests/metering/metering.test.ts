@@ -857,7 +857,6 @@ describe('旧版额度兼容', () => {
     vi.stubEnv('DF_LLM_REASONING_EFFORT', 'none');
     vi.stubEnv('DF_LLM_FULL_RACE_MODEL', 'us.anthropic.claude-sonnet-5-5');
     vi.stubEnv('DF_LLM_FULL_RACE_REASONING_EFFORT', 'none');
-    vi.stubEnv('DF_LLM_FULL_RACE_BAILIAN_PROVIDER', 'bailian');
     vi.stubEnv('DF_LLM_FULL_RACE_BAILIAN_MODEL', 'qwen3.8-flash');
     vi.stubEnv(
       'DF_LLM_FULL_RACE_BAILIAN_BASE_URL',

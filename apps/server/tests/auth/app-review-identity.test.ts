@@ -2,12 +2,36 @@ import { describe, expect, it } from 'vitest';
 import { loadReviewAccounts } from '../../src/config/app-review.js';
 import { loadServerEnv } from '../../src/config/env.js';
 import {
+  productionWithoutReviewFixture,
   reviewProductionFixture as production,
   reviewTestCodes,
   reviewTestEmails,
 } from '../helpers/review-accounts.js';
 
 describe('应用商店审核配置', () => {
+  it('starts production with review sign-in and the review billing sandbox disabled when omitted', () => {
+    const env = loadServerEnv(productionWithoutReviewFixture);
+    expect(env.reviewAccounts.size).toBe(0);
+    expect(env.storeBilling.reviewSandboxEnabled).toBe(false);
+  });
+
+  it('rejects each of the four settings on its own, including an empty assignment', () => {
+    const settings = {
+      PRESSAY_STORE_REVIEW_IOS_EMAIL: reviewTestEmails.PRESSAY_IOS_REVIEW_EMAIL,
+      PRESSAY_STORE_REVIEW_IOS_OTP: reviewTestCodes.PRESSAY_IOS_REVIEW_OTP,
+      PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL: reviewTestEmails.PRESSAY_PLAY_REVIEW_EMAIL,
+      PRESSAY_STORE_REVIEW_GOOGLE_PLAY_OTP: reviewTestCodes.PRESSAY_PLAY_REVIEW_OTP,
+    };
+    for (const [key, value] of Object.entries(settings)) {
+      expect(() => loadServerEnv({ ...productionWithoutReviewFixture, [key]: value })).toThrow(
+        /REVIEW_(EMAIL|OTP)/,
+      );
+      expect(() => loadServerEnv({ ...productionWithoutReviewFixture, [key]: '' })).toThrow(
+        /REVIEW_(EMAIL|OTP)/,
+      );
+    }
+  });
+
   it('生产身份仅有 iOS 与 Play，保留验证码的前导零', () => {
     const env = loadServerEnv(production);
 

@@ -1,7 +1,64 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { launchPlan, shellCommand } from '../../scripts/toolchain/scripts/sops-env-launch.mjs';
+
+test('Web development and build filter inherited environment variables without an env file', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'pressay-web-env-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const serverEnv = path.join(root, 'env', 'server');
+  mkdirSync(serverEnv, { recursive: true });
+  writeFileSync(
+    path.join(serverEnv, 'dev.private.env'),
+    'SERVER_SETTING=fixture\nPRESSAY_LLM_MODEL=fixture\nDF_MAIL_PROVIDER=fixture\n',
+  );
+  const probe = path.join(root, 'probe.mjs');
+  writeFileSync(
+    probe,
+    `const keys = ['PUBLIC_TEST_SETTING', 'TEST_API_KEY', 'SERVER_SETTING', 'DF_LLM_MODEL', 'PRESSAY_MAIL_PROVIDER', 'PRESSAY_AUTH_SESSION_SIGNING_KEY', 'PRESSAY_SITE_ORIGIN'];
+console.log(JSON.stringify(keys.map((key) => process.env[key] ?? null)));`,
+  );
+  const launcher = fileURLToPath(
+    new URL('../../scripts/toolchain/scripts/sops-env.mjs', import.meta.url),
+  );
+  const env = {
+    ...process.env,
+    DF_PRESSAY_PRIVATE_ROOT: root,
+    DF_PRESSAY_PRIVATE_PATHS: '{}',
+    DF_PRESSAY_AWS_ACCESS_DIRECTORY: '',
+    DF_PRESSAY_AWS_ACCESS_FILE: '',
+    PUBLIC_TEST_SETTING: 'fixture',
+    TEST_API_KEY: 'fixture',
+    SERVER_SETTING: 'fixture',
+    DF_LLM_MODEL: 'fixture',
+    PRESSAY_MAIL_PROVIDER: 'fixture',
+    PRESSAY_AUTH_SESSION_SIGNING_KEY: 'fixture',
+    PRESSAY_SITE_ORIGIN: 'https://example.test',
+  };
+  for (const stage of ['dev', 'prod']) {
+    const result = spawnSync(
+      process.execPath,
+      [launcher, 'run', 'pressay', 'web', stage, '--', process.execPath, probe],
+      { env, encoding: 'utf8' },
+    );
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      env.PRESSAY_SITE_ORIGIN,
+    ]);
+  }
+});
 
 const aws = '/home/dev/.config/deepflywheel/aws-access/kang.he.env';
 const server = '/repo/env/server/dev.private.env';

@@ -1,6 +1,7 @@
 // Reuse the product runtime and shared LLM adapter, sending only synthetic materials; credentials are injected via Server's SOPS ENV.
 import assert from 'node:assert/strict';
 import { LlmError } from '@deepflywheel/llm';
+import { readServerEnvironment } from '../src/config/environment-names.js';
 import { getFullBailianRuntime } from '../src/integrations/llm/refine-provider.js';
 
 const args = process.argv.slice(2);
@@ -28,7 +29,10 @@ assert(
 
 const started = performance.now();
 try {
-  const runtime = getFullBailianRuntime({ ...process.env, DF_LLM_FULL_RACE_BAILIAN_MODEL: model });
+  const runtime = getFullBailianRuntime({
+    ...readServerEnvironment(),
+    DF_LLM_FULL_RACE_BAILIAN_MODEL: model,
+  });
   assert(runtime, '缺少百炼配置');
   const result = await runtime.generate({
     messages: [{ role: 'user', content: 'Return only OK.' }],

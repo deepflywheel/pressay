@@ -4,6 +4,10 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { parseEnv } from 'node:util';
+import {
+  canonicalServerEnvironmentName,
+  legacyServerEnvironmentName,
+} from '../../../apps/server/src/config/environment-names.ts';
 import { awsAccessKeyNames, resolvePersonalAwsAccess } from './aws-access.mjs';
 import {
   discoverProducts,
@@ -26,6 +30,7 @@ const products = Object.fromEntries(
         id: product.id,
         impl: product.directory,
         environment: productPaths(product.id, repositoryRoot).environment,
+        publicApps: product.config.environments?.public ?? [],
         personalAws: product.config.environments?.personalAws,
       },
     ]),
@@ -44,7 +49,12 @@ function resolveEnvironment(appName) {
   const privateFile = privateEnvironmentFile(appName, stage);
   const publicFile = publicEnvironmentFile(appName, stage);
   if (!privateFile && appName === 'server' && stage === 'dev') {
-    return { app: appName, isPrivate: false, values: { NODE_ENV: 'development' } };
+    return {
+      app: appName,
+      isPrivate: false,
+      values: { NODE_ENV: 'development' },
+      inheritEnvironment: true,
+    };
   }
   const candidates = [privateFile, publicFile].filter((file) => {
     if (!file) return false;
@@ -55,6 +65,13 @@ function resolveEnvironment(appName) {
       return false;
     }
   });
+  if (
+    candidates.length === 0 &&
+    productConfig.publicApps.includes(appName) &&
+    !existsSync(publicFile)
+  ) {
+    return { app: appName, isPrivate: false, values: {} };
+  }
   if (candidates.length !== 1) {
     throw new Error(
       `${product}/${appName}/${stage} 必须且只能有一份 private 或 public ENV；找到 ${candidates.length} 份`,
@@ -122,7 +139,7 @@ function sanitizedPublicEnvironment() {
   const environment = { ...process.env };
   const publicPrefix = /^(?:PUBLIC_|VITE_|NEXT_PUBLIC_|EXPO_PUBLIC_)/u;
   const secretName =
-    /(?:SECRET|TOKEN|PASSWORD|PRIVATE|DATABASE_URL|ACCESS_KEY|API_KEY|CREDENTIAL)/iu;
+    /(?:SECRET|TOKEN|PASSWORD|PRIVATE|DATABASE_URL|ACCESS_KEY|API_KEY|SIGNING_KEY|ORIGIN_VERIFY_KEY|CREDENTIAL)/iu;
   for (const key of Object.keys(environment)) {
     if (publicPrefix.test(key) || secretName.test(key)) {
       delete environment[key];
@@ -138,7 +155,10 @@ function sanitizedPublicEnvironment() {
         for (const line of readFileSync(candidate, 'utf8').split('\n')) {
           const separator = line.indexOf('=');
           if (separator > 0 && !line.startsWith('sops_')) {
-            delete environment[line.slice(0, separator)];
+            const name = line.slice(0, separator);
+            delete environment[name];
+            const alias = legacyServerEnvironmentName(name) ?? canonicalServerEnvironmentName(name);
+            if (alias) delete environment[alias];
           }
         }
       }
@@ -216,9 +236,9 @@ if (action === 'edit') {
   if (isPrivate) {
     launch([...awsFiles, envFile]);
   } else {
-    const env = envFile
-      ? { ...sanitizedPublicEnvironment(), ...parseEnv(readFileSync(envFile, 'utf8')) }
-      : { ...environments[0].values, ...process.env };
+    const env = environments[0].inheritEnvironment
+      ? { ...environments[0].values, ...process.env }
+      : mergedPublicEnvironment(environments);
     launch(awsFiles, { env, replaceEnv: true });
   }
 } else if (action === 'run-set') {

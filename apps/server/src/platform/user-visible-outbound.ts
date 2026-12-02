@@ -1,6 +1,7 @@
 import { getMailSenderFromEnv, MailDeliveryError, type MailSender } from '@deepflywheel/mail';
 import { DISPLAY_LOCALE_SCHEMA, type DisplayLocale } from '@pressay/contracts';
 
+import { readServerEnvironment } from '../config/environment-names.js';
 import { recordAlarmMetric } from './alarm-metrics.js';
 
 /**
@@ -164,7 +165,7 @@ export class UserVisibleOutboundDeliveryError extends Error {
 const recordMailFallback = (): void => recordAlarmMetric('MailDelivery', { Outcome: 'fallback' });
 
 function getConfiguredMailSender(configuration: OutboundRuntimeConfiguration): MailSender {
-  const env = configuration.env ?? process.env;
+  const env = readServerEnvironment(configuration.env);
   return getMailSenderFromEnv({
     onFallback: recordMailFallback,
     env: {

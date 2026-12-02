@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { getLlmFromEnv, type LlmRuntime, type LlmUsage } from '@deepflywheel/llm';
+import { readServerEnvironment } from '../../src/config/environment-names.js';
 import {
   formatDraftRevision,
   type DraftRevisionInput,
@@ -132,7 +133,7 @@ async function main() {
     console.log(JSON.stringify({ dryRun: true, ...plan }, null, 2));
     return;
   }
-  const primary = getLlmFromEnv();
+  const primary = getLlmFromEnv({ env: readServerEnvironment() });
   const secondary = getFullRaceRuntime();
   const runtimes =
     values.model === 'primary'

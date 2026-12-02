@@ -1,52 +1,123 @@
-import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
-const turboConfigPath = fileURLToPath(new URL('../../turbo.json', import.meta.url));
-const environmentPath = (stage: string) =>
-  process.env.DF_PRESSAY_PRIVATE_ROOT
-    ? path.join(process.env.DF_PRESSAY_PRIVATE_ROOT, 'env', 'server', `${stage}.private.env`)
-    : fileURLToPath(new URL(`../../../../env/server/${stage}.env.example`, import.meta.url));
+const turboConfigPath = new URL('../../turbo.json', import.meta.url);
+const guide = readFileSync(new URL('../../../../docs/deployment.md', import.meta.url), 'utf8');
+const publicEnvironment = (stage: string) =>
+  parseEnv(
+    readFileSync(new URL(`../../../../env/server/${stage}.env.example`, import.meta.url), 'utf8'),
+  );
+const privateRoot = process.env.DF_PRESSAY_PRIVATE_ROOT;
+const privateEnvironment = (root: string, stage: string) =>
+  parseEnv(readFileSync(path.join(root, 'env', 'server', `${stage}.private.env`), 'utf8'));
 
-describe('Pressay Server dev environment wiring', () => {
-  it.each(['dev', 'prod'])('%s 主模型推理与 full 竞速配置必须随环境交付', (stage) => {
-    const keys = readFileSync(environmentPath(stage), 'utf8')
-      .split(/\r?\n/u)
-      .map((line) => line.match(/^([A-Z][A-Z0-9_]*)=/u)?.[1]);
+const officialModelKeys = [
+  'PRESSAY_LLM_MODEL',
+  'PRESSAY_LLM_REASONING_EFFORT',
+  'PRESSAY_LLM_FULL_RACE_MODEL',
+  'PRESSAY_LLM_FULL_RACE_BAILIAN_MODEL',
+  'PRESSAY_LLM_FULL_RACE_BAILIAN_BASE_URL',
+];
+const inheritedModelKeys = [
+  'PRESSAY_LLM_BOUNDED_MODEL',
+  'PRESSAY_LLM_BOUNDED_REASONING_EFFORT',
+  'PRESSAY_LLM_FULL_RACE_REASONING_EFFORT',
+];
+const deprecatedKeys = [
+  'DF_LLM_US_API_KEY',
+  'DF_LLM_US_BASE_URL',
+  'PRESSAY_LLM_US_API_KEY',
+  'PRESSAY_LLM_US_BASE_URL',
+  'PRESSAY_LLM_FULL_RACE_BAILIAN_PROVIDER',
+  'DF_LLM_FULL_RACE_BAILIAN_PROVIDER',
+  'PRESSAY_SPEECH_FILE_PROVIDER',
+  'DF_SPEECH_FILE_PROVIDER',
+  'PRESSAY_SPEECH_FILE_MODEL',
+  'DF_SPEECH_FILE_MODEL',
+  'PRESSAY_SPEECH_FILE_REGION',
+  'DF_SPEECH_FILE_REGION',
+];
+const reviewKeys = [
+  'PRESSAY_STORE_REVIEW_IOS_EMAIL',
+  'PRESSAY_STORE_REVIEW_IOS_OTP',
+  'PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL',
+  'PRESSAY_STORE_REVIEW_GOOGLE_PLAY_OTP',
+];
 
-    expect(keys).toEqual(
-      expect.arrayContaining([
-        'DF_LLM_MODEL',
-        'DF_LLM_BOUNDED_MODEL',
-        'DF_LLM_REASONING_EFFORT',
-        'DF_LLM_BOUNDED_REASONING_EFFORT',
-        'DF_LLM_FULL_RACE_MODEL',
-        'DF_LLM_FULL_RACE_REASONING_EFFORT',
-        'DF_LLM_FULL_RACE_BAILIAN_MODEL',
-        'DF_LLM_FULL_RACE_BAILIAN_PROVIDER',
-        'DF_LLM_FULL_RACE_BAILIAN_BASE_URL',
-      ]),
+describe('Pressay Server environment wiring', () => {
+  it('keeps local development to defaults and includes current production requirements', () => {
+    expect(publicEnvironment('dev')).toEqual({ NODE_ENV: 'development' });
+    const production = publicEnvironment('prod');
+    expect(production.NODE_ENV).toBe('production');
+    expect(Object.keys(production).sort()).toEqual(
+      [
+        'DATABASE_URL',
+        'NODE_ENV',
+        'PRESSAY_AUTH_SESSION_SIGNING_KEY',
+        'PRESSAY_SPEECH_SONIOX_API_KEY',
+        'PRESSAY_LLM_PROVIDER',
+        'PRESSAY_LLM_MODEL',
+        'PRESSAY_LLM_REGION',
+        'PRESSAY_LLM_API_KEY',
+        'PRESSAY_MAIL_FROM',
+        'PRESSAY_MAIL_PROVIDER',
+        'PRESSAY_MAIL_RESEND_API_KEY',
+        'PRESSAY_MAIL_DIRECTMAIL_SMTP_HOST',
+        'PRESSAY_MAIL_DIRECTMAIL_SMTP_USER',
+        'PRESSAY_MAIL_DIRECTMAIL_SMTP_PASSWORD',
+      ].sort(),
     );
-    expect(keys).not.toEqual(expect.arrayContaining(['DF_LLM_US_API_KEY']));
-    expect(keys).not.toEqual(expect.arrayContaining(['DF_LLM_US_BASE_URL']));
+    const reviewSection = guide.split('## Store review accounts')[1]?.split('\n## ')[0] ?? '';
+    for (const key of reviewKeys) expect(reviewSection).toContain(`\`${key}\``);
   });
 
-  it('所有仓库开发环境键通过 Turbo 传递，不哈希秘密', () => {
+  it('documents the optional model configuration and omits retired keys from the guide', () => {
+    for (const key of [...officialModelKeys, ...inheritedModelKeys, 'PRESSAY_LLM_BASE_URL']) {
+      expect(guide).toContain(`\`${key}`);
+    }
+    for (const key of deprecatedKeys) expect(guide).not.toContain(key);
+  });
+
+  if (privateRoot) {
+    it.each(['dev', 'prod'])(
+      '%s private configuration retains the official model settings',
+      (stage) => {
+        const keys = Object.keys(privateEnvironment(privateRoot, stage));
+        expect(keys).toEqual(expect.arrayContaining(officialModelKeys));
+        for (const key of [...inheritedModelKeys, ...deprecatedKeys])
+          expect(keys).not.toContain(key);
+      },
+    );
+  }
+
+  it('passes template and documented optional settings through Turbo without hashing secrets', () => {
     const turboConfig = JSON.parse(readFileSync(turboConfigPath, 'utf8')) as {
       tasks: Record<string, { env?: string[]; passThroughEnv?: string[] } | undefined>;
     };
     const task = turboConfig.tasks.dev;
-    const environmentKeys = readFileSync(environmentPath('dev'), 'utf8')
-      .split(/\r?\n/u)
-      .map((line) => line.match(/^([A-Z][A-Z0-9_]*)=/u)?.[1])
-      .filter((key): key is string => Boolean(key))
-      .sort();
+    const productionKeys = Object.keys(publicEnvironment('prod'));
+    const optionalSection = guide.split('## Optional configuration')[1]?.split('\n## ')[0] ?? '';
+    const optionalKeys = new Set(optionalSection.match(/\b(?:PRESSAY_[A-Z0-9_]+|HOST|PORT)\b/gu));
+    expect(optionalKeys.has('PRESSAY_LLM_FULL_RACE_BAILIAN_API_KEY')).toBe(true);
+    expect(optionalKeys.has('PRESSAY_SPEECH_FILE_API_KEY')).toBe(true);
 
-    expect(task?.passThroughEnv).toEqual(expect.arrayContaining(environmentKeys));
+    const privateKeys = privateRoot
+      ? Object.keys(privateEnvironment(privateRoot, 'dev')).filter(
+          (key) => !key.startsWith('sops_'),
+        )
+      : [];
     expect(task?.passThroughEnv).toEqual(
-      expect.arrayContaining(['DF_SPEECH_SONIOX_API_KEY', 'DF_MAIL_RESEND_API_KEY']),
+      expect.arrayContaining([
+        ...productionKeys,
+        ...optionalKeys,
+        ...privateKeys,
+        ...reviewKeys,
+        'PRESSAY_LLM_BASE_URL',
+      ]),
     );
     expect(task?.env).toBeUndefined();
+    for (const key of deprecatedKeys) expect(task?.passThroughEnv).not.toContain(key);
   });
 });
