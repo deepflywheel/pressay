@@ -4,6 +4,16 @@ import { getFileSpeechRuntime } from '../../src/modules/speech-files/configurati
 afterEach(() => {
   vi.unstubAllEnvs();
 });
+it('accepts canonical file speech settings with the default model and region', () => {
+  vi.stubEnv('PRESSAY_SPEECH_FILE_PROVIDER', 'elevenlabs');
+  vi.stubEnv('PRESSAY_SPEECH_FILE_API_KEY', 'fixture');
+  expect(getFileSpeechRuntime()).toMatchObject({
+    provider: 'elevenlabs',
+    model: 'scribe_v2',
+    region: 'us',
+  });
+});
+
 it('Pressay 只接受独立 ElevenLabs 文件配置，不借用文本凭据', () => {
   vi.stubEnv('DF_SPEECH_FILE_PROVIDER', 'elevenlabs');
   vi.stubEnv('DF_SPEECH_FILE_MODEL', 'scribe_v2');

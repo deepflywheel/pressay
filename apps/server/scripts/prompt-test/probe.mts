@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { readServerEnvironment } from '../../src/config/environment-names.js';
 
 import type { CaseResult } from './engine.mjs';
 
@@ -173,20 +174,21 @@ export async function main(
     );
     return;
   }
-  if (process.env.NODE_ENV === 'production') throw new Error('只允许开发机本机测试');
-  if (fullRegression && process.env.DF_LLM_REASONING_EFFORT !== 'none') {
+  const serverEnvironment = readServerEnvironment();
+  if (serverEnvironment.NODE_ENV === 'production') throw new Error('只允许开发机本机测试');
+  if (fullRegression && serverEnvironment.DF_LLM_REASONING_EFFORT !== 'none') {
     throw new Error('发版回归要求 Dev DF_LLM_REASONING_EFFORT=none，不能以其他推理档位生成回执');
   }
   const { getRefineRuntime, getBoundedRuntime } =
     await import('../../src/integrations/llm/refine-provider.js');
-  const selectedModels = models ?? [process.env.DF_LLM_MODEL?.trim() ?? ''];
+  const selectedModels = models ?? [serverEnvironment.DF_LLM_MODEL?.trim() ?? ''];
   if (selectedModels.some((model) => !model))
     throw new Error('缺少 Dev DF_LLM_MODEL；请从产品 eval:prompts 入口运行');
   const legacyTiers = defaultSuite === 'quality' && !models;
   // All runtimes are parsed in advance, so incorrect configurations will not be exposed until the entire set of runs is completed. Credentials are only stored within the environment and SDK.
   const runtimes = selectedModels.map((model) => {
     const env = {
-      ...process.env,
+      ...serverEnvironment,
       DF_LLM_MODEL: model,
       ...(reasoningEffort
         ? {
@@ -250,13 +252,14 @@ export async function main(
     plannedExecutions: rounds * cases.length * runtimes.length,
     concurrency: 1,
     warmup: 0,
-    region: process.env.DF_LLM_REGION,
+    region: serverEnvironment.DF_LLM_REGION,
     allowGlobal: Boolean(values['allow-global']),
-    providerTimeoutMs: Number(process.env.DF_LLM_TIMEOUT_MS || 30000),
-    reasoningEffort: reasoningEffort ?? process.env.DF_LLM_REASONING_EFFORT ?? 'package-default',
+    providerTimeoutMs: Number(serverEnvironment.DF_LLM_TIMEOUT_MS || 30000),
+    reasoningEffort:
+      reasoningEffort ?? serverEnvironment.DF_LLM_REASONING_EFFORT ?? 'package-default',
     minOutputTokens: minOutputTokens ?? null,
     providerParameters:
-      `推理：${reasoningEffort ?? process.env.DF_LLM_REASONING_EFFORT ?? 'package-default'}；` +
+      `推理：${reasoningEffort ?? serverEnvironment.DF_LLM_REASONING_EFFORT ?? 'package-default'}；` +
       `经共享 runtime 映射供应商字段；采样与 SDK 重试沿用源码；输出预算下限 ${minOutputTokens ?? '沿用引擎'} token`,
     scope: '文本成稿引擎；不含录音、ASR、服务端调度或界面交付；机械筛查后须逐条复核语义',
   };

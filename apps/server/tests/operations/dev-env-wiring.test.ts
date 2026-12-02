@@ -17,19 +17,25 @@ describe('Pressay Server dev environment wiring', () => {
 
     expect(keys).toEqual(
       expect.arrayContaining([
-        'DF_LLM_MODEL',
-        'DF_LLM_BOUNDED_MODEL',
-        'DF_LLM_REASONING_EFFORT',
-        'DF_LLM_BOUNDED_REASONING_EFFORT',
-        'DF_LLM_FULL_RACE_MODEL',
-        'DF_LLM_FULL_RACE_REASONING_EFFORT',
-        'DF_LLM_FULL_RACE_BAILIAN_MODEL',
-        'DF_LLM_FULL_RACE_BAILIAN_PROVIDER',
-        'DF_LLM_FULL_RACE_BAILIAN_BASE_URL',
+        'PRESSAY_LLM_MODEL',
+        'PRESSAY_LLM_BOUNDED_MODEL',
+        'PRESSAY_LLM_REASONING_EFFORT',
+        'PRESSAY_LLM_BOUNDED_REASONING_EFFORT',
+        'PRESSAY_LLM_FULL_RACE_MODEL',
+        'PRESSAY_LLM_FULL_RACE_REASONING_EFFORT',
+        'PRESSAY_LLM_FULL_RACE_BAILIAN_MODEL',
+        'PRESSAY_LLM_FULL_RACE_BAILIAN_PROVIDER',
+        'PRESSAY_LLM_FULL_RACE_BAILIAN_BASE_URL',
       ]),
     );
-    expect(keys).not.toEqual(expect.arrayContaining(['DF_LLM_US_API_KEY']));
-    expect(keys).not.toEqual(expect.arrayContaining(['DF_LLM_US_BASE_URL']));
+    for (const deprecatedKey of [
+      'DF_LLM_US_API_KEY',
+      'DF_LLM_US_BASE_URL',
+      'PRESSAY_LLM_US_API_KEY',
+      'PRESSAY_LLM_US_BASE_URL',
+    ]) {
+      expect(keys).not.toContain(deprecatedKey);
+    }
   });
 
   it('所有仓库开发环境键通过 Turbo 传递，不哈希秘密', () => {
@@ -45,7 +51,7 @@ describe('Pressay Server dev environment wiring', () => {
 
     expect(task?.passThroughEnv).toEqual(expect.arrayContaining(environmentKeys));
     expect(task?.passThroughEnv).toEqual(
-      expect.arrayContaining(['DF_SPEECH_SONIOX_API_KEY', 'DF_MAIL_RESEND_API_KEY']),
+      expect.arrayContaining(['PRESSAY_SPEECH_SONIOX_API_KEY', 'PRESSAY_MAIL_RESEND_API_KEY']),
     );
     expect(task?.env).toBeUndefined();
   });

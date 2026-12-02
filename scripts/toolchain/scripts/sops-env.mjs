@@ -4,6 +4,10 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { parseEnv } from 'node:util';
+import {
+  canonicalServerEnvironmentName,
+  legacyServerEnvironmentName,
+} from '../../../apps/server/src/config/environment-names.ts';
 import { awsAccessKeyNames, resolvePersonalAwsAccess } from './aws-access.mjs';
 import {
   discoverProducts,
@@ -135,7 +139,7 @@ function sanitizedPublicEnvironment() {
   const environment = { ...process.env };
   const publicPrefix = /^(?:PUBLIC_|VITE_|NEXT_PUBLIC_|EXPO_PUBLIC_)/u;
   const secretName =
-    /(?:SECRET|TOKEN|PASSWORD|PRIVATE|DATABASE_URL|ACCESS_KEY|API_KEY|CREDENTIAL)/iu;
+    /(?:SECRET|TOKEN|PASSWORD|PRIVATE|DATABASE_URL|ACCESS_KEY|API_KEY|SIGNING_KEY|ORIGIN_VERIFY_KEY|CREDENTIAL)/iu;
   for (const key of Object.keys(environment)) {
     if (publicPrefix.test(key) || secretName.test(key)) {
       delete environment[key];
@@ -151,7 +155,10 @@ function sanitizedPublicEnvironment() {
         for (const line of readFileSync(candidate, 'utf8').split('\n')) {
           const separator = line.indexOf('=');
           if (separator > 0 && !line.startsWith('sops_')) {
-            delete environment[line.slice(0, separator)];
+            const name = line.slice(0, separator);
+            delete environment[name];
+            const alias = legacyServerEnvironmentName(name) ?? canonicalServerEnvironmentName(name);
+            if (alias) delete environment[alias];
           }
         }
       }

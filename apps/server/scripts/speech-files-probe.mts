@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDirectFileSpeechFromEnv, SpeechFileError } from '@deepflywheel/speech/file-server';
 import { transcribeFileWithGrant } from '@deepflywheel/speech/file-client-node';
+import { readServerEnvironment } from '../src/config/environment-names.js';
 
 /** Native synthesized voice directly transmitted to ElevenLabs; no user recordings used, no pass through Pressay Server. */
 async function main(): Promise<void> {
@@ -16,7 +17,7 @@ async function main(): Promise<void> {
   if (process.argv.length !== 3 || process.argv[2] !== 'elevenlabs')
     throw new Error('probe_usage_elevenlabs');
   if (process.platform !== 'darwin') throw new Error('probe_requires_macos_say_and_ffmpeg');
-  const runtime = getDirectFileSpeechFromEnv();
+  const runtime = getDirectFileSpeechFromEnv({ env: readServerEnvironment() });
   if (runtime.provider !== 'elevenlabs') throw new Error('probe_pressay_region_mismatch');
   const folder = await mkdtemp(join(tmpdir(), 'pressay-file-probe-'));
   try {

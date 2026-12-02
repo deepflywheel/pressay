@@ -13,11 +13,14 @@ test('Web development and build filter inherited environment variables without a
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const serverEnv = path.join(root, 'env', 'server');
   mkdirSync(serverEnv, { recursive: true });
-  writeFileSync(path.join(serverEnv, 'dev.private.env'), 'SERVER_SETTING=fixture\n');
+  writeFileSync(
+    path.join(serverEnv, 'dev.private.env'),
+    'SERVER_SETTING=fixture\nPRESSAY_LLM_MODEL=fixture\nDF_MAIL_PROVIDER=fixture\n',
+  );
   const probe = path.join(root, 'probe.mjs');
   writeFileSync(
     probe,
-    `const keys = ['PUBLIC_TEST_SETTING', 'TEST_API_KEY', 'SERVER_SETTING', 'PRESSAY_SITE_ORIGIN'];
+    `const keys = ['PUBLIC_TEST_SETTING', 'TEST_API_KEY', 'SERVER_SETTING', 'DF_LLM_MODEL', 'PRESSAY_MAIL_PROVIDER', 'PRESSAY_AUTH_SESSION_SIGNING_KEY', 'PRESSAY_SITE_ORIGIN'];
 console.log(JSON.stringify(keys.map((key) => process.env[key] ?? null)));`,
   );
   const launcher = fileURLToPath(
@@ -32,6 +35,9 @@ console.log(JSON.stringify(keys.map((key) => process.env[key] ?? null)));`,
     PUBLIC_TEST_SETTING: 'fixture',
     TEST_API_KEY: 'fixture',
     SERVER_SETTING: 'fixture',
+    DF_LLM_MODEL: 'fixture',
+    PRESSAY_MAIL_PROVIDER: 'fixture',
+    PRESSAY_AUTH_SESSION_SIGNING_KEY: 'fixture',
     PRESSAY_SITE_ORIGIN: 'https://example.test',
   };
   for (const stage of ['dev', 'prod']) {
@@ -42,7 +48,15 @@ console.log(JSON.stringify(keys.map((key) => process.env[key] ?? null)));`,
     );
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), [null, null, null, env.PRESSAY_SITE_ORIGIN]);
+    assert.deepEqual(JSON.parse(result.stdout), [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      env.PRESSAY_SITE_ORIGIN,
+    ]);
   }
 });
 

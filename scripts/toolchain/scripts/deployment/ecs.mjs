@@ -498,7 +498,7 @@ export function assertRuntimeEnvDisjoint(
   const aggregate = Object.keys(registration.apps).length > 1;
   for (const [name, app] of Object.entries(registration.apps)) {
     if (!app.environment) continue;
-    const runtime = app.runtimeEnv ?? [];
+    const runtime = [...(app.runtimeEnv ?? []), ...Object.values(app.runtimeEnvAliases ?? {})];
     const declared = (app.requiredEnv ?? []).filter((key) => runtime.includes(key));
     const config = path.join(
       releaseRoot,
@@ -521,7 +521,15 @@ export function preflightCommand(registration, releaseRoot) {
       const keys = [...(app.requiredEnv ?? []), ...(app.runtimeEnv ?? [])];
       const checks =
         keys
-          .map((key) => `test -n "\${${key}:-}" || { echo "缺少生产变量：${key}" >&2; exit 1; }`)
+          .flatMap((key) => {
+            const alias = app.runtimeEnvAliases?.[key];
+            const missing = `{ echo "缺少生产变量：${key}" >&2; exit 1; }`;
+            if (!alias) return [`test -n "\${${key}:-}" || ${missing}`];
+            return [
+              `test -n "\${${key}:-\${${alias}:-}}" || ${missing}`,
+              `if [ "\${${key}+x}" = x ] && [ "\${${alias}+x}" = x ] && [ "\${${key}}" != "\${${alias}}" ]; then echo "生产变量冲突：${key} / ${alias}" >&2; exit 1; fi`,
+            ];
+          })
           .join('; ') || ':';
       return `sops exec-env ${shellQuote(config)} ${shellQuote(`bash -c ${shellQuote(checks)}`)}`;
     });

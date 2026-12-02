@@ -4,6 +4,7 @@ import { getLlmFromEnv } from '@deepflywheel/llm';
 import { z } from 'zod';
 
 import { loadReviewAccounts } from './app-review.js';
+import { readServerEnvironment } from './environment-names.js';
 import { parseStoreBillingEnvironment, type StoreBillingConfig } from './store-billing.js';
 import { parseBillingEnvironment, type BillingEnvironment } from './billing.js';
 
@@ -239,7 +240,8 @@ export function assertDatabaseTransport(name: string, connectionString: string):
 
 let cached: ServerEnv | null = null;
 
-export function loadServerEnv(input: NodeJS.ProcessEnv = process.env): ServerEnv {
+export function loadServerEnv(source: NodeJS.ProcessEnv = process.env): ServerEnv {
+  const input = readServerEnvironment(source);
   const parsed = envSchema.safeParse(input);
   if (!parsed.success) {
     const issues = parsed.error.issues

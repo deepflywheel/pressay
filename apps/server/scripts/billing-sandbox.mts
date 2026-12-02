@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 import Stripe from 'stripe';
 import { STRIPE_API_VERSION } from '@deepflywheel/billing/stripe';
+import { readServerEnvironment } from '../src/config/environment-names.js';
 
 import { OFFERS, STRIPE_TAX_CODE, type BillingConfig } from '../src/modules/billing/model.js';
 import { PressayStripeProvider } from '../src/modules/billing/provider.js';
@@ -60,7 +61,7 @@ export function sandboxOptions(
     [input.NODE_ENV, input.DF_ENVIRONMENT, input.RUN_MODE].some(
       (value) => value !== undefined && ['prod', 'production'].includes(value.toLowerCase()),
     ) ||
-    input.DF_REALM === 'cn'
+    readServerEnvironment(input).DF_REALM === 'cn'
   ) {
     throw new Error('禁止在 Production 或 CN 运行');
   }
