@@ -13,15 +13,17 @@ const privateRoot = process.env.DF_PRESSAY_PRIVATE_ROOT;
 const privateEnvironment = (root: string, stage: string) =>
   parseEnv(readFileSync(path.join(root, 'env', 'server', `${stage}.private.env`), 'utf8'));
 
-const modelKeys = [
+const officialModelKeys = [
   'PRESSAY_LLM_MODEL',
-  'PRESSAY_LLM_BOUNDED_MODEL',
   'PRESSAY_LLM_REASONING_EFFORT',
-  'PRESSAY_LLM_BOUNDED_REASONING_EFFORT',
   'PRESSAY_LLM_FULL_RACE_MODEL',
-  'PRESSAY_LLM_FULL_RACE_REASONING_EFFORT',
   'PRESSAY_LLM_FULL_RACE_BAILIAN_MODEL',
   'PRESSAY_LLM_FULL_RACE_BAILIAN_BASE_URL',
+];
+const inheritedModelKeys = [
+  'PRESSAY_LLM_BOUNDED_MODEL',
+  'PRESSAY_LLM_BOUNDED_REASONING_EFFORT',
+  'PRESSAY_LLM_FULL_RACE_REASONING_EFFORT',
 ];
 const deprecatedKeys = [
   'DF_LLM_US_API_KEY',
@@ -72,7 +74,9 @@ describe('Pressay Server environment wiring', () => {
   });
 
   it('documents the optional model configuration and omits retired keys from the guide', () => {
-    for (const key of [...modelKeys, 'PRESSAY_LLM_BASE_URL']) expect(guide).toContain(`\`${key}`);
+    for (const key of [...officialModelKeys, ...inheritedModelKeys, 'PRESSAY_LLM_BASE_URL']) {
+      expect(guide).toContain(`\`${key}`);
+    }
     for (const key of deprecatedKeys) expect(guide).not.toContain(key);
   });
 
@@ -81,8 +85,9 @@ describe('Pressay Server environment wiring', () => {
       '%s private configuration retains the official model settings',
       (stage) => {
         const keys = Object.keys(privateEnvironment(privateRoot, stage));
-        expect(keys).toEqual(expect.arrayContaining(modelKeys));
-        for (const key of deprecatedKeys) expect(keys).not.toContain(key);
+        expect(keys).toEqual(expect.arrayContaining(officialModelKeys));
+        for (const key of [...inheritedModelKeys, ...deprecatedKeys])
+          expect(keys).not.toContain(key);
       },
     );
   }

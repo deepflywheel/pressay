@@ -389,16 +389,19 @@ describe('百炼第三路配置隔离', () => {
   ])(
     '%s 的 Bedrock 默认配置不污染百炼，HTTP 使用独立美国空间与凭据且关闭思考',
     async (stage, workspace) => {
+      // Use a fresh adapter so it captures the fetch mock for this test.
+      const apiKey = `third-http-${stage}`;
       const configured = {
         ...env,
         NODE_ENV: stage,
+        DF_LLM_API_KEY: apiKey,
         DF_LLM_FULL_RACE_BAILIAN_BASE_URL: `https://${workspace}.us-east-1.maas.aliyuncs.com/compatible-mode/v1`,
       };
       const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
         expect(String(url)).toBe(
           `${configured.DF_LLM_FULL_RACE_BAILIAN_BASE_URL}/chat/completions`,
         );
-        expect(new Headers(init?.headers).get('authorization')).toBe('Bearer third-key');
+        expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${apiKey}`);
         expect(JSON.parse(String(init?.body))).toMatchObject({
           model: 'qwen3.8-flash',
           enable_thinking: false,
