@@ -1,7 +1,7 @@
 // Public Contract: Type projection in packages/llm/docs/model-invocation.md.
 // The request only carries business parameters; provider, model, endpoint, credentials, and timeout all come from the env.
 
-export type LlmProvider = 'bailian' | 'bedrock';
+export type LlmProvider = 'bailian' | 'bedrock' | 'openai-compatible';
 
 export type LlmErrorCode =
   | 'invalid_config'
