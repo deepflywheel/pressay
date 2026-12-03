@@ -56,7 +56,22 @@ Issues encountered during re-verification:
 - After sign-in, `POST /api/v1/billing/store-orders/context` returned HTTP 503 because store billing was not configured. Dictation was unaffected.
 - One iPhone recording was finalized with no recognized text because the playback was too quiet. A louder retry succeeded.
 
-Production deployment, adding the iOS keyboard on a device from scratch, Windows, and Android remain outside this verification record.
+### Windows and Android re-verification
+
+Verified on December 3, 2026 from public commit `6b39250` with one development API on Windows 11. That API used Soniox and Bailian `qwen3.8-flash` and listened on `127.0.0.1:10140`.
+
+| Check                   | Observed result                                                                                                                                                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows Pressay Dev     | Node.js 24.22.1, pnpm 11.7.0, Visual Studio 2026 C++ tools, and the .NET 10 and 11 SDKs built Pressay Dev and the Windows helper. A test sentence played through the speakers was inserted directly into a native Windows text field as “The green notebook is on the kitchen table.” |
+| Android physical device | A OnePlus PJF110 running Android 16 installed a Debug APK built in WSL with JDK 21. Email sign-in succeeded through `adb reverse`, and the Pressay Dev keyboard inserted “The green notebook is on the kitchen table.” into the system Settings search field.                         |
+
+Issues encountered during this re-verification:
+
+- `pnpm run dev:desktop` rebuilt shared workspace packages while `pnpm run dev:server` was running. The API's file watcher restarted while a package's `dist` output was missing, and the API stopped at "Waiting for file changes" until it was restarted.
+- Pressay Dev from another checkout was already running. The single-instance lock made the new launch exit until that instance was closed.
+- The Android device was attached to Windows while the build ran in WSL. The APK was installed with the Windows `adb`, which also set the port mappings. Metro reported a missing `dist` output for `@pressay/contracts` until the workspace dependencies were built and Metro restarted with `--reset-cache`.
+
+Production deployment, adding the iOS keyboard on a device from scratch, and the Android emulator remain outside these verification records.
 
 ## Production configuration
 
