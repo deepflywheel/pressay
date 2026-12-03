@@ -11,6 +11,9 @@ import { pressayCoverage } from '../../scripts/toolchain/scripts/vitest-coverage
 export default defineConfig({
   test: {
     allowOnly: false,
+    // Same budget as the other apps: the contract projection suite parses the contract documents and scans the
+    // whole source tree, which outlasts the 5-second default while the default gate runs every package in parallel.
+    testTimeout: 30_000,
     include: ['{src,tests}/**/*.test.{ts,tsx}'],
     /**
      * Default order of execution: This layer involves module-level state management (e.g., a 60-second cooling period for providers).
