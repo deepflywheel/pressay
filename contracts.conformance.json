@@ -28,6 +28,11 @@
     },
     {
       "kind": "client",
+      "location": "apps/docs",
+      "test": "tests/server/projections/docs.test.ts"
+    },
+    {
+      "kind": "client",
       "location": "apps/web",
       "test": [
         "apps/web/tests/contract-projection.test.ts",
