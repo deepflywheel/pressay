@@ -26,7 +26,7 @@ export function defaultAgeKeyFile(
 ) {
   const unix = path.join(os.homedir(), '.config/sops/age/keys.txt');
   if (platform !== 'win32' || !environment.APPDATA || exists(unix)) return unix;
-  return path.join(environment.APPDATA, 'sops/age/keys.txt');
+  return path.win32.join(environment.APPDATA, 'sops', 'age', 'keys.txt');
 }
 
 export const dockerCheck = {
