@@ -61,6 +61,7 @@ describe('构建产物覆盖', () => {
   });
 
   it('每个站内链接都指向一个真实存在的页面', () => {
+    const docsDist = path.resolve(distDir, '../../../docs/build/dist');
     // The most common mistake in static websites is changing the page path without updating the corresponding entry.
     // This type of error does not fail during the build process; it only becomes apparent when a visitor encounters a 404 error.
     const routes = new Set(
@@ -85,11 +86,32 @@ describe('构建产物覆盖', () => {
           /\.[a-z0-9]+$/iu.test(href)
         )
           continue;
+        if (
+          href.startsWith('/docs/') &&
+          existsSync(path.join(docsDist, href.slice('/docs/'.length), 'index.html'))
+        )
+          continue;
         if (!routes.has(href)) broken.push(`${path.relative(distDir, file)} → ${href}`);
       }
     }
 
     expect([...new Set(broken)]).toEqual([]);
+  });
+
+  it('includes the stylesheets linked by each localized iOS guide', () => {
+    const docsDist = path.resolve(distDir, '../../../docs/build/dist');
+    for (const { prefix } of LOCALES) {
+      const html = readAbs(path.join(docsDist, prefix, 'ios', 'index.html'));
+      const document = new JSDOM(html).window.document;
+      const stylesheets = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')];
+
+      expect(stylesheets.length, prefix).toBeGreaterThan(0);
+      expect(document.querySelector('main pre code'), prefix).not.toBeNull();
+      for (const { href } of stylesheets) {
+        expect(href.startsWith('/docs/'), prefix).toBe(true);
+        expect(existsSync(path.join(docsDist, href.slice('/docs/'.length))), href).toBe(true);
+      }
+    }
   });
 
   it('三模式相关场景的本地图片与帮助目录锚点可达', () => {
