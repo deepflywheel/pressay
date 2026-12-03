@@ -35,7 +35,28 @@ Issues encountered during verification:
 - The iOS development launcher looked for `Simulator.app` on Xcode 27. Running the workspace from Xcode opened Device Hub. CocoaPods deployment mode rejected the Podfile checksum, and plain `pod install` refreshed that checksum with the same dependency versions.
 - Xcode's script environment could not find Node and CMake. The [checkout-local Xcode configuration](../apps/mobile/README.md#xcode-build-scripts-cannot-find-node-or-cmake) supplied both paths. One retry also stalled in Xcode's SDK stat cache, and the build proceeded after restarting Xcode and regenerating that cache.
 
-Production deployment, iOS keyboard dictation, physical devices, Windows, and Android remain outside this verification record.
+### Device re-verification
+
+Verified on December 3, 2026 from public commit `6b39250` on Apple silicon with macOS 27.2.1, Node.js 26.13.1, pnpm 11.7.0, Xcode 27.2, and CocoaPods 1.17.0. The API ran from the same clean checkout with `.env.local` supplying a Soniox key, one Bailian text model (`qwen3.8-flash`), and `HOST=0.0.0.0`.
+
+| Check                       | Observed result                                                                                                                                                                                                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Install and local API       | `pnpm install --frozen-lockfile` and `pnpm run dev:server` succeeded. Without `.env.local`, the API started but reported that live dictation was unavailable. With the providers configured, `/readyz` returned HTTP 200 on the Mac's LAN address.                                                |
+| macOS Pressay Dev           | Started from Terminal. Email sign-in succeeded. After Accessibility and Microphone access were granted, dictation inserted “The green notebook is on the kitchen table.” into TextEdit, and the onboarding exercise turned a self-corrected Chinese sentence into its final intent.               |
+| iOS on an iPhone 16 Pro Max | The Debug app and keyboard extension built with the Pressay team and installed on the device. The app reached the API at the Mac's LAN address, signed in with an email code, and the Pressay keyboard inserted a dictated Chinese sentence into Notes. The server logged `voice.flow.completed`. |
+
+Issues encountered during re-verification:
+
+- The API binds to `127.0.0.1` by default. A physical iPhone needs `HOST=0.0.0.0`.
+- Pressay Dev inherits macOS privacy attribution from the process that starts it. Microphone access was granted to Terminal, and Accessibility access to Pressay Dev. When Pressay Dev was started by another app's shell, its permission requests were attributed to that app.
+- The ad hoc signed development app did not appear in the Accessibility list when added from a checkout under `/private/tmp`. A copy in `~/Applications` with the same code signature could be added, and the grant applied to the running app.
+- The official Pressay app also listens for the right Option key. It was quit during the desktop test.
+- The repository does not set `DF_DEVELOPMENT_TEAM`, so a device build needs a team in `apps/mobile/ios/Config/Local.xcconfig` or on the command line. Other teams also need their own `DF_BUNDLE_PREFIX`, App Group, and Associated Domains capability, which this run did not test.
+- Debug device builds derive the API address from the Metro host, so Metro must keep running on the same network. Release builds always use `https://api.pressay.ai`.
+- After sign-in, `POST /api/v1/billing/store-orders/context` returned HTTP 503 because store billing was not configured. Dictation was unaffected.
+- One iPhone recording was finalized with no recognized text because the playback was too quiet. A louder retry succeeded.
+
+Production deployment, adding the iOS keyboard on a device from scratch, Windows, and Android remain outside this verification record.
 
 ## Production configuration
 
