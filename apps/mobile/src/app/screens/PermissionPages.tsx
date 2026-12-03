@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
+import { IS_HARMONY, KEYBOARD_PLATFORM } from '../../native/platform';
 import {
   FullAccessGuide,
   KeyboardGuide,
@@ -124,14 +125,22 @@ export function KeyboardPage({
   incomplete: boolean;
   onPress(): void;
 }): React.JSX.Element {
-  if (Platform.OS === 'android') {
+  if (KEYBOARD_PLATFORM === 'android') {
     return (
       <PermissionPage
         buttonLabel="启用 Pressay 键盘"
+        // Copy is looked up by its source text, so it must stay literal. HarmonyOS Settings has no
+        // direct link to the input method page and can only open the Settings home, so the path is
+        // spelled out. In basic mode the system denies the input method network access, and voice
+        // input needs full experience mode.
         description={
-          incomplete
-            ? '需要在系统设置里启用 Pressay，才能在任何 App 里使用。这是所有 Android 键盘都要经过的标准步骤。'
-            : '启用 Pressay，并在系统警告里点「确定」。这是所有 Android 键盘都要经过的标准步骤。'
+          IS_HARMONY
+            ? incomplete
+              ? '还没有启用 Pressay。请在设置 → 系统 → 输入法里打开 Pressay，并选择「完整体验模式」。'
+              : '在设置 → 系统 → 输入法里打开 Pressay，并选择「完整体验模式」：语音输入需要联网。'
+            : incomplete
+              ? '需要在系统设置里启用 Pressay，才能在任何 App 里使用。这是所有 Android 键盘都要经过的标准步骤。'
+              : '启用 Pressay，并在系统警告里点「确定」。这是所有 Android 键盘都要经过的标准步骤。'
         }
         onPress={onPress}
         title={incomplete ? '设置未完成' : '设置 Pressay 键盘'}

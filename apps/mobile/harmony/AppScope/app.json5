@@ -1,0 +1,12 @@
+{
+  "app": {
+    // App identifiers always follow com.deepflywheel.<product-id>.
+    "bundleName": "com.deepflywheel.pressay",
+    "vendor": "deepflywheel",
+    // Keep in sync with `version` in apps/mobile/package.json: the client self-report header reads versionName here.
+    "versionCode": 1004000,
+    "versionName": "1.4.0",
+    "icon": "$media:app_icon",
+    "label": "$string:app_name",
+  }
+}

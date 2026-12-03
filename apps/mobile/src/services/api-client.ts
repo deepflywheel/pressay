@@ -63,13 +63,18 @@ import type { z } from 'zod';
 
 import packageJson from '../../package.json';
 import { mobileRuntime } from '../native/mobile-runtime';
+import { IS_HARMONY } from '../native/platform';
 
 import { ApiError, NoResponseError } from './api-error';
 import { devlog } from './devlog';
 import { makeWebSocketUrl } from './websocket-url';
 
-/** The local platform determines only once: the version header and the product event envelope are shared, so they do not each speak separately. */
-const CLIENT_PLATFORM = Platform.OS === 'android' ? 'android' : 'ios';
+/**
+ * The local platform determines only once: the version header and the product event envelope are shared, so they do not each speak separately.
+ * HarmonyOS has no version policy group of its own yet, so it reports itself as the Android direct APK:
+ * both share one version line and the same input method form.
+ */
+const CLIENT_PLATFORM = Platform.OS === 'ios' ? 'ios' : 'android';
 
 /** Version self-provisioning: Identities are not credentials and do not participate in authentication. */
 const kind =
@@ -85,6 +90,22 @@ function createMobilePolicy(): Pick<
   ClientPolicySession,
   'check' | 'snapshot' | 'subscribe' | 'dismiss' | 'businessRejected'
 > {
+  // HarmonyOS does not take part in version governance yet (see above): no policy check, no update
+  // prompt, no blocking. The APK download URL is not usable on HarmonyOS.
+  if (IS_HARMONY) {
+    const idle = CLIENT_POLICY_SNAPSHOT_SCHEMA.parse({
+      blocked: false,
+      policy: null,
+      dismissedAt: null,
+    });
+    return {
+      snapshot: () => idle,
+      subscribe: () => () => undefined,
+      dismiss: () => undefined,
+      check: async () => null,
+      businessRejected: async () => null,
+    };
+  }
   const android = mobileRuntime.androidPolicyBridge;
   if (!android)
     return new ClientPolicySession(

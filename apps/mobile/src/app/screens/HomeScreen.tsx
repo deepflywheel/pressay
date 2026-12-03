@@ -16,6 +16,7 @@ import { missingPermissionGate } from '../../domain/onboarding';
 import { acknowledgeQuotaNotice, activeQuotaNotice } from '../../domain/quota-notice';
 import { mobileRuntime } from '../../native/mobile-runtime';
 import type { PlatformInfo } from '../../native/mobile-runtime';
+import { KEYBOARD_PLATFORM } from '../../native/platform';
 import { quotaRecoveryKey } from '../../services/api-error';
 import { useOpenSettingsWithGuide } from '../../ui/permission-guide/open-settings';
 import { FullAccessPage, KeyboardPage, MicrophonePage } from './PermissionPages';
@@ -88,7 +89,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
 
   const recoverMicrophone = async () => {
     const action =
-      Platform.OS === 'android' && microphone === 'denied' && !microphoneRequestAttempted
+      KEYBOARD_PLATFORM === 'android' && microphone === 'denied' && !microphoneRequestAttempted
         ? 'request'
         : permissionRecoveryAction(microphone);
     if (action === 'request') setMicrophoneRequestAttempted(true);
@@ -127,11 +128,11 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
       keyboardFullAccess,
       keyboardLastSeenAt,
     },
-    Platform.OS === 'ios' ? 'ios' : 'android',
+    KEYBOARD_PLATFORM,
   );
   if (gate === 'microphone') {
     const denied =
-      microphone === 'denied' && (Platform.OS !== 'android' || microphoneRequestAttempted);
+      microphone === 'denied' && (KEYBOARD_PLATFORM !== 'android' || microphoneRequestAttempted);
     return (
       <Screen>
         <View style={styles.gatePage}>

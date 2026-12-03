@@ -36,7 +36,10 @@ export function encryptContext(
   if (!publicKey) return null;
   try {
     const { NativeModules, Platform } = runtime();
-    if (Platform.OS === 'ios') return sealOnIos(NativeModules, context, publicKey);
+    // HarmonyOS has no QuickCrypto; like iOS, the native sealContext seals the context (system
+    // cryptoFramework) with a field-for-field identical envelope.
+    if (Platform.OS === 'ios' || (Platform.OS as string) === 'harmony')
+      return sealOnIos(NativeModules, context, publicKey);
     // Native module lazy loading allows continued oral interaction even when the required encryption modules are missing.
     const { Buffer, constants, createCipheriv, publicEncrypt, randomBytes } =
       // eslint-disable-next-line @typescript-eslint/no-require-imports -- loading failure must also be processed for this branch where the encryption failure occurred

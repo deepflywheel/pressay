@@ -1,0 +1,11 @@
+{
+  "subtypes": [
+    {
+      "id": "PressayInputMethod",
+      "label": "$string:ime_label",
+      "icon": "$media:layered_image",
+      "locale": "zh-CN",
+      "mode": "lower"
+    }
+  ]
+}

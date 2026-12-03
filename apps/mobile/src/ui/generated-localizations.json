@@ -917,5 +917,15 @@
     "en": "useApp must be used within AppProvider.",
     "zhHant": "useApp 必須在 AppProvider 內使用",
     "reviewed": true
+  },
+  "还没有启用 Pressay。请在设置 → 系统 → 输入法里打开 Pressay，并选择「完整体验模式」。": {
+    "en": "Pressay isn’t enabled yet. Go to Settings → System → Input method, turn on Pressay, and choose Full experience mode.",
+    "zhHant": "還沒有啟用 Pressay。請在設定 → 系統 → 輸入法裡打開 Pressay，並選擇「完整體驗模式」。",
+    "reviewed": false
+  },
+  "在设置 → 系统 → 输入法里打开 Pressay，并选择「完整体验模式」：语音输入需要联网。": {
+    "en": "In Settings → System → Input method, turn on Pressay and choose Full experience mode: voice input needs network access.",
+    "zhHant": "在設定 → 系統 → 輸入法裡打開 Pressay，並選擇「完整體驗模式」：語音輸入需要連網。",
+    "reviewed": false
   }
 }

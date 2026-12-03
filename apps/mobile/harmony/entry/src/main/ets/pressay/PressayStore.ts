@@ -1,0 +1,416 @@
+/**
+ * Local storage for the HarmonyOS main app (storage.md), with the same layout as Android PressayStore:
+ * `<filesDir>/device.json`, `auth.json`, `keyboard.json`, `accounts/<encodeURIComponent(userId)>/...`.
+ *
+ * The native layer only moves bytes: it returns raw text and never validates, renames or deletes; container
+ * checks and merging happen in JS. History is SQLite on Android; here `history.app.jsonl` carries the same
+ * semantics: overwrite by id, delete via tombstones, prune by retention period, and hand rows to JS sorted by
+ * createdAt descending (same shape as Android `history()` output).
+ */
+import fs from '@ohos.file.fs';
+import hilog from '@ohos.hilog';
+import type common from '@ohos.app.ability.common';
+
+const FILE_DEVICE = 'device.json';
+const FILE_AUTH = 'auth.json';
+const FILE_KEYBOARD = 'keyboard.json';
+const FILE_ACCOUNT = 'account.json';
+const FILE_DICTIONARY = 'dictionary.json';
+const FILE_VOCABULARY = 'vocabulary.json';
+const FILE_HISTORY_APP = 'history.app.jsonl';
+const FILE_DICTIONARY_KEYBOARD = 'dictionary.keyboard.jsonl';
+const DIRECTORY_ACCOUNTS = 'accounts';
+const DIRECTORY_ACCOUNT_DELETIONS = 'account-deletions';
+
+/** Contract HISTORY_RETENTION_OPTIONS (none is handled separately). */
+const RETENTION_DAYS: Record<string, number | null> = {
+  forever: null,
+  '30d': 30,
+  '7d': 7,
+  '1d': 1,
+};
+
+const DICTIONARY_INJECTION_LIMIT = 200;
+const DISPLAY_LOCALES = ['zh-CN', 'zh-TW', 'en-US'];
+const TRADITIONAL_REGIONS = ['tw', 'hk', 'mo'];
+/**
+ * Primary language subtags normalized to Chinese: Mandarin and a few Sinitic languages still written in Han
+ * characters.
+ */
+const CHINESE_PRIMARY_TAGS = ['zh', 'yue', 'cmn', 'nan', 'hak'];
+
+export function normalizeDisplayLocale(input: string): string {
+  const subtags = input
+    .toLowerCase()
+    .split(/[-_]/)
+    .filter((tag) => tag.length > 0);
+  const primary = subtags[0];
+  if (!primary || !CHINESE_PRIMARY_TAGS.includes(primary)) return 'en-US';
+  const script = subtags.find((tag) => tag.length === 4);
+  if (script === 'hant') return 'zh-TW';
+  if (script === 'hans') return 'zh-CN';
+  return subtags.slice(1).some((tag) => tag.length === 2 && TRADITIONAL_REGIONS.includes(tag))
+    ? 'zh-TW'
+    : 'zh-CN';
+}
+
+export function corruptFileName(name: string, now: Date = new Date()): string {
+  return `${name}.corrupt-${now.toISOString().replace(/:/g, '-').replace(/\./g, '-')}`;
+}
+
+/**
+ * Data group shared by the main app and the input method (registered in AGC and included in the signing
+ * profile). The HarmonyOS input method extension runs in its own sandbox and cannot see the main app's filesDir;
+ * the two sides only read and write the same files inside this group directory.
+ */
+export const PRESSAY_DATA_GROUP = 'group.com.deepflywheel.pressay';
+
+export class PressayStore {
+  /**
+   * The root is `<group directory>/pressay`. If the signature lacks the data group, it falls back to
+   * `<filesDir>/pressay`: the main app still works, but the input method cannot read the sign-in state.
+   * `migrateFrom` is for the main app: while the group directory is still empty, move the whole tree previously
+   * stored under filesDir into it (once only, never overwriting).
+   */
+  static async open(context: common.Context, migrateFrom?: string): Promise<PressayStore> {
+    let groupDir: string | null = null;
+    try {
+      groupDir = await context.getGroupDir(PRESSAY_DATA_GROUP);
+    } catch (error) {
+      hilog.error(
+        0x5052,
+        'PressayStore',
+        'getGroupDir failed: %{public}s',
+        String((error as Error)?.message ?? error),
+      );
+    }
+    if (!groupDir) return new PressayStore(`${context.filesDir}/pressay`);
+    const root = `${groupDir}/pressay`;
+    if (migrateFrom && !fs.accessSync(root) && fs.accessSync(`${migrateFrom}/pressay`)) {
+      try {
+        fs.moveDirSync(`${migrateFrom}/pressay`, groupDir, 0);
+      } catch (error) {
+        hilog.error(
+          0x5052,
+          'PressayStore',
+          'migrate failed: %{public}s',
+          String((error as Error)?.message ?? error),
+        );
+      }
+    }
+    return new PressayStore(root);
+  }
+
+  constructor(readonly root: string) {
+    mkdirs(root);
+  }
+
+  get deviceFile(): string {
+    return `${this.root}/${FILE_DEVICE}`;
+  }
+  get authFile(): string {
+    return `${this.root}/${FILE_AUTH}`;
+  }
+  get keyboardFile(): string {
+    return `${this.root}/${FILE_KEYBOARD}`;
+  }
+
+  accountDirectory(ownerId: string): string {
+    return `${this.root}/${DIRECTORY_ACCOUNTS}/${encodeURIComponent(ownerId)}`;
+  }
+  accountFile(ownerId: string): string {
+    return `${this.accountDirectory(ownerId)}/${FILE_ACCOUNT}`;
+  }
+  dictionaryFile(ownerId: string): string {
+    return `${this.accountDirectory(ownerId)}/${FILE_DICTIONARY}`;
+  }
+  vocabularyFile(ownerId: string): string {
+    return `${this.accountDirectory(ownerId)}/${FILE_VOCABULARY}`;
+  }
+  historyFile(ownerId: string): string {
+    return `${this.accountDirectory(ownerId)}/${FILE_HISTORY_APP}`;
+  }
+  keyboardDictionaryLogFile(ownerId: string): string {
+    return `${this.accountDirectory(ownerId)}/${FILE_DICTIONARY_KEYBOARD}`;
+  }
+
+  pendingDeletionFile(ownerId: string): string {
+    if (!ownerId || ownerId === '.' || ownerId === '..') throw new Error('invalid_owner');
+    return `${this.root}/${DIRECTORY_ACCOUNT_DELETIONS}/${encodeURIComponent(ownerId)}`;
+  }
+
+  hasPendingDeletion(ownerId: string): boolean {
+    return fs.accessSync(this.pendingDeletionFile(ownerId));
+  }
+
+  pendingDeletionOwnerIds(): string[] {
+    const directory = `${this.root}/${DIRECTORY_ACCOUNT_DELETIONS}`;
+    if (!fs.accessSync(directory)) return [];
+    return fs
+      .listFileSync(directory)
+      .filter((name) => !name.startsWith('.'))
+      .map((name) => decodeURIComponent(name));
+  }
+
+  deleteConfirmedAccountData(ownerId: string): void {
+    const directory = this.accountDirectory(ownerId);
+    if (fs.accessSync(directory)) fs.rmdirSync(directory);
+    const marker = this.pendingDeletionFile(ownerId);
+    if (fs.accessSync(marker)) fs.unlinkSync(marker);
+  }
+
+  /** The main app may only quarantine, via the bridge, the few files it owns itself. */
+  mainAppOwnedFile(name: string, ownerId: string | null): string | null {
+    if (name === FILE_DEVICE) return this.deviceFile;
+    if (!ownerId) return null;
+    if (name === FILE_ACCOUNT) return this.accountFile(ownerId);
+    if (name === FILE_DICTIONARY) return this.dictionaryFile(ownerId);
+    if (name === FILE_VOCABULARY) return this.vocabularyFile(ownerId);
+    return null;
+  }
+
+  quarantine(path: string): boolean {
+    if (!fs.accessSync(path)) return false;
+    const slash = path.lastIndexOf('/');
+    try {
+      fs.renameSync(
+        path,
+        `${path.substring(0, slash)}/${corruptFileName(path.substring(slash + 1))}`,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  readText(path: string): string | null {
+    if (!fs.accessSync(path)) return null;
+    return fs.readTextSync(path);
+  }
+
+  storedOwnerId(): string | null {
+    try {
+      const value = JSON.parse(this.readText(this.authFile) ?? 'null') as {
+        userId?: unknown;
+      } | null;
+      return typeof value?.userId === 'string' && value.userId ? value.userId : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // MARK: Input method read-only view (the main app writes, the input method only reads; same names and meaning
+  // as Android PressayStore)
+
+  private readObject(path: string): Record<string, unknown> | null {
+    try {
+      const value: unknown = JSON.parse(this.readText(path) ?? 'null');
+      return value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * owner and token come from the same auth.json read (ownership.md, "Pre-network owner check and credential
+   * lookup share one source").
+   */
+  authSnapshot(): { ownerId: string | null; accessToken: string | null } {
+    const auth = this.readObject(this.authFile);
+    const session = auth?.session as Record<string, unknown> | undefined;
+    const ownerId = typeof auth?.userId === 'string' && auth.userId ? auth.userId : null;
+    const accessToken =
+      typeof session?.accessToken === 'string' && session.accessToken ? session.accessToken : null;
+    return { ownerId, accessToken };
+  }
+
+  /** Data sending consent (mobile-gates.md): accounts without consent send no data to third-party AI providers. */
+  hasDataSendingConsent(ownerId: string | null): boolean {
+    if (!ownerId) return false;
+    const device = this.readObject(this.deviceFile) ?? {};
+    if (device.consentOwnerId === ownerId) return true;
+    const owners = device.consentOwnerIds;
+    if (!Array.isArray(owners) || owners.length > 64) return false;
+    return owners.every((owner) => typeof owner === 'string') && owners.includes(ownerId);
+  }
+
+  preferences(ownerId: string | null): Record<string, unknown> {
+    if (!ownerId) return {};
+    const preferences = this.readObject(this.accountFile(ownerId))?.preferences;
+    return preferences !== null && typeof preferences === 'object'
+      ? (preferences as Record<string, unknown>)
+      : {};
+  }
+
+  /**
+   * The injected vocabulary reads only the main app's derived vocabulary.json and rebuilds each `{word, heardAs}`
+   * entry, so extra keys never leave the device.
+   */
+  vocabulary(ownerId: string): { word: string; heardAs: string[] }[] {
+    const raw = this.readObject(this.vocabularyFile(ownerId))?.vocabulary;
+    if (!Array.isArray(raw)) return [];
+    const terms: { word: string; heardAs: string[] }[] = [];
+    for (const entry of raw) {
+      if (terms.length >= DICTIONARY_INJECTION_LIMIT) break;
+      const word = typeof entry?.word === 'string' ? entry.word.trim() : '';
+      if (!word) continue;
+      const heardAs = Array.isArray(entry.heardAs)
+        ? entry.heardAs
+            .filter((form: unknown) => typeof form === 'string' && form.trim())
+            .map((form: string) => form.trim())
+        : [];
+      terms.push({ word, heardAs });
+    }
+    return terms;
+  }
+
+  /** UI language: `device.localeOverride ?? account.preferences.locale ?? normalized system locale`. */
+  displayLocale(systemLocale: string): string {
+    const override = this.readObject(this.deviceFile)?.localeOverride;
+    if (typeof override === 'string' && DISPLAY_LOCALES.includes(override)) return override;
+    const account = this.preferences(this.authSnapshot().ownerId).locale;
+    if (typeof account === 'string' && DISPLAY_LOCALES.includes(account)) return account;
+    return normalizeDisplayLocale(systemLocale);
+  }
+
+  /**
+   * Write and fsync a temp file in the same directory, then rename over the target: readers only ever see the old
+   * file or the complete new one.
+   */
+  writeAtomic(path: string, text: string): boolean {
+    try {
+      mkdirs(path.substring(0, path.lastIndexOf('/')));
+      const temporary = `${path}.tmp-${Date.now()}`;
+      const file = fs.openSync(
+        temporary,
+        fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC,
+      );
+      try {
+        fs.writeSync(file.fd, text);
+        fs.fsyncSync(file.fd);
+      } finally {
+        fs.closeSync(file);
+      }
+      fs.renameSync(temporary, path);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  remove(path: string): void {
+    if (fs.accessSync(path)) fs.unlinkSync(path);
+  }
+
+  // MARK: History
+
+  history(ownerId: string): string | null {
+    const rows = this.historyRows(ownerId);
+    if (rows === null) return null;
+    return rows.entries
+      .filter((entry) => !rows.deleted.has(String(entry.id)))
+      .sort(
+        (left, right) => Date.parse(String(right.createdAt)) - Date.parse(String(left.createdAt)),
+      )
+      .map((entry) => JSON.stringify(entry))
+      .join('\n');
+  }
+
+  /**
+   * `append`: a new entry or tombstone; `update`: overwrite an existing entry by id (retry result). Both
+   * deduplicate by id and keep the last write.
+   */
+  writeHistory(ownerId: string, lineJson: string): void {
+    const row = JSON.parse(lineJson) as Record<string, unknown>;
+    if (typeof row.id !== 'string' || !row.id) throw new Error('invalid_history_row');
+    const rows = this.historyRows(ownerId) ?? {
+      entries: [],
+      deleted: new Set<string>(),
+      tombstones: [],
+    };
+    if (isTombstone(row)) {
+      if (!rows.deleted.has(row.id)) rows.tombstones.push(row);
+      rows.deleted.add(row.id);
+    } else {
+      const index = rows.entries.findIndex((entry) => entry.id === row.id);
+      if (index >= 0) rows.entries[index] = row;
+      else rows.entries.push(row);
+    }
+    this.saveHistory(ownerId, rows);
+  }
+
+  pruneHistory(ownerId: string, retention: string): void {
+    if (retention !== 'none' && !(retention in RETENTION_DAYS)) return;
+    const rows = this.historyRows(ownerId);
+    if (rows === null) return;
+    const days = retention === 'none' ? 0 : RETENTION_DAYS[retention];
+    if (days === null) return;
+    const cutoff = Date.now() - days * 86_400_000;
+    // Only prune finished entries (with a status), matching Android's `status IS NOT NULL`; in-progress entries
+    // are kept.
+    rows.entries = rows.entries.filter(
+      (entry) =>
+        entry.status === undefined ||
+        entry.status === null ||
+        (retention !== 'none' && Date.parse(String(entry.createdAt)) >= cutoff),
+    );
+    this.saveHistory(ownerId, rows);
+  }
+
+  private historyRows(ownerId: string): HistoryRows | null {
+    const text = this.readText(this.historyFile(ownerId));
+    const rows: HistoryRows = { entries: [], deleted: new Set<string>(), tombstones: [] };
+    if (text === null) return rows;
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      let row: Record<string, unknown>;
+      try {
+        row = JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      if (typeof row.id !== 'string') continue;
+      if (isTombstone(row)) {
+        rows.deleted.add(row.id);
+        rows.tombstones.push(row);
+        continue;
+      }
+      const index = rows.entries.findIndex((entry) => entry.id === row.id);
+      if (index >= 0) rows.entries[index] = row;
+      else rows.entries.push(row);
+    }
+    return rows;
+  }
+
+  private saveHistory(ownerId: string, rows: HistoryRows): void {
+    const lines = [
+      ...rows.entries.filter((entry) => !rows.deleted.has(String(entry.id))),
+      ...rows.tombstones,
+    ].map((row) => JSON.stringify(row));
+    if (!this.writeAtomic(this.historyFile(ownerId), lines.join('\n') + (lines.length ? '\n' : '')))
+      throw new Error('state_write_failed');
+  }
+}
+
+interface HistoryRows {
+  entries: Record<string, unknown>[];
+  deleted: Set<string>;
+  tombstones: Record<string, unknown>[];
+}
+
+/** Same as Android: a row with a valid deletedAt that is not an entry (no createdAt) is a tombstone. */
+function isTombstone(row: Record<string, unknown>): boolean {
+  return (
+    typeof row.deletedAt === 'string' &&
+    !Number.isNaN(Date.parse(row.deletedAt)) &&
+    row.createdAt === undefined
+  );
+}
+
+function mkdirs(path: string): void {
+  if (!path || fs.accessSync(path)) return;
+  mkdirs(path.substring(0, path.lastIndexOf('/')));
+  fs.mkdirSync(path);
+}

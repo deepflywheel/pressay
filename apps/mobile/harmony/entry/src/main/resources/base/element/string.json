@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Pressay voice keyboard"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Pressay voice keyboard"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Pressay"
+    },
+    {
+      "name": "microphone_reason",
+      "value": "Pressay uses the microphone only for voice input you start. While idle, Pressay does not read, save, transcribe, or send audio."
+    },
+    {
+      "name": "ime_label",
+      "value": "Pressay Keyboard"
+    }
+  ]
+}
