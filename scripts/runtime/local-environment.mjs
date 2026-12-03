@@ -13,6 +13,14 @@ import { fileURLToPath } from 'node:url';
 import { turboCacheDirectory } from '../../scripts/toolchain/scripts/turbo.mjs';
 
 export const codeRoot = fileURLToPath(new URL('../../', import.meta.url));
+
+// sops looks for the age key under %AppData% on Windows rather than ~/.config; keep the
+// ~/.config location when it exists there so a shared setup keeps working.
+function defaultAgeKeyFile(source) {
+  const unix = path.join(os.homedir(), '.config/sops/age/keys.txt');
+  if (process.platform !== 'win32' || !source.APPDATA || fs.existsSync(unix)) return unix;
+  return path.join(source.APPDATA, 'sops/age/keys.txt');
+}
 export function localEnvironment(source = process.env, cwd = process.cwd()) {
   const directory = fs.realpathSync.native(cwd);
   if (
@@ -82,8 +90,7 @@ export function localEnvironment(source = process.env, cwd = process.cwd()) {
     npm_config_globalconfig: globalConfig,
     RCT_SKIP_CACHES: '1',
     TURBO_CACHE_DIR: turboCacheDirectory(source, { cwd: source.INIT_CWD || directory }),
-    SOPS_AGE_KEY_FILE:
-      source.SOPS_AGE_KEY_FILE || path.join(os.homedir(), '.config/sops/age/keys.txt'),
+    SOPS_AGE_KEY_FILE: source.SOPS_AGE_KEY_FILE || defaultAgeKeyFile(source),
     TART_HOME: path.resolve(codeRoot, 'artifacts/tart'),
     ...(fs.existsSync(path.join(os.homedir(), '.config/deepflywheel/host-vm/id_ed25519'))
       ? {

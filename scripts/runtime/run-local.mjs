@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { codeRoot, localEnvironment } from './local-environment.mjs';
+import { assertDevelopmentPortsAvailable } from '../development/windows-reserved-ports.mjs';
 const args = process.argv.slice(2);
 const stripArgSeparator = args[0] === '--strip-arg-separator';
 if (stripArgSeparator) args.shift();
@@ -10,6 +11,12 @@ if (command === '--script') {
   const script = args.shift();
   const manifest = JSON.parse(fs.readFileSync(path.join(codeRoot, 'package.json'), 'utf8'));
   command = manifest.dfLocalScripts?.[script];
+  try {
+    assertDevelopmentPortsAvailable(script);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
   if (['dev', 'dev:stream', 'dev:server'].includes(script)) {
     try {
       process.loadEnvFile(path.join(codeRoot, '.env.local'));
