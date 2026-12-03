@@ -447,6 +447,10 @@ export function alertDurationMs(id: AlertId): number | null {
 
 /** Desktop failure notifications use operational context to avoid reusing common API errors or fictional content that is not retained. */
 export const RUN_FAILURE_COPY = {
+  'error.dev_speech_not_configured': {
+    title: 'error.dev_speech_not_configured',
+    description: 'alert.dev_speech_config_body',
+  },
   'alert.mic_busy_title': {
     title: 'alert.failure_mic_busy_title',
     description: 'alert.failure_mic_busy_body',

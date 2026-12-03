@@ -7,8 +7,16 @@ const stripArgSeparator = args[0] === '--strip-arg-separator';
 if (stripArgSeparator) args.shift();
 let command = args.shift();
 if (command === '--script') {
+  const script = args.shift();
   const manifest = JSON.parse(fs.readFileSync(path.join(codeRoot, 'package.json'), 'utf8'));
-  command = manifest.dfLocalScripts?.[args.shift()];
+  command = manifest.dfLocalScripts?.[script];
+  if (['dev', 'dev:stream', 'dev:server'].includes(script)) {
+    try {
+      process.loadEnvFile(path.join(codeRoot, '.env.local'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
 }
 if (typeof command !== 'string' || !command) throw new Error('缺少产品命令');
 if (stripArgSeparator && args[0] === '--') args.shift();

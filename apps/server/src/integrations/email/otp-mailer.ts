@@ -5,6 +5,7 @@ import { getServerEnv } from '../../config/env.js';
 import { logServerEvent } from '../../platform/logger.js';
 import {
   AUTH_EMAIL_OTP_OUTBOUND_CHANNEL,
+  notifyLocalOtp,
   sendUserVisibleMail,
 } from '../../platform/user-visible-outbound.js';
 
@@ -12,7 +13,7 @@ import {
  * Verification email delivery.
  *
  * The product only generates business content; the sender identity and provider are fixed at the Pressay Server assembly layer.
- * Skip external delivery when the provider is not configured locally, but never write the verification code into the log.
+ * When mail falls back to the local sink, also surface the code through macOS notifications.
  */
 
 interface OtpEmailContent {
@@ -151,6 +152,7 @@ export async function sendOtpEmail(input: {
   locale: DisplayLocale;
   ttlMinutes: number;
 }): Promise<void> {
+  const env = getServerEnv();
   const content = renderOtpEmailContent(input.code, input.locale, input.ttlMinutes);
 
   const delivery = await sendUserVisibleMail(
@@ -164,14 +166,14 @@ export async function sendOtpEmail(input: {
       locale: input.locale,
     },
     {
-      mailIdempotencyDatabaseUrl: getServerEnv().mailIdempotencyDatabaseUrl,
+      mailIdempotencyDatabaseUrl: env.mailIdempotencyDatabaseUrl,
     },
   );
   if (delivery.sink) {
-    // Non-production credential shortage: The email remains in the sink and is printed to the local console, without being delivered externally.
     logServerEvent('warn', {
       eventName: 'auth.email_otp.delivery_skipped',
     });
+    notifyLocalOtp(input.code, content.subject, env);
     return;
   }
   logServerEvent('info', {

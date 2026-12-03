@@ -1,16 +1,36 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { COMMAND_TEXT_MAX_LENGTH } from '@pressay/contracts';
+import { COMMAND_TEXT_MAX_LENGTH, SPEECH_RUN_DEV_CONFIG_HEADER } from '@pressay/contracts';
 
 const logger = { event: vi.fn(), log: vi.fn() };
+let runtimeKind = 'production';
 vi.mock('../../src/main/diagnostics/logger.js', () => ({ logger }));
 vi.mock('../../src/main/runtime/runtime-profile.js', () => ({
-  getRuntimeProfile: () => ({ apiBaseUrl: 'https://pressay.invalid', allowsApiOverride: false }),
+  getRuntimeProfile: () => ({
+    apiBaseUrl: 'https://pressay.invalid',
+    allowsApiOverride: false,
+    kind: runtimeKind,
+  }),
 }));
 
 const { apiClient, createApiClient } = await import('../../src/main/api/api-client.js');
 
 const fetchMock = vi.fn();
+
+it.each(['development', 'production'])('语音配置标记只用于开发客户端（%s）', async (kind) => {
+  runtimeKind = kind;
+  fetchMock.mockResolvedValueOnce(
+    Response.json(
+      { code: 'upstream_unavailable', message: 'missing configuration' },
+      { status: 503, headers: { [SPEECH_RUN_DEV_CONFIG_HEADER]: 'missing-asr' } },
+    ),
+  );
+
+  const result = await apiClient.createVoiceRun('token', 'request-1');
+
+  expect(result).toMatchObject({ ok: false, code: 'upstream_unavailable' });
+  expect('devSpeechConfigMissing' in result).toBe(kind === 'development');
+});
 
 it('文件任务缺席保留失败，认证失败仍保留重新登录行动', async () => {
   const taskId = '539d3965-42c8-41eb-9e07-d2ba9fedbd6f';
@@ -63,6 +83,7 @@ it.each(['task_pending', 'daily_budget', 'request_rate', 'unknown', null])(
 );
 
 beforeEach(() => {
+  runtimeKind = 'production';
   vi.stubGlobal('fetch', fetchMock);
   fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 });

@@ -38,7 +38,7 @@
     "@deepflywheel/billing": "file:../../packages/billing/releases/0.4.0/package.tgz",
     "@deepflywheel/dev-account": "file:../../packages/dev-account/releases/0.2.0/package.tgz",
     "@deepflywheel/devlog": "file:../../packages/devlog/releases/0.2.0/package.tgz",
-    "@deepflywheel/llm": "file:../../packages/llm/releases/0.6.0/package.tgz",
+    "@deepflywheel/llm": "file:../../packages/llm/releases/0.7.0/package.tgz",
     "@deepflywheel/mail": "file:../../packages/mail/releases/0.4.0/package.tgz",
     "@deepflywheel/oauth": "file:../../packages/oauth/releases/0.1.0/package.tgz",
     "@deepflywheel/speech": "file:../../packages/speech/releases/0.7.0/package.tgz",

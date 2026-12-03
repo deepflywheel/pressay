@@ -1,10 +1,6 @@
 import type { LlmRuntime } from '@deepflywheel/llm';
 
-import {
-  getFullBailianRuntime,
-  getFullRaceRuntime,
-  getRefineRuntime,
-} from '../../integrations/llm/refine-provider.js';
+import { getFullRefineRuntimes } from '../../integrations/llm/refine-provider.js';
 import { selectPriorityResult } from '../speech-runs/priority-race.js';
 import {
   executeRewrite,
@@ -18,18 +14,10 @@ import {
 /** The timeout for command racing to wait for higher-priority results is described in the product behavior. */
 export const COMMAND_PRIORITY_WAIT_MS = 1_500;
 
-/**
- * Candidate models for command execution, sorted by priority: Terra (default text model), which is the same as the spoken segment > Sonnet (full racing mode) > Bailian Qwen.
- * Skip unconfigured branches; at least a default text model is required.
- */
-export function commandRaceRuntimes(): readonly LlmRuntime[] {
-  return [getRefineRuntime(), getFullRaceRuntime(), getFullBailianRuntime()].filter(
-    (runtime): runtime is LlmRuntime => runtime !== null,
-  );
-}
+export const commandRaceRuntimes = getFullRefineRuntimes;
 
 /**
- * Three streams are sent simultaneously, with qualified results adopted based on priority: the highest priority result is adopted immediately; priority is given to waiting for the expiration of the current highest priority result.
+ * Send the configured requests simultaneously and adopt qualified results by priority within the wait window.
  * Adopt the first qualified result that reaches the hard upper limit when there are no results. If all attempts fail, "incoherent instructions" will take precedence over service unavailability.
  */
 export async function executeCommandPriorityRace(

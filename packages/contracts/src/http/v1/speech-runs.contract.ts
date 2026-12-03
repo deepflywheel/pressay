@@ -28,6 +28,7 @@ export const CREATE_SPEECH_RUN_ENDPOINT = {
 } as const satisfies EndpointMeta;
 
 export const SPEECH_RUN_FLOW_HEADER = 'x-df-speech-flow';
+export const SPEECH_RUN_DEV_CONFIG_HEADER = 'x-df-speech-dev-config';
 
 export const CREATE_SPEECH_RUN_RESPONSE_SCHEMA = z.object({
   /** The server-issued run ID is the primary key for usage accounting and ties together history, editing, and diagnostics. */

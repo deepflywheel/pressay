@@ -9,6 +9,7 @@ import { parseStoreBillingEnvironment, type StoreBillingConfig } from './store-b
 import { parseBillingEnvironment, type BillingEnvironment } from './billing.js';
 
 import { validateUserVisibleOutboundEnvironment } from '../platform/user-visible-outbound.js';
+import { getNumberedRefineRuntimes } from '../integrations/llm/refine-provider.js';
 
 const speechPoolPolicy = z.preprocess(
   (value) => {
@@ -310,6 +311,7 @@ export function loadServerEnv(source: NodeJS.ProcessEnv = process.env): ServerEn
   const databaseUrl = parsed.data.DATABASE_URL ?? developmentDatabaseUrl.href;
   const mailIdempotencyDatabaseUrl =
     parsed.data.DF_MAIL_IDEMPOTENCY_DATABASE_URL ?? (isProduction ? databaseUrl : null);
+  const numberedRuntimes = getNumberedRefineRuntimes(input);
 
   if (isProduction) {
     const required: readonly (readonly [string, string | undefined])[] = [
@@ -330,7 +332,7 @@ export function loadServerEnv(source: NodeJS.ProcessEnv = process.env): ServerEn
     }
     // The software development annotations indicate that the environment variables are also within the LLM package (including the BaiLian endpoint host whitelist).
     // The binding between Realm and providers is described in the product behavior, and is expressed through the deployment environment.
-    getLlmFromEnv({ env: input });
+    if (!numberedRuntimes) getLlmFromEnv({ env: input });
   }
 
   // The parsing of the email env, the generation of credentials, and the fail-fast approach for the idempotent library are all handled within the mail package.

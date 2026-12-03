@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { getLlmFromEnv } from '../src/env.js';
 import { LlmError } from '../src/contract.js';
@@ -21,6 +21,52 @@ function expectInvalidConfig(env: Record<string, string | undefined>, profile?: 
 }
 
 describe('getLlmFromEnv', () => {
+  it.each([
+    ['http://127.0.0.1:11434/v1', 'local-model', undefined, 'max_tokens'],
+    ['https://api.deepseek.com', 'deepseek-flash', 'test-endpoint-key', 'max_tokens'],
+    [
+      'https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1',
+      'us.openai.gpt-6.1-terra',
+      'test-bedrock-key',
+      'max_completion_tokens',
+    ],
+  ])(
+    'uses the configured Chat Completions endpoint %s and only its own credential',
+    async (baseUrl, model, key, tokenField) => {
+      vi.stubEnv('OPENAI_CUSTOM_HEADERS', 'Authorization: Bearer unrelated\nX-Private: ignored');
+      const mockFetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json({
+          choices: [{ message: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }],
+        }),
+      );
+      try {
+        const runtime = getLlmFromEnv({
+          env: {
+            DF_LLM_PROVIDER: 'openai-compatible',
+            DF_LLM_MODEL: model,
+            DF_LLM_BASE_URL: baseUrl,
+            DF_LLM_API_KEY: key,
+          },
+        });
+        const result = await runtime.generate({
+          messages: [{ role: 'user', content: 'Return OK.' }],
+          maxOutputTokens: 16,
+        });
+        expect(result.text).toBe('OK');
+        const [url, request] = mockFetch.mock.calls[0]!;
+        expect(String(url)).toBe(`${baseUrl}/chat/completions`);
+        expect(new Headers(request?.headers).get('Authorization')).toBe(
+          key ? `Bearer ${key}` : null,
+        );
+        expect(new Headers(request?.headers).has('X-Private')).toBe(false);
+        expect(JSON.parse(String(request?.body))).toMatchObject({ model, [tokenField]: 16 });
+      } finally {
+        mockFetch.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
   it('推理覆盖拒绝非法档位、未知模型、不能关闭的 GPT-6.1 与百炼', () => {
     const env = {
       DF_LLM_PROVIDER: 'bedrock',

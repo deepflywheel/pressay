@@ -12,6 +12,7 @@ const { completeMock, requireSessionMock } = vi.hoisted(() => ({
 vi.mock('../../src/integrations/llm/refine-provider.js', () => ({
   getRefineRuntime: () => ({ identity: { provider: 'test', model: 'test-model' } }),
   getBoundedRuntime: () => null,
+  getNumberedRefineRuntimes: () => null,
   getFullBailianRuntime: () => null,
   completeRefinePrompt: completeMock,
 }));

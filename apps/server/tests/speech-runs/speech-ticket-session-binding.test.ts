@@ -1,7 +1,7 @@
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import WebSocket from 'ws';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * Behavior testing for ticket and issuance session binding (S-03).
@@ -42,6 +42,7 @@ vi.mock('../../src/modules/speech/resolve.js', () => ({
   resolveSpeechProviderCandidates: vi.fn(async () => ['soniox']),
 }));
 
+import { resetServerEnvForTests } from '../../src/config/env.js';
 import { sessionRepository } from '../../src/data-access/session.repository.js';
 import { userRepository } from '../../src/data-access/user.repository.js';
 import { registerAuthRoutes } from '../../src/modules/auth/route.js';
@@ -61,8 +62,16 @@ useIsolatedDatabase((created) => {
 });
 
 beforeEach(() => {
+  vi.stubEnv('PRESSAY_SPEECH_SONIOX_API_KEY', 'speech-session-fixture');
+  vi.stubEnv('DF_SPEECH_SONIOX_API_KEY', undefined);
+  resetServerEnvForTests();
   // The ticket table and throttling window are module-level: they do not clear automatically, and the tickets between different file cases will be visible to each other.
   __resetSpeechRunStateForTests();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  resetServerEnvForTests();
 });
 
 async function buildApp(): Promise<FastifyInstance> {

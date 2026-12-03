@@ -747,6 +747,31 @@ describe('run 生命周期', () => {
     );
   });
 
+  it('本地语音凭据缺失时立即结束听写并显示配置提示', async () => {
+    controller.state = idleState();
+    apiClient.createVoiceRun.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      code: 'upstream_unavailable',
+      action: 'retry_later',
+      message: 'missing configuration',
+      devSpeechConfigMissing: true,
+    } as never);
+
+    voiceRunController.arm();
+    await voiceRunController.start();
+
+    expect(voiceRunController.getState()).toMatchObject({
+      phase: 'failed',
+      failureKind: 'dev_speech_not_configured',
+    });
+    expect(desktopNotifications.showRunFailed).toHaveBeenCalledExactlyOnceWith(
+      'error.dev_speech_not_configured',
+      false,
+    );
+    expect(windowManager.send).toHaveBeenCalledWith('audio', 'voice:cancel-requested');
+  });
+
   it('票据接口拒绝失效会话时回到登录，不误报服务不可达', async () => {
     controller.state = idleState();
     apiClient.createVoiceRun.mockResolvedValueOnce({

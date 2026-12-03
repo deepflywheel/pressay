@@ -357,7 +357,7 @@ describe('用户可见外发的所有权与穷尽性', () => {
           "import { execFile } from 'node:child_process'; import { resolve } from 'node:dns/promises';",
         ),
       ),
-    ).toEqual(['node:child_process', 'node:dns/promises']);
+    ).toEqual(['node:dns/promises']);
   });
 
   it('所有已分类 egress dependency 的实际引用模块与 owner registry 恰好相等', () => {
@@ -391,8 +391,14 @@ describe('用户可见外发的所有权与穷尽性', () => {
     const offenders = sourceFiles().filter((relative) => {
       const source = parseSource(relative, read(relative));
       return (
-        referencedModules(source).some((specifier) => forbidden.has(specifier)) ||
-        hasDirectGlobalEgressReference(source)
+        referencedModules(source).some(
+          (specifier) =>
+            forbidden.has(specifier) &&
+            !(
+              relative === OUTBOUND_ADAPTER_MODULE &&
+              canonicalBuiltin(specifier) === 'node:child_process'
+            ),
+        ) || hasDirectGlobalEgressReference(source)
       );
     });
 
