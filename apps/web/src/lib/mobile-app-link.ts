@@ -1,7 +1,7 @@
 import qrcode from 'qrcode-generator';
 
 import type { BrowserPlatform } from './browser-platform';
-import { googlePlayDownloadUrl, iosDownloadUrl, iosListed } from './downloads';
+import { googlePlayDownloadUrl, iosDownloadUrl, iosListed, iosTestFlightUrl } from './downloads';
 import { SEO_ENTITY } from './seo';
 
 /**
@@ -20,6 +20,8 @@ export interface MobileAppStores {
   googlePlay: string;
   /** Entity table registered App Store product page; null when not listed. */
   appStore: string | null;
+  /** Public TestFlight invitation while the App Store page is not live; null once listed. */
+  testFlight: string | null;
 }
 
 /**
@@ -27,18 +29,23 @@ export interface MobileAppStores {
  * After launching on the App Store, simply change the listing status and republish the website. The printed code does not need to be replaced.
  */
 export function mobileAppStores(listed: boolean = iosListed): MobileAppStores {
-  return { googlePlay: googlePlayDownloadUrl(), appStore: iosDownloadUrl(listed) };
+  return {
+    googlePlay: googlePlayDownloadUrl(),
+    appStore: iosDownloadUrl(listed),
+    testFlight: iosTestFlightUrl(listed),
+  };
 }
 
 /**
  * Pure functions: Android goes to Google Play, iPhone/iPad goes to the App Store product page, mobile phones only go to the store.
- * When not on the App Store, returning null for iPhone/iPad: Stay on the landing page to see "Coming Soon," instead of navigating to the product page that cannot be opened.
+ * Before the App Store listing, iPhone/iPad go to the public TestFlight invitation instead of a product page that cannot be opened.
+ * Null only when neither exists: stay on the landing page to see "Coming Soon".
  * Device that cannot be recognized as a mobile phone (such as desktop browsers) lands on the download page.
  * Keep the function self-contained so that the landing page can synchronize the same compiled implementation.
  */
 export function mobileAppTarget(platform: BrowserPlatform, stores: MobileAppStores): string | null {
   if (platform === 'android') return stores.googlePlay;
-  if (platform === 'ios') return stores.appStore;
+  if (platform === 'ios') return stores.appStore ?? stores.testFlight;
   return '/download/';
 }
 

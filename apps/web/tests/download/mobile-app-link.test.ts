@@ -25,6 +25,7 @@ import { readBuild } from '../support/site';
 
 const GOOGLE_PLAY = 'https://play.google.com/store/apps/details?id=com.deepflywheel.pressay';
 const APP_STORE = 'https://apps.apple.com/app/id6793432219';
+const TESTFLIGHT = 'https://testflight.apple.com/join/gNFpgVwc';
 
 const UA = {
   android:
@@ -43,7 +44,7 @@ interface Scan {
   replaced: string | null;
   /** Device-specific styling: Only the store button for this device is displayed. */
   platform: string | undefined;
-  /** "Coming soon" has been replaced with a new text; no replacement with null. */
+  /** The unlisted iOS caption after localization; null when not replaced. */
   pendingCaption: string | null;
   /** The address is accessed after the page has been fully loaded and after an automatic delay; `leave` indicates that the store has been opened and the page has been transferred to the background. */
   settle: (options?: { leave?: boolean; restored?: boolean }) => string | null;
@@ -74,7 +75,7 @@ function scan(
     hidden: false,
     documentElement: { dataset: {} as Record<string, string>, classList: { toggle: () => false } },
     addEventListener: on,
-    querySelector: (selector: string) => (selector === '[data-pending-caption]' ? caption : null),
+    querySelector: (selector: string) => (selector === '[data-localized-caption]' ? caption : null),
   };
   const location = {
     replace: (next: string) => {
@@ -118,28 +119,32 @@ function scan(
 }
 
 describe('手机扫码分流规则', () => {
-  it('Android 去 Google Play，iPhone 去 App Store，其余设备去下载页', () => {
-    expect(mobileAppTarget('android', { googlePlay: GOOGLE_PLAY, appStore: APP_STORE })).toBe(
-      GOOGLE_PLAY,
-    );
-    expect(mobileAppTarget('ios', { googlePlay: GOOGLE_PLAY, appStore: APP_STORE })).toBe(
-      APP_STORE,
-    );
-    // Not available on the App Store: iPhone does not jump, stay on the landing page to see "Coming Soon".
-    expect(mobileAppTarget('ios', { googlePlay: GOOGLE_PLAY, appStore: null })).toBeNull();
-    expect(mobileAppTarget('android', { googlePlay: GOOGLE_PLAY, appStore: null })).toBe(
-      GOOGLE_PLAY,
-    );
+  it('Android 去 Google Play，iPhone 上架前去 TestFlight、上架后去 App Store，其余设备去下载页', () => {
+    const listed = { googlePlay: GOOGLE_PLAY, appStore: APP_STORE, testFlight: null };
+    const beta = { googlePlay: GOOGLE_PLAY, appStore: null, testFlight: TESTFLIGHT };
+    const none = { googlePlay: GOOGLE_PLAY, appStore: null, testFlight: null };
+    expect(mobileAppTarget('android', listed)).toBe(GOOGLE_PLAY);
+    expect(mobileAppTarget('ios', listed)).toBe(APP_STORE);
+    expect(mobileAppTarget('ios', beta)).toBe(TESTFLIGHT);
+    // Neither App Store nor TestFlight: iPhone does not jump, stay on the landing page to see "Coming Soon".
+    expect(mobileAppTarget('ios', none)).toBeNull();
+    expect(mobileAppTarget('android', beta)).toBe(GOOGLE_PLAY);
     for (const platform of ['macos', 'windows', 'unknown'] as const) {
-      expect(mobileAppTarget(platform, { googlePlay: GOOGLE_PLAY, appStore: APP_STORE })).toBe(
-        '/download/',
-      );
+      expect(mobileAppTarget(platform, listed)).toBe('/download/');
     }
   });
 
-  it('商店地址与下载页入口同源：实体表登记的产品页，App Store 只在已上架时给地址', () => {
-    expect(mobileAppStores()).toEqual({ googlePlay: GOOGLE_PLAY, appStore: null });
-    expect(mobileAppStores(true)).toEqual({ googlePlay: GOOGLE_PLAY, appStore: APP_STORE });
+  it('商店地址与下载页入口同源：App Store 只在已上架时给地址，上架前给 TestFlight 公开邀请', () => {
+    expect(mobileAppStores()).toEqual({
+      googlePlay: GOOGLE_PLAY,
+      appStore: null,
+      testFlight: TESTFLIGHT,
+    });
+    expect(mobileAppStores(true)).toEqual({
+      googlePlay: GOOGLE_PLAY,
+      appStore: APP_STORE,
+      testFlight: null,
+    });
   });
 });
 
@@ -159,7 +164,7 @@ describe('手机扫码落地页', () => {
         expect(link?.getAttribute('href')).toBe(APP_STORE);
         expect(link?.textContent).toContain('Download on the');
         expect(link?.matches('[data-store-pending], [data-download-pending]')).toBe(false);
-        expect(link?.querySelector('[data-pending-caption]')).toBeNull();
+        expect(link?.querySelector('[data-localized-caption]')).toBeNull();
       }
     } finally {
       lookup.mockRestore();
@@ -175,7 +180,7 @@ describe('手机扫码落地页', () => {
     }
   });
 
-  it('App Store 未上架：iPhone／iPad 留在落地页看「即将上架」，不跳转也不去打不开的产品页', () => {
+  it('App Store 未上架：iPhone／iPad 留在只含 TestFlight 按钮的页面，加载后自动前往 TestFlight 公开邀请', () => {
     for (const navigator of [
       { userAgent: UA.iphone },
       { userAgent: UA.mac, platform: 'MacIntel', maxTouchPoints: 5 },
@@ -183,18 +188,18 @@ describe('手机扫码落地页', () => {
       const visit = scan(navigator);
       expect(visit.replaced, navigator.userAgent).toBeNull();
       expect(visit.platform, navigator.userAgent).toBe('ios');
-      expect(visit.settle(), navigator.userAgent).toBeNull();
+      expect(visit.settle(), navigator.userAgent).toBe(TESTFLIGHT);
     }
   });
 
-  it('「即将上架」按访客语言替换：本地保存偏好优先，其次浏览器语言', () => {
-    expect(scan({ userAgent: UA.iphone, languages: ['zh-CN'] }).pendingCaption).toBe('即将上架');
-    expect(scan({ userAgent: UA.iphone, languages: ['zh-HK'] }).pendingCaption).toBe('即將上架');
+  it('「加入测试版」按访客语言替换：本地保存偏好优先，其次浏览器语言', () => {
+    expect(scan({ userAgent: UA.iphone, languages: ['zh-CN'] }).pendingCaption).toBe('加入测试版');
+    expect(scan({ userAgent: UA.iphone, languages: ['zh-HK'] }).pendingCaption).toBe('加入測試版');
     expect(scan({ userAgent: UA.iphone, languages: ['ja-JP'] }).pendingCaption).toBe(
-      'Coming soon on',
+      'Join the beta on',
     );
     expect(scan({ userAgent: UA.iphone, languages: ['en-US'] }, 'zh-hans').pendingCaption).toBe(
-      '即将上架',
+      '加入测试版',
     );
   });
 
@@ -216,7 +221,7 @@ describe('手机扫码落地页', () => {
     }
   });
 
-  it('不承载正文、不进索引；脚本不可用时列两个商店入口与下载页，未上架的 App Store 禁用不给地址，不给 APK', () => {
+  it('不承载正文、不进索引；脚本不可用时列 TestFlight、Google Play 与下载页，不给 App Store 产品页与 APK', () => {
     const html = readBuild('get/index.html');
     const page = new JSDOM(html).window.document;
 
@@ -227,13 +232,13 @@ describe('手机扫码落地页', () => {
         link.getAttribute('href'),
       ]),
     ).toEqual([
-      ['ios', null],
+      ['ios', TESTFLIGHT],
       ['google-play', GOOGLE_PLAY],
       ['all', '/download/'],
     ]);
-    expect(page.querySelector('[data-store="ios"][data-store-pending]')?.textContent).toContain(
-      'Coming soon on',
-    );
+    expect(page.querySelector('[data-store="ios"]')?.textContent).toContain('Join the beta on');
+    expect(page.querySelector('[data-store="ios"]')?.textContent).toContain('TestFlight');
+    expect(page.querySelector('[data-store-pending]')).toBeNull();
     expect(html).not.toContain('apps.apple.com');
     expect(html).not.toContain('.apk');
     expect(readBuild('sitemap-0.xml')).not.toContain('/get/');

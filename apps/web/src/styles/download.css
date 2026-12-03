@@ -707,3 +707,11 @@ body:has(.install-ready) {
   height: 100%;
   background: #06b025;
 }
+
+/* Unlisted iPhone beta: one muted line under the mobile buttons, not a sixth button. */
+.download-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--muted);
+}

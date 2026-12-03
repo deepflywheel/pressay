@@ -21,7 +21,7 @@ describe('下载入口', () => {
 
     expect(appStore).toBe('https://apps.apple.com/app/id6793432219');
     expect(source).not.toContain('PRESSAY_IOS_TESTFLIGHT_URL');
-    for (const { prefix } of LOCALES) {
+    for (const { prefix, locale } of LOCALES) {
       const html = pageHtml(prefix, 'download');
       expect(html, `${prefix} 下载页缺 macOS 版本化链接`).toContain('Pressay-1.3.1.dmg');
       expect(html, `${prefix} 下载页缺 macOS 就绪路径`).toContain(`/${prefix}/download/ready/`);
@@ -37,7 +37,7 @@ describe('下载入口', () => {
       ).toContain('Pressay-1.3.1-windows.exe');
       expect(html, `${prefix} 下载页缺 Windows 版本化链接`).toContain('Pressay-1.3.1-windows.exe');
       const doc = new JSDOM(html).window.document;
-      // The product page cannot be opened before launching on the App Store: The iPhone card indicates that it will be launched soon, without any App Store link provided.
+      // The product page cannot be opened before launching on the App Store: The iPhone button opens the public TestFlight beta instead, with a note on the beta.
       expect(
         [...doc.querySelectorAll('a[href*="apps.apple.com"]')].map((link) =>
           link.getAttribute('href'),
@@ -45,9 +45,23 @@ describe('下载入口', () => {
         `${prefix} iPhone 卡片`,
       ).toEqual(iosListed ? [appStore] : []);
       expect(
-        doc.querySelector('[data-download-pending="ios"]') === null,
-        `${prefix} iPhone 未上架卡片`,
-      ).toBe(iosListed);
+        doc.querySelector('[data-download-pending="ios"]'),
+        `${prefix} iPhone 卡片`,
+      ).toBeNull();
+      expect(
+        doc.querySelector('a[data-download-store="testflight"]')?.getAttribute('href') ?? null,
+        `${prefix} iPhone TestFlight`,
+      ).toBe(iosListed ? null : 'https://testflight.apple.com/join/gNFpgVwc');
+      expect(
+        doc.querySelector('[data-download-note="testflight"]')?.textContent?.trim() ?? null,
+        `${prefix} TestFlight 说明`,
+      ).toBe(iosListed ? null : pick(locale, DOWNLOAD_PAGE.iosTestFlightNote));
+      const harmony = doc.querySelector('#harmonyos');
+      expect(harmony?.getAttribute('data-download-pending'), `${prefix} 鸿蒙`).toBe('harmonyos');
+      expect(harmony?.hasAttribute('href'), `${prefix} 鸿蒙不给链接`).toBe(false);
+      expect(harmony?.querySelector('.download-store-name')?.textContent).toBe(
+        pick(locale, DOWNLOAD_PAGE.harmonyOS),
+      );
       const play = doc.querySelector('a[data-download-store="google-play"]');
       expect(play?.getAttribute('href')).toBe(
         'https://play.google.com/store/apps/details?id=com.deepflywheel.pressay',
@@ -56,16 +70,17 @@ describe('下载入口', () => {
       expect(play?.querySelector('.download-store-caption')?.textContent).toBe('GET IT ON');
       expect(play?.querySelector('.download-store-name')?.textContent).toBe('Google Play');
       const ios = doc.querySelector('#ios');
-      expect(ios?.querySelector('.download-store-name')?.textContent).toBe('App Store');
-      const locale = LOCALES.find((item) => item.prefix === prefix)!.locale;
+      expect(ios?.querySelector('.download-store-name')?.textContent).toBe(
+        iosListed ? 'App Store' : 'TestFlight',
+      );
       expect(ios?.querySelector('.download-store-caption')?.textContent).toBe(
-        iosListed ? 'Download on the' : pick(locale, DOWNLOAD_PAGE.iosStorePending),
+        iosListed ? 'Download on the' : pick(locale, DOWNLOAD_PAGE.iosTestFlight),
       );
       expect(
         [
           ...doc.querySelectorAll('[aria-labelledby="download-mobile"] .download-platform-button'),
         ].map((button) => button.id),
-      ).toEqual(['ios', 'android', 'apk']);
+      ).toEqual(['ios', 'android', 'apk', 'harmonyos']);
       // Snapshot taken when local build is not injected with feed: Android activated to 1.1.0, cards directly given versioned APK.
       expect(
         doc.querySelector('[data-download-pending="android"]'),
@@ -81,7 +96,7 @@ describe('下载入口', () => {
           '[data-download-file], [data-download-store], [data-download-apk], [data-download-pending]',
         ),
       ];
-      expect(buttons, `${prefix} 下载页按钮数`).toHaveLength(5);
+      expect(buttons, `${prefix} 下载页按钮数`).toHaveLength(6);
       for (const button of buttons) {
         expect([...button.classList], `${prefix} 下载卡按钮形制`).toEqual(
           expect.arrayContaining(['button', 'button--primary', 'button--lg', 'button--full-width']),

@@ -57,6 +57,14 @@ export function iosDownloadUrl(
   return store.url;
 }
 
+/** Public TestFlight invitation for the iPhone beta; offered only while the App Store product page is not live. */
+export const IOS_TESTFLIGHT_URL = 'https://testflight.apple.com/join/gNFpgVwc';
+
+/** Before the App Store listing, iPhone and iPad visitors join the public TestFlight beta instead; null once listed. */
+export function iosTestFlightUrl(listed: boolean = iosListed): string | null {
+  return listed ? null : IOS_TESTFLIGHT_URL;
+}
+
 /** The publicly available Google Play product page has been verified, and the address is uniformly taken from the entity table. */
 export function googlePlayDownloadUrl(
   stores: ReadonlyArray<{ platform: string; url: string }> = SEO_ENTITY.stores,
