@@ -182,9 +182,9 @@ export class ImeController implements KeyboardActions {
     this.storage.setOrCreate('keyboard.initialModel', JSON.stringify(this.buildModel()));
   }
 
+  /** inputStart / inputStop are subscribed by PressayInputMethod synchronously in onCreate (the system fires the
+   * first inputStart right after binding, before the async data group lookup finishes) and forwarded here. */
   async create(): Promise<void> {
-    this.ability.on('inputStart', (keyboard, client) => this.onInputStart(keyboard, client));
-    this.ability.on('inputStop', this.handleInputStop);
     this.ability.on('keyboardShow', () => {
       this.keyboardVisible = true;
       void this.panel?.show();
@@ -209,8 +209,6 @@ export class ImeController implements KeyboardActions {
   destroy(): void {
     this.session?.cancel();
     if (keyboardBridge.actions === this) keyboardBridge.actions = null;
-    this.ability.off('inputStart');
-    this.ability.off('inputStop', this.handleInputStop);
     this.ability.off('keyboardShow');
     this.ability.off('keyboardHide');
     if (this.panel) void this.ability.destroyPanel(this.panel);
@@ -219,7 +217,7 @@ export class ImeController implements KeyboardActions {
 
   // MARK: Host session
 
-  private onInputStart(
+  onInputStart(
     keyboard: inputMethodEngine.KeyboardController,
     client: inputMethodEngine.InputClient,
   ): void {
@@ -249,7 +247,7 @@ export class ImeController implements KeyboardActions {
     this.publishModel();
   }
 
-  private readonly handleInputStop = (): void => {
+  readonly handleInputStop = (): void => {
     this.session?.cancel();
     this.client = null;
     this.keyboard = null;
