@@ -1,5 +1,3 @@
-import { execFile } from 'node:child_process';
-
 import { lightColors } from './discord-colors.generated.js';
 import type { DisplayLocale } from '@pressay/contracts';
 
@@ -7,6 +5,7 @@ import { getServerEnv } from '../../config/env.js';
 import { logServerEvent } from '../../platform/logger.js';
 import {
   AUTH_EMAIL_OTP_OUTBOUND_CHANNEL,
+  notifyLocalOtp,
   sendUserVisibleMail,
 } from '../../platform/user-visible-outbound.js';
 
@@ -174,23 +173,7 @@ export async function sendOtpEmail(input: {
     logServerEvent('warn', {
       eventName: 'auth.email_otp.delivery_skipped',
     });
-    if (
-      env.NODE_ENV === 'development' &&
-      ['127.0.0.1', '::1', 'localhost'].includes(env.HOST) &&
-      process.platform === 'darwin' &&
-      /^\d{6}$/.test(input.code)
-    ) {
-      const notification = execFile('/usr/bin/osascript', { timeout: 3_000 }, (error) => {
-        if (error) {
-          logServerEvent('warn', { eventName: 'auth.email_otp.dev_notification_failed' });
-        }
-      });
-      // Use stdin so the code stays out of the process argument list.
-      notification.stdin?.on('error', () => undefined);
-      notification.stdin?.end(
-        `display notification ${JSON.stringify(content.subject)} with title "Pressay DEV"\n`,
-      );
-    }
+    notifyLocalOtp(input.code, content.subject, env);
     return;
   }
   logServerEvent('info', {
