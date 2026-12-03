@@ -17,7 +17,7 @@ import { readServerEnvironment } from '../../src/config/environment-names.js';
 import type { CaseResult } from './engine.mjs';
 
 const serverRoot = fileURLToPath(new URL('../../', import.meta.url));
-const repoRoot = path.resolve(serverRoot, '../../../..');
+const repoRoot = path.resolve(serverRoot, '../..');
 
 export async function main(
   args = process.argv.slice(2),

@@ -251,6 +251,7 @@ describe('模型调用边界的 Prompt 基线', () => {
           instruction: '把日期写短些。',
           vocabulary,
           semantics: 'writing',
+          displayLocale: 'zh-TW',
         },
         runtime,
       ),

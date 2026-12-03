@@ -495,6 +495,35 @@ it('writing 空素材创作返回明确交付意图，旧请求仍拒绝空素�
   await app.close();
 });
 
+it.each(['zh-TW', 'zh-CN'])(
+  'writing 将 %s 界面语言和原始转录分别传给模型',
+  async (displayLocale) => {
+    const app = buildApp();
+    const instruction = '帮我写一封简短的邮件，问对方明天下午是否方便同步专案进度。';
+    const runtime = createFakeLlmRuntime({
+      respond: () => ({ text: '{"delivery":"insert","text":"Hello."}' }),
+    });
+    executeRewriteMock.mockImplementation((input) => executeRewrite(input, runtime));
+
+    try {
+      const response = await post(app, {
+        ...validBody,
+        text: '',
+        semantics: 'writing',
+        instruction,
+        displayLocale,
+      });
+
+      expect(response.statusCode).toBe(200);
+      const messages = runtime.requests[0]?.messages;
+      expect(messages?.[0]?.content).toContain(`界面语言（displayLocale）：${displayLocale}`);
+      expect(messages?.[1]?.content).toContain(instruction);
+    } finally {
+      await app.close();
+    }
+  },
+);
+
 it('旧请求响应不增加 delivery，保持整体替换', async () => {
   const app = buildApp();
   const response = await post(app, validBody);

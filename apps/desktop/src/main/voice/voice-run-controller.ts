@@ -2589,6 +2589,7 @@ class VoiceRunController {
       requestId: randomUUID(),
       text: selection,
       semantics: 'writing',
+      displayLocale: resolveInterfaceLocale(),
       instruction: trimmedInstruction,
       vocabulary: dictionaryStore.injection(),
     };
