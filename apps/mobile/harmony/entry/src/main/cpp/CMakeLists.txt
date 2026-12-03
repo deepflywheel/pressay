@@ -34,4 +34,26 @@ target_link_libraries(rnoh_app PUBLIC rnoh pressay-recording)
 add_library(pressay_codec SHARED "./pressay/CodecNapi.cpp")
 target_link_libraries(pressay_codec PRIVATE pressay-recording libace_napi.z.so)
 
+# Pinyin engine for the input method extension: the librime session core shared with iOS / Android
+# (apps/mobile/ime/cpp), behind a NAPI shell. librime and its deps are prebuilt static libraries
+# (node scripts/build-librime.mjs ohos); link order matches build-librime.mjs ANDROID_LINK_ORDER.
+set(PRESSAY_MOBILE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../..")
+set(LIBRIME "${PRESSAY_MOBILE_DIR}/../../artifacts/mobile/librime/ohos/${OHOS_ARCH}")
+if(NOT EXISTS "${LIBRIME}/lib/librime.a")
+  message(FATAL_ERROR "librime 缺失：${LIBRIME}；先运行 node scripts/build-librime.mjs ohos")
+endif()
+add_library(pressay_ime SHARED
+    "./pressay/ImeNapi.cpp"
+    "${PRESSAY_MOBILE_DIR}/ime/cpp/PressayRime.cpp")
+target_compile_features(pressay_ime PRIVATE cxx_std_17)
+target_include_directories(pressay_ime PRIVATE "${PRESSAY_MOBILE_DIR}/ime/cpp" "${LIBRIME}/include")
+target_link_libraries(pressay_ime PRIVATE
+    "${LIBRIME}/lib/librime.a"
+    "${LIBRIME}/lib/libopencc.a"
+    "${LIBRIME}/lib/libmarisa.a"
+    "${LIBRIME}/lib/libleveldb.a"
+    "${LIBRIME}/lib/libyaml-cpp.a"
+    libace_napi.z.so)
+target_link_options(pressay_ime PRIVATE "-Wl,--no-undefined")
+
 autolink_libraries(rnoh_app)

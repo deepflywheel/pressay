@@ -1,39 +1,130 @@
 import { TurboModule } from '@rnoh/react-native-openharmony/ts';
+import bundleManager from '@ohos.bundle.bundleManager';
+import fs from '@ohos.file.fs';
+import hilog from '@ohos.hilog';
+import * as rime from 'libpressay_ime.so';
 
 /**
- * IME engine session (Android `PressayImeModule`). HarmonyOS does not have the engine core wired up yet
- * (librime is not built for OHOS), so it always degrades as "not ready": keystrokes pass the raw letters
- * through and are never silently swallowed (mobile-keyboard.md, "IME engine" section).
- * The C++ method table is in cpp/pressay/PressayPackage.h `PressayIme`.
+ * IME engine session (Android `PressayImeModule` + `PressayRime`). Every judgment (buffer, candidates,
+ * commit) lives in the shared C++ core apps/mobile/ime/cpp/PressayRime.cpp, reached through
+ * cpp/pressay/ImeNapi.cpp; this module only converts types. The C++ method table is in
+ * cpp/pressay/PressayPackage.h `PressayIme`.
+ *
+ * When the engine cannot start it degrades to "not ready": keystrokes pass the raw letters through and
+ * are never silently swallowed (mobile-keyboard.md, "IME engine" section).
  */
 const NOT_READY = '{"ready":false}';
+/**
+ * Compiled schema, packed as read-only rawfile and never deployed on device. Produced on macOS / Linux (the host
+ * rime_deployer): `node scripts/build-rime-schema.mjs --copy-to harmony/entry/src/main/resources/rawfile/rime`.
+ * Without it the engine stays "not ready" and the pinyin keyboard types raw letters.
+ */
+const RAWFILE_ROOT = 'rime/build';
 
 export class ImeModule extends TurboModule {
   static readonly NAME = 'PressayIme';
 
-  async open(_schema: string): Promise<string> {
-    return NOT_READY;
+  private handle: number | null = null;
+
+  async open(schema: string): Promise<string> {
+    this.closeSession();
+    // If the session cannot be established, degrade to "not ready": letters go straight in, no composition.
+    if (!this.initialize()) return NOT_READY;
+    const handle = rime.open(schema);
+    if (handle === null) return NOT_READY;
+    const snapshot = rime.snapshot(handle);
+    if (!snapshot || !(JSON.parse(snapshot) as { ready?: boolean }).ready) {
+      rime.close(handle);
+      return NOT_READY;
+    }
+    this.handle = handle;
+    return snapshot;
   }
-  async close(): Promise<void> {}
-  async type(_letter: string): Promise<string> {
-    return NOT_READY;
+  async close(): Promise<void> {
+    this.closeSession();
+  }
+  async type(letter: string): Promise<string> {
+    if (!letter) return this.current((h) => rime.snapshot(h));
+    return this.current((h) => rime.type(h, letter.charAt(0)));
   }
   async backspace(): Promise<string> {
-    return NOT_READY;
+    return this.current((h) => rime.backspace(h));
   }
   async confirm(): Promise<string> {
-    return NOT_READY;
+    return this.current((h) => rime.confirm(h));
   }
-  async select(_index: number): Promise<string> {
-    return NOT_READY;
+  async select(index: number): Promise<string> {
+    return this.current((h) => rime.select(h, Math.trunc(index)));
   }
   async commitRaw(): Promise<string> {
-    return NOT_READY;
+    return this.current((h) => rime.commitRaw(h));
   }
-  async changePage(_backward: boolean): Promise<string> {
-    return NOT_READY;
+  async changePage(backward: boolean): Promise<string> {
+    return this.current((h) => rime.changePage(h, backward));
   }
   async clear(): Promise<string> {
-    return NOT_READY;
+    return this.current((h) => rime.clear(h));
+  }
+
+  __onDestroy__(): void {
+    this.closeSession();
+  }
+
+  private current(call: (handle: number) => string | null): string {
+    return this.handle === null ? NOT_READY : (call(this.handle) ?? NOT_READY);
+  }
+
+  private closeSession(): void {
+    if (this.handle !== null) rime.close(this.handle);
+    this.handle = null;
+  }
+
+  /**
+   * Process-level engine setup (Android `PressayRime.initialize`). librime only reads real file paths, and
+   * rawfile lives inside the HAP: copy the compiled schema into the cache directory once per installed
+   * version (keyed by the bundle's update time), and copy again if the system cleared the cache. The
+   * writable user directory holds only librime's runtime files; the schema keeps no user word frequency.
+   */
+  private initialize(): boolean {
+    try {
+      const context = this.ctx.uiAbilityContext;
+      const installed = String(
+        bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
+          .updateTime,
+      );
+      const root = `${context.cacheDir}/rime`;
+      const shared = `${root}/${installed}`;
+      const build = `${shared}/build`;
+      const marker = `${shared}/.complete`;
+      if (!fs.accessSync(marker)) {
+        if (fs.accessSync(root)) {
+          for (const name of fs.listFileSync(root)) {
+            if (name !== installed && name !== 'user') fs.rmdirSync(`${root}/${name}`);
+          }
+        }
+        if (fs.accessSync(shared)) fs.rmdirSync(shared);
+        fs.mkdirSync(build, true);
+        const resources = context.resourceManager;
+        const names = resources.getRawFileListSync(RAWFILE_ROOT);
+        if (names.length === 0) return false;
+        for (const name of names) {
+          const bytes = resources.getRawFileContentSync(`${RAWFILE_ROOT}/${name}`);
+          const file = fs.openSync(`${build}/${name}`, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+          try {
+            fs.writeSync(file.fd, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+          } finally {
+            fs.closeSync(file);
+          }
+        }
+        fs.closeSync(fs.openSync(marker, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY));
+      }
+      const user = `${root}/user`;
+      // mkdirSync throws EEXIST even when recursive.
+      if (!fs.accessSync(user)) fs.mkdirSync(user, true);
+      return rime.initialize(shared, user);
+    } catch (error) {
+      hilog.error(0x5052, 'PressayIme', 'engine init failed: %{public}s', String((error as Error)?.message ?? error));
+      return false;
+    }
   }
 }
