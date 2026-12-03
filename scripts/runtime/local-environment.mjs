@@ -11,8 +11,10 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { turboCacheDirectory } from '../../scripts/toolchain/scripts/turbo.mjs';
+import { defaultAgeKeyFile } from '../development/dev-host/checks.mjs';
 
 export const codeRoot = fileURLToPath(new URL('../../', import.meta.url));
+
 export function localEnvironment(source = process.env, cwd = process.cwd()) {
   const directory = fs.realpathSync.native(cwd);
   if (
@@ -82,8 +84,7 @@ export function localEnvironment(source = process.env, cwd = process.cwd()) {
     npm_config_globalconfig: globalConfig,
     RCT_SKIP_CACHES: '1',
     TURBO_CACHE_DIR: turboCacheDirectory(source, { cwd: source.INIT_CWD || directory }),
-    SOPS_AGE_KEY_FILE:
-      source.SOPS_AGE_KEY_FILE || path.join(os.homedir(), '.config/sops/age/keys.txt'),
+    SOPS_AGE_KEY_FILE: source.SOPS_AGE_KEY_FILE || defaultAgeKeyFile(source),
     TART_HOME: path.resolve(codeRoot, 'artifacts/tart'),
     ...(fs.existsSync(path.join(os.homedir(), '.config/deepflywheel/host-vm/id_ed25519'))
       ? {
