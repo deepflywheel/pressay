@@ -29,11 +29,11 @@ const current = {};
 beforeAll(() => {
   const before = repository();
   earlier.repo = before.repo;
-  earlier.production = before.commit('products/pressay/code/packages/contracts/src/index.ts', 'v1');
-  earlier.split = before.commit('products/pressay/code/apps/desktop/main.ts');
+  earlier.production = before.commit('earlier/product/code/packages/contracts/src/index.ts', 'v1');
+  earlier.split = before.commit('earlier/product/code/apps/desktop/main.ts');
   before.git('checkout', '-q', '-b', 'side', earlier.production);
   earlier.unrelated = before.commit('other/file.ts');
-  earlier.contractChange = before.commit('products/pressay/contracts/api/commands.md');
+  earlier.contractChange = before.commit('earlier/product/contracts/api/commands.md');
   const after = repository();
   current.repo = after.repo;
   current.root = after.commit('packages/contracts/src/index.ts', 'v1');
@@ -45,8 +45,8 @@ afterAll(() => {
 const environment = (overrides = {}) => ({
   DF_PRESSAY_BASELINE_ROOT: earlier.repo,
   DF_PRESSAY_HISTORICAL_PATHS: JSON.stringify({
-    codeRoots: ['_impl/products/pressay', 'products/pressay/code'],
-    documentRoot: 'products/pressay',
+    codeRoots: ['earlier/impl', 'earlier/product/code'],
+    documentRoot: 'earlier/product',
     splitRef: earlier.split,
     splitRoot: current.root,
     ...overrides,
@@ -97,12 +97,12 @@ test('现网提交只在拆仓前的仓库时，须是声明的拆分提交的�
 
 test('历史路径按拆仓前的产品根目录展开', () => {
   assert.deepEqual(historicalPathspecs(['contracts', 'deploy'], environment()), [
-    'products/pressay/contracts',
-    'products/pressay/deploy',
-    '_impl/products/pressay/contracts',
-    '_impl/products/pressay/deploy',
-    'products/pressay/code/contracts',
-    'products/pressay/code/deploy',
+    'earlier/product/contracts',
+    'earlier/product/deploy',
+    'earlier/impl/contracts',
+    'earlier/impl/deploy',
+    'earlier/product/code/contracts',
+    'earlier/product/code/deploy',
   ]);
 });
 
@@ -120,7 +120,7 @@ test('跨拆仓的仅客户端发布分段比较契约与部署配置', () => {
         cwd: current.repo,
         environment: environment({ splitRef: earlier.contractChange }),
       }),
-    /backend[^]*products\/pressay\/contracts\/api\/commands\.md/u,
+    /backend[^]*earlier\/product\/contracts\/api\/commands\.md/u,
   );
   assert.throws(
     () =>
