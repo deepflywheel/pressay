@@ -3,11 +3,12 @@
  * writes to the host, persists the selection, orchestrates recording and delivery. All UI is drawn by the
  * keyboard RN surface from the `buildModel()` model (mobile-keyboard-runtime.md, "single surface" section).
  *
- * Ported: keyboard roster and switching, typing passthrough (fallback while the engine is not ready), return
- * semantics, initial capitalization, secure-input detection, tap-to-speak (dictation mode) and level meter,
- * final-text delivery with clipboard fallback, top read-once notices.
- * Not yet ported: pinyin engine, press-and-hold translation target picker, "Help me write", onboarding
- * tutorials, keyboard history and dictionary inspector, quota and version notices.
+ * Ported: keyboard roster and switching, typing and the pinyin engine, return semantics, initial
+ * capitalization, secure-input detection, tap-to-speak (dictation) and level meter, press-and-hold translation
+ * target picker, "Help me write" (command mode), final-text delivery with clipboard fallback, top read-once
+ * notices.
+ * Not yet ported: pre-recording before the press is confirmed, remembering the last translation target,
+ * onboarding tutorials, keyboard history and dictionary inspector, quota and version notices.
  */
 import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
 import display from '@ohos.display';
@@ -19,7 +20,8 @@ import vibrator from '@ohos.vibrator';
 import bundleManager from '@ohos.bundle.bundleManager';
 import type { InputMethodExtensionContext } from '@kit.IMEKit';
 import { PressayStore } from '../pressay/PressayStore';
-import { ImeVoiceSession, VoicePhase } from './ImeVoiceSession';
+import { canWriteBack, RewriteError, rewriteSelection } from './ImeRewriteClient';
+import { ImeVoiceSession, RunMode, RunResult, VoicePhase } from './ImeVoiceSession';
 import { KeyboardActions, LEVEL_EVENT, MODEL_EVENT, keyboardBridge } from './KeyboardBridge';
 import type { KeyboardRuntime } from './rnohContext';
 
@@ -102,7 +104,42 @@ const TEXT: Record<string, Record<string, string>> = {
     'zh-CN': '鸿蒙版暂未支持',
     'zh-TW': '鴻蒙版暫未支援',
   },
+  noHold: {
+    'en-US': 'No need to hold — tap once to start dictating',
+    'zh-CN': '无需长按，点按一下即可开始录音',
+    'zh-TW': '無需長按，點按一下即可開始錄音',
+  },
+  addTranslationLanguages: {
+    'en-US': 'Add translation languages in Pressay first',
+    'zh-CN': '先在 Pressay 里添加翻译语言',
+    'zh-TW': '先在 Pressay 裡加入翻譯語言',
+  },
+  commandListening: {
+    'en-US': 'Say what you want · tap again to finish',
+    'zh-CN': '说出要求 · 再次点击以完成',
+    'zh-TW': '說出要求 · 再次點擊以完成',
+  },
+  // `{language}` is filled in by the surface with the same native language name as the picker pills.
+  translationListening: {
+    'en-US': 'Translating to {language} · tap again to finish',
+    'zh-CN': '译为 {language} · 再次点击以完成',
+    'zh-TW': '譯為 {language} · 再次點擊以完成',
+  },
+  selectionUnreadable: {
+    'en-US': "This app won't share the selected text",
+    'zh-CN': '这个应用不允许读取选中的文字',
+    'zh-TW': '這個應用程式不允許讀取選取的文字',
+  },
+  keptOriginal: {
+    'en-US': 'Operation failed · original text kept',
+    'zh-CN': '操作失败，已保留原文',
+    'zh-TW': '操作失敗，已保留原文',
+  },
 };
+
+/** Hold on the capsule or "Help me write" past this to show the hint or the translation picker (Android
+ * `HOLD_HINT_MS`). */
+const HOLD_HINT_MS = 700;
 
 interface Notice {
   id: number;
@@ -119,6 +156,7 @@ interface TypingEntry {
 export class ImeController implements KeyboardActions {
   readonly storage = new LocalStorage();
   private readonly ability = inputMethodEngine.getInputMethodAbility();
+  private readonly delegate = inputMethodEngine.getKeyboardDelegate();
   private panel: inputMethodEngine.Panel | null = null;
   private client: inputMethodEngine.InputClient | null = null;
   private keyboard: inputMethodEngine.KeyboardController | null = null;
@@ -143,6 +181,23 @@ export class ImeController implements KeyboardActions {
   // Dictation
   private voicePhase: VoicePhase = 'idle';
   private starting = false;
+  /** Mode of the current (or last) run, frozen at the press. */
+  private runMode: RunMode = 'dictation';
+  private translationLanguage: string | null = null;
+  /** Press in progress on the capsule or on "Help me write", before any run starts. */
+  private pressing: 'capsule' | 'command' | null = null;
+  private holdTimer: number | null = null;
+  /** Capsule held past the threshold with translation targets: the surface shows the language picker. */
+  private choosing = false;
+  /** Held past the threshold without anything to pick: a one-line hint, then back to idle on release. */
+  private hintText: string | null = null;
+  /** Selection frozen when "Help me write" was pressed ('' when nothing was selected). */
+  private frozenSelection = '';
+  /** Command run done listening, waiting for /api/v1/commands. */
+  private rewriting = false;
+  /** Host selection as the system last reported it (selectionChange); -1 while unknown. */
+  private selectionBegin = -1;
+  private selectionEnd = -1;
   private succeededShowing = false;
   private succeededTimer: number | null = null;
   private lastLevelAt = 0;
@@ -185,6 +240,7 @@ export class ImeController implements KeyboardActions {
   /** inputStart / inputStop are subscribed by PressayInputMethod synchronously in onCreate (the system fires the
    * first inputStart right after binding, before the async data group lookup finishes) and forwarded here. */
   async create(): Promise<void> {
+    this.delegate.on('selectionChange', this.handleSelectionChange);
     this.ability.on('keyboardShow', () => {
       this.keyboardVisible = true;
       void this.panel?.show();
@@ -193,6 +249,8 @@ export class ImeController implements KeyboardActions {
     this.ability.on('keyboardHide', () => {
       this.keyboardVisible = false;
       this.session?.cancel();
+      // A press never reaches its release once the panel is gone: drop the picker / hint state with it.
+      this.resetPress();
     });
     const panel = await this.ability.createPanel(this.context, {
       type: inputMethodEngine.PanelType.SOFT_KEYBOARD,
@@ -209,6 +267,8 @@ export class ImeController implements KeyboardActions {
   destroy(): void {
     this.session?.cancel();
     if (keyboardBridge.actions === this) keyboardBridge.actions = null;
+    this.delegate.off('selectionChange', this.handleSelectionChange);
+    this.clearHold();
     this.ability.off('keyboardShow');
     this.ability.off('keyboardHide');
     if (this.panel) void this.ability.destroyPanel(this.panel);
@@ -223,6 +283,8 @@ export class ImeController implements KeyboardActions {
   ): void {
     this.keyboard = keyboard;
     this.client = client;
+    this.selectionBegin = -1;
+    this.selectionEnd = -1;
     this.hostGeneration += 1;
     this.keyboardVisible = true;
     this.clearNotice();
@@ -249,6 +311,7 @@ export class ImeController implements KeyboardActions {
 
   readonly handleInputStop = (): void => {
     this.session?.cancel();
+    this.resetPress();
     this.client = null;
     this.keyboard = null;
   };
@@ -405,7 +468,7 @@ export class ImeController implements KeyboardActions {
   }
 
   private runActive(): boolean {
-    return this.starting || this.voicePhase !== 'idle';
+    return this.starting || this.rewriting || this.voicePhase !== 'idle';
   }
 
   /** Capsule presentation (voice-keyboard.md, six states): the state machine and copy decisions live in native
@@ -414,16 +477,36 @@ export class ImeController implements KeyboardActions {
     let state = 'idle';
     let text = this.tr('capsuleIdle');
     let showMic = false;
-    if (this.voicePhase === 'refining') {
+    let translationLanguage: string | null = null;
+    if (this.voicePhase === 'refining' || this.rewriting) {
+      // One line for every mode: a command's rewrite and a dictation's polish both read "refining".
       state = 'refining';
       text = this.tr('refining');
     } else if (this.voicePhase === 'listening') {
-      // Stop discipline is always "tap again to stop" (phases.md).
+      // Stop discipline is always "tap again to stop" (phases.md); the line names the mode.
       state = 'listening';
-      text = this.tr('tapToFinish');
+      if (this.runMode === 'command') {
+        text = this.tr('commandListening');
+      } else if (this.runMode === 'translation') {
+        text = this.tr('translationListening');
+        translationLanguage = this.translationLanguage;
+      } else {
+        text = this.tr('tapToFinish');
+      }
     } else if (this.starting) {
       state = 'connecting';
       text = this.tr('connecting');
+    } else if (this.choosing) {
+      // No run yet: no waveform and no abort ×; the surface draws the picker from `translationLanguages`.
+      state = 'choosing';
+      showMic = true;
+    } else if (this.hintText !== null) {
+      state = 'hinting';
+      text = this.hintText;
+      showMic = true;
+    } else if (this.pressing !== null) {
+      state = 'arming';
+      showMic = true;
     } else if (this.succeededShowing) {
       state = 'success';
       showMic = true;
@@ -438,6 +521,7 @@ export class ImeController implements KeyboardActions {
       micFilled: true,
       waving: this.voicePhase === 'listening' || this.starting,
       runActive: this.runActive() && !this.secureInput && this.activeVoicePaneId() !== null,
+      translationLanguage,
     };
   }
 
@@ -590,30 +674,168 @@ export class ImeController implements KeyboardActions {
     }
   }
 
-  /** Capsule press (gestures.md, single meaning): while a run is active, a tap means only one thing: stop. */
-  voicePressIn(_timestampMs: number): void {}
+  /**
+   * Capsule press (gestures.md, single meaning): while a run is active, a tap means only one thing: stop. From
+   * idle, a tap dictates; holding past HOLD_HINT_MS opens the translation picker when the account has
+   * translation targets, and otherwise hints how to add them (Android `showHoldHint`).
+   */
+  voicePressIn(_timestampMs: number): void {
+    if (this.pressing === 'command' || this.runActive() || this.session?.running) return;
+    this.pressing = 'capsule';
+    this.startHold(() => {
+      if (this.translationLanguages().length > 0) this.choosing = true;
+      else this.hintText = this.tr('addTranslationLanguages');
+    });
+    this.publishModel();
+  }
 
   voicePressOut(_timestampMs: number, cancelled: boolean): void {
-    if (cancelled) return;
+    // "Help me write" still held: a second finger on the capsule changes nothing.
+    if (this.pressing === 'command') return;
+    const held = this.pressing === 'capsule' && (this.choosing || this.hintText !== null);
+    const pressed = this.pressing === 'capsule';
+    this.resetPress();
+    if (cancelled || held) {
+      // Released past the threshold outside a language (or cancelled): back to idle, nothing started.
+      this.publishModel();
+      return;
+    }
     this.markVoiceKeyHintSeen();
     if (this.voicePhase === 'listening') {
       void this.session?.stop();
       return;
     }
-    if (this.voicePhase === 'refining' || this.starting || this.session?.running) return;
-    this.startDictation();
+    if (!pressed || this.voicePhase === 'refining' || this.starting || this.rewriting) {
+      this.publishModel();
+      return;
+    }
+    if (this.session?.running) return;
+    this.startRun('dictation');
   }
 
-  /** Translation target picking is not ported yet: the surface never enters the picker state, so this only
-   * guards against unexpected calls. */
-  voiceTranslate(_timestampMs: number, _language: string): void {
-    this.showNotice(this.tr('unsupported'), 'warning');
+  /**
+   * Released on a language in the picker: it must be one of the account's translation targets, or the press
+   * counts as cancelled (Android `voiceTranslate`). The run is locked like a dictation: tap again to stop.
+   */
+  voiceTranslate(_timestampMs: number, language: string): void {
+    const choosing = this.pressing === 'capsule' && this.choosing;
+    this.resetPress();
+    if (!choosing || !this.translationLanguages().includes(language)) {
+      this.publishModel();
+      return;
+    }
+    this.markVoiceKeyHintSeen();
+    this.startRun('translation', language);
   }
 
-  commandPressIn(_timestampMs: number): void {}
+  /**
+   * "Help me write" pressed: the selection is read once, right now, as the material (empty when nothing is
+   * selected) and stays frozen for the run. Holding only hints that a tap is enough.
+   */
+  commandPressIn(_timestampMs: number): void {
+    if (this.pressing !== null || this.runActive() || this.session?.running || this.secureInput) return;
+    const selection = this.readSelection();
+    if (selection === null && this.hasSelectionRange()) {
+      // Text is selected but the editor will not hand it over (or take edits): an instruction without its
+      // material, or a reply typed over the selection, would both be wrong. Say so instead of recording.
+      this.showNotice(this.tr('selectionUnreadable'), 'warning');
+      return;
+    }
+    this.pressing = 'command';
+    this.frozenSelection = selection ?? '';
+    this.startHold(() => {
+      this.hintText = this.tr('noHold');
+    });
+    this.publishModel();
+  }
 
   commandPressOut(_timestampMs: number, cancelled: boolean): void {
-    if (!cancelled) this.showNotice(this.tr('unsupported'), 'warning');
+    if (this.pressing !== 'command') return;
+    const held = this.hintText !== null;
+    this.resetPress();
+    if (cancelled || held) {
+      this.frozenSelection = '';
+      this.publishModel();
+      return;
+    }
+    this.startRun('command');
+  }
+
+  private startHold(onHold: () => void): void {
+    this.clearHold();
+    this.holdTimer = setTimeout(() => {
+      this.holdTimer = null;
+      if (this.pressing === null) return;
+      onHold();
+      this.publishModel();
+    }, HOLD_HINT_MS);
+  }
+
+  private clearHold(): void {
+    if (this.holdTimer !== null) clearTimeout(this.holdTimer);
+    this.holdTimer = null;
+  }
+
+  private resetPress(): void {
+    this.clearHold();
+    this.pressing = null;
+    this.choosing = false;
+    this.hintText = null;
+  }
+
+  // MARK: Host selection
+
+  private readonly handleSelectionChange = (
+    _oldBegin: number,
+    _oldEnd: number,
+    newBegin: number,
+    newEnd: number,
+  ): void => {
+    // Our own collapse-and-restore while reading the selection must not overwrite the user's range.
+    if (this.readingSelection) return;
+    this.selectionBegin = newBegin;
+    this.selectionEnd = newEnd;
+  };
+
+  private readingSelection = false;
+
+  private hasSelectionRange(): boolean {
+    return this.selectionBegin >= 0 && this.selectionEnd >= 0 && this.selectionBegin !== this.selectionEnd;
+  }
+
+  /**
+   * Selected host text, or '' when nothing is selected; null when it cannot be read. HarmonyOS has no "selected
+   * text" call, and with a selection getForward reads before the selection's start, not the selection itself.
+   * So: collapse the cursor to the selection end, read the selection's length before it, then select the same
+   * range again. Editors that refuse IME edits while their selection menu is up (Notes) refuse this too: null.
+   */
+  private readSelection(): string | null {
+    const client = this.client;
+    if (!client) return null;
+    const anchor = this.selectionBegin;
+    const focus = this.selectionEnd;
+    const begin = Math.min(anchor, focus);
+    const end = Math.max(anchor, focus);
+    if (begin < 0 || end === begin) return '';
+    this.readingSelection = true;
+    let collapsed = false;
+    try {
+      client.selectByRangeSync({ start: end, end });
+      collapsed = true;
+      const text = client.getForwardSync(end - begin);
+      return text.length === end - begin ? text : null;
+    } catch {
+      return null;
+    } finally {
+      if (collapsed) {
+        try {
+          client.selectByRangeSync({ start: anchor, end: focus });
+        } catch {
+          hilog.warn(0x5052, 'PressayIme', 'selection restore failed');
+        }
+      }
+      this.readingSelection = false;
+    }
   }
 
   /** Top bar ×: explicit abort (abort.md). */
@@ -621,6 +843,10 @@ export class ImeController implements KeyboardActions {
     this.haptic();
     this.session?.cancel();
     this.starting = false;
+    // A rewrite in flight is dropped: the reply will find a newer generation and keep the host untouched.
+    this.rewriteGeneration += 1;
+    this.rewriting = false;
+    this.frozenSelection = '';
     this.publishModel();
   }
 
@@ -652,12 +878,16 @@ export class ImeController implements KeyboardActions {
 
   // MARK: Dictation
 
-  private startDictation(): void {
+  private startRun(mode: RunMode, language: string | null = null): void {
     if (this.secureInput) return;
     this.clearNotice();
+    this.runMode = mode;
+    this.translationLanguage = mode === 'translation' ? language : null;
+    if (mode !== 'command') this.frozenSelection = '';
     this.starting = true;
     this.succeededShowing = false;
     this.publishModel();
+    const ownerId = this.store.authSnapshot().ownerId;
     const session = new ImeVoiceSession(
       this.store,
       this.clientHeader,
@@ -676,31 +906,93 @@ export class ImeController implements KeyboardActions {
           this.lastLevelAt = now;
           keyboardBridge.emit(LEVEL_EVENT, { level: Math.max(0, Math.min(1, level)) });
         },
-        onDone: (text) => this.deliver(text),
+        onDone: (result) => this.finishRun(mode, result, ownerId),
         onFailed: (message) => {
           this.starting = false;
+          this.frozenSelection = '';
           this.showNotice(message, 'error');
         },
       },
+      mode,
+      language,
     );
     this.session = session;
     void session.start();
+  }
+
+  private finishRun(mode: RunMode, result: RunResult, ownerId: string | null): void {
+    if (mode === 'command') {
+      this.runCommand(result, ownerId);
+      return;
+    }
+    // A translation whose model failed hard comes back as the untranslated transcript: never type that into
+    // the host as if it were the translation (Android `PressayTranslationTargets.writesHost`).
+    if (mode === 'translation' && result.quality === 'raw_recovery') {
+      this.copyFallback(result.text);
+      return;
+    }
+    this.deliver(result.text);
+  }
+
+  /** Generation of the pending rewrite: an abort or a new run makes a late reply land nowhere. */
+  private rewriteGeneration = 0;
+
+  /**
+   * Command run finished listening: the instruction is the stable transcript (else the server's tidy text);
+   * the frozen selection and the instruction go to /api/v1/commands, and the reply is written back only if the
+   * host still has the same selection (Android `executeCommandMode` / `writeBackCommandModeResult`).
+   */
+  private runCommand(result: RunResult, ownerId: string | null): void {
+    const selection = this.frozenSelection;
+    this.frozenSelection = '';
+    const instruction = (result.transcript.trim() || result.text.trim()).slice(0, 500);
+    if (!instruction) {
+      this.showNotice(this.tr('keptOriginal'), 'warning');
+      return;
+    }
+    const generation = ++this.rewriteGeneration;
+    this.rewriting = true;
+    this.publishModel();
+    rewriteSelection(this.store, this.clientHeader, ownerId, selection, instruction)
+      .then((reply) => {
+        if (generation !== this.rewriteGeneration) return;
+        this.rewriting = false;
+        const current = this.readSelection();
+        // Some editors refuse reads while their selection menu is up. An unreadable but non-empty selection
+        // must not count as "nothing selected": inserting would silently replace it.
+        const unreadable = current === null && this.hasSelectionRange();
+        if (!this.client || unreadable || !canWriteBack(reply.delivery, selection, current)) {
+          // Selection moved or the editor is gone: keep the host as it is and hand the text over.
+          this.copyFallback(reply.text);
+          return;
+        }
+        // With the same selection still selected, inserting replaces it; with none, it lands at the cursor.
+        this.deliver(reply.text);
+      })
+      .catch((error: Error) => {
+        if (generation !== this.rewriteGeneration) return;
+        this.rewriting = false;
+        const message = error instanceof RewriteError && error.message ? error.message : this.tr('keptOriginal');
+        this.showNotice(message, 'error');
+      });
+  }
+
+  private copyFallback(text: string): void {
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+    pasteboard
+      .getSystemPasteboard()
+      .setData(data)
+      .then(
+        () => this.showNotice(this.tr('copied'), 'info'),
+        () => this.showNotice(this.tr('copyFailed'), 'warning'),
+      );
   }
 
   /** Writes the final text into the current input field; if the editor is gone, copies it to the clipboard and
    * shows a notice (the "result delivery" fallback in the constitution). */
   private deliver(text: string): void {
     const client = this.client;
-    const fallback = (): void => {
-      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
-      pasteboard
-        .getSystemPasteboard()
-        .setData(data)
-        .then(
-          () => this.showNotice(this.tr('copied'), 'info'),
-          () => this.showNotice(this.tr('copyFailed'), 'warning'),
-        );
-    };
+    const fallback = (): void => this.copyFallback(text);
     const succeed = (): void => {
       this.succeededShowing = true;
       if (this.succeededTimer !== null) clearTimeout(this.succeededTimer);

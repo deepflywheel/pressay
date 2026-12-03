@@ -35,7 +35,7 @@ import {
  * talks to the development server through the device loopback (hdc rport 10040), a release HAP to production.
  * The main app's sign-in token comes from the same server, so the two must never disagree.
  */
-const API_BASE_URL = bundleManager.getBundleInfoForSelfSync(
+export const API_BASE_URL = bundleManager.getBundleInfoForSelfSync(
   bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION,
 ).appInfo?.debug === true
   ? 'http://127.0.0.1:10040'
@@ -47,15 +47,31 @@ const PRE_READY_MAX_BYTES = SAMPLE_RATE * 2 * 20;
 const CONNECT_TIMEOUT_MS = 20_000;
 const TERMINAL_TIMEOUT_MS = 30_000;
 const MAX_DURATION_MS = 10 * 60 * 1000;
+/** Longest wait for the server to echo the last transcript_final before stop goes out anyway. */
+const FINAL_ECHO_WAIT_MS = 1500;
 
 export type VoicePhase = 'idle' | 'listening' | 'refining';
+
+/**
+ * Product mode of a run, frozen at the press (Android `PressayRunMode`): translation is `dictation` on the wire
+ * plus an `outputLanguage`; command asks the server for the spoken instruction itself (`quality: instruction`).
+ */
+export type RunMode = 'dictation' | 'translation' | 'command';
+
+export interface RunResult {
+  /** Final text: the polished draft, the translation, or (command) the server's tidy instruction. */
+  text: string;
+  /** Stable transcript of the run (committed + pending); a command takes it as the instruction verbatim. */
+  transcript: string;
+  quality: string;
+}
 
 export interface VoiceSessionCallbacks {
   onPhase(phase: VoicePhase): void;
   /** Live preview: the refined part plus the not-yet-refined tail. */
   onLive(formatted: string, tail: string): void;
   onLevel(level: number): void;
-  onDone(text: string): void;
+  onDone(result: RunResult): void;
   onFailed(message: string): void;
 }
 
@@ -86,6 +102,10 @@ export class ImeVoiceSession {
   private terminated = false;
   private committedRaw = '';
   private pendingSegment = '';
+  /** Total length of transcript_final text sent; the server echoes each final back as `committedText`. */
+  private sentFinalLength = 0;
+  /** stop is held until every final has been echoed (see sendStop). */
+  private stopWaiting = false;
   private formatted = '';
   private acceptedRawChars = 0;
   private draftRevision = 0;
@@ -97,6 +117,9 @@ export class ImeVoiceSession {
     private readonly clientHeader: string,
     private readonly systemLocale: string,
     private readonly callbacks: VoiceSessionCallbacks,
+    private readonly mode: RunMode = 'dictation',
+    /** Translation target (an account translation language); ignored outside translation. */
+    private readonly outputLanguage: string | null = null,
   ) {}
 
   get running(): boolean {
@@ -113,8 +136,9 @@ export class ImeVoiceSession {
       ? preferences.spokenLanguages.filter((v) => typeof v === 'string')
       : [];
     this.config = {
-      mode: 'dictation',
-      outputLanguage: 'auto',
+      mode: this.mode === 'command' ? 'command' : 'dictation',
+      outputLanguage:
+        this.mode === 'translation' && this.outputLanguage ? this.outputLanguage : 'auto',
       displayLocale: this.store.displayLocale(this.systemLocale),
       spokenLanguages: spoken.length > 0 ? spoken : ['zh', 'en'],
       vocabulary: this.store.vocabulary(auth.ownerId),
@@ -410,6 +434,7 @@ export class ImeVoiceSession {
         this.committedRaw = String(message.committedText ?? '');
         this.pendingSegment = String(message.pendingText ?? '');
         this.emitLive();
+        if (this.stopWaiting && this.committedRaw.length >= this.sentFinalLength) this.sendStop();
         break;
       case 'draft_snapshot': {
         const revision = Number(message.revision ?? 0);
@@ -428,9 +453,14 @@ export class ImeVoiceSession {
         const refined = typeof message.refinedText === 'string' ? message.refinedText : '';
         if (!refined.trim()) return this.fail('没有得到结果，请重试');
         const done = this.callbacks.onDone;
+        const result: RunResult = {
+          text: refined,
+          transcript: this.committedRaw + this.pendingSegment,
+          quality: String(message.quality ?? 'formatted'),
+        };
         this.close();
         this.callbacks.onPhase('idle');
-        done(refined);
+        done(result);
         break;
       }
       case 'error': {
@@ -469,6 +499,7 @@ export class ImeVoiceSession {
         };
         // The contract defines language only on transcript_final.
         if (event.isFinal && event.language) message.language = event.language;
+        if (event.isFinal) this.sentFinalLength += event.text.length;
         this.pressaySocket?.send(JSON.stringify(message));
         break;
       }
@@ -509,8 +540,23 @@ export class ImeVoiceSession {
     for (const message of this.adapter!.finishMessages()) this.providerSocket?.send(message);
   }
 
-  private sendStop(): void {
+  /**
+   * The last finals usually arrive in the same provider message as "finalized", so stop would be sent right
+   * behind them. HarmonyOS WebSocket sends are asynchronous and two back-to-back sends can reach the server out
+   * of order; a stop that overtakes the final makes the server see an empty transcript (`no_speech_detected`),
+   * which a command run cannot recover from. Hold stop until the server has echoed every final, with a short
+   * cap so a lost echo never hangs the run.
+   */
+  private sendStop(force = false): void {
     if (!this.pressayReady || this.stopSent) return;
+    if (!force && this.committedRaw.length < this.sentFinalLength) {
+      if (!this.stopWaiting) {
+        this.stopWaiting = true;
+        this.schedule(() => this.sendStop(true), FINAL_ECHO_WAIT_MS);
+      }
+      return;
+    }
+    this.stopWaiting = false;
     this.stopSent = true;
     this.pressaySocket?.send(JSON.stringify({ type: 'stop' }));
   }
