@@ -38,6 +38,7 @@ overrides:
   '@electron/rebuild': 3.7.1
   '@electron/node-gyp': 10.2.0-electron.1
   tmp: ^0.2.5
+  terser@>=5.0.0 <5.51.3: 5.51.4
   qs: 6.15.2
   '@malept/flatpak-bundler>lodash': 4.18.1
   electron-winstaller>lodash: 4.18.1
