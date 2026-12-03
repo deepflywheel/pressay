@@ -215,7 +215,7 @@ class PressayKeyboardService :
     // The bottom of the container is reserved for the navigation bar height, and the keyboard background color is applied. The key area remains entirely above the navigation bar.
     container.setBackgroundColor(keyboardBackground())
     ViewCompat.setOnApplyWindowInsetsListener(container) { view, insets ->
-      view.setPadding(0, 0, 0, insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom)
+      view.setPadding(0, 0, 0, navigationBarReserve(insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom))
       insets
     }
     // Under three-key navigation, the system defaults to a dark translucent mask behind the column, covering a light-colored keyboard with a gray strip. When the mask is turned off, the color of the buttons matches the darkness of the keyboard.
@@ -225,6 +225,21 @@ class PressayKeyboardService :
     }
     ensureWarmVoiceClient()
     return container
+  }
+
+  /**
+   * Bottom space reserved for the system navigation bar under the keyboard.
+   * In gesture navigation the system draws "hide keyboard" and "switch keyboard" buttons in a bar of height
+   * `navigation_bar_frame_height`. AOSP reports that full height to the IME window as its navigationBars inset,
+   * but some ROMs (e.g. ColorOS / OxygenOS on OnePlus) only report the gesture-pill height (16dp vs 44dp),
+   * so the bottom key row lands next to those buttons. Reserve at least the frame height whenever a bottom
+   * navigation bar is present; where the reported inset is already that tall (AOSP, three-button) this changes nothing.
+   */
+  private fun navigationBarReserve(reportedBottom: Int): Int {
+    if (reportedBottom <= 0) return reportedBottom
+    val id = resources.getIdentifier("navigation_bar_frame_height", "dimen", "android")
+    val frame = if (id != 0) runCatching { resources.getDimensionPixelSize(id) }.getOrDefault(0) else 0
+    return maxOf(reportedBottom, frame)
   }
 
   /** With the same background color as the RN keyboard surface (src/keyboard/theme.ts's androidBackground), the area reserved for the navigation bar is seamlessly integrated with the key surface. */
