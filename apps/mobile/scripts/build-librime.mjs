@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Building librime: host rime_deployer, iOS static XCFramework, Android four ABI static libraries.
+ * Building librime: host rime_deployer, iOS static XCFramework, Android four ABI static libraries,
+ * HarmonyOS arm64-v8a static libraries (DevEco NDK; runs on Windows too).
  *
- * Usage: node scripts/build-librime.mjs <host|ios|android|all>
+ * Usage: node scripts/build-librime.mjs <host|ios|android|ohos|all>
  *
  * Two hard constraints aligned with `the product behavior`:
  *
@@ -37,7 +38,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { resolveAndroidSdk } from '../../../scripts/toolchain/scripts/platform-testing/android-toolchain.mjs';
@@ -143,7 +144,7 @@ function artifactsRoot() {
   mkdirSync(root, { recursive: true });
   const resolved = realpathSync(root);
   const product = realpathSync(repoRoot);
-  if (!resolved.startsWith(product + '/'))
+  if (!resolved.startsWith(product + sep))
     throw new Error('librime 源码与编译目录必须属于当前产品 worktree');
   return resolved;
 }
@@ -218,10 +219,10 @@ function cmakeStep({ source, buildDir, prefix, platform, shared, extra, target }
   };
 }
 
-function runStep(step, ninja) {
+function runStep(step, ninja, cmake = 'cmake') {
   // -Wno-deprecated Only suppresses warnings such as "cmake_minimum_required declared upstream and NDK is too old" at each step.
   // A few dozen lines of hints do not affect the final product, so they are not counted towards the recipe.
-  run('cmake', [
+  run(cmake, [
     step.source,
     '-B',
     step.buildDir,
@@ -231,7 +232,7 @@ function runStep(step, ninja) {
     '-Wno-deprecated',
     ...step.args,
   ]);
-  run('cmake', ['--build', step.buildDir, '--target', step.target]);
+  run(cmake, ['--build', step.buildDir, '--target', step.target]);
   step.place?.();
 }
 
@@ -482,7 +483,7 @@ function androidToolchain() {
 /** The engine entry must be defined in the static library; otherwise, the app-side linking will only be reported in the Gradle step, which is too far away from the actual issue. */
 function assertRimeApiDefined(llvmNm, library) {
   const symbols = capture(llvmNm, ['--defined-only', '--extern-only', library]);
-  if (!/^\S+ T rime_get_api$/mu.test(symbols))
+  if (!/^\S+ T rime_get_api\r?$/mu.test(symbols))
     throw new Error(`${library} 里没有定义 rime_get_api。`);
 }
 
@@ -551,10 +552,94 @@ function buildAndroid(artifacts, sources, ninja) {
   return androidRoot;
 }
 
+/**
+ * HarmonyOS NDK: `OHOS_NDK_HOME` (…/openharmony/native), else `DEVECO_SDK_HOME` (DevEco's sdk directory), else
+ * the default DevEco Studio install. cmake / ninja come with the NDK, so this target also builds on Windows.
+ */
+function ohosToolchain() {
+  const candidates = [
+    process.env.OHOS_NDK_HOME,
+    process.env.DEVECO_SDK_HOME && join(process.env.DEVECO_SDK_HOME, 'default/openharmony/native'),
+    process.platform === 'win32'
+      ? 'C:/Program Files/Huawei/DevEco Studio/sdk/default/openharmony/native'
+      : '/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native',
+  ].filter(Boolean);
+  const ndk = candidates.find((dir) => existsSync(join(dir, 'build/cmake/ohos.toolchain.cmake')));
+  if (!ndk)
+    throw new Error('找不到 HarmonyOS NDK；请安装 DevEco Studio，或设置 OHOS_NDK_HOME 指向 openharmony/native。');
+  const exe = process.platform === 'win32' ? '.exe' : '';
+  const version = JSON.parse(readFileSync(join(ndk, 'oh-uni-package.json'), 'utf8')).version;
+  return {
+    ndk,
+    version,
+    toolchainFile: join(ndk, 'build/cmake/ohos.toolchain.cmake').replaceAll('\\', '/'),
+    cmake: join(ndk, `build-tools/cmake/bin/cmake${exe}`),
+    ninja: join(ndk, `build-tools/cmake/bin/ninja${exe}`).replaceAll('\\', '/'),
+    llvmNm: join(ndk, `llvm/bin/llvm-nm${exe}`),
+  };
+}
+
+/** Same libraries and link order as Android; RNOH links c++_shared, so the engine must too. */
+const OHOS_ABIS = ['arm64-v8a'];
+
+function buildOhos(artifacts, sources) {
+  const toolchain = ohosToolchain();
+  const ohosRoot = join(artifacts, 'ohos');
+  for (const abi of OHOS_ABIS) {
+    const prefix = join(ohosRoot, abi).replaceAll('\\', '/');
+    const steps = planSteps({
+      sources,
+      prefix,
+      platform: [
+        `-DCMAKE_TOOLCHAIN_FILE=${toolchain.toolchainFile}`,
+        `-DOHOS_ARCH=${abi}`,
+        `-DOHOS_STL=${ANDROID_STL}`,
+        '-DCMAKE_POSITION_INDEPENDENT_CODE=ON',
+        `-DCMAKE_FIND_ROOT_PATH=${prefix};${sources.boostRoot.replaceAll('\\', '/')}`,
+        // The OHOS toolchain always passes --gcc-toolchain, which clang reports as unused; leveldb builds
+        // with -Werror, so silence that one warning instead of patching upstream.
+        '-DCMAKE_C_FLAGS=-Wno-unused-command-line-argument',
+        '-DCMAKE_CXX_FLAGS=-Wno-unused-command-line-argument',
+      ],
+      suffix: `ohos-${abi}`,
+      cross: true,
+      shared: false,
+      librimeExtra: ['-DBUILD_STATIC=ON'],
+      librimeTarget: 'install',
+    });
+    const libraries = ANDROID_LINK_ORDER.map((name) => join(prefix, 'lib', name));
+    ensureTarget(artifacts, {
+      name: `ohos-${abi}`,
+      stamp: {
+        librime: LIBRIME_TAG,
+        commit: LIBRIME_COMMIT,
+        boost: BOOST_VERSION,
+        ohosNdk: toolchain.version,
+        abi,
+        stl: ANDROID_STL,
+        recipe: recipeDigest(steps),
+      },
+      outputs: [
+        ...libraries,
+        join(prefix, 'include/rime_api.h'),
+        join(prefix, 'include/rime_levers_api.h'),
+      ],
+      cleanPaths: [prefix, ...steps.map((step) => step.buildDir)],
+      build: () => {
+        steps.forEach((step) => runStep(step, toolchain.ninja, toolchain.cmake));
+        assertRimeApiDefined(toolchain.llvmNm, join(prefix, 'lib/librime.a'));
+      },
+    });
+  }
+  console.log(`[librime] HarmonyOS 产物：${ohosRoot}/<abi>/{lib,include}`);
+  return ohosRoot;
+}
+
 const COMMANDS = {
   host: [buildHost],
   ios: [buildIos],
   android: [buildAndroid],
+  ohos: [buildOhos],
   all: [buildHost, buildIos, buildAndroid],
 };
 
@@ -566,10 +651,12 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  if (!which('cmake')) throw new Error('找不到 cmake；请 `brew install cmake`。');
+  // The HarmonyOS target brings its own cmake / ninja with the NDK.
+  const ownsToolchain = command === 'ohos';
+  if (!ownsToolchain && !which('cmake')) throw new Error('找不到 cmake；请 `brew install cmake`。');
   const artifacts = artifactsRoot();
   const sources = await fetchSources(artifacts);
-  const ninja = resolveNinja();
+  const ninja = ownsToolchain ? undefined : resolveNinja();
   for (const build of builders) build(artifacts, sources, ninja);
 }
 
