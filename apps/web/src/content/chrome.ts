@@ -98,6 +98,7 @@ export const FOOTER: {
   download: Copy;
   pricing: Copy;
   help: Copy;
+  docs: Copy;
   updates: Copy;
   contact: Copy;
 } = {
@@ -130,6 +131,11 @@ export const FOOTER: {
     'zh-CN': '帮助中心',
     'en-US': 'Help center',
     'zh-TW': '幫助中心',
+  },
+  docs: {
+    'zh-CN': '开发者文档',
+    'en-US': 'Developer docs',
+    'zh-TW': '開發者文件',
   },
   contact: {
     'zh-CN': '联系我们',

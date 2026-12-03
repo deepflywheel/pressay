@@ -29,7 +29,9 @@ export function emptyBuildOutputs(
       if (cleanLibraryOutput(library).includes(library.dist)) emptied.push(library.dist);
       continue;
     }
-    const externalApp = ['server', 'web'].find((name) => relative === path.join('apps', name));
+    const externalApp = ['server', 'web', 'docs'].find(
+      (name) => relative === path.join('apps', name),
+    );
     const artifactDist = externalApp && path.join('artifacts', externalApp, 'build', 'dist');
     const dist = artifactDist ? path.resolve(owner, artifactDist) : path.join(project.path, 'dist');
     const stat = lstatSync(dist, { throwIfNoEntry: false });
