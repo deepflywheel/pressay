@@ -54,6 +54,27 @@ describe('Dev 真机 API 环境', () => {
     expect(mobileRuntime.developmentBuild).toBe(true);
   });
 
+  it('鸿蒙 debug 包内置的键盘 bundle 连接开发回环，与主程序同一后端', async () => {
+    vi.resetModules();
+    vi.stubGlobal('__DEV__', false);
+    source.os = 'harmony';
+    source.bundledDevelopment = true;
+    source.scriptURL = 'resource://RAWFILE/keyboard.harmony.js';
+    const { API_BASE_URL } = await import('./api-client');
+
+    expect(API_BASE_URL).toBe('http://127.0.0.1:10040');
+  });
+
+  it('鸿蒙 release 包内置 bundle 连接正式环境', async () => {
+    vi.resetModules();
+    vi.stubGlobal('__DEV__', false);
+    source.os = 'harmony';
+    source.scriptURL = 'resource://RAWFILE/keyboard.harmony.js';
+    const { API_BASE_URL } = await import('./api-client');
+
+    expect(API_BASE_URL).toBe('https://api.pressay.ai');
+  });
+
   it('Android 正式内置 bundle 不因设备具有开发端口而进入开发环境', async () => {
     vi.resetModules();
     vi.stubGlobal('__DEV__', false);

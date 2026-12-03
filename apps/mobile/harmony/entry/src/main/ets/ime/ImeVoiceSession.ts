@@ -16,6 +16,7 @@
  * the account is switching mid-flight.
  */
 import audio from '@ohos.multimedia.audio';
+import bundleManager from '@ohos.bundle.bundleManager';
 import http from '@ohos.net.http';
 import webSocket from '@ohos.net.webSocket';
 import util from '@ohos.util';
@@ -29,7 +30,16 @@ import {
   SUPPORTED_PROVIDER_IDS,
 } from './ProviderAdapters';
 
-const API_BASE_URL = 'https://api.pressay.ai';
+/**
+ * Same rule as Android `PressayMobileRuntimeModule.apiBaseUrl` and JS `mobileRuntime.developmentBuild`: a debug HAP
+ * talks to the development server through the device loopback (hdc rport 10040), a release HAP to production.
+ * The main app's sign-in token comes from the same server, so the two must never disagree.
+ */
+const API_BASE_URL = bundleManager.getBundleInfoForSelfSync(
+  bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION,
+).appInfo?.debug === true
+  ? 'http://127.0.0.1:10040'
+  : 'https://api.pressay.ai';
 const SAMPLE_RATE = 16_000;
 /** 200ms silence boundary before the first frame (same value as Android BOUNDARY_SILENCE_BYTES). */
 const BOUNDARY_SILENCE_BYTES = (SAMPLE_RATE * 2) / 5;
@@ -326,7 +336,7 @@ export class ImeVoiceSession {
   private openPressaySocket(ticket: Ticket): void {
     const socket = webSocket.createWebSocket();
     this.pressaySocket = socket;
-    const url = `${API_BASE_URL.replace(/^https:/, 'wss:')}${ticket.channelPath}?ticket=${encodeURIComponent(ticket.ticket)}`;
+    const url = `${API_BASE_URL.replace(/^http/, 'ws')}${ticket.channelPath}?ticket=${encodeURIComponent(ticket.ticket)}`;
     socket.on('open', () => {
       if (this.pressaySocket !== socket) return;
       // The run identity is already encoded in the channel path (issued by the server); start only declares

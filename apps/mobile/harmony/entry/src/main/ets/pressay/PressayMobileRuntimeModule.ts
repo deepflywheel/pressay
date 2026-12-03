@@ -71,13 +71,15 @@ export class PressayMobileRuntimeModule extends TurboModule {
 
   getConstants(): Record<string, string | boolean> {
     const info = bundleManager.getBundleInfoForSelfSync(
-      bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT,
+      bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION,
     );
     return {
       clientKind: 'pressay-android-direct',
       clientVersion: info.versionName,
       clientPolicyCache: '',
-      bundledDevelopment: false,
+      // Debug HAPs are development builds (like Android developmentPlay): JS bundled into rawfile, such as the
+      // input method's keyboard bundle, must still talk to the local development server, not production.
+      bundledDevelopment: info.appInfo?.debug === true,
       // The HarmonyOS JS engine has no Intl: harmony/js-polyfills/intl.js uses this as the default locale.
       systemLocale: i18n.System.getSystemLocale(),
     };

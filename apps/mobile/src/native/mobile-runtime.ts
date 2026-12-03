@@ -363,9 +363,20 @@ function requireNative(): PressayNativeModule {
  * The bundle host is the localhost that adb reverse maps to on the development machine.
  * developmentPlay includes a built-in bundle, which uses native build types to select fixed loops, without relying on Metro.
  */
+/**
+ * Native development build carrying its own JS bundle: Android developmentPlay, and HarmonyOS debug HAPs
+ * (whose input method always runs a bundled keyboard JS). Such builds reach the development machine through
+ * the device's loopback port forwarding (adb reverse / hdc rport), never production.
+ */
+function bundledDevelopmentBuild(): boolean {
+  return (
+    (Platform.OS === 'android' || (Platform.OS as string) === 'harmony') &&
+    native?.getConstants?.().bundledDevelopment === true
+  );
+}
+
 function developmentHost(): string {
-  if (Platform.OS === 'android' && native?.getConstants?.().bundledDevelopment === true)
-    return '127.0.0.1';
+  if (bundledDevelopmentBuild()) return '127.0.0.1';
   const source = TurboModuleRegistry.get<{ getConstants(): { scriptURL: string } }>('SourceCode');
   const host = source
     ?.getConstants()
@@ -414,9 +425,7 @@ export const mobileRuntime = {
     requireNative().writeClientPolicy(JSON.stringify(snapshot));
   },
   get developmentBuild(): boolean {
-    return (
-      __DEV__ || (Platform.OS === 'android' && native?.getConstants?.().bundledDevelopment === true)
-    );
+    return __DEV__ || bundledDevelopmentBuild();
   },
   hasPlaySubscription(productId: string): Promise<boolean> {
     return requireNative().hasPlaySubscription(productId);
