@@ -20,7 +20,7 @@ import {
 import type { CaseResult } from './engine.mjs';
 
 const serverRoot = fileURLToPath(new URL('../../', import.meta.url));
-const repoRoot = path.resolve(serverRoot, '../../../..');
+const repoRoot = path.resolve(serverRoot, '../..');
 
 /**
  * The key that configures the primary text model. With the numbered configuration the primary
