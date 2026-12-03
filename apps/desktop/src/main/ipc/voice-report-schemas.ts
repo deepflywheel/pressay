@@ -55,6 +55,7 @@ export const VOICE_FAILURE_KIND_SCHEMA = z.union([
   SPEECH_FLOW_ERROR_REASON_SCHEMA,
   API_ERROR_CODE_SCHEMA,
   z.enum([
+    'dev_speech_not_configured',
     'connection_failed',
     'microphone_denied',
     'microphone_missing',

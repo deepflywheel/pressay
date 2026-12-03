@@ -4,7 +4,11 @@ import { registerProductAnalytics } from './modules/product/analytics.js';
 import { registerDictionaryCleanup } from './modules/dictionary/cleanup.js';
 import { registerFeedbackCleanup } from './modules/feedback/route.js';
 import { getServerEnv } from './config/env.js';
-import { NumberedLlmConfigError } from './integrations/llm/refine-provider.js';
+import { readServerEnvironment } from './config/environment-names.js';
+import {
+  getNumberedRefineRuntimes,
+  NumberedLlmConfigError,
+} from './integrations/llm/refine-provider.js';
 import { sessionRepository } from './data-access/session.repository.js';
 import { closeDatabase, initializeDatabase } from './platform/db/database.js';
 import {
@@ -26,6 +30,22 @@ async function main(): Promise<void> {
   // The sequence is deliberate: environment variables → database migration → application creation → monitoring.
   // Any failure in any step will cause immediate exit; no service should be provided with half-configured settings.
   const env = await runServerStartupPhase('configuration', { type: 'environment' }, getServerEnv);
+  if (env.NODE_ENV === 'development') {
+    if (!env.DF_SPEECH_SONIOX_API_KEY && !env.DF_SPEECH_BAILIAN_API_KEY) {
+      process.stderr.write(
+        '[Pressay Dev] 实时听写不可用。请在 .env.local 中配置 PRESSAY_SPEECH_SONIOX_API_KEY，并按 docs/deployment.md 加载该文件。\n',
+      );
+    }
+    const textEnv = readServerEnvironment();
+    if (
+      (!textEnv.DF_LLM_PROVIDER || !textEnv.DF_LLM_MODEL) &&
+      !getNumberedRefineRuntimes(textEnv)
+    ) {
+      process.stderr.write(
+        '[Pressay Dev] 文本模型未配置。请参照 env/server/dev.env.example 配置至少一路文本模型。\n',
+      );
+    }
+  }
   const databaseTarget = createPostgresStartupTarget(env.databaseUrl);
   await runServerStartupPhase('database', databaseTarget, initializeDatabase);
   await runServerStartupPhase('session_cleanup', databaseTarget, async () => {

@@ -11,13 +11,11 @@ Use your own PostgreSQL database and load the [production configuration](#produc
 
 ## Development configuration
 
-`pnpm run dev:server` sets `NODE_ENV=development` and starts local PostgreSQL. The [development template](../env/server/dev.env.example) can be loaded as-is for local sign-in and client connectivity. Development uses a local email sink until a delivery provider is configured. Set `DATABASE_URL` only if you want to connect to a different database.
+`pnpm run dev:server` sets `NODE_ENV=development` and starts local PostgreSQL. The [development template](../env/server/dev.env.example) can be loaded as-is for local sign-in and client connectivity. Development uses a local email sink until a delivery provider is configured. Look for `[DF MAIL SINK]` in the server terminal for the verification code. A loopback-only development server running on macOS also posts the code as a system notification. Set `DATABASE_URL` only if you want to connect to a different database.
 
-For live dictation, supply `PRESSAY_SPEECH_SONIOX_API_KEY` for realtime speech. For text processing, add a [numbered model block](#text-model-providers). Add only the settings you use to an untracked `.env.local`, then start the server with:
+For live dictation, supply `PRESSAY_SPEECH_SONIOX_API_KEY` for realtime speech. The development server warns at startup when speech credentials or text model settings are missing. Pressay Dev reports missing speech credentials when you try dictation. For text processing, add a [numbered model block](#text-model-providers). Add the settings you use to an untracked `.env.local` at the repository root. `pnpm run dev`, `pnpm run dev:stream`, and `pnpm run dev:server` load the file at launch. Restart the command after changing the file.
 
-```sh
-node --env-file=.env.local scripts/runtime/run-local.mjs --script dev:server
-```
+For Bedrock, you can use an existing AWS SDK credential source or set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` together in `.env.local`. Use temporary credentials from your own AWS account with permission to invoke the selected model in the configured region. Replace the three values when the session expires.
 
 ## Production configuration
 

@@ -77,8 +77,8 @@ Run `pnpm run db:stop` to stop the database container and keep its data.
 Development supports local sign-in with the default configuration in the
 [development template](env/server/dev.env.example). See the
 [development configuration guide](docs/deployment.md#development-configuration)
-to enable live voice requests. Add the settings you use to `.env.local` and launch with
-`node --env-file=.env.local scripts/runtime/run-local.mjs --script dev:server`.
+to enable live voice requests. Add the settings you use to `.env.local` and start
+the API with `pnpm run dev` or `pnpm run dev:server`.
 
 Run `pnpm run build` for the workspace JavaScript build and desktop artifacts.
 Native mobile builds use their own platform commands. See

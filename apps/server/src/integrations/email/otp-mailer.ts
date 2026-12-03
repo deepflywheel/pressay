@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+
 import { lightColors } from './discord-colors.generated.js';
 import type { DisplayLocale } from '@pressay/contracts';
 
@@ -12,7 +14,7 @@ import {
  * Verification email delivery.
  *
  * The product only generates business content; the sender identity and provider are fixed at the Pressay Server assembly layer.
- * Skip external delivery when the provider is not configured locally, but never write the verification code into the log.
+ * When mail falls back to the local sink, also surface the code through macOS notifications.
  */
 
 interface OtpEmailContent {
@@ -151,6 +153,7 @@ export async function sendOtpEmail(input: {
   locale: DisplayLocale;
   ttlMinutes: number;
 }): Promise<void> {
+  const env = getServerEnv();
   const content = renderOtpEmailContent(input.code, input.locale, input.ttlMinutes);
 
   const delivery = await sendUserVisibleMail(
@@ -164,14 +167,30 @@ export async function sendOtpEmail(input: {
       locale: input.locale,
     },
     {
-      mailIdempotencyDatabaseUrl: getServerEnv().mailIdempotencyDatabaseUrl,
+      mailIdempotencyDatabaseUrl: env.mailIdempotencyDatabaseUrl,
     },
   );
   if (delivery.sink) {
-    // Non-production credential shortage: The email remains in the sink and is printed to the local console, without being delivered externally.
     logServerEvent('warn', {
       eventName: 'auth.email_otp.delivery_skipped',
     });
+    if (
+      env.NODE_ENV === 'development' &&
+      ['127.0.0.1', '::1', 'localhost'].includes(env.HOST) &&
+      process.platform === 'darwin' &&
+      /^\d{6}$/.test(input.code)
+    ) {
+      const notification = execFile('/usr/bin/osascript', { timeout: 3_000 }, (error) => {
+        if (error) {
+          logServerEvent('warn', { eventName: 'auth.email_otp.dev_notification_failed' });
+        }
+      });
+      // Use stdin so the code stays out of the process argument list.
+      notification.stdin?.on('error', () => undefined);
+      notification.stdin?.end(
+        `display notification ${JSON.stringify(content.subject)} with title "Pressay DEV"\n`,
+      );
+    }
     return;
   }
   logServerEvent('info', {

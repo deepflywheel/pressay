@@ -103,6 +103,16 @@ describe('PermissionMonitor', () => {
     expect(nativeHelper.openPrivacySettings).toHaveBeenCalledWith('accessibility');
   });
 
+  it('修复前重新检查刚生效的系统授权，避免清除有效授权', async () => {
+    nativeHelper.permissions.mockResolvedValueOnce(denied).mockResolvedValueOnce(grantedRunning);
+    await monitor.start();
+
+    await expect(monitor.repairAccessibility()).resolves.toEqual(grantedRunning);
+
+    expect(systemPermission.resetStaleAccessibility).not.toHaveBeenCalled();
+    expect(nativeHelper.restart).not.toHaveBeenCalled();
+  });
+
   it('并发轮询共用同一个请求，避免权限与重启请求互相踩掉', async () => {
     let resolvePermissions: ((state: typeof denied) => void) | undefined;
     nativeHelper.permissions.mockReturnValueOnce(

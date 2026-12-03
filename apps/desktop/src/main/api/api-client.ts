@@ -1,4 +1,4 @@
-import { SPEECH_RUN_FLOW_HEADER } from '@pressay/contracts';
+import { SPEECH_RUN_DEV_CONFIG_HEADER, SPEECH_RUN_FLOW_HEADER } from '@pressay/contracts';
 import {
   SPEECH_FALLBACK,
   SPEECH_FILE_LIMIT_HEADER,
@@ -105,6 +105,7 @@ export interface ApiFailure {
   readonly message: string;
   readonly code?: string;
   readonly speechFileLimit?: SpeechFileLimitReason;
+  readonly devSpeechConfigMissing?: true;
   /** For diagnostic purposes only; actions are still controlled by 'action'; dynamic exceptions are not exposed. */
   readonly transportFailure?: 'timeout' | 'cancelled';
   /**
@@ -336,6 +337,14 @@ async function call<TResponse>(
     if (!response.ok) {
       const failure = rejected(response.status, payload);
       if (contract.meta.key !== GET_CLIENT_POLICY_CONTRACT.meta.key) apiFailureObserver?.(failure);
+      if (
+        contract.meta.key === createSpeechRunContract.meta.key &&
+        getRuntimeProfile().kind === 'development' &&
+        failure.code === API_ERROR_CODES.upstreamUnavailable &&
+        response.headers.get(SPEECH_RUN_DEV_CONFIG_HEADER) === 'missing-asr'
+      ) {
+        return { ...failure, devSpeechConfigMissing: true };
+      }
       if (
         contract.meta.key === grantSpeechFileContract.meta.key &&
         response.status === API_ERROR_STATUS[API_ERROR_CODES.rateLimited] &&

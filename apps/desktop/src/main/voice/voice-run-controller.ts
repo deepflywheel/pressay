@@ -1246,8 +1246,12 @@ class VoiceRunController {
         message: apiErrorMessageKey(result),
         // Only actions like "try again later" and network disconnection deserve a retry key; service rejections such as quota and authentication issues must be handled accordingly.
         // The real reason should be directly communicated to the user. The action itself is executed by the fail() function.
-        retryable: result.action === 'network' || result.action === 'retry_later',
-        kind: ticketFailureKind(result),
+        retryable:
+          !result.devSpeechConfigMissing &&
+          (result.action === 'network' || result.action === 'retry_later'),
+        kind: result.devSpeechConfigMissing
+          ? 'dev_speech_not_configured'
+          : ticketFailureKind(result),
         action: result.action,
         status: result.status,
         ...(result.transportFailure ? { transportFailure: result.transportFailure } : {}),
@@ -2155,6 +2159,7 @@ class VoiceRunController {
         terminalRunId &&
         !this.practice.hasRun &&
         !asrFinished &&
+        kind !== 'dev_speech_not_configured' &&
         kind !== 'command_instruction_unclear'
           ? [terminalRunId]
           : []),
@@ -3115,6 +3120,8 @@ function failureTitleKey(kind: VoiceFailureKind | undefined): MessageKey {
       return 'error.unauthorized';
     case 'rate_limited':
       return 'error.rate_limited';
+    case 'dev_speech_not_configured':
+      return 'error.dev_speech_not_configured';
     case 'upstream_unavailable':
     case 'internal_error':
       return 'error.unavailable';

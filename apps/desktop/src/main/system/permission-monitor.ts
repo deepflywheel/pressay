@@ -41,12 +41,13 @@ export class PermissionMonitor extends EventEmitter {
     return this.poll();
   }
 
-  /** Only the old TCC lines of Pressay were fixed, and the current official signature was immediately reauthorized. */
+  /** Clear a stale grant for the running app so the user can authorize its current signature. */
   async repairAccessibility(): Promise<PermissionState> {
-    if (this.state.accessibility) return this.poll();
     if (this.repairInFlight) return this.repairInFlight;
 
     this.repairInFlight = (async () => {
+      const current = await this.poll();
+      if (current.accessibility) return current;
       await nativeHelper.stopKeyMonitor().catch(() => undefined);
       await systemPermission.resetStaleAccessibility();
       await nativeHelper.restart();
