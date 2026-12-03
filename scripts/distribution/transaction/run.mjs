@@ -57,6 +57,7 @@ import {
 } from './preflight.mjs';
 import { assertReleaseAcceptance } from './verify-acceptance-evidence.mjs';
 import { assertManualAttestations } from './attestation.mjs';
+import { productionLineage } from './lineage.mjs';
 
 const serverArgs = ['--dir', productRoot, '--filter', '@pressay/server', 'run'];
 // Windows signature requires a manned SimplySign session, followed by credential pre-checking; macOS notarization and Android signature do not require manual sessions.
@@ -503,8 +504,7 @@ function preflightDeps({ rehearse } = {}) {
       ),
     productionHead: async () => productionRuntime().gitRef,
     isAncestor: async (ancestor, head) =>
-      (await exec('git', ['merge-base', '--is-ancestor', ancestor, head], { cwd: gitRoot }))
-        .status === 0,
+      productionLineage(ancestor, head, { cwd: gitRoot }) !== null,
     productionLogin: () => verifyLogin({ rehearse }),
     clientVersions: async (version, head, scope) =>
       assertClientVersions(version, head, readClientClaims(version), scope),
