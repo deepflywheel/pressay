@@ -186,7 +186,7 @@ export async function main(
   console.log(`输出预算下限：${minOutputTokens ?? '沿用引擎'} token`);
   if (values['dry-run']) {
     console.log(
-      `模型：${models?.join(', ') ?? '执行时读取 Dev DF_LLM_MODEL'}\n${cases.map((item) => item.id).join('\n')}`,
+      `模型：${models?.join(', ') ?? '执行时读取 Dev 主文本模型'}\n${cases.map((item) => item.id).join('\n')}`,
     );
     return;
   }
@@ -274,14 +274,19 @@ export async function main(
     plannedExecutions: rounds * cases.length * runtimes.length,
     concurrency: 1,
     warmup: 0,
-    region: serverEnvironment.DF_LLM_REGION,
+    region:
+      serverEnvironment[primaryLlmKey(serverEnvironment, 'REGION')] ??
+      serverEnvironment.DF_LLM_REGION,
     allowGlobal: Boolean(values['allow-global']),
-    providerTimeoutMs: Number(serverEnvironment.DF_LLM_TIMEOUT_MS || 30000),
-    reasoningEffort:
-      reasoningEffort ?? serverEnvironment.DF_LLM_REASONING_EFFORT ?? 'package-default',
+    providerTimeoutMs: Number(
+      serverEnvironment[primaryLlmKey(serverEnvironment, 'TIMEOUT_MS')] ||
+        serverEnvironment.DF_LLM_TIMEOUT_MS ||
+        30000,
+    ),
+    reasoningEffort: reasoningEffort ?? serverEnvironment[reasoningKey] ?? 'package-default',
     minOutputTokens: minOutputTokens ?? null,
     providerParameters:
-      `推理：${reasoningEffort ?? serverEnvironment.DF_LLM_REASONING_EFFORT ?? 'package-default'}；` +
+      `推理：${reasoningEffort ?? serverEnvironment[reasoningKey] ?? 'package-default'}；` +
       `经共享 runtime 映射供应商字段；采样与 SDK 重试沿用源码；输出预算下限 ${minOutputTokens ?? '沿用引擎'} token`,
     scope: '文本成稿引擎；不含录音、ASR、服务端调度或界面交付；机械筛查后须逐条复核语义',
   };
