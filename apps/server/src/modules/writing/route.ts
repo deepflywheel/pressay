@@ -2,6 +2,7 @@ import {
   COMMAND_ENDPOINT,
   COMMAND_EXECUTION_TIMEOUT_MS,
   COMMAND_REQUEST_SCHEMA,
+  type CommandRequestBody,
 } from '@pressay/contracts';
 import type { FastifyInstance } from 'fastify';
 
@@ -222,14 +223,10 @@ export function registerCommandRoutes(app: FastifyInstance): void {
   });
 }
 
-function makeRewriteInput(body: {
-  semantics?: 'writing' | undefined;
-  text: string;
-  instruction: string;
-  vocabulary: RewriteInput['vocabulary'];
-}): RewriteInput {
+function makeRewriteInput(body: CommandRequestBody): RewriteInput {
   return {
     ...(body.semantics ? { semantics: body.semantics } : {}),
+    ...(body.displayLocale ? { displayLocale: body.displayLocale } : {}),
     text: body.text,
     instruction: body.instruction,
     vocabulary: body.vocabulary,

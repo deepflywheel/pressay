@@ -8,6 +8,7 @@ import {
   type EndpointMeta,
   type InferEndpointBody,
 } from '../../common/endpoint.js';
+import { DISPLAY_LOCALE_SCHEMA } from '../../common/auth-session.js';
 import { VOCABULARY_TERM_SCHEMA } from '../../common/dictionary.js';
 
 /* -------------------------------------------------------------------------- */
@@ -44,6 +45,8 @@ export const COMMAND_BODY_SCHEMA = z
     /** Test case for freezing the entire selected area at a specified time. */
     text: z.string().min(0).check(maxUtf16Length(COMMAND_TEXT_MAX_LENGTH)),
     semantics: z.literal('writing').optional(),
+    /** Default Chinese script for newly drafted text. */
+    displayLocale: DISPLAY_LOCALE_SCHEMA.optional(),
     /** Dictionary entry; there is no misheard form, which is `heardAs: []`. */
     vocabulary: z.array(VOCABULARY_TERM_SCHEMA).max(200).default([]),
     /** Single editing instruction confirmed by the user; maintains an independent literal boundary from the main text. */
