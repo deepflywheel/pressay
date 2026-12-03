@@ -16,6 +16,7 @@ import { NoResponseError, clientActionOf, userFacingErrorKey } from '../../servi
 import { abandonBrowserLogin, signInWithWebsite } from '../../services/browser-login';
 import { checkForMobileUpdate } from '../../ui/check-for-mobile-update';
 import { Icon } from '../../ui/Icon';
+import { OTP_INPUT_PLATFORM_PROPS } from '../../ui/otp-input';
 import { BrandMark, Button, ErrorText, Heading, Screen, TextLink } from '../../ui/primitives';
 import { useTheme, type Theme } from '../../ui/theme';
 import { localizedWebUrl, Text, translate, useLocale } from '../../ui/i18n';
@@ -162,6 +163,7 @@ export function AuthScreen(): React.JSX.Element {
                   autoComplete: 'one-time-code',
                   autoFocus: true,
                   keyboardType: 'number-pad',
+                  ...OTP_INPUT_PLATFORM_PROPS,
                 }}
               >
                 <InputOTP.Group>
