@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { desktopArtifactsRelative } from './desktop-artifacts-path.mjs';
+import {
+  dependencyBridgeResolves,
+  linkDependencyDirectory,
+} from '../../../scripts/toolchain/scripts/artifact-layout-links.mjs';
 
 export { desktopArtifactsRelative };
 export const desktopRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -17,12 +21,15 @@ export function prepareDesktopRuntime() {
   }
   const dependencies = path.join(desktopRoot, 'node_modules');
   const projection = path.join(desktopArtifacts, 'node_modules');
+  // A projection made as a junction cannot reach pnpm's relative dependency links on Windows.
+  if (
+    fs.lstatSync(projection, { throwIfNoEntry: false })?.isSymbolicLink() &&
+    !dependencyBridgeResolves(projection, dependencies)
+  ) {
+    fs.unlinkSync(projection);
+  }
   try {
-    fs.symlinkSync(
-      process.platform === 'win32' ? dependencies : path.relative(desktopArtifacts, dependencies),
-      projection,
-      process.platform === 'win32' ? 'junction' : 'dir',
-    );
+    linkDependencyDirectory(projection, dependencies);
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
   }

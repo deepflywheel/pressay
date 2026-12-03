@@ -1,6 +1,29 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 
+// cmd.exe ignores whatever lies beyond its 8191-character limit in Path, and every nested
+// pnpm/turbo layer prepends the same node_modules/.bin directories again, so a deep build chain
+// pushes the directory that holds node out of reach ("'node' is not recognized"). Dropping
+// repeated entries keeps the search order and leaves room for the layers still to come.
+export function compactPath(env, platform = process.platform) {
+  if (platform !== 'win32') return env;
+  const keys = Object.keys(env).filter((key) => key.toUpperCase() === 'PATH');
+  if (!keys.length) return env;
+  const seen = new Set();
+  const entries = [];
+  for (const key of keys) {
+    for (const entry of String(env[key]).split(';')) {
+      const identity = entry.replace(/[\\/]+$/u, '').toLowerCase();
+      if (!identity || seen.has(identity)) continue;
+      seen.add(identity);
+      entries.push(entry);
+    }
+  }
+  const compacted = Object.fromEntries(Object.entries(env).filter(([key]) => !keys.includes(key)));
+  compacted[keys[0]] = entries.join(';');
+  return compacted;
+}
+
 export async function spawnLibraryCommand(command, args, options = {}) {
   return await new Promise((resolve, reject) => {
     // The Windows cmd shim requires retaining actual arguments such as ^; the loading of this module before installation cannot rely on the workspace package.
@@ -10,6 +33,7 @@ export async function spawnLibraryCommand(command, args, options = {}) {
         : spawn;
     const child = spawnProcess(command, args, {
       ...options,
+      env: compactPath(options.env ?? process.env),
       stdio: 'inherit',
       detached: process.platform !== 'win32',
     });
