@@ -713,5 +713,5 @@ body:has(.install-ready) {
   margin: 0;
   font-size: 0.8125rem;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--foreground);
 }
