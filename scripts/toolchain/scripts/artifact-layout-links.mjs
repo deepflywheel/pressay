@@ -13,6 +13,44 @@ export const pathExists = (target) => {
 
 export const resolveLink = (target) => path.resolve(path.dirname(target), fs.readlinkSync(target));
 
+// Windows resolves a relative symlink reached through a junction against the junction's own
+// location, so pnpm's relative dependency links (`..\..\..\node_modules\.pnpm\…`) break when read
+// through a junction bridge. A directory symlink with an absolute target is reparsed to the target
+// first and keeps them intact; junctions remain the fallback where symlinks are not permitted
+// (pnpm then falls back to absolute junctions as well).
+export function linkDependencyDirectory(link, target) {
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(path.relative(path.dirname(link), target), link, 'dir');
+    return;
+  }
+  try {
+    fs.symlinkSync(target, link, 'dir');
+  } catch (error) {
+    if (error.code !== 'EPERM') throw error;
+    fs.symlinkSync(target, link, 'junction');
+  }
+}
+
+// Whether every dependency link inside the target can still be reached through the bridge.
+export function dependencyBridgeResolves(link, target) {
+  if (process.platform !== 'win32' || !fs.existsSync(target)) return true;
+  const entries = [];
+  for (const name of fs.readdirSync(target)) {
+    if (!name.startsWith('@')) entries.push(name);
+    else if (fs.statSync(path.join(target, name), { throwIfNoEntry: false })?.isDirectory())
+      for (const scoped of fs.readdirSync(path.join(target, name)))
+        entries.push(path.join(name, scoped));
+  }
+  return entries.every((entry) => {
+    const direct = path.join(target, entry);
+    return (
+      !fs.lstatSync(direct).isSymbolicLink() ||
+      !fs.existsSync(direct) ||
+      fs.existsSync(path.join(link, entry))
+    );
+  });
+}
+
 export function mergeDirectory(source, target) {
   fs.mkdirSync(target, { recursive: true });
   for (const entry of fs.readdirSync(source)) {
@@ -59,17 +97,13 @@ export function ensureLink(source, target, dependencyPath) {
     const bridge = path.join(target, 'node_modules');
     if (
       pathExists(bridge) &&
-      (!fs.lstatSync(bridge).isSymbolicLink() || resolveLink(bridge) !== dependencyPath)
+      (!fs.lstatSync(bridge).isSymbolicLink() ||
+        resolveLink(bridge) !== dependencyPath ||
+        !dependencyBridgeResolves(bridge, dependencyPath))
     ) {
       fs.rmSync(bridge, { recursive: true, force: true });
     }
-    if (!pathExists(bridge)) {
-      fs.symlinkSync(
-        path.relative(target, dependencyPath),
-        bridge,
-        process.platform === 'win32' ? 'junction' : 'dir',
-      );
-    }
+    if (!pathExists(bridge)) linkDependencyDirectory(bridge, dependencyPath);
   }
   if (
     pathExists(source) &&
