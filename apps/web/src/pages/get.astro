@@ -1,7 +1,7 @@
 ---
 import Brand from '../components/brand.astro';
-import { DOWNLOAD_PAGE } from '../content/download';
 import { BROWSER_PLATFORM_RUNTIME_SOURCE } from '../lib/browser-platform';
+import { iosDownloadTarget } from '../lib/downloads';
 import {
   MOBILE_APP_REDIRECT_DELAY_MS,
   MOBILE_APP_TARGET_RUNTIME_SOURCE,
@@ -26,17 +26,16 @@ import '../styles/download.css';
  * Mobile Scanning Landing Page.
  *
  * The mobile device only shows a small page with buttons to access the device's store. After a moment, the page automatically redirects to the store; however, if the redirection is blocked, the buttons can still be used for manual access.
- * Before being released on the App Store, the iPhone is sent to the public TestFlight beta; only without one does it stay here with the disabled "Coming Soon" button.
+ * Before being released on the App Store, the iPhone is sent to the public TestFlight beta.
  * The device, which cannot be recognized as a mobile phone, directly switches to the download page before drawing. When the script is unavailable, this page lists two store entrances and the download page.
- * The address does not have a language prefix, so it is not included in the index or sitemap. The store logo is in English, and only the phrase "Coming Soon" is translated to the visitor's language.
+ * The address does not have a language prefix, so it is not included in the index or sitemap. The store logo is in English, and only the caption above it is translated to the visitor's language.
  */
 const stores = mobileAppStores();
-/** Before the App Store listing iPhone opens the public TestFlight beta; "Coming soon" only remains when neither exists. */
-const iosHref = stores.appStore ?? stores.testFlight;
-const iosCaption = stores.testFlight ? DOWNLOAD_PAGE.iosTestFlight : DOWNLOAD_PAGE.iosStorePending;
-/** The unlisted iOS caption has three-language versions based on the URL prefix, the same as the iOS button on the download page. */
+/** Before the App Store listing iPhone opens the public TestFlight beta. */
+const ios = iosDownloadTarget();
+/** The iOS caption follows the visitor's language by URL prefix, the same as the iOS button on the download page. */
 const localizedCaptions = Object.fromEntries(
-  SITE_LOCALES.map((locale) => [PREFIXES[locale], iosCaption[locale]]),
+  SITE_LOCALES.map((locale) => [PREFIXES[locale], ios.caption[locale]]),
 );
 ---
 
@@ -128,12 +127,7 @@ const localizedCaptions = Object.fromEntries(
     <main class="gateway">
       <Brand size={30} withWordmark class="mx-auto" />
       <nav aria-label="Download">
-        <DownloadButton
-          href={iosHref ?? undefined}
-          data-store="ios"
-          isDisabled={!iosHref}
-          data-store-pending={iosHref ? undefined : true}
-        >
+        <DownloadButton href={ios.href} data-store="ios">
           <img
             src="/platform-icons/apple.svg"
             alt=""
@@ -142,14 +136,10 @@ const localizedCaptions = Object.fromEntries(
             class="download-platform-icon"
           />
           <span class="download-store-badge">
-            <span
-              class="download-store-caption"
-              data-localized-caption={stores.appStore ? undefined : true}
-              >{stores.appStore ? 'Download on the' : iosCaption['en-US']}</span
+            <span class="download-store-caption" data-localized-caption
+              >{ios.caption['en-US']}</span
             >
-            <span class="download-store-name"
-              >{stores.testFlight ? 'TestFlight' : 'App Store'}</span
-            >
+            <span class="download-store-name">{ios.name}</span>
           </span>
         </DownloadButton>
         <DownloadButton href={stores.googlePlay} data-store="google-play">
@@ -170,7 +160,7 @@ const localizedCaptions = Object.fromEntries(
         >
       </nav>
     </main>
-    {!stores.appStore && <Fragment>
+    <Fragment>
       <script is:inline set:html={SITE_PREFIX_RUNTIME_SOURCE}></script>
       <script is:inline set:html={VISITOR_PREFIX_RUNTIME_SOURCE}></script>
       <script
@@ -190,6 +180,6 @@ const localizedCaptions = Object.fromEntries(
           if (caption && captions[prefix]) caption.textContent = captions[prefix];
         })();
       </script>
-    </Fragment>}
+    </Fragment>
   </body>
 </html>

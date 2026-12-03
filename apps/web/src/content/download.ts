@@ -24,7 +24,7 @@ export const DOWNLOAD_PAGE: {
   windows: Copy;
   ios: Copy;
   iosPending: Copy;
-  iosStorePending: Copy;
+  iosAppStore: Copy;
   iosTestFlight: Copy;
   iosTestFlightNote: Copy;
   harmonyOS: Copy;
@@ -81,7 +81,12 @@ export const DOWNLOAD_PAGE: {
     'en-US': 'iPhone coming soon',
     'zh-TW': 'iPhone 版即將上架',
   },
-  iosStorePending: { 'zh-CN': '即将上架', 'en-US': 'Coming soon on', 'zh-TW': '即將上架' },
+  // Apple's badge wording stays in English in every locale.
+  iosAppStore: {
+    'zh-CN': 'Download on the',
+    'en-US': 'Download on the',
+    'zh-TW': 'Download on the',
+  },
   iosTestFlight: { 'zh-CN': '加入测试版', 'en-US': 'Join the beta on', 'zh-TW': '加入測試版' },
   iosTestFlightNote: {
     'zh-CN':

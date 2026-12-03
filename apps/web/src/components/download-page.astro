@@ -6,8 +6,7 @@ import {
   androidDownload,
   desktopDownloads,
   googlePlayDownloadUrl,
-  iosDownloadUrl,
-  iosTestFlightUrl,
+  iosDownloadTarget,
 } from '../lib/downloads';
 import { mobileAppLinkUrl, mobileAppQr } from '../lib/mobile-app-link';
 
@@ -23,10 +22,8 @@ interface Props {
 const { locale } = Astro.props;
 const { macUrl: MAC_DOWNLOAD_URL, windowsUrl: WINDOWS_DOWNLOAD_URL } = desktopDownloads();
 const ANDROID = androidDownload();
-const IOS_URL = iosDownloadUrl();
 /** Before the App Store listing the iPhone button opens the public TestFlight beta instead. */
-const IOS_BETA_URL = iosTestFlightUrl();
-const IOS_HREF = IOS_URL ?? IOS_BETA_URL;
+const IOS = iosDownloadTarget();
 const GOOGLE_PLAY_URL = googlePlayDownloadUrl();
 const QR = mobileAppQr();
 ---
@@ -149,13 +146,7 @@ const QR = mobileAppQr();
             </figure>
           </div>
           <div class="download-options grid gap-4">
-            <DownloadButton
-              id="ios"
-              href={IOS_HREF ?? undefined}
-              data-download-store={IOS_URL ? 'ios' : IOS_BETA_URL ? 'testflight' : undefined}
-              isDisabled={!IOS_HREF}
-              data-download-pending={IOS_HREF ? undefined : 'ios'}
-            >
+            <DownloadButton id="ios" href={IOS.href} data-download-store={IOS.store}>
               <img
                 src="/platform-icons/apple.svg"
                 alt=""
@@ -164,15 +155,8 @@ const QR = mobileAppQr();
                 class="download-platform-icon"
               />
               <span class="download-store-badge">
-                <span class="download-store-caption"
-                  >{IOS_URL
-                    ? 'Download on the'
-                    : pick(
-                        locale,
-                        IOS_BETA_URL ? DOWNLOAD_PAGE.iosTestFlight : DOWNLOAD_PAGE.iosStorePending,
-                      )}</span
-                >
-                <span class="download-store-name">{IOS_BETA_URL ? 'TestFlight' : 'App Store'}</span>
+                <span class="download-store-caption">{pick(locale, IOS.caption)}</span>
+                <span class="download-store-name">{IOS.name}</span>
               </span>
             </DownloadButton>
             <DownloadButton id="android" href={GOOGLE_PLAY_URL} data-download-store="google-play">
@@ -229,7 +213,7 @@ const QR = mobileAppQr();
               </span>
             </DownloadButton>
           </div>
-          {IOS_BETA_URL && <p class="download-note" data-download-note="testflight">
+          {IOS.store === 'testflight' && <p class="download-note" data-download-note="testflight">
             {pick(locale, DOWNLOAD_PAGE.iosTestFlightNote)}
           </p>}
         </Card>

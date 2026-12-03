@@ -150,8 +150,8 @@ describe('手机扫码分流规则', () => {
 
 describe('手机扫码落地页', () => {
   it('App Store 上架后，扫码落地页和下载页均显示可打开的产品链接', async () => {
-    const listedUrl = downloads.iosDownloadUrl(true);
-    const lookup = vi.spyOn(downloads, 'iosDownloadUrl').mockReturnValue(listedUrl);
+    const listed = downloads.iosDownloadTarget(true);
+    const lookup = vi.spyOn(downloads, 'iosDownloadTarget').mockReturnValue(listed);
     try {
       const container = await createContainer();
       const gateway = await container.renderToString(GetPage);
@@ -164,8 +164,9 @@ describe('手机扫码落地页', () => {
         expect(link?.getAttribute('href')).toBe(APP_STORE);
         expect(link?.textContent).toContain('Download on the');
         expect(link?.matches('[data-store-pending], [data-download-pending]')).toBe(false);
-        expect(link?.querySelector('[data-localized-caption]')).toBeNull();
       }
+      // Once listed, the TestFlight note is gone from the download page.
+      expect(new JSDOM(download).window.document.querySelector('[data-download-note]')).toBeNull();
     } finally {
       lookup.mockRestore();
     }

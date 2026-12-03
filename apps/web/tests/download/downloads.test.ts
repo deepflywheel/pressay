@@ -10,6 +10,7 @@ import {
   androidDownload,
   desktopDownloads,
   googlePlayDownloadUrl,
+  iosDownloadTarget,
   iosDownloadUrl,
   iosListed,
   iosTestFlightUrl,
@@ -89,6 +90,18 @@ describe('官网下载版本', () => {
     expect(iosTestFlightUrl(false)).toBe('https://testflight.apple.com/join/gNFpgVwc');
     expect(iosTestFlightUrl(true)).toBeNull();
     expect(iosDownloadUrl(true)).toBe('https://apps.apple.com/app/id6793432219');
+    expect(iosDownloadTarget(false)).toEqual({
+      store: 'testflight',
+      href: 'https://testflight.apple.com/join/gNFpgVwc',
+      name: 'TestFlight',
+      caption: DOWNLOAD_PAGE.iosTestFlight,
+    });
+    expect(iosDownloadTarget(true)).toEqual({
+      store: 'ios',
+      href: 'https://apps.apple.com/app/id6793432219',
+      name: 'App Store',
+      caption: DOWNLOAD_PAGE.iosAppStore,
+    });
     expect(() =>
       iosDownloadUrl(true, [{ platform: 'android', url: 'https://example.com' }]),
     ).toThrow('实体表缺少 iOS App Store 条目');
@@ -129,9 +142,7 @@ describe('下载到安装的三语路径', () => {
       expect(
         choice.querySelector('.download-platform-button a, .download-platform-button button'),
       ).toBeNull();
-      expect(choice.querySelector('#ios')?.getAttribute('aria-disabled')).toBe(
-        iosDownloadUrl() || iosTestFlightUrl() ? null : 'true',
-      );
+      expect(choice.querySelector('#ios')?.getAttribute('aria-disabled')).toBeNull();
       expect(choice.querySelector('#harmonyos')?.getAttribute('aria-disabled')).toBe('true');
       for (const group of ['desktop', 'mobile'] as const) {
         const header = choice.querySelector(
