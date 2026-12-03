@@ -249,6 +249,7 @@ export class ImeController implements KeyboardActions {
     this.ability.on('keyboardHide', () => {
       this.keyboardVisible = false;
       this.session?.cancel();
+      this.detachRewrite(false);
       // A press never reaches its release once the panel is gone: drop the picker / hint state with it.
       this.resetPress();
     });
@@ -256,6 +257,11 @@ export class ImeController implements KeyboardActions {
       type: inputMethodEngine.PanelType.SOFT_KEYBOARD,
       flag: inputMethodEngine.PanelFlag.FLG_FIXED,
     });
+    if (this.destroyed) {
+      // destroy() ran while the panel was being created: nothing would ever release this one.
+      void this.ability.destroyPanel(panel);
+      return;
+    }
     this.panel = panel;
     const screen = display.getDefaultDisplaySync();
     const height = Math.round(this.keyboardHeightVp() * screen.densityPixels);
@@ -264,8 +270,12 @@ export class ImeController implements KeyboardActions {
     await panel.setUiContent('ime/KeyboardSurface', this.storage);
   }
 
+  private destroyed = false;
+
   destroy(): void {
+    this.destroyed = true;
     this.session?.cancel();
+    this.detachRewrite(true);
     if (keyboardBridge.actions === this) keyboardBridge.actions = null;
     this.delegate.off('selectionChange', this.handleSelectionChange);
     this.clearHold();
@@ -302,7 +312,10 @@ export class ImeController implements KeyboardActions {
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_SCREEN_LOCK;
     // Secure-input context (security.md): an in-flight run is sealed locally, with no requests and nothing
     // inserted into the host.
-    if (this.secureInput) this.session?.cancel();
+    if (this.secureInput) {
+      this.session?.cancel();
+      this.detachRewrite(true);
+    }
     // Re-read the main app's files on every appearance; the new generation is sent to the surface together with
     // the initial capitalization, and the surface drops stale composition based on the generation.
     this.reloadKeyboardRoster();
@@ -311,6 +324,7 @@ export class ImeController implements KeyboardActions {
 
   readonly handleInputStop = (): void => {
     this.session?.cancel();
+    this.detachRewrite(false);
     this.resetPress();
     this.client = null;
     this.keyboard = null;
@@ -448,9 +462,16 @@ export class ImeController implements KeyboardActions {
   }
 
   /** Initial capitalization (keys.md): capitalize the first letter in plain text fields; email, URL, number,
-   * password and similar fields always start lowercase. */
+   * password and similar fields always start lowercase. HarmonyOS has no "capitalize sentences" flag (Android
+   * CAP_SENTENCES), and browser address / search boxes report plain text: their Search / Go return key is the
+   * signal that the field takes queries and addresses, not sentences. */
   private autoShift(layout: string): string {
     if (layout !== LAYOUT_QWERTY) return 'off';
+    if (
+      this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_SEARCH ||
+      this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_GO
+    )
+      return 'off';
     return this.inputPattern === inputMethodEngine.PATTERN_TEXT ? 'shifted' : 'off';
   }
 
@@ -623,10 +644,16 @@ export class ImeController implements KeyboardActions {
       // composer then inserts the committed text. finishTextPreview alone would keep the preview as real
       // text ("ni hao你好"), so blank the preview first. Sync calls keep the order relative to insertText.
       client.setPreviewTextSync(text, { start: -1, end: -1 });
-      if (!text) client.finishTextPreviewSync();
     } catch {
       // Host does not support preview text: composition stays in the surface's candidate bar and is committed
       // as a whole on confirmation.
+    }
+    if (text) return;
+    try {
+      // Separate from the blanking above: even if the host refuses an empty preview, end the preview session.
+      client.finishTextPreviewSync();
+    } catch {
+      /* no preview session */
     }
   }
 
@@ -818,24 +845,31 @@ export class ImeController implements KeyboardActions {
     const end = Math.max(anchor, focus);
     if (begin < 0 || end === begin) return '';
     this.readingSelection = true;
-    let collapsed = false;
+    let text: string | null = null;
     try {
       client.selectByRangeSync({ start: end, end });
-      collapsed = true;
-      const text = client.getForwardSync(end - begin);
-      return text.length === end - begin ? text : null;
     } catch {
+      this.readingSelection = false;
       return null;
+    }
+    try {
+      const read = client.getForwardSync(end - begin);
+      text = read.length === end - begin ? read : null;
+    } catch {
+      text = null;
+    }
+    try {
+      // Restore as start <= end: a backwards range may be refused.
+      client.selectByRangeSync({ start: begin, end });
+    } catch {
+      // The host now has a collapsed cursor where the selection was. Reporting the text would let a "replace"
+      // insert next to the original instead of over it.
+      hilog.warn(0x5052, 'PressayIme', 'selection restore failed');
+      text = null;
     } finally {
-      if (collapsed) {
-        try {
-          client.selectByRangeSync({ start: anchor, end: focus });
-        } catch {
-          hilog.warn(0x5052, 'PressayIme', 'selection restore failed');
-        }
-      }
       this.readingSelection = false;
     }
+    return text;
   }
 
   /** Top bar ×: explicit abort (abort.md). */
@@ -951,12 +985,25 @@ export class ImeController implements KeyboardActions {
       return;
     }
     const generation = ++this.rewriteGeneration;
+    // The field the instruction was spoken into: a reply that arrives after the user moved to another field
+    // (or app) must not be typed there (Android `writeBackCommandModeResult` sameApp / keyboardVisible).
+    const host = this.hostGeneration;
     this.rewriting = true;
     this.publishModel();
     rewriteSelection(this.store, this.clientHeader, ownerId, selection, instruction)
       .then((reply) => {
         if (generation !== this.rewriteGeneration) return;
         this.rewriting = false;
+        // Account switched meanwhile: the reply belongs to the other account, drop it.
+        if (this.store.authSnapshot().ownerId !== ownerId) {
+          this.publishModel();
+          return;
+        }
+        if (host !== this.hostGeneration || !this.keyboardVisible) {
+          hilog.info(0x5052, 'PressayIme', 'rewrite reply: field changed, copied');
+          this.copyFallback(reply.text);
+          return;
+        }
         const current = this.readSelection();
         // Some editors refuse reads while their selection menu is up. An unreadable but non-empty selection
         // must not count as "nothing selected": inserting would silently replace it.
@@ -975,6 +1022,17 @@ export class ImeController implements KeyboardActions {
         const message = error instanceof RewriteError && error.message ? error.message : this.tr('keptOriginal');
         this.showNotice(message, 'error');
       });
+  }
+
+  /**
+   * The input session or the panel went away while a rewrite is in flight. The request keeps going so its reply
+   * can still be copied (the `.then` sees the new host generation), but the keyboard must not stay "refining" in
+   * the next field. `drop` (secure field, teardown) discards the reply altogether.
+   */
+  private detachRewrite(drop: boolean): void {
+    if (drop) this.rewriteGeneration += 1;
+    this.rewriting = false;
+    this.frozenSelection = '';
   }
 
   private copyFallback(text: string): void {

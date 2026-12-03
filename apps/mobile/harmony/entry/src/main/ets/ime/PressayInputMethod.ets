@@ -17,6 +17,7 @@ export default class PressayInputMethod extends InputMethodExtensionAbility {
   private readonly ability = inputMethodEngine.getInputMethodAbility();
   /** inputStart that arrived before the controller existed; handed over once it is created. */
   private pendingInput: PendingInput | null = null;
+  private destroyed = false;
   private readonly handleInputStop = (): void => {
     this.pendingInput = null;
     this.controller?.handleInputStop();
@@ -44,6 +45,9 @@ export default class PressayInputMethod extends InputMethodExtensionAbility {
     // resolve the group directory before creating the panel.
     PressayStore.open(this.context)
       .then(store => {
+        // Destroyed while the data group was resolving: building a controller now would register listeners
+        // and a panel nothing ever tears down.
+        if (this.destroyed) return;
         const controller = new ImeController(this.context, store, this.coordinator);
         this.controller = controller;
         const pending = this.pendingInput;
@@ -55,6 +59,7 @@ export default class PressayInputMethod extends InputMethodExtensionAbility {
   }
 
   onDestroy(): void {
+    this.destroyed = true;
     this.ability.off('inputStart');
     this.ability.off('inputStop', this.handleInputStop);
     this.pendingInput = null;
