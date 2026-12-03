@@ -1,10 +1,15 @@
-import { SPEECH_FLOW_PROVIDER_SESSION_MAX_MS, DEFAULT_MY_PREFERENCES } from '@pressay/contracts';
+import {
+  SPEECH_FLOW_PROVIDER_SESSION_MAX_MS,
+  SPEECH_RUN_DEV_CONFIG_HEADER,
+  DEFAULT_MY_PREFERENCES,
+} from '@pressay/contracts';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import WebSocket from 'ws';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setSpeechRunTicketLedgerForTests } from '../../src/data-access/speech-run-ticket.repository.js';
+import { resetServerEnvForTests } from '../../src/config/env.js';
 import type * as SharedGrantsModule from '../../src/modules/speech-runs/shared-grants.js';
 import { createMemorySpeechRunTicketLedger } from '../helpers/memory-stores.js';
 
@@ -173,6 +178,33 @@ afterEach(() => {
 });
 
 describe('speech run 创建幂等', () => {
+  it('开发环境缺少实时语音凭据时立即返回可识别的配置错误', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('PRESSAY_SPEECH_SONIOX_API_KEY', undefined);
+    vi.stubEnv('PRESSAY_SPEECH_BAILIAN_API_KEY', undefined);
+    vi.stubEnv('DF_SPEECH_SONIOX_API_KEY', undefined);
+    vi.stubEnv('DF_SPEECH_BAILIAN_API_KEY', undefined);
+    resetServerEnvForTests();
+    const app = await buildApp();
+    try {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/speech/runs',
+        payload: { requestId: 'missing-dev-config' },
+      });
+
+      expect(response.statusCode).toBe(503);
+      expect(response.headers[SPEECH_RUN_DEV_CONFIG_HEADER]).toBe('missing-asr');
+      expect(response.json()).toMatchObject({ code: 'upstream_unavailable' });
+      expect(resolveCandidatesMock).not.toHaveBeenCalled();
+      expect(issuePressaySpeechGrantMock).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+      vi.unstubAllEnvs();
+      resetServerEnvForTests();
+    }
+  });
+
   it('[speech.request-id-replays-run] 同一枚 requestId 回放同一个 run，供应商 grant 只签一次', async () => {
     const app = await buildApp();
     try {

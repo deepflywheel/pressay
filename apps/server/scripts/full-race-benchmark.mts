@@ -3,16 +3,12 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { benchmarkUsage, retryOverheadMs } from './full-race-metrics.mjs';
 import { parseCases } from './prompt-test/engine.mjs';
-import { getLlmFromEnv } from '@deepflywheel/llm';
-import { readServerEnvironment } from '../src/config/environment-names.js';
-import {
-  getFullRaceRuntime,
-  getFullBailianRuntime,
-} from '../src/integrations/llm/refine-provider.js';
+import { getFullRefineRuntimes } from '../src/integrations/llm/refine-provider.js';
 import {
   formatDraftRevision,
   type DraftRevisionInput,
   type DraftCallTiming,
+  type FullRaceWinner,
 } from '../src/modules/speech-runs/draft-engine.js';
 
 // True single model / three model comparison for the same input; only save time, model, and usage, do not save Prompt or text.
@@ -21,11 +17,10 @@ const nameRegression = process.argv.includes('--name-regression');
 const segmented = nameRegression || process.argv.includes('--segmented');
 if (!Number.isInteger(count) || count < 1 || count > 1000)
   throw new Error('samples 必须在 1..1000');
-const primary = getLlmFromEnv({ env: readServerEnvironment() });
-const secondary = getFullRaceRuntime();
-const tertiary = getFullBailianRuntime();
+const raceRuntimes = getFullRefineRuntimes();
+const [primary, secondary, tertiary] = raceRuntimes;
 if (!tertiary) throw new Error('必须配置百炼第三路');
-if (!secondary) throw new Error('必须配置第二条 full 请求');
+if (!primary || !secondary) throw new Error('必须配置前两路 full 请求');
 if (
   primary.identity.model !== 'us.openai.gpt-6.1-terra' ||
   secondary.identity.model !== 'us.anthropic.claude-sonnet-5-5'
@@ -110,7 +105,7 @@ type Sample = {
   estimatedTokens: number | null;
   reportedCalls: number;
   totalCalls: number;
-  winner: 'primary' | 'secondary' | 'tertiary' | null;
+  winner: FullRaceWinner | null;
   error?: string;
   calls: DraftCallTiming[];
 };
@@ -163,10 +158,10 @@ async function run(index: number, mode: Sample['mode']): Promise<Sample> {
             work.push(pending);
           },
         },
-        primary,
+        mode === 'race' ? raceRuntimes : primary!,
         null,
-        mode === 'race' ? secondary : null,
-        mode === 'race' ? tertiary : null,
+        null,
+        null,
       );
     let result = await format(firstInput);
     const nameCase = nameCases?.[scenario];
@@ -258,6 +253,7 @@ function summary(mode: Sample['mode']) {
     primaryWins: selected.filter((row) => row.winner === 'primary').length,
     tertiaryWins: selected.filter((row) => row.winner === 'tertiary').length,
     secondaryWins: selected.filter((row) => row.winner === 'secondary').length,
+    additionalWins: selected.filter((row) => typeof row.winner === 'number').length,
   };
 }
 // Alternate sequence of operations, single thread to avoid competition between the base and racing threads for connections.
@@ -278,7 +274,7 @@ for (let index = 0; index < count; index += 1) {
 }
 const report = {
   timestamp: new Date().toISOString(),
-  models: [primary.identity.model, secondary.identity.model, tertiary.identity.model],
+  models: raceRuntimes.map(({ identity }) => identity.model),
   region: 'us-west-2',
   samplesPerMode: count,
   scenarios: cases.length,

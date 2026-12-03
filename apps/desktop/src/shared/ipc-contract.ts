@@ -99,6 +99,7 @@ export type EmailLoginResult =
 export type VoiceFailureKind =
   | SpeechFlowErrorReason
   | ApiErrorCode
+  | 'dev_speech_not_configured'
   | 'connection_failed'
   | 'microphone_denied'
   | 'microphone_missing'

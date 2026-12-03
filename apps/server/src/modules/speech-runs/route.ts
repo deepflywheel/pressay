@@ -1,4 +1,3 @@
-import { SPEECH_RUN_FLOW_HEADER } from '@pressay/contracts';
 import { accountPrivateKey } from '../../data-access/context-key.repository.js';
 import { createHash, randomUUID } from 'node:crypto';
 
@@ -6,6 +5,8 @@ import {
   CREATE_SPEECH_RUN_ENDPOINT,
   CREATE_SPEECH_RUN_REQUEST_SCHEMA,
   prepareSpeechGrantContract,
+  SPEECH_RUN_DEV_CONFIG_HEADER,
+  SPEECH_RUN_FLOW_HEADER,
   SPEECH_FLOW_CLOSE_CODE,
   SPEECH_FLOW_PROVIDER_SESSION_MAX_MS,
   SPEECH_PROVIDER_SCHEMA,
@@ -67,6 +68,7 @@ import { routeOptions } from '../../platform/http/http-semantics.js';
 import { supportsSpeechFiles, supportsQuotaBackup } from '../client-policy/identity.js';
 import { speechFileService } from '../speech-files/service.js';
 import type { FileSpeechInput } from './speech-flow-session.js';
+import { getServerEnv } from '../../config/env.js';
 
 const TICKET_TTL_MS = 10 * 60_000;
 const TICKET_SWEEP_INTERVAL_MS = 60_000;
@@ -453,6 +455,23 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
       }
       const quotaBackupEnabled =
         supportsQuotaBackup(request) && speechFileService.capabilities().enabled;
+      const env = getServerEnv();
+      if (
+        env.NODE_ENV === 'development' &&
+        !parsed.body.fileTaskId &&
+        !quotaBackupEnabled &&
+        !env.DF_SPEECH_SONIOX_API_KEY &&
+        !env.DF_SPEECH_BAILIAN_API_KEY
+      ) {
+        reply.header(SPEECH_RUN_DEV_CONFIG_HEADER, 'missing-asr');
+        return sendServiceResult(
+          reply,
+          failure(
+            'upstream_unavailable',
+            '本地实时听写未配置，请设置 PRESSAY_SPEECH_SONIOX_API_KEY',
+          ),
+        );
+      }
       const warmKey = parsed.body.warmHolder
         ? JSON.stringify([
             user.id,

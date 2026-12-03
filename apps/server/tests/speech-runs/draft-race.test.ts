@@ -17,6 +17,48 @@ const input = {
 };
 const valid = '["replace","周三","周四"]';
 
+it('runs four numbered branches concurrently and prefers the higher-priority qualified result', async () => {
+  const lower = createFakeLlmRuntime({ respond: () => ({ text: '["replace","周三","周五"]' }) });
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const primary = createFakeLlmRuntime({
+    respond: async () => {
+      await pending;
+      return { text: valid };
+    },
+  });
+  const cancelled = createFakeLlmRuntime({
+    respond: (request) =>
+      new Promise((_resolve, reject) =>
+        request.signal?.addEventListener('abort', () => reject(request.signal?.reason), {
+          once: true,
+        }),
+      ),
+  });
+  const winner = vi.fn();
+  const promise = formatDraftRevision(
+    { ...input, onFullRaceWinner: winner },
+    [primary, cancelled, cancelled, lower],
+    null,
+    null,
+    null,
+  );
+  try {
+    await vi.waitFor(() => {
+      expect(lower.requests).toHaveLength(1);
+      expect(cancelled.requests).toHaveLength(2);
+    });
+    expect(winner).not.toHaveBeenCalled();
+  } finally {
+    release();
+  }
+  expect((await promise).formattedText).toBe('我们周四发布。');
+  expect(winner).toHaveBeenCalledExactlyOnceWith('primary');
+  expect(cancelled.requests.every((request) => request.signal?.aborted)).toBe(true);
+});
+
 describe('full 双请求竞速', () => {
   it.each([
     { scenario: '单路响应', race: false },

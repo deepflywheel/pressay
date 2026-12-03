@@ -11,6 +11,10 @@ import {
   createBailianAdapter,
 } from './providers/bailian.js';
 import { bedrockCapabilities, createBedrockAdapter } from './providers/bedrock.js';
+import {
+  OPENAI_COMPATIBLE_CAPABILITIES,
+  createOpenAICompatibleAdapter,
+} from './providers/openai-compatible.js';
 
 export interface LlmFromEnvOptions {
   /** env covers the namespace; only letters, digits, and underscores are allowed, case-insensitive. */
@@ -26,6 +30,13 @@ function invalidConfig(message: string): LlmError {
 }
 
 type ResolvedConfig =
+  | {
+      readonly provider: 'openai-compatible';
+      readonly model: string;
+      readonly timeoutMs: number;
+      readonly baseUrl: string;
+      readonly apiKey?: string;
+    }
   | {
       readonly provider: 'bailian';
       readonly model: string;
@@ -70,8 +81,8 @@ function resolveConfig(options: LlmFromEnvOptions): ResolvedConfig {
 
   const provider = read('PROVIDER')?.toLowerCase();
   if (!provider) throw invalidConfig('缺少 DF_LLM_PROVIDER');
-  if (provider !== 'bailian' && provider !== 'bedrock') {
-    throw invalidConfig('DF_LLM_PROVIDER 必须是 bailian 或 bedrock');
+  if (provider !== 'bailian' && provider !== 'bedrock' && provider !== 'openai-compatible') {
+    throw invalidConfig('DF_LLM_PROVIDER must be bailian, bedrock, or openai-compatible');
   }
 
   const model = read('MODEL');
@@ -85,6 +96,28 @@ function resolveConfig(options: LlmFromEnvOptions): ResolvedConfig {
       throw invalidConfig('DF_LLM_TIMEOUT_MS 必须是正整数');
     }
     timeoutMs = value;
+  }
+
+  if (provider === 'openai-compatible') {
+    const baseUrl = read('BASE_URL');
+    if (!baseUrl) throw invalidConfig('Missing DF_LLM_BASE_URL');
+    const url = URL.parse(baseUrl);
+    if (
+      !url ||
+      !['http:', 'https:'].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    ) {
+      throw invalidConfig(
+        'DF_LLM_BASE_URL must be an HTTP(S) base URL without credentials, query or fragment',
+      );
+    }
+    if (inferenceProfileArn !== undefined || reasoningEffort !== undefined)
+      throw invalidConfig('Bedrock inference options are unavailable for openai-compatible');
+    const apiKey = read('API_KEY');
+    return { provider, model, timeoutMs, baseUrl, ...(apiKey === undefined ? {} : { apiKey }) };
   }
 
   if (provider === 'bailian') {
@@ -121,10 +154,18 @@ function createRuntime(config: ResolvedConfig, profile: string | undefined): Llm
     // The capability matrix is declared by the adapter itself; the caller makes a decision using unsupported().
     // For missed readings, use an empty citation / conservative false security downgrade.
     capabilities:
-      config.provider === 'bailian' ? BAILIAN_CAPABILITIES : bedrockCapabilities(config.model),
+      config.provider === 'bailian'
+        ? BAILIAN_CAPABILITIES
+        : config.provider === 'bedrock'
+          ? bedrockCapabilities(config.model)
+          : OPENAI_COMPATIBLE_CAPABILITIES,
   };
   const adapter =
-    config.provider === 'bailian' ? createBailianAdapter(config) : createBedrockAdapter(config);
+    config.provider === 'bailian'
+      ? createBailianAdapter(config)
+      : config.provider === 'bedrock'
+        ? createBedrockAdapter(config)
+        : createOpenAICompatibleAdapter(config);
   return {
     identity,
     generate: (request) => adapter.generate(request),

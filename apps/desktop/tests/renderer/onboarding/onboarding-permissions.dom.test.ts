@@ -11,6 +11,7 @@ let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 const next = vi.fn();
 const requestAccessibility = vi.fn(async () => undefined);
+const repairAccessibility = vi.fn(async () => undefined);
 const openSettings = vi.fn(async () => undefined);
 const step = ONBOARDING_STEPS.find((item) => item.kind === 'permissions')!;
 const render = async (permissions: PermissionState, platform = 'darwin'): Promise<void> => {
@@ -49,7 +50,7 @@ beforeEach(() => {
         requestAccessibility,
         openSettings,
         requestMicrophone: vi.fn(),
-        repairAccessibility: vi.fn(),
+        repairAccessibility,
       },
     },
   });
@@ -65,10 +66,9 @@ it('点击允许不等于已授权，两项系统状态都满足后才可继续�
   expect(host.querySelector('h1')?.textContent).toBe('在电脑上设置 Pressay');
   expect(card('accessibility').hasAttribute('data-active')).toBe(true);
   expect(card('microphone').hasAttribute('data-active')).toBe(false);
-  // Typeless: No plus-minus signs, collapsed details, or repair entries.
   expect(host.textContent).not.toMatch(/[+−]/u);
   expect(host.querySelector('details')).toBeNull();
-  expect(host.textContent).not.toContain('修复授权');
+  expect(host.querySelector('[data-testid="permission-accessibility-repair"]')).toBeNull();
   expect(continueButton().disabled).toBe(true);
 
   await act(async () =>
@@ -151,6 +151,32 @@ it('说明图标展开的辅助功能用途覆盖读与写，不只承诺写', a
   const help = host.querySelector('[data-testid="permission-accessibility-help"]')!.textContent!;
   for (const claim of ['语音快捷键', '读一次选区', '当前窗口、网页与输入框', '写进输入框', '学词'])
     expect(help).toContain(claim);
+});
+
+it('macOS 辅助功能说明提供手动修复入口，状态仍由系统授权决定', async () => {
+  const denied: PermissionState = {
+    accessibility: false,
+    microphone: 'granted',
+    keyMonitorRunning: false,
+  };
+  await render(denied);
+  await act(async () =>
+    card('accessibility').querySelector<HTMLButtonElement>('button[aria-expanded]')!.click(),
+  );
+  const repair = () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="permission-accessibility-repair"]');
+  expect(repair()?.textContent).toBe('修复辅助功能授权');
+  expect(repairAccessibility).not.toHaveBeenCalled();
+
+  await act(async () => repair()!.click());
+
+  expect(repairAccessibility).toHaveBeenCalledOnce();
+  expect(continueButton().disabled).toBe(true);
+  await render(denied, 'win32');
+  expect(repair()).toBeNull();
+  await render({ ...denied, accessibility: true, keyMonitorRunning: true });
+  expect(repair()).toBeNull();
+  expect(continueButton().disabled).toBe(false);
 });
 
 it('麦克风曾拒绝时给出系统设置入口，授权撤销后重新阻止继续', async () => {

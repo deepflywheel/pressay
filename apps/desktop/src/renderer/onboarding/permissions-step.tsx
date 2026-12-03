@@ -22,7 +22,7 @@ type Permission = 'accessibility' | 'microphone';
  * Permission page similar to Typeless on the same page: two permission cards under the title.
  * The activated card contains a main sentence, sub- sentences, a "Allow" button, and an explanation icon; the allowed cards are marked with a checkmark at the end of the line.
  * In the right column, display the macOS authorization diagram according to the activated permissions. After both are allowed, switch to the privacy card.
- * No plus or minus signs, fold details, or repair entrances—only "Open System Settings" is provided when authorization fails.
+ * On macOS, accessibility help also offers recovery for stale system grants.
  */
 export function PermissionsStep({
   step,
@@ -106,6 +106,12 @@ export function PermissionsStep({
           onOpenSettings={() =>
             void request('accessibility', () => bridge().permissions.openSettings('accessibility'))
           }
+          onRepair={
+            platform === 'darwin'
+              ? () =>
+                  void request('accessibility', () => bridge().permissions.repairAccessibility())
+              : undefined
+          }
         />
         <PermissionCard
           permission="microphone"
@@ -145,6 +151,7 @@ function PermissionCard({
   onActivate,
   onRequest,
   onOpenSettings,
+  onRepair,
 }: {
   permission: Permission;
   granted: boolean;
@@ -155,6 +162,7 @@ function PermissionCard({
   onActivate: () => void;
   onRequest: () => void;
   onOpenSettings: () => void;
+  onRepair?: (() => void) | undefined;
 }): ReactNode {
   const { t } = useDesktopLocalization();
   const [helpOpen, setHelpOpen] = useState(false);
@@ -226,12 +234,23 @@ function PermissionCard({
         </Button>
       </div>
       {helpOpen ? (
-        <p
-          data-testid={`permission-${permission}-help`}
-          className="mt-3 text-sm leading-[1.7] text-muted"
-        >
-          {t(`onboarding.${permission}_help`)}
-        </p>
+        <div className="mt-3 text-sm leading-[1.7] text-muted">
+          <p data-testid={`permission-${permission}-help`}>{t(`onboarding.${permission}_help`)}</p>
+          {onRepair ? (
+            <div className="mt-3">
+              <p>{t('onboarding.accessibility_repair_hint')}</p>
+              <Button
+                data-testid="permission-accessibility-repair"
+                variant="tertiary"
+                size="sm"
+                isDisabled={busy}
+                onPress={onRepair}
+              >
+                {t('permission.repair_accessibility')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
       ) : null}
       {failed ? (
         <Alert role="alert" status="danger" className="mt-3">

@@ -8,6 +8,7 @@ export function selectPriorityResult<T>(
   return new Promise((resolve, reject) => {
     const candidates = new Map<number, T>();
     const pending = new Set(work.keys());
+    const failures: unknown[] = [];
     let finished = false;
     const cleanup = () => {
       finished = true;
@@ -34,7 +35,7 @@ export function selectPriorityResult<T>(
         resolve({ result, index: best });
       } else if (hardTimeout.aborted || pending.size === 0) {
         cleanup();
-        reject(hardTimeout.reason ?? new Error('所有整理模型均未返回合格结果'));
+        reject(hardTimeout.reason ?? new AggregateError(failures, '所有整理模型均未返回合格结果'));
       }
     }
     priorityExpired.addEventListener('abort', check);
@@ -48,8 +49,9 @@ export function selectPriorityResult<T>(
           pending.delete(index);
           check();
         },
-        () => {
+        (error: unknown) => {
           if (finished) return;
+          failures[index] = error;
           pending.delete(index);
           check();
         },

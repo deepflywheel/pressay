@@ -11,7 +11,10 @@ export const ALARM_METRIC_NAMESPACE = 'DeepFlywheel/Pressay';
 export const ALARM_METRICS = {
   MailDelivery: { Outcome: ['attempted', 'fallback', 'failed'] },
   LlmRegionFallback: { Outcome: ['succeeded', 'failed'] },
-  LlmRaceCall: { Side: ['primary', 'race', 'bailian'], Outcome: ['completed', 'failed'] },
+  LlmRaceCall: {
+    Side: ['primary', 'race', 'bailian', 'additional'],
+    Outcome: ['completed', 'failed'],
+  },
   SpeechGrant: { Outcome: ['issued', 'failed'] },
   SpeechFileGrant: { Outcome: ['failed'] },
   VoiceFlow: { Outcome: ['completed', 'degraded', 'failed'] },

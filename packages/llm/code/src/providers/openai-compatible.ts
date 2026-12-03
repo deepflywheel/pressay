@@ -167,6 +167,8 @@ export interface OpenAICompatibleCoreConfig {
   readonly capabilities: LlmCapabilities;
   /** Fixed protocol fields (such as bailian enable_thinking:false); sent with each request, not exposed to the product. */
   readonly extraParams?: Record<string, unknown>;
+  readonly maxTokenField?: 'max_tokens' | 'max_completion_tokens';
+  readonly omitTemperature?: boolean;
   /** Provider private managed retrieval transfer; capability bit declaration must be provided when searching. */
   readonly search?: OpenAICompatibleSearchTransport;
 }
@@ -191,8 +193,12 @@ export function createOpenAICompatibleCore(config: OpenAICompatibleCoreConfig) {
       ...(request.responseFormat === 'json_object'
         ? { response_format: { type: 'json_object' as const } }
         : {}),
-      ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
-      ...(request.maxOutputTokens !== undefined ? { max_tokens: request.maxOutputTokens } : {}),
+      ...(request.temperature !== undefined && !config.omitTemperature
+        ? { temperature: request.temperature }
+        : {}),
+      ...(request.maxOutputTokens !== undefined
+        ? { [config.maxTokenField ?? 'max_tokens']: request.maxOutputTokens }
+        : {}),
       ...(config.extraParams ?? {}),
     };
   }
@@ -308,4 +314,63 @@ export function createOpenAICompatibleCore(config: OpenAICompatibleCoreConfig) {
   }
 
   return { generate, stream };
+}
+
+export const OPENAI_COMPATIBLE_CAPABILITIES: LlmCapabilities = {
+  search: false,
+  vision: false,
+  tools: true,
+  jsonOutput: true,
+};
+
+export function createOpenAICompatibleAdapter(config: {
+  readonly model: string;
+  readonly timeoutMs: number;
+  readonly baseUrl: string;
+  readonly apiKey?: string;
+}) {
+  const { model, timeoutMs, baseUrl, apiKey } = config;
+  const host = new URL(baseUrl).hostname;
+  const firstPartyOpenAI =
+    host === 'api.openai.com' ||
+    (/^bedrock-(runtime\.[a-z0-9-]+\.amazonaws\.com|mantle\.[a-z0-9-]+\.api\.aws)$/u.test(host) &&
+      /(?:^|\.)openai\.gpt-/u.test(model));
+  const core = createOpenAICompatibleCore({
+    client: new OpenAI({
+      baseURL: baseUrl,
+      apiKey: apiKey ?? 'local',
+      maxRetries: 0,
+      logLevel: 'off',
+      // Forward only the protocol headers and the credential for this endpoint.
+      fetch: (url, options) => {
+        const original = new Headers(options?.headers);
+        const headers = new Headers();
+        for (const name of ['accept', 'content-type']) {
+          const value = original.get(name);
+          if (value) headers.set(name, value);
+        }
+        if (apiKey) headers.set('authorization', `Bearer ${apiKey}`);
+        return globalThis.fetch(url, { ...options, headers, redirect: 'error' });
+      },
+    }),
+    model,
+    timeoutMs,
+    capabilities: OPENAI_COMPATIBLE_CAPABILITIES,
+    ...(firstPartyOpenAI
+      ? {
+          maxTokenField: 'max_completion_tokens',
+          omitTemperature: /(?:^|\.)gpt-[56](?:\b|\.)/u.test(model),
+        }
+      : {}),
+  });
+  return {
+    ...core,
+    async ground() {
+      throw new LlmError(
+        'invalid_request',
+        'Managed search is unavailable for this provider',
+        false,
+      );
+    },
+  };
 }

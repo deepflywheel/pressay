@@ -12,6 +12,8 @@ import {
   getBoundedRuntime,
   getFullRaceRuntime,
   getFullBailianRuntime,
+  getFullRefineRuntimes,
+  getNumberedRefineRuntimes,
   getRefineRuntime,
   getRefineRuntimeIdentity,
   isRefineProviderConfigured,
@@ -26,6 +28,45 @@ const BAILIAN_ENV = {
   DF_LLM_API_KEY: 'test-key',
   DF_LLM_BASE_URL: 'https://ws-8l2l258lf5qrkzwt.us-east-1.maas.aliyuncs.com/compatible-mode/v1',
 };
+
+it('orders sparse numbered branches numerically and uses the first as the default', () => {
+  const env = {
+    PRESSAY_LLM_10_MODEL: 'ten',
+    PRESSAY_LLM_10_PROVIDER: 'openai-compatible',
+    PRESSAY_LLM_2_BASE_URL: 'http://127.0.0.1:11434/v1',
+    PRESSAY_LLM_2_MODEL: 'two',
+    PRESSAY_LLM_10_BASE_URL: 'https://example.test/v1',
+    PRESSAY_LLM_2_PROVIDER: 'openai-compatible',
+    PRESSAY_LLM_1_PROVIDER: 'bedrock',
+    PRESSAY_LLM_1_MODEL: 'us.openai.gpt-6.1-terra',
+    PRESSAY_LLM_REGION: 'us-west-2',
+    PRESSAY_LLM_100_PROVIDER: 'openai-compatible',
+    PRESSAY_LLM_100_MODEL: 'one hundred',
+    PRESSAY_LLM_100_BASE_URL: 'https://other.example.test/v1',
+  };
+  expect(getFullRefineRuntimes(env).map(({ identity }) => identity.model)).toEqual([
+    'us.openai.gpt-6.1-terra',
+    'two',
+    'ten',
+    'one hundred',
+  ]);
+  expect(getRefineRuntime(env)?.identity.model).toBe(env.PRESSAY_LLM_1_MODEL);
+  expect(
+    getBoundedRuntime({ ...env, PRESSAY_LLM_BOUNDED_MODEL: 'us.openai.gpt-6-sol' })?.identity.model,
+  ).toBe('us.openai.gpt-6-sol');
+});
+
+it('validates each numbered branch without inheriting an endpoint from another branch', () => {
+  expect(() =>
+    getNumberedRefineRuntimes({
+      PRESSAY_LLM_1_PROVIDER: 'openai-compatible',
+      PRESSAY_LLM_1_MODEL: 'first',
+      PRESSAY_LLM_1_BASE_URL: 'https://example.test/v1',
+      PRESSAY_LLM_4_PROVIDER: 'openai-compatible',
+      PRESSAY_LLM_4_MODEL: 'fourth',
+    }),
+  ).toThrow('Missing PRESSAY_LLM_4_BASE_URL');
+});
 
 it('调用失败仍报告实际模型与未知用量，预先取消不发起调用', async () => {
   const onUsage = vi.fn();

@@ -1,8 +1,11 @@
+import { execFile } from 'node:child_process';
+
 import { getMailSenderFromEnv, MailDeliveryError, type MailSender } from '@deepflywheel/mail';
 import { DISPLAY_LOCALE_SCHEMA, type DisplayLocale } from '@pressay/contracts';
 
 import { readServerEnvironment } from '../config/environment-names.js';
 import { recordAlarmMetric } from './alarm-metrics.js';
+import { logServerEvent } from './logger.js';
 
 /**
  * User-visible server exit channel closure set.
@@ -87,6 +90,7 @@ export const SERVER_EGRESS_DEPENDENCY_OWNERS = {
 /** The Node builtin functions actually referenced in the production source code must also be categorized individually; new functions like child_process/dns will not be skipped by default. */
 export const SERVER_BUILTIN_MODULE_ROLES = {
   'node:async_hooks': 'in-process',
+  'node:child_process': 'local-notification',
   'node:crypto': 'in-process',
   'node:fs': 'filesystem',
   'node:path': 'in-process',
@@ -233,4 +237,27 @@ export async function sendUserVisibleMail(
     throw new UserVisibleOutboundDeliveryError(disposition, error);
   }
   return { sink: sender.sink !== null };
+}
+
+export function notifyLocalOtp(
+  code: string,
+  subject: string,
+  env: { NODE_ENV: string; HOST: string },
+): void {
+  if (
+    env.NODE_ENV !== 'development' ||
+    !['127.0.0.1', '::1', 'localhost'].includes(env.HOST) ||
+    process.platform !== 'darwin' ||
+    !/^\d{6}$/u.test(code)
+  ) {
+    return;
+  }
+  const notification = execFile('/usr/bin/osascript', { timeout: 3_000 }, (error) => {
+    if (error) logServerEvent('warn', { eventName: 'auth.email_otp.dev_notification_failed' });
+  });
+  // Use stdin so the code stays out of the process argument list.
+  notification.stdin?.on('error', () => undefined);
+  notification.stdin?.end(
+    `display notification ${JSON.stringify(subject)} with title "Pressay DEV"\n`,
+  );
 }

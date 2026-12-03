@@ -97,6 +97,8 @@ const en = {
   'onboarding.accessibility_secondary': 'Used to read dictation context and insert text.',
   'onboarding.accessibility_help':
     'Used for three things: listening for the voice shortcut; reading the selection once when you select and tap; inserting the finished text into the field. During dictation it may read the current window, page and field text to assist refinement; after inserting, it briefly reads that field to learn words from your edits. No screenshots, no logging of other keys.',
+  'onboarding.accessibility_repair_hint':
+    'If Pressay is already enabled in System Settings, repair its accessibility entry and turn it on again.',
   'onboarding.microphone_primary': 'Allow Pressay to use your microphone',
   'onboarding.microphone_secondary': 'Pressay only uses the microphone while you are dictating.',
   'onboarding.microphone_help':
@@ -363,6 +365,8 @@ const en = {
   'admission.deprecated_action': 'Update',
   'admission.deprecated_dismiss': 'Not now',
   'error.speech_unavailable': 'The speech service is temporarily unavailable. Try again.',
+  'error.dev_speech_not_configured': 'Local dictation is not configured',
+  'alert.dev_speech_config_body': 'Set PRESSAY_SPEECH_SONIOX_API_KEY and restart the dev server.',
   'error.no_speech': 'Nothing was heard',
   'install.title': 'Move Pressay to Applications',
   'install.message':
@@ -882,6 +886,8 @@ const zhCN: Catalog = {
   'onboarding.accessibility_secondary': '用于读取口述上下文并输入文字。',
   'onboarding.accessibility_help':
     '用于三件事：监听语音快捷键；你选中再点按时读一次选区；把整理好的文字写进输入框。口述时可读取当前窗口、网页与输入框文字辅助整理；写入后短暂读取那一框，从你的修改里学词。不截图，不记录其它按键。',
+  'onboarding.accessibility_repair_hint':
+    '如果系统设置里已经打开了 Pressay 的辅助功能开关，可以修复这条授权记录，然后重新打开开关。',
   'onboarding.microphone_primary': '允许 Pressay 使用麦克风',
   'onboarding.microphone_secondary': 'Pressay 只在你口述时使用麦克风。',
   'onboarding.microphone_help': '点按语音快捷键开始录音，再点按结束；待命时麦克风保持关闭。',
@@ -1128,6 +1134,8 @@ const zhCN: Catalog = {
   'admission.deprecated_action': '更新',
   'admission.deprecated_dismiss': '暂不',
   'error.speech_unavailable': '语音服务暂时不可用，请重试',
+  'error.dev_speech_not_configured': '本地听写未配置',
+  'alert.dev_speech_config_body': '请设置 PRESSAY_SPEECH_SONIOX_API_KEY 并重启开发服务。',
   'error.no_speech': '没有听到内容',
   'install.title': '将 Pressay 移到“应用程序”',
   'install.message': '从“应用程序”文件夹运行，以完成安装并保持权限稳定。',
@@ -1580,6 +1588,8 @@ const zhTW: Catalog = {
   'onboarding.accessibility_secondary': '用於讀取口述上下文並輸入文字。',
   'onboarding.accessibility_help':
     '用於三件事：監聽語音快速鍵；你選取再點按時讀一次選取範圍；把整理好的文字寫進輸入框。口述時可讀取目前視窗、網頁與輸入框文字輔助整理；寫入後短暫讀取那一框，從你的修改裡學詞。不截圖，不記錄其它按鍵。',
+  'onboarding.accessibility_repair_hint':
+    '如果系統設定裡已經打開了 Pressay 的輔助使用開關，可以修復這筆授權記錄，然後重新打開開關。',
   'onboarding.microphone_primary': '允許 Pressay 使用麥克風',
   'onboarding.microphone_secondary': 'Pressay 只在你口述時使用麥克風。',
   'onboarding.microphone_help': '點按語音快速鍵開始錄音，再點按結束；待命時麥克風保持關閉。',
@@ -1826,6 +1836,8 @@ const zhTW: Catalog = {
   'admission.deprecated_action': '更新',
   'admission.deprecated_dismiss': '暫不',
   'error.speech_unavailable': '語音服務暫時無法使用，請重試',
+  'error.dev_speech_not_configured': '本機聽寫未設定',
+  'alert.dev_speech_config_body': '請設定 PRESSAY_SPEECH_SONIOX_API_KEY 並重新啟動開發服務。',
   'error.no_speech': '沒有聽到內容',
   'install.title': '將 Pressay 移到「應用程式」',
   'install.message': '從「應用程式」資料夾執行，以完成安裝並維持權限穩定。',
