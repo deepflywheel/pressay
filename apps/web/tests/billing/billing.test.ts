@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getBillingOffersContract, type BillingOrderView } from '@pressay/contracts';
+import {
+  getBillingOffersContract,
+  type BillingOrderView,
+  type GetBillingAccountResponse,
+} from '@pressay/contracts';
 import {
   billingApi,
   billingRequest,
   BillingError,
+  currentStoreSubscriptions,
   localOrderId,
   openCheckout,
   pollBilling,
@@ -283,4 +288,42 @@ it('登录next只接受新账单页，旧页不再提供兼容', () => {
     expect(safeNext(`/${prefix}/billing-subscription/`)).toBe(`/${prefix}/billing-subscription/`);
     expect(safeNext(`/${prefix}/billing/`)).toBeNull();
   }
+});
+
+it('Store subscriptions that have ended, or will not renew and no longer grant access, are not managed', () => {
+  vi.useFakeTimers({ now: Date.parse('2027-01-01T00:00:00Z') });
+  type StoreSubscription = NonNullable<GetBillingAccountResponse['storeSubscriptions']>[number];
+  const subscription = (
+    value: string,
+    overrides: Partial<StoreSubscription>,
+  ): StoreSubscription => ({
+    id: value,
+    provider: 'apple',
+    interval: 'year',
+    productId: 'pressay_pro_yearly_v1',
+    basePlanId: null,
+    status: 'active',
+    autoRenews: true,
+    accessExpiresAt: null,
+    managementUrl: null,
+    canSwitchInterval: false,
+    ...overrides,
+  });
+  const ids = (storeSubscriptions?: StoreSubscription[]) =>
+    currentStoreSubscriptions({ storeSubscriptions } as GetBillingAccountResponse).map(
+      (sub) => sub.id,
+    );
+  expect(ids()).toEqual([]);
+  expect(
+    ids([
+      subscription('renewing', {}),
+      subscription('ended', { status: 'ended' }),
+      subscription('lapsed-without-expiry', { autoRenews: false }),
+      subscription('lapsed', { autoRenews: false, accessExpiresAt: '2026-12-31T00:00:00Z' }),
+      subscription('cancelled-with-access', {
+        autoRenews: false,
+        accessExpiresAt: '2027-02-01T00:00:00Z',
+      }),
+    ]),
+  ).toEqual(['renewing', 'cancelled-with-access']);
 });
