@@ -59,11 +59,12 @@ export function corruptFileName(name: string, now: Date = new Date()): string {
 }
 
 /**
- * Data group shared by the main app and the input method (registered in AGC and included in the signing
- * profile). The HarmonyOS input method extension runs in its own sandbox and cannot see the main app's filesDir;
- * the two sides only read and write the same files inside this group directory.
+ * Data group shared by the main app and the input method. AGC assigns this ID when the "input method in-app
+ * data sharing" capability is approved, and writes it into the signing profile's `data-group-ids`; the ID is
+ * fixed by AGC, not chosen by us. The HarmonyOS input method extension runs in its own sandbox and cannot see
+ * the main app's filesDir; the two sides only read and write the same files inside this group directory.
  */
-export const PRESSAY_DATA_GROUP = 'group.com.deepflywheel.pressay';
+export const PRESSAY_DATA_GROUP = 'group.1516753898738609142';
 
 export class PressayStore {
   /**

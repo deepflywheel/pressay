@@ -91,6 +91,9 @@
         "label": "$string:ime_label",
         "icon": "$media:layered_image",
         "exported": true,
+        // Must match PressayStore.PRESSAY_DATA_GROUP and the signing profile's data-group-ids; without it the
+        // extension's getGroupDir fails and the keyboard cannot see the main app's sign-in.
+        "dataGroupIds": ["group.1516753898738609142"],
         "metadata": [
           {
             "name": "ohos.extension.input_method",
