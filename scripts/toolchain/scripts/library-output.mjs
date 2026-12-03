@@ -1,7 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveLink } from './artifact-layout-links.mjs';
+import {
+  dependencyBridgeResolves,
+  linkDependencyDirectory,
+  resolveLink,
+} from './artifact-layout-links.mjs';
 import { clearOutput } from './build-cache/execute.mjs';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '../../..');
@@ -59,7 +63,14 @@ export function prepareLibraryOutput(output, packageRoot) {
   ) {
     fs.unlinkSync(dependencies);
   }
-  ensureDirectoryLink(dependencies, path.join(packageRoot, 'node_modules'));
+  const packageDependencies = path.join(packageRoot, 'node_modules');
+  if (
+    fs.lstatSync(dependencies, { throwIfNoEntry: false })?.isSymbolicLink() &&
+    !dependencyBridgeResolves(dependencies, packageDependencies)
+  ) {
+    fs.unlinkSync(dependencies);
+  }
+  ensureDirectoryLink(dependencies, packageDependencies, linkDependencyDirectory);
   const scope = path.join(directory, 'package.json');
   const esm = '{"type":"module"}\n';
   try {
@@ -72,15 +83,19 @@ export function prepareLibraryOutput(output, packageRoot) {
   }
 }
 
-function ensureDirectoryLink(link, target) {
+function linkDirectory(link, target) {
+  const windows = process.platform === 'win32';
+  fs.symlinkSync(
+    windows ? target : path.relative(path.dirname(link), target),
+    link,
+    windows ? 'junction' : 'dir',
+  );
+}
+
+function ensureDirectoryLink(link, target, create = linkDirectory) {
   if (!fs.lstatSync(link, { throwIfNoEntry: false })) {
     try {
-      const windows = process.platform === 'win32';
-      fs.symlinkSync(
-        windows ? target : path.relative(path.dirname(link), target),
-        link,
-        windows ? 'junction' : 'dir',
-      );
+      create(link, target);
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;
     }

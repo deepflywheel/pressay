@@ -53,11 +53,12 @@ export function clearOutput(file) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const context = JSON.parse(fs.readFileSync('context.json', 'utf8'));
   const spawn = createRequire(context.tooling)('cross-spawn');
+  const { compactPath } = await import(context.spawnModule);
   for (const output of context.outputs) clearOutput(output);
   const code = await new Promise((resolve, reject) => {
     const child = spawn(context.command[0], context.command.slice(1), {
       cwd: context.cwd,
-      env: process.env,
+      env: compactPath(process.env),
       stdio: 'inherit',
     });
     child.once('error', reject);
