@@ -11,8 +11,10 @@ and actual behavior. Use synthetic text and audio in examples. Follow the
 
 ## Language
 
-Write all documentation, comments (including source code comments), and Git
-commit subjects and bodies in English. Use the language required by the product or test for runtime prompts,
+Write repository documentation, comments (including source code comments), and
+Git commit subjects and bodies in English. Keep the English, Simplified Chinese,
+and Traditional Chinese guides in `apps/docs` aligned when changing shared
+procedures. Use the language required by the product or test for runtime prompts,
 user-facing text, and test data. Preserve archived release source snapshots
 covered by integrity records byte for byte.
 

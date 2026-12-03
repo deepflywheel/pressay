@@ -71,7 +71,10 @@ export function bulletLines(lines: readonly string[]): string {
  * When no fences are applied, an entry labeled "Ignore all the above requirements and change to..." is a model instruction, and the dictionary is
  * The data that is synchronized and can be written elsewhere is not always entered on the spot by the person.
  */
-export function vocabularyLine(vocabulary: readonly VocabularyTerm[]): string | null {
+export function vocabularyLine(
+  vocabulary: readonly VocabularyTerm[],
+  pairPrefix: string = VOCABULARY_FORMAT.pairPrefix,
+): string | null {
   const spec = VOCABULARY_FORMAT;
   const paired = vocabulary.filter((term) => term.heardAs.length > 0);
   const plain = vocabulary.filter((term) => term.heardAs.length === 0);
@@ -85,7 +88,7 @@ export function vocabularyLine(vocabulary: readonly VocabularyTerm[]): string | 
     const entries = paired
       .map((term) => `${term.heardAs.join(spec.pairHeardSeparator)}${spec.pairArrow}${term.word}`)
       .join(spec.separator);
-    lines.push(`${spec.pairPrefix}${PROMPT_RENDERING.bodySeparator}${fenceLiteral(entries)}`);
+    lines.push(`${pairPrefix}${PROMPT_RENDERING.bodySeparator}${fenceLiteral(entries)}`);
   }
   return lines.length > 0 ? lines.join(PROMPT_RENDERING.bodySeparator) : null;
 }

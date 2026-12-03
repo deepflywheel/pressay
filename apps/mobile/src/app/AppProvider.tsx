@@ -1179,6 +1179,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
           requestId,
           text: selection,
           semantics: 'writing',
+          displayLocale: selectDisplayLocale(current),
           instruction,
           vocabulary: selectVocabularyInjection(stateRef.current.dictionary),
         },

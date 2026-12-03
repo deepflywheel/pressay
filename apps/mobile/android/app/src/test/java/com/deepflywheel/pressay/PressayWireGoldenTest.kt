@@ -65,7 +65,7 @@ class PressayWireGoldenTest {
 
   @Test
   fun 写命令允许空材料偏好补丁仅携带最后选择() {
-    val command = PressayWirePayloads.command("request", "", "写一封请假邮件", JSONArray())
+    val command = PressayWirePayloads.command("request", "", "写一封请假邮件", JSONArray(), "zh-TW")
     assertEquals("writing", command.getString("semantics"))
     assertEquals("", command.getString("text"))
     assertEquals("{\"lastTranslationLanguage\":\"ja\"}", PressayWirePayloads.lastTranslationLanguage("ja").toString())
@@ -170,7 +170,8 @@ class PressayWireGoldenTest {
       expected.getString("requestId"),
       expected.getString("text"),
       expected.getString("instruction"),
-      expected.getJSONArray("vocabulary")
+      expected.getJSONArray("vocabulary"),
+      expected.getString("displayLocale")
     )
 
     "ws-start.json", "ws-segmented-start-resume.json" -> expected.getJSONObject("config").let { config ->

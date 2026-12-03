@@ -177,6 +177,7 @@ export async function runCase(
           text: item.text,
           instruction: item.instruction,
           ...(item.semantics ? { semantics: item.semantics } : {}),
+          ...(item.locale ? { displayLocale: item.locale } : {}),
           vocabulary: item.vocabulary ?? [],
           ...(options.signal ? { signal: options.signal } : {}),
         },

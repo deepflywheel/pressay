@@ -112,6 +112,7 @@ class PressayRewriteClient(private val context: Context) {
       requestId = requestId,
       text = selection,
       instruction = instruction,
+      displayLocale = store.displayLocale(),
       vocabulary = ownerId?.let { store.vocabularyWithLearned(it) } ?: JSONArray()
     )
     val request = Request.Builder()

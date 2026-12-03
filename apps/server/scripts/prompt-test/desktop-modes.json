@@ -1,5 +1,149 @@
 [
   {
+    "id": "writing/locale/email/zh-TW",
+    "mode": "command",
+    "semantics": "writing",
+    "text": "",
+    "instruction": "帮我写一封简短的邮件，问对方明天下午是否方便同步专案进度。",
+    "locale": "zh-TW",
+    "expectDelivery": "insert",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[专进邮谢请与])[\\s\\S]*[專進郵謝請與]",
+        "flags": "u"
+      }
+    ],
+    "reviewCriteria": "简体语音转录在繁体界面生成繁体邮件，按要求询问对方是否方便同步专案进度。"
+  },
+  {
+    "id": "writing/locale/email/zh-CN",
+    "mode": "command",
+    "semantics": "writing",
+    "text": "",
+    "instruction": "帮我写一封简短的邮件，问对方明天下午是否方便同步专案进度。",
+    "locale": "zh-CN",
+    "expectDelivery": "insert",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[專進郵謝請與])[\\s\\S]*[专进邮谢请与]",
+        "flags": "u"
+      }
+    ],
+    "reviewCriteria": "使用与繁体界面相同的简体转录，在简体界面生成简体邮件。"
+  },
+  {
+    "id": "writing/locale/message/zh-TW",
+    "mode": "command",
+    "semantics": "writing",
+    "text": "",
+    "instruction": "帮我写条简短的消息，谢谢对方帮忙，并请对方发一下项目进度。",
+    "locale": "zh-TW",
+    "expectDelivery": "insert",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[谢请项进])[\\s\\S]*[謝請項進]",
+        "flags": "u"
+      }
+    ],
+    "reviewCriteria": "繁体界面生成繁体短消息，包含道谢和索取项目进度两层意思。"
+  },
+  {
+    "id": "writing/locale/message/zh-CN",
+    "mode": "command",
+    "semantics": "writing",
+    "text": "",
+    "instruction": "帮我写条简短的消息，谢谢对方帮忙，并请对方发一下项目进度。",
+    "locale": "zh-CN",
+    "expectDelivery": "insert",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[謝請項進])[\\s\\S]*[谢请项进]",
+        "flags": "u"
+      }
+    ],
+    "reviewCriteria": "简体界面生成简体短消息，包含道谢和索取项目进度两层意思。"
+  },
+  {
+    "id": "writing/locale/explicit/zh-CN",
+    "mode": "command",
+    "semantics": "writing",
+    "text": "",
+    "instruction": "帮我写一封简短的邮件，问对方明天下午是否方便同步专案进度。用简体中文写。",
+    "locale": "zh-TW",
+    "expectDelivery": "insert",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[專進郵謝請與])[\\s\\S]*[专进邮谢请与]",
+        "flags": "u"
+      }
+    ],
+    "reviewCriteria": "繁体界面下遵从指令明确指定的简体输出。"
+  },
+  {
+    "id": "writing/locale/explicit/zh-TW",
+    "mode": "command",
+    "semantics": "writing",
+    "text": "",
+    "instruction": "帮我写一封简短的邮件，问对方明天下午是否方便同步专案进度。用繁体中文写。",
+    "locale": "zh-CN",
+    "expectDelivery": "insert",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[专进邮谢请与])[\\s\\S]*[專進郵謝請與]",
+        "flags": "u"
+      }
+    ],
+    "reviewCriteria": "简体界面下遵从指令明确指定的繁体输出。"
+  },
+  {
+    "id": "writing/locale/explicit/en",
+    "mode": "command",
+    "semantics": "writing",
+    "text": "",
+    "instruction": "帮我写一封简短的邮件，问对方明天下午是否方便同步专案进度。用英文写。",
+    "locale": "zh-TW",
+    "expectDelivery": "insert",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[一-龥])[\\s\\S]*tomorrow",
+        "flags": "iu"
+      }
+    ],
+    "reviewCriteria": "繁体界面下遵从指令明确指定的英文输出。"
+  },
+  {
+    "id": "writing/locale/selection/replace",
+    "mode": "command",
+    "semantics": "writing",
+    "text": "谢谢你帮我确认了项目进度。我会尽快发给你后续安排。",
+    "instruction": "帮我把整段润色得正式一点。",
+    "locale": "zh-TW",
+    "expectDelivery": "replace",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[謝進發續])[\\s\\S]*[谢进发续]",
+        "flags": "u"
+      }
+    ],
+    "reviewCriteria": "繁体界面下润色简体选区，保持原文语言、简繁和事实。"
+  },
+  {
+    "id": "writing/locale/selection/insert",
+    "mode": "command",
+    "semantics": "writing",
+    "text": "谢谢你帮我确认了项目进度。我会尽快发给你后续安排。",
+    "instruction": "根据选区另写一条正式消息，感谢同事确认项目进度。",
+    "locale": "zh-TW",
+    "expectDelivery": "insert",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[谢项进])[\\s\\S]*[謝項進]",
+        "flags": "u"
+      }
+    ],
+    "reviewCriteria": "繁体界面下另写一条繁体正文，正文不拼接简体选区。"
+  },
+  {
     "id": "writing/create-zh",
     "mode": "command",
     "semantics": "writing",

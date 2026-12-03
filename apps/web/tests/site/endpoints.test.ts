@@ -15,7 +15,7 @@ describe('生产端点', () => {
 
     expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8');
     expect(await response.text()).toBe(
-      'User-agent: *\nAllow: /\nSitemap: https://pressay.ai/sitemap-index.xml\n',
+      'User-agent: *\nAllow: /\nSitemap: https://pressay.ai/sitemap-index.xml\nSitemap: https://pressay.ai/docs/sitemap-index.xml\n',
     );
   });
 

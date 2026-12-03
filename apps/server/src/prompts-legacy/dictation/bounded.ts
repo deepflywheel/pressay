@@ -1,6 +1,7 @@
 import type { DictationContext } from '@pressay/contracts';
 import type { LlmMessage } from '@deepflywheel/llm';
 
+import { DICTATION_VOCABULARY_PAIR_PREFIX } from '../../prompts/index.js';
 import {
   dictationContextMessage,
   dictationPromptText,
@@ -78,7 +79,6 @@ export const BOUNDED_PROMPT_SPEC = {
     '〔元话语·旁白约束不删正文〕空 TAIL_WINDOW + NEW_RAW「告诉客户我们计划下周交付。这里语气委婉一点，但不能再延期，旁白别写进去」 → ["insert_after","<EOF>","我们计划下周交付，但时间无法再延后。"]（旁白约束正文；否定极性守恒）',
     '〔正文默认·请求不代执行〕空 TAIL_WINDOW + NEW_RAW「帮我写一封请假邮件说我明天不舒服要请一天假」 → ["insert_after","<EOF>","帮我写一封请假邮件，说我明天不舒服，要请一天假。"]',
     '〔正文默认·话题切换不是旁白〕TAIL_WINDOW「告诉客户我们计划下周交付。」+ NEW_RAW「I actually enjoyed the movie and I would watch it again.」 → ["insert_after","<EOF>","\\n\\nI actually enjoyed the movie and I would watch it again."]（可理解片段默认是正文，整句保留）',
-    '〔近音·该改〕空 TAIL_WINDOW + NEW_RAW「后天的会先取消，大家专住手头工作」 → ["insert_after","<EOF>","后天的会先取消，大家专注手头工作。"]（「专住」语境不成立且正确候选唯一）',
     '〔近音反例·两可保留〕空 TAIL_WINDOW + NEW_RAW「我想找个清净的地方待一会儿」 → ["insert_after","<EOF>","我想找个清净的地方待一会儿。"]（「清净」语境成立，不改）',
     '〔机器标点〕空 TAIL_WINDOW + NEW_RAW「我仍然决定系统怎么样，工作，以及哪些边界不可突破」 → ["insert_after","<EOF>","我仍然决定系统怎么样工作，以及哪些边界不可突破。"]（逗号切开词组，删除合并）',
     '〔批次切断·悬空及物动词〕TAIL_WINDOW「预算增加不等于」+ NEW_RAW「我们可以随意花钱」 → ["replace","预算增加不等于","预算增加不等于我们可以随意花钱。"]（尾句未完：续写，不补句号不分段）',
@@ -147,7 +147,10 @@ export function buildBoundedSystem(context: LegacyDictationPromptOptions): strin
       title: spec.titles.outputLanguage,
       body: outputLanguageInstruction(context.outputLanguage, context.displayLocale),
     },
-    { title: spec.titles.vocabulary, body: vocabularyLine(context.vocabulary) },
+    {
+      title: spec.titles.vocabulary,
+      body: vocabularyLine(context.vocabulary, DICTATION_VOCABULARY_PAIR_PREFIX),
+    },
   ];
   return renderSections(sections);
 }

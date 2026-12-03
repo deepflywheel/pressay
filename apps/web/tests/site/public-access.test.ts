@@ -100,9 +100,9 @@ describe('公开官网与账户鉴权', () => {
   });
 
   it('公开站允许索引并发布 sitemap，账户面（登录页、桌面登录完成页）明确 noindex', () => {
-    expect(robotsSource).toContain(
-      "'User-agent: *\\nAllow: /\\nSitemap: https://pressay.ai/sitemap-index.xml\\n'",
-    );
+    expect(robotsSource).toContain('User-agent: *\\nAllow: /\\n');
+    expect(robotsSource).toContain('Sitemap: https://pressay.ai/sitemap-index.xml\\n');
+    expect(robotsSource).toContain('Sitemap: https://pressay.ai/docs/sitemap-index.xml\\n');
 
     const sitemap = readBuild('sitemap-0.xml');
     for (const { prefix } of LOCALES) {
