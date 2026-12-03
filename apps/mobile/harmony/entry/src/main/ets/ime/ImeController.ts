@@ -535,8 +535,11 @@ export class ImeController implements KeyboardActions {
     const client = this.client;
     if (!client) return;
     try {
-      if (text) void client.setPreviewText(text, { start: -1, end: -1 });
-      else void client.finishTextPreview();
+      // Empty means "remove the composition" (iOS setMarkedText("") / Android setComposingText("")): the
+      // composer then inserts the committed text. finishTextPreview alone would keep the preview as real
+      // text ("ni hao你好"), so blank the preview first. Sync calls keep the order relative to insertText.
+      client.setPreviewTextSync(text, { start: -1, end: -1 });
+      if (!text) client.finishTextPreviewSync();
     } catch {
       // Host does not support preview text: composition stays in the surface's candidate bar and is committed
       // as a whole on confirmation.
