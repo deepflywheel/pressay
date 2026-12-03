@@ -44,7 +44,7 @@ const clientHeaders = {
 const baseUrl = process.env['PROBE_BASE_URL'] ?? 'https://pressay.ai';
 const audioPath =
   process.argv[2] ??
-  fileURLToPath(new URL('../../artifacts/qa/audio/cross-sentence-correction.wav', import.meta.url));
+  fileURLToPath(new URL('../../../artifacts/qa/audio/cross-sentence-correction.wav', import.meta.url));
 const authPath =
   process.env['PROBE_AUTH_PATH'] ??
   join(homedir(), 'Library', 'Application Support', 'Pressay', 'auth.json');
