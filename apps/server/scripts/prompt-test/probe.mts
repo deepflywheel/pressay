@@ -12,12 +12,28 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readServerEnvironment } from '../../src/config/environment-names.js';
+import {
+  canonicalServerEnvironmentName,
+  readServerEnvironment,
+} from '../../src/config/environment-names.js';
 
 import type { CaseResult } from './engine.mjs';
 
 const serverRoot = fileURLToPath(new URL('../../', import.meta.url));
 const repoRoot = path.resolve(serverRoot, '../../../..');
+
+/**
+ * The key that configures the primary text model. With the numbered configuration the primary
+ * model is the lowest-numbered `DF_LLM_<n>_*` branch, which the server also serves first;
+ * otherwise it is the unnumbered `DF_LLM_*` key.
+ */
+export function primaryLlmKey(environment: NodeJS.ProcessEnv, field: string): string {
+  const numbers = Object.keys(environment).flatMap(
+    (name) => /^DF_LLM_(\d+)_/u.exec(name)?.[1] ?? [],
+  );
+  const first = numbers.sort((a, b) => a.length - b.length || a.localeCompare(b))[0];
+  return first ? `DF_LLM_${first}_${field}` : `DF_LLM_${field}`;
+}
 
 export async function main(
   args = process.argv.slice(2),
@@ -176,23 +192,29 @@ export async function main(
   }
   const serverEnvironment = readServerEnvironment();
   if (serverEnvironment.NODE_ENV === 'production') throw new Error('只允许开发机本机测试');
-  if (fullRegression && serverEnvironment.DF_LLM_REASONING_EFFORT !== 'none') {
-    throw new Error('发版回归要求 Dev DF_LLM_REASONING_EFFORT=none，不能以其他推理档位生成回执');
+  const reasoningKey = primaryLlmKey(serverEnvironment, 'REASONING_EFFORT');
+  const modelKey = primaryLlmKey(serverEnvironment, 'MODEL');
+  if (fullRegression && serverEnvironment[reasoningKey] !== 'none') {
+    throw new Error(
+      `发版回归要求 Dev ${canonicalServerEnvironmentName(reasoningKey) ?? reasoningKey}=none，不能以其他推理档位生成回执`,
+    );
   }
   const { getRefineRuntime, getBoundedRuntime } =
     await import('../../src/integrations/llm/refine-provider.js');
-  const selectedModels = models ?? [serverEnvironment.DF_LLM_MODEL?.trim() ?? ''];
+  const selectedModels = models ?? [serverEnvironment[modelKey]?.trim() ?? ''];
   if (selectedModels.some((model) => !model))
-    throw new Error('缺少 Dev DF_LLM_MODEL；请从产品 eval:prompts 入口运行');
+    throw new Error(
+      `缺少 Dev ${canonicalServerEnvironmentName(modelKey) ?? modelKey}；请从产品 eval:prompts 入口运行`,
+    );
   const legacyTiers = defaultSuite === 'quality' && !models;
   // All runtimes are parsed in advance, so incorrect configurations will not be exposed until the entire set of runs is completed. Credentials are only stored within the environment and SDK.
   const runtimes = selectedModels.map((model) => {
     const env = {
       ...serverEnvironment,
-      DF_LLM_MODEL: model,
+      [modelKey]: model,
       ...(reasoningEffort
         ? {
-            DF_LLM_REASONING_EFFORT: reasoningEffort,
+            [reasoningKey]: reasoningEffort,
             DF_LLM_BOUNDED_REASONING_EFFORT: reasoningEffort,
           }
         : {}),
