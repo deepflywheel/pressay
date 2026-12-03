@@ -13,6 +13,7 @@ import {
   API_ERROR_STATUS,
   CLIENT_ACTIONS,
   contractFieldInvariantIds,
+  contractUtf16MaxLength,
   NO_CONTENT_RESPONSE_SCHEMA,
   SPEECH_FLOW_CLIENT_MESSAGE_SCHEMA,
   SPEECH_FLOW_ERROR_REASON_SCHEMA,
@@ -28,7 +29,7 @@ import { loadContractDocuments } from './contract-documents.js';
 /**
  * Field-level reconciliation: Contract document ↔ Machine Contract Package (the first projection of the contract verification rules "Projection Registration").
  *
- * The document is read only from grammar.mjs (uniform syntax: invented by the tester for regular expression validation); zod schema is processed via `_def`
+ * The document is read only from grammar.mjs (uniform syntax: invented by the tester for regular expression validation); zod schema is processed via `_zod.def`
  * Group into the same structure, then compare each field individually. If there is one more field on either side, or if the value range is changed, or if an enumeration member is missing, it will be marked in red here.
  */
 
@@ -345,14 +346,70 @@ function docContainerToShape(container: Exclude<DocContainer, null>): Shape {
 
 /* -------------------------------- zod → Shape -------------------------------- */
 
-type AnyDef = Record<string, unknown> & { typeName: string };
+type AnyDef = Record<string, unknown> & { type: string; checks?: readonly ZodCheck[] };
 
+interface ZodCheck {
+  _zod: { def: ZodCheckDef };
+}
+
+/** A check from maxUtf16Length is the contract's `max`, counted in UTF-16 code units. */
+interface CheckEntry extends ZodCheckDef {
+  utf16Max?: number;
+}
+
+interface ZodCheckDef {
+  check: string;
+  format?: string;
+  value?: unknown;
+  inclusive?: boolean;
+  minimum?: number;
+  maximum?: number;
+  length?: number;
+  offset?: boolean;
+  pattern?: RegExp;
+  tx?: (value: string) => string;
+}
+
+/** Zod 4 keeps a schema's definition at `_zod.def`, tagged by `type`. */
 function defOf(schema: z.ZodTypeAny): AnyDef {
-  return schema._def as unknown as AnyDef;
+  return (schema as unknown as { _zod: { def: AnyDef } })._zod.def;
+}
+
+function checksOf(def: AnyDef): CheckEntry[] {
+  return (def.checks ?? []).map((check) => ({
+    ...check._zod.def,
+    utf16Max: contractUtf16MaxLength(check),
+  }));
+}
+
+/**
+ * Zod 4 clones a schema for every `.refine()`/`.check()`/`.min()` and keeps the original as `_zod.parent`,
+ * so invariants bound before such a clone are found along the parent chain, outermost first.
+ */
+function invariantIdsOf(schema: z.ZodTypeAny): string[] {
+  const ids: string[] = [];
+  for (
+    let current: z.ZodTypeAny | undefined = schema;
+    current;
+    current = (current as unknown as { _zod: { parent?: z.ZodTypeAny } })._zod.parent
+  ) {
+    for (const id of contractFieldInvariantIds(current)) if (!ids.includes(id)) ids.push(id);
+  }
+  return ids;
 }
 
 function stringifyDefault(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
+/** Refinements are `custom` checks on the schema itself in Zod 4; they cannot be normalized, so they need a named invariant. */
+function assertRefinementsBound(schema: z.ZodTypeAny, def: AnyDef): void {
+  if (
+    checksOf(def).some((check) => check.check === 'custom' && check.utf16Max === undefined) &&
+    invariantIdsOf(schema).length === 0
+  ) {
+    throw new Error('refine 必须用 withContractFieldInvariant 绑定具名契约不变量，不能静默剥掉');
+  }
 }
 
 /** Remove the packaging layer, record optional, nullable, and default values; then shape the remaining core. */
@@ -364,41 +421,32 @@ function zodToField(schema: z.ZodTypeAny): FieldShape {
   const wrapperSemantics: FieldSemantic[] = [];
   for (;;) {
     const def = defOf(current);
-    const invariantIds = contractFieldInvariantIds(current);
+    const invariantIds = invariantIdsOf(current);
     wrapperSemantics.push(
       ...invariantIds.map((testId): FieldSemantic => ({ kind: 'invariant', testId })),
     );
-    if (def.typeName === 'ZodOptional') {
+    assertRefinementsBound(current, def);
+    if (def.type === 'optional') {
       optional = true;
       current = def['innerType'] as z.ZodTypeAny;
-    } else if (def.typeName === 'ZodNullable') {
+    } else if (def.type === 'nullable') {
       nullable = true;
       current = def['innerType'] as z.ZodTypeAny;
-    } else if (def.typeName === 'ZodDefault') {
-      defaultValue = stringifyDefault((def['defaultValue'] as () => unknown)());
+    } else if (def.type === 'default') {
+      defaultValue = stringifyDefault(def['defaultValue']);
       current = def['innerType'] as z.ZodTypeAny;
-    } else if (def.typeName === 'ZodCatch') {
+    } else if (def.type === 'catch' || def.type === 'readonly') {
       current = def['innerType'] as z.ZodTypeAny;
-    } else if (def.typeName === 'ZodBranded') {
-      current = def['type'] as z.ZodTypeAny;
-    } else if (def.typeName === 'ZodEffects') {
-      if (invariantIds.length === 0) {
-        throw new Error(
-          'ZodEffects 必须用 withContractFieldInvariant 绑定具名契约不变量，不能静默剥掉',
-        );
-      }
-      current = def['schema'] as z.ZodTypeAny;
-    } else if (def.typeName === 'ZodLazy') {
+    } else if (def.type === 'lazy') {
       current = (def['getter'] as () => z.ZodTypeAny)();
-    } else if (def.typeName === 'ZodPipeline') {
+    } else if (def.type === 'pipe') {
+      // `.transform()` and `.pipe()` both become pipes in Zod 4.
       if (invariantIds.length === 0) {
         throw new Error(
-          'ZodPipeline 必须用 withContractFieldInvariant 绑定具名契约不变量，不能静默剥掉',
+          'transform／pipe 必须用 withContractFieldInvariant 绑定具名契约不变量，不能静默剥掉',
         );
       }
       current = def['in'] as z.ZodTypeAny;
-    } else if (def.typeName === 'ZodReadonly') {
-      current = def['innerType'] as z.ZodTypeAny;
     } else {
       break;
     }
@@ -414,108 +462,128 @@ function zodToShape(schema: z.ZodTypeAny): Shape {
   return zodToField(schema).shape;
 }
 
-interface ZodCheck {
-  kind: string;
-  value?: unknown;
-  inclusive?: boolean;
-  offset?: boolean;
-  regex?: RegExp;
+/** `.trim()` and `.toLowerCase()` are both `overwrite` checks in Zod 4; tell them apart by what they do. */
+function overwriteSemantic(check: ZodCheckDef): FieldSemantic {
+  const probe = ' Ab ';
+  const result = check.tx?.(probe);
+  if (result === 'Ab') return { kind: 'trim' };
+  if (result === ' ab ') return { kind: 'lowercase' };
+  throw new Error(`zodToShape 未覆盖的字符串改写：${String(result)}`);
 }
 
 function zodCoreToShape(schema: z.ZodTypeAny): Shape {
   const def = defOf(schema);
-  switch (def.typeName) {
-    case 'ZodString': {
+  switch (def.type) {
+    case 'string': {
       const shape: Shape = { kind: 'string' };
       const semantics: FieldSemantic[] = [];
       if (def['coerce'] === true) semantics.push({ kind: 'coerce' });
-      for (const check of def['checks'] as ZodCheck[]) {
-        if (check.kind === 'min') shape.min = check.value as number;
-        else if (check.kind === 'max') shape.max = check.value as number;
-        else if (check.kind === 'length') {
-          shape.min = check.value as number;
-          shape.max = check.value as number;
-        } else if (check.kind === 'datetime') {
+      // Top-level format schemas such as z.guid() carry their format check in the definition itself.
+      const own = def['check'] === 'string_format' ? [def as unknown as CheckEntry] : [];
+      for (const check of [...own, ...checksOf(def)]) {
+        if (check.check === 'min_length') shape.min = check.minimum;
+        else if (check.check === 'max_length') shape.max = check.maximum;
+        else if (check.check === 'length_equals') {
+          shape.min = check.length;
+          shape.max = check.length;
+        } else if (check.check === 'overwrite') semantics.push(overwriteSemantic(check));
+        else if (check.check === 'custom' && check.utf16Max !== undefined)
+          shape.max = check.utf16Max;
+        else if (check.check === 'custom') continue;
+        else if (check.check === 'string_format' && check.format === 'datetime') {
           shape.format = 'datetime';
           if (check.offset === true) semantics.push({ kind: 'datetime-offset' });
-        } else if (check.kind === 'uuid') shape.format = 'uuid';
-        else if (check.kind === 'trim') semantics.push({ kind: 'trim' });
-        else if (check.kind === 'toLowerCase') semantics.push({ kind: 'lowercase' });
-        else if (check.kind === 'email') semantics.push({ kind: 'email' });
-        else if (check.kind === 'url') semantics.push({ kind: 'url' });
-        else if (check.kind === 'regex' && check.regex) {
-          semantics.push({ kind: 'regex', source: check.regex.source, flags: check.regex.flags });
+        } else if (
+          check.check === 'string_format' &&
+          (check.format === 'uuid' || check.format === 'guid')
+        ) {
+          // z.guid() is Zod 4's form of the lenient UUID check Zod 3's .uuid() performed.
+          shape.format = 'uuid';
+        } else if (check.check === 'string_format' && check.format === 'email')
+          semantics.push({ kind: 'email' });
+        else if (check.check === 'string_format' && check.format === 'url')
+          semantics.push({ kind: 'url' });
+        else if (check.check === 'string_format' && check.format === 'regex' && check.pattern) {
+          semantics.push({
+            kind: 'regex',
+            source: check.pattern.source,
+            flags: check.pattern.flags,
+          });
         } else {
-          throw new Error(`zodToShape 未覆盖的字符串校验：${check.kind}`);
+          throw new Error(`zodToShape 未覆盖的字符串校验：${check.check}/${check.format ?? ''}`);
         }
       }
       return withSemantics(shape, semantics);
     }
-    case 'ZodNumber': {
-      const checks = def['checks'] as ZodCheck[];
-      const int = checks.some((check) => check.kind === 'int');
+    case 'number': {
+      const checks = checksOf(def);
+      const int = checks.some(
+        (check) => check.check === 'number_format' && check.format === 'safeint',
+      );
       const shape: Shape = { kind: 'number', int };
       const semantics: FieldSemantic[] = def['coerce'] === true ? [{ kind: 'coerce' }] : [];
       for (const check of checks) {
         // Open intervals have a discrete next value only for integers; open intervals for non-integer values cannot be expressed and are recorded as closed interval endpoints.
         const step = int && !check.inclusive ? 1 : 0;
-        if (check.kind === 'min') shape.min = (check.value as number) + step;
-        else if (check.kind === 'max') shape.max = (check.value as number) - step;
-        else if (check.kind !== 'int') {
-          throw new Error(`zodToShape 未覆盖的数值校验：${check.kind}`);
+        if (check.check === 'greater_than') shape.min = (check.value as number) + step;
+        else if (check.check === 'less_than') shape.max = (check.value as number) - step;
+        else if (check.check === 'custom') continue;
+        else if (!(check.check === 'number_format' && check.format === 'safeint')) {
+          throw new Error(`zodToShape 未覆盖的数值校验：${check.check}/${check.format ?? ''}`);
         }
       }
       return withSemantics(shape, semantics);
     }
-    case 'ZodBoolean':
+    case 'boolean':
       return { kind: 'boolean' };
-    case 'ZodNull':
+    case 'null':
       return { kind: 'null' };
-    case 'ZodAny':
-    case 'ZodUnknown':
+    case 'any':
+    case 'unknown':
       return { kind: 'unknown' };
-    case 'ZodLiteral':
-      return { kind: 'literal', value: stringifyDefault(def['value']) };
-    case 'ZodEnum':
-      return { kind: 'enum', values: [...(def['values'] as string[])].sort() };
-    case 'ZodNativeEnum':
+    case 'literal': {
+      const values = def['values'] as unknown[];
+      if (values.length !== 1) throw new Error('zodToShape 只覆盖单值 literal');
+      return { kind: 'literal', value: stringifyDefault(values[0]) };
+    }
+    case 'enum':
       return {
         kind: 'enum',
-        values: Object.values(def['values'] as Record<string, string | number>)
+        values: Object.values(def['entries'] as Record<string, string | number>)
           .filter((value): value is string => typeof value === 'string')
           .sort(),
       };
-    case 'ZodArray': {
-      const shape: Shape = { kind: 'array', item: zodToShape(def['type'] as z.ZodTypeAny) };
-      const min = def['minLength'] as { value: number } | null;
-      const max = def['maxLength'] as { value: number } | null;
-      const exact = def['exactLength'] as { value: number } | null;
-      if (min) shape.min = min.value;
-      if (max) shape.max = max.value;
-      if (exact) {
-        shape.min = exact.value;
-        shape.max = exact.value;
+    case 'array': {
+      const shape: Shape = { kind: 'array', item: zodToShape(def['element'] as z.ZodTypeAny) };
+      for (const check of checksOf(def)) {
+        if (check.check === 'min_length') shape.min = check.minimum;
+        else if (check.check === 'max_length') shape.max = check.maximum;
+        else if (check.check === 'length_equals') {
+          shape.min = check.length;
+          shape.max = check.length;
+        } else if (check.check !== 'custom') {
+          throw new Error(`zodToShape 未覆盖的数组校验：${check.check}`);
+        }
       }
       return shape;
     }
-    case 'ZodObject': {
-      const entries = Object.entries((def['shape'] as () => Record<string, z.ZodTypeAny>)());
+    case 'object': {
+      const entries = Object.entries(def['shape'] as Record<string, z.ZodTypeAny>);
       const fields: Record<string, FieldShape> = {};
       for (const [name, value] of entries) fields[name] = zodToField(value);
       return { kind: 'object', fields };
     }
-    case 'ZodUnion':
-    case 'ZodDiscriminatedUnion':
+    case 'union':
       return union((def['options'] as z.ZodTypeAny[]).map((option) => zodToShape(option)));
-    case 'ZodRecord':
+    case 'record':
       return { kind: 'record', value: zodToShape(def['valueType'] as z.ZodTypeAny) };
-    case 'ZodTuple':
+    case 'tuple':
       return {
         kind: 'tuple',
         items: (def['items'] as z.ZodTypeAny[]).map((item) => zodToShape(item)),
       };
     default:
-      throw new Error(`zodToShape 未覆盖的 schema 类型：${def.typeName}`);
+      throw new Error(`zodToShape 未覆盖的 schema 类型：${def.type}`);
   }
 }
 
