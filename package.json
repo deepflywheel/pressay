@@ -25,6 +25,7 @@
     "artwork:dmg": "node scripts/runtime/run-local.mjs --script artwork:dmg",
     "artwork:home": "node scripts/runtime/run-local.mjs --script artwork:home",
     "artwork:social": "node scripts/runtime/run-local.mjs --script artwork:social",
+    "dev:doctor": "node scripts/development/dev-host/index.mjs",
     "theme:generate": "node scripts/theme/generate.mjs",
     "theme:check": "node scripts/theme/generate.mjs --check",
     "build": "node scripts/runtime/run-local.mjs --script build",

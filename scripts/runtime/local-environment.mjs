@@ -11,16 +11,10 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { turboCacheDirectory } from '../../scripts/toolchain/scripts/turbo.mjs';
+import { defaultAgeKeyFile } from '../development/dev-host/checks.mjs';
 
 export const codeRoot = fileURLToPath(new URL('../../', import.meta.url));
 
-// sops looks for the age key under %AppData% on Windows rather than ~/.config; keep the
-// ~/.config location when it exists there so a shared setup keeps working.
-function defaultAgeKeyFile(source) {
-  const unix = path.join(os.homedir(), '.config/sops/age/keys.txt');
-  if (process.platform !== 'win32' || !source.APPDATA || fs.existsSync(unix)) return unix;
-  return path.join(source.APPDATA, 'sops/age/keys.txt');
-}
 export function localEnvironment(source = process.env, cwd = process.cwd()) {
   const directory = fs.realpathSync.native(cwd);
   if (
