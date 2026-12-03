@@ -62,6 +62,7 @@ public:
         ARK_ASYNC_METHOD_METADATA(shareText, 2),
         ARK_ASYNC_METHOD_METADATA(createOAuthSecrets, 0),
         ARK_ASYNC_METHOD_METADATA(openBrowserSignIn, 2),
+        ARK_ASYNC_METHOD_METADATA(httpRequest, 5),
     };
   }
 };

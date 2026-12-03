@@ -173,6 +173,49 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
 /** Rewriting a long selection may significantly exceed the usual request, so a wider budget is required separately (equivalent to the desktop version). */
 const COMMAND_TIMEOUT_MS = 30_000;
 
+/**
+ * HarmonyOS: RN fetch cannot send PATCH below API 26 (@ohos.net.http has no such method there), so PATCH goes
+ * through the native Remote Communication Kit bridge. Other methods and platforms keep using fetch.
+ */
+function nativeHttpFor(options: RequestInit) {
+  if (!IS_HARMONY || options.method?.toUpperCase() !== 'PATCH') return null;
+  if (options.body !== undefined && options.body !== null && typeof options.body !== 'string') return null;
+  return mobileRuntime.nativeHttpRequest;
+}
+
+async function nativeFetch(
+  send: NonNullable<ReturnType<typeof nativeHttpFor>>,
+  url: string,
+  options: RequestInit,
+  timeoutMs: number,
+  signal: AbortSignal,
+): Promise<Response> {
+  const headers: Record<string, string> = {};
+  new Headers(options.headers).forEach((value, name) => {
+    headers[name] = value;
+  });
+  const aborted = new Promise<never>((_, reject) => {
+    const fail = () => reject(new Error('Aborted'));
+    if (signal.aborted) fail();
+    else signal.addEventListener('abort', fail, { once: true });
+  });
+  const result = await Promise.race([
+    send(
+      'PATCH',
+      url,
+      JSON.stringify(headers),
+      typeof options.body === 'string' ? options.body : null,
+      timeoutMs,
+    ),
+    aborted,
+  ]);
+  const noBody = result.status === 204 || result.status === 205 || result.status === 304;
+  return new Response(noBody ? null : result.body, {
+    status: result.status,
+    headers: JSON.parse(result.headers) as Record<string, string>,
+  });
+}
+
 async function fetchWithTimeout(
   url: string,
   options: RequestInit,
@@ -184,6 +227,8 @@ async function fetchWithTimeout(
   options.signal?.addEventListener('abort', abort, { once: true });
   if (options.signal?.aborted) controller.abort();
   try {
+    const nativeHttp = nativeHttpFor(options);
+    if (nativeHttp) return await nativeFetch(nativeHttp, url, options, timeoutMs, controller.signal);
     return await fetch(url, { ...options, signal: controller.signal });
   } catch (error) {
     if (controller.signal.aborted) {

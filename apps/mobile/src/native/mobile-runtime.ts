@@ -156,6 +156,13 @@ export type QuarantinableFile =
   | 'dictionary.json'
   | 'vocabulary.json';
 
+export interface NativeHttpResponse {
+  status: number;
+  /** JSON object of response header name → value. */
+  headers: string;
+  body: string;
+}
+
 interface PressayNativeModule {
   manageAppleSubscriptions(): Promise<void>;
   getConstants?(): {
@@ -230,6 +237,14 @@ interface PressayNativeModule {
   createOAuthSecrets(): Promise<OAuthSecrets>;
   /** The user closes the authorization page and returns null (may be undefined in the new architecture). */
   openBrowserSignIn(url: string, callbackScheme: string): Promise<string | null | undefined>;
+  /** HarmonyOS only: sends through Remote Communication Kit. Rejects on transport errors; any HTTP status resolves. */
+  httpRequest?(
+    method: string,
+    url: string,
+    headersJson: string,
+    body: string | null,
+    timeoutMs: number,
+  ): Promise<NativeHttpResponse>;
   addListener(eventName: string): void;
   removeListeners(count: number): void;
 }
@@ -583,6 +598,11 @@ export const mobileRuntime = {
    */
   openBrowserSignIn(url: string, callbackScheme: string): Promise<string | null | undefined> {
     return requireNative().openBrowserSignIn(url, callbackScheme);
+  },
+  /** HarmonyOS native HTTP (see `httpRequest`); null where the native module does not provide it. */
+  get nativeHttpRequest(): NonNullable<PressayNativeModule['httpRequest']> | null {
+    const httpRequest = native?.httpRequest;
+    return httpRequest ? httpRequest.bind(native) : null;
   },
   onAudioChunk(listener: (event: AudioChunkEvent) => void): () => void {
     const subscription = emitter?.addListener('PressayAudioChunk', listener);

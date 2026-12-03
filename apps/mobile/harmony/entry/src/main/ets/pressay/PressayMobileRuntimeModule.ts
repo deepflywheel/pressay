@@ -17,6 +17,7 @@ import i18n from '@ohos.i18n';
 import inputMethod from '@ohos.inputMethod';
 import pasteboard from '@ohos.pasteboard';
 import util from '@ohos.util';
+import { rcp } from '@kit.RemoteCommunicationKit';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { PressayStore } from './PressayStore';
@@ -421,6 +422,43 @@ export class PressayMobileRuntimeModule extends TurboModule {
       previewMode: systemShare.SharePreviewMode.DEFAULT,
       selectionMode: systemShare.SelectionMode.SINGLE,
     });
+  }
+
+  // MARK: HTTP methods the RN fetch bridge cannot send
+  //
+  // RNOH's fetch goes through @ohos.net.http, whose RequestMethod only gains PATCH at API 26; on older systems
+  // every PATCH fails as "Network request failed". Remote Communication Kit (API 12+) takes any method string,
+  // so api-client.ts sends those requests here. Transport errors reject; any HTTP status resolves, and JS turns
+  // the result into a standard Response.
+
+  async httpRequest(
+    method: string,
+    url: string,
+    headersJson: string,
+    body: string | null,
+    timeoutMs: number,
+  ): Promise<Record<string, string | number>> {
+    const timeout = Math.max(1, Math.round(timeoutMs));
+    const session = rcp.createSession({
+      requestConfiguration: { transfer: { timeout: { connectMs: timeout, transferMs: timeout } } },
+    });
+    try {
+      const headers = JSON.parse(headersJson) as Record<string, string>;
+      const response = await session.fetch(
+        new rcp.Request(url, method, headers, body === null ? undefined : body),
+      );
+      const responseHeaders: Record<string, string> = {};
+      for (const [name, value] of Object.entries(response.headers ?? {})) {
+        if (value !== undefined) responseHeaders[name] = Array.isArray(value) ? value.join(', ') : String(value);
+      }
+      return {
+        status: response.statusCode,
+        headers: JSON.stringify(responseHeaders),
+        body: response.body ? new util.TextDecoder('utf-8').decodeToString(new Uint8Array(response.body)) : '',
+      };
+    } finally {
+      session.close();
+    }
   }
 
   // MARK: Dictation context sealing (encrypt-context.ts): the same envelope as iOS PressayContextSealer /
