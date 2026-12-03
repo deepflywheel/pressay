@@ -98,6 +98,22 @@ describe('构建产物覆盖', () => {
     expect([...new Set(broken)]).toEqual([]);
   });
 
+  it('includes the stylesheets linked by each localized iOS guide', () => {
+    const docsDist = path.resolve(distDir, '../../../docs/build/dist');
+    for (const { prefix } of LOCALES) {
+      const html = readAbs(path.join(docsDist, prefix, 'ios', 'index.html'));
+      const document = new JSDOM(html).window.document;
+      const stylesheets = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')];
+
+      expect(stylesheets.length, prefix).toBeGreaterThan(0);
+      expect(document.querySelector('main pre code'), prefix).not.toBeNull();
+      for (const { href } of stylesheets) {
+        expect(href.startsWith('/docs/'), prefix).toBe(true);
+        expect(existsSync(path.join(docsDist, href.slice('/docs/'.length))), href).toBe(true);
+      }
+    }
+  });
+
   it('三模式相关场景的本地图片与帮助目录锚点可达', () => {
     for (const { prefix } of LOCALES) {
       const home = new JSDOM(homeHtmlByPrefix[prefix]).window.document;

@@ -1,5 +1,6 @@
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
+import starlightThemeNova from 'starlight-theme-nova';
 
 export default defineConfig({
   site: process.env.PRESSAY_SITE_ORIGIN || 'https://pressay.ai',
@@ -21,13 +22,27 @@ export default defineConfig({
         { icon: 'github', label: 'GitHub', href: 'https://github.com/deepflywheel/pressay' },
       ],
       editLink: { baseUrl: 'https://github.com/deepflywheel/pressay/edit/main/apps/docs/' },
-      customCss: ['./src/styles/docs.css'],
+      plugins: [starlightThemeNova()],
       sidebar: [
-        { slug: 'index' },
+        {
+          label: 'Get started',
+          translations: { 'zh-CN': '入门', 'zh-TW': '入門' },
+          items: [{ slug: 'index' }, { slug: 'quick-start' }, { slug: 'platform-support' }],
+        },
         {
           label: 'Platform guides',
           translations: { 'zh-CN': '平台指南', 'zh-TW': '平台指南' },
-          items: [{ slug: 'ios' }],
+          items: [{ slug: 'macos' }, { slug: 'windows' }, { slug: 'ios' }, { slug: 'android' }],
+        },
+        {
+          label: 'Server & support',
+          translations: { 'zh-CN': '部署与排查', 'zh-TW': '部署與疑難排解' },
+          items: [{ slug: 'self-hosting' }, { slug: 'troubleshooting' }],
+        },
+        {
+          label: 'Project',
+          translations: { 'zh-CN': '项目', 'zh-TW': '專案' },
+          items: [{ slug: 'contributing' }],
         },
       ],
     }),

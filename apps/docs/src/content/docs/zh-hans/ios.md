@@ -91,3 +91,7 @@ chmod +x artifacts/mobile/xcode-node
 ### 应用无法请求验证码
 
 确认 API 监听 `127.0.0.1:10040`，且 `/readyz` 返回 HTTP 200。如果应用无法加载 JavaScript，再检查 Metro 是否从同一份 checkout 启动并监听 `8081`。
+
+## 下一步
+
+查看[平台支持](../platform-support/)了解模拟器实测范围。要验证语音模型和写回的完整流程，请在 macOS 上跟随[快速开始](../quick-start/)。

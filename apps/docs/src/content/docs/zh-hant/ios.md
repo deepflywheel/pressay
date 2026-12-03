@@ -91,3 +91,7 @@ chmod +x artifacts/mobile/xcode-node
 ### 應用程式無法取得驗證碼
 
 確認 API 正在 `127.0.0.1:10040` 接受連線，且 `/readyz` 回傳 HTTP 200。若應用程式無法載入 JavaScript，也請確認 Metro 是從同一份 checkout 啟動，並使用連接埠 `8081`。
+
+## 下一步
+
+查看[平台支援](../platform-support/)瞭解模擬器的實測範圍。若要驗證語音模型與文字寫入的完整流程，請在 macOS 上按照[快速開始](../quick-start/)操作。

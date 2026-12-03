@@ -91,3 +91,7 @@ Set `NODE_BINARY` in `apps/mobile/ios/Config/Local.xcconfig` to the absolute pat
 ### The app cannot request a code
 
 Check that the API listens on `127.0.0.1:10040` and that `/readyz` returns HTTP 200. If the app cannot load JavaScript, also check that Metro is running on port `8081` from the same checkout.
+
+## Next steps
+
+See [Platform support](../platform-support/) for the scope of the simulator test. To check speech providers and text delivery end to end, follow [Quick start](../quick-start/) on macOS.
