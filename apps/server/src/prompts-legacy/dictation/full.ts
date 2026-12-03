@@ -1,6 +1,7 @@
 import type { DictationContext } from '@pressay/contracts';
 import type { LlmMessage } from '@deepflywheel/llm';
 
+import { DICTATION_VOCABULARY_PAIR_PREFIX, FINAL_ASR_CORRECTION } from '../../prompts/index.js';
 import {
   dictationContextMessage,
   dictationPromptText,
@@ -34,7 +35,6 @@ export const FULL_PROMPT_SPEC = {
     'FORMATTED_SNAPSHOT 是此前轮次形成的中间草稿，不是必须逐字保留的终稿。以 RAW_HISTORY 与 NEW_RAW 的最终语义为准，按共享规则修正遗漏、误解、未落实的改口、结构与冗余；已正确清理的噪声不得复原。只编辑受影响的事项或段落，无关旧稿保持原样；只改一个事实时只改该事实，用户明确要求「其他不变」时严格保留其他文字。',
     '可以修改草稿中的任意早位置；距离不是限制。以 RAW_HISTORY 与 NEW_RAW 判断用户最终意图，以 FORMATTED_SNAPSHOT 决定精确落点。',
     '语气调整只能重述已有语义；不得为了显得委婉、专业或完整，擅自增加「尚待确认、尽量、争取、可能」等不确定性、承诺、前提或缓冲理由。',
-    '不确定的专名只可依据词汇表、用户明确拼读或全部输入中的唯一证据修正；原转录与词汇表中某一项的读音或拼读明确对应时，必须使用词汇表的精确写法；多个候选时保留原说法。',
   ],
   capabilities: [
     '按噪声反演协议消解说话噪声与 ASR 噪声；自我修复（即时或延迟）把同一语义槽位的最终候选回填到原位置并删除最小更正旁白，没有充分取代证据时不得擅自改变旧内容。ASR 还可能把填充词错成实词（如「嗯那个」成「问那的」）或插入孤立引号：只删噪声外壳，其后的完整事实、请求或命题必须保留。',
@@ -76,7 +76,6 @@ export const FULL_PROMPT_SPEC = {
     '〔纯旁白零输出〕草稿「会议上午九点开始。」+ NEW_RAW「这里是给自己看的备注别写进去，语气自然一点」 → []',
     '〔批次切断·连接标点开头〕草稿「核心路径已经完成。」+ NEW_RAW「，相关测试也在持续补充」 → ["replace","核心路径已经完成。","核心路径已经完成，相关测试也在持续补充。"]',
     '〔批次切断·依赖前文的短语〕草稿「再决定是否进入灰度。结论是必须先完成回归测试并观察。」+ NEW_RAW「10%的灰度流量」 → ["replace","并观察。","并观察 10% 的灰度流量。"]（只合并最后的未完句，不跳回更早位置）',
-    '〔近音·该改〕空草稿 + NEW_RAW「后天的会先取消，大家专住手头工作」 → ["insert_after","<EOF>","后天的会先取消，大家专注手头工作。"]',
     '〔词汇表·回改专名〕草稿「我们使用 press a 处理语音。」+ 词汇表含 Pressay + NEW_RAW「刚才产品名按词汇表写」 → ["replace","press a","Pressay"]',
     '〔词汇表·读音对应〕空草稿 + 词汇表含 Pressay + NEW_RAW「把需求提给拍赛团队」 → ["insert_after","<EOF>","把需求提给 Pressay 团队。"]',
     '〔忠实红线·极性守恒〕空草稿 + NEW_RAW「风险不一定会影响发布，但不能忽略」 → ["insert_after","<EOF>","风险不一定会影响发布，但不能忽略。"]',
@@ -191,7 +190,10 @@ export function buildFullSystem(context: LegacyDictationPromptOptions): string {
       title: spec.titles.outputLanguage,
       body: outputLanguageInstruction(context.outputLanguage, context.displayLocale),
     },
-    { title: spec.titles.vocabulary, body: vocabularyLine(context.vocabulary) },
+    {
+      title: spec.titles.vocabulary,
+      body: vocabularyLine(context.vocabulary, DICTATION_VOCABULARY_PAIR_PREFIX),
+    },
   ]);
   return [fixedFullSystem, settings].filter(Boolean).join(PROMPT_RENDERING.sectionSeparator);
 }
@@ -233,7 +235,14 @@ export function buildFullRevisionPrompt(
       : '';
   const escalationTask =
     escalationActive && input.formattedSnapshot ? FULL_PROMPT_SPEC.escalationReminder : '';
-  const revisionTask = [baseTask, dynamicReminder, escalationTask].filter(Boolean).join('\n');
+  const revisionTask = [
+    baseTask,
+    dynamicReminder,
+    escalationTask,
+    finalTail ? FINAL_ASR_CORRECTION : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
   const anchorHints = input.formattedSnapshot
     ? relevantUniqueAnchors(
         input.formattedSnapshot,
