@@ -1,0 +1,35 @@
+import starlight from '@astrojs/starlight';
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  site: process.env.PRESSAY_SITE_ORIGIN || 'https://pressay.ai',
+  base: '/docs/',
+  trailingSlash: 'always',
+  outDir: '../../artifacts/docs/build/dist',
+  server: { host: '127.0.0.1', port: 10043 },
+  integrations: [
+    starlight({
+      title: 'Pressay',
+      logo: { src: '../../packages/assets/brand/icon/app-icon.svg' },
+      defaultLocale: 'en',
+      locales: {
+        en: { label: 'English', lang: 'en' },
+        'zh-hans': { label: '简体中文', lang: 'zh-CN' },
+        'zh-hant': { label: '繁體中文', lang: 'zh-TW' },
+      },
+      social: [
+        { icon: 'github', label: 'GitHub', href: 'https://github.com/deepflywheel/pressay' },
+      ],
+      editLink: { baseUrl: 'https://github.com/deepflywheel/pressay/edit/main/apps/docs/' },
+      customCss: ['./src/styles/docs.css'],
+      sidebar: [
+        { slug: 'index' },
+        {
+          label: 'Platform guides',
+          translations: { 'zh-CN': '平台指南', 'zh-TW': '平台指南' },
+          items: [{ slug: 'ios' }],
+        },
+      ],
+    }),
+  ],
+});

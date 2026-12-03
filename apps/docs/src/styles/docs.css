@@ -1,0 +1,38 @@
+:root {
+  --sl-color-accent-low: #27234f;
+  --sl-color-accent: #a5a0ff;
+  --sl-color-accent-high: #e0ddff;
+  --sl-content-width: 48rem;
+  --sl-sidebar-width: 17rem;
+  --sl-font: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #eeecff;
+  --sl-color-accent: #5149cd;
+  --sl-color-accent-high: #352a94;
+  --sl-color-bg-nav: #f8f9fc;
+  --sl-color-bg-sidebar: #fdfdff;
+}
+
+.site-title img {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+
+.sidebar-content [aria-current='page'] {
+  border-left: 0.2rem solid var(--sl-color-accent);
+  border-radius: 0.2rem;
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-accent-high);
+  font-weight: 650;
+}
+
+.sl-markdown-content {
+  line-height: 1.7;
+}
+
+.sl-markdown-content ol > li::marker {
+  color: var(--sl-color-accent);
+  font-weight: 700;
+}

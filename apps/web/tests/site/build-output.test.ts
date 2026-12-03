@@ -61,6 +61,7 @@ describe('构建产物覆盖', () => {
   });
 
   it('每个站内链接都指向一个真实存在的页面', () => {
+    const docsDist = path.resolve(distDir, '../../../docs/build/dist');
     // The most common mistake in static websites is changing the page path without updating the corresponding entry.
     // This type of error does not fail during the build process; it only becomes apparent when a visitor encounters a 404 error.
     const routes = new Set(
@@ -83,6 +84,11 @@ describe('构建产物覆盖', () => {
           href.startsWith('/releases/') ||
           href.startsWith('/downloads/') ||
           /\.[a-z0-9]+$/iu.test(href)
+        )
+          continue;
+        if (
+          href.startsWith('/docs/') &&
+          existsSync(path.join(docsDist, href.slice('/docs/'.length), 'index.html'))
         )
           continue;
         if (!routes.has(href)) broken.push(`${path.relative(distDir, file)} → ${href}`);

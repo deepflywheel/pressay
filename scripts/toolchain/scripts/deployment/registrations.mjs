@@ -38,6 +38,7 @@ export const registrations = {
         '@pressay/server...',
         '@pressay/admin...',
         '@pressay/web...',
+        '@pressay/docs',
       ],
     ],
     buildEnvFeeds: {
@@ -103,7 +104,10 @@ export const registrations = {
       web: {
         materialization: {
           kind: 'copy',
-          copies: [copy(fromGit('artifacts/web/build/dist'))],
+          copies: [
+            copy(fromGit('artifacts/web/build/dist')),
+            copy(fromGit('artifacts/docs/build/dist'), 'docs'),
+          ],
         },
       },
     },
