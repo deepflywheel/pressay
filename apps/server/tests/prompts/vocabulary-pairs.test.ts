@@ -41,7 +41,7 @@ describe('词汇表段', () => {
     const system = systemPrompt([]);
 
     expect(system).not.toContain(format.prefix);
-    expect(system).not.toContain(format.pairPrefix);
+    expect(system).not.toContain(format.dictationPairPrefix);
   });
 
   it('全部词条都没有误听形时只产生裸词行', () => {
@@ -53,13 +53,13 @@ describe('词汇表段', () => {
     expect(system).toContain(
       `${format.prefix}${bodySeparator}${literalOpen}${bodySeparator}飞轮${format.separator}Pressay${bodySeparator}${literalClose}`,
     );
-    expect(system).not.toContain(format.pairPrefix);
+    expect(system).not.toContain(format.dictationPairPrefix);
   });
 
-  it('有误听形的词条以「听成 X 时写作 Y」下发', () => {
+  it('误听形式和对应词条作为候选下发', () => {
     const line = systemPrompt([{ word: '飞轮', heardAs: ['非轮', '飞伦'] }]);
 
-    expect(line).toContain(format.pairPrefix);
+    expect(line).toContain(format.dictationPairPrefix);
     expect(line).toContain(`非轮${format.pairHeardSeparator}飞伦`);
     expect(line).toContain(`${format.pairArrow}飞轮`);
   });
