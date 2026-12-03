@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { inlineScripts } from '../../scripts/check-locale-routing.mjs';
 import DownloadPage from '../../src/components/download-page.astro';
+import { DOWNLOAD_PAGE } from '../../src/content/download';
 import * as downloads from '../../src/lib/downloads';
 import {
   MOBILE_APP_PATH,
@@ -156,13 +157,13 @@ describe('手机扫码落地页', () => {
       const container = await createContainer();
       const gateway = await container.renderToString(GetPage);
       const download = await container.renderToString(DownloadPage, { props: { locale: 'en-US' } });
-      for (const [html, selector] of [
-        [gateway, '[data-store="ios"]'],
-        [download, '[data-download-store="ios"]'],
+      for (const [html, selector, label] of [
+        [gateway, '[data-store="ios"]', 'Download on the'],
+        [download, '[data-download-store="ios"]', DOWNLOAD_PAGE.iphoneButton['en-US']],
       ]) {
         const link = new JSDOM(html).window.document.querySelector(selector);
         expect(link?.getAttribute('href')).toBe(APP_STORE);
-        expect(link?.textContent).toContain('Download on the');
+        expect(link?.textContent).toContain(label);
         expect(link?.matches('[data-store-pending], [data-download-pending]')).toBe(false);
       }
       // Once listed, the TestFlight note is gone from the download page.

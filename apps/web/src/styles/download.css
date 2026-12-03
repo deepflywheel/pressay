@@ -715,3 +715,41 @@ body:has(.install-ready) {
   line-height: 1.5;
   color: var(--foreground);
 }
+
+/* Secondary mobile entries: one quiet row of icon links under the two store buttons, like the hero's platform row. */
+.download-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.download-more-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: color-mix(in oklab, var(--foreground) 72%, transparent);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+a.download-more-link:hover {
+  color: var(--foreground);
+}
+.download-more-link img {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  filter: grayscale(1) brightness(0);
+  opacity: 0.6;
+}
+.dark .download-more-link img {
+  filter: grayscale(1) brightness(0) invert(1);
+}
+.download-more-chevron {
+  font-size: 18px;
+  line-height: 1;
+}

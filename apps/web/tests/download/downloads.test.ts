@@ -159,7 +159,11 @@ describe('下载到安装的三语路径', () => {
       const mobile = choice.querySelector('[aria-labelledby="download-mobile"]')!;
       expect(
         [...mobile.querySelectorAll('.download-platform-button')].map((button) => button.id),
-      ).toEqual(['ios', 'android', 'apk', 'harmonyos']);
+      ).toEqual(['ios', 'android']);
+      expect([...mobile.querySelectorAll('.download-more-link')].map((link) => link.id)).toEqual([
+        'apk',
+        'harmonyos',
+      ]);
       const play = mobile.querySelector('a[data-download-store="google-play"]')!;
       expect(play.getAttribute('href')).toBe(googlePlayDownloadUrl());
       expect(play.hasAttribute('download')).toBe(false);

@@ -59,28 +59,33 @@ describe('下载入口', () => {
       const harmony = doc.querySelector('#harmonyos');
       expect(harmony?.getAttribute('data-download-pending'), `${prefix} 鸿蒙`).toBe('harmonyos');
       expect(harmony?.hasAttribute('href'), `${prefix} 鸿蒙不给链接`).toBe(false);
-      expect(harmony?.querySelector('.download-store-name')?.textContent).toBe(
-        pick(locale, DOWNLOAD_PAGE.harmonyOS),
+      expect(harmony?.classList.contains('download-more-link'), `${prefix} 鸿蒙是次要入口`).toBe(
+        true,
       );
+      expect(harmony?.textContent?.trim()).toBe(pick(locale, DOWNLOAD_PAGE.harmonyOSPending));
       const play = doc.querySelector('a[data-download-store="google-play"]');
       expect(play?.getAttribute('href')).toBe(
         'https://play.google.com/store/apps/details?id=com.deepflywheel.pressay',
       );
       expect(play?.hasAttribute('download')).toBe(false);
-      expect(play?.querySelector('.download-store-caption')?.textContent).toBe('GET IT ON');
-      expect(play?.querySelector('.download-store-name')?.textContent).toBe('Google Play');
+      // Store buttons carry one line of text, like the desktop buttons: no badge caption.
+      expect(play?.textContent?.trim()).toBe(pick(locale, DOWNLOAD_PAGE.androidButton));
       const ios = doc.querySelector('#ios');
-      expect(ios?.querySelector('.download-store-name')?.textContent).toBe(
-        iosListed ? 'App Store' : 'TestFlight',
+      expect(ios?.textContent?.trim()).toBe(
+        pick(locale, iosListed ? DOWNLOAD_PAGE.iphoneButton : DOWNLOAD_PAGE.iphoneBetaButton),
       );
-      expect(ios?.querySelector('.download-store-caption')?.textContent).toBe(
-        iosListed ? 'Download on the' : pick(locale, DOWNLOAD_PAGE.iosTestFlight),
-      );
+      expect(doc.querySelector('.download-store-badge'), `${prefix} 按钮不带小字`).toBeNull();
+      const mobile = doc.querySelector('[aria-labelledby="download-mobile"]')!;
       expect(
-        [
-          ...doc.querySelectorAll('[aria-labelledby="download-mobile"] .download-platform-button'),
-        ].map((button) => button.id),
-      ).toEqual(['ios', 'android', 'apk', 'harmonyos']);
+        [...mobile.querySelectorAll('.download-platform-button')].map((button) => button.id),
+      ).toEqual(['ios', 'android']);
+      expect([...mobile.querySelectorAll('.download-more-link')].map((link) => link.id)).toEqual([
+        'apk',
+        'harmonyos',
+      ]);
+      expect(doc.querySelector('#apk')?.textContent?.trim()).toBe(
+        `${pick(locale, DOWNLOAD_PAGE.apkLink)}›`,
+      );
       // Snapshot taken when local build is not injected with feed: Android activated to 1.1.0, cards directly given versioned APK.
       expect(
         doc.querySelector('[data-download-pending="android"]'),
@@ -90,13 +95,15 @@ describe('下载入口', () => {
         doc.querySelector('a[data-download-apk]')?.getAttribute('href'),
         `${prefix} Android APK`,
       ).toBe('https://pressay.ai/releases/android/1.1.0/Pressay-1.1.0.apk');
-      // Five equally weighted buttons are part of the HeroUI primary lg banner: The available and disabled options are distinguished by the disabled state, without using light blue text for differentiation.
-      const buttons = [
-        ...doc.querySelectorAll(
+      // Four equally weighted HeroUI primary lg buttons; the APK and HarmonyOS entries are quiet links below them.
+      const buttons = [...doc.querySelectorAll('.download-platform-button')];
+      expect(buttons, `${prefix} 下载页按钮数`).toHaveLength(4);
+      expect(
+        doc.querySelectorAll(
           '[data-download-file], [data-download-store], [data-download-apk], [data-download-pending]',
         ),
-      ];
-      expect(buttons, `${prefix} 下载页按钮数`).toHaveLength(6);
+        `${prefix} 下载入口数`,
+      ).toHaveLength(6);
       for (const button of buttons) {
         expect([...button.classList], `${prefix} 下载卡按钮形制`).toEqual(
           expect.arrayContaining(['button', 'button--primary', 'button--lg', 'button--full-width']),
