@@ -58,7 +58,9 @@ exports[`模型调用边界的 Prompt 基线 > HTTP 语音指令向模型发送�
 星蓝 → 星澜
 >>>
 
-界面语言（displayLocale）：zh-TW",
+界面语言（displayLocale）：zh-TW
+
+另寫中文正文且使用者未指定簡繁時，全文用繁體中文成稿，即使選區或指令是簡體。",
         "role": "system",
       },
       {
