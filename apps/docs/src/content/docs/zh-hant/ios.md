@@ -1,11 +1,11 @@
 ---
 title: 建置與執行 Pressay iOS 應用程式
-description: 使用 Xcode 27 建置 iOS 應用程式與鍵盤延伸功能，在 Device Hub 啟動模擬器並登入本機 Pressay API。
+description: 使用 Xcode 27 建置 iOS 應用程式與鍵盤延伸功能，在 Device Hub 或 iPhone 實體裝置上執行，並透過本機 Pressay API 聽寫。
 sidebar:
   label: iOS
 ---
 
-從公開儲存庫建置 Pressay Debug 應用程式與鍵盤延伸功能，在 iPhone 模擬器中執行應用程式並登入本機 API。
+從公開儲存庫建置 Pressay Debug 應用程式與鍵盤延伸功能。在 iPhone 模擬器中驗證登入，或在 iPhone 實體裝置上透過本機 API 聽寫。
 
 ## 事前準備
 
@@ -60,6 +60,31 @@ sidebar:
 
 已在公開提交 `755f6fa` 上使用 Xcode 27.2、CocoaPods 1.17.0，以及執行 iOS 26.5 的 iPhone 17 Pro 模擬器驗證。兩項 API 健康檢查、驗證碼請求、工作階段建立與 `GET /api/v1/me` 皆回傳 HTTP 200。這次驗證涵蓋 Debug 建置、啟動與登入。
 
+## 在 iPhone 實體裝置上執行
+
+實體裝置上的 Debug 建置透過區域網路存取 Metro 與 API。讓 iPhone 與 Mac 連上同一個網路，並先完成[建置與執行](#建置與執行)的第 1 至 4 步。
+
+1. **讓 API 接受區域網路連線。** API 預設只在 `127.0.0.1` 接受連線，iPhone 無法存取。在儲存庫根目錄的 `.env.local` 中加入 `HOST=0.0.0.0`，然後重新啟動 `pnpm run dev:server`。用 Mac 的區域網路位址檢查，例如 `curl --fail http://192.168.1.20:10040/readyz`。只在可信任的網路中這樣做。
+
+2. **設定簽署團隊。** 專案從 `DF_DEVELOPMENT_TEAM` 讀取團隊，儲存庫沒有設定這個值。把它寫入 `apps/mobile/ios/Config/Local.xcconfig`。這個檔案不納入版本控制，會覆寫共用設定。
+
+   ```text
+   DF_DEVELOPMENT_TEAM = ABCDE12345
+   DF_BUNDLE_PREFIX = com.example.pressay
+   ```
+
+   預設的 `DF_BUNDLE_PREFIX` 註冊在 Pressay 團隊名下。使用自己的團隊時，請換成自己的前綴。你的團隊還需要能為兩個 target 配置 App Group `group.<prefix>.shared`，並具備應用程式使用的 Associated Domains 功能。
+
+3. **保持 Metro 執行。** Debug 應用程式從 Mac 上的 Metro（連接埠 `8081`）載入 JavaScript。
+
+4. **在 iPhone 上執行應用程式。** 在 Xcode 中選擇 **PressayMobile** scheme 與你的 iPhone，然後點選 **Product > Run**。首次安裝時，在「設定 > 一般 > VPN 與裝置管理」中信任你的開發者憑證。iOS 詢問是否允許尋找區域網路上的裝置時，選擇允許。
+
+5. **登入。** 與模擬器相同，請求驗證碼並在 `[DF MAIL SINK]` 中讀取。建置時，Xcode 會把 Mac 的 IP 位址寫入應用程式套件中的 `ip.txt`。應用程式與鍵盤都用這個主機與連接埠 `10040` 存取 API。Mac 的位址變更後需要重新建置。Debug 建置沒有修改 API 位址的設定，Release 建置固定使用 `https://api.pressay.ai`。
+
+6. **在備忘錄中聽寫。** 在「設定 > 一般 > 鍵盤 > 鍵盤」中加入 Pressay 鍵盤並允許完整取用。新增一則備忘錄，切換到 Pressay 鍵盤，點選麥克風，說一句話，再點一次。整理後的文字應出現在備忘錄中。
+
+已在公開提交 `6b39250` 上用 Xcode 27.2 與 iPhone 16 Pro Max 連線自行託管的 API 驗證。Mac 喇叭播放的中文測試句經 Soniox 辨識、百煉 `qwen3.8-flash` 整理後，由鍵盤寫入備忘錄。本次建置使用 Pressay 團隊簽署。該裝置先前已加入 Pressay 鍵盤並開啟完整取用，因此沒有重新驗證從零加入鍵盤的步驟。
+
 ## 疑難排解
 
 ### 啟動指令碼找不到 Simulator.app
@@ -92,6 +117,12 @@ chmod +x artifacts/mobile/xcode-node
 
 確認 API 正在 `127.0.0.1:10040` 接受連線，且 `/readyz` 回傳 HTTP 200。若應用程式無法載入 JavaScript，也請確認 Metro 是從同一份 checkout 啟動，並使用連接埠 `8081`。
 
+在 iPhone 實體裝置上，確認 API 以 `HOST=0.0.0.0` 執行，並能透過 Mac 的區域網路位址存取。也請確認 iPhone 連上同一個網路，且 Pressay 在「設定 > 隱私權與安全性 > 區域網路」中有存取權限。
+
+### 鍵盤在錄音，但沒有出現文字
+
+查看 API 終端機或 `artifacts/devlogs/server.ndjson`。`voice.flow.asr_finalized` 事件的 `final_chars` 為 `0`，表示沒有辨識到語音，請靠近 iPhone 說話後重試。出現 `voice.flow.completed` 事件，表示伺服器已回傳文字，此時請確認文字欄位仍有焦點，且目前鍵盤仍是 Pressay。
+
 ## 下一步
 
-查看[平台支援](../platform-support/)瞭解模擬器的實測範圍。若要驗證語音模型與文字寫入的完整流程，請在 macOS 上按照[快速開始](../quick-start/)操作。
+查看[平台支援](../platform-support/)瞭解各項實測範圍。若要在 Mac 上驗證語音模型與文字寫入，請按照[快速開始](../quick-start/)操作。

@@ -44,10 +44,10 @@ Install Git, Node.js 24.15 or later, pnpm 11.7.0, and Docker with Compose. On ma
    pnpm run dev:desktop
    ```
 
-5. **Dictate into TextEdit.** Grant Pressay Dev Microphone and Accessibility permissions. Open a blank TextEdit document, place the cursor in it, and tap the configured dictation shortcut. The default in macOS Pressay Dev is the right Option key. Say “The green notebook is on the kitchen table,” then tap the shortcut again. Keep TextEdit focused until the formatted text appears at the cursor.
+5. **Dictate into TextEdit.** Grant Microphone access to your terminal app and Accessibility access to Pressay Dev, as described in the [macOS guide](../macos/#build-and-run), then restart Pressay Dev. Open a blank TextEdit document, place the cursor in it, and tap the configured dictation shortcut. The default in macOS Pressay Dev is the right Option key. Say “The green notebook is on the kitchen table,” then tap the shortcut again. Keep TextEdit focused until the formatted text appears at the cursor.
 
 ## Next steps
 
 - See the [macOS guide](../macos/) for device permissions and insertion troubleshooting.
-- Follow the [iOS guide](../ios/) to verify local sign-in in an iPhone simulator.
+- Follow the [iOS guide](../ios/) to sign in on an iPhone simulator or dictate on a physical iPhone.
 - See [Self-hosting](../self-hosting/) for configuration, client connections, and server operation.

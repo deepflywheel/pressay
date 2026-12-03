@@ -44,10 +44,10 @@ description: 启动本地 Pressay API，并在 macOS 的 TextEdit 中写入第�
    pnpm run dev:desktop
    ```
 
-5. **在 TextEdit 中听写。** 给 Pressay Dev 授予麦克风和辅助功能权限。在 TextEdit 中打开空白文档，将光标放入正文，轻按听写快捷键。macOS Pressay Dev 默认使用右 Option 键。说一句话，再按一次。保持 TextEdit 焦点，直到文字出现在光标处。
+5. **在 TextEdit 中听写。** 按 [macOS 构建指南](../macos/#构建与运行)，给终端应用授予麦克风权限，给 Pressay Dev 授予辅助功能权限，然后重启 Pressay Dev。在 TextEdit 中打开空白文档，将光标放入正文，轻按听写快捷键。macOS Pressay Dev 默认使用右 Option 键。说一句话，再按一次。保持 TextEdit 焦点，直到文字出现在光标处。
 
 ## 下一步
 
 - 查看 [macOS 构建指南](../macos/)，了解权限和写回排查。
-- 按照 [iOS 构建指南](../ios/)，在 iPhone 模拟器验证本地登录。
+- 按照 [iOS 构建指南](../ios/)，在 iPhone 模拟器登录，或在 iPhone 真机上听写。
 - 查看[自托管](../self-hosting/)，了解服务器配置、客户端连接和运维。
