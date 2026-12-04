@@ -680,7 +680,8 @@ export const mobileRuntime = {
    * The keyboard run in iOS is executed by the host app itself. Whether it succeeds or not is determined in JavaScript, without using native events.
    */
   onKeyboardRunInserted(listener: (mode: KeyboardPracticeMode) => void): () => void {
-    if (Platform.OS !== 'android') return () => undefined;
+    // Android emits it in-process; HarmonyOS relays the input method's common event (KeyboardEvents.ts).
+    if (Platform.OS !== 'android' && (Platform.OS as string) !== 'harmony') return () => undefined;
     const subscription = emitter?.addListener('PressayKeyboardRunInserted', (value: unknown) => {
       const mode = (value as { mode?: unknown } | null)?.mode;
       if (mode === 'dictation' || mode === 'translation' || mode === 'command') listener(mode);

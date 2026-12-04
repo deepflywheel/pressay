@@ -24,6 +24,8 @@ import { PressayStore } from './PressayStore';
 import { sealContext as sealContextEnvelope } from './ContextSeal';
 import { appRecorders } from './PressayRecordingStoreModule';
 import { CLIENT_KIND, CLIENT_VERSION, ClientPolicy } from './ClientPolicy';
+import commonEventManager from '@ohos.commonEventManager';
+import { KEYBOARD_RUN_INSERTED_EVENT } from './KeyboardEvents';
 
 const MICROPHONE: Permissions = 'ohos.permission.MICROPHONE';
 const SAMPLE_RATE = 16_000;
@@ -67,6 +69,26 @@ export class PressayMobileRuntimeModule extends TurboModule {
       this.onBrowserCallback(String(data.data?.uri ?? '')),
     );
     emitter.on({ eventId: APP_FOREGROUND_EVENT_ID }, (data) => this.onAppForeground(data.data?.foreground === true));
+    this.subscribeKeyboardRuns();
+  }
+
+  /** The input method reports runs written into Pressay's own fields (onboarding practice): see KeyboardEvents. */
+  private runSubscriber: commonEventManager.CommonEventSubscriber | null = null;
+
+  private subscribeKeyboardRuns(): void {
+    const self = this.ctx.uiAbilityContext.abilityInfo.bundleName;
+    commonEventManager
+      .createSubscriber({ events: [KEYBOARD_RUN_INSERTED_EVENT], publisherBundleName: self })
+      .then((subscriber) => {
+        this.runSubscriber = subscriber;
+        commonEventManager.subscribe(subscriber, (error, event) => {
+          if (error) return;
+          const mode = event.data;
+          if (mode === 'dictation' || mode === 'translation' || mode === 'command')
+            this.emit('PressayKeyboardRunInserted', { mode });
+        });
+      })
+      .catch(() => undefined);
   }
 
   /** The browser took the app to the background; returning without a redirect settles the sign-in as cancelled. */
@@ -99,6 +121,8 @@ export class PressayMobileRuntimeModule extends TurboModule {
   __onDestroy__(): void {
     emitter.off(BROWSER_CALLBACK_EVENT_ID);
     emitter.off(APP_FOREGROUND_EVENT_ID);
+    if (this.runSubscriber) commonEventManager.unsubscribe(this.runSubscriber, () => undefined);
+    this.runSubscriber = null;
     this.settleSignIn(null);
     void this.stopCapture();
   }

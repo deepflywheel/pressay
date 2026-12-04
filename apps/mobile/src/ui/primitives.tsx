@@ -42,6 +42,7 @@ import pressayWordmarkLogotype from '../assets/pressay-wordmark-logotype.png';
 import pressayWordmarkSymbol from '../assets/pressay-wordmark-symbol.png';
 import backdropArtwork from '../assets/backdrop.webp';
 import backdropDarkArtwork from '../assets/backdrop-dark.webp';
+import { IS_HARMONY } from '../native/platform';
 import { devlog } from '../services/devlog';
 import { Icon, type IconName } from './Icon';
 import { KeyboardInsetView, useKeyboardOverlap, useRevealEndOnKeyboard } from './KeyboardInsetView';
@@ -868,7 +869,12 @@ export function CheckList({
               {option.description ? <Description>{option.description}</Description> : null}
             </View>
             <ControlField.Indicator variant="checkbox">
-              <Checkbox variant={inSheet ? 'secondary' : 'primary'} />
+              {/* HeroUI draws the tick by animating the SVG stroke offset; React Native for OpenHarmony does not
+                  apply that animated prop, so the tick never appears. HarmonyOS uses the static tick instead. */}
+              <Checkbox
+                animation={IS_HARMONY ? 'disable-all' : undefined}
+                variant={inSheet ? 'secondary' : 'primary'}
+              />
             </ControlField.Indicator>
           </ControlField>
         </React.Fragment>

@@ -13,6 +13,8 @@
  * Not ported: the switch tutorial (Android has none either).
  */
 import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
+import commonEventManager from '@ohos.commonEventManager';
+import { KEYBOARD_RUN_INSERTED_EVENT } from '../pressay/KeyboardEvents';
 import display from '@ohos.display';
 import hilog from '@ohos.hilog';
 import i18n from '@ohos.i18n';
@@ -1528,7 +1530,22 @@ export class ImeController implements KeyboardActions {
       this.copyFallback(result.text, () => record('closed'));
       return;
     }
-    this.deliver(result.text, record);
+    this.deliver(result.text, record, mode);
+  }
+
+  /**
+   * A run was written into one of Pressay's own fields (the onboarding practice pages): tell the main app, which
+   * runs in another process (Android emits `PressayKeyboardRunInserted` in-process). The event goes to our own
+   * bundle only.
+   */
+  private announceRunInserted(mode: RunMode): void {
+    const self = this.context.applicationInfo.name;
+    if (this.hostBundle !== self) return;
+    try {
+      commonEventManager.publish(KEYBOARD_RUN_INSERTED_EVENT, { bundleName: self, data: mode }, () => undefined);
+    } catch (error) {
+      hilog.warn(0x5052, 'PressayIme', 'run inserted event failed: %{public}s', String((error as Error)?.message ?? error));
+    }
   }
 
   /** A run whose keyboard went away: History as "closed" plus the clipboard, never the host (`landInHistory`). */
@@ -1832,7 +1849,7 @@ export class ImeController implements KeyboardActions {
           return;
         }
         // With the same selection still selected, inserting replaces it; with none, it lands at the cursor.
-        this.deliver(reply.text, record);
+        this.deliver(reply.text, record, 'command');
       })
       .catch((error: Error) => {
         if (generation !== this.rewriteGeneration) return;
@@ -1873,11 +1890,12 @@ export class ImeController implements KeyboardActions {
 
   /** Writes the final text into the current input field; if the editor is gone, copies it to the clipboard and
    * shows a notice (the "result delivery" fallback in the constitution). */
-  private deliver(text: string, onStatus?: (status: HistoryStatus) => void): void {
+  private deliver(text: string, onStatus?: (status: HistoryStatus) => void, mode?: RunMode): void {
     const client = this.client;
     const fallback = (): void => this.copyFallback(text, onStatus);
     const succeed = (): void => {
       onStatus?.('inserted');
+      if (mode) this.announceRunInserted(mode);
       this.succeededShowing = true;
       if (this.succeededTimer !== null) clearTimeout(this.succeededTimer);
       this.succeededTimer = setTimeout(() => {
