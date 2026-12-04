@@ -50,7 +50,7 @@ import {
 } from '../../domain/translation-languages';
 import { systemLocaleTag } from '../../domain/mobile-store';
 import { mobileRuntime, type KeyboardPracticeMode } from '../../native/mobile-runtime';
-import { IS_HARMONY, KEYBOARD_PLATFORM } from '../../native/platform';
+import { IS_HARMONY } from '../../native/platform';
 import { devlog } from '../../services/devlog';
 import { FullAccessPage, KeyboardPage, MicrophonePage, PermissionPage } from './PermissionPages';
 import {
@@ -90,7 +90,8 @@ export function OnboardingScreen(): React.JSX.Element {
   const { state, dispatch, updatePreferences } = useApp();
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const platform: OnboardingPlatform = KEYBOARD_PLATFORM;
+  // HarmonyOS follows the Android input method shape ('harmony' is not 'ios').
+  const platform: OnboardingPlatform = Platform.OS === 'ios' ? 'ios' : 'android';
   // The boot progress indicates device actions (such as enabling the keyboard). The status "Boot completed" is recorded on the account for the same platform across devices, and it is only recorded once per platform.
   // Progress is the **furthest step reached**, which neither increases nor decreases: it encompasses both "where the cold start has been" and "which steps have been confirmed".
   // No return from the guide: The browsing position is fixed to this page only when the result is obtained, otherwise it moves forward with the progress.
@@ -414,7 +415,7 @@ export function SwitchKeyboardStep({
     });
     return () => subscription.remove();
   }, []);
-  if (KEYBOARD_PLATFORM === 'android' && !IS_HARMONY) {
+  if (Platform.OS === 'android') {
     return (
       <PermissionPage
         buttonLabel="切换键盘"
