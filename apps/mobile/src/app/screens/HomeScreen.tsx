@@ -93,8 +93,9 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
       KEYBOARD_PLATFORM === 'android' && microphone === 'denied' && !microphoneRequestAttempted
         ? 'request'
         : permissionRecoveryAction(microphone);
-    if (action === 'request') setMicrophoneRequestAttempted(true);
+    // Marked after the prompt is answered, so the page does not turn into "Go to Settings" behind it.
     if (action === 'request') await mobileRuntime.requestMicrophonePermission();
+    if (action === 'request') setMicrophoneRequestAttempted(true);
     if (action === 'open-settings') await openSettingsWithGuide('microphone');
     const info = await mobileRuntime.getPlatformInfo().catch(() => null);
     if (info) setMicrophone(info.microphone);

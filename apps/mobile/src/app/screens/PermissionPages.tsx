@@ -106,7 +106,8 @@ export function MicrophonePage({
     <PermissionPage
       buttonLabel={ios ? '继续' : '允许麦克风'}
       description={
-        ios
+        // HarmonyOS's prompt has only Allow / Don't allow, so there is no "while using the app" to point at.
+        ios || IS_HARMONY
           ? 'Pressay 需要麦克风把你的声音转成文字，只在你点按语音键时使用。'
           : 'Pressay 需要麦克风把你的声音转成文字。为了不中断语音输入，请在系统弹窗里选择「使用应用时允许」。'
       }

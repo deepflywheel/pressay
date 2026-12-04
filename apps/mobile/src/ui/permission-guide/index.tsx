@@ -1,6 +1,7 @@
 import React from 'react';
 import { Platform } from 'react-native';
 
+import { IS_HARMONY } from '../../native/platform';
 import { AndroidKeyboardGuide, AndroidMicrophoneGuide } from './android';
 import {
   IosFullAccessGuide,
@@ -14,7 +15,8 @@ import {
  * The permission pages for guidance and the homepage share the same group. Full access is only available on iOS.
  */
 export function MicrophoneGuide({ denied }: { denied: boolean }): React.JSX.Element {
-  return Platform.OS === 'ios' ? (
+  // HarmonyOS asks with two buttons (Don't allow / Allow), like iOS, not Android's three-way prompt.
+  return Platform.OS === 'ios' || (IS_HARMONY && !denied) ? (
     <IosMicrophoneGuide denied={denied} />
   ) : (
     <AndroidMicrophoneGuide denied={denied} />

@@ -266,8 +266,11 @@ export function OnboardingScreen(): React.JSX.Element {
               await openSettingsWithGuide('microphone');
               return;
             }
-            setMicrophoneRequestAttempted(true);
+            // Marked only once the prompt has been answered: while it is still up, the permission reads as
+            // denied (HarmonyOS reports a never-asked permission that way), and the page must not switch to
+            // "Go to Settings" behind the prompt.
             const granted = await mobileRuntime.requestMicrophonePermission();
+            setMicrophoneRequestAttempted(true);
             setPermissions((current) => ({
               ...current,
               microphone: granted ? 'granted' : 'denied',
