@@ -1,12 +1,12 @@
 ---
-import { Card } from '@heroui/react';
+import { Card, Link } from '@heroui/react';
 import { DownloadButton } from '../react/download-button';
 
 import {
   androidDownload,
   desktopDownloads,
   googlePlayDownloadUrl,
-  iosDownloadUrl,
+  iosDownloadTarget,
 } from '../lib/downloads';
 import { mobileAppLinkUrl, mobileAppQr } from '../lib/mobile-app-link';
 
@@ -22,7 +22,8 @@ interface Props {
 const { locale } = Astro.props;
 const { macUrl: MAC_DOWNLOAD_URL, windowsUrl: WINDOWS_DOWNLOAD_URL } = desktopDownloads();
 const ANDROID = androidDownload();
-const IOS_URL = iosDownloadUrl();
+/** Before the App Store listing the iPhone button opens the public TestFlight beta instead. */
+const IOS = iosDownloadTarget();
 const GOOGLE_PLAY_URL = googlePlayDownloadUrl();
 const QR = mobileAppQr();
 ---
@@ -145,48 +146,24 @@ const QR = mobileAppQr();
             </figure>
           </div>
           <div class="download-options grid gap-4">
-            <DownloadButton
-              id="ios"
-              href={IOS_URL ?? undefined}
-              data-download-store={IOS_URL ? 'ios' : undefined}
-              isDisabled={!IOS_URL}
-              data-download-pending={IOS_URL ? undefined : 'ios'}
-            >
+            <DownloadButton id="ios" href={IOS.href} data-download-store={IOS.store}>
               <img
-                src="/platform-icons/apple.svg"
+                src="/platform-icons/apple-logo.svg"
                 alt=""
                 width="44"
                 height="44"
                 class="download-platform-icon"
               />
-              <span class="download-store-badge">
-                <span class="download-store-caption"
-                  >{IOS_URL ? 'Download on the' : pick(locale, DOWNLOAD_PAGE.iosStorePending)}</span
-                >
-                <span class="download-store-name">App Store</span>
-              </span>
+              <span class="text-base font-semibold"
+                >{pick(
+                  locale,
+                  IOS.store === 'testflight'
+                    ? DOWNLOAD_PAGE.iphoneBetaButton
+                    : DOWNLOAD_PAGE.iphoneButton,
+                )}</span
+              >
             </DownloadButton>
             <DownloadButton id="android" href={GOOGLE_PLAY_URL} data-download-store="google-play">
-              <img
-                src="/platform-icons/google-play.svg"
-                alt=""
-                width="44"
-                height="44"
-                class="download-platform-icon"
-              />
-              <span class="download-store-badge">
-                <span class="download-store-caption">GET IT ON</span>
-                <span class="download-store-name">Google Play</span>
-              </span>
-            </DownloadButton>
-            <DownloadButton
-              id="apk"
-              href={ANDROID?.url}
-              download
-              data-download-apk={ANDROID ? true : undefined}
-              isDisabled={!ANDROID}
-              data-download-pending={ANDROID ? undefined : 'android'}
-            >
               <img
                 src="/platform-icons/android.svg"
                 alt=""
@@ -194,17 +171,53 @@ const QR = mobileAppQr();
                 height="44"
                 class="download-platform-icon"
               />
-              <span class="download-store-badge">
-                <span class="download-store-caption"
-                  >{pick(
-                    locale,
-                    ANDROID ? DOWNLOAD_PAGE.android : DOWNLOAD_PAGE.androidPending,
-                  )}</span
-                >
-                <span class="download-store-name">Android APK</span>
-              </span>
+              <span class="text-base font-semibold"
+                >{pick(locale, DOWNLOAD_PAGE.androidButton)}</span
+              >
             </DownloadButton>
           </div>
+          <ul class="download-more" aria-label={pick(locale, DOWNLOAD_PAGE.mobileGroup)}>
+            <li>
+              {ANDROID ? (
+                <Link
+                  id="apk"
+                  className="download-more-link"
+                  href={ANDROID.url}
+                  download
+                  data-download-apk
+                >
+                  <img src="/platform-icons/android.svg" alt="" width="18" height="18" />
+                  {pick(locale, DOWNLOAD_PAGE.apkLink)}
+                  <span class="download-more-chevron" aria-hidden="true">›</span>
+                </Link>
+              ) : (
+                <span
+                  id="apk"
+                  class="download-more-link"
+                  aria-disabled="true"
+                  data-download-pending="android"
+                >
+                  <img src="/platform-icons/android.svg" alt="" width="18" height="18" />
+                  {pick(locale, DOWNLOAD_PAGE.apkLink)} ·
+                  {pick(locale, DOWNLOAD_PAGE.androidPending)}
+                </span>
+              )}
+            </li>
+            <li>
+              <span
+                id="harmonyos"
+                class="download-more-link"
+                aria-disabled="true"
+                data-download-pending="harmonyos"
+              >
+                <img src="/platform-icons/harmonyos.svg" alt="" width="18" height="18" />
+                {pick(locale, DOWNLOAD_PAGE.harmonyOSPending)}
+              </span>
+            </li>
+          </ul>
+          {IOS.store === 'testflight' && <p class="download-note" data-download-note="testflight">
+            {pick(locale, DOWNLOAD_PAGE.iosTestFlightNote)}
+          </p>}
         </Card>
       </div>
     </div>

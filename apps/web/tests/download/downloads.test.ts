@@ -10,8 +10,10 @@ import {
   androidDownload,
   desktopDownloads,
   googlePlayDownloadUrl,
+  iosDownloadTarget,
   iosDownloadUrl,
   iosListed,
+  iosTestFlightUrl,
 } from '../../src/lib/downloads';
 import { createContainer } from '../support/container';
 
@@ -60,7 +62,11 @@ describe('官网下载版本', () => {
     expect(page.querySelector('a[data-download-store="ios"]')?.getAttribute('href') ?? null).toBe(
       ios,
     );
-    expect(page.querySelector('[data-download-pending="ios"]') === null).toBe(ios !== null);
+    // Unlisted: the same button opens the public TestFlight beta instead of staying pending.
+    expect(page.querySelector('[data-download-pending="ios"]')).toBeNull();
+    expect(
+      page.querySelector('a[data-download-store="testflight"]')?.getAttribute('href') ?? null,
+    ).toBe(iosTestFlightUrl());
   });
 
   it('Android 尚无激活版本时卡片标明即将推出，不给任何 APK 链接', async () => {
@@ -81,7 +87,21 @@ describe('官网下载版本', () => {
 
   it('iPhone 入口只在已上架时取实体表登记的 App Store 条目；未上架不给地址，缺登记时构建失败而不是渲染空链接', () => {
     expect(iosDownloadUrl(false)).toBeNull();
+    expect(iosTestFlightUrl(false)).toBe('https://testflight.apple.com/join/gNFpgVwc');
+    expect(iosTestFlightUrl(true)).toBeNull();
     expect(iosDownloadUrl(true)).toBe('https://apps.apple.com/app/id6793432219');
+    expect(iosDownloadTarget(false)).toEqual({
+      store: 'testflight',
+      href: 'https://testflight.apple.com/join/gNFpgVwc',
+      name: 'TestFlight',
+      caption: DOWNLOAD_PAGE.iosTestFlight,
+    });
+    expect(iosDownloadTarget(true)).toEqual({
+      store: 'ios',
+      href: 'https://apps.apple.com/app/id6793432219',
+      name: 'App Store',
+      caption: DOWNLOAD_PAGE.iosAppStore,
+    });
     expect(() =>
       iosDownloadUrl(true, [{ platform: 'android', url: 'https://example.com' }]),
     ).toThrow('实体表缺少 iOS App Store 条目');
@@ -122,7 +142,8 @@ describe('下载到安装的三语路径', () => {
       expect(
         choice.querySelector('.download-platform-button a, .download-platform-button button'),
       ).toBeNull();
-      expect(choice.querySelector('#ios')?.getAttribute('aria-disabled')).toBe('true');
+      expect(choice.querySelector('#ios')?.getAttribute('aria-disabled')).toBeNull();
+      expect(choice.querySelector('#harmonyos')?.getAttribute('aria-disabled')).toBe('true');
       for (const group of ['desktop', 'mobile'] as const) {
         const header = choice.querySelector(
           `[aria-labelledby="download-${group}"] .download-group-header`,
@@ -138,7 +159,11 @@ describe('下载到安装的三语路径', () => {
       const mobile = choice.querySelector('[aria-labelledby="download-mobile"]')!;
       expect(
         [...mobile.querySelectorAll('.download-platform-button')].map((button) => button.id),
-      ).toEqual(['ios', 'android', 'apk']);
+      ).toEqual(['ios', 'android']);
+      expect([...mobile.querySelectorAll('.download-more-link')].map((link) => link.id)).toEqual([
+        'apk',
+        'harmonyos',
+      ]);
       const play = mobile.querySelector('a[data-download-store="google-play"]')!;
       expect(play.getAttribute('href')).toBe(googlePlayDownloadUrl());
       expect(play.hasAttribute('download')).toBe(false);

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import semver from 'semver';
+import { historicalPathspecs, productionLineage } from './lineage.mjs';
 import {
   PRESSAY_RELEASE_GATE_IDS,
   PRESSAY_LOCAL_CI_GATE_DEFINITIONS,
@@ -111,23 +112,40 @@ export const requiredGates = (scope) =>
 export function assertClientOnlyCompatible(
   productionRef,
   head,
-  { cwd = gitRoot, deploymentFingerprint, productionFingerprint } = {},
+  { cwd = gitRoot, deploymentFingerprint, productionFingerprint, environment = process.env } = {},
 ) {
   if (deploymentFingerprint !== productionFingerprint) {
     throw new Error('候选部署配置摘要与现网后端不一致，必须把 backend 纳入范围');
   }
-  const git = (...args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
-  if (
-    !/^[a-f0-9]{40}$/.test(productionRef) ||
-    git('merge-base', '--is-ancestor', productionRef, head).status !== 0
-  ) {
+  const lineage = productionLineage(productionRef, head, { cwd, environment });
+  if (!lineage) {
     throw new Error('现网后端提交不是候选祖先或本地缺失，无法判定仅客户端发布的兼容性');
   }
-  const diff = git('diff', '--name-only', productionRef, head, '--', ...backendBoundPaths);
-  if (diff.status !== 0) throw new Error('无法比较候选与现网后端的契约和部署配置');
-  if (diff.stdout.trim()) {
+  // Across the repository split, compare each side of the split on its own: production up to the
+  // declared split commit in the earlier repository, then this repository's first commit up to the candidate.
+  const segments =
+    lineage.kind === 'direct'
+      ? [[cwd, productionRef, head, backendBoundPaths]]
+      : [
+          [
+            lineage.baselineRoot,
+            productionRef,
+            lineage.splitRef,
+            historicalPathspecs(backendBoundPaths, environment),
+          ],
+          [cwd, lineage.splitRoot, head, backendBoundPaths],
+        ];
+  const changed = segments.flatMap(([root, from, to, paths]) => {
+    const diff = spawnSync('git', ['diff', '--name-only', from, to, '--', ...paths], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (diff.status !== 0) throw new Error('无法比较候选与现网后端的契约和部署配置');
+    return diff.stdout.trim() ? diff.stdout.trim().split('\n') : [];
+  });
+  if (changed.length) {
     throw new Error(
-      `候选相对现网后端改动了契约或部署配置，必须把 backend 纳入范围：\n${diff.stdout.trim()}`,
+      `候选相对现网后端改动了契约或部署配置，必须把 backend 纳入范围：\n${changed.join('\n')}`,
     );
   }
 }

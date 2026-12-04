@@ -3,7 +3,7 @@ import { connect, createServer as createHttp2Server } from 'node:http2';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { main } from './probe.mjs';
+import { main, primaryLlmKey } from './probe.mjs';
 
 import {
   parseCases,
@@ -604,7 +604,24 @@ describe('模型比较的地域边界', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
       await expect(main(['--suite', 'full-regression'])).rejects.toThrow(
-        'DF_LLM_REASONING_EFFORT=none',
+        'PRESSAY_LLM_REASONING_EFFORT=none',
+      );
+    } finally {
+      log.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+  it('The numbered configuration takes the release reasoning effort and model from its primary branch', async () => {
+    expect(primaryLlmKey({ DF_LLM_MODEL: 'a' }, 'MODEL')).toBe('DF_LLM_MODEL');
+    expect(
+      primaryLlmKey({ DF_LLM_10_MODEL: 'c', DF_LLM_2_MODEL: 'b', DF_LLM_MODEL: 'a' }, 'MODEL'),
+    ).toBe('DF_LLM_2_MODEL');
+    vi.stubEnv('DF_LLM_REASONING_EFFORT', 'none');
+    vi.stubEnv('PRESSAY_LLM_1_REASONING_EFFORT', 'low');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await expect(main(['--suite', 'full-regression'])).rejects.toThrow(
+        'PRESSAY_LLM_1_REASONING_EFFORT=none',
       );
     } finally {
       log.mockRestore();

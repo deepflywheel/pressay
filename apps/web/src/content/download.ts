@@ -24,7 +24,15 @@ export const DOWNLOAD_PAGE: {
   windows: Copy;
   ios: Copy;
   iosPending: Copy;
-  iosStorePending: Copy;
+  iosAppStore: Copy;
+  iosTestFlight: Copy;
+  iosTestFlightNote: Copy;
+  harmonyOS: Copy;
+  iphoneButton: Copy;
+  iphoneBetaButton: Copy;
+  androidButton: Copy;
+  apkLink: Copy;
+  harmonyOSPending: Copy;
   googlePlay: Copy;
   android: Copy;
   androidPending: Copy;
@@ -78,7 +86,47 @@ export const DOWNLOAD_PAGE: {
     'en-US': 'iPhone coming soon',
     'zh-TW': 'iPhone 版即將上架',
   },
-  iosStorePending: { 'zh-CN': '即将上架', 'en-US': 'Coming soon on', 'zh-TW': '即將上架' },
+  // Apple's badge wording stays in English in every locale.
+  iosAppStore: {
+    'zh-CN': 'Download on the',
+    'en-US': 'Download on the',
+    'zh-TW': 'Download on the',
+  },
+  iosTestFlight: { 'zh-CN': '加入测试版', 'en-US': 'Join the beta on', 'zh-TW': '加入測試版' },
+  iosTestFlightNote: {
+    'zh-CN':
+      'iPhone 版上架 App Store 前，可先通过 TestFlight 安装测试版：需先安装 Apple 的 TestFlight App。测试名额有限，满员后请等待正式上架。',
+    'en-US':
+      'Until Pressay is on the App Store, you can install the iPhone beta through TestFlight. You will need Apple’s TestFlight app first. Beta spots are limited; if it is full, please wait for the App Store release.',
+    'zh-TW':
+      'iPhone 版上架 App Store 前，可先透過 TestFlight 安裝測試版：需先安裝 Apple 的 TestFlight App。測試名額有限，額滿後請等待正式上架。',
+  },
+  harmonyOS: { 'zh-CN': '鸿蒙 HarmonyOS', 'en-US': 'HarmonyOS', 'zh-TW': '鴻蒙 HarmonyOS' },
+  iphoneButton: {
+    'zh-CN': '下载 iPhone 版',
+    'en-US': 'Download for iPhone',
+    'zh-TW': '下載 iPhone 版',
+  },
+  iphoneBetaButton: {
+    'zh-CN': '加入 iPhone 测试版',
+    'en-US': 'Join the iPhone beta',
+    'zh-TW': '加入 iPhone 測試版',
+  },
+  androidButton: {
+    'zh-CN': '下载 Android 版',
+    'en-US': 'Download for Android',
+    'zh-TW': '下載 Android 版',
+  },
+  apkLink: {
+    'zh-CN': 'APK 直接下载',
+    'en-US': 'Android APK',
+    'zh-TW': 'APK 直接下載',
+  },
+  harmonyOSPending: {
+    'zh-CN': '鸿蒙版（即将发布）',
+    'en-US': 'HarmonyOS (coming soon)',
+    'zh-TW': '鴻蒙版（即將發布）',
+  },
   googlePlay: { 'zh-CN': 'Google Play', 'en-US': 'Google Play', 'zh-TW': 'Google Play' },
   android: {
     'zh-CN': '直接下载',

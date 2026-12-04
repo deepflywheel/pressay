@@ -71,6 +71,7 @@ export type {
 } from './common/endpoint.js';
 
 export { contractFieldInvariantIds } from './common/field-semantics.js';
+export { contractUtf16MaxLength } from './common/utf16-length.js';
 
 export {
   resolveSpokenLanguages,
