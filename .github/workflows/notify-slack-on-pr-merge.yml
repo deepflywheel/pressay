@@ -1,0 +1,48 @@
+name: Notify Slack on PR merge
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      # Read the event payload without checking out or executing PR code.
+      - name: Send merge notification
+        env:
+          DF_SLACK_PR_MERGED_WEBHOOK_URL: ${{ secrets.DF_SLACK_PR_MERGED_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DF_SLACK_PR_MERGED_WEBHOOK_URL" ]]; then
+            echo '::error::Missing Slack merge notification webhook secret.'
+            exit 1
+          fi
+
+          payload=$(jq -c '
+            def slack_text:
+              gsub("&"; "&amp;") |
+              gsub("<"; "&lt;") |
+              gsub(">"; "&gt;") |
+              gsub("[\r\n]+"; " ");
+            .repository.name as $repo |
+            .pull_request as $pr |
+            {
+              text: ("✅ <\($pr.html_url)|\($repo)#\($pr.number)> · 已合入 \($pr.base.ref) · \($pr.title | slack_text)"),
+              mrkdwn: true,
+              unfurl_links: false,
+              unfurl_media: false
+            }
+          ' "$GITHUB_EVENT_PATH")
+
+          if ! curl --fail --silent --max-time 20 --output /dev/null \
+            --header 'Content-Type: application/json' --data-binary "$payload" \
+            "$DF_SLACK_PR_MERGED_WEBHOOK_URL"; then
+            echo '::error::Slack did not accept the merge notification.'
+            exit 1
+          fi
