@@ -12,6 +12,7 @@ interface FakeVoiceRun {
   start: ReturnType<typeof vi.fn>;
   stop: ReturnType<typeof vi.fn>;
   confirm: ReturnType<typeof vi.fn>;
+  asrDiagnostics: unknown;
   result: Promise<unknown>;
   resolveResult(result: unknown): void;
   rejectResult(error: unknown): void;
@@ -152,6 +153,7 @@ vi.mock('../services/voice-flow', () => {
     start = vi.fn(async () => undefined);
     stop = vi.fn(async () => undefined);
     confirm = vi.fn(async () => undefined);
+    asrDiagnostics: unknown = null;
     emitSnapshot: (snapshot: VoiceRunSnapshot) => void;
     constructor(options: { onSnapshot: (snapshot: VoiceRunSnapshot) => void }) {
       this.emitSnapshot = options.onSnapshot;
@@ -1223,6 +1225,58 @@ describe('口述原文随结果元数据交给键盘', () => {
 
     expect(metadataOf('kb-transcript-2')).toBeDefined();
     expect(metadataOf('kb-transcript-2')).not.toHaveProperty('transcript');
+    act(() => renderer.unmount());
+  });
+
+  it('ASR 诊断随成功、无语音与失败的结果一并交给键盘，供其 run 终态事件上报', async () => {
+    probes.runtime.readStore.mockResolvedValue(signedInStore());
+    const renderer = await mount();
+    const asrDiagnostics = {
+      realtimeAsrResult: 'timeout',
+      realtimeAsrFailureStep: 'grant',
+      fileAsrWaitMs: 1200,
+      fileAsrResult: 'succeeded',
+      fileAsrFailureStep: null,
+    };
+    const succeeded = await startKeyboardRun('kb-asr-1');
+    succeeded.asrDiagnostics = asrDiagnostics;
+    await act(async () => {
+      succeeded.resolveResult({
+        outcome: 'succeeded',
+        runId: 'run-asr-1',
+        refinedText: '文件全文。',
+        sentences: [{ rawText: '文件全文' }],
+        durationMs: 900,
+        detectedLanguage: 'zh',
+        wordCount: 4,
+      });
+    });
+    await flush();
+    await flush();
+
+    expect(metadataOf('kb-asr-1')).toMatchObject({ asrDiagnostics });
+
+    const empty = await startKeyboardRun('kb-asr-2');
+    empty.asrDiagnostics = { realtimeAsrResult: 'empty', realtimeAsrFailureStep: null };
+    await act(async () => {
+      empty.resolveResult({ outcome: 'no-speech', runId: 'run-asr-2', durationMs: 900 });
+    });
+    await flush();
+
+    expect(metadataOf('kb-asr-2')).toEqual({
+      asrDiagnostics: { realtimeAsrResult: 'empty', realtimeAsrFailureStep: null },
+    });
+
+    const failed = await startKeyboardRun('kb-asr-3');
+    failed.asrDiagnostics = { realtimeAsrResult: 'error', realtimeAsrFailureStep: 'connect' };
+    await act(async () => {
+      failed.rejectResult(new Error('offline'));
+    });
+    await flush();
+
+    expect(metadataOf('kb-asr-3')).toMatchObject({
+      asrDiagnostics: { realtimeAsrResult: 'error', realtimeAsrFailureStep: 'connect' },
+    });
     act(() => renderer.unmount());
   });
 

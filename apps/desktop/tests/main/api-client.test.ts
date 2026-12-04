@@ -418,6 +418,76 @@ describe('网络 deadline 与响应契约', () => {
   });
 });
 
+describe('语音票据对冲重发', () => {
+  function hangingTransport(answers: Array<Response | null>) {
+    const transportFetch = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          const signal = init.signal!;
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+          const answer = answers.shift();
+          if (answer) resolve(answer);
+        }),
+    );
+    const timeoutSignal = vi.fn((milliseconds: number) => {
+      const controller = new AbortController();
+      setTimeout(
+        () => controller.abort(new DOMException(`deadline:${milliseconds}`, 'TimeoutError')),
+        milliseconds,
+      );
+      return controller.signal;
+    });
+    return { transportFetch, timeoutSignal };
+  }
+  const requestIdOf = (call: unknown[]) =>
+    (JSON.parse(String((call[1] as RequestInit).body)) as { requestId: string }).requestId;
+
+  afterEach(() => vi.useRealTimers());
+
+  it('首个请求 2.5 秒无应答即以同一 requestId 重发，先到的应答胜出并中止另一条', async () => {
+    vi.useFakeTimers();
+    const rejection = Response.json(
+      { code: 'upstream_unavailable', message: 'busy' },
+      { status: 503 },
+    );
+    const { transportFetch, timeoutSignal } = hangingTransport([null, rejection]);
+    const client = createApiClient({ fetch: transportFetch, timeoutSignal });
+    const pending = client.createVoiceRun('token', 'request-1');
+
+    await vi.advanceTimersByTimeAsync(2_499);
+    expect(transportFetch).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+
+    await expect(pending).resolves.toMatchObject({ ok: false, status: 503 });
+    expect(transportFetch).toHaveBeenCalledTimes(2);
+    expect(transportFetch.mock.calls.map(requestIdOf)).toEqual(['request-1', 'request-1']);
+    expect(timeoutSignal.mock.calls.map(([ms]) => ms)).toEqual([10_000, 7_500]);
+    expect((transportFetch.mock.calls[0]?.[1] as RequestInit).signal?.aborted).toBe(true);
+  });
+
+  it('所有重发都无应答时在共享的 10 秒预算内以超时收敛', async () => {
+    vi.useFakeTimers();
+    const { transportFetch, timeoutSignal } = hangingTransport([]);
+    const client = createApiClient({ fetch: transportFetch, timeoutSignal });
+    let settled = false;
+    const pending = client.createVoiceRun('token', 'request-1').finally(() => {
+      settled = true;
+    });
+
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      status: 0,
+      action: 'network',
+      transportFailure: 'timeout',
+    });
+    expect(transportFetch).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('服务端之前一层的裸错误', () => {
   it.each([
     ['空体', ''],

@@ -40,6 +40,8 @@ import {
   commandContract,
   dictionaryCandidatesContract,
   SPEECH_FLOW_TICKET_TIMEOUT_MS,
+  hedgeTicketRequest,
+  type TicketAttemptVerdict,
   API_ERROR_CODES,
   API_ERROR_STATUS,
   DF_CLIENT_HEADER,
@@ -177,6 +179,11 @@ function unreachable(error: unknown, signal: AbortSignal): ApiFailure {
     action: 'network',
     ...(transportFailure ? { transportFailure } : {}),
   };
+}
+
+/** Only a request that never got an answer may be outrun by a resend; any server answer settles the ticket. */
+function ticketAttemptVerdict(result: ApiResult<unknown>): TicketAttemptVerdict {
+  return !result.ok && result.status === 0 && result.action === 'network' ? 'transport' : 'settle';
 }
 
 /** The server returned data that is incomprehensible in this version: the mismatch in both contracts indicates a defect rather than a failure. */
@@ -527,20 +534,27 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
       continuationTicket?: string,
       segmentedSpeech = false,
     ) {
-      return request<CreateSpeechRunResponse>(createSpeechRunContract, {
-        token,
-        body: {
-          requestId,
-          ...(warmHolder ? { warmHolder } : {}),
-          ...(continuationTicket ? { continuationTicket } : {}),
-          ...(avoidProviderId ? { avoidProviderId } : {}),
-          // Declared fully supported vendors (including handshake authentication); only server-side candidates can be narrowed down.
-          supportedProviderIds: SPEECH_PROVIDER_SCHEMA.options,
-        },
-        timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS,
-        traceContext,
-        segmentedSpeech,
-      });
+      // One stuck request must not cost the run its realtime path: resend the same body (same requestId, so the
+      // server joins or replays the one issuance) when nothing has answered yet, and take the first answer.
+      return hedgeTicketRequest(
+        (_attempt, timeoutMs, signal) =>
+          request<CreateSpeechRunResponse>(createSpeechRunContract, {
+            token,
+            body: {
+              requestId,
+              ...(warmHolder ? { warmHolder } : {}),
+              ...(continuationTicket ? { continuationTicket } : {}),
+              ...(avoidProviderId ? { avoidProviderId } : {}),
+              // Declared fully supported vendors (including handshake authentication); only server-side candidates can be narrowed down.
+              supportedProviderIds: SPEECH_PROVIDER_SCHEMA.options,
+            },
+            timeoutMs,
+            signal,
+            traceContext,
+            segmentedSpeech,
+          }),
+        { classify: ticketAttemptVerdict, timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS },
+      );
     },
 
     /** provider Catalog: Rereads every time it is opened; retains only "Auto" if failed. */

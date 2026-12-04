@@ -2098,6 +2098,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     let serverRunId: String?
     let dictationObservation: String?
     let productMode: String?
+    /// ASR diagnostics the host app attached to this run's result metadata (absent for keyboard-only terminals).
+    let asrDiagnostics: [String: Any]?
   }
 
   private func runTerminalTarget(observedRunId: String? = nil, dictationObservation: String? = nil) -> RunTerminalTarget? {
@@ -2113,7 +2115,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       mode: observedRunId != nil ? "dictation" : (voiceMode == .command ? "command" : "dictation"),
       serverRunId: (PressayRunStore.read(.phase, requestId: runId)?["serverRunId"] as? String) ?? serverRunIds[runId],
       dictationObservation: dictationObservation,
-      productMode: observedRunId == nil && translationRun ? "translation" : nil
+      productMode: observedRunId == nil && translationRun ? "translation" : nil,
+      asrDiagnostics: observedRunId == nil ? runMetadata[runId]?["asrDiagnostics"] as? [String: Any] : nil
     )
   }
 
@@ -2127,7 +2130,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       reason: reason,
       serverRunId: target.serverRunId,
       dictationObservation: target.dictationObservation,
-      productMode: target.productMode
+      productMode: target.productMode,
+      asrDiagnostics: target.asrDiagnostics
     )
     guard let apiBaseURL = Self.apiBaseURL, let url = URL(string: "\(apiBaseURL)/api/v1/events"),
           let payload = try? JSONSerialization.data(withJSONObject: body) else { return }

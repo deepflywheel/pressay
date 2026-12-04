@@ -1,3 +1,4 @@
+import { CLIENT_ASR_DIAGNOSTICS_SCHEMA } from '@pressay/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   expectSourceToContain,
@@ -7,6 +8,21 @@ import {
   keyboardSources,
   surfaceSources,
 } from '../support/mobile-source';
+
+describe('iOS 键盘 run 终态事件携带宿主 App 的 ASR 诊断', () => {
+  it('诊断随结果元数据交给键盘，终态事件只复制契约信封里的诊断字段', () => {
+    const keyboard = keyboardSources();
+    const payloads = read('ios/Shared/PressayWirePayloads.swift');
+
+    expect(keyboard).toContain('runMetadata[runId]?["asrDiagnostics"] as? [String: Any]');
+    expect(keyboard).toContain('asrDiagnostics: target.asrDiagnostics');
+    for (const field of Object.keys(CLIENT_ASR_DIAGNOSTICS_SCHEMA.shape))
+      expect(payloads).toContain(`"${field}",`);
+    expect(payloads.match(/^ {4}"\w+",$/gmu)).toHaveLength(
+      Object.keys(CLIENT_ASR_DIAGNOSTICS_SCHEMA.shape).length,
+    );
+  });
+});
 
 describe('移动端语音键与宿主编辑', () => {
   it('滑动切换不改写语音门槛', () => {
@@ -209,7 +225,9 @@ describe('移动端语音键与宿主编辑', () => {
     expect(voiceClient).toContain('capturedAudioBytes == sentAudioBytes');
     expect(voiceClient).toContain('drainAudio(includeTail = true)');
     expect(voiceClient).toContain('PRE_READY_AUDIO_MAX_MS = 20 * 1_000L');
-    expect(voiceClient).toContain('TICKET_TIMEOUT_MS = 10 * 1_000L');
+    // The ticket budget is the generated shared one (10 s, hedged); no private copy in the IME.
+    expect(voiceClient).toContain('.callTimeout(PressaySpeechTicket.TIMEOUT_MS');
+    expect(voiceClient).not.toContain('TICKET_TIMEOUT_MS = 10 * 1_000L');
     expect(keyboard).not.toContain('setLocalComposerContext');
     // The keyboard has been folded but the confirmed oral statements have not been terminated; the input method will stop and organize the data instead of being discarded.
     const hide =

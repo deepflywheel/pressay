@@ -1318,6 +1318,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
           ? (response?.quota ?? null)
           : null,
       );
+      let voiceRun: VoiceRun | null = null;
       try {
         // The host is the host app itself (such as using the Pressay keyboard in the feedback input field): The keyboard can only appear in the foreground App.
         // So the host app is in the foreground without any jumps (unknown), also by itself. At this time, there is no page switching, and the current interface and input focus are retained as they were.
@@ -1357,6 +1358,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
           WIRE_CONTEXT_SCHEMA.safeParse(event.context).data,
           event.requestId,
         );
+        voiceRun = run;
         activeKeyboardRun.current = { requestId: event.requestId, run, commandAbort };
         void mobileRuntime.updateKeyboardVoiceRequest(event.requestId, 'preparing');
         await run.prepare();
@@ -1371,9 +1373,15 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         if (pendingKeyboardStops.current.delete(event.requestId)) await run.stop();
         const result = await run.result;
         if (commandAbort?.signal.aborted) return;
+        // Frozen when the run settled; travels with the result so the keyboard's run-terminal event carries it.
+        const asrDiagnostics = run.asrDiagnostics;
         if (result.outcome === 'no-speech') {
           await mobileRuntime.updateKeyboardVoiceRequest(event.requestId, 'idle');
-          await mobileRuntime.completeKeyboardVoiceRequest(event.requestId, '', null);
+          if (asrDiagnostics)
+            await mobileRuntime.completeKeyboardVoiceRequest(event.requestId, '', null, {
+              asrDiagnostics,
+            });
+          else await mobileRuntime.completeKeyboardVoiceRequest(event.requestId, '', null);
           setKeyboardVoiceSession((current) =>
             current?.requestId === event.requestId ? null : current,
           );
@@ -1423,6 +1431,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
               ...(translatedTo && result.rawRecovery ? { quality: 'raw_recovery' as const } : {}),
               // The spoken text is transferred to the keyboard and written into the history line along with the result metadata; the command "run" stores the original recognition of the spoken command, not the model result.
               ...(result.transcript ? { transcript: result.transcript } : {}),
+              ...(asrDiagnostics ? { asrDiagnostics } : {}),
             }),
           startPostDelivery: () => {
             // Start before/post `/me` enhancement after submission; even if the network is slow, keyboard input will not block the result reading.
@@ -1502,12 +1511,18 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         // The keyboard cancels the empty final state, and any responses received after the HTTP abort will not be delivered or will result in an error.
         if (commandAbort?.signal.aborted) return;
         if (error instanceof VoiceRunCancelledError) {
+          const asrDiagnostics = voiceRun?.asrDiagnostics;
           await settleCancelledKeyboardRequest({
             requestId: event.requestId,
             updatePhase: (requestId, phase) =>
               mobileRuntime.updateKeyboardVoiceRequest(requestId, phase),
+            // A system abort keeps the result: its run_cancelled event carries the diagnostics.
             complete: (requestId, text, terminalError) =>
-              mobileRuntime.completeKeyboardVoiceRequest(requestId, text, terminalError),
+              asrDiagnostics
+                ? mobileRuntime.completeKeyboardVoiceRequest(requestId, text, terminalError, {
+                    asrDiagnostics,
+                  })
+                : mobileRuntime.completeKeyboardVoiceRequest(requestId, text, terminalError),
           });
           setKeyboardVoiceSession((current) =>
             current?.requestId === event.requestId ? null : current,
@@ -1530,7 +1545,9 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         // The final state of the keyboard is required to determine whether the local text has been recorded; the final destination is reported by the keyboard.
         await mobileRuntime.updateKeyboardVoiceRequest(event.requestId, 'failed');
         const action = clientActionOf(error);
+        const asrDiagnostics = voiceRun?.asrDiagnostics;
         await mobileRuntime.completeKeyboardVoiceRequest(event.requestId, '', message, {
+          ...(asrDiagnostics ? { asrDiagnostics } : {}),
           ...(error instanceof AudioEncodingError
             ? { failureReason: 'audio_encoding_failed' as const }
             : {}),

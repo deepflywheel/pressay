@@ -102,4 +102,44 @@ class PressaySpeechFallbackTest {
     assertEquals(2_500L, PressaySpeechFallbackPolicy.grantRequestTimeoutMs(53_500, 56_000))
     assertEquals(1L, PressaySpeechFallbackPolicy.grantRequestTimeoutMs(60_000, 56_000))
   }
+
+  // pressay-rf-2026-11-02: Stop before the ticket keeps the short utterance waiting for the connection; file eligibility and cost are only known with the ticket.
+  @Test fun 票据尚未返回就按停保留短句等待建连() {
+    assertEquals(PressayFileRecoveryRoute.AtStop.WAIT_FOR_REALTIME, PressayFileRecoveryRoute.atStop(fileRecoveryRequired = false))
+  }
+
+  // Once the hedged ticket request has definitively failed (all attempts done, or a retryable rejection), stop goes to the file at once.
+  @Test fun 票据确定失败后按停立即恢复文件() {
+    val withdrawn = PressayFileRecoveryRoute.realtimeWithdrawsForFile(
+      allowFile = true,
+      canRecoverFile = true,
+      winnerDecided = false,
+      microphoneBusy = false,
+      terminated = false
+    )
+    assertTrue(withdrawn)
+    assertEquals(PressayFileRecoveryRoute.AtStop.RECOVER_FILE_NOW, PressayFileRecoveryRoute.atStop(fileRecoveryRequired = withdrawn))
+    // A non-retryable rejection (allowFile = false), no eligibility, a decided winner or a busy mic never hand over.
+    for (blocked in listOf(
+      PressayFileRecoveryRoute.realtimeWithdrawsForFile(false, true, false, false, false),
+      PressayFileRecoveryRoute.realtimeWithdrawsForFile(true, false, false, false, false),
+      PressayFileRecoveryRoute.realtimeWithdrawsForFile(true, true, true, false, false),
+      PressayFileRecoveryRoute.realtimeWithdrawsForFile(true, true, false, true, false),
+      PressayFileRecoveryRoute.realtimeWithdrawsForFile(true, true, false, false, true)
+    )) {
+      assertFalse(blocked)
+    }
+  }
+
+  // The hedge settles a definitive "no ticket" as soon as its attempts are done, not after the fallback delay.
+  @Test fun 对冲票据全部失败时立即知晓() {
+    val startedAt = System.nanoTime()
+    var attempts = 0
+    try {
+      PressayTicketHedge.run<Unit>(send = { attempts++; throw java.io.IOException("unreachable") }, launch = { it.run() })
+      fail("expected the transport failure")
+    } catch (_: java.io.IOException) {}
+    assertEquals(PressaySpeechTicket.MAX_ATTEMPTS.toInt(), attempts)
+    assertTrue(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt) < PressaySpeechFallback.BASE_DELAY_MS)
+  }
 }

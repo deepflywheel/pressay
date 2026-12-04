@@ -28,6 +28,21 @@ import { RecordingStore } from '../pressay/RecordingStore';
 import { LocalRecorder } from '../pressay/LocalRecorder';
 import { transcribeRecordingFile } from '../pressay/FileTranscription';
 import hilog from '@ohos.hilog';
+import type { rcp } from '@kit.RemoteCommunicationKit';
+import {
+  AsrDiagnostics,
+  grantFailureResult,
+  hedgeTicketRequest,
+  speechFallbackDelayMs,
+} from './VoiceRunPolicy';
+import type {
+  ClientAsrDiagnostics,
+  FileAsrResult,
+  GrantOutcome,
+  Hedge,
+  HedgeAttempt,
+  RealtimeAsrResult,
+} from './VoiceRunPolicy';
 import {
   createProviderAdapter,
   ProviderAdapter,
@@ -101,21 +116,35 @@ export interface VoiceSessionCallbacks {
   onFallback?(quota: boolean): void;
 }
 
-/** A ticket refusal with the server's machine-readable code. */
-class TicketError extends Error {
-  constructor(
-    message: string,
-    readonly code: string,
-  ) {
-    super(message);
-  }
-}
-
 interface Ticket {
   runId: string;
   channelPath: string;
   ticket: string;
   grant: { provider: string; model: string; credentialSecret: string; websocketUrl: string };
+}
+
+/** One hedged ticket attempt's outcome (only `transport` lets the other attempts carry on). */
+type TicketAttemptResult =
+  | { kind: 'ok'; ticket: Ticket }
+  | { kind: 'http'; status: number; code: string; message: string }
+  | { kind: 'invalid'; message: string }
+  | { kind: 'transport'; timeout: boolean; message: string }
+  | { kind: 'cancelled' };
+
+/** @ohos.net.http BusinessError code for an operation timeout (curl CURLE_OPERATION_TIMEDOUT). */
+const HTTP_TIMEOUT_CODE = 2300028;
+
+/** A file-recovery failure tagged with its diagnostics result. */
+class FileAttemptError extends Error {
+  constructor(readonly result: FileAsrResult) {
+    super(result);
+  }
+}
+
+/** One automatic file-recovery attempt; `cancelled` once the realtime path won or the run ended. */
+interface FileAttempt {
+  cancelled: boolean;
+  session: rcp.Session | null;
 }
 
 export class ImeVoiceSession {
@@ -157,6 +186,25 @@ export class ImeVoiceSession {
   private confirmed = false;
   private auth: { ownerId: string; accessToken: string } | null = null;
 
+  /** Realtime / file ASR diagnostics for the run-terminal product events (see asrDiagnostics()). */
+  private readonly diagnostics = new AsrDiagnostics();
+  /** One ticket requestId per run, generated at confirm: every hedged attempt carries it. */
+  private ticketRequestId = '';
+  private ticketHedge: Hedge<TicketAttemptResult> | null = null;
+  /** The realtime branch was torn down (failed into file mode, or superseded by the file path). */
+  private realtimeDropped = false;
+  /** Which path produced the ASR result first; the other one is dropped. */
+  private asrWinner: 'realtime' | 'file' | null = null;
+  /** The file attempt in flight (race or file mode), null when none. */
+  private fileAttempt: FileAttempt | null = null;
+  private fileTimer: number | null = null;
+  /** The last file attempt failed: no second automatic attempt in this run. */
+  private fileFailed = false;
+  /** A racing file attempt finished with an empty transcript while realtime was still live. */
+  private fileEmpty = false;
+  /** File grant requestId of this run, while its task is still open on the server. */
+  private openFileRequestId: string | null = null;
+
   constructor(
     private readonly store: PressayStore,
     private readonly clientHeader: string,
@@ -178,14 +226,25 @@ export class ImeVoiceSession {
     return this.recorder?.id ?? '';
   }
 
-  /** Seal the local recording once; later calls do nothing. */
+  /**
+   * Seal the local recording once. A fallback race seals it early, so a later outcome (no speech, cancelled) is
+   * written onto the sealed manifest instead of being lost.
+   */
   private sealRecording(complete: boolean, extra: Record<string, unknown> = {}): void {
     const recorder = this.recorder;
     if (!recorder) return;
+    if (this.recorderSealed) {
+      if (Object.keys(extra).length > 0 && this.auth && this.recording)
+        this.recording.store.update(this.auth.ownerId, this.recording.id, extra);
+      return;
+    }
     this.recorderSealed = true;
+    this.recorderSealedComplete = complete;
     recorder.finish(complete, extra);
   }
   private recorderSealed = false;
+  /** Sealed as complete (the user had stopped): file recovery may still use it. */
+  private recorderSealedComplete = false;
 
   get running(): boolean {
     return !this.terminated && (this.capturer !== null || this.pressaySocket !== null);
@@ -272,28 +331,49 @@ export class ImeVoiceSession {
     this.callbacks.onPhase('listening');
     // The 20 s pre-buffer budget counts from the press (Android connectionDeadlineAt).
     this.schedule(
-      () => this.fail('连接超时，请重试'),
+      () => this.fail('连接超时，请重试', 'timeout'),
       Math.max(1000, CONNECT_TIMEOUT_MS - (Date.now() - this.startedAt)),
       'connect',
     );
     this.schedule(() => this.stop(), Math.max(0, MAX_DURATION_MS - (Date.now() - this.startedAt)));
-    try {
-      const ticket = await this.requestTicket(auth.accessToken);
-      if (this.terminated) return;
-      // Re-check before going out: if the account changed during the round trip, drop this ticket.
-      const latest = this.store.authSnapshot();
-      if (latest.ownerId !== auth.ownerId || latest.accessToken !== auth.accessToken)
-        return this.fail('账户已变化，请重试');
-      this.openConnections(ticket);
-    } catch (error) {
-      if (error instanceof TicketError) this.failureCode = error.code;
+    // One requestId for the whole run: hedged attempts must carry the same one so the server never issues a
+    // second credential.
+    this.ticketRequestId = util.generateRandomUUID(false);
+    this.diagnostics.reportRealtime('grant');
+    const outcome = await this.requestTicket(auth.accessToken);
+    // Ended, or the file path already won while the ticket was outstanding (recorded as a grant timeout).
+    if (this.terminated || this.realtimeDropped) return;
+    if (outcome.kind !== 'ok') {
+      // The grant failure is recorded the moment it is known, with its real cause.
+      this.diagnostics.reportRealtime(
+        'grant',
+        grantFailureResult(grantOutcomeOf(outcome)) ?? 'error',
+      );
+      if (outcome.kind === 'http') this.failureCode = outcome.code;
       // Out of free quota: the run goes on from the local recording (the server allows file recovery for a
       // quota-backup client), announced as the slower backup with an upgrade offer.
       if (this.failureCode === 'quota_exhausted') this.quotaBackup = true;
-      this.fail(
-        error instanceof Error && error.message ? error.message : '无法连接 Pressay，请稍后重试',
-      );
+      // The client now knows there will be no ticket: an already-stopped run goes to the file right away
+      // (fail → enterFileMode → recoverFromFile).
+      this.fail(outcome.kind === 'cancelled' ? '无法连接 Pressay，请稍后重试' : outcome.message);
+      return;
     }
+    // Re-check before going out: if the account changed during the round trip, drop this ticket.
+    const latest = this.store.authSnapshot();
+    if (latest.ownerId !== auth.ownerId || latest.accessToken !== auth.accessToken) {
+      this.diagnostics.reportRealtime('prepare', 'cancelled');
+      return this.fail('账户已变化，请重试');
+    }
+    this.diagnostics.reportRealtime('prepare');
+    this.openConnections(outcome.ticket);
+  }
+
+  /**
+   * Realtime / file ASR diagnostics of this run (the seven optional run-envelope fields of
+   * events.contract.ts). Frozen at the run's end: attach the result to every run-terminal product event.
+   */
+  asrDiagnostics(): ClientAsrDiagnostics {
+    return this.diagnostics.freeze();
   }
 
   /** Text formed so far (refined draft plus the not-yet-refined tail), for an explicit abort (Android). */
@@ -325,18 +405,29 @@ export class ImeVoiceSession {
     this.stopped = true;
     this.stoppedAt = Date.now();
     await this.closeMicrophone();
+    if (this.terminated) return;
     this.callbacks.onPhase('refining');
     if (this.fileMode) {
       void this.recoverFromFile();
       return;
     }
-    this.schedule(() => this.fail('整理超时，请重试'), TERMINAL_TIMEOUT_MS);
+    this.schedule(() => this.fail('整理超时，请重试', 'timeout'), TERMINAL_TIMEOUT_MS, 'terminal');
     if (this.active) this.finishProvider();
+    // Fallback race (all clients' armFallbackTimer): counted from stop, whether the ticket has arrived or not
+    // (a stop before the ticket keeps the utterance and waits for the connection). When it fires, the file
+    // transcription starts racing the realtime path, which is not torn down; the first ASR result wins.
+    if (this.canRecoverFile())
+      this.schedule(
+        () => this.startFileRace(),
+        speechFallbackDelayMs(this.stoppedAt - this.startedAt),
+        'fallback',
+      );
   }
 
   cancel(): void {
     if (this.terminated) return;
     if (this.pressayReady) this.pressaySocket?.send(JSON.stringify({ type: 'cancel' }));
+    // Pending realtime step, provider finish, and file attempt all end as `cancelled` (freeze in close()).
     this.sealRecording(this.stopped, { cancelled: true });
     this.close();
     this.callbacks.onPhase('idle');
@@ -398,7 +489,7 @@ export class ImeVoiceSession {
     // Buffer audio until the connections are ready (up to 20 seconds), then drain in order so the start is
     // never lost. Past that, fail rather than silently drop speech (Android).
     if (this.preReadyBytes + bytes.length > PRE_READY_MAX_BYTES) {
-      if (this.confirmed) this.fail('连接超时，请重试');
+      if (this.confirmed) this.fail('连接超时，请重试', 'timeout');
       else this.cancel();
       return;
     }
@@ -458,13 +549,54 @@ export class ImeVoiceSession {
 
   // MARK: Ticket and connections
 
-  private requestTicket(accessToken: string): Promise<Ticket> {
-    const request = http.createHttp();
-    const body = {
-      requestId: util.generateRandomUUID(false),
+  /**
+   * POST /api/v1/speech/runs, hedged (contracts `hedgeTicketRequest`, SPEECH_TICKET budget): the same requestId on
+   * every attempt, each on its own http instance (a new connection) with the remaining budget as its
+   * connect/read timeout; the first HTTP answer wins and the other requests are destroyed.
+   */
+  private async requestTicket(accessToken: string): Promise<TicketAttemptResult> {
+    const body = JSON.stringify({
+      requestId: this.ticketRequestId,
       supportedProviderIds: SUPPORTED_PROVIDER_IDS,
+    });
+    const hedge = hedgeTicketRequest<TicketAttemptResult>(
+      (_attempt, timeoutMs) => this.sendTicketAttempt(accessToken, body, timeoutMs),
+      {
+        classify: (result) =>
+          result.kind === 'transport' || result.kind === 'cancelled' ? 'transport' : 'settle',
+        timedOut: () => ({
+          kind: 'transport',
+          timeout: true,
+          message: '无法连接 Pressay（timeout）',
+        }),
+        cancelled: () => ({ kind: 'cancelled' }),
+      },
+    );
+    this.ticketHedge = hedge;
+    try {
+      return await hedge.promise;
+    } finally {
+      if (this.ticketHedge === hedge) this.ticketHedge = null;
+    }
+  }
+
+  private sendTicketAttempt(
+    accessToken: string,
+    body: string,
+    timeoutMs: number,
+  ): HedgeAttempt<TicketAttemptResult> {
+    const request = http.createHttp();
+    let destroyed = false;
+    const destroy = (): void => {
+      if (destroyed) return;
+      destroyed = true;
+      try {
+        request.destroy();
+      } catch {
+        /* already destroyed */
+      }
     };
-    return request
+    const promise = request
       .request(`${API_BASE_URL}/api/v1/speech/runs`, {
         method: http.RequestMethod.POST,
         header: {
@@ -473,45 +605,26 @@ export class ImeVoiceSession {
           'X-DF-Client': this.clientHeader,
           'X-DF-Client-Capabilities': 'quota-backup',
         },
-        extraData: JSON.stringify(body),
+        extraData: body,
         expectDataType: http.HttpDataType.STRING,
-        connectTimeout: 15_000,
-        readTimeout: 15_000,
+        connectTimeout: timeoutMs,
+        readTimeout: timeoutMs,
       })
       .then(
-        (response) => {
-          request.destroy();
-          if (response.responseCode === 401) throw new Error('登录已过期，请打开 Pressay 重新登录');
-          if (response.responseCode < 200 || response.responseCode >= 300)
-            throw new TicketError(
-              ticketFailureMessage(String(response.result)),
-              ticketFailureCode(String(response.result)),
-            );
-          const payload = JSON.parse(String(response.result)) as Record<string, unknown>;
-          const grant = payload.providerGrant as Record<string, unknown>;
-          const ticket: Ticket = {
-            runId: String(payload.runId),
-            channelPath: String(payload.channelPath),
-            ticket: String(payload.ticket),
-            grant: {
-              provider: String(grant.provider),
-              model: String(grant.model),
-              credentialSecret: String(grant.credentialSecret),
-              websocketUrl: String(grant.websocketUrl),
-            },
-          };
-          if (
-            !SUPPORTED_PROVIDER_IDS.includes(ticket.grant.provider) ||
-            ticket.grant.credentialSecret.length < 16
-          )
-            throw new Error('语音服务暂不可用');
-          return ticket;
+        (response): TicketAttemptResult => {
+          destroy();
+          return parseTicketResponse(response.responseCode, String(response.result));
         },
-        (error: Error) => {
-          request.destroy();
-          throw new Error(`无法连接 Pressay（${error.message || 'network'}）`);
+        (error: Error & { code?: number }): TicketAttemptResult => {
+          destroy();
+          return {
+            kind: 'transport',
+            timeout: error?.code === HTTP_TIMEOUT_CODE,
+            message: `无法连接 Pressay（${error?.message || 'network'}）`,
+          };
         },
       );
+    return { promise, cancel: destroy };
   }
 
   private openConnections(ticket: Ticket): void {
@@ -522,6 +635,7 @@ export class ImeVoiceSession {
       return this.fail('语音服务地址不可信');
     this.adapter = adapter;
     this.runId = ticket.runId;
+    this.diagnostics.reportRealtime('connect');
     this.openPressaySocket(ticket);
     this.openProviderSocket(ticket, adapter);
   }
@@ -582,11 +696,15 @@ export class ImeVoiceSession {
       }
     });
     socket.on('error', () => {
-      if (this.providerSocket === socket) this.fail('语音识别连接失败，请重试');
+      if (this.providerSocket !== socket) return;
+      this.diagnostics.endFinish('error');
+      this.fail('语音识别连接失败，请重试');
     });
     socket.on('close', () => {
-      if (this.providerSocket === socket && !this.providerFinalized && !this.terminated)
+      if (this.providerSocket === socket && !this.providerFinalized && !this.terminated) {
+        this.diagnostics.endFinish('closed');
         this.fail('语音识别连接中断，请重试');
+      }
     });
     socket.connect(adapter.buildUrl(input), { header: adapter.headers(input) });
   }
@@ -623,6 +741,7 @@ export class ImeVoiceSession {
         if (!refined.trim()) return this.fail('没有得到结果，请重试');
         const done = this.callbacks.onDone;
         this.sealRecording(true);
+        this.abandonFileTask();
         const result: RunResult = {
           text: refined,
           transcript: this.committedRaw + this.pendingSegment,
@@ -649,12 +768,14 @@ export class ImeVoiceSession {
         // No speech heard (same meaning as Android PressayChannelOutcomePolicy.isSilentEmpty): end quietly,
         // not a failure.
         if (reason === 'no_speech_detected') {
+          this.diagnostics.reportRealtime(this.diagnostics.realtimeStep, 'empty');
           this.sealRecording(true, { noSpeech: true });
+          this.abandonFileTask();
           this.close();
           this.callbacks.onPhase('idle');
           return;
         }
-        this.fail(voiceErrorMessage(reason));
+        this.fail(voiceErrorMessage(reason), reason === 'quota_exhausted' ? 'rejected' : 'error');
         break;
       }
       default:
@@ -688,9 +809,14 @@ export class ImeVoiceSession {
       case 'finalized':
         if (!this.finishRequested) return this.fail('语音识别提前结束，请重试');
         this.providerFinalized = true;
+        this.diagnostics.endFinish('finalized');
+        // A complete final covering the whole recording (every frame plus the tail went out before finish).
+        this.diagnostics.reportRealtime('finish', this.sentFinalLength > 0 ? 'succeeded' : 'empty');
+        this.claimRealtimeWin();
         this.sendStop();
         break;
       case 'failure':
+        this.diagnostics.endFinish('error');
         this.fail('语音识别失败，请重试');
         break;
       default:
@@ -704,6 +830,7 @@ export class ImeVoiceSession {
     if (this.active || !this.pressayReady || !this.providerReady || this.terminated) return;
     this.active = true;
     this.clearTimer('connect');
+    this.diagnostics.reportRealtime('stream');
     if (!this.sendAudio(new Uint8Array(BOUNDARY_SILENCE_BYTES))) return this.fail('音频编码失败');
     for (const chunk of this.preReady) this.appendPending(chunk);
     this.preReady = [];
@@ -715,11 +842,14 @@ export class ImeVoiceSession {
   private finishProvider(): void {
     if (this.finishRequested || this.providerFinalized || !this.active) return;
     this.finishRequested = true;
+    this.diagnostics.reportRealtime('finish');
     if (!this.drain(true)) return this.fail('发送音频失败，请重试');
     const tail = codec.finish(this.encoder!);
     if (tail === null) return this.fail('音频编码失败');
     if (tail.byteLength > 0) this.providerSocket?.send(tail);
     for (const message of this.adapter!.finishMessages()) this.providerSocket?.send(message);
+    // asrFinishWaitMs counts from the provider finish until this attempt ends.
+    this.diagnostics.beginFinish();
   }
 
   /**
@@ -734,7 +864,7 @@ export class ImeVoiceSession {
     if (!force && this.committedRaw.length < this.sentFinalLength) {
       if (!this.stopWaiting) {
         this.stopWaiting = true;
-        this.schedule(() => this.sendStop(true), FINAL_ECHO_WAIT_MS);
+        this.schedule(() => this.sendStop(true), FINAL_ECHO_WAIT_MS, 'finalEcho');
       }
       return;
     }
@@ -751,8 +881,34 @@ export class ImeVoiceSession {
 
   // MARK: Teardown
 
-  private fail(message: string): void {
+  /**
+   * The realtime branch failed (`result` is its diagnostics result at the current step). With a file attempt
+   * already racing, only realtime is dropped and the file finishes the run; otherwise the run continues from the
+   * local recording when it can, or fails.
+   */
+  private fail(message: string, result: RealtimeAsrResult = 'error'): void {
     if (this.terminated) return;
+    this.diagnostics.failRealtime(result);
+    if (result === 'timeout') this.diagnostics.endFinish('timeout');
+    // The racing file attempt already found no speech: with realtime gone too, end quietly like a no-speech run.
+    if (this.fileEmpty && this.fileAttempt === null) {
+      this.sealRecording(true, { noSpeech: true });
+      this.close();
+      this.callbacks.onPhase('idle');
+      return;
+    }
+    // A blocked build gets nothing more from the server: a racing file attempt is cancelled, not finished.
+    if (this.failureCode === 'client_unsupported') this.cancelFileAttempt();
+    if (this.fileAttempt !== null && !this.fileMode) {
+      if (!this.fileFailureMessage) this.fileFailureMessage = message;
+      this.dropRealtime();
+      // The racing file attempt is now the only path: announce the backup like file mode does.
+      if (!this.fallbackAnnounced) {
+        this.fallbackAnnounced = true;
+        this.callbacks.onFallback?.(this.quotaBackup);
+      }
+      return;
+    }
     // The realtime path broke but the local recording is intact: finish the run from the file instead
     // (Android `canRecoverFile` → `recoverFile`). A blocked build gets nothing more from the server.
     if (this.failureCode !== 'client_unsupported' && this.canRecoverFile()) {
@@ -778,6 +934,38 @@ export class ImeVoiceSession {
       : undefined;
   }
 
+  /**
+   * Tear the realtime branch down (ticket requests, sockets, realtime timers) without ending the run: the file
+   * path carries on. A provider finish still pending ends as `cancelled`. withdraw (the file path won) also tells
+   * the server to cancel the realtime run; a failed realtime path is only closed, as before.
+   */
+  private dropRealtime(withdraw = false): void {
+    if (this.realtimeDropped) return;
+    this.realtimeDropped = true;
+    this.ticketHedge?.cancel();
+    this.ticketHedge = null;
+    for (const name of ['connect', 'terminal', 'fallback', 'finalEcho']) this.clearTimer(name);
+    this.diagnostics.endFinish('cancelled');
+    this.active = false;
+    this.preReady = [];
+    this.preReadyBytes = 0;
+    this.pending = new Uint8Array(0);
+    const pressay = this.pressaySocket;
+    const provider = this.providerSocket;
+    const pressayReady = withdraw && this.pressayReady;
+    this.pressaySocket = null;
+    this.providerSocket = null;
+    if (pressayReady) {
+      try {
+        pressay?.send(JSON.stringify({ type: 'cancel' }));
+      } catch {
+        /* socket already gone */
+      }
+    }
+    pressay?.close().catch(() => undefined);
+    provider?.close().catch(() => undefined);
+  }
+
   // MARK: File recovery (Android `PressayFileRecovery`)
 
   /** Realtime failed; the run continues on the local recording. */
@@ -788,32 +976,87 @@ export class ImeVoiceSession {
     return (
       this.confirmed &&
       !this.fileMode &&
+      this.fileAttempt === null &&
+      !this.fileFailed &&
       this.auth !== null &&
       this.recorder !== null &&
-      !this.recorderSealed &&
+      // Unsealed, or sealed complete by a fallback race that realtime then won.
+      (!this.recorderSealed || this.recorderSealedComplete) &&
       this.recording !== null
     );
   }
 
+  /** The fallback timer fired: start the file transcription racing the realtime path (not torn down). */
+  private startFileRace(): void {
+    if (
+      this.terminated ||
+      this.asrWinner !== null ||
+      this.realtimeDropped ||
+      !this.canRecoverFile()
+    )
+      return;
+    hilog.info(0x5052, 'PressayIme', 'fallback race: file transcription starts');
+    void this.recoverFromFile();
+  }
+
+  /** The realtime ASR finished first: the file attempt in flight (if any) is cancelled and its result dropped. */
+  private claimRealtimeWin(): void {
+    if (this.asrWinner !== null) return;
+    this.asrWinner = 'realtime';
+    this.clearTimer('fallback');
+    this.cancelFileAttempt();
+  }
+
+  /** The file ASR finished first: realtime is withdrawn (superseded; a grant still pending counts as timeout). */
+  private claimFileWin(attempt: FileAttempt): boolean {
+    if (attempt.cancelled || this.fileAttempt !== attempt) return false;
+    if (this.asrWinner === 'realtime' && !this.realtimeDropped) return false;
+    this.asrWinner = 'file';
+    if (!this.realtimeDropped) {
+      this.diagnostics.reportRealtime(this.diagnostics.realtimeStep, 'superseded');
+      this.dropRealtime(true);
+    }
+    return true;
+  }
+
+  private cancelFileAttempt(): void {
+    const attempt = this.fileAttempt;
+    if (!attempt) return;
+    attempt.cancelled = true;
+    this.fileAttempt = null;
+    if (this.fileTimer !== null) clearTimeout(this.fileTimer);
+    this.fileTimer = null;
+    try {
+      attempt.session?.close();
+    } catch {
+      /* already closed */
+    }
+    this.diagnostics.cancelFile();
+  }
+
+  /** Realtime delivered: a file task granted to a cancelled race attempt is abandoned (best effort). */
+  private abandonFileTask(): void {
+    const requestId = this.openFileRequestId;
+    const auth = this.auth;
+    this.openFileRequestId = null;
+    if (!requestId || !auth || this.fileAttempt !== null) return;
+    void this.postJson(
+      '/api/v1/speech/files/complete',
+      { requestId, status: 'abandoned' },
+      auth.accessToken,
+    ).catch(() => undefined);
+  }
+
   /**
    * Drop the realtime connections but keep the mic and the recorder. Still listening: the user goes on talking
-   * and stop() starts the recovery; already stopped: recover now.
+   * and stop() starts the recovery; already stopped: recover now (the client knows no realtime result is coming).
    */
   private enterFileMode(message: string): void {
     hilog.warn(0x5052, 'PressayIme', 'realtime failed, continuing from the local recording');
     this.fileMode = true;
     this.fileFailureMessage = message;
     this.clearAllTimers();
-    this.active = false;
-    this.preReady = [];
-    this.preReadyBytes = 0;
-    this.pending = new Uint8Array(0);
-    const pressay = this.pressaySocket;
-    const provider = this.providerSocket;
-    this.pressaySocket = null;
-    this.providerSocket = null;
-    pressay?.close().catch(() => undefined);
-    provider?.close().catch(() => undefined);
+    this.dropRealtime();
     if (this.stopped) {
       void this.recoverFromFile();
       return;
@@ -821,19 +1064,29 @@ export class ImeVoiceSession {
     this.schedule(() => this.stop(), Math.max(0, MAX_DURATION_MS - (Date.now() - this.startedAt)));
   }
 
+  /**
+   * One automatic file attempt: the only path in file mode, or a race against realtime after the fallback delay.
+   * Its own timer bounds it; realtime timers keep running during a race.
+   */
   private async recoverFromFile(): Promise<void> {
-    this.clearAllTimers();
-    // Android announces the backup when the file attempt starts (`announceSpeechFallback`), once per run.
-    if (!this.fallbackAnnounced) {
+    if (this.terminated || this.fileAttempt !== null) return;
+    const attempt: FileAttempt = { cancelled: false, session: null };
+    this.fileAttempt = attempt;
+    // Android announces the backup when the file path takes over (`announceSpeechFallback`), once per run; a
+    // race against a still-live realtime path is silent.
+    if (this.fileMode && !this.fallbackAnnounced) {
       this.fallbackAnnounced = true;
       this.callbacks.onFallback?.(this.quotaBackup);
     }
-    this.schedule(() => this.endFileRecovery(null), FILE_RECOVERY_TIMEOUT_MS);
+    this.fileTimer = setTimeout(
+      () => this.endFileAttempt(attempt, null, 'timeout'),
+      FILE_RECOVERY_TIMEOUT_MS,
+    );
     this.sealRecording(true);
+    this.diagnostics.beginFile();
     try {
-      const result = await this.recoverRun();
-      if (this.terminated) return;
-      this.endFileRecovery(result === null ? 'no_speech' : result);
+      const result = await this.recoverRun(attempt);
+      this.endFileAttempt(attempt, result === null ? 'no_speech' : result);
     } catch (error) {
       hilog.warn(
         0x5052,
@@ -841,13 +1094,36 @@ export class ImeVoiceSession {
         'file recovery failed: %{public}s',
         String((error as Error)?.message ?? error),
       );
-      if (!this.terminated) this.endFileRecovery(null);
+      this.endFileAttempt(attempt, null, fileFailureResult(error, attempt.cancelled));
     }
   }
 
-  /** Settle the run: a result, quiet "no speech", or (null) the original failure. */
-  private endFileRecovery(outcome: RunResult | 'no_speech' | null): void {
-    if (this.terminated) return;
+  /**
+   * One file attempt ended: a result, quiet "no speech", or (null) a failure. A failure while realtime is still
+   * live only records it (realtime may still finish the run); otherwise the run fails with the original message.
+   */
+  private endFileAttempt(
+    attempt: FileAttempt,
+    outcome: RunResult | 'no_speech' | null,
+    failure: FileAsrResult = 'error',
+  ): void {
+    if (this.terminated || this.fileAttempt !== attempt) return;
+    this.fileAttempt = null;
+    if (this.fileTimer !== null) clearTimeout(this.fileTimer);
+    this.fileTimer = null;
+    if (outcome === null) {
+      attempt.cancelled = true;
+      try {
+        attempt.session?.close();
+      } catch {
+        /* already closed */
+      }
+      this.diagnostics.reportFile(this.diagnostics.currentFileStep, failure);
+      if (!this.realtimeDropped && this.asrWinner !== 'file') {
+        this.fileFailed = true;
+        return;
+      }
+    }
     const done = this.callbacks.onDone;
     this.close();
     this.callbacks.onPhase('idle');
@@ -860,21 +1136,26 @@ export class ImeVoiceSession {
   }
 
   /** Grant → upload → complete → refine as text (same steps as the main app's file-recovery.ts). */
-  private async recoverRun(): Promise<RunResult | null> {
+  private async recoverRun(attempt: FileAttempt): Promise<RunResult | null> {
     const auth = this.auth!;
     const recordings = this.recording!.store;
     const id = this.recording!.id;
     const stillCurrent = (): boolean => {
       const now = this.store.authSnapshot();
       return (
-        !this.terminated && now.ownerId === auth.ownerId && now.accessToken === auth.accessToken
+        !this.terminated &&
+        !attempt.cancelled &&
+        now.ownerId === auth.ownerId &&
+        now.accessToken === auth.accessToken
       );
     };
     const manifest = recordings.read(auth.ownerId, id);
-    if (!manifest || manifest.state !== 'sealed' || manifest.cancelled || !manifest.sampleCount)
-      throw new Error('recording_unavailable');
+    if (!manifest || manifest.state !== 'sealed' || manifest.cancelled)
+      throw new FileAttemptError('recording_invalid');
+    if (!manifest.sampleCount) throw new FileAttemptError('recording_empty');
     const requestId = manifest.attemptRequestId ?? id;
     recordings.update(auth.ownerId, id, { attemptRequestId: requestId });
+    this.diagnostics.reportFile('grant');
     const granted = await this.postJson(
       '/api/v1/speech/files/grant',
       { requestId },
@@ -882,25 +1163,46 @@ export class ImeVoiceSession {
     );
     const task = granted.task as Record<string, unknown> | undefined;
     const grant = granted.grant as Record<string, unknown> | undefined;
-    if (
-      !task ||
-      task.requestId !== requestId ||
-      task.status !== 'running' ||
-      !grant ||
-      !stillCurrent()
-    )
+    if (!stillCurrent()) throw new FileAttemptError('cancelled');
+    if (!task || task.requestId !== requestId || task.status !== 'running' || !grant)
       throw new Error('grant_unavailable');
+    this.openFileRequestId = requestId;
     const taskId = String(task.id);
     recordings.update(auth.ownerId, id, { taskId });
     const spoken = (this.config.spokenLanguages as string[] | undefined) ?? [];
     const terms = Array.isArray(granted.terms) ? (granted.terms as unknown[]) : [];
+    this.diagnostics.reportFile('request');
     const text = await transcribeRecordingFile(
       recordings.audioFile(auth.ownerId, id),
       grant,
       terms,
       spoken,
       stillCurrent,
+      (session) => {
+        attempt.session = session;
+      },
     );
+    // An empty file transcript while realtime is still live does not end the run: realtime may still hold text
+    // (the other clients wait for it too). Record it and let realtime finish; if realtime then fails, the run
+    // ends quietly as no speech (fail()).
+    if (!text.trim() && !this.realtimeDropped && this.asrWinner === null) {
+      this.fileEmpty = true;
+      // The file task itself finished (with no text): close it on the server rather than leaving it open.
+      await this.postJson(
+        '/api/v1/speech/files/complete',
+        {
+          requestId,
+          status: 'succeeded',
+          mode: manifest.mode,
+          durationMs: Math.ceil(manifest.sampleCount / 16),
+        },
+        auth.accessToken,
+      ).catch(() => undefined);
+      if (this.openFileRequestId === requestId) this.openFileRequestId = null;
+      throw new FileAttemptError('empty');
+    }
+    // First ASR result wins: from here the file path owns the run and realtime is withdrawn.
+    if (!this.claimFileWin(attempt)) throw new FileAttemptError('cancelled');
     // Durable text before Complete: a lost report never causes another upload.
     recordings.update(auth.ownerId, id, {
       ...(text.trim() ? { recoveredText: text } : {}),
@@ -908,6 +1210,7 @@ export class ImeVoiceSession {
       noSpeech: !text.trim(),
       cancelled: false,
     });
+    this.diagnostics.reportFile('complete');
     await this.postJson(
       '/api/v1/speech/files/complete',
       {
@@ -918,6 +1221,8 @@ export class ImeVoiceSession {
       },
       auth.accessToken,
     ).catch(() => undefined);
+    this.openFileRequestId = null;
+    this.diagnostics.reportFile('complete', text.trim() ? 'succeeded' : 'empty');
     if (!text.trim()) return null;
     const durationMs = Math.max(0, (this.stoppedAt || Date.now()) - this.startedAt);
     try {
@@ -1069,6 +1374,14 @@ export class ImeVoiceSession {
     this.terminated = true;
     for (const timer of this.timers) clearTimeout(timer);
     this.timers = [];
+    this.namedTimers.clear();
+    this.ticketHedge?.cancel();
+    this.ticketHedge = null;
+    // The losing (or orphaned) file attempt is dropped: its result can never reach the keyboard.
+    this.cancelFileAttempt();
+    // Terminal snapshot: what asrDiagnostics() reports on the run-terminal product events.
+    const diagnostics = this.diagnostics.freeze();
+    hilog.info(0x5052, 'PressayIme', 'asr diagnostics: %{public}s', JSON.stringify(diagnostics));
     void this.closeMicrophone();
     const pressay = this.pressaySocket;
     const provider = this.providerSocket;
@@ -1139,6 +1452,70 @@ function ticketFailureCode(body: string): string {
   } catch {
     return '';
   }
+}
+
+/** A ticket answer from the server (any HTTP status): it settles the hedge. */
+function parseTicketResponse(status: number, body: string): TicketAttemptResult {
+  if (status === 401)
+    return { kind: 'http', status, code: '', message: '登录已过期，请打开 Pressay 重新登录' };
+  if (status < 200 || status >= 300)
+    return {
+      kind: 'http',
+      status,
+      code: ticketFailureCode(body),
+      message: ticketFailureMessage(body),
+    };
+  try {
+    const payload = JSON.parse(body) as Record<string, unknown>;
+    const grant = payload.providerGrant as Record<string, unknown>;
+    const ticket: Ticket = {
+      runId: String(payload.runId),
+      channelPath: String(payload.channelPath),
+      ticket: String(payload.ticket),
+      grant: {
+        provider: String(grant.provider),
+        model: String(grant.model),
+        credentialSecret: String(grant.credentialSecret),
+        websocketUrl: String(grant.websocketUrl),
+      },
+    };
+    if (
+      !SUPPORTED_PROVIDER_IDS.includes(ticket.grant.provider) ||
+      ticket.grant.credentialSecret.length < 16
+    )
+      return { kind: 'invalid', message: '语音服务暂不可用' };
+    return { kind: 'ok', ticket };
+  } catch {
+    return { kind: 'invalid', message: '语音服务暂不可用' };
+  }
+}
+
+function grantOutcomeOf(result: TicketAttemptResult): GrantOutcome {
+  switch (result.kind) {
+    case 'ok':
+      return { kind: 'ok' };
+    case 'http':
+      return { kind: 'http', status: result.status, code: result.code };
+    case 'invalid':
+      return { kind: 'invalid' };
+    case 'cancelled':
+      return { kind: 'cancelled' };
+    default:
+      return result.timeout ? { kind: 'timeout' } : { kind: 'network' };
+  }
+}
+
+/** File-recovery failure → diagnostics result (desktop file-recovery.ts mapping). */
+function fileFailureResult(error: unknown, cancelled: boolean): FileAsrResult {
+  if (cancelled) return 'cancelled';
+  if (error instanceof FileAttemptError) return error.result;
+  const code = (error as { code?: unknown })?.code;
+  const message = String((error as Error)?.message ?? '');
+  if (code === HTTP_TIMEOUT_CODE) return 'timeout';
+  if (message === 'file_rejected' || /^http_(401|403|429)$/.test(message)) return 'rejected';
+  if (message === 'recording_unavailable') return 'cancelled';
+  if (/^http_\d+$/.test(message) || message === 'grant_unavailable') return 'unavailable';
+  return 'error';
 }
 
 function voiceErrorMessage(reason: string): string {

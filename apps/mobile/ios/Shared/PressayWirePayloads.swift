@@ -14,7 +14,8 @@ enum PressayWirePayloads {
     reason: String? = nil,
     serverRunId: String? = nil,
     dictationObservation: String? = nil,
-    productMode: String? = nil
+    productMode: String? = nil,
+    asrDiagnostics: [String: Any]? = nil
   ) -> [String: Any] {
     var body: [String: Any] = [
       "eventId": eventId,
@@ -28,8 +29,26 @@ enum PressayWirePayloads {
     if let dictationObservation { body["dictationObservation"] = dictationObservation }
     // The translation of “run the wire `mode`” remains a dictation. For product mode, additional parameters are required: events API and `productMode`.
     if let productMode { body["productMode"] = productMode }
+    // Realtime / file ASR diagnostics of a run the host app executed, validated there against the contract and
+    // handed over with the result metadata. Only the known envelope fields are copied: the wire body is strict.
+    if let asrDiagnostics {
+      for key in asrDiagnosticFields {
+        if let value = asrDiagnostics[key] { body[key] = value }
+      }
+    }
     return body
   }
+
+  /// `CLIENT_ASR_DIAGNOSTIC_FIELDS` of the events contract.
+  static let asrDiagnosticFields = [
+    "realtimeAsrResult",
+    "realtimeAsrFailureStep",
+    "asrFinishWaitMs",
+    "asrFinishResult",
+    "fileAsrWaitMs",
+    "fileAsrFailureStep",
+    "fileAsrResult",
+  ]
 
   /**
    * Code judgment: writing text, creating a window snapshot, and ending the full text;

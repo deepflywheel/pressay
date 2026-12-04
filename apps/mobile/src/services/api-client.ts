@@ -1,4 +1,4 @@
-import { SPEECH_RUN_FLOW_HEADER } from '@pressay/contracts';
+import { SPEECH_RUN_FLOW_HEADER, hedgeTicketRequest } from '@pressay/contracts';
 import {
   API_ERROR_CODES,
   API_ERROR_CODE_SCHEMA,
@@ -212,7 +212,11 @@ async function fetchWithTimeout(
   timeoutMs: number,
 ): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   const abort = () => controller.abort();
   options.signal?.addEventListener('abort', abort, { once: true });
   if (options.signal?.aborted) controller.abort();
@@ -223,7 +227,7 @@ async function fetchWithTimeout(
     return await fetch(url, { ...options, signal: controller.signal });
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new NoResponseError('网络请求超时，请检查连接后重试');
+      throw new NoResponseError('网络请求超时，请检查连接后重试', timedOut);
     }
     throw new NoResponseError(error instanceof Error ? error.message : String(error));
   } finally {
@@ -529,21 +533,42 @@ export async function createVoiceRun(
     : avoidProvider
       ? makeVoiceRunRequestId()
       : (pendingVoiceRunRequestId ??= makeVoiceRunRequestId());
-  const response = await request(createSpeechRunContract, {
-    token: accessToken,
-    segmentedSpeech,
-    body: {
-      requestId,
-      ...(prewarm ? { warmHolder: 'app' as const } : {}),
-      ...(continuationTicket ? { continuationTicket } : {}),
-      ...(avoidProvider ? { avoidProviderId: avoidProvider } : {}),
-      // The support set includes the handshake authentication capabilities required by the adapter.
-      supportedProviderIds: MOBILE_SUPPORTED_PROVIDER_IDS,
+  const body = {
+    requestId,
+    ...(prewarm ? { warmHolder: 'app' as const } : {}),
+    ...(continuationTicket ? { continuationTicket } : {}),
+    ...(avoidProvider ? { avoidProviderId: avoidProvider } : {}),
+    // The support set includes the handshake authentication capabilities required by the adapter.
+    supportedProviderIds: MOBILE_SUPPORTED_PROVIDER_IDS,
+  };
+  const requestSpeechRun = (timeoutMs: number, signal: AbortSignal) =>
+    request(createSpeechRunContract, {
+      token: accessToken,
+      segmentedSpeech,
+      body,
+      timeoutMs,
+      signal,
+    });
+  // Hedge the ticket: every attempt carries the same requestId, so the server merges concurrent duplicates (or
+  // replays the issued ticket) and never mints a second credential. Only "no answer" lets another attempt win; any
+  // HTTP answer (ApiError) or a usable ticket settles the hedge and aborts the attempts still in flight.
+  type Attempt =
+    | { readonly ok: true; readonly value: Awaited<ReturnType<typeof requestSpeechRun>> }
+    | { readonly ok: false; readonly error: unknown };
+  const outcome = await hedgeTicketRequest<Attempt>(
+    (_attempt, timeoutMs, signal) =>
+      requestSpeechRun(timeoutMs, signal).then(
+        (value): Attempt => ({ ok: true, value }),
+        (error: unknown): Attempt => ({ ok: false, error }),
+      ),
+    {
+      classify: (attempt) =>
+        attempt.ok || !(attempt.error instanceof NoResponseError) ? 'settle' : 'transport',
     },
-    timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS,
-  });
+  );
+  if (!outcome.ok) throw outcome.error;
   if (!avoidProvider) pendingVoiceRunRequestId = null;
-  return response;
+  return outcome.value;
 }
 
 /**

@@ -205,8 +205,8 @@ export const SPEECH_FLOW_START_TIMEOUT_MS = 10_000;
 /** Target duration of audio per frame on the client side. A 20ms frame balances latency and the number of packets. */
 export const SPEECH_FLOW_AUDIO_FRAME_MS = 20;
 
-/** `T_confirm` is the hard upper limit for this short-term bill. */
-export const SPEECH_FLOW_TICKET_TIMEOUT_MS = 10_000;
+/** `T_confirm` is the hard upper limit for this short-term bill, shared by every hedged attempt (`hedgeTicketRequest`). */
+export const SPEECH_FLOW_TICKET_TIMEOUT_MS = SPEECH_TICKET.timeoutMs;
 
 /** Establish a hard upper limit for dual connection after the ticket is ready; during this period, compliant audio must remain entirely in local memory. */
 export const SPEECH_FLOW_CONNECT_TIMEOUT_MS = 10_000;
@@ -261,7 +261,7 @@ export {
   SPEECH_FLOW_URGENT_COUNTDOWN_MS,
   SPEECH_FLOW_WARNING_AT_MS,
 } from '../common/run-phase.generated.js';
-import { SPEECH_FLOW_MAX_RUN_MS } from '../common/run-phase.generated.js';
+import { SPEECH_FLOW_MAX_RUN_MS, SPEECH_TICKET } from '../common/run-phase.generated.js';
 
 /**
  * The provider connection budget also needs to cover boundary audio, scheduling drift, and finalization; it does not include the user's recorded duration.

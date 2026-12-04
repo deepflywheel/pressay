@@ -19,7 +19,12 @@ import { z } from 'zod';
 
 import { RUN_PHASES, RUN_PHASE_TRANSITIONS } from './run-phase.generated.js';
 
-export { RUN_PHASES, RUN_PHASE_TRANSITIONS, SPEECH_FALLBACK } from './run-phase.generated.js';
+export {
+  RUN_PHASES,
+  RUN_PHASE_TRANSITIONS,
+  SPEECH_FALLBACK,
+  SPEECH_TICKET,
+} from './run-phase.generated.js';
 export {
   SPEECH_FLOW_RECONNECT_AFTER_STOP_BUDGET_MS,
   SPEECH_FLOW_RECONNECT_BACKOFF_MS,

@@ -1,0 +1,269 @@
+import {
+  ASR_FINISH_RESULT_SCHEMA,
+  CLIENT_ASR_DIAGNOSTICS_SCHEMA,
+  REALTIME_ASR_FAILURE_STEP_SCHEMA,
+  REALTIME_ASR_RESULT_SCHEMA,
+  SPEECH_FALLBACK as CONTRACT_SPEECH_FALLBACK,
+  SPEECH_TICKET as CONTRACT_SPEECH_TICKET,
+  speechFallbackDelayMs as contractSpeechFallbackDelayMs,
+} from '@pressay/contracts';
+import { describe, expect, it } from 'vitest';
+
+import {
+  ASR_FINISH_RESULTS,
+  AsrDiagnostics,
+  FILE_ASR_RESULTS,
+  FILE_ASR_STEPS,
+  grantFailureResult,
+  hedgeTicketRequest,
+  REALTIME_ASR_RESULTS,
+  REALTIME_ASR_STEPS,
+  SPEECH_FALLBACK,
+  SPEECH_TICKET,
+  speechFallbackDelayMs,
+  type ClientAsrDiagnostics,
+  type HedgeAttempt,
+} from '../../harmony/entry/src/main/ets/ime/VoiceRunPolicy';
+
+/**
+ * The HarmonyOS IME cannot import @pressay/contracts, so VoiceRunPolicy.ts mirrors the shared budgets, the ticket
+ * hedge, and the ASR diagnostics. These checks keep the mirror equal to the contracts.
+ */
+describe('HarmonyOS voice run policy mirrors the contracts', () => {
+  it('keeps the ticket and fallback budgets equal', () => {
+    expect(SPEECH_TICKET).toEqual(CONTRACT_SPEECH_TICKET);
+    for (const key of Object.keys(SPEECH_FALLBACK) as (keyof typeof SPEECH_FALLBACK)[])
+      expect(SPEECH_FALLBACK[key]).toBe(CONTRACT_SPEECH_FALLBACK[key]);
+    for (const durationMs of [0, 1, 29_999, 30_000, 30_001, 95_000, 600_000])
+      expect(speechFallbackDelayMs(durationMs)).toBe(contractSpeechFallbackDelayMs(durationMs));
+  });
+
+  it('keeps every diagnostics enum and field name equal', () => {
+    const shape = CLIENT_ASR_DIAGNOSTICS_SCHEMA.shape;
+    expect(REALTIME_ASR_RESULTS).toEqual(REALTIME_ASR_RESULT_SCHEMA.options);
+    expect(REALTIME_ASR_STEPS).toEqual(REALTIME_ASR_FAILURE_STEP_SCHEMA.options);
+    expect(ASR_FINISH_RESULTS).toEqual(ASR_FINISH_RESULT_SCHEMA.options);
+    expect(FILE_ASR_STEPS).toEqual(shape.fileAsrFailureStep.unwrap().unwrap().options);
+    expect(FILE_ASR_RESULTS).toEqual(shape.fileAsrResult.unwrap().unwrap().options);
+    const mirrored: Required<ClientAsrDiagnostics> = {
+      realtimeAsrResult: null,
+      realtimeAsrFailureStep: null,
+      asrFinishWaitMs: null,
+      asrFinishResult: null,
+      fileAsrWaitMs: null,
+      fileAsrFailureStep: null,
+      fileAsrResult: null,
+    };
+    expect(Object.keys(mirrored).sort()).toEqual(Object.keys(shape).sort());
+  });
+});
+
+function clock(): { now: () => number; advance: (ms: number) => void } {
+  let t = 1_000;
+  return { now: () => t, advance: (ms) => (t += ms) };
+}
+
+describe('AsrDiagnostics', () => {
+  it('records a realtime success with its finish wait and validates against the contract', () => {
+    const c = clock();
+    const d = new AsrDiagnostics(c.now);
+    d.reportRealtime('grant');
+    d.reportRealtime('prepare');
+    d.reportRealtime('connect');
+    d.reportRealtime('stream');
+    d.reportRealtime('finish');
+    d.beginFinish();
+    c.advance(420);
+    d.endFinish('finalized');
+    d.reportRealtime('finish', 'succeeded');
+    d.reportRealtime('stream', 'error');
+    const frozen = d.freeze();
+    expect(frozen).toEqual({
+      realtimeAsrResult: 'succeeded',
+      realtimeAsrFailureStep: null,
+      asrFinishWaitMs: 420,
+      asrFinishResult: 'finalized',
+    });
+    expect(CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse(frozen).success).toBe(true);
+  });
+
+  it('records a file win while the grant is pending as a grant timeout, not superseded', () => {
+    const c = clock();
+    const d = new AsrDiagnostics(c.now);
+    d.reportRealtime('grant');
+    d.beginFile();
+    d.reportFile('grant');
+    d.reportFile('request');
+    c.advance(3_000);
+    d.reportRealtime(d.realtimeStep, 'superseded');
+    d.reportFile('complete');
+    d.reportFile('complete', 'succeeded');
+    expect(d.freeze()).toEqual({
+      realtimeAsrResult: 'timeout',
+      realtimeAsrFailureStep: 'grant',
+      fileAsrWaitMs: 3_000,
+      fileAsrResult: 'succeeded',
+      fileAsrFailureStep: null,
+    });
+  });
+
+  it('records superseded at a later realtime step and cancels the pending finish', () => {
+    const c = clock();
+    const d = new AsrDiagnostics(c.now);
+    d.reportRealtime('finish');
+    d.beginFinish();
+    c.advance(50);
+    d.reportRealtime(d.realtimeStep, 'superseded');
+    d.endFinish('cancelled');
+    expect(d.freeze()).toMatchObject({
+      realtimeAsrResult: 'superseded',
+      realtimeAsrFailureStep: 'finish',
+      asrFinishResult: 'cancelled',
+      asrFinishWaitMs: 50,
+    });
+  });
+
+  it('turns everything still pending into cancelled at the terminal, and stays frozen', () => {
+    const d = new AsrDiagnostics(clock().now);
+    d.reportRealtime('stream');
+    d.beginFile();
+    d.reportFile('request');
+    const frozen = d.freeze();
+    expect(frozen).toMatchObject({
+      realtimeAsrResult: 'cancelled',
+      realtimeAsrFailureStep: 'stream',
+      fileAsrResult: 'cancelled',
+      fileAsrFailureStep: 'request',
+    });
+    d.reportRealtime('finish', 'succeeded');
+    expect(d.freeze()).toEqual(frozen);
+  });
+
+  it('stays not_attempted when realtime never started', () => {
+    expect(new AsrDiagnostics().freeze()).toEqual({
+      realtimeAsrResult: 'not_attempted',
+      realtimeAsrFailureStep: null,
+    });
+  });
+
+  it('maps grant failures like the desktop controller', () => {
+    expect(grantFailureResult({ kind: 'ok' })).toBeNull();
+    expect(grantFailureResult({ kind: 'timeout' })).toBe('timeout');
+    expect(grantFailureResult({ kind: 'cancelled' })).toBe('cancelled');
+    expect(grantFailureResult({ kind: 'network' })).toBe('error');
+    expect(grantFailureResult({ kind: 'http', status: 402, code: 'quota_exhausted' })).toBe(
+      'rejected',
+    );
+    expect(grantFailureResult({ kind: 'http', status: 401, code: '' })).toBe('rejected');
+    expect(grantFailureResult({ kind: 'http', status: 403, code: '' })).toBe('rejected');
+    expect(grantFailureResult({ kind: 'http', status: 429, code: '' })).toBe('rejected');
+    expect(grantFailureResult({ kind: 'http', status: 503, code: '' })).toBe('error');
+    expect(grantFailureResult({ kind: 'invalid' })).toBe('error');
+  });
+});
+
+type R = { kind: 'ok' | 'rejected' | 'transport' | 'timeout' | 'cancelled'; attempt?: number };
+
+/** Manual timers + controllable attempts. */
+function harness() {
+  let t = 0;
+  let nextId = 0;
+  const timers = new Map<number, { at: number; run: () => void }>();
+  const attempts: {
+    timeoutMs: number;
+    resolve: (r: R) => void;
+    cancelled: boolean;
+  }[] = [];
+  const advance = async (ms: number): Promise<void> => {
+    const end = t + ms;
+    for (;;) {
+      const due = [...timers.entries()]
+        .filter(([, timer]) => timer.at <= end)
+        .sort((a, b) => a[1].at - b[1].at)[0];
+      if (!due) break;
+      timers.delete(due[0]);
+      t = due[1].at;
+      due[1].run();
+      await Promise.resolve();
+    }
+    t = end;
+    await Promise.resolve();
+  };
+  const send = (attempt: number, timeoutMs: number): HedgeAttempt<R> => {
+    let resolve: (r: R) => void = () => undefined;
+    const promise = new Promise<R>((r) => (resolve = r));
+    const entry = { timeoutMs, resolve, cancelled: false };
+    attempts.push(entry);
+    return {
+      promise: promise.then((r) => ({ ...r, attempt })),
+      cancel: () => (entry.cancelled = true),
+    };
+  };
+  const hedge = hedgeTicketRequest<R>(send, {
+    classify: (r) => (r.kind === 'transport' ? 'transport' : 'settle'),
+    timedOut: () => ({ kind: 'timeout' }),
+    cancelled: () => ({ kind: 'cancelled' }),
+    now: () => t,
+    setTimer: (run, ms) => {
+      const id = ++nextId;
+      timers.set(id, { at: t + ms, run });
+      return id;
+    },
+    clearTimer: (id) => timers.delete(id as number),
+  });
+  return { hedge, attempts, advance };
+}
+
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+
+describe('hedgeTicketRequest (HarmonyOS mirror)', () => {
+  it('resends after the hedge delay with the remaining budget, and the first answer wins', async () => {
+    const h = harness();
+    expect(h.attempts.map((a) => a.timeoutMs)).toEqual([10_000]);
+    await h.advance(2_500);
+    expect(h.attempts.map((a) => a.timeoutMs)).toEqual([10_000, 7_500]);
+    await h.advance(2_500);
+    expect(h.attempts.map((a) => a.timeoutMs)).toEqual([10_000, 7_500, 5_000]);
+    await h.advance(4_000);
+    expect(h.attempts).toHaveLength(3);
+    h.attempts[1].resolve({ kind: 'ok' });
+    await flush();
+    await expect(h.hedge.promise).resolves.toEqual({ kind: 'ok', attempt: 1 });
+    expect(h.attempts.map((a) => a.cancelled)).toEqual([true, true, true]);
+  });
+
+  it('moves on right away after a transport failure and settles on a rejection', async () => {
+    const h = harness();
+    h.attempts[0].resolve({ kind: 'transport' });
+    await flush();
+    expect(h.attempts).toHaveLength(2);
+    h.attempts[1].resolve({ kind: 'rejected' });
+    await flush();
+    await expect(h.hedge.promise).resolves.toEqual({ kind: 'rejected', attempt: 1 });
+  });
+
+  it('returns the last transport failure when every attempt failed', async () => {
+    const h = harness();
+    for (let i = 0; i < 3; i++) {
+      h.attempts[i].resolve({ kind: 'transport' });
+      await flush();
+    }
+    expect(h.attempts).toHaveLength(3);
+    await expect(h.hedge.promise).resolves.toEqual({ kind: 'transport', attempt: 2 });
+  });
+
+  it('settles at the end of the budget when nothing answers', async () => {
+    const h = harness();
+    await h.advance(10_000);
+    await expect(h.hedge.promise).resolves.toEqual({ kind: 'timeout' });
+  });
+
+  it('cancels every attempt when the caller cancels', async () => {
+    const h = harness();
+    h.hedge.cancel();
+    await expect(h.hedge.promise).resolves.toEqual({ kind: 'cancelled' });
+    expect(h.attempts[0].cancelled).toBe(true);
+  });
+});

@@ -82,12 +82,16 @@ export class VoiceAsrDiagnostics {
     )
       return;
     this.realtimeAsrStep = step ?? this.realtimeAsrStep;
-    this.asrDiagnostics.realtimeAsrResult = result ?? null;
+    // The file path taking over while the ticket is still outstanding means the grant never arrived in time:
+    // record that as a grant timeout, not as `superseded`, or a stuck ticket request hides behind the file win.
+    const recorded =
+      result === 'superseded' && this.realtimeAsrStep === 'grant' ? 'timeout' : result;
+    this.asrDiagnostics.realtimeAsrResult = recorded ?? null;
     this.asrDiagnostics.realtimeAsrFailureStep =
-      result === 'succeeded' ||
-      result === 'empty' ||
-      result === 'not_attempted' ||
-      result === undefined
+      recorded === 'succeeded' ||
+      recorded === 'empty' ||
+      recorded === 'not_attempted' ||
+      recorded === undefined
         ? null
         : (this.realtimeAsrStep ?? null);
   }

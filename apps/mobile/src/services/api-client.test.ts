@@ -517,6 +517,83 @@ it('仅空闲预热声明 app 恢复槽，冷签发与备用换票不声明', as
   resetPendingVoiceRunRequestId();
 });
 
+describe('实时票据对冲（hedgeTicketRequest）', () => {
+  const hangUntilAborted = (_url: string, init: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    });
+  const upstream503 = () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ code: 'upstream_unavailable', message: 'test' }), {
+        status: 503,
+      }),
+    );
+  const requestIds = () =>
+    fetchMock.mock.calls.map(
+      ([, init]) => (JSON.parse(init.body as string) as { requestId: string }).requestId,
+    );
+
+  it('2.5 秒无回应即并发第二次，同一 requestId；服务端回应即收口并中止落后的尝试', async () => {
+    vi.useFakeTimers();
+    resetPendingVoiceRunRequestId();
+    fetchMock.mockImplementationOnce(hangUntilAborted).mockImplementationOnce(upstream503);
+    const result = expect(createVoiceRun('token')).rejects.toSatisfy(
+      (error: unknown) => error instanceof ApiError && error.status === 503,
+    );
+    await vi.advanceTimersByTimeAsync(2_499);
+    expect(fetchMock).toHaveBeenCalledOnce();
+
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(new Set(requestIds()).size).toBe(1);
+    expect(fetchMock.mock.calls[0]![1].signal?.aborted).toBe(true);
+    resetPendingVoiceRunRequestId();
+  });
+
+  it('无回应（断网）立即换下一次尝试；HTTP 回应（ApiError）不再重试', async () => {
+    vi.useFakeTimers();
+    resetPendingVoiceRunRequestId();
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('Network request failed'))
+      .mockImplementationOnce(upstream503);
+    const result = expect(createVoiceRun('token')).rejects.toBeInstanceOf(ApiError);
+    await vi.advanceTimersByTimeAsync(0);
+    await result;
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(new Set(requestIds()).size).toBe(1);
+
+    fetchMock.mockReset().mockImplementation(upstream503);
+    await expect(createVoiceRun('token')).rejects.toBeInstanceOf(ApiError);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    resetPendingVoiceRunRequestId();
+  });
+
+  it('三次尝试共享 10 秒预算：全部无回应时报超时，requestId 留给下一次签发复用', async () => {
+    vi.useFakeTimers();
+    resetPendingVoiceRunRequestId();
+    fetchMock.mockImplementation(hangUntilAborted);
+    const result = expect(createVoiceRun('token')).rejects.toSatisfy(
+      (error: unknown) => error instanceof NoResponseError && error.timedOut,
+    );
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    const [first] = requestIds();
+
+    expect(new Set(requestIds()).size).toBe(1);
+
+    fetchMock.mockReset().mockImplementation(upstream503);
+    await expect(createVoiceRun('token')).rejects.toBeInstanceOf(ApiError);
+    expect(requestIds()).toEqual([first]);
+    resetPendingVoiceRunRequestId();
+  });
+});
+
 it('移动端：同一张接续票据的重试（含换供应商）复用 requestId，换票后另起', async () => {
   resetPendingVoiceRunRequestId();
   fetchMock.mockResolvedValue(

@@ -363,8 +363,14 @@ export interface VoiceChannelTicket {
   readonly fileRecoveryEnabled?: boolean;
 }
 
+/**
+ * The run goes on without a realtime ticket, from the local recording only: by default the free plan's slower
+ * quota backup; `grant_failed` means the ticket request has already failed for good, so waiting the fallback delay
+ * after stop would only add dead time.
+ */
 export type VoiceQuotaBackupStart = Pick<VoiceChannelTicket, 'runId' | 'microphoneDeviceId'> & {
   readonly quotaBackup: true;
+  readonly reason?: 'grant_failed';
 };
 
 /** File is a frozen plain text document on the server side; does not carry real-time provider authorization. */
