@@ -57,3 +57,7 @@ target_link_libraries(pressay_ime PRIVATE
 target_link_options(pressay_ime PRIVATE "-Wl,--no-undefined")
 
 autolink_libraries(rnoh_app)
+
+# react-native-reanimated's CSS sources use std::stringstream without including <sstream>. Debug builds get it
+# through the Hermes debugger headers (HERMES_ENABLE_DEBUGGER); release builds do not, and fail to compile.
+target_compile_options(rnoh_reanimated PRIVATE -include sstream)
