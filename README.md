@@ -75,12 +75,12 @@ curl --fail http://127.0.0.1:10040/readyz
 Keep the server running while trying a client. Press Ctrl+C to stop the API.
 Run `pnpm run db:stop` to stop the database container and keep its data.
 
-| Component | Local development                                                                                                                                                                |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop   | `pnpm run dev:desktop` on macOS or Windows. The build needs CMake and the native toolchain. Use Xcode on macOS and Visual Studio C++ build tools with the .NET 8 SDK on Windows. |
-| Website   | `pnpm run dev:web`                                                                                                                                                               |
-| Admin     | `pnpm run dev:admin`                                                                                                                                                             |
-| Mobile    | Follow the [iOS and Android setup](apps/mobile/README.md).                                                                                                                       |
+| Component | Local development                                                                                                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop   | `pnpm run dev:desktop` on macOS or Windows. The build needs CMake and the native toolchain. Use Xcode on macOS and Visual Studio C++ build tools with the .NET 8 SDK or later on Windows. |
+| Website   | `pnpm run dev:web`                                                                                                                                                                        |
+| Admin     | `pnpm run dev:admin`                                                                                                                                                                      |
+| Mobile    | Follow the [iOS and Android setup](apps/mobile/README.md).                                                                                                                                |
 
 ### Try dictation on macOS
 

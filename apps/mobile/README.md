@@ -7,7 +7,7 @@ Keyboard Extension and Android IME deliver the result to the active app.
 
 Install the [workspace prerequisites](../../README.md#build-and-run-locally) and
 dependencies from the repository root. For iOS, use macOS with Xcode, an iOS
-Simulator runtime, CocoaPods, CMake, and Ninja. For Android, use JDK 17,
+Simulator runtime, CocoaPods, CMake, and Ninja. For Android, use JDK 17 or 21,
 Android SDK 36, Build Tools 36.0.0, and NDK 27.1.12297006. Set `JAVA_HOME` and
 `ANDROID_HOME` for your Android installation.
 
@@ -98,8 +98,10 @@ pnpm run android:mobile
 The clients connect to the development API on port `10040`. The iOS simulator
 uses `127.0.0.1`, and the Android emulator uses `10.0.2.2`. Physical iOS devices
 use the host in the Metro bundle URL. The Android command configures
-`adb reverse` for connected physical devices. Official release builds use
-`https://api.pressay.ai`.
+`adb reverse` for connected physical devices. To build in WSL for a device
+attached to Windows, see the Android guide's
+[Physical device](../docs/src/content/docs/en/android.md#physical-device)
+section. Official release builds use `https://api.pressay.ai`.
 
 ## Checks and builds
 
