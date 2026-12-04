@@ -23,6 +23,7 @@ import { uniformTypeDescriptor } from '@kit.ArkData';
 import { PressayStore } from './PressayStore';
 import { sealContext as sealContextEnvelope } from './ContextSeal';
 import { appRecorders } from './PressayRecordingStoreModule';
+import { CLIENT_KIND, CLIENT_VERSION, ClientPolicy } from './ClientPolicy';
 
 const MICROPHONE: Permissions = 'ohos.permission.MICROPHONE';
 const SAMPLE_RATE = 16_000;
@@ -54,6 +55,8 @@ export class PressayMobileRuntimeModule extends TurboModule {
     const context = ctx.uiAbilityContext;
     this.ready = PressayStore.open(context, context.filesDir).then((store) => {
       this.store = store;
+      // JS may have read the (empty) policy before the store opened.
+      this.emit('PressayClientPolicyChanged', {});
     });
     emitter.on({ eventId: BROWSER_CALLBACK_EVENT_ID }, (data) =>
       this.onBrowserCallback(String(data.data?.uri ?? '')),
@@ -67,17 +70,16 @@ export class PressayMobileRuntimeModule extends TurboModule {
 
   // MARK: Constants and version policy
   //
-  // HarmonyOS is not yet wired into client version governance (the version policy defines only five client
-  // groups; a HarmonyOS group awaits a human decision): JS uses a lazy policy session for HarmonyOS, and this
-  // module only keeps same-shaped entry points.
+  // HarmonyOS is its own client group (`pressay-harmony`). The ruling is shared with the input method through
+  // `client-policy.json` in the group directory (ClientPolicy.ts); JS drives it like Android's policy bridge.
 
   getConstants(): Record<string, string | boolean> {
     const info = bundleManager.getBundleInfoForSelfSync(
       bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION,
     );
     return {
-      clientKind: 'pressay-android-direct',
-      clientVersion: info.versionName,
+      clientKind: CLIENT_KIND,
+      clientVersion: CLIENT_VERSION,
       clientPolicyCache: '',
       // Debug HAPs are development builds (like Android developmentPlay): JS bundled into rawfile, such as the
       // input method's keyboard bundle, must still talk to the local development server, not production.
@@ -89,13 +91,26 @@ export class PressayMobileRuntimeModule extends TurboModule {
 
   writeClientPolicy(_json: string): void {}
   readClientPolicy(): string {
-    return JSON.stringify({ blocked: false, policy: null, dismissedAt: null });
+    // Synchronous for JS; before the store has opened there is nothing to read yet (ready emits a change).
+    return this.store
+      ? new ClientPolicy(this.store).cachedJson()
+      : JSON.stringify({ blocked: false, policy: null, dismissedAt: null });
   }
   dismissClientPolicy(): string {
-    return this.readClientPolicy();
+    if (!this.store) return this.readClientPolicy();
+    const json = JSON.stringify(new ClientPolicy(this.store).dismiss());
+    this.emit('PressayClientPolicyChanged', {});
+    return json;
   }
-  async checkClientPolicy(_reason: string): Promise<string | null> {
-    return null;
+  async checkClientPolicy(reason: string): Promise<string | null> {
+    await this.ready;
+    const valid = reason === 'auto' || reason === 'manual' || reason === 'rejected' ? reason : 'auto';
+    const policy = new ClientPolicy(this.store).check(valid);
+    // "rejected" has already written the block before the request goes out.
+    if (valid === 'rejected') this.emit('PressayClientPolicyChanged', {});
+    const result = await policy;
+    this.emit('PressayClientPolicyChanged', {});
+    return result ? JSON.stringify(result) : null;
   }
 
   async manageAppleSubscriptions(): Promise<void> {

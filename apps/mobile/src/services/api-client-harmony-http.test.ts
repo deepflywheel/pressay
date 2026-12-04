@@ -13,7 +13,15 @@ vi.mock('react-native', () => ({
   },
   NativeModules: {
     get PressayMobileRuntime() {
-      return { getConstants: () => ({}), httpRequest: runtime.httpRequest };
+      return {
+        getConstants: () => ({ clientKind: 'pressay-harmony', clientVersion: '1.4.0' }),
+        httpRequest: runtime.httpRequest,
+        // HarmonyOS takes part in version governance through the same native policy bridge as Android.
+        readClientPolicy: () => JSON.stringify({ blocked: false, policy: null, dismissedAt: null }),
+        checkClientPolicy: async () => null,
+        dismissClientPolicy: () =>
+          JSON.stringify({ blocked: false, policy: null, dismissedAt: null }),
+      };
     },
   },
   NativeEventEmitter: class {},
@@ -66,9 +74,9 @@ describe('HarmonyOS PATCH 走原生远场通信', () => {
     const { updatePreferences } = await import('./api-client');
     const { ApiError } = await import('./api-error');
 
-    await expect(updatePreferences('token-1', { onboardingCompleted: true })).rejects.toBeInstanceOf(
-      ApiError,
-    );
+    await expect(
+      updatePreferences('token-1', { onboardingCompleted: true }),
+    ).rejects.toBeInstanceOf(ApiError);
   });
 
   it('原生传输失败时按无响应处理', async () => {
@@ -76,9 +84,9 @@ describe('HarmonyOS PATCH 走原生远场通信', () => {
     const { updatePreferences } = await import('./api-client');
     const { NoResponseError } = await import('./api-error');
 
-    await expect(updatePreferences('token-1', { onboardingCompleted: true })).rejects.toBeInstanceOf(
-      NoResponseError,
-    );
+    await expect(
+      updatePreferences('token-1', { onboardingCompleted: true }),
+    ).rejects.toBeInstanceOf(NoResponseError);
   });
 
   it('其他平台的 PATCH 仍走 fetch', async () => {

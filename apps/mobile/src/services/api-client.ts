@@ -71,8 +71,8 @@ import { makeWebSocketUrl } from './websocket-url';
 
 /**
  * The local platform determines only once: the version header and the product event envelope are shared, so they do not each speak separately.
- * HarmonyOS has no version policy group of its own yet, so it reports itself as the Android direct APK:
- * both share one version line and the same input method form.
+ * HarmonyOS is the `android` platform for product events but its own version group (`pressay-harmony`, from the
+ * native constants), with its own version line.
  */
 const CLIENT_PLATFORM = Platform.OS === 'ios' ? 'ios' : 'android';
 
@@ -90,22 +90,6 @@ function createMobilePolicy(): Pick<
   ClientPolicySession,
   'check' | 'snapshot' | 'subscribe' | 'dismiss' | 'businessRejected'
 > {
-  // HarmonyOS does not take part in version governance yet (see above): no policy check, no update
-  // prompt, no blocking. The APK download URL is not usable on HarmonyOS.
-  if (IS_HARMONY) {
-    const idle = CLIENT_POLICY_SNAPSHOT_SCHEMA.parse({
-      blocked: false,
-      policy: null,
-      dismissedAt: null,
-    });
-    return {
-      snapshot: () => idle,
-      subscribe: () => () => undefined,
-      dismiss: () => undefined,
-      check: async () => null,
-      businessRejected: async () => null,
-    };
-  }
   const android = mobileRuntime.androidPolicyBridge;
   if (!android)
     return new ClientPolicySession(
@@ -114,7 +98,7 @@ function createMobilePolicy(): Pick<
       () => getClientPolicy(),
     );
 
-  // The Android host app and the input method have different React instances. Requests from the same native owner are merged, and atomic changes are blocked.
+  // The Android (and HarmonyOS) host app and the input method have different React instances. Requests from the same native owner are merged, and atomic changes are blocked.
   let previous: string | undefined;
   let state = CLIENT_POLICY_SNAPSHOT_SCHEMA.parse({
     blocked: false,
@@ -234,7 +218,8 @@ async function fetchWithTimeout(
   if (options.signal?.aborted) controller.abort();
   try {
     const nativeHttp = nativeHttpFor(options);
-    if (nativeHttp) return await nativeFetch(nativeHttp, url, options, timeoutMs, controller.signal);
+    if (nativeHttp)
+      return await nativeFetch(nativeHttp, url, options, timeoutMs, controller.signal);
     return await fetch(url, { ...options, signal: controller.signal });
   } catch (error) {
     if (controller.signal.aborted) {

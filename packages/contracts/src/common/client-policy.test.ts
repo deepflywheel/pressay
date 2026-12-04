@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CLIENT_KINDS,
+  CLIENT_KIND_PLATFORM,
   CLIENT_POLICY_SCHEMA,
   CLIENT_POLICY_LINE_SCHEMA,
   parseClientHeader,
@@ -43,6 +44,25 @@ describe('客户端版本契约', () => {
     }
 
     expect(parseClientHeader('pressay-android/1.0.0')?.kind).toBe('pressay-android-direct');
+    expect(parseClientHeader('pressay-harmony/1.0.0')).toEqual({
+      kind: 'pressay-harmony',
+      version: '1.0.0',
+    });
+    expect(parseClientHeader('pressay-harmonyos/1.0.0')).toBeNull();
+  });
+
+  it('HarmonyOS 渠道按 android 平台归类，更新入口为官网下载页', () => {
+    expect(CLIENT_KIND_PLATFORM['pressay-harmony']).toBe('android');
+    const body = resolveClientPolicy(
+      { kind: 'pressay-harmony', version: '1.0.0' },
+      { minimumVersion: '1.1.0', recommendedVersion: '1.2.0' },
+    );
+    expect(body).toEqual({
+      status: 'unsupported',
+      minimumVersion: '1.1.0',
+      recommendedVersion: '1.2.0',
+      downloadUrl: 'https://pressay.ai/en/download/',
+    });
   });
 
   it('[client-policy.version-lines] 两条版本线均必填，按三段整数比较，包含边界和大整数', () => {

@@ -1890,6 +1890,19 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
       `ALTER TABLE admin_audit_logs VALIDATE CONSTRAINT admin_audit_logs_action_check`,
     ],
   },
+  {
+    id: '0106_client_version_policies_harmony',
+    statements: [
+      // HarmonyOS joins version governance as its own channel; its line starts at 0.0.0 and blocks nothing until raised in Admin.
+      `ALTER TABLE client_version_policies DROP CONSTRAINT client_version_policies_kind_check`,
+      `ALTER TABLE client_version_policies ADD CONSTRAINT client_version_policies_kind_check
+      CHECK (kind IN ('pressay-macos','pressay-windows','pressay-ios','pressay-android-play','pressay-android-direct','pressay-harmony')) NOT VALID`,
+      `ALTER TABLE client_version_policies VALIDATE CONSTRAINT client_version_policies_kind_check`,
+      `INSERT INTO client_version_policies (kind, minimum_version, recommended_version)
+     VALUES ('pressay-harmony', '0.0.0', '0.0.0')
+     ON CONFLICT (kind) DO NOTHING`,
+    ],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.

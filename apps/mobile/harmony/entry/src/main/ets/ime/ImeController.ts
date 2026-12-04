@@ -8,8 +8,9 @@
  * target picker, "Help me write" (command mode), final-text delivery with clipboard fallback, top read-once
  * notices, keyboard history (`history.keyboard.jsonl`, merged by the main app), recording from the press,
  * sealed dictation context, the dictionary observation window, the onboarding coach, the account's last
- * translation language, and local safety recordings with file recovery.
- * Not yet ported: quota and version notices (Android also has no switch tutorial).
+ * translation language, local safety recordings with file recovery, quota notices (with Upgrade Pro, which
+ * opens the website's pricing page on HarmonyOS) and version notices from the shared client policy.
+ * Not ported: the switch tutorial (Android has none either).
  */
 import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
 import display from '@ohos.display';
@@ -30,6 +31,8 @@ import {
   rewriteSelection,
 } from './ImeRewriteClient';
 import { sealContext } from '../pressay/ContextSeal';
+import { CLIENT_DOWNLOAD_URL, CLIENT_HEADER, ClientPolicy, PolicyReason } from '../pressay/ClientPolicy';
+import { QuotaNotice, QuotaSnapshot, quotaNoticeAfterDelivery, requestQuotaSnapshot } from './ImeQuota';
 import { RecordingStore } from '../pressay/RecordingStore';
 import {
   DictionaryObservation,
@@ -41,9 +44,6 @@ import { countWords, ImeVoiceSession, RunMode, RunResult, VoicePhase } from './I
 import { KeyboardActions, LEVEL_EVENT, MODEL_EVENT, keyboardBridge } from './KeyboardBridge';
 import type { KeyboardRuntime } from './rnohContext';
 
-/** HarmonyOS reports itself as the Android direct-APK group for now (version-policy.md; a HarmonyOS group
- * awaits a human decision). */
-const CLIENT_KIND = 'pressay-android-direct';
 /** Total keyboard height matches Android (android.md): 320 portrait, 300 landscape; all other geometry lives in
  * the RN surface. */
 const KEYBOARD_HEIGHT_PORTRAIT_VP = 320;
@@ -156,16 +156,60 @@ const TEXT: Record<string, Record<string, string>> = {
     'zh-CN': '操作失败，已保留原文',
     'zh-TW': '操作失敗，已保留原文',
   },
+  // Quota and version notices: Android strings.xml quota_* / update_* / version_remind_later.
+  quotaLow: { 'en-US': 'Quota running low', 'zh-CN': '额度快用完了', 'zh-TW': '額度快用完了' },
+  quotaExhausted: { 'en-US': 'Quota used up', 'zh-CN': '额度用完了', 'zh-TW': '額度用完了' },
+  // `{count}` is the number of words left.
+  quotaWeekLow: {
+    'en-US': '{count} words left this week',
+    'zh-CN': '本周额度还剩 {count} 字',
+    'zh-TW': '本週額度還剩 {count} 字',
+  },
+  quotaWeekLowOne: {
+    'en-US': '{count} word left this week',
+    'zh-CN': '本周额度还剩 {count} 字',
+    'zh-TW': '本週額度還剩 {count} 字',
+  },
+  quotaLowSlow: {
+    'en-US': 'Results may take longer once you use up your quota.',
+    'zh-CN': '额度用完后，结果可能会慢一些。',
+    'zh-TW': '額度用完後，結果可能會慢一些。',
+  },
+  backupTitle: { 'en-US': 'Free quota used up', 'zh-CN': '免费额度已用完', 'zh-TW': '免費額度已用完' },
+  backupSlow: {
+    'en-US': 'Taking longer than usual…',
+    'zh-CN': '比平常花的时间更长……',
+    'zh-TW': '比平常花的時間更長……',
+  },
+  upgradePro: { 'en-US': 'Upgrade to Pro', 'zh-CN': '升级 Pro', 'zh-TW': '升級 Pro' },
+  updateRequired: { 'en-US': 'Update Pressay to continue', 'zh-CN': '请更新 Pressay', 'zh-TW': '請更新 Pressay' },
+  updateRecommended: { 'en-US': 'Update available', 'zh-CN': '有新版本可更新', 'zh-TW': '有新版本可更新' },
+  updateAction: { 'en-US': 'Update', 'zh-CN': '前往更新', 'zh-TW': '前往更新' },
+  remindLater: { 'en-US': 'Remind me later', 'zh-CN': '稍后提醒', 'zh-TW': '稍後提醒' },
 };
+
+/** Website language prefix (JS `localizedWebUrl`): the pricing page sells Pro on HarmonyOS. */
+const WEB_PREFIX: Record<string, string> = { 'en-US': '/en', 'zh-CN': '/zh-hans', 'zh-TW': '/zh-hant' };
 
 /** Hold on the capsule or "Help me write" past this to show the hint or the translation picker (Android
  * `HOLD_HINT_MS`). */
 const HOLD_HINT_MS = 700;
 
+/**
+ * A notice at the top of the keyboard. `version-*` notices stay until the policy changes (or "Remind me later");
+ * every other kind is read-once and goes after NOTICE_VISIBLE_MS. While a read-once notice shows, a version notice
+ * waits underneath and comes back after it (Android `PressayNotificationScheduler`, reduced to these two layers).
+ */
+type NoticeKind = 'message' | 'quota' | 'version-required' | 'version-recommended';
+
 interface Notice {
   id: number;
+  kind: NoticeKind;
   text: string;
   tone: 'info' | 'warning' | 'error';
+  /** Button label, with what it does; checked against the host session that showed it. */
+  action: string | null;
+  perform: (() => void) | null;
 }
 
 /** How the run's text ended up (contract history `status`). */
@@ -229,6 +273,7 @@ export class ImeController implements KeyboardActions {
   private keyboard: inputMethodEngine.KeyboardController | null = null;
   private session: ImeVoiceSession | null = null;
   private readonly clientHeader: string;
+  private readonly policy: ClientPolicy;
   private readonly recordings: RecordingStore;
 
   // Host session
@@ -296,10 +341,8 @@ export class ImeController implements KeyboardActions {
       store.root,
       String(store.authSnapshot().ownerId !== null),
     );
-    const version = bundleManager.getBundleInfoForSelfSync(
-      bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT,
-    ).versionName;
-    this.clientHeader = `${CLIENT_KIND}/${version}`;
+    this.clientHeader = CLIENT_HEADER;
+    this.policy = new ClientPolicy(store);
     this.recordings = new RecordingStore(store);
     if (rn) {
       const core = rn.getRNOHCoreContext();
@@ -323,6 +366,7 @@ export class ImeController implements KeyboardActions {
       this.keyboardVisible = true;
       void this.panel?.show();
       this.refreshCoach();
+      this.reflectVersionPolicy();
       this.publishModel();
     });
     this.ability.on('keyboardHide', () => {
@@ -330,7 +374,7 @@ export class ImeController implements KeyboardActions {
       this.stopCoachPolling();
       this.coach = null;
       this.endObservation();
-      this.session?.cancel();
+      this.detachOrCancelRun();
       this.detachRewrite(false);
       // A press never reaches its release once the panel is gone: drop the picker / hint state with it.
       this.resetPress();
@@ -391,7 +435,7 @@ export class ImeController implements KeyboardActions {
     this.selectionEnd = -1;
     this.hostGeneration += 1;
     this.keyboardVisible = true;
-    this.clearNotice();
+    this.clearAllNotices();
     try {
       const attribute = client.getEditorAttributeSync();
       this.enterKeyType = attribute.enterKeyType;
@@ -419,6 +463,8 @@ export class ImeController implements KeyboardActions {
     this.reloadKeyboardRoster();
     this.coach = null;
     this.refreshCoach();
+    // After secureInput is known: a secure field shows no version notice (Android).
+    this.reflectVersionPolicy();
     this.publishModel();
   }
 
@@ -426,12 +472,32 @@ export class ImeController implements KeyboardActions {
     this.stopCoachPolling();
     this.coach = null;
     this.endObservation();
-    this.session?.cancel();
+    this.detachOrCancelRun();
     this.detachRewrite(false);
     this.resetPress();
     this.client = null;
     this.keyboard = null;
   };
+
+  /**
+   * Keyboard gone or the field left mid-run (Android `onFinishInputView`): an unconfirmed press is dropped, but a
+   * confirmed dictation or translation is not thrown away. Listening stops now, the run finishes on its own, and
+   * the result lands in History and on the clipboard instead of a field that is no longer there (`landInHistory`).
+   * Command runs still end here: their write-back needs the selection they came from.
+   */
+  private detachedSession: ImeVoiceSession | null = null;
+
+  private detachOrCancelRun(): void {
+    const session = this.session;
+    if (!session || !session.running) return;
+    const run = this.run;
+    if (session.isConfirmed && !this.secureInput && run?.session === session && run.mode !== 'command') {
+      this.detachedSession = session;
+      void session.stop();
+      return;
+    }
+    session.cancel();
+  }
 
   // MARK: Keyboard roster (manage.md, switching.md)
 
@@ -718,8 +784,8 @@ export class ImeController implements KeyboardActions {
           : {
               id: current.id,
               text: current.text,
-              action: null,
-              dismissLabel: null,
+              action: current.action,
+              dismissLabel: current.kind === 'version-recommended' ? this.tr('remindLater') : null,
               tone: current.tone,
               icon: current.tone === 'info' ? 'none' : 'alert',
             },
@@ -734,23 +800,172 @@ export class ImeController implements KeyboardActions {
 
   // MARK: Notices (feedback.md: dismissed after 5 seconds, and only within the host session that showed it)
 
-  private showNotice(text: string, tone: 'info' | 'warning' | 'error' = 'error'): void {
+  private showNotice(
+    text: string,
+    tone: 'info' | 'warning' | 'error' = 'error',
+    kind: NoticeKind = 'message',
+    action: { label: string; perform: () => void } | null = null,
+  ): void {
     this.noticeSeq += 1;
-    this.notice = { id: this.noticeSeq, text, tone };
-    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
     const id = this.noticeSeq;
-    this.noticeTimer = setTimeout(() => {
-      if (this.notice?.id === id) this.clearNotice();
-    }, NOTICE_VISIBLE_MS);
+    const generation = this.hostGeneration;
+    const notice: Notice = {
+      id,
+      kind,
+      text,
+      tone,
+      action: action?.label ?? null,
+      // A click from an older host session (or after the panel went away) does nothing.
+      perform: action
+        ? () => {
+            if (this.keyboardVisible && generation === this.hostGeneration) action.perform();
+          }
+        : null,
+    };
+    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    this.noticeTimer = null;
+    if (kind === 'version-required' || kind === 'version-recommended') {
+      this.versionNotice = notice;
+      // A read-once notice on screen keeps its place; the version notice shows when it goes.
+      if (this.notice !== null && this.notice.kind !== 'version-required' && this.notice.kind !== 'version-recommended')
+        return this.armNoticeTimer(this.notice.id);
+      this.notice = notice;
+    } else {
+      this.notice = notice;
+      this.armNoticeTimer(id);
+    }
     this.publishModel();
   }
 
+  private armNoticeTimer(id: number): void {
+    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => {
+      if (this.notice?.id === id) this.clearNotice();
+    }, NOTICE_VISIBLE_MS);
+  }
+
+  /** Drop the read-once notice; a waiting version notice takes its place. */
   private clearNotice(): void {
     if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
     this.noticeTimer = null;
-    if (this.notice === null) return;
-    this.notice = null;
+    const next = this.versionNotice;
+    if (this.notice === next) return;
+    this.notice = next;
     this.publishModel();
+  }
+
+  /** Drop everything, the version notice included (new host session, sign-out); reflectVersionPolicy() brings
+   * a still-current version notice back. */
+  private clearAllNotices(): void {
+    this.versionNotice = null;
+    this.clearNotice();
+  }
+
+  // MARK: Version policy (Android `reflectVersionPolicy` / `showVersionNotice`)
+
+  private versionNotice: Notice | null = null;
+
+  /** Show, keep or drop the version notice to match the shared ruling. */
+  private reflectVersionPolicy(): void {
+    if (!this.keyboardVisible || this.destroyed || this.secureInput) return;
+    const desired: NoticeKind | null = this.policy.blocked()
+      ? 'version-required'
+      : this.policy.recommended()
+        ? 'version-recommended'
+        : null;
+    const previous = this.versionNotice?.kind ?? null;
+    if (previous === desired) return;
+    if (desired !== null) {
+      this.showVersionNotice(desired === 'version-required');
+    } else {
+      const visible = this.notice === this.versionNotice;
+      this.versionNotice = null;
+      if (visible) {
+        this.notice = null;
+        this.publishModel();
+      }
+    }
+  }
+
+  private showVersionNotice(blocked: boolean): void {
+    if (blocked && this.runActive()) this.abortRun();
+    this.showNotice(
+      this.tr(blocked ? 'updateRequired' : 'updateRecommended'),
+      blocked ? 'error' : 'info',
+      blocked ? 'version-required' : 'version-recommended',
+      { label: this.tr('updateAction'), perform: () => this.openWeb(CLIENT_DOWNLOAD_URL) },
+    );
+  }
+
+  /** Refresh the ruling in the background, then reflect it (Android `PressayVersionPolicy.check`). */
+  private checkVersionPolicy(reason: PolicyReason): void {
+    void this.policy.check(reason).then(() => this.reflectVersionPolicy());
+  }
+
+  // MARK: Quota (Android `showQuotaNotice` / `onSpeechFallback`)
+
+  private showQuotaNotice(notice: QuotaNotice): void {
+    const exhausted = notice.level === 'exhausted';
+    const remaining = notice.remaining;
+    const text =
+      remaining !== null
+        ? `${this.tr(remaining === 1 ? 'quotaWeekLowOne' : 'quotaWeekLow').replace(
+            '{count}',
+            new Intl.NumberFormat(this.locale()).format(remaining),
+          )}\n${this.tr('quotaLowSlow')}`
+        : this.tr(exhausted ? 'quotaExhausted' : 'quotaLow');
+    this.showNotice(text, exhausted ? 'warning' : 'info', 'quota', this.upgradeAction());
+  }
+
+  /**
+   * After a run delivered, read `/me` again and compare with the level noted at confirm
+   * (`scheduleQuotaNoticeAfterDelivery`). Shown only in the same host session, keyboard up, nothing running.
+   */
+  private scheduleQuotaNotice(ownerId: string | null, before: Promise<QuotaSnapshot | null> | null): void {
+    const token = this.store.authSnapshot().accessToken;
+    if (!ownerId || !before || !token) return;
+    const generation = this.hostGeneration;
+    void Promise.all([before, requestQuotaSnapshot(token, this.clientHeader)]).then(([previous, current]) => {
+      if (this.store.authSnapshot().ownerId !== ownerId) return;
+      let acknowledgment: Record<string, unknown> | null = null;
+      try {
+        const device = JSON.parse(this.store.readText(this.store.deviceFile) ?? '{}') as Record<string, unknown>;
+        const value = device.quotaNoticeAcknowledgment;
+        acknowledgment = value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+      } catch {
+        acknowledgment = null;
+      }
+      const notice = quotaNoticeAfterDelivery(previous, current, ownerId, acknowledgment);
+      if (
+        !notice ||
+        !this.keyboardVisible ||
+        generation !== this.hostGeneration ||
+        this.secureInput ||
+        this.session?.running ||
+        this.rewriting
+      )
+        return;
+      this.showQuotaNotice(notice);
+    });
+  }
+
+  private upgradeAction(): { label: string; perform: () => void } {
+    return { label: this.tr('upgradePro'), perform: () => this.openWeb(this.pricingUrl()) };
+  }
+
+  /** Pro is bought on the website on HarmonyOS (no store channel): the pricing page in the user's language. */
+  private pricingUrl(): string {
+    return `https://pressay.ai${WEB_PREFIX[this.locale()] ?? '/en'}/pricing/`;
+  }
+
+  private openWeb(url: string): void {
+    try {
+      this.context
+        .startAbility({ action: 'ohos.want.action.viewData', entities: ['entity.system.browsable'], uri: url })
+        .catch(() => this.showNotice(url, 'warning'));
+    } catch {
+      this.showNotice(url, 'warning');
+    }
   }
 
   // MARK: Actions (KeyboardActions)
@@ -1045,10 +1260,23 @@ export class ImeController implements KeyboardActions {
     this.publishModel();
   }
 
-  dismissVersionNotice(_id: number): void {}
+  /** "Remind me later" on a recommended update: silenced for 24 hours, for the main app too. */
+  dismissVersionNotice(id: number): void {
+    const visible = this.notice;
+    if (!visible || visible.id !== id || visible.kind !== 'version-recommended') return;
+    this.policy.dismiss();
+    this.versionNotice = null;
+    this.notice = null;
+    this.publishModel();
+  }
 
   noticeAction(id: number): void {
-    if (this.notice?.id === id) this.clearNotice();
+    const current = this.notice;
+    if (!current || current.id !== id) return;
+    const perform = current.perform;
+    // A version notice stays (the update has not happened yet); a read-once notice goes with its click.
+    if (current.kind !== 'version-required' && current.kind !== 'version-recommended') this.clearNotice();
+    perform?.();
   }
 
   haptic(): void {
@@ -1083,6 +1311,8 @@ export class ImeController implements KeyboardActions {
     mode: RunMode;
     /** Local id used when the run never got a server run id (abort before the ticket). */
     localId: string;
+    /** `/me` quota read when the run was confirmed, compared after delivery. */
+    quotaBefore: Promise<QuotaSnapshot | null> | null;
   } | null = null;
 
   /**
@@ -1092,6 +1322,12 @@ export class ImeController implements KeyboardActions {
    */
   private prepareRun(command: boolean): void {
     if (this.secureInput || this.session?.running) return;
+    // A blocked build records nothing: say so and look again in case it was lifted (Android `prepareRecording`).
+    if (this.policy.blocked()) {
+      this.showVersionNotice(true);
+      this.checkVersionPolicy('auto');
+      return;
+    }
     const ownerId = this.store.authSnapshot().ownerId;
     const appName = this.hostBundle;
     const context = command ? undefined : this.captureContext(ownerId);
@@ -1117,15 +1353,43 @@ export class ImeController implements KeyboardActions {
         onDone: (result) => {
           const run = this.run;
           if (!run || run.session !== session) return;
+          if (this.detachedSession === session) {
+            this.detachedSession = null;
+            this.landDetachedRun(run.mode, result, run.ownerId, run.appName, run.context);
+            return;
+          }
           this.finishRun(run.mode, result, run.ownerId, run.appName, run.context);
+          this.scheduleQuotaNotice(run.ownerId, run.quotaBefore);
         },
-        onFailed: (message) => {
+        onFailed: (message, code) => {
+          if (this.detachedSession === session) this.detachedSession = null;
           if (this.session !== session) return;
           this.starting = false;
           this.frozenSelection = '';
           this.resetPress();
+          if (code === 'client_unsupported') {
+            // The server refused this build: the block is shared with the main app and shown until updated.
+            this.checkVersionPolicy('rejected');
+            this.showVersionNotice(true);
+            return;
+          }
           // The audio was kept: say where to get the text back.
-          this.showNotice(session.recordingId ? `${message}${this.tr('recordingKept')}` : message, 'error');
+          this.showNotice(
+            session.recordingId ? `${message}${this.tr('recordingKept')}` : message,
+            'error',
+            'message',
+            code === 'quota_exhausted' ? this.upgradeAction() : null,
+          );
+        },
+        onFallback: (quota) => {
+          if (this.session !== session || this.secureInput || !this.keyboardVisible) return;
+          const slow = this.tr('backupSlow');
+          this.showNotice(
+            quota ? `${this.tr('backupTitle')}\n${slow}` : slow,
+            'info',
+            'quota',
+            quota ? this.upgradeAction() : null,
+          );
         },
       },
       context ?? null,
@@ -1139,6 +1403,7 @@ export class ImeController implements KeyboardActions {
       context,
       mode: command ? 'command' : 'dictation',
       localId,
+      quotaBefore: null,
     };
     void session.prepare();
   }
@@ -1175,6 +1440,11 @@ export class ImeController implements KeyboardActions {
     this.succeededShowing = false;
     this.publishModel();
     void session.confirm(mode, language);
+    // The run is going to the network: refresh the version ruling (Android checks when a run leaves idle) and
+    // note the quota level to compare with after delivery.
+    this.checkVersionPolicy('auto');
+    const token = this.store.authSnapshot().accessToken;
+    run.quotaBefore = token ? requestQuotaSnapshot(token, this.clientHeader) : null;
     // The account remembers the language picked last (Android `PressayTranslationChoiceClient`).
     if (mode === 'translation' && language) rememberTranslationLanguage(this.store, this.clientHeader, run.ownerId, language);
   }
@@ -1259,6 +1529,36 @@ export class ImeController implements KeyboardActions {
       return;
     }
     this.deliver(result.text, record);
+  }
+
+  /** A run whose keyboard went away: History as "closed" plus the clipboard, never the host (`landInHistory`). */
+  private landDetachedRun(
+    mode: RunMode,
+    result: RunResult,
+    ownerId: string | null,
+    appName: string | null,
+    context: Record<string, unknown> | null | undefined,
+  ): void {
+    if (this.run?.session === this.session) this.run = null;
+    if (!ownerId || this.store.authSnapshot().ownerId !== ownerId || this.secureInput) return;
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, result.text);
+    void pasteboard
+      .getSystemPasteboard()
+      .setData(data)
+      .catch(() => undefined);
+    this.recordHistory(ownerId, {
+      runId: result.runId,
+      recordingId: result.recordingId,
+      status: 'closed',
+      text: result.text,
+      appName,
+      mode,
+      wordCount: result.wordCount,
+      detectedLanguage: result.detectedLanguage,
+      durationMs: result.durationMs,
+      transcript: result.transcript,
+      context,
+    });
   }
 
   // MARK: Onboarding coach (Android `refreshOnboardingCoach`)

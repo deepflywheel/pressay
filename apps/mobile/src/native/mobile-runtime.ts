@@ -167,7 +167,7 @@ interface PressayNativeModule {
   manageAppleSubscriptions(): Promise<void>;
   getConstants?(): {
     bundledDevelopment?: boolean;
-    clientKind?: 'pressay-android-play' | 'pressay-android-direct';
+    clientKind?: 'pressay-android-play' | 'pressay-android-direct' | 'pressay-harmony';
     clientVersion?: string;
     clientPolicyCache?: string;
   };
@@ -411,8 +411,9 @@ function developmentHost(): string {
 }
 
 export const mobileRuntime = {
+  /** Android, and HarmonyOS (whose main app and input method share the ruling through a file). */
   get androidPolicyBridge() {
-    if (Platform.OS !== 'android') return null;
+    if (Platform.OS !== 'android' && (Platform.OS as string) !== 'harmony') return null;
     return {
       read: () => requireNative().readClientPolicy(),
       check: (reason: 'auto' | 'manual' | 'rejected') => requireNative().checkClientPolicy(reason),

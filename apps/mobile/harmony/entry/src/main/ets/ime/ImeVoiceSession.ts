@@ -91,7 +91,24 @@ export interface VoiceSessionCallbacks {
   onLive(formatted: string, tail: string): void;
   onLevel(level: number): void;
   onDone(result: RunResult): void;
-  onFailed(message: string): void;
+  /**
+   * `code` names a failure the keyboard offers a way out of: `quota_exhausted` (Upgrade Pro) or
+   * `client_unsupported` (this build is blocked: update).
+   */
+  onFailed(message: string, code?: 'quota_exhausted' | 'client_unsupported'): void;
+  /** The run carries on from the local recording, slower (Android `onSpeechFallback`); `quota` when the free
+   * quota ran out. */
+  onFallback?(quota: boolean): void;
+}
+
+/** A ticket refusal with the server's machine-readable code. */
+class TicketError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+  ) {
+    super(message);
+  }
 }
 
 interface Ticket {
@@ -269,6 +286,10 @@ export class ImeVoiceSession {
         return this.fail('账户已变化，请重试');
       this.openConnections(ticket);
     } catch (error) {
+      if (error instanceof TicketError) this.failureCode = error.code;
+      // Out of free quota: the run goes on from the local recording (the server allows file recovery for a
+      // quota-backup client), announced as the slower backup with an upgrade offer.
+      if (this.failureCode === 'quota_exhausted') this.quotaBackup = true;
       this.fail(
         error instanceof Error && error.message ? error.message : '无法连接 Pressay，请稍后重试',
       );
@@ -462,7 +483,10 @@ export class ImeVoiceSession {
           request.destroy();
           if (response.responseCode === 401) throw new Error('登录已过期，请打开 Pressay 重新登录');
           if (response.responseCode < 200 || response.responseCode >= 300)
-            throw new Error(ticketFailureMessage(String(response.result)));
+            throw new TicketError(
+              ticketFailureMessage(String(response.result)),
+              ticketFailureCode(String(response.result)),
+            );
           const payload = JSON.parse(String(response.result)) as Record<string, unknown>;
           const grant = payload.providerGrant as Record<string, unknown>;
           const ticket: Ticket = {
@@ -728,8 +752,8 @@ export class ImeVoiceSession {
   private fail(message: string): void {
     if (this.terminated) return;
     // The realtime path broke but the local recording is intact: finish the run from the file instead
-    // (Android `canRecoverFile` → `recoverFile`).
-    if (this.canRecoverFile()) {
+    // (Android `canRecoverFile` → `recoverFile`). A blocked build gets nothing more from the server.
+    if (this.failureCode !== 'client_unsupported' && this.canRecoverFile()) {
       this.enterFileMode(message);
       return;
     }
@@ -737,7 +761,19 @@ export class ImeVoiceSession {
     this.sealRecording(this.stopped);
     this.close();
     this.callbacks.onPhase('idle');
-    this.callbacks.onFailed(message);
+    this.callbacks.onFailed(message, this.failureCodeForKeyboard());
+  }
+
+  /** Machine-readable code of the ticket refusal that ended (or diverted) this run, '' when none. */
+  private failureCode = '';
+  /** The ticket was refused for quota: the file recovery is the free plan's slower backup. */
+  private quotaBackup = false;
+  private fallbackAnnounced = false;
+
+  private failureCodeForKeyboard(): 'quota_exhausted' | 'client_unsupported' | undefined {
+    return this.failureCode === 'quota_exhausted' || this.failureCode === 'client_unsupported'
+      ? this.failureCode
+      : undefined;
   }
 
   // MARK: File recovery (Android `PressayFileRecovery`)
@@ -785,6 +821,11 @@ export class ImeVoiceSession {
 
   private async recoverFromFile(): Promise<void> {
     this.clearAllTimers();
+    // Android announces the backup when the file attempt starts (`announceSpeechFallback`), once per run.
+    if (!this.fallbackAnnounced) {
+      this.fallbackAnnounced = true;
+      this.callbacks.onFallback?.(this.quotaBackup);
+    }
     this.schedule(() => this.endFileRecovery(null), FILE_RECOVERY_TIMEOUT_MS);
     this.sealRecording(true);
     try {
@@ -803,7 +844,8 @@ export class ImeVoiceSession {
     const done = this.callbacks.onDone;
     this.close();
     this.callbacks.onPhase('idle');
-    if (outcome === null) this.callbacks.onFailed(this.fileFailureMessage || '口述没有完成，请重试');
+    if (outcome === null)
+      this.callbacks.onFailed(this.fileFailureMessage || '口述没有完成，请重试', this.failureCodeForKeyboard());
     else if (outcome !== 'no_speech') done(outcome);
   }
 
@@ -1035,6 +1077,15 @@ function ticketFailureMessage(body: string): string {
     /* non-JSON response */
   }
   return '语音服务暂不可用，请稍后重试';
+}
+
+function ticketFailureCode(body: string): string {
+  try {
+    const code = (JSON.parse(body) as { code?: unknown }).code;
+    return typeof code === 'string' ? code : '';
+  } catch {
+    return '';
+  }
 }
 
 function voiceErrorMessage(reason: string): string {
