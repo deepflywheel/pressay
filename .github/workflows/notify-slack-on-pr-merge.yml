@@ -44,7 +44,7 @@ jobs:
               gsub("[\r\n]+"; " ");
             . as $pr |
             {
-              text: ("✅ <\($pr.html_url)|\($repo)#\($pr.number)> · 已合入 \($pr.base.ref) · \($pr.title | slack_text)"),
+              text: ("✅ <\($pr.html_url)|\($repo) #\($pr.number)> · 已合入 \($pr.base.ref) · \($pr.title | slack_text)"),
               mrkdwn: true,
               unfurl_links: false,
               unfurl_media: false
