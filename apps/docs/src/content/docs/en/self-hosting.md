@@ -45,6 +45,7 @@ The public checkout was tested with the development API. The production configur
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
 | Pressay Dev desktop                        | Defaults to `http://127.0.0.1:10040`. Set `PRESSAY_API_BASE_URL` for a different origin in the development build. |
 | iOS Debug simulator                        | Uses `http://127.0.0.1:10040` for the documented local workflow.                                                  |
+| iOS Debug on a physical iPhone             | Uses the Mac's LAN address with port `10040`, recorded at build time. The API must run with `HOST=0.0.0.0`.       |
 | Android development emulator               | Uses `http://10.0.2.2:10040` to reach the host API.                                                               |
 | Official desktop installers and store apps | Use `https://api.pressay.ai`.                                                                                     |
 

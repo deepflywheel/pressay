@@ -1,11 +1,11 @@
 ---
 title: 构建与运行 Pressay iOS 客户端
-description: 使用 Xcode 27 构建 iOS 应用和键盘扩展，在 Device Hub 中启动模拟器，并登录本地 Pressay API。
+description: 使用 Xcode 27 构建 iOS 应用和键盘扩展，在 Device Hub 或 iPhone 真机上运行，并通过本地 Pressay API 听写。
 sidebar:
   label: iOS
 ---
 
-从公开仓库构建 Pressay Debug 应用和键盘扩展，在 iPhone 模拟器中运行应用并登录本地 API。
+从公开仓库构建 Pressay Debug 应用和键盘扩展。在 iPhone 模拟器中验证登录，或在 iPhone 真机上通过本地 API 听写。
 
 ## 前置要求
 
@@ -60,6 +60,31 @@ sidebar:
 
 已在公开提交 `755f6fa` 上用 Xcode 27.2、CocoaPods 1.17.0 和运行 iOS 26.5 的 iPhone 17 Pro 模拟器验证。两项 API 健康检查、验证码请求、会话创建和 `GET /api/v1/me` 均返回 HTTP 200。本次验证覆盖 Debug 构建、启动和登录。
 
+## 在 iPhone 真机上运行
+
+真机上的 Debug 构建通过局域网访问 Metro 和 API。让 iPhone 与 Mac 连接同一个网络，并先完成[构建与运行](#构建与运行)的第 1 至 4 步。
+
+1. **让 API 接受局域网连接。** API 默认只监听 `127.0.0.1`，iPhone 无法访问。在仓库根目录的 `.env.local` 中加入 `HOST=0.0.0.0`，然后重启 `pnpm run dev:server`。用 Mac 的局域网地址检查，例如 `curl --fail http://192.168.1.20:10040/readyz`。只在可信网络中这样做。
+
+2. **设置签名团队。** 项目从 `DF_DEVELOPMENT_TEAM` 读取团队，仓库没有设置这个值。把它写入 `apps/mobile/ios/Config/Local.xcconfig`。这个文件不纳入版本控制，会覆盖共享配置。
+
+   ```text
+   DF_DEVELOPMENT_TEAM = ABCDE12345
+   DF_BUNDLE_PREFIX = com.example.pressay
+   ```
+
+   默认的 `DF_BUNDLE_PREFIX` 注册在 Pressay 团队名下。使用自己的团队时，请换成自己的前缀。你的团队还需要能为两个 target 配置 App Group `group.<prefix>.shared`，并具备应用使用的 Associated Domains 能力。
+
+3. **保持 Metro 运行。** Debug 应用从 Mac 上的 Metro（端口 `8081`）加载 JavaScript。
+
+4. **在 iPhone 上运行应用。** 在 Xcode 中选择 **PressayMobile** scheme 和你的 iPhone，然后点击 **Product > Run**。首次安装时，在「设置 > 通用 > VPN 与设备管理」中信任你的开发者证书。iOS 询问是否允许查找本地网络上的设备时，选择允许。
+
+5. **登录。** 和模拟器一样请求验证码，并在 `[DF MAIL SINK]` 中读取。构建时，Xcode 会把 Mac 的 IP 地址写入应用包中的 `ip.txt`。应用和键盘都用这个主机和端口 `10040` 访问 API。Mac 的地址变化后需要重新构建。Debug 构建没有修改 API 地址的设置，Release 构建固定使用 `https://api.pressay.ai`。
+
+6. **在备忘录中听写。** 在「设置 > 通用 > 键盘 > 键盘」中添加 Pressay 键盘并允许完全访问。新建一条备忘录，切换到 Pressay 键盘，点击麦克风，说一句话，再点一次。整理后的文字应出现在备忘录中。
+
+已在公开提交 `6b39250` 上用 Xcode 27.2 和 iPhone 16 Pro Max 连接自托管 API 验证。Mac 扬声器播放的中文测试句经 Soniox 识别、百炼 `qwen3.8-flash` 整理后，由键盘写入备忘录。本次构建使用 Pressay 团队签名。该设备此前已添加 Pressay 键盘并开启完全访问，因此没有重新验证从零添加键盘的步骤。
+
 ## 故障排查
 
 ### 启动脚本找不到 Simulator.app
@@ -92,6 +117,12 @@ chmod +x artifacts/mobile/xcode-node
 
 确认 API 监听 `127.0.0.1:10040`，且 `/readyz` 返回 HTTP 200。如果应用无法加载 JavaScript，再检查 Metro 是否从同一份 checkout 启动并监听 `8081`。
 
+在 iPhone 真机上，确认 API 以 `HOST=0.0.0.0` 运行，并能通过 Mac 的局域网地址访问。还要确认 iPhone 连接的是同一个网络，且 Pressay 在「设置 > 隐私与安全性 > 本地网络」中有访问权限。
+
+### 键盘在录音，但没有出现文字
+
+查看 API 终端或 `artifacts/devlogs/server.ndjson`。`voice.flow.asr_finalized` 事件的 `final_chars` 为 `0`，表示没有识别到语音，请靠近 iPhone 说话后重试。出现 `voice.flow.completed` 事件，表示服务端已返回文字，此时请确认文本框仍有焦点，且当前键盘仍是 Pressay。
+
 ## 下一步
 
-查看[平台支持](../platform-support/)了解模拟器实测范围。要验证语音模型和写回的完整流程，请在 macOS 上跟随[快速开始](../quick-start/)。
+查看[平台支持](../platform-support/)了解各项实测范围。要在 Mac 上验证语音模型和写回，请跟随[快速开始](../quick-start/)。
