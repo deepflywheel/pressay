@@ -43,6 +43,7 @@ import type {
   HedgeAttempt,
   RealtimeAsrResult,
 } from './VoiceRunPolicy';
+import type { RunFailureReason } from './RunEvents';
 import {
   createProviderAdapter,
   ProviderAdapter,
@@ -110,7 +111,13 @@ export interface VoiceSessionCallbacks {
    * `code` names a failure the keyboard offers a way out of: `quota_exhausted` (Upgrade Pro) or
    * `client_unsupported` (this build is blocked: update).
    */
-  onFailed(message: string, code?: 'quota_exhausted' | 'client_unsupported'): void;
+  onFailed(
+    message: string,
+    code?: 'quota_exhausted' | 'client_unsupported',
+    reason?: RunFailureReason,
+  ): void;
+  /** The run ended quietly with no speech heard (not a failure): the run-terminal `run_empty`. */
+  onEmpty?(): void;
   /** The run carries on from the local recording, slower (Android `onSpeechFallback`); `quota` when the free
    * quota ran out. */
   onFallback?(quota: boolean): void;
@@ -773,6 +780,7 @@ export class ImeVoiceSession {
           this.abandonFileTask();
           this.close();
           this.callbacks.onPhase('idle');
+          this.callbacks.onEmpty?.();
           return;
         }
         this.fail(voiceErrorMessage(reason), reason === 'quota_exhausted' ? 'rejected' : 'error');
@@ -831,7 +839,8 @@ export class ImeVoiceSession {
     this.active = true;
     this.clearTimer('connect');
     this.diagnostics.reportRealtime('stream');
-    if (!this.sendAudio(new Uint8Array(BOUNDARY_SILENCE_BYTES))) return this.fail('音频编码失败');
+    if (!this.sendAudio(new Uint8Array(BOUNDARY_SILENCE_BYTES)))
+      return this.fail('音频编码失败', 'error', 'audio_encoding_failed');
     for (const chunk of this.preReady) this.appendPending(chunk);
     this.preReady = [];
     this.preReadyBytes = 0;
@@ -845,7 +854,7 @@ export class ImeVoiceSession {
     this.diagnostics.reportRealtime('finish');
     if (!this.drain(true)) return this.fail('发送音频失败，请重试');
     const tail = codec.finish(this.encoder!);
-    if (tail === null) return this.fail('音频编码失败');
+    if (tail === null) return this.fail('音频编码失败', 'error', 'audio_encoding_failed');
     if (tail.byteLength > 0) this.providerSocket?.send(tail);
     for (const message of this.adapter!.finishMessages()) this.providerSocket?.send(message);
     // asrFinishWaitMs counts from the provider finish until this attempt ends.
@@ -886,8 +895,14 @@ export class ImeVoiceSession {
    * already racing, only realtime is dropped and the file finishes the run; otherwise the run continues from the
    * local recording when it can, or fails.
    */
-  private fail(message: string, result: RealtimeAsrResult = 'error'): void {
+  private fail(
+    message: string,
+    result: RealtimeAsrResult = 'error',
+    reason: RunFailureReason = 'service_unavailable',
+  ): void {
     if (this.terminated) return;
+    // The first specific cause is what a later run_failed reports (a file fallback may fail afterwards).
+    if (this.failureReason === 'service_unavailable') this.failureReason = reason;
     this.diagnostics.failRealtime(result);
     if (result === 'timeout') this.diagnostics.endFinish('timeout');
     // The racing file attempt already found no speech: with realtime gone too, end quietly like a no-speech run.
@@ -895,6 +910,7 @@ export class ImeVoiceSession {
       this.sealRecording(true, { noSpeech: true });
       this.close();
       this.callbacks.onPhase('idle');
+      this.callbacks.onEmpty?.();
       return;
     }
     // A blocked build gets nothing more from the server: a racing file attempt is cancelled, not finished.
@@ -919,11 +935,13 @@ export class ImeVoiceSession {
     this.sealRecording(this.stopped);
     this.close();
     this.callbacks.onPhase('idle');
-    this.callbacks.onFailed(message, this.failureCodeForKeyboard());
+    this.callbacks.onFailed(message, this.failureCodeForKeyboard(), this.failureReason);
   }
 
   /** Machine-readable code of the ticket refusal that ended (or diverted) this run, '' when none. */
   private failureCode = '';
+  /** Run-terminal `run_failed` reason (Android `PressayVoiceOutcome.FailureKind`, SERVICE by default). */
+  private failureReason: RunFailureReason = 'service_unavailable';
   /** The ticket was refused for quota: the file recovery is the free plan's slower backup. */
   private quotaBackup = false;
   private fallbackAnnounced = false;
@@ -1131,8 +1149,10 @@ export class ImeVoiceSession {
       this.callbacks.onFailed(
         this.fileFailureMessage || '口述没有完成，请重试',
         this.failureCodeForKeyboard(),
+        this.failureReason,
       );
     else if (outcome !== 'no_speech') done(outcome);
+    else this.callbacks.onEmpty?.();
   }
 
   /** Grant → upload → complete → refine as text (same steps as the main app's file-recovery.ts). */
