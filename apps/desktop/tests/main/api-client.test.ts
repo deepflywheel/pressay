@@ -14,6 +14,7 @@ vi.mock('../../src/main/runtime/runtime-profile.js', () => ({
 }));
 
 const { apiClient, createApiClient } = await import('../../src/main/api/api-client.js');
+const { ticketStatsOf } = await import('../../src/main/api/ticket-stats.js');
 
 const fetchMock = vi.fn();
 
@@ -458,7 +459,9 @@ describe('语音票据对冲重发', () => {
     expect(transportFetch).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(1);
 
-    await expect(pending).resolves.toMatchObject({ ok: false, status: 503 });
+    const result = await pending;
+    expect(result).toMatchObject({ ok: false, status: 503 });
+    expect(ticketStatsOf(result)).toEqual({ attempts: 2, elapsedMs: 2_500 });
     expect(transportFetch).toHaveBeenCalledTimes(2);
     expect(transportFetch.mock.calls.map(requestIdOf)).toEqual(['request-1', 'request-1']);
     expect(timeoutSignal.mock.calls.map(([ms]) => ms)).toEqual([10_000, 7_500]);

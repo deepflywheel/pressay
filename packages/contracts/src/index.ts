@@ -587,7 +587,11 @@ export {
   SPEECH_FALLBACK_MAX_REALTIME_WAIT_MS,
 } from './common/speech-fallback.js';
 export { hedgeTicketRequest } from './common/ticket-hedge.js';
-export type { TicketAttemptVerdict, TicketHedgeOptions } from './common/ticket-hedge.js';
+export type {
+  TicketAttemptVerdict,
+  TicketHedgeOptions,
+  TicketHedgeStats,
+} from './common/ticket-hedge.js';
 
 export {
   BILLING_OFFER_SCHEMA,

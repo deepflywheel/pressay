@@ -42,6 +42,7 @@ import {
   SPEECH_FLOW_TICKET_TIMEOUT_MS,
   hedgeTicketRequest,
   type TicketAttemptVerdict,
+  type TicketHedgeStats,
   API_ERROR_CODES,
   API_ERROR_STATUS,
   DF_CLIENT_HEADER,
@@ -80,6 +81,7 @@ import { APP_VERSION } from '../app-version.js';
 import type { ApiFailureAction } from '../../shared/ipc-contract.js';
 import { getRuntimeProfile } from '../runtime/runtime-profile.js';
 import { logger } from '../diagnostics/logger.js';
+import { recordTicketStats } from './ticket-stats.js';
 
 /**
  * Server-side API client.
@@ -525,7 +527,7 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
       });
     },
 
-    createVoiceRun(
+    async createVoiceRun(
       token: string,
       requestId: string,
       avoidProviderId?: SpeechProvider,
@@ -536,7 +538,8 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
     ) {
       // One stuck request must not cost the run its realtime path: resend the same body (same requestId, so the
       // server joins or replays the one issuance) when nothing has answered yet, and take the first answer.
-      return hedgeTicketRequest(
+      let stats: TicketHedgeStats | undefined;
+      const result = await hedgeTicketRequest(
         (_attempt, timeoutMs, signal) =>
           request<CreateSpeechRunResponse>(createSpeechRunContract, {
             token,
@@ -553,8 +556,16 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
             traceContext,
             segmentedSpeech,
           }),
-        { classify: ticketAttemptVerdict, timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS },
+        {
+          classify: ticketAttemptVerdict,
+          timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS,
+          onSettled: (settled) => {
+            stats = settled;
+          },
+        },
       );
+      if (stats) recordTicketStats(result, stats);
+      return result;
     },
 
     /** provider Catalog: Rereads every time it is opened; retains only "Auto" if failed. */

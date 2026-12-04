@@ -198,13 +198,57 @@ class PressayAsrDiagnosticsTest {
     assertEquals(2_147_483_647L, body.getLong("fileAsrWaitMs"))
     assertTrue(body.isNull("fileAsrFailureStep"))
     assertEquals("succeeded", body.getString("fileAsrResult"))
+    assertTrue(body.isNull("realtimeGrantWaitMs"))
+    assertTrue(body.isNull("realtimeGrantAttempts"))
     val names = setOf(
       "realtimeAsrResult", "realtimeAsrFailureStep", "asrFinishWaitMs", "asrFinishResult",
-      "fileAsrWaitMs", "fileAsrFailureStep", "fileAsrResult"
+      "fileAsrWaitMs", "fileAsrFailureStep", "fileAsrResult", "realtimeGrantWaitMs", "realtimeGrantAttempts"
     )
     assertTrue(names.all(body::has))
     val plain = PressayWirePayloads.runTerminal("run", "run_failed", "1", "dictation", reason = "unknown")
     assertTrue(names.none(plain::has))
+  }
+
+  @Test fun 首张票据的等待与尝试次数随终态事件发送且首个值胜出() {
+    val d = diagnostics()
+    d.reportRealtime(RealtimeStep.GRANT)
+    d.reportGrantWait(PressayTicketHedge.Stats(attempts = 2, elapsedMs = 2_731))
+    // A mid-stream reconnect ticket does not overwrite the run's first one.
+    d.reportGrantWait(PressayTicketHedge.Stats(attempts = 1, elapsedMs = 90))
+    d.reportGrantWait(null)
+    val snapshot = d.freeze()
+    assertEquals(2_731L, snapshot.realtimeGrantWaitMs)
+    assertEquals(2, snapshot.realtimeGrantAttempts)
+    val body = PressayWirePayloads.runTerminal("run", "run_editable_inserted", "1", "dictation", asrDiagnostics = snapshot)
+    assertEquals(2_731L, body.getLong("realtimeGrantWaitMs"))
+    assertEquals(2, body.getInt("realtimeGrantAttempts"))
+  }
+
+  @Test fun 使用已持有票据时等待与尝试次数为空且不被后续覆盖() {
+    val d = diagnostics()
+    d.reportGrantWait(null)
+    d.reportGrantWait(PressayTicketHedge.Stats(attempts = 3, elapsedMs = 9_000))
+    val body = d.freeze().putInto(JSONObject())
+    assertTrue(body.isNull("realtimeGrantWaitMs"))
+    assertTrue(body.isNull("realtimeGrantAttempts"))
+  }
+
+  @Test fun 授权等待冻结后不再变化且数值夹在契约范围() {
+    val d = diagnostics()
+    val first = d.freeze()
+    d.reportGrantWait(PressayTicketHedge.Stats(attempts = 1, elapsedMs = 10))
+    assertEquals(first, d.freeze())
+    assertNull(d.freeze().realtimeGrantWaitMs)
+
+    val clamped = diagnostics()
+    clamped.reportGrantWait(PressayTicketHedge.Stats(attempts = 7, elapsedMs = Long.MAX_VALUE))
+    val body = clamped.freeze().putInto(JSONObject())
+    assertEquals(2_147_483_647L, body.getLong("realtimeGrantWaitMs"))
+    assertEquals(3, body.getInt("realtimeGrantAttempts"))
+    assertEquals(1, PressayAsrDiagnostics.clampAttempts(0))
+    // Attempts never travel without a wait.
+    val orphan = PressayAsrDiagnostics.Snapshot(null, null, null, null, null, null, null, null, 2).putInto(JSONObject())
+    assertTrue(orphan.isNull("realtimeGrantAttempts"))
   }
 
   @Test fun 时长夹在契约整数范围内() {

@@ -132,6 +132,16 @@ export class VoiceAsrDiagnostics {
     this.reportRealtime(this.step, this.step === 'grant' ? 'timeout' : 'superseded');
   }
 
+  /** The run's own ticket request settled: keep the first one only (a reconnect ticket is not the grant wait). */
+  reportGrantWait(stats: { attempts: number; elapsedMs: number } | undefined): void {
+    if (!stats || this.frozen || this.diagnostics.realtimeGrantWaitMs != null) return;
+    const parsed = CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse({
+      realtimeGrantWaitMs: Math.min(2147483647, Math.max(0, Math.round(stats.elapsedMs))),
+      realtimeGrantAttempts: Math.min(3, Math.max(1, Math.round(stats.attempts))),
+    });
+    if (parsed.success) Object.assign(this.diagnostics, parsed.data);
+  }
+
   beginFinish(): void {
     if (!this.frozen) this.finishStartedAt = performance.now();
   }

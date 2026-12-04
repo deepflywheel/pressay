@@ -294,6 +294,14 @@ export function TimingDetails({ data }: { data: Detail | null }) {
                 <dd>{data.realtimeAsrFailureStep ?? '—'}</dd>
               </div>
               <div>
+                <dt>{t('timing.realtime_grant_wait_ms')}</dt>
+                <dd>
+                  {data.realtimeGrantWaitMs == null
+                    ? '—'
+                    : `${data.realtimeGrantWaitMs.toLocaleString(locale)} ms · ${t('timing.realtime_grant_attempts', { count: String(data.realtimeGrantAttempts ?? 1) })}`}
+                </dd>
+              </div>
+              <div>
                 <dt>{t('timing.asr_finish_wait_ms')}</dt>
                 <dd>
                   {data.asrFinishWaitMs == null

@@ -570,6 +570,10 @@ class PressayVoiceClient(
   }
 
   private fun requestAndOpen(avoidProvider: String?, generation: Int) {
+    // Bound to this run: a ticket thread outliving it must not write into the next run's diagnostics.
+    val diagnostics = asrDiagnostics
+    // Set only when this run itself sent the hedged ticket request; a warm/prewarmed ticket leaves it null.
+    var grantStats: PressayTicketHedge.Stats? = null
     thread(name = "pressay-ticket", isDaemon = true) {
       try {
         if (avoidProvider == null) {
@@ -579,11 +583,15 @@ class PressayVoiceClient(
         val useWarm = knownFileRecovery?.takeIf { it.first == runAuthSnapshot.ownerId }?.second == false
         val abandoned = { generation != connectionGeneration || terminated.get() }
         val ticket = (if (useWarm) claimWarmTicket(avoidProvider) else null)
-          ?: requestTicketWithRefresh(avoidProvider, abandoned = abandoned)
+          ?: requestTicketWithRefresh(avoidProvider, abandoned = abandoned, onGrantSettled = { grantStats = it })
+        // The run's first ticket decides realtimeGrantWaitMs/Attempts; later reconnect tickets are ignored (first wins).
+        diagnostics.reportGrantWait(grantStats)
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
         if (ticket.quotaAware) quotaContinuationTicket = ticket.value
         openConnections(ticket, generation)
       } catch (error: Throwable) {
+        // A failed (or abandoned) ticket wait still happened; null if it failed before any request was sent.
+        diagnostics.reportGrantWait(grantStats)
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
         // The hedge is over (every attempt answered or failed): record the grant failure now, with its real reason.
         val rejection = error as? VoiceStartException
@@ -622,7 +630,8 @@ class PressayVoiceClient(
   private fun requestTicketWithRefresh(
     avoidProvider: String?,
     prewarm: Boolean = false,
-    abandoned: () -> Boolean = { false }
+    abandoned: () -> Boolean = { false },
+    onGrantSettled: ((PressayTicketHedge.Stats) -> Unit)? = null
   ): Ticket {
     // Pre-network comparison and credential retrieval are from the same origin: The owner and token are retrieved from the same auth.json.
     // Snapshot captured before initiation with Ticket.ownerId—read again after response parsing. Changing accounts during HTTP round-trip will...
@@ -633,7 +642,7 @@ class PressayVoiceClient(
     if ((!prewarm && auth != runAuthSnapshot) || !store.hasDataSendingConsent(auth.ownerId)) {
       throw VoiceStartException(PressayClientAction.REAUTH)
     }
-    return createTicket(auth.ownerId, accessToken, avoidProvider, prewarm, abandoned)
+    return createTicket(auth.ownerId, accessToken, avoidProvider, prewarm, abandoned, onGrantSettled)
   }
 
   /**
@@ -645,7 +654,8 @@ class PressayVoiceClient(
     accessToken: String,
     avoidProvider: String?,
     prewarm: Boolean,
-    abandoned: () -> Boolean
+    abandoned: () -> Boolean,
+    onGrantSettled: ((PressayTicketHedge.Stats) -> Unit)? = null
   ): Ticket {
     val baseUrl = PressayMobileRuntimeModule.apiBaseUrl(context)
     // Idempotent keys preheated at the same time: retry after timeout and invalidate if successful; changing the candidate set is considered a new preheating.
@@ -677,7 +687,7 @@ class PressayVoiceClient(
       .header("Authorization", "Bearer $accessToken")
       .post(body.toString().toRequestBody(JSON))
       .build()
-    val ticket = PressayTicketHedge.execute(ticketHttp, request, abandoned) { response ->
+    val ticket = PressayTicketHedge.execute(ticketHttp, request, abandoned, onSettled = onGrantSettled) { response ->
       if (!response.isSuccessful) {
         val failure = PressayTicketFailureReader.read(response)
         throw VoiceStartException(failure.action, failure.code, response.code)

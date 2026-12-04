@@ -49,11 +49,18 @@ internal object PressayTicketHedge {
     }
   }
 
+  /**
+   * How the hedge went: requests sent (hedged resends included) and the wait from the first send to the settled
+   * answer — the client ASR diagnostics `realtimeGrantAttempts` / `realtimeGrantWaitMs` (contracts `TicketHedgeStats`).
+   */
+  data class Stats(val attempts: Int, val elapsedMs: Long)
+
   private const val ABANDON_POLL_MS = 200L
 
   /**
    * Blocks until the hedge settles. [abandoned] is the caller's own cancellation (the run ended or the connection
    * attempt was replaced): no further attempts start, the ones in flight are cancelled, and their failure is thrown.
+   * [onSettled] is called once, on the calling thread before this returns or throws, however the hedge ended.
    */
   fun <T> run(
     send: (Attempt) -> T,
@@ -63,7 +70,8 @@ internal object PressayTicketHedge {
     hedgeDelayMs: Long = PressaySpeechTicket.HEDGE_DELAY_MS,
     maxAttempts: Int = PressaySpeechTicket.MAX_ATTEMPTS.toInt(),
     now: () -> Long = { System.nanoTime() / 1_000_000L },
-    launch: (Runnable) -> Unit = { task -> thread(name = "pressay-ticket-attempt", isDaemon = true) { task.run() } }
+    launch: (Runnable) -> Unit = { task -> thread(name = "pressay-ticket-attempt", isDaemon = true) { task.run() } },
+    onSettled: ((Stats) -> Unit)? = null
   ): T {
     val startedAt = now()
     val limit = maxAttempts.coerceAtLeast(1)
@@ -113,6 +121,9 @@ internal object PressayTicketHedge {
     } finally {
       // The winner is done already; everything else is a loser (or the caller gave up).
       attempts.forEach { it.cancel() }
+      onSettled?.let { callback ->
+        runCatching { callback(Stats(attempts.size, (now() - startedAt).coerceAtLeast(0L))) }
+      }
     }
   }
 
@@ -129,6 +140,7 @@ internal object PressayTicketHedge {
     timeoutMs: Long = PressaySpeechTicket.TIMEOUT_MS,
     hedgeDelayMs: Long = PressaySpeechTicket.HEDGE_DELAY_MS,
     maxAttempts: Int = PressaySpeechTicket.MAX_ATTEMPTS.toInt(),
+    onSettled: ((Stats) -> Unit)? = null,
     read: (Response) -> T
   ): T = run(
     send = { attempt ->
@@ -148,7 +160,8 @@ internal object PressayTicketHedge {
     abandoned = abandoned,
     timeoutMs = timeoutMs,
     hedgeDelayMs = hedgeDelayMs,
-    maxAttempts = maxAttempts
+    maxAttempts = maxAttempts,
+    onSettled = onSettled
   )
 
   /** Attempt 0 shares [base]'s pool; later attempts get a private pool so they never reuse its connections. */

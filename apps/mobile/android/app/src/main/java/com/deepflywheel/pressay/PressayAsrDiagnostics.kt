@@ -72,9 +72,11 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
     val asrFinishResult: FinishResult?,
     val fileAsrWaitMs: Long?,
     val fileAsrFailureStep: FileStep?,
-    val fileAsrResult: FileResult?
+    val fileAsrResult: FileResult?,
+    val realtimeGrantWaitMs: Long? = null,
+    val realtimeGrantAttempts: Int? = null
   ) {
-    /** Writes all seven contract fields; an unknown value is sent as JSON null. */
+    /** Writes all nine contract fields; an unknown value is sent as JSON null. */
     fun putInto(body: JSONObject): JSONObject = body
       .put("realtimeAsrResult", realtimeAsrResult?.wireValue ?: JSONObject.NULL)
       .put("realtimeAsrFailureStep", realtimeAsrFailureStep?.wireValue ?: JSONObject.NULL)
@@ -83,6 +85,12 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
       .put("fileAsrWaitMs", fileAsrWaitMs?.let(::clampMs) ?: JSONObject.NULL)
       .put("fileAsrFailureStep", fileAsrFailureStep?.wireValue ?: JSONObject.NULL)
       .put("fileAsrResult", fileAsrResult?.wireValue ?: JSONObject.NULL)
+      // The two travel together: attempts is null exactly when the wait is.
+      .put("realtimeGrantWaitMs", realtimeGrantWaitMs?.let(::clampMs) ?: JSONObject.NULL)
+      .put(
+        "realtimeGrantAttempts",
+        realtimeGrantWaitMs?.let { realtimeGrantAttempts?.let(::clampAttempts) } ?: JSONObject.NULL
+      )
   }
 
   private var realtimeResult: RealtimeResult? = RealtimeResult.NOT_ATTEMPTED
@@ -97,6 +105,9 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
   private var fileWaitMs: Long? = null
   private var fileFailureStep: FileStep? = null
   private var fileResult: FileResult? = null
+  private var grantReported = false
+  private var grantWaitMs: Long? = null
+  private var grantAttempts: Int? = null
   private var frozen: Snapshot? = null
 
   /** The realtime step reached so far (pending or failed); null before the run confirmed. */
@@ -128,6 +139,18 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
     } else {
       reportRealtime(step, RealtimeResult.SUPERSEDED)
     }
+  }
+
+  /**
+   * How the run got its first realtime ticket: [stats] of the hedged request the run itself sent (success or
+   * failure — the wait still happened), or null when it used a ticket already held (warm slot / prewarm) or never
+   * sent one. Only the first report counts, so a later reconnect ticket never overwrites it.
+   */
+  @Synchronized internal fun reportGrantWait(stats: PressayTicketHedge.Stats?) {
+    if (frozen != null || grantReported) return
+    grantReported = true
+    grantWaitMs = stats?.let { clampMs(it.elapsedMs) }
+    grantAttempts = stats?.let { clampAttempts(it.attempts) }
   }
 
   /** The realtime finish was issued: the wait runs until [reportFinish] or the terminal state. */
@@ -182,14 +205,19 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
       finishResult,
       fileWaitMs,
       fileFailureStep,
-      fileResult
+      fileResult,
+      grantWaitMs,
+      grantAttempts
     ).also { frozen = it }
   }
 
   companion object {
     private const val MAX_INT_MS = 2_147_483_647L
+    private const val MAX_GRANT_ATTEMPTS = 3
 
     fun clampMs(value: Long): Long = value.coerceIn(0L, MAX_INT_MS)
+
+    fun clampAttempts(value: Int): Int = value.coerceIn(1, MAX_GRANT_ATTEMPTS)
 
     /**
      * Realtime ticket (grant) failure, as desktop's `reportGrantOutcome`: a server judgement on auth, quota or client

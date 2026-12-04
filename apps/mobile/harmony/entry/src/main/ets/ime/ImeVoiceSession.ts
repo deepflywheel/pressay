@@ -577,6 +577,8 @@ export class ImeVoiceSession {
           message: '无法连接 Pressay（timeout）',
         }),
         cancelled: () => ({ kind: 'cancelled' }),
+        // The run's own ticket wait and request count: the samples that tune the hedge delay.
+        onSettled: (stats) => this.diagnostics.reportGrantWait(stats),
       },
     );
     this.ticketHedge = hedge;

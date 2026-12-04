@@ -48,6 +48,8 @@ enum PressayWirePayloads {
     "fileAsrWaitMs",
     "fileAsrFailureStep",
     "fileAsrResult",
+    "realtimeGrantWaitMs",
+    "realtimeGrantAttempts",
   ]
 
   /**

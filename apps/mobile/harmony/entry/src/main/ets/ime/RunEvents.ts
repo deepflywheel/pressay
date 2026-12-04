@@ -77,7 +77,7 @@ function wireClientVersion(version: string): string {
   return trimmed ? trimmed.slice(0, 32) : 'unknown';
 }
 
-/** Only the seven contract diagnostic fields (nulls kept), so a strict body never carries anything else. */
+/** Only the contract diagnostic fields (nulls kept), so a strict body never carries anything else. */
 function diagnosticFields(
   diagnostics: ClientAsrDiagnostics | null | undefined,
 ): ClientAsrDiagnostics {
@@ -95,6 +95,10 @@ function diagnosticFields(
   if (diagnostics.fileAsrFailureStep !== undefined)
     fields.fileAsrFailureStep = diagnostics.fileAsrFailureStep;
   if (diagnostics.fileAsrResult !== undefined) fields.fileAsrResult = diagnostics.fileAsrResult;
+  if (diagnostics.realtimeGrantWaitMs !== undefined)
+    fields.realtimeGrantWaitMs = diagnostics.realtimeGrantWaitMs;
+  if (diagnostics.realtimeGrantAttempts !== undefined)
+    fields.realtimeGrantAttempts = diagnostics.realtimeGrantAttempts;
   return fields;
 }
 

@@ -33,6 +33,7 @@ import {
   createFeedback,
   confirmFeedbackAudio,
 } from './api-client';
+import { ticketStatsOf } from './ticket-stats';
 
 const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 
@@ -537,15 +538,19 @@ describe('实时票据对冲（hedgeTicketRequest）', () => {
     vi.useFakeTimers();
     resetPendingVoiceRunRequestId();
     fetchMock.mockImplementationOnce(hangUntilAborted).mockImplementationOnce(upstream503);
-    const result = expect(createVoiceRun('token')).rejects.toSatisfy(
-      (error: unknown) => error instanceof ApiError && error.status === 503,
-    );
+    let thrown: unknown;
+    const result = createVoiceRun('token').catch((error: unknown) => {
+      thrown = error;
+    });
     await vi.advanceTimersByTimeAsync(2_499);
     expect(fetchMock).toHaveBeenCalledOnce();
 
     await vi.advanceTimersByTimeAsync(1);
     await result;
 
+    expect(thrown instanceof ApiError && thrown.status === 503).toBe(true);
+    // The wait and request count travel with the outcome, for the run's realtimeGrantWaitMs / Attempts.
+    expect(ticketStatsOf(thrown)).toEqual({ attempts: 2, elapsedMs: 2_500 });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(new Set(requestIds()).size).toBe(1);
     expect(fetchMock.mock.calls[0]![1].signal?.aborted).toBe(true);

@@ -74,6 +74,7 @@ import { windowManager } from '../windows/window-manager.js';
 import { desktopNotifications } from '../notifications/desktop-notifications.js';
 import { admissionService } from '../updates/admission-service.js';
 import { apiClient } from '../api/api-client.js';
+import { ticketStatsOf } from '../api/ticket-stats.js';
 import { authStore } from '../account/auth-store.js';
 import { reportApiDefect } from '../api/client-action.js';
 import {
@@ -1220,6 +1221,8 @@ class VoiceRunController {
   > {
     const trace = this.runTrace ?? undefined;
     const operationId = this.state.runId;
+    // This run's record: a late answer must not land in the next run's diagnostics.
+    const diagnostics = this.asrDiagnostics;
     const startedAt = performance.now();
     const ticketReason =
       deferredReason ??
@@ -1249,6 +1252,9 @@ class VoiceRunController {
         : await voiceChannelWarmSlot.claim(avoidProvider, trace, (source) => {
             ticketSource = source;
           });
+    // Only a request this run sent itself measures the ticket wait; a warm hit or a joined prewarm does not.
+    const stats = ticketSource === 'online' ? ticketStatsOf(result) : undefined;
+    if (stats) diagnostics.reportGrantWait(stats);
     logger.event('info', {
       eventName: 'voice.runtime.ticket_resolved',
       ...(operationId ? { operationId } : {}),

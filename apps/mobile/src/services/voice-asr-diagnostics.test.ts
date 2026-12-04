@@ -11,6 +11,20 @@ import {
 } from './voice-asr-diagnostics';
 
 describe('VoiceAsrDiagnostics', () => {
+  it('取票等待与请求次数只记本 run 第一次；没有统计时保持缺省', () => {
+    const none = new VoiceAsrDiagnostics();
+    none.reportGrantWait(undefined);
+    expect(none.freeze()).not.toHaveProperty('realtimeGrantWaitMs');
+
+    const diagnostics = new VoiceAsrDiagnostics();
+    diagnostics.reportGrantWait({ attempts: 3, elapsedMs: 5_300.6 });
+    diagnostics.reportGrantWait({ attempts: 1, elapsedMs: 200 });
+    const frozen = diagnostics.freeze();
+
+    expect(frozen).toMatchObject({ realtimeGrantWaitMs: 5_301, realtimeGrantAttempts: 3 });
+    expect(CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse(frozen).success).toBe(true);
+  });
+
   it('未进入实时链路：冻结后仍是 not_attempted', () => {
     const diagnostics = new VoiceAsrDiagnostics();
 

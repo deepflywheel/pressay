@@ -52,6 +52,16 @@ export class VoiceAsrDiagnostics {
       result === 'succeeded' || result === 'empty' ? null : step;
   }
 
+  /** The run's own ticket request settled: keep the first one only (a later reconnect ticket is not the grant wait). */
+  reportGrantWait({ attempts, elapsedMs }: { attempts: number; elapsedMs: number }): void {
+    if (this.diagnosticsFrozen || this.asrDiagnostics.realtimeGrantWaitMs != null) return;
+    this.asrDiagnostics.realtimeGrantWaitMs = Math.min(
+      2147483647,
+      Math.max(0, Math.round(elapsedMs)),
+    );
+    this.asrDiagnostics.realtimeGrantAttempts = Math.min(3, Math.max(1, Math.round(attempts)));
+  }
+
   failRealtime(): void {
     this.reportRealtime(this.realtimeAsrStep, 'error');
   }

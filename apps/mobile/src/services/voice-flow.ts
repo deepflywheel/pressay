@@ -72,6 +72,7 @@ import {
   realtimeConnectFailureResult,
   realtimeGrantFailureResult,
 } from './voice-asr-diagnostics';
+import { ticketStatsOf } from './ticket-stats';
 import {
   emptyLiveView,
   frozenLiveText,
@@ -397,19 +398,36 @@ export class VoiceRun {
     const token = this.options.auth.session.accessToken;
     let ticket: Awaited<ReturnType<typeof createVoiceRun>>;
     this.asr.reportRealtime('grant');
+    // Only a request this run sent itself measures the grant wait; a warm ticket or a joined prewarm does not.
+    let own: unknown = null;
+    const mine = <T>(pending: Promise<T>): Promise<T> =>
+      pending.then(
+        (value) => {
+          own = value;
+          return value;
+        },
+        (error: unknown) => {
+          own = error;
+          throw error;
+        },
+      );
     try {
       ticket = this.options.fileRecoveryEnabled
-        ? await createVoiceRun(
-            token,
-            avoidProvider,
-            false,
-            this.quotaContinuationTicket,
-            this.supportsSegmentedFlow(),
+        ? await mine(
+            createVoiceRun(
+              token,
+              avoidProvider,
+              false,
+              this.quotaContinuationTicket,
+              this.supportsSegmentedFlow(),
+            ),
           )
         : await voiceTicketWarmSlot.claim(avoidProvider, (provider) =>
-            createVoiceRun(token, provider),
+            mine(createVoiceRun(token, provider)),
           );
+      if (ticket === own) this.asr.reportGrantWait(ticketStatsOf(ticket));
     } catch (error) {
+      if (error === own) this.asr.reportGrantWait(ticketStatsOf(error));
       // Record the grant failure the moment it happens, with its real reason (quota → rejected, no answer → timeout).
       if (!this.settled) this.asr.reportRealtime('grant', realtimeGrantFailureResult(error));
       if (

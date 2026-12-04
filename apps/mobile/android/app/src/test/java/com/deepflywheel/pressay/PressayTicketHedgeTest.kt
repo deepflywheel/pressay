@@ -98,6 +98,53 @@ class PressayTicketHedgeTest {
     assertEquals(listOf(10_000L, 6_000L, 2_000L), timeouts)
   }
 
+  @Test fun 对冲成功后报告尝试次数与等待时长() {
+    var clock = 0L
+    val stats = mutableListOf<PressayTicketHedge.Stats>()
+    val result = PressayTicketHedge.run(
+      send = { attempt ->
+        clock += 1_200
+        if (attempt.index == 0) throw IOException("reset")
+        "ticket-${attempt.index}"
+      },
+      timeoutMs = 10_000,
+      hedgeDelayMs = 2_500,
+      now = { clock },
+      launch = { it.run() },
+      onSettled = { stats += it }
+    )
+    assertEquals("ticket-1", result)
+    assertEquals(listOf(PressayTicketHedge.Stats(attempts = 2, elapsedMs = 2_400)), stats)
+  }
+
+  @Test fun 全部传输失败仍报告尝试次数与等待时长() {
+    var clock = 0L
+    val stats = mutableListOf<PressayTicketHedge.Stats>()
+    assertThrows(InterruptedIOException::class.java) {
+      PressayTicketHedge.run<String>(
+        send = { clock += 3_000; throw InterruptedIOException("timeout") },
+        timeoutMs = 10_000,
+        now = { clock },
+        launch = { it.run() },
+        onSettled = { stats += it }
+      )
+    }
+    assertEquals(listOf(PressayTicketHedge.Stats(attempts = 3, elapsedMs = 9_000)), stats)
+  }
+
+  @Test fun 服务器判定落定时报告单次尝试() {
+    val stats = mutableListOf<PressayTicketHedge.Stats>()
+    assertThrows(Rejected::class.java) {
+      PressayTicketHedge.run<String>(
+        send = { throw Rejected() },
+        now = { 0L },
+        launch = { it.run() },
+        onSettled = { stats += it }
+      )
+    }
+    assertEquals(listOf(PressayTicketHedge.Stats(attempts = 1, elapsedMs = 0)), stats)
+  }
+
   @Test fun 预算用尽后不再发起() {
     var clock = 0L
     val attempts = AtomicInteger()
@@ -152,12 +199,17 @@ class PressayTicketHedgeTest {
       val body = "{\"requestId\":\"same-id\"}"
       val request = Request.Builder().url(server.url("/api/v1/speech/runs"))
         .post(body.toRequestBody("application/json".toMediaType())).build()
-      val result = PressayTicketHedge.execute(OkHttpClient(), request, timeoutMs = 5_000, hedgeDelayMs = 200) { response ->
+      var stats: PressayTicketHedge.Stats? = null
+      val result = PressayTicketHedge.execute(
+        OkHttpClient(), request, timeoutMs = 5_000, hedgeDelayMs = 200, onSettled = { stats = it }
+      ) { response ->
         assertTrue(response.isSuccessful)
         response.body!!.string()
       }
       assertEquals("{\"ticket\":\"t\"}", result)
       assertEquals(2L, server.requestCount.toLong())
+      assertEquals(2, stats!!.attempts)
+      assertTrue("waited at least the hedge delay", stats!!.elapsedMs >= 200)
       val first = server.takeRequest(1, TimeUnit.SECONDS)!!
       val second = server.takeRequest(1, TimeUnit.SECONDS)!!
       assertEquals(body, first.body.readUtf8())

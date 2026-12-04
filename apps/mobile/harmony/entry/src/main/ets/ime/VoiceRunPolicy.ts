@@ -51,6 +51,8 @@ export interface HedgeOptions<R> {
   timedOut(): R;
   /** Result when the caller cancelled the hedge. */
   cancelled(): R;
+  /** Called once when the hedge settles (not on cancel): requests sent and wait from the first send. */
+  onSettled?(stats: { attempts: number; elapsedMs: number }): void;
   timeoutMs?: number;
   hedgeDelayMs?: number;
   maxAttempts?: number;
@@ -97,9 +99,14 @@ export function hedgeTicketRequest<R>(
     resolvePromise = resolve;
   });
 
-  const finish = (value: R): void => {
+  const finish = (value: R, report = true): void => {
     if (settled) return;
     settled = true;
+    if (report)
+      options.onSettled?.({
+        attempts: attempts.length,
+        elapsedMs: Math.max(0, Math.round(now() - startedAt)),
+      });
     if (hedgeTimer !== null) clearTimer(hedgeTimer);
     if (deadlineTimer !== null) clearTimer(deadlineTimer);
     hedgeTimer = null;
@@ -164,7 +171,7 @@ export function hedgeTicketRequest<R>(
     finish(lastFailure ? lastFailure.value : options.timedOut());
   }, timeoutMs);
   launch();
-  return { promise, cancel: () => finish(options.cancelled()) };
+  return { promise, cancel: () => finish(options.cancelled(), false) };
 }
 
 // MARK: ASR diagnostics (events.contract.ts CLIENT_ASR_DIAGNOSTIC_FIELDS)
@@ -200,8 +207,10 @@ export type AsrFinishResult = (typeof ASR_FINISH_RESULTS)[number];
 export type FileAsrStep = (typeof FILE_ASR_STEPS)[number];
 export type FileAsrResult = (typeof FILE_ASR_RESULTS)[number];
 
-/** Exactly the seven optional run-envelope fields of the product-event contract. */
+/** Exactly the optional ASR diagnostic fields of the product-event run envelope. */
 export interface ClientAsrDiagnostics {
+  realtimeGrantWaitMs?: number | null;
+  realtimeGrantAttempts?: number | null;
   realtimeAsrResult?: RealtimeAsrResult | null;
   realtimeAsrFailureStep?: RealtimeAsrStep | null;
   asrFinishWaitMs?: number | null;
@@ -267,6 +276,13 @@ export class AsrDiagnostics {
   /** Realtime failed at whatever step it was at. */
   failRealtime(result: RealtimeAsrResult = 'error'): void {
     if (this.step !== null) this.reportRealtime(this.step, result);
+  }
+
+  /** The run's own ticket hedge settled: keep the first one only. */
+  reportGrantWait(stats: { attempts: number; elapsedMs: number }): void {
+    if (this.frozen || this.data.realtimeGrantWaitMs != null) return;
+    this.data.realtimeGrantWaitMs = clampMs(stats.elapsedMs);
+    this.data.realtimeGrantAttempts = Math.min(3, Math.max(1, Math.round(stats.attempts)));
   }
 
   /** The provider finish (finalize frame) went out. */

@@ -1,4 +1,8 @@
-import { SPEECH_RUN_FLOW_HEADER, hedgeTicketRequest } from '@pressay/contracts';
+import {
+  SPEECH_RUN_FLOW_HEADER,
+  hedgeTicketRequest,
+  type TicketHedgeStats,
+} from '@pressay/contracts';
 import {
   API_ERROR_CODES,
   API_ERROR_CODE_SCHEMA,
@@ -67,6 +71,7 @@ import { IS_HARMONY } from '../native/platform';
 
 import { ApiError, NoResponseError } from './api-error';
 import { devlog } from './devlog';
+import { recordTicketStats } from './ticket-stats';
 import { makeWebSocketUrl } from './websocket-url';
 
 /**
@@ -555,6 +560,7 @@ export async function createVoiceRun(
   type Attempt =
     | { readonly ok: true; readonly value: Awaited<ReturnType<typeof requestSpeechRun>> }
     | { readonly ok: false; readonly error: unknown };
+  let stats: TicketHedgeStats | undefined;
   const outcome = await hedgeTicketRequest<Attempt>(
     (_attempt, timeoutMs, signal) =>
       requestSpeechRun(timeoutMs, signal).then(
@@ -564,8 +570,12 @@ export async function createVoiceRun(
     {
       classify: (attempt) =>
         attempt.ok || !(attempt.error instanceof NoResponseError) ? 'settle' : 'transport',
+      onSettled: (settled) => {
+        stats = settled;
+      },
     },
   );
+  if (stats) recordTicketStats(outcome.ok ? outcome.value : outcome.error, stats);
   if (!outcome.ok) throw outcome.error;
   if (!avoidProvider) pendingVoiceRunRequestId = null;
   return outcome.value;

@@ -7,11 +7,21 @@ export type TicketAttemptVerdict =
   /** The request never got an answer (network down, connect/read timeout): another attempt may still win. */
   | 'transport';
 
+export interface TicketHedgeStats {
+  readonly attempts: number;
+  readonly elapsedMs: number;
+}
+
 export interface TicketHedgeOptions<R> {
   /** Classify one attempt's result. Only `transport` failures let the other attempts carry on. */
   readonly classify: (result: R) => TicketAttemptVerdict;
   /** The caller's own cancellation (run ended): aborts every attempt still in flight. */
   readonly signal?: AbortSignal;
+  /**
+   * Called once when the hedge settles: requests sent and the wait from the first send to the settled answer —
+   * the client ASR diagnostics `realtimeGrantAttempts` / `realtimeGrantWaitMs`.
+   */
+  readonly onSettled?: (stats: TicketHedgeStats) => void;
   /** Overrides for tests; production uses the generated shared budget. */
   readonly timeoutMs?: number;
   readonly hedgeDelayMs?: number;
@@ -63,6 +73,10 @@ export function hedgeTicketRequest<R>(
       hedgeTimer = null;
       options.signal?.removeEventListener('abort', onCallerAbort);
       for (const controller of controllers) controller.abort();
+      options.onSettled?.({
+        attempts: controllers.length,
+        elapsedMs: Math.max(0, Math.round(now() - startedAt)),
+      });
       outcome();
     };
     const onCallerAbort = () => {

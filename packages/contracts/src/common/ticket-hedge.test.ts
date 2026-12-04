@@ -54,6 +54,17 @@ describe('hedgeTicketRequest', () => {
     expect(attempts[0]!.signal.aborted).toBe(true);
   });
 
+  it('reports requests sent and the wait to the settled answer', async () => {
+    const { attempts, send } = harness();
+    const onSettled = vi.fn();
+    const result = hedgeTicketRequest(send, { classify, onSettled });
+    await vi.advanceTimersByTimeAsync(3_000);
+    attempts[1]!.resolve({ ok: true, attempt: 1 });
+    await result;
+
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith({ attempts: 2, elapsedMs: 3_000 });
+  });
+
   it('caps attempts and shares one budget', async () => {
     const { attempts, send } = harness();
     const result = hedgeTicketRequest(send, { classify });

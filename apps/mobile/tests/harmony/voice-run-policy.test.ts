@@ -53,6 +53,8 @@ describe('HarmonyOS voice run policy mirrors the contracts', () => {
       fileAsrWaitMs: null,
       fileAsrFailureStep: null,
       fileAsrResult: null,
+      realtimeGrantWaitMs: null,
+      realtimeGrantAttempts: null,
     };
     expect(Object.keys(mirrored).sort()).toEqual(Object.keys(shape).sort());
   });
@@ -169,6 +171,7 @@ function harness() {
   let t = 0;
   let nextId = 0;
   const timers = new Map<number, { at: number; run: () => void }>();
+  const settled: { attempts: number; elapsedMs: number }[] = [];
   const attempts: {
     timeoutMs: number;
     resolve: (r: R) => void;
@@ -203,6 +206,7 @@ function harness() {
     classify: (r) => (r.kind === 'transport' ? 'transport' : 'settle'),
     timedOut: () => ({ kind: 'timeout' }),
     cancelled: () => ({ kind: 'cancelled' }),
+    onSettled: (stats) => settled.push(stats),
     now: () => t,
     setTimer: (run, ms) => {
       const id = ++nextId;
@@ -211,7 +215,7 @@ function harness() {
     },
     clearTimer: (id) => timers.delete(id as number),
   });
-  return { hedge, attempts, advance };
+  return { hedge, attempts, advance, settled };
 }
 
 const flush = async (): Promise<void> => {
@@ -232,6 +236,8 @@ describe('hedgeTicketRequest (HarmonyOS mirror)', () => {
     await flush();
     await expect(h.hedge.promise).resolves.toEqual({ kind: 'ok', attempt: 1 });
     expect(h.attempts.map((a) => a.cancelled)).toEqual([true, true, true]);
+    // The run's grant wait sample: three requests, settled 9 s after the first send.
+    expect(h.settled).toEqual([{ attempts: 3, elapsedMs: 9_000 }]);
   });
 
   it('moves on right away after a transport failure and settles on a rejection', async () => {
@@ -265,5 +271,7 @@ describe('hedgeTicketRequest (HarmonyOS mirror)', () => {
     h.hedge.cancel();
     await expect(h.hedge.promise).resolves.toEqual({ kind: 'cancelled' });
     expect(h.attempts[0].cancelled).toBe(true);
+    // A cancelled run measured no grant wait.
+    expect(h.settled).toEqual([]);
   });
 });
