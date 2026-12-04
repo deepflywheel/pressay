@@ -131,7 +131,8 @@ export class PressayStore {
   }
 
   writeOnboardingCoach(mode: string | null): void {
-    const value = mode === 'dictation' || mode === 'translation' || mode === 'command' ? mode : null;
+    const value =
+      mode === 'dictation' || mode === 'translation' || mode === 'command' ? mode : null;
     if (value === null) {
       this.remove(this.onboardingCoachFile);
       return;
@@ -339,12 +340,14 @@ export class PressayStore {
       } catch {
         continue;
       }
-      if (row.op !== 'learn' || typeof row.word !== 'string' || typeof row.createdAt !== 'string') continue;
+      if (row.op !== 'learn' || typeof row.word !== 'string' || typeof row.createdAt !== 'string')
+        continue;
       if (!(Date.parse(row.createdAt) > since)) continue;
       const word = row.word.trim();
       if (!word || seen.has(key(word))) continue;
       seen.add(key(word));
-      const heardAs = typeof row.heardAs === 'string' && row.heardAs.trim() ? [row.heardAs.trim()] : [];
+      const heardAs =
+        typeof row.heardAs === 'string' && row.heardAs.trim() ? [row.heardAs.trim()] : [];
       terms.push({ word, heardAs });
     }
   }
@@ -513,7 +516,8 @@ export class PressayStore {
     if (auth.ownerId !== ownerId || !auth.accessToken) return;
     const retention = this.preferences(ownerId).historyRetention;
     // Unknown or unreadable retention: never delete (a wrong deletion cannot be undone).
-    if (retention !== 'none' && !(typeof retention === 'string' && retention in RETENTION_DAYS)) return;
+    if (retention !== 'none' && !(typeof retention === 'string' && retention in RETENTION_DAYS))
+      return;
     const kept = this.keptKeyboardHistory(ownerId, retention);
     if (!kept.changed) return;
     const path = this.keyboardHistoryFile(ownerId);
@@ -521,7 +525,10 @@ export class PressayStore {
     else this.writeAtomic(path, `${kept.lines.join('\n')}\n`);
   }
 
-  private keptKeyboardHistory(ownerId: string, retention: unknown): { lines: string[]; changed: boolean } {
+  private keptKeyboardHistory(
+    ownerId: string,
+    retention: unknown,
+  ): { lines: string[]; changed: boolean } {
     const text = this.readText(this.keyboardHistoryFile(ownerId)) ?? '';
     const days =
       retention === 'none'

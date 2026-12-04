@@ -32,7 +32,11 @@ export class DictionaryObservation {
   }
 
   /** Window opening condition: the snapshot contains the inserted text and is not too long. */
-  static open(insertedText: string, fullField: string, nowMs: number): DictionaryObservation | null {
+  static open(
+    insertedText: string,
+    fullField: string,
+    nowMs: number,
+  ): DictionaryObservation | null {
     if (
       !insertedText ||
       fullField.length > OBSERVATION_MAX_FIELD_LENGTH ||
@@ -62,7 +66,11 @@ export class DictionaryObservation {
  * Field snapshot from the text before the cursor, the selection and the text after it, each clipped to 5000
  * units without splitting a surrogate pair. Null when the selection is over the limit (the window then ends).
  */
-export function observationSnapshot(before: string, selected: string, after: string): string | null {
+export function observationSnapshot(
+  before: string,
+  selected: string,
+  after: string,
+): string | null {
   if (selected.length > SIDE_LIMIT) return null;
   const clip = (text: string, suffix: boolean): string => {
     let start = suffix ? Math.max(0, text.length - SIDE_LIMIT) : 0;
@@ -79,7 +87,9 @@ export function observationSnapshot(before: string, selected: string, after: str
  * re-split paragraphs or add markers; those are not the user's edits).
  */
 export function containsInserted(content: string, insertedText: string): boolean {
-  return content.replace(LAYOUT_CHARACTERS, '').includes(insertedText.replace(LAYOUT_CHARACTERS, ''));
+  return content
+    .replace(LAYOUT_CHARACTERS, '')
+    .includes(insertedText.replace(LAYOUT_CHARACTERS, ''));
 }
 
 /**
@@ -94,7 +104,9 @@ export function isLargeModify(original: string, current: string): boolean {
   const added = b.length - common;
   const changed = added + removed;
   const baseline = a.length;
-  return current.length < original.length * 0.2 || removed > baseline * 0.5 || changed > baseline * 2;
+  return (
+    current.length < original.length * 0.2 || removed > baseline * 0.5 || changed > baseline * 2
+  );
 }
 
 function normalize(text: string): string {

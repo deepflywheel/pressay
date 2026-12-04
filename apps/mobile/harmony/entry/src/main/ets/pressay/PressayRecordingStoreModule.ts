@@ -44,7 +44,8 @@ export class PressayRecordingStoreModule extends TurboModule {
   /** Current owner, optionally requiring the given access token to still be the signed-in one. */
   private owner(token?: string): string {
     const auth = this.store.authSnapshot();
-    if (!auth.ownerId || (token !== undefined && auth.accessToken !== token)) throw failure('recording_unavailable');
+    if (!auth.ownerId || (token !== undefined && auth.accessToken !== token))
+      throw failure('recording_unavailable');
     return auth.ownerId;
   }
 
@@ -111,7 +112,13 @@ export class PressayRecordingStoreModule extends TurboModule {
   }
 
   /** File transcription of the recording (see FileTranscription.ts). */
-  async upload(id: string, grantJson: string, termsJson: string, hintsJson: string, token: string): Promise<string> {
+  async upload(
+    id: string,
+    grantJson: string,
+    termsJson: string,
+    hintsJson: string,
+    token: string,
+  ): Promise<string> {
     await this.ready;
     const owner = this.owner(token);
     if (this.uploads.has(id)) throw failure('file_unknown');
@@ -156,12 +163,16 @@ export class PressayRecordingStoreModule extends TurboModule {
     const owner = this.owner(token);
     if (!url.startsWith('https://')) throw failure('recording_unavailable');
     const path = this.recordings.audioFile(owner, id);
-    if (!fs.accessSync(path) || fs.statSync(path).size !== bytes) throw failure('recording_unavailable');
+    if (!fs.accessSync(path) || fs.statSync(path).size !== bytes)
+      throw failure('recording_unavailable');
     const key = `feedback:${id}`;
     if (this.uploads.has(key)) throw failure('recording_unavailable');
     const session = rcp.createSession({
       requestConfiguration: {
-        transfer: { timeout: { connectMs: 15_000, transferMs: FILE_REQUEST_TIMEOUT_MS }, autoRedirect: false },
+        transfer: {
+          timeout: { connectMs: 15_000, transferMs: FILE_REQUEST_TIMEOUT_MS },
+          autoRedirect: false,
+        },
       },
     });
     this.uploads.set(key, session);
@@ -170,7 +181,8 @@ export class PressayRecordingStoreModule extends TurboModule {
         new rcp.Request(url, 'PUT', { 'Content-Type': 'audio/ogg' }, readFileBytes(path)),
       );
       this.sameAuth(owner, token);
-      if (response.statusCode < 200 || response.statusCode >= 300) throw failure('recording_unavailable');
+      if (response.statusCode < 200 || response.statusCode >= 300)
+        throw failure('recording_unavailable');
     } finally {
       this.uploads.delete(key);
       session.close();

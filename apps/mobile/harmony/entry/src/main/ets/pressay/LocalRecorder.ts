@@ -32,7 +32,12 @@ export class LocalRecorder {
   }
 
   /** Null when nothing should be recorded (retention unreadable or "none", no room) or the files cannot open. */
-  static start(recordings: RecordingStore, ownerId: string, id: string, mode: RecordingMode): LocalRecorder | null {
+  static start(
+    recordings: RecordingStore,
+    ownerId: string,
+    id: string,
+    mode: RecordingMode,
+  ): LocalRecorder | null {
     if (!recordings.begin(ownerId, id, mode)) return null;
     const encoder = codec.open();
     if (encoder === null) {
@@ -60,7 +65,10 @@ export class LocalRecorder {
   append(pcm: Uint8Array): void {
     if (this.failed || this.encoder === null || this.file === null || pcm.byteLength === 0) return;
     if (this.samples + pcm.byteLength / 2 > MAX_SAMPLES) return;
-    const pages = codec.write(this.encoder, pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength));
+    const pages = codec.write(
+      this.encoder,
+      pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength),
+    );
     if (pages === null || !this.writePages(pages)) {
       this.failed = true;
       return;
@@ -94,8 +102,20 @@ export class LocalRecorder {
       }
       this.file = null;
     }
-    const manifest = this.recordings.seal(this.ownerId, this.id, complete && !this.failed, this.samples, extra);
-    hilog.info(0x5052, 'PressayRecording', 'recording sealed: %{public}s, %{public}d samples', manifest?.state ?? 'none', this.samples);
+    const manifest = this.recordings.seal(
+      this.ownerId,
+      this.id,
+      complete && !this.failed,
+      this.samples,
+      extra,
+    );
+    hilog.info(
+      0x5052,
+      'PressayRecording',
+      'recording sealed: %{public}s, %{public}d samples',
+      manifest?.state ?? 'none',
+      this.samples,
+    );
     return manifest;
   }
 

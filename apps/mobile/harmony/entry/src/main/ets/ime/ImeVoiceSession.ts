@@ -41,11 +41,11 @@ import {
  * talks to the development server through the device loopback (hdc rport 10040), a release HAP to production.
  * The main app's sign-in token comes from the same server, so the two must never disagree.
  */
-export const API_BASE_URL = bundleManager.getBundleInfoForSelfSync(
-  bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION,
-).appInfo?.debug === true
-  ? 'http://127.0.0.1:10040'
-  : 'https://api.pressay.ai';
+export const API_BASE_URL =
+  bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION)
+    .appInfo?.debug === true
+    ? 'http://127.0.0.1:10040'
+    : 'https://api.pressay.ai';
 const SAMPLE_RATE = 16_000;
 /** 200ms silence boundary before the first frame (same value as Android BOUNDARY_SILENCE_BYTES). */
 const BOUNDARY_SILENCE_BYTES = (SAMPLE_RATE * 2) / 5;
@@ -629,7 +629,9 @@ export class ImeVoiceSession {
           quality: String(message.quality ?? 'formatted'),
           runId: this.runId,
           wordCount:
-            typeof message.wordCount === 'number' && Number.isInteger(message.wordCount) && message.wordCount >= 0
+            typeof message.wordCount === 'number' &&
+            Number.isInteger(message.wordCount) &&
+            message.wordCount >= 0
               ? message.wordCount
               : -1,
           detectedLanguage:
@@ -833,7 +835,12 @@ export class ImeVoiceSession {
       if (this.terminated) return;
       this.endFileRecovery(result === null ? 'no_speech' : result);
     } catch (error) {
-      hilog.warn(0x5052, 'PressayIme', 'file recovery failed: %{public}s', String((error as Error)?.message ?? error));
+      hilog.warn(
+        0x5052,
+        'PressayIme',
+        'file recovery failed: %{public}s',
+        String((error as Error)?.message ?? error),
+      );
       if (!this.terminated) this.endFileRecovery(null);
     }
   }
@@ -845,7 +852,10 @@ export class ImeVoiceSession {
     this.close();
     this.callbacks.onPhase('idle');
     if (outcome === null)
-      this.callbacks.onFailed(this.fileFailureMessage || '口述没有完成，请重试', this.failureCodeForKeyboard());
+      this.callbacks.onFailed(
+        this.fileFailureMessage || '口述没有完成，请重试',
+        this.failureCodeForKeyboard(),
+      );
     else if (outcome !== 'no_speech') done(outcome);
   }
 
@@ -856,23 +866,41 @@ export class ImeVoiceSession {
     const id = this.recording!.id;
     const stillCurrent = (): boolean => {
       const now = this.store.authSnapshot();
-      return !this.terminated && now.ownerId === auth.ownerId && now.accessToken === auth.accessToken;
+      return (
+        !this.terminated && now.ownerId === auth.ownerId && now.accessToken === auth.accessToken
+      );
     };
     const manifest = recordings.read(auth.ownerId, id);
     if (!manifest || manifest.state !== 'sealed' || manifest.cancelled || !manifest.sampleCount)
       throw new Error('recording_unavailable');
     const requestId = manifest.attemptRequestId ?? id;
     recordings.update(auth.ownerId, id, { attemptRequestId: requestId });
-    const granted = await this.postJson('/api/v1/speech/files/grant', { requestId }, auth.accessToken);
+    const granted = await this.postJson(
+      '/api/v1/speech/files/grant',
+      { requestId },
+      auth.accessToken,
+    );
     const task = granted.task as Record<string, unknown> | undefined;
     const grant = granted.grant as Record<string, unknown> | undefined;
-    if (!task || task.requestId !== requestId || task.status !== 'running' || !grant || !stillCurrent())
+    if (
+      !task ||
+      task.requestId !== requestId ||
+      task.status !== 'running' ||
+      !grant ||
+      !stillCurrent()
+    )
       throw new Error('grant_unavailable');
     const taskId = String(task.id);
     recordings.update(auth.ownerId, id, { taskId });
     const spoken = (this.config.spokenLanguages as string[] | undefined) ?? [];
     const terms = Array.isArray(granted.terms) ? (granted.terms as unknown[]) : [];
-    const text = await transcribeRecordingFile(recordings.audioFile(auth.ownerId, id), grant, terms, spoken, stillCurrent);
+    const text = await transcribeRecordingFile(
+      recordings.audioFile(auth.ownerId, id),
+      grant,
+      terms,
+      spoken,
+      stillCurrent,
+    );
     // Durable text before Complete: a lost report never causes another upload.
     recordings.update(auth.ownerId, id, {
       ...(text.trim() ? { recoveredText: text } : {}),
@@ -882,7 +910,12 @@ export class ImeVoiceSession {
     });
     await this.postJson(
       '/api/v1/speech/files/complete',
-      { requestId, status: 'succeeded', mode: manifest.mode, durationMs: Math.ceil(manifest.sampleCount / 16) },
+      {
+        requestId,
+        status: 'succeeded',
+        mode: manifest.mode,
+        durationMs: Math.ceil(manifest.sampleCount / 16),
+      },
       auth.accessToken,
     ).catch(() => undefined);
     if (!text.trim()) return null;
@@ -922,7 +955,13 @@ export class ImeVoiceSession {
     taskId: string,
     transcript: string,
     accessToken: string,
-  ): Promise<{ text: string; quality: string; runId: string; wordCount: number; detectedLanguage: string | null }> {
+  ): Promise<{
+    text: string;
+    quality: string;
+    runId: string;
+    wordCount: number;
+    detectedLanguage: string | null;
+  }> {
     const ticket = await this.postJson(
       '/api/v1/speech/runs',
       { requestId: `${taskId}-text`, fileTaskId: taskId, fileTranscript: transcript },
@@ -941,7 +980,10 @@ export class ImeVoiceSession {
         socket.close().catch(() => undefined);
         settle();
       };
-      const timer = setTimeout(() => finish(() => reject(new Error('refine_timeout'))), REFINE_TIMEOUT_MS);
+      const timer = setTimeout(
+        () => finish(() => reject(new Error('refine_timeout'))),
+        REFINE_TIMEOUT_MS,
+      );
       socket.on('open', () => socket.send(JSON.stringify({ type: 'start', config: this.config })));
       socket.on('message', (_error, data) => {
         if (typeof data !== 'string') return;
@@ -953,7 +995,8 @@ export class ImeVoiceSession {
           return;
         }
         if (message.type === 'ready') socket.send(JSON.stringify({ type: 'stop' }));
-        else if (message.type === 'error') finish(() => reject(new Error(String(message.reason ?? 'error'))));
+        else if (message.type === 'error')
+          finish(() => reject(new Error(String(message.reason ?? 'error'))));
         else if (message.type === 'refined') {
           const text = typeof message.refinedText === 'string' ? message.refinedText : '';
           const quality = String(message.quality ?? 'formatted');
@@ -967,21 +1010,31 @@ export class ImeVoiceSession {
               quality,
               runId: String(ticket.runId ?? taskId),
               wordCount:
-                typeof message.wordCount === 'number' && message.wordCount >= 0 ? message.wordCount : countWords(text),
-              detectedLanguage: typeof message.detectedLanguage === 'string' ? message.detectedLanguage : null,
+                typeof message.wordCount === 'number' && message.wordCount >= 0
+                  ? message.wordCount
+                  : countWords(text),
+              detectedLanguage:
+                typeof message.detectedLanguage === 'string' ? message.detectedLanguage : null,
             }),
           );
         }
       });
       socket.on('error', () => finish(() => reject(new Error('socket'))));
       socket.on('close', () => finish(() => reject(new Error('socket_closed'))));
-      socket.connect(`${API_BASE_URL.replace(/^http/, 'ws')}${channelPath}?ticket=${encodeURIComponent(token)}`, {
-        header: { 'X-DF-Client': this.clientHeader },
-      });
+      socket.connect(
+        `${API_BASE_URL.replace(/^http/, 'ws')}${channelPath}?ticket=${encodeURIComponent(token)}`,
+        {
+          header: { 'X-DF-Client': this.clientHeader },
+        },
+      );
     });
   }
 
-  private async postJson(path: string, body: Record<string, unknown>, accessToken: string): Promise<Record<string, unknown>> {
+  private async postJson(
+    path: string,
+    body: Record<string, unknown>,
+    accessToken: string,
+  ): Promise<Record<string, unknown>> {
     const request = http.createHttp();
     try {
       const response = await request.request(`${API_BASE_URL}${path}`, {

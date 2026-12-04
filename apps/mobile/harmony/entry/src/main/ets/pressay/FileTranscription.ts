@@ -42,23 +42,33 @@ export async function transcribeRecordingFile(
   ].slice(0, 100);
   const languages = [
     ...new Set(
-      hints.filter((hint) => typeof hint === 'string').map((hint) => (hint as string).toLowerCase().split('-')[0]),
+      hints
+        .filter((hint) => typeof hint === 'string')
+        .map((hint) => (hint as string).toLowerCase().split('-')[0]),
     ),
   ];
   const fields: rcp.MultipartFormFields = {
     model_id: 'scribe_v2',
-    file: { contentType: 'audio/ogg', remoteFileName: 'recording.ogg', contentOrPath: { content: audio } },
+    file: {
+      contentType: 'audio/ogg',
+      remoteFileName: 'recording.ogg',
+      contentOrPath: { content: audio },
+    },
     webhook: 'false',
     diarize: 'false',
     tag_audio_events: 'false',
     timestamps_granularity: 'none',
   };
-  if (languages.length === 1 && /^[a-z]{2,3}$/.test(languages[0])) fields.language_code = languages[0];
+  if (languages.length === 1 && /^[a-z]{2,3}$/.test(languages[0]))
+    fields.language_code = languages[0];
   if (keyterms.length > 0) fields.keyterms = keyterms;
   if (!stillCurrent()) throw fileFailure('recording_unavailable');
   const session = rcp.createSession({
     requestConfiguration: {
-      transfer: { timeout: { connectMs: 15_000, transferMs: FILE_REQUEST_TIMEOUT_MS }, autoRedirect: false },
+      transfer: {
+        timeout: { connectMs: 15_000, transferMs: FILE_REQUEST_TIMEOUT_MS },
+        autoRedirect: false,
+      },
     },
   });
   register?.(session);
@@ -69,13 +79,16 @@ export async function transcribeRecordingFile(
     );
     if (!stillCurrent()) throw fileFailure('recording_unavailable');
     if (response.statusCode < 200 || response.statusCode >= 300)
-      throw fileFailure(REJECTED_STATUSES.includes(response.statusCode) ? 'file_rejected' : 'file_unknown');
+      throw fileFailure(
+        REJECTED_STATUSES.includes(response.statusCode) ? 'file_rejected' : 'file_unknown',
+      );
     const body = response.toJSON() as { text?: unknown } | null;
     if (!body || typeof body.text !== 'string') throw fileFailure('file_unknown');
     return body.text;
   } catch (error) {
     const code = (error as { code?: unknown })?.code;
-    if (code === 'file_rejected' || code === 'file_unknown' || code === 'recording_unavailable') throw error;
+    if (code === 'file_rejected' || code === 'file_unknown' || code === 'recording_unavailable')
+      throw error;
     throw fileFailure('file_unknown');
   } finally {
     register?.(null);
@@ -92,7 +105,10 @@ export function readFileBytes(path: string): ArrayBuffer {
     let offset = 0;
     while (offset < size) {
       // `offset` is the position in the file; each chunk lands at the same place in `out`.
-      const read = fs.readSync(file.fd, chunk, { offset, length: Math.min(chunk.byteLength, size - offset) });
+      const read = fs.readSync(file.fd, chunk, {
+        offset,
+        length: Math.min(chunk.byteLength, size - offset),
+      });
       if (read <= 0) break;
       out.set(new Uint8Array(chunk, 0, read), offset);
       offset += read;

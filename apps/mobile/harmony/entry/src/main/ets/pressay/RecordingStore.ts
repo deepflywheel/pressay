@@ -43,7 +43,13 @@ const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 const STALE_CAPTURE_MS = 2 * 60 * 1000;
 /** Zero-sample stubs kept for an abandon intent live a day before they expire. */
 const ABANDON_STUB_MS = 24 * 3600 * 1000;
-const RETENTION_HOURS: Record<string, number | null> = { forever: null, '30d': 720, '7d': 168, '1d': 24, none: 0 };
+const RETENTION_HOURS: Record<string, number | null> = {
+  forever: null,
+  '30d': 720,
+  '7d': 168,
+  '1d': 24,
+  none: 0,
+};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Manifest keys the main app may patch (Android `PressayRecordingStore.PATCHABLE`). */
@@ -106,7 +112,9 @@ export class RecordingStore {
   read(ownerId: string, id: string): RecordingManifest | null {
     if (!UUID.test(id)) return null;
     try {
-      const value = JSON.parse(this.store.readText(this.manifestFile(ownerId, id)) ?? 'null') as RecordingManifest | null;
+      const value = JSON.parse(
+        this.store.readText(this.manifestFile(ownerId, id)) ?? 'null',
+      ) as RecordingManifest | null;
       return value && value.version === 1 && value.id === id ? value : null;
     } catch {
       return null;
@@ -114,7 +122,10 @@ export class RecordingStore {
   }
 
   write(ownerId: string, manifest: RecordingManifest): boolean {
-    return this.store.writeAtomic(this.manifestFile(ownerId, manifest.id), JSON.stringify(manifest));
+    return this.store.writeAtomic(
+      this.manifestFile(ownerId, manifest.id),
+      JSON.stringify(manifest),
+    );
   }
 
   /** Merge a patch of allowed keys into the manifest. */
@@ -133,7 +144,13 @@ export class RecordingStore {
   }
 
   /** Close the recording: sealed when the audio is complete, incomplete otherwise; with the file's SHA-256. */
-  seal(ownerId: string, id: string, complete: boolean, sampleCount: number, extra: Record<string, unknown> = {}): RecordingManifest | null {
+  seal(
+    ownerId: string,
+    id: string,
+    complete: boolean,
+    sampleCount: number,
+    extra: Record<string, unknown> = {},
+  ): RecordingManifest | null {
     const current = this.read(ownerId, id);
     if (!current) return null;
     const next: RecordingManifest = {
@@ -165,12 +182,25 @@ export class RecordingStore {
       if (!manifest) continue;
       const created = Date.parse(manifest.createdAt);
       const abandonStub = manifest.sampleCount === 0 && manifest.abandonRequested === true;
-      const lifetime = hours === null ? null : abandonStub ? Math.max(hours * 3600 * 1000, ABANDON_STUB_MS) : hours * 3600 * 1000;
-      if (retention !== null && lifetime !== null && manifest.state !== 'capturing' && !(now - created < lifetime)) {
+      const lifetime =
+        hours === null
+          ? null
+          : abandonStub
+            ? Math.max(hours * 3600 * 1000, ABANDON_STUB_MS)
+            : hours * 3600 * 1000;
+      if (
+        retention !== null &&
+        lifetime !== null &&
+        manifest.state !== 'capturing' &&
+        !(now - created < lifetime)
+      ) {
         this.deleteDirectory(ownerId, id);
         continue;
       }
-      if (manifest.state === 'capturing' && now - this.lastModified(ownerId, id) > STALE_CAPTURE_MS) {
+      if (
+        manifest.state === 'capturing' &&
+        now - this.lastModified(ownerId, id) > STALE_CAPTURE_MS
+      ) {
         manifest = this.seal(ownerId, id, false, manifest.sampleCount) ?? manifest;
       }
       rows.push(manifest);

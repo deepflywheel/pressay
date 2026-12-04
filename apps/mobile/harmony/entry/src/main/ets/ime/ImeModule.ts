@@ -91,7 +91,8 @@ export class ImeModule extends TurboModule {
    */
   private schemaDirectory(): string {
     const installed = String(
-      bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).updateTime,
+      bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
+        .updateTime,
     );
     return `${this.ctx.uiAbilityContext.cacheDir}/rime/${installed}`;
   }
@@ -133,9 +134,15 @@ export class ImeModule extends TurboModule {
         if (names.length === 0) return false;
         for (const name of names) {
           const bytes = resources.getRawFileContentSync(`${RAWFILE_ROOT}/${name}`);
-          const file = fs.openSync(`${build}/${name}`, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+          const file = fs.openSync(
+            `${build}/${name}`,
+            fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC,
+          );
           try {
-            fs.writeSync(file.fd, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+            fs.writeSync(
+              file.fd,
+              bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+            );
           } finally {
             fs.closeSync(file);
           }
@@ -147,7 +154,12 @@ export class ImeModule extends TurboModule {
       if (!fs.accessSync(user)) fs.mkdirSync(user, true);
       return rime.initialize(shared, user);
     } catch (error) {
-      hilog.error(0x5052, 'PressayIme', 'engine init failed: %{public}s', String((error as Error)?.message ?? error));
+      hilog.error(
+        0x5052,
+        'PressayIme',
+        'engine init failed: %{public}s',
+        String((error as Error)?.message ?? error),
+      );
       return false;
     }
   }
@@ -157,16 +169,19 @@ export class ImeModule extends TurboModule {
     try {
       const resources = this.ctx.uiAbilityContext.resourceManager;
       const names = resources.getRawFileListSync(RAWFILE_ROOT);
-      return names.length > 0 && names.every((name) => {
-        const path = `${build}/${name}`;
-        if (!fs.accessSync(path)) return false;
-        const packed = resources.getRawFdSync(`${RAWFILE_ROOT}/${name}`);
-        try {
-          return fs.statSync(path).size === packed.length;
-        } finally {
-          resources.closeRawFdSync(`${RAWFILE_ROOT}/${name}`);
-        }
-      });
+      return (
+        names.length > 0 &&
+        names.every((name) => {
+          const path = `${build}/${name}`;
+          if (!fs.accessSync(path)) return false;
+          const packed = resources.getRawFdSync(`${RAWFILE_ROOT}/${name}`);
+          try {
+            return fs.statSync(path).size === packed.length;
+          } finally {
+            resources.closeRawFdSync(`${RAWFILE_ROOT}/${name}`);
+          }
+        })
+      );
     } catch {
       return false;
     }

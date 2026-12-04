@@ -25,7 +25,8 @@ const bundle = bundleManager.getBundleInfoForSelfSync(
 export const CLIENT_VERSION = bundle.versionName.replace(/-(dev|qa)$/, '');
 export const CLIENT_HEADER = `${CLIENT_KIND}/${CLIENT_VERSION}`;
 /** Same base as the rest of the app: a debug HAP talks to the development server through `hdc rport 10040`. */
-const API_BASE_URL = bundle.appInfo?.debug === true ? 'http://127.0.0.1:10040' : 'https://api.pressay.ai';
+const API_BASE_URL =
+  bundle.appInfo?.debug === true ? 'http://127.0.0.1:10040' : 'https://api.pressay.ai';
 
 export interface ClientPolicySnapshot {
   blocked: boolean;
@@ -47,7 +48,8 @@ export function validLines(policy: Record<string, unknown>): boolean {
   const upper = recommended.split('.');
   const lower = minimum.split('.');
   for (let index = 0; index < lower.length; index++) {
-    if (lower[index].length !== upper[index].length) return lower[index].length < upper[index].length;
+    if (lower[index].length !== upper[index].length)
+      return lower[index].length < upper[index].length;
     if (lower[index] !== upper[index]) return lower[index] < upper[index];
   }
   return true;
@@ -71,7 +73,9 @@ export class ClientPolicy {
       const value = JSON.parse(raw) as Record<string, unknown>;
       const blocked = value.blocked === true;
       const policy =
-        value.policy && typeof value.policy === 'object' ? (value.policy as Record<string, unknown>) : null;
+        value.policy && typeof value.policy === 'object'
+          ? (value.policy as Record<string, unknown>)
+          : null;
       if (policy && policy.downloadUrl !== CLIENT_DOWNLOAD_URL) return { ...empty(), blocked };
       const dismissedAt = typeof value.dismissedAt === 'number' ? value.dismissedAt : null;
       return { blocked, policy, dismissedAt };
@@ -91,7 +95,9 @@ export class ClientPolicy {
   /** Recommended update shown and not silenced (Android `reflectVersionPolicy`). */
   recommended(): boolean {
     const snapshot = this.cached();
-    return !snapshot.blocked && snapshot.dismissedAt === null && snapshot.policy?.status === 'deprecated';
+    return (
+      !snapshot.blocked && snapshot.dismissedAt === null && snapshot.policy?.status === 'deprecated'
+    );
   }
 
   private save(next: ClientPolicySnapshot): void {
@@ -174,7 +180,10 @@ export class ClientPolicy {
       const next = this.cached();
       next.policy = policy;
       next.blocked = policy.status === 'unsupported';
-      if (next.blocked || (next.dismissedAt !== null && Date.now() - next.dismissedAt >= DISMISS_MS))
+      if (
+        next.blocked ||
+        (next.dismissedAt !== null && Date.now() - next.dismissedAt >= DISMISS_MS)
+      )
         next.dismissedAt = null;
       this.save(next);
     }

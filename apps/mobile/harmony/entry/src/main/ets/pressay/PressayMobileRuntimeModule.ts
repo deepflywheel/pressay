@@ -68,7 +68,9 @@ export class PressayMobileRuntimeModule extends TurboModule {
     emitter.on({ eventId: BROWSER_CALLBACK_EVENT_ID }, (data) =>
       this.onBrowserCallback(String(data.data?.uri ?? '')),
     );
-    emitter.on({ eventId: APP_FOREGROUND_EVENT_ID }, (data) => this.onAppForeground(data.data?.foreground === true));
+    emitter.on({ eventId: APP_FOREGROUND_EVENT_ID }, (data) =>
+      this.onAppForeground(data.data?.foreground === true),
+    );
     this.subscribeKeyboardRuns();
   }
 
@@ -163,7 +165,8 @@ export class PressayMobileRuntimeModule extends TurboModule {
   }
   async checkClientPolicy(reason: string): Promise<string | null> {
     await this.ready;
-    const valid = reason === 'auto' || reason === 'manual' || reason === 'rejected' ? reason : 'auto';
+    const valid =
+      reason === 'auto' || reason === 'manual' || reason === 'rejected' ? reason : 'auto';
     const policy = new ClientPolicy(this.store).check(valid);
     // "rejected" has already written the block before the request goes out.
     if (valid === 'rejected') this.emit('PressayClientPolicyChanged', {});
@@ -535,12 +538,15 @@ export class PressayMobileRuntimeModule extends TurboModule {
       );
       const responseHeaders: Record<string, string> = {};
       for (const [name, value] of Object.entries(response.headers ?? {})) {
-        if (value !== undefined) responseHeaders[name] = Array.isArray(value) ? value.join(', ') : String(value);
+        if (value !== undefined)
+          responseHeaders[name] = Array.isArray(value) ? value.join(', ') : String(value);
       }
       return {
         status: response.statusCode,
         headers: JSON.stringify(responseHeaders),
-        body: response.body ? new util.TextDecoder('utf-8').decodeToString(new Uint8Array(response.body)) : '',
+        body: response.body
+          ? new util.TextDecoder('utf-8').decodeToString(new Uint8Array(response.body))
+          : '',
       };
     } finally {
       session.close();

@@ -110,7 +110,8 @@
     var options = this._options;
     // Explicit fields (month / day without year: "December 4", "12月4日") versus a whole date.
     var fields = options.year || options.month || options.day;
-    var wantDate = options.dateStyle || fields || !(options.timeStyle || options.hour || options.minute);
+    var wantDate =
+      options.dateStyle || fields || !(options.timeStyle || options.hour || options.minute);
     var wantTime = options.timeStyle || options.hour || options.minute;
     var chinese = this._locale.indexOf('zh') === 0;
     var parts = [];
@@ -119,7 +120,7 @@
       var month = date.getMonth();
       var day = date.getDate();
       if (fields && options.month === 'numeric' && !chinese) {
-        parts.push((month + 1) + '/' + day + (withYear ? '/' + date.getFullYear() : ''));
+        parts.push(month + 1 + '/' + day + (withYear ? '/' + date.getFullYear() : ''));
       } else if (chinese) {
         parts.push((withYear ? date.getFullYear() + '年' : '') + (month + 1) + '月' + day + '日');
       } else {

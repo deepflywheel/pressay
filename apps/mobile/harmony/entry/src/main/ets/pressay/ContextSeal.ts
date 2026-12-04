@@ -11,7 +11,9 @@ import util from '@ohos.util';
 
 export function sealContext(json: string, publicKeyPem: string): string {
   try {
-    const rsa = cryptoFramework.createAsyKeyGenerator('RSA3072').convertPemKeySync(publicKeyPem, null);
+    const rsa = cryptoFramework
+      .createAsyKeyGenerator('RSA3072')
+      .convertPemKeySync(publicKeyPem, null);
     const aesKey = cryptoFramework.createSymKeyGenerator('AES256').generateSymKeySync();
     const keyBytes = aesKey.getEncoded().data;
     const wrapper = cryptoFramework.createCipher('RSA3072|PKCS1_OAEP|SHA256|MGF1_SHA256');

@@ -26,7 +26,10 @@ function rank(level: string): number {
   return level === 'low' ? 1 : level === 'exhausted' ? 2 : 0;
 }
 
-export function requestQuotaSnapshot(accessToken: string, clientHeader: string): Promise<QuotaSnapshot | null> {
+export function requestQuotaSnapshot(
+  accessToken: string,
+  clientHeader: string,
+): Promise<QuotaSnapshot | null> {
   const client = http.createHttp();
   return client
     .request(`${API_BASE_URL}/api/v1/me`, {
@@ -94,5 +97,9 @@ export function quotaNoticeAfterDelivery(
     rank(String(acknowledgment.level ?? '')) >= rank(after.level)
   )
     return null;
-  return { level: after.level as 'low' | 'exhausted', periodEndsAt: after.periodEndsAt, remaining: after.remaining };
+  return {
+    level: after.level as 'low' | 'exhausted',
+    periodEndsAt: after.periodEndsAt,
+    remaining: after.remaining,
+  };
 }

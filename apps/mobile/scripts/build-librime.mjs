@@ -566,7 +566,9 @@ function ohosToolchain() {
   ].filter(Boolean);
   const ndk = candidates.find((dir) => existsSync(join(dir, 'build/cmake/ohos.toolchain.cmake')));
   if (!ndk)
-    throw new Error('找不到 HarmonyOS NDK；请安装 DevEco Studio，或设置 OHOS_NDK_HOME 指向 openharmony/native。');
+    throw new Error(
+      '找不到 HarmonyOS NDK；请安装 DevEco Studio，或设置 OHOS_NDK_HOME 指向 openharmony/native。',
+    );
   const exe = process.platform === 'win32' ? '.exe' : '';
   const version = JSON.parse(readFileSync(join(ndk, 'oh-uni-package.json'), 'utf8')).version;
   return {

@@ -38,7 +38,11 @@ export function commandDelivery(wire: unknown, frozen: string): CommandDelivery 
  * Write-back gate (Android `PressayCommandModePolicy.canWriteBack`): replace only while the same selection is still
  * selected, insert only when nothing was selected at the press and nothing is selected now.
  */
-export function canWriteBack(delivery: CommandDelivery, frozen: string, current: string | null): boolean {
+export function canWriteBack(
+  delivery: CommandDelivery,
+  frozen: string,
+  current: string | null,
+): boolean {
   return delivery === 'replace' ? frozen.length > 0 && current === frozen : !frozen && !current;
 }
 
@@ -51,7 +55,8 @@ export async function rewriteSelection(
 ): Promise<RewriteResult> {
   // Owner gate and credentials from one auth snapshot, read just before going out.
   const auth = store.authSnapshot();
-  if (!auth.accessToken || !auth.ownerId) throw new RewriteError('登录已过期，请打开 Pressay 重新登录');
+  if (!auth.accessToken || !auth.ownerId)
+    throw new RewriteError('登录已过期，请打开 Pressay 重新登录');
   if (auth.ownerId !== expectedOwnerId) throw new RewriteError('操作失败，已保留原文');
   if (!store.hasDataSendingConsent(auth.ownerId))
     throw new RewriteError('请先打开 Pressay 完成数据发送同意');
@@ -99,7 +104,9 @@ export async function rewriteSelection(
   const delivery = commandDelivery(payload.delivery, selection);
   if (!delivery) throw new RewriteError('服务暂时不可用，请稍后重试');
   const wordCount =
-    typeof payload.wordCount === 'number' && Number.isInteger(payload.wordCount) && payload.wordCount >= 0
+    typeof payload.wordCount === 'number' &&
+    Number.isInteger(payload.wordCount) &&
+    payload.wordCount >= 0
       ? payload.wordCount
       : -1;
   return { text, delivery, wordCount };
@@ -133,7 +140,8 @@ export async function judgeDictionaryCandidates(
     before: { fullFieldContent: fullFieldBefore },
     after: { fullFieldContent: fullFieldAfter },
   };
-  if (applicationIdentifier) body.application = { name: '', identifier: applicationIdentifier.slice(0, 200) };
+  if (applicationIdentifier)
+    body.application = { name: '', identifier: applicationIdentifier.slice(0, 200) };
   const request = http.createHttp();
   try {
     const response = await request.request(`${API_BASE_URL}/api/v1/dictionary/candidates`, {

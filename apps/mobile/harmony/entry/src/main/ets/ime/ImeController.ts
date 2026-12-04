@@ -33,8 +33,18 @@ import {
   rewriteSelection,
 } from './ImeRewriteClient';
 import { sealContext } from '../pressay/ContextSeal';
-import { CLIENT_DOWNLOAD_URL, CLIENT_HEADER, ClientPolicy, PolicyReason } from '../pressay/ClientPolicy';
-import { QuotaNotice, QuotaSnapshot, quotaNoticeAfterDelivery, requestQuotaSnapshot } from './ImeQuota';
+import {
+  CLIENT_DOWNLOAD_URL,
+  CLIENT_HEADER,
+  ClientPolicy,
+  PolicyReason,
+} from '../pressay/ClientPolicy';
+import {
+  QuotaNotice,
+  QuotaSnapshot,
+  quotaNoticeAfterDelivery,
+  requestQuotaSnapshot,
+} from './ImeQuota';
 import { RecordingStore } from '../pressay/RecordingStore';
 import {
   DictionaryObservation,
@@ -177,21 +187,37 @@ const TEXT: Record<string, Record<string, string>> = {
     'zh-CN': '额度用完后，结果可能会慢一些。',
     'zh-TW': '額度用完後，結果可能會慢一些。',
   },
-  backupTitle: { 'en-US': 'Free quota used up', 'zh-CN': '免费额度已用完', 'zh-TW': '免費額度已用完' },
+  backupTitle: {
+    'en-US': 'Free quota used up',
+    'zh-CN': '免费额度已用完',
+    'zh-TW': '免費額度已用完',
+  },
   backupSlow: {
     'en-US': 'Taking longer than usual…',
     'zh-CN': '比平常花的时间更长……',
     'zh-TW': '比平常花的時間更長……',
   },
   upgradePro: { 'en-US': 'Upgrade to Pro', 'zh-CN': '升级 Pro', 'zh-TW': '升級 Pro' },
-  updateRequired: { 'en-US': 'Update Pressay to continue', 'zh-CN': '请更新 Pressay', 'zh-TW': '請更新 Pressay' },
-  updateRecommended: { 'en-US': 'Update available', 'zh-CN': '有新版本可更新', 'zh-TW': '有新版本可更新' },
+  updateRequired: {
+    'en-US': 'Update Pressay to continue',
+    'zh-CN': '请更新 Pressay',
+    'zh-TW': '請更新 Pressay',
+  },
+  updateRecommended: {
+    'en-US': 'Update available',
+    'zh-CN': '有新版本可更新',
+    'zh-TW': '有新版本可更新',
+  },
   updateAction: { 'en-US': 'Update', 'zh-CN': '前往更新', 'zh-TW': '前往更新' },
   remindLater: { 'en-US': 'Remind me later', 'zh-CN': '稍后提醒', 'zh-TW': '稍後提醒' },
 };
 
 /** Website language prefix (JS `localizedWebUrl`): the pricing page sells Pro on HarmonyOS. */
-const WEB_PREFIX: Record<string, string> = { 'en-US': '/en', 'zh-CN': '/zh-hans', 'zh-TW': '/zh-hant' };
+const WEB_PREFIX: Record<string, string> = {
+  'en-US': '/en',
+  'zh-CN': '/zh-hans',
+  'zh-TW': '/zh-hant',
+};
 
 /** Hold on the capsule or "Help me write" past this to show the hint or the translation picker (Android
  * `HOLD_HINT_MS`). */
@@ -493,7 +519,12 @@ export class ImeController implements KeyboardActions {
     const session = this.session;
     if (!session || !session.running) return;
     const run = this.run;
-    if (session.isConfirmed && !this.secureInput && run?.session === session && run.mode !== 'command') {
+    if (
+      session.isConfirmed &&
+      !this.secureInput &&
+      run?.session === session &&
+      run.mode !== 'command'
+    ) {
       this.detachedSession = session;
       void session.stop();
       return;
@@ -829,7 +860,11 @@ export class ImeController implements KeyboardActions {
     if (kind === 'version-required' || kind === 'version-recommended') {
       this.versionNotice = notice;
       // A read-once notice on screen keeps its place; the version notice shows when it goes.
-      if (this.notice !== null && this.notice.kind !== 'version-required' && this.notice.kind !== 'version-recommended')
+      if (
+        this.notice !== null &&
+        this.notice.kind !== 'version-required' &&
+        this.notice.kind !== 'version-recommended'
+      )
         return this.armNoticeTimer(this.notice.id);
       this.notice = notice;
     } else {
@@ -923,32 +958,41 @@ export class ImeController implements KeyboardActions {
    * After a run delivered, read `/me` again and compare with the level noted at confirm
    * (`scheduleQuotaNoticeAfterDelivery`). Shown only in the same host session, keyboard up, nothing running.
    */
-  private scheduleQuotaNotice(ownerId: string | null, before: Promise<QuotaSnapshot | null> | null): void {
+  private scheduleQuotaNotice(
+    ownerId: string | null,
+    before: Promise<QuotaSnapshot | null> | null,
+  ): void {
     const token = this.store.authSnapshot().accessToken;
     if (!ownerId || !before || !token) return;
     const generation = this.hostGeneration;
-    void Promise.all([before, requestQuotaSnapshot(token, this.clientHeader)]).then(([previous, current]) => {
-      if (this.store.authSnapshot().ownerId !== ownerId) return;
-      let acknowledgment: Record<string, unknown> | null = null;
-      try {
-        const device = JSON.parse(this.store.readText(this.store.deviceFile) ?? '{}') as Record<string, unknown>;
-        const value = device.quotaNoticeAcknowledgment;
-        acknowledgment = value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
-      } catch {
-        acknowledgment = null;
-      }
-      const notice = quotaNoticeAfterDelivery(previous, current, ownerId, acknowledgment);
-      if (
-        !notice ||
-        !this.keyboardVisible ||
-        generation !== this.hostGeneration ||
-        this.secureInput ||
-        this.session?.running ||
-        this.rewriting
-      )
-        return;
-      this.showQuotaNotice(notice);
-    });
+    void Promise.all([before, requestQuotaSnapshot(token, this.clientHeader)]).then(
+      ([previous, current]) => {
+        if (this.store.authSnapshot().ownerId !== ownerId) return;
+        let acknowledgment: Record<string, unknown> | null = null;
+        try {
+          const device = JSON.parse(this.store.readText(this.store.deviceFile) ?? '{}') as Record<
+            string,
+            unknown
+          >;
+          const value = device.quotaNoticeAcknowledgment;
+          acknowledgment =
+            value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+        } catch {
+          acknowledgment = null;
+        }
+        const notice = quotaNoticeAfterDelivery(previous, current, ownerId, acknowledgment);
+        if (
+          !notice ||
+          !this.keyboardVisible ||
+          generation !== this.hostGeneration ||
+          this.secureInput ||
+          this.session?.running ||
+          this.rewriting
+        )
+          return;
+        this.showQuotaNotice(notice);
+      },
+    );
   }
 
   private upgradeAction(): { label: string; perform: () => void } {
@@ -963,7 +1007,11 @@ export class ImeController implements KeyboardActions {
   private openWeb(url: string): void {
     try {
       this.context
-        .startAbility({ action: 'ohos.want.action.viewData', entities: ['entity.system.browsable'], uri: url })
+        .startAbility({
+          action: 'ohos.want.action.viewData',
+          entities: ['entity.system.browsable'],
+          uri: url,
+        })
         .catch(() => this.showNotice(url, 'warning'));
     } catch {
       this.showNotice(url, 'warning');
@@ -1113,7 +1161,8 @@ export class ImeController implements KeyboardActions {
    * selected) and stays frozen for the run. Holding only hints that a tap is enough.
    */
   commandPressIn(_timestampMs: number): void {
-    if (this.pressing !== null || this.runActive() || this.session?.running || this.secureInput) return;
+    if (this.pressing !== null || this.runActive() || this.session?.running || this.secureInput)
+      return;
     const selection = this.readSelection();
     if (selection === null && this.hasSelectionRange()) {
       // Text is selected but the editor will not hand it over (or take edits): an instruction without its
@@ -1182,7 +1231,11 @@ export class ImeController implements KeyboardActions {
   private readingSelection = false;
 
   private hasSelectionRange(): boolean {
-    return this.selectionBegin >= 0 && this.selectionEnd >= 0 && this.selectionBegin !== this.selectionEnd;
+    return (
+      this.selectionBegin >= 0 &&
+      this.selectionEnd >= 0 &&
+      this.selectionBegin !== this.selectionEnd
+    );
   }
 
   /**
@@ -1234,7 +1287,13 @@ export class ImeController implements KeyboardActions {
     // clipboard. A command's spoken instruction is not body text and is not kept.
     const run = this.run;
     const session = this.session;
-    if (run && session && run.session === session && session.isConfirmed && run.mode !== 'command') {
+    if (
+      run &&
+      session &&
+      run.session === session &&
+      session.isConfirmed &&
+      run.mode !== 'command'
+    ) {
       const formed = session.formedText();
       if (formed) {
         this.recordHistory(run.ownerId, {
@@ -1277,7 +1336,8 @@ export class ImeController implements KeyboardActions {
     if (!current || current.id !== id) return;
     const perform = current.perform;
     // A version notice stays (the update has not happened yet); a read-once notice goes with its click.
-    if (current.kind !== 'version-required' && current.kind !== 'version-recommended') this.clearNotice();
+    if (current.kind !== 'version-required' && current.kind !== 'version-recommended')
+      this.clearNotice();
     perform?.();
   }
 
@@ -1448,7 +1508,8 @@ export class ImeController implements KeyboardActions {
     const token = this.store.authSnapshot().accessToken;
     run.quotaBefore = token ? requestQuotaSnapshot(token, this.clientHeader) : null;
     // The account remembers the language picked last (Android `PressayTranslationChoiceClient`).
-    if (mode === 'translation' && language) rememberTranslationLanguage(this.store, this.clientHeader, run.ownerId, language);
+    if (mode === 'translation' && language)
+      rememberTranslationLanguage(this.store, this.clientHeader, run.ownerId, language);
   }
 
   /**
@@ -1506,7 +1567,8 @@ export class ImeController implements KeyboardActions {
     }
     const record = (status: HistoryStatus): void => {
       // Only a dictation written straight into the field opens a window (Android `opensObservation`).
-      if (status === 'inserted' && mode === 'dictation') this.scheduleObservation(result.text, ownerId);
+      if (status === 'inserted' && mode === 'dictation')
+        this.scheduleObservation(result.text, ownerId);
       recordRow(status);
     };
     const recordRow = (status: HistoryStatus): void =>
@@ -1542,9 +1604,18 @@ export class ImeController implements KeyboardActions {
     const self = this.context.applicationInfo.name;
     if (this.hostBundle !== self) return;
     try {
-      commonEventManager.publish(KEYBOARD_RUN_INSERTED_EVENT, { bundleName: self, data: mode }, () => undefined);
+      commonEventManager.publish(
+        KEYBOARD_RUN_INSERTED_EVENT,
+        { bundleName: self, data: mode },
+        () => undefined,
+      );
     } catch (error) {
-      hilog.warn(0x5052, 'PressayIme', 'run inserted event failed: %{public}s', String((error as Error)?.message ?? error));
+      hilog.warn(
+        0x5052,
+        'PressayIme',
+        'run inserted event failed: %{public}s',
+        String((error as Error)?.message ?? error),
+      );
     }
   }
 
@@ -1586,7 +1657,10 @@ export class ImeController implements KeyboardActions {
   /** The coach only shows inside Pressay's own practice pages, on a visible, non-secure keyboard. */
   private refreshCoach(): void {
     const hostIsSelf = this.hostBundle === this.context.applicationInfo.name;
-    const next = this.secureInput || !hostIsSelf || !this.keyboardVisible ? null : this.store.onboardingCoach();
+    const next =
+      this.secureInput || !hostIsSelf || !this.keyboardVisible
+        ? null
+        : this.store.onboardingCoach();
     if (hostIsSelf && this.keyboardVisible && !this.secureInput) {
       if (this.coachTimer === null)
         this.coachTimer = setInterval(() => this.refreshCoach(), COACH_POLL_MS);
@@ -1632,7 +1706,8 @@ export class ImeController implements KeyboardActions {
     const generation = this.hostGeneration;
     this.observationTimer = setTimeout(() => {
       this.observationTimer = null;
-      if (this.hostGeneration !== generation || this.store.authSnapshot().ownerId !== ownerId) return;
+      if (this.hostGeneration !== generation || this.store.authSnapshot().ownerId !== ownerId)
+        return;
       this.startObservation(insertedText, ownerId);
     }, OBSERVATION_OPEN_DELAY_MS);
   }
@@ -1725,10 +1800,20 @@ export class ImeController implements KeyboardActions {
       session.lastContent,
       this.observationHost,
     ).then((candidates) => {
-      hilog.info(0x5052, 'PressayIme', 'dictionary judged: %{public}d candidate(s)', candidates.length);
+      hilog.info(
+        0x5052,
+        'PressayIme',
+        'dictionary judged: %{public}d candidate(s)',
+        candidates.length,
+      );
       if (!owner || owner !== this.store.authSnapshot().ownerId || candidates.length === 0) return;
       if (this.store.appendLearned(owner, candidates))
-        hilog.info(0x5052, 'PressayIme', 'dictionary learned %{public}d word(s)', candidates.length);
+        hilog.info(
+          0x5052,
+          'PressayIme',
+          'dictionary learned %{public}d word(s)',
+          candidates.length,
+        );
     });
   }
 
@@ -1854,7 +1939,8 @@ export class ImeController implements KeyboardActions {
       .catch((error: Error) => {
         if (generation !== this.rewriteGeneration) return;
         this.rewriting = false;
-        const message = error instanceof RewriteError && error.message ? error.message : this.tr('keptOriginal');
+        const message =
+          error instanceof RewriteError && error.message ? error.message : this.tr('keptOriginal');
         this.showNotice(message, 'error');
       });
   }
