@@ -1,0 +1,6 @@
+{
+  "name": "libpressay_codec.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "Pressay 实时 Ogg/Opus 编码（输入法扩展用）"
+}

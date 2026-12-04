@@ -193,8 +193,11 @@ describe('移动端页面与设计组件', () => {
     expect(settings).toContain('<EntitlementBadge pro={pro} />');
     expectSourceToContain(
       home,
-      'label={realtime ? "mobile.quota.upgrade_pro" : "mobile.home.upgrade"} onPress={onUpgrade}',
+      'label={realtime ? "mobile.quota.upgrade_pro" : "mobile.home.upgrade"} onPress={',
     );
+    // HarmonyOS has no store channel: Upgrade Pro opens the website's pricing page; other platforms open purchases.
+    expectSourceToContain(home, "mobileRuntime .openUrl(localizedWebUrl(locale, '/pricing'))");
+    expectSourceToContain(home, ': onUpgrade');
     expectSourceToContain(home, "stats?.entitlement.source === 'free'");
     expect(combined).not.toContain('升级以获得无限字数');
     expect(combined).not.toContain('免费额度按周重置；升级后不再限制字数。');
@@ -227,7 +230,11 @@ describe('移动端页面与设计组件', () => {
     );
     expectSourceToContain(primitives, '<Radio />');
     expectSourceToContain(primitives, '<ControlField.Indicator variant="checkbox">');
-    expectSourceToContain(primitives, "<Checkbox variant={inSheet ? 'secondary' : 'primary'} />");
+    // HarmonyOS draws the static tick (the animated stroke does not render under React Native for OpenHarmony).
+    expectSourceToContain(
+      primitives,
+      "<Checkbox animation={IS_HARMONY ? 'disable-all' : undefined} variant={inSheet ? 'secondary' : 'primary'} />",
+    );
     // Composite Photo: HeroUI Native Official Example: Default md for buttons, fields in panels, single selection and multiple selection as secondary options.
     // On the right side of the panel header is BottomSheet.Close.
     expectSourceToContain(primitives, "size={size ?? 'md'}");

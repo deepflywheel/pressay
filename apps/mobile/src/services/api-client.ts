@@ -63,13 +63,18 @@ import type { z } from 'zod';
 
 import packageJson from '../../package.json';
 import { mobileRuntime } from '../native/mobile-runtime';
+import { IS_HARMONY } from '../native/platform';
 
 import { ApiError, NoResponseError } from './api-error';
 import { devlog } from './devlog';
 import { makeWebSocketUrl } from './websocket-url';
 
-/** The local platform determines only once: the version header and the product event envelope are shared, so they do not each speak separately. */
-const CLIENT_PLATFORM = Platform.OS === 'android' ? 'android' : 'ios';
+/**
+ * The local platform determines only once: the version header and the product event envelope are shared, so they do not each speak separately.
+ * HarmonyOS is the `android` platform for product events but its own version group (`pressay-harmony`, from the
+ * native constants), with its own version line.
+ */
+const CLIENT_PLATFORM = Platform.OS === 'ios' ? 'ios' : 'android';
 
 /** Version self-provisioning: Identities are not credentials and do not participate in authentication. */
 const kind =
@@ -93,7 +98,7 @@ function createMobilePolicy(): Pick<
       () => getClientPolicy(),
     );
 
-  // The Android host app and the input method have different React instances. Requests from the same native owner are merged, and atomic changes are blocked.
+  // The Android (and HarmonyOS) host app and the input method have different React instances. Requests from the same native owner are merged, and atomic changes are blocked.
   let previous: string | undefined;
   let state = CLIENT_POLICY_SNAPSHOT_SCHEMA.parse({
     blocked: false,
@@ -152,6 +157,55 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
 /** Rewriting a long selection may significantly exceed the usual request, so a wider budget is required separately (equivalent to the desktop version). */
 const COMMAND_TIMEOUT_MS = 30_000;
 
+/**
+ * HarmonyOS requests RN fetch cannot send as given go through the native Remote Communication Kit bridge:
+ * - PATCH: @ohos.net.http has no such method below API 26;
+ * - any other method without a body (sign-out's DELETE, bodyless syncs): @ohos.net.http adds a default
+ *   `Content-Type: application/json`, and the server rejects an empty JSON body as unparseable (400).
+ * GET / HEAD, requests with a body, and other platforms keep using fetch.
+ */
+function nativeHttpFor(options: RequestInit) {
+  if (!IS_HARMONY) return null;
+  const method = options.method?.toUpperCase() ?? 'GET';
+  const bodyless = options.body === undefined || options.body === null;
+  if (method !== 'PATCH' && (method === 'GET' || method === 'HEAD' || !bodyless)) return null;
+  if (!bodyless && typeof options.body !== 'string') return null;
+  return mobileRuntime.nativeHttpRequest;
+}
+
+async function nativeFetch(
+  send: NonNullable<ReturnType<typeof nativeHttpFor>>,
+  url: string,
+  options: RequestInit,
+  timeoutMs: number,
+  signal: AbortSignal,
+): Promise<Response> {
+  const headers: Record<string, string> = {};
+  new Headers(options.headers).forEach((value, name) => {
+    headers[name] = value;
+  });
+  const aborted = new Promise<never>((_, reject) => {
+    const fail = () => reject(new Error('Aborted'));
+    if (signal.aborted) fail();
+    else signal.addEventListener('abort', fail, { once: true });
+  });
+  const result = await Promise.race([
+    send(
+      options.method?.toUpperCase() ?? 'PATCH',
+      url,
+      JSON.stringify(headers),
+      typeof options.body === 'string' ? options.body : null,
+      timeoutMs,
+    ),
+    aborted,
+  ]);
+  const noBody = result.status === 204 || result.status === 205 || result.status === 304;
+  return new Response(noBody ? null : result.body, {
+    status: result.status,
+    headers: JSON.parse(result.headers) as Record<string, string>,
+  });
+}
+
 async function fetchWithTimeout(
   url: string,
   options: RequestInit,
@@ -163,6 +217,9 @@ async function fetchWithTimeout(
   options.signal?.addEventListener('abort', abort, { once: true });
   if (options.signal?.aborted) controller.abort();
   try {
+    const nativeHttp = nativeHttpFor(options);
+    if (nativeHttp)
+      return await nativeFetch(nativeHttp, url, options, timeoutMs, controller.signal);
     return await fetch(url, { ...options, signal: controller.signal });
   } catch (error) {
     if (controller.signal.aborted) {

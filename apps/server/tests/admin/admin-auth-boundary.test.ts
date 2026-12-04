@@ -176,7 +176,12 @@ describe('全部 Admin 入口的统一权限边界', () => {
     const list = async () => (await app.inject({ url: path, headers })).json().policies;
     const original = await list();
 
-    expect(original).toHaveLength(5);
+    expect(original).toHaveLength(6);
+    expect(original).toContainEqual({
+      kind: 'pressay-harmony',
+      minimumVersion: '0.0.0',
+      recommendedVersion: '0.0.0',
+    });
     const update = (payload: object) =>
       app.inject({ method: 'PUT', url: path + '/pressay-android-direct', headers, payload });
     const line = { minimumVersion: '1.1.0', recommendedVersion: '1.2.0' };

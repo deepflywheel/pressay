@@ -40,6 +40,7 @@ it('旧 Android 策略导入两个 Android 渠道，重跑迁移保留对 Google
   const importedVersionLines = {
     'pressay-android-direct': { minimumVersion: '0.0.0', recommendedVersion: '2.1.0' },
     'pressay-android-play': { minimumVersion: '0.0.0', recommendedVersion: '2.1.0' },
+    'pressay-harmony': { minimumVersion: '0.0.0', recommendedVersion: '0.0.0' },
     'pressay-ios': { minimumVersion: '0.0.0', recommendedVersion: '0.0.0' },
     'pressay-macos': { minimumVersion: '0.0.0', recommendedVersion: '0.0.0' },
     'pressay-windows': { minimumVersion: '0.0.0', recommendedVersion: '0.0.0' },

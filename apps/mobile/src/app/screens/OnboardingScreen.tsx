@@ -50,6 +50,7 @@ import {
 } from '../../domain/translation-languages';
 import { systemLocaleTag } from '../../domain/mobile-store';
 import { mobileRuntime, type KeyboardPracticeMode } from '../../native/mobile-runtime';
+import { IS_HARMONY } from '../../native/platform';
 import { devlog } from '../../services/devlog';
 import { FullAccessPage, KeyboardPage, MicrophonePage, PermissionPage } from './PermissionPages';
 import {
@@ -89,7 +90,8 @@ export function OnboardingScreen(): React.JSX.Element {
   const { state, dispatch, updatePreferences } = useApp();
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const platform: OnboardingPlatform = Platform.OS === 'android' ? 'android' : 'ios';
+  // HarmonyOS follows the Android input method shape ('harmony' is not 'ios').
+  const platform: OnboardingPlatform = Platform.OS === 'ios' ? 'ios' : 'android';
   // The boot progress indicates device actions (such as enabling the keyboard). The status "Boot completed" is recorded on the account for the same platform across devices, and it is only recorded once per platform.
   // Progress is the **furthest step reached**, which neither increases nor decreases: it encompasses both "where the cold start has been" and "which steps have been confirmed".
   // No return from the guide: The browsing position is fixed to this page only when the result is obtained, otherwise it moves forward with the progress.
@@ -265,8 +267,11 @@ export function OnboardingScreen(): React.JSX.Element {
               await openSettingsWithGuide('microphone');
               return;
             }
-            setMicrophoneRequestAttempted(true);
+            // Marked only once the prompt has been answered: while it is still up, the permission reads as
+            // denied (HarmonyOS reports a never-asked permission that way), and the page must not switch to
+            // "Go to Settings" behind the prompt.
             const granted = await mobileRuntime.requestMicrophonePermission();
+            setMicrophoneRequestAttempted(true);
             setPermissions((current) => ({
               ...current,
               microphone: granted ? 'granted' : 'denied',
@@ -292,7 +297,7 @@ export function OnboardingScreen(): React.JSX.Element {
     if (shown === ONBOARDING_STEPS.switchKeyboard) {
       return (
         <SwitchKeyboardStep
-          missingFullAccess={!permissions.keyboardFullAccess}
+          missingFullAccess={platform === 'ios' && !permissions.keyboardFullAccess}
           onOpenSettings={() => void mobileRuntime.openKeyboardSettings()}
           onShowPicker={() => void mobileRuntime.showKeyboardPicker()}
         />
@@ -377,8 +382,11 @@ export function OnboardingScreen(): React.JSX.Element {
  * Switch to Pressay: iOS is identical to Typeless, with no visible input fields within the page.
  * A zero-height input field captures the focus, keeping the keyboard visible on the screen. Press and hold the Earth key to switch between options. The keyboard appears immediately, indicating full access.
  * Android switches from the system input method selector. It uses an outer polling mechanism, and the switch is automatically advanced once successful.
+ * HarmonyOS switches like iOS: hold the globe key under the keyboard and pick Pressay from the system menu. Its
+ * programmatic picker (`showOptionalInputMethods`) is an unstyled developer dialog, so it is not used. Also shown on
+ * the home screen's switch gate.
  */
-function SwitchKeyboardStep({
+export function SwitchKeyboardStep({
   missingFullAccess,
   onOpenSettings,
   onShowPicker,
@@ -401,7 +409,7 @@ function SwitchKeyboardStep({
   );
   // When returning from settings or the background, the focus may have been lost, and the keyboard will be closed. Resuming the foreground will re-focus the screen.
   useEffect(() => {
-    if (Platform.OS !== 'ios') return undefined;
+    if (Platform.OS !== 'ios' && !IS_HARMONY) return undefined;
     const subscription = AppState.addEventListener('change', (next) => {
       if (next === 'active') focusKeeper.current?.focus();
     });

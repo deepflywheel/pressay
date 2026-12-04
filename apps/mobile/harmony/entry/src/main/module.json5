@@ -1,0 +1,106 @@
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "EntryAbility",
+    "deviceTypes": [
+      "default"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    // This is needed by bundleManager.canOpenLink to check if the app can open some url
+    "querySchemes": [
+      "maps",
+      "http",
+      "https",
+      "customDomain"
+    ],
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.INTERNET"
+      },
+      {
+        "name": "ohos.permission.VIBRATE"
+      },
+      {
+        "name": "ohos.permission.MICROPHONE",
+        "reason": "$string:microphone_reason",
+        "usedScene": {
+          "abilities": ["EntryAbility", "PressayInputMethod"],
+          "when": "inuse"
+        }
+      }
+    ],
+    "metadata": [
+      {
+        "name": "OPTLazyForEach",
+        "value": "true",
+      },
+      {
+        "name": "can_preview_text",
+        "value": "true",
+      },
+      {
+        "name": "halfLeading",
+        "value": "true",
+      },
+    ],
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:layered_image",
+        "label": "$string:EntryAbility_label",
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        "launchType": "singleton",
+        "skills": [
+          {
+            "entities": [
+              "entity.system.home"
+            ],
+            "actions": [
+              "action.system.home"
+            ],
+          },
+          {
+            // Website login redirect (services/browser-login.ts APP_LOGIN_SCHEME): pressay-dev for dev builds,
+            // pressay for release builds.
+            "actions": ["ohos.want.action.viewData"],
+            "entities": ["entity.system.browsable"],
+            "uris": [
+              { "scheme": "pressay" },
+              { "scheme": "pressay-dev" }
+            ]
+          }
+        ]
+      }
+    ],
+    // Pressay input method (counterpart of Android PressayKeyboardService): runs in its own sandbox and reads the
+    // auth / device / account files written by the main app through the data group's shared directory.
+    "extensionAbilities": [
+      {
+        "name": "PressayInputMethod",
+        "type": "inputMethod",
+        "srcEntry": "./ets/ime/PressayInputMethod.ets",
+        "description": "$string:ime_label",
+        "label": "$string:ime_label",
+        "icon": "$media:layered_image",
+        "exported": true,
+        // Must match PressayStore.PRESSAY_DATA_GROUP and the signing profile's data-group-ids; without it the
+        // extension's getGroupDir fails and the keyboard cannot see the main app's sign-in.
+        "dataGroupIds": ["group.1516753898738609142"],
+        "metadata": [
+          {
+            "name": "ohos.extension.input_method",
+            "resource": "$profile:input_method_config"
+          }
+        ]
+      }
+    ]
+  }
+}

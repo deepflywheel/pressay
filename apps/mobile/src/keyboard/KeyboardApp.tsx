@@ -121,9 +121,18 @@ export function KeyboardApp({
   useEffect(() => {
     setShift(shiftFrom(model.autoShift));
   }, [model.hostGeneration, model.typing.id, model.autoShift]);
+  // A number or phone field opens on digits, and leaving one goes back to letters; otherwise moving between
+  // fields keeps the layer as it was.
+  const numericFieldRef = useRef(model.numericField);
   useEffect(() => {
-    setLayer('alpha');
+    setLayer(numericFieldRef.current ? 'numeric' : 'alpha');
   }, [model.typing.id]);
+  useEffect(() => {
+    const was = numericFieldRef.current;
+    numericFieldRef.current = model.numericField;
+    if (model.numericField) setLayer('numeric');
+    else if (was) setLayer('alpha');
+  }, [model.hostGeneration, model.numericField]);
 
   const schema = model.face === 'typing' ? model.typing.schema : null;
   useEffect(() => {

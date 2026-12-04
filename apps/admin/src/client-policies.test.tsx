@@ -18,6 +18,7 @@ it('表单拒绝倒置版本线，修正后只保存所选渠道', async () => {
     policies: [
       { ...line, kind: 'pressay-android-direct' },
       { ...line, kind: 'pressay-android-play' },
+      { ...line, kind: 'pressay-harmony' },
     ],
   });
   const save = vi.spyOn(adminApi, 'saveClientPolicy').mockResolvedValue(line);
@@ -52,5 +53,9 @@ it('表单拒绝倒置版本线，修正后只保存所选渠道', async () => {
 
   expect(
     (play.getByRole('textbox', { name: /Minimum supported version/ }) as HTMLInputElement).value,
+  ).toBe('1.0.0');
+  const harmony = within(screen.getByRole('heading', { name: 'pressay-harmony' }).closest('form')!);
+  expect(
+    (harmony.getByRole('textbox', { name: /Minimum supported version/ }) as HTMLInputElement).value,
   ).toBe('1.0.0');
 });

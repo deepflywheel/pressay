@@ -1,0 +1,6 @@
+{
+  "name": "libpressay_ime.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "Pressay 拼音输入引擎（librime 会话核心）"
+}

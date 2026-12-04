@@ -40,7 +40,7 @@ export const GET_ADMIN_CLIENT_POLICIES_ENDPOINT = {
   auth: 'admin-session',
   idempotent: true,
   maxBodyBytes: REQUEST_BODY_LIMIT.none,
-  summary: '读取五个渠道当前的版本线。',
+  summary: '读取六个渠道当前的版本线。',
 } as const satisfies EndpointMeta;
 
 export const REPLACE_ADMIN_CLIENT_POLICY_ENDPOINT = {

@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Pressay 語音鍵盤"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Pressay 語音鍵盤"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Pressay"
+    },
+    {
+      "name": "microphone_reason",
+      "value": "Pressay 僅在你主動發起語音輸入時使用麥克風；閒置時不讀取、儲存、轉寫或傳送音訊。"
+    },
+    {
+      "name": "ime_label",
+      "value": "Pressay 語音鍵盤"
+    }
+  ]
+}

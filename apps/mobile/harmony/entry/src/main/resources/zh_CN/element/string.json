@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Pressay 语音键盘"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Pressay 语音键盘"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Pressay"
+    },
+    {
+      "name": "microphone_reason",
+      "value": "Pressay 仅在你主动发起语音输入时使用麦克风；空闲时不读取、保存、转写或发送音频。"
+    },
+    {
+      "name": "ime_label",
+      "value": "Pressay 语音键盘"
+    }
+  ]
+}

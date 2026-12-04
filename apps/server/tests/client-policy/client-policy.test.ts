@@ -95,6 +95,7 @@ const channels = [
     policyKind: 'pressay-android-direct',
     downloadUrl: desktopOrApkDownload,
   },
+  { client: 'pressay-harmony', policyKind: 'pressay-harmony', downloadUrl: desktopOrApkDownload },
 ];
 
 it.each(channels)(

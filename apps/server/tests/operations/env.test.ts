@@ -275,6 +275,8 @@ describe('旧部署版本策略迁移', () => {
       minimumVersion: '0.0.0',
       recommendedVersion: '0.0.0',
     });
+    // HarmonyOS postdates the retired configuration; its row comes from migration 0106, not this import.
+    expect(table).not.toHaveProperty('pressay-harmony');
     for (const raw of [
       '{',
       '{"unknown":{}}',

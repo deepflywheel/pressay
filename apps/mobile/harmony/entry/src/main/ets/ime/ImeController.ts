@@ -1,0 +1,2002 @@
+/**
+ * HarmonyOS IME controller (counterpart of Android `PressayKeyboardService`). It only talks to the system:
+ * writes to the host, persists the selection, orchestrates recording and delivery. All UI is drawn by the
+ * keyboard RN surface from the `buildModel()` model (mobile-keyboard-runtime.md, "single surface" section).
+ *
+ * Ported: keyboard roster and switching, typing and the pinyin engine, return semantics, initial
+ * capitalization, secure-input detection, tap-to-speak (dictation) and level meter, press-and-hold translation
+ * target picker, "Help me write" (command mode), final-text delivery with clipboard fallback, top read-once
+ * notices, keyboard history (`history.keyboard.jsonl`, merged by the main app), recording from the press,
+ * sealed dictation context, the dictionary observation window, the onboarding coach, the account's last
+ * translation language, local safety recordings with file recovery, quota notices (with Upgrade Pro, which
+ * opens the website's pricing page on HarmonyOS) and version notices from the shared client policy.
+ * Not ported: the switch tutorial (Android has none either).
+ */
+import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
+import commonEventManager from '@ohos.commonEventManager';
+import { KEYBOARD_RUN_INSERTED_EVENT } from '../pressay/KeyboardEvents';
+import display from '@ohos.display';
+import hilog from '@ohos.hilog';
+import i18n from '@ohos.i18n';
+import inputMethodEngine from '@ohos.inputMethodEngine';
+import pasteboard from '@ohos.pasteboard';
+import vibrator from '@ohos.vibrator';
+import bundleManager from '@ohos.bundle.bundleManager';
+import type { InputMethodExtensionContext } from '@kit.IMEKit';
+import { PressayStore } from '../pressay/PressayStore';
+import util from '@ohos.util';
+import {
+  canWriteBack,
+  judgeDictionaryCandidates,
+  rememberTranslationLanguage,
+  RewriteError,
+  rewriteSelection,
+} from './ImeRewriteClient';
+import { sealContext } from '../pressay/ContextSeal';
+import {
+  CLIENT_DOWNLOAD_URL,
+  CLIENT_HEADER,
+  ClientPolicy,
+  PolicyReason,
+} from '../pressay/ClientPolicy';
+import {
+  QuotaNotice,
+  QuotaSnapshot,
+  quotaNoticeAfterDelivery,
+  requestQuotaSnapshot,
+} from './ImeQuota';
+import { RecordingStore } from '../pressay/RecordingStore';
+import {
+  DictionaryObservation,
+  OBSERVATION_OPEN_DELAY_MS,
+  OBSERVATION_POLL_MS,
+  observationSnapshot,
+} from './ImeDictionaryObservation';
+import { countWords, ImeVoiceSession, RunMode, RunResult, VoicePhase } from './ImeVoiceSession';
+import { KeyboardActions, LEVEL_EVENT, MODEL_EVENT, keyboardBridge } from './KeyboardBridge';
+import type { KeyboardRuntime } from './rnohContext';
+
+/** Total keyboard height matches Android (android.md): 320 portrait, 300 landscape; all other geometry lives in
+ * the RN surface. */
+const KEYBOARD_HEIGHT_PORTRAIT_VP = 320;
+const KEYBOARD_HEIGHT_LANDSCAPE_VP = 300;
+const VOICE = 'voice';
+const LEGACY_VOICE_IDS = ['voice-direct', 'voice-composer'];
+const LAYOUT_QWERTY = 'qwerty';
+const LAYOUT_PINYIN = 'pinyin-qwerty';
+const IME_SCHEMA = 'zh_hans_pinyin';
+const FALLBACK_TYPING_ID = 'ime:en-US:qwerty';
+/** Typing keyboard ids implemented in the catalog (catalog.md); same table as Android `KNOWN_TYPING_IDS`. */
+const KNOWN_TYPING_IDS = new Set<string>([
+  'ime:en-US:qwerty',
+  'ime:zh-CN:pinyin-qwerty',
+  'ime:nl-NL:qwerty',
+  'ime:es-ES:qwerty',
+  'ime:es-MX:qwerty',
+  'ime:id-ID:qwerty',
+  'ime:pt-PT:qwerty',
+  'ime:pt-BR:qwerty',
+  'ime:fr-FR:azerty',
+  'ime:fr-CA:qwerty',
+  'ime:ru-RU:jcuken',
+  'ime:de-DE:qwertz',
+  'ime:hr:qwerty',
+  'ime:hu:qwerty',
+  'ime:et:qwerty',
+  'ime:fi:qwerty',
+  'ime:it:qwerty',
+  'ime:lv-LV:qwerty',
+  'ime:lt-LT:qwerty',
+  'ime:ms-MY:qwerty',
+  'ime:nb-NO:qwerty',
+  'ime:pl-PL:qwerty',
+  'ime:bg:standard',
+  'ime:ca:qwerty',
+  'ime:da:qwerty',
+  'ime:ro-RO:qwerty',
+  'ime:sk-SK:qwerty',
+  'ime:sl-SI:qwerty',
+  'ime:sr-RS:qwerty',
+  'ime:sv-SE:qwerty',
+  'ime:sw-KE:qwerty',
+  'ime:tr-TR:qwerty',
+  'ime:uk-UA:jcuken',
+]);
+const NOTICE_VISIBLE_MS = 5000;
+const SUCCESS_VISIBLE_MS = 1200;
+/** Level publish throttle, same value as Android (surface-runtime.md). */
+const LEVEL_THROTTLE_MS = 50;
+
+/** Capsule and notice copy: same sentences as Android strings.xml (values / zh-rCN / zh-rTW). */
+const TEXT: Record<string, Record<string, string>> = {
+  capsuleIdle: { 'en-US': 'Tap to speak', 'zh-CN': '点击说话', 'zh-TW': '點擊開始說話' },
+  connecting: { 'en-US': 'Preparing to record…', 'zh-CN': '准备录音…', 'zh-TW': '準備錄音中…' },
+  tapToFinish: {
+    'en-US': 'Tap again to finish',
+    'zh-CN': '再次点击以完成',
+    'zh-TW': '再次點擊以完成',
+  },
+  refining: { 'en-US': 'Refining…', 'zh-CN': '正在整理…', 'zh-TW': '正在整理…' },
+  copied: {
+    'en-US': 'Not inserted · Copied',
+    'zh-CN': '未写入，已复制',
+    'zh-TW': '未寫入，已複製',
+  },
+  copyFailed: {
+    'en-US': 'Not inserted · Copy failed',
+    'zh-CN': '未写入，也没能复制',
+    'zh-TW': '未寫入，也沒能複製',
+  },
+  unsupported: {
+    'en-US': 'Not available on HarmonyOS yet',
+    'zh-CN': '鸿蒙版暂未支持',
+    'zh-TW': '鴻蒙版暫未支援',
+  },
+  noHold: {
+    'en-US': 'No need to hold — tap once to start dictating',
+    'zh-CN': '无需长按，点按一下即可开始录音',
+    'zh-TW': '無需長按，點按一下即可開始錄音',
+  },
+  addTranslationLanguages: {
+    'en-US': 'Add translation languages in Pressay first',
+    'zh-CN': '先在 Pressay 里添加翻译语言',
+    'zh-TW': '先在 Pressay 裡加入翻譯語言',
+  },
+  commandListening: {
+    'en-US': 'Say what you want · tap again to finish',
+    'zh-CN': '说出要求 · 再次点击以完成',
+    'zh-TW': '說出要求 · 再次點擊以完成',
+  },
+  // `{language}` is filled in by the surface with the same native language name as the picker pills.
+  translationListening: {
+    'en-US': 'Translating to {language} · tap again to finish',
+    'zh-CN': '译为 {language} · 再次点击以完成',
+    'zh-TW': '譯為 {language} · 再次點擊以完成',
+  },
+  selectionUnreadable: {
+    'en-US': "This app won't share the selected text",
+    'zh-CN': '这个应用不允许读取选中的文字',
+    'zh-TW': '這個應用程式不允許讀取選取的文字',
+  },
+  recordingKept: {
+    'en-US': ' · Recording saved in History',
+    'zh-CN': '（录音已保存在历史记录）',
+    'zh-TW': '（錄音已保存在歷史記錄）',
+  },
+  keptOriginal: {
+    'en-US': 'Operation failed · original text kept',
+    'zh-CN': '操作失败，已保留原文',
+    'zh-TW': '操作失敗，已保留原文',
+  },
+  // Quota and version notices: Android strings.xml quota_* / update_* / version_remind_later.
+  quotaLow: { 'en-US': 'Quota running low', 'zh-CN': '额度快用完了', 'zh-TW': '額度快用完了' },
+  quotaExhausted: { 'en-US': 'Quota used up', 'zh-CN': '额度用完了', 'zh-TW': '額度用完了' },
+  // `{count}` is the number of words left.
+  quotaWeekLow: {
+    'en-US': '{count} words left this week',
+    'zh-CN': '本周额度还剩 {count} 字',
+    'zh-TW': '本週額度還剩 {count} 字',
+  },
+  quotaWeekLowOne: {
+    'en-US': '{count} word left this week',
+    'zh-CN': '本周额度还剩 {count} 字',
+    'zh-TW': '本週額度還剩 {count} 字',
+  },
+  quotaLowSlow: {
+    'en-US': 'Results may take longer once you use up your quota.',
+    'zh-CN': '额度用完后，结果可能会慢一些。',
+    'zh-TW': '額度用完後，結果可能會慢一些。',
+  },
+  backupTitle: {
+    'en-US': 'Free quota used up',
+    'zh-CN': '免费额度已用完',
+    'zh-TW': '免費額度已用完',
+  },
+  backupSlow: {
+    'en-US': 'Taking longer than usual…',
+    'zh-CN': '比平常花的时间更长……',
+    'zh-TW': '比平常花的時間更長……',
+  },
+  upgradePro: { 'en-US': 'Upgrade to Pro', 'zh-CN': '升级 Pro', 'zh-TW': '升級 Pro' },
+  updateRequired: {
+    'en-US': 'Update Pressay to continue',
+    'zh-CN': '请更新 Pressay',
+    'zh-TW': '請更新 Pressay',
+  },
+  updateRecommended: {
+    'en-US': 'Update available',
+    'zh-CN': '有新版本可更新',
+    'zh-TW': '有新版本可更新',
+  },
+  updateAction: { 'en-US': 'Update', 'zh-CN': '前往更新', 'zh-TW': '前往更新' },
+  remindLater: { 'en-US': 'Remind me later', 'zh-CN': '稍后提醒', 'zh-TW': '稍後提醒' },
+};
+
+/** Website language prefix (JS `localizedWebUrl`): the pricing page sells Pro on HarmonyOS. */
+const WEB_PREFIX: Record<string, string> = {
+  'en-US': '/en',
+  'zh-CN': '/zh-hans',
+  'zh-TW': '/zh-hant',
+};
+
+/** Hold on the capsule or "Help me write" past this to show the hint or the translation picker (Android
+ * `HOLD_HINT_MS`). */
+const HOLD_HINT_MS = 700;
+
+/**
+ * A notice at the top of the keyboard. `version-*` notices stay until the policy changes (or "Remind me later");
+ * every other kind is read-once and goes after NOTICE_VISIBLE_MS. While a read-once notice shows, a version notice
+ * waits underneath and comes back after it (Android `PressayNotificationScheduler`, reduced to these two layers).
+ */
+type NoticeKind = 'message' | 'quota' | 'version-required' | 'version-recommended';
+
+interface Notice {
+  id: number;
+  kind: NoticeKind;
+  text: string;
+  tone: 'info' | 'warning' | 'error';
+  /** Button label, with what it does; checked against the host session that showed it. */
+  action: string | null;
+  perform: (() => void) | null;
+}
+
+/** How the run's text ended up (contract history `status`). */
+type HistoryStatus = 'inserted' | 'copied' | 'closed' | 'failed';
+
+interface HistoryRow {
+  runId: string;
+  /** Local safety recording of the run; the run id when none was kept. */
+  recordingId?: string;
+  status: HistoryStatus;
+  text: string;
+  appName: string | null;
+  mode: RunMode;
+  wordCount: number;
+  detectedLanguage: string | null;
+  durationMs: number;
+  transcript: string;
+  /** Command only: the selection frozen at the press and the spoken instruction. */
+  original?: string;
+  instruction?: string;
+  /** Dictation / translation only: sealed context or null when none could be captured; absent for commands. */
+  context?: Record<string, unknown> | null;
+}
+
+/** How often the keyboard re-reads the practice page flag while it is up inside Pressay. */
+const COACH_POLL_MS = 1000;
+
+/** Characters read on each side of the cursor for the dictation context (Android). */
+const CONTEXT_SIDE_LIMIT = 1000;
+
+/** Last `limit` UTF-16 units without starting inside a surrogate pair. */
+function clipEnd(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  let start = text.length - limit;
+  const code = text.charCodeAt(start);
+  if (code >= 0xdc00 && code <= 0xdfff) start += 1;
+  return text.slice(start);
+}
+
+/** First `limit` UTF-16 units without ending inside a surrogate pair. */
+function clipStart(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  let end = limit;
+  const code = text.charCodeAt(end - 1);
+  if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+  return text.slice(0, end);
+}
+
+interface TypingEntry {
+  id: string;
+  layout: string;
+  locale: string;
+}
+
+export class ImeController implements KeyboardActions {
+  readonly storage = new LocalStorage();
+  private readonly ability = inputMethodEngine.getInputMethodAbility();
+  private readonly delegate = inputMethodEngine.getKeyboardDelegate();
+  private panel: inputMethodEngine.Panel | null = null;
+  private client: inputMethodEngine.InputClient | null = null;
+  private keyboard: inputMethodEngine.KeyboardController | null = null;
+  private session: ImeVoiceSession | null = null;
+  private readonly clientHeader: string;
+  private readonly policy: ClientPolicy;
+  private readonly recordings: RecordingStore;
+
+  // Host session
+  private hostGeneration = 0;
+  private keyboardVisible = false;
+  private secureInput = false;
+  private enterKeyType: number = inputMethodEngine.ENTER_KEY_TYPE_UNSPECIFIED;
+  private inputPattern: number = inputMethodEngine.PATTERN_TEXT;
+  /** Bundle of the app being typed into (history `appName`); null when the system does not say. */
+  private hostBundle: string | null = null;
+  /** Account and retention the keyboard history last had the retention applied for, in this process. */
+  private compactedOwner: string | null = null;
+
+  // Keyboard roster (the main app writes device.json, read-only here; the selection goes to our own
+  // keyboard.json)
+  private enabledKeyboardIds: string[] = [VOICE];
+  private typingKeyboards: TypingEntry[] = [];
+  private selectedKeyboardId: string | null = null;
+  private lastTypingKeyboardId: string | null = null;
+  private voiceKeyHintSeen = false;
+
+  // Dictation
+  private voicePhase: VoicePhase = 'idle';
+  private starting = false;
+  /** Mode of the current (or last) run, frozen at the press. */
+  private runMode: RunMode = 'dictation';
+  private translationLanguage: string | null = null;
+  /** Press in progress on the capsule or on "Help me write", before any run starts. */
+  private pressing: 'capsule' | 'command' | null = null;
+  private holdTimer: number | null = null;
+  /** Capsule held past the threshold with translation targets: the surface shows the language picker. */
+  private choosing = false;
+  /** Held past the threshold without anything to pick: a one-line hint, then back to idle on release. */
+  private hintText: string | null = null;
+  /** Selection frozen when "Help me write" was pressed ('' when nothing was selected). */
+  private frozenSelection = '';
+  /** Command run done listening, waiting for /api/v1/commands. */
+  private rewriting = false;
+  /** Host selection as the system last reported it (selectionChange); -1 while unknown. */
+  private selectionBegin = -1;
+  private selectionEnd = -1;
+  private succeededShowing = false;
+  private succeededTimer: number | null = null;
+  private lastLevelAt = 0;
+
+  // Notices
+  private notice: Notice | null = null;
+  private noticeSeq = 0;
+  private noticeTimer: number | null = null;
+
+  private surfaceReady_ = false;
+  /** System light / dark mode, kept current by watchColorMode(). */
+  private colorMode: number = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
+  private environmentCallbackId: number | null = null;
+
+  constructor(
+    private readonly context: InputMethodExtensionContext,
+    private readonly store: PressayStore,
+    private readonly rn: KeyboardRuntime | null = null,
+  ) {
+    hilog.info(
+      0x5052,
+      'PressayIme',
+      'store root=%{public}s auth=%{public}s',
+      store.root,
+      String(store.authSnapshot().ownerId !== null),
+    );
+    this.clientHeader = CLIENT_HEADER;
+    this.policy = new ClientPolicy(store);
+    this.recordings = new RecordingStore(store);
+    if (rn) {
+      const core = rn.getRNOHCoreContext();
+      this.storage.setOrCreate('RNOHCoreContext', core);
+      // RNApp / RNSurface read the global AppStorage via @StorageLink; putting it only in LocalStorage makes
+      // RNApp.init get undefined, throw, and leave the panel blank.
+      AppStorage.setOrCreate('RNOHCoreContext', core);
+    }
+    keyboardBridge.actions = this;
+    this.colorMode = context.config.colorMode ?? ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
+    this.watchColorMode();
+    this.reloadKeyboardRoster();
+    this.storage.setOrCreate('keyboard.initialModel', JSON.stringify(this.buildModel()));
+  }
+
+  /** inputStart / inputStop are subscribed by PressayInputMethod synchronously in onCreate (the system fires the
+   * first inputStart right after binding, before the async data group lookup finishes) and forwarded here. */
+  async create(): Promise<void> {
+    this.delegate.on('selectionChange', this.handleSelectionChange);
+    this.ability.on('keyboardShow', () => {
+      this.keyboardVisible = true;
+      void this.panel?.show();
+      this.refreshCoach();
+      this.reflectVersionPolicy();
+      this.publishModel();
+    });
+    this.ability.on('keyboardHide', () => {
+      this.keyboardVisible = false;
+      this.stopCoachPolling();
+      this.coach = null;
+      this.endObservation();
+      this.detachOrCancelRun();
+      this.detachRewrite(false);
+      // A press never reaches its release once the panel is gone: drop the picker / hint state with it.
+      this.resetPress();
+    });
+    const panel = await this.ability.createPanel(this.context, {
+      type: inputMethodEngine.PanelType.SOFT_KEYBOARD,
+      flag: inputMethodEngine.PanelFlag.FLG_FIXED,
+    });
+    if (this.destroyed) {
+      // destroy() ran while the panel was being created: nothing would ever release this one.
+      void this.ability.destroyPanel(panel);
+      return;
+    }
+    this.panel = panel;
+    const screen = display.getDefaultDisplaySync();
+    const height = Math.round(this.keyboardHeightVp() * screen.densityPixels);
+    await panel.resize(screen.width, height);
+    this.rn?.onWindowSizeChange({ width: screen.width, height });
+    await panel.setUiContent('ime/KeyboardSurface', this.storage);
+  }
+
+  private destroyed = false;
+
+  destroy(): void {
+    this.destroyed = true;
+    this.stopCoachPolling();
+    this.endObservation();
+    if (this.environmentCallbackId !== null) {
+      try {
+        this.context.getApplicationContext().off('environment', this.environmentCallbackId);
+      } catch {
+        /* already gone with the process */
+      }
+      this.environmentCallbackId = null;
+    }
+    this.session?.cancel();
+    this.detachRewrite(true);
+    if (keyboardBridge.actions === this) keyboardBridge.actions = null;
+    this.delegate.off('selectionChange', this.handleSelectionChange);
+    this.clearHold();
+    this.ability.off('keyboardShow');
+    this.ability.off('keyboardHide');
+    if (this.panel) void this.ability.destroyPanel(this.panel);
+    this.panel = null;
+  }
+
+  // MARK: Host session
+
+  onInputStart(
+    keyboard: inputMethodEngine.KeyboardController,
+    client: inputMethodEngine.InputClient,
+  ): void {
+    // A new field ends the observation window of the previous one.
+    this.endObservation();
+    this.keyboard = keyboard;
+    this.client = client;
+    this.selectionBegin = -1;
+    this.selectionEnd = -1;
+    this.hostGeneration += 1;
+    this.keyboardVisible = true;
+    this.clearAllNotices();
+    try {
+      const attribute = client.getEditorAttributeSync();
+      this.enterKeyType = attribute.enterKeyType;
+      this.inputPattern = attribute.inputPattern;
+      this.hostBundle = attribute.bundleName ? attribute.bundleName : null;
+    } catch {
+      this.enterKeyType = inputMethodEngine.ENTER_KEY_TYPE_UNSPECIFIED;
+      this.inputPattern = inputMethodEngine.PATTERN_TEXT;
+      this.hostBundle = null;
+    }
+    this.compactHistoryOnce();
+    this.secureInput =
+      this.inputPattern === inputMethodEngine.PATTERN_PASSWORD ||
+      this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_NUMBER ||
+      this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_SCREEN_LOCK ||
+      this.inputPattern === inputMethodEngine.PATTERN_NEW_PASSWORD;
+    // Secure-input context (security.md): an in-flight run is sealed locally, with no requests and nothing
+    // inserted into the host.
+    if (this.secureInput) {
+      this.session?.cancel();
+      this.detachRewrite(true);
+    }
+    // Re-read the main app's files on every appearance; the new generation is sent to the surface together with
+    // the initial capitalization, and the surface drops stale composition based on the generation.
+    this.reloadKeyboardRoster();
+    this.coach = null;
+    this.refreshCoach();
+    // After secureInput is known: a secure field shows no version notice (Android).
+    this.reflectVersionPolicy();
+    this.publishModel();
+  }
+
+  readonly handleInputStop = (): void => {
+    this.stopCoachPolling();
+    this.coach = null;
+    this.endObservation();
+    this.detachOrCancelRun();
+    this.detachRewrite(false);
+    this.resetPress();
+    this.client = null;
+    this.keyboard = null;
+  };
+
+  /**
+   * Keyboard gone or the field left mid-run (Android `onFinishInputView`): an unconfirmed press is dropped, but a
+   * confirmed dictation or translation is not thrown away. Listening stops now, the run finishes on its own, and
+   * the result lands in History and on the clipboard instead of a field that is no longer there (`landInHistory`).
+   * Command runs still end here: their write-back needs the selection they came from.
+   */
+  private detachedSession: ImeVoiceSession | null = null;
+
+  private detachOrCancelRun(): void {
+    const session = this.session;
+    if (!session || !session.running) return;
+    const run = this.run;
+    if (
+      session.isConfirmed &&
+      !this.secureInput &&
+      run?.session === session &&
+      run.mode !== 'command'
+    ) {
+      this.detachedSession = session;
+      void session.stop();
+      return;
+    }
+    session.cancel();
+  }
+
+  // MARK: Keyboard roster (manage.md, switching.md)
+
+  private reloadKeyboardRoster(): void {
+    let device: Record<string, unknown> = {};
+    try {
+      device = JSON.parse(this.store.readText(this.store.deviceFile) ?? '{}') as Record<
+        string,
+        unknown
+      >;
+    } catch {
+      device = {};
+    }
+    const list = Array.isArray(device.keyboards)
+      ? (device.keyboards as Record<string, unknown>[])
+      : [];
+    const ids: string[] = [];
+    const typing: TypingEntry[] = [];
+    for (const item of list) {
+      if (item === null || typeof item !== 'object') continue;
+      const raw = String(item.id ?? '');
+      let id: string | null = null;
+      if (item.type === 'voice' && (raw === VOICE || LEGACY_VOICE_IDS.includes(raw))) id = VOICE;
+      if (item.type === 'ime' && KNOWN_TYPING_IDS.has(raw)) {
+        id = raw;
+        typing.push({
+          id: raw,
+          layout: String(item.layout ?? ''),
+          locale: String(item.locale ?? ''),
+        });
+      }
+      if (id !== null && !ids.includes(id)) ids.push(id);
+    }
+    this.enabledKeyboardIds = ids.length > 0 ? ids : [VOICE];
+    this.typingKeyboards = typing.filter((entry) => this.enabledKeyboardIds.includes(entry.id));
+    const keyboardFile = this.readKeyboardFile();
+    this.voiceKeyHintSeen = keyboardFile.voiceKeyHintSeen === true;
+    const stored =
+      typeof keyboardFile.selectedKeyboardId === 'string' && keyboardFile.selectedKeyboardId
+        ? keyboardFile.selectedKeyboardId
+        : null;
+    const migrated = stored !== null && LEGACY_VOICE_IDS.includes(stored) ? VOICE : stored;
+    this.selectedKeyboardId = migrated;
+    if (migrated !== null && migrated !== VOICE) this.lastTypingKeyboardId = migrated;
+  }
+
+  private activeKeyboardId(): string {
+    const selected = this.selectedKeyboardId;
+    return selected !== null && this.enabledKeyboardIds.includes(selected)
+      ? selected
+      : (this.enabledKeyboardIds[0] ?? VOICE);
+  }
+
+  /** The voice pane is unavailable in a secure-input context: fall back to the typing pane without rewriting
+   * the persisted selection. */
+  private activeVoicePaneId(): string | null {
+    if (this.secureInput) return null;
+    const active = this.activeKeyboardId();
+    return active === VOICE ? active : null;
+  }
+
+  private selectedTypingKeyboard(): TypingEntry | null {
+    const active = this.activeKeyboardId();
+    const preferred = active === VOICE ? this.lastTypingKeyboardId : active;
+    return (
+      this.typingKeyboards.find((entry) => entry.id === preferred) ??
+      this.typingKeyboards[0] ??
+      null
+    );
+  }
+
+  private readKeyboardFile(): Record<string, unknown> {
+    try {
+      const value: unknown = JSON.parse(this.store.readText(this.store.keyboardFile) ?? '{}');
+      return value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private writeKeyboardFile(patch: Record<string, unknown>): void {
+    const next: Record<string, unknown> = this.readKeyboardFile();
+    Object.keys(patch).forEach((key) => {
+      next[key] = patch[key];
+    });
+    this.store.writeAtomic(this.store.keyboardFile, JSON.stringify(next));
+  }
+
+  // MARK: Model (src/keyboard/model.ts `KeyboardModel`; fields match Android `buildModel` in name and meaning)
+
+  private keyboardHeightVp(): number {
+    const screen = display.getDefaultDisplaySync();
+    return screen.width > screen.height
+      ? KEYBOARD_HEIGHT_LANDSCAPE_VP
+      : KEYBOARD_HEIGHT_PORTRAIT_VP;
+  }
+
+  private locale(): string {
+    return this.store.displayLocale(i18n.System.getSystemLocale());
+  }
+
+  private tr(key: string): string {
+    const table = TEXT[key];
+    return table[this.locale()] ?? table['en-US'];
+  }
+
+  private typingGlyph(entry: TypingEntry | undefined): string {
+    if (!entry) return 'EN';
+    if (entry.layout.startsWith('pinyin')) return '拼';
+    return entry.locale.substring(0, 2).toUpperCase();
+  }
+
+  /** `return` has only eight possible values (keys.md); reads the editor attributes, never the host's text. */
+  private returnKeyType(): string {
+    switch (this.enterKeyType) {
+      case inputMethodEngine.ENTER_KEY_TYPE_GO:
+        return 'go';
+      case inputMethodEngine.ENTER_KEY_TYPE_NEXT:
+        return 'next';
+      case inputMethodEngine.ENTER_KEY_TYPE_SEARCH:
+        return 'search';
+      case inputMethodEngine.ENTER_KEY_TYPE_SEND:
+        return 'send';
+      case inputMethodEngine.ENTER_KEY_TYPE_DONE:
+        return 'done';
+      default:
+        return 'return';
+    }
+  }
+
+  /** Initial capitalization (keys.md): capitalize the first letter in plain text fields; email, URL, number,
+   * password and similar fields always start lowercase. HarmonyOS has no "capitalize sentences" flag (Android
+   * CAP_SENTENCES), and browser address / search boxes report plain text: their Search / Go return key is the
+   * signal that the field takes queries and addresses, not sentences. */
+  private autoShift(layout: string): string {
+    if (layout !== LAYOUT_QWERTY) return 'off';
+    if (
+      this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_SEARCH ||
+      this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_GO
+    )
+      return 'off';
+    return this.inputPattern === inputMethodEngine.PATTERN_TEXT ? 'shifted' : 'off';
+  }
+
+  private darkChrome(): boolean {
+    return this.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+  }
+
+  /**
+   * The extension's `context.config` is a snapshot from when the input method process started: switching the
+   * system to dark mode later left the keyboard light. Follow the system through the application's environment
+   * callback instead.
+   */
+  private watchColorMode(): void {
+    try {
+      const application = this.context.getApplicationContext();
+      this.environmentCallbackId = application.on('environment', {
+        onConfigurationUpdated: (config) => {
+          if (config.colorMode === undefined || config.colorMode === this.colorMode) return;
+          this.colorMode = config.colorMode;
+          this.publishModel();
+        },
+        onMemoryLevel: () => {},
+      });
+    } catch (error) {
+      hilog.warn(0x5052, 'PressayIme', 'environment watch failed: %{public}s', String(error));
+    }
+  }
+
+  private translationLanguages(): string[] {
+    if (this.secureInput) return [];
+    const saved = this.store.preferences(this.store.authSnapshot().ownerId).translationLanguages;
+    if (!Array.isArray(saved)) return [];
+    return (saved as unknown[])
+      .filter((code): code is string => typeof code === 'string' && code.length > 0)
+      .slice(0, 3);
+  }
+
+  private runActive(): boolean {
+    return this.starting || this.rewriting || this.voicePhase !== 'idle';
+  }
+
+  /** Capsule presentation (voice-keyboard.md, six states): the state machine and copy decisions live in native
+   * code; the model only carries "what to draw". */
+  private voicePresentation(): Record<string, unknown> {
+    let state = 'idle';
+    let text = this.tr('capsuleIdle');
+    let showMic = false;
+    let translationLanguage: string | null = null;
+    if (this.voicePhase === 'refining' || this.rewriting) {
+      // One line for every mode: a command's rewrite and a dictation's polish both read "refining".
+      state = 'refining';
+      text = this.tr('refining');
+    } else if (this.voicePhase === 'listening') {
+      // Stop discipline is always "tap again to stop" (phases.md); the line names the mode.
+      state = 'listening';
+      if (this.runMode === 'command') {
+        text = this.tr('commandListening');
+      } else if (this.runMode === 'translation') {
+        text = this.tr('translationListening');
+        translationLanguage = this.translationLanguage;
+      } else {
+        text = this.tr('tapToFinish');
+      }
+    } else if (this.starting) {
+      state = 'connecting';
+      text = this.tr('connecting');
+    } else if (this.choosing) {
+      // No run yet: no waveform and no abort ×; the surface draws the picker from `translationLanguages`.
+      state = 'choosing';
+      showMic = true;
+    } else if (this.hintText !== null) {
+      state = 'hinting';
+      text = this.hintText;
+      showMic = true;
+    } else if (this.pressing !== null) {
+      state = 'arming';
+      showMic = true;
+    } else if (this.succeededShowing) {
+      state = 'success';
+      showMic = true;
+    } else {
+      showMic = true;
+    }
+    return {
+      state,
+      text,
+      contentTone: 'onOverlay',
+      showMic,
+      micFilled: true,
+      waving: this.voicePhase === 'listening' || this.starting,
+      runActive: this.runActive() && !this.secureInput && this.activeVoicePaneId() !== null,
+      translationLanguage,
+    };
+  }
+
+  private buildModel(): Record<string, unknown> {
+    const typing = this.selectedTypingKeyboard();
+    const layout = typing?.layout.startsWith('pinyin') ? LAYOUT_PINYIN : LAYOUT_QWERTY;
+    const current = this.notice;
+    return {
+      platform: 'android',
+      height: this.keyboardHeightVp(),
+      appearance: this.darkChrome() ? 'dark' : 'light',
+      locale: this.locale(),
+      hostGeneration: this.hostGeneration,
+      keyboards: this.enabledKeyboardIds.map((id) => ({
+        id,
+        kind: id === VOICE ? 'voice' : 'ime',
+        glyph:
+          id === VOICE
+            ? ''
+            : this.typingGlyph(this.typingKeyboards.find((entry) => entry.id === id)),
+      })),
+      selectedId: this.activeKeyboardId(),
+      face: this.activeVoicePaneId() !== null ? 'voice' : 'typing',
+      typing: {
+        id: typing?.id ?? FALLBACK_TYPING_ID,
+        layout,
+        schema: layout === LAYOUT_PINYIN ? IME_SCHEMA : null,
+      },
+      secureInput: this.secureInput,
+      // Like Android, switching goes through the system entry point; the keyboard draws no globe key
+      // (switching.md).
+      needsGlobe: false,
+      returnKey: this.returnKeyType(),
+      autoShift: this.autoShift(layout),
+      numericField:
+        this.inputPattern === inputMethodEngine.PATTERN_NUMBER ||
+        this.inputPattern === inputMethodEngine.PATTERN_PHONE ||
+        this.inputPattern === inputMethodEngine.PATTERN_NUMBER_DECIMAL ||
+        this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_NUMBER ||
+        this.inputPattern === inputMethodEngine.PATTERN_ONE_TIME_CODE,
+      coach: this.coach,
+      switchTutorial: false,
+      voiceHintPending: !this.secureInput && !this.voiceKeyHintSeen,
+      voice: this.voicePresentation(),
+      translationLanguages: this.translationLanguages(),
+      notice:
+        current === null
+          ? null
+          : {
+              id: current.id,
+              text: current.text,
+              action: current.action,
+              dismissLabel: current.kind === 'version-recommended' ? this.tr('remindLater') : null,
+              tone: current.tone,
+              icon: current.tone === 'info' ? 'none' : 'alert',
+            },
+    };
+  }
+
+  private publishModel(): void {
+    const json = JSON.stringify(this.buildModel());
+    this.storage.set('keyboard.initialModel', json);
+    if (this.surfaceReady_) keyboardBridge.emit(MODEL_EVENT, { json });
+  }
+
+  // MARK: Notices (feedback.md: dismissed after 5 seconds, and only within the host session that showed it)
+
+  private showNotice(
+    text: string,
+    tone: 'info' | 'warning' | 'error' = 'error',
+    kind: NoticeKind = 'message',
+    action: { label: string; perform: () => void } | null = null,
+  ): void {
+    this.noticeSeq += 1;
+    const id = this.noticeSeq;
+    const generation = this.hostGeneration;
+    const notice: Notice = {
+      id,
+      kind,
+      text,
+      tone,
+      action: action?.label ?? null,
+      // A click from an older host session (or after the panel went away) does nothing.
+      perform: action
+        ? () => {
+            if (this.keyboardVisible && generation === this.hostGeneration) action.perform();
+          }
+        : null,
+    };
+    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    this.noticeTimer = null;
+    if (kind === 'version-required' || kind === 'version-recommended') {
+      this.versionNotice = notice;
+      // A read-once notice on screen keeps its place; the version notice shows when it goes.
+      if (
+        this.notice !== null &&
+        this.notice.kind !== 'version-required' &&
+        this.notice.kind !== 'version-recommended'
+      )
+        return this.armNoticeTimer(this.notice.id);
+      this.notice = notice;
+    } else {
+      this.notice = notice;
+      this.armNoticeTimer(id);
+    }
+    this.publishModel();
+  }
+
+  private armNoticeTimer(id: number): void {
+    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => {
+      if (this.notice?.id === id) this.clearNotice();
+    }, NOTICE_VISIBLE_MS);
+  }
+
+  /** Drop the read-once notice; a waiting version notice takes its place. */
+  private clearNotice(): void {
+    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    this.noticeTimer = null;
+    const next = this.versionNotice;
+    if (this.notice === next) return;
+    this.notice = next;
+    this.publishModel();
+  }
+
+  /** Drop everything, the version notice included (new host session, sign-out); reflectVersionPolicy() brings
+   * a still-current version notice back. */
+  private clearAllNotices(): void {
+    this.versionNotice = null;
+    this.clearNotice();
+  }
+
+  // MARK: Version policy (Android `reflectVersionPolicy` / `showVersionNotice`)
+
+  private versionNotice: Notice | null = null;
+
+  /** Show, keep or drop the version notice to match the shared ruling. */
+  private reflectVersionPolicy(): void {
+    if (!this.keyboardVisible || this.destroyed || this.secureInput) return;
+    const desired: NoticeKind | null = this.policy.blocked()
+      ? 'version-required'
+      : this.policy.recommended()
+        ? 'version-recommended'
+        : null;
+    const previous = this.versionNotice?.kind ?? null;
+    if (previous === desired) return;
+    if (desired !== null) {
+      this.showVersionNotice(desired === 'version-required');
+    } else {
+      const visible = this.notice === this.versionNotice;
+      this.versionNotice = null;
+      if (visible) {
+        this.notice = null;
+        this.publishModel();
+      }
+    }
+  }
+
+  private showVersionNotice(blocked: boolean): void {
+    if (blocked && this.runActive()) this.abortRun();
+    this.showNotice(
+      this.tr(blocked ? 'updateRequired' : 'updateRecommended'),
+      blocked ? 'error' : 'info',
+      blocked ? 'version-required' : 'version-recommended',
+      { label: this.tr('updateAction'), perform: () => this.openWeb(CLIENT_DOWNLOAD_URL) },
+    );
+  }
+
+  /** Refresh the ruling in the background, then reflect it (Android `PressayVersionPolicy.check`). */
+  private checkVersionPolicy(reason: PolicyReason): void {
+    void this.policy.check(reason).then(() => this.reflectVersionPolicy());
+  }
+
+  // MARK: Quota (Android `showQuotaNotice` / `onSpeechFallback`)
+
+  private showQuotaNotice(notice: QuotaNotice): void {
+    const exhausted = notice.level === 'exhausted';
+    const remaining = notice.remaining;
+    const text =
+      remaining !== null
+        ? `${this.tr(remaining === 1 ? 'quotaWeekLowOne' : 'quotaWeekLow').replace(
+            '{count}',
+            new Intl.NumberFormat(this.locale()).format(remaining),
+          )}\n${this.tr('quotaLowSlow')}`
+        : this.tr(exhausted ? 'quotaExhausted' : 'quotaLow');
+    this.showNotice(text, exhausted ? 'warning' : 'info', 'quota', this.upgradeAction());
+  }
+
+  /**
+   * After a run delivered, read `/me` again and compare with the level noted at confirm
+   * (`scheduleQuotaNoticeAfterDelivery`). Shown only in the same host session, keyboard up, nothing running.
+   */
+  private scheduleQuotaNotice(
+    ownerId: string | null,
+    before: Promise<QuotaSnapshot | null> | null,
+  ): void {
+    const token = this.store.authSnapshot().accessToken;
+    if (!ownerId || !before || !token) return;
+    const generation = this.hostGeneration;
+    void Promise.all([before, requestQuotaSnapshot(token, this.clientHeader)]).then(
+      ([previous, current]) => {
+        if (this.store.authSnapshot().ownerId !== ownerId) return;
+        let acknowledgment: Record<string, unknown> | null = null;
+        try {
+          const device = JSON.parse(this.store.readText(this.store.deviceFile) ?? '{}') as Record<
+            string,
+            unknown
+          >;
+          const value = device.quotaNoticeAcknowledgment;
+          acknowledgment =
+            value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+        } catch {
+          acknowledgment = null;
+        }
+        const notice = quotaNoticeAfterDelivery(previous, current, ownerId, acknowledgment);
+        if (
+          !notice ||
+          !this.keyboardVisible ||
+          generation !== this.hostGeneration ||
+          this.secureInput ||
+          this.session?.running ||
+          this.rewriting
+        )
+          return;
+        this.showQuotaNotice(notice);
+      },
+    );
+  }
+
+  private upgradeAction(): { label: string; perform: () => void } {
+    return { label: this.tr('upgradePro'), perform: () => this.openWeb(this.pricingUrl()) };
+  }
+
+  /** Pro is bought on the website on HarmonyOS (no store channel): the pricing page in the user's language. */
+  private pricingUrl(): string {
+    return `https://pressay.ai${WEB_PREFIX[this.locale()] ?? '/en'}/pricing/`;
+  }
+
+  private openWeb(url: string): void {
+    try {
+      this.context
+        .startAbility({
+          action: 'ohos.want.action.viewData',
+          entities: ['entity.system.browsable'],
+          uri: url,
+        })
+        .catch(() => this.showNotice(url, 'warning'));
+    } catch {
+      this.showNotice(url, 'warning');
+    }
+  }
+
+  // MARK: Actions (KeyboardActions)
+
+  surfaceReady(): void {
+    this.surfaceReady_ = true;
+    this.publishModel();
+  }
+
+  insertText(text: string): void {
+    void this.client?.insertText(text);
+  }
+
+  /** Writes the composition inline into the host (candidates.md). Never called before the engine is wired up;
+   * when the host does not support preview text, only the final commit is written. */
+  setComposition(text: string): void {
+    const client = this.client;
+    if (!client) return;
+    try {
+      // Empty means "remove the composition" (iOS setMarkedText("") / Android setComposingText("")): the
+      // composer then inserts the committed text. finishTextPreview alone would keep the preview as real
+      // text ("ni hao你好"), so blank the preview first. Sync calls keep the order relative to insertText.
+      client.setPreviewTextSync(text, { start: -1, end: -1 });
+    } catch {
+      // Host does not support preview text: composition stays in the surface's candidate bar and is committed
+      // as a whole on confirmation.
+    }
+    if (text) return;
+    try {
+      // Separate from the blanking above: even if the host refuses an empty preview, end the preview session.
+      client.finishTextPreviewSync();
+    } catch {
+      /* no preview session */
+    }
+  }
+
+  /** Backspace: InputClient.deleteForward deletes the character before the cursor. */
+  deleteBackward(): void {
+    void this.client?.deleteForward(1);
+  }
+
+  performReturn(): void {
+    const client = this.client;
+    if (!client) return;
+    // Enter often sends the message: read the field once more before the host handles it.
+    this.endObservationOnReturn();
+    if (
+      this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_UNSPECIFIED ||
+      this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_NEWLINE
+    ) {
+      void client.insertText('\n');
+    } else {
+      void client.sendKeyFunction(this.enterKeyType);
+    }
+  }
+
+  /** Switching only changes the pane, layout and engine (switching.md); an in-flight run is unaffected. */
+  selectKeyboard(id: string): void {
+    if (!this.enabledKeyboardIds.includes(id)) return;
+    this.selectedKeyboardId = id;
+    if (id !== VOICE) this.lastTypingKeyboardId = id;
+    this.writeKeyboardFile({ selectedKeyboardId: id });
+    this.publishModel();
+  }
+
+  /** Add entry on the switcher bar when the list has no typing pane: opens the main app's keyboards page
+   * (manage.md). */
+  openKeyboardSettings(): void {
+    const want = {
+      bundleName: this.context.applicationInfo.name,
+      abilityName: 'EntryAbility',
+      uri: 'pressay://keyboards',
+    };
+    try {
+      this.context
+        .startAbility(want)
+        .catch(() => this.showNotice(this.tr('unsupported'), 'warning'));
+    } catch {
+      this.showNotice(this.tr('unsupported'), 'warning');
+    }
+  }
+
+  /**
+   * Capsule press (gestures.md, single meaning): while a run is active, a tap means only one thing: stop. From
+   * idle, a tap dictates; holding past HOLD_HINT_MS opens the translation picker when the account has
+   * translation targets, and otherwise hints how to add them (Android `showHoldHint`).
+   */
+  voicePressIn(_timestampMs: number): void {
+    if (this.pressing === 'command' || this.runActive() || this.session?.running) return;
+    this.pressing = 'capsule';
+    this.startHold(() => {
+      if (this.translationLanguages().length > 0) this.choosing = true;
+      else this.hintText = this.tr('addTranslationLanguages');
+    });
+    // The mic opens now; the release decides between dictation, translation and nothing.
+    if (!this.rewriting && this.voicePhase === 'idle') this.prepareRun(false);
+    this.publishModel();
+  }
+
+  voicePressOut(_timestampMs: number, cancelled: boolean): void {
+    // "Help me write" still held: a second finger on the capsule changes nothing.
+    if (this.pressing === 'command') return;
+    const held = this.pressing === 'capsule' && (this.choosing || this.hintText !== null);
+    const pressed = this.pressing === 'capsule';
+    this.resetPress();
+    if (cancelled || held) {
+      // Released past the threshold outside a language (or cancelled): back to idle, nothing started.
+      this.discardPrepared();
+      this.publishModel();
+      return;
+    }
+    this.markVoiceKeyHintSeen();
+    if (this.voicePhase === 'listening') {
+      void this.session?.stop();
+      return;
+    }
+    if (!pressed || this.voicePhase === 'refining' || this.starting || this.rewriting) {
+      this.discardPrepared();
+      this.publishModel();
+      return;
+    }
+    this.confirmRun('dictation');
+  }
+
+  /**
+   * Released on a language in the picker: it must be one of the account's translation targets, or the press
+   * counts as cancelled (Android `voiceTranslate`). The run is locked like a dictation: tap again to stop.
+   */
+  voiceTranslate(_timestampMs: number, language: string): void {
+    const choosing = this.pressing === 'capsule' && this.choosing;
+    this.resetPress();
+    if (!choosing || !this.translationLanguages().includes(language)) {
+      this.discardPrepared();
+      this.publishModel();
+      return;
+    }
+    this.markVoiceKeyHintSeen();
+    this.confirmRun('translation', language);
+  }
+
+  /**
+   * "Help me write" pressed: the selection is read once, right now, as the material (empty when nothing is
+   * selected) and stays frozen for the run. Holding only hints that a tap is enough.
+   */
+  commandPressIn(_timestampMs: number): void {
+    if (this.pressing !== null || this.runActive() || this.session?.running || this.secureInput)
+      return;
+    const selection = this.readSelection();
+    if (selection === null && this.hasSelectionRange()) {
+      // Text is selected but the editor will not hand it over (or take edits): an instruction without its
+      // material, or a reply typed over the selection, would both be wrong. Say so instead of recording.
+      this.showNotice(this.tr('selectionUnreadable'), 'warning');
+      return;
+    }
+    this.pressing = 'command';
+    this.frozenSelection = selection ?? '';
+    this.startHold(() => {
+      this.hintText = this.tr('noHold');
+    });
+    this.prepareRun(true);
+    this.publishModel();
+  }
+
+  commandPressOut(_timestampMs: number, cancelled: boolean): void {
+    if (this.pressing !== 'command') return;
+    const held = this.hintText !== null;
+    this.resetPress();
+    if (cancelled || held) {
+      this.frozenSelection = '';
+      this.discardPrepared();
+      this.publishModel();
+      return;
+    }
+    this.confirmRun('command');
+  }
+
+  private startHold(onHold: () => void): void {
+    this.clearHold();
+    this.holdTimer = setTimeout(() => {
+      this.holdTimer = null;
+      if (this.pressing === null) return;
+      onHold();
+      this.publishModel();
+    }, HOLD_HINT_MS);
+  }
+
+  private clearHold(): void {
+    if (this.holdTimer !== null) clearTimeout(this.holdTimer);
+    this.holdTimer = null;
+  }
+
+  private resetPress(): void {
+    this.clearHold();
+    this.pressing = null;
+    this.choosing = false;
+    this.hintText = null;
+  }
+
+  // MARK: Host selection
+
+  private readonly handleSelectionChange = (
+    _oldBegin: number,
+    _oldEnd: number,
+    newBegin: number,
+    newEnd: number,
+  ): void => {
+    // Our own collapse-and-restore while reading the selection must not overwrite the user's range.
+    if (this.readingSelection) return;
+    this.selectionBegin = newBegin;
+    this.selectionEnd = newEnd;
+  };
+
+  private readingSelection = false;
+
+  private hasSelectionRange(): boolean {
+    return (
+      this.selectionBegin >= 0 &&
+      this.selectionEnd >= 0 &&
+      this.selectionBegin !== this.selectionEnd
+    );
+  }
+
+  /**
+   * Selected host text, or '' when nothing is selected; null when it cannot be read. HarmonyOS has no "selected
+   * text" call, and with a selection getForward reads before the selection's start, not the selection itself.
+   * So: collapse the cursor to the selection end, read the selection's length before it, then select the same
+   * range again. Editors that refuse IME edits while their selection menu is up (Notes) refuse this too: null.
+   */
+  private readSelection(): string | null {
+    const client = this.client;
+    if (!client) return null;
+    const anchor = this.selectionBegin;
+    const focus = this.selectionEnd;
+    const begin = Math.min(anchor, focus);
+    const end = Math.max(anchor, focus);
+    if (begin < 0 || end === begin) return '';
+    this.readingSelection = true;
+    let text: string | null = null;
+    try {
+      client.selectByRangeSync({ start: end, end });
+    } catch {
+      this.readingSelection = false;
+      return null;
+    }
+    try {
+      const read = client.getForwardSync(end - begin);
+      text = read.length === end - begin ? read : null;
+    } catch {
+      text = null;
+    }
+    try {
+      // Restore as start <= end: a backwards range may be refused.
+      client.selectByRangeSync({ start: begin, end });
+    } catch {
+      // The host now has a collapsed cursor where the selection was. Reporting the text would let a "replace"
+      // insert next to the original instead of over it.
+      hilog.warn(0x5052, 'PressayIme', 'selection restore failed');
+      text = null;
+    } finally {
+      this.readingSelection = false;
+    }
+    return text;
+  }
+
+  /** Top bar ×: explicit abort (abort.md). */
+  abortRun(): void {
+    this.haptic();
+    // Text already formed is kept in history as "closed" (Android `abortActiveRun`): no host write, no
+    // clipboard. A command's spoken instruction is not body text and is not kept.
+    const run = this.run;
+    const session = this.session;
+    if (
+      run &&
+      session &&
+      run.session === session &&
+      session.isConfirmed &&
+      run.mode !== 'command'
+    ) {
+      const formed = session.formedText();
+      if (formed) {
+        this.recordHistory(run.ownerId, {
+          runId: session.serverRunId || run.localId,
+          recordingId: session.recordingId,
+          status: 'closed',
+          text: formed,
+          appName: run.appName,
+          mode: run.mode,
+          wordCount: countWords(formed),
+          detectedLanguage: null,
+          durationMs: Date.now() - session.pressedAt,
+          transcript: session.rawTranscript(),
+          context: run.context,
+        });
+      }
+    }
+    this.run = null;
+    this.session?.cancel();
+    this.starting = false;
+    // A rewrite in flight is dropped: the reply will find a newer generation and keep the host untouched.
+    this.rewriteGeneration += 1;
+    this.rewriting = false;
+    this.frozenSelection = '';
+    this.publishModel();
+  }
+
+  /** "Remind me later" on a recommended update: silenced for 24 hours, for the main app too. */
+  dismissVersionNotice(id: number): void {
+    const visible = this.notice;
+    if (!visible || visible.id !== id || visible.kind !== 'version-recommended') return;
+    this.policy.dismiss();
+    this.versionNotice = null;
+    this.notice = null;
+    this.publishModel();
+  }
+
+  noticeAction(id: number): void {
+    const current = this.notice;
+    if (!current || current.id !== id) return;
+    const perform = current.perform;
+    // A version notice stays (the update has not happened yet); a read-once notice goes with its click.
+    if (current.kind !== 'version-required' && current.kind !== 'version-recommended')
+      this.clearNotice();
+    perform?.();
+  }
+
+  haptic(): void {
+    try {
+      void vibrator
+        .startVibration({ type: 'time', duration: 8 }, { id: 0, usage: 'touch' })
+        .catch(() => {});
+    } catch {
+      // Device does not support it or the user turned off haptics: stay silent.
+    }
+  }
+
+  log(message: string): void {
+    hilog.warn(0x5052, 'PressayKeyboardSurface', '%{public}s', message);
+  }
+
+  private markVoiceKeyHintSeen(): void {
+    if (this.voiceKeyHintSeen) return;
+    this.voiceKeyHintSeen = true;
+    this.writeKeyboardFile({ voiceKeyHintSeen: true });
+  }
+
+  // MARK: Dictation
+
+  /** The run being pressed or running: what history needs, frozen at the press. */
+  private run: {
+    session: ImeVoiceSession;
+    ownerId: string | null;
+    appName: string | null;
+    /** Sealed context, or null; undefined for command runs (no context field at all). */
+    context: Record<string, unknown> | null | undefined;
+    mode: RunMode;
+    /** Local id used when the run never got a server run id (abort before the ticket). */
+    localId: string;
+    /** `/me` quota read when the run was confirmed, compared after delivery. */
+    quotaBefore: Promise<QuotaSnapshot | null> | null;
+  } | null = null;
+
+  /**
+   * Press-in on the capsule or "Help me write" (Android `prepareRecording`): open the mic now so speech before the
+   * press is confirmed is kept; nothing goes to the network until confirmRun(). `command` decides only whether
+   * the dictation context is captured (command runs never carry one).
+   */
+  private prepareRun(command: boolean): void {
+    if (this.secureInput || this.session?.running) return;
+    // A blocked build records nothing: say so and look again in case it was lifted (Android `prepareRecording`).
+    if (this.policy.blocked()) {
+      this.showVersionNotice(true);
+      this.checkVersionPolicy('auto');
+      return;
+    }
+    const ownerId = this.store.authSnapshot().ownerId;
+    const appName = this.hostBundle;
+    const context = command ? undefined : this.captureContext(ownerId);
+    const localId = util.generateRandomUUID(false);
+    const session = new ImeVoiceSession(
+      this.store,
+      this.clientHeader,
+      i18n.System.getSystemLocale(),
+      {
+        onPhase: (phase) => {
+          if (this.session !== session) return;
+          this.voicePhase = phase;
+          this.starting = false;
+          this.publishModel();
+        },
+        onLive: () => {},
+        onLevel: (level) => {
+          const now = Date.now();
+          if (now - this.lastLevelAt < LEVEL_THROTTLE_MS) return;
+          this.lastLevelAt = now;
+          keyboardBridge.emit(LEVEL_EVENT, { level: Math.max(0, Math.min(1, level)) });
+        },
+        onDone: (result) => {
+          const run = this.run;
+          if (!run || run.session !== session) return;
+          if (this.detachedSession === session) {
+            this.detachedSession = null;
+            this.landDetachedRun(run.mode, result, run.ownerId, run.appName, run.context);
+            return;
+          }
+          this.finishRun(run.mode, result, run.ownerId, run.appName, run.context);
+          this.scheduleQuotaNotice(run.ownerId, run.quotaBefore);
+        },
+        onFailed: (message, code) => {
+          if (this.detachedSession === session) this.detachedSession = null;
+          if (this.session !== session) return;
+          this.starting = false;
+          this.frozenSelection = '';
+          this.resetPress();
+          if (code === 'client_unsupported') {
+            // The server refused this build: the block is shared with the main app and shown until updated.
+            this.checkVersionPolicy('rejected');
+            this.showVersionNotice(true);
+            return;
+          }
+          // The audio was kept: say where to get the text back.
+          this.showNotice(
+            session.recordingId ? `${message}${this.tr('recordingKept')}` : message,
+            'error',
+            'message',
+            code === 'quota_exhausted' ? this.upgradeAction() : null,
+          );
+        },
+        onFallback: (quota) => {
+          if (this.session !== session || this.secureInput || !this.keyboardVisible) return;
+          const slow = this.tr('backupSlow');
+          this.showNotice(
+            quota ? `${this.tr('backupTitle')}\n${slow}` : slow,
+            'info',
+            'quota',
+            quota ? this.upgradeAction() : null,
+          );
+        },
+      },
+      context ?? null,
+      { store: this.recordings, id: localId },
+    );
+    this.session = session;
+    this.run = {
+      session,
+      ownerId,
+      appName,
+      context,
+      mode: command ? 'command' : 'dictation',
+      localId,
+      quotaBefore: null,
+    };
+    void session.prepare();
+  }
+
+  /** The session prepared at press-in, while still unconfirmed. */
+  private preparedSession(): ImeVoiceSession | null {
+    const session = this.session;
+    return session && session.running && !session.isConfirmed ? session : null;
+  }
+
+  /** A press that ends without a run (cancelled, released outside a language): close the mic, keep nothing. */
+  private discardPrepared(): void {
+    const session = this.preparedSession();
+    if (!session) return;
+    session.cancel();
+    if (this.run?.session === session) this.run = null;
+  }
+
+  /** The press is confirmed: fix the mode and let the session go to the network. */
+  private confirmRun(mode: RunMode, language: string | null = null): void {
+    const session = this.preparedSession();
+    const run = this.run;
+    if (!session || !run || run.session !== session || this.secureInput) {
+      this.discardPrepared();
+      this.publishModel();
+      return;
+    }
+    run.mode = mode;
+    this.clearNotice();
+    this.runMode = mode;
+    this.translationLanguage = mode === 'translation' ? language : null;
+    if (mode !== 'command') this.frozenSelection = '';
+    this.starting = true;
+    this.succeededShowing = false;
+    this.publishModel();
+    void session.confirm(mode, language);
+    // The run is going to the network: refresh the version ruling (Android checks when a run leaves idle) and
+    // note the quota level to compare with after delivery.
+    this.checkVersionPolicy('auto');
+    const token = this.store.authSnapshot().accessToken;
+    run.quotaBefore = token ? requestQuotaSnapshot(token, this.clientHeader) : null;
+    // The account remembers the language picked last (Android `PressayTranslationChoiceClient`).
+    if (mode === 'translation' && language)
+      rememberTranslationLanguage(this.store, this.clientHeader, run.ownerId, language);
+  }
+
+  /**
+   * Dictation context at the press (Android `PressayWirePayloads.dictationContext`): host bundle and up to 1000
+   * characters on each side of the cursor, sealed with the account's public key. Plain context never leaves the
+   * process; when sealing fails the run goes without context and history stores null.
+   */
+  private captureContext(ownerId: string | null): Record<string, unknown> | null {
+    const client = this.client;
+    if (this.secureInput || !client || !ownerId) return null;
+    let before = '';
+    let after = '';
+    try {
+      before = client.getForwardSync(CONTEXT_SIDE_LIMIT);
+    } catch {
+      before = '';
+    }
+    try {
+      after = client.getBackwardSync(CONTEXT_SIDE_LIMIT);
+    } catch {
+      after = '';
+    }
+    const context: Record<string, unknown> = {};
+    const appId = this.hostBundle ? this.hostBundle.slice(0, 512) : '';
+    if (appId) context.appId = appId;
+    const input: Record<string, string> = {};
+    if (before) input.before = clipEnd(before, CONTEXT_SIDE_LIMIT);
+    if (after) input.after = clipStart(after, CONTEXT_SIDE_LIMIT);
+    if (Object.keys(input).length > 0) context.input = input;
+    if (Object.keys(context).length === 0) return null;
+    const key = this.store.encryptionPublicKey(ownerId);
+    if (!key) return null;
+    const sealed = sealContext(JSON.stringify(context), key);
+    if (!sealed) return null;
+    try {
+      return JSON.parse(sealed) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  }
+
+  private finishRun(
+    mode: RunMode,
+    result: RunResult,
+    ownerId: string | null,
+    appName: string | null,
+    context: Record<string, unknown> | null | undefined,
+  ): void {
+    if (this.run?.session === this.session) this.run = null;
+    // A new write settles the previous observation window first.
+    this.endObservation();
+    if (mode === 'command') {
+      this.runCommand(result, ownerId, appName);
+      return;
+    }
+    const record = (status: HistoryStatus): void => {
+      // Only a dictation written straight into the field opens a window (Android `opensObservation`).
+      if (status === 'inserted' && mode === 'dictation')
+        this.scheduleObservation(result.text, ownerId);
+      recordRow(status);
+    };
+    const recordRow = (status: HistoryStatus): void =>
+      this.recordHistory(ownerId, {
+        runId: result.runId,
+        recordingId: result.recordingId,
+        status,
+        text: result.text,
+        appName,
+        mode,
+        wordCount: result.wordCount,
+        detectedLanguage: result.detectedLanguage,
+        durationMs: result.durationMs,
+        transcript: result.transcript,
+        context,
+      });
+    // A translation whose model failed hard comes back as the untranslated transcript: never type that into
+    // the host as if it were the translation (Android `PressayTranslationTargets.writesHost`). It is copied and
+    // kept in history as "closed" (Android `landInHistory`).
+    if (mode === 'translation' && result.quality === 'raw_recovery') {
+      this.copyFallback(result.text, () => record('closed'));
+      return;
+    }
+    this.deliver(result.text, record, mode);
+  }
+
+  /**
+   * A run was written into one of Pressay's own fields (the onboarding practice pages): tell the main app, which
+   * runs in another process (Android emits `PressayKeyboardRunInserted` in-process). The event goes to our own
+   * bundle only.
+   */
+  private announceRunInserted(mode: RunMode): void {
+    const self = this.context.applicationInfo.name;
+    if (this.hostBundle !== self) return;
+    try {
+      commonEventManager.publish(
+        KEYBOARD_RUN_INSERTED_EVENT,
+        { bundleName: self, data: mode },
+        () => undefined,
+      );
+    } catch (error) {
+      hilog.warn(
+        0x5052,
+        'PressayIme',
+        'run inserted event failed: %{public}s',
+        String((error as Error)?.message ?? error),
+      );
+    }
+  }
+
+  /** A run whose keyboard went away: History as "closed" plus the clipboard, never the host (`landInHistory`). */
+  private landDetachedRun(
+    mode: RunMode,
+    result: RunResult,
+    ownerId: string | null,
+    appName: string | null,
+    context: Record<string, unknown> | null | undefined,
+  ): void {
+    if (this.run?.session === this.session) this.run = null;
+    if (!ownerId || this.store.authSnapshot().ownerId !== ownerId || this.secureInput) return;
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, result.text);
+    void pasteboard
+      .getSystemPasteboard()
+      .setData(data)
+      .catch(() => undefined);
+    this.recordHistory(ownerId, {
+      runId: result.runId,
+      recordingId: result.recordingId,
+      status: 'closed',
+      text: result.text,
+      appName,
+      mode,
+      wordCount: result.wordCount,
+      detectedLanguage: result.detectedLanguage,
+      durationMs: result.durationMs,
+      transcript: result.transcript,
+      context,
+    });
+  }
+
+  // MARK: Onboarding coach (Android `refreshOnboardingCoach`)
+
+  private coach: 'dictation' | 'translation' | 'command' | null = null;
+  private coachTimer: number | null = null;
+
+  /** The coach only shows inside Pressay's own practice pages, on a visible, non-secure keyboard. */
+  private refreshCoach(): void {
+    const hostIsSelf = this.hostBundle === this.context.applicationInfo.name;
+    const next =
+      this.secureInput || !hostIsSelf || !this.keyboardVisible
+        ? null
+        : this.store.onboardingCoach();
+    if (hostIsSelf && this.keyboardVisible && !this.secureInput) {
+      if (this.coachTimer === null)
+        this.coachTimer = setInterval(() => this.refreshCoach(), COACH_POLL_MS);
+    } else {
+      this.stopCoachPolling();
+    }
+    if (next === this.coach) return;
+    this.coach = next;
+    // A practice page wants the voice face: switch to it as if the user had swiped (persisted like a swipe).
+    if (
+      next !== null &&
+      !this.runActive() &&
+      !this.session?.running &&
+      this.activeVoicePaneId() === null &&
+      this.enabledKeyboardIds.includes(VOICE)
+    ) {
+      this.selectKeyboard(VOICE);
+      return;
+    }
+    this.publishModel();
+  }
+
+  private stopCoachPolling(): void {
+    if (this.coachTimer !== null) clearInterval(this.coachTimer);
+    this.coachTimer = null;
+  }
+
+  // MARK: Dictionary observation window (Android `scheduleDictionaryObservation` and friends)
+
+  private observation: DictionaryObservation | null = null;
+  private observationOwnerId: string | null = null;
+  private observationHost: string | null = null;
+  private observationGeneration = 0;
+  private observationTimer: number | null = null;
+
+  /**
+   * A dictation was written straight into the field: after the host settles, open a window that watches the
+   * user's edits; the settlement may ask the server which corrected words to learn. One window at a time; never
+   * in secure fields.
+   */
+  private scheduleObservation(insertedText: string, ownerId: string | null): void {
+    this.endObservation();
+    const generation = this.hostGeneration;
+    this.observationTimer = setTimeout(() => {
+      this.observationTimer = null;
+      if (this.hostGeneration !== generation || this.store.authSnapshot().ownerId !== ownerId)
+        return;
+      this.startObservation(insertedText, ownerId);
+    }, OBSERVATION_OPEN_DELAY_MS);
+  }
+
+  private startObservation(insertedText: string, ownerId: string | null): void {
+    this.endObservation();
+    if (this.secureInput || !this.keyboardVisible || !ownerId) return;
+    if (!this.store.hasDataSendingConsent(ownerId)) return;
+    const snapshot = this.readFieldSnapshot();
+    if (snapshot === null) return;
+    const session = DictionaryObservation.open(insertedText, snapshot, Date.now());
+    if (!session) return;
+    this.observation = session;
+    this.observationOwnerId = ownerId;
+    this.observationHost = this.hostBundle;
+    this.observationGeneration = this.hostGeneration;
+    this.observationTimer = setTimeout(() => this.pollObservation(), OBSERVATION_POLL_MS);
+  }
+
+  /**
+   * Text around the cursor (up to 5000 units each side). HarmonyOS has no "selected text" call and reading the
+   * selection means moving it, so a window ends while something is selected (the last snapshot is settled).
+   */
+  private readFieldSnapshot(): string | null {
+    const client = this.client;
+    if (!client || this.hasSelectionRange()) return null;
+    try {
+      return observationSnapshot(client.getForwardSync(5000), '', client.getBackwardSync(5000));
+    } catch {
+      return null;
+    }
+  }
+
+  private pollObservation(): void {
+    this.observationTimer = null;
+    const session = this.observation;
+    if (!session) return;
+    const owner = this.store.authSnapshot().ownerId;
+    if (
+      this.hostGeneration !== this.observationGeneration ||
+      !this.keyboardVisible ||
+      owner !== this.observationOwnerId ||
+      !this.store.hasDataSendingConsent(owner)
+    ) {
+      this.endObservation();
+      return;
+    }
+    const snapshot = this.readFieldSnapshot();
+    // A failed read or a cleared field (often the host's send button) ends the window on the last good snapshot.
+    if (snapshot === null || snapshot === '') {
+      this.endObservation();
+      return;
+    }
+    if (session.observe(snapshot, Date.now())) {
+      this.endObservation(true);
+      return;
+    }
+    this.observationTimer = setTimeout(() => this.pollObservation(), OBSERVATION_POLL_MS);
+  }
+
+  /** Return key: take one last snapshot before the host handles Enter, then settle as confirmed. */
+  private endObservationOnReturn(): void {
+    const session = this.observation;
+    if (!session) return;
+    const snapshot = this.readFieldSnapshot();
+    if (snapshot) session.observe(snapshot, Date.now());
+    this.endObservation(snapshot !== null);
+  }
+
+  /**
+   * Settlement: only an edited (not rewritten) result is sent to the server, once; the learned candidates go to
+   * the keyboard's learning log for the main app to merge.
+   */
+  private endObservation(_confirmed = false): void {
+    if (this.observationTimer !== null) clearTimeout(this.observationTimer);
+    this.observationTimer = null;
+    const session = this.observation;
+    if (!session) return;
+    this.observation = null;
+    const outcome = session.outcome();
+    hilog.info(0x5052, 'PressayIme', 'dictionary window settled: %{public}s', outcome);
+    if (outcome !== 'upload') return;
+    const owner = this.observationOwnerId;
+    void judgeDictionaryCandidates(
+      this.store,
+      this.clientHeader,
+      owner,
+      session.insertedText,
+      session.fullFieldBefore,
+      session.lastContent,
+      this.observationHost,
+    ).then((candidates) => {
+      hilog.info(
+        0x5052,
+        'PressayIme',
+        'dictionary judged: %{public}d candidate(s)',
+        candidates.length,
+      );
+      if (!owner || owner !== this.store.authSnapshot().ownerId || candidates.length === 0) return;
+      if (this.store.appendLearned(owner, candidates))
+        hilog.info(
+          0x5052,
+          'PressayIme',
+          'dictionary learned %{public}d word(s)',
+          candidates.length,
+        );
+    });
+  }
+
+  /** Same pass-once guard as the Android IME: apply the account's retention to the keyboard log once per account. */
+  private compactHistoryOnce(): void {
+    const owner = this.store.authSnapshot().ownerId;
+    if (!owner) return;
+    // Again whenever the account or its retention changes (e.g. switched to "do not save").
+    const key = `${owner}\n${String(this.store.preferences(owner).historyRetention)}`;
+    if (key === this.compactedOwner) return;
+    this.compactedOwner = key;
+    try {
+      this.store.compactKeyboardHistory(owner);
+    } catch (error) {
+      hilog.warn(0x5052, 'PressayIme', 'history compact failed: %{public}s', String(error));
+    }
+  }
+
+  /**
+   * One history row per finished run (Android `historyEntry`): the delivered text plus metadata. Nothing is
+   * written without a run id or a word count from the server, or when the account changed since the run started
+   * (the store re-checks the owner and the retention).
+   */
+  private recordHistory(ownerId: string | null, row: HistoryRow): void {
+    if (!ownerId || !row.runId || row.wordCount < 0 || !row.text) return;
+    const entry: Record<string, unknown> = {
+      id: row.runId,
+      recordingId: row.recordingId || row.runId,
+      asrComplete: true,
+      status: row.status,
+      text: row.text,
+      appName: row.appName,
+      detectedLanguage: row.detectedLanguage,
+      durationMs: Math.round(row.durationMs),
+      wordCount: row.wordCount,
+      createdAt: new Date().toISOString(),
+    };
+    if (row.transcript && row.transcript.trim()) entry.transcript = row.transcript;
+    // Context captured at the press is written once, sealed (Android `historyEntry`); never for commands.
+    if (row.mode !== 'command' && row.context !== undefined) entry.context = row.context;
+    // PressayCommandModePolicy.historyFields
+    if (row.mode === 'dictation') entry.mode = 'dictation';
+    else if (row.mode === 'translation') {
+      entry.mode = 'dictation';
+      entry.inputMode = 'translation';
+    } else {
+      entry.mode = 'command';
+      if (row.original && row.instruction)
+        entry.command = { original: row.original, instruction: row.instruction };
+    }
+    try {
+      if (!this.store.appendKeyboardHistory(ownerId, entry))
+        hilog.info(0x5052, 'PressayIme', 'history row not saved');
+    } catch (error) {
+      hilog.warn(0x5052, 'PressayIme', 'history append failed: %{public}s', String(error));
+    }
+  }
+
+  /** Generation of the pending rewrite: an abort or a new run makes a late reply land nowhere. */
+  private rewriteGeneration = 0;
+
+  /**
+   * Command run finished listening: the instruction is the stable transcript (else the server's tidy text);
+   * the frozen selection and the instruction go to /api/v1/commands, and the reply is written back only if the
+   * host still has the same selection (Android `executeCommandMode` / `writeBackCommandModeResult`).
+   */
+  private runCommand(result: RunResult, ownerId: string | null, appName: string | null): void {
+    const selection = this.frozenSelection;
+    this.frozenSelection = '';
+    const instruction = (result.transcript.trim() || result.text.trim()).slice(0, 500);
+    if (!instruction) {
+      this.showNotice(this.tr('keptOriginal'), 'warning');
+      return;
+    }
+    const generation = ++this.rewriteGeneration;
+    // The field the instruction was spoken into: a reply that arrives after the user moved to another field
+    // (or app) must not be typed there (Android `writeBackCommandModeResult` sameApp / keyboardVisible).
+    const host = this.hostGeneration;
+    this.rewriting = true;
+    this.publishModel();
+    rewriteSelection(this.store, this.clientHeader, ownerId, selection, instruction)
+      .then((reply) => {
+        if (generation !== this.rewriteGeneration) return;
+        this.rewriting = false;
+        // Account switched meanwhile: the reply belongs to the other account, drop it.
+        if (this.store.authSnapshot().ownerId !== ownerId) {
+          this.publishModel();
+          return;
+        }
+        // The spoken instruction is the row's transcript; the word count comes from the reply (Android).
+        const record = (status: HistoryStatus): void =>
+          this.recordHistory(ownerId, {
+            runId: result.runId,
+            recordingId: result.recordingId,
+            status,
+            text: reply.text,
+            appName,
+            mode: 'command',
+            wordCount: reply.wordCount,
+            detectedLanguage: result.detectedLanguage,
+            durationMs: result.durationMs,
+            transcript: instruction,
+            original: selection,
+            instruction,
+          });
+        if (host !== this.hostGeneration || !this.keyboardVisible) {
+          hilog.info(0x5052, 'PressayIme', 'rewrite reply: field changed, copied');
+          this.copyFallback(reply.text, record);
+          return;
+        }
+        const current = this.readSelection();
+        // Some editors refuse reads while their selection menu is up. An unreadable but non-empty selection
+        // must not count as "nothing selected": inserting would silently replace it.
+        const unreadable = current === null && this.hasSelectionRange();
+        if (!this.client || unreadable || !canWriteBack(reply.delivery, selection, current)) {
+          // Selection moved or the editor is gone: keep the host as it is and hand the text over.
+          this.copyFallback(reply.text, record);
+          return;
+        }
+        // With the same selection still selected, inserting replaces it; with none, it lands at the cursor.
+        this.deliver(reply.text, record, 'command');
+      })
+      .catch((error: Error) => {
+        if (generation !== this.rewriteGeneration) return;
+        this.rewriting = false;
+        const message =
+          error instanceof RewriteError && error.message ? error.message : this.tr('keptOriginal');
+        this.showNotice(message, 'error');
+      });
+  }
+
+  /**
+   * The input session or the panel went away while a rewrite is in flight. The request keeps going so its reply
+   * can still be copied (the `.then` sees the new host generation), but the keyboard must not stay "refining" in
+   * the next field. `drop` (secure field, teardown) discards the reply altogether.
+   */
+  private detachRewrite(drop: boolean): void {
+    if (drop) this.rewriteGeneration += 1;
+    this.rewriting = false;
+    this.frozenSelection = '';
+  }
+
+  /** `onStatus` learns how the text ended up (history row status). */
+  private copyFallback(text: string, onStatus?: (status: HistoryStatus) => void): void {
+    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+    pasteboard
+      .getSystemPasteboard()
+      .setData(data)
+      .then(
+        () => {
+          this.showNotice(this.tr('copied'), 'info');
+          onStatus?.('copied');
+        },
+        () => {
+          this.showNotice(this.tr('copyFailed'), 'warning');
+          onStatus?.('failed');
+        },
+      );
+  }
+
+  /** Writes the final text into the current input field; if the editor is gone, copies it to the clipboard and
+   * shows a notice (the "result delivery" fallback in the constitution). */
+  private deliver(text: string, onStatus?: (status: HistoryStatus) => void, mode?: RunMode): void {
+    const client = this.client;
+    const fallback = (): void => this.copyFallback(text, onStatus);
+    const succeed = (): void => {
+      onStatus?.('inserted');
+      if (mode) this.announceRunInserted(mode);
+      this.succeededShowing = true;
+      if (this.succeededTimer !== null) clearTimeout(this.succeededTimer);
+      this.succeededTimer = setTimeout(() => {
+        this.succeededShowing = false;
+        this.publishModel();
+      }, SUCCESS_VISIBLE_MS);
+      this.publishModel();
+    };
+    if (!client) {
+      fallback();
+      return;
+    }
+    client.insertText(text).then((ok) => {
+      if (ok) succeed();
+      else fallback();
+    }, fallback);
+  }
+}

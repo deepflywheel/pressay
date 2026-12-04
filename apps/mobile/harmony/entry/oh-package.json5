@@ -1,0 +1,11 @@
+{
+  "license": "UNLICENSED",
+  "devDependencies": {},
+  "name": "entry",
+  "description": "Pressay HarmonyOS entry",
+  "version": "1.0.0",
+  "dependencies": {
+    "libpressay_codec.so": "file:./src/main/cpp/types/libpressay_codec",
+    "libpressay_ime.so": "file:./src/main/cpp/types/libpressay_ime"
+  }
+}

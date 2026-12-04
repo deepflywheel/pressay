@@ -16,6 +16,7 @@ import {
 } from '../../ui/primitives';
 import { useTheme, type Theme } from '../../ui/theme';
 import { Text, translate, useLocale } from '../../ui/i18n';
+import { OTP_INPUT_PLATFORM_PROPS } from '../../ui/otp-input';
 import { storeRenewalCopyKey, websiteRenewalCopyKey } from '../../ui/billing-copy';
 
 type Stage = 'email' | 'code';
@@ -187,6 +188,7 @@ export function DeleteAccountScreen({
                   accessibilityLabel: translate(locale, '6 位验证码'),
                   autoFocus: true,
                   keyboardType: 'number-pad',
+                  ...OTP_INPUT_PLATFORM_PROPS,
                 }}
                 value={code}
               >

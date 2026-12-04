@@ -103,6 +103,11 @@ export interface KeyboardModel {
   readonly needsGlobe: boolean;
   readonly returnKey: ReturnKeyType;
   readonly autoShift: AutoShift;
+  /**
+   * The host field takes digits (number / phone): the typing face opens on the 123 layer. Only the HarmonyOS input
+   * method reports it; absent means false (and the key stays absent, so the iOS / Android wire format is unchanged).
+   */
+  readonly numericField?: true;
   /** The first-time voice prompt has not been viewed yet: No prompt has been given to the right side of the idle top bar for switching time and space. */
   readonly voiceHintPending: boolean;
   readonly voice: VoicePresentation;
@@ -229,6 +234,7 @@ export function parseKeyboardModel(raw: unknown): KeyboardModel {
     needsGlobe: flag(root.needsGlobe),
     returnKey: oneOf(root.returnKey, RETURN_KEYS, 'return'),
     autoShift: oneOf(root.autoShift, ['off', 'shifted', 'locked'] as const, 'off'),
+    ...(flag(root.numericField) ? { numericField: true as const } : {}),
     voiceHintPending: flag(root.voiceHintPending),
     coach:
       root.coach === 'dictation' || root.coach === 'translation' || root.coach === 'command'

@@ -156,11 +156,18 @@ export type QuarantinableFile =
   | 'dictionary.json'
   | 'vocabulary.json';
 
+export interface NativeHttpResponse {
+  status: number;
+  /** JSON object of response header name → value. */
+  headers: string;
+  body: string;
+}
+
 interface PressayNativeModule {
   manageAppleSubscriptions(): Promise<void>;
   getConstants?(): {
     bundledDevelopment?: boolean;
-    clientKind?: 'pressay-android-play' | 'pressay-android-direct';
+    clientKind?: 'pressay-android-play' | 'pressay-android-direct' | 'pressay-harmony';
     clientVersion?: string;
     clientPolicyCache?: string;
   };
@@ -230,6 +237,14 @@ interface PressayNativeModule {
   createOAuthSecrets(): Promise<OAuthSecrets>;
   /** The user closes the authorization page and returns null (may be undefined in the new architecture). */
   openBrowserSignIn(url: string, callbackScheme: string): Promise<string | null | undefined>;
+  /** HarmonyOS only: sends through Remote Communication Kit. Rejects on transport errors; any HTTP status resolves. */
+  httpRequest?(
+    method: string,
+    url: string,
+    headersJson: string,
+    body: string | null,
+    timeoutMs: number,
+  ): Promise<NativeHttpResponse>;
   addListener(eventName: string): void;
   removeListeners(count: number): void;
 }
@@ -251,10 +266,31 @@ interface RecordingNativeModule {
   audioBytes(id: string): Promise<number>;
   uploadFeedback(id: string, url: string, bytes: number, token: string): Promise<void>;
 }
+let joinedRecordingNative: RecordingNativeModule | null = null;
 function recordingNative(): RecordingNativeModule {
   const value = NativeModules.PressayRecordings as RecordingNativeModule | undefined;
   if (!value) throw new Error('Recording runtime unavailable');
-  return value;
+  // HarmonyOS: the synchronous Opus encoder is C++ (PressayRecordings), the file side is an ArkTS module.
+  const files = NativeModules.PressayRecordingStore as RecordingNativeModule | undefined;
+  if (!files) return value;
+  joinedRecordingNative ??= {
+    openOpus: () => value.openOpus(),
+    writeOpus: (id, base64) => value.writeOpus(id, base64),
+    finishOpus: (id) => value.finishOpus(id),
+    freeOpus: (id) => value.freeOpus(id),
+    begin: (id, mode, token) => files.begin(id, mode, token),
+    beginTransient: (id, mode, token) => files.beginTransient(id, mode, token),
+    discardTransient: (id) => files.discardTransient(id),
+    seal: (id, complete) => files.seal(id, complete),
+    list: () => files.list(),
+    update: (id, json, token) => files.update(id, json, token),
+    remove: (id) => files.remove(id),
+    upload: (id, grant, terms, hints, token) => files.upload(id, grant, terms, hints, token),
+    cancel: (id) => files.cancel(id),
+    audioBytes: (id) => files.audioBytes(id),
+    uploadFeedback: (id, url, bytes, token) => files.uploadFeedback(id, url, bytes, token),
+  };
+  return joinedRecordingNative;
 }
 /** Native upload failure is separate from HTTP API error actions; only a clear refusal can result in a failed outcome. */
 export class FileTranscriptionError extends Error {
@@ -310,8 +346,12 @@ export const mobileRecordings = {
         token,
       );
     } catch (error) {
+      // A bridge may drop a custom `code` and keep only the message (RNOH ArkTS modules): accept either.
+      const reason = error as { code?: string; message?: string } | null;
       throw new FileTranscriptionError(
-        NATIVE_FILE_OUTCOMES[(error as { code?: string })?.code ?? ''] ?? 'unknown',
+        NATIVE_FILE_OUTCOMES[reason?.code ?? ''] ??
+          NATIVE_FILE_OUTCOMES[reason?.message ?? ''] ??
+          'unknown',
       );
     }
   },
@@ -348,9 +388,20 @@ function requireNative(): PressayNativeModule {
  * The bundle host is the localhost that adb reverse maps to on the development machine.
  * developmentPlay includes a built-in bundle, which uses native build types to select fixed loops, without relying on Metro.
  */
+/**
+ * Native development build carrying its own JS bundle: Android developmentPlay, and HarmonyOS debug HAPs
+ * (whose input method always runs a bundled keyboard JS). Such builds reach the development machine through
+ * the device's loopback port forwarding (adb reverse / hdc rport), never production.
+ */
+function bundledDevelopmentBuild(): boolean {
+  return (
+    (Platform.OS === 'android' || (Platform.OS as string) === 'harmony') &&
+    native?.getConstants?.().bundledDevelopment === true
+  );
+}
+
 function developmentHost(): string {
-  if (Platform.OS === 'android' && native?.getConstants?.().bundledDevelopment === true)
-    return '127.0.0.1';
+  if (bundledDevelopmentBuild()) return '127.0.0.1';
   const source = TurboModuleRegistry.get<{ getConstants(): { scriptURL: string } }>('SourceCode');
   const host = source
     ?.getConstants()
@@ -360,8 +411,9 @@ function developmentHost(): string {
 }
 
 export const mobileRuntime = {
+  /** Android, and HarmonyOS (whose main app and input method share the ruling through a file). */
   get androidPolicyBridge() {
-    if (Platform.OS !== 'android') return null;
+    if (Platform.OS !== 'android' && (Platform.OS as string) !== 'harmony') return null;
     return {
       read: () => requireNative().readClientPolicy(),
       check: (reason: 'auto' | 'manual' | 'rejected') => requireNative().checkClientPolicy(reason),
@@ -399,9 +451,7 @@ export const mobileRuntime = {
     requireNative().writeClientPolicy(JSON.stringify(snapshot));
   },
   get developmentBuild(): boolean {
-    return (
-      __DEV__ || (Platform.OS === 'android' && native?.getConstants?.().bundledDevelopment === true)
-    );
+    return __DEV__ || bundledDevelopmentBuild();
   },
   hasPlaySubscription(productId: string): Promise<boolean> {
     return requireNative().hasPlaySubscription(productId);
@@ -584,6 +634,11 @@ export const mobileRuntime = {
   openBrowserSignIn(url: string, callbackScheme: string): Promise<string | null | undefined> {
     return requireNative().openBrowserSignIn(url, callbackScheme);
   },
+  /** HarmonyOS native HTTP (see `httpRequest`); null where the native module does not provide it. */
+  get nativeHttpRequest(): NonNullable<PressayNativeModule['httpRequest']> | null {
+    const httpRequest = native?.httpRequest;
+    return httpRequest ? httpRequest.bind(native) : null;
+  },
   onAudioChunk(listener: (event: AudioChunkEvent) => void): () => void {
     const subscription = emitter?.addListener('PressayAudioChunk', listener);
     return () => subscription?.remove();
@@ -625,7 +680,8 @@ export const mobileRuntime = {
    * The keyboard run in iOS is executed by the host app itself. Whether it succeeds or not is determined in JavaScript, without using native events.
    */
   onKeyboardRunInserted(listener: (mode: KeyboardPracticeMode) => void): () => void {
-    if (Platform.OS !== 'android') return () => undefined;
+    // Android emits it in-process; HarmonyOS relays the input method's common event (KeyboardEvents.ts).
+    if (Platform.OS !== 'android' && (Platform.OS as string) !== 'harmony') return () => undefined;
     const subscription = emitter?.addListener('PressayKeyboardRunInserted', (value: unknown) => {
       const mode = (value as { mode?: unknown } | null)?.mode;
       if (mode === 'dictation' || mode === 'translation' || mode === 'command') listener(mode);

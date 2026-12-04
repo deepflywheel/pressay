@@ -8,6 +8,7 @@ export const CLIENT_KINDS = [
   'pressay-ios',
   'pressay-android-play',
   'pressay-android-direct',
+  'pressay-harmony',
 ] as const;
 export type ClientKind = (typeof CLIENT_KINDS)[number];
 
@@ -17,6 +18,8 @@ export const CLIENT_KIND_PLATFORM = {
   'pressay-ios': 'ios',
   'pressay-android-play': 'android',
   'pressay-android-direct': 'android',
+  // HarmonyOS reports as the android platform everywhere else in the product (plans, store, quota).
+  'pressay-harmony': 'android',
 } as const satisfies Record<ClientKind, Exclude<ClientPlatform, 'web'>>;
 export type InstalledClientPlatform = (typeof CLIENT_KIND_PLATFORM)[ClientKind];
 
@@ -26,6 +29,7 @@ export const CLIENT_DOWNLOAD_URLS = {
   'pressay-ios': 'https://apps.apple.com/app/id6793432219',
   'pressay-android-play': 'https://play.google.com/store/apps/details?id=com.deepflywheel.pressay',
   'pressay-android-direct': 'https://pressay.ai/en/download/',
+  'pressay-harmony': 'https://pressay.ai/en/download/',
 } as const satisfies Record<ClientKind, string>;
 
 export const CLIENT_VERSION_SCHEMA = z

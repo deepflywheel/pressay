@@ -16,6 +16,7 @@ import { missingPermissionGate } from '../../domain/onboarding';
 import { acknowledgeQuotaNotice, activeQuotaNotice } from '../../domain/quota-notice';
 import { mobileRuntime } from '../../native/mobile-runtime';
 import type { PlatformInfo } from '../../native/mobile-runtime';
+import { IS_HARMONY, KEYBOARD_PLATFORM } from '../../native/platform';
 import { quotaRecoveryKey } from '../../services/api-error';
 import { useOpenSettingsWithGuide } from '../../ui/permission-guide/open-settings';
 import { FullAccessPage, KeyboardPage, MicrophonePage } from './PermissionPages';
@@ -31,6 +32,7 @@ import {
 import { showAlert } from '../../ui/AlertDialog';
 import { showToast } from '../../ui/Toast';
 import { SwitchKeyboardArt } from '../../ui/SwitchKeyboardArt';
+import { SwitchKeyboardStep } from './OnboardingScreen';
 import { Icon } from '../../ui/Icon';
 import { useTheme, type Theme } from '../../ui/theme';
 import { localeTag, localizedWebUrl, Text, translate, useLocale } from '../../ui/i18n';
@@ -88,11 +90,12 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
 
   const recoverMicrophone = async () => {
     const action =
-      Platform.OS === 'android' && microphone === 'denied' && !microphoneRequestAttempted
+      KEYBOARD_PLATFORM === 'android' && microphone === 'denied' && !microphoneRequestAttempted
         ? 'request'
         : permissionRecoveryAction(microphone);
-    if (action === 'request') setMicrophoneRequestAttempted(true);
+    // Marked after the prompt is answered, so the page does not turn into "Go to Settings" behind it.
     if (action === 'request') await mobileRuntime.requestMicrophonePermission();
+    if (action === 'request') setMicrophoneRequestAttempted(true);
     if (action === 'open-settings') await openSettingsWithGuide('microphone');
     const info = await mobileRuntime.getPlatformInfo().catch(() => null);
     if (info) setMicrophone(info.microphone);
@@ -127,11 +130,11 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
       keyboardFullAccess,
       keyboardLastSeenAt,
     },
-    Platform.OS === 'ios' ? 'ios' : 'android',
+    KEYBOARD_PLATFORM,
   );
   if (gate === 'microphone') {
     const denied =
-      microphone === 'denied' && (Platform.OS !== 'android' || microphoneRequestAttempted);
+      microphone === 'denied' && (KEYBOARD_PLATFORM !== 'android' || microphoneRequestAttempted);
     return (
       <Screen>
         <View style={styles.gatePage}>
@@ -160,6 +163,20 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
       <Screen>
         <View style={styles.gatePage}>
           <FullAccessPage onPress={() => void openSettingsWithGuide('fullAccess')} />
+        </View>
+      </Screen>
+    );
+  }
+  if (gate === 'switchKeyboard' && IS_HARMONY) {
+    // HarmonyOS: hold the globe key under the keyboard (the system picker dialog is not usable), as in onboarding.
+    return (
+      <Screen>
+        <View style={styles.gatePage}>
+          <SwitchKeyboardStep
+            missingFullAccess={false}
+            onOpenSettings={() => void mobileRuntime.openKeyboardSettings()}
+            onShowPicker={() => undefined}
+          />
         </View>
       </Screen>
     );
@@ -388,7 +405,17 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
           {stats?.entitlement.source === 'free' ? (
             <Button
               label={realtime ? 'mobile.quota.upgrade_pro' : 'mobile.home.upgrade'}
-              onPress={onUpgrade}
+              onPress={
+                // HarmonyOS has no store channel yet: the website's pricing page sells Pro to the same account,
+                // and the entitlement reaches the app like any web purchase.
+                IS_HARMONY
+                  ? () => {
+                      void mobileRuntime
+                        .openUrl(localizedWebUrl(locale, '/pricing'))
+                        .catch(() => showToast('请稍后重试'));
+                    }
+                  : onUpgrade
+              }
               size="sm"
               variant="primary"
               style={styles.upgradeButton}
