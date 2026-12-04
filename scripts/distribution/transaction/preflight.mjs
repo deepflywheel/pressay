@@ -151,7 +151,7 @@ export function releaseChecks(
     {
       name: '现网提交是候选祖先',
       blocking: true,
-      fix: '把现网提交并入候选（git merge -s ours <现网提交>），内容不变；发布收尾合回 main 时不得丢掉它。',
+      fix: '把现网提交并入候选（git merge -s ours <现网提交>），内容不变；发布收尾合回 main 时不得丢掉它。现网提交只在拆仓前的仓库里时，由父仓库声明拆分基线（DF_PRESSAY_BASELINE_ROOT 与 DF_PRESSAY_HISTORICAL_PATHS 的 splitRef／splitRoot），不得把那段历史并入本仓库。',
       run: async () => {
         const previous = await deps.productionHead();
         if (!(await deps.isAncestor(previous, head)))

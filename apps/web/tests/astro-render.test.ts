@@ -716,11 +716,11 @@ const cases: Record<string, readonly RenderRun[]> = {
       contains: [
         'content="noindex"',
         'href="https://play.google.com/store/apps/details?id=com.deepflywheel.pressay"',
-        'data-store-pending',
-        'Coming soon on',
+        'href="https://testflight.apple.com/join/gNFpgVwc"',
+        'Join the beta on',
         'href="/download/"',
       ],
-      excludes: ['.apk', 'apps.apple.com'],
+      excludes: ['.apk', 'apps.apple.com', 'data-store-pending'],
     },
   ],
   '../src/pages/index.astro': [

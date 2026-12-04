@@ -1,3 +1,5 @@
+import { DOWNLOAD_PAGE } from '../content/download';
+import type { Copy } from '../content/locale-copy';
 import { SEO_ENTITY } from './seo';
 
 /** The activated download version snapshot has been verified by behavioral testing; it does not follow the client candidate version. iOS has not yet been released. */
@@ -55,6 +57,34 @@ export function iosDownloadUrl(
   const store = stores.find((entry) => entry.platform === 'ios');
   if (!store) throw new Error('实体表缺少 iOS App Store 条目');
   return store.url;
+}
+
+/** Public TestFlight invitation for the iPhone beta; offered only while the App Store product page is not live. */
+export const IOS_TESTFLIGHT_URL = 'https://testflight.apple.com/join/gNFpgVwc';
+
+/** Before the App Store listing, iPhone and iPad visitors join the public TestFlight beta instead; null once listed. */
+export function iosTestFlightUrl(listed: boolean = iosListed): string | null {
+  return listed ? null : IOS_TESTFLIGHT_URL;
+}
+
+/** The iPhone button on the download page and the scan gateway: the App Store product page once listed, the public TestFlight beta before. */
+export interface IosDownloadTarget {
+  store: 'ios' | 'testflight';
+  href: string;
+  name: 'App Store' | 'TestFlight';
+  caption: Copy;
+}
+
+export function iosDownloadTarget(listed: boolean = iosListed): IosDownloadTarget {
+  const appStore = iosDownloadUrl(listed);
+  return appStore
+    ? { store: 'ios', href: appStore, name: 'App Store', caption: DOWNLOAD_PAGE.iosAppStore }
+    : {
+        store: 'testflight',
+        href: IOS_TESTFLIGHT_URL,
+        name: 'TestFlight',
+        caption: DOWNLOAD_PAGE.iosTestFlight,
+      };
 }
 
 /** The publicly available Google Play product page has been verified, and the address is uniformly taken from the entity table. */

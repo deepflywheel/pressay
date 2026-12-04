@@ -45,6 +45,7 @@ describe('品牌与版权', () => {
           host.endsWith('schema.org') ||
           host.endsWith('w3.org') ||
           host === 'apps.apple.com' ||
+          (entry.name === 'lib/downloads.ts' && host === 'testflight.apple.com') ||
           host === 'play.google.com' ||
           (entry.name === 'lib/google-login.ts' &&
             ['accounts.google.com', 'appleid.apple.com'].includes(host)) ||

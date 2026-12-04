@@ -1,7 +1,7 @@
 ---
 import Brand from '../components/brand.astro';
-import { DOWNLOAD_PAGE } from '../content/download';
 import { BROWSER_PLATFORM_RUNTIME_SOURCE } from '../lib/browser-platform';
+import { iosDownloadTarget } from '../lib/downloads';
 import {
   MOBILE_APP_REDIRECT_DELAY_MS,
   MOBILE_APP_TARGET_RUNTIME_SOURCE,
@@ -26,14 +26,16 @@ import '../styles/download.css';
  * Mobile Scanning Landing Page.
  *
  * The mobile device only shows a small page with buttons to access the device's store. After a moment, the page automatically redirects to the store; however, if the redirection is blocked, the buttons can still be used for manual access.
- * Before being released on the App Store, the iPhone remains on this page with the disabled "Coming Soon" button, which does not automatically appear.
+ * Before being released on the App Store, the iPhone is sent to the public TestFlight beta.
  * The device, which cannot be recognized as a mobile phone, directly switches to the download page before drawing. When the script is unavailable, this page lists two store entrances and the download page.
- * The address does not have a language prefix, so it is not included in the index or sitemap. The store logo is in English, and only the phrase "Coming Soon" is translated to the visitor's language.
+ * The address does not have a language prefix, so it is not included in the index or sitemap. The store logo is in English, and only the caption above it is translated to the visitor's language.
  */
 const stores = mobileAppStores();
-/** "Coming soon" will have three-language versions based on the URL prefix, the same as the iOS button on the download page. */
-const pendingCaptions = Object.fromEntries(
-  SITE_LOCALES.map((locale) => [PREFIXES[locale], DOWNLOAD_PAGE.iosStorePending[locale]]),
+/** Before the App Store listing iPhone opens the public TestFlight beta. */
+const ios = iosDownloadTarget();
+/** The iOS caption follows the visitor's language by URL prefix, the same as the iOS button on the download page. */
+const localizedCaptions = Object.fromEntries(
+  SITE_LOCALES.map((locale) => [PREFIXES[locale], ios.caption[locale]]),
 );
 ---
 
@@ -80,7 +82,7 @@ const pendingCaptions = Object.fromEntries(
         }
         // Mobile: Only the store button of this device is retained. It automatically redirects to the store page after loading. It no longer redirects when leaving this page (the store has been opened) or when returning from a round-trip cache.
         document.documentElement.dataset.platform = platform;
-        // Not listed on the App Store: Stay on this page to check "Coming Soon", no skip.
+        // Neither App Store nor TestFlight: Stay on this page to check "Coming Soon", no skip.
         if (!target) return;
         let left = false;
         document.addEventListener('visibilitychange', () => {
@@ -125,12 +127,7 @@ const pendingCaptions = Object.fromEntries(
     <main class="gateway">
       <Brand size={30} withWordmark class="mx-auto" />
       <nav aria-label="Download">
-        <DownloadButton
-          href={stores.appStore ?? undefined}
-          data-store="ios"
-          isDisabled={!stores.appStore}
-          data-store-pending={stores.appStore ? undefined : true}
-        >
+        <DownloadButton href={ios.href} data-store="ios">
           <img
             src="/platform-icons/apple.svg"
             alt=""
@@ -139,12 +136,10 @@ const pendingCaptions = Object.fromEntries(
             class="download-platform-icon"
           />
           <span class="download-store-badge">
-            <span
-              class="download-store-caption"
-              data-pending-caption={stores.appStore ? undefined : true}
-              >{stores.appStore ? 'Download on the' : DOWNLOAD_PAGE.iosStorePending['en-US']}</span
+            <span class="download-store-caption" data-localized-caption
+              >{ios.caption['en-US']}</span
             >
-            <span class="download-store-name">App Store</span>
+            <span class="download-store-name">{ios.name}</span>
           </span>
         </DownloadButton>
         <DownloadButton href={stores.googlePlay} data-store="google-play">
@@ -165,13 +160,13 @@ const pendingCaptions = Object.fromEntries(
         >
       </nav>
     </main>
-    {!stores.appStore && <Fragment>
+    <Fragment>
       <script is:inline set:html={SITE_PREFIX_RUNTIME_SOURCE}></script>
       <script is:inline set:html={VISITOR_PREFIX_RUNTIME_SOURCE}></script>
       <script
         is:inline
         define:vars={{
-          captions: pendingCaptions,
+          captions: localizedCaptions,
           storageKey: LOCALE_STORAGE_KEY,
           prefixes: SITE_PREFIXES,
           normalizerName: SITE_PREFIX_RUNTIME_GLOBAL,
@@ -179,12 +174,12 @@ const pendingCaptions = Object.fromEntries(
         }}
       >
         (() => {
-          // "Coming soon" should be replaced with the visitor's language, following the same rules as the language gateway (local storage preference → browser language).
-          const caption = document.querySelector('[data-pending-caption]');
+          // The unlisted iOS caption follows the visitor's language, with the same rules as the language gateway (local storage preference → browser language).
+          const caption = document.querySelector('[data-localized-caption]');
           const prefix = globalThis[visitorName](storageKey, prefixes, globalThis[normalizerName]);
           if (caption && captions[prefix]) caption.textContent = captions[prefix];
         })();
       </script>
-    </Fragment>}
+    </Fragment>
   </body>
 </html>

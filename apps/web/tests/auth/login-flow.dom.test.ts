@@ -343,6 +343,23 @@ describe('登录入口', () => {
 });
 
 describe('邮箱验证码', () => {
+  it('A stale OAuth failure that settles after the app handover chose email leaves the email step quiet', async () => {
+    routes[props.sessionStatusEndpoint] = () => new Promise<Response>(() => undefined);
+    for (const provider of ['google', 'apple'] as const) {
+      if (provider === 'apple') sessionStorage.setItem('pressay.apple', '{}');
+      vi.mocked(finishGoogleLogin).mockRejectedValueOnce(new Error('bad callback'));
+      at('/en/login/', '?next=%2Fen%2Fdesktop-login%2F&method=email');
+      mounted = await mount(LoginFlow, props);
+      await settle();
+
+      expect(hidden('[data-methods]')).toBe(false);
+      expect(document.activeElement).toBe($('[data-email]'));
+      expect(message()).toBe('');
+      await mounted.unmount();
+      mounted = undefined;
+    }
+  });
+
   it('邮箱规范化后发码，换邮箱回到邮箱优先的登录入口', async () => {
     await toCodeStep();
 
