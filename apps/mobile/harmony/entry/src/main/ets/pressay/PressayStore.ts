@@ -9,11 +9,15 @@
  */
 import fs from '@ohos.file.fs';
 import hilog from '@ohos.hilog';
+import util from '@ohos.util';
 import type common from '@ohos.app.ability.common';
 
 const FILE_DEVICE = 'device.json';
 const FILE_AUTH = 'auth.json';
 const FILE_KEYBOARD = 'keyboard.json';
+const FILE_ONBOARDING_COACH = 'onboarding-coach.json';
+/** Android `PressayOnboardingCoach.FRESH_MS`. */
+const COACH_FRESH_MS = 5000;
 const FILE_ACCOUNT = 'account.json';
 const FILE_DICTIONARY = 'dictionary.json';
 const FILE_VOCABULARY = 'vocabulary.json';
@@ -32,6 +36,7 @@ const RETENTION_DAYS: Record<string, number | null> = {
 };
 
 const DICTIONARY_INJECTION_LIMIT = 200;
+const DICTIONARY_LOG_LINE_LIMIT = 200;
 const DISPLAY_LOCALES = ['zh-CN', 'zh-TW', 'en-US'];
 const TRADITIONAL_REGIONS = ['tw', 'hk', 'mo'];
 /**
@@ -115,6 +120,31 @@ export class PressayStore {
   }
   get keyboardFile(): string {
     return `${this.root}/${FILE_KEYBOARD}`;
+  }
+  /**
+   * Onboarding practice page currently shown by the main app (`{mode, at}`). The input method runs in its own
+   * process here, so the app's in-memory flag (Android `PressayOnboardingCoach`) cannot reach it; like iOS, the
+   * app refreshes this every second and the keyboard only trusts a value younger than COACH_FRESH_MS.
+   */
+  get onboardingCoachFile(): string {
+    return `${this.root}/${FILE_ONBOARDING_COACH}`;
+  }
+
+  writeOnboardingCoach(mode: string | null): void {
+    const value = mode === 'dictation' || mode === 'translation' || mode === 'command' ? mode : null;
+    if (value === null) {
+      this.remove(this.onboardingCoachFile);
+      return;
+    }
+    this.writeAtomic(this.onboardingCoachFile, JSON.stringify({ mode: value, at: Date.now() }));
+  }
+
+  onboardingCoach(): 'dictation' | 'translation' | 'command' | null {
+    const value = this.readObject(this.onboardingCoachFile);
+    const mode = value?.mode;
+    const at = typeof value?.at === 'number' ? value.at : 0;
+    if (Date.now() - at >= COACH_FRESH_MS || Date.now() < at - COACH_FRESH_MS) return null;
+    return mode === 'dictation' || mode === 'translation' || mode === 'command' ? mode : null;
   }
 
   accountDirectory(ownerId: string): string {
@@ -242,6 +272,13 @@ export class PressayStore {
     return owners.every((owner) => typeof owner === 'string') && owners.includes(ownerId);
   }
 
+  /** Public key the account's dictation context is sealed with (account.json `encryptionPublicKey`). */
+  encryptionPublicKey(ownerId: string | null): string | null {
+    if (!ownerId) return null;
+    const key = this.readObject(this.accountFile(ownerId))?.encryptionPublicKey;
+    return typeof key === 'string' && key.trim() ? key : null;
+  }
+
   preferences(ownerId: string | null): Record<string, unknown> {
     if (!ownerId) return {};
     const preferences = this.readObject(this.accountFile(ownerId))?.preferences;
@@ -256,20 +293,83 @@ export class PressayStore {
    */
   vocabulary(ownerId: string): { word: string; heardAs: string[] }[] {
     const raw = this.readObject(this.vocabularyFile(ownerId))?.vocabulary;
-    if (!Array.isArray(raw)) return [];
     const terms: { word: string; heardAs: string[] }[] = [];
-    for (const entry of raw) {
+    if (Array.isArray(raw)) this.pushVocabulary(raw, terms);
+    this.pushLearned(ownerId, terms);
+    return terms;
+  }
+
+  private pushVocabulary(raw: unknown[], terms: { word: string; heardAs: string[] }[]): void {
+    for (const item of raw) {
       if (terms.length >= DICTIONARY_INJECTION_LIMIT) break;
+      const entry = item as { word?: unknown; heardAs?: unknown } | null;
       const word = typeof entry?.word === 'string' ? entry.word.trim() : '';
       if (!word) continue;
-      const heardAs = Array.isArray(entry.heardAs)
-        ? entry.heardAs
+      const heardAs = Array.isArray(entry?.heardAs)
+        ? (entry!.heardAs as unknown[])
             .filter((form: unknown) => typeof form === 'string' && form.trim())
-            .map((form: string) => form.trim())
+            .map((form) => (form as string).trim())
         : [];
       terms.push({ word, heardAs });
     }
-    return terms;
+  }
+
+  /**
+   * Words the keyboard learned that the main app has not merged yet (Android `vocabularyWithLearned`): log
+   * lines newer than vocabulary.json, de-duplicated by NFKC + lower case, within the injection limit.
+   */
+  private pushLearned(ownerId: string, terms: { word: string; heardAs: string[] }[]): void {
+    const text = this.readText(this.keyboardDictionaryLogFile(ownerId));
+    if (!text) return;
+    let since = 0;
+    try {
+      const vocabulary = this.vocabularyFile(ownerId);
+      if (fs.accessSync(vocabulary)) since = fs.statSync(vocabulary).mtime * 1000;
+    } catch {
+      since = 0;
+    }
+    const key = (word: string): string => word.normalize('NFKC').toLowerCase();
+    const seen = new Set(terms.map((term) => key(term.word)));
+    for (const line of text.split('\n')) {
+      if (terms.length >= DICTIONARY_INJECTION_LIMIT) break;
+      if (!line.trim()) continue;
+      let row: Record<string, unknown>;
+      try {
+        row = JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      if (row.op !== 'learn' || typeof row.word !== 'string' || typeof row.createdAt !== 'string') continue;
+      if (!(Date.parse(row.createdAt) > since)) continue;
+      const word = row.word.trim();
+      if (!word || seen.has(key(word))) continue;
+      seen.add(key(word));
+      const heardAs = typeof row.heardAs === 'string' && row.heardAs.trim() ? [row.heardAs.trim()] : [];
+      terms.push({ word, heardAs });
+    }
+  }
+
+  /**
+   * The keyboard's learning log (`dictionary.keyboard.jsonl`, the input method is its only writer): one `learn`
+   * line per candidate; the main app merges them into the dictionary idempotently by line id. Keeps the last
+   * 200 lines (Android DICTIONARY_LOG_LINE_LIMIT).
+   */
+  appendLearned(ownerId: string, candidates: { word: string; heardAs: string }[]): boolean {
+    if (candidates.length === 0 || this.authSnapshot().ownerId !== ownerId) return false;
+    const path = this.keyboardDictionaryLogFile(ownerId);
+    const lines = (this.readText(path) ?? '').split('\n').filter((line) => line.trim());
+    for (const candidate of candidates) {
+      lines.push(
+        JSON.stringify({
+          op: 'learn',
+          id: util.generateRandomUUID(false),
+          word: candidate.word.slice(0, 80),
+          heardAs: candidate.heardAs.slice(0, 80),
+          createdAt: new Date().toISOString(),
+        }),
+      );
+    }
+    return this.writeAtomic(path, `${lines.slice(-DICTIONARY_LOG_LINE_LIMIT).join('\n')}\n`);
   }
 
   /** UI language: `device.localeOverride ?? account.preferences.locale ?? normalized system locale`. */

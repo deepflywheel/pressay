@@ -21,6 +21,8 @@ import { rcp } from '@kit.RemoteCommunicationKit';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { PressayStore } from './PressayStore';
+import { sealContext as sealContextEnvelope } from './ContextSeal';
+import { appRecorders } from './PressayRecordingStoreModule';
 
 const MICROPHONE: Permissions = 'ohos.permission.MICROPHONE';
 const SAMPLE_RATE = 16_000;
@@ -281,8 +283,9 @@ export class PressayMobileRuntimeModule extends TurboModule {
   }
 
   async setOnboardingCoach(mode: string): Promise<void> {
-    // The keyboard reads the onboarding flag from AppStorage; same process, so no need to persist it.
-    AppStorage.setOrCreate('pressay.onboardingCoach', mode);
+    // The input method is a separate process: hand the practice page over through the shared group directory.
+    await this.ready;
+    this.store.writeOnboardingCoach(mode || null);
   }
 
   // MARK: Microphone and audio capture
@@ -320,6 +323,8 @@ export class PressayMobileRuntimeModule extends TurboModule {
       if (this.capturer !== capturer || buffer.byteLength === 0) return;
       const bytes = new Uint8Array(buffer, 0, buffer.byteLength - (buffer.byteLength % 2));
       this.emittedCaptureBytes += bytes.byteLength;
+      // The safety recording of the app's own run (begun by JS through PressayRecordingStore) gets the same audio.
+      for (const recorder of appRecorders.values()) recorder.append(bytes);
       this.emit('PressayAudioChunk', { base64: new util.Base64Helper().encodeToStringSync(bytes) });
     });
     capturer.on('audioInterrupt', (event: audio.InterruptEvent) => {
@@ -468,48 +473,10 @@ export class PressayMobileRuntimeModule extends TurboModule {
     }
   }
 
-  // MARK: Dictation context sealing (encrypt-context.ts): the same envelope as iOS PressayContextSealer /
-  // Android QuickCrypto.
-  //
-  // Generate a fresh AES-256 key wrapped with RSA-OAEP(SHA-256); the body is AES-256-GCM with an all-zero 12-byte
-  // IV (the key is new every time), and the ciphertext is followed by a 16-byte tag. Any failure returns an empty
-  // string, which JS treats as an encryption failure for this request.
+  // MARK: Dictation context sealing (encrypt-context.ts), shared with the input method: see ContextSeal.ts.
 
   sealContext(json: string, publicKeyPem: string): string {
-    try {
-      const rsa = cryptoFramework
-        .createAsyKeyGenerator('RSA3072')
-        .convertPemKeySync(publicKeyPem, null);
-      const aesKey = cryptoFramework.createSymKeyGenerator('AES256').generateSymKeySync();
-      const keyBytes = aesKey.getEncoded().data;
-      const wrapper = cryptoFramework.createCipher('RSA3072|PKCS1_OAEP|SHA256|MGF1_SHA256');
-      wrapper.initSync(cryptoFramework.CryptoMode.ENCRYPT_MODE, rsa.pubKey, null);
-      const wrapped = wrapper.doFinalSync({ data: keyBytes }).data;
-      if (wrapped.length !== 384) return '';
-      const cipher = cryptoFramework.createCipher('AES256|GCM|NoPadding');
-      const gcm: cryptoFramework.GcmParamsSpec = {
-        algName: 'GcmParamsSpec',
-        iv: { data: new Uint8Array(12) },
-        aad: { data: new Uint8Array(0) },
-        authTag: { data: new Uint8Array(16) },
-      };
-      cipher.initSync(cryptoFramework.CryptoMode.ENCRYPT_MODE, aesKey, gcm);
-      const body = cipher.updateSync({ data: new util.TextEncoder().encodeInto(json) }).data;
-      const tag = cipher.doFinalSync(null).data;
-      const sealed = new Uint8Array(body.length + tag.length);
-      sealed.set(body, 0);
-      sealed.set(tag, body.length);
-      const base64 = new util.Base64Helper();
-      return JSON.stringify({
-        _encrypted: true,
-        _v: 1,
-        _type: 'json',
-        _key: base64.encodeToStringSync(wrapped),
-        _data: base64.encodeToStringSync(sealed),
-      });
-    } catch {
-      return '';
-    }
+    return sealContextEnvelope(json, publicKeyPem);
   }
 
   // MARK: Website sign-in (account.md, "Mobile entry"): native only generates PKCE secrets, opens the system

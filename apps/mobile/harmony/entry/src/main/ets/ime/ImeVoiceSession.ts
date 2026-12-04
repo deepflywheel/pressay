@@ -10,8 +10,10 @@
  * 3. Stop: seal the audio, pad the tail frame, send the provider's finalize frame; after the provider
  *    finalizes, send stop on the text channel and wait for the refined text.
  *
- * First-version scope: non-segmented flow only (no X-DF-Speech-Flow: segmented header); no reconnect
- * resumption, file fallback, quota continuation, or dictation context.
+ * The mic opens at the press (prepare); confirm() fixes the mode and only then goes to the network. The sealed
+ * dictation context rides in the start config.
+ * Scope: non-segmented flow only (no X-DF-Speech-Flow: segmented header); no reconnect resumption or quota
+ * continuation.
  * Network gating matches Android: nothing goes out when signed out, without data-sending consent, or while
  * the account is switching mid-flight.
  */
@@ -22,6 +24,10 @@ import webSocket from '@ohos.net.webSocket';
 import util from '@ohos.util';
 import * as codec from 'libpressay_codec.so';
 import { PressayStore } from '../pressay/PressayStore';
+import { RecordingStore } from '../pressay/RecordingStore';
+import { LocalRecorder } from '../pressay/LocalRecorder';
+import { transcribeRecordingFile } from '../pressay/FileTranscription';
+import hilog from '@ohos.hilog';
 import {
   createProviderAdapter,
   ProviderAdapter,
@@ -47,6 +53,10 @@ const PRE_READY_MAX_BYTES = SAMPLE_RATE * 2 * 20;
 const CONNECT_TIMEOUT_MS = 20_000;
 const TERMINAL_TIMEOUT_MS = 30_000;
 const MAX_DURATION_MS = 10 * 60 * 1000;
+/** Whole file recovery (grant, upload, complete, refine) before the run gives up. */
+const FILE_RECOVERY_TIMEOUT_MS = 180_000;
+/** Text-only refinement of a file transcript. */
+const REFINE_TIMEOUT_MS = 60_000;
 /** Longest wait for the server to echo the last transcript_final before stop goes out anyway. */
 const FINAL_ECHO_WAIT_MS = 1500;
 
@@ -69,8 +79,10 @@ export interface RunResult {
   /** Word count and language from the server's `refined` message; history rows never estimate them. */
   wordCount: number;
   detectedLanguage: string | null;
-  /** Recording length, from the microphone opening to the stop. */
+  /** Recording length, from the press to the stop. */
   durationMs: number;
+  /** Local safety recording of the run ('' when none was kept). */
+  recordingId: string;
 }
 
 export interface VoiceSessionCallbacks {
@@ -122,55 +134,138 @@ export class ImeVoiceSession {
   private startedAt = 0;
   private stoppedAt = 0;
 
+  /** Product mode, settled at confirm (the capsule only knows dictation vs translation on release). */
+  private mode: RunMode = 'dictation';
+  /** Set by confirm(): until then the mic only fills the pre-buffer and nothing goes out. */
+  private confirmed = false;
+  private auth: { ownerId: string; accessToken: string } | null = null;
+
   constructor(
     private readonly store: PressayStore,
     private readonly clientHeader: string,
     private readonly systemLocale: string,
     private readonly callbacks: VoiceSessionCallbacks,
-    private readonly mode: RunMode = 'dictation',
-    /** Translation target (an account translation language); ignored outside translation. */
-    private readonly outputLanguage: string | null = null,
+    /**
+     * Sealed dictation context (ENCRYPTED_CONTEXT_SCHEMA) captured at the press, or null. Sent only for wire
+     * mode dictation (Android `startConfig`).
+     */
+    private readonly context: Record<string, unknown> | null = null,
+    /** Local safety recording of this run (id = the run's local id); null when recording is not possible. */
+    private readonly recording: { store: RecordingStore; id: string } | null = null,
   ) {}
+
+  private recorder: LocalRecorder | null = null;
+
+  /** Id of the local recording kept for this run, or '' when none. */
+  get recordingId(): string {
+    return this.recorder?.id ?? '';
+  }
+
+  /** Seal the local recording once; later calls do nothing. */
+  private sealRecording(complete: boolean, extra: Record<string, unknown> = {}): void {
+    const recorder = this.recorder;
+    if (!recorder) return;
+    this.recorderSealed = true;
+    recorder.finish(complete, extra);
+  }
+  private recorderSealed = false;
 
   get running(): boolean {
     return !this.terminated && (this.capturer !== null || this.pressaySocket !== null);
   }
 
-  async start(): Promise<void> {
+  get isConfirmed(): boolean {
+    return this.confirmed;
+  }
+
+  /**
+   * Press-in (Android `prepare` / `startRecording`): open the mic right away so the first syllable is never
+   * lost, buffering up to 20 s in memory. No network until confirm(). Resolves false (after onFailed) when the
+   * run cannot start.
+   */
+  async prepare(): Promise<boolean> {
     const auth = this.store.authSnapshot();
-    if (!auth.accessToken || !auth.ownerId) return this.fail('请先打开 Pressay 登录');
+    if (!auth.accessToken || !auth.ownerId) {
+      this.fail('请先打开 Pressay 登录');
+      return false;
+    }
+    if (!this.store.hasDataSendingConsent(auth.ownerId)) {
+      this.fail('请先打开 Pressay 完成数据发送同意');
+      return false;
+    }
+    this.auth = { ownerId: auth.ownerId, accessToken: auth.accessToken };
+    const encoder = codec.open();
+    if (encoder === null) {
+      this.fail('音频编码不可用');
+      return false;
+    }
+    this.encoder = encoder;
+    this.startedAt = Date.now();
+    try {
+      await this.openMicrophone();
+    } catch {
+      this.fail('无法使用麦克风：请在 Pressay 里允许麦克风权限');
+      return false;
+    }
+    if (this.terminated) {
+      // Cancelled while the mic was opening.
+      void this.closeMicrophone();
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * The press is confirmed (tap released, or a translation language picked): fix the mode, then request the
+   * ticket and open the connections; the pre-buffered audio is drained once both are ready.
+   */
+  async confirm(mode: RunMode, outputLanguage: string | null = null): Promise<void> {
+    if (this.confirmed || this.terminated) return;
+    const auth = this.auth;
+    if (!auth) return this.fail('请先打开 Pressay 登录');
+    const now = this.store.authSnapshot();
+    if (now.ownerId !== auth.ownerId || now.accessToken !== auth.accessToken)
+      return this.fail('账户已变化，请重试');
     if (!this.store.hasDataSendingConsent(auth.ownerId))
       return this.fail('请先打开 Pressay 完成数据发送同意');
+    this.confirmed = true;
+    this.mode = mode;
     const preferences = this.store.preferences(auth.ownerId);
     const spoken = Array.isArray(preferences.spokenLanguages)
       ? preferences.spokenLanguages.filter((v) => typeof v === 'string')
       : [];
     this.config = {
-      mode: this.mode === 'command' ? 'command' : 'dictation',
-      outputLanguage:
-        this.mode === 'translation' && this.outputLanguage ? this.outputLanguage : 'auto',
+      mode: mode === 'command' ? 'command' : 'dictation',
+      outputLanguage: mode === 'translation' && outputLanguage ? outputLanguage : 'auto',
       displayLocale: this.store.displayLocale(this.systemLocale),
       spokenLanguages: spoken.length > 0 ? spoken : ['zh', 'en'],
       vocabulary: this.store.vocabulary(auth.ownerId),
     };
-    const encoder = codec.open();
-    if (encoder === null) return this.fail('音频编码不可用');
-    this.encoder = encoder;
-    try {
-      await this.openMicrophone();
-    } catch {
-      return this.fail('无法使用麦克风：请在 Pressay 里允许麦克风权限');
+    if (mode !== 'command' && this.context) this.config.context = this.context;
+    // The safety recording starts at confirmation with everything captured since the press (Android `confirm`).
+    if (this.recording) {
+      this.recorder = LocalRecorder.start(
+        this.recording.store,
+        auth.ownerId,
+        this.recording.id,
+        mode === 'command' ? 'command' : 'dictation',
+      );
+      for (const chunk of this.preReady) this.recorder?.append(chunk);
     }
-    this.startedAt = Date.now();
     this.callbacks.onPhase('listening');
-    this.schedule(() => this.fail('连接超时，请重试'), CONNECT_TIMEOUT_MS, 'connect');
-    this.schedule(() => this.stop(), MAX_DURATION_MS);
+    // The 20 s pre-buffer budget counts from the press (Android connectionDeadlineAt).
+    this.schedule(
+      () => this.fail('连接超时，请重试'),
+      Math.max(1000, CONNECT_TIMEOUT_MS - (Date.now() - this.startedAt)),
+      'connect',
+    );
+    this.schedule(() => this.stop(), Math.max(0, MAX_DURATION_MS - (Date.now() - this.startedAt)));
     try {
       const ticket = await this.requestTicket(auth.accessToken);
       if (this.terminated) return;
       // Re-check before going out: if the account changed during the round trip, drop this ticket.
-      const now = this.store.authSnapshot();
-      if (now.ownerId !== auth.ownerId || now.accessToken !== auth.accessToken)
+      const latest = this.store.authSnapshot();
+      if (latest.ownerId !== auth.ownerId || latest.accessToken !== auth.accessToken)
         return this.fail('账户已变化，请重试');
       this.openConnections(ticket);
     } catch (error) {
@@ -180,14 +275,40 @@ export class ImeVoiceSession {
     }
   }
 
+  /** Text formed so far (refined draft plus the not-yet-refined tail), for an explicit abort (Android). */
+  formedText(): string {
+    const live = this.draftRevision > 0 ? this.formatted : '';
+    const frozen = this.draftRevision > 0 ? this.acceptedRawChars : 0;
+    return (live + this.committedRaw.slice(frozen) + this.pendingSegment).trim();
+  }
+
+  /** Stable ASR finals only (Android `rawTranscript`). */
+  rawTranscript(): string {
+    return this.committedRaw;
+  }
+
+  get pressedAt(): number {
+    return this.startedAt;
+  }
+
+  /** Run id the server issued with the ticket; empty before that. */
+  get serverRunId(): string {
+    return this.runId;
+  }
+
   /** Stop recording: seal the audio, flush the tail frame and the provider's finalize frame; send stop only
    * after the provider finalizes. */
   async stop(): Promise<void> {
     if (this.stopped || this.terminated) return;
+    if (!this.confirmed) return this.cancel();
     this.stopped = true;
     this.stoppedAt = Date.now();
     await this.closeMicrophone();
     this.callbacks.onPhase('refining');
+    if (this.fileMode) {
+      void this.recoverFromFile();
+      return;
+    }
     this.schedule(() => this.fail('整理超时，请重试'), TERMINAL_TIMEOUT_MS);
     if (this.active) this.finishProvider();
   }
@@ -195,6 +316,7 @@ export class ImeVoiceSession {
   cancel(): void {
     if (this.terminated) return;
     if (this.pressayReady) this.pressaySocket?.send(JSON.stringify({ type: 'cancel' }));
+    this.sealRecording(this.stopped, { cancelled: true });
     this.close();
     this.callbacks.onPhase('idle');
   }
@@ -240,15 +362,25 @@ export class ImeVoiceSession {
 
   private onPcm(bytes: Uint8Array): void {
     if (this.stopped || bytes.length === 0) return;
-    this.callbacks.onLevel(level(bytes));
+    // The level meter only moves once the press is confirmed (Android forwards levels when voiceConfirmed).
+    if (this.confirmed) {
+      this.callbacks.onLevel(level(bytes));
+      if (!this.recorderSealed) this.recorder?.append(bytes);
+    }
+    // File mode: the recording is the only destination now.
+    if (this.fileMode) return;
     if (this.active) {
       this.appendPending(bytes);
       if (!this.drain(false)) this.fail('发送音频失败，请重试');
       return;
     }
     // Buffer audio until the connections are ready (up to 20 seconds), then drain in order so the start is
-    // never lost.
-    if (this.preReadyBytes + bytes.length > PRE_READY_MAX_BYTES) return;
+    // never lost. Past that, fail rather than silently drop speech (Android).
+    if (this.preReadyBytes + bytes.length > PRE_READY_MAX_BYTES) {
+      if (this.confirmed) this.fail('连接超时，请重试');
+      else this.cancel();
+      return;
+    }
     this.preReady.push(bytes);
     this.preReadyBytes += bytes.length;
   }
@@ -466,6 +598,7 @@ export class ImeVoiceSession {
         const refined = typeof message.refinedText === 'string' ? message.refinedText : '';
         if (!refined.trim()) return this.fail('没有得到结果，请重试');
         const done = this.callbacks.onDone;
+        this.sealRecording(true);
         const result: RunResult = {
           text: refined,
           transcript: this.committedRaw + this.pendingSegment,
@@ -478,6 +611,7 @@ export class ImeVoiceSession {
           detectedLanguage:
             typeof message.detectedLanguage === 'string' ? message.detectedLanguage : null,
           durationMs: Math.max(0, (this.stoppedAt || Date.now()) - this.startedAt),
+          recordingId: this.recordingId,
         };
         this.close();
         this.callbacks.onPhase('idle');
@@ -489,6 +623,7 @@ export class ImeVoiceSession {
         // No speech heard (same meaning as Android PressayChannelOutcomePolicy.isSilentEmpty): end quietly,
         // not a failure.
         if (reason === 'no_speech_detected') {
+          this.sealRecording(true, { noSpeech: true });
           this.close();
           this.callbacks.onPhase('idle');
           return;
@@ -592,9 +727,247 @@ export class ImeVoiceSession {
 
   private fail(message: string): void {
     if (this.terminated) return;
+    // The realtime path broke but the local recording is intact: finish the run from the file instead
+    // (Android `canRecoverFile` → `recoverFile`).
+    if (this.canRecoverFile()) {
+      this.enterFileMode(message);
+      return;
+    }
+    // The audio stays for file transcription from History; it is complete only if the user had stopped.
+    this.sealRecording(this.stopped);
     this.close();
     this.callbacks.onPhase('idle');
     this.callbacks.onFailed(message);
+  }
+
+  // MARK: File recovery (Android `PressayFileRecovery`)
+
+  /** Realtime failed; the run continues on the local recording. */
+  private fileMode = false;
+  private fileFailureMessage = '';
+
+  private canRecoverFile(): boolean {
+    return (
+      this.confirmed &&
+      !this.fileMode &&
+      this.auth !== null &&
+      this.recorder !== null &&
+      !this.recorderSealed &&
+      this.recording !== null
+    );
+  }
+
+  /**
+   * Drop the realtime connections but keep the mic and the recorder. Still listening: the user goes on talking
+   * and stop() starts the recovery; already stopped: recover now.
+   */
+  private enterFileMode(message: string): void {
+    hilog.warn(0x5052, 'PressayIme', 'realtime failed, continuing from the local recording');
+    this.fileMode = true;
+    this.fileFailureMessage = message;
+    this.clearAllTimers();
+    this.active = false;
+    this.preReady = [];
+    this.preReadyBytes = 0;
+    this.pending = new Uint8Array(0);
+    const pressay = this.pressaySocket;
+    const provider = this.providerSocket;
+    this.pressaySocket = null;
+    this.providerSocket = null;
+    pressay?.close().catch(() => undefined);
+    provider?.close().catch(() => undefined);
+    if (this.stopped) {
+      void this.recoverFromFile();
+      return;
+    }
+    this.schedule(() => this.stop(), Math.max(0, MAX_DURATION_MS - (Date.now() - this.startedAt)));
+  }
+
+  private async recoverFromFile(): Promise<void> {
+    this.clearAllTimers();
+    this.schedule(() => this.endFileRecovery(null), FILE_RECOVERY_TIMEOUT_MS);
+    this.sealRecording(true);
+    try {
+      const result = await this.recoverRun();
+      if (this.terminated) return;
+      this.endFileRecovery(result === null ? 'no_speech' : result);
+    } catch (error) {
+      hilog.warn(0x5052, 'PressayIme', 'file recovery failed: %{public}s', String((error as Error)?.message ?? error));
+      if (!this.terminated) this.endFileRecovery(null);
+    }
+  }
+
+  /** Settle the run: a result, quiet "no speech", or (null) the original failure. */
+  private endFileRecovery(outcome: RunResult | 'no_speech' | null): void {
+    if (this.terminated) return;
+    const done = this.callbacks.onDone;
+    this.close();
+    this.callbacks.onPhase('idle');
+    if (outcome === null) this.callbacks.onFailed(this.fileFailureMessage || '口述没有完成，请重试');
+    else if (outcome !== 'no_speech') done(outcome);
+  }
+
+  /** Grant → upload → complete → refine as text (same steps as the main app's file-recovery.ts). */
+  private async recoverRun(): Promise<RunResult | null> {
+    const auth = this.auth!;
+    const recordings = this.recording!.store;
+    const id = this.recording!.id;
+    const stillCurrent = (): boolean => {
+      const now = this.store.authSnapshot();
+      return !this.terminated && now.ownerId === auth.ownerId && now.accessToken === auth.accessToken;
+    };
+    const manifest = recordings.read(auth.ownerId, id);
+    if (!manifest || manifest.state !== 'sealed' || manifest.cancelled || !manifest.sampleCount)
+      throw new Error('recording_unavailable');
+    const requestId = manifest.attemptRequestId ?? id;
+    recordings.update(auth.ownerId, id, { attemptRequestId: requestId });
+    const granted = await this.postJson('/api/v1/speech/files/grant', { requestId }, auth.accessToken);
+    const task = granted.task as Record<string, unknown> | undefined;
+    const grant = granted.grant as Record<string, unknown> | undefined;
+    if (!task || task.requestId !== requestId || task.status !== 'running' || !grant || !stillCurrent())
+      throw new Error('grant_unavailable');
+    const taskId = String(task.id);
+    recordings.update(auth.ownerId, id, { taskId });
+    const spoken = (this.config.spokenLanguages as string[] | undefined) ?? [];
+    const terms = Array.isArray(granted.terms) ? (granted.terms as unknown[]) : [];
+    const text = await transcribeRecordingFile(recordings.audioFile(auth.ownerId, id), grant, terms, spoken, stillCurrent);
+    // Durable text before Complete: a lost report never causes another upload.
+    recordings.update(auth.ownerId, id, {
+      ...(text.trim() ? { recoveredText: text } : {}),
+      state: 'recovered',
+      noSpeech: !text.trim(),
+      cancelled: false,
+    });
+    await this.postJson(
+      '/api/v1/speech/files/complete',
+      { requestId, status: 'succeeded', mode: manifest.mode, durationMs: Math.ceil(manifest.sampleCount / 16) },
+      auth.accessToken,
+    ).catch(() => undefined);
+    if (!text.trim()) return null;
+    const durationMs = Math.max(0, (this.stoppedAt || Date.now()) - this.startedAt);
+    try {
+      const refined = await this.refineFileTranscript(taskId, text, auth.accessToken);
+      return {
+        text: refined.text,
+        transcript: text,
+        quality: refined.quality,
+        runId: refined.runId,
+        wordCount: refined.wordCount,
+        detectedLanguage: refined.detectedLanguage,
+        durationMs,
+        recordingId: id,
+      };
+    } catch {
+      // The model could not refine it: hand over the recognised text itself, marked as such.
+      return {
+        text,
+        transcript: text,
+        quality: 'raw_recovery',
+        runId: id,
+        wordCount: countWords(text),
+        detectedLanguage: null,
+        durationMs,
+        recordingId: id,
+      };
+    }
+  }
+
+  /**
+   * Text-only run over the file transcript (refine-file-transcript.ts): POST /v1/speech/runs with fileTaskId +
+   * fileTranscript, open the channel, send start with this run's config, stop on ready, wait for refined.
+   */
+  private async refineFileTranscript(
+    taskId: string,
+    transcript: string,
+    accessToken: string,
+  ): Promise<{ text: string; quality: string; runId: string; wordCount: number; detectedLanguage: string | null }> {
+    const ticket = await this.postJson(
+      '/api/v1/speech/runs',
+      { requestId: `${taskId}-text`, fileTaskId: taskId, fileTranscript: transcript },
+      accessToken,
+    );
+    const channelPath = String(ticket.channelPath ?? '');
+    const token = String(ticket.ticket ?? '');
+    if (!channelPath || !token) throw new Error('ticket_unavailable');
+    return new Promise((resolve, reject) => {
+      const socket = webSocket.createWebSocket();
+      let settled = false;
+      const finish = (settle: () => void): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        socket.close().catch(() => undefined);
+        settle();
+      };
+      const timer = setTimeout(() => finish(() => reject(new Error('refine_timeout'))), REFINE_TIMEOUT_MS);
+      socket.on('open', () => socket.send(JSON.stringify({ type: 'start', config: this.config })));
+      socket.on('message', (_error, data) => {
+        if (typeof data !== 'string') return;
+        let message: Record<string, unknown>;
+        try {
+          message = JSON.parse(data) as Record<string, unknown>;
+        } catch {
+          finish(() => reject(new Error('protocol')));
+          return;
+        }
+        if (message.type === 'ready') socket.send(JSON.stringify({ type: 'stop' }));
+        else if (message.type === 'error') finish(() => reject(new Error(String(message.reason ?? 'error'))));
+        else if (message.type === 'refined') {
+          const text = typeof message.refinedText === 'string' ? message.refinedText : '';
+          const quality = String(message.quality ?? 'formatted');
+          if (!text.trim() || quality === 'raw_recovery') {
+            finish(() => reject(new Error('raw_recovery')));
+            return;
+          }
+          finish(() =>
+            resolve({
+              text,
+              quality,
+              runId: String(ticket.runId ?? taskId),
+              wordCount:
+                typeof message.wordCount === 'number' && message.wordCount >= 0 ? message.wordCount : countWords(text),
+              detectedLanguage: typeof message.detectedLanguage === 'string' ? message.detectedLanguage : null,
+            }),
+          );
+        }
+      });
+      socket.on('error', () => finish(() => reject(new Error('socket'))));
+      socket.on('close', () => finish(() => reject(new Error('socket_closed'))));
+      socket.connect(`${API_BASE_URL.replace(/^http/, 'ws')}${channelPath}?ticket=${encodeURIComponent(token)}`, {
+        header: { 'X-DF-Client': this.clientHeader },
+      });
+    });
+  }
+
+  private async postJson(path: string, body: Record<string, unknown>, accessToken: string): Promise<Record<string, unknown>> {
+    const request = http.createHttp();
+    try {
+      const response = await request.request(`${API_BASE_URL}${path}`, {
+        method: http.RequestMethod.POST,
+        header: {
+          'Content-Type': 'application/json; charset=utf-8',
+          Accept: 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+          'X-DF-Client': this.clientHeader,
+          'X-DF-Client-Capabilities': 'quota-backup',
+        },
+        extraData: JSON.stringify(body),
+        expectDataType: http.HttpDataType.STRING,
+        connectTimeout: 15_000,
+        readTimeout: 30_000,
+      });
+      if (response.responseCode < 200 || response.responseCode >= 300)
+        throw new Error(`http_${response.responseCode}`);
+      return JSON.parse(String(response.result)) as Record<string, unknown>;
+    } finally {
+      request.destroy();
+    }
+  }
+
+  private clearAllTimers(): void {
+    for (const timer of this.timers) clearTimeout(timer);
+    this.timers = [];
+    this.namedTimers.clear();
   }
 
   private close(): void {
@@ -625,6 +998,15 @@ export class ImeVoiceSession {
     if (timer !== undefined) clearTimeout(timer);
     this.namedTimers.delete(name);
   }
+}
+
+const CJK = /[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/g;
+
+/** Android `PressayWordCount`: each CJK character is a word; the rest split on whitespace. */
+export function countWords(text: string): number {
+  const cjk = text.match(CJK)?.length ?? 0;
+  const rest = text.replace(CJK, ' ').trim();
+  return cjk + (rest ? rest.split(/\s+/).length : 0);
 }
 
 function hostOf(url: string): string {

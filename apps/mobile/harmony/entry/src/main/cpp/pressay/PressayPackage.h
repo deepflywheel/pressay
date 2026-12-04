@@ -117,6 +117,23 @@ public:
   }
 };
 
+// File side of the recordings module (ets/pressay/PressayRecordingStoreModule.ts). The synchronous Opus
+// encoder stays in the C++ PressayRecordings module; JS joins the two on HarmonyOS.
+class JSI_EXPORT PressayRecordingStore : public ArkTSTurboModule {
+public:
+  PressayRecordingStore(const ArkTSTurboModule::Context ctx, const std::string name)
+      : ArkTSTurboModule(ctx, name) {
+    methodMap_ = {
+        ARK_ASYNC_METHOD_METADATA(begin, 3),          ARK_ASYNC_METHOD_METADATA(beginTransient, 3),
+        ARK_ASYNC_METHOD_METADATA(discardTransient, 1), ARK_ASYNC_METHOD_METADATA(seal, 2),
+        ARK_ASYNC_METHOD_METADATA(list, 0),           ARK_ASYNC_METHOD_METADATA(update, 3),
+        ARK_ASYNC_METHOD_METADATA(remove, 1),         ARK_ASYNC_METHOD_METADATA(upload, 5),
+        ARK_ASYNC_METHOD_METADATA(cancel, 1),         ARK_ASYNC_METHOD_METADATA(audioBytes, 1),
+        ARK_ASYNC_METHOD_METADATA(uploadFeedback, 4),
+    };
+  }
+};
+
 class PressayTurboModuleFactoryDelegate : public TurboModuleFactoryDelegate {
 public:
   SharedTurboModule createTurboModule(Context ctx, const std::string &name) const override {
@@ -128,6 +145,9 @@ public:
     }
     if (name == "PressayIme") {
       return std::make_shared<PressayIme>(ctx, name);
+    }
+    if (name == "PressayRecordingStore") {
+      return std::make_shared<PressayRecordingStore>(ctx, name);
     }
     if (name == "PressayRecordings") {
       return std::make_shared<PressayRecordings>(ctx.jsInvoker);

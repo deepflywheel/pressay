@@ -6,9 +6,10 @@
  * Ported: keyboard roster and switching, typing and the pinyin engine, return semantics, initial
  * capitalization, secure-input detection, tap-to-speak (dictation) and level meter, press-and-hold translation
  * target picker, "Help me write" (command mode), final-text delivery with clipboard fallback, top read-once
- * notices, keyboard history (`history.keyboard.jsonl`, merged by the main app).
- * Not yet ported: pre-recording before the press is confirmed, remembering the last translation target,
- * onboarding tutorials, dictionary inspector, quota and version notices.
+ * notices, keyboard history (`history.keyboard.jsonl`, merged by the main app), recording from the press,
+ * sealed dictation context, the dictionary observation window, the onboarding coach, the account's last
+ * translation language, and local safety recordings with file recovery.
+ * Not yet ported: quota and version notices (Android also has no switch tutorial).
  */
 import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
 import display from '@ohos.display';
@@ -20,8 +21,23 @@ import vibrator from '@ohos.vibrator';
 import bundleManager from '@ohos.bundle.bundleManager';
 import type { InputMethodExtensionContext } from '@kit.IMEKit';
 import { PressayStore } from '../pressay/PressayStore';
-import { canWriteBack, RewriteError, rewriteSelection } from './ImeRewriteClient';
-import { ImeVoiceSession, RunMode, RunResult, VoicePhase } from './ImeVoiceSession';
+import util from '@ohos.util';
+import {
+  canWriteBack,
+  judgeDictionaryCandidates,
+  rememberTranslationLanguage,
+  RewriteError,
+  rewriteSelection,
+} from './ImeRewriteClient';
+import { sealContext } from '../pressay/ContextSeal';
+import { RecordingStore } from '../pressay/RecordingStore';
+import {
+  DictionaryObservation,
+  OBSERVATION_OPEN_DELAY_MS,
+  OBSERVATION_POLL_MS,
+  observationSnapshot,
+} from './ImeDictionaryObservation';
+import { countWords, ImeVoiceSession, RunMode, RunResult, VoicePhase } from './ImeVoiceSession';
 import { KeyboardActions, LEVEL_EVENT, MODEL_EVENT, keyboardBridge } from './KeyboardBridge';
 import type { KeyboardRuntime } from './rnohContext';
 
@@ -130,6 +146,11 @@ const TEXT: Record<string, Record<string, string>> = {
     'zh-CN': '这个应用不允许读取选中的文字',
     'zh-TW': '這個應用程式不允許讀取選取的文字',
   },
+  recordingKept: {
+    'en-US': ' · Recording saved in History',
+    'zh-CN': '（录音已保存在历史记录）',
+    'zh-TW': '（錄音已保存在歷史記錄）',
+  },
   keptOriginal: {
     'en-US': 'Operation failed · original text kept',
     'zh-CN': '操作失败，已保留原文',
@@ -148,10 +169,12 @@ interface Notice {
 }
 
 /** How the run's text ended up (contract history `status`). */
-type HistoryStatus = 'inserted' | 'copied' | 'failed';
+type HistoryStatus = 'inserted' | 'copied' | 'closed' | 'failed';
 
 interface HistoryRow {
   runId: string;
+  /** Local safety recording of the run; the run id when none was kept. */
+  recordingId?: string;
   status: HistoryStatus;
   text: string;
   appName: string | null;
@@ -163,6 +186,32 @@ interface HistoryRow {
   /** Command only: the selection frozen at the press and the spoken instruction. */
   original?: string;
   instruction?: string;
+  /** Dictation / translation only: sealed context or null when none could be captured; absent for commands. */
+  context?: Record<string, unknown> | null;
+}
+
+/** How often the keyboard re-reads the practice page flag while it is up inside Pressay. */
+const COACH_POLL_MS = 1000;
+
+/** Characters read on each side of the cursor for the dictation context (Android). */
+const CONTEXT_SIDE_LIMIT = 1000;
+
+/** Last `limit` UTF-16 units without starting inside a surrogate pair. */
+function clipEnd(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  let start = text.length - limit;
+  const code = text.charCodeAt(start);
+  if (code >= 0xdc00 && code <= 0xdfff) start += 1;
+  return text.slice(start);
+}
+
+/** First `limit` UTF-16 units without ending inside a surrogate pair. */
+function clipStart(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  let end = limit;
+  const code = text.charCodeAt(end - 1);
+  if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+  return text.slice(0, end);
 }
 
 interface TypingEntry {
@@ -180,6 +229,7 @@ export class ImeController implements KeyboardActions {
   private keyboard: inputMethodEngine.KeyboardController | null = null;
   private session: ImeVoiceSession | null = null;
   private readonly clientHeader: string;
+  private readonly recordings: RecordingStore;
 
   // Host session
   private hostGeneration = 0;
@@ -250,6 +300,7 @@ export class ImeController implements KeyboardActions {
       bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT,
     ).versionName;
     this.clientHeader = `${CLIENT_KIND}/${version}`;
+    this.recordings = new RecordingStore(store);
     if (rn) {
       const core = rn.getRNOHCoreContext();
       this.storage.setOrCreate('RNOHCoreContext', core);
@@ -271,10 +322,14 @@ export class ImeController implements KeyboardActions {
     this.ability.on('keyboardShow', () => {
       this.keyboardVisible = true;
       void this.panel?.show();
+      this.refreshCoach();
       this.publishModel();
     });
     this.ability.on('keyboardHide', () => {
       this.keyboardVisible = false;
+      this.stopCoachPolling();
+      this.coach = null;
+      this.endObservation();
       this.session?.cancel();
       this.detachRewrite(false);
       // A press never reaches its release once the panel is gone: drop the picker / hint state with it.
@@ -301,6 +356,8 @@ export class ImeController implements KeyboardActions {
 
   destroy(): void {
     this.destroyed = true;
+    this.stopCoachPolling();
+    this.endObservation();
     if (this.environmentCallbackId !== null) {
       try {
         this.context.getApplicationContext().off('environment', this.environmentCallbackId);
@@ -326,6 +383,8 @@ export class ImeController implements KeyboardActions {
     keyboard: inputMethodEngine.KeyboardController,
     client: inputMethodEngine.InputClient,
   ): void {
+    // A new field ends the observation window of the previous one.
+    this.endObservation();
     this.keyboard = keyboard;
     this.client = client;
     this.selectionBegin = -1;
@@ -358,10 +417,15 @@ export class ImeController implements KeyboardActions {
     // Re-read the main app's files on every appearance; the new generation is sent to the surface together with
     // the initial capitalization, and the surface drops stale composition based on the generation.
     this.reloadKeyboardRoster();
+    this.coach = null;
+    this.refreshCoach();
     this.publishModel();
   }
 
   readonly handleInputStop = (): void => {
+    this.stopCoachPolling();
+    this.coach = null;
+    this.endObservation();
     this.session?.cancel();
     this.detachRewrite(false);
     this.resetPress();
@@ -643,7 +707,7 @@ export class ImeController implements KeyboardActions {
         this.inputPattern === inputMethodEngine.PATTERN_NUMBER_DECIMAL ||
         this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_NUMBER ||
         this.inputPattern === inputMethodEngine.PATTERN_ONE_TIME_CODE,
-      coach: null,
+      coach: this.coach,
       switchTutorial: false,
       voiceHintPending: !this.secureInput && !this.voiceKeyHintSeen,
       voice: this.voicePresentation(),
@@ -731,6 +795,8 @@ export class ImeController implements KeyboardActions {
   performReturn(): void {
     const client = this.client;
     if (!client) return;
+    // Enter often sends the message: read the field once more before the host handles it.
+    this.endObservationOnReturn();
     if (
       this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_UNSPECIFIED ||
       this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_NEWLINE
@@ -779,6 +845,8 @@ export class ImeController implements KeyboardActions {
       if (this.translationLanguages().length > 0) this.choosing = true;
       else this.hintText = this.tr('addTranslationLanguages');
     });
+    // The mic opens now; the release decides between dictation, translation and nothing.
+    if (!this.rewriting && this.voicePhase === 'idle') this.prepareRun(false);
     this.publishModel();
   }
 
@@ -790,6 +858,7 @@ export class ImeController implements KeyboardActions {
     this.resetPress();
     if (cancelled || held) {
       // Released past the threshold outside a language (or cancelled): back to idle, nothing started.
+      this.discardPrepared();
       this.publishModel();
       return;
     }
@@ -799,11 +868,11 @@ export class ImeController implements KeyboardActions {
       return;
     }
     if (!pressed || this.voicePhase === 'refining' || this.starting || this.rewriting) {
+      this.discardPrepared();
       this.publishModel();
       return;
     }
-    if (this.session?.running) return;
-    this.startRun('dictation');
+    this.confirmRun('dictation');
   }
 
   /**
@@ -814,11 +883,12 @@ export class ImeController implements KeyboardActions {
     const choosing = this.pressing === 'capsule' && this.choosing;
     this.resetPress();
     if (!choosing || !this.translationLanguages().includes(language)) {
+      this.discardPrepared();
       this.publishModel();
       return;
     }
     this.markVoiceKeyHintSeen();
-    this.startRun('translation', language);
+    this.confirmRun('translation', language);
   }
 
   /**
@@ -839,6 +909,7 @@ export class ImeController implements KeyboardActions {
     this.startHold(() => {
       this.hintText = this.tr('noHold');
     });
+    this.prepareRun(true);
     this.publishModel();
   }
 
@@ -848,10 +919,11 @@ export class ImeController implements KeyboardActions {
     this.resetPress();
     if (cancelled || held) {
       this.frozenSelection = '';
+      this.discardPrepared();
       this.publishModel();
       return;
     }
-    this.startRun('command');
+    this.confirmRun('command');
   }
 
   private startHold(onHold: () => void): void {
@@ -941,6 +1013,29 @@ export class ImeController implements KeyboardActions {
   /** Top bar ×: explicit abort (abort.md). */
   abortRun(): void {
     this.haptic();
+    // Text already formed is kept in history as "closed" (Android `abortActiveRun`): no host write, no
+    // clipboard. A command's spoken instruction is not body text and is not kept.
+    const run = this.run;
+    const session = this.session;
+    if (run && session && run.session === session && session.isConfirmed && run.mode !== 'command') {
+      const formed = session.formedText();
+      if (formed) {
+        this.recordHistory(run.ownerId, {
+          runId: session.serverRunId || run.localId,
+          recordingId: session.recordingId,
+          status: 'closed',
+          text: formed,
+          appName: run.appName,
+          mode: run.mode,
+          wordCount: countWords(formed),
+          detectedLanguage: null,
+          durationMs: Date.now() - session.pressedAt,
+          transcript: session.rawTranscript(),
+          context: run.context,
+        });
+      }
+    }
+    this.run = null;
     this.session?.cancel();
     this.starting = false;
     // A rewrite in flight is dropped: the reply will find a newer generation and keep the host untouched.
@@ -978,26 +1073,38 @@ export class ImeController implements KeyboardActions {
 
   // MARK: Dictation
 
-  private startRun(mode: RunMode, language: string | null = null): void {
-    if (this.secureInput) return;
-    this.clearNotice();
-    this.runMode = mode;
-    this.translationLanguage = mode === 'translation' ? language : null;
-    if (mode !== 'command') this.frozenSelection = '';
-    this.starting = true;
-    this.succeededShowing = false;
-    this.publishModel();
+  /** The run being pressed or running: what history needs, frozen at the press. */
+  private run: {
+    session: ImeVoiceSession;
+    ownerId: string | null;
+    appName: string | null;
+    /** Sealed context, or null; undefined for command runs (no context field at all). */
+    context: Record<string, unknown> | null | undefined;
+    mode: RunMode;
+    /** Local id used when the run never got a server run id (abort before the ticket). */
+    localId: string;
+  } | null = null;
+
+  /**
+   * Press-in on the capsule or "Help me write" (Android `prepareRecording`): open the mic now so speech before the
+   * press is confirmed is kept; nothing goes to the network until confirmRun(). `command` decides only whether
+   * the dictation context is captured (command runs never carry one).
+   */
+  private prepareRun(command: boolean): void {
+    if (this.secureInput || this.session?.running) return;
     const ownerId = this.store.authSnapshot().ownerId;
     const appName = this.hostBundle;
+    const context = command ? undefined : this.captureContext(ownerId);
+    const localId = util.generateRandomUUID(false);
     const session = new ImeVoiceSession(
       this.store,
       this.clientHeader,
       i18n.System.getSystemLocale(),
       {
         onPhase: (phase) => {
+          if (this.session !== session) return;
           this.voicePhase = phase;
-          if (phase !== 'idle') this.starting = false;
-          if (phase === 'idle') this.starting = false;
+          this.starting = false;
           this.publishModel();
         },
         onLive: () => {},
@@ -1007,28 +1114,133 @@ export class ImeController implements KeyboardActions {
           this.lastLevelAt = now;
           keyboardBridge.emit(LEVEL_EVENT, { level: Math.max(0, Math.min(1, level)) });
         },
-        onDone: (result) => this.finishRun(mode, result, ownerId, appName),
+        onDone: (result) => {
+          const run = this.run;
+          if (!run || run.session !== session) return;
+          this.finishRun(run.mode, result, run.ownerId, run.appName, run.context);
+        },
         onFailed: (message) => {
+          if (this.session !== session) return;
           this.starting = false;
           this.frozenSelection = '';
-          this.showNotice(message, 'error');
+          this.resetPress();
+          // The audio was kept: say where to get the text back.
+          this.showNotice(session.recordingId ? `${message}${this.tr('recordingKept')}` : message, 'error');
         },
       },
-      mode,
-      language,
+      context ?? null,
+      { store: this.recordings, id: localId },
     );
     this.session = session;
-    void session.start();
+    this.run = {
+      session,
+      ownerId,
+      appName,
+      context,
+      mode: command ? 'command' : 'dictation',
+      localId,
+    };
+    void session.prepare();
   }
 
-  private finishRun(mode: RunMode, result: RunResult, ownerId: string | null, appName: string | null): void {
+  /** The session prepared at press-in, while still unconfirmed. */
+  private preparedSession(): ImeVoiceSession | null {
+    const session = this.session;
+    return session && session.running && !session.isConfirmed ? session : null;
+  }
+
+  /** A press that ends without a run (cancelled, released outside a language): close the mic, keep nothing. */
+  private discardPrepared(): void {
+    const session = this.preparedSession();
+    if (!session) return;
+    session.cancel();
+    if (this.run?.session === session) this.run = null;
+  }
+
+  /** The press is confirmed: fix the mode and let the session go to the network. */
+  private confirmRun(mode: RunMode, language: string | null = null): void {
+    const session = this.preparedSession();
+    const run = this.run;
+    if (!session || !run || run.session !== session || this.secureInput) {
+      this.discardPrepared();
+      this.publishModel();
+      return;
+    }
+    run.mode = mode;
+    this.clearNotice();
+    this.runMode = mode;
+    this.translationLanguage = mode === 'translation' ? language : null;
+    if (mode !== 'command') this.frozenSelection = '';
+    this.starting = true;
+    this.succeededShowing = false;
+    this.publishModel();
+    void session.confirm(mode, language);
+    // The account remembers the language picked last (Android `PressayTranslationChoiceClient`).
+    if (mode === 'translation' && language) rememberTranslationLanguage(this.store, this.clientHeader, run.ownerId, language);
+  }
+
+  /**
+   * Dictation context at the press (Android `PressayWirePayloads.dictationContext`): host bundle and up to 1000
+   * characters on each side of the cursor, sealed with the account's public key. Plain context never leaves the
+   * process; when sealing fails the run goes without context and history stores null.
+   */
+  private captureContext(ownerId: string | null): Record<string, unknown> | null {
+    const client = this.client;
+    if (this.secureInput || !client || !ownerId) return null;
+    let before = '';
+    let after = '';
+    try {
+      before = client.getForwardSync(CONTEXT_SIDE_LIMIT);
+    } catch {
+      before = '';
+    }
+    try {
+      after = client.getBackwardSync(CONTEXT_SIDE_LIMIT);
+    } catch {
+      after = '';
+    }
+    const context: Record<string, unknown> = {};
+    const appId = this.hostBundle ? this.hostBundle.slice(0, 512) : '';
+    if (appId) context.appId = appId;
+    const input: Record<string, string> = {};
+    if (before) input.before = clipEnd(before, CONTEXT_SIDE_LIMIT);
+    if (after) input.after = clipStart(after, CONTEXT_SIDE_LIMIT);
+    if (Object.keys(input).length > 0) context.input = input;
+    if (Object.keys(context).length === 0) return null;
+    const key = this.store.encryptionPublicKey(ownerId);
+    if (!key) return null;
+    const sealed = sealContext(JSON.stringify(context), key);
+    if (!sealed) return null;
+    try {
+      return JSON.parse(sealed) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  }
+
+  private finishRun(
+    mode: RunMode,
+    result: RunResult,
+    ownerId: string | null,
+    appName: string | null,
+    context: Record<string, unknown> | null | undefined,
+  ): void {
+    if (this.run?.session === this.session) this.run = null;
+    // A new write settles the previous observation window first.
+    this.endObservation();
     if (mode === 'command') {
       this.runCommand(result, ownerId, appName);
       return;
     }
-    const record = (status: HistoryStatus): void =>
+    const record = (status: HistoryStatus): void => {
+      // Only a dictation written straight into the field opens a window (Android `opensObservation`).
+      if (status === 'inserted' && mode === 'dictation') this.scheduleObservation(result.text, ownerId);
+      recordRow(status);
+    };
+    const recordRow = (status: HistoryStatus): void =>
       this.recordHistory(ownerId, {
         runId: result.runId,
+        recordingId: result.recordingId,
         status,
         text: result.text,
         appName,
@@ -1037,14 +1249,170 @@ export class ImeController implements KeyboardActions {
         detectedLanguage: result.detectedLanguage,
         durationMs: result.durationMs,
         transcript: result.transcript,
+        context,
       });
     // A translation whose model failed hard comes back as the untranslated transcript: never type that into
-    // the host as if it were the translation (Android `PressayTranslationTargets.writesHost`).
+    // the host as if it were the translation (Android `PressayTranslationTargets.writesHost`). It is copied and
+    // kept in history as "closed" (Android `landInHistory`).
     if (mode === 'translation' && result.quality === 'raw_recovery') {
-      this.copyFallback(result.text, record);
+      this.copyFallback(result.text, () => record('closed'));
       return;
     }
     this.deliver(result.text, record);
+  }
+
+  // MARK: Onboarding coach (Android `refreshOnboardingCoach`)
+
+  private coach: 'dictation' | 'translation' | 'command' | null = null;
+  private coachTimer: number | null = null;
+
+  /** The coach only shows inside Pressay's own practice pages, on a visible, non-secure keyboard. */
+  private refreshCoach(): void {
+    const hostIsSelf = this.hostBundle === this.context.applicationInfo.name;
+    const next = this.secureInput || !hostIsSelf || !this.keyboardVisible ? null : this.store.onboardingCoach();
+    if (hostIsSelf && this.keyboardVisible && !this.secureInput) {
+      if (this.coachTimer === null)
+        this.coachTimer = setInterval(() => this.refreshCoach(), COACH_POLL_MS);
+    } else {
+      this.stopCoachPolling();
+    }
+    if (next === this.coach) return;
+    this.coach = next;
+    // A practice page wants the voice face: switch to it as if the user had swiped (persisted like a swipe).
+    if (
+      next !== null &&
+      !this.runActive() &&
+      !this.session?.running &&
+      this.activeVoicePaneId() === null &&
+      this.enabledKeyboardIds.includes(VOICE)
+    ) {
+      this.selectKeyboard(VOICE);
+      return;
+    }
+    this.publishModel();
+  }
+
+  private stopCoachPolling(): void {
+    if (this.coachTimer !== null) clearInterval(this.coachTimer);
+    this.coachTimer = null;
+  }
+
+  // MARK: Dictionary observation window (Android `scheduleDictionaryObservation` and friends)
+
+  private observation: DictionaryObservation | null = null;
+  private observationOwnerId: string | null = null;
+  private observationHost: string | null = null;
+  private observationGeneration = 0;
+  private observationTimer: number | null = null;
+
+  /**
+   * A dictation was written straight into the field: after the host settles, open a window that watches the
+   * user's edits; the settlement may ask the server which corrected words to learn. One window at a time; never
+   * in secure fields.
+   */
+  private scheduleObservation(insertedText: string, ownerId: string | null): void {
+    this.endObservation();
+    const generation = this.hostGeneration;
+    this.observationTimer = setTimeout(() => {
+      this.observationTimer = null;
+      if (this.hostGeneration !== generation || this.store.authSnapshot().ownerId !== ownerId) return;
+      this.startObservation(insertedText, ownerId);
+    }, OBSERVATION_OPEN_DELAY_MS);
+  }
+
+  private startObservation(insertedText: string, ownerId: string | null): void {
+    this.endObservation();
+    if (this.secureInput || !this.keyboardVisible || !ownerId) return;
+    if (!this.store.hasDataSendingConsent(ownerId)) return;
+    const snapshot = this.readFieldSnapshot();
+    if (snapshot === null) return;
+    const session = DictionaryObservation.open(insertedText, snapshot, Date.now());
+    if (!session) return;
+    this.observation = session;
+    this.observationOwnerId = ownerId;
+    this.observationHost = this.hostBundle;
+    this.observationGeneration = this.hostGeneration;
+    this.observationTimer = setTimeout(() => this.pollObservation(), OBSERVATION_POLL_MS);
+  }
+
+  /**
+   * Text around the cursor (up to 5000 units each side). HarmonyOS has no "selected text" call and reading the
+   * selection means moving it, so a window ends while something is selected (the last snapshot is settled).
+   */
+  private readFieldSnapshot(): string | null {
+    const client = this.client;
+    if (!client || this.hasSelectionRange()) return null;
+    try {
+      return observationSnapshot(client.getForwardSync(5000), '', client.getBackwardSync(5000));
+    } catch {
+      return null;
+    }
+  }
+
+  private pollObservation(): void {
+    this.observationTimer = null;
+    const session = this.observation;
+    if (!session) return;
+    const owner = this.store.authSnapshot().ownerId;
+    if (
+      this.hostGeneration !== this.observationGeneration ||
+      !this.keyboardVisible ||
+      owner !== this.observationOwnerId ||
+      !this.store.hasDataSendingConsent(owner)
+    ) {
+      this.endObservation();
+      return;
+    }
+    const snapshot = this.readFieldSnapshot();
+    // A failed read or a cleared field (often the host's send button) ends the window on the last good snapshot.
+    if (snapshot === null || snapshot === '') {
+      this.endObservation();
+      return;
+    }
+    if (session.observe(snapshot, Date.now())) {
+      this.endObservation(true);
+      return;
+    }
+    this.observationTimer = setTimeout(() => this.pollObservation(), OBSERVATION_POLL_MS);
+  }
+
+  /** Return key: take one last snapshot before the host handles Enter, then settle as confirmed. */
+  private endObservationOnReturn(): void {
+    const session = this.observation;
+    if (!session) return;
+    const snapshot = this.readFieldSnapshot();
+    if (snapshot) session.observe(snapshot, Date.now());
+    this.endObservation(snapshot !== null);
+  }
+
+  /**
+   * Settlement: only an edited (not rewritten) result is sent to the server, once; the learned candidates go to
+   * the keyboard's learning log for the main app to merge.
+   */
+  private endObservation(_confirmed = false): void {
+    if (this.observationTimer !== null) clearTimeout(this.observationTimer);
+    this.observationTimer = null;
+    const session = this.observation;
+    if (!session) return;
+    this.observation = null;
+    const outcome = session.outcome();
+    hilog.info(0x5052, 'PressayIme', 'dictionary window settled: %{public}s', outcome);
+    if (outcome !== 'upload') return;
+    const owner = this.observationOwnerId;
+    void judgeDictionaryCandidates(
+      this.store,
+      this.clientHeader,
+      owner,
+      session.insertedText,
+      session.fullFieldBefore,
+      session.lastContent,
+      this.observationHost,
+    ).then((candidates) => {
+      hilog.info(0x5052, 'PressayIme', 'dictionary judged: %{public}d candidate(s)', candidates.length);
+      if (!owner || owner !== this.store.authSnapshot().ownerId || candidates.length === 0) return;
+      if (this.store.appendLearned(owner, candidates))
+        hilog.info(0x5052, 'PressayIme', 'dictionary learned %{public}d word(s)', candidates.length);
+    });
   }
 
   /** Same pass-once guard as the Android IME: apply the account's retention to the keyboard log once per account. */
@@ -1071,7 +1439,7 @@ export class ImeController implements KeyboardActions {
     if (!ownerId || !row.runId || row.wordCount < 0 || !row.text) return;
     const entry: Record<string, unknown> = {
       id: row.runId,
-      recordingId: row.runId,
+      recordingId: row.recordingId || row.runId,
       asrComplete: true,
       status: row.status,
       text: row.text,
@@ -1082,6 +1450,8 @@ export class ImeController implements KeyboardActions {
       createdAt: new Date().toISOString(),
     };
     if (row.transcript && row.transcript.trim()) entry.transcript = row.transcript;
+    // Context captured at the press is written once, sealed (Android `historyEntry`); never for commands.
+    if (row.mode !== 'command' && row.context !== undefined) entry.context = row.context;
     // PressayCommandModePolicy.historyFields
     if (row.mode === 'dictation') entry.mode = 'dictation';
     else if (row.mode === 'translation') {
@@ -1135,6 +1505,7 @@ export class ImeController implements KeyboardActions {
         const record = (status: HistoryStatus): void =>
           this.recordHistory(ownerId, {
             runId: result.runId,
+            recordingId: result.recordingId,
             status,
             text: reply.text,
             appName,

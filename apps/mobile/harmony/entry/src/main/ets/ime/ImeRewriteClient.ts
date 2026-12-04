@@ -5,6 +5,7 @@
  */
 import http from '@ohos.net.http';
 import util from '@ohos.util';
+import { rcp } from '@kit.RemoteCommunicationKit';
 import { PressayStore } from '../pressay/PressayStore';
 import { API_BASE_URL } from './ImeVoiceSession';
 
@@ -102,6 +103,105 @@ export async function rewriteSelection(
       ? payload.wordCount
       : -1;
   return { text, delivery, wordCount };
+}
+
+export interface LearnedCandidate {
+  word: string;
+  heardAs: string;
+}
+
+/**
+ * Dictionary learning judgment (Android `PressayLexemeClient`): POST /api/v1/dictionary/candidates with the
+ * inserted text and the field before / after the user's edits. One attempt; any failure resolves to no
+ * candidates. Owner and consent are checked against the same auth snapshot the token comes from.
+ */
+export async function judgeDictionaryCandidates(
+  store: PressayStore,
+  clientHeader: string,
+  expectedOwnerId: string | null,
+  insertedText: string,
+  fullFieldBefore: string,
+  fullFieldAfter: string,
+  applicationIdentifier: string | null,
+): Promise<LearnedCandidate[]> {
+  const auth = store.authSnapshot();
+  if (!auth.accessToken || !auth.ownerId || auth.ownerId !== expectedOwnerId) return [];
+  if (!store.hasDataSendingConsent(auth.ownerId)) return [];
+  const body: Record<string, unknown> = {
+    requestId: util.generateRandomUUID(false),
+    insertedText,
+    before: { fullFieldContent: fullFieldBefore },
+    after: { fullFieldContent: fullFieldAfter },
+  };
+  if (applicationIdentifier) body.application = { name: '', identifier: applicationIdentifier.slice(0, 200) };
+  const request = http.createHttp();
+  try {
+    const response = await request.request(`${API_BASE_URL}/api/v1/dictionary/candidates`, {
+      method: http.RequestMethod.POST,
+      header: {
+        'Content-Type': 'application/json; charset=utf-8',
+        Accept: 'application/json',
+        Authorization: `Bearer ${auth.accessToken}`,
+        'X-DF-Client': clientHeader,
+      },
+      extraData: JSON.stringify(body),
+      expectDataType: http.HttpDataType.STRING,
+      connectTimeout: 10_000,
+      readTimeout: 30_000,
+    });
+    if (response.responseCode < 200 || response.responseCode >= 300) return [];
+    const payload = JSON.parse(String(response.result)) as { candidates?: unknown };
+    if (!Array.isArray(payload.candidates)) return [];
+    const result: LearnedCandidate[] = [];
+    for (const item of payload.candidates as Record<string, unknown>[]) {
+      const word = typeof item?.word === 'string' ? item.word.trim() : '';
+      const heardAs = typeof item?.heardAs === 'string' ? item.heardAs.trim() : '';
+      if (word && heardAs) result.push({ word, heardAs });
+    }
+    return result;
+  } catch {
+    return [];
+  } finally {
+    request.destroy();
+  }
+}
+
+/**
+ * The account remembers the translation language picked last (Android `PressayTranslationChoiceClient`):
+ * PATCH /api/v1/me/preferences `{lastTranslationLanguage}`. One attempt, failures dropped silently; the main app
+ * picks the value up on its next account pull. PATCH goes through Remote Communication Kit: @ohos.net.http has
+ * no PATCH below API 26.
+ */
+export function rememberTranslationLanguage(
+  store: PressayStore,
+  clientHeader: string,
+  expectedOwnerId: string | null,
+  language: string,
+): void {
+  const auth = store.authSnapshot();
+  if (!auth.accessToken || !auth.ownerId || auth.ownerId !== expectedOwnerId) return;
+  if (!store.hasDataSendingConsent(auth.ownerId)) return;
+  const session = rcp.createSession({
+    requestConfiguration: { transfer: { timeout: { connectMs: 10_000, transferMs: 15_000 } } },
+  });
+  session
+    .fetch(
+      new rcp.Request(
+        `${API_BASE_URL}/api/v1/me/preferences`,
+        'PATCH',
+        {
+          'Content-Type': 'application/json; charset=utf-8',
+          Accept: 'application/json',
+          Authorization: `Bearer ${auth.accessToken}`,
+          'X-DF-Client': clientHeader,
+        },
+        JSON.stringify({ lastTranslationLanguage: language }),
+      ),
+    )
+    .then(
+      () => session.close(),
+      () => session.close(),
+    );
 }
 
 function failureMessage(body: string): string {

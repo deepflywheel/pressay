@@ -266,10 +266,31 @@ interface RecordingNativeModule {
   audioBytes(id: string): Promise<number>;
   uploadFeedback(id: string, url: string, bytes: number, token: string): Promise<void>;
 }
+let joinedRecordingNative: RecordingNativeModule | null = null;
 function recordingNative(): RecordingNativeModule {
   const value = NativeModules.PressayRecordings as RecordingNativeModule | undefined;
   if (!value) throw new Error('Recording runtime unavailable');
-  return value;
+  // HarmonyOS: the synchronous Opus encoder is C++ (PressayRecordings), the file side is an ArkTS module.
+  const files = NativeModules.PressayRecordingStore as RecordingNativeModule | undefined;
+  if (!files) return value;
+  joinedRecordingNative ??= {
+    openOpus: () => value.openOpus(),
+    writeOpus: (id, base64) => value.writeOpus(id, base64),
+    finishOpus: (id) => value.finishOpus(id),
+    freeOpus: (id) => value.freeOpus(id),
+    begin: (id, mode, token) => files.begin(id, mode, token),
+    beginTransient: (id, mode, token) => files.beginTransient(id, mode, token),
+    discardTransient: (id) => files.discardTransient(id),
+    seal: (id, complete) => files.seal(id, complete),
+    list: () => files.list(),
+    update: (id, json, token) => files.update(id, json, token),
+    remove: (id) => files.remove(id),
+    upload: (id, grant, terms, hints, token) => files.upload(id, grant, terms, hints, token),
+    cancel: (id) => files.cancel(id),
+    audioBytes: (id) => files.audioBytes(id),
+    uploadFeedback: (id, url, bytes, token) => files.uploadFeedback(id, url, bytes, token),
+  };
+  return joinedRecordingNative;
 }
 /** Native upload failure is separate from HTTP API error actions; only a clear refusal can result in a failed outcome. */
 export class FileTranscriptionError extends Error {
@@ -325,8 +346,12 @@ export const mobileRecordings = {
         token,
       );
     } catch (error) {
+      // A bridge may drop a custom `code` and keep only the message (RNOH ArkTS modules): accept either.
+      const reason = error as { code?: string; message?: string } | null;
       throw new FileTranscriptionError(
-        NATIVE_FILE_OUTCOMES[(error as { code?: string })?.code ?? ''] ?? 'unknown',
+        NATIVE_FILE_OUTCOMES[reason?.code ?? ''] ??
+          NATIVE_FILE_OUTCOMES[reason?.message ?? ''] ??
+          'unknown',
       );
     }
   },
