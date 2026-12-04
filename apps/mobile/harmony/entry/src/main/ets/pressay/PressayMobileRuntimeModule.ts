@@ -35,6 +35,11 @@ const CAPTURE_HARD_STOP_MS = 10 * 60 * 1000;
 /** When EntryAbility receives a login redirect, it forwards it to this module via emitter. */
 export const BROWSER_CALLBACK_EVENT = 'pressay.browserSignInCallback';
 export const BROWSER_CALLBACK_EVENT_ID = 0x5052_4553;
+/** EntryAbility reports going to the background (false) and coming back (true), for the website sign-in. */
+export const APP_FOREGROUND_EVENT_ID = 0x5052_4554;
+/** Back in the app with no redirect: the user closed the sign-in page (Android `RETURN_GRACE_MS`). The redirect
+ * normally arrives (onNewWant) before or right after the app is shown again, so wait a moment first. */
+const SIGN_IN_RETURN_GRACE_MS = 800;
 
 export class PressayMobileRuntimeModule extends TurboModule {
   static readonly NAME = 'PressayMobileRuntime';
@@ -61,10 +66,40 @@ export class PressayMobileRuntimeModule extends TurboModule {
     emitter.on({ eventId: BROWSER_CALLBACK_EVENT_ID }, (data) =>
       this.onBrowserCallback(String(data.data?.uri ?? '')),
     );
+    emitter.on({ eventId: APP_FOREGROUND_EVENT_ID }, (data) => this.onAppForeground(data.data?.foreground === true));
+  }
+
+  /** The browser took the app to the background; returning without a redirect settles the sign-in as cancelled. */
+  private signInLeftApp = false;
+  private signInReturnTimer: number | null = null;
+
+  private onAppForeground(foreground: boolean): void {
+    if (!this.pendingSignIn) return;
+    if (!foreground) {
+      this.signInLeftApp = true;
+      return;
+    }
+    if (!this.signInLeftApp) return;
+    if (this.signInReturnTimer !== null) clearTimeout(this.signInReturnTimer);
+    this.signInReturnTimer = setTimeout(() => {
+      this.signInReturnTimer = null;
+      this.settleSignIn(null);
+    }, SIGN_IN_RETURN_GRACE_MS);
+  }
+
+  private settleSignIn(uri: string | null): void {
+    if (this.signInReturnTimer !== null) clearTimeout(this.signInReturnTimer);
+    this.signInReturnTimer = null;
+    this.signInLeftApp = false;
+    const pending = this.pendingSignIn;
+    this.pendingSignIn = null;
+    pending?.resolve(uri);
   }
 
   __onDestroy__(): void {
     emitter.off(BROWSER_CALLBACK_EVENT_ID);
+    emitter.off(APP_FOREGROUND_EVENT_ID);
+    this.settleSignIn(null);
     void this.stopCapture();
   }
 
@@ -511,7 +546,7 @@ export class PressayMobileRuntimeModule extends TurboModule {
 
   async openBrowserSignIn(url: string, callbackScheme: string): Promise<string | null> {
     // Only one session at a time: opening a new one resolves the old one with null.
-    this.pendingSignIn?.resolve(null);
+    this.settleSignIn(null);
     return new Promise<string | null>((resolve, reject) => {
       this.pendingSignIn = { scheme: callbackScheme, resolve };
       this.ctx.uiAbilityContext.openLink(url, { appLinkingOnly: false }).catch((error: Error) => {
@@ -524,8 +559,7 @@ export class PressayMobileRuntimeModule extends TurboModule {
   private onBrowserCallback(uri: string): void {
     const pending = this.pendingSignIn;
     if (!pending || !uri.startsWith(`${pending.scheme}:`)) return;
-    this.pendingSignIn = null;
-    pending.resolve(uri);
+    this.settleSignIn(uri);
   }
 
   // MARK: Events

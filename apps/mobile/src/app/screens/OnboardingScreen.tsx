@@ -50,7 +50,7 @@ import {
 } from '../../domain/translation-languages';
 import { systemLocaleTag } from '../../domain/mobile-store';
 import { mobileRuntime, type KeyboardPracticeMode } from '../../native/mobile-runtime';
-import { KEYBOARD_PLATFORM } from '../../native/platform';
+import { IS_HARMONY, KEYBOARD_PLATFORM } from '../../native/platform';
 import { devlog } from '../../services/devlog';
 import { FullAccessPage, KeyboardPage, MicrophonePage, PermissionPage } from './PermissionPages';
 import {
@@ -293,7 +293,7 @@ export function OnboardingScreen(): React.JSX.Element {
     if (shown === ONBOARDING_STEPS.switchKeyboard) {
       return (
         <SwitchKeyboardStep
-          missingFullAccess={!permissions.keyboardFullAccess}
+          missingFullAccess={platform === 'ios' && !permissions.keyboardFullAccess}
           onOpenSettings={() => void mobileRuntime.openKeyboardSettings()}
           onShowPicker={() => void mobileRuntime.showKeyboardPicker()}
         />
@@ -378,8 +378,11 @@ export function OnboardingScreen(): React.JSX.Element {
  * Switch to Pressay: iOS is identical to Typeless, with no visible input fields within the page.
  * A zero-height input field captures the focus, keeping the keyboard visible on the screen. Press and hold the Earth key to switch between options. The keyboard appears immediately, indicating full access.
  * Android switches from the system input method selector. It uses an outer polling mechanism, and the switch is automatically advanced once successful.
+ * HarmonyOS switches like iOS: hold the globe key under the keyboard and pick Pressay from the system menu. Its
+ * programmatic picker (`showOptionalInputMethods`) is an unstyled developer dialog, so it is not used. Also shown on
+ * the home screen's switch gate.
  */
-function SwitchKeyboardStep({
+export function SwitchKeyboardStep({
   missingFullAccess,
   onOpenSettings,
   onShowPicker,
@@ -402,13 +405,13 @@ function SwitchKeyboardStep({
   );
   // When returning from settings or the background, the focus may have been lost, and the keyboard will be closed. Resuming the foreground will re-focus the screen.
   useEffect(() => {
-    if (Platform.OS !== 'ios') return undefined;
+    if (Platform.OS !== 'ios' && !IS_HARMONY) return undefined;
     const subscription = AppState.addEventListener('change', (next) => {
       if (next === 'active') focusKeeper.current?.focus();
     });
     return () => subscription.remove();
   }, []);
-  if (KEYBOARD_PLATFORM === 'android') {
+  if (KEYBOARD_PLATFORM === 'android' && !IS_HARMONY) {
     return (
       <PermissionPage
         buttonLabel="切换键盘"

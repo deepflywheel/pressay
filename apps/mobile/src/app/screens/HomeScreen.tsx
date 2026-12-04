@@ -32,6 +32,7 @@ import {
 import { showAlert } from '../../ui/AlertDialog';
 import { showToast } from '../../ui/Toast';
 import { SwitchKeyboardArt } from '../../ui/SwitchKeyboardArt';
+import { SwitchKeyboardStep } from './OnboardingScreen';
 import { Icon } from '../../ui/Icon';
 import { useTheme, type Theme } from '../../ui/theme';
 import { localeTag, localizedWebUrl, Text, translate, useLocale } from '../../ui/i18n';
@@ -161,6 +162,20 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
       <Screen>
         <View style={styles.gatePage}>
           <FullAccessPage onPress={() => void openSettingsWithGuide('fullAccess')} />
+        </View>
+      </Screen>
+    );
+  }
+  if (gate === 'switchKeyboard' && IS_HARMONY) {
+    // HarmonyOS: hold the globe key under the keyboard (the system picker dialog is not usable), as in onboarding.
+    return (
+      <Screen>
+        <View style={styles.gatePage}>
+          <SwitchKeyboardStep
+            missingFullAccess={false}
+            onOpenSettings={() => void mobileRuntime.openKeyboardSettings()}
+            onShowPicker={() => undefined}
+          />
         </View>
       </Screen>
     );
