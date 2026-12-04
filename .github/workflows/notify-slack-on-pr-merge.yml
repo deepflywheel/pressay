@@ -1,46 +1,55 @@
 name: Notify Slack on PR merge
 
 on:
-  pull_request_target:
+  push:
     branches: [main]
-    types: [closed]
 
-permissions: {}
+permissions:
+  pull-requests: read
 
 jobs:
   notify:
     if: >-
       github.repository == 'deepflywheel/pressay' &&
-      github.event.pull_request.merged == true
+      github.event.deleted == false
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      # Read the event payload without checking out or executing PR code.
+      # Main only accepts squash merges. Look up the PR for the new commit.
       - name: Send merge notification
         env:
+          GH_TOKEN: ${{ github.token }}
           DF_SLACK_PR_MERGED_WEBHOOK_URL: ${{ secrets.DF_SLACK_PR_MERGED_WEBHOOK_URL }}
         run: |
           set -euo pipefail
+          pull_requests=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls")
+          pull_request=$(jq -c --arg sha "$GITHUB_SHA" '
+            first(.[] | select(.merged_at != null and .base.ref == "main" and .merge_commit_sha == $sha)) // empty
+          ' <<< "$pull_requests")
+          if [[ -z "$pull_request" ]]; then
+            echo 'No merged pull request corresponds to this commit.'
+            exit 0
+          fi
+
           if [[ -z "$DF_SLACK_PR_MERGED_WEBHOOK_URL" ]]; then
             echo '::error::Missing Slack merge notification webhook secret.'
             exit 1
           fi
 
-          payload=$(jq -c '
+          payload=$(jq -c --arg repo "${GITHUB_REPOSITORY##*/}" '
             def slack_text:
               gsub("&"; "&amp;") |
               gsub("<"; "&lt;") |
               gsub(">"; "&gt;") |
               gsub("[\r\n]+"; " ");
-            .repository.name as $repo |
-            .pull_request as $pr |
+            . as $pr |
             {
               text: ("✅ <\($pr.html_url)|\($repo)#\($pr.number)> · 已合入 \($pr.base.ref) · \($pr.title | slack_text)"),
               mrkdwn: true,
               unfurl_links: false,
               unfurl_media: false
             }
-          ' "$GITHUB_EVENT_PATH")
+          ' <<< "$pull_request")
 
           if ! curl --fail --silent --max-time 20 --output /dev/null \
             --header 'Content-Type: application/json' --data-binary "$payload" \
