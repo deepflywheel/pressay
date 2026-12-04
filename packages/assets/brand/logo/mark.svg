@@ -3,7 +3,7 @@
     Pressay brand symbol "Transparent P", a standalone version.
     The vertical stem and the character bowl form the letter P, and the outer arc of the character bowl represents a sound; the stroke gradient of 7 / 6 / 4.4 corresponds to "press → speak → spread".
     The outer transformation reduces the three-pen drawing to 76% of the 48 grid height, and shifts the center of the bounding box to the optical center (24, 24.8).
-    Use currentColor throughout; the color is determined by the placement location; the value is from the owner of the discipline, which is code/packages/assets/brand/logo/.
+    Use currentColor throughout; the color is determined by the placement location; the value is from the owner of the discipline, which is packages/assets/brand/logo/.
   -->
   <g transform="translate(-0.00382865 2.24592851) scale(0.99497735)">
     <rect x="10.5" y="7" width="7" height="34" rx="3.5" fill="currentColor" />

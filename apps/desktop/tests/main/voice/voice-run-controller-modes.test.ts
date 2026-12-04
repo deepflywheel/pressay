@@ -667,7 +667,8 @@ describe('正式桌面显式三模式', () => {
       expect(historyStore.append.mock.calls[0]?.[0]).not.toHaveProperty('command');
     },
   );
-  it('指令键无选区也保持指令模式，向 API 显式提交 writing', async () => {
+  it('指令键无选区也保持指令模式，向 API 提交 writing 和界面语言', async () => {
+    setInterfaceLocale('zh-TW');
     controller.inputMode = 'command';
     controller.state = activeState({ phase: 'refining', mode: 'command' });
     apiClient.command.mockResolvedValueOnce({
@@ -689,7 +690,12 @@ describe('正式桌面显式三模式', () => {
 
     expect(apiClient.command).toHaveBeenCalledWith(
       'access-token',
-      expect.objectContaining({ semantics: 'writing', text: '', instruction: '帮我写条消息' }),
+      expect.objectContaining({
+        semantics: 'writing',
+        displayLocale: 'zh-TW',
+        text: '',
+        instruction: '帮我写条消息',
+      }),
       expect.any(AbortSignal),
     );
     await vi.waitFor(() =>

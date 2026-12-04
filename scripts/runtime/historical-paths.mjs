@@ -7,6 +7,8 @@ export function historicalPaths(environment = process.env) {
     documentRoot: settings.documentRoot ?? '',
     documentRef: settings.documentRef,
     regressionRef: settings.regressionRef,
+    splitRef: settings.splitRef,
+    splitRoot: settings.splitRoot,
   };
 }
 

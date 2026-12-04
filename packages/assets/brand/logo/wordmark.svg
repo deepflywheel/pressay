@@ -7,7 +7,7 @@
     Geometry: The original three-stroke path symbol is taken as "Transparent P". When not used individually, it is scaled by 76% and the light degree is shifted.
     The vertical stem is 34 units high, with a baseline at y=41. The locking distance is calculated as the height of the stem multiplied by 0.42, which equals 14.28 units.
     Canvas height is 56 instead of 48: The descending part of the character label y is at 52.01, and 48 would cut it off.
-    The owner of the value and discipline is located at code/packages/assets/brand/logo/.
+    The owner of the value and discipline is located at packages/assets/brand/logo/.
   -->
   <g id="symbol">
     <rect x="10.5" y="7" width="7" height="34" rx="3.5" fill="currentColor" />

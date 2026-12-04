@@ -14,7 +14,11 @@ const dictationPromptText = readFileSync(new URL('./dictation.md', import.meta.u
 const languageSettingsPlaceholder = '{{languageSettings}}';
 const cachePrefixLength = dictationPromptText.indexOf(`\n\n${languageSettingsPlaceholder}`);
 
-// Two types of segments share the system rules, and the last message indicates whether the unfinished tail can be retained in this round.
+export const FINAL_ASR_CORRECTION =
+  '最后一轮，综合所有可用上下文，仅在近音候选明显更符合用户原意时修正 ASR 错词。';
+
+export const DICTATION_VOCABULARY_PAIR_PREFIX = '以下是用户词典中的误听形式及对应词条：';
+
 export function buildDictationPrompt({
   outputLanguage,
   displayLocale,
@@ -32,7 +36,7 @@ export function buildDictationPrompt({
   finalTail: boolean;
   dictationContext?: DictationContext | undefined;
 }): readonly LlmMessage[] {
-  const vocabularyText = vocabularyLine(vocabulary);
+  const vocabularyText = vocabularyLine(vocabulary, DICTATION_VOCABULARY_PAIR_PREFIX);
   const languageSettings = {
     outputLanguage,
     targetLanguage: LANGUAGE_NAMES[outputLanguage as keyof typeof LANGUAGE_NAMES]?.native,
@@ -42,7 +46,11 @@ export function buildDictationPrompt({
     .replace(languageSettingsPlaceholder, () => JSON.stringify(languageSettings))
     .replace('\n\n{{vocabulary}}', () => (vocabularyText ? `\n\n${vocabularyText}` : ''));
   return [
-    { role: 'system', content: system, cachePrefixLength },
+    {
+      role: 'system',
+      content: finalTail ? `${system.trimEnd()}\n\n${FINAL_ASR_CORRECTION}\n` : system,
+      cachePrefixLength,
+    },
     ...(dictationContext
       ? [
           {

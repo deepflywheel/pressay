@@ -559,7 +559,7 @@ class PressayStore(private val root: File) {
      * `zh-hant` / `zh-hk` Neither of the two prefix rules matches, so traditional Chinese users switched to the simplified interface.
      *
      * Text takes precedence over regionality, `zh-Hans-HK` (simplified Chinese used in Hong Kong is simplified) Therefore, it is simplified.
-     * Criterion: PressayStoreTest reads `code/packages/contracts/fixtures/display-locale.json`.
+     * Criterion: PressayStoreTest reads `packages/contracts/fixtures/display-locale.json`.
      * The Swift side runs the same copy.
      */
     fun normalizeDisplayLocale(input: String): String {

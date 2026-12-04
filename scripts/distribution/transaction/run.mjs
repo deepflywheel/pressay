@@ -57,6 +57,7 @@ import {
 } from './preflight.mjs';
 import { assertReleaseAcceptance } from './verify-acceptance-evidence.mjs';
 import { assertManualAttestations } from './attestation.mjs';
+import { productionLineage } from './lineage.mjs';
 
 const serverArgs = ['--dir', productRoot, '--filter', '@pressay/server', 'run'];
 // Windows signature requires a manned SimplySign session, followed by credential pre-checking; macOS notarization and Android signature do not require manual sessions.
@@ -436,6 +437,7 @@ function prepareWebsite(file, m) {
       [
         path.join(productRoot, 'scripts/distribution/transaction/clean-build.mjs'),
         '@pressay/web...',
+        '@pressay/docs',
       ],
       {
         env: { ...resolveBuildEnvironment(registration), ...websiteVersionEnv(versions) },
@@ -445,6 +447,9 @@ function prepareWebsite(file, m) {
     rmSync(output, { recursive: true, force: true });
     mkdirSync(output, { recursive: true });
     cpSync(path.join(gitRoot, 'artifacts/web/build/dist'), output, { recursive: true });
+    cpSync(path.join(gitRoot, 'artifacts/docs/build/dist'), path.join(output, 'docs'), {
+      recursive: true,
+    });
     const checksums =
       walk(output)
         .map((name) => `${fileDigest(path.join(output, name))}  ${name}`)
@@ -503,8 +508,7 @@ function preflightDeps({ rehearse } = {}) {
       ),
     productionHead: async () => productionRuntime().gitRef,
     isAncestor: async (ancestor, head) =>
-      (await exec('git', ['merge-base', '--is-ancestor', ancestor, head], { cwd: gitRoot }))
-        .status === 0,
+      productionLineage(ancestor, head, { cwd: gitRoot }) !== null,
     productionLogin: () => verifyLogin({ rehearse }),
     clientVersions: async (version, head, scope) =>
       assertClientVersions(version, head, readClientClaims(version), scope),

@@ -4,7 +4,7 @@
     Color scheme based on the main design concept for "Brand Application": The base color is the accent color of HeroUI Discord, #5865F2; the symbol color is pure white, #FFFFFF. There are no gradients, highlights, or transparency layers.
     Leave 100 safe margins within the 1024-pixel canvas (visible base plate of 824 square pixels), conforming to Apple's icon grid; rounded corner radius of 185, similar to the squircle effect after macOS Big Sur.
     Symbol composition is the same as the individual symbols used: the outer transformation fills 48 grids onto a 824-sized base plate, while the inner layer is the optical transformation of mark.svg (occupying 76% of the height, with an optical center at (24, 24.8)).
-    The owner of the value and discipline is located at code/packages/assets/brand/logo/.
+    The owner of the value and discipline is located at packages/assets/brand/logo/.
   -->
   <rect x="100" y="100" width="824" height="824" rx="185" fill="#5865F2" />
 

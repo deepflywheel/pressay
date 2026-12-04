@@ -153,10 +153,12 @@ internal object PressayWirePayloads {
     requestId: String,
     text: String,
     instruction: String,
-    vocabulary: JSONArray
+    vocabulary: JSONArray,
+    displayLocale: String
   ): JSONObject = JSONObject()
     .put("requestId", requestId)
     .put("semantics", "writing")
+    .put("displayLocale", displayLocale)
     .put("text", text)
     .put("instruction", instruction)
     .put("vocabulary", vocabulary)

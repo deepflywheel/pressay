@@ -17,6 +17,62 @@ For live dictation, supply `PRESSAY_SPEECH_SONIOX_API_KEY` for realtime speech. 
 
 For Bedrock, you can use an existing AWS SDK credential source or set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` together in `.env.local`. Use temporary credentials from your own AWS account with permission to invoke the selected model in the configured region. Replace the three values when the session expires.
 
+## Clean-checkout verification
+
+Verified on December 3, 2026 from public commit `755f6fa` on Apple silicon with Node.js 24.15.0, pnpm 11.7.0, Xcode 27.2, and CocoaPods 1.17.0.
+
+| Check                 | Observed result                                                                                                                                                                                                                                                                              |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Install and local API | `pnpm install --frozen-lockfile` succeeded. PostgreSQL started, and `/livez` and `/readyz` both returned HTTP 200. Both clients were verified against `http://127.0.0.1:10040`.                                                                                                              |
+| macOS Pressay Dev     | The built-in microphone captured a test sentence played through the speakers. Soniox transcribed it, and Bailian `qwen3.8-flash` formatted it. Pressay reported direct insertion, and TextEdit contained “The green notebook is on the kitchen table.”                                       |
+| iOS Simulator         | The Debug host app and keyboard extension built and installed on an iPhone 17 Pro running iOS 26.5. The app launched in Device Hub. Email challenge creation, session creation, and `GET /api/v1/me` returned HTTP 200 from the local API, and the app advanced to the privacy introduction. |
+
+Issues encountered during verification:
+
+- Port `10040` was occupied initially. The first API check used `10140`. After the previous development process stopped, both client checks used `10040`.
+- Docker had exhausted its automatic address pools. A dedicated Compose network with a free subnet let the checkout's PostgreSQL instance start.
+- The first desktop recording was transcribed, but focus had moved away from TextEdit when the output was ready. A second run with TextEdit focused through delivery confirmed direct insertion.
+- The iOS development launcher looked for `Simulator.app` on Xcode 27. Running the workspace from Xcode opened Device Hub. CocoaPods deployment mode rejected the Podfile checksum, and plain `pod install` refreshed that checksum with the same dependency versions.
+- Xcode's script environment could not find Node and CMake. The [checkout-local Xcode configuration](../apps/mobile/README.md#xcode-build-scripts-cannot-find-node-or-cmake) supplied both paths. One retry also stalled in Xcode's SDK stat cache, and the build proceeded after restarting Xcode and regenerating that cache.
+
+### Device re-verification
+
+Verified on December 3, 2026 from public commit `6b39250` on Apple silicon with macOS 27.2.1, Node.js 26.13.1, pnpm 11.7.0, Xcode 27.2, and CocoaPods 1.17.0. The API ran from the same clean checkout with `.env.local` supplying a Soniox key, one Bailian text model (`qwen3.8-flash`), and `HOST=0.0.0.0`.
+
+| Check                       | Observed result                                                                                                                                                                                                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Install and local API       | `pnpm install --frozen-lockfile` and `pnpm run dev:server` succeeded. Without `.env.local`, the API started but reported that live dictation was unavailable. With the providers configured, `/readyz` returned HTTP 200 on the Mac's LAN address.                                                |
+| macOS Pressay Dev           | Started from Terminal. Email sign-in succeeded. After Accessibility and Microphone access were granted, dictation inserted “The green notebook is on the kitchen table.” into TextEdit, and the onboarding exercise turned a self-corrected Chinese sentence into its final intent.               |
+| iOS on an iPhone 16 Pro Max | The Debug app and keyboard extension built with the Pressay team and installed on the device. The app reached the API at the Mac's LAN address, signed in with an email code, and the Pressay keyboard inserted a dictated Chinese sentence into Notes. The server logged `voice.flow.completed`. |
+
+Issues encountered during re-verification:
+
+- The API binds to `127.0.0.1` by default. A physical iPhone needs `HOST=0.0.0.0`.
+- Pressay Dev inherits macOS privacy attribution from the process that starts it. Microphone access was granted to Terminal, and Accessibility access to Pressay Dev. When Pressay Dev was started by another app's shell, its permission requests were attributed to that app.
+- The ad hoc signed development app did not appear in the Accessibility list when added from a checkout under `/private/tmp`. A copy in `~/Applications` with the same code signature could be added, and the grant applied to the running app.
+- The official Pressay app also listens for the right Option key. It was quit during the desktop test.
+- The repository does not set `DF_DEVELOPMENT_TEAM`, so a device build needs a team in `apps/mobile/ios/Config/Local.xcconfig` or on the command line. Other teams also need their own `DF_BUNDLE_PREFIX`, App Group, and Associated Domains capability, which this run did not test.
+- Debug device builds derive the API address from the Metro host, so Metro must keep running on the same network. Release builds always use `https://api.pressay.ai`.
+- After sign-in, `POST /api/v1/billing/store-orders/context` returned HTTP 503 because store billing was not configured. Dictation was unaffected.
+- One iPhone recording was finalized with no recognized text because the playback was too quiet. A louder retry succeeded.
+
+### Windows and Android re-verification
+
+Verified on December 3, 2026 from public commit `6b39250` with one development API on Windows 11. That API used Soniox and Bailian `qwen3.8-flash` and listened on `127.0.0.1:10140`.
+
+| Check                   | Observed result                                                                                                                                                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows Pressay Dev     | Node.js 24.22.1, pnpm 11.7.0, Visual Studio 2026 C++ tools, and the .NET 10 and 11 SDKs built Pressay Dev and the Windows helper. A test sentence played through the speakers was inserted directly into a native Windows text field as “The green notebook is on the kitchen table.” |
+| Android physical device | A OnePlus PJF110 running Android 16 installed a Debug APK built in WSL with JDK 21. Email sign-in succeeded through `adb reverse`, and the Pressay Dev keyboard inserted “The green notebook is on the kitchen table.” into the system Settings search field.                         |
+
+Issues encountered during this re-verification:
+
+- `pnpm run dev:desktop` rebuilt shared workspace packages while `pnpm run dev:server` was running. The API's file watcher restarted while a package's `dist` output was missing, and the API stopped at "Waiting for file changes" until it was restarted.
+- Pressay Dev from another checkout was already running. The single-instance lock made the new launch exit until that instance was closed.
+- The Android device was attached to Windows while the build ran in WSL. The APK was installed with the Windows `adb`, which also set the port mappings. Metro reported a missing `dist` output for `@pressay/contracts` until the workspace dependencies were built and Metro restarted with `--reset-cache`.
+
+Production deployment, adding the iOS keyboard on a device from scratch, and the Android emulator remain outside these verification records.
+
 ## Production configuration
 
 Start with the [production template](../env/server/prod.env.example). Use the `PRESSAY_` names for application settings and omit unused assignments entirely. Some settings reject an empty string. The server accepts previous names for existing deployments and rejects conflicting values when both names for a setting are supplied.
@@ -106,6 +162,8 @@ To enable review identities in a production instance outside staging, set both p
 Supplying any one setting requires all four. Use distinct valid email addresses and distinct six-digit codes. Keep leading zeroes. Review sign-in uses the configured code without sending mail. Development and staging leave these identities disabled. The official release preflight requires both pairs.
 
 ## Release packaging and website
+
+The developer documentation is a separate Astro Starlight app in `apps/docs`. Run `pnpm --filter @pressay/docs run dev` for a local preview or `pnpm --filter @pressay/docs run build` to generate the static site. The website release mounts this output at `/docs/`, including the localized pages, search index, and sitemap.
 
 The product can also assemble a release package independently of the deployment target. The ECS deployment entry point accepts a target JSON file through `DF_PRESSAY_DEPLOYMENT_TARGET` with a `dockerfile` path relative to that JSON file, or an absolute path. The release transaction accepts an absolute site deployment module path through `DF_PRESSAY_SITE_DEPLOYMENT`. Set `releaseStore.bucket`, `releaseStore.siteBucket`, and `releaseStore.lockBucket` in the target configuration before publishing artifacts. Authorized cloud credentials are required for production deployment.
 

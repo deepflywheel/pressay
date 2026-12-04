@@ -182,17 +182,24 @@ describe('模型调用边界的 Prompt 基线', () => {
     expect(ordinarySystem).toContain('{"rest":"","edits":[],"text":"陈兴先到了。"}');
   });
 
-  it('输入在同一句中结束时，普通段与末段的示例分别说明尾部与保留原意', () => {
+  it('普通段保留未完尾部，末段处理全部转录并启用 ASR 推断纠错', () => {
     const options = { outputLanguage: 'auto', vocabulary };
     const raw = '下周三发桌面版。移动版如果';
     const ordinary = buildDictationPrompt({ ...options, previous: '', raw, finalTail: false });
     const final = buildDictationPrompt({ ...options, previous: '', raw, finalTail: true });
+    const ordinarySystem = ordinary.find((message) => message.role === 'system')!;
+    const finalSystem = final.find((message) => message.role === 'system')!;
 
-    expect(final.slice(0, -1)).toEqual(ordinary.slice(0, -1));
-    expect(final[0]?.content).toContain('普通段示例');
-    expect(final[0]?.content).toContain('末段示例：输出 {"rest":""');
-    expect(final[0]?.content).toContain('普通段将仍需等下文的原文尾部逐字放入这里');
-    expect(final[0]?.content).toContain('末段必须为空');
+    expect(final.slice(1, -1)).toEqual(ordinary.slice(1, -1));
+    expect(finalSystem.content.startsWith(ordinarySystem.content.trimEnd())).toBe(true);
+    expect(ordinarySystem.content).not.toContain('仅在近音候选明显更符合用户原意时修正 ASR 错词');
+    expect(finalSystem.content).toContain(
+      '最后一轮，综合所有可用上下文，仅在近音候选明显更符合用户原意时修正 ASR 错词。',
+    );
+    expect(finalSystem.content).toContain('普通段示例');
+    expect(finalSystem.content).toContain('末段示例：输出 {"rest":""');
+    expect(finalSystem.content).toContain('普通段将仍需等下文的原文尾部逐字放入这里');
+    expect(finalSystem.content).toContain('末段必须为空');
     expect(ordinary.at(-1)?.content).toBe(JSON.stringify({ scope: 'continuing', raw }));
     expect(final.at(-1)?.content).toBe(JSON.stringify({ scope: 'final', raw }));
   });
@@ -251,6 +258,7 @@ describe('模型调用边界的 Prompt 基线', () => {
           instruction: '把日期写短些。',
           vocabulary,
           semantics: 'writing',
+          displayLocale: 'zh-TW',
         },
         runtime,
       ),

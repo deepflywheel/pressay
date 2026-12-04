@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { VocabularyTerm } from '@pressay/contracts';
+import type { DisplayLocale, VocabularyTerm } from '@pressay/contracts';
 import { LlmError, type LlmRuntime } from '@deepflywheel/llm';
 
 import { raceRuntimes, type RaceBranch } from '../../integrations/llm/race.js';
@@ -20,6 +20,7 @@ import { completeRefinePrompt, getRefineRuntime } from '../../integrations/llm/r
  */
 
 export interface RewriteInput {
+  readonly displayLocale?: DisplayLocale | undefined;
   readonly semantics?: 'writing' | undefined;
   readonly text: string;
   readonly instruction: string | null;
@@ -107,7 +108,7 @@ function buildPrompt(input: RewriteInput): ReturnType<typeof buildHttpWritingPro
   if (input.semantics !== 'writing') {
     return buildLegacyCommandPrompt({ ...promptInput, draftScript: dominantScript(input.text) });
   }
-  return buildHttpWritingPrompt(promptInput);
+  return buildHttpWritingPrompt({ ...promptInput, displayLocale: input.displayLocale });
 }
 
 /**

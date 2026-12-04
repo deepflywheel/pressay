@@ -165,6 +165,7 @@ export async function cachedBuild({
         contextModule: new URL('./context.mjs', import.meta.url).href,
         inputsModule: new URL('./inputs.mjs', import.meta.url).href,
         dataModule: new URL('./materialized.mjs', import.meta.url).href,
+        spawnModule: new URL('../spawn-command.mjs', import.meta.url).href,
         outputs: outputs.map((output) => path.resolve(outputRoot, output)),
       }),
     );
