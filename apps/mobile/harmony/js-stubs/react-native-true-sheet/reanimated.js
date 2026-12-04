@@ -57,9 +57,6 @@ const ReanimatedTrueSheet = React.forwardRef(function ReanimatedTrueSheet(props,
     dimOpacity = 0.4,
     dismissible = true,
     onDidPresent,
-    onDidDismiss,
-    onWillPresent,
-    onWillDismiss,
     style,
     children,
   } = props;
@@ -69,15 +66,38 @@ const ReanimatedTrueSheet = React.forwardRef(function ReanimatedTrueSheet(props,
   const [detentIndex, setDetentIndex] = React.useState(0);
   const pending = React.useRef({ present: null, dismiss: null });
 
-  const settleDismiss = React.useCallback(() => {
-    if (context) {
-      context.animatedIndex.value = -1;
-      context.animatedPosition.value = windowHeight;
+  // Callers may hold on to the first handle for good (HeroUI's wrappers expose it with empty deps), so the handle
+  // is created once and reads everything live: the open state from a ref that changes in the same call as the
+  // state, the callbacks from the latest render. A handle that closed over `visible` once made dismiss() think
+  // the sheet was already closed, and the menu sheet stayed up.
+  const visibleRef = React.useRef(false);
+  const latest = React.useRef(props);
+  latest.current = props;
+  const geometry = React.useRef({ context, windowHeight });
+  geometry.current = { context, windowHeight };
+
+  const show = (next) => {
+    visibleRef.current = next;
+    setVisible(next);
+  };
+
+  const settleDismiss = () => {
+    const { context: shared, windowHeight: screenHeight } = geometry.current;
+    if (shared) {
+      shared.animatedIndex.value = -1;
+      shared.animatedPosition.value = screenHeight;
     }
-    onDidDismiss?.();
+    latest.current.onDidDismiss?.();
     pending.current.dismiss?.();
     pending.current.dismiss = null;
-  }, [context, onDidDismiss, windowHeight]);
+  };
+
+  const close = () => {
+    latest.current.onWillDismiss?.();
+    show(false);
+    // RN Modal only calls onDismiss on iOS; on other platforms closing counts as done.
+    setTimeout(settleDismiss, 0);
+  };
 
   React.useImperativeHandle(
     ref,
@@ -85,35 +105,30 @@ const ReanimatedTrueSheet = React.forwardRef(function ReanimatedTrueSheet(props,
       present: (index = 0) =>
         new Promise((resolve) => {
           setDetentIndex(index);
-          onWillPresent?.();
+          latest.current.onWillPresent?.();
           pending.current.present = resolve;
-          setVisible(true);
+          show(true);
         }),
       dismiss: () =>
         new Promise((resolve) => {
-          if (!visible) {
+          if (!visibleRef.current) {
             resolve();
             return;
           }
-          onWillDismiss?.();
           pending.current.dismiss = resolve;
-          setVisible(false);
-          // RN Modal only calls onDismiss on iOS; on other platforms closing counts as done.
-          setTimeout(settleDismiss, 0);
+          close();
         }),
       resize: (index) => {
         setDetentIndex(index);
         return Promise.resolve();
       },
     }),
-    [visible, onWillPresent, onWillDismiss, settleDismiss],
+    [],
   );
 
   const requestClose = () => {
-    if (!dismissible) return;
-    onWillDismiss?.();
-    setVisible(false);
-    setTimeout(settleDismiss, 0);
+    if (!dismissible || !visibleRef.current) return;
+    close();
   };
 
   const height = detentHeight(detents[Math.min(detentIndex, detents.length - 1)], windowHeight);

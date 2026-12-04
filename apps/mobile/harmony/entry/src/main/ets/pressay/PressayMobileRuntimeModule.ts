@@ -137,6 +137,11 @@ export class PressayMobileRuntimeModule extends TurboModule {
       } catch {
         result.historyReadFailed = true;
       }
+      try {
+        result.historyKeyboard = this.store.keyboardHistory(owner);
+      } catch {
+        result.historyReadFailed = true;
+      }
       result.dictionaryKeyboard = this.store.readText(this.store.keyboardDictionaryLogFile(owner));
     }
     return result;

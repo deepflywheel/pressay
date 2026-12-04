@@ -70,6 +70,21 @@
     'Dec',
   ];
 
+  var EN_MONTHS_LONG = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
   function DateTimeFormat(locales, options) {
     if (!(this instanceof DateTimeFormat)) return new DateTimeFormat(locales, options);
     this._locale = pickLocale(locales);
@@ -91,22 +106,26 @@
   };
   DateTimeFormat.prototype.format = function (value) {
     var date = value === undefined ? new Date() : new Date(value);
+    if (isNaN(date.getTime())) return 'Invalid Date';
     var options = this._options;
-    var wantDate =
-      options.dateStyle ||
-      options.year ||
-      options.month ||
-      options.day ||
-      !(options.timeStyle || options.hour || options.minute);
+    // Explicit fields (month / day without year: "December 4", "12月4日") versus a whole date.
+    var fields = options.year || options.month || options.day;
+    var wantDate = options.dateStyle || fields || !(options.timeStyle || options.hour || options.minute);
     var wantTime = options.timeStyle || options.hour || options.minute;
     var chinese = this._locale.indexOf('zh') === 0;
     var parts = [];
     if (wantDate) {
-      parts.push(
-        chinese
-          ? date.getFullYear() + '年' + (date.getMonth() + 1) + '月' + date.getDate() + '日'
-          : EN_MONTHS[date.getMonth()] + ' ' + date.getDate() + ', ' + date.getFullYear(),
-      );
+      var withYear = !fields || options.year;
+      var month = date.getMonth();
+      var day = date.getDate();
+      if (fields && options.month === 'numeric' && !chinese) {
+        parts.push((month + 1) + '/' + day + (withYear ? '/' + date.getFullYear() : ''));
+      } else if (chinese) {
+        parts.push((withYear ? date.getFullYear() + '年' : '') + (month + 1) + '月' + day + '日');
+      } else {
+        var name = options.month === 'long' ? EN_MONTHS_LONG[month] : EN_MONTHS[month];
+        parts.push(name + ' ' + day + (withYear ? ', ' + date.getFullYear() : ''));
+      }
     }
     if (wantTime) {
       var hours = date.getHours();
@@ -179,5 +198,31 @@
     DateTimeFormat: DateTimeFormat,
     NumberFormat: NumberFormat,
     getCanonicalLocales: getCanonicalLocales,
+  };
+
+  // Without Intl the engine's own Date / Number toLocale*String return "dateFormat not implemented" or ignore the
+  // locale: route them through the formatters above, as engines with Intl do.
+  function withDefaults(options, date, time) {
+    var given = options || {};
+    var hasDate = given.dateStyle || given.year || given.month || given.day;
+    var hasTime = given.timeStyle || given.hour || given.minute;
+    if (hasDate || hasTime) return given;
+    var filled = {};
+    for (var key in given) filled[key] = given[key];
+    if (date) filled.dateStyle = 'medium';
+    if (time) filled.timeStyle = 'short';
+    return filled;
+  }
+  Date.prototype.toLocaleString = function (locales, options) {
+    return new DateTimeFormat(locales, withDefaults(options, true, true)).format(this);
+  };
+  Date.prototype.toLocaleDateString = function (locales, options) {
+    return new DateTimeFormat(locales, withDefaults(options, true, false)).format(this);
+  };
+  Date.prototype.toLocaleTimeString = function (locales, options) {
+    return new DateTimeFormat(locales, withDefaults(options, false, true)).format(this);
+  };
+  Number.prototype.toLocaleString = function (locales, options) {
+    return new NumberFormat(locales, options).format(this);
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

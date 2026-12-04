@@ -31,10 +31,14 @@ export class ImeModule extends TurboModule {
     // If the session cannot be established, degrade to "not ready": letters go straight in, no composition.
     if (!this.initialize()) return NOT_READY;
     const handle = rime.open(schema);
-    if (handle === null) return NOT_READY;
+    if (handle === null) {
+      this.invalidateSchemaCopy();
+      return NOT_READY;
+    }
     const snapshot = rime.snapshot(handle);
     if (!snapshot || !(JSON.parse(snapshot) as { ready?: boolean }).ready) {
       rime.close(handle);
+      this.invalidateSchemaCopy();
       return NOT_READY;
     }
     this.handle = handle;
@@ -85,18 +89,38 @@ export class ImeModule extends TurboModule {
    * version (keyed by the bundle's update time), and copy again if the system cleared the cache. The
    * writable user directory holds only librime's runtime files; the schema keeps no user word frequency.
    */
+  private schemaDirectory(): string {
+    const installed = String(
+      bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).updateTime,
+    );
+    return `${this.ctx.uiAbilityContext.cacheDir}/rime/${installed}`;
+  }
+
+  /**
+   * The schema copy looked complete but no session opens on it (files lost or damaged under a surviving
+   * marker): drop the marker so the next open copies the schema again. librime keeps the same paths, so the
+   * fresh files are picked up without restarting the process.
+   */
+  private invalidateSchemaCopy(): void {
+    try {
+      const marker = `${this.schemaDirectory()}/.complete`;
+      if (fs.accessSync(marker)) fs.unlinkSync(marker);
+      hilog.warn(0x5052, 'PressayIme', 'engine session failed; schema will be copied again');
+    } catch {
+      /* the next open retries anyway */
+    }
+  }
+
   private initialize(): boolean {
     try {
       const context = this.ctx.uiAbilityContext;
-      const installed = String(
-        bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT)
-          .updateTime,
-      );
+      const shared = this.schemaDirectory();
+      const installed = shared.substring(shared.lastIndexOf('/') + 1);
       const root = `${context.cacheDir}/rime`;
-      const shared = `${root}/${installed}`;
       const build = `${shared}/build`;
       const marker = `${shared}/.complete`;
-      if (!fs.accessSync(marker)) {
+      // The marker alone is not proof: the system may clear cache files one by one.
+      if (!fs.accessSync(marker) || !this.schemaCopyIntact(build)) {
         if (fs.accessSync(root)) {
           for (const name of fs.listFileSync(root)) {
             if (name !== installed && name !== 'user') fs.rmdirSync(`${root}/${name}`);
@@ -124,6 +148,26 @@ export class ImeModule extends TurboModule {
       return rime.initialize(shared, user);
     } catch (error) {
       hilog.error(0x5052, 'PressayIme', 'engine init failed: %{public}s', String((error as Error)?.message ?? error));
+      return false;
+    }
+  }
+
+  /** Every packed schema file is present in the copy with its packed size. */
+  private schemaCopyIntact(build: string): boolean {
+    try {
+      const resources = this.ctx.uiAbilityContext.resourceManager;
+      const names = resources.getRawFileListSync(RAWFILE_ROOT);
+      return names.length > 0 && names.every((name) => {
+        const path = `${build}/${name}`;
+        if (!fs.accessSync(path)) return false;
+        const packed = resources.getRawFdSync(`${RAWFILE_ROOT}/${name}`);
+        try {
+          return fs.statSync(path).size === packed.length;
+        } finally {
+          resources.closeRawFdSync(`${RAWFILE_ROOT}/${name}`);
+        }
+      });
+    } catch {
       return false;
     }
   }

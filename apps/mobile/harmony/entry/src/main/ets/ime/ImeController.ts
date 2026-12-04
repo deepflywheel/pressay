@@ -6,9 +6,9 @@
  * Ported: keyboard roster and switching, typing and the pinyin engine, return semantics, initial
  * capitalization, secure-input detection, tap-to-speak (dictation) and level meter, press-and-hold translation
  * target picker, "Help me write" (command mode), final-text delivery with clipboard fallback, top read-once
- * notices.
+ * notices, keyboard history (`history.keyboard.jsonl`, merged by the main app).
  * Not yet ported: pre-recording before the press is confirmed, remembering the last translation target,
- * onboarding tutorials, keyboard history and dictionary inspector, quota and version notices.
+ * onboarding tutorials, dictionary inspector, quota and version notices.
  */
 import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
 import display from '@ohos.display';
@@ -147,6 +147,24 @@ interface Notice {
   tone: 'info' | 'warning' | 'error';
 }
 
+/** How the run's text ended up (contract history `status`). */
+type HistoryStatus = 'inserted' | 'copied' | 'failed';
+
+interface HistoryRow {
+  runId: string;
+  status: HistoryStatus;
+  text: string;
+  appName: string | null;
+  mode: RunMode;
+  wordCount: number;
+  detectedLanguage: string | null;
+  durationMs: number;
+  transcript: string;
+  /** Command only: the selection frozen at the press and the spoken instruction. */
+  original?: string;
+  instruction?: string;
+}
+
 interface TypingEntry {
   id: string;
   layout: string;
@@ -169,6 +187,10 @@ export class ImeController implements KeyboardActions {
   private secureInput = false;
   private enterKeyType: number = inputMethodEngine.ENTER_KEY_TYPE_UNSPECIFIED;
   private inputPattern: number = inputMethodEngine.PATTERN_TEXT;
+  /** Bundle of the app being typed into (history `appName`); null when the system does not say. */
+  private hostBundle: string | null = null;
+  /** Account and retention the keyboard history last had the retention applied for, in this process. */
+  private compactedOwner: string | null = null;
 
   // Keyboard roster (the main app writes device.json, read-only here; the selection goes to our own
   // keyboard.json)
@@ -208,6 +230,9 @@ export class ImeController implements KeyboardActions {
   private noticeTimer: number | null = null;
 
   private surfaceReady_ = false;
+  /** System light / dark mode, kept current by watchColorMode(). */
+  private colorMode: number = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
+  private environmentCallbackId: number | null = null;
 
   constructor(
     private readonly context: InputMethodExtensionContext,
@@ -233,6 +258,8 @@ export class ImeController implements KeyboardActions {
       AppStorage.setOrCreate('RNOHCoreContext', core);
     }
     keyboardBridge.actions = this;
+    this.colorMode = context.config.colorMode ?? ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
+    this.watchColorMode();
     this.reloadKeyboardRoster();
     this.storage.setOrCreate('keyboard.initialModel', JSON.stringify(this.buildModel()));
   }
@@ -274,6 +301,14 @@ export class ImeController implements KeyboardActions {
 
   destroy(): void {
     this.destroyed = true;
+    if (this.environmentCallbackId !== null) {
+      try {
+        this.context.getApplicationContext().off('environment', this.environmentCallbackId);
+      } catch {
+        /* already gone with the process */
+      }
+      this.environmentCallbackId = null;
+    }
     this.session?.cancel();
     this.detachRewrite(true);
     if (keyboardBridge.actions === this) keyboardBridge.actions = null;
@@ -302,14 +337,18 @@ export class ImeController implements KeyboardActions {
       const attribute = client.getEditorAttributeSync();
       this.enterKeyType = attribute.enterKeyType;
       this.inputPattern = attribute.inputPattern;
+      this.hostBundle = attribute.bundleName ? attribute.bundleName : null;
     } catch {
       this.enterKeyType = inputMethodEngine.ENTER_KEY_TYPE_UNSPECIFIED;
       this.inputPattern = inputMethodEngine.PATTERN_TEXT;
+      this.hostBundle = null;
     }
+    this.compactHistoryOnce();
     this.secureInput =
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD ||
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_NUMBER ||
-      this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_SCREEN_LOCK;
+      this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_SCREEN_LOCK ||
+      this.inputPattern === inputMethodEngine.PATTERN_NEW_PASSWORD;
     // Secure-input context (security.md): an in-flight run is sealed locally, with no requests and nothing
     // inserted into the host.
     if (this.secureInput) {
@@ -476,7 +515,28 @@ export class ImeController implements KeyboardActions {
   }
 
   private darkChrome(): boolean {
-    return this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    return this.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+  }
+
+  /**
+   * The extension's `context.config` is a snapshot from when the input method process started: switching the
+   * system to dark mode later left the keyboard light. Follow the system through the application's environment
+   * callback instead.
+   */
+  private watchColorMode(): void {
+    try {
+      const application = this.context.getApplicationContext();
+      this.environmentCallbackId = application.on('environment', {
+        onConfigurationUpdated: (config) => {
+          if (config.colorMode === undefined || config.colorMode === this.colorMode) return;
+          this.colorMode = config.colorMode;
+          this.publishModel();
+        },
+        onMemoryLevel: () => {},
+      });
+    } catch (error) {
+      hilog.warn(0x5052, 'PressayIme', 'environment watch failed: %{public}s', String(error));
+    }
   }
 
   private translationLanguages(): string[] {
@@ -577,6 +637,12 @@ export class ImeController implements KeyboardActions {
       needsGlobe: false,
       returnKey: this.returnKeyType(),
       autoShift: this.autoShift(layout),
+      numericField:
+        this.inputPattern === inputMethodEngine.PATTERN_NUMBER ||
+        this.inputPattern === inputMethodEngine.PATTERN_PHONE ||
+        this.inputPattern === inputMethodEngine.PATTERN_NUMBER_DECIMAL ||
+        this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_NUMBER ||
+        this.inputPattern === inputMethodEngine.PATTERN_ONE_TIME_CODE,
       coach: null,
       switchTutorial: false,
       voiceHintPending: !this.secureInput && !this.voiceKeyHintSeen,
@@ -922,6 +988,7 @@ export class ImeController implements KeyboardActions {
     this.succeededShowing = false;
     this.publishModel();
     const ownerId = this.store.authSnapshot().ownerId;
+    const appName = this.hostBundle;
     const session = new ImeVoiceSession(
       this.store,
       this.clientHeader,
@@ -940,7 +1007,7 @@ export class ImeController implements KeyboardActions {
           this.lastLevelAt = now;
           keyboardBridge.emit(LEVEL_EVENT, { level: Math.max(0, Math.min(1, level)) });
         },
-        onDone: (result) => this.finishRun(mode, result, ownerId),
+        onDone: (result) => this.finishRun(mode, result, ownerId, appName),
         onFailed: (message) => {
           this.starting = false;
           this.frozenSelection = '';
@@ -954,18 +1021,83 @@ export class ImeController implements KeyboardActions {
     void session.start();
   }
 
-  private finishRun(mode: RunMode, result: RunResult, ownerId: string | null): void {
+  private finishRun(mode: RunMode, result: RunResult, ownerId: string | null, appName: string | null): void {
     if (mode === 'command') {
-      this.runCommand(result, ownerId);
+      this.runCommand(result, ownerId, appName);
       return;
     }
+    const record = (status: HistoryStatus): void =>
+      this.recordHistory(ownerId, {
+        runId: result.runId,
+        status,
+        text: result.text,
+        appName,
+        mode,
+        wordCount: result.wordCount,
+        detectedLanguage: result.detectedLanguage,
+        durationMs: result.durationMs,
+        transcript: result.transcript,
+      });
     // A translation whose model failed hard comes back as the untranslated transcript: never type that into
     // the host as if it were the translation (Android `PressayTranslationTargets.writesHost`).
     if (mode === 'translation' && result.quality === 'raw_recovery') {
-      this.copyFallback(result.text);
+      this.copyFallback(result.text, record);
       return;
     }
-    this.deliver(result.text);
+    this.deliver(result.text, record);
+  }
+
+  /** Same pass-once guard as the Android IME: apply the account's retention to the keyboard log once per account. */
+  private compactHistoryOnce(): void {
+    const owner = this.store.authSnapshot().ownerId;
+    if (!owner) return;
+    // Again whenever the account or its retention changes (e.g. switched to "do not save").
+    const key = `${owner}\n${String(this.store.preferences(owner).historyRetention)}`;
+    if (key === this.compactedOwner) return;
+    this.compactedOwner = key;
+    try {
+      this.store.compactKeyboardHistory(owner);
+    } catch (error) {
+      hilog.warn(0x5052, 'PressayIme', 'history compact failed: %{public}s', String(error));
+    }
+  }
+
+  /**
+   * One history row per finished run (Android `historyEntry`): the delivered text plus metadata. Nothing is
+   * written without a run id or a word count from the server, or when the account changed since the run started
+   * (the store re-checks the owner and the retention).
+   */
+  private recordHistory(ownerId: string | null, row: HistoryRow): void {
+    if (!ownerId || !row.runId || row.wordCount < 0 || !row.text) return;
+    const entry: Record<string, unknown> = {
+      id: row.runId,
+      recordingId: row.runId,
+      asrComplete: true,
+      status: row.status,
+      text: row.text,
+      appName: row.appName,
+      detectedLanguage: row.detectedLanguage,
+      durationMs: Math.round(row.durationMs),
+      wordCount: row.wordCount,
+      createdAt: new Date().toISOString(),
+    };
+    if (row.transcript && row.transcript.trim()) entry.transcript = row.transcript;
+    // PressayCommandModePolicy.historyFields
+    if (row.mode === 'dictation') entry.mode = 'dictation';
+    else if (row.mode === 'translation') {
+      entry.mode = 'dictation';
+      entry.inputMode = 'translation';
+    } else {
+      entry.mode = 'command';
+      if (row.original && row.instruction)
+        entry.command = { original: row.original, instruction: row.instruction };
+    }
+    try {
+      if (!this.store.appendKeyboardHistory(ownerId, entry))
+        hilog.info(0x5052, 'PressayIme', 'history row not saved');
+    } catch (error) {
+      hilog.warn(0x5052, 'PressayIme', 'history append failed: %{public}s', String(error));
+    }
   }
 
   /** Generation of the pending rewrite: an abort or a new run makes a late reply land nowhere. */
@@ -976,7 +1108,7 @@ export class ImeController implements KeyboardActions {
    * the frozen selection and the instruction go to /api/v1/commands, and the reply is written back only if the
    * host still has the same selection (Android `executeCommandMode` / `writeBackCommandModeResult`).
    */
-  private runCommand(result: RunResult, ownerId: string | null): void {
+  private runCommand(result: RunResult, ownerId: string | null, appName: string | null): void {
     const selection = this.frozenSelection;
     this.frozenSelection = '';
     const instruction = (result.transcript.trim() || result.text.trim()).slice(0, 500);
@@ -999,9 +1131,24 @@ export class ImeController implements KeyboardActions {
           this.publishModel();
           return;
         }
+        // The spoken instruction is the row's transcript; the word count comes from the reply (Android).
+        const record = (status: HistoryStatus): void =>
+          this.recordHistory(ownerId, {
+            runId: result.runId,
+            status,
+            text: reply.text,
+            appName,
+            mode: 'command',
+            wordCount: reply.wordCount,
+            detectedLanguage: result.detectedLanguage,
+            durationMs: result.durationMs,
+            transcript: instruction,
+            original: selection,
+            instruction,
+          });
         if (host !== this.hostGeneration || !this.keyboardVisible) {
           hilog.info(0x5052, 'PressayIme', 'rewrite reply: field changed, copied');
-          this.copyFallback(reply.text);
+          this.copyFallback(reply.text, record);
           return;
         }
         const current = this.readSelection();
@@ -1010,11 +1157,11 @@ export class ImeController implements KeyboardActions {
         const unreadable = current === null && this.hasSelectionRange();
         if (!this.client || unreadable || !canWriteBack(reply.delivery, selection, current)) {
           // Selection moved or the editor is gone: keep the host as it is and hand the text over.
-          this.copyFallback(reply.text);
+          this.copyFallback(reply.text, record);
           return;
         }
         // With the same selection still selected, inserting replaces it; with none, it lands at the cursor.
-        this.deliver(reply.text);
+        this.deliver(reply.text, record);
       })
       .catch((error: Error) => {
         if (generation !== this.rewriteGeneration) return;
@@ -1035,23 +1182,31 @@ export class ImeController implements KeyboardActions {
     this.frozenSelection = '';
   }
 
-  private copyFallback(text: string): void {
+  /** `onStatus` learns how the text ended up (history row status). */
+  private copyFallback(text: string, onStatus?: (status: HistoryStatus) => void): void {
     const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
     pasteboard
       .getSystemPasteboard()
       .setData(data)
       .then(
-        () => this.showNotice(this.tr('copied'), 'info'),
-        () => this.showNotice(this.tr('copyFailed'), 'warning'),
+        () => {
+          this.showNotice(this.tr('copied'), 'info');
+          onStatus?.('copied');
+        },
+        () => {
+          this.showNotice(this.tr('copyFailed'), 'warning');
+          onStatus?.('failed');
+        },
       );
   }
 
   /** Writes the final text into the current input field; if the editor is gone, copies it to the clipboard and
    * shows a notice (the "result delivery" fallback in the constitution). */
-  private deliver(text: string): void {
+  private deliver(text: string, onStatus?: (status: HistoryStatus) => void): void {
     const client = this.client;
-    const fallback = (): void => this.copyFallback(text);
+    const fallback = (): void => this.copyFallback(text, onStatus);
     const succeed = (): void => {
+      onStatus?.('inserted');
       this.succeededShowing = true;
       if (this.succeededTimer !== null) clearTimeout(this.succeededTimer);
       this.succeededTimer = setTimeout(() => {

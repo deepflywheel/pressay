@@ -18,6 +18,7 @@ const FILE_ACCOUNT = 'account.json';
 const FILE_DICTIONARY = 'dictionary.json';
 const FILE_VOCABULARY = 'vocabulary.json';
 const FILE_HISTORY_APP = 'history.app.jsonl';
+const FILE_HISTORY_KEYBOARD = 'history.keyboard.jsonl';
 const FILE_DICTIONARY_KEYBOARD = 'dictionary.keyboard.jsonl';
 const DIRECTORY_ACCOUNTS = 'accounts';
 const DIRECTORY_ACCOUNT_DELETIONS = 'account-deletions';
@@ -130,6 +131,10 @@ export class PressayStore {
   }
   historyFile(ownerId: string): string {
     return `${this.accountDirectory(ownerId)}/${FILE_HISTORY_APP}`;
+  }
+  /** The input method's own history log (one writer per file); the main app only reads it and merges in JS. */
+  keyboardHistoryFile(ownerId: string): string {
+    return `${this.accountDirectory(ownerId)}/${FILE_HISTORY_KEYBOARD}`;
   }
   keyboardDictionaryLogFile(ownerId: string): string {
     return `${this.accountDirectory(ownerId)}/${FILE_DICTIONARY_KEYBOARD}`;
@@ -358,6 +363,91 @@ export class PressayStore {
         (retention !== 'none' && Date.parse(String(entry.createdAt)) >= cutoff),
     );
     this.saveHistory(ownerId, rows);
+  }
+
+  /**
+   * The keyboard log as the main app should see it: rows the user deleted are gone. Deleting writes a tombstone
+   * into the app's own log (one writer per file), and `history()` hands JS entries only, so without this the
+   * deleted keyboard row would come back on the next read. Android keeps both in one database and needs no
+   * such step.
+   */
+  keyboardHistory(ownerId: string): string | null {
+    const text = this.readText(this.keyboardHistoryFile(ownerId));
+    if (text === null) return null;
+    const deleted = this.historyRows(ownerId)?.deleted ?? new Set<string>();
+    if (deleted.size === 0) return text;
+    return text
+      .split('\n')
+      .filter((line) => {
+        if (!line.trim()) return false;
+        try {
+          const row = JSON.parse(line) as Record<string, unknown>;
+          return !(typeof row.id === 'string' && deleted.has(row.id));
+        } catch {
+          return true;
+        }
+      })
+      .join('\n');
+  }
+
+  // MARK: Keyboard history (input method side; Android PressayAccountDatabase.appendKeyboardHistory /
+  // compactKeyboardHistory)
+
+  /**
+   * Append one row for the signed-in account. Nothing is written when the account changed since the run started,
+   * there is no session, or the retention is "none" (do not save). Expired rows are dropped in the same rewrite.
+   */
+  appendKeyboardHistory(ownerId: string, entry: Record<string, unknown>): boolean {
+    const auth = this.authSnapshot();
+    if (auth.ownerId !== ownerId || !auth.accessToken) return false;
+    const retention = this.preferences(ownerId).historyRetention;
+    if (retention === 'none') return false;
+    const kept = this.keptKeyboardHistory(ownerId, retention);
+    kept.lines.push(JSON.stringify(entry));
+    return this.writeAtomic(this.keyboardHistoryFile(ownerId), `${kept.lines.join('\n')}\n`);
+  }
+
+  /** Apply the account's retention to the keyboard log; rewrites only when a row goes. */
+  compactKeyboardHistory(ownerId: string): void {
+    const auth = this.authSnapshot();
+    if (auth.ownerId !== ownerId || !auth.accessToken) return;
+    const retention = this.preferences(ownerId).historyRetention;
+    // Unknown or unreadable retention: never delete (a wrong deletion cannot be undone).
+    if (retention !== 'none' && !(typeof retention === 'string' && retention in RETENTION_DAYS)) return;
+    const kept = this.keptKeyboardHistory(ownerId, retention);
+    if (!kept.changed) return;
+    const path = this.keyboardHistoryFile(ownerId);
+    if (kept.lines.length === 0) this.remove(path);
+    else this.writeAtomic(path, `${kept.lines.join('\n')}\n`);
+  }
+
+  private keptKeyboardHistory(ownerId: string, retention: unknown): { lines: string[]; changed: boolean } {
+    const text = this.readText(this.keyboardHistoryFile(ownerId)) ?? '';
+    const days =
+      retention === 'none'
+        ? 0
+        : typeof retention === 'string' && retention in RETENTION_DAYS
+          ? RETENTION_DAYS[retention]
+          : null;
+    const cutoff = days === null ? null : Date.now() - days * 86_400_000;
+    const lines: string[] = [];
+    let changed = false;
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      if (cutoff !== null) {
+        try {
+          const row = JSON.parse(line) as Record<string, unknown>;
+          if (typeof row.createdAt === 'string' && !(Date.parse(row.createdAt) >= cutoff)) {
+            changed = true;
+            continue;
+          }
+        } catch {
+          // Unreadable lines stay as they are (same as compactHistoryLog).
+        }
+      }
+      lines.push(line);
+    }
+    return { lines, changed };
   }
 
   private historyRows(ownerId: string): HistoryRows | null {

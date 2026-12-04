@@ -174,12 +174,18 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
 const COMMAND_TIMEOUT_MS = 30_000;
 
 /**
- * HarmonyOS: RN fetch cannot send PATCH below API 26 (@ohos.net.http has no such method there), so PATCH goes
- * through the native Remote Communication Kit bridge. Other methods and platforms keep using fetch.
+ * HarmonyOS requests RN fetch cannot send as given go through the native Remote Communication Kit bridge:
+ * - PATCH: @ohos.net.http has no such method below API 26;
+ * - any other method without a body (sign-out's DELETE, bodyless syncs): @ohos.net.http adds a default
+ *   `Content-Type: application/json`, and the server rejects an empty JSON body as unparseable (400).
+ * GET / HEAD, requests with a body, and other platforms keep using fetch.
  */
 function nativeHttpFor(options: RequestInit) {
-  if (!IS_HARMONY || options.method?.toUpperCase() !== 'PATCH') return null;
-  if (options.body !== undefined && options.body !== null && typeof options.body !== 'string') return null;
+  if (!IS_HARMONY) return null;
+  const method = options.method?.toUpperCase() ?? 'GET';
+  const bodyless = options.body === undefined || options.body === null;
+  if (method !== 'PATCH' && (method === 'GET' || method === 'HEAD' || !bodyless)) return null;
+  if (!bodyless && typeof options.body !== 'string') return null;
   return mobileRuntime.nativeHttpRequest;
 }
 
@@ -201,7 +207,7 @@ async function nativeFetch(
   });
   const result = await Promise.race([
     send(
-      'PATCH',
+      options.method?.toUpperCase() ?? 'PATCH',
       url,
       JSON.stringify(headers),
       typeof options.body === 'string' ? options.body : null,

@@ -88,6 +88,36 @@
     "zhHant": "開啟「設定」，進入「通用」＞「鍵盤」",
     "reviewed": true
   },
+  "打开“设置”，进入 系统 > 输入法": {
+    "en": "Go to Settings > System > Input method",
+    "zhHant": "開啟「設定」，進入「系統」＞「輸入法」",
+    "reviewed": true
+  },
+  "打开 Pressay，并选择「完整体验模式」": {
+    "en": "Turn on Pressay and choose Full experience mode",
+    "zhHant": "開啟 Pressay，並選擇「完整體驗模式」",
+    "reviewed": true
+  },
+  "点下方「打开系统设置」，启用 Pressay": {
+    "en": "Tap Open System Settings below and turn on Pressay",
+    "zhHant": "點下方「開啟系統設定」，啟用 Pressay",
+    "reviewed": true
+  },
+  "在系统警告里点「确定」": {
+    "en": "Tap OK in the system warning",
+    "zhHant": "在系統警告裡點「確定」",
+    "reviewed": true
+  },
+  "顺序就是键盘顶部切换条的顺序。列表至少保留一项；输入法处于基础模式时，内建英文键盘仍可打字。": {
+    "en": "This order is the order of the switcher at the top of the keyboard. At least one keyboard always remains. In basic mode, the built-in English keyboard still types.",
+    "zhHant": "順序就是鍵盤頂部切換條的順序。清單至少保留一項；輸入法處於基礎模式時，內建英文鍵盤仍可打字。",
+    "reviewed": true
+  },
+  "顺序就是键盘顶部切换条的顺序。列表至少保留一项。": {
+    "en": "This order is the order of the switcher at the top of the keyboard. At least one keyboard always remains.",
+    "zhHant": "順序就是鍵盤頂部切換條的順序。清單至少保留一項。",
+    "reviewed": true
+  },
   "打开系统设置": {
     "en": "Open System Settings",
     "zhHant": "開啟系統設定"

@@ -64,6 +64,13 @@ export interface RunResult {
   /** Stable transcript of the run (committed + pending); a command takes it as the instruction verbatim. */
   transcript: string;
   quality: string;
+  /** Server run id (a UUID): the keyboard history row's id, like Android. */
+  runId: string;
+  /** Word count and language from the server's `refined` message; history rows never estimate them. */
+  wordCount: number;
+  detectedLanguage: string | null;
+  /** Recording length, from the microphone opening to the stop. */
+  durationMs: number;
 }
 
 export interface VoiceSessionCallbacks {
@@ -111,6 +118,9 @@ export class ImeVoiceSession {
   private draftRevision = 0;
   private timers: number[] = [];
   private config: Record<string, unknown> = {};
+  private runId = '';
+  private startedAt = 0;
+  private stoppedAt = 0;
 
   constructor(
     private readonly store: PressayStore,
@@ -151,6 +161,7 @@ export class ImeVoiceSession {
     } catch {
       return this.fail('无法使用麦克风：请在 Pressay 里允许麦克风权限');
     }
+    this.startedAt = Date.now();
     this.callbacks.onPhase('listening');
     this.schedule(() => this.fail('连接超时，请重试'), CONNECT_TIMEOUT_MS, 'connect');
     this.schedule(() => this.stop(), MAX_DURATION_MS);
@@ -174,6 +185,7 @@ export class ImeVoiceSession {
   async stop(): Promise<void> {
     if (this.stopped || this.terminated) return;
     this.stopped = true;
+    this.stoppedAt = Date.now();
     await this.closeMicrophone();
     this.callbacks.onPhase('refining');
     this.schedule(() => this.fail('整理超时，请重试'), TERMINAL_TIMEOUT_MS);
@@ -353,6 +365,7 @@ export class ImeVoiceSession {
     if (!ticket.grant.websocketUrl.startsWith('wss://') || !adapter.isTrustedHost(host))
       return this.fail('语音服务地址不可信');
     this.adapter = adapter;
+    this.runId = ticket.runId;
     this.openPressaySocket(ticket);
     this.openProviderSocket(ticket, adapter);
   }
@@ -457,6 +470,14 @@ export class ImeVoiceSession {
           text: refined,
           transcript: this.committedRaw + this.pendingSegment,
           quality: String(message.quality ?? 'formatted'),
+          runId: this.runId,
+          wordCount:
+            typeof message.wordCount === 'number' && Number.isInteger(message.wordCount) && message.wordCount >= 0
+              ? message.wordCount
+              : -1,
+          detectedLanguage:
+            typeof message.detectedLanguage === 'string' ? message.detectedLanguage : null,
+          durationMs: Math.max(0, (this.stoppedAt || Date.now()) - this.startedAt),
         };
         this.close();
         this.callbacks.onPhase('idle');

@@ -5,6 +5,7 @@ import { Button as HeroButton, ListGroup, Separator, useThemeColor } from 'herou
 import { useApp } from '../AppProvider';
 import { catalogItem, type KeyboardEntry } from '../../domain/keyboard-catalog';
 import { mobileRuntime } from '../../native/mobile-runtime';
+import { IS_HARMONY, KEYBOARD_PLATFORM } from '../../native/platform';
 import { DragHandle } from '../../ui/DragHandle';
 import { Icon } from '../../ui/Icon';
 import { KeyboardAddSheet } from '../../ui/KeyboardAddSheet';
@@ -217,8 +218,13 @@ export function KeyboardsScreen({ onBack }: { onBack(): void }): React.JSX.Eleme
           <TextLink label="添加新键盘" onPress={() => setAdding(true)} role="button" />
         </View>
       </Card>
+      {/* Copy is looked up by its source text, so each platform's sentence stays literal. */}
       <Text style={styles.caption}>
-        顺序就是键盘顶部切换条的顺序。列表至少保留一项；未开启完全访问权限时，内建英文键盘仍可打字。
+        {IS_HARMONY
+          ? '顺序就是键盘顶部切换条的顺序。列表至少保留一项；输入法处于基础模式时，内建英文键盘仍可打字。'
+          : KEYBOARD_PLATFORM === 'android'
+            ? '顺序就是键盘顶部切换条的顺序。列表至少保留一项。'
+            : '顺序就是键盘顶部切换条的顺序。列表至少保留一项；未开启完全访问权限时，内建英文键盘仍可打字。'}
       </Text>
 
       <Card style={styles.block}>
@@ -235,8 +241,24 @@ export function KeyboardsScreen({ onBack }: { onBack(): void }): React.JSX.Eleme
         如何启用
       </Text>
       <Card>
-        <Row leading="1" title="打开“设置”，进入 通用 > 键盘" />
-        <Row leading="2" title="点 键盘 > 添加新键盘，选择 Pressay" />
+        {IS_HARMONY ? (
+          // HarmonyOS Settings has no deep link to the input method page: spell out the path.
+          <>
+            <Row leading="1" title="打开“设置”，进入 系统 > 输入法" />
+            <Row leading="2" title="打开 Pressay，并选择「完整体验模式」" />
+          </>
+        ) : KEYBOARD_PLATFORM === 'android' ? (
+          // Android opens the input method list directly.
+          <>
+            <Row leading="1" title="点下方「打开系统设置」，启用 Pressay" />
+            <Row leading="2" title="在系统警告里点「确定」" />
+          </>
+        ) : (
+          <>
+            <Row leading="1" title="打开“设置”，进入 通用 > 键盘" />
+            <Row leading="2" title="点 键盘 > 添加新键盘，选择 Pressay" />
+          </>
+        )}
         <Row onPress={() => void mobileRuntime.openKeyboardSettings()} title="打开系统设置" />
       </Card>
 

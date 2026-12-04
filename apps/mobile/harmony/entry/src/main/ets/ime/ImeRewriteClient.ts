@@ -16,6 +16,8 @@ export type CommandDelivery = 'replace' | 'insert';
 export interface RewriteResult {
   text: string;
   delivery: CommandDelivery;
+  /** From the reply; -1 when missing (then no history row is written, like Android). */
+  wordCount: number;
 }
 
 /** A failure the user can act on: the message is already the copy to show. */
@@ -95,7 +97,11 @@ export async function rewriteSelection(
   if (!text.trim()) throw new RewriteError('操作失败，已保留原文');
   const delivery = commandDelivery(payload.delivery, selection);
   if (!delivery) throw new RewriteError('服务暂时不可用，请稍后重试');
-  return { text, delivery };
+  const wordCount =
+    typeof payload.wordCount === 'number' && Number.isInteger(payload.wordCount) && payload.wordCount >= 0
+      ? payload.wordCount
+      : -1;
+  return { text, delivery, wordCount };
 }
 
 function failureMessage(body: string): string {

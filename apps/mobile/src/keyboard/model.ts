@@ -103,6 +103,8 @@ export interface KeyboardModel {
   readonly needsGlobe: boolean;
   readonly returnKey: ReturnKeyType;
   readonly autoShift: AutoShift;
+  /** The host field takes digits (number / phone): the typing face opens on the 123 layer. Absent means false. */
+  readonly numericField: boolean;
   /** The first-time voice prompt has not been viewed yet: No prompt has been given to the right side of the idle top bar for switching time and space. */
   readonly voiceHintPending: boolean;
   readonly voice: VoicePresentation;
@@ -229,6 +231,7 @@ export function parseKeyboardModel(raw: unknown): KeyboardModel {
     needsGlobe: flag(root.needsGlobe),
     returnKey: oneOf(root.returnKey, RETURN_KEYS, 'return'),
     autoShift: oneOf(root.autoShift, ['off', 'shifted', 'locked'] as const, 'off'),
+    numericField: flag(root.numericField),
     voiceHintPending: flag(root.voiceHintPending),
     coach:
       root.coach === 'dictation' || root.coach === 'translation' || root.coach === 'command'
