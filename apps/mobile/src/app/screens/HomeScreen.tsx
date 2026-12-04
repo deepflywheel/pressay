@@ -16,7 +16,7 @@ import { missingPermissionGate } from '../../domain/onboarding';
 import { acknowledgeQuotaNotice, activeQuotaNotice } from '../../domain/quota-notice';
 import { mobileRuntime } from '../../native/mobile-runtime';
 import type { PlatformInfo } from '../../native/mobile-runtime';
-import { KEYBOARD_PLATFORM } from '../../native/platform';
+import { IS_HARMONY, KEYBOARD_PLATFORM } from '../../native/platform';
 import { quotaRecoveryKey } from '../../services/api-error';
 import { useOpenSettingsWithGuide } from '../../ui/permission-guide/open-settings';
 import { FullAccessPage, KeyboardPage, MicrophonePage } from './PermissionPages';
@@ -389,7 +389,17 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
           {stats?.entitlement.source === 'free' ? (
             <Button
               label={realtime ? 'mobile.quota.upgrade_pro' : 'mobile.home.upgrade'}
-              onPress={onUpgrade}
+              onPress={
+                // HarmonyOS has no store channel yet: the website's pricing page sells Pro to the same account,
+                // and the entitlement reaches the app like any web purchase.
+                IS_HARMONY
+                  ? () => {
+                      void mobileRuntime
+                        .openUrl(localizedWebUrl(locale, '/pricing'))
+                        .catch(() => showToast('请稍后重试'));
+                    }
+                  : onUpgrade
+              }
               size="sm"
               variant="primary"
               style={styles.upgradeButton}
