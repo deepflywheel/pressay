@@ -298,7 +298,12 @@ export function TimingDetails({ data }: { data: Detail | null }) {
                 <dd>
                   {data.realtimeGrantWaitMs == null
                     ? '—'
-                    : `${data.realtimeGrantWaitMs.toLocaleString(locale)} ms · ${t('timing.realtime_grant_attempts', { count: String(data.realtimeGrantAttempts ?? 1) })}`}
+                    : `${data.realtimeGrantWaitMs.toLocaleString(locale)} ms${
+                        // An unknown count stays unknown: never shown as a single request.
+                        data.realtimeGrantAttempts == null
+                          ? ''
+                          : ` · ${t('timing.realtime_grant_attempts', { count: data.realtimeGrantAttempts.toLocaleString(locale) })}`
+                      }`}
                 </dd>
               </div>
               <div>

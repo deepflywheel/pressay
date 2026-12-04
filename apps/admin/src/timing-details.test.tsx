@@ -480,15 +480,22 @@ it.each(['en-US', 'zh-CN'])(
     rerender(
       <LocaleProvider>
         <TimingDetails
-          data={{ ...detail, realtimeAsrResult: 'succeeded', realtimeAsrFailureStep: null }}
+          data={{
+            ...detail,
+            realtimeAsrResult: 'succeeded',
+            realtimeAsrFailureStep: null,
+            realtimeGrantWaitMs: 640,
+            realtimeGrantAttempts: null,
+          }}
         />
       </LocaleProvider>,
     );
 
+    // A known wait with an unknown request count shows the wait alone.
     expect(Array.from(section.querySelectorAll('dd'), (item) => item.textContent)).toEqual([
       'succeeded',
       '—',
-      '—',
+      '640 ms',
       '—',
       '—',
       '—',

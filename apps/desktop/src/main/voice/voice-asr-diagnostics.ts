@@ -1,6 +1,10 @@
 import { performance } from 'node:perf_hooks';
 
-import { CLIENT_ASR_DIAGNOSTICS_SCHEMA, type ClientAsrDiagnostics } from '@pressay/contracts';
+import {
+  CLIENT_ASR_DIAGNOSTICS_SCHEMA,
+  SPEECH_TICKET,
+  type ClientAsrDiagnostics,
+} from '@pressay/contracts';
 
 import type { VoiceRuntimeDiagnostic } from '../../shared/ipc-contract.js';
 
@@ -59,7 +63,10 @@ export class VoiceAsrDiagnostics {
       2147483647,
       Math.max(0, Math.round(elapsedMs)),
     );
-    this.asrDiagnostics.realtimeGrantAttempts = Math.min(3, Math.max(1, Math.round(attempts)));
+    this.asrDiagnostics.realtimeGrantAttempts = Math.min(
+      SPEECH_TICKET.maxAttempts,
+      Math.max(1, Math.round(attempts)),
+    );
   }
 
   failRealtime(): void {

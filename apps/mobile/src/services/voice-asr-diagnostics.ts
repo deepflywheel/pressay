@@ -1,5 +1,9 @@
 import { SpeechError } from '@deepflywheel/speech/client';
-import { CLIENT_ASR_DIAGNOSTICS_SCHEMA, type ClientAsrDiagnostics } from '@pressay/contracts';
+import {
+  CLIENT_ASR_DIAGNOSTICS_SCHEMA,
+  SPEECH_TICKET,
+  type ClientAsrDiagnostics,
+} from '@pressay/contracts';
 
 import { ApiError, NoResponseError } from './api-error';
 
@@ -137,7 +141,10 @@ export class VoiceAsrDiagnostics {
     if (!stats || this.frozen || this.diagnostics.realtimeGrantWaitMs != null) return;
     const parsed = CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse({
       realtimeGrantWaitMs: Math.min(2147483647, Math.max(0, Math.round(stats.elapsedMs))),
-      realtimeGrantAttempts: Math.min(3, Math.max(1, Math.round(stats.attempts))),
+      realtimeGrantAttempts: Math.min(
+        SPEECH_TICKET.maxAttempts,
+        Math.max(1, Math.round(stats.attempts)),
+      ),
     });
     if (parsed.success) Object.assign(this.diagnostics, parsed.data);
   }

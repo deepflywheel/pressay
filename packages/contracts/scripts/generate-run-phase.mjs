@@ -78,6 +78,8 @@ const SPEECH_FALLBACK = {
  * `hedgeDelayMs`, the client sends the same request again (same `requestId`, so the server replays or joins the
  * one issuance instead of granting twice) and takes whichever answers first. All attempts share the one
  * `timeoutMs` budget counted from the first send.
+ * Raising `maxAttempts` also needs a migration widening the `client_events.realtime_grant_attempts` check
+ * (server migrations, `0107_realtime_grant_wait`); the event schema and clients follow this value.
  */
 const SPEECH_TICKET = {
   timeoutMs: 10_000,

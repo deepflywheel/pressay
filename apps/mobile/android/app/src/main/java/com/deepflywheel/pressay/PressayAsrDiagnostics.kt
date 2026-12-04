@@ -213,7 +213,7 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
 
   companion object {
     private const val MAX_INT_MS = 2_147_483_647L
-    private const val MAX_GRANT_ATTEMPTS = 3
+    private val MAX_GRANT_ATTEMPTS = PressaySpeechTicket.MAX_ATTEMPTS.toInt()
 
     fun clampMs(value: Long): Long = value.coerceIn(0L, MAX_INT_MS)
 

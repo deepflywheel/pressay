@@ -282,7 +282,10 @@ export class AsrDiagnostics {
   reportGrantWait(stats: { attempts: number; elapsedMs: number }): void {
     if (this.frozen || this.data.realtimeGrantWaitMs != null) return;
     this.data.realtimeGrantWaitMs = clampMs(stats.elapsedMs);
-    this.data.realtimeGrantAttempts = Math.min(3, Math.max(1, Math.round(stats.attempts)));
+    this.data.realtimeGrantAttempts = Math.min(
+      SPEECH_TICKET.maxAttempts,
+      Math.max(1, Math.round(stats.attempts)),
+    );
   }
 
   /** The provider finish (finalize frame) went out. */

@@ -32,6 +32,7 @@ import {
   type AuthSession,
   type ClientAsrDiagnostics,
   type ClientEventFailureReason,
+  type CreateSpeechRunResponse,
   type SpeechClientGrant,
   type SpeechProvider,
   type VocabularyTerm,
@@ -284,6 +285,8 @@ export class VoiceRun {
 
   /** Realtime / file ASR diagnostics for the run-terminal product event; frozen when the run settles. */
   private readonly asr = new VoiceAsrDiagnostics();
+  /** A ticket that arrived after the file path took over: never connected, handed back to the warm slot at cleanup. */
+  private lateTicket: CreateSpeechRunResponse | null = null;
 
   constructor(private readonly options: VoiceRunOptions) {
     void this.result.catch(() => undefined);
@@ -456,8 +459,12 @@ export class VoiceRun {
       voiceTicketWarmSlot.returnUnused(ticket);
       return;
     }
-    // The file path already took over while the ticket was pending: a late ticket must not reopen realtime.
-    if (this.asrWinner || this.fileRecoveryRequired) return;
+    // The file path already took over while the ticket was pending: a late ticket must not reopen realtime. Keep it
+    // for the warm slot, which takes it back when the run ends (it refuses tickets while a run is active).
+    if (this.asrWinner || this.fileRecoveryRequired) {
+      this.lateTicket = ticket;
+      return;
+    }
     if (!ticket.providerGrant) {
       this.asr.reportRealtime('grant', 'error');
       throw new Error(SERVICE_FAILURE_MESSAGE);
@@ -1794,7 +1801,8 @@ export class VoiceRun {
     this.captureDrain?.settle(true);
     if (this.filePending) void this.options.recording?.cancelRecovery().catch(() => undefined);
     delete this.options.context;
-    voiceTicketWarmSlot.resumeAfterRun();
+    voiceTicketWarmSlot.resumeAfterRun(this.lateTicket);
+    this.lateTicket = null;
     this.connectionsReady = false;
     this.prebuffer.clear();
     this.pendingAudio = new Uint8Array(0);

@@ -574,6 +574,7 @@ class PressayVoiceClient(
     val diagnostics = asrDiagnostics
     // Set only when this run itself sent the hedged ticket request; a warm/prewarmed ticket leaves it null.
     var grantStats: PressayTicketHedge.Stats? = null
+    val abandoned = { generation != connectionGeneration || terminated.get() }
     thread(name = "pressay-ticket", isDaemon = true) {
       try {
         if (avoidProvider == null) {
@@ -581,7 +582,6 @@ class PressayVoiceClient(
         }
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
         val useWarm = knownFileRecovery?.takeIf { it.first == runAuthSnapshot.ownerId }?.second == false
-        val abandoned = { generation != connectionGeneration || terminated.get() }
         val ticket = (if (useWarm) claimWarmTicket(avoidProvider) else null)
           ?: requestTicketWithRefresh(avoidProvider, abandoned = abandoned, onGrantSettled = { grantStats = it })
         // The run's first ticket decides realtimeGrantWaitMs/Attempts; later reconnect tickets are ignored (first wins).
@@ -590,8 +590,9 @@ class PressayVoiceClient(
         if (ticket.quotaAware) quotaContinuationTicket = ticket.value
         openConnections(ticket, generation)
       } catch (error: Throwable) {
-        // A failed (or abandoned) ticket wait still happened; null if it failed before any request was sent.
-        diagnostics.reportGrantWait(grantStats)
+        // A failed ticket wait still happened (null if it failed before any request was sent). An abandoned one
+        // (connection replaced, run ended) never got its answer: a truncated sample would skew the hedge-delay p95.
+        if (!abandoned()) diagnostics.reportGrantWait(grantStats)
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
         // The hedge is over (every attempt answered or failed): record the grant failure now, with its real reason.
         val rejection = error as? VoiceStartException
