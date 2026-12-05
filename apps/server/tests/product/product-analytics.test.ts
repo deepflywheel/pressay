@@ -382,6 +382,8 @@ it('[admin.timing-sample-detail] 样本清单与聚合同源且按 event ID 读�
     realtimeAsrResult: null,
     realtimeAsrFailureStep: null,
     asrFinishWaitMs: null,
+    realtimeGrantWaitMs: null,
+    realtimeGrantAttempts: null,
     asrFinishResult: null,
     fileAsrWaitMs: null,
     fileAsrFailureStep: null,
