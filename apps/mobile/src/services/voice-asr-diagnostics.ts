@@ -36,13 +36,15 @@ export function realtimeGrantFailureResult(error: unknown): RealtimeAsrResult {
   return 'error';
 }
 
+const SPEECH_CONNECT_RESULTS: Partial<Record<SpeechError['code'], RealtimeAsrResult>> = {
+  connect_timeout: 'timeout',
+  invalid_grant: 'rejected',
+  unauthorized: 'rejected',
+};
+
 /** Outcome of a provider / text channel connection that failed before it became ready. */
 export function realtimeConnectFailureResult(error: unknown): RealtimeAsrResult {
-  if (error instanceof SpeechError) {
-    if (error.code === 'connect_timeout') return 'timeout';
-    if (error.code === 'invalid_grant' || error.code === 'unauthorized') return 'rejected';
-    return 'error';
-  }
+  if (error instanceof SpeechError) return SPEECH_CONNECT_RESULTS[error.code] ?? 'error';
   return realtimeGrantFailureResult(error);
 }
 

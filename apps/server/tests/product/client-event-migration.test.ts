@@ -43,6 +43,8 @@ it('[events.client-table-rename] 从主分支旧库升级保留事件、去重�
       {
         realtime_asr_result: null,
         realtime_asr_failure_step: null,
+        realtime_grant_wait_ms: null,
+        realtime_grant_attempts: null,
         asr_finish_wait_ms: null,
         asr_finish_result: null,
         file_asr_wait_ms: null,

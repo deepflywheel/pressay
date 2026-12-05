@@ -15,7 +15,7 @@ export const OBSERVATION_OPEN_DELAY_MS = 200;
 const SIDE_LIMIT = 5000;
 export const OBSERVATION_MAX_FIELD_LENGTH = 15_000;
 const SAMPLE_LENGTH = 1000;
-const LAYOUT_CHARACTERS = /[\r\n​-‏﻿]/g;
+const LAYOUT_CHARACTERS = /[\r\n\u200b-\u200f\ufeff]/g;
 
 export class DictionaryObservation {
   lastContent: string;

@@ -341,6 +341,9 @@ importers:
 
   apps/docs:
     dependencies:
+      '@astrojs/sitemap':
+        specifier: 3.7.7
+        version: 3.7.7
       '@astrojs/starlight':
         specifier: 0.43.2
         version: 0.43.2(astro@7.4.14(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.0)(yaml@2.8.3))(typescript@5.9.3)

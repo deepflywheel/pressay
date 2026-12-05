@@ -24,6 +24,7 @@ vi.mock('react-native', async () => {
     ActivityIndicator: host('ActivityIndicator'),
     Image: host('Image'),
     Modal: host('Modal'),
+    Platform: { OS: 'ios' },
     Pressable: host('Pressable'),
     SafeAreaView: host('SafeAreaView'),
     ScrollView: host('ScrollView'),

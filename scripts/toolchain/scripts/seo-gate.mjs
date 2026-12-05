@@ -234,9 +234,9 @@ function sitemapLocs(xml) {
 
 /**
  * Perform reconciliation on a build output. Return the findings array; an empty array indicates success.
- * `origin` From entity table; `outputDirs` From gate.json (product directory and static resource directory).
+ * Output roots and mounted site sections come from gate.json.
  */
-export function auditBuild({ entity, publisher, outputDirs }) {
+export function auditBuild({ entity, publisher, outputDirs, mounts = {} }) {
   const findings = [];
   const fail = (item, message) => findings.push({ item, message });
   const origin = entity.origin;
@@ -261,7 +261,10 @@ export function auditBuild({ entity, publisher, outputDirs }) {
   if (findings.length > 0) return findings;
 
   const readAt = (urlPath) => {
-    const file = resolveOutput(urlPath, outputDirs);
+    const mount = Object.entries(mounts).find(([prefix]) => urlPath.startsWith(prefix));
+    const file = mount
+      ? resolveOutput(urlPath.slice(mount[0].length), [mount[1]])
+      : resolveOutput(urlPath, outputDirs);
     return file ? fs.readFileSync(file, 'utf8') : null;
   };
 
@@ -446,11 +449,14 @@ export function runSeoGate(product, root = repoRoot) {
   const outputDirs = [gate.output, ...(gate.staticDirs ?? [])].map((dir) =>
     path.resolve(root, dir),
   );
-  for (const dir of outputDirs) {
+  const mounts = Object.fromEntries(
+    Object.entries(gate.mounts ?? {}).map(([prefix, dir]) => [prefix, path.resolve(root, dir)]),
+  );
+  for (const dir of [...outputDirs, ...Object.values(mounts)]) {
     if (!fs.existsSync(dir)) throw new Error(`产物目录不存在，先构建：${path.relative(root, dir)}`);
   }
   const publisher = entity.publisher ? entities[entity.publisher] : null;
-  return { skipped: null, findings: auditBuild({ entity, publisher, outputDirs }) };
+  return { skipped: null, findings: auditBuild({ entity, publisher, outputDirs, mounts }) };
 }
 
 function main() {

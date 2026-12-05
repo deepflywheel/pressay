@@ -1,23 +1,35 @@
+import sitemap from '@astrojs/sitemap';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
 import starlightThemeNova from 'starlight-theme-nova';
 
+const base = '/docs/';
+const locales = {
+  en: { label: 'English', lang: 'en' },
+  'zh-hans': { label: '简体中文', lang: 'zh-CN' },
+  'zh-hant': { label: '繁體中文', lang: 'zh-TW' },
+};
+
 export default defineConfig({
   site: process.env.PRESSAY_SITE_ORIGIN || 'https://pressay.ai',
-  base: '/docs/',
+  base,
   trailingSlash: 'always',
   outDir: '../../artifacts/docs/build/dist',
   server: { host: '127.0.0.1', port: 10043 },
   integrations: [
+    sitemap({
+      filter: (page) => new URL(page).pathname !== base,
+      i18n: {
+        defaultLocale: 'en',
+        locales: Object.fromEntries(Object.entries(locales).map(([key, { lang }]) => [key, lang])),
+      },
+    }),
     starlight({
       title: 'Pressay',
       logo: { src: '../../packages/assets/brand/icon/app-icon.svg' },
       defaultLocale: 'en',
-      locales: {
-        en: { label: 'English', lang: 'en' },
-        'zh-hans': { label: '简体中文', lang: 'zh-CN' },
-        'zh-hant': { label: '繁體中文', lang: 'zh-TW' },
-      },
+      locales,
+      routeMiddleware: './src/seo.ts',
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/deepflywheel/pressay' },
       ],

@@ -8,16 +8,16 @@
  * (animatedIndex / animatedPosition). This implements the same API with an RN Modal; the UI is still HeroUI's
  * official BottomSheet components and theme.
  */
-const React = require('react');
-const {
+import React from 'react';
+import {
   KeyboardAvoidingView,
   Modal,
   Pressable,
   StyleSheet,
   View,
   useWindowDimensions,
-} = require('react-native');
-const { useSharedValue } = require('react-native-reanimated');
+} from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 
 const SheetContext = React.createContext(null);
 
@@ -208,4 +208,4 @@ const styles = StyleSheet.create({
   grabber: { width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(128,128,128,0.4)' },
 });
 
-module.exports = { ReanimatedTrueSheet, ReanimatedTrueSheetProvider, useReanimatedTrueSheet };
+export { ReanimatedTrueSheet, ReanimatedTrueSheetProvider, useReanimatedTrueSheet };

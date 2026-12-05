@@ -1,3 +1,6 @@
 {
-  "output": "artifacts/web/build/dist"
+  "output": "artifacts/web/build/dist",
+  "mounts": {
+    "/docs/": "artifacts/docs/build/dist"
+  }
 }
