@@ -226,12 +226,12 @@ function configureGuest(ip) {
  * Don't install Xcode—skip the 2GB download and a whole set of configurations unrelated to the behavior being tested.
  */
 function installNode(ip) {
-  const pnpmVersion = PNPM_SPEC.split('+')[0];
+  const pnpmSpec = PNPM_SPEC.split('+')[0];
+  const pnpmVersion = pnpmSpec.slice('pnpm@'.length);
   // The base image comes with Node, but does not include pnpm. Checking for Node will cause the entire section to be skipped.
   // The missing issues will only be exposed as "pnpm: command not found" when running tests in the passenger aircraft.
-  const hasNode =
-    guestExec(ip, `node --version | grep -q "v${NODE_VERSION.split('.')[0]}"`).status === 0;
-  const hasPnpm = guestExec(ip, 'command -v pnpm').status === 0;
+  const hasNode = guestExec(ip, `node --version | grep -Fxq "v${NODE_VERSION}"`).status === 0;
+  const hasPnpm = guestExec(ip, `pnpm --version | grep -Fxq "${pnpmVersion}"`).status === 0;
   if (hasNode && hasPnpm) {
     console.log('[host-vm] 客机已有可用的 Node 与 pnpm');
     return;
@@ -239,7 +239,9 @@ function installNode(ip) {
   if (hasNode) {
     console.log(`[host-vm] 客机已有 Node，补装 ${pnpmVersion}`);
     expectOk(
-      guestExec(ip, `sudo npm install -g ${pnpmVersion} && pnpm --version`, { stdio: 'inherit' }),
+      guestExec(ip, `sudo npm install -g --force ${pnpmSpec} && pnpm --version`, {
+        stdio: 'inherit',
+      }),
       '安装 pnpm 失败',
     );
     return;
@@ -252,7 +254,7 @@ function installNode(ip) {
       `curl -fsSL https://nodejs.org/dist/v${NODE_VERSION}/${tarball}.tar.gz -o /tmp/node.tar.gz && ` +
         `sudo mkdir -p /usr/local && ` +
         `sudo tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 && ` +
-        `sudo /usr/local/bin/npm install -g ${pnpmVersion} && ` +
+        `sudo /usr/local/bin/npm install -g --force ${pnpmSpec} && ` +
         `/usr/local/bin/node --version && /usr/local/bin/pnpm --version`,
       { stdio: 'inherit' },
     ),
