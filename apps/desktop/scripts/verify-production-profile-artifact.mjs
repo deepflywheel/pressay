@@ -2,6 +2,7 @@ import { desktopArtifacts } from './desktop-artifacts.mjs';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { parseAst } from 'vite';
 
 const distRoot = path.join(desktopArtifacts, 'dist');
 const updateSmoke = process.argv.includes('--update-smoke');
@@ -46,14 +47,31 @@ for (const file of files) {
   }
 }
 
-const mainBundle = readFileSync(path.join(distRoot, 'main', 'index.js'), 'utf8');
-for (const productionMarker of ['ai.pressay.desktop', 'https://api.pressay.ai']) {
-  if (!mainBundle.includes(productionMarker)) {
-    violations.push(`main/index.js: 缺少 production 标记 ${productionMarker}`);
+// The bundler can split the main entry into several statically imported chunks.
+const mainRoot = path.join(distRoot, 'main');
+const mainChunks = new Set(
+  files.filter((file) => file.startsWith(`${mainRoot}${path.sep}`) && file.endsWith('.js')),
+);
+const mainImports = [path.join(mainRoot, 'index.js')];
+const mainBundle = [];
+for (const file of mainImports) {
+  if (!mainChunks.delete(file)) continue;
+  const source = readFileSync(file, 'utf8');
+  mainBundle.push(source);
+  for (const statement of parseAst(source).body) {
+    const specifier = statement.source?.value;
+    if (typeof specifier === 'string' && specifier.startsWith('.')) {
+      mainImports.push(path.resolve(path.dirname(file), specifier));
+    }
   }
 }
-if (updateSmoke && !mainBundle.includes(updateSmokeMarker)) {
-  violations.push(`main/index.js: 缺少 update-smoke 数据隔离标记 ${updateSmokeMarker}`);
+for (const productionMarker of ['ai.pressay.desktop', 'https://api.pressay.ai']) {
+  if (!mainBundle.some((source) => source.includes(productionMarker))) {
+    violations.push(`main bundle: 缺少 production 标记 ${productionMarker}`);
+  }
+}
+if (updateSmoke && !mainBundle.some((source) => source.includes(updateSmokeMarker))) {
+  violations.push(`main bundle: 缺少 update-smoke 数据隔离标记 ${updateSmokeMarker}`);
 }
 
 const preloadBundle = readFileSync(path.join(distRoot, 'main', 'preload.cjs'), 'utf8');
