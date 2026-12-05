@@ -320,7 +320,7 @@ export function copyDeploymentWorkspace(
       excludeNodeModules: true,
       dereference: false,
     });
-    materializeEscapingSymlinks(path.join(targetRoot, relative), project.path, implRoot);
+    materializeEscapingSymlinks(path.join(targetRoot, relative), project.path);
     const { devDependencies: _devDependencies, ...productionManifest } = project.manifest;
     writeFileSync(
       path.join(targetRoot, relative, 'package.json'),
@@ -345,15 +345,20 @@ export function copyDeploymentWorkspace(
 // The shared package (diagnostics system) links the dist directory to the build artifacts in the Git root the local artifacts directory directory.
 // The link becomes unresolvable once it leaves the source workspace. After copying, judge based on the realpath on the source side:
 // Links that remain within the product code directory of the target remain as they are, while links that escape are packaged according to the contents of the release package.
-export function materializeEscapingSymlinks(copiedRoot, sourceRoot, implRoot) {
-  const implReal = realpathSync(implRoot);
+/**
+ * Materialize every link that leaves the copied package. The boundary is the package itself, not the workspace:
+ * since the repository split, artifacts/ (where package dist links point) lives inside the workspace root, so a
+ * workspace boundary would leave those links in place and the payload would point back into the source checkout.
+ */
+export function materializeEscapingSymlinks(copiedRoot, sourceRoot) {
+  const packageReal = realpathSync(sourceRoot);
   const visit = (current) => {
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const candidate = path.join(current, entry.name);
       if (entry.isSymbolicLink()) {
         const sourceCandidate = path.join(sourceRoot, path.relative(copiedRoot, candidate));
         const real = realpathSync(sourceCandidate);
-        const relative = path.relative(implReal, real);
+        const relative = path.relative(packageReal, real);
         const escapes =
           relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
         if (!escapes) continue;
@@ -398,6 +403,9 @@ export function composeProductionPayload(packageName, workspaceRoot, deployed, p
   copyEntry(path.join(workspaceRoot, 'node_modules'), hoistedNodeModules, {
     dereference: false,
   });
+  // The hoisted install links the target package into the root node_modules. The payload is that package, so the
+  // self link has no destination; nothing in the package imports itself by name.
+  rmSync(packageModulePath(hoistedNodeModules, packageName), { recursive: true, force: true });
   const locations = [
     { source: path.join(workspaceRoot, 'node_modules'), target: hoistedNodeModules },
   ];
