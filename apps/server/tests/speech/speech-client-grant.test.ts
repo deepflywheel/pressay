@@ -30,7 +30,7 @@ const { captureAlarmMetrics } = await import('../helpers/alarm-metrics.js');
 const sonioxGrant = {
   version: 1 as const,
   provider: 'soniox' as const,
-  model: 'stt-rt-v5',
+  model: 'stt-rt-v6',
   region: 'us' as const,
   credentialSecret: 's'.repeat(32),
   websocketUrl: 'wss://stt-rt.soniox.com/transcribe-websocket',
@@ -71,7 +71,7 @@ describe('Pressay Provider-Direct grant 签发', () => {
       expect.objectContaining({
         env: expect.objectContaining({
           DF_SPEECH_PROVIDER: 'soniox',
-          DF_SPEECH_MODEL: 'stt-rt-v5',
+          DF_SPEECH_MODEL: 'stt-rt-v6',
           DF_SPEECH_REGION: 'us',
           DF_SPEECH_GRANT_TTL_SECONDS: '600',
           DF_SPEECH_MAX_SESSION_SECONDS: String(SPEECH_FLOW_PROVIDER_SESSION_MAX_MS / 1_000),

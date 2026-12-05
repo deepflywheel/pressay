@@ -40,7 +40,7 @@ export const SUPPORTED_SPEECH_PROVIDERS: readonly SupportedSpeechProvider[] = [
   {
     id: 'soniox',
     displayName: 'Soniox',
-    model: 'stt-rt-v5',
+    model: 'stt-rt-v6',
     processingRegion: '美国',
     dataRegion: 'us',
     audioRetention: '音频用于实时转写，按 Soniox 现行隐私政策处理与保留；Pressay 不存储原始音频。',
