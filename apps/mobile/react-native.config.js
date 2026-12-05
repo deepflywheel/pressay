@@ -3,5 +3,7 @@
 module.exports = {
   dependencies: {
     'react-native-quick-crypto': { platforms: { ios: null } },
+    // Harmony Metro uses this alias for its JavaScript runtime only. Android and iOS link the regular Worklets package.
+    'react-native-worklets-harmony': { platforms: { android: null, ios: null } },
   },
 };
