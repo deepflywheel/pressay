@@ -40,11 +40,11 @@
   },
   "devDependencies": {
     "@astrojs/check": "0.9.8",
-    "@astrojs/sitemap": "^3.7.3",
+    "@astrojs/sitemap": "^3.7.7",
     "@deepflywheel/ports": "file:../../packages/ports/releases/0.1.0/package.tgz",
     "@playwright/test": "1.61.1",
     "@pressay/assets": "workspace:*",
-    "@types/node": "^24.10.1",
+    "@types/node": "^24.19.4",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
     "@vitest/coverage-v8": "4.1.12",
@@ -52,7 +52,7 @@
     "jsdom": "28.1.0",
     "qrcode-generator": "2.0.4",
     "typescript": "5.9.3",
-    "vitest": "4.1.0"
+    "vitest": "4.1.12"
   },
   "dfTypecheck": {
     "projects": [

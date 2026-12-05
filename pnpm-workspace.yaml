@@ -29,6 +29,15 @@ packageExtensions:
   lucide-react@*:
     peerDependencies:
       '@types/react': '*'
+  # The Worklets Babel plugin imports these modules directly.
+  react-native-worklets@0.10.1:
+    dependencies:
+      '@babel/generator': ^7.29.17
+      '@babel/traverse': ^7.29.17
+  # The Electron plugin imports Vite but does not declare it as a peer.
+  vite-plugin-electron@0.29:
+    peerDependencies:
+      vite: ^7
 patchedDependencies:
   # node-gyp uses the streaming extraction API removed in tar 8.
   '@electron/node-gyp@10.2.0-electron.1': patches/@electron__node-gyp@10.2.0-electron.1.patch
