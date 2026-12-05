@@ -1912,6 +1912,17 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
       `ALTER TABLE client_events ADD COLUMN realtime_grant_attempts integer CHECK (realtime_grant_attempts >= 1 AND realtime_grant_attempts <= 3)`,
     ],
   },
+  {
+    id: '0108_soniox_realtime_v6_price',
+    statements: [
+      // Soniox bills by token. Use its published approximate hourly rate for duration-based metering.
+      `INSERT INTO model_prices
+      (id, capability, model, unit, usd_micros_per_unit, source_url, effective_at, created_at)
+     VALUES
+      ('1f50fc19-d811-4417-90b3-546c72ba9bb5', 'asr', 'stt-rt-v6', 'audio_hour', 120000,
+       'https://soniox.com/pricing', '2026-11-03T00:00:00Z', now())`,
+    ],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.

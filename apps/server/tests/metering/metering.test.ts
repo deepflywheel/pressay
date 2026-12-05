@@ -826,7 +826,7 @@ describe('旧版额度兼容', () => {
       const ready = await app.inject({ method: 'GET', url: '/readyz' });
 
       expect(ready.statusCode).toBe(200);
-      await getPool().query("UPDATE model_prices SET model = 'parked' WHERE model = 'stt-rt-v5'");
+      await getPool().query("UPDATE model_prices SET model = 'parked' WHERE model = 'stt-rt-v6'");
       const logged = vi.spyOn(logger, 'logServerEvent').mockImplementation(() => undefined);
       try {
         const degraded = await app.inject({ method: 'GET', url: '/readyz' });
@@ -835,11 +835,11 @@ describe('旧版额度兼容', () => {
         // Directory-level gap self-event: No reuse of incremental measurement, property remains flat scalar.
         expect(logged).toHaveBeenCalledWith('error', {
           eventName: 'metering.catalog.unpriced',
-          attrs: { capability: 'asr', model: 'stt-rt-v5' },
+          attrs: { capability: 'asr', model: 'stt-rt-v6' },
         });
       } finally {
         logged.mockRestore();
-        await getPool().query("UPDATE model_prices SET model = 'stt-rt-v5' WHERE model = 'parked'");
+        await getPool().query("UPDATE model_prices SET model = 'stt-rt-v6' WHERE model = 'parked'");
       }
 
       const response = await app.inject({ method: 'GET', url: '/readyz' });
@@ -915,9 +915,15 @@ describe('旧版额度兼容', () => {
     const models = billableModels();
 
     expect(models.map((m) => m.model)).toEqual(
-      expect.arrayContaining(['stt-rt-v5', 'qwen-audio-3.0-asr-flash-streaming']),
+      expect.arrayContaining(['stt-rt-v6', 'qwen-audio-3.0-asr-flash-streaming']),
     );
     expect(await modelPriceRepository.unpriced(models)).toEqual([]);
+    for (const model of ['stt-rt-v5', 'stt-rt-v6']) {
+      expect(await modelPriceRepository.current('asr', model)).toMatchObject({
+        unit: 'audio_hour',
+        usdMicrosPerUnit: 120_000,
+      });
+    }
   });
 
   it('[me.stats-words-all-features] /v1/me 的累计字数跨口述与指令汇总', async () => {
