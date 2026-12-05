@@ -1,6 +1,6 @@
 import type { Copy } from './locale-copy';
 
-export const CONTACT_EMAIL = 'support@deepflywheel.com';
+export const CONTACT_EMAIL = 'pressay@deepflywheel.com';
 
 export const CONTACT = {
   heading: { 'zh-CN': '联系我们', 'en-US': 'Contact us', 'zh-TW': '聯絡我們' },

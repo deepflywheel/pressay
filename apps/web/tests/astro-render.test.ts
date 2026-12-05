@@ -57,7 +57,7 @@ const cases: Record<string, readonly RenderRun[]> = {
     ).map((run) => ({ ...run, props: { ...run.props, mode } })),
   ),
   '../src/components/refund-page.astro': localizedRuns('/refund/', [
-    'support@deepflywheel.com',
+    'pressay@deepflywheel.com',
     '<h1',
   ]),
   '../src/pages/[locale]/billing/return.astro': localizedRuns('/billing/return/', [
@@ -142,7 +142,7 @@ const cases: Record<string, readonly RenderRun[]> = {
   '../src/components/footer.astro': localizedRuns('/', ['/contact/', '<footer']),
   '../src/components/contact-page.astro': localizedRuns('/contact/', [
     'data-contact-page',
-    'mailto:support@deepflywheel.com',
+    'mailto:pressay@deepflywheel.com',
     'id="contact-about"',
     'id="contact-email"',
   ]),
@@ -251,7 +251,10 @@ const cases: Record<string, readonly RenderRun[]> = {
       contains: ['href="#capture"', 'How?', 'data-footnote'],
     },
   ],
-  '../src/components/help-page.astro': localizedRuns('/help/', ['href="#']),
+  '../src/components/help-page.astro': localizedRuns('/help/', [
+    'href="#',
+    'pressay@deepflywheel.com',
+  ]),
   '../src/components/hero-demo.astro': localizedRuns('/', [
     'data-speed-demo',
     'data-type-text',
@@ -408,21 +411,19 @@ const cases: Record<string, readonly RenderRun[]> = {
     'data-privacy-point="history"',
   ]),
   '../src/components/legal-page.astro': [
-    {
-      path: '/en/privacy/',
-      props: { locale: 'en-US', kind: 'privacy' },
-      contains: ['<article', '<h2', '<h3'],
-    },
-    {
-      path: '/zh-hans/data-controls/',
-      props: { locale: 'zh-CN', kind: 'data-controls' },
-      contains: ['<ul', 'support@deepflywheel.com'],
-    },
-    {
-      path: '/zh-hant/terms/',
-      props: { locale: 'zh-TW', kind: 'terms' },
-      contains: ['<h2', 'data-controls'],
-    },
+    ...localizedRuns('/privacy/', [
+      '<article',
+      '<h2',
+      '<h3',
+      'mailto:pressay@deepflywheel.com',
+    ]).map((run) => ({ ...run, props: { ...run.props, kind: 'privacy' } })),
+    ...localizedRuns('/data-controls/', ['<ul', 'mailto:pressay@deepflywheel.com']).map((run) => ({
+      ...run,
+      props: { ...run.props, kind: 'data-controls' },
+    })),
+    ...localizedRuns('/terms/', ['<h2', 'data-controls', 'mailto:pressay@deepflywheel.com']).map(
+      (run) => ({ ...run, props: { ...run.props, kind: 'terms' } }),
+    ),
   ],
   '../src/components/localized-login-page.astro': localizedRuns('/login/', [
     'data-email-form',

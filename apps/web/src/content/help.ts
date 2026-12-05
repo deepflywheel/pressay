@@ -1,5 +1,6 @@
 import type { SiteLocale } from '../lib/site-locale';
 import { localizedPath } from '../lib/site-locale';
+import { CONTACT_EMAIL } from './contact';
 import { FREE_ALLOWANCE } from './free-allowance';
 import type { Copy } from './locale-copy';
 
@@ -577,9 +578,9 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
           'zh-TW': '聯絡方式',
         },
         answer: {
-          'zh-CN': 'support@deepflywheel.com',
-          'en-US': 'support@deepflywheel.com',
-          'zh-TW': 'support@deepflywheel.com',
+          'zh-CN': CONTACT_EMAIL,
+          'en-US': CONTACT_EMAIL,
+          'zh-TW': CONTACT_EMAIL,
         },
       },
     ],

@@ -113,7 +113,7 @@ export function registerBillingRoutes(app: FastifyInstance): void {
       { id: 'pro', action: 'choose_pro' },
       { id: 'enterprise', action: 'contact_sales' },
     ],
-    salesEmail: 'support@deepflywheel.com',
+    salesEmail: 'pressay@deepflywheel.com',
   }));
   route(contracts.getBillingOffersContract, 120, async () => ({
     offers: OFFERS,

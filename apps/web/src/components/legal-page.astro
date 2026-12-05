@@ -1,10 +1,10 @@
 ---
 import Prose from '../layouts/prose.astro';
 import { pick } from '../content/locale-copy';
+import { CONTACT_EMAIL } from '../content/contact';
 import {
   LEGAL_PAGES,
   LEGAL_UPDATED,
-  SUPPORT_EMAIL,
   fillLegalTokens,
   type LegalBlock,
   type LegalKind,
@@ -27,7 +27,7 @@ const page = LEGAL_PAGES[kind];
  */
 const tokens: Record<LegalToken, string> = {
   host: Astro.site?.hostname ?? 'pressay.ai',
-  email: SUPPORT_EMAIL,
+  email: CONTACT_EMAIL,
   dataControlsHref: localizedPath('/data-controls/', locale),
   cookiesHref: localizedPath('/cookies/', locale),
   privacyHref: localizedPath('/privacy/', locale),
