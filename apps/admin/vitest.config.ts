@@ -27,6 +27,8 @@ export default defineConfig({
      */
     testTimeout: 30_000,
     environment: 'node',
+    // Let jsdom supply Web Storage in browser tests.
+    execArgv: ['--no-experimental-webstorage'],
     // jsdom is missing browser APIs when rendering HeroUI (React Aria) components; in a node environment, this is an empty operation.
     setupFiles: ['vitest.setup.ts'],
     coverage: pressayCoverage('admin', ['src/**/*.{ts,tsx}'], {
