@@ -606,7 +606,7 @@ describe('SpeechFlowSession 结算主权', () => {
           requestId: `speech:failed-${mode}`,
           feature,
           llm: [],
-          asr: { model: 'stt-rt-v5', asrDurationMs: 3_000 },
+          asr: { model: 'stt-rt-v6', asrDurationMs: 3_000 },
         });
       } finally {
         vi.useRealTimers();
@@ -666,7 +666,7 @@ describe('SpeechFlowSession 结算主权', () => {
           requestId: `speech:cancelled-${mode}`,
           feature,
           llm: [],
-          asr: { model: 'stt-rt-v5', asrDurationMs: 500 },
+          asr: { model: 'stt-rt-v6', asrDurationMs: 500 },
         });
         expect(messageTypes(socket)).not.toContain('error');
       } finally {
@@ -758,7 +758,7 @@ describe('SpeechFlowSession 结算主权', () => {
           asrDurationMs: 4_000,
           detectedLanguage: null,
           llm: [],
-          asr: expect.objectContaining({ model: 'stt-rt-v5', asrDurationMs: 4_000 }),
+          asr: expect.objectContaining({ model: 'stt-rt-v6', asrDurationMs: 4_000 }),
         }),
       );
     } finally {
@@ -801,7 +801,7 @@ describe('SpeechFlowSession 结算主权', () => {
         requestId: 'speech:run-test',
         feature: 'dictate',
         llm: [],
-        asr: expect.objectContaining({ model: 'stt-rt-v5' }),
+        asr: expect.objectContaining({ model: 'stt-rt-v6' }),
       }),
     );
     expect(messageTypes(socket)).toEqual(['ready', 'transcript', 'refining']);
