@@ -46,3 +46,27 @@ server audio probe tests. In the PR, record what you ran, the platforms you
 verified, and any checks you need a maintainer to run. Maintainers use the
 local verification tooling for full cross-platform and release checks,
 including desktop E2E, visual regression, packaging, and signing.
+
+## Dependency updates
+
+For patch and minor updates, run `pnpm update -r` in a fresh checkout to resolve
+within the ranges already declared in the workspace. Use dependency exclusion
+patterns for updates tracked separately. Review both the manifests and
+`pnpm-lock.yaml`, then verify the affected apps and packages.
+
+Install the full workspace when checking desktop dependency updates. pnpm can
+install multiple instances of the same Vite version for different Node type
+versions. The `vite-plugin-electron` package extension in `pnpm-workspace.yaml`
+declares its Vite peer so the plugin and the desktop app share the same instance.
+When updating the plugin, check whether its own manifest declares the peer.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run build:packages
+DF_BUILD_CACHE=off pnpm --filter @pressay/desktop run typecheck
+pnpm --filter @pressay/desktop run test
+```
+
+The React Native Worklets package extension declares the Babel generator and
+traversal modules used by its plugin. Run `pnpm --filter @pressay/mobile run
+test:android` after Babel or Worklets updates to verify the keyboard bundle.

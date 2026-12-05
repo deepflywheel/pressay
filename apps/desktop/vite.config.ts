@@ -6,7 +6,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { resolveDevPort } from '@deepflywheel/ports';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin, type PluginOption } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import electron from 'vite-plugin-electron';
 import { desktopArtifacts, prepareDesktopRuntime } from './scripts/desktop-artifacts.mjs';
 import { validateDevMain } from './scripts/dev/dev-electron-entry.mjs';
@@ -178,8 +178,6 @@ export default defineConfig(({ command, mode }) => {
   if (runtimeProfile !== 'production') prepareDesktopRuntime();
   // Only the released version is recorded: the updated smoke candidate is also a production Profile, but not an official product.
   const recordsBundleInputs = isBuild && runtimeProfile === 'production' && !isUpdateSmoke;
-  // pnpm will create different peer instances for Vite based on the Node type version.
-  // The plugin of vite-plugin-electron is compatible with the current Vite during runtime, but private types across peer instances are not compatible.
   const electronPlugins = electron([
     {
       entry: resolve(appRoot, 'src/main/index.ts'),
@@ -271,7 +269,7 @@ export default defineConfig(({ command, mode }) => {
         },
       },
     },
-  ]) as unknown as PluginOption;
+  ]);
 
   return {
     root: resolve(appRoot, 'src/renderer'),
