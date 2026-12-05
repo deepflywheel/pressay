@@ -31,6 +31,7 @@ test('门禁文件全集包含当前已跟踪与未跟踪文件，排除尚未�
 
 test('产品预检收集现行工作区测试，独立包源码和已发布快照使用自己的工具链', () => {
   const paths = [
+    'package.json',
     'apps/web/package.json',
     'apps/web/playwright.config.ts',
     'apps/web/tests/routes.test.ts',
@@ -44,6 +45,7 @@ test('产品预检收集现行工作区测试，独立包源码和已发布快�
     'packages/billing/releases/0.4.0/source/src/billing.test.ts',
   ];
   assert.deepEqual(pressayVitestManifestPaths(paths), [
+    'package.json',
     'apps/web/package.json',
     'packages/contracts/package.json',
   ]);

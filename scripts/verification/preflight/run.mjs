@@ -161,7 +161,8 @@ const isActiveProductTestPath = (file) =>
 
 export function pressayVitestManifestPaths(repositoryPaths) {
   return repositoryPaths.filter(
-    (file) => isActiveProductTestPath(file) && file.endsWith('/package.json'),
+    (file) =>
+      file === 'package.json' || (isActiveProductTestPath(file) && file.endsWith('/package.json')),
   );
 }
 
