@@ -215,6 +215,9 @@ test('部署副本把指出包目录的链接实体化，即使目标仍在 work
   materializeEscapingSymlinks(copied, source);
 
   assert.equal(lstatSync(path.join(copied, 'dist')).isDirectory(), true);
-  assert.equal(readFileSync(path.join(copied, 'dist/index.js'), 'utf8'), 'export const ok = true;\n');
+  assert.equal(
+    readFileSync(path.join(copied, 'dist/index.js'), 'utf8'),
+    'export const ok = true;\n',
+  );
   assert.equal(readlinkSync(path.join(copied, 'own.js')), 'lib/own.js');
 });
