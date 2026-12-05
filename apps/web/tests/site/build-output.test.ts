@@ -19,10 +19,12 @@ import {
   readAbs,
   relToSrc,
   srcFiles,
+  webRoot,
 } from '../support/site';
 
 // Read build outputs only in beforeAll. Collection, including vitest list and the test-collection preflight,
 // Running on a cold checkout, the dist does not exist yet; the execution is first performed by the test script before the astro build.
+const docsDist = path.resolve(webRoot, '../../artifacts/docs/build/dist');
 let homeHtmlByPrefix: Record<string, string>;
 beforeAll(() => {
   homeHtmlByPrefix = Object.fromEntries(
@@ -61,7 +63,6 @@ describe('构建产物覆盖', () => {
   });
 
   it('每个站内链接都指向一个真实存在的页面', () => {
-    const docsDist = path.resolve(distDir, '../../../docs/build/dist');
     // The most common mistake in static websites is changing the page path without updating the corresponding entry.
     // This type of error does not fail during the build process; it only becomes apparent when a visitor encounters a 404 error.
     const routes = new Set(
@@ -99,7 +100,6 @@ describe('构建产物覆盖', () => {
   });
 
   it('includes the stylesheets linked by each localized iOS guide', () => {
-    const docsDist = path.resolve(distDir, '../../../docs/build/dist');
     for (const { prefix } of LOCALES) {
       const html = readAbs(path.join(docsDist, prefix, 'ios', 'index.html'));
       const document = new JSDOM(html).window.document;
