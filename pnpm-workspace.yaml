@@ -86,6 +86,8 @@ overrides:
   '@expo/cli@>=57.0.0 <57.0.35': 57.0.35
   metro@>=0.84.0 <0.84.6: 0.84.6
   query-string@7.1.3>decode-uri-component: 0.5.1
+  # Harmony autolinking's JSON5 writer uses the AST API. This release drops its legacy glob stack.
+  json5-writer@0.2.0>jscodeshift: 17.4.0
   smol-toml@>=1.0.0 <1.7.1: 1.7.1
   source-map-js@>=1.0.0 <1.2.2: 1.2.2
 minimumReleaseAgeExclude:
