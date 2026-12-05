@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24.15.0"
+    "node": ">=26.14.0"
   },
   "scripts": {
     "dev": "cross-env NODE_ENV=development node --watch --watch-preserve-output --import tsx src/main.ts",

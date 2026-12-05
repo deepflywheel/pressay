@@ -30,6 +30,7 @@ import { serviceId } from './service-identity.mjs';
 import { writeReleaseLinks, verifyReleaseLinks } from './links.mjs';
 import { publishedReferences } from '../dependency-references.mjs';
 
+const deploymentNodeImage = `node:${readFileSync(path.join(productRepositoryRoot, '.nvmrc'), 'utf8').trim()}-bookworm-slim`;
 const executableMode = 0o755;
 const firstPartyScopes = ['@deepflywheel', '@pressay'];
 // Tool cache and logs are not runtime artifacts: turbo task logs, ESLint cache (records local absolute paths), and tsc incremental information.
@@ -60,11 +61,15 @@ function workspacePnpmVersion(root) {
 }
 
 export function runWorkspacePnpm(root, args, options = {}) {
-  return run('corepack', [`pnpm@${workspacePnpmVersion(root)}`, ...args], {
-    ...options,
-    env: { ...packageManagerCaches(), ...nativeDependencyCaches(), ...options.env },
-    cwd: root,
-  });
+  return run(
+    'npm',
+    ['exec', '--yes', '--package', `pnpm@${workspacePnpmVersion(root)}`, '--', 'pnpm', ...args],
+    {
+      ...options,
+      env: { ...packageManagerCaches(), ...nativeDependencyCaches(), ...options.env },
+      cwd: root,
+    },
+  );
 }
 
 function copyEntry(source, target, { excludeNodeModules = false, dereference = true } = {}) {
@@ -285,20 +290,9 @@ export function copyDeploymentWorkspace(
   }
 
   const listed = JSON.parse(
-    run(
-      'corepack',
-      [
-        `pnpm@${workspacePnpmVersion(implRoot)}`,
-        '--dir',
-        implRoot,
-        'list',
-        '--recursive',
-        '--depth',
-        '-1',
-        '--json',
-      ],
-      { cwd: path.resolve(implRoot, '..'), capture: true },
-    ),
+    runWorkspacePnpm(implRoot, ['list', '--recursive', '--depth', '-1', '--json'], {
+      capture: true,
+    }),
   );
   const projects = listed.map((project) => ({
     name: project.name,
@@ -561,7 +555,7 @@ function assertLinuxX64RuntimeDependencies(appRoot, runtimeImportSpecifiers) {
       `${realpathSync(appRoot)}:/app:ro`,
       '--workdir',
       '/app',
-      'node:24-bookworm-slim',
+      deploymentNodeImage,
       'node',
       '--input-type=module',
       '--eval',
@@ -584,7 +578,6 @@ export function productionInstallState(workspaceRoot, sourceWorkspace, mirrorRoo
     cache: shared.PNPM_CONFIG_CACHE_DIR,
     state: shared.PNPM_CONFIG_STATE_DIR,
     npm: shared.npm_config_cache,
-    corepack: shared.COREPACK_HOME,
     nodegyp: nativeDependencyCaches().npm_config_devdir,
     temporary,
     containerTemporary:
@@ -598,7 +591,6 @@ export function productionCacheMounts(caches) {
     cache: 'PNPM_CONFIG_CACHE_DIR',
     state: 'PNPM_CONFIG_STATE_DIR',
     npm: 'npm_config_cache',
-    corepack: 'COREPACK_HOME',
     nodegyp: 'npm_config_devdir',
   })
     .flatMap(([name, variable]) => [
@@ -637,17 +629,9 @@ function installProductionWorkspace(workspaceRoot, implRoot, mirrorRoot) {
     cache: shared.PNPM_CONFIG_CACHE_DIR,
     state: shared.PNPM_CONFIG_STATE_DIR,
     npm: shared.npm_config_cache,
-    corepack: shared.COREPACK_HOME,
     nodegyp: nativeDependencyCaches().npm_config_devdir,
   };
-  for (const directory of [
-    caches.store,
-    caches.cache,
-    caches.state,
-    caches.npm,
-    caches.corepack,
-    caches.nodegyp,
-  ])
+  for (const directory of [caches.store, caches.cache, caches.state, caches.npm, caches.nodegyp])
     mkdirSync(directory, { recursive: true });
   const uid = typeof process.getuid === 'function' ? process.getuid() : 1000;
   const gid = typeof process.getgid === 'function' ? process.getgid() : 1000;
@@ -674,12 +658,13 @@ function installProductionWorkspace(workspaceRoot, implRoot, mirrorRoot) {
       `${realpathSync(mirrorRoot)}:/workspace`,
       '--workdir',
       `/workspace/${path.relative(mirrorRoot, workspaceRoot).split(path.sep).join('/')}`,
-      'node:24-bookworm-slim',
+      deploymentNodeImage,
       'sh',
       '-lc',
       [
         'ulimit -c 0',
-        `corepack pnpm@${workspacePnpmVersion(implRoot)} --dir /workspace/${path.relative(mirrorRoot, workspaceRoot).split(path.sep).join('/')} --store-dir=/pnpm/store --cache-dir=/pnpm/cache --optimistic-repeat-install=false --prefer-offline --config.node-linker=hoisted install --prod --frozen-lockfile`,
+        `npm install --global --prefix /tmp/df-pnpm pnpm@${workspacePnpmVersion(implRoot)} || exit $?`,
+        `/tmp/df-pnpm/bin/pnpm --dir /workspace/${path.relative(mirrorRoot, workspaceRoot).split(path.sep).join('/')} --store-dir=/pnpm/store --cache-dir=/pnpm/cache --optimistic-repeat-install=false --prefer-offline --config.node-linker=hoisted install --prod --frozen-lockfile`,
         'status=$?',
         'if [ "$status" -ne 0 ]; then',
         `  test -f /workspace/${path.relative(mirrorRoot, workspaceRoot).split(path.sep).join('/')}/node_modules/.modules.yaml || exit "$status"`,

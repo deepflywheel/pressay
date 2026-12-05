@@ -14,6 +14,7 @@ import {
 
 export const gitRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const productRoot = gitRoot;
+const releaseNodeVersion = `v${readFileSync(path.join(productRoot, '.nvmrc'), 'utf8').trim()}`;
 const states = [
   'candidate_committed',
   'local_verified',
@@ -175,15 +176,17 @@ export function releaseGateRan(gates, head, gate) {
   return (
     gates?.head === head &&
     gates.status === 'passed' &&
-    gates.environment?.node === 'v24.15.0' &&
+    gates.environment?.node === releaseNodeVersion &&
     Boolean(ran(gates.steps, `pressay/${gate}`))
   );
 }
 export function validateLocalCI(ci, head, gates = null, required = pressayGates) {
-  if (ci.head !== head || ci.status !== 'passed' || ci.environment?.node !== 'v24.15.0')
+  if (ci.head !== head || ci.status !== 'passed' || ci.environment?.node !== releaseNodeVersion)
     throw new Error('候选 Local CI 不匹配或未通过');
   const complete =
-    gates?.head === head && gates.status === 'passed' && gates.environment?.node === 'v24.15.0'
+    gates?.head === head &&
+    gates.status === 'passed' &&
+    gates.environment?.node === releaseNodeVersion
       ? gates.steps
       : [];
   for (const gate of required) {

@@ -10,7 +10,7 @@ sidebar:
 ## 事前準備
 
 - 已安裝 Xcode 27 與 iOS 模擬器執行環境的 Mac。
-- Git、Node.js 24.15 或更新版本，以及 pnpm 11.7.0。
+- Git、Node.js 26.14.0 或更新版本，以及 pnpm 11.29.0。
 - 終端機的 `PATH` 中可找到 CocoaPods、Python 3、CMake、Make 與 Ninja。
 - 執行中的 Docker 引擎與 Docker Compose，用於啟動本機 PostgreSQL。
 

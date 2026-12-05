@@ -13,7 +13,7 @@ sidebar:
 
 ## 事前準備
 
-安裝 Git、Node.js 24.15 或更新版本、pnpm 11.7.0、Python 3 與 Make，並準備支援 Compose 的 Docker 以執行本機 API。Android 原生建置還需要 JDK 17 或 21、Android SDK Platform 36、Build Tools 36.0.0、NDK 27.1.12297006、CMake 與 Ninja。將 `JAVA_HOME` 與 `ANDROID_HOME` 指向相應的安裝目錄。在 Android Studio 的 Device Manager 建立並啟動 Android 虛擬裝置。
+安裝 Git、Node.js 26.14.0 或更新版本、pnpm 11.29.0、Python 3 與 Make，並準備支援 Compose 的 Docker 以執行本機 API。Android 原生建置還需要 JDK 17 或 21、Android SDK Platform 36、Build Tools 36.0.0、NDK 27.1.12297006、CMake 與 Ninja。將 `JAVA_HOME` 與 `ANDROID_HOME` 指向相應的安裝目錄。在 Android Studio 的 Device Manager 建立並啟動 Android 虛擬裝置。
 
 ## 建置與執行
 

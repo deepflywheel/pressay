@@ -10,7 +10,7 @@ Build the Pressay Debug app and keyboard extension from the public repository. R
 ## Prerequisites
 
 - A Mac with Xcode 27 and an installed iOS Simulator runtime.
-- Git, Node.js 24.15 or later, and pnpm 11.7.0.
+- Git, Node.js 26.14.0 or later, and pnpm 11.29.0.
 - CocoaPods, Python 3, CMake, Make, and Ninja available on your terminal's `PATH`.
 - A running Docker engine with Docker Compose for local PostgreSQL.
 

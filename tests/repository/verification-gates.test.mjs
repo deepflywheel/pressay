@@ -281,7 +281,7 @@ test('PR 验证把逐道结果归档为候选证据，发布事务据此判定�
     assert.equal(incomplete.steps[1].reason, '本机没有执行环境');
 
     runPullRequest(commands, () => ({ status: 'passed', exitCode: 0 }), { root, identity });
-    const passed = { ...read(), environment: { node: 'v24.15.0' } };
+    const passed = { ...read(), environment: { node: 'v26.14.0' } };
     assert.equal(passed.status, 'passed');
     assert.deepEqual(
       passed.steps.map((step) => step.name),
@@ -306,7 +306,7 @@ test('PR 验证把逐道结果归档为候选证据，发布事务据此判定�
     assert.equal(failed.steps.length, 2);
     assert.throws(
       () =>
-        validateLocalCI({ ...failed, environment: { node: 'v24.15.0' } }, head, null, ['default']),
+        validateLocalCI({ ...failed, environment: { node: 'v26.14.0' } }, head, null, ['default']),
       /不匹配或未通过/u,
     );
 

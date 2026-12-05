@@ -148,7 +148,7 @@ test('平台门禁按实际发布范围选择，未发布平台不阻断但必�
   const ci = {
     head,
     status: 'passed',
-    environment: { node: 'v24.15.0' },
+    environment: { node: 'v26.14.0' },
     steps: ['default', 'web-e2e'].map((name) => ({
       name: `验证 pressay/${name}`,
       status: 'passed',
@@ -178,7 +178,7 @@ test('平台门禁按实际发布范围选择，未发布平台不阻断但必�
   const macRelease = {
     head,
     status: 'passed',
-    environment: { node: 'v24.15.0' },
+    environment: { node: 'v26.14.0' },
     steps: [{ name: 'pressay/macos-update', status: 'passed', exitCode: 0 }],
   };
   assert.throws(
@@ -258,14 +258,14 @@ test('日常门禁与发行门禁按各自证据来源裁决，Local CI 不能�
   const ci = {
     head,
     status: 'passed',
-    environment: { node: 'v24.15.0' },
+    environment: { node: 'v26.14.0' },
     steps: names.map((name) => ({ name: `验证 pressay/${name}`, status: 'passed', exitCode: 0 })),
   };
   assert.throws(() => validateLocalCI(ci, head), /ios-ticket-lifecycle/);
   const releaseEvidence = {
     head,
     status: 'passed',
-    environment: { node: 'v24.15.0' },
+    environment: { node: 'v26.14.0' },
     steps: ['ios-ticket-lifecycle', 'windows-package', 'macos-update'].map((id) => ({
       name: `pressay/${id}`,
       status: 'passed',
@@ -313,7 +313,7 @@ test('Local CI 按改动只选部分门禁时，由同 HEAD 的完整验收证�
   const scoped = {
     head,
     status: 'passed',
-    environment: { node: 'v24.15.0' },
+    environment: { node: 'v26.14.0' },
     steps: ['desktop:verify', 'macos-host'].map((name) => ({
       name: `验证 pressay/${name}`,
       status: 'passed',
@@ -323,7 +323,7 @@ test('Local CI 按改动只选部分门禁时，由同 HEAD 的完整验收证�
   const gates = {
     head,
     status: 'passed',
-    environment: { node: 'v24.15.0' },
+    environment: { node: 'v26.14.0' },
     steps: ['preflight', ...names, 'ios-ticket-lifecycle'].map((name) => ({
       name: `pressay/${name}`,
       status: 'passed',

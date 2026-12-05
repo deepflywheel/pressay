@@ -11,7 +11,7 @@ sidebar:
 
 ## 前置要求
 
-安装 Git、Node.js 24.15 或更高版本、pnpm 11.7.0、Python 3 和 .NET 8 或更高版本的 SDK。Windows helper 以 .NET 8 为目标，按自包含方式发布。安装 Visual Studio C++ Build Tools，包含原生录音库需要的 x64、ARM64 编译器和 CMake 组件。如果 API 也在 Windows 上运行，准备带 Compose 的 Docker 来启动 PostgreSQL。
+安装 Git、Node.js 26.14.0 或更高版本、pnpm 11.29.0、Python 3 和 .NET 8 或更高版本的 SDK。Windows helper 以 .NET 8 为目标，按自包含方式发布。安装 Visual Studio C++ Build Tools，包含原生录音库需要的 x64、ARM64 编译器和 CMake 组件。如果 API 也在 Windows 上运行，准备带 Compose 的 Docker 来启动 PostgreSQL。
 
 ## 开发环境
 

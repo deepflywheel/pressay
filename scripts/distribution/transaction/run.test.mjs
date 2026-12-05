@@ -123,7 +123,7 @@ const head = 'a'.repeat(40);
 const gates = (overrides = {}) => ({
   head,
   status: 'passed',
-  environment: { node: 'v24.15.0' },
+  environment: { node: 'v26.14.0' },
   steps: [{ name: 'pressay/default', status: 'passed', exitCode: 0 }],
   ...overrides,
 });

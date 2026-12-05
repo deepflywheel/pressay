@@ -21,9 +21,8 @@ fi
 export PATH=/usr/local/bin:$PATH
 node -v
 
-echo "== [3/6] 启用 corepack + pnpm ${PNPM_VERSION} =="
-sudo /usr/local/bin/corepack enable --install-directory /usr/local/bin
-sudo /usr/local/bin/corepack prepare "pnpm@${PNPM_VERSION}" --activate
+echo "== [3/6] Install pnpm ${PNPM_VERSION} =="
+sudo /usr/local/bin/npm install --global --prefix /usr/local "pnpm@${PNPM_VERSION}" --force
 pnpm -v
 
 echo "== [4/6] 关掉一切会干扰无人值守的系统行为 =="
