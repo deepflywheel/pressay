@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { withContractFieldInvariant } from '../../common/field-semantics.js';
 
 import { CLIENT_PLATFORM_SCHEMA } from '../../common/commerce.js';
+import { SPEECH_TICKET } from '../../common/run-phase.generated.js';
 import { SPEECH_RUN_MODE_SCHEMA } from '../../common/speech.js';
 import { SPEECH_PROVIDER_ID_SCHEMA } from '../../common/speech-policy.js';
 import {
@@ -98,6 +99,20 @@ export const CLIENT_ASR_DIAGNOSTIC_FIELDS = {
   fileAsrWaitMs: z.number().int().min(0).max(2147483647).nullable().optional(),
   fileAsrFailureStep: FILE_ASR_FAILURE_STEP_SCHEMA.nullable().optional(),
   fileAsrResult: FILE_ASR_RESULT_SCHEMA.nullable().optional(),
+  /**
+   * Client-perceived wait for this run's realtime ticket: from the first send to the settled answer, hedged resends
+   * included. Null when the run took a ticket already held (warm slot) without a request, or never asked for one.
+   * The sample that tunes the hedge delay (`SPEECH_TICKET.hedgeDelayMs`).
+   */
+  realtimeGrantWaitMs: z.number().int().min(0).max(2147483647).nullable().optional(),
+  /** Ticket requests sent for this run (hedged resends included); null exactly when `realtimeGrantWaitMs` is. */
+  realtimeGrantAttempts: z
+    .number()
+    .int()
+    .min(1)
+    .max(SPEECH_TICKET.maxAttempts)
+    .nullable()
+    .optional(),
 } as const;
 export const CLIENT_ASR_DIAGNOSTICS_SCHEMA = z.object(CLIENT_ASR_DIAGNOSTIC_FIELDS).strict();
 export type ClientAsrDiagnostics = z.infer<typeof CLIENT_ASR_DIAGNOSTICS_SCHEMA>;

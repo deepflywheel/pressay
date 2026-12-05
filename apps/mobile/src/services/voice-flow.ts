@@ -30,7 +30,9 @@ import {
   SPEECH_FLOW_URGENT_COUNTDOWN_MS,
   SPEECH_FLOW_WARNING_AT_MS,
   type AuthSession,
+  type ClientAsrDiagnostics,
   type ClientEventFailureReason,
+  type CreateSpeechRunResponse,
   type SpeechClientGrant,
   type SpeechProvider,
   type VocabularyTerm,
@@ -65,6 +67,13 @@ import {
   speechFlowFailure,
 } from './voice-channel';
 import { voiceTicketWarmSlot } from './voice-ticket-warm-slot';
+import {
+  VoiceAsrDiagnostics,
+  fileAsrFailureResult,
+  realtimeConnectFailureResult,
+  realtimeGrantFailureResult,
+} from './voice-asr-diagnostics';
+import { ticketStatsOf } from './ticket-stats';
 import {
   emptyLiveView,
   frozenLiveText,
@@ -274,8 +283,21 @@ export class VoiceRun {
     this.rejectResult = reject;
   });
 
+  /** Realtime / file ASR diagnostics for the run-terminal product event; frozen when the run settles. */
+  private readonly asr = new VoiceAsrDiagnostics();
+  /** A ticket that arrived after the file path took over: never connected, handed back to the warm slot at cleanup. */
+  private lateTicket: CreateSpeechRunResponse | null = null;
+
   constructor(private readonly options: VoiceRunOptions) {
     void this.result.catch(() => undefined);
+  }
+
+  /**
+   * Contract-validated ASR diagnostics of this run (`CLIENT_ASR_DIAGNOSTIC_FIELDS`), available once the run settled.
+   * The host app hands them to whoever reports the run-terminal event (the iOS keyboard via the result metadata).
+   */
+  get asrDiagnostics(): ClientAsrDiagnostics | null {
+    return this.asr.snapshot();
   }
 
   get recordingId(): string | undefined {
@@ -334,6 +356,7 @@ export class VoiceRun {
   private async performConfirm(confirmedAtTicks: string | null): Promise<void> {
     await this.prepare();
     if (this.settled || this.confirmed) return;
+    this.asr.reportRealtime('prepare');
     // The native audio capture boundary uses a separate monotonic clock to enforce the upper limit on recording duration; the JS timer must also be truly suspended when the mic is off.
     await this.options.recording?.begin();
     if (this.settled) {
@@ -377,19 +400,39 @@ export class VoiceRun {
     if (this.options.offlineQaFixture) throw new Error(SERVICE_FAILURE_MESSAGE);
     const token = this.options.auth.session.accessToken;
     let ticket: Awaited<ReturnType<typeof createVoiceRun>>;
+    this.asr.reportRealtime('grant');
+    // Only a request this run sent itself measures the grant wait; a warm ticket or a joined prewarm does not.
+    let own: unknown = null;
+    const mine = <T>(pending: Promise<T>): Promise<T> =>
+      pending.then(
+        (value) => {
+          own = value;
+          return value;
+        },
+        (error: unknown) => {
+          own = error;
+          throw error;
+        },
+      );
     try {
       ticket = this.options.fileRecoveryEnabled
-        ? await createVoiceRun(
-            token,
-            avoidProvider,
-            false,
-            this.quotaContinuationTicket,
-            this.supportsSegmentedFlow(),
+        ? await mine(
+            createVoiceRun(
+              token,
+              avoidProvider,
+              false,
+              this.quotaContinuationTicket,
+              this.supportsSegmentedFlow(),
+            ),
           )
         : await voiceTicketWarmSlot.claim(avoidProvider, (provider) =>
-            createVoiceRun(token, provider),
+            mine(createVoiceRun(token, provider)),
           );
+      if (ticket === own) this.asr.reportGrantWait(ticketStatsOf(ticket));
     } catch (error) {
+      if (error === own) this.asr.reportGrantWait(ticketStatsOf(error));
+      // Record the grant failure the moment it happens, with its real reason (quota → rejected, no answer → timeout).
+      if (!this.settled) this.asr.reportRealtime('grant', realtimeGrantFailureResult(error));
       if (
         !(error instanceof ApiError) ||
         error.action !== 'wait_quota' ||
@@ -416,7 +459,17 @@ export class VoiceRun {
       voiceTicketWarmSlot.returnUnused(ticket);
       return;
     }
-    if (!ticket.providerGrant) throw new Error(SERVICE_FAILURE_MESSAGE);
+    // The file path already took over while the ticket was pending: a late ticket must not reopen realtime. Keep it
+    // for the warm slot, which takes it back when the run ends (it refuses tickets while a run is active).
+    if (this.asrWinner || this.fileRecoveryRequired) {
+      this.lateTicket = ticket;
+      return;
+    }
+    if (!ticket.providerGrant) {
+      this.asr.reportRealtime('grant', 'error');
+      throw new Error(SERVICE_FAILURE_MESSAGE);
+    }
+    this.asr.reportRealtime('connect');
     this.segmentedFlow = ticket.flow === 'segmented' && this.supportsSegmentedFlow();
     if (this.options.fileRecoveryEnabled) this.quotaContinuationTicket = ticket.ticket;
     this.currentProvider = ticket.providerGrant.provider;
@@ -430,6 +483,7 @@ export class VoiceRun {
       if (this.settled || generation !== this.connectionGeneration) return;
       this.clearConnectTimer();
       this.connectionsReady = true;
+      this.asr.reportRealtime('stream');
       this.prebuffer.flush((chunk) => this.sendSpeechAudio(new Uint8Array(chunk)));
       if (this.settled) return;
       if (this.stopRequested && this.captureStopped) void this.finishSpeechAndStop();
@@ -452,6 +506,7 @@ export class VoiceRun {
         return;
       }
       if (!this.audioEncodingFailed) this.noteProviderFailure();
+      this.asr.reportRealtime('connect', realtimeConnectFailureResult(error));
       throw error;
     }
   }
@@ -809,6 +864,7 @@ export class VoiceRun {
       return;
     }
     this.stopStarted = true;
+    this.asr.reportRealtime('finish');
     if (
       this.canRecoverFile() &&
       this.speechStream.supportsAudioProgress &&
@@ -820,6 +876,8 @@ export class VoiceRun {
       }) >=
         SPEECH_FALLBACK.maxPendingChunks * SPEECH_FALLBACK.chunkMs
     ) {
+      // The provider is too far behind to finish within the realtime deadline: the file path takes over.
+      this.asr.reportRealtime('finish', 'timeout');
       this.fail(new Error(SERVICE_FAILURE_MESSAGE));
       return;
     }
@@ -835,6 +893,7 @@ export class VoiceRun {
       const segmentedRemaining = this.segmentedFlow
         ? segmentedAsrRemainingMs(this.durationMs(), Date.now() - this.stopRequestedAt)
         : null;
+      if (segmentedRemaining !== 0) this.asr.beginFinish();
       result =
         segmentedRemaining === 0
           ? 'timeout'
@@ -851,8 +910,10 @@ export class VoiceRun {
                   : SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS),
             );
     } catch {
+      this.asr.reportFinish('error');
       result = 'closed';
     }
+    this.asr.reportFinish(result);
     if (
       generation !== this.connectionGeneration ||
       this.settled ||
@@ -862,6 +923,7 @@ export class VoiceRun {
       return;
     // By the deadline, there is no deliverable text on this machine: no real-time victory is recognized, and if it fails to complete, it will be terminated. If it can be recovered, it will be handed over to the file recognition system.
     if (result === 'timeout' && this.segmentedFlow && this.localTranscript().trim()) {
+      this.asr.reportRealtime('finish', 'timeout');
       this.segmentedTimedOut = true;
       this.endTranscript();
       this.speechStream = null;
@@ -870,11 +932,13 @@ export class VoiceRun {
       return;
     }
     if (result !== 'finalized') {
+      this.asr.reportRealtime('finish', result === 'timeout' ? 'timeout' : 'error');
       // The provider flow failure after termination and the completion timeout will not continue, and will be directly terminated.
       this.noteProviderFailure();
       this.truncate();
       return;
     }
+    this.asr.reportRealtime('finish', this.hasStableText() ? 'succeeded' : 'empty');
     this.endTranscript();
     // While the text channel is being continued, the final state request is sent after replaying the Raw History.
     this.sendStop();
@@ -885,8 +949,10 @@ export class VoiceRun {
     this.transcriptEnded = true;
     this.asrWinner = 'realtime';
     this.clearFallbackTimer();
-    if (this.fileRecoveryAttempted)
+    if (this.fileRecoveryAttempted) {
+      this.asr.cancelFile();
       void this.options.recording?.cancelRecovery().catch(() => undefined);
+    }
   }
 
   /** Each text connection is waiting for the final draft: the new connection after continuation will be recalculated. */
@@ -969,6 +1035,7 @@ export class VoiceRun {
       return;
     }
     if (this.stopRequested) {
+      this.asr.failRealtime();
       this.truncate();
       return;
     }
@@ -1012,6 +1079,8 @@ export class VoiceRun {
       this.fail(new Error(SERVICE_FAILURE_MESSAGE));
       return;
     }
+    // Delivering what was recognised without the rest of the audio: a known gap unless a failure was recorded first.
+    this.asr.failRealtime('incomplete');
     if (this.segmentedFlow) this.segmentedTimedOut = true;
     if (!this.stopRequested) {
       this.stopRequested = true;
@@ -1349,6 +1418,9 @@ export class VoiceRun {
 
   private fail(error: Error, allowFile = true): void {
     if (this.settled) return;
+    // The realtime branch ends here with an error at the step it reached, unless a result was already recorded
+    // (grant/connect failure with its real reason, timeout, superseded by the file path, ...).
+    this.asr.failRealtime();
     if (
       error instanceof AudioEncodingError ||
       (error instanceof SpeechError && error.code === 'audio_encoding_failed')
@@ -1453,19 +1525,36 @@ export class VoiceRun {
     this.fileRecoveryAttempted = true;
     this.filePending = true;
     this.clearFallbackTimer();
-    if (!racing) this.closeConnections();
+    if (!racing) {
+      this.asr.supersedeRealtime();
+      this.closeConnections();
+    }
     this.emit('refining');
+    this.asr.beginFile();
     try {
-      await recording.seal();
-      if (this.settled) return;
-      const recovered = await recording.recover(true);
+      let recovered: Awaited<ReturnType<RecordingSession['recover']>>;
+      try {
+        await recording.seal();
+        if (this.settled) return;
+        recovered = await recording.recover(true, (step) => this.asr.reportFile(step));
+      } catch (error) {
+        if (!this.settled && !this.asrWinner)
+          this.asr.reportFile(
+            this.asr.fileStep,
+            fileAsrFailureResult(error, this.asr.fileStep, this.recordedSamples),
+          );
+        throw error;
+      }
       if (this.settled || this.asrWinner) return;
       this.filePending = false;
       if (recovered.noSpeech) {
         this.fileEmpty = true;
+        this.asr.reportFile(this.asr.fileStep, 'empty');
         // Completed blank candidates are still settled; it can still be successfully executed in a real-time branch without being terminated prematurely.
         void recording.recover().catch(() => undefined);
         if (this.fileRecoveryRequired || !this.speechStream) {
+          // The file path settles the run: a realtime ticket still pending is a grant timeout.
+          this.asr.supersedeRealtime();
           if (this.hasLocalSegmentedTranscript()) {
             await this.deliverLocalTranscript();
           } else this.settleNoSpeech();
@@ -1473,7 +1562,13 @@ export class VoiceRun {
         return;
       }
       const text = recovered.recoveredText;
-      if (!recovered.taskId || !text?.trim()) throw new Error(SERVICE_FAILURE_MESSAGE);
+      if (!recovered.taskId || !text?.trim()) {
+        this.asr.reportFile(this.asr.fileStep, 'error');
+        throw new Error(SERVICE_FAILURE_MESSAGE);
+      }
+      this.asr.reportFile(this.asr.fileStep, 'succeeded');
+      // A realtime ticket still pending is a grant timeout; a realtime branch already underway is superseded.
+      this.asr.supersedeRealtime();
       this.asrWinner = 'file';
       this.segmentedFlow = false;
       this.closeConnections();
@@ -1625,6 +1720,10 @@ export class VoiceRun {
       this.fail(new MicrophoneBusyError());
       return;
     }
+    // The realtime pipeline itself concluded there was no speech.
+    const step = this.asr.realtimeStep;
+    if (this.asrWinner !== 'file' && (step === 'stream' || step === 'finish'))
+      this.asr.reportRealtime(step, 'empty');
     this.settled = true;
     this.captureStopped = true;
     void mobileRuntime
@@ -1667,7 +1766,11 @@ export class VoiceRun {
   private armConnectTimer(): void {
     this.clearConnectTimer();
     this.connectTimer = setTimeout(
-      () => this.fail(new Error(SERVICE_FAILURE_MESSAGE)),
+      () => {
+        // Realtime did not get ready in time (ticket or connection still pending).
+        this.asr.failRealtime('timeout');
+        this.fail(new Error(SERVICE_FAILURE_MESSAGE));
+      },
       Math.max(0, SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS - (Date.now() - this.startedAt)),
     );
   }
@@ -1679,6 +1782,8 @@ export class VoiceRun {
 
   /** Disconnecting two connections will end the continuity: After the file is restored or the original text is delivered, late ticket changes cannot be recreated in the real-time branch. */
   private closeConnections(): void {
+    // A finish request still waiting is withdrawn with the stream.
+    this.asr.reportFinish('cancelled');
     this.stopReconnecting();
     this.connectionGeneration += 1;
     this.connectionsReady = false;
@@ -1690,11 +1795,14 @@ export class VoiceRun {
   }
 
   private cleanup(): void {
+    // The run settled: whatever realtime / finish / file step is still pending ends as cancelled.
+    this.asr.freeze();
     this.clearFallbackTimer();
     this.captureDrain?.settle(true);
     if (this.filePending) void this.options.recording?.cancelRecovery().catch(() => undefined);
     delete this.options.context;
-    voiceTicketWarmSlot.resumeAfterRun();
+    voiceTicketWarmSlot.resumeAfterRun(this.lateTicket);
+    this.lateTicket = null;
     this.connectionsReady = false;
     this.prebuffer.clear();
     this.pendingAudio = new Uint8Array(0);

@@ -1,5 +1,5 @@
 import { RECORDING_MANIFEST_SCHEMA, type RecordingManifest } from '@pressay/local-storage';
-import type { DictationContext, EncryptedContext } from '@pressay/contracts';
+import type { ClientAsrDiagnostics, DictationContext, EncryptedContext } from '@pressay/contracts';
 import type { PurchaseInstallation, StoreSdk } from '../app/features/purchases/store-purchases';
 import {
   Linking,
@@ -116,6 +116,15 @@ export interface KeyboardRunMetadata {
   quality?: 'raw_recovery';
   /** When writing history lines on the keyboard, `transcript` is also written; if it cannot be obtained, it is absent. */
   transcript?: string;
+  /** Realtime / file ASR diagnostics of the run; the keyboard spreads them into its run-terminal product event. */
+  asrDiagnostics?: ClientAsrDiagnostics;
+}
+
+/** Terminal metadata of a keyboard run that produced no text (failure, no speech). */
+export interface KeyboardRunFailureMetadata {
+  failureReason?: 'audio_encoding_failed';
+  recoveryAction?: 'open_app' | 'upgrade_pro';
+  asrDiagnostics?: ClientAsrDiagnostics;
 }
 
 /**
@@ -576,10 +585,7 @@ export const mobileRuntime = {
     requestId: string,
     text: string,
     error: string | null,
-    metadata:
-      | KeyboardRunMetadata
-      | { failureReason?: 'audio_encoding_failed'; recoveryAction?: 'open_app' | 'upgrade_pro' }
-      | null = null,
+    metadata: KeyboardRunMetadata | KeyboardRunFailureMetadata | null = null,
   ): Promise<void> {
     return requireNative().completeKeyboardVoiceRequest(
       requestId,

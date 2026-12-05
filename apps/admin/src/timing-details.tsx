@@ -294,6 +294,19 @@ export function TimingDetails({ data }: { data: Detail | null }) {
                 <dd>{data.realtimeAsrFailureStep ?? '—'}</dd>
               </div>
               <div>
+                <dt>{t('timing.realtime_grant_wait_ms')}</dt>
+                <dd>
+                  {data.realtimeGrantWaitMs == null
+                    ? '—'
+                    : `${data.realtimeGrantWaitMs.toLocaleString(locale)} ms${
+                        // An unknown count stays unknown: never shown as a single request.
+                        data.realtimeGrantAttempts == null
+                          ? ''
+                          : ` · ${t('timing.realtime_grant_attempts', { count: data.realtimeGrantAttempts.toLocaleString(locale) })}`
+                      }`}
+                </dd>
+              </div>
+              <div>
                 <dt>{t('timing.asr_finish_wait_ms')}</dt>
                 <dd>
                   {data.asrFinishWaitMs == null

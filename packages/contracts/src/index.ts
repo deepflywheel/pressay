@@ -95,6 +95,7 @@ export {
   RUN_PHASES,
   RUN_PHASE_TRANSITIONS,
   SPEECH_FALLBACK,
+  SPEECH_TICKET,
   SPEECH_FLOW_RECONNECT_AFTER_STOP_BUDGET_MS,
   SPEECH_FLOW_RECONNECT_BACKOFF_MS,
   SPEECH_FLOW_STREAM_RECONNECT_NOTICE_MS,
@@ -585,6 +586,12 @@ export {
   speechRealtimeDeadlineMs,
   SPEECH_FALLBACK_MAX_REALTIME_WAIT_MS,
 } from './common/speech-fallback.js';
+export { hedgeTicketRequest } from './common/ticket-hedge.js';
+export type {
+  TicketAttemptVerdict,
+  TicketHedgeOptions,
+  TicketHedgeStats,
+} from './common/ticket-hedge.js';
 
 export {
   BILLING_OFFER_SCHEMA,

@@ -47,6 +47,12 @@ export const SPEECH_FALLBACK = {
   "fileRequestTimeoutMs": 40000
 } as const;
 
+export const SPEECH_TICKET = {
+  "timeoutMs": 10000,
+  "hedgeDelayMs": 2500,
+  "maxAttempts": 3
+} as const;
+
 export const SPEECH_FLOW_RECONNECT_AFTER_STOP_BUDGET_MS = 8000;
 export const SPEECH_FLOW_STREAM_RECONNECT_NOTICE_MS = 5000;
 export const SPEECH_FLOW_RECONNECT_BACKOFF_MS = [500,1000,2000,4000,5000] as const;

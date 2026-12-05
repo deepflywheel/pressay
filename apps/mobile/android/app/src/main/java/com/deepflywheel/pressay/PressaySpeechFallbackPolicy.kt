@@ -42,6 +42,31 @@ object PressaySpeechFallbackPolicy {
   }
 }
 
+/**
+ * When automatic file recovery takes over from the realtime branch.
+ *
+ * A stop that comes before the ticket keeps the short utterance and waits for the connection: whether file recovery
+ * is allowed (and what it costs) is only known once the ticket arrives (pressay-rf-2026-11-02). Only once the client
+ * KNOWS realtime is over — the hedged ticket request definitively failed, or a retryable rejection — does the file path
+ * take over, and a stop then starts it immediately instead of waiting out the fallback delay.
+ */
+object PressayFileRecoveryRoute {
+  enum class AtStop { RECOVER_FILE_NOW, WAIT_FOR_REALTIME }
+
+  /** A realtime failure hands the run to file recovery (instead of failing it). */
+  fun realtimeWithdrawsForFile(
+    allowFile: Boolean,
+    canRecoverFile: Boolean,
+    winnerDecided: Boolean,
+    microphoneBusy: Boolean,
+    terminated: Boolean
+  ): Boolean = allowFile && canRecoverFile && !winnerDecided && !microphoneBusy && !terminated
+
+  /** [fileRecoveryRequired]: set by [realtimeWithdrawsForFile] (or a quota backup). A ticket merely pending is not enough. */
+  fun atStop(fileRecoveryRequired: Boolean): AtStop =
+    if (fileRecoveryRequired) AtStop.RECOVER_FILE_NOW else AtStop.WAIT_FOR_REALTIME
+}
+
 /** Each run is exclusive; cross-vendor callbacks and file threads allow only one claim and one file attempt at a time. */
 class PressayAsrRace {
   enum class Winner { REALTIME, FILE }

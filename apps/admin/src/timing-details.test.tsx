@@ -440,71 +440,86 @@ it.each(['en-US', 'zh-CN'])('三模式详情 %s 展示产品模式与指令意�
   expect(screen.getByText(locale === 'zh-CN' ? '口述' : 'Dictation')).toBeTruthy();
 });
 
-it.each(['en-US', 'zh-CN'])('七项 ASR 诊断按顺序在详情显示，%s 的零值与未知不混淆', (locale) => {
-  sessionStorage.setItem(ADMIN_LOCALE_KEY, locale);
-  const { rerender } = render(
-    <LocaleProvider>
-      <TimingDetails
-        data={{
-          ...detail,
-          outcome: 'failed',
-          realtimeAsrResult: 'error',
-          realtimeAsrFailureStep: 'grant',
-          asrFinishWaitMs: 0,
-          asrFinishResult: 'closed',
-          fileAsrWaitMs: 20041,
-          fileAsrFailureStep: 'request',
-          fileAsrResult: 'timeout',
-        }}
-      />
-    </LocaleProvider>,
-  );
-  const section = screen.getByRole('region', {
-    name: locale === 'zh-CN' ? 'ASR 尝试诊断' : 'ASR attempt diagnostics',
-  });
+it.each(['en-US', 'zh-CN'])(
+  'ASR 诊断与实时票据等待按顺序在详情显示，%s 的零值与未知不混淆',
+  (locale) => {
+    sessionStorage.setItem(ADMIN_LOCALE_KEY, locale);
+    const { rerender } = render(
+      <LocaleProvider>
+        <TimingDetails
+          data={{
+            ...detail,
+            outcome: 'failed',
+            realtimeAsrResult: 'error',
+            realtimeAsrFailureStep: 'grant',
+            realtimeGrantWaitMs: 2812,
+            realtimeGrantAttempts: 2,
+            asrFinishWaitMs: 0,
+            asrFinishResult: 'closed',
+            fileAsrWaitMs: 20041,
+            fileAsrFailureStep: 'request',
+            fileAsrResult: 'timeout',
+          }}
+        />
+      </LocaleProvider>,
+    );
+    const section = screen.getByRole('region', {
+      name: locale === 'zh-CN' ? 'ASR 尝试诊断' : 'ASR attempt diagnostics',
+    });
 
-  expect(Array.from(section.querySelectorAll('dd'), (item) => item.textContent)).toEqual([
-    'error',
-    'grant',
-    '0 ms',
-    'closed',
-    '20,041 ms',
-    'request',
-    'timeout',
-  ]);
-  rerender(
-    <LocaleProvider>
-      <TimingDetails
-        data={{ ...detail, realtimeAsrResult: 'succeeded', realtimeAsrFailureStep: null }}
-      />
-    </LocaleProvider>,
-  );
+    expect(Array.from(section.querySelectorAll('dd'), (item) => item.textContent)).toEqual([
+      'error',
+      'grant',
+      locale === 'zh-CN' ? '2,812 ms · 共 2 次请求' : '2,812 ms · 2 request(s)',
+      '0 ms',
+      'closed',
+      '20,041 ms',
+      'request',
+      'timeout',
+    ]);
+    rerender(
+      <LocaleProvider>
+        <TimingDetails
+          data={{
+            ...detail,
+            realtimeAsrResult: 'succeeded',
+            realtimeAsrFailureStep: null,
+            realtimeGrantWaitMs: 640,
+            realtimeGrantAttempts: null,
+          }}
+        />
+      </LocaleProvider>,
+    );
 
-  expect(Array.from(section.querySelectorAll('dd'), (item) => item.textContent)).toEqual([
-    'succeeded',
-    '—',
-    '—',
-    '—',
-    '—',
-    '—',
-    '—',
-  ]);
-  rerender(
-    <LocaleProvider>
-      <TimingDetails data={detail} />
-    </LocaleProvider>,
-  );
+    // A known wait with an unknown request count shows the wait alone.
+    expect(Array.from(section.querySelectorAll('dd'), (item) => item.textContent)).toEqual([
+      'succeeded',
+      '—',
+      '640 ms',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+    ]);
+    rerender(
+      <LocaleProvider>
+        <TimingDetails data={detail} />
+      </LocaleProvider>,
+    );
 
-  expect(Array.from(section.querySelectorAll('dd'), (item) => item.textContent)).toEqual([
-    '—',
-    '—',
-    '—',
-    '—',
-    '—',
-    '—',
-    '—',
-  ]);
-});
+    expect(Array.from(section.querySelectorAll('dd'), (item) => item.textContent)).toEqual([
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+    ]);
+  },
+);
 
 it.each([null, undefined])('样本邮箱缺失 %s 时显示占位', (email) => {
   render(

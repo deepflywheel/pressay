@@ -1,0 +1,382 @@
+/**
+ * Pure run policy for the HarmonyOS IME voice session: shared speech budgets, the hedged ticket request, and the
+ * realtime / file ASR diagnostics that ride on run-terminal product events.
+ *
+ * The HarmonyOS project (ohpm / hvigor) cannot import the `@pressay/contracts` workspace package, so the values and
+ * algorithms below are local mirrors. Sources of truth:
+ * - SPEECH_TICKET / SPEECH_FALLBACK: packages/contracts/scripts/generate-run-phase.mjs
+ * - speechFallbackDelayMs: packages/contracts/src/common/speech-fallback.ts
+ * - hedgeTicketRequest: packages/contracts/src/common/ticket-hedge.ts
+ * - diagnostics enums: packages/contracts/src/http/v1/events.contract.ts (CLIENT_ASR_DIAGNOSTIC_FIELDS)
+ * - diagnostics semantics: apps/desktop/src/main/voice/voice-asr-diagnostics.ts
+ * apps/mobile/tests/harmony/voice-run-policy.test.ts keeps the mirrors equal to the contracts.
+ *
+ * No `@ohos` imports here: this file is also loaded by the mobile vitest suite.
+ */
+
+/** Realtime ticket budget: one total timeout from the first send, the hedged resend delay, and the attempt cap. */
+export const SPEECH_TICKET = { timeoutMs: 10_000, hedgeDelayMs: 2_500, maxAttempts: 3 } as const;
+
+/** File fallback budget (only the members the IME uses). */
+export const SPEECH_FALLBACK = {
+  baseDelayMs: 6_000,
+  durationStepMs: 30_000,
+  delayStepMs: 500,
+} as const;
+
+/** How long after stop a connected realtime run waits before the file transcription starts racing it. */
+export function speechFallbackDelayMs(durationMs: number): number {
+  return (
+    SPEECH_FALLBACK.baseDelayMs +
+    Math.ceil(Math.max(0, durationMs) / SPEECH_FALLBACK.durationStepMs) *
+      SPEECH_FALLBACK.delayStepMs
+  );
+}
+
+// MARK: Hedged ticket request
+
+/** How one ticket attempt ended, as the hedge needs to know it. */
+export type TicketAttemptVerdict = 'settle' | 'transport';
+
+/** One attempt in flight: `cancel` tears its connection down (the promise may then never settle). */
+export interface HedgeAttempt<R> {
+  promise: Promise<R>;
+  cancel(): void;
+}
+
+export interface HedgeOptions<R> {
+  /** Only `transport` failures (no HTTP response) let the other attempts carry on. */
+  classify(result: R): TicketAttemptVerdict;
+  /** Result when the whole budget ran out with no answer at all (no attempt even failed). */
+  timedOut(): R;
+  /** Result when the caller cancelled the hedge. */
+  cancelled(): R;
+  /** Called once when the hedge settles (not on cancel): requests sent and wait from the first send. */
+  onSettled?(stats: { attempts: number; elapsedMs: number }): void;
+  timeoutMs?: number;
+  hedgeDelayMs?: number;
+  maxAttempts?: number;
+  now?: () => number;
+  setTimer?: (callback: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
+}
+
+export interface Hedge<R> {
+  promise: Promise<R>;
+  /** The run ended: tear every attempt down and settle with `cancelled()`. */
+  cancel(): void;
+}
+
+/**
+ * Send the same ticket request up to `maxAttempts` times and take the first answer (contracts `hedgeTicketRequest`).
+ *
+ * Every attempt MUST carry the same requestId: the server joins concurrent duplicates and replays an issued run, so
+ * a hedge never mints a second provider credential. The next attempt starts after `hedgeDelayMs` without an answer,
+ * or right away after a transport failure. All attempts share one budget from the first send; attempt i gets what
+ * is left. Any HTTP answer (success or rejection) settles and cancels the rest; when every attempt failed in
+ * transport, the last failure is returned. Unlike the contracts version, a hard deadline at the end of the budget
+ * also settles the hedge, because a destroyed or stuck HarmonyOS request is not guaranteed to settle its promise.
+ */
+export function hedgeTicketRequest<R>(
+  send: (attempt: number, timeoutMs: number) => HedgeAttempt<R>,
+  options: HedgeOptions<R>,
+): Hedge<R> {
+  const timeoutMs = options.timeoutMs ?? SPEECH_TICKET.timeoutMs;
+  const hedgeDelayMs = options.hedgeDelayMs ?? SPEECH_TICKET.hedgeDelayMs;
+  const maxAttempts = Math.max(1, options.maxAttempts ?? SPEECH_TICKET.maxAttempts);
+  const now = options.now ?? ((): number => Date.now());
+  const setTimer = options.setTimer ?? ((callback, ms): unknown => setTimeout(callback, ms));
+  const clearTimer = options.clearTimer ?? ((handle): void => clearTimeout(handle as number));
+  const startedAt = now();
+  const attempts: HedgeAttempt<R>[] = [];
+  let pending = 0;
+  let settled = false;
+  let hedgeTimer: unknown = null;
+  let deadlineTimer: unknown = null;
+  let lastFailure: { value: R } | null = null;
+  let resolvePromise: (value: R) => void = () => undefined;
+  const promise = new Promise<R>((resolve) => {
+    resolvePromise = resolve;
+  });
+
+  const finish = (value: R, report = true): void => {
+    if (settled) return;
+    settled = true;
+    if (report)
+      options.onSettled?.({
+        attempts: attempts.length,
+        elapsedMs: Math.max(0, Math.round(now() - startedAt)),
+      });
+    if (hedgeTimer !== null) clearTimer(hedgeTimer);
+    if (deadlineTimer !== null) clearTimer(deadlineTimer);
+    hedgeTimer = null;
+    deadlineTimer = null;
+    for (const attempt of attempts) {
+      try {
+        attempt.cancel();
+      } catch {
+        /* already gone */
+      }
+    }
+    resolvePromise(value);
+  };
+
+  const remaining = (): number => timeoutMs - (now() - startedAt);
+  const canLaunch = (): boolean => !settled && attempts.length < maxAttempts && remaining() > 0;
+
+  const armHedge = (): void => {
+    if (hedgeTimer !== null) clearTimer(hedgeTimer);
+    hedgeTimer = null;
+    if (attempts.length >= maxAttempts) return;
+    hedgeTimer = setTimer(() => {
+      hedgeTimer = null;
+      if (canLaunch()) launch();
+    }, hedgeDelayMs);
+  };
+
+  const launch = (): void => {
+    const index = attempts.length;
+    let attempt: HedgeAttempt<R>;
+    try {
+      attempt = send(index, Math.max(1, Math.ceil(remaining())));
+    } catch {
+      attempt = { promise: Promise.reject(new Error('send')), cancel: () => undefined };
+    }
+    attempts.push(attempt);
+    pending += 1;
+    armHedge();
+    attempt.promise.then(
+      (result) => {
+        pending -= 1;
+        if (settled) return;
+        if (options.classify(result) === 'settle') {
+          finish(result);
+          return;
+        }
+        lastFailure = { value: result };
+        if (canLaunch()) launch();
+        else if (pending === 0) finish(result);
+      },
+      () => {
+        pending -= 1;
+        if (settled) return;
+        if (canLaunch()) launch();
+        else if (pending === 0) finish(lastFailure ? lastFailure.value : options.timedOut());
+      },
+    );
+  };
+
+  deadlineTimer = setTimer(() => {
+    deadlineTimer = null;
+    finish(lastFailure ? lastFailure.value : options.timedOut());
+  }, timeoutMs);
+  launch();
+  return { promise, cancel: () => finish(options.cancelled(), false) };
+}
+
+// MARK: ASR diagnostics (events.contract.ts CLIENT_ASR_DIAGNOSTIC_FIELDS)
+
+export const REALTIME_ASR_RESULTS = [
+  'succeeded',
+  'empty',
+  'error',
+  'timeout',
+  'rejected',
+  'incomplete',
+  'cancelled',
+  'superseded',
+  'not_attempted',
+] as const;
+export const REALTIME_ASR_STEPS = ['prepare', 'grant', 'connect', 'stream', 'finish'] as const;
+export const ASR_FINISH_RESULTS = ['finalized', 'closed', 'timeout', 'cancelled', 'error'] as const;
+export const FILE_ASR_STEPS = ['prepare', 'grant', 'request', 'complete'] as const;
+export const FILE_ASR_RESULTS = [
+  'succeeded',
+  'empty',
+  'recording_empty',
+  'recording_invalid',
+  'timeout',
+  'cancelled',
+  'rejected',
+  'unavailable',
+  'error',
+] as const;
+export type RealtimeAsrResult = (typeof REALTIME_ASR_RESULTS)[number];
+export type RealtimeAsrStep = (typeof REALTIME_ASR_STEPS)[number];
+export type AsrFinishResult = (typeof ASR_FINISH_RESULTS)[number];
+export type FileAsrStep = (typeof FILE_ASR_STEPS)[number];
+export type FileAsrResult = (typeof FILE_ASR_RESULTS)[number];
+
+/** Exactly the optional ASR diagnostic fields of the product-event run envelope. */
+export interface ClientAsrDiagnostics {
+  realtimeGrantWaitMs?: number | null;
+  realtimeGrantAttempts?: number | null;
+  realtimeAsrResult?: RealtimeAsrResult | null;
+  realtimeAsrFailureStep?: RealtimeAsrStep | null;
+  asrFinishWaitMs?: number | null;
+  asrFinishResult?: AsrFinishResult | null;
+  fileAsrWaitMs?: number | null;
+  fileAsrFailureStep?: FileAsrStep | null;
+  fileAsrResult?: FileAsrResult | null;
+}
+
+const MAX_INT = 2147483647;
+function clampMs(ms: number): number {
+  return Math.min(MAX_INT, Math.max(0, Math.round(ms)));
+}
+
+/**
+ * One run's ASR diagnostics. The first realtime result wins; a later report is ignored. While a realtime step is
+ * pending its result is null; freeze() turns a still-pending step (and a pending provider finish or file attempt)
+ * into `cancelled`.
+ */
+export class AsrDiagnostics {
+  private readonly data: ClientAsrDiagnostics = {
+    realtimeAsrResult: 'not_attempted',
+    realtimeAsrFailureStep: null,
+  };
+  private step: RealtimeAsrStep | null = null;
+  private finishStartedAt: number | null = null;
+  private fileStartedAt: number | null = null;
+  private filePending = false;
+  private fileStep: FileAsrStep = 'prepare';
+  private frozen: ClientAsrDiagnostics | null = null;
+
+  constructor(private readonly now: () => number = (): number => Date.now()) {}
+
+  /** Realtime step the run is at now, or null before confirm. */
+  get realtimeStep(): RealtimeAsrStep | null {
+    return this.step;
+  }
+
+  /** The realtime branch already has its final result. */
+  get realtimeSettled(): boolean {
+    const result = this.data.realtimeAsrResult;
+    return result !== null && result !== undefined && result !== 'not_attempted';
+  }
+
+  /**
+   * Advance the realtime step (no result) or record its final result (the first one wins). `superseded` while the
+   * ticket is still outstanding is recorded as a grant timeout: a stuck ticket must not hide behind the file win.
+   */
+  reportRealtime(step: RealtimeAsrStep | null, result?: RealtimeAsrResult): void {
+    if (this.frozen || this.realtimeSettled) return;
+    this.step = step ?? this.step;
+    const recorded = result === 'superseded' && this.step === 'grant' ? 'timeout' : result;
+    this.data.realtimeAsrResult = recorded ?? null;
+    this.data.realtimeAsrFailureStep =
+      recorded === undefined ||
+      recorded === 'succeeded' ||
+      recorded === 'empty' ||
+      recorded === 'not_attempted'
+        ? null
+        : (this.step ?? null);
+  }
+
+  /** Realtime failed at whatever step it was at. */
+  failRealtime(result: RealtimeAsrResult = 'error'): void {
+    if (this.step !== null) this.reportRealtime(this.step, result);
+  }
+
+  /** The run's own ticket hedge settled: keep the first one only. */
+  reportGrantWait(stats: { attempts: number; elapsedMs: number }): void {
+    if (this.frozen || this.data.realtimeGrantWaitMs != null) return;
+    this.data.realtimeGrantWaitMs = clampMs(stats.elapsedMs);
+    this.data.realtimeGrantAttempts = Math.min(
+      SPEECH_TICKET.maxAttempts,
+      Math.max(1, Math.round(stats.attempts)),
+    );
+  }
+
+  /** The provider finish (finalize frame) went out. */
+  beginFinish(): void {
+    if (this.frozen || this.finishStartedAt !== null || this.data.asrFinishResult) return;
+    this.finishStartedAt = this.now();
+  }
+
+  /** The provider finish attempt ended. */
+  endFinish(result: AsrFinishResult): void {
+    if (this.frozen || this.finishStartedAt === null) return;
+    this.data.asrFinishWaitMs = clampMs(this.now() - this.finishStartedAt);
+    this.data.asrFinishResult = result;
+    this.finishStartedAt = null;
+  }
+
+  get finishPending(): boolean {
+    return this.finishStartedAt !== null;
+  }
+
+  /** Automatic file recovery started (wait counts from the first attempt's preparation). */
+  beginFile(): void {
+    if (this.frozen) return;
+    this.fileStartedAt ??= this.now();
+    this.filePending = true;
+    this.fileStep = 'prepare';
+  }
+
+  /** Advance the file step, or end the attempt with its result. */
+  reportFile(step: FileAsrStep, result?: FileAsrResult): void {
+    if (this.frozen || !this.filePending) return;
+    this.fileStep = step;
+    if (result === undefined) return;
+    this.filePending = false;
+    this.data.fileAsrWaitMs = clampMs(this.now() - (this.fileStartedAt ?? this.now()));
+    this.data.fileAsrResult = result;
+    this.data.fileAsrFailureStep = result === 'succeeded' || result === 'empty' ? null : step;
+  }
+
+  /** End a file attempt that is still running as `cancelled` at its current step. */
+  cancelFile(): void {
+    if (this.filePending) this.reportFile(this.fileStep, 'cancelled');
+  }
+
+  get currentFileStep(): FileAsrStep {
+    return this.fileStep;
+  }
+
+  /** Terminal snapshot for the run-terminal product event; later calls return the same values. */
+  freeze(): ClientAsrDiagnostics {
+    if (this.frozen) return { ...this.frozen };
+    if (this.step !== null && this.data.realtimeAsrResult === null)
+      this.reportRealtime(this.step, 'cancelled');
+    this.endFinish('cancelled');
+    this.cancelFile();
+    this.frozen = { ...this.data };
+    return { ...this.frozen };
+  }
+}
+
+/** What the grant (ticket) step ended with, for the diagnostics. */
+export type GrantOutcome =
+  | { kind: 'ok' }
+  | { kind: 'timeout' }
+  | { kind: 'cancelled' }
+  | { kind: 'network' }
+  | { kind: 'http'; status: number; code: string }
+  | { kind: 'invalid' };
+
+/**
+ * Grant outcome → realtime result (desktop `reportGrantOutcome`): timeout → timeout, cancelled → cancelled,
+ * auth / quota / update-client / 403 / 429 → rejected, anything else → error. Null for success.
+ */
+export function grantFailureResult(outcome: GrantOutcome): RealtimeAsrResult | null {
+  switch (outcome.kind) {
+    case 'ok':
+      return null;
+    case 'timeout':
+      return 'timeout';
+    case 'cancelled':
+      return 'cancelled';
+    case 'http':
+      return outcome.status === 401 ||
+        outcome.status === 403 ||
+        outcome.status === 429 ||
+        outcome.code === 'quota_exhausted' ||
+        outcome.code === 'client_unsupported' ||
+        outcome.code === 'update_required'
+        ? 'rejected'
+        : 'error';
+    default:
+      return 'error';
+  }
+}

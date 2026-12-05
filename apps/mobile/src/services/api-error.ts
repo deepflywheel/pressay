@@ -52,9 +52,13 @@ export function notifyClientUnsupported(): void {
  * Mutually exclusive with ApiError – It is unknown whether the server has processed the request. Retry only at call points that are replay-safe.
  */
 export class NoResponseError extends Error {
-  constructor(message: string) {
+  /** The request's own time budget ran out (as opposed to a network error or the caller aborting it). */
+  readonly timedOut: boolean;
+
+  constructor(message: string, timedOut = false) {
     super(message);
     this.name = 'NoResponseError';
+    this.timedOut = timedOut;
   }
 }
 

@@ -74,6 +74,7 @@ import { windowManager } from '../windows/window-manager.js';
 import { desktopNotifications } from '../notifications/desktop-notifications.js';
 import { admissionService } from '../updates/admission-service.js';
 import { apiClient } from '../api/api-client.js';
+import { ticketStatsOf } from '../api/ticket-stats.js';
 import { authStore } from '../account/auth-store.js';
 import { reportApiDefect } from '../api/client-action.js';
 import {
@@ -750,24 +751,7 @@ class VoiceRunController {
         ? null
         : this.openChannelUrl()
             .then((result) => {
-              if (this.state.runId === runId && guard?.valid()) {
-                if (result.ok) this.asrDiagnostics.reportRealtime('prepare');
-                else
-                  this.asrDiagnostics.reportRealtime(
-                    'grant',
-                    result.transportFailure === 'timeout'
-                      ? 'timeout'
-                      : result.transportFailure === 'cancelled'
-                        ? 'cancelled'
-                        : result.action === 'reauth' ||
-                            result.action === 'wait_quota' ||
-                            result.action === 'update_client' ||
-                            result.status === 403 ||
-                            result.status === 429
-                          ? 'rejected'
-                          : 'error',
-                  );
-              }
+              if (this.state.runId === runId && guard?.valid()) this.reportGrantOutcome(result);
               if (
                 result.ok &&
                 result.providerGrant &&
@@ -986,16 +970,27 @@ class VoiceRunController {
     this.armCaptureDeadline(runId);
     if (!this.armingChannel) {
       voiceChannelWarmSlot.beginFormalRun();
+      const guard = this.ownerGuard;
       this.armingChannel = this.openChannelUrl(
         undefined,
         runId,
         this.quotaAwareRun ? 'quota_backup' : 'quota_snapshot_missing',
-      ).catch(() => ({
-        ok: false,
-        message: '无法开始语音输入',
-        retryable: true,
-        kind: 'connection_failed',
-      }));
+      )
+        .then((result) => {
+          // Record the grant outcome the moment it is known, like the arming path does: a timed-out or failed
+          // grant must not be left pending for the file path to overwrite later.
+          if (this.state.runId === runId && guard?.valid()) this.reportGrantOutcome(result);
+          return result;
+        })
+        .catch(() => {
+          if (this.state.runId === runId) this.asrDiagnostics.reportRealtime('grant', 'error');
+          return {
+            ok: false,
+            message: '无法开始语音输入',
+            retryable: true,
+            kind: 'connection_failed',
+          };
+        });
     }
 
     let prepared: boolean | null;
@@ -1097,6 +1092,15 @@ class VoiceRunController {
             quotaBackup: true,
           });
         } else if (channel.retryable) {
+          // The ticket request has failed for good (every hedged attempt spent): realtime cannot happen in this run.
+          // Switch the renderer to the local recording now, so a stop goes straight to file recovery instead of
+          // waiting out the fallback delay for a connection that will never come.
+          windowManager.send('audio', 'voice:start-requested', {
+            runId,
+            microphoneDeviceId: deviceStore.get().microphoneDeviceId,
+            quotaBackup: true,
+            reason: 'grant_failed',
+          });
           if (this.pendingStop || this.state.phase === 'refining')
             windowManager.send('audio', 'voice:stop-requested');
           return;
@@ -1171,6 +1175,30 @@ class VoiceRunController {
       windowManager.send('audio', 'voice:context-updated', { runId, context: encrypted });
   }
 
+  /** Grant step outcome: success moves realtime on to `prepare`; a failure is recorded with its real cause. */
+  private reportGrantOutcome(
+    result: Awaited<ReturnType<VoiceRunController['openChannelUrl']>>,
+  ): void {
+    if (result.ok) {
+      this.asrDiagnostics.reportRealtime('prepare');
+      return;
+    }
+    this.asrDiagnostics.reportRealtime(
+      'grant',
+      result.transportFailure === 'timeout'
+        ? 'timeout'
+        : result.transportFailure === 'cancelled'
+          ? 'cancelled'
+          : result.action === 'reauth' ||
+              result.action === 'wait_quota' ||
+              result.action === 'update_client' ||
+              result.status === 403 ||
+              result.status === 429
+            ? 'rejected'
+            : 'error',
+    );
+  }
+
   private async openChannelUrl(
     avoidProvider?: SpeechProvider,
     formalRunId?: string,
@@ -1193,6 +1221,8 @@ class VoiceRunController {
   > {
     const trace = this.runTrace ?? undefined;
     const operationId = this.state.runId;
+    // This run's record: a late answer must not land in the next run's diagnostics.
+    const diagnostics = this.asrDiagnostics;
     const startedAt = performance.now();
     const ticketReason =
       deferredReason ??
@@ -1222,6 +1252,9 @@ class VoiceRunController {
         : await voiceChannelWarmSlot.claim(avoidProvider, trace, (source) => {
             ticketSource = source;
           });
+    // Only a request this run sent itself measures the ticket wait; a warm hit or a joined prewarm does not.
+    const stats = ticketSource === 'online' ? ticketStatsOf(result) : undefined;
+    if (stats) diagnostics.reportGrantWait(stats);
     logger.event('info', {
       eventName: 'voice.runtime.ticket_resolved',
       ...(operationId ? { operationId } : {}),

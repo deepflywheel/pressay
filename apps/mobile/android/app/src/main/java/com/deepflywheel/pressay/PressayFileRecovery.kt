@@ -30,8 +30,17 @@ class PressayFileRecovery(private val context: Context) {
   /**
    * [grantRetryUntilUptimeMs]: Automatic retry window for authorization recovery. Authorization requests cannot connect or
    * When no response is received after timeout, retry with the same requestId until this moment; no retry will be performed if the server has already made a decision. By default, only one request is made.
+   * [onStep]: the diagnostic step this attempt has reached (prepare → grant → request → complete); a failure belongs to the last one.
    */
-  fun recover(id: String, current: () -> Boolean, deferComplete: Boolean = false, grantRetryUntilUptimeMs: Long? = null): JSONObject {
+  fun recover(
+    id: String,
+    current: () -> Boolean,
+    deferComplete: Boolean = false,
+    grantRetryUntilUptimeMs: Long? = null,
+    onStep: (PressayAsrDiagnostics.FileStep) -> Unit = {}
+  ): JSONObject {
+    fun step(next: PressayAsrDiagnostics.FileStep) = runCatching { onStep(next) }
+    step(PressayAsrDiagnostics.FileStep.PREPARE)
     val auth = PressayAuthSnapshot.of(store.readObject(store.authFile))
     fun checkCurrent() {
       check(current() && auth.ownerId != null && auth == PressayAuthSnapshot.of(store.readObject(store.authFile)))
@@ -55,12 +64,15 @@ class PressayFileRecovery(private val context: Context) {
     }
     checkCurrent()
     var manifest = recordings.manifest(id)
-    check(manifest.optString("state") in setOf("sealed", "recovered") && !manifest.optBoolean("cancelled"))
+    if (manifest.optString("state") !in setOf("sealed", "recovered") || manifest.optBoolean("cancelled")) {
+      throw RecordingFailure(empty = false)
+    }
     val requestId = manifest.optString("attemptRequestId", id)
     if (!manifest.has("recoveredText") && !manifest.optBoolean("noSpeech")) {
+      if (manifest.optLong("sampleCount") <= 0) throw RecordingFailure(empty = true)
       val digest = recordings.transcriptionBytes(id)?.let { PressayRecordingStore.digest(it) }
         ?: PressayRecordingStore.digest(recordings.audio(id))
-      check(manifest.optLong("sampleCount") > 0 && manifest.optString("sha256") == digest)
+      if (manifest.optString("sha256") != digest) throw RecordingFailure(empty = false)
       manifest = recordings.update(id, JSONObject().put("attemptRequestId", requestId))
       fun grant(): JSONObject {
         var attempt = 0
@@ -81,11 +93,13 @@ class PressayFileRecovery(private val context: Context) {
           }
         }
       }
+      step(PressayAsrDiagnostics.FileStep.GRANT)
       val response = grant()
       val task = response.getJSONObject("task")
       check(task.getString("requestId") == requestId && task.getString("status") == "running" && !response.isNull("grant"))
       checkCurrent()
       manifest = recordings.update(id, JSONObject().put("taskId", task.getString("id")))
+      step(PressayAsrDiagnostics.FileStep.REQUEST)
       val hints = PressayWirePayloads.effectiveSpokenLanguages(store.preferences(auth.ownerId).optJSONArray("spokenLanguages") ?: JSONArray())
       val text = try {
         uploader.transcribe(id, response.getJSONObject("grant"), response.optJSONArray("terms") ?: JSONArray(), hints, auth.accessToken!!, current)
@@ -99,6 +113,7 @@ class PressayFileRecovery(private val context: Context) {
       manifest = recordings.update(id, patch)
     }
     if (deferComplete) return manifest
+    step(PressayAsrDiagnostics.FileStep.COMPLETE)
     val completed = request("speech/files/complete", PressayWirePayloads.completeSpeechFile(requestId, "succeeded", manifest.getString("mode"), (manifest.getLong("sampleCount") + 15) / 16))
     check(completed.getString("status") == "succeeded")
     return manifest
@@ -138,4 +153,7 @@ class PressayFileRecovery(private val context: Context) {
     val action = failure.action
     val code = failure.code
   }
+
+  /** The local recording cannot be recovered: [empty] has no samples; otherwise it is unsealed, cancelled or fails its checksum. */
+  class RecordingFailure(val empty: Boolean) : IllegalStateException(if (empty) "Recording empty" else "Recording invalid")
 }

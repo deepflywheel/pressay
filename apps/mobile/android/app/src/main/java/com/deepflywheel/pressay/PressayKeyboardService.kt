@@ -955,17 +955,24 @@ class PressayKeyboardService :
   }
 
   /** Run for final state event attribution: The final moment is finalized, and when the backend results are stored, the run state is cleared along with resetVoice. */
-  private class RunTerminalTarget(val id: String, val mode: PressayRunMode, val serverRunId: String?)
+  private class RunTerminalTarget(
+    val id: String,
+    val mode: PressayRunMode,
+    val serverRunId: String?,
+    /** Realtime/file ASR diagnostics, frozen by the voice client at the run's terminal state. */
+    val asrDiagnostics: PressayAsrDiagnostics.Snapshot?
+  )
 
   private fun runTerminalTarget(): RunTerminalTarget? {
     val id = runId ?: return null
     if (!voiceConfirmed || secureInput || store.ownerId() != runOwnerId) return null
-    return RunTerminalTarget(id, voiceRunMode, voiceClient?.serverRunId)
+    val client = voiceClient
+    return RunTerminalTarget(id, voiceRunMode, client?.serverRunId, client?.asrDiagnosticsSnapshot())
   }
 
   private fun reportRunTerminal(name: String, reason: String? = null, target: RunTerminalTarget? = runTerminalTarget()) {
     target ?: return
-    clientEvents.reportRunTerminal(name, target.id, target.mode, reason, target.serverRunId)
+    clientEvents.reportRunTerminal(name, target.id, target.mode, reason, target.serverRunId, asrDiagnostics = target.asrDiagnostics)
   }
 
   /** Report the final state of historical data based on the actual drop point: first based on the copy result, then based on the historical storage result. */

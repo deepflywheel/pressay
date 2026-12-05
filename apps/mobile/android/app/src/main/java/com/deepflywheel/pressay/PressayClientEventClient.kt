@@ -30,7 +30,16 @@ class PressayClientEventClient(private val context: Context) {
   /**
    * All final states are reused with run UUID; the server deduplicates by primary key, and the pattern is frozen at the entry point; the `mode` remains a dictation, and `productMode` is reported additionally.
    */
-  fun reportRunTerminal(name: String, runId: String, mode: PressayRunMode, reason: String? = null, serverRunId: String? = null, dictationObservation: String? = null, expectedOwnerId: String? = store.ownerId()) {
+  fun reportRunTerminal(
+    name: String,
+    runId: String,
+    mode: PressayRunMode,
+    reason: String? = null,
+    serverRunId: String? = null,
+    dictationObservation: String? = null,
+    expectedOwnerId: String? = store.ownerId(),
+    asrDiagnostics: PressayAsrDiagnostics.Snapshot? = null
+  ) {
     val body = PressayWirePayloads.runTerminal(
       eventId = runId,
       name = name,
@@ -39,7 +48,8 @@ class PressayClientEventClient(private val context: Context) {
       reason = reason,
       serverRunId = serverRunId,
       dictationObservation = dictationObservation,
-      productMode = mode.productMode
+      productMode = mode.productMode,
+      asrDiagnostics = asrDiagnostics
     )
     send(body, expectedOwnerId)
   }

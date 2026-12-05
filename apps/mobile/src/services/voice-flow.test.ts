@@ -10,6 +10,7 @@ import {
   SPEECH_FLOW_MAX_RUN_MS,
   SPEECH_FLOW_URGENT_COUNTDOWN_MS,
   SPEECH_FLOW_WARNING_AT_MS,
+  speechFallbackDelayMs,
 } from '@pressay/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -2030,5 +2031,196 @@ describe('文件文字整理的独立入口（历史页主动重试）', () => {
       VoiceRunCancelledError,
     );
     expect(mocks.createFileVoiceRun).not.toHaveBeenCalled();
+  });
+});
+
+/** `recordingForRun` seals 16 000 samples: one second of audio. */
+const SPEECH_FALLBACK_DELAY_MS = speechFallbackDelayMs(1_000);
+const refined = (refinedText: string) =>
+  JSON.stringify({
+    type: 'refined',
+    refinedText,
+    wordCount: 2,
+    detectedLanguage: null,
+    quality: 'formatted',
+  });
+
+describe('实时 / 文件 ASR 诊断（run 终态事件信封）', () => {
+  it('实时完整收尾：succeeded，收尾等待记 finalized，文件字段缺省', async () => {
+    const run = makeRun();
+    await run.start();
+    const socket = await readySocket();
+    mocks.handlers[0]!.onFinal?.({ text: '你好' });
+    await run.stop();
+    await vi.waitFor(() =>
+      expect(socket.sent.map((value) => JSON.parse(String(value)).type)).toContain('stop'),
+    );
+    socket.onmessage?.({ data: refined('你好') });
+    await run.result;
+
+    expect(run.asrDiagnostics).toEqual({
+      realtimeAsrResult: 'succeeded',
+      realtimeAsrFailureStep: null,
+      asrFinishWaitMs: expect.any(Number),
+      asrFinishResult: 'finalized',
+    });
+  });
+
+  it('额度票据被拒、整段文件接管：grant 处 rejected 当场记录，文件 succeeded', async () => {
+    const recording = recordingForRun();
+    mocks.createVoiceRun.mockRejectedValueOnce(
+      new ApiError('quota exhausted', 429, 'quota_exhausted'),
+    );
+    mocks.createFileVoiceRun.mockResolvedValue({
+      runId: 'file-run',
+      channelPath: '/ws/speech/runs/file-run',
+      ticket: 'ticket',
+      providerGrant: null,
+    });
+    const run = makeRun(() => undefined, false, undefined, {
+      recording,
+      fileRecoveryEnabled: true,
+    });
+    await run.start();
+    await run.stop();
+    const socket = await readySocket();
+    socket.onmessage?.({ data: refined('成稿') });
+    await run.result;
+
+    expect(run.asrDiagnostics).toEqual({
+      realtimeAsrResult: 'rejected',
+      realtimeAsrFailureStep: 'grant',
+      fileAsrWaitMs: expect.any(Number),
+      fileAsrResult: 'succeeded',
+      fileAsrFailureStep: null,
+    });
+  });
+
+  it('[pressay-rf-2026-11-02] 票据未到就停止：不立即上传文件；兜底到时文件胜出记为 grant 处 timeout 而非 superseded', async () => {
+    const recording = recordingForRun();
+    const ticket = deferred<never>();
+    mocks.createVoiceRun.mockReturnValueOnce(ticket.promise);
+    mocks.createFileVoiceRun.mockResolvedValue({
+      runId: 'file-run',
+      channelPath: '/ws/speech/runs/file-run',
+      ticket: 'ticket',
+      providerGrant: null,
+    });
+    const run = makeRun(() => undefined, false, undefined, {
+      recording,
+      fileRecoveryEnabled: true,
+    });
+    await run.start();
+    vi.useFakeTimers();
+    try {
+      await run.stop();
+      await flushPromises();
+
+      expect(recording.recover).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(SPEECH_FALLBACK_DELAY_MS);
+
+      expect(recording.recover).toHaveBeenCalled();
+      const socket = await readySocket();
+      socket.onmessage?.({ data: refined('完整文件原文') });
+      await run.result;
+
+      expect(run.asrDiagnostics).toMatchObject({
+        realtimeAsrResult: 'timeout',
+        realtimeAsrFailureStep: 'grant',
+        fileAsrResult: 'succeeded',
+        fileAsrFailureStep: null,
+      });
+      expect(run.asrDiagnostics?.asrFinishResult).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['before-stop', 'after-stop'] as const)(
+    '票据请求已确定失败（对冲全部无回应，%s）：停止后立即转文件，不等兜底延时',
+    async (when) => {
+      const recording = recordingForRun();
+      const ticket = deferred<never>();
+      mocks.createVoiceRun.mockReturnValueOnce(ticket.promise);
+      const run = makeRun(() => undefined, false, undefined, {
+        recording,
+        fileRecoveryEnabled: true,
+      });
+      void run.result.catch(() => undefined);
+      await run.start();
+      vi.useFakeTimers();
+      try {
+        const timedOut = new NoResponseError('网络请求超时，请检查连接后重试', true);
+        if (when === 'before-stop') {
+          ticket.reject(timedOut);
+          await flushPromises();
+          expect(recording.recover).not.toHaveBeenCalled();
+          await run.stop();
+        } else {
+          await run.stop();
+          await flushPromises();
+          expect(recording.recover).not.toHaveBeenCalled();
+          ticket.reject(timedOut);
+        }
+        await flushPromises();
+
+        expect(recording.recover).toHaveBeenCalled();
+        expect(mocks.connectSpeech).not.toHaveBeenCalled();
+        await run.cancel();
+        expect(run.asrDiagnostics).toMatchObject({
+          realtimeAsrResult: 'timeout',
+          realtimeAsrFailureStep: 'grant',
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it('文件与实时竞速、实时先完整收尾：文件恢复记为 cancelled', async () => {
+    const recording = recordingForRun();
+    const final = deferred<'finalized'>();
+    vi.mocked(recording.recover).mockImplementationOnce(() => new Promise(() => undefined));
+    const run = makeRun(() => undefined, false, undefined, {
+      recording,
+      fileRecoveryEnabled: true,
+    });
+    await run.start();
+    const socket = await readySocket();
+    mocks.handlers[0]!.onFinal?.({ text: '实时全文' });
+    vi.mocked(mocks.streams[0]!.finish).mockReturnValue(final.promise);
+    vi.useFakeTimers();
+    try {
+      await run.stop();
+      await vi.advanceTimersByTimeAsync(SPEECH_FALLBACK_DELAY_MS);
+      expect(recording.recover).toHaveBeenCalledOnce();
+      final.resolve('finalized');
+      await flushPromises();
+      socket.onmessage?.({ data: refined('实时全文') });
+      await run.result;
+
+      expect(run.asrDiagnostics).toMatchObject({
+        realtimeAsrResult: 'succeeded',
+        realtimeAsrFailureStep: null,
+        asrFinishResult: 'finalized',
+        fileAsrResult: 'cancelled',
+        fileAsrFailureStep: 'prepare',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('录音中取消：进行中的实时步骤记为 cancelled', async () => {
+    const run = makeRun();
+    await run.start();
+    await readySocket();
+    await run.cancel();
+
+    expect(run.asrDiagnostics).toEqual({
+      realtimeAsrResult: 'cancelled',
+      realtimeAsrFailureStep: 'stream',
+    });
   });
 });

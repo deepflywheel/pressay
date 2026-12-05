@@ -1,6 +1,10 @@
 import { performance } from 'node:perf_hooks';
 
-import { CLIENT_ASR_DIAGNOSTICS_SCHEMA, type ClientAsrDiagnostics } from '@pressay/contracts';
+import {
+  CLIENT_ASR_DIAGNOSTICS_SCHEMA,
+  SPEECH_TICKET,
+  type ClientAsrDiagnostics,
+} from '@pressay/contracts';
 
 import type { VoiceRuntimeDiagnostic } from '../../shared/ipc-contract.js';
 
@@ -52,6 +56,19 @@ export class VoiceAsrDiagnostics {
       result === 'succeeded' || result === 'empty' ? null : step;
   }
 
+  /** The run's own ticket request settled: keep the first one only (a later reconnect ticket is not the grant wait). */
+  reportGrantWait({ attempts, elapsedMs }: { attempts: number; elapsedMs: number }): void {
+    if (this.diagnosticsFrozen || this.asrDiagnostics.realtimeGrantWaitMs != null) return;
+    this.asrDiagnostics.realtimeGrantWaitMs = Math.min(
+      2147483647,
+      Math.max(0, Math.round(elapsedMs)),
+    );
+    this.asrDiagnostics.realtimeGrantAttempts = Math.min(
+      SPEECH_TICKET.maxAttempts,
+      Math.max(1, Math.round(attempts)),
+    );
+  }
+
   failRealtime(): void {
     this.reportRealtime(this.realtimeAsrStep, 'error');
   }
@@ -82,12 +99,16 @@ export class VoiceAsrDiagnostics {
     )
       return;
     this.realtimeAsrStep = step ?? this.realtimeAsrStep;
-    this.asrDiagnostics.realtimeAsrResult = result ?? null;
+    // The file path taking over while the ticket is still outstanding means the grant never arrived in time:
+    // record that as a grant timeout, not as `superseded`, or a stuck ticket request hides behind the file win.
+    const recorded =
+      result === 'superseded' && this.realtimeAsrStep === 'grant' ? 'timeout' : result;
+    this.asrDiagnostics.realtimeAsrResult = recorded ?? null;
     this.asrDiagnostics.realtimeAsrFailureStep =
-      result === 'succeeded' ||
-      result === 'empty' ||
-      result === 'not_attempted' ||
-      result === undefined
+      recorded === 'succeeded' ||
+      recorded === 'empty' ||
+      recorded === 'not_attempted' ||
+      recorded === undefined
         ? null
         : (this.realtimeAsrStep ?? null);
   }

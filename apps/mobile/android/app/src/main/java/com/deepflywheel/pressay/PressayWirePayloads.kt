@@ -20,7 +20,8 @@ internal object PressayWirePayloads {
     reason: String? = null,
     serverRunId: String? = null,
     dictationObservation: String? = null,
-    productMode: String? = null
+    productMode: String? = null,
+    asrDiagnostics: PressayAsrDiagnostics.Snapshot? = null
   ): JSONObject = JSONObject()
     .put("eventId", eventId)
     .put("serverRunId", serverRunId ?: JSONObject.NULL)
@@ -33,6 +34,8 @@ internal object PressayWirePayloads {
       if (productMode != null) put("productMode", productMode)
       if (reason != null) put("reason", reason)
       if (dictationObservation != null) put("dictationObservation", dictationObservation)
+      // Realtime/file ASR diagnostics of this run (all seven contract fields, null when unknown).
+      asrDiagnostics?.putInto(this)
     }
 
   /** Real-time connection failed: Not a run final state, without mode and run identity; the reason takes only five fixed values. */

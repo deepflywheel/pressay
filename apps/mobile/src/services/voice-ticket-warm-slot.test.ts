@@ -54,6 +54,24 @@ describe('Mobile voice ticket warm slot', () => {
     expect(coldLoader).not.toHaveBeenCalled();
   });
 
+  it('文件接管后才到的冷签票据在 run 结束时归还，下一次 run 直接复用而不再签发', async () => {
+    const warmLoader = vi.fn(async () => ticket('prewarm'));
+    voiceTicketWarmSlot.configure('user-1:soniox', warmLoader);
+    await flush();
+    await voiceTicketWarmSlot.claim(undefined, warmLoader);
+    const late = await voiceTicketWarmSlot.claim(undefined, async () => ticket('late'));
+
+    voiceTicketWarmSlot.resumeAfterRun(late);
+    await flush();
+
+    const next = vi.fn(async () => ticket('cold'));
+    await expect(voiceTicketWarmSlot.claim(undefined, next)).resolves.toMatchObject({
+      ticket: 'late',
+    });
+    expect(next).not.toHaveBeenCalled();
+    expect(warmLoader).toHaveBeenCalledOnce();
+  });
+
   it('run 终态后立即补齐下一张票据', async () => {
     const warmLoader = vi
       .fn()

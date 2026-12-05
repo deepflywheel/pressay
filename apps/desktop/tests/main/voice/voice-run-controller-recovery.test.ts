@@ -717,6 +717,46 @@ describe('完整录音的Main生命周期', () => {
 
     expect(desktopNotifications.noteNetworkDemand).toHaveBeenLastCalledWith(false);
   });
+  it('确认后取票彻底失败：记下真实原因，并立即让渲染层改走本地录音', async () => {
+    controller.state = idleState();
+    vi.spyOn(ownerEpoch, 'guard').mockReturnValue({ ownerId: 'owner-test', valid: () => true });
+    authStore.snapshot.mockReturnValueOnce({
+      quotaBackupEnabled: true,
+      quota: { noticeLevel: 'exhausted' },
+    } as never);
+    apiClient.createVoiceRun.mockResolvedValueOnce({
+      ok: false,
+      status: 0,
+      message: 'deadline',
+      action: 'network',
+      transportFailure: 'timeout',
+    } as never);
+    voiceRunController.arm();
+    await flushPromises();
+
+    await voiceRunController.start();
+
+    expect(voiceRunController.getState()).toMatchObject({ confirmed: true, failureKind: null });
+    expect(
+      windowManager.send.mock.calls.filter(([, channel]) => channel === 'voice:start-requested'),
+    ).toEqual([
+      [
+        'audio',
+        'voice:start-requested',
+        {
+          runId: expect.any(String),
+          microphoneDeviceId: null,
+          quotaBackup: true,
+          reason: 'grant_failed',
+        },
+      ],
+    ]);
+    expect(controller.asrDiagnostics.freeze()).toMatchObject({
+      realtimeAsrResult: 'timeout',
+      realtimeAsrFailureStep: 'grant',
+    });
+    voiceRunController.cancel();
+  });
   it('落盘失败阻止确认上传并关闭候选连接，并以录音保存失败收口', async () => {
     controller.state = idleState();
     recordingStore.begin.mockImplementationOnce(() => {

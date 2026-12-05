@@ -112,8 +112,13 @@ class VoiceTicketWarmSlot {
     return coldLoader(avoidProvider);
   }
 
-  resumeAfterRun(): void {
+  /**
+   * The run ended. A ticket it claimed but never connected (it arrived after the file path took over) goes back to
+   * the slot first, so its live credential serves the next run instead of being issued again.
+   */
+  resumeAfterRun(unused?: CreateSpeechRunResponse | null): void {
     this.runActive = false;
+    if (unused) this.returnUnused(unused);
     if (this.identity && this.loader) void this.ensureWarm().catch(() => undefined);
   }
 

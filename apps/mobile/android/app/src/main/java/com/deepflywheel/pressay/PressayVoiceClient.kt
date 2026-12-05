@@ -77,7 +77,12 @@ class PressayVoiceClient(
     val ownerId: String?
   )
   private enum class ConnectionState { NOT_STARTED, CONNECTING, READY, CLOSED }
-  private class VoiceStartException(val action: PressayClientAction, val code: String? = null) : IllegalStateException(action.wireValue)
+  private class VoiceStartException(
+    val action: PressayClientAction,
+    val code: String? = null,
+    /** HTTP status of the ticket rejection; null when no request was sent (no token / consent). */
+    val httpStatus: Int? = null
+  ) : IllegalStateException(action.wireValue)
 
   private val store = PressayStore.forContext(context)
   private val clientEvents by lazy { PressayClientEventClient(context) }
@@ -89,9 +94,10 @@ class PressayVoiceClient(
     .readTimeout(0, TimeUnit.MILLISECONDS)
     .pingInterval(20, TimeUnit.SECONDS)
     .build()
+  /** Ticket and /me requests. A ticket request is hedged ([PressayTicketHedge]): each attempt narrows the timeouts to what is left of the shared budget. */
   private val ticketHttp = http.newBuilder()
-    .callTimeout(TICKET_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-    .readTimeout(TICKET_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    .callTimeout(PressaySpeechTicket.TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    .readTimeout(PressaySpeechTicket.TIMEOUT_MS, TimeUnit.MILLISECONDS)
     .build()
   private val main = Handler(Looper.getMainLooper())
   private val recording = AtomicBoolean(false)
@@ -169,6 +175,9 @@ class PressayVoiceClient(
 
   @Volatile private var asrRace = PressayAsrRace()
 
+  /** Realtime/file ASR diagnostics of the current run; frozen at its terminal state and read by the terminal product event. */
+  @Volatile private var asrDiagnostics = PressayAsrDiagnostics()
+
   @Volatile private var filePending = false
 
   @Volatile private var fileEmpty = false
@@ -233,6 +242,8 @@ class PressayVoiceClient(
     if (connectionState == ConnectionState.CONNECTING) {
       // When the provider is ready and only the text channel remains, the Pressay channel timeout is not counted as a failure in the provider's connection establishment.
       val report = if (providerReady) null else claimConnectFailureReport(PressayProviderConnectFailure.Timeout)
+      // Only the realtime ASR side counts: still waiting for the ticket (grant) or the provider (connect).
+      if (!providerReady) asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.TIMEOUT)
       failConnection()
       report?.invoke()
     }
@@ -326,7 +337,7 @@ class PressayVoiceClient(
     }
     thread(name = "pressay-ticket-warm", isDaemon = true) {
       try {
-        val ticket = requestTicketWithRefresh(null, prewarm = true)
+        val ticket = requestTicketWithRefresh(null, prewarm = true, abandoned = { generation != warmGeneration })
         var stored = false
         synchronized(warmLock) {
           if (warmEnabled && generation == warmGeneration && isWarmUsable(ticket)) {
@@ -362,7 +373,7 @@ class PressayVoiceClient(
     val pending = synchronized(warmLock) { if (avoidProvider == null) warmFuture else null }
     if (pending != null) {
       try {
-        val ready = pending.get(TICKET_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        val ready = pending.get(PressaySpeechTicket.TIMEOUT_MS, TimeUnit.MILLISECONDS)
         if (ready.grant.provider != avoidProvider && isWarmUsable(ready)) return ready
       } catch (_: Throwable) {}
     }
@@ -435,6 +446,7 @@ class PressayVoiceClient(
     quotaContinuationTicket = null
     continuationRequestIds.reset()
     asrRace = PressayAsrRace()
+    asrDiagnostics = PressayAsrDiagnostics()
     speechFallbackAnnounced.set(false)
     filePending = false
     fileEmpty = false
@@ -552,10 +564,17 @@ class PressayVoiceClient(
     finishRequested = false
     sentLeadingBoundary = false
     val generation = ++connectionGeneration
+    // The realtime branch now waits for its ticket (grant); a provider fallback starts over from here.
+    asrDiagnostics.reportRealtime(PressayAsrDiagnostics.RealtimeStep.GRANT)
     requestAndOpen(avoidProvider, generation)
   }
 
   private fun requestAndOpen(avoidProvider: String?, generation: Int) {
+    // Bound to this run: a ticket thread outliving it must not write into the next run's diagnostics.
+    val diagnostics = asrDiagnostics
+    // Set only when this run itself sent the hedged ticket request; a warm/prewarmed ticket leaves it null.
+    var grantStats: PressayTicketHedge.Stats? = null
+    val abandoned = { generation != connectionGeneration || terminated.get() }
     thread(name = "pressay-ticket", isDaemon = true) {
       try {
         if (avoidProvider == null) {
@@ -563,12 +582,24 @@ class PressayVoiceClient(
         }
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
         val useWarm = knownFileRecovery?.takeIf { it.first == runAuthSnapshot.ownerId }?.second == false
-        val ticket = (if (useWarm) claimWarmTicket(avoidProvider) else null) ?: requestTicketWithRefresh(avoidProvider)
+        val ticket = (if (useWarm) claimWarmTicket(avoidProvider) else null)
+          ?: requestTicketWithRefresh(avoidProvider, abandoned = abandoned, onGrantSettled = { grantStats = it })
+        // The run's first ticket decides realtimeGrantWaitMs/Attempts; later reconnect tickets are ignored (first wins).
+        diagnostics.reportGrantWait(grantStats)
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
         if (ticket.quotaAware) quotaContinuationTicket = ticket.value
         openConnections(ticket, generation)
       } catch (error: Throwable) {
+        // A failed ticket wait still happened (null if it failed before any request was sent). An abandoned one
+        // (connection replaced, run ended) never got its answer: a truncated sample would skew the hedge-delay p95.
+        if (!abandoned()) diagnostics.reportGrantWait(grantStats)
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
+        // The hedge is over (every attempt answered or failed): record the grant failure now, with its real reason.
+        val rejection = error as? VoiceStartException
+        asrDiagnostics.reportRealtime(
+          PressayAsrDiagnostics.RealtimeStep.GRANT,
+          PressayAsrDiagnostics.grantFailure(error, rejection?.action, rejection?.httpStatus)
+        )
         val capturedAuth = runAuthSnapshot
         if (store.authSnapshot() != capturedAuth) return@thread
         val quotaExhausted = error is VoiceStartException && error.code == "quota_exhausted"
@@ -597,7 +628,12 @@ class PressayVoiceClient(
   }
 
   /** IME not renewed (auth mobile version stored): 401 indicates that the host app should be opened for renewal or relogin. */
-  private fun requestTicketWithRefresh(avoidProvider: String?, prewarm: Boolean = false): Ticket {
+  private fun requestTicketWithRefresh(
+    avoidProvider: String?,
+    prewarm: Boolean = false,
+    abandoned: () -> Boolean = { false },
+    onGrantSettled: ((PressayTicketHedge.Stats) -> Unit)? = null
+  ): Ticket {
     // Pre-network comparison and credential retrieval are from the same origin: The owner and token are retrieved from the same auth.json.
     // Snapshot captured before initiation with Ticket.ownerId—read again after response parsing. Changing accounts during HTTP round-trip will...
     // Old account's tickets are bound to the new account.
@@ -607,10 +643,21 @@ class PressayVoiceClient(
     if ((!prewarm && auth != runAuthSnapshot) || !store.hasDataSendingConsent(auth.ownerId)) {
       throw VoiceStartException(PressayClientAction.REAUTH)
     }
-    return createTicket(auth.ownerId, accessToken, avoidProvider, prewarm)
+    return createTicket(auth.ownerId, accessToken, avoidProvider, prewarm, abandoned, onGrantSettled)
   }
 
-  private fun createTicket(issuedOwnerId: String?, accessToken: String, avoidProvider: String?, prewarm: Boolean): Ticket {
+  /**
+   * One hedged ticket request ([PressayTicketHedge]): every attempt carries the same requestId, so the server merges
+   * concurrent duplicates and replays an issued one instead of minting a second grant. Any HTTP answer settles it.
+   */
+  private fun createTicket(
+    issuedOwnerId: String?,
+    accessToken: String,
+    avoidProvider: String?,
+    prewarm: Boolean,
+    abandoned: () -> Boolean,
+    onGrantSettled: ((PressayTicketHedge.Stats) -> Unit)? = null
+  ): Ticket {
     val baseUrl = PressayMobileRuntimeModule.apiBaseUrl(context)
     // Idempotent keys preheated at the same time: retry after timeout and invalidate if successful; changing the candidate set is considered a new preheating.
     // Limit continuation exception: Fixed according to the source ticket, retry (including switching homes) for reuse, to avoid hitting "continuation ticket already used".
@@ -641,10 +688,10 @@ class PressayVoiceClient(
       .header("Authorization", "Bearer $accessToken")
       .post(body.toString().toRequestBody(JSON))
       .build()
-    ticketHttp.newCall(request).execute().use { response ->
+    val ticket = PressayTicketHedge.execute(ticketHttp, request, abandoned, onSettled = onGrantSettled) { response ->
       if (!response.isSuccessful) {
         val failure = PressayTicketFailureReader.read(response)
-        throw VoiceStartException(failure.action, failure.code)
+        throw VoiceStartException(failure.action, failure.code, response.code)
       }
       val payload = JSONObject(response.body?.string() ?: throw IllegalStateException(nativeStrings.get(R.string.error_voice_response_empty)))
       val rawGrant = payload.getJSONObject("providerGrant")
@@ -658,8 +705,7 @@ class PressayVoiceClient(
       require(ProviderAdapters.supportedProviderIds.contains(grant.provider))
       require(grant.credentialSecret.length >= 16)
       require(isTrustedProviderEndpoint(grant))
-      if (avoidProvider == null && continuationTicket == null) pendingRunRequestId = null
-      return Ticket(
+      Ticket(
         baseUrl,
         payload.getString("runId"),
         payload.getString("channelPath"),
@@ -674,12 +720,17 @@ class PressayVoiceClient(
         issuedOwnerId
       )
     }
+    // Only a usable ticket ends this idempotency key; a timeout or rejection keeps it for the next request.
+    if (avoidProvider == null && continuationTicket == null && pendingRunRequestId == requestId) pendingRunRequestId = null
+    return ticket
   }
 
   private fun openConnections(ticket: Ticket, generation: Int) {
     if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return
     if (store.authSnapshot() != runAuthSnapshot || !store.hasDataSendingConsent(runAuthSnapshot.ownerId)) return
     serverRunId = ticket.runId
+    // The ticket arrived: the realtime branch moves on to connecting the provider.
+    asrDiagnostics.reportRealtime(PressayAsrDiagnostics.RealtimeStep.CONNECT)
     currentProvider = ticket.grant.provider
     // The Adapter has internal state (language weight / task id), which is created each time a connection is established.
     currentAdapter = ProviderAdapters.create(ticket.grant.provider)
@@ -852,6 +903,7 @@ class PressayVoiceClient(
   private fun openProviderSocket(grant: Grant, generation: Int) {
     val adapter = currentAdapter
     if (adapter == null) {
+      asrDiagnostics.reportRealtime(PressayAsrDiagnostics.RealtimeStep.PREPARE, PressayAsrDiagnostics.RealtimeResult.ERROR)
       handleConnectionFailure(generation)
       return
     }
@@ -865,6 +917,7 @@ class PressayVoiceClient(
       }
     } catch (_: Throwable) {
       audioEncodingFailed = true
+      asrDiagnostics.reportRealtime(PressayAsrDiagnostics.RealtimeStep.PREPARE, PressayAsrDiagnostics.RealtimeResult.ERROR)
       fail(serviceFailureMessage())
       return
     }
@@ -943,9 +996,12 @@ class PressayVoiceClient(
         reconnectAttemptFailed()
       }
 
-      !connectionsReady -> handleConnectionFailure(generation)
+      !connectionsReady -> {
+        asrDiagnostics.failRealtime(PressayAsrDiagnostics.connectFailure(failure))
+        handleConnectionFailure(generation)
+      }
 
-      else -> onStreamFailure()
+      else -> onStreamFailure(closed = failure == PressayProviderConnectFailure.Closed)
     }
     report?.invoke()
   }
@@ -999,6 +1055,7 @@ class PressayVoiceClient(
       connectionState = ConnectionState.READY
       main.removeCallbacks(connectionTimeout)
     }
+    asrDiagnostics.reportRealtime(PressayAsrDiagnostics.RealtimeStep.STREAM)
     if (!drainAudio(includeTail = false)) {
       fail(serviceFailureMessage())
       return
@@ -1297,12 +1354,16 @@ class PressayVoiceClient(
       if (terminated.get()) return
       transitionTo(PressayRunPhase.REFINING)
     }
-    if (fileRecoveryRequired) {
-      recoverFile()
-    } else {
-      armSegmentedAsrDeadline()
-      armFallbackTimer()
-      if (connectionsReady) finishProvider()
+    when (PressayFileRecoveryRoute.atStop(fileRecoveryRequired)) {
+      // Realtime is already known to be over (e.g. the hedged ticket request definitively failed): no fallback delay.
+      PressayFileRecoveryRoute.AtStop.RECOVER_FILE_NOW -> recoverFile()
+
+      // Includes a ticket still pending: keep the utterance for the connection (pressay-rf-2026-11-02).
+      PressayFileRecoveryRoute.AtStop.WAIT_FOR_REALTIME -> {
+        armSegmentedAsrDeadline()
+        armFallbackTimer()
+        if (connectionsReady) finishProvider()
+      }
     }
   }
 
@@ -1319,6 +1380,9 @@ class PressayVoiceClient(
 
   private fun finishSegmentedAtDeadline() {
     if (!asrRace.claim(PressayAsrRace.Winner.REALTIME)) return
+    // The realtime final did not arrive in time; the local transcript is delivered instead (desktop: finish/timeout).
+    asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.TIMEOUT)
+    asrDiagnostics.reportFinish(PressayAsrDiagnostics.FinishResult.TIMEOUT)
     segmentedDeadlineReached = true
     clearFallbackTimer()
     if (asrRace.fileStarted) cancelFileAttempt(report = true)
@@ -1370,7 +1434,9 @@ class PressayVoiceClient(
       return
     }
     finishRequested = true
+    asrDiagnostics.reportRealtime(PressayAsrDiagnostics.RealtimeStep.FINISH)
     if (!drainAudio(includeTail = true)) {
+      asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.ERROR)
       if (audioEncodingFailed) fail(serviceFailureMessage()) else truncate()
       return
     }
@@ -1378,6 +1444,7 @@ class PressayVoiceClient(
       preReadyAudio.size() == 0 && capturedAudioBytes == sentAudioBytes
     }
     if (!inputComplete) {
+      asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.ERROR)
       fail(serviceFailureMessage())
       return
     }
@@ -1397,6 +1464,8 @@ class PressayVoiceClient(
     }
     val generation = connectionGeneration
     val socket = providerSocket
+    // The realtime finish is issued from here on: its wait lasts until finalized, closed, timed out, failed or withdrawn.
+    asrDiagnostics.beginFinish()
     val boundarySent = socket != null && sendProviderAudio(socket, ByteArray(BOUNDARY_SILENCE_BYTES))
     if (boundarySent) submittedProtocolBytes += BOUNDARY_SILENCE_BYTES
     val encodingDrained = synchronized(audioLock) {
@@ -1412,6 +1481,8 @@ class PressayVoiceClient(
       ?.all { message -> socket?.send(message) == true } == true
     if (!boundarySent || !finishSent) {
       // The provider flow failure after stopping is not continued, but is directly terminated.
+      asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.ERROR)
+      asrDiagnostics.reportFinish(PressayAsrDiagnostics.FinishResult.ERROR)
       if (audioEncodingFailed) fail(serviceFailureMessage()) else truncate()
       return
     }
@@ -1419,7 +1490,11 @@ class PressayVoiceClient(
     main.postDelayed(
       {
         synchronized(asrRace) {
-          if (generation == connectionGeneration && !providerFinalized && asrRace.winner == null && !terminated.get()) truncate()
+          if (generation == connectionGeneration && !providerFinalized && asrRace.winner == null && !terminated.get()) {
+            asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.TIMEOUT)
+            asrDiagnostics.reportFinish(PressayAsrDiagnostics.FinishResult.TIMEOUT)
+            truncate()
+          }
         }
       },
       if (canRecoverFile()) {
@@ -1435,15 +1510,22 @@ class PressayVoiceClient(
 
   private fun handleProviderFinalized(generation: Int) {
     if (generation != connectionGeneration || providerFinalized) return
+    asrDiagnostics.reportFinish(PressayAsrDiagnostics.FinishResult.FINALIZED)
     val inputComplete = synchronized(audioLock) {
       inputSealed && preReadyAudio.size() == 0 && capturedAudioBytes == sentAudioBytes
     }
     if (!finishRequested || !inputComplete) {
+      asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.ERROR)
       currentProvider?.let(::noteProviderFailure)
       fail(serviceFailureMessage())
       return
     }
     if (!asrRace.claim(PressayAsrRace.Winner.REALTIME)) return
+    // A complete final covering the whole recording: realtime succeeded (or heard nothing).
+    asrDiagnostics.reportRealtime(
+      PressayAsrDiagnostics.RealtimeStep.FINISH,
+      if (rawHistory.hasStableText()) PressayAsrDiagnostics.RealtimeResult.SUCCEEDED else PressayAsrDiagnostics.RealtimeResult.EMPTY
+    )
     clearFallbackTimer()
     if (asrRace.fileStarted) cancelFileAttempt(report = true)
     providerFinalized = true
@@ -1496,7 +1578,10 @@ class PressayVoiceClient(
   }
 
   /** The ready vendor flow is interrupted: network degradation is prioritized over file recovery; otherwise, the recording continues, and the process is terminated after a pause. */
-  private fun onStreamFailure() {
+  private fun onStreamFailure(closed: Boolean = false) {
+    // As desktop: the ready stream failing ends the realtime attempt at its current step (stream, or finish after stop).
+    asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.ERROR)
+    asrDiagnostics.reportFinish(if (closed) PressayAsrDiagnostics.FinishResult.CLOSED else PressayAsrDiagnostics.FinishResult.ERROR)
     if (!audioEncodingFailed) currentProvider?.let(::noteProviderFailure)
     if (audioEncodingFailed || canRecoverFile()) {
       fail(serviceFailureMessage())
@@ -1548,6 +1633,8 @@ class PressayVoiceClient(
   private fun truncate(): Unit = synchronized(asrRace) {
     if (terminated.get() || providerFinalized || truncated) return
     if (segmentedFlow && !canRecoverFile() && localSegmentedText().isNotBlank()) {
+      // Known audio gap: what was recognised is delivered, but it does not cover the whole recording.
+      if (asrRace.winner == null) asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.INCOMPLETE)
       if (!stopped) forceStop()
       finishSegmentedAtDeadline()
       return
@@ -1557,6 +1644,7 @@ class PressayVoiceClient(
       return
     }
     if (!asrRace.claim(PressayAsrRace.Winner.REALTIME)) return
+    asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.INCOMPLETE)
     truncated = true
     clearFallbackTimer()
     streamLost = false
@@ -1684,6 +1772,8 @@ class PressayVoiceClient(
       fail(serviceFailureMessage(), allowFile = false)
       return
     }
+    // The realtime stream never finalized: the local transcript is delivered with a known gap.
+    if (!providerFinalized) asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.INCOMPLETE)
     complete(
       JSONObject()
         .put("refinedText", text)
@@ -1712,7 +1802,7 @@ class PressayVoiceClient(
     thread(name = "pressay-reconnect", isDaemon = true) {
       // Cold Issuance: Neither collected nor occupies a preheated slot; each attempt consumes one ticket and its grant.
       val ticket = try {
-        requestTicketWithRefresh(avoidProvider)
+        requestTicketWithRefresh(avoidProvider, abandoned = { generation != connectionGeneration || terminated.get() })
       } catch (error: Throwable) {
         synchronized(asrRace) {
           if (generation != connectionGeneration || !reconnecting || terminated.get()) return@thread
@@ -1771,6 +1861,7 @@ class PressayVoiceClient(
       return
     }
     if (!terminated.compareAndSet(false, true)) return
+    asrDiagnostics.freeze()
     stopped = true
     main.removeCallbacks(maxStop)
     main.removeCallbacks(warningTick)
@@ -1803,6 +1894,7 @@ class PressayVoiceClient(
 
   private fun completeEmpty() {
     if (!terminated.compareAndSet(false, true)) return
+    asrDiagnostics.freeze()
     stopped = true
     inputSealed = true
     main.removeCallbacks(maxStop)
@@ -1839,7 +1931,7 @@ class PressayVoiceClient(
     val generation = runHostSessionGeneration
     thread(name = "pressay-quota-after-delivery", isDaemon = true) {
       val before = try {
-        beforeFuture.get(TICKET_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        beforeFuture.get(QUOTA_SNAPSHOT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
       } catch (_: Throwable) {
         null
       }
@@ -1942,6 +2034,8 @@ class PressayVoiceClient(
 
   /** Remove two connections to end the continuation: After the file recovery is completed, late ticket changes cannot be recreated in the real-time branch. */
   private fun closeConnectionsForReplacement() {
+    // A realtime finish still waiting is withdrawn with its connection.
+    asrDiagnostics.reportFinish(PressayAsrDiagnostics.FinishResult.CANCELLED)
     stopReconnecting()
     streamLost = false
     main.removeCallbacks(terminalTimeout)
@@ -1967,9 +2061,13 @@ class PressayVoiceClient(
   /** Current oral transcript ([PressayRawTranscript]); read by the caller before [cancel] when stopped for historical records. */
   fun rawTranscript(): String? = PressayRawTranscript.of(recoveredFileText, rawHistory)
 
+  /** ASR diagnostics of the current run for its terminal product event; freezes them (pending steps become cancelled). */
+  fun asrDiagnosticsSnapshot(): PressayAsrDiagnostics.Snapshot = asrDiagnostics.freeze()
+
   /** Local cancellation returns to orthogonal outcome; the surface call is responsible for silent idle mode, without forging the eighth visible phase. */
   fun cancel(): PressayVoiceOutcome.Cancelled {
     if (!terminated.compareAndSet(false, true)) return PressayVoiceOutcome.Cancelled
+    asrDiagnostics.freeze()
     pressaySocket?.send(PressayWirePayloads.cancel().toString())
     stopped = true
     main.removeCallbacks(maxStop)
@@ -1994,6 +2092,7 @@ class PressayVoiceClient(
    */
   fun abortForSecureInput() {
     if (!terminated.compareAndSet(false, true)) return
+    asrDiagnostics.freeze()
     stopped = true
     inputSealed = true
     main.removeCallbacks(maxStop)
@@ -2021,10 +2120,18 @@ class PressayVoiceClient(
       complete(JSONObject().put("refinedText", raw).put("wordCount", PressayWordCount.count(raw)).put("quality", "raw_recovery"))
       return
     }
-    if (allowFile && canRecoverFile() && asrRace.winner == null &&
-      kind != PressayVoiceOutcome.FailureKind.MICROPHONE_BUSY && !terminated.get()
+    if (PressayFileRecoveryRoute.realtimeWithdrawsForFile(
+        allowFile = allowFile,
+        canRecoverFile = canRecoverFile(),
+        winnerDecided = asrRace.winner != null,
+        microphoneBusy = kind == PressayVoiceOutcome.FailureKind.MICROPHONE_BUSY,
+        terminated = terminated.get()
+      )
     ) {
+      // The realtime branch is definitively over (e.g. no ticket will come): the file path takes over, and a stop
+      // that already happened (or the next one) starts it immediately instead of waiting out the fallback delay.
       fileRecoveryRequired = true
+      asrDiagnostics.supersedeRealtime()
       clearFallbackTimer()
       closeConnectionsForReplacement()
       main.removeCallbacks(connectionTimeout)
@@ -2040,6 +2147,7 @@ class PressayVoiceClient(
       }
     }
     if (!terminated.compareAndSet(false, true)) return
+    asrDiagnostics.freeze()
     stopped = true
     inputSealed = true
     main.removeCallbacks(maxStop)
@@ -2083,6 +2191,8 @@ class PressayVoiceClient(
     val id = runId
     val auth = runAuthSnapshot
     fileRecovery.cancel(id)
+    // A file attempt still in flight is withdrawn at its current step.
+    asrDiagnostics.cancelFile()
     if (report) thread(name = "pressay-file-abandon", isDaemon = true) { runCatching { fileRecovery.abandon(id, auth) } }
   }
 
@@ -2095,11 +2205,17 @@ class PressayVoiceClient(
 
   private fun recoverFile(racing: Boolean = false) {
     val race = asrRace
+    val diagnostics = asrDiagnostics
     synchronized(race) {
       if (terminated.get() || !race.startFile()) return
       filePending = true
+      diagnostics.beginFile()
       clearFallbackTimer()
-      if (!racing) closeConnectionsForReplacement()
+      if (!racing) {
+        // File-only from here: an unfinished realtime branch is withdrawn (still at grant → timeout@grant).
+        diagnostics.supersedeRealtime()
+        closeConnectionsForReplacement()
+      }
     }
     transitionTo(PressayRunPhase.REFINING)
     announceSpeechFallback(quotaBackup, race)
@@ -2114,16 +2230,26 @@ class PressayVoiceClient(
       try {
         // The authorization cannot be connected or exceeds the time limit, resulting in retries until the real-time branch is hard-stopped; the deadline is fixed from the first stop.
         val grantRetryUntil = stoppedAt + PressaySpeechFallbackPolicy.realtimeWaitMs(recordedDurationMs())
-        val manifest = fileRecovery.recover(id, current, deferComplete = true, grantRetryUntilUptimeMs = grantRetryUntil)
+        val manifest = fileRecovery.recover(
+          id,
+          current,
+          deferComplete = true,
+          grantRetryUntilUptimeMs = grantRetryUntil,
+          onStep = diagnostics::reportFileStep
+        )
         synchronized(race) {
           if (!current()) return@thread
           filePending = false
           if (manifest.optBoolean("noSpeech")) {
             fileEmpty = true
+            diagnostics.reportFile(PressayAsrDiagnostics.FileResult.EMPTY)
           } else {
             val text = manifest.getString("recoveredText")
             check(text.isNotBlank() && manifest.has("taskId"))
+            diagnostics.reportFile(PressayAsrDiagnostics.FileResult.SUCCEEDED)
             if (!race.claim(PressayAsrRace.Winner.FILE)) return@thread
+            // The file path won: an unfinished realtime branch is withdrawn (or, still waiting for its ticket, timed out).
+            diagnostics.supersedeRealtime()
             wholeText = text
             recoveredFileText = text
             closeConnectionsForReplacement()
@@ -2142,7 +2268,8 @@ class PressayVoiceClient(
         // The full text has been saved and won; Complete, ticket replacement, and text organization do not affect the outcome determination.
         main.postDelayed(
           { if (current()) fail(serviceFailureMessage()) },
-          PressaySpeechFallback.FILE_GRANT_TIMEOUT_MS + TICKET_TIMEOUT_MS + PRE_READY_AUDIO_MAX_MS + TERMINAL_TIMEOUT_MS
+          // complete + text ticket request + text channel ready + final draft
+          PressaySpeechFallback.FILE_GRANT_TIMEOUT_MS + PressaySpeechTicket.TIMEOUT_MS + PRE_READY_AUDIO_MAX_MS + TERMINAL_TIMEOUT_MS
         )
         fileRecovery.recover(id, current)
         if (!current()) return@thread
@@ -2153,6 +2280,10 @@ class PressayVoiceClient(
         connectionState = ConnectionState.READY
         openTextSocket(PressayMobileRuntimeModule.apiBaseUrl(context), ticket.getString("channelPath"), ticket.getString("ticket"), connectionGeneration, true)
       } catch (error: Throwable) {
+        // Only the first stage (prepare → text) is the file ASR attempt; later complete/ticket failures do not change it.
+        if (wholeText == null && !fileEmpty) {
+          diagnostics.reportFile(PressayAsrDiagnostics.fileFailure(error, cancelled = !current()))
+        }
         if (!current()) return@thread
         filePending = false
         if (race.winner == null && !fileRecoveryRequired &&
@@ -2273,7 +2404,8 @@ class PressayVoiceClient(
     private const val MAX_DURATION_MS = PressaySpeechTiming.MAX_RUN_MS
     private const val WARNING_AT_MS = PressaySpeechTiming.WARNING_AT_MS
     private const val TERMINAL_TIMEOUT_MS = 20 * 1_000L
-    private const val TICKET_TIMEOUT_MS = 10 * 1_000L
+    /** Wait for the pre-run /me quota snapshot (its own request; not the realtime ticket budget). */
+    private const val QUOTA_SNAPSHOT_TIMEOUT_MS = 10 * 1_000L
 
     // Consistent with shared clients: The vendor's long recording tests have shown that occasional short timeouts exceed the original limit, requiring sufficient budget for finalization.
     private const val PROVIDER_FINALIZE_TIMEOUT_MS = 12 * 1_000L

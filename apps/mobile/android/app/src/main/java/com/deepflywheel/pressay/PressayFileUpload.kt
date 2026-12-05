@@ -51,7 +51,9 @@ class PressayFileUpload(private val context: Context) {
       }
     } catch (error: Throwable) {
       if (error is FileUploadFailure) throw error
-      throw FileUploadFailure("unknown")
+      // The call budget ran out (OkHttp callTimeout / socket timeout): kept apart for the run's file ASR diagnostics.
+      // The outcome stays "unknown" for the host app's contract; only the run's file ASR diagnostics read the flag.
+      throw FileUploadFailure("unknown", timedOut = error is java.io.InterruptedIOException && !call.isCanceled())
     } finally {
       calls.remove(id, call)
     }
@@ -92,5 +94,6 @@ class PressayFileUpload(private val context: Context) {
     calls.values.forEach { it.cancel() }
     calls.clear()
   }
-  class FileUploadFailure(val outcome: String) : Exception("File transcription unavailable")
+  /** [timedOut]: the provider request ran out of its call budget without an answer. */
+  class FileUploadFailure(val outcome: String, val timedOut: Boolean = false) : Exception("File transcription unavailable")
 }

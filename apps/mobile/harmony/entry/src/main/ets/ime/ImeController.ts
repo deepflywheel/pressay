@@ -36,9 +36,14 @@ import { sealContext } from '../pressay/ContextSeal';
 import {
   CLIENT_DOWNLOAD_URL,
   CLIENT_HEADER,
+  CLIENT_VERSION,
   ClientPolicy,
   PolicyReason,
 } from '../pressay/ClientPolicy';
+import { sendClientEvent } from './ImeRunEvents';
+import { deliveryEvent, runTerminalBody } from './RunEvents';
+import type { RunFailureReason, RunTerminalName } from './RunEvents';
+import type { ClientAsrDiagnostics } from './VoiceRunPolicy';
 import {
   QuotaNotice,
   QuotaSnapshot,
@@ -47,6 +52,7 @@ import {
 } from './ImeQuota';
 import { RecordingStore } from '../pressay/RecordingStore';
 import {
+  containsInserted,
   DictionaryObservation,
   OBSERVATION_OPEN_DELAY_MS,
   OBSERVATION_POLL_MS,
@@ -262,6 +268,38 @@ interface HistoryRow {
   context?: Record<string, unknown> | null;
 }
 
+/**
+ * The run being pressed or running: what history needs, frozen at the press. `eventTaken` makes sure a run yields
+ * at most one run-terminal product event.
+ */
+interface ActiveRun {
+  session: ImeVoiceSession;
+  ownerId: string | null;
+  appName: string | null;
+  /** Sealed context, or null; undefined for command runs (no context field at all). */
+  context: Record<string, unknown> | null | undefined;
+  mode: RunMode;
+  /** Local run UUID: the history id when the run never got a server run id, and the product event id. */
+  localId: string;
+  /** `/me` quota read when the run was confirmed, compared after delivery. */
+  quotaBefore: Promise<QuotaSnapshot | null> | null;
+  /** The run-terminal event target was already taken (sent or deliberately dropped). */
+  eventTaken: boolean;
+}
+
+/**
+ * Attribution of a run's terminal product event (Android `RunTerminalTarget`), fixed once the session has closed so
+ * the ASR diagnostics are the frozen terminal snapshot.
+ */
+interface RunEventTarget {
+  eventId: string;
+  mode: RunMode;
+  ownerId: string;
+  serverRunId: string;
+  diagnostics: ClientAsrDiagnostics;
+  sent: boolean;
+}
+
 /** How often the keyboard re-reads the practice page flag while it is up inside Pressay. */
 const COACH_POLL_MS = 1000;
 
@@ -438,7 +476,12 @@ export class ImeController implements KeyboardActions {
       }
       this.environmentCallbackId = null;
     }
-    this.session?.cancel();
+    const session = this.session;
+    if (session) {
+      session.cancel();
+      // A run that already ended has its event taken; only one still in flight reports run_cancelled.
+      this.reportCancelled(session);
+    }
     this.detachRewrite(true);
     if (keyboardBridge.actions === this) keyboardBridge.actions = null;
     this.delegate.off('selectionChange', this.handleSelectionChange);
@@ -484,6 +527,8 @@ export class ImeController implements KeyboardActions {
     // inserted into the host.
     if (this.secureInput) {
       this.session?.cancel();
+      // Nothing goes out beside a secure field, not even telemetry (Android `completeVoice`).
+      if (this.run) this.run.eventTaken = true;
       this.detachRewrite(true);
     }
     // Re-read the main app's files on every appearance; the new generation is sent to the surface together with
@@ -530,6 +575,7 @@ export class ImeController implements KeyboardActions {
       return;
     }
     session.cancel();
+    this.reportCancelled(session);
   }
 
   // MARK: Keyboard roster (manage.md, switching.md)
@@ -1313,6 +1359,13 @@ export class ImeController implements KeyboardActions {
     }
     this.run = null;
     this.session?.cancel();
+    // Android `abortActiveRun` reports run_cancelled for a confirmed run, listening or waiting for its rewrite.
+    // Taken after cancel(): the diagnostics are frozen by then.
+    this.reportRunTerminal(
+      this.takeRunEventTarget(run, session) ?? this.rewriteTarget,
+      'run_cancelled',
+    );
+    this.rewriteTarget = null;
     this.starting = false;
     // A rewrite in flight is dropped: the reply will find a newer generation and keep the host untouched.
     this.rewriteGeneration += 1;
@@ -1364,18 +1417,7 @@ export class ImeController implements KeyboardActions {
   // MARK: Dictation
 
   /** The run being pressed or running: what history needs, frozen at the press. */
-  private run: {
-    session: ImeVoiceSession;
-    ownerId: string | null;
-    appName: string | null;
-    /** Sealed context, or null; undefined for command runs (no context field at all). */
-    context: Record<string, unknown> | null | undefined;
-    mode: RunMode;
-    /** Local id used when the run never got a server run id (abort before the ticket). */
-    localId: string;
-    /** `/me` quota read when the run was confirmed, compared after delivery. */
-    quotaBefore: Promise<QuotaSnapshot | null> | null;
-  } | null = null;
+  private run: ActiveRun | null = null;
 
   /**
    * Press-in on the capsule or "Help me write" (Android `prepareRecording`): open the mic now so speech before the
@@ -1415,17 +1457,29 @@ export class ImeController implements KeyboardActions {
         onDone: (result) => {
           const run = this.run;
           if (!run || run.session !== session) return;
+          const target = this.takeRunEventTarget(run, session);
           if (this.detachedSession === session) {
             this.detachedSession = null;
-            this.landDetachedRun(run.mode, result, run.ownerId, run.appName, run.context);
+            this.landDetachedRun(run.mode, result, run.ownerId, run.appName, run.context, target);
             return;
           }
-          this.finishRun(run.mode, result, run.ownerId, run.appName, run.context);
+          this.finishRun(run.mode, result, run.ownerId, run.appName, run.context, target);
           this.scheduleQuotaNotice(run.ownerId, run.quotaBefore);
         },
-        onFailed: (message, code) => {
+        onEmpty: () => {
+          if (this.detachedSession === session) this.detachedSession = null;
+          // No speech heard: not a failure, nothing delivered (Android `PressayVoiceOutcome.Empty`).
+          this.reportRunTerminal(this.takeRunEventTarget(this.run, session), 'run_empty');
+        },
+        onFailed: (message, code, reason) => {
           if (this.detachedSession === session) this.detachedSession = null;
           if (this.session !== session) return;
+          // Android `failVoice`: every failure without a deliverable result is a run_failed.
+          this.reportRunTerminal(
+            this.takeRunEventTarget(this.run, session),
+            'run_failed',
+            reason ?? 'service_unavailable',
+          );
           this.starting = false;
           this.frozenSelection = '';
           this.resetPress();
@@ -1466,8 +1520,79 @@ export class ImeController implements KeyboardActions {
       mode: command ? 'command' : 'dictation',
       localId,
       quotaBefore: null,
+      eventTaken: false,
     };
     void session.prepare();
+  }
+
+  /**
+   * The run's terminal event target, taken at most once per run (Android `runTerminalTarget`): only a confirmed run
+   * of the account still signed in, never beside a secure field. Call it after the session closed, so the ASR
+   * diagnostics are the frozen terminal snapshot. Null when there is nothing to report.
+   */
+  private takeRunEventTarget(
+    run: ActiveRun | null,
+    session: ImeVoiceSession | null,
+  ): RunEventTarget | null {
+    if (!run || !session || run.session !== session || run.eventTaken) return null;
+    run.eventTaken = true;
+    if (
+      !session.isConfirmed ||
+      this.secureInput ||
+      !run.ownerId ||
+      this.store.authSnapshot().ownerId !== run.ownerId
+    )
+      return null;
+    return {
+      eventId: run.localId,
+      mode: run.mode,
+      ownerId: run.ownerId,
+      serverRunId: session.serverRunId,
+      diagnostics: session.asrDiagnostics(),
+      sent: false,
+    };
+  }
+
+  /** Send the run's one terminal event (best effort; the consent and token gate is in sendClientEvent). */
+  private reportRunTerminal(
+    target: RunEventTarget | null,
+    name: RunTerminalName,
+    reason?: RunFailureReason,
+  ): void {
+    if (!target || target.sent) return;
+    target.sent = true;
+    sendClientEvent(
+      this.store,
+      this.clientHeader,
+      target.ownerId,
+      runTerminalBody({
+        eventId: target.eventId,
+        name,
+        mode: target.mode,
+        clientVersion: CLIENT_VERSION,
+        reason,
+        serverRunId: target.serverRunId,
+        diagnostics: target.diagnostics,
+      }),
+    );
+  }
+
+  /** Where the text went (Android `reportLanding`): field, clipboard, History, or a delivery failure. */
+  private reportDelivery(
+    target: RunEventTarget | null,
+    status: HistoryStatus,
+    savedToHistory: boolean,
+  ): void {
+    const event = deliveryEvent(
+      status === 'inserted' ? 'inserted' : status === 'copied' ? 'copied' : 'failed',
+      savedToHistory,
+    );
+    this.reportRunTerminal(target, event.name, event.reason);
+  }
+
+  /** A confirmed run was cancelled without an explicit abort (field left, teardown): Android `run_cancelled`. */
+  private reportCancelled(session: ImeVoiceSession): void {
+    this.reportRunTerminal(this.takeRunEventTarget(this.run, session), 'run_cancelled');
   }
 
   /** The session prepared at press-in, while still unconfirmed. */
@@ -1557,21 +1682,22 @@ export class ImeController implements KeyboardActions {
     ownerId: string | null,
     appName: string | null,
     context: Record<string, unknown> | null | undefined,
+    target: RunEventTarget | null,
   ): void {
     if (this.run?.session === this.session) this.run = null;
     // A new write settles the previous observation window first.
     this.endObservation();
     if (mode === 'command') {
-      this.runCommand(result, ownerId, appName);
+      this.runCommand(result, ownerId, appName, target);
       return;
     }
-    const record = (status: HistoryStatus): void => {
+    const record = (status: HistoryStatus): boolean => {
       // Only a dictation written straight into the field opens a window (Android `opensObservation`).
       if (status === 'inserted' && mode === 'dictation')
-        this.scheduleObservation(result.text, ownerId);
-      recordRow(status);
+        this.scheduleObservation(result.text, ownerId, target);
+      return recordRow(status);
     };
-    const recordRow = (status: HistoryStatus): void =>
+    const recordRow = (status: HistoryStatus): boolean =>
       this.recordHistory(ownerId, {
         runId: result.runId,
         recordingId: result.recordingId,
@@ -1589,10 +1715,16 @@ export class ImeController implements KeyboardActions {
     // the host as if it were the translation (Android `PressayTranslationTargets.writesHost`). It is copied and
     // kept in history as "closed" (Android `landInHistory`).
     if (mode === 'translation' && result.quality === 'raw_recovery') {
-      this.copyFallback(result.text, () => record('closed'));
+      this.copyFallback(result.text, (status) =>
+        this.reportDelivery(target, status, record('closed')),
+      );
       return;
     }
-    this.deliver(result.text, record, mode);
+    this.deliver(
+      result.text,
+      (status) => this.reportDelivery(target, status, record(status)),
+      mode,
+    );
   }
 
   /**
@@ -1626,15 +1758,21 @@ export class ImeController implements KeyboardActions {
     ownerId: string | null,
     appName: string | null,
     context: Record<string, unknown> | null | undefined,
+    target: RunEventTarget | null,
   ): void {
     if (this.run?.session === this.session) this.run = null;
     if (!ownerId || this.store.authSnapshot().ownerId !== ownerId || this.secureInput) return;
     const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, result.text);
+    // Assigned below, before the pasteboard settles: the event says clipboard, else History, else failed.
+    let saved = false;
     void pasteboard
       .getSystemPasteboard()
       .setData(data)
-      .catch(() => undefined);
-    this.recordHistory(ownerId, {
+      .then(
+        () => this.reportDelivery(target, 'copied', saved),
+        () => this.reportDelivery(target, 'failed', saved),
+      );
+    saved = this.recordHistory(ownerId, {
       runId: result.runId,
       recordingId: result.recordingId,
       status: 'closed',
@@ -1694,6 +1832,8 @@ export class ImeController implements KeyboardActions {
   private observationOwnerId: string | null = null;
   private observationHost: string | null = null;
   private observationGeneration = 0;
+  /** Event target of the run whose dictation the window watches (Android `observationRunId`). */
+  private observationTarget: RunEventTarget | null = null;
   private observationTimer: number | null = null;
 
   /**
@@ -1701,18 +1841,26 @@ export class ImeController implements KeyboardActions {
    * user's edits; the settlement may ask the server which corrected words to learn. One window at a time; never
    * in secure fields.
    */
-  private scheduleObservation(insertedText: string, ownerId: string | null): void {
+  private scheduleObservation(
+    insertedText: string,
+    ownerId: string | null,
+    target: RunEventTarget | null,
+  ): void {
     this.endObservation();
     const generation = this.hostGeneration;
     this.observationTimer = setTimeout(() => {
       this.observationTimer = null;
       if (this.hostGeneration !== generation || this.store.authSnapshot().ownerId !== ownerId)
         return;
-      this.startObservation(insertedText, ownerId);
+      this.startObservation(insertedText, ownerId, target);
     }, OBSERVATION_OPEN_DELAY_MS);
   }
 
-  private startObservation(insertedText: string, ownerId: string | null): void {
+  private startObservation(
+    insertedText: string,
+    ownerId: string | null,
+    target: RunEventTarget | null,
+  ): void {
     this.endObservation();
     if (this.secureInput || !this.keyboardVisible || !ownerId) return;
     if (!this.store.hasDataSendingConsent(ownerId)) return;
@@ -1724,6 +1872,7 @@ export class ImeController implements KeyboardActions {
     this.observationOwnerId = ownerId;
     this.observationHost = this.hostBundle;
     this.observationGeneration = this.hostGeneration;
+    this.observationTarget = target;
     this.observationTimer = setTimeout(() => this.pollObservation(), OBSERVATION_POLL_MS);
   }
 
@@ -1781,12 +1930,40 @@ export class ImeController implements KeyboardActions {
    * Settlement: only an edited (not rewritten) result is sent to the server, once; the learned candidates go to
    * the keyboard's learning log for the main app to merge.
    */
-  private endObservation(_confirmed = false): void {
+  private endObservation(confirmed = false): void {
     if (this.observationTimer !== null) clearTimeout(this.observationTimer);
     this.observationTimer = null;
     const session = this.observation;
     if (!session) return;
     this.observation = null;
+    const target = this.observationTarget;
+    this.observationTarget = null;
+    // A confirmed settlement adds whether the inserted dictation was edited (Android `endDictionaryObservation`):
+    // the same event id as the run's run_editable_inserted, which the server fills in once.
+    if (
+      confirmed &&
+      session.lastContent &&
+      !this.secureInput &&
+      target &&
+      this.observationOwnerId === this.store.authSnapshot().ownerId
+    ) {
+      sendClientEvent(
+        this.store,
+        this.clientHeader,
+        this.observationOwnerId,
+        runTerminalBody({
+          eventId: target.eventId,
+          name: 'run_editable_inserted',
+          mode: 'dictation',
+          clientVersion: CLIENT_VERSION,
+          serverRunId: target.serverRunId,
+          diagnostics: target.diagnostics,
+          dictationObservation: containsInserted(session.lastContent, session.insertedText)
+            ? 'unmodified'
+            : 'modified',
+        }),
+      );
+    }
     const outcome = session.outcome();
     hilog.info(0x5052, 'PressayIme', 'dictionary window settled: %{public}s', outcome);
     if (outcome !== 'upload') return;
@@ -1835,10 +2012,10 @@ export class ImeController implements KeyboardActions {
   /**
    * One history row per finished run (Android `historyEntry`): the delivered text plus metadata. Nothing is
    * written without a run id or a word count from the server, or when the account changed since the run started
-   * (the store re-checks the owner and the retention).
+   * (the store re-checks the owner and the retention). Returns whether the row was saved.
    */
-  private recordHistory(ownerId: string | null, row: HistoryRow): void {
-    if (!ownerId || !row.runId || row.wordCount < 0 || !row.text) return;
+  private recordHistory(ownerId: string | null, row: HistoryRow): boolean {
+    if (!ownerId || !row.runId || row.wordCount < 0 || !row.text) return false;
     const entry: Record<string, unknown> = {
       id: row.runId,
       recordingId: row.recordingId || row.runId,
@@ -1865,26 +2042,36 @@ export class ImeController implements KeyboardActions {
         entry.command = { original: row.original, instruction: row.instruction };
     }
     try {
-      if (!this.store.appendKeyboardHistory(ownerId, entry))
-        hilog.info(0x5052, 'PressayIme', 'history row not saved');
+      if (this.store.appendKeyboardHistory(ownerId, entry)) return true;
+      hilog.info(0x5052, 'PressayIme', 'history row not saved');
     } catch (error) {
       hilog.warn(0x5052, 'PressayIme', 'history append failed: %{public}s', String(error));
     }
+    return false;
   }
 
   /** Generation of the pending rewrite: an abort or a new run makes a late reply land nowhere. */
   private rewriteGeneration = 0;
+  /** Terminal event target of the command run whose rewrite is in flight; null otherwise. */
+  private rewriteTarget: RunEventTarget | null = null;
 
   /**
    * Command run finished listening: the instruction is the stable transcript (else the server's tidy text);
    * the frozen selection and the instruction go to /api/v1/commands, and the reply is written back only if the
    * host still has the same selection (Android `executeCommandMode` / `writeBackCommandModeResult`).
    */
-  private runCommand(result: RunResult, ownerId: string | null, appName: string | null): void {
+  private runCommand(
+    result: RunResult,
+    ownerId: string | null,
+    appName: string | null,
+    target: RunEventTarget | null,
+  ): void {
     const selection = this.frozenSelection;
     this.frozenSelection = '';
     const instruction = (result.transcript.trim() || result.text.trim()).slice(0, 500);
     if (!instruction) {
+      // No instruction heard is the empty terminal state (Android `executeCommandMode`).
+      this.reportRunTerminal(target, 'run_empty');
       this.showNotice(this.tr('keptOriginal'), 'warning');
       return;
     }
@@ -1893,18 +2080,21 @@ export class ImeController implements KeyboardActions {
     // (or app) must not be typed there (Android `writeBackCommandModeResult` sameApp / keyboardVisible).
     const host = this.hostGeneration;
     this.rewriting = true;
+    // An explicit abort while the rewrite is in flight reports this run as cancelled.
+    this.rewriteTarget = target;
     this.publishModel();
     rewriteSelection(this.store, this.clientHeader, ownerId, selection, instruction)
       .then((reply) => {
         if (generation !== this.rewriteGeneration) return;
         this.rewriting = false;
-        // Account switched meanwhile: the reply belongs to the other account, drop it.
+        if (this.rewriteTarget === target) this.rewriteTarget = null;
+        // Account switched meanwhile: the reply belongs to the other account, drop it (no event, like Android).
         if (this.store.authSnapshot().ownerId !== ownerId) {
           this.publishModel();
           return;
         }
         // The spoken instruction is the row's transcript; the word count comes from the reply (Android).
-        const record = (status: HistoryStatus): void =>
+        const recordRow = (status: HistoryStatus): boolean =>
           this.recordHistory(ownerId, {
             runId: result.runId,
             recordingId: result.recordingId,
@@ -1919,6 +2109,8 @@ export class ImeController implements KeyboardActions {
             original: selection,
             instruction,
           });
+        const record = (status: HistoryStatus): void =>
+          this.reportDelivery(target, status, recordRow(status));
         if (host !== this.hostGeneration || !this.keyboardVisible) {
           hilog.info(0x5052, 'PressayIme', 'rewrite reply: field changed, copied');
           this.copyFallback(reply.text, record);
@@ -1939,6 +2131,8 @@ export class ImeController implements KeyboardActions {
       .catch((error: Error) => {
         if (generation !== this.rewriteGeneration) return;
         this.rewriting = false;
+        if (this.rewriteTarget === target) this.rewriteTarget = null;
+        this.reportRunTerminal(target, 'run_failed', 'command_failed');
         const message =
           error instanceof RewriteError && error.message ? error.message : this.tr('keptOriginal');
         this.showNotice(message, 'error');
@@ -1951,7 +2145,11 @@ export class ImeController implements KeyboardActions {
    * the next field. `drop` (secure field, teardown) discards the reply altogether.
    */
   private detachRewrite(drop: boolean): void {
-    if (drop) this.rewriteGeneration += 1;
+    if (drop) {
+      // The reply is discarded silently (secure field, teardown): no event, like the run itself.
+      this.rewriteGeneration += 1;
+      this.rewriteTarget = null;
+    }
     this.rewriting = false;
     this.frozenSelection = '';
   }

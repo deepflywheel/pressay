@@ -44,6 +44,13 @@ object PressaySpeechFallback {
   const val FILE_REQUEST_TIMEOUT_MS = 40000L
 }
 
+/** Realtime ticket budget: total timeout, hedged resend delay, and attempt cap. */
+object PressaySpeechTicket {
+  const val TIMEOUT_MS = 10000L
+  const val HEDGE_DELAY_MS = 2500L
+  const val MAX_ATTEMPTS = 3L
+}
+
 /** Client-side dictation recovery budgets defined by the generator. */
 object PressaySpeechContinuity {
   const val RECONNECT_AFTER_STOP_BUDGET_MS = 8000L

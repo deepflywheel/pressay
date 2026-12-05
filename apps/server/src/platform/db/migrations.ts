@@ -1903,6 +1903,15 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
      ON CONFLICT (kind) DO NOTHING`,
     ],
   },
+  {
+    id: '0107_realtime_grant_wait',
+    statements: [
+      // Client-perceived realtime ticket wait and attempt count (hedged resends): the samples that tune the hedge
+      // delay. Nullable: old clients, warm-slot hits and runs that never asked for a ticket stay unknown.
+      `ALTER TABLE client_events ADD COLUMN realtime_grant_wait_ms integer CHECK (realtime_grant_wait_ms >= 0)`,
+      `ALTER TABLE client_events ADD COLUMN realtime_grant_attempts integer CHECK (realtime_grant_attempts >= 1 AND realtime_grant_attempts <= 3)`,
+    ],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.

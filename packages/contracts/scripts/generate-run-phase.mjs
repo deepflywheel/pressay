@@ -73,6 +73,20 @@ const SPEECH_FALLBACK = {
   fileRequestTimeoutMs: 40_000,
 };
 /**
+ * Realtime ticket (POST /v1/speech/runs) budget, shared by every client.
+ * One stuck request must not cost the whole run its realtime path: when no answer has arrived after
+ * `hedgeDelayMs`, the client sends the same request again (same `requestId`, so the server replays or joins the
+ * one issuance instead of granting twice) and takes whichever answers first. All attempts share the one
+ * `timeoutMs` budget counted from the first send.
+ * Raising `maxAttempts` also needs a migration widening the `client_events.realtime_grant_attempts` check
+ * (server migrations, `0107_realtime_grant_wait`); the event schema and clients follow this value.
+ */
+const SPEECH_TICKET = {
+  timeoutMs: 10_000,
+  hedgeDelayMs: 2_500,
+  maxAttempts: 3,
+};
+/**
  * Continued client budget. Not a wire field, but the three values must be the same:
  * How long can it continue after stopping, how long does it take for the provider flow to become permanent, and the sequence for ticket exchange and refund.
  * The hint threshold is set after the third evasive attempt (0.5+1+2 seconds) fails: previously, it was mostly just a jitters.
@@ -126,6 +140,8 @@ export const RUN_PHASE_TRANSITIONS = ${JSON.stringify(TRANSITIONS, null, 2)} as 
 
 export const SPEECH_FALLBACK = ${JSON.stringify(SPEECH_FALLBACK, null, 2)} as const;
 
+export const SPEECH_TICKET = ${JSON.stringify(SPEECH_TICKET, null, 2)} as const;
+
 export const SPEECH_FLOW_RECONNECT_AFTER_STOP_BUDGET_MS = ${SPEECH_CONTINUITY.reconnectAfterStopBudgetMs};
 export const SPEECH_FLOW_STREAM_RECONNECT_NOTICE_MS = ${SPEECH_CONTINUITY.streamReconnectNoticeMs};
 export const SPEECH_FLOW_RECONNECT_BACKOFF_MS = ${JSON.stringify(SPEECH_CONTINUITY.reconnectBackoffMs)} as const;
@@ -165,6 +181,13 @@ ${Object.entries(TRANSITIONS)
 /// Network fallback parameters defined by the generator.
 public enum PressaySpeechFallback {
 ${Object.entries(SPEECH_FALLBACK)
+  .map(([key, value]) => `  public static let ${key}: Int = ${value}`)
+  .join('\n')}
+}
+
+/// Realtime ticket budget: total timeout, hedged resend delay, and attempt cap.
+public enum PressaySpeechTicket {
+${Object.entries(SPEECH_TICKET)
   .map(([key, value]) => `  public static let ${key}: Int = ${value}`)
   .join('\n')}
 }
@@ -211,6 +234,16 @@ ${Object.entries(TRANSITIONS)
 /** Network fallback parameters defined by the generator. */
 object PressaySpeechFallback {
 ${Object.entries(SPEECH_FALLBACK)
+  .map(
+    ([key, value]) =>
+      `  const val ${key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()} = ${value}L`,
+  )
+  .join('\n')}
+}
+
+/** Realtime ticket budget: total timeout, hedged resend delay, and attempt cap. */
+object PressaySpeechTicket {
+${Object.entries(SPEECH_TICKET)
   .map(
     ([key, value]) =>
       `  const val ${key.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()} = ${value}L`,

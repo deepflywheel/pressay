@@ -11,6 +11,8 @@ export interface RecordingRecoveryOptions {
   hints: string[];
   signal?: AbortSignal;
   readManifest?(): Promise<RecordingManifest | undefined>;
+  /** Diagnostics only: the recovery entered the file grant / the recognition request. */
+  onStep?(step: 'grant' | 'request'): void;
 }
 function completion(
   manifest: RecordingManifest,
@@ -134,6 +136,7 @@ async function recover(
     manifest = await update({ taskId: response.task.id });
     return response;
   };
+  options.onStep?.('grant');
   let response = await grant();
   // During active re-identification, if the previous attempt was successfully settled on the server side (no conclusion left on the local side, such as a blank result not changing the list), the same rotation occurs.
   if (
@@ -147,6 +150,7 @@ async function recover(
   if (response.task.status !== 'running' || !response.grant)
     throw new Error('mobile.recording.result_unknown');
   let text: string;
+  options.onStep?.('request');
   try {
     text = await mobileRecordings.upload(id, response.grant, response.terms, hints, options.token);
   } catch (error) {
@@ -206,12 +210,16 @@ export class RecordingSession {
     this.sealed = true;
     return mobileRecordings.seal(this.id, complete);
   }
-  recover(deferComplete = false): Promise<RecordingManifest> {
+  recover(
+    deferComplete = false,
+    onStep?: RecordingRecoveryOptions['onStep'],
+  ): Promise<RecordingManifest> {
     this.recoveryAbort ??= new AbortController();
     return recoverRecording(
       this.id,
       {
         ...this.options,
+        ...(onStep ? { onStep } : {}),
         signal: this.recoveryAbort.signal,
         ...(this.allowTransient ? { readManifest: () => this.readManifest() } : {}),
         current: () => this.active && !this.recoveryCancelled && this.options.current(),
