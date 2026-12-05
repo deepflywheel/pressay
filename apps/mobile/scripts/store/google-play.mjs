@@ -28,7 +28,10 @@ const uploadApi = `https://androidpublisher.googleapis.com/upload/androidpublish
 
 const base64url = (value) => Buffer.from(value).toString('base64url');
 
-/** Explicit DF_GOOGLE_PLAY_SERVICE_ACCOUNT wins; otherwise the release node's working copy. The key file must be 0600. */
+/**
+ * Explicit DF_GOOGLE_PLAY_SERVICE_ACCOUNT wins; otherwise the release node's working copy. The key file must be 0600.
+ * @param {{ env?: NodeJS.ProcessEnv, file?: string }} [options]
+ */
 export function readGooglePlayCredentials({ env = process.env, file } = {}) {
   const credentialFile = file ?? env.DF_GOOGLE_PLAY_SERVICE_ACCOUNT ?? googlePlayCredentialFile;
   if (!existsSync(credentialFile))
@@ -74,7 +77,10 @@ export function readGooglePlayReleaseNotes(file) {
   });
 }
 
-/** Track body for one release; a staged rollout needs inProgress with a fraction in (0, 1). */
+/**
+ * Track body for one release; a staged rollout needs inProgress with a fraction in (0, 1).
+ * @param {{ track: string, versionName: string, versionCode: number, releaseNotes: { language: string, text: string }[], userFraction?: number }} options
+ */
 export function googlePlayTrackRelease({
   track,
   versionName,
