@@ -1,30 +1,44 @@
 #!/bin/bash
 # One-time provisioning executed within the Tart aircraft; sent and invoked via df-e2e init-base using scp.
-# The toolchain version is derived from the host's facts in the repository (.nvmrc, packageManager) and passed through environment variables. The second part is not included here.
+# The toolchain version is derived from the host's facts in the repository (.nvmrc, packageManager) and passed through environment variables. The same installer can update the toolchain in a disposable dependency seed.
 set -euo pipefail
 NODE_VERSION="${DF_NODE_VERSION:?缺少 DF_NODE_VERSION（由 df-e2e init-base 从 .nvmrc 派生）}"
 PNPM_VERSION="${DF_PNPM_VERSION:?缺少 DF_PNPM_VERSION（由 df-e2e init-base 从 packageManager 派生）}"
+
+install_toolchain() {
+  export PATH=/usr/local/bin:$PATH
+  if [[ "$(/usr/local/bin/node --version 2>/dev/null || true)" != "v${NODE_VERSION}" ]]; then
+    local archive="node-v${NODE_VERSION}-darwin-arm64.tar.gz" toolchain_dir
+    toolchain_dir="$(mktemp -d "${TMPDIR:-/tmp}/df-e2e-toolchain.XXXXXX")"
+    (
+      trap 'rm -rf -- "$toolchain_dir"' EXIT
+      cd "$toolchain_dir"
+      curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/$archive"
+      curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"
+      awk -v file="$archive" '$2 == file' SHASUMS256.txt | shasum -a 256 -c -
+      sudo mkdir -p /usr/local
+      sudo tar -xzf "$archive" -C /usr/local --strip-components=1
+    )
+  fi
+  if [[ "$(/usr/local/bin/pnpm --version 2>/dev/null || true)" != "$PNPM_VERSION" ]]; then
+    # A Node 24 installation may have left Corepack's pnpm shim in this prefix.
+    sudo /usr/local/bin/npm install --global --prefix /usr/local "pnpm@${PNPM_VERSION}" --force
+  fi
+  test "$(/usr/local/bin/node --version)" = "v${NODE_VERSION}"
+  test "$(/usr/local/bin/pnpm --version)" = "$PNPM_VERSION"
+}
+
+if [[ "${1:-}" == --toolchain-only ]]; then
+  install_toolchain
+  exit
+fi
 
 echo "== [1/6] APFS container 扩容 =="
 sudo diskutil apfs resizeContainer disk0s2 0 >/dev/null 2>&1 || echo "  (已是最大，跳过)"
 /bin/df -h / | tail -1
 
-echo "== [2/6] 安装 Node ${NODE_VERSION} =="
-if ! /usr/local/bin/node -v 2>/dev/null | grep -q "v${NODE_VERSION}"; then
-  cd /tmp
-  curl -fsSL -o node.tar.gz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-darwin-arm64.tar.gz"
-  tar xzf node.tar.gz
-  sudo mkdir -p /usr/local
-  sudo cp -R "node-v${NODE_VERSION}-darwin-arm64/"* /usr/local/
-  rm -rf node.tar.gz "node-v${NODE_VERSION}-darwin-arm64"
-fi
-export PATH=/usr/local/bin:$PATH
-node -v
-
-echo "== [3/6] 启用 corepack + pnpm ${PNPM_VERSION} =="
-sudo /usr/local/bin/corepack enable --install-directory /usr/local/bin
-sudo /usr/local/bin/corepack prepare "pnpm@${PNPM_VERSION}" --activate
-pnpm -v
+echo "== [2–3/6] Install Node ${NODE_VERSION} and pnpm ${PNPM_VERSION} =="
+install_toolchain
 
 echo "== [4/6] 关掉一切会干扰无人值守的系统行为 =="
 sudo systemsetup -setsleep Never >/dev/null 2>&1 || true

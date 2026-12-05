@@ -7,7 +7,7 @@ description: 启动本地 Pressay API，并在 macOS 的 TextEdit 中写入第�
 
 ## 开始前
 
-安装 Git、Node.js 24.15 或更高版本、pnpm 11.7.0，以及带 Compose 的 Docker。在 macOS 上安装 Xcode，确保终端能找到 Python 3、CMake 和 Make。准备 Soniox API 密钥和一个[受支持的文本模型](../self-hosting/#文本模型供应商)所需的凭据。
+安装 Git、Node.js 26.14.0 或更高版本、pnpm 11.29.0，以及带 Compose 的 Docker。在 macOS 上安装 Xcode，确保终端能找到 Python 3、CMake 和 Make。准备 Soniox API 密钥和一个[受支持的文本模型](../self-hosting/#文本模型供应商)所需的凭据。
 
 ## 写入第一句话
 

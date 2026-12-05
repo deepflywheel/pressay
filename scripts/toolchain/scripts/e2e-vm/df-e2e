@@ -646,6 +646,9 @@ build_seed_cache() {
   log "准备不可变依赖 cache：${ACTIVE_CACHE_VM}（${install_mode} install，起点 ${source_vm}）"
   "$TART" clone "$source_vm" "$candidate"
   start_vm "$candidate"
+  # Refresh the disposable candidate before invoking the workspace's versioned tools.
+  scp "${SSH_OPTS[@]}" "$SCRIPT_DIR/provision-base.sh" "$GUEST_USER@$ACTIVE_IP:/tmp/provision-base.sh" >/dev/null
+  gssh "DF_NODE_VERSION=$(remote_quote "$ACTIVE_SEED_NODE") DF_PNPM_VERSION=$(remote_quote "$ACTIVE_SEED_PNPM") bash /tmp/provision-base.sh --toolchain-only"
   # The online seed does not inherit the historical repository trees that may remain in the OS base; it will be reinstalled with dependencies in this round.
   # Only clear the fixed path within the one-time candidate, never rewrite base/cache.
   # Both offline migration and incremental methods retain the old dependencies: node_modules is managed by frozen install, with additions and removals based on the lockfile.

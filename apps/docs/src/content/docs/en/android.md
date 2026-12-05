@@ -13,7 +13,7 @@ Build the Android development app and its input method from the public repositor
 
 ## Prerequisites
 
-Install Git, Node.js 24.15 or later, pnpm 11.7.0, Python 3, Make, and Docker with Compose for the local API. The native Android build also requires JDK 17 or 21, Android SDK Platform 36, Build Tools 36.0.0, NDK 27.1.12297006, CMake, and Ninja. Set `JAVA_HOME` and `ANDROID_HOME` to your installations. Create and boot an Android virtual device in Android Studio Device Manager.
+Install Git, Node.js 26.14.0 or later, pnpm 11.29.0, Python 3, Make, and Docker with Compose for the local API. The native Android build also requires JDK 17 or 21, Android SDK Platform 36, Build Tools 36.0.0, NDK 27.1.12297006, CMake, and Ninja. Set `JAVA_HOME` and `ANDROID_HOME` to your installations. Create and boot an Android virtual device in Android Studio Device Manager.
 
 ## Build and run
 

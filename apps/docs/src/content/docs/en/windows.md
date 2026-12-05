@@ -11,7 +11,7 @@ Verified on December 3, 2026 from public commit `6b39250` on Windows 11 with Vis
 
 ## Prerequisites
 
-Install Git, Node.js 24.15 or later, pnpm 11.7.0, Python 3, and the .NET 8 SDK or later. The Windows helper targets .NET 8 and is published self-contained. Install Visual Studio C++ Build Tools with the x64 and ARM64 compilers and CMake components required by the native recording library. If the API will also run on Windows, set up Docker with Compose for PostgreSQL.
+Install Git, Node.js 26.14.0 or later, pnpm 11.29.0, Python 3, and the .NET 8 SDK or later. The Windows helper targets .NET 8 and is published self-contained. Install Visual Studio C++ Build Tools with the x64 and ARM64 compilers and CMake components required by the native recording library. If the API will also run on Windows, set up Docker with Compose for PostgreSQL.
 
 ## Development setup
 

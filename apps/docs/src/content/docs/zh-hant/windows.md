@@ -11,7 +11,7 @@ sidebar:
 
 ## 事前準備
 
-安裝 Git、Node.js 24.15 或更新版本、pnpm 11.7.0、Python 3 與 .NET 8 或更新版本的 SDK。Windows helper 以 .NET 8 為目標，並以自封式（self-contained）發佈。安裝 Visual Studio C++ Build Tools，包含原生錄音程式庫所需的 x64、ARM64 編譯器與 CMake 元件。若 API 也在 Windows 上執行，請準備支援 Compose 的 Docker 來啟動 PostgreSQL。
+安裝 Git、Node.js 26.14.0 或更新版本、pnpm 11.29.0、Python 3 與 .NET 8 或更新版本的 SDK。Windows helper 以 .NET 8 為目標，並以自封式（self-contained）發佈。安裝 Visual Studio C++ Build Tools，包含原生錄音程式庫所需的 x64、ARM64 編譯器與 CMake 元件。若 API 也在 Windows 上執行，請準備支援 Compose 的 Docker 來啟動 PostgreSQL。
 
 ## 開發環境
 

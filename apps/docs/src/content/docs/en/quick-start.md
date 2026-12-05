@@ -7,7 +7,7 @@ Build Pressay from the public repository and dictate a sentence into TextEdit. Y
 
 ## Before you start
 
-Install Git, Node.js 24.15 or later, pnpm 11.7.0, and Docker with Compose. On macOS, install Xcode and make Python 3, CMake, and Make available in your terminal. Have a Soniox API key and credentials for a [supported text model](../self-hosting/#text-model-providers).
+Install Git, Node.js 26.14.0 or later, pnpm 11.29.0, and Docker with Compose. On macOS, install Xcode and make Python 3, CMake, and Make available in your terminal. Have a Soniox API key and credentials for a [supported text model](../self-hosting/#text-model-providers).
 
 ## Dictate your first sentence
 

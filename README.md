@@ -49,7 +49,7 @@ This repository includes the four platform clients, the server used for the host
 
 ## Build and run locally
 
-Use [Node.js](.nvmrc) 24.15 or later, pnpm 11.7.0, and a running Docker engine
+Use [Node.js](.nvmrc) 26.14.0 or later, pnpm 11.29.0, and a running Docker engine
 with Compose. Install Python 3, CMake, and Make for the shared word-count
 build. Clone the public repository and install the pinned dependencies.
 

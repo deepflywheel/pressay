@@ -1,7 +1,7 @@
 verifyDepsBeforeRun: false
 packages: []
 fetchRetries: 5
-fetchRetryMaxTimeout: 120000
+fetchRetryMaxtimeout: 120000
 fetchTimeout: 600000
 networkConcurrency: 16
 allowBuilds:
