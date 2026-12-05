@@ -154,11 +154,22 @@ export function pressayScriptPaths(repositoryPaths) {
     .sort();
 }
 
+// Standalone packages and immutable release snapshots have their own toolchains.
+const isActiveProductTestPath = (file) =>
+  /^(?:apps|packages|scripts|tests)\//u.test(file) &&
+  !/^packages\/[^/]+\/(?:code|releases)\//u.test(file);
+
+export function pressayVitestManifestPaths(repositoryPaths) {
+  return repositoryPaths.filter(
+    (file) => isActiveProductTestPath(file) && file.endsWith('/package.json'),
+  );
+}
+
 export function pressayPlaywrightConfigPaths(repositoryPaths) {
   return repositoryPaths
     .filter(
       (repositoryPath) =>
-        /^(?:apps|packages|scripts|tests)\//u.test(repositoryPath) &&
+        isActiveProductTestPath(repositoryPath) &&
         /\/playwright(?:\.[^/]+)*\.config\.[cm]?[jt]s$/u.test(repositoryPath),
     )
     .sort();
@@ -170,8 +181,7 @@ const PRESSAY_TEST_FILE_PATTERN =
 
 export function pressayTestFilePaths(repositoryPaths) {
   return repositoryPaths
-    .filter((repositoryPath) => /^(?:apps|packages|scripts|tests)\//u.test(repositoryPath))
-    .filter((repositoryPath) => !/^packages\/[^/]+\/(?:code|releases)\//u.test(repositoryPath))
+    .filter(isActiveProductTestPath)
     .filter((repositoryPath) => PRESSAY_TEST_FILE_PATTERN.test(repositoryPath))
     .sort();
 }
@@ -382,12 +392,7 @@ export function checkTestCollection() {
     (includeProductTests ||
       file.startsWith('apps/') ||
       (scopedPackages.length > 0 && file.startsWith('packages/')));
-  const packageJsonPaths = gitFiles().filter(
-    (repositoryPath) =>
-      /^(?:apps|packages|scripts|tests)\//u.test(repositoryPath) &&
-      inScope(repositoryPath) &&
-      repositoryPath.endsWith('/package.json'),
-  );
+  const packageJsonPaths = pressayVitestManifestPaths(gitFiles().filter(inScope));
   let configurations = 0;
   let tests = 0;
   for (const packageJsonPath of packageJsonPaths) {
