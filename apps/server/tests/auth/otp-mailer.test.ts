@@ -66,7 +66,7 @@ describe('验证码邮件文案目录', () => {
     }
     // Brand boundary: Product emails should not include the company name or support email address.
     expect(content.text).not.toContain('DeepFlywheel');
-    expect(content.text).not.toContain('support@deepflywheel.com');
+    expect(content.text).not.toMatch(/[\w.+-]+@deepflywheel\.com/iu);
   });
 
   it.each([

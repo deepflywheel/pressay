@@ -55,6 +55,7 @@ it('[billing.plan-tiers] 公共计划 API 暴露了三个层次，仅第二页�
   expect(offers.json().offers.map((value: { amountMinor: number }) => value.amountMinor)).toEqual([
     1500, 12000,
   ]);
+  expect(plans.json().salesEmail).toBe('pressay@deepflywheel.com');
   expect(plans.json()).not.toHaveProperty('offers');
 });
 it('[billing.stripe-interval-retired] Stripe 月年切换及命令查询路由退役，账户只返回 Portal 管理动作', async () => {

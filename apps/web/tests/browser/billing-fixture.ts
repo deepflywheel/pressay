@@ -64,7 +64,7 @@ export async function mockBilling(page: Page, paid = false) {
       { id: 'pro', action: 'choose_pro' },
       { id: 'enterprise', action: 'contact_sales' },
     ],
-    salesEmail: 'support@deepflywheel.com',
+    salesEmail: 'pressay@deepflywheel.com',
   });
   await page.route('**/api/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;

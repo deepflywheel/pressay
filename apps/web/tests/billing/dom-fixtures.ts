@@ -115,7 +115,7 @@ export function setupBillingDom(unmount: () => Promise<void>) {
         { id: 'pro', action: 'choose_pro' },
         { id: 'enterprise', action: 'contact_sales' },
       ],
-      salesEmail: 'support@deepflywheel.com',
+      salesEmail: 'pressay@deepflywheel.com',
     });
   });
   afterEach(async () => {

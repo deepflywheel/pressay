@@ -28,8 +28,6 @@ export const LEGAL_UPDATED: Record<LegalKind, string> = {
   cookies: '2026-11-26',
 };
 
-export const SUPPORT_EMAIL = 'support@deepflywheel.com';
-
 /**
  * placeholders allowed in copywriting, all three languages must use the same set:
  * `{host}` Site Host Name, `{email}` Customer Service Email, `{dataControlsHref}` Native Language Path to Data Control Page

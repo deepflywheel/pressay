@@ -7,13 +7,13 @@ describe('品牌与版权', () => {
   // Only scanning `.astro` is equivalent to scanning in air.
   const allSource = srcFiles().map((file) => ({ name: relToSrc(file), text: readAbs(file) }));
 
-  it('公开联系方式使用公司支持邮箱，不暴露员工个人邮箱', () => {
+  it('公开联系方式只使用 Pressay 产品邮箱', () => {
     const joined = allSource.map((entry) => entry.text).join('\n');
 
-    expect(joined).toContain('support@deepflywheel.com');
+    expect(joined).toContain('pressay@deepflywheel.com');
     expect(joined).not.toContain('support@pressay.ai');
     const companyAddresses = joined.match(/[\w.+-]+@deepflywheel\.com/giu) ?? [];
-    expect([...new Set(companyAddresses)]).toEqual(['support@deepflywheel.com']);
+    expect([...new Set(companyAddresses)]).toEqual(['pressay@deepflywheel.com']);
   });
 
   it('全站不出现参考产品的品牌名', () => {

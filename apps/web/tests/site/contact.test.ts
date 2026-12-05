@@ -11,8 +11,8 @@ describe('pressay-rf-2026-11-05-contact：独立联系页', () => {
       const main = doc.querySelector('main')!;
       expect(main.querySelector('h1')?.textContent).toBe(pick(locale, CONTACT.heading));
       expect(main.textContent).toContain(pick(locale, CONTACT.body));
-      expect(main.querySelector('a[href="mailto:support@deepflywheel.com"]')?.textContent).toBe(
-        'support@deepflywheel.com',
+      expect(main.querySelector('a[href="mailto:pressay@deepflywheel.com"]')?.textContent).toBe(
+        'pressay@deepflywheel.com',
       );
       expect(
         main.querySelector('a[href="https://deepflywheel.com"]')?.getAttribute('rel'),

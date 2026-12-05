@@ -15,7 +15,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         const main = page.locator('[data-contact-page]');
 
         await expect(main.locator('h1')).toBeVisible();
-        const email = main.locator('a[href="mailto:support@deepflywheel.com"]');
+        const email = main.locator('a[href="mailto:pressay@deepflywheel.com"]');
 
         await expect(email).toBeVisible();
 

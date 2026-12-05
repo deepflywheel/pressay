@@ -135,7 +135,7 @@ describe('三语路由与元信息', () => {
                   : slug === 'claim-pro'
                     ? 'data-claim-message'
                     : slug === 'refund'
-                      ? 'support@deepflywheel.com'
+                      ? 'pressay@deepflywheel.com'
                       : 'data-billing-page',
           );
         }
