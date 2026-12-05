@@ -260,7 +260,7 @@ function readTargetSdk() {
 
 /**
  * Google Play AAB: Same Release build configuration and release key as the website APK.
- * Verify the signature, package name, version, and targetSdk, then write the AAB and SHA-256 digest. The release owner uploads it in Play Console.
+ * Verify the signature, package name, version, and targetSdk, then write the AAB and SHA-256 digest. `google-play.mjs upload` sends it to Play.
  */
 export function buildAndroidBundle({ outputDir = androidPlayDir } = {}) {
   runLocalizationReleaseGate(appRoot);

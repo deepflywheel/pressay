@@ -7,6 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createDeliveryLocks } from '../agent-delivery/locks.mjs';
+import { productionLineage } from '../../../distribution/transaction/lineage.mjs';
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 export const digest = (value) => createHash('sha256').update(value).digest('hex');
@@ -196,12 +197,14 @@ export async function runAcceptance(
         candidate.platforms.some((p) => typeof p !== 'string' || !/^[a-z][a-z0-9-]*$/u.test(p))
       )
         throw new Error('发布候选 HEAD、版本、上一版本或平台范围无效');
-      git(['merge-base', '--is-ancestor', candidate.previousHead, initial.head]);
+      // Releases still running a commit from before the repository split reach the candidate through the split lineage.
+      const lineage = productionLineage(candidate.previousHead, initial.head, { cwd: root });
+      if (!lineage) throw new Error('上一发布 HEAD 不是候选的祖先（含拆仓谱系）');
       report.changedFiles = git([
         'diff',
         '--no-renames',
         '--name-only',
-        candidate.previousHead,
+        lineage.kind === 'split' ? lineage.splitRoot : candidate.previousHead,
         initial.head,
       ])
         .split('\n')

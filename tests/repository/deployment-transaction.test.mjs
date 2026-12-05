@@ -1,10 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  lstatSync,
+  mkdtempSync,
+  mkdirSync,
+  readlinkSync,
+  writeFileSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { buildRelease } from '../../scripts/toolchain/scripts/deployment/release-core.mjs';
+import {
+  buildRelease,
+  materializeEscapingSymlinks,
+} from '../../scripts/toolchain/scripts/deployment/release-core.mjs';
 import {
   deploy,
   deploymentEvidenceDirectory,
@@ -182,3 +196,28 @@ for (const stage of ['verify', 'activate', 'recovery-check'])
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+test('部署副本把指出包目录的链接实体化，即使目标仍在 workspace 内', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'pressay-materialize-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  // Since the repository split, artifacts/ sits inside the workspace root; dist links point there.
+  const built = path.join(root, 'artifacts/shared/packages/contracts/dist');
+  mkdirSync(built, { recursive: true });
+  writeFileSync(path.join(built, 'index.js'), 'export const ok = true;\n');
+  const source = path.join(root, 'packages/contracts');
+  mkdirSync(path.join(source, 'lib'), { recursive: true });
+  writeFileSync(path.join(source, 'lib/own.js'), 'export {};\n');
+  symlinkSync('../../artifacts/shared/packages/contracts/dist', path.join(source, 'dist'));
+  symlinkSync('lib/own.js', path.join(source, 'own.js'));
+  const copied = path.join(root, 'mirror/packages/contracts');
+  cpSync(source, copied, { recursive: true, verbatimSymlinks: true });
+
+  materializeEscapingSymlinks(copied, source);
+
+  assert.equal(lstatSync(path.join(copied, 'dist')).isDirectory(), true);
+  assert.equal(
+    readFileSync(path.join(copied, 'dist/index.js'), 'utf8'),
+    'export const ok = true;\n',
+  );
+  assert.equal(readlinkSync(path.join(copied, 'own.js')), 'lib/own.js');
+});

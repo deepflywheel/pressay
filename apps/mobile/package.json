@@ -1,6 +1,6 @@
 {
   "name": "@pressay/mobile",
-  "version": "1.4.0",
+  "version": "1.4.2",
   "private": true,
   "main": "index.js",
   "engines": {
@@ -39,6 +39,8 @@
     "ios:testflight": "node scripts/store/publish-ios-testflight.mjs",
     "android:apk": "node scripts/store/release-android.mjs apk",
     "android:bundle": "node scripts/store/release-android.mjs bundle",
+    "android:play-check": "node scripts/store/google-play.mjs check",
+    "android:play-upload": "node scripts/store/google-play.mjs upload",
     "locales:generate": "node scripts/localization/generate-localizations.mjs",
     "keyboard:language-names": "node scripts/generate-keyboard-language-names.mjs",
     "locales:check": "node scripts/localization/check-localizations.mjs && node scripts/localization/check-native-localizations.mjs",

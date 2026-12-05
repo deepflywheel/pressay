@@ -109,3 +109,14 @@ it('取消操作到达应用但未声明成功', () => {
 
   expect(open).toHaveBeenCalledOnce();
 });
+it('reports a failed sign-in and still hands the flow back to the app', () => {
+  vi.useFakeTimers();
+  const failed = `#oauth_flow=${'f'.repeat(43)}&oauth_error=failed`;
+  const { open } = setup(failed);
+
+  expect(document.querySelector('h1')!.textContent).toBe('Failed');
+  expect(document.querySelector('p')!.textContent).toBe('Retry from app');
+  vi.advanceTimersByTime(300);
+
+  expect(open).toHaveBeenCalledWith(`pressay-dev://auth/google${failed}`);
+});

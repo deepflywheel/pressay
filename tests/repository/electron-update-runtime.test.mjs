@@ -60,8 +60,8 @@ test('Electron 上游支持期结束后即使版本未降级也 fail-fast', () =
 
 test('当前 Pressay package 声明与 lock 解析值通过门禁', () => {
   const runtime = assertPressayElectronUpdateRuntime();
-  assert.equal(runtime.specifier, '^43.8.1');
-  assert.equal(runtime.resolvedVersion, '43.8.13');
+  assert.equal(runtime.specifier, '^43.9.0');
+  assert.equal(runtime.resolvedVersion, '43.9.0');
   assert.equal(runtime.supportEndsOn, '2027-01-05');
 });
 

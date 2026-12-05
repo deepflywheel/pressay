@@ -18,7 +18,6 @@ describe('页脚', () => {
       'Download',
       'Pricing',
       'Help center',
-      'Developer docs',
       "What's new",
       'Contact us',
     ]);
@@ -77,7 +76,6 @@ describe('页脚', () => {
         `/${prefix}/download/`,
         `/${prefix}/pricing/`,
         `/${prefix}/help/`,
-        `/docs/${prefix}/`,
         `/${prefix}/updates/`,
         `/${prefix}/contact/`,
       ]);

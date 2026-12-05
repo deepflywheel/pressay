@@ -5,7 +5,7 @@ import { COOKIES_LABEL } from '../content/cookies';
 import { REFUND_TITLE } from '../content/refund';
 import { FOOTER } from '../content/chrome';
 import { pick } from '../content/locale-copy';
-import { localizedPath, PREFIXES, type SiteLocale } from '../lib/site-locale';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
 
 interface Props {
   locale?: SiteLocale;
@@ -38,7 +38,6 @@ const LINKS = [
     security: false,
   },
   { href: localizedPath('/help/', locale), label: pick(locale, FOOTER.help), security: false },
-  { href: `/docs/${PREFIXES[locale]}/`, label: pick(locale, FOOTER.docs), security: false },
   {
     href: localizedPath('/updates/', locale),
     label: pick(locale, FOOTER.updates),

@@ -437,7 +437,6 @@ function prepareWebsite(file, m) {
       [
         path.join(productRoot, 'scripts/distribution/transaction/clean-build.mjs'),
         '@pressay/web...',
-        '@pressay/docs',
       ],
       {
         env: { ...resolveBuildEnvironment(registration), ...websiteVersionEnv(versions) },
@@ -447,9 +446,6 @@ function prepareWebsite(file, m) {
     rmSync(output, { recursive: true, force: true });
     mkdirSync(output, { recursive: true });
     cpSync(path.join(gitRoot, 'artifacts/web/build/dist'), output, { recursive: true });
-    cpSync(path.join(gitRoot, 'artifacts/docs/build/dist'), path.join(output, 'docs'), {
-      recursive: true,
-    });
     const checksums =
       walk(output)
         .map((name) => `${fileDigest(path.join(output, name))}  ${name}`)
