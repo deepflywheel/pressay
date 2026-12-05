@@ -16,6 +16,8 @@ export default getViteConfig({
      */
     testTimeout: 30_000,
     environment: 'node',
+    // Let jsdom supply Web Storage in browser tests.
+    execArgv: ['--no-experimental-webstorage'],
     coverage: pressayCoverage(
       'web',
       // Interactive Island (src/react/*.tsx) is counted equally with templates: The login, menu, and retrieval processes in React must be included in the coverage.
