@@ -19,7 +19,7 @@ export default {
       // so it is off; RNOHPackagesFactory.{h,ets} and autolinking.cmake are committed. When adding or removing a
       // native library, run link-harmony manually and then restore the dependency paths.
       autolinking: null,
-      // The dev bundle uses Pressay's standard Metro port (DF-A0004: Mobile Metro, last digit 5).
+      // Use the same Metro port as the Pressay mobile dev server.
       metro: { port: 10045 },
     }),
   ],
