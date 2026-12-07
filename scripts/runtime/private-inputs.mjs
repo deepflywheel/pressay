@@ -13,6 +13,17 @@ export function privateInputRelativePath(relativePath, environment = process.env
   );
 }
 
+export function privateInputLogicalPath(relativePath, environment = process.env) {
+  const locations = JSON.parse(environment.DF_PRESSAY_PRIVATE_PATHS ?? '{}');
+  const entries = Object.entries(locations).sort(
+    ([, left], [, right]) => right.length - left.length,
+  );
+  const mapping = entries.find(
+    ([, target]) => relativePath === target || relativePath.startsWith(`${target}/`),
+  );
+  return mapping ? mapping[0] + relativePath.slice(mapping[1].length) : relativePath;
+}
+
 export function privateInput(relativePath, environment = process.env) {
   const root = environment.DF_PRESSAY_PRIVATE_ROOT;
   if (!root) return undefined;

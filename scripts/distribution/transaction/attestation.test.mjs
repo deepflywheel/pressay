@@ -1,6 +1,6 @@
 import { historicalPaths } from '../../runtime/historical-paths.mjs';
 import { canonicalProductPath } from './attestation.mjs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
@@ -18,6 +18,7 @@ import { expectSourceToContain } from '../../../tests/support/source-matching.ts
 import {
   privateInput,
   privateInputRelativePath,
+  privateInputLogicalPath,
 } from '../../../scripts/runtime/private-inputs.mjs';
 import { isAttestationInput } from '../../../scripts/toolchain/scripts/agent-delivery/app-scope.mjs';
 import {
@@ -67,7 +68,7 @@ if (privateRoot)
   describe('人工用例登记与仓库双向对账', () => {
     const registry = parseRegistry(
       read(CASES_FILE),
-      CASES_FILE,
+      privateInputRelativePath(CASES_FILE),
       parseBundleScope(read(BUNDLE_SCOPE_FILE)),
     );
     const list = (cwd, ...args) =>
@@ -78,12 +79,8 @@ if (privateRoot)
       })
         .split('\n')
         .filter((file) => file && existsSync(path.join(cwd, file)));
-    const acceptancePrefix = `${privateInputRelativePath('acceptance')}/`;
     const privateFiles = list(privateRoot, '--cached', '--others', '--exclude-standard').map(
-      (file) =>
-        file.startsWith(acceptancePrefix)
-          ? `acceptance/${file.slice(acceptancePrefix.length)}`
-          : file,
+      (file) => privateInputLogicalPath(file),
     );
     const tracked = [
       ...new Set(
@@ -668,6 +665,71 @@ describe('平台范围', () => {
 });
 
 describe('跨仓库验收快照', () => {
+  it('归档验收在资料移入子目录后仍有效，共用执行手册变化时要求重测', () => {
+    const product = fixture();
+    const internal = fixture();
+    const owner = 'products/example';
+    const guide = 'acceptance-support/ios.md';
+    const registry = REGISTRY.replace(/## 应用[\s\S]*?(?=## 文档)/u, '').replace(
+      /## 依赖解析[\s\S]*?(?=## 版本号)/u,
+      `## 验收依赖\n\n- 影响范围：\n  - \`${guide}\`\n\n`,
+    );
+    try {
+      vi.stubEnv(
+        'DF_PRESSAY_PRIVATE_PATHS',
+        JSON.stringify({
+          config: 'code/config',
+          'acceptance-support': 'guides',
+        }),
+      );
+      vi.stubEnv(
+        'DF_PRESSAY_LEGACY_PRIVATE_PATHS',
+        JSON.stringify({
+          acceptance: 'notes',
+          'acceptance-support': 'manuals',
+        }),
+      );
+      const acceptanceFiles = Object.entries(FILES).filter(([file]) =>
+        file.startsWith('acceptance/'),
+      );
+      const archived = internal.commit('Archive', {
+        [CASES_FILE]: registry,
+        ...Object.fromEntries(
+          acceptanceFiles.map(([file, text]) => [file.replace('acceptance/', 'notes/'), text]),
+        ),
+        'manuals/ios.md': 'Same guide',
+      });
+      internal.commit('Move private inputs', {
+        [`${owner}/code/${MIGRATION_FILE}`]: '{}',
+        [`${owner}/code/${CASES_FILE}`]: registry.replaceAll('../acceptance/', '../../acceptance/'),
+        ...Object.fromEntries(acceptanceFiles.map(([file, text]) => [`${owner}/${file}`, text])),
+        [`${owner}/guides/ios.md`]: 'Same guide',
+        [`${owner}/${LEDGER_FILE}`]: appendLedgerRecord(
+          EMPTY_LEDGER,
+          record(product.cut, { docsCommit: archived }),
+        ),
+      });
+      const check = () =>
+        judgeManualAttestations({
+          head: product.cut,
+          platforms: ['ios'],
+          base: 'main',
+          cwd: product.cwd,
+          privateRoot: path.join(internal.cwd, owner),
+        });
+
+      expect(check().cases.every((item) => item.status === 'passed')).toBe(true);
+      internal.commit('Update guide', { [`${owner}/guides/ios.md`]: 'New guide' });
+      expect(check().cases.map((item) => [item.status, item.changed])).toEqual(
+        IOS_CASES.map(() => ['retest', [guide]]),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      product.cleanup();
+      internal.cleanup();
+    }
+  });
+
   it('固定内部登记、映射、台账与正文版本，并从产品候选读取打包范围', () => {
     const product = fixture();
     const internal = fixture({ internal: true });
@@ -678,14 +740,18 @@ describe('跨仓库验收快照', () => {
         [MIGRATION_FILE]: '候选中的旧迁移映射',
         'acceptance/ios.md': '候选中的旧验收正文',
       });
+      const registryPath = privateInputRelativePath(CASES_FILE);
+      const casesDirectory = path.posix.dirname(registryPath);
+      const acceptanceLink = path.posix.relative(casesDirectory, 'acceptance');
       const docs = internal.commit('验收定义', {
-        [CASES_FILE]: REGISTRY.replace('状态：拦截', '状态：只报告')
+        [registryPath]: REGISTRY.replaceAll('../acceptance/', `${acceptanceLink}/`)
+          .replace('状态：拦截', '状态：只报告')
           .replace(
             /## 依赖解析[\s\S]*?(?=## 版本号)/u,
             `## 验收依赖\n\n- 影响范围：\n  - \`${privateInputRelativePath('acceptance-support')}/**\`\n\n`,
           )
           .replace(/## 应用[\s\S]*?(?=## 文档)/u, ''),
-        [MIGRATION_FILE]: JSON.stringify({
+        [privateInputRelativePath(MIGRATION_FILE)]: JSON.stringify({
           cases: [{ key: 'legacy-ios/9.1', platforms: ['ios'], retired: '已退役' }],
         }),
         ...Object.fromEntries(
@@ -699,7 +765,7 @@ describe('跨仓库验收快照', () => {
         record(head, { docsCommit: docs, cases: [...IOS_CASES, 'legacy-ios/9.1'] }),
       );
       const later = internal.commit('更新执行手册', { [guide]: '新执行方法' });
-      writeFileSync(path.join(internal.cwd, CASES_FILE), '未提交的登记');
+      writeFileSync(path.join(internal.cwd, registryPath), '未提交的登记');
       const options = {
         head,
         platforms: ['ios'],
@@ -716,7 +782,7 @@ describe('跨仓库验收快照', () => {
 
       expect(current.docsCommit).toBe(later);
       expect(current.cases.map((c) => [c.status, c.changed])).toEqual(
-        IOS_CASES.map(() => ['retest', [guide]]),
+        IOS_CASES.map(() => ['retest', ['acceptance-support/ios.md']]),
       );
     } finally {
       product.cleanup();
