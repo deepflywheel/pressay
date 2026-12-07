@@ -13,6 +13,7 @@ import {
   CASES_FILE,
   MIGRATION_FILE,
   PLATFORMS,
+  movedPlatforms,
 } from './attestation.mjs';
 import {
   privateInput,
@@ -73,7 +74,14 @@ const target = (row) => {
   return doc.doc;
 };
 const metadata = new Map(migration.cases.map((row) => [row.key, row]));
-const activeCases = migration.cases.filter((row) => !row.retired);
+// A move withdraws some platforms; the case stays active on the rest, under the same number.
+const remainingPlatforms = (row) =>
+  row.retired
+    ? []
+    : row.platforms.filter((platform) => !(movedPlatforms(row) ?? []).includes(platform));
+const activeCases = migration.cases
+  .map((row) => ({ ...row, platforms: remainingPlatforms(row) }))
+  .filter((row) => row.platforms.length);
 const migratedDocuments = registry.docs.filter((doc) =>
   migration.cases.some((row) => row.theme === doc.key),
 );
@@ -195,8 +203,12 @@ describe('主题验收迁移的完整性与门禁登记', () => {
         expect(row.platforms, key).toEqual(doc.casePlatforms.get(c.id) ?? doc.platforms);
         expect(row.smoke, key).toBe(doc.smoke.has(c.id));
         const registered = registry.docs.find((d) => d.key === row.theme).historical.get(key);
-        if (row.retired) {
-          expect(row.retired, key).toMatch(/\S/u);
+        if (row.moved) {
+          const destination = activeCases.find((active) => active.key === row.moved.to);
+          expect(destination, `${key} 的移动目标`).toBeDefined();
+        }
+        if (row.retired || !remainingPlatforms(row).length) {
+          if (row.retired) expect(row.retired, key).toMatch(/\S/u);
           expect(registered, key).toBeUndefined();
           expect(caseSection(read(target(row)), row.id), key).toBeNull();
         } else {
@@ -462,7 +474,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
         const row = metadata.get(key);
         if (row) {
           actual.push(key);
-          expect(platforms, key).toEqual(row.platforms);
+          expect(platforms, key).toEqual(remainingPlatforms(row));
           expect(doc.smoke.has(c.id), key).toBe(row.smoke);
         } else {
           const titlePlatforms = c.title

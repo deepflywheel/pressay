@@ -1000,6 +1000,49 @@ describe('发布分支基线与失效判定', () => {
     }
   });
 
+  it('迁移映射登记移动的平台：该平台旧记录保留但不计入，其余平台照常，移动登记不全或目标悬空即拒绝', () => {
+    const migration = (cases) => JSON.stringify({ cases });
+    const movedRow = {
+      oldKey: 'legacy-ios/9.1',
+      key: 'ios-manual/I9',
+      platforms: ['ios', 'android'],
+      moved: { platforms: ['ios', 'android'], to: 'ios-manual/I1', reason: '判据移到 I1。' },
+    };
+    const f = fixture();
+    try {
+      const head = f.attest(record(f.cut, { cases: ['legacy-ios/9.1', 'ios-manual/I9'] }), {
+        [MIGRATION_FILE]: migration([movedRow]),
+      });
+      expect(judge(f, head).cases.every((c) => c.status === 'pending')).toBe(true);
+      const partial = f.commit('partial', {
+        [MIGRATION_FILE]: migration([
+          { ...movedRow, moved: { ...movedRow.moved, platforms: ['android'] } },
+        ]),
+      });
+      expect(() => judge(f, partial)).toThrow(/iOS 上不存在的用例：legacy-ios\/9\.1/);
+      for (const [name, moved] of [
+        ['unreasoned', { ...movedRow.moved, reason: ' ' }],
+        ['foreign', { ...movedRow.moved, platforms: ['macos'] }],
+        ['malformed', { ...movedRow.moved, to: 'I1' }],
+      ]) {
+        const invalid = f.commit(name, { [MIGRATION_FILE]: migration([{ ...movedRow, moved }]) });
+        expect(() => judge(f, invalid), name).toThrow(/移动登记不合法：ios-manual\/I9/);
+      }
+      const both = f.commit('both', {
+        [MIGRATION_FILE]: migration([{ ...movedRow, retired: '已退役。' }]),
+      });
+      expect(() => judge(f, both)).toThrow(/不能同时登记退役与移动/);
+      const dangling = f.commit('dangling', {
+        [MIGRATION_FILE]: migration([
+          { ...movedRow, moved: { ...movedRow.moved, to: 'ios-manual/I8' } },
+        ]),
+      });
+      expect(() => judge(f, dangling)).toThrow(/移动目标不是现行用例：ios-manual\/I8/);
+    } finally {
+      f.cleanup();
+    }
+  });
+
   it('台账引用了该平台不存在的用例即拒绝判定', () => {
     const releaseEvidence = fixture();
     try {

@@ -48,6 +48,36 @@ const CASE_ID = /^(?:[A-Z]\d+|\d+\.\d+)$/u;
 const CASE_HEADING = /^#{2,4} ((?:[A-Z]\d+|\d+\.\d+))(?=[\s（(]|$)\s*(.*)$/u;
 // The test file does not make it into the release product.
 const TEST_FILE = /(^|\/)(tests|__tests__)\/|\.test\.[^/]+$/u;
+/** The reason a migration row retires its case on every platform, or null when the row is not retired. */
+export function retiredReason(row) {
+  return typeof row.retired === 'string' && row.retired.trim() ? row.retired.trim() : null;
+}
+
+/**
+ * Platforms a migration row moved elsewhere, or null when nothing moved. A move keeps the standard and
+ * only relocates the criteria, so it must name the receiving case and a reason, and may only drop
+ * platforms the row actually had.
+ */
+export function movedPlatforms(row) {
+  if (row.moved === undefined) return null;
+  const { platforms, to, reason } = row.moved ?? {};
+  if (
+    !Array.isArray(platforms) ||
+    !platforms.length ||
+    new Set(platforms).size !== platforms.length ||
+    platforms.some((platform) => !(row.platforms ?? []).includes(platform)) ||
+    typeof to !== 'string' ||
+    !/^[a-z0-9-]+\/[A-Z]\d+$/u.test(to) ||
+    typeof reason !== 'string' ||
+    !reason.trim()
+  ) {
+    throw new Error(`迁移映射的移动登记不合法：${row.key ?? row.oldKey}`);
+  }
+  if (retiredReason(row))
+    throw new Error(`迁移映射不能同时登记退役与移动：${row.key ?? row.oldKey}`);
+  return platforms;
+}
+
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 /** Only modify the diff lines for the registered version field: the field name should be followed by a colon, equal sign, or a space (three formats: JSON, pbxproj, and Gradle). */
 const versionLine = (fields) =>
@@ -537,10 +567,18 @@ export function judgeManualAttestations({
     }
   }
   // Retired cases only recognize the reasons stated in the migration mapping. The ledger only appends these records, retaining their old records without counting them towards any current cases.
+  // A moved row withdraws only the listed platforms: its criteria now run on another case or platform,
+  // so old records on those platforms are kept but no longer count, exactly like a retirement.
   const retired = new Set();
   for (const row of JSON.parse(read(MIGRATION_FILE)).cases ?? []) {
-    if (typeof row.retired !== 'string' || !row.retired.trim()) continue;
-    for (const platform of row.platforms ?? []) {
+    const moved = movedPlatforms(row);
+    if (
+      moved &&
+      !Object.keys(PLATFORM_NAMES).some((platform) => known.has(`${platform} ${row.moved.to}`))
+    )
+      throw new Error(`移动目标不是现行用例：${row.moved.to}`);
+    const withdrawn = moved ?? (retiredReason(row) ? (row.platforms ?? []) : []);
+    for (const platform of withdrawn) {
       for (const key of [row.oldKey, row.key].filter(Boolean)) {
         if (known.has(`${platform} ${key}`) || historical.has(`${platform} ${key}`))
           throw new Error(`退役编号与当前用例冲突：${key}`);
