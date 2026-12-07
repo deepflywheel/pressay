@@ -154,6 +154,7 @@ app.on('before-quit', () => {
   voiceChannelWarmSlot.stop();
   historyStore.stopRetentionSweep();
   surfaceAnchor.stop();
+  voiceRunController.setDictationOutputMute(false);
   nativeHelper.stop();
   destroyTray();
   windowManager.closeAll();
@@ -227,8 +228,12 @@ async function bootstrap(): Promise<void> {
 
   // After waking up from sleep and unlocking, the event tap may miss the keyUp.
   // If not reset, it will remain in the state of "assuming that a key is still pressed."
-  powerMonitor.on('suspend', () => voiceChannelWarmSlot.stop());
-  powerMonitor.on('lock-screen', () => voiceChannelWarmSlot.stop());
+  const stopAudioOnSystemPause = (): void => {
+    voiceRunController.setDictationOutputMute(false);
+    voiceChannelWarmSlot.stop();
+  };
+  powerMonitor.on('suspend', stopAudioOnSystemPause);
+  powerMonitor.on('lock-screen', stopAudioOnSystemPause);
   powerMonitor.on('resume', () => {
     if (!globalInputRuntimeStarted) return;
     if (runtimeProfile.kind !== 'e2e') {
@@ -569,6 +574,7 @@ function applyLoginItem(launchAtLogin: boolean): void {
 }
 
 deviceStore.on('changed', (next) => {
+  voiceRunController.setDictationOutputMute(next.muteBackgroundAudio);
   applyDockVisibility(next.showInDock);
   applyLoginItem(next.launchAtLogin);
 });

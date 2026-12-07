@@ -25,6 +25,10 @@ if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--exclude-ba
   }
 }
 
+if CommandLine.arguments.contains("--mute-during-dictation") {
+  exit(DictationOutputMute.run())
+}
+
 if CommandLine.arguments.contains("--self-test-keyboard") {
   let result = KeyMonitor.shared.selfTestKeyboardPolicy()
   let payload: [String: Any] = ["type": "self-test", "name": "keyboard", "result": result]

@@ -448,6 +448,17 @@ test('Hub 三页、设置弹窗与胶囊浅深两色', async () => {
     const audio = scroll
       .locator('section')
       .filter({ has: hub.getByText('交互声音', { exact: true }) });
+    const autoMute = audio.getByRole('switch', { name: '口述时自动静音' });
+    const autoMuteControl = audio
+      .locator('[data-slot="switch"]')
+      .filter({ has: autoMute })
+      .locator('[data-slot="switch-control"]');
+    await expect(autoMute).toBeChecked();
+    await autoMuteControl.click();
+    await expect(autoMute).not.toBeChecked();
+    await autoMuteControl.click();
+    await expect(autoMute).toBeChecked();
+    await hub.mouse.move(1, 1);
     await audio.scrollIntoViewIfNeeded();
     await shoot(hub, `settings-audio-${scheme}`, { target: audio });
     const provider = await verifySettingsLayout(hub, '实时语音识别');

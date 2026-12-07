@@ -20,6 +20,7 @@ import {
   logger,
   nativeHelper,
   onPlatform,
+  outputMute,
   ownerEpoch,
   recordAppActivity,
   recordingStore,
@@ -598,6 +599,60 @@ describe('run 生命周期', () => {
           window === 'audio' && channel === 'feedback:sound' && sound === 'ready-to-speak',
       ),
     ).toHaveLength(1);
+  });
+
+  it.each(['stop', 'cancel', 'error'] as const)(
+    '开启自动静音后，仅确认且开麦时开始静音，%s 时立即恢复其他音频',
+    async (end) => {
+      settings.muteBackgroundAudio = true;
+      controller.state = idleState();
+      controller.session = null;
+
+      voiceRunController.arm();
+      const runId = voiceRunController.getState().runId!;
+      voiceRunController.reportCapturing(runId);
+      expect(outputMute.start).not.toHaveBeenCalled();
+
+      await voiceRunController.start();
+      expect(outputMute.start).toHaveBeenCalledExactlyOnceWith(250);
+      voiceRunController.reportCapturing(runId);
+      expect(outputMute.start).toHaveBeenCalledTimes(1);
+
+      outputMute.stop.mockClear();
+      if (end === 'error') {
+        voiceRunController.fail({ message: 'microphone unavailable', retryable: false });
+      } else {
+        voiceRunController[end]();
+      }
+      expect(outputMute.stop).toHaveBeenCalled();
+    },
+  );
+
+  it('关闭交互声音且开启自动静音时，麦克风就绪后无需等待准备音', async () => {
+    settings.interactionSounds = false;
+    settings.muteBackgroundAudio = true;
+    controller.state = idleState();
+    controller.session = null;
+    voiceRunController.arm();
+    await voiceRunController.start();
+    voiceRunController.reportCapturing(voiceRunController.getState().runId!);
+    expect(outputMute.start).toHaveBeenCalledExactlyOnceWith(0);
+  });
+
+  it('录音开始时关闭自动静音不会改变输出，录音途中切换立即生效', async () => {
+    settings.interactionSounds = false;
+    controller.state = idleState();
+    controller.session = null;
+    voiceRunController.arm();
+    await voiceRunController.start();
+    voiceRunController.reportCapturing(voiceRunController.getState().runId!);
+    expect(outputMute.start).not.toHaveBeenCalled();
+
+    voiceRunController.setDictationOutputMute(true);
+    expect(outputMute.start).toHaveBeenCalledOnce();
+    outputMute.stop.mockClear();
+    voiceRunController.setDictationOutputMute(false);
+    expect(outputMute.stop).toHaveBeenCalledOnce();
   });
 
   it('T_speak 事件记录开麦、首块与设备真实开麦三段时延，字段可通过 devlog 写盘过滤', async () => {
