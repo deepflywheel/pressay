@@ -13,12 +13,15 @@ const { createMobileMetroConfig } = require('./scripts/metro-config.cjs');
 
 const stubs = path.join(__dirname, 'harmony', 'js-stubs');
 /**
- * Third-party libraries with no HarmonyOS native implementation that the main app only loads on demand: the
- * HarmonyOS bundle swaps them for stubs that explicitly report unavailability.
+ * Modules the HarmonyOS bundle swaps for files under harmony/js-stubs: third-party libraries with no HarmonyOS
+ * native implementation that the main app only loads on demand (the stubs explicitly report unavailability or
+ * reimplement the slice HeroUI uses), and RNOH ports that need a fix-up around their entry.
  */
 const HARMONY_STUBS = Object.freeze({
   'react-native-purchases': path.join(stubs, 'react-native-purchases.js'),
   'react-native-quick-crypto': path.join(stubs, 'react-native-quick-crypto.js'),
+  // The RNOH port with an event type registration it misses (see the file).
+  'react-native-gesture-handler': path.join(stubs, 'react-native-gesture-handler.js'),
   // Native host of HeroUI BottomSheet: on HarmonyOS the same API is implemented with an RN Modal.
   '@lodev09/react-native-true-sheet': path.join(stubs, 'react-native-true-sheet', 'index.js'),
   '@lodev09/react-native-true-sheet/reanimated': path.join(

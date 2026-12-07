@@ -21,6 +21,28 @@ import { useSharedValue } from 'react-native-reanimated';
 
 const SheetContext = React.createContext(null);
 
+/**
+ * Sheets currently shown, oldest first. TrueSheetOverlay (index.js) reads this: an overlay that mounts while a
+ * sheet is up has to open its own, later window, or the sheet's Modal covers it.
+ */
+const presentedSheets = [];
+
+function setPresented(entry, presented) {
+  const index = presentedSheets.indexOf(entry);
+  if (presented === index >= 0) return;
+  if (presented) presentedSheets.push(entry);
+  else presentedSheets.splice(index, 1);
+}
+
+function isAnySheetPresented() {
+  return presentedSheets.length > 0;
+}
+
+/** Back press for the topmost sheet, as if it had reached that sheet's own Modal. */
+function requestCloseTopSheet() {
+  presentedSheets[presentedSheets.length - 1]?.requestClose();
+}
+
 function ReanimatedTrueSheetProvider({ children }) {
   const animatedIndex = useSharedValue(-1);
   const animatedPosition = useSharedValue(0);
@@ -76,8 +98,14 @@ const ReanimatedTrueSheet = React.forwardRef(function ReanimatedTrueSheet(props,
   const geometry = React.useRef({ context, windowHeight });
   geometry.current = { context, windowHeight };
 
+  const presentedEntry = React.useRef(null);
+  if (!presentedEntry.current)
+    presentedEntry.current = { requestClose: () => requestCloseRef.current() };
+  React.useEffect(() => () => setPresented(presentedEntry.current, false), []);
+
   const show = (next) => {
     visibleRef.current = next;
+    setPresented(presentedEntry.current, next);
     setVisible(next);
   };
 
@@ -130,6 +158,8 @@ const ReanimatedTrueSheet = React.forwardRef(function ReanimatedTrueSheet(props,
     if (!dismissible || !visibleRef.current) return;
     close();
   };
+  const requestCloseRef = React.useRef(requestClose);
+  requestCloseRef.current = requestClose;
 
   const height = detentHeight(detents[Math.min(detentIndex, detents.length - 1)], windowHeight);
   return React.createElement(
@@ -208,4 +238,10 @@ const styles = StyleSheet.create({
   grabber: { width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(128,128,128,0.4)' },
 });
 
-export { ReanimatedTrueSheet, ReanimatedTrueSheetProvider, useReanimatedTrueSheet };
+export {
+  ReanimatedTrueSheet,
+  ReanimatedTrueSheetProvider,
+  isAnySheetPresented,
+  requestCloseTopSheet,
+  useReanimatedTrueSheet,
+};
