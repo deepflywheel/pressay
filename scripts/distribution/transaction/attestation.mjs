@@ -10,19 +10,13 @@
  *   node attestation.mjs bundle-scope --platforms <platforms,…> --inputs <list or directory,…>
  */
 import { ATTESTATION_LEDGER } from '../../toolchain/scripts/agent-delivery/app-scope.mjs';
-import {
-  canonicalHistoricalCodePath,
-  historicalDocumentPath,
-} from '../../runtime/historical-paths.mjs';
+import { canonicalHistoricalCodePath } from '../../runtime/historical-paths.mjs';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import {
-  privateInput,
-  privateInputRelativePath,
-} from '../../../scripts/runtime/private-inputs.mjs';
+import { acceptanceSnapshot } from './acceptance-snapshots.mjs';
 import {
   loadWorkspacePackages,
   loadWorkspacePackagesAtRef,
@@ -442,27 +436,7 @@ export function freezePoint({ head, base, git }) {
   return { cutPoint, mergeBase, mergedMain: mergeBase !== cutPoint };
 }
 
-function privateAcceptance(root, ref) {
-  const git = gitRunner(root);
-  const commit = resolveCommit(ref, root);
-  const show = (revision, file) => {
-    const mappedFile = privateInputRelativePath(file);
-    const current = git(['show', `${revision}:${mappedFile}`]);
-    if (current.status === 0 || !file.startsWith('acceptance/')) return current;
-    const previous = mappedFile === file ? current : git(['show', `${revision}:${file}`]);
-    return previous.status === 0
-      ? previous
-      : git(['show', `${revision}:${historicalDocumentPath(file)}`]);
-  };
-  const read = (file) => {
-    const result = show(commit, file);
-    if (result.status !== 0) throw new Error(`内部验收提交 ${commit.slice(0, 9)} 缺少 ${file}`);
-    return result.stdout;
-  };
-  return { git, commit, show, read };
-}
-
-function candidateAcceptance(git, head, internal) {
+function candidateAcceptance(git, head, snapshot) {
   const showProduct = (file) => {
     const current = git(['show', `${head}:${file}`]);
     return current.status === 0 ? current : git(['show', `${head}:code/${file}`]);
@@ -473,14 +447,18 @@ function candidateAcceptance(git, head, internal) {
     if (result.status !== 0) throw new Error(`候选 ${head.slice(0, 9)} 缺少 ${file}`);
     return result.stdout;
   };
-  if (internal) {
+  if (snapshot) {
     const bundle = showProduct(BUNDLE_SCOPE_FILE);
     const bundleScope = parseBundleScope(
       bundle.status === 0 ? bundle.stdout : readProduct(CASES_FILE),
     );
     return {
-      read: internal.read,
-      registry: parseRegistry(internal.read(CASES_FILE), CASES_FILE, bundleScope),
+      read: snapshot.read,
+      registry: parseRegistry(
+        snapshot.read(CASES_FILE),
+        snapshot.relativePath(CASES_FILE),
+        bundleScope,
+      ),
     };
   }
   const registryPath =
@@ -495,12 +473,11 @@ export function judgeManualAttestations({
   platforms,
   base = DEFAULT_BASE,
   cwd = gitRoot,
-  privateRoot = cwd === gitRoot ? process.env.DF_PRESSAY_PRIVATE_ROOT : undefined,
   docsRef = 'HEAD',
+  snapshot = cwd === gitRoot ? acceptanceSnapshot(docsRef) : null,
 }) {
   const git = gitRunner(cwd);
-  const internal = privateRoot ? privateAcceptance(privateRoot, docsRef) : null;
-  const { read, registry } = candidateAcceptance(git, head, internal);
+  const { read, registry } = candidateAcceptance(git, head, snapshot);
   for (const platform of platforms) {
     if (!registry.apps.some((app) => app.platforms.includes(platform)))
       throw new Error(`候选未登记平台：${platform}`);
@@ -625,39 +602,31 @@ export function judgeManualAttestations({
   // The text in the test case section in the source commit; if the document or test case does not exist, it is considered a modification.
   const sections = new Map();
   const sectionAt = (record, doc, id) => {
-    const privateDoc = Boolean(internal);
-    const commit = privateDoc ? record.docsCommit : record.commit;
+    const suppliedDoc = Boolean(snapshot);
+    const commit = suppliedDoc ? record.docsCommit : record.commit;
     if (!commit) return null;
     const key = `${commit} ${doc}`;
     if (!sections.has(key)) {
-      const result = privateDoc ? internal.show(commit, doc) : git(['show', `${commit}:${doc}`]);
-      sections.set(key, result.status === 0 ? result.stdout : null);
+      if (suppliedDoc) sections.set(key, snapshot.readAt(commit, doc));
+      else {
+        const result = git(['show', `${commit}:${doc}`]);
+        sections.set(key, result.status === 0 ? result.stdout : null);
+      }
     }
     const text = sections.get(key);
     return text === null ? null : caseSection(text, id);
   };
   // The subject text is compared by case section, and the common execution manual is compared by file.
-  const privateChanges = new Map();
-  const changedPrivateDependencies = (commit) => {
-    if (!internal || !commit || commit === internal.commit) return [];
-    if (!privateChanges.has(commit)) {
-      const diff = internal.git(['diff', '--name-only', '--no-renames', commit, internal.commit]);
-      if (diff.status !== 0)
-        throw new Error(`无法比较内部验收提交 ${commit.slice(0, 9)}：${diff.stderr.trim()}`);
-      const acceptancePrefix = `${privateInputRelativePath('acceptance')}/`;
-      privateChanges.set(
+  const snapshotChanges = new Map();
+  const changedSnapshotDependencies = (commit) => {
+    if (!snapshot || !commit || commit === snapshot.commit) return [];
+    if (!snapshotChanges.has(commit)) {
+      snapshotChanges.set(
         commit,
-        diff.stdout
-          .split('\n')
-          .filter(
-            (file) =>
-              file &&
-              !file.startsWith(acceptancePrefix) &&
-              registry.acceptanceDependencies.some((glob) => matchGlob(file, glob)),
-          ),
+        snapshot.changedDependencies(commit, registry.acceptanceDependencies, matchGlob),
       );
     }
-    return privateChanges.get(commit);
+    return snapshotChanges.get(commit);
   };
   // Only records between the cut-off point and the candidate are counted: The first round is full, confirmations on previous branches are not counted.
   const counted = records.filter(
@@ -677,7 +646,7 @@ export function judgeManualAttestations({
               ...changedNames(record.commit).filter(
                 (file) => inScope(file, c.scope) && !isVersionOnly(record.commit, file),
               ),
-              ...(previousSection === null ? [] : changedPrivateDependencies(record.docsCommit)),
+              ...(previousSection === null ? [] : changedSnapshotDependencies(record.docsCommit)),
               ...(previousSection === c.section ? [] : [`${c.doc}（${c.id} 一节）`]),
             ],
           };
@@ -701,7 +670,7 @@ export function judgeManualAttestations({
   return {
     head,
     base,
-    ...(internal ? { docsCommit: internal.commit } : {}),
+    ...(snapshot ? { docsCommit: snapshot.commit } : {}),
     blocking: registry.blocking,
     ...freeze,
     scopes,
@@ -1016,19 +985,10 @@ function main(argv) {
     const [platform] = parsePlatforms(values.platform);
     const commit = resolveCommit(values.commit ?? '');
     const result = clean(values.result);
-    const shellRoot = process.env.DF_PRESSAY_PRIVATE_ROOT;
-    const ledgerPath = privateInput(LEDGER_FILE) ?? path.join(gitRoot, LEDGER_FILE);
-    const internal = shellRoot ? privateAcceptance(shellRoot, 'HEAD') : null;
-    const docsCommit = internal?.commit;
-    const docsInputs = [
-      CASES_FILE,
-      MIGRATION_FILE,
-      privateInputRelativePath('acceptance'),
-      privateInputRelativePath('acceptance-support'),
-    ];
-    if (internal && internal.git(['status', '--porcelain', '--', ...docsInputs]).stdout.trim()) {
-      throw new Error('记录人工验收前请先提交内部验收文档');
-    }
+    const snapshot = acceptanceSnapshot('HEAD');
+    const ledgerPath = snapshot?.ledgerPath ?? path.join(gitRoot, LEDGER_FILE);
+    const docsCommit = snapshot?.commit;
+    snapshot?.assertRecordInputsClean();
     const ledgerText = readFileSync(ledgerPath, 'utf8');
     let cases;
     if (values.pending) {
@@ -1071,8 +1031,8 @@ function main(argv) {
       evidence: clean(values.evidence),
     };
     const next = appendLedgerRecord(ledgerText, record);
-    // Using the same submitted internal acceptance input verification record, the ledger can still be continuously appended and then submitted.
-    const { read, registry } = candidateAcceptance(gitRunner(gitRoot), commit, internal);
+    // Using the same committed acceptance inputs, the ledger can still be continuously appended and then submitted.
+    const { read, registry } = candidateAcceptance(gitRunner(gitRoot), commit, snapshot);
     for (const key of cases) {
       const [docKey, id] = key.split('/');
       const doc = registry.docs.find((d) => d.key === docKey);
