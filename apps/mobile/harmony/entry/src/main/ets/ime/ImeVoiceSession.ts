@@ -12,8 +12,10 @@
  *
  * The mic opens at the press (prepare); confirm() fixes the mode and only then goes to the network. The sealed
  * dictation context rides in the start config.
- * Scope: non-segmented flow only (no X-DF-Speech-Flow: segmented header); no reconnect resumption or quota
- * continuation.
+ * 4. A dropped connection is replaced on a fresh ticket (contracts `speech-continuity.ts`, Android
+ *    `startReconnect`): the provider stream gets the audio buffered during the gap, the text channel gets the finals
+ *    replayed in order. A gap the old stream left sends the stop to the file transcription when it is allowed.
+ * Scope: non-segmented flow only (no X-DF-Speech-Flow: segmented header); no quota continuation.
  * Network gating matches Android: nothing goes out when signed out, without data-sending consent, or while
  * the account is switching mid-flight.
  */
@@ -36,8 +38,14 @@ import {
   grantFailureResult,
   hedgeTicketRequest,
   nextDurationTickMs,
+  reconnectBackoffMs,
+  reconnectBudgetRemainingMs,
+  reconnectRetryable,
   speechFallbackDelayMs,
   shortRecordingDiscarded,
+  stopRoute,
+  streamLossAction,
+  streamLossLeavesGap,
   transportFailureKind,
 } from './VoiceRunPolicy';
 import type { QuotaSnapshot } from './ImeQuota';
@@ -82,6 +90,10 @@ const BOUNDARY_SILENCE_BYTES = (SAMPLE_RATE * 2) / 5;
 const PRE_READY_MAX_BYTES = SAMPLE_RATE * 2 * 20;
 const CAPTURE_LOG_BYTES = SAMPLE_RATE * 2 * 10;
 const CONNECT_TIMEOUT_MS = 20_000;
+/** One reconnect attempt (ticket, then both sockets ready) before the next one is scheduled. */
+const RECONNECT_ATTEMPT_TIMEOUT_MS = 10_000;
+const STREAM_LOST_MESSAGE = '语音识别连接中断，请重试';
+const CHANNEL_LOST_MESSAGE = '与 Pressay 的连接中断，请重试';
 const TERMINAL_TIMEOUT_MS = 30_000;
 /** Longest wait, after a ticket failure, for this run's `/me` to say whether file recovery is allowed. */
 const FILE_CAPABILITY_WAIT_MS = 2_000;
@@ -232,6 +244,23 @@ export class ImeVoiceSession {
   private fileEmpty = false;
   /** File grant requestId of this run, while its task is still open on the server. */
   private openFileRequestId: string | null = null;
+
+  // Stream continuity (contracts speech-continuity.ts).
+  /** The first activation happened: a replacement stream no longer waits for the text channel. */
+  private everActive = false;
+  /** PCM bytes (leading boundary included) the current provider stream accepted. */
+  private streamSubmittedBytes = 0;
+  /** The ready provider stream dropped and a replacement is on its way. */
+  private streamLost = false;
+  /** A dropped stream took audio it may never have finalized: with file recovery allowed, the stop goes to the file. */
+  private knownAudioGap = false;
+  private reconnecting = false;
+  private reconnectInFlight = false;
+  private reconnectAttempt = 0;
+  /** Bumped by every attempt and by stopReconnecting(): late results of an older attempt are ignored. */
+  private reconnectSerial = 0;
+  /** Every final of the run in order; a replacement text channel (a new server run) gets them replayed. */
+  private finals: { text: string; language: string | null }[] = [];
 
   constructor(
     private readonly store: PressayStore,
@@ -581,6 +610,21 @@ export class ImeVoiceSession {
       void this.recoverFromFile();
       return;
     }
+    if (
+      stopRoute({
+        fileRecoveryRequired: false,
+        knownAudioGap: this.knownAudioGap,
+        canRecoverFile: this.canRecoverFile(),
+      }) === 'recover_file'
+    ) {
+      // A replacement stream kept the preview going, but the dropped one lost audio: the file has it all.
+      hilog.info(0x5052, 'PressayIme', 'stop: known audio gap, transcribing the whole recording');
+      this.diagnostics.failRealtime('incomplete');
+      this.fail(STREAM_LOST_MESSAGE);
+      return;
+    }
+    // Only the budget after the stop is left for a connection still being replaced.
+    this.armReconnectDeadline();
     this.schedule(() => this.fail('整理超时，请重试', 'timeout'), TERMINAL_TIMEOUT_MS, 'terminal');
     if (this.active) this.finishProvider();
     // Fallback race (all clients' armFallbackTimer): counted from stop, whether the ticket has arrived or not
@@ -680,7 +724,9 @@ export class ImeVoiceSession {
     // Buffer audio until the connections are ready (up to 20 seconds), then drain in order so the start is
     // never lost. Past that, fail rather than silently drop speech (Android).
     if (this.preReadyBytes + bytes.length > PRE_READY_MAX_BYTES) {
-      if (this.confirmed) this.fail('连接超时，请重试', 'timeout');
+      // A replacement stream that has not come within the buffer: the file (or what was recognised) takes over.
+      if (this.streamLost) this.giveUpStream();
+      else if (this.confirmed) this.fail('连接超时，请重试', 'timeout');
       else this.cancel();
       return;
     }
@@ -735,6 +781,7 @@ export class ImeVoiceSession {
     );
     if (pages === null) return false;
     if (pages.byteLength > 0) this.providerSocket?.send(pages);
+    this.streamSubmittedBytes += pcm.byteLength;
     return true;
   }
 
@@ -745,9 +792,13 @@ export class ImeVoiceSession {
    * every attempt, each on its own http instance (a new connection) with the remaining budget as its
    * connect/read timeout; the first HTTP answer wins and the other requests are destroyed.
    */
-  private async requestTicket(accessToken: string): Promise<TicketAttemptResult> {
+  private async requestTicket(
+    accessToken: string,
+    /** A reconnect asks for a new run: a new requestId, or the server would replay the run's first ticket. */
+    requestId: string = this.ticketRequestId,
+  ): Promise<TicketAttemptResult> {
     const body = JSON.stringify({
-      requestId: this.ticketRequestId,
+      requestId,
       supportedProviderIds: SUPPORTED_PROVIDER_IDS,
     });
     const hedge = hedgeTicketRequest<TicketAttemptResult>(
@@ -852,13 +903,8 @@ export class ImeVoiceSession {
         this.fail('服务响应异常，请重试');
       }
     });
-    socket.on('error', () => {
-      if (this.pressaySocket === socket) this.fail('与 Pressay 的连接中断，请重试');
-    });
-    socket.on('close', () => {
-      if (this.pressaySocket === socket && !this.terminated)
-        this.fail('与 Pressay 的连接中断，请重试');
-    });
+    socket.on('error', () => this.onChannelLost(socket, 'error'));
+    socket.on('close', () => this.onChannelLost(socket, 'closed'));
     socket.connect(url, { header: { 'X-DF-Client': this.clientHeader } });
   }
 
@@ -889,16 +935,9 @@ export class ImeVoiceSession {
         this.fail('语音识别异常，请重试');
       }
     });
-    socket.on('error', () => {
-      if (this.providerSocket !== socket) return;
-      this.diagnostics.endFinish('error');
-      this.fail('语音识别连接失败，请重试');
-    });
+    socket.on('error', () => this.onProviderLost(socket, 'error'));
     socket.on('close', () => {
-      if (this.providerSocket === socket && !this.providerFinalized && !this.terminated) {
-        this.diagnostics.endFinish('closed');
-        this.fail('语音识别连接中断，请重试');
-      }
+      if (!this.providerFinalized) this.onProviderLost(socket, 'closed');
     });
     socket.connect(adapter.buildUrl(input), { header: adapter.headers(input) });
   }
@@ -907,7 +946,10 @@ export class ImeVoiceSession {
     switch (message.type) {
       case 'ready':
         this.pressayReady = true;
+        // A replacement channel is a new server run: it gets every final of this run, in order.
+        if (this.everActive) this.replayFinals();
         this.maybeActivate();
+        this.maybeEndReconnect();
         if (this.providerFinalized) this.sendStop();
         break;
       case 'transcript':
@@ -990,6 +1032,11 @@ export class ImeVoiceSession {
         this.onProviderReady();
         break;
       case 'transcript': {
+        // Finals are kept even while the text channel is being replaced: the new one gets them replayed.
+        if (event.isFinal) {
+          this.finals.push({ text: event.text, language: event.language });
+          this.sentFinalLength += event.text.length;
+        }
         if (!this.pressayReady) return;
         const message: Record<string, unknown> = {
           type: event.isFinal ? 'transcript_final' : 'transcript_partial',
@@ -997,7 +1044,6 @@ export class ImeVoiceSession {
         };
         // The contract defines language only on transcript_final.
         if (event.isFinal && event.language) message.language = event.language;
-        if (event.isFinal) this.sentFinalLength += event.text.length;
         this.pressaySocket?.send(JSON.stringify(message));
         break;
       }
@@ -1011,8 +1057,8 @@ export class ImeVoiceSession {
         this.sendStop();
         break;
       case 'failure':
-        this.diagnostics.endFinish('error');
-        this.fail('语音识别失败，请重试');
+        // The provider ended the session with an error message: the same as losing the stream.
+        if (this.providerSocket) this.onProviderLost(this.providerSocket, 'error');
         break;
       default:
         break;
@@ -1022,16 +1068,30 @@ export class ImeVoiceSession {
   /** Both connections are ready: send the silence boundary and drain the pre-buffered audio; if already
    * stopped, finish immediately. */
   private maybeActivate(): void {
-    if (this.active || !this.pressayReady || !this.providerReady || this.terminated) return;
+    if (this.active || !this.providerReady || this.terminated) return;
+    // The first activation waits for both connections; a replacement stream does not wait for the text channel
+    // (its finals are kept and replayed).
+    if (!this.everActive && !this.pressayReady) return;
+    const replacement = this.everActive;
     this.active = true;
+    this.everActive = true;
+    this.streamLost = false;
     this.clearTimer('connect');
-    this.diagnostics.reportRealtime('stream');
+    if (!replacement) this.diagnostics.reportRealtime('stream');
+    else
+      hilog.info(
+        0x5052,
+        'PressayIme',
+        'provider stream replaced: draining %{public}d buffered bytes',
+        this.preReadyBytes,
+      );
     if (!this.sendAudio(new Uint8Array(BOUNDARY_SILENCE_BYTES)))
       return this.fail('音频编码失败', 'error', 'audio_encoding_failed');
     for (const chunk of this.preReady) this.appendPending(chunk);
     this.preReady = [];
     this.preReadyBytes = 0;
     if (!this.drain(false)) return this.fail('发送音频失败，请重试');
+    this.maybeEndReconnect();
     if (this.stopped) this.finishProvider();
   }
 
@@ -1073,6 +1133,334 @@ export class ImeVoiceSession {
     const live = this.draftRevision > 0 ? this.formatted : '';
     const frozen = this.draftRevision > 0 ? this.acceptedRawChars : 0;
     this.callbacks.onLive(live, this.committedRaw.slice(frozen) + this.pendingSegment);
+  }
+
+  // MARK: Stream continuity (contracts speech-continuity.ts, Android `loseStream` / `loseChannel` / `reconnect`)
+
+  /** The provider stream failed or closed before it finalized. */
+  private onProviderLost(socket: webSocket.WebSocket, result: 'error' | 'closed'): void {
+    if (this.terminated || this.providerSocket !== socket) return;
+    // A replacement stream that never became ready: this attempt failed, the next one follows.
+    if (this.streamLost && this.reconnecting) {
+      this.reconnectAttemptFailed();
+      return;
+    }
+    this.diagnostics.endFinish(result);
+    // The first connection never carried audio: nothing to resume yet (the 20 s connect budget applies).
+    if (!this.active)
+      return this.fail(result === 'error' ? '语音识别连接失败，请重试' : STREAM_LOST_MESSAGE);
+    hilog.warn(
+      0x5052,
+      'PressayIme',
+      'provider stream %{public}s at %{public}d s (stopped=%{public}s)',
+      result,
+      Math.round((Date.now() - this.startedAt) / 1_000),
+      String(this.stopped),
+    );
+    switch (streamLossAction({ stopped: this.stopped, canRecoverFile: this.canRecoverFile() })) {
+      case 'recover_file':
+        this.fail(STREAM_LOST_MESSAGE);
+        return;
+      case 'truncate':
+        this.truncate();
+        return;
+      case 'reconnect':
+        this.loseStream();
+        return;
+    }
+  }
+
+  /**
+   * Still listening: keep capturing into the pre-buffer and open a replacement stream on a fresh ticket. The audio
+   * the dropped stream accepted is not replayed; whether that leaves a gap decides the stop route.
+   */
+  private loseStream(): void {
+    if (this.streamLost) return;
+    this.streamLost = true;
+    this.knownAudioGap ||= streamLossLeavesGap({
+      submittedBytes: this.streamSubmittedBytes,
+      leadingBoundaryBytes: BOUNDARY_SILENCE_BYTES,
+    });
+    // As desktop: the realtime attempt records the break at the stream step, whatever the replacement does.
+    this.diagnostics.failRealtime('error');
+    this.dropProviderSocket();
+    // The partial frame not yet sent leads the buffer for the replacement stream.
+    if (this.pending.length > 0) {
+      this.preReady.unshift(this.pending);
+      this.preReadyBytes += this.pending.length;
+      this.pending = new Uint8Array(0);
+    }
+    hilog.warn(
+      0x5052,
+      'PressayIme',
+      'provider stream lost: reconnecting (gap=%{public}s)',
+      String(this.knownAudioGap),
+    );
+    this.startReconnect();
+  }
+
+  private dropProviderSocket(): void {
+    const socket = this.providerSocket;
+    this.providerSocket = null;
+    this.providerReady = false;
+    this.active = false;
+    this.streamSubmittedBytes = 0;
+    socket?.close().catch(() => undefined);
+  }
+
+  /** The text channel failed or closed. Once ready it is replaced (a new server run, the finals replayed). */
+  private onChannelLost(socket: webSocket.WebSocket, result: 'error' | 'closed'): void {
+    if (this.terminated || this.pressaySocket !== socket) return;
+    if (!this.pressayReady) {
+      // A replacement channel that never became ready: this attempt failed, the next one follows.
+      if (this.reconnecting) {
+        this.reconnectAttemptFailed();
+        return;
+      }
+      return this.fail(CHANNEL_LOST_MESSAGE);
+    }
+    hilog.warn(0x5052, 'PressayIme', 'text channel %{public}s: reconnecting', result);
+    this.pressaySocket = null;
+    this.pressayReady = false;
+    // The stop (if any) goes out again on the replacement, after its replayed finals are echoed.
+    this.stopSent = false;
+    this.stopWaiting = false;
+    this.clearTimer('finalEcho');
+    socket.close().catch(() => undefined);
+    this.startReconnect();
+  }
+
+  /** A new server run starts from scratch: every final in order, and its draft revisions count from 1 again. */
+  private replayFinals(): void {
+    this.committedRaw = '';
+    this.draftRevision = 0;
+    this.formatted = '';
+    this.acceptedRawChars = 0;
+    for (const final of this.finals) {
+      const message: Record<string, unknown> = { type: 'transcript_final', text: final.text };
+      if (final.language) message.language = final.language;
+      this.pressaySocket?.send(JSON.stringify(message));
+    }
+  }
+
+  private startReconnect(): void {
+    if (this.terminated) return;
+    if (!this.reconnecting) {
+      this.reconnecting = true;
+      this.reconnectAttempt = 0;
+    }
+    this.armReconnectDeadline();
+    if (!this.reconnectInFlight) this.scheduleReconnect();
+  }
+
+  private reconnectBudgetMs(): number {
+    return reconnectBudgetRemainingMs({
+      stopped: this.stopped,
+      stoppedAt: this.stoppedAt,
+      now: Date.now(),
+    });
+  }
+
+  /** After the stop only a fixed budget is left, counted from the stop. */
+  private armReconnectDeadline(): void {
+    if (!this.stopped || !this.reconnecting || this.namedTimers.has('reconnectDeadline')) return;
+    this.schedule(
+      () => {
+        if (!this.terminated && this.reconnecting) this.giveUpReconnect();
+      },
+      Math.max(0, this.reconnectBudgetMs()),
+      'reconnectDeadline',
+    );
+  }
+
+  private scheduleReconnect(): void {
+    this.clearTimer('reconnect');
+    if (this.terminated || !this.reconnecting) return;
+    const remaining = this.reconnectBudgetMs();
+    if (remaining <= 0) return this.giveUpReconnect();
+    this.schedule(
+      () => void this.reconnect(),
+      Math.min(reconnectBackoffMs(this.reconnectAttempt), remaining),
+      'reconnect',
+    );
+  }
+
+  private stopReconnecting(): void {
+    this.reconnecting = false;
+    this.reconnectInFlight = false;
+    this.reconnectSerial += 1;
+    for (const name of ['reconnect', 'reconnectDeadline', 'reconnectAttempt'])
+      this.clearTimer(name);
+  }
+
+  /** Both connections are back. */
+  private maybeEndReconnect(): void {
+    if (!this.reconnecting || this.streamLost || !this.pressayReady) return;
+    hilog.info(
+      0x5052,
+      'PressayIme',
+      'reconnected after %{public}d attempt(s)',
+      this.reconnectAttempt,
+    );
+    this.stopReconnecting();
+  }
+
+  /** A replacement that is not ready yet is dropped; the next attempt opens a new one. */
+  private abandonPendingReplacements(): void {
+    if (this.streamLost && this.providerSocket && !this.active) this.dropProviderSocket();
+    if (!this.pressayReady && this.pressaySocket) {
+      const socket = this.pressaySocket;
+      this.pressaySocket = null;
+      socket.close().catch(() => undefined);
+    }
+  }
+
+  private reconnectAttemptFailed(): void {
+    this.clearTimer('reconnectAttempt');
+    this.abandonPendingReplacements();
+    this.reconnectInFlight = false;
+    this.scheduleReconnect();
+  }
+
+  /** One attempt: a fresh ticket (a new requestId), then whatever is missing — the stream, the channel or both. */
+  private async reconnect(): Promise<void> {
+    if (this.terminated || !this.reconnecting || this.reconnectInFlight) return;
+    const auth = this.auth;
+    if (!auth) return;
+    if (this.reconnectBudgetMs() <= 0) return this.giveUpReconnect();
+    this.reconnectInFlight = true;
+    this.reconnectAttempt += 1;
+    const serial = ++this.reconnectSerial;
+    const stale = (): boolean =>
+      this.terminated || !this.reconnecting || serial !== this.reconnectSerial;
+    hilog.info(
+      0x5052,
+      'PressayIme',
+      'reconnect attempt %{public}d (stream=%{public}s channel=%{public}s)',
+      this.reconnectAttempt,
+      String(this.streamLost),
+      String(!this.pressayReady),
+    );
+    this.schedule(
+      () => {
+        if (!stale()) this.reconnectAttemptFailed();
+      },
+      RECONNECT_ATTEMPT_TIMEOUT_MS,
+      'reconnectAttempt',
+    );
+    const outcome = await this.requestTicket(auth.accessToken, util.generateRandomUUID(false));
+    if (stale()) return;
+    if (outcome.kind !== 'ok') {
+      if (reconnectRetryable(grantOutcomeOf(outcome))) return this.reconnectAttemptFailed();
+      // Authentication, quota and other refusals end the realtime path here, like the first ticket.
+      if (outcome.kind === 'http')
+        this.failureCode = outcome.status === 401 ? 'open_app' : outcome.code;
+      if (this.failureCode === 'quota_exhausted') this.quotaBackup = true;
+      return this.fail(
+        outcome.kind === 'http' ? outcome.message : STREAM_LOST_MESSAGE,
+        'error',
+        this.failureCode === 'open_app' ? 'authentication_failed' : 'service_unavailable',
+      );
+    }
+    const latest = this.store.authSnapshot();
+    if (latest.ownerId !== auth.ownerId || latest.accessToken !== auth.accessToken)
+      return this.fail('账户已变化，请重试');
+    const ticket = outcome.ticket;
+    if (this.streamLost) {
+      const adapter = createProviderAdapter(ticket.grant.provider);
+      const host = hostOf(ticket.grant.websocketUrl);
+      if (
+        !adapter ||
+        !ticket.grant.websocketUrl.startsWith('wss://') ||
+        !adapter.isTrustedHost(host)
+      )
+        return this.reconnectAttemptFailed();
+      // A new stream is a new Ogg/Opus stream: it starts with its own headers.
+      if (this.encoder !== null) codec.free(this.encoder);
+      this.encoder = codec.open();
+      if (this.encoder === null)
+        return this.fail('音频编码不可用', 'error', 'audio_encoding_failed');
+      this.adapter = adapter;
+      this.openProviderSocket(ticket, adapter);
+    }
+    if (!this.pressayReady) {
+      this.runId = ticket.runId;
+      this.openPressaySocket(ticket);
+    }
+    // The attempt ends when both are ready (maybeEndReconnect), fails, or times out (reconnectAttemptFailed).
+  }
+
+  /** The budget ran out (after the stop) without both connections back. */
+  private giveUpReconnect(): void {
+    this.stopReconnecting();
+    this.abandonPendingReplacements();
+    if (this.terminated) return;
+    hilog.warn(0x5052, 'PressayIme', 'reconnect budget exhausted');
+    if (this.streamLost) return this.giveUpStream();
+    // Every final is here but no channel to refine them: the file, or the recognised text as it is.
+    if (this.canRecoverFile()) return this.fail(CHANNEL_LOST_MESSAGE);
+    this.deliverLocalTranscript();
+  }
+
+  /** No replacement stream in time (buffer full, or budget gone): the file takes over, else what was recognised. */
+  private giveUpStream(): void {
+    if (this.terminated) return;
+    if (this.canRecoverFile()) return this.fail(STREAM_LOST_MESSAGE);
+    this.truncate();
+  }
+
+  /**
+   * The stream is gone for good and there is no file to fall back on (Android `truncate`): the recording stops and
+   * the text channel refines the finals it already has.
+   */
+  private truncate(): void {
+    if (this.terminated) return;
+    if (this.sentFinalLength === 0 || this.mode === 'command')
+      return this.fail(STREAM_LOST_MESSAGE);
+    hilog.warn(0x5052, 'PressayIme', 'truncating: delivering what was recognised');
+    this.diagnostics.failRealtime('incomplete');
+    this.dropProviderSocket();
+    this.streamLost = false;
+    this.preReady = [];
+    this.preReadyBytes = 0;
+    this.pending = new Uint8Array(0);
+    this.finishRequested = true;
+    this.providerFinalized = true;
+    this.claimRealtimeWin();
+    const deliver = (): void => {
+      if (this.terminated) return;
+      if (this.pressayReady) {
+        this.stopReconnecting();
+        this.sendStop();
+      } else if (this.reconnectBudgetMs() > 0) this.startReconnect();
+      else this.deliverLocalTranscript();
+    };
+    if (this.stopped) deliver();
+    else void this.stop().then(deliver);
+  }
+
+  /** No text channel could be had: the stable finals are delivered as they are (`raw_recovery`). */
+  private deliverLocalTranscript(): void {
+    const text = this.finals.map((final) => final.text).join('');
+    if (!text.trim() || this.mode === 'command')
+      return this.fail(CHANNEL_LOST_MESSAGE, 'error', 'service_unavailable', false);
+    this.claimRealtimeWin();
+    this.sealRecording(this.stopped);
+    const language = [...this.finals].reverse().find((final) => final.language)?.language ?? null;
+    const done = this.callbacks.onDone;
+    const result: RunResult = {
+      text,
+      transcript: text,
+      quality: 'raw_recovery',
+      runId: this.runId,
+      wordCount: countWords(text),
+      detectedLanguage: language,
+      durationMs: Math.max(0, (this.stoppedAt || Date.now()) - this.startedAt),
+      recordingId: this.recordingId,
+    };
+    this.close();
+    this.callbacks.onPhase('idle');
+    done(result);
   }
 
   // MARK: Teardown
@@ -1164,6 +1552,8 @@ export class ImeVoiceSession {
   private dropRealtime(withdraw = false): void {
     if (this.realtimeDropped) return;
     this.realtimeDropped = true;
+    this.stopReconnecting();
+    this.streamLost = false;
     this.ticketHedge?.cancel();
     this.ticketHedge = null;
     for (const name of ['connect', 'terminal', 'fallback', 'finalEcho']) this.clearTimer(name);
@@ -1629,6 +2019,7 @@ export class ImeVoiceSession {
 
   private close(): void {
     this.terminated = true;
+    this.stopReconnecting();
     for (const timer of this.timers) clearTimeout(timer);
     this.timers = [];
     this.namedTimers.clear();

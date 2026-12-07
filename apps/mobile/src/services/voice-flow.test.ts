@@ -1511,7 +1511,85 @@ describe('移动端完整录音恢复', () => {
     expect(mocks.stopAudioCapture).toHaveBeenCalled();
     expect(mocks.createFileVoiceRun).not.toHaveBeenCalled();
   });
-  it.each(['unavailable', 'audio_encoding_failed'] as const)(
+  it('录音中供应商流断开且可文件恢复：先换票重连保住实时预览，停止后因已知缺口整段文件恢复', async () => {
+    const recording = recordingForRun();
+    mocks.createFileVoiceRun.mockResolvedValue({
+      runId: 'file-run',
+      channelPath: '/ws/speech/runs/file-run',
+      ticket: 'ticket',
+      providerGrant: null,
+    });
+    const run = makeRun(() => undefined, false, undefined, {
+      recording,
+      fileRecoveryEnabled: true,
+    });
+    await run.start();
+    const old = await readySocket();
+    mocks.audioListener?.({ base64: FRAME });
+    mocks.handlers[0]!.onFinal?.({ text: '断开前。' });
+    mocks.handlers[0]!.onError?.(new SpeechError('unavailable', 'offline', true));
+
+    // The run keeps listening and reconnects instead of withdrawing to the file right away.
+    expect(recording.recover).not.toHaveBeenCalled();
+    expect(mocks.stopAudioCapture).not.toHaveBeenCalled();
+    mocks.audioListener?.({ base64: FRAME });
+    await vi.waitFor(() => expect(mocks.connectSpeech).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(mocks.streams[1]?.sendAudio).toHaveBeenCalled());
+    mocks.handlers[1]!.onFinal?.({ text: '接上后。' });
+    expect(sentJson(old).at(-1)).toMatchObject({ type: 'transcript_final', text: '接上后。' });
+
+    await run.stop();
+    // The old stream lost audio it never finalized: the whole recording is transcribed instead.
+    expect(mocks.streams[1]!.finish).not.toHaveBeenCalled();
+    const file = await readySocket(1);
+    file.onmessage?.({
+      data: JSON.stringify({
+        type: 'refined',
+        refinedText: '完整文件原文',
+        wordCount: 3,
+        detectedLanguage: null,
+        quality: 'formatted',
+      }),
+    });
+
+    await expect(run.result).resolves.toMatchObject({
+      runId: 'file-run',
+      refinedText: '完整文件原文',
+    });
+    expect(recording.recover).toHaveBeenCalled();
+  });
+
+  it('首帧前供应商流断开且可文件恢复：重连后没有缺口，停止照常由实时收尾，不启动文件', async () => {
+    const recording = recordingForRun();
+    const run = makeRun(() => undefined, false, undefined, {
+      recording,
+      fileRecoveryEnabled: true,
+    });
+    await run.start();
+    const socket = await readySocket();
+    mocks.handlers[0]!.onError?.(new SpeechError('unavailable', 'offline', true));
+    mocks.audioListener?.({ base64: FRAME });
+    await vi.waitFor(() => expect(mocks.streams[1]?.sendAudio).toHaveBeenCalled());
+    mocks.handlers[1]!.onFinal?.({ text: '完整实时。' });
+
+    await run.stop();
+    await vi.waitFor(() => expect(mocks.streams[1]!.finish).toHaveBeenCalled());
+    await vi.waitFor(() => expect(sentJson(socket).at(-1)).toEqual({ type: 'stop' }));
+    socket.onmessage?.({
+      data: JSON.stringify({
+        type: 'refined',
+        refinedText: '完整实时。',
+        wordCount: 2,
+        detectedLanguage: null,
+        quality: 'formatted',
+      }),
+    });
+
+    await expect(run.result).resolves.toMatchObject({ refinedText: '完整实时。' });
+    expect(recording.recover).not.toHaveBeenCalled();
+  });
+
+  it.each(['audio_encoding_failed'] as const)(
     '%s 后继续保全，停止后整段恢复；旧通道迟到终态不能交付',
     async (code) => {
       const recording = recordingForRun();
@@ -1609,6 +1687,7 @@ describe('移动端完整录音恢复', () => {
     });
     await run.start();
     await readySocket();
+    mocks.audioListener?.({ base64: FRAME });
     mocks.handlers[0]!.onError?.(new SpeechError('unavailable', 'offline', true));
     await run.stop();
 
@@ -1623,6 +1702,7 @@ describe('移动端完整录音恢复', () => {
     });
     await run.start();
     await readySocket();
+    mocks.audioListener?.({ base64: FRAME });
     mocks.handlers[0]!.onError?.(new SpeechError('unavailable', 'offline', true));
     await run.stop();
     // Whole file recognition wins: The spoken text is the entire file, not a half-final version left by the real-time branch.

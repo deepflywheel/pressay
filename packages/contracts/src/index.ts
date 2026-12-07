@@ -586,6 +586,12 @@ export {
   speechRealtimeDeadlineMs,
   SPEECH_FALLBACK_MAX_REALTIME_WAIT_MS,
 } from './common/speech-fallback.js';
+export {
+  speechStopRoute,
+  speechStreamLossAction,
+  speechStreamLossLeavesGap,
+} from './common/speech-continuity.js';
+export type { SpeechStopRoute, SpeechStreamLossAction } from './common/speech-continuity.js';
 export { hedgeTicketRequest } from './common/ticket-hedge.js';
 export type {
   TicketAttemptVerdict,

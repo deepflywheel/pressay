@@ -62,9 +62,12 @@ object PressayFileRecoveryRoute {
     terminated: Boolean
   ): Boolean = allowFile && canRecoverFile && !winnerDecided && !microphoneBusy && !terminated
 
-  /** [fileRecoveryRequired]: set by [realtimeWithdrawsForFile] (or a quota backup). A ticket merely pending is not enough. */
-  fun atStop(fileRecoveryRequired: Boolean): AtStop =
-    if (fileRecoveryRequired) AtStop.RECOVER_FILE_NOW else AtStop.WAIT_FOR_REALTIME
+  /**
+   * [fileRecoveryRequired]: set by [realtimeWithdrawsForFile] (or a quota backup). A ticket merely pending is not enough.
+   * [knownAudioGap]: a dropped stream lost audio (contracts `speechStopRoute`); the file covers it when allowed.
+   */
+  fun atStop(fileRecoveryRequired: Boolean, knownAudioGap: Boolean = false, canRecoverFile: Boolean = false): AtStop =
+    if (fileRecoveryRequired || (knownAudioGap && canRecoverFile)) AtStop.RECOVER_FILE_NOW else AtStop.WAIT_FOR_REALTIME
 }
 
 /** Each run is exclusive; cross-vendor callbacks and file threads allow only one claim and one file attempt at a time. */

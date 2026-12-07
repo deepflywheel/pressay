@@ -173,8 +173,6 @@ Native behavior not yet ported from the Android Kotlin layer:
 
 - [ ] Segmented speech flow (`X-DF-Speech-Flow: segmented`). The ArkTS voice
       session runs the non-segmented flow only.
-- [ ] Reconnect after a dropped text channel (`PressaySpeechContinuity`,
-      `SPEECH_CONTINUITY` budgets).
 - [ ] Quota continuation after a run is rejected for quota.
 - [ ] Recording duration cues (gentle notice and final countdown,
       `PressayDurationPolicy`).

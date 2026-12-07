@@ -5,10 +5,15 @@ import {
   REALTIME_ASR_RESULT_SCHEMA,
   SPEECH_FALLBACK as CONTRACT_SPEECH_FALLBACK,
   SPEECH_FLOW_MAX_RUN_MS,
+  SPEECH_FLOW_RECONNECT_AFTER_STOP_BUDGET_MS,
+  SPEECH_FLOW_RECONNECT_BACKOFF_MS,
   SPEECH_FLOW_URGENT_COUNTDOWN_MS,
   SPEECH_FLOW_WARNING_AT_MS,
   SPEECH_TICKET as CONTRACT_SPEECH_TICKET,
   speechFallbackDelayMs as contractSpeechFallbackDelayMs,
+  speechStopRoute,
+  speechStreamLossAction,
+  speechStreamLossLeavesGap,
 } from '@pressay/contracts';
 import { describe, expect, it } from 'vitest';
 
@@ -22,11 +27,17 @@ import {
   grantFailureResult,
   hedgeTicketRequest,
   nextDurationTickMs,
+  reconnectBackoffMs,
+  reconnectBudgetRemainingMs,
+  reconnectRetryable,
   REALTIME_ASR_RESULTS,
   REALTIME_ASR_STEPS,
   SPEECH_FALLBACK,
   remainingSeconds,
   shortRecordingDiscarded,
+  stopRoute,
+  streamLossAction,
+  streamLossLeavesGap,
   SPEECH_TICKET,
   SPEECH_TIMING,
   speechFallbackDelayMs,
@@ -347,6 +358,62 @@ describe('offline and file recovery gates', () => {
       fileRecoveryAllowed({ ...base, localRecording: false, serverFileCapability: true }),
     ).toBe(false);
     expect(fileRecoveryAllowed({ ...base, confirmed: false, serverFileCapability: true })).toBe(
+      false,
+    );
+  });
+});
+
+describe('stream continuity mirrors contracts speech-continuity.ts', () => {
+  it('stream loss action, gap and stop route match the contract for every input', () => {
+    for (const stopped of [false, true])
+      for (const canRecoverFile of [false, true])
+        expect(streamLossAction({ stopped, canRecoverFile })).toBe(
+          speechStreamLossAction({ stopped, canRecoverFile }),
+        );
+    for (const submittedBytes of [0, 6_400, 6_401, 64_000])
+      expect(streamLossLeavesGap({ submittedBytes, leadingBoundaryBytes: 6_400 })).toBe(
+        speechStreamLossLeavesGap({ submittedBytes, leadingBoundaryBytes: 6_400 }),
+      );
+    for (const fileRecoveryRequired of [false, true])
+      for (const knownAudioGap of [false, true])
+        for (const canRecoverFile of [false, true])
+          expect(stopRoute({ fileRecoveryRequired, knownAudioGap, canRecoverFile })).toBe(
+            speechStopRoute({ fileRecoveryRequired, knownAudioGap, canRecoverFile }),
+          );
+  });
+
+  it('a stream lost while listening is reconnected even when the file could take over', () => {
+    expect(streamLossAction({ stopped: false, canRecoverFile: true })).toBe('reconnect');
+    expect(
+      stopRoute({ fileRecoveryRequired: false, knownAudioGap: true, canRecoverFile: true }),
+    ).toBe('recover_file');
+  });
+
+  it('backoff follows the generated sequence and repeats its last step', () => {
+    const steps = SPEECH_FLOW_RECONNECT_BACKOFF_MS.length;
+    for (let attempt = 0; attempt < steps + 2; attempt++)
+      expect(reconnectBackoffMs(attempt)).toBe(
+        SPEECH_FLOW_RECONNECT_BACKOFF_MS[Math.min(attempt, steps - 1)],
+      );
+  });
+
+  it('no budget limit while listening; after the stop the generated budget from the stop', () => {
+    expect(reconnectBudgetRemainingMs({ stopped: false, stoppedAt: 0, now: 1e9 })).toBe(
+      Number.POSITIVE_INFINITY,
+    );
+    expect(reconnectBudgetRemainingMs({ stopped: true, stoppedAt: 1_000, now: 3_000 })).toBe(
+      SPEECH_FLOW_RECONNECT_AFTER_STOP_BUDGET_MS - 2_000,
+    );
+  });
+
+  it('only transport failures and retry-later answers are retried', () => {
+    expect(reconnectRetryable({ kind: 'network' })).toBe(true);
+    expect(reconnectRetryable({ kind: 'timeout' })).toBe(true);
+    expect(reconnectRetryable({ kind: 'http', status: 429, code: 'rate_limited' })).toBe(true);
+    expect(reconnectRetryable({ kind: 'http', status: 503, code: '' })).toBe(true);
+    expect(reconnectRetryable({ kind: 'http', status: 401, code: '' })).toBe(false);
+    expect(reconnectRetryable({ kind: 'http', status: 402, code: 'quota_exhausted' })).toBe(false);
+    expect(reconnectRetryable({ kind: 'http', status: 426, code: 'client_unsupported' })).toBe(
       false,
     );
   });
