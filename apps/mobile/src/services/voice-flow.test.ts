@@ -820,9 +820,10 @@ describe('VoiceRun Provider-Direct', () => {
     }
   });
 
-  it('no_speech_detected 是静默空结果：refining 回 idle，不进入 failed', async () => {
+  it('no_speech_detected 是静默空结果：refining 回 idle，不进入 failed，录音按无声收尾', async () => {
     const snapshots: VoiceRunSnapshot[] = [];
-    const run = makeRun((snapshot) => snapshots.push(snapshot));
+    const recording = recordingForRun();
+    const run = makeRun((snapshot) => snapshots.push(snapshot), false, undefined, { recording });
     await run.start();
     const socket = await readySocket();
     mocks.audioListener?.({ base64: Buffer.alloc(640, 0).toString('base64') });
@@ -840,6 +841,8 @@ describe('VoiceRun Provider-Direct', () => {
     await expect(run.result).resolves.toMatchObject({ outcome: 'no-speech' });
     expect(snapshots.at(-1)).toMatchObject({ phase: 'idle', outcome: 'no-speech', error: null });
     expect(snapshots.some((snapshot) => snapshot.phase === 'failed')).toBe(false);
+    // The silent ending drops the recording (RecordingSession.finish(true)), so nothing reaches History.
+    await vi.waitFor(() => expect(recording.finish).toHaveBeenCalledWith(true));
   });
 
   it('已有转录后收到空白 refined 走协议失败，并保留本地 live recovery', async () => {

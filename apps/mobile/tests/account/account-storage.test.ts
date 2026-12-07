@@ -266,6 +266,7 @@ describe('移动端账户存储与历史', () => {
     for (const entry of [
       'fun append(id: String, bytes: ByteArray, count: Int)',
       'fun discardTransient(id: String)',
+      'fun removeLater(id: String)',
       'fun invalidate()',
     ]) {
       expect(body(store, entry)).not.toMatch(/accounts\.await|PressayAccountDatabase\.|\.get\(\)/u);
@@ -278,7 +279,14 @@ describe('移动端账户存储与历史', () => {
     // The voice client for the keyboard only uses the entrance of the unequal account library.
     expect(voice).not.toMatch(/recordings\.(?:seal|update|manifest|list|audio|remove)\(/u);
     expect(voice.match(/recordings\.finish\(/gu)).toHaveLength(6);
-    expect(voice.match(/recordings\.updateLater\(/gu)).toHaveLength(2);
+    expect(voice.match(/recordings\.updateLater\(/gu)).toHaveLength(1);
+    // A run confirmed silent leaves no history: its recording is removed through the queued entrance.
+    expect(body(voice, 'private fun discardSilentRecording()')).toContain(
+      'recordings.removeLater(id)',
+    );
+    expect(body(store, 'fun removeLater(id: String)')).toContain(
+      'accounts.run { runCatching { removeStored(owner, id) }',
+    );
     expect(voice).toContain(
       'localRecording = recordings.begin(runId, config.optString("mode", "dictation"), runAuthSnapshot, allowTransient = true)',
     );

@@ -1901,10 +1901,8 @@ class PressayVoiceClient(
     main.removeCallbacks(warningTick)
     stopRecording()
     if (localRecording) {
-      runCatching {
-        recordings.finish(runId)
-        recordings.updateLater(runId, JSONObject().put("noSpeech", true))
-      }
+      runCatching { recordings.finish(runId) }
+      discardSilentRecording()
     }
     transitionCancelledToIdle()
     // After the mic was cut off, no word was recognized: this is the final state of "mic occupied", not that the user didn't speak.
@@ -2185,6 +2183,21 @@ class PressayVoiceClient(
           SystemClock.uptimeMillis()
         ).coerceAtLeast(0)
     )
+  }
+
+  /**
+   * A run confirmed silent returns to standby without leaving history (delivery contract, same as iOS), so its
+   * local recording is dropped instead of being listed as "Audio is silent.". A file task already granted is
+   * abandoned first; when that report is lost, [PressayRecordingStore.removeLater] keeps only the content-free
+   * cleanup intent.
+   */
+  private fun discardSilentRecording() {
+    val id = runId
+    val auth = runAuthSnapshot
+    thread(name = "pressay-silent-discard", isDaemon = true) {
+      runCatching { fileRecovery.abandon(id, auth) }
+      if (auth.ownerId != null && auth == store.authSnapshot()) recordings.removeLater(id)
+    }
   }
 
   private fun cancelFileAttempt(report: Boolean) {
