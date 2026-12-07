@@ -1,0 +1,128 @@
+# Mobile platforms
+
+`apps/mobile` ships one product on three platforms: iOS and Android through
+React Native (RN), and HarmonyOS through React Native for OpenHarmony (RNOH).
+This document defines which code is shared, which code each platform owns,
+and how contract values reach code that cannot import `@pressay/contracts`.
+
+## Code layers
+
+| Layer                          | Location                                                                                                    | Runs on                                                |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Shared TypeScript packages     | `packages/*` (`@pressay/contracts`, `@pressay/local-storage`, ...)                                          | All three, through Metro                               |
+| Shared RN app                  | `apps/mobile/src`, `index.js`                                                                               | iOS, Android, HarmonyOS                                |
+| Shared RN keyboard UI          | `apps/mobile/index.keyboard.js`, `src/keyboard/KeyboardApp.tsx`                                             | Android IME and HarmonyOS IME (`RNApp`)                |
+| Shared C/C++                   | `apps/mobile/audio/codec` (Opus), `apps/mobile/ime/cpp` (librime session core)                              | Android (JNI), iOS (bridging header), HarmonyOS (NAPI) |
+| iOS native                     | `apps/mobile/ios` (Swift: host modules, Keyboard Extension)                                                 | iOS                                                    |
+| Android native                 | `apps/mobile/android` (Kotlin: host modules, `PressayKeyboardService`, `PressayVoiceClient`)                | Android                                                |
+| HarmonyOS native               | `apps/mobile/harmony/entry/src/main/ets` (ArkTS: IME controller, voice session, recorder, storage, modules) | HarmonyOS                                              |
+| HarmonyOS JS substitutes       | `apps/mobile/harmony/js-stubs`, `harmony/js-polyfills`, `metro.harmony.config.js`                           | HarmonyOS bundle only                                  |
+| Generated native contract copy | `*.generated.{swift,kt,h}` and `harmony/entry/src/main/ets/generated/*.generated.ts`                        | The matching native layer                              |
+
+The three native layers are independent ports of the same behavior. The
+HarmonyOS ArkTS layer is a port of the Android Kotlin layer, not a wrapper
+around it, so every Android fix to a native behavior needs a matching ArkTS
+change (see [HarmonyOS parity](#harmonyos-parity)).
+
+## Where new code goes
+
+Decide in this order and stop at the first rule that applies:
+
+1. **A wire or product fact** (endpoint, message type, error code, run phase,
+   budget, duration limit, design color): define it once in
+   `packages/contracts` or the design tokens. Native layers receive it through
+   `apps/mobile/scripts/generate-native-sources.mjs`; never hand-copy the
+   value into Swift, Kotlin or ArkTS.
+2. **Logic that has no system dependency** (parsing, policies, state
+   machines, formatting): put it in `packages/` or `apps/mobile/src` so all
+   three platforms run the same code. If the keyboard needs it, prefer the RN
+   keyboard UI or the shared C/C++ core over three native ports.
+3. **UI**: `apps/mobile/src` (host app) or `src/keyboard` (Android and
+   HarmonyOS keyboards). The iOS Keyboard Extension stays native Swift.
+4. **System access** (audio session, IME lifecycle, permissions, files,
+   background work): the native layer of each platform, behind the typed
+   bridge in `src/native/mobile-runtime.ts`. Add it to every platform the
+   feature ships on in the same change, or record the gap in the parity list
+   below.
+5. **A platform difference in shared RN code**: branch on the helpers in
+   `src/native/platform.ts` (`IS_HARMONY`, `KEYBOARD_PLATFORM`). Do not treat
+   `Platform.OS === 'android'` as covering HarmonyOS; RNOH reports
+   `'harmony'`.
+6. **A third-party RN library without a HarmonyOS implementation**: map it in
+   `metro.harmony.config.js` to a stub under `harmony/js-stubs` and list the
+   behavior change under [JS substitutes](#harmonyos-js-substitutes).
+
+## Contract values in native code
+
+`pnpm --filter @pressay/mobile generate:native-sources` writes these copies from the
+contract package generators (`packages/contracts/scripts/generate-run-phase.mjs`
+and `generate-error-action.mjs`):
+
+| Contract fact                                  | iOS (Swift)                           | Android (Kotlin)                   | HarmonyOS (ArkTS)                            | C                                          |
+| ---------------------------------------------- | ------------------------------------- | ---------------------------------- | -------------------------------------------- | ------------------------------------------ |
+| Run phases and transitions                     | `PressayRunPhase.generated.swift`     | `PressayRunPhase.generated.kt`     | `generated/PressayRunPhase.generated.ts`     |                                            |
+| Speech ticket, fallback and continuity budgets | same file                             | same file                          | same file                                    |                                            |
+| Recording duration limits                      | same file                             | same file                          | same file (`SPEECH_TIMING`)                  | `audio/codec/recording-limits.generated.h` |
+| Error code → client action                     | `PressayClientAction.generated.swift` | `PressayClientAction.generated.kt` | `generated/PressayClientAction.generated.ts` |                                            |
+| Design colors                                  | `PressayDesignColors.generated.swift` | `PressayDesignColors.generated.kt` | not needed: the keyboard UI is RN            |                                            |
+
+Verification:
+
+- `apps/mobile/tests/generated/run-phase-native.test.ts` and
+  `apps/mobile/tests/contracts/harmony-projection.test.ts` fail when a
+  committed copy differs from the generator.
+- `harmony-projection.test.ts` also fails when hand-written ArkTS redeclares a
+  generated name or hard-codes a recording duration limit, and checks that
+  every wire path, WS message type and error code in the ArkTS layer is
+  defined by the contract documents.
+- `contracts.conformance.json` registers `apps/mobile/harmony` as a client
+  projection; `tests/server/contract-registry.test.ts` requires the entry.
+
+## HarmonyOS JS substitutes
+
+The HarmonyOS bundle runs the shared RN code with these replacements. Each one
+changes behavior, so screens that depend on them must be checked on HarmonyOS.
+
+| Module                             | Replacement                              | Behavior on HarmonyOS                                                                                       |
+| ---------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `react-native-purchases`           | `js-stubs/react-native-purchases.js`     | Every purchase call fails as unavailable. There is no in-app purchase channel.                              |
+| `react-native-quick-crypto`        | `js-stubs/react-native-quick-crypto.js`  | Throws on load. Dictation context is sealed by the native `ContextSeal.ts` instead.                         |
+| `@lodev09/react-native-true-sheet` | `js-stubs/react-native-true-sheet/`      | HeroUI bottom sheets render in an RN `Modal`. Native sheet presentation and drag physics are not available. |
+| `react-native-worklets`            | alias to `react-native-worklets-harmony` | Same API, RNOH native port (0.11 runtime).                                                                  |
+| `Intl` (global)                    | `js-polyfills/intl.js`                   | Only `DateTimeFormat`, `NumberFormat` and `getCanonicalLocales`. `Segmenter` and `ListFormat` are absent.   |
+
+## HarmonyOS parity
+
+Known places where HarmonyOS behaves differently from Android. Remove an item
+when it is fixed; add one whenever a change ships on Android without its
+ArkTS port.
+
+Native behavior not yet ported from the Android Kotlin layer:
+
+- [ ] Segmented speech flow (`X-DF-Speech-Flow: segmented`). The ArkTS voice
+      session runs the non-segmented flow only.
+- [ ] Reconnect after a dropped text channel (`PressaySpeechContinuity`,
+      `SPEECH_CONTINUITY` budgets).
+- [ ] Quota continuation after a run is rejected for quota.
+- [ ] Recording duration cues (gentle notice and final countdown,
+      `PressayDurationPolicy`).
+- [ ] Error handling through the client action table. The ArkTS layer branches
+      on error code literals; Android uses `PressayClientAction.forCode`. The
+      generated `clientActionForCode` is available.
+- [ ] Recorded wire samples. Android and iOS serialize requests through
+      `PressayWirePayloads` and golden fixtures in
+      `packages/contracts/fixtures/recorded-samples`; ArkTS builds payloads
+      inline, so only the path, message type and error code sets are
+      reconciled.
+
+Places where HarmonyOS reuses the Android shape instead of its own:
+
+- [ ] The IME keyboard model reports `platform: 'android'`
+      (`ImeController.buildModel`), so the RN keyboard UI renders Android
+      layouts and behavior on HarmonyOS.
+- [ ] Onboarding and the permission guide follow the Android input method
+      flow and animations (`OnboardingScreen`, `PermissionPages`,
+      `ui/permission-guide`).
+
+Library substitutes with reduced behavior are listed in
+[HarmonyOS JS substitutes](#harmonyos-js-substitutes).

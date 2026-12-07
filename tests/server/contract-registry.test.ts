@@ -80,6 +80,11 @@ function discoveredProjectionLocations(): Array<{ kind: string; location: string
       discovered.push({ kind: 'recorded-sample', location: relative(REPO_ROOT, location) });
     }
   }
+  // The HarmonyOS ArkTS layer is a separate client implementation of the wire (IME, voice session, native modules);
+  // the RN code it bundles is `apps/mobile/src`, already covered by the mobile client entry.
+  const harmony = join(apps, 'mobile', 'harmony');
+  if (existsSync(harmony))
+    discovered.push({ kind: 'client', location: relative(REPO_ROOT, harmony) });
   return discovered.sort((left, right) =>
     `${left.kind}:${left.location}`.localeCompare(`${right.kind}:${right.location}`),
   );

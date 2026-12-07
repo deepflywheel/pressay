@@ -7,12 +7,21 @@ release tooling.
 | Workspace                                  | Responsibility                                                                                                        |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
 | [Desktop](../apps/desktop)                 | Electron app with native macOS and Windows helpers for shortcuts, interaction with the active app, and text delivery. |
-| [Mobile](../apps/mobile)                   | React Native host app, iOS Keyboard Extension, and Android IME.                                                       |
+| [Mobile](../apps/mobile)                   | React Native host app, iOS Keyboard Extension, Android IME, and the HarmonyOS (RNOH) app and IME.                     |
 | [Server](../apps/server)                   | Fastify API for accounts, speech sessions, billing, and service integrations.                                         |
 | [Web](../apps/web)                         | Astro website, account entry points, and downloads.                                                                   |
 | [Admin](../apps/admin)                     | Operator console backed by the server API.                                                                            |
 | [Runtime contracts](../packages/contracts) | API schemas, endpoint definitions, and protocol fixtures shared by clients and server.                                |
 | [Local storage](../packages/local-storage) | Shared client-side file schemas and account SQLite migrations.                                                        |
+
+## Mobile platforms
+
+The mobile app shares its React Native code, keyboard UI, C/C++ cores, and
+`packages/` across iOS, Android, and HarmonyOS. Each platform keeps its own
+native layer: Swift, Kotlin, or ArkTS. Contract values reach those layers
+only through generated copies. See [Mobile platforms](mobile-platforms.md)
+for the layer map, the rules for placing new code, and the HarmonyOS parity
+list.
 
 ## Voice and data flow
 

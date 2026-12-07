@@ -24,6 +24,7 @@ import { PressayStore } from './PressayStore';
 import { sealContext as sealContextEnvelope } from './ContextSeal';
 import { appRecorders } from './PressayRecordingStoreModule';
 import { CLIENT_KIND, CLIENT_VERSION, ClientPolicy } from './ClientPolicy';
+import { SPEECH_TIMING } from '../generated/PressayRunPhase.generated';
 import commonEventManager from '@ohos.commonEventManager';
 import { KEYBOARD_RUN_INSERTED_EVENT } from './KeyboardEvents';
 
@@ -33,7 +34,7 @@ const SAMPLE_RATE = 16_000;
  * Native hard limit: the JS timer only drives the UX; native independently guarantees capture stops at the
  * maximum recording duration (same value as Android PressayNativeHardStopPolicy).
  */
-const CAPTURE_HARD_STOP_MS = 10 * 60 * 1000;
+const CAPTURE_HARD_STOP_MS = SPEECH_TIMING.maxRunMs;
 /** When EntryAbility receives a login redirect, it forwards it to this module via emitter. */
 export const BROWSER_CALLBACK_EVENT = 'pressay.browserSignInCallback';
 export const BROWSER_CALLBACK_EVENT_ID = 0x5052_4553;

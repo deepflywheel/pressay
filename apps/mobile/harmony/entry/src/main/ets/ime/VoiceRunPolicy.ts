@@ -2,9 +2,10 @@
  * Pure run policy for the HarmonyOS IME voice session: shared speech budgets, the hedged ticket request, and the
  * realtime / file ASR diagnostics that ride on run-terminal product events.
  *
- * The HarmonyOS project (ohpm / hvigor) cannot import the `@pressay/contracts` workspace package, so the values and
- * algorithms below are local mirrors. Sources of truth:
- * - SPEECH_TICKET / SPEECH_FALLBACK: packages/contracts/scripts/generate-run-phase.mjs
+ * The HarmonyOS project (ohpm / hvigor) cannot import the `@pressay/contracts` workspace package. Plain values come
+ * from the generated copy in `../generated/` (apps/mobile/scripts/generate-native-sources.mjs); the algorithms below
+ * are local mirrors. Sources of truth:
+ * - SPEECH_TICKET / SPEECH_FALLBACK: packages/contracts/scripts/generate-run-phase.mjs (re-exported, generated)
  * - speechFallbackDelayMs: packages/contracts/src/common/speech-fallback.ts
  * - hedgeTicketRequest: packages/contracts/src/common/ticket-hedge.ts
  * - diagnostics enums: packages/contracts/src/http/v1/events.contract.ts (CLIENT_ASR_DIAGNOSTIC_FIELDS)
@@ -14,15 +15,10 @@
  * No `@ohos` imports here: this file is also loaded by the mobile vitest suite.
  */
 
-/** Realtime ticket budget: one total timeout from the first send, the hedged resend delay, and the attempt cap. */
-export const SPEECH_TICKET = { timeoutMs: 10_000, hedgeDelayMs: 2_500, maxAttempts: 3 } as const;
+import { SPEECH_FALLBACK, SPEECH_TICKET } from '../generated/PressayRunPhase.generated';
 
-/** File fallback budget (only the members the IME uses). */
-export const SPEECH_FALLBACK = {
-  baseDelayMs: 6_000,
-  durationStepMs: 30_000,
-  delayStepMs: 500,
-} as const;
+/** Realtime ticket budget and file fallback budget, generated from the contracts. */
+export { SPEECH_FALLBACK, SPEECH_TICKET };
 
 /** How long after stop a connected realtime run waits before the file transcription starts racing it. */
 export function speechFallbackDelayMs(durationMs: number): number {
@@ -372,8 +368,7 @@ export function grantFailureResult(outcome: GrantOutcome): RealtimeAsrResult | n
         outcome.status === 403 ||
         outcome.status === 429 ||
         outcome.code === 'quota_exhausted' ||
-        outcome.code === 'client_unsupported' ||
-        outcome.code === 'update_required'
+        outcome.code === 'client_unsupported'
         ? 'rejected'
         : 'error';
     default:

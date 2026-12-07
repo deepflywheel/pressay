@@ -7,6 +7,8 @@ import { nativeErrorAction } from '../../../packages/contracts/scripts/generate-
 export async function generateNativeSources({ check = false, scope = 'all' } = {}) {
   const android = 'android/app/src/main';
   const kotlin = `${android}/java/com/deepflywheel/pressay`;
+  // HarmonyOS ArkTS layer (IME, recorder, native modules); see docs/mobile-platforms.md.
+  const arkts = 'harmony/entry/src/main/ets/generated';
   const targets = [];
 
   if (scope !== 'non-colors') {
@@ -27,6 +29,8 @@ export async function generateNativeSources({ check = false, scope = 'all' } = {
       ['audio/codec/recording-limits.generated.h', nativeRunPhase.c],
       ['ios/Shared/PressayClientAction.generated.swift', nativeErrorAction.swift],
       [`${kotlin}/PressayClientAction.generated.kt`, nativeErrorAction.kotlin],
+      [`${arkts}/PressayRunPhase.generated.ts`, nativeRunPhase.arkts],
+      [`${arkts}/PressayClientAction.generated.ts`, nativeErrorAction.arkts],
     );
   }
 
