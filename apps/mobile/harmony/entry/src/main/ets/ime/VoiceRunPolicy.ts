@@ -14,8 +14,11 @@
  *
  * No `@ohos` imports here: this file is also loaded by the mobile vitest suite.
  */
-
-import { SPEECH_FALLBACK, SPEECH_TICKET } from '../generated/PressayRunPhase.generated';
+import {
+  SPEECH_FALLBACK,
+  SPEECH_TICKET,
+  SPEECH_TIMING,
+} from '../generated/PressayRunPhase.generated';
 
 /** Realtime ticket budget and file fallback budget, generated from the contracts. */
 export { SPEECH_FALLBACK, SPEECH_TICKET };
@@ -27,6 +30,83 @@ export function speechFallbackDelayMs(durationMs: number): number {
     Math.ceil(Math.max(0, durationMs) / SPEECH_FALLBACK.durationStepMs) *
       SPEECH_FALLBACK.delayStepMs
   );
+}
+
+// MARK: Recording duration (docs: product/foundations/recording.md "时长契约")
+
+/**
+ * Recording duration limits, generated from generate-run-phase.mjs `MAX_RUN_MS` (never written by hand here): a
+ * gentle notice from `warningAtMs`, a per-second countdown for the last `urgentCountdownMs`, and a normal stop at
+ * `maxRunMs`.
+ */
+export { SPEECH_TIMING };
+
+/** What the capsule shows about the remaining time (Android `PressayDurationCue`). */
+export type DurationCue = 'none' | 'gentle' | 'urgent' | 'stop';
+
+/** Android `PressayDurationPolicy.cueAt`: only a run still listening shows a cue. */
+export function durationCueAt(listening: boolean, elapsedMs: number): DurationCue {
+  if (!listening) return 'none';
+  const remainingMs = SPEECH_TIMING.maxRunMs - elapsedMs;
+  if (remainingMs <= 0) return 'stop';
+  if (remainingMs <= SPEECH_TIMING.urgentCountdownMs) return 'urgent';
+  if (elapsedMs >= SPEECH_TIMING.warningAtMs) return 'gentle';
+  return 'none';
+}
+
+/**
+ * Delay until the next duration tick (Android `warningTick`): the first tick lands on the warning threshold, a
+ * gentle cue waits for the countdown, and the countdown ticks every second.
+ */
+export function nextDurationTickMs(elapsedMs: number): number {
+  if (elapsedMs < SPEECH_TIMING.warningAtMs) return SPEECH_TIMING.warningAtMs - elapsedMs;
+  const remainingMs = SPEECH_TIMING.maxRunMs - elapsedMs;
+  if (remainingMs > SPEECH_TIMING.urgentCountdownMs)
+    return Math.max(1_000, remainingMs - SPEECH_TIMING.urgentCountdownMs);
+  return 1_000;
+}
+
+/** Whole seconds left, rounded up, for the countdown copy. */
+export function remainingSeconds(remainingMs: number): number {
+  return Math.max(0, Math.ceil(remainingMs / 1_000));
+}
+
+// MARK: Connection failure and file recovery
+
+/** @ohos.net.http BusinessError codes (2300000 + curl code) that mean the device has no usable network. */
+export const OFFLINE_TRANSPORT_CODES: readonly number[] = [
+  2300005, // CURLE_COULDNT_RESOLVE_PROXY
+  2300006, // CURLE_COULDNT_RESOLVE_HOST
+];
+
+/**
+ * Android `PressayConnectionFailurePolicy`, from the ticket's transport error: a name that does not resolve means
+ * the device is offline, a network failure that never goes to the file path (the upload could not go out either).
+ * Anything else (refused, reset, timed out) is the service's.
+ */
+export function transportFailureKind(code: number | undefined): 'network' | 'service' {
+  return code !== undefined && OFFLINE_TRANSPORT_CODES.includes(code) ? 'network' : 'service';
+}
+
+/** Shortest failed recording worth keeping for a retry from History. */
+export const MIN_KEPT_RECORDING_MS = 1_000;
+
+/** A failed run's recording shorter than MIN_KEPT_RECORDING_MS holds no dictation: it is removed, not kept. */
+export function shortRecordingDiscarded(sampleCount: number, sampleRate: number): boolean {
+  return sampleCount * 1_000 < MIN_KEPT_RECORDING_MS * sampleRate;
+}
+
+/**
+ * Android `canRecoverFile` (`localRecording && fileRecoveryEnabled && confirmed`): the run may continue from the
+ * local recording only when the server said so for this account (`/me` `speechFileCapabilities.enabled`). An
+ * unknown capability (the server could not be reached) counts as disabled, so an unreachable server fails at once.
+ */
+export function fileRecoveryAllowed(input: {
+  confirmed: boolean;
+  localRecording: boolean;
+  serverFileCapability: boolean | null;
+}): boolean {
+  return input.confirmed && input.localRecording && input.serverFileCapability === true;
 }
 
 // MARK: Hedged ticket request

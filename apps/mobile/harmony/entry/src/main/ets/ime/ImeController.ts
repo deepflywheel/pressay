@@ -43,7 +43,10 @@ import {
 import { sendClientEvent } from './ImeRunEvents';
 import { deliveryEvent, runTerminalBody } from './RunEvents';
 import type { RunFailureReason, RunTerminalName } from './RunEvents';
+import { remainingSeconds } from './VoiceRunPolicy';
 import type { ClientAsrDiagnostics } from './VoiceRunPolicy';
+import { initialShift } from './FieldPolicy';
+import abilityAccessCtrl from '@ohos.abilityAccessCtrl';
 import {
   QuotaNotice,
   QuotaSnapshot,
@@ -108,7 +111,27 @@ const KNOWN_TYPING_IDS = new Set<string>([
   'ime:tr-TR:qwerty',
   'ime:uk-UA:jcuken',
 ]);
+/** Fields that start lowercase (`initialShift`): addresses, numbers, codes, user names and secrets. */
+const LOWERCASE_PATTERNS: ReadonlySet<number> = new Set<number>([
+  inputMethodEngine.PATTERN_NUMBER,
+  inputMethodEngine.PATTERN_PHONE,
+  inputMethodEngine.PATTERN_DATETIME,
+  inputMethodEngine.PATTERN_EMAIL,
+  inputMethodEngine.PATTERN_URI,
+  inputMethodEngine.PATTERN_PASSWORD,
+  inputMethodEngine.PATTERN_PASSWORD_NUMBER,
+  inputMethodEngine.PATTERN_PASSWORD_SCREEN_LOCK,
+  inputMethodEngine.PATTERN_USER_NAME,
+  inputMethodEngine.PATTERN_NEW_PASSWORD,
+  inputMethodEngine.PATTERN_NUMBER_DECIMAL,
+  inputMethodEngine.PATTERN_ONE_TIME_CODE,
+]);
 const NOTICE_VISIBLE_MS = 5000;
+/**
+ * How long a run keeps recording after the keyboard hides (see `detachOrCancelRun`): well inside the 9 s after
+ * which HarmonyOS kills a hidden input method that is still capturing.
+ */
+const DETACHED_CAPTURE_GRACE_MS = 5000;
 const SUCCESS_VISIBLE_MS = 1200;
 /** Level publish throttle, same value as Android (surface-runtime.md). */
 const LEVEL_THROTTLE_MS = 50;
@@ -216,6 +239,39 @@ const TEXT: Record<string, Record<string, string>> = {
   },
   updateAction: { 'en-US': 'Update', 'zh-CN': '前往更新', 'zh-TW': '前往更新' },
   remindLater: { 'en-US': 'Remind me later', 'zh-CN': '稍后提醒', 'zh-TW': '稍後提醒' },
+  // Run preconditions with a way out (Android error_* plus action_open_app / hint_manual_open_app).
+  microphonePermission: {
+    'en-US': 'Microphone permission required',
+    'zh-CN': '请先允许麦克风权限',
+    'zh-TW': '請先允許麥克風權限',
+  },
+  sessionExpired: {
+    'en-US': 'Session expired',
+    'zh-CN': '登录状态已失效',
+    'zh-TW': '登入狀態已失效',
+  },
+  consentRequired: {
+    'en-US': 'Allow data sending in Pressay first',
+    'zh-CN': '请先在 Pressay 里完成数据发送同意',
+    'zh-TW': '請先在 Pressay 裡完成資料傳送同意',
+  },
+  openApp: { 'en-US': 'Open Pressay', 'zh-CN': '打开 Pressay', 'zh-TW': '開啟 Pressay' },
+  openAppManually: {
+    'en-US': 'Open Pressay from your Home Screen',
+    'zh-CN': '请从主屏幕打开 Pressay',
+    'zh-TW': '請從主畫面開啟 Pressay',
+  },
+  // Recording time limit (Android status_one_minute_remaining / status_auto_ending); `{seconds}` is filled in.
+  durationGentle: {
+    'en-US': 'Ending automatically in under a minute',
+    'zh-CN': '将在一分钟内自动结束',
+    'zh-TW': '將在一分鐘內自動結束',
+  },
+  durationUrgent: {
+    'en-US': 'Ending automatically in {seconds}s',
+    'zh-CN': '将在 {seconds} 秒后自动结束',
+    'zh-TW': '將在 {seconds} 秒後自動結束',
+  },
 };
 
 /** Website language prefix (JS `localizedWebUrl`): the pricing page sells Pro on HarmonyOS. */
@@ -383,6 +439,8 @@ export class ImeController implements KeyboardActions {
   private selectionEnd = -1;
   private succeededShowing = false;
   private succeededTimer: number | null = null;
+  /** Time-limit line shown instead of the listening copy near the end of a recording; null otherwise. */
+  private durationWarning: string | null = null;
   private lastLevelAt = 0;
 
   // Notices
@@ -430,6 +488,7 @@ export class ImeController implements KeyboardActions {
     this.delegate.on('selectionChange', this.handleSelectionChange);
     this.ability.on('keyboardShow', () => {
       this.keyboardVisible = true;
+      this.reattachRun();
       void this.panel?.show();
       this.refreshCoach();
       this.reflectVersionPolicy();
@@ -466,6 +525,7 @@ export class ImeController implements KeyboardActions {
 
   destroy(): void {
     this.destroyed = true;
+    this.clearDetachedStop();
     this.stopCoachPolling();
     this.endObservation();
     if (this.environmentCallbackId !== null) {
@@ -512,6 +572,14 @@ export class ImeController implements KeyboardActions {
       this.enterKeyType = attribute.enterKeyType;
       this.inputPattern = attribute.inputPattern;
       this.hostBundle = attribute.bundleName ? attribute.bundleName : null;
+      hilog.info(
+        0x5052,
+        'PressayIme',
+        'input start: pattern=%{public}d enterKey=%{public}d host=%{public}s',
+        attribute.inputPattern,
+        attribute.enterKeyType,
+        this.hostBundle ?? '',
+      );
     } catch {
       this.enterKeyType = inputMethodEngine.ENTER_KEY_TYPE_UNSPECIFIED;
       this.inputPattern = inputMethodEngine.PATTERN_TEXT;
@@ -530,6 +598,8 @@ export class ImeController implements KeyboardActions {
       // Nothing goes out beside a secure field, not even telemetry (Android `completeVoice`).
       if (this.run) this.run.eventTaken = true;
       this.detachRewrite(true);
+    } else {
+      this.reattachRun();
     }
     // Re-read the main app's files on every appearance; the new generation is sent to the surface together with
     // the initial capitalization, and the surface drops stale composition based on the generation.
@@ -553,12 +623,26 @@ export class ImeController implements KeyboardActions {
   };
 
   /**
-   * Keyboard gone or the field left mid-run (Android `onFinishInputView`): an unconfirmed press is dropped, but a
-   * confirmed dictation or translation is not thrown away. Listening stops now, the run finishes on its own, and
-   * the result lands in History and on the clipboard instead of a field that is no longer there (`landInHistory`).
-   * Command runs still end here: their write-back needs the selection they came from.
+   * Keyboard gone or the field left mid-run (Android `onFinishInputView`), e.g. the screen locked: an unconfirmed
+   * press is dropped, but a confirmed dictation or translation keeps recording, detached from the keyboard. When
+   * the keyboard comes back the run reattaches and its result goes into the field then in front (`reattachRun`);
+   * a run that ends while still detached lands in History and on the clipboard instead (`landInHistory`). Command
+   * runs still end here: their write-back needs the selection they came from.
+   *
+   * Unlike Android, the recording cannot outlive the keyboard for long: HarmonyOS suspends the input method
+   * process once its panel is hidden and kills it if it is still capturing (`ILLEGAL_AUDIO_CAPTURER_BY_SUSPEND`,
+   * observed 9 s after the hide on HarmonyOS 6.1), and a continuous AUDIO_RECORDING task is only available to a
+   * UIAbility, never to an InputMethodExtensionAbility. So a detached run keeps listening for
+   * DETACHED_CAPTURE_GRACE_MS (a quick lock / unlock or a glance at another app carries on seamlessly) and then
+   * stops normally, so it refines and lands instead of dying with the process.
    */
   private detachedSession: ImeVoiceSession | null = null;
+  private detachedStopTimer: number | null = null;
+
+  private clearDetachedStop(): void {
+    if (this.detachedStopTimer !== null) clearTimeout(this.detachedStopTimer);
+    this.detachedStopTimer = null;
+  }
 
   private detachOrCancelRun(): void {
     const session = this.session;
@@ -570,12 +654,32 @@ export class ImeController implements KeyboardActions {
       run?.session === session &&
       run.mode !== 'command'
     ) {
+      if (this.detachedSession !== session) {
+        hilog.info(0x5052, 'PressayIme', 'run detached: keyboard hidden, recording continues');
+        this.clearDetachedStop();
+        this.detachedStopTimer = setTimeout(() => {
+          this.detachedStopTimer = null;
+          if (this.detachedSession !== session || !session.running) return;
+          hilog.info(0x5052, 'PressayIme', 'run detached too long: stopping before suspension');
+          void session.stop();
+        }, DETACHED_CAPTURE_GRACE_MS);
+      }
       this.detachedSession = session;
-      void session.stop();
       return;
     }
     session.cancel();
     this.reportCancelled(session);
+  }
+
+  /** The keyboard is back over a field (Android `onStartInputView`): a detached run delivers here again. */
+  private reattachRun(): void {
+    const session = this.detachedSession;
+    if (!session || this.secureInput) return;
+    if (this.session === session && session.running) {
+      hilog.info(0x5052, 'PressayIme', 'run reattached');
+      this.clearDetachedStop();
+      this.detachedSession = null;
+    }
   }
 
   // MARK: Keyboard roster (manage.md, switching.md)
@@ -709,18 +813,18 @@ export class ImeController implements KeyboardActions {
     }
   }
 
-  /** Initial capitalization (keys.md): capitalize the first letter in plain text fields; email, URL, number,
-   * password and similar fields always start lowercase. HarmonyOS has no "capitalize sentences" flag (Android
-   * CAP_SENTENCES), and browser address / search boxes report plain text: their Search / Go return key is the
-   * signal that the field takes queries and addresses, not sentences. */
+  /** Initial capitalization (keys.md, `initialShift`). HarmonyOS has no "capitalize sentences" flag (Android
+   * CAP_SENTENCES): email, URL, number, password and similar fields start lowercase, and so do fields with a
+   * Search / Go return key; plain text, `PATTERN_NULL` (Notes body) and unknown patterns start shifted. */
   private autoShift(layout: string): string {
-    if (layout !== LAYOUT_QWERTY) return 'off';
-    if (
-      this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_SEARCH ||
-      this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_GO
-    )
-      return 'off';
-    return this.inputPattern === inputMethodEngine.PATTERN_TEXT ? 'shifted' : 'off';
+    return initialShift({
+      qwerty: layout === LAYOUT_QWERTY,
+      inputPattern: this.inputPattern,
+      queryReturnKey:
+        this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_SEARCH ||
+        this.enterKeyType === inputMethodEngine.ENTER_KEY_TYPE_GO,
+      lowercasePatterns: LOWERCASE_PATTERNS,
+    });
   }
 
   private darkChrome(): boolean {
@@ -782,6 +886,11 @@ export class ImeController implements KeyboardActions {
         translationLanguage = this.translationLanguage;
       } else {
         text = this.tr('tapToFinish');
+      }
+      // Near the time limit the line says when the run ends instead (Android `voiceWarning ?: ...`).
+      if (this.durationWarning !== null) {
+        text = this.durationWarning;
+        translationLanguage = null;
       }
     } else if (this.starting) {
       state = 'connecting';
@@ -1432,6 +1541,13 @@ export class ImeController implements KeyboardActions {
       this.checkVersionPolicy('auto');
       return;
     }
+    // Preconditions before the mic opens (Android `prepareRecording`): each one the keyboard cannot fix itself
+    // gets a notice that opens Pressay, where the user signs in, consents, or grants the microphone.
+    const blocker = this.runBlocker();
+    if (blocker !== null) {
+      this.showNotice(this.tr(blocker), 'error', 'message', this.openAppAction());
+      return;
+    }
     const ownerId = this.store.authSnapshot().ownerId;
     const appName = this.hostBundle;
     const context = command ? undefined : this.captureContext(ownerId);
@@ -1443,6 +1559,8 @@ export class ImeController implements KeyboardActions {
       {
         onPhase: (phase) => {
           if (this.session !== session) return;
+          // The time-limit line belongs to listening only (Android clears `voiceWarning` when it ends).
+          if (phase !== 'listening') this.durationWarning = null;
           this.voicePhase = phase;
           this.starting = false;
           this.publishModel();
@@ -1494,8 +1612,19 @@ export class ImeController implements KeyboardActions {
             session.recordingId ? `${message}${this.tr('recordingKept')}` : message,
             'error',
             'message',
-            code === 'quota_exhausted' ? this.upgradeAction() : null,
+            code === 'quota_exhausted'
+              ? this.upgradeAction()
+              : code === 'open_app'
+                ? this.openAppAction()
+                : null,
           );
+        },
+        onDuration: (remainingMs, urgent) => {
+          if (this.session !== session) return;
+          this.durationWarning = urgent
+            ? this.tr('durationUrgent').replace('{seconds}', String(remainingSeconds(remainingMs)))
+            : this.tr('durationGentle');
+          this.publishModel();
         },
         onFallback: (quota) => {
           if (this.session !== session || this.secureInput || !this.keyboardVisible) return;
@@ -1523,6 +1652,51 @@ export class ImeController implements KeyboardActions {
       eventTaken: false,
     };
     void session.prepare();
+  }
+
+  /** The first unmet run precondition, as its notice key; null when a run may start. */
+  private runBlocker(): string | null {
+    const auth = this.store.authSnapshot();
+    if (!auth.accessToken || !auth.ownerId) return 'sessionExpired';
+    if (!this.store.hasDataSendingConsent(auth.ownerId)) return 'consentRequired';
+    if (!this.microphoneGranted()) return 'microphonePermission';
+    return null;
+  }
+
+  /** Same check as the main app's `PressayMobileRuntimeModule.microphoneState` (the grant is per bundle). */
+  private microphoneGranted(): boolean {
+    try {
+      const status = abilityAccessCtrl
+        .createAtManager()
+        .checkAccessTokenSync(
+          this.context.applicationInfo.accessTokenId,
+          'ohos.permission.MICROPHONE',
+        );
+      return status === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+    } catch (error) {
+      // Unknown: let the capturer decide; a failure to open the mic still offers to open Pressay.
+      hilog.warn(0x5052, 'PressayIme', 'microphone check failed: %{public}s', String(error));
+      return true;
+    }
+  }
+
+  private openAppAction(): { label: string; perform: () => void } {
+    return { label: this.tr('openApp'), perform: () => this.openMainApp() };
+  }
+
+  /** Android `openMainApp`: bring up Pressay's main ability; if the system refuses, say how to get there. */
+  private openMainApp(): void {
+    const fallback = (): void => this.showNotice(this.tr('openAppManually'), 'warning');
+    try {
+      this.context
+        .startAbility({
+          bundleName: this.context.applicationInfo.name,
+          abilityName: 'EntryAbility',
+        })
+        .catch(fallback);
+    } catch {
+      fallback();
+    }
   }
 
   /**
@@ -1625,13 +1799,15 @@ export class ImeController implements KeyboardActions {
     if (mode !== 'command') this.frozenSelection = '';
     this.starting = true;
     this.succeededShowing = false;
+    this.durationWarning = null;
     this.publishModel();
-    void session.confirm(mode, language);
-    // The run is going to the network: refresh the version ruling (Android checks when a run leaves idle) and
-    // note the quota level to compare with after delivery.
-    this.checkVersionPolicy('auto');
+    // Note the quota level to compare with after delivery; the same `/me` read tells the session whether file
+    // recovery is allowed for this account.
     const token = this.store.authSnapshot().accessToken;
     run.quotaBefore = token ? requestQuotaSnapshot(token, this.clientHeader) : null;
+    void session.confirm(mode, language, run.quotaBefore);
+    // The run is going to the network: refresh the version ruling (Android checks when a run leaves idle).
+    this.checkVersionPolicy('auto');
     // The account remembers the language picked last (Android `PressayTranslationChoiceClient`).
     if (mode === 'translation' && language)
       rememberTranslationLanguage(this.store, this.clientHeader, run.ownerId, language);

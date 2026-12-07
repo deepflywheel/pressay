@@ -31,10 +31,16 @@ import hilog from '@ohos.hilog';
 import type { rcp } from '@kit.RemoteCommunicationKit';
 import {
   AsrDiagnostics,
+  durationCueAt,
+  fileRecoveryAllowed,
   grantFailureResult,
   hedgeTicketRequest,
+  nextDurationTickMs,
   speechFallbackDelayMs,
+  shortRecordingDiscarded,
+  transportFailureKind,
 } from './VoiceRunPolicy';
+import type { QuotaSnapshot } from './ImeQuota';
 import type {
   ClientAsrDiagnostics,
   FileAsrResult,
@@ -67,9 +73,12 @@ const SAMPLE_RATE = 16_000;
 /** 200ms silence boundary before the first frame (same value as Android BOUNDARY_SILENCE_BYTES). */
 const BOUNDARY_SILENCE_BYTES = (SAMPLE_RATE * 2) / 5;
 const PRE_READY_MAX_BYTES = SAMPLE_RATE * 2 * 20;
+const CAPTURE_LOG_BYTES = SAMPLE_RATE * 2 * 10;
 const CONNECT_TIMEOUT_MS = 20_000;
 const TERMINAL_TIMEOUT_MS = 30_000;
-const MAX_DURATION_MS = SPEECH_TIMING.maxRunMs;
+/** Longest wait, after a ticket failure, for this run's `/me` to say whether file recovery is allowed. */
+const FILE_CAPABILITY_WAIT_MS = 2_000;
+const NETWORK_UNAVAILABLE_MESSAGE = '网络不可用，请检查网络后重试';
 /** Whole file recovery (grant, upload, complete, refine) before the run gives up. */
 const FILE_RECOVERY_TIMEOUT_MS = 180_000;
 /** Text-only refinement of a file transcript. */
@@ -109,20 +118,24 @@ export interface VoiceSessionCallbacks {
   onLevel(level: number): void;
   onDone(result: RunResult): void;
   /**
-   * `code` names a failure the keyboard offers a way out of: `quota_exhausted` (Upgrade Pro) or
-   * `client_unsupported` (this build is blocked: update).
+   * `code` names a failure the keyboard offers a way out of: `quota_exhausted` (Upgrade Pro),
+   * `client_unsupported` (this build is blocked: update) or `open_app` (sign in, consent or grant the microphone
+   * in Pressay).
    */
-  onFailed(
-    message: string,
-    code?: 'quota_exhausted' | 'client_unsupported',
-    reason?: RunFailureReason,
-  ): void;
+  onFailed(message: string, code?: KeyboardFailureCode, reason?: RunFailureReason): void;
+  /**
+   * Recording time is running out (Android `onWarning`): a gentle notice from the warning threshold, then a
+   * per-second countdown (`urgent`). At the limit the run stops and refines normally.
+   */
+  onDuration?(remainingMs: number, urgent: boolean): void;
   /** The run ended quietly with no speech heard (not a failure): the run-terminal `run_empty`. */
   onEmpty?(): void;
   /** The run carries on from the local recording, slower (Android `onSpeechFallback`); `quota` when the free
    * quota ran out. */
   onFallback?(quota: boolean): void;
 }
+
+export type KeyboardFailureCode = 'quota_exhausted' | 'client_unsupported' | 'open_app';
 
 interface Ticket {
   runId: string;
@@ -136,7 +149,7 @@ type TicketAttemptResult =
   | { kind: 'ok'; ticket: Ticket }
   | { kind: 'http'; status: number; code: string; message: string }
   | { kind: 'invalid'; message: string }
-  | { kind: 'transport'; timeout: boolean; message: string }
+  | { kind: 'transport'; timeout: boolean; message: string; code?: number }
   | { kind: 'cancelled' };
 
 /** @ohos.net.http BusinessError code for an operation timeout (curl CURLE_OPERATION_TIMEDOUT). */
@@ -228,11 +241,13 @@ export class ImeVoiceSession {
   ) {}
 
   private recorder: LocalRecorder | null = null;
+  private capturedBytes = 0;
 
   /** Id of the local recording kept for this run, or '' when none. */
   get recordingId(): string {
-    return this.recorder?.id ?? '';
+    return this.recordingDiscarded ? '' : (this.recorder?.id ?? '');
   }
+  private recordingDiscarded = false;
 
   /**
    * Seal the local recording once. A fallback race seals it early, so a later outcome (no speech, cancelled) is
@@ -284,11 +299,14 @@ export class ImeVoiceSession {
    */
   async prepare(): Promise<boolean> {
     const auth = this.store.authSnapshot();
+    // The keyboard checks these before it creates a session; these are the last line, with the same way out.
     if (!auth.accessToken || !auth.ownerId) {
-      this.fail('请先打开 Pressay 登录');
+      this.failureCode = 'open_app';
+      this.fail('请先打开 Pressay 登录', 'error', 'authentication_failed');
       return false;
     }
     if (!this.store.hasDataSendingConsent(auth.ownerId)) {
+      this.failureCode = 'open_app';
       this.fail('请先打开 Pressay 完成数据发送同意');
       return false;
     }
@@ -303,7 +321,12 @@ export class ImeVoiceSession {
     try {
       await this.openMicrophone();
     } catch {
-      this.fail('无法使用麦克风：请在 Pressay 里允许麦克风权限');
+      this.failureCode = 'open_app';
+      this.fail(
+        '无法使用麦克风：请在 Pressay 里允许麦克风权限',
+        'error',
+        'microphone_permission_denied',
+      );
       return false;
     }
     if (this.terminated) {
@@ -318,7 +341,13 @@ export class ImeVoiceSession {
    * The press is confirmed (tap released, or a translation language picked): fix the mode, then request the
    * ticket and open the connections; the pre-buffered audio is drained once both are ready.
    */
-  async confirm(mode: RunMode, outputLanguage: string | null = null): Promise<void> {
+  async confirm(
+    mode: RunMode,
+    outputLanguage: string | null = null,
+    /** This run's `/me` read (the keyboard's quota snapshot): its `speechFileCapabilities.enabled` decides
+     * whether a broken realtime path may continue from the local recording. */
+    account: Promise<QuotaSnapshot | null> | null = null,
+  ): Promise<void> {
     if (this.confirmed || this.terminated) return;
     const auth = this.auth;
     if (!auth) return this.fail('请先打开 Pressay 登录');
@@ -329,6 +358,13 @@ export class ImeVoiceSession {
       return this.fail('请先打开 Pressay 完成数据发送同意');
     this.confirmed = true;
     this.mode = mode;
+    this.fileCapabilityKnown = (account ?? Promise.resolve(null)).then(
+      (snapshot) => {
+        // Android `requestQuotaSnapshot` updates fileRecoveryEnabled only from a successful `/me`.
+        if (snapshot) this.serverFileCapability = snapshot.realtime;
+      },
+      () => undefined,
+    );
     const preferences = this.store.preferences(auth.ownerId);
     const spoken = Array.isArray(preferences.spokenLanguages)
       ? preferences.spokenLanguages.filter((v) => typeof v === 'string')
@@ -358,7 +394,7 @@ export class ImeVoiceSession {
       Math.max(1000, CONNECT_TIMEOUT_MS - (Date.now() - this.startedAt)),
       'connect',
     );
-    this.schedule(() => this.stop(), Math.max(0, MAX_DURATION_MS - (Date.now() - this.startedAt)));
+    this.armDurationTimers();
     // One requestId for the whole run: hedged attempts must carry the same one so the server never issues a
     // second credential.
     this.ticketRequestId = util.generateRandomUUID(false);
@@ -372,13 +408,30 @@ export class ImeVoiceSession {
         'grant',
         grantFailureResult(grantOutcomeOf(outcome)) ?? 'error',
       );
-      if (outcome.kind === 'http') this.failureCode = outcome.code;
+      if (outcome.kind === 'http')
+        this.failureCode = outcome.status === 401 ? 'open_app' : outcome.code;
+      // The device is offline (the server's name did not even resolve): a network failure, never the file path.
+      // The IME sandbox cannot ask the network manager (getDefaultNet answers 201 inside an input method), so the
+      // ticket's own transport error is the signal (Android `PressayConnectionFailurePolicy`).
+      if (outcome.kind === 'transport' && transportFailureKind(outcome.code) === 'network')
+        return this.fail(NETWORK_UNAVAILABLE_MESSAGE, 'error', 'network_unavailable', false);
+      // File recovery needs the server's word for this account; an unreachable server never gives it, so the run
+      // fails here instead of recording on until the user stops (the `/me` read is already in flight).
+      await Promise.race([
+        this.fileCapabilityKnown,
+        new Promise<void>((resolve) => setTimeout(resolve, FILE_CAPABILITY_WAIT_MS)),
+      ]);
+      if (this.terminated || this.realtimeDropped) return;
       // Out of free quota: the run goes on from the local recording (the server allows file recovery for a
       // quota-backup client), announced as the slower backup with an upgrade offer.
       if (this.failureCode === 'quota_exhausted') this.quotaBackup = true;
       // The client now knows there will be no ticket: an already-stopped run goes to the file right away
       // (fail → enterFileMode → recoverFromFile).
-      this.fail(outcome.kind === 'cancelled' ? '无法连接 Pressay，请稍后重试' : outcome.message);
+      this.fail(
+        outcome.kind === 'cancelled' ? '无法连接 Pressay，请稍后重试' : outcome.message,
+        'error',
+        this.failureCode === 'open_app' ? 'authentication_failed' : 'service_unavailable',
+      );
       return;
     }
     // Re-check before going out: if the account changed during the round trip, drop this ticket.
@@ -472,6 +525,13 @@ export class ImeVoiceSession {
       this.onPcm(new Uint8Array(buffer.slice(0, buffer.byteLength - (buffer.byteLength % 2)))),
     );
     capturer.on('audioInterrupt', (event: audio.InterruptEvent) => {
+      hilog.info(
+        0x5052,
+        'PressayIme',
+        'capture interrupt: force=%{public}d hint=%{public}d',
+        event.forceType,
+        event.hintType,
+      );
       if (
         event.forceType === audio.InterruptForceType.INTERRUPT_FORCE &&
         event.hintType !== audio.InterruptHint.INTERRUPT_HINT_RESUME
@@ -497,6 +557,16 @@ export class ImeVoiceSession {
 
   private onPcm(bytes: Uint8Array): void {
     if (this.stopped || bytes.length === 0) return;
+    // A heartbeat every 10 s of audio: shows in hilog that capture keeps running (e.g. with the screen locked).
+    const before = Math.floor(this.capturedBytes / CAPTURE_LOG_BYTES);
+    this.capturedBytes += bytes.length;
+    if (Math.floor(this.capturedBytes / CAPTURE_LOG_BYTES) !== before)
+      hilog.info(
+        0x5052,
+        'PressayIme',
+        'capture: %{public}d s',
+        Math.round(this.capturedBytes / (SAMPLE_RATE * 2)),
+      );
     // The level meter only moves once the press is confirmed (Android forwards levels when voiceConfirmed).
     if (this.confirmed) {
       this.callbacks.onLevel(level(bytes));
@@ -644,6 +714,7 @@ export class ImeVoiceSession {
           destroy();
           return {
             kind: 'transport',
+            code: error?.code,
             timeout: error?.code === HTTP_TIMEOUT_CODE,
             message: `无法连接 Pressay（${error?.message || 'network'}）`,
           };
@@ -917,6 +988,8 @@ export class ImeVoiceSession {
     message: string,
     result: RealtimeAsrResult = 'error',
     reason: RunFailureReason = 'service_unavailable',
+    /** false: the run ends here even if the local recording could still be transcribed (offline). */
+    allowFile = true,
   ): void {
     if (this.terminated) return;
     // The first specific cause is what a later run_failed reports (a file fallback may fail afterwards).
@@ -945,12 +1018,24 @@ export class ImeVoiceSession {
     }
     // The realtime path broke but the local recording is intact: finish the run from the file instead
     // (Android `canRecoverFile` → `recoverFile`). A blocked build gets nothing more from the server.
-    if (this.failureCode !== 'client_unsupported' && this.canRecoverFile()) {
+    if (allowFile && this.failureCode !== 'client_unsupported' && this.canRecoverFile()) {
       this.enterFileMode(message);
       return;
     }
     // The audio stays for file transcription from History; it is complete only if the user had stopped.
     this.sealRecording(this.stopped);
+    // A run that failed within a moment of the tap (e.g. the server could not be reached) holds no dictation
+    // worth retrying: keeping it would only leave an unfinished row in History.
+    const recorder = this.recorder;
+    if (
+      recorder &&
+      this.auth &&
+      this.recording &&
+      shortRecordingDiscarded(recorder.sampleCount, SAMPLE_RATE)
+    ) {
+      this.recording.store.remove(this.auth.ownerId, this.recording.id);
+      this.recordingDiscarded = true;
+    }
     this.close();
     this.callbacks.onPhase('idle');
     this.callbacks.onFailed(message, this.failureCodeForKeyboard(), this.failureReason);
@@ -964,8 +1049,10 @@ export class ImeVoiceSession {
   private quotaBackup = false;
   private fallbackAnnounced = false;
 
-  private failureCodeForKeyboard(): 'quota_exhausted' | 'client_unsupported' | undefined {
-    return this.failureCode === 'quota_exhausted' || this.failureCode === 'client_unsupported'
+  private failureCodeForKeyboard(): KeyboardFailureCode | undefined {
+    return this.failureCode === 'quota_exhausted' ||
+      this.failureCode === 'client_unsupported' ||
+      this.failureCode === 'open_app'
       ? this.failureCode
       : undefined;
   }
@@ -1008,14 +1095,21 @@ export class ImeVoiceSession {
   private fileMode = false;
   private fileFailureMessage = '';
 
+  /** `/me` `speechFileCapabilities.enabled` for this run's account; null until (unless) the server answered. */
+  private serverFileCapability: boolean | null = null;
+  private fileCapabilityKnown: Promise<void> = Promise.resolve();
+
   private canRecoverFile(): boolean {
     return (
-      this.confirmed &&
+      fileRecoveryAllowed({
+        confirmed: this.confirmed,
+        localRecording: this.recorder !== null,
+        serverFileCapability: this.serverFileCapability,
+      }) &&
       !this.fileMode &&
       this.fileAttempt === null &&
       !this.fileFailed &&
       this.auth !== null &&
-      this.recorder !== null &&
       // Unsealed, or sealed complete by a fallback race that realtime then won.
       (!this.recorderSealed || this.recorderSealedComplete) &&
       this.recording !== null
@@ -1097,7 +1191,32 @@ export class ImeVoiceSession {
       void this.recoverFromFile();
       return;
     }
-    this.schedule(() => this.stop(), Math.max(0, MAX_DURATION_MS - (Date.now() - this.startedAt)));
+    // Still listening: the time limit and its notices carry on.
+    this.armDurationTimers();
+  }
+
+  // MARK: Recording time limit (recording.md "时长契约")
+
+  /**
+   * One local clock from the press bounds the recording whatever the network does: the warning ticks from the
+   * warning threshold and a normal stop (then refinement) at the limit, never an error.
+   */
+  private armDurationTimers(): void {
+    this.clearTimer('maxStop');
+    this.clearTimer('durationTick');
+    const elapsed = Date.now() - this.startedAt;
+    this.schedule(() => void this.stop(), Math.max(0, SPEECH_TIMING.maxRunMs - elapsed), 'maxStop');
+    this.schedule(() => this.durationTick(), nextDurationTickMs(elapsed), 'durationTick');
+  }
+
+  private durationTick(): void {
+    if (this.stopped || this.terminated) return;
+    const elapsed = Date.now() - this.startedAt;
+    const cue = durationCueAt(true, elapsed);
+    if (cue === 'stop') return;
+    if (cue !== 'none')
+      this.callbacks.onDuration?.(Math.max(0, SPEECH_TIMING.maxRunMs - elapsed), cue === 'urgent');
+    this.schedule(() => this.durationTick(), nextDurationTickMs(elapsed), 'durationTick');
   }
 
   /**
