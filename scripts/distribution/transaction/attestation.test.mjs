@@ -18,6 +18,7 @@ import { expectSourceToContain } from '../../../tests/support/source-matching.ts
 import {
   privateInput,
   privateInputRelativePath,
+  privateInputLogicalPath,
 } from '../../../scripts/runtime/private-inputs.mjs';
 import { isAttestationInput } from '../../../scripts/toolchain/scripts/agent-delivery/app-scope.mjs';
 import {
@@ -67,7 +68,7 @@ if (privateRoot)
   describe('人工用例登记与仓库双向对账', () => {
     const registry = parseRegistry(
       read(CASES_FILE),
-      CASES_FILE,
+      privateInputRelativePath(CASES_FILE),
       parseBundleScope(read(BUNDLE_SCOPE_FILE)),
     );
     const list = (cwd, ...args) =>
@@ -78,12 +79,8 @@ if (privateRoot)
       })
         .split('\n')
         .filter((file) => file && existsSync(path.join(cwd, file)));
-    const acceptancePrefix = `${privateInputRelativePath('acceptance')}/`;
     const privateFiles = list(privateRoot, '--cached', '--others', '--exclude-standard').map(
-      (file) =>
-        file.startsWith(acceptancePrefix)
-          ? `acceptance/${file.slice(acceptancePrefix.length)}`
-          : file,
+      (file) => privateInputLogicalPath(file),
     );
     const tracked = [
       ...new Set(
@@ -667,60 +664,41 @@ describe('平台范围', () => {
   });
 });
 
-describe('跨仓库验收快照', () => {
-  it('固定内部登记、映射、台账与正文版本，并从产品候选读取打包范围', () => {
+describe('验收快照输入', () => {
+  it('从指定快照读取用例和台账，并按快照提供的共用依赖变化要求重测', () => {
     const product = fixture();
-    const internal = fixture({ internal: true });
-    const guide = privateInputRelativePath('acceptance-support/ios.md');
     try {
-      const head = product.commit('产品候选', {
-        [CASES_FILE]: '候选中的旧登记',
-        [MIGRATION_FILE]: '候选中的旧迁移映射',
-        'acceptance/ios.md': '候选中的旧验收正文',
-      });
-      const docs = internal.commit('验收定义', {
-        [CASES_FILE]: REGISTRY.replace('状态：拦截', '状态：只报告')
-          .replace(
-            /## 依赖解析[\s\S]*?(?=## 版本号)/u,
-            `## 验收依赖\n\n- 影响范围：\n  - \`${privateInputRelativePath('acceptance-support')}/**\`\n\n`,
-          )
-          .replace(/## 应用[\s\S]*?(?=## 文档)/u, ''),
-        [MIGRATION_FILE]: JSON.stringify({
-          cases: [{ key: 'legacy-ios/9.1', platforms: ['ios'], retired: '已退役' }],
-        }),
-        ...Object.fromEntries(
-          Object.entries(FILES)
-            .filter(([file]) => file.startsWith('acceptance/'))
-            .map(([file, text]) => [privateInputRelativePath(file), text]),
-        ),
-        [guide]: '原执行方法',
-      });
-      const evidence = internal.attest(
-        record(head, { docsCommit: docs, cases: [...IOS_CASES, 'legacy-ios/9.1'] }),
-      );
-      const later = internal.commit('更新执行手册', { [guide]: '新执行方法' });
-      writeFileSync(path.join(internal.cwd, CASES_FILE), '未提交的登记');
-      const options = {
-        head,
-        platforms: ['ios'],
-        base: 'main',
-        cwd: product.cwd,
-        privateRoot: internal.cwd,
+      const head = product.cut;
+      const archived = 'a'.repeat(40);
+      const docs = 'b'.repeat(40);
+      const guide = 'acceptance-support/ios.md';
+      const inputs = {
+        ...FILES,
+        [CASES_FILE]: REGISTRY.replace('状态：拦截', '状态：只报告'),
+        [MIGRATION_FILE]: '{}',
+        [LEDGER_FILE]: appendLedgerRecord(EMPTY_LEDGER, record(head, { docsCommit: archived })),
       };
-      const original = judgeManualAttestations({ ...options, docsRef: evidence });
+      const snapshot = {
+        commit: docs,
+        relativePath: (file) => file,
+        read: (file) => inputs[file],
+        readAt: (ref, file) => (ref === archived ? inputs[file] : null),
+        changedDependencies: () => [],
+      };
+      const options = { head, platforms: ['ios'], base: 'main', cwd: product.cwd };
+      const original = judgeManualAttestations({ ...options, snapshot });
 
-      expect(original).toMatchObject({ docsCommit: evidence, blocking: false });
-      expect(original.cases.map((c) => c.status)).toEqual(['passed', 'passed', 'passed']);
-      expect(inScope('apps/mobile/android/ime.kt', original.scopes.ios)).toBe(false);
-      const current = judgeManualAttestations(options);
-
-      expect(current.docsCommit).toBe(later);
-      expect(current.cases.map((c) => [c.status, c.changed])).toEqual(
-        IOS_CASES.map(() => ['retest', [guide]]),
-      );
+      expect(original).toMatchObject({ docsCommit: docs, blocking: false });
+      expect(original.cases.every((item) => item.status === 'passed')).toBe(true);
+      const changed = { ...snapshot, changedDependencies: () => [guide] };
+      expect(
+        judgeManualAttestations({ ...options, snapshot: changed }).cases.map((item) => [
+          item.status,
+          item.changed,
+        ]),
+      ).toEqual(IOS_CASES.map(() => ['retest', [guide]]));
     } finally {
       product.cleanup();
-      internal.cleanup();
     }
   });
 });
