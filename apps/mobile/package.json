@@ -31,6 +31,7 @@
     "store:submit-review": "node scripts/store/app-store-connect.mjs submit-review",
     "store:screenshots": "node scripts/store/app-store-connect.mjs screenshots",
     "store:check": "node scripts/store/check-store-listing.mjs",
+    "store:screens:compare": "node scripts/store/compare-screens.mjs",
     "store:screenshots:generate": "node scripts/store/generate-app-store-screenshots.mjs",
     "play:screenshots:generate": "node scripts/store/generate-play-store-screenshots.mjs",
     "signing:configure": "node scripts/store/configure-app-store-signing.mjs",
