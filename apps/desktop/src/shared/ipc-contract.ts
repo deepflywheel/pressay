@@ -660,6 +660,7 @@ export interface DesktopBridge {
     requestAccessibility(): Promise<PermissionState>;
     requestMicrophone(): Promise<PermissionState>;
     openSettings(pane: 'accessibility' | 'microphone'): Promise<void>;
+    dragApplication(): void;
     /** Re-authenticate the main application identity immediately. */
     refreshAccessibility(): Promise<PermissionState>;
     /** Remove the TCC lines left by the old Pressay signature, and reapply for the current signature. */

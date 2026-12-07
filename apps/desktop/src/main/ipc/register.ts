@@ -68,9 +68,23 @@ export function registerIpcHandlers(onSignedIn?: () => void): void {
   handle('permissions:get', () => permissionMonitor.current());
   handle('permissions:request-accessibility', () => permissionMonitor.requestAccessibility());
   handle('permissions:request-microphone', () => permissionMonitor.requestMicrophone());
-  handle('permissions:open-settings', (_event, pane: 'accessibility' | 'microphone') =>
-    permissionMonitor.openSettings(pane),
-  );
+  handle('permissions:open-settings', async ({ sender }, rawPane: unknown) => {
+    const pane = z.enum(['accessibility', 'microphone']).parse(rawPane);
+    const onboarding = windowManager.get('onboarding');
+    const needsGuide = pane === 'accessibility' && onboarding?.webContents === sender;
+    await permissionMonitor.openSettings(pane);
+    if (needsGuide && !permissionMonitor.current().accessibility) {
+      await windowManager.openAccessibilityGuide(
+        onboarding,
+        () => permissionMonitor.current().accessibility,
+      );
+    }
+  });
+  ipcMain.on('permissions:drag-application', ({ sender, senderFrame }) => {
+    if (senderFrame === sender.mainFrame && !permissionMonitor.current().accessibility) {
+      windowManager.dragAccessibilityApplication(sender);
+    }
+  });
   handle('permissions:refresh-accessibility', () => permissionMonitor.refreshAccessibility());
   handle('permissions:repair-accessibility', () => permissionMonitor.repairAccessibility());
 
@@ -226,6 +240,7 @@ export function wireStateBroadcasts(): void {
     historyStore.applyRetention(accountStore.storedPreferences()?.historyRetention ?? null),
   );
   permissionMonitor.on('changed', (state) => {
+    if (state.accessibility) windowManager.close('accessibility-guide');
     windowManager.broadcast('permissions:changed', state);
   });
   historyStore.on('changed', () => windowManager.broadcast('history:changed'));
