@@ -84,4 +84,21 @@ ${Object.entries(MAPPING)
 }
 `;
 
-export const nativeErrorAction = { swift, kotlin };
+/** HarmonyOS ArkTS copy: the hvigor project cannot import the contracts package. */
+const arkts = `/* ${BANNER} */
+/* ${OWNER} */
+
+/** The sole permitted client action for an API error. Treat unknown codes as client defects. */
+export type ClientAction = ${ACTIONS.map((action) => `'${action}'`).join(' | ')};
+
+export const CLIENT_ACTIONS: readonly ClientAction[] = ${JSON.stringify(ACTIONS)};
+
+const ACTION_BY_CODE: Readonly<Record<string, ClientAction>> = ${JSON.stringify(MAPPING, null, 2)};
+
+/** Maps error codes to actions. Returns report_defect if the contract has a code this client has yet to recognize. */
+export function clientActionForCode(code: string | null | undefined): ClientAction {
+  return (code ? ACTION_BY_CODE[code] : undefined) ?? 'report_defect';
+}
+`;
+
+export const nativeErrorAction = { swift, kotlin, arkts };

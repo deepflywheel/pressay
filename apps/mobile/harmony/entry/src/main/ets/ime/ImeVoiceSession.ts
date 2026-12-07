@@ -44,6 +44,7 @@ import type {
   RealtimeAsrResult,
 } from './VoiceRunPolicy';
 import type { RunFailureReason } from './RunEvents';
+import { SPEECH_TIMING } from '../generated/PressayRunPhase.generated';
 import {
   createProviderAdapter,
   ProviderAdapter,
@@ -68,7 +69,7 @@ const BOUNDARY_SILENCE_BYTES = (SAMPLE_RATE * 2) / 5;
 const PRE_READY_MAX_BYTES = SAMPLE_RATE * 2 * 20;
 const CONNECT_TIMEOUT_MS = 20_000;
 const TERMINAL_TIMEOUT_MS = 30_000;
-const MAX_DURATION_MS = 10 * 60 * 1000;
+const MAX_DURATION_MS = SPEECH_TIMING.maxRunMs;
 /** Whole file recovery (grant, upload, complete, refine) before the run gives up. */
 const FILE_RECOVERY_TIMEOUT_MS = 180_000;
 /** Text-only refinement of a file transcript. */

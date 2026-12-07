@@ -50,6 +50,11 @@
       "test": "apps/mobile/tests/contracts/contract-projection.test.ts"
     },
     {
+      "kind": "client",
+      "location": "apps/mobile/harmony",
+      "test": "apps/mobile/tests/contracts/harmony-projection.test.ts"
+    },
+    {
       "kind": "recorded-sample",
       "location": "apps/mobile/android",
       "test": "apps/mobile/tests/contracts/recorded-samples.test.ts"

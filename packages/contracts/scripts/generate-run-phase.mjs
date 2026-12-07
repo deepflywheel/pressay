@@ -286,7 +286,47 @@ const c = `/* ${BANNER} */
 #endif
 `;
 
-export const nativeRunPhase = { swift, kotlin, c };
+const constObject = (value) => `${JSON.stringify(value, null, 2)} as const`;
+
+/**
+ * HarmonyOS ArkTS copy. The hvigor project cannot import the `@pressay/contracts` workspace package, so it reads
+ * this generated `.ts` module instead. It has no `@ohos` imports, which keeps it loadable by the mobile vitest suite.
+ */
+const arkts = `/* ${BANNER} */
+/* ${OWNER} */
+
+/** The user-visible run phases. Platforms may have finer-grained internal states and must map them to these six phases. */
+export type RunPhase = ${names.map((name) => `'${name}'`).join(' | ')};
+
+export const RUN_PHASES: readonly RunPhase[] = ${JSON.stringify(names)};
+
+/** Allowed transitions. An invalid transition is an implementation defect. */
+export const RUN_PHASE_TRANSITIONS: Readonly<Record<RunPhase, readonly RunPhase[]>> = ${JSON.stringify(TRANSITIONS, null, 2)};
+
+export function canTransition(from: RunPhase, to: RunPhase): boolean {
+  return RUN_PHASE_TRANSITIONS[from].includes(to);
+}
+
+/** Network fallback parameters defined by the generator. */
+export const SPEECH_FALLBACK = ${constObject(SPEECH_FALLBACK)};
+
+/** Realtime ticket budget: total timeout, hedged resend delay, and attempt cap. */
+export const SPEECH_TICKET = ${constObject(SPEECH_TICKET)};
+
+/** Client-side dictation recovery budgets defined by the generator. */
+export const SPEECH_CONTINUITY = ${constObject(SPEECH_CONTINUITY)};
+
+/** Segmented speech flow timing. */
+export const SEGMENTED_SPEECH_TIMING = ${constObject(SEGMENTED_SPEECH_TIMING)};
+
+/** Recording duration limits shared by all clients. Use these constants in platform code. */
+export const SPEECH_TIMING = ${constObject(SPEECH_TIMING)};
+
+/** Recording preservation limits derived from the same duration. */
+export const RECORDING_LIMITS = ${constObject({ ...RECORDING_LIMITS, maxAudioBytes: MAX_AUDIO_BYTES })};
+`;
+
+export const nativeRunPhase = { swift, kotlin, c, arkts };
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
