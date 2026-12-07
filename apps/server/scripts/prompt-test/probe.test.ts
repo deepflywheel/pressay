@@ -81,9 +81,9 @@ describe('Prompt 探针的统计分母', () => {
       expect(item.stopTail).toBe(true);
     }
     expect(
-      cases
-        .filter((item) => item.mode === 'dictation' && item.outputLanguage)
-        .map((item) => item.outputLanguage),
+      cases.flatMap((item) =>
+        item.mode === 'dictation' && item.outputLanguage ? [item.outputLanguage] : [],
+      ),
     ).toEqual(expect.arrayContaining(['en-US', 'ja', 'zh-CN']));
   });
   it('正式发版集是中英文各 56 条，全部直接走 full 尾轮，含已有草稿纠正', async () => {
