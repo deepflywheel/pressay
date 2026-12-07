@@ -78,6 +78,30 @@ Verification:
 - `contracts.conformance.json` registers `apps/mobile/harmony` as a client
   projection; `tests/server/contract-registry.test.ts` requires the entry.
 
+## Building a HarmonyOS debug HAP
+
+There is no build script yet. This sequence was verified on Windows with
+DevEco Studio installed:
+
+1. Build the workspace packages the bundle resolves through `dist`:
+   `pnpm --filter "@pressay/mobile^..." run build`.
+2. Copy `harmony/build-profile.template.json5` to `harmony/build-profile.json5`
+   and fill in the debug signing material. Never commit this file.
+3. Provide the librime OHOS artifacts and `rawfile/rime` data. Both are
+   prebuilt and ignored by git.
+4. From `apps/mobile`, bundle both entries into `rawfile`:
+   `pnpm exec react-native bundle-harmony --dev false --config metro.harmony.config.js --entry-file index.js --bundle-output harmony/entry/src/main/resources/rawfile/bundle.harmony.js --assets-dest harmony/entry/src/main/resources/rawfile/assets`,
+   then the same command with `--entry-file index.keyboard.js` and
+   `--bundle-output .../keyboard.harmony.js`. On a host short of memory, wrap
+   the config to set `maxWorkers: 1`.
+5. From `apps/mobile/harmony`, with `DEVECO_SDK_HOME`, `JAVA_HOME` and
+   DevEco's `node`, `ohpm`, `hvigor` and `jbr` on `PATH`: `ohpm install --all`,
+   then
+   `hvigorw --mode module -p module=entry@default -p product=default -p buildMode=debug assembleHap --no-daemon`.
+   The first native build compiles about a thousand targets. Later
+   ArkTS-only builds are incremental and take under a minute.
+6. Install with `hdc install -r entry/build/default/outputs/default/entry-default-signed.hap`.
+
 ## HarmonyOS JS substitutes
 
 The HarmonyOS bundle runs the shared RN code with these replacements. Each one
