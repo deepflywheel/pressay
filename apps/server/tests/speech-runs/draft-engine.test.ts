@@ -419,6 +419,57 @@ describe('连续口述成稿引擎', () => {
     expect(requests[1]?.messages.at(-1)?.content).toContain('missing_structure_marker');
   });
 
+  it('翻译成非中文或输出繁体时，编号条目按目标语言与字形校验，不要求简体中文标记', async () => {
+    const english = await formatDraftRevision(
+      {
+        ...common,
+        rawHistory: '第1项是登录链路。',
+        formattedSnapshot: 'Item 1: Login flow.',
+        newRaw: '第2项是支付超时。进展是核心路径完成。',
+        outputLanguage: 'en-US',
+      },
+      runtime(
+        ['["insert_after","<EOF>","\\nItem 2: Payment timeout. Progress: the core path is done."]'],
+        [],
+      ),
+    );
+    const traditional = await formatDraftRevision(
+      {
+        ...common,
+        rawHistory: '第1项是登录链路。',
+        formattedSnapshot: '第1項是登入鏈路。',
+        newRaw: '第2项是支付超时。进展是核心路径完成。',
+        displayLocale: 'zh-TW',
+      },
+      runtime(['["insert_after","<EOF>","\\n第2項：支付逾時。進展：核心路徑完成。"]'], []),
+    );
+    const requests: LlmRequest[] = [];
+    const droppedTraditional = await formatDraftRevision(
+      {
+        ...common,
+        rawHistory: '第1项是登录链路。',
+        formattedSnapshot: '第1項是登入鏈路。',
+        newRaw: '第2项是支付超时。进展是核心路径完成。',
+        displayLocale: 'zh-TW',
+      },
+      runtime(
+        [
+          '["insert_after","<EOF>","\\n進展：核心路徑完成。"]',
+          '["insert_after","<EOF>","\\n第2項：支付逾時。進展：核心路徑完成。"]',
+        ],
+        requests,
+      ),
+    );
+
+    expect(english.formattedText).toContain('Item 2: Payment timeout');
+    expect(english.metrics.attempts).toBe(1);
+    expect(traditional.formattedText).toContain('第2項：支付逾時');
+    expect(traditional.metrics.attempts).toBe(1);
+    // Traditional output still keeps the ordinal skeleton.
+    expect(droppedTraditional.metrics.attempts).toBe(2);
+    expect(requests[1]?.messages.at(-1)?.content).toContain('missing_structure_marker');
+  });
+
   it('空草稿的长输入不能只处理第一小句后假成功', async () => {
     const requests: LlmRequest[] = [];
     const raw =
