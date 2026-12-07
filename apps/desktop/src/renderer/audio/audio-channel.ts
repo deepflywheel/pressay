@@ -12,6 +12,8 @@ import {
   speechPendingAudioMs,
   speechFallbackDelayMs,
   speechRealtimeDeadlineMs,
+  speechStreamLossAction,
+  speechStreamLossLeavesGap,
   SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS,
   SPEECH_FLOW_AUDIO_FRAME_MS,
   SPEECH_FLOW_CONNECT_TIMEOUT_MS,
@@ -1119,15 +1121,22 @@ export class AudioChannel {
       return;
     }
     this.noteProviderFailure();
-    if (this.canRecoverFile) {
-      this.useFileOnly();
-      return;
+    // Reconnect first, file as the safety net (contracts `speechStreamLossAction`): while listening the stream is
+    // replaced even when file recovery is allowed, so the live preview resumes; the gap it leaves (`knownAudioGap`)
+    // sends the stop to the file.
+    switch (
+      speechStreamLossAction({ stopped: this.stopRequested, canRecoverFile: this.canRecoverFile })
+    ) {
+      case 'recover_file':
+        this.useFileOnly();
+        return;
+      case 'truncate':
+        this.truncate('speech_stream_lost', trigger);
+        return;
+      case 'reconnect':
+        this.loseStream('error', trigger);
+        return;
     }
-    if (this.stopRequested) {
-      this.truncate('speech_stream_lost', trigger);
-      return;
-    }
-    this.loseStream('error', trigger);
   }
 
   /**
@@ -1141,7 +1150,10 @@ export class AudioChannel {
     if (this.closed || this.streamLost) return;
     this.reportRealtimeAsr('stream', 'error');
     // When the first frame is not yet submitted, there is no old stream tail to discard; subsequent interruptions cannot prove that all submitted audio has formed a stable final state.
-    this.knownAudioGap ||= this.submittedAudioBytes > BOUNDARY_SILENCE.byteLength;
+    this.knownAudioGap ||= speechStreamLossLeavesGap({
+      submittedBytes: this.submittedAudioBytes,
+      leadingBoundaryBytes: BOUNDARY_SILENCE.byteLength,
+    });
     this.reportRecoveryDecision('asr_stream', trigger, 'reconnect');
     this.streamLost = true;
     this.streamLostAt = Date.now();

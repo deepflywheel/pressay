@@ -34,7 +34,15 @@ list.
    process text for refinement, translation, or commands. The client
    delivers the result to the target input and manages local history and
    recording retention through its local storage.
-4. The server stores account, entitlement, and service records in PostgreSQL.
+4. If the provider stream or the text channel drops while the user is still
+   speaking, the client reconnects on a fresh ticket and keeps the live
+   preview going; the local recording is always complete. When the dropped
+   stream lost audio and file recovery is allowed, the stop transcribes the
+   whole recording instead. The rules live in
+   `packages/contracts/src/common/speech-continuity.ts`; every client (desktop,
+   the React Native app for iOS and HarmonyOS, the Android client, and the
+   HarmonyOS keyboard) follows them.
+5. The server stores account, entitlement, and service records in PostgreSQL.
    Local history schemas are documented in the
    [account SQLite schema](../packages/local-storage/SCHEMA.md).
 

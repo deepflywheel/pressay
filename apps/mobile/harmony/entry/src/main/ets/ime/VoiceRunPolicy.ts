@@ -7,6 +7,7 @@
  * are local mirrors. Sources of truth:
  * - SPEECH_TICKET / SPEECH_FALLBACK: packages/contracts/scripts/generate-run-phase.mjs (re-exported, generated)
  * - speechFallbackDelayMs: packages/contracts/src/common/speech-fallback.ts
+ * - streamLossAction / streamLossLeavesGap / stopRoute: packages/contracts/src/common/speech-continuity.ts
  * - hedgeTicketRequest: packages/contracts/src/common/ticket-hedge.ts
  * - diagnostics enums: packages/contracts/src/http/v1/events.contract.ts (CLIENT_ASR_DIAGNOSTIC_FIELDS)
  * - diagnostics semantics: apps/desktop/src/main/voice/voice-asr-diagnostics.ts
@@ -15,6 +16,7 @@
  * No `@ohos` imports here: this file is also loaded by the mobile vitest suite.
  */
 import {
+  SPEECH_CONTINUITY,
   SPEECH_FALLBACK,
   SPEECH_TICKET,
   SPEECH_TIMING,
@@ -107,6 +109,79 @@ export function fileRecoveryAllowed(input: {
   serverFileCapability: boolean | null;
 }): boolean {
   return input.confirmed && input.localRecording && input.serverFileCapability === true;
+}
+
+// MARK: Stream continuity (contracts speech-continuity.ts, Android `PressaySpeechContinuityRoute`)
+
+/** Reconnect budgets, generated from generate-run-phase.mjs `SPEECH_CONTINUITY`. */
+export { SPEECH_CONTINUITY };
+
+export type StreamLossAction = 'reconnect' | 'recover_file' | 'truncate';
+
+/**
+ * Reconnect first, file as the safety net: a stream lost while listening is always replaced so the live preview
+ * resumes; after the stop there is nothing left to preview, so the file takes over or what was recognised is
+ * delivered. Audio encoding failures are not stream losses.
+ */
+export function streamLossAction(input: {
+  stopped: boolean;
+  canRecoverFile: boolean;
+}): StreamLossAction {
+  if (!input.stopped) return 'reconnect';
+  return input.canRecoverFile ? 'recover_file' : 'truncate';
+}
+
+/** The dropped stream accepted audio beyond the leading boundary: the realtime transcript has a known gap. */
+export function streamLossLeavesGap(input: {
+  submittedBytes: number;
+  leadingBoundaryBytes: number;
+}): boolean {
+  return input.submittedBytes > input.leadingBoundaryBytes;
+}
+
+/** At stop: a known gap goes to the whole-recording file transcription when it is allowed. */
+export function stopRoute(input: {
+  fileRecoveryRequired: boolean;
+  knownAudioGap: boolean;
+  canRecoverFile: boolean;
+}): 'recover_file' | 'finish_realtime' {
+  if (input.fileRecoveryRequired) return 'recover_file';
+  return input.knownAudioGap && input.canRecoverFile ? 'recover_file' : 'finish_realtime';
+}
+
+/** Wait before the [attempt]th (from 0) reconnect; the last step repeats (Android `PressaySpeechContinuityPolicy`). */
+export function reconnectBackoffMs(attempt: number): number {
+  const sequence = SPEECH_CONTINUITY.reconnectBackoffMs;
+  return sequence[Math.min(Math.max(0, attempt), sequence.length - 1)];
+}
+
+/** No limit while listening; after the stop only a fixed budget, counted from the stop. */
+export function reconnectBudgetRemainingMs(input: {
+  stopped: boolean;
+  stoppedAt: number;
+  now: number;
+}): number {
+  if (!input.stopped) return Number.POSITIVE_INFINITY;
+  return input.stoppedAt + SPEECH_CONTINUITY.reconnectAfterStopBudgetMs - input.now;
+}
+
+/**
+ * A reconnect ticket that the server refused: only a transport failure, a timeout or a retry-later answer
+ * (429 / 5xx) is tried again; authentication, quota and other refusals end the run at once.
+ */
+export function reconnectRetryable(outcome: GrantOutcome): boolean {
+  // `invalid` is a grant this build cannot use (e.g. an unsupported provider): the next ticket may carry another.
+  switch (outcome.kind) {
+    case 'network':
+    case 'timeout':
+    case 'cancelled':
+    case 'invalid':
+      return true;
+    case 'http':
+      return outcome.status === 429 || outcome.status >= 500;
+    default:
+      return false;
+  }
 }
 
 // MARK: Hedged ticket request

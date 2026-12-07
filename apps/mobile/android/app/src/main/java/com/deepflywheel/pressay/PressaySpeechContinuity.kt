@@ -20,6 +20,24 @@ object PressaySpeechContinuityPolicy {
   fun retryable(action: PressayClientAction?): Boolean = action == null || action == PressayClientAction.RETRY_LATER
 }
 
+/**
+ * Reconnect first, file as the safety net (contracts `speech-continuity.ts`): a stream lost while listening is always
+ * reconnected so the live preview resumes; a known audio gap sends the stop to file recovery when it is allowed.
+ */
+object PressaySpeechContinuityRoute {
+  enum class OnStreamLoss { RECONNECT, RECOVER_FILE, TRUNCATE }
+
+  /** The ready provider stream failed (audio encoding failures keep their own handling). */
+  fun onStreamLoss(stopped: Boolean, canRecoverFile: Boolean): OnStreamLoss = when {
+    !stopped -> OnStreamLoss.RECONNECT
+    canRecoverFile -> OnStreamLoss.RECOVER_FILE
+    else -> OnStreamLoss.TRUNCATE
+  }
+
+  /** The dropped stream accepted audio beyond the leading boundary: the realtime transcript has a known gap. */
+  fun lossLeavesGap(submittedBytes: Long, leadingBoundaryBytes: Int): Boolean = submittedBytes > leadingBoundaryBytes
+}
+
 /** Segmentation and continuation with the final draft shared by local maintenance and the original cursor of the server confirmation. */
 data class PressaySegmentedSnapshot(val formattedText: String, val acceptedRawChars: Int, val rest: String) {
   fun recover(stableText: String, pendingText: String): String {
