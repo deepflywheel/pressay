@@ -1594,7 +1594,7 @@ export class ImeController implements KeyboardActions {
           // No speech heard: not a failure, nothing delivered (Android `PressayVoiceOutcome.Empty`).
           this.reportRunTerminal(this.takeRunEventTarget(this.run, session), 'run_empty');
         },
-        onFailed: (message, code, reason) => {
+        onFailed: (message, recovery, reason) => {
           if (this.detachedSession === session) this.detachedSession = null;
           if (this.session !== session) return;
           // Android `failVoice`: every failure without a deliverable result is a run_failed.
@@ -1606,7 +1606,7 @@ export class ImeController implements KeyboardActions {
           this.starting = false;
           this.frozenSelection = '';
           this.resetPress();
-          if (code === 'client_unsupported') {
+          if (recovery === 'client_unsupported') {
             // The server refused this build: the block is shared with the main app and shown until updated.
             this.checkVersionPolicy('rejected');
             this.showVersionNotice(true);
@@ -1617,9 +1617,9 @@ export class ImeController implements KeyboardActions {
             session.recordingId ? `${message}${this.tr('recordingKept')}` : message,
             'error',
             'message',
-            code === 'quota_exhausted'
+            recovery === 'quota_exhausted'
               ? this.upgradeAction()
-              : code === 'open_app'
+              : recovery === 'open_app'
                 ? this.openAppAction()
                 : null,
           );

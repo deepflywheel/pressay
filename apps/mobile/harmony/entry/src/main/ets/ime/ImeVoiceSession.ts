@@ -137,11 +137,11 @@ export interface VoiceSessionCallbacks {
   onLevel(level: number): void;
   onDone(result: RunResult): void;
   /**
-   * `code` names a failure the keyboard offers a way out of: `quota_exhausted` (Upgrade Pro),
-   * `client_unsupported` (this build is blocked: update) or `open_app` (sign in, consent or grant the microphone
-   * in Pressay).
+   * `recovery` names the way out the keyboard offers: `quota_exhausted` (Upgrade Pro), `client_unsupported`
+   * (this build is blocked: update) or `open_app` (sign in, consent or grant the microphone in Pressay). The
+   * first two follow the server's error code; `open_app` is the keyboard's own action, not a wire code.
    */
-  onFailed(message: string, code?: KeyboardFailureCode, reason?: RunFailureReason): void;
+  onFailed(message: string, recovery?: KeyboardRecovery, reason?: RunFailureReason): void;
   /**
    * Recording time is running out (Android `onWarning`): a gentle notice from the warning threshold, then a
    * per-second countdown (`urgent`). At the limit the run stops and refines normally.
@@ -154,7 +154,7 @@ export interface VoiceSessionCallbacks {
   onFallback?(quota: boolean): void;
 }
 
-export type KeyboardFailureCode = 'quota_exhausted' | 'client_unsupported' | 'open_app';
+export type KeyboardRecovery = 'quota_exhausted' | 'client_unsupported' | 'open_app';
 
 interface Ticket {
   runId: string;
@@ -419,12 +419,12 @@ export class ImeVoiceSession {
     const auth = this.store.authSnapshot();
     // The keyboard checks these before it creates a session; these are the last line, with the same way out.
     if (!auth.accessToken || !auth.ownerId) {
-      this.failureCode = 'open_app';
+      this.needsApp = true;
       this.fail('请先打开 Pressay 登录', 'error', 'authentication_failed');
       return false;
     }
     if (!this.store.hasDataSendingConsent(auth.ownerId)) {
-      this.failureCode = 'open_app';
+      this.needsApp = true;
       this.fail('请先打开 Pressay 完成数据发送同意');
       return false;
     }
@@ -439,7 +439,7 @@ export class ImeVoiceSession {
     try {
       await this.openMicrophone();
     } catch {
-      this.failureCode = 'open_app';
+      this.needsApp = true;
       this.fail(
         '无法使用麦克风：请在 Pressay 里允许麦克风权限',
         'error',
@@ -526,8 +526,10 @@ export class ImeVoiceSession {
         'grant',
         grantFailureResult(grantOutcomeOf(outcome)) ?? 'error',
       );
-      if (outcome.kind === 'http')
-        this.failureCode = outcome.status === 401 ? 'open_app' : outcome.code;
+      if (outcome.kind === 'http') {
+        this.failureCode = outcome.code;
+        if (outcome.status === 401) this.needsApp = true;
+      }
       // The device is offline (the server's name did not even resolve): a network failure, never the file path.
       // The IME sandbox cannot ask the network manager (getDefaultNet answers 201 inside an input method), so the
       // ticket's own transport error is the signal (Android `PressayConnectionFailurePolicy`).
@@ -548,7 +550,7 @@ export class ImeVoiceSession {
       this.fail(
         outcome.kind === 'cancelled' ? '无法连接 Pressay，请稍后重试' : outcome.message,
         'error',
-        this.failureCode === 'open_app' ? 'authentication_failed' : 'service_unavailable',
+        this.needsApp ? 'authentication_failed' : 'service_unavailable',
       );
       return;
     }
@@ -1522,21 +1524,22 @@ export class ImeVoiceSession {
     }
     this.close();
     this.callbacks.onPhase('idle');
-    this.callbacks.onFailed(message, this.failureCodeForKeyboard(), this.failureReason);
+    this.callbacks.onFailed(message, this.recoveryForKeyboard(), this.failureReason);
   }
 
   /** Machine-readable code of the ticket refusal that ended (or diverted) this run, '' when none. */
   private failureCode = '';
+  /** Only Pressay itself can unblock this run: sign in, consent or grant the microphone (the `open_app` way out). */
+  private needsApp = false;
   /** Run-terminal `run_failed` reason (Android `PressayVoiceOutcome.FailureKind`, SERVICE by default). */
   private failureReason: RunFailureReason = 'service_unavailable';
   /** The ticket was refused for quota: the file recovery is the free plan's slower backup. */
   private quotaBackup = false;
   private fallbackAnnounced = false;
 
-  private failureCodeForKeyboard(): KeyboardFailureCode | undefined {
-    return this.failureCode === 'quota_exhausted' ||
-      this.failureCode === 'client_unsupported' ||
-      this.failureCode === 'open_app'
+  private recoveryForKeyboard(): KeyboardRecovery | undefined {
+    if (this.needsApp) return 'open_app';
+    return this.failureCode === 'quota_exhausted' || this.failureCode === 'client_unsupported'
       ? this.failureCode
       : undefined;
   }
@@ -1772,7 +1775,7 @@ export class ImeVoiceSession {
     if (outcome === null)
       this.callbacks.onFailed(
         this.fileFailureMessage || '口述没有完成，请重试',
-        this.failureCodeForKeyboard(),
+        this.recoveryForKeyboard(),
         this.failureReason,
       );
     else if (outcome !== 'no_speech') done(outcome);
