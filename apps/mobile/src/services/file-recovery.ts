@@ -267,11 +267,19 @@ export class RecordingSession {
   async finish(noSpeech = false): Promise<void> {
     try {
       await this.seal();
-      if (this.enabled && noSpeech && this.options.current())
-        await mobileRecordings.update(this.id, { noSpeech: true }, this.options.token);
+      if (this.enabled && noSpeech && this.options.current()) await this.discardSilent();
     } finally {
       await this.discardTransient();
     }
+  }
+  /**
+   * A task confirmed silent returns to standby without leaving history (delivery contract), so its recording is
+   * removed instead of being listed as "Audio is silent.". A file attempt that found no speech settles its server
+   * task first; `removeRecording` then withdraws any granted task and keeps only a cleanup intent when that fails.
+   */
+  private async discardSilent(): Promise<void> {
+    await inflight.get(this.id)?.catch(() => undefined);
+    await removeRecording(this.id, this.options).catch(() => undefined);
   }
   async cancel(): Promise<void> {
     this.active = false;
