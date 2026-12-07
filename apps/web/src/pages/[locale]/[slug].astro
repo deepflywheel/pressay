@@ -11,6 +11,7 @@ import LegalPage from '../../components/legal-page.astro';
 import LocalizedLoginPage from '../../components/localized-login-page.astro';
 import PricingPage from '../../components/pricing-page.astro';
 import StatusPage from '../../components/status-page.astro';
+import TrustPage from '../../components/trust-page.astro';
 import UpdatesPage from '../../components/updates-page.astro';
 import type { LegalKind } from '../../content/legal';
 import type { SiteLocale } from '../../lib/site-locale';
@@ -37,6 +38,7 @@ const { locale, slug } = Astro.props;
 {slug === 'download' && <DownloadPage locale={locale} />}
 {slug === 'pricing' && <PricingPage locale={locale} />}
 {slug === 'help' && <HelpPage locale={locale} />}
+{slug === 'trust' && <TrustPage locale={locale} />}
 {slug === 'contact' && <ContactPage locale={locale} />}
 {(slug === 'privacy' || slug === 'data-controls' || slug === 'terms' || slug === 'cookies') && (
   <LegalPage locale={locale} kind={slug as LegalKind} />

@@ -5,6 +5,7 @@ import { COOKIES_LABEL } from '../content/cookies';
 import { REFUND_TITLE } from '../content/refund';
 import { FOOTER } from '../content/chrome';
 import { pick } from '../content/locale-copy';
+import { TRUST_TITLE } from '../content/trust';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 
 interface Props {
@@ -20,8 +21,8 @@ const { locale = 'zh-CN' } = Astro.props;
 const LINKS = [
   { href: localizedPath('/privacy/', locale), label: pick(locale, FOOTER.privacy), security: true },
   {
-    href: localizedPath('/data-controls/', locale),
-    label: pick(locale, FOOTER.controls),
+    href: localizedPath('/trust/', locale),
+    label: pick(locale, TRUST_TITLE),
     security: true,
   },
   { href: localizedPath('/terms/', locale), label: pick(locale, FOOTER.terms), security: true },

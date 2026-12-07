@@ -1,0 +1,99 @@
+---
+import { Link } from '@heroui/react';
+
+import { THIRD_PARTY_SERVICES } from '../content/legal';
+import { pick } from '../content/locale-copy';
+import { TRUST_CONTROLS, TRUST_COPY, TRUST_TITLE } from '../content/trust';
+import Base from '../layouts/base.astro';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
+import { LinkButton } from '../react/links';
+import TrustScenarios from '../react/trust-scenarios';
+
+interface Props {
+  locale: SiteLocale;
+}
+
+const { locale } = Astro.props;
+const copy = TRUST_COPY;
+const title = pick(locale, TRUST_TITLE);
+const providersHeading = pick(locale, THIRD_PARTY_SERVICES.heading);
+const providersAnchor = `#${THIRD_PARTY_SERVICES.id}`;
+const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale, block.body));
+---
+
+<Base title={`${title} — Pressay`} description={pick(locale, copy.intro)} locale={locale}>
+  <article class="px-5 pt-16 pb-12 md:pt-20">
+    <header class="mx-auto max-w-[960px] text-center">
+      <p class="eyebrow mb-3 text-sm font-medium text-accent">{title}</p>
+      <h1 class="page-title">{pick(locale, copy.heading)}</h1>
+      <p class="mx-auto mt-5 max-w-[640px] text-base leading-[1.7] md:text-lg">
+        {pick(locale, copy.intro)}
+      </p>
+      <nav
+        class="mt-7 flex flex-wrap items-center justify-center gap-3"
+        aria-label={pick(locale, copy.navigation)}
+      >
+        <LinkButton href="#data-use" variant="primary">{pick(locale, copy.viewData)}</LinkButton>
+        <Link className="px-3 py-2.5 text-sm font-medium" href={providersAnchor}>
+          {providersHeading}
+        </Link>
+        <Link className="px-3 py-2.5 text-sm font-medium" href="#your-controls">
+          {pick(locale, copy.controls)}
+        </Link>
+      </nav>
+    </header>
+
+    <div class="mx-auto mt-14 max-w-[768px] md:mt-20">
+      <section id="data-use" aria-labelledby="trust-data-heading">
+        <h2 id="trust-data-heading" class="text-2xl font-semibold tracking-tight md:text-3xl">
+          {pick(locale, copy.data)}
+        </h2>
+        <p class="mt-2 mb-5">{pick(locale, copy.dataIntro)}</p>
+        <TrustScenarios client:load locale={locale} />
+      </section>
+
+      <section
+        class="mt-14 md:mt-18"
+        id={THIRD_PARTY_SERVICES.id}
+        aria-labelledby="trust-services-heading"
+      >
+        <h2 id="trust-services-heading" class="text-2xl font-semibold tracking-tight md:text-3xl">
+          {providersHeading}
+        </h2>
+        <p class="mt-2 mb-5">{pick(locale, copy.providersIntro)}</p>
+        <ul class="divide-y divide-border border-y border-border">
+          {providerList.map((item) => (
+            <li class="py-3.5 leading-[1.7]" set:html={item} />
+          ))}
+        </ul>
+        <Link
+          href={localizedPath(`/privacy/${providersAnchor}`, locale)}
+          className="mt-4 inline-block text-sm font-medium"
+        >
+          {pick(locale, copy.policyLink)}
+        </Link>
+      </section>
+
+      <section class="mt-14 md:mt-18" id="your-controls" aria-labelledby="trust-controls-heading">
+        <h2
+          id="trust-controls-heading"
+          class="mb-5 text-2xl font-semibold tracking-tight md:text-3xl"
+        >
+          {pick(locale, copy.controls)}
+        </h2>
+        <dl class="grid gap-4 md:grid-cols-3 md:gap-5">
+          {TRUST_CONTROLS.map((item) => <div class="border-t border-border pt-3">
+            <dt class="font-medium">{pick(locale, item.title)}</dt>
+            <dd class="mt-1 text-sm leading-[1.7]">{pick(locale, item.body)}</dd>
+          </div>)}
+        </dl>
+        <Link
+          href={localizedPath('/data-controls/', locale)}
+          className="mt-4 inline-block text-sm font-medium"
+        >
+          {pick(locale, copy.controlsLink)}
+        </Link>
+      </section>
+    </div>
+  </article>
+</Base>

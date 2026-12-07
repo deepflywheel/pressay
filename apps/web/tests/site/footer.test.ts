@@ -11,7 +11,7 @@ describe('页脚', () => {
       [...document.querySelectorAll('footer a')].map((link) => link.textContent?.trim()),
     ).toEqual([
       'Privacy policy',
-      'Data controls',
+      'Privacy and data security',
       'Terms',
       'Cookie policy',
       'Refund policy',
@@ -62,7 +62,7 @@ describe('页脚', () => {
       );
       expect(hrefs.slice(0, 4), `${prefix} 安全与隐私不在最前`).toEqual([
         `/${prefix}/privacy/`,
-        `/${prefix}/data-controls/`,
+        `/${prefix}/trust/`,
         `/${prefix}/terms/`,
         `/${prefix}/cookies/`,
       ]);

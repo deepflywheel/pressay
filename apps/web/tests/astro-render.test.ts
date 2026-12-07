@@ -421,9 +421,10 @@ const cases: Record<string, readonly RenderRun[]> = {
       ...run,
       props: { ...run.props, kind: 'data-controls' },
     })),
-    ...localizedRuns('/terms/', ['<h2', 'data-controls', 'mailto:pressay@deepflywheel.com']).map(
-      (run) => ({ ...run, props: { ...run.props, kind: 'terms' } }),
-    ),
+    ...localizedRuns('/terms/', ['<h2', 'mailto:pressay@deepflywheel.com']).map((run) => ({
+      ...run,
+      props: { ...run.props, kind: 'terms' },
+    })),
   ],
   '../src/components/localized-login-page.astro': localizedRuns('/login/', [
     'data-email-form',
@@ -438,6 +439,11 @@ const cases: Record<string, readonly RenderRun[]> = {
     'data-plan-cta="free"',
     'data-plan="enterprise"',
     'data-faq',
+  ]),
+  '../src/components/trust-page.astro': localizedRuns('/trust/', [
+    'data-trust-scenarios',
+    'id="third-party-services"',
+    'href="#your-controls"',
   ]),
   '../src/components/status-page.astro': localizedRuns('/status/', [
     'data-health-title',

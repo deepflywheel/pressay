@@ -41,7 +41,7 @@ describe('首页 1.0', () => {
     }
   });
 
-  it('三语首页在功能后、下载前介绍隐私，并链接同语言的政策与数据控制', async () => {
+  it('The three homepages introduce privacy before downloads and link to the Trust page', async () => {
     for (const locale of SITE_LOCALES) {
       const prefix = PREFIXES[locale];
       const html = await container.renderToString(Home, {
@@ -76,8 +76,7 @@ describe('首页 1.0', () => {
         // Icons are retrieved by entry ID; if the entry name changes but the icon table does not update, the icons will be silently removed. In this case, it is marked as a visible failure.
         expect(item.querySelector('svg path')?.getAttribute('d')?.length ?? 0).toBeGreaterThan(10);
       }
-      // The privacy policy and data control section is located only in the footer, and the links for the privacy section are not repeated.
-      expect(section.querySelector('a')).toBeNull();
+      expect(section.querySelector('a')?.getAttribute('href')).toBe(`/${prefix}/trust/`);
       expect(section.querySelector('button, [role="tablist"], [data-playing]')).toBeNull();
       expect(section.querySelector(':scope > .scene-backdrop')?.getAttribute('aria-hidden')).toBe(
         'true',

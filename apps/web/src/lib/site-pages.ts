@@ -13,6 +13,7 @@ export const PAGE_SLUGS = [
   'help',
   'contact',
   'privacy',
+  'trust',
   'data-controls',
   'terms',
   'cookies',
