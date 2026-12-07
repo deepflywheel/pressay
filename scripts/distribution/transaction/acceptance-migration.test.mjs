@@ -47,7 +47,7 @@ const read = (file) =>
 const migration = JSON.parse(read(MIGRATION_FILE));
 const registry = parseRegistry(
   read(CASES_FILE),
-  CASES_FILE,
+  privateInputRelativePath(CASES_FILE),
   parseBundleScope(readFileSync(path.join(root, BUNDLE_SCOPE_FILE), 'utf8')),
 );
 const sourceRoot = privateInput('migration/acceptance-source');

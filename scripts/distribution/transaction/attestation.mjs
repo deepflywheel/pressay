@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   privateInput,
   privateInputRelativePath,
+  privateInputLogicalPath,
 } from '../../../scripts/runtime/private-inputs.mjs';
 import {
   loadWorkspacePackages,
@@ -445,21 +446,58 @@ export function freezePoint({ head, base, git }) {
 function privateAcceptance(root, ref) {
   const git = gitRunner(root);
   const commit = resolveCommit(ref, root);
+  const prefix = git(['rev-parse', '--show-prefix']).stdout.trim();
+  const legacyPaths = process.env.DF_PRESSAY_LEGACY_PRIVATE_PATHS;
+  const legacyEnvironment = legacyPaths && { DF_PRESSAY_PRIVATE_PATHS: legacyPaths };
+  const layouts = new Map();
+  const layout = (revision) => {
+    if (!layouts.has(revision)) {
+      const subtree =
+        prefix && git(['rev-parse', '--verify', '--quiet', `${revision}:${prefix.slice(0, -1)}`]);
+      const archived = prefix && subtree.status !== 0;
+      layouts.set(revision, {
+        tree: prefix && !archived ? subtree.stdout.trim() : revision,
+        legacy: archived && legacyEnvironment,
+      });
+    }
+    return layouts.get(revision);
+  };
+  const relativePath = (revision, file) =>
+    privateInputRelativePath(file, layout(revision).legacy || process.env);
   const show = (revision, file) => {
-    const mappedFile = privateInputRelativePath(file);
-    const current = git(['show', `${revision}:${mappedFile}`]);
+    const { tree } = layout(revision);
+    const mapping = relativePath(revision, file);
+    const readAt = (name) => git(['show', `${tree}:${name}`]);
+    const current = readAt(mapping);
     if (current.status === 0 || !file.startsWith('acceptance/')) return current;
-    const previous = mappedFile === file ? current : git(['show', `${revision}:${file}`]);
+    const previous = mapping === file ? current : readAt(file);
     return previous.status === 0
       ? previous
       : git(['show', `${revision}:${historicalDocumentPath(file)}`]);
+  };
+  const dependencies = (revision, globs) => {
+    const { tree, legacy } = layout(revision);
+    const entries = git(['ls-tree', '-rz', '--full-tree', tree]);
+    if (entries.status !== 0)
+      throw new Error(`无法读取内部验收提交 ${revision.slice(0, 9)}：${entries.stderr.trim()}`);
+    const files = new Map();
+    const acceptance = privateInputRelativePath('acceptance', legacy || process.env);
+    for (const entry of entries.stdout.split('\0').filter(Boolean)) {
+      const separator = entry.indexOf('\t');
+      const physicalPath = entry.slice(separator + 1);
+      if (physicalPath.startsWith(`${acceptance}/`)) continue;
+      const logicalPath = privateInputLogicalPath(physicalPath, legacy || process.env);
+      if (globs.some((glob) => matchGlob(logicalPath, glob) || matchGlob(physicalPath, glob)))
+        files.set(logicalPath, entry.slice(0, separator));
+    }
+    return files;
   };
   const read = (file) => {
     const result = show(commit, file);
     if (result.status !== 0) throw new Error(`内部验收提交 ${commit.slice(0, 9)} 缺少 ${file}`);
     return result.stdout;
   };
-  return { git, commit, show, read };
+  return { git, commit, show, read, dependencies, relativePath };
 }
 
 function candidateAcceptance(git, head, internal) {
@@ -480,7 +518,11 @@ function candidateAcceptance(git, head, internal) {
     );
     return {
       read: internal.read,
-      registry: parseRegistry(internal.read(CASES_FILE), CASES_FILE, bundleScope),
+      registry: parseRegistry(
+        internal.read(CASES_FILE),
+        internal.relativePath(internal.commit, CASES_FILE),
+        bundleScope,
+      ),
     };
   }
   const registryPath =
@@ -641,20 +683,13 @@ export function judgeManualAttestations({
   const changedPrivateDependencies = (commit) => {
     if (!internal || !commit || commit === internal.commit) return [];
     if (!privateChanges.has(commit)) {
-      const diff = internal.git(['diff', '--name-only', '--no-renames', commit, internal.commit]);
-      if (diff.status !== 0)
-        throw new Error(`无法比较内部验收提交 ${commit.slice(0, 9)}：${diff.stderr.trim()}`);
-      const acceptancePrefix = `${privateInputRelativePath('acceptance')}/`;
+      const globs = registry.acceptanceDependencies;
+      const previous = internal.dependencies(commit, globs);
+      const current = internal.dependencies(internal.commit, globs);
+      const paths = new Set([...previous.keys(), ...current.keys()]);
       privateChanges.set(
         commit,
-        diff.stdout
-          .split('\n')
-          .filter(
-            (file) =>
-              file &&
-              !file.startsWith(acceptancePrefix) &&
-              registry.acceptanceDependencies.some((glob) => matchGlob(file, glob)),
-          ),
+        [...paths].filter((file) => previous.get(file) !== current.get(file)),
       );
     }
     return privateChanges.get(commit);
