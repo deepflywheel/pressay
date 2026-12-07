@@ -102,6 +102,54 @@ DevEco Studio installed:
    ArkTS-only builds are incremental and take under a minute.
 6. Install with `hdc install -r entry/build/default/outputs/default/entry-default-signed.hap`.
 
+## HarmonyOS keyboard capture
+
+HarmonyOS suspends a hidden input method about 9 seconds after its panel
+hides, and kills it if it is still capturing
+(`ILLEGAL_AUDIO_CAPTURER_BY_SUSPEND`). Only a UIAbility can hold an
+AUDIO_RECORDING continuous task, so the input method cannot keep recording
+through a screen lock by itself. Android's equivalent is
+`PressayAudioForegroundService`.
+
+The flow, verified on HarmonyOS 6.1:
+
+1. The keyboard opens its own microphone at the press, so the first syllable is
+   never lost.
+2. When a dictation or translation is confirmed, and while the keyboard is
+   still visible, the IME starts `EntryAbility` with
+   `pressay.action.KEYBOARD_CAPTURE` (`HostCaptureLink.request`).
+3. `KeyboardCaptureHost` requests the continuous task, captures, and appends
+   PCM to `<data group>/pressay/keyboard-capture/<runId>.pcm`. `EntryAbility`
+   then moves itself to the background, so the user's app and keyboard return
+   in under a second. If Pressay itself was in front, it stays.
+4. The IME closes its own microphone and continues from the matching point of
+   the file (`handoffOffset`). From there the voice session runs unchanged:
+   safety recording, realtime ASR, refinement and file recovery.
+5. The continuous task also keeps the input method process from being
+   suspended (suspension is per uid), so a detached run streams and refines
+   while the screen is locked. When the keyboard returns, the result goes into
+   the field.
+6. The IME writes a heartbeat file. The main app ends capture on `stop` or
+   `cancel`, when the heartbeat is older than 20 s, past the run limit, or on
+   a microphone interruption.
+
+User-visible effects and limits:
+
+- Each confirmed dictation briefly shows the Pressay window, for about
+  0.5 to 0.7 s. `StartOptions.startupVisibility` and `hideStartWindow` only
+  apply on tablets and 2-in-1 devices.
+- While recording, the system shows a silent continuous-task notification and
+  the microphone indicator.
+- The main app cannot be started once the screen is locked: the process is
+  reclaimed right after launch. A run locked before the handover completes
+  (about 1 s after confirm), or one where the main app could not take over
+  within 4 s, stays on the IME microphone. It keeps the 5 s detach grace and
+  then stops and lands in History and on the clipboard.
+- Command runs do not hand over; they end when the keyboard hides.
+- The IME's own microphone cannot replace the handover: with only the
+  continuous task held by the main app, a hidden IME is not killed, but about
+  half of its audio is lost while the screen is locked.
+
 ## HarmonyOS JS substitutes
 
 The HarmonyOS bundle runs the shared RN code with these replacements. Each one

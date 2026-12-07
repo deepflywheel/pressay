@@ -128,7 +128,8 @@ const LOWERCASE_PATTERNS: ReadonlySet<number> = new Set<number>([
 ]);
 const NOTICE_VISIBLE_MS = 5000;
 /**
- * How long a run keeps recording after the keyboard hides (see `detachOrCancelRun`): well inside the 9 s after
+ * How long a run still on the input method's own microphone keeps recording after the keyboard hides (see
+ * `detachOrCancelRun`): well inside the 9 s after
  * which HarmonyOS kills a hidden input method that is still capturing.
  */
 const DETACHED_CAPTURE_GRACE_MS = 5000;
@@ -629,12 +630,13 @@ export class ImeController implements KeyboardActions {
    * a run that ends while still detached lands in History and on the clipboard instead (`landInHistory`). Command
    * runs still end here: their write-back needs the selection they came from.
    *
-   * Unlike Android, the recording cannot outlive the keyboard for long: HarmonyOS suspends the input method
-   * process once its panel is hidden and kills it if it is still capturing (`ILLEGAL_AUDIO_CAPTURER_BY_SUSPEND`,
-   * observed 9 s after the hide on HarmonyOS 6.1), and a continuous AUDIO_RECORDING task is only available to a
-   * UIAbility, never to an InputMethodExtensionAbility. So a detached run keeps listening for
-   * DETACHED_CAPTURE_GRACE_MS (a quick lock / unlock or a glance at another app carries on seamlessly) and then
-   * stops normally, so it refines and lands instead of dying with the process.
+   * HarmonyOS suspends the input method process once its panel is hidden and kills it if it is still capturing
+   * (`ILLEGAL_AUDIO_CAPTURER_BY_SUSPEND`, observed 9 s after the hide on HarmonyOS 6.1), and a continuous
+   * AUDIO_RECORDING task is only available to a UIAbility. So a confirmed run hands the microphone to the main app
+   * (`ImeVoiceSession.useHostCapture`); its continuous task also keeps this process (same uid) from being
+   * suspended, so the detached run records on like Android's. Only when that handover did not happen does the
+   * detached run keep listening for DETACHED_CAPTURE_GRACE_MS on its own microphone and then stop normally, so it
+   * refines and lands instead of dying with the process.
    */
   private detachedSession: ImeVoiceSession | null = null;
   private detachedStopTimer: number | null = null;
@@ -657,9 +659,12 @@ export class ImeController implements KeyboardActions {
       if (this.detachedSession !== session) {
         hilog.info(0x5052, 'PressayIme', 'run detached: keyboard hidden, recording continues');
         this.clearDetachedStop();
+        // The grace applies only while the input method's own microphone runs; it is checked again when it
+        // expires, since the main app may take over just after the hide (the handover briefly hides the keyboard).
         this.detachedStopTimer = setTimeout(() => {
           this.detachedStopTimer = null;
           if (this.detachedSession !== session || !session.running) return;
+          if (session.hostCaptureActive) return;
           hilog.info(0x5052, 'PressayIme', 'run detached too long: stopping before suspension');
           void session.stop();
         }, DETACHED_CAPTURE_GRACE_MS);
@@ -1806,6 +1811,9 @@ export class ImeController implements KeyboardActions {
     const token = this.store.authSnapshot().accessToken;
     run.quotaBefore = token ? requestQuotaSnapshot(token, this.clientHeader) : null;
     void session.confirm(mode, language, run.quotaBefore);
+    // A run that may outlive the keyboard (see detachOrCancelRun) records through the main app, which holds the
+    // continuous task the input method cannot get. It must be asked now, while the keyboard is still visible.
+    if (mode !== 'command') session.useHostCapture(this.context, this.store.root, run.localId);
     // The run is going to the network: refresh the version ruling (Android checks when a run leaves idle).
     this.checkVersionPolicy('auto');
     // The account remembers the language picked last (Android `PressayTranslationChoiceClient`).

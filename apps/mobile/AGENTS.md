@@ -22,4 +22,4 @@ The layer map, placement rules, and HarmonyOS parity list are in [Mobile platfor
 
 - The iOS keyboard receives audio through the authorized host app's background audio session.
 - The Android IME records through a foreground microphone service.
-- The HarmonyOS IME records inside the input method ability and renders the shared RN keyboard UI through `RNApp`.
+- The HarmonyOS IME renders the shared RN keyboard UI through `RNApp`. A confirmed dictation records through the host app's `EntryAbility` under an AUDIO_RECORDING continuous task (`KeyboardCaptureHost`), and the IME reads the audio from the data group directory (`HostCaptureLink`). See [Mobile platforms](../../docs/mobile-platforms.md#harmonyos-keyboard-capture).
