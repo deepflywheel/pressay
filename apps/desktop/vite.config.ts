@@ -121,6 +121,7 @@ const RENDERER_ENTRIES = {
   hub: resolve(appRoot, 'src/renderer/hub.html'),
   login: resolve(appRoot, 'src/renderer/login.html'),
   onboarding: resolve(appRoot, 'src/renderer/onboarding.html'),
+  accessibilityGuide: resolve(appRoot, 'src/renderer/accessibility-guide.html'),
   capsule: resolve(appRoot, 'src/renderer/capsule.html'),
   audio: resolve(appRoot, 'src/renderer/audio.html'),
   alert: resolve(appRoot, 'src/renderer/alert.html'),

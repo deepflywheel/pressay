@@ -103,6 +103,7 @@ const bridge: DesktopBridge = {
     requestAccessibility: () => ipcRenderer.invoke('permissions:request-accessibility'),
     requestMicrophone: () => ipcRenderer.invoke('permissions:request-microphone'),
     openSettings: (pane) => ipcRenderer.invoke('permissions:open-settings', pane),
+    dragApplication: () => ipcRenderer.send('permissions:drag-application'),
     refreshAccessibility: () => ipcRenderer.invoke('permissions:refresh-accessibility'),
     repairAccessibility: () => ipcRenderer.invoke('permissions:repair-accessibility'),
     onChanged: (listener) => subscribe('permissions:changed', listener),

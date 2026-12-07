@@ -2,7 +2,15 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 
-import { app, BrowserWindow, screen, type BrowserWindowConstructorOptions } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  nativeTheme,
+  screen,
+  type BrowserWindowConstructorOptions,
+} from 'electron';
+
+import { darkColors, lightColors } from '../../shared/discord-colors.generated.js';
 
 import type { FloatingBarAlert } from '../../shared/alerts.js';
 import { getRuntimeProfile } from '../runtime/runtime-profile.js';
@@ -29,6 +37,7 @@ import {
 } from './surface-renderer-lifecycle.js';
 import { alertRevealMode, alertRevealDelayMs, type AlertRevealMode } from './alert-choreography.js';
 import { preventWindowActivation } from './panel-activation.js';
+import { presentAccessibilityGuide } from './accessibility-guide.js';
 import { PrimaryWindows, revealApplicationWindow } from './primary-windows.js';
 
 /**
@@ -45,6 +54,7 @@ export const WINDOW_KEYS = [
   'hub',
   'login',
   'onboarding',
+  'accessibility-guide',
   'capsule',
   'audio',
   'alert',
@@ -75,6 +85,7 @@ const ENTRY_FILES: Record<WindowKey, string> = {
   hub: 'hub.html',
   login: 'login.html',
   onboarding: 'onboarding.html',
+  'accessibility-guide': 'accessibility-guide.html',
   capsule: 'capsule.html',
   audio: 'audio.html',
   alert: 'alert.html',
@@ -167,6 +178,8 @@ class WindowManager {
     (key) => this.get(key),
     (key, options) => this.create(key, { ...options, webPreferences: baseWebPreferences() }),
   );
+  private readonly accessibilityDragItems = new WeakMap<Electron.WebContents, Electron.Item>();
+
   /** Multiple surface windows will receive the entire application hide event simultaneously, with restoration scheduled only once. */
   private applicationHideRecoveryTimer: NodeJS.Timeout | null = null;
   private surfaceDisplayId: number | null = null;
@@ -268,6 +281,7 @@ class WindowManager {
    * Will not be brought back by show, current surface is not activated for recovery, no visible hidden state is generated.
    */
   hideMainWindows(): void {
+    this.close('accessibility-guide');
     this.primary.hide();
     if (process.platform !== 'darwin') return;
     app.hide();
@@ -308,6 +322,61 @@ class WindowManager {
 
   openOnboarding(): BrowserWindow {
     return this.primary.openOnboarding();
+  }
+
+  async openAccessibilityGuide(
+    onboarding: BrowserWindow,
+    isAuthorized: () => boolean,
+  ): Promise<void> {
+    if (process.platform !== 'darwin' || !app.isPackaged || onboarding.isDestroyed()) return;
+    const existing = this.get('accessibility-guide');
+    if (existing) return;
+    // Drag the running application bundle, so moved or renamed copies keep their own system identity.
+    const file = path.resolve(process.execPath, '../../..');
+    if (path.extname(file).toLowerCase() !== '.app') return;
+    const icon = await app.getFileIcon(file).catch(() => null);
+    if (
+      !icon ||
+      icon.isEmpty() ||
+      onboarding.isDestroyed() ||
+      !onboarding.isVisible() ||
+      isAuthorized() ||
+      this.get('accessibility-guide')
+    )
+      return;
+
+    const width = 376;
+    const height = 198;
+    const { workArea } = screen.getDisplayMatching(onboarding.getBounds());
+    const guide = this.create('accessibility-guide', {
+      x: workArea.x + Math.max(0, workArea.width - width - 24),
+      y: workArea.y + Math.max(0, workArea.height - height - 24),
+      width,
+      height,
+      frame: false,
+      type: 'panel',
+      show: false,
+      acceptFirstMouse: true,
+      resizable: false,
+      fullscreenable: false,
+      minimizable: false,
+      maximizable: false,
+      skipTaskbar: true,
+      backgroundColor: nativeTheme.shouldUseDarkColors
+        ? darkColors.background
+        : lightColors.background,
+      webPreferences: baseWebPreferences(),
+    });
+    this.accessibilityDragItems.set(guide.webContents, { file, icon });
+    this.applyAllSpaces(guide);
+    presentAccessibilityGuide(guide, onboarding);
+  }
+
+  dragAccessibilityApplication(sender: Electron.WebContents): void {
+    const guide = this.get('accessibility-guide');
+    if (guide?.webContents !== sender || !guide.isVisible()) return;
+    const item = this.accessibilityDragItems.get(sender);
+    if (item) sender.startDrag(item);
   }
 
   /* ---------------------------- Floating Layer ---------------------------- */

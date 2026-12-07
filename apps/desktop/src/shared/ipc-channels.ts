@@ -92,6 +92,7 @@ export const INVOKE_CHANNELS = [
 
 /** A channel in the rendering layer that sends data unidirectionally to the main process without requiring a return value. */
 export const SEND_CHANNELS = [
+  'permissions:drag-application',
   'audio:report-inputs',
   'voice:context-request',
   'voice:report-capturing',

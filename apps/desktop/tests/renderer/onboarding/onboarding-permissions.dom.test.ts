@@ -60,7 +60,7 @@ afterEach(async () => {
   host.remove();
 });
 
-it('点击允许不等于已授权，两项系统状态都满足后才可继续；激活卡随系统状态前移', async () => {
+it('opens macOS accessibility settings and advances only after both system grants', async () => {
   await render({ accessibility: false, microphone: 'not-determined', keyMonitorRunning: false });
 
   expect(host.querySelector('h1')?.textContent).toBe('在电脑上设置 Pressay');
@@ -77,7 +77,8 @@ it('点击允许不等于已授权，两项系统状态都满足后才可继续�
       .click(),
   );
 
-  expect(requestAccessibility).toHaveBeenCalledOnce();
+  expect(openSettings).toHaveBeenCalledExactlyOnceWith('accessibility');
+  expect(requestAccessibility).not.toHaveBeenCalled();
   expect(continueButton().disabled).toBe(true);
 
   await render({ accessibility: true, microphone: 'not-determined', keyMonitorRunning: true });
@@ -200,4 +201,19 @@ it('麦克风曾拒绝时给出系统设置入口，授权撤销后重新阻止�
   await render({ accessibility: false, microphone: 'granted', keyMonitorRunning: false });
 
   expect(continueButton().disabled).toBe(true);
+});
+
+it('keeps the accessibility permission request on Windows', async () => {
+  await render(
+    { accessibility: false, microphone: 'not-determined', keyMonitorRunning: false },
+    'win32',
+  );
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[data-testid="permission-accessibility-request"]')!
+      .click(),
+  );
+
+  expect(requestAccessibility).toHaveBeenCalledOnce();
+  expect(openSettings).not.toHaveBeenCalled();
 });

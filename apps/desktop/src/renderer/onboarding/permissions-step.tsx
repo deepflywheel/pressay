@@ -98,10 +98,18 @@ export function PermissionsStep({
           active={active === 'accessibility'}
           busy={busy}
           failed={failed === 'accessibility'}
-          actionLabel={t('onboarding.request_accessibility')}
+          actionLabel={t(
+            platform === 'darwin'
+              ? 'onboarding.permission_open_settings'
+              : 'onboarding.request_accessibility',
+          )}
           onActivate={() => setSelected('accessibility')}
           onRequest={() =>
-            void request('accessibility', () => bridge().permissions.requestAccessibility())
+            void request('accessibility', () =>
+              platform === 'darwin'
+                ? bridge().permissions.openSettings('accessibility')
+                : bridge().permissions.requestAccessibility(),
+            )
           }
           onOpenSettings={() =>
             void request('accessibility', () => bridge().permissions.openSettings('accessibility'))
