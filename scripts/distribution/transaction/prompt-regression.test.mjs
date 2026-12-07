@@ -1,8 +1,14 @@
 import { expect, it } from 'vitest';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { verifyFullRegression, verifySegmentedNameRegression } from './prompt-regression.mjs';
+import {
+  CONTENT_REGRESSION_CASES,
+  verifyContentRegression,
+  verifyFullRegression,
+  verifySegmentedNameRegression,
+} from './prompt-regression.mjs';
 import { productRoot } from './state.mjs';
 
 it('正式发版调用批量入口，拒绝失败、旧 HEAD、少跑样本及修复掩盖的拒绝', () => {
@@ -140,6 +146,86 @@ it('分段姓名门禁绑定当前候选，四个原始用例必须全部通过'
     ]) {
       expect(() => verifySegmentedNameRegression('candidate', file, execute(patch))).toThrow(
         /分段姓名回归未通过/,
+      );
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it('发版内容回归绑定当前候选，并要求覆盖本次运行、全部通过的逐例复核；同 HEAD 的通过回执不重跑', () => {
+  const planned = JSON.parse(
+    readFileSync(path.join(productRoot, CONTENT_REGRESSION_CASES), 'utf8'),
+  ).length;
+  const directory = mkdtempSync(path.join(tmpdir(), 'pressay-content-regression-'));
+  const run = path.join(directory, 'run');
+  mkdirSync(run);
+  writeFileSync(path.join(run, 'results.ndjson'), '{"id":"a"}\n');
+  const results = createHash('sha256').update('{"id":"a"}\n').digest('hex');
+  const receiptPath = path.join(directory, 'receipt.json');
+  const receipt = {
+    head: 'candidate',
+    passed: true,
+    dirty: false,
+    model: 'us.openai.gpt-6.1-terra',
+    reasoningEffort: 'none',
+    rounds: 1,
+    casesPerRound: planned,
+    plannedExecutions: planned,
+    completedExecutions: planned,
+    casesSha256: 'cases',
+    reportDirectory: run,
+  };
+  const summary = {
+    resultsSha256: results,
+    manifest: { casesSha256: 'cases' },
+    planComplete: true,
+    executed: planned,
+    reviewer: { kind: 'agent', name: 'reviewer' },
+    total: { accuracy: { passed: planned, failed: 0, uncertain: 0, total: planned } },
+  };
+  let calls = 0;
+  const execute = (patch) => (command, args, options) => {
+    calls += 1;
+    expect(args).toContain('release-content');
+    expect(args.at(-1)).toBe(receiptPath);
+    expect(options).toEqual({ cwd: productRoot });
+    writeFileSync(receiptPath, JSON.stringify({ ...receipt, ...patch }));
+  };
+  const review = (patch) =>
+    writeFileSync(
+      path.join(run, 'assessment-summary.json'),
+      JSON.stringify({ ...summary, ...patch }),
+    );
+  try {
+    expect(() => verifyContentRegression('candidate', receiptPath, execute({}))).toThrow(
+      /待逐例复核/,
+    );
+    expect(calls).toBe(1);
+    review({});
+    const evidence = verifyContentRegression('candidate', receiptPath, execute({}));
+    expect(calls).toBe(1);
+    expect(evidence.review.reviewer).toEqual(summary.reviewer);
+    for (const patch of [
+      { resultsSha256: 'other' },
+      { manifest: { casesSha256: 'other' } },
+      { planComplete: false },
+      { total: { accuracy: { passed: planned - 1, failed: 0, uncertain: 1, total: planned } } },
+    ]) {
+      review(patch);
+      expect(() => verifyContentRegression('candidate', receiptPath, execute({}))).toThrow(
+        /逐例复核未覆盖本次运行/,
+      );
+    }
+    for (const patch of [
+      { passed: false },
+      { head: 'old' },
+      { dirty: true },
+      { completedExecutions: 1 },
+    ]) {
+      rmSync(receiptPath, { force: true });
+      expect(() => verifyContentRegression('candidate', receiptPath, execute(patch))).toThrow(
+        /发版内容回归未通过/,
       );
     }
   } finally {

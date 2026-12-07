@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileDigest, productRoot, readJSON } from './state.mjs';
 import { run } from './io.mjs';
@@ -63,6 +65,79 @@ export function verifyFullRegression(head, receiptPath, execute = run, { waiver 
   }
   if (failure) throw failure;
   throw new Error('完整上下文回归未通过，或回执未绑定当前干净 HEAD 的完整 112 次执行');
+}
+
+export const CONTENT_REGRESSION_CASES = 'apps/server/scripts/prompt-test/release-content.json';
+const REVIEW_GUIDE = 'apps/server/scripts/prompt-test/docs/agent-prompt.md';
+
+/**
+ * Release content regression: translation, commands, glyphs and long segmented text, which acceptance cases no
+ * longer judge on every client. A clean mechanical run is not enough; the release also needs a complete
+ * per-case semantic review of that exact run in which every execution passed.
+ * A passing receipt for the same HEAD is reused, so recording the review does not pay for another run.
+ */
+export function verifyContentRegression(head, receiptPath, execute = run) {
+  const planned = readJSON(path.join(productRoot, CONTENT_REGRESSION_CASES)).length;
+  const bound = (receipt) =>
+    receipt.passed === true &&
+    !receipt.dirty &&
+    receipt.head === head &&
+    receipt.model === 'us.openai.gpt-6.1-terra' &&
+    receipt.reasoningEffort === 'none' &&
+    receipt.rounds === 1 &&
+    receipt.casesPerRound === planned &&
+    receipt.plannedExecutions === planned &&
+    receipt.completedExecutions === planned;
+  let receipt = existsSync(receiptPath) ? readJSON(receiptPath) : null;
+  if (!receipt || !bound(receipt)) {
+    execute(
+      process.execPath,
+      [
+        'scripts/runtime/run-local.mjs',
+        'node apps/server/scripts/prompt-test/run.mjs',
+        '--suite',
+        'release-content',
+        '--rounds',
+        '1',
+        '--receipt',
+        receiptPath,
+      ],
+      { cwd: productRoot },
+    );
+    receipt = readJSON(receiptPath);
+    if (!bound(receipt))
+      throw new Error(`发版内容回归未通过，或回执未绑定当前干净 HEAD 的完整 ${planned} 次执行`);
+  }
+  const directory = receipt.reportDirectory;
+  const summaryPath = path.join(directory, 'assessment-summary.json');
+  if (!existsSync(summaryPath)) {
+    throw new Error(
+      `发版内容回归已跑完，待逐例复核：按 ${REVIEW_GUIDE} 复核 ${path.join(directory, 'review.md')}，` +
+        `写入 assessments.json 并运行 pnpm run eval:prompts -- --report ${directory} --assessments ${path.join(directory, 'assessments.json')}，再重跑 prepare`,
+    );
+  }
+  const summary = readJSON(summaryPath);
+  const results = createHash('sha256')
+    .update(readFileSync(path.join(directory, 'results.ndjson')))
+    .digest('hex');
+  const accuracy = summary.total?.accuracy;
+  if (
+    summary.resultsSha256 !== results ||
+    summary.manifest?.casesSha256 !== receipt.casesSha256 ||
+    summary.planComplete !== true ||
+    summary.executed !== planned ||
+    accuracy?.total !== planned ||
+    accuracy.passed !== planned
+  ) {
+    throw new Error('发版内容回归的逐例复核未覆盖本次运行，或有未通过、存疑的用例');
+  }
+  return {
+    head,
+    path: receiptPath,
+    sha256: fileDigest(receiptPath),
+    review: { path: summaryPath, sha256: fileDigest(summaryPath), reviewer: summary.reviewer },
+    passedAt: new Date().toISOString(),
+  };
 }
 
 const segmentedNameCases = [

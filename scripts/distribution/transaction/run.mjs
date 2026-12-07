@@ -44,7 +44,11 @@ import {
   runtimeRelease,
   serviceState,
 } from '../../../scripts/toolchain/scripts/deployment/ecs.mjs';
-import { verifyFullRegression, verifySegmentedNameRegression } from './prompt-regression.mjs';
+import {
+  verifyContentRegression,
+  verifyFullRegression,
+  verifySegmentedNameRegression,
+} from './prompt-regression.mjs';
 import { devSmokePorts, ensureSocketSafeTemporaryDirectory, runDevSmoke } from './dev-smoke.mjs';
 import {
   assertPreflight,
@@ -576,6 +580,15 @@ async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
       undefined,
       { waiver: waiveFullRegression },
     );
+  save(file, m);
+  // Content criteria that acceptance cases no longer judge per client; every release needs it, reviewed case by case.
+  if (!m.contentRegression) {
+    m.contentRegression = verifyContentRegression(
+      m.head,
+      path.join(path.dirname(file), 'content-regression-receipt.json'),
+    );
+    save(file, m);
+  }
   if (
     m.scope.backend &&
     process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true' &&

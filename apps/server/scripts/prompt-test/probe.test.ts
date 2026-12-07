@@ -43,6 +43,49 @@ describe('Prompt 探针的统计分母', () => {
       vi.unstubAllEnvs();
     }
   });
+  it('发版内容集覆盖改口语义、口述不误译、翻译、指令创作、简繁字形与 9 分钟分批长文本', () => {
+    const cases = parseCases(
+      JSON.parse(readFileSync(new URL('./release-content.json', import.meta.url), 'utf8')),
+    );
+    const capabilities = new Set(cases.map((item) => item.capability));
+
+    for (const capability of [
+      'semantics',
+      'dictation-literal',
+      'zh-en',
+      'compose',
+      'glyph',
+      'long',
+    ])
+      expect(capabilities, capability).toContain(capability);
+    // Every case states machine checks; semantics still need the per-case review the release requires.
+    for (const item of cases) {
+      expect(item.reviewCriteria, item.id).toMatch(/逐例人工或 Agent 复核/u);
+      expect(
+        (item.mustContain?.length ?? 0) + (item.mustMatch?.length ?? 0),
+        item.id,
+      ).toBeGreaterThan(0);
+    }
+    const long = cases.filter((item) => item.capability === 'long');
+    expect(
+      long.map((item) => [item.locale, item.mode === 'dictation' ? item.outputLanguage : null]),
+    ).toEqual([
+      ['zh-CN', undefined],
+      ['zh-TW', undefined],
+      ['zh-CN', 'en-US'],
+    ]);
+    for (const item of long) {
+      if (item.mode !== 'dictation') throw new Error('长文本必须是口述');
+      // Eighteen 30-second batches cover the nine-minute recording limit.
+      expect(item.deltas).toHaveLength(18);
+      expect(item.stopTail).toBe(true);
+    }
+    expect(
+      cases
+        .filter((item) => item.mode === 'dictation' && item.outputLanguage)
+        .map((item) => item.outputLanguage),
+    ).toEqual(expect.arrayContaining(['en-US', 'ja', 'zh-CN']));
+  });
   it('正式发版集是中英文各 56 条，全部直接走 full 尾轮，含已有草稿纠正', async () => {
     const cases = parseCases(
       JSON.parse(readFileSync(new URL('./full-regression.json', import.meta.url), 'utf8')),

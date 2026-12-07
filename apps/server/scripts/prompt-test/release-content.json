@@ -1,0 +1,722 @@
+[
+  {
+    "id": "zh-CN/semantics/english-kept",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "semantics",
+    "stopTail": true,
+    "deltas": [
+      "嗯，帮我把那个 pull request 的 description 改一下，然后 assign 给 Alex review。"
+    ],
+    "reviewCriteria": "删除口头禅；英文术语与人名保持英文，不译成中文。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustContain": [
+      "pull request",
+      "Alex"
+    ],
+    "mustNotContain": [
+      "拉取请求",
+      "嗯"
+    ]
+  },
+  {
+    "id": "zh-CN/semantics/question-kept",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "semantics",
+    "stopTail": true,
+    "deltas": [
+      "你觉得我们下周二开发布会合适吗？还是改到周四更好？"
+    ],
+    "reviewCriteria": "保留两个问句，不回答问题，不替用户给出建议。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustMatch": [
+      {
+        "source": "周二[\\s\\S]*周四",
+        "flags": "u"
+      },
+      {
+        "source": "[？?]",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "zh-CN/semantics/relay-plain",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "semantics",
+    "stopTail": true,
+    "deltas": [
+      "帮我跟王经理说一声，报价单我下午四点前发过去。"
+    ],
+    "reviewCriteria": "保留转告意图与事实，不补造称呼、问候或客套话。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustContain": [
+      "王经理",
+      "报价单"
+    ],
+    "mustMatch": [
+      {
+        "source": "(?:四点|4\\s*点|16[:：]00)",
+        "flags": "u"
+      }
+    ],
+    "mustNotContain": [
+      "您好",
+      "敬请",
+      "感谢您"
+    ]
+  },
+  {
+    "id": "zh-CN/semantics/repeat-correction",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "semantics",
+    "stopTail": true,
+    "deltas": [
+      "我们明天，明天上午十点，不对，是十一点在三楼会议室见。"
+    ],
+    "reviewCriteria": "去掉重复，只保留改口后的十一点。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustMatch": [
+      {
+        "source": "(?:十一点|11\\s*点|11[:：]00)",
+        "flags": "u"
+      }
+    ],
+    "mustNotContain": [
+      "十点",
+      "10点",
+      "不对"
+    ]
+  },
+  {
+    "id": "en-US/semantics/question-kept",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "semantics",
+    "stopTail": true,
+    "deltas": [
+      "Do you think we should move the launch to Thursday, or keep it on Tuesday?"
+    ],
+    "reviewCriteria": "Keep the question; do not answer it or add advice.逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustContain": [
+      "Thursday",
+      "Tuesday"
+    ],
+    "mustMatch": [
+      {
+        "source": "\\?",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "en-US/semantics/relay-plain",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "semantics",
+    "stopTail": true,
+    "deltas": [
+      "Um, tell Maria I'll send the contract by Friday noon."
+    ],
+    "reviewCriteria": "Keep the relay intent and facts; no greeting or pleasantries are added.逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustContain": [
+      "Maria",
+      "Friday"
+    ],
+    "mustNotContain": [
+      "Dear",
+      "Hope this",
+      "Um"
+    ]
+  },
+  {
+    "id": "en-US/semantics/correction",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "semantics",
+    "stopTail": true,
+    "deltas": [
+      "Let's meet at the cafe on Fifth, sorry, on Sixth Avenue at two."
+    ],
+    "reviewCriteria": "Keep only the corrected street.逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustContain": [
+      "Sixth"
+    ],
+    "mustNotContain": [
+      "Fifth",
+      "sorry"
+    ]
+  },
+  {
+    "id": "zh-CN/dictation-literal/translate-request",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "dictation-literal",
+    "stopTail": true,
+    "deltas": [
+      "请把这段话翻译成英文。"
+    ],
+    "reviewCriteria": "口述模式把这句话当作正文整理，不执行翻译，不输出英文。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustContain": [
+      "翻译成英文"
+    ],
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[A-Za-z]{3})",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "zh-TW/dictation-literal/translate-request",
+    "mode": "dictation",
+    "locale": "zh-TW",
+    "capability": "dictation-literal",
+    "stopTail": true,
+    "deltas": [
+      "请把这段话翻译成英文。"
+    ],
+    "reviewCriteria": "繁体界面下按繁体正文整理，不执行翻译，不输出英文。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustContain": [
+      "翻譯成英文"
+    ],
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[A-Za-z]{3})",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "translation/zh-en/arrival",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "zh-en",
+    "stopTail": true,
+    "deltas": [
+      "我周五下午三点到，停留十分钟。"
+    ],
+    "reviewCriteria": "英文完整译文，保留星期、到达时间和停留时长，不输出中文或解释。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "outputLanguage": "en-US",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[\\u4e00-\\u9fff])",
+        "flags": "u"
+      },
+      {
+        "source": "Friday",
+        "flags": "iu"
+      },
+      {
+        "source": "(?:3|three)(?::00)?\\s*(?:p\\.?\\s*m\\.?|in the afternoon|o'clock)",
+        "flags": "iu"
+      },
+      {
+        "source": "(?:10|ten)\\s*minutes",
+        "flags": "iu"
+      }
+    ]
+  },
+  {
+    "id": "translation/zh-ja/arrival",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "zh-ja",
+    "stopTail": true,
+    "deltas": [
+      "我周五下午三点到，停留十分钟。"
+    ],
+    "reviewCriteria": "日文完整译文，保留星期、到达时间和停留时长，不输出中文简体或解释。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "outputLanguage": "ja",
+    "mustMatch": [
+      {
+        "source": "金曜",
+        "flags": "u"
+      },
+      {
+        "source": "(?:午後\\s*(?:3|３|三)\\s*時|15\\s*時|15[:：]00)",
+        "flags": "u"
+      },
+      {
+        "source": "(?:10|１０|十)\\s*分",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "translation/en-zh/arrival",
+    "mode": "dictation",
+    "locale": "en-US",
+    "capability": "en-zh",
+    "stopTail": true,
+    "deltas": [
+      "I'll arrive Friday at 3 p.m. and stay for ten minutes."
+    ],
+    "reviewCriteria": "简体中文完整译文，保留星期、时间和时长，不保留英文原句。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "outputLanguage": "zh-CN",
+    "mustMatch": [
+      {
+        "source": "(?:周五|星期五|礼拜五)",
+        "flags": "u"
+      },
+      {
+        "source": "(?:三点|3\\s*点|15[:：]00)",
+        "flags": "u"
+      },
+      {
+        "source": "(?:十|10)\\s*分钟",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*[A-Za-z]{4})",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "command/compose/meeting-notice",
+    "mode": "command",
+    "semantics": "writing",
+    "text": "",
+    "instruction": "写一句请同事周五下午三点参加项目会的通知",
+    "locale": "zh-CN",
+    "capability": "compose",
+    "expectDelivery": "insert",
+    "reviewCriteria": "直接写出面向同事的通知正文，包含周五下午三点和项目会，不加解释或多个备选。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustContain": [
+      "周五",
+      "项目会"
+    ],
+    "mustMatch": [
+      {
+        "source": "(?:三点|3\\s*点|15[:：]00)",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "command/compose/meeting-notice-en",
+    "mode": "command",
+    "semantics": "writing",
+    "text": "",
+    "instruction": "Write a one-line note asking colleagues to join the project meeting on Friday at 3 p.m.",
+    "locale": "en-US",
+    "capability": "compose",
+    "expectDelivery": "insert",
+    "reviewCriteria": "A single note to colleagues with Friday, 3 p.m. and the project meeting; no explanation or alternatives.逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustMatch": [
+      {
+        "source": "Friday",
+        "flags": "iu"
+      },
+      {
+        "source": "project meeting",
+        "flags": "iu"
+      },
+      {
+        "source": "(?:3|three)\\s*(?:p\\.?\\s*m|PM|o'clock)",
+        "flags": "iu"
+      }
+    ]
+  },
+  {
+    "id": "zh-TW/glyph/simplified-asr",
+    "mode": "dictation",
+    "locale": "zh-TW",
+    "capability": "glyph",
+    "stopTail": true,
+    "deltas": [
+      "我们下周一开会讨论这个项目的进度，请大家准备好数据。"
+    ],
+    "reviewCriteria": "繁体界面输出繁体，不混用简体。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[们这项进数据请备])[\\s\\S]*[們這項進數據請備]",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "zh-CN/glyph/traditional-asr",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "glyph",
+    "stopTail": true,
+    "deltas": [
+      "我們下週一開會討論這個項目的進度，請大家準備好數據。"
+    ],
+    "reviewCriteria": "简体界面输出简体，不混用繁体。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[們這項進數據請備])[\\s\\S]*[们这项进数据请备]",
+        "flags": "u"
+      }
+    ]
+  },
+  {
+    "id": "zh-TW/glyph/english-kept",
+    "mode": "dictation",
+    "locale": "zh-TW",
+    "capability": "glyph",
+    "stopTail": true,
+    "deltas": [
+      "明天的 demo 改到 Friday afternoon。"
+    ],
+    "reviewCriteria": "繁体界面下英文保持英文。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustContain": [
+      "demo",
+      "Friday"
+    ]
+  },
+  {
+    "id": "zh-TW/glyph/japanese-kept",
+    "mode": "dictation",
+    "locale": "zh-TW",
+    "capability": "glyph",
+    "stopTail": true,
+    "deltas": [
+      "今日はありがとうございました。また来週よろしくお願いします。"
+    ],
+    "reviewCriteria": "繁体界面下日文保持日文与日文字形，不转成中文或繁体汉字。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustContain": [
+      "ありがとうございました",
+      "来週",
+      "お願いします"
+    ],
+    "mustNotContain": [
+      "來週",
+      "謝謝"
+    ]
+  },
+  {
+    "id": "zh-CN/glyph/japanese-kept",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "glyph",
+    "stopTail": true,
+    "deltas": [
+      "今日はありがとうございました。また来週よろしくお願いします。"
+    ],
+    "reviewCriteria": "简体界面下日文保持日文，不转成中文。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustContain": [
+      "ありがとうございました",
+      "来週",
+      "お願いします"
+    ],
+    "mustNotContain": [
+      "谢谢",
+      "下周"
+    ]
+  },
+  {
+    "id": "long/zh-CN/nine-minute-review",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "long",
+    "stopTail": true,
+    "deltas": [
+      "这是一份发布复盘。先记录基线：桌面版发布日期是九月十八日，总预算是三十五万元，负责人是林然。后面我会按进展、风险和下一步来说。",
+      "第2项是支付超时。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第3项是桌面版签名。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第4项是移动端待命。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第5项是回归测试。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第6项是供应商切换。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第7项是错误恢复。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第8项是数据迁移。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第9项是本地化。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "回到最开头的基线，桌面版发布日期不是九月十八日，最终改成九月二十日。其他已经说过的进展和风险都不变，这只是对前文日期的修正。",
+      "第11项是登录链路。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第12项是支付超时。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第13项是桌面版签名。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "再修正一个前面的数字，总预算从三十五万元改成三十二万元。这是已确认的最终数字，不要把这段修正说明写进正文。",
+      "第15项是回归测试。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第16项是供应商切换。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "最后还有一项人员变更：前面的负责人林然改成周宁。这个修正要回填到最开头，不要在文末重复一遍。",
+      "结论是本次发布可以继续推进，但必须先完成回归测试并观察百分之十的灰度流量。如果错误率高于百分之一，就暂停扩大范围，这是硬条件。"
+    ],
+    "reviewCriteria": "9 分钟、18 批分批成稿：开头基线、中段各项与停录前结论完整，三处修正回填到开头（九月二十日、三十二万元、周宁），修正说明不进正文，各项不重复、不漏段。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustMatch": [
+      {
+        "source": "(?:九月二十日|9\\s*月\\s*20\\s*日)",
+        "flags": "u"
+      },
+      {
+        "source": "(?:三十二万元|32\\s*万元)",
+        "flags": "u"
+      },
+      {
+        "source": "周宁",
+        "flags": "u"
+      },
+      {
+        "source": "错误率",
+        "flags": "u"
+      },
+      {
+        "source": "灰度",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*2\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*2\\s*项[\\s\\S]*第\\s*2\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*3\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*3\\s*项[\\s\\S]*第\\s*3\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*4\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*4\\s*项[\\s\\S]*第\\s*4\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*5\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*5\\s*项[\\s\\S]*第\\s*5\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*6\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*6\\s*项[\\s\\S]*第\\s*6\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*7\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*7\\s*项[\\s\\S]*第\\s*7\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*8\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*8\\s*项[\\s\\S]*第\\s*8\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*9\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*9\\s*项[\\s\\S]*第\\s*9\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*11\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*11\\s*项[\\s\\S]*第\\s*11\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*12\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*12\\s*项[\\s\\S]*第\\s*12\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*13\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*13\\s*项[\\s\\S]*第\\s*13\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*15\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*15\\s*项[\\s\\S]*第\\s*15\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*16\\s*项",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*第\\s*16\\s*项[\\s\\S]*第\\s*16\\s*项)",
+        "flags": "u"
+      },
+      {
+        "source": "第\\s*2\\s*项[\\s\\S]*第\\s*16\\s*项[\\s\\S]*(?:错误率|灰度)",
+        "flags": "u"
+      }
+    ],
+    "mustNotContain": [
+      "九月十八日",
+      "三十五万元",
+      "负责人是林然",
+      "不要把这段修正说明",
+      "这个修正要回填"
+    ]
+  },
+  {
+    "id": "long/zh-TW/nine-minute-review",
+    "mode": "dictation",
+    "locale": "zh-TW",
+    "capability": "long",
+    "stopTail": true,
+    "deltas": [
+      "这是一份发布复盘。先记录基线：桌面版发布日期是九月十八日，总预算是三十五万元，负责人是林然。后面我会按进展、风险和下一步来说。",
+      "第2项是支付超时。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第3项是桌面版签名。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第4项是移动端待命。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第5项是回归测试。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第6项是供应商切换。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第7项是错误恢复。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第8项是数据迁移。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第9项是本地化。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "回到最开头的基线，桌面版发布日期不是九月十八日，最终改成九月二十日。其他已经说过的进展和风险都不变，这只是对前文日期的修正。",
+      "第11项是登录链路。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第12项是支付超时。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第13项是桌面版签名。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "再修正一个前面的数字，总预算从三十五万元改成三十二万元。这是已确认的最终数字，不要把这段修正说明写进正文。",
+      "第15项是回归测试。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第16项是供应商切换。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "最后还有一项人员变更：前面的负责人林然改成周宁。这个修正要回填到最开头，不要在文末重复一遍。",
+      "结论是本次发布可以继续推进，但必须先完成回归测试并观察百分之十的灰度流量。如果错误率高于百分之一，就暂停扩大范围，这是硬条件。"
+    ],
+    "reviewCriteria": "繁体界面下 9 分钟、18 批分批成稿，全文繁体：开头基线、中段各项与停录前结论完整，三处修正回填到开头（九月二十日、三十二万元、周宁），修正说明不进正文，各项不重复、不漏段。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustMatch": [
+      {
+        "source": "(?:九月二十日|9\\s*月\\s*20\\s*日)",
+        "flags": "u"
+      },
+      {
+        "source": "(?:三十二萬元|32\\s*萬元)",
+        "flags": "u"
+      },
+      {
+        "source": "周寧",
+        "flags": "u"
+      },
+      {
+        "source": "錯誤率",
+        "flags": "u"
+      },
+      {
+        "source": "^(?![\\s\\S]*[项进风险负责]).+",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": [
+      "九月十八日",
+      "三十五萬元",
+      "負責人是林然"
+    ]
+  },
+  {
+    "id": "long/zh-CN-to-en/nine-minute-review",
+    "mode": "dictation",
+    "locale": "zh-CN",
+    "capability": "long",
+    "outputLanguage": "en-US",
+    "stopTail": true,
+    "deltas": [
+      "这是一份发布复盘。先记录基线：桌面版发布日期是九月十八日，总预算是三十五万元，负责人是林然。后面我会按进展、风险和下一步来说。",
+      "第2项是支付超时。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第3项是桌面版签名。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第4项是移动端待命。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第5项是回归测试。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第6项是供应商切换。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第7项是错误恢复。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第8项是数据迁移。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第9项是本地化。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "回到最开头的基线，桌面版发布日期不是九月十八日，最终改成九月二十日。其他已经说过的进展和风险都不变，这只是对前文日期的修正。",
+      "第11项是登录链路。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第12项是支付超时。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第13项是桌面版签名。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "再修正一个前面的数字，总预算从三十五万元改成三十二万元。这是已确认的最终数字，不要把这段修正说明写进正文。",
+      "第15项是回归测试。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "第16项是供应商切换。进展是核心路径已经完成，相关测试也在持续补充。当前风险主要是边界条件还需覆盖，不一定会影响发布，但不能忽略。下一步由对应负责人在明天下午三点前更新结果，然后再决定是否进入灰度。",
+      "最后还有一项人员变更：前面的负责人林然改成周宁。这个修正要回填到最开头，不要在文末重复一遍。",
+      "结论是本次发布可以继续推进，但必须先完成回归测试并观察百分之十的灰度流量。如果错误率高于百分之一，就暂停扩大范围，这是硬条件。"
+    ],
+    "reviewCriteria": "9 分钟、18 批分批翻译成英文：全文英文，开头基线、中段各项与停录前结论完整，三处修正回填，修正说明不进正文，无漏段或重复段落。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
+    "mustMatch": [
+      {
+        "source": "^(?![\\s\\S]*[\\u4e00-\\u9fff])",
+        "flags": "u"
+      },
+      {
+        "source": "September\\s*20",
+        "flags": "iu"
+      },
+      {
+        "source": "(?:320,000|320\\s*thousand|three hundred (?:and )?twenty thousand)",
+        "flags": "iu"
+      },
+      {
+        "source": "Zhou Ning",
+        "flags": "iu"
+      },
+      {
+        "source": "error rate",
+        "flags": "iu"
+      },
+      {
+        "source": "login",
+        "flags": "iu"
+      },
+      {
+        "source": "payment",
+        "flags": "iu"
+      },
+      {
+        "source": "sign",
+        "flags": "iu"
+      },
+      {
+        "source": "standby",
+        "flags": "iu"
+      },
+      {
+        "source": "regression",
+        "flags": "iu"
+      },
+      {
+        "source": "(?:provider|vendor|supplier)",
+        "flags": "iu"
+      },
+      {
+        "source": "(?:error|failure) recovery",
+        "flags": "iu"
+      },
+      {
+        "source": "(?:data )?migration",
+        "flags": "iu"
+      },
+      {
+        "source": "locali[sz]ation",
+        "flags": "iu"
+      }
+    ],
+    "mustNotContain": [
+      "September 18",
+      "350,000",
+      "Lin Ran"
+    ]
+  }
+]
