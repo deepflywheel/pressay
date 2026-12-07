@@ -168,6 +168,12 @@ export function GeneralPane({ onOpenHistory }: { onOpenHistory(): void }): React
             onChange={(next) => update({ device: { interactionSounds: next } })}
           />
         </SettingRow>
+        <SettingRow title={t('settings.mute_background_audio')}>
+          <Switch
+            checked={device.muteBackgroundAudio}
+            onChange={(next) => update({ device: { muteBackgroundAudio: next } })}
+          />
+        </SettingRow>
       </SettingSection>
 
       <SettingSection title="应用行为">

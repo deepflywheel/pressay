@@ -85,6 +85,7 @@ import {
 import { recordVoiceHistory } from '../history/voice-history.js';
 import { ownerEpoch } from '../storage/local-data.js';
 import { logger } from '../diagnostics/logger.js';
+import { DictationOutputMute } from '../system/dictation-output-mute.js';
 import { nativeHelper } from '../system/native-helper.js';
 import { recordAppActivity } from '../telemetry/activity-events.js';
 import { accountStore } from '../account/account-store.js';
@@ -202,6 +203,7 @@ interface RunSession {
 
 /** Results and local command details upon completion of a single run. */
 class VoiceRunController {
+  private readonly outputMute = new DictationOutputMute();
   private readonly delivery: VoiceDelivery = new VoiceDelivery({
     recordHistory: (outcome, status, appName) => this.recordHistory(outcome, status, appName),
     markDeliveryTime: (runId, at) => this.markDeliveryTime(runId, at),
@@ -432,6 +434,7 @@ class VoiceRunController {
     const previousPhase = this.state.phase;
     const previousRunId = this.state.runId;
     this.state = { ...this.state, ...patch };
+    if (!this.isCapturing) this.outputMute.stop();
     if (previousRunId && (this.state.phase === 'idle' || isTerminalRunPhase(this.state.phase))) {
       recordingStore.discardTransient(previousRunId);
     }
@@ -463,13 +466,18 @@ class VoiceRunController {
     }
   }
 
+  private resetVoiceState(): void {
+    this.outputMute.stop();
+    this.state = IDLE_STATE;
+    windowManager.broadcast('voice:state-changed', this.state);
+  }
+
   /** Return to the standby state: The status, network requirements, and activity markers are reattached. */
   private settleIdle(): void {
     if (this.state.runId) fileRecovery.cancel(this.state.runId);
     this.sentContext = null;
     this.clearSpeechReconnectNotice();
-    this.state = IDLE_STATE;
-    windowManager.broadcast('voice:state-changed', this.state);
+    this.resetVoiceState();
     desktopNotifications.noteNetworkDemand(false);
     desktopNotifications.noteVoiceActivity(true);
   }
@@ -492,6 +500,23 @@ class VoiceRunController {
       return;
     this.readyFeedbackRunId = runId;
     this.playFeedbackSound('ready-to-speak');
+    const { muteBackgroundAudio, interactionSounds } = deviceStore.get();
+    if (muteBackgroundAudio) {
+      // Leave room for the 180 ms ready cue and output buffering before muting the endpoint.
+      this.outputMute.start(interactionSounds ? 250 : 0);
+    }
+  }
+
+  setDictationOutputMute(enabled: boolean): void {
+    if (!enabled) {
+      this.outputMute.stop();
+    } else if (
+      this.isCapturing &&
+      this.state.runId !== null &&
+      this.readyFeedbackRunId === this.state.runId
+    ) {
+      this.outputMute.start();
+    }
   }
 
   private resetLater(delayMs: number): void {
@@ -870,8 +895,7 @@ class VoiceRunController {
       windowManager.send('audio', 'voice:cancel-requested');
       speechStreamHost.abort(runId);
       voiceChannelWarmSlot.resumeAfterRun();
-      this.state = IDLE_STATE;
-      windowManager.broadcast('voice:state-changed', this.state);
+      this.resetVoiceState();
       desktopNotifications.noteVoiceActivity(true);
       // Secure input box silent rejection: The password box is visible to users, which is why it is important to secure it.
       // When accessibility is not authorized, a receipt is still generated, which is a state that the user can resolve.
@@ -2749,8 +2773,7 @@ class VoiceRunController {
 
     this.practice.clearRun(payload.runId);
     recordingStore.discardTransient(payload.runId);
-    this.state = IDLE_STATE;
-    windowManager.broadcast('voice:state-changed', this.state);
+    this.resetVoiceState();
     windowManager.send('onboarding', 'onboarding:practice-result', completion.result);
     desktopNotifications.dismissFinishing();
     desktopNotifications.noteNetworkDemand(false);
@@ -2807,8 +2830,7 @@ class VoiceRunController {
       this.setState({ phase: 'succeeded', failureKind: null });
       this.resetLater(SUCCESS_LINGER_MS);
     } else {
-      this.state = IDLE_STATE;
-      windowManager.broadcast('voice:state-changed', this.state);
+      this.resetVoiceState();
     }
     desktopNotifications.dismissFinishing();
     desktopNotifications.noteVoiceActivity(true);
@@ -2834,8 +2856,7 @@ class VoiceRunController {
       traceContext: this.runTrace,
       decision: preserved ? 'kept-in-history' : 'empty',
     });
-    this.state = IDLE_STATE;
-    windowManager.broadcast('voice:state-changed', this.state);
+    this.resetVoiceState();
     desktopNotifications.dismissFinishing();
     desktopNotifications.noteVoiceActivity(true);
     this.clearSession();

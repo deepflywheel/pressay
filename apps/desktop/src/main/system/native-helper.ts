@@ -730,7 +730,7 @@ export function helperBinaryRelativePath(
  * Developed directly using the build artifacts from the desktop; packaged with extraResources.
  * It is more reliable to explicitly write out both paths than to guess the directory structure at runtime.
  */
-function resolveHelperBinaryPath(): string {
+export function resolveHelperBinaryPath(): string {
   if (getRuntimeProfile().kind === 'production') {
     return path.join(process.resourcesPath, 'native', helperBinaryName());
   }

@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 import { DEFAULT_VOICE_SHORTCUT, SHORTCUT_BINDING_SCHEMA } from './shortcuts.ts';
 
+export const DEFAULT_MUTE_BACKGROUND_AUDIO = true;
+
 /** Set device fields that are explicitly exposed for IPC. These fields are projected by the schema when reading, and only these keys are allowed when writing. */
 export const DESKTOP_DEVICE_SETTINGS_SCHEMA = z.object({
   localeOverride: DISPLAY_LOCALE_SCHEMA.nullable(),
@@ -13,6 +15,7 @@ export const DESKTOP_DEVICE_SETTINGS_SCHEMA = z.object({
   commandShortcut: SHORTCUT_BINDING_SCHEMA.nullable(),
   microphoneDeviceId: z.string().nullable(),
   interactionSounds: z.boolean(),
+  muteBackgroundAudio: z.boolean(),
   launchAtLogin: z.boolean(),
   showInDock: z.boolean(),
   lastSeenProductUpdateRevision: z.string().min(1).nullable(),
@@ -29,6 +32,7 @@ export const DEFAULT_DESKTOP_DEVICE_SETTINGS: DesktopDeviceSettings = {
   commandShortcut: null,
   microphoneDeviceId: null,
   interactionSounds: true,
+  muteBackgroundAudio: DEFAULT_MUTE_BACKGROUND_AUDIO,
   launchAtLogin: true,
   showInDock: true,
   lastSeenProductUpdateRevision: null,

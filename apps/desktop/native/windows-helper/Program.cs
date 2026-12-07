@@ -13,6 +13,12 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        if (args.Contains("--mute-during-dictation", StringComparer.Ordinal))
+        {
+            Environment.ExitCode = DictationOutputMute.Run();
+            return;
+        }
+
         if (args.Contains("--self-test-keyboard", StringComparer.Ordinal))
         {
             var result = KeyboardMonitor.SelfTestModifierNormalization();
