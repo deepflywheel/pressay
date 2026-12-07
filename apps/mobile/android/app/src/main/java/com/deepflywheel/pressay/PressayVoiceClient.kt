@@ -225,6 +225,9 @@ class PressayVoiceClient(
   /** The provider flow is disconnected after being ready and has not yet stopped: The disconnected frames remain in the standby queue, waiting for new flows. */
   @Volatile private var streamLost = false
 
+  /** A dropped stream took audio it may never have finalized: with file recovery allowed, the stop goes to the file. */
+  @Volatile private var knownAudioGap = false
+
   /** Truncated forcibly `T_stop`: Audio was not sent, and partial results were abandoned. Only text channel re-delivery remains `stop`. */
   @Volatile private var truncated = false
   private var reconnecting = false
@@ -443,6 +446,7 @@ class PressayVoiceClient(
     confirmed = false
     localRecording = false
     fileRecoveryRequired = false
+    knownAudioGap = false
     quotaContinuationTicket = null
     continuationRequestIds.reset()
     asrRace = PressayAsrRace()
@@ -1354,9 +1358,15 @@ class PressayVoiceClient(
       if (terminated.get()) return
       transitionTo(PressayRunPhase.REFINING)
     }
-    when (PressayFileRecoveryRoute.atStop(fileRecoveryRequired)) {
-      // Realtime is already known to be over (e.g. the hedged ticket request definitively failed): no fallback delay.
-      PressayFileRecoveryRoute.AtStop.RECOVER_FILE_NOW -> recoverFile()
+    when (PressayFileRecoveryRoute.atStop(fileRecoveryRequired, knownAudioGap, canRecoverFile())) {
+      // Realtime is already known to be over (e.g. the hedged ticket request definitively failed), or a dropped
+      // stream left a gap the reconnected one cannot fill: no fallback delay.
+      PressayFileRecoveryRoute.AtStop.RECOVER_FILE_NOW -> if (fileRecoveryRequired) {
+        recoverFile()
+      } else {
+        asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.INCOMPLETE)
+        fail(serviceFailureMessage())
+      }
 
       // Includes a ticket still pending: keep the utterance for the connection (pressay-rf-2026-11-02).
       PressayFileRecoveryRoute.AtStop.WAIT_FOR_REALTIME -> {
@@ -1577,21 +1587,25 @@ class PressayVoiceClient(
     startReconnect()
   }
 
-  /** The ready vendor flow is interrupted: network degradation is prioritized over file recovery; otherwise, the recording continues, and the process is terminated after a pause. */
+  /**
+   * The ready provider stream failed (contracts `speechStreamLossAction`): while listening it is always reconnected,
+   * even when file recovery is allowed, so the live preview resumes; the gap it leaves sends the stop to the file.
+   * After the stop there is nothing left to preview: the file takes over, or what was recognised is delivered.
+   */
   private fun onStreamFailure(closed: Boolean = false) {
     // As desktop: the ready stream failing ends the realtime attempt at its current step (stream, or finish after stop).
     asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.ERROR)
     asrDiagnostics.reportFinish(if (closed) PressayAsrDiagnostics.FinishResult.CLOSED else PressayAsrDiagnostics.FinishResult.ERROR)
-    if (!audioEncodingFailed) currentProvider?.let(::noteProviderFailure)
-    if (audioEncodingFailed || canRecoverFile()) {
+    if (audioEncodingFailed) {
       fail(serviceFailureMessage())
       return
     }
-    if (stopped) {
-      truncate()
-      return
+    currentProvider?.let(::noteProviderFailure)
+    when (PressaySpeechContinuityRoute.onStreamLoss(stopped, canRecoverFile())) {
+      PressaySpeechContinuityRoute.OnStreamLoss.RECOVER_FILE -> fail(serviceFailureMessage())
+      PressaySpeechContinuityRoute.OnStreamLoss.TRUNCATE -> truncate()
+      PressaySpeechContinuityRoute.OnStreamLoss.RECONNECT -> loseStream()
     }
-    loseStream()
   }
 
   /** Real-time transmission failed: Encoding failure caused the direct failure; the stream was disconnected due to continuation or truncation, and will be rechecked at the transmission point. */
@@ -1610,6 +1624,7 @@ class PressayVoiceClient(
   private fun loseStream() {
     if (streamLost) return
     streamLost = true
+    knownAudioGap = knownAudioGap || PressaySpeechContinuityRoute.lossLeavesGap(submittedProtocolBytes, BOUNDARY_SILENCE_BYTES)
     val socket = providerSocket
     providerSocket = null
     providerSocketSerial += 1

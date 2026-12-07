@@ -24,6 +24,26 @@ class PressaySpeechContinuityTest {
     assertEquals("已整理。稳定尾临时", snapshot.recover("前句。稳定尾", "临时"))
   }
 
+  // Reconnect first, file as the safety net (contracts speech-continuity.ts).
+  @Test fun 录音中断流总是先重连_停止后可文件恢复走文件否则截断() {
+    assertEquals(PressaySpeechContinuityRoute.OnStreamLoss.RECONNECT, PressaySpeechContinuityRoute.onStreamLoss(stopped = false, canRecoverFile = true))
+    assertEquals(PressaySpeechContinuityRoute.OnStreamLoss.RECONNECT, PressaySpeechContinuityRoute.onStreamLoss(stopped = false, canRecoverFile = false))
+    assertEquals(PressaySpeechContinuityRoute.OnStreamLoss.RECOVER_FILE, PressaySpeechContinuityRoute.onStreamLoss(stopped = true, canRecoverFile = true))
+    assertEquals(PressaySpeechContinuityRoute.OnStreamLoss.TRUNCATE, PressaySpeechContinuityRoute.onStreamLoss(stopped = true, canRecoverFile = false))
+  }
+
+  @Test fun 只有超出首部边界的音频才算已知缺口() {
+    assertFalse(PressaySpeechContinuityRoute.lossLeavesGap(0L, 6_400))
+    assertFalse(PressaySpeechContinuityRoute.lossLeavesGap(6_400L, 6_400))
+    assertTrue(PressaySpeechContinuityRoute.lossLeavesGap(7_040L, 6_400))
+  }
+
+  @Test fun 停止时已知缺口在可文件恢复时走文件() {
+    assertEquals(PressayFileRecoveryRoute.AtStop.RECOVER_FILE_NOW, PressayFileRecoveryRoute.atStop(false, knownAudioGap = true, canRecoverFile = true))
+    assertEquals(PressayFileRecoveryRoute.AtStop.WAIT_FOR_REALTIME, PressayFileRecoveryRoute.atStop(false, knownAudioGap = true, canRecoverFile = false))
+    assertEquals(PressayFileRecoveryRoute.AtStop.WAIT_FOR_REALTIME, PressayFileRecoveryRoute.atStop(false, knownAudioGap = false, canRecoverFile = true))
+  }
+
   @Test fun 退避按生成序列执行并重复最后一档() {
     assertEquals(listOf(500L, 1_000L, 2_000L, 4_000L, 5_000L, 5_000L, 5_000L), (0..6).map(PressaySpeechContinuityPolicy::backoffMs))
   }

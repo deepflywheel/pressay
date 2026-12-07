@@ -59,7 +59,7 @@ describe('桌面完整录音与文件恢复', () => {
     channel.dispose();
   });
 
-  it('录音中断流立即报告 fallback，不等停止上传；文件启动不重复报告', async () => {
+  it('录音中断流先重连保住实时预览，不报告 fallback；停止后因已知缺口整段文件恢复，只报告一次', async () => {
     const events = recordingCallbacks();
     const channel = new AudioChannel(null, events as AudioChannelCallbacks);
     channel.confirmRecording();
@@ -71,6 +71,11 @@ describe('桌面完整录音与文件恢复', () => {
 
     expect(
       events.onRuntime.mock.calls.filter(([event]) => event.event === 'speech_fallback_started'),
+    ).toHaveLength(0);
+    expect(
+      events.onRuntime.mock.calls.filter(
+        ([event]) => event.event === 'speech_stream_lost' && event.reason === 'error',
+      ),
     ).toHaveLength(1);
     expect(events.onFileRecovery).not.toHaveBeenCalled();
     channel.stop();

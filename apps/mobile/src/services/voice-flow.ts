@@ -19,6 +19,9 @@ import {
   speechPendingAudioMs,
   speechFallbackDelayMs,
   speechRealtimeDeadlineMs,
+  speechStopRoute,
+  speechStreamLossAction,
+  speechStreamLossLeavesGap,
   SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS,
   SPEECH_FLOW_AUDIO_FRAME_MS,
   SPEECH_FLOW_MAX_RUN_MS,
@@ -238,6 +241,8 @@ export class VoiceRun {
   private transcriptEnded = false;
   /** The provider flow is disconnected after being ready and has not yet stopped: The disconnected frames remain in the standby queue, waiting for new flows. */
   private streamLost = false;
+  /** A dropped stream took audio it may never have finalized: with file recovery allowed, the stop goes to the file. */
+  private knownAudioGap = false;
   /** The audio bytes submitted by previous streams; the transcription timestamps of the new stream are offset accordingly, ensuring a continuous timeline for the server-side viewing. */
   private previousStreamsAudioBytes = 0;
   private reconnecting = false;
@@ -843,8 +848,20 @@ export class VoiceRun {
       return;
     }
     if (this.settled) return;
-    if (this.fileRecoveryRequired) {
-      void this.recoverFile();
+    if (
+      speechStopRoute({
+        fileRecoveryRequired: this.fileRecoveryRequired,
+        knownAudioGap: this.knownAudioGap,
+        canRecoverFile: this.canRecoverFile(),
+      }) === 'recover_file'
+    ) {
+      if (this.fileRecoveryRequired) {
+        void this.recoverFile();
+        return;
+      }
+      // The reconnected stream kept the preview going, but the dropped one lost audio: the file has it all.
+      this.asr.failRealtime('incomplete');
+      this.fail(new Error(SERVICE_FAILURE_MESSAGE));
       return;
     }
     this.flushAudioTail();
@@ -1026,20 +1043,32 @@ export class VoiceRun {
     this.startReconnect();
   }
 
-  /** The ready vendor flow is interrupted: network degradation is prioritized over file recovery; otherwise, the recording continues, and the process is terminated after a pause. */
+  /**
+   * The ready provider stream failed (contracts `speechStreamLossAction`): while listening it is always reconnected,
+   * even when file recovery is allowed, so the live preview resumes; the file stays the safety net for the gap. After
+   * the stop there is nothing left to preview: the file takes over, or what was recognised is delivered.
+   */
   private onStreamFailure(): void {
     if (this.settled) return;
-    if (!this.audioEncodingFailed) this.noteProviderFailure();
-    if (this.audioEncodingFailed || this.canRecoverFile()) {
+    if (this.audioEncodingFailed) {
       this.fail(new Error(SERVICE_FAILURE_MESSAGE));
       return;
     }
-    if (this.stopRequested) {
-      this.asr.failRealtime();
-      this.truncate();
-      return;
+    this.noteProviderFailure();
+    switch (
+      speechStreamLossAction({ stopped: this.stopRequested, canRecoverFile: this.canRecoverFile() })
+    ) {
+      case 'recover_file':
+        this.fail(new Error(SERVICE_FAILURE_MESSAGE));
+        return;
+      case 'truncate':
+        this.asr.failRealtime();
+        this.truncate();
+        return;
+      case 'reconnect':
+        this.loseStream();
+        return;
     }
-    this.loseStream();
   }
 
   /**
@@ -1049,6 +1078,10 @@ export class VoiceRun {
   private loseStream(): void {
     if (this.streamLost) return;
     this.streamLost = true;
+    this.knownAudioGap ||= speechStreamLossLeavesGap({
+      submittedBytes: this.submittedAudioBytes,
+      leadingBoundaryBytes: BOUNDARY_SILENCE.byteLength,
+    });
     const stream = this.speechStream;
     this.speechStream = null;
     stream?.abort();
