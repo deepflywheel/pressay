@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LOCALE_OVERRIDE_SCHEMA, QUOTA_NOTICE_ACKNOWLEDGMENT_SCHEMA } from '@pressay/local-storage';
+import { DEFAULT_MUTE_BACKGROUND_AUDIO } from '../../shared/device-settings.js';
 import { DEFAULT_VOICE_SHORTCUT, SHORTCUT_BINDING_SCHEMA } from '../../shared/shortcuts.js';
 
 /** Desktop device-level preferences: Only hardware and system integration remain. */
@@ -19,7 +20,7 @@ export const DESKTOP_DEVICE_FILE_SCHEMA = z
     /** Specify the deviceId of the microphone; null indicates following the system default. */
     microphoneDeviceId: z.string().nullable().catch(null),
     interactionSounds: z.boolean().catch(true),
-    muteBackgroundAudio: z.boolean().catch(true),
+    muteBackgroundAudio: z.boolean().catch(DEFAULT_MUTE_BACKGROUND_AUDIO),
     launchAtLogin: z.boolean().catch(true),
     showInDock: z.boolean().catch(true),
     alwaysShowFloatingBar: z.boolean().catch(true),

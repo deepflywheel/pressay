@@ -267,6 +267,7 @@ const settings = {
   spokenLanguages: [] as string[],
   microphoneDeviceId: null as string | null,
   interactionSounds: true,
+  muteBackgroundAudio: false,
 };
 let interfaceLocale: 'en-US' | 'zh-CN' | 'zh-TW' = 'en-US';
 
@@ -281,6 +282,13 @@ vi.mock('../../../src/main/account/auth-store.js', () => ({ authStore }));
 vi.mock('../../../src/main/voice/voice-channel-warm-slot.js', () => ({ voiceChannelWarmSlot }));
 vi.mock('../../../src/main/storage/history-store.js', () => ({ historyStore }));
 vi.mock('../../../src/main/diagnostics/logger.js', () => ({ logger }));
+const outputMute = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
+vi.mock('../../../src/main/system/dictation-output-mute.js', () => ({
+  DictationOutputMute: class {
+    start = outputMute.start;
+    stop = outputMute.stop;
+  },
+}));
 vi.mock('../../../src/main/system/native-helper.js', () => ({ nativeHelper }));
 const dictionaryStore = {
   injection: vi.fn(() => []),
@@ -552,6 +560,7 @@ export function setupVoiceRunControllerTest(): void {
     nativeHelper.selectedText.mockResolvedValue(null);
     authStore.signedIn = true;
     settings.interactionSounds = true;
+    settings.muteBackgroundAudio = false;
   });
 
   afterEach(() => {
@@ -585,6 +594,7 @@ export {
   logger,
   nativeHelper,
   onPlatform,
+  outputMute,
   ownerEpoch,
   recordAppActivity,
   recordingStore,

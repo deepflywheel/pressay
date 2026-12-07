@@ -124,6 +124,7 @@ const authStore = Object.assign(new EventEmitter(), {
 const voiceRunController = {
   getState: vi.fn(() => ({ phase: 'idle' })),
   cancel: vi.fn(),
+  setDictationOutputMute: vi.fn(),
   voidActiveWorkForAuthChange: vi.fn(),
   recoverPendingRecordings: vi.fn(async () => undefined),
 };
@@ -783,11 +784,12 @@ describe('界面语言跟随系统', () => {
     expect(deviceStore.update).not.toHaveBeenCalled();
   });
 
-  it('设备偏好变化只动登录项与 Dock；退出前把合并窗口里的变更写出', async () => {
+  it('设备偏好变化应用登录项和录音静音，退出时释放静音并写出变更', async () => {
     await loadMain();
     app.setLoginItemSettings.mockClear();
 
-    deviceStore.emit('changed', { ...device, launchAtLogin: false });
+    deviceStore.emit('changed', { ...device, launchAtLogin: false, muteBackgroundAudio: true });
+    expect(voiceRunController.setDictationOutputMute).toHaveBeenCalledWith(true);
 
     expect(app.setLoginItemSettings).toHaveBeenCalledWith(
       process.platform === 'win32'
@@ -797,6 +799,7 @@ describe('界面语言跟随系统', () => {
 
     app.emit('before-quit');
 
+    expect(voiceRunController.setDictationOutputMute).toHaveBeenLastCalledWith(false);
     expect(deviceStore.flush).toHaveBeenCalled();
   });
 
