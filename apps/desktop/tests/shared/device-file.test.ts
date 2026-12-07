@@ -1,3 +1,4 @@
+import { DESKTOP_DEVICE_SETTINGS_SCHEMA } from '../../src/shared/device-settings.js';
 import { describe, expect, it } from 'vitest';
 import { readLocalContainer } from '@pressay/local-storage';
 import { DESKTOP_DEVICE_FILE_SCHEMA } from '../../src/main/storage/device-file.js';
@@ -40,6 +41,15 @@ describe('桌面 device.json 兼容性', () => {
       kind: 'ok',
       value: { launchAtLogin: true, localeOverride: 'zh-CN', futureField: 1 },
     });
+  });
+
+  it('旧文件默认开启口述静音，且保存的关闭状态通过桌面设置契约读取', () => {
+    expect(DESKTOP_DEVICE_FILE_SCHEMA.parse({}).muteBackgroundAudio).toBe(true);
+    const device = DESKTOP_DEVICE_FILE_SCHEMA.parse({ muteBackgroundAudio: false });
+    expect(DESKTOP_DEVICE_SETTINGS_SCHEMA.parse(device).muteBackgroundAudio).toBe(false);
+    expect(
+      DESKTOP_DEVICE_SETTINGS_SCHEMA.partial().safeParse({ muteBackgroundAudio: 'off' }).success,
+    ).toBe(false);
   });
 
   it('读取已保存的额度确认', () => {
