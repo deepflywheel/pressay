@@ -34,16 +34,10 @@ const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale,
         aria-label={pick(locale, copy.navigation)}
       >
         <LinkButton href="#data-use" variant="primary">{pick(locale, copy.viewData)}</LinkButton>
-        <Link
-          className="px-3 py-2.5 text-sm font-medium underline underline-offset-4"
-          href={providersAnchor}
-        >
+        <Link className="px-3 py-2.5 text-sm font-medium" href={providersAnchor}>
           {providersHeading}
         </Link>
-        <Link
-          className="px-3 py-2.5 text-sm font-medium underline underline-offset-4"
-          href="#your-controls"
-        >
+        <Link className="px-3 py-2.5 text-sm font-medium" href="#your-controls">
           {pick(locale, copy.controls)}
         </Link>
       </nav>
@@ -74,7 +68,7 @@ const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale,
         </ul>
         <Link
           href={localizedPath(`/privacy/${providersAnchor}`, locale)}
-          className="mt-4 inline-block text-sm font-medium underline underline-offset-4"
+          className="mt-4 inline-block text-sm font-medium"
         >
           {pick(locale, copy.policyLink)}
         </Link>
@@ -95,7 +89,7 @@ const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale,
         </dl>
         <Link
           href={localizedPath('/data-controls/', locale)}
-          className="mt-4 inline-block text-sm font-medium underline underline-offset-4"
+          className="mt-4 inline-block text-sm font-medium"
         >
           {pick(locale, copy.controlsLink)}
         </Link>

@@ -39,7 +39,7 @@ export default function TrustScenarios({ locale }: { readonly locale: SiteLocale
                       {pick(locale, scenario[field])}
                       {field === 'retention' && scenario.link && (
                         <Link
-                          className="mt-1 text-sm underline underline-offset-4"
+                          className="mt-1 text-sm"
                           href={localizedPath(scenario.link.path, locale)}
                         >
                           {pick(locale, scenario.link.label)}
