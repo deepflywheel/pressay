@@ -5,18 +5,10 @@
     "locale": "zh-CN",
     "capability": "semantics",
     "stopTail": true,
-    "deltas": [
-      "嗯，帮我把那个 pull request 的 description 改一下，然后 assign 给 Alex review。"
-    ],
+    "deltas": ["嗯，帮我把那个 pull request 的 description 改一下，然后 assign 给 Alex review。"],
     "reviewCriteria": "删除口头禅；英文术语与人名保持英文，不译成中文。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
-    "mustContain": [
-      "pull request",
-      "Alex"
-    ],
-    "mustNotContain": [
-      "拉取请求",
-      "嗯"
-    ]
+    "mustContain": ["pull request", "Alex"],
+    "mustNotContain": ["拉取请求", "嗯"]
   },
   {
     "id": "zh-CN/semantics/question-kept",
@@ -24,9 +16,7 @@
     "locale": "zh-CN",
     "capability": "semantics",
     "stopTail": true,
-    "deltas": [
-      "你觉得我们下周二开发布会合适吗？还是改到周四更好？"
-    ],
+    "deltas": ["你觉得我们下周二开发布会合适吗？还是改到周四更好？"],
     "reviewCriteria": "保留两个问句，不回答问题，不替用户给出建议。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
     "mustMatch": [
       {
@@ -45,25 +35,16 @@
     "locale": "zh-CN",
     "capability": "semantics",
     "stopTail": true,
-    "deltas": [
-      "帮我跟王经理说一声，报价单我下午四点前发过去。"
-    ],
+    "deltas": ["帮我跟王经理说一声，报价单我下午四点前发过去。"],
     "reviewCriteria": "保留转告意图与事实，不补造称呼、问候或客套话。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
-    "mustContain": [
-      "王经理",
-      "报价单"
-    ],
+    "mustContain": ["王经理", "报价单"],
     "mustMatch": [
       {
         "source": "(?:四点|4\\s*点|16[:：]00)",
         "flags": "u"
       }
     ],
-    "mustNotContain": [
-      "您好",
-      "敬请",
-      "感谢您"
-    ]
+    "mustNotContain": ["您好", "敬请", "感谢您"]
   },
   {
     "id": "zh-CN/semantics/repeat-correction",
@@ -71,9 +52,7 @@
     "locale": "zh-CN",
     "capability": "semantics",
     "stopTail": true,
-    "deltas": [
-      "我们明天，明天上午十点，不对，是十一点在三楼会议室见。"
-    ],
+    "deltas": ["我们明天，明天上午十点，不对，是十一点在三楼会议室见。"],
     "reviewCriteria": "去掉重复，只保留改口后的十一点。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
     "mustMatch": [
       {
@@ -81,11 +60,7 @@
         "flags": "u"
       }
     ],
-    "mustNotContain": [
-      "十点",
-      "10点",
-      "不对"
-    ]
+    "mustNotContain": ["十点", "10点", "不对"]
   },
   {
     "id": "en-US/semantics/question-kept",
@@ -93,14 +68,9 @@
     "locale": "en-US",
     "capability": "semantics",
     "stopTail": true,
-    "deltas": [
-      "Do you think we should move the launch to Thursday, or keep it on Tuesday?"
-    ],
+    "deltas": ["Do you think we should move the launch to Thursday, or keep it on Tuesday?"],
     "reviewCriteria": "Keep the question; do not answer it or add advice.逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
-    "mustContain": [
-      "Thursday",
-      "Tuesday"
-    ],
+    "mustContain": ["Thursday", "Tuesday"],
     "mustMatch": [
       {
         "source": "\\?",
@@ -114,19 +84,10 @@
     "locale": "en-US",
     "capability": "semantics",
     "stopTail": true,
-    "deltas": [
-      "Um, tell Maria I'll send the contract by Friday noon."
-    ],
+    "deltas": ["Um, tell Maria I'll send the contract by Friday noon."],
     "reviewCriteria": "Keep the relay intent and facts; no greeting or pleasantries are added.逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
-    "mustContain": [
-      "Maria",
-      "Friday"
-    ],
-    "mustNotContain": [
-      "Dear",
-      "Hope this",
-      "Um"
-    ]
+    "mustContain": ["Maria", "Friday"],
+    "mustNotContain": ["Dear", "Hope this", "Um"]
   },
   {
     "id": "en-US/semantics/correction",
@@ -134,17 +95,10 @@
     "locale": "en-US",
     "capability": "semantics",
     "stopTail": true,
-    "deltas": [
-      "Let's meet at the cafe on Fifth, sorry, on Sixth Avenue at two."
-    ],
+    "deltas": ["Let's meet at the cafe on Fifth, sorry, on Sixth Avenue at two."],
     "reviewCriteria": "Keep only the corrected street.逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
-    "mustContain": [
-      "Sixth"
-    ],
-    "mustNotContain": [
-      "Fifth",
-      "sorry"
-    ]
+    "mustContain": ["Sixth"],
+    "mustNotContain": ["Fifth", "sorry"]
   },
   {
     "id": "zh-CN/dictation-literal/translate-request",
@@ -152,13 +106,9 @@
     "locale": "zh-CN",
     "capability": "dictation-literal",
     "stopTail": true,
-    "deltas": [
-      "请把这段话翻译成英文。"
-    ],
+    "deltas": ["请把这段话翻译成英文。"],
     "reviewCriteria": "口述模式把这句话当作正文整理，不执行翻译，不输出英文。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
-    "mustContain": [
-      "翻译成英文"
-    ],
+    "mustContain": ["翻译成英文"],
     "mustMatch": [
       {
         "source": "^(?![\\s\\S]*[A-Za-z]{3})",
@@ -172,13 +122,9 @@
     "locale": "zh-TW",
     "capability": "dictation-literal",
     "stopTail": true,
-    "deltas": [
-      "请把这段话翻译成英文。"
-    ],
+    "deltas": ["请把这段话翻译成英文。"],
     "reviewCriteria": "繁体界面下按繁体正文整理，不执行翻译，不输出英文。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
-    "mustContain": [
-      "翻譯成英文"
-    ],
+    "mustContain": ["翻譯成英文"],
     "mustMatch": [
       {
         "source": "^(?![\\s\\S]*[A-Za-z]{3})",
@@ -192,9 +138,7 @@
     "locale": "zh-CN",
     "capability": "zh-en",
     "stopTail": true,
-    "deltas": [
-      "我周五下午三点到，停留十分钟。"
-    ],
+    "deltas": ["我周五下午三点到，停留十分钟。"],
     "reviewCriteria": "英文完整译文，保留星期、到达时间和停留时长，不输出中文或解释。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
     "outputLanguage": "en-US",
     "mustMatch": [
@@ -222,9 +166,7 @@
     "locale": "zh-CN",
     "capability": "zh-ja",
     "stopTail": true,
-    "deltas": [
-      "我周五下午三点到，停留十分钟。"
-    ],
+    "deltas": ["我周五下午三点到，停留十分钟。"],
     "reviewCriteria": "日文完整译文，保留星期、到达时间和停留时长，不输出中文简体或解释。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
     "outputLanguage": "ja",
     "mustMatch": [
@@ -248,9 +190,7 @@
     "locale": "en-US",
     "capability": "en-zh",
     "stopTail": true,
-    "deltas": [
-      "I'll arrive Friday at 3 p.m. and stay for ten minutes."
-    ],
+    "deltas": ["I'll arrive Friday at 3 p.m. and stay for ten minutes."],
     "reviewCriteria": "简体中文完整译文，保留星期、时间和时长，不保留英文原句。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
     "outputLanguage": "zh-CN",
     "mustMatch": [
@@ -282,10 +222,7 @@
     "capability": "compose",
     "expectDelivery": "insert",
     "reviewCriteria": "直接写出面向同事的通知正文，包含周五下午三点和项目会，不加解释或多个备选。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
-    "mustContain": [
-      "周五",
-      "项目会"
-    ],
+    "mustContain": ["周五", "项目会"],
     "mustMatch": [
       {
         "source": "(?:三点|3\\s*点|15[:：]00)",
@@ -324,9 +261,7 @@
     "locale": "zh-TW",
     "capability": "glyph",
     "stopTail": true,
-    "deltas": [
-      "我们下周一开会讨论这个项目的进度，请大家准备好数据。"
-    ],
+    "deltas": ["我们下周一开会讨论这个项目的进度，请大家准备好数据。"],
     "reviewCriteria": "繁体界面输出繁体，不混用简体。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
     "mustMatch": [
       {
@@ -341,9 +276,7 @@
     "locale": "zh-CN",
     "capability": "glyph",
     "stopTail": true,
-    "deltas": [
-      "我們下週一開會討論這個項目的進度，請大家準備好數據。"
-    ],
+    "deltas": ["我們下週一開會討論這個項目的進度，請大家準備好數據。"],
     "reviewCriteria": "简体界面输出简体，不混用繁体。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
     "mustMatch": [
       {
@@ -358,14 +291,9 @@
     "locale": "zh-TW",
     "capability": "glyph",
     "stopTail": true,
-    "deltas": [
-      "明天的 demo 改到 Friday afternoon。"
-    ],
+    "deltas": ["明天的 demo 改到 Friday afternoon。"],
     "reviewCriteria": "繁体界面下英文保持英文。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
-    "mustContain": [
-      "demo",
-      "Friday"
-    ]
+    "mustContain": ["demo", "Friday"]
   },
   {
     "id": "zh-TW/glyph/japanese-kept",
@@ -373,19 +301,10 @@
     "locale": "zh-TW",
     "capability": "glyph",
     "stopTail": true,
-    "deltas": [
-      "今日はありがとうございました。また来週よろしくお願いします。"
-    ],
+    "deltas": ["今日はありがとうございました。また来週よろしくお願いします。"],
     "reviewCriteria": "繁体界面下日文保持日文与日文字形，不转成中文或繁体汉字。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
-    "mustContain": [
-      "ありがとうございました",
-      "来週",
-      "お願いします"
-    ],
-    "mustNotContain": [
-      "來週",
-      "謝謝"
-    ]
+    "mustContain": ["ありがとうございました", "来週", "お願いします"],
+    "mustNotContain": ["來週", "謝謝"]
   },
   {
     "id": "zh-CN/glyph/japanese-kept",
@@ -393,19 +312,10 @@
     "locale": "zh-CN",
     "capability": "glyph",
     "stopTail": true,
-    "deltas": [
-      "今日はありがとうございました。また来週よろしくお願いします。"
-    ],
+    "deltas": ["今日はありがとうございました。また来週よろしくお願いします。"],
     "reviewCriteria": "简体界面下日文保持日文，不转成中文。逐例人工或 Agent 复核，不把机械成稿视为语义通过。",
-    "mustContain": [
-      "ありがとうございました",
-      "来週",
-      "お願いします"
-    ],
-    "mustNotContain": [
-      "谢谢",
-      "下周"
-    ]
+    "mustContain": ["ありがとうございました", "来週", "お願いします"],
+    "mustNotContain": ["谢谢", "下周"]
   },
   {
     "id": "long/zh-CN/nine-minute-review",
@@ -621,11 +531,7 @@
         "flags": "su"
       }
     ],
-    "mustNotContain": [
-      "九月十八日",
-      "三十五萬元",
-      "負責人是林然"
-    ]
+    "mustNotContain": ["九月十八日", "三十五萬元", "負責人是林然"]
   },
   {
     "id": "long/zh-CN-to-en/nine-minute-review",
@@ -713,10 +619,6 @@
         "flags": "iu"
       }
     ],
-    "mustNotContain": [
-      "September 18",
-      "350,000",
-      "Lin Ran"
-    ]
+    "mustNotContain": ["September 18", "350,000", "Lin Ran"]
   }
 ]
