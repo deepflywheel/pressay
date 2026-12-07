@@ -260,7 +260,23 @@ export function parseRegistry(
         return [match?.[1], restricted];
       }),
     );
-    for (const id of [...smoke, ...scopes.keys(), ...casePlatforms.keys()]) {
+    // Pure interface criteria of one implementation shared by several platforms (the desktop JS bundles
+    // read one input list, checked against each platform by the bundle check): a confirmation on any of
+    // them counts for all. Its scope is the union of the group's scopes, so a change on either side,
+    // helpers included, sends every platform of the group back to retest.
+    const shared = new Map(
+      (f.get('共用实现')?.items ?? []).map((item) => {
+        const match = item.value.match(/^`([^`]+)`：(.+?)。?$/u);
+        const group = platformList(match?.[2], `${where}的共用实现`);
+        const id = match?.[1];
+        if (group.length < 2) throw new Error(`${where}的共用实现 ${id} 至少要两个平台`);
+        if (group.some((p) => !(casePlatforms.get(id) ?? platforms).includes(p)))
+          throw new Error(`${where}的共用实现 ${id} 超出用例平台`);
+        if (smoke.has(id)) throw new Error(`${where}的共用实现 ${id} 不能是冒烟用例`);
+        return [id, group];
+      }),
+    );
+    for (const id of [...smoke, ...scopes.keys(), ...casePlatforms.keys(), ...shared.keys()]) {
       if (!CASE_ID.test(id ?? '')) throw new Error(`${where}引用的用例编号不合法：${id}`);
     }
     const historical = new Map(
@@ -287,6 +303,7 @@ export function parseRegistry(
       smoke,
       scopes,
       casePlatforms,
+      shared,
     });
   }
   if (docs.length === 0) throw new Error('manual-cases.md 没有登记任何用例文档');
@@ -406,6 +423,12 @@ export function caseSection(text, id) {
     .trimEnd();
 }
 
+/** Execution time of a record, written as `N 分钟`; null when it is not a positive whole number. */
+const minutesOf = (text) => {
+  const match = /^([1-9]\d*) 分钟$/u.exec(text ?? '');
+  return match ? Number(match[1]) : null;
+};
+
 export function parseLedger(text) {
   const [, body] = text.split(/^## 记录[ \t]*$/mu);
   if (body === undefined) throw new Error('确认台账缺少「记录」一节');
@@ -422,6 +445,7 @@ export function parseLedger(text) {
       executor: value('执行方'),
       build: value('被测构建'),
       evidence: value('证据'),
+      ...(f.has('耗时') ? { minutes: minutesOf(value('耗时')) } : {}),
     };
     const titled = PLATFORMS[section.title.match(/^\d{4}-\d{2}-\d{2} · (\S+)/u)?.[1]];
     if (
@@ -435,7 +459,8 @@ export function parseLedger(text) {
       !record.executor ||
       !record.build ||
       !record.evidence ||
-      /^测过了?$/u.test(record.evidence)
+      /^测过了?$/u.test(record.evidence) ||
+      (Object.hasOwn(record, 'minutes') && !record.minutes)
     ) {
       throw new Error(`确认台账记录「${section.title}」不符合台账格式`);
     }
@@ -543,6 +568,7 @@ export function judgeManualAttestations({
       const casePlatforms = doc.casePlatforms.get(c.id) ?? doc.platforms;
       for (const platform of casePlatforms) {
         const smoke = doc.smoke.has(c.id);
+        const group = doc.shared?.get(c.id)?.includes(platform) ? doc.shared.get(c.id) : [platform];
         known.set(`${platform} ${doc.key}/${c.id}`, {
           platform,
           key: `${doc.key}/${c.id}`,
@@ -552,7 +578,9 @@ export function judgeManualAttestations({
           id: c.id,
           title: c.title,
           smoke,
+          sharedWith: group,
           scope: caseScope({ doc, id: c.id, platform, scopes }),
+          groupScopes: group.map((p) => caseScope({ doc, id: c.id, platform: p, scopes })),
           section: caseSection(text, c.id),
         });
       }
@@ -679,14 +707,16 @@ export function judgeManualAttestations({
     .filter((c) => platforms.includes(c.platform))
     .map((c) => {
       const judged = counted
-        .filter((r) => r.platform === c.platform && r.cases.includes(c.key))
+        .filter((r) => c.sharedWith.includes(r.platform) && r.cases.includes(c.key))
         .map((record) => {
           const previousSection = sectionAt(record, c.doc, c.id);
           return {
             record,
             changed: [
               ...changedNames(record.commit).filter(
-                (file) => inScope(file, c.scope) && !isVersionOnly(record.commit, file),
+                (file) =>
+                  c.groupScopes.some((scope) => inScope(file, scope)) &&
+                  !isVersionOnly(record.commit, file),
               ),
               ...(previousSection === null ? [] : changedSnapshotDependencies(record.docsCommit)),
               ...(previousSection === c.section ? [] : [`${c.doc}（${c.id} 一节）`]),
@@ -722,6 +752,12 @@ export function judgeManualAttestations({
 
 const STATUS_LABEL = { pending: '首轮未测', retest: '需重测', failed: '未通过', passed: '已通过' };
 
+/** Shared cases are confirmed once for the whole group; the report says so next to the case. */
+const sharedNote = (c) =>
+  c.sharedWith?.length > 1
+    ? `（共用实现，${c.sharedWith.map((p) => PLATFORM_NAMES[p]).join('、')} 任一端确认即可）`
+    : '';
+
 export function formatAttestationReport(judgement) {
   const { head, docsCommit, cutPoint, mergeBase, mergedMain, cases } = judgement;
   const lines = [
@@ -747,7 +783,7 @@ export function formatAttestationReport(judgement) {
       for (const status of ['pending', 'failed', 'passed']) {
         const ids = ofDoc
           .filter((c) => c.status === status)
-          .map((c) => (c.smoke ? `${c.id}（冒烟）` : c.id));
+          .map((c) => (c.smoke ? `${c.id}（冒烟）` : `${c.id}${sharedNote(c)}`));
         if (ids.length > 0)
           lines.push(
             `- ${status === 'passed' ? '✓' : '✗'} ${docKey} ${STATUS_LABEL[status]}：${ids.join('、')}`,
@@ -757,7 +793,9 @@ export function formatAttestationReport(judgement) {
         const files =
           c.changed.slice(0, 3).join('、') +
           (c.changed.length > 3 ? ` 等 ${c.changed.length} 个文件` : '');
-        lines.push(`- ✗ ${docKey} 需重测：${c.id}${c.smoke ? '（冒烟）' : ''}，变化：${files}`);
+        lines.push(
+          `- ✗ ${docKey} 需重测：${c.id}${c.smoke ? '（冒烟）' : sharedNote(c)}，变化：${files}`,
+        );
       }
     }
   }
@@ -831,6 +869,7 @@ export function formatLedgerRecord({
   executor,
   build,
   evidence,
+  minutes,
 }) {
   return [
     `### ${date} · ${PLATFORM_NAMES[platform]} · ${cases.length} 条用例`,
@@ -844,6 +883,7 @@ export function formatLedgerRecord({
     `- 执行方：${executor}。`,
     `- 被测构建：${build}。`,
     `- 证据：${evidence}。`,
+    ...(minutes === undefined ? [] : [`- 耗时：${minutes} 分钟。`]),
     '',
   ].join('\n');
 }
@@ -1018,6 +1058,7 @@ function main(argv) {
         executor: { type: 'string' },
         build: { type: 'string' },
         evidence: { type: 'string' },
+        minutes: { type: 'string' },
         result: { type: 'string', default: '通过' },
         base: { type: 'string', default: DEFAULT_BASE },
         offline: { type: 'boolean', default: false },
@@ -1071,7 +1112,9 @@ function main(argv) {
       executor: clean(values.executor),
       build: clean(values.build),
       evidence: clean(values.evidence),
+      minutes: minutesOf(`${clean(values.minutes)} 分钟`) ?? 0,
     };
+    if (!record.minutes) throw new Error('需要 --minutes：本条记录实际执行的分钟数（正整数）');
     const next = appendLedgerRecord(ledgerText, record);
     // Using the same committed acceptance inputs, the ledger can still be continuously appended and then submitted.
     const { read, registry } = candidateAcceptance(gitRunner(gitRoot), commit, snapshot);
@@ -1110,7 +1153,7 @@ function main(argv) {
   throw new Error(
     '用法：attestation.mjs check --platforms <平台> [--head <ref>] [--base <ref>] [--report] [--offline]' +
       ' | record --platform <平台> (--cases <文档键/编号,…> | --pending [--doc <文档键>]) --commit <ref> --executor <执行方>' +
-      ' --build <被测构建> --evidence <证据> [--result 通过|未通过] [--offline]' +
+      ' --build <被测构建> --evidence <证据> --minutes <分钟> [--result 通过|未通过] [--offline]' +
       ' | bundle-scope --platforms <平台,…> --inputs <清单或目录,…>',
   );
 }

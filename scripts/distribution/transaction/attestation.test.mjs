@@ -462,7 +462,7 @@ const record = (commit, patch = {}) => ({
   ...patch,
 });
 
-function fixture({ registry = REGISTRY, internal = false } = {}) {
+function fixture({ registry = REGISTRY, internal = false, files = {} } = {}) {
   const ledgerFile = internal ? privateInputRelativePath(LEDGER_FILE) : LEDGER_FILE;
   const cwd = mkdtempSync(path.join(tmpdir(), 'pressay-attestation-'));
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -490,6 +490,7 @@ function fixture({ registry = REGISTRY, internal = false } = {}) {
     [CASES_FILE]: registry,
     [ledgerFile]: EMPTY_LEDGER,
     ...FILES,
+    ...files,
   });
   git('switch', '-q', '-c', 'release/x');
   const ledger = () => readFileSync(path.join(cwd, ledgerFile), 'utf8');
@@ -661,6 +662,63 @@ describe('平台范围', () => {
       'retest',
       'retest',
     ]);
+  });
+});
+
+const SHARED_DOC = '# 写入\n\n### P1 macOS\n\n### P2 Windows\n\n### P3 设置页界面\n';
+const SHARED_REGISTRY = REGISTRY.replace(
+  '- 单条平台：\n  - `P1`：macOS。\n  - `P2`：Windows。\n',
+  '- 单条平台：\n  - `P1`：macOS。\n  - `P2`：Windows。\n- 共用实现：\n  - `P3`：macOS、Windows。\n',
+);
+
+describe('共用实现', () => {
+  it('一端确认即覆盖同组平台；任一端范围内变化都使两端一起重测', () => {
+    const releaseEvidence = fixture({
+      registry: SHARED_REGISTRY,
+      files: { 'acceptance/desktop.md': SHARED_DOC },
+    });
+    try {
+      const recorded = releaseEvidence.attest(
+        record(releaseEvidence.cut, { platform: 'macos', cases: ['desktop-write/P3'] }),
+      );
+      const both = judge(releaseEvidence, recorded, ['macos', 'windows']);
+      expect(status(both, 'desktop-write/P3', 'macos')).toBe('passed');
+      expect(status(both, 'desktop-write/P3', 'windows')).toBe('passed');
+      expect(
+        both.cases.find((c) => c.key === 'desktop-write/P3' && c.platform === 'windows').record
+          .platform,
+      ).toBe('macos');
+      // Single-platform cases of the same document stay per platform.
+      expect(status(both, 'desktop-write/P2', 'windows')).toBe('pending');
+      expect(
+        formatAttestationReport(judge(releaseEvidence, releaseEvidence.cut, ['windows'])),
+      ).toContain('P3（共用实现，macOS、Windows 任一端确认即可）');
+      // The scope is the union of the group: a Windows helper change also sends macOS back to retest.
+      const helper = releaseEvidence.commit('win helper', { 'apps/desktop/win/helper.cs': 'w2' });
+      const changed = judge(releaseEvidence, helper, ['macos', 'windows']);
+      expect(status(changed, 'desktop-write/P3', 'macos')).toBe('retest');
+      expect(status(changed, 'desktop-write/P3', 'windows')).toBe('retest');
+      const retested = releaseEvidence.attest(
+        record(helper, { platform: 'windows', cases: ['desktop-write/P3'] }),
+      );
+      const again = judge(releaseEvidence, retested, ['macos', 'windows']);
+      expect(status(again, 'desktop-write/P3', 'macos')).toBe('passed');
+      expect(status(again, 'desktop-write/P3', 'windows')).toBe('passed');
+    } finally {
+      releaseEvidence.cleanup();
+    }
+  });
+
+  it('登记拒绝冒烟、只有一个平台或超出用例平台的共用实现', () => {
+    expect(() =>
+      parseRegistry(SHARED_REGISTRY.replace('- 冒烟：`P1`。', '- 冒烟：`P1`、`P3`。')),
+    ).toThrow(/共用实现 P3 不能是冒烟用例/u);
+    expect(() =>
+      parseRegistry(SHARED_REGISTRY.replace('`P3`：macOS、Windows。', '`P3`：macOS。')),
+    ).toThrow(/至少要两个平台/u);
+    expect(() =>
+      parseRegistry(SHARED_REGISTRY.replace('`P3`：macOS、Windows。', '`P2`：macOS、Windows。')),
+    ).toThrow(/超出用例平台/u);
   });
 });
 
@@ -1087,6 +1145,20 @@ describe('格式（manual cases 与 attestations）', () => {
         evidence: '按通过标准逐条通过',
       },
     ]);
+  });
+
+  it('耗时按整数分钟写入并回读，缺省视为旧记录，零或非整数拒绝', () => {
+    const next = appendLedgerRecord(EMPTY_LEDGER, record(sha, { minutes: 25 }));
+
+    expect(next).toContain('- 耗时：25 分钟。');
+    expect(parseLedger(next)[0].minutes).toBe(25);
+    expect(parseLedger(appendLedgerRecord(EMPTY_LEDGER, record(sha)))[0]).not.toHaveProperty(
+      'minutes',
+    );
+    for (const text of ['0 分钟', '1.5 分钟', '半小时'])
+      expect(() => parseLedger(next.replace('- 耗时：25 分钟。', `- 耗时：${text}。`))).toThrow(
+        /不符合台账格式/u,
+      );
   });
 
   it('台账拒绝缺字段、短 SHA、未知结论、空泛证据与非法用例键', () => {
