@@ -52,6 +52,13 @@ import type {
 import type { RunFailureReason } from './RunEvents';
 import { SPEECH_TIMING } from '../generated/PressayRunPhase.generated';
 import {
+  CAPTURE_BYTES_PER_MS,
+  firstSampleAt,
+  handoffOffset,
+} from '../pressay/KeyboardCapturePolicy';
+import { HostCaptureLink } from './HostCaptureLink';
+import type { InputMethodExtensionContext } from '@kit.IMEKit';
+import {
   createProviderAdapter,
   ProviderAdapter,
   ProviderDecodeEvent,
@@ -285,7 +292,89 @@ export class ImeVoiceSession {
   private recorderSealedComplete = false;
 
   get running(): boolean {
-    return !this.terminated && (this.capturer !== null || this.pressaySocket !== null);
+    return (
+      !this.terminated &&
+      (this.capturer !== null || this.hostLink !== null || this.pressaySocket !== null)
+    );
+  }
+
+  // MARK: Main-app capture (KeyboardCapturePolicy)
+
+  /** Set once the main app captures for this run (it survives a locked screen); null while the IME's own mic runs. */
+  private hostLink: HostCaptureLink | null = null;
+  /** In flight while the IME's own microphone closes to hand over to the main app. */
+  private handoff: Promise<void> | null = null;
+  /** Wall-clock estimate of the IME microphone's first sample (KeyboardCapturePolicy.firstSampleAt). */
+  private localFirstSampleAt = 0;
+  private stopping = false;
+
+  /** The main app is capturing this run: it keeps recording while the keyboard is hidden or the screen locked. */
+  get hostCaptureActive(): boolean {
+    return this.hostLink?.active === true;
+  }
+
+  /**
+   * After confirm, while the keyboard is still visible: ask the main app to own the microphone. Until it does, the
+   * IME's own microphone keeps recording; if it never does, nothing changes.
+   */
+  useHostCapture(context: InputMethodExtensionContext, storeRoot: string, runId: string): void {
+    if (!this.confirmed || this.stopped || this.stopping || this.terminated || this.hostLink)
+      return;
+    if (!this.capturer) return;
+    const link: HostCaptureLink = new HostCaptureLink(context, storeRoot, runId, {
+      onLive: (hostFirstSampleAt) => {
+        if (this.hostLink !== link) return;
+        this.handoff = this.handOver(link, hostFirstSampleAt).finally(() => {
+          this.handoff = null;
+        });
+      },
+      onUnavailable: () => {
+        if (this.hostLink === link) this.hostLink = null;
+      },
+      onPcm: (bytes) => this.onPcm(bytes),
+      onLost: (reason) => {
+        if (this.hostLink !== link) return;
+        this.hostLink = null;
+        hilog.info(0x5052, 'PressayIme', 'host capture lost (%{public}s): stopping', reason);
+        void this.stop();
+      },
+    });
+    this.hostLink = link;
+    link.request();
+  }
+
+  /** Close the IME's own microphone and continue from the matching point of the main app's audio. */
+  private async handOver(link: HostCaptureLink, hostFirstSampleAt: number): Promise<void> {
+    const capturer = this.capturer;
+    this.capturer = null;
+    if (capturer) {
+      await capturer.stop().catch(() => undefined);
+      await capturer.release().catch(() => undefined);
+    }
+    if (this.hostLink !== link) return;
+    const offset = handoffOffset(this.localFirstSampleAt, this.capturedBytes, hostFirstSampleAt);
+    // Positive: the two microphones overlapped by that much (skipped); negative: a gap of that much.
+    const overlapMs = Math.round(
+      this.localFirstSampleAt + this.capturedBytes / CAPTURE_BYTES_PER_MS - hostFirstSampleAt,
+    );
+    hilog.info(
+      0x5052,
+      'PressayIme',
+      'host capture: handover after %{public}d bytes, host offset %{public}d, overlap %{public}d ms, host %{public}d of %{public}d ms',
+      this.capturedBytes,
+      offset,
+      overlapMs,
+      Math.round(link.writtenBytes() / CAPTURE_BYTES_PER_MS),
+      Math.round(Date.now() - hostFirstSampleAt),
+    );
+    link.begin(offset);
+  }
+
+  /** Stop: let the main app flush the tail and deliver it before the audio is sealed. */
+  private async finishHostCapture(): Promise<void> {
+    if (this.handoff) await this.handoff;
+    const link = this.hostLink;
+    if (link?.active) await link.finish();
   }
 
   get isConfirmed(): boolean {
@@ -476,10 +565,13 @@ export class ImeVoiceSession {
   /** Stop recording: seal the audio, flush the tail frame and the provider's finalize frame; send stop only
    * after the provider finalizes. */
   async stop(): Promise<void> {
-    if (this.stopped || this.terminated) return;
+    if (this.stopped || this.stopping || this.terminated) return;
     if (!this.confirmed) return this.cancel();
-    this.stopped = true;
+    this.stopping = true;
     this.stoppedAt = Date.now();
+    await this.finishHostCapture();
+    if (this.terminated) return;
+    this.stopped = true;
     await this.closeMicrophone();
     if (this.terminated) return;
     this.callbacks.onPhase('refining');
@@ -544,6 +636,9 @@ export class ImeVoiceSession {
   }
 
   private async closeMicrophone(): Promise<void> {
+    const link = this.hostLink;
+    this.hostLink = null;
+    link?.close(this.stopped ? 'stop' : 'cancel');
     const capturer = this.capturer;
     this.capturer = null;
     if (!capturer) return;
@@ -559,6 +654,7 @@ export class ImeVoiceSession {
     if (this.stopped || bytes.length === 0) return;
     // A heartbeat every 10 s of audio: shows in hilog that capture keeps running (e.g. with the screen locked).
     const before = Math.floor(this.capturedBytes / CAPTURE_LOG_BYTES);
+    if (this.capturedBytes === 0) this.localFirstSampleAt = firstSampleAt(Date.now(), bytes.length);
     this.capturedBytes += bytes.length;
     if (Math.floor(this.capturedBytes / CAPTURE_LOG_BYTES) !== before)
       hilog.info(
