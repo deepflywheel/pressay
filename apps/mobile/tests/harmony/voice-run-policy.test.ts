@@ -4,6 +4,9 @@ import {
   REALTIME_ASR_FAILURE_STEP_SCHEMA,
   REALTIME_ASR_RESULT_SCHEMA,
   SPEECH_FALLBACK as CONTRACT_SPEECH_FALLBACK,
+  SPEECH_FLOW_MAX_RUN_MS,
+  SPEECH_FLOW_URGENT_COUNTDOWN_MS,
+  SPEECH_FLOW_WARNING_AT_MS,
   SPEECH_TICKET as CONTRACT_SPEECH_TICKET,
   speechFallbackDelayMs as contractSpeechFallbackDelayMs,
 } from '@pressay/contracts';
@@ -12,15 +15,22 @@ import { describe, expect, it } from 'vitest';
 import {
   ASR_FINISH_RESULTS,
   AsrDiagnostics,
+  durationCueAt,
   FILE_ASR_RESULTS,
+  fileRecoveryAllowed,
   FILE_ASR_STEPS,
   grantFailureResult,
   hedgeTicketRequest,
+  nextDurationTickMs,
   REALTIME_ASR_RESULTS,
   REALTIME_ASR_STEPS,
   SPEECH_FALLBACK,
+  remainingSeconds,
+  shortRecordingDiscarded,
   SPEECH_TICKET,
+  SPEECH_TIMING,
   speechFallbackDelayMs,
+  transportFailureKind,
   type ClientAsrDiagnostics,
   type HedgeAttempt,
 } from '../../harmony/entry/src/main/ets/ime/VoiceRunPolicy';
@@ -273,5 +283,71 @@ describe('hedgeTicketRequest (HarmonyOS mirror)', () => {
     expect(h.attempts[0].cancelled).toBe(true);
     // A cancelled run measured no grant wait.
     expect(h.settled).toEqual([]);
+  });
+});
+
+describe('recording time limit', () => {
+  it('mirrors the contract duration constants', () => {
+    expect(SPEECH_TIMING).toEqual({
+      warningAtMs: SPEECH_FLOW_WARNING_AT_MS,
+      urgentCountdownMs: SPEECH_FLOW_URGENT_COUNTDOWN_MS,
+      maxRunMs: SPEECH_FLOW_MAX_RUN_MS,
+    });
+  });
+
+  it('shows nothing before the warning, a gentle notice from it, a countdown at the end, and stops at the limit', () => {
+    const { warningAtMs, urgentCountdownMs, maxRunMs } = SPEECH_TIMING;
+    expect(durationCueAt(true, warningAtMs - 1)).toBe('none');
+    expect(durationCueAt(true, warningAtMs)).toBe('gentle');
+    expect(durationCueAt(true, maxRunMs - urgentCountdownMs - 1)).toBe('gentle');
+    expect(durationCueAt(true, maxRunMs - urgentCountdownMs)).toBe('urgent');
+    expect(durationCueAt(true, maxRunMs - 1)).toBe('urgent');
+    expect(durationCueAt(true, maxRunMs)).toBe('stop');
+    // Refining (or any phase but listening) never shows a cue.
+    expect(durationCueAt(false, maxRunMs - 1)).toBe('none');
+  });
+
+  it('ticks on the warning threshold, then at the countdown, then every second', () => {
+    const { warningAtMs, urgentCountdownMs, maxRunMs } = SPEECH_TIMING;
+    expect(nextDurationTickMs(0)).toBe(warningAtMs);
+    expect(nextDurationTickMs(warningAtMs)).toBe(maxRunMs - urgentCountdownMs - warningAtMs);
+    expect(nextDurationTickMs(maxRunMs - urgentCountdownMs - 1)).toBe(1_000);
+    expect(nextDurationTickMs(maxRunMs - urgentCountdownMs)).toBe(1_000);
+    // Walking the ticks from the press reaches every countdown second and ends at the limit.
+    const seen: number[] = [];
+    for (let t = nextDurationTickMs(0); t < maxRunMs; t += nextDurationTickMs(t))
+      if (durationCueAt(true, t) === 'urgent') seen.push(remainingSeconds(maxRunMs - t));
+    expect(seen).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  });
+});
+
+describe('offline and file recovery gates', () => {
+  it('treats an unresolvable server name as offline and every other transport error as the service', () => {
+    expect(transportFailureKind(2300006)).toBe('network');
+    expect(transportFailureKind(2300005)).toBe('network');
+    // Refused (the dev server behind a dropped port forward), timed out, or unknown.
+    expect(transportFailureKind(2300007)).toBe('service');
+    expect(transportFailureKind(2300028)).toBe('service');
+    expect(transportFailureKind(undefined)).toBe('service');
+  });
+
+  it('drops a failed recording shorter than a second and keeps longer ones', () => {
+    expect(shortRecordingDiscarded(0, 16_000)).toBe(true);
+    expect(shortRecordingDiscarded(15_999, 16_000)).toBe(true);
+    expect(shortRecordingDiscarded(16_000, 16_000)).toBe(false);
+  });
+
+  it('allows file recovery only when the server enabled it for the account', () => {
+    const base = { confirmed: true, localRecording: true };
+    expect(fileRecoveryAllowed({ ...base, serverFileCapability: true })).toBe(true);
+    expect(fileRecoveryAllowed({ ...base, serverFileCapability: false })).toBe(false);
+    // Unknown: /me never answered (server unreachable), so the run fails at once.
+    expect(fileRecoveryAllowed({ ...base, serverFileCapability: null })).toBe(false);
+    expect(
+      fileRecoveryAllowed({ ...base, localRecording: false, serverFileCapability: true }),
+    ).toBe(false);
+    expect(fileRecoveryAllowed({ ...base, confirmed: false, serverFileCapability: true })).toBe(
+      false,
+    );
   });
 });
