@@ -1,8 +1,11 @@
 ---
+import { Link } from '@heroui/react';
+
 import SceneBackdrop from './scene-backdrop.astro';
 import { HOME_PRIVACY } from '../content/home';
 import { pick, type Copy } from '../content/locale-copy';
-import type { SiteLocale } from '../lib/site-locale';
+import { TRUST_TITLE } from '../content/trust';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
 interface Props {
   locale: SiteLocale;
 }
@@ -37,6 +40,12 @@ const icons: Record<string, string> = {
           </div>
         </li>)}
       </ul>
+      <Link
+        className="mt-6 inline-block text-sm font-medium underline underline-offset-4"
+        href={localizedPath('/trust/', locale)}
+      >
+        {t(TRUST_TITLE)}
+      </Link>
     </div>
   </div>
   <div class="privacy-shield" aria-hidden="true">

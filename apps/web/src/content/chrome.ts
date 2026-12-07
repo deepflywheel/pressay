@@ -93,7 +93,6 @@ export const HEADER: {
  */
 export const FOOTER: {
   privacy: Copy;
-  controls: Copy;
   terms: Copy;
   download: Copy;
   pricing: Copy;
@@ -106,11 +105,6 @@ export const FOOTER: {
     'zh-CN': '隐私政策',
     'en-US': 'Privacy policy',
     'zh-TW': '隱私權政策',
-  },
-  controls: {
-    'zh-CN': '数据控制',
-    'en-US': 'Data controls',
-    'zh-TW': '資料控制',
   },
   terms: {
     'zh-CN': '服务条款',
