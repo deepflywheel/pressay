@@ -346,19 +346,29 @@ class PressayRecordingStore private constructor(private val context: Context) {
     seal(id, false)
     discardTransient(id)
     val owner = owner()
+    accounts.await { removeStored(owner, id) }
+  }
+
+  /** [remove] for a recording the keyboard already finished: queued on [accounts] without waiting for it. */
+  fun removeLater(id: String) {
+    discardTransient(id)
+    val owner = store.ownerId() ?: return
+    accounts.run { runCatching { removeStored(owner, id) }.onFailure { PressayDevLog.w(TAG) { "recording not removed: ${it.javaClass.simpleName}" } } }
+  }
+
+  /** Call only on [accounts]. A pending abandon keeps a content-free stub so it can still be reported. */
+  private fun removeStored(owner: String, id: String) {
     val dir = directory(owner, id)
-    accounts.await {
-      val manifest = PressayAccountDatabase.access(context, store.accountDirectory(owner)) { it.audio(id) }
-      if (manifest?.optBoolean("abandonRequested") == true) {
-        File(dir, "audio.ogg").delete()
-        manifest.remove("recoveredText")
-        manifest.remove("sha256")
-        manifest.put("sampleCount", 0).put("state", "incomplete")
-        write(owner, id, manifest)
-      } else {
-        PressayAccountDatabase.access(context, store.accountDirectory(owner)) { it.removeAudio(id) }
-        dir.deleteRecursively()
-      }
+    val manifest = PressayAccountDatabase.access(context, store.accountDirectory(owner)) { it.audio(id) }
+    if (manifest?.optBoolean("abandonRequested") == true) {
+      File(dir, "audio.ogg").delete()
+      manifest.remove("recoveredText")
+      manifest.remove("sha256")
+      manifest.put("sampleCount", 0).put("state", "incomplete")
+      write(owner, id, manifest)
+    } else {
+      PressayAccountDatabase.access(context, store.accountDirectory(owner)) { it.removeAudio(id) }
+      dir.deleteRecursively()
     }
   }
 

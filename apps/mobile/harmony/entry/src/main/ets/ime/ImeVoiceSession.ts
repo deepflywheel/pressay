@@ -250,6 +250,21 @@ export class ImeVoiceSession {
     recorder.finish(complete, extra);
   }
   private recorderSealed = false;
+
+  /**
+   * A run confirmed silent returns to standby without leaving history (delivery contract, same as iOS and
+   * Android), so its local recording is sealed and removed instead of being listed as "Audio is silent.".
+   */
+  private discardSilentRecording(): void {
+    const recorder = this.recorder;
+    this.sealRecording(true, { noSpeech: true });
+    if (!recorder || !this.recording) return;
+    try {
+      this.recording.store.remove(recorder.ownerId, recorder.id);
+    } catch {
+      /* the retention sweep removes it later */
+    }
+  }
   /** Sealed as complete (the user had stopped): file recovery may still use it. */
   private recorderSealedComplete = false;
 
@@ -778,7 +793,7 @@ export class ImeVoiceSession {
         // not a failure.
         if (reason === 'no_speech_detected') {
           this.diagnostics.reportRealtime(this.diagnostics.realtimeStep, 'empty');
-          this.sealRecording(true, { noSpeech: true });
+          this.discardSilentRecording();
           this.abandonFileTask();
           this.close();
           this.callbacks.onPhase('idle');
@@ -909,7 +924,7 @@ export class ImeVoiceSession {
     if (result === 'timeout') this.diagnostics.endFinish('timeout');
     // The racing file attempt already found no speech: with realtime gone too, end quietly like a no-speech run.
     if (this.fileEmpty && this.fileAttempt === null) {
-      this.sealRecording(true, { noSpeech: true });
+      this.discardSilentRecording();
       this.close();
       this.callbacks.onPhase('idle');
       this.callbacks.onEmpty?.();
@@ -1145,6 +1160,7 @@ export class ImeVoiceSession {
       }
     }
     const done = this.callbacks.onDone;
+    if (outcome === 'no_speech') this.discardSilentRecording();
     this.close();
     this.callbacks.onPhase('idle');
     if (outcome === null)

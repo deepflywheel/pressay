@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   complete: vi.fn(),
   cancel: vi.fn(),
   remove: vi.fn(),
+  seal: vi.fn(),
+  discardTransient: vi.fn(),
 }));
 vi.mock('../native/mobile-runtime', () => ({
   mobileRecordings: mocks,
@@ -62,6 +64,55 @@ beforeEach(() => {
   mocks.cancel.mockResolvedValue(undefined);
   mocks.remove.mockResolvedValue(undefined);
   mocks.complete.mockResolvedValue({ status: 'succeeded' });
+  mocks.seal.mockImplementation(async () => manifest);
+  mocks.discardTransient.mockResolvedValue(undefined);
+});
+const sessionFor = () => {
+  const session = new RecordingSession(
+    { token: 'token', current: () => true, hints: [] },
+    'dictation',
+    id,
+  );
+  session.enabled = true;
+  return session;
+};
+it('确认无声的任务不留历史：实时判空后删除本机录音，不记无声行', async () => {
+  await sessionFor().finish(true);
+
+  expect(mocks.seal).toHaveBeenCalledWith(id, true);
+  expect(mocks.remove).toHaveBeenCalledWith(id);
+  expect(mocks.update).not.toHaveBeenCalledWith(id, { noSpeech: true }, 'token');
+  // No file task was granted, so there is nothing to settle on the server.
+  expect(mocks.complete).not.toHaveBeenCalled();
+});
+it('文件识别判空后确认无声：先结算文件任务，再撤销并删除本机录音', async () => {
+  mocks.upload.mockResolvedValue('');
+  const session = sessionFor();
+  await expect(session.recover(true)).resolves.toMatchObject({ noSpeech: true });
+  void session.recover().catch(() => undefined);
+
+  await session.finish(true);
+
+  expect(mocks.complete.mock.calls.map(([, body]) => body.status)).toEqual([
+    'succeeded',
+    'abandoned',
+  ]);
+  expect(mocks.remove).toHaveBeenCalledWith(id);
+});
+it('撤销报告丢失仍删除无声录音，只留无正文的清理意图', async () => {
+  manifest = { ...manifest, attemptRequestId: id, noSpeech: true, state: 'recovered' };
+  mocks.complete.mockRejectedValueOnce(new Error('offline'));
+
+  await sessionFor().finish(true);
+
+  expect(manifest.abandonRequested).toBe(true);
+  expect(mocks.remove).toHaveBeenCalledWith(id);
+});
+it('有结果的任务照常保留录音', async () => {
+  await sessionFor().finish();
+
+  expect(mocks.seal).toHaveBeenCalledWith(id, true);
+  expect(mocks.remove).not.toHaveBeenCalled();
 });
 it.each([[[]], [['ja']]])(
   '[pressay-rf-2026-11-02-2] 文件恢复解析语言默认且不改调用方保存值：%j',
