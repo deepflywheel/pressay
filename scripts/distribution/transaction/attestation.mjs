@@ -48,6 +48,9 @@ const CASE_ID = /^(?:[A-Z]\d+|\d+\.\d+)$/u;
 const CASE_HEADING = /^#{2,4} ((?:[A-Z]\d+|\d+\.\d+))(?=[\s（(]|$)\s*(.*)$/u;
 // The test file does not make it into the release product.
 const TEST_FILE = /(^|\/)(tests|__tests__)\/|\.test\.[^/]+$/u;
+/** Release regressions that criteria may move to instead of another acceptance case. */
+export const SERVER_SUITES = new Set(['server:release-content', 'server:full-regression']);
+
 /** The reason a migration row retires its case on every platform, or null when the row is not retired. */
 export function retiredReason(row) {
   return typeof row.retired === 'string' && row.retired.trim() ? row.retired.trim() : null;
@@ -67,7 +70,7 @@ export function movedPlatforms(row) {
     new Set(platforms).size !== platforms.length ||
     platforms.some((platform) => !(row.platforms ?? []).includes(platform)) ||
     typeof to !== 'string' ||
-    !/^[a-z0-9-]+\/[A-Z]\d+$/u.test(to) ||
+    !(/^[a-z0-9-]+\/[A-Z]\d+$/u.test(to) || SERVER_SUITES.has(to)) ||
     typeof reason !== 'string' ||
     !reason.trim()
   ) {
@@ -574,6 +577,7 @@ export function judgeManualAttestations({
     const moved = movedPlatforms(row);
     if (
       moved &&
+      !SERVER_SUITES.has(row.moved.to) &&
       !Object.keys(PLATFORM_NAMES).some((platform) => known.has(`${platform} ${row.moved.to}`))
     )
       throw new Error(`移动目标不是现行用例：${row.moved.to}`);

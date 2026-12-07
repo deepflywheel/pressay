@@ -203,7 +203,14 @@ describe('主题验收迁移的完整性与门禁登记', () => {
         expect(row.platforms, key).toEqual(doc.casePlatforms.get(c.id) ?? doc.platforms);
         expect(row.smoke, key).toBe(doc.smoke.has(c.id));
         const registered = registry.docs.find((d) => d.key === row.theme).historical.get(key);
-        if (row.moved) {
+        if (row.moved?.to.startsWith('server:')) {
+          // A server release suite must exist in this product.
+          const suite = row.moved.to.slice('server:'.length);
+          expect(
+            existsSync(path.join(root, `apps/server/scripts/prompt-test/${suite}.json`)),
+            `${key} 的移动目标`,
+          ).toBe(true);
+        } else if (row.moved) {
           const destination = activeCases.find((active) => active.key === row.moved.to);
           expect(destination, `${key} 的移动目标`).toBeDefined();
         }

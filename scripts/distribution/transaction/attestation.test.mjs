@@ -1032,6 +1032,18 @@ describe('发布分支基线与失效判定', () => {
         [MIGRATION_FILE]: migration([{ ...movedRow, retired: '已退役。' }]),
       });
       expect(() => judge(f, both)).toThrow(/不能同时登记退役与移动/);
+      const server = f.commit('server', {
+        [MIGRATION_FILE]: migration([
+          { ...movedRow, moved: { ...movedRow.moved, to: 'server:release-content' } },
+        ]),
+      });
+      expect(judge(f, server).cases.every((c) => c.status === 'pending')).toBe(true);
+      const unknownSuite = f.commit('unknown-suite', {
+        [MIGRATION_FILE]: migration([
+          { ...movedRow, moved: { ...movedRow.moved, to: 'server:unknown' } },
+        ]),
+      });
+      expect(() => judge(f, unknownSuite)).toThrow(/移动登记不合法/);
       const dangling = f.commit('dangling', {
         [MIGRATION_FILE]: migration([
           { ...movedRow, moved: { ...movedRow.moved, to: 'ios-manual/I8' } },
