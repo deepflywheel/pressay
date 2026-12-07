@@ -61,6 +61,7 @@ import {
 } from './preflight.mjs';
 import { assertReleaseAcceptance } from './verify-acceptance-evidence.mjs';
 import { assertManualAttestations } from './attestation.mjs';
+import { assertStoreListing } from '../../../apps/mobile/scripts/store/check-store-listing.mjs';
 import { productionLineage } from './lineage.mjs';
 
 const serverArgs = ['--dir', productRoot, '--filter', '@pressay/server', 'run'];
@@ -361,6 +362,8 @@ function initialize(file, options) {
   const attested = clientPlatforms.filter((p) => scope[p]);
   if (attested.length > 0)
     m.manualAttestation = assertManualAttestations({ head, platforms: attested });
+  // Store listing (acceptance theme S) blocks any mobile release before a manifest exists.
+  if (scope.android || scope.ios) assertStoreListing();
   // Client version is not released on the website and does not occupy the version line.
   if (scope.android) assertAndroidCandidateVersion(m.version);
   if (clientPlatforms.some((p) => scope[p]))
