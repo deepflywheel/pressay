@@ -1353,13 +1353,15 @@ export class ImeVoiceSession {
     if (outcome.kind !== 'ok') {
       if (reconnectRetryable(grantOutcomeOf(outcome))) return this.reconnectAttemptFailed();
       // Authentication, quota and other refusals end the realtime path here, like the first ticket.
-      if (outcome.kind === 'http')
-        this.failureCode = outcome.status === 401 ? 'open_app' : outcome.code;
+      if (outcome.kind === 'http') {
+        this.failureCode = outcome.code;
+        if (outcome.status === 401) this.needsApp = true;
+      }
       if (this.failureCode === 'quota_exhausted') this.quotaBackup = true;
       return this.fail(
         outcome.kind === 'http' ? outcome.message : STREAM_LOST_MESSAGE,
         'error',
-        this.failureCode === 'open_app' ? 'authentication_failed' : 'service_unavailable',
+        this.needsApp ? 'authentication_failed' : 'service_unavailable',
       );
     }
     const latest = this.store.authSnapshot();
