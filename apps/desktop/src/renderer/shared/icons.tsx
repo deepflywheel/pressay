@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconifyIcon } from '@iconify/react/offline';
+import arrowUp from '@iconify-icons/gravity-ui/arrow-up';
 import arrowLeft from '@iconify-icons/gravity-ui/arrow-left';
 import arrowRotateLeft from '@iconify-icons/gravity-ui/arrow-rotate-left';
 import arrowUpRightFromSquare from '@iconify-icons/gravity-ui/arrow-up-right-from-square';
@@ -79,6 +80,7 @@ export const ChevronRightIcon = gravityIcon(chevronRight);
 export const ChevronDownIcon = gravityIcon(chevronDown);
 export const ChevronUpIcon = gravityIcon(chevronUp);
 export const ArrowLeftIcon = gravityIcon(arrowLeft);
+export const ArrowUpIcon = gravityIcon(arrowUp);
 /** Copy action of historical rows; after success, replace with CheckIcon for immediate confirmation. */
 export const CopyIcon = gravityIcon(copy);
 export const CheckIcon = gravityIcon(check);

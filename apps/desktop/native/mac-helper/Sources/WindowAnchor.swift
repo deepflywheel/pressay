@@ -11,7 +11,26 @@ import Foundation
 enum WindowAnchor {
   /// `pid` The target is frozen upon giving; by default, it checks the foreground application, `excludePid` is used to execute Pressay
   /// Exclude anchor points—the surface must remain stationary when the user clicks on the capsule or Hub.
-  static func query(pid requestedPid: pid_t?, excludePid: pid_t?) -> [String: Any] {
+  static func systemSettings(guideOwnerPid: pid_t?) -> [String: Any] {
+    guard
+      let settings = NSRunningApplication.runningApplications(
+        withBundleIdentifier: "com.apple.systempreferences"
+      ).first
+    else { return ["found": false] }
+
+    let foregroundPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    var result = query(
+      pid: settings.processIdentifier, excludePid: nil,
+      minimumSize: CGSize(width: 480, height: 330))
+    result["active"] =
+      foregroundPid == settings.processIdentifier
+      || (guideOwnerPid != nil && foregroundPid == guideOwnerPid)
+    return result
+  }
+
+  static func query(
+    pid requestedPid: pid_t?, excludePid: pid_t?, minimumSize: CGSize? = nil
+  ) -> [String: Any] {
     let targetPid: pid_t
     if let requestedPid {
       targetPid = requestedPid
@@ -46,6 +65,13 @@ enum WindowAnchor {
         let bounds = CGRect(dictionaryRepresentation: boundsValue as! CFDictionary),
         bounds.width >= 2, bounds.height >= 2
       else { continue }
+      if let minimumSize {
+        // Keep the main Settings window as the anchor when a confirmation sheet opens.
+        guard bounds.width >= minimumSize.width, bounds.height >= minimumSize.height else {
+          continue
+        }
+        return describe(bounds)
+      }
       if bounds.width >= 64 && bounds.height >= 64 { return describe(bounds) }
       if fallback == nil { fallback = bounds }
     }

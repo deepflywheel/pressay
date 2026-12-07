@@ -638,6 +638,26 @@ export class NativeHelper extends EventEmitter {
     }
   }
 
+  async settingsWindowBounds(guideFocused: boolean): Promise<{
+    bounds: Electron.Rectangle;
+    active: boolean;
+  } | null> {
+    const data = await this.request(
+      'settings-window-bounds',
+      guideFocused ? { guideOwnerPid: process.pid } : {},
+    ).catch(() => null);
+    if (data?.['found'] !== true) return null;
+    const { x, y, width, height, active } = data;
+    if (
+      typeof x !== 'number' ||
+      typeof y !== 'number' ||
+      typeof width !== 'number' ||
+      typeof height !== 'number'
+    )
+      return null;
+    return { bounds: { x, y, width, height }, active: active === true };
+  }
+
   /**
    * The system bar of the subscription screen (macOS Dock / Windows Taskbar) displays the current status and immediately provides the current value.
    *

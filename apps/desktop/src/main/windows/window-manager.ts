@@ -10,9 +10,8 @@ import {
   type BrowserWindowConstructorOptions,
 } from 'electron';
 
-import { darkColors, lightColors } from '../../shared/discord-colors.generated.js';
-
 import type { FloatingBarAlert } from '../../shared/alerts.js';
+import { darkColors, lightColors } from '../../shared/discord-colors.generated.js';
 import { getRuntimeProfile } from '../runtime/runtime-profile.js';
 import { RUNTIME_PROFILE_QUERY_PARAMETER } from '../../shared/runtime-profile.js';
 import type { CapsulePresentation } from '../../shared/ipc-contract.js';
@@ -23,6 +22,7 @@ import {
 } from '../../shared/surface-motion.js';
 import { logger } from '../diagnostics/logger.js';
 import { hostGateway } from '../system/host-gateway.js';
+import { nativeHelper } from '../system/native-helper.js';
 import {
   anchoredSurfaceX,
   CAPSULE_HIT_SIZE,
@@ -37,7 +37,7 @@ import {
 } from './surface-renderer-lifecycle.js';
 import { alertRevealMode, alertRevealDelayMs, type AlertRevealMode } from './alert-choreography.js';
 import { preventWindowActivation } from './panel-activation.js';
-import { presentAccessibilityGuide } from './accessibility-guide.js';
+import { ACCESSIBILITY_GUIDE_HEIGHT, presentAccessibilityGuide } from './accessibility-guide.js';
 import { PrimaryWindows, revealApplicationWindow } from './primary-windows.js';
 
 /**
@@ -345,14 +345,9 @@ class WindowManager {
     )
       return;
 
-    const width = 376;
-    const height = 198;
-    const { workArea } = screen.getDisplayMatching(onboarding.getBounds());
     const guide = this.create('accessibility-guide', {
-      x: workArea.x + Math.max(0, workArea.width - width - 24),
-      y: workArea.y + Math.max(0, workArea.height - height - 24),
-      width,
-      height,
+      width: 440,
+      height: ACCESSIBILITY_GUIDE_HEIGHT,
       frame: false,
       type: 'panel',
       show: false,
@@ -369,7 +364,10 @@ class WindowManager {
     });
     this.accessibilityDragItems.set(guide.webContents, { file, icon });
     this.applyAllSpaces(guide);
-    presentAccessibilityGuide(guide, onboarding);
+    presentAccessibilityGuide(guide, onboarding, {
+      readSettingsWindow: () => nativeHelper.settingsWindowBounds(guide.isFocused()),
+      workAreaFor: (bounds) => screen.getDisplayMatching(bounds).workArea,
+    });
   }
 
   dragAccessibilityApplication(sender: Electron.WebContents): void {

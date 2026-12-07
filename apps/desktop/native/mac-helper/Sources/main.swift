@@ -179,6 +179,10 @@ private func dispatch(line: Data) {
     let excludePid = (object["excludePid"] as? Int).map { pid_t($0) }
     HelperProtocol.emitResult(id: id, data: WindowAnchor.query(pid: pid, excludePid: excludePid))
 
+  case "settings-window-bounds":
+    let ownerPid = (object["guideOwnerPid"] as? Int).flatMap { pid_t(exactly: $0) }
+    HelperProtocol.emitResult(id: id, data: WindowAnchor.systemSettings(guideOwnerPid: ownerPid))
+
   case "watch-system-bar":
     // The bottom edge of the bottom surface depends on the Dock being drawn on a different screen; the usable area cannot be inferred.
     // Return to the current value immediately, and trigger the `system-bar` event only when the conclusion is flipped.
