@@ -1,7 +1,13 @@
 import qrcode from 'qrcode-generator';
 
 import type { BrowserPlatform } from './browser-platform';
-import { googlePlayDownloadUrl, iosDownloadUrl, iosListed, iosTestFlightUrl } from './downloads';
+import {
+  googlePlayDownloadUrl,
+  harmonyOSDownloadUrl,
+  iosDownloadUrl,
+  iosListed,
+  iosTestFlightUrl,
+} from './downloads';
 import { SEO_ENTITY } from './seo';
 
 /**
@@ -22,6 +28,8 @@ export interface MobileAppStores {
   appStore: string | null;
   /** Public TestFlight invitation while the App Store page is not live; null once listed. */
   testFlight: string | null;
+  /** Public AppGallery beta invitation for HarmonyOS 5 and later; null until it is live. */
+  harmonyOS: string | null;
 }
 
 /**
@@ -33,6 +41,7 @@ export function mobileAppStores(listed: boolean = iosListed): MobileAppStores {
     googlePlay: googlePlayDownloadUrl(),
     appStore: iosDownloadUrl(listed),
     testFlight: iosTestFlightUrl(listed),
+    harmonyOS: harmonyOSDownloadUrl(),
   };
 }
 
@@ -40,12 +49,14 @@ export function mobileAppStores(listed: boolean = iosListed): MobileAppStores {
  * Pure functions: Android goes to Google Play, iPhone/iPad goes to the App Store product page, mobile phones only go to the store.
  * Before the App Store listing, iPhone/iPad go to the public TestFlight invitation instead of a product page that cannot be opened.
  * Null only when neither exists: stay on the landing page to see "Coming Soon".
+ * HarmonyOS 5 and later go to the AppGallery beta invitation; without one they land on the download page.
  * Device that cannot be recognized as a mobile phone (such as desktop browsers) lands on the download page.
  * Keep the function self-contained so that the landing page can synchronize the same compiled implementation.
  */
 export function mobileAppTarget(platform: BrowserPlatform, stores: MobileAppStores): string | null {
   if (platform === 'android') return stores.googlePlay;
   if (platform === 'ios') return stores.appStore ?? stores.testFlight;
+  if (platform === 'harmonyos') return stores.harmonyOS ?? '/download/';
   return '/download/';
 }
 

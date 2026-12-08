@@ -87,6 +87,18 @@ export function iosDownloadTarget(listed: boolean = iosListed): IosDownloadTarge
       };
 }
 
+/**
+ * Public invitation to the HarmonyOS beta on AppGallery (invitation testing), for HarmonyOS 5 and later.
+ * Null until the invitation is live: the download page keeps "coming soon" and HarmonyOS scans land on the
+ * download page. Fill in the invitation link (HTTPS) and republish the website; the printed QR code stays.
+ */
+export const HARMONYOS_BETA_URL: string | null = null;
+
+export function harmonyOSDownloadUrl(url: string | null = HARMONYOS_BETA_URL): string | null {
+  if (url !== null && !url.startsWith('https://')) throw new Error('鸿蒙测试邀请链接必须是 HTTPS');
+  return url;
+}
+
 /** The publicly available Google Play product page has been verified, and the address is uniformly taken from the entity table. */
 export function googlePlayDownloadUrl(
   stores: ReadonlyArray<{ platform: string; url: string }> = SEO_ENTITY.stores,
