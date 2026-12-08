@@ -1637,23 +1637,26 @@ describe('键盘跳转：原生事件订阅时机与品牌页上限', () => {
     try {
       (AppState as { currentState: string }).currentState = 'active';
       const reads = probes.runtime.readStore.mock.calls.length;
+      probes.api.getMe.mockClear();
       await act(async () => {
         notify();
-        await Promise.resolve();
-        await Promise.resolve();
+        for (let i = 0; i < 6; i += 1) await Promise.resolve();
       });
 
       expect(probes.runtime.readStore.mock.calls.length).toBeGreaterThan(reads);
+      // The keyboard run used words: the home stats are fetched again (HarmonyOS runs dictation in the keyboard).
+      expect(probes.api.getMe).toHaveBeenCalledTimes(1);
 
       (AppState as { currentState: string }).currentState = 'background';
       const idle = probes.runtime.readStore.mock.calls.length;
+      probes.api.getMe.mockClear();
       await act(async () => {
         notify();
-        await Promise.resolve();
-        await Promise.resolve();
+        for (let i = 0; i < 6; i += 1) await Promise.resolve();
       });
 
       expect(probes.runtime.readStore.mock.calls.length).toBe(idle);
+      expect(probes.api.getMe).not.toHaveBeenCalled();
     } finally {
       (AppState as { currentState: string }).currentState = 'active';
     }
@@ -2290,6 +2293,45 @@ describe('历史日志同一 runId 只追加一次', () => {
       contextRef.current!.state.history.find((entry) => entry.id === 'run-with-transcript')
         ?.transcript,
     ).toBe('嗯正文');
+    act(() => renderer.unmount());
+  });
+
+  it('改成「不保存」时键盘写的历史一并删除，改回「永久」也不会复活', async () => {
+    const stored = {
+      ...emptyStore(authFileJson(FAR_FUTURE)),
+      account: accountFileJson('forever'),
+      historyKeyboard: JSON.stringify(historyEntry('keyboard-run')),
+    };
+    probes.runtime.readStore.mockResolvedValue(stored);
+    probes.api.updatePreferences.mockImplementation((async (_token: string, patch: object) => ({
+      ...DEFAULT_MY_PREFERENCES,
+      ...patch,
+    })) as never);
+    // The native prune deletes the keyboard row as well: later reads no longer return it.
+    probes.runtime.pruneHistory.mockImplementation(async () => {
+      probes.runtime.readStore.mockResolvedValue({ ...stored, historyKeyboard: null });
+    });
+    const renderer = await mount();
+    expect(contextRef.current!.state.history.map((entry) => entry.id)).toEqual(['keyboard-run']);
+
+    await act(async () => {
+      await contextRef
+        .current!.updatePreferences({ historyRetention: 'none' })
+        .catch(() => undefined);
+    });
+    await flush();
+
+    expect(probes.runtime.pruneHistory).toHaveBeenCalledWith(OWNER_ID, 'none');
+    expect(contextRef.current!.state.history).toEqual([]);
+
+    await act(async () => {
+      await contextRef
+        .current!.updatePreferences({ historyRetention: 'forever' })
+        .catch(() => undefined);
+    });
+    await flush();
+
+    expect(contextRef.current!.state.history).toEqual([]);
     act(() => renderer.unmount());
   });
 

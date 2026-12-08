@@ -459,12 +459,28 @@ export class PressayStore {
     const cutoff = Date.now() - days * 86_400_000;
     // Only prune finished entries (with a status), matching Android's `status IS NOT NULL`; in-progress entries
     // are kept.
-    rows.entries = rows.entries.filter(
-      (entry) =>
-        entry.status === undefined ||
-        entry.status === null ||
-        (retention !== 'none' && Date.parse(String(entry.createdAt)) >= cutoff),
-    );
+    const kept = (entry: Record<string, unknown>): boolean =>
+      entry.status === undefined ||
+      entry.status === null ||
+      (retention !== 'none' && Date.parse(String(entry.createdAt)) >= cutoff);
+    rows.entries = rows.entries.filter(kept);
+    // The keyboard's own log has one writer, the input method, so expired keyboard rows are deleted the way a
+    // single delete is: a tombstone in the app's log, which `keyboardHistory()` applies (Android prunes both in one
+    // table). Without it they were only hidden, and came back once a longer retention was chosen.
+    const deletedAt = new Date().toISOString();
+    for (const line of (this.readText(this.keyboardHistoryFile(ownerId)) ?? '').split('\n')) {
+      if (!line.trim()) continue;
+      let entry: Record<string, unknown>;
+      try {
+        entry = JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      if (typeof entry.id !== 'string' || !entry.id || rows.deleted.has(entry.id) || kept(entry))
+        continue;
+      rows.deleted.add(entry.id);
+      rows.tombstones.push({ id: entry.id, deletedAt });
+    }
     this.saveHistory(ownerId, rows);
   }
 

@@ -1,7 +1,30 @@
-import type { HistoryEntry, RecordingManifest } from '@pressay/local-storage';
+import type { HistoryRetention } from '@pressay/contracts';
+import {
+  historyRetentionCutoff,
+  type HistoryEntry,
+  type RecordingManifest,
+} from '@pressay/local-storage';
 
 export interface RecordingHistoryEntry extends HistoryEntry {
   recording?: RecordingManifest;
+}
+
+/**
+ * Drop recordings the retention shown on screen has expired, by the same rule the native `list()` deletes them
+ * ("don't save" hides all). A new retention reaches account.json through the write queue, so a list read before
+ * that write lands still keeps recordings under the old retention. Without this filter they stay on screen as
+ * "transcription not finished" rows until the next reread (QA F-8).
+ */
+export function keptRecordings(
+  recordings: RecordingManifest[],
+  retention: HistoryRetention,
+  nowMs: number,
+): RecordingManifest[] {
+  if (retention === 'none') return recordings.length ? [] : recordings;
+  const cutoff = historyRetentionCutoff(retention, nowMs);
+  if (cutoff === null) return recordings;
+  const kept = recordings.filter((row) => !(Date.parse(row.createdAt) < cutoff));
+  return kept.length === recordings.length ? recordings : kept;
 }
 
 /** One logical utterance appears once, whether it has only audio or already has delivered text. */

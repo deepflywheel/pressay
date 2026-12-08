@@ -353,6 +353,43 @@ describe('Mobile App 路由真实 mount', () => {
     act(() => renderer.unmount());
   });
 
+  it('换号后从首页开始，不停在上一个账户退出时所在的子页（QA F-11）', async () => {
+    probes.preferences = { onboardingCompleted: true };
+    const signedIn = (ownerId: string) => ({
+      state: {
+        auth: { session: { accessToken: `token-${ownerId}` } },
+        ownerId,
+        preferencesKnown: true,
+        device: { consentOwnerIds: ['a', 'b'], consentOwnerId: null },
+      },
+      ready: true,
+      keyboardVoiceSession: null,
+    });
+    probes.context = signedIn('a');
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<App />);
+    });
+    const tabs = renderer.root.findAll(
+      (node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'tab',
+    );
+    act(() => tabs[3]!.props.onPress());
+    act(() => renderer.root.findByType('Screen' as never).props.open('account-settings'));
+    expect(screens(renderer)).toEqual(['AccountSettingsScreen']);
+
+    probes.context = {
+      state: { auth: null, ownerId: null, preferencesKnown: false, device: {} },
+      ready: true,
+      keyboardVoiceSession: null,
+    };
+    act(() => renderer.update(<App />));
+    probes.context = signedIn('b');
+    act(() => renderer.update(<App />));
+
+    expect(screens(renderer)).toEqual(['HomeScreen']);
+    act(() => renderer.unmount());
+  });
+
   it('从隐私设置进入历史记录', async () => {
     probes.preferences = { onboardingCompleted: true };
     probes.context = {
