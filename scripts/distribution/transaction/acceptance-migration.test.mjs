@@ -258,7 +258,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     validateReuse(activeCases, (row) => caseSection(read(target(row)), row.id));
 
     expect(activeCases.filter((row) => row.reuse).length).toBeGreaterThan(0);
-    expect(migratedDocuments).toHaveLength(13);
+    expect(migratedDocuments).toHaveLength(12);
   });
 
   it('同平台相同 checkbox 只登记一次，不把跨平台检查误判为重复', () => {
@@ -340,27 +340,9 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     ).toThrow('链接未登记');
   });
 
-  it('三语评分覆盖现行引导，执行资料保留原有统计口径和交付样本', () => {
+  it('执行资料保留原有交付样本', () => {
     const originalSection = (file, heading) =>
       atSource(file).split(`## ${heading}\n`)[1].split(/^## /mu)[0];
-    const q = 'acceptance/desktop/onboarding-agent.md';
-    const quality = read('acceptance-support/onboarding-samples.md');
-    const originalMetrics = originalSection(q, '每轮只汇报三个指标').split(
-      '按轮次、语言、模型与 thinking 分别统计',
-    )[0];
-
-    expect(plain(quality)).toContain(plain(originalMetrics));
-    const examples = read('apps/desktop/src/renderer/onboarding/practice-examples.ts');
-    const modeLabels = { dictation: '口述', translation: '翻译', command: '指令' };
-    const expectedScores = [
-      ...examples.matchAll(/mode: '([^']+)', scene: '[^']+', app: '([^']+)'/gu),
-    ].map(([, mode, app]) => [modeLabels[mode], app]);
-    const scores = [...quality.matchAll(/^\| (口述|翻译|指令) \| ([^|]+) \| [^|]+ \|$/gmu)].map(
-      ([, mode, app]) => [mode, app],
-    );
-
-    expect(expectedScores).toHaveLength(6);
-    expect(scores).toEqual(expectedScores);
     const w = 'acceptance/desktop/write-compatibility-agent.md';
     const programs = originalSection(w, '程序清单（macOS）')
       .split('### A ')[1]
@@ -381,13 +363,6 @@ describe('主题验收迁移的完整性与门禁登记', () => {
       .filter((line) => /^- (?:系统自带|办公文档|代码编辑器|终端|远程与虚拟机)：/u.test(line))) {
       expect(samples, line).toContain(plain(line));
     }
-    const preparation = read('acceptance-support/preparation.md');
-
-    expect(preparation).toContain('使用空词典');
-    for (const locale of ['zh-CN', 'en-US', 'zh-TW']) expect(quality).toContain(locale);
-
-    expect(quality).toContain('54 次基础尝试');
-    expect(preparation).toContain('第 <轮次> 轮');
     const routing = read('acceptance-support/website-routing-samples.md');
 
     expect(routing.match(/^\d\. /gmu)).toHaveLength(7);
@@ -471,7 +446,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
   });
 
   it('历史迁移编号保留原平台与冒烟身份，后续验收项按现行清单登记', () => {
-    expect(migration.cases.filter((row) => !row.sourceId)).toHaveLength(8);
+    expect(migration.cases.filter((row) => !row.sourceId)).toHaveLength(7);
     expect(new Set(migration.cases.map((row) => row.key)).size).toBe(migration.cases.length);
     const actual = [];
     const current = [];

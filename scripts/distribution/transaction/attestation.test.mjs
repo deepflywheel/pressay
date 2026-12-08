@@ -804,7 +804,7 @@ describe('发布分支基线与失效判定', () => {
     }
   });
 
-  it('切出点之前的记录与非祖先的记录都不算', () => {
+  it('非祖先的记录不算；上一版合回 main 的记录在同一主版本内沿用，主版本变化即全量', () => {
     const releaseEvidence = fixture();
     try {
       releaseEvidence.git('switch', '-q', 'main');
@@ -814,10 +814,100 @@ describe('发布分支基线与失效判定', () => {
       releaseEvidence.git('switch', '-q', '-c', 'release/y', before);
       const head = releaseEvidence.attest(record(side));
 
-      expect(judge(releaseEvidence, head).cases.every((c) => c.status === 'pending')).toBe(true);
+      // The side record is not an ancestor; the previous release's record still counts.
+      expect(judge(releaseEvidence, head).cases.every((c) => c.status === 'passed')).toBe(true);
+      const changed = releaseEvidence.commit('next release', {
+        'apps/mobile/ios/keyboard.swift': 'k2',
+        'apps/mobile/package.json': manifest('@t/mobile', ['@t/speech'], {
+          ...MOBILE_MANIFEST,
+          version: '1.1.0',
+        }),
+      });
+      const j = judge(releaseEvidence, changed);
+
+      expect([status(j, 'ios-manual/I1'), status(j, 'ios-manual/I2')]).toEqual([
+        'retest',
+        'passed',
+      ]);
+      const major = releaseEvidence.commit('major', {
+        'apps/mobile/package.json': manifest('@t/mobile', ['@t/speech'], {
+          ...MOBILE_MANIFEST,
+          version: '2.0.0',
+        }),
+      });
+
+      expect(judge(releaseEvidence, major).cases.every((c) => c.status === 'pending')).toBe(true);
     } finally {
       releaseEvidence.cleanup();
     }
+  });
+
+  it('周期用例在登记的版本数内沿用通过记录，到期、正文变化或之后未通过即需重测', () => {
+    const registry = REGISTRY.replace(
+      '- 键：`mobile-common`。\n- 文档：[mobile.md](../acceptance/mobile.md)。\n- 平台：iOS、Android。\n',
+      '- 键：`mobile-common`。\n- 文档：[mobile.md](../acceptance/mobile.md)。\n- 平台：iOS、Android。\n- 周期：\n  - `2.1`：每 3 个版本。\n',
+    );
+    expect(registry).not.toBe(REGISTRY);
+    const releaseEvidence = fixture({ registry });
+    const bump = (version, extra = {}) =>
+      releaseEvidence.commit(`v${version}`, {
+        'apps/mobile/src/flow.ts': `s-${version}`,
+        'apps/mobile/package.json': manifest('@t/mobile', ['@t/speech'], {
+          ...MOBILE_MANIFEST,
+          version,
+        }),
+        ...extra,
+      });
+    try {
+      releaseEvidence.attest(record(releaseEvidence.cut));
+      const second = bump('1.0.5');
+      const third = bump('1.0.6');
+      const j = judge(releaseEvidence, third);
+
+      expect([status(j, 'ios-manual/I1'), status(j, 'mobile-common/2.1')]).toEqual([
+        'retest',
+        'passed',
+      ]);
+      expect(j.cases.find((c) => c.key === 'mobile-common/2.1').periodic).toBe(true);
+      expect(formatAttestationReport(j)).toContain('2.1（每 3 个版本，周期内沿用）');
+      expect(status(judge(releaseEvidence, second), 'mobile-common/2.1')).toBe('passed');
+      expect(status(judge(releaseEvidence, bump('1.0.7')), 'mobile-common/2.1')).toBe('retest');
+    } finally {
+      releaseEvidence.cleanup();
+    }
+    const edited = fixture({ registry });
+    try {
+      edited.attest(record(edited.cut));
+      const text = edited.commit('edit', {
+        'acceptance/mobile.md': '# 通用\n\n## 2 口述\n\n### 2.1 第一句（改）\n',
+        'apps/mobile/src/flow.ts': 's2',
+      });
+
+      expect(status(judge(edited, text), 'mobile-common/2.1')).toBe('retest');
+      const failed = edited.attest(
+        record(text, {
+          cases: ['mobile-common/2.1'],
+          result: '未通过',
+          evidence: '2.1 第 1 条丢字',
+        }),
+      );
+      const fixedElsewhere = edited.commit('code', { 'apps/mobile/src/flow.ts': 's3' });
+
+      expect(status(judge(edited, failed), 'mobile-common/2.1')).toBe('failed');
+      expect(status(judge(edited, fixedElsewhere), 'mobile-common/2.1')).toBe('retest');
+    } finally {
+      edited.cleanup();
+    }
+  });
+
+  it('登记拒绝写法不对、少于 2 个版本或登记为冒烟的周期', () => {
+    const withPeriod = (line) =>
+      REGISTRY.replace('- 冒烟：`I1`。\n', `- 冒烟：\`I1\`。\n- 周期：\n  - ${line}\n`);
+
+    expect(() => parseRegistry(withPeriod('`I2`：每 3 个版本。'))).not.toThrow();
+    expect(() => parseRegistry(withPeriod('`I2`：三个版本。'))).toThrow(/周期写成/);
+    expect(() => parseRegistry(withPeriod('`I2`：每 1 个版本。'))).toThrow(/至少为 2/);
+    expect(() => parseRegistry(withPeriod('`I1`：每 3 个版本。'))).toThrow(/不能是冒烟/);
   });
 
   it('测试期间合入 main：带入的改动计入影响范围，切出点不随合入移动，只重测受影响的即恢复', () => {

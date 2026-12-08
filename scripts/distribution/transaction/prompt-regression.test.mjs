@@ -5,6 +5,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   CONTENT_REGRESSION_CASES,
+  ONBOARDING_REGRESSION_CASES,
   verifyContentRegression,
   verifyFullRegression,
   verifySegmentedNameRegression,
@@ -228,6 +229,56 @@ it('发版内容回归绑定当前候选，并要求覆盖本次运行、全部�
         /发版内容回归未通过/,
       );
     }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it('引导质量回归跑三语引导集一轮并绑定当前候选，样本数取引导集', () => {
+  const planned = JSON.parse(
+    readFileSync(path.join(productRoot, ONBOARDING_REGRESSION_CASES), 'utf8'),
+  ).length;
+  const directory = mkdtempSync(path.join(tmpdir(), 'pressay-onboarding-regression-'));
+  const receiptPath = path.join(directory, 'receipt.json');
+  const execute = (patch) => (command, args) => {
+    expect(args).toEqual([
+      'scripts/runtime/run-local.mjs',
+      'node apps/server/scripts/prompt-test/run.mjs',
+      '--suite',
+      'onboarding',
+      '--rounds',
+      '1',
+      '--receipt',
+      receiptPath,
+    ]);
+    writeFileSync(
+      receiptPath,
+      JSON.stringify({
+        head: 'candidate',
+        passed: true,
+        dirty: false,
+        model: 'us.openai.gpt-6.1-terra',
+        reasoningEffort: 'none',
+        rounds: 1,
+        casesPerRound: planned,
+        plannedExecutions: planned,
+        completedExecutions: planned,
+        reportDirectory: directory,
+        ...patch,
+      }),
+    );
+  };
+  try {
+    expect(planned).toBeGreaterThan(0);
+    expect(() =>
+      verifyContentRegression('candidate', receiptPath, execute({}), { suite: 'onboarding' }),
+    ).toThrow(/引导质量回归已跑完，待逐例复核/);
+    rmSync(receiptPath, { force: true });
+    expect(() =>
+      verifyContentRegression('candidate', receiptPath, execute({ completedExecutions: 1 }), {
+        suite: 'onboarding',
+      }),
+    ).toThrow(/引导质量回归未通过/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

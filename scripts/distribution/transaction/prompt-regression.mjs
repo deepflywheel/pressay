@@ -68,6 +68,11 @@ export function verifyFullRegression(head, receiptPath, execute = run, { waiver 
 }
 
 export const CONTENT_REGRESSION_CASES = 'apps/server/scripts/prompt-test/release-content.json';
+export const ONBOARDING_REGRESSION_CASES = 'apps/server/scripts/prompt-test/onboarding.json';
+const SUITES = {
+  'release-content': { cases: CONTENT_REGRESSION_CASES, label: '发版内容回归' },
+  onboarding: { cases: ONBOARDING_REGRESSION_CASES, label: '引导质量回归' },
+};
 const REVIEW_GUIDE = 'apps/server/scripts/prompt-test/docs/agent-prompt.md';
 
 /**
@@ -76,8 +81,14 @@ const REVIEW_GUIDE = 'apps/server/scripts/prompt-test/docs/agent-prompt.md';
  * per-case semantic review of that exact run in which every execution passed.
  * A passing receipt for the same HEAD is reused, so recording the review does not pay for another run.
  */
-export function verifyContentRegression(head, receiptPath, execute = run) {
-  const planned = readJSON(path.join(productRoot, CONTENT_REGRESSION_CASES)).length;
+export function verifyContentRegression(
+  head,
+  receiptPath,
+  execute = run,
+  { suite = 'release-content' } = {},
+) {
+  const { cases, label } = SUITES[suite];
+  const planned = readJSON(path.join(productRoot, cases)).length;
   const bound = (receipt) =>
     receipt.passed === true &&
     !receipt.dirty &&
@@ -96,7 +107,7 @@ export function verifyContentRegression(head, receiptPath, execute = run) {
         'scripts/runtime/run-local.mjs',
         'node apps/server/scripts/prompt-test/run.mjs',
         '--suite',
-        'release-content',
+        suite,
         '--rounds',
         '1',
         '--receipt',
@@ -106,13 +117,13 @@ export function verifyContentRegression(head, receiptPath, execute = run) {
     );
     receipt = readJSON(receiptPath);
     if (!bound(receipt))
-      throw new Error(`发版内容回归未通过，或回执未绑定当前干净 HEAD 的完整 ${planned} 次执行`);
+      throw new Error(`${label}未通过，或回执未绑定当前干净 HEAD 的完整 ${planned} 次执行`);
   }
   const directory = receipt.reportDirectory;
   const summaryPath = path.join(directory, 'assessment-summary.json');
   if (!existsSync(summaryPath)) {
     throw new Error(
-      `发版内容回归已跑完，待逐例复核：按 ${REVIEW_GUIDE} 复核 ${path.join(directory, 'review.md')}，` +
+      `${label}已跑完，待逐例复核：按 ${REVIEW_GUIDE} 复核 ${path.join(directory, 'review.md')}，` +
         `写入 assessments.json 并运行 pnpm run eval:prompts -- --report ${directory} --assessments ${path.join(directory, 'assessments.json')}，再重跑 prepare`,
     );
   }
@@ -129,7 +140,7 @@ export function verifyContentRegression(head, receiptPath, execute = run) {
     accuracy?.total !== planned ||
     accuracy.passed !== planned
   ) {
-    throw new Error('发版内容回归的逐例复核未覆盖本次运行，或有未通过、存疑的用例');
+    throw new Error(`${label}的逐例复核未覆盖本次运行，或有未通过、存疑的用例`);
   }
   return {
     head,

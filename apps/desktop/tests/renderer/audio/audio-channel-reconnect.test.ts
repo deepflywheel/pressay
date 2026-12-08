@@ -589,6 +589,50 @@ describe('AudioChannel 系统离线', () => {
     });
   });
 
+  it('离线期间停止、第 6 秒恢复：预算内接续完成正常整理，只交付一次，不切换为原话兜底', async () => {
+    const events = callbacks();
+    events.onReconnectTicket.mockResolvedValue({
+      ticket: { ...ticket(), url: 'wss://pressay.invalid/ws/reconnect', serverRunId: 'wire-run-2' },
+    });
+    const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
+    const connecting = channel.connect(ticket());
+    await establish();
+    await connecting;
+    speech.emit({ runId: 'run-1', type: 'final', ...firstFinal });
+    network.dispatch('offline');
+    channel.stop();
+
+    await vi.advanceTimersByTimeAsync(6_000);
+
+    expect(events.onResult).not.toHaveBeenCalled();
+
+    network.dispatch('online');
+    await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+    const second = await establish(1);
+    await vi.waitFor(() => expect(second.sent).toHaveLength(3));
+
+    expect(second.sent.slice(1).map(parse)).toEqual([
+      { type: 'transcript_final', ...firstFinal },
+      { type: 'stop' },
+    ]);
+
+    second.onmessage?.({
+      data: JSON.stringify({
+        type: 'refined',
+        refinedText: '第一句。',
+        detectedLanguage: 'zh',
+        wordCount: 3,
+        quality: 'formatted',
+      }),
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(events.onResult).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ refinedText: '第一句。', quality: 'formatted' }),
+    );
+    expect(events.onError).not.toHaveBeenCalled();
+  });
+
   it.each([
     { scenario: '有快照', hasSnapshot: true },
     { scenario: '无快照', hasSnapshot: false },

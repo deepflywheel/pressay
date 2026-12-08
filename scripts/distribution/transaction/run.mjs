@@ -592,6 +592,17 @@ async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
     );
     save(file, m);
   }
+  // Onboarding practice quality (three locales) is decided by the server; it replaces the per-client
+  // onboarding-quality acceptance cases and is reviewed case by case like the content regression.
+  if (!m.onboardingRegression) {
+    m.onboardingRegression = verifyContentRegression(
+      m.head,
+      path.join(path.dirname(file), 'onboarding-regression-receipt.json'),
+      undefined,
+      { suite: 'onboarding' },
+    );
+    save(file, m);
+  }
   if (
     m.scope.backend &&
     process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true' &&

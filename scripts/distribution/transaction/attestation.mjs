@@ -49,7 +49,11 @@ const CASE_HEADING = /^#{2,4} ((?:[A-Z]\d+|\d+\.\d+))(?=[\s（(]|$)\s*(.*)$/u;
 // The test file does not make it into the release product.
 const TEST_FILE = /(^|\/)(tests|__tests__)\/|\.test\.[^/]+$/u;
 /** Release regressions that criteria may move to instead of another acceptance case. */
-export const SERVER_SUITES = new Set(['server:release-content', 'server:full-regression']);
+export const SERVER_SUITES = new Set([
+  'server:release-content',
+  'server:full-regression',
+  'server:onboarding',
+]);
 
 /** The reason a migration row retires its case on every platform, or null when the row is not retired. */
 export function retiredReason(row) {
@@ -276,7 +280,25 @@ export function parseRegistry(
         return [id, group];
       }),
     );
-    for (const id of [...smoke, ...scopes.keys(), ...casePlatforms.keys(), ...shared.keys()]) {
+    // A long case that does not have to run on every release: a passing record stays valid across
+    // scope changes until the app has shipped this many versions since it, counting the record's own.
+    const periods = new Map(
+      (f.get('周期')?.items ?? []).map((item) => {
+        const match = item.value.match(/^`([^`]+)`：每 (\d+) 个版本。?$/u);
+        const versions = Number(match?.[2]);
+        if (!match || !Number.isInteger(versions) || versions < 2)
+          throw new Error(`${where}的周期写成「\`编号\`：每 N 个版本」，N 至少为 2：${item.value}`);
+        if (smoke.has(match[1])) throw new Error(`${where}的周期用例 ${match[1]} 不能是冒烟用例`);
+        return [match[1], versions];
+      }),
+    );
+    for (const id of [
+      ...smoke,
+      ...scopes.keys(),
+      ...casePlatforms.keys(),
+      ...shared.keys(),
+      ...periods.keys(),
+    ]) {
       if (!CASE_ID.test(id ?? '')) throw new Error(`${where}引用的用例编号不合法：${id}`);
     }
     const historical = new Map(
@@ -304,6 +326,7 @@ export function parseRegistry(
       scopes,
       casePlatforms,
       shared,
+      periods,
     });
   }
   if (docs.length === 0) throw new Error('manual-cases.md 没有登记任何用例文档');
@@ -560,6 +583,7 @@ export function judgeManualAttestations({
       ...doc.scopes.keys(),
       ...doc.casePlatforms.keys(),
       ...doc.historical.values(),
+      ...(doc.periods?.keys() ?? []),
     ]) {
       if (!cases.some((c) => c.id === id))
         throw new Error(`manual-cases.md 引用了 ${doc.doc} 里不存在的用例：${id}`);
@@ -578,6 +602,7 @@ export function judgeManualAttestations({
           id: c.id,
           title: c.title,
           smoke,
+          period: doc.periods?.get(c.id) ?? null,
           sharedWith: group,
           scope: caseScope({ doc, id: c.id, platform, scopes }),
           groupScopes: group.map((p) => caseScope({ doc, id: c.id, platform: p, scopes })),
@@ -698,10 +723,63 @@ export function judgeManualAttestations({
     }
     return snapshotChanges.get(commit);
   };
-  // Only records between the cut-off point and the candidate are counted: The first round is full, confirmations on previous branches are not counted.
-  const counted = records.filter(
-    (r) => isAncestor(freeze.cutPoint, r.commit) && isAncestor(r.commit, head),
-  );
+  // Version of the platform's app at a commit; unreadable or malformed means unknown, which never inherits.
+  const versions = new Map();
+  const versionAt = (commit, platform) => {
+    const directory = scopes[platform]?.app;
+    const id = `${commit} ${directory}`;
+    if (!versions.has(id)) {
+      const result = directory ? git(['show', `${commit}:${directory}/package.json`]) : null;
+      let version = null;
+      try {
+        if (result?.status === 0) version = JSON.parse(result.stdout).version ?? null;
+      } catch {
+        version = null;
+      }
+      versions.set(id, /^\d+\.\d+\.\d+/u.test(version ?? '') ? version : null);
+    }
+    return versions.get(id);
+  };
+  const major = (version) => version?.split('.')[0] ?? null;
+  // Releases since a record: distinct app versions that entered between it and the candidate, the
+  // candidate's own included and the record's own excluded.
+  const distances = new Map();
+  const versionsSince = (commit, platform) => {
+    const directory = scopes[platform]?.app;
+    const id = `${commit} ${directory}`;
+    if (!distances.has(id)) {
+      const own = versionAt(commit, platform);
+      const log = git([
+        'log',
+        '--format=%H',
+        `${commit}..${head}`,
+        '--',
+        `${directory}/package.json`,
+      ]);
+      const seen = new Set(
+        log.status === 0
+          ? log.stdout
+              .split('\n')
+              .filter(Boolean)
+              .map((c) => versionAt(c, platform))
+              .filter((v) => v && v !== own)
+          : [],
+      );
+      distances.set(id, own ? seen.size : Infinity);
+    }
+    return distances.get(id);
+  };
+  // This release's records always count. Earlier releases' records, merged back into main, keep counting
+  // while the app stays on the same major version: only what changed in scope since then is retested,
+  // and a new major version starts a full regression.
+  const inRelease = (r) => isAncestor(freeze.cutPoint, r.commit);
+  const counts = (r) => {
+    if (!isAncestor(r.commit, head)) return false;
+    if (inRelease(r)) return true;
+    const then = major(versionAt(r.commit, r.platform));
+    return then !== null && then === major(versionAt(head, r.platform));
+  };
+  const counted = records.filter(counts);
 
   const cases = [...known.values()]
     .filter((c) => platforms.includes(c.platform))
@@ -723,7 +801,22 @@ export function judgeManualAttestations({
             ],
           };
         });
-      const record = judged.filter((j) => j.changed.length === 0).at(-1)?.record ?? null;
+      const unchanged = judged.filter((j) => j.changed.length === 0).at(-1)?.record ?? null;
+      // A periodic case also keeps a passing record, later than any failure, whose own section is
+      // unchanged, while fewer releases than its period have shipped since.
+      const periodic =
+        unchanged || !c.period
+          ? null
+          : (judged
+              .slice(judged.findLastIndex((j) => j.record.result !== '通过') + 1)
+              .filter(
+                (j) =>
+                  j.record.result === '通过' &&
+                  !j.changed.includes(`${c.doc}（${c.id} 一节）`) &&
+                  versionsSince(j.record.commit, j.record.platform) < c.period,
+              )
+              .at(-1)?.record ?? null);
+      const record = unchanged ?? periodic;
       const status = record
         ? record.result === '通过'
           ? 'passed'
@@ -736,6 +829,7 @@ export function judgeManualAttestations({
         status,
         valid: status === 'passed',
         record,
+        ...(periodic ? { periodic: true } : {}),
         changed: status === 'retest' ? judged.at(-1).changed : [],
       };
     });
@@ -783,7 +877,11 @@ export function formatAttestationReport(judgement) {
       for (const status of ['pending', 'failed', 'passed']) {
         const ids = ofDoc
           .filter((c) => c.status === status)
-          .map((c) => (c.smoke ? `${c.id}（冒烟）` : `${c.id}${sharedNote(c)}`));
+          .map((c) =>
+            c.smoke
+              ? `${c.id}（冒烟）`
+              : `${c.id}${c.periodic ? `（每 ${c.period} 个版本，周期内沿用）` : ''}${sharedNote(c)}`,
+          );
         if (ids.length > 0)
           lines.push(
             `- ${status === 'passed' ? '✓' : '✗'} ${docKey} ${STATUS_LABEL[status]}：${ids.join('、')}`,

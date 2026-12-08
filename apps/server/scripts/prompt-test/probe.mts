@@ -73,7 +73,7 @@ export async function main(
   --rounds <整数>              重复轮数（1–1000）；两个发版集默认 1，其他集默认 3；串行无预热
   --filter <文本>              按 ID、名称、能力过滤
   --dry-run                    校验用例并列出计划，不调用 API
-  --receipt <绝对路径>         发版回归无正文回执（HEAD、统计与本机报告路径）
+  --receipt <绝对路径>         发版回归无正文回执（HEAD、统计与本机报告路径）；onboarding 带回执即按发版回归跑
   --report <运行目录> --assessments <评分JSON>  离线汇总 Agent 或人工逐例评分
 报告保存在 artifacts/captures/prompt-probe/，含逐次请求、成稿和复核页。
 机械筛查不代表语义准确率。`);
@@ -101,8 +101,12 @@ export async function main(
   if (!['onboarding', 'quality', 'full-regression', 'release-content'].includes(values.suite!))
     throw new Error('suite 必须是 onboarding、quality、full-regression 或 release-content');
   const fullRegression = values.suite === 'full-regression';
-  // Both release suites run the full built-in set on the fixed release model and write a receipt.
-  const releaseSuite = fullRegression || values.suite === 'release-content';
+  // Release suites run the full built-in set on the fixed release model and write a receipt; the onboarding
+  // set becomes one when a receipt is asked for, which is how the release checks onboarding quality.
+  const releaseSuite =
+    fullRegression ||
+    values.suite === 'release-content' ||
+    (values.suite === 'onboarding' && Boolean(values.receipt));
   if (values.receipt && !releaseSuite) throw new Error('receipt 只用于发版回归');
   if (
     releaseSuite &&
