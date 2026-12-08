@@ -327,7 +327,12 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
             onKeyDown={props.onKeyDown}
             onTap={props.onRedo}
           >
-            <Icon name="undo" color={palette.caption} size={VOICE_EDIT_ICON} style={styles.mirrored} />
+            <Icon
+              name="undo"
+              color={palette.caption}
+              size={VOICE_EDIT_ICON}
+              style={styles.mirrored}
+            />
           </RoundKey>
         ) : null}
         {lifted ? null : writeKey}

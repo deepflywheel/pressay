@@ -467,10 +467,11 @@ describe('两端唯一的 RN 键盘表面', () => {
     const undoIcons = () =>
       tree.root.findAll((node) => isHost(node, 'Icon') && node.props.name === 'undo');
     const frameOf = (node: { props: { style?: unknown } }) =>
-      [node.props.style].flat(Infinity as 1).reduce<Record<string, unknown>>(
-        (merged, style) => ({ ...merged, ...(style as object | undefined) }),
-        {},
-      );
+      [node.props.style]
+        .flat(Infinity as 1)
+        .reduce<
+          Record<string, unknown>
+        >((merged, style) => ({ ...merged, ...(style as object | undefined) }), {});
     const layout = voiceLayout(390, MODEL.height - FACE_TOP);
     publish({ ...MODEL, face: 'voice', selectedId: 'voice' });
     await settle();
@@ -496,7 +497,10 @@ describe('两端唯一的 RN 键盘表面', () => {
     // Undo stays in place, dimmed, and swallows touches without a haptic or a call.
     const dimmed = key('撤销')[0];
     expect(dimmed.props.accessibilityState).toEqual({ disabled: true });
-    expect(frameOf(dimmed)).toMatchObject({ top: layout.deleteTop, opacity: VOICE_EDIT_DISABLED_OPACITY });
+    expect(frameOf(dimmed)).toMatchObject({
+      top: layout.deleteTop,
+      opacity: VOICE_EDIT_DISABLED_OPACITY,
+    });
     const before = log.length;
     touch(dimmed, 'onTouchStart', 40, 120);
     touch(dimmed, 'onTouchEnd', 40, 120);
