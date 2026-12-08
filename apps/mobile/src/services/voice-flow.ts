@@ -503,6 +503,7 @@ export class VoiceRun {
         : awaitPrimarySpeechReady(
             ready,
             SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS - (Date.now() - this.startedAt),
+            ticket.providerGrant.provider,
           );
       await Promise.all([serverReady, speechReady]);
       if (this.settled || generation !== this.connectionGeneration) return;

@@ -53,6 +53,7 @@ export const SPEECH_FALLBACK = {
 /** Realtime ticket budget: total timeout, hedged resend delay, and attempt cap. */
 export const SPEECH_TICKET = {
   "connectTimeoutMs": 10000,
+  "sonioxPrimaryConnectTimeoutMs": 2000,
   "timeoutMs": 10000,
   "hedgeDelayMs": 2500,
   "maxAttempts": 3
