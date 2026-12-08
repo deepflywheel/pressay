@@ -93,7 +93,7 @@ describe('移动端录音与语音任务', () => {
     expectAppearsBefore(
       voiceFlow,
       'mobileRuntime.startAudioCapture()',
-      'this.connect(currentAvoidProvider())',
+      'this.connect()',
     );
 
     expect(voiceFlow).toContain('AudioPrebuffer');
