@@ -1,5 +1,5 @@
 /** Browser signal inference system; does not indicate product support or launch status on the platform. */
-export type BrowserPlatform = 'android' | 'ios' | 'windows' | 'macos' | 'unknown';
+export type BrowserPlatform = 'android' | 'ios' | 'harmonyos' | 'windows' | 'macos' | 'unknown';
 
 export interface BrowserPlatformInput {
   userAgent?: string | null;
@@ -21,6 +21,9 @@ export function detectBrowserPlatform(input?: BrowserPlatformInput | null): Brow
   const hintsPlatform = input?.userAgentData?.platform || '';
   const platform = hintsPlatform || input?.platform || '';
   if (/Android/i.test(ua) || /^Android$/i.test(platform)) return 'android';
+  // HarmonyOS 5 and later run only native apps and say OpenHarmony without Android; HarmonyOS 4 and
+  // earlier also say Android and install the APK, so the Android check above keeps them.
+  if (/OpenHarmony/i.test(ua) || /^(HarmonyOS|OpenHarmony)$/i.test(platform)) return 'harmonyos';
   if (
     /iPhone|iPad|iPod/i.test(ua) ||
     /^(iOS|iPhone|iPad|iPod)$/i.test(platform) ||
