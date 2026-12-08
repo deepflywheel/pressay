@@ -116,7 +116,12 @@ export async function rewriteSelection(
   }
   const delivery = commandDelivery(payload.delivery, selection);
   if (!delivery) {
-    hilog.warn(0x5052, 'PressayIme', 'command reply: delivery %{public}s', String(payload.delivery));
+    hilog.warn(
+      0x5052,
+      'PressayIme',
+      'command reply: delivery %{public}s',
+      String(payload.delivery),
+    );
     throw new RewriteError('服务暂时不可用，请稍后重试');
   }
   const wordCount =
