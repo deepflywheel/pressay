@@ -1,4 +1,5 @@
 import { Accordion, Link } from '@heroui/react';
+import { useLayoutEffect } from 'react';
 
 import { pick } from '../content/locale-copy';
 import { TRUST_COPY, TRUST_SCENARIOS } from '../content/trust';
@@ -10,6 +11,12 @@ const keys = TRUST_SCENARIOS.map((_, index) => String(index));
 
 export default function TrustScenarios({ locale }: { readonly locale: SiteLocale }) {
   const hydrated = useHydrated();
+  // Activation collapses every panel but the first, which shortens the page above later
+  // sections. Re-align a linked section such as #third-party-services so it stays in view.
+  useLayoutEffect(() => {
+    if (!hydrated || location.hash.length < 2) return;
+    document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+  }, [hydrated]);
   return (
     <Accordion
       key={hydrated ? 'interactive' : 'static'}
