@@ -11,7 +11,11 @@ import {
   removeRecording,
   cleanupAbandonedRecordings,
 } from '../../../services/file-recovery';
-import { mergeRecordingHistory, type RecordingHistoryEntry } from './recording-history';
+import {
+  keptRecordings,
+  mergeRecordingHistory,
+  type RecordingHistoryEntry,
+} from './recording-history';
 import { mobileRecordings, mobileRuntime } from '../../../native/mobile-runtime';
 import { Icon, type IconName } from '../../../ui/Icon';
 import {
@@ -139,8 +143,8 @@ export function HistoryScreen(): React.JSX.Element {
     return () => subscription.remove();
   }, [refreshRecordings]);
   const entries = useMemo(
-    () => mergeRecordingHistory(state.history, recordings),
-    [state.history, recordings],
+    () => mergeRecordingHistory(state.history, keptRecordings(recordings, retention, Date.now())),
+    [state.history, recordings, retention],
   );
   /**
    * The feedback entry is controlled by the capability switch sent from the server:

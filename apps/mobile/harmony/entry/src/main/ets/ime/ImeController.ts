@@ -14,7 +14,10 @@
  */
 import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
 import commonEventManager from '@ohos.commonEventManager';
-import { KEYBOARD_RUN_INSERTED_EVENT } from '../pressay/KeyboardEvents';
+import {
+  KEYBOARD_HISTORY_CHANGED_EVENT,
+  KEYBOARD_RUN_INSERTED_EVENT,
+} from '../pressay/KeyboardEvents';
 import display from '@ohos.display';
 import hilog from '@ohos.hilog';
 import i18n from '@ohos.i18n';
@@ -1935,6 +1938,29 @@ export class ImeController implements KeyboardActions {
     }
   }
 
+  /**
+   * A history row was appended: tell the main app, which rereads the log only while it is in front (Android
+   * `PressayKeyboardRunBroker.historyAppended`). Sent for every host app, since Pressay may be in front in split
+   * screen; no data, and only to our own bundle.
+   */
+  private announceHistoryChanged(): void {
+    const self = this.context.applicationInfo.name;
+    try {
+      commonEventManager.publish(
+        KEYBOARD_HISTORY_CHANGED_EVENT,
+        { bundleName: self },
+        () => undefined,
+      );
+    } catch (error) {
+      hilog.warn(
+        0x5052,
+        'PressayIme',
+        'history changed event failed: %{public}s',
+        String((error as Error)?.message ?? error),
+      );
+    }
+  }
+
   /** A run whose keyboard went away: History as "closed" plus the clipboard, never the host (`landInHistory`). */
   private landDetachedRun(
     mode: RunMode,
@@ -2226,7 +2252,10 @@ export class ImeController implements KeyboardActions {
         entry.command = { original: row.original, instruction: row.instruction };
     }
     try {
-      if (this.store.appendKeyboardHistory(ownerId, entry)) return true;
+      if (this.store.appendKeyboardHistory(ownerId, entry)) {
+        this.announceHistoryChanged();
+        return true;
+      }
       hilog.info(0x5052, 'PressayIme', 'history row not saved');
     } catch (error) {
       hilog.warn(0x5052, 'PressayIme', 'history append failed: %{public}s', String(error));

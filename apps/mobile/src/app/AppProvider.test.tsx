@@ -1637,23 +1637,26 @@ describe('键盘跳转：原生事件订阅时机与品牌页上限', () => {
     try {
       (AppState as { currentState: string }).currentState = 'active';
       const reads = probes.runtime.readStore.mock.calls.length;
+      probes.api.getMe.mockClear();
       await act(async () => {
         notify();
-        await Promise.resolve();
-        await Promise.resolve();
+        for (let i = 0; i < 6; i += 1) await Promise.resolve();
       });
 
       expect(probes.runtime.readStore.mock.calls.length).toBeGreaterThan(reads);
+      // The keyboard run used words: the home stats are fetched again (HarmonyOS runs dictation in the keyboard).
+      expect(probes.api.getMe).toHaveBeenCalledTimes(1);
 
       (AppState as { currentState: string }).currentState = 'background';
       const idle = probes.runtime.readStore.mock.calls.length;
+      probes.api.getMe.mockClear();
       await act(async () => {
         notify();
-        await Promise.resolve();
-        await Promise.resolve();
+        for (let i = 0; i < 6; i += 1) await Promise.resolve();
       });
 
       expect(probes.runtime.readStore.mock.calls.length).toBe(idle);
+      expect(probes.api.getMe).not.toHaveBeenCalled();
     } finally {
       (AppState as { currentState: string }).currentState = 'active';
     }

@@ -1659,11 +1659,14 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   useEffect(() => {
     // When the keyboard is used to dictate in the host app's own input box, the host app remains in the foreground and does not "return to the foreground" during this reread:
     // The keyboard notifies immediately after writing a history line. Here, the new record is reread on the spot, and it enters the history with the main text and context, rather than just a single recording.
+    // A keyboard run also used words: on HarmonyOS the keyboard runs dictation itself, without the host app's voice
+    // flow, so the home stats would otherwise stay stale until the next return to the foreground (QA F-11).
     if (!ready) return;
     return mobileRuntime.onKeyboardHistoryChanged(() => {
-      if (AppState.currentState === 'active') void persistQueue.current.then(refreshFromDisk);
+      if (AppState.currentState !== 'active') return;
+      void persistQueue.current.then(refreshFromDisk).then(() => refreshStats());
     });
-  }, [ready, refreshFromDisk]);
+  }, [ready, refreshFromDisk, refreshStats]);
 
   useEffect(() => {
     if (!ready) return;
