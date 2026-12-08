@@ -35,6 +35,9 @@ internal interface PressayKeyboardActions {
   /** Press and release the "Help Write" button; the timestamp rules are the same as those for capsules. */
   fun commandPressIn(timestampMs: Long)
   fun commandPressOut(timestampMs: Long, cancelled: Boolean)
+
+  /** The rewrite range picker is released on a range (`all` / `paragraph`); the timestamp rules are the same as those for capsules. */
+  fun commandRange(timestampMs: Long, scope: String)
   fun abortRun()
   fun dismissVersionNotice(id: Int)
   fun noticeAction(id: Int)
@@ -87,6 +90,8 @@ internal class PressayKeyboardHostModule(
   @ReactMethod fun commandPressIn(timestampMs: Double) = onMain { actions.commandPressIn(timestampMs.toLong()) }
 
   @ReactMethod fun commandPressOut(timestampMs: Double, cancelled: Boolean) = onMain { actions.commandPressOut(timestampMs.toLong(), cancelled) }
+
+  @ReactMethod fun commandRange(timestampMs: Double, scope: String) = onMain { actions.commandRange(timestampMs.toLong(), scope) }
 
   @ReactMethod fun abortRun() = onMain(actions::abortRun)
 

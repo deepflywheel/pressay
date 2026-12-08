@@ -28,12 +28,18 @@ import {
   VOICE_ABORT_SIZE,
   WORDMARK_WIDTH,
 } from './geometry';
-import { translatePillAt, translatePills } from './geometry';
+import { rewriteBlockAt, translatePillAt, translatePills } from './geometry';
 import { adjacentKeyboard } from './gestures';
 import { Header } from './Header';
 import { Icon } from './Icon';
 import type { KeyLayer, PlacedKey } from './layouts';
-import { IME_NOT_READY, parseKeyboardModel, type ImeSnapshot, type KeyboardModel } from './model';
+import {
+  IME_NOT_READY,
+  REWRITE_SCOPES,
+  parseKeyboardModel,
+  type ImeSnapshot,
+  type KeyboardModel,
+} from './model';
 import { CandidatePanel, NoticeBanner } from './Overlays';
 import {
   afterCharacter,
@@ -47,7 +53,9 @@ import { keyboardStrings } from './strings.localized';
 import { wantsSwitchTutorial } from './switch-tutorial';
 import { SwitchTutorial } from './SwitchTutorial';
 import { keyboardPalette } from './theme';
+import { RewritePicker } from './RewritePicker';
 import { TranslatePicker } from './TranslatePicker';
+import { translationPillLabel } from './translation-language-name';
 import { TypingFace } from './TypingFace';
 import { VoiceFace } from './VoiceFace';
 import { SILENT_BARS, VOICE_LEVEL_BLOCK_MS, nextBars } from './voice-level';
@@ -144,11 +152,15 @@ export function KeyboardApp({
     if (!composing) setPanelOpen(false);
   }, [composing]);
 
-  // Translation target selection: The state is provided by the native system, and the geometry is determined based on where the finger lands here.
+  // Hold-and-swipe pickers: The state is provided by the native system, and the geometry is determined based on where the finger lands here.
+  // The capsule picks a translation target; the held "Write for me" key picks a rewrite range.
+  const rewriteChoosing =
+    model.face === 'voice' && model.voice.state === 'choosing' && model.voice.picker === 'rewrite';
   const choosing =
-    model.face === 'voice' &&
-    model.voice.state === 'choosing' &&
-    model.translationLanguages.length > 0;
+    rewriteChoosing ||
+    (model.face === 'voice' &&
+      model.voice.state === 'choosing' &&
+      model.translationLanguages.length > 0);
   const [translateIndex, setTranslateIndex] = useState(-1);
   useEffect(() => {
     if (!choosing) setTranslateIndex(-1);
@@ -281,16 +293,42 @@ export function KeyboardApp({
 
   const choosingRef = useRef(choosing);
   choosingRef.current = choosing;
+  const rewriteChoosingRef = useRef(rewriteChoosing);
+  rewriteChoosingRef.current = rewriteChoosing;
   const widthRef = useRef(width);
   widthRef.current = width;
+  const heightRef = useRef(height);
+  heightRef.current = height;
   const pillAt = useCallback((x: number, y: number): number => {
     if (!choosingRef.current) return -1;
+    if (rewriteChoosingRef.current)
+      return rewriteBlockAt(widthRef.current, heightRef.current, x, y);
     return translatePillAt(
       translatePills(widthRef.current, latest.current.translationLanguages.length),
       x,
       y,
     );
   }, []);
+  const pickerMove = useCallback(
+    (x: number, y: number) => {
+      const next = pillAt(x, y);
+      setTranslateIndex((current) => {
+        if (current !== next && next >= 0) host.haptic();
+        return next;
+      });
+    },
+    [host, pillAt],
+  );
+  const commandPressOut = useCallback(
+    (timestamp: number, cancelled: boolean, x: number, y: number) => {
+      // Confirm the rewrite upon releasing on a range; the rest (cancel zone, system cancellation, not choosing) are normal releases, adjudicated natively.
+      const scope =
+        cancelled || !rewriteChoosingRef.current ? undefined : REWRITE_SCOPES[pillAt(x, y)];
+      if (scope) host.commandRange(timestamp, scope);
+      else host.commandPressOut(timestamp, cancelled);
+    },
+    [host, pillAt],
+  );
   const voicePressOut = useCallback(
     (timestamp: number, cancelled: boolean, x: number, y: number) => {
       const language = cancelled ? undefined : latest.current.translationLanguages[pillAt(x, y)];
@@ -370,16 +408,11 @@ export function KeyboardApp({
             coachTapped={coachTapped}
             canSwipe={canSwipe}
             onPressIn={(timestamp) => host.voicePressIn(timestamp)}
-            onPressMove={(x, y) => {
-              const next = pillAt(x, y);
-              setTranslateIndex((current) => {
-                if (current !== next && next >= 0) host.haptic();
-                return next;
-              });
-            }}
+            onPressMove={pickerMove}
             onPressOut={voicePressOut}
             onCommandPressIn={(timestamp) => host.commandPressIn(timestamp)}
-            onCommandPressOut={(timestamp, cancelled) => host.commandPressOut(timestamp, cancelled)}
+            onCommandPressMove={pickerMove}
+            onCommandPressOut={commandPressOut}
             trace={(message) => host.log(`keypath rn ${message}`)}
             onReturn={() => void composer.enter()}
             onBackspace={() => void composer.backspace()}
@@ -453,9 +486,28 @@ export function KeyboardApp({
           onClose={() => setPanelOpen(false)}
         />
       ) : null}
-      {choosing ? (
+      {rewriteChoosing ? (
+        <RewritePicker
+          labels={[strings.rewriteAll, strings.rewriteParagraph]}
+          title={
+            REWRITE_SCOPES[translateIndex] === 'all'
+              ? strings.releaseToRewriteAll
+              : REWRITE_SCOPES[translateIndex] === 'paragraph'
+                ? strings.releaseToRewriteParagraph
+                : strings.swipeToRewrite
+          }
+          selected={translateIndex}
+          width={width}
+          height={height}
+          palette={palette}
+          strings={strings}
+        />
+      ) : choosing ? (
         <TranslatePicker
-          languages={model.translationLanguages}
+          labels={model.translationLanguages.map((code) =>
+            translationPillLabel(code, model.translationLanguages.length),
+          )}
+          title={strings.swipeToTranslate}
           selected={translateIndex}
           width={width}
           height={height}

@@ -136,6 +136,10 @@ RCT_EXPORT_METHOD(commandPressOut : (double)timestampMs cancelled : (BOOL)cancel
   [PressayDelegate surfaceCommandPressOut:timestampMs cancelled:cancelled];
 }
 
+RCT_EXPORT_METHOD(commandRange : (double)timestampMs scope : (NSString *)scope) {
+  [PressayDelegate surfaceCommandRange:timestampMs scope:scope];
+}
+
 RCT_EXPORT_METHOD(abortRun) { [PressayDelegate surfaceAbortRun]; }
 
 RCT_EXPORT_METHOD(noticeAction : (double)identifier) {

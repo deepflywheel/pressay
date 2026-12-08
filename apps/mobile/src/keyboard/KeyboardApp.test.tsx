@@ -8,6 +8,7 @@ import {
   VOICE_GLOW_MAX,
   VOICE_RECORDING_DIAMETER,
   VOICE_STATUS_HEIGHT,
+  rewriteArc,
   translatePills,
   voiceLayout,
 } from './geometry';
@@ -194,6 +195,7 @@ function fakeHost(log: string[]): KeyboardHost {
     voiceTranslate: record('translate'),
     commandPressIn: record('commandIn'),
     commandPressOut: record('commandOut'),
+    commandRange: record('commandRange'),
     abortRun: record('abort'),
     noticeAction: record('notice'),
     haptic: record('haptic'),
@@ -495,6 +497,110 @@ describe('两端唯一的 RN 键盘表面', () => {
     await settle();
 
     expect(log).toContain('log:keypath rn write unmount');
+  });
+
+  it('改写范围选择：按住「帮我写」进入选择面，标题随所在块变化，松在块上确认范围，松在取消区只是普通抬起', async () => {
+    publish({ ...MODEL, face: 'voice', selectedId: 'voice', translationLanguages: ['ja'] });
+    await settle();
+    const key = () =>
+      tree.root.find((node) => isHost(node, 'View') && node.props.accessibilityLabel === '帮我写');
+    const texts = () =>
+      tree.root.findAll((node) => isHost(node, 'Text')).map((node) => node.props.children);
+    touch(key(), 'onTouchStart', 40, 250, 100);
+    publish({
+      ...MODEL,
+      face: 'voice',
+      selectedId: 'voice',
+      translationLanguages: ['ja'],
+      voice: { ...IDLE_VOICE, state: 'choosing', picker: 'rewrite' },
+    });
+    await settle();
+
+    // Two blocks regardless of the account's translation targets: all text on the left, this paragraph on the right.
+    expect(texts()).toEqual(
+      expect.arrayContaining(['上滑选择改写范围', '松开取消', '所有文本', '这一段']),
+    );
+    expect(texts()).not.toContain('上滑翻译');
+    const [all, paragraph] = rewriteArc(390, MODEL.height).labels;
+    await act(async () => touch(key(), 'onTouchMove', all.x, all.y, 900));
+
+    // On a range the cancel zone shrinks and only says "Cancel" (same as Typeless).
+    expect(texts()).toEqual(expect.arrayContaining(['松开以改写所有文本', '取消']));
+    expect(texts()).not.toContain('松开取消');
+    await act(async () => touch(key(), 'onTouchMove', paragraph.x, paragraph.y, 920));
+
+    expect(texts()).toContain('松开以改写这一段');
+    await act(async () => touch(key(), 'onTouchEnd', paragraph.x, paragraph.y, 950));
+
+    expect(log).toContain('commandRange:950,paragraph');
+    expect(log.some((entry) => entry.startsWith('commandOut'))).toBe(false);
+    // Releasing in the cancel zone (the key's own corner): no range, native cancels the held candidate.
+    touch(key(), 'onTouchStart', 40, 250, 1000);
+    await act(async () => touch(key(), 'onTouchEnd', 40, MODEL.height - 10, 1100));
+
+    expect(log).toContain('commandOut:1100,false');
+    expect(log.filter((entry) => entry.startsWith('commandRange'))).toHaveLength(1);
+  });
+
+  it('带素材的指令录音换成编辑布局：预览原文、录音圆缩到左下、右侧标题与停止提示；整理时回到居中胶囊', async () => {
+    const listening = {
+      ...IDLE_VOICE,
+      state: 'listening' as const,
+      text: '再次点击以完成',
+      showMic: false,
+      waving: true,
+      runActive: true,
+    };
+    publish({
+      ...MODEL,
+      face: 'voice',
+      selectedId: 'voice',
+      voice: { ...listening, editPreview: 'second line has teh typo' },
+    });
+    await settle();
+    const texts = () =>
+      tree.root.findAll((node) => isHost(node, 'Text')).map((node) => node.props.children);
+    const capsuleBox = () =>
+      tree.root.find(
+        (node) =>
+          isHost(node, 'View') &&
+          node.props.pointerEvents === 'box-none' &&
+          [node.props.style].flat(3).some((style) => style?.height === 150),
+      );
+    const transformOf = () =>
+      [capsuleBox().props.style].flat(3).find((style) => style?.transform)?.transform;
+
+    expect(texts()).toEqual(
+      expect.arrayContaining(['second line has teh typo', '说出修改要求', '再次点击以完成']),
+    );
+    // The whole material scrolls in the preview instead of being cut to the lines that fit (same as Typeless).
+    expect(
+      tree.root.findAll(
+        (node) => isHost(node, 'RCTScrollView') || (node.type as unknown) === 'ScrollView',
+      ),
+    ).not.toHaveLength(0);
+    expect(transformOf()).toEqual([{ translateX: 18 + 32 - 390 / 2 }, { scale: 64 / 109 }]);
+    // Without material (a plain command) and while refining: the centered layout, no preview.
+    publish({ ...MODEL, face: 'voice', selectedId: 'voice', voice: listening });
+    await settle();
+
+    expect(texts()).not.toContain('说出修改要求');
+    expect(transformOf()).toBeUndefined();
+    publish({
+      ...MODEL,
+      face: 'voice',
+      selectedId: 'voice',
+      voice: {
+        ...listening,
+        state: 'refining',
+        text: '正在整理…',
+        waving: false,
+        editPreview: 'second line has teh typo',
+      },
+    });
+    await settle();
+
+    expect(texts()).not.toContain('second line has teh typo');
   });
 
   it('翻译目标选择：按住进入选择面，滑到语言块上松开即确认翻译，在取消区松开只是普通抬起', async () => {

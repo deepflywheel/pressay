@@ -49,6 +49,7 @@
     "advanceInputMode",
     "commandPressIn",
     "commandPressOut",
+    "commandRange",
     "deleteBackward",
     "haptic",
     "insertText",
