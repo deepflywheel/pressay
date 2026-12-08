@@ -1,10 +1,6 @@
 import { LlmError, type LlmRequest } from '@deepflywheel/llm';
 import { describe, expect, it, vi } from 'vitest';
 import { formatDraftRevision } from '../../../src/modules/speech-runs/draft-engine.js';
-import {
-  extractLexemes,
-  LexemeUnavailableError,
-} from '../../../src/modules/dictionary/lexeme-engine.js';
 import { boundedRaceBranches, raceRuntimes } from '../../../src/integrations/llm/race.js';
 import {
   executeRewriteRace,
@@ -79,59 +75,6 @@ describe('两路竞速编排', () => {
     const primary = createFakeLlmRuntime();
 
     expect(boundedRaceBranches(primary, null)).toEqual([{ runtime: primary, side: 'primary' }]);
-  });
-});
-
-describe('词汇学习两路竞速', () => {
-  const observation = {
-    insertedText: '我们用 cloud code 写代码',
-    before: { fullFieldContent: '我们用 cloud code 写代码' },
-    after: { fullFieldContent: '我们用 Claude Code 写代码' },
-  };
-  it('原有一路被上游拒绝时由百炼给出判定，两路各结算一条', async () => {
-    const bailian = createFakeLlmRuntime({
-      model: 'bailian-model',
-      respond: () => ({ text: '[{"word":"Claude Code","heardAs":"cloud code"}]', usage }),
-    });
-    const onUsage = vi.fn();
-    const result = await extractLexemes(
-      { ...observation, onUsage },
-      boundedRaceBranches(rejected(), bailian),
-    );
-
-    expect(result).toEqual([{ word: 'Claude Code', heardAs: 'cloud code' }]);
-    expect(onUsage.mock.calls).toEqual([
-      [usage, 'bailian-model'],
-      [{}, 'primary-model'],
-    ]);
-  });
-  it('被取消的一路按胜方用量估算；两路都失败才报不可用', async () => {
-    const bailian = createFakeLlmRuntime({
-      model: 'bailian-model',
-      respond: () => ({ text: '[]', usage }),
-    });
-    const onUsage = vi.fn();
-
-    expect(
-      await extractLexemes({ ...observation, onUsage }, boundedRaceBranches(hanging(), bailian)),
-    ).toEqual([]);
-    expect(onUsage.mock.calls).toEqual([
-      [usage, 'bailian-model'],
-      [usage, 'primary-model'],
-    ]);
-    const failedUsage = vi.fn();
-
-    await expect(
-      extractLexemes(
-        { ...observation, onUsage: failedUsage },
-        boundedRaceBranches(rejected(), rejected('bailian-model')),
-      ),
-    ).rejects.toBeInstanceOf(LexemeUnavailableError);
-    expect(failedUsage.mock.calls.map((call) => call[1])).toEqual([
-      'primary-model',
-      'bailian-model',
-    ]);
-    await expect(extractLexemes(observation, [])).rejects.toBeInstanceOf(LexemeUnavailableError);
   });
 });
 
@@ -229,31 +172,8 @@ describe('有限上下文轮两路竞速', () => {
   });
 });
 
-describe('百炼不可用而原有一路正常：三处仍由原有一路完成', () => {
+describe('百炼不可用而原有一路正常：两处仍由原有一路完成', () => {
   const primaryUsage = { inputTokens: 30, outputTokens: 6 };
-  it('词汇学习：百炼被拒或挂起都不影响原有一路的判定', async () => {
-    const observation = {
-      insertedText: '我们用 cloud code 写代码',
-      before: { fullFieldContent: '我们用 cloud code 写代码' },
-      after: { fullFieldContent: '我们用 Claude Code 写代码' },
-    };
-    const primary = () =>
-      createFakeLlmRuntime({
-        model: 'primary-model',
-        respond: () => ({
-          text: '[{"word":"Claude Code","heardAs":"cloud code"}]',
-          usage: primaryUsage,
-        }),
-      });
-    for (const bailian of [rejected('bailian-model'), hanging('bailian-model')]) {
-      const onUsage = vi.fn();
-      expect(
-        await extractLexemes({ ...observation, onUsage }, boundedRaceBranches(primary(), bailian)),
-      ).toEqual([{ word: 'Claude Code', heardAs: 'cloud code' }]);
-      expect(onUsage.mock.calls[0]).toEqual([primaryUsage, 'primary-model']);
-      expect(bailian.requests).toHaveLength(1);
-    }
-  });
   it('指令改写：百炼被拒或挂起都不影响原有一路的改写', async () => {
     const input = { text: '今天下午三点开会。', instruction: '翻译成英文', vocabulary: [] };
     const primary = () =>

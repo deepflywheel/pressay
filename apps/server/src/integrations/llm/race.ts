@@ -1,4 +1,4 @@
-// For learning limited context and vocabulary in older versions, use these two approaches. Refer to the product behavior and dictionary for details.
+// Two-way racing for the legacy limited-context round and legacy command rewrite. Dictionary learning no longer races; it falls back in order.
 // The three-way racing with built-in repair budget and alarm count is still arranged by draft-engine itself, without going through this document.
 
 import type { LlmRuntime } from '@deepflywheel/llm';
