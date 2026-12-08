@@ -42,6 +42,7 @@ public enum PressaySpeechFallback {
 
 /// Realtime ticket budget: total timeout, hedged resend delay, and attempt cap.
 public enum PressaySpeechTicket {
+  public static let connectTimeoutMs: Int = 10000
   public static let timeoutMs: Int = 10000
   public static let hedgeDelayMs: Int = 2500
   public static let maxAttempts: Int = 3

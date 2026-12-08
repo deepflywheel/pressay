@@ -74,7 +74,8 @@ class PressayVoiceClient(
     val quotaAware: Boolean,
     val segmented: Boolean,
     /** Account captured in the same auth.json snapshot as the token before the request is initiated; the account will be invalidated if the owner changes. */
-    val ownerId: String?
+    val ownerId: String?,
+    val preferenceAtIssue: String
   )
   private enum class ConnectionState { NOT_STARTED, CONNECTING, READY, CLOSED }
   private class VoiceStartException(
@@ -384,7 +385,7 @@ class PressayVoiceClient(
   }
 
   /** Availability = The issued account is the one used to read the auth.json file, and the TTL has not expired (Comparison before receiving the ticket). */
-  private fun isWarmUsable(ticket: Ticket): Boolean = PressayWarmTicketPolicy.usable(
+  private fun isWarmUsable(ticket: Ticket): Boolean = ticket.preferenceAtIssue == store.preferences(ticket.ownerId).optString("speechProvider", "auto") && PressayWarmTicketPolicy.usable(
     ticket.ownerId,
     store.ownerId(),
     ticket.expiresAt - System.currentTimeMillis(),
@@ -556,7 +557,7 @@ class PressayVoiceClient(
     armConnectionDeadline()
     main.postDelayed(maxStop, (MAX_DURATION_MS - elapsed).coerceAtLeast(0))
     main.postDelayed(warningTick, (WARNING_AT_MS - elapsed).coerceAtLeast(0))
-    beginConnectionAttempt(currentAvoidProvider())
+    beginConnectionAttempt(null)
   }
 
   private fun beginConnectionAttempt(avoidProvider: String?) {
@@ -586,8 +587,8 @@ class PressayVoiceClient(
         }
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
         val useWarm = knownFileRecovery?.takeIf { it.first == runAuthSnapshot.ownerId }?.second == false
-        val ticket = (if (useWarm) claimWarmTicket(avoidProvider) else null)
-          ?: requestTicketWithRefresh(avoidProvider, abandoned = abandoned, onGrantSettled = { grantStats = it })
+        val ticket = (if (useWarm && avoidProvider == null) claimWarmTicket(null) else null)
+          ?: requestTicketWithRefresh(avoidProvider, initialFallback = avoidProvider != null, abandoned = abandoned, onGrantSettled = { grantStats = it })
         // The run's first ticket decides realtimeGrantWaitMs/Attempts; later reconnect tickets are ignored (first wins).
         diagnostics.reportGrantWait(grantStats)
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
@@ -635,6 +636,7 @@ class PressayVoiceClient(
   private fun requestTicketWithRefresh(
     avoidProvider: String?,
     prewarm: Boolean = false,
+    initialFallback: Boolean = false,
     abandoned: () -> Boolean = { false },
     onGrantSettled: ((PressayTicketHedge.Stats) -> Unit)? = null
   ): Ticket {
@@ -647,7 +649,7 @@ class PressayVoiceClient(
     if ((!prewarm && auth != runAuthSnapshot) || !store.hasDataSendingConsent(auth.ownerId)) {
       throw VoiceStartException(PressayClientAction.REAUTH)
     }
-    return createTicket(auth.ownerId, accessToken, avoidProvider, prewarm, abandoned, onGrantSettled)
+    return createTicket(auth.ownerId, accessToken, avoidProvider, prewarm, abandoned, onGrantSettled, initialFallback)
   }
 
   /**
@@ -660,11 +662,13 @@ class PressayVoiceClient(
     avoidProvider: String?,
     prewarm: Boolean,
     abandoned: () -> Boolean,
-    onGrantSettled: ((PressayTicketHedge.Stats) -> Unit)? = null
+    onGrantSettled: ((PressayTicketHedge.Stats) -> Unit)? = null,
+    initialFallback: Boolean = false
   ): Ticket {
     val baseUrl = PressayMobileRuntimeModule.apiBaseUrl(context)
     // Idempotent keys preheated at the same time: retry after timeout and invalidate if successful; changing the candidate set is considered a new preheating.
     // Limit continuation exception: Fixed according to the source ticket, retry (including switching homes) for reuse, to avoid hitting "continuation ticket already used".
+    val preferenceAtIssue = store.preferences(issuedOwnerId).optString("speechProvider", "auto")
     val continuationTicket = if (prewarm) null else quotaContinuationTicket
     val requestId = if (continuationTicket != null) {
       continuationRequestIds.idFor(continuationTicket)
@@ -680,7 +684,9 @@ class PressayVoiceClient(
       avoidProvider,
       ProviderAdapters.supportedProviderIds,
       prewarm,
-      continuationTicket
+      continuationTicket,
+      initialFallback,
+      preferenceAtIssue
     )
     val request = Request.Builder()
       .url("$baseUrl/api/v1/speech/runs")
@@ -706,6 +712,7 @@ class PressayVoiceClient(
         websocketUrl = rawGrant.getString("websocketUrl"),
         expiresAt = parseTimestamp(rawGrant.getString("expiresAt"))
       )
+      require(!initialFallback || grant.provider != avoidProvider)
       require(ProviderAdapters.supportedProviderIds.contains(grant.provider))
       require(grant.credentialSecret.length >= 16)
       require(isTrustedProviderEndpoint(grant))
@@ -721,7 +728,8 @@ class PressayVoiceClient(
         // The account captured at the time of binding initiation (the same snapshot as the token) instead of when used: before the warm slot falls.
         // Compare it with the current read owner both before (ensureWarmTicket) and after claiming (claimWarmTicket).
         // (PressayWarmTicketPolicy), switching accounts between round trips results in ticket abandonment.
-        issuedOwnerId
+        issuedOwnerId,
+        preferenceAtIssue
       )
     }
     // Only a usable ticket ends this idempotency key; a timeout or rejection keeps it for the next request.
@@ -933,6 +941,15 @@ class PressayVoiceClient(
       adapter.headers(input).forEach { (name, value) -> header(name, value) }
     }.build()
     // The provider is taken from the grant used in this process; this connection fails before the first identification or progress message, and a report is made accordingly.
+    if (!fallbackAttempted && !streamLost) {
+      main.postDelayed({
+        synchronized(asrRace) {
+          if (current() && !providerReady && !terminated.get()) {
+            handleProviderFailure(generation, serial, PressayProviderConnectFailure.Timeout)
+          }
+        }
+      }, ((connectionDeadlineAt - SystemClock.uptimeMillis()).coerceIn(0L, PressaySpeechTicket.CONNECT_TIMEOUT_MS)) / 2)
+    }
     connectAttempts.open(serial, grant.provider)
     providerSocket = http.newWebSocket(
       request,
@@ -1002,7 +1019,7 @@ class PressayVoiceClient(
 
       !connectionsReady -> {
         asrDiagnostics.failRealtime(PressayAsrDiagnostics.connectFailure(failure))
-        handleConnectionFailure(generation)
+        handleConnectionFailure(generation, providerFailed = !providerReady)
       }
 
       else -> onStreamFailure(closed = failure == PressayProviderConnectFailure.Closed)
@@ -2010,14 +2027,14 @@ class PressayVoiceClient(
     }
   }
 
-  private fun handleConnectionFailure(generation: Int) = synchronized(asrRace) {
+  private fun handleConnectionFailure(generation: Int, providerFailed: Boolean = false) = synchronized(asrRace) {
     if (generation != connectionGeneration || connectionState == ConnectionState.CLOSED) return
     if (PressayConnectionFailurePolicy.classify(networkState.isValidatedOnline()) == PressayConnectionFailureKind.NETWORK) {
       failConnection()
       return
     }
     val failedProvider = currentProvider
-    if (!sentAnyAudio && !fallbackAttempted &&
+    if (providerFailed && !sentAnyAudio && !fallbackAttempted &&
       failedProvider != null &&
       SystemClock.uptimeMillis() < connectionDeadlineAt
     ) {

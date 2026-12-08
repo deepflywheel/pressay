@@ -174,7 +174,7 @@ async function readySocket(index = 0): Promise<FakeWebSocket> {
   const socket = FakeWebSocket.instances[index]!;
   socket.open();
   socket.onmessage?.({ data: JSON.stringify({ type: 'ready' }) });
-  await Promise.resolve();
+  await vi.dynamicImportSettled();
   return socket;
 }
 
@@ -194,16 +194,27 @@ beforeEach(() => {
   mocks.finishAudioCapture.mockReset().mockResolvedValue();
   mocks.createFileVoiceRun.mockReset();
   mocks.reportClientEvent.mockReset().mockResolvedValue(undefined);
-  mocks.createVoiceRun.mockReset().mockImplementation(async () => {
-    // The provider is parsed by the server side; the client mechanism is indifferent to the specific provider, and the mock always returns Soniox.
-    const attempt = mocks.createVoiceRun.mock.calls.length;
-    return {
-      runId: `run-${attempt}`,
-      ticket: 'ticket',
-      channelPath: `/ws/speech/runs/run-${attempt}`,
-      providerGrant: grant(),
-    };
-  });
+  mocks.createVoiceRun
+    .mockReset()
+    .mockImplementation(async (_token, avoid, _warm, _ticket, _segmented, initialFallback) => {
+      // The provider is parsed by the server side; the client mechanism is indifferent to the specific provider, and the mock always returns Soniox.
+      const attempt = mocks.createVoiceRun.mock.calls.length;
+      return {
+        runId: `run-${attempt}`,
+        ticket: 'ticket',
+        channelPath: `/ws/speech/runs/run-${attempt}`,
+        providerGrant:
+          initialFallback && avoid === 'soniox'
+            ? {
+                ...grant(),
+                provider: 'bailian',
+                region: 'cn',
+                model: 'qwen-audio-3.0-asr-flash-streaming',
+                websocketUrl: 'wss://dashscope.aliyuncs.com/api-ws/v1/inference',
+              }
+            : grant(),
+      };
+    });
   mocks.connectSpeech
     .mockReset()
     .mockImplementation((options: { handlers: SpeechClientPackage.SpeechStreamHandlers }) => {
@@ -577,7 +588,16 @@ describe('VoiceRun Provider-Direct', () => {
 
     expect(snapshots.at(-1)?.serverRunId).toBe('run-2');
 
-    expect(mocks.createVoiceRun).toHaveBeenNthCalledWith(2, expect.any(String), 'soniox');
+    expect(mocks.createVoiceRun).toHaveBeenNthCalledWith(
+      2,
+      expect.any(String),
+      'soniox',
+      false,
+      undefined,
+      true,
+      true,
+      undefined,
+    );
     expect(mocks.connectSpeech).toHaveBeenCalledTimes(2);
 
     await run.cancel();
@@ -1235,7 +1255,12 @@ describe('实时连接失败回报', () => {
 
     expect(reportedBodies()).toEqual([
       { eventId: expect.any(String), ...envelope, reason: 'timeout' },
-      { eventId: expect.any(String), ...envelope, reason: 'authentication_failed' },
+      {
+        eventId: expect.any(String),
+        ...envelope,
+        speechProvider: 'bailian',
+        reason: 'authentication_failed',
+      },
     ]);
     expect(reportedBodies()[0]!.eventId).not.toBe(reportedBodies()[1]!.eventId);
   });
@@ -1394,7 +1419,16 @@ describe('实时连接失败回报', () => {
     await readySocket(1);
 
     expect(mocks.reportClientEvent).toHaveBeenCalledOnce();
-    expect(mocks.createVoiceRun).toHaveBeenNthCalledWith(2, expect.any(String), 'soniox');
+    expect(mocks.createVoiceRun).toHaveBeenNthCalledWith(
+      2,
+      expect.any(String),
+      'soniox',
+      false,
+      undefined,
+      true,
+      true,
+      undefined,
+    );
     expect(snapshots.at(-1)?.serverRunId).toBe('run-2');
     expect(snapshots.some((snapshot) => snapshot.phase === 'failed')).toBe(false);
 

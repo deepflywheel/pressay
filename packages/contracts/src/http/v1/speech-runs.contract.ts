@@ -11,7 +11,10 @@ import {
   type EndpointMeta,
   type InferEndpointResponse,
 } from '../../common/endpoint.js';
-import { SPEECH_PROVIDER_ID_SCHEMA } from '../../common/speech-policy.js';
+import {
+  PREFERRED_SPEECH_PROVIDER_SCHEMA,
+  SPEECH_PROVIDER_ID_SCHEMA,
+} from '../../common/speech-policy.js';
 
 /* -------------------------------------------------------------------------- */
 /* POST /v1/speech/runs — Create a speech run, issue channel tickets for direct connection with the provider      */
@@ -58,7 +61,10 @@ export const CREATE_SPEECH_RUN_REQUEST_SCHEMA = withContractFieldInvariant(
           fileTranscript: z.string().min(1).max(20_000).optional(),
           /** Only idle warm-up statements; omitted to maintain independent issuance. The host app and IME do not share the same slot. */
           warmHolder: z.enum(['app', 'ime']).optional(),
-          /** Local cooling prompt before the first frame or if the previous run failed; the server still has the final decision. */
+          /** Client-side preference at recording time, intersected with the deployment allowlist. */
+          preferredProviderId: PREFERRED_SPEECH_PROVIDER_SCHEMA.optional(),
+          /** The first handshake failed. Exclude that provider from the replacement grant. */
+          fallbackFromProviderId: SPEECH_PROVIDER_ID_SCHEMA.optional(),
           avoidProviderId: SPEECH_PROVIDER_ID_SCHEMA.optional(),
           /**
            * This client can fully support the collection of provider IDs for connection protocols (including handshake authentication); it can only narrow down the server candidate selection.
@@ -71,10 +77,15 @@ export const CREATE_SPEECH_RUN_REQUEST_SCHEMA = withContractFieldInvariant(
     .strict()
     .refine(
       ({ body }) =>
+        (!body.fallbackFromProviderId || (!body.warmHolder && !body.avoidProviderId)) &&
         Boolean(body.fileTaskId) === (body.fileTranscript !== undefined) &&
         (!body.continuationTicket || (!body.warmHolder && !body.fileTaskId)) &&
         (!body.fileTaskId ||
-          (!body.warmHolder && !body.avoidProviderId && !body.supportedProviderIds)),
+          (!body.warmHolder &&
+            !body.preferredProviderId &&
+            !body.fallbackFromProviderId &&
+            !body.avoidProviderId &&
+            !body.supportedProviderIds)),
       { message: '文件恢复不得同时申请实时识别能力' },
     ),
   'speech.file-ticket-no-routing',
@@ -104,6 +115,7 @@ export const prepareSpeechGrantContract = defineEndpointContract({
     .object({
       body: z
         .object({
+          preferredProviderId: PREFERRED_SPEECH_PROVIDER_SCHEMA.optional(),
           supportedProviderIds: z.array(SPEECH_PROVIDER_ID_SCHEMA).min(1).max(32),
         })
         .strict(),

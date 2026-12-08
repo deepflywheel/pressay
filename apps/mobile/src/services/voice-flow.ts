@@ -15,6 +15,7 @@ import {
   AUDIO_FORMAT,
   resolveSpokenLanguages,
   SPEECH_FALLBACK,
+  awaitPrimarySpeechReady,
   SPEECH_FLOW_TICKET_TIMEOUT_MS,
   speechPendingAudioMs,
   speechFallbackDelayMs,
@@ -190,6 +191,7 @@ export interface VoiceRunOptions {
   context?: DictationContext | EncryptedContext;
   encryptionPublicKey?: string;
   auth: AuthPair;
+  preferredProviderId?: string;
   spokenLanguages: string[];
   displayLocale: DisplayLocale;
   /** Injection dictionary: The form of a word and its misheard form are the same record, calculated once by `selectVocabularyInjection`, with the same implementation on both ends. */
@@ -387,9 +389,7 @@ export class VoiceRun {
         this.emit(this.currentPhase, this.bestTranscript);
       }
     }, 1_000);
-    void this.connect(currentAvoidProvider()).catch((error) =>
-      this.fail(normalizeServiceFailure(error)),
-    );
+    void this.connect().catch((error) => this.fail(normalizeServiceFailure(error)));
   }
 
   /** Segmentation is only used for oral narration and translation; instructions will be fully transcribed during this session and then executed via HTTP commands. */
@@ -420,19 +420,32 @@ export class VoiceRun {
         },
       );
     try {
-      ticket = this.options.fileRecoveryEnabled
-        ? await mine(
-            createVoiceRun(
-              token,
-              avoidProvider,
-              false,
-              this.quotaContinuationTicket,
-              this.supportsSegmentedFlow(),
-            ),
-          )
-        : await voiceTicketWarmSlot.claim(avoidProvider, (provider) =>
-            mine(createVoiceRun(token, provider)),
-          );
+      ticket =
+        this.options.fileRecoveryEnabled || avoidProvider
+          ? await mine(
+              createVoiceRun(
+                token,
+                avoidProvider,
+                false,
+                this.quotaContinuationTicket,
+                this.supportsSegmentedFlow(),
+                Boolean(avoidProvider),
+                this.options.preferredProviderId,
+              ),
+            )
+          : await voiceTicketWarmSlot.claim(avoidProvider, (provider) =>
+              mine(
+                createVoiceRun(
+                  token,
+                  provider,
+                  false,
+                  undefined,
+                  false,
+                  false,
+                  this.options.preferredProviderId,
+                ),
+              ),
+            );
       if (ticket === own) this.asr.reportGrantWait(ticketStatsOf(ticket));
     } catch (error) {
       if (error === own) this.asr.reportGrantWait(ticketStatsOf(error));
@@ -477,13 +490,20 @@ export class VoiceRun {
     this.asr.reportRealtime('connect');
     this.segmentedFlow = ticket.flow === 'segmented' && this.supportsSegmentedFlow();
     if (this.options.fileRecoveryEnabled) this.quotaContinuationTicket = ticket.ticket;
+    if (avoidProvider === ticket.providerGrant.provider) throw new Error(SERVICE_FAILURE_MESSAGE);
     this.currentProvider = ticket.providerGrant.provider;
     this.currentRunId = ticket.runId;
     this.emit(this.currentPhase);
     try {
       const generation = ++this.connectionGeneration;
       const serverReady = this.openPressaySocket(ticket.channelPath, ticket.ticket, generation);
-      const speechReady = this.openSpeechStream(ticket.providerGrant, generation);
+      const ready = this.openSpeechStream(ticket.providerGrant, generation);
+      const speechReady = this.fallbackAttempted
+        ? ready
+        : awaitPrimarySpeechReady(
+            ready,
+            SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS - (Date.now() - this.startedAt),
+          );
       await Promise.all([serverReady, speechReady]);
       if (this.settled || generation !== this.connectionGeneration) return;
       this.clearConnectTimer();
@@ -494,7 +514,7 @@ export class VoiceRun {
       if (this.stopRequested && this.captureStopped) void this.finishSpeechAndStop();
       else this.emit(this.currentPhase);
     } catch (error) {
-      if (this.settled) return;
+      if (this.settled || this.fileRecoveryRequired || this.asrWinner) return;
       if (
         !(error instanceof PressayChannelConnectionError) &&
         !(error instanceof AudioEncodingError) &&
@@ -647,7 +667,7 @@ export class VoiceRun {
               if (error instanceof SpeechError && error.code === 'audio_encoding_failed')
                 this.audioEncodingFailed = true;
               noteConnectFailure(error);
-              this.onStreamFailure();
+              if (ready) this.onStreamFailure();
             },
             onEnd: (summary) => {
               if (!current()) return;
@@ -1276,6 +1296,9 @@ export class VoiceRun {
           this.streamLost ? currentAvoidProvider() : undefined,
           false,
           this.quotaContinuationTicket,
+          false,
+          false,
+          this.options.preferredProviderId,
         );
       } catch (error) {
         retryOrFail(error);

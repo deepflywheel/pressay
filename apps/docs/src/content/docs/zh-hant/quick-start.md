@@ -19,7 +19,7 @@ description: 啟動本機 Pressay API，並在 macOS 的 TextEdit 中寫入第�
    pnpm install --frozen-lockfile
    ```
 
-2. **設定模型。** 參考[開發環境範本](https://github.com/deepflywheel/pressay/blob/main/env/server/dev.env.example)，在儲存庫根目錄的 `.env.local` 設定 `PRESSAY_SPEECH_SONIOX_API_KEY` 與一組編號的文字模型設定。將憑證留在版本控制範圍之外。
+2. **設定模型。** 參考[開發環境範本](https://github.com/deepflywheel/pressay/blob/main/env/server/dev.env.example)，在儲存庫根目錄的 `.env.local` 設定 `PRESSAY_ASR_1_API_KEY` 與一組編號的文字模型設定。將憑證留在版本控制範圍之外。
 
 3. **啟動 API 與 PostgreSQL。** 保持 API 在目前終端機運行。
 

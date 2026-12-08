@@ -31,9 +31,9 @@ async function main(): Promise<void> {
   // Any failure in any step will cause immediate exit; no service should be provided with half-configured settings.
   const env = await runServerStartupPhase('configuration', { type: 'environment' }, getServerEnv);
   if (env.NODE_ENV === 'development') {
-    if (!env.DF_SPEECH_SONIOX_API_KEY && !env.DF_SPEECH_BAILIAN_API_KEY) {
+    if (env.asrSlots.length === 0) {
       process.stderr.write(
-        '[Pressay Dev] 实时听写不可用。请在 .env.local 中配置 PRESSAY_SPEECH_SONIOX_API_KEY，并按 docs/deployment.md 加载该文件。\n',
+        '[Pressay Dev] 实时听写不可用。请在 .env.local 中配置 PRESSAY_ASR_1_API_KEY，并按 docs/deployment.md 加载该文件。\n',
       );
     }
     const textEnv = readServerEnvironment();

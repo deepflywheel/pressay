@@ -13,7 +13,9 @@ Use your own PostgreSQL database and load the [production configuration](#produc
 
 `pnpm run dev:server` sets `NODE_ENV=development` and starts local PostgreSQL. The [development template](../env/server/dev.env.example) can be loaded as-is for local sign-in and client connectivity. Development uses a local email sink until a delivery provider is configured. Look for `[DF MAIL SINK]` in the server terminal for the verification code. A loopback-only development server running on macOS also posts the code as a system notification. Set `DATABASE_URL` only if you want to connect to a different database.
 
-For live dictation, supply `PRESSAY_SPEECH_SONIOX_API_KEY` for realtime speech. The development server warns at startup when speech credentials or text model settings are missing. Pressay Dev reports missing speech credentials when you try dictation. For text processing, add a [numbered model block](#text-model-providers). Add the settings you use to an untracked `.env.local` at the repository root. `pnpm run dev`, `pnpm run dev:stream`, and `pnpm run dev:server` load the file at launch. Restart the command after changing the file.
+For each realtime ASR provider, configure consecutive slots starting at 1 with the same three fields: `PRESSAY_ASR_1_PROVIDER`, `PRESSAY_ASR_1_MODEL`, and `PRESSAY_ASR_1_API_KEY`. Slot order sets the default priority. Supported adapters are `soniox` and `bailian`. The Bailian key must be restricted to the configured streaming recognition model.
+
+For live dictation, supply `PRESSAY_ASR_1_API_KEY` for realtime speech. The development server warns at startup when speech credentials or text model settings are missing. Pressay Dev reports missing speech credentials when you try dictation. For text processing, add a [numbered model block](#text-model-providers). Add the settings you use to an untracked `.env.local` at the repository root. `pnpm run dev`, `pnpm run dev:stream`, and `pnpm run dev:server` load the file at launch. Restart the command after changing the file.
 
 For Bedrock, you can use an existing AWS SDK credential source or set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` together in `.env.local`. Use temporary credentials from your own AWS account with permission to invoke the selected model in the configured region. Replace the three values when the session expires.
 
@@ -77,7 +79,7 @@ Production deployment, adding the iOS keyboard on a device from scratch, and the
 
 Start with the [production template](../env/server/prod.env.example). Use the `PRESSAY_` names for application settings and omit unused assignments entirely. Some settings reject an empty string. The server accepts previous names for existing deployments and rejects conflicting values when both names for a setting are supplied.
 
-- Set `NODE_ENV=production`, `DATABASE_URL`, `PRESSAY_AUTH_SESSION_SIGNING_KEY` (at least 32 characters), and `PRESSAY_SPEECH_SONIOX_API_KEY`. For a remote PostgreSQL database, the connection string must specify `sslmode=verify-full` and `sslrootcert`.
+- Set `NODE_ENV=production`, `DATABASE_URL`, `PRESSAY_AUTH_SESSION_SIGNING_KEY` (at least 32 characters), and `PRESSAY_ASR_1_API_KEY`. For a remote PostgreSQL database, the connection string must specify `sslmode=verify-full` and `sslrootcert`.
 - Configure at least one [numbered text model](#text-model-providers).
 - Set `PRESSAY_MAIL_PROVIDER` and `PRESSAY_MAIL_FROM`. Use a sender such as `Example <message@notify.example.org>`. For `resend`, supply `PRESSAY_MAIL_RESEND_API_KEY`. For `directmail`, supply `PRESSAY_MAIL_DIRECTMAIL_SMTP_HOST`, `PRESSAY_MAIL_DIRECTMAIL_SMTP_USER`, and `PRESSAY_MAIL_DIRECTMAIL_SMTP_PASSWORD`. Production DirectMail accepts `smtpdm.aliyun.com` or `smtpdm-ap-southeast-1.aliyun.com` and requires the SMTP user to match the sender mailbox.
 
