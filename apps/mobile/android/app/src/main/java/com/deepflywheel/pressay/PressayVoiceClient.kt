@@ -948,7 +948,7 @@ class PressayVoiceClient(
             handleProviderFailure(generation, serial, PressayProviderConnectFailure.Timeout)
           }
         }
-      }, ((connectionDeadlineAt - SystemClock.uptimeMillis()).coerceIn(0L, 10_000L)) / 2)
+      }, ((connectionDeadlineAt - SystemClock.uptimeMillis()).coerceIn(0L, PressaySpeechTicket.CONNECT_TIMEOUT_MS)) / 2)
     }
     connectAttempts.open(serial, grant.provider)
     providerSocket = http.newWebSocket(

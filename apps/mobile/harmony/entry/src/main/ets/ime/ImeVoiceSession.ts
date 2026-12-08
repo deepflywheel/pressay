@@ -58,7 +58,7 @@ import type {
   RealtimeAsrResult,
 } from './VoiceRunPolicy';
 import type { RunFailureReason } from './RunEvents';
-import { SPEECH_TIMING } from '../generated/PressayRunPhase.generated';
+import { SPEECH_TICKET, SPEECH_TIMING } from '../generated/PressayRunPhase.generated';
 import {
   CAPTURE_BYTES_PER_MS,
   firstSampleAt,
@@ -933,7 +933,13 @@ export class ImeVoiceSession {
         () => {
           if (!this.providerReady) this.onProviderLost(socket, 'error');
         },
-        Math.max(0, Math.min(10_000, CONNECT_TIMEOUT_MS - (Date.now() - this.startedAt)) / 2),
+        Math.max(
+          0,
+          Math.min(
+            SPEECH_TICKET.connectTimeoutMs,
+            CONNECT_TIMEOUT_MS - (Date.now() - this.startedAt),
+          ) / 2,
+        ),
         'primaryProvider',
       );
     }

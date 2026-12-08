@@ -209,7 +209,7 @@ export const SPEECH_FLOW_AUDIO_FRAME_MS = 20;
 export const SPEECH_FLOW_TICKET_TIMEOUT_MS = SPEECH_TICKET.timeoutMs;
 
 /** Establish a hard upper limit for dual connection after the ticket is ready; during this period, compliant audio must remain entirely in local memory. */
-export const SPEECH_FLOW_CONNECT_TIMEOUT_MS = 10_000;
+export const SPEECH_FLOW_CONNECT_TIMEOUT_MS = SPEECH_TICKET.connectTimeoutMs;
 
 /** Reserve part of the existing connection budget for the alternate provider. */
 export function awaitPrimarySpeechReady<T>(ready: Promise<T>, remainingMs: number): Promise<T> {

@@ -82,6 +82,7 @@ const SPEECH_FALLBACK = {
  * (server migrations, `0107_realtime_grant_wait`); the event schema and clients follow this value.
  */
 const SPEECH_TICKET = {
+  connectTimeoutMs: 10_000,
   timeoutMs: 10_000,
   hedgeDelayMs: 2_500,
   maxAttempts: 3,
