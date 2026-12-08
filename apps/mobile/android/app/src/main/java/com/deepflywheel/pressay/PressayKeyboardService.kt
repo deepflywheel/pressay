@@ -129,6 +129,9 @@ class PressayKeyboardService :
   /** Rewriting the command mode result after reaching the final state; the capsule remains in the organized state, and clicking again will not trigger a new run. */
   private var editApplying = false
 
+  /** Undo / redo of the latest dictation; cleared on any key, a new run, and a new host session. */
+  private val dictationUndo = PressayDictationUndo()
+
   /** Local history key: The "voice run" refers to the "voice client" used for temporary storage of history, with the identity "run". */
   private var runId: String? = null
 
@@ -368,6 +371,8 @@ class PressayKeyboardService :
     runContext = null
     // The text to be returned after confirmation belongs to an old account: Copy operations shall not be provided on the key of a new account.
     pendingLanding = null
+    // The last dictation kept for undo/redo is the old account's text: the new account never gets to remove or re-insert it.
+    dictationUndo.clear()
     clearNotices()
     runOwnerId = owner
     runHistoryAuth = null
@@ -1052,6 +1057,8 @@ class PressayKeyboardService :
       // Write directly in plain text: no carriage return, no sending, no execution of target application actions.
       // The direct delivery result is a service event: Only the keyboard knows the success or failure of the host commit.
       reportRunTerminal("run_editable_inserted")
+      // Only a write the keyboard itself saw land can be undone: resetVoice below publishes the undo key.
+      dictationUndo.recorded(refinedText)
       id?.let { appendHistory(it, "inserted", refinedText, currentInputEditorInfo?.packageName, mode) }
       PressayKeyboardRunBroker.inserted(packageName, currentInputEditorInfo?.packageName, mode)
       // Only oral direct writing of window opening: The command mode change is about the content, not a mishearing.
@@ -1188,6 +1195,8 @@ class PressayKeyboardService :
         "visible=$keyboardVisible detached=$voiceDetachedFromUi connection=${connection != null} writable=$writable"
     }
     if (writable && connection?.commitText(result, 1) == true) {
+      // A command rewrite is not undoable (the latest dictation only), and it changed the host under the old one.
+      dictationUndo.clear()
       reportRunTerminal("run_editable_inserted")
       appendHistory(id, "inserted", result, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND, frozen, instruction)
       PressayKeyboardRunBroker.inserted(packageName, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND)
@@ -1700,6 +1709,7 @@ class PressayKeyboardService :
       .put("switchTutorial", false)
       .put("voiceHintPending", !secureInput && !voiceKeyHintSeen)
       .put("voice", voicePresentation())
+      .put("voiceEdit", dictationUndo.edit ?: JSONObject.NULL)
       // Language code for common translation targets of account: Unreadable, not logged, or empty when security input is used; the language name is taken from RN.
       .put("translationLanguages", JSONArray(translationLanguages()))
       .put(
@@ -1726,13 +1736,17 @@ class PressayKeyboardService :
   }
 
   /** Top screen; when there is a string group in the host, `commitText` replaces it entirely. */
-  override fun insertText(text: String) = commitToTarget(text)
+  override fun insertText(text: String) {
+    dropDictationUndo()
+    commitToTarget(text)
+  }
 
   /**
    * Group string inline written into the host (candidates, same as Typeless): Non-empty means composing text.
    * Empty strings are written with an empty character at the beginning and then terminated, without leaving any encoded half. When to write it is determined by RN; just follow the rules here.
    */
   override fun setComposition(text: String) {
+    dropDictationUndo()
     val connection = currentInputConnection ?: return
     if (text.isEmpty()) {
       connection.setComposingText("", 1)
@@ -1742,10 +1756,49 @@ class PressayKeyboardService :
     }
   }
 
-  override fun deleteBackward() = deleteAtTarget()
+  override fun deleteBackward() {
+    dropDictationUndo()
+    deleteAtTarget()
+  }
+
+  /** Any key typed on Pressay ends undo / redo of the latest dictation (as in Typeless). */
+  private fun dropDictationUndo() {
+    if (dictationUndo.clear()) publishModel()
+  }
+
+  /**
+   * Undo key: delete the latest dictation's text, only while it still sits right before the cursor with nothing
+   * selected. Otherwise the host changed: drop the key and leave the host alone. The observation window of that run
+   * ends unsettled, since its text is gone.
+   */
+  override fun undoDictation() {
+    if (runActive() || editApplying) return
+    val connection = currentInputConnection
+    val count = connection?.let {
+      dictationUndo.undo(it.getTextBeforeCursor(dictationUndo.undoWindow(), 0), it.getSelectedText(0))
+    }
+    if (count != null && connection?.deleteSurroundingText(count, 0) == true) {
+      endDictionaryObservation()
+    } else {
+      dictationUndo.clear()
+    }
+    publishModel()
+  }
+
+  /** Redo key: write the undone text again at the cursor, only while the text before it is what undo left. */
+  override fun redoDictation() {
+    if (runActive() || editApplying) return
+    val connection = currentInputConnection
+    val text = connection?.let {
+      dictationUndo.redo(it.getTextBeforeCursor(PressayDictationUndo.ANCHOR_CHARS, 0), it.getSelectedText(0))
+    }
+    if (text == null || connection?.commitText(text, 1) != true) dictationUndo.clear()
+    publishModel()
+  }
 
   /** Return in non-grouped mode: First settle the observation window, then execute according to the subject's meaning. */
   override fun performReturn() {
+    dropDictationUndo()
     // Take the final snapshot before the host processes Enter; cannot read without confirmation with the old snapshot.
     val snapshot = if (observation != null && observationOwnerId == store.ownerId() &&
       store.hasDataSendingConsent(observationOwnerId)
@@ -1861,6 +1914,8 @@ class PressayKeyboardService :
 
   /** Press to become a local candidate and prepare for pre-recording; hold down to cross the threshold and not enter any working state. */
   private fun beginCandidate(mode: PressayRunMode) {
+    // A new run replaces the latest dictation: what was undoable before it no longer is.
+    dropDictationUndo()
     prepareRecording(mode)
     if (recording) {
       activationPending = true
@@ -1922,6 +1977,8 @@ class PressayKeyboardService :
     // First, remove the old host receipt, then establish a new generation. The old asynchronous callback will silently fail due to asynchronous generation.
     endDictionaryObservation()
     clearNotices()
+    // A new host session (another field or app, or the keyboard shown again): the latest dictation is not undoable here.
+    dictationUndo.clear()
     hostSessionGeneration += 1
     keyboardVisible = true
     val currentPackage = attribute?.packageName ?: ""

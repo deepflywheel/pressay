@@ -195,6 +195,8 @@ function fakeHost(log: string[]): KeyboardHost {
     commandPressIn: record('commandIn'),
     commandPressOut: record('commandOut'),
     abortRun: record('abort'),
+    undoDictation: record('undo'),
+    redoDictation: record('redo'),
     noticeAction: record('notice'),
     haptic: record('haptic'),
     setGlobeFrame: () => undefined,
@@ -456,6 +458,46 @@ describe('两端唯一的 RN 键盘表面', () => {
     touch(key(), 'onTouchStart', 40, 250, 3000);
 
     expect(log).toContain('commandIn:3000');
+  });
+
+  it('撤销与重做只按原生的 voiceEdit 出现在「帮我写」上方同一位置，点按交给原生，重做是镜像的撤销箭头', async () => {
+    const key = (label: string) =>
+      tree.root.findAll((node) => isHost(node, 'View') && node.props.accessibilityLabel === label);
+    const undoIcons = () =>
+      tree.root.findAll((node) => isHost(node, 'Icon') && node.props.name === 'undo');
+    publish({ ...MODEL, face: 'voice', selectedId: 'voice' });
+    await settle();
+
+    expect(key('撤销')).toHaveLength(0);
+    expect(key('重做')).toHaveLength(0);
+    publish({ ...MODEL, face: 'voice', selectedId: 'voice', voiceEdit: 'undo' });
+    await settle();
+    const undo = key('撤销')[0];
+    touch(undo, 'onTouchStart', 40, 120);
+    touch(undo, 'onTouchEnd', 40, 120);
+
+    expect(log.slice(-2)).toEqual(['haptic', 'undo']);
+    expect(undoIcons()[0].props.style).toBeUndefined();
+    publish({ ...MODEL, face: 'voice', selectedId: 'voice', voiceEdit: 'redo' });
+    await settle();
+    expect(key('撤销')).toHaveLength(0);
+    const redo = key('重做')[0];
+    touch(redo, 'onTouchStart', 40, 120);
+    touch(redo, 'onTouchEnd', 40, 120);
+
+    expect(log.slice(-2)).toEqual(['haptic', 'redo']);
+    expect(undoIcons()[0].props.style).toEqual({ transform: [{ scaleX: -1 }] });
+    // Same left inset as "Write for me", one row up where ⌫ sits on the right.
+    const layout = voiceLayout(390, MODEL.height - FACE_TOP);
+    const frame = [redo.props.style].flat(Infinity as 1).reduce<Record<string, unknown>>(
+      (merged, style) => ({ ...merged, ...(style as object | undefined) }),
+      {},
+    );
+    expect(frame).toMatchObject({ left: layout.writeLeft, top: layout.deleteTop });
+    // Unknown values from native mean no key.
+    publish({ ...MODEL, face: 'voice', selectedId: 'voice', voiceEdit: 'later' });
+    await settle();
+    expect(undoIcons()).toHaveLength(0);
   });
 
   it('指令教学里首次点按「帮我写」：开始准备撤下教学时被按住的键不卸载，抬起照常交给原生确认', async () => {

@@ -17,6 +17,7 @@ import {
   VOICE_CAPSULE_LABEL_INSET,
   VOICE_CAPSULE_WIDTH,
   VOICE_DELETE_ICON,
+  VOICE_EDIT_ICON,
   VOICE_GLOW_MS,
   VOICE_KEYS_FADE_MS,
   VOICE_MIC_ICON,
@@ -39,7 +40,7 @@ import { SwipeTracker } from './gestures';
 import { Icon } from './Icon';
 import { BACKSPACE_REPEAT_DELAY_MS, BACKSPACE_REPEAT_MS } from './key-touches';
 import { KText } from './KText';
-import type { VoicePresentation } from './model';
+import type { VoiceEdit, VoicePresentation } from './model';
 import type { KeyboardStrings } from './strings.localized';
 import type { KeyboardPalette } from './theme';
 import {
@@ -113,6 +114,10 @@ export interface VoiceFaceProps {
   onCommandPressOut(timestampMs: number, cancelled: boolean): void;
   /** Button path diagnosis (only available in native DEBUG build): The mounting of the recording entry and the touch callback are used to determine whether the release was sent to the native system. */
   trace?(message: string): void;
+  /** Undo / redo of the latest dictation: the key above "Write for me" shows only while this is set. */
+  readonly edit: VoiceEdit | null;
+  onUndo(): void;
+  onRedo(): void;
   onReturn(): void;
   onBackspace(): void;
   onText(text: string): void;
@@ -292,6 +297,26 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
           )}
         </RoundKey>
         <AtKey {...props} left={layout.roundLeft} top={layout.bottomRowTop} />
+        {props.edit ? (
+          // Undo / redo of the latest dictation (Typeless keeps them bottom-left too): one slot above "Write for me",
+          // mirroring ⌫ on the right. Redo is the undo arrow flipped, as in Typeless.
+          <RoundKey
+            key={props.edit}
+            background={palette.actionKey}
+            pressedBackground={palette.actionKeyPressed}
+            style={{ left: layout.writeLeft, top: layout.deleteTop, width: VOICE_ROUND_KEY }}
+            accessibilityLabel={props.edit === 'undo' ? props.strings.undo : props.strings.redo}
+            onKeyDown={props.onKeyDown}
+            onTap={props.edit === 'undo' ? props.onUndo : props.onRedo}
+          >
+            <Icon
+              name="undo"
+              color={palette.caption}
+              size={VOICE_EDIT_ICON}
+              style={props.edit === 'redo' ? styles.mirrored : undefined}
+            />
+          </RoundKey>
+        ) : null}
         {lifted ? null : writeKey}
       </Animated.View>
       {/* During instructional commands, the 'Help Me Write' button floats above the mask, with the capsule pressed beneath it. The capsule can be repositioned within the same parent node without re-hanging, and the touch flow continues uninterrupted. */}
@@ -746,6 +771,7 @@ function RoundKey({
   background,
   pressedBackground,
   style,
+  accessibilityLabel,
   children,
   onKeyDown,
   onTap,
@@ -754,6 +780,7 @@ function RoundKey({
   background: string;
   pressedBackground: string;
   style: { left: number; top: number; width: number };
+  accessibilityLabel?: string;
   children: React.ReactNode | ((pressed: boolean) => React.ReactNode);
   onKeyDown(): void;
   onTap(): void;
@@ -776,6 +803,7 @@ function RoundKey({
   return (
     <View
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       onTouchStart={() => {
         setPressed(true);
         onKeyDown();
@@ -1090,6 +1118,7 @@ const styles = StyleSheet.create({
     borderRadius: VOICE_BAR_WIDTH / 2,
   },
   barBody: { position: 'absolute', width: VOICE_BAR_WIDTH, height: 1 },
+  mirrored: { transform: [{ scaleX: -1 }] },
   round: {
     position: 'absolute',
     height: VOICE_ROUND_KEY,

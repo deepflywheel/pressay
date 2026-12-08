@@ -21,6 +21,9 @@ export interface KeyboardActions {
   commandPressIn(timestampMs: number): void;
   commandPressOut(timestampMs: number, cancelled: boolean): void;
   abortRun(): void;
+  /** Undo / redo key on the voice face: the latest dictation's text only (DictationUndo). */
+  undoDictation(): void;
+  redoDictation(): void;
   dismissVersionNotice(id: number): void;
   noticeAction(id: number): void;
   haptic(): void;

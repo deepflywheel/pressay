@@ -33,6 +33,7 @@
     "translationLanguages",
     "typing",
     "voice",
+    "voiceEdit",
     "voiceHintPending"
   ],
   "voiceFields": [
@@ -58,9 +59,11 @@
     "openKeyboardSettings",
     "performReturn",
     "ready",
+    "redoDictation",
     "selectKeyboard",
     "setComposition",
     "setGlobeFrame",
+    "undoDictation",
     "voicePressIn",
     "voicePressOut",
     "voiceTranslate"

@@ -133,6 +133,8 @@ class PressayAccountIsolationTest {
     "runContext" to "rebindRunOwner",
     // The historical landing point text for the pending acknowledgment belongs to an old account, and "Write here" should not be provided on the new account page.
     "pendingLanding" to "rebindRunOwner",
+    // The last dictation kept for undo/redo is the account's own text and must not be undone or redone under the new account.
+    "dictationUndo" to "rebindRunOwner",
     // The host text in the observation window and the words to be acknowledged belong to the account during observation.
     "observation" to "rebindRunOwner",
     "observationOwnerId" to "rebindRunOwner",

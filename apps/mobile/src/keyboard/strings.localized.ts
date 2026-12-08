@@ -37,6 +37,9 @@ export interface KeyboardStrings {
   readonly coachHoldNotTap: string;
   /** Voice command entry at the lower left of the interface. */
   readonly writeForMe: string;
+  /** Screen-reader labels of the undo / redo key above "Write for me" (icon only on screen). */
+  readonly undo: string;
+  readonly redo: string;
   /** Translation Target Selection. */
   readonly swipeToTranslate: string;
   readonly releaseToCancel: string;
@@ -82,6 +85,8 @@ const ZH_CN: KeyboardStrings = {
   coachHold: '按住上滑',
   coachHoldNotTap: '不要轻触，按住不放',
   writeForMe: '帮我写',
+  undo: '撤销',
+  redo: '重做',
   swipeToTranslate: '上滑翻译',
   releaseToCancel: '松开取消',
   tutorialSwipe: '左右滑动切换键盘',
@@ -125,6 +130,8 @@ const ZH_TW: KeyboardStrings = {
   coachHold: '按住上滑',
   coachHoldNotTap: '不要輕觸，按住不放',
   writeForMe: '幫我寫',
+  undo: '還原',
+  redo: '重做',
   swipeToTranslate: '上滑翻譯',
   releaseToCancel: '放開取消',
   tutorialSwipe: '左右滑動切換鍵盤',
@@ -168,6 +175,8 @@ const EN: KeyboardStrings = {
   coachHold: 'Hold and swipe up',
   coachHoldNotTap: "Don't tap. Press and hold",
   writeForMe: 'Write for me',
+  undo: 'Undo',
+  redo: 'Redo',
   swipeToTranslate: 'Swipe up to translate',
   releaseToCancel: 'Release to cancel',
   tutorialSwipe: 'Swipe left or right to change keyboards',

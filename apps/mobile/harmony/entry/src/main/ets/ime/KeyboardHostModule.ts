@@ -63,6 +63,12 @@ export class KeyboardHostModule extends TurboModule {
   abortRun(): void {
     keyboardBridge.actions?.abortRun();
   }
+  undoDictation(): void {
+    keyboardBridge.actions?.undoDictation();
+  }
+  redoDictation(): void {
+    keyboardBridge.actions?.redoDictation();
+  }
   dismissVersionNotice(id: number): void {
     keyboardBridge.actions?.dismissVersionNotice(id);
   }

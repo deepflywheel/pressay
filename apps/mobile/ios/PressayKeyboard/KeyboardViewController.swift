@@ -163,6 +163,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   /// Direct writing observation window: After the direct writing is completed, observe the user's modifications to the newly written text.
   private var observationRunId: String?
   private var observation: PressayDictionaryObservation?
+  /// Undo / redo of the latest dictation; cleared on any key, a new run, and a new host session.
+  private var dictationUndo = PressayDictationUndo()
   private var observationOwnerId: String?
   private var observationGeneration = 0
   private var observationDocument: UUID?
@@ -296,6 +298,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     observationOwnerId = nil
     observationRunId = nil
     observationDocument = nil
+    // The last dictation kept for undo/redo is the old account's text: the new account never gets to remove or re-insert it.
+    dictationUndo.clear()
     // Invalidate pending rewrite acknowledgments and quota notices because they belong to the previous owner.
     clearNotices()
     quotaNoticeDeferralGate.reset()
@@ -325,6 +329,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     super.viewWillAppear(animated)
     declareDictationKey()
     clearNotices()
+    // The keyboard shown again (maybe in another app): the latest dictation is not undoable here.
+    dictationUndo.clear()
     hostSessionGeneration &+= 1
     keyboardVisible = true
     // New Host Session: Apparently, the old group characters were discarded at the surface level, and the current host starts again with uppercase and lowercase.
@@ -737,6 +743,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       "autoShift": autoShift(for: typing),
       "voiceHintPending": !secureInput && keyboardLocal()["voiceKeyHintSeen"] as? Bool != true,
       "voice": voicePresentation(),
+      "voiceEdit": dictationUndo.edit.map { $0 as Any } ?? NSNull(),
       "coach": lastRenderedCoach.map { $0 as Any } ?? NSNull(),
       "translationLanguages": translationLanguages(),
       "switchTutorial": PressayKeyboardSwitchTutorialPolicy.shouldShow(
@@ -806,7 +813,42 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
 
   /// Top screen; when there is marked text in the host, `insertText` replaces the entire text.
   func surfaceInsertText(_ text: String) {
+    dropDictationUndo()
     textDocumentProxy.insertText(text)
+  }
+
+  /// Any key typed on Pressay ends undo / redo of the latest dictation (as in Typeless).
+  private func dropDictationUndo() {
+    if dictationUndo.clear() { publishModel() }
+  }
+
+  /**
+   * Undo key: delete the latest dictation's text, only while it still sits right before the cursor with nothing
+   * selected. Otherwise the host changed: drop the key and leave the host alone. The observation window of that run
+   * ends unsettled, since its text is gone.
+   */
+  func surfaceUndoDictation() {
+    guard !recordingActive else { return }
+    if let count = dictationUndo.undo(
+      before: textDocumentProxy.documentContextBeforeInput,
+      selected: textDocumentProxy.selectedText
+    ) {
+      for _ in 0 ..< count { textDocumentProxy.deleteBackward() }
+      endDictionaryObservation()
+    }
+    publishModel()
+  }
+
+  /// Redo key: write the undone text again at the cursor, only while the text before it is what undo left.
+  func surfaceRedoDictation() {
+    guard !recordingActive else { return }
+    if let text = dictationUndo.redo(
+      before: textDocumentProxy.documentContextBeforeInput,
+      selected: textDocumentProxy.selectedText
+    ) {
+      textDocumentProxy.insertText(text)
+    }
+    publishModel()
   }
 
   /**
@@ -814,6 +856,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * No partial coding left behind. Decisions made by RN, followed strictly.
    */
   func surfaceSetComposition(_ text: String) {
+    dropDictationUndo()
     if text.isEmpty {
       textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
       textDocumentProxy.unmarkText()
@@ -823,11 +866,13 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   }
 
   func surfaceDeleteBackward() {
+    dropDictationUndo()
     textDocumentProxy.deleteBackward()
   }
 
   /** Return in non-grouped character state: First settle the observation window (dictionary「Observation Window»), then write a new line according to the subject's meaning. */
   func surfacePerformReturn() {
+    dropDictationUndo()
     let snapshot = observation != nil && observationOwnerId == ownerId()
       && PressayStore.hasDataSendingConsent(ownerId: observationOwnerId) ? readFieldSnapshot() : nil
     if let snapshot { _ = observation?.observe(content: snapshot, now: Date().timeIntervalSince1970) }
@@ -949,6 +994,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       showFailureNotice(localized("error_data_sending_consent_required"), opensApp: true, upgrade: false)
       return
     }
+    // A new run replaces the latest dictation: what was undoable before it no longer is.
+    dropDictationUndo()
     voicePressedAtTicks = ticks
     voiceConfirmedAtTicks = 0
     voiceStoppedAtTicks = 0
@@ -1810,6 +1857,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           // Write only text, do not add carriage returns, and do not send messages to users.
           let translating = self.translationRun
           self.textDocumentProxy.insertText(text)
+          // Only a write the keyboard itself made can be undone: resetVoiceControls below publishes the undo key.
+          self.dictationUndo.recorded(text)
           // The direct delivery result is a service event: The host writes only what the keyboard knows, and it reports success.
           self.reportRunTerminal(name: "run_editable_inserted")
           // The interrupted session will be recorded as usual, and the receipt will be updated to indicate that the speech ends here.
@@ -2220,6 +2269,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     case .replace, .insert:
       // `insertText` Naturally replaces the current selection; inserts at the cursor position when there is no selection. It is determined that the current selection is the segment that needs to be moved (or there is no selection at all).
       textDocumentProxy.insertText(text)
+      // A command rewrite is not undoable (the latest dictation only), and it changed the host under the old one.
+      dictationUndo.clear()
       reportRunTerminal(name: "run_editable_inserted")
       appendHistoryLine(runId: runId, status: "inserted", text: text, mode: .command(selection: selection))
       resetVoiceControls(feedback: .success, resetAfter: 1.2)
@@ -2468,6 +2519,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     let document = currentDocumentIdentifier
     if document != lastDocument {
       clearNotices()
+      // Another input field: the latest dictation is not undoable here.
+      dictationUndo.clear()
       hostSessionGeneration &+= 1
       defaults.set(hostSessionGeneration, forKey: "keyboard_host_session_generation")
       lastDocument = document

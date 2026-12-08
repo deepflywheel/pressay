@@ -381,6 +381,9 @@ export function KeyboardApp({
             onCommandPressIn={(timestamp) => host.commandPressIn(timestamp)}
             onCommandPressOut={(timestamp, cancelled) => host.commandPressOut(timestamp, cancelled)}
             trace={(message) => host.log(`keypath rn ${message}`)}
+            edit={model.voiceEdit}
+            onUndo={() => host.undoDictation()}
+            onRedo={() => host.redoDictation()}
             onReturn={() => void composer.enter()}
             onBackspace={() => void composer.backspace()}
             onText={(text) => void composer.text(text)}

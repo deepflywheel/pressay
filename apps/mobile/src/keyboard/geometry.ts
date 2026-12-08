@@ -111,6 +111,8 @@ export const VOICE_DELETE_ICON = 22;
 export const VOICE_AT_FONT = 22;
 export const VOICE_AT_LINE = 26;
 export const VOICE_WRITE_ICON = 22;
+/** Undo / redo key: the same 48 round key as ⌫, above "Write for me"; redo is the same arrow mirrored. */
+export const VOICE_EDIT_ICON = 22;
 export const VOICE_KEYS_FADE_MS = 200;
 /**
  * Translation target selection: The entire keyboard is covered; coordinates are measured from the top of the keyboard.

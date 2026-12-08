@@ -138,6 +138,10 @@ RCT_EXPORT_METHOD(commandPressOut : (double)timestampMs cancelled : (BOOL)cancel
 
 RCT_EXPORT_METHOD(abortRun) { [PressayDelegate surfaceAbortRun]; }
 
+RCT_EXPORT_METHOD(undoDictation) { [PressayDelegate surfaceUndoDictation]; }
+
+RCT_EXPORT_METHOD(redoDictation) { [PressayDelegate surfaceRedoDictation]; }
+
 RCT_EXPORT_METHOD(noticeAction : (double)identifier) {
   [PressayDelegate surfaceNoticeAction:(NSInteger)identifier];
 }

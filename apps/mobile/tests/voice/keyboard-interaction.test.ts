@@ -263,12 +263,27 @@ describe('移动端语音键与宿主编辑', () => {
     const voiceFlow = read('src/services/voice-flow.ts');
     const apiClient = read('src/services/api-client.ts');
 
-    // There are two entry points: oral requests and written observations, in both the preceding and subsequent contexts. The main voice app does not read from the host on its own.
-    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(2);
+    // Undo / redo of the latest dictation is the one extra entry: at the tap only, the text before the cursor and
+    // whether anything is selected, checked on device against what that run wrote. Never the text after the cursor.
+    const iosUndo =
+      iosKeyboard.split('func surfaceUndoDictation()')[1]?.split('func surfaceSetComposition')[0] ?? '';
+    expect(iosUndo.match(/documentContextBeforeInput/g)).toHaveLength(2);
+    expect(iosUndo.match(/textDocumentProxy\.selectedText/g)).toHaveLength(2);
+    expect(iosUndo).not.toContain('documentContextAfterInput');
+    const androidUndo =
+      androidKeyboard.split('override fun undoDictation()')[1]?.split('override fun performReturn()')[0] ??
+      '';
+    expect(androidUndo).toContain('getTextBeforeCursor(dictationUndo.undoWindow(), 0)');
+    expect(androidUndo).toContain('getTextBeforeCursor(PressayDictationUndo.ANCHOR_CHARS, 0)');
+    expect(androidUndo.match(/getSelectedText\(0\)/g)).toHaveLength(2);
+    expect(androidUndo).not.toContain('getTextAfterCursor');
+
+    // Besides that, two entry points: oral requests and written observations, in both the preceding and subsequent contexts. The main voice app does not read from the host on its own.
+    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(2 + 2);
     expect(iosKeyboard.match(/documentContextAfterInput/g)).toHaveLength(2);
     expect(iosKeyboard).toContain('private func readFieldSnapshot()');
     // The selection area has three entrances: T_press, write-back comparison, and bounded snapshot from post-writing observation.
-    expect(iosKeyboard.match(/textDocumentProxy\.selectedText/g)).toHaveLength(3);
+    expect(iosKeyboard.match(/textDocumentProxy\.selectedText/g)).toHaveLength(3 + 2);
     const iosSnapshot =
       iosKeyboard
         .split('private func readFieldSnapshot()')[1]
@@ -294,7 +309,7 @@ describe('移动端语音键与宿主编辑', () => {
     );
     expect(androidKeyboard).toContain('private fun readFieldSnapshot()');
     // Both readSelectionOnce and writeAfterObservation have a single selection reading entry.
-    expect(androidKeyboard.match(/getSelectedText\(0\)/g)).toHaveLength(2);
+    expect(androidKeyboard.match(/getSelectedText\(0\)/g)).toHaveLength(2 + 2);
     expect(androidKeyboard).toContain('readSelectionOnce()');
     expect(androidVoice).not.toContain('getTextBeforeCursor');
     expect(androidVoice).not.toContain('context.toString()');
