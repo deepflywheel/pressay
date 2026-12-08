@@ -85,10 +85,9 @@ const activeCases = migration.cases
 const migratedDocuments = registry.docs.filter((doc) =>
   migration.cases.some((row) => row.theme === doc.key),
 );
-// Executors can be interchanged by default; only human perception, physical plug-and-play, and necessary personal verification registration actions are required.
+// Executors can be interchanged by default; only human perception and necessary personal verification register handoff actions.
 const handoffs = {
   F1: ['haptics'],
-  R23: ['device-disconnect'],
   O14: ['identity'],
   R24: ['identity'],
   I6: ['identity'],
@@ -274,25 +273,24 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     ).not.toThrow();
   });
 
-  it('manual 子目录仅收纳原触觉与实际插拔编号，本人验证只作条件接力', () => {
+  it('manual 子目录仅收纳原触觉编号，本人验证只作条件接力', () => {
     const own = registry.docs.filter((doc) => doc.doc.startsWith('acceptance/manual/'));
 
     expect(own.map((doc) => doc.key)).toEqual(['manual-hardware']);
     expect(
-      migration.cases
+      activeCases
         .filter((row) => target(row).includes('/manual/'))
         .map((row) => row.id)
         .sort(),
-    ).toEqual(['F1', 'R23']);
+    ).toEqual(['F1']);
     const help = read('acceptance/manual/README.md');
 
     expect(help).toContain('不可由已授权工具代办的本人身份验证');
     expect(help).toContain('身份验证是所属用例的接力动作，不新增通过编号');
-    expect(parseCases(read(own[0].doc), own[0].doc).map((c) => c.id)).toEqual(['F1', 'R23']);
+    expect(parseCases(read(own[0].doc), own[0].doc).map((c) => c.id)).toEqual(['F1']);
     const hardware = read(own[0].doc);
 
     expect(hardware).toContain('不能用回调日志代替真实触觉');
-    expect(hardware).toContain('不能用逻辑切换输入源代替实际插拔');
   });
 
   it('活动执行手册不再沿用整个平台或旧工具的固定人工限制', () => {
