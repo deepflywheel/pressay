@@ -71,8 +71,11 @@ export const SUPPORTED_SPEECH_PROVIDERS: readonly SupportedSpeechProvider[] = [
 
 export function findSupportedSpeechProvider(id: string): SupportedSpeechProvider | null {
   const entry = SUPPORTED_SPEECH_PROVIDERS.find((provider) => provider.id === id);
-  if (!entry) return null;
-  const slot = getServerEnv().asrSlots.find((slot) => slot.provider === id);
+  return entry ? withConfiguredModel(entry) : null;
+}
+
+function withConfiguredModel(entry: SupportedSpeechProvider): SupportedSpeechProvider {
+  const slot = getServerEnv().asrSlots.find((slot) => slot.provider === entry.id);
   return slot ? { ...entry, model: slot.model } : entry;
 }
 
@@ -96,7 +99,7 @@ export function toAdminItem(
 ): AdminSpeechProvider {
   return {
     ...toDirectoryItem(provider),
-    model: findSupportedSpeechProvider(provider.id)?.model ?? provider.model,
+    model: withConfiguredModel(provider).model,
     requiredCapabilities: [...provider.requiredCapabilities],
     enabled,
     maxCredentialTtlSeconds: provider.maxCredentialTtlSeconds,

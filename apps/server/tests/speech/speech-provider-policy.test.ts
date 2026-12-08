@@ -33,6 +33,16 @@ describe('供应商策略：baseline 与默认', () => {
 });
 
 describe('供应商策略：候选解析', () => {
+  it.each([
+    ['auto', 'soniox'],
+    ['soniox', 'soniox'],
+    ['bailian', 'bailian'],
+  ])('older clients keep the disclosed routing for %s', async (preference, provider) => {
+    await expect(
+      resolveSpeechProviderCandidates({ preferredProvider: preference, legacyRouting: true }),
+    ).resolves.toEqual([provider]);
+  });
+
   it('Auto 按部署优先顺序', async () => {
     await expect(
       resolveSpeechProviderCandidates({
