@@ -90,11 +90,7 @@ describe('移动端录音与语音任务', () => {
   it('联网只能与拾音并行，不能成为拾音前置条件', () => {
     const voiceFlow = read('src/services/voice-flow.ts');
 
-    expectAppearsBefore(
-      voiceFlow,
-      'mobileRuntime.startAudioCapture()',
-      'this.connect(currentAvoidProvider())',
-    );
+    expectAppearsBefore(voiceFlow, 'mobileRuntime.startAudioCapture()', 'this.connect()');
 
     expect(voiceFlow).toContain('AudioPrebuffer');
     expect(voiceFlow).toContain('this.prebuffer.flush');

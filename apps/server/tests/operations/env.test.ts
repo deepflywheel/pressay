@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { readAsrSlots } from '../../src/config/asr.js';
 import { loadServerEnv } from '../../src/config/env.js';
 import { getRefineRuntime } from '../../src/integrations/llm/refine-provider.js';
 
@@ -185,13 +186,13 @@ describe('服务端法域配置', () => {
       ...PRODUCTION_LLM_ENV,
     };
 
-    expect(() => loadServerEnv(base)).toThrow(/DF_SPEECH_SONIOX_API_KEY/);
+    expect(() => loadServerEnv(base)).toThrow(/PRESSAY_ASR_1/);
     const env = loadServerEnv({
       ...base,
       ...PRODUCTION_SPEECH_ENV,
     });
 
-    expect(env.DF_SPEECH_SONIOX_API_KEY).toBe('soniox-key');
+    expect(env.asrSlots[0]?.apiKey).toBe('soniox-key');
   });
 
   it('生产必须显式配置 DATABASE_URL；非生产回退到本地开发 PostgreSQL', () => {
@@ -285,5 +286,38 @@ describe('旧部署版本策略迁移', () => {
     ]) {
       expect(() => parseClientPolicyTable(raw)).toThrow();
     }
+  });
+});
+
+describe('numbered realtime ASR deployment slots', () => {
+  const single = {
+    PRESSAY_ASR_1_PROVIDER: 'bailian',
+    PRESSAY_ASR_1_MODEL: 'beijing',
+    PRESSAY_ASR_1_API_KEY: 'test-a',
+  };
+  it('preserves deployment order and supports a single provider', () => {
+    expect(readAsrSlots(single).map((slot) => slot.provider)).toEqual(['bailian']);
+    expect(
+      readAsrSlots({
+        ...single,
+        PRESSAY_ASR_2_PROVIDER: 'soniox',
+        PRESSAY_ASR_2_MODEL: 'stt',
+        PRESSAY_ASR_2_API_KEY: 'test-b',
+      }).map((slot) => slot.provider),
+    ).toEqual(['bailian', 'soniox']);
+  });
+  it('rejects incomplete, duplicate, or nonconsecutive slots', () => {
+    expect(() => readAsrSlots({ ...single, PRESSAY_ASR_2_PROVIDER: 'soniox' })).toThrow('slot 2');
+    expect(() => readAsrSlots({ ...single, PRESSAY_ASR_3_PROVIDER: 'soniox' })).toThrow(
+      'consecutive',
+    );
+    expect(() =>
+      readAsrSlots({
+        ...single,
+        PRESSAY_ASR_2_PROVIDER: 'bailian',
+        PRESSAY_ASR_2_MODEL: 'model',
+        PRESSAY_ASR_2_API_KEY: 'test-b',
+      }),
+    ).toThrow('Duplicate');
   });
 });

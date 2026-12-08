@@ -22,7 +22,7 @@ export type LegalKind = (typeof LEGAL_KINDS)[number];
  * Only save ISO, do not save the version with language information like "August 11, 2026".
  */
 export const LEGAL_UPDATED: Record<LegalKind, string> = {
-  privacy: '2026-11-25',
+  privacy: '2026-12-08',
   terms: '2026-11-05',
   'data-controls': '2026-11-26',
   cookies: '2026-11-26',
@@ -123,19 +123,19 @@ export const THIRD_PARTY_SERVICES = {
       kind: 'ul',
       body: {
         'zh-CN': [
-          '语音识别：Soniox（美国）接收从设备直接发送的语音与词典词条；你在设置中选择阿里云百炼时，由阿里云百炼（中国北京）处理。',
+          '语音识别：设备优先连接你在设置中选择的服务，默认是 Soniox（美国）。首选连接失败时会尝试另一家。成功连接的 Soniox 或阿里云百炼（中国北京）直接接收语音和识别词条。',
           '整段录音识别：自动恢复（包括额度用尽后的备用识别）或从历史记录手动恢复文字时，ElevenLabs（美国）接收从设备直接发送的整段录音（最长 9 分钟）与词典词条并转写。该服务默认保留音频和转录。',
           '文字整理：Amazon Web Services（Amazon Bedrock，美国）和阿里云百炼（美国）接收完成请求所需的识别文字、词典词条、口述时读取的上下文，以及你选中要改写的文字。桌面上下文为当前应用与窗口中可取得的文字，手机上下文为当前输入框中光标前后的文字和你正在使用的应用标识。供应商的数据处理遵循其服务条款，我们要求它们对这些数据提供与本政策同等的保护。',
           '登录验证码邮件：Resend 接收你的邮箱地址与验证码；Resend 暂时无法发送时，由阿里云邮件推送（新加坡）接收相同数据并发送。',
         ],
         'en-US': [
-          'Speech recognition: Soniox (US) receives voice and dictionary words directly from your device. If you choose Alibaba Cloud Model Studio in Settings, Alibaba Cloud Model Studio (Beijing, China) processes them instead.',
+          'Speech recognition: Your device first connects to your preferred service in Settings, which defaults to Soniox (US). If that connection fails, it tries the other service. The connected service, Soniox or Alibaba Cloud Model Studio (Beijing, China), receives your voice and recognition hints directly.',
           'Full-recording transcription: when text is recovered automatically (including fallback recognition after your quota is used up) or manually from History, ElevenLabs (US) receives the full recording (up to 9 minutes) and dictionary words directly from your device and transcribes it. The service retains audio and transcripts by default.',
           'Text refinement: Amazon Web Services (Amazon Bedrock, US) and Alibaba Cloud Model Studio (US) receive the recognized text, dictionary words, context read when you dictate, and text you select to rewrite as needed to complete your request. Desktop context is the text available in the current app and window; mobile context is the text before and after the cursor in the current field and the identifier of the app you are using. Provider data processing is governed by its service terms, and we require providers to protect this data at a level equal to this policy.',
           'Login code emails: Resend receives your email address and the code. If Resend is temporarily unable to send, Alibaba Cloud DirectMail (Singapore) receives the same data and sends the email instead.',
         ],
         'zh-TW': [
-          '語音辨識：Soniox（美國）接收從裝置直接傳送的語音與詞典詞條；你在設定中選擇阿里雲百煉時，由阿里雲百煉（中國北京）處理。',
+          '語音辨識：裝置優先連線至你在設定中選擇的服務，預設為 Soniox（美國）。首選連線失敗時會嘗試另一家。成功連線的 Soniox 或阿里雲百煉（中國北京）直接接收語音與辨識詞條。',
           '整段錄音辨識：自動復原（包括額度用盡後的備用辨識）或從歷史紀錄手動復原文字時，ElevenLabs（美國）接收從裝置直接傳送的整段錄音（最長 9 分鐘）與詞典詞條並轉錄。該服務預設保留音訊和轉錄。',
           '文字整理：Amazon Web Services（Amazon Bedrock，美國）與阿里雲百煉（美國）接收完成請求所需的辨識文字、詞典詞條、口述時讀取的上下文，以及你選取要改寫的文字。桌面上下文為目前 App 與視窗中可取得的文字，手機上下文為目前輸入框中游標前後的文字和你正在使用的 App 識別碼。供應商的資料處理遵循其服務條款，我們要求它們對這些資料提供與本政策同等的保護。',
           '登入驗證碼郵件：Resend 接收你的電子郵件地址與驗證碼；Resend 暫時無法傳送時，由阿里雲郵件推送（新加坡）接收相同資料並傳送。',

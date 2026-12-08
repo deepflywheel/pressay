@@ -46,6 +46,8 @@ object PressaySpeechFallback {
 
 /** Realtime ticket budget: total timeout, hedged resend delay, and attempt cap. */
 object PressaySpeechTicket {
+  const val CONNECT_TIMEOUT_MS = 10000L
+  const val SONIOX_PRIMARY_CONNECT_TIMEOUT_MS = 2000L
   const val TIMEOUT_MS = 10000L
   const val HEDGE_DELAY_MS = 2500L
   const val MAX_ATTEMPTS = 3L

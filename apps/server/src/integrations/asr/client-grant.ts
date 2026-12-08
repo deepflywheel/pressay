@@ -2,7 +2,6 @@ import { getSpeechFromEnv, SpeechError, type SpeechClientGrant } from '@deepflyw
 import { SPEECH_FLOW_PROVIDER_SESSION_MAX_MS } from '@pressay/contracts';
 
 import { getServerEnv } from '../../config/env.js';
-import { findSupportedSpeechProvider } from '../../modules/speech/provider-directory.js';
 import {
   mintBudgetedGrant,
   sharedGrantConfig,
@@ -18,7 +17,7 @@ type DirectProvider = 'soniox' | 'bailian';
 
 /**
  * Reissue the direct grant in the resolved candidate order. Candidate resolution (account preference ∩ Admin whitelist ∩
- * Client declaration ∩ runtime ∩ data domain is uniquely defined in modules/speech/resolve.ts;
+ * Client declaration ∩ runtime is uniquely defined in modules/speech/resolve.ts;
  * This function is responsible for attempting each case one by one and throwing an error if all attempts fail.
  */
 export async function issuePressaySpeechGrant(input: {
@@ -82,9 +81,7 @@ export async function issuePressaySpeechGrant(input: {
 /** One of the prerequisites for Admin enablement: whether the Realm credentials of this provider are properly configured for the current deployment. */
 export function hasSpeechProviderCredential(provider: string): boolean {
   const env = getServerEnv();
-  if (provider === 'soniox') return Boolean(env.DF_SPEECH_SONIOX_API_KEY);
-  if (provider === 'bailian') return Boolean(env.DF_SPEECH_BAILIAN_API_KEY);
-  return false;
+  return env.asrSlots.some((slot) => slot.provider === provider);
 }
 
 function runtimeFor(provider: DirectProvider) {
@@ -92,23 +89,20 @@ function runtimeFor(provider: DirectProvider) {
   // The Hundred Refinement Short-term key inherits all permissions from the parent key and cannot be narrowed down during issuance. The permission domain of the parent key is the one that is issued.
   // The permission domain of the client's credentials. Therefore, only the dedicated ASR Key is recognized here: if it is absent, the provider cannot issue the certificate.
   // Do not revert to the DF_LLM_API_KEY that allows text reasoning.
-  const apiKey =
-    provider === 'soniox' ? env.DF_SPEECH_SONIOX_API_KEY : env.DF_SPEECH_BAILIAN_API_KEY;
-  if (!apiKey) return null;
+  const slot = env.asrSlots.find((entry) => entry.provider === provider);
+  if (!slot) return null;
   return getSpeechFromEnv({
     env: {
       NODE_ENV: env.NODE_ENV,
       DF_SPEECH_PROVIDER: provider,
       DF_SPEECH_TRANSPORT: 'direct-grant',
-      // The unique model fact is located in modules/speech/provider-directory.ts, and it is displayed by Admin in the same origin.
-      DF_SPEECH_MODEL: findSupportedSpeechProvider(provider)?.model ?? '',
+      DF_SPEECH_MODEL: slot.model,
       DF_SPEECH_REGION: provider === 'bailian' ? 'cn' : 'us',
       DF_SPEECH_MAX_SESSION_SECONDS: String(PROVIDER_SESSION_SECONDS),
       DF_SPEECH_GRANT_TTL_SECONDS: String(
         provider === 'bailian' ? BAILIAN_GRANT_TTL_SECONDS : GRANT_TTL_SECONDS,
       ),
-      // The single adapter credential slot of Speech Package maintains vendor neutrality; the external configuration of Pressay has been separated by vendor.
-      DF_SPEECH_PROVIDER_API_KEY: apiKey,
+      DF_SPEECH_PROVIDER_API_KEY: slot.apiKey,
       DF_SPEECH_TIMEOUT_MS: String(env.DF_SPEECH_TIMEOUT_MS),
     },
   });

@@ -1000,7 +1000,15 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     if (offlineQaFixture.current) throw new Error('offline_qa_network_blocked');
     const { auth, device, ownerId } = stateRef.current;
     if (!auth || !consentGiven(device, ownerId)) throw new Error('voice_consent_required');
-    return apiCreateVoiceRun(auth.session.accessToken, avoidProvider, true);
+    return apiCreateVoiceRun(
+      auth.session.accessToken,
+      avoidProvider,
+      true,
+      undefined,
+      false,
+      false,
+      selectPreferences(stateRef.current).speechProvider,
+    );
   }, []);
 
   const speechProvider = selectPreferences(state).speechProvider;
@@ -1118,6 +1126,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         mode,
         ...(context ? { context, encryptionPublicKey: current.account?.encryptionPublicKey } : {}),
         auth: { session: current.auth.session },
+        preferredProviderId: selectPreferences(current).speechProvider,
         // Pass the saved value; VoiceRun parses the product default when creating an recognition task, without writing back to the account.
         spokenLanguages: selectPreferences(current).spokenLanguages,
         displayLocale: selectDisplayLocale(current),

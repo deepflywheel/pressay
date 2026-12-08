@@ -14,9 +14,7 @@ vi.mock('@deepflywheel/speech', async (importOriginal) => ({
 }));
 const env = {
   NODE_ENV: 'production',
-  DF_SPEECH_SONIOX_API_KEY: 'soniox-long-lived-key' as string | undefined,
-  /** Only the dedicated Key of this ASR model is covered; temporary credentials inherit its permission domain. */
-  DF_SPEECH_BAILIAN_API_KEY: 'bailian-asr-scoped-key' as string | undefined,
+  asrSlots: [] as { provider: string; model: string; apiKey: string }[],
   /** Text reasoning key existing in the same deployment: It must never be the source for issuing ASR grants. */
   DF_LLM_API_KEY: 'llm-inference-key' as string | undefined,
   DF_SPEECH_TIMEOUT_MS: 10_000,
@@ -48,7 +46,10 @@ const bailianGrant = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  env.DF_SPEECH_BAILIAN_API_KEY = 'bailian-asr-scoped-key';
+  env.asrSlots = [
+    { provider: 'soniox', model: sonioxGrant.model, apiKey: 'soniox-long-lived-key' },
+    { provider: 'bailian', model: bailianGrant.model, apiKey: 'bailian-asr-scoped-key' },
+  ];
   env.DF_LLM_API_KEY = 'llm-inference-key';
   mocks.issueSoniox.mockResolvedValue(sonioxGrant);
   mocks.issueBailian.mockResolvedValue(bailianGrant);
@@ -131,7 +132,7 @@ describe('Pressay Provider-Direct grant 签发', () => {
 
     // Missing dedicated Key: This provider is not able to issue keys at all, and will not revert to the existing reasoning Key.
     vi.clearAllMocks();
-    env.DF_SPEECH_BAILIAN_API_KEY = undefined;
+    env.asrSlots = env.asrSlots.filter((slot) => slot.provider !== 'bailian');
 
     await expect(
       issuePressaySpeechGrant({

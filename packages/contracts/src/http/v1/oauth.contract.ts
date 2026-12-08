@@ -9,13 +9,14 @@ import {
 
 /** Current clause version; the privacy policy can be revised separately. Please refer to PRIVACY_VERSION for the current version. */
 export const LEGAL_VERSION = '2026-11-05' as const;
-/** This version discloses the limit on the number of bills stored in the account for a short period. */
-export const PRIVACY_VERSION = '2026-11-25' as const;
+/** This version discloses the processing regions for sequential live speech fallback. */
+export const PRIVACY_VERSION = '2026-12-08' as const;
 export const LEGAL_ACCEPTANCE_SCHEMA = z
   .object({
     termsVersion: z.enum([LEGAL_VERSION, '2026-11-02', '2026-09-17']),
     privacyVersion: z.enum([
       PRIVACY_VERSION,
+      '2026-11-25',
       '2026-11-17',
       '2026-11-16',
       '2026-11-11',
