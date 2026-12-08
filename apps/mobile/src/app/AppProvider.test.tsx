@@ -2296,6 +2296,45 @@ describe('历史日志同一 runId 只追加一次', () => {
     act(() => renderer.unmount());
   });
 
+  it('改成「不保存」时键盘写的历史一并删除，改回「永久」也不会复活', async () => {
+    const stored = {
+      ...emptyStore(authFileJson(FAR_FUTURE)),
+      account: accountFileJson('forever'),
+      historyKeyboard: JSON.stringify(historyEntry('keyboard-run')),
+    };
+    probes.runtime.readStore.mockResolvedValue(stored);
+    probes.api.updatePreferences.mockImplementation((async (_token: string, patch: object) => ({
+      ...DEFAULT_MY_PREFERENCES,
+      ...patch,
+    })) as never);
+    // The native prune deletes the keyboard row as well: later reads no longer return it.
+    probes.runtime.pruneHistory.mockImplementation(async () => {
+      probes.runtime.readStore.mockResolvedValue({ ...stored, historyKeyboard: null });
+    });
+    const renderer = await mount();
+    expect(contextRef.current!.state.history.map((entry) => entry.id)).toEqual(['keyboard-run']);
+
+    await act(async () => {
+      await contextRef
+        .current!.updatePreferences({ historyRetention: 'none' })
+        .catch(() => undefined);
+    });
+    await flush();
+
+    expect(probes.runtime.pruneHistory).toHaveBeenCalledWith(OWNER_ID, 'none');
+    expect(contextRef.current!.state.history).toEqual([]);
+
+    await act(async () => {
+      await contextRef
+        .current!.updatePreferences({ historyRetention: 'forever' })
+        .catch(() => undefined);
+    });
+    await flush();
+
+    expect(contextRef.current!.state.history).toEqual([]);
+    act(() => renderer.unmount());
+  });
+
   it('历史库不可用时仍初始化登录和账户，重读恢复历史且瞬时故障不清除已加载的记录', async () => {
     const snapshot = signedInStore();
     const failing = { ...snapshot, historyReadFailed: true };
