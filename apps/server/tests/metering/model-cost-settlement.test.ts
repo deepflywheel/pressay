@@ -26,6 +26,11 @@ vi.mock('../../src/integrations/llm/refine-provider.js', async (importOriginal) 
   getRefineRuntime: () => runtimes.full,
   getFullRaceRuntime: () => runtimes.race,
   getFullBailianRuntime: () => runtimes.third,
+  // Mirrors the unnumbered composition: primary, optional second full branch, optional Bailian branch.
+  getFullRefineRuntimes: () =>
+    [runtimes.full, runtimes.race, runtimes.third].filter(
+      (runtime): runtime is LlmRuntime => runtime !== null,
+    ),
 }));
 vi.mock('../../src/platform/http/authenticate.js', () => ({
   requireSession: async (request: { authUser?: UserAccount }) => {
@@ -347,8 +352,9 @@ it('两档共用模型时汇总成一行，失败修复的用量仍计入原文�
 it.each(['success', 'empty', 'failure', 'unchanged'] as const)(
   '[cost-record.dictionary-call-settlement] 字典 %s 从真实调用边界落库',
   async (outcome) => {
-    runtimes.bounded = createFakeLlmRuntime({
-      model: 'bounded-cost',
+    // Dictionary learning starts from the first configured model, not the bounded-round override.
+    runtimes.full = createFakeLlmRuntime({
+      model: 'full-cost',
       respond: () => {
         if (outcome === 'failure') throw new Error('upstream');
         return {
@@ -376,7 +382,7 @@ it.each(['success', 'empty', 'failure', 'unchanged'] as const)(
       else if (outcome === 'failure')
         expect(await costs()).toEqual([
           {
-            model: 'bounded-cost',
+            model: 'full-cost',
             input_tokens: 0,
             cache_read_input_tokens: 0,
             cache_write_input_tokens: 0,
@@ -384,7 +390,8 @@ it.each(['success', 'empty', 'failure', 'unchanged'] as const)(
             usd_micros: '0',
           },
         ]);
-      else expect(await costs()).toEqual([boundedRow]);
+      else
+        expect(await costs()).toEqual([{ ...boundedRow, model: 'full-cost', usd_micros: '200' }]);
 
       expect((await getPool().query('SELECT * FROM usage_records')).rows).toHaveLength(0);
     } finally {

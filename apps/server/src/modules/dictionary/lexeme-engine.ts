@@ -1,4 +1,4 @@
-import { LlmError, type LlmUsage } from '@deepflywheel/llm';
+import { LlmError, type LlmRuntime } from '@deepflywheel/llm';
 import {
   CANDIDATE_LIMIT,
   DICTIONARY_AUTO_TERM_MAX_LENGTH,
@@ -11,12 +11,9 @@ import {
 import { logServerEvent } from '../../platform/logger.js';
 
 import { buildLexemePrompt } from '../../prompts/index.js';
-import { boundedRaceBranches, raceRuntimes, type RaceBranch } from '../../integrations/llm/race.js';
 import {
   completeRefinePrompt,
-  getBoundedRuntime,
-  getNumberedRefineRuntimes,
-  getRefineRuntime,
+  getFullRefineRuntimes,
 } from '../../integrations/llm/refine-provider.js';
 
 /**
@@ -45,16 +42,19 @@ export class LexemeUnavailableError extends Error {
 
 export type LexemeObservation = Omit<DictionaryCandidatesRequestBody, 'requestId'>;
 
-/** The model often wraps the JSON in a frame or includes explanations before and after; only the first array literal is taken. */
-function parseTerms(raw: string): unknown[] {
+/**
+ * The model often wraps the JSON in a frame or includes explanations before and after; only the outermost array literal is taken.
+ * Returns null when no array can be read, which counts as a failed answer rather than "no words".
+ */
+function parseTerms(raw: string): unknown[] | null {
   const start = raw.indexOf('[');
   const end = raw.lastIndexOf(']');
-  if (start === -1 || end <= start) return [];
+  if (start === -1 || end <= start) return null;
   try {
     const parsed: unknown = JSON.parse(raw.slice(start, end + 1));
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -107,6 +107,29 @@ export function enforceLexemeInvariants(
     .map(({ word, heardAs }) => ({ word, heardAs }));
 }
 
+/**
+ * Whole-judgment budget shared by every configured model. Mobile clients give up on the request after 30 s,
+ * so the fallback chain must settle before that.
+ */
+export const LEXEME_TOTAL_BUDGET_MS = 25_000;
+
+/**
+ * One model's answer is usable when it parses to an array and, if it proposed anything, at least one candidate
+ * survives the invariants. A well-formed empty array is a valid "nothing to learn" verdict, not a failure.
+ * Unparseable output, or proposals that all fail the invariants, mean this model's judgment cannot be trusted.
+ */
+function settleAnswer(
+  raw: string,
+  insertedText: string,
+  fieldAfter: string,
+): { readonly proposed: number; readonly terms: DictionaryCandidate[] } | null {
+  const parsed = parseTerms(raw);
+  if (!parsed) return null;
+  const terms = enforceLexemeInvariants(parsed, insertedText, fieldAfter);
+  if (parsed.length > 0 && terms.length === 0) return null;
+  return { proposed: parsed.length, terms };
+}
+
 export async function extractLexemes(
   input: LexemeObservation & {
     readonly signal?: AbortSignal;
@@ -121,15 +144,13 @@ export async function extractLexemes(
       model: string,
     ) => void;
   },
-  configured?: readonly RaceBranch[],
+  configured?: readonly LlmRuntime[],
+  options: { readonly budgetMs?: number } = {},
 ): Promise<DictionaryCandidate[]> {
   // At the end, the entire box remains as written, indicating "no changes": no model adjustment.
   if (input.after.fullFieldContent.includes(input.insertedText)) return [];
-  const numbered = configured ? null : getNumberedRefineRuntimes();
-  const primary = configured ? null : (numbered?.[0] ?? getBoundedRuntime() ?? getRefineRuntime());
-  const branches =
-    configured ?? (primary ? boundedRaceBranches(primary, numbered ? null : undefined) : []);
-  if (branches.length === 0)
+  const runtimes = configured ?? getFullRefineRuntimes();
+  if (runtimes.length === 0)
     throw new LexemeUnavailableError('当前 Realm 未配置文本模型（DF_LLM_*）');
 
   const messages = buildLexemePrompt({
@@ -138,61 +159,77 @@ export async function extractLexemes(
     fieldAfter: input.after.fullFieldContent,
     applicationName: input.application?.name || null,
   });
-  const usages: (LlmUsage | undefined)[] = branches.map(() => undefined);
-  const model = (index: number): string => branches[index]!.runtime.identity.model;
-  let raw: string;
-  try {
-    const settled = await raceRuntimes(
-      branches,
-      (runtime, signal, index) =>
-        completeRefinePrompt(
-          {
-            messages,
-            // Decision question, not a writing question: The temperature is set to 0, and the same changes are made within the same boundaries.
-            temperature: 0,
-            maxTokens: 512,
-            signal,
-            onUsage: (usage) => {
-              usages[index] = usage;
-            },
-          },
-          runtime,
-        ),
-      { signal: input.signal },
-    );
-    raw = settled.value;
-    // Only the actual calls made are reported: for self-failed calls, a no-usage record is still generated.
-    // The cancelled route had no provider reports, based on the estimated usage of the winning party.
-    const report = (index: number, usage: LlmUsage | undefined): void => {
-      if (usage) input.onUsage?.(usage, model(index));
-    };
-    const winnerUsage = usages[settled.winner];
-    report(settled.winner, winnerUsage);
-    for (const index of settled.failed) report(index, usages[index]);
-    for (const index of settled.cancelled) report(index, winnerUsage);
-  } catch (error) {
-    for (let index = 0; index < branches.length; index += 1) {
-      const usage = usages[index];
-      if (usage) input.onUsage?.(usage, model(index));
+  const deadline = Date.now() + (options.budgetMs ?? LEXEME_TOTAL_BUDGET_MS);
+  const errors: unknown[] = [];
+  let rejectedAnswers = 0;
+
+  // Models are tried one at a time in configured priority order; the next one starts only after the
+  // previous one failed, so a healthy primary costs a single call.
+  for (let index = 0; index < runtimes.length; index += 1) {
+    input.signal?.throwIfAborted();
+    const runtime = runtimes[index]!;
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) break;
+    // An even share of what is left keeps a hanging model from starving the ones after it.
+    const attemptTimeout = AbortSignal.timeout(Math.ceil(remainingMs / (runtimes.length - index)));
+    let raw: string;
+    try {
+      raw = await completeRefinePrompt(
+        {
+          messages,
+          // Decision question, not a writing question: The temperature is set to 0, and the same changes are made within the same boundaries.
+          temperature: 0,
+          maxTokens: 512,
+          signal: AbortSignal.any([attemptTimeout, ...(input.signal ? [input.signal] : [])]),
+          // Every call actually made is settled, including ones that failed or timed out.
+          onUsage: (usage, model) => input.onUsage?.(usage, model),
+        },
+        runtime,
+      );
+    } catch (error) {
+      input.signal?.throwIfAborted();
+      errors.push(
+        attemptTimeout.aborted ? new LlmError('timeout', '词典判定单路超时', true) : error,
+      );
+      continue;
     }
-    // The mapping from upstream model failures to product errors is only performed once here;
-    // The routing only recognizes LexemeUnavailableError. LlmError.message is a security digest and can be passed directly.
-    if (error instanceof LlmError) throw new LexemeUnavailableError(String(error));
-    throw error;
+
+    const answer = settleAnswer(raw, input.insertedText, input.after.fullFieldContent);
+    if (!answer) {
+      rejectedAnswers += 1;
+      continue;
+    }
+    logServerEvent('info', {
+      eventName: 'lexeme.extracted',
+      // Only count the quantity, never the words, text, or applications. Key names must end with a numerical suffix allowed by devlog (count/chars/…).
+      // Otherwise, it will be silently discarded by the property filter—the diagnostic itself disappears, which is worse than not adding anything at all.
+      attrs: {
+        'lexeme.returned_count': answer.proposed,
+        'lexeme.kept_count': answer.terms.length,
+        'lexeme.attempt_count': index + 1,
+        'lexeme.inserted_chars': input.insertedText.length,
+        'lexeme.after_chars': input.after.fullFieldContent.length,
+      },
+    });
+    return answer.terms;
   }
 
-  const parsed = parseTerms(raw);
-  const terms = enforceLexemeInvariants(parsed, input.insertedText, input.after.fullFieldContent);
-  logServerEvent('info', {
-    eventName: 'lexeme.extracted',
-    // Only count the quantity, never the words, text, or applications. Key names must end with a numerical suffix allowed by devlog (count/chars/…).
-    // Otherwise, it will be silently discarded by the property filter—the diagnostic itself disappears, which is worse than not adding anything at all.
-    attrs: {
-      'lexeme.returned_count': parsed.length,
-      'lexeme.kept_count': terms.length,
-      'lexeme.inserted_chars': input.insertedText.length,
-      'lexeme.after_chars': input.after.fullFieldContent.length,
-    },
-  });
-  return terms;
+  // Exhausted without a usable answer. If any model did answer, the outcome is the same as a
+  // single model answering badly before fallback existed: nothing learned this time.
+  if (rejectedAnswers > 0) {
+    logServerEvent('info', {
+      eventName: 'lexeme.rejected',
+      attrs: {
+        'lexeme.rejected_count': rejectedAnswers,
+        'lexeme.failed_count': errors.length,
+      },
+    });
+    return [];
+  }
+  // Only upstream failures: report the highest-priority one. Anything that is not an LlmError is a bug, not an outage.
+  const unexpected = errors.find((error) => !(error instanceof LlmError));
+  if (unexpected) throw unexpected;
+  throw new LexemeUnavailableError(
+    String(errors[0] ?? new LlmError('timeout', '词典判定总时限耗尽', true)),
+  );
 }
