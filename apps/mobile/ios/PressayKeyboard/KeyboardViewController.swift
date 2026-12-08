@@ -150,6 +150,11 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * The run ends, can be canceled, switch accounts, or enter a secure input context to terminate it. Read back the comparison before writing back.
    */
   private var frozenSelection: String?
+  /**
+   * The rewrite range `frozenSelection` was frozen from (held "Help me write" key, released on a block at `T_confirm`);
+   * nil when the material is the selection read at `T_press`. Write-back recomputes this range around the cursor.
+   */
+  private var frozenScope: PressayRewriteScope?
   private var commandOrigin: (app: String, document: UUID)?
   /// This command 'run' is received by the rebuilt keyboard: the initiated identity has been lost with the old instance, and the write-back only checks the election area.
   private var commandRunRestored = false
@@ -283,6 +288,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // The freeze selection and actions for the old account are voided: no host writing, no history recording.
     voiceMode = .dictation
     frozenSelection = nil
+    frozenScope = nil
     liveText = ""
     partialText = ""
     lastLivePayload = ""
@@ -631,12 +637,13 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       showMic = true
     case .hinting:
       // Hint is neither a failure nor a run: the entrance surface itself carries it, and the color remains in a standby state.
-      // The "Help me write" button does not require long pressing; the capsule only appears when the account is not frequently used, so it is recommended to add one first.
+      // Only the capsule hints: held without preferred translation targets, it suggests adding one first.
       state = "hinting"
-      text = voiceMode == .command ? localized("hold_hint") : localized("hold_translate_setup")
+      text = localized("hold_translate_setup")
       showMic = true
     case .choosing:
-      // The selection surface is not run: Do not display the abort ×, do not play the waveform, the language block is drawn by RN according to the model.
+      // The selection surface is not run: Do not display the abort ×, do not play the waveform, the blocks are drawn by RN according to the model
+      // (translation targets for the capsule, rewrite ranges for the "Help me write" key).
       state = "choosing"
       showMic = true
     case .connecting:
@@ -663,7 +670,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           text = localized("capsule_translation_listening", values: translationValues)
           translationLanguage = language
         case .command:
-          text = localized("capsule_command_mode_listening")
+          // With material the edit layout titles the prompt itself ("Speak to edit"): this line only says how to stop.
+          text = (frozenSelection ?? "").isEmpty ? localized("capsule_command_mode_listening") : localized("capsule_locked")
         }
       }
       waving = true
@@ -685,6 +693,12 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       "runActive": recordingActive && voicePanelState != .choosing,
     ]
     if let translationLanguage { presentation["translationLanguage"] = translationLanguage }
+    if voicePanelState == .choosing, voiceMode == .command { presentation["picker"] = "rewrite" }
+    // Edit layout: the command run previews the material it rewrites while it connects and listens.
+    if state == "listening" || state == "connecting", voiceMode == .command,
+       let material = frozenSelection, !material.isEmpty {
+      presentation["editPreview"] = PressayRewriteRangePolicy.preview(material)
+    }
     return presentation
   }
 
@@ -964,6 +978,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       // Only when `T_confirm` is specified: The capsule remains constant during speech when pressed.
       voiceMode = .dictation
       frozenSelection = nil
+      frozenScope = nil
     case .command(let selection):
       voiceMode = .command
       frozenSelection = selection
@@ -979,15 +994,16 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       commandOrigin = nil
       voiceMode = .dictation
       frozenSelection = nil
+      frozenScope = nil
       return
     }
-    // Hold down the cross to avoid entering any working state, pre-record maintained: The "Help Me Write" key only prompts semantic tapping;
+    // Hold down the cross to avoid entering any working state, pre-record maintained: The "Help Me Write" key enters the rewrite range selection;
     // Capsule enters the translation target selection; if the account does not have a commonly used translation target, a prompt is displayed to add it first.
     let work = DispatchWorkItem { [weak self] in
       guard let self else { return }
       self.holdHintWorkItem = nil
       guard self.activeRequestId != nil, self.voiceConfirmedAtTicks == 0 else { return }
-      if self.voiceMode == .dictation, !self.translationLanguages().isEmpty {
+      if self.voiceMode == .command || !self.translationLanguages().isEmpty {
         self.transitionVoicePanel(to: .choosing)
       } else {
         self.transitionVoicePanel(to: .hinting)
@@ -1087,6 +1103,45 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     releaseVoiceCandidate(entry: .commandKey, timestampMs: timestampMs, cancelled: cancelled)
   }
 
+  /**
+   * Rewrite range selection released on a range: that range of the document replaces the selection read at `T_press`
+   * as the frozen material, and the candidate is confirmed as the command run (`T_confirm` = release); the commit
+   * hands the range to the host app. A blank range has nothing to rewrite: say so and discard the candidate.
+   */
+  func surfaceCommandRange(_ timestampMs: Double, scope: String) {
+    traceKeyPath("command range t=\(timestampMs) scope=\(scope) \(keyPathState())")
+    guard voicePanelState == .choosing, voiceMode == .command, activeRequestId != nil, voiceConfirmedAtTicks == 0 else { return }
+    guard rebindOwnerIfNeeded() else { return }
+    guard let rewriteScope = PressayRewriteScope(rawValue: scope), let range = readRewriteRange(rewriteScope) else {
+      discardVoiceCandidate()
+      showFailureNotice(localized("rewrite_range_empty"), opensApp: false, upgrade: false)
+      return
+    }
+    frozenSelection = range.text
+    frozenScope = rewriteScope
+    commitRecording(atTicks: Self.machTicks(fromUptimeMs: timestampMs))
+    guard voiceConfirmedAtTicks != 0 else {
+      discardVoiceCandidate()
+      return
+    }
+    voiceLockActive = true
+    haptic()
+    publishModel()
+  }
+
+  /**
+   * One rewrite range of the current document around the cursor ([PressayRewriteRangePolicy]); nil when blank or in a
+   * secure field. iOS exposes only the context the host shares through the text document proxy.
+   */
+  private func readRewriteRange(_ scope: PressayRewriteScope) -> PressayRewriteRange? {
+    guard !secureInput else { return nil }
+    return PressayRewriteRangePolicy.range(
+      scope: scope,
+      before: textDocumentProxy.documentContextBeforeInput ?? "",
+      selected: textDocumentProxy.selectedText ?? "",
+      after: textDocumentProxy.documentContextAfterInput ?? "")
+  }
+
   func surfaceAbortRun() {
     abortActiveRun()
   }
@@ -1175,6 +1230,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     runMetadata[requestId] = nil
     frozenSelection = nil
+    frozenScope = nil
     voiceMode = .dictation
     liveText = ""
     partialText = ""
@@ -1266,6 +1322,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     haptic()
     guard activeRequestId == nil, !secureInput, PressayStore.authSnapshot() == auth else {
       frozenSelection = nil
+      frozenScope = nil
       commandOrigin = nil
       transitionVoicePanel(to: .idle)
       return
@@ -1594,19 +1651,20 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     commandRunRestored = true
     // The pattern is frozen with run in request.json, and the translation target is frozen in commit.json: The rebuilt keyboard returns the same pattern.
     // The frozen selection and translation target are fixed; the results of the command mode will never be spoken and written into the host. The selection for the command can be missing (no selection when pressed).
-    switch PressayCommandModePolicy.restoredMode(
-      request: request,
-      commit: PressayRunStore.read(.commit, requestId: requestId)
-    ) {
+    let commitMark = PressayRunStore.read(.commit, requestId: requestId)
+    switch PressayCommandModePolicy.restoredMode(request: request, commit: commitMark) {
     case .dictation:
       voiceMode = .dictation
       frozenSelection = nil
+      frozenScope = nil
     case .translation(let language):
       voiceMode = .translation(language)
       frozenSelection = nil
+      frozenScope = nil
     case .command(let selection):
       voiceMode = .command
       frozenSelection = selection
+      frozenScope = PressayCommandModePolicy.restoredRewriteScope(request: request, commit: commitMark)
     }
     stopRequested = stopping
     hostWakeAttempted = false
@@ -1678,7 +1736,11 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     case "commit":
       var outputLanguage: String?
       if case .translation(let language) = voiceMode { outputLanguage = language }
-      PressayRunStore.mark(.commit, requestId: requestId, atTicks: voiceConfirmedAtTicks, outputLanguage: outputLanguage)
+      // A command confirmed on a rewrite range: the range frozen at `T_confirm` is the material the host app sends.
+      var rewrite: (selection: String, scope: PressayRewriteScope)?
+      if voiceMode == .command, let scope = frozenScope, let selection = frozenSelection { rewrite = (selection, scope) }
+      PressayRunStore.mark(.commit, requestId: requestId, atTicks: voiceConfirmedAtTicks, outputLanguage: outputLanguage,
+                           rewrite: rewrite)
     case "stop":
       PressayRunStore.mark(.stop, requestId: requestId, atTicks: voiceStoppedAtTicks)
     default:
@@ -1793,6 +1855,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
             runId: requestId,
             text: text,
             selection: self.frozenSelection,
+            scope: self.frozenScope,
             delivery: PressayCommandModePolicy.delivery(
               metadata: metadata?["delivery"] as? String,
               frozenSelection: self.frozenSelection
@@ -2025,6 +2088,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     commandRunRestored = false
     voiceMode = .dictation
     frozenSelection = nil
+    frozenScope = nil
     if !secureInput {
       if case .idle = feedback { markVoiceKeyHintSeen() }
       if case .success = feedback { markVoiceKeyHintSeen() }
@@ -2188,6 +2252,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     runId: String,
     text: String,
     selection: String?,
+    scope: PressayRewriteScope? = nil,
     delivery: PressayCommandModePolicy.Delivery?
   ) {
     endDictionaryObservation()
@@ -2210,7 +2275,29 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       currentDocument: currentDocumentIdentifier,
       rebuilt: commandRunRestored
     )
-    traceKeyPath("command write-back sameOrigin=\(sameOrigin) recorded=\(commandOrigin != nil) rebuilt=\(commandRunRestored) visible=\(keyboardVisible)")
+    traceKeyPath("command write-back sameOrigin=\(sameOrigin) recorded=\(commandOrigin != nil) rebuilt=\(commandRunRestored) visible=\(keyboardVisible) scope=\(scope?.rawValue ?? "-")")
+    if let scope {
+      // A rewrite range: the same scope recomputed around the cursor must be identical to the frozen material, with
+      // nothing selected now (a keyboard cannot select a range on iOS, so it moves the cursor and deletes instead).
+      let present = keyboardVisible && !secureInput && sameOrigin
+      guard delivery == .replace, present, let current = readRewriteRange(scope), current.selected.isEmpty,
+            PressayRewriteRangePolicy.matches(frozen: selection, current: current) else {
+        landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
+        return
+      }
+      replaceRewriteRange(current, with: text) { [weak self] replaced in
+        guard let self else { return }
+        guard replaced else {
+          self.landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
+          return
+        }
+        self.reportRunTerminal(name: "run_editable_inserted")
+        self.appendHistoryLine(runId: runId, status: "inserted", text: text, mode: .command(selection: selection))
+        self.resetVoiceControls(feedback: .success, resetAfter: 1.2)
+        if self.keyboardVisible { self.haptic() }
+      }
+      return
+    }
     switch PressayCommandModePolicy.writeBack(
       delivery: delivery,
       frozenSelection: selection,
@@ -2228,6 +2315,48 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
     }
   }
+
+  /**
+   * Replace a rewrite range with nothing selected (same approach as Typeless): move the cursor to the range end, wait
+   * until the proxy shows the whole range right before the cursor, then delete it and insert the result. The proxy
+   * updates asynchronously after `adjustTextPosition`; if it never confirms the position, nothing is deleted (only
+   * the cursor may have moved) and the caller lands the result in history.
+   */
+  private func replaceRewriteRange(_ range: PressayRewriteRange, with text: String, completion: @escaping (Bool) -> Void) {
+    let whole = range.head + range.tail
+    let replace = { [weak self] in
+      guard let self else { return }
+      for _ in 0..<whole.count { self.textDocumentProxy.deleteBackward() }
+      self.textDocumentProxy.insertText(text)
+      completion(true)
+    }
+    guard !range.tail.isEmpty else {
+      replace()
+      return
+    }
+    textDocumentProxy.adjustTextPosition(byCharacterOffset: range.tail.count)
+    func check(_ attempt: Int) {
+      DispatchQueue.main.asyncAfter(deadline: .now() + Self.rewriteCursorPollSeconds) { [weak self] in
+        guard let self, self.keyboardVisible, !self.secureInput else {
+          completion(false)
+          return
+        }
+        let atEnd = (self.textDocumentProxy.documentContextBeforeInput ?? "").hasSuffix(whole)
+        if atEnd, (self.textDocumentProxy.selectedText ?? "").isEmpty {
+          replace()
+        } else if attempt + 1 < Self.rewriteCursorPollAttempts {
+          check(attempt + 1)
+        } else {
+          self.traceKeyPath("rewrite range: cursor not confirmed at range end")
+          completion(false)
+        }
+      }
+    }
+    check(0)
+  }
+
+  private static let rewriteCursorPollSeconds: TimeInterval = 0.05
+  private static let rewriteCursorPollAttempts = 20
 
   /**
    * Not included in the host’s results (results of commands cannot be restored; `raw_recovery` translated as: “Disappeared from history and sent a receipt. Events were reported based on the actual occurrence location.”)
@@ -2294,6 +2423,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     holdHintWorkItem = nil
     // Freeze the selection area invalidates with the run: Secure input context does not write to the host.
     frozenSelection = nil
+    frozenScope = nil
     voiceMode = .dictation
     liveText = ""
     partialText = ""

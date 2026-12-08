@@ -3,6 +3,7 @@
  * pressed (empty when none) + the spoken instruction → POST /api/v1/commands → the new text and its delivery
  * intent, in one round trip. The request carries no target-app context.
  */
+import hilog from '@ohos.hilog';
 import http from '@ohos.net.http';
 import util from '@ohos.util';
 import { rcp } from '@kit.RemoteCommunicationKit';
@@ -83,26 +84,41 @@ export async function rewriteSelection(
       connectTimeout: 10_000,
       readTimeout: 45_000,
     });
-  } catch {
+  } catch (error) {
+    hilog.warn(0x5052, 'PressayIme', 'command request failed: %{public}s', String(error));
     throw new RewriteError('操作失败，已保留原文');
   } finally {
     request.destroy();
   }
   if (response.responseCode === 401) throw new RewriteError('登录已过期，请打开 Pressay 重新登录');
   if (response.responseCode < 200 || response.responseCode >= 300) {
+    hilog.warn(
+      0x5052,
+      'PressayIme',
+      'command rejected: %{public}d %{public}s',
+      response.responseCode,
+      errorCode(String(response.result)),
+    );
     throw new RewriteError(failureMessage(String(response.result)));
   }
   let payload: Record<string, unknown>;
   try {
     payload = JSON.parse(String(response.result)) as Record<string, unknown>;
   } catch {
+    hilog.warn(0x5052, 'PressayIme', 'command reply: not JSON');
     throw new RewriteError('操作失败，已保留原文');
   }
   // A blank result never clears the selection or inserts nothing.
   const text = typeof payload.text === 'string' ? payload.text : '';
-  if (!text.trim()) throw new RewriteError('操作失败，已保留原文');
+  if (!text.trim()) {
+    hilog.warn(0x5052, 'PressayIme', 'command reply: blank text');
+    throw new RewriteError('操作失败，已保留原文');
+  }
   const delivery = commandDelivery(payload.delivery, selection);
-  if (!delivery) throw new RewriteError('服务暂时不可用，请稍后重试');
+  if (!delivery) {
+    hilog.warn(0x5052, 'PressayIme', 'command reply: delivery %{public}s', String(payload.delivery));
+    throw new RewriteError('服务暂时不可用，请稍后重试');
+  }
   const wordCount =
     typeof payload.wordCount === 'number' &&
     Number.isInteger(payload.wordCount) &&
@@ -212,11 +228,23 @@ export function rememberTranslationLanguage(
     );
 }
 
+/** The error `code` of a rejected reply, for the log only (never the message: it may echo user text). */
+function errorCode(body: string): string {
+  try {
+    const payload = JSON.parse(body) as { code?: unknown };
+    return typeof payload.code === 'string' ? payload.code : 'no_code';
+  } catch {
+    return 'not_json';
+  }
+}
+
 function failureMessage(body: string): string {
   try {
     const payload = JSON.parse(body) as { code?: string };
     if (payload.code === 'quota_exhausted') return '本期额度已用完，请打开 Pressay 查看';
     if (payload.code === 'client_unsupported') return '当前版本已不受支持，请更新 Pressay';
+    // Android `error_fix_input`: the model could not apply what was said; saying it differently can work.
+    if (payload.code === 'command_instruction_unclear') return '这条指令没能执行，请换个说法';
   } catch {
     /* non-JSON response */
   }

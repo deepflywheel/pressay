@@ -1,6 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import {
+  Animated,
+  Easing,
+  ScrollView,
+  StyleSheet,
+  View,
+  type GestureResponderEvent,
+} from 'react-native';
+import {
+  EDIT_HINT_FONT,
+  EDIT_HINT_LINE,
+  EDIT_INSET,
+  EDIT_PREVIEW_FONT,
+  EDIT_PREVIEW_LINE,
+  EDIT_PREVIEW_PADDING_H,
+  EDIT_PREVIEW_PADDING_V,
+  EDIT_TEXT_LEFT,
+  EDIT_TITLE_FONT,
+  EDIT_TITLE_LINE,
   KEY_RADIUS,
   PUNCTUATION_ITEM,
   VOICE_AT_FONT,
@@ -33,7 +50,9 @@ import {
   VOICE_STATUS_FONT,
   VOICE_STATUS_HEIGHT,
   VOICE_WRITE_ICON,
+  editLayout,
   voiceLayout,
+  type EditLayout,
 } from './geometry';
 import { SwipeTracker } from './gestures';
 import { Icon } from './Icon';
@@ -108,9 +127,13 @@ export interface VoiceFaceProps {
   /** Both finger movements and lifts on the capsule are associated with keyboard coordinates: The translation target is determined based on this criterion. */
   onPressMove(x: number, y: number): void;
   onPressOut(timestampMs: number, cancelled: boolean, x: number, y: number): void;
-  /** Tapping the writing key uses the capsule's tap semantics. Native code makes the same decision. */
+  /**
+   * Tapping the writing key uses the capsule's tap semantics. Native code makes the same decision. Holding it opens
+   * the rewrite range picker: finger movement and lift carry keyboard coordinates, like the capsule's.
+   */
   onCommandPressIn(timestampMs: number): void;
-  onCommandPressOut(timestampMs: number, cancelled: boolean): void;
+  onCommandPressMove(x: number, y: number): void;
+  onCommandPressOut(timestampMs: number, cancelled: boolean, x: number, y: number): void;
   /** Button path diagnosis (only available in native DEBUG build): The mounting of the recording entry and the touch callback are used to determine whether the release was sent to the native system. */
   trace?(message: string): void;
   onReturn(): void;
@@ -142,6 +165,12 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
 
   const refiningMotion = useRefiningMotion(voice.state);
   const veil = useCoachVeil(props.coach);
+  // Edit layout: a command run with material previews it and moves the recording circle to the bottom-left corner.
+  // Refining goes back to the centered capsule (same as Typeless).
+  const editing =
+    voice.editPreview !== undefined &&
+    (voice.state === 'listening' || voice.state === 'connecting');
+  const edit = editLayout(height);
 
   const capsuleTouches = useRef(new Set<number>());
   const swipes = useRef(new Map<number, SwipeTracker>());
@@ -172,7 +201,10 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
       key="capsule"
       {...props}
       motion={refiningMotion}
-      centerY={layout.centerY}
+      centerY={editing ? edit.circleCenterY : layout.centerY}
+      placement={
+        editing ? { dx: edit.circleCenterX - width / 2, scale: edit.circleScale } : undefined
+      }
       // Bubble first to capsule, then to face: Capsules are registered first, and the horizontal sliding judgment of the face is used to exclude them.
       claim={(event) => each(event, (id) => capsuleTouches.current.add(id))}
     />
@@ -191,8 +223,9 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
         if (commandCoach) setHeldLifted(true);
         props.onCommandPressIn(timestamp);
       }}
-      onPressOut={(timestamp, cancelled) => {
-        props.onCommandPressOut(timestamp, cancelled);
+      onPressMove={(x, y) => props.onCommandPressMove(x, y)}
+      onPressOut={(timestamp, cancelled, x, y) => {
+        props.onCommandPressOut(timestamp, cancelled, x, y);
         setHeldLifted(false);
       }}
       trace={props.trace}
@@ -244,7 +277,10 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
       </Animated.View>
       <Animated.View
         pointerEvents="none"
-        style={[styles.prompt, { top: layout.promptTop, width, opacity: promptOpacity }]}
+        style={[
+          styles.prompt,
+          { top: layout.promptTop, width, opacity: editing ? 0 : promptOpacity },
+        ]}
       >
         {/* Translation hint: Include the language name. If there isn’t enough space on the narrow screen, truncate the words without breaking the text. The ending symbol must be clearly visible. */}
         <KText
@@ -294,6 +330,16 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
         <AtKey {...props} left={layout.roundLeft} top={layout.bottomRowTop} />
         {lifted ? null : writeKey}
       </Animated.View>
+      {editing ? (
+        <EditPanel
+          preview={voice.editPreview ?? ''}
+          hint={voice.text}
+          layout={edit}
+          width={width}
+          palette={palette}
+          strings={props.strings}
+        />
+      ) : null}
       {/* During instructional commands, the 'Help Me Write' button floats above the mask, with the capsule pressed beneath it. The capsule can be repositioned within the same parent node without re-hanging, and the touch flow continues uninterrupted. */}
       {lifted ? capsule : null}
       {veil.kind ? (
@@ -485,10 +531,13 @@ function Capsule({
   onPressMove,
   onPressOut,
   claim,
+  placement,
 }: VoiceFaceProps & {
   motion: RefiningMotion;
   centerY: number;
   claim(event: GestureResponderEvent): void;
+  /** Edit layout: shift the circle horizontally and shrink it (glow included) around its own center. */
+  placement?: { readonly dx: number; readonly scale: number };
 }): React.JSX.Element {
   const recording = voice.waving;
   const refining = voice.state === 'refining';
@@ -534,7 +583,13 @@ function Capsule({
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.buttonBox, { top: centerY - VOICE_BUTTON_BOX / 2, width }]}
+      style={[
+        styles.buttonBox,
+        { top: centerY - VOICE_BUTTON_BOX / 2, width },
+        placement
+          ? { transform: [{ translateX: placement.dx }, { scale: placement.scale }] }
+          : null,
+      ]}
     >
       {recording && grown ? (
         <Animated.View
@@ -800,7 +855,8 @@ function RoundKey({
 
 /**
  * “Help me write” key: The only entry point for the command mode. Pressing and releasing the key will be handled as normal by the native system.
- * Click, long press, prompt, and candidate confirmation are all judged together in the same capsule, without separate judgment here.
+ * Click, long press, range picker, and candidate confirmation are all judged natively, the same way as the capsule; not here.
+ * Movement and lift carry keyboard coordinates so the root can hit the rewrite range picker.
  */
 function WriteKey({
   label,
@@ -810,6 +866,7 @@ function WriteKey({
   fade,
   runActive,
   onPressIn,
+  onPressMove,
   onPressOut,
   trace,
   claim,
@@ -821,7 +878,8 @@ function WriteKey({
   fade?: Animated.Value;
   runActive: boolean;
   onPressIn(timestampMs: number): void;
-  onPressOut(timestampMs: number, cancelled: boolean): void;
+  onPressMove(x: number, y: number): void;
+  onPressOut(timestampMs: number, cancelled: boolean, x: number, y: number): void;
   trace?(message: string): void;
   claim(event: GestureResponderEvent): void;
 }): React.JSX.Element {
@@ -832,6 +890,11 @@ function WriteKey({
     traceRef.current?.('write mount');
     return () => traceRef.current?.('write unmount');
   }, []);
+  // Page coordinates are keyboard coordinates (the keyboard root covers the whole surface), as for the capsule.
+  const point = (event: GestureResponderEvent): [number, number] => {
+    const touch = event.nativeEvent.changedTouches[0] ?? event.nativeEvent;
+    return [touch.pageX, touch.pageY];
+  };
   // Outer Constant: Only consider position, fade-out, and clickability. Changing these properties will not cause the inner touch view to rehang.
   return (
     <Animated.View
@@ -847,15 +910,16 @@ function WriteKey({
           trace?.(`write touch start t=${event.nativeEvent.timestamp}`);
           onPressIn(event.nativeEvent.timestamp);
         }}
+        onTouchMove={(event) => onPressMove(...point(event))}
         onTouchEnd={(event) => {
           setPressed(false);
           trace?.(`write touch end t=${event.nativeEvent.timestamp}`);
-          onPressOut(event.nativeEvent.timestamp, false);
+          onPressOut(event.nativeEvent.timestamp, false, ...point(event));
         }}
         onTouchCancel={(event) => {
           setPressed(false);
           trace?.(`write touch cancel t=${event.nativeEvent.timestamp}`);
-          onPressOut(event.nativeEvent.timestamp, true);
+          onPressOut(event.nativeEvent.timestamp, true, ...point(event));
         }}
         style={[
           styles.round,
@@ -870,6 +934,79 @@ function WriteKey({
         <Icon name="write" color={palette.foreground} size={VOICE_WRITE_ICON} />
       </View>
     </Animated.View>
+  );
+}
+
+/**
+ * Edit layout body (same as Typeless "Speak to edit"): the material between two hairlines, marked like a text
+ * selection and cut to the lines that fit, then the title and the stop hint to the right of the small circle.
+ * It only shows; the circle keeps all touches.
+ */
+function EditPanel({
+  preview,
+  hint,
+  layout,
+  width,
+  palette,
+  strings,
+}: {
+  preview: string;
+  hint: string;
+  layout: EditLayout;
+  width: number;
+  palette: KeyboardPalette;
+  strings: KeyboardStrings;
+}): React.JSX.Element {
+  const textLeft = EDIT_TEXT_LEFT;
+  return (
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill]}>
+      <View
+        style={[
+          styles.editPreview,
+          {
+            top: layout.previewTop,
+            left: EDIT_INSET,
+            width: width - EDIT_INSET * 2,
+            height: layout.previewHeight,
+            borderColor: palette.divider,
+          },
+        ]}
+      >
+        {/* The whole material scrolls between the hairlines (same as Typeless); it starts at the top. */}
+        <ScrollView
+          accessibilityLabel={strings.speakToEdit}
+          showsVerticalScrollIndicator
+          contentContainerStyle={styles.editPreviewContent}
+        >
+          <KText style={[styles.editPreviewText, { color: palette.foreground }]}>
+            <KText style={{ backgroundColor: palette.selection }}>{preview}</KText>
+          </KText>
+        </ScrollView>
+      </View>
+      <View
+        pointerEvents="none"
+        style={[
+          styles.editCaption,
+          {
+            left: textLeft,
+            width: Math.max(0, width - textLeft - EDIT_INSET),
+            top: layout.circleCenterY - EDIT_TITLE_LINE - EDIT_HINT_LINE / 2 + 4,
+          },
+        ]}
+      >
+        <KText numberOfLines={1} style={[styles.editTitle, { color: palette.foreground }]}>
+          {strings.speakToEdit}
+        </KText>
+        <KText
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          numberOfLines={1}
+          style={[styles.editHint, { color: palette.caption }]}
+        >
+          {hint}
+        </KText>
+      </View>
+    </View>
   );
 }
 
@@ -1036,6 +1173,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  editPreview: {
+    position: 'absolute',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  editPreviewContent: {
+    paddingHorizontal: EDIT_PREVIEW_PADDING_H,
+    paddingVertical: EDIT_PREVIEW_PADDING_V,
+  },
+  editPreviewText: { fontSize: EDIT_PREVIEW_FONT, lineHeight: EDIT_PREVIEW_LINE },
+  editCaption: { position: 'absolute' },
+  editTitle: { fontSize: EDIT_TITLE_FONT, lineHeight: EDIT_TITLE_LINE, fontWeight: '600' },
+  editHint: { fontSize: EDIT_HINT_FONT, lineHeight: EDIT_HINT_LINE },
   buttonBox: {
     position: 'absolute',
     left: 0,

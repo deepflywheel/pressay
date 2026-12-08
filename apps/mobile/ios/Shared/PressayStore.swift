@@ -711,13 +711,20 @@ enum PressayRunStore {
   /**
    * The terms "commit", "stop", "cancel", and "abort" are all represented by the same marker: `{at, atTicks}`.
    * Commit for "run" also includes `outputLanguage` (translation target for "`T_confirm`" frozen), and no this field means plain spoken.
+   * A command run confirmed on a rewrite range also carries `selection` (the range frozen at `T_confirm`, replacing
+   * the request's selection as the material) and `rewriteScope` (`all` / `paragraph`).
    */
-  static func mark(_ file: File, requestId: String, atTicks: UInt64?, outputLanguage: String? = nil) {
+  static func mark(_ file: File, requestId: String, atTicks: UInt64?, outputLanguage: String? = nil,
+                   rewrite: (selection: String, scope: PressayRewriteScope)? = nil) {
     var object: [String: Any] = [
       "at": isoNow(),
       "atTicks": atTicks.map { String($0) as Any } ?? NSNull(),
     ]
     if let outputLanguage { object["outputLanguage"] = outputLanguage }
+    if let rewrite {
+      object["selection"] = rewrite.selection
+      object["rewriteScope"] = rewrite.scope.rawValue
+    }
     write(file, requestId: requestId, object: object)
   }
 

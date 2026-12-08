@@ -59,6 +59,12 @@ export const RUN_MARK_SCHEMA = z
     atTicks: z.string().nullable().catch(null),
     /** It only appears in `commit.json`. The translation process is performed in the target language specified in `T_confirm`. By default, it uses normal oral narration. */
     outputLanguage: z.string().min(1).optional().catch(undefined),
+    /**
+     * Only in a command run's `commit.json` confirmed on a rewrite range (held "Help me write" key): the range of the
+     * host field frozen at `T_confirm`, which replaces `request.json.selection` as the material, and which range it is.
+     */
+    selection: z.string().min(1).optional().catch(undefined),
+    rewriteScope: z.enum(['all', 'paragraph']).optional().catch(undefined),
   })
   .passthrough();
 export type RunMark = z.infer<typeof RUN_MARK_SCHEMA>;

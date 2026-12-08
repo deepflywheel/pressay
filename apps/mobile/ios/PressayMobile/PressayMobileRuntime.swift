@@ -1819,6 +1819,10 @@ final class PressayMobileRuntime: RCTEventEmitter {
       if let outputLanguage = commit["outputLanguage"] as? String, !outputLanguage.isEmpty {
         body["outputLanguage"] = outputLanguage
       }
+      // A command confirmed on a rewrite range: the range frozen at `T_confirm` replaces the request's selection as the material.
+      if let selection = commit["selection"] as? String, !selection.isEmpty {
+        body["selection"] = selection
+      }
       sendEvent(withName: "PressayKeyboardVoiceRequest", body: body)
     }
     // In the same process, only the last Darwin notification may be received, so proceed with start → stop/cancel.

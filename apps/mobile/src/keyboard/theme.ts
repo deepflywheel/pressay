@@ -38,6 +38,9 @@ export interface KeyboardPalette {
   readonly glow: string;
   /** Progress bar for organizing capsules: 25% of the floating surface color (same as Typeless). */
   readonly refiningBand: string;
+  /** Edit layout: the material preview is marked like a text selection, and two hairlines frame it (same as Typeless). */
+  readonly selection: string;
+  readonly divider: string;
   readonly success: string;
   readonly warning: string;
   readonly danger: string;
@@ -96,6 +99,8 @@ function build(
     caption: withAlpha(theme.foreground, 0.75),
     glow: withAlpha(theme.foreground, 0.05),
     refiningBand: withAlpha(theme.floatForeground, 0.25),
+    selection: withAlpha(theme.accent, appearance === 'dark' ? 0.32 : 0.16),
+    divider: withAlpha(theme.foreground, 0.08),
     // The state color on the floating surface has the same value in brightness.
     success: theme.floatSuccess,
     warning: theme.floatWarning,

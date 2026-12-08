@@ -114,9 +114,12 @@ class PressayAccountIsolationTest {
     // Actions and frozen selections are frozen with the run, and cleared with the account convergence point: The run of a new account cannot inherit the selections of an old account.
     "voiceRunMode" to "rebindRunOwner",
     "frozenSelection" to "rebindRunOwner",
+    "frozenScope" to "rebindRunOwner",
     // The translation target is taken from the common translation targets for accounts, frozen with run; the selection of the translation target is part of the old account candidate.
     "translationLanguage" to "rebindRunOwner",
     "translateChoosing" to "rebindRunOwner",
+    // Choosing a rewrite range belongs to the old account's held candidate, like choosing a translation target.
+    "rewriteChoosing" to "rebindRunOwner",
     "holdHintShowing" to "rebindRunOwner",
     "voicePhase" to "rebindRunOwner",
     "editApplying" to "rebindRunOwner",
@@ -156,8 +159,6 @@ class PressayAccountIsolationTest {
     "versionPolicyListener",
     // Writing completed with progress filling the entire window: only interface status, no text content.
     "succeededShowing", "clearSucceeded",
-    // Long-press to select a UI copy (resource id): Just the interface state.
-    "holdHintText",
     // Host/input session state.
     "secureInput", "keyboardVisible", "hostSessionGeneration", "pressStartedAt", "noticeSerial",
     // Guided Teaching: Whether the host Pressay itself, the teaching markers drawn last time, are just interface states.
