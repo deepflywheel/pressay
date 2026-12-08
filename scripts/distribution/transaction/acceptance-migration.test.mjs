@@ -367,6 +367,11 @@ describe('主题验收迁移的完整性与门禁登记', () => {
       .split('- 先在全清单上做')[0];
     const samples = plain(read('acceptance-support/delivery-samples.md'));
     for (const line of programs.split('\n').filter((line) => /^- /u.test(line))) {
+      // 安全键盘输入随 D15 于 2026-12-08 退出发布验收，终端样本只保留程序本身。
+      if (line.includes('安全键盘输入')) {
+        expect(samples).toContain(plain('- 终端、iTerm2。'));
+        continue;
+      }
       expect(samples, line).toContain(plain(line));
     }
     const row = metadata.get('text-delivery/T16');
