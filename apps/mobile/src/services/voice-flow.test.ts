@@ -1559,6 +1559,60 @@ describe('移动端完整录音恢复', () => {
     expect(recording.recover).toHaveBeenCalled();
   });
 
+  it('可文件恢复时断网超过实时队列上限：不停录也不失败，停止后整段文件恢复', async () => {
+    const recording = recordingForRun();
+    mocks.createVoiceRun.mockImplementation(async () => {
+      if (mocks.createVoiceRun.mock.calls.length > 1) return new Promise(() => undefined);
+      return {
+        runId: 'run-1',
+        ticket: 'ticket',
+        channelPath: '/ws/speech/runs/run-1',
+        providerGrant: grant(),
+      };
+    });
+    mocks.createFileVoiceRun.mockResolvedValue({
+      runId: 'file-run',
+      channelPath: '/ws/speech/runs/file-run',
+      ticket: 'ticket',
+      providerGrant: null,
+    });
+    const run = makeRun(() => undefined, false, undefined, {
+      recording,
+      fileRecoveryEnabled: true,
+    });
+    await run.start();
+    await readySocket();
+    mocks.audioListener?.({ base64: FRAME });
+    mocks.handlers[0]!.onFinal?.({ text: '断开前。' });
+    mocks.handlers[0]!.onError?.(new SpeechError('unavailable', 'offline', true));
+    mocks.audioListener?.({
+      base64: Buffer.alloc(SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS * 32 + 640).toString('base64'),
+    });
+    mocks.audioListener?.({ base64: FRAME });
+
+    // Offline longer than the realtime queue holds: capture keeps going, like Typeless.
+    expect(mocks.stopAudioCapture).not.toHaveBeenCalled();
+    expect(recording.recover).not.toHaveBeenCalled();
+
+    await run.stop();
+    const file = await readySocket(1);
+    file.onmessage?.({
+      data: JSON.stringify({
+        type: 'refined',
+        refinedText: '完整文件原文',
+        wordCount: 3,
+        detectedLanguage: null,
+        quality: 'formatted',
+      }),
+    });
+
+    await expect(run.result).resolves.toMatchObject({
+      runId: 'file-run',
+      refinedText: '完整文件原文',
+    });
+    expect(recording.recover).toHaveBeenCalled();
+  });
+
   it('首帧前供应商流断开且可文件恢复：重连后没有缺口，停止照常由实时收尾，不启动文件', async () => {
     const recording = recordingForRun();
     const run = makeRun(() => undefined, false, undefined, {
