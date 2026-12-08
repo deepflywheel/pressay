@@ -16,6 +16,7 @@ import {
   speechStreamLossLeavesGap,
   SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS,
   SPEECH_FLOW_AUDIO_FRAME_MS,
+  awaitPrimarySpeechReady,
   SPEECH_FLOW_CONNECT_TIMEOUT_MS,
   SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS,
   SPEECH_FLOW_RECONNECT_AFTER_STOP_BUDGET_MS,
@@ -79,7 +80,6 @@ class PressayChannelConnectionError extends Error {
 }
 const MAX_QUEUED_FRAMES = SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS / SPEECH_FLOW_AUDIO_FRAME_MS;
 const BOUNDARY_SILENCE = new Uint8Array(AUDIO_FORMAT.sampleRateHz * 2 * 0.2);
-const PROVIDER_COOLDOWN_MS = 60_000;
 
 function realtimeAsrErrorResult(
   code: SpeechErrorCode | undefined,
@@ -136,7 +136,6 @@ type AudioChannelPhase =
   | 'draining'
   | 'finishing'
   | 'settled';
-let recentProviderFailure: { provider: DirectProvider; until: number } | null = null;
 
 export interface AudioChannelCallbacks {
   onRecordingFrame?(sequence: number, frame: Uint8Array): Promise<void>;
@@ -504,7 +503,7 @@ export class AudioChannel {
   /** Reuse candidate connections, only allowing the final mode configuration and audio to be processed, without reopening the microphone or provider stream. */
   confirmUpload(ticket: VoiceChannelTicket): void {
     if (this.closed) return;
-    this.ticket = ticket;
+    this.ticket = this.ticket ? { ...this.ticket, config: ticket.config } : ticket;
     this.uploadConfirmed = true;
     this.startPressay?.();
     if (this.connectionsReady) {
@@ -515,7 +514,7 @@ export class AudioChannel {
 
   async connect(ticket: VoiceChannelTicket): Promise<void> {
     if (this.closed) throw new Error('语音通道已关闭');
-    this.uploadConfirmed = ticket.preparing !== true;
+    if (!this.fallbackAttempted) this.uploadConfirmed = ticket.preparing !== true;
     // During the ticket period, file recovery may have been successful. Late real-time tickets cannot rebuild the old branch.
     if (this.fileOnly || this.asrWinner === 'file') return;
     if (!this.startedAt) this.startedAt = Date.now();
@@ -524,19 +523,12 @@ export class AudioChannel {
       this.connectDeadlineAt = Date.now() + SPEECH_FLOW_CONNECT_TIMEOUT_MS;
     }
     this.phase = this.stopRequested ? 'sealed' : 'connecting';
-    if (!this.fallbackAttempted && currentAvoidProvider() === ticket.speechProvider) {
-      this.fallbackAttempted = true;
-      const alternate = await this.callbacks.onAlternateGrant(ticket.speechProvider);
-      if (alternate) {
-        ticket = alternate;
-        this.noteFallback();
-      }
-    }
     this.ticket = ticket;
     if (!this.canRecoverFile) this.clearFallbackTimer();
     try {
       await Promise.race([this.establish(ticket), this.waitForConnectTimeout()]);
       if (this.closed) throw new Error(SERVICE_FAILURE_MESSAGE);
+      if (this.fileOnly || this.asrWinner) return;
       this.connectionsReady = true;
       this.clearConnectTimer();
       this.phase = this.stopRequested ? 'draining' : 'streaming';
@@ -566,21 +558,28 @@ export class AudioChannel {
       if (
         !this.audioEncodingFailed &&
         !(error instanceof PressayChannelConnectionError) &&
+        !this.fileOnly &&
+        !this.asrWinner &&
+        this.realtimeAsrStep !== 'stream' &&
         !this.sentAnyAudio &&
         !this.fallbackAttempted &&
         Date.now() < this.connectDeadlineAt
       ) {
         this.fallbackAttempted = true;
-        const alternate = await this.callbacks.onAlternateGrant(ticket.speechProvider);
-        if (alternate && !this.closed) {
+        this.closeConnectionsForReplacement();
+        const alternate = await Promise.race([
+          this.callbacks.onAlternateGrant(ticket.speechProvider),
+          this.waitForConnectTimeout(),
+        ]).catch(() => null);
+        this.clearConnectTimer();
+        if (this.closed || this.fileOnly || this.asrWinner) return;
+        if (alternate && alternate.speechProvider !== ticket.speechProvider) {
           this.noteFallback();
-          this.closeConnectionsForReplacement();
           this.ticket = alternate;
           await this.connect(alternate);
           return;
         }
       }
-      if (!this.audioEncodingFailed) this.noteProviderFailure();
       if (
         this.recording.confirmed &&
         this.callbacks.onFileRecovery &&
@@ -635,7 +634,12 @@ export class AudioChannel {
     const pressayReady = this.openPressaySocket(ticket, generation, false).then(() =>
       reportReady('pressay'),
     );
-    const speechReady = this.openSpeechStream(ticket).then(() => reportReady('asr'));
+    const ready = this.openSpeechStream(ticket);
+    const speechReady = (
+      this.fallbackAttempted
+        ? ready
+        : awaitPrimarySpeechReady(ready, this.connectDeadlineAt - Date.now())
+    ).then(() => reportReady('asr'));
     await Promise.all([pressayReady, speechReady]);
   }
 
@@ -1120,7 +1124,6 @@ export class AudioChannel {
       else this.truncate('speech_stream_lost');
       return;
     }
-    this.noteProviderFailure();
     // Reconnect first, file as the safety net (contracts `speechStreamLossAction`): while listening the stream is
     // replaced even when file recovery is allowed, so the live preview resumes; the gap it leaves (`knownAudioGap`)
     // sends the stop to the file.
@@ -1600,7 +1603,6 @@ export class AudioChannel {
     if (result !== 'finalized') {
       this.reportRealtimeAsr('finish', result === 'timeout' ? 'timeout' : 'error');
       // Finalized not obtained: The "final" part may have been lost. The received parts will still be delivered as usual (truncated).
-      this.noteProviderFailure();
       this.truncate('speech_finish_failed');
       return;
     }
@@ -1822,11 +1824,6 @@ export class AudioChannel {
     });
   }
 
-  private noteProviderFailure(): void {
-    const provider = this.streamProvider ?? this.ticket?.speechProvider;
-    if (provider) recentProviderFailure = { provider, until: Date.now() + PROVIDER_COOLDOWN_MS };
-  }
-
   private closeConnectionsForReplacement(): void {
     this.finishAsrDiagnostic('cancelled');
     this.connectionGeneration += 1;
@@ -1896,14 +1893,6 @@ export class AudioChannel {
     if (this.terminalTimer) clearTimeout(this.terminalTimer);
     this.terminalTimer = null;
   }
-}
-
-function currentAvoidProvider(): DirectProvider | undefined {
-  if (!recentProviderFailure || recentProviderFailure.until <= Date.now()) {
-    recentProviderFailure = null;
-    return undefined;
-  }
-  return recentProviderFailure.provider;
 }
 
 /** The channel in hand will wait for a while longer; if it still doesn't connect by the time, I'll give up directly. */

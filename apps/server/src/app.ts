@@ -11,6 +11,10 @@ import {
   type WritingRuntimeIdentity,
 } from '@pressay/contracts';
 
+import {
+  SUPPORTED_SPEECH_PROVIDERS,
+  findSupportedSpeechProvider,
+} from './modules/speech/provider-directory.js';
 import { getServerEnv } from './config/env.js';
 import {
   configureBilling,
@@ -29,7 +33,6 @@ import {
   getFullRefineRuntimes,
   getRefineRuntimeIdentity,
 } from './integrations/llm/refine-provider.js';
-import { SUPPORTED_SPEECH_PROVIDERS } from './modules/speech/provider-directory.js';
 import { registerAdminRoutes } from './modules/admin/route.js';
 import { registerCommandRoutes } from './modules/writing/route.js';
 import { registerDictionaryRoutes } from './modules/dictionary/route.js';
@@ -75,8 +78,10 @@ export { API_PREFIX };
 /** All models that generate cost records: the ASR providers and two-level rewriting models listed in the directory; each must have a price row. */
 export function billableModels(): { capability: PriceCapability; model: string }[] {
   const models = new Map<string, { capability: PriceCapability; model: string }>();
-  for (const provider of SUPPORTED_SPEECH_PROVIDERS)
-    models.set(`asr:${provider.model}`, { capability: 'asr', model: provider.model });
+  for (const entry of SUPPORTED_SPEECH_PROVIDERS) {
+    const model = findSupportedSpeechProvider(entry.id)?.model ?? entry.model;
+    models.set(`asr:${model}`, { capability: 'asr', model });
+  }
   for (const runtime of [...getFullRefineRuntimes(), getBoundedRuntime()]) {
     if (runtime)
       models.set(`llm:${runtime.identity.model}`, {

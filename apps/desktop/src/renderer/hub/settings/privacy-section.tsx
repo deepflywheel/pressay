@@ -3,16 +3,26 @@ import { Card, Link, Separator } from '@heroui/react';
 import { SPEECH_PROVIDER_SCHEMA, type GetSpeechProvidersResponse } from '@pressay/contracts';
 
 import { bridge } from '../../shared/bridge.js';
-import { SettingSection } from './setting-row.js';
+import { Select } from './controls.js';
+import { SettingRow, SettingSection } from './setting-row.js';
 import { useDesktopLocalization } from '../../shared/i18n.js';
 
 const supportedProviders = new Set<string>(SPEECH_PROVIDER_SCHEMA.options);
 const elevenLabsPolicy = 'https://elevenlabs.io/privacy-policy';
 
-export function PrivacySection({ onOpenHistory }: { onOpenHistory(): void }): ReactNode {
+export function PrivacySection({
+  preferred,
+  onSelect,
+  onOpenHistory,
+}: {
+  preferred: string;
+  onSelect(value: string): Promise<void>;
+  onOpenHistory(): void;
+}): ReactNode {
   const { t } = useDesktopLocalization();
   const [directory, setDirectory] = useState<GetSpeechProvidersResponse['providers'] | null>(null);
 
+  const selected = directory?.find((provider) => provider.id === preferred) ?? directory?.[0];
   useEffect(() => {
     let active = true;
     void bridge()
@@ -40,6 +50,24 @@ export function PrivacySection({ onOpenHistory }: { onOpenHistory(): void }): Re
             {t('settings.privacy.live')}
           </h3>
           <p className="text-sm text-muted">{t('settings.privacy.live_intro')}</p>
+          {selected && directory && directory.length > 1 ? (
+            <SettingRow
+              title={t('settings.speech.priority')}
+              description={t('settings.speech.fallback')}
+            >
+              <Select
+                value={selected.id}
+                options={directory.map((provider) => ({
+                  value: provider.id,
+                  label: t(
+                    provider.id === 'soniox' ? 'settings.speech.soniox' : 'settings.speech.bailian',
+                  ),
+                  noLocalize: true,
+                }))}
+                onChange={onSelect}
+              />
+            </SettingRow>
+          ) : null}
           {directory?.length === 0 ? (
             <p className="text-sm text-muted">{t('settings.privacy.unavailable')}</p>
           ) : null}

@@ -211,6 +211,18 @@ export const SPEECH_FLOW_TICKET_TIMEOUT_MS = SPEECH_TICKET.timeoutMs;
 /** Establish a hard upper limit for dual connection after the ticket is ready; during this period, compliant audio must remain entirely in local memory. */
 export const SPEECH_FLOW_CONNECT_TIMEOUT_MS = 10_000;
 
+/** Reserve part of the existing connection budget for the alternate provider. */
+export function awaitPrimarySpeechReady<T>(ready: Promise<T>, remainingMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(Object.assign(new Error('ASR handshake timed out'), { name: 'TimeoutError' })),
+      Math.max(0, Math.min(SPEECH_FLOW_CONNECT_TIMEOUT_MS, remainingMs) / 2),
+    );
+  });
+  return Promise.race([ready, timeout]).finally(() => clearTimeout(timer));
+}
+
 /** The complete hard limit for buffer overwriting before connection and double connection cannot overflow before timeout. */
 export const SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS =
   SPEECH_FLOW_TICKET_TIMEOUT_MS + SPEECH_FLOW_CONNECT_TIMEOUT_MS;

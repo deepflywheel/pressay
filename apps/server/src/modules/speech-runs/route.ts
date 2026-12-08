@@ -416,7 +416,8 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
         const quota = await usageRecordRepository.quotaForVoice(user.id, source, now);
         if (quota.noticeLevel !== 'exhausted') {
           const [provider] = await resolveSpeechProviderCandidates({
-            preferredProvider: user.preferences.speechProvider,
+            preferredProvider: parsed.body.preferredProviderId ?? user.preferences.speechProvider,
+            legacyRouting: !parsed.body.preferredProviderId,
             supportedProviderIds: parsed.body.supportedProviderIds,
           });
           const directProvider = SPEECH_PROVIDER_SCHEMA.safeParse(provider);
@@ -460,16 +461,12 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
         env.NODE_ENV === 'development' &&
         !parsed.body.fileTaskId &&
         !quotaBackupEnabled &&
-        !env.DF_SPEECH_SONIOX_API_KEY &&
-        !env.DF_SPEECH_BAILIAN_API_KEY
+        env.asrSlots.length === 0
       ) {
         reply.header(SPEECH_RUN_DEV_CONFIG_HEADER, 'missing-asr');
         return sendServiceResult(
           reply,
-          failure(
-            'upstream_unavailable',
-            '本地实时听写未配置，请设置 PRESSAY_SPEECH_SONIOX_API_KEY',
-          ),
+          failure('upstream_unavailable', '本地实时听写未配置，请设置 PRESSAY_ASR_1_API_KEY'),
         );
       }
       const warmKey = parsed.body.warmHolder
@@ -477,7 +474,7 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
             user.id,
             request.authToken,
             parsed.body.warmHolder,
-            user.preferences.speechProvider,
+            parsed.body.preferredProviderId ?? user.preferences.speechProvider,
             [...(parsed.body.supportedProviderIds ?? [])].sort(),
             parsed.body.avoidProviderId ?? null,
           ])
@@ -709,9 +706,11 @@ async function createRun(
     // Read the valid strategy again and parse the candidates each time it is issued; client cache directory or request parameters
     // Only scope can be reduced, not expanded beyond the permissions of the Admin whitelist.
     const candidates = await resolveSpeechProviderCandidates({
-      preferredProvider: user.preferences.speechProvider,
+      preferredProvider: body.preferredProviderId ?? user.preferences.speechProvider,
+      legacyRouting: !body.preferredProviderId && !body.fallbackFromProviderId,
       supportedProviderIds: body.supportedProviderIds,
       avoidProviderId: body.avoidProviderId,
+      fallbackFromProviderId: body.fallbackFromProviderId,
     });
     if (candidates.length === 0) {
       recordAlarmMetric('SpeechGrant', { Outcome: 'failed' });
@@ -754,7 +753,11 @@ async function createRun(
     const grantStartedAt = performance.now();
     const firstProvider = SPEECH_PROVIDER_SCHEMA.safeParse(candidates[0]);
     const pool = firstProvider.success ? sharedGrantConfig(firstProvider.data) : null;
-    const normalRun = !body.warmHolder && !body.continuationTicket && !body.avoidProviderId;
+    const normalRun =
+      !body.warmHolder &&
+      !body.continuationTicket &&
+      !body.avoidProviderId &&
+      !body.fallbackFromProviderId;
     const shared = pool && normalRun ? await takeSharedGrant(pool) : null;
     const prepared =
       !pool && realtime && normalRun

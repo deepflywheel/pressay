@@ -198,6 +198,8 @@ export class ImeVoiceSession {
   private pending = new Uint8Array(0);
   private pressayReady = false;
   private providerReady = false;
+  private initialFallbackAttempted = false;
+  private preferredProviderId = 'auto';
   private active = false;
   private stopped = false;
   private finishRequested = false;
@@ -484,6 +486,8 @@ export class ImeVoiceSession {
       () => undefined,
     );
     const preferences = this.store.preferences(auth.ownerId);
+    this.preferredProviderId =
+      typeof preferences.speechProvider === 'string' ? preferences.speechProvider : 'auto';
     const spoken = Array.isArray(preferences.spokenLanguages)
       ? preferences.spokenLanguages.filter((v) => typeof v === 'string')
       : [];
@@ -796,10 +800,13 @@ export class ImeVoiceSession {
     accessToken: string,
     /** A reconnect asks for a new run: a new requestId, or the server would replay the run's first ticket. */
     requestId: string = this.ticketRequestId,
+    fallbackFromProviderId?: string,
   ): Promise<TicketAttemptResult> {
     const body = JSON.stringify({
       requestId,
+      preferredProviderId: this.preferredProviderId,
       supportedProviderIds: SUPPORTED_PROVIDER_IDS,
+      ...(fallbackFromProviderId ? { fallbackFromProviderId } : {}),
     });
     const hedge = hedgeTicketRequest<TicketAttemptResult>(
       (_attempt, timeoutMs) => this.sendTicketAttempt(accessToken, body, timeoutMs),
@@ -921,6 +928,15 @@ export class ImeVoiceSession {
     };
     const socket = webSocket.createWebSocket();
     this.providerSocket = socket;
+    if (!this.initialFallbackAttempted && !this.reconnecting) {
+      this.schedule(
+        () => {
+          if (!this.providerReady) this.onProviderLost(socket, 'error');
+        },
+        Math.max(0, Math.min(10_000, CONNECT_TIMEOUT_MS - (Date.now() - this.startedAt)) / 2),
+        'primaryProvider',
+      );
+    }
     socket.on('open', () => {
       if (this.providerSocket !== socket) return;
       for (const message of adapter.openMessages(input)) socket.send(message);
@@ -1021,6 +1037,7 @@ export class ImeVoiceSession {
   }
 
   private onProviderReady(): void {
+    this.clearTimer('primaryProvider');
     this.providerReady = true;
     this.maybeActivate();
   }
@@ -1145,6 +1162,18 @@ export class ImeVoiceSession {
       this.reconnectAttemptFailed();
       return;
     }
+    if (
+      !this.active &&
+      !this.providerReady &&
+      !this.initialFallbackAttempted &&
+      this.adapter &&
+      this.auth &&
+      !this.realtimeDropped
+    ) {
+      this.initialFallbackAttempted = true;
+      void this.tryAlternateProvider(this.adapter.providerId, this.auth);
+      return;
+    }
     this.diagnostics.endFinish(result);
     // The first connection never carried audio: nothing to resume yet (the 20 s connect budget applies).
     if (!this.active)
@@ -1197,6 +1226,38 @@ export class ImeVoiceSession {
       String(this.knownAudioGap),
     );
     this.startReconnect();
+  }
+
+  private async tryAlternateProvider(
+    failed: string,
+    auth: { ownerId: string; accessToken: string },
+  ): Promise<void> {
+    this.clearTimer('primaryProvider');
+    this.dropProviderSocket();
+    const old = this.pressaySocket;
+    this.pressaySocket = null;
+    this.pressayReady = false;
+    old?.close().catch(() => undefined);
+    const ownerIsCurrent = () => {
+      const latest = this.store.authSnapshot();
+      return (
+        latest.ownerId === auth.ownerId &&
+        latest.accessToken === auth.accessToken &&
+        this.store.hasDataSendingConsent(auth.ownerId)
+      );
+    };
+    if (!ownerIsCurrent()) return this.fail('账户已变化，请重试');
+    this.diagnostics.reportRealtime('grant');
+    const outcome = await this.requestTicket(
+      auth.accessToken,
+      util.generateRandomUUID(false),
+      failed,
+    );
+    if (this.terminated || this.realtimeDropped) return;
+    if (!ownerIsCurrent()) return this.fail('账户已变化，请重试');
+    if (outcome.kind !== 'ok' || outcome.ticket.grant.provider === failed)
+      return this.fail('语音识别连接失败，请重试');
+    this.openConnections(outcome.ticket);
   }
 
   private dropProviderSocket(): void {

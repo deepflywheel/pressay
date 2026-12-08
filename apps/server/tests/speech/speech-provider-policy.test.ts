@@ -33,28 +33,28 @@ describe('供应商策略：baseline 与默认', () => {
 });
 
 describe('供应商策略：候选解析', () => {
-  it('Auto 按服务端优先顺序，百炼不进入 Auto', async () => {
+  it('Auto 按部署优先顺序', async () => {
     await expect(
       resolveSpeechProviderCandidates({
         preferredProvider: 'auto',
       }),
-    ).resolves.toEqual(['soniox']);
+    ).resolves.toEqual(['soniox', 'bailian']);
   });
 
-  it('明确选择百炼时不做跨数据地域回退', async () => {
+  it('明确首选百炼时保留 Soniox 备用', async () => {
     await expect(
       resolveSpeechProviderCandidates({
         preferredProvider: 'bailian',
       }),
-    ).resolves.toEqual(['bailian']);
+    ).resolves.toEqual(['bailian', 'soniox']);
   });
 
-  it('明确选择 Soniox 时直选；同地域没有其他 Auto 候选就不补备用', async () => {
+  it('明确首选 Soniox 时保留百炼备用', async () => {
     await expect(
       resolveSpeechProviderCandidates({
         preferredProvider: 'soniox',
       }),
-    ).resolves.toEqual(['soniox']);
+    ).resolves.toEqual(['soniox', 'bailian']);
   });
 
   it('偏好指向已移除供应商（存量账户遗留 assemblyai）时按 Auto 运行，不改写偏好', async () => {
@@ -62,7 +62,7 @@ describe('供应商策略：候选解析', () => {
       resolveSpeechProviderCandidates({
         preferredProvider: 'assemblyai',
       }),
-    ).resolves.toEqual(['soniox']);
+    ).resolves.toEqual(['soniox', 'bailian']);
   });
 
   it('客户端声明只能缩小候选；未知 id 不能扩大权限', async () => {
@@ -93,7 +93,7 @@ describe('供应商策略：候选解析', () => {
         preferredProvider: 'bailian',
         supportedProviderIds: ['soniox', 'bailian'],
       }),
-    ).resolves.toEqual(['bailian']);
+    ).resolves.toEqual(['bailian', 'soniox']);
     // A client without the ability to perform Hundred Refinement Handshake directly excludes Hundred Refinement from the supported list.
     await expect(
       resolveSpeechProviderCandidates({
@@ -135,11 +135,33 @@ describe('供应商策略：候选解析', () => {
     }
   });
 
+  it('[speech.initial-fallback-excludes-failed] 首选失败时只签发另一家或返回空集合', async () => {
+    for (const [first, alternate] of [
+      ['soniox', 'bailian'],
+      ['bailian', 'soniox'],
+    ] as const) {
+      await expect(
+        resolveSpeechProviderCandidates({
+          preferredProvider: first,
+          fallbackFromProviderId: first,
+        }),
+      ).resolves.toEqual([alternate]);
+      await expect(
+        resolveSpeechProviderCandidates({
+          preferredProvider: first,
+          fallbackFromProviderId: first,
+          supportedProviderIds: [first],
+        }),
+      ).resolves.toEqual([]);
+    }
+  });
+
   it('avoid 只是冷却提示：避开后一个候选都不剩时宁可继续用刚失败的供应商', async () => {
     await expect(
       resolveSpeechProviderCandidates({
         preferredProvider: 'auto',
         avoidProviderId: 'soniox',
+        supportedProviderIds: ['soniox'],
       }),
     ).resolves.toEqual(['soniox']);
     // avoid not being in the candidate list (e.g., when the existing cooling of the removed provider is no longer available) without affecting the result.
@@ -148,7 +170,7 @@ describe('供应商策略：候选解析', () => {
         preferredProvider: 'auto',
         avoidProviderId: 'assemblyai',
       }),
-    ).resolves.toEqual(['soniox']);
+    ).resolves.toEqual(['soniox', 'bailian']);
   });
 });
 
@@ -181,7 +203,7 @@ describe('供应商策略：Admin 整体替换', () => {
 
     // Bailian is not a candidate for Auto: Leaving it alone will cause both runtimes to lose their Auto candidacy.
     const starve = await adminService.replaceSpeechPolicy(owner, {
-      enabledProviderIds: ['bailian'],
+      enabledProviderIds: [],
       reason: '尝试停光 Auto 候选',
       expectedRevision: current.revision,
     });
@@ -255,7 +277,7 @@ describe('供应商策略：Admin 整体替换', () => {
 
     // The target collection causes clients without declared capabilities to lose Auto candidates and still be rejected, with no progress in revisions.
     const starve = await adminService.replaceSpeechPolicy(owner, {
-      enabledProviderIds: ['bailian'],
+      enabledProviderIds: [],
       reason: '再次尝试停光 Auto 候选',
       expectedRevision: repaired.body.revision,
     });

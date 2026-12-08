@@ -1272,6 +1272,7 @@ class VoiceRunController {
             undefined,
             this.quotaContinuationTicket,
             this.state.mode !== 'command',
+            accountStore.preferences().speechProvider,
           )
         : await voiceChannelWarmSlot.claim(avoidProvider, trace, (source) => {
             ticketSource = source;

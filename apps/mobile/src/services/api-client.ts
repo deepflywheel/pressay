@@ -528,6 +528,8 @@ export async function createVoiceRun(
   prewarm = false,
   continuationTicket?: string,
   segmentedSpeech = false,
+  initialFallback = false,
+  preferredProviderId?: string,
 ) {
   // avoidProvider has changed the candidate set, which is another warm-up. The previous ticket cannot be recalled.
   if (continuationTicket && continuationRequest?.from !== continuationTicket) {
@@ -540,9 +542,14 @@ export async function createVoiceRun(
       : (pendingVoiceRunRequestId ??= makeVoiceRunRequestId());
   const body = {
     requestId,
+    ...(preferredProviderId ? { preferredProviderId } : {}),
     ...(prewarm ? { warmHolder: 'app' as const } : {}),
     ...(continuationTicket ? { continuationTicket } : {}),
-    ...(avoidProvider ? { avoidProviderId: avoidProvider } : {}),
+    ...(avoidProvider
+      ? initialFallback
+        ? { fallbackFromProviderId: avoidProvider }
+        : { avoidProviderId: avoidProvider }
+      : {}),
     // The support set includes the handshake authentication capabilities required by the adapter.
     supportedProviderIds: MOBILE_SUPPORTED_PROVIDER_IDS,
   };

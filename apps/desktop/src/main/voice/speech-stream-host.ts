@@ -78,7 +78,11 @@ export class SpeechStreamHost {
 
     const onOwnerDestroyed = (): void => this.abort(request.runId, owner.id);
     const emit = (event: SpeechHostEvent): void => {
-      if (!owner.isDestroyed()) owner.send('voice:speech-event', event);
+      if (
+        this.activeStreams.get(request.runId)?.onOwnerDestroyed === onOwnerDestroyed &&
+        !owner.isDestroyed()
+      )
+        owner.send('voice:speech-event', event);
     };
     // Has the connection attempt received any identification or progress messages from the provider? Subsequent failures are due to disconnection, not inability to connect.
     let providerResponded = false;
