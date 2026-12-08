@@ -1,5 +1,6 @@
 import { SPEECH_FLOW_FINALIZATION_GRACE_MS } from '../common/speech-fallback.js';
 import { z } from 'zod';
+import type { SpeechProviderId } from '../common/speech-policy.js';
 import { TRANSLATION_LANGUAGE_SCHEMA } from '../common/auth-session.js';
 import { WIRE_CONTEXT_SCHEMA } from '../common/dictation-context.js';
 
@@ -212,12 +213,21 @@ export const SPEECH_FLOW_TICKET_TIMEOUT_MS = SPEECH_TICKET.timeoutMs;
 export const SPEECH_FLOW_CONNECT_TIMEOUT_MS = SPEECH_TICKET.connectTimeoutMs;
 
 /** Reserve part of the existing connection budget for the alternate provider. */
-export function awaitPrimarySpeechReady<T>(ready: Promise<T>, remainingMs: number): Promise<T> {
+export function awaitPrimarySpeechReady<T>(
+  ready: Promise<T>,
+  remainingMs: number,
+  provider?: SpeechProviderId,
+): Promise<T> {
+  const halfBudgetMs = Math.max(0, Math.min(SPEECH_FLOW_CONNECT_TIMEOUT_MS, remainingMs) / 2);
+  const timeoutMs =
+    provider === 'soniox'
+      ? Math.min(halfBudgetMs, SPEECH_TICKET.sonioxPrimaryConnectTimeoutMs)
+      : halfBudgetMs;
   let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(
       () => reject(Object.assign(new Error('ASR handshake timed out'), { name: 'TimeoutError' })),
-      Math.max(0, Math.min(SPEECH_FLOW_CONNECT_TIMEOUT_MS, remainingMs) / 2),
+      timeoutMs,
     );
   });
   return Promise.race([ready, timeout]).finally(() => clearTimeout(timer));

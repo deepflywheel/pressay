@@ -638,7 +638,7 @@ export class AudioChannel {
     const speechReady = (
       this.fallbackAttempted
         ? ready
-        : awaitPrimarySpeechReady(ready, this.connectDeadlineAt - Date.now())
+        : awaitPrimarySpeechReady(ready, this.connectDeadlineAt - Date.now(), ticket.speechProvider)
     ).then(() => reportReady('asr'));
     await Promise.all([pressayReady, speechReady]);
   }

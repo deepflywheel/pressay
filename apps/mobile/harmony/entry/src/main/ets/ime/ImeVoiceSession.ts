@@ -929,17 +929,22 @@ export class ImeVoiceSession {
     const socket = webSocket.createWebSocket();
     this.providerSocket = socket;
     if (!this.initialFallbackAttempted && !this.reconnecting) {
+      const halfBudgetMs = Math.max(
+        0,
+        Math.min(
+          SPEECH_TICKET.connectTimeoutMs,
+          CONNECT_TIMEOUT_MS - (Date.now() - this.startedAt),
+        ) / 2,
+      );
+      const timeoutMs =
+        ticket.grant.provider === 'soniox'
+          ? Math.min(halfBudgetMs, SPEECH_TICKET.sonioxPrimaryConnectTimeoutMs)
+          : halfBudgetMs;
       this.schedule(
         () => {
           if (!this.providerReady) this.onProviderLost(socket, 'error');
         },
-        Math.max(
-          0,
-          Math.min(
-            SPEECH_TICKET.connectTimeoutMs,
-            CONNECT_TIMEOUT_MS - (Date.now() - this.startedAt),
-          ) / 2,
-        ),
+        timeoutMs,
         'primaryProvider',
       );
     }

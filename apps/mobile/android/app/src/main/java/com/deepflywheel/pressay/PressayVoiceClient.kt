@@ -942,13 +942,15 @@ class PressayVoiceClient(
     }.build()
     // The provider is taken from the grant used in this process; this connection fails before the first identification or progress message, and a report is made accordingly.
     if (!fallbackAttempted && !streamLost) {
+      val halfBudgetMs = (connectionDeadlineAt - SystemClock.uptimeMillis()).coerceIn(0L, PressaySpeechTicket.CONNECT_TIMEOUT_MS) / 2
+      val timeoutMs = if (grant.provider == "soniox") minOf(halfBudgetMs, PressaySpeechTicket.SONIOX_PRIMARY_CONNECT_TIMEOUT_MS) else halfBudgetMs
       main.postDelayed({
         synchronized(asrRace) {
           if (current() && !providerReady && !terminated.get()) {
             handleProviderFailure(generation, serial, PressayProviderConnectFailure.Timeout)
           }
         }
-      }, ((connectionDeadlineAt - SystemClock.uptimeMillis()).coerceIn(0L, PressaySpeechTicket.CONNECT_TIMEOUT_MS)) / 2)
+      }, timeoutMs)
     }
     connectAttempts.open(serial, grant.provider)
     providerSocket = http.newWebSocket(
