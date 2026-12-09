@@ -21,6 +21,7 @@ import {
   readAndroidVersion,
   readZipEntries,
   validateAndroidFeed,
+  verifyAndroidReleaseArtifacts,
 } from '../../scripts/store/release-android.mjs';
 
 const directories: string[] = [];
@@ -252,6 +253,42 @@ describe('Android 官网 APK', () => {
     writeFileSync(path.join(dir, apk), 'tampered');
 
     expect(() => validateAndroidFeed(dir, '1.0.4')).toThrow();
+  });
+
+  it('发布验证对实际 APK 跑 apksigner 与 aapt2：清单一致之外，证书与版本也必须对得上', () => {
+    const dir = temp();
+    const apk = androidApkName('1.0.4');
+    writeFileSync(path.join(dir, apk), 'apk-bytes');
+    const sha256 = createHash('sha256').update('apk-bytes').digest('hex');
+    const sha512 = createHash('sha512').update('apk-bytes').digest('base64');
+    writeFileSync(path.join(dir, `${apk}.sha256`), `${sha256}  ${apk}\n`);
+    writeFileSync(
+      path.join(dir, 'latest-android.yml'),
+      `version: 1.0.4\nversionCode: 7\npath: ${apk}\nsha512: ${sha512}\nsize: 9\n`,
+    );
+    const calls: string[][] = [];
+    const tools = (certificate: string, versionCode = 7) => ({
+      tools: '/sdk/build-tools/36.0.0',
+      exec: (file: string, args: string[]) => {
+        calls.push([file, ...args]);
+        return file.endsWith('apksigner') ? signer(certificate) : badging(undefined, versionCode);
+      },
+    });
+
+    expect(
+      verifyAndroidReleaseArtifacts(dir, '1.0.4', tools(PRESSAY_ANDROID_RELEASE_CERT_SHA256))
+        .versionCode,
+    ).toBe(7);
+    expect(calls).toEqual([
+      ['/sdk/build-tools/36.0.0/apksigner', 'verify', '--print-certs', path.join(dir, apk)],
+      ['/sdk/build-tools/36.0.0/aapt2', 'dump', 'badging', path.join(dir, apk)],
+    ]);
+    expect(() => verifyAndroidReleaseArtifacts(dir, '1.0.4', tools('a'.repeat(64)))).toThrow(
+      /release key/u,
+    );
+    expect(() =>
+      verifyAndroidReleaseArtifacts(dir, '1.0.4', tools(PRESSAY_ANDROID_RELEASE_CERT_SHA256, 6)),
+    ).toThrow();
   });
 
   it('签名材料：显式注入优先且必须齐全；工作副本目录与文件都必须只有本人可读', () => {

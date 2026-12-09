@@ -8,6 +8,7 @@ export default {
       'scripts/artwork/generate-dmg-artwork.test.ts',
       'scripts/qa/full-race-metrics.test.mjs',
       'scripts/verification/verify.test.mjs',
+      'scripts/verification/preflight/*.test.mjs',
     ],
     exclude: process.env.DF_PRESSAY_PRIVATE_ROOT
       ? undefined
