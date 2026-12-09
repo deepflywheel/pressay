@@ -61,7 +61,9 @@ describe('移动端语音键与宿主编辑', () => {
     // at the confirmation, immediately followed by the commit.
     const candidate = keyboard.split('private func beginVoiceCandidate(')[1]!.split('\n  }\n')[0]!;
 
-    expect(candidate).toMatch(/hasDataSendingConsent[\s\S]*readSelection:[\s\S]*pendingPressAuth = auth/);
+    expect(candidate).toMatch(
+      /hasDataSendingConsent[\s\S]*readSelection:[\s\S]*pendingPressAuth = auth/,
+    );
     expect(candidate).not.toContain('startRecording(');
     const confirm = keyboard.split('private func confirmPendingPress(')[1]!.split('\n  }\n')[0]!;
     expectAppearsBefore(confirm, 'startPendingPress()', 'commitRecording(atTicks: ticks)');
@@ -152,7 +154,9 @@ describe('移动端语音键与宿主编辑', () => {
     // The long-press threshold is unique to the entire product, at 400ms; the 220ms decision window is abolished along with the long-press semantics.
     expect(keyboard).toContain('HOLD_HINT_MS = 400L');
     // Holding never records: the voice client is prepared only when the candidate is confirmed.
-    const confirmAndroid = keyboard.split('private fun confirmRecording()')[1]!.split('\n  }\n')[0]!;
+    const confirmAndroid = keyboard
+      .split('private fun confirmRecording()')[1]!
+      .split('\n  }\n')[0]!;
     expectAppearsBefore(confirmAndroid, 'start()', 'voiceClient?.confirm(translationLanguage)');
     expect(keyboard).not.toContain('VOICE_COMMIT_DELAY_MS');
     expect(keyboard).not.toContain('VOICE_LOCK_TAP_MS');
@@ -176,7 +180,9 @@ describe('移动端语音键与宿主编辑', () => {
     expect(keyboard).toContain('cancelPreparedRecording()');
     expect(keyboard).toContain('ensureWarmVoiceClient()');
     expect(keyboard).toContain('client.prewarm()');
-    expect(keyboard).toContain('val client = ensureWarmVoiceClient() ?: PressayVoiceClient(this, this)');
+    expect(keyboard).toContain(
+      'val client = ensureWarmVoiceClient() ?: PressayVoiceClient(this, this)',
+    );
     expect(keyboard).toContain(
       'client.prepare(auth, SystemClock.uptimeMillis(), capturedRunId, capturedMode, envelope)',
     );
