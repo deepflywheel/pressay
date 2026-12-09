@@ -4,10 +4,11 @@
  * HarmonyOS counterpart of Android `PressayAudioForegroundService`, but the audio goes to a file the input method
  * reads instead of an in-process callback (the input method runs in its own process and sandbox).
  *
- * Standby (prototype): the first capture also puts the main app in standby. It keeps the continuous task and one
- * capturer open in the background, drops the audio while no run is active, writes a heartbeat file, and picks up
- * new runs from their control files, so the input method does not start it (and its window does not show) again.
- * Standby ends after STANDBY_IDLE_MS without a run, or when the system interrupts the microphone.
+ * Standby: the first capture also puts the main app in standby. It keeps the continuous task and one capturer open
+ * in the background, drops the audio while no run is active, writes a heartbeat file, and picks up new runs from
+ * their control files, so the input method does not start it (and its window does not show) again. The microphone
+ * stays open so the AUDIO_RECORDING task matches what the app does, and a run starts on the next buffer. Standby
+ * ends after STANDBY_IDLE_MS without a run, or when the system interrupts the microphone.
  *
  * One run at a time. A run ends when the input method writes `stop` / `cancel`, when its heartbeat goes stale
  * (the input method died), at the recording limit, or when the system interrupts the microphone.
@@ -35,6 +36,7 @@ import {
   parseImeControl,
   pcmFileName,
   runIdOfControlFile,
+  standbyServes,
 } from './KeyboardCapturePolicy';
 
 const TAG = 'PressayKeyboardCapture';
@@ -217,8 +219,8 @@ export class KeyboardCaptureHost {
       for (const name of names) {
         const runId = runIdOfControlFile(name);
         if (!runId || standby.served.has(runId)) continue;
-        const control = parseImeControl(readText(`${standby.directory}/${name}`), runId);
-        if (control?.state !== 'running' || now - control.at > 5000) continue;
+        if (!standbyServes(parseImeControl(readText(`${standby.directory}/${name}`), runId), now))
+          continue;
         hilog.info(0x5052, TAG, 'standby: run %{public}s requested', runId);
         this.startRun(runId);
         return;

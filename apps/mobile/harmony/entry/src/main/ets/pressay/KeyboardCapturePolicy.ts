@@ -68,6 +68,17 @@ export function standbyAlive(text: string | null, now: number): boolean {
   }
 }
 
+/**
+ * A control file whose last heartbeat is older than this is a leftover (its input method died), not a request.
+ * Longer than IME_HEARTBEAT_MS, so a live run always qualifies.
+ */
+export const STANDBY_REQUEST_FRESH_MS = 5000;
+
+/** True when a standby main app should start capturing for this control file. */
+export function standbyServes(control: ImeCaptureControl | null, now: number): boolean {
+  return control?.state === 'running' && now - control.at <= STANDBY_REQUEST_FRESH_MS;
+}
+
 /** Run id named by a control file (`<runId>.ime.json`), or null for any other file. */
 export function runIdOfControlFile(name: string): string | null {
   const suffix = '.ime.json';
