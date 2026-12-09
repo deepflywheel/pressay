@@ -33,3 +33,25 @@ it('renders all disclosures before hydration and opens the first one on activati
     await mounted.unmount();
   }
 });
+
+it('re-aligns a linked section once activation collapses the disclosures', async () => {
+  const target = document.createElement('section');
+  target.id = 'third-party-services';
+  const scrolled: unknown[] = [];
+  target.scrollIntoView = () => scrolled.push(target);
+  document.body.append(target);
+  try {
+    history.replaceState(null, '', '#missing-section');
+    const missing = await mount(TrustScenarios, props);
+    await missing.unmount();
+    expect(scrolled).toHaveLength(0);
+
+    history.replaceState(null, '', '#third-party-services');
+    const linked = await mount(TrustScenarios, props);
+    await linked.unmount();
+    expect(scrolled).toEqual([target]);
+  } finally {
+    history.replaceState(null, '', location.pathname);
+    target.remove();
+  }
+});
