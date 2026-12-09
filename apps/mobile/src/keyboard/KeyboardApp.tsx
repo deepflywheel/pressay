@@ -414,6 +414,9 @@ export function KeyboardApp({
             onCommandPressMove={pickerMove}
             onCommandPressOut={commandPressOut}
             trace={(message) => host.log(`keypath rn ${message}`)}
+            edit={model.voiceEdit}
+            onUndo={() => host.undoDictation()}
+            onRedo={() => host.redoDictation()}
             onReturn={() => void composer.enter()}
             onBackspace={() => void composer.backspace()}
             onText={(text) => void composer.text(text)}

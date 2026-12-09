@@ -274,14 +274,33 @@ describe('移动端语音键与宿主编辑', () => {
     const voiceFlow = read('src/services/voice-flow.ts');
     const apiClient = read('src/services/api-client.ts');
 
-    // Context entry points: oral requests, written observations, and the rewrite range (read at T_confirm and write-back,
-    // plus the cursor-position check before replacing it). The main voice app does not read from the host on its own.
-    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(4);
+    // Undo / redo of the latest dictation is the one extra entry: at the tap only, the text before the cursor and
+    // whether anything is selected, checked on device against what that run wrote. Never the text after the cursor.
+    const iosUndo =
+      iosKeyboard.split('func surfaceUndoDictation()')[1]?.split('func surfaceSetComposition')[0] ??
+      '';
+    expect(iosUndo.match(/documentContextBeforeInput/g)).toHaveLength(2);
+    expect(iosUndo.match(/textDocumentProxy\.selectedText/g)).toHaveLength(2);
+    expect(iosUndo).not.toContain('documentContextAfterInput');
+    const androidUndo =
+      androidKeyboard
+        .split('override fun undoDictation()')[1]
+        ?.split('override fun performReturn()')[0] ?? '';
+    expect(androidUndo).toContain('getTextBeforeCursor(dictationUndo.undoWindow(), 0)');
+    expect(androidUndo).toContain('getTextBeforeCursor(PressayDictationUndo.ANCHOR_CHARS, 0)');
+    expect(androidUndo.match(/getSelectedText\(0\)/g)).toHaveLength(2);
+    expect(androidUndo).not.toContain('getTextAfterCursor');
+
+    // Besides that, context entry points: oral requests, written observations, and the rewrite range (read at
+    // T_confirm and write-back, plus the cursor-position check before replacing it). The main voice app does not read
+    // from the host on its own.
+    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(4 + 2);
     expect(iosKeyboard.match(/documentContextAfterInput/g)).toHaveLength(3);
     expect(iosKeyboard).toContain('private func readFieldSnapshot()');
     expect(iosKeyboard).toContain('private func readRewriteRange(_ scope: PressayRewriteScope)');
-    // The selection area: T_press, write-back comparison, bounded snapshot from post-writing observation, and the rewrite range (read and replace check).
-    expect(iosKeyboard.match(/textDocumentProxy\.selectedText/g)).toHaveLength(5);
+    // The selection area: T_press, write-back comparison, bounded snapshot from post-writing observation, and the
+    // rewrite range (read and replace check), plus undo / redo.
+    expect(iosKeyboard.match(/textDocumentProxy\.selectedText/g)).toHaveLength(5 + 2);
     const iosSnapshot =
       iosKeyboard
         .split('private func readFieldSnapshot()')[1]
@@ -306,8 +325,9 @@ describe('移动端语音键与宿主编辑', () => {
       'PressayDictionaryObservation.snapshot(before, selected, after)',
     );
     expect(androidKeyboard).toContain('private fun readFieldSnapshot()');
-    // Both readSelectionOnce and writeAfterObservation have a single selection reading entry; the rewrite range reuses the first.
-    expect(androidKeyboard.match(/getSelectedText\(0\)/g)).toHaveLength(2);
+    // Both readSelectionOnce and writeAfterObservation have a single selection reading entry; the rewrite range
+    // reuses the first. Undo / redo adds two.
+    expect(androidKeyboard.match(/getSelectedText\(0\)/g)).toHaveLength(2 + 2);
     expect(androidKeyboard).toContain('readSelectionOnce()');
     // The rewrite range reads both sides of the cursor only through one bounded helper.
     expect(androidKeyboard.match(/getTextBeforeCursor\(limit, 0\)/g)).toHaveLength(1);

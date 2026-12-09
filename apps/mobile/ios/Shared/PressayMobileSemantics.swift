@@ -386,6 +386,77 @@ enum PressayDictationContext {
   }
 }
 
+/**
+ * Undo / redo of the latest dictation (voice keyboard, as in Typeless): one level only, for the text the latest
+ * dictation or translation run wrote straight into the host.
+ *
+ * Stricter than Typeless: it never searches the host or moves the cursor. Undo deletes only while the text right
+ * before the cursor is still exactly what the run wrote and nothing is selected; redo writes again only while the
+ * text before the cursor is what undo left. Any mismatch means the host changed, so the state is dropped and the
+ * host is left alone. The controller clears it on any key, a new run, and a new host session.
+ *
+ * Mirrors android/.../PressayDictationUndo.kt and harmony/entry/src/main/ets/ime/DictationUndo.ts. `deleteBackward`
+ * on iOS removes one character (grapheme) at a time, so undo counts characters, not UTF-16 units.
+ */
+struct PressayDictationUndo {
+  /** Context kept around the run's text to tell whether the host changed between undo and redo. */
+  static let anchorCharacters = 64
+
+  private var text: String?
+  private var undone = false
+  private var anchor = ""
+
+  /// The model field `voiceEdit`: "undo", "redo", or nil (nothing to undo).
+  var edit: String? {
+    guard text != nil else { return nil }
+    return undone ? "redo" : "undo"
+  }
+
+  mutating func recorded(_ inserted: String) {
+    guard !inserted.isEmpty else {
+      clear()
+      return
+    }
+    text = inserted
+    undone = false
+    anchor = ""
+  }
+
+  /// Returns whether there was anything to drop, so the caller republishes the model only on a change.
+  @discardableResult
+  mutating func clear() -> Bool {
+    let had = text != nil
+    text = nil
+    undone = false
+    anchor = ""
+    return had
+  }
+
+  /// How many `deleteBackward` calls remove the run's text, or nil when the host no longer matches (state dropped).
+  mutating func undo(before: String?, selected: String?) -> Int? {
+    guard let inserted = text else { return nil }
+    guard !undone, selected?.isEmpty ?? true, let before, before.hasSuffix(inserted) else {
+      clear()
+      return nil
+    }
+    undone = true
+    anchor = String(before.dropLast(inserted.count).suffix(Self.anchorCharacters))
+    return inserted.count
+  }
+
+  /// The text to write again at the cursor, or nil when the host changed since undo (state dropped).
+  mutating func redo(before: String?, selected: String?) -> String? {
+    guard let inserted = text else { return nil }
+    guard undone, selected?.isEmpty ?? true, String((before ?? "").suffix(Self.anchorCharacters)) == anchor else {
+      clear()
+      return nil
+    }
+    undone = false
+    anchor = ""
+    return inserted
+  }
+}
+
 /** Rewrite range chosen by holding the "Help me write" key and releasing on a block (RN `RewriteScope`). */
 enum PressayRewriteScope: String, Equatable {
   case all

@@ -133,7 +133,15 @@ export interface KeyboardModel {
   readonly translationLanguages: readonly string[];
   /** Should switching teaching be implemented: Native five-item criteria and "Already Seen", Android always false. */
   readonly switchTutorial: boolean;
+  /**
+   * Undo / redo of the latest dictation (voice keyboard): `undo` while the text that run wrote can be taken back,
+   * `redo` after it was taken back, null when there is nothing to undo. Native owns the state and clears it on any
+   * key, a new run, or a new host session; absent on the wire means null.
+   */
+  readonly voiceEdit: VoiceEdit | null;
 }
+
+export type VoiceEdit = 'undo' | 'redo';
 
 const RETURN_KEYS: readonly ReturnKeyType[] = [
   'return',
@@ -265,6 +273,7 @@ export function parseKeyboardModel(raw: unknown): KeyboardModel {
         ].slice(0, MAX_TRANSLATION_LANGUAGES)
       : [],
     switchTutorial: flag(root.switchTutorial),
+    voiceEdit: root.voiceEdit === 'undo' || root.voiceEdit === 'redo' ? root.voiceEdit : null,
     voice: {
       state: oneOf(voice.state, VOICE_STATES, 'idle'),
       text: withTranslationLanguage(text(voice.text), voice.translationLanguage),

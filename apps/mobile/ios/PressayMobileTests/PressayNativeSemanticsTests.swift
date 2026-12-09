@@ -1018,6 +1018,51 @@ final class PressayNativeSemanticsTests: XCTestCase {
     }
   }
 
+  func test_最近一次口述可撤销_撤销后可重做_重做后可再撤销() {
+    var undo = PressayDictationUndo()
+    XCTAssertNil(undo.edit)
+    undo.recorded("你好世界")
+    XCTAssertEqual(undo.edit, "undo")
+    XCTAssertEqual(undo.undo(before: "前文。你好世界", selected: nil), 4)
+    XCTAssertEqual(undo.edit, "redo")
+    XCTAssertEqual(undo.redo(before: "前文。", selected: ""), "你好世界")
+    XCTAssertEqual(undo.edit, "undo")
+    XCTAssertEqual(undo.undo(before: "前文。你好世界", selected: nil), 4)
+  }
+
+  func test_撤销按字形计数_表情只退格一次() {
+    var undo = PressayDictationUndo()
+    undo.recorded("好👍🏽")
+    XCTAssertEqual(undo.undo(before: "好👍🏽", selected: nil), 2)
+  }
+
+  func test_宿主改动或有选区时撤销重做都不动宿主并收起按键() {
+    var undo = PressayDictationUndo()
+    undo.recorded("你好世界")
+    XCTAssertNil(undo.undo(before: "你好世界！", selected: nil))
+    XCTAssertNil(undo.edit)
+
+    undo.recorded("你好世界")
+    XCTAssertNil(undo.undo(before: "你好世界", selected: "世界"))
+    XCTAssertNil(undo.edit)
+
+    undo.recorded("你好世界")
+    _ = undo.undo(before: "前文。你好世界", selected: nil)
+    XCTAssertNil(undo.redo(before: "前文。改了", selected: nil))
+    XCTAssertNil(undo.edit)
+  }
+
+  func test_新口述替换旧口述_清空后无可撤销() {
+    var undo = PressayDictationUndo()
+    undo.recorded("第一段")
+    undo.recorded("第二段")
+    XCTAssertNil(undo.undo(before: "第一段", selected: nil))
+    undo.recorded("第三段")
+    XCTAssertTrue(undo.clear())
+    XCTAssertNil(undo.edit)
+    XCTAssertFalse(undo.clear())
+  }
+
   private var contractFixtures: URL {
     let testDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     return URL(fileURLWithPath: "../../../../packages/contracts/fixtures", isDirectory: true, relativeTo: testDirectory)

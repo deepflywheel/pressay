@@ -34,6 +34,8 @@ import {
   VOICE_CAPSULE_LABEL_INSET,
   VOICE_CAPSULE_WIDTH,
   VOICE_DELETE_ICON,
+  VOICE_EDIT_DISABLED_OPACITY,
+  VOICE_EDIT_ICON,
   VOICE_GLOW_MS,
   VOICE_KEYS_FADE_MS,
   VOICE_MIC_ICON,
@@ -58,7 +60,7 @@ import { SwipeTracker } from './gestures';
 import { Icon } from './Icon';
 import { BACKSPACE_REPEAT_DELAY_MS, BACKSPACE_REPEAT_MS } from './key-touches';
 import { KText } from './KText';
-import type { VoicePresentation } from './model';
+import type { VoiceEdit, VoicePresentation } from './model';
 import type { KeyboardStrings } from './strings.localized';
 import type { KeyboardPalette } from './theme';
 import {
@@ -136,6 +138,10 @@ export interface VoiceFaceProps {
   onCommandPressOut(timestampMs: number, cancelled: boolean, x: number, y: number): void;
   /** Button path diagnosis (only available in native DEBUG build): The mounting of the recording entry and the touch callback are used to determine whether the release was sent to the native system. */
   trace?(message: string): void;
+  /** Undo / redo of the latest dictation: the key above "Write for me" shows only while this is set. */
+  readonly edit: VoiceEdit | null;
+  onUndo(): void;
+  onRedo(): void;
   onReturn(): void;
   onBackspace(): void;
   onText(text: string): void;
@@ -328,6 +334,43 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
           )}
         </RoundKey>
         <AtKey {...props} left={layout.roundLeft} top={layout.bottomRowTop} />
+        {props.edit ? (
+          // Undo of the latest dictation, as in Typeless: above "Write for me", mirroring ⌫ on the right. Once
+          // undone it stays in place dimmed (nothing more to undo) and redo shows one row up.
+          <RoundKey
+            background={palette.actionKey}
+            pressedBackground={palette.actionKeyPressed}
+            style={{ left: layout.writeLeft, top: layout.deleteTop, width: VOICE_ROUND_KEY }}
+            accessibilityLabel={props.strings.undo}
+            disabled={props.edit !== 'undo'}
+            onKeyDown={props.onKeyDown}
+            onTap={props.onUndo}
+          >
+            <Icon name="undo" color={palette.caption} size={VOICE_EDIT_ICON} />
+          </RoundKey>
+        ) : null}
+        {props.edit === 'redo' ? (
+          // Redo: the undo arrow mirrored, one key pitch above undo (Typeless puts it level with the capsule).
+          <RoundKey
+            background={palette.actionKey}
+            pressedBackground={palette.actionKeyPressed}
+            style={{
+              left: layout.writeLeft,
+              top: layout.deleteTop - (layout.bottomRowTop - layout.deleteTop),
+              width: VOICE_ROUND_KEY,
+            }}
+            accessibilityLabel={props.strings.redo}
+            onKeyDown={props.onKeyDown}
+            onTap={props.onRedo}
+          >
+            <Icon
+              name="undo"
+              color={palette.caption}
+              size={VOICE_EDIT_ICON}
+              style={styles.mirrored}
+            />
+          </RoundKey>
+        ) : null}
         {lifted ? null : writeKey}
       </Animated.View>
       {editing ? (
@@ -801,6 +844,8 @@ function RoundKey({
   background,
   pressedBackground,
   style,
+  accessibilityLabel,
+  disabled = false,
   children,
   onKeyDown,
   onTap,
@@ -809,6 +854,9 @@ function RoundKey({
   background: string;
   pressedBackground: string;
   style: { left: number; top: number; width: number };
+  accessibilityLabel?: string;
+  /** Shown dimmed and ignores touches (no haptic, no tap). */
+  disabled?: boolean;
   children: React.ReactNode | ((pressed: boolean) => React.ReactNode);
   onKeyDown(): void;
   onTap(): void;
@@ -831,7 +879,11 @@ function RoundKey({
   return (
     <View
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={disabled ? { disabled } : undefined}
       onTouchStart={() => {
+        // A dimmed key still takes the touch (nothing falls through to the face) but does nothing.
+        if (disabled) return;
         setPressed(true);
         onKeyDown();
         repeated.current = false;
@@ -840,13 +892,18 @@ function RoundKey({
       onTouchEnd={() => {
         stop();
         setPressed(false);
-        if (!repeated.current) onTap();
+        if (!disabled && !repeated.current) onTap();
       }}
       onTouchCancel={() => {
         stop();
         setPressed(false);
       }}
-      style={[styles.round, style, { backgroundColor: pressed ? pressedBackground : background }]}
+      style={[
+        styles.round,
+        style,
+        { backgroundColor: pressed ? pressedBackground : background },
+        disabled ? styles.disabled : null,
+      ]}
     >
       {typeof children === 'function' ? children(pressed) : children}
     </View>
@@ -1241,6 +1298,8 @@ const styles = StyleSheet.create({
     borderRadius: VOICE_BAR_WIDTH / 2,
   },
   barBody: { position: 'absolute', width: VOICE_BAR_WIDTH, height: 1 },
+  mirrored: { transform: [{ scaleX: -1 }] },
+  disabled: { opacity: VOICE_EDIT_DISABLED_OPACITY },
   round: {
     position: 'absolute',
     height: VOICE_ROUND_KEY,

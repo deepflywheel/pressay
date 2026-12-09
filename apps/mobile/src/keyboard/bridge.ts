@@ -47,6 +47,12 @@ export interface KeyboardHost {
   commandRange(timestampMs: number, scope: RewriteScope): void;
   /** Top bar ×: Explicit termination of the ongoing run. */
   abortRun(): void;
+  /**
+   * Undo / redo key on the voice face: take back the text the latest dictation wrote, or write it again.
+   * Native checks the text before the cursor first and drops the state (writing nothing) when the host changed.
+   */
+  undoDictation(): void;
+  redoDictation(): void;
   /** Actions on the read hint; `id` is discarded directly if it does not match the hint ID in the model. */
   dismissVersionNotice?(id: number): void;
   noticeAction(id: number): void;

@@ -38,6 +38,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)surfaceCommandRange:(double)timestampMs
                       scope:(NSString *)scope NS_SWIFT_NAME(surfaceCommandRange(_:scope:));
 - (void)surfaceAbortRun;
+/// Undo / redo key on the voice face: the latest dictation's text only (PressayDictationUndo).
+- (void)surfaceUndoDictation;
+- (void)surfaceRedoDictation;
 - (void)surfaceNoticeAction:(NSInteger)identifier;
 - (void)surfaceHaptic;
 - (void)surfaceSetGlobeFrame:(CGRect)frame;

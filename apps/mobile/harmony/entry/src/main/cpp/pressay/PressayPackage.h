@@ -90,6 +90,8 @@ public:
         ARK_SCHEDULE_METHOD_METADATA(commandPressOut, 2),
         ARK_SCHEDULE_METHOD_METADATA(commandRange, 2),
         ARK_SCHEDULE_METHOD_METADATA(abortRun, 0),
+        ARK_SCHEDULE_METHOD_METADATA(undoDictation, 0),
+        ARK_SCHEDULE_METHOD_METADATA(redoDictation, 0),
         ARK_SCHEDULE_METHOD_METADATA(dismissVersionNotice, 1),
         ARK_SCHEDULE_METHOD_METADATA(noticeAction, 1),
         ARK_SCHEDULE_METHOD_METADATA(haptic, 0),

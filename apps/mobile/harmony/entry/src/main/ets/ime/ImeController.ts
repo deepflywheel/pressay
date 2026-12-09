@@ -72,6 +72,7 @@ import {
   OBSERVATION_POLL_MS,
   observationSnapshot,
 } from './ImeDictionaryObservation';
+import { ANCHOR_CHARS, DictationUndo } from './DictationUndo';
 import { countWords, ImeVoiceSession, RunMode, RunResult, VoicePhase } from './ImeVoiceSession';
 import { KeyboardActions, LEVEL_EVENT, MODEL_EVENT, keyboardBridge } from './KeyboardBridge';
 import type { KeyboardRuntime } from './rnohContext';
@@ -453,6 +454,8 @@ export class ImeController implements KeyboardActions {
   /** Command run done listening, waiting for /api/v1/commands. */
   private rewriting = false;
   /** Host selection as the system last reported it (selectionChange); -1 while unknown. */
+  /** Undo / redo of the latest dictation; cleared on any key, a new run, and a new host session. */
+  private readonly dictationUndo = new DictationUndo();
   private selectionBegin = -1;
   private selectionEnd = -1;
   private succeededShowing = false;
@@ -582,6 +585,8 @@ export class ImeController implements KeyboardActions {
     this.client = client;
     this.selectionBegin = -1;
     this.selectionEnd = -1;
+    // Another field (or the keyboard shown again): the latest dictation is not undoable here.
+    this.dictationUndo.clear();
     this.hostGeneration += 1;
     this.keyboardVisible = true;
     this.clearAllNotices();
@@ -999,6 +1004,7 @@ export class ImeController implements KeyboardActions {
       switchTutorial: false,
       voiceHintPending: !this.secureInput && !this.voiceKeyHintSeen,
       voice: this.voicePresentation(),
+      voiceEdit: this.dictationUndo.edit,
       translationLanguages: this.translationLanguages(),
       notice:
         current === null
@@ -1215,12 +1221,65 @@ export class ImeController implements KeyboardActions {
   }
 
   insertText(text: string): void {
+    this.dropDictationUndo();
     void this.client?.insertText(text);
+  }
+
+  /** Any key typed on Pressay ends undo / redo of the latest dictation (Android `dropDictationUndo`). */
+  private dropDictationUndo(): void {
+    if (this.dictationUndo.clear()) this.publishModel();
+  }
+
+  /**
+   * Undo key: delete the latest dictation's text, only while it still sits right before the cursor with nothing
+   * selected; otherwise drop the key and leave the host alone (Android `undoDictation`).
+   */
+  undoDictation(): void {
+    const client = this.client;
+    if (this.runActive() || this.rewriting || !client) return;
+    let before: string | null = null;
+    try {
+      before = client.getForwardSync(this.dictationUndo.undoWindow());
+    } catch {
+      before = null;
+    }
+    const count = this.dictationUndo.undo(before, this.hasSelectionRange());
+    if (count !== null) {
+      try {
+        client.deleteForwardSync(count);
+        this.endObservation();
+      } catch {
+        this.dictationUndo.clear();
+      }
+    }
+    this.publishModel();
+  }
+
+  /** Redo key: write the undone text again, only while the text before the cursor is what undo left. */
+  redoDictation(): void {
+    const client = this.client;
+    if (this.runActive() || this.rewriting || !client) return;
+    let before: string | null = null;
+    try {
+      before = client.getForwardSync(ANCHOR_CHARS);
+    } catch {
+      before = null;
+    }
+    const text = this.dictationUndo.redo(before, this.hasSelectionRange());
+    if (text !== null) {
+      try {
+        client.insertTextSync(text);
+      } catch {
+        this.dictationUndo.clear();
+      }
+    }
+    this.publishModel();
   }
 
   /** Writes the composition inline into the host (candidates.md). Never called before the engine is wired up;
    * when the host does not support preview text, only the final commit is written. */
   setComposition(text: string): void {
+    this.dropDictationUndo();
     const client = this.client;
     if (!client) return;
     try {
@@ -1243,10 +1302,12 @@ export class ImeController implements KeyboardActions {
 
   /** Backspace: InputClient.deleteForward deletes the character before the cursor. */
   deleteBackward(): void {
+    this.dropDictationUndo();
     void this.client?.deleteForward(1);
   }
 
   performReturn(): void {
+    this.dropDictationUndo();
     const client = this.client;
     if (!client) return;
     // Enter often sends the message: read the field once more before the host handles it.
@@ -1616,6 +1677,8 @@ export class ImeController implements KeyboardActions {
    */
   private prepareRun(command: boolean): void {
     if (this.secureInput || this.session?.running) return;
+    // A new run replaces the latest dictation: what was undoable before it no longer is.
+    this.dictationUndo.clear();
     // A blocked build records nothing: say so and look again in case it was lifted (Android `prepareRecording`).
     if (this.policy.blocked()) {
       this.showVersionNotice(true);
@@ -2504,6 +2567,10 @@ export class ImeController implements KeyboardActions {
     const client = this.client;
     const fallback = (): void => this.copyFallback(text, onStatus);
     const succeed = (): void => {
+      // Only a dictation or translation the keyboard itself wrote can be undone; a command rewrite cannot, and it
+      // changed the host under the older one. publishModel below shows or hides the key.
+      if (mode === 'dictation' || mode === 'translation') this.dictationUndo.recorded(text);
+      else this.dictationUndo.clear();
       onStatus?.('inserted');
       if (mode) this.announceRunInserted(mode);
       this.succeededShowing = true;
