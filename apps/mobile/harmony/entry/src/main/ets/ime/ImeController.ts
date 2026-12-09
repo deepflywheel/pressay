@@ -2504,7 +2504,9 @@ export class ImeController implements KeyboardActions {
         if (scope !== null) {
           // A rewrite range: recompute it around the cursor, select exactly it, and insert over it. Anything
           // else (text edited meanwhile, editor refusing the selection) keeps the host as it is.
-          const range = this.client ? this.selectRewriteRange(scope, selection, reply.delivery) : null;
+          const range = this.client
+            ? this.selectRewriteRange(scope, selection, reply.delivery)
+            : null;
           if (!range) {
             this.copyFallback(reply.text, record);
             return;
@@ -2555,7 +2557,8 @@ export class ImeController implements KeyboardActions {
     if (!canWriteBack(delivery, frozen, range?.text ?? null) || !range) return null;
     // Only the material: the whitespace around it (blank lines included) is never rewritten, since rich editors may
     // keep paragraph breaks they are asked to delete (Android `replaceRewriteRange`).
-    const start = Math.min(this.selectionBegin, this.selectionEnd) - range.before + range.lead.length;
+    const start =
+      Math.min(this.selectionBegin, this.selectionEnd) - range.before + range.lead.length;
     const end = Math.max(this.selectionBegin, this.selectionEnd) + range.after - range.gap.length;
     if (start < 0 || end < start) return null;
     try {
