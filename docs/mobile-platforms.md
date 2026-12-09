@@ -104,57 +104,49 @@ DevEco Studio installed:
 
 ## HarmonyOS keyboard capture
 
-HarmonyOS suspends a hidden input method about 9 seconds after its panel
-hides, and kills it if it is still capturing
-(`ILLEGAL_AUDIO_CAPTURER_BY_SUSPEND`). Only a UIAbility can hold an
-AUDIO_RECORDING continuous task, so the input method cannot keep recording
-through a screen lock by itself. Android's equivalent is
-`PressayAudioForegroundService`.
-
-The flow, verified on HarmonyOS 6.1:
+A HarmonyOS keyboard run records only while the keyboard is up, like any
+other HarmonyOS keyboard:
 
 1. The keyboard opens its own microphone at the press, so the first syllable is
-   never lost. While the keyboard stays up, the whole run records on that
-   microphone, like any other keyboard: the Pressay window never shows.
-2. Only when a confirmed dictation or translation outlives the keyboard
-   (`keyboardHide` or `inputStop`, e.g. the user switches apps), the IME starts
-   `EntryAbility` with `pressay.action.KEYBOARD_CAPTURE`
-   (`ImeController.detachOrCancelRun` → `HostCaptureLink.request`).
-3. `KeyboardCaptureHost` requests the continuous task, captures, and appends
-   PCM to `<data group>/pressay/keyboard-capture/<runId>.pcm`. `EntryAbility`
-   then moves itself to the background, so the user's app and keyboard return
-   in under a second. If Pressay itself was in front, it stays.
-4. The IME closes its own microphone and continues from the matching point of
-   the file (`handoffOffset`). From there the voice session runs unchanged:
-   safety recording, realtime ASR, refinement and file recovery.
-5. The continuous task also keeps the input method process from being
-   suspended (suspension is per uid), so a detached run streams and refines
-   while the screen is locked. When the keyboard returns, the result goes into
-   the field.
-6. The IME writes a heartbeat file. The main app ends capture on `stop` or
-   `cancel`, when the heartbeat is older than 20 s, past the run limit, or on
-   a microphone interruption.
+   never lost, and the whole run records on that microphone. The Pressay window
+   never shows.
+2. When the keyboard hides mid-run (`keyboardHide` or `inputStop`: the user
+   switches apps, collapses the keyboard or locks the screen), a confirmed
+   dictation or translation stops recording at once and refines as usual
+   (`ImeController.detachOrCancelRun`). Command runs are cancelled, since their
+   write-back needs the selection they came from.
+3. If the keyboard comes back over a field before the result is ready, the
+   result goes into that field (`reattachRun`). Otherwise it lands in History
+   and on the clipboard (`landDetachedRun`). Nothing said before the hide is
+   lost.
 
-User-visible effects and limits:
+Why recording does not go on past the keyboard, verified on HarmonyOS 6.1:
 
-- Dictating with the keyboard up shows nothing. Switching apps mid-run
-  briefly shows the Pressay window once, for about 0.5 s, as it takes over
-  (verified on HarmonyOS 6.1: live about 0.5 s after the hide, a gap of about
-  0.3 to 0.4 s at the cut). `StartOptions.startupVisibility` and
-  `hideStartWindow` only apply on tablets and 2-in-1 devices.
-- While recording, the system shows a silent continuous-task notification and
-  the microphone indicator.
-- Known defect: a run does not record through a screen lock. The lock hides
-  the keyboard, and the main app cannot be started once the screen is locked
-  (the process is reclaimed right after launch), so the handover times out
-  after 4 s. The run stays on the IME microphone for the 5 s detach grace, then
-  stops and lands in History and on the clipboard; speech after that is not
-  recorded. Acceptance D5 stays as written and is recorded as failing on
+- HarmonyOS suspends a hidden input method about 9 seconds after its panel
+  hides and kills it if it is still capturing
+  (`ILLEGAL_AUDIO_CAPTURER_BY_SUSPEND`).
+- Only a UIAbility can hold an AUDIO_RECORDING continuous task. Starting the
+  main app to take over always shows its window on a phone
+  (`StartOptions.startupVisibility` and `hideStartWindow` only apply on tablets
+  and 2-in-1 devices), and the start is refused with 201 once the app the user
+  switched to is in front, or reclaimed once the screen is locked.
+- Known defect: dictation does not continue through an app switch or a screen
+  lock. Acceptance D5 stays as written and is recorded as failing on
   HarmonyOS.
-- Command runs do not hand over; they end when the keyboard hides.
-- The IME's own microphone cannot replace the handover: with only the
-  continuous task held by the main app, a hidden IME is not killed, but about
-  half of its audio is lost while the screen is locked.
+
+Main-app capture, kept in the code but not called: the IME can start
+`EntryAbility` with `pressay.action.KEYBOARD_CAPTURE`
+(`ImeVoiceSession.useHostCapture` → `HostCaptureLink.request`).
+`KeyboardCaptureHost` then requests the continuous task, captures, and appends
+PCM to `<data group>/pressay/keyboard-capture/<runId>.pcm`; the IME closes its
+own microphone and continues from the matching point of the file
+(`handoffOffset`); the continuous task also keeps the IME process from being
+suspended (suspension is per uid); a heartbeat file lets the main app end
+capture on `stop`, `cancel`, a stale heartbeat (20 s), the run limit or a
+microphone interruption. It worked for app switches (live about 0.5 s after the
+hide, a gap of 0.3 to 0.4 s at the cut) but flashed the Pressay window. It is
+kept for a standby main app like iOS's, which would already hold the
+continuous task when a run starts.
 
 ## HarmonyOS JS substitutes
 

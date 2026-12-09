@@ -2,11 +2,14 @@
  * Keyboard capture handoff between the HarmonyOS input method and the main app (pure logic, no system imports).
  *
  * HarmonyOS suspends a hidden input method and kills it if it is still capturing, and only a UIAbility can hold an
- * AUDIO_RECORDING continuous task. So once a confirmed keyboard dictation outlives the keyboard (the user switched
- * apps), the input method starts the main app's EntryAbility, which captures under that task and appends raw PCM
- * to a file in the shared data group
+ * AUDIO_RECORDING continuous task. This handover lets the input method start the main app's EntryAbility, which
+ * captures under that task and appends raw PCM to a file in the shared data group
  * directory. The input method reads the file and feeds the same voice session it always ran (Android records
  * through `PressayAudioForegroundService`; this is the HarmonyOS counterpart).
+ *
+ * Not in use: starting the main app shows its window on a phone, and it is refused once another app is in front
+ * or the screen is locked, so a keyboard run ends when the keyboard hides (ImeController.detachOrCancelRun). Kept
+ * for a standby main app like iOS's, which would already hold the continuous task when a run starts.
  *
  * Files, all in `<data group>/pressay/keyboard-capture/`:
  * - `<runId>.pcm`: 16 kHz mono S16LE, appended by the main app only.
