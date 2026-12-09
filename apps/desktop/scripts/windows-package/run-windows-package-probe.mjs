@@ -19,6 +19,7 @@ import {
   windowsPackageTimeoutRecoveryScript,
 } from './windows-package-timeout-recovery.mjs';
 import { WINDOWS_TEST_AUTHENTICODE_STATUSES } from './windows-test-certificate.mjs';
+import { windowsProcessWaitPowerShell } from './windows-process-wait.mjs';
 import { openWindowsHost } from '../../../../scripts/toolchain/scripts/windows-host/channel.mjs';
 import { assertResourceLockContext } from '../../../../scripts/toolchain/scripts/agent-delivery/resource-locks.mjs';
 
@@ -250,42 +251,7 @@ function Wait-Until([scriptblock]$Condition, [int]$Seconds, [string]$Label) {
   throw "timeout:$Label"
 }
 
-function Get-PressayLiveProcesses {
-  # Only processes that are actually running are counted. Get-Process will include zombie process objects that have been terminated but whose handles are still held.
-  # (Probe uses it for its own purposes - PassThru holds the main process handle), using it to reset the status will still time out after the process has already exited.
-  @(Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(Pressay|pressay-windows-helper)' })
-}
-
-# The targets of the kill commands must be from the same set of enumerations: Get-Process can only kill Pressay and pressay-windows-helper based on exact process names.
-# And wait for the number of active processes to match the rules. Once there is a discrepancy between the two sides, the one that hasn't been killed will have to wait for itself to exit. After 15 seconds, a "Timeout but no active processes" message will be reported.
-function Stop-PressayProcesses {
-  Get-PressayLiveProcesses | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-}
-
-function Wait-ProcessesStopped([int]$Seconds, [string]$Label) {
-  $script:lastLiveSnapshot = @()
-  try {
-    Wait-Until {
-      $now = @(Get-PressayLiveProcesses)
-      if ($now.Count -gt 0) { $script:lastLiveSnapshot = @($now | ForEach-Object { $_.Name + '#' + $_.ProcessId + '<' + $_.ParentProcessId + '@' + $_.CreationDate.ToString('HH:mm:ss') }) }
-      $now.Count -eq 0
-    } $Seconds $Label
-  } catch {
-    # Only true hypervisors report alarms; any errors thrown by the enumeration itself ($ErrorActionPreference = 'Stop' under CIM)
-    # Non-terminating errors will be converted into exceptions. They must be passed through unchanged; otherwise, they may be misreported as "timeouts but no active processes remaining".
-    if ($_.Exception.Message -ne "timeout:$Label") {
-      throw "process_enumeration_failed:$($Label):$($_.Exception.Message)"
-    }
-    # When the timeout occurs, it is necessary to specify who else is remaining: the active process can be distinguished by its PID, parent process, and birth time, allowing for distinction between "slow exit" and "re-launch".
-    # The handle view can expose zombie objects; reporting a single timeout label means letting the next person try again.
-    $live = @(Get-PressayLiveProcesses | ForEach-Object {
-      $_.Name + '#' + $_.ProcessId + '<' + $_.ParentProcessId + '@' + $_.CreationDate.ToString('HH:mm:ss') })
-    $handles = @(Get-Process Pressay,pressay-windows-helper -ErrorAction SilentlyContinue | ForEach-Object {
-      $exited = try { [string]$_.HasExited } catch { '?' }
-      $_.ProcessName + '#' + $_.Id + ' exited=' + $exited })
-    throw "timeout:$($Label):live=[$($live -join ',')] handles=[$($handles -join ',')] last=[$($script:lastLiveSnapshot -join ',')]"
-  }
-}
+${windowsProcessWaitPowerShell()}
 
 function Get-PEMachine([string]$Path) {
   $stream = [IO.File]::OpenRead($Path)
@@ -421,7 +387,7 @@ try {
   if (-not $protocolCommand.Contains($app)) { throw 'protocol_command_wrong_application' }
   Write-Stage 'PRESSAY_WINDOWS_PACKAGE_STAGE:protocol-registered'
   Stop-PressayProcesses
-  Wait-ProcessesStopped 15 'installed processes stopped'
+  Wait-ProcessesStopped 'installed processes stopped'
 
   if ($testSigning) {
     Write-Stage 'PRESSAY_WINDOWS_PACKAGE_STAGE:x64-payload-copy'
@@ -452,7 +418,7 @@ try {
     if ($x64Application.HasExited) { throw "x64_app_exited:$($x64Application.ExitCode)" }
     Stop-Process -Id $x64Application.Id -Force -ErrorAction SilentlyContinue
     Stop-PressayProcesses
-    Wait-ProcessesStopped 15 'x64 payload processes stopped'
+    Wait-ProcessesStopped 'x64 payload processes stopped'
     Write-Stage 'PRESSAY_WINDOWS_PACKAGE_STAGE:x64-payload-ok'
 
     Write-Stage 'PRESSAY_WINDOWS_PACKAGE_STAGE:update-feed-copy'
@@ -527,7 +493,7 @@ try {
     if ($oldApplication.HasExited) { throw 'old_version_did_not_start' }
     $oldPid = $oldApplication.Id
     Stop-Process -Id $oldPid -Force
-    Wait-ProcessesStopped 15 'old version exit'
+    Wait-ProcessesStopped 'old version exit'
     Write-Stage 'PRESSAY_WINDOWS_PACKAGE_STAGE:update-install'
     $update = Start-Process -FilePath $downloadedInstaller -ArgumentList @('/S', '--updated', '--force-run') -PassThru
     if (-not $update.WaitForExit(120000)) {
@@ -546,7 +512,7 @@ try {
     if ($updatedSelfTest.result.passed -ne $true) { throw 'updated_helper_self_test_failed' }
     Write-Stage 'PRESSAY_WINDOWS_PACKAGE_STAGE:update-restarted'
     Stop-PressayProcesses
-    Wait-ProcessesStopped 15 'updated processes stopped'
+    Wait-ProcessesStopped 'updated processes stopped'
   }
 
   if (-not (Test-Path $desktopShortcut) -or -not (Test-Path $startShortcut)) {

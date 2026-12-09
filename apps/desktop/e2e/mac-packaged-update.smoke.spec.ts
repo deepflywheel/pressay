@@ -84,6 +84,7 @@ test('当前源码的 Developer ID 签名旧版经 Squirrel/ShipIt 升级并由�
   let application: ChildProcess | undefined;
   let installedByTest = false;
   let updateSmokeUserData = '';
+  let relaunchBinding = '';
   let dmgAttached = false;
 
   try {
@@ -94,6 +95,14 @@ test('当前源码的 Developer ID 签名旧版经 Squirrel/ShipIt 升级并由�
     if (existsSync(bundle)) throw new Error(`升级 smoke 安装目标已存在：${bundle}`);
     mkdirSync(updateSmokeUserDataRoot, { recursive: true });
     updateSmokeUserData = mkdtempSync(path.join(updateSmokeUserDataRoot, 'run-'));
+    // ShipIt relaunches the updated bundle through LaunchServices, which drops this runner's
+    // environment; the binding lets the relaunched app find this round's data directory.
+    relaunchBinding = path.join(updateSmokeUserDataRoot, `${path.basename(bundle)}.relaunch.json`);
+    writeFileSync(
+      relaunchBinding,
+      JSON.stringify({ bundle, userDataDirectory: updateSmokeUserData }),
+      { mode: 0o600 },
+    );
     const userId = 'f6f26c55-58eb-499b-afe8-ebc8a9eb302a';
     const credentials = JSON.stringify({
       userId,
@@ -228,6 +237,7 @@ test('当前源码的 Developer ID 签名旧版经 Squirrel/ShipIt 升级并由�
       }
     }
     if (installedByTest) rmSync(bundle, { recursive: true, force: true });
+    if (relaunchBinding) rmSync(relaunchBinding, { force: true });
     if (updateSmokeUserData) rmSync(updateSmokeUserData, { recursive: true, force: true });
     try {
       rmdirSync(updateSmokeUserDataRoot);

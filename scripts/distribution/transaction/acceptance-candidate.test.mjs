@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test, vi } from 'vitest';
 import {
+  ACCEPTANCE_SIGNING_INPUTS,
   assembleAcceptanceCandidate,
   assembleServiceCandidate,
+  assertAcceptanceSigningInputs,
   assertPublishedDigest,
 } from './acceptance-candidate.mjs';
 
@@ -260,5 +262,89 @@ test('不含桌面平台的发布只冻结范围内的后台聚合包与官网�
         acceptanceRoot,
       }),
     /尚未准备完全部产物/u,
+  );
+});
+
+test('Android 在范围内时冻结 APK、校验文件与清单，并核对与 prepare 记录一致', () => {
+  const releaseCandidate = fixture();
+  const androidPackageDir = path.join(releaseCandidate.root, 'artifacts/mobile/android-release');
+  mkdirSync(androidPackageDir, { recursive: true });
+  const names = ['Pressay-1.2.0.apk', 'Pressay-1.2.0.apk.sha256', 'latest-android.yml'];
+  for (const name of names) writeFileSync(path.join(androidPackageDir, name), `body ${name}`);
+  const android = {
+    preparedAt: 'now',
+    files: names.map((name) => ({ name, sha256: sha(`body ${name}`) })),
+  };
+  const acceptanceRoot = path.join(releaseCandidate.root, 'artifacts/releases/android/acceptance');
+  const manifest = { ...releaseCandidate.manifest, scope: { android: true }, android };
+  const candidate = assembleServiceCandidate({
+    root: releaseCandidate.root,
+    manifest,
+    acceptanceRoot,
+    androidPackageDir,
+  });
+  const rel = (name) => path.relative(releaseCandidate.root, path.join(androidPackageDir, name));
+  assert.deepEqual(candidate.platforms, ['android']);
+  assert.deepEqual(
+    candidate.artifacts.map((item) => item.path),
+    names.map(rel),
+  );
+  assert.deepEqual(candidate.platformInputs, {
+    android: { files: { apk: rel(names[0]), checksum: rel(names[1]), feed: rel(names[2]) } },
+  });
+
+  writeFileSync(path.join(androidPackageDir, names[0]), 'rebuilt');
+  assert.throws(
+    () =>
+      assembleServiceCandidate({
+        root: releaseCandidate.root,
+        manifest,
+        acceptanceRoot,
+        androidPackageDir,
+      }),
+    /与 prepare 记录不符/u,
+  );
+  assert.throws(
+    () =>
+      assembleServiceCandidate({
+        root: releaseCandidate.root,
+        manifest: { ...manifest, android: { files: android.files } },
+        acceptanceRoot,
+        androidPackageDir,
+      }),
+    /尚未准备完 Android/u,
+  );
+});
+
+test('桌面候选缺签名环境时在下载与构建前立即失败，并指向正式入口', () => {
+  const complete = Object.fromEntries(ACCEPTANCE_SIGNING_INPUTS.map((name) => [name, 'x']));
+  assert.doesNotThrow(() => assertAcceptanceSigningInputs({ macos: true }, complete));
+  assert.throws(
+    () =>
+      assertAcceptanceSigningInputs(
+        { macos: true, windows: true },
+        { ...complete, APPLE_TEAM_ID: ' ' },
+      ),
+    /APPLE_TEAM_ID.*pressay:acceptance:candidate/u,
+  );
+  // Service-only candidates neither sign nor build desktop packages.
+  assert.doesNotThrow(() => assertAcceptanceSigningInputs({ backend: true, web: true }, {}));
+});
+
+test('冻结候选有正式产品命令入口，指向本脚本', () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(import.meta.dirname, '../../../package.json'), 'utf8'),
+  );
+  assert.equal(
+    manifest.scripts['pressay:acceptance:candidate'],
+    'node ./scripts/runtime/product-command.mjs acceptance:candidate',
+  );
+  assert.equal(
+    manifest.scripts['acceptance:candidate'],
+    'node scripts/runtime/run-local.mjs --script acceptance:candidate',
+  );
+  assert.equal(
+    manifest.dfLocalScripts['acceptance:candidate'],
+    'node scripts/distribution/transaction/acceptance-candidate.mjs',
   );
 });

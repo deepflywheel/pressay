@@ -97,7 +97,19 @@ test('Pressay gate registry 唯一拥有完整 release 顺序和资源层级', (
   );
   assert.deepEqual(
     publicPressayGatePlan('release').map(({ platform }) => platform),
-    [null, null, null, 'ios-host', 'ios-host', null, 'windows-host', 'windows-host', null, null],
+    [
+      null,
+      null,
+      null,
+      null,
+      'ios-host',
+      'ios-host',
+      null,
+      'windows-host',
+      'windows-host',
+      null,
+      null,
+    ],
   );
   assert.ok(PRESSAY_GATE_DEFINITIONS.every(({ requiresPreflight }) => requiresPreflight));
   assert.equal(pressayGateById('ios-ticket-lifecycle').humanVisible, false);
@@ -113,13 +125,13 @@ test('Pressay gate registry 唯一拥有完整 release 顺序和资源层级', (
   );
 });
 
-test('公共单 gate 与 release 都只在第一步执行一次 preflight', () => {
+test('公共单 gate 与 release 都只执行一次 preflight，发布门禁之前先做环境检查', () => {
   assert.deepEqual(
     publicPressayGatePlan('windows-package').map(({ id }) => id),
-    ['preflight', 'windows-package'],
+    ['environment', 'preflight', 'windows-package'],
   );
   const releasePlan = publicPressayGatePlan('release').map(({ id }) => id);
-  assert.deepEqual(releasePlan, ['preflight', ...PRESSAY_RELEASE_GATE_IDS]);
+  assert.deepEqual(releasePlan, ['environment', 'preflight', ...PRESSAY_RELEASE_GATE_IDS]);
   assert.equal(releasePlan.filter((id) => id === 'preflight').length, 1);
   assert.throws(() => publicPressayGatePlan('unknown'), /未知 Pressay gate/u);
 });
@@ -136,7 +148,8 @@ test('完整产品与 Desktop PR 计划都没有发行门禁或发行准备阶�
     const registry = pressayGateById(id);
     assert.equal(registry.localCi, false);
     assert.ok(publicPressayGatePlan('release').some((step) => step.id === id));
-    assert.deepEqual(publicPressayGatePlan(id)[0].args.slice(-2), ['--purpose', 'release']);
+    const preflight = publicPressayGatePlan(id).find((step) => step.id === 'preflight');
+    assert.deepEqual(preflight.args.slice(-2), ['--purpose', 'release']);
   }
 });
 
@@ -205,15 +218,15 @@ test('票据生命周期只在完整发布验收选择，日常 iOS 验收不选
 test('发布平台选择只过滤专属门禁，默认和离线 App 验收保留', () => {
   assert.deepEqual(
     publicPressayGatePlan('release', ['macos']).map((g) => g.id),
-    ['preflight', 'default', 'web-e2e', 'macos-host', 'macos-update', 'e2e'],
+    ['environment', 'preflight', 'default', 'web-e2e', 'macos-host', 'macos-update', 'e2e'],
   );
   assert.deepEqual(
     publicPressayGatePlan('release', ['windows']).map((g) => g.id),
-    ['preflight', 'default', 'web-e2e', 'windows-helper', 'windows-package'],
+    ['environment', 'preflight', 'default', 'web-e2e', 'windows-helper', 'windows-package'],
   );
   assert.deepEqual(
     publicPressayGatePlan('release', []).map((g) => g.id),
-    ['preflight', 'default', 'web-e2e'],
+    ['environment', 'preflight', 'default', 'web-e2e'],
   );
   assert.deepEqual(pressayPreflightResources(['macos']), ['worktree']);
   assert.deepEqual(pressayPreflightResources(['windows']), ['windows-host', 'worktree']);

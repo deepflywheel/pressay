@@ -11,6 +11,7 @@ import {
 import { openWindowsHost } from '../../../scripts/toolchain/scripts/windows-host/channel.mjs';
 import { runWindowsPackageProbe } from '../../../apps/desktop/scripts/windows-package/run-windows-package-probe.mjs';
 import { clientTargets } from '../publish-release.mjs';
+import { verifyAndroidReleaseArtifacts } from '../../../apps/mobile/scripts/store/release-android.mjs';
 import { assertPressayReleaseSupport, verifyReleaseArchives } from './release-inputs.mjs';
 import { artifactSnapshot } from '../../../scripts/toolchain/scripts/acceptance/run.mjs';
 
@@ -55,7 +56,7 @@ if (locked) {
   );
   run(commands, { profile: 'release', platforms, frozenCandidate: file });
   const actualGates = [];
-  for (const p of platforms) {
+  for (const p of [...platforms, ...candidate.platforms.filter((p) => p === 'android')]) {
     if (p === 'windows') {
       const input = candidate.platformInputs.windows;
       const formal = clientTargets.windows.collect(candidate.version, candidate.head);
@@ -71,6 +72,21 @@ if (locked) {
       );
       if (result.error || result.status !== 0) throw new Error('Windows 实际候选安装升级失败');
       actualGates.push('windows-package');
+    } else if (p === 'android') {
+      // No install/upgrade lane: verify the frozen APK itself (release certificate, package,
+      // versionName/versionCode via apksigner and aapt2) and its SHA-256 file and feed.
+      const input = candidate.platformInputs.android.files;
+      const dir = clientTargets.android.packageDir;
+      const artifacts = verifyAndroidReleaseArtifacts(dir, candidate.version);
+      const roles = {
+        apk: artifacts.installer,
+        checksum: `${artifacts.installer}.sha256`,
+        feed: clientTargets.android.feed,
+      };
+      for (const [role, name] of Object.entries(roles))
+        if (owned(input[role]) !== owned(path.join(clientTargets.android.packageDir, name)))
+          throw new Error(`Android 候选 ${role} 不是当前版本的正式发布件`);
+      actualGates.push('android-package');
     } else if (p === 'macos') {
       const input = candidate.platformInputs.macos;
       const manifestFile = owned(input.manifest);
