@@ -60,8 +60,17 @@ export class KeyboardHostModule extends TurboModule {
   commandPressOut(timestampMs: number, cancelled: boolean): void {
     keyboardBridge.actions?.commandPressOut(timestampMs, cancelled);
   }
+  commandRange(timestampMs: number, scope: string): void {
+    keyboardBridge.actions?.commandRange(timestampMs, scope);
+  }
   abortRun(): void {
     keyboardBridge.actions?.abortRun();
+  }
+  undoDictation(): void {
+    keyboardBridge.actions?.undoDictation();
+  }
+  redoDictation(): void {
+    keyboardBridge.actions?.redoDictation();
   }
   dismissVersionNotice(id: number): void {
     keyboardBridge.actions?.dismissVersionNotice(id);

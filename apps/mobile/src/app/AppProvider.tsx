@@ -332,6 +332,11 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   );
   /** Run in the frozen target language specified in `T_confirm`: The result metadata should be returned to the keyboard. */
   const keyboardRunOutputLanguages = useRef(new Map<string, string>());
+  /**
+   * Command runs confirmed on a rewrite range (held "Help me write" key): the range frozen at `T_confirm` arrives with
+   * `commit` and replaces the selection from `start` as the material.
+   */
+  const keyboardRunRewriteMaterials = useRef(new Map<string, string>());
   const keyboardRunListeners = useRef(new Set<(mode: KeyboardPracticeMode) => void>());
   const ticketLifecycleQa = useRef<ReturnType<typeof createTicketLifecycleQaProbe>>(null);
   /**
@@ -1216,6 +1221,9 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         // The keyboard has been translated and recorded. If the host app runs orally, both sides will speak separately.
         const outputLanguage =
           TRANSLATION_LANGUAGE_SCHEMA.safeParse(event.outputLanguage).data ?? null;
+        if (typeof event.selection === 'string' && event.selection.length > 0) {
+          keyboardRunRewriteMaterials.current.set(event.requestId, event.selection);
+        }
         if (outputLanguage) {
           keyboardRunOutputLanguages.current.set(event.requestId, outputLanguage);
           // Confirming means the account was last selected and synchronized to the cloud. The list has been updated and no longer contains it (another device has just been removed), so no action is needed.
@@ -1264,6 +1272,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         return;
       }
       if (event.action === 'cancel') {
+        keyboardRunRewriteMaterials.current.delete(event.requestId);
         const active = activeKeyboardRun.current;
         if (active?.requestId === event.requestId) active.commandAbort?.abort();
         else cancelledBeforeKeyboardRun.current.add(event.requestId);
@@ -1406,8 +1415,12 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         let commandDelivery: 'replace' | 'insert' | null = null;
         if (event.runMode === 'command') {
           commandInstruction = commandInstructionOf(result.sentences);
+          // A rewrite range confirmed at `T_confirm` (commit) wins over the selection read at `T_press` (start).
+          const material =
+            keyboardRunRewriteMaterials.current.get(event.requestId) ?? event.selection ?? '';
+          keyboardRunRewriteMaterials.current.delete(event.requestId);
           const rewritten = await rewriteSelection(
-            event.selection ?? '',
+            material,
             result.sentences,
             event.requestId,
             commandAbort?.signal,

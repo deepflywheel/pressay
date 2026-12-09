@@ -33,6 +33,7 @@ export const DOWNLOAD_PAGE: {
   androidButton: Copy;
   apkLink: Copy;
   harmonyOSPending: Copy;
+  harmonyOSBeta: Copy;
   googlePlay: Copy;
   android: Copy;
   androidPending: Copy;
@@ -126,6 +127,11 @@ export const DOWNLOAD_PAGE: {
     'zh-CN': '鸿蒙版（即将发布）',
     'en-US': 'HarmonyOS (coming soon)',
     'zh-TW': '鴻蒙版（即將發布）',
+  },
+  harmonyOSBeta: {
+    'zh-CN': '加入鸿蒙版测试（HarmonyOS 5 及以上）',
+    'en-US': 'Join the HarmonyOS beta (HarmonyOS 5+)',
+    'zh-TW': '加入鴻蒙版測試（HarmonyOS 5 以上）',
   },
   googlePlay: { 'zh-CN': 'Google Play', 'en-US': 'Google Play', 'zh-TW': 'Google Play' },
   android: {

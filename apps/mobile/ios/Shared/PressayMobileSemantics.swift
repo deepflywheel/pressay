@@ -133,16 +133,27 @@ enum PressayCommandModePolicy {
 
   /**
    * Pattern restoration after keyboard reconstruction: `request.mode == "command"` is the instruction (`selection` can be omitted);
+   * a command confirmed on a rewrite range carries its material in `commit.json.selection` instead.
    * Otherwise, refer to `commit.json.outputLanguage`. If it exists, I will translate it; if not, I will give a oral explanation.
    */
   static func restoredMode(request: [String: Any]?, commit: [String: Any]?) -> Mode {
     if request?["mode"] as? String == "command" {
-      return .command(selection: (request?["selection"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+      let selection = restoredRewriteScope(request: request, commit: commit) != nil
+        ? commit?["selection"] as? String
+        : request?["selection"] as? String
+      return .command(selection: selection.flatMap { $0.isEmpty ? nil : $0 })
     }
     if let language = commit?["outputLanguage"] as? String, !language.isEmpty {
       return .translation(language: language)
     }
     return .dictation
+  }
+
+  /** The rewrite range a restored command run was confirmed on; nil when its material is the selection read at `T_press`. */
+  static func restoredRewriteScope(request: [String: Any]?, commit: [String: Any]?) -> PressayRewriteScope? {
+    guard request?["mode"] as? String == "command",
+          let selection = commit?["selection"] as? String, !selection.isEmpty else { return nil }
+    return (commit?["rewriteScope"] as? String).flatMap(PressayRewriteScope.init(rawValue:))
   }
 
   /**
@@ -372,5 +383,144 @@ enum PressayDictationContext {
     var texts = [context["appId"] as? String ?? ""]
     if let input = context["input"] as? [String: Any] { texts += input.values.map { $0 as? String ?? "" } }
     return texts.contains { !$0.isEmpty } ? context : nil
+  }
+}
+
+/**
+ * Undo / redo of the latest dictation (voice keyboard, as in Typeless): one level only, for the text the latest
+ * dictation or translation run wrote straight into the host.
+ *
+ * Stricter than Typeless: it never searches the host or moves the cursor. Undo deletes only while the text right
+ * before the cursor is still exactly what the run wrote and nothing is selected; redo writes again only while the
+ * text before the cursor is what undo left. Any mismatch means the host changed, so the state is dropped and the
+ * host is left alone. The controller clears it on any key, a new run, and a new host session.
+ *
+ * Mirrors android/.../PressayDictationUndo.kt and harmony/entry/src/main/ets/ime/DictationUndo.ts. `deleteBackward`
+ * on iOS removes one character (grapheme) at a time, so undo counts characters, not UTF-16 units.
+ */
+struct PressayDictationUndo {
+  /** Context kept around the run's text to tell whether the host changed between undo and redo. */
+  static let anchorCharacters = 64
+
+  private var text: String?
+  private var undone = false
+  private var anchor = ""
+
+  /// The model field `voiceEdit`: "undo", "redo", or nil (nothing to undo).
+  var edit: String? {
+    guard text != nil else { return nil }
+    return undone ? "redo" : "undo"
+  }
+
+  mutating func recorded(_ inserted: String) {
+    guard !inserted.isEmpty else {
+      clear()
+      return
+    }
+    text = inserted
+    undone = false
+    anchor = ""
+  }
+
+  /// Returns whether there was anything to drop, so the caller republishes the model only on a change.
+  @discardableResult
+  mutating func clear() -> Bool {
+    let had = text != nil
+    text = nil
+    undone = false
+    anchor = ""
+    return had
+  }
+
+  /// How many `deleteBackward` calls remove the run's text, or nil when the host no longer matches (state dropped).
+  mutating func undo(before: String?, selected: String?) -> Int? {
+    guard let inserted = text else { return nil }
+    guard !undone, selected?.isEmpty ?? true, let before, before.hasSuffix(inserted) else {
+      clear()
+      return nil
+    }
+    undone = true
+    anchor = String(before.dropLast(inserted.count).suffix(Self.anchorCharacters))
+    return inserted.count
+  }
+
+  /// The text to write again at the cursor, or nil when the host changed since undo (state dropped).
+  mutating func redo(before: String?, selected: String?) -> String? {
+    guard let inserted = text else { return nil }
+    guard undone, selected?.isEmpty ?? true, String((before ?? "").suffix(Self.anchorCharacters)) == anchor else {
+      clear()
+      return nil
+    }
+    undone = false
+    anchor = ""
+    return inserted
+  }
+}
+
+/** Rewrite range chosen by holding the "Help me write" key and releasing on a block (RN `RewriteScope`). */
+enum PressayRewriteScope: String, Equatable {
+  case all
+  case paragraph
+}
+
+/**
+ * One rewrite range of the host field around the cursor: [head] is the part before the selection (the cursor when
+ * nothing is selected), [selected] the selection itself, [tail] the part after it. [text] is the frozen material.
+ */
+struct PressayRewriteRange: Equatable {
+  let head: String
+  let selected: String
+  let tail: String
+  var text: String { head + selected + tail }
+}
+
+/**
+ * Pure range rules, identical on Android and HarmonyOS (`PressayRewriteRangePolicy` / `RewriteRange.ts`).
+ *
+ * `all` is everything the text document proxy exposes around the cursor; `paragraph` is the line the cursor (or
+ * selection) is on, from just after the previous line break to just before the next one, line breaks left in place.
+ * A blank range is no material. Write-back recomputes the same scope and replaces only an identical text.
+ */
+enum PressayRewriteRangePolicy {
+  static func range(scope: PressayRewriteScope, before: String, selected: String, after: String) -> PressayRewriteRange? {
+    // UTF-16 scanning keeps "\r\n" two separate breaks, like the other platforms (Swift treats it as one Character).
+    let before16 = Array(before.utf16)
+    let after16 = Array(after.utf16)
+    var start = 0
+    var end = after16.count
+    if scope == .paragraph {
+      start = (before16.lastIndex(where: isLineBreak) ?? -1) + 1
+      end = after16.firstIndex(where: isLineBreak) ?? after16.count
+    }
+    let head = String(decoding: before16[start...], as: UTF16.self)
+    let tail = String(decoding: after16[..<end], as: UTF16.self)
+    let range = PressayRewriteRange(head: head, selected: selected, tail: tail)
+    return range.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : range
+  }
+
+  /** Edit layout preview bound in UTF-16 units (Android `PREVIEW_LIMIT`): the preview scrolls, but the model is republished often and stays small. */
+  static let previewLimit = 10_000
+
+  /** Head of the material for the edit layout preview, cut on a character boundary. */
+  static func preview(_ material: String) -> String {
+    guard material.utf16.count > previewLimit else { return material }
+    var head = ""
+    var units = 0
+    for character in material {
+      units += character.utf16.count
+      if units > previewLimit { break }
+      head.append(character)
+    }
+    return head
+  }
+
+  /** Write-back: the recomputed range must be identical, unit for unit, to the frozen material. */
+  static func matches(frozen: String?, current: PressayRewriteRange?) -> Bool {
+    guard let frozen, !frozen.isEmpty, let current else { return false }
+    return current.text.utf16.elementsEqual(frozen.utf16)
+  }
+
+  private static func isLineBreak(_ unit: UTF16.CodeUnit) -> Bool {
+    unit == 0x0A || unit == 0x0D || unit == 0x2029
   }
 }

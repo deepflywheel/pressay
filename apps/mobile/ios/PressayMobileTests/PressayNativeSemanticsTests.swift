@@ -532,6 +532,38 @@ final class PressayNativeSemanticsTests: XCTestCase {
     XCTAssertEqual(PressayCommandModePolicy.restoredMode(request: nil, commit: nil), .dictation)
   }
 
+  /** Rewrite range (held "Help me write"): same rules as Android `PressayRewriteRangePolicy` and HarmonyOS `RewriteRange.ts`. */
+  func test_改写范围按光标所在行或全部正文切出_换行留在原处() {
+    let before = "第一行\n第二行前"
+    let after = "后\r\n第三行"
+    XCTAssertEqual(PressayRewriteRangePolicy.range(scope: .all, before: before, selected: "", after: after)?.text, "第一行\n第二行前后\r\n第三行")
+    XCTAssertEqual(
+      PressayRewriteRangePolicy.range(scope: .paragraph, before: before, selected: "", after: after),
+      PressayRewriteRange(head: "第二行前", selected: "", tail: "后")
+    )
+    XCTAssertEqual(PressayRewriteRangePolicy.range(scope: .paragraph, before: before, selected: "选中", after: after)?.text, "第二行前选中后")
+    XCTAssertEqual(PressayRewriteRangePolicy.range(scope: .paragraph, before: "上\u{2029}", selected: "", after: "段\n下")?.text, "段")
+    XCTAssertNil(PressayRewriteRangePolicy.range(scope: .paragraph, before: "上一行\n", selected: "", after: "\n下一行"))
+    XCTAssertNil(PressayRewriteRangePolicy.range(scope: .all, before: " \n", selected: "", after: " "))
+    // Write-back: the recomputed range must be identical to the frozen material.
+    let same = PressayRewriteRangePolicy.range(scope: .paragraph, before: "a\nb", selected: "", after: "cd\ne")
+    let edited = PressayRewriteRangePolicy.range(scope: .paragraph, before: "a\nbc", selected: "", after: "dx\ne")
+    XCTAssertTrue(PressayRewriteRangePolicy.matches(frozen: "bcd", current: same))
+    XCTAssertFalse(PressayRewriteRangePolicy.matches(frozen: "bcd", current: edited))
+    XCTAssertFalse(PressayRewriteRangePolicy.matches(frozen: nil, current: same))
+  }
+
+  /** A command confirmed on a rewrite range carries its material and scope in commit.json; the rebuilt keyboard restores both. */
+  func test_改写范围随提交标记恢复() {
+    let request: [String: Any] = ["mode": "command", "selection": "按下时的选区"]
+    let commit: [String: Any] = ["at": "t", "atTicks": "1", "selection": "第二行", "rewriteScope": "paragraph"]
+    XCTAssertEqual(PressayCommandModePolicy.restoredMode(request: request, commit: commit), .command(selection: "第二行"))
+    XCTAssertEqual(PressayCommandModePolicy.restoredRewriteScope(request: request, commit: commit), .paragraph)
+    XCTAssertEqual(PressayCommandModePolicy.restoredMode(request: request, commit: ["at": "t"]), .command(selection: "按下时的选区"))
+    XCTAssertNil(PressayCommandModePolicy.restoredRewriteScope(request: request, commit: ["at": "t"]))
+    XCTAssertNil(PressayCommandModePolicy.restoredRewriteScope(request: ["mode": "dictation"], commit: commit))
+  }
+
   func test_仅在能证明选区未变时回写改写结果() {
     XCTAssertEqual(PressayCommandModePolicy.writeBack(frozenSelection: "a b", currentSelection: "a b", keyboardPresent: true), .replace)
     XCTAssertEqual(PressayCommandModePolicy.writeBack(frozenSelection: "a b", currentSelection: "a", keyboardPresent: true), .landInHistory)
@@ -984,6 +1016,51 @@ final class PressayNativeSemanticsTests: XCTestCase {
       }
       XCTAssertTrue(NSDictionary(dictionary: actual).isEqual(to: expected), name)
     }
+  }
+
+  func test_最近一次口述可撤销_撤销后可重做_重做后可再撤销() {
+    var undo = PressayDictationUndo()
+    XCTAssertNil(undo.edit)
+    undo.recorded("你好世界")
+    XCTAssertEqual(undo.edit, "undo")
+    XCTAssertEqual(undo.undo(before: "前文。你好世界", selected: nil), 4)
+    XCTAssertEqual(undo.edit, "redo")
+    XCTAssertEqual(undo.redo(before: "前文。", selected: ""), "你好世界")
+    XCTAssertEqual(undo.edit, "undo")
+    XCTAssertEqual(undo.undo(before: "前文。你好世界", selected: nil), 4)
+  }
+
+  func test_撤销按字形计数_表情只退格一次() {
+    var undo = PressayDictationUndo()
+    undo.recorded("好👍🏽")
+    XCTAssertEqual(undo.undo(before: "好👍🏽", selected: nil), 2)
+  }
+
+  func test_宿主改动或有选区时撤销重做都不动宿主并收起按键() {
+    var undo = PressayDictationUndo()
+    undo.recorded("你好世界")
+    XCTAssertNil(undo.undo(before: "你好世界！", selected: nil))
+    XCTAssertNil(undo.edit)
+
+    undo.recorded("你好世界")
+    XCTAssertNil(undo.undo(before: "你好世界", selected: "世界"))
+    XCTAssertNil(undo.edit)
+
+    undo.recorded("你好世界")
+    _ = undo.undo(before: "前文。你好世界", selected: nil)
+    XCTAssertNil(undo.redo(before: "前文。改了", selected: nil))
+    XCTAssertNil(undo.edit)
+  }
+
+  func test_新口述替换旧口述_清空后无可撤销() {
+    var undo = PressayDictationUndo()
+    undo.recorded("第一段")
+    undo.recorded("第二段")
+    XCTAssertNil(undo.undo(before: "第一段", selected: nil))
+    undo.recorded("第三段")
+    XCTAssertTrue(undo.clear())
+    XCTAssertNil(undo.edit)
+    XCTAssertFalse(undo.clear())
   }
 
   private var contractFixtures: URL {

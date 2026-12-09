@@ -75,8 +75,12 @@ const localizedCaptions = Object.fromEntries(
           userAgentData: navigator.userAgentData,
         });
         const target = mobileAppTarget(platform, stores);
-        // Not a mobile device: Do not display this page; switch to the download page before drawing.
-        if (platform !== 'android' && platform !== 'ios') {
+        // Not a phone with a store here (HarmonyOS only once its beta invitation is live): switch to the download page before drawing.
+        const mobile =
+          platform === 'android' ||
+          platform === 'ios' ||
+          (platform === 'harmonyos' && !!stores.harmonyOS);
+        if (!mobile) {
           location.replace(target);
           return;
         }
@@ -118,7 +122,8 @@ const localizedCaptions = Object.fromEntries(
         gap: 12px;
       }
       :root[data-platform='android'] [data-store]:not([data-store='google-play']),
-      :root[data-platform='ios'] [data-store]:not([data-store='ios']) {
+      :root[data-platform='ios'] [data-store]:not([data-store='ios']),
+      :root[data-platform='harmonyos'] [data-store]:not([data-store='harmonyos']) {
         display: none;
       }
     </style>
@@ -155,6 +160,19 @@ const localizedCaptions = Object.fromEntries(
             <span class="download-store-name">Google Play</span>
           </span>
         </DownloadButton>
+        {stores.harmonyOS && <DownloadButton href={stores.harmonyOS} data-store="harmonyos">
+          <img
+            src="/platform-icons/harmonyos.svg"
+            alt=""
+            width="44"
+            height="44"
+            class="download-platform-icon"
+          />
+          <span class="download-store-badge">
+            <span class="download-store-caption">Join the beta on</span>
+            <span class="download-store-name">AppGallery</span>
+          </span>
+        </DownloadButton>}
         <LinkButton href="/download/" variant="tertiary" data-store="all"
           >All downloads · 全部下载 · 全部下載</LinkButton
         >

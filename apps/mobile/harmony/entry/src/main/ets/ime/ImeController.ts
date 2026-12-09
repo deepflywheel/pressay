@@ -35,6 +35,7 @@ import {
   RewriteError,
   rewriteSelection,
 } from './ImeRewriteClient';
+import type { CommandDelivery } from './ImeRewriteClient';
 import { sealContext } from '../pressay/ContextSeal';
 import {
   CLIENT_DOWNLOAD_URL,
@@ -49,6 +50,13 @@ import type { RunFailureReason, RunTerminalName } from './RunEvents';
 import { remainingSeconds } from './VoiceRunPolicy';
 import type { ClientAsrDiagnostics } from './VoiceRunPolicy';
 import { initialShift } from './FieldPolicy';
+import {
+  REWRITE_CONTEXT_LIMIT,
+  rewritePreview,
+  rewriteRange,
+  rewriteScopeOf,
+} from './RewriteRange';
+import type { RewriteRange, RewriteScope } from './RewriteRange';
 import abilityAccessCtrl from '@ohos.abilityAccessCtrl';
 import {
   QuotaNotice,
@@ -64,6 +72,7 @@ import {
   OBSERVATION_POLL_MS,
   observationSnapshot,
 } from './ImeDictionaryObservation';
+import { ANCHOR_CHARS, DictationUndo } from './DictationUndo';
 import { countWords, ImeVoiceSession, RunMode, RunResult, VoicePhase } from './ImeVoiceSession';
 import { KeyboardActions, LEVEL_EVENT, MODEL_EVENT, keyboardBridge } from './KeyboardBridge';
 import type { KeyboardRuntime } from './rnohContext';
@@ -165,10 +174,10 @@ const TEXT: Record<string, Record<string, string>> = {
     'zh-CN': '鸿蒙版暂未支持',
     'zh-TW': '鴻蒙版暫未支援',
   },
-  noHold: {
-    'en-US': 'No need to hold — tap once to start dictating',
-    'zh-CN': '无需长按，点按一下即可开始录音',
-    'zh-TW': '無需長按，點按一下即可開始錄音',
+  rewriteRangeEmpty: {
+    'en-US': 'Nothing here to edit',
+    'zh-CN': '这里没有可改写的文字',
+    'zh-TW': '這裡沒有可改寫的文字',
   },
   addTranslationLanguages: {
     'en-US': 'Add translation languages in Pressay first',
@@ -434,11 +443,19 @@ export class ImeController implements KeyboardActions {
   private choosing = false;
   /** Held past the threshold without anything to pick: a one-line hint, then back to idle on release. */
   private hintText: string | null = null;
-  /** Selection frozen when "Help me write" was pressed ('' when nothing was selected). */
+  /** "Help me write" held past the threshold: the surface shows the rewrite range picker. */
+  private rewriteChoosing = false;
+  /**
+   * Material frozen for the command run: the selection when "Help me write" was pressed ('' when nothing was
+   * selected), or the rewrite range released on in the picker (`frozenScope` names it; null for a selection).
+   */
   private frozenSelection = '';
+  private frozenScope: RewriteScope | null = null;
   /** Command run done listening, waiting for /api/v1/commands. */
   private rewriting = false;
   /** Host selection as the system last reported it (selectionChange); -1 while unknown. */
+  /** Undo / redo of the latest dictation; cleared on any key, a new run, and a new host session. */
+  private readonly dictationUndo = new DictationUndo();
   private selectionBegin = -1;
   private selectionEnd = -1;
   private succeededShowing = false;
@@ -568,6 +585,8 @@ export class ImeController implements KeyboardActions {
     this.client = client;
     this.selectionBegin = -1;
     this.selectionEnd = -1;
+    // Another field (or the keyboard shown again): the latest dictation is not undoable here.
+    this.dictationUndo.clear();
     this.hostGeneration += 1;
     this.keyboardVisible = true;
     this.clearAllNotices();
@@ -888,7 +907,8 @@ export class ImeController implements KeyboardActions {
       // Stop discipline is always "tap again to stop" (phases.md); the line names the mode.
       state = 'listening';
       if (this.runMode === 'command') {
-        text = this.tr('commandListening');
+        // With material the edit layout titles the prompt itself ("Speak to edit"): this line only says how to stop.
+        text = this.frozenSelection ? this.tr('tapToFinish') : this.tr('commandListening');
       } else if (this.runMode === 'translation') {
         text = this.tr('translationListening');
         translationLanguage = this.translationLanguage;
@@ -903,8 +923,9 @@ export class ImeController implements KeyboardActions {
     } else if (this.starting) {
       state = 'connecting';
       text = this.tr('connecting');
-    } else if (this.choosing) {
-      // No run yet: no waveform and no abort ×; the surface draws the picker from `translationLanguages`.
+    } else if (this.choosing || this.rewriteChoosing) {
+      // No run yet: no waveform and no abort ×; the surface draws the picker (translation targets from
+      // `translationLanguages`, or the rewrite ranges when `picker` is 'rewrite').
       state = 'choosing';
       showMic = true;
     } else if (this.hintText !== null) {
@@ -920,7 +941,7 @@ export class ImeController implements KeyboardActions {
     } else {
       showMic = true;
     }
-    return {
+    const presentation: Record<string, unknown> = {
       state,
       text,
       contentTone: 'onOverlay',
@@ -930,6 +951,16 @@ export class ImeController implements KeyboardActions {
       runActive: this.runActive() && !this.secureInput && this.activeVoicePaneId() !== null,
       translationLanguage,
     };
+    if (state === 'choosing' && this.rewriteChoosing) presentation.picker = 'rewrite';
+    // Edit layout (Android `editPreview`): the command run previews the material it rewrites while it connects and listens.
+    if (
+      (state === 'listening' || state === 'connecting') &&
+      this.runMode === 'command' &&
+      this.frozenSelection
+    ) {
+      presentation.editPreview = rewritePreview(this.frozenSelection);
+    }
+    return presentation;
   }
 
   private buildModel(): Record<string, unknown> {
@@ -973,6 +1004,7 @@ export class ImeController implements KeyboardActions {
       switchTutorial: false,
       voiceHintPending: !this.secureInput && !this.voiceKeyHintSeen,
       voice: this.voicePresentation(),
+      voiceEdit: this.dictationUndo.edit,
       translationLanguages: this.translationLanguages(),
       notice:
         current === null
@@ -1189,12 +1221,65 @@ export class ImeController implements KeyboardActions {
   }
 
   insertText(text: string): void {
+    this.dropDictationUndo();
     void this.client?.insertText(text);
+  }
+
+  /** Any key typed on Pressay ends undo / redo of the latest dictation (Android `dropDictationUndo`). */
+  private dropDictationUndo(): void {
+    if (this.dictationUndo.clear()) this.publishModel();
+  }
+
+  /**
+   * Undo key: delete the latest dictation's text, only while it still sits right before the cursor with nothing
+   * selected; otherwise drop the key and leave the host alone (Android `undoDictation`).
+   */
+  undoDictation(): void {
+    const client = this.client;
+    if (this.runActive() || this.rewriting || !client) return;
+    let before: string | null = null;
+    try {
+      before = client.getForwardSync(this.dictationUndo.undoWindow());
+    } catch {
+      before = null;
+    }
+    const count = this.dictationUndo.undo(before, this.hasSelectionRange());
+    if (count !== null) {
+      try {
+        client.deleteForwardSync(count);
+        this.endObservation();
+      } catch {
+        this.dictationUndo.clear();
+      }
+    }
+    this.publishModel();
+  }
+
+  /** Redo key: write the undone text again, only while the text before the cursor is what undo left. */
+  redoDictation(): void {
+    const client = this.client;
+    if (this.runActive() || this.rewriting || !client) return;
+    let before: string | null = null;
+    try {
+      before = client.getForwardSync(ANCHOR_CHARS);
+    } catch {
+      before = null;
+    }
+    const text = this.dictationUndo.redo(before, this.hasSelectionRange());
+    if (text !== null) {
+      try {
+        client.insertTextSync(text);
+      } catch {
+        this.dictationUndo.clear();
+      }
+    }
+    this.publishModel();
   }
 
   /** Writes the composition inline into the host (candidates.md). Never called before the engine is wired up;
    * when the host does not support preview text, only the final commit is written. */
   setComposition(text: string): void {
+    this.dropDictationUndo();
     const client = this.client;
     if (!client) return;
     try {
@@ -1217,10 +1302,12 @@ export class ImeController implements KeyboardActions {
 
   /** Backspace: InputClient.deleteForward deletes the character before the cursor. */
   deleteBackward(): void {
+    this.dropDictationUndo();
     void this.client?.deleteForward(1);
   }
 
   performReturn(): void {
+    this.dropDictationUndo();
     const client = this.client;
     if (!client) return;
     // Enter often sends the message: read the field once more before the host handles it.
@@ -1321,7 +1408,8 @@ export class ImeController implements KeyboardActions {
 
   /**
    * "Help me write" pressed: the selection is read once, right now, as the material (empty when nothing is
-   * selected) and stays frozen for the run. Holding only hints that a tap is enough.
+   * selected) and stays frozen for the run. Holding past the threshold opens the rewrite range picker
+   * (Android `showHoldHint`).
    */
   commandPressIn(_timestampMs: number): void {
     if (this.pressing !== null || this.runActive() || this.session?.running || this.secureInput)
@@ -1335,8 +1423,9 @@ export class ImeController implements KeyboardActions {
     }
     this.pressing = 'command';
     this.frozenSelection = selection ?? '';
+    this.frozenScope = null;
     this.startHold(() => {
-      this.hintText = this.tr('noHold');
+      this.rewriteChoosing = true;
     });
     this.prepareRun(true);
     this.publishModel();
@@ -1344,15 +1433,59 @@ export class ImeController implements KeyboardActions {
 
   commandPressOut(_timestampMs: number, cancelled: boolean): void {
     if (this.pressing !== 'command') return;
-    const held = this.hintText !== null;
+    // Released past the threshold outside a range block (cancel zone): back to idle, nothing started.
+    const held = this.rewriteChoosing;
     this.resetPress();
     if (cancelled || held) {
-      this.frozenSelection = '';
+      this.clearFrozenMaterial();
       this.discardPrepared();
       this.publishModel();
       return;
     }
     this.confirmRun('command');
+  }
+
+  /**
+   * Released on a range in the rewrite picker (Android `commandRange`): that range of the field replaces the
+   * selection read at the press as the frozen material, and the command run starts. A blank or unreadable range
+   * has nothing to rewrite: say so and go back to idle.
+   */
+  commandRange(_timestampMs: number, scope: string): void {
+    const choosing = this.pressing === 'command' && this.rewriteChoosing;
+    this.resetPress();
+    const rewriteScope = rewriteScopeOf(scope);
+    const range = choosing && rewriteScope ? this.readRewriteRange(rewriteScope) : null;
+    if (!choosing || !rewriteScope || !range) {
+      this.clearFrozenMaterial();
+      this.discardPrepared();
+      if (choosing) this.showNotice(this.tr('rewriteRangeEmpty'), 'warning');
+      this.publishModel();
+      return;
+    }
+    this.frozenSelection = range.text;
+    this.frozenScope = rewriteScope;
+    this.confirmRun('command');
+  }
+
+  /** One rewrite range around the current cursor; null when blank or when the editor will not hand text over. */
+  private readRewriteRange(scope: RewriteScope): RewriteRange | null {
+    const client = this.client;
+    if (!client || this.secureInput) return null;
+    const selected = this.readSelection();
+    if (selected === null) return null;
+    try {
+      // With a selection, getForward reads before its start and getBackward after its end.
+      const before = client.getForwardSync(REWRITE_CONTEXT_LIMIT);
+      const after = client.getBackwardSync(REWRITE_CONTEXT_LIMIT);
+      return rewriteRange(scope, before, selected, after);
+    } catch {
+      return null;
+    }
+  }
+
+  private clearFrozenMaterial(): void {
+    this.frozenSelection = '';
+    this.frozenScope = null;
   }
 
   private startHold(onHold: () => void): void {
@@ -1374,6 +1507,7 @@ export class ImeController implements KeyboardActions {
     this.clearHold();
     this.pressing = null;
     this.choosing = false;
+    this.rewriteChoosing = false;
     this.hintText = null;
   }
 
@@ -1487,7 +1621,7 @@ export class ImeController implements KeyboardActions {
     // A rewrite in flight is dropped: the reply will find a newer generation and keep the host untouched.
     this.rewriteGeneration += 1;
     this.rewriting = false;
-    this.frozenSelection = '';
+    this.clearFrozenMaterial();
     this.publishModel();
   }
 
@@ -1543,6 +1677,8 @@ export class ImeController implements KeyboardActions {
    */
   private prepareRun(command: boolean): void {
     if (this.secureInput || this.session?.running) return;
+    // A new run replaces the latest dictation: what was undoable before it no longer is.
+    this.dictationUndo.clear();
     // A blocked build records nothing: say so and look again in case it was lifted (Android `prepareRecording`).
     if (this.policy.blocked()) {
       this.showVersionNotice(true);
@@ -1607,7 +1743,7 @@ export class ImeController implements KeyboardActions {
             reason ?? 'service_unavailable',
           );
           this.starting = false;
-          this.frozenSelection = '';
+          this.clearFrozenMaterial();
           this.resetPress();
           if (recovery === 'client_unsupported') {
             // The server refused this build: the block is shared with the main app and shown until updated.
@@ -1804,7 +1940,7 @@ export class ImeController implements KeyboardActions {
     this.clearNotice();
     this.runMode = mode;
     this.translationLanguage = mode === 'translation' ? language : null;
-    if (mode !== 'command') this.frozenSelection = '';
+    if (mode !== 'command') this.clearFrozenMaterial();
     this.starting = true;
     this.succeededShowing = false;
     this.durationWarning = null;
@@ -2280,7 +2416,8 @@ export class ImeController implements KeyboardActions {
     target: RunEventTarget | null,
   ): void {
     const selection = this.frozenSelection;
-    this.frozenSelection = '';
+    const scope = this.frozenScope;
+    this.clearFrozenMaterial();
     const instruction = (result.transcript.trim() || result.text.trim()).slice(0, 500);
     if (!instruction) {
       // No instruction heard is the empty terminal state (Android `executeCommandMode`).
@@ -2329,6 +2466,16 @@ export class ImeController implements KeyboardActions {
           this.copyFallback(reply.text, record);
           return;
         }
+        if (scope !== null) {
+          // A rewrite range: recompute it around the cursor, select exactly it, and insert over it. Anything
+          // else (text edited meanwhile, editor refusing the selection) keeps the host as it is.
+          if (!this.client || !this.selectRewriteRange(scope, selection, reply.delivery)) {
+            this.copyFallback(reply.text, record);
+            return;
+          }
+          this.deliver(reply.text, record, 'command');
+          return;
+        }
         const current = this.readSelection();
         // Some editors refuse reads while their selection menu is up. An unreadable but non-empty selection
         // must not count as "nothing selected": inserting would silently replace it.
@@ -2345,11 +2492,40 @@ export class ImeController implements KeyboardActions {
         if (generation !== this.rewriteGeneration) return;
         this.rewriting = false;
         if (this.rewriteTarget === target) this.rewriteTarget = null;
+        if (!(error instanceof RewriteError))
+          hilog.warn(0x5052, 'PressayIme', 'rewrite failed: %{public}s', String(error));
         this.reportRunTerminal(target, 'run_failed', 'command_failed');
         const message =
           error instanceof RewriteError && error.message ? error.message : this.tr('keptOriginal');
         this.showNotice(message, 'error');
       });
+  }
+
+  /**
+   * Write-back of a rewrite range: the same scope recomputed around the current cursor must be identical to the
+   * frozen material (Android `writeBackCommandModeResult`); then exactly that range is selected so the reply's
+   * insert replaces it. HarmonyOS reports absolute selection offsets, so the range is the current selection
+   * widened by the parts before and after it.
+   */
+  private selectRewriteRange(
+    scope: RewriteScope,
+    frozen: string,
+    delivery: CommandDelivery,
+  ): boolean {
+    const client = this.client;
+    if (!client || this.selectionBegin < 0 || this.selectionEnd < 0) return false;
+    const range = this.readRewriteRange(scope);
+    if (!canWriteBack(delivery, frozen, range?.text ?? null) || !range) return false;
+    const start = Math.min(this.selectionBegin, this.selectionEnd) - range.before;
+    const end = Math.max(this.selectionBegin, this.selectionEnd) + range.after;
+    if (start < 0) return false;
+    try {
+      client.selectByRangeSync({ start, end });
+      return true;
+    } catch {
+      hilog.warn(0x5052, 'PressayIme', 'rewrite range select failed');
+      return false;
+    }
   }
 
   /**
@@ -2364,7 +2540,7 @@ export class ImeController implements KeyboardActions {
       this.rewriteTarget = null;
     }
     this.rewriting = false;
-    this.frozenSelection = '';
+    this.clearFrozenMaterial();
   }
 
   /** `onStatus` learns how the text ended up (history row status). */
@@ -2391,6 +2567,10 @@ export class ImeController implements KeyboardActions {
     const client = this.client;
     const fallback = (): void => this.copyFallback(text, onStatus);
     const succeed = (): void => {
+      // Only a dictation or translation the keyboard itself wrote can be undone; a command rewrite cannot, and it
+      // changed the host under the older one. publishModel below shows or hides the key.
+      if (mode === 'dictation' || mode === 'translation') this.dictationUndo.recorded(text);
+      else this.dictationUndo.clear();
       onStatus?.('inserted');
       if (mode) this.announceRunInserted(mode);
       this.succeededShowing = true;

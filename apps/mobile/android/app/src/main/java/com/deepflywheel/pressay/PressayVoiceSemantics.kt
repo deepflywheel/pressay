@@ -112,6 +112,61 @@ object PressayCommandModePolicy {
   }
 }
 
+/** Rewrite range chosen by holding the "Help me write" key and releasing on a block (RN `RewriteScope`). */
+enum class PressayRewriteScope(val wire: String) {
+  ALL("all"),
+  PARAGRAPH("paragraph");
+
+  companion object {
+    fun of(wire: String?): PressayRewriteScope? = entries.firstOrNull { it.wire == wire }
+  }
+}
+
+/**
+ * A rewrite range of the host field, relative to the cursor: [before] UTF-16 units before the selection start,
+ * the selection itself (empty when the cursor is collapsed), and [after] units after the selection end.
+ * [text] is the whole range: the frozen command material.
+ */
+data class PressayRewriteRange(val text: String, val before: Int, val after: Int)
+
+/**
+ * Pure range rules, identical on iOS and HarmonyOS.
+ *
+ * `ALL` is everything the host exposes around the cursor. `PARAGRAPH` is the line the cursor (or selection) is on:
+ * from just after the previous line break to just before the next one; the line breaks themselves stay.
+ * A blank range is no material: the caller says so instead of recording.
+ * Write-back recomputes the same scope around the current cursor and replaces only when the text is identical.
+ */
+object PressayRewriteRangePolicy {
+  /** Local read bound per side of the cursor; the material limit itself is enforced by the commands contract. */
+  const val CONTEXT_LIMIT = 50_000
+
+  fun range(scope: PressayRewriteScope, before: String, selected: String, after: String): PressayRewriteRange? {
+    val head = when (scope) {
+      PressayRewriteScope.ALL -> before
+      PressayRewriteScope.PARAGRAPH -> before.substring(before.indexOfLast(::isLineBreak) + 1)
+    }
+    val tail = when (scope) {
+      PressayRewriteScope.ALL -> after
+      PressayRewriteScope.PARAGRAPH -> after.indexOfFirst(::isLineBreak).let { if (it < 0) after else after.substring(0, it) }
+    }
+    val text = head + selected + tail
+    return if (text.isBlank()) null else PressayRewriteRange(text, head.length, tail.length)
+  }
+
+  /** Edit layout preview bound: the preview scrolls, but the model is republished often and stays small. */
+  const val PREVIEW_LIMIT = 10_000
+
+  /** Head of the material for the edit layout preview, without splitting a surrogate pair. */
+  fun preview(material: String): String {
+    if (material.length <= PREVIEW_LIMIT) return material
+    val end = if (material[PREVIEW_LIMIT - 1].isHighSurrogate()) PREVIEW_LIMIT - 1 else PREVIEW_LIMIT
+    return material.substring(0, end)
+  }
+
+  private fun isLineBreak(char: Char): Boolean = char == '\n' || char == '\r' || char == '\u2029'
+}
+
 /**
  * Pure judgment of translation targets: Only the translation targets commonly used for accounts are listed, with the keyboard set to read-only mode.
  */

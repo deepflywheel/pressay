@@ -111,6 +111,12 @@ export const VOICE_DELETE_ICON = 22;
 export const VOICE_AT_FONT = 22;
 export const VOICE_AT_LINE = 26;
 export const VOICE_WRITE_ICON = 22;
+/**
+ * Undo / redo keys (as in Typeless): the same 48 round key as ⌫. Undo sits above "Write for me"; once undone it is
+ * dimmed and redo (the same arrow mirrored) shows one key pitch above it.
+ */
+export const VOICE_EDIT_ICON = 22;
+export const VOICE_EDIT_DISABLED_OPACITY = 0.45;
 export const VOICE_KEYS_FADE_MS = 200;
 /**
  * Translation target selection: The entire keyboard is covered; coordinates are measured from the top of the keyboard.
@@ -182,6 +188,145 @@ export function voiceLayout(faceWidth: number, faceHeight: number): VoiceLayout 
     roundLeft: faceWidth - VOICE_ROUND_KEY_INSET[size] - VOICE_ROUND_KEY,
     writeLeft: VOICE_ROUND_KEY_INSET[size],
     returnWidth: VOICE_RETURN_WIDTH[size],
+  };
+}
+
+/**
+ * Rewrite range picker (held "Help me write" key), measured on Typeless's Android keyboard. It covers the whole
+ * keyboard and is anchored to the keyboard bottom, where the finger starts. The two ranges are two segments of one
+ * ring centered on the keyboard's vertical midline, split by a gap at the midline and running off both edges, each
+ * with a round inner end. Below them a large circle is the cancel zone: big and dark while the finger is in it,
+ * smaller and light otherwise. All values are keyboard coordinates measured up from the keyboard bottom.
+ */
+export const REWRITE_RING_RADIUS = 667;
+export const REWRITE_RING_WIDTH = 56;
+/** Top of the ring's outer edge at the midline, above the keyboard bottom. */
+export const REWRITE_RING_TOP = 157;
+export const REWRITE_GAP = 41;
+/** Block labels sit on the ring's midline this far left / right of the keyboard midline, turned along the ring. */
+export const REWRITE_LABEL_OFFSET = 109;
+export const REWRITE_LABEL_FONT = 19;
+export const REWRITE_LABEL_LINE = 24;
+export const REWRITE_TITLE_CENTER = 178;
+export const REWRITE_TITLE_FONT = 15;
+export const REWRITE_TITLE_LINE = 20;
+export const REWRITE_CANCEL = {
+  active: { radius: 593, top: 90 },
+  idle: { radius: 304, top: 78 },
+} as const;
+/** The cancel label sits this far below the top of the cancel circle. */
+export const REWRITE_CANCEL_LABEL_GAP = 34;
+export const REWRITE_CANCEL_FONT = 16;
+export const REWRITE_CANCEL_LINE = 20;
+
+export interface RewriteLabelPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly rotateDeg: number;
+}
+
+export interface RewriteArc {
+  readonly centerX: number;
+  /** Ring center (far below the keyboard). */
+  readonly centerY: number;
+  readonly outerRadius: number;
+  /** Centers of the round inner ends of the left and right segments, on the ring's midline. */
+  readonly capLeftX: number;
+  readonly capRightX: number;
+  readonly capY: number;
+  readonly labels: readonly [RewriteLabelPlace, RewriteLabelPlace];
+  readonly titleCenterY: number;
+}
+
+export function rewriteArc(width: number, height: number): RewriteArc {
+  const centerX = width / 2;
+  const centerY = height - REWRITE_RING_TOP + REWRITE_RING_RADIUS;
+  const mid = REWRITE_RING_RADIUS - REWRITE_RING_WIDTH / 2;
+  const capOffset = REWRITE_GAP / 2 + REWRITE_RING_WIDTH / 2;
+  const onMid = (dx: number): number => centerY - Math.sqrt(Math.max(0, mid * mid - dx * dx));
+  const label = (side: -1 | 1): RewriteLabelPlace => ({
+    x: centerX + side * REWRITE_LABEL_OFFSET,
+    y: onMid(REWRITE_LABEL_OFFSET),
+    rotateDeg: (side * Math.asin(REWRITE_LABEL_OFFSET / mid) * 180) / Math.PI,
+  });
+  return {
+    centerX,
+    centerY,
+    outerRadius: REWRITE_RING_RADIUS,
+    capLeftX: centerX - capOffset,
+    capRightX: centerX + capOffset,
+    capY: onMid(capOffset),
+    labels: [label(-1), label(1)],
+    titleCenterY: height - REWRITE_TITLE_CENTER,
+  };
+}
+
+/** Top-left and radius of the cancel circle in keyboard coordinates. */
+export function rewriteCancelCircle(
+  width: number,
+  height: number,
+  active: boolean,
+): { left: number; top: number; radius: number } {
+  const { radius, top } = active ? REWRITE_CANCEL.active : REWRITE_CANCEL.idle;
+  return { left: width / 2 - radius, top: height - top, radius };
+}
+
+/**
+ * Which block the finger is on: 0 for all text (left), 1 for this paragraph (right), -1 for the cancel zone. Inside
+ * the large cancel circle, or in the gap between the segments, is cancel; anywhere else on the left or right half
+ * picks that block, so a finger above or beside a segment still lands on it.
+ */
+export function rewriteBlockAt(width: number, height: number, x: number, y: number): number {
+  const cancel = rewriteCancelCircle(width, height, true);
+  const dx = x - width / 2;
+  const dy = y - (cancel.top + cancel.radius);
+  if (dx * dx + dy * dy <= cancel.radius * cancel.radius) return -1;
+  if (Math.abs(dx) < REWRITE_GAP / 2) return -1;
+  return dx < 0 ? 0 : 1;
+}
+
+/**
+ * Edit layout (a command run with material, same as Typeless "Speak to edit", measured on its Android keyboard):
+ * a hairline-framed preview of the material at the top, the recording circle shrunk to the bottom-left corner,
+ * and a title with the stop hint to its right. Coordinates are face coordinates.
+ */
+export const EDIT_DIAMETER = 64;
+export const EDIT_INSET = 18;
+export const EDIT_DIVIDER_TOP = 9;
+/** Gap from the lower hairline to the top of the circle. */
+export const EDIT_DIVIDER_GAP = 33;
+export const EDIT_BOTTOM_GAP = 16;
+export const EDIT_PREVIEW_PADDING_H = 12;
+export const EDIT_PREVIEW_PADDING_V = 16;
+export const EDIT_PREVIEW_FONT = 17;
+export const EDIT_PREVIEW_LINE = 22;
+/** The title column starts here, measured from the left edge of the face. */
+export const EDIT_TEXT_LEFT = 120;
+export const EDIT_TITLE_FONT = 17;
+export const EDIT_TITLE_LINE = 22;
+export const EDIT_HINT_FONT = 15;
+export const EDIT_HINT_LINE = 20;
+
+export interface EditLayout {
+  readonly previewTop: number;
+  /** Height between the hairlines; longer material scrolls inside it. */
+  readonly previewHeight: number;
+  readonly circleCenterX: number;
+  readonly circleCenterY: number;
+  /** Scale that turns the recording circle (and its glow) into the edit layout's small circle. */
+  readonly circleScale: number;
+}
+
+export function editLayout(faceHeight: number): EditLayout {
+  const circleTop = faceHeight - EDIT_BOTTOM_GAP - EDIT_DIAMETER;
+  const previewBottom = circleTop - EDIT_DIVIDER_GAP;
+  const previewHeight = Math.max(0, previewBottom - EDIT_DIVIDER_TOP);
+  return {
+    previewTop: EDIT_DIVIDER_TOP,
+    previewHeight,
+    circleCenterX: EDIT_INSET + EDIT_DIAMETER / 2,
+    circleCenterY: circleTop + EDIT_DIAMETER / 2,
+    circleScale: EDIT_DIAMETER / VOICE_RECORDING_DIAMETER,
   };
 }
 
