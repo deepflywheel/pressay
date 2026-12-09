@@ -13,6 +13,7 @@ import {
   CASES_FILE,
   MIGRATION_FILE,
   PLATFORMS,
+  movedPlatforms,
 } from './attestation.mjs';
 import {
   privateInput,
@@ -73,14 +74,20 @@ const target = (row) => {
   return doc.doc;
 };
 const metadata = new Map(migration.cases.map((row) => [row.key, row]));
-const activeCases = migration.cases.filter((row) => !row.retired);
+// A move withdraws some platforms; the case stays active on the rest, under the same number.
+const remainingPlatforms = (row) =>
+  row.retired
+    ? []
+    : row.platforms.filter((platform) => !(movedPlatforms(row) ?? []).includes(platform));
+const activeCases = migration.cases
+  .map((row) => ({ ...row, platforms: remainingPlatforms(row) }))
+  .filter((row) => row.platforms.length);
 const migratedDocuments = registry.docs.filter((doc) =>
   migration.cases.some((row) => row.theme === doc.key),
 );
-// Executors can be interchanged by default; only human perception, physical plug-and-play, and necessary personal verification registration actions are required.
+// Executors can be interchanged by default; only human perception and necessary personal verification register handoff actions.
 const handoffs = {
   F1: ['haptics'],
-  R23: ['device-disconnect'],
   O14: ['identity'],
   R24: ['identity'],
   I6: ['identity'],
@@ -195,8 +202,19 @@ describe('主题验收迁移的完整性与门禁登记', () => {
         expect(row.platforms, key).toEqual(doc.casePlatforms.get(c.id) ?? doc.platforms);
         expect(row.smoke, key).toBe(doc.smoke.has(c.id));
         const registered = registry.docs.find((d) => d.key === row.theme).historical.get(key);
-        if (row.retired) {
-          expect(row.retired, key).toMatch(/\S/u);
+        if (row.moved?.to.startsWith('server:')) {
+          // A server release suite must exist in this product.
+          const suite = row.moved.to.slice('server:'.length);
+          expect(
+            existsSync(path.join(root, `apps/server/scripts/prompt-test/${suite}.json`)),
+            `${key} 的移动目标`,
+          ).toBe(true);
+        } else if (row.moved) {
+          const destination = activeCases.find((active) => active.key === row.moved.to);
+          expect(destination, `${key} 的移动目标`).toBeDefined();
+        }
+        if (row.retired || !remainingPlatforms(row).length) {
+          if (row.retired) expect(row.retired, key).toMatch(/\S/u);
           expect(registered, key).toBeUndefined();
           expect(caseSection(read(target(row)), row.id), key).toBeNull();
         } else {
@@ -240,7 +258,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     validateReuse(activeCases, (row) => caseSection(read(target(row)), row.id));
 
     expect(activeCases.filter((row) => row.reuse).length).toBeGreaterThan(0);
-    expect(migratedDocuments).toHaveLength(13);
+    expect(migratedDocuments).toHaveLength(12);
   });
 
   it('同平台相同 checkbox 只登记一次，不把跨平台检查误判为重复', () => {
@@ -255,25 +273,24 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     ).not.toThrow();
   });
 
-  it('manual 子目录仅收纳原触觉与实际插拔编号，本人验证只作条件接力', () => {
+  it('manual 子目录仅收纳原触觉编号，本人验证只作条件接力', () => {
     const own = registry.docs.filter((doc) => doc.doc.startsWith('acceptance/manual/'));
 
     expect(own.map((doc) => doc.key)).toEqual(['manual-hardware']);
     expect(
-      migration.cases
+      activeCases
         .filter((row) => target(row).includes('/manual/'))
         .map((row) => row.id)
         .sort(),
-    ).toEqual(['F1', 'R23']);
+    ).toEqual(['F1']);
     const help = read('acceptance/manual/README.md');
 
     expect(help).toContain('不可由已授权工具代办的本人身份验证');
     expect(help).toContain('身份验证是所属用例的接力动作，不新增通过编号');
-    expect(parseCases(read(own[0].doc), own[0].doc).map((c) => c.id)).toEqual(['F1', 'R23']);
+    expect(parseCases(read(own[0].doc), own[0].doc).map((c) => c.id)).toEqual(['F1']);
     const hardware = read(own[0].doc);
 
     expect(hardware).toContain('不能用回调日志代替真实触觉');
-    expect(hardware).toContain('不能用逻辑切换输入源代替实际插拔');
   });
 
   it('活动执行手册不再沿用整个平台或旧工具的固定人工限制', () => {
@@ -323,33 +340,20 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     ).toThrow('链接未登记');
   });
 
-  it('三语评分覆盖现行引导，执行资料保留原有统计口径和交付样本', () => {
+  it('执行资料保留原有交付样本', () => {
     const originalSection = (file, heading) =>
       atSource(file).split(`## ${heading}\n`)[1].split(/^## /mu)[0];
-    const q = 'acceptance/desktop/onboarding-agent.md';
-    const quality = read('acceptance-support/onboarding-samples.md');
-    const originalMetrics = originalSection(q, '每轮只汇报三个指标').split(
-      '按轮次、语言、模型与 thinking 分别统计',
-    )[0];
-
-    expect(plain(quality)).toContain(plain(originalMetrics));
-    const examples = read('apps/desktop/src/renderer/onboarding/practice-examples.ts');
-    const modeLabels = { dictation: '口述', translation: '翻译', command: '指令' };
-    const expectedScores = [
-      ...examples.matchAll(/mode: '([^']+)', scene: '[^']+', app: '([^']+)'/gu),
-    ].map(([, mode, app]) => [modeLabels[mode], app]);
-    const scores = [...quality.matchAll(/^\| (口述|翻译|指令) \| ([^|]+) \| [^|]+ \|$/gmu)].map(
-      ([, mode, app]) => [mode, app],
-    );
-
-    expect(expectedScores).toHaveLength(6);
-    expect(scores).toEqual(expectedScores);
     const w = 'acceptance/desktop/write-compatibility-agent.md';
     const programs = originalSection(w, '程序清单（macOS）')
       .split('### A ')[1]
       .split('- 先在全清单上做')[0];
     const samples = plain(read('acceptance-support/delivery-samples.md'));
     for (const line of programs.split('\n').filter((line) => /^- /u.test(line))) {
+      // 安全键盘输入随 D15 于 2026-12-08 退出发布验收，终端样本只保留程序本身。
+      if (line.includes('安全键盘输入')) {
+        expect(samples).toContain(plain('- 终端、iTerm2。'));
+        continue;
+      }
       expect(samples, line).toContain(plain(line));
     }
     const row = metadata.get('text-delivery/T16');
@@ -359,13 +363,6 @@ describe('主题验收迁移的完整性与门禁登记', () => {
       .filter((line) => /^- (?:系统自带|办公文档|代码编辑器|终端|远程与虚拟机)：/u.test(line))) {
       expect(samples, line).toContain(plain(line));
     }
-    const preparation = read('acceptance-support/preparation.md');
-
-    expect(preparation).toContain('使用空词典');
-    for (const locale of ['zh-CN', 'en-US', 'zh-TW']) expect(quality).toContain(locale);
-
-    expect(quality).toContain('54 次基础尝试');
-    expect(preparation).toContain('第 <轮次> 轮');
     const routing = read('acceptance-support/website-routing-samples.md');
 
     expect(routing.match(/^\d\. /gmu)).toHaveLength(7);
@@ -449,7 +446,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
   });
 
   it('历史迁移编号保留原平台与冒烟身份，后续验收项按现行清单登记', () => {
-    expect(migration.cases.filter((row) => !row.sourceId)).toHaveLength(8);
+    expect(migration.cases.filter((row) => !row.sourceId)).toHaveLength(7);
     expect(new Set(migration.cases.map((row) => row.key)).size).toBe(migration.cases.length);
     const actual = [];
     const current = [];
@@ -462,7 +459,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
         const row = metadata.get(key);
         if (row) {
           actual.push(key);
-          expect(platforms, key).toEqual(row.platforms);
+          expect(platforms, key).toEqual(remainingPlatforms(row));
           expect(doc.smoke.has(c.id), key).toBe(row.smoke);
         } else {
           const titlePlatforms = c.title

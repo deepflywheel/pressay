@@ -64,23 +64,26 @@ export async function main(
   if (values.help) {
     console.log(`Pressay Prompt 文本测试（真实 API，默认 Dev 模型；不含录音/ASR/界面）
 用法：pnpm run eval:prompts -- [参数]
-  --suite onboarding|quality|full-regression  三语 27 例 / 听写回归 / 发版中英文 112 例
+  --suite onboarding|quality|full-regression|release-content  三语 27 例 / 听写回归 / 发版中英文 112 例 / 发版内容回归
   --cases /绝对路径/cases.json 自定义用例数组（取代 suite）
   --models <模型ID,...>         本进程模型对比；不指定时读取 Dev 模型
   --allow-global               仅内置合成 onboarding 集允许 Global 推理配置
   --reasoning-effort none|low   显式覆盖本进程推理档位；不支持的组合拒绝，不回退默认
   --min-output-tokens <整数>   本次输出预算下限（1–32768 token），默认沿用引擎
-  --rounds <整数>              重复轮数（1–1000）；full-regression 默认 1，其他集默认 3；串行无预热
+  --rounds <整数>              重复轮数（1–1000）；两个发版集默认 1，其他集默认 3；串行无预热
   --filter <文本>              按 ID、名称、能力过滤
   --dry-run                    校验用例并列出计划，不调用 API
-  --receipt <绝对路径>         发版回归无正文回执（HEAD、统计与本机报告路径）
+  --receipt <绝对路径>         发版回归无正文回执（HEAD、统计与本机报告路径）；onboarding 带回执即按发版回归跑
   --report <运行目录> --assessments <评分JSON>  离线汇总 Agent 或人工逐例评分
 报告保存在 artifacts/captures/prompt-probe/，含逐次请求、成稿和复核页。
 机械筛查不代表语义准确率。`);
     return;
   }
   const dictationRoute = values.suite === 'quality' ? 'production' : 'text';
-  const rounds = Number(values.rounds ?? (values.suite === 'full-regression' ? '1' : '3'));
+  const rounds = Number(
+    values.rounds ??
+      (values.suite === 'full-regression' || values.suite === 'release-content' ? '1' : '3'),
+  );
   const reasoningEffort = values['reasoning-effort'];
   const minOutputTokens =
     values['min-output-tokens'] === undefined ? undefined : Number(values['min-output-tokens']);
@@ -95,12 +98,18 @@ export async function main(
   }
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 1000)
     throw new Error('rounds 必须是 1–1000 的整数');
-  if (!['onboarding', 'quality', 'full-regression'].includes(values.suite!))
-    throw new Error('suite 必须是 onboarding、quality 或 full-regression');
+  if (!['onboarding', 'quality', 'full-regression', 'release-content'].includes(values.suite!))
+    throw new Error('suite 必须是 onboarding、quality、full-regression 或 release-content');
   const fullRegression = values.suite === 'full-regression';
-  if (values.receipt && !fullRegression) throw new Error('receipt 只用于发版完整上下文回归');
+  // Release suites run the full built-in set on the fixed release model and write a receipt; the onboarding
+  // set becomes one when a receipt is asked for, which is how the release checks onboarding quality.
+  const releaseSuite =
+    fullRegression ||
+    values.suite === 'release-content' ||
+    (values.suite === 'onboarding' && Boolean(values.receipt));
+  if (values.receipt && !releaseSuite) throw new Error('receipt 只用于发版回归');
   if (
-    fullRegression &&
+    releaseSuite &&
     (values.cases || values.filter || values['min-output-tokens'] || values['reasoning-effort'])
   ) {
     throw new Error('发版回归必须使用完整内置集合与实际引擎预算、推理配置');
@@ -110,8 +119,8 @@ export async function main(
   }
   const models =
     values.models?.split(',').map((model) => model.trim()) ??
-    (fullRegression ? ['us.openai.gpt-6.1-terra'] : undefined);
-  if (fullRegression && (models?.length !== 1 || models[0] !== 'us.openai.gpt-6.1-terra')) {
+    (releaseSuite ? ['us.openai.gpt-6.1-terra'] : undefined);
+  if (releaseSuite && (models?.length !== 1 || models[0] !== 'us.openai.gpt-6.1-terra')) {
     throw new Error('发版回归固定使用 us.openai.gpt-6.1-terra / none');
   }
   if (!values['allow-global'] && models?.some((model) => model.startsWith('global.'))) {
@@ -154,12 +163,19 @@ export async function main(
   } else
     input = JSON.parse(
       readFileSync(
-        new URL(fullRegression ? './full-regression.json' : './onboarding.json', import.meta.url),
+        new URL(
+          fullRegression
+            ? './full-regression.json'
+            : values.suite === 'release-content'
+              ? './release-content.json'
+              : './onboarding.json',
+          import.meta.url,
+        ),
         'utf8',
       ),
     );
   const filter = (
-    fullRegression ? '' : (values.filter ?? process.env.DF_DICTATION_QUALITY_FILTER ?? '')
+    releaseSuite ? '' : (values.filter ?? process.env.DF_DICTATION_QUALITY_FILTER ?? '')
   )
     .trim()
     .toLowerCase();
@@ -181,7 +197,7 @@ export async function main(
     `听写路由：${dictationRoute === 'text' ? '单批直接完整上下文，分批沿用生产路由' : '沿用生产分批路由'}`,
   );
   console.log(
-    `推理：${fullRegression ? 'none（发版固定配置）' : (reasoningEffort ?? '沿用 Dev env；未配置时由共享包显式选择 none 或 low')}`,
+    `推理：${releaseSuite ? 'none（发版固定配置）' : (reasoningEffort ?? '沿用 Dev env；未配置时由共享包显式选择 none 或 low')}`,
   );
   console.log(`输出预算下限：${minOutputTokens ?? '沿用引擎'} token`);
   if (values['dry-run']) {
@@ -194,7 +210,7 @@ export async function main(
   if (serverEnvironment.NODE_ENV === 'production') throw new Error('只允许开发机本机测试');
   const reasoningKey = primaryLlmKey(serverEnvironment, 'REASONING_EFFORT');
   const modelKey = primaryLlmKey(serverEnvironment, 'MODEL');
-  if (fullRegression && serverEnvironment[reasoningKey] !== 'none') {
+  if (releaseSuite && serverEnvironment[reasoningKey] !== 'none') {
     throw new Error(
       `发版回归要求 Dev ${canonicalServerEnvironmentName(reasoningKey) ?? reasoningKey}=none，不能以其他推理档位生成回执`,
     );
@@ -363,7 +379,7 @@ export async function main(
           let attempt = 1;
           let result = await execute(attempt);
           while (
-            fullRegression &&
+            releaseSuite &&
             !abort.signal.aborted &&
             attempt <= UPSTREAM_RETRY_LIMIT &&
             upstreamRetryable(result)

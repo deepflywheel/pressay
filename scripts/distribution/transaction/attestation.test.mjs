@@ -462,7 +462,7 @@ const record = (commit, patch = {}) => ({
   ...patch,
 });
 
-function fixture({ registry = REGISTRY, internal = false } = {}) {
+function fixture({ registry = REGISTRY, internal = false, files = {} } = {}) {
   const ledgerFile = internal ? privateInputRelativePath(LEDGER_FILE) : LEDGER_FILE;
   const cwd = mkdtempSync(path.join(tmpdir(), 'pressay-attestation-'));
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -490,6 +490,7 @@ function fixture({ registry = REGISTRY, internal = false } = {}) {
     [CASES_FILE]: registry,
     [ledgerFile]: EMPTY_LEDGER,
     ...FILES,
+    ...files,
   });
   git('switch', '-q', '-c', 'release/x');
   const ledger = () => readFileSync(path.join(cwd, ledgerFile), 'utf8');
@@ -664,6 +665,63 @@ describe('平台范围', () => {
   });
 });
 
+const SHARED_DOC = '# 写入\n\n### P1 macOS\n\n### P2 Windows\n\n### P3 设置页界面\n';
+const SHARED_REGISTRY = REGISTRY.replace(
+  '- 单条平台：\n  - `P1`：macOS。\n  - `P2`：Windows。\n',
+  '- 单条平台：\n  - `P1`：macOS。\n  - `P2`：Windows。\n- 共用实现：\n  - `P3`：macOS、Windows。\n',
+);
+
+describe('共用实现', () => {
+  it('一端确认即覆盖同组平台；任一端范围内变化都使两端一起重测', () => {
+    const releaseEvidence = fixture({
+      registry: SHARED_REGISTRY,
+      files: { 'acceptance/desktop.md': SHARED_DOC },
+    });
+    try {
+      const recorded = releaseEvidence.attest(
+        record(releaseEvidence.cut, { platform: 'macos', cases: ['desktop-write/P3'] }),
+      );
+      const both = judge(releaseEvidence, recorded, ['macos', 'windows']);
+      expect(status(both, 'desktop-write/P3', 'macos')).toBe('passed');
+      expect(status(both, 'desktop-write/P3', 'windows')).toBe('passed');
+      expect(
+        both.cases.find((c) => c.key === 'desktop-write/P3' && c.platform === 'windows').record
+          .platform,
+      ).toBe('macos');
+      // Single-platform cases of the same document stay per platform.
+      expect(status(both, 'desktop-write/P2', 'windows')).toBe('pending');
+      expect(
+        formatAttestationReport(judge(releaseEvidence, releaseEvidence.cut, ['windows'])),
+      ).toContain('P3（共用实现，macOS、Windows 任一端确认即可）');
+      // The scope is the union of the group: a Windows helper change also sends macOS back to retest.
+      const helper = releaseEvidence.commit('win helper', { 'apps/desktop/win/helper.cs': 'w2' });
+      const changed = judge(releaseEvidence, helper, ['macos', 'windows']);
+      expect(status(changed, 'desktop-write/P3', 'macos')).toBe('retest');
+      expect(status(changed, 'desktop-write/P3', 'windows')).toBe('retest');
+      const retested = releaseEvidence.attest(
+        record(helper, { platform: 'windows', cases: ['desktop-write/P3'] }),
+      );
+      const again = judge(releaseEvidence, retested, ['macos', 'windows']);
+      expect(status(again, 'desktop-write/P3', 'macos')).toBe('passed');
+      expect(status(again, 'desktop-write/P3', 'windows')).toBe('passed');
+    } finally {
+      releaseEvidence.cleanup();
+    }
+  });
+
+  it('登记拒绝冒烟、只有一个平台或超出用例平台的共用实现', () => {
+    expect(() =>
+      parseRegistry(SHARED_REGISTRY.replace('- 冒烟：`P1`。', '- 冒烟：`P1`、`P3`。')),
+    ).toThrow(/共用实现 P3 不能是冒烟用例/u);
+    expect(() =>
+      parseRegistry(SHARED_REGISTRY.replace('`P3`：macOS、Windows。', '`P3`：macOS。')),
+    ).toThrow(/至少要两个平台/u);
+    expect(() =>
+      parseRegistry(SHARED_REGISTRY.replace('`P3`：macOS、Windows。', '`P2`：macOS、Windows。')),
+    ).toThrow(/超出用例平台/u);
+  });
+});
+
 describe('验收快照输入', () => {
   it('从指定快照读取用例和台账，并按快照提供的共用依赖变化要求重测', () => {
     const product = fixture();
@@ -746,7 +804,7 @@ describe('发布分支基线与失效判定', () => {
     }
   });
 
-  it('切出点之前的记录与非祖先的记录都不算', () => {
+  it('非祖先的记录不算；上一版合回 main 的记录在同一主版本内沿用，主版本变化即全量', () => {
     const releaseEvidence = fixture();
     try {
       releaseEvidence.git('switch', '-q', 'main');
@@ -756,10 +814,100 @@ describe('发布分支基线与失效判定', () => {
       releaseEvidence.git('switch', '-q', '-c', 'release/y', before);
       const head = releaseEvidence.attest(record(side));
 
-      expect(judge(releaseEvidence, head).cases.every((c) => c.status === 'pending')).toBe(true);
+      // The side record is not an ancestor; the previous release's record still counts.
+      expect(judge(releaseEvidence, head).cases.every((c) => c.status === 'passed')).toBe(true);
+      const changed = releaseEvidence.commit('next release', {
+        'apps/mobile/ios/keyboard.swift': 'k2',
+        'apps/mobile/package.json': manifest('@t/mobile', ['@t/speech'], {
+          ...MOBILE_MANIFEST,
+          version: '1.1.0',
+        }),
+      });
+      const j = judge(releaseEvidence, changed);
+
+      expect([status(j, 'ios-manual/I1'), status(j, 'ios-manual/I2')]).toEqual([
+        'retest',
+        'passed',
+      ]);
+      const major = releaseEvidence.commit('major', {
+        'apps/mobile/package.json': manifest('@t/mobile', ['@t/speech'], {
+          ...MOBILE_MANIFEST,
+          version: '2.0.0',
+        }),
+      });
+
+      expect(judge(releaseEvidence, major).cases.every((c) => c.status === 'pending')).toBe(true);
     } finally {
       releaseEvidence.cleanup();
     }
+  });
+
+  it('周期用例在登记的版本数内沿用通过记录，到期、正文变化或之后未通过即需重测', () => {
+    const registry = REGISTRY.replace(
+      '- 键：`mobile-common`。\n- 文档：[mobile.md](../acceptance/mobile.md)。\n- 平台：iOS、Android。\n',
+      '- 键：`mobile-common`。\n- 文档：[mobile.md](../acceptance/mobile.md)。\n- 平台：iOS、Android。\n- 周期：\n  - `2.1`：每 3 个版本。\n',
+    );
+    expect(registry).not.toBe(REGISTRY);
+    const releaseEvidence = fixture({ registry });
+    const bump = (version, extra = {}) =>
+      releaseEvidence.commit(`v${version}`, {
+        'apps/mobile/src/flow.ts': `s-${version}`,
+        'apps/mobile/package.json': manifest('@t/mobile', ['@t/speech'], {
+          ...MOBILE_MANIFEST,
+          version,
+        }),
+        ...extra,
+      });
+    try {
+      releaseEvidence.attest(record(releaseEvidence.cut));
+      const second = bump('1.0.5');
+      const third = bump('1.0.6');
+      const j = judge(releaseEvidence, third);
+
+      expect([status(j, 'ios-manual/I1'), status(j, 'mobile-common/2.1')]).toEqual([
+        'retest',
+        'passed',
+      ]);
+      expect(j.cases.find((c) => c.key === 'mobile-common/2.1').periodic).toBe(true);
+      expect(formatAttestationReport(j)).toContain('2.1（每 3 个版本，周期内沿用）');
+      expect(status(judge(releaseEvidence, second), 'mobile-common/2.1')).toBe('passed');
+      expect(status(judge(releaseEvidence, bump('1.0.7')), 'mobile-common/2.1')).toBe('retest');
+    } finally {
+      releaseEvidence.cleanup();
+    }
+    const edited = fixture({ registry });
+    try {
+      edited.attest(record(edited.cut));
+      const text = edited.commit('edit', {
+        'acceptance/mobile.md': '# 通用\n\n## 2 口述\n\n### 2.1 第一句（改）\n',
+        'apps/mobile/src/flow.ts': 's2',
+      });
+
+      expect(status(judge(edited, text), 'mobile-common/2.1')).toBe('retest');
+      const failed = edited.attest(
+        record(text, {
+          cases: ['mobile-common/2.1'],
+          result: '未通过',
+          evidence: '2.1 第 1 条丢字',
+        }),
+      );
+      const fixedElsewhere = edited.commit('code', { 'apps/mobile/src/flow.ts': 's3' });
+
+      expect(status(judge(edited, failed), 'mobile-common/2.1')).toBe('failed');
+      expect(status(judge(edited, fixedElsewhere), 'mobile-common/2.1')).toBe('retest');
+    } finally {
+      edited.cleanup();
+    }
+  });
+
+  it('登记拒绝写法不对、少于 2 个版本或登记为冒烟的周期', () => {
+    const withPeriod = (line) =>
+      REGISTRY.replace('- 冒烟：`I1`。\n', `- 冒烟：\`I1\`。\n- 周期：\n  - ${line}\n`);
+
+    expect(() => parseRegistry(withPeriod('`I2`：每 3 个版本。'))).not.toThrow();
+    expect(() => parseRegistry(withPeriod('`I2`：三个版本。'))).toThrow(/周期写成/);
+    expect(() => parseRegistry(withPeriod('`I2`：每 1 个版本。'))).toThrow(/至少为 2/);
+    expect(() => parseRegistry(withPeriod('`I1`：每 3 个版本。'))).toThrow(/不能是冒烟/);
   });
 
   it('测试期间合入 main：带入的改动计入影响范围，切出点不随合入移动，只重测受影响的即恢复', () => {
@@ -1000,6 +1148,61 @@ describe('发布分支基线与失效判定', () => {
     }
   });
 
+  it('迁移映射登记移动的平台：该平台旧记录保留但不计入，其余平台照常，移动登记不全或目标悬空即拒绝', () => {
+    const migration = (cases) => JSON.stringify({ cases });
+    const movedRow = {
+      oldKey: 'legacy-ios/9.1',
+      key: 'ios-manual/I9',
+      platforms: ['ios', 'android'],
+      moved: { platforms: ['ios', 'android'], to: 'ios-manual/I1', reason: '判据移到 I1。' },
+    };
+    const f = fixture();
+    try {
+      const head = f.attest(record(f.cut, { cases: ['legacy-ios/9.1', 'ios-manual/I9'] }), {
+        [MIGRATION_FILE]: migration([movedRow]),
+      });
+      expect(judge(f, head).cases.every((c) => c.status === 'pending')).toBe(true);
+      const partial = f.commit('partial', {
+        [MIGRATION_FILE]: migration([
+          { ...movedRow, moved: { ...movedRow.moved, platforms: ['android'] } },
+        ]),
+      });
+      expect(() => judge(f, partial)).toThrow(/iOS 上不存在的用例：legacy-ios\/9\.1/);
+      for (const [name, moved] of [
+        ['unreasoned', { ...movedRow.moved, reason: ' ' }],
+        ['foreign', { ...movedRow.moved, platforms: ['macos'] }],
+        ['malformed', { ...movedRow.moved, to: 'I1' }],
+      ]) {
+        const invalid = f.commit(name, { [MIGRATION_FILE]: migration([{ ...movedRow, moved }]) });
+        expect(() => judge(f, invalid), name).toThrow(/移动登记不合法：ios-manual\/I9/);
+      }
+      const both = f.commit('both', {
+        [MIGRATION_FILE]: migration([{ ...movedRow, retired: '已退役。' }]),
+      });
+      expect(() => judge(f, both)).toThrow(/不能同时登记退役与移动/);
+      const server = f.commit('server', {
+        [MIGRATION_FILE]: migration([
+          { ...movedRow, moved: { ...movedRow.moved, to: 'server:release-content' } },
+        ]),
+      });
+      expect(judge(f, server).cases.every((c) => c.status === 'pending')).toBe(true);
+      const unknownSuite = f.commit('unknown-suite', {
+        [MIGRATION_FILE]: migration([
+          { ...movedRow, moved: { ...movedRow.moved, to: 'server:unknown' } },
+        ]),
+      });
+      expect(() => judge(f, unknownSuite)).toThrow(/移动登记不合法/);
+      const dangling = f.commit('dangling', {
+        [MIGRATION_FILE]: migration([
+          { ...movedRow, moved: { ...movedRow.moved, to: 'ios-manual/I8' } },
+        ]),
+      });
+      expect(() => judge(f, dangling)).toThrow(/移动目标不是现行用例：ios-manual\/I8/);
+    } finally {
+      f.cleanup();
+    }
+  });
+
   it('台账引用了该平台不存在的用例即拒绝判定', () => {
     const releaseEvidence = fixture();
     try {
@@ -1032,6 +1235,20 @@ describe('格式（manual cases 与 attestations）', () => {
         evidence: '按通过标准逐条通过',
       },
     ]);
+  });
+
+  it('耗时按整数分钟写入并回读，缺省视为旧记录，零或非整数拒绝', () => {
+    const next = appendLedgerRecord(EMPTY_LEDGER, record(sha, { minutes: 25 }));
+
+    expect(next).toContain('- 耗时：25 分钟。');
+    expect(parseLedger(next)[0].minutes).toBe(25);
+    expect(parseLedger(appendLedgerRecord(EMPTY_LEDGER, record(sha)))[0]).not.toHaveProperty(
+      'minutes',
+    );
+    for (const text of ['0 分钟', '1.5 分钟', '半小时'])
+      expect(() => parseLedger(next.replace('- 耗时：25 分钟。', `- 耗时：${text}。`))).toThrow(
+        /不符合台账格式/u,
+      );
   });
 
   it('台账拒绝缺字段、短 SHA、未知结论、空泛证据与非法用例键', () => {

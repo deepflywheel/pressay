@@ -45,7 +45,11 @@ import {
   runtimeRelease,
   serviceState,
 } from '../../../scripts/toolchain/scripts/deployment/ecs.mjs';
-import { verifyFullRegression, verifySegmentedNameRegression } from './prompt-regression.mjs';
+import {
+  verifyContentRegression,
+  verifyFullRegression,
+  verifySegmentedNameRegression,
+} from './prompt-regression.mjs';
 import { devSmokePorts, ensureSocketSafeTemporaryDirectory, runDevSmoke } from './dev-smoke.mjs';
 import {
   assertPreflight,
@@ -58,6 +62,7 @@ import {
 } from './preflight.mjs';
 import { assertReleaseAcceptance } from './verify-acceptance-evidence.mjs';
 import { assertManualAttestations } from './attestation.mjs';
+import { assertStoreListing } from '../../../apps/mobile/scripts/store/check-store-listing.mjs';
 import { productionLineage } from './lineage.mjs';
 
 const serverArgs = ['--dir', productRoot, '--filter', '@pressay/server', 'run'];
@@ -358,6 +363,8 @@ function initialize(file, options) {
   const attested = clientPlatforms.filter((p) => scope[p]);
   if (attested.length > 0)
     m.manualAttestation = assertManualAttestations({ head, platforms: attested });
+  // Store listing (acceptance theme S) blocks any mobile release before a manifest exists.
+  if (scope.android || scope.ios) assertStoreListing();
   // Client version is not released on the website and does not occupy the version line.
   if (scope.android) assertAndroidCandidateVersion(m.version);
   if (clientPlatforms.some((p) => scope[p]))
@@ -577,6 +584,26 @@ async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
       undefined,
       { waiver: waiveFullRegression },
     );
+  save(file, m);
+  // Content criteria that acceptance cases no longer judge per client; every release needs it, reviewed case by case.
+  if (!m.contentRegression) {
+    m.contentRegression = verifyContentRegression(
+      m.head,
+      path.join(path.dirname(file), 'content-regression-receipt.json'),
+    );
+    save(file, m);
+  }
+  // Onboarding practice quality (three locales) is decided by the server; it replaces the per-client
+  // onboarding-quality acceptance cases and is reviewed case by case like the content regression.
+  if (!m.onboardingRegression) {
+    m.onboardingRegression = verifyContentRegression(
+      m.head,
+      path.join(path.dirname(file), 'onboarding-regression-receipt.json'),
+      undefined,
+      { suite: 'onboarding' },
+    );
+    save(file, m);
+  }
   if (
     m.scope.backend &&
     process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true' &&
