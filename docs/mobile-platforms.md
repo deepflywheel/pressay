@@ -113,15 +113,22 @@ through a screen lock by itself. Android's equivalent is
 
 The flow, verified on HarmonyOS 6.1:
 
-1. The keyboard opens its own microphone at the press, so the first syllable is
-   never lost.
-2. When a dictation or translation is confirmed, and while the keyboard is
-   still visible, the IME starts `EntryAbility` with
-   `pressay.action.KEYBOARD_CAPTURE` (`HostCaptureLink.request`).
-3. `KeyboardCaptureHost` requests the continuous task, captures, and appends
-   PCM to `<data group>/pressay/keyboard-capture/<runId>.pcm`. `EntryAbility`
-   then moves itself to the background, so the user's app and keyboard return
-   in under a second. If Pressay itself was in front, it stays.
+1. The keyboard opens its own microphone when the press is confirmed.
+2. Once that microphone is open, while the keyboard is still visible, the IME writes
+   `<runId>.ime.json` and asks the main app to capture
+   (`HostCaptureLink.request`):
+   - If the main app is in standby (`standby.json` was written in the last
+     3 s), the control file is the whole request. Nothing is started and no
+     window shows.
+   - Otherwise the IME starts `EntryAbility` with
+     `pressay.action.KEYBOARD_CAPTURE`. `EntryAbility` moves itself to the
+     background, so the user's app and keyboard return in under a second. If
+     Pressay itself was in front, it stays.
+3. `KeyboardCaptureHost` appends PCM to
+   `<data group>/pressay/keyboard-capture/<runId>.pcm`. A started main app
+   first enters standby: it requests the continuous task, opens one
+   capturer, writes `standby.json` every second, and checks every 100 ms for a
+   new running control file. Audio between runs is dropped.
 4. The IME closes its own microphone and continues from the matching point of
    the file (`handoffOffset`). From there the voice session runs unchanged:
    safety recording, realtime ASR, refinement and file recovery.
@@ -129,17 +136,24 @@ The flow, verified on HarmonyOS 6.1:
    suspended (suspension is per uid), so a detached run streams and refines
    while the screen is locked. When the keyboard returns, the result goes into
    the field.
-6. The IME writes a heartbeat file. The main app ends capture on `stop` or
-   `cancel`, when the heartbeat is older than 20 s, past the run limit, or on
-   a microphone interruption.
+6. The IME writes a heartbeat file. The main app ends a run on `stop` or
+   `cancel`, when the heartbeat is older than 20 s, or past the run limit;
+   standby stays. It leaves standby 5 minutes after the last run, or on a
+   microphone interruption, which also ends the run.
 
 User-visible effects and limits:
 
-- Each confirmed dictation briefly shows the Pressay window, for about
-  0.5 to 0.7 s. `StartOptions.startupVisibility` and `hideStartWindow` only
-  apply on tablets and 2-in-1 devices.
-- While recording, the system shows a silent continuous-task notification and
-  the microphone indicator.
+- Only a dictation that has to start the main app shows the Pressay window,
+  for about 0.5 to 0.7 s: the first one, one more than 5 minutes after the
+  last, and one after the main app was swiped away or killed.
+  `StartOptions.startupVisibility` and `hideStartWindow` only apply on tablets
+  and 2-in-1 devices.
+- While in standby, up to 5 minutes after the last dictation, the system
+  shows the microphone indicator and a silent continuous-task notification,
+  even when nothing is being dictated.
+- Verified on HarmonyOS 6.1: a standby run picks up in about 0.1 s with no
+  audio gap, and it keeps recording through Home, a switch to another app and
+  a screen lock.
 - The main app cannot be started once the screen is locked: the process is
   reclaimed right after launch. A run locked before the handover completes
   (about 1 s after confirm), or one where the main app could not take over
