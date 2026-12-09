@@ -164,6 +164,8 @@ class PressayAccountIsolationTest {
     "succeededShowing", "clearSucceeded",
     // Host/input session state.
     "secureInput", "keyboardVisible", "hostSessionGeneration", "pressStartedAt", "noticeSerial",
+    // The host selection offsets the editor last reported: no text, only where the cursor is.
+    "hostSelectionStart", "hostSelectionEnd",
     // Guided Teaching: Whether the host Pressay itself, the teaching markers drawn last time, are just interface states.
     "hostIsSelf", "renderedCoach",
     // Device-level configuration cache (device.json / keyboard.json): Enabled list, typing surface details, selected items, and safety fallback items.

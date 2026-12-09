@@ -26,8 +26,33 @@ class PressayVoiceSemanticsTest {
       PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, before, "选中", after)
     )
     assertEquals(PressayRewriteRange("段", 0, 1), PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "上\u2029", "", "段\n下"))
-    // Blank: nothing to rewrite.
-    assertNull(PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "上一行\n", "", "\n下一行"))
+    // A blank line walks back to the last line with text; the blank lines in between are the gap, written back as is.
+    assertEquals(
+      PressayRewriteRange("上一行", "上一行\n".length, 0, "\n"),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "上一行\n", "", "\n下一行")
+    )
+    assertEquals(
+      PressayRewriteRange("第二行", "第二行  \n\n \n  ".length, 0, "  \n\n \n  "),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "第一行\n第二行  \n\n \n  ", "", "  ")
+    )
+    // Whitespace around the material stays in the host: blank lines after the text are the gap, whitespace further
+    // out than the cursor is not touched, and whitespace between the cursor and the text is the lead.
+    assertEquals(
+      PressayRewriteRange("正文", "正文\n\n\n".length, 0, "\n\n\n", ""),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.ALL, "\n正文\n\n\n", "", "\n ")
+    )
+    assertEquals(
+      PressayRewriteRange("正文", 0, " \n正文".length, "", " \n"),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.ALL, "  ", "", " \n正文 ")
+    )
+    // A selection is material as a whole, spaces included.
+    assertEquals(
+      PressayRewriteRange("前 选中 ", "前".length, 0, "", ""),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "\n前", " 选中 ", " \n后")
+    )
+    // Blank: nothing to rewrite (nothing above, a blank selection, or all text blank).
+    assertNull(PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "\n \n", "", "\n下一行"))
+    assertNull(PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "上一行\n", " ", "\n"))
     assertNull(PressayRewriteRangePolicy.range(PressayRewriteScope.ALL, " \n", "", " "))
     assertEquals(PressayRewriteScope.PARAGRAPH, PressayRewriteScope.of("paragraph"))
     assertNull(PressayRewriteScope.of("selection"))

@@ -137,6 +137,23 @@ class PressayKeyboardService :
   /** Rewriting the command mode result after reaching the final state; the capsule remains in the organized state, and clicking again will not trigger a new run. */
   private var editApplying = false
 
+  /** The host selection in absolute offsets, as the editor last reported it (-1: unknown). */
+  private var hostSelectionStart = -1
+  private var hostSelectionEnd = -1
+
+  override fun onUpdateSelection(
+    oldSelStart: Int,
+    oldSelEnd: Int,
+    newSelStart: Int,
+    newSelEnd: Int,
+    candidatesStart: Int,
+    candidatesEnd: Int
+  ) {
+    super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+    hostSelectionStart = minOf(newSelStart, newSelEnd)
+    hostSelectionEnd = maxOf(newSelStart, newSelEnd)
+  }
+
   /** Undo / redo of the latest dictation; cleared on any key, a new run, and a new host session. */
   private val dictationUndo = PressayDictationUndo()
 
@@ -1239,16 +1256,13 @@ class PressayKeyboardService :
     val committed = writable && if (around == null) {
       connection?.commitText(result, 1) == true
     } else {
-      // One batch so the host sees a single edit: the parts of the range before and after the cursor go, then the
-      // result is committed over the (possibly empty) selection in the middle.
-      connection!!.beginBatchEdit()
-      val replaced = connection.deleteSurroundingText(around.before, around.after) && connection.commitText(result, 1)
-      connection.endBatchEdit()
-      replaced
+      replaceRewriteRange(connection!!, around, result)
     }
     if (committed) {
-      // A command rewrite is not undoable (the latest dictation only), and it changed the host under the old one.
-      dictationUndo.clear()
+      // The command's write is the latest voice write: undo puts its material (the selection or the range) back.
+      // Either way the result now ends right before the cursor.
+      val material = around?.text ?: current.getOrNull().orEmpty()
+      dictationUndo.recorded(result, if (delivery == PressayCommandDelivery.REPLACE) material else "")
       reportRunTerminal("run_editable_inserted")
       appendHistory(id, "inserted", result, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND, frozen, instruction)
       PressayKeyboardRunBroker.inserted(packageName, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND)
@@ -1258,6 +1272,35 @@ class PressayKeyboardService :
     val target = runTerminalTarget()
     landInHistory(id, result, PressayRunMode.COMMAND, frozen, instruction) { copied, saved -> reportLanding(copied, saved, target) }
     finishEdit(null)
+  }
+
+  /**
+   * Replace exactly the material of [range] with [result], in one batch so the host sees a single edit. The
+   * whitespace around the material (blank lines included) is never touched: rich editors (ColorOS Notes) keep
+   * paragraph breaks they are asked to delete, so rewriting them would double them.
+   * Without that whitespace the span around the cursor is the material: delete it and commit over the (possibly
+   * empty) selection in the middle. Otherwise select the material by its absolute offsets, from the selection the
+   * editor last reported, and commit over it; with no reported selection nothing is written.
+   */
+  private fun replaceRewriteRange(
+    connection: android.view.inputmethod.InputConnection,
+    range: PressayRewriteRange,
+    result: String
+  ): Boolean {
+    if (range.lead.isEmpty() && range.gap.isEmpty()) {
+      connection.beginBatchEdit()
+      val replaced = connection.deleteSurroundingText(range.before, range.after) && connection.commitText(result, 1)
+      connection.endBatchEdit()
+      return replaced
+    }
+    if (hostSelectionStart < 0 || hostSelectionEnd < 0) return false
+    val start = hostSelectionStart - range.before + range.lead.length
+    val end = hostSelectionEnd + range.after - range.gap.length
+    if (start < 0 || end < start) return false
+    connection.beginBatchEdit()
+    val replaced = connection.setSelection(start, end) && connection.commitText(result, 1)
+    connection.endBatchEdit()
+    return replaced
   }
 
   private fun finishEdit(message: String?, hapticOnSuccess: Boolean = false) {
@@ -1832,17 +1875,19 @@ class PressayKeyboardService :
   }
 
   /**
-   * Undo key: delete the latest dictation's text, only while it still sits right before the cursor with nothing
-   * selected. Otherwise the host changed: drop the key and leave the host alone. The observation window of that run
-   * ends unsettled, since its text is gone.
+   * Undo key: take back the latest voice write (a dictation or translation insert, or a command result put back to
+   * its material), only while the written text still sits right before the cursor with nothing selected. Otherwise
+   * the host changed: drop the key and leave the host alone. The observation window of that run ends unsettled,
+   * since its text is gone.
    */
   override fun undoDictation() {
     if (runActive() || editApplying) return
     val connection = currentInputConnection
-    val count = connection?.let {
+    val step = connection?.let {
       dictationUndo.undo(it.getTextBeforeCursor(dictationUndo.undoWindow(), 0), it.getSelectedText(0))
     }
-    if (count != null && connection?.deleteSurroundingText(count, 0) == true) {
+    PressayDevLog.w(COMMAND_TAG) { "undo: matched=${step != null}" }
+    if (step != null && connection != null && applyUndoStep(connection, step)) {
       endDictionaryObservation()
     } else {
       dictationUndo.clear()
@@ -1854,11 +1899,20 @@ class PressayKeyboardService :
   override fun redoDictation() {
     if (runActive() || editApplying) return
     val connection = currentInputConnection
-    val text = connection?.let {
-      dictationUndo.redo(it.getTextBeforeCursor(PressayDictationUndo.ANCHOR_CHARS, 0), it.getSelectedText(0))
+    val step = connection?.let {
+      dictationUndo.redo(it.getTextBeforeCursor(dictationUndo.redoWindow(), 0), it.getSelectedText(0))
     }
-    if (text == null || connection?.commitText(text, 1) != true) dictationUndo.clear()
+    if (step == null || connection == null || !applyUndoStep(connection, step)) dictationUndo.clear()
     publishModel()
+  }
+
+  /** One batch so the host sees a single edit: delete right before the cursor, then write at it. */
+  private fun applyUndoStep(connection: android.view.inputmethod.InputConnection, step: PressayUndoStep): Boolean {
+    connection.beginBatchEdit()
+    val applied = (step.delete == 0 || connection.deleteSurroundingText(step.delete, 0)) &&
+      (step.write.isEmpty() || connection.commitText(step.write, 1))
+    connection.endBatchEdit()
+    return applied
   }
 
   /** Return in non-grouped mode: First settle the observation window, then execute according to the subject's meaning. */
@@ -2080,6 +2134,8 @@ class PressayKeyboardService :
     clearNotices()
     // A new host session (another field or app, or the keyboard shown again): the latest dictation is not undoable here.
     dictationUndo.clear()
+    hostSelectionStart = attribute?.initialSelStart?.takeIf { it >= 0 }?.let { minOf(it, attribute.initialSelEnd) } ?: -1
+    hostSelectionEnd = attribute?.initialSelEnd?.takeIf { it >= 0 }?.let { maxOf(it, attribute.initialSelStart) } ?: -1
     hostSessionGeneration += 1
     keyboardVisible = true
     val currentPackage = attribute?.packageName ?: ""
