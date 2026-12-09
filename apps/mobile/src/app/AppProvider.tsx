@@ -332,6 +332,11 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   );
   /** Run in the frozen target language specified in `T_confirm`: The result metadata should be returned to the keyboard. */
   const keyboardRunOutputLanguages = useRef(new Map<string, string>());
+  /**
+   * Command runs confirmed on a rewrite range (held "Help me write" key): the range frozen at `T_confirm` arrives with
+   * `commit` and replaces the selection from `start` as the material.
+   */
+  const keyboardRunRewriteMaterials = useRef(new Map<string, string>());
   const keyboardRunListeners = useRef(new Set<(mode: KeyboardPracticeMode) => void>());
   const ticketLifecycleQa = useRef<ReturnType<typeof createTicketLifecycleQaProbe>>(null);
   /**
@@ -1000,7 +1005,15 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     if (offlineQaFixture.current) throw new Error('offline_qa_network_blocked');
     const { auth, device, ownerId } = stateRef.current;
     if (!auth || !consentGiven(device, ownerId)) throw new Error('voice_consent_required');
-    return apiCreateVoiceRun(auth.session.accessToken, avoidProvider, true);
+    return apiCreateVoiceRun(
+      auth.session.accessToken,
+      avoidProvider,
+      true,
+      undefined,
+      false,
+      false,
+      selectPreferences(stateRef.current).speechProvider,
+    );
   }, []);
 
   const speechProvider = selectPreferences(state).speechProvider;
@@ -1118,6 +1131,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         mode,
         ...(context ? { context, encryptionPublicKey: current.account?.encryptionPublicKey } : {}),
         auth: { session: current.auth.session },
+        preferredProviderId: selectPreferences(current).speechProvider,
         // Pass the saved value; VoiceRun parses the product default when creating an recognition task, without writing back to the account.
         spokenLanguages: selectPreferences(current).spokenLanguages,
         displayLocale: selectDisplayLocale(current),
@@ -1207,6 +1221,9 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         // The keyboard has been translated and recorded. If the host app runs orally, both sides will speak separately.
         const outputLanguage =
           TRANSLATION_LANGUAGE_SCHEMA.safeParse(event.outputLanguage).data ?? null;
+        if (typeof event.selection === 'string' && event.selection.length > 0) {
+          keyboardRunRewriteMaterials.current.set(event.requestId, event.selection);
+        }
         if (outputLanguage) {
           keyboardRunOutputLanguages.current.set(event.requestId, outputLanguage);
           // Confirming means the account was last selected and synchronized to the cloud. The list has been updated and no longer contains it (another device has just been removed), so no action is needed.
@@ -1255,6 +1272,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         return;
       }
       if (event.action === 'cancel') {
+        keyboardRunRewriteMaterials.current.delete(event.requestId);
         const active = activeKeyboardRun.current;
         if (active?.requestId === event.requestId) active.commandAbort?.abort();
         else cancelledBeforeKeyboardRun.current.add(event.requestId);
@@ -1397,8 +1415,12 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         let commandDelivery: 'replace' | 'insert' | null = null;
         if (event.runMode === 'command') {
           commandInstruction = commandInstructionOf(result.sentences);
+          // A rewrite range confirmed at `T_confirm` (commit) wins over the selection read at `T_press` (start).
+          const material =
+            keyboardRunRewriteMaterials.current.get(event.requestId) ?? event.selection ?? '';
+          keyboardRunRewriteMaterials.current.delete(event.requestId);
           const rewritten = await rewriteSelection(
-            event.selection ?? '',
+            material,
             result.sentences,
             event.requestId,
             commandAbort?.signal,
@@ -1659,11 +1681,14 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   useEffect(() => {
     // When the keyboard is used to dictate in the host app's own input box, the host app remains in the foreground and does not "return to the foreground" during this reread:
     // The keyboard notifies immediately after writing a history line. Here, the new record is reread on the spot, and it enters the history with the main text and context, rather than just a single recording.
+    // A keyboard run also used words: on HarmonyOS the keyboard runs dictation itself, without the host app's voice
+    // flow, so the home stats would otherwise stay stale until the next return to the foreground (QA F-11).
     if (!ready) return;
     return mobileRuntime.onKeyboardHistoryChanged(() => {
-      if (AppState.currentState === 'active') void persistQueue.current.then(refreshFromDisk);
+      if (AppState.currentState !== 'active') return;
+      void persistQueue.current.then(refreshFromDisk).then(() => refreshStats());
     });
-  }, [ready, refreshFromDisk]);
+  }, [ready, refreshFromDisk, refreshStats]);
 
   useEffect(() => {
     if (!ready) return;

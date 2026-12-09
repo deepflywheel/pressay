@@ -193,7 +193,11 @@ export function GeneralPane({ onOpenHistory }: { onOpenHistory(): void }): React
         ) : null}
       </SettingSection>
 
-      <PrivacySection onOpenHistory={onOpenHistory} />
+      <PrivacySection
+        preferred={preferences.speechProvider}
+        onSelect={(speechProvider) => update({ preferences: { speechProvider } })}
+        onOpenHistory={onOpenHistory}
+      />
 
       <LanguagePicker
         open={spokenPickerOpen}

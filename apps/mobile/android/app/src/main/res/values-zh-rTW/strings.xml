@@ -5,7 +5,7 @@
     <string name="action_stop_recording">停止</string>
 
     <string name="status_inserted">已輸入</string>
-    <string name="hint_no_hold">無需長按，點按一下即可開始錄音</string>
+    <string name="rewrite_range_empty">這裡沒有可改寫的文字</string>
     <string name="recording_tap_to_finish">再次點擊以完成</string>
 
     <string name="status_connecting">準備錄音中…</string>

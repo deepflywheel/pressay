@@ -95,7 +95,9 @@ describe('iOS 语音唤起与宿主回程', () => {
     const keyboard = code(read('ios/PressayKeyboard/KeyboardViewController.swift'));
     // Press and only remember to jump, not jump immediately: Press and jump, the keyboard cannot be released after the system switches off, and the confirmation will never be saved.
     const start = keyboard
-      .split('private func startRecording(auth: PressayStore.AuthSnapshot) {')[1]!
+      .split(
+        'private func startRecording(auth: PressayStore.AuthSnapshot, haptics: Bool = true) {',
+      )[1]!
       .split('\n  }\n')[0]!;
 
     expect(start).toContain('hostWakeOnCommit = true');

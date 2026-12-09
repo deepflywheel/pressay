@@ -74,6 +74,13 @@ class PressayKeyboardService :
   private var secureInput = false
   private val activationHandler = Handler(Looper.getMainLooper())
   private var activationPending = false
+
+  /**
+   * The capture of a candidate that is not confirmed yet. Pressing freezes the mode, the material and the context, but
+   * the voice client is only prepared (microphone, foreground service) at `T_confirm`: holding, choosing and cancelling
+   * never record. Null once the capture has started, and when there is no candidate.
+   */
+  private var pendingCapture: (() -> Unit)? = null
   private var voiceConfirmed = false
   private var voiceLocked = false
   private var endingLockedTap = false
@@ -90,6 +97,12 @@ class PressayKeyboardService :
   /** The selection read at the moment the "Help Me Write" key was pressed; only this time, the selection will not change during the run (delivery written back to the determination). */
   private var frozenSelection: String? = null
 
+  /**
+   * The rewrite range the material was frozen from (held "Help me write" key, released on a block); null when the
+   * material is the selection read at `T_press`. Write-back recomputes this range instead of reading the selection.
+   */
+  private var frozenScope: PressayRewriteScope? = null
+
   /** Translation target is frozen in `T_confirm`; Non-translated runs are always empty. */
   private var translationLanguage: String? = null
   private var voicePhase = PressayRunPhase.IDLE
@@ -97,25 +110,20 @@ class PressayKeyboardService :
   /** Hold down to cross the prompt threshold: Do not enter any working state, only prompt in the title line. */
   private var holdHintShowing = false
 
-  /** Suggested text: "Help me write" button is a semantic click, and the capsule is "add translation language first" when the account does not have a commonly used translation target. */
-  private var holdHintText = R.string.hint_no_hold
-
   /** Open translation target selection after the capsule hold crosses the same threshold and the account has preferred targets. Prerecording continues while choosing a target, before a run starts. */
   private var translateChoosing = false
+
+  /** Open the rewrite range picker after the "Help me write" hold crosses the same threshold. Prerecording continues, before a run starts. */
+  private var rewriteChoosing = false
   private val showHoldHint = Runnable {
     activationPending = false
     if (!recording || voiceConfirmed) return@Runnable
     when {
-      // "Help me write" - Press and hold the key to always prompt a click semantics, no selection.
-      voiceRunMode == PressayRunMode.COMMAND -> {
-        holdHintText = R.string.hint_no_hold
-        holdHintShowing = true
-      }
+      // "Help me write" held: choose which range of the field to rewrite.
+      voiceRunMode == PressayRunMode.COMMAND -> rewriteChoosing = true
 
-      translationLanguages().isEmpty() -> {
-        holdHintText = R.string.hint_add_translation_languages
-        holdHintShowing = true
-      }
+      // Capsule held without preferred translation targets: the title line says to add one first.
+      translationLanguages().isEmpty() -> holdHintShowing = true
 
       else -> translateChoosing = true
     }
@@ -128,6 +136,26 @@ class PressayKeyboardService :
 
   /** Rewriting the command mode result after reaching the final state; the capsule remains in the organized state, and clicking again will not trigger a new run. */
   private var editApplying = false
+
+  /** The host selection in absolute offsets, as the editor last reported it (-1: unknown). */
+  private var hostSelectionStart = -1
+  private var hostSelectionEnd = -1
+
+  override fun onUpdateSelection(
+    oldSelStart: Int,
+    oldSelEnd: Int,
+    newSelStart: Int,
+    newSelEnd: Int,
+    candidatesStart: Int,
+    candidatesEnd: Int
+  ) {
+    super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+    hostSelectionStart = minOf(newSelStart, newSelEnd)
+    hostSelectionEnd = maxOf(newSelStart, newSelEnd)
+  }
+
+  /** Undo / redo of the latest dictation; cleared on any key, a new run, and a new host session. */
+  private val dictationUndo = PressayDictationUndo()
 
   /** Local history key: The "voice run" refers to the "voice client" used for temporary storage of history, with the identity "run". */
   private var runId: String? = null
@@ -337,6 +365,7 @@ class PressayKeyboardService :
     activationHandler.removeCallbacks(showHoldHint)
     activationPending = false
     holdHintShowing = false
+    pendingCapture = null
     voiceClient?.cancel()
     voiceClient = null
     recording = false
@@ -347,8 +376,10 @@ class PressayKeyboardService :
     voiceDetachedFromUi = false
     voiceRunMode = PressayRunMode.DICTATION
     frozenSelection = null
+    frozenScope = null
     translationLanguage = null
     translateChoosing = false
+    rewriteChoosing = false
     voicePhase = PressayRunPhase.IDLE
     editApplying = false
     activeRewrite?.cancel()
@@ -368,6 +399,8 @@ class PressayKeyboardService :
     runContext = null
     // The text to be returned after confirmation belongs to an old account: Copy operations shall not be provided on the key of a new account.
     pendingLanding = null
+    // The last dictation kept for undo/redo is the old account's text: the new account never gets to remove or re-insert it.
+    dictationUndo.clear()
     clearNotices()
     runOwnerId = owner
     runHistoryAuth = null
@@ -816,8 +849,7 @@ class PressayKeyboardService :
     stopRequested = false
     voiceWarning = null
     setStatus(null)
-    voiceClient = (ensureWarmVoiceClient() ?: PressayVoiceClient(this, this)).also { client ->
-      client.setHostSessionGeneration(hostSessionGeneration)
+    run {
       // Translation and oral narration are identical with cursor positioning; capsules are not read aloud.
       val inputContext = if (!secureInput && voiceRunMode != PressayRunMode.COMMAND) {
         val connection = currentInputConnection
@@ -837,7 +869,16 @@ class PressayKeyboardService :
         PressayContextEnvelope.encrypt(context, publicKey)
       }
       runContext = captured?.let { runId!! to envelope }
-      client.prepare(auth, pressStartedAt, runId!!, voiceRunMode, envelope)
+      val capturedRunId = runId!!
+      val capturedMode = voiceRunMode
+      pendingCapture = {
+        // Assigned before preparing: a failure to start resets the voice state (and this client) from its callback.
+        val client = ensureWarmVoiceClient() ?: PressayVoiceClient(this, this)
+        voiceClient = client
+        client.setHostSessionGeneration(hostSessionGeneration)
+        // The capture starts now: audio and durations count from the confirmation, not from the press.
+        client.prepare(auth, SystemClock.uptimeMillis(), capturedRunId, capturedMode, envelope)
+      }
     }
   }
 
@@ -848,8 +889,13 @@ class PressayKeyboardService :
       cancelPreparedRecording()
       return
     }
+    pendingCapture?.let { start ->
+      pendingCapture = null
+      start()
+    }
+    // The client reports its own failure to start (permission, consent) through its terminal callback.
+    if (!recording) return
     voiceConfirmed = true
-    publishModel()
     publishModel()
     // The translation process occurs during the T_confirm phase, when the start configuration is determined. No networking is allowed before confirmation, and the start signal is sent only after confirmation has been received.
     voiceClient?.confirm(translationLanguage)
@@ -870,8 +916,13 @@ class PressayKeyboardService :
     activationHandler.removeCallbacks(showHoldHint)
     activationPending = false
     holdHintShowing = false
-    voiceClient?.cancel()
-    voiceClient = null
+    if (pendingCapture != null) {
+      // Never started: the idle client keeps its warm-up tickets.
+      pendingCapture = null
+    } else {
+      voiceClient?.cancel()
+      voiceClient = null
+    }
     recording = false
     voiceConfirmed = false
     voiceLocked = false
@@ -880,8 +931,10 @@ class PressayKeyboardService :
     voiceDetachedFromUi = false
     voiceRunMode = PressayRunMode.DICTATION
     frozenSelection = null
+    frozenScope = null
     translationLanguage = null
     translateChoosing = false
+    rewriteChoosing = false
     voicePhase = PressayRunPhase.IDLE
     liveText = ""
     partialText = ""
@@ -1052,6 +1105,8 @@ class PressayKeyboardService :
       // Write directly in plain text: no carriage return, no sending, no execution of target application actions.
       // The direct delivery result is a service event: Only the keyboard knows the success or failure of the host commit.
       reportRunTerminal("run_editable_inserted")
+      // Only a write the keyboard itself saw land can be undone: resetVoice below publishes the undo key.
+      dictationUndo.recorded(refinedText)
       id?.let { appendHistory(it, "inserted", refinedText, currentInputEditorInfo?.packageName, mode) }
       PressayKeyboardRunBroker.inserted(packageName, currentInputEditorInfo?.packageName, mode)
       // Only oral direct writing of window opening: The command mode change is about the content, not a mishearing.
@@ -1093,6 +1148,7 @@ class PressayKeyboardService :
   private fun executeCommandMode(outcome: PressayVoiceOutcome.Completed) {
     val id = runId
     val selection = frozenSelection
+    val scope = frozenScope
     val instruction = PressayCommandModePolicy.instruction(outcome.transcript, outcome.refinedText)
     if (id == null || instruction == null) {
       PressayDevLog.w(COMMAND_TAG) { "rewrite skipped: run=${id != null} selection=${selection != null} instruction=${instruction != null}" }
@@ -1138,7 +1194,7 @@ class PressayKeyboardService :
             .put("wordCount", wordCount),
           outcome.rawTranscript
         )
-        writeBackCommandModeResult(id, selection, instruction, result, delivery)
+        writeBackCommandModeResult(id, selection, scope, instruction, result, delivery)
       },
       onFailure = { message, recovery ->
         PressayDevLog.w(COMMAND_TAG) { "rewrite failed" }
@@ -1164,10 +1220,13 @@ class PressayKeyboardService :
    * Read the selection again before writing back, determine based on delivery intent: replace only when the frozen selection is not empty and different from the current selection
    * When the characters are identical, `commitText` is replaced entirely; insert occurs only when no selection is made, or currently no selection is made `commitText`, at the position where the cursor is located.
    * In other cases, the materials are archived and returned, and no other selections or materials are covered.
+   * A rewrite range ([scope]) is recomputed around the current cursor instead: it is replaced only when its text is
+   * identical to the frozen material, by deleting the parts around the cursor and committing over the selection.
    */
   private fun writeBackCommandModeResult(
     id: String,
     frozen: String?,
+    scope: PressayRewriteScope?,
     instruction: String,
     result: String,
     delivery: PressayCommandDelivery
@@ -1175,19 +1234,35 @@ class PressayKeyboardService :
     endDictionaryObservation()
     val connection = currentInputConnection
     val current = currentSelection(connection)
+    val range = scope?.let { readRewriteRange(connection, it) }
     val sameApp = !voiceTargetPackage.isNullOrBlank() && currentInputEditorInfo?.packageName == voiceTargetPackage
-    val writable = sameApp && current.isSuccess &&
-      PressayCommandModePolicy.canWriteBack(delivery, frozen, current.getOrNull()) &&
+    val matches = if (scope == null) {
+      current.isSuccess && PressayCommandModePolicy.canWriteBack(delivery, frozen, current.getOrNull())
+    } else {
+      PressayCommandModePolicy.canWriteBack(delivery, frozen, range?.getOrNull()?.text)
+    }
+    val writable = sameApp && matches &&
       PressayDetachedDeliveryPolicy.canCommitDirect(
         keyboardVisible = keyboardVisible,
         detachedFromUi = voiceDetachedFromUi,
         connectionAvailable = connection != null
       )
     PressayDevLog.w(COMMAND_TAG) {
-      "write back: delivery=$delivery frozen=${frozen?.length ?: -1} current=${current.getOrNull()?.length ?: -1} sameApp=$sameApp " +
+      "write back: delivery=$delivery scope=${scope?.wire} frozen=${frozen?.length ?: -1} current=${current.getOrNull()?.length ?: -1} " +
+        "range=${range?.getOrNull()?.text?.length ?: -1} sameApp=$sameApp " +
         "visible=$keyboardVisible detached=$voiceDetachedFromUi connection=${connection != null} writable=$writable"
     }
-    if (writable && connection?.commitText(result, 1) == true) {
+    val around = range?.getOrNull()
+    val committed = writable && if (around == null) {
+      connection?.commitText(result, 1) == true
+    } else {
+      replaceRewriteRange(connection!!, around, result)
+    }
+    if (committed) {
+      // The command's write is the latest voice write: undo puts its material (the selection or the range) back.
+      // Either way the result now ends right before the cursor.
+      val material = around?.text ?: current.getOrNull().orEmpty()
+      dictationUndo.recorded(result, if (delivery == PressayCommandDelivery.REPLACE) material else "")
       reportRunTerminal("run_editable_inserted")
       appendHistory(id, "inserted", result, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND, frozen, instruction)
       PressayKeyboardRunBroker.inserted(packageName, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND)
@@ -1197,6 +1272,35 @@ class PressayKeyboardService :
     val target = runTerminalTarget()
     landInHistory(id, result, PressayRunMode.COMMAND, frozen, instruction) { copied, saved -> reportLanding(copied, saved, target) }
     finishEdit(null)
+  }
+
+  /**
+   * Replace exactly the material of [range] with [result], in one batch so the host sees a single edit. The
+   * whitespace around the material (blank lines included) is never touched: rich editors (ColorOS Notes) keep
+   * paragraph breaks they are asked to delete, so rewriting them would double them.
+   * Without that whitespace the span around the cursor is the material: delete it and commit over the (possibly
+   * empty) selection in the middle. Otherwise select the material by its absolute offsets, from the selection the
+   * editor last reported, and commit over it; with no reported selection nothing is written.
+   */
+  private fun replaceRewriteRange(
+    connection: android.view.inputmethod.InputConnection,
+    range: PressayRewriteRange,
+    result: String
+  ): Boolean {
+    if (range.lead.isEmpty() && range.gap.isEmpty()) {
+      connection.beginBatchEdit()
+      val replaced = connection.deleteSurroundingText(range.before, range.after) && connection.commitText(result, 1)
+      connection.endBatchEdit()
+      return replaced
+    }
+    if (hostSelectionStart < 0 || hostSelectionEnd < 0) return false
+    val start = hostSelectionStart - range.before + range.lead.length
+    val end = hostSelectionEnd + range.after - range.gap.length
+    if (start < 0 || end < start) return false
+    connection.beginBatchEdit()
+    val replaced = connection.setSelection(start, end) && connection.commitText(result, 1)
+    connection.endBatchEdit()
+    return replaced
   }
 
   private fun finishEdit(message: String?, hapticOnSuccess: Boolean = false) {
@@ -1389,6 +1493,7 @@ class PressayKeyboardService :
     activationHandler.removeCallbacks(showHoldHint)
     activationPending = false
     holdHintShowing = false
+    pendingCapture = null
     recording = false
     voiceConfirmed = false
     voiceLocked = false
@@ -1398,8 +1503,10 @@ class PressayKeyboardService :
     voiceDetachedFromUi = false
     voiceRunMode = PressayRunMode.DICTATION
     frozenSelection = null
+    frozenScope = null
     translationLanguage = null
     translateChoosing = false
+    rewriteChoosing = false
     voicePhase = PressayRunPhase.IDLE
     runId = null
     // This run ends here (deliverables, obsolescence, failure, cancellation all pass through here): The context from the initiation is not carried over to the next round.
@@ -1607,7 +1714,9 @@ class PressayKeyboardService :
         text = voiceWarning ?: when (voiceRunMode) {
           PressayRunMode.DICTATION -> tr(R.string.recording_tap_to_finish)
 
-          PressayRunMode.COMMAND -> tr(R.string.capsule_command_mode_listening)
+          // With material the edit layout titles the prompt itself ("Speak to edit"): this line only says how to stop.
+          PressayRunMode.COMMAND ->
+            if (frozenSelection.isNullOrEmpty()) tr(R.string.capsule_command_mode_listening) else tr(R.string.recording_tap_to_finish)
 
           PressayRunMode.TRANSLATION -> {
             // The language name is not taken as native: a placeholder is left in the prompt. For RN, use the same native language name as for the selected language block.
@@ -1622,15 +1731,15 @@ class PressayKeyboardService :
         text = tr(R.string.status_connecting)
       }
 
-      translateChoosing -> {
-        // The option to not run: no waveform display, no indication of interruption ×; the selection is displayed by RN based on the model's language list.
+      translateChoosing || rewriteChoosing -> {
+        // The option to not run: no waveform display, no indication of interruption ×; the blocks are drawn by RN (translation targets from the model's language list, or the rewrite ranges).
         state = "choosing"
         showMic = true
       }
 
       holdHintShowing -> {
         state = "hinting"
-        text = tr(holdHintText)
+        text = tr(R.string.hint_add_translation_languages)
         showMic = true
       }
 
@@ -1657,6 +1766,14 @@ class PressayKeyboardService :
       .put("waving", listening)
       .put("runActive", runActive() && !secureInput && activeVoicePaneId() != null)
       .apply { spokenTranslationLanguage?.let { put("translationLanguage", it) } }
+      .apply { if (state == "choosing" && rewriteChoosing) put("picker", "rewrite") }
+      .apply {
+        // Edit layout: the command run previews the material it rewrites while it connects and listens.
+        val material = frozenSelection
+        if ((state == "listening" || state == "connecting") && voiceRunMode == PressayRunMode.COMMAND && !material.isNullOrEmpty()) {
+          put("editPreview", PressayRewriteRangePolicy.preview(material))
+        }
+      }
   }
 
   /** Unique line format for RN (src/keyboard/model.ts `KeyboardModel`); fields with the same name but different meanings are at both ends. */
@@ -1700,6 +1817,7 @@ class PressayKeyboardService :
       .put("switchTutorial", false)
       .put("voiceHintPending", !secureInput && !voiceKeyHintSeen)
       .put("voice", voicePresentation())
+      .put("voiceEdit", dictationUndo.edit ?: JSONObject.NULL)
       // Language code for common translation targets of account: Unreadable, not logged, or empty when security input is used; the language name is taken from RN.
       .put("translationLanguages", JSONArray(translationLanguages()))
       .put(
@@ -1726,13 +1844,17 @@ class PressayKeyboardService :
   }
 
   /** Top screen; when there is a string group in the host, `commitText` replaces it entirely. */
-  override fun insertText(text: String) = commitToTarget(text)
+  override fun insertText(text: String) {
+    dropDictationUndo()
+    commitToTarget(text)
+  }
 
   /**
    * Group string inline written into the host (candidates, same as Typeless): Non-empty means composing text.
    * Empty strings are written with an empty character at the beginning and then terminated, without leaving any encoded half. When to write it is determined by RN; just follow the rules here.
    */
   override fun setComposition(text: String) {
+    dropDictationUndo()
     val connection = currentInputConnection ?: return
     if (text.isEmpty()) {
       connection.setComposingText("", 1)
@@ -1742,10 +1864,60 @@ class PressayKeyboardService :
     }
   }
 
-  override fun deleteBackward() = deleteAtTarget()
+  override fun deleteBackward() {
+    dropDictationUndo()
+    deleteAtTarget()
+  }
+
+  /** Any key typed on Pressay ends undo / redo of the latest dictation (as in Typeless). */
+  private fun dropDictationUndo() {
+    if (dictationUndo.clear()) publishModel()
+  }
+
+  /**
+   * Undo key: take back the latest voice write (a dictation or translation insert, or a command result put back to
+   * its material), only while the written text still sits right before the cursor with nothing selected. Otherwise
+   * the host changed: drop the key and leave the host alone. The observation window of that run ends unsettled,
+   * since its text is gone.
+   */
+  override fun undoDictation() {
+    if (runActive() || editApplying) return
+    val connection = currentInputConnection
+    val step = connection?.let {
+      dictationUndo.undo(it.getTextBeforeCursor(dictationUndo.undoWindow(), 0), it.getSelectedText(0))
+    }
+    PressayDevLog.w(COMMAND_TAG) { "undo: matched=${step != null}" }
+    if (step != null && connection != null && applyUndoStep(connection, step)) {
+      endDictionaryObservation()
+    } else {
+      dictationUndo.clear()
+    }
+    publishModel()
+  }
+
+  /** Redo key: write the undone text again at the cursor, only while the text before it is what undo left. */
+  override fun redoDictation() {
+    if (runActive() || editApplying) return
+    val connection = currentInputConnection
+    val step = connection?.let {
+      dictationUndo.redo(it.getTextBeforeCursor(dictationUndo.redoWindow(), 0), it.getSelectedText(0))
+    }
+    if (step == null || connection == null || !applyUndoStep(connection, step)) dictationUndo.clear()
+    publishModel()
+  }
+
+  /** One batch so the host sees a single edit: delete right before the cursor, then write at it. */
+  private fun applyUndoStep(connection: android.view.inputmethod.InputConnection, step: PressayUndoStep): Boolean {
+    connection.beginBatchEdit()
+    val applied = (step.delete == 0 || connection.deleteSurroundingText(step.delete, 0)) &&
+      (step.write.isEmpty() || connection.commitText(step.write, 1))
+    connection.endBatchEdit()
+    return applied
+  }
 
   /** Return in non-grouped mode: First settle the observation window, then execute according to the subject's meaning. */
   override fun performReturn() {
+    dropDictationUndo()
     // Take the final snapshot before the host processes Enter; cannot read without confirmation with the old snapshot.
     val snapshot = if (observation != null && observationOwnerId == store.ownerId() &&
       store.hasDataSendingConsent(observationOwnerId)
@@ -1809,8 +1981,8 @@ class PressayKeyboardService :
     if (activationPending) {
       confirmCandidate()
     } else if (recording && !voiceConfirmed && (holdHintShowing || translateChoosing)) {
-      // Hold down and release after crossing the prompt threshold (prompt state, or release outside the language block selected in the translation target):
-      // Silent destruction of pre-recorded status to standby mode—candidate never confirmed, no internet connection, no billing, no history recording.
+      // Released after the hold threshold (prompt state, or outside a language of the translation target picker):
+      // the candidate is dropped to standby. It never recorded, connected, billed or wrote history.
       cancelPreparedRecording()
     }
   }
@@ -1851,16 +2023,54 @@ class PressayKeyboardService :
 
       activationPending -> confirmCandidate()
 
-      // Release after holding through the prompt threshold: silently destroy the pre-recorded state and return to standby.
-      holdHintShowing -> cancelPreparedRecording()
+      // Released after the hold threshold outside a range (cancel zone): drop the candidate, which never recorded.
+      holdHintShowing || rewriteChoosing -> cancelPreparedRecording()
     }
+  }
+
+  /**
+   * The rewrite range picker is released on a range: that range of the field replaces the selection read at
+   * `T_press` as the frozen material, and the candidate is confirmed as the command run (`T_confirm` = release).
+   * A blank range has nothing to rewrite: say so and cancel, like a hold released in the cancel zone.
+   */
+  override fun commandRange(timestampMs: Long, scope: String) {
+    if (!commandCandidate() || !rewriteChoosing) return
+    rewriteChoosing = false
+    val rewriteScope = PressayRewriteScope.of(scope)
+    val range = rewriteScope?.let { readRewriteRange(currentInputConnection, it) }?.getOrNull()
+    PressayDevLog.w(COMMAND_TAG) { "range: scope=$scope length=${range?.text?.length ?: -1}" }
+    if (range == null) {
+      cancelPreparedRecording()
+      showFailureNotice(tr(R.string.rewrite_range_empty), opensApp = false)
+      return
+    }
+    frozenSelection = range.text
+    frozenScope = rewriteScope
+    voiceLocked = true
+    confirmRecording()
+  }
+
+  /**
+   * One rewrite range of the host field around the current cursor ([PressayRewriteRangePolicy]). A null value is a
+   * blank range; a failure is an unreadable field (no connection, secure input, host error) and must not be written.
+   */
+  private fun readRewriteRange(
+    connection: android.view.inputmethod.InputConnection?,
+    scope: PressayRewriteScope
+  ): Result<PressayRewriteRange?> = currentSelection(connection).mapCatching { selected ->
+    val limit = PressayRewriteRangePolicy.CONTEXT_LIMIT
+    val before = connection!!.getTextBeforeCursor(limit, 0)?.toString() ?: error("before unreadable")
+    val after = connection.getTextAfterCursor(limit, 0)?.toString() ?: error("after unreadable")
+    PressayRewriteRangePolicy.range(scope, before, selected.orEmpty(), after)
   }
 
   /** Unconfirmed candidates initiated by the "Help Me Write" key; the candidate mode of the capsule is always oral. */
   private fun commandCandidate(): Boolean = recording && !voiceConfirmed && voiceRunMode == PressayRunMode.COMMAND
 
-  /** Press to become a local candidate and prepare for pre-recording; hold down to cross the threshold and not enter any working state. */
+  /** Press to become a local candidate (nothing is recorded until it is confirmed); holding past the threshold opens a picker. */
   private fun beginCandidate(mode: PressayRunMode) {
+    // A new run replaces the latest dictation: what was undoable before it no longer is.
+    dropDictationUndo()
     prepareRecording(mode)
     if (recording) {
       activationPending = true
@@ -1870,7 +2080,7 @@ class PressayKeyboardService :
 
   /**
    * Tap = Hint threshold before releasing cleanly: The same candidate is confirmed as a run locally, and T_confirm takes the release moment as the reference time.
-   * Continue recording, switch hosts if desired, or turn off the screen. Press again to stop. The candidate audio will be retained completely starting from T_press.
+   * The capture starts at this confirmation; continue speaking, switch hosts if desired, or turn off the screen. Press again to stop.
    */
   private fun confirmCandidate() {
     activationHandler.removeCallbacks(showHoldHint)
@@ -1922,6 +2132,10 @@ class PressayKeyboardService :
     // First, remove the old host receipt, then establish a new generation. The old asynchronous callback will silently fail due to asynchronous generation.
     endDictionaryObservation()
     clearNotices()
+    // A new host session (another field or app, or the keyboard shown again): the latest dictation is not undoable here.
+    dictationUndo.clear()
+    hostSelectionStart = attribute?.initialSelStart?.takeIf { it >= 0 }?.let { minOf(it, attribute.initialSelEnd) } ?: -1
+    hostSelectionEnd = attribute?.initialSelEnd?.takeIf { it >= 0 }?.let { maxOf(it, attribute.initialSelStart) } ?: -1
     hostSessionGeneration += 1
     keyboardVisible = true
     val currentPackage = attribute?.packageName ?: ""
@@ -1941,12 +2155,13 @@ class PressayKeyboardService :
       activationPending = false
       holdHintShowing = false
       // The idle clients have no tasks to perform: they only pause their preprocessing steps and keep the valid tickets around. When they return to normal operation, these tickets can be reused.
-      if (recording) {
+      if (recording && pendingCapture == null) {
         voiceClient?.abortForSecureInput()
         voiceClient = null
       } else {
         voiceClient?.pauseWarm()
       }
+      pendingCapture = null
       recording = false
       voiceConfirmed = false
       voiceLocked = false
@@ -1955,8 +2170,10 @@ class PressayKeyboardService :
       voiceTargetPackage = null
       voiceRunMode = PressayRunMode.DICTATION
       frozenSelection = null
+      frozenScope = null
       translationLanguage = null
       translateChoosing = false
+      rewriteChoosing = false
       voicePhase = PressayRunPhase.IDLE
       activeRewrite?.cancel()
       activeRewrite = null
@@ -2064,7 +2281,7 @@ class PressayKeyboardService :
 
   companion object {
     /** Long-press prompt threshold (gestures as the unique product threshold). */
-    private const val HOLD_HINT_MS = 700L
+    private const val HOLD_HINT_MS = 400L
 
     /** The overall keyboard height is aligned with mainstream Android keyboards: 320dp for vertical orientation and 300dp for horizontal orientation; all other geometric dimensions are on the RN surface. */
     private const val KEYBOARD_HEIGHT_PORTRAIT_DP = 320

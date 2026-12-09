@@ -59,6 +59,7 @@
     "ops:attest": "node scripts/runtime/run-local.mjs --script ops:attest",
     "env:format": "node scripts/toolchain/scripts/format-sops-env.mjs",
     "verify:release": "node scripts/toolchain/scripts/acceptance/release.mjs",
+    "acceptance:candidate": "node scripts/runtime/run-local.mjs --script acceptance:candidate",
     "verify:benchmark": "node scripts/toolchain/scripts/acceptance/benchmark.mjs",
     "pressay:install": "node ./scripts/runtime/product-command.mjs install",
     "pressay:dev": "node ./scripts/runtime/product-command.mjs matrix:dev",
@@ -81,6 +82,7 @@
     "pressay:package:production": "node ./scripts/runtime/product-command.mjs package:production",
     "pressay:env:format": "pnpm run env:format",
     "pressay:verify:release": "pnpm run verify:release",
+    "pressay:acceptance:candidate": "node ./scripts/runtime/product-command.mjs acceptance:candidate",
     "pressay:verify:benchmark": "pnpm run verify:benchmark",
     "pressay:verify": "node ./scripts/runtime/product-command.mjs verify"
   },
@@ -148,6 +150,7 @@
     "package:production": "node ./scripts/toolchain/scripts/deployment/release.mjs prepare pressay",
     "deploy": "node ./scripts/toolchain/scripts/deployment/release.mjs deploy pressay",
     "publish:release": "node scripts/distribution/publish-release.mjs",
+    "acceptance:candidate": "node scripts/distribution/transaction/acceptance-candidate.mjs",
     "publish:testflight": "node scripts/distribution/signing/with-apple-api-credentials.mjs app-store pnpm --filter @pressay/mobile run ios:testflight",
     "publish:app-store": "node scripts/distribution/publish-ios-app-store.mjs",
     "eval:prompts": "node apps/server/scripts/prompt-test/run.mjs",

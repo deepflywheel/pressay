@@ -190,7 +190,10 @@ class VoiceChannelWarmSlot {
       .accessToken()
       .then((token) =>
         token
-          ? apiClient.prepareVoiceGrant(token)
+          ? apiClient.prepareVoiceGrant(
+              token,
+              authStore.snapshot().preferences?.speechProvider ?? 'auto',
+            )
           : unauthenticatedFailure('登录已失效，请重新登录'),
       );
     this.prepareInFlight = request;
@@ -293,7 +296,10 @@ class VoiceChannelWarmSlot {
       requestId,
       avoidProvider,
       traceContext,
-      ...(prewarm ? ['app' as const] : []),
+      prewarm ? 'app' : undefined,
+      undefined,
+      false,
+      authStore.snapshot().preferences?.speechProvider ?? 'auto',
     );
     if (result.ok && !avoidProvider) this.pendingRequestId = null;
     return result;

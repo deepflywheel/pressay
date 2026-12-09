@@ -69,7 +69,22 @@ export interface VoicePresentation {
   readonly waving: boolean;
   /** Running: Secondary key hidden, toggle bar grayed out, top bar showing "aborted" ×. */
   readonly runActive: boolean;
+  /**
+   * Which picker `choosing` shows. `rewrite`: the "Write for me" key was held past the hint threshold and the
+   * whole keyboard is replaced by the rewrite range picker. Absent: the capsule's translation target picker.
+   */
+  readonly picker?: 'rewrite';
+  /**
+   * The material a command run rewrites (selection at `T_press` or the rewrite range at `T_confirm`), only while it
+   * connects or listens: the voice face switches to the edit layout and previews it (same as Typeless "Speak to edit").
+   * Absent for dictation, translation and commands without material.
+   */
+  readonly editPreview?: string;
 }
+
+/** Rewrite ranges offered by the held "Write for me" key, in block order (left to right). */
+export type RewriteScope = 'all' | 'paragraph';
+export const REWRITE_SCOPES: readonly RewriteScope[] = ['all', 'paragraph'];
 
 /** Read-only prompt at the top of the keyboard: Automatically retracts after 5 seconds, only returning to the host session where it was displayed. */
 export interface KeyboardNotice {
@@ -118,7 +133,15 @@ export interface KeyboardModel {
   readonly translationLanguages: readonly string[];
   /** Should switching teaching be implemented: Native five-item criteria and "Already Seen", Android always false. */
   readonly switchTutorial: boolean;
+  /**
+   * Undo / redo of the latest dictation (voice keyboard): `undo` while the text that run wrote can be taken back,
+   * `redo` after it was taken back, null when there is nothing to undo. Native owns the state and clears it on any
+   * key, a new run, or a new host session; absent on the wire means null.
+   */
+  readonly voiceEdit: VoiceEdit | null;
 }
+
+export type VoiceEdit = 'undo' | 'redo';
 
 const RETURN_KEYS: readonly ReturnKeyType[] = [
   'return',
@@ -250,6 +273,7 @@ export function parseKeyboardModel(raw: unknown): KeyboardModel {
         ].slice(0, MAX_TRANSLATION_LANGUAGES)
       : [],
     switchTutorial: flag(root.switchTutorial),
+    voiceEdit: root.voiceEdit === 'undo' || root.voiceEdit === 'redo' ? root.voiceEdit : null,
     voice: {
       state: oneOf(voice.state, VOICE_STATES, 'idle'),
       text: withTranslationLanguage(text(voice.text), voice.translationLanguage),
@@ -262,6 +286,10 @@ export function parseKeyboardModel(raw: unknown): KeyboardModel {
       micFilled: voice.micFilled === undefined ? true : flag(voice.micFilled),
       waving: flag(voice.waving),
       runActive: flag(voice.runActive),
+      ...(voice.picker === 'rewrite' ? { picker: 'rewrite' as const } : {}),
+      ...(typeof voice.editPreview === 'string' && voice.editPreview.length > 0
+        ? { editPreview: voice.editPreview }
+        : {}),
     },
     notice:
       notice && typeof notice.text === 'string'

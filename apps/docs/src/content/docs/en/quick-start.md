@@ -19,7 +19,7 @@ Install Git, Node.js 26.14.0 or later, pnpm 11.29.0, and Docker with Compose. On
    pnpm install --frozen-lockfile
    ```
 
-2. **Configure the providers.** Use [the development environment template](https://github.com/deepflywheel/pressay/blob/main/env/server/dev.env.example) as a starting point. Put your Soniox key in `PRESSAY_SPEECH_SONIOX_API_KEY` and configure one numbered text model in the untracked `.env.local` at the repository root. Keep your credentials outside version control.
+2. **Configure the providers.** Use [the development environment template](https://github.com/deepflywheel/pressay/blob/main/env/server/dev.env.example) as a starting point. Put your Soniox key in `PRESSAY_ASR_1_API_KEY` and configure one numbered text model in the untracked `.env.local` at the repository root. Keep your credentials outside version control.
 
 3. **Start the API and PostgreSQL.** Keep the API running in this terminal.
 

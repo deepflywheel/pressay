@@ -13,7 +13,7 @@ sidebar:
 
 ## 文本模型供应商
 
-用 `PRESSAY_SPEECH_SONIOX_API_KEY` 配置语音识别。文本处理需要设置 `PRESSAY_LLM_1_PROVIDER`、`PRESSAY_LLM_1_MODEL` 和对应供应商的配置。
+用 `PRESSAY_ASR_1_API_KEY` 配置语音识别。文本处理需要设置 `PRESSAY_LLM_1_PROVIDER`、`PRESSAY_LLM_1_MODEL` 和对应供应商的配置。
 
 | 供应商              | 配置                                                                                                              |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------- |

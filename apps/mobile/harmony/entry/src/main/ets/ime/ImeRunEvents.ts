@@ -42,12 +42,15 @@ export function sendClientEvent(
         (response) => {
           request.destroy();
           if (response.responseCode < 200 || response.responseCode >= 300)
+            // The error body is the contract error (code plus the failing field paths), never event content: log
+            // it so a rejection can be traced to its cause from hilog alone.
             hilog.warn(
               0x5052,
               'PressayIme',
-              'product event %{public}s rejected: %{public}d',
+              'product event %{public}s rejected: %{public}d %{public}s',
               name,
               response.responseCode,
+              String(response.result ?? '').slice(0, 300),
             );
         },
         (error: Error) => {

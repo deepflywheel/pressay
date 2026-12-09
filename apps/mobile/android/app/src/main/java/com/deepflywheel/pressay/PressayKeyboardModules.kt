@@ -35,7 +35,14 @@ internal interface PressayKeyboardActions {
   /** Press and release the "Help Write" button; the timestamp rules are the same as those for capsules. */
   fun commandPressIn(timestampMs: Long)
   fun commandPressOut(timestampMs: Long, cancelled: Boolean)
+
+  /** The rewrite range picker is released on a range (`all` / `paragraph`); the timestamp rules are the same as those for capsules. */
+  fun commandRange(timestampMs: Long, scope: String)
   fun abortRun()
+
+  /** Undo / redo key on the voice face: the latest dictation's text only (PressayDictationUndo). */
+  fun undoDictation()
+  fun redoDictation()
   fun dismissVersionNotice(id: Int)
   fun noticeAction(id: Int)
   fun haptic()
@@ -88,7 +95,13 @@ internal class PressayKeyboardHostModule(
 
   @ReactMethod fun commandPressOut(timestampMs: Double, cancelled: Boolean) = onMain { actions.commandPressOut(timestampMs.toLong(), cancelled) }
 
+  @ReactMethod fun commandRange(timestampMs: Double, scope: String) = onMain { actions.commandRange(timestampMs.toLong(), scope) }
+
   @ReactMethod fun abortRun() = onMain(actions::abortRun)
+
+  @ReactMethod fun undoDictation() = onMain(actions::undoDictation)
+
+  @ReactMethod fun redoDictation() = onMain(actions::redoDictation)
 
   @ReactMethod fun dismissVersionNotice(id: Double) = onMain { actions.dismissVersionNotice(id.toInt()) }
 

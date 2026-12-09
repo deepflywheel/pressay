@@ -6,6 +6,11 @@ import {
   hostStopReason,
   parseHostStatus,
   parseImeControl,
+  runIdOfControlFile,
+  STANDBY_FRESH_MS,
+  STANDBY_REQUEST_FRESH_MS,
+  standbyAlive,
+  standbyServes,
   validRunId,
 } from '../../harmony/entry/src/main/ets/pressay/KeyboardCapturePolicy';
 
@@ -92,6 +97,44 @@ describe('status and control files', () => {
     expect(parseHostStatus('{', RUN)).toBeNull();
     expect(parseHostStatus(JSON.stringify({ runId: RUN, state: 'paused' }), RUN)).toBeNull();
     expect(parseImeControl(JSON.stringify({ runId: RUN, state: 'pause', at: 1 }), RUN)).toBeNull();
+  });
+});
+
+describe('standby', () => {
+  const now = 1_000_000;
+
+  it('hands a run to the main app only while its heartbeat is fresh', () => {
+    expect(standbyAlive(JSON.stringify({ at: now - 1000 }), now)).toBe(true);
+    expect(standbyAlive(JSON.stringify({ at: now - STANDBY_FRESH_MS }), now)).toBe(false);
+    // A clock far ahead of the input method's is not trusted either.
+    expect(standbyAlive(JSON.stringify({ at: now + STANDBY_FRESH_MS + 1 }), now)).toBe(false);
+  });
+
+  it('starts the main app when there is no usable heartbeat', () => {
+    expect(standbyAlive(null, now)).toBe(false);
+    expect(standbyAlive('{', now)).toBe(false);
+    expect(standbyAlive(JSON.stringify({ at: 'soon' }), now)).toBe(false);
+  });
+
+  it('serves a running request with a recent heartbeat, not a leftover or a finished run', () => {
+    const control = (state: 'running' | 'stop' | 'cancel', at: number) => ({
+      runId: RUN,
+      state,
+      at,
+    });
+    expect(standbyServes(control('running', now - 2000), now)).toBe(true);
+    expect(standbyServes(control('running', now - STANDBY_REQUEST_FRESH_MS - 1), now)).toBe(false);
+    expect(standbyServes(control('stop', now), now)).toBe(false);
+    expect(standbyServes(control('cancel', now), now)).toBe(false);
+    expect(standbyServes(null, now)).toBe(false);
+  });
+
+  it('finds the run id only in control files', () => {
+    expect(runIdOfControlFile(`${RUN}.ime.json`)).toBe(RUN);
+    expect(runIdOfControlFile(`${RUN}.host.json`)).toBeNull();
+    expect(runIdOfControlFile(`${RUN}.pcm`)).toBeNull();
+    expect(runIdOfControlFile('standby.json')).toBeNull();
+    expect(runIdOfControlFile('../auth.ime.json')).toBeNull();
   });
 });
 

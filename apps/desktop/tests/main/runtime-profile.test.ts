@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,7 @@ import { resolveRuntimeProfileUserData as resolveProductionUserData } from '../.
 import {
   PRESSAY_UPDATE_SMOKE_USER_DATA_ENV,
   resolveRuntimeProfileUserData as resolveUpdateSmokeUserData,
+  updateSmokeRelaunchBindingName,
 } from '../../src/main/runtime/profile-data/update-smoke.js';
 import { runtimeProfileFromSearch, runtimeProfileLabel } from '../../src/shared/runtime-profile.js';
 import { RUNTIME_PROFILE_DEFINITION as developmentDefinition } from '../../src/shared/runtime-profiles/development.js';
@@ -132,6 +133,36 @@ describe('桌面 Runtime Profile', () => {
         [PRESSAY_UPDATE_SMOKE_USER_DATA_ENV]: productionDirectory,
       }),
     ).toThrow('Pressay Update Smoke');
+  });
+
+  it('更新 smoke 经 ShipIt 重开、启动环境丢失时，按 runner 写入的重启绑定找回本轮数据目录', () => {
+    const appDataDirectory = temporaryDirectory('pressay-app-data-');
+    const smokeRoot = path.join(appDataDirectory, 'Pressay Update Smoke');
+    const smokeDirectory = path.join(smokeRoot, 'run-456');
+    mkdirSync(smokeDirectory, { recursive: true });
+    const bundle = '/Applications/Pressay Update Smoke 4242.app';
+    const executable = path.join(bundle, 'Contents/MacOS/Pressay');
+    const binding = path.join(smokeRoot, updateSmokeRelaunchBindingName(bundle));
+
+    // Before the runner writes the binding, a relaunch without the variable still fails closed.
+    expect(() => resolveUpdateSmokeUserData(appDataDirectory, {}, executable)).toThrow(
+      PRESSAY_UPDATE_SMOKE_USER_DATA_ENV,
+    );
+    writeFileSync(binding, JSON.stringify({ bundle, userDataDirectory: smokeDirectory }));
+    expect(resolveUpdateSmokeUserData(appDataDirectory, {}, executable)).toBe(
+      realpathSync(smokeDirectory),
+    );
+    // A binding written for another installed bundle is never borrowed.
+    writeFileSync(
+      binding,
+      JSON.stringify({ bundle: '/Applications/Other.app', userDataDirectory: smokeDirectory }),
+    );
+    expect(() => resolveUpdateSmokeUserData(appDataDirectory, {}, executable)).toThrow('重启绑定');
+    // A binding never widens the accepted location: it must still be a direct run directory.
+    writeFileSync(binding, JSON.stringify({ bundle, userDataDirectory: appDataDirectory }));
+    expect(() => resolveUpdateSmokeUserData(appDataDirectory, {}, executable)).toThrow(
+      'Pressay Update Smoke',
+    );
   });
 
   it('配置入口一次性应用显示名、数据目录和系统 identifier', () => {

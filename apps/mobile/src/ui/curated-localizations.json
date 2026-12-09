@@ -72,9 +72,9 @@
     "provenance": "curated"
   },
   "mobile.consent.transcription_body": {
-    "zhCN": "Soniox 负责实时转写。需要恢复转写时，ElevenLabs 会重新转写整段录音。",
-    "en": "Soniox handles live transcription. If transcription needs to be recovered, ElevenLabs transcribes the full recording.",
-    "zhHant": "Soniox 負責即時轉寫。需要復原轉寫時，ElevenLabs 會重新轉寫整段錄音。",
+    "zhCN": "实时转写使用 Soniox（美国）或阿里云百炼（中国北京）。首选服务连接失败时会尝试另一家。需要恢复转写时，ElevenLabs 会重新转写整段录音。",
+    "en": "Soniox (US) or Alibaba Cloud Model Studio (Beijing, China) handles live transcription. If the preferred service cannot connect, Pressay tries the other service. If transcription needs to be recovered, ElevenLabs transcribes the full recording.",
+    "zhHant": "即時轉寫使用 Soniox（美國）或阿里雲百煉（中國北京）。首選服務連線失敗時會嘗試另一家。需要復原轉寫時，ElevenLabs 會重新轉寫整段錄音。",
     "provenance": "curated"
   },
   "mobile.consent.text_title": {
@@ -1005,6 +1005,30 @@
     "zhCN": "实时语音识别",
     "en": "Live speech recognition",
     "zhHant": "即時語音辨識",
+    "provenance": "curated"
+  },
+  "mobile.settings.speech.soniox": {
+    "zhCN": "Soniox（美国）",
+    "en": "Soniox (United States)",
+    "zhHant": "Soniox（美國）",
+    "provenance": "curated"
+  },
+  "mobile.settings.speech.bailian": {
+    "zhCN": "阿里云百炼（中国北京）",
+    "en": "Alibaba Cloud Bailian (Beijing, China)",
+    "zhHant": "阿里雲百煉（中國北京）",
+    "provenance": "curated"
+  },
+  "mobile.settings.speech.fallback": {
+    "zhCN": "首选服务连接失败时，会尝试另一家服务。",
+    "en": "If the preferred service cannot connect, Pressay tries the other one.",
+    "zhHant": "首選服務連線失敗時，會嘗試另一家服務。",
+    "provenance": "curated"
+  },
+  "mobile.settings.speech.priority": {
+    "zhCN": "首选语音识别服务",
+    "en": "Preferred speech service",
+    "zhHant": "首選語音辨識服務",
     "provenance": "curated"
   },
   "mobile.settings.privacy.live_intro": {

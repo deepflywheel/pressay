@@ -22,6 +22,7 @@ const SOURCES = {
   'mic-outline': require('./icons/mic-outline.png'),
   plus: require('./icons/plus.png'),
   shift: require('./icons/shift.png'),
+  undo: require('./icons/undo.png'),
   'shift-filled': require('./icons/shift-filled.png'),
   waveform: require('./icons/waveform.png'),
   write: require('./icons/write.png'),

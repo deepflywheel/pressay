@@ -57,14 +57,17 @@ internal object PressayWirePayloads {
     avoidProviderId: String?,
     supportedProviderIds: List<String>,
     prewarm: Boolean = false,
-    continuationTicket: String? = null
+    continuationTicket: String? = null,
+    initialFallback: Boolean = false,
+    preferredProviderId: String? = null
   ): JSONObject = JSONObject()
     .put("requestId", requestId)
     .apply {
+      if (preferredProviderId != null) put("preferredProviderId", preferredProviderId)
       if (prewarm) put("warmHolder", "ime")
       if (continuationTicket != null) put("continuationTicket", continuationTicket)
       if (avoidProviderId != null && avoidProviderId in supportedProviderIds) {
-        put("avoidProviderId", avoidProviderId)
+        put(if (initialFallback) "fallbackFromProviderId" else "avoidProviderId", avoidProviderId)
       }
     }
     .put("supportedProviderIds", JSONArray(supportedProviderIds))

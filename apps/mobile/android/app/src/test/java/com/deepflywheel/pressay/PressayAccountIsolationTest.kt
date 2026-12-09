@@ -106,6 +106,7 @@ class PressayAccountIsolationTest {
     "voiceClient" to "rebindRunOwner",
     "recording" to "rebindRunOwner",
     "activationPending" to "rebindRunOwner",
+    "pendingCapture" to "rebindRunOwner",
     "voiceConfirmed" to "rebindRunOwner",
     "voiceLocked" to "rebindRunOwner",
     "endingLockedTap" to "rebindRunOwner",
@@ -114,9 +115,12 @@ class PressayAccountIsolationTest {
     // Actions and frozen selections are frozen with the run, and cleared with the account convergence point: The run of a new account cannot inherit the selections of an old account.
     "voiceRunMode" to "rebindRunOwner",
     "frozenSelection" to "rebindRunOwner",
+    "frozenScope" to "rebindRunOwner",
     // The translation target is taken from the common translation targets for accounts, frozen with run; the selection of the translation target is part of the old account candidate.
     "translationLanguage" to "rebindRunOwner",
     "translateChoosing" to "rebindRunOwner",
+    // Choosing a rewrite range belongs to the old account's held candidate, like choosing a translation target.
+    "rewriteChoosing" to "rebindRunOwner",
     "holdHintShowing" to "rebindRunOwner",
     "voicePhase" to "rebindRunOwner",
     "editApplying" to "rebindRunOwner",
@@ -133,6 +137,8 @@ class PressayAccountIsolationTest {
     "runContext" to "rebindRunOwner",
     // The historical landing point text for the pending acknowledgment belongs to an old account, and "Write here" should not be provided on the new account page.
     "pendingLanding" to "rebindRunOwner",
+    // The last dictation kept for undo/redo is the account's own text and must not be undone or redone under the new account.
+    "dictationUndo" to "rebindRunOwner",
     // The host text in the observation window and the words to be acknowledged belong to the account during observation.
     "observation" to "rebindRunOwner",
     "observationOwnerId" to "rebindRunOwner",
@@ -156,10 +162,10 @@ class PressayAccountIsolationTest {
     "versionPolicyListener",
     // Writing completed with progress filling the entire window: only interface status, no text content.
     "succeededShowing", "clearSucceeded",
-    // Long-press to select a UI copy (resource id): Just the interface state.
-    "holdHintText",
     // Host/input session state.
     "secureInput", "keyboardVisible", "hostSessionGeneration", "pressStartedAt", "noticeSerial",
+    // The host selection offsets the editor last reported: no text, only where the cursor is.
+    "hostSelectionStart", "hostSelectionEnd",
     // Guided Teaching: Whether the host Pressay itself, the teaching markers drawn last time, are just interface states.
     "hostIsSelf", "renderedCoach",
     // Device-level configuration cache (device.json / keyboard.json): Enabled list, typing surface details, selected items, and safety fallback items.

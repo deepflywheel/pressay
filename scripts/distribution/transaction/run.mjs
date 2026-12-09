@@ -13,6 +13,7 @@ import {
   assertClientVersions,
   assertPreviousFeeds,
   clientTargets,
+  liveDesktopVersion,
   prepareClient,
   readClientClaims,
   verifyClientPublic,
@@ -664,6 +665,7 @@ function verifyProduct(m, audio, commandAudio) {
   smoke(m);
   run('pnpm', [...serverArgs, 'probe:provider-direct', path.resolve(audio)], {
     env: {
+      PROBE_CLIENT_VERSION: liveDesktopVersion(),
       PROBE_BASE_URL: apiOrigin(m),
       PROBE_MATRIX: 'dictation,command',
       PROBE_COMMAND_AUDIO: path.resolve(commandAudio),

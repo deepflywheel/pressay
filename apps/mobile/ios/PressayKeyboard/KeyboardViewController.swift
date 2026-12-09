@@ -138,8 +138,14 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private var captureLifecycle = PressayKeyboardCaptureLifecycle()
   private var voiceFeedbackWorkItem: DispatchWorkItem?
   private var voicePanelState: VoicePanelState = .idle
-  /** Long-press prompt timer: Press T_press for 700ms. If not released immediately, a prompt "No long-press required" will appear. Cancel it before releasing cleanly, or simply press it. */
+  /** Long-press timer from `T_press` ([holdHintSeconds]); a release before it fires is a tap. */
   private var holdHintWorkItem: DispatchWorkItem?
+  /**
+   * A press that is not confirmed yet: `T_press`, the mode and the selection are frozen and the account is checked,
+   * but no start is written, so the host app does not open the microphone. Only a confirmation (a tap release, or a
+   * release on a translation target or rewrite range) starts the capture; holding, choosing and cancelling never record.
+   */
+  private var pendingPressAuth: PressayStore.AuthSnapshot?
 
   // MARK: The mode of this run is real-time transcription
 
@@ -150,6 +156,11 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * The run ends, can be canceled, switch accounts, or enter a secure input context to terminate it. Read back the comparison before writing back.
    */
   private var frozenSelection: String?
+  /**
+   * The rewrite range `frozenSelection` was frozen from (held "Help me write" key, released on a block at `T_confirm`);
+   * nil when the material is the selection read at `T_press`. Write-back recomputes this range around the cursor.
+   */
+  private var frozenScope: PressayRewriteScope?
   private var commandOrigin: (app: String, document: UUID)?
   /// This command 'run' is received by the rebuilt keyboard: the initiated identity has been lost with the old instance, and the write-back only checks the election area.
   private var commandRunRestored = false
@@ -163,6 +174,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   /// Direct writing observation window: After the direct writing is completed, observe the user's modifications to the newly written text.
   private var observationRunId: String?
   private var observation: PressayDictionaryObservation?
+  /// Undo / redo of the latest dictation; cleared on any key, a new run, and a new host session.
+  private var dictationUndo = PressayDictationUndo()
   private var observationOwnerId: String?
   private var observationGeneration = 0
   private var observationDocument: UUID?
@@ -269,6 +282,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       serverRunIds[requestId] = nil
       activeRequestId = nil
     }
+    pendingPressAuth = nil
+    holdHintWorkItem?.cancel()
+    holdHintWorkItem = nil
     voicePressedAtTicks = 0
     voiceConfirmedAtTicks = 0
     voiceStoppedAtTicks = 0
@@ -283,6 +299,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // The freeze selection and actions for the old account are voided: no host writing, no history recording.
     voiceMode = .dictation
     frozenSelection = nil
+    frozenScope = nil
     liveText = ""
     partialText = ""
     lastLivePayload = ""
@@ -296,6 +313,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     observationOwnerId = nil
     observationRunId = nil
     observationDocument = nil
+    // The last dictation kept for undo/redo is the old account's text: the new account never gets to remove or re-insert it.
+    dictationUndo.clear()
     // Invalidate pending rewrite acknowledgments and quota notices because they belong to the previous owner.
     clearNotices()
     quotaNoticeDeferralGate.reset()
@@ -325,6 +344,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     super.viewWillAppear(animated)
     declareDictationKey()
     clearNotices()
+    // The keyboard shown again (maybe in another app): the latest dictation is not undoable here.
+    dictationUndo.clear()
     hostSessionGeneration &+= 1
     keyboardVisible = true
     // New Host Session: Apparently, the old group characters were discarded at the surface level, and the current host starts again with uppercase and lowercase.
@@ -360,6 +381,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
 
   override func viewWillDisappear(_ animated: Bool) {
     endDictionaryObservation()
+    // A press still held when the keyboard leaves never started a capture: drop it with nothing to cancel.
+    if pendingPressAuth != nil, activeRequestId == nil { resetVoiceControls(feedback: .idle) }
     keyboardVisible = false
     clearNotices()
     defaults.set(false, forKey: "keyboard_visible")
@@ -631,12 +654,13 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       showMic = true
     case .hinting:
       // Hint is neither a failure nor a run: the entrance surface itself carries it, and the color remains in a standby state.
-      // The "Help me write" button does not require long pressing; the capsule only appears when the account is not frequently used, so it is recommended to add one first.
+      // Only the capsule hints: held without preferred translation targets, it suggests adding one first.
       state = "hinting"
-      text = voiceMode == .command ? localized("hold_hint") : localized("hold_translate_setup")
+      text = localized("hold_translate_setup")
       showMic = true
     case .choosing:
-      // The selection surface is not run: Do not display the abort ×, do not play the waveform, the language block is drawn by RN according to the model.
+      // The selection surface is not run: Do not display the abort ×, do not play the waveform, the blocks are drawn by RN according to the model
+      // (translation targets for the capsule, rewrite ranges for the "Help me write" key).
       state = "choosing"
       showMic = true
     case .connecting:
@@ -663,7 +687,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           text = localized("capsule_translation_listening", values: translationValues)
           translationLanguage = language
         case .command:
-          text = localized("capsule_command_mode_listening")
+          // With material the edit layout titles the prompt itself ("Speak to edit"): this line only says how to stop.
+          text = (frozenSelection ?? "").isEmpty ? localized("capsule_command_mode_listening") : localized("capsule_locked")
         }
       }
       waving = true
@@ -685,6 +710,12 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       "runActive": recordingActive && voicePanelState != .choosing,
     ]
     if let translationLanguage { presentation["translationLanguage"] = translationLanguage }
+    if voicePanelState == .choosing, voiceMode == .command { presentation["picker"] = "rewrite" }
+    // Edit layout: the command run previews the material it rewrites while it connects and listens.
+    if state == "listening" || state == "connecting", voiceMode == .command,
+       let material = frozenSelection, !material.isEmpty {
+      presentation["editPreview"] = PressayRewriteRangePolicy.preview(material)
+    }
     return presentation
   }
 
@@ -737,6 +768,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       "autoShift": autoShift(for: typing),
       "voiceHintPending": !secureInput && keyboardLocal()["voiceKeyHintSeen"] as? Bool != true,
       "voice": voicePresentation(),
+      "voiceEdit": dictationUndo.edit.map { $0 as Any } ?? NSNull(),
       "coach": lastRenderedCoach.map { $0 as Any } ?? NSNull(),
       "translationLanguages": translationLanguages(),
       "switchTutorial": PressayKeyboardSwitchTutorialPolicy.shouldShow(
@@ -806,7 +838,48 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
 
   /// Top screen; when there is marked text in the host, `insertText` replaces the entire text.
   func surfaceInsertText(_ text: String) {
+    dropDictationUndo()
     textDocumentProxy.insertText(text)
+  }
+
+  /// Any key typed on Pressay ends undo / redo of the latest dictation (as in Typeless).
+  private func dropDictationUndo() {
+    if dictationUndo.clear() { publishModel() }
+  }
+
+  /**
+   * Undo key: take back the latest voice write (a dictation or translation insert, or a command result put back to
+   * its material), only while the written text still sits right before the cursor with nothing selected. Otherwise
+   * the host changed: drop the key and leave the host alone. The observation window of that run ends unsettled,
+   * since its text is gone.
+   */
+  func surfaceUndoDictation() {
+    guard !recordingActive else { return }
+    if let step = dictationUndo.undo(
+      before: textDocumentProxy.documentContextBeforeInput,
+      selected: textDocumentProxy.selectedText
+    ) {
+      applyUndoStep(step)
+      endDictionaryObservation()
+    }
+    publishModel()
+  }
+
+  /// Redo key: write the undone text again at the cursor, only while the text before it is what undo left.
+  func surfaceRedoDictation() {
+    guard !recordingActive else { return }
+    if let step = dictationUndo.redo(
+      before: textDocumentProxy.documentContextBeforeInput,
+      selected: textDocumentProxy.selectedText
+    ) {
+      applyUndoStep(step)
+    }
+    publishModel()
+  }
+
+  private func applyUndoStep(_ step: PressayUndoStep) {
+    for _ in 0 ..< step.delete { textDocumentProxy.deleteBackward() }
+    if !step.write.isEmpty { textDocumentProxy.insertText(step.write) }
   }
 
   /**
@@ -814,6 +887,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * No partial coding left behind. Decisions made by RN, followed strictly.
    */
   func surfaceSetComposition(_ text: String) {
+    dropDictationUndo()
     if text.isEmpty {
       textDocumentProxy.setMarkedText("", selectedRange: NSRange(location: 0, length: 0))
       textDocumentProxy.unmarkText()
@@ -823,11 +897,13 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   }
 
   func surfaceDeleteBackward() {
+    dropDictationUndo()
     textDocumentProxy.deleteBackward()
   }
 
   /** Return in non-grouped character state: First settle the observation window (dictionary「Observation Window»), then write a new line according to the subject's meaning. */
   func surfacePerformReturn() {
+    dropDictationUndo()
     let snapshot = observation != nil && observationOwnerId == ownerId()
       && PressayStore.hasDataSendingConsent(ownerId: observationOwnerId) ? readFieldSnapshot() : nil
     if let snapshot { _ = observation?.observe(content: snapshot, now: Date().timeIntervalSince1970) }
@@ -916,8 +992,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   }
 
   private func beginVoiceCandidate(entry: PressayCommandModePolicy.Entry, atTicks ticks: UInt64) {
-    guard activeRequestId == nil, holdHintWorkItem == nil else {
-      traceKeyPath("begin skipped entry=\(entry) reason=\(activeRequestId != nil ? "run-active" : "hint-pending")")
+    guard activeRequestId == nil, pendingPressAuth == nil, holdHintWorkItem == nil else {
+      traceKeyPath("begin skipped entry=\(entry) reason=\(activeRequestId != nil ? "run-active" : "press-pending")")
       return
     }
     // The shared container is unwriteable when not fully accessed; the recording request cannot be sent at all: prompt to initiate locally, no preparation required.
@@ -949,6 +1025,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       showFailureNotice(localized("error_data_sending_consent_required"), opensApp: true, upgrade: false)
       return
     }
+    // A new run replaces the latest dictation: what was undoable before it no longer is.
+    dropDictationUndo()
     voicePressedAtTicks = ticks
     voiceConfirmedAtTicks = 0
     voiceStoppedAtTicks = 0
@@ -964,30 +1042,25 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       // Only when `T_confirm` is specified: The capsule remains constant during speech when pressed.
       voiceMode = .dictation
       frozenSelection = nil
+      frozenScope = nil
     case .command(let selection):
       voiceMode = .command
       frozenSelection = selection
-      if let app = hostAppBundleIdentifier(), let document = currentDocumentIdentifier {
+      if let app = hostAppBundleIdentifier(expiring: false), let document = currentDocumentIdentifier {
         commandOrigin = (app, document)
       }
     }
+    pendingPressAuth = auth
+    haptic()
     transitionVoicePanel(to: .arming)
-    startRecording(auth: auth)
     traceKeyPath("begin entry=\(entry) \(keyPathState())")
-    guard activeRequestId != nil else {
-      // Candidate not established, immediately clear the initiated identity and materials.
-      commandOrigin = nil
-      voiceMode = .dictation
-      frozenSelection = nil
-      return
-    }
-    // Hold down the cross to avoid entering any working state, pre-record maintained: The "Help Me Write" key only prompts semantic tapping;
+    // Hold down the cross to avoid entering any working state, pre-record maintained: The "Help Me Write" key enters the rewrite range selection;
     // Capsule enters the translation target selection; if the account does not have a commonly used translation target, a prompt is displayed to add it first.
     let work = DispatchWorkItem { [weak self] in
       guard let self else { return }
       self.holdHintWorkItem = nil
-      guard self.activeRequestId != nil, self.voiceConfirmedAtTicks == 0 else { return }
-      if self.voiceMode == .dictation, !self.translationLanguages().isEmpty {
+      guard self.pendingPressAuth != nil, self.activeRequestId == nil else { return }
+      if self.voiceMode == .command || !self.translationLanguages().isEmpty {
         self.transitionVoicePanel(to: .choosing)
       } else {
         self.transitionVoicePanel(to: .hinting)
@@ -1004,25 +1077,27 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
 
   /** Shared lifting for two entrances; unconfirmed candidates only recognize the lifting of the entrance they started with. The lifting of the other key does not replace it or cancel it. */
   private func releaseVoiceCandidate(entry: PressayCommandModePolicy.Entry, timestampMs: Double, cancelled: Bool) {
-    if activeRequestId != nil, voiceConfirmedAtTicks == 0, !stopRequested,
-       (voiceMode == .command) != (entry == .commandKey) {
+    if pendingPressAuth != nil, (voiceMode == .command) != (entry == .commandKey) {
       traceKeyPath("release ignored entry=\(entry) reason=other-entry \(keyPathState())")
       return
     }
-    let tapPending = holdHintWorkItem != nil && activeRequestId != nil
+    let tapPending = holdHintWorkItem != nil && pendingPressAuth != nil
     traceKeyPath("release entry=\(entry) cancelled=\(cancelled) tapPending=\(tapPending) \(keyPathState())")
     holdHintWorkItem?.cancel()
     holdHintWorkItem = nil
     if tapPending, !cancelled {
       // Tap = Release before the prompt threshold: Confirmation on the spot for the candidate, `T_confirm` takes the release moment;
       // Continue recording, you can leave the keyboard, then press again to stop. The gestures for oral narration and command mode are exactly the same, with the only difference being the results.
-      commitRecording(atTicks: Self.machTicks(fromUptimeMs: timestampMs))
+      guard confirmPendingPress(atTicks: Self.machTicks(fromUptimeMs: timestampMs)) else {
+        discardVoiceCandidate()
+        return
+      }
       voiceLockActive = true
       haptic()
       publishModel()
       return
     }
-    if activeRequestId != nil, voicePanelState == .hinting || voicePanelState == .choosing || (tapPending && cancelled) {
+    if pendingPressAuth != nil, voicePanelState == .hinting || voicePanelState == .choosing || (tapPending && cancelled) {
       // Release after holding through the prompt threshold (including releasing outside the language block or being canceled by the system), or cancellation before confirmation:
       // Silent termination of pre-recorded status to standby mode—candidate not confirmed, no networking, no billing, no history recording.
       discardVoiceCandidate()
@@ -1034,7 +1109,11 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
 
   /** Unconfirmed candidate silences are invalidated: write "cancel" to hand in the app to discard the pre-recorded content, and the keyboard is ready for standby. */
   private func discardVoiceCandidate() {
-    guard let requestId = activeRequestId else { return }
+    guard let requestId = activeRequestId else {
+      // An unconfirmed press never started a capture: there is nothing to cancel in the host app.
+      if pendingPressAuth != nil { resetVoiceControls(feedback: .idle) }
+      return
+    }
     resultTimer?.invalidate()
     resultTimer = nil
     if captureLifecycle.cancel(requestId) {
@@ -1049,7 +1128,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * If the verification fails or no confirmation is made, the process will be aborted. Remember to choose the host app from the last account selection, and do not write down account preferences on the keyboard.
    */
   func surfaceVoiceTranslate(_ timestampMs: Double, language: String) {
-    guard voicePanelState == .choosing, activeRequestId != nil, voiceConfirmedAtTicks == 0 else { return }
+    guard voicePanelState == .choosing, pendingPressAuth != nil, activeRequestId == nil else { return }
     // Confirm pre-convergence point: The owner has been changed, resulting in a complete clearance (the candidate is invalidated accordingly). Do not use the list of old accounts to confirm the new account's operation.
     guard rebindOwnerIfNeeded() else { return }
     guard PressayTranslationPolicy.accepts(language: language, in: translationLanguages()) else {
@@ -1057,8 +1136,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       return
     }
     voiceMode = .translation(language)
-    commitRecording(atTicks: Self.machTicks(fromUptimeMs: timestampMs))
-    guard voiceConfirmedAtTicks != 0 else {
+    guard confirmPendingPress(atTicks: Self.machTicks(fromUptimeMs: timestampMs)) else {
       discardVoiceCandidate()
       return
     }
@@ -1086,6 +1164,369 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     releaseVoiceCandidate(entry: .commandKey, timestampMs: timestampMs, cancelled: cancelled)
   }
+
+  /**
+   * Rewrite range selection released on a range: that range of the document replaces the selection read at `T_press`
+   * as the frozen material, and the candidate is confirmed as the command run (`T_confirm` = release); the commit
+   * hands the range to the host app. A blank range has nothing to rewrite: say so and discard the candidate.
+   */
+  func surfaceCommandRange(_ timestampMs: Double, scope: String) {
+    traceKeyPath("command range t=\(timestampMs) scope=\(scope) \(keyPathState())")
+    guard voicePanelState == .choosing, voiceMode == .command, pendingPressAuth != nil, activeRequestId == nil else { return }
+    guard rebindOwnerIfNeeded() else { return }
+    guard let rewriteScope = PressayRewriteScope(rawValue: scope), !secureInput else {
+      discardVoiceCandidate()
+      showFailureNotice(localized("rewrite_range_empty"), opensApp: false, upgrade: false)
+      return
+    }
+    let ticks = Self.machTicks(fromUptimeMs: timestampMs)
+    // Start the capture at release (the user may speak right away) while the range is read; commit once it is frozen.
+    guard startPendingPress(), let requestId = activeRequestId else {
+      discardVoiceCandidate()
+      return
+    }
+    transitionVoicePanel(to: .connecting)
+    walkRewriteContext(rewriteScope) { [weak self] context in
+      guard let self, self.activeRequestId == requestId, self.voiceConfirmedAtTicks == 0, !self.stopRequested else { return }
+      guard let context else {
+        self.discardVoiceCandidate()
+        self.showFailureNotice(self.localized("rewrite_range_unreadable"), opensApp: false, upgrade: false)
+        return
+      }
+      guard let range = PressayRewriteRangePolicy.range(
+        scope: rewriteScope, before: context.before, selected: context.selected, after: context.after) else {
+        self.discardVoiceCandidate()
+        self.showFailureNotice(self.localized("rewrite_range_empty"), opensApp: false, upgrade: false)
+        return
+      }
+      self.frozenSelection = range.text
+      self.frozenScope = rewriteScope
+      self.commitRecording(atTicks: ticks)
+      guard self.voiceConfirmedAtTicks != 0 else {
+        self.discardVoiceCandidate()
+        return
+      }
+      self.voiceLockActive = true
+      self.haptic()
+      self.publishModel()
+    }
+  }
+
+  /** The proxy's window around the cursor: the one place the rewrite range reader and write-back read host text. */
+  private func rewriteWindow() -> RewriteContext {
+    RewriteContext(
+      before: textDocumentProxy.documentContextBeforeInput ?? "",
+      selected: textDocumentProxy.selectedText ?? "",
+      after: textDocumentProxy.documentContextAfterInput ?? "")
+  }
+
+  private struct RewriteContext {
+    let before: String
+    let selected: String
+    let after: String
+  }
+
+  /**
+   * The text around the cursor for a rewrite range. The iOS proxy only shares a window around the cursor (on device:
+   * back to the start of the previous sentence, on to the end of the current one), so one read cannot reach a line
+   * break or the document ends. The cursor is walked window by window: back until a line break (`paragraph`) or the
+   * document start (`all`), then forward the same way, and finally back to where it was. Every step waits until the
+   * proxy shows the move. With a selection the shared window is used as is (moving the cursor would drop the
+   * selection, and a keyboard cannot restore it). `nil` when a step is not confirmed, the text exceeds
+   * [rewriteWalkLimit], or the cursor cannot be put back.
+   */
+  private func walkRewriteContext(_ scope: PressayRewriteScope, completion: @escaping (RewriteContext?) -> Void) {
+    let proxy = textDocumentProxy
+    let originBefore = self.rewriteWindow().before
+    let originAfter = self.rewriteWindow().after
+    let selected = self.rewriteWindow().selected
+    guard selected.isEmpty else {
+      completion(RewriteContext(before: originBefore, selected: selected, after: originAfter))
+      return
+    }
+    let stopsAtBreak = scope == .paragraph
+    func reachedBreak(_ window: String) -> Bool {
+      stopsAtBreak && window.utf16.contains(where: PressayRewriteRangePolicy.isLineBreak)
+    }
+    // Backward, a paragraph starts at the line break before the last text gathered so far: on a blank line the walk
+    // goes on over the blank lines up to the start of the last line with text (`PressayRewriteRangePolicy`).
+    func reachedParagraphStart(_ gathered: String) -> Bool {
+      guard stopsAtBreak else { return false }
+      let units = Array(gathered.utf16)
+      guard let lastText = units.lastIndex(where: { !PressayRewriteRangePolicy.isWhitespace($0) }) else { return false }
+      return units[..<lastText].contains(where: PressayRewriteRangePolicy.isLineBreak)
+    }
+    // The window size at one position can differ with how the cursor got there: compare the text next to the cursor.
+    let originBeforeEdge = String(originBefore.suffix(16))
+    let originAfterEdge = String(originAfter.prefix(16))
+    func atOrigin() -> Bool {
+      let before = self.rewriteWindow().before
+      let after = self.rewriteWindow().after
+      return before.hasSuffix(originBeforeEdge) && after.hasPrefix(originAfterEdge)
+        && before.isEmpty == originBefore.isEmpty && after.isEmpty == originAfter.isEmpty
+    }
+    func originTrace() -> String {
+      let before = self.rewriteWindow().before
+      let after = self.rewriteWindow().after
+      return "origin=\(originBefore.count)/\(originAfter.count) now=\(before.count)/\(after.count) "
+        + "beforeEdge=\(before.hasSuffix(originBeforeEdge)) afterEdge=\(after.hasPrefix(originAfterEdge)) gathered=\(before.count)"
+    }
+    var before = ""
+    var after = ""
+    var moved = 0
+    // Put the cursor back by `moved` units, then report.
+    func finish(_ result: RewriteContext?) {
+      guard moved != 0 else {
+        completion(result)
+        return
+      }
+      let back = -moved
+      moved = 0
+      moveCursorInSteps(by: back, until: atOrigin) { [weak self] restored in
+        if !restored { self?.traceKeyPath("rewrite walk: cursor not restored \(originTrace())") }
+        completion(restored ? result : nil)
+      }
+    }
+    func forward() {
+      let window = self.rewriteWindow().after
+      if window.isEmpty, !stopsAtBreak {
+        // An empty window is either the document end or a line break right after the cursor (the proxy shares
+        // nothing past it): step over one unit and look.
+        self.stepOverHiddenBreak { result in
+          switch result {
+          case .end:
+            finish(RewriteContext(before: before, selected: "", after: after))
+          case .lineBreak(let unit):
+            moved += 1
+            after += unit
+            guard before.utf16.count + after.utf16.count <= Self.rewriteWalkLimit else {
+              self.traceKeyPath("rewrite walk: over limit")
+              finish(nil)
+              return
+            }
+            forward()
+          case .unexpected(let didMove):
+            if didMove { moved += 1 }
+            self.traceKeyPath("rewrite walk: empty window not at a line break")
+            finish(nil)
+          }
+        }
+        return
+      }
+      if window.isEmpty || reachedBreak(window) {
+        after += window
+        finish(RewriteContext(before: before, selected: "", after: after))
+        return
+      }
+      after += window
+      guard before.utf16.count + after.utf16.count <= Self.rewriteWalkLimit else {
+        traceKeyPath("rewrite walk: over limit")
+        finish(nil)
+        return
+      }
+      let step = window.utf16.count
+      moved += step
+      moveCursor(by: step, until: {
+        let now = self.rewriteWindow().before
+        let count = min(16, window.count, now.count)
+        return self.rewriteWindow().after != window && count > 0 && now.hasSuffix(String(window.suffix(count)))
+      }) { confirmed in
+        guard confirmed else {
+          self.traceKeyPath("rewrite walk: forward step not confirmed")
+          finish(nil)
+          return
+        }
+        forward()
+      }
+    }
+    func backward() {
+      let window = self.rewriteWindow().before
+      if window.isEmpty || reachedParagraphStart(window + before) {
+        before = window + before
+        // Back at the start of the range: return to the origin, then read forward from there.
+        let back = -moved
+        moved = 0
+        guard back != 0 else {
+          forward()
+          return
+        }
+        moveCursorInSteps(by: back, until: atOrigin) { restored in
+          guard restored else {
+            self.traceKeyPath("rewrite walk: cursor not restored after backward moved=\(back) \(originTrace())")
+            completion(nil)
+            return
+          }
+          forward()
+        }
+        return
+      }
+      before = window + before
+      guard before.utf16.count <= Self.rewriteWalkLimit else {
+        traceKeyPath("rewrite walk: over limit")
+        finish(nil)
+        return
+      }
+      let step = window.utf16.count
+      moved -= step
+      moveCursor(by: -step, until: {
+        let now = self.rewriteWindow().after
+        let count = min(16, window.count, now.count)
+        return self.rewriteWindow().before != window && count > 0 && now.hasPrefix(String(window.prefix(count)))
+      }) { confirmed in
+        guard confirmed else {
+          self.traceKeyPath("rewrite walk: backward step not confirmed")
+          finish(nil)
+          return
+        }
+        backward()
+      }
+    }
+    backward()
+  }
+
+  /**
+   * Move the cursor and wait until the proxy shows it `arrived`, then let it settle before the next move. On device a
+   * move issued right after another can be dropped: when the proxy still shows the old position after
+   * [rewriteMoveDropSeconds], the move is issued once more.
+   */
+  private enum HiddenBreakStep {
+    /** Nothing moved: the cursor is at the document end. */
+    case end
+    /** The cursor stepped over this line break. */
+    case lineBreak(String)
+    /** The proxy changed but not as a line break would; `didMove` when the cursor may have advanced one unit. */
+    case unexpected(didMove: Bool)
+  }
+
+  /**
+   * On device the proxy shares nothing after the cursor when a line break follows it, the same as at the document
+   * end. Move one unit forward: if the text before the cursor now ends with a line break, that was it; if nothing
+   * moves within [rewriteBreakProbeAttempts] polls, this is the end.
+   */
+  private func stepOverHiddenBreak(then: @escaping (HiddenBreakStep) -> Void) {
+    let start = rewriteWindow().before
+    moveCursor(by: 1, attempts: Self.rewriteBreakProbeAttempts, until: { self.rewriteWindow().before != start }) { moved in
+      guard moved else {
+        then(self.rewriteWindow().before == start ? .end : .unexpected(didMove: true))
+        return
+      }
+      let now = self.rewriteWindow().before
+      guard let last = now.utf16.last, PressayRewriteRangePolicy.isLineBreak(last) else {
+        then(.unexpected(didMove: true))
+        return
+      }
+      then(.lineBreak(String(decoding: [last], as: UTF16.self)))
+    }
+  }
+
+  private static let rewriteBreakProbeAttempts = 15
+
+  private func moveCursor(
+    by offset: Int,
+    attempts: Int = rewriteCursorPollAttempts,
+    until arrived: @escaping () -> Bool,
+    then: @escaping (Bool) -> Void
+  ) {
+    let proxy = textDocumentProxy
+    let startBefore = self.rewriteWindow().before
+    let startAfter = self.rewriteWindow().after
+    let dropAttempts = Int(Self.rewriteMoveDropSeconds / Self.rewriteCursorPollSeconds)
+    proxy.adjustTextPosition(byCharacterOffset: offset)
+    func poll(_ attempt: Int, reissued: Bool) {
+      DispatchQueue.main.asyncAfter(deadline: .now() + Self.rewriteCursorPollSeconds) { [weak self] in
+        guard let self, self.keyboardVisible, !self.secureInput else {
+          then(false)
+          return
+        }
+        if arrived() {
+          DispatchQueue.main.asyncAfter(deadline: .now() + Self.rewriteMoveSettleSeconds) { then(true) }
+          return
+        }
+        let unmoved = self.rewriteWindow().before == startBefore
+          && self.rewriteWindow().after == startAfter
+        if unmoved, !reissued, attempt + 1 >= dropAttempts {
+          self.traceKeyPath("rewrite walk: move \(offset) dropped, reissued")
+          proxy.adjustTextPosition(byCharacterOffset: offset)
+          poll(0, reissued: true)
+        } else if attempt + 1 < attempts {
+          poll(attempt + 1, reissued: reissued)
+        } else {
+          then(false)
+        }
+      }
+    }
+    poll(0, reissued: false)
+  }
+
+  /**
+   * Move the cursor by `total` in steps no longer than the window the proxy shows in that direction (on device a
+   * move past it is not applied), confirming each step before the next; `arrived` confirms the last one.
+   */
+  private func moveCursorInSteps(by total: Int, until arrived: @escaping () -> Bool, then: @escaping (Bool) -> Void) {
+    let proxy = textDocumentProxy
+    var remaining = total
+    func step() {
+      let forward = remaining > 0
+      let window = forward ? self.rewriteWindow().after : self.rewriteWindow().before
+      let units = Array(window.utf16)
+      let size = min(abs(remaining), units.count)
+      if size == 0, forward {
+        // A line break right after the cursor hides the rest of the document: step over it.
+        stepOverHiddenBreak { result in
+          guard case .lineBreak = result else {
+            self.traceKeyPath("rewrite walk: no text to move over, remaining=\(remaining)")
+            then(false)
+            return
+          }
+          remaining -= 1
+          if remaining == 0 { then(arrived()) } else { step() }
+        }
+        return
+      }
+      guard size > 0 else {
+        traceKeyPath("rewrite walk: no text to move over, remaining=\(remaining)")
+        then(false)
+        return
+      }
+      // The part of the window this step passes over, cut on whole UTF-16 units of the window.
+      let passed = forward
+        ? String(decoding: units[..<size], as: UTF16.self)
+        : String(decoding: units[(units.count - size)...], as: UTF16.self)
+      remaining -= forward ? size : -size
+      let last = remaining == 0
+      let shifted: () -> Bool = {
+        if forward {
+          let now = self.rewriteWindow().before
+          let count = min(16, passed.count, now.count)
+          return count > 0 && now.hasSuffix(String(passed.suffix(count)))
+            && self.rewriteWindow().after != window
+        }
+        let now = self.rewriteWindow().after
+        let count = min(16, passed.count, now.count)
+        return count > 0 && now.hasPrefix(String(passed.prefix(count)))
+          && self.rewriteWindow().before != window
+      }
+      moveCursor(by: forward ? size : -size, until: last ? arrived : shifted) { moved in
+        guard moved else {
+          self.traceKeyPath("rewrite walk: step \(forward ? size : -size) not confirmed, remaining=\(remaining)")
+          then(false)
+          return
+        }
+        if last { then(true) } else { step() }
+      }
+    }
+    guard total != 0 else {
+      then(arrived())
+      return
+    }
+    step()
+  }
+
+  private static let rewriteMoveDropSeconds: TimeInterval = 0.2
+  private static let rewriteMoveSettleSeconds: TimeInterval = 0.03
+
+  /** Upper bound of a walked rewrite range in UTF-16 units, the same as the edit preview. */
+  private static let rewriteWalkLimit = PressayRewriteRangePolicy.previewLimit
 
   func surfaceAbortRun() {
     abortActiveRun()
@@ -1175,6 +1616,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     runMetadata[requestId] = nil
     frozenSelection = nil
+    frozenScope = nil
     voiceMode = .dictation
     liveText = ""
     partialText = ""
@@ -1259,13 +1701,14 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
   }
 
-  /** Long-press prompt threshold (gestures’s unique product threshold: 700ms). */
-  private static let holdHintSeconds: TimeInterval = 0.7
+  /** Long-press threshold: a press held this long opens the translation target or rewrite range picker. */
+  private static let holdHintSeconds: TimeInterval = 0.4
 
-  private func startRecording(auth: PressayStore.AuthSnapshot) {
-    haptic()
+  private func startRecording(auth: PressayStore.AuthSnapshot, haptics: Bool = true) {
+    if haptics { haptic() }
     guard activeRequestId == nil, !secureInput, PressayStore.authSnapshot() == auth else {
       frozenSelection = nil
+      frozenScope = nil
       commandOrigin = nil
       transitionVoicePanel(to: .idle)
       return
@@ -1312,6 +1755,28 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * The active host app usually completes a phase within 0.4 seconds; if it takes longer, it indicates that it is not functioning properly, and it's time to take action.
    */
   private static let readyClaimGrace: TimeInterval = 0.8
+
+  /** `T_confirm` of a pending press: write the start (the host app opens the microphone now) and commit it at once. */
+  private func confirmPendingPress(atTicks ticks: UInt64) -> Bool {
+    guard startPendingPress() else { return false }
+    commitRecording(atTicks: ticks)
+    return voiceConfirmedAtTicks != 0
+  }
+
+  /** Write the start of a pending press; false (and the frozen identity cleared) when the run cannot be established. */
+  private func startPendingPress() -> Bool {
+    guard let auth = pendingPressAuth else { return false }
+    pendingPressAuth = nil
+    startRecording(auth: auth, haptics: false)
+    guard activeRequestId != nil else {
+      commandOrigin = nil
+      voiceMode = .dictation
+      frozenSelection = nil
+      frozenScope = nil
+      return false
+    }
+    return true
+  }
 
   private func commitRecording(atTicks ticks: UInt64 = mach_absolute_time()) {
     guard rebindOwnerIfNeeded(), let requestId = activeRequestId, !stopRequested else { return }
@@ -1433,7 +1898,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * Investigation conclusions). Here, it always equals nil, and the returned segment is always downgraded to a slipback boot; when available sources appear, they only need to be used
    * This function has been modified, and the jump links and scheme table are already in place.
    */
-  private func hostAppBundleIdentifier() -> String? {
+  private func hostAppBundleIdentifier(expiring: Bool = true) -> String? {
     guard let host = defaults.string(forKey: "keyboard_host_bundle_id"), !host.isEmpty else {
       traceRoundtrip("host: none captured")
       return nil
@@ -1450,7 +1915,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     // The same process also has an upper limit: If the arbitration does not callback again when switching hosts, the old value will remain. It is better to return it.
     // Guide page, but not sending users to an app they only used a few minutes ago.
-    guard age <= Self.hostIdentityTTL else {
+    // A command's origin passes `expiring: false`: it is compared within one run together with the document
+    // identifier (which changes with the field or app), so the jump-back TTL must not void it while the user
+    // simply stays in the same app longer than the TTL.
+    guard !expiring || age <= Self.hostIdentityTTL else {
       traceRoundtrip("host: \(host) rejected, age \(Int(age))s")
       return nil
     }
@@ -1492,7 +1960,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     case .translation: mode = "translation"
     }
     return "mode=\(mode) request=\(activeRequestId.map { String($0.prefix(8)) } ?? "nil") confirmedAt=\(voiceConfirmedAtTicks) "
-      + "hintPending=\(holdHintWorkItem != nil) panel=\(voicePanelState) stop=\(stopRequested) lock=\(voiceLockActive)"
+      + "pending=\(pendingPressAuth != nil) hintPending=\(holdHintWorkItem != nil) panel=\(voicePanelState) stop=\(stopRequested) lock=\(voiceLockActive)"
   }
 
   private func markVoiceStandbyRecoveryRequested() {
@@ -1594,19 +2062,20 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     commandRunRestored = true
     // The pattern is frozen with run in request.json, and the translation target is frozen in commit.json: The rebuilt keyboard returns the same pattern.
     // The frozen selection and translation target are fixed; the results of the command mode will never be spoken and written into the host. The selection for the command can be missing (no selection when pressed).
-    switch PressayCommandModePolicy.restoredMode(
-      request: request,
-      commit: PressayRunStore.read(.commit, requestId: requestId)
-    ) {
+    let commitMark = PressayRunStore.read(.commit, requestId: requestId)
+    switch PressayCommandModePolicy.restoredMode(request: request, commit: commitMark) {
     case .dictation:
       voiceMode = .dictation
       frozenSelection = nil
+      frozenScope = nil
     case .translation(let language):
       voiceMode = .translation(language)
       frozenSelection = nil
+      frozenScope = nil
     case .command(let selection):
       voiceMode = .command
       frozenSelection = selection
+      frozenScope = PressayCommandModePolicy.restoredRewriteScope(request: request, commit: commitMark)
     }
     stopRequested = stopping
     hostWakeAttempted = false
@@ -1678,7 +2147,11 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     case "commit":
       var outputLanguage: String?
       if case .translation(let language) = voiceMode { outputLanguage = language }
-      PressayRunStore.mark(.commit, requestId: requestId, atTicks: voiceConfirmedAtTicks, outputLanguage: outputLanguage)
+      // A command confirmed on a rewrite range: the range frozen at `T_confirm` is the material the host app sends.
+      var rewrite: (selection: String, scope: PressayRewriteScope)?
+      if voiceMode == .command, let scope = frozenScope, let selection = frozenSelection { rewrite = (selection, scope) }
+      PressayRunStore.mark(.commit, requestId: requestId, atTicks: voiceConfirmedAtTicks, outputLanguage: outputLanguage,
+                           rewrite: rewrite)
     case "stop":
       PressayRunStore.mark(.stop, requestId: requestId, atTicks: voiceStoppedAtTicks)
     default:
@@ -1793,6 +2266,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
             runId: requestId,
             text: text,
             selection: self.frozenSelection,
+            scope: self.frozenScope,
             delivery: PressayCommandModePolicy.delivery(
               metadata: metadata?["delivery"] as? String,
               frozenSelection: self.frozenSelection
@@ -1810,6 +2284,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           // Write only text, do not add carriage returns, and do not send messages to users.
           let translating = self.translationRun
           self.textDocumentProxy.insertText(text)
+          // Only a write the keyboard itself made can be undone: resetVoiceControls below publishes the undo key.
+          self.dictationUndo.recorded(text)
           // The direct delivery result is a service event: The host writes only what the keyboard knows, and it reports success.
           self.reportRunTerminal(name: "run_editable_inserted")
           // The interrupted session will be recorded as usual, and the receipt will be updated to indicate that the speech ends here.
@@ -1997,6 +2473,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
 
   private func resetVoiceControls(feedback: VoicePanelState, resetAfter delay: TimeInterval? = nil) {
     let terminalRequestId = activeRequestId
+    pendingPressAuth = nil
+    holdHintWorkItem?.cancel()
+    holdHintWorkItem = nil
     if let requestId = terminalRequestId {
       armQuotaNoticeTargetExpiry(requestId)
       // The retention or deletion of the directory is not determined here: The directory containing the `result` has been completely deleted; the directory that was canceled due to timeout is reserved for the host app cleanup.
@@ -2025,6 +2504,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     commandRunRestored = false
     voiceMode = .dictation
     frozenSelection = nil
+    frozenScope = nil
     if !secureInput {
       if case .idle = feedback { markVoiceKeyHintSeen() }
       if case .success = feedback { markVoiceKeyHintSeen() }
@@ -2188,6 +2668,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     runId: String,
     text: String,
     selection: String?,
+    scope: PressayRewriteScope? = nil,
     delivery: PressayCommandModePolicy.Delivery?
   ) {
     endDictionaryObservation()
@@ -2206,11 +2687,34 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     let sameOrigin = PressayCommandModePolicy.originConfirmed(
       recorded: commandOrigin,
-      currentApp: hostAppBundleIdentifier(),
+      currentApp: hostAppBundleIdentifier(expiring: false),
       currentDocument: currentDocumentIdentifier,
       rebuilt: commandRunRestored
     )
-    traceKeyPath("command write-back sameOrigin=\(sameOrigin) recorded=\(commandOrigin != nil) rebuilt=\(commandRunRestored) visible=\(keyboardVisible)")
+    traceKeyPath("command write-back sameOrigin=\(sameOrigin) recorded=\(commandOrigin != nil) rebuilt=\(commandRunRestored) visible=\(keyboardVisible) scope=\(scope?.rawValue ?? "-")")
+    if let scope {
+      // A rewrite range: the same scope recomputed around the cursor must be identical to the frozen material, with
+      // nothing selected now (a keyboard cannot select a range on iOS, so it moves the cursor and deletes instead).
+      let present = keyboardVisible && !secureInput && sameOrigin
+      guard delivery == .replace, present else {
+        landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
+        return
+      }
+      walkRewriteContext(scope) { [weak self] context in
+        guard let self else { return }
+        guard let context,
+              let current = PressayRewriteRangePolicy.range(
+                scope: scope, before: context.before, selected: context.selected, after: context.after),
+              current.selected.isEmpty,
+              PressayRewriteRangePolicy.matches(frozen: selection, current: current) else {
+          self.traceKeyPath("rewrite range: recomputed range differs or unreadable")
+          self.landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
+          return
+        }
+        self.writeRewriteRange(runId: runId, range: current, scope: scope, text: text, selection: selection)
+      }
+      return
+    }
     switch PressayCommandModePolicy.writeBack(
       delivery: delivery,
       frozenSelection: selection,
@@ -2220,6 +2724,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     case .replace, .insert:
       // `insertText` Naturally replaces the current selection; inserts at the cursor position when there is no selection. It is determined that the current selection is the segment that needs to be moved (or there is no selection at all).
       textDocumentProxy.insertText(text)
+      // The command's write is the latest voice write: undo puts the replaced selection back.
+      dictationUndo.recorded(text, removed: delivery == .replace ? selection ?? "" : "")
       reportRunTerminal(name: "run_editable_inserted")
       appendHistoryLine(runId: runId, status: "inserted", text: text, mode: .command(selection: selection))
       resetVoiceControls(feedback: .success, resetAfter: 1.2)
@@ -2228,6 +2734,76 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
     }
   }
+
+  /**
+   * Replace a rewrite range with nothing selected (same approach as Typeless): move the cursor to the end of the
+   * material, confirm it is there (the text before it ends like the material, as far as the proxy window shows, and the
+   * text after it is only whitespace up to the document end for `all` or a line break for `paragraph`, starting with the
+   * range's `gap`), then delete the material and insert the result. If the position is never confirmed nothing is
+   * deleted (only the cursor may have moved) and the result lands in history.
+   * Only the material is replaced: the whitespace around it (blank lines included) is never rewritten, since rich
+   * editors may keep paragraph breaks they are asked to delete. A `gap` between the material and the cursor is crossed
+   * by moving back over it.
+   */
+  private func writeRewriteRange(
+    runId: String,
+    range: PressayRewriteRange,
+    scope: PressayRewriteScope,
+    text: String,
+    selection: String?
+  ) {
+    let material = range.text
+    let land = { [weak self] in
+      self?.landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
+    }
+    let replace = { [weak self] in
+      guard let self else { return }
+      for _ in 0..<material.count { self.textDocumentProxy.deleteBackward() }
+      self.textDocumentProxy.insertText(text)
+      // The command's write is the latest voice write: undo puts the range's material back.
+      self.dictationUndo.recorded(text, removed: material)
+      self.reportRunTerminal(name: "run_editable_inserted")
+      self.appendHistoryLine(runId: runId, status: "inserted", text: text, mode: .command(selection: selection))
+      self.resetVoiceControls(feedback: .success, resetAfter: 1.2)
+      if self.keyboardVisible { self.haptic() }
+    }
+    func atMaterialEnd() -> Bool {
+      guard self.rewriteWindow().selected.isEmpty else { return false }
+      let before = self.rewriteWindow().before
+      let after = self.rewriteWindow().after
+      let endsLikeMaterial = before.count >= material.count
+        ? before.hasSuffix(material) : (!before.isEmpty && material.hasSuffix(before))
+      let gapFollows = after.hasPrefix(range.gap) || range.gap.hasPrefix(after)
+      // Up to the document end (`all`) or the next line break (`paragraph`), only whitespace may follow.
+      let rest = scope == .all
+        ? Array(after.utf16)
+        : Array(after.utf16.prefix(while: { !PressayRewriteRangePolicy.isLineBreak($0) }))
+      let atBoundary = range.gap.isEmpty ? rest.allSatisfy(PressayRewriteRangePolicy.isWhitespace) : gapFollows
+      return endsLikeMaterial && atBoundary
+    }
+    // The material's end relative to the cursor: before it by the gap, or after it by the tail.
+    let offset = range.gap.isEmpty ? range.tail.utf16.count : -range.gap.utf16.count
+    if offset == 0 {
+      guard atMaterialEnd() else {
+        traceKeyPath("rewrite range: cursor not at range end")
+        land()
+        return
+      }
+      replace()
+      return
+    }
+    moveCursorInSteps(by: offset, until: atMaterialEnd) { [weak self] confirmed in
+      guard confirmed else {
+        self?.traceKeyPath("rewrite range: cursor not confirmed at range end")
+        land()
+        return
+      }
+      replace()
+    }
+  }
+
+  private static let rewriteCursorPollSeconds: TimeInterval = 0.02
+  private static let rewriteCursorPollAttempts = 50
 
   /**
    * Not included in the host’s results (results of commands cannot be restored; `raw_recovery` translated as: “Disappeared from history and sent a receipt. Events were reported based on the actual occurrence location.”)
@@ -2292,8 +2868,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     resultTimer = nil
     holdHintWorkItem?.cancel()
     holdHintWorkItem = nil
+    pendingPressAuth = nil
     // Freeze the selection area invalidates with the run: Secure input context does not write to the host.
     frozenSelection = nil
+    frozenScope = nil
     voiceMode = .dictation
     liveText = ""
     partialText = ""
@@ -2468,6 +3046,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     let document = currentDocumentIdentifier
     if document != lastDocument {
       clearNotices()
+      // Another input field: the latest dictation is not undoable here.
+      dictationUndo.clear()
       hostSessionGeneration &+= 1
       defaults.set(hostSessionGeneration, forKey: "keyboard_host_session_generation")
       lastDocument = document

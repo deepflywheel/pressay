@@ -39,20 +39,16 @@ export type GrantPoolConfig = {
 
 export function sharedGrantConfig(provider: SpeechProvider): GrantPoolConfig | null {
   const env = getServerEnv();
-  const rpm =
-    provider === 'soniox' ? env.DF_SPEECH_SONIOX_POOL_RPM : env.DF_SPEECH_BAILIAN_POOL_RPM;
-  const parent =
-    provider === 'soniox' ? env.DF_SPEECH_SONIOX_API_KEY : env.DF_SPEECH_BAILIAN_API_KEY;
+  const slot = env.asrSlots.find((entry) => entry.provider === provider);
   const entry = findSupportedSpeechProvider(provider);
-  if (!rpm || !parent || !entry) return null;
-  const policy =
-    provider === 'soniox' ? env.DF_SPEECH_SONIOX_POOL_POLICY : env.DF_SPEECH_BAILIAN_POOL_POLICY;
+  if (!slot?.poolRpm || !entry) return null;
+  const { poolRpm: rpm, apiKey: parent, poolPolicy: policy } = slot;
   const capability = createHash('sha256')
     .update(
       JSON.stringify([
         provider,
         entry.dataRegion,
-        entry.model,
+        slot.model,
         SPEECH_FLOW_PROVIDER_SESSION_MAX_MS,
         parent,
       ]),

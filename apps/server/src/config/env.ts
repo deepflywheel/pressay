@@ -1,3 +1,4 @@
+import { readAsrSlots } from './asr.js';
 import { createPrivateKey, randomBytes } from 'node:crypto';
 
 import { getLlmFromEnv } from '@deepflywheel/llm';
@@ -10,27 +11,6 @@ import { parseBillingEnvironment, type BillingEnvironment } from './billing.js';
 
 import { validateUserVisibleOutboundEnvironment } from '../platform/user-visible-outbound.js';
 import { getNumberedRefineRuntimes } from '../integrations/llm/refine-provider.js';
-
-const speechPoolPolicy = z.preprocess(
-  (value) => {
-    if (typeof value !== 'string') return value;
-    try {
-      return JSON.parse(value) as unknown;
-    } catch {
-      return value;
-    }
-  },
-  z
-    .object({
-      minimum: z.number().int().min(1).max(20).default(2),
-      maximum: z.number().int().min(1).max(20).default(2),
-      minRemainingSeconds: z.number().int().min(1).max(90).default(20),
-      backgroundRpm: z.number().int().min(1).max(20).default(2),
-    })
-    .strict()
-    .prefault({})
-    .refine((value) => value.maximum >= value.minimum, '共享池 maximum 不得低于 minimum'),
-);
 
 /**
  * Environmental variables are the only external configuration interface on the server.
@@ -142,23 +122,7 @@ const envSchema = z.object({
   DF_MAIL_IDEMPOTENCY_DATABASE_URL: z.string().min(1).optional(),
   /** Provider has a single timeout; Pressay uses it to calculate the crash handling for OTP delivery and claim. */
   DF_MAIL_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(10_000),
-  /** Soniox long-term key; used only for issuing short-term grants on the server side, never distributed to clients. */
-  DF_SPEECH_SONIOX_API_KEY: z.string().min(1).optional(),
-  /**
-   * Advanced ASR dedicated long-term key; only used for issuing short-term grants on the server side, never distributed to clients.
-   *
-   * The Hundred Refinement Short-term key inherits all the permissions of its long-term key (including model access restrictions), and does not support single-use.
-   * Conversation duration or capability statement. Therefore, the permission domain of the parent Key is the permission domain of the credentials delivered to the client:
-   * This Key must be granted to the ASR model on the provider side and must not be shared with the Text Reasoning Key.
-   * When absent, the document cannot be issued without returning to DF_LLM_API_KEY.
-   */
-  DF_SPEECH_BAILIAN_API_KEY: z.string().min(1).optional(),
   DF_SPEECH_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
-  /** The issued RPM assigned to the current Realm after confirmation by the provider. 0 maintains the existing ticket retrieval path. */
-  DF_SPEECH_SONIOX_POOL_RPM: z.coerce.number().int().min(0).max(10_000).default(0),
-  DF_SPEECH_BAILIAN_POOL_RPM: z.coerce.number().int().min(0).max(10_000).default(0),
-  DF_SPEECH_SONIOX_POOL_POLICY: speechPoolPolicy,
-  DF_SPEECH_BAILIAN_POOL_POLICY: speechPoolPolicy,
   /** File recovery independent switch; audio is directly transmitted from the client to ElevenLabs. */
   DF_SPEECH_FILE_ENABLED: z
     .enum(['true', 'false'])
@@ -191,6 +155,7 @@ const envSchema = z.object({
 });
 
 export type ServerEnv = z.infer<typeof envSchema> & {
+  asrSlots: ReturnType<typeof readAsrSlots>;
   readonly isProduction: boolean;
   readonly reviewAccounts: ReadonlyMap<string, string>;
   readonly billing: BillingEnvironment;
@@ -243,6 +208,7 @@ let cached: ServerEnv | null = null;
 
 export function loadServerEnv(source: NodeJS.ProcessEnv = process.env): ServerEnv {
   const input = readServerEnvironment(source);
+  const asrSlots = readAsrSlots(input);
   const parsed = envSchema.safeParse(input);
   if (!parsed.success) {
     const issues = parsed.error.issues
@@ -317,7 +283,7 @@ export function loadServerEnv(source: NodeJS.ProcessEnv = process.env): ServerEn
     const required: readonly (readonly [string, string | undefined])[] = [
       ['DATABASE_URL', parsed.data.DATABASE_URL],
       ['AUTH_SESSION_SIGNING_KEY', parsed.data.AUTH_SESSION_SIGNING_KEY],
-      ['DF_SPEECH_SONIOX_API_KEY', parsed.data.DF_SPEECH_SONIOX_API_KEY],
+      ['PRESSAY_ASR_1_API_KEY', asrSlots[0]?.apiKey],
     ];
     const missing = required.filter(([, value]) => !value).map(([name]) => name);
     if (missing.length > 0) {
@@ -350,6 +316,7 @@ export function loadServerEnv(source: NodeJS.ProcessEnv = process.env): ServerEn
   const reviewAccounts = loadReviewAccounts(input);
   return {
     ...parsed.data,
+    asrSlots,
     reviewAccounts,
     isProduction,
     billing: parseBillingEnvironment(input),

@@ -255,6 +255,11 @@ const en = {
   'settings.privacy.overview':
     'Pressay is an AI input method that puts privacy first. Your device sends speech recognition audio directly to the provider without routing it through Pressay servers. We choose providers that meet our standards for transcription quality and data protection.',
   'settings.privacy.live': 'Live speech recognition',
+  'settings.speech.priority': 'Preferred speech service',
+  'settings.speech.soniox': 'Soniox (United States)',
+  'settings.speech.bailian': 'Alibaba Cloud Bailian (Beijing, China)',
+  'settings.speech.fallback':
+    'If the preferred service cannot connect, Pressay tries the other one.',
   'settings.privacy.live_intro': 'Your speech is transcribed as you dictate.',
   'settings.privacy.soniox':
     'Soniox processes audio and recognition hints temporarily. It does not retain audio or transcripts or use this content to train models.',
@@ -370,7 +375,8 @@ const en = {
   'admission.deprecated_dismiss': 'Not now',
   'error.speech_unavailable': 'The speech service is temporarily unavailable. Try again.',
   'error.dev_speech_not_configured': 'Local dictation is not configured',
-  'alert.dev_speech_config_body': 'Set PRESSAY_SPEECH_SONIOX_API_KEY and restart the dev server.',
+  'alert.dev_speech_config_body':
+    'Set PRESSAY_ASR_1_PROVIDER / MODEL / API_KEY and restart the dev server.',
   'error.no_speech': 'Nothing was heard',
   'install.title': 'Move Pressay to Applications',
   'install.message':
@@ -1037,6 +1043,10 @@ const zhCN: Catalog = {
   'settings.privacy.overview':
     'Pressay 是一款把隐私放在首位的 AI 输入法。用于语音识别的音频由设备直传服务商，不经过 Pressay 服务器。我们只选用符合识别质量和数据保护要求的服务商。',
   'settings.privacy.live': '实时语音识别',
+  'settings.speech.priority': '首选语音识别服务',
+  'settings.speech.soniox': 'Soniox（美国）',
+  'settings.speech.bailian': '阿里云百炼（中国北京）',
+  'settings.speech.fallback': '首选服务连接失败时，会尝试另一家服务。',
   'settings.privacy.live_intro': '你口述时，语音会实时转成文字。',
   'settings.privacy.soniox':
     'Soniox 临时处理音频与识别词条，不保留音频或转录，也不将这些内容用于模型训练。',
@@ -1144,7 +1154,8 @@ const zhCN: Catalog = {
   'admission.deprecated_dismiss': '暂不',
   'error.speech_unavailable': '语音服务暂时不可用，请重试',
   'error.dev_speech_not_configured': '本地听写未配置',
-  'alert.dev_speech_config_body': '请设置 PRESSAY_SPEECH_SONIOX_API_KEY 并重启开发服务。',
+  'alert.dev_speech_config_body':
+    '请设置 PRESSAY_ASR_1_PROVIDER / MODEL / API_KEY 并重启开发服务。',
   'error.no_speech': '没有听到内容',
   'install.title': '将 Pressay 移到“应用程序”',
   'install.message': '从“应用程序”文件夹运行，以完成安装并保持权限稳定。',
@@ -1744,6 +1755,10 @@ const zhTW: Catalog = {
   'settings.privacy.overview':
     'Pressay 是一款把隱私放在首位的 AI 輸入法。用於語音辨識的音訊由裝置直傳服務商，不經過 Pressay 伺服器。我們只選用符合辨識品質和資料保護要求的服務商。',
   'settings.privacy.live': '即時語音辨識',
+  'settings.speech.priority': '首選語音辨識服務',
+  'settings.speech.soniox': 'Soniox（美國）',
+  'settings.speech.bailian': '阿里雲百煉（中國北京）',
+  'settings.speech.fallback': '首選服務連線失敗時，會嘗試另一家服務。',
   'settings.privacy.live_intro': '你口述時，語音會即時轉成文字。',
   'settings.privacy.soniox':
     'Soniox 暫時處理音訊與辨識詞條，不保留音訊或轉錄，也不將這些內容用於模型訓練。',
@@ -1851,7 +1866,8 @@ const zhTW: Catalog = {
   'admission.deprecated_dismiss': '暫不',
   'error.speech_unavailable': '語音服務暫時無法使用，請重試',
   'error.dev_speech_not_configured': '本機聽寫未設定',
-  'alert.dev_speech_config_body': '請設定 PRESSAY_SPEECH_SONIOX_API_KEY 並重新啟動開發服務。',
+  'alert.dev_speech_config_body':
+    '請設定 PRESSAY_ASR_1_PROVIDER / MODEL / API_KEY 並重新啟動開發服務。',
   'error.no_speech': '沒有聽到內容',
   'install.title': '將 Pressay 移到「應用程式」',
   'install.message': '從「應用程式」資料夾執行，以完成安裝並維持權限穩定。',

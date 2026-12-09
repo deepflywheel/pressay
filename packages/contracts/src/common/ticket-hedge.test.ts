@@ -29,7 +29,13 @@ describe('hedgeTicketRequest', () => {
   afterEach(() => vi.useRealTimers());
 
   it('uses the shared budget by default', () => {
-    expect(SPEECH_TICKET).toEqual({ timeoutMs: 10_000, hedgeDelayMs: 2_500, maxAttempts: 3 });
+    expect(SPEECH_TICKET).toEqual({
+      connectTimeoutMs: 10_000,
+      sonioxPrimaryConnectTimeoutMs: 2_000,
+      timeoutMs: 10_000,
+      hedgeDelayMs: 2_500,
+      maxAttempts: 3,
+    });
   });
 
   it('returns the first answer without hedging when it is fast', async () => {

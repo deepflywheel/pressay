@@ -35,6 +35,58 @@ export const HOST_FINISH_WAIT_MS = 1000;
 /** Leftover files (a crash on either side) older than this are removed by the main app. */
 export const CAPTURE_FILE_MAX_AGE_MS = 60 * 60 * 1000;
 
+/**
+ * Standby: after its first capture the main app stays in the background with the continuous task and the
+ * microphone open, and writes `standby.json` every STANDBY_BEAT_MS. While that heartbeat is fresh the input method
+ * only writes its control file and the main app picks the run up, so the Pressay window does not show. The main
+ * app leaves standby after STANDBY_IDLE_MS without a run.
+ */
+export const STANDBY_FILE_NAME = 'standby.json';
+export const STANDBY_BEAT_MS = 1000;
+/** A heartbeat older than this means the main app is gone (killed, suspended or out of standby). */
+export const STANDBY_FRESH_MS = 3000;
+/** How often the main app looks for a new run while in standby. */
+export const STANDBY_POLL_MS = 100;
+export const STANDBY_IDLE_MS = 5 * 60 * 1000;
+
+export interface StandbyBeat {
+  at: number;
+}
+
+/** True when the main app's standby heartbeat is recent enough to hand a run to it without starting it. */
+export function standbyAlive(text: string | null, now: number): boolean {
+  if (!text) return false;
+  try {
+    const value = JSON.parse(text) as Partial<StandbyBeat>;
+    return (
+      typeof value.at === 'number' &&
+      now - value.at >= -STANDBY_FRESH_MS &&
+      now - value.at < STANDBY_FRESH_MS
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A control file whose last heartbeat is older than this is a leftover (its input method died), not a request.
+ * Longer than IME_HEARTBEAT_MS, so a live run always qualifies.
+ */
+export const STANDBY_REQUEST_FRESH_MS = 5000;
+
+/** True when a standby main app should start capturing for this control file. */
+export function standbyServes(control: ImeCaptureControl | null, now: number): boolean {
+  return control?.state === 'running' && now - control.at <= STANDBY_REQUEST_FRESH_MS;
+}
+
+/** Run id named by a control file (`<runId>.ime.json`), or null for any other file. */
+export function runIdOfControlFile(name: string): string | null {
+  const suffix = '.ime.json';
+  if (!name.endsWith(suffix)) return null;
+  const runId = name.slice(0, -suffix.length);
+  return validRunId(runId) ? runId : null;
+}
+
 export type HostCaptureState = 'capturing' | 'ended' | 'failed';
 
 export interface HostCaptureStatus {

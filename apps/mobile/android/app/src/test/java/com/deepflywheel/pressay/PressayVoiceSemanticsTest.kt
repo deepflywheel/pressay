@@ -9,6 +9,71 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PressayVoiceSemanticsTest {
+  @Test fun `改写范围：所有文本取光标两侧全部，这一段取光标所在行，换行留在原处`() {
+    val before = "第一行\n第二行前"
+    val after = "后\r\n第三行"
+    assertEquals(
+      PressayRewriteRange("第一行\n第二行前后\r\n第三行", before.length, after.length),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.ALL, before, "", after)
+    )
+    assertEquals(
+      PressayRewriteRange("第二行前后", "第二行前".length, "后".length),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, before, "", after)
+    )
+    // A selection inside the line is part of the range; the counts are around it.
+    assertEquals(
+      PressayRewriteRange("第二行前选中后", "第二行前".length, "后".length),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, before, "选中", after)
+    )
+    assertEquals(PressayRewriteRange("段", 0, 1), PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "上\u2029", "", "段\n下"))
+    // A blank line walks back to the last line with text; the blank lines in between are the gap, written back as is.
+    assertEquals(
+      PressayRewriteRange("上一行", "上一行\n".length, 0, "\n"),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "上一行\n", "", "\n下一行")
+    )
+    assertEquals(
+      PressayRewriteRange("第二行", "第二行  \n\n \n  ".length, 0, "  \n\n \n  "),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "第一行\n第二行  \n\n \n  ", "", "  ")
+    )
+    // Whitespace around the material stays in the host: blank lines after the text are the gap, whitespace further
+    // out than the cursor is not touched, and whitespace between the cursor and the text is the lead.
+    assertEquals(
+      PressayRewriteRange("正文", "正文\n\n\n".length, 0, "\n\n\n", ""),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.ALL, "\n正文\n\n\n", "", "\n ")
+    )
+    assertEquals(
+      PressayRewriteRange("正文", 0, " \n正文".length, "", " \n"),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.ALL, "  ", "", " \n正文 ")
+    )
+    // A selection is material as a whole, spaces included.
+    assertEquals(
+      PressayRewriteRange("前 选中 ", "前".length, 0, "", ""),
+      PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "\n前", " 选中 ", " \n后")
+    )
+    // Blank: nothing to rewrite (nothing above, a blank selection, or all text blank).
+    assertNull(PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "\n \n", "", "\n下一行"))
+    assertNull(PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "上一行\n", " ", "\n"))
+    assertNull(PressayRewriteRangePolicy.range(PressayRewriteScope.ALL, " \n", "", " "))
+    assertEquals(PressayRewriteScope.PARAGRAPH, PressayRewriteScope.of("paragraph"))
+    assertNull(PressayRewriteScope.of("selection"))
+  }
+
+  @Test fun `编辑布局预览只带素材开头，不拆代理对`() {
+    assertEquals("短", PressayRewriteRangePolicy.preview("短"))
+    val long = "a".repeat(PressayRewriteRangePolicy.PREVIEW_LIMIT - 1) + "😀" + "tail"
+    val head = PressayRewriteRangePolicy.preview(long)
+    assertEquals(PressayRewriteRangePolicy.PREVIEW_LIMIT - 1, head.length)
+    assertFalse(head.last().isHighSurrogate())
+  }
+
+  @Test fun `改写范围写回：重算的范围与冻结素材逐字相同才替换`() {
+    val frozen = PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "a\nbc", "", "d\ne")!!.text
+    val same = PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "a\nb", "", "cd\ne")!!.text
+    val edited = PressayRewriteRangePolicy.range(PressayRewriteScope.PARAGRAPH, "a\nbc", "", "dx\ne")!!.text
+    assertTrue(PressayCommandModePolicy.canWriteBack(PressayCommandDelivery.REPLACE, frozen, same))
+    assertFalse(PressayCommandModePolicy.canWriteBack(PressayCommandDelivery.REPLACE, frozen, edited))
+    assertFalse(PressayCommandModePolicy.canWriteBack(PressayCommandDelivery.REPLACE, frozen, null))
+  }
   @Test fun `恢复入口按契约行动提供，网络等待不得跳转主 App`() {
     for (action in PressayClientAction.entries) {
       val recovery = when (action) {

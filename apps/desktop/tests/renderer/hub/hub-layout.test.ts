@@ -679,7 +679,7 @@ describe('Hub 信息架构', () => {
       'title="交互声音"',
       'title="登录时启动应用"',
       'title="在 Dock 中显示应用"',
-      '<PrivacySection onOpenHistory=',
+      '<PrivacySection',
     ].map((token) => generalSettingsSource.indexOf(token));
 
     expect(order.every((index) => index > -1)).toBe(true);
@@ -689,7 +689,8 @@ describe('Hub 信息架构', () => {
     expect(
       existsSync(path.join(appRoot, 'src/renderer/hub/settings/language-variants-dialog.tsx')),
     ).toBe(false);
-    expect(generalSettingsSource).not.toContain('speechProvider');
+    expect(generalSettingsSource).toContain('preferences.speechProvider');
+    expect(privacySource).toContain('settings.speech.priority');
     // Language is a soft hint, leave it blank for the default value; description is included within the selector, and the line itself does not have a small font.
     expectSourceToContain(
       generalSettingsSource,

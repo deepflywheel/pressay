@@ -11,8 +11,8 @@ and actual behavior. Use synthetic text and audio in examples. Follow the
 
 ## Language
 
-Write repository documentation, comments (including source code comments), and
-Git commit subjects and bodies in English. Keep the English, Simplified Chinese,
+Write repository documentation and code comments in English. Use English for
+both the title and body of every Git commit and pull request. Keep the English, Simplified Chinese,
 and Traditional Chinese guides in `apps/docs` aligned when changing shared
 procedures. Use the language required by the product or test for runtime prompts,
 user-facing text, and test data. Preserve archived release source snapshots

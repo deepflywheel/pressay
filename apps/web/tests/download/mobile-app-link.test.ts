@@ -27,6 +27,8 @@ import { readBuild } from '../support/site';
 const GOOGLE_PLAY = 'https://play.google.com/store/apps/details?id=com.deepflywheel.pressay';
 const APP_STORE = 'https://apps.apple.com/app/id6793432219';
 const TESTFLIGHT = 'https://testflight.apple.com/join/gNFpgVwc';
+/** Stand-in for the AppGallery beta invitation, which is not configured yet. */
+const HARMONY_BETA = 'https://appgallery.huawei.com/link/invite-test-example';
 
 const UA = {
   android:
@@ -35,6 +37,8 @@ const UA = {
     'Mozilla/5.0 (Linux; Android 15; PJF110 Build/TP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.50',
   iphone:
     'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1',
+  harmony:
+    'Mozilla/5.0 (Phone; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 Mobile HuaweiBrowser/5.0.4.300',
   mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
   windows:
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
@@ -121,9 +125,19 @@ function scan(
 
 describe('手机扫码分流规则', () => {
   it('Android 去 Google Play，iPhone 上架前去 TestFlight、上架后去 App Store，其余设备去下载页', () => {
-    const listed = { googlePlay: GOOGLE_PLAY, appStore: APP_STORE, testFlight: null };
-    const beta = { googlePlay: GOOGLE_PLAY, appStore: null, testFlight: TESTFLIGHT };
-    const none = { googlePlay: GOOGLE_PLAY, appStore: null, testFlight: null };
+    const listed = {
+      googlePlay: GOOGLE_PLAY,
+      appStore: APP_STORE,
+      testFlight: null,
+      harmonyOS: null,
+    };
+    const beta = {
+      googlePlay: GOOGLE_PLAY,
+      appStore: null,
+      testFlight: TESTFLIGHT,
+      harmonyOS: null,
+    };
+    const none = { googlePlay: GOOGLE_PLAY, appStore: null, testFlight: null, harmonyOS: null };
     expect(mobileAppTarget('android', listed)).toBe(GOOGLE_PLAY);
     expect(mobileAppTarget('ios', listed)).toBe(APP_STORE);
     expect(mobileAppTarget('ios', beta)).toBe(TESTFLIGHT);
@@ -135,16 +149,31 @@ describe('手机扫码分流规则', () => {
     }
   });
 
+  it('鸿蒙 5 及以上有测试邀请时去邀请链接，没有时去下载页', () => {
+    const without = {
+      googlePlay: GOOGLE_PLAY,
+      appStore: null,
+      testFlight: TESTFLIGHT,
+      harmonyOS: null,
+    };
+    const withBeta = { ...without, harmonyOS: HARMONY_BETA };
+    expect(mobileAppTarget('harmonyos', without)).toBe('/download/');
+    expect(mobileAppTarget('harmonyos', withBeta)).toBe(HARMONY_BETA);
+    expect(mobileAppTarget('android', withBeta)).toBe(GOOGLE_PLAY);
+  });
+
   it('商店地址与下载页入口同源：App Store 只在已上架时给地址，上架前给 TestFlight 公开邀请', () => {
     expect(mobileAppStores()).toEqual({
       googlePlay: GOOGLE_PLAY,
       appStore: null,
       testFlight: TESTFLIGHT,
+      harmonyOS: null,
     });
     expect(mobileAppStores(true)).toEqual({
       googlePlay: GOOGLE_PLAY,
       appStore: APP_STORE,
       testFlight: null,
+      harmonyOS: null,
     });
   });
 });
@@ -171,6 +200,34 @@ describe('手机扫码落地页', () => {
     } finally {
       lookup.mockRestore();
     }
+  });
+
+  it('鸿蒙测试邀请配置后，扫码落地页和下载页都给出邀请链接', async () => {
+    const lookup = vi.spyOn(downloads, 'harmonyOSDownloadUrl').mockReturnValue(HARMONY_BETA);
+    try {
+      const container = await createContainer();
+      const gateway = new JSDOM(await container.renderToString(GetPage)).window.document;
+      const download = new JSDOM(
+        await container.renderToString(DownloadPage, { props: { locale: 'zh-CN' } }),
+      ).window.document;
+      const button = gateway.querySelector('[data-store="harmonyos"]');
+      expect(button?.getAttribute('href')).toBe(HARMONY_BETA);
+      expect(button?.textContent).toContain('AppGallery');
+      const entry = download.querySelector('#harmonyos');
+      expect(entry?.getAttribute('href')).toBe(HARMONY_BETA);
+      expect(entry?.getAttribute('data-download-store')).toBe('harmonyos');
+      expect(entry?.hasAttribute('data-download-pending')).toBe(false);
+      expect(entry?.textContent).toContain(DOWNLOAD_PAGE.harmonyOSBeta['zh-CN']);
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
+  it('鸿蒙测试邀请未配置：鸿蒙 5 及以上扫码在绘制前换到下载页', () => {
+    const visit = scan({ userAgent: UA.harmony });
+    expect(visit.replaced).toBe('/download/');
+    expect(visit.platform).toBeUndefined();
+    expect(visit.settle()).toBeNull();
   });
 
   it('Android 留在只含 Google Play 按钮的页面，加载后自动前往 Google Play', () => {
