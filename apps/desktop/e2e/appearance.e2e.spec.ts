@@ -451,7 +451,8 @@ test('Hub 三页、设置弹窗与胶囊浅深两色', async () => {
     const autoMute = audio.getByRole('switch', { name: '口述时自动静音' });
     const autoMuteControl = audio
       .locator('[data-slot="switch"]')
-      .filter({ has: autoMute })
+      // `has` searches inside each matched switch root, so a locator chained from `audio` can never match.
+      .filter({ has: hub.getByRole('switch', { name: '口述时自动静音' }) })
       .locator('[data-slot="switch-control"]');
     await expect(autoMute).toBeChecked();
     await autoMuteControl.click();
