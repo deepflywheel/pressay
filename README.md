@@ -41,6 +41,12 @@ Pressay is an open-source alternative to **Typeless**, **Wispr Flow**, and **Ten
 | iOS               | [App Store](https://apps.apple.com/app/id6793432219)                                  |
 | Android           | [Google Play](https://play.google.com/store/apps/details?id=com.deepflywheel.pressay) |
 
+## WeChat community
+
+Scan with WeChat to join the Pressay discussion group. The QR code is also available on our [contact page](https://pressay.ai/en/contact/#contact-community).
+
+<img src="https://pressay.ai/community/pressay-wechat-qr.png" width="160" height="160" alt="QR code for the Pressay WeChat community">
+
 ## Privacy and self-hosting
 
 Dictation history stays on your device, with controls for how long to keep it. Voice input uses cloud processing. Depending on the feature and configuration, speech and text providers may receive audio, transcripts, or relevant writing context. The [data controls guide](https://pressay.ai/en/data-controls/) explains which data each feature sends, where it goes, and what can be retained.

@@ -2,7 +2,7 @@
 import { Link } from '@heroui/react';
 import Brand from './brand.astro';
 
-import { CONTACT, CONTACT_EMAIL } from '../content/contact';
+import { CONTACT, CONTACT_EMAIL, WECHAT_COMMUNITY_QR } from '../content/contact';
 import { pick } from '../content/locale-copy';
 import Base from '../layouts/base.astro';
 import { entityLocale, SEO_PUBLISHER } from '../lib/seo';
@@ -50,6 +50,24 @@ const publisher = SEO_PUBLISHER.names[entityLocale(locale)].name;
             >
           </div>
           <p class="mt-4 text-base leading-[1.7] text-foreground">{pick(locale, CONTACT.hint)}</p>
+        </section>
+        <section
+          class="mt-10 flex flex-wrap items-center justify-between gap-6 rounded-xl border border-border bg-surface p-5"
+          aria-labelledby="contact-community"
+        >
+          <div class="min-w-0 flex-1 basis-56">
+            <h2 id="contact-community" class="text-2xl font-semibold tracking-tight">
+              {pick(locale, CONTACT.community)}
+            </h2>
+            <p class="mt-2 text-base leading-[1.7]">{pick(locale, CONTACT.communityHint)}</p>
+          </div>
+          <img
+            src={WECHAT_COMMUNITY_QR}
+            width="396"
+            height="396"
+            class="h-auto w-40 max-w-full rounded-lg bg-accent-foreground p-2"
+            alt={pick(locale, CONTACT.communityQrAlt)}
+          />
         </section>
       </div>
       <div class="hidden place-items-center md:grid" aria-hidden="true">

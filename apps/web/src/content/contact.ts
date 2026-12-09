@@ -1,6 +1,7 @@
 import type { Copy } from './locale-copy';
 
 export const CONTACT_EMAIL = 'pressay@deepflywheel.com';
+export const WECHAT_COMMUNITY_QR = '/community/pressay-wechat-qr.png';
 
 export const CONTACT = {
   heading: { 'zh-CN': '联系我们', 'en-US': 'Contact us', 'zh-TW': '聯絡我們' },
@@ -26,5 +27,20 @@ export const CONTACT = {
     'zh-CN': '产品问题、合作与反馈，欢迎来信。',
     'en-US': 'For product questions, partnership inquiries, or feedback, get in touch.',
     'zh-TW': '產品問題、合作與回饋，歡迎來信。',
+  },
+  community: {
+    'zh-CN': '微信交流群',
+    'en-US': 'WeChat community',
+    'zh-TW': '微信交流群',
+  },
+  communityHint: {
+    'zh-CN': '用微信扫码加入，交流使用体验、功能建议和开源部署。',
+    'en-US': 'Scan with WeChat to share feedback, suggest features, and discuss self-hosting.',
+    'zh-TW': '用微信掃碼加入，交流使用體驗、功能建議與開源部署。',
+  },
+  communityQrAlt: {
+    'zh-CN': 'Pressay 微信交流群入群二维码',
+    'en-US': 'QR code for the Pressay WeChat community',
+    'zh-TW': 'Pressay 微信交流群入群 QR Code',
   },
 } satisfies Record<string, Copy>;
