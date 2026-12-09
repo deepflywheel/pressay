@@ -532,6 +532,38 @@ final class PressayNativeSemanticsTests: XCTestCase {
     XCTAssertEqual(PressayCommandModePolicy.restoredMode(request: nil, commit: nil), .dictation)
   }
 
+  /** Rewrite range (held "Help me write"): same rules as Android `PressayRewriteRangePolicy` and HarmonyOS `RewriteRange.ts`. */
+  func test_改写范围按光标所在行或全部正文切出_换行留在原处() {
+    let before = "第一行\n第二行前"
+    let after = "后\r\n第三行"
+    XCTAssertEqual(PressayRewriteRangePolicy.range(scope: .all, before: before, selected: "", after: after)?.text, "第一行\n第二行前后\r\n第三行")
+    XCTAssertEqual(
+      PressayRewriteRangePolicy.range(scope: .paragraph, before: before, selected: "", after: after),
+      PressayRewriteRange(head: "第二行前", selected: "", tail: "后")
+    )
+    XCTAssertEqual(PressayRewriteRangePolicy.range(scope: .paragraph, before: before, selected: "选中", after: after)?.text, "第二行前选中后")
+    XCTAssertEqual(PressayRewriteRangePolicy.range(scope: .paragraph, before: "上\u{2029}", selected: "", after: "段\n下")?.text, "段")
+    XCTAssertNil(PressayRewriteRangePolicy.range(scope: .paragraph, before: "上一行\n", selected: "", after: "\n下一行"))
+    XCTAssertNil(PressayRewriteRangePolicy.range(scope: .all, before: " \n", selected: "", after: " "))
+    // Write-back: the recomputed range must be identical to the frozen material.
+    let same = PressayRewriteRangePolicy.range(scope: .paragraph, before: "a\nb", selected: "", after: "cd\ne")
+    let edited = PressayRewriteRangePolicy.range(scope: .paragraph, before: "a\nbc", selected: "", after: "dx\ne")
+    XCTAssertTrue(PressayRewriteRangePolicy.matches(frozen: "bcd", current: same))
+    XCTAssertFalse(PressayRewriteRangePolicy.matches(frozen: "bcd", current: edited))
+    XCTAssertFalse(PressayRewriteRangePolicy.matches(frozen: nil, current: same))
+  }
+
+  /** A command confirmed on a rewrite range carries its material and scope in commit.json; the rebuilt keyboard restores both. */
+  func test_改写范围随提交标记恢复() {
+    let request: [String: Any] = ["mode": "command", "selection": "按下时的选区"]
+    let commit: [String: Any] = ["at": "t", "atTicks": "1", "selection": "第二行", "rewriteScope": "paragraph"]
+    XCTAssertEqual(PressayCommandModePolicy.restoredMode(request: request, commit: commit), .command(selection: "第二行"))
+    XCTAssertEqual(PressayCommandModePolicy.restoredRewriteScope(request: request, commit: commit), .paragraph)
+    XCTAssertEqual(PressayCommandModePolicy.restoredMode(request: request, commit: ["at": "t"]), .command(selection: "按下时的选区"))
+    XCTAssertNil(PressayCommandModePolicy.restoredRewriteScope(request: request, commit: ["at": "t"]))
+    XCTAssertNil(PressayCommandModePolicy.restoredRewriteScope(request: ["mode": "dictation"], commit: commit))
+  }
+
   func test_仅在能证明选区未变时回写改写结果() {
     XCTAssertEqual(PressayCommandModePolicy.writeBack(frozenSelection: "a b", currentSelection: "a b", keyboardPresent: true), .replace)
     XCTAssertEqual(PressayCommandModePolicy.writeBack(frozenSelection: "a b", currentSelection: "a", keyboardPresent: true), .landInHistory)

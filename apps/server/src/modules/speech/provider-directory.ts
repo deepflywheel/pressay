@@ -1,3 +1,4 @@
+import { getServerEnv } from '../../config/env.js';
 import type {
   AdminSpeechProvider,
   SpeechClientCapability,
@@ -33,9 +34,6 @@ export interface SupportedSpeechProvider {
   readonly credentialSingleUse: boolean;
 }
 
-/** Auto: Default priority; only effective when autoEligible and within the intersection of all sets. */
-export const SPEECH_AUTO_PRIORITY: readonly string[] = ['soniox'];
-
 export const SUPPORTED_SPEECH_PROVIDERS: readonly SupportedSpeechProvider[] = [
   {
     id: 'soniox',
@@ -62,8 +60,7 @@ export const SUPPORTED_SPEECH_PROVIDERS: readonly SupportedSpeechProvider[] = [
       '音频在中国北京地域用于实时转写，按阿里云现行隐私政策处理与保留；Pressay 不存储原始音频。',
     trainingUse: '是否用于模型改进以阿里云现行隐私政策为准。',
     privacyPolicyUrl: 'https://www.alibabacloud.com/help/faq-detail/42425.htm',
-    // Beijing Audio Processing: Requires explicit user selection; do not enter Global Auto.
-    autoEligible: false,
+    autoEligible: true,
     // Bailian real-time endpoints authenticate with the Authorization header: Only transport layers that can set the header during the handshake are allowed.
     requiredCapabilities: ['websocket_headers'],
     maxCredentialTtlSeconds: 2 * 60,
@@ -73,7 +70,13 @@ export const SUPPORTED_SPEECH_PROVIDERS: readonly SupportedSpeechProvider[] = [
 ];
 
 export function findSupportedSpeechProvider(id: string): SupportedSpeechProvider | null {
-  return SUPPORTED_SPEECH_PROVIDERS.find((provider) => provider.id === id) ?? null;
+  const entry = SUPPORTED_SPEECH_PROVIDERS.find((provider) => provider.id === id);
+  return entry ? withConfiguredModel(entry) : null;
+}
+
+function withConfiguredModel(entry: SupportedSpeechProvider): SupportedSpeechProvider {
+  const slot = getServerEnv().asrSlots.find((slot) => slot.provider === entry.id);
+  return slot ? { ...entry, model: slot.model } : entry;
 }
 
 export function toDirectoryItem(provider: SupportedSpeechProvider): SpeechProviderDirectoryItem {
@@ -96,7 +99,7 @@ export function toAdminItem(
 ): AdminSpeechProvider {
   return {
     ...toDirectoryItem(provider),
-    model: provider.model,
+    model: withConfiguredModel(provider).model,
     requiredCapabilities: [...provider.requiredCapabilities],
     enabled,
     maxCredentialTtlSeconds: provider.maxCredentialTtlSeconds,

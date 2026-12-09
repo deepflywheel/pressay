@@ -75,8 +75,15 @@ describe('移动端语音键与宿主编辑', () => {
     expect(keyboard).toContain('reason: copied || saved ? nil : "clipboard_write_failed"');
     // Hold down to cross the prompt threshold: In-place prompt, run without confirmation; release to silently cancel the pre-recorded content.
     expect(keyboard).toContain('transitionVoicePanel(to: .hinting)');
-    expect(keyboard).toContain('localized("hold_hint")');
+    expect(keyboard).not.toContain('localized("hold_hint")');
     expect(keyboard).toContain('voicePanelState == .hinting');
+    // "Help me write" held: the rewrite range picker; releasing on a range freezes it at T_confirm and confirms the run.
+    expect(keyboard).toContain(
+      'if self.voiceMode == .command || !self.translationLanguages().isEmpty {',
+    );
+    expect(keyboard).toContain('presentation["picker"] = "rewrite"');
+    expect(keyboard).toContain('func surfaceCommandRange(_ timestampMs: Double, scope: String)');
+    expect(keyboard).toContain('localized("rewrite_range_empty")');
     // The command mode result is written back only when the reread selection and freeze value are the same; otherwise, it is saved in history and given a reread receipt.
     expect(keyboard).toContain('applyCommandModeResult(');
     expect(keyboard).not.toContain('composerArmed');
@@ -152,8 +159,12 @@ describe('移动端语音键与宿主编辑', () => {
       'reason = if (event == "run_editable_failed") "clipboard_write_failed" else null',
     );
     // Hold down to cross the prompt threshold: In-place prompt, no confirmation; Release cancelPreparedRecording to silently terminate the pre-recording.
-    expect(keyboard).toContain('R.string.hint_no_hold');
+    expect(keyboard).not.toContain('R.string.hint_no_hold');
     expect(keyboard).toContain('holdHintShowing');
+    // "Help me write" held: the rewrite range picker instead of a hint; an empty range says so and cancels.
+    expect(keyboard).toContain('voiceRunMode == PressayRunMode.COMMAND -> rewriteChoosing = true');
+    expect(keyboard).toContain('override fun commandRange(timestampMs: Long, scope: String)');
+    expect(keyboard).toContain('R.string.rewrite_range_empty');
     expect(keyboard).toContain('cancelPreparedRecording()');
     expect(keyboard).toContain('ensureWarmVoiceClient()');
     expect(keyboard).toContain('client.prewarm()');
@@ -212,7 +223,7 @@ describe('移动端语音键与宿主编辑', () => {
     expect(providerAdapters).toContain('if (input.languageHints.length() > 0)');
     expect(providerAdapters).toContain('put("language_hints_strict", false)');
     expect(providerAdapters).toContain('provider-conformance.json');
-    expect(voiceClient).toContain('if (!sentAnyAudio && !fallbackAttempted');
+    expect(voiceClient).toContain('if (providerFailed && !sentAnyAudio && !fallbackAttempted');
     expect(voiceClient).not.toContain('MultipartBody');
     expect(voiceClient).not.toContain('createPersistentCapture');
     expect(voiceClient).not.toContain('.put("audioPath"');
@@ -252,7 +263,7 @@ describe('移动端语音键与宿主编辑', () => {
     expect(runtime).not.toContain('SharedPreferences');
   });
 
-  it('宿主正文读取限于选区、口述旁证和写后观察', () => {
+  it('宿主正文读取限于选区、改写范围、口述旁证和写后观察', () => {
     const iosKeyboard = keyboardSources();
     const androidKeyboard = read(
       'android/app/src/main/java/com/deepflywheel/pressay/PressayKeyboardService.kt',
@@ -280,12 +291,16 @@ describe('移动端语音键与宿主编辑', () => {
     expect(androidUndo.match(/getSelectedText\(0\)/g)).toHaveLength(2);
     expect(androidUndo).not.toContain('getTextAfterCursor');
 
-    // Besides that, two entry points: oral requests and written observations, in both the preceding and subsequent contexts. The main voice app does not read from the host on its own.
-    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(2 + 2);
-    expect(iosKeyboard.match(/documentContextAfterInput/g)).toHaveLength(2);
+    // Besides that, context entry points: oral requests, written observations, and the rewrite range (read at
+    // T_confirm and write-back, plus the cursor-position check before replacing it). The main voice app does not read
+    // from the host on its own.
+    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(4 + 2);
+    expect(iosKeyboard.match(/documentContextAfterInput/g)).toHaveLength(3);
     expect(iosKeyboard).toContain('private func readFieldSnapshot()');
-    // The selection area has three entrances: T_press, write-back comparison, and bounded snapshot from post-writing observation.
-    expect(iosKeyboard.match(/textDocumentProxy\.selectedText/g)).toHaveLength(3 + 2);
+    expect(iosKeyboard).toContain('private func readRewriteRange(_ scope: PressayRewriteScope)');
+    // The selection area: T_press, write-back comparison, bounded snapshot from post-writing observation, and the
+    // rewrite range (read and replace check), plus undo / redo.
+    expect(iosKeyboard.match(/textDocumentProxy\.selectedText/g)).toHaveLength(5 + 2);
     const iosSnapshot =
       iosKeyboard
         .split('private func readFieldSnapshot()')[1]
@@ -310,9 +325,14 @@ describe('移动端语音键与宿主编辑', () => {
       'PressayDictionaryObservation.snapshot(before, selected, after)',
     );
     expect(androidKeyboard).toContain('private fun readFieldSnapshot()');
-    // Both readSelectionOnce and writeAfterObservation have a single selection reading entry.
+    // Both readSelectionOnce and writeAfterObservation have a single selection reading entry; the rewrite range
+    // reuses the first. Undo / redo adds two.
     expect(androidKeyboard.match(/getSelectedText\(0\)/g)).toHaveLength(2 + 2);
     expect(androidKeyboard).toContain('readSelectionOnce()');
+    // The rewrite range reads both sides of the cursor only through one bounded helper.
+    expect(androidKeyboard.match(/getTextBeforeCursor\(limit, 0\)/g)).toHaveLength(1);
+    expect(androidKeyboard.match(/getTextAfterCursor\(limit, 0\)/g)).toHaveLength(1);
+    expect(androidKeyboard).toContain('val limit = PressayRewriteRangePolicy.CONTEXT_LIMIT');
     expect(androidVoice).not.toContain('getTextBeforeCursor');
     expect(androidVoice).not.toContain('context.toString()');
     // The `context` field is optional. In the case of old clients, the original path will still be used; no new protocol version number will be added.
@@ -367,12 +387,15 @@ describe('移动端语音键与宿主编辑', () => {
     // The "Help Me Write" key is the unique entry point for the command mode: pressing and releasing the key results in the same action being handed over to the native system, without any touch detection in RN.
     // Wrap a layer to record "the key remains pressed without movement", and transfer the timestamp and cancellation flag as they are.
     expectSourceToContain(voice, 'props.onCommandPressIn(timestamp);');
-    expectSourceToContain(voice, 'props.onCommandPressOut(timestamp, cancelled);');
+    expectSourceToContain(voice, 'props.onCommandPressOut(timestamp, cancelled, x, y);');
     // Confirm the translation only after releasing from a certain language; all other actions are subject to native adjudication. Choose either one, and do not cancel before confirming.
     const app = code(read('src/keyboard/KeyboardApp.tsx'));
 
     expect(app).toContain('if (language) host.voiceTranslate(timestamp, language);');
     expect(app).toContain('else host.voicePressOut(timestamp, cancelled);');
+    // Same for the rewrite range: a range confirms, anything else is a plain release adjudicated natively.
+    expect(app).toContain('if (scope) host.commandRange(timestamp, scope);');
+    expect(app).toContain('else host.commandPressOut(timestamp, cancelled);');
     // The voice interface has only one main button: return. Use a neutral keycap for this button, avoiding using dark primary keys on the touch surface.
     const returnKey = voice.split('onTap={props.onReturn}')[0].split('<RoundKey').at(-1) ?? '';
 
@@ -409,7 +432,11 @@ describe('移动端语音键与宿主编辑', () => {
       'Animated.timing(glow, {toValue: glowScale(center), duration: VOICE_GLOW_MS, useNativeDriver: true})',
     );
     // Text position: The title line contains text only when the capsule is not deformed. The recording prompt and the maximum outer edge of the glow are spaced at the same distance as the title line. The organized text is written on the capsule.
-    expectSourceToContain(voice, 'top: layout.promptTop, width, opacity: promptOpacity');
+    // The edit layout (command with material) writes its own title and hint next to the small circle instead.
+    expectSourceToContain(
+      voice,
+      'top: layout.promptTop, width, opacity: editing ? 0 : promptOpacity',
+    );
     expectSourceToContain(
       voice,
       "const UNTITLED: readonly VoicePresentation['state'][] = ['listening', 'refining', 'connecting', 'choosing'];",

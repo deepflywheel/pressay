@@ -96,7 +96,7 @@ describe('Desktop voice channel warm slot', () => {
     voiceChannelWarmSlot.start();
     await flush();
 
-    expect(apiClient.prepareVoiceGrant).toHaveBeenCalledExactlyOnceWith('access-token');
+    expect(apiClient.prepareVoiceGrant).toHaveBeenCalledExactlyOnceWith('access-token', 'soniox');
     expect(apiClient.createVoiceRun).not.toHaveBeenCalled();
 
     voiceChannelWarmSlot.beginFormalRun();
@@ -147,6 +147,10 @@ describe('Desktop voice channel warm slot', () => {
       expect.any(String),
       'soniox',
       undefined,
+      undefined,
+      undefined,
+      false,
+      'soniox',
     );
   });
 

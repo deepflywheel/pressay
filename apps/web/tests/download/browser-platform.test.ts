@@ -180,6 +180,27 @@ describe('浏览器系统识别纯函数', () => {
       expected: 'unknown',
     },
     { name: '大小写兼容', input: { userAgentData: { platform: 'aNdRoId' } }, expected: 'android' },
+    {
+      name: 'HarmonyOS 5 及以上（ArkWeb，不带 Android）',
+      input: {
+        userAgent:
+          'Mozilla/5.0 (Phone; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 Mobile HuaweiBrowser/5.0.4.300',
+      },
+      expected: 'harmonyos',
+    },
+    {
+      name: 'HarmonyOS Client Hints 平台名',
+      input: { userAgentData: { platform: 'HarmonyOS', mobile: true } },
+      expected: 'harmonyos',
+    },
+    {
+      name: 'HarmonyOS 4 及更早仍按 Android（可装 APK）',
+      input: {
+        userAgent:
+          'Mozilla/5.0 (Linux; Android 12; HarmonyOS; NOH-AN00; HMSCore 6.13.0.302) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.5735.196 HuaweiBrowser/15.0.4.312 Mobile Safari/537.36',
+      },
+      expected: 'android',
+    },
   ])('浏览器信号为 $name 时识别为 $expected', ({ input, expected }) => {
     expect(detectBrowserPlatform(input)).toBe(expected);
   });

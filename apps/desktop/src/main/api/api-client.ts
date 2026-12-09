@@ -520,10 +520,13 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
         traceContext,
       });
     },
-    prepareVoiceGrant(token: string) {
+    prepareVoiceGrant(token: string, preferredProviderId?: string) {
       return request<{ expiresAt: string | null }>(prepareSpeechGrantContract, {
         token,
-        body: { supportedProviderIds: SPEECH_PROVIDER_SCHEMA.options },
+        body: {
+          supportedProviderIds: SPEECH_PROVIDER_SCHEMA.options,
+          ...(preferredProviderId ? { preferredProviderId } : {}),
+        },
       });
     },
 
@@ -535,6 +538,7 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
       warmHolder?: 'app',
       continuationTicket?: string,
       segmentedSpeech = false,
+      preferredProviderId?: string,
     ) {
       // One stuck request must not cost the run its realtime path: resend the same body (same requestId, so the
       // server joins or replays the one issuance) when nothing has answered yet, and take the first answer.
@@ -547,7 +551,8 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
               requestId,
               ...(warmHolder ? { warmHolder } : {}),
               ...(continuationTicket ? { continuationTicket } : {}),
-              ...(avoidProviderId ? { avoidProviderId } : {}),
+              ...(preferredProviderId ? { preferredProviderId } : {}),
+              ...(avoidProviderId ? { fallbackFromProviderId: avoidProviderId } : {}),
               // Declared fully supported vendors (including handshake authentication); only server-side candidates can be narrowed down.
               supportedProviderIds: SPEECH_PROVIDER_SCHEMA.options,
             },

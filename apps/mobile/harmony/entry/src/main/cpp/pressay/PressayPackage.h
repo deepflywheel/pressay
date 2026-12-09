@@ -88,6 +88,7 @@ public:
         ARK_SCHEDULE_METHOD_METADATA(voiceTranslate, 2),
         ARK_SCHEDULE_METHOD_METADATA(commandPressIn, 1),
         ARK_SCHEDULE_METHOD_METADATA(commandPressOut, 2),
+        ARK_SCHEDULE_METHOD_METADATA(commandRange, 2),
         ARK_SCHEDULE_METHOD_METADATA(abortRun, 0),
         ARK_SCHEDULE_METHOD_METADATA(undoDictation, 0),
         ARK_SCHEDULE_METHOD_METADATA(redoDictation, 0),

@@ -6,6 +6,7 @@ import {
   androidDownload,
   desktopDownloads,
   googlePlayDownloadUrl,
+  harmonyOSDownloadUrl,
   iosDownloadTarget,
 } from '../lib/downloads';
 import { mobileAppLinkUrl, mobileAppQr } from '../lib/mobile-app-link';
@@ -25,6 +26,8 @@ const ANDROID = androidDownload();
 /** Before the App Store listing the iPhone button opens the public TestFlight beta instead. */
 const IOS = iosDownloadTarget();
 const GOOGLE_PLAY_URL = googlePlayDownloadUrl();
+/** AppGallery beta invitation for HarmonyOS 5 and later; "coming soon" until it is live. */
+const HARMONYOS_URL = harmonyOSDownloadUrl();
 const QR = mobileAppQr();
 ---
 
@@ -204,15 +207,28 @@ const QR = mobileAppQr();
               )}
             </li>
             <li>
-              <span
-                id="harmonyos"
-                class="download-more-link"
-                aria-disabled="true"
-                data-download-pending="harmonyos"
-              >
-                <img src="/platform-icons/harmonyos.svg" alt="" width="18" height="18" />
-                {pick(locale, DOWNLOAD_PAGE.harmonyOSPending)}
-              </span>
+              {HARMONYOS_URL ? (
+                <Link
+                  id="harmonyos"
+                  className="download-more-link"
+                  href={HARMONYOS_URL}
+                  data-download-store="harmonyos"
+                >
+                  <img src="/platform-icons/harmonyos.svg" alt="" width="18" height="18" />
+                  {pick(locale, DOWNLOAD_PAGE.harmonyOSBeta)}
+                  <span class="download-more-chevron" aria-hidden="true">›</span>
+                </Link>
+              ) : (
+                <span
+                  id="harmonyos"
+                  class="download-more-link"
+                  aria-disabled="true"
+                  data-download-pending="harmonyos"
+                >
+                  <img src="/platform-icons/harmonyos.svg" alt="" width="18" height="18" />
+                  {pick(locale, DOWNLOAD_PAGE.harmonyOSPending)}
+                </span>
+              )}
             </li>
           </ul>
           {IOS.store === 'testflight' && <p class="download-note" data-download-note="testflight">

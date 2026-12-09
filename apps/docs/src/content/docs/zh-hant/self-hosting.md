@@ -13,7 +13,7 @@ sidebar:
 
 ## 文字模型供應商
 
-用 `PRESSAY_SPEECH_SONIOX_API_KEY` 設定語音辨識。文字處理需要設定 `PRESSAY_LLM_1_PROVIDER`、`PRESSAY_LLM_1_MODEL` 與對應供應商的設定。
+用 `PRESSAY_ASR_1_API_KEY` 設定語音辨識。文字處理需要設定 `PRESSAY_LLM_1_PROVIDER`、`PRESSAY_LLM_1_MODEL` 與對應供應商的設定。
 
 | 供應商              | 設定                                                                                                              |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------- |

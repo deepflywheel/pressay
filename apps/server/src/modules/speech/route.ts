@@ -2,7 +2,7 @@ import { GET_SPEECH_PROVIDERS_ENDPOINT, type GetSpeechProvidersResponse } from '
 import type { FastifyInstance } from 'fastify';
 
 import { speechPolicyRepository } from '../../data-access/speech-policy.repository.js';
-import { hasSpeechProviderCredential } from '../../integrations/asr/client-grant.js';
+import { getServerEnv } from '../../config/env.js';
 import { failure, sendServiceResult } from '../../platform/http/service-result.js';
 import { logServerEvent } from '../../platform/logger.js';
 
@@ -21,10 +21,11 @@ export function registerSpeechRoutes(app: FastifyInstance): void {
         // Use the same source for this check and candidate resolution (modules/speech/resolve.ts).
         const body: GetSpeechProvidersResponse = {
           revision: policy.revision,
-          providers: policy.enabledProviderIds
+          providers: getServerEnv()
+            .asrSlots.map((slot) => slot.provider)
+            .filter((id) => policy.enabledProviderIds.includes(id))
             .map((id) => findSupportedSpeechProvider(id))
             .filter((provider) => provider !== null)
-            .filter((provider) => hasSpeechProviderCredential(provider.id))
             .map((provider) => toDirectoryItem(provider)),
         };
         return sendServiceResult(reply, { ok: true, body });

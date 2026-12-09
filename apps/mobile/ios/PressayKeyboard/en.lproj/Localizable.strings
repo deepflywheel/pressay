@@ -15,7 +15,7 @@
 "error_report_defect" = "Something went wrong. Update Pressay and try again";
 "error_give_up" = "This action isn't available";
 "error_update_client" = "Update Pressay to continue";
-"hold_hint" = "No need to hold — tap once to start dictating";
+"rewrite_range_empty" = "Nothing here to edit";
 "hold_translate_setup" = "Add translation languages in Pressay first";
 "capsule_idle" = "Tap to speak";
 "capsule_command_mode_listening" = "Say what you want · tap again to finish";

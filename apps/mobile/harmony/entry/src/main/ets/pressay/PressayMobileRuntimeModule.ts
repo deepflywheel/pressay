@@ -26,7 +26,7 @@ import { appRecorders } from './PressayRecordingStoreModule';
 import { CLIENT_KIND, CLIENT_VERSION, ClientPolicy } from './ClientPolicy';
 import { SPEECH_TIMING } from '../generated/PressayRunPhase.generated';
 import commonEventManager from '@ohos.commonEventManager';
-import { KEYBOARD_RUN_INSERTED_EVENT } from './KeyboardEvents';
+import { KEYBOARD_HISTORY_CHANGED_EVENT, KEYBOARD_RUN_INSERTED_EVENT } from './KeyboardEvents';
 
 const MICROPHONE: Permissions = 'ohos.permission.MICROPHONE';
 const SAMPLE_RATE = 16_000;
@@ -75,17 +75,27 @@ export class PressayMobileRuntimeModule extends TurboModule {
     this.subscribeKeyboardRuns();
   }
 
-  /** The input method reports runs written into Pressay's own fields (onboarding practice): see KeyboardEvents. */
+  /**
+   * The input method reports runs written into Pressay's own fields (onboarding practice) and rows appended to its
+   * history log: see KeyboardEvents.
+   */
   private runSubscriber: commonEventManager.CommonEventSubscriber | null = null;
 
   private subscribeKeyboardRuns(): void {
     const self = this.ctx.uiAbilityContext.abilityInfo.bundleName;
     commonEventManager
-      .createSubscriber({ events: [KEYBOARD_RUN_INSERTED_EVENT], publisherBundleName: self })
+      .createSubscriber({
+        events: [KEYBOARD_RUN_INSERTED_EVENT, KEYBOARD_HISTORY_CHANGED_EVENT],
+        publisherBundleName: self,
+      })
       .then((subscriber) => {
         this.runSubscriber = subscriber;
         commonEventManager.subscribe(subscriber, (error, event) => {
           if (error) return;
+          if (event.event === KEYBOARD_HISTORY_CHANGED_EVENT) {
+            this.emit('PressayKeyboardHistoryChanged', {});
+            return;
+          }
           const mode = event.data;
           if (mode === 'dictation' || mode === 'translation' || mode === 'command')
             this.emit('PressayKeyboardRunInserted', { mode });

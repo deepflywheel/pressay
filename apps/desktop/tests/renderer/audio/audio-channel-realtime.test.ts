@@ -347,6 +347,45 @@ describe('AudioChannel Provider-Direct', () => {
     channel.dispose();
   });
 
+  it.each([
+    ['soniox', 'bailian', 2_000],
+    ['bailian', 'soniox', 5_000],
+  ] as const)(
+    '%s 超时后只让 %s 收到缓存开头，忽略迟到的首选',
+    async (primary, backup, cutoffMs) => {
+      let lateReady!: () => void;
+      speech.open.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            lateReady = resolve;
+          }),
+      );
+      const alternate = { ...ticket(backup), runId: 'run-alternate' };
+      const events = callbacks(alternate);
+      const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
+      const connecting = channel.connect(ticket(primary));
+      await establish();
+      pushPcmSamples(channel, new Float32Array(320).fill(0.25), 16_000);
+      expect(speech.send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(cutoffMs - 1);
+      expect(events.onAlternateGrant).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(speech.abort).toHaveBeenCalledOnce();
+      expect(events.onAlternateGrant).toHaveBeenCalledExactlyOnceWith(primary);
+      await establish(1);
+      await connecting;
+      lateReady();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(speech.send.mock.calls.map(([id]) => id)).toEqual(['run-alternate', 'run-alternate']);
+      const frame = speech.send.mock.calls[1]![1] as Uint8Array;
+      expect(new DataView(frame.buffer, frame.byteOffset).getInt16(0, true)).toBe(
+        Math.trunc(0.25 * 32767),
+      );
+      expect(speech.open).toHaveBeenCalledTimes(2);
+      channel.dispose();
+    },
+  );
+
   it('Pressay 通道 ready 前拒绝会立即失败，不误切 ASR 供应商', async () => {
     const events = callbacks(ticket('bailian'));
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);

@@ -200,7 +200,12 @@ export function SettingsScreen({
         />
       </Card>
 
-      <PrivacySection accessToken={state.auth?.session.accessToken} onOpenHistory={onOpenHistory} />
+      <PrivacySection
+        preferred={preferences.speechProvider}
+        onSelect={(speechProvider) => savePreference({ speechProvider })}
+        accessToken={state.auth?.session.accessToken}
+        onOpenHistory={onOpenHistory}
+      />
 
       <Sheet
         description="选择用户界面中使用的语言。"
@@ -293,9 +298,13 @@ function SectionHeader({
 }
 
 function PrivacySection({
+  preferred,
+  onSelect,
   accessToken,
   onOpenHistory,
 }: {
+  preferred: string;
+  onSelect(value: string): void;
   accessToken: string | undefined;
   onOpenHistory(): void;
 }): React.JSX.Element {
@@ -306,6 +315,14 @@ function PrivacySection({
     providers: GetSpeechProvidersResponse['providers'];
   } | null>(null);
   const providers = directory?.token === accessToken ? directory?.providers : undefined;
+  const locale = useLocale();
+  const providerLabel = (id: string) =>
+    translate(
+      locale,
+      id === 'soniox' ? 'mobile.settings.speech.soniox' : 'mobile.settings.speech.bailian',
+    );
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const selected = providers?.find((provider) => provider.id === preferred) ?? providers?.[0];
   // Only retrieve the latest ruling for failed receipts, without allowing changes to its reference to re-pull the directory.
   const { adjudicateSessionError } = useApp();
   const adjudicate = useRef(adjudicateSessionError);
@@ -343,6 +360,35 @@ function PrivacySection({
             mobile.settings.privacy.live
           </Text>
           <Text style={styles.caption}>mobile.settings.privacy.live_intro</Text>
+          {selected && providers && providers.length > 1 ? (
+            <>
+              <Row
+                title="mobile.settings.speech.priority"
+                description={providerLabel(selected.id)}
+                descriptionIsUserContent
+                onPress={() => setPickerOpen(true)}
+              />
+              <Sheet
+                description="mobile.settings.speech.fallback"
+                title="mobile.settings.speech.priority"
+                visible={pickerOpen}
+                onClose={() => setPickerOpen(false)}
+                size="content"
+              >
+                <RadioList
+                  value={selected.id}
+                  options={providers.map((provider) => ({
+                    value: provider.id,
+                    label: providerLabel(provider.id),
+                  }))}
+                  onChange={(value) => {
+                    onSelect(value);
+                    setPickerOpen(false);
+                  }}
+                />
+              </Sheet>
+            </>
+          ) : null}
           {providers?.length === 0 ? (
             <Text style={styles.caption}>mobile.settings.privacy.unavailable</Text>
           ) : null}

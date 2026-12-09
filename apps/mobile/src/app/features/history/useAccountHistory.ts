@@ -165,15 +165,19 @@ export function useAccountHistory({
       const effectiveRetention = selectStoredRetention(stateRef.current);
       if (effectiveRetention === null) return;
       const compacted = compactHistoryLog(store.historyApp, effectiveRetention);
-      if (!compacted.changed && effectiveRetention !== 'none') return;
+      // Expired keyboard rows count too: the native prune deletes them along with the app's own rows.
+      const keyboardExpired = compactHistoryLog(store.historyKeyboard, effectiveRetention).changed;
+      if (!compacted.changed && !keyboardExpired && effectiveRetention !== 'none') return;
       // The native transaction deletes the existing row on time, also covering records submitted after the read snapshot.
       await mobileRuntime.pruneHistory(ownerId, effectiveRetention);
-      if (historyLogs.current?.ownerId === ownerId) {
-        historyLogs.current = {
-          ...historyLogs.current,
-          app: compacted.text === '' ? null : compacted.text,
-        };
-      }
+      if (historyLogs.current?.ownerId !== ownerId) return;
+      // Reread both logs: the prune also removed keyboard rows, which the in-memory copy still holds. Projecting
+      // from it after a longer retention is chosen would bring deleted rows back.
+      const pruned = await mobileRuntime.readStore(ownerId);
+      if (historyLogs.current?.ownerId !== ownerId) return;
+      historyLogs.current = pruned.historyReadFailed
+        ? { ...historyLogs.current, app: compacted.text === '' ? null : compacted.text }
+        : readHistoryLogs(ownerId, pruned);
     });
   }, [
     accountLoaded,

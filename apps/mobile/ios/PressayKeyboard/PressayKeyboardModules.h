@@ -33,6 +33,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)surfaceCommandPressIn:(double)timestampMs NS_SWIFT_NAME(surfaceCommandPressIn(_:));
 - (void)surfaceCommandPressOut:(double)timestampMs
                      cancelled:(BOOL)cancelled NS_SWIFT_NAME(surfaceCommandPressOut(_:cancelled:));
+/// The rewrite range picker is released on a range (`all` / `paragraph`): the range becomes the
+/// command material and the candidate is confirmed; the timestamp is `T_confirm`.
+- (void)surfaceCommandRange:(double)timestampMs
+                      scope:(NSString *)scope NS_SWIFT_NAME(surfaceCommandRange(_:scope:));
 - (void)surfaceAbortRun;
 /// Undo / redo key on the voice face: the latest dictation's text only (PressayDictationUndo).
 - (void)surfaceUndoDictation;

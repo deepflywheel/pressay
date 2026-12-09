@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS,
@@ -14,11 +14,38 @@ import {
   SPEECH_FLOW_SEGMENT_MODEL_TIMEOUT_MS,
   SPEECH_FLOW_SEGMENTED_REFINE_TIMEOUT_MS,
   SPEECH_FLOW_TICKET_TIMEOUT_MS,
+  awaitPrimarySpeechReady,
   speechTerminalTimeoutMs,
 } from './speech-flow.js';
 import { COMMAND_EXECUTION_TIMEOUT_MS } from '../http/v1/commands.contract.js';
 
 describe('Speech Flow 时序预算', () => {
+  it.each([
+    ['soniox', 10_000, 2_000],
+    ['bailian', 10_000, 5_000],
+    ['soniox', 600, 300],
+    ['bailian', 600, 300],
+  ] as const)(
+    'limits the %s primary handshake with %i ms left to %i ms',
+    async (provider, remaining, limit) => {
+      vi.useFakeTimers();
+      try {
+        const ready = new Promise<void>(() => {});
+        const failed = vi.fn();
+        const attempt = awaitPrimarySpeechReady(ready, remaining, provider).catch(failed);
+        await vi.advanceTimersByTimeAsync(limit - 1);
+        expect(failed).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        await attempt;
+        expect(failed).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ name: 'TimeoutError' }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it('连接前缓冲覆盖换票与双连接完整硬上限且严格按帧对齐', () => {
     expect(SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS).toBe(
       SPEECH_FLOW_TICKET_TIMEOUT_MS + SPEECH_FLOW_CONNECT_TIMEOUT_MS,

@@ -13,7 +13,7 @@ Start with [Quick start](../quick-start/) or the [iOS build guide](../ios/). `pn
 
 ## Text model providers
 
-Set `PRESSAY_SPEECH_SONIOX_API_KEY` for speech recognition. For text processing, configure `PRESSAY_LLM_1_PROVIDER` and `PRESSAY_LLM_1_MODEL`, plus the settings for your chosen provider.
+Set `PRESSAY_ASR_1_API_KEY` for speech recognition. For text processing, configure `PRESSAY_LLM_1_PROVIDER` and `PRESSAY_LLM_1_MODEL`, plus the settings for your chosen provider.
 
 | Provider            | Settings                                                                                                         |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------- |

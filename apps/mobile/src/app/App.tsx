@@ -273,6 +273,19 @@ function AppRouter(): React.JSX.Element {
     setSettingsPage('root');
   };
 
+  // Pages belong to the signed-in account: once it signs out, the next one starts on Home, not on the subpage the
+  // last one left from (QA F-11: account B landed on A's account settings after onboarding). The first account
+  // loaded at launch is not a change, so a deep link opened on a cold start keeps its page.
+  const pageOwner = useRef(state.ownerId);
+  useEffect(() => {
+    const previous = pageOwner.current;
+    pageOwner.current = state.ownerId;
+    if (previous === null || previous === state.ownerId) return;
+    setTab('home');
+    setDetail(null);
+    setSettingsPage('root');
+  }, [state.ownerId]);
+
   // Network connectivity is more important than any business interface, even before logging in: Without internet access, logging in, guidance, and oral instructions are all impossible.
   if (networkBlocked) {
     return (

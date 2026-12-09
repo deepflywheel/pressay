@@ -4,6 +4,7 @@ import {
   parseKeyboardModel,
   type ImeSnapshot,
   type KeyboardModel,
+  type RewriteScope,
 } from './model';
 
 /**
@@ -38,6 +39,12 @@ export interface KeyboardHost {
   /** "Help me write" - Press and release the key: The semantics are the same as for the capsule, and the mode freezes to the command. */
   commandPressIn(timestampMs: number): void;
   commandPressOut(timestampMs: number, cancelled: boolean): void;
+  /**
+   * The rewrite range picker is released on a range: native reads that range of the host field as the frozen
+   * material and confirms the command run; `T_confirm` takes the timestamp. Releasing anywhere else is a plain
+   * `commandPressOut`, which native treats as cancelling the held candidate.
+   */
+  commandRange(timestampMs: number, scope: RewriteScope): void;
   /** Top bar ×: Explicit termination of the ongoing run. */
   abortRun(): void;
   /**

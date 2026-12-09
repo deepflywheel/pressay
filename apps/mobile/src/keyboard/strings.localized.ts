@@ -43,6 +43,19 @@ export interface KeyboardStrings {
   /** Translation Target Selection. */
   readonly swipeToTranslate: string;
   readonly releaseToCancel: string;
+  /** Cancel zone label of the rewrite range picker while the finger is on a range. */
+  readonly cancel: string;
+  /**
+   * Rewrite range picker (held "Write for me" key): the two blocks, the title before a block is hit, and the
+   * title while the finger is on each block.
+   */
+  readonly rewriteAll: string;
+  readonly rewriteParagraph: string;
+  readonly swipeToRewrite: string;
+  readonly releaseToRewriteAll: string;
+  readonly releaseToRewriteParagraph: string;
+  /** Edit layout title (a command run with material is recording): the spoken words are the edit request. */
+  readonly speakToEdit: string;
   /** Explanation and button for switching between two pages of teaching. */
   readonly tutorialSwipe: string;
   readonly tutorialVoice: string;
@@ -89,6 +102,13 @@ const ZH_CN: KeyboardStrings = {
   redo: '重做',
   swipeToTranslate: '上滑翻译',
   releaseToCancel: '松开取消',
+  cancel: '取消',
+  rewriteAll: '所有文本',
+  rewriteParagraph: '这一段',
+  swipeToRewrite: '上滑选择改写范围',
+  releaseToRewriteAll: '松开以改写所有文本',
+  releaseToRewriteParagraph: '松开以改写这一段',
+  speakToEdit: '说出修改要求',
   tutorialSwipe: '左右滑动切换键盘',
   tutorialVoice: '点一下语音键开始说，再点一下停止',
   tutorialNext: '下一步',
@@ -134,6 +154,13 @@ const ZH_TW: KeyboardStrings = {
   redo: '重做',
   swipeToTranslate: '上滑翻譯',
   releaseToCancel: '放開取消',
+  cancel: '取消',
+  rewriteAll: '所有文字',
+  rewriteParagraph: '這一段',
+  swipeToRewrite: '上滑選擇改寫範圍',
+  releaseToRewriteAll: '放開以改寫所有文字',
+  releaseToRewriteParagraph: '放開以改寫這一段',
+  speakToEdit: '說出修改要求',
   tutorialSwipe: '左右滑動切換鍵盤',
   tutorialVoice: '點一下語音鍵開始說，再點一下停止',
   tutorialNext: '下一步',
@@ -179,6 +206,13 @@ const EN: KeyboardStrings = {
   redo: 'Redo',
   swipeToTranslate: 'Swipe up to translate',
   releaseToCancel: 'Release to cancel',
+  cancel: 'Cancel',
+  rewriteAll: 'All text',
+  rewriteParagraph: 'This paragraph',
+  swipeToRewrite: 'Swipe up to choose what to edit',
+  releaseToRewriteAll: 'Release to edit all text',
+  releaseToRewriteParagraph: 'Release to edit this paragraph',
+  speakToEdit: 'Speak to edit',
   tutorialSwipe: 'Swipe left or right to change keyboards',
   tutorialVoice: 'Tap the voice key to talk, tap again to stop',
   tutorialNext: 'Next',
