@@ -9,6 +9,10 @@
   Speak naturally and get clear, ready-to-use text right where you're typing.
 </p>
 <p align="center">
+  <img src="apps/web/public/community/pressay-wechat-qr.png" width="160" height="160" alt="QR code for the Pressay WeChat community"><br>
+  Scan with WeChat to join the <a href="https://pressay.ai/en/contact/#contact-community">Pressay discussion group</a>.
+</p>
+<p align="center">
   <a href="https://pressay.ai/en/">Website</a> ·
   <a href="#download">Download</a> ·
   <a href="#privacy-and-self-hosting">Privacy &amp; self-hosting</a> ·
@@ -40,12 +44,6 @@ Pressay is an open-source alternative to **Typeless**, **Wispr Flow**, and **Ten
 | macOS and Windows | [Pressay downloads](https://pressay.ai/en/download/)                                  |
 | iOS               | [App Store](https://apps.apple.com/app/id6793432219)                                  |
 | Android           | [Google Play](https://play.google.com/store/apps/details?id=com.deepflywheel.pressay) |
-
-## WeChat community
-
-Scan with WeChat to join the Pressay discussion group. The QR code is also available on our [contact page](https://pressay.ai/en/contact/#contact-community).
-
-<img src="https://pressay.ai/community/pressay-wechat-qr.png" width="160" height="160" alt="QR code for the Pressay WeChat community">
 
 ## Privacy and self-hosting
 
