@@ -72,7 +72,7 @@ import {
   OBSERVATION_POLL_MS,
   observationSnapshot,
 } from './ImeDictionaryObservation';
-import { ANCHOR_CHARS, DictationUndo } from './DictationUndo';
+import { DictationUndo, UndoStep } from './DictationUndo';
 import { countWords, ImeVoiceSession, RunMode, RunResult, VoicePhase } from './ImeVoiceSession';
 import { KeyboardActions, LEVEL_EVENT, MODEL_EVENT, keyboardBridge } from './KeyboardBridge';
 import type { KeyboardRuntime } from './rnohContext';
@@ -1244,8 +1244,9 @@ export class ImeController implements KeyboardActions {
   }
 
   /**
-   * Undo key: delete the latest dictation's text, only while it still sits right before the cursor with nothing
-   * selected; otherwise drop the key and leave the host alone (Android `undoDictation`).
+   * Undo key: take back the latest voice write (a dictation or translation insert, or a command result put back to
+   * its material), only while the written text still sits right before the cursor with nothing selected; otherwise
+   * drop the key and leave the host alone (Android `undoDictation`).
    */
   undoDictation(): void {
     const client = this.client;
@@ -1256,14 +1257,10 @@ export class ImeController implements KeyboardActions {
     } catch {
       before = null;
     }
-    const count = this.dictationUndo.undo(before, this.hasSelectionRange());
-    if (count !== null) {
-      try {
-        client.deleteForwardSync(count);
-        this.endObservation();
-      } catch {
-        this.dictationUndo.clear();
-      }
+    const step = this.dictationUndo.undo(before, this.hasSelectionRange());
+    if (step !== null) {
+      if (this.applyUndoStep(client, step)) this.endObservation();
+      else this.dictationUndo.clear();
     }
     this.publishModel();
   }
@@ -1274,19 +1271,24 @@ export class ImeController implements KeyboardActions {
     if (this.runActive() || this.rewriting || !client) return;
     let before: string | null = null;
     try {
-      before = client.getForwardSync(ANCHOR_CHARS);
+      before = client.getForwardSync(this.dictationUndo.redoWindow());
     } catch {
       before = null;
     }
-    const text = this.dictationUndo.redo(before, this.hasSelectionRange());
-    if (text !== null) {
-      try {
-        client.insertTextSync(text);
-      } catch {
-        this.dictationUndo.clear();
-      }
-    }
+    const step = this.dictationUndo.redo(before, this.hasSelectionRange());
+    if (step !== null && !this.applyUndoStep(client, step)) this.dictationUndo.clear();
     this.publishModel();
+  }
+
+  /** Delete right before the cursor ("forward" on HarmonyOS), then write at it. */
+  private applyUndoStep(client: inputMethodEngine.InputClient, step: UndoStep): boolean {
+    try {
+      if (step.delete > 0) client.deleteForwardSync(step.delete);
+      if (step.write) client.insertTextSync(step.write);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Writes the composition inline into the host (candidates.md). Never called before the engine is wired up;
@@ -2502,11 +2504,12 @@ export class ImeController implements KeyboardActions {
         if (scope !== null) {
           // A rewrite range: recompute it around the cursor, select exactly it, and insert over it. Anything
           // else (text edited meanwhile, editor refusing the selection) keeps the host as it is.
-          if (!this.client || !this.selectRewriteRange(scope, selection, reply.delivery)) {
+          const range = this.client ? this.selectRewriteRange(scope, selection, reply.delivery) : null;
+          if (!range) {
             this.copyFallback(reply.text, record);
             return;
           }
-          this.deliver(reply.text, record, 'command');
+          this.deliver(reply.text, record, 'command', range.text);
           return;
         }
         const current = this.readSelection();
@@ -2519,7 +2522,7 @@ export class ImeController implements KeyboardActions {
           return;
         }
         // With the same selection still selected, inserting replaces it; with none, it lands at the cursor.
-        this.deliver(reply.text, record, 'command');
+        this.deliver(reply.text, record, 'command', reply.delivery === 'replace' ? selection : '');
       })
       .catch((error: Error) => {
         if (generation !== this.rewriteGeneration) return;
@@ -2538,26 +2541,29 @@ export class ImeController implements KeyboardActions {
    * Write-back of a rewrite range: the same scope recomputed around the current cursor must be identical to the
    * frozen material (Android `writeBackCommandModeResult`); then exactly that range is selected so the reply's
    * insert replaces it. HarmonyOS reports absolute selection offsets, so the range is the current selection
-   * widened by the parts before and after it.
+   * widened by the parts before and after it, then narrowed to the material.
+   * Returns the selected range, or null when nothing was selected.
    */
   private selectRewriteRange(
     scope: RewriteScope,
     frozen: string,
     delivery: CommandDelivery,
-  ): boolean {
+  ): RewriteRange | null {
     const client = this.client;
-    if (!client || this.selectionBegin < 0 || this.selectionEnd < 0) return false;
+    if (!client || this.selectionBegin < 0 || this.selectionEnd < 0) return null;
     const range = this.readRewriteRange(scope);
-    if (!canWriteBack(delivery, frozen, range?.text ?? null) || !range) return false;
-    const start = Math.min(this.selectionBegin, this.selectionEnd) - range.before;
-    const end = Math.max(this.selectionBegin, this.selectionEnd) + range.after;
-    if (start < 0) return false;
+    if (!canWriteBack(delivery, frozen, range?.text ?? null) || !range) return null;
+    // Only the material: the whitespace around it (blank lines included) is never rewritten, since rich editors may
+    // keep paragraph breaks they are asked to delete (Android `replaceRewriteRange`).
+    const start = Math.min(this.selectionBegin, this.selectionEnd) - range.before + range.lead.length;
+    const end = Math.max(this.selectionBegin, this.selectionEnd) + range.after - range.gap.length;
+    if (start < 0 || end < start) return null;
     try {
       client.selectByRangeSync({ start, end });
-      return true;
+      return range;
     } catch {
       hilog.warn(0x5052, 'PressayIme', 'rewrite range select failed');
-      return false;
+      return null;
     }
   }
 
@@ -2595,14 +2601,20 @@ export class ImeController implements KeyboardActions {
   }
 
   /** Writes the final text into the current input field; if the editor is gone, copies it to the clipboard and
-   * shows a notice (the "result delivery" fallback in the constitution). */
-  private deliver(text: string, onStatus?: (status: HistoryStatus) => void, mode?: RunMode): void {
+   * shows a notice (the "result delivery" fallback in the constitution). A command passes the material its write
+   * replaces (`replaced`: the selection or the rewrite range), so undo can put it back. */
+  private deliver(
+    text: string,
+    onStatus?: (status: HistoryStatus) => void,
+    mode?: RunMode,
+    replaced = '',
+  ): void {
     const client = this.client;
     const fallback = (): void => this.copyFallback(text, onStatus);
     const succeed = (): void => {
-      // Only a dictation or translation the keyboard itself wrote can be undone; a command rewrite cannot, and it
-      // changed the host under the older one. publishModel below shows or hides the key.
-      if (mode === 'dictation' || mode === 'translation') this.dictationUndo.recorded(text);
+      // The keyboard's own write is the latest voice write: undo deletes it and puts back what it replaced.
+      // publishModel below shows the key.
+      if (mode) this.dictationUndo.recorded(text, replaced);
       else this.dictationUndo.clear();
       onStatus?.('inserted');
       if (mode) this.announceRunInserted(mode);

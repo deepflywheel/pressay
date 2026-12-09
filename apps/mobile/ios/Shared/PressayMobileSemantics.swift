@@ -386,38 +386,51 @@ enum PressayDictationContext {
   }
 }
 
+/** One undo / redo step at the cursor: `deleteBackward` [delete] times, then insert [write] (empty: nothing). */
+struct PressayUndoStep: Equatable {
+  let delete: Int
+  let write: String
+}
+
 /**
- * Undo / redo of the latest dictation (voice keyboard, as in Typeless): one level only, for the text the latest
- * dictation or translation run wrote straight into the host.
+ * Undo / redo of the latest voice keyboard write (as in Typeless): one level only, for whatever the latest dictation,
+ * translation or command run wrote into the host. A dictation or translation inserts text (`recorded` with an empty
+ * `removed`); a command replaces its material (a selection or a rewrite range) with the result, so undo puts the
+ * material back.
  *
- * Stricter than Typeless: it never searches the host or moves the cursor. Undo deletes only while the text right
- * before the cursor is still exactly what the run wrote and nothing is selected; redo writes again only while the
- * text before the cursor is what undo left. Any mismatch means the host changed, so the state is dropped and the
- * host is left alone. The controller clears it on any key, a new run, and a new host session.
+ * Stricter than Typeless: it never searches the host or moves the cursor. Undo acts only while the text right before
+ * the cursor is still exactly what the run wrote and nothing is selected; redo acts only while the text before the
+ * cursor is what undo left. Any mismatch means the host changed, so the state is dropped and the host is left alone.
+ * The controller clears it on any key, a new run, and a new host session.
  *
  * Mirrors android/.../PressayDictationUndo.kt and harmony/entry/src/main/ets/ime/DictationUndo.ts. `deleteBackward`
- * on iOS removes one character (grapheme) at a time, so undo counts characters, not UTF-16 units.
+ * on iOS removes one character (grapheme) at a time, so the steps count characters, not UTF-16 units.
  */
 struct PressayDictationUndo {
-  /** Context kept around the run's text to tell whether the host changed between undo and redo. */
+  /** Context kept before the run's text to tell whether the host changed between undo and redo. */
   static let anchorCharacters = 64
 
-  private var text: String?
+  /// What the run wrote; it ends right before the cursor while undo is offered.
+  private var inserted: String?
+  /// What the run's write replaced (empty for an insert); it ends right before the cursor once undone.
+  private var removed = ""
   private var undone = false
   private var anchor = ""
 
   /// The model field `voiceEdit`: "undo", "redo", or nil (nothing to undo).
   var edit: String? {
-    guard text != nil else { return nil }
+    guard inserted != nil else { return nil }
     return undone ? "redo" : "undo"
   }
 
-  mutating func recorded(_ inserted: String) {
+  /// A run wrote `inserted`, replacing `removed` (empty for an insert); the cursor sits right after `inserted`.
+  mutating func recorded(_ inserted: String, removed: String = "") {
     guard !inserted.isEmpty else {
       clear()
       return
     }
-    text = inserted
+    self.inserted = inserted
+    self.removed = removed
     undone = false
     anchor = ""
   }
@@ -425,35 +438,38 @@ struct PressayDictationUndo {
   /// Returns whether there was anything to drop, so the caller republishes the model only on a change.
   @discardableResult
   mutating func clear() -> Bool {
-    let had = text != nil
-    text = nil
+    let had = inserted != nil
+    inserted = nil
+    removed = ""
     undone = false
     anchor = ""
     return had
   }
 
-  /// How many `deleteBackward` calls remove the run's text, or nil when the host no longer matches (state dropped).
-  mutating func undo(before: String?, selected: String?) -> Int? {
-    guard let inserted = text else { return nil }
-    guard !undone, selected?.isEmpty ?? true, let before, before.hasSuffix(inserted) else {
+  /// The step that takes the host back, or nil when the host no longer matches (state dropped).
+  mutating func undo(before: String?, selected: String?) -> PressayUndoStep? {
+    guard let written = inserted else { return nil }
+    guard !undone, selected?.isEmpty ?? true, let before, before.hasSuffix(written) else {
       clear()
       return nil
     }
     undone = true
-    anchor = String(before.dropLast(inserted.count).suffix(Self.anchorCharacters))
-    return inserted.count
+    anchor = String(before.dropLast(written.count).suffix(Self.anchorCharacters))
+    return PressayUndoStep(delete: written.count, write: removed)
   }
 
-  /// The text to write again at the cursor, or nil when the host changed since undo (state dropped).
-  mutating func redo(before: String?, selected: String?) -> String? {
-    guard let inserted = text else { return nil }
-    guard undone, selected?.isEmpty ?? true, String((before ?? "").suffix(Self.anchorCharacters)) == anchor else {
+  /// The step that writes the run's text again, or nil when the host changed since undo (state dropped).
+  mutating func redo(before: String?, selected: String?) -> PressayUndoStep? {
+    guard let written = inserted else { return nil }
+    let current = before ?? ""
+    guard undone, selected?.isEmpty ?? true, current.hasSuffix(removed),
+          String(current.dropLast(removed.count).suffix(Self.anchorCharacters)) == anchor else {
       clear()
       return nil
     }
     undone = false
     anchor = ""
-    return inserted
+    return PressayUndoStep(delete: removed.count, write: written)
   }
 }
 
@@ -464,14 +480,30 @@ enum PressayRewriteScope: String, Equatable {
 }
 
 /**
- * One rewrite range of the host field around the cursor: [head] is the part before the selection (the cursor when
- * nothing is selected), [selected] the selection itself, [tail] the part after it. [text] is the frozen material.
+ * One rewrite range of the host field around the cursor: [head] (before the selection, the cursor when nothing is
+ * selected), [selected] and [tail] (after it). That span is [lead] + [text] + [gap]: [text] is the frozen material,
+ * without the whitespace (blank lines included) around it. Write-back replaces only [text]; [lead] and [gap] are
+ * never rewritten.
  */
 struct PressayRewriteRange: Equatable {
   let head: String
   let selected: String
   let tail: String
-  var text: String { head + selected + tail }
+  let lead: String
+  let gap: String
+
+  init(head: String, selected: String, tail: String, lead: String = "", gap: String = "") {
+    self.head = head
+    self.selected = selected
+    self.tail = tail
+    self.lead = lead
+    self.gap = gap
+  }
+
+  var text: String {
+    let span = head + selected + tail
+    return String(span.dropFirst(lead.count).dropLast(gap.count))
+  }
 }
 
 /**
@@ -479,6 +511,9 @@ struct PressayRewriteRange: Equatable {
  *
  * `all` is everything the text document proxy exposes around the cursor; `paragraph` is the line the cursor (or
  * selection) is on, from just after the previous line break to just before the next one, line breaks left in place.
+ * When that line is blank and nothing is selected, `paragraph` walks back over the blank lines to the last line with
+ * text. The material never starts or ends with whitespace: it stays in the host as `lead` and `gap` (whitespace
+ * outside a selection only; a selection is always material as a whole).
  * A blank range is no material. Write-back recomputes the same scope and replaces only an identical text.
  */
 enum PressayRewriteRangePolicy {
@@ -494,8 +529,44 @@ enum PressayRewriteRangePolicy {
     }
     let head = String(decoding: before16[start...], as: UTF16.self)
     let tail = String(decoding: after16[..<end], as: UTF16.self)
-    let range = PressayRewriteRange(head: head, selected: selected, tail: tail)
-    return range.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : range
+    if !isBlank(head + selected + tail) { return trimmed(head: head, selected: selected, tail: tail) }
+    guard scope == .paragraph, selected.isEmpty else { return nil }
+    // A blank line: from the start of the last line above it with text, up to the cursor.
+    guard let last = before.lastIndex(where: { !$0.isWhitespace }) else { return nil }
+    // Swift folds "\r\n" into one Character; any of these ends the line above.
+    let breaks: Set<Character> = ["\n", "\r", "\r\n", "\u{2029}"]
+    let lineStart = before[..<last].lastIndex(where: breaks.contains).map { before.index(after: $0) } ?? before.startIndex
+    return trimmed(head: String(before[lineStart...]), selected: "", tail: "")
+  }
+
+  /// The span head + selected + tail around the cursor, with the whitespace outside the selection split off.
+  private static func trimmed(head: String, selected: String, tail: String) -> PressayRewriteRange {
+    // Whitespace before the material: in the head, or (head all blank, nothing selected) at the start of the tail.
+    let headLead = head.prefix(while: \.isWhitespace)
+    var lead = ""
+    var keptHead = head
+    var keptTail = tail
+    if selected.isEmpty, headLead.count == head.count {
+      // The material starts after the cursor: the blank head is left alone, the tail's own lead is rewritten.
+      keptHead = ""
+      lead = String(tail.prefix(while: \.isWhitespace))
+    } else {
+      keptHead = String(head.dropFirst(headLead.count))
+    }
+    // Whitespace after the material: in the tail, or (tail all blank, nothing selected) at the end of the head.
+    let tailTrail = keptTail.reversed().prefix(while: \.isWhitespace).count
+    var gap = ""
+    if selected.isEmpty, tailTrail == keptTail.count {
+      keptTail = ""
+      gap = String(keptHead.reversed().prefix(while: \.isWhitespace).reversed())
+    } else {
+      keptTail = String(keptTail.dropLast(tailTrail))
+    }
+    return PressayRewriteRange(head: keptHead, selected: selected, tail: keptTail, lead: lead, gap: gap)
+  }
+
+  private static func isBlank(_ text: String) -> Bool {
+    text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   /** Edit layout preview bound in UTF-16 units (Android `PREVIEW_LIMIT`): the preview scrolls, but the model is republished often and stays small. */
@@ -522,5 +593,11 @@ enum PressayRewriteRangePolicy {
 
   static func isLineBreak(_ unit: UTF16.CodeUnit) -> Bool {
     unit == 0x0A || unit == 0x0D || unit == 0x2029
+  }
+
+  /// Whether one UTF-16 unit is whitespace (a line break included); surrogate halves are never whitespace.
+  static func isWhitespace(_ unit: UTF16.CodeUnit) -> Bool {
+    guard let scalar = Unicode.Scalar(unit) else { return false }
+    return scalar.properties.isWhitespace
   }
 }

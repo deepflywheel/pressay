@@ -289,7 +289,7 @@ describe('移动端语音键与宿主编辑', () => {
     const voiceFlow = read('src/services/voice-flow.ts');
     const apiClient = read('src/services/api-client.ts');
 
-    // Undo / redo of the latest dictation is the one extra entry: at the tap only, the text before the cursor and
+    // Undo / redo of the latest voice write is the one extra entry: at the tap only, the text before the cursor and
     // whether anything is selected, checked on device against what that run wrote. Never the text after the cursor.
     const iosUndo =
       iosKeyboard.split('func surfaceUndoDictation()')[1]?.split('func surfaceSetComposition')[0] ??
@@ -302,7 +302,7 @@ describe('移动端语音键与宿主编辑', () => {
         .split('override fun undoDictation()')[1]
         ?.split('override fun performReturn()')[0] ?? '';
     expect(androidUndo).toContain('getTextBeforeCursor(dictationUndo.undoWindow(), 0)');
-    expect(androidUndo).toContain('getTextBeforeCursor(PressayDictationUndo.ANCHOR_CHARS, 0)');
+    expect(androidUndo).toContain('getTextBeforeCursor(dictationUndo.redoWindow(), 0)');
     expect(androidUndo.match(/getSelectedText\(0\)/g)).toHaveLength(2);
     expect(androidUndo).not.toContain('getTextAfterCursor');
 

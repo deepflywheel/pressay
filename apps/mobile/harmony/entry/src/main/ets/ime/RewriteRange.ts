@@ -3,18 +3,52 @@
  *
  * Holding "Help me write" and releasing on a block freezes one range of the host field as the command material.
  * `all` is everything the host exposes around the cursor; `paragraph` is the line the cursor (or selection) is on,
- * from just after the previous line break to just before the next one, line breaks left in place.
+ * from just after the previous line break to just before the next one, line breaks left in place. When that line
+ * is blank and nothing is selected, `paragraph` walks back over the blank lines to the last line with text.
+ * The material never starts or ends with whitespace: it stays in the host as `lead` and `gap` (whitespace outside a
+ * selection only; a selection is always material as a whole).
  * A blank range is no material. Write-back recomputes the same scope and replaces only an identical text.
  */
 export type RewriteScope = 'all' | 'paragraph';
 
 export interface RewriteRange {
-  /** The whole range: the frozen material. */
+  /** The frozen material. */
   readonly text: string;
-  /** UTF-16 units of the range before the selection start (the cursor when nothing is selected). */
+  /** UTF-16 units before the selection start (the cursor when nothing is selected) that the write-back replaces. */
   readonly before: number;
-  /** UTF-16 units of the range after the selection end. */
+  /** UTF-16 units after the selection end that the write-back replaces. */
   readonly after: number;
+  /** Whitespace between the cursor and a material after it; never rewritten. */
+  readonly lead: string;
+  /** Whitespace (blank lines included) between a material before the cursor and the cursor; never rewritten. */
+  readonly gap: string;
+}
+
+const WHITESPACE = /\s/;
+
+/** The span head + selected + tail around the cursor, with the whitespace outside the selection split off. */
+function trimmed(head: string, selected: string, tail: string): RewriteRange {
+  const full = head + selected + tail;
+  const selectionStart = head.length;
+  const selectionEnd = head.length + selected.length;
+  let start = 0;
+  while (start < full.length && WHITESPACE.test(full.charAt(start))) start += 1;
+  let end = full.length;
+  while (end > start && WHITESPACE.test(full.charAt(end - 1))) end -= 1;
+  if (selected.length > 0) {
+    start = Math.min(start, selectionStart);
+    end = Math.max(end, selectionEnd);
+  }
+  // The replaced span is contiguous around the selection: whitespace between it and the material is rewritten.
+  const spanStart = Math.min(start, selectionStart);
+  const spanEnd = Math.max(end, selectionEnd);
+  return {
+    text: full.slice(start, end),
+    before: selectionStart - spanStart,
+    after: spanEnd - selectionEnd,
+    lead: full.slice(spanStart, start),
+    gap: full.slice(end, spanEnd),
+  };
 }
 
 /** Local read bound per side of the cursor; the material limit itself is enforced by the commands contract. */
@@ -55,7 +89,13 @@ export function rewriteRange(
     while (end < after.length && !isLineBreak(after.charAt(end))) end += 1;
     tail = after.slice(0, end);
   }
-  const text = head + selected + tail;
-  if (text.trim().length === 0) return null;
-  return { text, before: head.length, after: tail.length };
+  if ((head + selected + tail).trim().length > 0) return trimmed(head, selected, tail);
+  if (scope !== 'paragraph' || selected.length > 0) return null;
+  // A blank line: from the start of the last line above it with text, up to the cursor.
+  let end = before.length;
+  while (end > 0 && WHITESPACE.test(before.charAt(end - 1))) end -= 1;
+  if (end === 0) return null;
+  let start = end;
+  while (start > 0 && !isLineBreak(before.charAt(start - 1))) start -= 1;
+  return trimmed(before.slice(start), '', '');
 }

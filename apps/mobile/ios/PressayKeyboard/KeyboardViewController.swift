@@ -848,17 +848,18 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   }
 
   /**
-   * Undo key: delete the latest dictation's text, only while it still sits right before the cursor with nothing
-   * selected. Otherwise the host changed: drop the key and leave the host alone. The observation window of that run
-   * ends unsettled, since its text is gone.
+   * Undo key: take back the latest voice write (a dictation or translation insert, or a command result put back to
+   * its material), only while the written text still sits right before the cursor with nothing selected. Otherwise
+   * the host changed: drop the key and leave the host alone. The observation window of that run ends unsettled,
+   * since its text is gone.
    */
   func surfaceUndoDictation() {
     guard !recordingActive else { return }
-    if let count = dictationUndo.undo(
+    if let step = dictationUndo.undo(
       before: textDocumentProxy.documentContextBeforeInput,
       selected: textDocumentProxy.selectedText
     ) {
-      for _ in 0 ..< count { textDocumentProxy.deleteBackward() }
+      applyUndoStep(step)
       endDictionaryObservation()
     }
     publishModel()
@@ -867,13 +868,18 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   /// Redo key: write the undone text again at the cursor, only while the text before it is what undo left.
   func surfaceRedoDictation() {
     guard !recordingActive else { return }
-    if let text = dictationUndo.redo(
+    if let step = dictationUndo.redo(
       before: textDocumentProxy.documentContextBeforeInput,
       selected: textDocumentProxy.selectedText
     ) {
-      textDocumentProxy.insertText(text)
+      applyUndoStep(step)
     }
     publishModel()
+  }
+
+  private func applyUndoStep(_ step: PressayUndoStep) {
+    for _ in 0 ..< step.delete { textDocumentProxy.deleteBackward() }
+    if !step.write.isEmpty { textDocumentProxy.insertText(step.write) }
   }
 
   /**
@@ -1242,6 +1248,14 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     func reachedBreak(_ window: String) -> Bool {
       stopsAtBreak && window.utf16.contains(where: PressayRewriteRangePolicy.isLineBreak)
     }
+    // Backward, a paragraph starts at the line break before the last text gathered so far: on a blank line the walk
+    // goes on over the blank lines up to the start of the last line with text (`PressayRewriteRangePolicy`).
+    func reachedParagraphStart(_ gathered: String) -> Bool {
+      guard stopsAtBreak else { return false }
+      let units = Array(gathered.utf16)
+      guard let lastText = units.lastIndex(where: { !PressayRewriteRangePolicy.isWhitespace($0) }) else { return false }
+      return units[..<lastText].contains(where: PressayRewriteRangePolicy.isLineBreak)
+    }
     // The window size at one position can differ with how the cursor got there: compare the text next to the cursor.
     let originBeforeEdge = String(originBefore.suffix(16))
     let originAfterEdge = String(originAfter.prefix(16))
@@ -1327,7 +1341,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     func backward() {
       let window = self.rewriteWindow().before
-      if window.isEmpty || reachedBreak(window) {
+      if window.isEmpty || reachedParagraphStart(window + before) {
         before = window + before
         // Back at the start of the range: return to the origin, then read forward from there.
         let back = -moved
@@ -2710,8 +2724,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     case .replace, .insert:
       // `insertText` Naturally replaces the current selection; inserts at the cursor position when there is no selection. It is determined that the current selection is the segment that needs to be moved (or there is no selection at all).
       textDocumentProxy.insertText(text)
-      // A command rewrite is not undoable (the latest dictation only), and it changed the host under the old one.
-      dictationUndo.clear()
+      // The command's write is the latest voice write: undo puts the replaced selection back.
+      dictationUndo.recorded(text, removed: delivery == .replace ? selection ?? "" : "")
       reportRunTerminal(name: "run_editable_inserted")
       appendHistoryLine(runId: runId, status: "inserted", text: text, mode: .command(selection: selection))
       resetVoiceControls(feedback: .success, resetAfter: 1.2)
@@ -2722,10 +2736,14 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   }
 
   /**
-   * Replace a rewrite range with nothing selected (same approach as Typeless): move the cursor to the range end,
-   * confirm it is there (the text before it ends like the range, as far as the proxy window shows, and the text after
-   * it is the document end for `all` or a line break for `paragraph`), then delete the range and insert the result. If
-   * the position is never confirmed nothing is deleted (only the cursor may have moved) and the result lands in history.
+   * Replace a rewrite range with nothing selected (same approach as Typeless): move the cursor to the end of the
+   * material, confirm it is there (the text before it ends like the material, as far as the proxy window shows, and the
+   * text after it is only whitespace up to the document end for `all` or a line break for `paragraph`, starting with the
+   * range's `gap`), then delete the material and insert the result. If the position is never confirmed nothing is
+   * deleted (only the cursor may have moved) and the result lands in history.
+   * Only the material is replaced: the whitespace around it (blank lines included) is never rewritten, since rich
+   * editors may keep paragraph breaks they are asked to delete. A `gap` between the material and the cursor is crossed
+   * by moving back over it.
    */
   private func writeRewriteRange(
     runId: String,
@@ -2734,34 +2752,39 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     text: String,
     selection: String?
   ) {
-    let whole = range.head + range.tail
+    let material = range.text
     let land = { [weak self] in
       self?.landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
     }
     let replace = { [weak self] in
       guard let self else { return }
-      for _ in 0..<whole.count { self.textDocumentProxy.deleteBackward() }
+      for _ in 0..<material.count { self.textDocumentProxy.deleteBackward() }
       self.textDocumentProxy.insertText(text)
-      // A command rewrite is not undoable (the latest dictation only), and it changed the host under the old one.
-      self.dictationUndo.clear()
+      // The command's write is the latest voice write: undo puts the range's material back.
+      self.dictationUndo.recorded(text, removed: material)
       self.reportRunTerminal(name: "run_editable_inserted")
       self.appendHistoryLine(runId: runId, status: "inserted", text: text, mode: .command(selection: selection))
       self.resetVoiceControls(feedback: .success, resetAfter: 1.2)
       if self.keyboardVisible { self.haptic() }
     }
-    let proxy = textDocumentProxy
-    func atRangeEnd() -> Bool {
+    func atMaterialEnd() -> Bool {
       guard self.rewriteWindow().selected.isEmpty else { return false }
       let before = self.rewriteWindow().before
       let after = self.rewriteWindow().after
-      let endsLikeRange = before.count >= whole.count ? before.hasSuffix(whole) : (!before.isEmpty && whole.hasSuffix(before))
-      let atBoundary = scope == .all
-        ? after.isEmpty
-        : (after.utf16.first.map(PressayRewriteRangePolicy.isLineBreak) ?? true)
-      return endsLikeRange && atBoundary
+      let endsLikeMaterial = before.count >= material.count
+        ? before.hasSuffix(material) : (!before.isEmpty && material.hasSuffix(before))
+      let gapFollows = after.hasPrefix(range.gap) || range.gap.hasPrefix(after)
+      // Up to the document end (`all`) or the next line break (`paragraph`), only whitespace may follow.
+      let rest = scope == .all
+        ? Array(after.utf16)
+        : Array(after.utf16.prefix(while: { !PressayRewriteRangePolicy.isLineBreak($0) }))
+      let atBoundary = range.gap.isEmpty ? rest.allSatisfy(PressayRewriteRangePolicy.isWhitespace) : gapFollows
+      return endsLikeMaterial && atBoundary
     }
-    if range.tail.isEmpty {
-      guard atRangeEnd() else {
+    // The material's end relative to the cursor: before it by the gap, or after it by the tail.
+    let offset = range.gap.isEmpty ? range.tail.utf16.count : -range.gap.utf16.count
+    if offset == 0 {
+      guard atMaterialEnd() else {
         traceKeyPath("rewrite range: cursor not at range end")
         land()
         return
@@ -2769,7 +2792,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       replace()
       return
     }
-    moveCursorInSteps(by: range.tail.utf16.count, until: atRangeEnd) { [weak self] confirmed in
+    moveCursorInSteps(by: offset, until: atMaterialEnd) { [weak self] confirmed in
       guard confirmed else {
         self?.traceKeyPath("rewrite range: cursor not confirmed at range end")
         land()
