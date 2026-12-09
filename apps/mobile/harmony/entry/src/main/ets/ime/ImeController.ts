@@ -296,7 +296,7 @@ const WEB_PREFIX: Record<string, string> = {
 
 /** Hold on the capsule or "Help me write" past this to show the hint or the translation picker (Android
  * `HOLD_HINT_MS`). */
-const HOLD_HINT_MS = 700;
+const HOLD_HINT_MS = 400;
 
 /**
  * A notice at the top of the keyboard. `version-*` notices stay until the policy changes (or "Remind me later");
@@ -617,6 +617,12 @@ export class ImeController implements KeyboardActions {
     // Secure-input context (security.md): an in-flight run is sealed locally, with no requests and nothing
     // inserted into the host.
     if (this.secureInput) {
+      if (this.session && this.session === this.pendingCapture) {
+        // An unconfirmed press never opened the microphone: drop it, nothing to seal.
+        this.discardPrepared();
+        this.resetPress();
+        this.clearFrozenMaterial();
+      }
       this.session?.cancel();
       // Nothing goes out beside a secure field, not even telemetry (Android `completeVoice`).
       if (this.run) this.run.eventTaken = true;
@@ -670,6 +676,13 @@ export class ImeController implements KeyboardActions {
 
   private detachOrCancelRun(): void {
     const session = this.session;
+    // A press still held when the keyboard leaves never started a capture: drop it, nothing to cancel.
+    if (session && session === this.pendingCapture) {
+      this.discardPrepared();
+      this.resetPress();
+      this.clearFrozenMaterial();
+      return;
+    }
     if (!session || !session.running) return;
     const run = this.run;
     if (
@@ -1360,7 +1373,7 @@ export class ImeController implements KeyboardActions {
       if (this.translationLanguages().length > 0) this.choosing = true;
       else this.hintText = this.tr('addTranslationLanguages');
     });
-    // The mic opens now; the release decides between dictation, translation and nothing.
+    // Nothing records yet; the release decides between dictation, translation and nothing.
     if (!this.rewriting && this.voicePhase === 'idle') this.prepareRun(false);
     this.publishModel();
   }
@@ -1671,9 +1684,15 @@ export class ImeController implements KeyboardActions {
   private run: ActiveRun | null = null;
 
   /**
-   * Press-in on the capsule or "Help me write" (Android `prepareRecording`): open the mic now so speech before the
-   * press is confirmed is kept; nothing goes to the network until confirmRun(). `command` decides only whether
-   * the dictation context is captured (command runs never carry one).
+   * The session of a press that is not confirmed yet (Android `pendingCapture`): created at the press, but its
+   * microphone only opens in confirmRun(), so holding, choosing and cancelling never record.
+   */
+  private pendingCapture: ImeVoiceSession | null = null;
+
+  /**
+   * Press-in on the capsule or "Help me write" (Android `prepareRecording`): check the preconditions and freeze the
+   * context, but do not open the mic; confirmRun() starts the capture and the network together. `command` decides
+   * only whether the dictation context is captured (command runs never carry one).
    */
   private prepareRun(command: boolean): void {
     if (this.secureInput || this.session?.running) return;
@@ -1795,7 +1814,7 @@ export class ImeController implements KeyboardActions {
       quotaBefore: null,
       eventTaken: false,
     };
-    void session.prepare();
+    this.pendingCapture = session;
   }
 
   /** The first unmet run precondition, as its notice key; null when a run may start. */
@@ -1916,13 +1935,21 @@ export class ImeController implements KeyboardActions {
   /** The session prepared at press-in, while still unconfirmed. */
   private preparedSession(): ImeVoiceSession | null {
     const session = this.session;
-    return session && session.running && !session.isConfirmed ? session : null;
+    if (!session || session.isConfirmed) return null;
+    return session.running || session === this.pendingCapture ? session : null;
   }
 
-  /** A press that ends without a run (cancelled, released outside a language): close the mic, keep nothing. */
+  /** A press that ends without a run (cancelled, released outside a language): keep nothing. */
   private discardPrepared(): void {
     const session = this.preparedSession();
     if (!session) return;
+    if (session === this.pendingCapture) {
+      // Never started: there is no microphone to close and nothing to report.
+      this.pendingCapture = null;
+      this.session = null;
+      if (this.run?.session === session) this.run = null;
+      return;
+    }
     session.cancel();
     if (this.run?.session === session) this.run = null;
   }
@@ -1949,6 +1976,12 @@ export class ImeController implements KeyboardActions {
     // recovery is allowed for this account.
     const token = this.store.authSnapshot().accessToken;
     run.quotaBefore = token ? requestQuotaSnapshot(token, this.clientHeader) : null;
+    // `T_confirm`: the microphone opens now. prepare() takes the account synchronously, before its first await, so
+    // confirm() may follow at once; a failed prepare() has already ended the session and confirm() does nothing.
+    if (session === this.pendingCapture) {
+      this.pendingCapture = null;
+      void session.prepare();
+    }
     void session.confirm(mode, language, run.quotaBefore);
     // A run that may outlive the keyboard (see detachOrCancelRun) records through the main app, which holds the
     // continuous task the input method cannot get. It must be asked now, while the keyboard is still visible.

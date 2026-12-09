@@ -51,17 +51,24 @@ describe('移动端语音键与宿主编辑', () => {
     expect(keyboard).toContain('func surfaceVoicePressOut(_ timestampMs: Double, cancelled: Bool)');
     expect(keyboard).toContain('voicePressedAtTicks = ticks');
     expect(keyboard).toContain(
-      'commitRecording(atTicks: Self.machTicks(fromUptimeMs: timestampMs))',
+      'confirmPendingPress(atTicks: Self.machTicks(fromUptimeMs: timestampMs))',
     );
-    // The long-press prompt threshold is unique to the entire product, lasting 700ms.
-    expect(keyboard).toContain('holdHintSeconds: TimeInterval = 0.7');
+    // The long-press threshold is unique to the entire product: 400ms.
+    expect(keyboard).toContain('holdHintSeconds: TimeInterval = 0.4');
     expect(keyboard).toContain('asyncAfter(deadline: .now() + Self.holdHintSeconds');
     expect(keyboard).toContain('postRequest(action: "commit"');
-    expect(keyboard).toContain('startRecording(auth: auth)');
+    // Holding never records: the press only checks the account and freezes the material; the start is written
+    // at the confirmation, immediately followed by the commit.
     const candidate = keyboard.split('private func beginVoiceCandidate(')[1]!.split('\n  }\n')[0]!;
 
     expect(candidate).toMatch(
-      /hasDataSendingConsent[\s\S]*readSelection:[\s\S]*startRecording\(auth: auth\)/,
+      /hasDataSendingConsent[\s\S]*readSelection:[\s\S]*pendingPressAuth = auth/,
+    );
+    expect(candidate).not.toContain('startRecording(');
+    const confirm = keyboard.split('private func confirmPendingPress(')[1]!.split('\n  }\n')[0]!;
+    expectAppearsBefore(confirm, 'startPendingPress()', 'commitRecording(atTicks: ticks)');
+    expect(keyboard.split('private func startPendingPress()')[1]!.split('\n  }\n')[0]).toContain(
+      'startRecording(auth: auth, haptics: false)',
     );
     expect(keyboard).toContain('finishRecording(atTicks: ticks)');
     expect(keyboard).not.toContain('toggleRecording');
@@ -144,8 +151,13 @@ describe('移动端语音键与宿主编辑', () => {
     expect(keyboard).toContain('override fun voicePressOut(timestampMs: Long, cancelled: Boolean)');
     expect(keyboard).toContain('pressStartedAt = touchClock(timestampMs)');
     expect(keyboard).toContain('finishRecording(touchClock(timestampMs))');
-    // The long-press prompt threshold is unique to the entire product, at 700ms; the 220ms decision window is abolished along with the long-press semantics.
-    expect(keyboard).toContain('HOLD_HINT_MS = 700L');
+    // The long-press threshold is unique to the entire product, at 400ms; the 220ms decision window is abolished along with the long-press semantics.
+    expect(keyboard).toContain('HOLD_HINT_MS = 400L');
+    // Holding never records: the voice client is prepared only when the candidate is confirmed.
+    const confirmAndroid = keyboard
+      .split('private fun confirmRecording()')[1]!
+      .split('\n  }\n')[0]!;
+    expectAppearsBefore(confirmAndroid, 'start()', 'voiceClient?.confirm(translationLanguage)');
     expect(keyboard).not.toContain('VOICE_COMMIT_DELAY_MS');
     expect(keyboard).not.toContain('VOICE_LOCK_TAP_MS');
     // Unique Voice Surface: Actions and freeze selection are frozen in one T_press; the final state automatically commits commitText
@@ -169,15 +181,15 @@ describe('移动端语音键与宿主编辑', () => {
     expect(keyboard).toContain('ensureWarmVoiceClient()');
     expect(keyboard).toContain('client.prewarm()');
     expect(keyboard).toContain(
-      '(ensureWarmVoiceClient() ?: PressayVoiceClient(this, this)).also { client ->',
+      'val client = ensureWarmVoiceClient() ?: PressayVoiceClient(this, this)',
     );
     expect(keyboard).toContain(
-      'client.prepare(auth, pressStartedAt, runId!!, voiceRunMode, envelope)',
+      'client.prepare(auth, SystemClock.uptimeMillis(), capturedRunId, capturedMode, envelope)',
     );
     const prepare = keyboard.split('private fun prepareRecording(')[1]!.split('\n  }\n')[0]!;
 
     expect(prepare).toMatch(
-      /hasDataSendingConsent[\s\S]*PressayCapturePrerequisites[\s\S]*readSelectionOnce\(\)[\s\S]*client\.prepare/,
+      /hasDataSendingConsent[\s\S]*PressayCapturePrerequisites[\s\S]*readSelectionOnce\(\)[\s\S]*pendingCapture = \{[\s\S]*client\.prepare/,
     );
     // T_confirm is frozen and handed over to the voice task upon confirmation; normal clicks will pass null.
     expect(keyboard).toContain('voiceClient?.confirm(translationLanguage)');
@@ -251,7 +263,10 @@ describe('移动端语音键与宿主编辑', () => {
     expect(hide).toContain('voiceClient?.pauseWarm()');
     // Entering the secure input during idle time also only pauses without losing tickets; only ongoing tasks are locally silenced.
     expect(keyboard).toContain('if (!recording) voiceClient?.pauseWarm()');
-    expect(keyboard).toMatch(/if \(recording\) \{\s+voiceClient\?\.abortForSecureInput\(\)/);
+    // An unconfirmed candidate never started a capture: the idle client is only paused.
+    expect(keyboard).toMatch(
+      /if \(recording && pendingCapture == null\) \{\s+voiceClient\?\.abortForSecureInput\(\)/,
+    );
     const destroy = keyboard.split('override fun onDestroy() {')[1]?.split('\n  }\n')[0] ?? '';
 
     expect(destroy).toContain('voiceClient?.stop()');
@@ -291,16 +306,17 @@ describe('移动端语音键与宿主编辑', () => {
     expect(androidUndo.match(/getSelectedText\(0\)/g)).toHaveLength(2);
     expect(androidUndo).not.toContain('getTextAfterCursor');
 
-    // Besides that, context entry points: oral requests, written observations, and the rewrite range (read at
-    // T_confirm and write-back, plus the cursor-position check before replacing it). The main voice app does not read
+    // Besides that, context entry points: oral requests, written observations, and the rewrite range. The rewrite
+    // range reader walks the cursor through the field (at T_confirm, again at write-back, and to check the cursor
+    // before replacing), always through the single `rewriteWindow()` accessor. The main voice app does not read
     // from the host on its own.
-    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(4 + 2);
+    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(3 + 2);
     expect(iosKeyboard.match(/documentContextAfterInput/g)).toHaveLength(3);
     expect(iosKeyboard).toContain('private func readFieldSnapshot()');
-    expect(iosKeyboard).toContain('private func readRewriteRange(_ scope: PressayRewriteScope)');
+    expect(iosKeyboard).toContain('private func rewriteWindow() -> RewriteContext');
     // The selection area: T_press, write-back comparison, bounded snapshot from post-writing observation, and the
-    // rewrite range (read and replace check), plus undo / redo.
-    expect(iosKeyboard.match(/textDocumentProxy\.selectedText/g)).toHaveLength(5 + 2);
+    // rewrite window, plus undo / redo.
+    expect(iosKeyboard.match(/textDocumentProxy\.selectedText/g)).toHaveLength(4 + 2);
     const iosSnapshot =
       iosKeyboard
         .split('private func readFieldSnapshot()')[1]
