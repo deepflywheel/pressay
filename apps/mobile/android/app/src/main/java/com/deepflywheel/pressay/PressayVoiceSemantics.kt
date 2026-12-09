@@ -123,17 +123,28 @@ enum class PressayRewriteScope(val wire: String) {
 }
 
 /**
- * A rewrite range of the host field, relative to the cursor: [before] UTF-16 units before the selection start,
- * the selection itself (empty when the cursor is collapsed), and [after] units after the selection end.
- * [text] is the whole range: the frozen command material.
+ * A rewrite range of the host field, relative to the cursor: [before] UTF-16 units before the selection start, the
+ * selection itself (empty when the cursor is collapsed), and [after] units after the selection end. That span is
+ * [lead] + [text] + [gap]: [text] is the frozen command material, without the whitespace (blank lines included)
+ * around it. Write-back replaces only [text]; [lead] and [gap] are never rewritten.
  */
-data class PressayRewriteRange(val text: String, val before: Int, val after: Int)
+data class PressayRewriteRange(
+  val text: String,
+  val before: Int,
+  val after: Int,
+  val gap: String = "",
+  val lead: String = ""
+)
 
 /**
  * Pure range rules, identical on iOS and HarmonyOS.
  *
  * `ALL` is everything the host exposes around the cursor. `PARAGRAPH` is the line the cursor (or selection) is on:
  * from just after the previous line break to just before the next one; the line breaks themselves stay.
+ * When that line is blank and nothing is selected (the cursor sits on an empty line, for example after pressing
+ * Return a few times), `PARAGRAPH` walks back over the blank lines to the last line with text.
+ * The material never starts or ends with whitespace: it stays in the host as [PressayRewriteRange.lead] and
+ * [PressayRewriteRange.gap] (whitespace outside a selection only; a selection is always material as a whole).
  * A blank range is no material: the caller says so instead of recording.
  * Write-back recomputes the same scope around the current cursor and replaces only when the text is identical.
  */
@@ -150,8 +161,36 @@ object PressayRewriteRangePolicy {
       PressayRewriteScope.ALL -> after
       PressayRewriteScope.PARAGRAPH -> after.indexOfFirst(::isLineBreak).let { if (it < 0) after else after.substring(0, it) }
     }
-    val text = head + selected + tail
-    return if (text.isBlank()) null else PressayRewriteRange(text, head.length, tail.length)
+    if (!(head + selected + tail).isBlank()) return trimmed(head, selected, tail)
+    if (scope != PressayRewriteScope.PARAGRAPH || selected.isNotEmpty()) return null
+    // A blank line: from the start of the last line above it with text, up to the cursor.
+    val end = before.indexOfLast { !it.isWhitespace() }
+    if (end < 0) return null
+    val start = before.substring(0, end).indexOfLast(::isLineBreak) + 1
+    return trimmed(before.substring(start), "", "")
+  }
+
+  /** The span head + selected + tail around the cursor, with the whitespace outside the selection split off. */
+  private fun trimmed(head: String, selected: String, tail: String): PressayRewriteRange {
+    val full = head + selected + tail
+    val selectionStart = head.length
+    val selectionEnd = head.length + selected.length
+    var start = full.indexOfFirst { !it.isWhitespace() }
+    var end = full.indexOfLast { !it.isWhitespace() } + 1
+    if (selected.isNotEmpty()) {
+      start = minOf(start, selectionStart)
+      end = maxOf(end, selectionEnd)
+    }
+    // The replaced span is contiguous around the selection: whitespace between it and the material is rewritten.
+    val spanStart = minOf(start, selectionStart)
+    val spanEnd = maxOf(end, selectionEnd)
+    return PressayRewriteRange(
+      text = full.substring(start, end),
+      before = selectionStart - spanStart,
+      after = spanEnd - selectionEnd,
+      gap = full.substring(end, spanEnd),
+      lead = full.substring(spanStart, start)
+    )
   }
 
   /** Edit layout preview bound: the preview scrolls, but the model is republished often and stays small. */

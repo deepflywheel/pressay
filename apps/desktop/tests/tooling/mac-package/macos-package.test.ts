@@ -4,7 +4,11 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-import { MAC_UPDATE_INPUT_ROOTS } from '../../../scripts/mac-package/mac-update-provenance.mjs';
+import {
+  MAC_UPDATE_INPUT_ROOTS,
+  macUpdateGitRoot,
+  macUpdateSmokeRoot,
+} from '../../../scripts/mac-package/mac-update-provenance.mjs';
 import { createMacUpdateSmokeConfig } from '../../../scripts/mac-package/mac-update-smoke-config.mjs';
 import { assertPackageVersion, nextUpdateVersion } from '../../../scripts/update-version.mjs';
 import {
@@ -198,6 +202,11 @@ describe('macOS 免交互签名', () => {
     expect(fresh.mac.target).toEqual([{ target: 'zip', arch: ['universal'] }]);
     expect(old.extraMetadata.version).toBe('0.8.0');
     expect(fresh.extraMetadata.version).toBe('0.8.1');
+  });
+
+  it('升级 smoke 产物写在 Pressay 仓库自己的 artifacts 下，与安装用例输出同根', () => {
+    expect(macUpdateGitRoot).toBe(pressayRoot);
+    expect(macUpdateSmokeRoot).toBe(path.join(pressayRoot, 'artifacts/desktop/update-smoke'));
   });
 
   it('升级来源绑定生产配置、派生器、打包器与真实 DMG 安装用例', () => {

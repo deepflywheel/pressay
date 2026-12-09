@@ -1,5 +1,16 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test, expect } from 'vitest';
-import { plan as verificationPlan, productChecks, verificationCommands } from './verify.mjs';
+import { verificationStep } from '../toolchain/scripts/verification.mjs';
+import {
+  plan as verificationPlan,
+  productChecks,
+  releaseStepDefinitionSha256,
+  reusableReleaseSteps,
+  run as runRelease,
+  verificationCommands,
+} from './verify.mjs';
 import { mobileNativeChecks } from '../../apps/mobile/scripts/verification/test-native.mjs';
 const packages = ['admin', 'server', 'web', 'desktop', 'mobile'].map((app) => ({
   name: `@pressay/${app}`,
@@ -98,4 +109,101 @@ test('默认门禁通过内部入口执行产品检查', () => {
     '--script',
     'verify:checks',
   ]);
+});
+
+test('发布验收按门禁续跑：同 HEAD、同环境且定义未变时复用已通过门禁，只重跑失败与改动的门禁', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'pressay-release-resume-'));
+  const evidence = path.join(directory, 'release.json');
+  const head = 'c'.repeat(40);
+  const options = {
+    identity: () => ({ head, dirty: false }),
+    evidencePath: () => evidence,
+    log: { write() {} },
+  };
+  const commands = [
+    verificationStep('pressay', 'preflight', 'node', ['preflight.mjs'], { preflight: true }),
+    verificationStep('pressay', 'default', 'pnpm', ['verify']),
+    verificationStep('pressay', 'windows-helper', 'pnpm', ['helper']),
+    verificationStep('pressay', 'e2e', 'pnpm', ['e2e']),
+  ];
+  const executed = [];
+  const execute = (failing) => (command) => {
+    executed.push(command.gateId);
+    return command.gateId === failing
+      ? { status: 'failed', exitCode: 1 }
+      : { status: 'passed', exitCode: 0 };
+  };
+  try {
+    expect(() =>
+      runRelease(commands, { profile: 'release' }, execute('windows-helper'), options),
+    ).toThrow(/windows-helper/u);
+    expect(executed).toEqual(['preflight', 'default', 'windows-helper']);
+
+    executed.length = 0;
+    runRelease(commands, { profile: 'release' }, execute(null), options);
+    expect(executed).toEqual(['preflight', 'windows-helper', 'e2e']);
+    const receipt = JSON.parse(readFileSync(evidence, 'utf8'));
+    expect(receipt.status).toBe('passed');
+    expect(receipt.steps.map((step) => [step.name, step.status, step.reused ?? false])).toEqual([
+      ['pressay/preflight', 'passed', false],
+      ['pressay/default', 'passed', true],
+      ['pressay/windows-helper', 'passed', false],
+      ['pressay/e2e', 'passed', false],
+    ]);
+
+    // A changed gate definition reruns that gate only.
+    executed.length = 0;
+    const changed = commands.map((command) =>
+      command.gateId === 'e2e'
+        ? { ...command, rawCommand: { command: 'pnpm', args: ['e2e', '--all'] } }
+        : command,
+    );
+    runRelease(changed, { profile: 'release' }, execute(null), options);
+    expect(executed).toEqual(['preflight', 'e2e']);
+
+    // Another HEAD, another environment or the explicit fresh switch reruns everything.
+    const previous = JSON.parse(readFileSync(evidence, 'utf8'));
+    const current = { head, environment: previous.environment };
+    expect(reusableReleaseSteps(previous, current).size).toBe(3);
+    expect(reusableReleaseSteps(previous, { ...current, head: 'd'.repeat(40) }).size).toBe(0);
+    expect(
+      reusableReleaseSteps(previous, {
+        head,
+        environment: { ...previous.environment, node: 'v0.0.0' },
+      }).size,
+    ).toBe(0);
+    expect(reusableReleaseSteps(previous, current, { DF_PRESSAY_RELEASE_FRESH: '1' }).size).toBe(0);
+    expect(
+      reusableReleaseSteps(
+        { ...previous, steps: [{ name: 'pressay/macos-update', status: 'passed', exitCode: 0 }] },
+        current,
+      ).size,
+    ).toBe(0);
+    expect(releaseStepDefinitionSha256(commands[1])).not.toBe(
+      releaseStepDefinitionSha256({ ...commands[1], environment: { X: '1' } }),
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('发布验收第一步是环境前置检查，按发布平台决定是否检查 Windows 执行机', () => {
+  const environment = (steps) => steps.find((step) => step.gateId === 'environment');
+  const release = verificationPlan({ profile: 'release', platforms: ['macos', 'windows'] });
+  expect(release[0].gateId).toBe('environment');
+  expect(release[0].preflight).toBe(true);
+  expect(release[0].rawCommand.args).toEqual([
+    'scripts/verification/preflight/release-environment.mjs',
+    '--platforms',
+    'macos,windows',
+  ]);
+  expect(
+    environment(verificationPlan({ profile: 'release', platforms: [] })).rawCommand.args.at(-1),
+  ).toBe('none');
+  const windowsGate = verificationPlan({ gate: 'windows-package' });
+  expect(windowsGate.map((step) => step.gateId).slice(0, 2)).toEqual(['environment', 'preflight']);
+  expect(environment(windowsGate).rawCommand.args.at(-1)).toBe('windows');
+  // Daily gates do not touch the release environment.
+  expect(environment(verificationPlan({ gate: 'default' }))).toBeUndefined();
+  expect(environment(verificationPlan({ gate: 'windows-helper' }))).toBeUndefined();
 });

@@ -12,6 +12,7 @@ import {
   assertClientVersions,
   assertPreviousFeeds,
   clientTargets,
+  liveDesktopVersion,
   publishVersion,
   readClientClaims,
   switchPlatform,
@@ -483,4 +484,23 @@ test('桌面平台只能经发布事务发布，不保留绕过 prepare/activate
   for (const file of ['publish-desktop-release.mjs', 'publish-windows-release.mjs']) {
     assert.equal(existsSync(path.join(productRoot, 'scripts', file)), false, file);
   }
+});
+
+test('生产探针模拟的桌面版本取自现网已激活的更新清单，清单缺失或版本无效时直接失败', () => {
+  memoryStore({
+    'releases/desktop/macos/latest-mac.yml': "version: '1.4.2'\npath: x.zip\n",
+    'releases/desktop/windows/latest.yml': 'version: 1.4.1\n',
+  });
+  assert.equal(liveDesktopVersion('macos'), '1.4.2');
+  assert.equal(liveDesktopVersion('windows'), '1.4.1');
+  memoryStore({ 'releases/desktop/macos/latest-mac.yml': 'version: 1.5.0-beta.1\n' });
+  assert.throws(() => liveDesktopVersion('macos'), /macOS.*1\.5\.0-beta\.1/u);
+  memoryStore({});
+  assert.throws(() => liveDesktopVersion('macos'), /缺失/u);
+});
+
+test('生产验证调用 Provider-Direct 探针时自行传入现网桌面版本，不依赖手动环境变量', () => {
+  const source = readFileSync(path.join(import.meta.dirname, 'run.mjs'), 'utf8');
+  const probe = source.slice(source.indexOf("'probe:provider-direct'"));
+  assert.match(probe.slice(0, 200), /PROBE_CLIENT_VERSION: liveDesktopVersion\(\)/u);
 });

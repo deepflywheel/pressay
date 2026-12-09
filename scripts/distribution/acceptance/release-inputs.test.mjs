@@ -82,8 +82,8 @@ test('后台复用正式部署包判据并绑定产品与 HEAD，不能只校验
     /候选 HEAD/u,
   );
 });
-test('每个平台声明真实输入，Android 与 iOS 在重型验收前明确失败', async () => {
-  for (const platform of ['android', 'ios']) {
+test('每个平台声明真实输入，iOS 在重型验收前明确失败，Android 必须冻结 APK、校验文件与清单', async () => {
+  for (const platform of ['ios']) {
     await assert.rejects(
       release({
         inputs: { candidate: { value: { platforms: [platform] } } },
@@ -102,6 +102,21 @@ test('每个平台声明真实输入，Android 与 iOS 在重型验收前明确�
         platforms: [platform],
         platformInputs: { [platform]: { [key]: 'frozen' } },
       }),
+    );
+  }
+  const files = { apk: 'a.apk', checksum: 'a.apk.sha256', feed: 'latest-android.yml' };
+  assert.doesNotThrow(() =>
+    assertPressayReleaseSupport({ platforms: ['android'], platformInputs: { android: { files } } }),
+  );
+  for (const missing of Object.keys(files)) {
+    const partial = { ...files, [missing]: undefined };
+    assert.throws(
+      () =>
+        assertPressayReleaseSupport({
+          platforms: ['android'],
+          platformInputs: { android: { files: partial } },
+        }),
+      /android 实际候选输入/u,
     );
   }
 });
