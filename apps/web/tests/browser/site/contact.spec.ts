@@ -1,4 +1,7 @@
 import { expect, test } from '../fixtures';
+import { CONTACT, WECHAT_COMMUNITY_QR } from '../../../src/content/contact';
+import { pick } from '../../../src/content/locale-copy';
+import { localeFromPath } from '../../../src/lib/site-locale';
 
 for (const locale of ['zh-hans', 'en', 'zh-hant']) {
   for (const width of [1440, 320]) {
@@ -18,6 +21,16 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         const email = main.locator('a[href="mailto:pressay@deepflywheel.com"]');
 
         await expect(email).toBeVisible();
+
+        const community = main.getByRole('region', {
+          name: pick(localeFromPath(`/${locale}/`), CONTACT.community),
+        });
+        const qr = community.getByRole('img', {
+          name: pick(localeFromPath(`/${locale}/`), CONTACT.communityQrAlt),
+        });
+        await expect(qr).toBeVisible();
+        await expect(qr).toHaveAttribute('src', WECHAT_COMMUNITY_QR);
+        await expect(qr).toHaveJSProperty('naturalWidth', 396);
 
         await email.focus();
 
