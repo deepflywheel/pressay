@@ -74,6 +74,13 @@ class PressayKeyboardService :
   private var secureInput = false
   private val activationHandler = Handler(Looper.getMainLooper())
   private var activationPending = false
+
+  /**
+   * The capture of a candidate that is not confirmed yet. Pressing freezes the mode, the material and the context, but
+   * the voice client is only prepared (microphone, foreground service) at `T_confirm`: holding, choosing and cancelling
+   * never record. Null once the capture has started, and when there is no candidate.
+   */
+  private var pendingCapture: (() -> Unit)? = null
   private var voiceConfirmed = false
   private var voiceLocked = false
   private var endingLockedTap = false
@@ -341,6 +348,7 @@ class PressayKeyboardService :
     activationHandler.removeCallbacks(showHoldHint)
     activationPending = false
     holdHintShowing = false
+    pendingCapture = null
     voiceClient?.cancel()
     voiceClient = null
     recording = false
@@ -824,8 +832,7 @@ class PressayKeyboardService :
     stopRequested = false
     voiceWarning = null
     setStatus(null)
-    voiceClient = (ensureWarmVoiceClient() ?: PressayVoiceClient(this, this)).also { client ->
-      client.setHostSessionGeneration(hostSessionGeneration)
+    run {
       // Translation and oral narration are identical with cursor positioning; capsules are not read aloud.
       val inputContext = if (!secureInput && voiceRunMode != PressayRunMode.COMMAND) {
         val connection = currentInputConnection
@@ -845,7 +852,16 @@ class PressayKeyboardService :
         PressayContextEnvelope.encrypt(context, publicKey)
       }
       runContext = captured?.let { runId!! to envelope }
-      client.prepare(auth, pressStartedAt, runId!!, voiceRunMode, envelope)
+      val capturedRunId = runId!!
+      val capturedMode = voiceRunMode
+      pendingCapture = {
+        // Assigned before preparing: a failure to start resets the voice state (and this client) from its callback.
+        val client = ensureWarmVoiceClient() ?: PressayVoiceClient(this, this)
+        voiceClient = client
+        client.setHostSessionGeneration(hostSessionGeneration)
+        // The capture starts now: audio and durations count from the confirmation, not from the press.
+        client.prepare(auth, SystemClock.uptimeMillis(), capturedRunId, capturedMode, envelope)
+      }
     }
   }
 
@@ -856,8 +872,13 @@ class PressayKeyboardService :
       cancelPreparedRecording()
       return
     }
+    pendingCapture?.let { start ->
+      pendingCapture = null
+      start()
+    }
+    // The client reports its own failure to start (permission, consent) through its terminal callback.
+    if (!recording) return
     voiceConfirmed = true
-    publishModel()
     publishModel()
     // The translation process occurs during the T_confirm phase, when the start configuration is determined. No networking is allowed before confirmation, and the start signal is sent only after confirmation has been received.
     voiceClient?.confirm(translationLanguage)
@@ -878,8 +899,13 @@ class PressayKeyboardService :
     activationHandler.removeCallbacks(showHoldHint)
     activationPending = false
     holdHintShowing = false
-    voiceClient?.cancel()
-    voiceClient = null
+    if (pendingCapture != null) {
+      // Never started: the idle client keeps its warm-up tickets.
+      pendingCapture = null
+    } else {
+      voiceClient?.cancel()
+      voiceClient = null
+    }
     recording = false
     voiceConfirmed = false
     voiceLocked = false
@@ -1424,6 +1450,7 @@ class PressayKeyboardService :
     activationHandler.removeCallbacks(showHoldHint)
     activationPending = false
     holdHintShowing = false
+    pendingCapture = null
     recording = false
     voiceConfirmed = false
     voiceLocked = false
@@ -1900,8 +1927,8 @@ class PressayKeyboardService :
     if (activationPending) {
       confirmCandidate()
     } else if (recording && !voiceConfirmed && (holdHintShowing || translateChoosing)) {
-      // Hold down and release after crossing the prompt threshold (prompt state, or release outside the language block selected in the translation target):
-      // Silent destruction of pre-recorded status to standby mode—candidate never confirmed, no internet connection, no billing, no history recording.
+      // Released after the hold threshold (prompt state, or outside a language of the translation target picker):
+      // the candidate is dropped to standby. It never recorded, connected, billed or wrote history.
       cancelPreparedRecording()
     }
   }
@@ -1942,7 +1969,7 @@ class PressayKeyboardService :
 
       activationPending -> confirmCandidate()
 
-      // Release after holding through the threshold outside a range block (cancel zone): silently destroy the pre-recorded state and return to standby.
+      // Released after the hold threshold outside a range (cancel zone): drop the candidate, which never recorded.
       holdHintShowing || rewriteChoosing -> cancelPreparedRecording()
     }
   }
@@ -1986,7 +2013,7 @@ class PressayKeyboardService :
   /** Unconfirmed candidates initiated by the "Help Me Write" key; the candidate mode of the capsule is always oral. */
   private fun commandCandidate(): Boolean = recording && !voiceConfirmed && voiceRunMode == PressayRunMode.COMMAND
 
-  /** Press to become a local candidate and prepare for pre-recording; hold down to cross the threshold and not enter any working state. */
+  /** Press to become a local candidate (nothing is recorded until it is confirmed); holding past the threshold opens a picker. */
   private fun beginCandidate(mode: PressayRunMode) {
     // A new run replaces the latest dictation: what was undoable before it no longer is.
     dropDictationUndo()
@@ -1999,7 +2026,7 @@ class PressayKeyboardService :
 
   /**
    * Tap = Hint threshold before releasing cleanly: The same candidate is confirmed as a run locally, and T_confirm takes the release moment as the reference time.
-   * Continue recording, switch hosts if desired, or turn off the screen. Press again to stop. The candidate audio will be retained completely starting from T_press.
+   * The capture starts at this confirmation; continue speaking, switch hosts if desired, or turn off the screen. Press again to stop.
    */
   private fun confirmCandidate() {
     activationHandler.removeCallbacks(showHoldHint)
@@ -2072,12 +2099,13 @@ class PressayKeyboardService :
       activationPending = false
       holdHintShowing = false
       // The idle clients have no tasks to perform: they only pause their preprocessing steps and keep the valid tickets around. When they return to normal operation, these tickets can be reused.
-      if (recording) {
+      if (recording && pendingCapture == null) {
         voiceClient?.abortForSecureInput()
         voiceClient = null
       } else {
         voiceClient?.pauseWarm()
       }
+      pendingCapture = null
       recording = false
       voiceConfirmed = false
       voiceLocked = false
@@ -2197,7 +2225,7 @@ class PressayKeyboardService :
 
   companion object {
     /** Long-press prompt threshold (gestures as the unique product threshold). */
-    private const val HOLD_HINT_MS = 700L
+    private const val HOLD_HINT_MS = 400L
 
     /** The overall keyboard height is aligned with mainstream Android keyboards: 320dp for vertical orientation and 300dp for horizontal orientation; all other geometric dimensions are on the RN surface. */
     private const val KEYBOARD_HEIGHT_PORTRAIT_DP = 320

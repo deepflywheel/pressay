@@ -106,6 +106,7 @@ class PressayAccountIsolationTest {
     "voiceClient" to "rebindRunOwner",
     "recording" to "rebindRunOwner",
     "activationPending" to "rebindRunOwner",
+    "pendingCapture" to "rebindRunOwner",
     "voiceConfirmed" to "rebindRunOwner",
     "voiceLocked" to "rebindRunOwner",
     "endingLockedTap" to "rebindRunOwner",

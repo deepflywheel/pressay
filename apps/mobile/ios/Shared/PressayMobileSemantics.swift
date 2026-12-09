@@ -520,7 +520,7 @@ enum PressayRewriteRangePolicy {
     return current.text.utf16.elementsEqual(frozen.utf16)
   }
 
-  private static func isLineBreak(_ unit: UTF16.CodeUnit) -> Bool {
+  static func isLineBreak(_ unit: UTF16.CodeUnit) -> Bool {
     unit == 0x0A || unit == 0x0D || unit == 0x2029
   }
 }

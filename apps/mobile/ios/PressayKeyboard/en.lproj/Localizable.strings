@@ -16,6 +16,7 @@
 "error_give_up" = "This action isn't available";
 "error_update_client" = "Update Pressay to continue";
 "rewrite_range_empty" = "Nothing here to edit";
+"rewrite_range_unreadable" = "Couldn’t read the text here. Try again";
 "hold_translate_setup" = "Add translation languages in Pressay first";
 "capsule_idle" = "Tap to speak";
 "capsule_command_mode_listening" = "Say what you want · tap again to finish";

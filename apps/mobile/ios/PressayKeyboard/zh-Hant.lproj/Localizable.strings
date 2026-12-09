@@ -16,6 +16,7 @@
 "error_give_up" = "無法執行此操作";
 "error_update_client" = "請更新 Pressay";
 "rewrite_range_empty" = "這裡沒有可改寫的文字";
+"rewrite_range_unreadable" = "讀不到這裡的文字，請重試";
 "hold_translate_setup" = "先在 Pressay 裡加入翻譯語言";
 "capsule_idle" = "點擊開始說話";
 "capsule_command_mode_listening" = "說出要求 · 再次點擊以完成";
