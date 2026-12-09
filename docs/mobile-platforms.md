@@ -114,10 +114,12 @@ through a screen lock by itself. Android's equivalent is
 The flow, verified on HarmonyOS 6.1:
 
 1. The keyboard opens its own microphone at the press, so the first syllable is
-   never lost.
-2. When a dictation or translation is confirmed, and while the keyboard is
-   still visible, the IME starts `EntryAbility` with
-   `pressay.action.KEYBOARD_CAPTURE` (`HostCaptureLink.request`).
+   never lost. While the keyboard stays up, the whole run records on that
+   microphone, like any other keyboard: the Pressay window never shows.
+2. Only when a confirmed dictation or translation outlives the keyboard
+   (`keyboardHide` or `inputStop`, e.g. the user switches apps), the IME starts
+   `EntryAbility` with `pressay.action.KEYBOARD_CAPTURE`
+   (`ImeController.detachOrCancelRun` → `HostCaptureLink.request`).
 3. `KeyboardCaptureHost` requests the continuous task, captures, and appends
    PCM to `<data group>/pressay/keyboard-capture/<runId>.pcm`. `EntryAbility`
    then moves itself to the background, so the user's app and keyboard return
@@ -135,16 +137,20 @@ The flow, verified on HarmonyOS 6.1:
 
 User-visible effects and limits:
 
-- Each confirmed dictation briefly shows the Pressay window, for about
-  0.5 to 0.7 s. `StartOptions.startupVisibility` and `hideStartWindow` only
-  apply on tablets and 2-in-1 devices.
+- Dictating with the keyboard up shows nothing. Switching apps mid-run
+  briefly shows the Pressay window once, for about 0.5 s, as it takes over
+  (verified on HarmonyOS 6.1: live about 0.5 s after the hide, a gap of about
+  0.3 to 0.4 s at the cut). `StartOptions.startupVisibility` and
+  `hideStartWindow` only apply on tablets and 2-in-1 devices.
 - While recording, the system shows a silent continuous-task notification and
   the microphone indicator.
-- The main app cannot be started once the screen is locked: the process is
-  reclaimed right after launch. A run locked before the handover completes
-  (about 1 s after confirm), or one where the main app could not take over
-  within 4 s, stays on the IME microphone. It keeps the 5 s detach grace and
-  then stops and lands in History and on the clipboard.
+- Known defect: a run does not record through a screen lock. The lock hides
+  the keyboard, and the main app cannot be started once the screen is locked
+  (the process is reclaimed right after launch), so the handover times out
+  after 4 s. The run stays on the IME microphone for the 5 s detach grace, then
+  stops and lands in History and on the clipboard; speech after that is not
+  recorded. Acceptance D5 stays as written and is recorded as failing on
+  HarmonyOS.
 - Command runs do not hand over; they end when the keyboard hides.
 - The IME's own microphone cannot replace the handover: with only the
   continuous task held by the main app, a hidden IME is not killed, but about

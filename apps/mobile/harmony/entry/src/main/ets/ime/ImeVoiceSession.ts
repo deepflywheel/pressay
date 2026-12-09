@@ -345,8 +345,9 @@ export class ImeVoiceSession {
   }
 
   /**
-   * After confirm, while the keyboard is still visible: ask the main app to own the microphone. Until it does, the
-   * IME's own microphone keeps recording; if it never does, nothing changes.
+   * The confirmed run is outliving the keyboard (ImeController.detachOrCancelRun): ask the main app to own the
+   * microphone. Until it does, the IME's own microphone keeps recording; if it never does (the screen locked),
+   * nothing changes and the detach grace ends the run.
    */
   useHostCapture(context: InputMethodExtensionContext, storeRoot: string, runId: string): void {
     if (!this.confirmed || this.stopped || this.stopping || this.terminated || this.hostLink)
