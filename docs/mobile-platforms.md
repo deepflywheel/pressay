@@ -114,7 +114,7 @@ through a screen lock by itself. Android's equivalent is
 The flow, verified on HarmonyOS 6.1:
 
 1. The keyboard opens its own microphone when the press is confirmed.
-2. At the same moment, while the keyboard is still visible, the IME writes
+2. Once that microphone is open, while the keyboard is still visible, the IME writes
    `<runId>.ime.json` and asks the main app to capture
    (`HostCaptureLink.request`):
    - If the main app is in standby (`standby.json` was written in the last

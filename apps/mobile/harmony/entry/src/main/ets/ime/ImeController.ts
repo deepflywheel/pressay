@@ -1978,14 +1978,19 @@ export class ImeController implements KeyboardActions {
     run.quotaBefore = token ? requestQuotaSnapshot(token, this.clientHeader) : null;
     // `T_confirm`: the microphone opens now. prepare() takes the account synchronously, before its first await, so
     // confirm() may follow at once; a failed prepare() has already ended the session and confirm() does nothing.
+    let microphone: Promise<boolean> = Promise.resolve(true);
     if (session === this.pendingCapture) {
       this.pendingCapture = null;
-      void session.prepare();
+      microphone = session.prepare();
     }
     void session.confirm(mode, language, run.quotaBefore);
     // A run that may outlive the keyboard (see detachOrCancelRun) records through the main app, which holds the
-    // continuous task the input method cannot get. It must be asked now, while the keyboard is still visible.
-    if (mode !== 'command') session.useHostCapture(this.context, this.store.root, run.localId);
+    // continuous task the input method cannot get. It must be asked while the keyboard is still visible, once the
+    // IME's own microphone is open (the main app's audio continues from it; useHostCapture needs the capturer).
+    if (mode !== 'command')
+      void microphone.then((opened) => {
+        if (opened) session.useHostCapture(this.context, this.store.root, run.localId);
+      });
     // The run is going to the network: refresh the version ruling (Android checks when a run leaves idle).
     this.checkVersionPolicy('auto');
     // The account remembers the language picked last (Android `PressayTranslationChoiceClient`).
