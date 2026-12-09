@@ -4,7 +4,12 @@
  * HarmonyOS counterpart of Android `PressayAudioForegroundService`, but the audio goes to a file the input method
  * reads instead of an in-process callback (the input method runs in its own process and sandbox).
  *
- * One capture at a time. It ends when the input method writes `stop` / `cancel`, when its heartbeat goes stale
+ * Standby (prototype): the first capture also puts the main app in standby. It keeps the continuous task and one
+ * capturer open in the background, drops the audio while no run is active, writes a heartbeat file, and picks up
+ * new runs from their control files, so the input method does not start it (and its window does not show) again.
+ * Standby ends after STANDBY_IDLE_MS without a run, or when the system interrupts the microphone.
+ *
+ * One run at a time. A run ends when the input method writes `stop` / `cancel`, when its heartbeat goes stale
  * (the input method died), at the recording limit, or when the system interrupts the microphone.
  */
 import audio from '@ohos.multimedia.audio';
@@ -19,16 +24,21 @@ import {
   CAPTURE_FILE_MAX_AGE_MS,
   HostCaptureStatus,
   KEYBOARD_CAPTURE_DIRECTORY,
+  STANDBY_BEAT_MS,
+  STANDBY_FILE_NAME,
+  STANDBY_IDLE_MS,
+  STANDBY_POLL_MS,
   firstSampleAt,
   hostStatusFileName,
   hostStopReason,
   imeControlFileName,
   parseImeControl,
   pcmFileName,
+  runIdOfControlFile,
 } from './KeyboardCapturePolicy';
 
 const TAG = 'PressayKeyboardCapture';
-const CONTROL_POLL_MS = 500;
+const CONTROL_POLL_MS = 100;
 /** Capture outlives the run limit by this much before the main app ends it on its own. */
 const LIMIT_SLACK_MS = 30_000;
 const LOG_EVERY_BYTES = 32_000 * 10;
@@ -38,7 +48,6 @@ const STALL_LOG_MS = 200;
 interface ActiveCapture {
   runId: string;
   directory: string;
-  capturer: audio.AudioCapturer | null;
   fd: number;
   bytes: number;
   firstSampleAt: number;
@@ -48,49 +57,73 @@ interface ActiveCapture {
   lastArrivalAt: number;
 }
 
+interface Standby {
+  directory: string;
+  capturer: audio.AudioCapturer;
+  beat: number;
+  poll: number;
+  since: number;
+  /** Last time a run ended (or standby started): the idle timeout counts from here. */
+  idleSince: number;
+  /** Runs already served, so a leftover control file does not start them again. */
+  served: Set<string>;
+}
+
 export class KeyboardCaptureHost {
   private active: ActiveCapture | null = null;
+  private standby: Standby | null = null;
+  private entering: Promise<boolean> | null = null;
+  private context: common.UIAbilityContext | null = null;
 
-  /** Start capturing for `runId`. Resolves once capture runs or has failed (the failure is written for the IME). */
+  /** Started by the input method for `runId`: enter standby if needed, then capture the run. */
   async start(context: common.UIAbilityContext, runId: string): Promise<void> {
-    if (this.active?.runId === runId) return;
     this.context = context;
-    if (this.active) await this.stop(this.active, 'superseded');
+    if (!(await this.enterStandby(context))) {
+      const directory = await this.directoryOf(context);
+      if (directory) writeFailed(directory, runId, 'standby');
+      return;
+    }
+    this.startRun(runId);
+  }
+
+  get inStandby(): boolean {
+    return this.standby !== null;
+  }
+
+  private async directoryOf(context: common.UIAbilityContext): Promise<string | null> {
     const store = await PressayStore.open(context);
     const directory = `${store.root}/${KEYBOARD_CAPTURE_DIRECTORY}`;
     try {
       if (!fs.accessSync(directory)) fs.mkdirSync(directory, true);
+      return directory;
     } catch (error) {
       hilog.error(0x5052, TAG, 'capture directory unavailable: %{public}s', describe(error));
-      return;
+      return null;
     }
+  }
+
+  private enterStandby(context: common.UIAbilityContext): Promise<boolean> {
+    if (this.standby) return Promise.resolve(true);
+    if (!this.entering)
+      this.entering = this.openStandby(context).finally(() => {
+        this.entering = null;
+      });
+    return this.entering;
+  }
+
+  private async openStandby(context: common.UIAbilityContext): Promise<boolean> {
+    const directory = await this.directoryOf(context);
+    if (!directory) return false;
     sweepOldFiles(directory);
-    const capture: ActiveCapture = {
-      runId,
-      directory,
-      capturer: null,
-      fd: -1,
-      bytes: 0,
-      firstSampleAt: 0,
-      capturingSince: Date.now(),
-      poll: -1,
-      ended: false,
-      lastArrivalAt: 0,
-    };
-    this.active = capture;
     try {
       await this.startContinuousTask(context);
     } catch (error) {
       hilog.error(0x5052, TAG, 'continuous task refused: %{public}s', describe(error));
-      this.fail(capture, `task:${describe(error)}`);
-      return;
+      return false;
     }
+    let capturer: audio.AudioCapturer;
     try {
-      capture.fd = fs.openSync(
-        `${directory}/${pcmFileName(runId)}`,
-        fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC | fs.OpenMode.APPEND,
-      ).fd;
-      const capturer = await audio.createAudioCapturer({
+      capturer = await audio.createAudioCapturer({
         streamInfo: {
           samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_16000,
           channels: audio.AudioChannel.CHANNEL_1,
@@ -99,8 +132,10 @@ export class KeyboardCaptureHost {
         },
         capturerInfo: { source: audio.SourceType.SOURCE_TYPE_VOICE_RECOGNITION, capturerFlags: 0 },
       });
-      capture.capturer = capturer;
-      capturer.on('readData', (buffer: ArrayBuffer) => this.onPcm(capture, buffer));
+      capturer.on('readData', (buffer: ArrayBuffer) => {
+        const run = this.active;
+        if (run) this.onPcm(run, buffer);
+      });
       capturer.on('audioInterrupt', (event: audio.InterruptEvent) => {
         hilog.info(
           0x5052,
@@ -113,22 +148,115 @@ export class KeyboardCaptureHost {
           event.forceType === audio.InterruptForceType.INTERRUPT_FORCE &&
           event.hintType !== audio.InterruptHint.INTERRUPT_HINT_RESUME
         )
-          void this.stop(capture, 'interrupted');
+          void this.leaveStandby('interrupted');
       });
       await capturer.start();
     } catch (error) {
       hilog.error(0x5052, TAG, 'capture failed to start: %{public}s', describe(error));
-      this.fail(capture, `microphone:${describe(error)}`);
-      await this.release(context, capture);
-      return;
+      await backgroundTaskManager.stopBackgroundRunning(context).catch(() => undefined);
+      return false;
     }
-    if (capture.ended) return;
-    capture.capturingSince = Date.now();
-    capture.poll = setInterval(() => this.checkControl(context, capture), CONTROL_POLL_MS);
-    hilog.info(0x5052, TAG, 'capture started for run %{public}s', runId);
+    const now = Date.now();
+    const standby: Standby = {
+      directory,
+      capturer,
+      beat: -1,
+      poll: -1,
+      since: now,
+      idleSince: now,
+      served: new Set<string>(),
+    };
+    this.standby = standby;
+    this.writeBeat(standby);
+    standby.beat = setInterval(() => this.writeBeat(standby), STANDBY_BEAT_MS);
+    standby.poll = setInterval(() => this.checkStandby(standby), STANDBY_POLL_MS);
+    hilog.info(0x5052, TAG, 'standby entered');
+    return true;
   }
 
-  private context: common.UIAbilityContext | null = null;
+  private async leaveStandby(reason: string): Promise<void> {
+    const standby = this.standby;
+    if (!standby) return;
+    this.standby = null;
+    clearInterval(standby.beat);
+    clearInterval(standby.poll);
+    removeQuietly(`${standby.directory}/${STANDBY_FILE_NAME}`);
+    const run = this.active;
+    if (run) this.endRun(run, reason === 'interrupted' ? 'interrupted' : 'standby');
+    await standby.capturer.stop().catch(() => undefined);
+    await standby.capturer.release().catch(() => undefined);
+    const context = this.context;
+    if (context)
+      await backgroundTaskManager.stopBackgroundRunning(context).catch((error: Error) => {
+        hilog.warn(0x5052, TAG, 'stopBackgroundRunning failed: %{public}s', describe(error));
+      });
+    hilog.info(
+      0x5052,
+      TAG,
+      'standby left (%{public}s) after %{public}d s',
+      reason,
+      Math.round((Date.now() - standby.since) / 1000),
+    );
+  }
+
+  private writeBeat(standby: Standby): void {
+    writeAtomic(`${standby.directory}/${STANDBY_FILE_NAME}`, JSON.stringify({ at: Date.now() }));
+  }
+
+  /** Standby tick: a new control file from the input method starts its run; idle too long ends standby. */
+  private checkStandby(standby: Standby): void {
+    if (this.standby !== standby) return;
+    const now = Date.now();
+    if (!this.active) {
+      let names: string[] = [];
+      try {
+        names = fs.listFileSync(standby.directory);
+      } catch {
+        names = [];
+      }
+      for (const name of names) {
+        const runId = runIdOfControlFile(name);
+        if (!runId || standby.served.has(runId)) continue;
+        const control = parseImeControl(readText(`${standby.directory}/${name}`), runId);
+        if (control?.state !== 'running' || now - control.at > 5000) continue;
+        hilog.info(0x5052, TAG, 'standby: run %{public}s requested', runId);
+        this.startRun(runId);
+        return;
+      }
+      if (now - standby.idleSince > STANDBY_IDLE_MS) void this.leaveStandby('idle');
+    }
+  }
+
+  private startRun(runId: string): void {
+    const standby = this.standby;
+    if (!standby) return;
+    if (this.active?.runId === runId) return;
+    if (this.active) this.endRun(this.active, 'superseded');
+    standby.served.add(runId);
+    const capture: ActiveCapture = {
+      runId,
+      directory: standby.directory,
+      fd: -1,
+      bytes: 0,
+      firstSampleAt: 0,
+      capturingSince: Date.now(),
+      poll: -1,
+      ended: false,
+      lastArrivalAt: 0,
+    };
+    try {
+      capture.fd = fs.openSync(
+        `${standby.directory}/${pcmFileName(runId)}`,
+        fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC | fs.OpenMode.APPEND,
+      ).fd;
+    } catch (error) {
+      writeFailed(standby.directory, runId, `file:${describe(error)}`);
+      return;
+    }
+    this.active = capture;
+    capture.poll = setInterval(() => this.checkControl(capture), CONTROL_POLL_MS);
+    hilog.info(0x5052, TAG, 'capture started for run %{public}s', runId);
+  }
 
   private async startContinuousTask(context: common.UIAbilityContext): Promise<void> {
     // Tapping the system notification opens Pressay.
@@ -155,7 +283,7 @@ export class KeyboardCaptureHost {
       fs.writeSync(capture.fd, buffer, { length });
     } catch (error) {
       hilog.error(0x5052, TAG, 'capture write failed: %{public}s', describe(error));
-      void this.stop(capture, 'write');
+      this.endRun(capture, 'write');
       return;
     }
     const now = Date.now();
@@ -175,7 +303,7 @@ export class KeyboardCaptureHost {
       hilog.info(0x5052, TAG, 'capture: %{public}d s', Math.round(capture.bytes / 32_000));
   }
 
-  private checkControl(context: common.UIAbilityContext, capture: ActiveCapture): void {
+  private checkControl(capture: ActiveCapture): void {
     if (capture.ended) return;
     const control = parseImeControl(
       readText(`${capture.directory}/${imeControlFileName(capture.runId)}`),
@@ -187,22 +315,15 @@ export class KeyboardCaptureHost {
       Date.now(),
       SPEECH_TIMING.maxRunMs + LIMIT_SLACK_MS,
     );
-    if (reason) void this.stop(capture, reason, context);
+    if (reason) this.endRun(capture, reason);
   }
 
-  private async stop(
-    capture: ActiveCapture,
-    reason: string,
-    context: common.UIAbilityContext | null = this.context,
-  ): Promise<void> {
+  /** End one run; standby (task and microphone) stays for the next one. */
+  private endRun(capture: ActiveCapture, reason: string): void {
     if (capture.ended) return;
     capture.ended = true;
-    const capturer = capture.capturer;
-    capture.capturer = null;
-    if (capturer) {
-      await capturer.stop().catch(() => undefined);
-      await capturer.release().catch(() => undefined);
-    }
+    if (capture.poll >= 0) clearInterval(capture.poll);
+    capture.poll = -1;
     if (capture.fd >= 0) {
       try {
         fs.closeSync(capture.fd);
@@ -219,6 +340,8 @@ export class KeyboardCaptureHost {
     } else {
       this.writeStatus(capture, 'ended', reason);
     }
+    if (this.active === capture) this.active = null;
+    if (this.standby) this.standby.idleSince = Date.now();
     hilog.info(
       0x5052,
       TAG,
@@ -226,33 +349,6 @@ export class KeyboardCaptureHost {
       reason,
       Math.round(capture.bytes / 32_000),
     );
-    if (context) await this.release(context, capture);
-  }
-
-  private fail(capture: ActiveCapture, reason: string): void {
-    capture.ended = true;
-    if (capture.fd >= 0) {
-      try {
-        fs.closeSync(capture.fd);
-      } catch {
-        /* already closed */
-      }
-      capture.fd = -1;
-    }
-    removeQuietly(`${capture.directory}/${pcmFileName(capture.runId)}`);
-    this.writeStatus(capture, 'failed', reason);
-    if (this.active === capture) this.active = null;
-  }
-
-  private async release(context: common.UIAbilityContext, capture: ActiveCapture): Promise<void> {
-    if (capture.poll >= 0) clearInterval(capture.poll);
-    capture.poll = -1;
-    if (this.active === capture) this.active = null;
-    // Only when no newer capture took over the task.
-    if (this.active === null)
-      await backgroundTaskManager.stopBackgroundRunning(context).catch((error: Error) => {
-        hilog.warn(0x5052, TAG, 'stopBackgroundRunning failed: %{public}s', describe(error));
-      });
   }
 
   private writeStatus(
@@ -275,6 +371,11 @@ export class KeyboardCaptureHost {
 }
 
 export const keyboardCaptureHost = new KeyboardCaptureHost();
+
+function writeFailed(directory: string, runId: string, reason: string): void {
+  const status: HostCaptureStatus = { runId, state: 'failed', firstSampleAt: 0, bytes: 0, reason };
+  writeAtomic(`${directory}/${hostStatusFileName(runId)}`, JSON.stringify(status));
+}
 
 function readText(path: string): string | null {
   try {
