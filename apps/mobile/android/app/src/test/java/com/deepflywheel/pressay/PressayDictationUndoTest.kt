@@ -189,6 +189,60 @@ class PressayDictationUndoTest {
   }
 
   @Test
+  fun 宿主换行翻倍时按倍数重写一次_之后读回与结果一致() {
+    val undo = PressayDictationUndo().apply { recorded("一\n\n二\n\n三", "原\n\n文") }
+    assertEquals(
+      PressaySettled(2, PressayUndoStep(11, "一\n二\n三")),
+      undo.settle("前文\n\n一\n\n\n\n二\n\n\n\n三", null)
+    )
+    assertEquals(PressaySettled(2, null), undo.settle("前文\n\n一\n\n二\n\n三", null))
+    // 撤销按重写后的文字比对，并把原文的换行按同一倍数还原。
+    assertEquals(PressayUndoStep(7, "原\n文"), undo.undo("前文\n\n一\n\n二\n\n三", null))
+  }
+
+  @Test
+  fun 已按倍数写入的结果无需重写() {
+    val undo = PressayDictationUndo().apply { recorded("一\n二", "原文", "一\n\n二") }
+    assertEquals(PressaySettled(2, null), undo.settle("一\n\n二", null))
+  }
+
+  @Test
+  fun 按倍数写入但宿主不翻倍时改回原结果() {
+    val undo = PressayDictationUndo().apply { recorded("一\n二", "原文", "一\n\n二") }
+    assertEquals(PressaySettled(1, PressayUndoStep(3, "一\n\n二")), undo.settle("一\n二", null))
+    assertEquals(PressaySettled(1, null), undo.settle("一\n\n二", null))
+  }
+
+  @Test
+  fun 宿主原样保存换行时不重写() {
+    val undo = PressayDictationUndo().apply { recorded("一\n\n二", "原文") }
+    assertEquals(PressaySettled(1, null), undo.settle("前文一\n\n二", null))
+  }
+
+  @Test
+  fun 写入不在光标前_有选区或已撤销时不核对() {
+    val undo = PressayDictationUndo().apply { recorded("一\n\n二", "原文") }
+    assertNull(undo.settle("别的文字", null))
+    assertNull(undo.settle("一\n\n\n\n二", "选区"))
+    assertNull(undo.settle(null, null))
+    assertEquals("undo", undo.edit)
+    undo.undo("一\n\n二", null)
+    assertNull(undo.settle("原文", null))
+  }
+
+  @Test
+  fun 记录与清空都会换代() {
+    val undo = PressayDictationUndo()
+    val start = undo.generation
+    undo.recorded("一")
+    assertEquals(start + 1, undo.generation)
+    undo.clear()
+    assertEquals(start + 2, undo.generation)
+    undo.clear()
+    assertEquals(start + 2, undo.generation)
+  }
+
+  @Test
   fun 新的口述替换旧的_清空后无可撤销() {
     val undo = recorded("第一段")
     undo.recorded("第二段")

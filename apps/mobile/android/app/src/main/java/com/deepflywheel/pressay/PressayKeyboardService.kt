@@ -157,6 +157,12 @@ class PressayKeyboardService :
   /** Undo / redo of the latest dictation; cleared on any key, a new run, and a new host session. */
   private val dictationUndo = PressayDictationUndo()
 
+  /**
+   * Line feeds each host field ([hostFieldKey]) reads back for one written, as measured after command writes
+   * ([settleCommandWrite]); kept for the life of the keyboard process.
+   */
+  private val hostBreakScales = mutableMapOf<String, Int>()
+
   /** Local history key: The "voice run" refers to the "voice client" used for temporary storage of history, with the identity "run". */
   private var runId: String? = null
 
@@ -1253,16 +1259,21 @@ class PressayKeyboardService :
         "visible=$keyboardVisible detached=$voiceDetachedFromUi connection=${connection != null} writable=$writable"
     }
     val around = range?.getOrNull()
+    // A replacement keeps the line breaks of its material, which the host reported its own way: write them the way
+    // this field is known to take them, and check once the host has the text (settleCommandWrite).
+    val replacing = delivery == PressayCommandDelivery.REPLACE
+    val written = if (replacing) PressayDictationUndo.unscaled(result, hostBreakScales[hostFieldKey()] ?: 1) else result
     val committed = writable && if (around == null) {
-      connection?.commitText(result, 1) == true
+      connection?.commitText(written, 1) == true
     } else {
-      replaceRewriteRange(connection!!, around, result)
+      replaceRewriteRange(connection!!, around, written)
     }
     if (committed) {
       // The command's write is the latest voice write: undo puts its material (the selection or the range) back.
       // Either way the result now ends right before the cursor.
       val material = around?.text ?: current.getOrNull().orEmpty()
-      dictationUndo.recorded(result, if (delivery == PressayCommandDelivery.REPLACE) material else "")
+      dictationUndo.recorded(written, if (replacing) material else "", result)
+      if (replacing && result.contains('\n')) scheduleCommandSettle(hostFieldKey(), SETTLE_ATTEMPTS)
       reportRunTerminal("run_editable_inserted")
       appendHistory(id, "inserted", result, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND, frozen, instruction)
       PressayKeyboardRunBroker.inserted(packageName, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND)
@@ -1272,6 +1283,43 @@ class PressayKeyboardService :
     val target = runTerminalTarget()
     landInHistory(id, result, PressayRunMode.COMMAND, frozen, instruction) { copied, saved -> reportLanding(copied, saved, target) }
     finishEdit(null)
+  }
+
+  /** The host field a line-break multiple was measured in: package, view and input type. */
+  private fun hostFieldKey(): String =
+    currentInputEditorInfo.let { "${it?.packageName}/${it?.fieldId}/${it?.inputType}" }
+
+  private fun scheduleCommandSettle(field: String, attempts: Int) {
+    val write = dictationUndo.generation
+    activationHandler.postDelayed({ settleCommandWrite(field, write, attempts) }, SETTLE_DELAY_MS)
+  }
+
+  /**
+   * A moment after a command replaced its material, read the result back. A host that returns several line feeds
+   * for each one written (the ColorOS Notes web editor returns two) would otherwise grow the breaks on every
+   * rewrite: write the result again with fewer, and remember the multiple for this field so that the next write
+   * is right the first time. Nothing happens once the write is no longer the latest one, the field changed, or the
+   * text is not right before the cursor; a host that has not taken the write yet is read once more.
+   */
+  private fun settleCommandWrite(field: String, write: Int, attempts: Int) {
+    if (dictationUndo.generation != write || runActive() || editApplying || secureInput || field != hostFieldKey()) return
+    val connection = currentInputConnection ?: return
+    val settled = dictationUndo.settle(
+      connection.getTextBeforeCursor(dictationUndo.undoWindow(), 0),
+      connection.getSelectedText(0)
+    )
+    // Lengths only: the text itself never reaches the log.
+    PressayDevLog.w(COMMAND_TAG) {
+      "settle: landed=${settled != null} scale=${settled?.scale ?: -1} delete=${settled?.step?.delete ?: -1} " +
+        "write=${settled?.step?.write?.length ?: -1}"
+    }
+    if (settled == null) {
+      if (attempts > 1) scheduleCommandSettle(field, attempts - 1)
+      return
+    }
+    hostBreakScales[field] = settled.scale
+    val step = settled.step ?: return
+    if (!applyUndoStep(connection, step) && dictationUndo.clear()) publishModel()
   }
 
   /**
@@ -2363,6 +2411,10 @@ class PressayKeyboardService :
 
     /** Frozen, rewritten, and written-back decisions of the command mode; only length and boolean values are recorded, not the actual text. */
     private const val COMMAND_TAG = "PressayCommand"
+
+    /** How long a host gets to take a command write before it is read back, and how many times it is read. */
+    private const val SETTLE_DELAY_MS = 300L
+    private const val SETTLE_ATTEMPTS = 2
     private const val TOUCH_CLOCK_TOLERANCE_MS = 5_000L
   }
 }

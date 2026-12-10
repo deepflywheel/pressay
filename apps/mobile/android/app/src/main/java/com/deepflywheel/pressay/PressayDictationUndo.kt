@@ -7,6 +7,12 @@ package com.deepflywheel.pressay
 internal data class PressayUndoStep(val delete: Int, val write: String)
 
 /**
+ * What [PressayDictationUndo.settle] found: the host reads back [scale] line feeds for each one written, and [step]
+ * (null when there is nothing to fix) rewrites the latest write so that it reads back as intended.
+ */
+internal data class PressaySettled(val scale: Int, val step: PressayUndoStep?)
+
+/**
  * Undo / redo of the latest voice keyboard write (as in Typeless): one level only, for whatever the latest dictation,
  * translation or command run wrote into the host. A dictation or translation inserts text ([recorded] with an empty
  * `removed`); a command replaces its material (a selection or a rewrite range) with the result, so undo puts the
@@ -22,11 +28,17 @@ internal data class PressayUndoStep(val delete: Int, val write: String)
  * actually holds, not the length of what was written.
  *
  * Mirrors the PressayDictationUndo struct in ios/Shared/PressayMobileSemantics.swift and
- * harmony/entry/src/main/ets/ime/DictationUndo.ts.
+ * harmony/entry/src/main/ets/ime/DictationUndo.ts, except for [settle], which only Android has.
  */
 internal class PressayDictationUndo {
   /** What the run wrote; it ends right before the cursor while undo is offered. */
   private var inserted: String? = null
+
+  /**
+   * What the host should read back for the run's text. It differs from [inserted] in line feeds only, when the
+   * write was adapted to a host that reads back several line feeds for each one written ([settle]).
+   */
+  private var intended = ""
 
   /** What the run's write replaced (empty for an insert); it ends right before the cursor once undone. */
   private var removed = ""
@@ -37,6 +49,10 @@ internal class PressayDictationUndo {
 
   /** Whether [anchor] is everything before the run's text, back to the start of the field. */
   private var anchorAtStart = false
+
+  /** Changes whenever a write is recorded or dropped, so a delayed [settle] can tell its write is still the latest. */
+  var generation = 0
+    private set
 
   /** The model field `voiceEdit`: `undo`, `redo`, or null (nothing to undo). */
   val edit: String?
@@ -50,12 +66,14 @@ internal class PressayDictationUndo {
    * A run wrote [inserted] into the host, replacing [removed] (empty for a dictation or translation insert); the
    * cursor now sits right after [inserted]. It replaces whatever came before.
    */
-  fun recorded(inserted: String, removed: String = "") {
+  fun recorded(inserted: String, removed: String = "", intended: String = inserted) {
     if (inserted.isEmpty()) {
       clear()
       return
     }
+    generation++
     this.inserted = inserted
+    this.intended = intended
     this.removed = removed
     undone = false
     anchor = ""
@@ -65,7 +83,9 @@ internal class PressayDictationUndo {
   /** Returns whether there was anything to drop, so the caller republishes the model only on a change. */
   fun clear(): Boolean {
     val had = inserted != null
+    if (had) generation++
     inserted = null
+    intended = ""
     removed = ""
     undone = false
     anchor = ""
@@ -97,6 +117,30 @@ internal class PressayDictationUndo {
     anchorAtStart = context.length < ANCHOR_CHARS
     // The material was read from the same host, so it carries the host's line breaks: write it back in the keyboard's.
     return PressayUndoStep(held, unscaled(removed, breakScale(current.substring(current.length - held), written)))
+  }
+
+  /**
+   * Check the line breaks of a write once the host has taken it: [before] is the text before the cursor (read with
+   * [undoWindow]). A command result is written in the line breaks of its material, which was read from the host, so
+   * the host should read the result back with those same breaks. A web editor (ColorOS Notes) reads back two line
+   * feeds for each one written, which would double the breaks on every rewrite.
+   *
+   * Returns null when the write is not right before the cursor (yet, or any more). Otherwise the host's line feeds
+   * per one written, and the step that rewrites the text so that it reads back as intended, when it does not:
+   * written again with fewer line feeds on a host that multiplies them, or as intended when the write was adapted
+   * for a multiple this host does not apply. The state then holds the rewritten text.
+   */
+  fun settle(before: CharSequence?, selected: CharSequence?): PressaySettled? {
+    val written = inserted ?: return null
+    val current = before?.toString() ?: return null
+    if (undone || !selected.isNullOrEmpty()) return null
+    val held = landed(current, written) ?: return null
+    val holds = current.substring(current.length - held)
+    val scale = breakScale(holds, written)
+    val rewritten = if (scale > 1) unscaled(intended, scale) else intended
+    if (breakRuns(holds) == breakRuns(intended) || rewritten == written) return PressaySettled(scale, null)
+    inserted = rewritten
+    return PressaySettled(scale, PressayUndoStep(held, rewritten))
   }
 
   /**
