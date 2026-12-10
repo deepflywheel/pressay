@@ -532,6 +532,21 @@ final class PressayNativeSemanticsTests: XCTestCase {
     XCTAssertEqual(PressayCommandModePolicy.restoredMode(request: nil, commit: nil), .dictation)
   }
 
+  /** Reading a rewrite range walks the cursor backward: a step that lands right before a line break still counts. */
+  func testRewriteWalkBackwardStepArrival() {
+    // Not moved yet: the before-window is unchanged.
+    XCTAssertFalse(PressayRewriteRangePolicy.arrivedBehind(passed: "第二行", window: "第二行", before: "第二行", after: ""))
+    // Moved over text: the text after the cursor starts with what was passed (the window may end at a line break).
+    XCTAssertTrue(PressayRewriteRangePolicy.arrivedBehind(passed: "第二行", window: "第二行", before: "\n", after: "第二行"))
+    XCTAssertTrue(PressayRewriteRangePolicy.arrivedBehind(passed: "一\n二", window: "一\n二", before: "", after: "一"))
+    XCTAssertFalse(PressayRewriteRangePolicy.arrivedBehind(passed: "第二行", window: "第二行", before: "\n", after: "别的"))
+    // Moved over a leading line break: the proxy shares nothing after the cursor there.
+    XCTAssertTrue(PressayRewriteRangePolicy.arrivedBehind(passed: "\n", window: "\n", before: "第一行", after: ""))
+    XCTAssertTrue(PressayRewriteRangePolicy.arrivedBehind(passed: "\r\n第二行", window: "\r\n第二行", before: "第一行", after: ""))
+    // Nothing after the cursor without a leading line break is not an arrival.
+    XCTAssertFalse(PressayRewriteRangePolicy.arrivedBehind(passed: "第二行", window: "第二行", before: "第一行", after: ""))
+  }
+
   /** Rewrite range (held "Help me write"): same rules as Android `PressayRewriteRangePolicy` and HarmonyOS `RewriteRange.ts`. */
   func test_改写范围按光标所在行或全部正文切出_换行留在原处() {
     let before = "第一行\n第二行前"

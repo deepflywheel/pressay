@@ -1332,7 +1332,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         return self.rewriteWindow().after != window && count > 0 && now.hasSuffix(String(window.suffix(count)))
       }) { confirmed in
         guard confirmed else {
-          self.traceKeyPath("rewrite walk: forward step not confirmed")
+          self.traceKeyPath("rewrite walk: forward step \(step) not confirmed window=\(Self.walkTrace(window)) "
+            + "now=\(Self.walkTrace(self.rewriteWindow().before))|\(Self.walkTrace(self.rewriteWindow().after))")
           finish(nil)
           return
         }
@@ -1368,13 +1369,11 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       }
       let step = window.utf16.count
       moved -= step
-      moveCursor(by: -step, until: {
-        let now = self.rewriteWindow().after
-        let count = min(16, window.count, now.count)
-        return self.rewriteWindow().before != window && count > 0 && now.hasPrefix(String(window.prefix(count)))
-      }) { confirmed in
+      self.traceKeyPath("rewrite walk: backward step \(-step) window=\(Self.walkTrace(window))")
+      moveCursor(by: -step, until: { self.arrivedBehind(window, window: window) }) { confirmed in
         guard confirmed else {
-          self.traceKeyPath("rewrite walk: backward step not confirmed")
+          self.traceKeyPath("rewrite walk: backward step \(-step) not confirmed window=\(Self.walkTrace(window)) "
+            + "now=\(Self.walkTrace(self.rewriteWindow().before))|\(Self.walkTrace(self.rewriteWindow().after))")
           finish(nil)
           return
         }
@@ -1501,14 +1500,13 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           return count > 0 && now.hasSuffix(String(passed.suffix(count)))
             && self.rewriteWindow().after != window
         }
-        let now = self.rewriteWindow().after
-        let count = min(16, passed.count, now.count)
-        return count > 0 && now.hasPrefix(String(passed.prefix(count)))
-          && self.rewriteWindow().before != window
+        return self.arrivedBehind(passed, window: window)
       }
       moveCursor(by: forward ? size : -size, until: last ? arrived : shifted) { moved in
         guard moved else {
-          self.traceKeyPath("rewrite walk: step \(forward ? size : -size) not confirmed, remaining=\(remaining)")
+          self.traceKeyPath("rewrite walk: step \(forward ? size : -size) not confirmed, remaining=\(remaining) "
+            + "passed=\(Self.walkTrace(passed)) "
+            + "now=\(Self.walkTrace(self.rewriteWindow().before))|\(Self.walkTrace(self.rewriteWindow().after))")
           then(false)
           return
         }
@@ -1520,6 +1518,22 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       return
     }
     step()
+  }
+
+  /** Whether the proxy shows a backward move over `passed`, the end of the before-window `window`. */
+  private func arrivedBehind(_ passed: String, window: String) -> Bool {
+    PressayRewriteRangePolicy.arrivedBehind(
+      passed: passed, window: window, before: rewriteWindow().before, after: rewriteWindow().after)
+  }
+
+  /** A host window for the walk trace: its length in UTF-16 units and the text at both ends, line breaks visible. */
+  private static func walkTrace(_ text: String) -> String {
+    func visible(_ part: Substring) -> String {
+      part.replacingOccurrences(of: "\r", with: "\\r").replacingOccurrences(of: "\n", with: "\\n")
+        .replacingOccurrences(of: "\u{2029}", with: "\\p")
+    }
+    guard text.count > 24 else { return "\(text.utf16.count)[\(visible(text[...]))]" }
+    return "\(text.utf16.count)[\(visible(text.prefix(12)))…\(visible(text.suffix(12)))]"
   }
 
   private static let rewriteMoveDropSeconds: TimeInterval = 0.2
