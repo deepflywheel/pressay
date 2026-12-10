@@ -1883,10 +1883,14 @@ class PressayKeyboardService :
   override fun undoDictation() {
     if (runActive() || editApplying) return
     val connection = currentInputConnection
-    val step = connection?.let {
-      dictationUndo.undo(it.getTextBeforeCursor(dictationUndo.undoWindow(), 0), it.getSelectedText(0))
+    val before = connection?.getTextBeforeCursor(dictationUndo.undoWindow(), 0)
+    val selected = connection?.getSelectedText(0)
+    val step = connection?.let { dictationUndo.undo(before, selected) }
+    // Lengths only: the text itself never reaches the log.
+    PressayDevLog.w(COMMAND_TAG) {
+      "undo: matched=${step != null} before=${before?.length ?: -1} selected=${selected?.length ?: -1} " +
+        "delete=${step?.delete ?: -1} write=${step?.write?.length ?: -1}"
     }
-    PressayDevLog.w(COMMAND_TAG) { "undo: matched=${step != null}" }
     if (step != null && connection != null && applyUndoStep(connection, step)) {
       endDictionaryObservation()
     } else {
@@ -1902,6 +1906,7 @@ class PressayKeyboardService :
     val step = connection?.let {
       dictationUndo.redo(it.getTextBeforeCursor(dictationUndo.redoWindow(), 0), it.getSelectedText(0))
     }
+    PressayDevLog.w(COMMAND_TAG) { "redo: matched=${step != null} delete=${step?.delete ?: -1}" }
     if (step == null || connection == null || !applyUndoStep(connection, step)) dictationUndo.clear()
     publishModel()
   }

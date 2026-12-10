@@ -399,9 +399,13 @@ struct PressayUndoStep: Equatable {
  * material back.
  *
  * Stricter than Typeless: it never searches the host or moves the cursor. Undo acts only while the text right before
- * the cursor is still exactly what the run wrote and nothing is selected; redo acts only while the text before the
- * cursor is what undo left. Any mismatch means the host changed, so the state is dropped and the host is left alone.
+ * the cursor is still what the run wrote and nothing is selected; redo acts only while the text before the cursor is
+ * what undo left. Any mismatch means the host changed, so the state is dropped and the host is left alone.
  * The controller clears it on any key, a new run, and a new host session.
+ *
+ * The comparison ignores whitespace (`landed`): rich editors store line breaks their own way, so the text read back
+ * differs from the text written in its whitespace only. The step deletes what the host actually holds, not the
+ * length of what was written.
  *
  * Mirrors android/.../PressayDictationUndo.kt and harmony/entry/src/main/ets/ime/DictationUndo.ts. `deleteBackward`
  * on iOS removes one character (grapheme) at a time, so the steps count characters, not UTF-16 units.
@@ -415,7 +419,10 @@ struct PressayDictationUndo {
   /// What the run's write replaced (empty for an insert); it ends right before the cursor once undone.
   private var removed = ""
   private var undone = false
+  /// The text before the run's text when undo ran (at most `anchorCharacters` characters).
   private var anchor = ""
+  /// Whether `anchor` is everything before the run's text, back to the start of what the host returned.
+  private var anchorAtStart = false
 
   /// The model field `voiceEdit`: "undo", "redo", or nil (nothing to undo).
   var edit: String? {
@@ -433,6 +440,7 @@ struct PressayDictationUndo {
     self.removed = removed
     undone = false
     anchor = ""
+    anchorAtStart = false
   }
 
   /// Returns whether there was anything to drop, so the caller republishes the model only on a change.
@@ -443,33 +451,137 @@ struct PressayDictationUndo {
     removed = ""
     undone = false
     anchor = ""
+    anchorAtStart = false
     return had
   }
 
   /// The step that takes the host back, or nil when the host no longer matches (state dropped).
   mutating func undo(before: String?, selected: String?) -> PressayUndoStep? {
     guard let written = inserted else { return nil }
-    guard !undone, selected?.isEmpty ?? true, let before, before.hasSuffix(written) else {
+    guard !undone, selected?.isEmpty ?? true, let before, let held = Self.landed(host: before, written: written) else {
       clear()
       return nil
     }
     undone = true
-    anchor = String(before.dropLast(written.count).suffix(Self.anchorCharacters))
-    return PressayUndoStep(delete: written.count, write: removed)
+    let context = before.dropLast(held)
+    anchor = String(context.suffix(Self.anchorCharacters))
+    anchorAtStart = context.count < Self.anchorCharacters
+    // The material was read from the same host, so it carries the host's line breaks: write it back in ours.
+    let scale = Self.breakScale(held: String(before.suffix(held)), written: written)
+    return PressayUndoStep(delete: held, write: Self.unscaled(removed, scale: scale))
   }
 
   /// The step that writes the run's text again, or nil when the host changed since undo (state dropped).
   mutating func redo(before: String?, selected: String?) -> PressayUndoStep? {
     guard let written = inserted else { return nil }
     let current = before ?? ""
-    guard undone, selected?.isEmpty ?? true, current.hasSuffix(removed),
-          String(current.dropLast(removed.count).suffix(Self.anchorCharacters)) == anchor else {
+    guard undone, selected?.isEmpty ?? true, let held = Self.landed(host: current, written: removed),
+          anchored(String(current.dropLast(held))) else {
       clear()
       return nil
     }
     undone = false
     anchor = ""
-    return PressayUndoStep(delete: removed.count, write: written)
+    anchorAtStart = false
+    return PressayUndoStep(delete: held, write: written)
+  }
+
+  /// Whether `context`, the text before what undo put back, is still what undo saw there (whitespace aside).
+  private func anchored(_ context: String) -> Bool {
+    let seen = String(context.filter { !Self.isBlank($0) })
+    let kept = String(anchor.filter { !Self.isBlank($0) })
+    return anchorAtStart ? seen == kept : seen.hasSuffix(kept)
+  }
+
+  /// Whitespace as hosts store it: the Unicode kind plus the zero-width marks rich editors pad lines with.
+  private static func isBlank(_ character: Character) -> Bool {
+    character.isWhitespace || character.unicodeScalars.allSatisfy { $0.value == 0x200B || $0.value == 0xFEFF }
+  }
+
+  /**
+   * How many characters at the end of `host` hold `written`, comparing everything but whitespace; nil when `host`
+   * does not end with it. Whitespace inside may differ freely. At the edges the host may hold less or more
+   * whitespace only where `written` has some: a text that ends in a letter must end the host too.
+   */
+  static func landed(host: String, written: String) -> Int? {
+    let hostCharacters = Array(host)
+    let writtenCharacters = Array(written)
+    guard let first = writtenCharacters.firstIndex(where: { !isBlank($0) }) else {
+      return host.hasSuffix(written) ? writtenCharacters.count : nil
+    }
+    var h = hostCharacters.count
+    var w = writtenCharacters.count
+    let trailing = isBlank(writtenCharacters[w - 1])
+    var matched = false
+    while true {
+      while w > 0, isBlank(writtenCharacters[w - 1]) { w -= 1 }
+      if w == 0 { break }
+      if matched || trailing {
+        while h > 0, isBlank(hostCharacters[h - 1]) { h -= 1 }
+      }
+      if h == 0 || hostCharacters[h - 1] != writtenCharacters[w - 1] { return nil }
+      h -= 1
+      w -= 1
+      matched = true
+    }
+    // Leading whitespace of the write: take back at most as much as was written.
+    var leading = first
+    while leading > 0, h > 0, isBlank(hostCharacters[h - 1]) {
+      h -= 1
+      leading -= 1
+    }
+    return hostCharacters.count - h
+  }
+
+  /// Lengths of the runs of line feeds in `text`, in order.
+  private static func breakRuns(_ text: String) -> [Int] {
+    var runs: [Int] = []
+    var current = 0
+    for character in text {
+      if character == "\n" {
+        current += 1
+      } else if current > 0 {
+        runs.append(current)
+        current = 0
+      }
+    }
+    if current > 0 { runs.append(current) }
+    return runs
+  }
+
+  /**
+   * How many line feeds the host reads back for each one written: `held` is what the host holds of `written`. 1 when
+   * the write has no line feed or the host's runs are not the same whole multiple of the written ones.
+   */
+  static func breakScale(held: String, written: String) -> Int {
+    let wrote = breakRuns(written)
+    let holds = breakRuns(held)
+    guard !wrote.isEmpty, wrote.count == holds.count, holds[0] % wrote[0] == 0 else { return 1 }
+    let scale = holds[0] / wrote[0]
+    guard scale > 1, wrote.indices.allSatisfy({ holds[$0] == wrote[$0] * scale }) else { return 1 }
+    return scale
+  }
+
+  /// `text` as read from a host that reports `scale` line feeds per one written, turned back into what to write.
+  static func unscaled(_ text: String, scale: Int) -> String {
+    guard scale > 1 else { return text }
+    var result = ""
+    var run = 0
+    func flush() {
+      guard run > 0 else { return }
+      result += String(repeating: "\n", count: run % scale == 0 ? run / scale : run)
+      run = 0
+    }
+    for character in text {
+      if character == "\n" {
+        run += 1
+      } else {
+        flush()
+        result.append(character)
+      }
+    }
+    flush()
+    return result
   }
 }
 

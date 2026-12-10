@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { ANCHOR_CHARS, DictationUndo } from '../../harmony/entry/src/main/ets/ime/DictationUndo';
+import {
+  ANCHOR_CHARS,
+  DictationUndo,
+  breakScale,
+  landed,
+  unscaled,
+} from '../../harmony/entry/src/main/ets/ime/DictationUndo';
 
 function recorded(text = '你好世界', removed = ''): DictationUndo {
   const undo = new DictationUndo();
@@ -28,12 +34,10 @@ describe('最近一次语音写入的撤销与重做（鸿蒙，与 Android Pres
 
   it('指令改写后撤销放回原文，重做再写回结果', () => {
     const undo = recorded('Meet at nine.', '九点集合。');
-    expect(undo.undoWindow()).toBe('Meet at nine.'.length + ANCHOR_CHARS);
     expect(undo.undo('前文\nMeet at nine.', false)).toEqual({
       delete: 'Meet at nine.'.length,
       write: '九点集合。',
     });
-    expect(undo.redoWindow()).toBe('九点集合。'.length + ANCHOR_CHARS);
     expect(undo.redo('前文\n九点集合。', false)).toEqual({
       delete: '九点集合。'.length,
       write: 'Meet at nine.',
@@ -75,19 +79,77 @@ describe('最近一次语音写入的撤销与重做（鸿蒙，与 Android Pres
     expect(moved.redo('别处', false)).toBeNull();
   });
 
-  it('长文只比对光标前固定窗口', () => {
-    const prefix = '字'.repeat(200);
+  it('长文只比对光标前有限窗口', () => {
+    const prefix = '字'.repeat(5000);
     const undo = recorded();
-    expect(undo.undoWindow()).toBe(ANCHOR_CHARS + 4);
+    // Room for the whitespace a host adds, on top of the text and the anchor.
+    expect(undo.undoWindow()).toBe(4 * 4 + 1024 + ANCHOR_CHARS);
     expect(undo.undo((prefix + '你好世界').slice(-undo.undoWindow()), false)).toEqual({
       delete: 4,
       write: '',
     });
-    expect(undo.redoWindow()).toBe(ANCHOR_CHARS);
+    expect(undo.redoWindow()).toBe(1024 + ANCHOR_CHARS);
     expect(undo.redo(prefix.slice(-undo.redoWindow()), false)).toEqual({
       delete: 0,
       write: '你好世界',
     });
+  });
+
+  it('宿主改写了换行仍可撤销，按宿主实际长度删除', () => {
+    const undo = recorded('第一段。\n\n第二段。', '原文');
+    expect(undo.undo('前文。\n第一段。\n\n\n\n第二段。', false)).toEqual({
+      delete: '第一段。\n\n\n\n第二段。'.length,
+      write: '原文',
+    });
+    expect(undo.edit).toBe('redo');
+  });
+
+  it('宿主把换行换成别的空白或零宽字符仍可撤销', () => {
+    const host = `第一段。\r\n${String.fromCharCode(0x200b)}第二段。`;
+    expect(recorded('第一段。\n第二段。').undo(host, false)).toEqual({
+      delete: host.length,
+      write: '',
+    });
+  });
+
+  it('宿主读回的换行成倍时，放回的原文按倍数还原换行，重做照常', () => {
+    const material = '一。\n\n\n\n二。\n\n\n\n三。';
+    const undo = recorded('One.\n\nTwo.\n\nThree.', material);
+    const host = 'One.\n\n\n\nTwo.\n\n\n\nThree.';
+    expect(undo.undo(host, false)).toEqual({ delete: host.length, write: '一。\n\n二。\n\n三。' });
+    expect(undo.redo(material, false)).toEqual({
+      delete: material.length,
+      write: 'One.\n\nTwo.\n\nThree.',
+    });
+  });
+
+  it('换行倍数不一致或写入没有换行时原样放回原文', () => {
+    expect(breakScale('a\n\nb\n\n\nc', 'a\nb\nc')).toBe(1);
+    expect(breakScale('abc', 'abc')).toBe(1);
+    expect(breakScale('a\n\nb\n\n\n\nc', 'a\nb\n\nc')).toBe(2);
+    expect(unscaled('a\n\nb\n\n\nc', 2)).toBe('a\nb\n\n\nc');
+    expect(recorded('Meet at nine.', '九点\n\n集合。').undo('Meet at nine.', false)).toEqual({
+      delete: 'Meet at nine.'.length,
+      write: '九点\n\n集合。',
+    });
+  });
+
+  it('文字不同、或写入以文字结尾而光标前多出空白时不撤销', () => {
+    expect(recorded('第一段。\n\n第二段。').undo('第一段。\n\n第三段。', false)).toBeNull();
+    expect(recorded().undo('你好世界\n', false)).toBeNull();
+  });
+
+  it('写入带首尾空白时连同宿主留下的空白一起删，但不多删前文的空白', () => {
+    expect(recorded(' hello ').undo('word  hello ', false)).toEqual({
+      delete: ' hello '.length,
+      write: '',
+    });
+    expect(recorded(' hello').undo('wordhello', false)).toEqual({
+      delete: 'hello'.length,
+      write: '',
+    });
+    expect(landed('前文\n', '\n')).toBe(1);
+    expect(landed('前文 ', '\n')).toBeNull();
   });
 
   it('新口述替换旧口述，空结果不产生撤销', () => {

@@ -33,10 +33,8 @@ class PressayDictationUndoTest {
   fun 指令改写后撤销放回原文_重做再写回结果() {
     val undo = recorded("Meet at nine.", "九点集合。")
     assertEquals("undo", undo.edit)
-    assertEquals(undo.undoWindow(), "Meet at nine.".length + PressayDictationUndo.ANCHOR_CHARS)
     assertEquals(PressayUndoStep("Meet at nine.".length, "九点集合。"), undo.undo("前文\nMeet at nine.", null))
     assertEquals("redo", undo.edit)
-    assertEquals(undo.redoWindow(), "九点集合。".length + PressayDictationUndo.ANCHOR_CHARS)
     assertEquals(PressayUndoStep("九点集合。".length, "Meet at nine."), undo.redo("前文\n九点集合。", null))
     assertEquals("undo", undo.edit)
   }
@@ -101,14 +99,93 @@ class PressayDictationUndoTest {
   }
 
   @Test
-  fun 长文只比对光标前固定窗口() {
-    val prefix = "字".repeat(200)
+  fun 长文只比对光标前有限窗口() {
+    val prefix = "字".repeat(5000)
     val undo = recorded()
-    assertEquals(PressayDictationUndo.ANCHOR_CHARS + 4, undo.undoWindow())
+    // Room for the whitespace a host adds, on top of the text and the anchor.
+    assertEquals(4 * 4 + 1024 + PressayDictationUndo.ANCHOR_CHARS, undo.undoWindow())
     // The host returns only the window asked for.
     assertEquals(PressayUndoStep(4, ""), undo.undo((prefix + "你好世界").takeLast(undo.undoWindow()), null))
-    assertEquals(PressayDictationUndo.ANCHOR_CHARS, undo.redoWindow())
+    assertEquals(1024 + PressayDictationUndo.ANCHOR_CHARS, undo.redoWindow())
     assertEquals(PressayUndoStep(0, "你好世界"), undo.redo(prefix.takeLast(undo.redoWindow()), null))
+  }
+
+  @Test
+  fun 宿主改写了换行仍可撤销_按宿主实际长度删除() {
+    // A web editor (ColorOS Notes) stores each paragraph break its own way.
+    val undo = recorded("第一段。\n\n第二段。", "原文")
+    val host = "前文。\n第一段。\n\n\n\n第二段。"
+    assertEquals(PressayUndoStep("第一段。\n\n\n\n第二段。".length, "原文"), undo.undo(host, null))
+    assertEquals("redo", undo.edit)
+  }
+
+  @Test
+  fun 宿主把换行换成别的空白或零宽字符仍可撤销() {
+    val undo = recorded("第一段。\n第二段。")
+    assertEquals(PressayUndoStep("第一段。\r\n\u200B第二段。".length, ""), undo.undo("第一段。\r\n\u200B第二段。", null))
+  }
+
+  @Test
+  fun 撤销放回的原文被宿主改写了换行仍可重做() {
+    val undo = recorded("One.\n\nTwo.", "一。\n\n二。")
+    undo.undo("前文\nOne.\n\nTwo.", null)
+    assertEquals(PressayUndoStep("一。\n\n\n二。".length, "One.\n\nTwo."), undo.redo("前文\n一。\n\n\n二。", null))
+    assertEquals("undo", undo.edit)
+  }
+
+  @Test
+  fun 宿主读回的换行成倍时_放回的原文按倍数还原换行() {
+    // ColorOS Notes reports two line feeds per one written; the material was read from it, so it is doubled too.
+    val undo = recorded("One.\n\nTwo.\n\nThree.", "一。\n\n\n\n二。\n\n\n\n三。")
+    val host = "One.\n\n\n\nTwo.\n\n\n\nThree."
+    assertEquals(PressayUndoStep(host.length, "一。\n\n二。\n\n三。"), undo.undo(host, null))
+    // Redo compares whitespace aside, so the host doubling what undo wrote does not matter.
+    assertEquals(
+      PressayUndoStep("一。\n\n\n\n二。\n\n\n\n三。".length, "One.\n\nTwo.\n\nThree."),
+      undo.redo("一。\n\n\n\n二。\n\n\n\n三。", null)
+    )
+  }
+
+  @Test
+  fun 换行倍数不一致或写入没有换行时原样放回原文() {
+    assertEquals(1, PressayDictationUndo.breakScale("a\n\nb\n\n\nc", "a\nb\nc"))
+    assertEquals(1, PressayDictationUndo.breakScale("abc", "abc"))
+    assertEquals(1, PressayDictationUndo.breakScale("a\nb", "a\nb"))
+    assertEquals(2, PressayDictationUndo.breakScale("a\n\nb\n\n\n\nc", "a\nb\n\nc"))
+    // A run that is not a whole multiple is left as read.
+    assertEquals("a\nb\n\n\nc", PressayDictationUndo.unscaled("a\n\nb\n\n\nc", 2))
+    val undo = recorded("Meet at nine.", "九点\n\n集合。")
+    assertEquals(PressayUndoStep("Meet at nine.".length, "九点\n\n集合。"), undo.undo("Meet at nine.", null))
+  }
+
+  @Test
+  fun 文字内容不同时空白再像也不撤销() {
+    val undo = recorded("第一段。\n\n第二段。")
+    assertNull(undo.undo("第一段。\n\n第三段。", null))
+    assertNull(undo.edit)
+  }
+
+  @Test
+  fun 写入以文字结尾时光标前多出空白即视为宿主已变() {
+    val undo = recorded()
+    assertNull(undo.undo("你好世界\n", null))
+    assertNull(undo.edit)
+  }
+
+  @Test
+  fun 写入带首尾空白时连同宿主留下的空白一起删_但不多删前文的空白() {
+    val undo = recorded(" hello ")
+    // The host kept one leading space of the write; the space before it belongs to the text before.
+    assertEquals(PressayUndoStep(" hello ".length, ""), undo.undo("word  hello ", null))
+    val trimmed = recorded(" hello")
+    assertEquals(PressayUndoStep("hello".length, ""), trimmed.undo("wordhello", null))
+  }
+
+  @Test
+  fun 纯空白的写入按原样比对() {
+    val undo = recorded("\n")
+    assertEquals(PressayUndoStep(1, ""), undo.undo("前文\n", null))
+    assertNull(recorded("\n").undo("前文 ", null))
   }
 
   @Test
