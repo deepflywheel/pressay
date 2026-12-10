@@ -1087,6 +1087,32 @@ final class PressayNativeSemanticsTests: XCTestCase {
     XCTAssertNil(undo.edit)
   }
 
+  func test_宿主改写了换行仍可撤销_按宿主实际长度删除_放回的原文按倍数还原换行() {
+    var undo = PressayDictationUndo()
+    let material = "一。\n\n\n\n二。"
+    undo.recorded("One.\n\nTwo.", removed: material)
+    let host = "前文。\nOne.\n\n\n\nTwo."
+    XCTAssertEqual(
+      undo.undo(before: host, selected: nil),
+      PressayUndoStep(delete: "One.\n\n\n\nTwo.".count, write: "一。\n\n二。")
+    )
+    XCTAssertEqual(
+      undo.redo(before: "前文。\n" + material, selected: nil),
+      PressayUndoStep(delete: material.count, write: "One.\n\nTwo.")
+    )
+  }
+
+  func test_文字不同或写入以文字结尾而光标前多出空白时不撤销() {
+    var undo = PressayDictationUndo()
+    undo.recorded("第一段。\n\n第二段。")
+    XCTAssertNil(undo.undo(before: "第一段。\n\n第三段。", selected: nil))
+    undo.recorded("你好世界")
+    XCTAssertNil(undo.undo(before: "你好世界\n", selected: nil))
+    XCTAssertEqual(PressayDictationUndo.landed(host: "word  hello ", written: " hello "), 7)
+    XCTAssertEqual(PressayDictationUndo.breakScale(held: "a\n\nb\n\n\nc", written: "a\nb\nc"), 1)
+    XCTAssertEqual(PressayDictationUndo.unscaled("a\n\nb\n\n\nc", scale: 2), "a\nb\n\n\nc")
+  }
+
   func test_新口述替换旧口述_清空后无可撤销() {
     var undo = PressayDictationUndo()
     undo.recorded("第一段")
