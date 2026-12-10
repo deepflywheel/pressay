@@ -591,6 +591,22 @@ enum PressayRewriteRangePolicy {
     return current.text.utf16.elementsEqual(frozen.utf16)
   }
 
+  /**
+   * Walking the cursor backward to read a range: whether the host windows `before` and `after` show a move over
+   * `passed`, the end of the earlier before-window `window`. Normally the text after the cursor now starts with
+   * `passed`. When `passed` starts with a line break the cursor lands right before that break, where the iOS proxy
+   * shares nothing after the cursor: the changed before-window is the only sign.
+   */
+  static func arrivedBehind(passed: String, window: String, before: String, after: String) -> Bool {
+    guard before != window else { return false }
+    if after.isEmpty {
+      guard let first = passed.utf16.first else { return false }
+      return isLineBreak(first)
+    }
+    let count = min(16, passed.count, after.count)
+    return count > 0 && after.hasPrefix(String(passed.prefix(count)))
+  }
+
   static func isLineBreak(_ unit: UTF16.CodeUnit) -> Bool {
     unit == 0x0A || unit == 0x0D || unit == 0x2029
   }
