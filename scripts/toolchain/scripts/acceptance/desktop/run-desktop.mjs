@@ -107,9 +107,29 @@ const host = await platform.create({
 });
 
 host.prepare();
+// The first delivery after a start is recorded on its own line of the report. On Windows it has
+// been seen to fall back to the clipboard; judged here, it does not land on whichever case runs
+// first.
+let startupDelivery = null;
 if (!host.running() || !host.instrumented()) {
   if (host.running()) await host.quit();
   await host.launch();
+  mkdirSync(path.join(out, 'startup'), { recursive: true });
+  const startup = createContext(host, path.join(out, 'startup'));
+  try {
+    await host.editor.open();
+    const run = await startup.voice({
+      say: '启动后的第一次口述',
+      expectFrontmost: host.editorName,
+    });
+    startup.evidence('events.json', run.events);
+    startupDelivery = run.outcome ?? run.terminal ?? 'none';
+  } catch (error) {
+    startupDelivery = `error: ${error.message}`;
+  }
+  host.keys.release();
+  host.editor.closeAll();
+  console.log(`startup delivery: ${startupDelivery}`);
 }
 const original = (await host.bridge('window.pressay.settings.get()')).preferences;
 let results = [];
@@ -146,13 +166,21 @@ process.exit(
   writeResults({
     out,
     title: `桌面验收脚本结果（${platform.label}，${head}）`,
-    notes: ['语料通路：文件麦克风（不外放）。「未判」的判据需要真实麦克风或聊天宿主，不计为通过。'],
+    notes: [
+      '语料通路：文件麦克风（不外放）。「未判」的判据需要真实麦克风或聊天宿主，不计为通过。',
+      ...(startupDelivery
+        ? [
+            `启动后首次交付：${startupDelivery === 'inserted' ? '写入目标' : `未写入目标（${startupDelivery}）`}。此项单列，不计入下面任何用例。`,
+          ]
+        : []),
+    ],
     summary: {
       platform: platform.name,
       host: hostname(),
       head,
       appRoot,
       microphone: 'file',
+      startupDelivery,
       startedAt: stamp,
     },
     results,

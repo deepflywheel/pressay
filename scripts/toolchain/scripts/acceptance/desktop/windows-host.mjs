@@ -127,6 +127,9 @@ export function createWindowsHost(options) {
         if (
           list.some((item) => item.url.includes('hub.html') || item.url.includes('capsule.html'))
         ) {
+          // Known finding, not hidden by waiting longer: the first delivery after a start
+          // intermittently falls back to the clipboard (injection reason paste_not_consumed, 4 of
+          // 9 cold starts, none of the warm runs, same with a 15 s wait).
           await sleep(2500);
           return;
         }
@@ -162,7 +165,8 @@ export function createWindowsHost(options) {
       command: () => key(['combo', voiceKey, 'space']),
       escape: () => key(['key', 'escape']),
       undo: () => key(['key', 'z', 'lctrl']),
-      redo: () => key(['key', 'y', 'lctrl']),
+      /** The classic edit control keeps one undo level and redoes with a second Ctrl+Z. */
+      redo: () => key(['key', key(['front']).split('\t')[2] === 'Edit' ? 'z' : 'y', 'lctrl']),
       paste: () => key(['key', 'v', 'lctrl']),
       /** Selects `length` characters starting at `start`; offsets count a line break as one. */
       select(start, length) {
@@ -217,6 +221,9 @@ export function createWindowsHost(options) {
       return name.toLowerCase() === 'notepad' ? 'Notepad' : name;
     },
 
+    /** Foreground process, window title, focused control class, and menu mode; for evidence. */
+    focus: () => key(['front']).replace(/\t/gu, ' | '),
+
     editorName: 'Notepad',
     editor: {
       async open(text = '') {
@@ -260,6 +267,8 @@ export function createWindowsHost(options) {
             return `${index} ${format.replace(/ /gu, '_')} ${bytes} ${hash}`;
           })
           .join('\n'),
+      /** Saves the raw bytes of the clipboard's stream formats, as evidence. */
+      save: (directory) => key(['clip-save', directory]),
       setFile: (file) => key(['clip-file', file]),
       setImage: (file) => key(['clip-image', file]),
       sampleImage: (file) => key(['sample-image', file]),

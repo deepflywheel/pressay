@@ -78,6 +78,7 @@ export function createContext(host, evidenceDirectory) {
       if (afterStart) await afterStart();
       await sleep((seconds + tail) * 1000);
       if (beforeStop) await beforeStop();
+      const focus = host.focus ? host.focus() : null;
       let stoppedAt = null;
       if (stop) {
         host.keys.voice();
@@ -95,6 +96,7 @@ export function createContext(host, evidenceDirectory) {
       events = host.log.since(mark);
       host.keys.release();
       const delivery = events.find((event) => event.name === 'voice.delivery.completed');
+      if (focus) context.observations[`focus-before-stop-${mark}`] = focus;
       const terminal = events.findLast((event) => TERMINAL_EVENTS.has(event.name));
       return {
         mark,
@@ -105,6 +107,7 @@ export function createContext(host, evidenceDirectory) {
         outcome: delivery?.attributes['voice.delivery_outcome'] ?? null,
         deliveredMs: delivery && stoppedAt ? Date.parse(delivery.time) - stoppedAt : null,
         names: events.map((event) => event.name),
+        focus,
       };
     },
   };
@@ -578,7 +581,7 @@ export const CASES = [
           '带链接的富文本',
           () =>
             host.pasteboard.setRichText(
-              '<p>见 <a href="https://example.com/">示例<b>链接</b></a></p>',
+              '<p>See <a href="https://example.com/">an example <b>link</b></a></p>',
             ),
         ],
       ];
@@ -597,9 +600,24 @@ export const CASES = [
             .map((line) => line.split(' ').slice(1).join(' '))
             .sort();
         const before = types();
+        // Evidence directories use the sample's index: some shells mangle non-ASCII paths.
+        const raw = (stage) =>
+          host.pasteboard.save?.(
+            path.join(
+              path.dirname(
+                t.evidence(
+                  `pasteboard-${samples.findIndex(([label]) => label === name)}-${stage}.txt`,
+                  name,
+                ),
+              ),
+              `pasteboard-${samples.findIndex(([label]) => label === name)}-${stage}`,
+            ),
+          );
+        raw('before');
         const run = await t.voice({ say: BING, expectFrontmost: host.editorName });
         await sleep(800);
         const after = types();
+        raw('after');
         events.push(...run.events);
         const kept = before.length > 0 && before.every((entry) => after.includes(entry));
         const extra = after.filter(

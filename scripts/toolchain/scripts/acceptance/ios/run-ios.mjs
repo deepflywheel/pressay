@@ -16,8 +16,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { runCases, writeResults } from '../report.mjs';
-import { CASES, createContext } from './ios-cases.mjs';
-import { createIosHost, sleep } from './ios-host.mjs';
+import { CASES, createContext, sleep } from '../mobile/cases.mjs';
+import { createIosHost } from './ios-host.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const { values } = parseArgs({

@@ -6,7 +6,7 @@
 //   host-tool editor-open | editor-activate | editor-get | editor-set | editor-select <start> <length>
 //   host-tool editor-end | editor-close
 //   host-tool clip-get | clip-set | clip-fingerprint | clip-file <path> | clip-image <path>
-//   host-tool clip-html <html file> | sample-image <path>
+//   host-tool clip-html <html file> | clip-save <directory> | sample-image <path>
 //   host-tool say <voice> <wav path> [rate] | processes <image name>
 //
 // Text arguments that may hold non-ASCII characters are read from standard input as UTF-8, and
@@ -39,6 +39,12 @@ public static class HostTool {
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
   [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
+  [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr window);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int left, top, right, bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO { public int size; public uint flags; public IntPtr active, focus, capture, menuOwner, moveSize, caret; public RECT caretRect; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int count);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int count);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
@@ -89,15 +95,34 @@ public static class HostTool {
     try { return Process.GetProcessById((int)process).ProcessName; } catch (Exception) { return ""; }
   }
 
-  // A background process may take the foreground only while a key press of its own is pending.
-  static bool Focus(IntPtr window) {
+  static void SendRaw(ushort key, bool down) {
+    var input = new INPUT[1];
+    input[0].type = 1;
+    input[0].u.ki.wVk = key;
+    input[0].u.ki.dwFlags = down ? 0u : 2u;
+    SendInput(1, input, Marshal.SizeOf(typeof(INPUT)));
+  }
+
+  // A background process may take the foreground only right after input of its own. The key sent
+  // is an unassigned virtual key: an Alt tap would work too, but it opens the target's menu bar
+  // and the next paste then goes to the menu.
+  static bool Focus(IntPtr window, IntPtr control) {
     for (int attempt = 0; attempt < 5; attempt += 1) {
       ShowWindow(window, 9);
-      Send("lalt", true);
+      SendRaw(0xE8, true);
+      SendRaw(0xE8, false);
       SetForegroundWindow(window);
-      Send("lalt", false);
       Thread.Sleep(400);
-      if (GetForegroundWindow() == window) return true;
+      if (GetForegroundWindow() != window) continue;
+      if (control != IntPtr.Zero) {
+        uint process;
+        uint target = GetWindowThreadProcessId(window, out process);
+        uint current = GetCurrentThreadId();
+        AttachThreadInput(current, target, true);
+        SetFocus(control);
+        AttachThreadInput(current, target, false);
+      }
+      return true;
     }
     return false;
   }
@@ -156,6 +181,8 @@ public static class HostTool {
     var lines = new List<string>();
     if (data == null) return "";
     foreach (string format in data.GetFormats(false)) {
+      // Names in the System namespace are views .NET derives, not formats on the clipboard.
+      if (format.StartsWith("System.", StringComparison.Ordinal)) continue;
       byte[] bytes = null;
       try {
         object value = data.GetData(format, false);
@@ -171,6 +198,14 @@ public static class HostTool {
         }
       } catch (Exception) { bytes = null; }
       if (bytes == null || bytes.Length == 0) continue;
+      // The clipboard hands back the whole memory block, which can be larger than what was
+      // written. CF_HTML states its own length in the EndHTML header; cut there.
+      if (format == DataFormats.Html) {
+        string head = Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 120));
+        var match = System.Text.RegularExpressions.Regex.Match(head, "EndHTML:(\\d+)");
+        int declared;
+        if (match.Success && int.TryParse(match.Groups[1].Value, out declared) && declared > 0 && declared < bytes.Length) Array.Resize(ref bytes, declared);
+      }
       lines.Add(format + "\t" + bytes.Length + "\t" + Hash(bytes));
     }
     lines.Sort(StringComparer.Ordinal);
@@ -234,12 +269,18 @@ public static class HostTool {
       }
       case "front": {
         IntPtr window = GetForegroundWindow();
-        Write(ProcessName(window) + "\t" + Title(window));
+        var info = new GUITHREADINFO();
+        info.size = Marshal.SizeOf(typeof(GUITHREADINFO));
+        GetGUIThreadInfo(0, ref info);
+        var focusClass = new StringBuilder(128);
+        if (info.focus != IntPtr.Zero) GetClassName(info.focus, focusClass, 128);
+        // Process, window title, class of the control with keyboard focus, menu mode flag.
+        Write(ProcessName(window) + "\t" + Title(window) + "\t" + focusClass + "\t" + ((info.flags & 0x4) != 0 ? "menu" : ""));
         return 0;
       }
       case "away":
         // The shell's desktop window stands in for "some other application".
-        return Focus(GetShellWindow()) ? 0 : 1;
+        return Focus(GetShellWindow(), IntPtr.Zero) ? 0 : 1;
       case "editor-open": {
         if (EditorWindow() == IntPtr.Zero) {
           Process.Start("notepad.exe");
@@ -249,12 +290,12 @@ public static class HostTool {
         IntPtr top = EditorWindow();
         if (top == IntPtr.Zero) throw new InvalidOperationException("Notepad did not open");
         SendMessage(RequireEditor(), 0x000C, IntPtr.Zero, "");
-        return Focus(top) ? 0 : 1;
+        return Focus(top, EditorControl(top)) ? 0 : 1;
       }
       case "editor-activate": {
         IntPtr top = EditorWindow();
         if (top == IntPtr.Zero) throw new InvalidOperationException("Notepad is not open");
-        return Focus(top) ? 0 : 1;
+        return Focus(top, EditorControl(top)) ? 0 : 1;
       }
       case "editor-get":
         Write(EditorText());
@@ -292,6 +333,21 @@ public static class HostTool {
       case "clip-fingerprint":
         Write(Fingerprint());
         return 0;
+      case "clip-save": {
+        // Writes the bytes of every stream or text format to <directory>/<format>.bin, as evidence.
+        Directory.CreateDirectory(rest[0]);
+        IDataObject current = Clipboard.GetDataObject();
+        if (current == null) return 0;
+        foreach (string format in current.GetFormats(false)) {
+          object value = current.GetData(format, false);
+          var stream = value as MemoryStream;
+          var text = value as string;
+          string file = Path.Combine(rest[0], format.Replace(' ', '_') + ".bin");
+          if (stream != null) File.WriteAllBytes(file, stream.ToArray());
+          else if (text != null) File.WriteAllBytes(file, Encoding.UTF8.GetBytes(text));
+        }
+        return 0;
+      }
       case "clip-file": {
         var files = new System.Collections.Specialized.StringCollection();
         files.Add(Path.GetFullPath(rest[0]));
@@ -304,7 +360,8 @@ public static class HostTool {
       case "clip-html": {
         string html = File.ReadAllText(rest[0], Encoding.UTF8);
         var data = new DataObject();
-        data.SetData(DataFormats.Html, new MemoryStream(Encoding.UTF8.GetBytes(HtmlClipboardFormat(html))));
+        // CF_HTML is a terminated string; a reader that restores it writes the terminator back.
+        data.SetData(DataFormats.Html, new MemoryStream(Encoding.UTF8.GetBytes(HtmlClipboardFormat(html) + "\0")));
         data.SetData(DataFormats.UnicodeText, System.Text.RegularExpressions.Regex.Replace(html, "<[^>]+>", ""));
         Clipboard.SetDataObject(data, true);
         return 0;
