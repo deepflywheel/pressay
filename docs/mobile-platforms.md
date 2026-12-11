@@ -204,8 +204,11 @@ Native behavior not yet ported from the Android Kotlin layer:
       captured samples with `acceptance-microphone.wav` from the app's private
       storage when it exists (`AcceptanceMicrophoneFile`). On HarmonyOS the
       host app's own capture and the keyboard capture host have the
-      substitute; the input method's self-capture fallback
-      (`ImeVoiceSession.openMicrophone`) does not. HarmonyOS decides by a
+      substitute; the input method's own microphone
+      (`ImeVoiceSession.openMicrophone`) does not, because its sandbox cannot
+      see the app's private files. That microphone records the first 0.2 s or
+      so of a dictation before the main app takes over, and a whole command
+      run, so `acceptance:harmony` cannot judge command runs. HarmonyOS decides by a
       debuggable installation at run time, not by a compile-time flag.
 
 Places where HarmonyOS reuses the Android shape instead of its own:
