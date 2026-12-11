@@ -23,19 +23,19 @@ describe('下载入口', () => {
     expect(source).not.toContain('PRESSAY_IOS_TESTFLIGHT_URL');
     for (const { prefix, locale } of LOCALES) {
       const html = pageHtml(prefix, 'download');
-      expect(html, `${prefix} 下载页缺 macOS 版本化链接`).toContain('Pressay-1.5.0.dmg');
+      expect(html, `${prefix} 下载页缺 macOS 版本化链接`).toContain('Pressay-1.6.0.dmg');
       expect(html, `${prefix} 下载页缺 macOS 就绪路径`).toContain(`/${prefix}/download/ready/`);
       expect(html, `${prefix} 下载页缺 Windows 就绪路径`).toContain(
         `/${prefix}/download/windows/ready/`,
       );
       expect(pageHtml(prefix, 'download/ready'), `${prefix} macOS 就绪页缺手动重试链接`).toContain(
-        'Pressay-1.5.0.dmg',
+        'Pressay-1.6.0.dmg',
       );
       expect(
         pageHtml(prefix, 'download/windows/ready'),
         `${prefix} Windows 就绪页缺手动重试链接`,
-      ).toContain('Pressay-1.5.0-windows.exe');
-      expect(html, `${prefix} 下载页缺 Windows 版本化链接`).toContain('Pressay-1.5.0-windows.exe');
+      ).toContain('Pressay-1.6.0-windows.exe');
+      expect(html, `${prefix} 下载页缺 Windows 版本化链接`).toContain('Pressay-1.6.0-windows.exe');
       const doc = new JSDOM(html).window.document;
       // The product page cannot be opened before launching on the App Store: The iPhone button opens the public TestFlight beta instead, with a note on the beta.
       expect(

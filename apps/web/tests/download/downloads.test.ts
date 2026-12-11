@@ -33,7 +33,7 @@ describe('官网下载版本', () => {
     vi.stubEnv('PRESSAY_MACOS_RELEASE_VERSION', undefined);
     vi.stubEnv('PRESSAY_WINDOWS_RELEASE_VERSION', undefined);
 
-    expect(desktopDownloads()).toMatchObject({ macVersion: '1.5.0', windowsVersion: '1.5.0' });
+    expect(desktopDownloads()).toMatchObject({ macVersion: '1.6.0', windowsVersion: '1.6.0' });
     vi.stubEnv('PRESSAY_ANDROID_RELEASE_VERSION', undefined);
 
     expect(androidDownload()?.version).toBe('1.1.0');

@@ -1215,6 +1215,36 @@ describe('发布分支基线与失效判定', () => {
       releaseEvidence.cleanup();
     }
   });
+
+  it('文档仍覆盖、单条平台已收窄的平台：旧记录保留但不计入', () => {
+    const releaseEvidence = fixture();
+    try {
+      const head = releaseEvidence.attest(
+        record(releaseEvidence.cut, { platform: 'windows', cases: ['desktop-write/P1'] }),
+      );
+      const result = judge(releaseEvidence, head, ['macos', 'windows']);
+
+      expect(
+        result.cases.filter((c) => c.key === 'desktop-write/P1').map((c) => c.platform),
+      ).toEqual(['macos']);
+      expect(status(result, 'desktop-write/P1', 'macos')).toBe(
+        status(
+          judge(releaseEvidence, releaseEvidence.cut, ['macos', 'windows']),
+          'desktop-write/P1',
+          'macos',
+        ),
+      );
+      const outside = releaseEvidence.attest(
+        record(releaseEvidence.cut, { platform: 'ios', cases: ['desktop-write/P1'] }),
+      );
+
+      expect(() => judge(releaseEvidence, outside)).toThrow(
+        /iOS 上不存在的用例：desktop-write\/P1/,
+      );
+    } finally {
+      releaseEvidence.cleanup();
+    }
+  });
 });
 
 describe('格式（manual cases 与 attestations）', () => {

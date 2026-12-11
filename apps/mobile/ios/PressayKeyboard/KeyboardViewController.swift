@@ -561,15 +561,12 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     showNotice(.secureDiscard, text: localized("secure_voice_discarded_notice"), action: nil, seconds: Self.secureDiscardVisibleSeconds)
   }
 
+  /// App Review 4.4: an extension carries no marketing or in-app purchase prompts, so quota notices on the iOS
+  /// keyboard only inform and never offer an upgrade; purchases stay in the host app.
   private func showQuotaNotice(_ quota: QuotaNoticePayload, generation: Int) {
     let exhausted = quota.level == "exhausted"
-    showNotice(.quota, text: quota.message,
-               action: localized("quota_backup_upgrade"),
-               seconds: Self.quotaNoticeVisibleSeconds, tone: exhausted ? "warning" : "info") { [weak self] in
-      guard let self, self.keyboardVisible, self.hostSessionGeneration == generation,
-            self.ownerId() == quota.ownerId else { return }
-      self.openAppFromNotice("pressay://purchases")
-    }
+    showNotice(.quota, text: quota.message, action: nil,
+               seconds: Self.quotaNoticeVisibleSeconds, tone: exhausted ? "warning" : "info")
   }
 
   /// When the jump fails or cannot be confirmed, allow manual opening of the guide from the current key surface, without replaying the run.
@@ -587,11 +584,13 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private func showFailureNotice(_ message: String, opensApp: Bool, upgrade: Bool) {
     let generation = hostSessionGeneration
     let owner = ownerId()
-    showNotice(.failure, text: message, action: upgrade ? localized("quota_backup_upgrade") : opensApp ? localized("open_app_action") : nil,
+    // An upgrade recovery stays a plain message on the keyboard (App Review 4.4, see showQuotaNotice).
+    let opens = opensApp && !upgrade
+    showNotice(.failure, text: message, action: opens ? localized("open_app_action") : nil,
                seconds: Self.readVisibleSeconds) { [weak self] in
-      guard let self, self.keyboardVisible, self.hostSessionGeneration == generation,
+      guard opens, let self, self.keyboardVisible, self.hostSessionGeneration == generation,
             self.ownerId() == owner else { return }
-      self.openAppFromNotice(upgrade ? "pressay://purchases" : "pressay://")
+      self.openAppFromNotice("pressay://")
     }
   }
 
@@ -2700,9 +2699,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       let quota = payload["quotaBackup"] as? Bool == true
       let slow = localized("quota_backup_slow")
       let message = quota ? localized("quota_backup_title") + "\n" + slow : slow
-      showNotice(.quotaBackup, text: message, action: quota ? localized("quota_backup_upgrade") : nil, seconds: nil) { [weak self] in
-        self?.openAppFromNotice("pressay://purchases")
-      }
+      showNotice(.quotaBackup, text: message, action: nil, seconds: nil)
     }
     liveText = (payload["liveText"] as? String) ?? ""
     partialText = (payload["partialText"] as? String) ?? ""
