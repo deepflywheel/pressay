@@ -427,7 +427,6 @@ export const HOME_DEVICES = {
     'Dictate work notes on a computer and everyday messages on a phone',
     '在電腦上口述工作筆記，在手機上口述日常訊息',
   ),
-  pending: copy('即将推出', 'Coming soon', '即將推出'),
   phoneTitle: copy('周末见', 'Let’s catch up', '週末見'),
   phoneLines: [
     copy(

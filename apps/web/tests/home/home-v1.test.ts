@@ -11,14 +11,13 @@ import {
   HOME_MODES,
   HOME_PRIVACY,
 } from '../../src/content/home';
-import { iosListed } from '../../src/lib/downloads';
 import { PREFIXES, SITE_LOCALES } from '../../src/lib/site-locale';
 import { createContainer } from '../support/container';
 
 const container = await createContainer();
 
 describe('首页 1.0', () => {
-  it('三语首屏平台链接落到对应下载卡片，未上架的 iOS 仅展示状态', async () => {
+  it('三语首屏的四个平台链接落到对应下载按钮，iOS 使用可用的下载渠道', async () => {
     for (const locale of SITE_LOCALES) {
       const prefix = PREFIXES[locale];
       const document = new JSDOM(await container.renderToString(Home, { props: { locale } })).window
@@ -27,17 +26,15 @@ describe('首页 1.0', () => {
         .window.document;
       const platforms = document.querySelector('.home-hero .hero-platforms')!;
       expect(platforms).not.toBeNull();
-      for (const id of ['macos', 'windows', 'android']) {
+      for (const id of ['macos', 'windows', 'android', 'ios']) {
         const link = platforms.querySelector(`a[href="/${prefix}/download/#${id}"]`);
         expect(link).not.toBeNull();
         expect(download.getElementById(id)).not.toBeNull();
       }
-      expect(platforms.querySelector('a[href$="#ios"]') !== null).toBe(iosListed);
-      if (!iosListed) {
-        expect(platforms.querySelector('.hero-platform-pending')?.textContent).toMatch(
-          /^iOS \(.+\)$/u,
-        );
-      }
+      expect(platforms.querySelector('a[href$="#ios"]')?.textContent).toBe('iOS');
+      expect(download.querySelector('a#ios[href]')?.getAttribute('data-download-store')).toMatch(
+        /^(ios|testflight)$/u,
+      );
     }
   });
 
@@ -278,16 +275,14 @@ describe('首页 1.0', () => {
     expect(
       downloads.every((link) => link.getAttribute('href')?.endsWith('/zh-hans/download/')),
     ).toBe(true);
-    // The open platform entrance leads to the same-language download page. The actual status of each platform is indicated on the download page cards; the iOS version has a pre-colored gray background that cannot be touched.
     const ios = [...document.querySelectorAll('[data-ios-download]')];
 
-    expect(ios.length).toBeGreaterThanOrEqual(1);
-    expect(document.querySelectorAll('.platform-list [disabled]')).toHaveLength(
-      iosListed ? 0 : ios.length,
-    );
+    expect(ios).toHaveLength(2);
+    expect(document.querySelectorAll('.platform-list [disabled]')).toHaveLength(0);
     for (const entry of ios) {
-      expect(entry.hasAttribute('disabled')).toBe(!iosListed);
-      expect(entry.getAttribute('href') ?? null).toBe(iosListed ? '/zh-hans/download/' : null);
+      expect(entry.tagName).toBe('A');
+      expect(entry.getAttribute('href')).toBe('/zh-hans/download/');
+      expect(entry.textContent?.trim()).toBe('iOS');
     }
     const android = [...document.querySelectorAll<HTMLAnchorElement>('[data-android-download]')];
 
@@ -342,7 +337,7 @@ describe('首页 1.0', () => {
     }
   });
 
-  it('多设备区在隐私之后、下载之前：开放的平台入口进入下载页、iOS 上架前置灰，示意图里两台设备口述同一篇笔记', async () => {
+  it('多设备区在隐私之后、下载之前，四个平台均进入下载页，示意图里两台设备口述笔记', async () => {
     for (const locale of SITE_LOCALES) {
       const prefix = PREFIXES[locale];
       const html = await container.renderToString(Home, {
@@ -359,20 +354,13 @@ describe('首页 1.0', () => {
       expect(platforms.map((platform) => platform.textContent?.trim())).toEqual([
         'macOS',
         'Windows',
-        iosListed ? 'iOS' : `iOS${HOME_DEVICES.pending[locale]}`,
+        'iOS',
         'Android',
       ]);
-      expect(platforms.map((platform) => platform.hasAttribute('disabled'))).toEqual([
-        false,
-        false,
-        !iosListed,
-        false,
-      ]);
-      for (const platform of platforms.filter((entry) => !entry.hasAttribute('disabled')))
-        expect(platform.getAttribute('href')).toMatch(/\/download\/$/u);
-      expect(section.querySelector('.platform-list small')?.textContent).toBe(
-        iosListed ? undefined : HOME_DEVICES.pending[locale],
-      );
+      for (const platform of platforms) {
+        expect(platform.tagName).toBe('A');
+        expect(platform.getAttribute('href')).toBe(`/${prefix}/download/`);
+      }
       expect(section.querySelectorAll('[data-mac-download]')).toHaveLength(1);
       // The instructions directly connect to the platform entrance, avoiding the need for repeated downloads.
       expect(

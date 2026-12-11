@@ -156,6 +156,8 @@ class PressayKeyboardService :
 
   /** Undo / redo of the latest dictation; cleared on any key, a new run, and a new host session. */
   private val dictationUndo = PressayDictationUndo()
+  /** Dictionary usage lines of delivered runs; holds the IDs already counted so a run counts once. */
+  private val dictionaryUsage = PressayDictionaryUsage()
 
   /** Local history key: The "voice run" refers to the "voice client" used for temporary storage of history, with the identity "run". */
   private var runId: String? = null
@@ -401,6 +403,7 @@ class PressayKeyboardService :
     pendingLanding = null
     // The last dictation kept for undo/redo is the old account's text: the new account never gets to remove or re-insert it.
     dictationUndo.clear()
+    dictionaryUsage.clear()
     clearNotices()
     runOwnerId = owner
     runHistoryAuth = null
@@ -494,6 +497,7 @@ class PressayKeyboardService :
     val owner = runOwnerId ?: return landed(false, false)
     if (owner != store.ownerId() || secureInput) return landed(false, false)
     val copied = copyResult(text)
+    if (copied) recordDictionaryUsage(runId, text)
     appendHistory(runId, "closed", text, null, action, selection, instruction) { saved -> landed(copied, saved) }
     val landing = HistoryLanding(runId, owner, text, action, copied)
     if (keyboardVisible && !voiceDetachedFromUi) {
@@ -1107,6 +1111,7 @@ class PressayKeyboardService :
       reportRunTerminal("run_editable_inserted")
       // Only a write the keyboard itself saw land can be undone: resetVoice below publishes the undo key.
       dictationUndo.recorded(refinedText)
+      id?.let { recordDictionaryUsage(it, refinedText) }
       id?.let { appendHistory(it, "inserted", refinedText, currentInputEditorInfo?.packageName, mode) }
       PressayKeyboardRunBroker.inserted(packageName, currentInputEditorInfo?.packageName, mode)
       // Only oral direct writing of window opening: The command mode change is about the content, not a mishearing.
@@ -1264,6 +1269,7 @@ class PressayKeyboardService :
       val material = around?.text ?: current.getOrNull().orEmpty()
       dictationUndo.recorded(result, if (delivery == PressayCommandDelivery.REPLACE) material else "")
       reportRunTerminal("run_editable_inserted")
+      recordDictionaryUsage(id, result)
       appendHistory(id, "inserted", result, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND, frozen, instruction)
       PressayKeyboardRunBroker.inserted(packageName, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND)
       finishEdit(tr(R.string.status_inserted), hapticOnSuccess = !voiceDetachedFromUi)
@@ -1485,6 +1491,20 @@ class PressayKeyboardService :
           .toString()
       )
     }
+  }
+
+  /**
+   * Append the run's dictionary hits as one `use` line of the keyboard dictionary log (storage
+   * `DICTIONARY_USED_LINE_SCHEMA`); the host app adds them to `frequencyUsed` / `lastUsedAt`. Called only once
+   * [text] actually reached the host field or the clipboard. Independent of history retention: a run kept out of
+   * history is still counted. Nothing is written without a hit, under secure input, or after an account change.
+   */
+  private fun recordDictionaryUsage(runId: String, text: String) {
+    val owner = runOwnerId ?: return
+    if (secureInput || owner != store.ownerId()) return
+    val terms = PressayDictionaryUsage.terms(store.vocabularyWithLearned(owner))
+    val line = dictionaryUsage.line(runId, text, terms, PressayStore.nowIso()) ?: return
+    store.appendLine(store.keyboardDictionaryLogFile(owner), line)
   }
 
   private fun resetVoice(message: String?, hapticOnSuccess: Boolean = false) {

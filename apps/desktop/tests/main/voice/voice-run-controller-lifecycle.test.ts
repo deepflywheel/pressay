@@ -480,7 +480,7 @@ describe('run 生命周期', () => {
     expect(nativeHelper.focusContext).not.toHaveBeenCalled();
     expect(nativeHelper.insertText).not.toHaveBeenCalled();
     expect(historyStore.append).not.toHaveBeenCalled();
-    expect(dictionaryStore.noteUsage).not.toHaveBeenCalled();
+    expect(dictionaryStore.noteTaskUsage).not.toHaveBeenCalled();
 
     voiceRunController.setOnboardingPracticeActive(false);
 
@@ -2143,7 +2143,7 @@ describe('owner 代次纵深', () => {
       captureObservationTarget: true,
     });
     expect(historyStore.append).not.toHaveBeenCalled();
-    expect(dictionaryStore.noteUsage).not.toHaveBeenCalled();
+    expect(dictionaryStore.noteTaskUsage).not.toHaveBeenCalled();
   });
 
   it('代次未变时同一终态照常落历史', async () => {

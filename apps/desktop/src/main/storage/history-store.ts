@@ -77,8 +77,16 @@ class HistoryStore extends EventEmitter {
    * (Do not add duplicate lines for replay, the storage layer will handle it).
    */
   append(entry: HistoryEntry): boolean {
+    return this.appendEntry(entry) === 'inserted';
+  }
+
+  /**
+   * Same as `append`, but tells the caller why nothing was written: `duplicate` means this run was already
+   * recorded (or deleted), `not-kept` means there is no account directory or the retention period is `none`.
+   */
+  appendEntry(entry: HistoryEntry): 'inserted' | 'duplicate' | 'not-kept' {
     const owner = localData.directory;
-    if (!owner || this.retention === 'none') return false;
+    if (!owner || this.retention === 'none') return 'not-kept';
     const inserted = withAccountDatabase(owner, (store) => {
       if (
         store.db
@@ -97,7 +105,7 @@ class HistoryStore extends EventEmitter {
         eventName: 'history.append.rejected',
         attrs: { reason: 'duplicate-id' },
       });
-    return inserted;
+    return inserted ? 'inserted' : 'duplicate';
   }
 
   /**

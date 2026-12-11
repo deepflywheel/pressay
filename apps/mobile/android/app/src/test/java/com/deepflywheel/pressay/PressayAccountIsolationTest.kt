@@ -139,6 +139,8 @@ class PressayAccountIsolationTest {
     "pendingLanding" to "rebindRunOwner",
     // The last dictation kept for undo/redo is the account's own text and must not be undone or redone under the new account.
     "dictationUndo" to "rebindRunOwner",
+    // The run IDs already counted for dictionary usage belong to the account's runs.
+    "dictionaryUsage" to "rebindRunOwner",
     // The host text in the observation window and the words to be acknowledged belong to the account during observation.
     "observation" to "rebindRunOwner",
     "observationOwnerId" to "rebindRunOwner",
