@@ -18,7 +18,8 @@ export const commandRaceRuntimes = getFullRefineRuntimes;
 
 /**
  * Send the configured requests simultaneously and adopt qualified results by priority within the wait window.
- * Adopt the first qualified result that reaches the hard upper limit when there are no results. If all attempts fail, "incoherent instructions" will take precedence over service unavailability.
+ * Adopt the first qualified result that reaches the hard upper limit when there are no results. If every branch fails, an unclear
+ * instruction takes precedence over service unavailability; reaching the hard limit is always service unavailability.
  */
 export async function executeCommandPriorityRace(
   input: RewriteInput,
@@ -56,10 +57,11 @@ export async function executeCommandPriorityRace(
     winner = await selectPriorityResult(work, priorityExpired, hardTimeout, input.signal);
   } catch (error) {
     input.signal?.throwIfAborted();
+    // Reaching the execution hard limit means some branch never answered in time, so not every branch
+    // failed: report service unavailability even if another branch already judged the instruction unclear.
+    if (hardTimeout.aborted) throw new RewriteUnavailableError('指令执行超时');
     const unclear = errors.find((item) => item instanceof RewriteInstructionUnclearError);
     if (unclear) throw unclear;
-    // The expiration of the execution hard limit indicates that the upstream did not provide results in time. It should be treated as a service unavailability issue, not an internal error.
-    if (hardTimeout.aborted) throw new RewriteUnavailableError('指令执行超时');
     throw errors[0] ?? error;
   } finally {
     // Cancel the decision to set the pending branch as rejected only after the synchronization code is completed; branches that remain pending during the final settlement will be adopted and canceled this time.

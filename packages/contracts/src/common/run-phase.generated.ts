@@ -70,3 +70,9 @@ export const SPEECH_FLOW_MAX_RUN_MS = 540000;
 export const SPEECH_RECORDING_MAX_SAMPLES = 8640000;
 export const SPEECH_RECORDING_MAX_PCM_BYTES = 17280000;
 export const SPEECH_RECORDING_MAX_AUDIO_BYTES = 17280044;
+
+export const COMMAND_LIMITS = {
+  "instructionMaxLength": 500,
+  "textMaxLength": 20000,
+  "requestTimeoutMs": 30000
+} as const;

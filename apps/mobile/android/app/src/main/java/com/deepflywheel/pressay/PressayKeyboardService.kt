@@ -1167,7 +1167,7 @@ class PressayKeyboardService :
       resetVoice(null)
       return
     }
-    if (instruction.length > PressayCommandModePolicy.INSTRUCTION_MAX_CHARS) {
+    if (instruction.length > PressayCommandLimits.INSTRUCTION_MAX_LENGTH) {
       runMetadata.remove(id)
       reportRunTerminal("run_failed", reason = "command_failed")
       resetVoice(null)

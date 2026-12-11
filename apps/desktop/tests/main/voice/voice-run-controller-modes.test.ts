@@ -315,6 +315,35 @@ describe('指令模式', () => {
     });
   });
 
+  it.each([
+    ['断网', {}, 'connection_failed', 'error.network'],
+    ['超时', { transportFailure: 'timeout' as const }, 'upstream_unavailable', 'error.unavailable'],
+  ])(
+    '指令请求%s：网络问题与服务故障分开提示，选区不动',
+    async (_label, transport, failureKind, titleKey) => {
+      controller.state = activeState({ phase: 'refining', mode: 'command' });
+      controller.selection = '原来的句子';
+      apiClient.command.mockResolvedValueOnce({
+        ok: false,
+        status: 0,
+        message: 'unreachable',
+        action: 'network',
+        ...transport,
+      });
+
+      editResult('翻译成英文');
+      await flushPromises();
+      await flushPromises();
+
+      expect(nativeHelper.insertText).not.toHaveBeenCalled();
+      expect(desktopNotifications.showRunFailed.mock.calls[0]?.slice(0, 2)).toEqual([
+        titleKey,
+        true,
+      ]);
+      expect(voiceRunController.getState()).toMatchObject({ phase: 'failed', failureKind });
+    },
+  );
+
   it('改写请求在途时断网：传输层按 deadline 收敛为 network 后明确失败，选区不动，之后不再写入', async () => {
     controller.state = activeState({ phase: 'refining', mode: 'command' });
     controller.selection = '原来的句子';

@@ -10,6 +10,7 @@ import {
 } from '../../common/endpoint.js';
 import { DISPLAY_LOCALE_SCHEMA } from '../../common/auth-session.js';
 import { VOCABULARY_TERM_SCHEMA } from '../../common/dictionary.js';
+import { COMMAND_LIMITS } from '../../common/run-phase.generated.js';
 
 /* -------------------------------------------------------------------------- */
 /* POST /v1/commands — Execute confirmed command                                        */
@@ -25,15 +26,18 @@ export const COMMAND_ENDPOINT = {
   summary: '对一段素材执行一条已确认指令，模型处理完成后一次返回整体替换文本。',
 } as const satisfies EndpointMeta;
 
-/** Maximum number of characters for a single command; if a voice command exceeds this limit, the client will explicitly fail and will not truncate the execution. */
-export const COMMAND_INSTRUCTION_MAX_LENGTH = 500;
+/** Maximum UTF-16 length of a trimmed instruction; a longer spoken instruction fails on the client and is never truncated. */
+export const COMMAND_INSTRUCTION_MAX_LENGTH = COMMAND_LIMITS.instructionMaxLength;
 
 /** Maximum selected text length in UTF-16 code units. */
-export const COMMAND_TEXT_MAX_LENGTH = 20_000;
+export const COMMAND_TEXT_MAX_LENGTH = COMMAND_LIMITS.textMaxLength;
+
+/** Client wait limit for one command request, shared by every client. */
+export const COMMAND_REQUEST_TIMEOUT_MS = COMMAND_LIMITS.requestTimeoutMs;
 
 /**
  * Command execution server hard limit: The three-way competition starts from the moment execution begins. The model is terminated upon expiration, no measurement is performed, and a service unavailability failure occurs.
- * The timeout should be shorter than the client request timeout (30 seconds) to ensure the server receives the response first.
+ * The timeout must stay shorter than `COMMAND_REQUEST_TIMEOUT_MS` so the client receives the server's answer first.
  */
 export const COMMAND_EXECUTION_TIMEOUT_MS = 25_000;
 

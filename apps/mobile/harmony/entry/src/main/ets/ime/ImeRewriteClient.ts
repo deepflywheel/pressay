@@ -7,68 +7,99 @@ import hilog from '@ohos.hilog';
 import http from '@ohos.net.http';
 import util from '@ohos.util';
 import { rcp } from '@kit.RemoteCommunicationKit';
+import { COMMAND_LIMITS } from '../generated/PressayRunPhase.generated';
 import { PressayStore } from '../pressay/PressayStore';
+import {
+  commandRejectionKey,
+  commandTransportKey,
+  instructionWithinLimit,
+  parseCommandResult,
+  selectionWithinLimit,
+  type CommandFailureKey,
+  type CommandResult,
+} from './CommandPolicy';
 import { API_BASE_URL } from './ImeVoiceSession';
 
-/** Contract `COMMAND_BODY.instruction` upper limit (Android `PressayCommandModePolicy.INSTRUCTION_MAX_CHARS`). */
-export const INSTRUCTION_MAX_CHARS = 500;
+export { canWriteBack, commandDelivery } from './CommandPolicy';
+export type { CommandDelivery } from './CommandPolicy';
 
-export type CommandDelivery = 'replace' | 'insert';
+export type RewriteResult = CommandResult;
 
-export interface RewriteResult {
-  text: string;
-  delivery: CommandDelivery;
-  /** From the reply; -1 when missing (then no history row is written, like Android). */
-  wordCount: number;
+/** A failure the user can act on: `key` names the notice copy in the keyboard's TEXT table. */
+export class RewriteError extends Error {
+  constructor(readonly key: CommandFailureKey) {
+    super(key);
+  }
 }
 
-/** A failure the user can act on: the message is already the copy to show. */
-export class RewriteError extends Error {}
-
-/**
- * Same decision as Android `PressayCommandModePolicy.delivery`: the reply must state its intent, and without a
- * frozen selection only insertion is possible.
- */
-export function commandDelivery(wire: unknown, frozen: string): CommandDelivery | null {
-  if (wire === 'replace') return frozen ? 'replace' : null;
-  if (wire === 'insert') return 'insert';
-  return null;
+/** One command request in flight: `cancel` aborts the HTTP request itself (Android `PendingRewrite.cancel`). */
+export interface PendingRewrite {
+  readonly result: Promise<RewriteResult>;
+  cancel(): void;
 }
 
-/**
- * Write-back gate (Android `PressayCommandModePolicy.canWriteBack`): replace only while the same selection is still
- * selected, insert only when nothing was selected at the press and nothing is selected now.
- */
-export function canWriteBack(
-  delivery: CommandDelivery,
-  frozen: string,
-  current: string | null,
-): boolean {
-  return delivery === 'replace' ? frozen.length > 0 && current === frozen : !frozen && !current;
-}
-
-export async function rewriteSelection(
+export function rewriteSelection(
   store: PressayStore,
   clientHeader: string,
   expectedOwnerId: string | null,
   selection: string,
   instruction: string,
+  displayLocale: string,
+): PendingRewrite {
+  const request = http.createHttp();
+  let cancelled = false;
+  const result = (async (): Promise<RewriteResult> => {
+    try {
+      return await executeRewrite(
+        request,
+        store,
+        clientHeader,
+        expectedOwnerId,
+        selection,
+        instruction,
+        displayLocale,
+      );
+    } finally {
+      if (!cancelled) request.destroy();
+    }
+  })();
+  return {
+    result,
+    cancel: () => {
+      if (cancelled) return;
+      cancelled = true;
+      // destroy() interrupts the request in flight, so the server sees the disconnect and stops the model call.
+      request.destroy();
+    },
+  };
+}
+
+async function executeRewrite(
+  request: http.HttpRequest,
+  store: PressayStore,
+  clientHeader: string,
+  expectedOwnerId: string | null,
+  selection: string,
+  instruction: string,
+  displayLocale: string,
 ): Promise<RewriteResult> {
   // Owner gate and credentials from one auth snapshot, read just before going out.
   const auth = store.authSnapshot();
-  if (!auth.accessToken || !auth.ownerId)
-    throw new RewriteError('登录已过期，请打开 Pressay 重新登录');
-  if (auth.ownerId !== expectedOwnerId) throw new RewriteError('操作失败，已保留原文');
-  if (!store.hasDataSendingConsent(auth.ownerId))
-    throw new RewriteError('请先打开 Pressay 完成数据发送同意');
+  if (!auth.accessToken || !auth.ownerId) throw new RewriteError('sessionExpired');
+  if (auth.ownerId !== expectedOwnerId) throw new RewriteError('keptOriginal');
+  if (!store.hasDataSendingConsent(auth.ownerId)) throw new RewriteError('consentRequired');
+  // Limits are checked before going out: the material and the instruction are never sent or truncated.
+  if (!instructionWithinLimit(instruction)) throw new RewriteError('commandFixInput');
+  if (!selectionWithinLimit(selection)) throw new RewriteError('keptOriginal');
+  const requestId = util.generateRandomUUID(false);
   const body = {
-    requestId: util.generateRandomUUID(false),
+    requestId,
     semantics: 'writing',
+    displayLocale,
     text: selection,
-    instruction: instruction.slice(0, INSTRUCTION_MAX_CHARS),
+    instruction,
     vocabulary: store.vocabulary(auth.ownerId),
   };
-  const request = http.createHttp();
   let response: http.HttpResponse;
   try {
     response = await request.request(`${API_BASE_URL}/api/v1/commands`, {
@@ -82,15 +113,18 @@ export async function rewriteSelection(
       extraData: JSON.stringify(body),
       expectDataType: http.HttpDataType.STRING,
       connectTimeout: 10_000,
-      readTimeout: 45_000,
+      // The shared client wait limit, above the server execution hard limit.
+      readTimeout: COMMAND_LIMITS.requestTimeoutMs,
     });
   } catch (error) {
     hilog.warn(0x5052, 'PressayIme', 'command request failed: %{public}s', String(error));
-    throw new RewriteError('操作失败，已保留原文');
-  } finally {
-    request.destroy();
+    throw new RewriteError(commandTransportKey(error));
   }
-  if (response.responseCode === 401) throw new RewriteError('登录已过期，请打开 Pressay 重新登录');
+  if (response.responseCode === 401) {
+    // Invalidate exactly the session this request used; a later sign-in or another account is untouched.
+    store.invalidateSession(auth.accessToken);
+    throw new RewriteError('sessionExpired');
+  }
   if (response.responseCode < 200 || response.responseCode >= 300) {
     hilog.warn(
       0x5052,
@@ -99,38 +133,14 @@ export async function rewriteSelection(
       response.responseCode,
       errorCode(String(response.result)),
     );
-    throw new RewriteError(failureMessage(String(response.result)));
+    throw new RewriteError(commandRejectionKey(response.responseCode, String(response.result)));
   }
-  let payload: Record<string, unknown>;
-  try {
-    payload = JSON.parse(String(response.result)) as Record<string, unknown>;
-  } catch {
-    hilog.warn(0x5052, 'PressayIme', 'command reply: not JSON');
-    throw new RewriteError('操作失败，已保留原文');
+  const reply = parseCommandResult(String(response.result), requestId, selection);
+  if (!reply) {
+    hilog.warn(0x5052, 'PressayIme', 'command reply: malformed');
+    throw new RewriteError('keptOriginal');
   }
-  // A blank result never clears the selection or inserts nothing.
-  const text = typeof payload.text === 'string' ? payload.text : '';
-  if (!text.trim()) {
-    hilog.warn(0x5052, 'PressayIme', 'command reply: blank text');
-    throw new RewriteError('操作失败，已保留原文');
-  }
-  const delivery = commandDelivery(payload.delivery, selection);
-  if (!delivery) {
-    hilog.warn(
-      0x5052,
-      'PressayIme',
-      'command reply: delivery %{public}s',
-      String(payload.delivery),
-    );
-    throw new RewriteError('服务暂时不可用，请稍后重试');
-  }
-  const wordCount =
-    typeof payload.wordCount === 'number' &&
-    Number.isInteger(payload.wordCount) &&
-    payload.wordCount >= 0
-      ? payload.wordCount
-      : -1;
-  return { text, delivery, wordCount };
+  return reply;
 }
 
 export interface LearnedCandidate {
@@ -241,17 +251,4 @@ function errorCode(body: string): string {
   } catch {
     return 'not_json';
   }
-}
-
-function failureMessage(body: string): string {
-  try {
-    const payload = JSON.parse(body) as { code?: string };
-    if (payload.code === 'quota_exhausted') return '本期额度已用完，请打开 Pressay 查看';
-    if (payload.code === 'client_unsupported') return '当前版本已不受支持，请更新 Pressay';
-    // Android `error_fix_input`: the model could not apply what was said; saying it differently can work.
-    if (payload.code === 'command_instruction_unclear') return '这条指令没能执行，请换个说法';
-  } catch {
-    /* non-JSON response */
-  }
-  return '操作失败，已保留原文';
 }

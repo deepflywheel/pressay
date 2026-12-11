@@ -23,6 +23,25 @@ class PressayStoreTest {
   private fun temporaryStore(): PressayStore = PressayStore(temporary.newFolder())
 
   @Test
+  fun 指令401只使发出请求的会话失效() {
+    val store = temporaryStore()
+    store.authFile.parentFile?.mkdirs()
+    store.authFile.writeText("""{"userId":"u1","session":{"accessToken":"old","expiresAt":"2099-01-01T00:00:00Z"}}""")
+    store.accountDirectory("u1").mkdirs()
+
+    // A late 401 for a token that is no longer current (re-signed in or another account) leaves the new session alone.
+    assertFalse(store.invalidateSession("stale"))
+    assertTrue(store.authFile.exists())
+
+    assertTrue(store.invalidateSession("old"))
+    assertFalse(store.authFile.exists())
+    assertNull(store.authSnapshot().accessToken)
+    // Account data stays for the same account to sign back in.
+    assertTrue(store.accountDirectory("u1").exists())
+    assertFalse(store.invalidateSession("old"))
+  }
+
+  @Test
   fun 按独立删除标记重试且保留其他账号数据() {
     val root = temporary.newFolder()
     val store = PressayStore(root)

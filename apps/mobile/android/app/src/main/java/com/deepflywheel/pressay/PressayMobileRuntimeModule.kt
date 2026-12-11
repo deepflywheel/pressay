@@ -187,13 +187,12 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
   /** null means deleting the session file (logout, session expiration, inability to read credentials file, number deletion). */
   @ReactMethod
   fun writeAuth(json: String?, promise: Promise) {
-    val before = PressayAuthSnapshot.of(store.readObject(store.authFile))
-    val after = PressayAuthSnapshot.of(json?.takeIf { it.isNotBlank() }?.let { JSONObject(it) })
-    if (before != after) {
-      PressayFileUpload(context).cancelAll()
-      PressayRecordingStore.forContext(context).invalidate()
+    synchronized(PressayStore.AUTH_LOCK) {
+      val before = PressayAuthSnapshot.of(store.readObject(store.authFile))
+      val after = PressayAuthSnapshot.of(json?.takeIf { it.isNotBlank() }?.let { JSONObject(it) })
+      if (before != after) stopAccountTasks(context)
+      if (json.isNullOrBlank()) store.remove(store.authFile) else store.writeAtomic(store.authFile, json)
     }
-    if (json.isNullOrBlank()) store.remove(store.authFile) else store.writeAtomic(store.authFile, json)
     PressayQuotaNoticeAckBroker.requestEmit(context)
     promise.resolve(null)
   }
@@ -829,6 +828,12 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
   }
 
   companion object {
+    /** Stop the account's background work when its session changes or is invalidated: uploads and preserved recordings. */
+    fun stopAccountTasks(context: Context) {
+      PressayFileUpload(context).cancelAll()
+      PressayRecordingStore.forContext(context).invalidate()
+    }
+
     /**
      * Debug package connected to 10040 on the development machine where Metro is located; officially connected to production origin.
      * The development machine uses the React Native debugging service host, and the IME reads the same settings regardless of whether it is in the bundle: the simulator is set to 10.0.2.2.

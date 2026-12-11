@@ -243,6 +243,19 @@ class PressayStore(private val root: File) {
    */
   fun authSnapshot(): PressayAuthSnapshot = PressayAuthSnapshot.of(auth())
 
+  /**
+   * A protected request answered 401 for [accessToken]: invalidate exactly that session, the same way the host app
+   * does on session expiry (it deletes `auth.json`). Compare-and-delete under [AUTH_LOCK], which the host app's
+   * `writeAuth` also holds, so an old request's late 401 never removes a session written after it (another account
+   * or a fresh sign-in). Account directories stay on disk for the same account to sign back in.
+   * Returns whether the session was removed.
+   */
+  fun invalidateSession(accessToken: String): Boolean = synchronized(AUTH_LOCK) {
+    if (PressayAuthSnapshot.of(readObject(authFile)).accessToken != accessToken) return false
+    remove(authFile)
+    !authFile.exists()
+  }
+
   // MARK: Device and Account Preferences (host app writes, IME reads only)
 
   fun device(): JSONObject = readObject(deviceFile) ?: JSONObject()
@@ -499,6 +512,9 @@ class PressayStore(private val root: File) {
     private val HISTORY_STATUSES = setOf("inserted", "copied", "closed", "failed")
 
     fun forContext(context: Context): PressayStore = PressayStore(File(context.filesDir, "pressay"))
+
+    /** Serializes every `auth.json` write in the app process (host app `writeAuth` and IME session invalidation). */
+    val AUTH_LOCK = Any()
 
     /** Temporary files are fixed as `.<name>.tmp` (container.ts temporaryFileName). */
     fun temporaryFileName(name: String): String = ".$name.tmp"

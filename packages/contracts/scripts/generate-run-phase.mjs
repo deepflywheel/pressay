@@ -109,6 +109,16 @@ const SPEECH_TIMING = {
   urgentCountdownMs: 10_000,
   maxRunMs: MAX_RUN_MS,
 };
+/**
+ * Command mode limits shared by every client. The instruction and selection limits are counted in UTF-16 code
+ * units (the instruction after trimming); the client request timeout stays above the server execution hard limit
+ * (`COMMAND_EXECUTION_TIMEOUT_MS`, 25 s) so the server answers first.
+ */
+const COMMAND_LIMITS = {
+  instructionMaxLength: 500,
+  textMaxLength: 20_000,
+  requestTimeoutMs: 30_000,
+};
 /** Input is 16 kHz, 16-bit mono; the output of libopusfile is fixed at 48 kHz. */
 const RECORDING_LIMITS = {
   maxSamples: (MAX_RUN_MS / 1_000) * 16_000,
@@ -158,6 +168,8 @@ export const SPEECH_FLOW_MAX_RUN_MS = ${SPEECH_TIMING.maxRunMs};
 export const SPEECH_RECORDING_MAX_SAMPLES = ${RECORDING_LIMITS.maxSamples};
 export const SPEECH_RECORDING_MAX_PCM_BYTES = ${MAX_PCM_BYTES};
 export const SPEECH_RECORDING_MAX_AUDIO_BYTES = ${MAX_AUDIO_BYTES};
+
+export const COMMAND_LIMITS = ${JSON.stringify(COMMAND_LIMITS, null, 2)} as const;
 `;
 
 const swift = `/* ${BANNER} */
@@ -277,6 +289,13 @@ object PressayRecordingLimits {
   const val MAX_SAMPLES = ${RECORDING_LIMITS.maxSamples}L
   const val MAX_AUDIO_BYTES = ${MAX_AUDIO_BYTES}L
 }
+
+/** Command mode limits shared by every client: UTF-16 lengths (instruction after trim) and the request timeout. */
+object PressayCommandLimits {
+  const val INSTRUCTION_MAX_LENGTH = ${COMMAND_LIMITS.instructionMaxLength}
+  const val TEXT_MAX_LENGTH = ${COMMAND_LIMITS.textMaxLength}
+  const val REQUEST_TIMEOUT_MS = ${COMMAND_LIMITS.requestTimeoutMs}L
+}
 `;
 
 const c = `/* ${BANNER} */
@@ -326,6 +345,9 @@ export const SPEECH_TIMING = ${constObject(SPEECH_TIMING)};
 
 /** Recording preservation limits derived from the same duration. */
 export const RECORDING_LIMITS = ${constObject({ ...RECORDING_LIMITS, maxAudioBytes: MAX_AUDIO_BYTES })};
+
+/** Command mode limits shared by every client: UTF-16 lengths (instruction after trim) and the request timeout. */
+export const COMMAND_LIMITS = ${constObject(COMMAND_LIMITS)};
 `;
 
 export const nativeRunPhase = { swift, kotlin, c, arkts };

@@ -78,3 +78,10 @@ object PressayRecordingLimits {
   const val MAX_SAMPLES = 8640000L
   const val MAX_AUDIO_BYTES = 17280044L
 }
+
+/** Command mode limits shared by every client: UTF-16 lengths (instruction after trim) and the request timeout. */
+object PressayCommandLimits {
+  const val INSTRUCTION_MAX_LENGTH = 500
+  const val TEXT_MAX_LENGTH = 20000
+  const val REQUEST_TIMEOUT_MS = 30000L
+}

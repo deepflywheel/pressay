@@ -1066,7 +1066,9 @@ describe('指令 run 的历史详情', () => {
         outcome: 'succeeded',
         runId: 'run-command-1',
         refinedText: '翻译成英文。',
-        sentences: [{ rawText: ' 翻译成英文 ' }],
+        // The client's stable transcript wins over a differing server final text (same rule on every client).
+        transcript: ' 翻译成英文 ',
+        sentences: [{ rawText: '翻译成英文。' }],
         durationMs: 1500,
         detectedLanguage: null,
         wordCount: 5,
@@ -1088,6 +1090,30 @@ describe('指令 run 的历史详情', () => {
       'Meeting at 3 pm',
       null,
       expect.objectContaining({ wordCount: 4, instruction: '翻译成英文' }),
+    );
+    act(() => renderer.unmount());
+  });
+
+  it('指令 run 在写作请求返回前保持整理中，不提前进入成功', async () => {
+    probes.runtime.readStore.mockResolvedValue(signedInStore());
+    const renderer = await mount();
+    const run = await startKeyboardRun('kb-command-phase', { runMode: 'command' });
+    await act(async () =>
+      run.emitSnapshot({
+        phase: 'succeeded',
+        serverRunId: 'server-1',
+        outcome: null,
+        committedText: '',
+        liveText: '',
+        partialText: '',
+        sentences: [],
+        error: null,
+      }),
+    );
+    expect(probes.runtime.updateKeyboardVoiceRequest).toHaveBeenLastCalledWith(
+      'kb-command-phase',
+      'refining',
+      'server-1',
     );
     act(() => renderer.unmount());
   });
