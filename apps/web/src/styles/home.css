@@ -400,10 +400,13 @@
   height: 52px;
   object-fit: contain;
 }
-.app-tile[data-app='figma'] img {
+.app-tile[data-app='figma'] img[src^='data:image/svg+xml'] {
   padding: 8px;
   border-radius: 12px;
   background: var(--white);
+}
+.app-tile img[src^='data:image/webp'] {
+  border-radius: 12px;
 }
 @keyframes home-app-flow {
   to {

@@ -60,13 +60,19 @@ const rows = [
       data-marquee-direction={index === 0 ? 'right' : 'left'}
     >
       {[0, 1].map(() => <div class="app-marquee-group" aria-hidden="true">
-        {apps.map(([id, name]) => <div class="app-tile" data-app={id}>
-          {Object.hasOwn(icons, id) ? (
-            <img src={icons[id]} alt={name} width="52" height="52" loading="lazy" />
-          ) : (
-            <span>{name}</span>
-          )}
-        </div>)}
+        {apps.map(([id, name]) => {
+          const preview = import.meta.env.DEV
+            ? process.env[`DF_PRESSAY_WEB_PREVIEW_ICON_${id.toUpperCase().replaceAll('-', '_')}`]
+            : undefined;
+          const icon = preview ?? icons[id];
+          return <div class="app-tile" data-app={id}>
+            {icon ? (
+              <img src={icon} alt={name} width="52" height="52" loading="lazy" />
+            ) : (
+              <span>{name}</span>
+            )}
+          </div>;
+        })}
       </div>)}
     </div>)}
   </div>
