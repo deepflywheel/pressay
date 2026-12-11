@@ -16,6 +16,7 @@
 import audio from '@ohos.multimedia.audio';
 import backgroundTaskManager from '@ohos.resourceschedule.backgroundTaskManager';
 import fs from '@ohos.file.fs';
+import { AcceptanceMicrophoneFile } from './AcceptanceMicrophoneFile';
 import hilog from '@ohos.hilog';
 import wantAgent from '@ohos.app.ability.wantAgent';
 import type common from '@ohos.app.ability.common';
@@ -57,6 +58,7 @@ interface ActiveCapture {
   poll: number;
   ended: boolean;
   lastArrivalAt: number;
+  acceptanceMicrophone: AcceptanceMicrophoneFile | null;
 }
 
 interface Standby {
@@ -245,6 +247,7 @@ export class KeyboardCaptureHost {
       poll: -1,
       ended: false,
       lastArrivalAt: 0,
+      acceptanceMicrophone: this.context ? AcceptanceMicrophoneFile.open(this.context.filesDir) : null,
     };
     try {
       capture.fd = fs.openSync(
@@ -281,6 +284,7 @@ export class KeyboardCaptureHost {
     if (capture.ended || capture.fd < 0) return;
     const length = buffer.byteLength - (buffer.byteLength % 2);
     if (length === 0) return;
+    capture.acceptanceMicrophone?.fill(buffer);
     try {
       fs.writeSync(capture.fd, buffer, { length });
     } catch (error) {
@@ -324,6 +328,7 @@ export class KeyboardCaptureHost {
   private endRun(capture: ActiveCapture, reason: string): void {
     if (capture.ended) return;
     capture.ended = true;
+    capture.acceptanceMicrophone?.close();
     if (capture.poll >= 0) clearInterval(capture.poll);
     capture.poll = -1;
     if (capture.fd >= 0) {

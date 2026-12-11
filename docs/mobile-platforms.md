@@ -200,12 +200,13 @@ Native behavior not yet ported from the Android Kotlin layer:
       inline, so only the path, message type and error code sets are
       reconciled.
 
-- [ ] Acceptance microphone file. Debug builds on iOS and Android replace
+- [ ] Acceptance microphone file, input method fallback. Debug builds replace
       captured samples with `acceptance-microphone.wav` from the app's private
-      storage when it exists (`AcceptanceMicrophoneFile`), so scripted
-      acceptance dictates without a loudspeaker. The three ArkTS capturers
-      (`PressayMobileRuntimeModule`, `KeyboardCaptureHost`, `ImeVoiceSession`)
-      have no such substitute yet.
+      storage when it exists (`AcceptanceMicrophoneFile`). On HarmonyOS the
+      host app's own capture and the keyboard capture host have the
+      substitute; the input method's self-capture fallback
+      (`ImeVoiceSession.openMicrophone`) does not. HarmonyOS decides by a
+      debuggable installation at run time, not by a compile-time flag.
 
 Places where HarmonyOS reuses the Android shape instead of its own:
 
