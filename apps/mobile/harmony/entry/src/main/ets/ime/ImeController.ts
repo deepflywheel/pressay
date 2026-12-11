@@ -73,7 +73,6 @@ import {
   observationSnapshot,
 } from './ImeDictionaryObservation';
 import { DictationUndo, UndoStep } from './DictationUndo';
-import { DictionaryUsage } from './ImeDictionaryUsage';
 import { countWords, ImeVoiceSession, RunMode, RunResult, VoicePhase } from './ImeVoiceSession';
 import { KeyboardActions, LEVEL_EVENT, MODEL_EVENT, keyboardBridge } from './KeyboardBridge';
 import type { KeyboardRuntime } from './rnohContext';
@@ -457,8 +456,6 @@ export class ImeController implements KeyboardActions {
   /** Host selection as the system last reported it (selectionChange); -1 while unknown. */
   /** Undo / redo of the latest dictation; cleared on any key, a new run, and a new host session. */
   private readonly dictationUndo = new DictationUndo();
-  /** Dictionary usage lines of delivered runs; holds the IDs already counted so a run counts once. */
-  private readonly dictionaryUsage = new DictionaryUsage();
   private selectionBegin = -1;
   private selectionEnd = -1;
   private succeededShowing = false;
@@ -2081,18 +2078,14 @@ export class ImeController implements KeyboardActions {
     // the host as if it were the translation (Android `PressayTranslationTargets.writesHost`). It is copied and
     // kept in history as "closed" (Android `landInHistory`).
     if (mode === 'translation' && result.quality === 'raw_recovery') {
-      this.copyFallback(result.text, (status) => {
-        this.recordDictionaryUsage(ownerId, result.runId, result.text, status);
-        this.reportDelivery(target, status, record('closed'));
-      });
+      this.copyFallback(result.text, (status) =>
+        this.reportDelivery(target, status, record('closed')),
+      );
       return;
     }
     this.deliver(
       result.text,
-      (status) => {
-        this.recordDictionaryUsage(ownerId, result.runId, result.text, status);
-        this.reportDelivery(target, status, record(status));
-      },
+      (status) => this.reportDelivery(target, status, record(status)),
       mode,
     );
   }
@@ -2162,10 +2155,7 @@ export class ImeController implements KeyboardActions {
       .getSystemPasteboard()
       .setData(data)
       .then(
-        () => {
-          this.recordDictionaryUsage(ownerId, result.runId, result.text, 'copied');
-          this.reportDelivery(target, 'copied', saved);
-        },
+        () => this.reportDelivery(target, 'copied', saved),
         () => this.reportDelivery(target, 'failed', saved),
       );
     saved = this.recordHistory(ownerId, {
@@ -2410,29 +2400,6 @@ export class ImeController implements KeyboardActions {
    * written without a run id or a word count from the server, or when the account changed since the run started
    * (the store re-checks the owner and the retention). Returns whether the row was saved.
    */
-  /**
-   * Append the run's dictionary hits as one `use` line of the keyboard dictionary log (storage
-   * `DICTIONARY_USED_LINE_SCHEMA`, Android `recordDictionaryUsage`); the main app adds them to `frequencyUsed` /
-   * `lastUsedAt`. Only for text that reached the field (`inserted`) or the clipboard (`copied`). Independent of
-   * history retention. Nothing is written without a hit, under secure input, or after an account change.
-   */
-  private recordDictionaryUsage(
-    ownerId: string | null,
-    runId: string,
-    text: string,
-    status: HistoryStatus,
-  ): void {
-    if (status !== 'inserted' && status !== 'copied') return;
-    if (!ownerId || this.secureInput || this.store.authSnapshot().ownerId !== ownerId) return;
-    try {
-      const terms = this.store.vocabulary(ownerId).map((term) => term.word);
-      const line = this.dictionaryUsage.line(runId, text, terms, new Date().toISOString());
-      if (line) this.store.appendDictionaryUsage(ownerId, line);
-    } catch (error) {
-      hilog.warn(0x5052, 'PressayIme', 'dictionary usage failed: %{public}s', String(error));
-    }
-  }
-
   private recordHistory(ownerId: string | null, row: HistoryRow): boolean {
     if (!ownerId || !row.runId || row.wordCount < 0 || !row.text) return false;
     const entry: Record<string, unknown> = {
@@ -2532,10 +2499,8 @@ export class ImeController implements KeyboardActions {
             original: selection,
             instruction,
           });
-        const record = (status: HistoryStatus): void => {
-          this.recordDictionaryUsage(ownerId, result.runId, reply.text, status);
+        const record = (status: HistoryStatus): void =>
           this.reportDelivery(target, status, recordRow(status));
-        };
         if (host !== this.hostGeneration || !this.keyboardVisible) {
           hilog.info(0x5052, 'PressayIme', 'rewrite reply: field changed, copied');
           this.copyFallback(reply.text, record);

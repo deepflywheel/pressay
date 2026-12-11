@@ -6,6 +6,7 @@ import { countWords } from '@pressay/word-count';
 
 import { logger } from '../diagnostics/logger.js';
 import { dictionaryStore } from '../dictionary/dictionary-store.js';
+import { dictionarySync } from '../dictionary/dictionary-sync.js';
 import { historyStore } from '../storage/history-store.js';
 import type { RunOutcome } from '../voice/voice-delivery.js';
 
@@ -71,28 +72,22 @@ export function recordVoiceHistory(
     return null;
   };
   if (!ownerStillValid) return skipped('owner-changed');
-  let appended: 'inserted' | 'duplicate' | 'not-kept' | 'failed';
   try {
-    appended = historyStore.appendEntry(entry);
+    if (!historyStore.append(entry)) return skipped('store-rejected');
   } catch (error) {
-    appended = 'failed';
-    skipped('write-failed', error);
+    return skipped('write-failed', error);
   }
-  // Usage follows delivery, not history: a retention period of `none` or a failed history write still counts.
-  // A duplicate history ID means this delivery was replayed, so it is not counted again.
-  if ((status === 'inserted' || status === 'copied') && appended !== 'duplicate') {
-    noteDeliveredUsage(entry.id, outcome.text);
+  // Only the delivered exits can be considered as "this word is really used"; abandoned text is not ranked.
+  // Use statistics and perform synchronous synthesis once for a transaction: Dictionary files are rewritten only once per oral statement.
+  if (status === 'inserted' || status === 'copied') {
+    void dictionaryStore
+      .transaction(async () => {
+        dictionaryStore.noteUsage(outcome.text);
+        if (dictionaryStore.dirty().length > 0) await dictionarySync.request();
+      })
+      .catch((error: unknown) => {
+        logger.event('error', { eventName: 'dictionary.usage.failed', error });
+      });
   }
-  if (appended === 'failed') return null;
-  if (appended !== 'inserted') return skipped('store-rejected');
   return entry.id;
-}
-
-/** Only delivered exits mean "this word was really used"; abandoned text is not ranked. */
-function noteDeliveredUsage(taskId: string, text: string): void {
-  try {
-    dictionaryStore.noteTaskUsage(taskId, text);
-  } catch (error) {
-    logger.event('error', { eventName: 'dictionary.usage.failed', error });
-  }
 }

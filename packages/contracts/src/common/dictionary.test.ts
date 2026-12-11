@@ -10,10 +10,8 @@ import {
   DICTIONARY_PUSH_ENTRY_SCHEMA,
   VOCABULARY_TERM_SCHEMA,
   checkDictionaryWord,
-  countDictionaryHitsWithoutSegmenter,
   enforceDictionaryCapacity,
   noteDictionaryUsage,
-  noteDictionaryWordUsage,
   normalizeDictionaryWord,
   observeDictionaryHeardAs,
   renameDictionaryEntry,
@@ -171,39 +169,6 @@ describe('命中回写', () => {
 
     expect(next?.find((row) => row.word === '飞轮')?.frequencyUsed).toBe(2);
     expect(next?.find((row) => row.word === '深度')?.frequencyUsed).toBe(0);
-  });
-});
-
-describe('无 Intl.Segmenter 时的命中统计（移动端 Hermes）', () => {
-  it('中文词条按连续汉字命中，不再恒为零', () => {
-    const hits = countDictionaryHitsWithoutSegmenter('深度飞轮的飞轮转起来了。', [
-      '飞轮',
-      '深度飞轮',
-    ]);
-
-    expect(hits.get('飞轮')).toBe(2);
-    expect(hits.get('深度飞轮')).toBe(1);
-  });
-
-  it('拉丁词条不从词中间命中，词后紧跟标点时照样命中', () => {
-    const hits = countDictionaryHitsWithoutSegmenter(
-      'Pressay works. Pressays do not, Deep Flywheel!',
-      ['Pressay', 'Deep Flywheel', 'ress'],
-    );
-
-    expect(hits.get('Pressay')).toBe(1);
-    expect(hits.get('Deep Flywheel')).toBe(1);
-    expect(hits.has('ress')).toBe(false);
-  });
-
-  it('中英混排时两类词条各自命中', () => {
-    const hits = countDictionaryHitsWithoutSegmenter('今天用Pressay写了飞轮周报', [
-      'Pressay',
-      '飞轮',
-    ]);
-
-    expect(hits.get('Pressay')).toBe(1);
-    expect(hits.get('飞轮')).toBe(1);
   });
 });
 
@@ -654,27 +619,5 @@ describe('内容变更推进 modifiedAt 并置脏，使用统计只置脏', () =
     const merged = mergeDictionaryEntry(earlier![0]!, rows[0]!);
 
     expect(merged.heardAs).toEqual(['非轮']);
-  });
-});
-
-describe('按词形回写键盘统计的命中', () => {
-  it('按规范化词形匹配活条目累加次数，最近使用不回退到更早的时间', () => {
-    const later = '2026-09-05T00:00:00.000Z';
-    const earlier = '2026-09-01T00:00:00.000Z';
-    const rows = [entry({ word: 'Pressay', lastUsedAt: later })];
-    const next = noteDictionaryWordUsage(rows, [{ word: 'pressay', count: 2 }], earlier);
-
-    expect(next?.[0]).toMatchObject({ frequencyUsed: 2, lastUsedAt: later, revision: null });
-  });
-
-  it('没有匹配的活条目或次数不合法时返回 null', () => {
-    const rows = [entry({ word: '飞轮' })];
-
-    expect(
-      noteDictionaryWordUsage(rows, [{ word: '不存在', count: 1 }], '2026-09-01T00:00:00.000Z'),
-    ).toBeNull();
-    expect(
-      noteDictionaryWordUsage(rows, [{ word: '飞轮', count: 0 }], '2026-09-01T00:00:00.000Z'),
-    ).toBeNull();
   });
 });

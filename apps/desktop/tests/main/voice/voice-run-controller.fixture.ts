@@ -120,10 +120,6 @@ function expectNoNotice(): void {
 
 const historyStore = {
   append: vi.fn((_entry: unknown) => true),
-  // Delegates to `append`, so tests keep asserting on one mock; a rejected append counts as a replayed duplicate.
-  appendEntry: vi.fn((entry: unknown): 'inserted' | 'duplicate' =>
-    historyStore.append(entry) ? 'inserted' : 'duplicate',
-  ),
   markCopied: vi.fn(),
   list: vi.fn(() => []),
 };
@@ -297,7 +293,6 @@ vi.mock('../../../src/main/system/native-helper.js', () => ({ nativeHelper }));
 const dictionaryStore = {
   injection: vi.fn(() => []),
   noteUsage: vi.fn(),
-  noteTaskUsage: vi.fn(),
   list: vi.fn(() => []),
   dirty: vi.fn(() => []),
   // The transactions in the unit test simply run the work; the once-written-disposed discipline is maintained by the dictionary-store's own test cases.

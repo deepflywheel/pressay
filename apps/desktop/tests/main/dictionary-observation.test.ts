@@ -470,8 +470,7 @@ describe('观察窗', () => {
       application: { name: 'Notes', identifier: 'com.example.notes' },
     });
     expect(mocks.learn).toHaveBeenCalledWith([{ word: '共和国', heardAs: '共和过' }]);
-    // Learning only writes locally; the store's local change reaches sync through the debounced entry.
-    expect(mocks.syncRequest).not.toHaveBeenCalled();
+    expect(mocks.syncRequest).toHaveBeenCalled();
     // Learn and enter immediately, no receipt required.
   });
 
@@ -618,7 +617,7 @@ describe('观察窗', () => {
     );
   });
 
-  it('同词已存在只补误听形时只写本地，不另行直接请求同步', async () => {
+  it('同词已存在只补误听形时同样请求同步', async () => {
     mocks.helper.fieldContext.mockResolvedValueOnce(field(INSERTED));
     await openWindow(observation, { insertedText: INSERTED, targetId: TARGET, runId: null });
     mocks.helper.fieldContext.mockResolvedValue(field('今天中国人民共和国成立了'));
@@ -632,7 +631,7 @@ describe('观察窗', () => {
     await flush();
 
     expect(mocks.learn).toHaveBeenCalledWith([{ word: '共和国', heardAs: '共和过' }]);
-    expect(mocks.syncRequest).not.toHaveBeenCalled();
+    expect(mocks.syncRequest).toHaveBeenCalled();
   });
 
   it('新一次直写开始即按「切换输入框」结束上一窗，同一时刻至多一个窗', async () => {

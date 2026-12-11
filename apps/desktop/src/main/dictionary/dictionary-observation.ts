@@ -8,6 +8,7 @@ import { type DictionaryCandidatesRequestBody } from '@pressay/contracts';
 import { apiClient } from '../api/api-client.js';
 import { authStore } from '../account/auth-store.js';
 import { dictionaryStore } from './dictionary-store.js';
+import { dictionarySync } from './dictionary-sync.js';
 import { ownerEpoch } from '../storage/local-data.js';
 import { logger } from '../diagnostics/logger.js';
 import { nativeHelper, type FieldSnapshot } from '../system/native-helper.js';
@@ -354,8 +355,13 @@ export class DictionaryObservation {
     if (!guard.valid()) return 'signed_out';
     const learned = dictionaryStore.learn(result.data.candidates);
     this.lastLearnedCount = learned.length;
-    // Learned words and silent misheard-form additions are local commits; they reach the account through
-    // the debounced sync entry. Nothing changed means nothing to sync.
+    // If the same word already exists, only silent corrections are made: This is also a local modification.
+    // To be synchronized with the account; synchronization only pushes unconfirmed rows, and when nothing changes, it only performs a blank pull.
+    if (result.data.candidates.length > 0) {
+      void dictionarySync.request().catch((error: unknown) => {
+        logger.event('warn', { eventName: 'dictionary.sync.request_failed', error });
+      });
+    }
     if (learned.length === 0) return 'nothing_learned';
     // Learn and enter the dictionary immediately, no receipt required: Users see and delete it on the dictionary page.
     return 'learned';

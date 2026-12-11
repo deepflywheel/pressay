@@ -124,7 +124,6 @@ export {
   selectVocabularyInjection,
   countDictionaryHits,
   noteDictionaryUsage,
-  noteDictionaryWordUsage,
   DICTIONARY_MANUAL_TERM_MAX_LENGTH,
   VOCABULARY_TERM_SCHEMA,
   DICTIONARY_CAPACITY,

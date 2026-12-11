@@ -97,21 +97,6 @@ class PressayStoreTest {
   }
 
   @Test
-  fun 词表日志中混有使用行时学习词读取忽略使用行只取学习行() {
-    val store = temporaryStore()
-    val owner = "user-1"
-    store.accountDirectory(owner).mkdirs()
-    store.keyboardDictionaryLogFile(owner).writeText(
-      listOf(
-        PressayDictionaryUsage().line("run-1", "飞轮", listOf("飞轮"), PressayStore.nowIso())!!,
-        JSONObject().put("op", "learn").put("id", "l-1").put("word", "Twinread").put("heardAs", "Twin read")
-          .put("createdAt", PressayStore.nowIso()).toString()
-      ).joinToString("\n", postfix = "\n")
-    )
-    assertEquals(listOf("Twinread" to "Twin read"), store.learnedTerms(owner))
-  }
-
-  @Test
   fun 学习术语不超出线缆词汇限制() {
     val store = temporaryStore()
     val owner = "user-1"

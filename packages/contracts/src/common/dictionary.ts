@@ -744,18 +744,14 @@ function segmenterBoundaries(text: string): Boundaries | null {
 }
 
 /**
- * Fallback without `Intl.Segmenter` (React Native Hermes on iOS, Android and HarmonyOS).
- * Each Han, Hiragana or Katakana character is its own unit, because these scripts have no spaces between words;
- * other letters, digits and marks form runs split by spaces and punctuation. A Chinese term then matches as a
- * contiguous run of characters, and a Latin term still cannot match from inside a word.
+ * Downgrade without ICU: Split by whitespace. The Chinese character cannot be matched on this path, so it is used as a fallback without reliance.
+ * React Native's Hermes is going this way—the Chinese terms for mobile devices are not counted for now, but it has degenerated.
+ * "No bonus" instead of throwing errors, sorting is still available.
  */
-const FALLBACK_WORD_PATTERN =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[\p{L}\p{N}\p{M}])+/gu;
-
-function fallbackBoundaries(text: string): Boundaries {
+function whitespaceBoundaries(text: string): Boundaries {
   const starts: number[] = [];
   const ends = new Set<number>();
-  const pattern = new RegExp(FALLBACK_WORD_PATTERN.source, FALLBACK_WORD_PATTERN.flags);
+  const pattern = /\S+/gu;
   let match = pattern.exec(text);
   while (match !== null) {
     starts.push(match.index);
@@ -763,14 +759,6 @@ function fallbackBoundaries(text: string): Boundaries {
     match = pattern.exec(text);
   }
   return { starts, ends };
-}
-
-/** Exported for tests: hit counting with the fallback boundaries that runtimes without ICU use. */
-export function countDictionaryHitsWithoutSegmenter(
-  text: string,
-  terms: readonly string[],
-): Map<string, number> {
-  return countHits(text, terms, fallbackBoundaries);
 }
 
 /**
@@ -785,23 +773,11 @@ export function countDictionaryHitsWithoutSegmenter(
  * No matter how the segmentation granularity changes, it cannot be hit unless it is truncated from within a word.
  */
 export function countDictionaryHits(text: string, terms: readonly string[]): Map<string, number> {
-  return countHits(
-    text,
-    terms,
-    (normalized) => segmenterBoundaries(normalized) ?? fallbackBoundaries(normalized),
-  );
-}
-
-function countHits(
-  text: string,
-  terms: readonly string[],
-  boundaries: (normalized: string) => Boundaries,
-): Map<string, number> {
   const counts = new Map<string, number>();
   if (!text.trim() || terms.length === 0) return counts;
 
   const normalized = text.normalize('NFKC');
-  const { starts, ends } = boundaries(normalized);
+  const { starts, ends } = segmenterBoundaries(normalized) ?? whitespaceBoundaries(normalized);
   if (starts.length === 0) return counts;
 
   for (const term of terms) {
@@ -820,38 +796,6 @@ function countHits(
   }
 
   return counts;
-}
-
-/**
- * Apply hits a keyboard already counted (Android and HarmonyOS IME usage lines): each word adds its count to the live
- * entry with the same normalized form. Words without a live entry are ignored. Returns `null` when nothing matched.
- */
-export function noteDictionaryWordUsage(
-  rows: readonly DictionaryEntry[],
-  hits: readonly { readonly word: string; readonly count: number }[],
-  usedAtIso: string,
-): DictionaryEntry[] | null {
-  const counts = new Map<string, number>();
-  for (const hit of hits) {
-    if (!Number.isInteger(hit.count) || hit.count <= 0) continue;
-    const key = normalizeDictionaryWord(hit.word);
-    if (!key) continue;
-    counts.set(key, (counts.get(key) ?? 0) + hit.count);
-  }
-  if (counts.size === 0) return null;
-  let changed = false;
-  const next = rows.map((entry) => {
-    if (entry.deletedAt !== null) return entry;
-    const count = counts.get(normalizeDictionaryWord(entry.word));
-    if (count === undefined) return entry;
-    changed = true;
-    const lastUsedAt =
-      entry.lastUsedAt !== null && Date.parse(entry.lastUsedAt) > Date.parse(usedAtIso)
-        ? entry.lastUsedAt
-        : usedAtIso;
-    return { ...entry, frequencyUsed: entry.frequencyUsed + count, lastUsedAt, revision: null };
-  });
-  return changed ? next : null;
 }
 
 /**

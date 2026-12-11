@@ -2,14 +2,13 @@ import { z } from 'zod';
 
 import {
   normalizeDictionaryWord,
-  noteDictionaryWordUsage,
   observeDictionaryHeardAs,
   upsertDictionaryWord,
   type DictionaryEntry,
 } from '@pressay/contracts';
 
 /**
- * Learning and usage log of the mobile keyboard.
+ * Learning Log of the Mobile Keyboard.
  *
  * Keyboard extension and IME add additional writing when words are observed directly in the observation window; `dictionary.json` has only one writer, the host app.
  * So the learned words first fall into the keyboard's own log, and the host app merges them into the dictionary each time it reads them (**dictionary**).
@@ -29,32 +28,8 @@ export const DICTIONARY_LEARNED_LINE_SCHEMA = z
   .passthrough();
 export type DictionaryLearnedLine = z.infer<typeof DICTIONARY_LEARNED_LINE_SCHEMA>;
 
-/**
- * One delivered keyboard task's dictionary hits (Android and HarmonyOS IME). The IME counts the hits against the
- * terms it injected and writes only those words, never the delivered text. The ID is the task's request ID,
- * so the host merges each task at most once.
- */
-export const DICTIONARY_USED_LINE_SCHEMA = z
-  .object({
-    op: z.literal('use'),
-    id: z.string().min(1).max(64),
-    words: z
-      .array(
-        z.object({
-          word: z.string().min(1).max(100),
-          count: z.number().int().positive().max(1_000),
-        }),
-      )
-      .min(1)
-      .max(200),
-    usedAt: z.string().datetime(),
-  })
-  .passthrough();
-export type DictionaryUsedLine = z.infer<typeof DICTIONARY_USED_LINE_SCHEMA>;
-
 export type DictionaryLogLine =
   | { readonly kind: 'learn'; readonly line: DictionaryLearnedLine }
-  | { readonly kind: 'use'; readonly line: DictionaryUsedLine }
   /** Unreadable lines: Retained as is, written back as it was when the keyboard was compressed. */
   | { readonly kind: 'unreadable'; readonly raw: string };
 
@@ -77,11 +52,6 @@ export function parseDictionaryLog(text: string | null | undefined): DictionaryL
     const learned = DICTIONARY_LEARNED_LINE_SCHEMA.safeParse(json);
     if (learned.success) {
       lines.push({ kind: 'learn', line: learned.data });
-      continue;
-    }
-    const used = DICTIONARY_USED_LINE_SCHEMA.safeParse(json);
-    if (used.success) {
-      lines.push({ kind: 'use', line: used.data });
       continue;
     }
     lines.push({ kind: 'unreadable', raw });
@@ -164,14 +134,6 @@ export function applyDictionaryLog(
     if (!present.includes(lineId)) present.push(lineId);
     if (seen.has(lineId)) continue;
     seen.add(lineId);
-    if (item.kind === 'use') {
-      const used = noteDictionaryWordUsage(next, item.line.words, item.line.usedAt);
-      if (used) {
-        next = used;
-        changed = true;
-      }
-      continue;
-    }
     if (lineSuperseded(next, item.line)) continue;
     {
       const result = upsertDictionaryWord(next, {
