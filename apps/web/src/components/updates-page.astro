@@ -30,22 +30,16 @@ function atLeastRelease(version: string, floor: string) {
   const order = version.replace(/-.*$/u, '').localeCompare(floor, 'en', { numeric: true });
   return order > 0 || (order === 0 && !version.includes('-'));
 }
-// 1.1 Each version will only be displayed when both macOS and Windows have the corresponding version or higher activated; the patch for 1.0 is incorporated into 1.0 and is not listed separately.
+// Starting with 1.1, show an update once both desktop downloads reach that release.
 const bothAtLeast = (floor: string) =>
   atLeastRelease(macVersion, floor) && atLeastRelease(windowsVersion, floor);
-const currentVersion = bothAtLeast('1.4.0')
-  ? '1.4'
-  : bothAtLeast('1.3.0')
-    ? '1.3'
-    : bothAtLeast('1.2.0')
-      ? '1.2'
-      : bothAtLeast('1.1.0')
-        ? '1.1'
-        : /^1\./u.test(macVersion)
-          ? '1.0'
-          : macVersion.startsWith('0.9.') && windowsVersion.startsWith('0.9.')
-            ? '0.9'
-            : '0.8';
+const currentVersion =
+  ['1.5', '1.4', '1.3', '1.2', '1.1'].find((version) => bothAtLeast(`${version}.0`)) ??
+  (/^1\./u.test(macVersion)
+    ? '1.0'
+    : macVersion.startsWith('0.9.') && windowsVersion.startsWith('0.9.')
+      ? '0.9'
+      : '0.8');
 
 const page = en
   ? {
@@ -79,6 +73,16 @@ const pageDescription = Astro.props.description ?? page.description;
 
 const releases: readonly ReleaseCopy[] = en
   ? [
+      {
+        version: '1.5',
+        date: 'December 9, 2026',
+        title: 'Choose your preferred speech recognition service',
+        items: [
+          'In Settings, choose Soniox or Alibaba Cloud Bailian as the service Pressay tries first for real-time speech recognition.',
+          'If your preferred service cannot connect, Pressay tries the other one. If the connection drops mid-recording, Pressay tries to reconnect and can transcribe the saved recording if needed.',
+          'The new Privacy and data security page explains where your audio and text go and which third-party services process them.',
+        ],
+      },
       {
         version: '1.4',
         date: 'November 29, 2026',
@@ -223,6 +227,16 @@ const releases: readonly ReleaseCopy[] = en
   : hant
     ? [
         {
+          version: '1.5',
+          date: '2026 年 12 月 9 日',
+          title: '選擇你偏好的語音辨識服務',
+          items: [
+            '在設定中選擇 Soniox 或阿里雲百煉，Pressay 會優先使用你選的服務進行即時語音辨識。',
+            '如果首選服務無法連線，Pressay 會嘗試切換到備用服務。錄音途中斷線時會先嘗試重新連線，必要時可用已儲存的錄音轉成文字。',
+            '官網新增「隱私與資料安全」頁面，可以查看語音和文字會傳到哪裡，以及由哪些第三方服務處理。',
+          ],
+        },
+        {
           version: '1.4',
           date: '2026 年 11 月 29 日',
           title: '全平台更新：全新藍紫主題，登入更省事',
@@ -364,6 +378,16 @@ const releases: readonly ReleaseCopy[] = en
         },
       ]
     : [
+        {
+          version: '1.5',
+          date: '2026 年 12 月 9 日',
+          title: '选择你偏好的语音识别服务',
+          items: [
+            '在设置里选择 Soniox 或阿里云百炼，Pressay 会优先使用你选择的服务进行实时语音识别。',
+            '首选服务连不上时，Pressay 会尝试切换到备用服务。录音中途掉线会先尝试重连，必要时用已保存的录音完成转写。',
+            '官网新增「隐私与数据安全」页面，可以查看语音和文字会发往哪里，以及由哪些第三方服务处理。',
+          ],
+        },
         {
           version: '1.4',
           date: '2026 年 11 月 29 日',
