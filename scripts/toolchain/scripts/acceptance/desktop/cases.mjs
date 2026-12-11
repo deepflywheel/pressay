@@ -63,6 +63,7 @@ export function createContext(host, evidenceDirectory) {
       afterStop,
       timeout = 45,
       expectFrontmost,
+      expectStart = true,
     }) {
       host.keys.release();
       if (expectFrontmost) {
@@ -75,8 +76,20 @@ export function createContext(host, evidenceDirectory) {
       const mark = host.log.mark();
       const startedAt = Date.now();
       host.keys[mode === 'dictation' ? 'voice' : mode]();
+      // A start key the candidate never saw would turn the stop key into a start and shift every
+      // later task by one; stop here instead of letting the next cases inherit the recording.
+      await sleep(500);
+      const started = await host.bridge('window.pressay.voice.getState()').catch(() => null);
+      if (expectStart && started?.phase === 'idle') {
+        const stray = host.log.since(mark).map((event) => event.name);
+        if (!stray.some((name) => TERMINAL_EVENTS.has(name))) {
+          throw new Error(
+            `the ${mode} key did not start a task; front: ${host.focus?.() ?? host.frontmost()}`,
+          );
+        }
+      }
       if (afterStart) await afterStart();
-      await sleep((seconds + tail) * 1000);
+      await sleep(Math.max(0, (seconds + tail) * 1000 - 500));
       if (beforeStop) await beforeStop();
       const focus = host.focus ? host.focus() : null;
       let stoppedAt = null;
@@ -95,6 +108,17 @@ export function createContext(host, evidenceDirectory) {
       await sleep(900);
       events = host.log.since(mark);
       host.keys.release();
+      let leftover = null;
+      if (stop && !events.some((event) => TERMINAL_EVENTS.has(event.name))) {
+        // No terminal state in time: record what was left running and end it, so the next case
+        // starts from idle. The case still fails on the missing delivery.
+        leftover = (await host.bridge('window.pressay.voice.getState()').catch(() => null))?.phase;
+        if (leftover && leftover !== 'idle') {
+          await host.bridge('window.pressay.voice.cancel()').catch(() => {});
+          await sleep(1500);
+        }
+        context.observations[`unfinished-task-${mark}`] = leftover ?? 'unknown';
+      }
       const delivery = events.find((event) => event.name === 'voice.delivery.completed');
       if (focus) context.observations[`focus-before-stop-${mark}`] = focus;
       const terminal = events.findLast((event) => TERMINAL_EVENTS.has(event.name));
@@ -108,6 +132,8 @@ export function createContext(host, evidenceDirectory) {
         deliveredMs: delivery && stoppedAt ? Date.parse(delivery.time) - stoppedAt : null,
         names: events.map((event) => event.name),
         focus,
+        startedPhase: started?.phase ?? null,
+        leftover,
       };
     },
   };

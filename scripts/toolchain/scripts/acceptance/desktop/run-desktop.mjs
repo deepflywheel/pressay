@@ -11,6 +11,11 @@
  *   --translate-modifier  second modifier of the translation shortcut (default lshift; rshift on Windows)
  *   --voice <name>        system voice that renders the speech files
  *   --rounds <n>          rounds for T14 (default 20)
+ *   --skip D19,C13        leave these cases out of a full run
+ *   --backend-port <n>    development backend the fault proxy forwards to (default 10040)
+ *   --proxy-port <n>      local port of the fault proxy the candidate is pointed at (default 10048)
+ *   --web-url <url>       development website, for the cases that hand over to a browser
+ *   --speaker             allow the cases that play speech through the loudspeaker (D13)
  *   --keep-candidate      leave the instrumented candidate running afterwards
  *   --list                print the case identifiers and exit
  *
@@ -25,9 +30,24 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { execFileSync } from 'node:child_process';
-import { runCases, writeResults } from '../report.mjs';
-import { CASES, createContext } from './cases.mjs';
+import { runCases, selectCases, writeResults } from '../report.mjs';
+import { createFaultProxy } from '../fault-proxy.mjs';
+import { CASES as CORE_CASES, createContext } from './cases.mjs';
+import { CASES as ACCOUNT_CASES } from './cases-account.mjs';
+import { CASES as DELIVERY_CASES } from './cases-delivery.mjs';
+import { CASES as LONG_CASES } from './cases-long.mjs';
+import { CASES as NETWORK_CASES } from './cases-network.mjs';
+import { CASES as WINDOW_CASES } from './cases-windows.mjs';
 import { sleep } from './host-shared.mjs';
+
+const CASES = [
+  ...CORE_CASES,
+  ...DELIVERY_CASES,
+  ...WINDOW_CASES,
+  ...ACCOUNT_CASES,
+  ...NETWORK_CASES,
+  ...LONG_CASES,
+];
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 
@@ -41,6 +61,11 @@ const { values } = parseArgs({
     'renderer-url': { type: 'string', default: 'http://localhost:10044/' },
     voice: { type: 'string' },
     rounds: { type: 'string', default: '20' },
+    skip: { type: 'string' },
+    'backend-port': { type: 'string', default: '10040' },
+    'proxy-port': { type: 'string', default: '10048' },
+    'web-url': { type: 'string', default: 'http://127.0.0.1:10041' },
+    speaker: { type: 'boolean', default: false },
     out: { type: 'string' },
     'keep-candidate': { type: 'boolean', default: false },
     list: { type: 'boolean', default: false },
@@ -75,13 +100,11 @@ if (!platform) {
   process.exit(2);
 }
 
-const selected = values.only
-  ? values.only.split(',').map((id) => {
-      const found = CASES.find((item) => item.id === id.trim());
-      if (!found) throw new Error(`unknown case ${id}; use --list`);
-      return found;
-    })
-  : CASES;
+const selected = selectCases(CASES, {
+  only: values.only,
+  skip: values.skip,
+  platform: process.platform,
+});
 
 const appRoot = path.resolve(values['app-root']);
 const head = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
@@ -104,7 +127,21 @@ const host = await platform.create({
   rendererUrl: values['renderer-url'],
   voice: values.voice ?? platform.voice,
   rounds: Number(values.rounds),
+  webUrl: values['web-url'],
+  speaker: values.speaker,
 });
+
+// The candidate always reaches the backend through the fault proxy, so a network case changes
+// the proxy's mode instead of restarting the candidate or touching the machine's network.
+const proxy = await createFaultProxy({
+  listenPort: Number(values['proxy-port']),
+  targetPort: Number(values['backend-port']),
+});
+host.launchDefaults = {
+  env: { PRESSAY_API_BASE_URL: proxy.url },
+  args: [`--pressay-acceptance-proxy=${proxy.port}`],
+};
+const context = (directory) => Object.assign(createContext(host, directory), { network: proxy });
 
 host.prepare();
 // The first delivery after a start is recorded on its own line of the report. On Windows it has
@@ -115,7 +152,7 @@ if (!host.running() || !host.instrumented()) {
   if (host.running()) await host.quit();
   await host.launch();
   mkdirSync(path.join(out, 'startup'), { recursive: true });
-  const startup = createContext(host, path.join(out, 'startup'));
+  const startup = context(path.join(out, 'startup'));
   try {
     await host.editor.open();
     const run = await startup.voice({
@@ -137,11 +174,15 @@ try {
   results = await runCases({
     cases: selected,
     out,
-    makeContext: (directory) => createContext(host, directory),
+    makeContext: context,
     beforeCase: async () => {
+      await proxy.set('pass');
+      // A case may leave the candidate stopped or started with one-off options.
+      if (host.running() && host.dirty) await host.quit();
       if (!host.running()) await host.launch();
     },
     afterCase: async () => {
+      await proxy.set('pass');
       host.keys.release();
       try {
         host.editor.closeAll();
@@ -160,6 +201,7 @@ try {
       .catch(() => {});
     if (!values['keep-candidate']) await host.quit().catch(() => {});
   }
+  await proxy.close();
 }
 
 process.exit(

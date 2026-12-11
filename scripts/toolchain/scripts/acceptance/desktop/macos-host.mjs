@@ -21,7 +21,7 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createBridge, createLog, sleep, writeSilence } from './host-shared.mjs';
+import { createBridge, createLog, createUi, sleep, writeSilence } from './host-shared.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export { sleep };
@@ -89,7 +89,10 @@ export function createMacHost(options) {
     running: () => pids(pattern).length > 0,
     helperPids: () => pids('native/mac-helper/pressay-mac-helper'),
 
-    async launch() {
+    async launch(overrides = {}) {
+      const launchOptions = { ...host.launchDefaults, ...overrides };
+      host.launched = launchOptions;
+      host.dirty = Object.keys(overrides).length > 0;
       if (!existsSync(executable)) {
         throw new Error(
           `development shell missing at ${executable}; start the dev stack once first`,
@@ -104,9 +107,14 @@ export function createMacHost(options) {
           path.join(appRoot, 'artifacts/desktop/dist-dev/main/index.js'),
           '--no-sandbox',
           '--pressay-profile=development',
-          '--use-fake-device-for-media-stream',
-          `--use-file-for-fake-audio-capture=${microphone}%noloop`,
+          ...(launchOptions.microphone === 'real'
+            ? []
+            : [
+                '--use-fake-device-for-media-stream',
+                `--use-file-for-fake-audio-capture=${microphone}%noloop`,
+              ]),
           `--remote-debugging-port=${debugPort}`,
+          ...(launchOptions.args ?? []),
         ],
         {
           cwd: path.join(appRoot, 'apps/desktop'),
@@ -121,6 +129,7 @@ export function createMacHost(options) {
             CI: '1',
             VITE_DEV_SERVER_URL: options.rendererUrl,
             DF_PORTS_LEASE_FILE: path.join(appRoot, 'artifacts/commands/dev/port-leases.json'),
+            ...(launchOptions.env ?? {}),
           },
         },
       );
@@ -158,11 +167,24 @@ export function createMacHost(options) {
       const result = spawnSync('pgrep', ['-fl', pattern], { encoding: 'utf8' });
       return (
         result.stdout.includes(`--use-file-for-fake-audio-capture=${microphone}%noloop`) &&
-        result.stdout.includes(`--remote-debugging-port=${debugPort}`)
+        result.stdout.includes(`--remote-debugging-port=${debugPort}`) &&
+        (host.launchDefaults.args ?? []).every((arg) => result.stdout.includes(arg))
       );
     },
 
     bridge,
+    ui: createUi(bridge, pages),
+    /** Options every launch uses unless a case overrides them: `{ env, args, microphone }`. */
+    launchDefaults: {},
+    /** Options of the launch that produced the running candidate, or null when it was found running. */
+    launched: null,
+    /** True when the running candidate was started with one-off options; the runner restarts it. */
+    dirty: false,
+    /** Quits and starts the candidate again, with one-off launch options. */
+    async relaunch(overrides = {}) {
+      if (host.running()) await host.quit();
+      await host.launch(overrides);
+    },
 
     // --- keys --------------------------------------------------------------------------------
 
@@ -182,6 +204,18 @@ export function createMacHost(options) {
       },
       caretToEnd: () => key('key', KEY.down, 'lcmd'),
       paste: () => key('key', KEY.v, 'lcmd'),
+      /** Raw key steps in order: `{ down }` or `{ up }` (a host-tool key name) or `{ wait }` in milliseconds. */
+      sequence: (steps) =>
+        key(
+          'seq',
+          ...steps.map((step) =>
+            step.wait !== undefined
+              ? `w:${step.wait}`
+              : step.down
+                ? `d:${step.down}`
+                : `u:${step.up}`,
+          ),
+        ),
     },
 
     // --- speech ------------------------------------------------------------------------------
@@ -272,6 +306,87 @@ export function createMacHost(options) {
         await sleep(1500);
         await host.editor.open();
       },
+      /**
+       * Moves focus to a read-only area of TextEdit itself: its About panel, a window of the same
+       * application with nothing editable. The menu item is addressed by position (first item of
+       * the application menu) so the interface language does not matter. Needs Accessibility
+       * trust for the process that runs the script. Returns what holds the focus, as evidence.
+       */
+      async readOnlyArea() {
+        // UNVERIFIED: not yet exercised on a real machine (menu position, focus attributes).
+        osascript(
+          'tell application "System Events" to tell process "TextEdit"',
+          'set frontmost to true',
+          'click menu item 1 of menu 1 of menu bar item 2 of menu bar 1',
+          'end tell',
+        );
+        await sleep(800);
+        const [windowName = '', role = ''] = osascript(
+          'tell application "System Events" to tell process "TextEdit"',
+          'set windowName to "unknown"',
+          'set focusRole to "none"',
+          'try',
+          'set windowName to (name of (value of attribute "AXFocusedWindow")) as text',
+          'end try',
+          'try',
+          'set focusRole to (role of (value of attribute "AXFocusedUIElement")) as text',
+          'end try',
+          'return windowName & tab & focusRole',
+          'end tell',
+        )
+          .trim()
+          .split('\t');
+        const front = host.frontmost();
+        if (front !== 'TextEdit' || role === 'AXTextArea' || role === 'AXTextField') {
+          throw new Error(
+            `focus did not move to a read-only area of TextEdit (frontmost ${front}, window ${windowName}, role ${role})`,
+          );
+        }
+        return { application: front, window: windowName, role };
+      },
+      /** The About panel has no scripting handle; quitting TextEdit removes it without residue. */
+      leaveReadOnlyArea() {
+        spawnSync('osascript', ['-e', 'tell application "TextEdit" to quit saving no']);
+      },
+    },
+
+    /**
+     * A second target application for the cross-application case: Script Editor. It ships with
+     * macOS, its document is a plain editable text view, the text reads back through scripting
+     * without Accessibility trust, and an unsaved document closed with `saving no` leaves nothing
+     * behind (Notes and Stickies both persist what is typed).
+     */
+    second: {
+      name: 'Script Editor',
+      /** Starts it with one empty document, without bringing it to the front. */
+      async open() {
+        // UNVERIFIED: that a scripted start shows no open panel and focuses the script text view.
+        osascript('tell application "Script Editor" to make new document');
+        await sleep(1200);
+      },
+      async activate() {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          osascript('tell application "Script Editor" to activate');
+          await sleep(700);
+          if (host.frontmost() === 'Script Editor') return;
+        }
+        throw new Error(
+          `Script Editor did not come to the front; frontmost is ${host.frontmost()}`,
+        );
+      },
+      get: () =>
+        osascript('tell application "Script Editor" to get contents of document 1').replace(
+          /\n$/u,
+          '',
+        ),
+      close() {
+        spawnSync('osascript', ['-e', 'tell application "Script Editor" to quit saving no']);
+      },
+    },
+
+    /** Plays a sound file through the default output device and returns when it has finished. */
+    speaker: {
+      play: (file) => run('afplay', [file]),
     },
 
     /** Moves the foreground to another application. */

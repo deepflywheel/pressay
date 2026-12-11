@@ -129,3 +129,23 @@ export function writeResults({ out, title, notes, summary, results }) {
   if (totals.fail + totals.error > 0) return 1;
   return totals.partial > 0 ? 3 : 0;
 }
+
+/**
+ * Picks the cases of one run. `only` (comma-separated identifiers) wins over everything; a full
+ * run leaves out the cases in `skip` and those not meant for `platform`. Cases marked
+ * `standalone` change state other cases depend on (account, onboarding), so they go last.
+ */
+export function selectCases(cases, { only, skip, platform }) {
+  if (only) {
+    return only.split(',').map((id) => {
+      const found = cases.find((item) => item.id === id.trim());
+      if (!found) throw new Error(`unknown case ${id}; use --list`);
+      return found;
+    });
+  }
+  const skipped = new Set((skip ?? '').split(',').map((id) => id.trim()));
+  const kept = cases.filter(
+    (item) => !skipped.has(item.id) && (!item.platforms || item.platforms.includes(platform)),
+  );
+  return [...kept.filter((item) => !item.standalone), ...kept.filter((item) => item.standalone)];
+}

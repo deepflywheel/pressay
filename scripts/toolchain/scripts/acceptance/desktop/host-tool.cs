@@ -3,6 +3,7 @@
 //
 //   host-tool tap <key> | combo <key>... | key <key> [modifier...] | repeat <key> <count> [modifier...]
 //   host-tool release | state | front | away
+//   host-tool seq <step>...   raw steps in order: d:<key> press, u:<key> release, w:<ms> wait
 //   host-tool editor-open | editor-activate | editor-get | editor-set | editor-select <start> <length>
 //   host-tool editor-end | editor-close
 //   host-tool clip-get | clip-set | clip-fingerprint | clip-file <path> | clip-image <path>
@@ -258,6 +259,15 @@ public static class HostTool {
         foreach (string modifier in modifiers) { Send(modifier, false); Thread.Sleep(30); }
         return 0;
       }
+      case "seq":
+        foreach (string step in rest) {
+          if (step.Length < 3 || step[1] != ':') throw new ArgumentException("bad step " + step);
+          string value = step.Substring(2);
+          if (step[0] == 'w') Thread.Sleep(int.Parse(value));
+          else if (step[0] == 'd' || step[0] == 'u') Send(value, step[0] == 'd');
+          else throw new ArgumentException("bad step " + step);
+        }
+        return 0;
       case "release":
         foreach (string modifier in Modifiers) Send(modifier, false);
         return 0;

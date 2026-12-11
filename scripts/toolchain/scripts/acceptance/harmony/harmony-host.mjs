@@ -1,5 +1,5 @@
 /**
- * HarmonyOS host driver for the scripted mobile acceptance cases.
+ * HarmonyOS host driver for the scripted mobile acceptance cases (see ../mobile/host-contract.md).
  *
  * Everything goes through hdc: the interface is read with `uitest dumpLayout` (it includes the
  * input method window), taps go through `uitest uiInput`, and speech is a WAV file sent into the
@@ -7,17 +7,63 @@
  *
  * The keyboard's buttons carry no accessibility label on HarmonyOS, so they are found by the
  * status text and by geometry: the main voice button is the largest button, cancel is the topmost
- * button while recording, and the command key is the bottom-left button.
+ * button while recording, and the command key is the bottom-left button. Elements that show a
+ * text (key caps, picker blocks, hints) are found by that text.
+ *
+ * Commands and selectors that were not confirmed on the test phone or in the application source
+ * are marked `UNVERIFIED`.
  */
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { sleep } from '../mobile/cases.mjs';
 import { createCorpus } from '../mobile/speech.mjs';
 
 const DEVICE_FILE = '/data/local/tmp/pressay-acceptance';
 const NOTES = 'com.huawei.hmos.notepad';
+// UNVERIFIED: the system browser's bundle and ability names (the field notes only say "browser").
+const BROWSER = { bundle: 'com.huawei.hmos.browser', ability: 'MainAbility' };
 const LABELS = { START: '点击说话', STOP: '再次点击以完成', CANCEL: '取消录音', COMMAND: '帮我写' };
+/** Visible names on the keyboard and in the app, from the Simplified Chinese resources. */
+const KEYBOARD = {
+  space: '空格',
+  undo: '撤销',
+  redo: '重做',
+  rewriteAll: '所有文本',
+  rewriteParagraph: '这一段',
+  returnKeys: ['换行', '前往', '加入', '下一项', '继续', '搜索', '发送', '完成'],
+};
+const TABS = ['首页', '历史记录', '词典', '账户'];
+/** Labelled controls of the dictionary screen that are not words. */
+const DICTIONARY_CONTROLS = new Set([
+  ...TABS,
+  '搜索',
+  '添加到词典',
+  '编辑',
+  '删除',
+  '全部',
+  '自动添加',
+  '手动添加',
+  '关闭',
+]);
+/** `{ paragraph: n }` counts paragraphs from 0, like the character offsets next to it. */
+const FIRST_PARAGRAPH = 0;
+/** OpenHarmony key codes for `uitest uiInput keyEvent`. */
+const KEYCODE = {
+  left: 2014,
+  right: 2015,
+  a: 2017,
+  v: 2038,
+  shift: 2047,
+  return: 2054,
+  delete: 2055,
+  ctrl: 2072,
+  home: 2081,
+  end: 2082,
+};
+const INPUT_TYPES = /TextInput|TextArea|Search|RichEditor/u;
+
+const named = (label, name) => label.includes(name);
 
 /** Flattens a dumpLayout tree; every node carries the bundle and ability of its window. */
 function parseNodes(json) {
@@ -31,10 +77,14 @@ function parseNodes(json) {
         text: attributes.text ?? '',
         type: attributes.type ?? '',
         id: attributes.id ?? '',
+        hint: attributes.hint ?? '',
+        description: attributes.description ?? '',
         owner,
         ability,
         left,
         top,
+        right,
+        bottom,
         area: (right - left) * (bottom - top),
         x: Math.round((left + right) / 2),
         y: Math.round((top + bottom) / 2),
@@ -48,8 +98,24 @@ function parseNodes(json) {
   return nodes;
 }
 
+/** Visible texts of nodes, each once, in tree order. */
+const names = (nodes) => [
+  ...new Set(nodes.flatMap((node) => [node.text, node.description]).filter(Boolean)),
+];
+const frame = (nodes) => ({
+  left: Math.min(...nodes.map((node) => node.left)),
+  top: Math.min(...nodes.map((node) => node.top)),
+  right: Math.max(...nodes.map((node) => node.right)),
+  bottom: Math.max(...nodes.map((node) => node.bottom)),
+});
+const characters = (text) => Array.from(text);
+
 export function createHarmonyHost(options) {
   const { hdc, device, bundle, workDir, voice } = options;
+  const browser = options.other ?? BROWSER;
+  /** Device ports the debug build reaches the development backend through (`hdc rport`). */
+  const backendPorts = (options.backendPorts ?? [10040]).map(String);
+  const mappingsFile = path.join(workDir, 'reverse-mappings.json');
   mkdirSync(workDir, { recursive: true });
 
   const run = (args) => {
@@ -88,17 +154,169 @@ export function createHarmonyHost(options) {
     return [];
   };
   const tap = (node) => shell(`uitest uiInput click ${node.x} ${node.y}`);
+  const keyEvent = (...codes) => shell(`uitest uiInput keyEvent ${codes.join(' ')}`);
+  /** The same key (combination) `count` times in one shell call. */
+  const repeatKey = (count, ...codes) =>
+    count > 0
+      ? shell(
+          `i=0; while [ $i -lt ${count} ]; do uitest uiInput keyEvent ${codes.join(' ')}; i=$((i+1)); done`,
+        )
+      : null;
   /** Nodes of the Pressay keyboard window (the app's own window belongs to EntryAbility). */
-  const keyboard = async () =>
-    (await dump()).filter((node) => node.owner === bundle && node.ability !== 'EntryAbility');
+  const keyboardOf = (nodes) =>
+    nodes.filter((node) => node.owner === bundle && node.ability !== 'EntryAbility');
+  const keyboard = async () => keyboardOf(await dump());
+  const appNodes = async () =>
+    (await dump()).filter((node) => node.owner === bundle && node.ability === 'EntryAbility');
   const status = (nodes) => nodes.filter((node) => node.type === 'Text').map((node) => node.text);
   const recording = (nodes) => status(nodes).some((text) => text.includes(LABELS.STOP));
   const idle = (nodes) => status(nodes).some((text) => text.includes(LABELS.START));
   const body = (nodes) =>
     nodes.find((node) => node.owner === NOTES && node.id.startsWith('content_area'));
+  /** The keyboard's states as the labels the shared cases ask for, then its visible texts. */
+  const keyboardNames = (nodes) => {
+    const states = recording(nodes)
+      ? [LABELS.STOP, LABELS.CANCEL]
+      : idle(nodes)
+        ? [LABELS.START, LABELS.COMMAND]
+        : [];
+    return [...new Set([...states, ...names(nodes)])];
+  };
+  /** A keyboard element by the name a person would use: unlabelled buttons by geometry, the rest by text. */
+  const locate = (nodes, label) => {
+    const buttons = nodes.filter((node) => node.type === 'Button');
+    const active = recording(nodes);
+    const waiting = idle(nodes);
+    const leftColumn = buttons.filter((item) => item.x < 300).toSorted((a, b) => b.top - a.top);
+    if (label === LABELS.CANCEL && active) return buttons.toSorted((a, b) => a.top - b.top)[0];
+    if (label === LABELS.COMMAND && waiting) return leftColumn[0];
+    if ((label === LABELS.STOP && active) || (label === LABELS.START && waiting)) {
+      return buttons.toSorted((a, b) => b.area - a.area)[0];
+    }
+    // UNVERIFIED: undo sits one key above the command key and redo one above undo (VoiceFace layout).
+    if (label === KEYBOARD.undo && waiting) return leftColumn[1];
+    if (label === KEYBOARD.redo && waiting) return leftColumn[2];
+    return (
+      nodes.find((node) => node.text === label) ?? nodes.find((node) => named(node.text, label))
+    );
+  };
+  const keyboardUp = async (label) => {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      await sleep(1500);
+      const shown = label ? await host.keyboard.has(label) : (await keyboard()).length > 0;
+      if (shown) return true;
+    }
+    return false;
+  };
+
+  /**
+   * Runs one `uitest uiInput` gesture and reads the keyboard while the finger is down. uitest
+   * gestures are single commands, so the layout is dumped from a second hdc call meanwhile.
+   */
+  const gesture = async (command) => {
+    // UNVERIFIED: that a layout dump works while another uitest gesture is in progress.
+    const child = spawn(hdc, ['-t', device, 'shell', `uitest uiInput ${command}`]);
+    const done = new Promise((resolve) => {
+      child.on('close', resolve);
+      child.on('error', resolve);
+    });
+    let finished = false;
+    void done.then(() => {
+      finished = true;
+    });
+    const seen = [];
+    await sleep(700);
+    for (let sample = 0; sample < 4 && !finished; sample += 1) {
+      try {
+        const text = run([
+          'shell',
+          `uitest dumpLayout -p ${DEVICE_FILE}-hold.json >/dev/null; cat ${DEVICE_FILE}-hold.json`,
+        ]);
+        seen.push(...keyboardOf(parseNodes(JSON.parse(text))));
+      } catch {
+        // A dump that fails mid-gesture only loses this sample.
+      }
+      await sleep(200);
+    }
+    await done;
+    return seen;
+  };
+
+  /** Moves the caret of the focused field to a character index of `text`. */
+  const moveCaret = async (text, index) => {
+    const total = characters(text).length;
+    const position = Math.max(0, Math.min(index, total));
+    const fromStart = position <= total - position;
+    // UNVERIFIED: Ctrl+Home / Ctrl+End and arrow keys from `uitest uiInput keyEvent` in Notes.
+    await keyEvent(KEYCODE.ctrl, fromStart ? KEYCODE.home : KEYCODE.end);
+    await repeatKey(
+      fromStart ? position : total - position,
+      fromStart ? KEYCODE.right : KEYCODE.left,
+    );
+  };
+  /** Character range of paragraph `n` (paragraphs are separated by line breaks). */
+  const paragraphRange = (text, n) => {
+    const paragraphs = text.split('\n');
+    const index = n - FIRST_PARAGRAPH;
+    if (index < 0 || index >= paragraphs.length) {
+      throw new Error(`paragraph ${n} does not exist (${paragraphs.length} paragraphs)`);
+    }
+    const from = paragraphs
+      .slice(0, index)
+      .reduce((sum, paragraph) => sum + characters(paragraph).length + 1, 0);
+    return { from, length: characters(paragraphs[index]).length };
+  };
+
+  const readMappings = () =>
+    // `fport ls` lists the forward and reverse tasks of every connected device.
+    // UNVERIFIED: its line format (target, two tcp ends, a [Reverse] marker).
+    spawnSync(hdc, ['fport', 'ls'], { encoding: 'utf8' })
+      .stdout.split('\n')
+      .filter((line) => line.includes(device) && /reverse/iu.test(line))
+      .map((line) => /(tcp:\d+)\s+(tcp:\d+)/u.exec(line))
+      .filter(Boolean)
+      .map((match) => ({ device: match[1], host: match[2] }));
+
+  /** Brings Pressay to the front and opens a bottom tab; detail pages are left with Back. */
+  const openTab = async (name) => {
+    await host.app.open();
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const nodes = await appNodes();
+      const node = nodes.filter((item) => item.text === name).toSorted((a, b) => b.y - a.y)[0];
+      const bar = new Set(
+        nodes.filter((item) => TABS.includes(item.text)).map((item) => item.text),
+      );
+      if (node && bar.size >= TABS.length) {
+        await tap(node);
+        await sleep(1500);
+        return;
+      }
+      await shell('uitest uiInput keyEvent Back');
+      await sleep(1200);
+      if (!(await host.app.foreground())) await host.app.open();
+    }
+    throw new Error(`Pressay: the ${name} tab did not appear`);
+  };
+
+  /** The system browser's search field: the second external application. */
+  const browserInput = (nodes) =>
+    nodes.find((node) => node.owner === browser.bundle && INPUT_TYPES.test(node.type));
+  const bringBrowser = async (restart) => {
+    if (restart) await shell(`aa force-stop ${browser.bundle}`);
+    await shell(`aa start -b ${browser.bundle} -a ${browser.ability}`);
+    await sleep(2500);
+    let input = browserInput(await dump());
+    if (!input) throw new Error('Browser: no search field on its start page');
+    await tap(input);
+    await sleep(1500);
+    // Tapping the start page's search box may open a separate search page with its own field.
+    input = browserInput(await dump()) ?? input;
+    return input;
+  };
 
   const host = {
     options,
+    platform: 'harmony',
     labels: LABELS,
     screenshotExtension: 'jpeg',
     /**
@@ -109,6 +327,15 @@ export function createHarmonyHost(options) {
     limits: {
       command:
         '鸿蒙的指令录音全程由输入法自己的麦克风采集，文件语料到不了，按清单正文用真实麦克风执行',
+      fields: '华为测试机上没有已确认的带密码框、电话框的应用',
+      swipeAway: 'hdc 没有只移除最近任务而不强停应用的命令，划掉卡片须在最近任务界面手动完成',
+      permission: '零售版鸿蒙没有授予或撤销应用权限、开关通知的命令行入口，须在系统设置里手动操作',
+      inputMethod: '没有经核实的切换当前输入法的 hdc 命令，须在键盘的切换入口或系统设置里手动切换',
+      ...(options.allowLock
+        ? {}
+        : {
+            lock: '未确认华为测试机有无锁屏密码，远程熄屏后可能无人能解锁；确认无密码后用 options.allowLock 开启',
+          }),
     },
 
     ready() {
@@ -139,28 +366,158 @@ export function createHarmonyHost(options) {
     },
 
     keyboard: {
-      /** The states the keyboard is in, as the labels the shared cases ask for. */
-      async labels() {
-        const nodes = await keyboard();
-        if (recording(nodes)) return [LABELS.STOP, LABELS.CANCEL];
-        return idle(nodes) ? [LABELS.START, LABELS.COMMAND] : [];
-      },
-      has: async (label) => (await host.keyboard.labels()).includes(label),
+      /** The states the keyboard is in, as the labels the shared cases ask for, and its visible texts. */
+      labels: async () => keyboardNames(await keyboard()),
+      has: async (label) => (await host.keyboard.labels()).some((item) => named(item, label)),
       async tap(label) {
-        const nodes = await keyboard();
-        const buttons = nodes.filter((node) => node.type === 'Button');
-        const active = recording(nodes);
-        let node;
-        if (label === LABELS.CANCEL && active) {
-          node = buttons.toSorted((a, b) => a.top - b.top)[0];
-        } else if (label === LABELS.COMMAND && idle(nodes)) {
-          node = buttons.filter((item) => item.x < 300).toSorted((a, b) => b.top - a.top)[0];
-        } else if ((label === LABELS.STOP && active) || (label === LABELS.START && idle(nodes))) {
-          node = buttons.toSorted((a, b) => b.area - a.area)[0];
-        }
+        const node = locate(await keyboard(), label);
         if (!node) return { ok: false, error: `not found: ${label}` };
         await tap(node);
         return { ok: true };
+      },
+      /**
+       * Press and hold with `uitest uiInput`: `longClick` for a hold released on the button, `drag`
+       * (a long press, then a move) for a slide. The tool fixes the press time, so `seconds` is not
+       * honoured. The rewrite blocks are the left and right halves of the keyboard; a translation
+       * target is located by a first hold that is released on the cancel zone.
+       */
+      async hold(label, { slideTo, release = 'on' } = {}) {
+        const nodes = await keyboard();
+        const node = locate(nodes, label);
+        if (!node) return { ok: false, error: `not found: ${label}`, during: [] };
+        if (slideTo && release === 'outside') {
+          return {
+            ok: false,
+            error: 'a uitest drag has one end point: it cannot slide to a block and then leave it',
+            during: [],
+          };
+        }
+        const box = frame(nodes);
+        const width = box.right - box.left;
+        const height = box.bottom - box.top;
+        // Bottom middle: the cancel zone of both pickers, and off every hold button.
+        const cancel = {
+          x: Math.round(box.left + width / 2),
+          y: Math.round(box.bottom - height * 0.08),
+        };
+        const upper = Math.round(box.top + height * 0.3);
+        const during = new Set();
+        const hold = async (command) => {
+          const seen = await gesture(command);
+          for (const name of keyboardNames(seen)) during.add(name);
+          return seen;
+        };
+        let end = null;
+        if (slideTo === KEYBOARD.rewriteAll)
+          end = { x: Math.round(box.left + width * 0.22), y: upper };
+        else if (slideTo === KEYBOARD.rewriteParagraph) {
+          end = { x: Math.round(box.left + width * 0.78), y: upper };
+        } else if (slideTo) {
+          const seen = await hold(`drag ${node.x} ${node.y} ${cancel.x} ${cancel.y} 600`);
+          end = seen.find((item) => item.type === 'Text' && named(item.text, slideTo));
+          await sleep(1500);
+          if (recording(await keyboard())) {
+            // No picker opened, so the release counted as a tap and started a recording.
+            const stop = locate(await keyboard(), LABELS.CANCEL);
+            if (stop) await tap(stop);
+            return { ok: false, error: `holding ${label} opened no picker`, during: [...during] };
+          }
+          if (!end) {
+            return { ok: false, error: `not found while holding: ${slideTo}`, during: [...during] };
+          }
+        } else if (release === 'outside') {
+          end = cancel;
+        }
+        await hold(
+          end ? `drag ${node.x} ${node.y} ${end.x} ${end.y} 600` : `longClick ${node.x} ${node.y}`,
+        );
+        return { ok: true, during: [...during] };
+      },
+      /**
+       * Taps key caps of the typing surface in order. Caps are found by the character they show;
+       * 'space' and 'return' by their text, 'delete' and 'shift' (icons) beside the bottom letter row.
+       */
+      async keys(sequence) {
+        let nodes = await keyboard();
+        const find = (name) => {
+          const caps = nodes.filter((node) => node.type === 'Text');
+          if (name === 'space') return caps.find((node) => node.text === KEYBOARD.space);
+          if (name === 'return')
+            return caps.find((node) => KEYBOARD.returnKeys.includes(node.text));
+          if (name === 'delete' || name === 'shift') {
+            const z = caps.find((node) => node.text.toLowerCase() === 'z');
+            const x = caps.find((node) => node.text.toLowerCase() === 'x');
+            const m = caps.find((node) => node.text.toLowerCase() === 'm');
+            if (!z || !x || !m) return undefined;
+            // The field notes tapped backspace 1.2 key pitches right of the M key's centre.
+            const offset = Math.round((x.x - z.x) * 1.2);
+            return name === 'delete' ? { x: m.x + offset, y: m.y } : { x: z.x - offset, y: z.y };
+          }
+          return caps.find((node) => node.text === name);
+        };
+        for (const name of sequence) {
+          let node = find(name);
+          if (!node) {
+            // The layer may have changed (shift, 123, a candidate bar); read the keys again.
+            await sleep(400);
+            nodes = await keyboard();
+            node = find(name);
+          }
+          if (!node) return { ok: false, error: `key not found: ${name}` };
+          await tap(node);
+          await sleep(250);
+          if (name.length > 1 && !['space', 'delete'].includes(name)) nodes = await keyboard();
+        }
+        return { ok: true };
+      },
+      /**
+       * Switches to the voice surface or to the first typing keyboard of the switcher bar. Typing
+       * keyboards show a short name there; the voice entry is an icon, found as the bar item of
+       * the same size that holds no text.
+       */
+      async surface(name) {
+        const showing = (nodes) =>
+          name === 'voice' ? idle(nodes) : nodes.some((node) => node.text === KEYBOARD.space);
+        let nodes = await keyboard();
+        if (showing(nodes)) return { ok: true };
+        const box = frame(nodes);
+        // UNVERIFIED: the switcher bar's place (top fifth of the keyboard) and its items' node types.
+        const glyphs = nodes.filter(
+          (node) =>
+            node.type === 'Text' &&
+            node.text &&
+            characters(node.text).length <= 3 &&
+            node.y < box.top + (box.bottom - box.top) * 0.2,
+        );
+        if (glyphs.length === 0) {
+          return { ok: false, error: 'the keyboard switcher bar is not showing' };
+        }
+        let tab = glyphs[0];
+        if (name === 'voice') {
+          const inside = (outer, inner) =>
+            inner.x >= outer.left &&
+            inner.x <= outer.right &&
+            inner.y >= outer.top &&
+            inner.y <= outer.bottom;
+          const item = nodes
+            .filter((node) => node.type !== 'Text' && inside(node, glyphs[0]))
+            .toSorted((a, b) => a.area - b.area)[0];
+          tab =
+            item &&
+            nodes.find(
+              (node) =>
+                node.type === item.type &&
+                Math.abs(node.top - item.top) <= 4 &&
+                Math.abs(node.area - item.area) <= item.area * 0.05 &&
+                !glyphs.some((glyph) => inside(node, glyph)),
+            );
+          if (!tab)
+            return { ok: false, error: 'the voice entry of the switcher bar was not found' };
+        }
+        await tap(tab);
+        await sleep(1000);
+        nodes = await keyboard();
+        return showing(nodes) ? { ok: true } : { ok: false, error: `${name} surface did not show` };
       },
     },
 
@@ -197,9 +554,154 @@ export function createHarmonyHost(options) {
         await shell(`uitest uiInput text '${value.replace(/'/gu, '')}'`);
         await sleep(800);
       },
+      /** 'return' | 'delete' | 'end' | 'home'; end and home act on the current line. */
+      async key(name) {
+        if (!['return', 'delete', 'end', 'home'].includes(name)) {
+          throw new Error(`unknown key ${name}`);
+        }
+        // UNVERIFIED: numeric key codes with `uitest uiInput keyEvent` (only Back was used by hand).
+        await keyEvent(KEYCODE[name]);
+        await sleep(300);
+      },
+      /** 'all' | { paragraph: n } | { from, length }, in characters of the draft. */
+      async select(what) {
+        // UNVERIFIED: Ctrl+A and Shift+arrow selection from injected key events in Notes.
+        if (what === 'all') {
+          await keyEvent(KEYCODE.ctrl, KEYCODE.a);
+          await sleep(400);
+          return;
+        }
+        const text = await host.target.text();
+        const total = characters(text).length;
+        const { from, length } =
+          what.paragraph === undefined ? what : paragraphRange(text, what.paragraph);
+        if (from === 0 && length >= total) {
+          await keyEvent(KEYCODE.ctrl, KEYCODE.a);
+        } else {
+          await moveCaret(text, from);
+          // One Shift+Right per character, each its own uitest call, so long ranges are slow.
+          await repeatKey(Math.min(length, total - from), KEYCODE.shift, KEYCODE.right);
+        }
+        await sleep(400);
+      },
+      /** 'end' | { paragraph: n, offset }. */
+      async caret(position) {
+        const text = await host.target.text();
+        if (position === 'end') {
+          await moveCaret(text, characters(text).length);
+        } else {
+          const range = paragraphRange(text, position.paragraph);
+          await moveCaret(text, range.from + Math.min(position.offset ?? 0, range.length));
+        }
+        await sleep(300);
+      },
+      /** Pastes the device clipboard at the caret. */
+      async paste() {
+        // UNVERIFIED: Ctrl+V from injected key events in Notes.
+        await keyEvent(KEYCODE.ctrl, KEYCODE.v);
+        await sleep(600);
+      },
+      /** Brings the note back to the front, as it was left, with its keyboard up. */
+      async focus() {
+        await shell(`aa start -b ${NOTES} -a MainAbility`);
+        await sleep(2000);
+        const input = body(await dump());
+        if (!input) throw new Error('Notes: the note editor is not showing');
+        await tap(input);
+        if (!(await keyboardUp())) throw new Error('the Pressay keyboard did not appear');
+      },
+    },
+
+    other: {
+      text: async () => browserInput(await dump())?.text ?? '',
+      /** Restarts the browser with its search field empty and focused and the voice keyboard up. */
+      async open() {
+        const input = await bringBrowser(true);
+        if (input.text) {
+          await keyEvent(KEYCODE.ctrl, KEYCODE.a);
+          await keyEvent(KEYCODE.delete);
+        }
+        if (!(await keyboardUp(LABELS.START))) {
+          throw new Error('the Pressay voice keyboard did not appear');
+        }
+      },
+      /** Brings the browser back to the front, as it was left, with the keyboard up. */
+      async focus() {
+        await bringBrowser(false);
+        if (!(await keyboardUp())) throw new Error('the Pressay keyboard did not appear');
+      },
     },
 
     app: {
+      /** Brings Pressay to the front; a cold start when it is not running. */
+      async open() {
+        await shell(`aa start -b ${bundle} -a EntryAbility`);
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          await sleep(1200);
+          if (await host.app.foreground()) return;
+        }
+        throw new Error('Pressay did not come to the front');
+      },
+      /** Force-stops the app, its input method included. */
+      async kill() {
+        await shell(`aa force-stop ${bundle}`);
+        await sleep(800);
+      },
+      /** Pressay's own window is on screen (the layout dump lists the windows that are showing). */
+      // UNVERIFIED: that a background application's window is absent from the layout dump.
+      foreground: async () => (await appNodes()).length > 0,
+      /** Labels and visible texts of the Pressay window in front. */
+      labels: async () => names(await appNodes()),
+      has: async (text) => (await host.app.labels()).some((item) => named(item, text)),
+      async tap(text) {
+        const nodes = await appNodes();
+        const node =
+          nodes.find((item) => item.text === text) ??
+          nodes.find((item) => named(item.text, text) || named(item.description, text));
+        if (!node) return { ok: false, error: `not found: ${text}` };
+        await tap(node);
+        await sleep(600);
+        return { ok: true };
+      },
+      /** Types into the field with that label or placeholder, replacing what it holds. */
+      async fill(name, value) {
+        const nodes = await appNodes();
+        const inputs = nodes.filter((node) => INPUT_TYPES.test(node.type));
+        let input = inputs.find((node) =>
+          [node.hint, node.description, node.text].some((item) => named(item, name)),
+        );
+        if (!input) {
+          // A field named by a caption above it.
+          const caption = nodes.find((node) => named(node.text, name));
+          input =
+            caption &&
+            inputs
+              .filter((node) => node.bottom >= caption.top)
+              .toSorted((a, b) => Math.abs(a.y - caption.y) - Math.abs(b.y - caption.y))[0];
+        }
+        if (!input) return { ok: false, error: `field not found: ${name}` };
+        await tap(input);
+        await sleep(800);
+        if (input.text) {
+          await keyEvent(KEYCODE.ctrl, KEYCODE.a);
+          await keyEvent(KEYCODE.delete);
+        }
+        const quoted = `'${value.replace(/'/gu, '')}'`;
+        // UNVERIFIED: `uiInput inputText` (text at a point) for text that is not ASCII.
+        await shell(
+          /^[\x20-\x7e]*$/u.test(value)
+            ? `uitest uiInput text ${quoted}`
+            : `uitest uiInput inputText ${input.x} ${input.y} ${quoted}`,
+        );
+        await sleep(800);
+        return { ok: true };
+      },
+      async back() {
+        await shell('uitest uiInput keyEvent Back');
+        await sleep(800);
+      },
+      /** Opens a bottom tab by its visible name. */
+      tab: (name) => openTab(name),
       /** Texts of the newest history entries, newest first (time prefix removed). */
       async history(limit = 3) {
         await shell(`aa start -b ${bundle} -a EntryAbility`);
@@ -216,6 +718,161 @@ export function createHarmonyHost(options) {
           if (rows.length > 0) return rows.slice(0, limit);
         }
         return [];
+      },
+      /** The words listed on the dictionary screen (all sources), scrolling to the end of the list. */
+      async dictionary() {
+        await openTab('词典');
+        const words = [];
+        for (let page = 0; page < 12; page += 1) {
+          const nodes = await appNodes();
+          const bar = nodes.find((node) => node.text === '首页');
+          // A word row is a button labelled with the word, like a history row.
+          const rows = nodes.filter(
+            (node) =>
+              node.type === 'Button' &&
+              node.text &&
+              !DICTIONARY_CONTROLS.has(node.text) &&
+              (!bar || node.bottom < bar.top),
+          );
+          const fresh = rows.map((node) => node.text).filter((word) => !words.includes(word));
+          if (fresh.length === 0) break;
+          words.push(...fresh);
+          const box = frame(nodes);
+          const x = Math.round((box.left + box.right) / 2);
+          const from = Math.round(box.top + (box.bottom - box.top) * 0.7);
+          const to = Math.round(box.top + (box.bottom - box.top) * 0.3);
+          await shell(`uitest uiInput swipe ${x} ${from} ${x} ${to} 800`);
+          await sleep(1200);
+        }
+        return words;
+      },
+      /**
+       * Numbers of the home screen: `words` is the lifetime word count (the screen abbreviates it
+       * from one thousand up, e.g. 1.8K), `used` and `limit` the period quota; a value the screen
+       * does not show (Pro has no quota card, statistics are a dash offline) is null. The account
+       * screen shows no usage numbers.
+       */
+      async usage() {
+        await openTab('首页');
+        await sleep(1500);
+        const text = (await appNodes())
+          .filter((node) => node.type === 'Text' && node.text)
+          .map((node) => node.text)
+          .join('\n');
+        const number = (value) => Number(value.replace(/,/gu, ''));
+        const scale = { '': 1, K: 1e3, M: 1e6, B: 1e9, T: 1e12 };
+        const words = /([\d.]+)([KMBT]?) 字\s*\n累计字数/u.exec(text);
+        const quota = /([\d,]+) \/\s*([\d,]+)/u.exec(text);
+        return {
+          words: words ? Math.round(Number(words[1]) * scale[words[2]]) : null,
+          used: quota ? number(quota[1]) : null,
+          limit: quota ? number(quota[2]) : null,
+        };
+      },
+    },
+
+    device: {
+      async home() {
+        // UNVERIFIED: the Home key name (Back is the one used by hand).
+        await shell('uitest uiInput keyEvent Home');
+        await sleep(800);
+      },
+      /**
+       * 'offline' removes the `hdc rport` mappings of the backend ports, the debug build's only
+       * path to the development backend; 'online' restores exactly the mappings that were removed.
+       * Other mappings (Metro) and the phone's own network stay.
+       */
+      async network(mode) {
+        if (mode === 'offline') {
+          const cut = readMappings().filter((mapping) =>
+            backendPorts.includes(mapping.device.slice(4)),
+          );
+          const saved = existsSync(mappingsFile)
+            ? JSON.parse(readFileSync(mappingsFile, 'utf8'))
+            : [];
+          const remembered = [
+            ...saved,
+            ...cut.filter((mapping) => !saved.some((item) => item.device === mapping.device)),
+          ];
+          if (remembered.length === 0) {
+            return { ok: false, error: `no hdc rport mapping for port ${backendPorts.join(', ')}` };
+          }
+          // Remembered on disk too, so a run that dies offline can still be restored.
+          writeFileSync(mappingsFile, JSON.stringify(remembered));
+          for (const mapping of cut) run(['fport', 'rm', mapping.device, mapping.host]);
+          return { ok: true, mappings: remembered };
+        }
+        if (mode !== 'online') throw new Error(`unknown network mode ${mode}`);
+        const saved = existsSync(mappingsFile)
+          ? JSON.parse(readFileSync(mappingsFile, 'utf8'))
+          : [];
+        const present = readMappings();
+        for (const mapping of saved) {
+          if (!present.some((item) => item.device === mapping.device)) {
+            run(['rport', mapping.device, mapping.host]);
+          }
+        }
+        rmSync(mappingsFile, { force: true });
+        return { ok: true, mappings: saved };
+      },
+      ...(options.allowLock
+        ? {
+            // UNVERIFIED: `power-shell suspend` / `wakeup` on a retail build.
+            async lock() {
+              await shell('power-shell suspend');
+              await sleep(1000);
+            },
+          }
+        : {}),
+      /** Wakes the screen and swipes the lock screen up; a lock screen with a credential stays. */
+      async unlock() {
+        // UNVERIFIED: `power-shell wakeup` on a retail build, and the swipe's coordinates on other screens.
+        await shell('power-shell wakeup');
+        await sleep(800);
+        await shell('uitest uiInput swipe 540 2000 540 600 2000');
+        await sleep(800);
+      },
+      /**
+       * Installs a package. `replace` (the default) installs over the installed Pressay and keeps
+       * its data; `replace: false` uninstalls Pressay first, so the install is a first install.
+       */
+      async install(file, { replace = true } = {}) {
+        if (!replace) {
+          // UNVERIFIED: `hdc uninstall <bundle>`.
+          spawnSync(hdc, ['-t', device, 'uninstall', bundle], { encoding: 'utf8' });
+        }
+        const result = spawnSync(hdc, ['-t', device, 'install', ...(replace ? ['-r'] : []), file], {
+          encoding: 'utf8',
+          maxBuffer: 1 << 28,
+        });
+        const output = `${result.stdout}${result.stderr}`.trim();
+        return result.status === 0 && /successfully/iu.test(output) && !/\[Fail\]/u.test(output)
+          ? { ok: true }
+          : { ok: false, error: output.slice(-400) };
+      },
+      /** { name, build } of the installed Pressay, or null when it is not installed. */
+      async version() {
+        // UNVERIFIED: `bm dump -n` printing versionName / versionCode as JSON fields on this phone.
+        let info;
+        try {
+          info = run(['shell', `bm dump -n ${bundle}`]);
+        } catch {
+          return null;
+        }
+        const name = /"versionName":\s*"([^"]+)"/u.exec(info)?.[1];
+        const build = /"versionCode":\s*(\d+)/u.exec(info)?.[1];
+        return name ? { name, build: Number(build) } : null;
+      },
+      /**
+       * The device clipboard text. hdc cannot read the pasteboard, so it is pasted into the
+       * browser's search field and read back: the browser comes to the front (call
+       * `target.focus()` afterwards) and a single-line field flattens line breaks.
+       */
+      async clipboard() {
+        await host.other.open();
+        await keyEvent(KEYCODE.ctrl, KEYCODE.v);
+        await sleep(800);
+        return host.other.text();
       },
     },
   };

@@ -5,7 +5,11 @@
  * Content quality is not judged here; these cases judge entry, delivery, boundaries, and history.
  */
 import { brief, createChecks } from '../report.mjs';
-export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+import { CASES as APP_CASES } from './cases-app.mjs';
+import { CASES as VOICE_CASES } from './cases-voice.mjs';
+import { sleep } from './util.mjs';
+
+export { sleep };
 
 const JIA = '今天下午三点在二号会议室开项目周会';
 const YI = '请大家提前准备好本周的进度和风险';
@@ -58,7 +62,7 @@ export function createContext(host, evidenceDirectory) {
   return context;
 }
 
-export const CASES = [
+const CORE_CASES = [
   {
     id: 'D2',
     title: 'Delivery matches history',
@@ -166,3 +170,6 @@ export const CASES = [
     },
   },
 ];
+
+/** Cases a host cannot run at all name the capability in `needs`; the runner reports them as not judged. */
+export const CASES = [...CORE_CASES, ...VOICE_CASES, ...APP_CASES];

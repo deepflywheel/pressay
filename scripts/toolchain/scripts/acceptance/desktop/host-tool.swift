@@ -12,6 +12,7 @@
 //   host-tool pasteboard-image <path>        put an image on the pasteboard
 //   host-tool pasteboard-rich <html file>   put rich text (RTF plus plain text) on the pasteboard
 //   host-tool repeat <keyCode> <count> [mods…]  tap a key several times with modifiers held
+//   host-tool seq <step>…                    raw steps in order: d:<mod|kNN> press, u:<mod|kNN> release, w:<ms> wait
 import AppKit
 import CryptoKit
 
@@ -101,6 +102,23 @@ case "repeat":
   }
   nap(0.03)
   for name in arguments.dropFirst(4).reversed() { modifier(name, false) }
+case "seq":
+  for step in arguments.dropFirst(2) {
+    let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
+    guard parts.count == 2 else { fail("bad step \(step)") }
+    if parts[0] == "w" {
+      guard let milliseconds = Double(parts[1]) else { fail("bad wait \(step)") }
+      nap(milliseconds / 1000)
+      continue
+    }
+    guard parts[0] == "d" || parts[0] == "u" else { fail("bad step \(step)") }
+    if modifiers[parts[1]] != nil {
+      modifier(parts[1], parts[0] == "d")
+    } else {
+      guard let code = CGKeyCode(parts[1].dropFirst()) else { fail("bad key \(parts[1])") }
+      key(code, parts[0] == "d")
+    }
+  }
 case "release":
   for (_, entry) in modifiers {
     let event = CGEvent(keyboardEventSource: source, virtualKey: entry.0, keyDown: false)!

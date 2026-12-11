@@ -20,7 +20,14 @@ import {
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createBridge, createLog, sleep, wavSeconds, writeSilence } from './host-shared.mjs';
+import {
+  createBridge,
+  createLog,
+  createUi,
+  sleep,
+  wavSeconds,
+  writeSilence,
+} from './host-shared.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRAMEWORK = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319';
@@ -87,7 +94,10 @@ export function createWindowsHost(options) {
         .filter(Boolean)
         .map((line) => Number(line.split('\t')[0])),
 
-    async launch() {
+    async launch(overrides = {}) {
+      const launchOptions = { ...host.launchDefaults, ...overrides };
+      host.launched = launchOptions;
+      host.dirty = Object.keys(overrides).length > 0;
       const executable = createRequire(path.join(appRoot, 'apps/desktop/package.json'))('electron');
       if (!existsSync(microphone)) await host.speech.silence(1);
       const log = openSync(path.join(workDir, 'candidate.log'), 'a');
@@ -98,9 +108,14 @@ export function createWindowsHost(options) {
           path.join(appRoot, 'artifacts/desktop/dist-dev/main/index.js'),
           '--no-sandbox',
           '--pressay-profile=development',
-          '--use-fake-device-for-media-stream',
-          `--use-file-for-fake-audio-capture=${microphone}%noloop`,
+          ...(launchOptions.microphone === 'real'
+            ? []
+            : [
+                '--use-fake-device-for-media-stream',
+                `--use-file-for-fake-audio-capture=${microphone}%noloop`,
+              ]),
           `--remote-debugging-port=${debugPort}`,
+          ...(launchOptions.args ?? []),
         ],
         {
           cwd: path.join(appRoot, 'apps/desktop'),
@@ -115,6 +130,7 @@ export function createWindowsHost(options) {
             CI: '1',
             VITE_DEV_SERVER_URL: options.rendererUrl,
             DF_PORTS_LEASE_FILE: path.join(appRoot, 'artifacts/commands/dev/port-leases.json'),
+            ...(launchOptions.env ?? {}),
           },
         },
       );
@@ -151,10 +167,23 @@ export function createWindowsHost(options) {
       candidates().some(
         ({ command }) =>
           command.includes(`--use-file-for-fake-audio-capture=${microphone}%noloop`) &&
-          command.includes(`--remote-debugging-port=${debugPort}`),
+          command.includes(`--remote-debugging-port=${debugPort}`) &&
+          (host.launchDefaults.args ?? []).every((arg) => command.includes(arg)),
       ),
 
     bridge,
+    ui: createUi(bridge, pages),
+    /** Options every launch uses unless a case overrides them: `{ env, args, microphone }`. */
+    launchDefaults: {},
+    /** Options of the launch that produced the running candidate, or null when it was found running. */
+    launched: null,
+    /** True when the running candidate was started with one-off options; the runner restarts it. */
+    dirty: false,
+    /** Quits and starts the candidate again, with one-off launch options. */
+    async relaunch(overrides = {}) {
+      if (host.running()) await host.quit();
+      await host.launch(overrides);
+    },
 
     // --- keys --------------------------------------------------------------------------------
 
@@ -168,6 +197,18 @@ export function createWindowsHost(options) {
       /** The classic edit control keeps one undo level and redoes with a second Ctrl+Z. */
       redo: () => key(['key', key(['front']).split('\t')[2] === 'Edit' ? 'z' : 'y', 'lctrl']),
       paste: () => key(['key', 'v', 'lctrl']),
+      /** Raw key steps in order: `{ down }` or `{ up }` (a host-tool key name) or `{ wait }` in milliseconds. */
+      sequence: (steps) =>
+        key([
+          'seq',
+          ...steps.map((step) =>
+            step.wait !== undefined
+              ? `w:${step.wait}`
+              : step.down
+                ? `d:${step.down}`
+                : `u:${step.up}`,
+          ),
+        ]),
       /** Selects `length` characters starting at `start`; offsets count a line break as one. */
       select(start, length) {
         const raw = key(['editor-get']);
@@ -245,6 +286,25 @@ export function createWindowsHost(options) {
         key(['editor-close']);
         await sleep(1500);
         await host.editor.open();
+      },
+    },
+
+    /** Plays a WAV file through the default output device and returns when it has finished. */
+    speaker: {
+      play(file) {
+        // UNVERIFIED: not yet exercised on a real machine.
+        const result = spawnSync(
+          'powershell',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            `(New-Object System.Media.SoundPlayer '${file.replace(/'/gu, "''")}').PlaySync()`,
+          ],
+          { encoding: 'utf8' },
+        );
+        if (result.error) throw result.error;
+        if (result.status !== 0) throw new Error(`speaker playback failed: ${result.stderr}`);
       },
     },
 

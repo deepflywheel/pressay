@@ -116,3 +116,110 @@ export function wavSeconds(file) {
     data < 0 ? bytes.length - 44 : Math.min(bytes.readUInt32LE(data + 4), bytes.length - data - 8);
   return length / byteRate;
 }
+
+/**
+ * Reads and operates the candidate's own windows through the debugging port: the page is the
+ * window's HTML file name (hub.html, onboarding.html, login.html, capsule.html, alert.html,
+ * translation.html). Elements are found the way a person finds them, by visible text or
+ * accessible name; a CSS selector is the fallback for elements without either.
+ */
+export function createUi(bridge, pages) {
+  const FIND = `
+    const visible = (element) => {
+      const box = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+    };
+    const nameOf = (element) =>
+      (element.getAttribute('aria-label') || element.innerText || element.value || element.getAttribute('placeholder') || '').trim();
+    const find = (target) => {
+      if (target.selector) return [...document.querySelectorAll(target.selector)].filter(visible)[target.index ?? 0] ?? null;
+      const pool = [...document.querySelectorAll(target.within ? target.within + ' *' : 'button, a, [role], input, textarea, select, label, summary, [tabindex]')].filter(visible);
+      const exact = pool.filter((element) => nameOf(element) === target.text);
+      const loose = exact.length > 0 ? exact : pool.filter((element) => nameOf(element).includes(target.text));
+      // The innermost match is the control itself, not a container that inherits its text.
+      const inner = loose.filter((element) => !loose.some((other) => other !== element && element.contains(other)));
+      return inner[target.index ?? 0] ?? null;
+    };
+  `;
+  const target = (value) => JSON.stringify(typeof value === 'string' ? { text: value } : value);
+  const ui = {
+    /** File names of the candidate's open windows. */
+    async windows() {
+      return (await pages())
+        .filter((item) => item.type === 'page')
+        .map((item) => new URL(item.url).pathname.split('/').pop());
+    },
+    isOpen: async (page) => (await ui.windows()).includes(page),
+    text: (page) => bridge('document.body.innerText', page),
+    /** Current hub route or any other location detail, as evidence. */
+    location: (page) => bridge('location.hash || location.pathname', page),
+    exists: (page, what) =>
+      bridge(`(() => { ${FIND} return find(${target(what)}) !== null; })()`, page),
+    /** `{ disabled, text, value, checked }` of an element, or null. */
+    state: (page, what) =>
+      bridge(
+        `(() => { ${FIND} const element = find(${target(what)}); if (!element) return null;
+          return { disabled: element.disabled === true || element.getAttribute('aria-disabled') === 'true', text: nameOf(element), value: element.value ?? null, checked: element.checked ?? element.getAttribute('aria-checked') ?? element.getAttribute('aria-selected') ?? null }; })()`,
+        page,
+      ),
+    /** Clicks with real pointer events so press handlers that ignore `click()` still fire. */
+    async click(page, what) {
+      const clicked = await bridge(
+        `(() => { ${FIND} const element = find(${target(what)}); if (!element) return false;
+          element.scrollIntoView({ block: 'center' });
+          const box = element.getBoundingClientRect();
+          const init = { bubbles: true, cancelable: true, composed: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+          element.dispatchEvent(new PointerEvent('pointerdown', init));
+          element.dispatchEvent(new MouseEvent('mousedown', init));
+          element.focus?.();
+          element.dispatchEvent(new PointerEvent('pointerup', init));
+          element.dispatchEvent(new MouseEvent('mouseup', init));
+          element.dispatchEvent(new MouseEvent('click', init));
+          return true; })()`,
+        page,
+      );
+      if (!clicked) throw new Error(`${page}: nothing to click for ${target(what)}`);
+      await sleep(400);
+    },
+    /** Replaces the value of an input the way typing does, so controlled inputs see the change. */
+    async fill(page, what, value) {
+      const filled = await bridge(
+        `(() => { ${FIND} const element = find(${target(what)}); if (!element) return false;
+          element.focus();
+          const proto = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(proto, 'value').set.call(element, ${JSON.stringify(value)});
+          element.dispatchEvent(new InputEvent('input', { bubbles: true, data: ${JSON.stringify(value)}, inputType: 'insertText' }));
+          element.dispatchEvent(new Event('change', { bubbles: true }));
+          return true; })()`,
+        page,
+      );
+      if (!filled) throw new Error(`${page}: no input for ${target(what)}`);
+      await sleep(200);
+    },
+    /** Sends a key to the focused element of a window (Enter, Escape, …). */
+    press: (page, key) =>
+      bridge(
+        `(() => { const element = document.activeElement ?? document.body;
+          for (const type of ['keydown', 'keyup']) element.dispatchEvent(new KeyboardEvent(type, { key: ${JSON.stringify(key)}, code: ${JSON.stringify(key)}, bubbles: true, cancelable: true }));
+          return true; })()`,
+        page,
+      ),
+    /** Waits until `probe()` is truthy; returns its value, or null after `seconds`. */
+    async wait(probe, seconds = 10, interval = 300) {
+      const deadline = Date.now() + seconds * 1000;
+      for (;;) {
+        const value = await Promise.resolve()
+          .then(probe)
+          .catch(() => null);
+        if (value) return value;
+        if (Date.now() >= deadline) return null;
+        await sleep(interval);
+      }
+    },
+    waitText: (page, text, seconds = 10) =>
+      ui.wait(async () => (await ui.text(page)).includes(text), seconds),
+    waitWindow: (page, seconds = 15) => ui.wait(() => ui.isOpen(page), seconds),
+  };
+  return ui;
+}
