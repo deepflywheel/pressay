@@ -2,15 +2,15 @@ import { DOWNLOAD_PAGE } from '../content/download';
 import type { Copy } from '../content/locale-copy';
 import { SEO_ENTITY } from './seo';
 
-/** The activated download version snapshot has been verified by behavioral testing; it does not follow the client candidate version. iOS has not yet been released. */
+/** Defaults for local builds use published download versions. Release builds can override them with activated versions. */
 const publishedVersions: {
   macOS: string;
   windows: string;
   android: string | null;
   iosListed: boolean;
 } = {
-  macOS: '1.3.1',
-  windows: '1.3.1',
+  macOS: '1.5.0',
+  windows: '1.5.0',
   android: '1.1.0',
   iosListed: false,
 };
