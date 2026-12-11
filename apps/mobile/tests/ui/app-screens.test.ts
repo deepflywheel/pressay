@@ -23,9 +23,14 @@ describe('移动端页面与设计组件', () => {
     // Do not increase height: Cover on top of the keyboard, with height equal to the keyboard's geometry, without changing the total height of the keyboard.
     expect(surfaceSources()).toContain('minHeight: NOTICE_HEIGHT');
     expect(android).toContain('tr(R.string.quota_backup_upgrade)');
-    expect(keyboard).toContain('action: localized("quota_backup_upgrade")');
     expect(android).toContain('if (quota) tr(R.string.quota_backup_upgrade) else null');
-    expect(keyboard).toContain('action: quota ? localized("quota_backup_upgrade") : nil');
+    // App Review 4.4: the iOS keyboard extension carries no upgrade or purchase prompt; quota notices only inform.
+    expect(keyboard).not.toContain('quota_backup_upgrade');
+    expect(keyboard).not.toContain('pressay://purchases');
+    expect(keyboard).toContain('showNotice(.quota, text: quota.message, action: nil,');
+    expect(keyboard).toContain(
+      'showNotice(.quotaBackup, text: message, action: nil, seconds: nil)',
+    );
   });
 
   it('首页双列统计使用短单位，避免速度说明在窄卡片中重复换行', () => {
