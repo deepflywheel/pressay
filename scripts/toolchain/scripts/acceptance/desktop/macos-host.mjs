@@ -15,17 +15,18 @@ import {
   existsSync,
   mkdirSync,
   openSync,
-  readFileSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+import { createBridge, createLog, sleep, writeSilence } from './host-shared.mjs';
 
-const KEY = { escape: 53, z: 6, a: 0, up: 126, down: 125, left: 123, right: 124, return: 36 };
+const here = path.dirname(fileURLToPath(import.meta.url));
+export { sleep };
+
+const KEY = { escape: 53, z: 6, a: 0, v: 9, up: 126, down: 125, left: 123, right: 124, return: 36 };
 
 function run(command, args, options = {}) {
   // pbcopy and pbpaste fall back to a legacy encoding without a UTF-8 locale.
@@ -68,58 +69,7 @@ export function createMacHost(options) {
     return result.stdout.split('\n').filter(Boolean).map(Number);
   };
 
-  /** Debuggable renderers; empty while the candidate is still starting. */
-  const pages = async () => {
-    try {
-      return await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
-    } catch {
-      return [];
-    }
-  };
-
-  /** Evaluates an expression in a renderer that has the desktop bridge and returns its JSON value. */
-  async function bridge(expression, page = 'hub.html') {
-    const list = await pages();
-    const target = list.find((item) => item.url.includes(page)) ?? list[0];
-    if (!target)
-      throw new Error('no debuggable renderer; is the candidate running with the debug port?');
-    const socket = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => {
-      socket.addEventListener('open', resolve, { once: true });
-      socket.addEventListener('error', reject, { once: true });
-    });
-    try {
-      const reply = await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('renderer evaluation timed out')), 20_000);
-        socket.addEventListener('message', (event) => {
-          const message = JSON.parse(event.data);
-          if (message.id !== 1) return;
-          clearTimeout(timer);
-          resolve(message);
-        });
-        socket.send(
-          JSON.stringify({
-            id: 1,
-            method: 'Runtime.evaluate',
-            params: {
-              expression: `(async () => JSON.stringify(await (${expression})))()`,
-              awaitPromise: true,
-              returnByValue: true,
-            },
-          }),
-        );
-      });
-      if (reply.result?.exceptionDetails) {
-        throw new Error(
-          reply.result.exceptionDetails.exception?.description ?? 'renderer evaluation failed',
-        );
-      }
-      const value = reply.result?.result?.value;
-      return value === undefined ? undefined : JSON.parse(value);
-    } finally {
-      socket.close();
-    }
-  }
+  const { pages, bridge } = createBridge(debugPort);
 
   const host = {
     options,
@@ -231,6 +181,7 @@ export function createMacHost(options) {
         if (length > 0) key('repeat', KEY.right, length, 'lshift');
       },
       caretToEnd: () => key('key', KEY.down, 'lcmd'),
+      paste: () => key('key', KEY.v, 'lcmd'),
     },
 
     // --- speech ------------------------------------------------------------------------------
@@ -271,23 +222,7 @@ export function createMacHost(options) {
       },
       async silence(seconds) {
         const file = path.join(corpus, `silence-${seconds}.wav`);
-        if (!existsSync(file)) {
-          const samples = Math.round(seconds * 48_000);
-          const header = Buffer.alloc(44);
-          header.write('RIFF', 0);
-          header.writeUInt32LE(36 + samples * 2, 4);
-          header.write('WAVEfmt ', 8);
-          header.writeUInt32LE(16, 16);
-          header.writeUInt16LE(1, 20);
-          header.writeUInt16LE(1, 22);
-          header.writeUInt32LE(48_000, 24);
-          header.writeUInt32LE(96_000, 28);
-          header.writeUInt16LE(2, 32);
-          header.writeUInt16LE(16, 34);
-          header.write('data', 36);
-          header.writeUInt32LE(samples * 2, 40);
-          writeFileSync(file, Buffer.concat([header, Buffer.alloc(samples * 2)]));
-        }
+        if (!existsSync(file)) writeSilence(file, seconds);
         copyFileSync(file, microphone);
         return seconds;
       },
@@ -300,11 +235,12 @@ export function createMacHost(options) {
         'tell application "System Events" to get name of first process whose frontmost is true',
       ).trim(),
 
-    textEdit: {
+    editorName: 'TextEdit',
+    editor: {
       async open(text = '') {
         osascript('tell application "TextEdit"', 'activate', 'make new document', 'end tell');
-        await host.textEdit.activate();
-        if (text) host.textEdit.set(text);
+        await host.editor.activate();
+        if (text) host.editor.set(text);
         await sleep(300);
       },
       /** Brings TextEdit to the front and confirms it; another app may grab the foreground. */
@@ -334,11 +270,12 @@ export function createMacHost(options) {
       async restart() {
         spawnSync('osascript', ['-e', 'tell application "TextEdit" to quit saving no']);
         await sleep(1500);
-        await host.textEdit.open();
+        await host.editor.open();
       },
     },
 
-    finder: async () => {
+    /** Moves the foreground to another application. */
+    away: async () => {
       osascript('tell application "Finder" to activate');
       await sleep(600);
     },
@@ -349,6 +286,8 @@ export function createMacHost(options) {
       fingerprint: () => key('pasteboard').trim(),
       setFile: (file) => key('pasteboard-file', file),
       setImage: (file) => key('pasteboard-image', file),
+      /** Writes a small image file to use as a pasteboard sample. */
+      sampleImage: (file) => run('screencapture', ['-x', '-R', '0,0,64,64', file]),
       setRichText(html) {
         const file = path.join(workDir, 'pasteboard.html');
         writeFileSync(file, `<meta charset="utf-8">${html}`);
@@ -358,26 +297,7 @@ export function createMacHost(options) {
 
     // --- diagnostic log ------------------------------------------------------------------------
 
-    log: {
-      mark: () => (existsSync(devlog) ? readFileSync(devlog, 'utf8').split('\n').length - 1 : 0),
-      since(mark) {
-        if (!existsSync(devlog)) return [];
-        return readFileSync(devlog, 'utf8')
-          .split('\n')
-          .slice(mark)
-          .filter(Boolean)
-          .flatMap((line) => {
-            try {
-              const entry = JSON.parse(line);
-              const attributes = { ...entry.attributes };
-              delete attributes['pressay.app'];
-              return [{ time: entry.time, name: entry['event.name'] ?? '', attributes }];
-            } catch {
-              return [];
-            }
-          });
-      },
-    },
+    log: createLog(devlog),
   };
   return host;
 }

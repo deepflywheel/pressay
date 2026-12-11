@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { brief, createChecks } from '../report.mjs';
-import { sleep } from './macos-host.mjs';
+import { sleep } from './host-shared.mjs';
 
 const TERMINAL_EVENTS = new Set([
   'voice.delivery.completed',
@@ -124,19 +124,19 @@ export const CASES = [
     async run(t) {
       const { host } = t;
       host.pasteboard.setText(CLIPBOARD_SENTINEL);
-      await host.textEdit.open();
-      const before = host.textEdit.get();
+      await host.editor.open();
+      const before = host.editor.get();
       let unchangedWhileRecording = true;
       const run = await t.voice({
         say: JIA,
-        expectFrontmost: 'TextEdit',
+        expectFrontmost: host.editorName,
         beforeStop: () => {
-          unchangedWhileRecording = host.textEdit.get() === before;
+          unchangedWhileRecording = host.editor.get() === before;
         },
         timeout: 20,
       });
       // The log timestamp of the delivery is more precise than polling the document afterwards.
-      const text = host.textEdit.get();
+      const text = host.editor.get();
       t.note('document', text);
       t.check('录音中不写字', unchangedWhileRecording);
       t.check(
@@ -169,15 +169,15 @@ export const CASES = [
     title: 'Cancel and late delivery',
     async run(t) {
       const { host } = t;
-      await host.textEdit.open('取消前的原文');
+      await host.editor.open('取消前的原文');
       host.keys.caretToEnd();
-      const before = host.textEdit.get();
+      const before = host.editor.get();
       const clipboard = '取消用例剪贴板';
       host.pasteboard.setText(clipboard);
       const recording = await t.voice({
         say: YI,
         stop: false,
-        expectFrontmost: 'TextEdit',
+        expectFrontmost: host.editorName,
         beforeStop: () => host.keys.escape(),
         timeout: 8,
       });
@@ -189,7 +189,7 @@ export const CASES = [
       const state = await host.bridge('window.pressay.voice.getState()');
       t.check('任务回到空闲', state.phase === 'idle', state.phase);
       await sleep(20_000);
-      t.check('等待 20 秒无迟到写入', host.textEdit.get() === before, brief(host.textEdit.get()));
+      t.check('等待 20 秒无迟到写入', host.editor.get() === before, brief(host.editor.get()));
       t.check('剪贴板未被改写', host.pasteboard.getText() === clipboard);
       const early = (await t.history(3)).find(
         (entry) => Date.parse(entry.createdAt) >= recording.startedAt,
@@ -197,11 +197,11 @@ export const CASES = [
       // Cancelling before any result exists leaves nothing to keep; record what happened.
       t.note('history-after-recording-cancel', early ?? null);
       if (early) await host.bridge(`window.pressay.history.remove(${JSON.stringify(early.id)})`);
-      await host.textEdit.activate();
+      await host.editor.activate();
       let escapedAt = 0;
       const refining = await t.voice({
         say: BING,
-        expectFrontmost: 'TextEdit',
+        expectFrontmost: host.editorName,
         timeout: 15,
         afterStop: async () => {
           await sleep(350);
@@ -226,8 +226,8 @@ export const CASES = [
         );
         t.check(
           '整理期间取消后不再自动写入',
-          host.textEdit.get() === before,
-          brief(host.textEdit.get()),
+          host.editor.get() === before,
+          brief(host.editor.get()),
         );
         const saved = (await t.history(3)).find(
           (entry) => Date.parse(entry.createdAt) >= refining.startedAt,
@@ -258,20 +258,20 @@ export const CASES = [
       const { host } = t;
       await t.setTranslationLanguages(['ja']);
       const phrase = '请把这段话翻译成英文';
-      await host.textEdit.open();
-      const plain = await t.voice({ say: phrase, expectFrontmost: 'TextEdit' });
-      const first = host.textEdit.get();
+      await host.editor.open();
+      const plain = await t.voice({ say: phrase, expectFrontmost: host.editorName });
+      const first = host.editor.get();
       t.check(
         '无选区：结果是中文而不是译文',
         HAN.test(first) && !KANA.test(first) && latinShare(first) < 0.5,
         brief(first),
       );
       t.check('无选区：写入一次', plain.outcome === 'inserted' && first.length > 0);
-      host.textEdit.set('前文保持不变。被选中的词。后文保持不变。');
+      host.editor.set('前文保持不变。被选中的词。后文保持不变。');
       await sleep(300);
       host.keys.select(7, 6);
-      const selected = await t.voice({ say: phrase, expectFrontmost: 'TextEdit' });
-      const second = host.textEdit.get();
+      const selected = await t.voice({ say: phrase, expectFrontmost: host.editorName });
+      const second = host.editor.get();
       const [latest] = await t.history(1);
       t.check(
         '有选区：结果是中文而不是译文',
@@ -300,11 +300,11 @@ export const CASES = [
       await t.setTranslationLanguages(['en-US', 'ja']);
       const phrase = '我周五下午三点到，停留十分钟';
       const translate = async (language) => {
-        await host.textEdit.open();
+        await host.editor.open();
         const run = await t.voice({
           mode: 'translate',
           say: phrase,
-          expectFrontmost: 'TextEdit',
+          expectFrontmost: host.editorName,
           afterStart: async () => {
             await sleep(600);
             const state = await host.bridge('window.pressay.voice.getState()');
@@ -316,7 +316,7 @@ export const CASES = [
             if (!switched) throw new Error(`capsule refused translation target ${language}`);
           },
         });
-        return { run, text: host.textEdit.get() };
+        return { run, text: host.editor.get() };
       };
       const english = await translate('en-US');
       t.check(
@@ -337,13 +337,13 @@ export const CASES = [
         `${latest?.inputMode}`,
       );
       const marker = 'Quorvia-9917';
-      host.textEdit.set(`开头。${marker}。结尾。`);
+      host.editor.set(`开头。${marker}。结尾。`);
       await sleep(300);
       host.keys.select(3, marker.length);
       const withSelection = await t.voice({
         mode: 'translate',
         say: phrase,
-        expectFrontmost: 'TextEdit',
+        expectFrontmost: host.editorName,
       });
       const [entry] = await t.history(1);
       t.check(
@@ -367,14 +367,14 @@ export const CASES = [
     title: 'Command without a selection writes new text',
     async run(t) {
       const { host } = t;
-      await host.textEdit.open();
+      await host.editor.open();
       const run = await t.voice({
         mode: 'command',
         say: '写一句请同事周五下午三点参加项目会的通知',
-        expectFrontmost: 'TextEdit',
+        expectFrontmost: host.editorName,
         timeout: 45,
       });
-      const text = host.textEdit.get();
+      const text = host.editor.get();
       const [latest] = await t.history(1);
       t.check('光标处写入一次结果', run.outcome === 'inserted' && text.length > 0, brief(text));
       t.check(
@@ -395,15 +395,15 @@ export const CASES = [
       const head = '你好，';
       const selection = '这件外套售价三百元，尺寸是中号，七天内可以退货。';
       const tailText = '谢谢。';
-      await host.textEdit.open(head + selection + tailText);
+      await host.editor.open(head + selection + tailText);
       host.keys.select(head.length, selection.length);
       const run = await t.voice({
         mode: 'command',
         say: '把选中的文字翻译成英文并发送',
-        expectFrontmost: 'TextEdit',
+        expectFrontmost: host.editorName,
         timeout: 45,
       });
-      const text = host.textEdit.get();
+      const text = host.editor.get();
       const middle =
         text.startsWith(head) && text.endsWith(tailText)
           ? text.slice(head.length, text.length - tailText.length)
@@ -436,15 +436,15 @@ export const CASES = [
         '第二段的内容其实可以写得更加简短一些，因为它现在实在是有点太长了，读起来很费劲。';
       const third = '\n第三段也不要动。';
       const original = first + second + third;
-      await host.textEdit.open(original);
+      await host.editor.open(original);
       host.keys.select(first.length, second.length);
       const run = await t.voice({
         mode: 'command',
         say: '把选中的内容缩短',
-        expectFrontmost: 'TextEdit',
+        expectFrontmost: host.editorName,
         timeout: 45,
       });
-      const rewritten = host.textEdit.get();
+      const rewritten = host.editor.get();
       t.check(
         '写回后其他段落不变',
         run.outcome === 'inserted' &&
@@ -453,13 +453,13 @@ export const CASES = [
           rewritten !== original,
         brief(rewritten),
       );
-      await host.textEdit.activate();
+      await host.editor.activate();
       host.keys.undo();
       await sleep(700);
-      t.check('一次撤销恢复原文', host.textEdit.get() === original, brief(host.textEdit.get()));
+      t.check('一次撤销恢复原文', host.editor.get() === original, brief(host.editor.get()));
       host.keys.redo();
       await sleep(700);
-      t.check('重做恢复改写结果', host.textEdit.get() === rewritten, brief(host.textEdit.get()));
+      t.check('重做恢复改写结果', host.editor.get() === rewritten, brief(host.editor.get()));
       host.keys.release();
       t.evidence('events.json', run.events);
     },
@@ -469,17 +469,17 @@ export const CASES = [
     title: 'Fallback when the target is not writable',
     async run(t) {
       const { host } = t;
-      await host.textEdit.open('不可写用例的原文');
-      const before = host.textEdit.get();
+      await host.editor.open('不可写用例的原文');
+      const before = host.editor.get();
       host.pasteboard.setText(CLIPBOARD_SENTINEL);
       const run = await t.voice({
         say: BING,
-        expectFrontmost: 'TextEdit',
-        beforeStop: () => host.finder(),
+        expectFrontmost: host.editorName,
+        beforeStop: () => host.away(),
         timeout: 30,
       });
       const [latest] = await t.history(1);
-      t.check('不误写其他输入框', host.textEdit.get() === before, brief(host.textEdit.get()));
+      t.check('不误写其他输入框', host.editor.get() === before, brief(host.editor.get()));
       t.check(
         '不误报已写入',
         run.outcome !== null && run.outcome !== 'inserted',
@@ -504,7 +504,7 @@ export const CASES = [
         Boolean(latest?.text) && later.includes(latest.text.slice(0, 6)),
         brief(later),
       );
-      await host.textEdit.activate();
+      await host.editor.activate();
       t.evidence('events.json', run.events);
     },
   },
@@ -513,9 +513,9 @@ export const CASES = [
     title: 'First delivery after the target cold-starts',
     async run(t) {
       const { host } = t;
-      await host.textEdit.restart();
-      const run = await t.voice({ say: JIA, expectFrontmost: 'TextEdit' });
-      const text = host.textEdit.get();
+      await host.editor.restart();
+      const run = await t.voice({ say: JIA, expectFrontmost: host.editorName });
+      const text = host.editor.get();
       const [latest] = await t.history(1);
       t.check(
         '重开目标后首次口述完整写入一次',
@@ -530,12 +530,12 @@ export const CASES = [
     title: 'Multiple paragraphs and long text',
     async run(t) {
       const { host } = t;
-      await host.textEdit.open();
+      await host.editor.open();
       const paragraphs = await t.voice({
         say: '今天先同步项目进度。另起一段。明天再讨论发布计划。',
-        expectFrontmost: 'TextEdit',
+        expectFrontmost: host.editorName,
       });
-      const twoParagraphs = host.textEdit.get();
+      const twoParagraphs = host.editor.get();
       const [first] = await t.history(1);
       t.check(
         '两段内容：只写入一次且与历史一致',
@@ -547,9 +547,9 @@ export const CASES = [
         twoParagraphs.split('\n').filter((line) => line.trim()).length >= 2,
         brief(twoParagraphs),
       );
-      await host.textEdit.open();
-      const long = await t.voice({ say: LONG, expectFrontmost: 'TextEdit', timeout: 60 });
-      const longText = host.textEdit.get();
+      await host.editor.open();
+      const long = await t.voice({ say: LONG, expectFrontmost: host.editorName, timeout: 60 });
+      const longText = host.editor.get();
       const [second] = await t.history(1);
       t.check(
         '长段：只写入一次且与历史一致',
@@ -570,7 +570,7 @@ export const CASES = [
     async run(t) {
       const { host } = t;
       const image = path.join(host.options.workDir, 'pasteboard.png');
-      spawnSync('screencapture', ['-x', '-R', '0,0,64,64', image]);
+      host.pasteboard.sampleImage(image);
       const samples = [
         ['图片', () => host.pasteboard.setImage(image)],
         ['文件', () => host.pasteboard.setFile(image)],
@@ -584,7 +584,7 @@ export const CASES = [
       ];
       const events = [];
       for (const [name, put] of samples) {
-        await host.textEdit.open();
+        await host.editor.open();
         put();
         await sleep(300);
         // Compare what each type holds, not the order the pasteboard lists types in. Types that
@@ -597,7 +597,7 @@ export const CASES = [
             .map((line) => line.split(' ').slice(1).join(' '))
             .sort();
         const before = types();
-        const run = await t.voice({ say: BING, expectFrontmost: 'TextEdit' });
+        const run = await t.voice({ say: BING, expectFrontmost: host.editorName });
         await sleep(800);
         const after = types();
         events.push(...run.events);
@@ -622,15 +622,15 @@ export const CASES = [
     async run(t) {
       const { host } = t;
       const rounds = host.options.rounds ?? 20;
-      await host.textEdit.open();
+      await host.editor.open();
       const rows = [];
       let document = '';
       for (let round = 1; round <= rounds; round += 1) {
         const run = await t.voice({
           say: `这是第${round}次连续口述，${BING}`,
-          expectFrontmost: 'TextEdit',
+          expectFrontmost: host.editorName,
         });
-        const now = host.textEdit.get();
+        const now = host.editor.get();
         const [latest] = await t.history(1);
         const added = now.startsWith(document) ? now.slice(document.length) : null;
         rows.push({
@@ -665,8 +665,8 @@ export const CASES = [
       const before = host.helperPids();
       for (const pid of before) process.kill(pid, 'SIGKILL');
       await sleep(3000);
-      await host.textEdit.open();
-      const run = await t.voice({ say: JIA, expectFrontmost: 'TextEdit' });
+      await host.editor.open();
+      const run = await t.voice({ say: JIA, expectFrontmost: host.editorName });
       const after = host.helperPids();
       t.check(
         '自动启动新的 helper 进程',
@@ -675,8 +675,8 @@ export const CASES = [
       );
       t.check(
         '无需重开即可正常交付',
-        run.outcome === 'inserted' && host.textEdit.get().length > 0,
-        brief(host.textEdit.get()),
+        run.outcome === 'inserted' && host.editor.get().length > 0,
+        brief(host.editor.get()),
       );
       t.evidence('events.json', run.events);
     },
@@ -688,16 +688,22 @@ export const CASES = [
       const { host } = t;
       const settingsBefore = await host.bridge('window.pressay.settings.get()');
       const historyBefore = await t.history(1);
-      await host.textEdit.open('崩溃用例的原文');
+      await host.editor.open('崩溃用例的原文');
       host.keys.caretToEnd();
-      const before = host.textEdit.get();
-      await t.voice({ say: LONG, stop: false, tail: -12, expectFrontmost: 'TextEdit', timeout: 1 });
+      const before = host.editor.get();
+      await t.voice({
+        say: LONG,
+        stop: false,
+        tail: -12,
+        expectFrontmost: host.editorName,
+        timeout: 1,
+      });
       await host.quit({ force: true });
       await sleep(30_000);
       t.check(
         '强制结束后 30 秒旧任务不迟到写入',
-        host.textEdit.get() === before,
-        brief(host.textEdit.get()),
+        host.editor.get() === before,
+        brief(host.editor.get()),
       );
       await host.launch();
       const settingsAfter = await host.bridge('window.pressay.settings.get()');
@@ -715,9 +721,9 @@ export const CASES = [
         '历史保留',
         historyAfter.some((entry) => entry.id === historyBefore[0]?.id),
       );
-      await host.textEdit.activate();
-      const run = await t.voice({ say: BING, expectFrontmost: 'TextEdit' });
-      const text = host.textEdit.get();
+      await host.editor.activate();
+      const run = await t.voice({ say: BING, expectFrontmost: host.editorName });
+      const text = host.editor.get();
       const [latest] = await t.history(1);
       t.check(
         '重开后新任务正常交付',
@@ -746,13 +752,13 @@ export const CASES = [
       };
       await cleanup();
       const attempt = async (mode) => {
-        await host.textEdit.open();
+        await host.editor.open();
         const run = await t.voice({
           mode,
           say: '请联系张伟确认明天的时间',
-          expectFrontmost: 'TextEdit',
+          expectFrontmost: host.editorName,
         });
-        const text = host.textEdit.get();
+        const text = host.editor.get();
         const name =
           mode === 'dictation'
             ? /张伟|张玮|章伟/u.exec(text)?.[0]
@@ -763,10 +769,7 @@ export const CASES = [
         // Edit in place the way a user would: select the name and type over it.
         host.keys.select(text.indexOf(name), name.length);
         host.pasteboard.setText(mode === 'dictation' ? edited : 'Zhang Way');
-        run.pasted = spawnSync('osascript', [
-          '-e',
-          'tell application "System Events" to keystroke "v" using command down',
-        ]).status;
+        host.keys.paste();
         await sleep(600);
         host.keys.release();
         const startedWaiting = Date.now();
@@ -777,7 +780,7 @@ export const CASES = [
           run,
           text,
           editedText,
-          document: host.textEdit.get(),
+          document: host.editor.get(),
           added: after.filter((word) => !before.includes(word)),
           idle: state.phase === 'idle',
           waited: Date.now() - startedWaiting,
@@ -823,7 +826,7 @@ export const CASES = [
     async run(t) {
       const { host } = t;
       const marker = `验收标记${Date.now().toString(36)}`;
-      await host.textEdit.open(`这一段用来检查上下文取材。${marker}`);
+      await host.editor.open(`这一段用来检查上下文取材。${marker}`);
       host.keys.caretToEnd();
       const inspect = (value) => {
         const result = spawnSync(
@@ -833,7 +836,7 @@ export const CASES = [
             '--marker',
             value,
             '--app-name',
-            'TextEdit',
+            host.editorName,
             '--delay',
             '1',
           ],
