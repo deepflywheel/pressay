@@ -37,14 +37,18 @@ describe('送达任务的词表使用统计（鸿蒙，与 Android PressayDictio
 
   it('全角拉丁、假名、带变音符号的词条与首尾空白词条按共享回退规则计数', () => {
     // Same expectations as contracts `countDictionaryHitsWithoutSegmenter` (dictionary.test.ts) on these inputs.
-    expect(countDictionaryHits('今天用Ｐｒｅｓｓａｙ写了飞轮周报', ['Pressay', '飞轮', ' 周报 '])).toEqual(
+    expect(
+      countDictionaryHits('今天用Ｐｒｅｓｓａｙ写了飞轮周报', ['Pressay', '飞轮', ' 周报 ']),
+    ).toEqual(
       new Map([
         ['Pressay', 1],
         ['飞轮', 1],
         [' 周报 ', 1],
       ]),
     );
-    expect(countDictionaryHits('カタカナとひらがなのテスト', ['カタカナ', 'ひらがな', 'テスト'])).toEqual(
+    expect(
+      countDictionaryHits('カタカナとひらがなのテスト', ['カタカナ', 'ひらがな', 'テスト']),
+    ).toEqual(
       new Map([
         ['カタカナ', 1],
         ['ひらがな', 1],
