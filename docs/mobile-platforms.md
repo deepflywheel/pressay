@@ -200,6 +200,13 @@ Native behavior not yet ported from the Android Kotlin layer:
       inline, so only the path, message type and error code sets are
       reconciled.
 
+- [ ] Acceptance microphone file. Debug builds on iOS and Android replace
+      captured samples with `acceptance-microphone.wav` from the app's private
+      storage when it exists (`AcceptanceMicrophoneFile`), so scripted
+      acceptance dictates without a loudspeaker. The three ArkTS capturers
+      (`PressayMobileRuntimeModule`, `KeyboardCaptureHost`, `ImeVoiceSession`)
+      have no such substitute yet.
+
 Places where HarmonyOS reuses the Android shape instead of its own:
 
 - [ ] The IME keyboard model reports `platform: 'android'`
