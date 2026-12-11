@@ -2,11 +2,13 @@
 export const reviewTestCodes = {
   PRESSAY_IOS_REVIEW_OTP: '024681',
   PRESSAY_PLAY_REVIEW_OTP: '135790',
+  PRESSAY_STORE_REVIEW_HARMONYOS_OTP: '097531',
 };
 
 export const reviewTestEmails = {
   PRESSAY_IOS_REVIEW_EMAIL: 'ios-review@example.test',
   PRESSAY_PLAY_REVIEW_EMAIL: 'play-review@example.test',
+  PRESSAY_STORE_REVIEW_HARMONYOS_EMAIL: 'harmonyos-review@example.test',
 };
 
 export const productionWithoutReviewFixture = {
