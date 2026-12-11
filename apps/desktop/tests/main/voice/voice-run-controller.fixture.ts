@@ -209,6 +209,8 @@ const apiClient = {
             | 'fix_input'
             | 'network'
             | 'report_defect';
+          message?: string;
+          transportFailure?: 'timeout' | 'cancelled';
         }
     > => ({
       ok: true,

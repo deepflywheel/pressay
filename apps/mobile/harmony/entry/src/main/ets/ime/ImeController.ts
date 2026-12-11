@@ -34,8 +34,10 @@ import {
   rememberTranslationLanguage,
   RewriteError,
   rewriteSelection,
+  type PendingRewrite,
 } from './ImeRewriteClient';
 import type { CommandDelivery } from './ImeRewriteClient';
+import { commandInstruction, instructionWithinLimit } from './CommandPolicy';
 import { sealContext } from '../pressay/ContextSeal';
 import {
   CLIENT_DOWNLOAD_URL,
@@ -210,6 +212,47 @@ const TEXT: Record<string, Record<string, string>> = {
     'en-US': 'Operation failed · original text kept',
     'zh-CN': '操作失败，已保留原文',
     'zh-TW': '操作失敗，已保留原文',
+  },
+  // Command failures by contract action: Android strings.xml error_* (PressayNativeStrings.forAction).
+  commandFixInput: {
+    'en-US': "Couldn't apply this instruction · try saying it differently",
+    'zh-CN': '这条指令没能执行，请换个说法',
+    'zh-TW': '這條指令沒能執行，請換個說法',
+  },
+  commandRetryLater: {
+    'en-US': 'Service is busy · try again later',
+    'zh-CN': '服务繁忙，请稍后重试',
+    'zh-TW': '服務繁忙，請稍後重試',
+  },
+  commandGiveUp: {
+    'en-US': "This action isn't available",
+    'zh-CN': '无法执行此操作',
+    'zh-TW': '無法執行此操作',
+  },
+  commandUpdateClient: {
+    'en-US': 'Update Pressay to continue',
+    'zh-CN': '请更新 Pressay',
+    'zh-TW': '請更新 Pressay',
+  },
+  commandReportDefect: {
+    'en-US': 'Something went wrong · update Pressay and try again',
+    'zh-CN': '出了点问题，请更新 Pressay 后重试',
+    'zh-TW': '出了點問題，請更新 Pressay 後重試',
+  },
+  commandRereadThenRetry: {
+    'en-US': 'Content changed · try again',
+    'zh-CN': '内容已更新，请重试',
+    'zh-TW': '內容已更新，請重試',
+  },
+  commandRestartFlow: {
+    'en-US': 'This flow has expired',
+    'zh-CN': '流程已失效',
+    'zh-TW': '流程已失效',
+  },
+  networkUnavailable: {
+    'en-US': 'Check your network connection',
+    'zh-CN': '网络不可用，请检查连接',
+    'zh-TW': '網路不可用，請檢查連線',
   },
   // Quota and version notices: Android strings.xml quota_* / update_* / version_remind_later.
   quotaLow: { 'en-US': 'Quota running low', 'zh-CN': '额度快用完了', 'zh-TW': '額度快用完了' },
@@ -1636,7 +1679,8 @@ export class ImeController implements KeyboardActions {
     );
     this.rewriteTarget = null;
     this.starting = false;
-    // A rewrite in flight is dropped: the reply will find a newer generation and keep the host untouched.
+    // A rewrite in flight is aborted, so the server stops the model call; a late reply finds a newer generation.
+    this.cancelActiveRewrite();
     this.rewriteGeneration += 1;
     this.rewriting = false;
     this.clearFrozenMaterial();
@@ -2474,6 +2518,13 @@ export class ImeController implements KeyboardActions {
 
   /** Generation of the pending rewrite: an abort or a new run makes a late reply land nowhere. */
   private rewriteGeneration = 0;
+  /** The command request in flight, aborted on cancel or teardown (Android `activeRewrite`). */
+  private activeRewrite: PendingRewrite | null = null;
+
+  private cancelActiveRewrite(): void {
+    this.activeRewrite?.cancel();
+    this.activeRewrite = null;
+  }
   /** Terminal event target of the command run whose rewrite is in flight; null otherwise. */
   private rewriteTarget: RunEventTarget | null = null;
 
@@ -2491,11 +2542,17 @@ export class ImeController implements KeyboardActions {
     const selection = this.frozenSelection;
     const scope = this.frozenScope;
     this.clearFrozenMaterial();
-    const instruction = (result.transcript.trim() || result.text.trim()).slice(0, 500);
+    const instruction = commandInstruction(result.transcript, result.text);
     if (!instruction) {
       // No instruction heard is the empty terminal state (Android `executeCommandMode`).
       this.reportRunTerminal(target, 'run_empty');
       this.showNotice(this.tr('keptOriginal'), 'warning');
+      return;
+    }
+    if (!instructionWithinLimit(instruction)) {
+      // An instruction over the limit fails without being truncated: its tail may hold the user's corrections.
+      this.reportRunTerminal(target, 'run_failed', 'command_failed');
+      this.showNotice(this.tr('commandFixInput'), 'error');
       return;
     }
     const generation = ++this.rewriteGeneration;
@@ -2506,9 +2563,19 @@ export class ImeController implements KeyboardActions {
     // An explicit abort while the rewrite is in flight reports this run as cancelled.
     this.rewriteTarget = target;
     this.publishModel();
-    rewriteSelection(this.store, this.clientHeader, ownerId, selection, instruction)
+    const pending = rewriteSelection(
+      this.store,
+      this.clientHeader,
+      ownerId,
+      selection,
+      instruction,
+      this.locale(),
+    );
+    this.activeRewrite = pending;
+    pending.result
       .then((reply) => {
         if (generation !== this.rewriteGeneration) return;
+        this.activeRewrite = null;
         this.rewriting = false;
         if (this.rewriteTarget === target) this.rewriteTarget = null;
         // Account switched meanwhile: the reply belongs to the other account, drop it (no event, like Android).
@@ -2568,14 +2635,16 @@ export class ImeController implements KeyboardActions {
       })
       .catch((error: Error) => {
         if (generation !== this.rewriteGeneration) return;
+        this.activeRewrite = null;
         this.rewriting = false;
         if (this.rewriteTarget === target) this.rewriteTarget = null;
         if (!(error instanceof RewriteError))
           hilog.warn(0x5052, 'PressayIme', 'rewrite failed: %{public}s', String(error));
         this.reportRunTerminal(target, 'run_failed', 'command_failed');
-        const message =
-          error instanceof RewriteError && error.message ? error.message : this.tr('keptOriginal');
-        this.showNotice(message, 'error');
+        this.showNotice(
+          this.tr(error instanceof RewriteError ? error.key : 'keptOriginal'),
+          'error',
+        );
       });
   }
 
@@ -2618,6 +2687,7 @@ export class ImeController implements KeyboardActions {
   private detachRewrite(drop: boolean): void {
     if (drop) {
       // The reply is discarded silently (secure field, teardown): no event, like the run itself.
+      this.cancelActiveRewrite();
       this.rewriteGeneration += 1;
       this.rewriteTarget = null;
     }

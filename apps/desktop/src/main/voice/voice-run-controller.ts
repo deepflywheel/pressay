@@ -2663,11 +2663,10 @@ class VoiceRunController {
         `run=${runLabel(runId)} failed status=${String(result.status)} client_action=${result.action}`,
       );
       if (result.action === 'report_defect') reportApiDefect('rewrite.failed', result);
-      const parsed = API_ERROR_CODE_SCHEMA.safeParse(result.code);
       this.fail({
         message: `rewrite failed: ${result.code ?? String(result.status)}`,
         retryable: result.action === 'retry_later' || result.action === 'network',
-        kind: parsed.success ? parsed.data : 'upstream_unavailable',
+        kind: commandFailureKind(result),
         action: result.action,
       });
       return;
@@ -3201,6 +3200,22 @@ interface VoiceFailure {
   readonly retryable?: boolean;
   readonly kind?: VoiceFailureKind;
   readonly action?: ApiFailureAction;
+}
+
+/**
+ * Failure kind of a command request, shared across clients: a contract code keeps its own kind, a request that
+ * never reached the server is a network problem, and a timeout or an unknown answer is a service failure.
+ */
+export function commandFailureKind(result: {
+  readonly code?: string;
+  readonly action: ApiFailureAction;
+  readonly transportFailure?: 'timeout' | 'cancelled';
+}): VoiceFailureKind {
+  const parsed = API_ERROR_CODE_SCHEMA.safeParse(result.code);
+  if (parsed.success) return parsed.data;
+  if (result.action === 'network' && result.transportFailure !== 'timeout')
+    return 'connection_failed';
+  return 'upstream_unavailable';
 }
 
 /** If the error code for ticket exchange failure is within the closed enumeration, it is treated as a normal kind; otherwise, it is considered a connection layer failure. */

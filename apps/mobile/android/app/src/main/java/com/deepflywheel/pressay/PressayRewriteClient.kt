@@ -3,6 +3,7 @@ package com.deepflywheel.pressay
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import okhttp3.Call
@@ -38,14 +39,16 @@ class PressayRewriteClient(private val context: Context) {
     }
   }
 
-  /** Failure to act according to the contract and poor copywriting; other anomalies (network disconnection, parsing issues) are categorized as "retained as original." */
+  /** A failure with its contract action and copy; other anomalies (unreadable or malformed answers) are categorized as "retained as original." */
   private class RewriteFailure(message: String, val action: PressayClientAction) : IllegalStateException(message)
 
   private val store = PressayStore.forContext(context)
   private val nativeStrings = PressayNativeStrings(context)
+  private val networkState: PressayNetworkState = AndroidPressayNetworkState(context)
   private val http = OkHttpClient.Builder().addInterceptor(PressayVersionPolicy.interceptor(context))
     .connectTimeout(10, TimeUnit.SECONDS)
-    .readTimeout(45, TimeUnit.SECONDS)
+    // One wait limit for the whole call, shared by every client and above the server execution hard limit.
+    .callTimeout(PressayCommandLimits.REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
     .build()
   private val main = Handler(Looper.getMainLooper())
 
@@ -79,9 +82,30 @@ class PressayRewriteClient(private val context: Context) {
         if (!store.hasDataSendingConsent(auth.ownerId)) {
           throw RewriteFailure(nativeStrings.get(R.string.error_data_sending_consent_required), PressayClientAction.REAUTH)
         }
-        // IME not renewed (auth mobile version not saved): 401 indicates that the host app should be opened.
-        val response = execute(pending, auth.ownerId, accessToken, requestId, selection, instruction)
-          ?: throw RewriteFailure(nativeStrings.get(R.string.error_session_expired_open_app), PressayClientAction.REAUTH)
+        // The selection limit is checked before leaving the network: the material is never sent or truncated.
+        if (selection.length > PressayCommandLimits.TEXT_MAX_LENGTH) {
+          throw IllegalStateException(nativeStrings.get(R.string.error_operation_kept_original))
+        }
+        val response = try {
+          execute(pending, auth.ownerId, accessToken, requestId, selection, instruction)
+        } catch (_: IOException) {
+          if (pending.cancelled) return@thread
+          // No answer: without a validated network it is a network problem, otherwise (timeout, refused, reset)
+          // a service failure (`PressayConnectionFailurePolicy`, the same rule as dictation).
+          throw when (PressayConnectionFailurePolicy.classify(networkState.isValidatedOnline())) {
+            PressayConnectionFailureKind.NETWORK ->
+              RewriteFailure(nativeStrings.get(R.string.error_network_unavailable), PressayClientAction.RETRY_LATER)
+
+            PressayConnectionFailureKind.SERVICE ->
+              RewriteFailure(nativeStrings.forAction(PressayClientAction.RETRY_LATER), PressayClientAction.RETRY_LATER)
+          }
+        }
+        if (response == null) {
+          if (pending.cancelled) return@thread
+          // 401: invalidate exactly this session (a later sign-in or another account is untouched) and stop its tasks.
+          if (store.invalidateSession(accessToken)) PressayMobileRuntimeModule.stopAccountTasks(context)
+          throw RewriteFailure(nativeStrings.get(R.string.error_session_expired_open_app), PressayClientAction.REAUTH)
+        }
         main.post { if (!pending.cancelled) onSuccess(response.text, response.wordCount, response.delivery) }
       } catch (error: Throwable) {
         if (pending.cancelled) return@thread
@@ -93,7 +117,7 @@ class PressayRewriteClient(private val context: Context) {
     return pending
   }
 
-  private class RewriteResult(val text: String, val wordCount: Int, val delivery: PressayCommandDelivery)
+  internal data class RewriteResult(val text: String, val wordCount: Int, val delivery: PressayCommandDelivery)
 
   /** 401 returns null; other failures throw an error directly. The dictionary and preferences only use the `owner` from the online snapshot, not the current reading. */
   private fun execute(
@@ -135,21 +159,35 @@ class PressayRewriteClient(private val context: Context) {
         val action = PressayClientAction.forCode(PressayNativeStrings.errorCodeOf(body))
         throw RewriteFailure(nativeStrings.forAction(action), action)
       }
-      // Complete return: `text` refers to the replaced or added text; blank text is treated as a failure, and it is not allowed to clear the selection or insert blank text.
-      val payload = try {
-        JSONObject(response.body?.string() ?: "")
-      } catch (_: Throwable) {
-        throw IllegalStateException(nativeStrings.get(R.string.error_operation_kept_original))
-      }
-      val output = payload.optString("text")
-      if (output.isBlank()) throw IllegalStateException(nativeStrings.get(R.string.error_operation_kept_original))
-      val delivery = PressayCommandModePolicy.delivery(payload.optString("delivery"), selection)
-        ?: throw RewriteFailure(nativeStrings.forAction(PressayClientAction.RETRY_LATER), PressayClientAction.RETRY_LATER)
-      return RewriteResult(output, payload.optInt("wordCount", 0), delivery)
+      return parseResult(response.body?.string(), requestId, selection)
+        ?: throw IllegalStateException(nativeStrings.get(R.string.error_operation_kept_original))
     }
   }
 
   companion object {
     private val JSON = "application/json; charset=utf-8".toMediaType()
+
+    /**
+     * Strict reading of a successful `COMMAND_RESULT`, the same rules as the shared schema on desktop and iOS:
+     * the echoed `requestId`, a non-blank `text`, a non-negative integer `wordCount`, and a writing `delivery` that
+     * fits the frozen selection (no selection only allows insert). Anything else is rejected and never reaches the host.
+     */
+    internal fun parseResult(body: String?, requestId: String, selection: String): RewriteResult? {
+      val payload = try {
+        JSONObject(body ?: return null)
+      } catch (_: Throwable) {
+        return null
+      }
+      if (payload.opt("requestId") != requestId) return null
+      val text = payload.opt("text") as? String ?: return null
+      if (text.isBlank()) return null
+      val wordCount = when (val value = payload.opt("wordCount")) {
+        is Int -> value
+        is Long -> value.takeIf { it <= Int.MAX_VALUE }?.toInt()
+        else -> null
+      }?.takeIf { it >= 0 } ?: return null
+      val delivery = PressayCommandModePolicy.delivery(payload.opt("delivery") as? String, selection) ?: return null
+      return RewriteResult(text, wordCount, delivery)
+    }
   }
 }

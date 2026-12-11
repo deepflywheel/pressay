@@ -263,6 +263,36 @@ export class PressayStore {
     return { ownerId, accessToken };
   }
 
+  /**
+   * A protected request answered 401 for `accessToken`: invalidate exactly that session, the same way the main app
+   * does on session expiry (it deletes `auth.json`; Android `PressayStore.invalidateSession`). The input method
+   * runs in its own process, so the file is first moved aside atomically and checked there: a session the main
+   * app wrote in the meantime (another account or a fresh sign-in) is put back untouched. Account data stays for
+   * the same account to sign back in. Returns whether the session was removed.
+   */
+  invalidateSession(accessToken: string): boolean {
+    if (this.authSnapshot().accessToken !== accessToken) return false;
+    const aside = `${this.authFile}.invalidated-${Date.now()}`;
+    try {
+      fs.renameSync(this.authFile, aside);
+    } catch {
+      return false;
+    }
+    const moved = this.readObject(aside)?.session as Record<string, unknown> | undefined;
+    if (moved?.accessToken === accessToken) {
+      this.remove(aside);
+      return true;
+    }
+    // A newer session landed between the check and the move: restore it unless the main app wrote yet another.
+    try {
+      if (!fs.accessSync(this.authFile)) fs.renameSync(aside, this.authFile);
+      else this.remove(aside);
+    } catch {
+      /* the main app's next write recreates auth.json */
+    }
+    return false;
+  }
+
   /** Data sending consent (mobile-gates.md): accounts without consent send no data to third-party AI providers. */
   hasDataSendingConsent(ownerId: string | null): boolean {
     if (!ownerId) return false;

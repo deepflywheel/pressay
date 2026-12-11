@@ -1,4 +1,8 @@
-import { SPEECH_RUN_DEV_CONFIG_HEADER, SPEECH_RUN_FLOW_HEADER } from '@pressay/contracts';
+import {
+  COMMAND_REQUEST_TIMEOUT_MS,
+  SPEECH_RUN_DEV_CONFIG_HEADER,
+  SPEECH_RUN_FLOW_HEADER,
+} from '@pressay/contracts';
 import {
   SPEECH_FALLBACK,
   SPEECH_FILE_LIMIT_HEADER,
@@ -98,8 +102,8 @@ import { recordTicketStats } from './ticket-stats.js';
  */
 /** After speaking, network requests must be bounded; otherwise, the microphone will continue to occupy the resource without any feedback. */
 const API_TIMEOUT_MS = 10_000;
-/** The rewritten text must be read and rewritten in the editing area, with a budget that is wider than a regular request. */
-const COMMAND_TIMEOUT_MS = 30_000;
+/** Command requests wait for the shared client limit, which stays above the server execution hard limit. */
+const COMMAND_TIMEOUT_MS = COMMAND_REQUEST_TIMEOUT_MS;
 /** Budget for direct feedback recording: Files up to approximately 17 MB need to be transmitted even during slow upload, without unnecessarily occupying the form. */
 const FEEDBACK_AUDIO_UPLOAD_TIMEOUT_MS = 120_000;
 

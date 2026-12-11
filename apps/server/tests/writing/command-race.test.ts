@@ -117,4 +117,18 @@ describe('指令三路优先级竞速（与口述分段同一逻辑）', () => {
       }),
     ).rejects.toBeInstanceOf(RewriteUnavailableError);
   });
+
+  it('硬上限到期时即使某路已判定指令不明确也按服务不可用', async () => {
+    const unclear = createFakeLlmRuntime({
+      model: 'terra',
+      respond: () => ({ text: '__PRESSAY_EDIT_UNCLEAR__' }),
+    });
+
+    await expect(
+      executeCommandPriorityRace(input, [unclear, hanging('sonnet'), hanging('qwen')], {
+        priorityWaitMs: 10,
+        hardTimeoutMs: 50,
+      }),
+    ).rejects.toBeInstanceOf(RewriteUnavailableError);
+  });
 });

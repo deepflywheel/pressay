@@ -96,9 +96,6 @@ object PressayCommandModePolicy {
 
   fun instruction(transcript: String, refinedText: String): String? = transcript.trim().ifEmpty { refinedText.trim() }.takeIf { it.isNotEmpty() }
 
-  /** Contract `COMMAND_BODY.instruction` upper limit. */
-  const val INSTRUCTION_MAX_CHARS = 500
-
   /**
    * Historical lines with `mode`, optional `inputMode` and optional `command` (storage historical lines): New records must be written in this mode.
    * Write `inputMode` outside of the oral instructions; detailed instructions will be provided only when the frozen selection and oral instructions are both given.

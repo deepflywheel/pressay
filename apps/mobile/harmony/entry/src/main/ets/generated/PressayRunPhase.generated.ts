@@ -93,3 +93,10 @@ export const RECORDING_LIMITS = {
   "maxDecodedSamples": 25920000,
   "maxAudioBytes": 17280044
 } as const;
+
+/** Command mode limits shared by every client: UTF-16 lengths (instruction after trim) and the request timeout. */
+export const COMMAND_LIMITS = {
+  "instructionMaxLength": 500,
+  "textMaxLength": 20000,
+  "requestTimeoutMs": 30000
+} as const;

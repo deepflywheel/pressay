@@ -104,6 +104,7 @@ import {
   keyboardVoiceFailureMessage,
 } from '../services/api-error';
 import { devlog } from '../services/devlog';
+import { commandInstructionOf, keyboardRunReportedPhase } from '../services/command-run';
 import { RecordingSession } from '../services/file-recovery';
 import { AudioEncodingError, VoiceRunCancelledError } from '../services/voice-channel';
 import { VoiceRun, type VoiceRunSnapshot } from '../services/voice-flow';
@@ -197,12 +198,12 @@ interface AppContextValue {
     recordingId?: string,
   ): VoiceRun;
   /**
-   * For command-mode rewrites, use the run's stable transcript as the instruction without draft refinement and the selection frozen at tap time as the source.
+   * For command-mode rewrites, execute the instruction chosen by `commandInstructionOf` with the selection frozen at tap time as the source.
    * Only produce replacement text; write back after comparison with the caller.
    */
   rewriteSelection(
     selection: string,
-    sentences: readonly { rawText: string }[],
+    instruction: string,
     requestId: string,
     signal?: AbortSignal,
   ): Promise<CommandResult & { delivery: 'replace' | 'insert' }>;
@@ -268,14 +269,6 @@ function readKeyboardFile(text: string | null): KeyboardFile {
   const read = readLocalContainer(text, 'object', KEYBOARD_FILE_SCHEMA);
   if (read.kind === 'corrupt') devlog('warn', 'store.keyboard.corrupt', {});
   return read.kind === 'ok' ? read.value : DEFAULT_KEYBOARD_FILE;
-}
-
-/** The instruction is exactly the same as the run stable transcription; the rewritten request and the detailed instructions from the history are taken from the same source. */
-function commandInstructionOf(sentences: readonly { rawText: string }[]): string {
-  return sentences
-    .map((sentence) => sentence.rawText)
-    .join('')
-    .trim();
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -1172,9 +1165,9 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   }, []);
 
   const rewriteSelection = useCallback<AppContextValue['rewriteSelection']>(
-    async (selection, sentences, requestId, signal) => {
+    async (selection, spokenInstruction, requestId, signal) => {
       // Writing semantics: The material can be empty—no selection is generated as required, or the material is modified based on a selection or written again using it; the instructions cannot be empty.
-      const instruction = commandInstructionOf(sentences);
+      const instruction = spokenInstruction.trim();
       // The empty instruction cannot be executed; the truncated beginning of the super-long instruction will discard the ending corrections and supplements, resulting in a clear failure. No speculation is allowed for execution.
       if (instruction.length === 0 || instruction.length > COMMAND_INSTRUCTION_MAX_LENGTH) {
         throw new ApiError(
@@ -1351,14 +1344,14 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         });
         const run = createVoiceRun(
           (snapshot) => {
+            // A command run stays in processing until its writing request settles (completeKeyboardVoiceRequest).
+            const phase = keyboardRunReportedPhase(event.runMode ?? 'dictation', snapshot.phase);
             setKeyboardVoiceSession((current) =>
-              current?.requestId === event.requestId
-                ? { ...current, phase: snapshot.phase }
-                : current,
+              current?.requestId === event.requestId ? { ...current, phase } : current,
             );
             void mobileRuntime.updateKeyboardVoiceRequest(
               event.requestId,
-              snapshot.phase,
+              phase,
               snapshot.serverRunId ?? null,
             );
             if (snapshot.remainingMs !== undefined) {
@@ -1414,14 +1407,14 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         let commandInstruction: string | null = null;
         let commandDelivery: 'replace' | 'insert' | null = null;
         if (event.runMode === 'command') {
-          commandInstruction = commandInstructionOf(result.sentences);
+          commandInstruction = commandInstructionOf(result);
           // A rewrite range confirmed at `T_confirm` (commit) wins over the selection read at `T_press` (start).
           const material =
             keyboardRunRewriteMaterials.current.get(event.requestId) ?? event.selection ?? '';
           keyboardRunRewriteMaterials.current.delete(event.requestId);
           const rewritten = await rewriteSelection(
             material,
-            result.sentences,
+            commandInstruction,
             event.requestId,
             commandAbort?.signal,
           );

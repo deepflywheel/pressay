@@ -58,13 +58,14 @@ Decide in this order and stop at the first rule that applies:
 contract package generators (`packages/contracts/scripts/generate-run-phase.mjs`
 and `generate-error-action.mjs`):
 
-| Contract fact                                  | iOS (Swift)                           | Android (Kotlin)                   | HarmonyOS (ArkTS)                            | C                                          |
-| ---------------------------------------------- | ------------------------------------- | ---------------------------------- | -------------------------------------------- | ------------------------------------------ |
-| Run phases and transitions                     | `PressayRunPhase.generated.swift`     | `PressayRunPhase.generated.kt`     | `generated/PressayRunPhase.generated.ts`     |                                            |
-| Speech ticket, fallback and continuity budgets | same file                             | same file                          | same file                                    |                                            |
-| Recording duration limits                      | same file                             | same file                          | same file (`SPEECH_TIMING`)                  | `audio/codec/recording-limits.generated.h` |
-| Error code → client action                     | `PressayClientAction.generated.swift` | `PressayClientAction.generated.kt` | `generated/PressayClientAction.generated.ts` |                                            |
-| Design colors                                  | `PressayDesignColors.generated.swift` | `PressayDesignColors.generated.kt` | not needed: the keyboard UI is RN            |                                            |
+| Contract fact                                  | iOS (Swift)                                              | Android (Kotlin)                                        | HarmonyOS (ArkTS)                                           | C                                          |
+| ---------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------ |
+| Run phases and transitions                     | `PressayRunPhase.generated.swift`                        | `PressayRunPhase.generated.kt`                          | `generated/PressayRunPhase.generated.ts`                    |                                            |
+| Speech ticket, fallback and continuity budgets | same file                                                | same file                                               | same file                                                   |                                            |
+| Recording duration limits                      | same file                                                | same file                                               | same file (`SPEECH_TIMING`)                                 | `audio/codec/recording-limits.generated.h` |
+| Command limits (UTF-16 lengths, wait limit)    | not needed: the host app's TypeScript reads the contract | `PressayRunPhase.generated.kt` (`PressayCommandLimits`) | `generated/PressayRunPhase.generated.ts` (`COMMAND_LIMITS`) |                                            |
+| Error code → client action                     | `PressayClientAction.generated.swift`                    | `PressayClientAction.generated.kt`                      | `generated/PressayClientAction.generated.ts`                |                                            |
+| Design colors                                  | `PressayDesignColors.generated.swift`                    | `PressayDesignColors.generated.kt`                      | not needed: the keyboard UI is RN                           |                                            |
 
 Verification:
 

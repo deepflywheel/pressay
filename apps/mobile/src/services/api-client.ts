@@ -1,4 +1,5 @@
 import {
+  COMMAND_REQUEST_TIMEOUT_MS,
   SPEECH_RUN_FLOW_HEADER,
   hedgeTicketRequest,
   type TicketHedgeStats,
@@ -159,8 +160,8 @@ interface ErrorPayload {
   code?: string;
 }
 const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
-/** Rewriting a long selection may significantly exceed the usual request, so a wider budget is required separately (equivalent to the desktop version). */
-const COMMAND_TIMEOUT_MS = 30_000;
+/** Command requests wait for the shared client limit, which stays above the server execution hard limit. */
+const COMMAND_TIMEOUT_MS = COMMAND_REQUEST_TIMEOUT_MS;
 
 /**
  * HarmonyOS requests RN fetch cannot send as given go through the native Remote Communication Kit bridge:
