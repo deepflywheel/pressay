@@ -111,8 +111,8 @@ const cases: Record<string, readonly RenderRun[]> = {
   ],
   '../src/components/download-page.astro': [
     ...localizedRuns('/download/', [
-      'Pressay-1.3.1.dmg',
-      'Pressay-1.3.1-windows.exe',
+      'Pressay-1.5.0.dmg',
+      'Pressay-1.5.0-windows.exe',
       '/download/ready/',
       '/download/windows/ready/',
       '/updates/',
@@ -270,11 +270,11 @@ const cases: Record<string, readonly RenderRun[]> = {
   ],
   '../src/components/mac-download.astro': localizedRuns('/download/ready/', [
     'data-download-file',
-    'Pressay-1.3.1.dmg',
+    'Pressay-1.5.0.dmg',
   ]),
   '../src/components/windows-ready.astro': localizedRuns('/download/windows/ready/', [
     'data-download-file',
-    'Pressay-1.3.1-windows.exe',
+    'Pressay-1.5.0-windows.exe',
   ]),
   '../src/pages/[locale]/download/ready.astro': [
     {
@@ -531,6 +531,29 @@ const cases: Record<string, readonly RenderRun[]> = {
         PRESSAY_WINDOWS_RELEASE_VERSION: '1.4.0',
       },
     })),
+    ...localizedRuns('/updates/', ['v1.5<', 'data-release-version="1.4"']).map((run) => ({
+      ...run,
+      firstRelease: '1.5',
+      environment: {
+        PRESSAY_MACOS_RELEASE_VERSION: '1.5.0',
+        PRESSAY_WINDOWS_RELEASE_VERSION: '1.5.0',
+      },
+    })),
+    // Either an older Windows build or a macOS prerelease keeps 1.4 as the current update.
+    ...[
+      { mac: '1.5.0', windows: '1.4.2' },
+      { mac: '1.5.0-beta.1', windows: '1.5.0' },
+    ].flatMap(({ mac, windows }) =>
+      localizedRuns('/updates/', ['v1.4<']).map((run) => ({
+        ...run,
+        firstRelease: '1.4',
+        excludes: ['data-release-version="1.5"'],
+        environment: {
+          PRESSAY_MACOS_RELEASE_VERSION: mac,
+          PRESSAY_WINDOWS_RELEASE_VERSION: windows,
+        },
+      })),
+    ),
     // Only when macOS is activated to version 1.4, version 1.3 remains the current version.
     ...localizedRuns('/updates/', ['v1.3<']).map((run) => ({
       ...run,
