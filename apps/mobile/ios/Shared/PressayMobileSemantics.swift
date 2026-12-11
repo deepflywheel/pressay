@@ -156,6 +156,24 @@ enum PressayCommandModePolicy {
     return (commit?["rewriteScope"] as? String).flatMap(PressayRewriteScope.init(rawValue:))
   }
 
+  /** How the capsule looks while a run connects. */
+  enum RangeReadLook: Equatable {
+    case connecting
+    case listening
+    case refining
+  }
+
+  /**
+   * A rewrite range run captures audio from the release on while the range is still read, so it looks like listening
+   * at once (`listeningSinceRelease`) and keeps that look until the host app reports the phase. Waking the host app
+   * means nothing is captured yet: the ordinary connecting look. A stop tapped before the range is frozen shows as
+   * refining; it takes effect when the run is committed.
+   */
+  static func rangeReadLook(listeningSinceRelease: Bool, hostWakeAttempted: Bool, stopPending: Bool) -> RangeReadLook {
+    guard listeningSinceRelease, !hostWakeAttempted else { return .connecting }
+    return stopPending ? .refining : .listening
+  }
+
   /**
    * Identity confirmation before writing back the command: The initiating application and input document recorded upon pressing must be consistent with the current state.
    * After the system reconstruction, this record is no longer available. To jump to the host app for recording and then return, it will need to be recreated. Upon returning, the document identifier will have changed.
@@ -717,6 +735,16 @@ enum PressayRewriteRangePolicy {
     }
     let count = min(16, passed.count, after.count)
     return count > 0 && after.hasPrefix(String(passed.prefix(count)))
+  }
+
+  /**
+   * Whether a cursor move over `passed` happened although the window before the cursor is the same as before it.
+   * Between two line breaks the iOS proxy shows the same window on both sides of a move, so the host's change notice
+   * (`notified`) is the only sign; it counts only when `passed` is line breaks alone.
+   */
+  static func movedUnseen(passed: String, notified: Bool, startBefore: String, before: String) -> Bool {
+    guard notified, !passed.isEmpty, passed.utf16.allSatisfy(isLineBreak) else { return false }
+    return before == startBefore
   }
 
   static func isLineBreak(_ unit: UTF16.CodeUnit) -> Bool {

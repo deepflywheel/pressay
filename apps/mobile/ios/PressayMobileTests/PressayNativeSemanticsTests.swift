@@ -547,6 +547,38 @@ final class PressayNativeSemanticsTests: XCTestCase {
     XCTAssertFalse(PressayRewriteRangePolicy.arrivedBehind(passed: "第二行", window: "第二行", before: "第一行", after: ""))
   }
 
+  /** A rewrite range run looks like listening from the release on, while the range is still read. */
+  func testRangeReadLook() {
+    XCTAssertEqual(
+      PressayCommandModePolicy.rangeReadLook(listeningSinceRelease: true, hostWakeAttempted: false, stopPending: false),
+      .listening)
+    // A stop tapped before the range is frozen waits for the commit.
+    XCTAssertEqual(
+      PressayCommandModePolicy.rangeReadLook(listeningSinceRelease: true, hostWakeAttempted: false, stopPending: true),
+      .refining)
+    // The host app is being woken: nothing is captured yet.
+    XCTAssertEqual(
+      PressayCommandModePolicy.rangeReadLook(listeningSinceRelease: true, hostWakeAttempted: true, stopPending: false),
+      .connecting)
+    // Any other run connects as before.
+    XCTAssertEqual(
+      PressayCommandModePolicy.rangeReadLook(listeningSinceRelease: false, hostWakeAttempted: false, stopPending: false),
+      .connecting)
+  }
+
+  /** Between two line breaks a cursor move shows in no window: only the host's change notice confirms it. */
+  func testRewriteWalkMoveBetweenLineBreaks() {
+    // The host reported a change and the window before the cursor is as it was: the move over the break happened.
+    XCTAssertTrue(PressayRewriteRangePolicy.movedUnseen(passed: "\n", notified: true, startBefore: "\n", before: "\n"))
+    // No notice: the move may have been dropped.
+    XCTAssertFalse(PressayRewriteRangePolicy.movedUnseen(passed: "\n", notified: false, startBefore: "\n", before: "\n"))
+    // Text was passed: the windows must show it.
+    XCTAssertFalse(PressayRewriteRangePolicy.movedUnseen(passed: "二\n", notified: true, startBefore: "二\n", before: "二\n"))
+    XCTAssertFalse(PressayRewriteRangePolicy.movedUnseen(passed: "", notified: true, startBefore: "\n", before: "\n"))
+    // The window changed: the ordinary arrival check decides.
+    XCTAssertFalse(PressayRewriteRangePolicy.movedUnseen(passed: "\n", notified: true, startBefore: "\n", before: "第一行"))
+  }
+
   /** Rewrite range (held "Help me write"): same rules as Android `PressayRewriteRangePolicy` and HarmonyOS `RewriteRange.ts`. */
   func test_改写范围按光标所在行或全部正文切出_换行留在原处() {
     let before = "第一行\n第二行前"
