@@ -101,9 +101,13 @@ describe('跨端键盘表面与原生桥接', () => {
     // No more fading preparation capsules: Tap to confirm and it will become a large circle. Both ends of the preparation phase will report waving.
     expectSourceToContain(voice, 'backgroundColor: palette.float}');
     expect(theme).not.toMatch(/overlayPreparing|Preparing/u);
-    expect(read('ios/PressayKeyboard/KeyboardViewController.swift')).toContain(
-      'text = localized("capsule_connecting")\n      waving = true',
-    );
+    const iosConnecting =
+      read('ios/PressayKeyboard/KeyboardViewController.swift')
+        .split('\n    case .connecting:\n')[1]
+        ?.split('\n    case .sustained:')[0] ?? '';
+    // Every look of the preparation phase (connecting, listening while the range is read, refining) waves.
+    expect(iosConnecting).toContain('text = localized("capsule_connecting")');
+    expect(iosConnecting).toMatch(/\n {6}\}\n {6}waving = true$/u);
     expect(
       read('android/app/src/main/java/com/deepflywheel/pressay/PressayKeyboardService.kt'),
     ).toContain('.put("waving", listening)');

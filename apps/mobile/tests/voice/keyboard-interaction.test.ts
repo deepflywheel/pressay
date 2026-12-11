@@ -309,9 +309,14 @@ describe('移动端语音键与宿主编辑', () => {
     // Besides that, context entry points: oral requests, written observations, and the rewrite range. The rewrite
     // range reader walks the cursor through the field (at T_confirm, again at write-back, and to check the cursor
     // before replacing), always through the single `rewriteWindow()` accessor. The main voice app does not read
-    // from the host on its own.
-    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(3 + 2);
-    expect(iosKeyboard.match(/documentContextAfterInput/g)).toHaveLength(3);
+    // from the host on its own. The walk trace (`proxyTrace()`) reads both windows once more, logging only their lengths
+    // and a six-character edge.
+    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(3 + 2 + 1);
+    expect(iosKeyboard.match(/documentContextAfterInput/g)).toHaveLength(3 + 1);
+    const iosProxyTrace =
+      iosKeyboard.split('private func proxyTrace() -> String {')[1]?.split('\n  }\n')[0] ?? '';
+    expect(iosProxyTrace).toContain('String($0.suffix(6))');
+    expect(iosProxyTrace).toContain('String($0.prefix(6))');
     expect(iosKeyboard).toContain('private func readFieldSnapshot()');
     expect(iosKeyboard).toContain('private func rewriteWindow() -> RewriteContext');
     // The selection area: T_press, write-back comparison, bounded snapshot from post-writing observation, and the
