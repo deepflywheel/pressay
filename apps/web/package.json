@@ -66,6 +66,7 @@
       "dist"
     ],
     "environment": [
+      "DF_PRESSAY_WEB_APP_ICONS",
       "PRESSAY_IOS_ASSOCIATED_APP_ID",
       "NODE_ENV",
       "PRESSAY_SITE_ORIGIN",

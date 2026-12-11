@@ -418,3 +418,32 @@ describe('观察窗学词', () => {
     expect(dictionaryStore.list()[0]).toMatchObject({ source: 'learned', deletedAt: null });
   });
 });
+
+describe('逐任务使用统计', () => {
+  it('同一任务 ID 重放交付结果时，使用次数只记一次', () => {
+    dictionaryStore.add('飞轮');
+    dictionaryStore.noteTaskUsage('task-replayed', '今天又提到了飞轮。');
+    dictionaryStore.noteTaskUsage('task-replayed', '今天又提到了飞轮。');
+
+    expect(dictionaryStore.list()[0]?.frequencyUsed).toBe(1);
+
+    dictionaryStore.noteTaskUsage('task-next', '飞轮还在转。');
+
+    expect(dictionaryStore.list()[0]?.frequencyUsed).toBe(2);
+  });
+
+  it('终稿没有命中词条时不写文件，也不发出本地变更', () => {
+    dictionaryStore.add('飞轮');
+    const before = readFileSync(dictionaryFile, 'utf8');
+    const origins: string[] = [];
+    const listener = (origin: string): void => {
+      origins.push(origin);
+    };
+    dictionaryStore.on('changed', listener);
+    dictionaryStore.noteTaskUsage('task-no-hit', '这句话里没有词典词');
+    dictionaryStore.off('changed', listener);
+
+    expect(readFileSync(dictionaryFile, 'utf8')).toBe(before);
+    expect(origins).toEqual([]);
+  });
+});

@@ -168,8 +168,8 @@ interface AppContextValue {
   updatePreferences(patch: Partial<MyPreferences>): Promise<void>;
   /** Interface language: Explicit language written for local machine coverage and PATCH account; null means following the system, only clearing local machine coverage, without changing the account language. */
   setDisplayLocale(locale: DisplayLocale | null): Promise<void>;
-  /** One-run state: A one-write operation that combines statistics and synchronous acknowledgments into a dictionary file. */
-  finishVoiceRun(text: string): Promise<void>;
+  /** One-run state: count the delivered text's dictionary terms once per task ID and write the dictionary file once. */
+  finishVoiceRun(text: string, taskId?: string): Promise<void>;
   /**
    * 401: The only way out of the arbitration is to clear the login state when the current session receives a reauth.
    * Non-session error: Logout status. Check if this error indicates that the current session has expired (reauth).
@@ -1495,7 +1495,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
               })
             )
               return;
-            await finishVoiceRun(refinedText);
+            await finishVoiceRun(refinedText, event.requestId);
           },
           onBlocked: (error) => {
             devlog('error', 'keyboard.result.persist_retry', {

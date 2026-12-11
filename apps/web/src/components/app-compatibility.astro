@@ -9,40 +9,41 @@ interface Props {
   download: string;
 }
 const { locale, download } = Astro.props;
+const icons: Record<string, string> = JSON.parse(process.env.DF_PRESSAY_WEB_APP_ICONS || '{}');
 const rows = [
   [
-    'gmail',
-    'notion',
-    'Slack',
-    'chatgpt',
-    'applenotes',
-    'x',
-    'claude',
-    'figma',
-    'imessage',
-    'linear',
-    'vscode',
-    'docs',
-    'WhatsApp',
-    'Obsidian',
+    ['gmail', 'Gmail'],
+    ['notion', 'Notion'],
+    ['slack', 'Slack'],
+    ['chatgpt', 'ChatGPT'],
+    ['apple-notes', 'Apple Notes'],
+    ['x', 'X'],
+    ['claude', 'Claude'],
+    ['figma', 'Figma'],
+    ['imessage', 'iMessage'],
+    ['linear', 'Linear'],
+    ['vscode', 'VS Code'],
+    ['google-docs', 'Google Docs'],
+    ['whatsapp', 'WhatsApp'],
+    ['obsidian', 'Obsidian'],
   ],
   [
-    'Telegram',
-    'outlook',
-    'Google_Keep',
-    'perplexity',
-    'Microsoft_Excel',
-    'Bear',
-    'teams',
-    'github',
-    'mail',
-    'canva',
-    'Notability',
-    'Cursor',
-    'Numbers',
-    'TextEdit',
+    ['telegram', 'Telegram'],
+    ['outlook', 'Outlook'],
+    ['google-keep', 'Google Keep'],
+    ['perplexity', 'Perplexity'],
+    ['excel', 'Microsoft Excel'],
+    ['bear', 'Bear'],
+    ['teams', 'Microsoft Teams'],
+    ['github', 'GitHub'],
+    ['apple-mail', 'Apple Mail'],
+    ['canva', 'Canva'],
+    ['notability', 'Notability'],
+    ['cursor', 'Cursor'],
+    ['numbers', 'Numbers'],
+    ['textedit', 'TextEdit'],
   ],
-];
+] as const;
 ---
 
 <div
@@ -59,8 +60,12 @@ const rows = [
       data-marquee-direction={index === 0 ? 'right' : 'left'}
     >
       {[0, 1].map(() => <div class="app-marquee-group" aria-hidden="true">
-        {apps.map((file) => <div class="app-tile">
-          <img src={`/app-icons/${file}.webp`} alt="" width="60" height="60" loading="lazy" />
+        {apps.map(([id, name]) => <div class="app-tile" data-app={id}>
+          {Object.hasOwn(icons, id) ? (
+            <img src={icons[id]} alt={name} width="52" height="52" loading="lazy" />
+          ) : (
+            <span>{name}</span>
+          )}
         </div>)}
       </div>)}
     </div>)}

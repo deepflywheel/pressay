@@ -370,7 +370,7 @@ const cases: Record<string, readonly RenderRun[]> = {
   '../src/components/platform-list.astro': [
     {
       path: '/',
-      props: { download: '/Pressay.dmg', iosAvailable: true },
+      props: { download: '/Pressay.dmg' },
       contains: [
         'href="/Pressay.dmg"',
         'data-mac-download',
@@ -381,13 +381,6 @@ const cases: Record<string, readonly RenderRun[]> = {
         'platform-icons/android.svg',
       ],
       excludes: ['<small', 'disabled'],
-    },
-    {
-      // Before being released on the App Store, the iOS version is grayed out and cannot be selected. Other platforms can still access the download page as usual.
-      path: '/',
-      props: { download: '/Pressay.dmg', iosAvailable: false },
-      contains: ['data-ios-download', 'disabled', 'data-android-download', 'href="/Pressay.dmg"'],
-      excludes: ['<small'],
     },
   ],
   '../src/components/home-devices.astro': SITE_LOCALES.map((locale) => ({
