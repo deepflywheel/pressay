@@ -7,8 +7,8 @@
  * the server-side regressions. These cases judge entry, delivery, boundaries, and history.
  */
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { brief, createChecks } from '../report.mjs';
 import { sleep } from './macos-host.mjs';
 
 const TERMINAL_EVENTS = new Set([
@@ -30,33 +30,10 @@ const latinShare = (text) => {
     : letters.filter((char) => /[A-Za-z]/u.test(char)).length / letters.length;
 };
 const occurrences = (text, part) => (part ? text.split(part).length - 1 : 0);
-const brief = (text, limit = 120) => {
-  const flat = String(text).replace(/\n/gu, '⏎');
-  return flat.length > limit ? `${flat.slice(0, limit)}…` : flat;
-};
-
 export function createContext(host, evidenceDirectory) {
-  const checks = [];
-  const observations = {};
   const context = {
+    ...createChecks(evidenceDirectory),
     host,
-    checks,
-    observations,
-    pass: (name, detail = '') => checks.push({ name, status: 'pass', detail }),
-    fail: (name, detail = '') => checks.push({ name, status: 'fail', detail }),
-    skip: (name, detail = '') => checks.push({ name, status: 'skipped', detail }),
-    check(name, condition, detail = '') {
-      checks.push({ name, status: condition ? 'pass' : 'fail', detail });
-      return Boolean(condition);
-    },
-    note(key, value) {
-      observations[key] = value;
-    },
-    evidence(name, content) {
-      const file = path.join(evidenceDirectory, name);
-      writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content, null, 2));
-      return file;
-    },
 
     async history(limit = 5) {
       return host.bridge(`window.pressay.history.list(${limit})`);
