@@ -14,6 +14,7 @@ import {
   MIGRATION_FILE,
   PLATFORMS,
   movedPlatforms,
+  retiredReason,
 } from './attestation.mjs';
 import {
   privateInput,
@@ -446,7 +447,14 @@ describe('主题验收迁移的完整性与门禁登记', () => {
   });
 
   it('历史迁移编号保留原平台与冒烟身份，后续验收项按现行清单登记', () => {
-    expect(migration.cases.filter((row) => !row.sourceId)).toHaveLength(7);
+    // Seven rows from the original migration, plus two late retirements of cases deleted after it that the
+    // ledger still cites (instruction-mode/C12, onboarding-quality/Q2).
+    const unsourced = migration.cases.filter((row) => !row.sourceId);
+    expect(unsourced).toHaveLength(9);
+    for (const key of ['instruction-mode/C12', 'onboarding-quality/Q2']) {
+      const row = unsourced.find((item) => item.key === key);
+      expect([row?.oldKey, retiredReason(row)?.includes('补登')], key).toEqual([null, true]);
+    }
     expect(new Set(migration.cases.map((row) => row.key)).size).toBe(migration.cases.length);
     const actual = [];
     const current = [];

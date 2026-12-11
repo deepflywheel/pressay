@@ -575,6 +575,9 @@ export function judgeManualAttestations({
   });
 
   const known = new Map();
+  // A case narrowed to fewer platforms than its document (single-case platforms) withdraws the others: old
+  // records there are kept but no longer count, like a retirement. Platforms the document never covered stay invalid.
+  const narrowed = new Set();
   for (const doc of registry.docs) {
     const text = read(doc.doc);
     const cases = parseCases(text, doc.doc);
@@ -590,6 +593,9 @@ export function judgeManualAttestations({
     }
     for (const c of cases) {
       const casePlatforms = doc.casePlatforms.get(c.id) ?? doc.platforms;
+      for (const platform of doc.platforms) {
+        if (!casePlatforms.includes(platform)) narrowed.add(`${platform} ${doc.key}/${c.id}`);
+      }
       for (const platform of casePlatforms) {
         const smoke = doc.smoke.has(c.id);
         const group = doc.shared?.get(c.id)?.includes(platform) ? doc.shared.get(c.id) : [platform];
@@ -645,7 +651,8 @@ export function judgeManualAttestations({
   }
   for (const record of records) {
     for (const key of record.cases) {
-      if (retired.has(`${record.platform} ${key}`)) continue;
+      if (retired.has(`${record.platform} ${key}`) || narrowed.has(`${record.platform} ${key}`))
+        continue;
       if (!known.has(`${record.platform} ${key}`) && !historical.has(`${record.platform} ${key}`))
         throw new Error(
           `确认台账记录「${record.title}」引用了 ${PLATFORM_NAMES[record.platform]} 上不存在的用例：${key}`,
