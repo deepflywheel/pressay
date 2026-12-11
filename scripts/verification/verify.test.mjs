@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { test, expect } from 'vitest';
+import { afterEach, beforeEach, test, expect, vi } from 'vitest';
 import { verificationStep } from '../toolchain/scripts/verification.mjs';
 import {
   plan as verificationPlan,
@@ -12,6 +12,14 @@ import {
   verificationCommands,
 } from './verify.mjs';
 import { mobileNativeChecks } from '../../apps/mobile/scripts/verification/test-native.mjs';
+// Release acceptance exports DF_PRESSAY_RELEASE_PLATFORMS to every gate it runs, including this suite.
+// The plans below state their platforms explicitly, so the inherited value must not leak into them.
+beforeEach(() => {
+  vi.stubEnv('DF_PRESSAY_RELEASE_PLATFORMS', undefined);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 const packages = ['admin', 'server', 'web', 'desktop', 'mobile'].map((app) => ({
   name: `@pressay/${app}`,
   directory: `apps/${app}`,
