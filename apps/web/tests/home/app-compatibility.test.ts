@@ -59,6 +59,24 @@ it('首页 iOS 下载链接显示 Apple 标志，其他平台使用各自图标'
   );
 });
 
+it('开发预览优先显示旧版原图，构建仍使用官网素材', async () => {
+  const source = 'data:image/webp;base64,UklGRg==';
+  vi.stubEnv('DF_PRESSAY_WEB_PREVIEW_ICON_GMAIL', source);
+  try {
+    const render = () =>
+      container.renderToString(AppCompatibility, {
+        props: { locale: 'zh-CN', download },
+      });
+    const preview = new JSDOM(await render()).window.document;
+    expect(preview.querySelector('[data-app="gmail"] img')?.getAttribute('src')).toBe(source);
+    vi.stubEnv('DEV', false);
+    const build = new JSDOM(await render()).window.document;
+    expect(build.querySelector('[data-app="gmail"] span')?.textContent).toBe('Gmail');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it('未激活官网 APK 时，首屏显示 Android 待发布状态，iOS 下载入口仍可用', async () => {
   vi.stubEnv('PRESSAY_ANDROID_RELEASE_VERSION', '');
   try {
