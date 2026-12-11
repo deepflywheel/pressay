@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { LOCALES, pageHtml, read } from '../support/site';
 
 describe('产品更新', () => {
-  it('三语都把 1.5 放在当前版本且只列三条用户变化', () => {
+  it('三语都把 1.6 放在当前版本且只列三条用户变化', () => {
     const footer = read('src/components/footer.astro');
 
     expect(footer).toContain("localizedPath('/updates/', locale)");
 
     for (const { prefix } of LOCALES) {
       const html = pageHtml(prefix, 'updates');
-      expect(html, `${prefix} 缺 1.5 当前版本`).toContain('v1.5<');
+      expect(html, `${prefix} 缺 1.6 当前版本`).toContain('v1.6<');
       expect(html, `${prefix} 缺下载入口`).toContain(`href="/${prefix}/download/"`);
       const main = new JSDOM(html).window.document.querySelector('main')!;
       expect(main.querySelector('.page-hero')).toBeNull();
@@ -19,11 +19,11 @@ describe('产品更新', () => {
       // 2026-11-23: All summaries have been removed. The card now only contains a title and three changes; no other text layers are present.
       expect(main.querySelector('article p'), `${prefix} 更新卡不设摘要`).toBeNull();
       expect(main.querySelector('section article')?.getAttribute('data-release-version')).toBe(
-        '1.5',
+        '1.6',
       );
       const current = html.split('<article')[1]?.split('</article>')[0] ?? '';
-      expect(current).toContain('data-release-version="1.5"');
-      expect(current.match(/<li\b/gu), `${prefix} 1.5 应恰好三条`).toHaveLength(3);
+      expect(current).toContain('data-release-version="1.6"');
+      expect(current.match(/<li\b/gu), `${prefix} 1.6 应恰好三条`).toHaveLength(3);
       expect(
         current.match(/data-release-check/gu),
         `${prefix} 每条变化前都是 20px 圆圈勾`,

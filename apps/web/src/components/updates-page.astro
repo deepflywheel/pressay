@@ -34,7 +34,7 @@ function atLeastRelease(version: string, floor: string) {
 const bothAtLeast = (floor: string) =>
   atLeastRelease(macVersion, floor) && atLeastRelease(windowsVersion, floor);
 const currentVersion =
-  ['1.5', '1.4', '1.3', '1.2', '1.1'].find((version) => bothAtLeast(`${version}.0`)) ??
+  ['1.6', '1.5', '1.4', '1.3', '1.2', '1.1'].find((version) => bothAtLeast(`${version}.0`)) ??
   (/^1\./u.test(macVersion)
     ? '1.0'
     : macVersion.startsWith('0.9.') && windowsVersion.startsWith('0.9.')
@@ -73,6 +73,16 @@ const pageDescription = Astro.props.description ?? page.description;
 
 const releases: readonly ReleaseCopy[] = en
   ? [
+      {
+        version: '1.6',
+        date: 'December 11, 2026',
+        title: 'Choose what Help me write rewrites, then undo it',
+        items: [
+          'Hold Help me write and slide up to rewrite all text or just this paragraph.',
+          'The keyboard adds undo and redo for dictation, translation, and Help me write rewrites.',
+          'Fixes a number of known issues and improves stability.',
+        ],
+      },
       {
         version: '1.5',
         date: 'December 9, 2026',
@@ -227,6 +237,16 @@ const releases: readonly ReleaseCopy[] = en
   : hant
     ? [
         {
+          version: '1.6',
+          date: '2026 年 12 月 11 日',
+          title: '「幫我寫」可選改寫範圍，支援復原',
+          items: [
+            '長按「幫我寫」上滑，可選擇改寫全部文字或目前這一段。',
+            '鍵盤新增復原和重做，口述、翻譯和「幫我寫」的改寫都能撤回。',
+            '修正若干已知問題，提升穩定性。',
+          ],
+        },
+        {
           version: '1.5',
           date: '2026 年 12 月 9 日',
           title: '選擇你偏好的語音辨識服務',
@@ -378,6 +398,16 @@ const releases: readonly ReleaseCopy[] = en
         },
       ]
     : [
+        {
+          version: '1.6',
+          date: '2026 年 12 月 11 日',
+          title: '「帮我写」可选改写范围，支持撤销',
+          items: [
+            '长按「帮我写」上滑，可选择改写全部文本或当前这一段。',
+            '键盘新增撤销和重做，口述、翻译和「帮我写」的改写都能撤回。',
+            '修复若干已知问题，提升稳定性。',
+          ],
+        },
         {
           version: '1.5',
           date: '2026 年 12 月 9 日',

@@ -111,8 +111,8 @@ const cases: Record<string, readonly RenderRun[]> = {
   ],
   '../src/components/download-page.astro': [
     ...localizedRuns('/download/', [
-      'Pressay-1.5.0.dmg',
-      'Pressay-1.5.0-windows.exe',
+      'Pressay-1.6.0.dmg',
+      'Pressay-1.6.0-windows.exe',
       '/download/ready/',
       '/download/windows/ready/',
       '/updates/',
@@ -270,11 +270,11 @@ const cases: Record<string, readonly RenderRun[]> = {
   ],
   '../src/components/mac-download.astro': localizedRuns('/download/ready/', [
     'data-download-file',
-    'Pressay-1.5.0.dmg',
+    'Pressay-1.6.0.dmg',
   ]),
   '../src/components/windows-ready.astro': localizedRuns('/download/windows/ready/', [
     'data-download-file',
-    'Pressay-1.5.0-windows.exe',
+    'Pressay-1.6.0-windows.exe',
   ]),
   '../src/pages/[locale]/download/ready.astro': [
     {
@@ -522,6 +522,14 @@ const cases: Record<string, readonly RenderRun[]> = {
       environment: {
         PRESSAY_MACOS_RELEASE_VERSION: '1.4.0',
         PRESSAY_WINDOWS_RELEASE_VERSION: '1.4.0',
+      },
+    })),
+    ...localizedRuns('/updates/', ['v1.6<', 'data-release-version="1.5"']).map((run) => ({
+      ...run,
+      firstRelease: '1.6',
+      environment: {
+        PRESSAY_MACOS_RELEASE_VERSION: '1.6.0',
+        PRESSAY_WINDOWS_RELEASE_VERSION: '1.6.0',
       },
     })),
     ...localizedRuns('/updates/', ['v1.5<', 'data-release-version="1.4"']).map((run) => ({
