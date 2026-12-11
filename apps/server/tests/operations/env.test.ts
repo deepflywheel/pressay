@@ -48,12 +48,14 @@ describe('服务端法域配置', () => {
       PRESSAY_STORE_REVIEW_IOS_OTP: '123456',
       PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL: 'play@example.test',
       PRESSAY_STORE_REVIEW_GOOGLE_PLAY_OTP: '654321',
+      PRESSAY_STORE_REVIEW_HARMONYOS_EMAIL: 'harmonyos@example.test',
+      PRESSAY_STORE_REVIEW_HARMONYOS_OTP: '246813',
     };
     const config = loadServerEnv({ ...source, DF_LLM_REGION: source.PRESSAY_LLM_REGION });
     expect(config.authSecret).toBe(source.PRESSAY_AUTH_SESSION_SIGNING_KEY);
     expect(config.adminEmails.has('admin@example.test')).toBe(true);
     expect(config.corsAllowedOrigins).toEqual(['https://example.test']);
-    expect(config.reviewAccounts.size).toBe(2);
+    expect(config.reviewAccounts.size).toBe(3);
     expect(getRefineRuntime(source)?.identity.model).toBe(source.PRESSAY_LLM_MODEL);
     expect(() => loadServerEnv({ ...source, DF_LLM_REGION: 'us-east-1' })).toThrow(
       /PRESSAY_LLM_REGION and DF_LLM_REGION/,

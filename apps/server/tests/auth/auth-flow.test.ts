@@ -128,15 +128,27 @@ describe('email OTP 登录', () => {
       expect(session).toMatchObject({ ok: true, body: { user: { email } } });
     });
 
-    it('[auth.app-review-identity] 两个平台分别以自己的固定码完成生产登录，交换验证码失败', async () => {
+    it('[auth.app-review-identity] 三个平台分别以自己的固定码完成生产登录，互换验证码失败', async () => {
       const deliverOtpEmail = vi.fn();
       const service = createAuthService({ deliverOtpEmail });
-      const { PRESSAY_IOS_REVIEW_OTP: iosCode, PRESSAY_PLAY_REVIEW_OTP: playCode } =
-        reviewProductionFixture;
+      const {
+        PRESSAY_IOS_REVIEW_OTP: iosCode,
+        PRESSAY_PLAY_REVIEW_OTP: playCode,
+        PRESSAY_STORE_REVIEW_HARMONYOS_OTP: harmonyOsCode,
+      } = reviewProductionFixture;
       const users = new Set<string>();
-      for (const [email, own, other] of [
-        [reviewProductionFixture.PRESSAY_IOS_REVIEW_EMAIL.toUpperCase(), iosCode, playCode],
-        [reviewProductionFixture.PRESSAY_PLAY_REVIEW_EMAIL, playCode, iosCode],
+      for (const [email, own, others] of [
+        [
+          reviewProductionFixture.PRESSAY_IOS_REVIEW_EMAIL.toUpperCase(),
+          iosCode,
+          [playCode, harmonyOsCode],
+        ],
+        [reviewProductionFixture.PRESSAY_PLAY_REVIEW_EMAIL, playCode, [iosCode, harmonyOsCode]],
+        [
+          reviewProductionFixture.PRESSAY_STORE_REVIEW_HARMONYOS_EMAIL,
+          harmonyOsCode,
+          [iosCode, playCode],
+        ],
       ] as const) {
         const challenge = await service.createEmailOtpChallenge({ email });
         expect(challenge.ok).toBe(true);
@@ -145,10 +157,12 @@ describe('email OTP 登录', () => {
           grantType: 'email_otp' as const,
           challengeToken: challenge.body.challengeToken,
         };
-        expect(await service.createSession({ ...grant, emailOtpCode: other })).toMatchObject({
-          ok: false,
-          body: { code: 'otp_invalid' },
-        });
+        for (const other of others) {
+          expect(await service.createSession({ ...grant, emailOtpCode: other })).toMatchObject({
+            ok: false,
+            body: { code: 'otp_invalid' },
+          });
+        }
         const session = await service.createSession({ ...grant, emailOtpCode: own });
         expect(session.ok).toBe(true);
         if (!session.ok) return;
@@ -156,7 +170,7 @@ describe('email OTP 登录', () => {
         users.add(session.body.user.id);
       }
 
-      expect(users.size).toBe(2);
+      expect(users.size).toBe(3);
       expect(deliverOtpEmail).not.toHaveBeenCalled();
     });
 

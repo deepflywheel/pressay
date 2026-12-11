@@ -48,11 +48,13 @@ export const registrations = {
     apps: {
       server: {
         requiredEnv: [
-          // Official releases require both review identities even though self-hosting can omit them.
+          // Official releases require all three review identities even though self-hosting can omit them.
           'PRESSAY_STORE_REVIEW_IOS_EMAIL',
           'PRESSAY_STORE_REVIEW_IOS_OTP',
           'PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL',
           'PRESSAY_STORE_REVIEW_GOOGLE_PLAY_OTP',
+          'PRESSAY_STORE_REVIEW_HARMONYOS_EMAIL',
+          'PRESSAY_STORE_REVIEW_HARMONYOS_OTP',
           'PRESSAY_CORS_ALLOWED_ORIGINS',
           'DATABASE_URL',
           'PRESSAY_LLM_1_PROVIDER',
