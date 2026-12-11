@@ -982,7 +982,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				OTHER_LDFLAGS = (
 					"$(DERIVED_FILE_DIR)/word-count/libpressay_word_count_core.a",
 					"$(inherited)",
@@ -1020,7 +1020,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				OTHER_LDFLAGS = (
 					"$(DERIVED_FILE_DIR)/word-count/libpressay_word_count_core.a",
 					"$(inherited)",
@@ -1057,7 +1057,7 @@
 				);
 				INFOPLIST_FILE = PressayKeyboard/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				OTHER_LDFLAGS = (
 					"$(DERIVED_FILE_DIR)/word-count/libpressay_word_count_core.a",
 					"-lc++",
@@ -1264,7 +1264,7 @@
 				);
 				INFOPLIST_FILE = PressayKeyboard/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				OTHER_LDFLAGS = (
 					"$(DERIVED_FILE_DIR)/word-count/libpressay_word_count_core.a",
 					"-lc++",
