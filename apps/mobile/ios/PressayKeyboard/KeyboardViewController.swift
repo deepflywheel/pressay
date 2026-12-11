@@ -161,6 +161,12 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * nil when the material is the selection read at `T_press`. Write-back recomputes this range around the cursor.
    */
   private var frozenScope: PressayRewriteScope?
+  /** The run whose rewrite range is still being read (capture already runs since the release). */
+  private var rewriteReadRequestId: String?
+  /** The run that looked like listening from the release on: it keeps that look until the host app reports it. */
+  private var rewriteListeningRequestId: String?
+  /** A stop tapped while the range was still being read: it takes effect once the range is frozen and committed. */
+  private var rewriteReadStopTicks: UInt64?
   private var commandOrigin: (app: String, document: UUID)?
   /// This command 'run' is received by the rebuilt keyboard: the initiated identity has been lost with the old instance, and the write-back only checks the election area.
   private var commandRunRestored = false
@@ -665,8 +671,22 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       showMic = true
     case .connecting:
       // Tap to confirm to become a large circle, the same as what Typeless sees: The preparation phase involves drawing a static point, and only jumps when there is a sound.
-      state = "connecting"
-      text = localized("capsule_connecting")
+      switch PressayCommandModePolicy.rangeReadLook(
+        listeningSinceRelease: voiceMode == .command && activeRequestId != nil && rewriteListeningRequestId == activeRequestId,
+        hostWakeAttempted: hostWakeAttempted,
+        stopPending: rewriteReadStopTicks != nil)
+      {
+      case .connecting:
+        state = "connecting"
+        text = localized("capsule_connecting")
+      case .listening:
+        // A rewrite range run captures from the release on while the range is read: it looks like listening at once.
+        state = "listening"
+        text = localized("capsule_locked")
+      case .refining:
+        state = "refining"
+        text = localized("refining")
+      }
       waving = true
     case .sustained:
       // The termination discipline always stops after another click: The prompt should specify the way to end, so users cannot guess.
@@ -943,6 +963,15 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       finishRecording(atTicks: ticks)
       return
     }
+    if let reading = rewriteReadRequestId, reading == activeRequestId, voiceConfirmedAtTicks == 0 {
+      // The run cannot stop before it is committed: remember the tap and stop as soon as the range is frozen.
+      if rewriteReadStopTicks == nil {
+        rewriteReadStopTicks = ticks
+        haptic()
+        publishModel()
+      }
+      return
+    }
     beginVoiceCandidate(entry: .microphone, atTicks: ticks)
   }
 
@@ -1185,9 +1214,18 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       discardVoiceCandidate()
       return
     }
+    rewriteReadRequestId = requestId
+    rewriteReadStopTicks = nil
+    // The capture runs from now on: unless the host app must be woken first, the capsule looks like listening.
+    rewriteListeningRequestId = hostWakeOnCommit ? nil : requestId
+    if rewriteListeningRequestId != nil { haptic() }
     transitionVoicePanel(to: .connecting)
     walkRewriteContext(rewriteScope) { [weak self] context in
       guard let self, self.activeRequestId == requestId, self.voiceConfirmedAtTicks == 0, !self.stopRequested else { return }
+      let stopTicks = self.rewriteReadStopTicks
+      let lookedListening = self.rewriteListeningRequestId == requestId
+      self.rewriteReadRequestId = nil
+      self.rewriteReadStopTicks = nil
       guard let context else {
         self.discardVoiceCandidate()
         self.showFailureNotice(self.localized("rewrite_range_unreadable"), opensApp: false, upgrade: false)
@@ -1207,8 +1245,12 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         return
       }
       self.voiceLockActive = true
-      self.haptic()
+      if !lookedListening { self.haptic() }
       self.publishModel()
+      if let stopTicks {
+        self.voiceLockActive = false
+        self.finishRecording(atTicks: stopTicks)
+      }
     }
   }
 
@@ -1244,6 +1286,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       completion(RewriteContext(before: originBefore, selected: selected, after: originAfter))
       return
     }
+    rewriteWalkGeneration &+= 1
     let stopsAtBreak = scope == .paragraph
     func reachedBreak(_ window: String) -> Bool {
       stopsAtBreak && window.utf16.contains(where: PressayRewriteRangePolicy.isLineBreak)
@@ -1274,6 +1317,51 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     var before = ""
     var after = ""
     var moved = 0
+    // Line breaks stepped over since the last text, and how many of those steps showed in no window. A step at the
+    // document end moves nothing but looks the same as a step between two line breaks (the host reports a change
+    // for both), so unseen steps are checked by counting the way back to the last text.
+    var hiddenBreaks = 0
+    var unseenBreaks = 0
+    var unseenCheckAt = 1
+    var passedText = false
+    func checkUnseenBreaks() {
+      let beforeUnits = Array(before.utf16)
+      let lead = passedText ? 0 : beforeUnits.count - (beforeUnits.lastIndex(where: { !PressayRewriteRangePolicy.isLineBreak($0) }).map { $0 + 1 } ?? 0)
+      let expected = lead + hiddenBreaks
+      self.countLineBreaksBack(limit: expected) { counted in
+        guard let counted else {
+          self.traceKeyPath("rewrite walk: line breaks not counted back")
+          completion(nil)
+          return
+        }
+        let phantom = min(expected - counted, hiddenBreaks)
+        self.traceKeyPath("rewrite walk: counted back \(counted) of \(expected) line breaks")
+        if phantom > 0 {
+          // The document ends `phantom` steps earlier than stepped: the cursor is now `counted` back from there.
+          after = String(decoding: Array(after.utf16).dropLast(phantom), as: UTF16.self)
+          moved -= phantom + counted
+          finish(RewriteContext(before: before, selected: "", after: after))
+          return
+        }
+        // Every step was real: go back to where the walk was and look further before the next check.
+        unseenCheckAt *= 2
+        guard unseenCheckAt <= Self.rewriteHiddenBreakLimit else {
+          self.traceKeyPath("rewrite walk: too many line breaks in a row")
+          moved -= counted
+          finish(nil)
+          return
+        }
+        self.moveCursorInSteps(by: counted, until: { true }) { returned in
+          guard returned else {
+            self.traceKeyPath("rewrite walk: not returned after counting line breaks")
+            completion(nil)
+            return
+          }
+          unseenBreaks = 0
+          forward()
+        }
+      }
+    }
     // Put the cursor back by `moved` units, then report.
     func finish(_ result: RewriteContext?) {
       guard moved != 0 else {
@@ -1287,6 +1375,37 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         completion(restored ? result : nil)
       }
     }
+    // Back at the origin after the backward walk. The text in between is known, so one move covers it; the windows
+    // at the origin confirm it. A host that does not take the long move leaves the cursor where it was (then the
+    // walk steps window by window as before) or somewhere unknown (for `all` the walk rewinds to the document start
+    // and steps from there).
+    func returnToOrigin(_ back: Int, then: @escaping (Bool) -> Void) {
+      let startBefore = self.rewriteWindow().before
+      let startAfter = self.rewriteWindow().after
+      self.moveCursor(by: back, attempts: Self.rewriteJumpAttempts, until: atOrigin) { arrived in
+        if arrived {
+          then(true)
+          return
+        }
+        let unmoved = self.rewriteWindow().before == startBefore && self.rewriteWindow().after == startAfter
+        self.traceKeyPath("rewrite walk: one move \(back) to the origin not confirmed unmoved=\(unmoved) \(originTrace())")
+        if unmoved {
+          self.moveCursorInSteps(by: back, until: atOrigin, then: then)
+          return
+        }
+        guard !stopsAtBreak else {
+          then(false)
+          return
+        }
+        self.rewindToDocumentStart { rewound in
+          guard rewound else {
+            then(false)
+            return
+          }
+          self.moveCursorInSteps(by: back, until: atOrigin, then: then)
+        }
+      }
+    }
     func forward() {
       let window = self.rewriteWindow().after
       if window.isEmpty, !stopsAtBreak {
@@ -1296,15 +1415,17 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           switch result {
           case .end:
             finish(RewriteContext(before: before, selected: "", after: after))
-          case .lineBreak(let unit):
+          case .lineBreak(let unit, let unseen):
             moved += 1
             after += unit
+            hiddenBreaks += 1
+            if unseen { unseenBreaks += 1 }
             guard before.utf16.count + after.utf16.count <= Self.rewriteWalkLimit else {
               self.traceKeyPath("rewrite walk: over limit")
               finish(nil)
               return
             }
-            forward()
+            if unseenBreaks >= unseenCheckAt { checkUnseenBreaks() } else { forward() }
           case .unexpected(let didMove):
             if didMove { moved += 1 }
             self.traceKeyPath("rewrite walk: empty window not at a line break")
@@ -1319,6 +1440,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         return
       }
       after += window
+      // Text after the cursor: no step before it was at the document end.
+      hiddenBreaks = 0
+      unseenBreaks = 0
+      passedText = true
       guard before.utf16.count + after.utf16.count <= Self.rewriteWalkLimit else {
         traceKeyPath("rewrite walk: over limit")
         finish(nil)
@@ -1351,7 +1476,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           forward()
           return
         }
-        moveCursorInSteps(by: back, until: atOrigin) { restored in
+        returnToOrigin(back) { restored in
           guard restored else {
             self.traceKeyPath("rewrite walk: cursor not restored after backward moved=\(back) \(originTrace())")
             completion(nil)
@@ -1370,7 +1495,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       let step = window.utf16.count
       moved -= step
       self.traceKeyPath("rewrite walk: backward step \(-step) window=\(Self.walkTrace(window))")
-      moveCursor(by: -step, until: { self.arrivedBehind(window, window: window) }) { confirmed in
+      moveCursor(by: -step, overBreaks: window, until: { self.arrivedBehind(window, window: window) }) { confirmed in
         guard confirmed else {
           self.traceKeyPath("rewrite walk: backward step \(-step) not confirmed window=\(Self.walkTrace(window)) "
             + "now=\(Self.walkTrace(self.rewriteWindow().before))|\(Self.walkTrace(self.rewriteWindow().after))")
@@ -1383,28 +1508,31 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     backward()
   }
 
-  /**
-   * Move the cursor and wait until the proxy shows it `arrived`, then let it settle before the next move. On device a
-   * move issued right after another can be dropped: when the proxy still shows the old position after
-   * [rewriteMoveDropSeconds], the move is issued once more.
-   */
   private enum HiddenBreakStep {
     /** Nothing moved: the cursor is at the document end. */
     case end
-    /** The cursor stepped over this line break. */
-    case lineBreak(String)
+    /** The cursor stepped over this line break; `unseen` when only the host's change notice showed the step. */
+    case lineBreak(String, unseen: Bool)
     /** The proxy changed but not as a line break would; `didMove` when the cursor may have advanced one unit. */
     case unexpected(didMove: Bool)
   }
 
   /**
    * On device the proxy shares nothing after the cursor when a line break follows it, the same as at the document
-   * end. Move one unit forward: if the text before the cursor now ends with a line break, that was it; if nothing
-   * moves within [rewriteBreakProbeAttempts] polls, this is the end.
+   * end. Call it with nothing after the cursor. Move one unit forward: if the text before the cursor now ends with a
+   * line break, that was it; if nothing moves within [rewriteBreakProbeAttempts] polls, this is the end.
    */
   private func stepOverHiddenBreak(then: @escaping (HiddenBreakStep) -> Void) {
     let start = rewriteWindow().before
-    moveCursor(by: 1, attempts: Self.rewriteBreakProbeAttempts, until: { self.rewriteWindow().before != start }) { moved in
+    // Between two line breaks the step shows in no window: the break before the cursor stands for the one passed.
+    let hidden = start.utf16.last.flatMap {
+      PressayRewriteRangePolicy.isLineBreak($0) ? String(decoding: [$0], as: UTF16.self) : nil
+    }
+    moveCursor(
+      by: 1, attempts: Self.rewriteBreakProbeAttempts, overBreaks: hidden,
+      // Past the last break of a run only the text after the cursor shows up: the window before it stays a break.
+      until: { self.rewriteWindow().before != start || !self.rewriteWindow().after.isEmpty }
+    ) { moved in
       guard moved else {
         then(self.rewriteWindow().before == start ? .end : .unexpected(didMove: true))
         return
@@ -1414,34 +1542,127 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         then(.unexpected(didMove: true))
         return
       }
-      then(.lineBreak(String(decoding: [last], as: UTF16.self)))
+      then(.lineBreak(String(decoding: [last], as: UTF16.self), unseen: now == start && self.rewriteWindow().after.isEmpty))
     }
   }
 
-  private static let rewriteBreakProbeAttempts = 15
+  /** Walk the cursor back window by window to the document start; false when a step is not confirmed. */
+  private func rewindToDocumentStart(then: @escaping (Bool) -> Void) {
+    var steps = 0
+    func step() {
+      let window = rewriteWindow().before
+      guard !window.isEmpty else {
+        then(true)
+        return
+      }
+      guard steps < Self.rewriteRewindLimit else {
+        then(false)
+        return
+      }
+      steps += 1
+      moveCursor(by: -window.utf16.count, overBreaks: window, until: { self.arrivedBehind(window, window: window) }) { moved in
+        if moved { step() } else { then(false) }
+      }
+    }
+    step()
+  }
 
+  /**
+   * Step back over the line breaks before the cursor, one at a time, up to the last text (or the document start) and
+   * report how many there were; `nil` when a step is not confirmed or there are more than `limit`. Every step back
+   * is a real move, unlike a step forward at the document end.
+   */
+  private func countLineBreaksBack(limit: Int, then: @escaping (Int?) -> Void) {
+    var counted = 0
+    func step() {
+      let window = rewriteWindow().before
+      guard let last = window.utf16.last, PressayRewriteRangePolicy.isLineBreak(last) else {
+        then(counted)
+        return
+      }
+      guard counted < limit else {
+        then(nil)
+        return
+      }
+      let passed = String(decoding: [last], as: UTF16.self)
+      moveCursor(by: -1, overBreaks: passed, until: { self.arrivedBehind(passed, window: window) }) { moved in
+        guard moved else {
+          then(nil)
+          return
+        }
+        counted += 1
+        step()
+      }
+    }
+    step()
+  }
+
+  private static let rewriteBreakProbeAttempts = 15
+  /** Polls for one long move back to the origin: fewer than a dropped move takes to be issued again. */
+  private static let rewriteJumpAttempts = 8
+  private static let rewriteRewindLimit = 200
+  /** Unseen line breaks in a row the forward walk steps over before it gives up. */
+  private static let rewriteHiddenBreakLimit = 32
+
+  /** Text and selection changes the host has reported; see `moveCursor`. */
+  private var hostChangeCount = 0
+  private var hostSelectionChangeCount = 0
+  /** Bumped when a walk starts: the moves of an earlier walk stop. */
+  private var rewriteWalkGeneration = 0
+
+  /** The proxy state for the walk trace: window lengths (`nil` when the proxy has none), `hasText`, notice counts. */
+  private func proxyTrace() -> String {
+    let before = textDocumentProxy.documentContextBeforeInput
+    let after = textDocumentProxy.documentContextAfterInput
+    return "before=\(before.map { Self.walkTrace(String($0.suffix(6))) } ?? "nil")/\(before?.utf16.count ?? -1) "
+      + "after=\(after.map { Self.walkTrace(String($0.prefix(6))) } ?? "nil")/\(after?.utf16.count ?? -1) "
+      + "hasText=\(textDocumentProxy.hasText) notices=\(hostChangeCount)/\(hostSelectionChangeCount)"
+  }
+
+  /**
+   * Move the cursor and wait until the proxy shows it `arrived`, then let it settle before the next move. On device a
+   * move issued right after another can be dropped: when the proxy still shows the old position and the host has
+   * reported no change after [rewriteMoveDropSeconds], the move is issued once more. Between two line breaks the
+   * window before the cursor is the same on both sides of a move: a move over `passed` (line breaks only) is then
+   * confirmed by the host's change notice alone.
+   */
   private func moveCursor(
     by offset: Int,
     attempts: Int = rewriteCursorPollAttempts,
+    overBreaks passed: String? = nil,
     until arrived: @escaping () -> Bool,
     then: @escaping (Bool) -> Void
   ) {
     let proxy = textDocumentProxy
     let startBefore = self.rewriteWindow().before
     let startAfter = self.rewriteWindow().after
+    let startChanges = hostChangeCount
+    let walk = rewriteWalkGeneration
+    traceKeyPath("rewrite walk: issue \(offset) \(proxyTrace())")
     let dropAttempts = Int(Self.rewriteMoveDropSeconds / Self.rewriteCursorPollSeconds)
     proxy.adjustTextPosition(byCharacterOffset: offset)
     func poll(_ attempt: Int, reissued: Bool) {
       DispatchQueue.main.asyncAfter(deadline: .now() + Self.rewriteCursorPollSeconds) { [weak self] in
-        guard let self, self.keyboardVisible, !self.secureInput else {
+        // A newer walk owns the cursor now.
+        guard let self, self.keyboardVisible, !self.secureInput, walk == self.rewriteWalkGeneration else {
           then(false)
           return
         }
         if arrived() {
+          self.traceKeyPath("rewrite walk: arrived \(offset) \(self.proxyTrace())")
           DispatchQueue.main.asyncAfter(deadline: .now() + Self.rewriteMoveSettleSeconds) { then(true) }
           return
         }
-        let unmoved = self.rewriteWindow().before == startBefore
+        let notified = self.hostChangeCount != startChanges
+        if PressayRewriteRangePolicy.movedUnseen(
+          passed: passed ?? "", notified: notified, startBefore: startBefore, before: self.rewriteWindow().before)
+        {
+          self.traceKeyPath("rewrite walk: move \(offset) between line breaks, seen by host notice only \(self.proxyTrace())")
+          DispatchQueue.main.asyncAfter(deadline: .now() + Self.rewriteMoveSettleSeconds) { then(true) }
+          return
+        }
+        // A move the host reported was applied even when the windows look the same: issuing it again would overshoot.
+        let unmoved = !notified && self.rewriteWindow().before == startBefore
           && self.rewriteWindow().after == startAfter
         if unmoved, !reissued, attempt + 1 >= dropAttempts {
           self.traceKeyPath("rewrite walk: move \(offset) dropped, reissued")
@@ -1502,7 +1723,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         }
         return self.arrivedBehind(passed, window: window)
       }
-      moveCursor(by: forward ? size : -size, until: last ? arrived : shifted) { moved in
+      moveCursor(
+        by: forward ? size : -size, overBreaks: forward || last ? nil : passed, until: last ? arrived : shifted
+      ) { moved in
         guard moved else {
           self.traceKeyPath("rewrite walk: step \(forward ? size : -size) not confirmed, remaining=\(remaining) "
             + "passed=\(Self.walkTrace(passed)) "
@@ -2519,6 +2742,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     voiceMode = .dictation
     frozenSelection = nil
     frozenScope = nil
+    rewriteReadRequestId = nil
+    rewriteListeningRequestId = nil
+    rewriteReadStopTicks = nil
     if !secureInput {
       if case .idle = feedback { markVoiceKeyHintSeen() }
       if case .success = feedback { markVoiceKeyHintSeen() }
@@ -3051,8 +3277,15 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   }
 
   override func textWillChange(_ textInput: UITextInput?) { super.textWillChange(textInput) }
+  override func selectionDidChange(_ textInput: UITextInput?) {
+    super.selectionDidChange(textInput)
+    hostChangeCount &+= 1
+    hostSelectionChangeCount &+= 1
+  }
+
   override func textDidChange(_ textInput: UITextInput?) {
     super.textDidChange(textInput)
+    hostChangeCount &+= 1
     if currentDocumentIdentifier != dictationDeclaredDocument { declareDictationKey() }
     // The observation window ends and settlement is performed when the focus moves to another input box.
     if observation != nil, currentDocumentIdentifier != observationDocument { endDictionaryObservation() }
