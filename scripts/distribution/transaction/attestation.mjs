@@ -48,6 +48,43 @@ const CASE_ID = /^(?:[A-Z]\d+|\d+\.\d+)$/u;
 const CASE_HEADING = /^#{2,4} ((?:[A-Z]\d+|\d+\.\d+))(?=[\s（(]|$)\s*(.*)$/u;
 // The test file does not make it into the release product.
 const TEST_FILE = /(^|\/)(tests|__tests__)\/|\.test\.[^/]+$/u;
+/** Release regressions that criteria may move to instead of another acceptance case. */
+export const SERVER_SUITES = new Set([
+  'server:release-content',
+  'server:full-regression',
+  'server:onboarding',
+]);
+
+/** The reason a migration row retires its case on every platform, or null when the row is not retired. */
+export function retiredReason(row) {
+  return typeof row.retired === 'string' && row.retired.trim() ? row.retired.trim() : null;
+}
+
+/**
+ * Platforms a migration row moved elsewhere, or null when nothing moved. A move keeps the standard and
+ * only relocates the criteria, so it must name the receiving case and a reason, and may only drop
+ * platforms the row actually had.
+ */
+export function movedPlatforms(row) {
+  if (row.moved === undefined) return null;
+  const { platforms, to, reason } = row.moved ?? {};
+  if (
+    !Array.isArray(platforms) ||
+    !platforms.length ||
+    new Set(platforms).size !== platforms.length ||
+    platforms.some((platform) => !(row.platforms ?? []).includes(platform)) ||
+    typeof to !== 'string' ||
+    !(/^[a-z0-9-]+\/[A-Z]\d+$/u.test(to) || SERVER_SUITES.has(to)) ||
+    typeof reason !== 'string' ||
+    !reason.trim()
+  ) {
+    throw new Error(`迁移映射的移动登记不合法：${row.key ?? row.oldKey}`);
+  }
+  if (retiredReason(row))
+    throw new Error(`迁移映射不能同时登记退役与移动：${row.key ?? row.oldKey}`);
+  return platforms;
+}
+
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 /** Only modify the diff lines for the registered version field: the field name should be followed by a colon, equal sign, or a space (three formats: JSON, pbxproj, and Gradle). */
 const versionLine = (fields) =>
@@ -227,7 +264,41 @@ export function parseRegistry(
         return [match?.[1], restricted];
       }),
     );
-    for (const id of [...smoke, ...scopes.keys(), ...casePlatforms.keys()]) {
+    // Pure interface criteria of one implementation shared by several platforms (the desktop JS bundles
+    // read one input list, checked against each platform by the bundle check): a confirmation on any of
+    // them counts for all. Its scope is the union of the group's scopes, so a change on either side,
+    // helpers included, sends every platform of the group back to retest.
+    const shared = new Map(
+      (f.get('共用实现')?.items ?? []).map((item) => {
+        const match = item.value.match(/^`([^`]+)`：(.+?)。?$/u);
+        const group = platformList(match?.[2], `${where}的共用实现`);
+        const id = match?.[1];
+        if (group.length < 2) throw new Error(`${where}的共用实现 ${id} 至少要两个平台`);
+        if (group.some((p) => !(casePlatforms.get(id) ?? platforms).includes(p)))
+          throw new Error(`${where}的共用实现 ${id} 超出用例平台`);
+        if (smoke.has(id)) throw new Error(`${where}的共用实现 ${id} 不能是冒烟用例`);
+        return [id, group];
+      }),
+    );
+    // A long case that does not have to run on every release: a passing record stays valid across
+    // scope changes until the app has shipped this many versions since it, counting the record's own.
+    const periods = new Map(
+      (f.get('周期')?.items ?? []).map((item) => {
+        const match = item.value.match(/^`([^`]+)`：每 (\d+) 个版本。?$/u);
+        const versions = Number(match?.[2]);
+        if (!match || !Number.isInteger(versions) || versions < 2)
+          throw new Error(`${where}的周期写成「\`编号\`：每 N 个版本」，N 至少为 2：${item.value}`);
+        if (smoke.has(match[1])) throw new Error(`${where}的周期用例 ${match[1]} 不能是冒烟用例`);
+        return [match[1], versions];
+      }),
+    );
+    for (const id of [
+      ...smoke,
+      ...scopes.keys(),
+      ...casePlatforms.keys(),
+      ...shared.keys(),
+      ...periods.keys(),
+    ]) {
       if (!CASE_ID.test(id ?? '')) throw new Error(`${where}引用的用例编号不合法：${id}`);
     }
     const historical = new Map(
@@ -254,6 +325,8 @@ export function parseRegistry(
       smoke,
       scopes,
       casePlatforms,
+      shared,
+      periods,
     });
   }
   if (docs.length === 0) throw new Error('manual-cases.md 没有登记任何用例文档');
@@ -373,6 +446,12 @@ export function caseSection(text, id) {
     .trimEnd();
 }
 
+/** Execution time of a record, written as `N 分钟`; null when it is not a positive whole number. */
+const minutesOf = (text) => {
+  const match = /^([1-9]\d*) 分钟$/u.exec(text ?? '');
+  return match ? Number(match[1]) : null;
+};
+
 export function parseLedger(text) {
   const [, body] = text.split(/^## 记录[ \t]*$/mu);
   if (body === undefined) throw new Error('确认台账缺少「记录」一节');
@@ -389,6 +468,7 @@ export function parseLedger(text) {
       executor: value('执行方'),
       build: value('被测构建'),
       evidence: value('证据'),
+      ...(f.has('耗时') ? { minutes: minutesOf(value('耗时')) } : {}),
     };
     const titled = PLATFORMS[section.title.match(/^\d{4}-\d{2}-\d{2} · (\S+)/u)?.[1]];
     if (
@@ -402,7 +482,8 @@ export function parseLedger(text) {
       !record.executor ||
       !record.build ||
       !record.evidence ||
-      /^测过了?$/u.test(record.evidence)
+      /^测过了?$/u.test(record.evidence) ||
+      (Object.hasOwn(record, 'minutes') && !record.minutes)
     ) {
       throw new Error(`确认台账记录「${section.title}」不符合台账格式`);
     }
@@ -502,6 +583,7 @@ export function judgeManualAttestations({
       ...doc.scopes.keys(),
       ...doc.casePlatforms.keys(),
       ...doc.historical.values(),
+      ...(doc.periods?.keys() ?? []),
     ]) {
       if (!cases.some((c) => c.id === id))
         throw new Error(`manual-cases.md 引用了 ${doc.doc} 里不存在的用例：${id}`);
@@ -510,6 +592,7 @@ export function judgeManualAttestations({
       const casePlatforms = doc.casePlatforms.get(c.id) ?? doc.platforms;
       for (const platform of casePlatforms) {
         const smoke = doc.smoke.has(c.id);
+        const group = doc.shared?.get(c.id)?.includes(platform) ? doc.shared.get(c.id) : [platform];
         known.set(`${platform} ${doc.key}/${c.id}`, {
           platform,
           key: `${doc.key}/${c.id}`,
@@ -519,7 +602,10 @@ export function judgeManualAttestations({
           id: c.id,
           title: c.title,
           smoke,
+          period: doc.periods?.get(c.id) ?? null,
+          sharedWith: group,
           scope: caseScope({ doc, id: c.id, platform, scopes }),
+          groupScopes: group.map((p) => caseScope({ doc, id: c.id, platform: p, scopes })),
           section: caseSection(text, c.id),
         });
       }
@@ -537,10 +623,19 @@ export function judgeManualAttestations({
     }
   }
   // Retired cases only recognize the reasons stated in the migration mapping. The ledger only appends these records, retaining their old records without counting them towards any current cases.
+  // A moved row withdraws only the listed platforms: its criteria now run on another case or platform,
+  // so old records on those platforms are kept but no longer count, exactly like a retirement.
   const retired = new Set();
   for (const row of JSON.parse(read(MIGRATION_FILE)).cases ?? []) {
-    if (typeof row.retired !== 'string' || !row.retired.trim()) continue;
-    for (const platform of row.platforms ?? []) {
+    const moved = movedPlatforms(row);
+    if (
+      moved &&
+      !SERVER_SUITES.has(row.moved.to) &&
+      !Object.keys(PLATFORM_NAMES).some((platform) => known.has(`${platform} ${row.moved.to}`))
+    )
+      throw new Error(`移动目标不是现行用例：${row.moved.to}`);
+    const withdrawn = moved ?? (retiredReason(row) ? (row.platforms ?? []) : []);
+    for (const platform of withdrawn) {
       for (const key of [row.oldKey, row.key].filter(Boolean)) {
         if (known.has(`${platform} ${key}`) || historical.has(`${platform} ${key}`))
           throw new Error(`退役编号与当前用例冲突：${key}`);
@@ -628,30 +723,100 @@ export function judgeManualAttestations({
     }
     return snapshotChanges.get(commit);
   };
-  // Only records between the cut-off point and the candidate are counted: The first round is full, confirmations on previous branches are not counted.
-  const counted = records.filter(
-    (r) => isAncestor(freeze.cutPoint, r.commit) && isAncestor(r.commit, head),
-  );
+  // Version of the platform's app at a commit; unreadable or malformed means unknown, which never inherits.
+  const versions = new Map();
+  const versionAt = (commit, platform) => {
+    const directory = scopes[platform]?.app;
+    const id = `${commit} ${directory}`;
+    if (!versions.has(id)) {
+      const result = directory ? git(['show', `${commit}:${directory}/package.json`]) : null;
+      let version = null;
+      try {
+        if (result?.status === 0) version = JSON.parse(result.stdout).version ?? null;
+      } catch {
+        version = null;
+      }
+      versions.set(id, /^\d+\.\d+\.\d+/u.test(version ?? '') ? version : null);
+    }
+    return versions.get(id);
+  };
+  const major = (version) => version?.split('.')[0] ?? null;
+  // Releases since a record: distinct app versions that entered between it and the candidate, the
+  // candidate's own included and the record's own excluded.
+  const distances = new Map();
+  const versionsSince = (commit, platform) => {
+    const directory = scopes[platform]?.app;
+    const id = `${commit} ${directory}`;
+    if (!distances.has(id)) {
+      const own = versionAt(commit, platform);
+      const log = git([
+        'log',
+        '--format=%H',
+        `${commit}..${head}`,
+        '--',
+        `${directory}/package.json`,
+      ]);
+      const seen = new Set(
+        log.status === 0
+          ? log.stdout
+              .split('\n')
+              .filter(Boolean)
+              .map((c) => versionAt(c, platform))
+              .filter((v) => v && v !== own)
+          : [],
+      );
+      distances.set(id, own ? seen.size : Infinity);
+    }
+    return distances.get(id);
+  };
+  // This release's records always count. Earlier releases' records, merged back into main, keep counting
+  // while the app stays on the same major version: only what changed in scope since then is retested,
+  // and a new major version starts a full regression.
+  const inRelease = (r) => isAncestor(freeze.cutPoint, r.commit);
+  const counts = (r) => {
+    if (!isAncestor(r.commit, head)) return false;
+    if (inRelease(r)) return true;
+    const then = major(versionAt(r.commit, r.platform));
+    return then !== null && then === major(versionAt(head, r.platform));
+  };
+  const counted = records.filter(counts);
 
   const cases = [...known.values()]
     .filter((c) => platforms.includes(c.platform))
     .map((c) => {
       const judged = counted
-        .filter((r) => r.platform === c.platform && r.cases.includes(c.key))
+        .filter((r) => c.sharedWith.includes(r.platform) && r.cases.includes(c.key))
         .map((record) => {
           const previousSection = sectionAt(record, c.doc, c.id);
           return {
             record,
             changed: [
               ...changedNames(record.commit).filter(
-                (file) => inScope(file, c.scope) && !isVersionOnly(record.commit, file),
+                (file) =>
+                  c.groupScopes.some((scope) => inScope(file, scope)) &&
+                  !isVersionOnly(record.commit, file),
               ),
               ...(previousSection === null ? [] : changedSnapshotDependencies(record.docsCommit)),
               ...(previousSection === c.section ? [] : [`${c.doc}（${c.id} 一节）`]),
             ],
           };
         });
-      const record = judged.filter((j) => j.changed.length === 0).at(-1)?.record ?? null;
+      const unchanged = judged.filter((j) => j.changed.length === 0).at(-1)?.record ?? null;
+      // A periodic case also keeps a passing record, later than any failure, whose own section is
+      // unchanged, while fewer releases than its period have shipped since.
+      const periodic =
+        unchanged || !c.period
+          ? null
+          : (judged
+              .slice(judged.findLastIndex((j) => j.record.result !== '通过') + 1)
+              .filter(
+                (j) =>
+                  j.record.result === '通过' &&
+                  !j.changed.includes(`${c.doc}（${c.id} 一节）`) &&
+                  versionsSince(j.record.commit, j.record.platform) < c.period,
+              )
+              .at(-1)?.record ?? null);
+      const record = unchanged ?? periodic;
       const status = record
         ? record.result === '通过'
           ? 'passed'
@@ -664,6 +829,7 @@ export function judgeManualAttestations({
         status,
         valid: status === 'passed',
         record,
+        ...(periodic ? { periodic: true } : {}),
         changed: status === 'retest' ? judged.at(-1).changed : [],
       };
     });
@@ -679,6 +845,12 @@ export function judgeManualAttestations({
 }
 
 const STATUS_LABEL = { pending: '首轮未测', retest: '需重测', failed: '未通过', passed: '已通过' };
+
+/** Shared cases are confirmed once for the whole group; the report says so next to the case. */
+const sharedNote = (c) =>
+  c.sharedWith?.length > 1
+    ? `（共用实现，${c.sharedWith.map((p) => PLATFORM_NAMES[p]).join('、')} 任一端确认即可）`
+    : '';
 
 export function formatAttestationReport(judgement) {
   const { head, docsCommit, cutPoint, mergeBase, mergedMain, cases } = judgement;
@@ -705,7 +877,11 @@ export function formatAttestationReport(judgement) {
       for (const status of ['pending', 'failed', 'passed']) {
         const ids = ofDoc
           .filter((c) => c.status === status)
-          .map((c) => (c.smoke ? `${c.id}（冒烟）` : c.id));
+          .map((c) =>
+            c.smoke
+              ? `${c.id}（冒烟）`
+              : `${c.id}${c.periodic ? `（每 ${c.period} 个版本，周期内沿用）` : ''}${sharedNote(c)}`,
+          );
         if (ids.length > 0)
           lines.push(
             `- ${status === 'passed' ? '✓' : '✗'} ${docKey} ${STATUS_LABEL[status]}：${ids.join('、')}`,
@@ -715,7 +891,9 @@ export function formatAttestationReport(judgement) {
         const files =
           c.changed.slice(0, 3).join('、') +
           (c.changed.length > 3 ? ` 等 ${c.changed.length} 个文件` : '');
-        lines.push(`- ✗ ${docKey} 需重测：${c.id}${c.smoke ? '（冒烟）' : ''}，变化：${files}`);
+        lines.push(
+          `- ✗ ${docKey} 需重测：${c.id}${c.smoke ? '（冒烟）' : sharedNote(c)}，变化：${files}`,
+        );
       }
     }
   }
@@ -789,6 +967,7 @@ export function formatLedgerRecord({
   executor,
   build,
   evidence,
+  minutes,
 }) {
   return [
     `### ${date} · ${PLATFORM_NAMES[platform]} · ${cases.length} 条用例`,
@@ -802,6 +981,7 @@ export function formatLedgerRecord({
     `- 执行方：${executor}。`,
     `- 被测构建：${build}。`,
     `- 证据：${evidence}。`,
+    ...(minutes === undefined ? [] : [`- 耗时：${minutes} 分钟。`]),
     '',
   ].join('\n');
 }
@@ -976,6 +1156,7 @@ function main(argv) {
         executor: { type: 'string' },
         build: { type: 'string' },
         evidence: { type: 'string' },
+        minutes: { type: 'string' },
         result: { type: 'string', default: '通过' },
         base: { type: 'string', default: DEFAULT_BASE },
         offline: { type: 'boolean', default: false },
@@ -1029,7 +1210,9 @@ function main(argv) {
       executor: clean(values.executor),
       build: clean(values.build),
       evidence: clean(values.evidence),
+      minutes: minutesOf(`${clean(values.minutes)} 分钟`) ?? 0,
     };
+    if (!record.minutes) throw new Error('需要 --minutes：本条记录实际执行的分钟数（正整数）');
     const next = appendLedgerRecord(ledgerText, record);
     // Using the same committed acceptance inputs, the ledger can still be continuously appended and then submitted.
     const { read, registry } = candidateAcceptance(gitRunner(gitRoot), commit, snapshot);
@@ -1068,7 +1251,7 @@ function main(argv) {
   throw new Error(
     '用法：attestation.mjs check --platforms <平台> [--head <ref>] [--base <ref>] [--report] [--offline]' +
       ' | record --platform <平台> (--cases <文档键/编号,…> | --pending [--doc <文档键>]) --commit <ref> --executor <执行方>' +
-      ' --build <被测构建> --evidence <证据> [--result 通过|未通过] [--offline]' +
+      ' --build <被测构建> --evidence <证据> --minutes <分钟> [--result 通过|未通过] [--offline]' +
       ' | bundle-scope --platforms <平台,…> --inputs <清单或目录,…>',
   );
 }

@@ -9,6 +9,10 @@
   Speak naturally and get clear, ready-to-use text right where you're typing.
 </p>
 <p align="center">
+  <img src="apps/web/public/community/pressay-wechat-qr.png" width="160" height="160" alt="QR code for the Pressay WeChat community"><br>
+  Scan with WeChat to join the <a href="https://pressay.ai/en/contact/#contact-community">Pressay discussion group</a>.
+</p>
+<p align="center">
   <a href="https://pressay.ai/en/">Website</a> ·
   <a href="#download">Download</a> ·
   <a href="#privacy-and-self-hosting">Privacy &amp; self-hosting</a> ·

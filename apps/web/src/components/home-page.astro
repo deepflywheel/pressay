@@ -1,6 +1,6 @@
 ---
 import { Link } from '@heroui/react';
-import { androidDownload, iosDownloadUrl } from '../lib/downloads';
+import { androidDownload } from '../lib/downloads';
 import SceneBackdrop from './scene-backdrop.astro';
 import {
   HOME_META,
@@ -44,7 +44,7 @@ const heroPlatforms = [
   { id: 'macos', name: 'macOS', available: true },
   { id: 'windows', name: 'Windows', available: true },
   { id: 'android', name: 'Android', available: Boolean(androidDownload()) },
-  { id: 'ios', name: 'iOS', available: Boolean(iosDownloadUrl()) },
+  { id: 'ios', name: 'iOS', available: true },
 ];
 const assistantQuestion = t(HOME_ASSISTANT.question).replace('{homepage}', `${SEO_ENTITY.origin}/`);
 const assistants = [

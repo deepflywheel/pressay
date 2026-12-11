@@ -5,7 +5,7 @@
     <string name="action_stop_recording">Stop</string>
 
     <string name="status_inserted">Inserted</string>
-    <string name="hint_no_hold">No need to hold — tap once to start dictating</string>
+    <string name="rewrite_range_empty">Nothing here to edit</string>
     <string name="recording_tap_to_finish">Tap again to finish</string>
 
     <string name="status_connecting">Preparing to record…</string>

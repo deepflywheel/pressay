@@ -15,7 +15,8 @@
 "error_report_defect" = "出了点问题，请更新 Pressay 后重试";
 "error_give_up" = "无法执行此操作";
 "error_update_client" = "请更新 Pressay";
-"hold_hint" = "无需长按，点按一下即可开始录音";
+"rewrite_range_empty" = "这里没有可改写的文字";
+"rewrite_range_unreadable" = "读不到这里的文字，请重试";
 "hold_translate_setup" = "先在 Pressay 里添加翻译语言";
 "capsule_idle" = "点击说话";
 "capsule_command_mode_listening" = "说出要求 · 再次点击以完成";

@@ -20,7 +20,11 @@ export interface KeyboardActions {
   voiceTranslate(timestampMs: number, language: string): void;
   commandPressIn(timestampMs: number): void;
   commandPressOut(timestampMs: number, cancelled: boolean): void;
+  commandRange(timestampMs: number, scope: string): void;
   abortRun(): void;
+  /** Undo / redo key on the voice face: the latest dictation's text only (DictationUndo). */
+  undoDictation(): void;
+  redoDictation(): void;
   dismissVersionNotice(id: number): void;
   noticeAction(id: number): void;
   haptic(): void;

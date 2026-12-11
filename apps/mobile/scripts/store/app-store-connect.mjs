@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { assertRejectedItems, runIosReviewGate } from './ios-review/index.mjs';
+import { assertStoreListing } from './check-store-listing.mjs';
 
 const root = new URL('../../', import.meta.url);
 const storedConfig = JSON.parse(
@@ -201,6 +202,7 @@ async function upsertVersionLocalization(version, existing, locale, values) {
 }
 
 async function sync() {
+  assertStoreListing({ reviewFile: process.env.PRESSAY_APP_STORE_REVIEW_FILE });
   let current = await context();
   for (const [locale, values] of Object.entries(locales)) {
     await upsertAppInfoLocalization(
@@ -802,6 +804,10 @@ function assertIosManualAttestation() {
 
 async function submitReview() {
   assertIosManualAttestation();
+  assertStoreListing({
+    appStoreScreenshots: screenshotRoot,
+    reviewFile: process.env.PRESSAY_APP_STORE_REVIEW_FILE,
+  });
   if (requireEnv('APP_PRIVACY_PUBLISHED') !== '1') {
     throw new Error(
       '提交前必须在 App Store Connect 发布 App Privacy，并设置 APP_PRIVACY_PUBLISHED=1',
@@ -939,6 +945,7 @@ async function uploadScreenshot(setId, filePath) {
  * It will only be considered synchronized after Apple completes processing. Reusing the old diagram by file name will prevent new diagrams with the same name from being uploaded.
  */
 async function syncScreenshots() {
+  assertStoreListing({ appStoreScreenshots: screenshotRoot });
   const shots = JSON.parse(
     await readFile(new URL('store/app-store/screenshots.json', root), 'utf8'),
   );

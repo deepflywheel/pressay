@@ -375,6 +375,19 @@ export class PressayStore {
     return this.writeAtomic(path, `${lines.slice(-DICTIONARY_LOG_LINE_LIMIT).join('\n')}\n`);
   }
 
+  /**
+   * One dictionary `use` line (`ImeDictionaryUsage`) into the keyboard's log, for the current account only. Keeps
+   * the last 200 lines like `appendLearned`; `pushLearned` reads `learn` lines only, so use lines never become
+   * injected terms.
+   */
+  appendDictionaryUsage(ownerId: string, line: string): boolean {
+    if (!line || this.authSnapshot().ownerId !== ownerId) return false;
+    const path = this.keyboardDictionaryLogFile(ownerId);
+    const lines = (this.readText(path) ?? '').split('\n').filter((row) => row.trim());
+    lines.push(line);
+    return this.writeAtomic(path, `${lines.slice(-DICTIONARY_LOG_LINE_LIMIT).join('\n')}\n`);
+  }
+
   /** UI language: `device.localeOverride ?? account.preferences.locale ?? normalized system locale`. */
   displayLocale(systemLocale: string): string {
     const override = this.readObject(this.deviceFile)?.localeOverride;

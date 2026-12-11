@@ -14,11 +14,13 @@ import {
 import { KText } from './KText';
 import type { KeyboardStrings } from './strings.localized';
 import type { KeyboardPalette } from './theme';
-import { translationPillLabel } from './translation-language-name';
 
 export interface TranslatePickerProps {
-  readonly languages: readonly string[];
-  /** The language block where the finger is located; -1 indicates the cancel area. */
+  /** Block labels, left to right: translation target names, or the rewrite ranges. */
+  readonly labels: readonly string[];
+  /** The top line: what releasing now does. */
+  readonly title: string;
+  /** The block where the finger is located; -1 indicates the cancel area. */
   readonly selected: number;
   readonly width: number;
   readonly height: number;
@@ -27,19 +29,22 @@ export interface TranslatePickerProps {
 }
 
 /**
- * Translation target selection, identical to Typeless: Hide the entire keyboard.
- * At the top line, there is "Slide Up Translation", followed by a language block arranged in a curve. Below that is a whole section labeled "Release Cancel".
- * It does not accept touch itself: the fingers slide over the capsule, and the touch flow always belongs to the capsule. Hits are determined by the root with the same geometric rules.
+ * Hold-and-swipe picker, identical to Typeless: it covers the whole keyboard. The top line says what releasing
+ * does, the blocks are arranged in a curve below it, and below them is a whole section labeled "Release to cancel".
+ * Used for the capsule's translation target and for the "Write for me" key's rewrite range.
+ * It does not accept touch itself: the finger keeps sliding on the key it pressed, and the touch flow always
+ * belongs to that key. Hits are determined by the root with the same geometric rules.
  */
 export function TranslatePicker({
-  languages,
+  labels,
+  title,
   selected,
   width,
   height,
   palette,
   strings,
 }: TranslatePickerProps): React.JSX.Element {
-  const pills = translatePills(width, languages.length);
+  const pills = translatePills(width, labels.length);
   const diameter = width * 2;
   return (
     <View
@@ -51,10 +56,10 @@ export function TranslatePicker({
         style={[styles.title, { top: TRANSLATE_TITLE_CENTER - VOICE_STATUS_HEIGHT / 2, width }]}
       >
         <KText numberOfLines={1} style={[styles.titleText, { color: palette.caption }]}>
-          {strings.swipeToTranslate}
+          {title}
         </KText>
       </View>
-      {/* Cancel zone first drawing: The corners that sink on both sides of the language block are pressed on it. */}
+      {/* Cancel zone first drawing: The corners that sink on both sides of the blocks are pressed on it. */}
       <View
         style={[
           styles.cancel,
@@ -80,10 +85,10 @@ export function TranslatePicker({
       </View>
       {pills.map((pill, index) => {
         const active = index === selected;
-        const code = languages[index] ?? '';
+        const label = labels[index] ?? '';
         return (
           <View
-            key={code}
+            key={`${index}:${label}`}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
             style={[
@@ -106,7 +111,7 @@ export function TranslatePicker({
               numberOfLines={2}
               style={[styles.pillText, { color: active ? palette.panel : palette.foreground }]}
             >
-              {translationPillLabel(code, pills.length)}
+              {label}
             </KText>
           </View>
         );

@@ -38,6 +38,56 @@ export function assertPublishedDigest(file, digestText) {
     throw new Error(`上一版本安装包摘要与发布记录不符：${path.basename(file)}`);
 }
 
+/**
+ * Signing inputs the desktop candidate needs: the macOS old lane is signed and checked against the
+ * team, and the Windows manifest records the release signer. They come from the release signing
+ * environment that the `acceptance:candidate` product command receives; running this file directly
+ * would otherwise fail only after minutes of downloading and building.
+ */
+export const ACCEPTANCE_SIGNING_INPUTS = Object.freeze([
+  'APPLE_TEAM_ID',
+  'DF_PRESSAY_MAC_SIGNING_IDENTITY',
+  'DF_PRESSAY_WINDOWS_SIGNER_THUMBPRINT',
+]);
+
+export function assertAcceptanceSigningInputs(scope, environment = process.env) {
+  if (!scope?.macos && !scope?.windows) return;
+  const missing = ACCEPTANCE_SIGNING_INPUTS.filter((name) => !environment[name]?.trim());
+  if (missing.length)
+    throw new Error(
+      `缺少发布签名环境 ${missing.join('、')}：请用产品命令 pressay:acceptance:candidate 生成冻结候选，` +
+        '由发布入口注入签名环境，不要直接执行 acceptance-candidate.mjs',
+    );
+}
+
+/**
+ * Android ships the website APK, its SHA-256 file and the feed. There is no install/upgrade lane:
+ * the frozen candidate binds the three prepared files, and `pressay:verify:release` runs apksigner
+ * and aapt2 against the APK. Returns null when Android is out of scope.
+ */
+export function androidCandidateInputs(m, androidPackageDir) {
+  if (!m.scope?.android) return null;
+  if (!m.android?.preparedAt || !m.android.files?.length || !androidPackageDir)
+    throw new Error('prepare 尚未准备完 Android 发布件');
+  const roles = {};
+  for (const item of m.android.files) {
+    const role = item.name.endsWith('.apk')
+      ? 'apk'
+      : item.name.endsWith('.apk.sha256')
+        ? 'checksum'
+        : item.name === 'latest-android.yml'
+          ? 'feed'
+          : null;
+    if (!role || roles[role]) throw new Error(`Android 发布件无法识别或重复：${item.name}`);
+    const file = path.join(androidPackageDir, item.name);
+    if (!existsSync(file) || sha256(file) !== item.sha256)
+      throw new Error(`Android 发布件与 prepare 记录不符：${item.name}`);
+    roles[role] = file;
+  }
+  if (!roles.apk || !roles.checksum || !roles.feed) throw new Error('Android 发布件不全');
+  return roles;
+}
+
 function onlyFile(directory, suffix) {
   const found = readdirSync(directory).filter(
     (name) => name.endsWith(suffix) && !name.startsWith('.'),
@@ -59,6 +109,7 @@ export function assembleAcceptanceCandidate({
   previousWindowsInstaller,
   macOldDir,
   macInputDigest,
+  androidPackageDir,
 }) {
   if (!m.backend?.packagePath || !m.web?.archive || !m.windows?.preparedAt || !m.macos?.preparedAt)
     throw new Error('prepare 尚未准备完全部产物');
@@ -66,6 +117,7 @@ export function assembleAcceptanceCandidate({
   if (!previous.windows || !previous.macos)
     throw new Error('manifest 缺少上一已激活版本，首次发布的平台不能生成升级候选');
   const rel = (file) => path.relative(root, file);
+  const android = androidCandidateInputs(m, androidPackageDir);
   const winFile = (name) => path.join(packageDir, name);
   const update = {
     installer: winFile(m.windows.installer),
@@ -156,6 +208,7 @@ export function assembleAcceptanceCandidate({
     old.metadata,
     newZip,
     newFeed,
+    ...(android ? [android.apk, android.checksum, android.feed] : []),
   ];
   const seen = new Set();
   const artifacts = files
@@ -171,7 +224,7 @@ export function assembleAcceptanceCandidate({
     head: m.head,
     previousHead: m.previousHead,
     version: m.version,
-    platforms: ['backend', 'web', 'macos', 'windows'],
+    platforms: ['backend', 'web', 'macos', 'windows', ...(android ? ['android'] : [])],
     previousVersions: previous,
     artifacts,
     platformInputs: {
@@ -187,6 +240,13 @@ export function assembleAcceptanceCandidate({
         },
       },
       macos: { manifest: rel(macManifest) },
+      ...(android
+        ? {
+            android: {
+              files: Object.fromEntries(Object.entries(android).map(([k, v]) => [k, rel(v)])),
+            },
+          }
+        : {}),
     },
   };
   writeFileSync(
@@ -200,25 +260,37 @@ export function assembleAcceptanceCandidate({
  * Release without desktop platforms (only backend, only website): No installation or upgrade required, only the backend aggregation package and website archives are frozen.
  * Return the candidate object and write it into `<acceptanceRoot>/candidate.json`.
  */
-export function assembleServiceCandidate({ root, manifest: m, acceptanceRoot }) {
+export function assembleServiceCandidate({ root, manifest: m, acceptanceRoot, androidPackageDir }) {
   const archives = [
     ['backend', m.backend?.packagePath],
     ['web', m.web?.archive],
   ].filter(([platform]) => m.scope?.[platform]);
-  if (!archives.length || archives.some(([, file]) => !file))
-    throw new Error('prepare 尚未准备完全部产物');
+  if (archives.some(([, file]) => !file)) throw new Error('prepare 尚未准备完全部产物');
+  const android = androidCandidateInputs(m, androidPackageDir);
+  if (!archives.length && !android) throw new Error('prepare 尚未准备完全部产物');
   const rel = (file) => path.relative(root, file);
+  const androidFiles = android ? [android.apk, android.checksum, android.feed] : [];
   const candidate = {
     product: 'pressay',
     head: m.head,
     previousHead: m.previousHead,
     version: m.version,
-    platforms: archives.map(([platform]) => platform),
+    platforms: [...archives.map(([platform]) => platform), ...(android ? ['android'] : [])],
     previousVersions: {},
-    artifacts: archives.map(([, file]) => ({ path: rel(file), sha256: sha256(file) })),
-    platformInputs: Object.fromEntries(
-      archives.map(([platform, file]) => [platform, { archive: rel(file) }]),
-    ),
+    artifacts: [...archives.map(([, file]) => file), ...androidFiles].map((file) => ({
+      path: rel(file),
+      sha256: sha256(file),
+    })),
+    platformInputs: {
+      ...Object.fromEntries(archives.map(([platform, file]) => [platform, { archive: rel(file) }])),
+      ...(android
+        ? {
+            android: {
+              files: Object.fromEntries(Object.entries(android).map(([k, v]) => [k, rel(v)])),
+            },
+          }
+        : {}),
+    },
   };
   mkdirSync(acceptanceRoot, { recursive: true });
   writeFileSync(
@@ -274,21 +346,26 @@ function buildMacOldLane(productRoot, outputRoot, version) {
 }
 
 async function main(manifestArg) {
-  if (!manifestArg) throw new Error('用法：node acceptance-candidate.mjs <manifest.json>');
+  if (!manifestArg) throw new Error('用法：pnpm run pressay:acceptance:candidate <manifest.json>');
   const { gitRoot, productRoot, readJSON } = await import('./state.mjs');
   const { clientTargets } = await import('../publish-release.mjs');
   const { currentMacUpdateInputDigest, macUpdateSmokeRoot } =
     await import('../../../apps/desktop/scripts/mac-package/mac-update-provenance.mjs');
   const m = readJSON(path.resolve(manifestArg));
+  assertAcceptanceSigningInputs(m.scope);
   const next = (out) => `下一步：pnpm run pressay:verify:release -- --candidate ${out}\n`;
   if (!m.scope?.macos && !m.scope?.windows) {
-    if (m.scope?.android) throw new Error('Android 的正式候选安装升级尚未接入实际产物验收');
     // No desktop version released, manifest is not in the version directory: acceptance input and manifest candidate directory are side by side.
     const acceptanceRoot = path.join(
       path.dirname(path.dirname(path.resolve(manifestArg))),
       `acceptance-${m.head.slice(0, 9)}`,
     );
-    const candidate = assembleServiceCandidate({ root: gitRoot, manifest: m, acceptanceRoot });
+    const candidate = assembleServiceCandidate({
+      root: gitRoot,
+      manifest: m,
+      acceptanceRoot,
+      androidPackageDir: clientTargets.android.packageDir,
+    });
     const out = path.join(acceptanceRoot, 'candidate.json');
     process.stdout.write(
       `冻结候选：${path.relative(gitRoot, out)}（${candidate.platforms.join('、')}，${candidate.artifacts.length} 个产物）\n${next(out)}`,
@@ -331,6 +408,7 @@ async function main(manifestArg) {
     previousWindowsInstaller,
     macOldDir,
     macInputDigest: currentMacUpdateInputDigest(),
+    androidPackageDir: clientTargets.android.packageDir,
   });
   const out = path.join(acceptanceRoot, 'candidate.json');
   process.stdout.write(

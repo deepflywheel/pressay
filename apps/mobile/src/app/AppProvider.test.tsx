@@ -2109,6 +2109,55 @@ describe('界面语言账户同步与本机覆盖（acceptance L3）', () => {
   });
 });
 
+describe('键盘任务收尾的词典统计', () => {
+  it('同一键盘请求重试收尾时使用次数只记一次，且收尾本身不直接发起同步', async () => {
+    probes.runtime.readStore.mockResolvedValue({
+      ...emptyStore(authFileJson(FAR_FUTURE)),
+      account: accountFileJson('30d'),
+    });
+    const renderer = await mount();
+    await act(async () => {
+      contextRef.current!.dispatch({ type: 'dictionary-save', word: '飞轮' });
+    });
+    await flush();
+    probes.api.listDictionaryEntries.mockClear();
+
+    await act(async () => {
+      await contextRef.current!.finishVoiceRun('今天又提到了飞轮。', 'request-1');
+      await contextRef.current!.finishVoiceRun('今天又提到了飞轮。', 'request-1');
+    });
+
+    const word = contextRef.current!.state.dictionary.find((entry) => entry.word === '飞轮');
+
+    expect(word?.frequencyUsed).toBe(1);
+    expect(probes.api.listDictionaryEntries).not.toHaveBeenCalled();
+    act(() => renderer.unmount());
+  });
+
+  it('终稿没有命中词条时词典不变，不产生写入', async () => {
+    probes.runtime.readStore.mockResolvedValue({
+      ...emptyStore(authFileJson(FAR_FUTURE)),
+      account: accountFileJson('30d'),
+    });
+    const renderer = await mount();
+    await act(async () => {
+      contextRef.current!.dispatch({ type: 'dictionary-save', word: '飞轮' });
+    });
+    await flush();
+    const before = contextRef.current!.state.dictionary;
+    const writes = probes.runtime.writeDictionary.mock.calls.length;
+
+    await act(async () => {
+      await contextRef.current!.finishVoiceRun('这句话里没有词典词', 'request-2');
+    });
+    await flush();
+
+    expect(contextRef.current!.state.dictionary).toBe(before);
+    expect(probes.runtime.writeDictionary).toHaveBeenCalledTimes(writes);
+    act(() => renderer.unmount());
+  });
+});
+
 describe('非必达写失败回滚去重键（失败状态必须还能重试）', () => {
   it('dictionary 写失败后，同一份投影在下一次落盘机会真的重写', async () => {
     probes.runtime.readStore.mockResolvedValue({

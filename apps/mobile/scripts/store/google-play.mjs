@@ -10,6 +10,7 @@ import {
   androidPlayDir,
   readAndroidVersion,
 } from './release-android.mjs';
+import { assertStoreListing } from './check-store-listing.mjs';
 
 /**
  * Google Play upload through the Android Publisher API (v3) with a service account.
@@ -215,6 +216,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   if (command === 'check') {
     process.stdout.write(`${JSON.stringify(await checkGooglePlay(), null, 2)}\n`);
   } else if (command === 'upload') {
+    assertStoreListing();
     const fraction = option(args, '--rollout');
     const result = await uploadGooglePlayBundle({
       track: option(args, '--track') ?? 'production',

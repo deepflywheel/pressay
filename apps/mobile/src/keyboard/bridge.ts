@@ -4,6 +4,7 @@ import {
   parseKeyboardModel,
   type ImeSnapshot,
   type KeyboardModel,
+  type RewriteScope,
 } from './model';
 
 /**
@@ -38,8 +39,20 @@ export interface KeyboardHost {
   /** "Help me write" - Press and release the key: The semantics are the same as for the capsule, and the mode freezes to the command. */
   commandPressIn(timestampMs: number): void;
   commandPressOut(timestampMs: number, cancelled: boolean): void;
+  /**
+   * The rewrite range picker is released on a range: native reads that range of the host field as the frozen
+   * material and confirms the command run; `T_confirm` takes the timestamp. Releasing anywhere else is a plain
+   * `commandPressOut`, which native treats as cancelling the held candidate.
+   */
+  commandRange(timestampMs: number, scope: RewriteScope): void;
   /** Top bar ×: Explicit termination of the ongoing run. */
   abortRun(): void;
+  /**
+   * Undo / redo key on the voice face: take back the text the latest dictation wrote, or write it again.
+   * Native checks the text before the cursor first and drops the state (writing nothing) when the host changed.
+   */
+  undoDictation(): void;
+  redoDictation(): void;
   /** Actions on the read hint; `id` is discarded directly if it does not match the hint ID in the model. */
   dismissVersionNotice?(id: number): void;
   noticeAction(id: number): void;

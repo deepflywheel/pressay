@@ -315,6 +315,35 @@ describe('指令模式', () => {
     });
   });
 
+  it('改写请求在途时断网：传输层按 deadline 收敛为 network 后明确失败，选区不动，之后不再写入', async () => {
+    controller.state = activeState({ phase: 'refining', mode: 'command' });
+    controller.selection = '原来的句子';
+    let settle!: (value: Awaited<ReturnType<typeof apiClient.command>>) => void;
+    apiClient.command.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+    );
+
+    editResult('翻译成英文');
+    await flushPromises();
+
+    expect(apiClient.command).toHaveBeenCalledOnce();
+    expect(voiceRunController.getState()).toMatchObject({ phase: 'refining' });
+
+    settle({ ok: false, status: 0, action: 'network' });
+    await flushPromises();
+    await flushPromises();
+
+    expect(voiceRunController.getState()).toMatchObject({ phase: 'failed' });
+    expect(desktopNotifications.showRunFailed).toHaveBeenCalledOnce();
+    expect(apiClient.command).toHaveBeenCalledOnce();
+    expect(nativeHelper.insertText).not.toHaveBeenCalled();
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+    expect(historyStore.append).not.toHaveBeenCalled();
+  });
+
   it('超过 500 字的指令明确失败，不截断后发出改写请求', async () => {
     controller.state = activeState({ phase: 'refining', mode: 'command' });
     controller.selection = '原来的句子';

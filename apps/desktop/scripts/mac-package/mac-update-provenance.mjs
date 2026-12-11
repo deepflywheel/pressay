@@ -10,7 +10,7 @@ import semver from 'semver';
 import { nextUpdateVersion } from '../update-version.mjs';
 
 export const macUpdateAppRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const macUpdateGitRoot = path.resolve(macUpdateAppRoot, '../../..');
+export const macUpdateGitRoot = path.resolve(macUpdateAppRoot, '../..');
 export const macUpdateSmokeRoot = path.join(macUpdateGitRoot, 'artifacts/desktop/update-smoke');
 export const macUpdateManifestPath = path.join(macUpdateSmokeRoot, 'build-manifest.json');
 const packageVersion = JSON.parse(

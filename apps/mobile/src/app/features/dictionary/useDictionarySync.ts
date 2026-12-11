@@ -12,6 +12,9 @@ import { canLandAccountAsync } from '../../../domain/owner-scope';
 import { listDictionaryEntries, mergeDictionaryEntries } from '../../../services/api-client';
 import { devlog } from '../../../services/devlog';
 
+/** Recent task IDs whose usage was already counted; bounded so a long session does not grow it forever. */
+const NOTED_TASK_LIMIT = 512;
+
 export function useDictionarySync({
   accountLoaded,
   adjudicateSessionError,
@@ -129,23 +132,33 @@ export function useDictionarySync({
   }, [accountLoaded, lastSyncedDictionary, ready, state.ownerId, state.dictionary, syncDictionary]);
 
   /**
-   * Run final state: Use statistical rewrites → Synchronization (Pull / Merge / Push / Acknowledgment) → Dictionary file only written once.
-   * Do not repeat the same statement in the dictionary file more than once.
+   * Run final state: count the terms the delivered text used, at most once per task, and write the dictionary file once.
+   * It does not sync directly: a hit changes the dictionary and the debounced effect above runs the one sync round;
+   * no hit changes nothing, so the task triggers no dictionary request.
    */
+  const notedTasks = useRef(new Set<string>());
   const finishVoiceRun = useCallback(
-    async (text: string) => {
+    async (text: string, taskId?: string) => {
       const owner = stateRef.current.ownerId;
       if (!owner) return;
+      if (taskId !== undefined) {
+        // A retried finish (for example after a failed file write) must not count the same task again.
+        if (notedTasks.current.has(taskId)) return;
+        notedTasks.current.add(taskId);
+        if (notedTasks.current.size > NOTED_TASK_LIMIT) {
+          const oldest = notedTasks.current.values().next().value;
+          if (oldest !== undefined) notedTasks.current.delete(oldest);
+        }
+      }
       dictionaryWriteHold.current = true;
       try {
         dispatch({ type: 'dictionary-note-usage', ownerId: owner, text });
-        await syncDictionary();
       } finally {
         dictionaryWriteHold.current = false;
         persistDictionary(stateRef.current);
       }
     },
-    [dictionaryWriteHold, dispatch, persistDictionary, stateRef, syncDictionary],
+    [dictionaryWriteHold, dispatch, persistDictionary, stateRef],
   );
 
   return { finishVoiceRun, syncDictionary };

@@ -168,8 +168,8 @@ interface AppContextValue {
   updatePreferences(patch: Partial<MyPreferences>): Promise<void>;
   /** Interface language: Explicit language written for local machine coverage and PATCH account; null means following the system, only clearing local machine coverage, without changing the account language. */
   setDisplayLocale(locale: DisplayLocale | null): Promise<void>;
-  /** One-run state: A one-write operation that combines statistics and synchronous acknowledgments into a dictionary file. */
-  finishVoiceRun(text: string): Promise<void>;
+  /** One-run state: count the delivered text's dictionary terms once per task ID and write the dictionary file once. */
+  finishVoiceRun(text: string, taskId?: string): Promise<void>;
   /**
    * 401: The only way out of the arbitration is to clear the login state when the current session receives a reauth.
    * Non-session error: Logout status. Check if this error indicates that the current session has expired (reauth).
@@ -332,6 +332,11 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   );
   /** Run in the frozen target language specified in `T_confirm`: The result metadata should be returned to the keyboard. */
   const keyboardRunOutputLanguages = useRef(new Map<string, string>());
+  /**
+   * Command runs confirmed on a rewrite range (held "Help me write" key): the range frozen at `T_confirm` arrives with
+   * `commit` and replaces the selection from `start` as the material.
+   */
+  const keyboardRunRewriteMaterials = useRef(new Map<string, string>());
   const keyboardRunListeners = useRef(new Set<(mode: KeyboardPracticeMode) => void>());
   const ticketLifecycleQa = useRef<ReturnType<typeof createTicketLifecycleQaProbe>>(null);
   /**
@@ -1216,6 +1221,9 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         // The keyboard has been translated and recorded. If the host app runs orally, both sides will speak separately.
         const outputLanguage =
           TRANSLATION_LANGUAGE_SCHEMA.safeParse(event.outputLanguage).data ?? null;
+        if (typeof event.selection === 'string' && event.selection.length > 0) {
+          keyboardRunRewriteMaterials.current.set(event.requestId, event.selection);
+        }
         if (outputLanguage) {
           keyboardRunOutputLanguages.current.set(event.requestId, outputLanguage);
           // Confirming means the account was last selected and synchronized to the cloud. The list has been updated and no longer contains it (another device has just been removed), so no action is needed.
@@ -1264,6 +1272,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         return;
       }
       if (event.action === 'cancel') {
+        keyboardRunRewriteMaterials.current.delete(event.requestId);
         const active = activeKeyboardRun.current;
         if (active?.requestId === event.requestId) active.commandAbort?.abort();
         else cancelledBeforeKeyboardRun.current.add(event.requestId);
@@ -1406,8 +1415,12 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         let commandDelivery: 'replace' | 'insert' | null = null;
         if (event.runMode === 'command') {
           commandInstruction = commandInstructionOf(result.sentences);
+          // A rewrite range confirmed at `T_confirm` (commit) wins over the selection read at `T_press` (start).
+          const material =
+            keyboardRunRewriteMaterials.current.get(event.requestId) ?? event.selection ?? '';
+          keyboardRunRewriteMaterials.current.delete(event.requestId);
           const rewritten = await rewriteSelection(
-            event.selection ?? '',
+            material,
             result.sentences,
             event.requestId,
             commandAbort?.signal,
@@ -1482,7 +1495,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
               })
             )
               return;
-            await finishVoiceRun(refinedText);
+            await finishVoiceRun(refinedText, event.requestId);
           },
           onBlocked: (error) => {
             devlog('error', 'keyboard.result.persist_retry', {

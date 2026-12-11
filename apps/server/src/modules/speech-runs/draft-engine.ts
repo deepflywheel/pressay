@@ -665,7 +665,7 @@ function validateAndApplyPatch(
     applied.text,
     input.outputLanguage !== 'auto' && attempt > 0,
   );
-  assertStructureMarkers(input.newRaw, applied.text);
+  assertStructureMarkers(input.newRaw, applied.text, structureScript(input));
   assertNumberedSectionIntegrity(`${input.rawHistory}${input.newRaw}`, applied.text);
   assertCleanDraftSurface(
     input.formattedSnapshot,
@@ -699,8 +699,24 @@ function isPureSpeechNoise(raw: string): boolean {
 const NUMBERED_ITEM_PATTERN =
   /(?<![\p{L}\p{N}])第\s*(\d{1,3}|[零〇一二三四五六七八九十百两]{1,5})\s*项(?:\s*(?:是|为|[:：]))?\s*([^\s。；，,：:\n]{1,32})/gu;
 
+/**
+ * Script the numbered-item skeleton is expected in. Translation into a non-Chinese language carries no Chinese
+ * marker to check; Traditional output writes 項 and converts the topic, so only the ordinal can be matched.
+ */
+function structureScript(input: DraftRevisionInput): 'simplified' | 'traditional' | null {
+  const target = input.outputLanguage === 'auto' ? null : input.outputLanguage;
+  if (target && !target.startsWith('zh')) return null;
+  const locale = target ?? input.displayLocale ?? 'zh-CN';
+  return locale === 'zh-TW' || locale === 'zh-HK' ? 'traditional' : 'simplified';
+}
+
 /** Clearly numbered entries are mechanically identifiable semantic skeletons, allowing for variations in numerical glyphs without the entire entry disappearing. */
-function assertStructureMarkers(newRaw: string, result: string): void {
+function assertStructureMarkers(
+  newRaw: string,
+  result: string,
+  script: 'simplified' | 'traditional' | null,
+): void {
+  if (!script) return;
   for (const match of newRaw.matchAll(NUMBERED_ITEM_PATTERN)) {
     const ordinal = parseOrdinal(match[1]!);
     const topic = match[2]!;
@@ -709,7 +725,9 @@ function assertStructureMarkers(newRaw: string, result: string): void {
       .map(escapeRegExp)
       .join('|');
     const required = new RegExp(
-      `第\\s*(?:${alternatives})\\s*项(?:\\s*(?:是|为|[:：]))?\\s*${escapeRegExp(topic)}`,
+      script === 'simplified'
+        ? `第\\s*(?:${alternatives})\\s*项(?:\\s*(?:是|为|[:：]))?\\s*${escapeRegExp(topic)}`
+        : `第\\s*(?:${alternatives})\\s*[项項]`,
       'u',
     );
     if (!required.test(result)) {

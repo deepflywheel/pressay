@@ -20,10 +20,12 @@ import {
   KEYBOARD_CAPTURE_ACTION,
   KEYBOARD_CAPTURE_DIRECTORY,
   KEYBOARD_CAPTURE_RUN_PARAM,
+  STANDBY_FILE_NAME,
   hostStatusFileName,
   imeControlFileName,
   parseHostStatus,
   pcmFileName,
+  standbyAlive,
 } from '../pressay/KeyboardCapturePolicy';
 
 const TAG = 'PressayIme';
@@ -88,6 +90,19 @@ export class HostCaptureLink {
       this.startTimer = -1;
       if (!this.live) this.unavailable('timeout');
     }, HOST_START_TIMEOUT_MS);
+    // Standby main app: the control file just written is the request; starting the app would show its window.
+    let beat: string | null = null;
+    try {
+      const path = `${this.directory}/${STANDBY_FILE_NAME}`;
+      beat = fs.accessSync(path) ? fs.readTextSync(path) : null;
+    } catch {
+      beat = null;
+    }
+    if (standbyAlive(beat, Date.now())) {
+      hilog.info(0x5052, TAG, 'host capture: standby main app, no start');
+      return;
+    }
+    hilog.info(0x5052, TAG, 'host capture: starting the main app');
     const parameters: Record<string, string> = {};
     parameters[KEYBOARD_CAPTURE_RUN_PARAM] = this.runId;
     try {

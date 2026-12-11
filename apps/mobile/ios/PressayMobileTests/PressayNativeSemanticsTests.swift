@@ -532,6 +532,75 @@ final class PressayNativeSemanticsTests: XCTestCase {
     XCTAssertEqual(PressayCommandModePolicy.restoredMode(request: nil, commit: nil), .dictation)
   }
 
+  /** Reading a rewrite range walks the cursor backward: a step that lands right before a line break still counts. */
+  func testRewriteWalkBackwardStepArrival() {
+    // Not moved yet: the before-window is unchanged.
+    XCTAssertFalse(PressayRewriteRangePolicy.arrivedBehind(passed: "第二行", window: "第二行", before: "第二行", after: ""))
+    // Moved over text: the text after the cursor starts with what was passed (the window may end at a line break).
+    XCTAssertTrue(PressayRewriteRangePolicy.arrivedBehind(passed: "第二行", window: "第二行", before: "\n", after: "第二行"))
+    XCTAssertTrue(PressayRewriteRangePolicy.arrivedBehind(passed: "一\n二", window: "一\n二", before: "", after: "一"))
+    XCTAssertFalse(PressayRewriteRangePolicy.arrivedBehind(passed: "第二行", window: "第二行", before: "\n", after: "别的"))
+    // Moved over a leading line break: the proxy shares nothing after the cursor there.
+    XCTAssertTrue(PressayRewriteRangePolicy.arrivedBehind(passed: "\n", window: "\n", before: "第一行", after: ""))
+    XCTAssertTrue(PressayRewriteRangePolicy.arrivedBehind(passed: "\r\n第二行", window: "\r\n第二行", before: "第一行", after: ""))
+    // Nothing after the cursor without a leading line break is not an arrival.
+    XCTAssertFalse(PressayRewriteRangePolicy.arrivedBehind(passed: "第二行", window: "第二行", before: "第一行", after: ""))
+  }
+
+  /** Rewrite range (held "Help me write"): same rules as Android `PressayRewriteRangePolicy` and HarmonyOS `RewriteRange.ts`. */
+  func test_改写范围按光标所在行或全部正文切出_换行留在原处() {
+    let before = "第一行\n第二行前"
+    let after = "后\r\n第三行"
+    XCTAssertEqual(PressayRewriteRangePolicy.range(scope: .all, before: before, selected: "", after: after)?.text, "第一行\n第二行前后\r\n第三行")
+    XCTAssertEqual(
+      PressayRewriteRangePolicy.range(scope: .paragraph, before: before, selected: "", after: after),
+      PressayRewriteRange(head: "第二行前", selected: "", tail: "后")
+    )
+    XCTAssertEqual(PressayRewriteRangePolicy.range(scope: .paragraph, before: before, selected: "选中", after: after)?.text, "第二行前选中后")
+    XCTAssertEqual(PressayRewriteRangePolicy.range(scope: .paragraph, before: "上\u{2029}", selected: "", after: "段\n下")?.text, "段")
+    // A blank line walks back to the last line with text; the blank lines in between are the gap.
+    XCTAssertEqual(
+      PressayRewriteRangePolicy.range(scope: .paragraph, before: "上一行\n", selected: "", after: "\n下一行"),
+      PressayRewriteRange(head: "上一行\n", selected: "", tail: "", gap: "\n")
+    )
+    XCTAssertEqual(PressayRewriteRangePolicy.range(scope: .paragraph, before: "上一行\n", selected: "", after: "\n下一行")?.text, "上一行")
+    XCTAssertEqual(
+      PressayRewriteRangePolicy.range(scope: .paragraph, before: "第一行\n第二行  \n\n \n  ", selected: "", after: "  "),
+      PressayRewriteRange(head: "第二行  \n\n \n  ", selected: "", tail: "", gap: "  \n\n \n  ")
+    )
+    // Whitespace around the material stays in the host; a selection is material as a whole.
+    let trailing = PressayRewriteRangePolicy.range(scope: .all, before: "\n正文\n\n\n", selected: "", after: "\n ")
+    XCTAssertEqual(trailing, PressayRewriteRange(head: "正文\n\n\n", selected: "", tail: "", gap: "\n\n\n"))
+    XCTAssertEqual(trailing?.text, "正文")
+    let leading = PressayRewriteRangePolicy.range(scope: .all, before: "  ", selected: "", after: " \n正文 ")
+    XCTAssertEqual(leading, PressayRewriteRange(head: "", selected: "", tail: " \n正文", lead: " \n"))
+    XCTAssertEqual(leading?.text, "正文")
+    XCTAssertEqual(
+      PressayRewriteRangePolicy.range(scope: .paragraph, before: "\n前", selected: " 选中 ", after: " \n后")?.text,
+      "前 选中 "
+    )
+    XCTAssertNil(PressayRewriteRangePolicy.range(scope: .paragraph, before: "\n \n", selected: "", after: "\n下一行"))
+    XCTAssertNil(PressayRewriteRangePolicy.range(scope: .paragraph, before: "上一行\n", selected: " ", after: "\n"))
+    XCTAssertNil(PressayRewriteRangePolicy.range(scope: .all, before: " \n", selected: "", after: " "))
+    // Write-back: the recomputed range must be identical to the frozen material.
+    let same = PressayRewriteRangePolicy.range(scope: .paragraph, before: "a\nb", selected: "", after: "cd\ne")
+    let edited = PressayRewriteRangePolicy.range(scope: .paragraph, before: "a\nbc", selected: "", after: "dx\ne")
+    XCTAssertTrue(PressayRewriteRangePolicy.matches(frozen: "bcd", current: same))
+    XCTAssertFalse(PressayRewriteRangePolicy.matches(frozen: "bcd", current: edited))
+    XCTAssertFalse(PressayRewriteRangePolicy.matches(frozen: nil, current: same))
+  }
+
+  /** A command confirmed on a rewrite range carries its material and scope in commit.json; the rebuilt keyboard restores both. */
+  func test_改写范围随提交标记恢复() {
+    let request: [String: Any] = ["mode": "command", "selection": "按下时的选区"]
+    let commit: [String: Any] = ["at": "t", "atTicks": "1", "selection": "第二行", "rewriteScope": "paragraph"]
+    XCTAssertEqual(PressayCommandModePolicy.restoredMode(request: request, commit: commit), .command(selection: "第二行"))
+    XCTAssertEqual(PressayCommandModePolicy.restoredRewriteScope(request: request, commit: commit), .paragraph)
+    XCTAssertEqual(PressayCommandModePolicy.restoredMode(request: request, commit: ["at": "t"]), .command(selection: "按下时的选区"))
+    XCTAssertNil(PressayCommandModePolicy.restoredRewriteScope(request: request, commit: ["at": "t"]))
+    XCTAssertNil(PressayCommandModePolicy.restoredRewriteScope(request: ["mode": "dictation"], commit: commit))
+  }
+
   func test_仅在能证明选区未变时回写改写结果() {
     XCTAssertEqual(PressayCommandModePolicy.writeBack(frozenSelection: "a b", currentSelection: "a b", keyboardPresent: true), .replace)
     XCTAssertEqual(PressayCommandModePolicy.writeBack(frozenSelection: "a b", currentSelection: "a", keyboardPresent: true), .landInHistory)
@@ -984,6 +1053,90 @@ final class PressayNativeSemanticsTests: XCTestCase {
       }
       XCTAssertTrue(NSDictionary(dictionary: actual).isEqual(to: expected), name)
     }
+  }
+
+  func test_最近一次口述可撤销_撤销后可重做_重做后可再撤销() {
+    var undo = PressayDictationUndo()
+    XCTAssertNil(undo.edit)
+    undo.recorded("你好世界")
+    XCTAssertEqual(undo.edit, "undo")
+    XCTAssertEqual(undo.undo(before: "前文。你好世界", selected: nil), PressayUndoStep(delete: 4, write: ""))
+    XCTAssertEqual(undo.edit, "redo")
+    XCTAssertEqual(undo.redo(before: "前文。", selected: ""), PressayUndoStep(delete: 0, write: "你好世界"))
+    XCTAssertEqual(undo.edit, "undo")
+    XCTAssertEqual(undo.undo(before: "前文。你好世界", selected: nil), PressayUndoStep(delete: 4, write: ""))
+  }
+
+  func test_指令改写后撤销放回原文_重做再写回结果() {
+    var undo = PressayDictationUndo()
+    undo.recorded("Meet at nine.", removed: "九点集合。")
+    XCTAssertEqual(undo.undo(before: "前文\nMeet at nine.", selected: nil), PressayUndoStep(delete: 13, write: "九点集合。"))
+    XCTAssertEqual(undo.edit, "redo")
+    XCTAssertEqual(undo.redo(before: "前文\n九点集合。", selected: nil), PressayUndoStep(delete: 5, write: "Meet at nine."))
+    XCTAssertEqual(undo.edit, "undo")
+    // The material edited after undo: redo leaves the host alone.
+    _ = undo.undo(before: "前文\nMeet at nine.", selected: nil)
+    XCTAssertNil(undo.redo(before: "前文\n九点集合！", selected: nil))
+    XCTAssertNil(undo.edit)
+  }
+
+  func test_撤销按字形计数_表情只退格一次() {
+    var undo = PressayDictationUndo()
+    undo.recorded("好👍🏽")
+    XCTAssertEqual(undo.undo(before: "好👍🏽", selected: nil), PressayUndoStep(delete: 2, write: ""))
+  }
+
+  func test_宿主改动或有选区时撤销重做都不动宿主并收起按键() {
+    var undo = PressayDictationUndo()
+    undo.recorded("你好世界")
+    XCTAssertNil(undo.undo(before: "你好世界！", selected: nil))
+    XCTAssertNil(undo.edit)
+
+    undo.recorded("你好世界")
+    XCTAssertNil(undo.undo(before: "你好世界", selected: "世界"))
+    XCTAssertNil(undo.edit)
+
+    undo.recorded("你好世界")
+    _ = undo.undo(before: "前文。你好世界", selected: nil)
+    XCTAssertNil(undo.redo(before: "前文。改了", selected: nil))
+    XCTAssertNil(undo.edit)
+  }
+
+  func test_宿主改写了换行仍可撤销_按宿主实际长度删除_放回的原文按倍数还原换行() {
+    var undo = PressayDictationUndo()
+    let material = "一。\n\n\n\n二。"
+    undo.recorded("One.\n\nTwo.", removed: material)
+    let host = "前文。\nOne.\n\n\n\nTwo."
+    XCTAssertEqual(
+      undo.undo(before: host, selected: nil),
+      PressayUndoStep(delete: "One.\n\n\n\nTwo.".count, write: "一。\n\n二。")
+    )
+    XCTAssertEqual(
+      undo.redo(before: "前文。\n" + material, selected: nil),
+      PressayUndoStep(delete: material.count, write: "One.\n\nTwo.")
+    )
+  }
+
+  func test_文字不同或写入以文字结尾而光标前多出空白时不撤销() {
+    var undo = PressayDictationUndo()
+    undo.recorded("第一段。\n\n第二段。")
+    XCTAssertNil(undo.undo(before: "第一段。\n\n第三段。", selected: nil))
+    undo.recorded("你好世界")
+    XCTAssertNil(undo.undo(before: "你好世界\n", selected: nil))
+    XCTAssertEqual(PressayDictationUndo.landed(host: "word  hello ", written: " hello "), 7)
+    XCTAssertEqual(PressayDictationUndo.breakScale(held: "a\n\nb\n\n\nc", written: "a\nb\nc"), 1)
+    XCTAssertEqual(PressayDictationUndo.unscaled("a\n\nb\n\n\nc", scale: 2), "a\nb\n\n\nc")
+  }
+
+  func test_新口述替换旧口述_清空后无可撤销() {
+    var undo = PressayDictationUndo()
+    undo.recorded("第一段")
+    undo.recorded("第二段")
+    XCTAssertNil(undo.undo(before: "第一段", selected: nil))
+    undo.recorded("第三段")
+    XCTAssertTrue(undo.clear())
+    XCTAssertNil(undo.edit)
+    XCTAssertFalse(undo.clear())
   }
 
   private var contractFixtures: URL {

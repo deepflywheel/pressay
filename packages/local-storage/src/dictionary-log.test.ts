@@ -186,3 +186,69 @@ describe('键盘学词日志', () => {
     expect(applied.rows[0]!.revision).toBeNull();
   });
 });
+
+describe('键盘使用日志', () => {
+  function seeded() {
+    const added = upsertDictionaryWord([], {
+      word: '飞轮',
+      source: 'manual',
+      id: 'w-1',
+      nowIso: T0,
+    });
+    if (added.status !== 'created') throw new Error('seed failed');
+    return added.rows.map((row) => ({ ...row, revision: 7 }));
+  }
+
+  it('使用行按词形累加次数、刷新最近使用并置脏；同一任务 ID 合并过一次就不再累加', () => {
+    const log = line({ op: 'use', id: 'task-1', words: [{ word: '飞轮', count: 2 }], usedAt: T1 });
+
+    expect(parseDictionaryLog(log).map((item) => item.kind)).toEqual(['use']);
+    const first = applyDictionaryLog(seeded(), log);
+
+    expect(first.changed).toBe(true);
+    expect(first.consumed).toEqual(['task-1']);
+    expect(first.rows[0]).toMatchObject({ frequencyUsed: 2, lastUsedAt: T1, revision: null });
+
+    const again = applyDictionaryLog(first.rows, log, first.consumed);
+
+    expect(again.changed).toBe(false);
+    expect(again.rows[0]?.frequencyUsed).toBe(2);
+  });
+
+  it('使用行里的词在词典中不存在或已删除时忽略，不新建词条', () => {
+    const deleted = seeded().map((row) => ({ ...row, deletedAt: T1 }));
+    const log = line({
+      op: 'use',
+      id: 'task-2',
+      words: [
+        { word: '飞轮', count: 1 },
+        { word: '不存在', count: 1 },
+      ],
+      usedAt: T2,
+    });
+    const applied = applyDictionaryLog(deleted, log);
+
+    expect(applied.changed).toBe(false);
+    expect(applied.rows).toHaveLength(1);
+    expect(applied.rows[0]?.frequencyUsed).toBe(0);
+  });
+
+  it('学词行与使用行混排时各自生效，次数为零或缺字段的使用行视为坏行', () => {
+    const log = [
+      line({ op: 'learn', id: 'k-1', word: '共和国', heardAs: '共和过', createdAt: T0 }),
+      line({ op: 'use', id: 'task-3', words: [{ word: '共和国', count: 1 }], usedAt: T1 }),
+      line({ op: 'use', id: 'task-4', words: [{ word: '共和国', count: 0 }], usedAt: T1 }),
+      line({ op: 'use', id: 'task-5', usedAt: T1 }),
+    ].join('\n');
+
+    expect(parseDictionaryLog(log).map((item) => item.kind)).toEqual([
+      'learn',
+      'use',
+      'unreadable',
+      'unreadable',
+    ]);
+    const applied = applyDictionaryLog([], log);
+
+    expect(applied.rows[0]).toMatchObject({ word: '共和国', frequencyUsed: 1, lastUsedAt: T1 });
+  });
+});

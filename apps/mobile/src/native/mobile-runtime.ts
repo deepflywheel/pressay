@@ -72,7 +72,10 @@ export interface KeyboardVoiceEvent {
   requestId: string;
   /** start: The local account to which this operation belongs. */
   ownerId?: string;
-  /** Pushed-in entry: Default oral instruction; `command` and there is a selection area when pressed, `selection` is a frozen selection area. */
+  /**
+   * Pushed-in entry: Default oral instruction; `command` and there is a selection area when pressed, `selection` is a frozen selection area.
+   * On `commit`, `selection` is the rewrite range frozen at `T_confirm` (held "Help me write" key), replacing the one from `start`.
+   */
   runMode?: KeyboardRunMode;
   selection?: string;
   /** Only follow `commit`: translate “run” into the target language frozen at `T_confirm` (=`commit.json.outputLanguage`); by default, it uses normal oral translation. */

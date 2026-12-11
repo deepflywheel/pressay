@@ -203,6 +203,45 @@ function buildToolsVersion() {
   return version;
 }
 
+/**
+ * Actual-artifact acceptance of a prepared website APK: the feed, checksum file and APK agree, and
+ * the APK itself carries the registered release signer, package name and the feed's version. Reads
+ * the files only; it never rebuilds or re-signs. `tools` overrides the Build Tools for tests.
+ * @param {string} dir
+ * @param {string} version
+ * @param {{ tools?: string | null, exec?: (file: string, args: string[], env: NodeJS.ProcessEnv) => string }} [options]
+ */
+export function verifyAndroidReleaseArtifacts(
+  dir,
+  version,
+  {
+    tools = null,
+    exec = (file, args, env) => execFileSync(file, args, { encoding: 'utf8', env }),
+  } = {},
+) {
+  const artifacts = validateAndroidFeed(dir, version);
+  let env = process.env;
+  let toolDirectory = tools;
+  if (!toolDirectory) {
+    const resolved = androidEnv();
+    env = resolved.env;
+    toolDirectory = path.join(resolved.androidSdk, 'build-tools', buildToolsVersion());
+  }
+  const apk = path.join(dir, artifacts.installer);
+  assertAndroidApk(
+    {
+      certificates: exec(
+        path.join(toolDirectory, 'apksigner'),
+        ['verify', '--print-certs', apk],
+        env,
+      ),
+      badging: exec(path.join(toolDirectory, 'aapt2'), ['dump', 'badging', apk], env),
+    },
+    { versionName: version, versionCode: artifacts.versionCode },
+  );
+  return artifacts;
+}
+
 export function buildAndroidRelease({ outputDir = androidReleaseDir } = {}) {
   runLocalizationReleaseGate(appRoot);
   const signing = resolveAndroidSigning();

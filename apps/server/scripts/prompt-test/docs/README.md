@@ -110,6 +110,19 @@ A successful retry preserves the original `invalid_content` result. Any Patch re
 
 A clean run only tells you the issue did not appear in this sample. Review each case for semantic correctness.
 
+## Release content regression
+
+`release-content.json` covers content that release acceptance no longer judges on each client: semantic fidelity of self-corrections, English terms, questions and relayed messages; dictation that must not translate an instruction-like sentence; translation into English, Japanese and Chinese; commands that compose new text; Simplified and Traditional glyphs with English and Japanese kept intact; and nine-minute numbered dictation in eighteen batches, in Simplified Chinese, Traditional Chinese and translated into English.
+
+```sh
+pnpm run eval:prompts -- --suite release-content --rounds 1 --dry-run
+pnpm run eval:prompts -- --suite release-content --rounds 1
+```
+
+It uses the same fixed model, reasoning level and upstream retries as the full-context regression and writes a receipt with `--receipt`. Multi-batch cases run the bounded tier for each batch and the full tier for the stop tail, as in production. Repaired Patch rejections are recorded but do not fail the run; a case fails only when it cannot produce a result or fails screening.
+
+Mechanical screening is not a semantic pass. The release transaction runs the suite in `prepare` and stops until every execution has been reviewed: follow [the agent instructions](agent-prompt.md) for this run directory, then generate `assessment-summary.json` with `--report` and `--assessments`. The transaction accepts only a review of that exact run in which every execution passed, and reuses a passing receipt for the same HEAD so recording the review does not pay for another run.
+
 ## Custom text
 
 Create a JSON array and pass its absolute path so changing the working directory does not affect resolution.

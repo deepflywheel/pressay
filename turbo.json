@@ -51,10 +51,12 @@
   "tasks": {
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": ["DF_PRESSAY_WEB_APP_ICONS"]
     },
     "build": {
       "cache": false,
+      "passThroughEnv": ["DF_PRESSAY_WEB_APP_ICONS"],
       "dependsOn": ["^build"],
       "outputs": [
         "dist/**",

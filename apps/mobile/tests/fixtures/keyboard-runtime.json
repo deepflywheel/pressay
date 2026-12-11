@@ -33,6 +33,7 @@
     "translationLanguages",
     "typing",
     "voice",
+    "voiceEdit",
     "voiceHintPending"
   ],
   "voiceFields": [
@@ -49,6 +50,7 @@
     "advanceInputMode",
     "commandPressIn",
     "commandPressOut",
+    "commandRange",
     "deleteBackward",
     "haptic",
     "insertText",
@@ -58,9 +60,11 @@
     "openKeyboardSettings",
     "performReturn",
     "ready",
+    "redoDictation",
     "selectKeyboard",
     "setComposition",
     "setGlobeFrame",
+    "undoDictation",
     "voicePressIn",
     "voicePressOut",
     "voiceTranslate"

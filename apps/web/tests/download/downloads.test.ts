@@ -10,6 +10,8 @@ import {
   androidDownload,
   desktopDownloads,
   googlePlayDownloadUrl,
+  HARMONYOS_BETA_URL,
+  harmonyOSDownloadUrl,
   iosDownloadTarget,
   iosDownloadUrl,
   iosListed,
@@ -31,7 +33,7 @@ describe('官网下载版本', () => {
     vi.stubEnv('PRESSAY_MACOS_RELEASE_VERSION', undefined);
     vi.stubEnv('PRESSAY_WINDOWS_RELEASE_VERSION', undefined);
 
-    expect(desktopDownloads()).toMatchObject({ macVersion: '1.3.1', windowsVersion: '1.3.1' });
+    expect(desktopDownloads()).toMatchObject({ macVersion: '1.5.0', windowsVersion: '1.5.0' });
     vi.stubEnv('PRESSAY_ANDROID_RELEASE_VERSION', undefined);
 
     expect(androidDownload()?.version).toBe('1.1.0');
@@ -67,6 +69,15 @@ describe('官网下载版本', () => {
     expect(
       page.querySelector('a[data-download-store="testflight"]')?.getAttribute('href') ?? null,
     ).toBe(iosTestFlightUrl());
+  });
+
+  it('鸿蒙测试邀请链接未配置时为空；配置后必须是 HTTPS', () => {
+    expect(HARMONYOS_BETA_URL).toBeNull();
+    expect(harmonyOSDownloadUrl()).toBeNull();
+    expect(harmonyOSDownloadUrl('https://appgallery.huawei.com/link/x')).toBe(
+      'https://appgallery.huawei.com/link/x',
+    );
+    expect(() => harmonyOSDownloadUrl('http://appgallery.huawei.com/link/x')).toThrow('HTTPS');
   });
 
   it('Android 尚无激活版本时卡片标明即将推出，不给任何 APK 链接', async () => {

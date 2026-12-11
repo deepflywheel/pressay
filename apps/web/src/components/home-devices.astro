@@ -23,12 +23,7 @@ const t = (copy: Copy) => pick(locale, copy);
     <div class="devices-copy section-heading">
       <h2 id="devices-title">{t(HOME_DEVICES.title)}</h2>
       <p>{t(HOME_DEVICES.body)}</p>
-      <PlatformList
-        download={download}
-        class="devices-platforms"
-        variant="tertiary"
-        pendingLabel={t(HOME_DEVICES.pending)}
-      />
+      <PlatformList download={download} class="devices-platforms" variant="tertiary" />
     </div>
     <div
       class="devices-scene"

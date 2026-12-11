@@ -33,6 +33,9 @@ import { localData, ownerEpoch, readJsonFile, writeJsonFileAtomic } from '../sto
  * Merge through `transaction()` into a single write—no rewrites are allowed in the dictionary file more than once.
  */
 
+/** Recent tasks whose usage was already noted; bounded so a long session does not grow it forever. */
+const NOTED_TASK_LIMIT = 512;
+
 function newDictionaryId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -54,6 +57,8 @@ function sameFile(left: DictionaryFile, right: DictionaryFile): boolean {
 
 class DictionaryStore extends EventEmitter {
   private cache: DictionaryCache | null = null;
+  /** Task IDs whose final text was already counted, in insertion order. Replaying a delivery counts nothing. */
+  private readonly notedTasks = new Set<string>();
   /** Opening transactions: sources of depth and current round accumulation; commit only modifies memory when not null. The guard is captured at the moment of opening. */
   private batch: {
     depth: number;
@@ -335,6 +340,20 @@ class DictionaryStore extends EventEmitter {
   noteUsage(text: string, nowMs: number = Date.now()): void {
     const next = noteDictionaryUsage(this.rows(), text, nowMs);
     if (next) this.commit(next);
+  }
+
+  /**
+   * Count the terms used by one delivered task, at most once per task ID. Without a hit nothing is written,
+   * so the task triggers no sync; with a hit the local commit reaches sync through the debounced entry.
+   */
+  noteTaskUsage(taskId: string, text: string, nowMs: number = Date.now()): void {
+    if (this.notedTasks.has(taskId)) return;
+    this.notedTasks.add(taskId);
+    if (this.notedTasks.size > NOTED_TASK_LIMIT) {
+      const oldest = this.notedTasks.values().next().value;
+      if (oldest !== undefined) this.notedTasks.delete(oldest);
+    }
+    this.noteUsage(text, nowMs);
   }
 }
 

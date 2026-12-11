@@ -199,6 +199,21 @@ export function readClientClaims(version) {
 }
 
 /** Version directory ownership: Candidate-head written before the product; if there is a product but no ownership record, it is read as unowned, and reuse is also prohibited. */
+/**
+ * The desktop version production clients currently report: the activated feed of the platform
+ * that runs the production probes. Probes identify as this version instead of trusting a value
+ * typed into the environment, so they exercise exactly what live users send.
+ */
+export function liveDesktopVersion(platform = process.platform === 'win32' ? 'windows' : 'macos') {
+  const target = desktopTargets[platform];
+  if (!target) throw new Error(`未知桌面平台：${String(platform)}`);
+  const body = store().read(`${target.storeRoot}/${target.feed}`);
+  const version = body === null ? '' : String(YAML.parse(String(body))?.version ?? '').trim();
+  if (!/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/u.test(version))
+    throw new Error(`${target.label} 现网更新清单没有可用的已激活版本：${version || '缺失'}`);
+  return version;
+}
+
 function versionOwner(storeRoot, version) {
   const head = store().read(`${storeRoot}/${version}/candidate-head`);
   if (head !== null) return String(head).trim();
