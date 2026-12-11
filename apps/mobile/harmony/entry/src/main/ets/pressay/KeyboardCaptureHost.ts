@@ -247,7 +247,9 @@ export class KeyboardCaptureHost {
       poll: -1,
       ended: false,
       lastArrivalAt: 0,
-      acceptanceMicrophone: this.context ? AcceptanceMicrophoneFile.open(this.context.filesDir) : null,
+      acceptanceMicrophone: this.context
+        ? AcceptanceMicrophoneFile.open(this.context.filesDir)
+        : null,
     };
     try {
       capture.fd = fs.openSync(
