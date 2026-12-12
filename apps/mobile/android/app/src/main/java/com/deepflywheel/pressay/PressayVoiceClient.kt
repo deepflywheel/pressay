@@ -1215,6 +1215,7 @@ class PressayVoiceClient(
         val buffer = ByteArray(PressayMobileRuntimeModule.FRAME_BYTES / 10)
         var readyDelivered = false
         var lastLevelAt = 0L
+        val acceptanceMicrophone = if (BuildConfig.DEBUG) AcceptanceMicrophoneFile.open(context) else null
         while (recording.get()) {
           val count = recorder.read(buffer, 0, buffer.size)
           if (PressayAudioInterruptionPolicy.isFatalReadResult(count)) {
@@ -1222,6 +1223,7 @@ class PressayVoiceClient(
             break
           }
           if (count == 0) continue
+          if (count > 0) acceptanceMicrophone?.fill(buffer, count)
           val keptCount = authorizedByteCount(count, SystemClock.elapsedRealtimeNanos(), stoppedAtNanos)
           if (keptCount <= 0) continue
           if (!readyDelivered) {
@@ -1265,6 +1267,7 @@ class PressayVoiceClient(
             onDrainFailure()
           }
         }
+        acceptanceMicrophone?.close()
       }
     } catch (_: Throwable) {
       fail(nativeStrings.get(R.string.error_microphone_start))

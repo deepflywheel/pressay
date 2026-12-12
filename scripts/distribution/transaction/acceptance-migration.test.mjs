@@ -295,7 +295,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
   });
 
   it('活动执行手册不再沿用整个平台或旧工具的固定人工限制', () => {
-    const guides = ['README', 'ios', 'android', 'macos', 'windows', 'web', 'preparation']
+    const guides = ['ios', 'android', 'macos', 'windows', 'web', 'preparation']
       .map((name) => read(`acceptance-support/${name}.md`))
       .join('\n');
 
@@ -485,10 +485,15 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     expect(actual.sort()).toEqual(activeCases.map((row) => row.key).sort());
     validateDuplicateChecks(current, (row) => row.section);
     const directory = inputPath('acceptance');
+    // Execution material (preparation, per-platform setup, sample matrices) may live inside the
+    // acceptance directory; it holds no cases and is compared as a dependency instead.
+    const support = inputPath('acceptance-support');
     const filesIn = (dir) =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
         entry.isDirectory()
-          ? filesIn(path.join(dir, entry.name))
+          ? path.join(dir, entry.name) === support
+            ? []
+            : filesIn(path.join(dir, entry.name))
           : entry.name === 'README.md'
             ? []
             : [path.relative(directory, path.join(dir, entry.name))],
@@ -497,17 +502,15 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     expect(filesIn(directory).sort()).toEqual(
       registry.docs.map((doc) => path.relative(directory, inputPath(doc.doc))).sort(),
     );
+    // The registry is the only per-platform case list; execution material must not keep a second one.
     for (const platform of Object.values(PLATFORMS)) {
       const guide = read(`acceptance-support/${platform === 'website' ? 'web' : platform}.md`);
-      for (const doc of registry.docs) {
-        const relative = path.posix.relative('acceptance', doc.doc);
-        for (const c of parseCases(read(doc.doc), doc.doc)) {
-          if (!(doc.casePlatforms.get(c.id) ?? doc.platforms).includes(platform)) continue;
-          expect(guide, `${platform} 未列出 ${doc.key}/${c.id}`).toContain(
-            `/${relative}#${c.id.toLowerCase()}-`,
-          );
-        }
-      }
+      expect(guide, platform).not.toContain('## 本平台适用测试项');
+    }
+    for (const file of readdirSync(support)) {
+      expect(() => parseCases(read(`acceptance-support/${file}`), file), file).toThrow(
+        '没有以编号开头的用例标题',
+      );
     }
   });
 

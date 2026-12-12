@@ -132,6 +132,9 @@ final class PressayMobileRuntime: RCTEventEmitter {
     /** Offline QA validates lifecycle/UI without touching Simulator's crash-prone CoreAudio route. */
     private var simulatorAudioFixtureActive = false
   #endif
+  #if DEBUG
+    private let acceptanceMicrophone = AcceptanceMicrophoneFile()
+  #endif
 
   override init() {
     super.init()
@@ -1604,6 +1607,9 @@ final class PressayMobileRuntime: RCTEventEmitter {
     // The real-time audio thread only performs the cutting and conversion required by the current key press. Heartbeat, control mailbox, and
     // UserDefaults synchronization is handled by a 1s timer on the main thread to prevent I/O operations from disrupting the stability of the recording.
     guard (captureEnabled || captureStoppedAtHostTime > 0), let converter else { return }
+    #if DEBUG
+      let buffer = acceptanceMicrophone.substitute(for: buffer, press: capturePressedAtHostTime) ?? buffer
+    #endif
     let ratio = targetFormat.sampleRate / buffer.format.sampleRate
     let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 16
     guard let output = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else { return }
@@ -1966,3 +1972,56 @@ extension UIResponder {
     PressayFirstResponder.capture(self)
   }
 }
+
+#if DEBUG
+  /**
+   * Acceptance-only microphone substitute. Exists in Debug builds only; Release contains none of it.
+   *
+   * When `Documents/acceptance-microphone.wav` is present in the app container, every capture block the
+   * microphone delivers is replaced by the next stretch of that file, starting from the file head on each
+   * press and continuing with silence once the file ends. The audio session, the engine, the tap, the
+   * trimming to press and release, encoding, and upload all run unchanged, so scripted acceptance can
+   * dictate without a loudspeaker. Without the file the microphone is used as usual.
+   */
+  final class AcceptanceMicrophoneFile {
+    private let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("acceptance-microphone.wav")
+    private var file: AVAudioFile?
+    private var converter: AVAudioConverter?
+    private var press: UInt64 = 0
+    private var ended = false
+
+    func substitute(for microphone: AVAudioPCMBuffer, press: UInt64) -> AVAudioPCMBuffer? {
+      if press != self.press {
+        self.press = press
+        file = try? AVAudioFile(forReading: url)
+        converter = file.flatMap { AVAudioConverter(from: $0.processingFormat, to: microphone.format) }
+        ended = false
+        standbyLog("PressayStandby: acceptance microphone file=%d", converter == nil ? 0 : 1)
+      }
+      guard let file, let converter,
+            let output = AVAudioPCMBuffer(pcmFormat: microphone.format, frameCapacity: microphone.frameLength)
+      else { return nil }
+      for part in UnsafeMutableAudioBufferListPointer(output.mutableAudioBufferList) {
+        if let data = part.mData { memset(data, 0, Int(part.mDataByteSize)) }
+      }
+      if !ended {
+        var error: NSError?
+        converter.convert(to: output, error: &error) { [weak self] frames, status in
+          guard let input = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames),
+                (try? file.read(into: input, frameCount: frames)) != nil, input.frameLength > 0
+          else {
+            self?.ended = true
+            status.pointee = .endOfStream
+            return nil
+          }
+          status.pointee = .haveData
+          return input
+        }
+      }
+      // Frames past the end of the file stay zeroed: the block keeps the microphone's length.
+      output.frameLength = microphone.frameLength
+      return output
+    }
+  }
+#endif
