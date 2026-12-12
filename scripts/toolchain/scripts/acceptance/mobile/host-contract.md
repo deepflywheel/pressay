@@ -58,7 +58,8 @@ host.app                      the Pressay application
   tab(name)                   opens a bottom tab by its visible name
   history(limit)              texts of the newest history entries, newest first
   dictionary()                the words listed on the dictionary screen
-  usage()                     { words, used, limit } numbers read from the home and account screens
+  usage()                     { words, used, limit, approximate? } numbers read from the home and account screens;
+                              approximate is true when the total is shown abbreviated
 
 host.device
   home()                      to the home screen

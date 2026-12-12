@@ -1142,7 +1142,8 @@ export const CASES = [
           t.fail('再次触发首次选择并选英语', '目标语言选择浮层没有再次打开');
         } else {
           await sleep(600);
-          await host.ui.click(TRANSLATION, 'English');
+          // The chooser closes on the choice and can take the pending evaluation with it.
+          await host.ui.click(TRANSLATION, 'English').catch(() => null);
           const recording = startedIn(await watchVoice(host, 3000));
           const frontAfterChoice = host.frontmost();
           t.check(
@@ -1756,12 +1757,14 @@ export const CASES = [
           const counts = samples.map(
             (sample) => rows.filter((text) => text === sample.text).length,
           );
-          const expected = samples.map((sample) =>
-            filter === '全部' || filter === sample.label ? 1 : 0,
+          // The same phrase is dictated by other cases too, so a text may be listed more than
+          // once under its own mode; it must never be listed under another mode.
+          const placed = samples.every((sample, index) =>
+            filter === '全部' || filter === sample.label ? counts[index] >= 1 : counts[index] === 0,
           );
           t.check(
             `筛选「${filter}」：三条各归入对应模式且正文与实际写入逐字一致`,
-            JSON.stringify(counts) === JSON.stringify(expected),
+            placed,
             `口述 ${counts[0]} 条、翻译 ${counts[1]} 条、指令 ${counts[2]} 条（共 ${rows.length} 行）`,
           );
         }
@@ -1821,8 +1824,11 @@ export const CASES = [
         });
         t.check(
           '删除只影响目标记录',
-          JSON.stringify(idsAfter) ===
-            JSON.stringify(idsBefore.filter((id) => id !== target.entry.id)) && others,
+          // The list is capped: when it was full, an older record takes the freed place at its end.
+          !idsAfter.includes(target.entry.id) &&
+            JSON.stringify(idsAfter.filter((id) => idsBefore.includes(id))) ===
+              JSON.stringify(idsBefore.filter((id) => id !== target.entry.id)) &&
+            others,
           `删除前 ${idsBefore.length} 条，删除后 ${idsAfter.length} 条`,
         );
         t.evidence('events.json', events);

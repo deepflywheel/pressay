@@ -11,7 +11,7 @@
  * 1 a failure.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -95,7 +95,24 @@ const results = await runCases({
   cases: selected,
   out,
   makeContext: (directory) => createContext(host, directory),
-  afterCase: () => sleep(1500),
+  // Once the Pressay keyboard has left the system list, nothing more can be judged: stop the run.
+  beforeCase: () => {
+    if (host.keyboardGone) throw new Error('Pressay 键盘已从系统已启用键盘列表消失，整轮在此停止');
+  },
+  afterCase: async (item) => {
+    await host.settle().catch(() => {});
+    const actions = host.takeActions();
+    if (actions.length) {
+      writeFileSync(path.join(out, item.id, 'script-actions.txt'), `${actions.join('\n')}\n`);
+    }
+    if (host.keyboardGone && !existsSync(path.join(out, 'keyboard-gone.json'))) {
+      writeFileSync(
+        path.join(out, 'keyboard-gone.json'),
+        `${JSON.stringify({ case: item.id, ...host.keyboardGone }, null, 2)}\n`,
+      );
+    }
+    await sleep(1500);
+  },
 });
 process.exit(
   writeResults({

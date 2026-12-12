@@ -33,7 +33,7 @@ import { execFileSync } from 'node:child_process';
 import { runCases, selectCases, writeResults } from '../report.mjs';
 import { createFaultProxy } from '../fault-proxy.mjs';
 import { CASES as CORE_CASES, createContext } from './cases.mjs';
-import { CASES as ACCOUNT_CASES } from './cases-account.mjs';
+import { CASES as ACCOUNT_CASES, ensureSignedIn } from './cases-account.mjs';
 import { CASES as DELIVERY_CASES } from './cases-delivery.mjs';
 import { CASES as LONG_CASES } from './cases-long.mjs';
 import { CASES as NETWORK_CASES } from './cases-network.mjs';
@@ -151,6 +151,7 @@ let startupDelivery = null;
 if (!host.running() || !host.instrumented()) {
   if (host.running()) await host.quit();
   await host.launch();
+  console.log(`account: ${await ensureSignedIn(host)}`);
   mkdirSync(path.join(out, 'startup'), { recursive: true });
   const startup = context(path.join(out, 'startup'));
   try {

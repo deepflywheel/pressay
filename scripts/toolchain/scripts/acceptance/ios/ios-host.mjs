@@ -52,6 +52,17 @@ const FOREGROUND = 4;
 const KEYBOARD_TOP = 0.5;
 /** The system's keyboard switcher (globe) under any keyboard, and a blank spot of a short Notes draft. */
 const GLOBE = { x: 0.09, y: 0.957 };
+/** Element type of an entry of the system keyboard list (long press on the switcher). */
+const MENU_ITEM = 75;
+/** Name of the Pressay keyboard in that list. */
+const PRESSAY_KEYBOARD = 'Pressay';
+/** Accessibility label of a sheet's grabber. */
+const SHEET_GRABBER = '表单控制柄';
+/** Screens at least this wide in points are an iPad's. */
+const IPAD_WIDTH = 700;
+const APPLICATION = 2;
+/** The keyboard's brand text, the element that ties keyboard frames to screen frames on an iPad. */
+const KEYBOARD_ANCHOR = { type: 43, label: 'Pressay' };
 const NOTES_BLANK = { x: 0.5, y: 0.45 };
 /**
  * A synthesized press shorter than about 2.2 s followed by a slide is taken as a tap (observed on
@@ -74,6 +85,8 @@ const LAYER_KEYS = new Set(['shift', 'numbers', 'symbols', 'letters']);
 /** Switcher tabs of the typing keyboards the test account uses (src/domain/keyboard-catalog.ts glyphs). */
 const TYPING_TABS = ['拼', 'EN'];
 const VOICE_TAB = '语音';
+/** Labels that tell the voice surface's state: idle or recording. */
+const KEYBOARD_STATES = new Set([START, STOP, CANCEL]);
 
 /** Buttons of the dictionary screen that are not words. */
 const DICTIONARY_CHROME = new Set([
@@ -222,7 +235,11 @@ export function createIosHost(options) {
   /** The application in front: its element tree holds the Pressay keyboard. */
   let front = NOTES;
   /** Screen size in points, the unit of element frames. */
-  let screen = null;
+  // Per application: on an iPad, Pressay runs in an iPhone-sized window while Notes and Safari
+  // fill the screen, and tapxy coordinates are normalised to the application's own window.
+  const screens = new Map();
+  /** The last driver commands with their start times. */
+  const recent = [];
   /** True while the Notes caret is known to sit at the end of the draft. */
   let caretAtEnd = false;
   /** Screen positions of picker blocks seen during earlier holds, by key and block label. */
@@ -253,20 +270,47 @@ export function createIosHost(options) {
   // --- driver helpers ------------------------------------------------------------------------
 
   /** Labels of the buttons in an application's tree, the keyboard's among them. */
-  const buttons = async (app, max = 120) =>
-    (await host.op({ op: 'labels', app, max })).labels ?? [];
+  // One snapshot walked on the device: the `labels` op resolves the buttons one query at a time,
+  // which on an iPad screen with a keyboard up outlasts the driver timeout.
+  const buttons = async (app, max = 120) => {
+    const reply = await host.op({ op: 'scan', app, types: [BUTTON], max });
+    if (reply.ok) return (reply.els ?? []).map((item) => item.l).filter(Boolean);
+    return (await host.op({ op: 'labels', app, max })).labels ?? [];
+  };
 
   /** True when a button whose label holds `label` is on screen in `app`. */
   const buttonHas = async (app, label) => {
+    // On an iPad the keyboard's own tree is the reliable place to look for its labels; the copy
+    // inside the host's tree lags behind it, so for the keyboard's state labels it is the answer.
+    if (app !== bundle) {
+      const own = await keyboardLabels();
+      if (own.some((item) => item.includes(label))) return true;
+      if (own.length && KEYBOARD_STATES.has(label)) return false;
+      // No Pressay keyboard on an iPad screen: the host's tree may still hold a stale copy of it.
+      if (!own.length && KEYBOARD_STATES.has(label) && (await onIpad(app))) return false;
+    }
     if ((await buttons(app)).some((item) => item.includes(label))) return true;
     return (await host.op({ op: 'exists', app, label, timeout: 2 })).exists === true;
+  };
+  /** Labels of the Pressay keyboard read from the keyboard extension; empty when it is not up. */
+  const keyboardLabels = async () => {
+    // A snapshot of a keyboard extension that is not on screen blocks the driver for a minute.
+    if (!(await keyboardUp())) return [];
+    // A keyboard that is redrawing (recording just started or ended) has no snapshot for a moment.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const own = await host.op({ op: 'scan', app: `${bundle}.keyboard`, max: 200 });
+      if (own.ok) return (own.els ?? []).map((item) => item.l).filter(Boolean);
+      if (!/snapshot/u.test(own.error ?? '')) return [];
+      await sleep(500);
+    }
+    return [];
   };
 
   /** Elements with a label or a value, in screen order; null when the driver has no `scan` op. */
   const scan = async (app, { types = [], minY = 0, max = 200 } = {}) => {
     const reply = await host.op({ op: 'scan', app, types, minY, max });
     if (!reply.ok) return null;
-    if (reply.window?.length === 2) screen = reply.window;
+    if (reply.window?.length === 2) screens.set(app, reply.window);
     return (reply.els ?? []).map(element);
   };
 
@@ -275,11 +319,11 @@ export function createIosHost(options) {
     ((await host.op({ op: 'find', app, predicate, max })).els ?? []).map(element);
 
   const screenSize = async (app) => {
-    if (screen) return screen;
+    if (screens.has(app)) return screens.get(app);
     const [window] = await find(app, `elementType == ${WINDOW}`, 1);
     if (!window) throw new Error(`no window of ${app} to measure the screen with`);
-    screen = [window.frame[2], window.frame[3]];
-    return screen;
+    screens.set(app, [window.frame[2], window.frame[3]]);
+    return screens.get(app);
   };
 
   /** Centre of an element as coordinates normalised to the screen. */
@@ -300,7 +344,77 @@ export function createIosHost(options) {
       .sort((a, b) => a.label.length - b.label.length)[0];
 
   /** Labelled elements of the keyboard area; null when the driver has no `scan` op. */
-  const keyboardElements = () => scan(front, { minY: KEYBOARD_TOP, max: 160 });
+  // On an iPhone the keyboard's elements are part of the front application's tree. On an iPad
+  // they are not: they are read from the keyboard extension itself, whose frames start at the top
+  // of the keyboard, and are moved to screen coordinates by the keyboard's measured top.
+  const keyboardBundle = `${bundle}.keyboard`;
+  /** True while the Pressay keyboard is on screen: its extension then runs in the foreground. */
+  const keyboardUp = async () =>
+    (await host.op({ op: 'state', app: keyboardBundle })).state === FOREGROUND;
+  const onIpad = async (app) => (await screenSize(app))[0] >= IPAD_WIDTH;
+  /** Script actions taken around the product during a case, kept as the case's evidence. */
+  const actions = [];
+  /** Set once the Pressay keyboard is missing from the system's keyboard list. */
+  let keyboardGone = null;
+  /**
+   * Script action, not a tested behaviour: on an iPad, typing through the driver (hardware key
+   * events) can leave the system keyboard in place of Pressay's. Long-pressing the system
+   * keyboard's switcher opens the keyboard list, which stays open, and Pressay is chosen there.
+   */
+  const restoreKeyboard = async (app) => {
+    const [globe] = await find(app, 'label == "下一个键盘" OR label == "Next keyboard"', 1);
+    if (!globe) return false;
+    const at = await centre(app, globe);
+    await host.op({ op: 'hold', app, x: at.x, y: at.y, seconds: 1.5, read: false });
+    await sleep(500);
+    const listed = (await find(app, `elementType == ${MENU_ITEM}`, 12)).map((item) => item.label);
+    if (!listed.includes(PRESSAY_KEYBOARD)) {
+      keyboardGone = { at: new Date().toISOString(), listed, recent: recent.slice() };
+      throw new Error(
+        `the Pressay keyboard is no longer in the system keyboard list (${listed.join(', ')})`,
+      );
+    }
+    await host.op({ op: 'tap', app, label: PRESSAY_KEYBOARD, timeout: 2 });
+    await sleep(2000);
+    const up = await keyboardUp();
+    actions.push(
+      `${new Date().toISOString()} 脚本操作：屏上是系统键盘，长按地球键从键盘列表选回 Pressay（${up ? '成功' : '未成功'}）`,
+    );
+    return up;
+  };
+  /** Before a keyboard step on an iPad: brings the Pressay keyboard back if the system's is up. */
+  const ensureKeyboard = async () => {
+    if (front === bundle || !(await onIpad(front)) || (await keyboardUp())) return;
+    await restoreKeyboard(front);
+  };
+  let keyboardTop = null;
+  const keyboardElements = async () => {
+    // The keyboard's own tree first: on an iPad the copy inside the host's tree lags behind it.
+    const own =
+      front === bundle || !(await keyboardUp())
+        ? { ok: false }
+        : await host.op({ op: 'scan', app: keyboardBundle, max: 200 });
+    const items = (own.ok ? (own.els ?? []) : []).filter((item) => item.t !== APPLICATION);
+    const inFront = () => scan(front, { minY: KEYBOARD_TOP, max: 160 });
+    if (!items.length) return inFront();
+    if (keyboardTop === null) {
+      const local = items.find(
+        (item) => item.t === KEYBOARD_ANCHOR.type && item.l === KEYBOARD_ANCHOR.label,
+      );
+      const [anchor] = local
+        ? await find(
+            front,
+            `elementType == ${KEYBOARD_ANCHOR.type} AND label == "${KEYBOARD_ANCHOR.label}"`,
+            1,
+          )
+        : [];
+      if (!anchor) return inFront();
+      keyboardTop = anchor.frame[1] - local.f[1];
+    }
+    return items.map((item) =>
+      element({ ...item, f: [item.f[0], item.f[1] + keyboardTop, item.f[2], item.f[3]] }),
+    );
+  };
 
   /**
    * Delete and shift are icon keys whose label the snapshot may not carry: they end the row of
@@ -335,8 +449,28 @@ export function createIosHost(options) {
         await sleep(2000);
         return;
       }
-      await tapAt(app, GLOBE);
-      await sleep(1800);
+      if (!(await keyboardUp())) {
+        // iPad: never the switcher by coordinates; choose Pressay from the keyboard list.
+        if (await onIpad(app)) {
+          if (!(await restoreKeyboard(app))) await sleep(1500);
+        } else {
+          await tapAt(app, GLOBE);
+          await sleep(1800);
+        }
+        continue;
+      }
+      // The Pressay keyboard reopens on the mode used last: from a typing layout, choose voice.
+      const own = await host.op({ op: 'scan', app: keyboardBundle, max: 200 });
+      const mine = own.ok ? (own.els ?? []).filter((item) => item.t !== APPLICATION) : [];
+      // A recording that goes on from another application: the voice surface is up, mid-recording.
+      if (mine.some((item) => item.l === STOP || item.l === CANCEL)) return;
+      if (mine.some((item) => item.l === VOICE_TAB && !item.sel)) {
+        await host.op({ op: 'tap', app: keyboardBundle, label: VOICE_TAB, timeout: 3 });
+        await sleep(1500);
+        continue;
+      }
+      // The Pressay keyboard is up but still settling.
+      await sleep(1500);
     }
     throw new Error(`${name}: the Pressay voice keyboard did not appear`);
   };
@@ -508,10 +642,41 @@ export function createIosHost(options) {
      * Sends one command to the device driver. The driver's test runner restarts itself when a
      * query times out, so a failed command waits for it to answer again and is sent once more.
      */
+    /**
+     * Between cases: cancels a recording a finished or failed case left running in the Pressay
+     * keyboard, so that the next case does not find the keyboard mid-recording.
+     */
+    /** Script actions of the case that just ran (taken, so the next case starts empty). */
+    takeActions: () => actions.splice(0),
+    /** Where and after which commands the Pressay keyboard left the system list; null while it is there. */
+    get keyboardGone() {
+      return keyboardGone;
+    },
+    async settle() {
+      if (!(await keyboardUp())) return;
+      const own = await host.op({ op: 'scan', app: keyboardBundle, max: 40 });
+      if (own.ok && (own.els ?? []).some((item) => item.l === CANCEL)) {
+        await host.op({ op: 'tap', app: keyboardBundle, label: CANCEL, timeout: 3 });
+      }
+    },
     async op(command) {
+      const began = Date.now();
+      recent.push(`${new Date(began).toISOString()} ${JSON.stringify(command).slice(0, 160)}`);
+      if (recent.length > 40) recent.shift();
       try {
-        return await raw(command);
+        const reply = await raw(command);
+        if (process.env.DF_ACC_TRACE) {
+          console.error(
+            `[op] ${command.op} ${Date.now() - began}ms ${JSON.stringify(command).slice(0, 160)}`,
+          );
+        }
+        return reply;
       } catch (first) {
+        if (process.env.DF_ACC_TRACE) {
+          console.error(
+            `[op] ${command.op} FAILED ${first.message} ${JSON.stringify(command).slice(0, 160)}`,
+          );
+        }
         const deadline = Date.now() + 120_000;
         while (Date.now() < deadline) {
           await sleep(5000);
@@ -611,12 +776,23 @@ export function createIosHost(options) {
       },
       /** True when a button, tab or text whose label holds `label` is on screen. */
       async has(label) {
+        await ensureKeyboard();
+        if (front !== bundle && KEYBOARD_STATES.has(label)) return buttonHas(front, label);
         if ((await buttons(front)).some((item) => item.includes(label))) return true;
         if ((await keyboardElements())?.some((item) => item.label.includes(label))) return true;
         return (await host.op({ op: 'exists', app: front, label, timeout: 2 })).exists === true;
       },
       /** Taps the button whose label holds `label` (a mode prefix may precede the name). */
       async tap(label) {
+        await ensureKeyboard();
+        // On an iPad the keyboard's own tree is current and the driver resolves the label there;
+        // through the host's tree the keyboard's elements lag behind or are missing.
+        if (front !== bundle) {
+          const own = await keyboardLabels();
+          const hit =
+            own.find((item) => item === label) ?? own.find((item) => item.includes(label));
+          if (hit) return host.op({ op: 'tap', app: keyboardBundle, label: hit, timeout: 4 });
+        }
         const full = (await buttons(front)).find((item) => item.includes(label));
         if (full) return host.op({ op: 'tap', app: front, label: full, timeout: 4 });
         // Not a button: a switcher tab, a key cap or a text of the keyboard.
@@ -649,24 +825,35 @@ export function createIosHost(options) {
         const from = target ? await centre(front, target) : await iconKey(label);
         if (!from) return { ok: false, error: `not found: ${label}`, during: [] };
         const [width, height] = await screenSize(front);
+        // iPad: the picker is drawn by the keyboard extension and only its own tree holds it. Its
+        // window spans the screen, so the normalised points are the same; its frames start at the
+        // keyboard's top and are moved to screen coordinates.
+        const viaKeyboard = front !== bundle && (await onIpad(front)) && (await keyboardUp());
+        if (viaKeyboard && keyboardTop === null) await keyboardElements();
+        const toScreen = (item) =>
+          viaKeyboard && keyboardTop !== null
+            ? { ...item, f: [item.f[0], item.f[1] + keyboardTop, item.f[2], item.f[3]] }
+            : item;
         const gesture = async (to, pressSeconds) => {
           const distance = to ? Math.hypot((to.x - from.x) * width, (to.y - from.y) * height) : 0;
           // Read after the slide has ended, with the finger still down for a good while.
           const after = to ? pressSeconds + distance / SLIDE_VELOCITY + 0.3 : pressSeconds * 0.8;
           const reply = await host.op({
             op: 'hold',
-            app: front,
+            app: viaKeyboard ? keyboardBundle : front,
             ...from,
             seconds: pressSeconds,
             ...(to ? { x2: to.x, y2: to.y, velocity: SLIDE_VELOCITY, holdEnd: 2 } : {}),
             after,
-            minY: KEYBOARD_TOP,
+            minY: viaKeyboard ? 0 : KEYBOARD_TOP,
             max: 80,
           });
           if (unknownOp(reply)) {
             throw new Error('the installed driver has no hold op; rebuild it (driver.mjs build)');
           }
-          const items = (reply.els ?? []).map(element);
+          const items = (reply.els ?? [])
+            .filter((item) => item.t !== APPLICATION)
+            .map((item) => element(toScreen(item)));
           return { ok: reply.ok === true, items, during: items.map((item) => item.label) };
         };
         try {
@@ -791,6 +978,8 @@ export function createIosHost(options) {
         }
         if (!created.ok) throw new Error('Notes: cannot find the new note button');
         await sleep(2000);
+        // A new note starts every case: a recording still running here was left by an earlier case.
+        await host.settle();
         await host.target.voiceSurface();
         caretAtEnd = true;
       },
@@ -950,7 +1139,13 @@ export function createIosHost(options) {
         await host.op({ op: 'terminate', app: bundle });
         await sleep(1000);
       },
-      foreground: async () => (await host.op({ op: 'state', app: bundle })).state === FOREGROUND,
+      // On an iPad Pressay reports the foreground state even from behind another app or the home
+      // screen, so it counts as in front only while the application it was left for is not.
+      async foreground() {
+        if ((await host.op({ op: 'state', app: bundle })).state !== FOREGROUND) return false;
+        if (front === bundle) return true;
+        return (await host.op({ op: 'state', app: front })).state !== FOREGROUND;
+      },
       /** Labels and visible texts on screen. */
       async labels() {
         const seen = await scan(bundle, { max: 250 });
@@ -992,11 +1187,22 @@ export function createIosHost(options) {
             return tapped;
           }
         }
+        // A sheet with no close button (the grabber only): swipe it down.
+        if ((await host.app.labels()).includes(SHEET_GRABBER)) {
+          await host.op({ op: 'drag', app: bundle, x: 0.5, y: 0.25, x2: 0.5, y2: 0.95 });
+          await sleep(1200);
+          return { ok: true };
+        }
         return { ok: false, error: 'no back or close button on screen' };
       },
       /** Opens a bottom tab by its visible name: 首页, 历史记录, 词典, 账户. */
       async tab(name) {
-        const tapped = await host.op({ op: 'tap', app: bundle, label: name, timeout: 4 });
+        let tapped = await host.op({ op: 'tap', app: bundle, label: name, timeout: 4 });
+        // A detail page left open by an earlier step hides the tab bar: go back to it first.
+        for (let step = 0; !tapped.ok && step < 3; step += 1) {
+          if (!(await host.app.back()).ok) break;
+          tapped = await host.op({ op: 'tap', app: bundle, label: name, timeout: 4 });
+        }
         if (!tapped.ok) throw new Error(`Pressay: no bottom tab named ${name}`);
         await sleep(2000);
       },
@@ -1006,8 +1212,8 @@ export function createIosHost(options) {
         front = bundle;
         await sleep(2500);
         for (let attempt = 0; attempt < 3; attempt += 1) {
-          await host.op({ op: 'tap', app: bundle, label: '历史记录', timeout: 4 });
-          await sleep(2500);
+          await host.app.tab('历史记录').catch(() => {});
+          await sleep(500);
           // A plain predicate: a regular expression here makes the query slow enough to time out.
           const reply = await host.op({
             op: 'find',

@@ -29,6 +29,8 @@ const KEYBOARD = {
   returnKeys: ['换行', '前往', '加入', '下一项', '继续', '搜索', '发送', '完成'],
 };
 const TABS = ['首页', '历史记录', '词典', '账户'];
+/** The same tabs while the interface is in Traditional Chinese (L1 switches to it). */
+const TABS_TRADITIONAL = ['首頁', '歷史記錄', '詞典', '帳戶'];
 /** Labelled controls of the dictionary screen that are not words. */
 const DICTIONARY_CONTROLS = new Set([
   ...TABS,
@@ -148,9 +150,12 @@ export function createAndroidHost(options) {
 
   /** Dumps the interface; `windows` adds every window, the keyboard's included. */
   const dump = (windows) => {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    // uiautomator leaves the previous file in place when it fails ("could not get idle state"
+    // while a cursor blinks or an animation runs); remove it first so a failure is never read as
+    // the current screen.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
       const xml = shell(
-        `uiautomator dump ${windows ? '--windows ' : ''}${DEVICE_FILE}.xml >/dev/null 2>&1; cat ${DEVICE_FILE}.xml`,
+        `${attempt > 0 ? 'sleep 1; ' : ''}rm -f ${DEVICE_FILE}.xml; uiautomator dump ${windows ? '--windows ' : ''}${DEVICE_FILE}.xml >/dev/null 2>&1; cat ${DEVICE_FILE}.xml 2>/dev/null; true`,
       );
       if (xml.includes('<node')) return parseNodes(xml);
     }
@@ -168,7 +173,16 @@ export function createAndroidHost(options) {
     const marked = owned.filter((node) => node.ime);
     return marked.length > 0 ? marked : owned;
   };
-  const appNodes = () => dump(false).filter((node) => node.owner === bundle);
+  const appNodes = () => {
+    let nodes = dump(false).filter((node) => node.owner === bundle);
+    // A Debug build shows a warnings banner over the tab bar; its right end dismisses it.
+    const banner = nodes.find((node) => /Open debugger to view/u.test(node.label ?? ''));
+    if (banner) {
+      shell(`input tap ${banner.right - 45} ${banner.y}`);
+      nodes = dump(false).filter((node) => node.owner === bundle);
+    }
+    return nodes;
+  };
   const key = (...codes) => shell(`input keyevent ${codes.join(' ')}`);
   const combination = (...codes) => shell(`input keycombination ${codes.join(' ')}`);
   const typeAscii = (value) =>
@@ -219,6 +233,7 @@ export function createAndroidHost(options) {
     const bring = async (restart) => {
       // UNVERIFIED: Chrome's launcher activity name and that about:blank leaves only the address bar.
       const extra = component === CHROME ? ' -a android.intent.action.VIEW -d about:blank' : '';
+      await settleApp();
       shell(`am start ${restart ? '-S ' : ''}-W -n ${component}${extra} >/dev/null`);
       await sleep(1500);
       const input = field(dump(false), owner);
@@ -255,6 +270,15 @@ export function createAndroidHost(options) {
       .filter(Boolean)
       .map((match) => ({ device: match[1], host: match[2] }));
 
+  /**
+   * Leaving Pressay within about a second of a page transition leaves the keyboard ignoring taps
+   * on the microphone until the next input session (seen on the Samsung test phone, Debug build).
+   * Let the transition finish before another application takes the foreground.
+   */
+  const settleApp = async () => {
+    if (await host.app.foreground()) await sleep(2500);
+  };
+
   /** Brings Pressay to the front and opens a bottom tab; detail pages are left with Back. */
   const openTab = async (name) => {
     await host.app.open();
@@ -262,11 +286,26 @@ export function createAndroidHost(options) {
       const tabs = appNodes().filter((node) => node.label === name || node.text === name);
       const node = tabs.toSorted((a, b) => b.y - a.y)[0];
       const bar = appNodes().filter(
-        (item) => TABS.includes(item.label) || TABS.includes(item.text),
+        (item) =>
+          TABS.includes(item.label) ||
+          TABS.includes(item.text) ||
+          TABS_TRADITIONAL.includes(item.label) ||
+          TABS_TRADITIONAL.includes(item.text),
       );
       if (node && bar.length >= TABS.length) {
-        tap(node);
-        await sleep(1500);
+        // A tap right after Pressay comes to the front is sometimes dropped; the other tabs carry
+        // their name as the page title, so tap again until it shows.
+        for (let retry = 0; retry < 3; retry += 1) {
+          if (retry > 0)
+            host.retaps.push({ kind: 'navigation', label: name, at: new Date().toISOString() });
+          tap(node);
+          await sleep(1500);
+          const titles = appNodes()
+            .filter((item) => item.y < 300)
+            .flatMap((item) => [item.label, item.text]);
+          const shown = [...TABS, ...TABS_TRADITIONAL].filter((tab) => titles.includes(tab));
+          if (shown.length === 0 ? TABS.indexOf(name) <= 0 : shown.includes(name)) return;
+        }
         return;
       }
       key(KEYCODE.back);
@@ -278,6 +317,8 @@ export function createAndroidHost(options) {
 
   const host = {
     options,
+    /** Repeated taps and keyboard recoveries of the current case, emptied by the runner. */
+    retaps: [],
     platform: 'android',
     labels: LABELS,
     screenshotExtension: 'png',
@@ -447,7 +488,8 @@ export function createAndroidHost(options) {
     target: {
       text: async () => field(dump(false))?.text ?? '',
       /** Restarts the target application with an empty, focused field and the voice keyboard up. */
-      async open() {
+      async open(recovering = false) {
+        await settleApp();
         shell(`am start -S -W -n ${target} >/dev/null`);
         await sleep(1500);
         const input = field(dump(false));
@@ -460,7 +502,22 @@ export function createAndroidHost(options) {
         }
         for (let attempt = 0; attempt < 8; attempt += 1) {
           if (await host.keyboard.has(LABELS.START)) return;
+          // A recording left behind by a case that failed half way: end it without a result.
+          if (await host.keyboard.has(LABELS.CANCEL)) await host.keyboard.tap(LABELS.CANCEL);
+          else if ((await host.keyboard.surface('voice')).ok) return;
           await sleep(1500);
+        }
+        if (!recovering) {
+          // The keyboard can stay dead after the app lost the foreground mid-transition; a few
+          // seconds with the app in front bring it back. Recorded: the run reports it per case.
+          host.retaps.push({
+            kind: 'keyboard',
+            label: 'voice keyboard',
+            at: new Date().toISOString(),
+          });
+          await host.app.open();
+          await sleep(4000);
+          return host.target.open(true);
         }
         throw new Error('the Pressay voice keyboard did not appear');
       },
@@ -569,8 +626,12 @@ export function createAndroidHost(options) {
       },
       /** Force-stops the app; this also stops its keyboard service until the system restarts it. */
       async kill() {
+        // Force-stopping the package that hosts the current keyboard makes the system fall back to
+        // another keyboard (seen on the Samsung test phone); put Pressay's back as the default.
+        const current = shell('settings get secure default_input_method').trim();
         shell(`am force-stop ${bundle}`);
         await sleep(800);
+        if (current.startsWith(`${bundle}/`)) shell(`ime set ${current}`);
       },
       /**
        * Removes Pressay's task the way swiping its card away in recents does, without the recents
@@ -596,9 +657,25 @@ export function createAndroidHost(options) {
       labels: async () => names(appNodes()),
       has: async (text) => (await host.app.labels()).some((item) => named(item, text)),
       async tap(text) {
-        const nodes = appNodes();
-        const node =
-          nodes.find((item) => item.label === text || item.text === text) ?? locate(nodes, text);
+        // Several matches are taken in screen order (the newest history entry comes first), except
+        // under a confirmation dialog: it repeats a name of the page under it, is listed after it
+        // and carries a Cancel button, so its own match is the last one. A row below the fold is
+        // reached by scrolling the page.
+        const find = () => {
+          const nodes = appNodes();
+          const exact = (item) => item.label === text || item.text === text;
+          const first = nodes.findIndex(exact);
+          const dialog =
+            first >= 0 &&
+            nodes.slice(first + 1).some((item) => item.label === '取消' || item.text === '取消');
+          return (dialog ? nodes.findLast(exact) : nodes[first]) ?? locate(nodes, text);
+        };
+        let node = find();
+        for (let page = 0; !node && page < 3; page += 1) {
+          shell('input swipe 540 1500 540 800 300');
+          await sleep(700);
+          node = find();
+        }
         if (!node) return { ok: false, error: `not found: ${text}` };
         tap(node);
         await sleep(600);
@@ -699,6 +776,8 @@ export function createAndroidHost(options) {
         const quota = /([\d,]+) \/\s*([\d,]+)/u.exec(text);
         return {
           words: words ? Math.round(Number(words[1]) * scale[words[2]]) : null,
+          /** True when the total is shown abbreviated (6.3K) and small increases cannot be read. */
+          approximate: Boolean(words?.[2]),
           used: quota ? number(quota[1]) : null,
           limit: quota ? number(quota[2]) : null,
         };

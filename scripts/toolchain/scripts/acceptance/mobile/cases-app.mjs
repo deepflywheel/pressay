@@ -1352,7 +1352,8 @@ const A2 = defineCase({
     verificationCode(primary);
     await restoring(t, async () => {
       await host.app.open();
-      await expectPage(t, 'home');
+      // The run may leave Pressay on a detail page; go back to the tabs first.
+      await toTabs(t);
       const words = await host.app.dictionary();
       const history = await host.app.history(10);
       await signOut(t);
@@ -1422,7 +1423,8 @@ const A3 = defineCase({
     await restoring(t, async () => {
       // Account A has history and at least one word of its own.
       await host.app.open();
-      await expectPage(t, 'home');
+      // The run may leave Pressay on a detail page; go back to the tabs first.
+      await toTabs(t);
       if ((await host.app.dictionary()).length === 0) await addWord(t, `Zyq${letters(5)}Lab`);
       await dictateInTarget(t, '这是账号甲切换之前说的一句话');
       const wordsA = await host.app.dictionary();
@@ -1561,7 +1563,8 @@ const A4 = defineCase({
     await restoring(t, async () => {
       // The other account on this device, to compare at the end.
       await host.app.open();
-      await expectPage(t, 'home');
+      // The run may leave Pressay on a detail page; go back to the tabs first.
+      await toTabs(t);
       const otherWords = await host.app.dictionary();
       const otherHistory = await host.app.history(10);
       const otherPlan = await planOf();
@@ -1703,7 +1706,8 @@ const H1 = defineCase({
     const { host } = t;
     demand(host, 'app.fill', 'app.tab', 'app.kill', 'app.dictionary');
     await host.app.open();
-    await expectPage(t, 'home');
+    // The run may leave Pressay on a detail page; go back to the tabs first.
+    await toTabs(t);
     // New words on every run: the contract has no row action to delete earlier ones.
     const suffix = letters(5);
     const words = [`ZyPhra${suffix}Lab`, `quorvia${suffix}`, `VKX${suffix.toUpperCase()}`];
@@ -1763,7 +1767,8 @@ const H3 = defineCase({
     const { host } = t;
     demand(host, 'app.tab');
     await host.app.open();
-    await expectPage(t, 'home');
+    // The run may leave Pressay on a detail page; go back to the tabs first.
+    await toTabs(t);
     try {
       if ((await retentionShown(t)) !== TEXT.keepForever)
         await chooseRetention(t, TEXT.keepForever);
@@ -1849,7 +1854,8 @@ const K4 = defineCase({
     demand(host, 'device.inputMethod', 'device.home', 'app.tab');
     try {
       await host.app.open();
-      await expectPage(t, 'home');
+      // The run may leave Pressay on a detail page; go back to the tabs first.
+      await toTabs(t);
       await host.app.tab(TEXT.tabHome);
       await host.device.home();
       await host.device.inputMethod('system');

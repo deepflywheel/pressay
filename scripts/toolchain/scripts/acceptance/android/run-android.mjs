@@ -106,11 +106,39 @@ if (!host.ready()) {
   process.exit(2);
 }
 
+// Every repeated tap and keyboard recovery the host made during a case is written to the case's
+// evidence, and the case cannot pass on it: a repeat leaves an unjudged criterion behind.
+let current = null;
 const results = await runCases({
   cases: selected,
   out,
-  makeContext: (directory) => createContext(host, directory),
-  afterCase: () => sleep(1500),
+  makeContext: (directory) => {
+    host.retaps.length = 0;
+    current = createContext(host, directory);
+    return current;
+  },
+  afterCase: async () => {
+    const retaps = host.retaps.splice(0);
+    if (current && retaps.length > 0) {
+      current.evidence('retaps.json', retaps);
+      current.note('补点', retaps.length);
+      const navigation = retaps.filter((entry) => entry.kind === 'navigation');
+      const keyboard = retaps.filter((entry) => entry.kind === 'keyboard');
+      if (navigation.length > 0) {
+        current.skip(
+          '主 App 点按首次无响应、补点后生效',
+          `${navigation.length} 次：${[...new Set(navigation.map((entry) => entry.label))].join('、')}；补点的界面若属被测行为，该判据不算通过`,
+        );
+      }
+      if (keyboard.length > 0) {
+        current.skip(
+          '离开主 App 后 Pressay 语音键盘无响应，回到主 App 后才恢复（疑似产品缺陷）',
+          `${keyboard.length} 次；脚本重新打开主 App 后继续，见 retaps.json`,
+        );
+      }
+    }
+    await sleep(1500);
+  },
 });
 process.exit(
   writeResults({

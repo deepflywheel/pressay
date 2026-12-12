@@ -22,7 +22,9 @@ import {
   CARDS,
   authorizeTestPayment,
   checkoutFailureText,
+  botChallenged,
   checkoutMethods,
+  checkoutSettled,
   checkoutText,
   failTestPayment,
   isCheckoutUrl,
@@ -135,6 +137,16 @@ async function resumeCheckout(t, page, orderId) {
   return new URL(page.url()).pathname;
 }
 
+/** Why a payment that should have succeeded did not leave Checkout, or null when it did. */
+async function refusedByCheckout(page) {
+  const settled = await checkoutSettled(page);
+  if (settled.left) return null;
+  if (settled.challenged) {
+    return `Stripe 收银台对自动化浏览器触发了人机验证并拒绝了成功测试卡（${settled.refusal ?? '无提示'}）；脚本不应答人机验证，这笔付款须由人在浏览器里完成后再跑其后的用例`;
+  }
+  return `成功测试卡提交后 60 秒内没有离开收银台（${settled.refusal ?? '无提示'}）`;
+}
+
 /** Waits for the website to finish the paid return, which lands on the billing page. */
 async function waitForPaidReturn(t, page) {
   // The return page stops waiting after its own limit; the callers judge the account afterwards.
@@ -207,6 +219,12 @@ async function monthlyPurchase(t) {
   const observerBefore = await readBilling(t, observer.page);
   const started = await beginCheckout(t, payer.page, 'month');
   await payCheckoutWithCard(payer.page, CARDS.success);
+  const refused = await refusedByCheckout(payer.page);
+  if (refused) {
+    t.evidence('checkout-refused.png', await payer.page.screenshot({ fullPage: true }));
+    t.state.purchase = { blocked: refused };
+    return t.state.purchase;
+  }
   await waitForPaidReturn(t, payer.page);
   await settleAccount(t, payer.page, isPro);
   const firstView = await readBilling(t, payer.page);
@@ -397,7 +415,8 @@ export const CASES = [
       t.check(
         names[1],
         /\$\s?120\.00/u.test(seen.year.text) &&
-          /year/iu.test(seen.year.text) &&
+          // Checkout words the yearly interval as "billed annually".
+          /year|annual/iu.test(seen.year.text) &&
           seen.year.subtotal === 12000 &&
           seen.year.currency === 'usd' &&
           seen.year.interval === 'year',
@@ -480,11 +499,21 @@ export const CASES = [
       await resumeCheckout(t, page, started.orderId);
       await payCheckoutWithCard(page, CARDS.declined);
       const failure = await checkoutFailureText(page);
-      t.check(
-        names[1],
-        failure !== null && isCheckoutUrl(page.url()),
-        failure ?? '45 秒内收银台没有出现失败提示',
-      );
+      // When the bot check has fired, Checkout refuses every card: the refusal proves nothing
+      // about the declined test card.
+      const challenged = await botChallenged(page);
+      if (challenged) {
+        t.skip(
+          names[1],
+          `收银台提示「${failure ?? '无'}」，但同时触发了人机验证：此时成功测试卡同样被拒，不能归因于拒付测试卡`,
+        );
+      } else {
+        t.check(
+          names[1],
+          failure !== null && isCheckoutUrl(page.url()),
+          failure ?? '45 秒内收银台没有出现失败提示',
+        );
+      }
       t.evidence('checkout-declined.png', await page.screenshot({ fullPage: true }));
       await leaveCheckout(page);
       const afterDecline = await readBilling(t, page);
@@ -836,6 +865,8 @@ export const CASES = [
       const other = before.account.subscription.offer.interval === 'month' ? 'year' : 'month';
       const started = await beginCheckout(t, page, other);
       await payCheckoutWithCard(page, CARDS.success);
+      const refused = await refusedByCheckout(page);
+      if (refused) return t.skip(names[2], refused);
       await waitForPaidReturn(t, page);
       await settleAccount(t, page, isPro);
       const after = await readBilling(t, page);

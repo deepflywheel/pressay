@@ -1908,6 +1908,13 @@ export const CASES = [
       if (unavailable(t, names, 'app.usage')) return;
       t.note('前提', '须用独占的、仍有实时额度的 Free 测试账户；共用账户的用量会被其他通道改动');
       const before = await host.app.usage();
+      if (before.words === null || before.used === null || before.approximate) {
+        // A paid plan shows no quota figure, and a large total is abbreviated (6.3K): neither
+        // shows an increase of a dozen characters.
+        const reason = `首页读不到精确数字（累计字数 ${before.words ?? '—'}${before.approximate ? '，已缩写' : ''}，已用额度 ${before.used ?? '—'}）；须用仍有额度卡的 Free 测试账户`;
+        for (const name of names) t.skip(name, reason);
+        return;
+      }
       await host.target.open();
       const run = await t.voice({ say: '请大家提前准备好本周的进度和风险' });
       const deliveredAt = Date.now();
@@ -2427,7 +2434,10 @@ export const CASES = [
         await sleep(800);
         return host.app.labels();
       };
-      const emailOf = (labels) => labels.find((label) => /\S+@\S+\.\S+/u.test(label)) ?? null;
+      // The account row's label also carries the plan ("dev@df.test, Free"); compare the address.
+      const emailOf = (labels) =>
+        labels.map((label) => /[^\s,，]+@[^\s,，]+\.[^\s,，]+/u.exec(label)?.[0]).find(Boolean) ??
+        null;
       const historyBefore = await history(host);
       const dictionaryBefore = canReadDictionary ? await host.app.dictionary() : [];
       const email = emailOf(await account());
@@ -2445,8 +2455,9 @@ export const CASES = [
             JSON.stringify(await history(host)) === JSON.stringify(historyBefore) &&
             historyBefore.length > 0;
           if (canReadDictionary) {
-            round.dictionary =
-              JSON.stringify(await host.app.dictionary()) === JSON.stringify(dictionaryBefore);
+            const words = await host.app.dictionary();
+            round.dictionary = JSON.stringify(words) === JSON.stringify(dictionaryBefore);
+            if (!round.dictionary) round.dictionaryWords = words;
           }
           const labels = await account();
           round.account = email !== null && emailOf(labels) === email;
@@ -2461,6 +2472,7 @@ export const CASES = [
         await t.shot('offline-3-minutes');
         t.evidence('offline-rounds.json', rounds);
         const every = (key) => rounds.length > 0 && rounds.every((round) => round[key]);
+        t.evidence('dictionary-before.json', dictionaryBefore);
         t.check(names[0], every('history'), `离线 ${rounds.length} 轮读取`);
         if (canReadDictionary) {
           t.check(names[1], every('dictionary'), `词典 ${dictionaryBefore.length} 条`);
@@ -2478,7 +2490,12 @@ export const CASES = [
           const refreshed = await until(
             async () => {
               const usage = await host.app.usage().catch(() => null);
-              return usage && Number.isFinite(usage.words) && Number.isFinite(usage.used);
+              // A plan without a quota shows no quota figure; the word total is then enough.
+              return (
+                usage &&
+                Number.isFinite(usage.words) &&
+                (Number.isFinite(usage.used) || usage.limit === null)
+              );
             },
             90,
             3000,

@@ -34,6 +34,8 @@ const KEYBOARD = {
   returnKeys: ['换行', '前往', '加入', '下一项', '继续', '搜索', '发送', '完成'],
 };
 const TABS = ['首页', '历史记录', '词典', '账户'];
+/** The same tabs while the interface is in Traditional Chinese. */
+const TABS_TRADITIONAL = ['首頁', '歷史記錄', '詞典', '帳戶'];
 /** Labelled controls of the dictionary screen that are not words. */
 const DICTIONARY_CONTROLS = new Set([
   ...TABS,
@@ -49,6 +51,9 @@ const DICTIONARY_CONTROLS = new Set([
 /** `{ paragraph: n }` counts paragraphs from 0, like the character offsets next to it. */
 const FIRST_PARAGRAPH = 0;
 /** OpenHarmony key codes for `uitest uiInput keyEvent`. */
+/** The translation targets page (its title) and the remove-button label prefix of Android. */
+const TARGETS_TITLE = '翻译目标语言';
+const REMOVE_PREFIX = '移除';
 const KEYCODE = {
   left: 2014,
   right: 2015,
@@ -143,7 +148,8 @@ export function createHarmonyHost(options) {
   };
   const dump = async () => {
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      await shell(`uitest dumpLayout -p ${DEVICE_FILE}.json`);
+      // Remove the previous file so a failed dump is never read as the current screen.
+      await shell(`rm -f ${DEVICE_FILE}.json; uitest dumpLayout -p ${DEVICE_FILE}.json`);
       const text = await shell(`cat ${DEVICE_FILE}.json`);
       try {
         return parseNodes(JSON.parse(text));
@@ -277,21 +283,60 @@ export function createHarmonyHost(options) {
       .filter(Boolean)
       .map((match) => ({ device: match[1], host: match[2] }));
 
+  /**
+   * Rows of the translation targets page: each language name with the unlabelled remove button
+   * on its row (the leftmost of the row's buttons on the right; the rightmost is the drag
+   * handle).
+   */
+  const removeButtons = (nodes) => {
+    if (!nodes.some((node) => node.text === TARGETS_TITLE && node.y < 330)) return [];
+    const buttons = nodes.filter(
+      (node) => node.type === 'Button' && !node.text && node.left > 540 && node.y > 330,
+    );
+    return nodes
+      .filter((node) => node.type === 'Text' && node.text && node.y > 330 && node.x < 540)
+      .map((node) => ({
+        name: node.text,
+        button: buttons
+          .filter((button) => Math.abs(button.y - node.y) < 60)
+          .toSorted((a, b) => a.x - b.x)[0],
+      }))
+      .filter((row) => row.button);
+  };
+
+  /**
+   * Leaves a detail page. The system Back key leaves Pressay altogether from a detail page on the
+   * test phone (settings, translation targets) instead of returning to the previous page, so the
+   * page's own back button is used when there is one: the unlabelled button in the top left
+   * corner of the header.
+   */
+  const pageBack = async () => {
+    const nodes = await appNodes();
+    const button = nodes.find(
+      (node) => node.type === 'Button' && node.right <= 300 && node.top > 60 && node.bottom <= 330,
+    );
+    if (button) await tap(button);
+    else await shell('uitest uiInput keyEvent Back');
+  };
+
   /** Brings Pressay to the front and opens a bottom tab; detail pages are left with Back. */
   const openTab = async (name) => {
     await host.app.open();
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const nodes = await appNodes();
       const node = nodes.filter((item) => item.text === name).toSorted((a, b) => b.y - a.y)[0];
+      // L1 switches the interface to Traditional Chinese; its tab bar counts as well.
       const bar = new Set(
-        nodes.filter((item) => TABS.includes(item.text)).map((item) => item.text),
+        nodes
+          .filter((item) => TABS.includes(item.text) || TABS_TRADITIONAL.includes(item.text))
+          .map((item) => item.text),
       );
       if (node && bar.size >= TABS.length) {
         await tap(node);
         await sleep(1500);
         return;
       }
-      await shell('uitest uiInput keyEvent Back');
+      await pageBack();
       await sleep(1200);
       if (!(await host.app.foreground())) await host.app.open();
     }
@@ -546,6 +591,8 @@ export function createHarmonyHost(options) {
         for (let attempt = 0; attempt < 8; attempt += 1) {
           await sleep(1500);
           if (await host.keyboard.has(LABELS.START)) return;
+          // A case that failed half way can leave the keyboard on a typing surface.
+          if (attempt === 2) await host.keyboard.surface('voice').catch(() => {});
         }
         throw new Error('the Pressay voice keyboard did not appear');
       },
@@ -651,12 +698,34 @@ export function createHarmonyHost(options) {
       // UNVERIFIED: that a background application's window is absent from the layout dump.
       foreground: async () => (await appNodes()).length > 0,
       /** Labels and visible texts of the Pressay window in front. */
-      labels: async () => names(await appNodes()),
+      labels: async () => {
+        const nodes = await appNodes();
+        // The translation targets page's remove buttons carry no label here; name them the way
+        // the Android build labels them ("移除<language>") so the cases can read the list.
+        const removable = removeButtons(nodes).map(({ name }) => `${REMOVE_PREFIX}${name}`);
+        return [...names(nodes), ...removable];
+      },
       has: async (text) => (await host.app.labels()).some((item) => named(item, text)),
       async tap(text) {
         const nodes = await appNodes();
+        if (text.startsWith(REMOVE_PREFIX)) {
+          const row = removeButtons(nodes).find(
+            ({ name }) => name === text.slice(REMOVE_PREFIX.length),
+          );
+          if (row) {
+            await tap(row.button);
+            await sleep(600);
+            return { ok: true };
+          }
+        }
+        // A confirmation dialog repeats a name of the page under it, is listed after it and
+        // carries a Cancel button: then its own (last) match is the one to tap.
+        const exact = nodes.filter((item) => item.text === text);
+        const dialog =
+          exact.length > 1 &&
+          nodes.slice(nodes.indexOf(exact[0]) + 1).some((item) => item.text === '取消');
         const node =
-          nodes.find((item) => item.text === text) ??
+          (dialog ? exact.at(-1) : exact[0]) ??
           nodes.find((item) => named(item.text, text) || named(item.description, text));
         if (!node) return { ok: false, error: `not found: ${text}` };
         await tap(node);
@@ -697,7 +766,8 @@ export function createHarmonyHost(options) {
         return { ok: true };
       },
       async back() {
-        await shell('uitest uiInput keyEvent Back');
+        if (await host.app.foreground()) await pageBack();
+        else await shell('uitest uiInput keyEvent Back');
         await sleep(800);
       },
       /** Opens a bottom tab by its visible name. */

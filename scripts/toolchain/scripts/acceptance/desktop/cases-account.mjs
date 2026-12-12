@@ -92,15 +92,40 @@ async function signIn(host, email, code) {
     'login.html',
   );
   if (!requested?.ok) throw new Error(`sign-in code request failed for ${email}`);
-  const verified = await host.bridge(
-    `window.pressay.auth.verifyLoginCode(${JSON.stringify(code)})`,
-    'login.html',
-  );
-  if (!verified?.ok) throw new Error(`sign-in was rejected for ${email}`);
+  // The sign-in window closes as soon as the code is accepted, which can take the pending
+  // evaluation with it: a lost answer is settled by the account state instead.
+  const verified = await host
+    .bridge(`window.pressay.auth.verifyLoginCode(${JSON.stringify(code)})`, 'login.html')
+    .catch(() => null);
+  if (
+    verified
+      ? !verified.ok
+      : !(await host.ui.wait(
+          async () => (await authState(host))?.signedIn === true,
+          WINDOW_WAIT_SECONDS,
+        ))
+  ) {
+    throw new Error(`sign-in was rejected for ${email}`);
+  }
   return host.ui.wait(async () => {
     const windows = await host.ui.windows();
     return ['hub.html', 'onboarding.html'].find((page) => windows.includes(page)) ?? null;
   }, WINDOW_WAIT_SECONDS);
+}
+
+/**
+ * Signs a signed-out candidate in to the first development test account, so a run does not
+ * depend on a session left by an earlier one. Returns the signed-in address.
+ */
+export async function ensureSignedIn(host) {
+  const accounts = readDevAccounts(host);
+  let state = await host.ui.wait(() => authState(host), WINDOW_WAIT_SECONDS);
+  if (!state?.signedIn) {
+    await signIn(host, accounts.emails[0], accounts.code);
+    state = await authState(host);
+  }
+  if (!state?.signedIn) throw new Error('the candidate could not be signed in');
+  return state.user?.email ?? null;
 }
 
 /** Signs out the way the account pane's own button does, without going through the pane. */

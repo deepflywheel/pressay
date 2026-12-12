@@ -131,8 +131,10 @@ export async function createFaultProxy({ listenPort, targetPort, targetHost = '1
         };
       }
       if (next === 'refuse') {
-        await unlisten();
+        // Reset open connections first: closing the listener waits for them to end.
+        const closed = unlisten();
         for (const pair of [...pairs]) pair.destroy();
+        await closed;
         return;
       }
       if (!server) await listen();
@@ -156,8 +158,9 @@ export async function createFaultProxy({ listenPort, targetPort, targetHost = '1
     connections: () => pairs.size,
 
     async close() {
-      await unlisten();
+      const closed = unlisten();
       for (const pair of [...pairs]) pair.destroy();
+      await closed;
     },
   };
 }

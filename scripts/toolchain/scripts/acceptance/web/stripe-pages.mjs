@@ -2,9 +2,11 @@
  * Everything the cases know about Stripe-hosted pages: Checkout, the Alipay Sandbox authorization
  * page and the Customer Portal.
  *
- * UNVERIFIED: every selector and visible text in this file. These pages belong to Stripe, are not in
- * this repository, and change without notice; nothing here could be grounded in source. They are
- * kept in this one module so a first real run can correct them in one place. The cases never treat
+ * These pages belong to Stripe and change without notice, so everything known about them is kept
+ * in this one module. Checkout and the Alipay Sandbox page were calibrated against the Sandbox on
+ * 2026-12-12 (Checkout renders its whole payment form inside the `elements-inner-habanero` frame).
+ * UNVERIFIED: the Customer Portal selectors, which no run has reached yet. Checkout's bot check
+ * refuses card payments from an automated browser; the cases report that instead of answering it. The cases never treat
  * a missing element as a pass: an action that cannot find its control throws, and facts that the
  * Stripe API also exposes (payment method types, amounts, subscription state) are read from the API
  * as well. The pages are driven in English: the billing cases use the en-US site locale, which
@@ -23,6 +25,8 @@ export const CARDS = {
 
 const ADDRESS = {
   name: 'Pressay Acceptance',
+  /** Only used when Checkout asks for a contact address it was not given. */
+  email: 'acceptance@df.test',
   country: 'US',
   line1: '354 Oyster Point Blvd',
   city: 'South San Francisco',
@@ -43,7 +47,7 @@ const first = async (page, selectors, timeout = 15_000) => {
       const locator = page.locator(selector).first();
       if (await locator.isVisible().catch(() => false)) return locator;
     }
-    await page.waitForTimeout(250);
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
   throw new Error(`Stripe page control not found: ${selectors.join(' | ')}`);
 };
@@ -51,71 +55,117 @@ const first = async (page, selectors, timeout = 15_000) => {
 const optional = async (page, selectors, timeout = 3000) =>
   first(page, selectors, timeout).catch(() => null);
 
+/** The frame that holds Checkout's payment form (contact, method, billing details, submit). */
+async function checkoutForm(page, timeout = 60_000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const frame = page.frames().find((item) => /elements-inner-habanero/u.test(item.url()));
+    if (frame) return frame;
+    await page.waitForTimeout(250);
+  }
+  throw new Error('Stripe Checkout payment form frame not found');
+}
+
 export async function waitForCheckout(page, timeout = 90_000) {
   await page.waitForURL((url) => url.hostname === 'checkout.stripe.com', { timeout });
-  await first(page, ['[data-testid="hosted-payment-submit-button"]', '.SubmitButton'], 60_000);
+  const form = await checkoutForm(page);
+  await first(form, ['[data-testid="payment-form-submit-button"]'], 60_000);
 }
 
 /** Visible text of the Checkout page: plan, interval, currency, totals and the tax line. */
 export async function checkoutText(page) {
-  return (await page.locator('body').innerText()).replace(/\u00a0/gu, ' ');
+  const form = await checkoutForm(page, 5000).catch(() => null);
+  // The order summary is rendered after the form: wait until it shows an amount.
+  const summary = page.locator('body');
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline && !/\d[.,]\d{2}/u.test(await summary.innerText())) {
+    await page.waitForTimeout(300);
+  }
+  const parts = [await summary.innerText()];
+  // The country list of the billing form would drown the rest; the form's own text stops before it.
+  if (form) parts.push((await form.locator('body').innerText()).split('Country or region')[0]);
+  return parts.join('\n').replace(/\u00a0/gu, ' ');
 }
 
 /** Which payment methods Checkout offers on the page. */
 export async function checkoutMethods(page) {
-  const text = await checkoutText(page);
-  const has = async (selectors) => (await optional(page, selectors, 1500)) !== null;
+  const form = await checkoutForm(page);
+  const labels = await form.locator('.p-AccordionButton').allInnerTexts();
+  const offered = (pattern) => labels.some((label) => pattern.test(label));
   return {
-    card:
-      (await has(['#cardNumber', '[data-testid="card-accordion-item"]'])) || /\bCard\b/u.test(text),
-    alipay:
-      (await has(['[data-testid="alipay-accordion-item"]', '#alipay-tab'])) ||
-      /Alipay/iu.test(text),
+    // With a single method Checkout shows the card fields without an accordion.
+    card: offered(/\bCard\b/u) || (await form.locator('#payment-numberInput').count()) > 0,
+    alipay: offered(/Alipay/iu),
   };
 }
 
 async function chooseMethod(page, method) {
-  const control = await optional(page, [
-    `[data-testid="${method}-accordion-item-button"]`,
-    `[data-testid="${method}-accordion-item"] button`,
-    `#${method}-tab`,
-  ]);
+  const form = await checkoutForm(page);
+  const label = method === 'card' ? 'Card' : 'Alipay';
+  const control = await optional(form, [`.p-AccordionButton:has-text("${label}")`]);
   // With a single method Checkout shows its form directly and has nothing to choose.
   if (control) await control.click();
   else if (method !== 'card') throw new Error(`Checkout does not offer ${method}`);
 }
 
 async function fillBillingAddress(page) {
-  const name = await optional(page, ['#billingName']);
-  if (name) await name.fill(ADDRESS.name);
-  const country = await optional(page, ['#billingCountry']);
-  if (country) await country.selectOption(ADDRESS.country);
-  const manual = await optional(page, ['.AddressAutocomplete-manual-entry button'], 1500);
-  if (manual) await manual.click();
-  const line1 = await optional(page, ['#billingAddressLine1']);
-  if (line1) await line1.fill(ADDRESS.line1);
-  const city = await optional(page, ['#billingLocality'], 1500);
-  if (city) await city.fill(ADDRESS.city);
-  const state = await optional(page, ['#billingAdministrativeArea'], 1500);
-  if (state) await state.selectOption(ADDRESS.state);
-  const postal = await optional(page, ['#billingPostalCode'], 1500);
-  if (postal) await postal.fill(ADDRESS.postalCode);
+  const form = await checkoutForm(page);
+  const field = (name) => form.locator(`#billingAddress-${name}Input`);
+  const fill = async (name, value) => {
+    const input = field(name);
+    if (await input.isVisible().catch(() => false)) await input.fill(value);
+  };
+  const email = form.locator('#paymentForm-emailInput');
+  if (
+    (await email.isVisible().catch(() => false)) &&
+    (await email.isEditable().catch(() => false))
+  ) {
+    if (!(await email.inputValue())) await email.fill(ADDRESS.email);
+  }
+  await fill('name', ADDRESS.name);
+  if (
+    await field('country')
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await field('country').selectOption(ADDRESS.country);
+    await page.waitForTimeout(800);
+  }
+  await fill('addressLine1', ADDRESS.line1);
+  await fill('locality', ADDRESS.city);
+  if (
+    await field('administrativeArea')
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await field('administrativeArea').selectOption(ADDRESS.state);
+  }
+  await fill('postalCode', ADDRESS.postalCode);
+  // The address suggestions can stay open over the submit button.
+  await form
+    .locator('body')
+    .press('Escape')
+    .catch(() => {});
 }
 
 async function submitCheckout(page) {
-  const submit = await first(page, [
-    '[data-testid="hosted-payment-submit-button"]',
-    '.SubmitButton',
-  ]);
+  const form = await checkoutForm(page);
+  // The total is recalculated after the address (tax); the button is disabled meanwhile.
+  const submit = await first(
+    form,
+    ['[data-testid="payment-form-submit-button"]:not([disabled])'],
+    30_000,
+  );
   await submit.click();
 }
 
 /** Pays the open Checkout with a card number; does not wait for the outcome. */
 export async function payCheckoutWithCard(page, number) {
   await chooseMethod(page, 'card');
-  await (await first(page, ['#cardNumber'])).fill(number);
-  await (await first(page, ['#cardExpiry'])).fill('12 / 34');
-  await (await first(page, ['#cardCvc'])).fill('123');
+  const form = await checkoutForm(page);
+  await (await first(form, ['#payment-numberInput'])).fill(number);
+  await (await first(form, ['#payment-expiryInput'])).fill('12 / 34');
+  await (await first(form, ['#payment-cvcInput'])).fill('123');
   await fillBillingAddress(page);
   await submitCheckout(page);
 }
@@ -128,15 +178,54 @@ export async function payCheckoutWithAlipay(page) {
   await page.waitForURL((url) => isTestPaymentUrl(url.href), { timeout: 60_000 });
 }
 
-/** The decline or failure message Checkout shows after a refused payment, or null. */
+/**
+ * The decline or failure message Checkout shows after a refused payment, or null. A bot challenge
+ * that Checkout raises instead is reported as such: the script does not answer it.
+ */
 export async function checkoutFailureText(page, timeout = 45_000) {
-  const message = await optional(
-    page,
-    ['.FieldError', '[role="alert"]', '.ConfirmPaymentButton--error', '.Notice--error'],
-    timeout,
-  );
-  const text = message ? (await message.innerText()).trim() : '';
-  return text || null;
+  const form = await checkoutForm(page);
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    for (const selector of ['.p-FieldError', '.Error', '[role="alert"]', '.p-Notice--error']) {
+      const texts = await form
+        .locator(selector)
+        .allInnerTexts()
+        .catch(() => []);
+      const text = texts.map((item) => item.trim()).find(Boolean);
+      if (text) return text;
+    }
+    await page.waitForTimeout(500);
+  }
+  return null;
+}
+
+/** Whether Checkout's bot check has raised a challenge or reported an error on this page. */
+export async function botChallenged(page) {
+  for (const frame of page.frames()) {
+    if (!/hcaptcha\.com/u.test(frame.url())) continue;
+    const text = await frame
+      .locator('body')
+      .innerText()
+      .catch(() => '');
+    if (/try again|verify/iu.test(text)) return true;
+  }
+  return false;
+}
+
+/**
+ * What became of a submitted payment that should succeed: the browser left Checkout, or Checkout
+ * refused it. A refusal next to a bot challenge is Stripe declining the automated browser, not
+ * the card; the script does not answer the challenge.
+ */
+export async function checkoutSettled(page, timeout = 60_000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (!isCheckoutUrl(page.url())) return { left: true };
+    const refusal = await checkoutFailureText(page, 1000);
+    if (refusal) return { left: false, refusal, challenged: await botChallenged(page) };
+    await page.waitForTimeout(500);
+  }
+  return { left: false, refusal: null, challenged: await botChallenged(page) };
 }
 
 /** Leaves Checkout through its own back link, which returns to the product's cancel address. */
