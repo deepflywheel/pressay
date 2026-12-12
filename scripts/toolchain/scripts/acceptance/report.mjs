@@ -136,16 +136,23 @@ export function writeResults({ out, title, notes, summary, results }) {
  * `standalone` change state other cases depend on (account, onboarding), so they go last.
  */
 export function selectCases(cases, { only, skip, platform }) {
+  const applies = (item) => !item.platforms || !platform || item.platforms.includes(platform);
   if (only) {
-    return only.split(',').map((id) => {
-      const found = cases.find((item) => item.id === id.trim());
-      if (!found) throw new Error(`unknown case ${id}; use --list`);
-      return found;
-    });
+    return only
+      .split(',')
+      .map((id) => {
+        const found = cases.find((item) => item.id === id.trim());
+        if (!found) throw new Error(`unknown case ${id}; use --list`);
+        return found;
+      })
+      .filter((item) => {
+        // A case named with --only still runs only where the checklist applies it.
+        if (applies(item)) return true;
+        console.warn(`skipped ${item.id}: only for ${item.platforms.join(', ')}, not ${platform}`);
+        return false;
+      });
   }
   const skipped = new Set((skip ?? '').split(',').map((id) => id.trim()));
-  const kept = cases.filter(
-    (item) => !skipped.has(item.id) && (!item.platforms || item.platforms.includes(platform)),
-  );
+  const kept = cases.filter((item) => !skipped.has(item.id) && applies(item));
   return [...kept.filter((item) => !item.standalone), ...kept.filter((item) => item.standalone)];
 }

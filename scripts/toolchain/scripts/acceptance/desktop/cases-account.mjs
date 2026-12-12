@@ -117,15 +117,28 @@ async function signIn(host, email, code) {
  * Signs a signed-out candidate in to the first development test account, so a run does not
  * depend on a session left by an earlier one. Returns the signed-in address.
  */
-export async function ensureSignedIn(host) {
+/**
+ * Signs the candidate in to `email` (a development test account; the first one by default) and
+ * returns the account it was signed in to before, so the run can put it back.
+ */
+export async function ensureSignedIn(host, email) {
   const accounts = readDevAccounts(host);
+  const wanted = email ?? accounts.emails[0];
+  if (email && !accounts.emails.includes(email)) {
+    throw new Error(`${email} is not a development test account`);
+  }
   let state = await host.ui.wait(() => authState(host), WINDOW_WAIT_SECONDS);
+  const previous = state?.signedIn ? (state.user?.email ?? null) : null;
+  if (state?.signedIn && email && previous !== email) {
+    await signOutDirect(host);
+    state = await authState(host);
+  }
   if (!state?.signedIn) {
-    await signIn(host, accounts.emails[0], accounts.code);
+    await signIn(host, wanted, accounts.code);
     state = await authState(host);
   }
   if (!state?.signedIn) throw new Error('the candidate could not be signed in');
-  return state.user?.email ?? null;
+  return { email: state.user?.email ?? null, previous };
 }
 
 /** Signs out the way the account pane's own button does, without going through the pane. */

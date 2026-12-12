@@ -68,6 +68,7 @@ const { values } = parseArgs({
     speaker: { type: 'boolean', default: false },
     out: { type: 'string' },
     'keep-candidate': { type: 'boolean', default: false },
+    account: { type: 'string' },
     list: { type: 'boolean', default: false },
   },
 });
@@ -148,10 +149,16 @@ host.prepare();
 // been seen to fall back to the clipboard; judged here, it does not land on whichever case runs
 // first.
 let startupDelivery = null;
-if (!host.running() || !host.instrumented()) {
+const startupDeliveryNeeded = !host.running() || !host.instrumented();
+if (startupDeliveryNeeded) {
   if (host.running()) await host.quit();
   await host.launch();
-  console.log(`account: ${await ensureSignedIn(host)}`);
+}
+// `--account` runs the cases as another development test account (one whose usage no other
+// device is changing at the time); the account signed in before is put back at the end.
+const signedIn = await ensureSignedIn(host, values.account);
+console.log(`account: ${signedIn.email}`);
+if (startupDeliveryNeeded) {
   mkdirSync(path.join(out, 'startup'), { recursive: true });
   const startup = context(path.join(out, 'startup'));
   try {
@@ -194,6 +201,12 @@ try {
     },
   });
 } finally {
+  if (values.account && signedIn.previous && signedIn.previous !== signedIn.email) {
+    if (!host.running()) await host.launch();
+    await ensureSignedIn(host, signedIn.previous).catch((error) =>
+      console.log(`could not sign back in to ${signedIn.previous}: ${error.message}`),
+    );
+  }
   if (host.running()) {
     await host
       .bridge(

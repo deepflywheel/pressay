@@ -27,6 +27,7 @@ const LABELS = { START: '点击说话', STOP: '再次点击以完成', CANCEL: '
 /** Visible names on the keyboard and in the app, from the Simplified Chinese resources. */
 const KEYBOARD = {
   space: '空格',
+  delete: '删除',
   undo: '撤销',
   redo: '重做',
   rewriteAll: '所有文本',
@@ -54,6 +55,8 @@ const FIRST_PARAGRAPH = 0;
 /** The translation targets page (its title) and the remove-button label prefix of Android. */
 const TARGETS_TITLE = '翻译目标语言';
 const REMOVE_PREFIX = '移除';
+const DICTIONARY_ADD = '添加到词典';
+const SHEET_CLOSE = '关闭';
 const KEYCODE = {
   left: 2014,
   right: 2015,
@@ -84,6 +87,7 @@ function parseNodes(json) {
         id: attributes.id ?? '',
         hint: attributes.hint ?? '',
         description: attributes.description ?? '',
+        clickable: attributes.clickable === 'true',
         owner,
         ability,
         left,
@@ -202,8 +206,31 @@ export function createHarmonyHost(options) {
     // UNVERIFIED: undo sits one key above the command key and redo one above undo (VoiceFace layout).
     if (label === KEYBOARD.undo && waiting) return leftColumn[1];
     if (label === KEYBOARD.redo && waiting) return leftColumn[2];
+    const found =
+      nodes.find((node) => node.text === label) ?? nodes.find((node) => named(node.text, label));
+    if (found || label !== KEYBOARD.delete) return found;
+    // The delete key carries no label on this build: on the pinyin surface it is the last key of
+    // the bottom letter row (right of "m"); on the voice surface it sits right above "@".
+    const keys = nodes.filter((node) => node.clickable && node.type !== 'Text');
+    // The English surface may show capitals.
+    const m = nodes.find((node) => node.type === 'Text' && /^m$/iu.test(node.text));
+    if (m) {
+      return keys
+        .filter((node) => Math.abs(node.y - m.y) < 40 && node.left >= m.right)
+        .toSorted((a, b) => b.x - a.x)[0];
+    }
+    const at = nodes.find((node) => node.type === 'Text' && node.text === '@');
+    const atKey =
+      at &&
+      buttons.find(
+        (node) =>
+          node.left <= at.x && node.right >= at.x && node.top <= at.y && node.bottom >= at.y,
+      );
     return (
-      nodes.find((node) => node.text === label) ?? nodes.find((node) => named(node.text, label))
+      atKey &&
+      buttons
+        .filter((node) => Math.abs(node.x - atKey.x) < 30 && node.bottom <= atKey.top)
+        .toSorted((a, b) => b.y - a.y)[0]
     );
   };
   const keyboardUp = async (label) => {
@@ -305,6 +332,46 @@ export function createHarmonyHost(options) {
   };
 
   /**
+   * The dictionary page's add button: the unlabelled floating button at the bottom right, above
+   * the tab bar (the Android build labels it "添加到词典"; the header's right button is search).
+   */
+  const dictionaryAddButton = (nodes) => {
+    if (
+      !nodes.some((node) => node.text === '词典' && node.y < 330 && node.x > 300 && node.x < 780)
+    ) {
+      return undefined;
+    }
+    const bar = Math.min(
+      ...nodes.filter((node) => TABS.includes(node.text)).map((node) => node.top),
+    );
+    return nodes
+      .filter(
+        (node) =>
+          node.type === 'Button' &&
+          !node.text &&
+          // A round button: as tall as it is wide (the rows' delete buttons are wider).
+          Math.abs(node.right - node.left - (node.bottom - node.top)) < 20 &&
+          node.left > 700 &&
+          node.top > 1200 &&
+          node.bottom < bar,
+      )
+      .toSorted((a, b) => a.bottom - b.bottom)
+      .at(-1);
+  };
+
+  /** A bottom sheet's close button: unlabelled, at the right end of the sheet's title row. */
+  const sheetCloseButton = (nodes) => {
+    const title = nodes.find(
+      (node) => node.type === 'Text' && node.text && node.y > 600 && node.left < 200,
+    );
+    if (!title) return undefined;
+    return nodes.find(
+      (node) =>
+        node.type === 'Button' && !node.text && node.left > 780 && Math.abs(node.y - title.y) < 60,
+    );
+  };
+
+  /**
    * Leaves a detail page. The system Back key leaves Pressay altogether from a detail page on the
    * test phone (settings, translation targets) instead of returning to the previous page, so the
    * page's own back button is used when there is one: the unlabelled button in the top left
@@ -324,7 +391,10 @@ export function createHarmonyHost(options) {
     await host.app.open();
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const nodes = await appNodes();
-      const node = nodes.filter((item) => item.text === name).toSorted((a, b) => b.y - a.y)[0];
+      // The tab's own (clickable) cell, not its caption: a tap on the caption near the bottom
+      // edge of the cell is sometimes not delivered to the tab.
+      const matches = nodes.filter((item) => item.text === name).toSorted((a, b) => b.y - a.y);
+      const node = matches.find((item) => item.clickable) ?? matches[0];
       // L1 switches the interface to Traditional Chinese; its tab bar counts as well.
       const bar = new Set(
         nodes
@@ -349,8 +419,31 @@ export function createHarmonyHost(options) {
   const bringBrowser = async (restart) => {
     if (restart) await shell(`aa force-stop ${browser.bundle}`);
     await shell(`aa start -b ${browser.bundle} -a ${browser.ability}`);
-    await sleep(2500);
-    let input = browserInput(await dump());
+    let nodes = [];
+    let input;
+    // The start page may still be loading: wait for its field or its search placeholder.
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await sleep(1500);
+      nodes = await dump();
+      input = browserInput(nodes);
+      if (
+        input ||
+        nodes.some((node) => node.owner === browser.bundle && /搜索|输入网址/u.test(node.text))
+      )
+        break;
+    }
+    if (!input) {
+      // The start page shows its search box as a placeholder text that opens the search page.
+      const box = nodes.find(
+        (node) => node.owner === browser.bundle && /搜索|输入网址/u.test(node.text) && node.y < 600,
+      );
+      if (box) {
+        await tap(box);
+        await sleep(1500);
+        nodes = await dump();
+        input = browserInput(nodes);
+      }
+    }
     if (!input) throw new Error('Browser: no search field on its start page');
     await tap(input);
     await sleep(1500);
@@ -703,7 +796,9 @@ export function createHarmonyHost(options) {
         // The translation targets page's remove buttons carry no label here; name them the way
         // the Android build labels them ("移除<language>") so the cases can read the list.
         const removable = removeButtons(nodes).map(({ name }) => `${REMOVE_PREFIX}${name}`);
-        return [...names(nodes), ...removable];
+        const add = dictionaryAddButton(nodes) ? [DICTIONARY_ADD] : [];
+        const close = sheetCloseButton(nodes) ? [SHEET_CLOSE] : [];
+        return [...names(nodes), ...removable, ...add, ...close];
       },
       has: async (text) => (await host.app.labels()).some((item) => named(item, text)),
       async tap(text) {
@@ -718,6 +813,16 @@ export function createHarmonyHost(options) {
             return { ok: true };
           }
         }
+        const add =
+          (text === DICTIONARY_ADD && dictionaryAddButton(nodes)) ||
+          (text === SHEET_CLOSE &&
+            !nodes.some((node) => node.text === SHEET_CLOSE) &&
+            sheetCloseButton(nodes));
+        if (add) {
+          await tap(add);
+          await sleep(600);
+          return { ok: true };
+        }
         // A confirmation dialog repeats a name of the page under it, is listed after it and
         // carries a Cancel button: then its own (last) match is the one to tap.
         const exact = nodes.filter((item) => item.text === text);
@@ -728,7 +833,18 @@ export function createHarmonyHost(options) {
           (dialog ? exact.at(-1) : exact[0]) ??
           nodes.find((item) => named(item.text, text) || named(item.description, text));
         if (!node) return { ok: false, error: `not found: ${text}` };
-        await tap(node);
+        // A sheet that is still sliding in moves its rows between the dump and the tap: wait
+        // until the node stays put.
+        let settled = node;
+        for (let attempt = 0; settled.text && attempt < 4; attempt += 1) {
+          await sleep(400);
+          const again = (await appNodes()).find(
+            (item) => item.text === settled.text && item.type === settled.type,
+          );
+          if (!again || (again.x === settled.x && again.y === settled.y)) break;
+          settled = again;
+        }
+        await tap(settled);
         await sleep(600);
         return { ok: true };
       },
@@ -747,6 +863,22 @@ export function createHarmonyHost(options) {
             inputs
               .filter((node) => node.bottom >= caption.top)
               .toSorted((a, b) => Math.abs(a.y - caption.y) - Math.abs(b.y - caption.y))[0];
+        }
+        if (!input && name.includes('验证码')) {
+          // The one-time code is a row of six cells under one node that carries only the
+          // component's English description; typing starts in the first cell.
+          const code = nodes.find((node) => /verification code/iu.test(node.description));
+          input =
+            code &&
+            nodes
+              .filter(
+                (node) =>
+                  node !== code &&
+                  node.top === code.top &&
+                  node.bottom === code.bottom &&
+                  node.right - node.left < (code.right - code.left) / 3,
+              )
+              .toSorted((a, b) => a.left - b.left)[0];
         }
         if (!input) return { ok: false, error: `field not found: ${name}` };
         await tap(input);

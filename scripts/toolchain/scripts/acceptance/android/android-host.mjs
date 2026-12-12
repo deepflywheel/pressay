@@ -117,6 +117,27 @@ const names = (nodes) => [
 /** The node a person would call `name`: a label first (buttons), then a visible text. */
 const locate = (nodes, name) =>
   nodes.find((node) => named(node.label, name)) ?? nodes.find((node) => named(node.text, name));
+/**
+ * The keyboard's delete key, which carries no label on this build: on the pinyin surface the last
+ * key of the bottom letter row (right of "m"); on the voice surface the key right above "@".
+ */
+const deleteKey = (nodes) => {
+  const keys = nodes.filter((node) => node.clickable);
+  // The English surface may show capitals.
+  const m = nodes.find((node) => /^m$/iu.test(node.text) || /^m$/iu.test(node.label ?? ''));
+  if (m) {
+    return keys
+      .filter((node) => Math.abs(node.y - m.y) < 40 && node.left >= m.right - 5)
+      .toSorted((a, b) => b.x - a.x)[0];
+  }
+  const at = nodes.find((node) => node.text === '@' || node.label === '@');
+  return (
+    at &&
+    keys
+      .filter((node) => Math.abs(node.x - at.x) < 30 && node.bottom <= at.top + 5)
+      .toSorted((a, b) => b.y - a.y)[0]
+  );
+};
 const frame = (nodes) => ({
   left: Math.min(...nodes.map((node) => node.left)),
   top: Math.min(...nodes.map((node) => node.top)),
@@ -153,12 +174,16 @@ export function createAndroidHost(options) {
     // uiautomator leaves the previous file in place when it fails ("could not get idle state"
     // while a cursor blinks or an animation runs); remove it first so a failure is never read as
     // the current screen.
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const xml = shell(
+    const read = (attempt) =>
+      shell(
         `${attempt > 0 ? 'sleep 1; ' : ''}rm -f ${DEVICE_FILE}.xml; uiautomator dump ${windows ? '--windows ' : ''}${DEVICE_FILE}.xml >/dev/null 2>&1; cat ${DEVICE_FILE}.xml 2>/dev/null; true`,
       );
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const xml = read(attempt);
       if (xml.includes('<node')) return parseNodes(xml);
     }
+    // The sign-in code page never goes idle (its code cells keep animating, animations off or
+    // not), so it cannot be read here at all.
     return [];
   };
   const tap = (node) => shell(`input tap ${node.x} ${node.y}`);
@@ -357,7 +382,8 @@ export function createAndroidHost(options) {
       labels: async () => names(keyboardNodes()),
       has: async (label) => (await host.keyboard.labels()).some((item) => named(item, label)),
       async tap(label) {
-        const node = locate(keyboardNodes(), label);
+        const nodes = keyboardNodes();
+        const node = locate(nodes, label) ?? (label === '删除' ? deleteKey(nodes) : undefined);
         if (!node) return { ok: false, error: `not found: ${label}` };
         tap(node);
         return { ok: true };

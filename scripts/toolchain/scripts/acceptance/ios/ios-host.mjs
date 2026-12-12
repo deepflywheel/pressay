@@ -85,8 +85,15 @@ const LAYER_KEYS = new Set(['shift', 'numbers', 'symbols', 'letters']);
 /** Switcher tabs of the typing keyboards the test account uses (src/domain/keyboard-catalog.ts glyphs). */
 const TYPING_TABS = ['拼', 'EN'];
 const VOICE_TAB = '语音';
+/** The empty address field reports its placeholder as its value. */
+const SAFARI_ADDRESS_PLACEHOLDER = '搜索或输入网站';
+// The same keyboard labels under the Traditional Chinese interface (PressayKeyboard/zh-Hant.lproj,
+// ui/curated-localizations.json), so the voice surface is recognised while L1 runs in Traditional.
+const START_HANT = '點擊開始說話';
+const STOP_HANT = '再次點擊以完成';
+const VOICE_TAB_HANT = '語音';
 /** Labels that tell the voice surface's state: idle or recording. */
-const KEYBOARD_STATES = new Set([START, STOP, CANCEL]);
+const KEYBOARD_STATES = new Set([START, STOP, CANCEL, START_HANT, STOP_HANT]);
 
 /** Buttons of the dictionary screen that are not words. */
 const DICTIONARY_CHROME = new Set([
@@ -292,6 +299,9 @@ export function createIosHost(options) {
     if ((await buttons(app)).some((item) => item.includes(label))) return true;
     return (await host.op({ op: 'exists', app, label, timeout: 2 })).exists === true;
   };
+  /** True when the voice surface is up idle, in either interface script. */
+  const voiceIdle = async (app) =>
+    (await buttonHas(app, START)) || (await buttonHas(app, START_HANT));
   /** Labels of the Pressay keyboard read from the keyboard extension; empty when it is not up. */
   const keyboardLabels = async () => {
     // A snapshot of a keyboard extension that is not on screen blocks the driver for a minute.
@@ -356,6 +366,9 @@ export function createIosHost(options) {
   const actions = [];
   /** Set once the Pressay keyboard is missing from the system's keyboard list. */
   let keyboardGone = null;
+  // Set while a password or phone field page is focused: iOS gives those fields the system
+  // keyboard and lists no third-party keyboard, so the lack of Pressay there proves nothing.
+  let restrictedField = null;
   /**
    * Script action, not a tested behaviour: on an iPad, typing through the driver (hardware key
    * events) can leave the system keyboard in place of Pressay's. Long-pressing the system
@@ -368,6 +381,24 @@ export function createIosHost(options) {
     await host.op({ op: 'hold', app, x: at.x, y: at.y, seconds: 1.5, read: false });
     await sleep(500);
     const listed = (await find(app, `elementType == ${MENU_ITEM}`, 12)).map((item) => item.label);
+    // No menu at all: the list did not open (a secure field has no switcher), which says nothing
+    // about whether Pressay is still an enabled keyboard.
+    if (!listed.length) {
+      actions.push(
+        `${new Date().toISOString()} 脚本操作：屏上是系统键盘，长按地球键未打开键盘列表，未切换`,
+      );
+      return false;
+    }
+    if (
+      !listed.includes(PRESSAY_KEYBOARD) &&
+      (restrictedField || (await find(app, `elementType == ${SECURE_FIELD}`, 1)).length)
+    ) {
+      await host.op({ op: 'key', app, key: '\u{1b}' }).catch(() => {});
+      actions.push(
+        `${new Date().toISOString()} 脚本操作：受限输入框（${restrictedField ?? 'password'}），键盘列表不含第三方键盘（${listed.join('、')}），未切换`,
+      );
+      return false;
+    }
     if (!listed.includes(PRESSAY_KEYBOARD)) {
       keyboardGone = { at: new Date().toISOString(), listed, recent: recent.slice() };
       throw new Error(
@@ -385,6 +416,9 @@ export function createIosHost(options) {
   /** Before a keyboard step on an iPad: brings the Pressay keyboard back if the system's is up. */
   const ensureKeyboard = async () => {
     if (front === bundle || !(await onIpad(front)) || (await keyboardUp())) return;
+    // A secure field takes the system keyboard by design and lists no third-party keyboard.
+    const [focused] = await find(front, 'hasKeyboardFocus == 1', 1);
+    if (restrictedField || focused?.type === SECURE_FIELD) return;
     await restoreKeyboard(front);
   };
   let keyboardTop = null;
@@ -444,7 +478,7 @@ export function createIosHost(options) {
   /** Waits for the Pressay voice surface in `app`, cycling the system keyboard switcher when needed. */
   const voiceSurface = async (app, name) => {
     for (let attempt = 0; attempt < 6; attempt += 1) {
-      if (await buttonHas(app, START)) {
+      if (await voiceIdle(app)) {
         // A freshly mounted keyboard may drop a tap during its first seconds.
         await sleep(2000);
         return;
@@ -463,9 +497,10 @@ export function createIosHost(options) {
       const own = await host.op({ op: 'scan', app: keyboardBundle, max: 200 });
       const mine = own.ok ? (own.els ?? []).filter((item) => item.t !== APPLICATION) : [];
       // A recording that goes on from another application: the voice surface is up, mid-recording.
-      if (mine.some((item) => item.l === STOP || item.l === CANCEL)) return;
-      if (mine.some((item) => item.l === VOICE_TAB && !item.sel)) {
-        await host.op({ op: 'tap', app: keyboardBundle, label: VOICE_TAB, timeout: 3 });
+      if (mine.some((item) => [STOP, STOP_HANT, CANCEL].includes(item.l))) return;
+      const tab = mine.find((item) => [VOICE_TAB, VOICE_TAB_HANT].includes(item.l) && !item.sel);
+      if (tab) {
+        await host.op({ op: 'tap', app: keyboardBundle, label: tab.l, timeout: 3 });
         await sleep(1500);
         continue;
       }
@@ -477,6 +512,7 @@ export function createIosHost(options) {
 
   /** Brings an application to the front through the home screen, so the keyboard gets the host identity. */
   const activate = async (app) => {
+    restrictedField = null;
     await host.op({ op: 'home' });
     await sleep(1200);
     await host.op({ op: 'activate', app });
@@ -516,11 +552,34 @@ export function createIosHost(options) {
 
   /** Text of the first text field of Safari's own interface or of the page. */
   const safariFieldText = async (label) => {
+    if (!label) {
+      // Safari keeps one address field per tab (holding the page title) besides the one being
+      // edited, and on an iPad the snapshot's copy of the edited one lags behind the typing. The
+      // field that has the keyboard focus, read live, is the one the keyboard writes into.
+      const [focused] = await find(SAFARI, 'hasKeyboardFocus == 1', 1);
+      if (focused && [TEXT_FIELD, SEARCH_FIELD, SECURE_FIELD].includes(focused.type)) {
+        return focused.value === SAFARI_ADDRESS_PLACEHOLDER ? '' : focused.value;
+      }
+    }
     const fields = await scan(SAFARI, { types: [TEXT_FIELD, SECURE_FIELD, SEARCH_FIELD], max: 6 });
     if (!fields) return (await host.op({ op: 'text', app: SAFARI })).value ?? '';
     const field = label ? pick(fields, label) : fields[0];
     // An empty field reports its placeholder as the value.
     return !field || field.value === field.placeholder ? '' : field.value;
+  };
+
+  /** Focuses Safari's address field and empties it. */
+  const clearSafariAddress = async () => {
+    // Safari's alert for an address it cannot open stays over the page until dismissed.
+    await host.op({ op: 'tap', app: SAFARI, label: '好', timeout: 0.5 });
+    await safariAddress();
+    // Focusing the field selects the address it holds; one delete empties it.
+    const held = await safariFieldText();
+    if (held) await host.op({ op: 'type', app: SAFARI, value: '\b' });
+    const left = await safariFieldText();
+    if (left) {
+      await host.op({ op: 'type', app: SAFARI, value: '\b'.repeat(characters(left)) });
+    }
   };
 
   // --- Notes ---------------------------------------------------------------------------------
@@ -818,6 +877,8 @@ export function createIosHost(options) {
             'sliding to a block and then lifting outside it needs a three-point gesture';
           return { ok: false, error, during: [] };
         }
+        // Clearing a draft with hardware keys can leave the system keyboard up on an iPad.
+        await ensureKeyboard();
         const [key] = (
           await find(front, `elementType == ${BUTTON} AND label CONTAINS ${quoted(label)}`, 2)
         ).filter((item) => item.frame[2] > 0);
@@ -937,8 +998,8 @@ export function createIosHost(options) {
       },
       /** Switches the Pressay keyboard to its 'voice' or 'typing' surface through the switcher tabs. */
       async surface(name) {
-        if (name === 'voice' && (await buttonHas(front, START))) return { ok: true };
-        const tabs = name === 'voice' ? [VOICE_TAB] : TYPING_TABS;
+        if (name === 'voice' && (await voiceIdle(front))) return { ok: true };
+        const tabs = name === 'voice' ? [VOICE_TAB, VOICE_TAB_HANT] : TYPING_TABS;
         const seen = await keyboardElements();
         for (const tab of tabs) {
           const item = seen?.find((candidate) => candidate.label === tab);
@@ -1058,7 +1119,7 @@ export function createIosHost(options) {
       /** Brings the open draft back to the front with the Pressay voice surface up. */
       async focus() {
         await activate(NOTES);
-        if (!(await buttonHas(NOTES, START))) {
+        if (!(await voiceIdle(NOTES))) {
           // No keyboard, or another one: focus the body first, then cycle keyboards if needed.
           if ((await find(NOTES, `elementType == ${KEY}`, 1)).length === 0) {
             await tapAt(NOTES, NOTES_BLANK);
@@ -1077,19 +1138,12 @@ export function createIosHost(options) {
       /** Safari with its address field focused and empty, and the voice surface showing. */
       async open() {
         await activate(SAFARI);
-        await safariAddress();
-        // Focusing the field selects the address it holds; one delete empties it.
-        const held = await safariFieldText();
-        if (held) await host.op({ op: 'type', app: SAFARI, value: '\b' });
-        const left = await safariFieldText();
-        if (left) {
-          await host.op({ op: 'type', app: SAFARI, value: '\b'.repeat(characters(left)) });
-        }
+        await clearSafariAddress();
         await voiceSurface(SAFARI, 'Safari');
       },
       async focus() {
         await activate(SAFARI);
-        if (await buttonHas(SAFARI, START)) return;
+        if (await voiceIdle(SAFARI)) return;
         await safariAddress();
         await voiceSurface(SAFARI, 'Safari');
       },
@@ -1104,7 +1158,8 @@ export function createIosHost(options) {
         if (!fieldsOrigin) throw new Error(limits.fields);
         const origin = await fieldsOrigin();
         await activate(SAFARI);
-        await safariAddress();
+        // A leftover in the address field would be prefixed to the address and make it invalid.
+        await clearSafariAddress();
         await host.op({ op: 'type', app: SAFARI, value: `${origin}/${kind}\n` });
         await sleep(3000);
         // UNVERIFIED: that Safari exposes the input under its aria-label.
@@ -1113,6 +1168,7 @@ export function createIosHost(options) {
         await sleep(1500);
         // Password and phone fields get the system keyboard; only the plain one keeps Pressay's.
         if (kind === 'plain') await voiceSurface(SAFARI, 'Safari');
+        else restrictedField = kind;
       },
       /** The field's text (a password field reports bullets). */
       text: () => safariFieldText(FIELD_LABEL),
@@ -1234,10 +1290,22 @@ export function createIosHost(options) {
       async dictionary() {
         await host.app.open();
         await host.app.tab('词典');
-        const rows =
-          (await scan(bundle, { types: [BUTTON], max: 400 }))?.map((item) => item.label) ??
-          (await buttons(bundle, 300));
-        return [...new Set(rows.filter((label) => label && !DICTIONARY_CHROME.has(label)))];
+        const read = async () => {
+          const rows =
+            (await scan(bundle, { types: [BUTTON], max: 400 }))?.map((item) => item.label) ??
+            (await buttons(bundle, 300));
+          return [...new Set(rows.filter((label) => label && !DICTIONARY_CHROME.has(label)))];
+        };
+        // Right after the tab switch the scan can still hold the previous page's rows (history
+        // rows read as dictionary words), so read until two reads in a row agree.
+        let words = await read();
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          await sleep(1000);
+          const again = await read();
+          if (JSON.stringify(again) === JSON.stringify(words)) break;
+          words = again;
+        }
+        return words;
       },
       /**
        * Numbers of the home screen: `words` (累计字数), and `used` / `limit` of the period quota;

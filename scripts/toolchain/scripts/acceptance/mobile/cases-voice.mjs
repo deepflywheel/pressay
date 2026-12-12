@@ -2026,11 +2026,23 @@ export const CASES = [
         );
       } finally {
         if (traditional) {
-          await openLanguagePicker(TRADITIONAL);
-          must(
-            await host.app.tap(followed ? TRADITIONAL.FOLLOW_SYSTEM : TEXT.SIMPLIFIED),
-            'restore the interface language',
-          );
+          // The restore must happen even when the case failed midway: a second attempt starts
+          // from the app's tabs again, and the picker is also tried under Simplified labels in
+          // case the first attempt switched the language but failed afterwards.
+          let restored = false;
+          for (const words of [TRADITIONAL, TRADITIONAL, TEXT]) {
+            try {
+              await openLanguagePicker(words);
+              const option = followed ? words.FOLLOW_SYSTEM : TEXT.SIMPLIFIED;
+              if ((await host.app.tap(option))?.ok) {
+                restored = true;
+                break;
+              }
+            } catch {
+              await host.app.back?.().catch(() => {});
+            }
+          }
+          must({ ok: restored }, 'restore the interface language');
           await sleep(1500);
         }
       }

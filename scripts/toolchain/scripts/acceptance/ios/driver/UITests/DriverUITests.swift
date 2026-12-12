@@ -1,6 +1,7 @@
 import XCTest
 import Network
 import UIKit
+import ObjectiveC
 
 /// Long-running driver: listens on device port 8100, one JSON command per line, one JSON reply per
 /// line. The Mac reaches it through an iproxy forward. Coordinates are normalised (0–1) to the
@@ -76,11 +77,75 @@ final class DriverUITests: XCTestCase {
     return found
   }
 
+  /// One finger: down at `from`, held `press` seconds, moved to `to` over `slide` seconds, held
+  /// `holdEnd` more and lifted, through XCTest's event synthesiser, which returns at once. Returns a
+  /// function that tells whether the gesture has ended, or nil when the private classes are missing.
+  private func synthesizeTouch(_ target: XCUIApplication, from: CGPoint, to: CGPoint, press: Double, slide: Double, holdEnd: Double) -> (() -> Bool)? {
+    func method<T>(_ object: AnyObject, _ name: String, _ type: T.Type) -> T? {
+      guard let found = class_getInstanceMethod(object_getClass(object), NSSelectorFromString(name)) else { return nil }
+      return unsafeBitCast(method_getImplementation(found), to: type)
+    }
+    typealias InitPath = @convention(c) (AnyObject, Selector, CGPoint, Double) -> AnyObject
+    typealias Move = @convention(c) (AnyObject, Selector, CGPoint, Double) -> Void
+    typealias Lift = @convention(c) (AnyObject, Selector, Double) -> Void
+    typealias InitRecord = @convention(c) (AnyObject, Selector, NSString, Int) -> AnyObject
+    typealias Add = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+    typealias Completion = @convention(block) (Bool, NSError?) -> Void
+    typealias Synthesize = @convention(c) (AnyObject, Selector, AnyObject, Completion) -> Void
+    guard let pathClass = NSClassFromString("XCPointerEventPath") as? NSObject.Type,
+          let recordClass = NSClassFromString("XCSynthesizedEventRecord") as? NSObject.Type,
+          let synthesizer = eventSynthesizer() else { return nil }
+    let blankPath = pathClass.perform(NSSelectorFromString("alloc")).takeUnretainedValue()
+    guard let initPath = method(blankPath, "initForTouchAtPoint:offset:", InitPath.self) else { return nil }
+    let path = initPath(blankPath, NSSelectorFromString("initForTouchAtPoint:offset:"), from, 0)
+    guard let move = method(path, "moveToPoint:atOffset:", Move.self),
+          let lift = method(path, "liftUpAtOffset:", Lift.self) else { return nil }
+    move(path, NSSelectorFromString("moveToPoint:atOffset:"), from, press)
+    if slide > 0 { move(path, NSSelectorFromString("moveToPoint:atOffset:"), to, press + slide) }
+    lift(path, NSSelectorFromString("liftUpAtOffset:"), press + slide + holdEnd)
+    let orientation = interfaceOrientation(target)
+    let blankRecord = recordClass.perform(NSSelectorFromString("alloc")).takeUnretainedValue()
+    guard let initRecord = method(blankRecord, "initWithName:interfaceOrientation:", InitRecord.self) else { return nil }
+    let record = initRecord(blankRecord, NSSelectorFromString("initWithName:interfaceOrientation:"), "hold" as NSString, orientation)
+    guard let add = method(record, "addPointerEventPath:", Add.self),
+          let synthesize = method(synthesizer, "synthesizeEvent:completion:", Synthesize.self) else { return nil }
+    add(record, NSSelectorFromString("addPointerEventPath:"), path)
+    let state = NSLock(); var done = false
+    // A stored block: the synthesiser keeps it past the call, which a closure literal must not do.
+    let completion: Completion = { _, _ in state.lock(); done = true; state.unlock() }
+    synthesize(synthesizer, NSSelectorFromString("synthesizeEvent:completion:"), record, completion)
+    return { state.lock(); defer { state.unlock() }; return done }
+  }
+
+  private func eventSynthesizer() -> AnyObject? {
+    let device = XCUIDevice.shared
+    let selector = NSSelectorFromString("eventSynthesizer")
+    guard device.responds(to: selector) else { return nil }
+    return device.perform(selector)?.takeUnretainedValue()
+  }
+
+  /// UIInterfaceOrientation of the application, which the synthesiser needs to place the points.
+  private func interfaceOrientation(_ target: XCUIApplication) -> Int {
+    typealias Getter = @convention(c) (AnyObject, Selector) -> Int
+    let selector = NSSelectorFromString("interfaceOrientation")
+    if let found = class_getInstanceMethod(object_getClass(target), selector) {
+      let value = unsafeBitCast(method_getImplementation(found), to: Getter.self)(target, selector)
+      if (1...4).contains(value) { return value }
+    }
+    return 1
+  }
+
   private func handle(_ command: [String: Any]) -> [String: Any] {
     let op = command["op"] as? String ?? ""
     let target = app(command)
     switch op {
     case "ping": return ["ok": true]
+    case "synthinfo":
+      let synthesizer = eventSynthesizer()
+      return ["ok": true, "synthesizer": synthesizer.map { String(describing: type(of: $0)) } ?? "",
+              "synthesize": synthesizer.map { class_getInstanceMethod(object_getClass($0), NSSelectorFromString("synthesizeEvent:completion:")) != nil } ?? false,
+              "path": NSClassFromString("XCPointerEventPath") != nil, "record": NSClassFromString("XCSynthesizedEventRecord") != nil,
+              "orientation": interfaceOrientation(target)]
     case "activate": target.activate(); return ["ok": true, "state": target.state.rawValue]
     case "terminate": target.terminate(); return ["ok": true, "state": target.state.rawValue]
     case "state": return ["ok": true, "state": target.state.rawValue]
@@ -172,28 +237,33 @@ final class DriverUITests: XCTestCase {
       return ["ok": true, "window": [root.frame.width, root.frame.height], "els": collect(root, command)]
     case "hold":
       // Press at a point and keep the finger down for `seconds`; with x2/y2, then drag there and keep
-      // it down `holdEnd` more seconds before lifting. The gesture call blocks the test thread, so
-      // `after` seconds into it a background thread reads what is on screen (the same list as scan,
-      // and a screenshot with `shot`): panels that exist only while a finger is down.
-      let from = point(target, command, "x", "y")
+      // it down `holdEnd` more seconds before lifting. `after` seconds into the gesture the driver
+      // reads what is on screen (the same list as scan, and a screenshot with `shot`): panels that
+      // exist only while a finger is down. The touch is synthesised asynchronously so that the read
+      // runs on this thread: XCUITest snapshots and screenshots from another thread raise
+      // "Current context must not be nil" and end the runner.
       let seconds = command["seconds"] as? Double ?? 1
+      let after = command["after"] as? Double ?? seconds * 0.8
+      let from = point(target, command, "x", "y").screenPoint
+      let sliding = command["x2"] != nil || command["y2"] != nil
+      let to = sliding ? point(target, command, "x2", "y2").screenPoint : from
+      let velocity = max(command["velocity"] as? Double ?? 500, 1)
+      let holdEnd = sliding ? command["holdEnd"] as? Double ?? 1 : 0
+      let slide = sliding ? Double(hypot(to.x - from.x, to.y - from.y)) / velocity : 0
+      guard let finished = synthesizeTouch(target, from: from, to: to, press: seconds, slide: slide, holdEnd: holdEnd) else {
+        return ["ok": false, "error": "event synthesis is unavailable in this XCTest"]
+      }
+      let readAt = Date().addingTimeInterval(after)
+      while Date() < readAt { RunLoop.current.run(until: min(readAt, Date().addingTimeInterval(0.02))) }
       var seen: [[String: Any]] = []; var window: [CGFloat] = []; var png = Data()
-      let sem = DispatchSemaphore(value: 0)
-      DispatchQueue.global().asyncAfter(deadline: .now() + (command["after"] as? Double ?? seconds * 0.8)) {
-        if command["shot"] as? Bool ?? false { png = XCUIScreen.main.screenshot().pngRepresentation }
-        if command["read"] as? Bool ?? true, let root = try? target.snapshot() {
-          window = [root.frame.width, root.frame.height]
-          seen = self.collect(root, command)
-        }
-        sem.signal()
+      if command["shot"] as? Bool ?? false { png = XCUIScreen.main.screenshot().pngRepresentation }
+      if command["read"] as? Bool ?? true, let root = try? target.snapshot() {
+        window = [root.frame.width, root.frame.height]
+        seen = collect(root, command)
       }
-      if command["x2"] != nil || command["y2"] != nil {
-        from.press(forDuration: seconds, thenDragTo: point(target, command, "x2", "y2"), withVelocity: .init(command["velocity"] as? Double ?? 500), thenHoldForDuration: command["holdEnd"] as? Double ?? 1)
-      } else {
-        from.press(forDuration: seconds)
-      }
-      _ = sem.wait(timeout: .now() + 10)
-      return ["ok": true, "window": window, "els": seen, "png": png.base64EncodedString()]
+      let deadline = Date().addingTimeInterval(seconds + slide + holdEnd + 10)
+      while !finished(), Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+      return ["ok": finished(), "window": window, "els": seen, "png": png.base64EncodedString()]
     case "key":
       // A hardware-keyboard key with modifiers, sent `count` times: arrow keys and shortcuts such as
       // select all and paste. `key` is a name from the table or the character itself.
