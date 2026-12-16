@@ -688,7 +688,10 @@ export async function probeGuest(
     try {
       return await probe();
     } catch (error) {
-      if (attempt >= 3 || !/exit=255\s+PrlJob_GetRetCode: Invalid argument/u.test(error.message))
+      if (
+        attempt >= 3 ||
+        !/exit=255\s+PrlJob_Get(?:RetCode|Result): Invalid argument/u.test(error.message)
+      )
         throw error;
       console.warn('[preflight] Guest transport unavailable, retrying', attempt);
       await wait();

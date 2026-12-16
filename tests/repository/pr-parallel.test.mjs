@@ -117,7 +117,11 @@ test('客机探针仅重试明确的通信错误，重复失败三次或校验�
   let calls = 0;
   const unavailable = () => {
     calls++;
-    throw new Error('exit=255\nPrlJob_GetRetCode: Invalid argument');
+    throw new Error(
+      calls === 2
+        ? 'exit=255\nPrlJob_GetResult: Invalid argument'
+        : 'exit=255\nPrlJob_GetRetCode: Invalid argument',
+    );
   };
   const wait = () => {};
   assert.equal(await probeGuest(() => (calls === 0 ? unavailable() : 'ok'), wait), 'ok');
