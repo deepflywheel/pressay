@@ -65,6 +65,20 @@ export const oauthFlowStore: OAuthFlowStore<FlowMetadata> = {
 };
 
 export const oauthRepository = {
+  async consumeDeletionTicket(
+    client: PoolClient,
+    ticket: string,
+    verifier: string,
+    session: string,
+    userId: string,
+  ): Promise<boolean | undefined> {
+    const { rows } = await client.query<{ matches: boolean }>(
+      `DELETE FROM oauth_flows f WHERE ticket_hash=$1 AND payload->'metadata'->>'deletionSession'=$2 AND payload->>'clientChallenge'=$3 AND expires_at>clock_timestamp()
+RETURNING EXISTS(SELECT 1 FROM auth_identities i WHERE i.user_id=$4 AND i.provider=f.payload->>'provider' AND i.subject=f.subject) AS matches`,
+      [secretHash(ticket), session, await pkceChallenge(verifier), userId],
+    );
+    return rows[0]?.matches;
+  },
   async deleteExpired(): Promise<void> {
     await getPool().query('DELETE FROM oauth_flows WHERE expires_at <= $1', [new Date()]);
   },

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { pkceChallenge } from '@deepflywheel/oauth';
+import { oauthRepository } from '../../data-access/oauth.repository.js';
 import type { DeletionAuthBody, DeletionAuthResponse, DeletionMethod } from '@pressay/contracts';
 import type { createGoogleLogin } from './google.js';
 import type { createAppleLogin } from './apple.js';
@@ -58,13 +58,15 @@ export async function deletionAuth(
         return result.reason === 'expired' ? expired() : failure('otp_invalid', '验证码不正确');
     } else {
       // Never fall back to email matching or create an identity on this path.
-      const { rows } = await client.query<{ matches: boolean }>(
-        `DELETE FROM oauth_flows f WHERE ticket_hash=$1 AND payload->'metadata'->>'deletionSession'=$2 AND payload->>'clientChallenge'=$3 AND expires_at>clock_timestamp()
-RETURNING EXISTS(SELECT 1 FROM auth_identities i WHERE i.user_id=$4 AND i.provider=f.payload->>'provider' AND i.subject=f.subject) AS matches`,
-        [hashToken(body.ticket), session, await pkceChallenge(body.verifier), account.id],
+      const matches = await oauthRepository.consumeDeletionTicket(
+        client,
+        body.ticket,
+        body.verifier,
+        session,
+        account.id,
       );
-      if (!rows[0]) return expired();
-      if (!rows[0].matches) return { ok: true as const, body: { kind: 'mismatch' as const } };
+      if (matches === undefined) return expired();
+      if (!matches) return { ok: true as const, body: { kind: 'mismatch' as const } };
     }
     const proof = randomBytes(32).toString('base64url');
     const saved = await client.query(
