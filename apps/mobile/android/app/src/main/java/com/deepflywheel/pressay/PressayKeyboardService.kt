@@ -394,6 +394,8 @@ class PressayKeyboardService :
     voiceTargetPackage = null
     voiceDetachedFromUi = false
     voiceRunMode = PressayRunMode.DICTATION
+    commandHost = -1L
+    commandCursor = -1
     writingContext = emptyMap()
     frozenSelection = null
     frozenScope = null
