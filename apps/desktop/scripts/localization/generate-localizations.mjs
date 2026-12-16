@@ -121,22 +121,13 @@ Object.assign(curation, {});
 // Reorganize into four sections: Account, Settings, About, and Help. Privacy is placed at the end of Settings.
 Object.assign(curation, {
   隐私: { en: 'Privacy', zhTW: '隱私' },
-  语音识别服务: { en: 'Speech recognition service', zhTW: '語音辨識服務' },
-  '第三方服务的隐私政策：': {
-    en: 'Third-party privacy policies: ',
-    zhTW: '第三方服務的隱私權政策：',
-  },
   使用引导: { en: 'Setup guide', zhTW: '使用引導' },
   电子邮件: { en: 'Email', zhTW: '電子郵件' },
   危险区域: { en: 'Danger zone', zhTW: '危險區域' },
 });
 
 // Remove account double confirmation.
-Object.assign(curation, {
-  输入验证码: { en: 'Enter the verification code', zhTW: '輸入驗證碼' },
-  账户邮箱: { en: 'Account email', zhTW: '帳戶電子郵件' },
-  发送验证码: { en: 'Send code', zhTW: '傳送驗證碼' },
-});
+Object.assign(curation, {});
 
 /*
  * The collection scope and verifier share the same criterion (./localization/ui-strings.mjs).

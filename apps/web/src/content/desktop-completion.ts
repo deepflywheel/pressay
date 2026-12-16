@@ -10,6 +10,16 @@ export const DESKTOP_COMPLETION = {
     'zh-CN': '正在确认登录…',
     'zh-TW': '正在確認登入…',
   },
+  deletionHint: {
+    'en-US': 'Return to Pressay to continue. Your account has not been deleted.',
+    'zh-CN': '请返回 Pressay 继续操作。账户尚未删除。',
+    'zh-TW': '請返回 Pressay 繼續操作。帳戶尚未刪除。',
+  },
+  deletionError: {
+    'en-US': 'Verification was not completed. Return to Pressay to try again.',
+    'zh-CN': '验证未完成，请返回 Pressay 重试。',
+    'zh-TW': '驗證未完成，請返回 Pressay 重試。',
+  },
   ready: {
     'en-US': 'Google verification complete',
     'zh-CN': 'Google 验证完成',

@@ -175,27 +175,26 @@ export function HistoryScreen(): React.JSX.Element {
   /** Feedback generated when the form is opened: id: retry and reuse; discard when closed. */
   const openFeedback = (entry: RecordingHistoryEntry) => {
     const feedbackId = makeUuid();
+    const recordingId = entry.recording?.id;
+    const refreshed = recordingId
+      ? mobileRecordings
+          .list()
+          .then((rows) => {
+            const fresh = rows.find((row) => row.id === recordingId);
+            if (fresh) return { ...entry, recording: fresh };
+            const row = { ...entry };
+            delete row.recording;
+            return row;
+          })
+          .catch(() => entry)
+      : Promise.resolve(entry);
     setFeedbackFor({
       feedbackId,
       row: entry,
+      refreshed,
       stored: state.history.find((item) => item.id === entry.id) ?? null,
       preview: displayText(entry),
     });
-    // The attached audio status takes the fact at the moment of opening, not the snapshot from the last polling: reread the list and update the manifest in this line to the latest version.
-    const recordingId = entry.recording?.id;
-    if (!recordingId) return;
-    void mobileRecordings
-      .list()
-      .then((rows) => {
-        const fresh = rows.find((row) => row.id === recordingId);
-        if (fresh)
-          setFeedbackFor((current) =>
-            current?.feedbackId === feedbackId
-              ? { ...current, row: { ...current.row, recording: fresh } }
-              : current,
-          );
-      })
-      .catch(() => undefined);
   };
   const closeFeedback = () => setFeedbackFor(null);
   /**

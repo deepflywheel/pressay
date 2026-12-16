@@ -170,10 +170,10 @@ it('弹出选择器、录制框与相邻下拉同一个 HeroUI Select 触发框�
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-  // Three mode shortcuts, interface languages, common spoken languages, translation targets, microphones, a total of seven entries with the same format and width.
+  // Three mode shortcuts, interface languages, common spoken languages, punctuation, translation targets, microphones, a total of eight entries with the same format and width.
   const selects = [...host.querySelectorAll<HTMLElement>('.select')];
 
-  expect(selects).toHaveLength(7);
+  expect(selects).toHaveLength(8);
   for (const select of selects) {
     expect(select.classList.contains('select--secondary')).toBe(true);
     expect(select.style.width).toBe('228px');
@@ -268,3 +268,29 @@ for (const [locale, summary, defaultSummary] of [
     });
   }
 }
+
+it('shows all punctuation styles and saves only the chosen account preference', async () => {
+  settings = defaultSettingsView('darwin', 'zh-CN');
+  const updates: unknown[] = [];
+  (window as unknown as { pressay: DesktopBridge }).pressay.settings.update = async (patch) => {
+    updates.push(patch);
+    return settings;
+  };
+  await act(async () => {
+    root.render(createElement(GeneralPane, { onOpenHistory: () => undefined }));
+  });
+  const trigger = [
+    ...host.querySelectorAll<HTMLButtonElement>('[data-slot="select-trigger"]'),
+  ].find((item) => item.textContent === '智能')!;
+  await act(async () => {
+    await userEvent.click(trigger);
+  });
+  const options = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')];
+  expect(options.map((item) => item.dataset['key'])).toEqual(['smart', 'omitFinalPeriod', 'full']);
+  expect(options[0]!.getAttribute('aria-selected')).toBe('true');
+  expect(options[1]!.textContent).toContain('保留问号和感叹号');
+  await act(async () => {
+    await userEvent.click(options[1]!);
+  });
+  expect(updates).toEqual([{ preferences: { punctuationStyle: 'omitFinalPeriod' } }]);
+});

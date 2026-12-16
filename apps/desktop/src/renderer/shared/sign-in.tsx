@@ -330,7 +330,7 @@ export function SignInForm({
  * Four-color G for Google login entrance: Gravity UI is not included. The official geometry and color scheme are adopted according to the brand specifications of the Google login button.
  * Same as the website login page and the mobile login first screen. Used only for the login card.
  */
-function GoogleMark({ size = 20 }: { size?: number }): ReactNode {
+export function GoogleMark({ size = 20 }: { size?: number }): ReactNode {
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden>
       <path

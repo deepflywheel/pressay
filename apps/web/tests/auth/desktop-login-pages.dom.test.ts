@@ -41,6 +41,18 @@ describe('桌面登录完成页', () => {
     cancelled: 'Cancelled',
   };
 
+  it('注销取消仅把错误交回应用，不触发登录', async () => {
+    const flow = 'f'.repeat(43);
+    at('/en/login-complete/', {
+      hash: '#oauth_flow=' + flow + '&oauth_error=cancelled',
+      search: '?app=production&deletion=1',
+    });
+    vi.spyOn(history, 'replaceState').mockImplementation(() => {});
+    mounted = await mount(DesktopCompletion, { copy });
+    await wait(300);
+    expect(assign).toHaveBeenCalledWith('pressay://auth/browser#flow=' + flow + '&error=cancelled');
+  });
+
   it('读到回跳票据之前是页面级等待：Spinner 配一句短状态，不先说已失效', async () => {
     const before = prerender(DesktopCompletion, { copy });
 

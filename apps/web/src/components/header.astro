@@ -1,6 +1,10 @@
 ---
 import { Link } from '@heroui/react';
-import { DELETE_WEBSITE_SESSION_ENDPOINT, GET_WEBSITE_SESSION_ENDPOINT } from '@pressay/contracts';
+import {
+  DELETE_WEBSITE_SESSION_ENDPOINT,
+  GET_WEBSITE_AVATAR_ENDPOINT,
+  GET_WEBSITE_SESSION_ENDPOINT,
+} from '@pressay/contracts';
 
 import Brand from './brand.astro';
 import DownloadLabel from './download-label.astro';
@@ -55,6 +59,7 @@ const account = {
   signOutBody: pick(locale, HEADER.signOutBody),
   signOutConfirm: pick(locale, HEADER.signOutConfirm),
   cancelLabel: pick(locale, HEADER.cancel),
+  avatarEndpoint: `/api${GET_WEBSITE_AVATAR_ENDPOINT.path}`,
   sessionEndpoint: `/api${GET_WEBSITE_SESSION_ENDPOINT.path}`,
   deleteEndpoint: `/api${DELETE_WEBSITE_SESSION_ENDPOINT.path}`,
   deleteMethod: DELETE_WEBSITE_SESSION_ENDPOINT.method,

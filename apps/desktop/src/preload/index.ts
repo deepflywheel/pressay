@@ -70,6 +70,7 @@ const bridge: DesktopBridge = {
     verifyLoginCode: (code) => ipcRenderer.invoke('auth:verify-login-code', code),
     cancelLogin: () => ipcRenderer.invoke('auth:cancel-login'),
     signOut: () => ipcRenderer.invoke('auth:sign-out'),
+    deletionAuth: (method, code) => ipcRenderer.invoke('auth:deletion-auth', method, code),
     requestDeletionCode: () => ipcRenderer.invoke('auth:request-deletion-code'),
     deleteAccount: (code) => ipcRenderer.invoke('auth:delete-account', code),
     getLocalCleanup: () => ipcRenderer.invoke('auth:get-local-cleanup'),

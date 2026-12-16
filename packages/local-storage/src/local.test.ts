@@ -180,3 +180,25 @@ it('[pressay-rf-2026-11-03-3] 旧账户缓存、待同步补丁和桌面目标�
     expect(translated.preferences).not.toHaveProperty('translationLanguage');
   }
 });
+
+it('restores punctuation from account cache and defaults older or invalid entries independently', () => {
+  const user = {
+    id: '12345678-1234-4234-8234-123456789abc',
+    email: 'dev@example.test',
+    createdAt: '2026-11-03T00:00:00Z',
+  };
+  for (const punctuationStyle of [undefined, 'unknown', 'full', 'omitFinalPeriod'] as const) {
+    const cached = JSON.stringify({
+      user,
+      preferences: { ...DEFAULT_MY_PREFERENCES, spokenLanguages: ['en'], punctuationStyle },
+      pendingPatch: { punctuationStyle: 'full' },
+    });
+    const account = ACCOUNT_FILE_SCHEMA.parse(JSON.parse(cached));
+    expect(account.preferences).toMatchObject({
+      spokenLanguages: ['en'],
+      punctuationStyle:
+        punctuationStyle === 'unknown' || !punctuationStyle ? 'smart' : punctuationStyle,
+    });
+    expect(account.pendingPatch).toEqual({ punctuationStyle: 'full' });
+  }
+});

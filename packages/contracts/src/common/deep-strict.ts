@@ -52,6 +52,7 @@ function mapSchema(
     case 'undefined':
     case 'unknown':
     case 'any':
+    case 'custom':
     case 'date':
     case 'transform':
       return schema;

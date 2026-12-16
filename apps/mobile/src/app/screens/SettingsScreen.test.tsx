@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MY_PREFERENCES, type GetSpeechProvidersResponse } from '@pressay/contracts';
 
 const probes = vi.hoisted(() => ({
+  updatePreferences: vi.fn(async () => undefined),
   getSpeechProviders: vi.fn(),
   adjudicateSessionError: vi.fn((_error: unknown, _accessToken?: string) => false),
   openUrl: vi.fn(),
@@ -69,14 +70,14 @@ vi.mock('../AppProvider', () => ({
         localeOverride: probes.localeOverride,
       },
     },
-    updatePreferences: vi.fn(async () => undefined),
+    updatePreferences: probes.updatePreferences,
     setDisplayLocale: vi.fn(async () => undefined),
     adjudicateSessionError: probes.adjudicateSessionError,
   }),
 }));
 
 import { LocaleProvider } from '../../ui/i18n';
-import { PageHeader } from '../../ui/primitives';
+import { PageHeader, Row, Sheet, RadioList } from '../../ui/primitives';
 import { SettingsScreen } from './SettingsScreen';
 
 function render(): ReactTestRenderer {
@@ -133,6 +134,27 @@ describe('设置页', () => {
     for (const heading of headings) {
       expect(heading.parent!.findAll((node) => String(node.type) === 'Icon')).toHaveLength(0);
     }
+  });
+
+  it('selects punctuation in the sheet and saves only this preference', () => {
+    const root = render().root;
+    const row = root
+      .findAllByType(Row)
+      .find((item) => item.props.title === 'mobile.punctuation.title')!;
+    expect(row.props.value).toBe('Smart');
+    act(() => row.props.onPress());
+    const sheet = () =>
+      root.findAllByType(Sheet).find((item) => item.props.title === 'mobile.punctuation.title')!;
+    expect(sheet().props.visible).toBe(true);
+    const list = sheet().findByType(RadioList);
+    expect(list.props.options.map((option: { value: string }) => option.value)).toEqual([
+      'smart',
+      'omitFinalPeriod',
+      'full',
+    ]);
+    act(() => list.props.onChange('omitFinalPeriod'));
+    expect(probes.updatePreferences).toHaveBeenCalledWith({ punctuationStyle: 'omitFinalPeriod' });
+    expect(sheet().props.visible).toBe(false);
   });
 
   it('界面语言行写此刻生效的显式选择：本机选择优先，其次账户语言，都没有才是「跟随系统」（DF-334）', () => {

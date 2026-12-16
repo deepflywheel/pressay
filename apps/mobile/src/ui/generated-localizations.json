@@ -723,11 +723,6 @@
     "zhHant": "永久",
     "reviewed": true
   },
-  "永久删除账户？": {
-    "en": "Permanently delete account?",
-    "zhHant": "永久刪除帳戶？",
-    "reviewed": true
-  },
   "语音服务暂时不可用，请重试": {
     "en": "Speech service is temporarily unavailable. Please try again.",
     "zhHant": "語音服務暫時無法使用，請重試",
@@ -803,11 +798,6 @@
   "正在连接麦克风": {
     "en": "Connecting to microphone...",
     "zhHant": "正在連接麥克風",
-    "reviewed": true
-  },
-  "正在删除…": {
-    "en": "Deleting…",
-    "zhHant": "正在刪除…",
     "reviewed": true
   },
   "正在退出…": {

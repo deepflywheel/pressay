@@ -1923,6 +1923,28 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
        'https://soniox.com/pricing', '2026-11-03T00:00:00Z', now())`,
     ],
   },
+  {
+    id: '0109_account_avatar',
+    statements: [
+      'ALTER TABLE oauth_flows ADD COLUMN picture_url text',
+      `ALTER TABLE users ADD COLUMN avatar_url text, ADD COLUMN avatar_version text,
+ ADD COLUMN avatar_bytes bytea, ADD COLUMN avatar_checked_at timestamptz`,
+    ],
+  },
+  {
+    id: '0110_punctuation_style',
+    statements: [
+      `ALTER TABLE user_preferences ADD COLUMN punctuation_style text NOT NULL DEFAULT 'smart'
+         CHECK (punctuation_style IN ('smart', 'omitFinalPeriod', 'full'))`,
+    ],
+  },
+  {
+    id: '0111_deletion_auth',
+    statements: [
+      `ALTER TABLE sessions ADD COLUMN auth_method text CHECK(auth_method IN ('email_otp','google','apple')), ADD COLUMN deletion_hash text, ADD COLUMN deletion_expires_at timestamptz`,
+      `ALTER TABLE handoff_tickets ADD COLUMN auth_method text CHECK(auth_method IN ('email_otp','google','apple'))`,
+    ],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.

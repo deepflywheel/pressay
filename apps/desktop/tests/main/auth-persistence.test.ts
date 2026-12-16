@@ -45,6 +45,7 @@ vi.mock('../../src/main/api/api-client.js', () => ({
   apiClient: {
     signOut: vi.fn(),
     redeemHandoffTicket: vi.fn(),
+    deletionAuth: vi.fn(),
     deleteAccount: vi.fn(),
     requestEmailCode: vi.fn(),
     signInWithEmail: vi.fn(),
@@ -387,6 +388,40 @@ describe('凭据落盘', () => {
 const DELETION_CHALLENGE = { challengeToken: 'deletion-challenge-token', resendAfterSeconds: 60 };
 
 describe('账户删除', () => {
+  it('桌面浏览器复验拒绝旧回跳，不换号，主进程仅在收到对应确认句柄后提交删除凭证', async () => {
+    writeCredentials();
+    const { authStore, apiClient } = await loadStores();
+    authStore.restore();
+    const proof = 'p'.repeat(43);
+    apiClient.deletionAuth
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          kind: 'start',
+          authorizationUrl: 'https://appleid.apple.com/auth/authorize?state=test',
+        },
+      } as never)
+      .mockResolvedValueOnce({ ok: true, data: { kind: 'verified', proof } } as never);
+    apiClient.deleteAccount.mockResolvedValue({ ok: true, data: null } as never);
+    const open = vi.fn(async () => {});
+    const result = authStore.deletionAuth('apple', '', 'zh-CN', 'pressay', open);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    const request = apiClient.deletionAuth.mock.calls[0]![1];
+    if (request.action !== 'start') throw new Error('Expected start');
+    const callback = (flow: string) =>
+      'pressay://auth/browser#flow=' + flow + '&ticket=' + 't'.repeat(43);
+    expect(await authStore.receiveBrowserLogin(callback('f'.repeat(43)))).toBe('ignored');
+    expect(apiClient.deletionAuth).toHaveBeenCalledTimes(1);
+    await authStore.receiveBrowserLogin(callback(request.flowId));
+    const verified = await result;
+    if (verified?.kind !== 'verified') throw new Error('Expected proof handle');
+    expect(verified.proof).not.toBe(proof);
+    expect(apiClient.deleteAccount).not.toHaveBeenCalled();
+    expect((await authStore.deleteAccount(proof)).ok).toBe(false);
+    expect((await authStore.deleteAccount(verified.proof)).ok).toBe(true);
+    expect(apiClient.deleteAccount).toHaveBeenCalledWith(SESSION.accessToken, proof, undefined);
+  });
+
   it('只有服务端确认删除后才清掉本地会话，并整目录删除该账户的数据', async () => {
     writeCredentials();
     const { authStore, localData, apiClient } = await loadStores();

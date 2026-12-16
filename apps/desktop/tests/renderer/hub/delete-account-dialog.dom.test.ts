@@ -11,11 +11,6 @@ import { __resetDocumentLocalizationForTests } from '../../../src/renderer/share
 import type { DesktopBridge } from '../../../src/shared/ipc-contract.js';
 import { defaultSettingsView } from '../../../src/renderer/shared/settings-view.js';
 
-/**
- * Double confirmation for account deletion: First, manually enter the account email, then enter the verification code sent to the account email (reusable login verification code).
- * The server-side mandatory verification is proven by the `me.delete-*` test cases of the server; it is proven that the interface does not skip steps or access unauthorized resources.
- */
-
 const ACCOUNT_EMAIL = 'Someone@Pressay.ai';
 const requestDeletionCode = vi.fn();
 const deleteAccount = vi.fn();
@@ -44,6 +39,12 @@ beforeEach(async () => {
     app: { getPlatform: () => 'darwin', openExternal },
     settings: { get: async () => settings, onChanged: () => () => undefined },
     auth: {
+      deletionAuth: async (method: string, code: string) =>
+        method === 'options'
+          ? { kind: 'options', methods: ['apple', 'email_otp'], current: 'apple' }
+          : code === '000000'
+            ? null
+            : { kind: 'verified', proof: 'handle' },
       requestDeletionCode,
       deleteAccount,
       getLocalCleanup,
@@ -69,94 +70,42 @@ afterEach(() => {
   ).IS_REACT_ACT_ENVIRONMENT = false;
 });
 
-it('是 md 尺寸的 HeroUI Modal 而不是整窗：页脚右对齐取消与 danger 主动作', () => {
+async function press(label: string) {
+  await act(async () => {
+    await userEvent.click(button(label));
+  });
+}
+it('桌面弹窗默认仅展示本次 Apple 登录，复验后必须明确确认才删除', async () => {
   expect(dialog().className).toContain('modal__dialog--md');
-  expect(dialog().closest('.modal__container')?.className).not.toContain('modal__container--full');
-  const footer = dialog().querySelector('.modal__footer')!;
-  const actions = [...footer.querySelectorAll('button')];
-
-  expect(actions.map((item) => item.textContent)).toEqual(['取消', '发送验证码']);
-  expect(actions[0]!.classList.contains('button--tertiary')).toBe(true);
-  expect(actions[1]!.classList.contains('button--danger')).toBe(true);
-  // The fields are placed on the surface of the pop-up window with a secondary gray background.
-  expect(input().classList.contains('input--secondary')).toBe(true);
-});
-
-it('邮箱与账户邮箱一致前不能发码；比对忽略大小写与首尾空白', async () => {
-  expect(dialog().querySelector('h2')?.textContent).toBe('永久删除账户？');
   expect(dialog().textContent).toContain(ACCOUNT_EMAIL);
-  expect(document.activeElement).toBe(input());
-  expect(button('发送验证码').disabled).toBe(true);
-
-  await act(async () => {
-    await userEvent.type(input(), 'someone@pressay.a{Enter}');
-  });
-
-  expect(button('发送验证码').disabled).toBe(true);
-  expect(requestDeletionCode).not.toHaveBeenCalled();
-
-  await act(async () => {
-    await userEvent.type(input(), 'i  ');
-  });
-
-  expect(button('发送验证码').disabled).toBe(false);
-
-  await act(async () => {
-    await userEvent.click(button('发送验证码'));
-  });
-
-  expect(requestDeletionCode).toHaveBeenCalledTimes(1);
-  expect(dialog().querySelector('h2')?.textContent).toBe('输入验证码');
+  expect(button('发送验证码')).toBeUndefined();
+  await press('使用 Apple 验证');
+  expect(deleteAccount).not.toHaveBeenCalled();
+  expect(button('永久删除账户').classList.contains('button--danger')).toBe(true);
+  deleteAccount.mockReturnValueOnce(new Promise(() => undefined));
+  await press('永久删除账户');
+  expect(deleteAccount).toHaveBeenCalledWith('handle');
+  expect(button('取消').disabled).toBe(true);
+  expect(button('永久删除账户').getAttribute('data-pending')).toBe('true');
 });
-
-it('输码确认：错码清空重输，正确码才调用删除；重发受冷却约束', async () => {
-  await act(async () => {
-    await userEvent.type(input(), `${ACCOUNT_EMAIL}{Enter}`);
-  });
-
-  expect(dialog().querySelector('h2')?.textContent).toBe('输入验证码');
-  expect(button('永久删除').disabled).toBe(true);
+it('切换到邮箱不需要手输邮箱，错码不能删除，正确码仍需确认且发码受冷却约束', async () => {
+  await press('使用其他方式验证');
+  await press('发送验证码');
   expect(button('60 秒后可重发').disabled).toBe(true);
-
-  deleteAccount.mockResolvedValueOnce({ ok: false, message: { key: 'error.otp_invalid' } });
+  expect(button('验证').disabled).toBe(true);
   await act(async () => {
     await userEvent.type(input(), '000000{Enter}');
   });
-
-  expect(deleteAccount).toHaveBeenLastCalledWith('000000');
-  expect(dialog().querySelector('[role="alert"]')?.textContent).toBe('验证码不正确');
   expect(input().value).toBe('');
-
-  // After success, the main process clears the screen and switches windows; the interface remains in the busy state and does not automatically switch.
-  deleteAccount.mockReturnValueOnce(new Promise(() => undefined));
+  expect(dialog().querySelector('[role="alert"]')).not.toBeNull();
   await act(async () => {
     await userEvent.type(input(), '12a3456');
   });
-
   expect(input().value).toBe('123456');
-
-  await act(async () => {
-    await userEvent.click(button('永久删除'));
-  });
-
-  expect(deleteAccount).toHaveBeenLastCalledWith('123456');
-  // Request in progress: The pending circle icon on the take button will remain active, and pressing it again will not result in a duplicate submission. The request will be canceled and the icon will disappear together with the close button in the top right corner.
-  const pending = button('正在删除…');
-
-  expect(pending.getAttribute('data-pending')).toBe('true');
-  expect(pending.querySelector('.spinner')).not.toBeNull();
-
-  await act(async () => {
-    await userEvent.click(pending);
-  });
-
-  expect(deleteAccount).toHaveBeenCalledTimes(2);
-  expect(button('取消').disabled).toBe(true);
-  expect(dialog().querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!.disabled).toBe(
-    true,
-  );
+  await press('验证');
+  expect(deleteAccount).not.toHaveBeenCalled();
+  expect(button('永久删除账户')).toBeDefined();
 });
-
 it('取消关闭窗口且不触发任何删号请求', async () => {
   await act(async () => {
     await userEvent.click(button('取消'));
@@ -167,7 +116,8 @@ it('取消关闭窗口且不触发任何删号请求', async () => {
   expect(deleteAccount).not.toHaveBeenCalled();
 });
 
-it('删号确认说明立即停服、商店须另行取消、不会自动退款并保留法定财务资料', () => {
+it('删号确认说明立即停服、商店须另行取消、不会自动退款并保留法定财务资料', async () => {
+  await press('使用 Apple 验证');
   expect(dialog().textContent).toContain('删除账户会立即结束服务，不会自动退款');
   expect(dialog().textContent).toContain(
     'Apple 或 Google Play 订阅须在原商店取消，否则可能继续扣款',
@@ -177,6 +127,7 @@ it('删号确认说明立即停服、商店须另行取消、不会自动退款�
 });
 
 it('删号前可打开当前语言账单以管理原渠道，不提交删除或验证码', async () => {
+  await press('使用 Apple 验证');
   await act(async () => {
     await userEvent.click(button('账单与订阅'));
   });

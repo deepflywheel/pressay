@@ -146,6 +146,19 @@ export function GeneralPane({ onOpenHistory }: { onOpenHistory(): void }): React
           />
         </SettingRow>
 
+        <SettingRow title={t('punctuation.title')}>
+          <Select
+            value={preferences.punctuationStyle ?? 'smart'}
+            options={(['smart', 'omitFinalPeriod', 'full'] as const).map((value) => ({
+              value,
+              label: t(`punctuation.${value}`),
+              description: t(`punctuation.${value}_hint`),
+            }))}
+            description={t('punctuation.scope')}
+            onChange={(punctuationStyle) => update({ preferences: { punctuationStyle } })}
+          />
+        </SettingRow>
+
         <SettingRow title={t('modes.target')}>
           <TranslationTarget
             languages={preferences.translationLanguages}

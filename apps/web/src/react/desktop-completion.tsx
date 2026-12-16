@@ -9,6 +9,8 @@ import { controlView, textView, type ControlState } from './view-state';
 export interface DesktopCompletionCopy {
   readonly title: string;
   readonly pending: string;
+  readonly deletionHint?: string;
+  readonly deletionError?: string;
   readonly ready: string;
   readonly hint: string;
   readonly open: string;
@@ -43,7 +45,9 @@ export default function DesktopCompletion({
     [],
   );
   useEffect(() => {
+    const deletion = new URLSearchParams(location.search).get('deletion') === '1';
     mountDesktopCompletion({
+      deletion,
       hash: location.hash,
       app: new URLSearchParams(location.search).get('app'),
       hostname: location.hostname,
@@ -51,7 +55,16 @@ export default function DesktopCompletion({
         history.replaceState(history.state, '', `${location.pathname}${location.search}`),
       open: (url) => location.assign(url),
       ...elements,
-      copy,
+      copy: deletion
+        ? {
+            ...copy,
+            ready: copy.title,
+            hint: copy.deletionHint ?? copy.open,
+            failed: copy.title,
+            cancelled: copy.title,
+            invalid: copy.deletionError ?? copy.open,
+          }
+        : copy,
     });
   }, [copy, elements]);
   return (

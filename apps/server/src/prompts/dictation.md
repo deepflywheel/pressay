@@ -92,4 +92,6 @@
 
 {{languageSettings}}
 
+{{punctuation}}
+
 {{vocabulary}}

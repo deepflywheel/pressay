@@ -5,11 +5,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const proof = `#oauth_flow=${'f'.repeat(43)}&oauth_ticket=${'t'.repeat(43)}`;
-function setup(fragment = proof, app = 'development', host = '127.0.0.1') {
+function setup(fragment = proof, app = 'development', host = '127.0.0.1', deletion = false) {
   document.body.innerHTML = '<h1></h1><p></p><button hidden></button>';
   const clear = vi.fn();
   const open = vi.fn();
   mountDesktopCompletion({
+    deletion,
     hash: fragment,
     app,
     hostname: host,
@@ -47,6 +48,15 @@ it('pressay-rf-2026-09-22: 在打开固定应用程序前清除证书，并在�
   button.click();
 
   expect(open).toHaveBeenLastCalledWith('pressay-dev://auth/google');
+});
+it('注销复验回跳沿用五端浏览器协议，清除地址栏票据后才唤起应用', () => {
+  vi.useFakeTimers();
+  const { clear, open } = setup(proof, 'production', 'pressay.ai', true);
+  expect(clear).toHaveBeenCalledOnce();
+  vi.advanceTimersByTime(300);
+  expect(open).toHaveBeenCalledWith(
+    'pressay://auth/browser#flow=' + 'f'.repeat(43) + '&ticket=' + 't'.repeat(43),
+  );
 });
 it('生产模式仅打开生产方案', () => {
   vi.useFakeTimers();

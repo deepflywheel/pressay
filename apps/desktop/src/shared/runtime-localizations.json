@@ -254,23 +254,10 @@
       "zhTW": "登出",
       "provenance": "curated"
     },
-    "legacy.renderer.hub.settings.delete-account-dialog.97d03ae1e7": {
-      "source": "永久删除账户？",
-      "en": "Permanently delete account?",
-      "zhTW": "永久刪除帳戶？",
-      "provenance": "machine",
-      "reviewed": true
-    },
     "legacy.renderer.hub.settings.delete-account-dialog.90bbe71196": {
       "source": "这会删除账户、全部会话与服务端用量记录，同时清空这台电脑上的历史和词典。此操作无法撤销。",
       "en": "This deletes your account, all sessions, and server usage records, then clears history and your dictionary on this computer. This cannot be undone.",
       "zhTW": "這會刪除你的帳戶、所有工作階段與伺服器用量紀錄，並清除這台電腦上的歷史紀錄和詞典。此操作無法復原。",
-      "provenance": "curated"
-    },
-    "legacy.renderer.hub.settings.delete-account-dialog.a86c629adc": {
-      "source": "账户邮箱",
-      "en": "Account email",
-      "zhTW": "帳戶電子郵件",
       "provenance": "curated"
     },
     "legacy.renderer.hub.settings.delete-account-dialog.1c5b5a4bb0": {
@@ -283,26 +270,6 @@
       "source": "重新发送",
       "en": "Resend",
       "zhTW": "重新發送",
-      "provenance": "machine",
-      "reviewed": true
-    },
-    "legacy.renderer.hub.settings.delete-account-dialog.42e8edb226": {
-      "source": "发送验证码",
-      "en": "Send code",
-      "zhTW": "傳送驗證碼",
-      "provenance": "curated"
-    },
-    "legacy.renderer.hub.settings.delete-account-dialog.91647936fd": {
-      "source": "正在删除…",
-      "en": "Deleting…",
-      "zhTW": "正在刪除…",
-      "provenance": "machine",
-      "reviewed": true
-    },
-    "legacy.renderer.hub.settings.delete-account-dialog.a7fadbe126": {
-      "source": "永久删除",
-      "en": "Delete permanently",
-      "zhTW": "永久刪除",
       "provenance": "machine",
       "reviewed": true
     },

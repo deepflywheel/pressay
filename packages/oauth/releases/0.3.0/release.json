@@ -1,0 +1,19 @@
+{
+  "name": "@deepflywheel/oauth",
+  "version": "0.3.0",
+  "sourceCommit": "e6f78cf89e322ccf9ef6cd537ff0929b6f5e59de",
+  "sourceSha256": "1a0e3ddcda08c50498fc8b14e2d4ad859dfa4664bae40b50613a1c4272916fb2",
+  "sha256": "6dcf1d7e9908c1744d7f62339448e2d7e1bb32af6c0e5b5641ca994fc89e62c0",
+  "bundled": {},
+  "verification": {
+    "install": true,
+    "esm": true,
+    "cjs": false,
+    "types": true,
+    "entries": [
+      "@deepflywheel/oauth",
+      "@deepflywheel/oauth/client"
+    ],
+    "logSha256": "4ab152909047dbbcd539eb76f39054c2c724d093a68b78f8584a820a385fdc55"
+  }
+}

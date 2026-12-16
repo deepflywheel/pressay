@@ -1,3 +1,4 @@
+import { validateFeedbackMessage } from '@pressay/speech-client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Button, FieldError, Spinner, TextArea, TextField, Tooltip } from '@heroui/react';
@@ -60,8 +61,7 @@ export function HistoryFeedbackDialog({
   // Whether the upload is truly determined by the main process using the same criteria, with no page-specific switch.
   const recordingId = record.recording?.id ?? record.history?.recordingId ?? record.id;
   const showAudio = useRecordingAvailable(recordingId) && audioAllowed;
-  const message = draft.trim();
-  const tooLong = message.length > FEEDBACK_MESSAGE_MAX_LENGTH;
+  const { message, tooLong } = validateFeedbackMessage(draft, FEEDBACK_MESSAGE_MAX_LENGTH);
   const busy = phase === 'sending' || phase === 'retrying';
   const close = (): void => {
     if (!pending.current) onClose();

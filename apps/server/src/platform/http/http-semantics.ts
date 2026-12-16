@@ -129,7 +129,7 @@ function authenticateChallenge(request: FastifyRequest): string {
 /**
  * Global response semantics.
  *
- * `Cache-Control: no-store` Without exception: This process does not provide any cacheable representations. Any exceptions must be addressed in the contract.
+ * `Cache-Control: no-store` is the default. Account avatars explicitly allow private revalidation.
  * WebSocket upgrades are not handled by this hook; the HTTP response body is always sent to here via `sendServiceResult`.
  */
 export function installHttpSemantics(app: FastifyInstance): void {

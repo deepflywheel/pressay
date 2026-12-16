@@ -6,6 +6,7 @@ import {
   AUTH_USER_SCHEMA,
   DISPLAY_LOCALE_SCHEMA,
   HISTORY_RETENTION_SCHEMA,
+  PUNCTUATION_STYLE_SCHEMA,
   MY_PREFERENCES_SCHEMA,
   SPOKEN_LANGUAGES_SCHEMA,
   TRANSLATION_LANGUAGES_SCHEMA,
@@ -66,6 +67,43 @@ export const USAGE_STATS_SCHEMA = z.object({
 });
 export type UsageStats = z.infer<typeof USAGE_STATS_SCHEMA>;
 
+export const GET_AVATAR_ENDPOINT = {
+  key: 'me.avatar.get',
+  method: 'GET',
+  path: '/v1/me/avatar',
+  auth: 'bearer-session',
+  idempotent: true,
+  maxBodyBytes: REQUEST_BODY_LIMIT.none,
+  summary: 'Read the current account avatar.',
+} as const satisfies EndpointMeta;
+export const GET_WEBSITE_AVATAR_ENDPOINT = {
+  ...GET_AVATAR_ENDPOINT,
+  key: 'auth.websiteSessions.avatar',
+  path: '/v1/auth/website-sessions/current/avatar',
+  auth: 'website-session',
+} as const satisfies EndpointMeta;
+
+export const AVATAR_BYTES_SCHEMA = z.instanceof(Uint8Array);
+export const getAvatarContract = defineEndpointContract({
+  meta: GET_AVATAR_ENDPOINT,
+  request: EMPTY_REQUEST_SCHEMA,
+  response: AVATAR_BYTES_SCHEMA,
+});
+export const getWebsiteAvatarContract = defineEndpointContract({
+  meta: GET_WEBSITE_AVATAR_ENDPOINT,
+  request: EMPTY_REQUEST_SCHEMA,
+  response: AVATAR_BYTES_SCHEMA,
+});
+
+// Only pass image data to rendering surfaces. Session credentials stay in the API client.
+export function avatarDataUri(bytes: Uint8Array): string {
+  const mime = bytes[0] === 255 ? 'image/jpeg' : bytes[0] === 137 ? 'image/png' : 'image/webp';
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return 'data:' + mime + ';base64,' + globalThis.btoa(binary);
+}
+
 export const GET_ME_ENDPOINT = {
   key: 'me.get',
   method: 'GET',
@@ -115,6 +153,7 @@ export const UPDATE_MY_PREFERENCES_REQUEST_SCHEMA = z
         locale: DISPLAY_LOCALE_SCHEMA.nullable().optional(),
         /** `auto` or the provider id is enabled; the server rejects unknown or disabled values. */
         speechProvider: PREFERRED_SPEECH_PROVIDER_SCHEMA.optional(),
+        punctuationStyle: PUNCTUATION_STYLE_SCHEMA.optional(),
         spokenLanguages: SPOKEN_LANGUAGES_SCHEMA.optional(),
         outputLanguage: OUTPUT_LANGUAGE_SCHEMA.optional(),
         translationLanguages: TRANSLATION_LANGUAGES_SCHEMA.optional(),
@@ -139,7 +178,7 @@ export type UpdateMyPreferencesBody = InferEndpointBody<typeof updateMyPreferenc
 export type UpdateMyPreferencesResponse = InferEndpointResponse<typeof updateMyPreferencesContract>;
 
 /* -------------------------------------------------------------------------- */
-/* DELETE /v1/me — Permanent deletion of the account after verification with the account email verification code                        */
+/* DELETE /v1/me — Account deletion after identity verification                        */
 /* -------------------------------------------------------------------------- */
 
 export const DELETE_ME_ENDPOINT = {
@@ -149,21 +188,155 @@ export const DELETE_ME_ENDPOINT = {
   auth: 'billing-session',
   idempotent: true,
   maxBodyBytes: REQUEST_BODY_LIMIT.compact,
-  summary: '以账户邮箱收到的登录验证码确认后，永久删除当前账户及其服务端数据。',
+  summary: '验证当前账户身份并确认后，永久删除当前账户及其服务端数据。',
 } as const satisfies EndpointMeta;
 
-export const DELETE_ME_REQUEST_SCHEMA = z
+const secret = z.string().regex(/^[a-zA-Z0-9_-]{43}$/u);
+const provider = z.enum(['google', 'apple']);
+const method = z.enum(['google', 'apple', 'email_otp']);
+export type DeletionMethod = z.infer<typeof method>;
+export const DELETION_AUTH_ENDPOINT = {
+  ...DELETE_ME_ENDPOINT,
+  key: 'me.deletionAuth',
+  method: 'POST',
+  path: '/v1/me/deletion-auth',
+  idempotent: false,
+  summary: '获取注销验证方式、发起第三方验证或兑换一次性删除凭证。',
+} as const satisfies EndpointMeta;
+export const DELETION_OPTIONS_SCHEMA = z.object({ action: z.literal('options') }).strict();
+export const DELETION_START_SCHEMA = z
   .object({
-    body: z
-      .object({
-        /** Use the token obtained by calling POST /v1/auth/email-otp/challenges with the account email address. */
-        challengeToken: z.string().min(1),
-        emailOtpCode: z.string().regex(/^\d{6}$/, 'expected a 6-digit code'),
-      })
-      .strict(),
+    action: z.literal('start'),
+    provider,
+    locale: DISPLAY_LOCALE_SCHEMA,
+    flowId: secret,
+    codeChallenge: secret,
   })
   .strict();
-
+export const DELETION_EXCHANGE_SCHEMA = z
+  .object({ action: z.literal('exchange'), ticket: secret, verifier: secret })
+  .strict();
+export const DELETION_EMAIL_SCHEMA = z
+  .object({
+    action: z.literal('email'),
+    challengeToken: z.string().min(1),
+    emailOtpCode: z.string().regex(/^\d{6}$/u),
+  })
+  .strict();
+export const DELETION_METHODS_SCHEMA = z.object({
+  kind: z.literal('options'),
+  current: method.nullable(),
+  methods: z.array(method),
+});
+export const DELETION_REDIRECT_SCHEMA = z.object({
+  kind: z.literal('start'),
+  authorizationUrl: z.string().url(),
+});
+export const DELETION_VERIFIED_SCHEMA = z.object({ kind: z.literal('verified'), proof: secret });
+export const DELETION_MISMATCH_SCHEMA = z.object({ kind: z.literal('mismatch') });
+export const DELETION_PROOF_SCHEMA = z.object({ proof: secret }).strict();
+export const DELETION_LEGACY_SCHEMA = z
+  .object({
+    challengeToken: z.string().min(1),
+    emailOtpCode: z.string().regex(/^\d{6}$/, 'expected a 6-digit code'),
+  })
+  .strict();
+export const DELETE_BODY_SCHEMA = z.union([DELETION_LEGACY_SCHEMA, DELETION_PROOF_SCHEMA]);
+export const DELETION_AUTH_BODY_SCHEMA = z.discriminatedUnion('action', [
+  DELETION_OPTIONS_SCHEMA,
+  DELETION_START_SCHEMA,
+  DELETION_EXCHANGE_SCHEMA,
+  DELETION_EMAIL_SCHEMA,
+]);
+export const DELETION_RESULT_SCHEMA = z.discriminatedUnion('kind', [
+  DELETION_METHODS_SCHEMA,
+  DELETION_REDIRECT_SCHEMA,
+  DELETION_VERIFIED_SCHEMA,
+  DELETION_MISMATCH_SCHEMA,
+]);
+export const DELETION_AUTH_REQUEST_SCHEMA = z.object({ body: DELETION_AUTH_BODY_SCHEMA }).strict();
+export const deletionAuthContract = defineEndpointContract({
+  meta: DELETION_AUTH_ENDPOINT,
+  request: DELETION_AUTH_REQUEST_SCHEMA,
+  response: DELETION_RESULT_SCHEMA,
+});
+export type DeletionAuthBody = InferEndpointBody<typeof deletionAuthContract>;
+export type DeletionAuthResponse = InferEndpointResponse<typeof deletionAuthContract>;
+/** Native clients must never forward an arbitrary scheme to the system browser. */
+export function deletionAuthorizationUrl(provider: 'google' | 'apple', url: string) {
+  const base =
+    provider === 'apple'
+      ? 'https://appleid.apple.com/auth/authorize?'
+      : 'https://accounts.google.com/o/oauth2/v2/auth?';
+  if (!url.startsWith(base)) throw new Error('Invalid verification destination');
+  return url;
+}
+export function deletionChoices(
+  options: Extract<DeletionAuthResponse, { kind: 'options' }>,
+  alternate: boolean,
+) {
+  const { current, methods } = options;
+  const preferred =
+    current && methods.includes(current) ? current : methods.length === 1 ? methods[0] : null;
+  return {
+    visible: preferred
+      ? alternate
+        ? methods.filter((m) => m !== preferred)
+        : [preferred]
+      : methods,
+    canSwitch: !!preferred && methods.length > 1,
+  };
+}
+export function deletionCopy(locale: string) {
+  const t = (en: string, cn: string, tw: string) =>
+    locale === 'zh-CN' || locale === 'zh-hans'
+      ? cn
+      : locale === 'zh-TW' || locale === 'zh-hant'
+        ? tw
+        : en;
+  return {
+    title: t('Verify your identity', '验证身份', '驗證身分'),
+    intro: t(
+      'Verify your identity before deleting your account.',
+      '删除账户前，请先验证你的身份。',
+      '刪除帳戶前，請先驗證你的身分。',
+    ),
+    email: t(
+      'We’ll send a six-digit code to this email.',
+      '我们将向上方邮箱发送六位验证码。',
+      '我們將向上方信箱傳送六位驗證碼。',
+    ),
+    label: (m: DeletionMethod) => {
+      const name = m === 'apple' ? 'Apple' : 'Google';
+      return m === 'email_otp'
+        ? t('Send code', '发送验证码', '傳送驗證碼')
+        : t('Verify with ' + name, '使用 ' + name + ' 验证', '使用 ' + name + ' 驗證');
+    },
+    other: t('Use another method', '使用其他方式验证', '使用其他方式驗證'),
+    back: t('Back', '返回', '返回'),
+    verify: t('Verify', '验证', '驗證'),
+    waiting: t(
+      'Finish verification in your browser.',
+      '请在浏览器中完成验证。',
+      '請在瀏覽器中完成驗證。',
+    ),
+    failed: t('Verification failed. Try again.', '验证失败，请重试。', '驗證失敗，請重試。'),
+    mismatch: t(
+      'Account mismatch. Use a linked account.',
+      '账户不匹配，请使用已绑定的账户。',
+      '帳戶不符，請使用已綁定的帳戶。',
+    ),
+    expired: t(
+      'Verification expired. Verify again.',
+      '验证已过期，请重新验证。',
+      '驗證已過期，請重新驗證。',
+    ),
+    confirmed: t('Identity verified', '身份已验证', '身分已驗證'),
+    confirm: t('Permanently delete account?', '永久删除账户？', '永久刪除帳戶？'),
+    remove: t('Permanently delete account', '永久删除账户', '永久刪除帳戶'),
+  };
+}
+export const DELETE_ME_REQUEST_SCHEMA = z.object({ body: DELETE_BODY_SCHEMA }).strict();
 export const deleteMeContract = defineEndpointContract({
   meta: DELETE_ME_ENDPOINT,
   request: DELETE_ME_REQUEST_SCHEMA,

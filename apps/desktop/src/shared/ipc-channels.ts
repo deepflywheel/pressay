@@ -18,6 +18,7 @@ export const INVOKE_CHANNELS = [
   'auth:verify-login-code',
   'auth:cancel-login',
   'auth:sign-out',
+  'auth:deletion-auth',
   'auth:request-deletion-code',
   'auth:delete-account',
   'auth:get-local-cleanup',

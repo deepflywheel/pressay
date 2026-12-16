@@ -1,8 +1,9 @@
+import type { DeletionAuthBody } from '@pressay/contracts';
 import { createAppleOAuth, createOAuthHandshake, type OAuthProvider } from '@deepflywheel/oauth';
 import type { AppleStartBody } from '@pressay/contracts';
 import { getServerEnv } from '../../config/env.js';
 import { oauthFlowStore } from '../../data-access/oauth.repository.js';
-import { googleWebOrigins } from './google.js';
+import { startDeletionOAuth, googleWebOrigins } from './google.js';
 
 export function createAppleLogin(provider?: OAuthProvider) {
   const env = getServerEnv();
@@ -33,6 +34,9 @@ export function createAppleLogin(provider?: OAuthProvider) {
     allowedReturnUrls: returns,
   });
   return {
+    startDeletion(input: DeletionAuthBody & { action: 'start' }, session: string, web: boolean) {
+      return startDeletionOAuth(apple, 'apple', input, session, web);
+    },
     start(input: AppleStartBody, origin?: string) {
       if (
         input.client !== 'web' ||
