@@ -13,9 +13,10 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 it('Web Apple 凭证只能在绑定的 Origin 签发 Cookie', async () => {
+  let subject = 'subject';
   const apple = createAppleLogin({
     authorizationUrl: (input) => `https://appleid.apple.com/auth/authorize?state=${input.state}`,
-    exchange: async () => ({ subject: 'subject', email: 'test@example.com' }),
+    exchange: async () => ({ subject, email: 'test@example.com' }),
   })!;
   const app = Fastify();
   apps.push(app);
@@ -92,6 +93,42 @@ it('Web Apple 凭证只能在绑定的 Origin 签发 Cookie', async () => {
   expect(session.body).toBe('');
   expect(session.headers['set-cookie']).toContain('HttpOnly');
   expect(session.headers['set-cookie']).toContain('SameSite=Strict');
+  const cookie = String(session.headers['set-cookie']).split(';')[0]!;
+  const reauth = (body: Record<string, string>) =>
+    app.inject({
+      method: 'POST',
+      url: '/v1/me/deletion-auth',
+      headers: { origin, cookie },
+      payload: body,
+    });
+  const options = await reauth({ action: 'options' });
+  expect(options.json()).toMatchObject({ current: 'apple', methods: ['apple', 'email_otp'] });
+  for (const match of [false, true]) {
+    subject = match ? 'subject' : 'different';
+    const begun = await reauth({
+      action: 'start',
+      provider: 'apple',
+      locale: 'en-US',
+      codeChallenge: payload.codeChallenge,
+      flowId: randomSecret(),
+    });
+    const state = new URL(begun.json().authorizationUrl).searchParams.get('state')!;
+    const target = await apple.callback({ state, code: 'code' });
+    expect(new URL(target).pathname).toBe('/en/billing-subscription/');
+    const ticket = new URLSearchParams(new URL(target).hash.slice(1)).get('oauth_ticket')!;
+    const login = await app.inject({
+      method: 'POST',
+      url: '/v1/auth/website-sessions',
+      headers: { origin },
+      payload: { ...grant, ticket },
+    });
+    expect(login.statusCode).toBe(400);
+    const exchange = { action: 'exchange', ticket, verifier };
+    expect((await reauth({ ...exchange, verifier: randomSecret() })).statusCode).toBe(400);
+    expect((await reauth(exchange)).json().kind).toBe(match ? 'verified' : 'mismatch');
+    expect((await reauth(exchange)).statusCode).toBe(400);
+  }
+
   expect(
     (
       await app.inject({

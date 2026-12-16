@@ -41,12 +41,13 @@ async function open(kind: 'signOut' | 'deleteAccount') {
   await click(button(copy[kind], mounted.container));
 }
 async function confirmEmail() {
-  await type(emailInput(), ' OWNER@example.com ');
+  expect(emailInput()).toBeNull();
 }
 async function toCode() {
   await confirmEmail();
   await click(button(copy.sendCode));
   await type(codeInput(), '123456');
+  await click(button('Verify'));
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -81,6 +82,11 @@ beforeEach(() => {
     refundPolicyVersion: '2026-11-02',
   });
   vi.spyOn(billingApi, 'challenge').mockResolvedValue(challenge);
+  vi.spyOn(billingApi, 'deletionAuth').mockImplementation(async (b) =>
+    b.action === 'options'
+      ? { kind: 'options', methods: ['email_otp'], current: 'email_otp' }
+      : { kind: 'verified', proof: 'proof' },
+  );
   vi.spyOn(billingApi, 'deleteAccount').mockResolvedValue(null);
   vi.spyOn(billingApi, 'signOut').mockResolvedValue(null);
 });
@@ -101,7 +107,7 @@ it('取消与 Escape 关闭确认，不发送登出或删除请求，重开清�
 
   await click(button(copy.deleteAccount, mounted!.container));
 
-  expect(emailInput().value).toBe('');
+  expect(emailInput()).toBeNull();
 
   await act(async () => {
     dialog().dispatchEvent(
@@ -149,16 +155,11 @@ it('登出网络失败保留当前账户，确认重试成功后才导航', asyn
 
   expect(replace).toHaveBeenCalledWith('/en/');
 });
-it('删除要求匹配邮箱和六位数字验证码，失败后保留挑战并允许重试', async () => {
+it('删除要求六位数字验证码和最终确认，失败后保留凭证并允许重试', async () => {
   vi.mocked(billingApi.deleteAccount).mockRejectedValueOnce(new Error('offline'));
   await open('deleteAccount');
 
-  expect(button(copy.sendCode).disabled).toBe(true);
-  expect(button(copy.deleteAccount).disabled).toBe(true);
-
-  await type(emailInput(), 'wrong@example.com');
-
-  expect(button(copy.sendCode).disabled).toBe(true);
+  expect(emailInput()).toBeNull();
   await confirmEmail();
   await click(button(copy.sendCode));
 
@@ -167,22 +168,24 @@ it('删除要求匹配邮箱和六位数字验证码，失败后保留挑战并�
     'en-US',
     expect.any(AbortSignal),
   );
-  expect(emailInput().disabled).toBe(true);
+  expect(emailInput()).toBeNull();
   for (const value of ['12345', 'abcdef']) {
     await type(codeInput(), value);
-    expect(button(copy.deleteAccount).disabled).toBe(true);
+    expect(button('Verify').disabled).toBe(true);
   }
   await type(codeInput(), '123456');
-  await click(button(copy.deleteAccount));
+  await click(button('Verify'));
+  expect(billingApi.deleteAccount).not.toHaveBeenCalled();
+  await click(button('Permanently delete account'));
 
   expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(copy.deleteFailed);
-  expect(codeInput().value).toBe('123456');
+  expect(codeInput()).toBeNull();
   expect(replace).not.toHaveBeenCalled();
 
-  await click(button(copy.deleteAccount));
+  await click(button('Permanently delete account'));
 
   expect(billingApi.deleteAccount).toHaveBeenLastCalledWith(
-    { challengeToken: challenge.challengeToken, emailOtpCode: '123456' },
+    { proof: 'proof' },
     expect.any(AbortSignal),
   );
   expect(replace).toHaveBeenCalledWith('/en/');
@@ -222,7 +225,7 @@ it.each(['challenge', 'deleteAccount'] as const)(
     if (kind === 'deleteAccount') await toCode();
     else await confirmEmail();
     vi.mocked(billingApi[kind]).mockRejectedValue(new BillingError('reauth', 401));
-    await click(button(kind === 'challenge' ? copy.sendCode : copy.deleteAccount));
+    await click(button(kind === 'challenge' ? copy.sendCode : 'Permanently delete account'));
 
     expect(dialog()).toBeNull();
     expect(mounted!.container.textContent).not.toContain('owner@example.com');
@@ -241,7 +244,7 @@ it.each(['challenge', 'deleteAccount', 'signOut'] as const)(
       kind === 'challenge'
         ? copy.sendCode
         : kind === 'deleteAccount'
-          ? copy.deleteAccount
+          ? 'Permanently delete account'
           : copy.signOut;
     await click(button(label));
 
@@ -281,7 +284,7 @@ it.each(['challenge', 'deleteAccount', 'signOut'] as const)(
         kind === 'challenge'
           ? copy.sendCode
           : kind === 'deleteAccount'
-            ? copy.deleteAccount
+            ? 'Permanently delete account'
             : copy.signOut,
       ),
     );
@@ -315,7 +318,7 @@ it('焦点重验未完成时不使用已取消身份发验证码，同一身份�
     pending.resolve(identity());
   });
 
-  expect(emailInput().value).toBe('OWNER@example.com');
+  expect(emailInput()).toBeNull();
 
   await click(button(copy.sendCode));
 

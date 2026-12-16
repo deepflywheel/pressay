@@ -1,3 +1,7 @@
+import { DELETION_AUTH_ENDPOINT, DELETION_AUTH_REQUEST_SCHEMA } from '@pressay/contracts';
+import { deletionAuth } from './deletion.js';
+import { consumeStripeHttpRequest } from '../billing/http-rate-limit.js';
+import { hasBillingCookie } from '../../platform/http/billing-session.js';
 import { createAppleLogin } from './apple.js';
 import {
   APPLE_START_ENDPOINT,
@@ -73,6 +77,29 @@ export function registerAuthRoutes(
   // Each Server instance reuses the OIDC/JWKS cache; configuration changes take effect after service restart.
   const apple = dependencies.apple === undefined ? createAppleLogin() : dependencies.apple;
   const google = dependencies.google === undefined ? createGoogleLogin() : dependencies.google;
+  app.post(
+    DELETION_AUTH_ENDPOINT.path,
+    routeOptions(DELETION_AUTH_ENDPOINT),
+    async (request, reply) => {
+      const parsed = parseBody(DELETION_AUTH_REQUEST_SCHEMA, request.body);
+      if (!parsed.ok) return sendServiceResult(reply, parsed);
+      const account = request.authUser!;
+      if (parsed.body.action !== 'options') {
+        const denied = await consumeStripeHttpRequest(account.id);
+        if (denied) return sendServiceResult(reply, denied);
+      }
+      return sendServiceResult(
+        reply,
+        await deletionAuth(
+          parsed.body,
+          account,
+          request.authToken!,
+          hasBillingCookie(request.headers.cookie),
+          { apple, google },
+        ),
+      );
+    },
+  );
   // Login initiation for session exchange is not within the process, and IP throttling is applied: Decision of access to WAF is based solely on the source IP.
   // The cooling time based on the email code and the maximum attempts per challenge are consistent across tasks in the database.
   if (!app.hasContentTypeParser('application/x-www-form-urlencoded'))
@@ -277,6 +304,7 @@ export function registerAuthRoutes(
         request.authUser!.id,
         new Date(),
         parsed.data.body?.codeChallenge,
+        request.authToken,
       );
       return sendServiceResult(reply, { ok: true, body: issued });
     },

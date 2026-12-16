@@ -25,7 +25,10 @@ export async function saveLegalAcceptance(
   );
 }
 
-export const oauthFlowStore: OAuthFlowStore<LegalAcceptance> = {
+type FlowMetadata =
+  | LegalAcceptance
+  | { deletionSession: string; locale: LegalAcceptance['locale'] };
+export const oauthFlowStore: OAuthFlowStore<FlowMetadata> = {
   async create(flow) {
     await getPool().query('DELETE FROM oauth_flows WHERE expires_at <= $1', [new Date()]);
     await getPool().query(
@@ -34,7 +37,7 @@ export const oauthFlowStore: OAuthFlowStore<LegalAcceptance> = {
     );
   },
   async takeState(hash, now, provider = 'google') {
-    const result = await getPool().query<{ payload: OAuthFlow<LegalAcceptance> }>(
+    const result = await getPool().query<{ payload: OAuthFlow<FlowMetadata> }>(
       `UPDATE oauth_flows SET consumed_at = $2 WHERE state_hash = $1 AND consumed_at IS NULL AND expires_at > $2 AND COALESCE(payload->>'provider','google') = $3 RETURNING payload`,
       [hash, now, provider],
     );
@@ -70,7 +73,7 @@ export const oauthRepository = {
     const challenge = await pkceChallenge(verifier);
     return withTransaction(async (client) => {
       const result = await client.query<{
-        payload: OAuthFlow<LegalAcceptance>;
+        payload: OAuthFlow<FlowMetadata>;
         subject: string;
         email: string;
       }>(
@@ -80,6 +83,7 @@ export const oauthRepository = {
       const row = result.rows[0];
       if (
         !row ||
+        'deletionSession' in row.payload.metadata ||
         (row.payload.provider ?? 'google') !== provider ||
         row.payload.client !== clientKind ||
         row.payload.clientChallenge !== challenge ||
@@ -109,6 +113,7 @@ export const oauthRepository = {
         user.id,
         getServerEnv().AUTH_SESSION_TTL_SECONDS,
         client,
+        provider,
       );
       await client.query('DELETE FROM oauth_flows WHERE ticket_hash=$1', [secretHash(ticket)]);
       return {

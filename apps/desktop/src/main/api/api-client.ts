@@ -35,6 +35,9 @@ import {
   createSpeechRunContract,
   prepareSpeechGrantContract,
   deleteAuthSessionContract,
+  deletionAuthContract,
+  type DeletionAuthBody,
+  type DeletionAuthResponse,
   deleteMeContract,
   getMeContract,
   getSpeechProvidersContract,
@@ -429,8 +432,15 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
     },
 
     /** Delete verification codes and send them only to the session account's email. No other recipients can be provided here. */
-    deleteAccount(token: string, challengeToken: string, emailOtpCode: string) {
-      return request<null>(deleteMeContract, { token, body: { challengeToken, emailOtpCode } });
+    deletionAuth(token: string, body: DeletionAuthBody) {
+      return request<DeletionAuthResponse>(deletionAuthContract, { token, body });
+    },
+    deleteAccount(token: string, challengeToken: string, emailOtpCode?: string) {
+      return request<null>(deleteMeContract, {
+        token,
+        body:
+          emailOtpCode === undefined ? { proof: challengeToken } : { challengeToken, emailOtpCode },
+      });
     },
 
     me(token: string) {

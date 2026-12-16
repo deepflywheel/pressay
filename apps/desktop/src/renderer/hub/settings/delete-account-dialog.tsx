@@ -1,35 +1,22 @@
+import {
+  deletionChoices,
+  deletionCopy,
+  type DeletionAuthResponse,
+  type DeletionMethod,
+} from '@pressay/contracts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import {
-  Button,
-  FieldError,
-  Input,
-  InputOTP,
-  REGEXP_ONLY_DIGITS,
-  Spinner,
-  TextField,
-} from '@heroui/react';
+import { Button, FieldError, InputOTP, REGEXP_ONLY_DIGITS, TextField } from '@heroui/react';
 
 import { localizeAlertMessage } from '../../shared/alert-bubble.js';
 import { bridge } from '../../shared/bridge.js';
 import { Modal, ModalBody, ModalFooter } from '../../shared/modal.js';
-import { TrashIcon } from '../../shared/icons.js';
+import { GoogleMark } from '../../shared/sign-in.js';
+import { AppleIcon, EnvelopeIcon, UserIcon, TrashIcon } from '../../shared/icons.js';
 import { useDesktopLocalization } from '../../shared/i18n.js';
 import { localizedBillingUrl } from '../../../shared/billing-url.js';
 
-type Stage = 'email' | 'code';
-
-/**
- * Double confirmation for account deletion.
- *
- * The first step is to manually enter the account email: only to prevent accidental operations. The comparison is completed locally, and no data is sent over the wire.
- * The second step is to send the verification code to the account email (reusable login verification code): Without it, the server will not delete any data.
- * So this layer is not just interface decoration—skipping this window won't delete the number.
- *
- * The challenge token remains in the main process. Here, only the email and verification code entered by the user are processed.
- * The layout is in md size for HeroUI `Modal`, not filling the entire window: the title changes with each step, and the "Cancel" button and danger actions are right-aligned at the bottom.
- * Captcha takes 6 grids of 3+3 from HeroUI `InputOTP`.
- */
+type Stage = 'email' | 'code' | 'confirmed';
 export function DeleteAccountDialog({
   accountEmail,
   onClose,
@@ -40,20 +27,75 @@ export function DeleteAccountDialog({
   const { locale, t } = useDesktopLocalization();
   const billingUrl = localizedBillingUrl(locale, 'billing');
   const [stage, setStage] = useState<Stage>('email');
-  const [typedEmail, setTypedEmail] = useState('');
+
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
-  const emailRef = useRef<HTMLInputElement>(null);
+
   const codeRef = useRef<HTMLInputElement>(null);
 
-  const emailMatches = normalizeEmail(typedEmail) === normalizeEmail(accountEmail);
-
+  const copy = deletionCopy(locale);
+  const [options, setOptions] = useState<Extract<DeletionAuthResponse, { kind: 'options' }> | null>(
+    null,
+  );
+  const [other, setOther] = useState(false);
+  const [proof, setProof] = useState('');
+  const [reload, retry] = useState(0);
+  const { visible, canSwitch } = options
+    ? deletionChoices(options, other)
+    : { visible: [], canSwitch: false };
   useEffect(() => {
-    (stage === 'email' ? emailRef : codeRef).current?.focus();
+    let live = true;
+    void bridge()
+      .auth.deletionAuth('options')
+      .then((result) => {
+        if (live) {
+          if (result?.kind === 'options') setOptions(result);
+          else setError(copy.failed);
+        }
+      })
+      .catch(() => {
+        if (live) setError(copy.failed);
+      });
+    return () => {
+      live = false;
+      void bridge().auth.deletionAuth('cancel');
+    };
+  }, [reload, copy.failed]);
+  useEffect(() => {
+    if (!proof) return;
+    const timer = setTimeout(() => {
+      setProof('');
+      setStage('email');
+      setError(copy.expired);
+    }, 300000);
+    return () => clearTimeout(timer);
+  }, [proof, copy.expired]);
+  const verify = async (method: DeletionMethod) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await bridge().auth.deletionAuth(method, code);
+      if (result?.kind === 'verified') {
+        setProof(result.proof);
+        setCode('');
+        setStage('confirmed');
+      } else {
+        setError(result?.kind === 'mismatch' ? copy.mismatch : copy.failed);
+        setCode('');
+      }
+    } catch {
+      setError(copy.failed);
+      setCode('');
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    if (stage === 'code') codeRef.current?.focus();
   }, [stage]);
-
   useEffect(() => {
     if (resendIn <= 0) return;
     const timer = window.setInterval(
@@ -64,7 +106,7 @@ export function DeleteAccountDialog({
   }, [resendIn]);
 
   const sendCode = async (): Promise<void> => {
-    if (busy || !emailMatches) return;
+    if (busy || resendIn > 0) return;
     setBusy(true);
     setError(null);
     try {
@@ -88,14 +130,18 @@ export function DeleteAccountDialog({
   };
 
   const confirm = async (): Promise<void> => {
-    if (busy || code.length !== 6) return;
+    if (busy || !proof) return;
     setBusy(true);
     setError(null);
     try {
       // The main process completes local clearing and returns to login when successful. This window will then close and there will be no transition to another window.
-      const result = await bridge().auth.deleteAccount(code);
+      const result = await bridge().auth.deleteAccount(proof);
       if (!result.ok) {
         setBusy(false);
+        if (result.message.key === 'error.otp_expired') {
+          setProof('');
+          setStage('email');
+        }
         setCode('');
         setError(
           ['error.request', 'error.network', 'error.unavailable'].includes(result.message.key)
@@ -117,63 +163,91 @@ export function DeleteAccountDialog({
       open
       testId="delete-account-dialog"
       size="md"
-      icon={{ glyph: <TrashIcon size={20} />, status: 'danger' }}
-      title={emailStage ? '永久删除账户？' : '输入验证码'}
+      icon={{
+        glyph: proof ? <TrashIcon size={20} /> : <UserIcon size={20} />,
+        status: proof ? 'danger' : 'accent',
+      }}
+      title={proof ? copy.confirm : emailStage ? copy.title : '输入验证码'}
       description={
-        emailStage
-          ? '这会删除账户、全部会话与服务端用量记录，同时清空这台电脑上的历史和词典。此操作无法撤销。'
-          : t('account.delete_code_sent', { email: accountEmail })
+        proof
+          ? copy.confirmed + ' · ' + accountEmail
+          : emailStage
+            ? accountEmail
+            : t('account.delete_code_sent', { email: accountEmail })
       }
-      isDismissable={!busy}
+      isDismissable={!busy || emailStage}
       onClose={onClose}
     >
       <ModalBody>
-        <p className="mb-3 text-sm text-muted">{t('account.delete_billing')}</p>
-        {billingUrl ? (
-          <Button
-            variant="tertiary"
-            size="sm"
-            isDisabled={busy}
-            onPress={() => void bridge().app.openExternal(billingUrl)}
-          >
-            {t('account.billing')}
-          </Button>
-        ) : null}
-        {emailStage ? (
+        {proof ? (
           <>
-            <p className="text-sm text-muted">
-              {t('account.delete_type_email', { email: accountEmail })}
+            <p className="mb-3 text-sm">
+              这会删除账户、全部会话与服务端用量记录，同时清空这台电脑上的历史和词典。此操作无法撤销。
             </p>
-            {/* Fields are placed on the surface of the pop-up window, with a secondary gray background. */}
-            <TextField
-              aria-label="账户邮箱"
-              type="email"
-              variant="secondary"
-              fullWidth
-              isDisabled={busy}
-              isInvalid={error !== null}
-              value={typedEmail}
-              onChange={setTypedEmail}
-              className="mt-3"
-            >
-              <Input
-                ref={emailRef}
-                autoComplete="off"
-                spellCheck={false}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') void sendCode();
-                }}
-              />
-              {error ? (
-                <div role="alert">
-                  <FieldError className="mt-1">{error}</FieldError>
-                </div>
-              ) : null}
-            </TextField>
+            <p className="mb-3 text-sm text-muted">{t('account.delete_billing')}</p>
+            {billingUrl ? (
+              <Button
+                variant="tertiary"
+                size="sm"
+                isDisabled={busy}
+                onPress={() => void bridge().app.openExternal(billingUrl)}
+              >
+                {t('account.billing')}
+              </Button>
+            ) : null}
           </>
+        ) : emailStage ? (
+          <div className="flex flex-col gap-3 text-center">
+            <p className="text-sm text-muted">
+              {busy
+                ? copy.waiting
+                : visible.length === 1 && visible[0] === 'email_otp'
+                  ? copy.email
+                  : copy.intro}
+            </p>
+            {!options && error ? (
+              <Button
+                onPress={() => {
+                  setError(null);
+                  retry((n) => n + 1);
+                }}
+              >
+                {copy.verify}
+              </Button>
+            ) : null}
+            {visible.map((m) => (
+              <Button
+                key={m}
+                fullWidth
+                variant={visible.length === 1 ? 'primary' : 'secondary'}
+                isDisabled={busy || (m === 'email_otp' && resendIn > 0)}
+                onPress={() => void (m === 'email_otp' ? sendCode() : verify(m))}
+              >
+                {m === 'apple' ? (
+                  <AppleIcon size={20} />
+                ) : m === 'google' ? (
+                  <GoogleMark />
+                ) : (
+                  <EnvelopeIcon size={20} />
+                )}
+                {copy.label(m)}
+              </Button>
+            ))}
+            {canSwitch ? (
+              <Button
+                variant="ghost"
+                isDisabled={busy}
+                onPress={() => {
+                  setOther(!other);
+                  setError(null);
+                }}
+              >
+                {other ? copy.back : copy.other}
+              </Button>
+            ) : null}
+          </div>
         ) : (
           <>
-            {/* The outer TextField only provides validation and error context for the field ( isomorphic to the email step), and the input itself is HeroUI InputOTP. */}
             <TextField
               aria-label="六位验证码"
               isInvalid={error !== null}
@@ -194,7 +268,10 @@ export function DeleteAccountDialog({
                 value={code}
                 onChange={(next) => setCode(next.replace(/\D/g, '').slice(0, 6))}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') void confirm();
+                  if (event.key === 'Enter' && code.length === 6) {
+                    event.preventDefault();
+                    void verify('email_otp');
+                  }
                 }}
               >
                 <InputOTP.Group>
@@ -226,32 +303,29 @@ export function DeleteAccountDialog({
             </Button>
           </>
         )}
+        {stage !== 'code' && error ? (
+          <p role="alert" className="text-danger">
+            {error}
+          </p>
+        ) : null}
       </ModalBody>
 
       {/* Align the HeroUI Modal footer to the right: Cancel the tertiary action, set the action to danger; in the submission, use the pending circle icon provided by the button. */}
       <ModalFooter>
-        <Button variant="tertiary" isDisabled={busy} onPress={onClose}>
+        <Button variant="tertiary" isDisabled={busy && !emailStage} onPress={onClose}>
           取消
         </Button>
-        <Button
-          variant="danger"
-          isPending={busy}
-          isDisabled={emailStage ? !emailMatches : code.length !== 6}
-          onPress={() => void (emailStage ? sendCode() : confirm())}
-        >
-          {({ isPending }) => (
-            <>
-              {isPending ? <Spinner color="current" size="sm" /> : null}
-              {emailStage ? '发送验证码' : isPending ? '正在删除…' : '永久删除'}
-            </>
-          )}
-        </Button>
+        {!emailStage ? (
+          <Button
+            variant={proof ? 'danger' : 'primary'}
+            isPending={busy}
+            isDisabled={busy || (!proof && code.length !== 6)}
+            onPress={() => void (proof ? confirm() : verify('email_otp'))}
+          >
+            {proof ? copy.remove : copy.verify}
+          </Button>
+        ) : null}
       </ModalFooter>
     </Modal>
   );
-}
-
-/** Same normalization as the server: removing leading and trailing spaces, ignoring case. */
-function normalizeEmail(value: string): string {
-  return value.trim().toLowerCase();
 }

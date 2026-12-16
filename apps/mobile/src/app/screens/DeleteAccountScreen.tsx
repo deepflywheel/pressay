@@ -1,35 +1,25 @@
+import {
+  deletionChoices,
+  deletionCopy,
+  type DeletionAuthResponse,
+  type DeletionMethod,
+} from '@pressay/contracts';
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import googleMark from '../../assets/google-g.png';
+import { Icon } from '../../ui/Icon';
+import { Image, StyleSheet, View } from 'react-native';
 import { InputOTP, Typography } from 'heroui-native';
 import type { BillingAccountView } from '@pressay/contracts';
 
 import { useApp } from '../AppProvider';
 import { clientActionOf, userFacingErrorKey } from '../../services/api-error';
-import {
-  BrandMark,
-  Button,
-  ErrorText,
-  Field,
-  Heading,
-  PageHeader,
-  Screen,
-} from '../../ui/primitives';
+import { BrandMark, Button, ErrorText, Heading, PageHeader, Screen } from '../../ui/primitives';
 import { useTheme, type Theme } from '../../ui/theme';
 import { Text, translate, useLocale } from '../../ui/i18n';
 import { OTP_INPUT_PLATFORM_PROPS } from '../../ui/otp-input';
 import { storeRenewalCopyKey, websiteRenewalCopyKey } from '../../ui/billing-copy';
 
-type Stage = 'email' | 'code';
-
-/**
- * Delete the double confirmation for account deletion.
- *
- * The first step is to manually enter the account email: only to prevent accidental operations. The comparison is completed locally, and no data is sent over the wire.
- * The second step is to send the verification code to the account email (reusable login verification code): Without it, the server will not delete any data.
- * So this layer is not just interface decoration—skipping this page doesn't delete the number.
- *
- * The challengeToken is stored in the AppProvider memory. It is only used to handle the email and verification code entered by the user.
- */
+type Stage = 'email' | 'code' | 'confirmed';
 export function DeleteAccountScreen({
   email,
   billingAccount,
@@ -41,18 +31,81 @@ export function DeleteAccountScreen({
   onCancel(): void;
   onManageSubscriptions?(): void;
 }): React.JSX.Element {
-  const { requestAccountDeletionCode, removeAccount } = useApp();
+  const { verifyDeletion, requestAccountDeletionCode, removeAccount } = useApp();
   const locale = useLocale();
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [stage, setStage] = useState<Stage>('email');
-  const [typedEmail, setTypedEmail] = useState('');
+
   const [code, setCode] = useState('');
   const [seconds, setSeconds] = useState(0);
-  const [busy, setBusy] = useState<'send' | 'delete' | null>(null);
+  const [busy, setBusy] = useState<'send' | 'verify' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const emailMatches = normalizeEmail(typedEmail) === normalizeEmail(email);
-
+  const copy = deletionCopy(locale);
+  const [options, setOptions] = useState<Extract<DeletionAuthResponse, { kind: 'options' }> | null>(
+    null,
+  );
+  const [other, setOther] = useState(false);
+  const [proof, setProof] = useState('');
+  const [reload, retry] = useState(0);
+  const { visible, canSwitch } = options
+    ? deletionChoices(options, other)
+    : { visible: [], canSwitch: false };
+  useEffect(() => {
+    let live = true;
+    void verifyDeletion('options')
+      .then((result) => {
+        if (live) {
+          if (result?.kind === 'options') setOptions(result);
+          else setError(copy.failed);
+        }
+      })
+      .catch(() => {
+        if (live) setError(copy.failed);
+      });
+    return () => {
+      live = false;
+    };
+  }, [reload, copy.failed, verifyDeletion]);
+  useEffect(() => {
+    if (!proof) return;
+    const timer = setTimeout(() => {
+      setProof('');
+      setStage('email');
+      setProof('');
+      setError(copy.expired);
+    }, 300000);
+    return () => clearTimeout(timer);
+  }, [proof, copy.expired]);
+  const verify = async (method: DeletionMethod) => {
+    if (busy) return;
+    setBusy('verify');
+    setError(null);
+    try {
+      const result = await verifyDeletion(method, code);
+      if (result?.kind === 'verified') {
+        setProof(result.proof);
+        setCode('');
+        setStage('confirmed');
+      } else {
+        setError(result?.kind === 'mismatch' ? copy.mismatch : copy.failed);
+        setCode('');
+      }
+    } catch (e) {
+      if (clientActionOf(e) === 'restart_flow') {
+        setStage('email');
+        setSeconds(0);
+      }
+      setError(
+        method === 'email_otp'
+          ? translate(locale, userFacingErrorKey(e, '验证码发送失败，请稍后重试'))
+          : copy.failed,
+      );
+      setCode('');
+    } finally {
+      setBusy(null);
+    }
+  };
   useEffect(() => {
     if (seconds <= 0) return;
     const timer = setInterval(() => setSeconds((current) => Math.max(0, current - 1)), 1_000);
@@ -79,12 +132,13 @@ export function DeleteAccountScreen({
     setError(null);
     try {
       // When successful, AppProvider completes the local cleanup and returns to the login page. This page will be uninstalled, and no redirection will occur here.
-      await removeAccount(code);
+      await removeAccount(proof);
     } catch (caught) {
       setCode('');
       // Challenge expired (expired, exhausted five attempts, or process interrupted): Go back to issuing the code. The entered email address is retained, just issue another one.
       if (clientActionOf(caught) === 'restart_flow') {
         setStage('email');
+        setProof('');
         setSeconds(0);
       }
       setError(translate(locale, userFacingErrorKey(caught, '账户删除失败，请稍后重试')));
@@ -105,82 +159,129 @@ export function DeleteAccountScreen({
           </View>
         ) : null}
         <Heading align="center" type="h3">
-          {stage === 'email' ? '永久删除账户？' : 'mobile.account.delete.code_title'}
+          {proof
+            ? copy.confirm
+            : stage === 'email'
+              ? copy.title
+              : 'mobile.account.delete.code_title'}
         </Heading>
         {/* The verification code sentence contains the account email. After translating this entire sentence here, it is displayed as it is without further translation by Text. */}
         <Typography.Paragraph align="center" color="muted" style={styles.body}>
           {stage === 'email'
-            ? translate(
-                locale,
-                '这会删除账户、登录状态和服务端用量记录。本机历史与词典也会在完成后清空，且无法恢复。',
-              )
-            : translate(locale, 'mobile.account.delete.code_sent', { email })}
+            ? email
+            : proof
+              ? copy.confirmed +
+                ' · ' +
+                email +
+                '\n' +
+                translate(
+                  locale,
+                  '这会删除账户、登录状态和服务端用量记录。本机历史与词典也会在完成后清空，且无法恢复。',
+                )
+              : translate(locale, 'mobile.account.delete.code_sent', { email })}
         </Typography.Paragraph>
       </View>
 
       <View style={styles.form}>
-        <View style={styles.subscription}>
-          <Typography.Paragraph color="muted">
-            {translate(locale, 'mobile.billing.delete_warning')}
-          </Typography.Paragraph>
-          {!billingAccount ? (
-            <Typography.Paragraph color="muted">
-              {translate(locale, 'mobile.billing.status.error')}
-            </Typography.Paragraph>
-          ) : null}
-          {billingAccount?.storeSubscriptions?.map((subscription) => (
-            <View key={subscription.id}>
-              <Typography.Paragraph>
-                {subscription.provider === 'apple' ? 'Apple App Store' : 'Google Play'}
-              </Typography.Paragraph>
+        {proof ? (
+          <>
+            <View style={styles.subscription}>
               <Typography.Paragraph color="muted">
-                {translate(locale, storeRenewalCopyKey(subscription))}
+                {translate(locale, 'mobile.billing.delete_warning')}
               </Typography.Paragraph>
+              {!billingAccount ? (
+                <Typography.Paragraph color="muted">
+                  {translate(locale, 'mobile.billing.status.error')}
+                </Typography.Paragraph>
+              ) : null}
+              {billingAccount?.storeSubscriptions?.map((subscription) => (
+                <View key={subscription.id}>
+                  <Typography.Paragraph>
+                    {subscription.provider === 'apple' ? 'Apple App Store' : 'Google Play'}
+                  </Typography.Paragraph>
+                  <Typography.Paragraph color="muted">
+                    {translate(locale, storeRenewalCopyKey(subscription))}
+                  </Typography.Paragraph>
+                </View>
+              ))}
+              {billingAccount?.subscription ? (
+                <View>
+                  <Typography.Paragraph color="muted">
+                    {translate(locale, 'mobile.billing.stripe_management')}
+                  </Typography.Paragraph>
+                  <Typography.Paragraph color="muted">
+                    {translate(locale, websiteRenewalCopyKey(billingAccount.subscription))}
+                  </Typography.Paragraph>
+                </View>
+              ) : null}
+              {onManageSubscriptions ? (
+                <Button
+                  disabled={busy !== null}
+                  label="mobile.billing.manage"
+                  variant="tertiary"
+                  onPress={onManageSubscriptions}
+                />
+              ) : null}
             </View>
-          ))}
-          {billingAccount?.subscription ? (
-            <View>
-              <Typography.Paragraph color="muted">
-                {translate(locale, 'mobile.billing.stripe_management')}
-              </Typography.Paragraph>
-              <Typography.Paragraph color="muted">
-                {translate(locale, websiteRenewalCopyKey(billingAccount.subscription))}
-              </Typography.Paragraph>
-            </View>
-          ) : null}
-          {onManageSubscriptions ? (
             <Button
-              disabled={busy !== null}
-              label="mobile.billing.manage"
-              variant="tertiary"
-              onPress={onManageSubscriptions}
+              label={copy.remove}
+              disabled={!!busy}
+              loading={busy === 'delete'}
+              onPress={() => void confirm()}
+              variant="danger"
             />
-          ) : null}
-        </View>
-        {stage === 'email' ? (
+          </>
+        ) : stage === 'email' ? (
           <>
             <Text localize={false} style={styles.hint}>
-              {translate(locale, 'mobile.account.delete.type_email', { email })}
+              {busy === 'verify'
+                ? copy.waiting
+                : visible.length === 1 && visible[0] === 'email_otp'
+                  ? copy.email
+                  : copy.intro}
             </Text>
-            <Field
-              keyboardType="email-address"
-              onChangeText={setTypedEmail}
-              placeholder="mobile.account.delete.email_placeholder"
-              value={typedEmail}
-            />
-            <Button
-              disabled={!emailMatches || busy !== null}
-              label="mobile.account.delete.send_code"
-              loading={busy === 'send'}
-              onPress={() => void send()}
-            />
+            {!options && error ? (
+              <Button
+                label={copy.verify}
+                onPress={() => {
+                  setError(null);
+                  retry((n) => n + 1);
+                }}
+              />
+            ) : null}
+            {visible.map((m) => (
+              <Button
+                key={m}
+                icon={
+                  m === 'apple' ? (
+                    <Icon
+                      color={visible.length === 1 ? theme.accentForeground : theme.foreground}
+                      name="apple"
+                    />
+                  ) : m === 'google' ? (
+                    <Image source={googleMark} style={{ width: 20, height: 20 }} />
+                  ) : undefined
+                }
+                label={copy.label(m)}
+                variant={visible.length === 1 ? 'primary' : 'secondary'}
+                disabled={!!busy || (m === 'email_otp' && seconds > 0)}
+                onPress={() => void (m === 'email_otp' ? send() : verify(m))}
+              />
+            ))}
+            {canSwitch ? (
+              <Button
+                variant="ghost"
+                label={other ? copy.back : copy.other}
+                disabled={!!busy}
+                onPress={() => {
+                  setOther(!other);
+                  setError(null);
+                }}
+              />
+            ) : null}
           </>
         ) : (
           <>
-            {/*
-             * The verification code is from HeroUI `InputOTP` (6 grids, 3+3), with the same layout as the desktop deletion function; it can be directly placed at the bottom of the page for `primary`.
-             * Replace the screen reading with the "6-digit verification code" in the interface language. The default setting in HeroUI is fixed English.
-             */}
             <View style={styles.otp}>
               <InputOTP
                 isInvalid={error !== null}
@@ -211,10 +312,9 @@ export function DeleteAccountScreen({
             </View>
             <Button
               disabled={code.length !== 6 || busy !== null}
-              label={busy === 'delete' ? '正在删除…' : 'mobile.account.delete.confirm'}
-              loading={busy === 'delete'}
-              onPress={() => void confirm()}
-              variant="danger"
+              label={copy.verify}
+              loading={busy === 'verify'}
+              onPress={() => void verify('email_otp')}
             />
           </>
         )}
@@ -237,11 +337,6 @@ export function DeleteAccountScreen({
 }
 
 const digits = (text: string): string => text.replace(/\D/g, '');
-
-/** Same normalization as the server: removing leading and trailing spaces, ignoring case. */
-function normalizeEmail(value: string): string {
-  return value.trim().toLowerCase();
-}
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({

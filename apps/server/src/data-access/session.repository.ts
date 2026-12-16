@@ -46,14 +46,19 @@ export const sessionRepository = {
     return result.rows.length > 0;
   },
   /** When a transaction client is passed in, it is conducted in the same transaction as verification code consumption and file creation. For the issuance path, refer to the auth/service.ts file. */
-  async create(userId: string, ttlSeconds: number, client?: PoolClient): Promise<SessionRecord> {
+  async create(
+    userId: string,
+    ttlSeconds: number,
+    client?: PoolClient,
+    method: string | null = null,
+  ): Promise<SessionRecord> {
     const id = randomUUID();
     const token = randomBytes(32).toString('base64url');
     const result = await (client ?? getPool()).query<SessionRow>(
-      `INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, last_seen_at)
-       VALUES ($1, $2, $3, statement_timestamp() + $4::interval, statement_timestamp(), statement_timestamp())
+      `INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, last_seen_at,auth_method)
+       VALUES ($1, $2, $3, statement_timestamp() + $4::interval, statement_timestamp(), statement_timestamp(),$5)
        RETURNING id, user_id, expires_at`,
-      [id, userId, hashToken(token), `${ttlSeconds} seconds`],
+      [id, userId, hashToken(token), `${ttlSeconds} seconds`, method],
     );
 
     return { id, userId, token, expiresAt: result.rows[0]!.expires_at.toISOString() };

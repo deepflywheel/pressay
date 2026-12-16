@@ -27,7 +27,7 @@ import {
   otpRepository,
 } from '../../data-access/otp.repository.js';
 import { handoffTicketRepository } from '../../data-access/handoff-ticket.repository.js';
-import { sessionRepository } from '../../data-access/session.repository.js';
+import { hashToken, sessionRepository } from '../../data-access/session.repository.js';
 import { toAuthUser, userRepository } from '../../data-access/user.repository.js';
 import { sendOtpEmail } from '../../integrations/email/otp-mailer.js';
 import { hasAdminQualification } from '../../platform/auth/admin-access.js';
@@ -83,7 +83,12 @@ async function exchangeEmailOtpForSession(
       const user = await userRepository.findOrCreateByEmail(email, client);
       if (legalAcceptance) await saveLegalAcceptance(client, user.id, legalAcceptance);
       const createSession = adminScope ? sessionRepository.createAdmin : sessionRepository.create;
-      const session = await createSession(user.id, env.AUTH_SESSION_TTL_SECONDS, client);
+      const session = await createSession(
+        user.id,
+        env.AUTH_SESSION_TTL_SECONDS,
+        client,
+        'email_otp',
+      );
       logServerEvent('info', {
         eventName: 'auth.session.created',
       });
@@ -106,10 +111,15 @@ async function exchangeHandoffTicketForSession(
   const env = getServerEnv();
   try {
     return await withTransaction(async (client) => {
-      const userId = await handoffTicketRepository.redeem(ticket, new Date(), client, codeVerifier);
-      const user = userId ? await userRepository.findById(userId, client) : null;
+      const grant = await handoffTicketRepository.redeem(ticket, new Date(), client, codeVerifier);
+      const user = grant ? await userRepository.findById(grant.user_id, client) : null;
       if (!user) return failure('invalid_request', '唤起链接已失效，请回到官网重新点击');
-      const session = await sessionRepository.create(user.id, env.AUTH_SESSION_TTL_SECONDS, client);
+      const session = await sessionRepository.create(
+        user.id,
+        env.AUTH_SESSION_TTL_SECONDS,
+        client,
+        grant?.auth_method,
+      );
       logServerEvent('info', { eventName: 'auth.session.created' });
       return { ok: true, body: { session: toAuthSession(session), user: toAuthUser(user) } };
     });
@@ -267,13 +277,14 @@ export function createAuthService(
       account: { readonly id: string; readonly email: string };
       challengeToken: string;
       emailOtpCode: string;
+      proofSession?: string;
     }): Promise<NoContentServiceResult> {
       try {
         const existingIntent = await hasBillingDeletionIntent(input.account.id);
         if (!existingIntent) {
-          const payload = decodeChallengeToken(input.challengeToken);
+          const payload = input.proofSession ? null : decodeChallengeToken(input.challengeToken);
           const accountEmail = input.account.email.trim().toLowerCase();
-          if (!payload || payload.email !== accountEmail) {
+          if (!input.proofSession && (!payload || payload.email !== accountEmail)) {
             return failure('otp_expired', '删除确认已失效，请重新获取验证码');
           }
           const verified = await withTransaction(async (client) => {
@@ -285,10 +296,29 @@ export function createAuthService(
             ) {
               return { ok: true as const, deleted: false };
             }
-            const consumed = await otpRepository.consume(
-              { challengeId: payload.challengeId, email: accountEmail, code: input.emailOtpCode },
-              client,
-            );
+            const consumed = input.proofSession
+              ? {
+                  ok:
+                    (
+                      await client.query(
+                        `UPDATE sessions SET deletion_hash=NULL,deletion_expires_at=NULL WHERE user_id=$1 AND token_hash=$2 AND deletion_hash=$3 AND deletion_expires_at>clock_timestamp() AND expires_at>clock_timestamp()`,
+                        [
+                          input.account.id,
+                          hashToken(input.proofSession),
+                          hashToken(input.challengeToken),
+                        ],
+                      )
+                    ).rowCount === 1,
+                  reason: 'expired',
+                }
+              : await otpRepository.consume(
+                  {
+                    challengeId: payload!.challengeId,
+                    email: accountEmail,
+                    code: input.emailOtpCode,
+                  },
+                  client,
+                );
             if (!consumed.ok) return { ok: false as const, reason: consumed.reason };
             if (!state.hasBillingAccount) {
               await userRepository.deleteAccount(input.account.id, client);

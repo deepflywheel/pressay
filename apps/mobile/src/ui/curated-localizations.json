@@ -174,9 +174,9 @@
     "provenance": "curated"
   },
   "mobile.account.delete.code_sent": {
-    "zhCN": "验证码已发送到 {email}，输入后即可永久删除账户。",
-    "en": "We sent a verification code to {email}. Enter it to permanently delete your account.",
-    "zhHant": "驗證碼已傳送至 {email}，輸入後即可永久刪除帳戶。",
+    "zhCN": "验证码已发送到 {email}。",
+    "en": "We sent a verification code to {email}.",
+    "zhHant": "驗證碼已傳送至 {email}。",
     "provenance": "curated"
   },
   "mobile.account.delete.confirm": {
