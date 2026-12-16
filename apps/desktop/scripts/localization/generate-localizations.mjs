@@ -127,8 +127,7 @@ Object.assign(curation, {
 });
 
 // Remove account double confirmation.
-Object.assign(curation, {
-});
+Object.assign(curation, {});
 
 /*
  * The collection scope and verifier share the same criterion (./localization/ui-strings.mjs).
