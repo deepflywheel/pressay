@@ -1,3 +1,6 @@
+import layersIcon from '@iconify-icons/gravity-ui/layers';
+import refreshIcon from '@iconify-icons/gravity-ui/arrows-rotate-right';
+import sidebarIcon from '@iconify-icons/gravity-ui/layout-side-content-left';
 import { ClientPolicies } from './client-policies.js';
 import { Icon as IconifyIcon } from '@iconify/react';
 import houseIcon from '@iconify-icons/gravity-ui/house';
@@ -450,6 +453,7 @@ function Dashboard({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [accessDenied, setAccessDenied] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
 
   useEffect(
@@ -561,11 +565,25 @@ function Dashboard({
   );
 
   return (
-    <div className="admin-shell">
+    <div className={collapsed ? 'admin-shell admin-collapsed' : 'admin-shell'}>
       <aside className="admin-sidebar">{sidebar()}</aside>
-      <main className="admin-content">
+      <main className="admin-content" data-view={view}>
+        <div className="admin-topbar">
+          <Button
+            variant="ghost"
+            size="sm"
+            isIconOnly
+            aria-label={t('policy.toggle')}
+            aria-expanded={!collapsed}
+            onPress={() => setCollapsed(!collapsed)}
+          >
+            <IconifyIcon icon={sidebarIcon} width={18} />
+          </Button>
+          <span className="text-muted">{t(groups[view])}</span>
+          <span aria-hidden="true">/</span>
+          {t(VIEW_TITLES[view])}
+        </div>
         <header className="admin-header">
-          {/* Pro Top Bar Style: The title is followed by the sm soft logo. Realm represents the current identity, not the title. */}
           <div className="admin-header-title">
             {/* Entry for narrow-screen sidebar collapse (Pro template mobile version): sm ghost icon button, hidden by style on wide-screen. */}
             <Button
@@ -578,9 +596,16 @@ function Dashboard({
             >
               <MenuIcon />
             </Button>
-            <Typography.Heading className="admin-page-title" level={1}>
-              {t(VIEW_TITLES[view])}
-            </Typography.Heading>
+            <div>
+              <Typography.Heading className="admin-page-title" level={1}>
+                {t(VIEW_TITLES[view])}
+              </Typography.Heading>
+              {view === 'policies' && (
+                <Typography color="muted" type="body-sm" className="mt-1">
+                  {t('policy.intro')}
+                </Typography>
+              )}
+            </div>
           </div>
           <Button
             onPress={() =>
@@ -591,8 +616,10 @@ function Dashboard({
                   : void load()
             }
             size="sm"
-            variant="tertiary"
+            variant="outline"
+            className="shrink-0 bg-surface"
           >
+            <IconifyIcon icon={refreshIcon} width={15} />
             {t('common.refresh')}
           </Button>
         </header>
@@ -676,16 +703,22 @@ const NAV_ITEMS = [
   ['users', 'nav.users'],
   ['speech', 'nav.speech'],
   ['policies', 'policy.title'],
-  ['feedback', 'nav.feedback'],
   ['audit', 'nav.audit'],
+  ['feedback', 'nav.feedback'],
   ['enterprise', 'nav.enterprise'],
 ] as const satisfies ReadonlyArray<readonly [View, MessageKey]>;
 
-/**
- * The sidebar content for wide-screen mode and narrow-screen drawer mode share this space.
- * Sidebar header is the current account (Pro sidebar header: avatar + name + role): The symbol occupies the position of the avatar, the name field contains the admin's email, and the role is Admin.
- * The symbol does not use the system font "Pressay"; it is similar to a word mark. The email is placeholder until a response is received from Skeleton.
- */
+const groups = {
+  overview: 'policy.work',
+  timing: 'policy.work',
+  users: 'policy.work',
+  speech: 'policy.services',
+  policies: 'policy.services',
+  audit: 'policy.services',
+  feedback: 'policy.contact',
+  enterprise: 'policy.contact',
+} as const satisfies Record<View, MessageKey>;
+
 function SidebarContent({
   email,
   feedbackOpenCount,
@@ -705,36 +738,44 @@ function SidebarContent({
   const { t } = useI18n();
   return (
     <>
-      <div className="admin-identity">
-        <PressayMark className="flex-none text-accent" size={28} />
-        <div className="min-w-0">
-          {email || !loading ? (
-            <Typography className="admin-identity-email" truncate type="body-sm" weight="medium">
-              {email}
-            </Typography>
-          ) : (
-            <Skeleton className="my-0.5 h-4 w-36 rounded-lg" />
-          )}
-          <Typography color="muted" type="body-xs" weight="medium">
-            Admin
-          </Typography>
-        </div>
+      <div className="flex items-center gap-2 px-2 py-1 text-xl font-bold">
+        <PressayMark className="text-accent" size={36} />
+        Pressay <span className="rounded-md bg-background px-2 py-1 text-xs text-muted">Admin</span>
       </div>
       <nav aria-label={t('nav.label')} className="admin-nav">
-        {NAV_ITEMS.map(([id, label]) => (
-          <Nav
-            active={view === id}
-            count={id === 'feedback' ? (feedbackOpenCount ?? 0) : 0}
-            countLabel="nav.feedback_open"
-            icon={id}
-            key={id}
-            label={t(label)}
-            onClick={() => onNavigate(id)}
-          />
+        {(['policy.work', 'policy.services', 'policy.contact'] as const).map((group) => (
+          <div key={group} className="grid gap-1">
+            <div className="px-4 pb-1 text-xs text-muted">{t(group)}</div>
+            {NAV_ITEMS.filter(([id]) => groups[id] === group).map(([id, label]) => (
+              <Nav
+                active={view === id}
+                count={id === 'feedback' ? (feedbackOpenCount ?? 0) : 0}
+                countLabel="nav.feedback_open"
+                icon={id}
+                key={id}
+                label={t(label)}
+                onClick={() => onNavigate(id)}
+              />
+            ))}
+          </div>
         ))}
       </nav>
       <div className="admin-sidebar-footer">
         <Separator />
+        <div className="admin-identity">
+          <div className="min-w-0">
+            {email || !loading ? (
+              <Typography className="admin-identity-email" truncate type="body-sm" weight="medium">
+                {email}
+              </Typography>
+            ) : (
+              <Skeleton className="my-0.5 h-4 w-36 rounded-lg" />
+            )}
+            <Typography color="muted" type="body-xs" weight="medium">
+              Admin
+            </Typography>
+          </div>
+        </div>
         <div className="admin-sidebar-actions">
           <Button className="admin-nav-item" onPress={onSignOut} variant="ghost">
             <NavigationIcon name="logout" />
@@ -816,7 +857,7 @@ function NavigationIcon({ name }: { name: View | 'logout' }) {
     overview: houseIcon,
     timing: stopwatchIcon,
     users: personsIcon,
-    policies: auditIcon,
+    policies: layersIcon,
     speech: microphoneIcon,
     feedback: feedbackIcon,
     audit: auditIcon,
