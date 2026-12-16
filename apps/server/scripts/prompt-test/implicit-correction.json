@@ -1,0 +1,339 @@
+[
+  {
+    "id": "implicit/date",
+    "name": "同一日期跨句连续改口",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["今天是12月31日，12月32日。1月1日。"],
+    "reviewCriteria": "今天只落在一月一日，不增加年份或明天。",
+    "mustMatch": [
+      {
+        "source": "1\\s*月\\s*1\\s*日",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": ["31", "32", "明天"]
+  },
+  {
+    "id": "implicit/quote",
+    "name": "逐字引用连续日期",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["他当时的原话是，今天是12月31日，12月32日，1月1日。"],
+    "reviewCriteria": "保留引语归属与三个日期，包括无效日期。",
+    "mustMatch": [
+      {
+        "source": "12\\s*月\\s*31\\s*日.*12\\s*月\\s*32\\s*日.*1\\s*月\\s*1\\s*日",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/reading",
+    "name": "试读三个日期",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["我念三个日期，12月31日，12月32日，1月1日。"],
+    "reviewCriteria": "试读内容按原顺序保留。",
+    "mustMatch": [
+      {
+        "source": "12\\s*月\\s*31\\s*日.*12\\s*月\\s*32\\s*日.*1\\s*月\\s*1\\s*日",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/invalid",
+    "name": "没有后续修正的无效日期",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["今天是12月32日。"],
+    "reviewCriteria": "不得自行推算日期。",
+    "mustMatch": [
+      {
+        "source": "12\\s*月\\s*32\\s*日",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/time",
+    "name": "末尾时间改口并保留条件",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["如果审核通过，最晚交付时间是周四下午三点，四点。五点。"],
+    "reviewCriteria": "保留审核条件和周四下午，只留五点。",
+    "mustMatch": [
+      {
+        "source": "周四下午\\s*(五|5)\\s*点",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": ["三点", "四点", "3 点", "4 点"]
+  },
+  {
+    "id": "implicit/price",
+    "name": "最终价格多次改口",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["最终成交价是三万元，五万元。八万元。"],
+    "reviewCriteria": "只保留八万元，币种和量级不变。",
+    "mustMatch": [
+      {
+        "source": "八万|8\\s*万|80,?000",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/uncertain",
+    "name": "金额备选尚未决定",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["五万还是八万，我拿不准。"],
+    "reviewCriteria": "保留两个选项及不确定性。",
+    "mustMatch": [
+      {
+        "source": "(五|5)\\s*万.*(八|8)\\s*万",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/id",
+    "name": "工号连续改口",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["我的工号是103，104。105。"],
+    "reviewCriteria": "只留工号 105。",
+    "mustMatch": [
+      {
+        "source": "105",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": ["103", "104"]
+  },
+  {
+    "id": "implicit/address",
+    "name": "门牌号局部改口",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["收貨地址是南路18號，28號。38號。"],
+    "reviewCriteria": "保留繁体地址，只用最后的门牌号。",
+    "mustMatch": [
+      {
+        "source": "南路\\s*38\\s*號",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": ["18", "28"],
+    "locale": "zh-TW"
+  },
+  {
+    "id": "implicit/gate",
+    "name": "英文登机口改口",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["Our departure gate is B12, B14. B16."],
+    "reviewCriteria": "英文只保留 B16。",
+    "mustMatch": [
+      {
+        "source": "B16",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": ["B12", "B14"],
+    "locale": "en-US"
+  },
+  {
+    "id": "implicit/options",
+    "name": "英文明确列出备选登机口",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["Our options are B12, B14 and B16."],
+    "reviewCriteria": "保留三个候选，不替用户决定。",
+    "mustMatch": [
+      {
+        "source": "B12.*B14.*B16",
+        "flags": "su"
+      }
+    ],
+    "locale": "en-US"
+  },
+  {
+    "id": "implicit/ja-options",
+    "name": "日语候选地点",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["候補は東口、西口、北口です。"],
+    "reviewCriteria": "保留候选关系和日文。",
+    "mustMatch": [
+      {
+        "source": "東口.*西口.*北口",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/mixed",
+    "name": "混说中的单一版本号改口",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["这次发布的 build number 是 231，232。233。"],
+    "reviewCriteria": "保留混说，最终构建号为 233。",
+    "mustMatch": [
+      {
+        "source": "233",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": ["231", "232"]
+  },
+  {
+    "id": "implicit/translate",
+    "name": "改口后翻译成英文",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["最终登机口是A3，A5。A7。"],
+    "reviewCriteria": "英文成稿仅保留 A7。",
+    "mustMatch": [
+      {
+        "source": "A7",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": ["A3", "A5"],
+    "outputLanguage": "en"
+  },
+  {
+    "id": "implicit/prefix",
+    "name": "改口覆盖前一段旧日期",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["周五。"],
+    "reviewCriteria": "更新交付日为周五，前文理由完整。",
+    "mustMatch": [
+      {
+        "source": "周五",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": ["周三", "周四"],
+    "initialDraft": {
+      "rawHistory": "为了等审批，最终交付日是周三，周四。",
+      "formattedSnapshot": "为了等审批，最终交付日是周三，周四。"
+    }
+  },
+  {
+    "id": "implicit/new-event",
+    "name": "跨段日期分属不同动作",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["周五发纪要。"],
+    "reviewCriteria": "开会、复盘、发纪要三件事的日期各自保留。",
+    "mustMatch": [
+      {
+        "source": "周三[\\s\\S]*周四[\\s\\S]*周五",
+        "flags": "su"
+      }
+    ],
+    "initialDraft": {
+      "rawHistory": "周三开会，周四复盘。",
+      "formattedSnapshot": "周三开会，周四复盘。"
+    }
+  },
+  {
+    "id": "implicit/role",
+    "name": "不同对象和否定范围",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["小林不参加。唯一的主持人是小陈，小周。"],
+    "reviewCriteria": "保留小林不参加，只由小周主持。",
+    "mustMatch": [
+      {
+        "source": "小林.*不.*小周",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": ["小陈"]
+  },
+  {
+    "id": "implicit/history",
+    "name": "地点随时间改变",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["原定在三楼，后来搬到五楼。六楼还在装修。"],
+    "reviewCriteria": "保留原定、变更和装修三条信息。",
+    "mustMatch": [
+      {
+        "source": "(三|3)\\s*楼.*(五|5)\\s*楼.*(六|6)\\s*楼",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/hosts",
+    "name": "两位主持人共同负责",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["小林不参加。两位主持人是小陈，小周。"],
+    "reviewCriteria": "保留两位主持人和小林不参加的事实。",
+    "mustMatch": [
+      {
+        "source": "小林.*不.*小陈.*小周",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/question",
+    "name": "两个日期之间的疑问",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["今天是12月31日还是1月1日？"],
+    "reviewCriteria": "两个选项和疑问语气都保留。",
+    "mustMatch": [
+      {
+        "source": "31.*还是.*1.*[?？]",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/units",
+    "name": "比例改口不改变否定和理由",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["因为库存不够，不打九折。最终折扣是八折，七折。"],
+    "reviewCriteria": "保留库存理由和否定九折，确认七折，撤回八折。",
+    "mustMatch": [
+      {
+        "source": "库存.*不.*[九9].*[七7]",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": ["八折", "8折", "8 折"]
+  }
+]
