@@ -15,6 +15,34 @@ function promptRequest({ messages, temperature, maxOutputTokens }: LlmRequest) {
 const vocabulary = [{ word: '星澜', heardAs: ['星蓝'] }];
 
 describe('模型调用边界的 Prompt 基线', () => {
+  it('scopes punctuation to dictation and defers the right boundary until stop', () => {
+    const input = {
+      outputLanguage: 'auto',
+      vocabulary,
+      previous: 'Earlier.',
+      raw: 'Hello',
+      finalTail: true,
+      dictationContext: { input: { before: 'Hi', after: '.' } },
+    };
+    const system = (overrides: Partial<Parameters<typeof buildDictationPrompt>[0]>) =>
+      buildDictationPrompt({ ...input, ...overrides })[0]!.content;
+    expect(system({})).toEqual(system({ punctuationStyle: 'smart' }));
+    expect(system({})).toContain('日常聊天');
+    expect(system({ punctuationStyle: 'full' })).toContain('简短陈述句也加句号');
+    const omit = system({ punctuationStyle: 'omitFinalPeriod' });
+    expect(omit).toContain('只省略整篇口述末尾的句号');
+    expect(omit).toContain('保留与后文断句所需的标点');
+    expect(omit).toContain('明确口述的标点优先');
+    expect(omit).toContain('input.before');
+    expect(omit).toContain('input.after');
+    expect(system({ finalTail: false, punctuationStyle: 'full' })).toEqual(
+      system({ finalTail: false }),
+    );
+    expect(system({ outputLanguage: 'ja', punctuationStyle: 'full' })).toEqual(
+      system({ outputLanguage: 'ja' }),
+    );
+  });
+
   it.each([
     {
       name: '普通段',
@@ -157,7 +185,7 @@ describe('模型调用边界的 Prompt 基线', () => {
     const ordinarySystem = ordinaryMessage.content;
     const [fixedPolicy, settings] = rawPolicy.split('{{languageSettings}}');
 
-    expect(settings).toBe('\n\n{{vocabulary}}\n');
+    expect(settings).toBe('\n\n{{punctuation}}\n\n{{vocabulary}}\n');
     for (const { content: system, cachePrefixLength } of [ordinaryMessage, translationMessage]) {
       expect(cachePrefixLength).toBe(fixedPolicy!.trimEnd().length);
       expect(system.slice(0, cachePrefixLength)).toBe(fixedPolicy!.trimEnd());
@@ -165,7 +193,7 @@ describe('模型调用边界的 Prompt 基线', () => {
       expect(system.slice(cachePrefixLength)).toContain('<<<\n星蓝 → 星澜\n>>>');
       expect(system).toContain('每项为 `[操作, 原样锚点, 内容]`');
       expect(system).toContain('<<<\n星蓝 → 星澜\n>>>');
-      expect(system).not.toMatch(/{{(?:vocabulary|languageSettings)}}/);
+      expect(system).not.toMatch(/{{(?:vocabulary|languageSettings|punctuation)}}/);
     }
     const emptySystem = buildDictationPrompt({
       outputLanguage: 'auto',

@@ -1931,6 +1931,13 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
  ADD COLUMN avatar_bytes bytea, ADD COLUMN avatar_checked_at timestamptz`,
     ],
   },
+  {
+    id: '0110_punctuation_style',
+    statements: [
+      `ALTER TABLE user_preferences ADD COLUMN punctuation_style text NOT NULL DEFAULT 'smart'
+         CHECK (punctuation_style IN ('smart', 'omitFinalPeriod', 'full'))`,
+    ],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.

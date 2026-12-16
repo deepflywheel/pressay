@@ -33,7 +33,7 @@ import { localizedLanguageName } from '../../ui/language-display';
 import { INTERFACE_LANGUAGE_NAMES } from '../../ui/language-names.localized';
 import { formatList } from '../../ui/list-format.localized';
 
-type PickerKind = 'interface' | 'spoken' | null;
+type PickerKind = 'interface' | 'spoken' | 'punctuation' | null;
 
 /** Order of writing follows the localization rules: Follow the system → English → Simplified Chinese → Traditional Chinese; terms referring to languages are self-referenced and not translated along with the interface. */
 const INTERFACE_LOCALES = ['en-US', 'zh-CN', 'zh-TW'] as const;
@@ -131,6 +131,27 @@ export function SettingsScreen({
     savePreference({ spokenLanguages: next });
   };
 
+  const punctuationOptions = [
+    {
+      value: 'smart',
+      label: translate(locale, 'mobile.punctuation.smart'),
+      description: translate(locale, 'mobile.punctuation.smart_hint'),
+    },
+    {
+      value: 'omitFinalPeriod',
+      label: translate(locale, 'mobile.punctuation.omit_final_period'),
+      description: translate(locale, 'mobile.punctuation.omit_final_period_hint'),
+    },
+    {
+      value: 'full',
+      label: translate(locale, 'mobile.punctuation.full'),
+      description: translate(locale, 'mobile.punctuation.full_hint'),
+    },
+  ] as const;
+  const punctuation =
+    punctuationOptions.find((option) => option.value === preferences.punctuationStyle) ??
+    punctuationOptions[0];
+
   if (page === 'keyboards') return <KeyboardsScreen onBack={() => setPage('root')} />;
   if (page === 'translation') return <TranslationLanguagesScreen onBack={() => setPage('root')} />;
 
@@ -173,6 +194,11 @@ export function SettingsScreen({
           valueIsUserContent
           onPress={() => setPicker('spoken')}
           title="mobile.settings.dictation_languages"
+        />
+        <Row
+          title="mobile.punctuation.title"
+          value={punctuation.label}
+          onPress={() => setPicker('punctuation')}
         />
         <Row
           value={
@@ -224,6 +250,23 @@ export function SettingsScreen({
             })),
           ]}
           value={explicitLocale ?? FOLLOW_SYSTEM}
+        />
+      </Sheet>
+
+      <Sheet
+        description="mobile.punctuation.scope"
+        onClose={() => setPicker(null)}
+        size="content"
+        title="mobile.punctuation.title"
+        visible={picker === 'punctuation'}
+      >
+        <RadioList
+          value={punctuation.value}
+          options={punctuationOptions}
+          onChange={(punctuationStyle) => {
+            savePreference({ punctuationStyle });
+            setPicker(null);
+          }}
         />
       </Sheet>
 
