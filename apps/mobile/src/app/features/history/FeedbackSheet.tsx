@@ -1,3 +1,4 @@
+import { validateFeedbackMessage } from '@pressay/speech-client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type TextInput } from 'react-native';
 import { Button as HeroButton } from 'heroui-native';
@@ -25,6 +26,7 @@ import { useTheme, withAlpha, type Theme } from '../../../ui/theme';
 /** Single open feedback form: The attached historical rows and the feedback ID generated during this opening (reusable after retrying, discarded upon closing). */
 export interface FeedbackTarget {
   feedbackId: string;
+  refreshed: Promise<RecordingHistoryEntry>;
   /** The line displayed after the historical page was merged. */
   row: RecordingHistoryEntry;
   /** Its original line in the historical log; null when there is only audio recording and no historical lines. */
@@ -136,7 +138,12 @@ function FeedbackForm({
   /** Whether the text area is focused: The emphasis color outline is drawn on the entire composite container, not on the text area itself. */
   const [focused, setFocused] = useState(false);
   /** Number of bytes that can be attached as audio recording; null indicates that there is no available local recording, or the server does not accept audio recordings, and only text is sent. */
-  const [audioBytes, setAudioBytes] = useState<number | null>(null);
+  const [audioBytes, setAudioBytes] = useState<number | null>();
+  const preparation = useRef<Promise<{ row: RecordingHistoryEntry; bytes: number | null }> | null>(
+    null,
+  );
+  const pending = useRef(false);
+  const { message: text, tooLong } = validateFeedbackMessage(message, FEEDBACK_MESSAGE_MAX_LENGTH);
   const [phase, setPhase] = useState<Phase>('editing');
   const [error, setError] = useState<Localizable | null>(null);
   /**
@@ -159,7 +166,11 @@ function FeedbackForm({
   useEffect(() => {
     const scope = guard.current!;
     scope.alive = true;
-    void probeFeedbackAudio(target.row, capabilities).then((bytes) => {
+    preparation.current ??= target.refreshed.then(async (row) => ({
+      row,
+      bytes: current() ? await probeFeedbackAudio(row, capabilities) : null,
+    }));
+    void preparation.current.then(({ bytes }) => {
       if (scope.alive && scope.current()) setAudioBytes(bytes);
     });
     return () => {
@@ -190,6 +201,7 @@ function FeedbackForm({
         body,
         current,
         signal: controller.signal,
+        wantsAudio: capabilities.audio && body.entry.recording !== null,
         recordingId: body.audioBytes !== null && recording ? recording.id : null,
       });
       if (result === 'aborted' || !current()) return;
@@ -205,30 +217,55 @@ function FeedbackForm({
   };
 
   const send = async () => {
-    const text = message.trim();
-    if (phase !== 'editing' || !text || !token) return;
-    setPhase('sending');
-    setError(null);
-    // Environment pickup time.
-    const environment = await readFeedbackEnvironment(locale);
-    if (!current()) return;
-    await deliver(
-      {
-        feedbackId: target.feedbackId,
-        message: text,
-        entry: buildFeedbackEntry(target.row, target.stored, state.account?.encryptionPublicKey),
-        environment,
-        audioBytes,
-      },
-      'editing',
-    );
+    if (
+      phase !== 'editing' ||
+      pending.current ||
+      !text ||
+      tooLong ||
+      !token ||
+      !preparation.current
+    )
+      return;
+    pending.current = true;
+    try {
+      setPhase('sending');
+      setError(null);
+      // Environment pickup time.
+      const [{ row, bytes }, environment] = await Promise.all([
+        preparation.current,
+        readFeedbackEnvironment(locale),
+      ]);
+      if (!current()) return;
+      await deliver(
+        {
+          feedbackId: target.feedbackId,
+          message: text,
+          entry: buildFeedbackEntry(row, target.stored, state.account?.encryptionPublicKey),
+          environment,
+          audioBytes: bytes,
+        },
+        'editing',
+      );
+    } catch {
+      if (current()) {
+        setError('mobile.feedback.send_failed');
+        setPhase('editing');
+      }
+    } finally {
+      pending.current = false;
+    }
   };
 
   const retry = async () => {
     const body = delivered.current;
-    if (phase !== 'audio_failed' || !body) return;
-    setPhase('retrying');
-    await deliver(body, 'audio_failed');
+    if (phase !== 'audio_failed' || pending.current || !body) return;
+    pending.current = true;
+    try {
+      setPhase('retrying');
+      await deliver(body, 'audio_failed');
+    } finally {
+      pending.current = false;
+    }
   };
 
   if (phase === 'audio_failed' || phase === 'retrying') {
@@ -251,7 +288,7 @@ function FeedbackForm({
   }
 
   /** The line contains an attached recording: The recording is mentioned in the accompanying instructions. */
-  const attachable = Boolean(recording) && audioBytes !== null;
+  const attachable = Boolean(recording) && audioBytes != null;
   return (
     <View>
       {/*
@@ -266,6 +303,7 @@ function FeedbackForm({
             <HeroButton
               accessibilityLabel={translate(locale, 'mobile.feedback.attachment_info')}
               hitSlop={8}
+              isDisabled={audioBytes === undefined}
               isIconOnly
               onPress={() =>
                 onShowInfo(
@@ -292,7 +330,6 @@ function FeedbackForm({
           bare
           disabled={busy}
           inputRef={inputRef}
-          maxLength={FEEDBACK_MESSAGE_MAX_LENGTH}
           multiline
           onChangeText={setMessage}
           onFocusChange={setFocused}
@@ -301,15 +338,17 @@ function FeedbackForm({
           value={message}
         />
       </View>
-      {error ? (
+      {tooLong || error ? (
         <View style={styles.error}>
-          <ErrorText>{translate(locale, error)}</ErrorText>
+          <ErrorText>
+            {translate(locale, tooLong ? 'mobile.feedback.message_too_long' : error!)}
+          </ErrorText>
         </View>
       ) : null}
       <View style={styles.actions}>
         <Button disabled={busy} label="取消" onPress={onClose} size="sm" variant="ghost" />
         <Button
-          disabled={!message.trim()}
+          disabled={!text || tooLong}
           label="mobile.feedback.send"
           loading={busy}
           onPress={() => void send()}
