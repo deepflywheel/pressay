@@ -514,6 +514,7 @@ export function setupVoiceRunControllerTest(): void {
       armingChannel: null,
       preparedChannelTicket: null,
       initialContext: null,
+      commandContext: undefined,
       quotaAwareRun: false,
       quotaBackupRun: false,
       quotaContinuationTicket: undefined,

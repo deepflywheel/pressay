@@ -160,6 +160,24 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * The rewrite range `frozenSelection` was frozen from (held "Help me write" key, released on a block at `T_confirm`);
    * nil when the material is the selection read at `T_press`. Write-back recomputes this range around the cursor.
    */
+  private var writingContext: [String: String] = [:]
+
+  private func readWritingContext() -> [String: String] {
+    guard !secureInput else { return [:] }
+    var input: [String: String] = [:]
+    if let text = textDocumentProxy.documentContextBeforeInput, !text.isEmpty {
+      var units = text.utf16.suffix(PressayWritingWindow.before)
+      if let first = units.first, UTF16.isTrailSurrogate(first) { units = units.dropFirst() }
+      input["before"] = String(decoding: units, as: UTF16.self)
+    }
+    if let text = textDocumentProxy.documentContextAfterInput, !text.isEmpty {
+      var units = text.utf16.prefix(PressayWritingWindow.after)
+      if let last = units.last, UTF16.isLeadSurrogate(last) { units = units.dropLast() }
+      input["after"] = String(decoding: units, as: UTF16.self)
+    }
+    return input
+  }
+
   private var frozenScope: PressayRewriteScope?
   /** The run whose rewrite range is still being read (capture already runs since the release). */
   private var rewriteReadRequestId: String?
@@ -1062,6 +1080,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     voiceConfirmedAtTicks = 0
     voiceStoppedAtTicks = 0
     voiceLockActive = false
+    writingContext = [:]
     commandOrigin = nil
     commandRunRestored = false
     switch PressayCommandModePolicy.modeAtPress(
@@ -1077,6 +1096,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     case .command(let selection):
       voiceMode = .command
       frozenSelection = selection
+      writingContext = readWritingContext()
       if let app = hostAppBundleIdentifier(expiring: false), let document = currentDocumentIdentifier {
         commandOrigin = (app, document)
       }
@@ -1948,6 +1968,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     guard activeRequestId == nil, !secureInput, PressayStore.authSnapshot() == auth else {
       frozenSelection = nil
       frozenScope = nil
+      writingContext = [:]
       commandOrigin = nil
       transitionVoicePanel(to: .idle)
       return
@@ -2008,6 +2029,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     pendingPressAuth = nil
     startRecording(auth: auth, haptics: false)
     guard activeRequestId != nil else {
+      writingContext = [:]
       commandOrigin = nil
       voiceMode = .dictation
       frozenSelection = nil
@@ -2297,6 +2319,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     guard captureLifecycle.restore(requestId, committed: committed, stopping: stopping) else { return }
     activeRequestId = requestId
     historyRunAuth = (requestId, auth)
+    writingContext = [:]
     commandOrigin = nil
     commandRunRestored = true
     // The pattern is frozen with run in request.json, and the translation target is frozen in commit.json: The rebuilt keyboard returns the same pattern.
@@ -2314,6 +2337,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     case .command(let selection):
       voiceMode = .command
       frozenSelection = selection
+      writingContext = request["writingContext"] as? [String: String] ?? [:]
       frozenScope = PressayCommandModePolicy.restoredRewriteScope(request: request, commit: commitMark)
     }
     stopRequested = stopping
@@ -2344,6 +2368,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       "timeSourceId": "mach-absolute",
       "pressedAtTicks": String(voicePressedAtTicks),
     ]
+    if voiceMode == .command, frozenScope == nil, !writingContext.isEmpty {
+      request["writingContext"] = writingContext
+    }
     if voiceMode == .command, let selection = frozenSelection, !selection.isEmpty { request["selection"] = selection }
     runContext = nil
     if voiceMode != .command && !secureInput {
@@ -2737,6 +2764,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     voiceRemainingSeconds = nil
     voiceLockActive = false
     // The selection, application, and action will only be valid for this run.
+    writingContext = [:]
     commandOrigin = nil
     commandRunRestored = false
     voiceMode = .dictation
@@ -2959,7 +2987,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       delivery: delivery,
       frozenSelection: selection,
       currentSelection: secureInput ? nil : textDocumentProxy.selectedText,
-      keyboardPresent: keyboardVisible && !secureInput && sameOrigin
+      keyboardPresent: keyboardVisible && !secureInput && sameOrigin && writingContext == readWritingContext()
     ) {
     case .replace, .insert:
       // `insertText` Naturally replaces the current selection; inserts at the cursor position when there is no selection. It is determined that the current selection is the segment that needs to be moved (or there is no selection at all).

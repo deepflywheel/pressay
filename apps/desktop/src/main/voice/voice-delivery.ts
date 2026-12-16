@@ -6,6 +6,7 @@ import type {
   DeliveryResult,
   DesktopInputMode,
 } from '../../shared/ipc-contract.js';
+import { writingContext } from './dictation-context.js';
 import { canInsertWritingResult } from './writing-delivery.js';
 import { desktopNotifications } from '../notifications/desktop-notifications.js';
 import { dictionaryObservation } from '../dictionary/dictionary-observation.js';
@@ -64,6 +65,7 @@ type DeliveryAbortCause = 'aborted' | 'voided' | 'superseded' | 'run-ended';
 /** The delivery placeholder and cancellation status share the same owner; once the native write is issued, it can only wait for it to be finalized. */
 export interface DeliveryAttempt {
   commandTargetId?: string;
+  commandContext?: ReturnType<typeof writingContext>;
   readonly outcome: RunOutcome;
   readonly target: FocusTargetSnapshot | null;
   /** During the delivery period, the run may be terminated and the trace cleared; the diagnosis remains associated with this delivery. */
@@ -140,8 +142,24 @@ export class VoiceDelivery {
     }
 
     if (outcome.delivery !== undefined || outcome.selection !== undefined) {
-      if (!preflight.target || preflight.target.appBundleId !== attempt.target?.appBundleId) {
+      if (
+        !preflight.target ||
+        preflight.target.id !== attempt.target?.id ||
+        preflight.target.appBundleId !== attempt.target?.appBundleId
+      ) {
         return this.copyFallback(outcome, 'target-lost', preflight.appName);
+      }
+      if (attempt.commandContext) {
+        const current = writingContext(
+          await nativeHelper.dictationContext('input', preflight.target.id),
+        );
+        if (isCancelled()) return { outcome: 'aborted' };
+        if (
+          current?.before !== attempt.commandContext.before ||
+          current?.after !== attempt.commandContext.after
+        ) {
+          return this.copyFallback(outcome, 'target-lost', preflight.appName);
+        }
       }
       const selection = await nativeHelper.selectionSnapshot();
       if (isCancelled()) return { outcome: 'aborted' };

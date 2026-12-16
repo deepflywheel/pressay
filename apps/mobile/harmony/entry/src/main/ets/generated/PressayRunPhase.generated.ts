@@ -98,6 +98,8 @@ export const RECORDING_LIMITS = {
 
 /** Command mode limits shared by every client: UTF-16 lengths (instruction after trim) and the request timeout. */
 export const COMMAND_LIMITS = {
+  "beforeMaxLength": 2000,
+  "afterMaxLength": 1000,
   "instructionMaxLength": 500,
   "textMaxLength": 20000,
   "requestTimeoutMs": 30000

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { DisplayLocale, VocabularyTerm } from '@pressay/contracts';
+import type { CommandRequestBody, DisplayLocale, VocabularyTerm } from '@pressay/contracts';
 import { LlmError, type LlmRuntime } from '@deepflywheel/llm';
 
 import { raceRuntimes, type RaceBranch } from '../../integrations/llm/race.js';
@@ -20,6 +20,7 @@ import { completeRefinePrompt, getRefineRuntime } from '../../integrations/llm/r
  */
 
 export interface RewriteInput {
+  readonly context?: CommandRequestBody['context'];
   readonly displayLocale?: DisplayLocale | undefined;
   readonly semantics?: 'writing' | undefined;
   readonly text: string;
@@ -108,7 +109,11 @@ function buildPrompt(input: RewriteInput): ReturnType<typeof buildHttpWritingPro
   if (input.semantics !== 'writing') {
     return buildLegacyCommandPrompt({ ...promptInput, draftScript: dominantScript(input.text) });
   }
-  return buildHttpWritingPrompt({ ...promptInput, displayLocale: input.displayLocale });
+  return buildHttpWritingPrompt({
+    ...promptInput,
+    context: input.context,
+    displayLocale: input.displayLocale,
+  });
 }
 
 /**
@@ -175,8 +180,21 @@ function finalizeEditOutput(source: string, raw: string): string {
   return output;
 }
 
+/** Keep useful word separators and line breaks, but avoid stray spaces at Chinese sentence boundaries. */
+function joinWritingText(text: string, context: NonNullable<RewriteInput['context']>): string {
+  if (/[。！？；，、]$/u.test(context.before ?? ''))
+    text = text.replace(/^ +(?=\p{Script=Han})/u, '');
+  if (/^[。！？；，、]/u.test(context.after ?? '')) text = text.replace(/ +$/u, '');
+  return text;
+}
+
 const writingOutputSchema = z.union([
-  z.object({ delivery: z.enum(['replace', 'insert']), text: z.string().trim().min(1) }).strict(),
+  z
+    .object({
+      delivery: z.enum(['replace', 'insert']),
+      text: z.string().refine((value) => value.trim().length > 0),
+    })
+    .strict(),
   z.object({ fail: z.enum(['missing_info', 'capability_unavailable']) }).strict(),
 ]);
 
@@ -216,9 +234,13 @@ export async function executeRewrite(
       if ('fail' in result) throw new RewriteInstructionUnclearError('写作要求无法执行');
       delivery = result.delivery;
       if (delivery === 'replace' && !core) throw new RewriteUnavailableError('空素材不能替换');
-      if (delivery === 'replace' && result.text === core)
+      const output =
+        delivery === 'insert' && input.context
+          ? joinWritingText(result.text, input.context)
+          : result.text.trim();
+      if (delivery === 'replace' && output === core)
         throw new RewriteInstructionUnclearError('未改变素材');
-      finalText = delivery === 'replace' ? `${leading}${result.text}${trailing}` : result.text;
+      finalText = delivery === 'replace' ? `${leading}${output}${trailing}` : output;
     } else {
       const coreOutput = finalizeEditOutput(core, content);
       finalText = `${leading}${coreOutput}${trailing}`;

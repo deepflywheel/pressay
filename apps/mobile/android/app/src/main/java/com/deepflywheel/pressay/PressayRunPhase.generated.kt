@@ -83,6 +83,8 @@ object PressayRecordingLimits {
 
 /** Command mode limits shared by every client: UTF-16 lengths (instruction after trim) and the request timeout. */
 object PressayCommandLimits {
+  const val BEFORE_MAX_LENGTH = 2000
+  const val AFTER_MAX_LENGTH = 1000
   const val INSTRUCTION_MAX_LENGTH = 500
   const val TEXT_MAX_LENGTH = 20000
   const val REQUEST_TIMEOUT_MS = 30000L

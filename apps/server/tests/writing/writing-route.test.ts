@@ -224,6 +224,26 @@ describe('POST /v1/commands', () => {
     await app.close();
   });
 
+  it('写作请求将相邻文字送给引擎，空选区保持为空', async () => {
+    const app = buildApp();
+    const context = { before: '阿桃放飞风筝。', after: '天色暗了。' };
+    await post(app, { ...validBody, semantics: 'writing', text: '', context });
+    expect(executeRewriteMock.mock.calls[0]?.[0]).toMatchObject({ text: '', context });
+    await app.close();
+  });
+
+  it.each([{ before: 'x'.repeat(2001) }, { after: '😀'.repeat(501) }, { appId: 'forbidden' }])(
+    '拒绝越界或含宿主标识的补写上下文（第 %# 组）',
+    async (context) => {
+      const app = buildApp();
+      expect((await post(app, { ...validBody, semantics: 'writing', context })).statusCode).toBe(
+        400,
+      );
+      expect(executeRewriteMock).not.toHaveBeenCalled();
+      await app.close();
+    },
+  );
+
   it('cursorOffset 不再属于请求契约，传入时直接拒绝', async () => {
     const app = buildApp();
     const response = await post(app, { ...validBody, cursorOffset: 2 });

@@ -1,14 +1,14 @@
 /**
  * Command mode writing request (Android `PressayRewriteClient`): the selection frozen when "Help me write" was
  * pressed (empty when none) + the spoken instruction → POST /api/v1/commands → the new text and its delivery
- * intent, in one round trip. The request carries no target-app context.
+ * intent, in one round trip. Adjacent text is read-only.
  */
 import hilog from '@ohos.hilog';
 import http from '@ohos.net.http';
 import util from '@ohos.util';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { COMMAND_LIMITS } from '../generated/PressayRunPhase.generated';
-import { PressayStore } from '../pressay/PressayStore';
+import type { PressayStore } from '../pressay/PressayStore';
 import {
   commandRejectionKey,
   commandTransportKey,
@@ -45,6 +45,7 @@ export function rewriteSelection(
   selection: string,
   instruction: string,
   displayLocale: string,
+  context?: Record<string, string>,
 ): PendingRewrite {
   const request = http.createHttp();
   let cancelled = false;
@@ -58,6 +59,7 @@ export function rewriteSelection(
         selection,
         instruction,
         displayLocale,
+        context,
       );
     } finally {
       if (!cancelled) request.destroy();
@@ -82,6 +84,7 @@ async function executeRewrite(
   selection: string,
   instruction: string,
   displayLocale: string,
+  context?: Record<string, string>,
 ): Promise<RewriteResult> {
   // Owner gate and credentials from one auth snapshot, read just before going out.
   const auth = store.authSnapshot();
@@ -95,6 +98,7 @@ async function executeRewrite(
   const body = {
     requestId,
     semantics: 'writing',
+    context,
     displayLocale,
     text: selection,
     instruction,
