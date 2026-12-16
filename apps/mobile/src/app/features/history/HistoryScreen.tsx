@@ -807,7 +807,7 @@ const createStyles = (theme: Theme) =>
     recordingPending: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
     recordingPendingText: { fontSize: 14, lineHeight: 20, color: theme.muted },
     filters: { marginTop: 18 },
-    empty: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 95 },
+    empty: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 84 },
     emptyIcon: {
       width: 76,
       height: 76,
@@ -845,7 +845,7 @@ const createStyles = (theme: Theme) =>
     entryTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     entryTime: { fontSize: 14, lineHeight: 20, color: theme.muted },
     // Render user text with HeroUI `body` at 16/28.
-    entryText: { fontSize: 16, lineHeight: 28, color: theme.foreground, marginTop: 4 },
+    entryText: { fontSize: 16, lineHeight: 24, color: theme.foreground, marginTop: 4 },
     // State description is the interface copy: At the same level as the main text, in a softer color.
     entryStatus: { fontSize: 16, lineHeight: 28, color: theme.muted, marginTop: 4 },
     detailButton: { marginTop: -8 },
@@ -858,6 +858,6 @@ const createStyles = (theme: Theme) =>
       marginBottom: 8,
     },
     detailLabel: { fontSize: 14, lineHeight: 20, color: theme.muted, marginLeft: 8 },
-    detailCard: { padding: 16 },
+    detailCard: { borderRadius: 16, padding: 18 },
     detailText: { fontSize: 16, lineHeight: 28, color: theme.foreground },
   });

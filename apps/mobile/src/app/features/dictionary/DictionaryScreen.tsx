@@ -411,10 +411,10 @@ const createStyles = (theme: Theme) =>
     },
     searchField: { flex: 1 },
     searchInput: { fontSize: 16 },
-    empty: { alignItems: 'center', paddingTop: 78, paddingHorizontal: 28, gap: 10 },
+    empty: { alignItems: 'center', paddingTop: 84, paddingHorizontal: 28, gap: 10 },
     emptyIcon: {
-      width: 76,
-      height: 76,
+      width: 64,
+      height: 64,
       borderRadius: 24,
       backgroundColor: theme.surfaceSecondary,
       alignItems: 'center',

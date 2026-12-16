@@ -277,7 +277,10 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
           { top: layout.titleTop, width, opacity: props.coach ? 0 : refiningMotion.settle },
         ]}
       >
-        <KText numberOfLines={1} style={[styles.statusText, { color: palette.caption }]}>
+        <KText
+          numberOfLines={1}
+          style={[styles.statusText, { color: palette.foreground, fontWeight: '600' }]}
+        >
           {titleOf(voice)}
         </KText>
       </Animated.View>
@@ -293,7 +296,7 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
           adjustsFontSizeToFit
           minimumFontScale={0.75}
           numberOfLines={1}
-          style={[styles.statusText, { color: palette.caption }]}
+          style={[styles.statusText, { color: palette.foreground, fontWeight: '600' }]}
         >
           {promptOf(voice)}
         </KText>

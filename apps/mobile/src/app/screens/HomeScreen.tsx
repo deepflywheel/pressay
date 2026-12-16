@@ -265,13 +265,9 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
         >
           <View style={styles.statsRow}>
             <Metric
-              label="总口述时间"
+              label="节省的时间"
               loading={statsPending}
-              parts={
-                summary?.dictationMinutes != null
-                  ? durationMetric(summary.dictationMinutes, tag)
-                  : UNKNOWN_METRIC
-              }
+              parts={summary ? durationMetric(summary.savedMinutes, tag) : UNKNOWN_METRIC}
             />
             <Metric
               label="累计字数"
@@ -285,9 +281,13 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
           </View>
           <View style={[styles.statsRow, styles.statsRowGap]}>
             <Metric
-              label="节省的时间"
+              label="总口述时间"
               loading={statsPending}
-              parts={summary ? durationMetric(summary.savedMinutes, tag) : UNKNOWN_METRIC}
+              parts={
+                summary?.dictationMinutes != null
+                  ? durationMetric(summary.dictationMinutes, tag)
+                  : UNKNOWN_METRIC
+              }
             />
             <Metric
               label="平均口述速度"
@@ -546,9 +546,14 @@ const createStyles = (theme: Theme) =>
     warningAction: { alignSelf: 'flex-start', marginTop: 10 },
     gatePage: { flex: 1, paddingTop: 8 },
     // The margin inside the card is set to 16, which is the default value for HeroUI Card. The statistical values are presented in HeroUI's text-2xl size (24/32, tracking-tight), and the names are in 14-point font with a lighter color scheme.
-    statsCard: { padding: 16 },
+    statsCard: { padding: 20, borderRadius: 22 },
     statsRow: { flexDirection: 'row' },
-    statsRowGap: { marginTop: 20 },
+    statsRowGap: {
+      marginTop: 22,
+      paddingTop: 18,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.border,
+    },
     statsUnavailable: { fontSize: 12, color: theme.muted, marginTop: 16 },
     metric: { flex: 1 },
     // The Skeleton is centered vertically at the same height as the numerical lines (line height of 32 for a 24-point font). This ensures that the card does not jump when the values are retrieved.

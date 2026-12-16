@@ -55,7 +55,10 @@ export function TranslatePicker({
       <View
         style={[styles.title, { top: TRANSLATE_TITLE_CENTER - VOICE_STATUS_HEIGHT / 2, width }]}
       >
-        <KText numberOfLines={1} style={[styles.titleText, { color: palette.caption }]}>
+        <KText
+          numberOfLines={1}
+          style={[styles.titleText, { fontWeight: '600', color: palette.foreground }]}
+        >
           {title}
         </KText>
       </View>
@@ -100,7 +103,7 @@ export function TranslatePicker({
                 height: pill.height,
                 borderRadius: pill.height / 2,
                 // Select to set the foreground color to solid black. The text will have two appearances: light and dark, both of which will contrast with the unselected keycaps. (On actual device, the dark appearance will have a lower floating background color than the keycaps.)
-                backgroundColor: active ? palette.foreground : palette.key,
+                backgroundColor: active ? palette.returnFill : palette.key,
                 transform: [{ rotate: `${pill.tiltDeg}deg` }],
               },
             ]}
@@ -109,7 +112,13 @@ export function TranslatePicker({
               adjustsFontSizeToFit
               minimumFontScale={0.7}
               numberOfLines={2}
-              style={[styles.pillText, { color: active ? palette.panel : palette.foreground }]}
+              style={[
+                styles.pillText,
+                {
+                  fontWeight: active ? '600' : '400',
+                  color: active ? palette.returnInk : palette.foreground,
+                },
+              ]}
             >
               {label}
             </KText>

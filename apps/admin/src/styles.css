@@ -58,11 +58,14 @@
   }
 
   .admin-login-heading {
-    @apply flex items-center justify-center gap-2;
+    @apply flex flex-col items-center justify-center gap-4;
   }
 
   .admin-login-mark {
-    @apply shrink-0 text-accent;
+    @apply flex items-center gap-5 text-accent;
+    & > span:last-of-type {
+      order: 2;
+    }
   }
 
   /* Login title taken from HeroUI Typography's h4 level (20/28, 600, tracking-tight). */
@@ -372,8 +375,11 @@
     @apply flex min-w-48 items-center justify-end gap-2;
   }
 
-  .timing-detail-drawer[data-placement='right'],
-  .admin-feedback-drawer[data-placement='right'] {
+  .admin-feedback-drawer[data-placement='left'] {
+    width: min(640px, 100vw);
+    max-width: 100vw;
+  }
+  .timing-detail-drawer[data-placement='right'] {
     width: min(100vw, 960px);
     max-width: 100vw;
   }
@@ -471,7 +477,7 @@
   }
   .admin-policy-grid {
     display: grid;
-    grid-template-columns: 30% 20% 21% 19% 10%;
+    grid-template-columns: 34% 24% 24% 18%;
     @apply items-center px-6 text-sm;
   }
   .admin-policy-head {
@@ -500,20 +506,17 @@
       grid-template-columns: 1fr 1fr auto;
       @apply gap-y-3 px-4;
     }
-    .admin-policy-row > div:first-child {
+    .admin-policy-row > :first-child {
       grid-column: 1/3;
     }
-    .admin-policy-channel {
-      grid-area: 2/1/3/4;
-      @apply -mt-2 pl-13 text-xs text-muted;
-    }
+
     .admin-policy-label {
       @apply not-sr-only text-xs text-muted;
     }
     .admin-policy-action {
       grid-area: 1/3;
     }
-    .admin-policy-row > div:nth-child(4) {
+    .admin-policy-row > div:nth-child(3) {
       grid-column: 2/4;
     }
   }
@@ -533,4 +536,125 @@
       @apply inline-flex;
     }
   }
+}
+
+@media (min-width: 769px) {
+  .admin-sidebar {
+    margin: 10px;
+    height: calc(100vh - 20px);
+    top: 10px;
+    border: 0;
+    border-radius: 20px;
+    background: var(--background);
+  }
+  .admin-shell,
+  .admin-content,
+  .admin-topbar {
+    background: var(--surface);
+  }
+  .admin-nav-item[aria-current='page'] {
+    background: var(--accent-soft);
+    color: var(--accent-soft-foreground);
+  }
+}
+.admin-login-card {
+  border-radius: 20px;
+  padding: 32px;
+  gap: 24px;
+}
+.admin-login-heading {
+  flex-direction: column;
+  gap: 18px;
+}
+.admin-login-header {
+  justify-items: center;
+}
+.policy-workspace {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+}
+.policy-list,
+.policy-simulator {
+  box-shadow: none;
+  border: 1px solid var(--separator);
+  border-radius: 18px;
+}
+@media (min-width: 1220px) {
+  .policy-workspace {
+    grid-template-columns: minmax(0, 1fr) 318px;
+  }
+  .policy-workspace .admin-policy-grid {
+    grid-template-columns: minmax(190px, 1.5fr) 1fr 1fr 76px;
+    gap: 12px;
+    padding-inline: 20px;
+  }
+}
+
+.policy-workspace .admin-policy-row {
+  min-height: 86px;
+  padding-block: 12px;
+}
+.policy-workspace [data-active='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.policy-workspace .policy-choose {
+  justify-content: flex-start;
+  text-align: left;
+  height: 56px;
+  padding: 0 10px;
+  gap: 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.policy-choose .policy-caption,
+.policy-ranges .policy-caption {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.policy-simulator {
+  padding: 22px;
+  gap: 22px;
+}
+.policy-simulator > div:nth-child(2) {
+  display: grid;
+  gap: 17px;
+}
+.policy-simulator [role='status'] {
+  display: grid;
+  gap: 4px;
+  background: var(--background);
+  padding: 16px;
+  border-radius: 12px;
+  line-height: 1.6;
+}
+.policy-simulator [role='status'] span {
+  font-size: 17px;
+}
+.policy-ranges {
+  border-top: 1px solid var(--separator);
+  padding-top: 18px;
+  font-size: 14px;
+}
+.policy-range-title {
+  display: block;
+  margin-bottom: 12px;
+}
+.policy-ranges div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  line-height: 36px;
+  font-size: 13px;
+}
+.policy-ranges [data-match='true'] {
+  font-weight: 700;
+}
+.policy-ranges .policy-caption {
+  margin-top: 12px;
+  @apply font-mono;
 }

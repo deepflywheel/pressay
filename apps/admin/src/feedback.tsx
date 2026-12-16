@@ -297,7 +297,7 @@ export function FeedbackPage({
           if (!open) setSelectedId(null);
         }}
       >
-        <Drawer.Content placement="right">
+        <Drawer.Content placement="left">
           <Drawer.Dialog className="admin-feedback-drawer">
             <Drawer.CloseTrigger aria-label={t('common.close')} />
             <Drawer.Header>

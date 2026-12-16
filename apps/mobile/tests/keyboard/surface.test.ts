@@ -132,14 +132,12 @@ describe('跨端键盘表面与原生桥接', () => {
     }
   });
 
-  it('切换条选中项只加一道强调蓝内边线，底仍是键帽材质', () => {
+  it('切换条选中项以主题强调色填充，文字和图标使用对应前景色', () => {
     const header = code(read('src/keyboard/Header.tsx'));
     const theme = code(read('src/keyboard/theme.ts'));
-    // Line rather than surface: The selected color is the keycap color, with the emphasis blue only appearing on the outline (color「Emphasis Blue」selected position).
-    expectSourceToContain(
-      header,
-      'selected ? {backgroundColor: palette.key, borderColor: palette.focus, borderWidth: 1} : null',
-    );
+    expectSourceToContain(header, 'selected ? {backgroundColor: palette.returnFill} : null');
+    expect(header).toContain('selected ? palette.returnInk : palette.muted');
+    expect(theme).toContain('returnFill: theme.accent,');
     expect(header).not.toMatch(/backgroundColor: palette\.focus/u);
     // In HeroUI, the accent has the same value as the brightness, and the focus line is no longer categorized by brightness.
     expect(theme).toContain('focus: theme.accent,');

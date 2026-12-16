@@ -401,7 +401,7 @@ describe('Hub 信息架构', () => {
     }
   });
 
-  it('词典是来源筛选的网格，「更多」与复选框照 Pro 订单表行尾常显，编辑走弹窗', () => {
+  it('词典是来源筛选的网格，行尾操作随焦点、菜单和选择状态显示，编辑走弹窗', () => {
     expect(dictionarySource).toContain('grid-cols-[repeat(auto-fill,minmax(200px,1fr))]');
     for (const key of [
       'dictionary.tab_all',
@@ -423,8 +423,10 @@ describe('Hub 信息架构', () => {
     expect(dictionarySource.match(/after:-inset-2\.5/gu)).toHaveLength(1);
     expect(moreMenuSource).not.toContain('TRIGGER_SIZE');
     expect(dictionarySource).not.toContain('SOURCE_GROUPS');
-    // The search functionality is integrated into the HeroUI SearchField, with a width of 240px (dictionary「Terminology & Management»).
-    expect(dictionarySource).toContain('className="w-60 shrink-0"');
+
+    expect(dictionarySource).toContain('data-filled={!!query}');
+    expect(dictionarySource).toContain('data-selecting={selecting}');
+    expect(dictionarySource).toContain('data-open={menuOpen}');
     expect(dictionarySource).toContain('<SearchField.ClearButton />');
   });
 

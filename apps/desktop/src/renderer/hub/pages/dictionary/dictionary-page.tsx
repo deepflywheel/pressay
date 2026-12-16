@@ -219,15 +219,15 @@ export function DictionaryPage(): ReactNode {
                   })),
                 ]}
               />
-              {/* According to the HeroUI Pro tool, the SearchField (dictionary「Terminology & Management») is permanently displayed: no icons are displayed, and it does not expand or collapse.
-                  When in query mode, both Esc and the clear button to clear the query are default settings of HeroUI. The search box in the toolbar is always set to secondary with a gray background, regardless of the interface surface.. */}
+
               <SearchField
                 data-testid="dictionary-search"
                 variant="secondary"
                 aria-label={t('dictionary.search')}
                 value={query}
                 onChange={setQuery}
-                className="w-60 shrink-0"
+                className="shrink-0"
+                data-filled={!!query}
               >
                 <SearchField.Group className="dictionary-search-group">
                   <SearchField.SearchIcon />
@@ -324,6 +324,9 @@ function DictionaryCell({
   return (
     <Card
       data-testid="dictionary-cell"
+      data-selecting={selecting}
+      data-open={menuOpen}
+      data-checked={checked}
       variant={lifted ? 'secondary' : 'default'}
       className="relative min-w-0 justify-center gap-0 rounded-2xl py-2 pr-2 pl-3"
     >

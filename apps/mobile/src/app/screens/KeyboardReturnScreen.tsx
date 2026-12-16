@@ -91,7 +91,7 @@ export function KeyboardReturnScreen({
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
     screen: { paddingTop: 18, paddingBottom: 28 },
-    heading: { marginTop: 38, alignItems: 'center' },
+    heading: { marginTop: 26, alignItems: 'center' },
     description: {
       fontSize: 16,
       lineHeight: 24,
@@ -100,13 +100,13 @@ const createStyles = (theme: Theme) =>
       marginTop: 10,
       maxWidth: 340,
     },
-    guideCard: { marginTop: 28, padding: 24, alignItems: 'center' },
+    guideCard: { marginTop: 20, padding: 18, alignItems: 'center' },
     phone: {
-      width: 190,
-      height: 260,
+      width: 176,
+      height: 230,
       borderRadius: 34,
-      borderWidth: 5,
-      borderColor: theme.foreground,
+      borderWidth: 2,
+      borderColor: theme.border,
       backgroundColor: theme.surfaceSecondary,
       overflow: 'hidden',
     },
@@ -169,7 +169,7 @@ const createStyles = (theme: Theme) =>
       position: 'absolute',
       bottom: 22,
       alignSelf: 'center',
-      width: 80,
+      width: 110,
       flexDirection: 'row',
       alignItems: 'center',
     },

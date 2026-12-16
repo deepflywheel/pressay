@@ -1200,7 +1200,7 @@ const createStyles = (theme: Theme) =>
   StyleSheet.create({
     screen: { paddingTop: 10 },
     // No fixed minimum height: The scrolling container has filled up one screen. Setting a fixed height would result in extra blank space on each page on shorter screens.
-    body: { flex: 1, paddingTop: 26 },
+    body: { flex: 1, paddingTop: 20 },
     // Practice page retracts with keyboard: Both the top and bottom of the page are tightened, leaving space for the practice box.
     screenPractice: { paddingBottom: 12 },
     bodyPractice: { paddingTop: 0 },
@@ -1221,7 +1221,7 @@ const createStyles = (theme: Theme) =>
     switchPage: { flex: 1, gap: 24 },
     switchScroll: { flex: 1 },
     switchBody: { flexGrow: 1, justifyContent: 'center', gap: 16 },
-    switchHint: { fontSize: 16, lineHeight: 28, color: theme.muted },
+    switchHint: { textAlign: 'center', fontSize: 16, lineHeight: 26, color: theme.muted },
     switchHintGlobe: {
       width: 24,
       height: 24,
@@ -1232,7 +1232,7 @@ const createStyles = (theme: Theme) =>
       transform: [{ translateY: 6 }],
     },
     focusKeeper: { height: 0, minHeight: 0, padding: 0, borderWidth: 0, opacity: 0 },
-    optionGrid: { gap: 8, marginTop: 24 },
+    optionGrid: { gap: 12, marginTop: 24 },
     languageSummary: { padding: 16, marginTop: 20 },
     languagePills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     languagePickerButton: { marginTop: 12 },

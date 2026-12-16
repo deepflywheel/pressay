@@ -2,7 +2,7 @@
   container: home / inline-size;
   width: 100%;
   min-height: 100%;
-  background: var(--background);
+  background: var(--surface);
 }
 
 /* Test Case: Demonstrate the relaxation of strokes and character spacing, and raise the level when the width is sufficient. */
@@ -17,5 +17,85 @@
   .home-title {
     font-size: 52px;
     line-height: 60px;
+  }
+}
+
+@container home (min-width: 780px) {
+  [data-testid='hub-main'] .home-page .max-w-5xl {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 248px;
+    column-gap: 24px;
+    row-gap: 32px;
+    padding-top: 8px;
+  }
+  [data-testid='home-intro'] {
+    grid-column: 1/-1;
+    padding: 10px 0;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  [data-testid='hub-main'] h1.home-title {
+    font-size: 42px;
+    letter-spacing: -0.055em;
+    line-height: 56px;
+  }
+  [data-testid='home-insights'],
+  [data-testid='home-mode-guide'] {
+    order: 0;
+    margin: 0;
+    padding: 0;
+    gap: 16px;
+  }
+  .home-page section h2 {
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 28px;
+  }
+  [data-testid='home-insight-grid'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    padding: 16px;
+    background-color: var(--background);
+    background-size: 9px 9px;
+    border-radius: 20px;
+    flex: 1;
+  }
+  [data-testid='home-insight-grid'] .card,
+  [data-testid='home-insight-grid'] .card + .card {
+    background: var(--surface);
+    border: 0;
+    border-radius: 15px;
+    padding: 20px;
+    justify-content: center;
+    gap: 8px;
+  }
+  [data-testid='home-insight-grid'] .text-3xl {
+    line-height: 40px;
+    font-size: 31px;
+    letter-spacing: -0.045em;
+  }
+  [data-testid='home-insight-grid'] .text-xs {
+    font-size: 12px;
+    color: var(--foreground);
+  }
+
+  [data-testid='home-mode-grid'] {
+    grid-template-columns: 1fr;
+    gap: 0;
+    background: var(--background);
+    padding: 4px 16px;
+    border-radius: 20px;
+  }
+  [data-testid='home-mode-grid'] .card {
+    box-shadow: none;
+    background: transparent;
+    border-radius: 0;
+  }
+  [data-testid='home-mode-grid'] .card + .card {
+    border-top: 1px solid var(--separator);
+  }
+  [data-testid='home-mode-grid'] .card > div {
+    padding: 15px 0;
+    gap: 10px;
   }
 }

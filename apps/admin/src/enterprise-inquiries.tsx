@@ -1,4 +1,4 @@
-import { Button, Form, Modal, SearchField, Table, Typography } from '@heroui/react';
+import { Button, Form, Drawer, SearchField, Table, Typography } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import type { EnterpriseInquiry, EnterpriseInquiriesResponse } from '@pressay/contracts';
 import { adminApi, ApiError } from './api.js';
@@ -162,23 +162,30 @@ export function EnterpriseInquiries({
           )}
         </>
       )}
-      <Modal.Backdrop
+      <Drawer.Backdrop
         isOpen={selected !== null}
         onOpenChange={(open) => {
           if (!open) setSelected(null);
         }}
       >
-        <Modal.Container>
-          <Modal.Dialog className="sm:max-w-xl">
-            <Modal.CloseTrigger aria-label={t('common.close')} />
-            <Modal.Header>
-              <Modal.Heading>{t('enterprise.detail')}</Modal.Heading>
-            </Modal.Header>
-            <Modal.Body>
-              <dl className="flex flex-col gap-4">
+        <Drawer.Content placement="left">
+          <Drawer.Dialog className="admin-feedback-drawer">
+            <Drawer.CloseTrigger aria-label={t('common.close')} />
+            <Drawer.Header>
+              <Drawer.Heading>{t('enterprise.detail')}</Drawer.Heading>
+            </Drawer.Header>
+            <Drawer.Body>
+              <dl className="flex flex-col gap-5">
                 {selected &&
                   fields.map(([key, label]) => (
-                    <div key={key}>
+                    <div
+                      key={key}
+                      className={
+                        key === 'message'
+                          ? 'rounded-xl bg-background p-4'
+                          : 'grid gap-1 sm:grid-cols-[132px_1fr]'
+                      }
+                    >
                       <dt className="text-muted">{t(label)}</dt>
                       <dd className="whitespace-pre-wrap break-words">
                         {key === 'createdAt' ? date(selected[key]) : selected[key] || '—'}
@@ -186,13 +193,10 @@ export function EnterpriseInquiries({
                     </div>
                   ))}
               </dl>
-            </Modal.Body>
-            <Modal.Footer>
-              <Button onPress={() => setSelected(null)}>{t('common.close')}</Button>
-            </Modal.Footer>
-          </Modal.Dialog>
-        </Modal.Container>
-      </Modal.Backdrop>
+            </Drawer.Body>
+          </Drawer.Dialog>
+        </Drawer.Content>
+      </Drawer.Backdrop>
     </section>
   );
 }

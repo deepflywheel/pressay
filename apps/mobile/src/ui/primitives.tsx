@@ -1160,7 +1160,7 @@ const createStyles = (theme: Theme) =>
     // The left and right margins of the page are the same as the `px-5` value in the official list example.
     screenContent: { paddingHorizontal: 20, paddingBottom: 36, flexGrow: 1 },
     // The header is positioned outside the scroll area, and the content starts at position 8 below the header.
-    screenContentBelowHeader: { paddingTop: 8 },
+    screenContentBelowHeader: { paddingTop: 12 },
     entitlementFree: { fontSize: 13, lineHeight: 18, color: theme.muted, marginTop: 3 },
     entitlementPro: { marginTop: 4 },
     field: { fontSize: 16 },
@@ -1192,10 +1192,10 @@ const createStyles = (theme: Theme) =>
     pageHeaderBack: { marginLeft: -8 },
     pageHeaderAction: { justifyContent: 'flex-end' },
     pageHeaderTitle: { flex: 1, alignItems: 'center' },
-    row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
+    row: { minHeight: 54, flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
     rowPressed: { backgroundColor: theme.default },
     rowTitleDanger: { color: theme.danger },
-    rowDescription: { marginTop: 2 },
+    rowDescription: { marginTop: 4 },
     rowValue: {
       fontSize: 14,
       lineHeight: 20,
@@ -1204,7 +1204,7 @@ const createStyles = (theme: Theme) =>
       maxWidth: '58%',
       textAlign: 'right',
     },
-    progress: { height: 6, borderRadius: 3, backgroundColor: theme.default, overflow: 'hidden' },
+    progress: { height: 5, borderRadius: 3, backgroundColor: theme.default, overflow: 'hidden' },
     progressFill: { height: '100%', borderRadius: 3, backgroundColor: theme.accent },
     // Official switch line `py-4 px-4`: The same size as the list line, 16 in all four sides.
     controlRow: {

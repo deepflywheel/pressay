@@ -7,7 +7,7 @@ import type { DesktopSettingsView } from '../../shared/ipc-contract.js';
 
 import { bridge } from '../shared/bridge.js';
 import { ShortcutKeys } from '../shared/shortcut-keys.js';
-import { OnboardingArtwork, OnboardingContent } from '../shared/onboarding-shell.js';
+import { OnboardingContent } from '../shared/onboarding-shell.js';
 import { ShortcutRecorder } from '../shared/shortcut-recorder.js';
 import { useDesktopLocalization } from '../shared/i18n.js';
 
@@ -87,7 +87,7 @@ function ShortcutConfirmation({
   const active = binding.length > 0 && shortcutBindingMatchesPressed(binding, pressed);
 
   return (
-    <div className="onboarding-split">
+    <div className="onboarding-task">
       <OnboardingContent
         back={<BackButton onClick={onBack} />}
         footer={
@@ -137,15 +137,14 @@ function ShortcutConfirmation({
             />
           )}
         </p>
+        <div className="onboarding-task-control">
+          {keyboardMapShows(binding, platform) ? (
+            <KeyboardMap binding={binding} pressedKeys={pressed} platform={platform} />
+          ) : (
+            <ShortcutKeyDisplay binding={binding} pressedKeys={pressed} />
+          )}
+        </div>
       </OnboardingContent>
-
-      <OnboardingArtwork>
-        {keyboardMapShows(binding, platform) ? (
-          <KeyboardMap binding={binding} pressedKeys={pressed} platform={platform} />
-        ) : (
-          <ShortcutKeyDisplay binding={binding} pressedKeys={pressed} />
-        )}
-      </OnboardingArtwork>
 
       <ShortcutRecorder
         field={field}
