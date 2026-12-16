@@ -2066,6 +2066,7 @@ it('侧栏「反馈」在审计之前并显示未处理条数；进入反馈页�
 
   await user.click(screen.getByRole('button', { name: 'View feedback 1' }));
   const drawer = await screen.findByRole('dialog', { name: 'Feedback details' });
+  expect(drawer.getAttribute('data-placement')).toBe('left');
   await user.click(within(drawer).getByRole('button', { name: 'Mark resolved' }));
   await waitFor(() =>
     expect(setStatus).toHaveBeenCalledWith('browser.token-1', feedbackRow.id, 'resolved'),

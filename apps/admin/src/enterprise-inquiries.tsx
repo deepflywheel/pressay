@@ -1,9 +1,9 @@
-import { Button, Form, Drawer, SearchField, Table, Typography } from '@heroui/react';
+import { Button, Form, SearchField, Table, Typography } from '@heroui/react';
 import { useEffect, useState } from 'react';
 import type { EnterpriseInquiry, EnterpriseInquiriesResponse } from '@pressay/contracts';
 import { adminApi, ApiError } from './api.js';
 import { useI18n, type MessageKey } from './i18n.js';
-import { ErrorAlert, TableSkeleton } from './ui.js';
+import { DetailDrawer, ErrorAlert, TableSkeleton } from './ui.js';
 
 export function EnterpriseInquiries({
   token,
@@ -41,12 +41,13 @@ export function EnterpriseInquiries({
   }, [token, page, query, refreshKey, retry, t, onSessionExpired]);
   const date = (value: string) => new Date(value).toLocaleString(locale);
   const fields: readonly [keyof EnterpriseInquiry, MessageKey][] = [
-    ['workEmail', 'enterprise.email'],
     ['companyName', 'enterprise.company'],
+    ['workEmail', 'enterprise.email'],
     ['companySize', 'enterprise.size'],
     ['expectedUsers', 'enterprise.users'],
     ['jobTitle', 'enterprise.job'],
-    ['message', 'enterprise.message'],
+  ];
+  const submission: readonly [keyof EnterpriseInquiry, MessageKey][] = [
     ['locale', 'enterprise.locale'],
     ['createdAt', 'enterprise.created'],
   ];
@@ -162,41 +163,47 @@ export function EnterpriseInquiries({
           )}
         </>
       )}
-      <Drawer.Backdrop
-        isOpen={selected !== null}
-        onOpenChange={(open) => {
-          if (!open) setSelected(null);
-        }}
+      <DetailDrawer
+        title={t('enterprise.detail')}
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
       >
-        <Drawer.Content placement="left">
-          <Drawer.Dialog className="admin-feedback-drawer">
-            <Drawer.CloseTrigger aria-label={t('common.close')} />
-            <Drawer.Header>
-              <Drawer.Heading>{t('enterprise.detail')}</Drawer.Heading>
-            </Drawer.Header>
-            <Drawer.Body>
-              <dl className="flex flex-col gap-5">
-                {selected &&
-                  fields.map(([key, label]) => (
-                    <div
-                      key={key}
-                      className={
-                        key === 'message'
-                          ? 'rounded-xl bg-background p-4'
-                          : 'grid gap-1 sm:grid-cols-[132px_1fr]'
-                      }
-                    >
-                      <dt className="text-muted">{t(label)}</dt>
-                      <dd className="whitespace-pre-wrap break-words">
-                        {key === 'createdAt' ? date(selected[key]) : selected[key] || '—'}
-                      </dd>
-                    </div>
-                  ))}
+        {selected && (
+          <div className="inquiry-details">
+            <section>
+              <Typography.Heading level={3}>{t('enterprise.info')}</Typography.Heading>
+              <dl>
+                {fields.map(([key, label]) => (
+                  <div key={key}>
+                    <dt>{t(label)}</dt>
+                    <dd>{selected[key] || '—'}</dd>
+                  </div>
+                ))}
               </dl>
-            </Drawer.Body>
-          </Drawer.Dialog>
-        </Drawer.Content>
-      </Drawer.Backdrop>
+            </section>
+            <section>
+              <Typography.Heading level={3}>{t('enterprise.message')}</Typography.Heading>
+              <Typography
+                type="body-sm"
+                className="whitespace-pre-wrap rounded-xl bg-background p-4"
+              >
+                {selected.message || '—'}
+              </Typography>
+            </section>
+            <section>
+              <Typography.Heading level={3}>{t('enterprise.submission')}</Typography.Heading>
+              <dl>
+                {submission.map(([key, label]) => (
+                  <div key={key}>
+                    <dt>{t(label)}</dt>
+                    <dd>{key === 'createdAt' ? date(selected[key]) : selected[key] || '—'}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
+        )}
+      </DetailDrawer>
     </section>
   );
 }

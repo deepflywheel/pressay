@@ -80,6 +80,7 @@ it('样本表替代滑动条，乱序响应不改变行顺序，点击眼睛在�
   expect(screen.queryByText('No model calls recorded.')).toBeNull();
   await user.click(inspect);
   const dialog = screen.getByRole('dialog', { name: 'Sample details' });
+  expect(dialog.getAttribute('data-placement')).toBe('left');
 
   expect(within(dialog).getByText(ids[1]!)).toBeTruthy();
   expect(within(dialog).getByText(ids[0]!)).toBeTruthy();
