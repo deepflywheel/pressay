@@ -129,6 +129,7 @@ const SMALL_TRIGGER_CLASS = 'h-auto min-h-0 px-3 py-1.5 text-xs font-medium';
 export function Select<TValue extends string>({
   value,
   options,
+  description,
   width = PICKER_WIDTH,
   label,
   showLabel = false,
@@ -141,8 +142,10 @@ export function Select<TValue extends string>({
   options: readonly {
     readonly value: string;
     readonly label: string;
+    readonly description?: string;
     readonly noLocalize?: boolean;
   }[];
+  description?: string;
   /** Trigger box width: Set a uniform width for all elements; the tool row (with a retention period for history) will have a width based on its own content. */
   width?: number;
   label?: string;
@@ -187,7 +190,7 @@ export function Select<TValue extends string>({
         </HeroSelect.Value>
         <HeroSelect.Indicator />
       </HeroSelect.Trigger>
-      <HeroSelect.Popover>
+      <HeroSelect.Popover className={description ? 'min-w-80' : undefined}>
         <ListBox>
           {options.map((option) => (
             <ListBox.Item
@@ -196,11 +199,19 @@ export function Select<TValue extends string>({
               textValue={option.label}
               {...(option.noLocalize ? { 'data-no-localize': true } : {})}
             >
-              {option.label}
+              {option.description ? (
+                <div className="flex flex-col gap-1">
+                  <Label>{option.label}</Label>
+                  <span className="text-xs text-muted">{option.description}</span>
+                </div>
+              ) : (
+                option.label
+              )}
               <ListBox.ItemIndicator />
             </ListBox.Item>
           ))}
         </ListBox>
+        {description ? <p className="px-3 py-2 text-xs text-muted">{description}</p> : null}
       </HeroSelect.Popover>
     </HeroSelect>
   );

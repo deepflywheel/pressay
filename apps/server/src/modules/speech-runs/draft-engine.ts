@@ -1,4 +1,9 @@
-import type { DictationContext, DisplayLocale, VocabularyTerm } from '@pressay/contracts';
+import type {
+  DictationContext,
+  DisplayLocale,
+  PunctuationStyle,
+  VocabularyTerm,
+} from '@pressay/contracts';
 import {
   LlmError,
   type LlmCallDiagnostics,
@@ -67,6 +72,7 @@ export interface DraftCallTiming extends Omit<SpeechRunCallTiming, 'phase'> {
 
 interface DraftLanguageOptions {
   readonly outputLanguage: string;
+  readonly punctuationStyle?: PunctuationStyle | undefined;
   readonly displayLocale?: DisplayLocale | undefined;
   readonly vocabulary: readonly VocabularyTerm[];
 }
@@ -587,6 +593,7 @@ async function executeSegment(
 ): Promise<DraftRevisionResult> {
   const startedAt = Date.now();
   const messages = buildDictationPrompt({
+    punctuationStyle: input.punctuationStyle,
     outputLanguage: input.outputLanguage,
     displayLocale: input.displayLocale,
     vocabulary: input.vocabulary,

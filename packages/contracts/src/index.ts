@@ -19,6 +19,7 @@ export type {
   DisplayLocale,
   AuthUser,
   HistoryRetention,
+  PunctuationStyle,
   MyPreferences,
   AuthSession,
 } from './common/auth-session.js';

@@ -677,6 +677,8 @@ describe('Hub 信息架构', () => {
       "title={t('modes.dictation')}",
       'title="界面语言"',
       'title="常用口述语言"',
+      "title={t('punctuation.title')}",
+      "title={t('modes.target')}",
       'title="麦克风"',
       'title="交互声音"',
       'title="登录时启动应用"',
@@ -691,6 +693,8 @@ describe('Hub 信息架构', () => {
     expect(
       existsSync(path.join(appRoot, 'src/renderer/hub/settings/language-variants-dialog.tsx')),
     ).toBe(false);
+    expect(generalSettingsSource).toContain('preferences.punctuationStyle');
+    expect(generalSettingsSource).toContain('preferences: { punctuationStyle }');
     expect(generalSettingsSource).toContain('preferences.speechProvider');
     expect(privacySource).toContain('settings.speech.priority');
     // Language is a soft hint, leave it blank for the default value; description is included within the selector, and the line itself does not have a small font.
