@@ -33,6 +33,7 @@ describe('hedgeTicketRequest', () => {
       connectTimeoutMs: 10_000,
       sonioxPrimaryConnectTimeoutMs: 2_000,
       providerCooldownMs: 60_000,
+      accountWarmMs: 15_000,
       timeoutMs: 10_000,
       hedgeDelayMs: 2_500,
       maxAttempts: 3,

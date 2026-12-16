@@ -46,6 +46,7 @@ const probes = vi.hoisted(() => {
       listPendingAccountDeletions: vi.fn(async () => [] as string[]),
       clearTransient: vi.fn(async () => undefined),
       getPlatformInfo: vi.fn(async () => ({ offlineQaFixture: false })),
+      onKeyboardPrepare: vi.fn((_listener: () => void) => () => undefined),
       onVoiceTicketsInvalidated: vi.fn((_listener: () => void) => () => undefined),
       onKeyboardVoiceRequest: vi.fn(() => () => undefined),
       onKeyboardHandoff: vi.fn(() => () => undefined),
@@ -70,6 +71,7 @@ const probes = vi.hoisted(() => {
         async (_token: string, _challengeToken: string, _code: string) => undefined,
       ),
       deleteSession: vi.fn(async () => undefined),
+      prepareVoiceGrant: vi.fn(async () => undefined),
       createVoiceRun: vi.fn(),
       checkPolicy: vi.fn(async () => null),
       getMe: vi.fn(async () => {
@@ -129,6 +131,7 @@ vi.mock('../services/api-client', () => ({
   deleteAccount: (...args: unknown[]) =>
     probes.api.deleteAccount(...(args as [string, string, string])),
   deleteSession: (...args: unknown[]) => probes.api.deleteSession(...(args as [])),
+  prepareVoiceGrant: probes.api.prepareVoiceGrant,
   createVoiceRun: (...args: unknown[]) => probes.api.createVoiceRun(...(args as [])),
   getMe: (...args: unknown[]) => probes.api.getMe(...(args as [])),
   resetPendingVoiceRunRequestId: () => probes.api.resetPendingVoiceRunRequestId(),
@@ -2727,6 +2730,35 @@ describe('历史日志同一 runId 只追加一次', () => {
 });
 
 describe('系统锁屏与普通后台的预热边界', () => {
+  it('键盘出现只准备服务端凭据，重复出现合并，撤回同意后不再预热', async () => {
+    probes.runtime.readStore.mockResolvedValue(emptyStore(authFileJson(FAR_FUTURE)));
+    probes.api.getMe.mockResolvedValueOnce({
+      ...JSON.parse(accountFileJson()),
+      speechFileCapabilities: { enabled: true },
+      quota: { noticeLevel: 'none' },
+    } as never);
+    const renderer = await mount();
+    const prepare = probes.runtime.onKeyboardPrepare.mock.calls.at(-1)![0];
+    const invalidate = probes.runtime.onVoiceTicketsInvalidated.mock.calls.at(-1)![0];
+    act(() => invalidate());
+    probes.api.prepareVoiceGrant.mockClear();
+    act(() => {
+      prepare();
+      prepare();
+    });
+    expect(probes.api.prepareVoiceGrant).toHaveBeenCalledTimes(1);
+    expect(probes.api.createVoiceRun).not.toHaveBeenCalled();
+    act(() =>
+      contextRef.current!.dispatch({ type: 'patch-device', patch: { consentOwnerIds: [] } }),
+    );
+    act(() => {
+      invalidate();
+      prepare();
+    });
+    expect(probes.api.prepareVoiceGrant).toHaveBeenCalledTimes(1);
+    act(() => renderer.unmount());
+  });
+
   it('系统受保护数据不可用时立即失效票据', async () => {
     probes.runtime.readStore.mockResolvedValue(emptyStore(authFileJson(FAR_FUTURE)));
     const renderer = await mount();

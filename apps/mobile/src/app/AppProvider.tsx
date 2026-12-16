@@ -1,4 +1,5 @@
 import {
+  SPEECH_TICKET,
   WIRE_CONTEXT_SCHEMA,
   TRANSLATION_LANGUAGE_SCHEMA,
   type DictationContext,
@@ -87,6 +88,7 @@ import {
   deleteAccount,
   deleteSession,
   createVoiceRun as apiCreateVoiceRun,
+  prepareVoiceGrant,
   getMe,
   requestEmailOtp,
   resetPendingVoiceRunRequestId,
@@ -1011,7 +1013,31 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
 
   const speechProvider = selectPreferences(state).speechProvider;
   const quotaBackupEnabled = stats ? Boolean(stats.speechFileCapabilities?.enabled) : undefined;
+  const lastPreparation = useRef<{ key: string; until: number } | null>(null);
+  const prepareServerSlot = useCallback(() => {
+    const current = stateRef.current;
+    const account = statsRef.current;
+    if (
+      !ready ||
+      !current.auth ||
+      !current.ownerId ||
+      !consentGiven(current.device, current.ownerId) ||
+      offlineQaFixture.current ||
+      ticketLifecycleQa.current ||
+      liveVoiceRuns.current.size ||
+      !account?.speechFileCapabilities?.enabled ||
+      account.quota?.noticeLevel === 'exhausted'
+    )
+      return;
+    const preference = selectPreferences(current).speechProvider;
+    const key = `${current.ownerId}:${preference}`;
+    const now = Date.now();
+    if (lastPreparation.current?.key === key && now < lastPreparation.current.until) return;
+    lastPreparation.current = { key, until: now + SPEECH_TICKET.accountWarmMs };
+    void prepareVoiceGrant(current.auth.session.accessToken, preference).catch(() => undefined);
+  }, [ready]);
   const syncWarmVoiceSlot = useCallback(() => {
+    if (AppState.currentState === 'active') prepareServerSlot();
     const current = stateRef.current;
     if (
       !ready ||
@@ -1032,7 +1058,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         AppState.currentState === 'active',
       )
       .then(() => ticketLifecycleQa.current?.recordWarmSync());
-  }, [quotaBackupEnabled, loadWarmVoiceTicket, ready]);
+  }, [quotaBackupEnabled, loadWarmVoiceTicket, prepareServerSlot, ready]);
 
   const voiceConsentGiven = consentGiven(state.device, state.ownerId);
   useEffect(() => {
@@ -1661,10 +1687,16 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     };
   }, [handleKeyboardVoiceRequest, ready]);
 
+  useEffect(() => {
+    if (ready && Platform.OS === 'ios') return mobileRuntime.onKeyboardPrepare(prepareServerSlot);
+  }, [ready, prepareServerSlot]);
   // The ticket for the system lock screen is also listed after the recording request subscription (see above); there is no single slot configured before "ready", so there are no tickets that can be expired.
   useEffect(() => {
     if (!ready) return;
-    return mobileRuntime.onVoiceTicketsInvalidated(() => voiceTicketWarmSlot.clear());
+    return mobileRuntime.onVoiceTicketsInvalidated(() => {
+      lastPreparation.current = null;
+      voiceTicketWarmSlot.clear();
+    });
   }, [ready]);
 
   useEffect(() => {

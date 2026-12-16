@@ -167,7 +167,7 @@ class PressayVoiceClient(
   private val fileRecovery = PressayFileRecovery(context)
   private var runAuthSnapshot = PressayAuthSnapshot(null, null)
   private var localRecording = false
-  private var fileRecoveryEnabled = false
+  @Volatile private var fileRecoveryEnabled = false
 
   @Volatile private var fileRecoveryRequired = false
 
@@ -307,8 +307,45 @@ class PressayVoiceClient(
     runHostSessionGeneration = generation
   }
 
-  /** The keyboard availability period only preheats a single-use channel ticket in memory, without establishing any WebSocket connections. */
+  private class WarmAccount(
+    val auth: PressayAuthSnapshot,
+    val until: Long,
+    val result: CompletableFuture<PressayQuotaSnapshot?>
+  )
+
+  @Volatile private var warmAccount: WarmAccount? = null
+
+  // Prepare account capabilities and an optional server grant, never a run or socket.
   fun prewarm() {
+    val auth = store.authSnapshot()
+    val token = auth.accessToken ?: return
+    if (auth.ownerId == null || !store.hasDataSendingConsent(auth.ownerId)) return
+    val now = SystemClock.elapsedRealtime()
+    if (warmAccount?.let { it.auth == auth && now < it.until } != true) {
+      val future = loadQuotaSnapshotAsync(token) ?: return
+      val slot = WarmAccount(auth, now + PressaySpeechTicket.ACCOUNT_WARM_MS, future)
+      warmAccount = slot
+      future.whenCompleteAsync { snapshot, _ ->
+        if (snapshot == null) {
+          if (warmAccount === slot) warmAccount = null
+        } else if (snapshot.realtime && snapshot.level != "exhausted" && warmAccount === slot &&
+          SystemClock.elapsedRealtime() < slot.until && auth == store.authSnapshot() && store.hasDataSendingConsent(auth.ownerId)) {
+          runCatching {
+            val body = JSONObject()
+              .put("preferredProviderId", store.preferences(auth.ownerId).optString("speechProvider", "auto"))
+              .put("supportedProviderIds", JSONArray(ProviderAdapters.supportedProviderIds))
+            val request = Request.Builder()
+              .url("${PressayMobileRuntimeModule.apiBaseUrl(context)}/api/v1/speech/runs/prepare-grant")
+              .header("X-DF-Client", PressayVersionPolicy.header)
+              .header("X-DF-Client-Capabilities", "quota-backup")
+              .header("Authorization", "Bearer $token")
+              .post(body.toString().toRequestBody(JSON))
+              .build()
+            ticketHttp.newCall(request).execute().close()
+          }
+        }
+      }
+    }
     if (knownFileRecovery?.takeIf { it.first == store.ownerId() }?.second != false) return
     warmEnabled = true
     // The tickets retained during the suspension can be reused directly, with only the scrolling and timing needs to be updated again.
@@ -321,6 +358,7 @@ class PressayVoiceClient(
    * Re-signing every time allows an account to reach the maximum number of active sessions on the server before the credentials expire, and any subsequent requests will be rejected.
    */
   fun pauseWarm() {
+    warmAccount = null
     warmEnabled = false
     main.removeCallbacks(warmRefresh)
     main.removeCallbacks(warmRetry)
@@ -503,7 +541,10 @@ class PressayVoiceClient(
     // Eligibility is refreshed with each oral statement of /me; before refreshing, the same account's previous known conclusions are used. Otherwise, eligibility cannot be checked when the network is unavailable.
     // File recovery is deemed unavailable just when it is most needed.
     fileRecoveryEnabled = knownFileRecovery?.takeIf { it.first == runAuthSnapshot.ownerId }?.second ?: false
-    quotaBeforeFuture = loadQuotaSnapshotAsync(auth.accessToken)
+    quotaBeforeFuture = warmAccount?.takeIf {
+      it.auth == auth && SystemClock.elapsedRealtime() < it.until
+    }?.result ?: loadQuotaSnapshotAsync(auth.accessToken)
+    warmAccount = null
     config = PressayWirePayloads.startConfig(
       outputLanguage = "auto",
       displayLocale = store.displayLocale(),
@@ -582,7 +623,7 @@ class PressayVoiceClient(
     val abandoned = { generation != connectionGeneration || terminated.get() }
     thread(name = "pressay-ticket", isDaemon = true) {
       try {
-        if (avoidProvider == null) {
+        if (avoidProvider == null && knownFileRecovery?.first != runAuthSnapshot.ownerId) {
           runCatching { quotaBeforeFuture?.get(PRE_READY_AUDIO_MAX_MS / 2, java.util.concurrent.TimeUnit.MILLISECONDS) }
         }
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
@@ -2009,9 +2050,10 @@ class PressayVoiceClient(
       ticketHttp.newCall(request).execute().use { response ->
         if (!response.isSuccessful) return null
         val payload = JSONObject(response.body?.string().orEmpty())
-        if (accessToken == store.accessToken()) {
+        val current = store.authSnapshot()
+        if (accessToken == current.accessToken && store.hasDataSendingConsent(current.ownerId)) {
           fileRecoveryEnabled = payload.optJSONObject("speechFileCapabilities")?.optBoolean("enabled") == true
-          knownFileRecovery = store.ownerId() to fileRecoveryEnabled
+          knownFileRecovery = current.ownerId to fileRecoveryEnabled
         }
         val realtime = payload.optJSONObject("speechFileCapabilities")?.optBoolean("enabled") == true
         val quota = payload.optJSONObject("quota") ?: return null
@@ -2363,6 +2405,7 @@ class PressayVoiceClient(
   }
 
   private fun close() {
+    warmAccount = null
     stopReconnecting()
     main.removeCallbacks(segmentedAsrDeadline)
     main.removeCallbacks(terminalTimeout)

@@ -49,7 +49,7 @@ import {
 import { sendClientEvent } from './ImeRunEvents';
 import { deliveryEvent, runTerminalBody } from './RunEvents';
 import type { RunFailureReason, RunTerminalName } from './RunEvents';
-import { remainingSeconds } from './VoiceRunPolicy';
+import { remainingSeconds, SPEECH_TICKET } from './VoiceRunPolicy';
 import type { ClientAsrDiagnostics } from './VoiceRunPolicy';
 import { initialShift } from './FieldPolicy';
 import {
@@ -65,6 +65,7 @@ import {
   QuotaSnapshot,
   quotaNoticeAfterDelivery,
   requestQuotaSnapshot,
+  prepareGrant,
 } from './ImeQuota';
 import { RecordingStore } from '../pressay/RecordingStore';
 import {
@@ -563,6 +564,7 @@ export class ImeController implements KeyboardActions {
     });
     this.ability.on('keyboardHide', () => {
       this.keyboardVisible = false;
+      this.warmAccount = null;
       this.stopCoachPolling();
       this.coach = null;
       this.endObservation();
@@ -620,6 +622,55 @@ export class ImeController implements KeyboardActions {
   }
 
   // MARK: Host session
+
+  private warmAccount: {
+    token: string;
+    owner: string;
+    until: number;
+    result: Promise<QuotaSnapshot | null>;
+  } | null = null;
+
+  private warmForKeyboard(): void {
+    if (this.secureInput || this.policy.blocked() || this.runActive() || this.runBlocker()) {
+      this.warmAccount = null;
+      return;
+    }
+    const { accessToken: token, ownerId: owner } = this.store.authSnapshot();
+    if (!token || !owner || !this.store.hasDataSendingConsent(owner)) return;
+    const now = Date.now();
+    const previous = this.warmAccount;
+    if (previous && previous.token === token && previous.owner === owner && previous.until > now)
+      return;
+    const result = requestQuotaSnapshot(token, this.clientHeader);
+    const slot = { token, owner, until: now + SPEECH_TICKET.accountWarmMs, result };
+    this.warmAccount = slot;
+    void result
+      .then(async (snapshot) => {
+        if (this.warmAccount !== slot) return;
+        if (!snapshot) {
+          this.warmAccount = null;
+          return;
+        }
+        if (
+          !snapshot.realtime ||
+          snapshot.level === 'exhausted' ||
+          this.policy.blocked() ||
+          !this.keyboardVisible ||
+          this.secureInput ||
+          Date.now() >= slot.until ||
+          this.store.authSnapshot().accessToken !== token ||
+          !this.store.hasDataSendingConsent(owner)
+        )
+          return;
+        const preference = this.store.preferences(owner).speechProvider;
+        await prepareGrant(
+          token,
+          this.clientHeader,
+          typeof preference === 'string' ? preference : 'auto',
+        );
+      })
+      .catch(() => undefined);
+  }
 
   onInputStart(
     keyboard: inputMethodEngine.KeyboardController,
@@ -684,9 +735,11 @@ export class ImeController implements KeyboardActions {
     // After secureInput is known: a secure field shows no version notice (Android).
     this.reflectVersionPolicy();
     this.publishModel();
+    this.warmForKeyboard();
   }
 
   readonly handleInputStop = (): void => {
+    this.warmAccount = null;
     this.stopCoachPolling();
     this.coach = null;
     this.endObservation();
@@ -2026,7 +2079,14 @@ export class ImeController implements KeyboardActions {
     // Note the quota level to compare with after delivery; the same `/me` read tells the session whether file
     // recovery is allowed for this account.
     const token = this.store.authSnapshot().accessToken;
-    run.quotaBefore = token ? requestQuotaSnapshot(token, this.clientHeader) : null;
+    const slot = this.warmAccount;
+    this.warmAccount = null;
+    run.quotaBefore =
+      slot && token === slot.token && run.ownerId === slot.owner && Date.now() < slot.until
+        ? slot.result
+        : token
+          ? requestQuotaSnapshot(token, this.clientHeader)
+          : null;
     // `T_confirm`: the microphone opens now. prepare() takes the account synchronously, before its first await, so
     // confirm() may follow at once; a failed prepare() has already ended the session and confirm() does nothing.
     let microphone: Promise<boolean> = Promise.resolve(true);

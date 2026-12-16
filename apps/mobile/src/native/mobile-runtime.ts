@@ -661,6 +661,10 @@ export const mobileRuntime = {
     const subscription = emitter?.addListener('PressayAudioCaptureTerminal', listener);
     return () => subscription?.remove();
   },
+  onKeyboardPrepare(listener: () => void): () => void {
+    const subscription = emitter?.addListener('PressayKeyboardPrepare', listener);
+    return () => subscription?.remove();
+  },
   onKeyboardVoiceRequest(listener: (event: KeyboardVoiceEvent) => void): () => void {
     const subscription = emitter?.addListener('PressayKeyboardVoiceRequest', listener);
     return () => subscription?.remove();

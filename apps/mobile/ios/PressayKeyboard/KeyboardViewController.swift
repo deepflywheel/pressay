@@ -365,6 +365,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // After the host app updates the list, it must pass through here before returning to the host; no separate notification direction for App→Keyboard is required.
     roster.reload(fullAccess: hasFullAccess, systemLocale: Self.systemLocale)
     restorePendingRequestIfNeeded()
+    if activeRequestId == nil, hasFullAccess, !secureInput, ownerId() != nil {
+      CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("ai.pressay.keyboard.prepare" as CFString), nil, nil, true)
+    }
     if activeRequestId == nil {
       voiceLockActive = false
       transitionVoicePanel(to: .idle)

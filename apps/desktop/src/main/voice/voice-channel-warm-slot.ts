@@ -123,6 +123,7 @@ class VoiceChannelWarmSlot {
    * Tickets that have been connected cannot be returned (provider credentials may have been used).
    */
   returnUnused(response: CreateSpeechRunResponse | null): void {
+    if (this.prepareOnServer) return;
     if (!this.started || !this.identity || this.runActive) return;
     if (response && !this.entry && !this.inFlight && this.claimEpoch.get(response) === this.epoch) {
       const entry = toWarmEntry(response);
@@ -207,6 +208,10 @@ class VoiceChannelWarmSlot {
       this.refreshTimer
     )
       return;
+    if (this.coolingProvider()) {
+      this.scheduleRetry();
+      return;
+    }
     const generation = this.generation;
     const request = authStore
       .accessToken()
@@ -348,7 +353,8 @@ class VoiceChannelWarmSlot {
     if (!this.started || !this.identity || this.runActive || this.refreshTimer) return;
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null;
-      void this.ensureWarm(true);
+      if (this.prepareOnServer) void this.ensurePrepared();
+      else void this.ensureWarm(true);
     }, RETRY_DELAY_MS);
     this.refreshTimer.unref();
   }
