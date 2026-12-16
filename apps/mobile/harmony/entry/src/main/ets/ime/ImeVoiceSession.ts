@@ -34,6 +34,7 @@ import type { rcp } from '@kit.RemoteCommunicationKit';
 import {
   AsrDiagnostics,
   ProviderCooldown,
+  StreamProgress,
   durationCueAt,
   fileRecoveryAllowed,
   grantFailureResult,
@@ -254,6 +255,7 @@ export class ImeVoiceSession {
   private everActive = false;
   /** PCM bytes (leading boundary included) the current provider stream accepted. */
   private streamSubmittedBytes = 0;
+  private progress = new StreamProgress();
   /** The ready provider stream dropped and a replacement is on its way. */
   private streamLost = false;
   /** A dropped stream took audio it may never have finalized: with file recovery allowed, the stop goes to the file. */
@@ -1068,6 +1070,12 @@ export class ImeVoiceSession {
   private onProviderEvent(event: ProviderDecodeEvent): void {
     if (this.terminated) return;
     switch (event.kind) {
+      case 'audioProgress':
+        this.progress.update(
+          event.processedAudioMs,
+          (this.streamSubmittedBytes * 1000) / (SAMPLE_RATE * 2),
+        );
+        break;
       case 'ready':
         this.onProviderReady();
         break;
@@ -1140,6 +1148,17 @@ export class ImeVoiceSession {
     this.finishRequested = true;
     this.diagnostics.reportRealtime('finish');
     if (!this.drain(true)) return this.fail('发送音频失败，请重试');
+    if (
+      this.canRecoverFile() &&
+      this.progress.behind(
+        this.adapter!.providerId,
+        (this.streamSubmittedBytes * 1000) / (SAMPLE_RATE * 2),
+        (BOUNDARY_SILENCE_BYTES * 1000) / (SAMPLE_RATE * 2),
+      )
+    ) {
+      this.diagnostics.reportRealtime('finish', 'timeout');
+      return this.fail(STREAM_LOST_MESSAGE);
+    }
     const tail = codec.finish(this.encoder!);
     if (tail === null) return this.fail('音频编码失败', 'error', 'audio_encoding_failed');
     if (tail.byteLength > 0) this.providerSocket?.send(tail);
@@ -1293,6 +1312,7 @@ export class ImeVoiceSession {
     this.providerReady = false;
     this.active = false;
     this.streamSubmittedBytes = 0;
+    this.progress = new StreamProgress();
     socket?.close().catch(() => undefined);
   }
 
