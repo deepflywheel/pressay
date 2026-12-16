@@ -282,3 +282,67 @@ describe('短演示的连续行为', () => {
     expect(d.typed.textContent).toBe('Hello');
   });
 });
+
+it('图标流悬停减速，移出恢复，离屏或卸载取消尚未执行的帧', () => {
+  const root = document.createElement('div');
+  root.innerHTML = '<div class="app-marquee-track"><span>App</span></div>';
+  const track = root.firstElementChild!;
+  const rate = vi.fn();
+  const animation = { playbackRate: 1, updatePlaybackRate: rate };
+  Object.defineProperty(track, 'getAnimations', { value: () => [animation] });
+  let visible!: (value: boolean) => void;
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(cb: IntersectionObserverCallback) {
+        visible = (value) =>
+          cb(
+            [{ isIntersecting: value } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal('matchMedia', () => new EventTarget());
+  vi.spyOn(performance, 'now').mockReturnValue(0);
+  let tick!: FrameRequestCallback;
+  const cancel = vi.fn();
+  vi.stubGlobal('cancelAnimationFrame', cancel);
+  vi.stubGlobal(
+    'requestAnimationFrame',
+    vi.fn((fn: FrameRequestCallback) => {
+      tick = fn;
+      return 1;
+    }),
+  );
+  const pointer = (type: string, pointerType = 'mouse') =>
+    root.dispatchEvent(Object.assign(new Event(type), { pointerType }));
+  const dispose = mountAppMarquee(root);
+  expect(track.childElementCount).toBe(2);
+  pointer('pointerenter');
+  visible(true);
+  expect(rate).toHaveBeenLastCalledWith(0.23);
+  pointer('pointerleave', 'touch');
+  expect(requestAnimationFrame).not.toHaveBeenCalled();
+  pointer('pointerenter');
+  tick(250);
+  expect(rate).toHaveBeenLastCalledWith(0.615);
+  tick(500);
+  expect(rate.mock.lastCall?.[0]).toBeCloseTo(0.23);
+  animation.playbackRate = 0.23;
+  pointer('pointerleave');
+  tick(500);
+  expect(rate).toHaveBeenLastCalledWith(1);
+  pointer('pointerenter');
+  pointer('pointerleave');
+  expect(cancel).toHaveBeenCalledTimes(1);
+  visible(false);
+  expect(cancel).toHaveBeenCalledTimes(2);
+  visible(true);
+  pointer('pointerenter');
+  dispose();
+  expect(cancel).toHaveBeenCalledTimes(3);
+  expect(track.childElementCount).toBe(1);
+});

@@ -116,6 +116,9 @@ class PressayAccountIsolationTest {
     "voiceRunMode" to "rebindRunOwner",
     "frozenSelection" to "rebindRunOwner",
     "frozenScope" to "rebindRunOwner",
+    "commandHost" to "rebindRunOwner",
+    "commandCursor" to "rebindRunOwner",
+    "writingContext" to "rebindRunOwner",
     // The translation target is taken from the common translation targets for accounts, frozen with run; the selection of the translation target is part of the old account candidate.
     "translationLanguage" to "rebindRunOwner",
     "translateChoosing" to "rebindRunOwner",
