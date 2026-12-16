@@ -285,8 +285,8 @@ describe('AuthScreen React Native 行为', () => {
     // Google and Apple continue to use the same official secondary button variant.
     expect(entries).toEqual([
       { label: 'mobile.auth.send', variant: undefined, size: undefined },
-      { label: 'Google', variant: 'tertiary', size: undefined },
-      { label: 'Apple', variant: 'tertiary', size: undefined },
+      { label: 'Google', variant: 'secondary', size: undefined },
+      { label: 'Apple', variant: 'secondary', size: undefined },
     ]);
   });
 

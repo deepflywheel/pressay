@@ -346,7 +346,18 @@ export function Login({
       <Card className="admin-login-card">
         <Card.Header className="admin-login-header">
           <div className="admin-login-heading">
-            {!challenge && <PressayMark className="admin-login-mark" size={24} />}
+            {!challenge && (
+              <div className="admin-login-mark" aria-hidden="true">
+                {[false, true].map((after) => (
+                  <span key={String(after)} className="flex items-center gap-1">
+                    {[4, 8, 14, 9, 19, 24, 12, 18, 8, 5].map((height) => (
+                      <i key={height} className="w-1 rounded-full bg-accent" style={{ height }} />
+                    ))}
+                  </span>
+                ))}
+                <PressayMark className="order-1" size={38} />
+              </div>
+            )}
             <Card.Title className="admin-login-title" render={(props) => <h1 {...props} />}>
               {t(challenge ? 'auth.code_title' : 'auth.title')}
             </Card.Title>

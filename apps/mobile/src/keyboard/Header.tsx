@@ -163,19 +163,14 @@ function SwitcherItem({
   label: string;
   onPress(): void;
 }): React.JSX.Element {
-  const tint = selected ? palette.foreground : palette.muted;
+  const tint = selected ? palette.returnInk : palette.muted;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected }}
       accessibilityLabel={label}
-      style={[
-        styles.item,
-        selected
-          ? { backgroundColor: palette.key, borderColor: palette.focus, borderWidth: 1 }
-          : null,
-      ]}
+      style={[styles.item, selected ? { backgroundColor: palette.returnFill } : null]}
     >
       {entry.kind === 'voice' ? (
         <Icon name="waveform" color={tint} size={20} />

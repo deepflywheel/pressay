@@ -185,7 +185,7 @@ function Simulator({
     ? resolveClientPolicy({ version, kind: policy.kind }, policy).status
     : null;
   return (
-    <Card className="gap-4 p-5 sm:p-6">
+    <Card className="policy-simulator gap-4 p-5 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <Icon icon={calculator} className="size-5 text-accent" />
         <Card.Title>{t('policy.test')}</Card.Title>
@@ -223,6 +223,23 @@ function Simulator({
           )}
         </div>
       </div>
+      <div className="policy-ranges">
+        <Typography className="policy-range-title" weight="semibold">
+          {t('policy.ranges')}
+        </Typography>
+        {states.map((st, i) => {
+          const lo = policy.minimumVersion,
+            hi = policy.recommendedVersion;
+          if ((!i && lo === '0.0.0') || (i === 1 && lo === hi)) return null;
+          return (
+            <div key={st} data-match={st === status}>
+              <code>{['< ' + lo, lo + ' ≤ v < ' + hi, '≥ ' + hi][i]}</code>
+              <span className={colors[st]}>{t(`policy.${st}`)}</span>
+            </div>
+          );
+        })}
+        <span className="policy-caption">{policy.kind}</span>
+      </div>
     </Card>
   );
 }
@@ -257,9 +274,10 @@ export function ClientPolicies({ token, refreshKey }: { token: string; refreshKe
   const select = (group: typeof filter) =>
     policies.filter((p) => group === 'all' || clients[p.kind][3] === group);
   const visible = select(filter);
+  const active = visible.find((p) => p.kind === kind) ?? visible[0];
   return (
-    <section className="grid min-w-0 gap-5">
-      <Card className="gap-0 overflow-hidden p-0">
+    <section className="policy-workspace">
+      <Card className="policy-list gap-0 overflow-hidden p-0">
         <div className="flex flex-wrap items-center justify-between gap-2 p-3 sm:px-6 sm:py-5">
           <div className="flex flex-wrap gap-1 rounded-xl bg-background p-1">
             {(['all', 'desktop', 'mobile'] as const).map((group) => (
@@ -282,7 +300,7 @@ export function ClientPolicies({ token, refreshKey }: { token: string; refreshKe
           </Button>
         </div>
         <div className="admin-policy-grid admin-policy-head" aria-hidden="true">
-          {(['client', 'channel', 'minimum', 'recommended', 'actions'] as const).map((k) => (
+          {(['client', 'minimum', 'recommended', 'actions'] as const).map((k) => (
             <span key={k}>{t(`policy.${k}`)}</span>
           ))}
         </div>
@@ -292,20 +310,23 @@ export function ClientPolicies({ token, refreshKey }: { token: string; refreshKe
           return (
             <div
               className="admin-policy-grid admin-policy-row"
+              data-active={active === policy}
               role="group"
               aria-label={kind}
               key={kind}
             >
-              <div className="flex items-center gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-background">
-                  <Icon icon={logo} width={22} />
+              <Button
+                variant="ghost"
+                className="policy-choose"
+                aria-pressed={active === policy}
+                onPress={() => setKind(kind)}
+              >
+                <Icon icon={logo} width={23} />
+                <span>
+                  {name}
+                  <span className="policy-caption">{t(channel)}</span>
                 </span>
-                <div className="min-w-0">
-                  <div className="font-semibold">{name}</div>
-                  <div className="text-xs text-muted wrap-anywhere">{kind}</div>
-                </div>
-              </div>
-              <div className="admin-policy-channel">{t(channel)}</div>
+              </Button>
               {(['minimum', 'recommended'] as const).map((field) => (
                 <div key={field}>
                   <div className="admin-policy-label">{t(`policy.${field}`)}</div>
