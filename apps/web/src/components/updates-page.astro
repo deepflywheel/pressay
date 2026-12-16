@@ -720,8 +720,11 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
     font-weight: 600;
   }
   .latest .version {
-    color: var(--accent);
+    color: var(--accent-soft-foreground);
     font-size: 16px;
+  }
+  .latest time {
+    color: var(--foreground);
   }
   time {
     color: var(--muted);

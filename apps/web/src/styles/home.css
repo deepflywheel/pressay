@@ -170,7 +170,7 @@
 }
 .speed-metric span {
   font-size: 15px;
-  color: var(--muted);
+  color: var(--foreground);
 }
 .typing-panel {
   color: color-mix(in srgb, var(--foreground) 72%, var(--muted));
@@ -645,7 +645,7 @@
   font: inherit;
 }
 .privacy-links a:first-child {
-  color: var(--accent);
+  color: var(--accent-soft-foreground);
 }
 @media (max-width: 640px) {
   .privacy-open-source {

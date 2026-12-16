@@ -178,7 +178,7 @@
   }
   .to,
   .written .flow-label {
-    color: var(--accent);
+    color: var(--accent-soft-foreground);
   }
   .to {
     width: 100%;
@@ -303,7 +303,7 @@
   }
   .language-grid em {
     font-style: normal;
-    color: var(--accent);
+    color: var(--accent-soft-foreground);
     font-weight: 600;
   }
   .phrase,

@@ -225,19 +225,27 @@ for (const [prefix, locale] of [
             );
           }
           if (path === 'updates') {
-            // The title should have a unique visual focus for each update (h2 30px); the version number and date should be in smaller text as a label.
-            await expect(page.locator('[data-release-version] h2').first()).toHaveCSS(
+            // Each year is a heading above the current and historical releases.
+            await expect(page.locator('.year > h2').first()).toHaveCSS(
               'font-size',
-              '30px',
+              width <= 800 ? '20px' : '24px',
             );
-            await expect(page.locator('[data-release-version] h3')).toHaveCount(0);
-            await expect(page.locator('[data-release-version] time').first()).toHaveCSS(
+            const releases = page.locator('[data-release-version]');
+            await expect(releases.first().locator('h3')).toHaveCSS(
               'font-size',
-              '12px',
+              width <= 800 ? '21px' : '26px',
             );
-            await expect(page.locator('[data-release-version] li').first()).toHaveCSS(
+            await expect(releases.nth(1).locator('h3')).toHaveCSS(
               'font-size',
-              '16px',
+              width <= 800 ? '18px' : '20px',
+            );
+            await expect(releases.first().locator('time')).toHaveCSS(
+              'font-size',
+              width <= 800 ? '13px' : '14px',
+            );
+            await expect(releases.first().locator('li').first()).toHaveCSS(
+              'font-size',
+              width <= 800 ? '15px' : '16px',
             );
           }
         }
