@@ -1,6 +1,7 @@
+import { DetailDrawer } from './ui.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import type { AdminTimingDetail, AdminDeliverySample, AdminTimingSort } from '@pressay/contracts';
-import { Button, Drawer, EmptyState, Typography } from '@heroui/react';
+import { Button, EmptyState, Typography } from '@heroui/react';
 import { adminApi, ApiError } from './api.js';
 import { useI18n, type MessageKey } from './i18n.js';
 import type { TimingSortDescriptor } from './timing-columns.js';
@@ -156,22 +157,14 @@ export function TimingSampleBrowser({
         </Button>
       </footer>
       {notes}
-      <Drawer.Backdrop
-        isOpen={Boolean(selected)}
-        onOpenChange={(open) => {
-          if (!open) setSelection(null);
-        }}
+      <DetailDrawer
+        title={t('timing.detail_title')}
+        open={Boolean(selected)}
+        onClose={() => setSelection(null)}
+        wide
       >
-        <Drawer.Content placement="right">
-          <Drawer.Dialog className="timing-detail-drawer">
-            <Drawer.CloseTrigger aria-label={t('common.close')} />
-            <Drawer.Header>
-              <Drawer.Heading>{t('timing.detail_title')}</Drawer.Heading>
-            </Drawer.Header>
-            <Drawer.Body>{selected ? <TimingDetails data={selected} /> : null}</Drawer.Body>
-          </Drawer.Dialog>
-        </Drawer.Content>
-      </Drawer.Backdrop>
+        {selected ? <TimingDetails data={selected} /> : null}
+      </DetailDrawer>
     </section>
   );
 }

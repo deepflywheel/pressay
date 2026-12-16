@@ -1,6 +1,6 @@
 import { Icon } from '@iconify/react';
 import eyeIcon from '@iconify-icons/gravity-ui/eye';
-import { Button, Drawer, EmptyState, Skeleton, Table, Typography } from '@heroui/react';
+import { Button, EmptyState, Skeleton, Table, Typography } from '@heroui/react';
 import type {
   AdminFeedback,
   AdminFeedbackQuery,
@@ -15,6 +15,7 @@ import { adminApi, ApiError } from './api.js';
 import { useI18n, type MessageKey } from './i18n.js';
 import {
   AdminDialog,
+  DetailDrawer,
   ErrorAlert,
   formatTime,
   LoadingSkeleton,
@@ -291,33 +292,22 @@ export function FeedbackPage({
           ) : null}
         </>
       )}
-      <Drawer.Backdrop
-        isOpen={Boolean(selected)}
-        onOpenChange={(open) => {
-          if (!open) setSelectedId(null);
-        }}
+      <DetailDrawer
+        title={t('feedback.detail_title')}
+        open={Boolean(selected)}
+        onClose={() => setSelectedId(null)}
       >
-        <Drawer.Content placement="left">
-          <Drawer.Dialog className="admin-feedback-drawer">
-            <Drawer.CloseTrigger aria-label={t('common.close')} />
-            <Drawer.Header>
-              <Drawer.Heading>{t('feedback.detail_title')}</Drawer.Heading>
-            </Drawer.Header>
-            <Drawer.Body>
-              {selected ? (
-                <FeedbackDetail
-                  key={selected.id}
-                  onDeleted={deleted}
-                  onSessionExpired={onSessionExpired}
-                  onStatusChanged={statusChanged}
-                  summary={selected}
-                  token={token}
-                />
-              ) : null}
-            </Drawer.Body>
-          </Drawer.Dialog>
-        </Drawer.Content>
-      </Drawer.Backdrop>
+        {selected ? (
+          <FeedbackDetail
+            key={selected.id}
+            onDeleted={deleted}
+            onSessionExpired={onSessionExpired}
+            onStatusChanged={statusChanged}
+            summary={selected}
+            token={token}
+          />
+        ) : null}
+      </DetailDrawer>
     </section>
   );
 }

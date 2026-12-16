@@ -40,6 +40,7 @@ it('咨询列表、完整详情、字面搜索和分页实际请求参数一致'
   expect(await screen.findByText('Example team')).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'View details' }));
   const dialog = screen.getByRole('dialog');
+  expect(dialog.getAttribute('data-placement')).toBe('left');
 
   expect(within(dialog).getByText('<script>test</script> Full requirements')).toBeTruthy();
   expect(dialog.querySelector('script')).toBeNull();
