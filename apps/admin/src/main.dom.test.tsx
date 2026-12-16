@@ -83,6 +83,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   sessionStorage.clear();
+  localStorage.clear();
 });
 
 describe('Admin DOM 行为', () => {
@@ -215,16 +216,16 @@ describe('Admin DOM 行为', () => {
 
     expect(adminApi.verifyCode).toHaveBeenCalledTimes(1);
     verify.resolve({
-      session: { accessToken: 'token-1', expiresAt: '2099-01-01T00:00:00.000Z' },
+      session: { accessToken: 'browser.token-1', expiresAt: '2099-01-01T00:00:00.000Z' },
       user: { id: 'user-1', email: 'dev@df.test' },
     } as never);
 
-    await waitFor(() => expect(adminApi.overview).toHaveBeenCalledWith('token-1'));
+    await waitFor(() => expect(adminApi.overview).toHaveBeenCalledWith('browser.token-1'));
 
-    expect(onSignedIn).toHaveBeenCalledWith({ token: 'token-1' });
+    expect(onSignedIn).toHaveBeenCalledWith({ token: 'browser.token-1' });
   });
 
-  it('非 Admin 邮箱通过验证码后吊销已签发的服务端会话，不留 30 天孤儿会话', async () => {
+  it('非 Admin 邮箱通过验证码后吊销已签发的服务端会话，不留孤儿会话', async () => {
     const user = userEvent.setup();
     const onSignedIn = vi.fn();
     vi.spyOn(adminApi, 'requestCode').mockResolvedValue({
@@ -232,7 +233,7 @@ describe('Admin DOM 行为', () => {
       resendAfterSeconds: 60,
     });
     vi.spyOn(adminApi, 'verifyCode').mockResolvedValue({
-      session: { accessToken: 'token-1', expiresAt: '2099-01-01T00:00:00.000Z' },
+      session: { accessToken: 'browser.token-1', expiresAt: '2099-01-01T00:00:00.000Z' },
       user: { id: 'user-1', email: 'outsider@example.com' },
     } as never);
     vi.spyOn(adminApi, 'overview').mockRejectedValue(
@@ -250,10 +251,10 @@ describe('Admin DOM 行为', () => {
     await user.type(await screen.findByLabelText('6-digit verification code'), '123456');
     await user.click(screen.getByRole('button', { name: 'Sign in to Admin' }));
 
-    await waitFor(() => expect(signOut).toHaveBeenCalledWith('token-1'));
+    await waitFor(() => expect(signOut).toHaveBeenCalledWith('browser.token-1'));
 
     expect(onSignedIn).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem('pressay.admin.session')).toBeNull();
+    expect(localStorage.getItem('pressay.admin.binding')).toBeNull();
     expect(await screen.findByText('This session does not have Admin access.')).not.toBeNull();
   });
 
@@ -265,7 +266,7 @@ describe('Admin DOM 行为', () => {
       resendAfterSeconds: 60,
     });
     vi.spyOn(adminApi, 'verifyCode').mockResolvedValue({
-      session: { accessToken: 'token-1', expiresAt: '2099-01-01T00:00:00.000Z' },
+      session: { accessToken: 'browser.token-1', expiresAt: '2099-01-01T00:00:00.000Z' },
       user: { id: 'user-1', email: 'outsider@example.com' },
     } as never);
     vi.spyOn(adminApi, 'overview').mockRejectedValue(
@@ -335,7 +336,10 @@ describe('Admin DOM 行为', () => {
   });
 
   it('恢复的 session 被服务端判定需重新认证时清理 token 并回到登录页', async () => {
-    sessionStorage.setItem('pressay.admin.session', JSON.stringify({ token: 'expired-token' }));
+    localStorage.setItem(
+      'pressay.admin.binding',
+      JSON.stringify({ token: 'browser.expired-token' }),
+    );
     vi.spyOn(adminApi, 'me').mockRejectedValue(new ApiError('error.sign_in', 401, 'reauth'));
     vi.spyOn(adminApi, 'overview').mockResolvedValue({} as never);
     vi.spyOn(adminApi, 'users').mockResolvedValue({ users: [] });
@@ -349,7 +353,7 @@ describe('Admin DOM 行为', () => {
     );
 
     expect(await screen.findByRole('button', { name: 'Send code' })).not.toBeNull();
-    expect(sessionStorage.getItem('pressay.admin.session')).toBeNull();
+    expect(localStorage.getItem('pressay.admin.binding')).toBeNull();
   });
 });
 
@@ -392,7 +396,7 @@ const timingOverview = {
 
 it('侧栏切换耗时页并刷新指标，概览显示十张运营卡片', async () => {
   const user = userEvent.setup();
-  sessionStorage.setItem('pressay.admin.session', JSON.stringify({ token: 'token-1' }));
+  localStorage.setItem('pressay.admin.binding', JSON.stringify({ token: 'browser.token-1' }));
   vi.spyOn(adminApi, 'me').mockResolvedValue({
     user: { email: 'admin@example.com' },
     preferences: { locale: 'en-US' },
@@ -1113,7 +1117,7 @@ it.each([
 });
 
 function signedInApp(overrides: { me?: Promise<never> | Promise<unknown> } = {}) {
-  sessionStorage.setItem('pressay.admin.session', JSON.stringify({ token: 'token-1' }));
+  localStorage.setItem('pressay.admin.binding', JSON.stringify({ token: 'browser.token-1' }));
   vi.spyOn(adminApi, 'me').mockImplementation(
     () =>
       (overrides.me ??
@@ -1772,15 +1776,15 @@ it('旧客户会话被后台拒绝时保留凭据，用户主动选择 Admin 登
   );
 
   expect(await screen.findByRole('button', { name: 'Sign in through Admin' })).toBeTruthy();
-  expect(sessionStorage.getItem('pressay.admin.session')).toContain('token-1');
+  expect(localStorage.getItem('pressay.admin.binding')).toContain('browser.token-1');
   expect(signOut).not.toHaveBeenCalled();
   expect(screen.queryAllByRole('article')).toHaveLength(0);
 
   await userEvent.click(screen.getByRole('button', { name: 'Sign in through Admin' }));
 
   expect(await screen.findByRole('button', { name: 'Send code' })).toBeTruthy();
-  expect(signOut).toHaveBeenCalledWith('token-1');
-  expect(sessionStorage.getItem('pressay.admin.session')).toBeNull();
+  expect(signOut).toHaveBeenCalledWith('browser.token-1');
+  expect(localStorage.getItem('pressay.admin.binding')).toBeNull();
 });
 it('页面内任意 Admin 请求的权限拒绝均隐藏旧管理数据，不自动登出', async () => {
   signedInApp();
@@ -1797,7 +1801,7 @@ it('页面内任意 Admin 请求的权限拒绝均隐藏旧管理数据，不自
     .mockResolvedValue(new Response(JSON.stringify({ code: 'forbidden' }), { status: 403 }));
   try {
     await act(async () => {
-      await expect(adminApi.enterpriseInquiries('token-1', {})).rejects.toMatchObject({
+      await expect(adminApi.enterpriseInquiries('browser.token-1', {})).rejects.toMatchObject({
         action: 'give_up',
       });
     });
@@ -1807,7 +1811,7 @@ it('页面内任意 Admin 请求的权限拒绝均隐藏旧管理数据，不自
     ).toBeTruthy();
     expect(container.querySelectorAll('article')).toHaveLength(0);
     expect(signOut).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem('pressay.admin.session')).toContain('token-1');
+    expect(localStorage.getItem('pressay.admin.binding')).toContain('browser.token-1');
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -2040,7 +2044,9 @@ it('侧栏「反馈」在审计之前并显示未处理条数；进入反馈页�
   const loads = list.mock.calls.length;
 
   expect(loads).toBeGreaterThan(0);
-  expect(list.mock.calls.every((call) => call.length === 1 && call[0] === 'token-1')).toBe(true);
+  expect(list.mock.calls.every((call) => call.length === 1 && call[0] === 'browser.token-1')).toBe(
+    true,
+  );
   const nav = within(sidebar).getByRole('button', { name: 'Feedback, 3 open' });
   // The counter is located at the end of the menu item, with a sm soft neutral logo, not highlighted in blue (admin「Layout»).
   const chip = nav.querySelector('.chip')!;
@@ -2056,13 +2062,13 @@ it('侧栏「反馈」在审计之前并显示未处理条数；进入反馈页�
   expect(nav.getAttribute('aria-current')).toBe('page');
   expect(await screen.findByText('reporter@example.com')).toBeTruthy();
   expect(list).toHaveBeenCalledTimes(loads + 1);
-  expect(list.mock.calls.at(-1)?.slice(0, 2)).toEqual(['token-1', { status: 'open' }]);
+  expect(list.mock.calls.at(-1)?.slice(0, 2)).toEqual(['browser.token-1', { status: 'open' }]);
 
   await user.click(screen.getByRole('button', { name: 'View feedback 1' }));
   const drawer = await screen.findByRole('dialog', { name: 'Feedback details' });
   await user.click(within(drawer).getByRole('button', { name: 'Mark resolved' }));
   await waitFor(() =>
-    expect(setStatus).toHaveBeenCalledWith('token-1', feedbackRow.id, 'resolved'),
+    expect(setStatus).toHaveBeenCalledWith('browser.token-1', feedbackRow.id, 'resolved'),
   );
   await waitFor(() =>
     expect(
@@ -2168,3 +2174,38 @@ it.each([
     expect(screen.queryByText(/Speech service|语音服务/u)).toBeNull();
   },
 );
+
+it('其他标签页更换账号后旧请求迟到的 401 不清除新会话，跨页退出清除仪表板', async () => {
+  const old = deferred<unknown>();
+  signedInApp({
+    me: old.promise.then(() => {
+      throw new ApiError('error.sign_in', 401, 'reauth');
+    }),
+  });
+  render(
+    <LocaleProvider>
+      <App />
+    </LocaleProvider>,
+  );
+  await waitFor(() => expect(adminApi.me).toHaveBeenCalledWith('browser.token-1'));
+  const key = 'pressay.admin.binding';
+  vi.mocked(adminApi.me).mockResolvedValue({
+    user: { email: 'new@example.com' },
+    preferences: { locale: 'en-US' },
+  } as never);
+  act(() => {
+    localStorage.setItem(key, JSON.stringify({ token: 'browser.new' }));
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  });
+  await waitFor(() => expect(adminApi.me).toHaveBeenCalledWith('browser.new'));
+  await act(async () => {
+    old.resolve(null);
+  });
+  expect(localStorage.getItem(key)).toContain('browser.new');
+  act(() => {
+    localStorage.removeItem(key);
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  });
+  expect(await screen.findByRole('button', { name: 'Send code' })).toBeTruthy();
+  expect(screen.queryAllByRole('article')).toHaveLength(0);
+});

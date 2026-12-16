@@ -60,6 +60,28 @@ describe('发送前契约校验', () => {
     }
   });
 
+  it('网关空白 401 触发重新登录，服务异常的错误体不终止会话', async () => {
+    const notify = vi.fn();
+    const dispose = subscribeAdminSessionFailure('token', notify);
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ code: 'unauthorized' }), { status: 503 }),
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 401 })),
+    );
+    try {
+      await expect(adminApi.users('token')).rejects.toMatchObject({ status: 503 });
+      expect(notify).not.toHaveBeenCalled();
+      await expect(adminApi.users('token')).rejects.toMatchObject({ action: 'reauth' });
+      expect(notify).toHaveBeenCalledExactlyOnceWith('reauth');
+    } finally {
+      dispose();
+    }
+  });
+
   it('当前管理员会话收到 401 时通知重新登录', async () => {
     const notify = vi.fn();
     const dispose = subscribeAdminSessionFailure('token', notify);
@@ -228,8 +250,7 @@ describe('会话落盘', () => {
     vi.unstubAllGlobals();
   });
 
-  // admin: Tokens are only stored in sessionStorage; emails are not stored locally and are read by /v1/me.
-  it('sessionStorage 只存 token，邮箱从 /v1/me 回读', async () => {
+  it('只共享浏览器会话标识，邮箱从 /v1/me 回读', async () => {
     const main = readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), 'main.tsx'),
       'utf8',
@@ -521,4 +542,41 @@ describe('反馈端点', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+it('验证码登录要求浏览器模式，拒绝将旧服务器的独立凭据交给持久化层', async () => {
+  const response = (accessToken: string) =>
+    new Response(
+      JSON.stringify({
+        session: { accessToken, expiresAt: '2027-02-14T08:00:00.000Z' },
+        user: {
+          id: '11111111-1111-4111-8111-111111111111',
+          email: 'admin@example.com',
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+      }),
+    );
+  const binding = 'browser.' + 'a'.repeat(43);
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(response('b'.repeat(43)))
+    .mockResolvedValueOnce(response(binding));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    await expect(adminApi.verifyCode('challenge', '123456')).rejects.toThrow(
+      'Expected browser session',
+    );
+    await expect(adminApi.verifyCode('challenge', '123456')).resolves.toMatchObject({
+      session: { accessToken: binding },
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/admin/auth/sessions',
+      expect.objectContaining({
+        credentials: 'same-origin',
+        headers: expect.objectContaining({ 'x-pressay-admin-browser': '1' }),
+      }),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

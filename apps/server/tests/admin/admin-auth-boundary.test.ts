@@ -364,3 +364,74 @@ describe('全部 Admin 入口的统一权限边界', () => {
     await denied((await session('dev@df.test')).token, 403);
   });
 });
+
+it('浏览器登录仅返回公开标识，跨站、缺 Cookie 和错配标识均不能访问，退出后重放失败', async () => {
+  const challenge = await issueDeliveredChallengeToken(ownerEmail);
+  const payload = {
+    grantType: 'email_otp',
+    challengeToken: challenge.challengeToken,
+    emailOtpCode: challenge.code,
+  };
+  const origin = 'http://localhost:10042';
+  const headers = { host: 'localhost:10042', origin, 'x-pressay-admin-browser': '1' };
+  const url = '/api/v1/admin/auth/sessions';
+  expect(
+    (
+      await app.inject({
+        method: 'POST',
+        url,
+        payload,
+        headers: { ...headers, origin: 'https://other.invalid' },
+      })
+    ).statusCode,
+  ).toBe(403);
+  const login = await app.inject({ method: 'POST', url, payload, headers });
+  expect(login.statusCode).toBe(200);
+  const id = login.json().session.accessToken as string;
+  expect(id).toMatch(/^browser\./);
+  const cookie = login.cookies[0]!;
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 2592000 });
+  expect(login.body).not.toContain(cookie.value);
+  const auth = {
+    ...headers,
+    authorization: 'Bearer ' + id,
+    cookie: cookie.name + '=' + cookie.value,
+  };
+  const users = (h: Record<string, string>) =>
+    app.inject({ url: '/api/v1/admin/users', headers: h });
+  expect((await users({ ...auth, cookie: '' })).statusCode).toBe(401);
+  expect((await users({ ...auth, authorization: '' })).statusCode).toBe(401);
+  expect((await users({ ...auth, authorization: 'Bearer browser.other' })).statusCode).toBe(401);
+  expect((await users({ ...auth, 'sec-fetch-site': 'same-site' })).statusCode).toBe(403);
+  expect((await users(auth)).statusCode).toBe(200);
+  const logout = await app.inject({ method: 'DELETE', url: url + '/current', headers: auth });
+  expect(logout.statusCode).toBe(204);
+  expect(logout.cookies[0]).toMatchObject({ name: cookie.name, maxAge: 0 });
+  const replay = await users(auth);
+  expect(replay.statusCode).toBe(401);
+  expect(replay.cookies[0]).toMatchObject({ name: cookie.name, maxAge: 0 });
+});
+
+it('管理会话签发后最多空闲七天，活跃续期不超过签发后三十天，过期不能复活', async () => {
+  const account = await userRepository.findOrCreateByEmail(ownerEmail);
+  const admin = await withTransaction((client) =>
+    sessionRepository.createAdmin(account.id, 30 * 86400, client),
+  );
+  expect(Date.parse(admin.expiresAt) - Date.now()).toBeLessThanOrEqual(7 * 86400000 + 1000);
+  const age = async (days: number, idle: number) =>
+    getPool().query(
+      "UPDATE sessions SET created_at=clock_timestamp()-$2 * interval '24 hours', last_seen_at=clock_timestamp()-$3 * interval '24 hours', expires_at=clock_timestamp()+interval '10 days' WHERE id=$1",
+      [admin.id, days, idle],
+    );
+  await age(29, 1);
+  const active = await sessionRepository.resolve(admin.token);
+  expect(Date.parse(active!.expiresAt) - Date.now()).toBeCloseTo(86400000, -4);
+  for (const [days, idle] of [
+    [31, 1],
+    [9, 8],
+  ] as const) {
+    await age(days, idle);
+    expect(await sessionRepository.resolve(admin.token)).toBeNull();
+    expect(await sessionRepository.hasAdminScope(admin.token)).toBe(false);
+  }
+});

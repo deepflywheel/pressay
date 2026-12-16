@@ -34,13 +34,13 @@ export const sessionRepository = {
     ttlSeconds: number,
     client: PoolClient,
   ): Promise<SessionRecord> {
-    const session = await sessionRepository.create(userId, ttlSeconds, client);
+    const session = await sessionRepository.create(userId, Math.min(ttlSeconds, 7 * 86400), client);
     await client.query('UPDATE sessions SET admin_scope = true WHERE id = $1', [session.id]);
     return session;
   },
   async hasAdminScope(token: string): Promise<boolean> {
     const result = await getPool().query(
-      'SELECT 1 FROM sessions WHERE token_hash = $1 AND admin_scope = true AND expires_at > clock_timestamp()',
+      `SELECT 1 FROM sessions WHERE token_hash = $1 AND admin_scope = true AND expires_at > clock_timestamp() AND created_at + interval '720 hours' > clock_timestamp() AND last_seen_at + interval '168 hours' > clock_timestamp()`,
       [hashToken(token)],
     );
     return result.rows.length > 0;
@@ -75,8 +75,14 @@ export const sessionRepository = {
     const result = await getPool().query<SessionRow>(
       `UPDATE sessions
        SET last_seen_at = GREATEST(last_seen_at, statement_timestamp()),
-           expires_at = GREATEST(expires_at, statement_timestamp() + $2::interval)
+           expires_at = CASE WHEN admin_scope THEN
+             LEAST(created_at + interval '720 hours',
+               GREATEST(LEAST(expires_at, last_seen_at + interval '168 hours'),
+                 statement_timestamp() + LEAST($2::interval, interval '168 hours')))
+             ELSE GREATEST(expires_at, statement_timestamp() + $2::interval) END
        WHERE token_hash = $1 AND expires_at > clock_timestamp()
+         AND (NOT admin_scope OR (created_at + interval '720 hours' > clock_timestamp()
+          AND last_seen_at + interval '168 hours' > clock_timestamp()))
        RETURNING id, user_id, expires_at`,
       [tokenHash, `${ttlSeconds} seconds`],
     );
