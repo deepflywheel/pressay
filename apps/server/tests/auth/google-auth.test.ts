@@ -24,7 +24,7 @@ async function authorize(email = 'alice@example.com', subject = 'google-sub', pi
   const google = createGoogleLogin({
     authorizationUrl: (input) =>
       `https://accounts.google.com/o/oauth2/v2/auth?state=${input.state}`,
-    exchange: async () => ({ email, subject, picture }),
+    exchange: async () => ({ email, subject, ...(picture ? { picture } : {}) }),
   })!;
   const verifier = randomSecret();
   const result = await google.start({
