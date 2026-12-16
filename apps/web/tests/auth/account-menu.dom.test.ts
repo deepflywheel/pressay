@@ -67,6 +67,26 @@ const trigger = () => document.querySelector<HTMLButtonElement>('[data-session-m
 const download = () => document.querySelector<HTMLElement>('header [data-mac-download]')!;
 
 describe('页头账户入口', () => {
+  it('重新聚焦已确认登出时忽略之前才返回的头像和邮箱，即使页头没有下载按钮', async () => {
+    let resolve!: (response: Response) => void;
+    const pending = new Promise<Response>((done) => {
+      resolve = done;
+    });
+    download().remove();
+    session(() => pending);
+    mounted = await mount(AccountMenu, props);
+    session(async () => json(401, {}));
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await settle();
+    await act(async () =>
+      resolve(json(200, { user: { email: 'late@example.com', avatarVersion: 'old' } })),
+    );
+    await settle();
+    expect(trigger()).toBeNull();
+  });
+
   it('官网只加载同源头像，重新聚焦发现会话失效后移除账户入口', async () => {
     vi.stubGlobal(
       'Image',
