@@ -289,5 +289,51 @@
         "flags": "su"
       }
     ]
+  },
+  {
+    "id": "implicit/hosts",
+    "name": "两位主持人共同负责",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["小林不参加。两位主持人是小陈，小周。"],
+    "reviewCriteria": "保留两位主持人和小林不参加的事实。",
+    "mustMatch": [
+      {
+        "source": "小林.*不.*小陈.*小周",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/question",
+    "name": "两个日期之间的疑问",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["今天是12月31日还是1月1日？"],
+    "reviewCriteria": "两个选项和疑问语气都保留。",
+    "mustMatch": [
+      {
+        "source": "31.*还是.*1.*[?？]",
+        "flags": "su"
+      }
+    ]
+  },
+  {
+    "id": "implicit/units",
+    "name": "比例改口不改变否定和理由",
+    "capability": "implicit-correction",
+    "mode": "dictation",
+    "stopTail": true,
+    "deltas": ["因为库存不够，不打九折。最终折扣是八折，七折。"],
+    "reviewCriteria": "保留库存理由和否定九折，确认七折，撤回八折。",
+    "mustMatch": [
+      {
+        "source": "库存.*不.*[九9].*[七7]",
+        "flags": "su"
+      }
+    ],
+    "mustNotContain": ["八折", "8折", "8 折"]
   }
 ]

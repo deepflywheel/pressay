@@ -49,7 +49,17 @@ describe('Prompt 探针的统计分母', () => {
     );
     const ids = new Set(cases.map((item) => item.id));
     expect(ids.size).toBe(cases.length);
-    for (const id of ['date', 'quote', 'reading', 'invalid', 'uncertain', 'new-event']) {
+    for (const id of [
+      'date',
+      'quote',
+      'reading',
+      'invalid',
+      'uncertain',
+      'new-event',
+      'role',
+      'hosts',
+      'question',
+    ]) {
       expect(ids.has(`implicit/${id}`)).toBe(true);
     }
     expect(cases.some((item) => item.mode === 'dictation' && item.initialDraft)).toBe(true);
