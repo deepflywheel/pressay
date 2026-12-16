@@ -21,64 +21,154 @@ const publisher = SEO_PUBLISHER.names[entityLocale(locale)].name;
   description={pick(locale, CONTACT.description)}
   locale={locale}
 >
-  <div class="section">
-    <div
-      class="mx-auto grid max-w-[960px] items-center gap-16 py-16 md:grid-cols-[2fr_1fr] md:py-20"
-      data-contact-page
-    >
-      <div class="min-w-0">
-        <h1 class="page-title">{heading}</h1>
-        <section class="mt-10" aria-labelledby="contact-about">
-          <h2 id="contact-about" class="text-3xl font-semibold tracking-tight">
-            {pick(locale, CONTACT.about)}
-          </h2>
-          <p class="mt-4 text-base leading-[1.7]">
-            {pick(locale, CONTACT.body)}{locale === 'en-US' ? ' ' : ''}{pick(
-              locale,
-              CONTACT.byBefore,
-            )}<Link href={SEO_PUBLISHER.origin} target="_blank" rel="noreferrer">{publisher}</Link
-            >{pick(locale, CONTACT.byAfter)}
-          </p>
-        </section>
-        <section class="mt-10" aria-labelledby="contact-email">
-          <h2 id="contact-email" class="text-3xl font-semibold tracking-tight">
-            {pick(locale, CONTACT.email)}
-          </h2>
-          <div class="mt-4">
-            <Link href={`mailto:${CONTACT_EMAIL}`} className="break-all text-lg"
-              >{CONTACT_EMAIL}</Link
-            >
-          </div>
-          <p class="mt-4 text-base leading-[1.7] text-foreground">{pick(locale, CONTACT.hint)}</p>
-        </section>
-        <section
-          class="mt-10 flex flex-wrap items-center justify-between gap-6 rounded-xl border border-border bg-surface p-5"
-          aria-labelledby="contact-community"
-        >
-          <div class="min-w-0 flex-1 basis-56">
-            <h2 id="contact-community" class="text-2xl font-semibold tracking-tight">
-              {pick(locale, CONTACT.community)}
-            </h2>
-            <p class="mt-2 text-base leading-[1.7]">{pick(locale, CONTACT.communityHint)}</p>
-          </div>
-          <img
-            src={WECHAT_COMMUNITY_QR}
-            width="396"
-            height="396"
-            class="h-auto w-40 max-w-full rounded-lg bg-accent-foreground p-2"
-            alt={pick(locale, CONTACT.communityQrAlt)}
-          />
-        </section>
-      </div>
-      <div class="hidden place-items-center md:grid" aria-hidden="true">
-        <Brand size={128} class="contact-mark" />
-      </div>
+  <div data-contact-page>
+    <header>
+      <h1 class="display-title">{heading}</h1>
+      <p>{pick(locale, CONTACT.intro)}</p>
+    </header>
+    <div class="channels">
+      <section aria-labelledby="contact-email">
+        <svg aria-hidden="true" viewBox="0 0 32 32" class="symbol">
+          <rect x="3" y="6" width="26" height="20" rx="5" />
+          <path d="m4 9 10 8q2 1.5 4 0l10-8" />
+        </svg>
+        <h2 id="contact-email">{pick(locale, CONTACT.email)}</h2>
+        <p>{pick(locale, CONTACT.hint)}</p>
+        <Link href={`mailto:${CONTACT_EMAIL}`} className="email-address">
+          {CONTACT_EMAIL}<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13 13 3M4 3h9v9" /></svg>
+        </Link>
+      </section>
+      <section class="community" aria-labelledby="contact-community">
+        <div>
+          <svg aria-hidden="true" viewBox="0 0 32 32" class="symbol">
+            <path d="M10 22 4 25l1.5-6A9 9 0 0 1 3 13C3 7.8 7.7 4 14 4c5.5 0 9.5 2.8 10.5 7" />
+            <path d="M29 20c0-4-3.6-7-8.5-7S12 16 12 20s3.6 7 8.5 7q1.5 0 3-.4L28 29l-1-4.5a6 6 0 0 0 2-4.5Z" />
+            <path d="M18 20h.3m4.4 0h.3" stroke-width="2.6" />
+          </svg>
+          <h2 id="contact-community">{pick(locale, CONTACT.community)}</h2>
+          <p>{pick(locale, CONTACT.communityHint)}</p>
+        </div>
+        <img src={WECHAT_COMMUNITY_QR} width="396" height="396" alt={pick(locale, CONTACT.communityQrAlt)} />
+      </section>
     </div>
+    <section class="about" aria-labelledby="contact-about">
+      <h2 id="contact-about">
+        <Brand size={27} class="text-accent" />
+        {pick(locale, CONTACT.about)}
+      </h2>
+      <p>{pick(locale, CONTACT.body)}</p>
+      <p>{pick(locale, CONTACT.byBefore)}<Link href={SEO_PUBLISHER.origin} target="_blank" rel="noreferrer">{publisher}</Link>{pick(locale, CONTACT.byAfter)}</p>
+    </section>
   </div>
 </Base>
 
 <style>
-  :global(.contact-mark) {
-    color: color-mix(in oklab, var(--muted) 45%, var(--background));
+  [data-contact-page] {
+    width: min(1040px, calc(100% - var(--site-gutter) * 2));
+    margin-inline: auto;
+  }
+  header, .about { text-align: center; }
+  header { padding: 72px 0 56px; }
+  p {
+    line-height: 1.75;
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+  header p { margin-top: 16px; text-wrap: balance; }
+  .channels {
+    display: grid;
+    grid-template-columns: 45% 55%;
+    align-items: stretch;
+    border-radius: 26px;
+    background: var(--background);
+    padding-block: 48px;
+    --pad: clamp(28px, 4vw, 52px);
+  }
+  :global(.dark) .channels { background: var(--surface); }
+  .channels section { padding-inline: var(--pad); }
+  .symbol {
+    width: 34px;
+    height: 34px;
+    margin-bottom: 18px;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  h2 {
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.4;
+    margin-bottom: 10px;
+  }
+  .channels p { font-size: 15px; }
+  .channels :global(.email-address) {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--accent-soft-foreground);
+    font-size: clamp(18px, 1.65vw, 21px);
+    letter-spacing: -0.015em;
+    font-weight: 600;
+    margin-top: 16px;
+    min-height: 36px;
+  }
+  .community {
+    border-left: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: 1fr 164px;
+    align-items: start;
+    gap: 24px;
+  }
+  img {
+    align-self: center;
+    width: 164px;
+    height: auto;
+    padding: 10px;
+    background: var(--accent-foreground);
+    border-radius: 14px;
+  }
+  .about { margin: 64px auto 0; max-width: 640px; }
+  .about h2 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 20px;
+    margin-bottom: 14px;
+  }
+  .about p { font-size: 15px; text-wrap: balance; }
+  .about :global(a) { margin-inline: 0.2em; }
+  @media (min-width: 541px) and (max-width: 960px) {
+    .community { align-items: center; }
+  }
+  @media (max-width: 960px) {
+    header { padding: 44px 0 36px; }
+    .channels {
+      grid-template-columns: minmax(0,1fr);
+      max-width: 600px;
+      margin-inline: auto;
+      padding: 30px clamp(20px, 5vw, 40px);
+      gap: 28px;
+      border-radius: 22px;
+    }
+    .channels section { padding-inline: 0; }
+    .community {
+      border-left: 0;
+      border-top: 1px solid var(--border);
+      padding-top: 28px;
+    }
+    .symbol { width: 28px; height: 28px; margin-bottom: 12px; }
+    h2 { font-size: 21px; margin-bottom: 6px; }
+    .channels :global(.email-address) { margin-top: 8px; font-size: clamp(15px, 4.6vw, 19px); min-height: 44px; }
+    .about { margin-top: 42px; }
+  }
+  @media (max-width: 540px) {
+    .channels { text-align: center; }
+    .symbol, img { margin-inline: auto; }
+    .community { grid-template-columns: minmax(0,1fr); gap: 16px; }
+    .channels p { text-wrap: balance; }
   }
 </style>

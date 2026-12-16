@@ -1,5 +1,5 @@
 ---
-import { Card, Chip, Separator } from '@heroui/react';
+import { Card, Chip } from '@heroui/react';
 
 import { LinkButton } from '../react/links';
 import Base from '../layouts/base.astro';
@@ -47,7 +47,7 @@ const page = en
       description: `See what changed in Pressay 0.1 through ${currentVersion}.`,
       heading: "What's new",
       intro:
-        'Pressay keeps getting easier to use, more reliable, and more transparent about your data.',
+        'New features, improvements, and fixes in each Pressay release.',
       current: 'Current release',
       download: 'Download Pressay',
     }
@@ -56,7 +56,7 @@ const page = en
         title: '產品更新 — Pressay',
         description: `Pressay 0.1 至 ${currentVersion} 的產品更新。`,
         heading: '產品更新',
-        intro: 'Pressay 持續變得更容易使用、更可靠，也更透明地處理你的資料。',
+        intro: '了解 Pressay 每個版本的新功能、改進與問題修正。',
         current: '目前版本',
         download: '下載 Pressay',
       }
@@ -64,7 +64,7 @@ const page = en
         title: '产品更新 — Pressay',
         description: `Pressay 0.1 至 ${currentVersion} 的产品更新。`,
         heading: '产品更新',
-        intro: 'Pressay 一直在变得更容易使用、更可靠，也更透明地处理你的数据。',
+        intro: '了解 Pressay 每个版本的新功能、改进和问题修复。',
         current: '当前版本',
         download: '下载 Pressay',
       };
@@ -75,7 +75,7 @@ const releases: readonly ReleaseCopy[] = en
   ? [
       {
         version: '1.6',
-        date: 'December 11, 2026',
+        date: '2026-12-11',
         title: 'Choose what Write for me rewrites, then undo it',
         items: [
           'Hold Write for me and slide up to rewrite all text or just this paragraph.',
@@ -85,7 +85,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '1.5',
-        date: 'December 9, 2026',
+        date: '2026-12-09',
         title: 'Choose your preferred speech recognition service',
         items: [
           'In Settings, choose Soniox or Alibaba Cloud Bailian as the service Pressay tries first for real-time speech recognition.',
@@ -95,7 +95,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '1.4',
-        date: 'November 29, 2026',
+        date: '2026-11-29',
         title: 'Updated everywhere: a new blue-violet look and a quicker sign-in',
         items: [
           'A new blue-violet look, the same on all four platforms.',
@@ -105,7 +105,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '1.3',
-        date: 'November 5, 2026',
+        date: '2026-11-05',
         title: 'New Translation Mode: dictation, translation, and commands each do one job',
         items: [
           'Dictation, translation, and commands each start from their own entry — three shortcuts on desktop, each editable, with an immediate warning if a key clashes.',
@@ -115,7 +115,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '1.2',
-        date: 'October 31, 2026',
+        date: '2026-10-31',
         title: 'Steadier dictation: recordings cached on your device, one-click recovery',
         items: [
           'Recordings are cached on this device, so a dropped connection does not lose them — keep talking.',
@@ -125,7 +125,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '1.1',
-        date: 'October 20, 2026',
+        date: '2026-10-20',
         title: 'Updated everywhere: a more modern design language',
         items: [
           'A fresh visual design with soft rounded corners, clear hierarchy, and light motion makes the interface simpler and more intuitive.',
@@ -135,7 +135,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '1.0',
-        date: 'October 16, 2026',
+        date: '2026-10-16',
         title: 'Now on every platform: macOS, Windows, iOS, and Android',
         items: [
           'Two modes: with no text selected, it’s Dictation Mode; with text selected, it’s Command Mode.',
@@ -145,7 +145,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '0.9',
-        date: 'August 29, 2026',
+        date: '2026-08-29',
         title: 'Tap once, then speak',
         items: [
           'Tap once to start and tap again to stop. Quick thoughts go straight into the current field; open the composer when you want to review longer writing first.',
@@ -155,7 +155,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '0.8',
-        date: 'August 20, 2026',
+        date: '2026-08-20',
         title: 'A dictionary that grows on its own',
         items: [
           'Words you correct in the workspace are added to your dictionary automatically — you are told every time and can undo it, and the dictionary never leaves this device.',
@@ -165,7 +165,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '0.7',
-        date: 'August 16, 2026',
+        date: '2026-08-16',
         title: 'Edit your draft by voice',
         items: [
           'A new Edit by Voice button in the workspace: give any instruction in any language — rewrite, expand, translate, look something up — and the result goes straight into the editor.',
@@ -175,7 +175,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '0.6',
-        date: 'August 14, 2026',
+        date: '2026-08-14',
         title: 'Faster, steadier continuous dictation',
         items: [
           'A new sentence-by-sentence refinement engine finalizes each sentence as you speak, and long dictations stay just as fast from the first minute to the last.',
@@ -185,7 +185,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '0.5',
-        date: 'August 11, 2026',
+        date: '2026-08-11',
         title: 'More transparent and easier to start',
         items: [
           'Practice both hold-to-insert and tap-to-workspace with a real dictation.',
@@ -195,7 +195,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '0.4',
-        date: 'August 10, 2026',
+        date: '2026-08-10',
         title: 'One shortcut, two ways to write',
         items: [
           'Hold, speak, and release to insert directly.',
@@ -205,7 +205,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '0.3',
-        date: 'August 2, 2026',
+        date: '2026-08-02',
         title: 'Live refinement you can see',
         items: [
           'Stable sentences and changing recognition use clear visual levels.',
@@ -215,7 +215,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '0.2',
-        date: 'July 27, 2026',
+        date: '2026-07-27',
         title: 'Longer, more reliable dictation',
         items: [
           'Dictate for up to 20 minutes with warnings near the limit.',
@@ -225,7 +225,7 @@ const releases: readonly ReleaseCopy[] = en
       },
       {
         version: '0.1',
-        date: 'July 21, 2026',
+        date: '2026-07-21',
         title: 'The first Pressay release',
         items: [
           'Start voice input with a global shortcut.',
@@ -238,7 +238,7 @@ const releases: readonly ReleaseCopy[] = en
     ? [
         {
           version: '1.6',
-          date: '2026 年 12 月 11 日',
+          date: '2026-12-11',
           title: '「幫我寫」可選改寫範圍，支援復原',
           items: [
             '長按「幫我寫」上滑，可選擇改寫全部文字或目前這一段。',
@@ -248,7 +248,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.5',
-          date: '2026 年 12 月 9 日',
+          date: '2026-12-09',
           title: '選擇你偏好的語音辨識服務',
           items: [
             '在設定中選擇 Soniox 或阿里雲百煉，Pressay 會優先使用你選的服務進行即時語音辨識。',
@@ -258,7 +258,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.4',
-          date: '2026 年 11 月 29 日',
+          date: '2026-11-29',
           title: '全平台更新：全新藍紫主題，登入更省事',
           items: [
             '全新藍紫視覺主題，四端統一。',
@@ -268,7 +268,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.3',
-          date: '2026 年 11 月 5 日',
+          date: '2026-11-05',
           title: '新增翻譯模式：口述、翻譯、指令各管一件事',
           items: [
             '口述、翻譯、指令分開啟動；桌面端是三組快捷鍵，可分別修改，撞鍵當場提示。',
@@ -278,7 +278,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.2',
-          date: '2026 年 10 月 31 日',
+          date: '2026-10-31',
           title: '口述更穩：本機快取錄音，一鍵恢復',
           items: [
             '錄音快取在本機，中途斷線也不丟，可以一直說下去。',
@@ -288,7 +288,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.1',
-          date: '2026 年 10 月 20 日',
+          date: '2026-10-20',
           title: '全平台更新：更現代的 UI 設計語言',
           items: [
             '全新視覺設計，以柔和圓角、清晰層次與輕盈動效，讓介面更簡潔、操作更直觀。',
@@ -298,7 +298,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.0',
-          date: '2026 年 10 月 16 日',
+          date: '2026-10-16',
           title: '全平台上線：macOS、Windows、iOS、Android',
           items: [
             '支援兩種模式：沒有選取文字時，口述模式；選取文字後，指令模式。',
@@ -308,7 +308,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.9',
-          date: '2026 年 8 月 29 日',
+          date: '2026-08-29',
           title: '點一下，開口說',
           items: [
             '點按一次開始錄音，再點按一次結束。短內容直接寫入目前輸入框；需要先確認長文時，再打開編輯區。',
@@ -318,7 +318,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.8',
-          date: '2026 年 8 月 20 日',
+          date: '2026-08-20',
           title: '會自己長出來的詞典',
           items: [
             '你在工作區改對的詞會自動加進詞典——每次都會告訴你、隨時可以撤銷，詞典也只留在這台裝置上。',
@@ -328,7 +328,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.7',
-          date: '2026 年 8 月 16 日',
+          date: '2026-08-16',
           title: '用語音編輯草稿',
           items: [
             '工作區新增「語音編輯」：用任何語言說出任何指令——改寫、擴寫、翻譯、查資料——結果直接寫進編輯框。',
@@ -338,7 +338,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.6',
-          date: '2026 年 8 月 14 日',
+          date: '2026-08-14',
           title: '更快、更穩的連續口述',
           items: [
             '全新逐句整理引擎，每句話說完即定稿，長時間口述從頭到尾一樣快。',
@@ -348,7 +348,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.5',
-          date: '2026 年 8 月 11 日',
+          date: '2026-08-11',
           title: '更透明，也更容易上手',
           items: [
             '以一次真實口述練習按住直寫與輕點工作區。',
@@ -358,7 +358,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.4',
-          date: '2026 年 8 月 10 日',
+          date: '2026-08-10',
           title: '一個快捷鍵，兩種寫法',
           items: [
             '按住、說話、放開，整理結果直接寫入。',
@@ -368,7 +368,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.3',
-          date: '2026 年 8 月 2 日',
+          date: '2026-08-02',
           title: '即時整理，現在看得見',
           items: [
             '穩定句子與仍在辨識的內容使用清楚層級。',
@@ -378,7 +378,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.2',
-          date: '2026 年 7 月 27 日',
+          date: '2026-07-27',
           title: '更長、更可靠的口述',
           items: [
             '單次口述最長 20 分鐘，接近上限時提前提醒。',
@@ -388,7 +388,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.1',
-          date: '2026 年 7 月 21 日',
+          date: '2026-07-21',
           title: 'Pressay 的第一個版本',
           items: [
             '使用全域快捷鍵開始語音輸入。',
@@ -400,7 +400,7 @@ const releases: readonly ReleaseCopy[] = en
     : [
         {
           version: '1.6',
-          date: '2026 年 12 月 11 日',
+          date: '2026-12-11',
           title: '「帮我写」可选改写范围，支持撤销',
           items: [
             '长按「帮我写」上滑，可选择改写全部文本或当前这一段。',
@@ -410,7 +410,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.5',
-          date: '2026 年 12 月 9 日',
+          date: '2026-12-09',
           title: '选择你偏好的语音识别服务',
           items: [
             '在设置里选择 Soniox 或阿里云百炼，Pressay 会优先使用你选择的服务进行实时语音识别。',
@@ -420,7 +420,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.4',
-          date: '2026 年 11 月 29 日',
+          date: '2026-11-29',
           title: '全平台更新：全新蓝紫主题，登录更省事',
           items: [
             '全新蓝紫视觉主题，四端统一。',
@@ -430,7 +430,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.3',
-          date: '2026 年 11 月 5 日',
+          date: '2026-11-05',
           title: '新增翻译模式：口述、翻译、指令各管一件事',
           items: [
             '口述、翻译、指令分开启动；桌面端是三组快捷键，可分别改，撞键当场提示。',
@@ -440,7 +440,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.2',
-          date: '2026 年 10 月 31 日',
+          date: '2026-10-31',
           title: '口述更稳：本地缓存录音，一键恢复',
           items: [
             '录音缓存在本机，中途掉线也不丢，可以一直说下去。',
@@ -450,7 +450,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.1',
-          date: '2026 年 10 月 20 日',
+          date: '2026-10-20',
           title: '全平台更新：更现代的 UI 设计语言',
           items: [
             '全新视觉设计，以柔和圆角、清晰层次与轻盈动效，让界面更简洁、操作更直观。',
@@ -460,7 +460,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '1.0',
-          date: '2026 年 10 月 16 日',
+          date: '2026-10-16',
           title: '全平台上线：macOS、Windows、iOS、Android',
           items: [
             '支持两种模式：没有选中文字时，口述模式；选中文字后，指令模式。',
@@ -470,7 +470,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.9',
-          date: '2026 年 8 月 29 日',
+          date: '2026-08-29',
           title: '点一下，开口说',
           items: [
             '点按一次开始录音，再点按一次结束。短内容直接写入当前输入框；需要先确认长文时，再打开编辑区。',
@@ -480,7 +480,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.8',
-          date: '2026 年 8 月 20 日',
+          date: '2026-08-20',
           title: '会自己长出来的词典',
           items: [
             '你在工作区改对的词会自动加进词典——每次都会告诉你、随时可以撤销，词典也只留在这台设备上。',
@@ -490,7 +490,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.7',
-          date: '2026 年 8 月 16 日',
+          date: '2026-08-16',
           title: '用指令模式草稿',
           items: [
             '工作区新增「指令模式」：用任何语言说出任何指令——改写、扩写、翻译、查资料——结果直接写进编辑框。',
@@ -500,7 +500,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.6',
-          date: '2026 年 8 月 14 日',
+          date: '2026-08-14',
           title: '更快、更稳的连续口述',
           items: [
             '全新逐句整理引擎，每句话说完即定稿，长时间口述从头到尾一样快。',
@@ -510,7 +510,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.5',
-          date: '2026 年 8 月 11 日',
+          date: '2026-08-11',
           title: '更透明，也更容易上手',
           items: [
             '通过一次真实口述练习按住直写与轻按工作区。',
@@ -520,7 +520,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.4',
-          date: '2026 年 8 月 10 日',
+          date: '2026-08-10',
           title: '一个快捷键，两种写法',
           items: [
             '按住、说话、松开，整理结果直接写入。',
@@ -530,7 +530,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.3',
-          date: '2026 年 8 月 2 日',
+          date: '2026-08-02',
           title: '实时整理，现在看得见',
           items: [
             '稳定句子与仍在识别的内容使用清楚层级。',
@@ -540,7 +540,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.2',
-          date: '2026 年 7 月 27 日',
+          date: '2026-07-27',
           title: '更长、更可靠的口述',
           items: [
             '单次口述最长 20 分钟，接近上限时提前提醒。',
@@ -550,7 +550,7 @@ const releases: readonly ReleaseCopy[] = en
         },
         {
           version: '0.1',
-          date: '2026 年 7 月 21 日',
+          date: '2026-07-21',
           title: 'Pressay 的第一个版本',
           items: [
             '使用全局快捷键开始语音输入。',
@@ -562,61 +562,172 @@ const releases: readonly ReleaseCopy[] = en
 const visibleReleases = releases.slice(
   releases.findIndex((release) => release.version === currentVersion),
 );
+const years = [...new Set(visibleReleases.map(({ date }) => date.slice(0, 4)))];
+const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
 ---
 
 <Base title={pageTitle} description={pageDescription} locale={locale}>
-  <h1 class="sr-only">{page.heading}</h1>
-  <section class="section pt-8 pb-20">
-    {/*
-      更新卡：HeroUI 默认 Card、内边距 24px。
-      品牌只在页头出现一次：版本号与日期退成一行元信息，标题取 h2 30px，是每张卡唯一的视觉重心；
-      卡内不设摘要等第三层文字，标题下直接是三条变化，每条前是与定价卡能力清单同一枚 20px 圆圈勾。
-    */}
-    <div class="mx-auto max-w-[820px] space-y-5">
-      {visibleReleases.map((release, index) => <article data-release-version={release.version}>
-        <Card className="block p-6">
-          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <div class="flex min-w-0 flex-wrap items-center gap-2">
-              <span class="text-xs font-semibold text-foreground">v{release.version}</span>
-              {index === 0 && <Chip size="sm" variant="soft" color="accent">{page.current}</Chip>}
-            </div>
-            <time class="ml-auto shrink-0 text-xs text-muted">{release.date}</time>
-          </div>
-          <Separator className="mt-3" />
-          <h2 class="mt-3 text-3xl font-semibold tracking-tight text-foreground">
-            {release.title}
-          </h2>
-          <ul class="mt-4 space-y-3">
-            {release.items.map((item) => <li
-              class="flex items-start gap-3 text-base leading-[1.7] text-foreground"
-            >
-              <svg
-                data-release-check
-                viewBox="0 0 20 20"
-                width="20"
-                height="20"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="mt-1 shrink-0 text-muted"
-                aria-hidden="true"
-              >
-                <circle cx="10" cy="10" r="8" />
-                <path d="m6 10 2.5 2.5 5.5-6" />
-              </svg
-              >{item}
-            </li>)}
-          </ul>
-          {index === 0 && <LinkButton
-            href={localizedPath('/download/', locale)}
-            variant="primary"
-            className="mt-6"
-            >{page.download}</LinkButton
-          >}
-        </Card>
-      </article>)}
-    </div>
-  </section>
+  <div class="updates">
+    <header class="intro">
+      <h1 class="display-title">{page.heading}</h1>
+      <p>{page.intro}</p>
+    </header>
+    {years.map((year) => (
+      <section class="year" aria-labelledby={`year-${year}`}>
+        <h2 id={`year-${year}`}>{year}</h2>
+        <ol>
+          {visibleReleases.filter(({ date }) => date.startsWith(year)).map((release) => {
+            const latest = release === visibleReleases[0];
+            const Panel = latest ? Card : 'div';
+            return (
+              <li class:list={['entry', { latest }]} id={`v${release.version}`}>
+                <article data-release-version={release.version} aria-labelledby={`release-${release.version}`}>
+                  <Panel>
+                    <div class="meta">
+                      <span class="version">v{release.version}</span>
+                      {latest && <Chip size="sm" variant="soft" color="accent">{page.current}</Chip>}
+                      <time datetime={release.date}>{dateFormat.format(new Date(release.date))}</time>
+                    </div>
+                    <h3 id={`release-${release.version}`}>
+                      {release.title.split(/(?<=，)/u).map((phrase) => <span>{phrase}</span>)}
+                    </h3>
+                    <ul>
+                      {release.items.map((item) => <li>{item}</li>)}
+                    </ul>
+                    {latest && <LinkButton href={localizedPath('/download/', locale)} variant="primary" className="mt-6 self-start">
+                      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+                      </svg>
+                      {page.download}
+                    </LinkButton>}
+                  </Panel>
+                </article>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    ))}
+  </div>
 </Base>
+
+<style>
+  .updates {
+    width: min(944px, calc(100% - var(--site-gutter) * 2));
+    margin-inline: auto;
+    --inset: 32px;
+  }
+  .intro {
+    text-align: center;
+    padding: 72px 0 56px;
+  }
+  .intro p {
+    margin: 16px auto 0;
+    color: var(--muted);
+    line-height: 1.7;
+    text-wrap: balance;
+  }
+  .year {
+    display: grid;
+    grid-template-columns: 108px minmax(0, 1fr);
+    gap: 32px;
+    margin-bottom: 56px;
+  }
+  h2 {
+    position: sticky;
+    top: var(--site-anchor-offset);
+    align-self: start;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 24px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .year:first-of-type h2 { margin-top: var(--inset); }
+  ol { padding-left: 36px; }
+  .entry {
+    position: relative;
+    --node: 12px;
+  }
+  .entry:not(:last-child) { padding-bottom: 44px; }
+  .latest { --node: calc(var(--inset) + 13px); }
+  .entry:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: -30px;
+    top: var(--node);
+    bottom: -12px;
+    width: 1px;
+    background: var(--border);
+  }
+  .entry::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    left: -34px;
+    top: calc(var(--node) - 4px);
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--border);
+  }
+  .latest::before {
+    background: var(--accent);
+    box-shadow: 0 0 0 5px var(--accent-soft);
+  }
+  .latest :global(.card) {
+    padding: var(--inset);
+    gap: 0;
+    border-radius: 22px;
+    background: var(--background);
+    box-shadow: none;
+  }
+  :global(.dark) .latest :global(.card) { background: var(--surface); }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    font-size: 14px;
+    line-height: 24px;
+    font-variant-numeric: tabular-nums;
+  }
+  .version { font-weight: 600; }
+  .latest .version { color: var(--accent); font-size: 16px; }
+  time { color: var(--muted); }
+  h3 {
+    margin-top: 10px;
+    font-size: 20px;
+    line-height: 1.45;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  h3 span { display: inline-block; max-width: 100%; }
+  .latest h3 { font-size: 26px; margin-top: 14px; }
+  ul {
+    list-style: disc;
+    margin-top: 12px;
+    padding-left: 1.15em;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  ul li + li { margin-top: 6px; }
+  ul li::marker { color: var(--muted); font-size: 0.8em; }
+  .latest li::marker { color: var(--accent); }
+  @media (max-width: 800px) {
+    .year { grid-template-columns: minmax(0,1fr); gap: 22px; }
+    h2 { position: static; font-size: 20px; }
+    .year:first-of-type h2 { margin-top: 0; }
+    .intro { padding: 44px 0 36px; }
+    .updates { --inset: 20px; }
+    ol { padding-left: 24px; }
+    .entry::before { left: -23px; }
+    .entry:not(:last-child)::after { left: -19px; }
+    .entry:not(:last-child) { padding-bottom: 34px; }
+    .latest h3 { font-size: clamp(18px, 5.5vw, 21px); }
+    h3 { font-size: 18px; }
+    ul { font-size: 15px; }
+    .meta { gap: 4px 8px; font-size: 13px; }
+  }
+</style>

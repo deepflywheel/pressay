@@ -10,62 +10,38 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
         await page.goto(`/${locale}/`);
         await page.evaluate(() => document.fonts.ready);
-        const scenes = page.locator('.language-scene, .dictionary-scene');
-        const sizes = await scenes.evaluateAll((nodes) =>
-          nodes.map((node) => {
-            const box = node.getBoundingClientRect();
-            return { width: box.width, height: box.height };
-          }),
-        );
-
-        expect(Math.abs(sizes[0]!.height - sizes[1]!.height)).toBeLessThan(1);
-        for (const size of sizes)
-          expect(Math.abs(size.width / size.height - 7 / 5)).toBeLessThan(0.01);
-        for (const selector of [
-          '.language-cloud > span',
-          '.dictionary-preview',
-          '.dictionary-toolbar',
-          '.dictionary-row',
-        ]) {
-          for (const element of await page.locator(selector).all()) {
-            const bounds = await element.evaluate((node) => {
-              const box = node.getBoundingClientRect();
-              const canvas = node
-                .closest('.language-scene, .dictionary-scene')!
-                .getBoundingClientRect();
-              return {
-                x: box.x - canvas.x,
-                y: box.y - canvas.y,
-                right: canvas.right - box.right,
-                bottom: canvas.bottom - box.bottom,
-                scroll: node.scrollWidth,
-                width: node.clientWidth,
-              };
-            });
-            expect(
-              Math.min(bounds.x, bounds.y, bounds.right, bounds.bottom),
-              selector,
-            ).toBeGreaterThanOrEqual(-1);
-            expect(bounds.scroll, selector).toBeLessThanOrEqual(bounds.width + 1);
-          }
+        const cards = page.locator('.language-grid article');
+        await expect(cards).toHaveCount(2);
+        const first = (await cards.first().boundingBox())!;
+        const last = (await cards.last().boundingBox())!;
+        if (width > 850) {
+          expect(first.y).toBeCloseTo(last.y, 1);
+          expect(first.height).toBeCloseTo(last.height, 1);
+          expect(first.x + first.width).toBeLessThan(last.x);
+        } else expect(first.y + first.height).toBeLessThan(last.y);
+        await expect(cards.locator('.phrase em')).toHaveCount(2);
+        await expect(cards.locator('.fix span')).toHaveText(locale === 'en' ? 'chase' : '小鹿');
+        const name = locale === 'en' ? 'Chase' : locale === 'zh-hans' ? '小陆' : '小陸';
+        await expect(cards.locator('.fix em')).toHaveText(name);
+        await expect(cards.locator('.example em')).toHaveText(name);
+        await expect(cards.locator('button,input,a')).toHaveCount(0);
+        for (const node of await cards
+          .locator('h3,p,.lingo i,.phrase,.record,.fix,.example')
+          .all()) {
+          expect(
+            await node.evaluate((el) => {
+              const outer = el.closest('article')!.getBoundingClientRect();
+              const box = el.getBoundingClientRect();
+              return (
+                box.left >= outer.left &&
+                box.right <= outer.right &&
+                box.top >= outer.top &&
+                box.bottom <= outer.bottom &&
+                el.scrollWidth <= el.clientWidth + 1
+              );
+            }),
+          ).toBe(true);
         }
-        for (const tab of await page.locator('.dictionary-toolbar [role="tab"]').all()) {
-          const size = await tab.evaluate((node) => ({
-            height: node.getBoundingClientRect().height,
-            text: node.textContent,
-            nowrap: getComputedStyle(node).whiteSpace,
-          }));
-          expect(size.nowrap, size.text ?? '').toBe('nowrap');
-        }
-        const toolbar = page.locator('.dictionary-toolbar');
-        const tabs = (await toolbar.locator('[role="tablist"]').boundingBox())!;
-        const preview = (await page.locator('.dictionary-preview').boundingBox())!;
-
-        expect(Math.abs(tabs.x + tabs.width / 2 - preview.x - preview.width / 2)).toBeLessThan(1);
-        await expect(page.locator('.dictionary-preview-heading, .dictionary-search')).toHaveCount(
-          0,
-        );
-        await expect(page.locator('.dictionary-preview')).toHaveAttribute('inert', '');
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           width,
         );

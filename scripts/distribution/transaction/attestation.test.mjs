@@ -122,7 +122,7 @@ if (privateRoot)
       }
       for (const doc of registry.docs) {
         expect(existsSync(existingPath(doc.doc)), doc.doc).toBe(true);
-        const ids = parseCases(read(doc.doc), doc.doc).map((c) => c.id);
+        const ids = parseCases(read(doc.doc), doc.doc, doc).map((c) => c.id);
         for (const id of [
           ...doc.smoke,
           ...doc.scopes.keys(),
@@ -298,9 +298,10 @@ if (privateRoot)
         execFileSync('git', ['cat-file', '-e', `${sample.fix}^{commit}`], { cwd: historicalRoot });
         const [docKey, id] = sample.key.split('/');
         const doc = registry.docs.find((d) => d.key === docKey);
-        expect(doc && parseCases(read(doc.doc), doc.doc).some((c) => c.id === id), sample.key).toBe(
-          true,
-        );
+        expect(
+          doc && parseCases(read(doc.doc), doc.doc, doc).some((c) => c.id === id),
+          sample.key,
+        ).toBe(true);
         expect(doc.casePlatforms.get(id) ?? doc.platforms, sample.key).toContain(sample.platform);
         for (const file of sample.files) {
           expect(tracked, file).toContain(file);
@@ -1616,4 +1617,37 @@ describe('inline acceptance rows', () => {
       expect(() => parseCases(invalid, 'guide', registration)).toThrow();
     }
   });
+});
+
+it('partitions a checklist by ledger key and rejects duplicate or unowned IDs', () => {
+  const registry =
+    REGISTRY.replace('- 状态：拦截。', '- 状态：拦截。\n- 条目：行内。').split('## 文档')[0] +
+    `## 文档
+
+### First
+- 键：\`first\`。
+- 文档：[cases](../acceptance/both.md)。
+- 平台：iOS。
+- 单条平台：
+  - \`A1\`：iOS。
+
+### Second
+- 键：\`second\`。
+- 文档：[cases](../acceptance/both.md)。
+- 平台：iOS。
+- 单条平台：
+  - \`B1\`：iOS。
+`;
+  const rows =
+    '## Section [iOS]\n- [ ] **A1 First** → Start → Ready。\n- [ ] **B1 Second** → Stop → Done。';
+  const { docs } = parseRegistry(registry);
+  expect(docs.map((doc) => parseCases(rows, doc.doc, doc).map((c) => c.id))).toEqual([
+    ['A1'],
+    ['B1'],
+  ]);
+  expect(() => parseRegistry(registry.replace('B1', 'A1'))).toThrow(/duplicate registration/);
+  expect(() => parseCases(rows.replace('B1', 'B2'), docs[0].doc, docs[0])).toThrow(/registration/);
+  expect(() => parseCases(rows.replace('A1 First', 'A1 / B1 First'), docs[0].doc, docs[0])).toThrow(
+    /registration/,
+  );
 });

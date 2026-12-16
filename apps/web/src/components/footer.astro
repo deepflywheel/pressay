@@ -5,7 +5,6 @@ import { COOKIES_LABEL } from '../content/cookies';
 import { REFUND_TITLE } from '../content/refund';
 import { FOOTER } from '../content/chrome';
 import { pick } from '../content/locale-copy';
-import { TRUST_TITLE } from '../content/trust';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 
 interface Props {
@@ -19,12 +18,8 @@ const { locale = 'zh-CN' } = Astro.props;
  * What users want to know first is not what features it has, but whether it will take something away. The copywriting fact source is `content/chrome.ts`.
  */
 const LINKS = [
+  { href: localizedPath('/trust/', locale), label: pick(locale, FOOTER.trust), security: true },
   { href: localizedPath('/privacy/', locale), label: pick(locale, FOOTER.privacy), security: true },
-  {
-    href: localizedPath('/trust/', locale),
-    label: pick(locale, TRUST_TITLE),
-    security: true,
-  },
   { href: localizedPath('/terms/', locale), label: pick(locale, FOOTER.terms), security: true },
   { href: localizedPath('/cookies/', locale), label: pick(locale, COOKIES_LABEL), security: true },
   { href: localizedPath('/refund/', locale), label: pick(locale, REFUND_TITLE), security: false },

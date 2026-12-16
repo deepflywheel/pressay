@@ -123,7 +123,7 @@ function validateReuse(rows, sectionFor) {
     return registry.docs.find((doc) => doc.key === theme)?.doc ?? `acceptance/${theme}.md`;
   };
   const documents = new Map(
-    rows.map((row) => [documentFor(row), row.theme ?? row.key.split('/')[0]]),
+    rows.map((row) => [`${documentFor(row)}#${row.key.split('/')[1]}`, row.key]),
   );
   for (const row of rows) {
     const section = sectionFor(row);
@@ -152,9 +152,9 @@ function validateReuse(rows, sectionFor) {
         const destination = path.posix.normalize(
           path.posix.join(path.posix.dirname(documentFor(row)), match[2]),
         );
-        const theme = documents.get(destination);
-        if (!theme) throw new Error(`${row.key} 的复用链接未登记: ${match[2]}`);
-        linked.add(`${theme}/${match[1]}`);
+        const key = documents.get(`${destination}#${match[1]}`);
+        if (!key) throw new Error(`${row.key} 的复用链接未登记: ${match[2]}`);
+        linked.add(key);
       }
     }
     if (
@@ -448,7 +448,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     for (const doc of registry.docs) {
       expect(isAttestationInput(doc.doc)).toBe(true);
       const source = read(doc.doc);
-      for (const c of parseCases(source, doc.doc)) {
+      for (const c of parseCases(source, doc.doc, doc)) {
         const key = `${doc.key}/${c.id}`;
         const platforms = doc.casePlatforms.get(c.id) ?? doc.platforms;
         const row = metadata.get(key);
@@ -477,13 +477,13 @@ describe('主题验收迁移的完整性与门禁登记', () => {
       );
 
     expect(filesIn(directory).sort()).toEqual(
-      registry.docs.map((doc) => path.relative(directory, inputPath(doc.doc))).sort(),
+      [...new Set(registry.docs.map((doc) => path.relative(directory, inputPath(doc.doc))))].sort(),
     );
     for (const platform of Object.values(PLATFORMS)) {
       const guide = read(`acceptance-support/${platform === 'website' ? 'web' : platform}.md`);
       for (const doc of registry.docs) {
         const relative = path.posix.relative('acceptance', doc.doc);
-        for (const c of parseCases(read(doc.doc), doc.doc)) {
+        for (const c of parseCases(read(doc.doc), doc.doc, doc)) {
           if (!(doc.casePlatforms.get(c.id) ?? doc.platforms).includes(platform)) continue;
           const destination = `../../../acceptance/${relative}#${slug(c.heading)}`;
           expect(guide, `${platform} 未列出 ${doc.key}/${c.id}`).toContain(
@@ -498,12 +498,12 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     const doc = registry.docs.find((item) => item.key === 'billing');
 
     expect(doc?.doc).toBe('acceptance/billing.md');
-    const cases = parseCases(read(doc.doc), doc.doc);
+    const cases = parseCases(read(doc.doc), doc.doc, doc);
     const ids = ['B1', 'B4', 'B31', 'B41'];
 
     expect(cases.map((c) => c.id)).toEqual(ids);
     expect([...doc.casePlatforms.keys()]).toEqual(ids);
-    expect(read('acceptance/README.md')).toContain('[Billing](billing.md)');
+    expect(read('acceptance-support/README.md')).toContain('/acceptance/billing.md)');
     for (const c of cases) {
       const section = caseSection(read(doc.doc), c.id);
       expect(doc.casePlatforms.get(c.id).toSorted()).toEqual(c.platforms.toSorted());

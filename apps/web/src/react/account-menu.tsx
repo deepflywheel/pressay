@@ -83,8 +83,7 @@ export default function AccountMenu(props: AccountMenuProps) {
   return (
     <div data-session-menu onMouseEnter={hoverOpen} onMouseLeave={hoverClose}>
       <Dropdown isOpen={menuOpen} onOpenChange={setMenuOpen}>
-        {/* The language icon is also a page header sm tertiary icon button. */}
-        <Button isIconOnly variant="tertiary" size="sm" aria-label={props.accountLabel}>
+        <Button isIconOnly variant="ghost" size="sm" aria-label={props.accountLabel}>
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <circle cx="10" cy="7" r="3.4" stroke="currentColor" strokeWidth="1.5" />
             <path

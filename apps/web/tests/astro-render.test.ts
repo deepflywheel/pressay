@@ -260,6 +260,12 @@ const cases: Record<string, readonly RenderRun[]> = {
     'data-type-text',
     'waveform',
   ]),
+  '../src/components/dictation.astro': localizedRuns('/', [
+    'data-cleanup-page="filler"',
+    'data-cleanup-page="formatting"',
+    'class="language-grid"',
+    'class="example"',
+  ]),
   '../src/components/text-field.astro': localizedRuns('/', ['data-text-field']),
   '../src/components/voice-demo.astro': [
     {
@@ -833,10 +839,9 @@ describe('Astro 生产模板可执行覆盖', () => {
             expect(/data-release-version="([^"]+)"/u.exec(html)?.[1]).toBe(run.firstRelease);
             const firstArticle = html.split('<article')[1]?.split('</article>')[0] ?? '';
             expect(firstArticle.match(/<li\b/gu)).toHaveLength(3);
-            expect(
-              firstArticle.match(/data-release-check/gu),
-              '每条变化前都是 20px 圆圈勾，不用文字符号',
-            ).toHaveLength(3);
+            expect(firstArticle).toContain('data-slot="card"');
+            expect(firstArticle).toContain('<time');
+            expect(firstArticle).not.toContain('data-release-check');
             expect(firstArticle).not.toContain('✓');
           }
         } finally {

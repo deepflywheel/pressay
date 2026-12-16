@@ -20,10 +20,8 @@ const t = (copy: Copy) => pick(locale, copy);
   aria-labelledby="devices-title"
 >
   <div class="devices-grid">
-    <div class="devices-copy section-heading">
+    <div class="section-heading">
       <h2 id="devices-title">{t(HOME_DEVICES.title)}</h2>
-      <p>{t(HOME_DEVICES.body)}</p>
-      <PlatformList download={download} class="devices-platforms" variant="tertiary" />
     </div>
     <div
       class="devices-scene"
@@ -75,6 +73,14 @@ const t = (copy: Copy) => pick(locale, copy);
           </div>
         </div>
       </div>
+    </div>
+    <div class="devices-copy">
+      <p>
+        {t(HOME_DEVICES.body)
+          .split(/(?<=。)/u)
+          .map((line) => <span>{line}</span>)}
+      </p>
+      <PlatformList download={download} variant="tertiary" />
     </div>
   </div>
 </section>

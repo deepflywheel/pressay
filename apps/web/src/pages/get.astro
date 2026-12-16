@@ -51,7 +51,7 @@ const localizedCaptions = Object.fromEntries(
     <meta
       name="theme-color"
       media="(prefers-color-scheme: light)"
-      content={lightColors.background}
+      content={lightColors.surface}
     />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content={darkColors.background} />
     <!-- Same as the language gateway: Add or remove `dark` classes of HeroUI before the first frame according to the system appearance; keep the default light color in environments without matchMedia. -->
@@ -108,8 +108,6 @@ const localizedCaptions = Object.fromEntries(
         display: grid;
         place-items: center;
         min-height: 100vh;
-        background: var(--background);
-        color: var(--foreground);
       }
       .gateway {
         width: min(320px, calc(100% - 48px));

@@ -1,3 +1,4 @@
+import { ACCOUNT_PAGE_SLUGS, PAGE_SLUGS } from '../../../src/lib/site-pages';
 import { expect, test } from '../fixtures';
 import { darkColors, lightColors } from '../../../src/styles/discord-colors.generated';
 
@@ -10,14 +11,16 @@ for (const [scheme, colors] of [
   ['dark', darkColors],
 ] as const) {
   test(`官网全部页面在 ${scheme} 外观下跟随系统，营销背景取同主题的那一张`, async ({ page }) => {
+    const canvasColor = scheme === 'light' ? colors.surface : colors.background;
     await page.emulateMedia({ colorScheme: scheme });
     for (const pathname of [
       '/en/',
-      '/en/download/',
+      ...PAGE_SLUGS.filter((slug) => !ACCOUNT_PAGE_SLUGS.some((account) => account === slug)).map(
+        (slug) => '/en/' + slug + '/',
+      ),
       '/en/download/ready/',
       '/en/download/windows/ready/',
-      '/en/help/',
-      '/en/pricing/',
+      '/en/404/',
     ]) {
       await page.goto(pathname, { waitUntil: 'domcontentloaded' });
       const resolved = await page.evaluate(() => {
@@ -35,6 +38,7 @@ for (const [scheme, colors] of [
         return {
           light: root.classList.contains('light'),
           dark: root.classList.contains('dark'),
+          rootBackground: srgb(getComputedStyle(root).backgroundColor),
           bodyBackground: srgb(body.backgroundColor),
           bodyColor: srgb(body.color),
           colorScheme: getComputedStyle(root).colorScheme,
@@ -46,10 +50,8 @@ for (const [scheme, colors] of [
       expect(resolved.dark, pathname).toBe(scheme === 'dark');
       expect(resolved.colorScheme, pathname).toBe(scheme);
       for (const [actual, expected] of [
-        [
-          resolved.bodyBackground,
-          toRgb(pathname.endsWith('/ready/') ? colors.surface : colors.background),
-        ],
+        [resolved.bodyBackground, toRgb(canvasColor)],
+        [resolved.rootBackground, toRgb(canvasColor)],
         [resolved.bodyColor, toRgb(colors.foreground)],
       ] as const) {
         actual.forEach((channel, index) =>
@@ -58,15 +60,18 @@ for (const [scheme, colors] of [
       }
       await expect(
         page.locator(`meta[name="theme-color"][media="(prefers-color-scheme: ${scheme})"]`),
-      ).toHaveAttribute('content', colors.background);
+      ).toHaveAttribute('content', canvasColor);
     }
     await page.goto('/en/', { waitUntil: 'load' });
     const backdrop = page.locator('#speed .scene-backdrop').first();
 
-    await expect(backdrop).toHaveCSS('background-image', 'none');
+    await expect(backdrop).toHaveCSS(
+      'background-image',
+      /^radial-gradient\(.+\), linear-gradient\(.+\)$/,
+    );
     await expect(backdrop).toHaveCSS(
       'background-color',
-      scheme === 'dark' ? 'oklch(0.257 0.015 273.85)' : 'oklch(0.9524 0.015 273.85)',
+      scheme === 'dark' ? 'oklch(0.257 0.015 273.85)' : 'oklch(0.9702 0.01 273.85)',
     );
   });
 }

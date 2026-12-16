@@ -51,7 +51,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.clock.runFor(200);
       await expectStableCapsule();
 
-      await page.clock.runFor(500);
+      await page.clock.runFor(1500);
+      await expect(demo).toHaveAttribute('data-phase', 'complete');
+      await expect(page.locator('[data-speed-demo]')).not.toHaveAttribute('data-fading');
+      await page.clock.runFor(200);
+      await expect(page.locator('[data-speed-demo]')).toHaveAttribute('data-fading');
+      await page.clock.runFor(240);
 
       await expect(demo).toHaveAttribute('data-phase', 'idle');
       await expect(demo.locator('.voice-demo-capsule')).toHaveCSS('opacity', '1');
@@ -73,4 +78,41 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await testInfo.attach('口述完成', { path: screenshot, contentType: 'image/png' });
     });
   }
+}
+
+for (const locale of ['zh-hans', 'zh-hant', 'en']) {
+  test(locale + ' compares the same message without requiring input', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/' + locale + '/');
+    const demo = page.locator('#speed');
+    await expect(demo.getByRole('button')).toHaveCount(0);
+    const sentence = await demo.locator('[data-type-text]').innerText();
+    const message = await demo.locator('[data-voice-text]').innerText();
+    expect(message.startsWith(sentence)).toBe(true);
+    expect(message.length).toBeGreaterThan(4 * sentence.length);
+    for (const width of [320, 390, 1001, 1024, 1440, 1728]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(
+        await demo
+          .locator('.speed-heading, .speed-panel, .speed-metric')
+          .evaluateAll((nodes) => nodes.every((node) => node.scrollWidth <= node.clientWidth + 1)),
+      ).toBe(true);
+      await expect(demo.locator('.speed-pace')).toHaveCount(0);
+      await expect(demo.locator('.scene-backdrop')).toHaveCount(1);
+      for (const panel of await demo.locator('.speed-panel').all()) {
+        const label = (await panel.locator('h2').boundingBox())!;
+        const rate = (await panel.locator('.speed-metric').boundingBox())!;
+        const device = (await panel.locator('.typing-keyboard, .voice-capsule').boundingBox())!;
+        const output = panel.locator('.text-field');
+        const box = (await output.boundingBox())!;
+        await expect(output).toHaveCSS('box-shadow', 'none');
+        await expect(output).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        expect(label.x).toBeCloseTo(box.x, 0);
+        expect(rate.x).toBeCloseTo(box.x, 0);
+        expect(Math.max(label.x + label.width, rate.x + rate.width)).toBeLessThan(device.x);
+        expect(device.x + device.width).toBeCloseTo(box.x + box.width, 0);
+        expect(box.y).toBeGreaterThan(rate.y + rate.height);
+      }
+    }
+  });
 }

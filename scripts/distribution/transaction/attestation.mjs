@@ -337,6 +337,16 @@ export function parseRegistry(
     });
   }
   if (docs.length === 0) throw new Error('manual-cases.md 没有登记任何用例文档');
+  // Multiple stable ledger keys can own disjoint rows in one physical checklist.
+  const owners = new Map();
+  for (const entry of docs.filter((item) => item.inline)) {
+    if (!owners.has(entry.doc)) owners.set(entry.doc, new Map());
+    entry.rowOwners = owners.get(entry.doc);
+    for (const id of entry.casePlatforms.keys()) {
+      if (entry.rowOwners.has(id)) throw new Error(`${entry.doc}: duplicate registration: ${id}`);
+      entry.rowOwners.set(id, entry.key);
+    }
+  }
   const historicalKeys = docs.flatMap((doc) => [...doc.historical.keys()]);
   if (new Set(historicalKeys).size !== historicalKeys.length)
     throw new Error('文档间的历史编号重复');
@@ -457,6 +467,12 @@ function inlineCases(text, doc, registration) {
     )
       throw new Error(`${doc}: invalid acceptance row: ${line}`);
     const ids = match[1].split(' / ');
+    if (registration?.rowOwners) {
+      const owner = registration.rowOwners.get(ids[0]);
+      if (!owner || ids.some((id) => registration.rowOwners.get(id) !== owner))
+        throw new Error(`${doc}: missing or inconsistent registration: ${match[1]}`);
+      if (owner !== registration.key) continue;
+    }
     if (registration) {
       const assigned = ids.flatMap((id) => registration.casePlatforms.get(id) ?? []);
       if (
