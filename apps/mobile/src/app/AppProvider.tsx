@@ -1885,8 +1885,11 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     null,
   );
   useEffect(() => {
-    setAvatar(null);
-    if (!token || !avatarVersion) return;
+    if (!token || !avatarVersion) {
+      setAvatar(null);
+      return;
+    }
+    if (avatar?.token === token && avatar.version === avatarVersion) return;
     let active = true;
     void getAvatar(token)
       .then((uri) => {
@@ -1898,7 +1901,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     return () => {
       active = false;
     };
-  }, [token, avatarVersion, adjudicateSessionError]);
+  }, [token, avatarVersion, adjudicateSessionError, avatar, stats]);
   const avatarUri =
     avatar && avatar.token === token && avatar.version === avatarVersion ? avatar.uri : undefined;
 
