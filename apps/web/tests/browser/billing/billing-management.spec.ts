@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { mockBilling } from '../billing-fixture';
 import { BILLING_COPY } from '../../../src/content/billing';
@@ -167,7 +168,7 @@ test('登出确认可取消；网络失败保留账户，重试成功返回首�
   expect(signouts).toBe(2);
 });
 
-async function mockDeletion(page: import('@playwright/test').Page) {
+async function mockDeletion(page: Page) {
   await page.route('**/api/v1/me/deletion-auth', (route) => {
     const request = route.request().postDataJSON();
     if (request.action === 'options')
