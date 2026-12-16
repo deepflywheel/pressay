@@ -53,6 +53,7 @@ export function normalizeDisplayLocaleOrDefault(input: unknown): DisplayLocale {
  * Write preferences belong to MY_PREFERENCES, business facts belong to the entitlement of `/v1/me`, and no mixing is allowed on the wire.
  */
 export const AUTH_USER_SCHEMA = z.object({
+  avatarVersion: z.string().min(1).nullable().optional(),
   id: z.guid(),
   email: z.string().email(),
   createdAt: z.string().datetime(),

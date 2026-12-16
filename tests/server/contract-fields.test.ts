@@ -1164,6 +1164,19 @@ describe.skipIf(!hasContractDocuments)('契约文档 ↔ 机器契约包（字�
       const label = `${file} ${surface}`;
       const contract = CONTRACTS.get(surface);
       if (!contract) continue; // Previous report
+      const body = endpoint.response.body;
+      if (
+        body &&
+        !Array.isArray(body) &&
+        body.type.kind === 'ref' &&
+        body.type.name === 'AVATAR_BYTES'
+      ) {
+        expect(endpoint.response.statuses, label).toEqual([200, 304]);
+        expect(contract.response, label).toBe(contracts.AVATAR_BYTES_SCHEMA);
+        expect(contract.response.safeParse(new Uint8Array([1])).success, label).toBe(true);
+        expect(contract.response.safeParse('url').success, label).toBe(false);
+        continue;
+      }
       const redirect = endpoint.response.statuses.some((status) =>
         [301, 302, 303, 307, 308].includes(status),
       );

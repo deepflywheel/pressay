@@ -66,6 +66,43 @@ export const USAGE_STATS_SCHEMA = z.object({
 });
 export type UsageStats = z.infer<typeof USAGE_STATS_SCHEMA>;
 
+export const GET_AVATAR_ENDPOINT = {
+  key: 'me.avatar.get',
+  method: 'GET',
+  path: '/v1/me/avatar',
+  auth: 'bearer-session',
+  idempotent: true,
+  maxBodyBytes: REQUEST_BODY_LIMIT.none,
+  summary: 'Read the current account avatar.',
+} as const satisfies EndpointMeta;
+export const GET_WEBSITE_AVATAR_ENDPOINT = {
+  ...GET_AVATAR_ENDPOINT,
+  key: 'auth.websiteSessions.avatar',
+  path: '/v1/auth/website-sessions/current/avatar',
+  auth: 'website-session',
+} as const satisfies EndpointMeta;
+
+export const AVATAR_BYTES_SCHEMA = z.instanceof(Uint8Array);
+export const getAvatarContract = defineEndpointContract({
+  meta: GET_AVATAR_ENDPOINT,
+  request: EMPTY_REQUEST_SCHEMA,
+  response: AVATAR_BYTES_SCHEMA,
+});
+export const getWebsiteAvatarContract = defineEndpointContract({
+  meta: GET_WEBSITE_AVATAR_ENDPOINT,
+  request: EMPTY_REQUEST_SCHEMA,
+  response: AVATAR_BYTES_SCHEMA,
+});
+
+// Only pass image data to rendering surfaces. Session credentials stay in the API client.
+export function avatarDataUri(bytes: Uint8Array): string {
+  const mime = bytes[0] === 255 ? 'image/jpeg' : bytes[0] === 137 ? 'image/png' : 'image/webp';
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return 'data:' + mime + ';base64,' + globalThis.btoa(binary);
+}
+
 export const GET_ME_ENDPOINT = {
   key: 'me.get',
   method: 'GET',

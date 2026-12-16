@@ -4,10 +4,11 @@ import { createRoot } from 'react-dom/client';
 
 import { HubNotificationProvider } from './notifications/in-app-notification-host.js';
 
-import { Separator } from '@heroui/react';
+import { Avatar, Separator } from '@heroui/react';
 import { RuntimeProfileBadge } from '@runtime-profile-ui';
 
-import { bridge } from '../shared/bridge.js';
+import type { AuthState } from '../../shared/ipc-contract.js';
+import { bridge, useBridgeState } from '../shared/bridge.js';
 import { PressayWordmark } from '../shared/brand.js';
 import { useDesktopLocalization } from '../shared/i18n.js';
 import { runtimeProfileFromSearch } from '../../shared/runtime-profile.js';
@@ -172,7 +173,7 @@ function App(): ReactNode {
           <Separator />
           <div className="flex flex-col gap-0.5">
             <SidebarAction label="账户" onClick={() => setSettingsSection('account')}>
-              <UserIcon />
+              <SidebarAvatar />
             </SidebarAction>
             <SidebarAction label="设置" onClick={() => setSettingsSection('general')}>
               <GearIcon />
@@ -244,3 +245,21 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     </HubNotificationProvider>
   </StrictMode>,
 );
+
+function SidebarAvatar() {
+  const auth = useBridgeState<AuthState>(
+    (api) => api.auth.getState(),
+    (api, listener) => api.auth.onStateChanged(listener),
+    { user: null, preferences: null, signedIn: false, quota: null, stats: null, entitlement: null },
+  );
+  return auth.signedIn && auth.avatarUri ? (
+    <Avatar key={auth.user?.id} className="size-4">
+      <Avatar.Image src={auth.avatarUri} alt="" />
+      <Avatar.Fallback>
+        <UserIcon />
+      </Avatar.Fallback>
+    </Avatar>
+  ) : (
+    <UserIcon />
+  );
+}

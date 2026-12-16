@@ -39,6 +39,7 @@ import {
   type DeletionAuthBody,
   type DeletionAuthResponse,
   deleteMeContract,
+  getAvatarContract,
   getMeContract,
   getSpeechProvidersContract,
   GET_SPEECH_PROVIDERS_RESPONSE_SCHEMA,
@@ -342,6 +343,12 @@ async function call<TResponse>(
       signal,
     });
 
+    if (response.ok && contract.meta.key === getAvatarContract.meta.key) {
+      const parsed = contract.response.safeParse(new Uint8Array(await response.arrayBuffer()));
+      return parsed.success
+        ? { ok: true, data: parsed.data as TResponse }
+        : incompatible('Invalid avatar');
+    }
     if (response.status === 204) {
       const parsed = contract.response.safeParse(null);
       return parsed.success
@@ -441,6 +448,10 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
         body:
           emailOtpCode === undefined ? { proof: challengeToken } : { challengeToken, emailOtpCode },
       });
+    },
+
+    avatar(token: string) {
+      return request<Uint8Array>(getAvatarContract, { token });
     },
 
     me(token: string) {

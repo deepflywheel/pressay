@@ -13,6 +13,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import {
+  Avatar,
   BottomSheet,
   type BottomSheetRef,
   Button as HeroButton,
@@ -552,6 +553,18 @@ export function PageHeader({
  * The target app names do not contain @) and are not extensible (`value`). There are no exit routes for declarative slot switches.
  * Make "This cell contains user content" a question that must be answered at the call site.
  */
+export function AccountAvatar({ uri, size }: { uri?: string; size: number }) {
+  const theme = useTheme();
+  return (
+    <Avatar key={uri} alt="Pressay" style={{ width: size, height: size, borderRadius: size / 4 }}>
+      {uri ? <Avatar.Image source={{ uri }} /> : null}
+      <Avatar.Fallback>
+        <Icon name="user" color={theme.foreground} size={size / 2} />
+      </Avatar.Fallback>
+    </Avatar>
+  );
+}
+
 export function Row({
   title,
   description,
@@ -560,7 +573,7 @@ export function Row({
   onPress,
   icon,
   leading,
-  avatarEmail,
+  avatar,
   external = false,
   accessory,
   danger = false,
@@ -577,7 +590,7 @@ export function Row({
   icon?: IconName;
   /** Short texts at the beginning of lines (steps to enable the keyboard page), completed as neutral `Chip` for HeroUI; icons should be set to `icon`. */
   leading?: string;
-  avatarEmail?: string;
+  avatar?: React.ReactNode;
   /** Open external page: The line ends with an upward-facing arrow instead of ›. */
   external?: boolean;
   /** Custom controls at the end of the line (such as switches), occupying the arrow position. */
@@ -605,27 +618,7 @@ export function Row({
           <Icon color={theme.foreground} name={icon} size={20} />
         </ListGroup.ItemPrefix>
       ) : null}
-      {avatarEmail ? (
-        <ListGroup.ItemPrefix>
-          <View
-            style={{
-              width: 44,
-              height: 44,
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: 12,
-              backgroundColor: theme.accent,
-            }}
-          >
-            <Text
-              localize={false}
-              style={{ color: theme.accentForeground, fontWeight: '600', fontSize: 20 }}
-            >
-              {Array.from(avatarEmail)[0]?.toUpperCase()}
-            </Text>
-          </View>
-        </ListGroup.ItemPrefix>
-      ) : null}
+      {avatar ? <ListGroup.ItemPrefix>{avatar}</ListGroup.ItemPrefix> : null}
       {leading ? (
         <ListGroup.ItemPrefix>
           <Chip color="default" size="sm" variant="secondary">

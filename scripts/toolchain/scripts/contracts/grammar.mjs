@@ -81,6 +81,7 @@ const ENTITY_SCALARS = new Set([
   'bigint',
   'boolean',
   'date',
+  'bytea',
   'timestamptz',
   'jsonb',
 ]);

@@ -94,6 +94,7 @@ import {
   deleteSession,
   createVoiceRun as apiCreateVoiceRun,
   prepareVoiceGrant,
+  getAvatar,
   getMe,
   requestEmailOtp,
   resetPendingVoiceRunRequestId,
@@ -134,6 +135,7 @@ interface AppContextValue {
    * Has the `getMe` of this account already been concluded once (successful or failed): Based on this, distinguish between "First data retrieval in progress" (Skeleton) and
    * "Data retrieval failed" (placeholder and network instructions), see components "Waiting". Log out and invalidating the session will reset it.
    */
+  avatarUri?: string;
   statsSettled: boolean;
   keyboardVoiceSession: KeyboardVoiceSession | null;
   dispatch: React.Dispatch<MobileAction>;
@@ -1945,12 +1947,39 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
 
   const displayLocale = selectDisplayLocale(state);
 
+  const avatarVersion = state.account?.user.avatarVersion;
+  const token = state.auth?.session.accessToken;
+  const [avatar, setAvatar] = useState<{ version: string; uri: string; token: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!token || !avatarVersion) {
+      setAvatar(null);
+      return;
+    }
+    if (avatar?.token === token && avatar.version === avatarVersion) return;
+    let active = true;
+    void getAvatar(token)
+      .then((uri) => {
+        if (active) setAvatar({ version: avatarVersion, uri, token });
+      })
+      .catch((error) => {
+        if (active) adjudicateSessionError(error, token);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, avatarVersion, adjudicateSessionError, avatar, stats]);
+  const avatarUri =
+    avatar && avatar.token === token && avatar.version === avatarVersion ? avatar.uri : undefined;
+
   const value = useMemo<AppContextValue>(
     () => ({
       state,
       ready,
       stats,
       statsSettled,
+      avatarUri,
       keyboardVoiceSession,
       dispatch,
       refreshFromDisk,
@@ -2001,6 +2030,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       signOut,
       state,
       stats,
+      avatarUri,
       statsSettled,
       updatePreferences,
     ],

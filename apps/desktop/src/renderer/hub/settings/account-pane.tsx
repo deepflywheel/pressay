@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 
-import { Button } from '@heroui/react';
+import { UserIcon } from '../../shared/icons.js';
+import { Avatar, Button } from '@heroui/react';
 
 import { localizedBillingUrl } from '../../../shared/billing-url.js';
 import { useBridgeState } from '../../shared/bridge.js';
@@ -46,7 +47,19 @@ export function AccountPane(): ReactNode {
       <SettingSection>
         <SettingRow
           title="电子邮件"
-          description={<span data-user-content>{auth.user?.email ?? '未登录'}</span>}
+          description={
+            <span className="inline-flex items-center gap-2" data-user-content>
+              <Avatar key={auth.user?.id} className="size-6">
+                {auth.signedIn && auth.avatarUri ? (
+                  <Avatar.Image src={auth.avatarUri} alt="" />
+                ) : null}
+                <Avatar.Fallback>
+                  <UserIcon />
+                </Avatar.Fallback>
+              </Avatar>
+              {auth.user?.email ?? '未登录'}
+            </span>
+          }
         />
         <SettingRow
           title="套餐"

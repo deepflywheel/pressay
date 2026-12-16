@@ -35,6 +35,7 @@
 @import '@heroui/styles/components/card.css' layer(components);
 @import '@heroui/styles/components/header.css' layer(components);
 @import '@heroui/styles/components/separator.css' layer(components);
+@import '@heroui/styles/components/avatar.css' layer(components);
 @import '@heroui/styles/components/alert-dialog.css' layer(components);
 @import '@heroui/styles/components/modal.css' layer(components);
 @import '@heroui/styles/components/popover.css' layer(components);

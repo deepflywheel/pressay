@@ -3,6 +3,8 @@ import {
   GET_ADMIN_ME_ENDPOINT,
   DELETE_ME_ENDPOINT,
   DELETE_ME_REQUEST_SCHEMA,
+  GET_AVATAR_ENDPOINT,
+  GET_WEBSITE_AVATAR_ENDPOINT,
   GET_ME_ENDPOINT,
   SPEECH_PROVIDER_AUTO,
   UPDATE_MY_PREFERENCES_ENDPOINT,
@@ -12,6 +14,8 @@ import {
 } from '@pressay/contracts';
 import type { FastifyInstance } from 'fastify';
 
+import { createHash } from 'node:crypto';
+import { loadAvatar, imageType } from '../../data-access/avatar.repository.js';
 import { accountPublicKey } from '../../data-access/context-key.repository.js';
 import { speechPolicyRepository } from '../../data-access/speech-policy.repository.js';
 import { usageRecordRepository } from '../../data-access/usage-record.repository.js';
@@ -41,9 +45,29 @@ import { feedbackService } from '../feedback/service.js';
 import { routeOptions } from '../../platform/http/http-semantics.js';
 
 export function registerMeRoutes(app: FastifyInstance): void {
+  for (const endpoint of [GET_AVATAR_ENDPOINT, GET_WEBSITE_AVATAR_ENDPOINT]) {
+    app.get(endpoint.path, routeOptions(endpoint), async (request, reply) => {
+      const { id, avatarVersion } = request.authUser!;
+      reply
+        .header('Cache-Control', 'private, no-cache')
+        .header('Vary', 'Authorization, Cookie')
+        .header('X-Content-Type-Options', 'nosniff');
+      if (!avatarVersion) return sendServiceResult(reply, failure('not_found', 'No avatar'));
+      const bytes = await loadAvatar(id, avatarVersion);
+      const type = bytes && imageType(bytes);
+      if (!bytes || !type)
+        return sendServiceResult(reply, failure('upstream_unavailable', 'Avatar unavailable'));
+      const tag = '"' + createHash('sha256').update(id).update(bytes).digest('hex') + '"';
+      reply.header('ETag', tag);
+      if (request.headers['if-none-match'] === tag) return reply.status(304).send();
+      return sendServiceResult(reply.type(type), { ok: true, body: bytes });
+    });
+  }
   for (const endpoint of [GET_ME_ENDPOINT, GET_ADMIN_ME_ENDPOINT]) {
     app.get(endpoint.path, routeOptions(endpoint), async (request, reply) => {
       const account = request.authUser!;
+      if (endpoint === GET_ME_ENDPOINT && account.avatarVersion)
+        void loadAvatar(account.id, account.avatarVersion).catch(() => undefined);
       const speechFileCapabilities = speechFileService.capabilities();
       const policy = await usageRecordRepository.quotaPolicy(account.id, account.plan);
       const [quota, stats] = await Promise.all([

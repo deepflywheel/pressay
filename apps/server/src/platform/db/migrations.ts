@@ -1924,7 +1924,15 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
     ],
   },
   {
-    id: '0109_deletion_auth',
+    id: '0109_account_avatar',
+    statements: [
+      'ALTER TABLE oauth_flows ADD COLUMN picture_url text',
+      `ALTER TABLE users ADD COLUMN avatar_url text, ADD COLUMN avatar_version text,
+ ADD COLUMN avatar_bytes bytea, ADD COLUMN avatar_checked_at timestamptz`,
+    ],
+  },
+  {
+    id: '0110_deletion_auth',
     statements: [
       `ALTER TABLE sessions ADD COLUMN auth_method text CHECK(auth_method IN ('email_otp','google','apple')), ADD COLUMN deletion_hash text, ADD COLUMN deletion_expires_at timestamptz`,
       `ALTER TABLE handoff_tickets ADD COLUMN auth_method text CHECK(auth_method IN ('email_otp','google','apple'))`,

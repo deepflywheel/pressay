@@ -40,7 +40,7 @@
     "@deepflywheel/devlog": "file:../../packages/devlog/releases/0.2.0/package.tgz",
     "@deepflywheel/llm": "file:../../packages/llm/releases/0.7.0/package.tgz",
     "@deepflywheel/mail": "file:../../packages/mail/releases/0.4.0/package.tgz",
-    "@deepflywheel/oauth": "file:../../packages/oauth/releases/0.1.0/package.tgz",
+    "@deepflywheel/oauth": "file:../../packages/oauth/releases/0.3.0/package.tgz",
     "@deepflywheel/speech": "file:../../packages/speech/releases/0.7.0/package.tgz",
     "@fastify/cors": "^11.4.3",
     "@fastify/websocket": "^11.3.8",

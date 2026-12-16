@@ -32,10 +32,13 @@ export function useBridgeState<TValue>(
     let active = true;
     const api = bridge();
 
+    // A logout or account switch can arrive before the initial IPC read resolves.
+    let receivedUpdate = false;
     void read(api).then((next) => {
-      if (active) setValue(next);
+      if (active && !receivedUpdate) setValue(next);
     });
     const unsubscribe = subscribe(api, (next) => {
+      receivedUpdate = true;
       if (active) setValue(next);
     });
 
