@@ -371,10 +371,12 @@ export {
   COMMAND_REQUEST_TIMEOUT_MS,
   COMMAND_EXECUTION_TIMEOUT_MS,
   COMMAND_BODY_SCHEMA,
+  COMMAND_CONTEXT_SCHEMA,
   COMMAND_REQUEST_SCHEMA,
   COMMAND_RESULT_SCHEMA,
   commandContract,
 } from './http/v1/commands.contract.js';
+export { COMMAND_LIMITS } from './common/run-phase.generated.js';
 export type { CommandRequestBody, CommandResult } from './http/v1/commands.contract.js';
 
 export {

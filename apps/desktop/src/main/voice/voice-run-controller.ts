@@ -22,7 +22,7 @@ import type {
   UsageQuota,
 } from '@pressay/contracts';
 import { encryptContext } from '../storage/encrypt-context.js';
-import { trimContextSelection } from './dictation-context.js';
+import { trimContextSelection, writingContext } from './dictation-context.js';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 
@@ -366,6 +366,7 @@ class VoiceRunController {
    */
   private selection: string | null = null;
   private inputMode: DesktopInputMode = 'dictation';
+  private commandContext: CommandRequestBody['context'];
   private commandDelivery: 'replace' | 'insert' | undefined;
   private runOutputLanguage: SpeechRunConfig['outputLanguage'] = 'auto';
   /** Abort handle for in-transit rewrite requests: Esc to truly terminate the request, not just discard the result. */
@@ -591,6 +592,7 @@ class VoiceRunController {
   }
 
   private clearSession(): void {
+    this.commandContext = undefined;
     this.context = null;
     this.sentContext = null;
     this.session = null;
@@ -743,6 +745,7 @@ class VoiceRunController {
     this.claimedResultRunId = null;
     this.suppressedRunId = null;
     this.selection = null;
+    this.commandContext = undefined;
     this.commandDelivery = undefined;
     this.inputMode = mode;
     this.runOutputLanguage = 'auto';
@@ -915,6 +918,17 @@ class VoiceRunController {
     // `T_press` Momentary binding to the target.
     await this.bindSessionTarget(runId, raw);
     if (!this.isPreparingRun(runId)) return false;
+    const targetId = this.session?.target?.id;
+    if (this.state.mode === 'command' && targetId && !block) {
+      this.initialContext = nativeHelper
+        .dictationContext('input', targetId)
+        .then((context) => {
+          if (this.isPreparingRun(runId) && this.ownerGuard?.valid()) {
+            this.commandContext = writingContext(context);
+          }
+        })
+        .catch(() => {});
+    }
     // The frozen selection is only used for command-based material selection; the official desktop interface uses a shortcut key for explicit selection mode, and the selection does not change the spoken command.
     // The selection function is only used as material, without changing the current key mode.
     if (selection && selection.trim().length > 0) {
@@ -2650,7 +2664,10 @@ class VoiceRunController {
     this.activeRewriteAbort = abort;
     // There is no default translation target for the desktop interface. The instruction simply states “Translate it”, but no language is specified. In such cases, the model will make a decision based on the selected language and the given instructions.
     // do not take any targets selected in other accounts as a backup.
+    await this.initialContext;
+    if (!stillCurrent()) return;
     const body: CommandRequestBody = {
+      ...(this.commandContext ? { context: this.commandContext } : {}),
       requestId: randomUUID(),
       text: selection,
       semantics: 'writing',
@@ -3047,6 +3064,7 @@ class VoiceRunController {
     const attempt: DeliveryAttempt = {
       outcome,
       target: deliverySession?.target ?? null,
+      ...(outcome.delivery ? { commandContext: this.commandContext } : {}),
       trace: deliveryTrace,
       cancelled: false,
       abortCause: null,

@@ -278,7 +278,19 @@ describe('移动端语音键与宿主编辑', () => {
     expect(runtime).not.toContain('SharedPreferences');
   });
 
-  it('宿主正文读取限于选区、改写范围、口述旁证和写后观察', () => {
+  it('鸿蒙在清理录音状态前保留指令上下文，供请求和写回复核使用', () => {
+    const command =
+      read('harmony/entry/src/main/ets/ime/ImeController.ts').split('private runCommand(')[1] ?? '';
+    expect(command).toMatch(
+      /const writingContext = this.writingContext;\s*this.clearFrozenMaterial\(\);/,
+    );
+    expect(command).toMatch(/rewriteSelection\([^)]*this.locale\(\),\s*writingContext,/);
+    expect(command).toContain(
+      'JSON.stringify(writingContext) !== JSON.stringify(this.readWritingContext())',
+    );
+  });
+
+  it('宿主正文读取限于选区、改写范围、指令前后文、口述旁证和写后观察', () => {
     const iosKeyboard = keyboardSources();
     const androidKeyboard = read(
       'android/app/src/main/java/com/deepflywheel/pressay/PressayKeyboardService.kt',
@@ -311,8 +323,20 @@ describe('移动端语音键与宿主编辑', () => {
     // before replacing), always through the single `rewriteWindow()` accessor. The main voice app does not read
     // from the host on its own. The walk trace (`proxyTrace()`) reads both windows once more, logging only their lengths
     // and a six-character edge.
-    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(3 + 2 + 1);
-    expect(iosKeyboard.match(/documentContextAfterInput/g)).toHaveLength(3 + 1);
+    const iosWriting =
+      iosKeyboard
+        .split('private func readWritingContext()')[1]
+        ?.split('private var frozenScope')[0] ?? '';
+    expect(iosWriting).toContain('guard !secureInput');
+    expect(iosWriting).toContain('suffix(PressayWritingWindow.before)');
+    expect(iosWriting).toContain('prefix(PressayWritingWindow.after)');
+    expect(androidKeyboard).toContain('connection.getTextBeforeCursor(beforeLimit, 0)');
+    expect(androidKeyboard).toContain('connection.getTextAfterCursor(afterLimit, 0)');
+    expect(androidKeyboard).toContain('commandHost == hostSessionGeneration');
+    expect(androidKeyboard).toContain('commandCursor == hostSelectionStart');
+    expect(androidKeyboard).toContain('writingContext == readWritingContext()');
+    expect(iosKeyboard.match(/documentContextBeforeInput/g)).toHaveLength(3 + 2 + 1 + 1);
+    expect(iosKeyboard.match(/documentContextAfterInput/g)).toHaveLength(3 + 1 + 1);
     const iosProxyTrace =
       iosKeyboard.split('private func proxyTrace() -> String {')[1]?.split('\n  }\n')[0] ?? '';
     expect(iosProxyTrace).toContain('String($0.suffix(6))');

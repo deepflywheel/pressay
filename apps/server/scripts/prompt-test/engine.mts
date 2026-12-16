@@ -1,5 +1,5 @@
 import { LlmError, type LlmRuntime, type LlmRequest, type LlmResult } from '@deepflywheel/llm';
-import { VOCABULARY_TERM_SCHEMA } from '@pressay/contracts';
+import { COMMAND_CONTEXT_SCHEMA, VOCABULARY_TERM_SCHEMA } from '@pressay/contracts';
 import { z } from 'zod';
 
 import {
@@ -49,6 +49,7 @@ const caseSchema = z.discriminatedUnion('mode', [
       text: z.string(),
       instruction: z.string().min(1),
       semantics: z.literal('writing').optional(),
+      context: COMMAND_CONTEXT_SCHEMA.optional(),
       expectDelivery: z.enum(['replace', 'insert']).optional(),
       expectRejected: z.boolean().optional(),
     })
@@ -176,6 +177,7 @@ export async function runCase(
         {
           text: item.text,
           instruction: item.instruction,
+          ...(item.context ? { context: item.context } : {}),
           ...(item.semantics ? { semantics: item.semantics } : {}),
           ...(item.locale ? { displayLocale: item.locale } : {}),
           vocabulary: item.vocabulary ?? [],

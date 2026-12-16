@@ -38,6 +38,7 @@ import {
 } from './ImeRewriteClient';
 import type { CommandDelivery } from './ImeRewriteClient';
 import { commandInstruction, instructionWithinLimit } from './CommandPolicy';
+import { COMMAND_LIMITS } from '../generated/PressayRunPhase.generated';
 import { sealContext } from '../pressay/ContextSeal';
 import {
   CLIENT_DOWNLOAD_URL,
@@ -494,6 +495,28 @@ export class ImeController implements KeyboardActions {
    * Material frozen for the command run: the selection when "Help me write" was pressed ('' when nothing was
    * selected), or the rewrite range released on in the picker (`frozenScope` names it; null for a selection).
    */
+  private writingContext?: Record<string, string>;
+
+  private readWritingContext(): Record<string, string> | undefined {
+    const client = this.client;
+    if (!client || this.secureInput) return undefined;
+    const input: Record<string, string> = {};
+    const { beforeMaxLength, afterMaxLength } = COMMAND_LIMITS;
+    try {
+      const before = client.getForwardSync(beforeMaxLength + 1);
+      if (before) input.before = clipEnd(before, beforeMaxLength);
+    } catch {
+      /* The other side may still be readable. */
+    }
+    try {
+      const after = client.getBackwardSync(afterMaxLength + 1);
+      if (after) input.after = clipStart(after, afterMaxLength);
+    } catch {
+      /* A missing side is optional. */
+    }
+    return Object.keys(input).length ? input : undefined;
+  }
+
   private frozenSelection = '';
   private frozenScope: RewriteScope | null = null;
   /** Command run done listening, waiting for /api/v1/commands. */
@@ -1537,6 +1560,7 @@ export class ImeController implements KeyboardActions {
       return;
     }
     this.pressing = 'command';
+    this.writingContext = this.readWritingContext();
     this.frozenSelection = selection ?? '';
     this.frozenScope = null;
     this.startHold(() => {
@@ -1577,6 +1601,7 @@ export class ImeController implements KeyboardActions {
       this.publishModel();
       return;
     }
+    this.writingContext = undefined;
     this.frozenSelection = range.text;
     this.frozenScope = rewriteScope;
     this.confirmRun('command');
@@ -1599,6 +1624,7 @@ export class ImeController implements KeyboardActions {
   }
 
   private clearFrozenMaterial(): void {
+    this.writingContext = undefined;
     this.frozenSelection = '';
     this.frozenScope = null;
   }
@@ -2603,6 +2629,7 @@ export class ImeController implements KeyboardActions {
   ): void {
     const selection = this.frozenSelection;
     const scope = this.frozenScope;
+    const writingContext = this.writingContext;
     this.clearFrozenMaterial();
     const instruction = commandInstruction(result.transcript, result.text);
     if (!instruction) {
@@ -2632,6 +2659,7 @@ export class ImeController implements KeyboardActions {
       selection,
       instruction,
       this.locale(),
+      writingContext,
     );
     this.activeRewrite = pending;
     pending.result
@@ -2665,7 +2693,13 @@ export class ImeController implements KeyboardActions {
           this.recordDictionaryUsage(ownerId, result.runId, reply.text, status);
           this.reportDelivery(target, status, recordRow(status));
         };
-        if (host !== this.hostGeneration || !this.keyboardVisible) {
+        if (
+          host !== this.hostGeneration ||
+          !this.keyboardVisible ||
+          this.secureInput ||
+          (scope === null &&
+            JSON.stringify(writingContext) !== JSON.stringify(this.readWritingContext()))
+        ) {
           hilog.info(0x5052, 'PressayIme', 'rewrite reply: field changed, copied');
           this.copyFallback(reply.text, record);
           return;

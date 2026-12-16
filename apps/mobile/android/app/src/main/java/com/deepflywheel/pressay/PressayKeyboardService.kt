@@ -95,6 +95,23 @@ class PressayKeyboardService :
   private var voiceRunMode = PressayRunMode.DICTATION
 
   /** The selection read at the moment the "Help Me Write" key was pressed; only this time, the selection will not change during the run (delivery written back to the determination). */
+  private var commandHost = -1L
+  private var commandCursor = -1
+  private var writingContext: Map<String, String> = emptyMap()
+
+  private fun readWritingContext(): Map<String, String> {
+    if (secureInput) return emptyMap()
+    val connection = currentInputConnection ?: return emptyMap()
+    val beforeLimit = PressayCommandLimits.BEFORE_MAX_LENGTH
+    val afterLimit = PressayCommandLimits.AFTER_MAX_LENGTH
+    return buildMap {
+      runCatching { connection.getTextBeforeCursor(beforeLimit, 0)?.toString() }.getOrNull()
+        ?.takeLast(beforeLimit)?.dropWhile { it.isLowSurrogate() }?.takeIf { it.isNotEmpty() }?.let { put("before", it) }
+      runCatching { connection.getTextAfterCursor(afterLimit, 0)?.toString() }.getOrNull()
+        ?.take(afterLimit)?.dropLastWhile { it.isHighSurrogate() }?.takeIf { it.isNotEmpty() }?.let { put("after", it) }
+    }
+  }
+
   private var frozenSelection: String? = null
 
   /**
@@ -377,6 +394,7 @@ class PressayKeyboardService :
     voiceTargetPackage = null
     voiceDetachedFromUi = false
     voiceRunMode = PressayRunMode.DICTATION
+    writingContext = emptyMap()
     frozenSelection = null
     frozenScope = null
     translationLanguage = null
@@ -832,6 +850,9 @@ class PressayKeyboardService :
     // The pattern is frozen at the entry in T_press: subsequent slicing, hiding, and reconstruction will not be rewritten.
     // Only the "Help Me Write" key selection is readable; otherwise, it will be frozen as material.
     voiceRunMode = mode
+    commandHost = hostSessionGeneration
+    commandCursor = hostSelectionStart
+    writingContext = if (mode == PressayRunMode.COMMAND) readWritingContext() else emptyMap()
     frozenSelection = if (mode == PressayRunMode.COMMAND) readSelectionOnce() else null
     translationLanguage = null
     voiceTargetPackage = currentInputEditorInfo?.packageName
@@ -934,6 +955,7 @@ class PressayKeyboardService :
     voiceTargetPackage = null
     voiceDetachedFromUi = false
     voiceRunMode = PressayRunMode.DICTATION
+    writingContext = emptyMap()
     frozenSelection = null
     frozenScope = null
     translationLanguage = null
@@ -1183,6 +1205,7 @@ class PressayKeyboardService :
     activeRewrite = rewriteClient.rewriteSelection(
       expectedOwnerId = expectedOwner,
       selection = selection.orEmpty(),
+      writingContext = writingContext,
       instruction = instruction,
       onSuccess = { result, wordCount, delivery ->
         activeRewrite = null
@@ -1246,7 +1269,9 @@ class PressayKeyboardService :
     } else {
       PressayCommandModePolicy.canWriteBack(delivery, frozen, range?.getOrNull()?.text)
     }
-    val writable = sameApp && matches &&
+    val sameCursor = commandCursor < 0 || commandCursor == hostSelectionStart
+    val writable = sameApp && commandHost == hostSessionGeneration && sameCursor && matches &&
+      (scope != null || writingContext == readWritingContext()) &&
       PressayDetachedDeliveryPolicy.canCommitDirect(
         keyboardVisible = keyboardVisible,
         detachedFromUi = voiceDetachedFromUi,
@@ -1522,6 +1547,7 @@ class PressayKeyboardService :
     voiceTargetPackage = null
     voiceDetachedFromUi = false
     voiceRunMode = PressayRunMode.DICTATION
+    writingContext = emptyMap()
     frozenSelection = null
     frozenScope = null
     translationLanguage = null
@@ -2053,6 +2079,7 @@ class PressayKeyboardService :
       showFailureNotice(tr(R.string.rewrite_range_empty), opensApp = false)
       return
     }
+    writingContext = emptyMap()
     frozenSelection = range.text
     frozenScope = rewriteScope
     voiceLocked = true
@@ -2178,6 +2205,7 @@ class PressayKeyboardService :
       voiceDetachedFromUi = false
       voiceTargetPackage = null
       voiceRunMode = PressayRunMode.DICTATION
+      writingContext = emptyMap()
       frozenSelection = null
       frozenScope = null
       translationLanguage = null

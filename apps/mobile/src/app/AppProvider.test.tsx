@@ -285,7 +285,11 @@ async function signOutViaContext(): Promise<void> {
 /** Triggered a keyboard voice request and returned its run dummy; the handler stopped at `await run.result`. */
 async function startKeyboardRun(
   requestId: string,
-  extra: { runMode?: 'dictation' | 'command'; selection?: string } = {},
+  extra: {
+    runMode?: 'dictation' | 'command';
+    selection?: string;
+    writingContext?: { before: string; after: string };
+  } = {},
 ): Promise<FakeVoiceRun> {
   await sendKeyboardEvent({ action: 'start', requestId, ...extra });
   return probes.voiceRuns.at(-1)!;
@@ -1389,7 +1393,8 @@ describe('写作指令与翻译 run', () => {
       delivery: 'insert',
     } as never);
     const renderer = await mount();
-    const run = await startKeyboardRun('kb-write-1', { runMode: 'command' });
+    const writingContext = { before: '会议结束。', after: '阿桃' };
+    const run = await startKeyboardRun('kb-write-1', { runMode: 'command', writingContext });
     await act(async () => {
       run.resolveResult({
         outcome: 'succeeded',
@@ -1409,6 +1414,7 @@ describe('写作指令与翻译 run', () => {
       expect.objectContaining({
         text: '',
         semantics: 'writing',
+        context: writingContext,
         instruction: '写一句周五见的回复',
       }),
       expect.any(AbortSignal),

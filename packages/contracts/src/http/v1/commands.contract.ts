@@ -41,6 +41,14 @@ export const COMMAND_REQUEST_TIMEOUT_MS = COMMAND_LIMITS.requestTimeoutMs;
  */
 export const COMMAND_EXECUTION_TIMEOUT_MS = 25_000;
 
+/** Adjacent text from the current field. Never include application or page metadata. */
+export const COMMAND_CONTEXT_SCHEMA = z
+  .object({
+    before: z.string().check(maxUtf16Length(COMMAND_LIMITS.beforeMaxLength)).optional(),
+    after: z.string().check(maxUtf16Length(COMMAND_LIMITS.afterMaxLength)).optional(),
+  })
+  .strict();
+
 /** The unique machine projection of the document `COMMAND_BODY`. */
 export const COMMAND_BODY_SCHEMA = z
   .object({
@@ -48,6 +56,7 @@ export const COMMAND_BODY_SCHEMA = z
     requestId: z.string().min(1).max(64),
     /** Test case for freezing the entire selected area at a specified time. */
     text: z.string().min(0).check(maxUtf16Length(COMMAND_TEXT_MAX_LENGTH)),
+    context: COMMAND_CONTEXT_SCHEMA.optional(),
     semantics: z.literal('writing').optional(),
     /** Default Chinese script for newly drafted text. */
     displayLocale: DISPLAY_LOCALE_SCHEMA.optional(),

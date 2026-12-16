@@ -30,6 +30,7 @@ import {
   selectVocabularyInjection,
   type DictionaryFile,
   type DisplayLocale,
+  type CommandRequestBody,
   type CommandResult,
   type GetMeResponse,
   type MyPreferences,
@@ -219,6 +220,7 @@ interface AppContextValue {
     instruction: string,
     requestId: string,
     signal?: AbortSignal,
+    context?: CommandRequestBody['context'],
   ): Promise<CommandResult & { delivery: 'replace' | 'insert' }>;
   /**
    * The voice recognition on the keyboard was successfully delivered: iOS passed the result to the keyboard in the host app.
@@ -1205,7 +1207,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   }, []);
 
   const rewriteSelection = useCallback<AppContextValue['rewriteSelection']>(
-    async (selection, spokenInstruction, requestId, signal) => {
+    async (selection, spokenInstruction, requestId, signal, context) => {
       // Writing semantics: The material can be empty—no selection is generated as required, or the material is modified based on a selection or written again using it; the instructions cannot be empty.
       const instruction = spokenInstruction.trim();
       // The empty instruction cannot be executed; the truncated beginning of the super-long instruction will discard the ending corrections and supplements, resulting in a clear failure. No speculation is allowed for execution.
@@ -1225,6 +1227,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         {
           requestId,
           text: selection,
+          ...(context ? { context } : {}),
           semantics: 'writing',
           displayLocale: selectDisplayLocale(current),
           instruction,
@@ -1449,14 +1452,15 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         if (event.runMode === 'command') {
           commandInstruction = commandInstructionOf(result);
           // A rewrite range confirmed at `T_confirm` (commit) wins over the selection read at `T_press` (start).
-          const material =
-            keyboardRunRewriteMaterials.current.get(event.requestId) ?? event.selection ?? '';
+          const range = keyboardRunRewriteMaterials.current.get(event.requestId);
+          const material = range ?? event.selection ?? '';
           keyboardRunRewriteMaterials.current.delete(event.requestId);
           const rewritten = await rewriteSelection(
             material,
             commandInstruction,
             event.requestId,
             commandAbort?.signal,
+            range === undefined ? event.writingContext : undefined,
           );
           if (commandAbort?.signal.aborted) return;
           deliveredText = rewritten.text;

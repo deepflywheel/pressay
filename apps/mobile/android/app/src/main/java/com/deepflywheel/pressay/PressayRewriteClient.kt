@@ -16,7 +16,7 @@ import org.json.JSONObject
 
 /**
  * Command Mode: The frozen selection when the "Help Me Write" key is pressed (optional) + stable transcription command → writing request at /api/v1/commands
- * (Full return in one request) → Main Text and Delivery Intent. The request does not carry any target application context; if it fails, it will result in an HTTP error body. The selection area remains unchanged, and the error message will be provided by the caller.
+ * (Full return in one request) → Main Text and Delivery Intent. Adjacent text is read-only; if it fails, it will result in an HTTP error body. The selection area remains unchanged, and the error message will be provided by the caller.
  */
 class PressayRewriteClient(private val context: Context) {
   internal class PendingRewrite {
@@ -64,6 +64,7 @@ class PressayRewriteClient(private val context: Context) {
     expectedOwnerId: String?,
     selection: String,
     instruction: String,
+    writingContext: Map<String, String> = emptyMap(),
     onSuccess: (String, Int, PressayCommandDelivery) -> Unit,
     onFailure: (String, PressayVoiceOutcome.Recovery) -> Unit
   ): PendingRewrite {
@@ -87,7 +88,7 @@ class PressayRewriteClient(private val context: Context) {
           throw IllegalStateException(nativeStrings.get(R.string.error_operation_kept_original))
         }
         val response = try {
-          execute(pending, auth.ownerId, accessToken, requestId, selection, instruction)
+          execute(pending, auth.ownerId, accessToken, requestId, selection, instruction, writingContext)
         } catch (_: IOException) {
           if (pending.cancelled) return@thread
           // No answer: without a validated network it is a network problem, otherwise (timeout, refused, reset)
@@ -126,7 +127,8 @@ class PressayRewriteClient(private val context: Context) {
     accessToken: String,
     requestId: String,
     selection: String,
-    instruction: String
+    instruction: String,
+    writingContext: Map<String, String>
   ): RewriteResult? {
     val baseUrl = PressayMobileRuntimeModule.apiBaseUrl(context)
     // Extended read-only derivative: Injection vocabulary written by the host app; each item is in the form of `{word, heardAs}`.
@@ -135,6 +137,7 @@ class PressayRewriteClient(private val context: Context) {
     val body = PressayWirePayloads.command(
       requestId = requestId,
       text = selection,
+      context = writingContext,
       instruction = instruction,
       displayLocale = store.displayLocale(),
       vocabulary = ownerId?.let { store.vocabularyWithLearned(it) } ?: JSONArray()

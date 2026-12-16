@@ -74,6 +74,8 @@ export const SPEECH_RECORDING_MAX_PCM_BYTES = 17280000;
 export const SPEECH_RECORDING_MAX_AUDIO_BYTES = 17280044;
 
 export const COMMAND_LIMITS = {
+  "beforeMaxLength": 2000,
+  "afterMaxLength": 1000,
   "instructionMaxLength": 500,
   "textMaxLength": 20000,
   "requestTimeoutMs": 30000
