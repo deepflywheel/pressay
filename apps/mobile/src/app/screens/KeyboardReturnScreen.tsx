@@ -49,7 +49,9 @@ export function KeyboardReturnScreen({
         <View style={styles.signature}>
           <SoundBars scale={2.4} />
           <View style={styles.mic}>
-            <Icon name="mic" color={theme.accentForeground} size={34} />
+            <View style={styles.micCore}>
+              <Icon name="mic" color={theme.accentForeground} size={34} />
+            </View>
           </View>
           <SoundBars scale={2.4} />
         </View>
@@ -108,7 +110,9 @@ export function KeyboardReturnScreen({
       >
         <Text style={styles.guideTitle}>mobile.keyboard_return.swipe</Text>
         <View style={styles.gesture}>
-          <Animated.View style={[styles.finger, { transform: [{ translateX: position }] }]} />
+          <Animated.View style={[styles.finger, { transform: [{ translateX: position }] }]}>
+            <View style={styles.touchPoint} />
+          </Animated.View>
           <View style={styles.gestureHead} />
         </View>
       </View>
@@ -130,8 +134,14 @@ const createStyles = (theme: Theme) =>
       width: 88,
       height: 88,
       borderRadius: 44,
-      borderWidth: 8,
-      borderColor: withAlpha(theme.accent, 0.15),
+      backgroundColor: withAlpha(theme.accent, 0.15),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    micCore: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
       backgroundColor: theme.accent,
       alignItems: 'center',
       justifyContent: 'center',
@@ -165,8 +175,14 @@ const createStyles = (theme: Theme) =>
       borderRadius: 13,
       width: 26,
       height: 26,
-      borderWidth: 7,
-      borderColor: withAlpha(theme.accent, 0.15),
+      backgroundColor: withAlpha(theme.accent, 0.15),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    touchPoint: {
+      width: 12,
+      height: 12,
+      borderRadius: 6,
       backgroundColor: theme.accent,
     },
   });

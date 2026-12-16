@@ -6,7 +6,7 @@ import { Button, Card, EntitlementBadge, PageHeader, Row, Screen } from '../../u
 import { showAlert } from '../../ui/AlertDialog';
 import { Icon } from '../../ui/Icon';
 import { useTheme, type Theme } from '../../ui/theme';
-import { translate, useLocale } from '../../ui/i18n';
+import { Text, translate, useLocale } from '../../ui/i18n';
 import { DeleteAccountScreen } from './DeleteAccountScreen';
 import { PurchasesScreen } from '../features/purchases/PurchasesScreen';
 import { storePurchases } from '../features/purchases/store-purchases-runtime';
@@ -61,18 +61,20 @@ export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX
 
   return (
     <Screen header={<PageHeader onBack={onBack} title="账户设置" />}>
-      {/*
-       * Account information consists of two lines: email and package, all on the same HeroUI ListGroup card. Lines are separated by the card's own separator line, with each line containing one card.
-       *. The package row leads to the purchase and subscription page: Press the right arrow next to the logo to access the sub-page.
-       * Don't let the logo take up the arrow space; it's hard to see where to click.
-       */}
+      <View style={styles.profile}>
+        <View accessible={false} style={styles.avatar}>
+          <Text localize={false} style={styles.initial}>
+            {Array.from(user?.email ?? '')[0]?.toUpperCase()}
+          </Text>
+        </View>
+        <Text localize={false} style={styles.email}>
+          {user?.email ?? translate(locale, '电子邮件')}
+        </Text>
+        <View>
+          <EntitlementBadge pro={pro} />
+        </View>
+      </View>
       <Card style={styles.card}>
-        <Row
-          avatarEmail={user?.email}
-          title={user?.email ?? translate(locale, '电子邮件')}
-          titleIsUserContent
-          descriptionAccessory={<EntitlementBadge pro={pro} />}
-        />
         <Row
           accessory={
             // The logo is aligned to the top with a top margin (for placement below the email); it should be wrapped in a layer at the end of the line to be vertically centered.
@@ -83,8 +85,6 @@ export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX
           onPress={() => setPurchases(true)}
           title="mobile.account.plan"
         />
-      </Card>
-      <Card style={styles.card}>
         <Button
           label={signingOut ? '正在退出…' : '退出登录'}
           loading={signingOut}
@@ -107,14 +107,17 @@ export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    // Group interval: 24; Group name: Regular font in weakened color, No. 14, following the official list example.
     card: { marginBottom: 24 },
     planAccessory: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    sectionTitle: {
-      fontSize: 14,
-      lineHeight: 20,
-      color: theme.muted,
-      marginBottom: 8,
-      marginLeft: 8,
+    profile: { alignItems: 'center', paddingVertical: 36, gap: 12 },
+    avatar: {
+      width: 76,
+      height: 76,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.accent,
     },
+    initial: { color: theme.accentForeground, fontWeight: '600', fontSize: 32 },
+    email: { textAlign: 'center', fontSize: 18, fontWeight: '600', color: theme.foreground },
   });

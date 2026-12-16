@@ -629,7 +629,7 @@ function FeatureIntro({
             value="mobile.onboarding.command_label"
           />
         </Card>
-      </View>{' '}
+      </View>
       <Button label="开始体验" onPress={onContinue} />
     </View>
   );

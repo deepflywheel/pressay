@@ -258,7 +258,10 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
             <Icon name="history" size={17} color={theme.foreground} />
             <Text style={{ fontWeight: '600', color: theme.foreground }}>节省的时间</Text>
           </View>
-          <SoundBars />
+          <View style={{ flexDirection: 'row', gap: 3 }}>
+            <SoundBars scale={1.8} />
+            <SoundBars scale={1.5} />
+          </View>
         </View>
         <View
           accessibilityLabel={
@@ -277,7 +280,6 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
           </View>
           <Card style={styles.statsRowGap}>
             <View style={styles.statsRow}>
-              {' '}
               <Metric
                 label="累计字数"
                 loading={statsPending}
@@ -323,7 +325,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
                 : quota.noticeLevel === 'exhausted'
                   ? translate(locale, quotaExhaustedLabel)
                   : translate(locale, 'mobile.quota.compat_title', { plan: entitlementLabel })}
-            </HeroCard.Title>{' '}
+            </HeroCard.Title>
             {stats?.entitlement.source === 'free' ? (
               <Button
                 label={realtime ? 'mobile.quota.upgrade_pro' : 'mobile.home.upgrade'}
@@ -555,7 +557,7 @@ const createStyles = (theme: Theme) =>
     warningAction: { alignSelf: 'flex-start', marginTop: 10 },
     gatePage: { flex: 1, paddingTop: 8 },
     // The margin inside the card is set to 16, which is the default value for HeroUI Card. The statistical values are presented in HeroUI's text-2xl size (24/32, tracking-tight), and the names are in 14-point font with a lighter color scheme.
-    statsCard: { paddingTop: 12 },
+    statsCard: { paddingTop: 24 },
     statsRow: { flexDirection: 'row' },
     statsRowGap: {
       marginTop: 22,
