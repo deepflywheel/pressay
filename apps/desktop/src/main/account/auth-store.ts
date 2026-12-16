@@ -1,5 +1,6 @@
 import { createBrowserLogin } from './browser-login.js';
 import {
+  avatarDataUri,
   LEGAL_VERSION,
   PRIVACY_VERSION,
   type LegalAcceptance,
@@ -74,6 +75,7 @@ type PersistedAuth = AuthFile;
 export type SignOutReason = 'sign-out' | 'deleted' | 'invalidated';
 
 export interface AuthSnapshot {
+  readonly avatarUri?: string;
   readonly user: AuthUser | null;
   readonly preferences: MyPreferences | null;
   readonly signedIn: boolean;
@@ -322,6 +324,7 @@ class AuthStore extends EventEmitter {
    * Stored in the store, the status prompt can be re-derived from the snapshot, rather than relying on an event that happens to still be on the stack.
    */
   private lastSignOutReason: SignOutReason | null = null;
+  private avatar: { version: string; id: string; uri: string } | null = null;
   private quota: UsageQuota | null = null;
   private stats: AccountStats | null = null;
   private entitlement: CommerceEntitlement | null = null;
@@ -371,8 +374,14 @@ class AuthStore extends EventEmitter {
 
   snapshot(): AuthSnapshot {
     const signedIn = this.state !== null;
+    const user = signedIn ? accountStore.user() : null;
+    const avatar = this.avatar;
+
     return {
-      user: signedIn ? accountStore.user() : null,
+      user,
+      ...(avatar && avatar.id === user?.id && avatar.version === user.avatarVersion
+        ? { avatarUri: avatar.uri }
+        : {}),
       preferences: signedIn ? accountStore.preferences() : null,
       signedIn,
       quota: this.quota,
@@ -455,6 +464,19 @@ class AuthStore extends EventEmitter {
         result.data.encryptionPublicKey,
       );
       this.emit('changed', this.snapshot());
+      const { id, avatarVersion } = result.data.user;
+      if (!avatarVersion) this.avatar = null;
+      else if (this.avatar?.version !== avatarVersion || this.avatar.id !== id) {
+        void apiClient.avatar(token).then((image) => {
+          if (!guard.valid() || accountStore.user()?.avatarVersion !== avatarVersion) return;
+          if (!image.ok) {
+            if (image.action === 'reauth') this.invalidateSession(token);
+            return;
+          }
+          this.avatar = { id, version: avatarVersion, uri: avatarDataUri(image.data) };
+          this.emit('changed', this.snapshot());
+        });
+      }
       // Only if /me is successful will the message be sent; quotas are differentiated between fresh snapshots and old local states.
       this.emit('quota-refreshed', this.quota);
       void this.pushPendingPreferences();
@@ -689,6 +711,7 @@ class AuthStore extends EventEmitter {
   private signOutLocally(reason: SignOutReason): void {
     this.cancelLogin();
     this.state = null;
+    this.avatar = null;
     this.lastSignOutReason = reason;
     this.quota = null;
     this.fileCapability = false;

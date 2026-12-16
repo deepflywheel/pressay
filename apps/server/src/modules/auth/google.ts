@@ -19,6 +19,7 @@ export function createGoogleLogin(provider?: GoogleOAuth) {
     provider ??
     (env.DF_GOOGLE_CLIENT_ID && env.DF_GOOGLE_CLIENT_SECRET && env.DF_GOOGLE_REDIRECT_URI
       ? createGoogleOAuth({
+          requestPicture: true,
           clientId: env.DF_GOOGLE_CLIENT_ID,
           clientSecret: env.DF_GOOGLE_CLIENT_SECRET,
           redirectUri: env.DF_GOOGLE_REDIRECT_URI,

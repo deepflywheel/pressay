@@ -84,7 +84,12 @@ describe('官网内测 Session', () => {
     expect(access.statusCode, access.body).toBe(200);
     expect(access.json()).toEqual({
       entitlement: { source: 'free' },
-      user: { id: expect.any(String), email: INTERESTED_EMAIL, createdAt: expect.any(String) },
+      user: {
+        id: expect.any(String),
+        email: INTERESTED_EMAIL,
+        avatarVersion: null,
+        createdAt: expect.any(String),
+      },
     });
   });
 

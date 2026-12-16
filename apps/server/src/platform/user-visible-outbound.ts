@@ -68,6 +68,7 @@ export const SERVER_EGRESS_DEPENDENCY_OWNERS = {
   '@deepflywheel/oauth': [
     'src/modules/auth/google.ts',
     'src/modules/auth/apple.ts',
+    'src/data-access/avatar.repository.ts',
     'src/data-access/oauth.repository.ts',
   ],
   '@deepflywheel/llm': [

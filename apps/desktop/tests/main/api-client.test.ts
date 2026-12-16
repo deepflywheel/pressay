@@ -525,3 +525,16 @@ describe('服务端之前一层的裸错误', () => {
     expect(result).not.toHaveProperty('code');
   });
 });
+
+it('头像请求仅携带当前账户凭据访问 Pressay 并读取二进制图片', async () => {
+  fetchMock.mockResolvedValueOnce(
+    new Response(new Uint8Array([255, 216, 255]), { headers: { 'content-type': 'image/jpeg' } }),
+  );
+  expect(await apiClient.avatar('token')).toEqual({
+    ok: true,
+    data: new Uint8Array([255, 216, 255]),
+  });
+  const [url, options] = fetchMock.mock.calls[0]!;
+  expect(new URL(url).pathname).toBe('/api/v1/me/avatar');
+  expect(new Headers(options.headers).get('authorization')).toBe('Bearer token');
+});

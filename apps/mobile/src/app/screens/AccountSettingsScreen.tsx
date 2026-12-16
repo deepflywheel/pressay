@@ -2,7 +2,15 @@ import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useApp } from '../AppProvider';
-import { Button, Card, EntitlementBadge, PageHeader, Row, Screen } from '../../ui/primitives';
+import {
+  AccountAvatar,
+  Button,
+  Card,
+  EntitlementBadge,
+  PageHeader,
+  Row,
+  Screen,
+} from '../../ui/primitives';
 import { showAlert } from '../../ui/AlertDialog';
 import { Icon } from '../../ui/Icon';
 import { useTheme, type Theme } from '../../ui/theme';
@@ -12,7 +20,7 @@ import { PurchasesScreen } from '../features/purchases/PurchasesScreen';
 import { storePurchases } from '../features/purchases/store-purchases-runtime';
 
 export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX.Element {
-  const { state, stats, signOut } = useApp();
+  const { state, stats, signOut, avatarUri } = useApp();
   const purchaseSnapshot = useSyncExternalStore(
     storePurchases.subscribe,
     storePurchases.getSnapshot,
@@ -62,11 +70,7 @@ export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX
   return (
     <Screen header={<PageHeader onBack={onBack} title="账户设置" />}>
       <View style={styles.profile}>
-        <View accessible={false} style={styles.avatar}>
-          <Text localize={false} style={styles.initial}>
-            {Array.from(user?.email ?? '')[0]?.toUpperCase()}
-          </Text>
-        </View>
+        <AccountAvatar uri={avatarUri} size={76} />
         <Text localize={false} style={styles.email}>
           {user?.email ?? translate(locale, '电子邮件')}
         </Text>
@@ -110,14 +114,5 @@ const createStyles = (theme: Theme) =>
     card: { marginBottom: 24 },
     planAccessory: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     profile: { alignItems: 'center', paddingVertical: 36, gap: 12 },
-    avatar: {
-      width: 76,
-      height: 76,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.accent,
-    },
-    initial: { color: theme.accentForeground, fontWeight: '600', fontSize: 32 },
     email: { textAlign: 'center', fontSize: 18, fontWeight: '600', color: theme.foreground },
   });

@@ -15,6 +15,7 @@ import type { PoolClient } from 'pg';
 import { getPool, withTransaction } from '../platform/db/database.js';
 
 interface UserRow {
+  avatar_version: string | null;
   id: string;
   email: string;
   display_name: string | null;
@@ -42,6 +43,7 @@ export type UserPlan = 'free' | 'pro';
  * Identity uses AUTH_USER, preferences use MY_PREFERENCES, and business facts use entitlement.
  */
 export interface UserAccount {
+  readonly avatarVersion?: string | null;
   readonly id: string;
   readonly email: string;
   readonly plan: UserPlan;
@@ -80,6 +82,7 @@ function toPreferences(raw: Record<keyof MyPreferences, unknown>): MyPreferences
 function toUserAccount(row: UserRow): UserAccount {
   return {
     id: row.id,
+    avatarVersion: row.avatar_version,
     email: row.email,
     plan: row.plan as UserPlan,
     preferences: toPreferences({
@@ -104,7 +107,12 @@ function toUserAccount(row: UserRow): UserAccount {
 }
 
 export function toAuthUser(account: UserAccount): AuthUser {
-  return { id: account.id, email: account.email, createdAt: account.createdAt };
+  return {
+    id: account.id,
+    avatarVersion: account.avatarVersion ?? null,
+    email: account.email,
+    createdAt: account.createdAt,
+  };
 }
 
 /**
@@ -123,6 +131,7 @@ const USER_COLUMNS = [
   'u.email',
   'u.plan',
   'u.created_at',
+  'u.avatar_version',
   'p.display_name',
   'p.locale',
   'p.preferred_speech_provider',

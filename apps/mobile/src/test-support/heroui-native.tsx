@@ -6,7 +6,15 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Modal, Pressable, Text, TextInput, View, type AccessibilityRole } from 'react-native';
+import {
+  Image,
+  Modal,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  type AccessibilityRole,
+} from 'react-native';
 
 /**
  * Heroui-native test stub, used only for Vitest test cases
@@ -51,6 +59,17 @@ function textDouble({ children, ...props }: Props): React.JSX.Element {
 function viewDouble({ children, ...props }: Props): React.JSX.Element {
   return <View {...hostProps(props)}>{children}</View>;
 }
+
+export const Avatar = Object.assign(
+  ({ children, ...props }: Props) => {
+    const items = React.Children.toArray(children);
+    return <View {...hostProps(props)}>{items[0]}</View>;
+  },
+  {
+    Image: (props: React.ComponentProps<typeof Image>) => <Image {...props} />,
+    Fallback: viewDouble,
+  },
+);
 
 function pressableDouble(role?: AccessibilityRole) {
   return function PressableDouble({

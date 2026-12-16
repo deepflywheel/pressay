@@ -1923,6 +1923,14 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
        'https://soniox.com/pricing', '2026-11-03T00:00:00Z', now())`,
     ],
   },
+  {
+    id: '0109_account_avatar',
+    statements: [
+      'ALTER TABLE oauth_flows ADD COLUMN picture_url text',
+      `ALTER TABLE users ADD COLUMN avatar_url text, ADD COLUMN avatar_version text,
+ ADD COLUMN avatar_bytes bytea, ADD COLUMN avatar_checked_at timestamptz`,
+    ],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.
