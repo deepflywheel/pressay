@@ -479,21 +479,12 @@ export function HistoryScreen(): React.JSX.Element {
       onScrollBeginDrag={() => setOpenRow(null)}
       scrollEnabled={!swiping}
     >
-      {/*
-       * Save Duration and Privacy Notes: The same HeroUI ListGroup. The first line can be clicked to access the save duration panel, while the second line is read-only.
-       * Take the default `surface` white background, which is the same shape as the other list groups; the secondary gray background is hardly distinguishable from the gray background of the page.
-       */}
       <Card style={styles.infoCard}>
         <Row
-          icon="history"
+          icon="lock"
           onPress={() => setRetentionOpen(true)}
           title="mobile.history.keep_title"
           value={retentionLabels[retention]}
-        />
-        <Row
-          description="历史记录保存在这台设备上。你可以在这里设置保存期限或删除记录。"
-          icon="lock"
-          title="您的数据保持私密"
         />
       </Card>
 
@@ -505,7 +496,7 @@ export function HistoryScreen(): React.JSX.Element {
       {entries.length === 0 && !historyUnavailable ? (
         <View style={styles.empty}>
           <View style={styles.emptyIcon}>
-            <Icon color={theme.muted} name="history" size={36} />
+            <Icon color={theme.accent} name="history" size={32} />
           </View>
           <Heading align="center" style={styles.emptyTitle} type="h4">
             {retention === 'none' ? '历史已关闭' : '还没有口述记录'}
@@ -717,7 +708,7 @@ export function HistoryScreen(): React.JSX.Element {
         />
       ) : null}
 
-      {/* Instructions details are presented in three sections: "Original / Instructions / Results". The results are at the end; one copy is provided next to the title of each section, without creating a separate copy of the entire section. */}
+      {/* Instructions details are presented in three sections: "Original / Instructions / Results". Results come first; one copy is provided next to the title of each section, without creating a separate copy of the entire section. */}
       <Sheet
         onClose={() => setDetails(null)}
         title="mobile.history.details"
@@ -725,6 +716,12 @@ export function HistoryScreen(): React.JSX.Element {
       >
         {details ? (
           <>
+            <DetailSection
+              copyLabel="mobile.history.copy_result"
+              label="mobile.history.result"
+              onCopy={() => copy(details.text)}
+              text={details.text}
+            />
             {details.command ? (
               <>
                 <DetailSection
@@ -745,12 +742,6 @@ export function HistoryScreen(): React.JSX.Element {
                 {translate(locale, 'mobile.history.details_missing')}
               </Text>
             )}
-            <DetailSection
-              copyLabel="mobile.history.copy_result"
-              label="mobile.history.result"
-              onCopy={() => copy(details.text)}
-              text={details.text}
-            />
           </>
         ) : null}
       </Sheet>
@@ -809,8 +800,8 @@ const createStyles = (theme: Theme) =>
     filters: { marginTop: 18 },
     empty: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 84 },
     emptyIcon: {
-      width: 76,
-      height: 76,
+      width: 64,
+      height: 64,
       borderRadius: 24,
       backgroundColor: theme.surfaceSecondary,
       alignItems: 'center',

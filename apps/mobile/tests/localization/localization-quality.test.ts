@@ -44,7 +44,7 @@ describe('移动端本地化质量门', () => {
     expect(translate('en-US', 'mobile.notifications.quota_empty')).toBe('Quota used up');
     expect(translate('zh-TW', 'mobile.notifications.session_expired')).toBe('登入狀態已失效');
     expect(translate('zh-TW', '词典')).toBe('詞典');
-    expect(translate('en-US', '添加到词典')).toBe('Add to Dictionary');
+    expect(translate('en-US', 'mobile.dictionary.add')).toBe('Add to Dictionary');
   });
 
   it('新增文案走语义策划目录，legacy 文案仍须逐条复核', () => {

@@ -91,17 +91,23 @@ function PrivacyStep({ onContinue }: { onContinue(): void }): React.JSX.Element 
               }}
             >
               <View>
-                <Text style={styles.featureTitle}>mobile.consent.transfer_title</Text>
+                <Text style={styles.featureTitle}>
+                  {1}. <Text>mobile.consent.transfer_title</Text>
+                </Text>
                 <Text style={styles.featureDescription}>mobile.consent.transfer_body</Text>
               </View>
               <Separator />
               <View>
-                <Text style={styles.featureTitle}>mobile.consent.transcription_title</Text>
+                <Text style={styles.featureTitle}>
+                  {2}. <Text>mobile.consent.transcription_title</Text>
+                </Text>
                 <Text style={styles.featureDescription}>mobile.consent.transcription_body</Text>
               </View>
               <Separator />
               <View>
-                <Text style={styles.featureTitle}>mobile.consent.text_title</Text>
+                <Text style={styles.featureTitle}>
+                  {3}. <Text>mobile.consent.text_title</Text>
+                </Text>
                 <Text style={styles.featureDescription}>mobile.consent.text_body</Text>
               </View>
             </ScrollView>
@@ -143,7 +149,14 @@ const createStyles = (theme: Theme) =>
     body: { flex: 1, paddingTop: 26 },
     fill: { flex: 1, justifyContent: 'space-between', gap: 24 },
     featureList: { gap: 18, marginVertical: 24 },
-    featureRow: { flexDirection: 'row', gap: 13, alignItems: 'flex-start' },
+    featureRow: {
+      paddingBottom: 16,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.border,
+      flexDirection: 'row',
+      gap: 13,
+      alignItems: 'flex-start',
+    },
     featureIcon: {
       width: 42,
       height: 42,

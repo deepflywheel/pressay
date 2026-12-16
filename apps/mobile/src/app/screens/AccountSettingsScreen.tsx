@@ -6,7 +6,7 @@ import { Button, Card, EntitlementBadge, PageHeader, Row, Screen } from '../../u
 import { showAlert } from '../../ui/AlertDialog';
 import { Icon } from '../../ui/Icon';
 import { useTheme, type Theme } from '../../ui/theme';
-import { Text, translate, useLocale } from '../../ui/i18n';
+import { translate, useLocale } from '../../ui/i18n';
 import { DeleteAccountScreen } from './DeleteAccountScreen';
 import { PurchasesScreen } from '../features/purchases/PurchasesScreen';
 import { storePurchases } from '../features/purchases/store-purchases-runtime';
@@ -67,14 +67,16 @@ export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX
        * Don't let the logo take up the arrow space; it's hard to see where to click.
        */}
       <Card style={styles.card}>
-        <Row title="电子邮件" value={user?.email} valueIsUserContent />
+        <Row
+          avatarEmail={user?.email}
+          title={user?.email ?? translate(locale, '电子邮件')}
+          titleIsUserContent
+          descriptionAccessory={<EntitlementBadge pro={pro} />}
+        />
         <Row
           accessory={
             // The logo is aligned to the top with a top margin (for placement below the email); it should be wrapped in a layer at the end of the line to be vertically centered.
             <View style={styles.planAccessory}>
-              <View>
-                <EntitlementBadge pro={pro} />
-              </View>
               <Icon color={theme.muted} name="chevron-right" size={18} />
             </View>
           }
@@ -82,24 +84,18 @@ export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX
           title="mobile.account.plan"
         />
       </Card>
-
-      {/*
-       * Exit login only unlinks, does not destroy data: HeroUI tertiary button, does not set to danger.
-       * The submission is in a loading state of a button: a spinning circle with a phrase indicating progress.
-       */}
-      <Button
-        label={signingOut ? '正在退出…' : '退出登录'}
-        loading={signingOut}
-        onPress={confirmSignOut}
-        style={styles.card}
-        variant="tertiary"
-      />
-
-      <Text accessibilityRole="header" style={styles.sectionTitle}>
-        mobile.account.danger_zone
-      </Text>
+      <Card style={styles.card}>
+        <Button
+          label={signingOut ? '正在退出…' : '退出登录'}
+          loading={signingOut}
+          variant="ghost"
+          onPress={confirmSignOut}
+        />
+      </Card>
       <Card>
         <Row
+          icon="trash"
+          description="mobile.account.delete_warning"
           danger
           onPress={signingOut || !user ? undefined : () => setDeleting(true)}
           title="删除账户"

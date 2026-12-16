@@ -894,7 +894,7 @@ describe('引导的权限阶段', () => {
 
     expect(advancedTo(ONBOARDING_STEPS.typingKeyboards)).toBe(true);
     expect(texts(renderer.root)).not.toContain('切换键盘以激活 Pressay。');
-    expect(texts(renderer.root)).toContain('添加打字键盘');
+    expect(texts(renderer.root)).toContain('添加打字键盘（可选）');
     renderer.unmount();
   });
 
@@ -986,7 +986,7 @@ describe('引导的权限阶段', () => {
     },
   );
 
-  it('顶部只有进度条：没有字标、步骤计数与返回，引导只能向前', () => {
+  it('顶部显示进度条，练习时步骤计数替换为操作，没有字标与返回，引导只能向前', () => {
     for (const step of [
       ONBOARDING_STEPS.typingKeyboards,
       ONBOARDING_STEPS.practice,
@@ -995,7 +995,7 @@ describe('引导的权限阶段', () => {
       probes.progress = step;
       const renderer = render('zh-CN');
       expect(renderer.root.findAll((node) => node.type === Wordmark)).toHaveLength(0);
-      expect(texts(renderer.root)).not.toContain(' / ');
+      expect(texts(renderer.root).includes(' / ')).toBe(step === ONBOARDING_STEPS.typingKeyboards);
       expect(button(renderer.root, '返回')).toBeUndefined();
       expect(renderer.root.findAll((node) => node.type === Progress)).toHaveLength(1);
       renderer.unmount();

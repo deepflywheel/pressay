@@ -5,7 +5,7 @@
 .onboarding-shell {
   --onboarding-padding-x: clamp(32px, 4.6vw, 72px);
   display: grid;
-  grid-template-rows: 68px minmax(0, 1fr);
+  grid-template-rows: 76px minmax(0, 1fr);
   height: 100vh;
   min-width: 0;
   overflow: hidden;
@@ -312,7 +312,6 @@
 }
 .onboarding-header .progress-bar__track {
   height: 3px;
-  margin-inline: 24px;
 }
 .onboarding-shell .onboarding-title {
   font-size: 28px;
@@ -329,14 +328,14 @@
 }
 .onboarding-task {
   height: 100%;
-  max-width: 740px;
+
   margin: auto;
 }
 .onboarding-task .onboarding-body {
   align-items: center;
   text-align: center;
   justify-content: safe center;
-  padding-block: 18px;
+  padding-block: 12px;
 }
 .onboarding-task-control {
   width: 100%;
@@ -352,7 +351,7 @@
   justify-content: center;
 }
 .onboarding-task .onboarding-footer {
-  padding: 10px 0 48px;
+  padding: 24px 0 0;
 }
 .onboarding-shell .button--primary {
   min-width: 112px;
@@ -368,7 +367,7 @@
 }
 
 .onboarding-split:has(.onboarding-survey-grid) {
-  grid-template-columns: minmax(0, 740px);
+  grid-template-columns: minmax(0, 798px);
   justify-content: center;
 }
 .onboarding-split:has(.onboarding-survey-grid) .onboarding-artwork {
@@ -379,4 +378,212 @@
 }
 .onboarding-content:has(.onboarding-survey-grid) .onboarding-footer > div {
   justify-content: center;
+}
+
+.onboarding-shell .onboarding-header > .absolute {
+  inset-inline: 24px;
+}
+.onboarding-shell .onboarding-backdrop::before {
+  display: none;
+}
+.onboarding-body:has(.sign-in-card) {
+  background-image: radial-gradient(var(--border) 0.8px, transparent 1px);
+  background-size: 9px 9px;
+  background-color: var(--background);
+  border-radius: 26px;
+  max-width: 478px;
+  align-self: center;
+  width: 100%;
+  padding: 30px;
+  flex: none;
+  max-height: 100%;
+}
+.onboarding-body .sign-in-card {
+  box-shadow: none;
+}
+.onboarding-content:has(.sign-in-card) {
+  justify-content: center;
+}
+.onboarding-body:has(.tag-group) .tag {
+  padding: 8px 12px;
+  background: var(--background);
+}
+.onboarding-task .onboarding-content,
+.onboarding-content:has(.onboarding-survey-grid),
+.onboarding-content:has([data-permission]) {
+  display: grid;
+  grid-template-rows: 32px minmax(0, 1fr) auto auto minmax(0, 1fr);
+  overflow: auto;
+}
+.onboarding-task .onboarding-body,
+.onboarding-body:has(.onboarding-survey-grid),
+.onboarding-body:has([data-permission]) {
+  grid-row: 3;
+  overflow: visible;
+  scrollbar-gutter: auto;
+  padding-block: 8px;
+}
+.onboarding-task .onboarding-footer > div > div:empty,
+.onboarding-task [role='status']:empty,
+.onboarding-task p:empty {
+  display: none;
+}
+.onboarding-task .onboarding-footer > div {
+  gap: 20px;
+}
+.onboarding-task .onboarding-body > .card,
+.onboarding-body [data-permission],
+.onboarding-artwork > .relative {
+  box-shadow: none;
+  background-color: var(--background);
+  border-radius: 16px;
+}
+.onboarding-task-control .onboarding-key-display {
+  gap: 18px;
+  justify-content: center;
+  background: none;
+  padding: 0;
+}
+.onboarding-task-control .onboarding-key-display [data-state='bound'] {
+  background: var(--default);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+.onboarding-task-control:has([role='grid']) {
+  max-width: 380px;
+}
+.onboarding-task-control [role='group'] button {
+  justify-content: center;
+  color: var(--accent);
+}
+.onboarding-survey-grid {
+  gap: 10px 12px;
+  margin-top: 24px;
+}
+.onboarding-survey-grid .onboarding-survey-option {
+  border-radius: 12px;
+  min-height: 48px;
+  background: var(--background);
+  padding: 8px 14px;
+}
+.onboarding-survey-option:is([data-selected], :has(input:checked)) {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+}
+.onboarding-content:has(.onboarding-survey-grid) {
+  padding-inline: 8px;
+}
+.onboarding-content:has(.onboarding-survey-grid) .onboarding-footer > div > div:empty {
+  display: none;
+}
+.onboarding-content:has([data-permission]) .onboarding-footer > div {
+  justify-content: flex-start;
+}
+.onboarding-artwork {
+  padding: 24px 36px 24px 0;
+  background-image: none;
+}
+.onboarding-artwork > .relative {
+  background-image: radial-gradient(var(--border) 0.85px, transparent 1px);
+  background-size: 9px 9px;
+  padding: 24px;
+}
+.onboarding-artwork .card {
+  border: 0;
+  border-radius: 15px;
+}
+.onboarding-shell .button--primary {
+  border-radius: 12px;
+  min-height: 38px;
+}
+@media (min-width: 900px) and (min-height: 620px) {
+  .onboarding-shell .onboarding-practice-split {
+    grid-template-columns: 1fr 1fr;
+    gap: 42px;
+    padding: 0 54px;
+    align-items: center;
+  }
+  .onboarding-practice-split .onboarding-content {
+    padding-inline: 0;
+  }
+  .onboarding-practice-split .onboarding-body {
+    justify-content: safe center;
+    scrollbar-gutter: auto;
+    padding-top: 0;
+  }
+  .onboarding-practice-split .onboarding-artwork {
+    padding: 0;
+  }
+  .onboarding-practice-split .onboarding-artwork > .relative {
+    padding: 12px;
+    background-image: none;
+  }
+  .onboarding-practice-split .onboarding-practice-host {
+    height: 348px;
+  }
+}
+[data-testid='onboarding-practice-guide'] blockquote {
+  padding-left: 16px;
+  border-left-width: 2px;
+  line-height: 1.7;
+  font-style: normal;
+  font-size: 16px;
+}
+[data-testid='onboarding-practice-guide'] kbd {
+  background: var(--surface);
+  font-weight: 600;
+}
+.onboarding-practice-value:empty {
+  display: none;
+}
+.onboarding-task .onboarding-footer,
+.onboarding-content:has(.onboarding-survey-grid) .onboarding-footer,
+.onboarding-content:has([data-permission]) .onboarding-footer {
+  grid-row: 4;
+}
+.onboarding-survey-grid .onboarding-survey-option {
+  padding: 0;
+  background: none;
+}
+.onboarding-survey-grid .radio__content:not([data-selected]) {
+  background: var(--background);
+  min-height: 48px;
+}
+.onboarding-artwork {
+  background: var(--surface);
+  align-self: center;
+}
+.onboarding-task-control:has([role='grid'][data-empty='true']) > .card {
+  border: 1px dashed var(--border);
+  padding: 4px 12px;
+}
+.onboarding-task-control [role='grid'][data-empty='true'] {
+  height: 0;
+  overflow: hidden;
+}
+.onboarding-task-control [data-slot='modal-body'] {
+  margin: 0;
+}
+.onboarding-key-display > [data-key] + [data-key] {
+  position: relative;
+  margin-left: 12px;
+}
+.onboarding-key-display > [data-key] + [data-key]::before {
+  content: '+';
+  position: absolute;
+  right: calc(100% + 10px);
+  color: var(--muted);
+}
+[data-testid='onboarding-practice-guide'] {
+  border-radius: 16px;
+  background: var(--background);
+  box-shadow: none;
+}
+[data-testid='onboarding-practice-guide'] > p {
+  min-height: 0;
+  padding: 16px 20px;
+}
+[data-testid='onboarding-practice-field'] {
+  background: var(--surface);
+  line-height: 1.7;
 }

@@ -444,18 +444,20 @@ describe('打字键盘与输入法引擎', () => {
       JSON.parse(read('src/ui/curated-localizations.json'))['mobile.language.picker_description']
         .zhCN,
     ).toContain('留空时使用默认语言');
-    // Set page photo with HeroUI official list group: Three lines of language on the same card, with values described within the lines, no additional explanations outside the card.
+    // Set page photo with HeroUI official list group: Keyboard and three language rows share one card with inline values.
     const languageEnd = settings.indexOf('<PrivacySection');
 
-    expect(languageEnd).toBeGreaterThan(settings.indexOf('<SectionHeader title="语言" />'));
+    expect(languageEnd).toBeGreaterThan(
+      settings.indexOf('<SectionHeader first title="mobile.settings.input" />'),
+    );
     const languageGroup = settings.slice(
-      settings.indexOf('<SectionHeader title="语言" />'),
+      settings.indexOf('<SectionHeader first title="mobile.settings.input" />'),
       languageEnd,
     );
 
     expect(languageGroup.match(/<Card\b/gu)).toHaveLength(1);
-    expect(languageGroup.match(/<Row\b/gu)).toHaveLength(3);
-    expect(languageGroup).not.toContain('value=');
+    expect(languageGroup.match(/<Row\b/gu)).toHaveLength(4);
+    expect(languageGroup.match(/value=/gu)).toHaveLength(3);
     expect(languageGroup).not.toContain('styles.caption');
     expectSourceToContain(settings, '<Sheet description="选择用户界面中使用的语言。"');
     expect(read('src/app/screens/TranslationLanguagesScreen.tsx')).toContain(

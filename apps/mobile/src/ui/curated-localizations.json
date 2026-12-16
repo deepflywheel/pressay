@@ -125,12 +125,6 @@
     "zhHant": "方案",
     "provenance": "curated"
   },
-  "mobile.account.danger_zone": {
-    "zhCN": "危险区域",
-    "en": "Danger zone",
-    "zhHant": "危險區域",
-    "provenance": "curated"
-  },
   "mobile.account.contact": {
     "zhCN": "联系我们",
     "en": "Contact us",
@@ -269,12 +263,6 @@
     "zhHant": "詞典",
     "provenance": "curated"
   },
-  "添加到词典": {
-    "zhCN": "添加到词典",
-    "en": "Add to Dictionary",
-    "zhHant": "加入詞典",
-    "provenance": "curated"
-  },
   "这个词已经在词典里": {
     "zhCN": "这个词已经在词典里",
     "en": "This term is already in your dictionary",
@@ -381,24 +369,6 @@
     "zhCN": "自动为你格式化电子邮件。",
     "en": "auto-formats the email for you.",
     "zhHant": "自動為你格式化電子郵件。",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.intro.pill_stop": {
-    "zhCN": "再点一下 · 停止",
-    "en": "Tap again · stop",
-    "zhHant": "再點一下 · 停止",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.finish.hero_first": {
-    "zhCN": "按下说话，",
-    "en": "Press, say,",
-    "zhHant": "按下說話，",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.finish.hero_second": {
-    "zhCN": "不必打字",
-    "en": "don’t type",
-    "zhHant": "不必打字",
     "provenance": "curated"
   },
   "mobile.onboarding.finish.description": {
@@ -1665,6 +1635,102 @@
     "zhCN": "已用 {used} / {limit} 字",
     "en": "Used {used} / {limit} words",
     "zhHant": "已用 {used} / {limit} 字",
+    "provenance": "curated"
+  },
+  "mobile.keyboard_return.title": {
+    "zhCN": "回到刚才的 App",
+    "en": "Return to the previous app",
+    "zhHant": "回到剛才的 App",
+    "provenance": "curated"
+  },
+  "mobile.keyboard_return.swipe": {
+    "zhCN": "沿屏幕底边向右滑动",
+    "en": "Swipe right along the bottom edge",
+    "zhHant": "沿螢幕底邊向右滑動",
+    "provenance": "curated"
+  },
+  "mobile.keyboard_return.alternate": {
+    "zhCN": "其他返回方式",
+    "en": "Other ways to return",
+    "zhHant": "其他返回方式",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.tap": {
+    "zhCN": "点按语音键",
+    "en": "Tap the voice key",
+    "zhHant": "點按語音鍵",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.dictation": {
+    "zhCN": "口述",
+    "en": "Dictate",
+    "zhHant": "口述",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.swipe": {
+    "zhCN": "按住上滑",
+    "en": "Hold and swipe up",
+    "zhHant": "按住上滑",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.translate": {
+    "zhCN": "翻译",
+    "en": "Translate",
+    "zhHant": "翻譯",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.command_label": {
+    "zhCN": "指令",
+    "en": "Command",
+    "zhHant": "指令",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.write": {
+    "zhCN": "点「帮我写」",
+    "en": "Tap Write for me",
+    "zhHant": "點「幫我寫」",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.finish.ready": {
+    "zhCN": "可以开始说了",
+    "en": "Ready to speak",
+    "zhHant": "可以開始說了",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.voice": {
+    "zhCN": "语音",
+    "en": "Voice",
+    "zhHant": "語音",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.default": {
+    "zhCN": "默认",
+    "en": "Default",
+    "zhHant": "預設",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.typing.optional": {
+    "zhCN": "添加打字键盘（可选）",
+    "en": "Add a typing keyboard (optional)",
+    "zhHant": "新增打字鍵盤（選填）",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.add": {
+    "zhCN": "添加词条",
+    "en": "Add to Dictionary",
+    "zhHant": "加入詞典",
+    "provenance": "curated"
+  },
+  "mobile.settings.input": {
+    "zhCN": "键盘与语言",
+    "en": "Keyboard and languages",
+    "zhHant": "鍵盤與語言",
+    "provenance": "curated"
+  },
+  "mobile.account.delete_warning": {
+    "zhCN": "删除后，账户和本机的历史记录、词典都将无法恢复。",
+    "en": "Your account, local history, and dictionary cannot be recovered after deletion.",
+    "zhHant": "刪除後，帳戶和本機的歷史紀錄、詞典都將無法復原。",
     "provenance": "curated"
   }
 }

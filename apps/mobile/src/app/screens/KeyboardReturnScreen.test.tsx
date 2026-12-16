@@ -9,6 +9,15 @@ vi.mock('react-native', async () => {
       ReactModule.createElement(name, { ...props, ref }, props['children'] as React.ReactNode),
     );
   return {
+    AccessibilityInfo: { isReduceMotionEnabled: async () => true },
+    Animated: {
+      View: host('AnimatedView'),
+      Value: class {},
+      loop: () => ({ stop: vi.fn(), start: vi.fn() }),
+      sequence: vi.fn(),
+      timing: vi.fn(),
+      delay: vi.fn(),
+    },
     Image: host('Image'),
     KeyboardAvoidingView: host('KeyboardAvoidingView'),
     Pressable: host('Pressable'),

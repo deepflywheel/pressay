@@ -137,36 +137,27 @@ export function SettingsScreen({
   return (
     <Screen header={<PageHeader onBack={onBack} title="设置" />}>
       {/* Partition and desktop settings have the same name and order: Keyboard → Language (Interface, Common Narratives, Translation Target) → Privacy; Only items that have been applied on mobile devices are displayed. */}
-      <SectionHeader first title="键盘" />
+      <SectionHeader first title="mobile.settings.input" />
       <Card>
         <Row
           description="增删与排序切换条上的键盘"
           onPress={() => setPage('keyboards')}
           title="Pressay 键盘"
         />
-      </Card>
-
-      {/*
-       * According to the official list of HeroUI Native ():
-       * One group name next to the next card, line separator; the current value is written in the description field under the line title (official example: Language / English).
-       * No single card is listed, and there are no instructions for using cards outside the card. Instructions for each item are found in the selection panel that you enter and on the translation language page.
-       */}
-      <SectionHeader title="语言" />
-      <Card>
         <Row
-          description={
+          value={
             explicitLocale
               ? INTERFACE_LANGUAGE_NAMES[explicitLocale]
               : translate(locale, 'mobile.language.follow_system', {
                   language: INTERFACE_LANGUAGE_NAMES[systemLocale],
                 })
           }
-          descriptionIsUserContent
+          valueIsUserContent
           onPress={() => setPicker('interface')}
           title="界面语言"
         />
         <Row
-          description={
+          value={
             preferences.spokenLanguages.length === 0
               ? translate(locale, 'mobile.settings.dictation_languages.default', {
                   languages: formatList(
@@ -179,12 +170,12 @@ export function SettingsScreen({
                   preferences.spokenLanguages.map((code) => localizedLanguageName(locale, code)),
                 )
           }
-          descriptionIsUserContent
+          valueIsUserContent
           onPress={() => setPicker('spoken')}
           title="mobile.settings.dictation_languages"
         />
         <Row
-          description={
+          value={
             preferences.translationLanguages.length === 0
               ? translate(locale, 'mobile.translation.choose')
               : formatList(
@@ -194,7 +185,7 @@ export function SettingsScreen({
                   ),
                 )
           }
-          descriptionIsUserContent
+          valueIsUserContent
           onPress={() => setPage('translation')}
           title="mobile.translation.title"
         />

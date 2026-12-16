@@ -300,7 +300,7 @@ function AppRouter(): React.JSX.Element {
     return (
       <View style={styles.loading}>
         <BrandMark size={82} />
-        <Heading style={styles.blockedTitle} type="h4">
+        <Heading align="center" style={styles.blockedTitle} type="h4">
           mobile.update.required_title
         </Heading>
         <Text style={styles.blockedMessage}>mobile.update.required_body</Text>
@@ -468,7 +468,7 @@ const createStyles = (theme: Theme) =>
       textAlign: 'center',
       color: theme.muted,
     },
-    blockedButton: { marginTop: 24 },
+    blockedButton: { marginTop: 24, alignSelf: 'stretch', marginHorizontal: 24 },
     app: { flex: 1, backgroundColor: theme.background },
     page: { flex: 1 },
     tabs: {

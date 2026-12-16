@@ -188,12 +188,12 @@ it('列表默认只取未处理，加载出骨架与短状态，取回后按列�
   ).toEqual([
     'Submitted',
     'Account email',
+    'Feedback text',
     'Platform & version',
     'Mode',
     'Outcome',
     'Recording',
     'Status',
-    'Feedback text',
     'Actions',
   ]);
   const cells = (row: HTMLElement) =>
@@ -203,21 +203,21 @@ it('列表默认只取未处理，加载出骨架与短状态，取回后按列�
 
   expect(cells(rows()[0]!)).toEqual([
     'user2@example.com',
+    'Feedback message 2',
     'iOS 1.3.1',
     'Command',
     'Failed',
     'Attached',
     'Open',
-    'Feedback message 2',
   ]);
   expect(cells(rows()[1]!)).toEqual([
     'user1@example.com',
+    'Feedback message 1',
     'macOS 1.4.0',
     '—',
     '—',
     'Recording upload not finished',
     'Resolved',
-    'Feedback message 1',
   ]);
   // Feedback text is presented as a single-line summary in the list.
   expect(within(rows()[0]!).getByText('Feedback message 2').className).toContain('truncate');

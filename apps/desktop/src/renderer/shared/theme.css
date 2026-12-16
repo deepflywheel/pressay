@@ -101,16 +101,15 @@
   gap: 0;
 }
 #root nav {
-  width: 194px;
-  margin-right: 0;
+  margin: 8px 0 8px 8px;
 }
 #root nav > div:first-child {
-  padding: 45px 6px 0;
+  padding: 43px 6px 0;
   gap: 8px;
 }
 #root nav > div:nth-child(2) {
-  padding-top: 22px;
-  gap: 5px;
+  padding-top: 16px;
+  gap: 2px;
 }
 #root nav .mt-auto > div {
   gap: 4px;
@@ -125,6 +124,11 @@ nav button.button {
   gap: 10px;
   border-radius: 10px;
   padding-inline: 11px;
+}
+#root nav button.button {
+  height: 36px;
+  padding-inline: 10px;
+  border-radius: 8px;
 }
 nav button[aria-current='page'] {
   background: var(--default);
@@ -144,7 +148,7 @@ nav .chip {
   margin-top: 34px;
 }
 [data-testid='hub-main'] .max-w-5xl {
-  padding: 0 28px 24px;
+  padding: 0 24px 24px;
   gap: 18px;
 }
 [data-testid='hub-main'] h1 {
@@ -193,12 +197,15 @@ nav .chip {
   margin-top: 58px;
 }
 .empty-state p {
+  text-wrap: balance;
   line-height: 1.75;
 }
 [data-testid='settings-dialog'].modal__dialog {
   border-radius: 24px;
-  max-width: 842px;
-  max-height: 590px;
+  width: min(810px, 96vw);
+  max-width: 810px;
+  height: min(560px, 94vh);
+  max-height: 560px;
   background: var(--surface);
 }
 [data-testid='settings-dialog'] nav {
@@ -223,6 +230,7 @@ nav .chip {
   gap: 18px;
 }
 [data-testid='settings-content-scroll'] > div > section {
+  background: var(--background);
   padding: 8px 20px;
   border-radius: 16px;
 }
@@ -267,7 +275,7 @@ nav .chip {
   min-height: 44px;
 }
 [data-testid='hub-main'] [data-dictionary-page] {
-  padding: 0 28px;
+  padding: 0 24px;
   gap: 16px;
 }
 [data-testid='hub-main'] [data-dictionary-page] h1 {
@@ -283,6 +291,7 @@ nav .chip {
   height: 34px;
   padding: 0 16px;
 }
+[data-testid='dictionary-toolbar'] .tabs__list-container,
 [data-testid='dictionary-toolbar'] .tabs__list,
 [data-testid='dictionary-toolbar'] .tabs__indicator,
 [data-testid='dictionary-toolbar'] .tabs__tab {
@@ -309,6 +318,7 @@ nav .chip {
 }
 [data-testid='dictionary-search'] .dictionary-search-group {
   border-radius: 999px;
+  position: relative;
   min-height: 34px;
   height: 34px;
   padding: 0 9px;
@@ -321,10 +331,25 @@ nav .chip {
   color: var(--foreground);
   flex-shrink: 0;
 }
-[data-testid='dictionary-search']:not(:focus-within):not([data-filled='true']) input {
-  padding: 0;
-  width: 0;
+/* Own spacing here so the component's icon margins cannot shift the collapsed lens. */
+[data-testid='dictionary-search'] :is(.search-field__search-icon, .search-field__clear-button) {
+  margin: 0;
+}
+[data-testid='dictionary-search'] input {
   min-width: 0;
+  width: 0;
+  flex: 1;
+  padding: 0;
+  height: 100%;
+}
+[data-testid='dictionary-search'][data-empty] .search-field__clear-button {
+  display: none;
+}
+[data-testid='dictionary-search']:not(:focus-within):not([data-filled='true']) input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
   opacity: 0;
 }
 [data-testid='dictionary-search']:is(:focus-within, [data-filled='true']) {
@@ -437,15 +462,6 @@ nav .chip {
     pointer-events: none;
   }
 }
-[data-testid='dictionary-search'] .dictionary-search-group {
-  position: relative;
-}
-[data-testid='dictionary-search']:not(:focus-within)[data-filled='false'] input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  cursor: pointer;
-}
 .sign-in-card {
   max-width: min(414px, 100%);
   padding: 32px;
@@ -457,11 +473,52 @@ nav .chip {
   min-height: 42px;
   border-radius: 12px;
 }
-@media (max-width: 900px) {
-  #root nav {
-    width: 168px;
-  }
-  [data-testid='hub-main'] .max-w-5xl {
-    padding-inline: 16px;
-  }
+
+[data-testid='settings-content-scroll'] :is(.select__trigger, button.w-full) {
+  background: var(--surface);
+}
+[data-testid='settings-dialog'] nav button[aria-current='page'] {
+  background: var(--default);
+  color: var(--foreground);
+}
+[data-testid='dictionary-grid'] [data-testid='dictionary-cell'][data-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+[data-dictionary-page]:has([data-selecting='true']) [data-drag] button {
+  visibility: hidden;
+}
+[data-testid='history-row'] {
+  padding-block: 15px;
+}
+[data-testid='history-toolbar']
+  :is(
+    .tabs,
+    .tabs__list-container,
+    .tabs__list-container__scroller,
+    .tabs__list,
+    .tabs__indicator,
+    .tabs__tab
+  ) {
+  border-radius: 999px;
+}
+.modal__dialog:not([data-testid='settings-dialog']) .modal__header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.modal__dialog:not([data-testid='settings-dialog']) .modal__header p {
+  flex-basis: 100%;
+}
+.modal__dialog:not([data-testid='settings-dialog']) .modal__body li {
+  background: var(--background);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 6px 0;
+}
+[data-testid='history-feedback-entry'] {
+  background: var(--background);
+  box-shadow: none;
 }

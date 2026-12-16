@@ -144,7 +144,7 @@ function App(): ReactNode {
         The sidebar and main area are laid out on the background together, following the HeroUI Pro application template.
         Separated by a single thin separator line: Pro uses 8% black inner shadow; no text color values are specified here.
       */}
-      <nav className="relative flex w-60 shrink-0 flex-col border-r border-separator px-3 pb-4">
+      <nav className="relative flex w-[202px] shrink-0 flex-col px-3 pb-4">
         {/* The text markers on both platforms are at the same horizontal level as the main window header: on macOS, the header starts 52px below the title bar, while on Windows, it starts above the window. */}
         <div
           className={`flex items-center gap-2 px-2 ${ownsTitleBar ? 'pt-[72px]' : 'pt-5'} text-foreground [&>[data-plan]]:ml-0!`}

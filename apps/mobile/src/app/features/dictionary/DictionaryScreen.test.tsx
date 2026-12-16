@@ -169,14 +169,14 @@ describe('词典页悬浮添加按钮', () => {
     }
   });
 
-  it('空态的「添加到词典」与悬浮按钮同一个动作，空态那颗不单独取 secondary', async () => {
+  it('空态仅在说明下方显示一个添加入口', async () => {
     const root = render([]).root;
     const entries = root.findAll(
       (node) =>
         String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'Add to Dictionary',
     );
 
-    expect(entries).toHaveLength(2);
+    expect(entries).toHaveLength(1);
 
     await press(entries[0]!);
 
