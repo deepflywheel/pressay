@@ -44,7 +44,15 @@ function inputs(command) {
   const environment = Object.entries(process.env)
     .filter(
       ([key]) =>
-        !['DF_PR_HEAD', 'DF_PR_BASE', 'OLDPWD', '_', 'SHLVL', 'npm_config_argv'].includes(key),
+        ![
+          'DF_PR_HEAD',
+          'DF_PR_BASE',
+          'CODEX_TOOL_CALL_ID',
+          'OLDPWD',
+          '_',
+          'SHLVL',
+          'npm_config_argv',
+        ].includes(key),
     )
     .sort(([a], [b]) => a.localeCompare(b));
   const files = ['.env.local', 'node_modules/.modules.yaml', 'apps/mobile/.env.local']

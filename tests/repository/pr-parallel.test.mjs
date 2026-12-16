@@ -134,3 +134,51 @@ test('客机探针仅重试明确的通信错误，重复失败三次或校验�
   );
   assert.equal(calls, 1);
 });
+
+test('跨进程重复检查命中成功记录，改变环境或强制刷新时实际重跑', async () => {
+  const { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const cwd = mkdtempSync(join(tmpdir(), 'pressay-reuse-'));
+  try {
+    const file = 'scripts/verification/pr/reuse.mjs';
+    mkdirSync(join(cwd, 'scripts/verification/pr'), { recursive: true });
+    copyFileSync(new URL('../../' + file, import.meta.url), join(cwd, file));
+    writeFileSync(join(cwd, '.gitignore'), 'artifacts/\n');
+    const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+    git('init', '-q');
+    git('add', '.');
+    git('-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', 'commit', '-qm', 'fixture');
+    const head = git('rev-parse', 'HEAD');
+    const check = (id, env = {}) =>
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+ import {withReceipt} from './scripts/verification/pr/reuse.mjs';
+ const result=withReceipt({gateId:'mobile:lint'},()=>({status:'passed',exitCode:0}));
+ console.log(result.reused?'hit':'miss');
+ `,
+        ],
+        {
+          cwd,
+          encoding: 'utf8',
+          env: { PATH: process.env.PATH, DF_PR_HEAD: head, CODEX_TOOL_CALL_ID: id, ...env },
+        },
+      )
+        .trim()
+        .split('\n')
+        .at(-1);
+    assert.equal(check('one'), 'miss');
+    assert.equal(check('two'), 'hit');
+    assert.equal(check('three', { NODE_ENV: 'production' }), 'miss');
+    assert.equal(check('four', { NODE_ENV: 'production', DF_PRESSAY_PR_FRESH: '1' }), 'miss');
+    writeFileSync(join(cwd, 'dirty'), 'changed');
+    assert.equal(check('five', { NODE_ENV: 'production' }), 'miss');
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
