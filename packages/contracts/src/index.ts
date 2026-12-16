@@ -292,6 +292,12 @@ export type {
 
 export {
   secondsSavedForWords,
+  AVATAR_BYTES_SCHEMA,
+  avatarDataUri,
+  GET_AVATAR_ENDPOINT,
+  GET_WEBSITE_AVATAR_ENDPOINT,
+  getAvatarContract,
+  getWebsiteAvatarContract,
   GET_ME_ENDPOINT,
   GET_ME_RESPONSE_SCHEMA,
   getMeContract,

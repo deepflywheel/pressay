@@ -31,6 +31,8 @@ import {
   deleteAuthSessionContract,
   deleteMeContract,
   externalApiPath,
+  getAvatarContract,
+  avatarDataUri,
   getMeContract,
   listDictionaryEntriesContract,
   mergeDictionaryEntriesContract,
@@ -332,7 +334,7 @@ async function request<C extends AnyEndpointContract>(
     ...(options.query === undefined ? {} : { query: options.query }),
     ...(options.params === undefined ? {} : { params: options.params }),
     headers: {
-      accept: 'application/json',
+      accept: endpoint.key === getAvatarContract.meta.key ? 'image/*' : 'application/json',
       [DF_CLIENT_HEADER]: CLIENT_HEADER_VALUE,
       [DF_CLIENT_CAPABILITIES_HEADER]: QUOTA_BACKUP_CAPABILITY,
       ...(options.segmentedSpeech ? { [SPEECH_RUN_FLOW_HEADER]: 'segmented' } : {}),
@@ -350,7 +352,12 @@ async function request<C extends AnyEndpointContract>(
   );
   if (!response.ok)
     throw await apiErrorFrom(response, endpoint.key !== GET_CLIENT_POLICY_CONTRACT.meta.key);
-  const body: unknown = response.status === 204 ? null : await response.json();
+  const body: unknown =
+    response.status === 204
+      ? null
+      : endpoint.key === getAvatarContract.meta.key
+        ? new Uint8Array(await response.arrayBuffer())
+        : await response.json();
   const parsed = contract.response.safeParse(body);
   if (!parsed.success) throw new Error('服务返回了无法识别的数据');
   return parsed.data as z.infer<C['response']>;
@@ -432,6 +439,10 @@ export async function mergeDictionaryEntries(
     token: accessToken,
     body: { entries: entries.map(toDictionaryPushEntry) },
   });
+}
+
+export async function getAvatar(token: string) {
+  return avatarDataUri(await request(getAvatarContract, { token }));
 }
 
 export async function getMe(accessToken: string): Promise<GetMeResponse> {

@@ -22,7 +22,7 @@ export type LegalKind = (typeof LEGAL_KINDS)[number];
  * Only save ISO, do not save the version with language information like "August 11, 2026".
  */
 export const LEGAL_UPDATED: Record<LegalKind, string> = {
-  privacy: '2026-12-08',
+  privacy: '2026-12-16',
   terms: '2026-11-05',
   'data-controls': '2026-11-26',
   cookies: '2026-11-26',
@@ -186,13 +186,13 @@ const PRIVACY: LegalPage = {
               kind: 'p',
               body: {
                 'zh-CN': [
-                  'Pressay 支持邮箱验证码登录，官网、桌面端与移动端也支持 Google 与 Apple 登录。选择这些方式时，相应供应商处理托管登录，Pressay 接收已验证邮箱与供应商账户标识，保存账户关联和条款、隐私同意版本，不保存 Google 或 Apple 令牌或密码。临时授权流程最多有效 10 分钟，领取票据与官网唤起票据最多有效 60 秒，到期清理；身份关联和同意记录随账户删除。',
+                  'Pressay 支持邮箱验证码登录，官网、桌面端与移动端也支持 Google 与 Apple 登录。选择这些方式时，相应供应商处理托管登录，Pressay 接收已验证邮箱与供应商账户标识，保存账户关联和条款、隐私同意版本，不保存 Google 或 Apple 令牌或密码。如果 Google 提供头像，Pressay 服务器会保存头像地址并缓存图片，用于在你的设备上显示，销户时一并删除。临时授权流程最多有效 10 分钟，领取票据与官网唤起票据最多有效 60 秒，到期清理；身份关联和同意记录随账户删除。',
                 ],
                 'en-US': [
-                  'Pressay supports one-time email codes, with Google and Apple sign-in also available on the website, desktop, and mobile apps. The selected provider handles its hosted sign-in; Pressay receives your verified email and provider account identifier and stores the account link and accepted terms and privacy versions, never Google or Apple tokens or passwords. Temporary authorization flows expire within 10 minutes; sign-in tickets and website handoff tickets expire within 60 seconds and are cleaned up after expiry. Account links and consent records are deleted with your account.',
+                  'Pressay supports one-time email codes, with Google and Apple sign-in also available on the website, desktop, and mobile apps. The selected provider handles its hosted sign-in; Pressay receives your verified email and provider account identifier and stores the account link and accepted terms and privacy versions, never Google or Apple tokens or passwords. If Google provides a profile picture, Pressay stores its address and caches the image on our servers for display across your devices. We delete both when you delete your account. Temporary authorization flows expire within 10 minutes; sign-in tickets and website handoff tickets expire within 60 seconds and are cleaned up after expiry. Account links and consent records are deleted with your account.',
                 ],
                 'zh-TW': [
-                  'Pressay 支援信箱驗證碼登入，官網、桌面端與行動端也支援 Google 與 Apple 登入。選擇這些方式時，相應供應商處理託管登入，Pressay 接收已驗證信箱與供應商帳戶識別碼，儲存帳戶關聯及條款、隱私同意版本，不儲存 Google 或 Apple 權杖或密碼。臨時授權流程最多有效 10 分鐘，領取票據與官網喚起票據最多有效 60 秒，到期清理；帳戶關聯和同意記錄隨帳戶刪除。',
+                  'Pressay 支援信箱驗證碼登入，官網、桌面端與行動端也支援 Google 與 Apple 登入。選擇這些方式時，相應供應商處理託管登入，Pressay 接收已驗證信箱與供應商帳戶識別碼，儲存帳戶關聯及條款、隱私同意版本，不儲存 Google 或 Apple 權杖或密碼。如果 Google 提供頭像，Pressay 伺服器會儲存頭像網址並快取圖片，供你的裝置顯示，刪除帳戶時一併移除。臨時授權流程最多有效 10 分鐘，領取票據與官網喚起票據最多有效 60 秒，到期清理；帳戶關聯和同意記錄隨帳戶刪除。',
                 ],
               },
             },

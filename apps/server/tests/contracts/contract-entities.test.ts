@@ -44,6 +44,7 @@ const EXCLUDED_TABLES = new Set(['schema_migrations', ...RUNTIME_EXTERNAL_TABLES
 const ENTITY_TYPE_TO_PG: Record<string, string> = {
   uuid: 'uuid',
   text: 'text',
+  bytea: 'bytea',
   int: 'integer',
   bigint: 'bigint',
   boolean: 'boolean',

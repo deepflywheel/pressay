@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@astrojs/react": "5.0.7",
-    "@deepflywheel/oauth": "file:../../packages/oauth/releases/0.1.0/package.tgz",
+    "@deepflywheel/oauth": "file:../../packages/oauth/releases/0.2.0/package.tgz",
     "@heroui/react": "3.2.8",
     "@heroui/styles": "3.2.8",
     "@pressay/contracts": "workspace:*",

@@ -306,6 +306,7 @@ export type AccountStats = UsageStats & { readonly totalDurationMs?: number };
 export type LocalCleanupStatus = 'clear' | 'pending' | 'unavailable';
 
 export interface AuthState {
+  readonly avatarUri?: string;
   readonly user: AuthUser | null;
   readonly preferences: MyPreferences | null;
   readonly signedIn: boolean;

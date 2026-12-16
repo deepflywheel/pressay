@@ -12,6 +12,7 @@ import { getPool, withTransaction } from '../platform/db/database.js';
 import { userRepository, toAuthUser } from './user.repository.js';
 import { sessionRepository } from './session.repository.js';
 
+import { googlePicture, loadAvatar } from './avatar.repository.js';
 export class OAuthProofError extends Error {}
 
 export async function saveLegalAcceptance(
@@ -43,7 +44,7 @@ export const oauthFlowStore: OAuthFlowStore<LegalAcceptance> = {
   },
   async authorize(hash, input) {
     await getPool().query(
-      'UPDATE oauth_flows SET ticket_hash=$2, subject=$3, email=$4, expires_at=$5 WHERE state_hash=$1 AND expires_at > $6',
+      'UPDATE oauth_flows SET ticket_hash=$2, subject=$3, email=$4, expires_at=$5, picture_url=$7 WHERE state_hash=$1 AND expires_at > $6',
       [
         hash,
         input.ticketHash,
@@ -51,6 +52,7 @@ export const oauthFlowStore: OAuthFlowStore<LegalAcceptance> = {
         input.identity.email,
         input.expiresAt,
         new Date(),
+        googlePicture(input.identity.picture),
       ],
     );
   },
@@ -68,13 +70,14 @@ export const oauthRepository = {
     provider: 'google' | 'apple' = 'google',
   ): Promise<CreateAuthSessionResponse> {
     const challenge = await pkceChallenge(verifier);
-    return withTransaction(async (client) => {
+    const response = await withTransaction(async (client) => {
       const result = await client.query<{
         payload: OAuthFlow<LegalAcceptance>;
         subject: string;
+        picture_url: string | null;
         email: string;
       }>(
-        'SELECT payload, subject, email FROM oauth_flows WHERE ticket_hash=$1 AND expires_at > $2 FOR UPDATE',
+        'SELECT payload, subject, email, picture_url FROM oauth_flows WHERE ticket_hash=$1 AND expires_at > $2 FOR UPDATE',
         [secretHash(ticket), new Date()],
       );
       const row = result.rows[0];
@@ -104,6 +107,18 @@ export const oauthRepository = {
           'INSERT INTO auth_identities (provider, subject, user_id, created_at) VALUES ($1,$2,$3,$4)',
           [provider, row.subject, user.id, new Date()],
         );
+      let avatarVersion = user.avatarVersion;
+      if (provider === 'google') {
+        const picture = row.picture_url;
+        const updated = await client.query<{ avatar_version: string | null }>(
+          `UPDATE users SET avatar_url=$2, avatar_checked_at=NULL,
+          avatar_bytes=CASE WHEN avatar_url=$2 THEN avatar_bytes END,
+          avatar_version=CASE WHEN avatar_url=$2 THEN avatar_version ELSE $3 END
+          WHERE id=$1 RETURNING avatar_version`,
+          [user.id, picture, picture ? randomUUID() : null],
+        );
+        avatarVersion = updated.rows[0]!.avatar_version;
+      }
       await saveLegalAcceptance(client, user.id, row.payload.metadata);
       const session = await sessionRepository.create(
         user.id,
@@ -112,9 +127,12 @@ export const oauthRepository = {
       );
       await client.query('DELETE FROM oauth_flows WHERE ticket_hash=$1', [secretHash(ticket)]);
       return {
-        user: toAuthUser(user),
+        user: { ...toAuthUser(user), avatarVersion },
         session: { accessToken: session.token, expiresAt: session.expiresAt },
       };
     });
+    if (provider === 'google' && response.user.avatarVersion)
+      void loadAvatar(response.user.id, response.user.avatarVersion).catch(() => undefined);
+    return response;
   },
 };

@@ -213,8 +213,8 @@ importers:
         specifier: file:../../packages/devlog/releases/0.2.0/package.tgz
         version: file:packages/devlog/releases/0.2.0/package.tgz
       '@deepflywheel/oauth':
-        specifier: file:../../packages/oauth/releases/0.1.0/package.tgz
-        version: file:packages/oauth/releases/0.1.0/package.tgz
+        specifier: file:../../packages/oauth/releases/0.2.0/package.tgz
+        version: file:packages/oauth/releases/0.2.0/package.tgz
       '@deepflywheel/speech':
         specifier: file:../../packages/speech/releases/0.7.0/package.tgz
         version: file:packages/speech/releases/0.7.0/package.tgz
@@ -548,8 +548,8 @@ importers:
         specifier: file:../../packages/mail/releases/0.4.0/package.tgz
         version: file:packages/mail/releases/0.4.0/package.tgz
       '@deepflywheel/oauth':
-        specifier: file:../../packages/oauth/releases/0.1.0/package.tgz
-        version: file:packages/oauth/releases/0.1.0/package.tgz
+        specifier: file:../../packages/oauth/releases/0.2.0/package.tgz
+        version: file:packages/oauth/releases/0.2.0/package.tgz
       '@deepflywheel/speech':
         specifier: file:../../packages/speech/releases/0.7.0/package.tgz
         version: file:packages/speech/releases/0.7.0/package.tgz
@@ -624,8 +624,8 @@ importers:
         specifier: 5.0.7
         version: 5.0.7(@types/node@24.19.4)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(jiti@2.7.0)(lightningcss@1.33.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(supports-color@8.1.1)(terser@5.51.4)(tsx@4.23.15)(yaml@2.8.3)
       '@deepflywheel/oauth':
-        specifier: file:../../packages/oauth/releases/0.1.0/package.tgz
-        version: file:packages/oauth/releases/0.1.0/package.tgz
+        specifier: file:../../packages/oauth/releases/0.2.0/package.tgz
+        version: file:packages/oauth/releases/0.2.0/package.tgz
       '@heroui/react':
         specifier: 3.2.8
         version: 3.2.8(@internationalized/date@3.12.4)(@react-aria/ssr@3.10.1(@types/react@19.2.17)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@react-aria/utils@3.34.1(@types/react@19.2.17)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@react-spectrum/provider@3.11.1(@types/react@19.2.17)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-aria-components@1.23.0(@types/react@19.2.17)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-aria@3.54.0(@types/react@19.2.17)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(tailwindcss@4.2.4)
@@ -2125,10 +2125,10 @@ packages:
     version: 0.4.0
     engines: {node: '>=24.15.0'}
 
-  '@deepflywheel/oauth@file:packages/oauth/releases/0.1.0/package.tgz':
-    resolution: {integrity: sha512-arHcYptut2HXvtrEARKIDe/Gf1luZR4IbqMfvfH9v2B+Mq1FMZHuMGIWsbpURuraXICSeeAgQfK5qa16w7K0bw==, tarball: file:packages/oauth/releases/0.1.0/package.tgz}
-    version: 0.1.0
-    engines: {node: '>=24.15.0'}
+  '@deepflywheel/oauth@file:packages/oauth/releases/0.2.0/package.tgz':
+    resolution: {integrity: sha512-VcVQ2Tj/VkqbW1/J2ovdqgGLy5OFckfnQEo9c61Kmpg14y0If4wbeW4OMv6et+8ExS5dmJDqQoKC2GpS28e4qg==, tarball: file:packages/oauth/releases/0.2.0/package.tgz}
+    version: 0.2.0
+    engines: {node: '>=26.14.0'}
 
   '@deepflywheel/ports@file:packages/ports/releases/0.1.0/package.tgz':
     resolution: {integrity: sha512-zG9AesYfu7SQjiDKCaxv6wy04y0r2WiRF3MiEaR9GKU2q1sL5j1qUyOPn4nphKcX+MZkiHi0s7Wa1vSx+hqNXQ==, tarball: file:packages/ports/releases/0.1.0/package.tgz}
@@ -12546,7 +12546,7 @@ snapshots:
     transitivePeerDependencies:
       - pg-native
 
-  '@deepflywheel/oauth@file:packages/oauth/releases/0.1.0/package.tgz':
+  '@deepflywheel/oauth@file:packages/oauth/releases/0.2.0/package.tgz':
     dependencies:
       jose: 6.2.3
 

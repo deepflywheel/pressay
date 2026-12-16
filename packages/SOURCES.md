@@ -15,7 +15,7 @@ dependencies.
 | `@deepflywheel/diagnostics` | `0.2.0` | `88334c77f3fc2e6682570ff9441f87bef949dd6d` | Included in the devlog tarball  |
 | `@deepflywheel/llm`         | `0.6.0` | `8c60337f793a7bd54c746ba5462ef94ffbfc2d99` | Pinned by the Pressay workspace |
 | `@deepflywheel/mail`        | `0.4.0` | `f3192f04e20b9446972be1e20f40f9259df873b0` | Pinned by the Pressay workspace |
-| `@deepflywheel/oauth`       | `0.1.0` | `bfc870d97ff4222f5489a08e7b59d1b06c776058` | Pinned by the Pressay workspace |
+| `@deepflywheel/oauth`       | `0.2.0` | `23316d46c4d394b6b89a82de73f890c9a2c65a7a` | Pinned by the Pressay workspace |
 | `@deepflywheel/ports`       | `0.1.0` | `bfc870d97ff4222f5489a08e7b59d1b06c776058` | Pinned by the Pressay workspace |
 | `@deepflywheel/speech`      | `0.6.0` | `121e295fa0c5d265429fdb6eabbc1ffe511a0e47` | Previous release archive        |
 | `@deepflywheel/speech`      | `0.7.0` | `6fcfcc1b3006570ba9f52a197765dd9936b462d1` | Pinned by the Pressay workspace |

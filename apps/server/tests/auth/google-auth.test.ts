@@ -1,3 +1,8 @@
+import Fastify from 'fastify';
+import { vi } from 'vitest';
+import { registerMeRoutes } from '../../src/modules/me/route.js';
+import { sessionRepository } from '../../src/data-access/session.repository.js';
+import { downloadAvatar, googlePicture } from '../../src/data-access/avatar.repository.js';
 import { describe, expect, it } from 'vitest';
 import { LEGAL_VERSION } from '@pressay/contracts';
 import { pkceChallenge, randomSecret } from '@deepflywheel/oauth';
@@ -15,11 +20,11 @@ const legalAcceptance = {
   privacyVersion: LEGAL_VERSION,
   locale: 'en-US' as const,
 };
-async function authorize(email = 'alice@example.com', subject = 'google-sub') {
+async function authorize(email = 'alice@example.com', subject = 'google-sub', picture?: string) {
   const google = createGoogleLogin({
     authorizationUrl: (input) =>
       `https://accounts.google.com/o/oauth2/v2/auth?state=${input.state}`,
-    exchange: async () => ({ email, subject }),
+    exchange: async () => ({ email, subject, picture }),
   })!;
   const verifier = randomSecret();
   const result = await google.start({
@@ -90,4 +95,79 @@ describe('Google login transaction', () => {
       oauthRepository.complete(conflict.ticket, conflict.verifier, 'desktop'),
     ).rejects.toThrow();
   });
+});
+
+const picture = 'https://lh3.googleusercontent.com/a/photo';
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWsAAAAASUVORK5CYII=',
+  'base64',
+);
+it('Google 登录后官网和客户端共用缓存，条件请求返回 304，换号后无法读取原图', async () => {
+  const app = Fastify();
+  registerMeRoutes(app);
+  const upstream = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(
+      async () => new Response(png, { headers: { 'content-type': 'image/png' } }),
+    );
+  try {
+    const { ticket, verifier } = await authorize('first@example.com', 'first', picture);
+    const { user, session } = await oauthRepository.complete(ticket, verifier, 'desktop');
+    expect(user.avatarVersion).toBeTruthy();
+    expect(JSON.stringify(user)).not.toContain(picture);
+    const url = '/v1/me/avatar';
+    const website = '/v1/auth/website-sessions/current/avatar';
+    const headers = { authorization: 'Bearer ' + session.accessToken };
+    const cookie = { cookie: 'pressay_session=' + session.accessToken };
+    const result = await app.inject({ url, headers });
+    expect(result.statusCode).toBe(200);
+    expect(result.rawPayload).toEqual(png);
+    expect(result.headers['cache-control']).toContain('private');
+    expect((await app.inject({ url: website, headers: cookie })).rawPayload).toEqual(png);
+    expect(
+      (
+        await app.inject({
+          url,
+          headers: { ...headers, 'if-none-match': String(result.headers.etag) },
+        })
+      ).statusCode,
+    ).toBe(304);
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect((await app.inject({ url: website, headers })).statusCode).toBe(401);
+    expect((await app.inject({ url, headers: cookie })).statusCode).toBe(401);
+    const other = await userRepository.findOrCreateByEmail('other@example.com');
+    const next = await sessionRepository.create(other.id, 3600);
+    expect(
+      (await app.inject({ url, headers: { authorization: 'Bearer ' + next.token } })).statusCode,
+    ).toBe(404);
+    await db.pool.query("UPDATE users SET avatar_checked_at=now()-interval '2 days' WHERE id=$1", [
+      user.id,
+    ]);
+    upstream.mockRejectedValueOnce(new Error('offline'));
+    expect((await app.inject({ url, headers })).rawPayload).toEqual(png);
+    expect(upstream).toHaveBeenCalledTimes(2);
+  } finally {
+    upstream.mockRestore();
+    await app.close();
+  }
+});
+it('拒绝非 Google 来源、伪装的图片和超出缓存上限的响应', async () => {
+  for (const url of [
+    'https://lh3.googleusercontent.com.example.org/a',
+    'http://lh3.googleusercontent.com/a',
+    'https://localhost/a',
+    'invalid',
+  ])
+    expect(googlePicture(url)).toBeNull();
+  const upstream = vi.spyOn(globalThis, 'fetch');
+  try {
+    for (const body of [Buffer.from('not png'), Buffer.alloc(262145)]) {
+      upstream.mockResolvedValueOnce(
+        new Response(body, { headers: { 'content-type': 'image/png' } }),
+      );
+      await expect(downloadAvatar(picture)).rejects.toThrow();
+    }
+  } finally {
+    upstream.mockRestore();
+  }
 });
