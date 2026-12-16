@@ -18,10 +18,12 @@ export async function cacheNativeBuild(kind) {
   const mac = process.platform === 'darwin',
     windows = process.platform === 'win32';
   const detect = () => {
+    const sdkArgs = ['--sdk', process.env.SDKROOT || 'macosx'];
     const toolchain = mac
       ? {
           clang: probe('clang', ['--version']),
-          sdk: probe('xcrun', ['--show-sdk-version']),
+          sdk: probe('xcrun', [...sdkArgs, '--show-sdk-version']),
+          sdkPath: probe('xcrun', [...sdkArgs, '--show-sdk-path']),
           xcode: probe('xcodebuild', ['-version']),
           target: 'arm64,x86_64-macos13.0',
         }
@@ -135,6 +137,7 @@ export async function cacheNativeBuild(kind) {
     ],
     env: {
       ...process.env,
+      ...(mac ? { SDKROOT: toolchain.sdkPath } : {}),
       DF_NATIVE_BUILD_SOURCE: '1',
       ...(process.env.CMAKE_TOOLCHAIN_FILE ? { DF_BUILD_CACHE: 'off' } : {}),
     },
