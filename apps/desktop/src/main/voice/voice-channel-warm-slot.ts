@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import type { CreateSpeechRunResponse, SpeechProvider } from '@pressay/contracts';
+import { ProviderCooldown } from '@pressay/speech-client';
+import {
+  SPEECH_TICKET,
+  type CreateSpeechRunResponse,
+  type SpeechProvider,
+} from '@pressay/contracts';
 import type { DevlogTraceContext } from '@deepflywheel/devlog';
 
 import { apiClient, unauthenticatedFailure } from '../api/api-client.js';
@@ -31,6 +36,21 @@ interface WarmEntry {
  * Receive and prepare the connection after a full shortcut hit; remain ready without turning on the microphone or provider stream.
  */
 class VoiceChannelWarmSlot {
+  private readonly cooldown = new ProviderCooldown<DirectProvider>(
+    SPEECH_TICKET.providerCooldownMs,
+  );
+
+  noteFailure(provider: DirectProvider): void {
+    const snapshot = authStore.snapshot();
+    if ((snapshot.preferences?.speechProvider ?? 'auto') === 'auto')
+      this.cooldown.remember(snapshot.user?.id, provider);
+  }
+
+  coolingProvider(): DirectProvider | undefined {
+    const snapshot = authStore.snapshot();
+    return this.cooldown.current(snapshot.user?.id, snapshot.preferences?.speechProvider);
+  }
+
   private entry: WarmEntry | null = null;
   private inFlight: Promise<TicketResult> | null = null;
   private prepareInFlight: ReturnType<typeof apiClient.prepareVoiceGrant> | null = null;
@@ -103,6 +123,7 @@ class VoiceChannelWarmSlot {
    * Tickets that have been connected cannot be returned (provider credentials may have been used).
    */
   returnUnused(response: CreateSpeechRunResponse | null): void {
+    if (this.prepareOnServer) return;
     if (!this.started || !this.identity || this.runActive) return;
     if (response && !this.entry && !this.inFlight && this.claimEpoch.get(response) === this.epoch) {
       const entry = toWarmEntry(response);
@@ -123,11 +144,13 @@ class VoiceChannelWarmSlot {
   ): Promise<TicketResult> {
     this.runActive = true;
     const now = Date.now();
+    const cooling = avoidProvider ? undefined : this.coolingProvider();
     const ready = this.entry;
     if (
       ready &&
       ready.usableUntil - now >= MIN_REMAINING_AT_CLAIM_MS &&
-      ready.response.providerGrant.provider !== avoidProvider
+      ready.response.providerGrant.provider !== avoidProvider &&
+      ready.response.providerGrant.provider !== cooling
     ) {
       this.entry = null;
       this.clearRefreshTimer();
@@ -147,7 +170,7 @@ class VoiceChannelWarmSlot {
       'voice-warm',
       `miss avoid=${avoidProvider ?? '-'} pending=${String(Boolean(this.inFlight))}`,
     );
-    if (!avoidProvider && this.inFlight) {
+    if (!avoidProvider && !cooling && this.inFlight) {
       // Once a pending request is handed over to run, it is no longer eligible to backfill the warm slot; otherwise, run will
       // When canceling before responding, the same single-use ticket may also become a cache for the next run.
       this.generation += 1;
@@ -156,7 +179,7 @@ class VoiceChannelWarmSlot {
       return this.inFlight;
     }
     onSource?.('online');
-    return this.requestTicket(avoidProvider, traceContext);
+    return this.requestTicket(avoidProvider, traceContext, false, cooling);
   }
 
   private syncIdentity(snapshot: AuthSnapshot): void {
@@ -185,6 +208,10 @@ class VoiceChannelWarmSlot {
       this.refreshTimer
     )
       return;
+    if (this.coolingProvider()) {
+      this.scheduleRetry();
+      return;
+    }
     const generation = this.generation;
     const request = authStore
       .accessToken()
@@ -222,6 +249,10 @@ class VoiceChannelWarmSlot {
 
   private async ensureWarm(force = false): Promise<TicketResult | null> {
     if (!this.started || !this.identity || this.runActive) return null;
+    if (this.coolingProvider()) {
+      this.scheduleRetry();
+      return null;
+    }
     const remaining = this.entry ? this.entry.usableUntil - Date.now() : 0;
     if (!force && this.entry && remaining > REFRESH_BEFORE_EXPIRY_MS) {
       this.scheduleRefresh(this.entry);
@@ -285,12 +316,14 @@ class VoiceChannelWarmSlot {
     avoidProvider?: DirectProvider,
     traceContext?: DevlogTraceContext,
     prewarm = false,
+    cooling?: DirectProvider,
   ): Promise<TicketResult> {
     const token = await authStore.accessToken();
     if (!token) return unauthenticatedFailure('登录已失效，请重新登录');
     // Timeout retries must use the same idempotent key; otherwise, the server will preheat for the same attempt and generate a new provider grant.
     // avoidProvider has changed the candidate set, which is another warm-up. The previous ticket cannot be recalled.
-    const requestId = avoidProvider ? randomUUID() : (this.pendingRequestId ??= randomUUID());
+    const requestId =
+      avoidProvider || cooling ? randomUUID() : (this.pendingRequestId ??= randomUUID());
     const result = await apiClient.createVoiceRun(
       token,
       requestId,
@@ -300,8 +333,9 @@ class VoiceChannelWarmSlot {
       undefined,
       false,
       authStore.snapshot().preferences?.speechProvider ?? 'auto',
+      cooling,
     );
-    if (result.ok && !avoidProvider) this.pendingRequestId = null;
+    if (result.ok && !avoidProvider && !cooling) this.pendingRequestId = null;
     return result;
   }
 
@@ -319,13 +353,15 @@ class VoiceChannelWarmSlot {
     if (!this.started || !this.identity || this.runActive || this.refreshTimer) return;
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null;
-      void this.ensureWarm(true);
+      if (this.prepareOnServer) void this.ensurePrepared();
+      else void this.ensureWarm(true);
     }, RETRY_DELAY_MS);
     this.refreshTimer.unref();
   }
 
   private reset(clearIdentity = true): void {
     this.generation += 1;
+    this.cooldown.clear();
     this.epoch += 1;
     this.entry = null;
     this.inFlight = null;

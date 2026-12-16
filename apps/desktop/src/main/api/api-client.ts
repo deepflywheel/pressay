@@ -543,6 +543,7 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
       continuationTicket?: string,
       segmentedSpeech = false,
       preferredProviderId?: string,
+      coolingProvider?: SpeechProvider,
     ) {
       // One stuck request must not cost the run its realtime path: resend the same body (same requestId, so the
       // server joins or replays the one issuance) when nothing has answered yet, and take the first answer.
@@ -556,7 +557,11 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
               ...(warmHolder ? { warmHolder } : {}),
               ...(continuationTicket ? { continuationTicket } : {}),
               ...(preferredProviderId ? { preferredProviderId } : {}),
-              ...(avoidProviderId ? { fallbackFromProviderId: avoidProviderId } : {}),
+              ...(avoidProviderId
+                ? { fallbackFromProviderId: avoidProviderId }
+                : coolingProvider
+                  ? { avoidProviderId: coolingProvider }
+                  : {}),
               // Declared fully supported vendors (including handshake authentication); only server-side candidates can be narrowed down.
               supportedProviderIds: SPEECH_PROVIDER_SCHEMA.options,
             },

@@ -33,6 +33,8 @@ import hilog from '@ohos.hilog';
 import type { rcp } from '@kit.RemoteCommunicationKit';
 import {
   AsrDiagnostics,
+  ProviderCooldown,
+  StreamProgress,
   durationCueAt,
   fileRecoveryAllowed,
   grantFailureResult,
@@ -84,6 +86,7 @@ export const API_BASE_URL =
     .appInfo?.debug === true
     ? 'http://127.0.0.1:10040'
     : 'https://api.pressay.ai';
+const providerCooldown = new ProviderCooldown();
 const SAMPLE_RATE = 16_000;
 /** 200ms silence boundary before the first frame (same value as Android BOUNDARY_SILENCE_BYTES). */
 const BOUNDARY_SILENCE_BYTES = (SAMPLE_RATE * 2) / 5;
@@ -252,6 +255,7 @@ export class ImeVoiceSession {
   private everActive = false;
   /** PCM bytes (leading boundary included) the current provider stream accepted. */
   private streamSubmittedBytes = 0;
+  private progress = new StreamProgress();
   /** The ready provider stream dropped and a replacement is on its way. */
   private streamLost = false;
   /** A dropped stream took audio it may never have finalized: with file recovery allowed, the stop goes to the file. */
@@ -521,7 +525,12 @@ export class ImeVoiceSession {
     // second credential.
     this.ticketRequestId = util.generateRandomUUID(false);
     this.diagnostics.reportRealtime('grant');
-    const outcome = await this.requestTicket(auth.accessToken);
+    const outcome = await this.requestTicket(
+      auth.accessToken,
+      this.ticketRequestId,
+      undefined,
+      providerCooldown.current(auth.ownerId, this.preferredProviderId),
+    );
     // Ended, or the file path already won while the ticket was outstanding (recorded as a grant timeout).
     if (this.terminated || this.realtimeDropped) return;
     if (outcome.kind !== 'ok') {
@@ -801,12 +810,17 @@ export class ImeVoiceSession {
     /** A reconnect asks for a new run: a new requestId, or the server would replay the run's first ticket. */
     requestId: string = this.ticketRequestId,
     fallbackFromProviderId?: string,
+    avoidProviderId?: string,
   ): Promise<TicketAttemptResult> {
     const body = JSON.stringify({
       requestId,
       preferredProviderId: this.preferredProviderId,
       supportedProviderIds: SUPPORTED_PROVIDER_IDS,
-      ...(fallbackFromProviderId ? { fallbackFromProviderId } : {}),
+      ...(fallbackFromProviderId
+        ? { fallbackFromProviderId }
+        : avoidProviderId
+          ? { avoidProviderId }
+          : {}),
     });
     const hedge = hedgeTicketRequest<TicketAttemptResult>(
       (_attempt, timeoutMs) => this.sendTicketAttempt(accessToken, body, timeoutMs),
@@ -1056,6 +1070,12 @@ export class ImeVoiceSession {
   private onProviderEvent(event: ProviderDecodeEvent): void {
     if (this.terminated) return;
     switch (event.kind) {
+      case 'audioProgress':
+        this.progress.update(
+          event.processedAudioMs,
+          (this.streamSubmittedBytes * 1000) / (SAMPLE_RATE * 2),
+        );
+        break;
       case 'ready':
         this.onProviderReady();
         break;
@@ -1128,6 +1148,17 @@ export class ImeVoiceSession {
     this.finishRequested = true;
     this.diagnostics.reportRealtime('finish');
     if (!this.drain(true)) return this.fail('发送音频失败，请重试');
+    if (
+      this.canRecoverFile() &&
+      this.progress.behind(
+        this.adapter!.providerId,
+        (this.streamSubmittedBytes * 1000) / (SAMPLE_RATE * 2),
+        (BOUNDARY_SILENCE_BYTES * 1000) / (SAMPLE_RATE * 2),
+      )
+    ) {
+      this.diagnostics.reportRealtime('finish', 'timeout');
+      return this.fail(STREAM_LOST_MESSAGE);
+    }
     const tail = codec.finish(this.encoder!);
     if (tail === null) return this.fail('音频编码失败', 'error', 'audio_encoding_failed');
     if (tail.byteLength > 0) this.providerSocket?.send(tail);
@@ -1181,6 +1212,8 @@ export class ImeVoiceSession {
       this.auth &&
       !this.realtimeDropped
     ) {
+      if (this.preferredProviderId === 'auto')
+        providerCooldown.remember(this.auth.ownerId, this.adapter.providerId);
       this.initialFallbackAttempted = true;
       void this.tryAlternateProvider(this.adapter.providerId, this.auth);
       return;
@@ -1217,6 +1250,8 @@ export class ImeVoiceSession {
   private loseStream(): void {
     if (this.streamLost) return;
     this.streamLost = true;
+    if (this.auth && this.adapter && this.preferredProviderId === 'auto')
+      providerCooldown.remember(this.auth.ownerId, this.adapter.providerId);
     this.knownAudioGap ||= streamLossLeavesGap({
       submittedBytes: this.streamSubmittedBytes,
       leadingBoundaryBytes: BOUNDARY_SILENCE_BYTES,
@@ -1277,6 +1312,7 @@ export class ImeVoiceSession {
     this.providerReady = false;
     this.active = false;
     this.streamSubmittedBytes = 0;
+    this.progress = new StreamProgress();
     socket?.close().catch(() => undefined);
   }
 
@@ -1569,11 +1605,6 @@ export class ImeVoiceSession {
     if (this.fileAttempt !== null && !this.fileMode) {
       if (!this.fileFailureMessage) this.fileFailureMessage = message;
       this.dropRealtime();
-      // The racing file attempt is now the only path: announce the backup like file mode does.
-      if (!this.fallbackAnnounced) {
-        this.fallbackAnnounced = true;
-        this.callbacks.onFallback?.(this.quotaBackup);
-      }
       return;
     }
     // The realtime path broke but the local recording is intact: finish the run from the file instead
@@ -1790,9 +1821,7 @@ export class ImeVoiceSession {
     if (this.terminated || this.fileAttempt !== null) return;
     const attempt: FileAttempt = { cancelled: false, session: null };
     this.fileAttempt = attempt;
-    // Android announces the backup when the file path takes over (`announceSpeechFallback`), once per run; a
-    // race against a still-live realtime path is silent.
-    if (this.fileMode && !this.fallbackAnnounced) {
+    if (!this.fallbackAnnounced) {
       this.fallbackAnnounced = true;
       this.callbacks.onFallback?.(this.quotaBackup);
     }

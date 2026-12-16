@@ -580,13 +580,16 @@ describe('VoiceRun Provider-Direct', () => {
       },
     );
     const snapshots: VoiceRunSnapshot[] = [];
-    const run = makeRun((snapshot) => snapshots.push(snapshot));
+    const run = makeRun((snapshot) => snapshots.push(snapshot), false, undefined, {
+      cooldownOwner: 'owner',
+    });
     await run.start();
     await readySocket();
     rejectFirst(new Error('unavailable'));
     await readySocket(1);
 
     expect(snapshots.at(-1)?.serverRunId).toBe('run-2');
+    expect(snapshots.some((snapshot) => snapshot.speechFallback)).toBe(false);
 
     expect(mocks.createVoiceRun).toHaveBeenNthCalledWith(
       2,
@@ -603,6 +606,13 @@ describe('VoiceRun Provider-Direct', () => {
     await run.cancel();
 
     await expect(run.result).rejects.toBeInstanceOf(VoiceRunCancelledError);
+    const next = makeRun(undefined, false, undefined, { cooldownOwner: 'owner' });
+    await next.start();
+    await readySocket(2);
+    expect(mocks.createVoiceRun.mock.calls[2]?.[1]).toBe('soniox');
+    expect(mocks.createVoiceRun.mock.calls[2]?.[5]).toBe(false);
+    await next.cancel();
+    await expect(next.result).rejects.toBeInstanceOf(VoiceRunCancelledError);
   });
 
   it('Pressay 通道 ready 前拒绝会立即失败，不误切 ASR 供应商', async () => {

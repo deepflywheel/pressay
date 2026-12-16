@@ -365,6 +365,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // After the host app updates the list, it must pass through here before returning to the host; no separate notification direction for App→Keyboard is required.
     roster.reload(fullAccess: hasFullAccess, systemLocale: Self.systemLocale)
     restorePendingRequestIfNeeded()
+    if activeRequestId == nil, hasFullAccess, !secureInput, ownerId() != nil {
+      CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("ai.pressay.keyboard.prepare" as CFString), nil, nil, true)
+    }
     if activeRequestId == nil {
       voiceLockActive = false
       transitionVoicePanel(to: .idle)
@@ -2995,7 +2998,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     let replace = { [weak self] in
       guard let self else { return }
-      for _ in 0..<material.count { self.textDocumentProxy.deleteBackward() }
+      for _ in 0 ..< material.count { self.textDocumentProxy.deleteBackward() }
       self.textDocumentProxy.insertText(text)
       // The command's write is the latest voice write: undo puts the range's material back.
       self.dictationUndo.recorded(text, removed: material)

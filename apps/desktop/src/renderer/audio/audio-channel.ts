@@ -202,17 +202,6 @@ export class AudioChannel {
 
   private readonly recording: RunRecording;
   private knownAudioGap = false;
-  private fallbackSelected = false;
-  private fallbackReported = false;
-
-  /** Confirm eligibility only before proceeding; alternative paths for the same task are only prompted once. */
-  private noteFallback(): void {
-    this.fallbackSelected = true;
-    if (!this.recording.confirmed || this.fallbackReported || this.closed) return;
-    this.fallbackReported = true;
-    this.reportDiagnostic({ event: 'speech_fallback_started' });
-  }
-
   private fileOnly = false;
   private fileAttempted = false;
   private filePending = false;
@@ -348,13 +337,7 @@ export class AudioChannel {
   }
 
   confirmRecording(): void {
-    if (
-      this.closed ||
-      !this.recording.confirm(() => {
-        if (this.fallbackSelected) this.noteFallback();
-      })
-    )
-      return;
+    if (this.closed || !this.recording.confirm()) return;
     if (this.stopRequested && this.capture.sealed) void this.recording.seal(true);
   }
 
@@ -365,7 +348,6 @@ export class AudioChannel {
   private useFileOnly(): void {
     if (this.closed || this.asrWinner) return;
     this.reportRealtimeAsr(this.realtimeAsrStep, 'superseded');
-    this.noteFallback();
     this.clearFallbackTimer();
     this.clearRealtimeDeadline();
     this.knownAudioGap = true;
@@ -411,7 +393,6 @@ export class AudioChannel {
     )
       return;
     this.fileAttempted = true;
-    this.noteFallback();
     this.reportDiagnostic({ event: 'file_asr_started' });
     this.filePending = true;
     this.clearFallbackTimer();
@@ -574,7 +555,6 @@ export class AudioChannel {
         this.clearConnectTimer();
         if (this.closed || this.fileOnly || this.asrWinner) return;
         if (alternate && alternate.speechProvider !== ticket.speechProvider) {
-          this.noteFallback();
           this.ticket = alternate;
           await this.connect(alternate);
           return;

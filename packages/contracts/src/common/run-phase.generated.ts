@@ -50,6 +50,8 @@ export const SPEECH_FALLBACK = {
 export const SPEECH_TICKET = {
   "connectTimeoutMs": 10000,
   "sonioxPrimaryConnectTimeoutMs": 2000,
+  "providerCooldownMs": 60000,
+  "accountWarmMs": 15000,
   "timeoutMs": 10000,
   "hedgeDelayMs": 2500,
   "maxAttempts": 3

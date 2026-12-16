@@ -4,6 +4,7 @@
  * `noticeLevel` decides, never a local ratio. A notice shows when the level went up during this run
  * (none -> low -> exhausted) and the main app has not already acknowledged that level for this period.
  */
+import { SUPPORTED_PROVIDER_IDS } from './ProviderAdapters';
 import http from '@ohos.net.http';
 import { API_BASE_URL } from './ImeVoiceSession';
 
@@ -24,6 +25,34 @@ export interface QuotaNotice {
 
 function rank(level: string): number {
   return level === 'low' ? 1 : level === 'exhausted' ? 2 : 0;
+}
+
+/** Best effort only. The server still checks quota and routing at the actual press. */
+export async function prepareGrant(
+  accessToken: string,
+  clientHeader: string,
+  preference: string,
+): Promise<void> {
+  const client = http.createHttp();
+  try {
+    await client.request(`${API_BASE_URL}/api/v1/speech/runs/prepare-grant`, {
+      method: http.RequestMethod.POST,
+      header: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        'X-DF-Client': clientHeader,
+        'X-DF-Client-Capabilities': 'quota-backup',
+      },
+      extraData: JSON.stringify({
+        preferredProviderId: preference,
+        supportedProviderIds: SUPPORTED_PROVIDER_IDS,
+      }),
+      connectTimeout: 3000,
+      readTimeout: 3000,
+    });
+  } finally {
+    client.destroy();
+  }
 }
 
 export function requestQuotaSnapshot(

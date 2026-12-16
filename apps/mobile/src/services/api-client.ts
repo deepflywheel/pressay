@@ -20,6 +20,7 @@ import {
   createEmailOtpChallengeContract,
   createClientEventContract,
   createSpeechRunContract,
+  prepareSpeechGrantContract,
   grantSpeechFileContract,
   completeSpeechFileContract,
   createFeedbackContract,
@@ -504,6 +505,14 @@ export async function deleteAccount(
 
 /** The actual adapter for the mobile App (RN path) is the vendor; it is stated that the candidate on the server side can only be reduced in size. */
 export const MOBILE_SUPPORTED_PROVIDER_IDS = ['soniox', 'bailian'] as const;
+
+export function prepareVoiceGrant(token: string, preferredProviderId: string) {
+  return request(prepareSpeechGrantContract, {
+    token,
+    body: { preferredProviderId, supportedProviderIds: MOBILE_SUPPORTED_PROVIDER_IDS },
+    timeoutMs: 3000,
+  });
+}
 
 /** Idempotent keys with the same preheating; reuse it after timeout and cooling retries, and invalidate it upon success. */
 let pendingVoiceRunRequestId: string | null = null;

@@ -12,6 +12,7 @@ import {
   SPEECH_TICKET as CONTRACT_SPEECH_TICKET,
   speechFallbackDelayMs as contractSpeechFallbackDelayMs,
   speechStopRoute,
+  speechPendingAudioMs,
   speechStreamLossAction,
   speechStreamLossLeavesGap,
 } from '@pressay/contracts';
@@ -20,6 +21,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ASR_FINISH_RESULTS,
   AsrDiagnostics,
+  ProviderCooldown,
+  StreamProgress,
   durationCueAt,
   FILE_ASR_RESULTS,
   fileRecoveryAllowed,
@@ -417,4 +420,32 @@ describe('stream continuity mirrors contracts speech-continuity.ts', () => {
       false,
     );
   });
+});
+
+it('跨轮冷却只作用于同账户自动选路', () => {
+  const hint = new ProviderCooldown();
+  hint.remember('a', 'soniox');
+  expect(hint.current('a', 'auto')).toBe('soniox');
+  expect(hint.current('b', 'auto')).toBeUndefined();
+  expect(hint.current('a', 'soniox')).toBeUndefined();
+});
+
+it('停录积压与共享判据一致，扣除首静音，忽略无效进度和不支持进度的流', () => {
+  for (const processedAudioMs of [0, 100, 200, 300, 1000]) {
+    const progress = new StreamProgress();
+    for (const value of [processedAudioMs, 0, NaN, 9000, -1]) progress.update(value, 6200);
+    for (const submittedSamples of [95999, 96000, 97600, 120000]) {
+      const pending = speechPendingAudioMs({
+        submittedSamples,
+        processedAudioMs,
+        leadingSilenceSamples: 3200,
+        sampleRateHz: 16000,
+      });
+      const submitted = submittedSamples / 16 + 200;
+      expect(progress.behind('soniox', submitted, 200)).toBe(
+        pending >= CONTRACT_SPEECH_FALLBACK.chunkMs * CONTRACT_SPEECH_FALLBACK.maxPendingChunks,
+      );
+      expect(progress.behind('bailian', submitted, 200)).toBe(false);
+    }
+  }
 });

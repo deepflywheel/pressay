@@ -250,6 +250,8 @@ const authStore = {
 };
 const QUOTA_PERIOD_ENDS_AT = '2026-08-24T00:00:00.000Z';
 const voiceChannelWarmSlot = {
+  coolingProvider: vi.fn(),
+  noteFailure: vi.fn(),
   beginFormalRun: vi.fn(),
   claim: vi.fn((avoidProvider?: 'soniox') =>
     apiClient.createVoiceRun('access-token', avoidProvider),

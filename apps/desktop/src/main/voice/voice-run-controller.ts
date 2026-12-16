@@ -250,6 +250,7 @@ class VoiceRunController {
   private quotaContinuationRequest:
     | { readonly from: string; readonly requestId: string }
     | undefined;
+  private activeProvider: SpeechProvider | null = null;
   private quotaAwareRun = false;
   private quotaBeforeRun: UsageQuota | null = null;
   private quotaBackupRun = false;
@@ -728,6 +729,7 @@ class VoiceRunController {
     this.quotaContinuationTicket = undefined;
     this.quotaContinuationRequest = undefined;
     const quotaSnapshot = authStore.snapshot();
+    this.activeProvider = null;
     this.quotaAwareRun = Boolean(quotaSnapshot.quotaBackupEnabled);
     this.quotaBeforeRun = this.quotaAwareRun ? quotaSnapshot.quota : null;
     this.quotaBackupRun = false;
@@ -1273,6 +1275,7 @@ class VoiceRunController {
             this.quotaContinuationTicket,
             this.state.mode !== 'command',
             accountStore.preferences().speechProvider,
+            avoidProvider ? undefined : voiceChannelWarmSlot.coolingProvider(),
           )
         : await voiceChannelWarmSlot.claim(avoidProvider, trace, (source) => {
             ticketSource = source;
@@ -1363,6 +1366,7 @@ class VoiceRunController {
     flow?: 'segmented',
   ): VoiceChannelTicket {
     this.latestServerRunId = serverRunId;
+    this.activeProvider = providerGrant.provider;
     speechStreamHost.stageGrant(runId, providerGrant);
     const config = this.buildRunConfig(flow);
     return {
@@ -1393,7 +1397,8 @@ class VoiceRunController {
   async openChannelForRenderer(avoidProvider?: SpeechProvider): Promise<VoiceChannelTicket | null> {
     const runId = this.state.runId;
     const guard = this.ownerGuard;
-    if (!runId) return null;
+    if (!runId || !guard?.valid()) return null;
+    if (avoidProvider) voiceChannelWarmSlot.noteFailure(avoidProvider);
     const channel = await this.openChannelUrl(avoidProvider, this.continuationRequestId());
     if (!this.isPreparingRun(runId) || !guard?.valid()) return null;
     if (channel.ok && this.quotaAwareRun) this.quotaContinuationTicket = channel.issued.ticket;
@@ -1909,7 +1914,6 @@ class VoiceRunController {
     if (
       [
         'realtime_asr_attempt',
-        'speech_fallback_started',
         'asr_finish_started',
         'asr_finish_attempt',
         'file_asr_started',
@@ -1924,15 +1928,18 @@ class VoiceRunController {
         realtimeAsrResult: diagnostic.result,
         realtimeAsrFailureStep: diagnostic.step,
       });
+      if (
+        parsed.success &&
+        diagnostic.step === 'stream' &&
+        (diagnostic.result === 'error' || diagnostic.result === 'timeout') &&
+        this.activeProvider
+      )
+        voiceChannelWarmSlot.noteFailure(this.activeProvider);
       if (parsed.success)
         this.asrDiagnostics.reportRealtime(
           parsed.data.realtimeAsrFailureStep,
           parsed.data.realtimeAsrResult ?? undefined,
         );
-      return;
-    }
-    if (diagnostic.event === 'speech_fallback_started') {
-      if (this.state.confirmed && !this.quotaBackupRun) desktopNotifications.noteSpeechFallback();
       return;
     }
     if (diagnostic.event === 'asr_finish_started') {
@@ -1944,7 +1951,7 @@ class VoiceRunController {
       return;
     }
     if (diagnostic.event === 'file_asr_started') {
-      this.beginFileAsr();
+      if (this.state.confirmed) this.beginFileAsr();
       return;
     }
     if (diagnostic.event === 'file_asr_prepare_failed') {

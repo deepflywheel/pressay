@@ -128,6 +128,27 @@ describe('Desktop voice channel warm slot', () => {
     });
   });
 
+  it('自动首选失败后下一轮绕过旧票并软避让，冷却期满恢复首选', async () => {
+    const previous = authStore.snapshot();
+    authStore.snapshot.mockReturnValue({
+      ...previous,
+      preferences: { ...previous.preferences, speechProvider: 'auto' },
+    });
+    try {
+      apiClient.createVoiceRun.mockResolvedValue({ ok: true, data: ticket('cached') });
+      voiceChannelWarmSlot.start();
+      await flush();
+      voiceChannelWarmSlot.noteFailure('soniox');
+      await voiceChannelWarmSlot.claim();
+      expect(apiClient.createVoiceRun.mock.calls.at(-1)?.[2]).toBeUndefined();
+      expect(apiClient.createVoiceRun.mock.calls.at(-1)?.[8]).toBe('soniox');
+      vi.advanceTimersByTime(60_000);
+      expect(voiceChannelWarmSlot.coolingProvider()).toBeUndefined();
+    } finally {
+      authStore.snapshot.mockReturnValue(previous);
+    }
+  });
+
   it('首帧前避让当前供应商时不误用 warm ticket', async () => {
     apiClient.createVoiceRun
       .mockResolvedValueOnce({ ok: true, data: ticket('warm-1') })
@@ -151,6 +172,7 @@ describe('Desktop voice channel warm slot', () => {
       undefined,
       false,
       'soniox',
+      undefined,
     );
   });
 

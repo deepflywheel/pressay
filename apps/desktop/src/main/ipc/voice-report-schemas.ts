@@ -75,7 +75,6 @@ export const VOICE_RUNTIME_DIAGNOSTIC_SCHEMA = z.discriminatedUnion('event', [
     step: REALTIME_ASR_FAILURE_STEP_SCHEMA.nullish(),
     result: REALTIME_ASR_RESULT_SCHEMA.optional(),
   }),
-  z.object({ event: z.literal('speech_fallback_started') }),
   z.object({ event: z.literal('asr_finish_started') }),
   z.object({
     event: z.literal('asr_finish_attempt'),

@@ -196,6 +196,20 @@ final class PressayMobileRuntime: RCTEventEmitter {
       { _, observer, _, _, _ in
         guard let observer else { return }
         let runtime = Unmanaged<PressayMobileRuntime>.fromOpaque(observer).takeUnretainedValue()
+        DispatchQueue.main.async {
+          if runtime.hasListeners, UIApplication.shared.isProtectedDataAvailable {
+            runtime.sendEvent(withName: "PressayKeyboardPrepare", body: nil)
+          }
+        }
+      },
+      "ai.pressay.keyboard.prepare" as CFString, nil, .deliverImmediately
+    )
+    CFNotificationCenterAddObserver(
+      center,
+      Unmanaged.passUnretained(self).toOpaque(),
+      { _, observer, _, _, _ in
+        guard let observer else { return }
+        let runtime = Unmanaged<PressayMobileRuntime>.fromOpaque(observer).takeUnretainedValue()
         DispatchQueue.main.async { runtime.emitPendingKeyboardRequest() }
       },
       "ai.pressay.keyboard.voice" as CFString,
@@ -302,7 +316,7 @@ final class PressayMobileRuntime: RCTEventEmitter {
   @objc override static func requiresMainQueueSetup() -> Bool { true }
 
   override func supportedEvents() -> [String]! {
-    ["PressayKeyboardVersionRejected", "PressayAudioChunk", "PressayVoiceTicketsInvalidated", "PressayAudioCaptureTerminal", "PressayKeyboardVoiceRequest", "PressayKeyboardQuotaNoticeAck", "PressayKeyboardHandoff", "PressayKeyboardHistoryChanged"]
+    ["PressayKeyboardPrepare", "PressayKeyboardVersionRejected", "PressayAudioChunk", "PressayVoiceTicketsInvalidated", "PressayAudioCaptureTerminal", "PressayKeyboardVoiceRequest", "PressayKeyboardQuotaNoticeAck", "PressayKeyboardHandoff", "PressayKeyboardHistoryChanged"]
   }
 
   @objc private func protectedDataWillBecomeUnavailable() {
