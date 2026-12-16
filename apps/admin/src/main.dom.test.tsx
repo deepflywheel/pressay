@@ -1195,8 +1195,8 @@ it('窄屏导航按钮以 HeroUI Drawer 自左滑出同一份侧栏，点选导�
     'Users',
     'Speech providers',
     'Version policies',
-    'Feedback',
     'Operation history',
+    'Feedback',
     'Enterprise inquiries',
   ]);
   const logout = within(drawer).getByRole('button', { name: 'Sign out' });
@@ -2036,8 +2036,8 @@ it('侧栏「反馈」在审计之前并显示未处理条数；进入反馈页�
     'Users',
     'Speech providers',
     'Version policies',
-    'Feedback, 3 open',
     'Operation history',
+    'Feedback, 3 open',
     'Enterprise inquiries',
   ]);
   // Full-page loading is for counting and listing purposes only, without filtering. (The full-page loading will be rerun after account language input, in sync with the reading of other panels.)
