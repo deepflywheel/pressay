@@ -13,22 +13,29 @@ describe('产品更新', () => {
       expect(html, `${prefix} 缺 1.6 当前版本`).toContain('v1.6<');
       expect(html, `${prefix} 缺下载入口`).toContain(`href="/${prefix}/download/"`);
       const main = new JSDOM(html).window.document.querySelector('main')!;
-      expect(main.querySelector('.page-hero')).toBeNull();
-      expect(main.querySelector('.scene-backdrop')).toBeNull();
-      expect(main.querySelector('h1')?.classList.contains('sr-only')).toBe(true);
-      // 2026-11-23: All summaries have been removed. The card now only contains a title and three changes; no other text layers are present.
-      expect(main.querySelector('article p'), `${prefix} 更新卡不设摘要`).toBeNull();
-      expect(main.querySelector('section article')?.getAttribute('data-release-version')).toBe(
-        '1.6',
+      expect(main.querySelector('h1')?.textContent?.trim()).toBe(
+        main.ownerDocument.title.split(' — ')[0],
       );
-      const current = html.split('<article')[1]?.split('</article>')[0] ?? '';
-      expect(current).toContain('data-release-version="1.6"');
-      expect(current.match(/<li\b/gu), `${prefix} 1.6 应恰好三条`).toHaveLength(3);
-      expect(
-        current.match(/data-release-check/gu),
-        `${prefix} 每条变化前都是 20px 圆圈勾`,
-      ).toHaveLength(3);
-      expect(current, `${prefix} 条目符号不用文字勾`).not.toContain('✓');
+      expect(main.querySelector('.scene-backdrop')).toBeNull();
+      expect(main.querySelector('h1')?.classList.contains('sr-only')).toBe(false);
+      const articles = [...main.querySelectorAll('section ol > li > article')];
+      expect(articles).toHaveLength(16);
+      expect(main.querySelectorAll('.card')).toHaveLength(1);
+      expect(articles[0]?.querySelector('.card time')?.getAttribute('datetime')).toBe('2026-12-11');
+      expect(articles[0]?.getAttribute('data-release-version')).toBe('1.6');
+      expect(main.querySelectorAll('article a')).toHaveLength(1);
+      expect(articles[0]?.querySelector('a')?.getAttribute('href')).toBe(
+        '/' + prefix + '/download/',
+      );
+      expect(main.querySelector('article p, [data-release-check]')).toBeNull();
+      const dates = articles.map((article) => {
+        const date = article.querySelector('time')!.dateTime;
+        expect(article.closest('section')?.querySelector('h2')?.textContent).toBe(date.slice(0, 4));
+        expect(article.querySelectorAll('ul > li')).toHaveLength(3);
+        expect(article.querySelector('h3')?.id).toBe(article.getAttribute('aria-labelledby'));
+        return date;
+      });
+      expect(dates).toEqual([...dates].sort().reverse());
       // Version number is a line of meta-information, the title no longer repeats the brand name as "Pressay 1.5".
       const headings = [...main.querySelectorAll('article h2, article h3')].map(
         (node) => node.textContent?.trim() ?? '',

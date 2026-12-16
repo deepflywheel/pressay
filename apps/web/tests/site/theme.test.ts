@@ -218,13 +218,14 @@ describe('官网 HeroUI Discord 主题', () => {
     );
   });
 
-  it('全站页面与语言网关随系统深浅切换，浏览器主题色取各自主题的 HeroUI background', () => {
+  it('Browser chrome matches the site canvas across system themes', () => {
     for (const source of [
       read('src/layouts/base.astro'),
+      read('src/pages/get.astro'),
       read('src/components/locale-gateway.astro'),
     ]) {
       expect(source).toMatch(
-        /media="\(prefers-color-scheme: light\)"\s+content=\{lightColors\.background\}/u,
+        /media="\(prefers-color-scheme: light\)"\s+content=\{lightColors\.surface\}/u,
       );
       expect(source).toContain('media="(prefers-color-scheme: dark)"');
       expect(source).toContain('darkColors.background');
@@ -245,8 +246,8 @@ describe('官网 HeroUI Discord 主题', () => {
   it('语言网关只消费 HeroUI 主题变量与按钮形制，不保留硬编码色值', () => {
     const gateway = read('src/components/locale-gateway.astro');
 
-    expect(gateway).toContain('background: var(--background)');
-    expect(gateway).toContain('color: var(--foreground)');
+    expect(gateway).toContain("import '../styles/global.css'");
+    expect(gateway).not.toMatch(/body\s*\{[^}]*background/u);
     // The language entry is the tertiary button from the default md file of HeroUI (lg is only used for the homepage Hero).
     expect(gateway).toMatch(/<LinkButton\s+[^>]*variant="tertiary"/u);
     expect(gateway).not.toContain('size="lg"');

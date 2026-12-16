@@ -12,6 +12,9 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         await page.goto(`/${locale}/`);
         await page.evaluate(() => document.fonts.ready);
         // pressay-rf-2026-11-05-create-email: The email address, body text, and signature should be written in three languages with real lines separated.
+        const actions = page.locator('#commands .choices button');
+        await expect(actions).toHaveCount(3);
+        await actions.nth(2).click();
         const email = page.locator('[data-command-page="create"] .scene-result');
         const emailParts = (await email.innerText()).split('\n\n');
 
@@ -26,95 +29,88 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
             .locator(`#${id} .mode-section-heading h2`)
             .evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
           const feature = await page
-            .locator(`#${id} .feature-page h3`)
+            .locator(
+              id === 'translation' ? '#translation .scene-original' : `#${id} .choices button`,
+            )
             .first()
             .evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
           expect(title / feature).toBeGreaterThan(1.45);
         }
 
-        await expect(page.locator('.feature-page')).toHaveCount(8);
-        for (const row of await page.locator('.feature-page, .devices-grid').all()) {
-          const copy = (await row
-            .locator('.cleanup-copy, .command-copy, .devices-copy')
-            .boundingBox())!;
-          const scene = (await row
-            .locator('.cleanup-scene, .command-scene, .devices-scene')
-            .boundingBox())!;
-          const devices = (await row.getAttribute('class'))!.includes('devices-grid');
-          if (devices && width >= 1200) {
-            // web「Homepage」: Desktop single screen with two columns centered vertically.
-            expect(Math.abs(copy.y + copy.height / 2 - scene.y - scene.height / 2)).toBeLessThan(1);
-          } else if (width > (devices ? 1000 : 850)) {
-            expect(Math.abs(copy.y - scene.y)).toBeLessThan(1);
-          } else {
-            expect(Math.abs(scene.y - copy.y - copy.height - (devices ? 44 : 28))).toBeLessThan(1);
+        await expect(page.locator('.feature-page, .cleanup-page')).toHaveCount(8);
+        const devices = page.locator('.devices-grid');
+        const heading = (await devices.locator('h2').boundingBox())!;
+        const sceneBox = (await devices.locator('.devices-scene').boundingBox())!;
+        const copy = (await devices.locator('.devices-copy').boundingBox())!;
+        expect(heading.x).toBeCloseTo(sceneBox.x, 1);
+        expect(heading.y + heading.height).toBeLessThan(sceneBox.y);
+        expect(copy.y).toBeGreaterThan(sceneBox.y + sceneBox.height);
+        expect(copy.width).toBeCloseTo(sceneBox.width, 1);
+        const desktop = (await devices.locator('.device-desktop').boundingBox())!;
+        const phone = (await devices.locator('.device-phone').boundingBox())!;
+        if (width > 740) expect(desktop.x + desktop.width).toBeLessThan(phone.x);
+        else expect(desktop.y + desktop.height).toBeLessThan(phone.y);
+        for (const box of [desktop, phone]) {
+          expect(box.x).toBeGreaterThan(sceneBox.x);
+          expect(box.x + box.width).toBeLessThan(sceneBox.x + sceneBox.width);
+          expect(box.y).toBeGreaterThan(sceneBox.y);
+          expect(box.y + box.height).toBeLessThanOrEqual(sceneBox.y + sceneBox.height + 0.1);
+        }
+        const stage = page.locator('.cleanup-scene');
+        const bounds = (await stage.boundingBox())!;
+        const buttons = page.locator('#dictation .choices button');
+        await expect(buttons).toHaveCount(4);
+        for (const [index, button] of (await buttons.all()).entries()) {
+          await button.click();
+          await expect(button).toHaveAttribute('aria-pressed', 'true');
+          const panel = stage.locator('.cleanup-page').nth(index);
+          await expect(panel).toBeVisible();
+          await expect(stage.locator('.cleanup-page:visible')).toHaveCount(1);
+          const source = (await panel.locator('.cleanup-text').boundingBox())!;
+          const draft = (await panel.locator('.compose').boundingBox())!;
+          const current = (await stage.boundingBox())!;
+          expect(current.height).toBeCloseTo(bounds.height, 1);
+          if (width > 850) expect(source.x + source.width).toBeLessThan(draft.x);
+          else expect(source.y + source.height).toBeLessThan(draft.y);
+          for (const box of [source, draft]) {
+            expect(box.x).toBeGreaterThanOrEqual(current.x);
+            expect(box.x + box.width).toBeLessThanOrEqual(current.x + current.width);
+            expect(box.y).toBeGreaterThan(current.y);
+            expect(box.y + box.height).toBeLessThan(current.y + current.height);
           }
         }
-        for (const row of await page.locator('.cleanup-page').all()) {
-          const scene = (await row.locator('.cleanup-scene').boundingBox())!;
-          const stack = (await row.locator('.feature-stack').boundingBox())!;
-          const source = (await row.locator('.feature-source').boundingBox())!;
-          const result = (await row.locator('.feature-result').boundingBox())!;
-          const rawText = (await row.locator('.cleanup-text').boundingBox())!;
-          const resultText = (await row.locator('.scene-result').boundingBox())!;
-          expect(stack.height / scene.height).toBeGreaterThan(0.4);
-          expect(source.x).toBeGreaterThan(result.x);
-          expect(result.y).toBeLessThan(source.y + source.height);
-          expect(resultText.y).toBeGreaterThanOrEqual(rawText.y + rawText.height);
-          expect(stack.y).toBeGreaterThan(scene.y);
-          expect(stack.y + stack.height).toBeLessThan(scene.y + scene.height);
-          if (width >= 1600) {
-            const line = await row
-              .locator('.cleanup-text')
-              .evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
-            expect(rawText.height).toBeGreaterThan(((line * scene.width) / 800) * 1.9);
+        const commands = page.locator('.command-stage');
+        const height = (await commands.boundingBox())!.height;
+        for (const [index, scene] of (await page.locator('.command-scene').all()).entries()) {
+          if (index > 0) {
+            const action = actions.nth(index - 1);
+            await action.click();
+            await expect(action).toHaveAttribute('aria-pressed', 'true');
+            await expect(commands.locator('.feature-page:visible')).toHaveCount(1);
+            expect((await commands.boundingBox())!.height).toBeCloseTo(height, 1);
           }
-        }
-        for (const scene of await page.locator('.cleanup-scene, .command-scene').all()) {
+          await expect(scene).toBeVisible();
           const bounds = (await scene.boundingBox())!;
           const source = (await scene.locator('.feature-source').boundingBox())!;
-          {
-            if (width >= 1600)
-              expect(Math.abs(bounds.width / bounds.height - 20 / 13)).toBeLessThan(0.001);
-            const stack = (await scene.locator('.feature-stack').boundingBox())!;
-            const top = stack.y - bounds.y;
-            const bottom = bounds.y + bounds.height - stack.y - stack.height;
-            expect(Math.abs(top - bottom)).toBeLessThan(1);
+          const speech = (await scene.locator('.scene-speech').boundingBox())!;
+          const arrow = (await scene.locator('.to').boundingBox())!;
+          const result = (await scene.locator('.feature-result').boundingBox())!;
+          if (index === 1 || index === 2) expect(source.y + source.height).toBeLessThan(speech.y);
+          for (const box of [source, speech, arrow, result]) {
+            expect(box.x).toBeGreaterThanOrEqual(bounds.x);
+            expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width + 0.1);
+            expect(box.y).toBeGreaterThan(bounds.y);
+            expect(box.y + box.height).toBeLessThan(bounds.y + bounds.height);
           }
-          for (const label of await scene
-            .locator(
-              '.feature-result .app-window-header span, .feature-result .x-composer-header span',
-            )
-            .all()) {
-            expect((await label.boundingBox())!.y).toBeGreaterThanOrEqual(source.y + source.height);
-          }
-          for (const surface of await scene.locator('.feature-source, .feature-result').all()) {
-            const inner = (await surface.boundingBox())!;
-            expect(inner.x).toBeGreaterThanOrEqual(bounds.x);
-            expect(inner.x + inner.width).toBeLessThanOrEqual(bounds.x + bounds.width);
-            expect(inner.y).toBeGreaterThanOrEqual(bounds.y);
-            expect(inner.y + inner.height).toBeLessThanOrEqual(bounds.y + bounds.height + 0.1);
+          if (width > 850) {
+            expect(source.x + source.width).toBeLessThan(arrow.x);
+            expect(arrow.x + arrow.width).toBeLessThan(result.x);
+          } else {
+            expect(speech.y + speech.height).toBeLessThan(arrow.y);
+            expect(arrow.y + arrow.height).toBeLessThan(result.y);
           }
         }
         const translation = page.locator('.translate-screen-scene');
-        const speech = (await translation.locator('.feature-stack > .scene-speech').boundingBox())!;
-        const source = (await translation.locator('.feature-source').boundingBox())!;
-        const result = (await translation.locator('.feature-result').boundingBox())!;
-        const selected = (await translation.locator('.scene-original').boundingBox())!;
-        const header = (await translation.locator('.app-window-header span').boundingBox())!;
-        const resultHeader = (await translation.locator('.result-header').boundingBox())!;
-
-        expect(speech.y).toBeLessThan(source.y);
-        expect(source.y).toBeLessThan(speech.y + speech.height);
-        expect(header.y).toBeGreaterThanOrEqual(speech.y + speech.height);
-        expect(result.y).toBeGreaterThanOrEqual(selected.y + selected.height);
-        expect(result.y).toBeLessThan(source.y + source.height);
-        expect(result.x).toBeLessThan(source.x);
-        expect(source.x + source.width).toBeLessThan(speech.x + speech.width);
-        expect(
-          (resultHeader.y - result.y) / (result.width / (width >= 1600 ? 728 : result.width)),
-        ).toBeLessThan(32);
-
         await expectReadableSceneText(page);
 
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -136,6 +132,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           });
         }
         if (locale === 'zh-hans' && [1728, 390].includes(width)) {
+          await actions.nth(1).click();
           await translation.scrollIntoViewIfNeeded();
           const appIcon = translation.locator('img[src="/app-icons/chrome.webp"]');
           await expect(appIcon).toHaveCount(1);
@@ -172,7 +169,7 @@ test('pressay-rf-2026-11-05-mobile-scene-reading：连续调整窗口保持可�
   let original: number[] | undefined;
   for (const width of [1728, 1280, 1024, 851, 850, 768, 640, 390, 320, 1728]) {
     await page.setViewportSize({ width, height: 1000 });
-    const sizes = await page.locator('.cleanup-scene, .command-scene').evaluateAll((elements) =>
+    const sizes = await page.locator('.command-scene').evaluateAll((elements) =>
       elements.map((element) => {
         const canvas = element.getBoundingClientRect();
         const stack = element.querySelector('.feature-stack')!.getBoundingClientRect();
@@ -185,7 +182,7 @@ test('pressay-rf-2026-11-05-mobile-scene-reading：连续调整窗口保持可�
     }
     original ??= sizes.map((size) => size.content);
     for (const [index, size] of sizes.entries()) {
-      expect(Math.abs(size.ratio - 20 / 13)).toBeLessThan(0.001);
+      expect(size.ratio).toBeGreaterThan(1.8);
       expect(Math.abs(size.content - original[index]!)).toBeLessThan(0.03);
     }
   }
@@ -195,7 +192,7 @@ test('pressay-rf-2026-11-05-mobile-scene-reading：连续调整窗口保持可�
 async function expectReadableSceneText(page: Page) {
   const text = await page
     .locator(
-      '.feature-page :is(.scene-original, .scene-instruction, .cleanup-text, .scene-result, .app-window-body p, .translation-result p, .x-composer-body p)',
+      '.cleanup-page :is(.cleanup-text, .draft), .feature-page :is(.scene-original, .scene-instruction, .scene-result, .app-window-body p, .translation-result p, .x-composer-body p)',
     )
     .evaluateAll((nodes) =>
       nodes
@@ -214,7 +211,7 @@ async function expectReadableSceneText(page: Page) {
         })
         .filter((node) => node.width > 0),
     );
-  expect(text).toHaveLength(20);
+  expect(text).toHaveLength(19);
   for (const node of text) {
     expect(node.size, node.text ?? '').toBeGreaterThanOrEqual(15.9);
     expect(node.lineRatio, node.text ?? '').toBeGreaterThanOrEqual(1.69);

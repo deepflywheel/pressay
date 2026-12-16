@@ -6,6 +6,9 @@
   flex: 1;
   background: var(--surface-secondary);
 }
+html:not(.dark) .download-group {
+  background: var(--background);
+}
 .download-group-header {
   display: flex;
   flex-direction: column;
@@ -110,10 +113,6 @@
  * Installation Ready Page - Follow the download page instructions provided by the product.
  * One line of text per item, one heading per step; each step has a serial number, a screenshot, and a centered description; re-download at the end.
  */
-/* The ready page uses the default surface color of HeroUI and spacing to establish a hierarchy, without adding a marketing background over the title. */
-body:has(.install-ready) {
-  background: var(--surface);
-}
 .install-ready {
   width: min(1320px, calc(100% - var(--site-gutter) * 2));
   margin-inline: auto;

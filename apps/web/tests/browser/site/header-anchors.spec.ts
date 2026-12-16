@@ -15,6 +15,15 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
       const bar = page.locator('.site-header-bar');
 
       await expect(header).not.toHaveAttribute('data-scrolled');
+      const github = header.getByRole('link', { name: 'GitHub' });
+      await expect(github).toBeVisible();
+      await expect(github).toHaveAttribute('href', 'https://github.com/deepflywheel/pressay');
+      await expect(github.locator('span')).toBeVisible({ visible: width >= 768 });
+      await expect(header.locator('[data-language-trigger]')).toHaveClass(/button--ghost/);
+      await expect(header.locator('.header-lockup')).toHaveCSS(
+        'height',
+        width === 390 ? '24px' : '33px',
+      );
       const sectionY = await page
         .locator('#everywhere')
         .evaluate((node) => node.getBoundingClientRect().top + scrollY);
@@ -22,9 +31,14 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
 
       await expect(header).toHaveAttribute('data-scrolled');
 
-      await expect.poll(async () => (await bar.boundingBox())!.y).toBe(width === 390 ? 8 : 16);
+      await expect.poll(async () => (await bar.boundingBox())!.y).toBe(width === 390 ? 9 : 16);
 
-      expect((await bar.boundingBox())!.height).toBe(56);
+      await expect(header.locator('.header-lockup')).toHaveCSS(
+        'height',
+        width === 390 ? '22px' : '29px',
+      );
+      expect((await bar.boundingBox())!.width).toBe(width === 390 ? 366 : 704);
+      expect((await bar.boundingBox())!.height).toBe(width === 390 ? 50 : 54);
       expect(
         await page
           .locator('#everywhere')
@@ -46,7 +60,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
       await page.goto(`/${locale}/#everywhere`);
 
       await expect(header).toHaveAttribute('data-scrolled');
-      await expect.poll(async () => (await bar.boundingBox())!.y).toBe(width === 390 ? 8 : 16);
+      await expect.poll(async () => (await bar.boundingBox())!.y).toBe(width === 390 ? 9 : 16);
       const title = (await page.locator('#places-title').boundingBox())!;
       const nav = (await bar.boundingBox())!;
 

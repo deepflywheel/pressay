@@ -14,7 +14,6 @@
 @import '@heroui/styles/components/label.css' layer(components);
 @import '@heroui/styles/components/accordion.css' layer(components);
 @import '@heroui/styles/components/link.css' layer(components);
-@import '@heroui/styles/components/tabs.css' layer(components);
 @import '@heroui/styles/components/button.css' layer(components);
 @import '@heroui/styles/components/dropdown.css' layer(components);
 @import '@heroui/styles/components/list-box-item.css' layer(components);
@@ -41,7 +40,6 @@
 @import '@heroui/styles/components/popover.css' layer(components);
 @import '@heroui/styles/components/select.css' layer(components);
 @import '@heroui/styles/components/typography.css' layer(components);
-@import '@heroui/styles/components/scroll-shadow.css' layer(components);
 @import '@heroui/styles/themes/default' layer(theme);
 @import '@heroui/styles/utilities';
 @import '@heroui/styles/variants';
@@ -96,8 +94,16 @@
    * Use `clip` instead of `hidden` for horizontal overflow: When the dialog box opens, React Aria adds `overflow: hidden` to the HTML.
    * At this point, the hidden part of the body is no longer uploaded to the viewport. The body itself becomes a scrolling container, and the top header will scroll along with the text. The clip does not create a scrolling container.
    */
+  html,
   body {
-    @apply bg-background font-sans text-foreground antialiased;
+    background-color: var(--background);
+  }
+  html:not(.dark):not([data-theme='dark']),
+  html:not(.dark):not([data-theme='dark']) body {
+    background-color: var(--surface);
+  }
+  body {
+    @apply font-sans text-foreground antialiased;
     overflow-x: clip;
   }
 }

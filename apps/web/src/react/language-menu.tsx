@@ -52,11 +52,10 @@ export default function LanguageMenu({
   };
   return (
     <Dropdown>
-      {/* Page header icon button for language switching at the same position as on heroui.com page header: sm tertiary icon button. */}
       <Button
         isIconOnly
         isDisabled={!hydrated}
-        variant="tertiary"
+        variant="ghost"
         size="sm"
         aria-label={label}
         data-language-trigger

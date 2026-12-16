@@ -1693,19 +1693,7 @@ class PressayKeyboardService :
     writeKeyboardFile { it.put("voiceKeyHintSeen", true) }
   }
 
-  /** There are only eight possible values for `return`; it reads from EditorInfo, not the host text. */
-  private fun returnKeyType(): String {
-    val options = currentInputEditorInfo?.imeOptions ?: return "return"
-    if (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) return "return"
-    return when (options and EditorInfo.IME_MASK_ACTION) {
-      EditorInfo.IME_ACTION_GO -> "go"
-      EditorInfo.IME_ACTION_NEXT -> "next"
-      EditorInfo.IME_ACTION_SEARCH -> "search"
-      EditorInfo.IME_ACTION_SEND -> "send"
-      EditorInfo.IME_ACTION_DONE -> "done"
-      else -> "return"
-    }
-  }
+  private fun returnKey() = PressayReturnKey.from(currentInputEditorInfo?.imeOptions)
 
   /**
    * Capsule Presentation (voice keyboard six states): The state machine and text determination remain in the native version. Here, it's just about "what the visuals look like"; where the text is placed is determined by RN based on the state.
@@ -1830,7 +1818,7 @@ class PressayKeyboardService :
       .put("secureInput", secureInput)
       // For Android, use the system switch button; do not include the Earth button on the keyboard.
       .put("needsGlobe", false)
-      .put("returnKey", returnKeyType())
+      .put("returnKey", returnKey().label)
       .put("autoShift", autoShift(layout))
       .put("coach", renderedCoach ?: JSONObject.NULL)
       // The switching of teaching is currently only triggered on iOS; the fields have the same name on both ends, and it is always false on Android.
@@ -1953,11 +1941,7 @@ class PressayKeyboardService :
     }
     if (snapshot != null) observation?.observe(snapshot, SystemClock.uptimeMillis())
     endDictionaryObservation(confirmed = snapshot != null)
-    if (currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_NONE) {
-      sendDefaultEditorAction(true)
-    } else {
-      currentInputConnection?.commitText("\n", 1)
-    }
+    currentInputConnection?.let { returnKey().perform(it) }
   }
 
   /** When there are no typing surfaces in the list, click on "Add Entry": Open the keyboard page of the host app. */

@@ -122,7 +122,7 @@ if (privateRoot)
       }
       for (const doc of registry.docs) {
         expect(existsSync(existingPath(doc.doc)), doc.doc).toBe(true);
-        const ids = parseCases(read(doc.doc), doc.doc).map((c) => c.id);
+        const ids = parseCases(read(doc.doc), doc.doc, doc).map((c) => c.id);
         for (const id of [
           ...doc.smoke,
           ...doc.scopes.keys(),
@@ -298,9 +298,10 @@ if (privateRoot)
         execFileSync('git', ['cat-file', '-e', `${sample.fix}^{commit}`], { cwd: historicalRoot });
         const [docKey, id] = sample.key.split('/');
         const doc = registry.docs.find((d) => d.key === docKey);
-        expect(doc && parseCases(read(doc.doc), doc.doc).some((c) => c.id === id), sample.key).toBe(
-          true,
-        );
+        expect(
+          doc && parseCases(read(doc.doc), doc.doc, doc).some((c) => c.id === id),
+          sample.key,
+        ).toBe(true);
         expect(doc.casePlatforms.get(id) ?? doc.platforms, sample.key).toContain(sample.platform);
         for (const file of sample.files) {
           expect(tracked, file).toContain(file);
@@ -512,6 +513,36 @@ const judge = (f, head, platforms = ['ios']) =>
   judgeManualAttestations({ head, platforms, base: 'main', cwd: f.cwd });
 const status = (judgement, key, platform = 'ios') =>
   judgement.cases.find((c) => c.key === key && c.platform === platform)?.status;
+it('full acceptance rejects results from a previous candidate even for unrelated changes', () => {
+  const full = REGISTRY.replace('- 状态：拦截。', '- 状态：拦截。\n- 执行：全量。');
+  expect(() => parseRegistry(full)).toThrow(/Full acceptance/);
+  const registry = full.replace(/- 单条范围：[\s\S]*?(?=### 移动端通用)/u, '');
+  const f = fixture({ registry });
+  try {
+    const docs = 'a'.repeat(40);
+    const inputs = {
+      ...FILES,
+      [CASES_FILE]: registry,
+      [MIGRATION_FILE]: '{}',
+      [LEDGER_FILE]: appendLedgerRecord(EMPTY_LEDGER, record(f.cut, { docsCommit: docs })),
+    };
+    const snapshot = {
+      commit: docs,
+      relativePath: (file) => file,
+      read: (file) => inputs[file],
+      readAt: (_, file) => inputs[file],
+      changedDependencies: () => [],
+    };
+    const check = (head) =>
+      judgeManualAttestations({ head, platforms: ['ios'], base: 'main', cwd: f.cwd, snapshot });
+    expect(check(f.cut).cases.map((c) => c.status)).toEqual(IOS_CASES.map(() => 'passed'));
+    const next = f.commit('unrelated change', { 'notes.txt': 'change' });
+    expect(check(next).cases.map((c) => c.status)).toEqual(IOS_CASES.map(() => 'pending'));
+  } finally {
+    f.cleanup();
+  }
+});
+
 const allPassedAfter = (files, platforms = ['ios']) => {
   const releaseEvidence = fixture();
   try {
@@ -1545,4 +1576,78 @@ describe('阻断点接线', () => {
 
     expectSourceToContain(testflight, "'check', '--platforms', 'ios', '--report']");
   });
+});
+
+describe('inline acceptance rows', () => {
+  const registration = {
+    inline: true,
+    casePlatforms: new Map([
+      ['A1', ['ios']],
+      ['A2', ['android']],
+      ['A3', ['ios', 'android']],
+    ]),
+  };
+  const text = [
+    '## Sign-in [iOS · Android]',
+    '- [ ] **A1 / A2 Login** → Sign in → Account visible。',
+    '  - Evidence: screen recording',
+    '- [ ] **A3 Logout** → Sign out → Account hidden。',
+  ].join('\n');
+
+  it('binds the same row and notes to both IDs without capturing the next row', () => {
+    const cases = parseCases(text, 'guide', registration);
+    expect(cases.map((item) => item.id)).toEqual(['A1', 'A2', 'A3']);
+    expect(caseSection(text, 'A1')).toBe(caseSection(text, 'A2'));
+    expect(caseSection(text, 'A1')).toContain('screen recording');
+    expect(caseSection(text, 'A1')).not.toContain('Logout');
+    expect(caseSection(text.replace('visible', 'changed'), 'A3')).toBe(caseSection(text, 'A3'));
+    expect(caseSection(text, 'A4')).toBeNull();
+  });
+
+  it('rejects incomplete, ambiguous or duplicated registrations', () => {
+    for (const invalid of [
+      text.replace('A1 / A2', 'A1'),
+      text.replace('A1 / A2', 'A1 / A3'),
+      text.replace('A1 / A2', 'A1 / A2 / A9'),
+      text.replace('A3 Logout', 'A1 / A2 Logout'),
+      text.replace('Android', 'Unknown'),
+      text.replace(' → Account visible。', ''),
+      text.replace(' → Sign in', ' → Extra → Sign in'),
+    ]) {
+      expect(() => parseCases(invalid, 'guide', registration)).toThrow();
+    }
+  });
+});
+
+it('partitions a checklist by ledger key and rejects duplicate or unowned IDs', () => {
+  const registry =
+    REGISTRY.replace('- 状态：拦截。', '- 状态：拦截。\n- 条目：行内。').split('## 文档')[0] +
+    `## 文档
+
+### First
+- 键：\`first\`。
+- 文档：[cases](../acceptance/both.md)。
+- 平台：iOS。
+- 单条平台：
+  - \`A1\`：iOS。
+
+### Second
+- 键：\`second\`。
+- 文档：[cases](../acceptance/both.md)。
+- 平台：iOS。
+- 单条平台：
+  - \`B1\`：iOS。
+`;
+  const rows =
+    '## Section [iOS]\n- [ ] **A1 First** → Start → Ready。\n- [ ] **B1 Second** → Stop → Done。';
+  const { docs } = parseRegistry(registry);
+  expect(docs.map((doc) => parseCases(rows, doc.doc, doc).map((c) => c.id))).toEqual([
+    ['A1'],
+    ['B1'],
+  ]);
+  expect(() => parseRegistry(registry.replace('B1', 'A1'))).toThrow(/duplicate registration/);
+  expect(() => parseCases(rows.replace('B1', 'B2'), docs[0].doc, docs[0])).toThrow(/registration/);
+  expect(() => parseCases(rows.replace('A1 First', 'A1 / B1 First'), docs[0].doc, docs[0])).toThrow(
+    /registration/,
+  );
 });

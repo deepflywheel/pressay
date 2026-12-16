@@ -13,13 +13,13 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         await section.scrollIntoViewIfNeeded();
         const links = section.locator('a');
 
-        await expect(links).toHaveText(
-          ['ChatGPT', 'Claude', 'Perplexity', 'DeepSeek'].map(
-            (name) => `${locale === 'en' ? 'Ask' : locale === 'zh-hant' ? '詢問' : '询问'} ${name}`,
-          ),
-        );
-        await expect(section.locator('.assistant-description, #assistant-hint')).toHaveCount(0);
-        await expect(section.locator('.assistant-wordmark svg')).toBeVisible();
+        const names = ['ChatGPT', 'Claude', 'Perplexity', 'DeepSeek'];
+        await expect(links).toHaveText(names);
+        const prefix = locale === 'en' ? 'Ask' : locale === 'zh-hant' ? '詢問' : '询问';
+        for (const [i, name] of names.entries())
+          await expect(links.nth(i)).toHaveAccessibleName(prefix + ' ' + name);
+        await expect(section.locator('.assistant-copy p')).toBeVisible();
+        await expect(section.locator('.assistant-chat')).toBeVisible();
         for (const link of await links.all()) {
           await expect(link).toHaveAttribute('target', '_blank');
           const url = new URL((await link.getAttribute('href'))!);
@@ -27,24 +27,18 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         }
         const layout = await section.evaluate((node) => {
           const rect = node.getBoundingClientRect();
-          const style = getComputedStyle(node);
+          const copy = node.querySelector('.assistant-copy')!.getBoundingClientRect();
+          const grid = node.querySelector('.assistant-links')!.getBoundingClientRect();
           const buttons = [...node.querySelectorAll('a')].map((a) => a.getBoundingClientRect());
           return {
-            paddingTop: style.paddingTop,
-            brandExposure:
-              node.querySelector('.assistant-wordmark')!.getBoundingClientRect().height /
-              node.querySelector('.assistant-wordmark svg')!.getBoundingClientRect().height,
-            brandTop: node.querySelector('.assistant-wordmark')!.getBoundingClientRect().top,
-            buttonsBottom: Math.max(...buttons.map((a) => a.bottom)),
-            brandColor: getComputedStyle(node.querySelector('.assistant-wordmark')!).color,
-            brandWidth: node.querySelector('.assistant-wordmark')!.getBoundingClientRect().width,
-            contentWidth:
-              node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+            stacked: copy.bottom <= grid.top,
+            sideBySide: copy.right <= grid.left,
+            fits: [...node.querySelectorAll('a')].every((a) => a.scrollWidth <= a.clientWidth),
+            columns: buttons.map((a) => a.left),
             overflow: node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight,
             widths: buttons.map((a) => a.width),
             heights: buttons.map((a) => a.height),
             tops: buttons.map((a) => a.top),
-            stacked: buttons.every((a, i) => !i || a.top >= buttons[i - 1]!.bottom),
             inside: [...node.querySelectorAll('h2, p, a')].every((a) => {
               const r = a.getBoundingClientRect();
               return (
@@ -57,21 +51,15 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           };
         });
 
-        expect(layout.paddingTop).toBe(width <= 640 ? '48px' : '64px');
-        expect(layout.brandExposure).toBeGreaterThanOrEqual(0.65);
-        expect(layout.brandExposure).toBeLessThanOrEqual(0.7);
-        expect(layout.brandTop - layout.buttonsBottom).toBeGreaterThan(16);
-        expect(Math.min(...layout.heights)).toBeGreaterThanOrEqual(width <= 640 ? 52 : 56);
-        expect(layout.brandColor).toBe('oklch(1 0 0)');
-        expect(layout.brandWidth / layout.contentWidth).toBeCloseTo(0.88, 2);
+        expect(width <= 1000 ? layout.stacked : layout.sideBySide).toBe(true);
+        expect(layout.fits).toBe(true);
+        expect(new Set(layout.columns).size).toBe(2);
+        expect(new Set(layout.tops).size).toBe(2);
+        expect(Math.max(...layout.widths) - Math.min(...layout.widths)).toBeLessThan(1);
+        expect(Math.min(...layout.heights)).toBeGreaterThanOrEqual(56);
         expect(new Set(layout.heights).size).toBe(1);
         expect(layout.overflow).toBe(false);
         expect(layout.inside).toBe(true);
-        if (width <= 640) {
-          expect(layout.stacked).toBe(true);
-          expect(new Set(layout.widths).size).toBe(1);
-        } else if (width >= 1024) expect(new Set(layout.tops).size).toBe(1);
-
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );

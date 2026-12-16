@@ -48,11 +48,7 @@ const localizedCaptions = Object.fromEntries(
     <meta name="description" content="Get Pressay on your phone. 在手机上获取 Pressay。" />
     <meta name="robots" content="noindex" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <meta
-      name="theme-color"
-      media="(prefers-color-scheme: light)"
-      content={lightColors.background}
-    />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content={lightColors.surface} />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content={darkColors.background} />
     <!-- Same as the language gateway: Add or remove `dark` classes of HeroUI before the first frame according to the system appearance; keep the default light color in environments without matchMedia. -->
     <script is:inline>
@@ -108,8 +104,6 @@ const localizedCaptions = Object.fromEntries(
         display: grid;
         place-items: center;
         min-height: 100vh;
-        background: var(--background);
-        color: var(--foreground);
       }
       .gateway {
         width: min(320px, calc(100% - 48px));

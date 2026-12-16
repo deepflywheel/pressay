@@ -92,6 +92,7 @@ export const HEADER: {
  * Footer link text: In a single line of the link, "Security and Privacy" are ranked highest (footer.astro).
  */
 export const FOOTER: {
+  trust: Copy;
   privacy: Copy;
   terms: Copy;
   download: Copy;
@@ -101,6 +102,11 @@ export const FOOTER: {
   updates: Copy;
   contact: Copy;
 } = {
+  trust: {
+    'zh-CN': '数据安全',
+    'en-US': 'Data security',
+    'zh-TW': '資料安全',
+  },
   privacy: {
     'zh-CN': '隐私政策',
     'en-US': 'Privacy policy',
