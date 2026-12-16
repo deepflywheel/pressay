@@ -121,6 +121,13 @@ describe('官网唤起票据', () => {
 
     expect(me.statusCode).toBe(200);
     expect(me.json().user.email).toBe(OWNER);
+    const options = await app.inject({
+      method: 'POST',
+      url: '/v1/me/deletion-auth',
+      headers: { authorization: 'Bearer ' + redeemed.json().session.accessToken },
+      payload: { action: 'options' },
+    });
+    expect(options.json().current).toBe('email_otp');
   });
 
   it('[auth.handoff-ticket-single-use] 兑换一次后重放返回 400 invalid_request，不签发第二枚会话', async () => {

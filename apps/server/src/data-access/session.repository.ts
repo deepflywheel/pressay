@@ -28,6 +28,18 @@ interface SessionRow {
 }
 
 export const sessionRepository = {
+  async consumeDeletionProof(client: PoolClient, userId: string, token: string, proof: string) {
+    const consumed = await client.query(
+      `UPDATE sessions SET deletion_hash=NULL, deletion_expires_at=NULL
+ WHERE user_id=$1 AND token_hash=$2 AND deletion_hash=$3
+ AND deletion_expires_at>clock_timestamp() AND expires_at>clock_timestamp()`,
+      [userId, hashToken(token), hashToken(proof)],
+    );
+    return consumed.rowCount === 1
+      ? { ok: true as const }
+      : { ok: false as const, reason: 'expired' as const };
+  },
+
   /** Only for Admin-specific authentication access; shares the transaction with verification code consumption, does not increase existing customer sessions. */
   async createAdmin(
     userId: string,
@@ -46,14 +58,19 @@ export const sessionRepository = {
     return result.rows.length > 0;
   },
   /** When a transaction client is passed in, it is conducted in the same transaction as verification code consumption and file creation. For the issuance path, refer to the auth/service.ts file. */
-  async create(userId: string, ttlSeconds: number, client?: PoolClient): Promise<SessionRecord> {
+  async create(
+    userId: string,
+    ttlSeconds: number,
+    client?: PoolClient,
+    method: string | null = null,
+  ): Promise<SessionRecord> {
     const id = randomUUID();
     const token = randomBytes(32).toString('base64url');
     const result = await (client ?? getPool()).query<SessionRow>(
-      `INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, last_seen_at)
-       VALUES ($1, $2, $3, statement_timestamp() + $4::interval, statement_timestamp(), statement_timestamp())
+      `INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, last_seen_at,auth_method)
+       VALUES ($1, $2, $3, statement_timestamp() + $4::interval, statement_timestamp(), statement_timestamp(),$5)
        RETURNING id, user_id, expires_at`,
-      [id, userId, hashToken(token), `${ttlSeconds} seconds`],
+      [id, userId, hashToken(token), `${ttlSeconds} seconds`, method],
     );
 
     return { id, userId, token, expiresAt: result.rows[0]!.expires_at.toISOString() };

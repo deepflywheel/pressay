@@ -9,6 +9,9 @@ import {
   getBillingOrderContract,
   reconcileBillingOrderContract,
   createBrowserEmailOtpChallengeContract,
+  deletionAuthContract,
+  type DeletionAuthBody,
+  type DeletionAuthResponse,
   deleteMeContract,
   deleteWebsiteSessionContract,
   createBillingPortalSessionContract,
@@ -100,6 +103,8 @@ export const billingApi = {
     billingRequest(reconcileBillingOrderContract, signal, undefined, { orderId }),
   challenge: (email: string, locale: DisplayLocale, signal: AbortSignal) =>
     billingRequest(createBrowserEmailOtpChallengeContract, signal, { email, locale }),
+  deletionAuth: (body: DeletionAuthBody, signal: AbortSignal): Promise<DeletionAuthResponse> =>
+    billingRequest(deletionAuthContract, signal, body),
   deleteAccount: (body: DeleteMeBody, signal: AbortSignal) =>
     billingRequest(deleteMeContract, signal, body),
   signOut: (signal: AbortSignal) => billingRequest(deleteWebsiteSessionContract, signal),

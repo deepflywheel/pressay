@@ -1,3 +1,4 @@
+import type { DeletionAuthResponse } from '@pressay/contracts';
 import type { SpeechErrorCode } from '@deepflywheel/speech/client';
 import type {
   ClientAsrDiagnostics,
@@ -619,6 +620,10 @@ export interface DesktopBridge {
     cancelLogin(): Promise<void>;
     signOut(): Promise<void>;
     /** Send a deletion verification code to the current account email; the challenge token remains in the main process. */
+    deletionAuth(
+      method: 'options' | 'apple' | 'google' | 'email_otp' | 'cancel',
+      code?: string,
+    ): Promise<DeletionAuthResponse | null>;
     requestDeletionCode(): Promise<
       { ok: true; resendAfterSeconds: number } | { ok: false; message: AlertMessage }
     >;

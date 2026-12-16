@@ -29,6 +29,9 @@ import {
   type GrantSpeechFileBody,
   type CompleteSpeechFileBody,
   deleteAuthSessionContract,
+  deletionAuthContract,
+  type DeletionAuthBody,
+  type DeletionAuthResponse,
   deleteMeContract,
   externalApiPath,
   getAvatarContract,
@@ -500,14 +503,17 @@ export async function updatePreferences(
  * 401 is not a confirmation—the account is still valid when the session expires, and local data must be kept recoverable. The error is passed to the caller as it is.
  * When the error code (OTPInvalid) or challenge expiration occurs, the server does not delete any data and simply throws it, requiring the caller to take action according to the contract.
  */
+export function deletionAuth(token: string, body: DeletionAuthBody): Promise<DeletionAuthResponse> {
+  return request(deletionAuthContract, { token, body });
+}
 export async function deleteAccount(
   accessToken: string,
   challengeToken: string,
-  emailOtpCode: string,
+  emailOtpCode?: string,
 ): Promise<void> {
   await request(deleteMeContract, {
     token: accessToken,
-    body: { challengeToken, emailOtpCode },
+    body: emailOtpCode === undefined ? { proof: challengeToken } : { challengeToken, emailOtpCode },
   }).catch((error: unknown) => {
     if (error instanceof ApiError) throw error;
     throw new Error('账户删除失败，请稍后重试');

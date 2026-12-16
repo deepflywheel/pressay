@@ -251,10 +251,32 @@ it.each([
       );
 
     expect(storeLinks()).toHaveLength(0);
+    vi.spyOn(billingApi, 'challenge').mockResolvedValue({
+      challengeToken: 'test-challenge',
+      resendAfterSeconds: 0,
+    });
+    vi.spyOn(billingApi, 'deletionAuth').mockImplementation(async (b) =>
+      b.action === 'options'
+        ? { kind: 'options', methods: ['email_otp'], current: 'email_otp' }
+        : { kind: 'verified', proof: 'proof' },
+    );
     await click(button(copy.deleteAccount));
     await settle();
     const dialog = document.querySelector('[data-account-dialog]')!;
 
+    const action = (label: string) =>
+      [...dialog.querySelectorAll('button')].find((b) => b.textContent === label)!;
+    expect(storeLinks()).toHaveLength(0);
+    await click(action(copy.sendCode));
+    const input = dialog.querySelector<HTMLInputElement>('input[inputmode="numeric"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        input,
+        '123456',
+      );
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(action('Verify'));
     expect(dialog.textContent).toContain('Store subscriptions may continue charging');
     expect(storeLinks()).toHaveLength(0);
     expect(portal).not.toHaveBeenCalled();

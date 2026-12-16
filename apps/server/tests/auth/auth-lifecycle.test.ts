@@ -277,3 +277,32 @@ it('官网删除沿用OTP；Cookie必须同源且不能与Bearer混用，成功�
 
   expect(httpResponse.statusCode).toBe(401);
 });
+
+it('邮箱复验只发放本会话删除凭证，跨会话拒绝，原会话明确确认后才删除', async () => {
+  const app = await buildApp();
+  const email = 'deletion-proof@example.com';
+  const token = await signIn(app, email);
+  const other = await signIn(app, email);
+  const submit = (payload: Record<string, string>) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/me/deletion-auth',
+      headers: bearer(token),
+      payload,
+    });
+  expect((await submit({ action: 'options' })).json()).toEqual({
+    kind: 'options',
+    current: 'email_otp',
+    methods: ['email_otp'],
+  });
+  const { challengeToken, code } = await issueDeliveredChallengeToken(email);
+  const verified = await submit({ action: 'email', challengeToken, emailOtpCode: code });
+  expect(verified.statusCode).toBe(200);
+  const { proof } = verified.json();
+  expect(proof).toHaveLength(43);
+  const remove = (t: string) =>
+    app.inject({ method: 'DELETE', url: '/api/v1/me', headers: bearer(t), payload: { proof } });
+  expect((await remove(other)).statusCode).toBe(400);
+  expect((await remove(token)).statusCode).toBe(204);
+  expect((await remove(token)).statusCode).toBe(401);
+});

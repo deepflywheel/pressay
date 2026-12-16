@@ -197,24 +197,6 @@
     "zhHant": "常用口述語言",
     "provenance": "curated"
   },
-  "mobile.account.delete.type_email": {
-    "zhCN": "输入账户邮箱 {email} 以继续。",
-    "en": "To continue, type your account email {email}.",
-    "zhHant": "輸入帳戶電子郵件 {email} 以繼續。",
-    "provenance": "curated"
-  },
-  "mobile.account.delete.email_placeholder": {
-    "zhCN": "账户邮箱",
-    "en": "Account email",
-    "zhHant": "帳戶電子郵件",
-    "provenance": "curated"
-  },
-  "mobile.account.delete.send_code": {
-    "zhCN": "发送验证码",
-    "en": "Send code",
-    "zhHant": "傳送驗證碼",
-    "provenance": "curated"
-  },
   "mobile.account.delete.code_title": {
     "zhCN": "输入验证码",
     "en": "Enter the verification code",
@@ -222,15 +204,9 @@
     "provenance": "curated"
   },
   "mobile.account.delete.code_sent": {
-    "zhCN": "验证码已发送到 {email}，输入后即可永久删除账户。",
-    "en": "We sent a verification code to {email}. Enter it to permanently delete your account.",
-    "zhHant": "驗證碼已傳送至 {email}，輸入後即可永久刪除帳戶。",
-    "provenance": "curated"
-  },
-  "mobile.account.delete.confirm": {
-    "zhCN": "永久删除",
-    "en": "Delete permanently",
-    "zhHant": "永久刪除",
+    "zhCN": "验证码已发送到 {email}。",
+    "en": "We sent a verification code to {email}.",
+    "zhHant": "驗證碼已傳送至 {email}。",
     "provenance": "curated"
   },
   "mobile.quota.notice.low_title": {

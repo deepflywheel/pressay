@@ -1,3 +1,4 @@
+import { deletionCopy } from '@pressay/contracts';
 import { expect, test } from '../fixtures';
 import { mockBilling } from '../billing-fixture';
 import { BILLING_COPY } from '../../../src/content/billing';
@@ -307,6 +308,14 @@ for (const [prefix, locale] of [
             json: { challengeToken: 'typography-challenge', resendAfterSeconds: 60 },
           }),
         );
+        await page.route('**/api/v1/me/deletion-auth', (route) =>
+          route.fulfill({
+            json:
+              route.request().postDataJSON().action === 'options'
+                ? { kind: 'options', current: 'email_otp', methods: ['email_otp'] }
+                : { kind: 'verified', proof: 'x'.repeat(43) },
+          }),
+        );
         await page.route('**/api/v1/me', (route) =>
           route.fulfill({ status: 503, json: { code: 'upstream_unavailable' } }),
         );
@@ -334,12 +343,11 @@ for (const [prefix, locale] of [
           .getByRole('button', { name: BILLING_COPY.deleteAccount[locale], exact: true })
           .click();
         const dialog = page.getByRole('alertdialog');
-        await dialog.getByLabel(BILLING_COPY.confirmEmail[locale]).fill('billing-test@example.com');
+        const ui = deletionCopy(locale);
         await dialog.getByRole('button', { name: BILLING_COPY.sendCode[locale] }).click();
         await dialog.getByLabel(BILLING_COPY.code[locale], { exact: true }).fill('123456');
-        await dialog
-          .getByRole('button', { name: BILLING_COPY.deleteAccount[locale], exact: true })
-          .click();
+        await dialog.getByRole('button', { name: ui.verify, exact: true }).click();
+        await dialog.getByRole('button', { name: ui.remove, exact: true }).click();
 
         await expect(dialog.getByRole('alert')).toBeVisible();
         await expectReadableText(dialog);

@@ -1,3 +1,7 @@
+import { deletionAuthorizationUrl } from '@pressay/contracts';
+import type { DeletionAuthResponse } from '@pressay/contracts';
+import type { DeletionAuthBody } from '@pressay/contracts';
+import { APP_LOGIN_SCHEME, ticketFromCallback } from '../services/browser-login';
 import {
   SPEECH_TICKET,
   WIRE_CONTEXT_SCHEMA,
@@ -85,6 +89,7 @@ import {
   type QuarantinableFile,
 } from '../native/mobile-runtime';
 import {
+  deletionAuth,
   deleteAccount,
   deleteSession,
   createVoiceRun as apiCreateVoiceRun,
@@ -187,6 +192,10 @@ interface AppContextValue {
    * Second-level confirmation code: Reuse the login verification code and send the code to the current account's email.
    * The `challengeToken` is only stored in the memory of this Provider and is bound to the owner's level at the time of generation. The interface only obtains the resend countdown.
    */
+  verifyDeletion(
+    method: 'options' | 'apple' | 'google' | 'email_otp',
+    code?: string,
+  ): Promise<DeletionAuthResponse | null>;
   requestAccountDeletionCode(): Promise<{ resendAfterSeconds: number }>;
   /**
    * The verification code received via the account email confirms the deletion. The local data is cleaned only after a 2xx response from the server. No API is used during ongoing challenges that are currently bound to the account.
@@ -343,9 +352,11 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
    */
   const confirmedLocalDeletions = useRef(new Set<string>());
   const [localCleanupStatus, setLocalCleanupStatus] = useState<LocalCleanupStatus>('clear');
-  const pendingDeletionChallenge = useRef<{ challengeToken: string; guard: OwnerGuard } | null>(
-    null,
-  );
+  const pendingDeletionChallenge = useRef<{
+    proof?: string;
+    challengeToken: string;
+    guard: OwnerGuard;
+  } | null>(null);
   /** Last time, it was done in slices for serialization; only write the corresponding file when there are changes. The two items at the account level have 'owner' prefixes, so switching accounts will result in non-equality. */
   const lastWritten = useRef({ device: '', auth: '', account: '', dictionary: '' });
   /** Account-level projection shows which owner is currently loaded; switching accounts means reloading. */
@@ -1809,6 +1820,57 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     return { resendAfterSeconds: challenge.resendAfterSeconds };
   }, []);
 
+  const verifyDeletion = useCallback(
+    async (method: 'options' | 'apple' | 'google' | 'email_otp', code = '') => {
+      const auth = stateRef.current.auth;
+      const guard = ownerEpoch.current.guard();
+      if (!auth) return null;
+      const call = (body: DeletionAuthBody) => deletionAuth(auth.session.accessToken, body);
+      try {
+        let result: DeletionAuthResponse;
+        if (method === 'options') return await call({ action: 'options' });
+        if (method === 'email_otp') {
+          const pending = pendingDeletionChallenge.current;
+          if (!pending?.guard.valid()) return null;
+          result = await call({
+            action: 'email',
+            emailOtpCode: code,
+            challengeToken: pending.challengeToken,
+          });
+        } else {
+          const { flowId, challenge, verifier } = await mobileRuntime.createOAuthSecrets();
+          const start = await call({
+            action: 'start',
+            provider: method,
+            locale: selectDisplayLocale(stateRef.current),
+            flowId,
+            codeChallenge: challenge,
+          });
+          if (!guard.valid() || start.kind !== 'start') return null;
+          const callback = await mobileRuntime.openBrowserSignIn(
+            deletionAuthorizationUrl(method, start.authorizationUrl),
+            APP_LOGIN_SCHEME,
+          );
+          if (!callback || !guard.valid()) return null;
+          const ticket = ticketFromCallback(callback, flowId);
+          if (!ticket) return null;
+          result = await call({ action: 'exchange', ticket, verifier });
+        }
+        if (!guard.valid()) return null;
+        if (result.kind === 'verified')
+          pendingDeletionChallenge.current = {
+            guard,
+            challengeToken: result.proof,
+            proof: result.proof,
+          };
+        return result;
+      } catch (error) {
+        if (guard.valid() && isSessionExpiredError(error)) expireSessionLocally();
+        throw error;
+      }
+    },
+    [expireSessionLocally],
+  );
   const removeAccount = useCallback(
     async (emailOtpCode: string) => {
       const auth = stateRef.current.auth;
@@ -1822,7 +1884,13 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       }
       // Only after a 2xx server confirmation will the local owner data be cleared; 401 is not a confirmation, the error is handled by the interface.
       try {
-        await deleteAccount(auth.session.accessToken, pending.challengeToken, emailOtpCode);
+        if (pending.proof && pending.proof !== emailOtpCode)
+          throw new ApiError('stale deletion', 0, API_ERROR_CODES.otpExpired);
+        await deleteAccount(
+          auth.session.accessToken,
+          pending.challengeToken,
+          pending.proof ? undefined : emailOtpCode,
+        );
       } catch (error) {
         // When the challenge is still valid during fix_input, it allows the user to retype the input. If the challenge is invalid (restart_flow), the process is voided, and the interface returns to the code generation state.
         if (
@@ -1926,6 +1994,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       finishVoiceRun,
       adjudicateSessionError,
       signOut,
+      verifyDeletion,
       requestAccountDeletionCode,
       removeAccount,
       localCleanupStatus,
@@ -1953,6 +2022,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       refreshFromDisk,
       refreshStats,
       removeAccount,
+      verifyDeletion,
       requestAccountDeletionCode,
       retryLocalCleanup,
       rewriteSelection,

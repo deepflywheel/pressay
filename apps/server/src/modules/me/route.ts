@@ -145,8 +145,9 @@ export function registerMeRoutes(app: FastifyInstance): void {
     const account = request.authUser!;
     const result = await authService.confirmAccountDeletion({
       account,
-      challengeToken: parsed.body.challengeToken,
-      emailOtpCode: parsed.body.emailOtpCode,
+      ...('proof' in parsed.body
+        ? { proof: parsed.body.proof, sessionToken: request.authToken! }
+        : parsed.body),
     });
     if (!result.ok) return sendNoContentResult(reply, result);
     // The account deletion invalidates all unredeemed speech run tickets associated with this account. Conversation lines are deleted cascadally based on the foreign key, but there is an additional survival check on the redemption side to ensure integrity.

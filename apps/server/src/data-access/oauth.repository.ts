@@ -27,7 +27,10 @@ export async function saveLegalAcceptance(
   );
 }
 
-export const oauthFlowStore: OAuthFlowStore<LegalAcceptance> = {
+type FlowMetadata =
+  | LegalAcceptance
+  | { deletionSession: string; locale: LegalAcceptance['locale'] };
+export const oauthFlowStore: OAuthFlowStore<FlowMetadata> = {
   async create(flow) {
     await getPool().query('DELETE FROM oauth_flows WHERE expires_at <= $1', [new Date()]);
     await getPool().query(
@@ -36,7 +39,7 @@ export const oauthFlowStore: OAuthFlowStore<LegalAcceptance> = {
     );
   },
   async takeState(hash, now, provider = 'google') {
-    const result = await getPool().query<{ payload: OAuthFlow<LegalAcceptance> }>(
+    const result = await getPool().query<{ payload: OAuthFlow<FlowMetadata> }>(
       `UPDATE oauth_flows SET consumed_at = $2 WHERE state_hash = $1 AND consumed_at IS NULL AND expires_at > $2 AND COALESCE(payload->>'provider','google') = $3 RETURNING payload`,
       [hash, now, provider],
     );
@@ -45,7 +48,9 @@ export const oauthFlowStore: OAuthFlowStore<LegalAcceptance> = {
   },
   async authorize(hash, input) {
     await getPool().query(
-      'UPDATE oauth_flows SET ticket_hash=$2, subject=$3, email=$4, expires_at=$5, picture_url=$7 WHERE state_hash=$1 AND expires_at > $6',
+      `UPDATE oauth_flows SET ticket_hash=$2, subject=$3, email=$4, expires_at=$5,
+ picture_url=CASE WHEN (payload->'metadata') ? 'deletionSession' THEN NULL ELSE $7 END
+ WHERE state_hash=$1 AND expires_at > $6`,
       [
         hash,
         input.ticketHash,
@@ -60,6 +65,20 @@ export const oauthFlowStore: OAuthFlowStore<LegalAcceptance> = {
 };
 
 export const oauthRepository = {
+  async consumeDeletionTicket(
+    client: PoolClient,
+    ticket: string,
+    verifier: string,
+    session: string,
+    userId: string,
+  ): Promise<boolean | undefined> {
+    const { rows } = await client.query<{ matches: boolean }>(
+      `DELETE FROM oauth_flows f WHERE ticket_hash=$1 AND payload->'metadata'->>'deletionSession'=$2 AND payload->>'clientChallenge'=$3 AND expires_at>clock_timestamp()
+RETURNING EXISTS(SELECT 1 FROM auth_identities i WHERE i.user_id=$4 AND i.provider=f.payload->>'provider' AND i.subject=f.subject) AS matches`,
+      [secretHash(ticket), session, await pkceChallenge(verifier), userId],
+    );
+    return rows[0]?.matches;
+  },
   async deleteExpired(): Promise<void> {
     await getPool().query('DELETE FROM oauth_flows WHERE expires_at <= $1', [new Date()]);
   },
@@ -73,7 +92,7 @@ export const oauthRepository = {
     const challenge = await pkceChallenge(verifier);
     const response = await withTransaction(async (client) => {
       const result = await client.query<{
-        payload: OAuthFlow<LegalAcceptance>;
+        payload: OAuthFlow<FlowMetadata>;
         subject: string;
         picture_url: string | null;
         email: string;
@@ -84,6 +103,7 @@ export const oauthRepository = {
       const row = result.rows[0];
       if (
         !row ||
+        'deletionSession' in row.payload.metadata ||
         (row.payload.provider ?? 'google') !== provider ||
         row.payload.client !== clientKind ||
         row.payload.clientChallenge !== challenge ||
@@ -125,6 +145,7 @@ export const oauthRepository = {
         user.id,
         getServerEnv().AUTH_SESSION_TTL_SECONDS,
         client,
+        provider,
       );
       await client.query('DELETE FROM oauth_flows WHERE ticket_hash=$1', [secretHash(ticket)]);
       return {

@@ -8,6 +8,7 @@ interface CompletionCopy {
   cancelled: string;
 }
 export function mountDesktopCompletion(input: {
+  deletion?: boolean;
   hash: string;
   app: string | null;
   hostname: string;
@@ -39,8 +40,10 @@ export function mountDesktopCompletion(input: {
     input.message.textContent = input.copy.invalid;
     return;
   }
-  const recoveryTarget = `${protocol}://auth/google`;
+  const recoveryTarget = `${protocol}://auth/${input.deletion ? 'browser' : 'google'}`;
   let target = valid ? `${recoveryTarget}#${fragment}` : recoveryTarget;
+  if (input.deletion && valid)
+    target = recoveryTarget + '#flow=' + flow + (ticket ? '&ticket=' + ticket : '&error=' + error);
   input.button.hidden = false;
   const open = () => input.open(target);
   input.button.addEventListener('click', open);
