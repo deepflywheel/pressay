@@ -82,10 +82,9 @@
   }
 
   .admin-sidebar {
-    @apply sticky top-0 flex h-screen flex-col gap-4 border-e border-separator bg-background px-3 py-4;
+    @apply sticky top-0 flex h-screen flex-col gap-4 border-e border-separator bg-surface px-3 py-4 overflow-y-auto;
   }
 
-  /* Sidebar Header: The Pro version of the sidebar header consists of a avatar, a name (14 characters per entry, with a total of 500 entries possible), and a color scheme for the character (12 characters per entry, with a total of 500 characters possible). If the email address is too long, it will be truncated. */
   .admin-identity {
     @apply flex min-h-11 min-w-0 items-center gap-3 px-4 text-foreground;
   }
@@ -95,9 +94,8 @@
     @apply leading-tight;
   }
 
-  /* Pro sidebar menu items should be spaced 2px apart. */
   .admin-nav {
-    @apply grid gap-0.5;
+    @apply grid gap-6 pt-3;
   }
 
   /* Pro Sidebar Menu Items: 36px height, 16px rounded corners, 400 for unchecked state, 500 for checked state; the background color and interaction remain the same as HeroUI ghost buttons. */
@@ -134,9 +132,8 @@
     @apply w-full min-w-0 pb-10;
   }
 
-  /* Top bar 64px: The title block is vertically centered with the SM button. */
   .admin-header {
-    @apply mb-4 flex min-h-16 items-center justify-between gap-5 px-5 sm:px-6;
+    @apply mx-auto my-6 flex max-w-7xl items-center justify-between gap-3 px-5;
   }
 
   .admin-page-body {
@@ -144,12 +141,11 @@
   }
 
   .admin-header-title {
-    @apply flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1;
+    @apply flex min-w-0 items-center gap-x-2 gap-y-1;
   }
 
-  /* The page title remains h1, with a font size of h4 (20/28), which is the same as the Pro top bar title. */
   .admin-page-title {
-    @apply text-xl leading-7 tracking-normal;
+    @apply text-2xl leading-8 tracking-normal sm:text-[28px];
   }
 
   /* —— Metric Cards and Panels —— */
@@ -461,9 +457,70 @@
     @apply px-0 pb-0;
   }
 
-  /* —— Narrow screen (768px and below): The sidebars are collapsed, and the HeroUI Drawer can be opened via the top bar button (Mobile version of Pro template) —— */
-
+  .admin-content[data-view='policies'] :is(.admin-header, .admin-page-body) {
+    max-width: 1176px;
+  }
+  .admin-topbar {
+    @apply flex h-15 items-center gap-4 border-b border-separator bg-surface px-6 text-sm;
+  }
+  .admin-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-collapsed .admin-sidebar {
+    @apply hidden;
+  }
+  .admin-policy-grid {
+    display: grid;
+    grid-template-columns: 30% 20% 21% 19% 10%;
+    @apply items-center px-6 text-sm;
+  }
+  .admin-policy-head {
+    @apply bg-background py-3 text-xs font-medium text-muted;
+  }
+  .admin-policy-head span:last-child {
+    @apply text-right pr-3;
+  }
+  .admin-policy-row {
+    @apply min-h-20 py-4;
+  }
+  .admin-policy-row + .admin-policy-row {
+    @apply border-t border-separator;
+  }
+  .admin-policy-action {
+    @apply justify-self-end;
+  }
+  .admin-policy-label {
+    @apply sr-only;
+  }
+  @media (max-width: 1040px) {
+    .admin-policy-head {
+      @apply hidden;
+    }
+    .admin-policy-row {
+      grid-template-columns: 1fr 1fr auto;
+      @apply gap-y-3 px-4;
+    }
+    .admin-policy-row > div:first-child {
+      grid-column: 1/3;
+    }
+    .admin-policy-channel {
+      grid-area: 2/1/3/4;
+      @apply -mt-2 pl-13 text-xs text-muted;
+    }
+    .admin-policy-label {
+      @apply not-sr-only text-xs text-muted;
+    }
+    .admin-policy-action {
+      grid-area: 1/3;
+    }
+    .admin-policy-row > div:nth-child(4) {
+      grid-column: 2/4;
+    }
+  }
   @media (max-width: 768px) {
+    .admin-topbar {
+      @apply hidden;
+    }
     .admin-shell {
       grid-template-columns: minmax(0, 1fr);
     }
