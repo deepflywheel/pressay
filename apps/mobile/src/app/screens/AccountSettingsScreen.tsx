@@ -61,45 +61,41 @@ export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX
 
   return (
     <Screen header={<PageHeader onBack={onBack} title="账户设置" />}>
-      {/*
-       * Account information consists of two lines: email and package, all on the same HeroUI ListGroup card. Lines are separated by the card's own separator line, with each line containing one card.
-       *. The package row leads to the purchase and subscription page: Press the right arrow next to the logo to access the sub-page.
-       * Don't let the logo take up the arrow space; it's hard to see where to click.
-       */}
+      <View style={styles.profile}>
+        <View accessible={false} style={styles.avatar}>
+          <Text localize={false} style={styles.initial}>
+            {Array.from(user?.email ?? '')[0]?.toUpperCase()}
+          </Text>
+        </View>
+        <Text localize={false} style={styles.email}>
+          {user?.email ?? translate(locale, '电子邮件')}
+        </Text>
+        <View>
+          <EntitlementBadge pro={pro} />
+        </View>
+      </View>
       <Card style={styles.card}>
-        <Row title="电子邮件" value={user?.email} valueIsUserContent />
         <Row
           accessory={
             // The logo is aligned to the top with a top margin (for placement below the email); it should be wrapped in a layer at the end of the line to be vertically centered.
             <View style={styles.planAccessory}>
-              <View>
-                <EntitlementBadge pro={pro} />
-              </View>
               <Icon color={theme.muted} name="chevron-right" size={18} />
             </View>
           }
           onPress={() => setPurchases(true)}
           title="mobile.account.plan"
         />
+        <Button
+          label={signingOut ? '正在退出…' : '退出登录'}
+          loading={signingOut}
+          variant="ghost"
+          onPress={confirmSignOut}
+        />
       </Card>
-
-      {/*
-       * Exit login only unlinks, does not destroy data: HeroUI tertiary button, does not set to danger.
-       * The submission is in a loading state of a button: a spinning circle with a phrase indicating progress.
-       */}
-      <Button
-        label={signingOut ? '正在退出…' : '退出登录'}
-        loading={signingOut}
-        onPress={confirmSignOut}
-        style={styles.card}
-        variant="tertiary"
-      />
-
-      <Text accessibilityRole="header" style={styles.sectionTitle}>
-        mobile.account.danger_zone
-      </Text>
       <Card>
         <Row
+          icon="trash"
+          description="mobile.account.delete_warning"
           danger
           onPress={signingOut || !user ? undefined : () => setDeleting(true)}
           title="删除账户"
@@ -111,14 +107,17 @@ export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    // Group interval: 24; Group name: Regular font in weakened color, No. 14, following the official list example.
     card: { marginBottom: 24 },
     planAccessory: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    sectionTitle: {
-      fontSize: 14,
-      lineHeight: 20,
-      color: theme.muted,
-      marginBottom: 8,
-      marginLeft: 8,
+    profile: { alignItems: 'center', paddingVertical: 36, gap: 12 },
+    avatar: {
+      width: 76,
+      height: 76,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.accent,
     },
+    initial: { color: theme.accentForeground, fontWeight: '600', fontSize: 32 },
+    email: { textAlign: 'center', fontSize: 18, fontWeight: '600', color: theme.foreground },
   });

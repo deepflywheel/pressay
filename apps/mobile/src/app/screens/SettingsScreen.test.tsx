@@ -124,8 +124,7 @@ describe('设置页', () => {
     );
 
     expect(headings.flatMap(texts)).toEqual([
-      'Keyboard',
-      'Language',
+      'Keyboard and languages',
       'Privacy',
       'Live speech recognition',
       'Full-recording recognition',

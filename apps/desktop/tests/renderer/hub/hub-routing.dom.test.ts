@@ -26,7 +26,8 @@ vi.mock('../../../src/renderer/shared/color-scheme.js', () => ({
 vi.mock('../../../src/renderer/shared/i18n.js', () => ({
   useDesktopLocalization: () => ({ t: (key: string) => key, locale: 'zh-CN' }),
 }));
-vi.mock('../../../src/renderer/shared/brand.js', () => ({ PressayWordmark: () => 'Pressay' }));
+const profile = vi.hoisted(() => ({ label: null as string | null }));
+vi.mock('@runtime-profile-ui', () => ({ RuntimeProfileBadge: () => profile.label }));
 vi.mock('../../../src/renderer/hub/pages/home-page.js', () => ({ HomePage: () => '首页内容' }));
 vi.mock('../../../src/renderer/hub/pages/history/history-page.js', () => ({
   HistoryPage: ({ focusRecordingId }: { focusRecordingId?: string }) =>
@@ -43,7 +44,7 @@ vi.mock('../../../src/renderer/hub/product-update-dialog.js', () => ({
   ProductUpdateDialog: () => null,
 }));
 vi.mock('../../../src/renderer/hub/sidebar-quota.js', () => ({
-  SidebarPlanBadge: () => null,
+  SidebarPlanBadge: () => createElement('span', { 'data-plan': 'free' }, 'Free'),
   SidebarQuota: () => null,
 }));
 // The partition parsing retains the actual implementation; only the configuration settings are isolated, and the routing and pop-up status at the entry point are verified.
@@ -93,11 +94,24 @@ afterEach(() => {
   act(() => {
     for (const root of mounted.roots.splice(0)) root.unmount();
   });
+  profile.label = null;
   host.remove();
   Reflect.deleteProperty(window, 'pressay');
 });
 const main = () => host.querySelector('[data-testid="hub-main"]')!;
 const dialog = () => document.querySelector('[data-testid="settings-dialog"]');
+
+it('正式版侧栏在品牌旁仅显示套餐，开发版将环境标识单独放在右上角', () => {
+  const nav = host.querySelector('nav')!;
+  const plan = nav.querySelector('[data-plan]')!;
+  expect(plan.previousElementSibling?.querySelector('svg')).toBeTruthy();
+  expect(nav.querySelector('.absolute')?.textContent).toBe('');
+
+  profile.label = 'DEV';
+  act(() => requestRoute('/history'));
+  expect(nav.querySelector('.absolute')?.textContent).toBe('DEV');
+  expect(plan.parentElement?.textContent).toBe('Free');
+});
 
 it('[pressay-rf-2026-11-06] 主界面挂载与每次恢复焦点检查，普通路由切换不重查', () => {
   expect(checkSilently).toHaveBeenCalled();

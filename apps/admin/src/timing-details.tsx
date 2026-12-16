@@ -225,7 +225,12 @@ export function TimingDetails({ data }: { data: Detail | null }) {
   return (
     <section className="timing-details">
       {!data ? (
-        <EmptyState>{t('timing.empty')}</EmptyState>
+        <EmptyState className="timing-empty">
+          <Typography weight="semibold">{t('timing.empty')}</Typography>
+          <Typography color="muted" type="body-sm">
+            {t('groups.adjust')}
+          </Typography>
+        </EmptyState>
       ) : (
         <>
           <dl className="timing-identifiers">

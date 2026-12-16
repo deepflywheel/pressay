@@ -100,9 +100,9 @@ describe('Hub 信息架构', () => {
     expect(mainClass).toContain("ownsTitleBar ? 'mt-[52px]' : ''");
     expect(mainClass).toContain('overflow-y-auto');
     expect(mainClass).not.toMatch(/\b(?:rounded|bg|shadow|m[rlb])-/u);
-    // The dividing line is a 1px vertical line in the HeroUI separator color, with an inner shadow of the non-text color.
+    // The inset sidebar keeps its width and 12px horizontal padding at minimum window size.
     expect(hubSource).toContain(
-      '<nav className="flex w-60 shrink-0 flex-col border-r border-separator px-3 pb-4">',
+      '<nav className="relative flex w-[202px] shrink-0 flex-col px-3 pb-4">',
     );
     expect(hubSource).not.toMatch(/shadow-\[inset/u);
     // Three pages share the same main container: maximum width 1024px, left and right margins 20px, block spacing 16px, bottom margin 40px; page header 64px.

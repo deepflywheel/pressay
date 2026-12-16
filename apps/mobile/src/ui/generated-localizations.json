@@ -39,11 +39,6 @@
     "zhHant": "按住下方的",
     "reviewed": true
   },
-  "版本": {
-    "en": "Version",
-    "zhHant": "版本",
-    "reviewed": true
-  },
   "帮助中心": {
     "en": "Help Center",
     "zhHant": "幫助中心",
@@ -77,11 +72,6 @@
   "词典": {
     "en": "Dictionary",
     "zhHant": "字典"
-  },
-  "从底部边缘横向滑动": {
-    "en": "Swipe horizontally from the bottom edge",
-    "zhHant": "從底部邊緣橫向滑動",
-    "reviewed": true
   },
   "打开“设置”，进入 通用 > 键盘": {
     "en": "Go to Settings > General > Keyboard",
@@ -144,11 +134,6 @@
   "点下方「切换键盘」，然后选择 Pressay。": {
     "en": "Tap Switch keyboard below, then choose Pressay.",
     "zhHant": "點下方「切換鍵盤」，然後選擇 Pressay。",
-    "reviewed": true
-  },
-  "点一下 · 开始说": {
-    "en": "Tap · start speaking",
-    "zhHant": "點一下 · 開始說",
     "reviewed": true
   },
   "电子邮件": {
@@ -331,11 +316,6 @@
     "zhHant": "歷史記錄",
     "reviewed": true
   },
-  "历史记录保存在这台设备上。你可以在这里设置保存期限或删除记录。": {
-    "en": "History is saved on this device. You can choose how long to keep it or delete entries here.",
-    "zhHant": "歷史紀錄儲存在這台裝置上。你可以在這裡設定保存期限或刪除紀錄。",
-    "reviewed": true
-  },
   "历史已关闭": {
     "en": "History disabled",
     "zhHant": "歷史已關閉",
@@ -349,11 +329,6 @@
   "麦克风已开启，回去后开始说话": {
     "en": "Microphone is on—return and start speaking",
     "zhHant": "麥克風已開啟，回去後開始說話",
-    "reviewed": true
-  },
-  "麦克风已由 Pressay 开启。现在从屏幕底部横向滑动，回到刚才的 App。": {
-    "en": "Microphone enabled by Pressay. Now swipe horizontally from the bottom of the screen to return to your previous app.",
-    "zhHant": "麥克風已由 Pressay 開啟。現在從螢幕底部橫向滑動，回到剛才的 App。",
     "reviewed": true
   },
   "没有匹配的键盘": {
@@ -394,11 +369,6 @@
   "你通常说什么语言？": {
     "en": "Which languages do you usually speak?",
     "zhHant": "你通常說什麼語言？",
-    "reviewed": true
-  },
-  "您的数据保持私密": {
-    "en": "Your data stays private",
-    "zhHant": "你的資料保持私密",
     "reviewed": true
   },
   "拼": {
@@ -603,19 +573,10 @@
     "zhHant": "新增並繼續",
     "reviewed": true
   },
-  "添加打字键盘": {
-    "en": "Add typing keyboards",
-    "zhHant": "新增打字鍵盤",
-    "reviewed": true
-  },
   "添加单词": {
     "en": "Add word",
     "zhHant": "新增單字",
     "reviewed": true
-  },
-  "添加到词典": {
-    "en": "Add to dictionary",
-    "zhHant": "加入詞典"
   },
   "添加新单词": {
     "en": "Add new word",
@@ -767,11 +728,6 @@
     "zhHant": "永久刪除帳戶？",
     "reviewed": true
   },
-  "语言": {
-    "en": "Language",
-    "zhHant": "語言",
-    "reviewed": true
-  },
   "语音服务暂时不可用，请重试": {
     "en": "Speech service is temporarily unavailable. Please try again.",
     "zhHant": "語音服務暫時無法使用，請重試",
@@ -780,11 +736,6 @@
   "语音输入失败": {
     "en": "Speech input failed",
     "zhHant": "語音輸入失敗"
-  },
-  "原 App": {
-    "en": "Original App",
-    "zhHant": "原 App",
-    "reviewed": true
   },
   "允许麦克风": {
     "en": "Allow Microphone",

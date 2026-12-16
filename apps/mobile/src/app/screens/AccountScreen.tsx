@@ -19,7 +19,8 @@ export function AccountScreen({ open }: { open(page: DetailPage): void }): React
       {/* The row order is the same as for the Typeless account page; the entries are organized in the four sections of the desktop settings: Account, Settings, About, and Help. */}
       <Card style={styles.group}>
         <Row
-          icon="user"
+          avatarEmail={user?.email}
+          description="账户设置"
           descriptionAccessory={<EntitlementBadge pro={pro} />}
           onPress={() => open('account-settings')}
           // The email address is part of the user’s information; the alternative name is what actually determines the content of the message. Decisions are made independently within each branch, without relying on the rule “Don’t click unless it contains @”.

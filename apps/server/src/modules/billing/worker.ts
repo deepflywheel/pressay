@@ -205,7 +205,10 @@ async function scheduleMaintenance(): Promise<void> {
     for (const row of rows.rows) await enqueue(kind, row.id);
   }
 }
-export function installBillingWorker(app: FastifyInstance): void {
+export function installBillingWorker(
+  app: FastifyInstance,
+  mode: 'development' | 'test' | 'production' = 'production',
+): void {
   let runner: ReconciliationRunner | null = null;
   let maintenance: ReturnType<typeof setInterval> | null = null;
   app.addHook('onReady', async () => {
@@ -223,9 +226,16 @@ export function installBillingWorker(app: FastifyInstance): void {
         logServerEvent('warn', { eventName: 'billing.reconciliation.failed', retryable: true }),
       claims: {
         claim: async (input) =>
-          (await claimTasks(input.limit, input.leaseToken, input.now, input.leaseExpiresAt)).map(
-            (task) => ({ ...task, leaseToken: task.lease_token }),
-          ),
+          // The runner awaits its first batch inside Fastify's readiness hook.
+          // In development, check the claim query but leave provider I/O to the first interval.
+          (
+            await claimTasks(
+              mode === 'development' && !runner ? 0 : input.limit,
+              input.leaseToken,
+              input.now,
+              input.leaseExpiresAt,
+            )
+          ).map((task) => ({ ...task, leaseToken: task.lease_token })),
         release: async () => undefined,
       },
       processor: {

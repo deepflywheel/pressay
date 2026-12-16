@@ -171,6 +171,25 @@ it('未配置的账单启动和停止无提供者工作创建或声明', async (
   await app.close();
   expect((await db.pool.query('SELECT count(*) n FROM billing_tasks')).rows[0].n).toBe('0');
 });
+it('开发环境有到期的每日对账时，服务先就绪，首次后台轮询再访问 Stripe', async () => {
+  const provider = fakeProvider();
+  configureBillingFixture(provider);
+  await db.pool.query(
+    `INSERT INTO billing_tasks (id,kind,business_key,state,next_attempt_at,created_at,updated_at)
+     VALUES ($1,'daily_reconciliation','sandbox:acct_pressaytest:daily:previous','pending',
+             now()-interval '1 minute',now(),now())`,
+    [randomUUID()],
+  );
+  const app = Fastify();
+  installBillingWorker(app, 'development');
+  try {
+    await app.ready();
+    expect(provider.scan).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(provider.scan).toHaveBeenCalled(), { timeout: 5000 });
+  } finally {
+    await app.close();
+  }
+});
 it('Stripe 不可用时，启动恢复释放订单任务租约并保留待重试任务', async () => {
   const { order } = await prepareMonthlyStripeOrder();
   const provider = fakeProvider();

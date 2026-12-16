@@ -15,6 +15,7 @@ import globeIcon from '@iconify-icons/gravity-ui/globe';
 import chevronDownIcon from '@iconify-icons/gravity-ui/chevron-down';
 import {
   Button,
+  Meter,
   Card,
   Chip,
   Drawer,
@@ -730,8 +731,8 @@ const NAV_ITEMS = [
   ['users', 'nav.users'],
   ['speech', 'nav.speech'],
   ['policies', 'policy.title'],
-  ['audit', 'nav.audit'],
   ['feedback', 'nav.feedback'],
+  ['audit', 'nav.audit'],
   ['enterprise', 'nav.enterprise'],
 ] as const satisfies ReadonlyArray<readonly [View, MessageKey]>;
 
@@ -741,7 +742,7 @@ const groups = {
   users: 'policy.work',
   speech: 'policy.services',
   policies: 'policy.services',
-  audit: 'policy.services',
+  audit: 'policy.contact',
   feedback: 'policy.contact',
   enterprise: 'policy.contact',
 } as const satisfies Record<View, MessageKey>;
@@ -879,6 +880,34 @@ function Nav({
 }
 
 /** The sidebar uses the default Gravity UI icon data of HeroUI, packaged locally. */
+function MetricGroup({ title, cards }: { title: string; cards: Array<[string, string]> }) {
+  return (
+    <section className="metric-group">
+      <Typography.Heading level={2}>{title}</Typography.Heading>
+      <div className="metric-row">
+        {cards.map(([label, value]) => (
+          <MetricCard key={label} label={label} value={value} />
+        ))}
+      </div>
+    </section>
+  );
+}
+function UsageMeter({ used, limit }: { used: number; limit: number | null }) {
+  const { t } = useI18n();
+  if (limit === null || limit <= 0) return null;
+  return (
+    <Meter
+      aria-label={t('users.quota')}
+      className="usage-meter"
+      size="sm"
+      value={Math.min(100, (100 * used) / limit)}
+    >
+      <Meter.Track>
+        <Meter.Fill />
+      </Meter.Track>
+    </Meter>
+  );
+}
 function NavigationIcon({ name }: { name: View | 'logout' }) {
   const icons = {
     overview: houseIcon,
@@ -932,11 +961,11 @@ export function Overview({ data, users }: { data: GetAdminOverviewResponse; user
   );
   return (
     <>
-      <section className="metrics">
-        {cards.map(([label, value]) => (
-          <MetricCard key={label} label={label} value={value} />
-        ))}
-      </section>
+      <div className="metrics metric-groups">
+        <MetricGroup title={t('groups.cumulative')} cards={cards.slice(0, 4)} />
+        <MetricGroup title={t('groups.recent')} cards={cards.slice(4, 6)} />
+        <MetricGroup title={t('groups.week')} cards={cards.slice(6)} />
+      </div>
       <Typography color="muted" type="body-sm">
         {t('metric.pro_total_help')}
       </Typography>
@@ -964,6 +993,7 @@ export function Overview({ data, users }: { data: GetAdminOverviewResponse; user
                     : number(user.wordsLimitPerPeriod)}{' '}
                   {t('common.words')}
                 </Typography>
+                <UsageMeter used={user.wordsUsedThisPeriod} limit={user.wordsLimitPerPeriod} />
               </div>
             </Fragment>
           ))}
@@ -1362,11 +1392,12 @@ export function Timing({
       <Tabs.Panel className="admin-tab-panel" id="overview">
         {data ? (
           <>
-            <section className="metrics">
-              {cards.map(([label, value]) => (
-                <MetricCard key={label} label={label} value={value} />
-              ))}
-            </section>
+            <div className="metrics metric-groups">
+              <MetricGroup title={t('groups.samples')} cards={cards.slice(0, 4)} />
+              <MetricGroup title={t('groups.terminal')} cards={cards.slice(4, 8)} />
+              <MetricGroup title={t('groups.stop')} cards={cards.slice(8, 12)} />
+              <MetricGroup title={t('groups.diagnostics')} cards={cards.slice(12)} />
+            </div>
             <div className="timing-definition">
               <Typography color="muted" type="body-sm">
                 {t('timing.notes')}
@@ -1452,6 +1483,7 @@ function Users({ users }: { users: AdminUser[] }) {
                       primary={`${number(user.wordsUsedThisPeriod)} ${t('common.words')}`}
                       secondary={`${number(user.runsThisPeriod)} ${t('common.runs')}`}
                     />
+                    <UsageMeter used={user.wordsUsedThisPeriod} limit={user.wordsLimitPerPeriod} />
                   </Table.Cell>
                   <Table.Cell>
                     <CellLines

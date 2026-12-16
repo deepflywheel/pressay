@@ -71,6 +71,8 @@ export function mirrorFilters(root) {
     '+ /apps/***',
     '+ /scripts/***',
     '+ /config/***',
+    '+ /patches/',
+    '+ /patches/*.patch',
     '+ /tests/***',
     '+ /theme/***',
     '+ /deploy/***',

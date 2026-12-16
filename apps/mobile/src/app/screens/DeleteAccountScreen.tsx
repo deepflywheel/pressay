@@ -99,9 +99,11 @@ export function DeleteAccountScreen({
       revealEndOnKeyboard
     >
       <View style={styles.hero}>
-        <View style={styles.markWrap}>
-          <BrandMark size={52} />
-        </View>
+        {stage === 'email' ? (
+          <View style={styles.markWrap}>
+            <BrandMark size={52} />
+          </View>
+        ) : null}
         <Heading align="center" type="h3">
           {stage === 'email' ? '永久删除账户？' : 'mobile.account.delete.code_title'}
         </Heading>
@@ -117,42 +119,44 @@ export function DeleteAccountScreen({
       </View>
 
       <View style={styles.form}>
-        <Typography.Paragraph color="muted">
-          {translate(locale, 'mobile.billing.delete_warning')}
-        </Typography.Paragraph>
-        {!billingAccount ? (
+        <View style={styles.subscription}>
           <Typography.Paragraph color="muted">
-            {translate(locale, 'mobile.billing.status.error')}
+            {translate(locale, 'mobile.billing.delete_warning')}
           </Typography.Paragraph>
-        ) : null}
-        {billingAccount?.storeSubscriptions?.map((subscription) => (
-          <View key={subscription.id}>
-            <Typography.Paragraph>
-              {subscription.provider === 'apple' ? 'Apple App Store' : 'Google Play'}
-            </Typography.Paragraph>
+          {!billingAccount ? (
             <Typography.Paragraph color="muted">
-              {translate(locale, storeRenewalCopyKey(subscription))}
+              {translate(locale, 'mobile.billing.status.error')}
             </Typography.Paragraph>
-          </View>
-        ))}
-        {billingAccount?.subscription ? (
-          <View>
-            <Typography.Paragraph color="muted">
-              {translate(locale, 'mobile.billing.stripe_management')}
-            </Typography.Paragraph>
-            <Typography.Paragraph color="muted">
-              {translate(locale, websiteRenewalCopyKey(billingAccount.subscription))}
-            </Typography.Paragraph>
-          </View>
-        ) : null}
-        {onManageSubscriptions ? (
-          <Button
-            disabled={busy !== null}
-            label="mobile.billing.manage"
-            variant="tertiary"
-            onPress={onManageSubscriptions}
-          />
-        ) : null}
+          ) : null}
+          {billingAccount?.storeSubscriptions?.map((subscription) => (
+            <View key={subscription.id}>
+              <Typography.Paragraph>
+                {subscription.provider === 'apple' ? 'Apple App Store' : 'Google Play'}
+              </Typography.Paragraph>
+              <Typography.Paragraph color="muted">
+                {translate(locale, storeRenewalCopyKey(subscription))}
+              </Typography.Paragraph>
+            </View>
+          ))}
+          {billingAccount?.subscription ? (
+            <View>
+              <Typography.Paragraph color="muted">
+                {translate(locale, 'mobile.billing.stripe_management')}
+              </Typography.Paragraph>
+              <Typography.Paragraph color="muted">
+                {translate(locale, websiteRenewalCopyKey(billingAccount.subscription))}
+              </Typography.Paragraph>
+            </View>
+          ) : null}
+          {onManageSubscriptions ? (
+            <Button
+              disabled={busy !== null}
+              label="mobile.billing.manage"
+              variant="tertiary"
+              onPress={onManageSubscriptions}
+            />
+          ) : null}
+        </View>
         {stage === 'email' ? (
           <>
             <Text localize={false} style={styles.hint}>
@@ -241,6 +245,7 @@ function normalizeEmail(value: string): string {
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
+    subscription: { backgroundColor: theme.surface, padding: 16, borderRadius: 14, gap: 8 },
     hero: { alignItems: 'center', marginTop: 12 },
     markWrap: {
       width: 88,

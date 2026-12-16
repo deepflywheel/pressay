@@ -560,6 +560,7 @@ export function Row({
   onPress,
   icon,
   leading,
+  avatarEmail,
   external = false,
   accessory,
   danger = false,
@@ -576,6 +577,7 @@ export function Row({
   icon?: IconName;
   /** Short texts at the beginning of lines (steps to enable the keyboard page), completed as neutral `Chip` for HeroUI; icons should be set to `icon`. */
   leading?: string;
+  avatarEmail?: string;
   /** Open external page: The line ends with an upward-facing arrow instead of ›. */
   external?: boolean;
   /** Custom controls at the end of the line (such as switches), occupying the arrow position. */
@@ -601,6 +603,27 @@ export function Row({
       {icon ? (
         <ListGroup.ItemPrefix>
           <Icon color={theme.foreground} name={icon} size={20} />
+        </ListGroup.ItemPrefix>
+      ) : null}
+      {avatarEmail ? (
+        <ListGroup.ItemPrefix>
+          <View
+            style={{
+              width: 44,
+              height: 44,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 12,
+              backgroundColor: theme.accent,
+            }}
+          >
+            <Text
+              localize={false}
+              style={{ color: theme.accentForeground, fontWeight: '600', fontSize: 20 }}
+            >
+              {Array.from(avatarEmail)[0]?.toUpperCase()}
+            </Text>
+          </View>
         </ListGroup.ItemPrefix>
       ) : null}
       {leading ? (
@@ -790,11 +813,13 @@ function OptionSeparator(): React.JSX.Element {
  * Tags and descriptions are formatted in the current language by the calling party (language name and service name are data, interface text is processed first by translate).
  */
 export function RadioList<TValue extends string>({
+  priceColumn = false,
   value,
   options,
   onChange,
   disabled = false,
 }: {
+  priceColumn?: boolean;
   value: TValue | undefined;
   options: readonly { value: TValue; label: string; description?: string }[];
   onChange(value: TValue): void;
@@ -815,11 +840,26 @@ export function RadioList<TValue extends string>({
         {options.map((option, index) => (
           <React.Fragment key={option.value}>
             {index > 0 ? <OptionSeparator /> : null}
-            <RadioGroup.Item value={option.value}>
+            <RadioGroup.Item
+              value={option.value}
+              style={
+                priceColumn
+                  ? {
+                      padding: 12,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: value === option.value ? theme.accent : theme.border,
+                    }
+                  : undefined
+              }
+            >
               <View style={styles.optionText}>
                 <Label>{option.label}</Label>
-                {option.description ? <Description>{option.description}</Description> : null}
+                {!priceColumn && option.description ? (
+                  <Description>{option.description}</Description>
+                ) : null}
               </View>
+              {priceColumn ? <Label>{option.description}</Label> : null}
               <Radio />
             </RadioGroup.Item>
           </React.Fragment>

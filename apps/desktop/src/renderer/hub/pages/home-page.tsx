@@ -1,7 +1,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { Alert, Button, Card, Spinner } from '@heroui/react';
-import { PencilIcon } from '../../shared/icons.js';
+import {
+  DictionaryIcon,
+  HistoryIcon,
+  SparkleIcon,
+  MicIcon,
+  PencilIcon,
+} from '../../shared/icons.js';
 import {
   formatInsightCount,
   insightDurationParts,
@@ -156,12 +162,22 @@ export function HomePage(): ReactNode {
  * Value on top, label below.
  */
 function InsightCard({ label, children }: { label: string; children: ReactNode }): ReactNode {
+  const { t } = useDesktopLocalization();
+  const Icon =
+    label === t('home.time_saved')
+      ? HistoryIcon
+      : label === t('home.total_dictation_time')
+        ? MicIcon
+        : label === t('home.total_words')
+          ? DictionaryIcon
+          : SparkleIcon;
   return (
     <Card
       className="min-w-0 gap-2 px-4 py-5 [@media(max-height:680px)]:py-4"
       render={(props) => <section {...props} />}
     >
       {children}
+      <Icon size={20} className="text-accent mb-2 order-first" />
       <div className="text-sm text-muted">{label}</div>
     </Card>
   );

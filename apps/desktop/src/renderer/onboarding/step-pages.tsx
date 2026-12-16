@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { Button } from '@heroui/react';
 
+import { MicIcon, GlobeIcon, SparkleIcon } from '../shared/icons.js';
 import { OnboardingContent } from '../shared/onboarding-shell.js';
 import { useDesktopLocalization } from '../shared/i18n.js';
 import { BackButton, StepDescription, StepTitle } from './layout.js';
@@ -22,9 +23,16 @@ export function IntroStep({
   onNext: () => void;
 }): ReactNode {
   const { t } = useDesktopLocalization();
+  const Icon =
+    step.key === 'dictation-intro'
+      ? MicIcon
+      : step.key === 'translation-intro'
+        ? GlobeIcon
+        : SparkleIcon;
   return (
     <section data-testid={`onboarding-${step.key}`} className="onboarding-backdrop h-full">
       <OnboardingContent className="onboarding-complete" back={<BackButton onClick={onBack} />}>
+        <Icon size={32} className="text-accent mb-5" />
         <StepTitle>
           <TwoToneTitle text={t(step.title)} />
         </StepTitle>

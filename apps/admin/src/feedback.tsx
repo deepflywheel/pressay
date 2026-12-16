@@ -347,12 +347,12 @@ function FeedbackTable({
           <Table.Header>
             <Table.Column isRowHeader>{t('feedback.col_time')}</Table.Column>
             <Table.Column>{t('feedback.col_account')}</Table.Column>
+            <Table.Column>{t('feedback.col_message')}</Table.Column>
             <Table.Column>{t('feedback.col_client')}</Table.Column>
             <Table.Column>{t('timing.mode')}</Table.Column>
             <Table.Column>{t('feedback.col_entry_status')}</Table.Column>
             <Table.Column>{t('feedback.col_audio')}</Table.Column>
             <Table.Column>{t('feedback.status')}</Table.Column>
-            <Table.Column>{t('feedback.col_message')}</Table.Column>
             <Table.Column className="timing-sample-action">{t('timing.actions')}</Table.Column>
           </Table.Header>
           <Table.Body>
@@ -362,6 +362,16 @@ function FeedbackTable({
                 <Table.Cell>
                   <Typography type="body-sm" weight="medium">
                     {item.email}
+                  </Typography>
+                </Table.Cell>
+                <Table.Cell>
+                  <Typography
+                    className="admin-feedback-summary"
+                    translate="no"
+                    truncate
+                    type="body-sm"
+                  >
+                    {item.message}
                   </Typography>
                 </Table.Cell>
                 <Table.Cell>{platformAndVersion(item)}</Table.Cell>
@@ -384,17 +394,6 @@ function FeedbackTable({
                   <StatusChip color={STATUS_CHIP_COLORS[item.status]}>
                     {t(STATUS_LABELS[item.status])}
                   </StatusChip>
-                </Table.Cell>
-                {/* Summary appears at the end and is truncated to a single line: The recording and processing status appear before it, and are not squeezed out of the visible area on narrow screens; the full text is in the details drawer. */}
-                <Table.Cell>
-                  <Typography
-                    className="admin-feedback-summary"
-                    translate="no"
-                    truncate
-                    type="body-sm"
-                  >
-                    {item.message}
-                  </Typography>
                 </Table.Cell>
                 <Table.Cell className="timing-sample-action">
                   <Button

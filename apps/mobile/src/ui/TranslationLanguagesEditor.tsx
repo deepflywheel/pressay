@@ -90,6 +90,9 @@ export function TranslationLanguagesEditor({
                 drag?.from === index && styles.entryDragging,
               ]}
             >
+              <Text style={{ color: theme.accent, fontWeight: '600', width: 24 }} localize={false}>
+                {index + 1}
+              </Text>
               <ListGroup.ItemContent>
                 {/* The language name is the directory data, which has been selected according to the interface language, and no further text editing is required. */}
                 <ListGroup.ItemTitle>{name}</ListGroup.ItemTitle>

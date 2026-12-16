@@ -9,12 +9,13 @@ import {
 
 import { Alert, Button, Card } from '@heroui/react';
 
+import { OnboardingContent } from '../shared/onboarding-shell.js';
 import { bridge } from '../shared/bridge.js';
 import { MicrophonePicker } from '../shared/microphone-picker.js';
 import { Waveform } from '../shared/waveform.js';
 import { useDesktopLocalization } from '../shared/i18n.js';
 
-import { ActionRow, StepColumn, StepDescription, StepTitle } from './layout.js';
+import { ActionRow, BackButton, StepDescription, StepTitle } from './layout.js';
 import type { OnboardingStep } from './steps.js';
 
 /**
@@ -117,14 +118,46 @@ export function MicrophoneCheck({
   }, [resetCapture]);
 
   return (
-    <StepColumn
-      onBack={onBack}
-      visual={
-        <Card className="mx-auto max-w-[360px] gap-0 px-8 py-10">
+    <div className="onboarding-task">
+      <OnboardingContent
+        back={<BackButton onClick={onBack} />}
+        footer={
+          <ActionRow
+            left={
+              <Button data-testid="onboarding-skip-microphone" variant="ghost" onPress={onNext}>
+                {t('onboarding.skip')}
+              </Button>
+            }
+            beside={
+              <Button variant="tertiary" onPress={() => setPickerOpen(true)}>
+                {t('onboarding.microphone_answer_no')}
+              </Button>
+            }
+            right={
+              <Button
+                isDisabled={!error && !ready}
+                onPress={
+                  error
+                    ? () => {
+                        resetCapture();
+                        setAttempt((value) => value + 1);
+                      }
+                    : onNext
+                }
+              >
+                {t(error ? 'onboarding.microphone_retry' : 'onboarding.answer_yes')}
+              </Button>
+            }
+          />
+        }
+      >
+        <StepTitle>{t(step.title)}</StepTitle>
+        <StepDescription>{step.description ? t(step.description) : undefined}</StepDescription>
+        <Card className="mt-6 w-full max-w-[360px] gap-0 px-8 py-4">
           <p className="text-center text-sm text-muted">{t('onboarding.microphone_input')}</p>
           {/* The waveform represents machine activity: use the foreground color, without the emphasized blue. */}
           <div
-            className="mt-8 flex h-20 items-center"
+            className="mt-3 flex h-10 items-center"
             style={{ '--cmp-wave': 'var(--foreground)' } as CSSProperties}
           >
             <div className="flex w-full scale-y-[2.5]">
@@ -132,64 +165,32 @@ export function MicrophoneCheck({
             </div>
           </div>
         </Card>
-      }
-      footer={
-        <ActionRow
-          left={
-            <Button data-testid="onboarding-skip-microphone" variant="ghost" onPress={onNext}>
-              {t('onboarding.skip')}
-            </Button>
-          }
-          beside={
-            <Button variant="tertiary" onPress={() => setPickerOpen(true)}>
-              {t('onboarding.microphone_answer_no')}
-            </Button>
-          }
-          right={
-            <Button
-              isDisabled={!error && !ready}
-              onPress={
-                error
-                  ? () => {
-                      resetCapture();
-                      setAttempt((value) => value + 1);
-                    }
-                  : onNext
-              }
-            >
-              {t(error ? 'onboarding.microphone_retry' : 'onboarding.answer_yes')}
-            </Button>
-          }
-        />
-      }
-    >
-      <StepTitle>{t(step.title)}</StepTitle>
-      <StepDescription>{step.description ? t(step.description) : undefined}</StepDescription>
-      {error ? (
-        <Alert role="alert" status="danger" className="mt-10">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>{t('onboarding.microphone_failed')}</Alert.Title>
-          </Alert.Content>
-        </Alert>
-      ) : (
-        <p role="status" className="mt-10 text-base font-medium leading-[1.7] text-foreground">
-          {t(heard ? 'onboarding.microphone_heard' : 'onboarding.microphone_prompt')}
-        </p>
-      )}
+        {error ? (
+          <Alert role="alert" status="danger" className="mt-4 w-fit">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Title>{t('onboarding.microphone_failed')}</Alert.Title>
+            </Alert.Content>
+          </Alert>
+        ) : (
+          <p role="status" className="mt-10 text-base font-medium leading-[1.7] text-foreground">
+            {t(heard ? 'onboarding.microphone_heard' : 'onboarding.microphone_prompt')}
+          </p>
+        )}
 
-      <MicrophonePicker
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        selectedDeviceId={deviceId}
-        onSelect={(next) => {
-          resetCapture();
-          setDeviceId(next);
-          setAttempt((value) => value + 1);
-          void bridge().settings.update({ device: { microphoneDeviceId: next } });
-          setPickerOpen(false);
-        }}
-      />
-    </StepColumn>
+        <MicrophonePicker
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          selectedDeviceId={deviceId}
+          onSelect={(next) => {
+            resetCapture();
+            setDeviceId(next);
+            setAttempt((value) => value + 1);
+            void bridge().settings.update({ device: { microphoneDeviceId: next } });
+            setPickerOpen(false);
+          }}
+        />
+      </OnboardingContent>
+    </div>
   );
 }

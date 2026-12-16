@@ -6,12 +6,12 @@ import { shortcutBindingMatchesPressed, type ShortcutBinding } from '../../share
 import type { DesktopSettingsView } from '../../shared/ipc-contract.js';
 
 import { bridge } from '../shared/bridge.js';
-import { ShortcutKeys } from '../shared/shortcut-keys.js';
+
 import { OnboardingContent } from '../shared/onboarding-shell.js';
 import { ShortcutRecorder } from '../shared/shortcut-recorder.js';
 import { useDesktopLocalization } from '../shared/i18n.js';
 
-import { KeyboardMap, keyboardMapShows, ShortcutKeyDisplay } from './keyboard-map.js';
+import { ShortcutKeyDisplay } from './keyboard-map.js';
 import {
   ActionRow,
   BackButton,
@@ -84,8 +84,6 @@ function ShortcutConfirmation({
     });
   }, [binding, recorderOpen, signature]);
 
-  const active = binding.length > 0 && shortcutBindingMatchesPressed(binding, pressed);
-
   return (
     <div className="onboarding-task">
       <OnboardingContent
@@ -106,9 +104,7 @@ function ShortcutConfirmation({
           />
         }
       >
-        <StepTitle accessory={<ShortcutKeys binding={binding} active={active} />}>
-          {t(step.title)}
-        </StepTitle>
+        <StepTitle>{t(step.title)}</StepTitle>
         <StepDescription>{step.description ? t(step.description) : undefined}</StepDescription>
         {/* Recommended key to start on a new line per platform: macOS uses Fn, Windows uses Right Alt; copywriting follows Typeless format. */}
         <p
@@ -128,21 +124,12 @@ function ShortcutConfirmation({
         <p role="status" className="mt-10 text-base font-medium leading-[1.7] text-foreground">
           {matchedOnce ? (
             t('onboarding.shortcut_received')
-          ) : (
-            <ShortcutInstruction
-              message={t(
-                everPressed ? 'onboarding.shortcut_wrong_key' : 'onboarding.shortcut_prompt',
-              )}
-              binding={binding}
-            />
-          )}
+          ) : everPressed ? (
+            <ShortcutInstruction message={t('onboarding.shortcut_wrong_key')} binding={binding} />
+          ) : null}
         </p>
         <div className="onboarding-task-control">
-          {keyboardMapShows(binding, platform) ? (
-            <KeyboardMap binding={binding} pressedKeys={pressed} platform={platform} />
-          ) : (
-            <ShortcutKeyDisplay binding={binding} pressedKeys={pressed} />
-          )}
+          {binding.length > 0 && <ShortcutKeyDisplay binding={binding} pressedKeys={pressed} />}
         </div>
       </OnboardingContent>
 
