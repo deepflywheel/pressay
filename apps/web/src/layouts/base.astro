@@ -119,11 +119,7 @@ const jsonLd = noIndex
     {jsonLd && <script is:inline type="application/ld+json" set:html={jsonLd} />}
 
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <meta
-      name="theme-color"
-      media="(prefers-color-scheme: light)"
-      content={lightColors.surface}
-    />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content={lightColors.surface} />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content={darkColors.background} />
     <!-- HeroUI only recognizes `dark` types: modify them according to the system appearance before the first frame, and update them in real-time with system switching. -->
     <script is:inline>

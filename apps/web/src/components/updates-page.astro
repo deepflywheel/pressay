@@ -46,8 +46,7 @@ const page = en
       title: "What's new — Pressay",
       description: `See what changed in Pressay 0.1 through ${currentVersion}.`,
       heading: "What's new",
-      intro:
-        'New features, improvements, and fixes in each Pressay release.',
+      intro: 'New features, improvements, and fixes in each Pressay release.',
       current: 'Current release',
       download: 'Download Pressay',
     }
@@ -572,42 +571,57 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
       <h1 class="display-title">{page.heading}</h1>
       <p>{page.intro}</p>
     </header>
-    {years.map((year) => (
-      <section class="year" aria-labelledby={`year-${year}`}>
-        <h2 id={`year-${year}`}>{year}</h2>
-        <ol>
-          {visibleReleases.filter(({ date }) => date.startsWith(year)).map((release) => {
+    {years.map((year) => <section class="year" aria-labelledby={`year-${year}`}>
+      <h2 id={`year-${year}`}>{year}</h2>
+      <ol>
+        {visibleReleases
+          .filter(({ date }) => date.startsWith(year))
+          .map((release) => {
             const latest = release === visibleReleases[0];
             const Panel = latest ? Card : 'div';
-            return (
-              <li class:list={['entry', { latest }]} id={`v${release.version}`}>
-                <article data-release-version={release.version} aria-labelledby={`release-${release.version}`}>
-                  <Panel>
-                    <div class="meta">
-                      <span class="version">v{release.version}</span>
-                      {latest && <Chip size="sm" variant="soft" color="accent">{page.current}</Chip>}
-                      <time datetime={release.date}>{dateFormat.format(new Date(release.date))}</time>
-                    </div>
-                    <h3 id={`release-${release.version}`}>
-                      {release.title.split(/(?<=，)/u).map((phrase) => <span>{phrase}</span>)}
-                    </h3>
-                    <ul>
-                      {release.items.map((item) => <li>{item}</li>)}
-                    </ul>
-                    {latest && <LinkButton href={localizedPath('/download/', locale)} variant="primary" className="mt-6 self-start">
-                      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
-                      </svg>
-                      {page.download}
-                    </LinkButton>}
-                  </Panel>
-                </article>
-              </li>
-            );
+            return <li class:list={['entry', { latest }]} id={`v${release.version}`}>
+              <article
+                data-release-version={release.version}
+                aria-labelledby={`release-${release.version}`}
+              >
+                <Panel>
+                  <div class="meta">
+                    <span class="version">v{release.version}</span>
+                    {latest && <Chip size="sm" variant="soft" color="accent">{page.current}</Chip>}
+                    <time datetime={release.date}>{dateFormat.format(new Date(release.date))}</time>
+                  </div>
+                  <h3 id={`release-${release.version}`}>
+                    {release.title.split(/(?<=，)/u).map((phrase) => <span>{phrase}</span>)}
+                  </h3>
+                  <ul>
+                    {release.items.map((item) => <li>{item}</li>)}
+                  </ul>
+                  {latest && <LinkButton
+                    href={localizedPath('/download/', locale)}
+                    variant="primary"
+                    className="mt-6 self-start"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+                    </svg>
+                    {page.download}
+                  </LinkButton>}
+                </Panel>
+              </article>
+            </li>;
           })}
-        </ol>
-      </section>
-    ))}
+      </ol>
+    </section>)}
   </div>
 </Base>
 
@@ -643,14 +657,22 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
-  .year:first-of-type h2 { margin-top: var(--inset); }
-  ol { padding-left: 36px; }
+  .year:first-of-type h2 {
+    margin-top: var(--inset);
+  }
+  ol {
+    padding-left: 36px;
+  }
   .entry {
     position: relative;
     --node: 12px;
   }
-  .entry:not(:last-child) { padding-bottom: 44px; }
-  .latest { --node: calc(var(--inset) + 13px); }
+  .entry:not(:last-child) {
+    padding-bottom: 44px;
+  }
+  .latest {
+    --node: calc(var(--inset) + 13px);
+  }
   .entry:not(:last-child)::after {
     content: '';
     position: absolute;
@@ -682,7 +704,9 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
     background: var(--background);
     box-shadow: none;
   }
-  :global(.dark) .latest :global(.card) { background: var(--surface); }
+  :global(.dark) .latest :global(.card) {
+    background: var(--surface);
+  }
   .meta {
     display: flex;
     flex-wrap: wrap;
@@ -692,9 +716,16 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
     line-height: 24px;
     font-variant-numeric: tabular-nums;
   }
-  .version { font-weight: 600; }
-  .latest .version { color: var(--accent); font-size: 16px; }
-  time { color: var(--muted); }
+  .version {
+    font-weight: 600;
+  }
+  .latest .version {
+    color: var(--accent);
+    font-size: 16px;
+  }
+  time {
+    color: var(--muted);
+  }
   h3 {
     margin-top: 10px;
     font-size: 20px;
@@ -703,8 +734,14 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
     letter-spacing: -0.015em;
     text-wrap: balance;
   }
-  h3 span { display: inline-block; max-width: 100%; }
-  .latest h3 { font-size: 26px; margin-top: 14px; }
+  h3 span {
+    display: inline-block;
+    max-width: 100%;
+  }
+  .latest h3 {
+    font-size: 26px;
+    margin-top: 14px;
+  }
   ul {
     list-style: disc;
     margin-top: 12px;
@@ -712,22 +749,58 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
     line-height: 1.75;
     font-size: 16px;
   }
-  ul li + li { margin-top: 6px; }
-  ul li::marker { color: var(--muted); font-size: 0.8em; }
-  .latest li::marker { color: var(--accent); }
+  ul li + li {
+    margin-top: 6px;
+  }
+  ul li::marker {
+    color: var(--muted);
+    font-size: 0.8em;
+  }
+  .latest li::marker {
+    color: var(--accent);
+  }
   @media (max-width: 800px) {
-    .year { grid-template-columns: minmax(0,1fr); gap: 22px; }
-    h2 { position: static; font-size: 20px; }
-    .year:first-of-type h2 { margin-top: 0; }
-    .intro { padding: 44px 0 36px; }
-    .updates { --inset: 20px; }
-    ol { padding-left: 24px; }
-    .entry::before { left: -23px; }
-    .entry:not(:last-child)::after { left: -19px; }
-    .entry:not(:last-child) { padding-bottom: 34px; }
-    .latest h3 { font-size: clamp(18px, 5.5vw, 21px); }
-    h3 { font-size: 18px; }
-    ul { font-size: 15px; }
-    .meta { gap: 4px 8px; font-size: 13px; }
+    .year {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 22px;
+    }
+    h2 {
+      position: static;
+      font-size: 20px;
+    }
+    .year:first-of-type h2 {
+      margin-top: 0;
+    }
+    .intro {
+      padding: 44px 0 36px;
+    }
+    .updates {
+      --inset: 20px;
+    }
+    ol {
+      padding-left: 24px;
+    }
+    .entry::before {
+      left: -23px;
+    }
+    .entry:not(:last-child)::after {
+      left: -19px;
+    }
+    .entry:not(:last-child) {
+      padding-bottom: 34px;
+    }
+    .latest h3 {
+      font-size: clamp(18px, 5.5vw, 21px);
+    }
+    h3 {
+      font-size: 18px;
+    }
+    ul {
+      font-size: 15px;
+    }
+    .meta {
+      gap: 4px 8px;
+      font-size: 13px;
+    }
   }
 </style>
