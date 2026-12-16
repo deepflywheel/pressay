@@ -76,7 +76,10 @@ beforeEach(async () => {
       app: { getPlatform: () => 'darwin', getVersion: async () => '1.2.1' },
       settings: { get: async () => ({ preferences: { onboardingCompleted: false } }) },
       updates: { checkSilently },
-      auth: { onStateChanged: () => () => undefined },
+      auth: {
+        getState: async () => ({ signedIn: false, user: null }),
+        onStateChanged: () => () => undefined,
+      },
       windows: {
         onEditableFocusProbeRequested: () => () => undefined,
         onHubRouteRequested: (listener: typeof requestRoute) => {
