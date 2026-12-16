@@ -1,3 +1,4 @@
+import { deletionAuthorizationUrl } from '@pressay/contracts';
 import type { DeletionAuthResponse } from '@pressay/contracts';
 import type { DeletionAuthBody } from '@pressay/contracts';
 import { APP_LOGIN_SCHEME, ticketFromCallback } from '../services/browser-login';
@@ -1845,7 +1846,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
           });
           if (!guard.valid() || start.kind !== 'start') return null;
           const callback = await mobileRuntime.openBrowserSignIn(
-            start.authorizationUrl,
+            deletionAuthorizationUrl(method, start.authorizationUrl),
             APP_LOGIN_SCHEME,
           );
           if (!callback || !guard.valid()) return null;

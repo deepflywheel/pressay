@@ -72,7 +72,6 @@ export function DeleteAccountScreen({
     const timer = setTimeout(() => {
       setProof('');
       setStage('email');
-      setProof('');
       setError(copy.expired);
     }, 300000);
     return () => clearTimeout(timer);

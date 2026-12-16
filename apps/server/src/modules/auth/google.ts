@@ -1,5 +1,10 @@
 import type { DeletionAuthBody } from '@pressay/contracts';
-import { createGoogleOAuth, createOAuthHandshake, type GoogleOAuth } from '@deepflywheel/oauth';
+import {
+  createGoogleOAuth,
+  createOAuthHandshake,
+  type OAuthProvider,
+  type GoogleOAuth,
+} from '@deepflywheel/oauth';
 import type { GoogleStartBody } from '@pressay/contracts';
 import { getServerEnv } from '../../config/env.js';
 import { oauthFlowStore } from '../../data-access/oauth.repository.js';
@@ -38,33 +43,8 @@ export function createGoogleLogin(provider?: GoogleOAuth) {
     allowedReturnUrls: [...webReturns, ...desktopReturns],
   });
   return {
-    startDeletion(
-      input: DeletionAuthBody & { action: 'start' },
-      deletionSession: string,
-      web: boolean,
-    ) {
-      const prefix = { 'en-US': 'en', 'zh-CN': 'zh-hans', 'zh-TW': 'zh-hant' }[input.locale];
-      const origin = web ? env.billing.websiteOrigin : googleWebOrigins()[0];
-      const returnUrl =
-        origin +
-        '/' +
-        prefix +
-        '/' +
-        (web
-          ? 'billing-subscription/'
-          : 'login-complete/?deletion=1&app=' + (env.isProduction ? 'production' : 'development'));
-      return createOAuthHandshake({
-        provider: google,
-        providerId: 'google',
-        store: oauthFlowStore,
-        allowedReturnUrls: [returnUrl],
-      }).start({
-        client: 'web',
-        returnUrl,
-        clientChallenge: input.codeChallenge,
-        clientFlowId: input.flowId,
-        metadata: { deletionSession, locale: input.locale },
-      });
+    startDeletion(input: DeletionAuthBody & { action: 'start' }, session: string, web: boolean) {
+      return startDeletionOAuth(google, 'google', input, session, web);
     },
     start(input: GoogleStartBody, origin?: string) {
       if (
@@ -102,4 +82,36 @@ export function createGoogleLogin(provider?: GoogleOAuth) {
       },
     }).callback,
   };
+}
+
+export function startDeletionOAuth(
+  provider: OAuthProvider,
+  providerId: 'apple' | 'google',
+  input: DeletionAuthBody & { action: 'start' },
+  deletionSession: string,
+  web: boolean,
+) {
+  const env = getServerEnv();
+  const prefix = { 'en-US': 'en', 'zh-CN': 'zh-hans', 'zh-TW': 'zh-hant' }[input.locale];
+  const origin = web ? env.billing.websiteOrigin : googleWebOrigins()[0];
+  const returnUrl =
+    origin +
+    '/' +
+    prefix +
+    '/' +
+    (web
+      ? 'billing-subscription/'
+      : 'login-complete/?deletion=1&app=' + (env.isProduction ? 'production' : 'development'));
+  return createOAuthHandshake({
+    provider,
+    providerId,
+    store: oauthFlowStore,
+    allowedReturnUrls: [returnUrl],
+  }).start({
+    client: 'web',
+    returnUrl,
+    clientChallenge: input.codeChallenge,
+    clientFlowId: input.flowId,
+    metadata: { deletionSession, locale: input.locale },
+  });
 }

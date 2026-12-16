@@ -1,3 +1,4 @@
+import { deletionAuthorizationUrl } from '@pressay/contracts';
 import { GoogleMark, APPLE_PATH } from './login-flow';
 import { pkceChallenge, randomSecret } from '@deepflywheel/oauth/client';
 import {
@@ -14,7 +15,7 @@ import { localizedPath, type SiteLocale } from '../lib/site-locale';
 import type { BillingSession } from './billing-session';
 import { PendingLabel } from './waiting';
 
-/** Website reuse account email challenge; Captcha not converted to Bearer, deletion still binds the current Cookie identity. */
+/** Verification and final confirmation use the same Cookie session, without a login grant. */
 export function BillingAccountActions({
   session,
   locale,
@@ -85,9 +86,16 @@ export function BillingAccountActions({
     const flow = params.get('oauth_flow');
     if (!flow) return;
     history.replaceState(history.state, '', location.pathname + location.search);
-    const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null');
-    if (saved?.flow !== flow || saved.id !== session.id) return;
-    sessionStorage.removeItem(key);
+    let saved: { flow: string; id: string; verifier: string; expires: number } | null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+      if (saved?.flow !== flow || saved.id !== session.id) return;
+      sessionStorage.removeItem(key);
+    } catch {
+      setAction('delete');
+      setError(ui.failed);
+      return;
+    }
     setAction('delete');
     const ticket = params.get('oauth_ticket');
     if (!ticket || saved.expires < Date.now()) {
@@ -135,7 +143,7 @@ export function BillingAccountActions({
         key,
         JSON.stringify({ flow, verifier, id: session.id, expires: Date.now() + 600000 }),
       );
-      location.assign(r.authorizationUrl);
+      location.assign(deletionAuthorizationUrl(m, r.authorizationUrl));
     } catch (err) {
       if (!session.signal.aborted) {
         setBusy(false);

@@ -324,3 +324,27 @@ it('焦点重验未完成时不使用已取消身份发验证码，同一身份�
 
   expect(codeInput()).not.toBeNull();
 });
+
+it('官网 OAuth 回跳只恢复同账户的复验，清掉 verifier 后仍需点击永久删除', async () => {
+  const flow = 'f'.repeat(43),
+    ticket = 't'.repeat(43),
+    verifier = 'v'.repeat(43);
+  window.location.hash = '#oauth_flow=' + flow + '&oauth_ticket=' + ticket;
+  sessionStorage.setItem(
+    'pressay.deletion',
+    JSON.stringify({ flow, verifier, id: 'owner@example.com', expires: Date.now() + 60000 }),
+  );
+  mounted = await mount(BillingPage, { locale: 'en-US', copy, mode: 'billing' });
+  await settle();
+  expect(sessionStorage.getItem('pressay.deletion')).toBeNull();
+  expect(billingApi.deletionAuth).toHaveBeenCalledWith(
+    { action: 'exchange', ticket, verifier },
+    expect.any(AbortSignal),
+  );
+  expect(billingApi.deleteAccount).not.toHaveBeenCalled();
+  await click(button('Permanently delete account'));
+  expect(billingApi.deleteAccount).toHaveBeenCalledWith(
+    { proof: 'proof' },
+    expect.any(AbortSignal),
+  );
+});

@@ -1,3 +1,4 @@
+import { deletionAuthorizationUrl } from '@pressay/contracts';
 import { createHash, randomBytes } from 'node:crypto';
 import type { DeletionAuthBody, DeletionAuthResponse } from '@pressay/contracts';
 import { createBrowserLogin } from './browser-login.js';
@@ -548,7 +549,7 @@ class AuthStore extends EventEmitter {
     this.signOutLocally('sign-out');
   }
 
-  /** Delete the second confirmation and reuse the login verification code: Apply with the account email, sharing the cooling period and login process. */
+  /** Keep deletion callbacks separate from browser sign-in. */
   private deletionCallback: ((url: string | null) => boolean) | null = null;
   private deletionGeneration = 0;
   async deletionAuth(
@@ -598,6 +599,7 @@ class AuthStore extends EventEmitter {
         codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
       });
       if (!active() || start?.kind !== 'start' || !protocol) return null;
+      const destination = deletionAuthorizationUrl(method, start.authorizationUrl);
       const ticket = await new Promise<string | null>((resolve) => {
         const timer = setTimeout(() => finish(null), 600000);
         const finish = (value: string | null) => {
@@ -616,7 +618,7 @@ class AuthStore extends EventEmitter {
           return true;
         };
         this.deletionCallback = receive;
-        void open(start.authorizationUrl).catch(() => finish(null));
+        void open(destination).catch(() => finish(null));
       });
       if (!ticket || !active()) return null;
       result = await call({ action: 'exchange', ticket, verifier });

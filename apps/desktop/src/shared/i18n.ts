@@ -470,8 +470,7 @@ const en = {
   'onboarding.edit_applied': 'Rewritten as “{instruction}”',
   'onboarding.selection_was': 'Selected text was:',
   'account.delete_type_email': 'To continue, type your account email {email}.',
-  'account.delete_code_sent':
-    'A code was sent to {email}. Enter it, then select “Delete Permanently” to confirm.',
+  'account.delete_code_sent': 'Enter the six-digit code sent to {email}.',
   'settings.spoken_limit':
     'Up to {count} languages as soft recognition hints. Leave empty to use the defaults.',
   'language.default': 'Default: {languages}',
@@ -1240,7 +1239,7 @@ const zhCN: Catalog = {
   'onboarding.edit_applied': '已按「{instruction}」改写',
   'onboarding.selection_was': '选中时是：',
   'account.delete_type_email': '输入账户邮箱 {email} 以继续。',
-  'account.delete_code_sent': '验证码已发送到 {email}。输入验证码后，选择“永久删除”以确认。',
+  'account.delete_code_sent': '请输入发送至 {email} 的六位验证码。',
   'settings.spoken_limit': '最多 {count} 种常用语言作为识别软提示，留空使用默认语言。',
   'language.default': '默认：{languages}',
   'settings.auto_device': '自动选择（{value}）',
@@ -1952,7 +1951,7 @@ const zhTW: Catalog = {
   'onboarding.edit_applied': '已按「{instruction}」改寫',
   'onboarding.selection_was': '選取時是：',
   'account.delete_type_email': '輸入帳戶電子郵件 {email} 以繼續。',
-  'account.delete_code_sent': '驗證碼已寄送至 {email}。輸入驗證碼後，選擇「永久刪除」以確認。',
+  'account.delete_code_sent': '請輸入寄至 {email} 的六位驗證碼。',
   'settings.spoken_limit': '最多 {count} 種常用語言作為辨識軟提示，留空使用預設語言。',
   'language.default': '預設：{languages}',
   'settings.auto_device': '自動選擇（{value}）',

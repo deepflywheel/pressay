@@ -41,6 +41,14 @@ const probes = vi.hoisted(() => {
       replaceHistoryEntry: vi.fn(async () => undefined),
       countWords: vi.fn(async () => 7),
       quarantineFile: vi.fn(async () => true),
+      createOAuthSecrets: vi.fn(async () => ({
+        verifier: 'v'.repeat(43),
+        flowId: 'f'.repeat(43),
+        challenge: 'c'.repeat(43),
+      })),
+      openBrowserSignIn: vi.fn(
+        async () => 'pressay://auth/browser#flow=' + 'f'.repeat(43) + '&ticket=' + 't'.repeat(43),
+      ),
       deleteAccountData: vi.fn(async (_ownerId: string) => undefined),
       markAccountPendingDeletion: vi.fn(async (_ownerId: string) => undefined),
       listPendingAccountDeletions: vi.fn(async () => [] as string[]),
@@ -67,6 +75,7 @@ const probes = vi.hoisted(() => {
         challengeToken: 'deletion-challenge-1',
         resendAfterSeconds: 60,
       })),
+      deletionAuth: vi.fn(),
       deleteAccount: vi.fn(
         async (_token: string, _challengeToken: string, _code: string) => undefined,
       ),
@@ -125,6 +134,7 @@ vi.mock('./features/purchases/store-purchases-runtime', () => ({
   storePurchases: probes.purchases,
 }));
 vi.mock('../services/api-client', () => ({
+  deletionAuth: probes.api.deletionAuth,
   mobilePolicy: { check: probes.api.checkPolicy },
   requestEmailOtp: (...args: unknown[]) =>
     probes.api.requestEmailOtp(...(args as [string, string])),
@@ -497,6 +507,30 @@ describe('登出与注销的本地清理不再静默吞错', () => {
     act(() => renderer.unmount());
   });
 
+  it('移动端 Google 复验返回后不自动删号，只有最终确认才提交凭证并清理', async () => {
+    probes.runtime.readStore.mockResolvedValue(signedInStore());
+    const renderer = await mount();
+    const proof = 'p'.repeat(43);
+    probes.api.deletionAuth
+      .mockResolvedValueOnce({
+        kind: 'start',
+        authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=test',
+      })
+      .mockResolvedValueOnce({ kind: 'verified', proof });
+    expect(await contextRef.current!.verifyDeletion('google')).toEqual({ kind: 'verified', proof });
+    expect(probes.api.deletionAuth).toHaveBeenLastCalledWith('a'.repeat(40), {
+      action: 'exchange',
+      ticket: 't'.repeat(43),
+      verifier: 'v'.repeat(43),
+    });
+    expect(probes.api.deleteAccount).not.toHaveBeenCalled();
+    await act(async () => {
+      await contextRef.current!.removeAccount(proof);
+    });
+    expect(probes.api.deleteAccount).toHaveBeenCalledWith('a'.repeat(40), proof, undefined);
+    expect(probes.runtime.deleteAccountData).toHaveBeenCalledWith(OWNER_ID);
+    act(() => renderer.unmount());
+  });
   it('注销：先持久登记，再清凭据和目录；失败留待本机重试', async () => {
     probes.runtime.deleteAccountData.mockRejectedValue(new Error('dir busy'));
     probes.runtime.readStore.mockResolvedValue(signedInStore());

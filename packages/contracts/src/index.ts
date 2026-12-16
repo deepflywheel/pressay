@@ -314,6 +314,7 @@ export {
   deletionAuthContract,
   DELETION_AUTH_ENDPOINT,
   DELETION_AUTH_REQUEST_SCHEMA,
+  deletionAuthorizationUrl,
   deletionChoices,
   deletionCopy,
   DELETE_ME_ENDPOINT,

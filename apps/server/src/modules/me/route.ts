@@ -122,7 +122,7 @@ export function registerMeRoutes(app: FastifyInstance): void {
     const result = await authService.confirmAccountDeletion({
       account,
       ...('proof' in parsed.body
-        ? { challengeToken: parsed.body.proof, emailOtpCode: '', proofSession: request.authToken! }
+        ? { proof: parsed.body.proof, sessionToken: request.authToken! }
         : parsed.body),
     });
     if (!result.ok) return sendNoContentResult(reply, result);

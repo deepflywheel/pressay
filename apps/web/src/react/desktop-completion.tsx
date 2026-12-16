@@ -9,6 +9,8 @@ import { controlView, textView, type ControlState } from './view-state';
 export interface DesktopCompletionCopy {
   readonly title: string;
   readonly pending: string;
+  readonly deletionHint?: string;
+  readonly deletionError?: string;
   readonly ready: string;
   readonly hint: string;
   readonly open: string;
@@ -57,10 +59,10 @@ export default function DesktopCompletion({
         ? {
             ...copy,
             ready: copy.title,
-            hint: copy.open,
+            hint: copy.deletionHint ?? copy.open,
             failed: copy.title,
             cancelled: copy.title,
-            invalid: copy.open,
+            invalid: copy.deletionError ?? copy.open,
           }
         : copy,
     });

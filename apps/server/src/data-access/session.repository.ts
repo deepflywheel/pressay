@@ -28,6 +28,18 @@ interface SessionRow {
 }
 
 export const sessionRepository = {
+  async consumeDeletionProof(client: PoolClient, userId: string, token: string, proof: string) {
+    const consumed = await client.query(
+      `UPDATE sessions SET deletion_hash=NULL, deletion_expires_at=NULL
+ WHERE user_id=$1 AND token_hash=$2 AND deletion_hash=$3
+ AND deletion_expires_at>clock_timestamp() AND expires_at>clock_timestamp()`,
+      [userId, hashToken(token), hashToken(proof)],
+    );
+    return consumed.rowCount === 1
+      ? { ok: true as const }
+      : { ok: false as const, reason: 'expired' as const };
+  },
+
   /** Only for Admin-specific authentication access; shares the transaction with verification code consumption, does not increase existing customer sessions. */
   async createAdmin(
     userId: string,

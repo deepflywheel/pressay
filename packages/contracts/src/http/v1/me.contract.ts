@@ -223,6 +223,15 @@ export const deletionAuthContract = defineEndpointContract({
 });
 export type DeletionAuthBody = InferEndpointBody<typeof deletionAuthContract>;
 export type DeletionAuthResponse = InferEndpointResponse<typeof deletionAuthContract>;
+/** Native clients must never forward an arbitrary scheme to the system browser. */
+export function deletionAuthorizationUrl(provider: 'google' | 'apple', url: string) {
+  const base =
+    provider === 'apple'
+      ? 'https://appleid.apple.com/auth/authorize?'
+      : 'https://accounts.google.com/o/oauth2/v2/auth?';
+  if (!url.startsWith(base)) throw new Error('Invalid verification destination');
+  return url;
+}
 export function deletionChoices(
   options: Extract<DeletionAuthResponse, { kind: 'options' }>,
   alternate: boolean,

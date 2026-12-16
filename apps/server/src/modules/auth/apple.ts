@@ -3,7 +3,7 @@ import { createAppleOAuth, createOAuthHandshake, type OAuthProvider } from '@dee
 import type { AppleStartBody } from '@pressay/contracts';
 import { getServerEnv } from '../../config/env.js';
 import { oauthFlowStore } from '../../data-access/oauth.repository.js';
-import { googleWebOrigins } from './google.js';
+import { startDeletionOAuth, googleWebOrigins } from './google.js';
 
 export function createAppleLogin(provider?: OAuthProvider) {
   const env = getServerEnv();
@@ -34,33 +34,8 @@ export function createAppleLogin(provider?: OAuthProvider) {
     allowedReturnUrls: returns,
   });
   return {
-    startDeletion(
-      input: DeletionAuthBody & { action: 'start' },
-      deletionSession: string,
-      web: boolean,
-    ) {
-      const prefix = { 'en-US': 'en', 'zh-CN': 'zh-hans', 'zh-TW': 'zh-hant' }[input.locale];
-      const origin = web ? env.billing.websiteOrigin : googleWebOrigins()[0];
-      const returnUrl =
-        origin +
-        '/' +
-        prefix +
-        '/' +
-        (web
-          ? 'billing-subscription/'
-          : 'login-complete/?deletion=1&app=' + (env.isProduction ? 'production' : 'development'));
-      return createOAuthHandshake({
-        provider: apple,
-        providerId: 'apple',
-        store: oauthFlowStore,
-        allowedReturnUrls: [returnUrl],
-      }).start({
-        client: 'web',
-        returnUrl,
-        clientChallenge: input.codeChallenge,
-        clientFlowId: input.flowId,
-        metadata: { deletionSession, locale: input.locale },
-      });
+    startDeletion(input: DeletionAuthBody & { action: 'start' }, session: string, web: boolean) {
+      return startDeletionOAuth(apple, 'apple', input, session, web);
     },
     start(input: AppleStartBody, origin?: string) {
       if (

@@ -27,7 +27,7 @@ import {
   otpRepository,
 } from '../../data-access/otp.repository.js';
 import { handoffTicketRepository } from '../../data-access/handoff-ticket.repository.js';
-import { hashToken, sessionRepository } from '../../data-access/session.repository.js';
+import { sessionRepository } from '../../data-access/session.repository.js';
 import { toAuthUser, userRepository } from '../../data-access/user.repository.js';
 import { sendOtpEmail } from '../../integrations/email/otp-mailer.js';
 import { hasAdminQualification } from '../../platform/auth/admin-access.js';
@@ -269,22 +269,19 @@ export function createAuthService(
       }
     },
 
-    /**
-     * Closeout second confirmation reuse login challenge: Only recognizes the challenge directed to the session account email.
-     * All other email addresses are treated as invalid and not consumed; paid accounts undergo persistent verification of intent first, and then atomic deletion is performed after confirming the termination of renewal charges.
-     */
-    async confirmAccountDeletion(input: {
-      account: { readonly id: string; readonly email: string };
-      challengeToken: string;
-      emailOtpCode: string;
-      proofSession?: string;
-    }): Promise<NoContentServiceResult> {
+    /** A proof is consumed atomically with deletion or a durable billing intent. Older apps submit an OTP directly. */
+    async confirmAccountDeletion(
+      input: { account: { readonly id: string; readonly email: string } } & (
+        | { proof: string; sessionToken: string }
+        | { challengeToken: string; emailOtpCode: string }
+      ),
+    ): Promise<NoContentServiceResult> {
       try {
         const existingIntent = await hasBillingDeletionIntent(input.account.id);
         if (!existingIntent) {
-          const payload = input.proofSession ? null : decodeChallengeToken(input.challengeToken);
+          const payload = 'proof' in input ? null : decodeChallengeToken(input.challengeToken);
           const accountEmail = input.account.email.trim().toLowerCase();
-          if (!input.proofSession && (!payload || payload.email !== accountEmail)) {
+          if ('challengeToken' in input && (!payload || payload.email !== accountEmail)) {
             return failure('otp_expired', '删除确认已失效，请重新获取验证码');
           }
           const verified = await withTransaction(async (client) => {
@@ -296,35 +293,32 @@ export function createAuthService(
             ) {
               return { ok: true as const, deleted: false };
             }
-            const consumed = input.proofSession
-              ? {
-                  ok:
-                    (
-                      await client.query(
-                        `UPDATE sessions SET deletion_hash=NULL,deletion_expires_at=NULL WHERE user_id=$1 AND token_hash=$2 AND deletion_hash=$3 AND deletion_expires_at>clock_timestamp() AND expires_at>clock_timestamp()`,
-                        [
-                          input.account.id,
-                          hashToken(input.proofSession),
-                          hashToken(input.challengeToken),
-                        ],
-                      )
-                    ).rowCount === 1,
-                  reason: 'expired',
-                }
-              : await otpRepository.consume(
-                  {
-                    challengeId: payload!.challengeId,
-                    email: accountEmail,
-                    code: input.emailOtpCode,
-                  },
-                  client,
-                );
+            const consumed =
+              'proof' in input
+                ? await sessionRepository.consumeDeletionProof(
+                    client,
+                    input.account.id,
+                    input.sessionToken,
+                    input.proof,
+                  )
+                : await otpRepository.consume(
+                    {
+                      challengeId: payload!.challengeId,
+                      email: accountEmail,
+                      code: input.emailOtpCode,
+                    },
+                    client,
+                  );
             if (!consumed.ok) return { ok: false as const, reason: consumed.reason };
             if (!state.hasBillingAccount) {
               await userRepository.deleteAccount(input.account.id, client);
               return { ok: true as const, deleted: true };
             }
-            await recordBillingDeletionIntent(input.account.id, input.challengeToken, client);
+            await recordBillingDeletionIntent(
+              input.account.id,
+              'proof' in input ? input.proof : input.challengeToken,
+              client,
+            );
             return { ok: true as const, deleted: false };
           });
           if (!verified.ok)
