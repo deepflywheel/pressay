@@ -173,3 +173,13 @@
     );
   }
 }
+
+@container home (width < 780px) {
+  [data-testid='home-insight-grid'] .card {
+    padding-block: 12px;
+    gap: 4px;
+  }
+  [data-testid='home-insight-grid'] svg {
+    margin-bottom: 0;
+  }
+}

@@ -353,7 +353,7 @@
 .onboarding-task .onboarding-footer {
   padding: 24px 0 0;
 }
-.onboarding-shell .button--primary {
+.onboarding-shell .button--primary:not(.onboarding-practice-action) {
   min-width: 112px;
 }
 .onboarding-task [role='status'] {
@@ -492,7 +492,7 @@
   border: 0;
   border-radius: 15px;
 }
-.onboarding-shell .button--primary {
+.onboarding-shell .button--primary:not(.onboarding-practice-action) {
   border-radius: 12px;
   min-height: 38px;
 }
@@ -586,4 +586,24 @@
 [data-testid='onboarding-practice-field'] {
   background: var(--surface);
   line-height: 1.7;
+}
+
+/* Reserve the same six-row footprint for each questionnaire, including translated labels. */
+.onboarding-survey-grid {
+  grid-auto-rows: 48px;
+  min-height: 344px;
+  align-content: start;
+}
+:lang(en).onboarding-survey-grid {
+  gap: 5px 12px;
+  grid-auto-rows: 38px;
+  min-height: 388px;
+  margin-top: 14px;
+}
+:lang(en).onboarding-survey-grid :is(.onboarding-survey-option, .radio__content) {
+  min-height: 38px;
+  padding-block: 0;
+}
+.onboarding-content:has(.onboarding-survey-grid) .onboarding-footer .button--primary {
+  min-width: 144px;
 }
