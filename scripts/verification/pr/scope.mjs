@@ -47,7 +47,17 @@ export function selectPullRequestScope(files, before, after) {
   );
   let attestation = false;
 
+  const desktopInfrastructure = new Set([
+    'scripts/toolchain/scripts/e2e-vm/provision-base.sh',
+    'scripts/verification/e2e/desktop-mirror-inputs.mjs',
+    'tests/repository/e2e-mirror-inputs.test.mjs',
+  ]);
   for (const file of files) {
+    if (desktopInfrastructure.has(file)) {
+      addApp('desktop', file, ['macos']);
+      addReason('repository', file);
+      continue;
+    }
     if (isAttestationInput(file)) {
       attestation = true;
       addReason('attestation', file);

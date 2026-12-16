@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { unitTasks } from './android-tasks.mjs';
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -202,11 +203,17 @@ try {
     [
       '--project-dir',
       androidDir,
+      ...(process.env.DF_PR_HEAD ? unitTasks : []),
       ':app:assembleProductionQa',
       ':app:assembleProductionQaAndroidTest',
       '--console=plain',
     ],
-    { cwd: androidDir, env, stdio: 'inherit', timeout: 600_000 },
+    {
+      cwd: androidDir,
+      env,
+      stdio: 'inherit',
+      timeout: process.env.DF_PR_HEAD ? 1_800_000 : 600_000,
+    },
   );
   if (build.error) throw build.error;
   if (build.status !== 0)
