@@ -43,6 +43,27 @@ describe('Prompt 探针的统计分母', () => {
       vi.unstubAllEnvs();
     }
   });
+  it('隐式改口专项集同时覆盖撤回、原话保全、跨段修订和翻译，且不复用提示词示例', () => {
+    const cases = parseCases(
+      JSON.parse(readFileSync(new URL('./implicit-correction.json', import.meta.url), 'utf8')),
+    );
+    const ids = new Set(cases.map((item) => item.id));
+    expect(ids.size).toBe(cases.length);
+    for (const id of ['date', 'quote', 'reading', 'invalid', 'uncertain', 'new-event']) {
+      expect(ids.has(`implicit/${id}`)).toBe(true);
+    }
+    expect(cases.some((item) => item.mode === 'dictation' && item.initialDraft)).toBe(true);
+    expect(cases.some((item) => item.mode === 'dictation' && item.outputLanguage === 'en')).toBe(
+      true,
+    );
+    const prompt = makeFullSystem({ outputLanguage: 'auto', vocabulary: [] });
+    for (const item of cases) {
+      if (item.mode !== 'dictation') throw new Error(item.id);
+      expect(item.reviewCriteria?.trim()).toBeTruthy();
+      expect(item.mustMatch?.length).toBeGreaterThan(0);
+      expect(prompt).not.toContain((item.initialDraft?.rawHistory ?? '') + item.deltas.join(''));
+    }
+  });
   it('发版内容集覆盖改口语义、口述不误译、翻译、指令创作、简繁字形与 9 分钟分批长文本', () => {
     const cases = parseCases(
       JSON.parse(readFileSync(new URL('./release-content.json', import.meta.url), 'utf8')),
