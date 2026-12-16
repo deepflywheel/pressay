@@ -1576,3 +1576,44 @@ describe('阻断点接线', () => {
     expectSourceToContain(testflight, "'check', '--platforms', 'ios', '--report']");
   });
 });
+
+describe('inline acceptance rows', () => {
+  const registration = {
+    inline: true,
+    casePlatforms: new Map([
+      ['A1', ['ios']],
+      ['A2', ['android']],
+      ['A3', ['ios', 'android']],
+    ]),
+  };
+  const text = [
+    '## Sign-in [iOS · Android]',
+    '- [ ] **A1 / A2 Login** → Sign in → Account visible。',
+    '  - Evidence: screen recording',
+    '- [ ] **A3 Logout** → Sign out → Account hidden。',
+  ].join('\n');
+
+  it('binds the same row and notes to both IDs without capturing the next row', () => {
+    const cases = parseCases(text, 'guide', registration);
+    expect(cases.map((item) => item.id)).toEqual(['A1', 'A2', 'A3']);
+    expect(caseSection(text, 'A1')).toBe(caseSection(text, 'A2'));
+    expect(caseSection(text, 'A1')).toContain('screen recording');
+    expect(caseSection(text, 'A1')).not.toContain('Logout');
+    expect(caseSection(text.replace('visible', 'changed'), 'A3')).toBe(caseSection(text, 'A3'));
+    expect(caseSection(text, 'A4')).toBeNull();
+  });
+
+  it('rejects incomplete, ambiguous or duplicated registrations', () => {
+    for (const invalid of [
+      text.replace('A1 / A2', 'A1'),
+      text.replace('A1 / A2', 'A1 / A3'),
+      text.replace('A1 / A2', 'A1 / A2 / A9'),
+      text.replace('A3 Logout', 'A1 / A2 Logout'),
+      text.replace('Android', 'Unknown'),
+      text.replace(' → Account visible。', ''),
+      text.replace(' → Sign in', ' → Extra → Sign in'),
+    ]) {
+      expect(() => parseCases(invalid, 'guide', registration)).toThrow();
+    }
+  });
+});

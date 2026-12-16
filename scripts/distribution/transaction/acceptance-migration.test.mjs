@@ -106,7 +106,8 @@ function validateDuplicateChecks(rows, sectionFor) {
       .filter((line) => /^- \[[ x]\]/u.test(line));
     for (const platform of row.platforms) {
       for (const check of checks) {
-        const key = `${platform} ${check.replace(/\s+/gu, '')}`;
+        const actionAndResult = check.replace(/^- \[[ x]\] \*\*[^*]+\*\* → /u, '');
+        const key = `${platform} ${actionAndResult.replace(/\s+/gu, '')}`;
         if (seen.has(key)) throw new Error(`${platform} 重复验收: ${seen.get(key)} 与 ${row.key}`);
         seen.set(key, row.key);
       }
@@ -144,14 +145,16 @@ function validateReuse(rows, sectionFor) {
       }
     }
     const linked = new Set();
-    for (const line of section.split('\n').filter((line) => line.startsWith('- 复用：'))) {
-      for (const match of line.matchAll(/\[[^\]]+\]\(([^#)]+\.md)#([a-z]+\d+)-[^)]+\)/gu)) {
+    for (const line of section
+      .split('\n')
+      .filter((line) => line.trimStart().startsWith('- 复用：'))) {
+      for (const match of line.matchAll(/\[([A-Z]\d+)\]\(([^#)]+\.md)#[^)]+\)/gu)) {
         const destination = path.posix.normalize(
-          path.posix.join(path.posix.dirname(documentFor(row)), match[1]),
+          path.posix.join(path.posix.dirname(documentFor(row)), match[2]),
         );
         const theme = documents.get(destination);
-        if (!theme) throw new Error(`${row.key} 的复用链接未登记: ${match[1]}`);
-        linked.add(`${theme}/${match[2].toUpperCase()}`);
+        if (!theme) throw new Error(`${row.key} 的复用链接未登记: ${match[2]}`);
+        linked.add(`${theme}/${match[1]}`);
       }
     }
     if (
@@ -225,26 +228,23 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     ).toEqual(oldKeys.sort());
   });
 
-  it('每个编号标题标明原平台，场景为单句且不再整项限定人工', () => {
-    for (const row of activeCases) {
-      const section = caseSection(read(target(row)), row.id);
-      const platforms = row.platforms.map((platform) =>
-        Object.keys(PLATFORMS).find((name) => PLATFORMS[name] === platform),
-      );
-      expect(section, row.key).toMatch(
-        new RegExp(`^## ${row.id} 【${platforms.join('、')}】[^\\n]+\\n`, 'u'),
-      );
-      expect(section, row.key).not.toMatch(/需人工确认|^- 执行：/mu);
-      expect(row.handoff ?? [], row.key).toEqual(handoffs[row.id] ?? []);
-      expect(section.includes('- 人工接力：'), row.key).toBe(Boolean(handoffs[row.id]));
-      const checks = section.split('\n').filter((line) => /^- \[[ x]\]/u.test(line));
-      expect(checks.length > 0 || Object.keys(row.reuse ?? {}).length > 0, row.key).toBe(true);
-      expect(checks.length, row.key).toBeLessThanOrEqual(5);
-      for (const check of checks) {
-        expect(check, row.key).toMatch(/^- \[[ x]\] .+；.+。$/u);
-        expect(check.replace(/\[[^\]]+\]\([^)]+\)/gu, '链接'), row.key).not.toMatch(/。.+。$/u);
+  it('validates every inline action, outcome, platform and handoff', () => {
+    for (const doc of registry.docs) {
+      expect(doc.inline).toBe(true);
+      for (const c of parseCases(read(doc.doc), doc.doc, doc)) {
+        const row = metadata.get(`${doc.key}/${c.id}`);
+        const ordered = ['macos', 'windows', 'ios', 'android', 'website'].filter((p) =>
+          c.platforms.includes(p),
+        );
+        expect(c.platforms).toEqual(ordered);
+        expect(c.section).not.toMatch(/需人工确认|^- 执行：/mu);
+        expect(row?.handoff ?? []).toEqual(handoffs[c.id] ?? []);
+        expect(c.section.includes('- 人工接力：')).toBe(Boolean(handoffs[c.id]));
+        const checks = c.section.split('\n').filter((line) => /^- \[[ x]\]/u.test(line));
+        expect(checks).toHaveLength(1);
+        expect(checks[0].split(' → ')).toHaveLength(3);
+        expect(checks[0].replace(/\[[^\]]+\]\([^)]+\)/gu, 'link')).not.toMatch(/。.+。$/u);
       }
-      expect(section, row.key).not.toMatch(/^- (?:步骤|通过标准|适用平台)：|^ {2}\d+\. |^### /mu);
     }
   });
 
@@ -259,7 +259,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     validateDuplicateChecks(activeCases, (row) => caseSection(read(target(row)), row.id));
     const first = { key: 'a/A1', platforms: ['macos'] };
     const second = { key: 'b/B1', platforms: ['macos'] };
-    const section = () => '- [ ] 发起动作；核对结果。';
+    const section = (row) => `- [ ] **${row.key.split('/')[1]} Scenario** → Act → Verify。`;
 
     expect(() => validateDuplicateChecks([first, second], section)).toThrow('重复验收');
     expect(() =>
@@ -457,12 +457,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
           expect(platforms, key).toEqual(remainingPlatforms(row));
           expect(doc.smoke.has(c.id), key).toBe(row.smoke);
         } else {
-          const titlePlatforms = c.title
-            .match(/^【([^】]+)】/u)?.[1]
-            .split('、')
-            .map((name) => (name === 'Web' ? 'website' : PLATFORMS[name]));
-          expect(doc.casePlatforms.get(c.id), key).toEqual(titlePlatforms);
-          expect(titlePlatforms?.length, key).toBeGreaterThan(0);
+          expect(doc.casePlatforms.get(c.id).toSorted()).toEqual(c.platforms.toSorted());
           expect(caseSection(source, c.id), key).toMatch(/^- \[[ x]\] .+/mu);
         }
         current.push({ key, platforms, section: caseSection(source, c.id) });
@@ -490,8 +485,9 @@ describe('主题验收迁移的完整性与门禁登记', () => {
         const relative = path.posix.relative('acceptance', doc.doc);
         for (const c of parseCases(read(doc.doc), doc.doc)) {
           if (!(doc.casePlatforms.get(c.id) ?? doc.platforms).includes(platform)) continue;
+          const destination = `../../../acceptance/${relative}#${slug(c.heading)}`;
           expect(guide, `${platform} 未列出 ${doc.key}/${c.id}`).toContain(
-            `/${relative}#${c.id.toLowerCase()}-`,
+            `[${c.id}](${destination})`,
           );
         }
       }
@@ -510,11 +506,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     expect(read('acceptance/README.md')).toContain('[Billing](billing.md)');
     for (const c of cases) {
       const section = caseSection(read(doc.doc), c.id);
-      const platforms = c.title
-        .match(/^【([^】]+)】/u)?.[1]
-        .split('、')
-        .map((name) => (name === 'Web' ? 'website' : PLATFORMS[name]));
-      expect(doc.casePlatforms.get(c.id), c.id).toEqual(platforms);
+      expect(doc.casePlatforms.get(c.id).toSorted()).toEqual(c.platforms.toSorted());
       expect(section, c.id).toMatch(/^- \[[ x]\] .+/mu);
     }
   });
