@@ -141,9 +141,9 @@ const VIEW_TITLES = {
   enterprise: 'nav.enterprise',
 } as const satisfies Record<View, MessageKey>;
 
-const SESSION_KEY = 'pressay.admin.session';
+const SESSION_KEY = 'pressay.admin.binding';
 
-/** sessionStorage only stores tokens; identity display information such as email is read back from Me resources after login. */
+/** Only the public browser binding is shared across tabs. The secret stays in an HttpOnly cookie. */
 export interface StoredSession {
   token: string;
 }
@@ -162,10 +162,12 @@ const WIDE_LAYOUT_QUERY = '(min-width: 769px)';
 
 function readSession(): StoredSession | null {
   try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
+    const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredSession>;
-    return typeof parsed.token === 'string' && parsed.token ? { token: parsed.token } : null;
+    return typeof parsed.token === 'string' && parsed.token.startsWith('browser.')
+      ? { token: parsed.token }
+      : null;
   } catch {
     return null;
   }
@@ -234,28 +236,42 @@ function LocalePicker({
 
 export function App(): React.JSX.Element {
   const [session, setSession] = useState<StoredSession | null>(readSession);
+  useEffect(() => {
+    sessionStorage.removeItem('pressay.admin.session');
+    const sync = () => {
+      const next = readSession();
+      setSession((current) => (current?.token === next?.token ? current : next));
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SESSION_KEY || event.key === null) sync();
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('pageshow', sync);
+    sync();
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', sync);
+    };
+  }, []);
+  if (!session)
+    return (
+      <Login
+        onSignedIn={(next) => {
+          localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+          setSession(next);
+        }}
+      />
+    );
   return (
-    <>
-      {session ? (
-        <Dashboard
-          session={session}
-          onSignedOut={() => {
-            setSession((current) => {
-              if (current?.token !== session.token) return current;
-              sessionStorage.removeItem(SESSION_KEY);
-              return null;
-            });
-          }}
-        />
-      ) : (
-        <Login
-          onSignedIn={(next) => {
-            sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
-            setSession(next);
-          }}
-        />
-      )}
-    </>
+    <Dashboard
+      key={session.token}
+      session={session}
+      onSignedOut={() => {
+        if (readSession()?.token === session.token) localStorage.removeItem(SESSION_KEY);
+        const next = readSession();
+        setSession((current) => (current?.token === session.token ? next : current));
+      }}
+    />
   );
 }
 
@@ -294,7 +310,7 @@ export function Login({
           await adminApi.overview(result.session.accessToken);
         } catch (probeFailure) {
           // Grant of permissions after session issuance: Only a token is lost on the client when the permissions are insufficient (`give_up`, i.e., forbidden)
-          // A 30-day session will be left on the server for non-Admin email addresses. First, try to revoke it, then proceed with the failed UI;
+          // An unused session will be left on the server for non-Admin email addresses. First, try to revoke it, then proceed with the failed UI;
           // Revocation failed without blocking (token discarded, just waiting for the server to expire naturally).
           if (actionOf(probeFailure) === 'give_up') {
             await adminApi.signOut(result.session.accessToken).catch((reason: unknown) => {

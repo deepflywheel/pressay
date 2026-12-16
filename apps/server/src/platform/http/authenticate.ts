@@ -34,7 +34,14 @@ export async function resolveSessionUser(
  * For the client, the processing method is the same; the only difference is whether the session exists or not.
  */
 export async function requireSession(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-  const token = extractBearerToken(request.headers.authorization);
+  return authenticateToken(request, reply, extractBearerToken(request.headers.authorization));
+}
+
+export async function authenticateToken(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  token: string | null,
+): Promise<void> {
   if (!token) {
     // Both error messages and the 401 WWW-Authenticate challenge are sent through a unified outlet, eliminating the need to write separate versions at the routing layer.
     await sendServiceResult(reply, failure('unauthorized', '缺少访问凭据'));

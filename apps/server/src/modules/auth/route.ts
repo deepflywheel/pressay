@@ -29,6 +29,11 @@ import {
 } from '@pressay/contracts';
 import type { FastifyInstance } from 'fastify';
 
+import {
+  adminBrowserOrigin,
+  clearAdminCookie,
+  issueAdminCookie,
+} from '../../platform/http/admin-browser.js';
 import { getServerEnv } from '../../config/env.js';
 import { handoffTicketRepository } from '../../data-access/handoff-ticket.repository.js';
 import { usageRecordRepository } from '../../data-access/usage-record.repository.js';
@@ -184,7 +189,17 @@ export function registerAuthRoutes(
       const input = createAdminSessionContract.request.safeParse({ body: request.body });
       if (!input.success)
         return sendServiceResult(reply, failure('invalid_request', '登录信息无效'));
-      return sendServiceResult(reply, await authService.createAdminSession(input.data.body));
+      const browser = request.headers['x-pressay-admin-browser'] === '1';
+      if (browser && !adminBrowserOrigin(request))
+        return sendServiceResult(reply, failure('forbidden', '没有 Admin 权限'));
+      const result = await authService.createAdminSession(input.data.body);
+      if (!browser || !result.ok) return sendServiceResult(reply, result);
+      const { session, user } = result.body;
+      const accessToken = issueAdminCookie(reply, session.accessToken);
+      return sendServiceResult(reply, {
+        ok: true,
+        body: { session: { ...session, accessToken }, user },
+      });
     },
   );
   app.post(
@@ -287,10 +302,9 @@ export function registerAuthRoutes(
       // Logout and invalidation of the session voids ongoing tasks:
       // The unredeemed speech run tickets that were preheated during the session are cleared along with the revoked tickets. The redemption side has additional survival checks in place.
       invalidateSpeechRunTicketsForSession(request.authToken as string);
-      return sendNoContentResult(
-        reply,
-        await authService.deleteSession(request.authToken as string),
-      );
+      const result = await authService.deleteSession(request.authToken as string);
+      if (result.ok) clearAdminCookie(request, reply);
+      return sendNoContentResult(reply, result);
     });
   }
 }
