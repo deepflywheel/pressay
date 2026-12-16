@@ -103,6 +103,9 @@ export const TRANSLATION_LANGUAGES_SCHEMA = withContractFieldInvariant(
   'preferences.translation-targets-deduplicated',
 );
 
+export const PUNCTUATION_STYLE_SCHEMA = z.enum(['smart', 'omitFinalPeriod', 'full']);
+export type PunctuationStyle = z.infer<typeof PUNCTUATION_STYLE_SCHEMA>;
+
 /**
  * Account's writing preferences: The fact that they should be consistent across devices is fully addressed here.
  * The response of `PATCH /v1/me/preferences` is the complete representation of this object, in relation to `GET /v1/me`'s `preferences`.
@@ -115,6 +118,7 @@ export const MY_PREFERENCES_SCHEMA = z.object({
   locale: DISPLAY_LOCALE_SCHEMA.nullable(),
   /** `auto` or opaque provider id; IDs that are not recognized by the client are displayed as Auto. */
   speechProvider: PREFERRED_SPEECH_PROVIDER_SCHEMA,
+  punctuationStyle: PUNCTUATION_STYLE_SCHEMA.default('smart'),
   spokenLanguages: SPOKEN_LANGUAGES_SCHEMA,
   /** Output language for command mode results; 'auto' follows the speaking language. */
   outputLanguage: OUTPUT_LANGUAGE_SCHEMA,
@@ -131,6 +135,7 @@ export const DEFAULT_MY_PREFERENCES: MyPreferences = {
   displayName: null,
   locale: null,
   speechProvider: 'auto',
+  punctuationStyle: 'smart',
   spokenLanguages: [], // Saving as empty means using the default product; an effective list is not written back to preferences.
   outputLanguage: 'auto',
   translationLanguages: [],

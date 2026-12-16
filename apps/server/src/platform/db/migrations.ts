@@ -1932,7 +1932,14 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
     ],
   },
   {
-    id: '0110_deletion_auth',
+    id: '0110_punctuation_style',
+    statements: [
+      `ALTER TABLE user_preferences ADD COLUMN punctuation_style text NOT NULL DEFAULT 'smart'
+         CHECK (punctuation_style IN ('smart', 'omitFinalPeriod', 'full'))`,
+    ],
+  },
+  {
+    id: '0111_deletion_auth',
     statements: [
       `ALTER TABLE sessions ADD COLUMN auth_method text CHECK(auth_method IN ('email_otp','google','apple')), ADD COLUMN deletion_hash text, ADD COLUMN deletion_expires_at timestamptz`,
       `ALTER TABLE handoff_tickets ADD COLUMN auth_method text CHECK(auth_method IN ('email_otp','google','apple'))`,

@@ -22,6 +22,7 @@ interface UserRow {
   plan: string;
   locale: string | null;
   preferred_speech_provider: string;
+  punctuation_style: unknown;
   spoken_languages: unknown;
   output_language: string;
   translation_languages: unknown;
@@ -89,6 +90,7 @@ function toUserAccount(row: UserRow): UserAccount {
       displayName: row.display_name,
       locale: row.locale,
       speechProvider: row.preferred_speech_provider,
+      punctuationStyle: row.punctuation_style,
       spokenLanguages: row.spoken_languages,
       outputLanguage: row.output_language,
       translationLanguages: row.translation_languages,
@@ -135,6 +137,7 @@ const USER_COLUMNS = [
   'p.display_name',
   'p.locale',
   'p.preferred_speech_provider',
+  'p.punctuation_style',
   'p.spoken_languages',
   'p.output_language',
   'p.translation_languages',
@@ -151,6 +154,7 @@ const PREFERENCE_COLUMNS: {
   displayName: 'display_name',
   locale: 'locale',
   speechProvider: 'preferred_speech_provider',
+  punctuationStyle: 'punctuation_style',
   spokenLanguages: 'spoken_languages',
   outputLanguage: 'output_language',
   translationLanguages: 'translation_languages',

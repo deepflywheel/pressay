@@ -801,6 +801,7 @@ export class SpeechFlowSession {
                 : this.modelCalls.at(-1);
               if (call) call.rejection = event.code;
             },
+            punctuationStyle: this.user.preferences.punctuationStyle,
             outputLanguage: config.outputLanguage,
             vocabulary: config.vocabulary,
             ...(config.context ? { context: config.context } : {}),

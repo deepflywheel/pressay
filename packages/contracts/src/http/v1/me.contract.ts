@@ -6,6 +6,7 @@ import {
   AUTH_USER_SCHEMA,
   DISPLAY_LOCALE_SCHEMA,
   HISTORY_RETENTION_SCHEMA,
+  PUNCTUATION_STYLE_SCHEMA,
   MY_PREFERENCES_SCHEMA,
   SPOKEN_LANGUAGES_SCHEMA,
   TRANSLATION_LANGUAGES_SCHEMA,
@@ -152,6 +153,7 @@ export const UPDATE_MY_PREFERENCES_REQUEST_SCHEMA = z
         locale: DISPLAY_LOCALE_SCHEMA.nullable().optional(),
         /** `auto` or the provider id is enabled; the server rejects unknown or disabled values. */
         speechProvider: PREFERRED_SPEECH_PROVIDER_SCHEMA.optional(),
+        punctuationStyle: PUNCTUATION_STYLE_SCHEMA.optional(),
         spokenLanguages: SPOKEN_LANGUAGES_SCHEMA.optional(),
         outputLanguage: OUTPUT_LANGUAGE_SCHEMA.optional(),
         translationLanguages: TRANSLATION_LANGUAGES_SCHEMA.optional(),

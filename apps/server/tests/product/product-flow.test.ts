@@ -1272,6 +1272,24 @@ it('开始快捷键时间接收带时区格式、落库归一 UTC，拒绝无时
   }
 });
 
+it('persists dictation punctuation across clients and rejects unknown styles', async () => {
+  const headers = { authorization: `Bearer ${token}` };
+  const desktop = app();
+  const mobile = app();
+  const patch = (payload: object) =>
+    desktop.inject({ method: 'PATCH', url: '/v1/me/preferences', headers, payload });
+  const read = async () =>
+    (await mobile.inject({ method: 'GET', url: '/v1/me', headers })).json().preferences
+      .punctuationStyle;
+  expect(await read()).toBe('smart');
+  for (const punctuationStyle of ['full', 'omitFinalPeriod', 'smart']) {
+    expect((await patch({ punctuationStyle })).json().punctuationStyle).toBe(punctuationStyle);
+    await patch({ spokenLanguages: [] });
+    expect(await read()).toBe(punctuationStyle);
+  }
+  expect((await patch({ punctuationStyle: 'unknown' })).statusCode).toBe(400);
+});
+
 it('常用翻译目标与最近选择经既有偏好接口跨端读取，旧客户端更新无关字段不清空它们', async () => {
   const desktop = app();
   const mobile = app();
