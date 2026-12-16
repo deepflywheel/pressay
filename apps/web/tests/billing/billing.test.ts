@@ -327,3 +327,15 @@ it('Store subscriptions that have ended, or will not renew and no longer grant a
     ]),
   ).toEqual(['renewing', 'cancelled-with-access']);
 });
+
+it('官网向当前会话查询注销方式', async () => {
+  const options = { kind: 'options', current: 'apple', methods: ['apple', 'email_otp'] };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json(options)),
+  );
+  expect(
+    await billingApi.deletionAuth({ action: 'options' }, new AbortController().signal),
+  ).toEqual(options);
+  expect(String(vi.mocked(fetch).mock.calls[0]?.[0])).toContain('/me/deletion-auth');
+});
