@@ -20,6 +20,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ASR_FINISH_RESULTS,
   AsrDiagnostics,
+  ProviderCooldown,
   durationCueAt,
   FILE_ASR_RESULTS,
   fileRecoveryAllowed,
@@ -417,4 +418,12 @@ describe('stream continuity mirrors contracts speech-continuity.ts', () => {
       false,
     );
   });
+});
+
+it('跨轮冷却只作用于同账户自动选路', () => {
+  const hint = new ProviderCooldown();
+  hint.remember('a', 'soniox');
+  expect(hint.current('a', 'auto')).toBe('soniox');
+  expect(hint.current('b', 'auto')).toBeUndefined();
+  expect(hint.current('a', 'soniox')).toBeUndefined();
 });

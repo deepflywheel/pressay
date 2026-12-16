@@ -25,6 +25,22 @@ import {
 /** Realtime ticket budget and file fallback budget, generated from the contracts. */
 export { SPEECH_FALLBACK, SPEECH_TICKET };
 
+/** Runtime-local hint, never a strict exclusion on a new run. */
+export class ProviderCooldown {
+  private failure: { owner: string; provider: string; until: number } | null = null;
+
+  remember(owner: string, provider: string): void {
+    this.failure = { owner, provider, until: Date.now() + SPEECH_TICKET.providerCooldownMs };
+  }
+
+  current(owner: string, preference: string): string | undefined {
+    const failure = this.failure;
+    if (!failure || owner !== failure.owner || preference !== 'auto' || Date.now() >= failure.until)
+      return undefined;
+    return failure.provider;
+  }
+}
+
 /** How long after stop a connected realtime run waits before the file transcription starts racing it. */
 export function speechFallbackDelayMs(durationMs: number): number {
   return (

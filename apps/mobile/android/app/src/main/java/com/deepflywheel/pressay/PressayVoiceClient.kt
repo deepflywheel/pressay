@@ -587,8 +587,9 @@ class PressayVoiceClient(
         }
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
         val useWarm = knownFileRecovery?.takeIf { it.first == runAuthSnapshot.ownerId }?.second == false
-        val ticket = (if (useWarm && avoidProvider == null) claimWarmTicket(null) else null)
-          ?: requestTicketWithRefresh(avoidProvider, initialFallback = avoidProvider != null, abandoned = abandoned, onGrantSettled = { grantStats = it })
+        val cooling = if (avoidProvider == null && store.preferences(runAuthSnapshot.ownerId).optString("speechProvider", "auto") == "auto") currentAvoidProvider() else null
+        val ticket = (if (useWarm && avoidProvider == null) claimWarmTicket(cooling) else null)
+          ?: requestTicketWithRefresh(avoidProvider ?: cooling, initialFallback = avoidProvider != null, abandoned = abandoned, onGrantSettled = { grantStats = it })
         // The run's first ticket decides realtimeGrantWaitMs/Attempts; later reconnect tickets are ignored (first wins).
         diagnostics.reportGrantWait(grantStats)
         if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return@thread
@@ -2443,6 +2444,17 @@ class PressayVoiceClient(
    */
   private fun voiceErrorMessage(@Suppress("UNUSED_PARAMETER") reason: String): String = serviceFailureMessage()
 
+  private data class ProviderFailure(val owner: String, val provider: String, val until: Long)
+
+  private fun noteProviderFailure(provider: String) {
+    val owner = runAuthSnapshot.ownerId ?: return
+    if (store.preferences(owner).optString("speechProvider", "auto") != "auto") return
+    recentProviderFailure = ProviderFailure(owner, provider, SystemClock.elapsedRealtime() + PressaySpeechTicket.PROVIDER_COOLDOWN_MS)
+  }
+
+  private fun currentAvoidProvider(): String? =
+    recentProviderFailure?.takeIf { it.owner == runAuthSnapshot.ownerId && SystemClock.elapsedRealtime() < it.until }?.provider
+
   companion object {
     /** Eligibility to restore files read from the server last time by the same account; valid within the process, not applicable when switching accounts. */
     @Volatile private var knownFileRecovery: Pair<String?, Boolean>? = null
@@ -2455,7 +2467,6 @@ class PressayVoiceClient(
 
     // Consistent with shared clients: The vendor's long recording tests have shown that occasional short timeouts exceed the original limit, requiring sufficient budget for finalization.
     private const val PROVIDER_FINALIZE_TIMEOUT_MS = 12 * 1_000L
-    private const val PROVIDER_COOLDOWN_MS = 60 * 1_000L
     private const val WARM_MIN_REMAINING_MS = 20 * 1_000L
     private const val WARM_REFRESH_BEFORE_MS = 60 * 1_000L
     private const val WARM_RETRY_MS = 15 * 1_000L
@@ -2469,20 +2480,7 @@ class PressayVoiceClient(
     private const val LEVEL_INTERVAL_MS = 50L
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
-    @Volatile private var recentProviderFailure: Pair<String, Long>? = null
-
-    private fun noteProviderFailure(provider: String) {
-      recentProviderFailure = provider to (System.currentTimeMillis() + PROVIDER_COOLDOWN_MS)
-    }
-
-    private fun currentAvoidProvider(): String? {
-      val recent = recentProviderFailure ?: return null
-      if (recent.second <= System.currentTimeMillis()) {
-        recentProviderFailure = null
-        return null
-      }
-      return recent.first
-    }
+    @Volatile private var recentProviderFailure: ProviderFailure? = null
 
     private fun isTrustedProviderEndpoint(grant: Grant): Boolean {
       return try {

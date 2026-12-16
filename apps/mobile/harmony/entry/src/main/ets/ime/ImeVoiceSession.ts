@@ -33,6 +33,7 @@ import hilog from '@ohos.hilog';
 import type { rcp } from '@kit.RemoteCommunicationKit';
 import {
   AsrDiagnostics,
+  ProviderCooldown,
   durationCueAt,
   fileRecoveryAllowed,
   grantFailureResult,
@@ -84,6 +85,7 @@ export const API_BASE_URL =
     .appInfo?.debug === true
     ? 'http://127.0.0.1:10040'
     : 'https://api.pressay.ai';
+const providerCooldown = new ProviderCooldown();
 const SAMPLE_RATE = 16_000;
 /** 200ms silence boundary before the first frame (same value as Android BOUNDARY_SILENCE_BYTES). */
 const BOUNDARY_SILENCE_BYTES = (SAMPLE_RATE * 2) / 5;
@@ -521,7 +523,12 @@ export class ImeVoiceSession {
     // second credential.
     this.ticketRequestId = util.generateRandomUUID(false);
     this.diagnostics.reportRealtime('grant');
-    const outcome = await this.requestTicket(auth.accessToken);
+    const outcome = await this.requestTicket(
+      auth.accessToken,
+      this.ticketRequestId,
+      undefined,
+      providerCooldown.current(auth.ownerId, this.preferredProviderId),
+    );
     // Ended, or the file path already won while the ticket was outstanding (recorded as a grant timeout).
     if (this.terminated || this.realtimeDropped) return;
     if (outcome.kind !== 'ok') {
@@ -801,12 +808,17 @@ export class ImeVoiceSession {
     /** A reconnect asks for a new run: a new requestId, or the server would replay the run's first ticket. */
     requestId: string = this.ticketRequestId,
     fallbackFromProviderId?: string,
+    avoidProviderId?: string,
   ): Promise<TicketAttemptResult> {
     const body = JSON.stringify({
       requestId,
       preferredProviderId: this.preferredProviderId,
       supportedProviderIds: SUPPORTED_PROVIDER_IDS,
-      ...(fallbackFromProviderId ? { fallbackFromProviderId } : {}),
+      ...(fallbackFromProviderId
+        ? { fallbackFromProviderId }
+        : avoidProviderId
+          ? { avoidProviderId }
+          : {}),
     });
     const hedge = hedgeTicketRequest<TicketAttemptResult>(
       (_attempt, timeoutMs) => this.sendTicketAttempt(accessToken, body, timeoutMs),
@@ -1181,6 +1193,8 @@ export class ImeVoiceSession {
       this.auth &&
       !this.realtimeDropped
     ) {
+      if (this.preferredProviderId === 'auto')
+        providerCooldown.remember(this.auth.ownerId, this.adapter.providerId);
       this.initialFallbackAttempted = true;
       void this.tryAlternateProvider(this.adapter.providerId, this.auth);
       return;
@@ -1217,6 +1231,8 @@ export class ImeVoiceSession {
   private loseStream(): void {
     if (this.streamLost) return;
     this.streamLost = true;
+    if (this.auth && this.adapter && this.preferredProviderId === 'auto')
+      providerCooldown.remember(this.auth.ownerId, this.adapter.providerId);
     this.knownAudioGap ||= streamLossLeavesGap({
       submittedBytes: this.streamSubmittedBytes,
       leadingBoundaryBytes: BOUNDARY_SILENCE_BYTES,

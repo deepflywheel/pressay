@@ -32,6 +32,7 @@ describe('hedgeTicketRequest', () => {
     expect(SPEECH_TICKET).toEqual({
       connectTimeoutMs: 10_000,
       sonioxPrimaryConnectTimeoutMs: 2_000,
+      providerCooldownMs: 60_000,
       timeoutMs: 10_000,
       hedgeDelayMs: 2_500,
       maxAttempts: 3,

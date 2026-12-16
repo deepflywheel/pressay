@@ -1125,6 +1125,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         ...(context ? { context, encryptionPublicKey: current.account?.encryptionPublicKey } : {}),
         auth: { session: current.auth.session },
         preferredProviderId: selectPreferences(current).speechProvider,
+        cooldownOwner: current.ownerId,
         // Pass the saved value; VoiceRun parses the product default when creating an recognition task, without writing back to the account.
         spokenLanguages: selectPreferences(current).spokenLanguages,
         displayLocale: selectDisplayLocale(current),
