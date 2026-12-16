@@ -1,20 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { requestGooglePicture } from '@deepflywheel/oauth';
 import { getPool } from '../platform/db/database.js';
 
 const limit = 256 * 1024;
 const pending = new Map<string, Promise<Buffer | null>>();
-
-export function googlePicture(input?: string): string | null {
-  if (!input || input.length > 2048 || !URL.canParse(input)) return null;
-  const url = new URL(input);
-  return url.protocol === 'https:' &&
-    /^lh[0-9]+\.googleusercontent\.com$/.test(url.hostname) &&
-    !url.port &&
-    !url.username &&
-    !url.password
-    ? url.href
-    : null;
-}
 
 export function imageType(bytes: Buffer) {
   if (bytes.subarray(0, 3).toString('hex') === 'ffd8ff') return 'image/jpeg';
@@ -25,9 +14,7 @@ export function imageType(bytes: Buffer) {
 }
 
 export async function downloadAvatar(source: string): Promise<Buffer> {
-  const url = googlePicture(source);
-  if (!url) throw new Error('Invalid avatar source');
-  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(4000) });
+  const response = await requestGooglePicture(source);
   if (!response.ok || !response.body || Number(response.headers.get('content-length')) > limit) {
     await response.body?.cancel();
     throw new Error('Avatar unavailable');

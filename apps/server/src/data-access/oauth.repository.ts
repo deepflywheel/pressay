@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  googlePicture,
   pkceChallenge,
   secretHash,
   type OAuthFlow,
@@ -12,7 +13,7 @@ import { getPool, withTransaction } from '../platform/db/database.js';
 import { userRepository, toAuthUser } from './user.repository.js';
 import { sessionRepository } from './session.repository.js';
 
-import { googlePicture, loadAvatar } from './avatar.repository.js';
+import { loadAvatar } from './avatar.repository.js';
 export class OAuthProofError extends Error {}
 
 export async function saveLegalAcceptance(
