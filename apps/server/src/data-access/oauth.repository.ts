@@ -48,7 +48,9 @@ export const oauthFlowStore: OAuthFlowStore<FlowMetadata> = {
   },
   async authorize(hash, input) {
     await getPool().query(
-      'UPDATE oauth_flows SET ticket_hash=$2, subject=$3, email=$4, expires_at=$5, picture_url=$7 WHERE state_hash=$1 AND expires_at > $6',
+      `UPDATE oauth_flows SET ticket_hash=$2, subject=$3, email=$4, expires_at=$5,
+ picture_url=CASE WHEN (payload->'metadata') ? 'deletionSession' THEN NULL ELSE $7 END
+ WHERE state_hash=$1 AND expires_at > $6`,
       [
         hash,
         input.ticketHash,

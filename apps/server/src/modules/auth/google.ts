@@ -21,17 +21,19 @@ export function googleWebOrigins(): string[] {
 export function createGoogleLogin(provider?: GoogleOAuth) {
   const env = getServerEnv();
   if (env.DF_REALM !== 'global') return null;
-  const google =
+  const configuredProvider = (requestPicture: boolean) =>
     provider ??
     (env.DF_GOOGLE_CLIENT_ID && env.DF_GOOGLE_CLIENT_SECRET && env.DF_GOOGLE_REDIRECT_URI
       ? createGoogleOAuth({
-          requestPicture: true,
+          requestPicture,
           clientId: env.DF_GOOGLE_CLIENT_ID,
           clientSecret: env.DF_GOOGLE_CLIENT_SECRET,
           redirectUri: env.DF_GOOGLE_REDIRECT_URI,
         })
       : null);
-  if (!google) return null;
+  const google = configuredProvider(true);
+  const verification = configuredProvider(false);
+  if (!google || !verification) return null;
   const desktopReturns = env.isProduction
     ? ['pressay://auth/google']
     : ['pressay://auth/google', 'pressay-dev://auth/google'];
@@ -45,7 +47,7 @@ export function createGoogleLogin(provider?: GoogleOAuth) {
   });
   return {
     startDeletion(input: DeletionAuthBody & { action: 'start' }, session: string, web: boolean) {
-      return startDeletionOAuth(google, 'google', input, session, web);
+      return startDeletionOAuth(verification, 'google', input, session, web);
     },
     start(input: GoogleStartBody, origin?: string) {
       if (
