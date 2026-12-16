@@ -1517,6 +1517,12 @@
     "zhHant": "傳送",
     "provenance": "curated"
   },
+  "mobile.feedback.message_too_long": {
+    "zhCN": "反馈内容最多 2000 个字符。",
+    "en": "Keep your feedback within 2000 characters.",
+    "zhHant": "意見回饋內容最多 2000 個字元。",
+    "provenance": "curated"
+  },
   "mobile.feedback.send_failed": {
     "zhCN": "反馈未能发送，请稍后重试",
     "en": "Feedback could not be sent. Try again later.",
