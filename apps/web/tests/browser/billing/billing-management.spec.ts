@@ -167,8 +167,28 @@ test('登出确认可取消；网络失败保留账户，重试成功返回首�
   expect(signouts).toBe(2);
 });
 
-test('删号须邮箱和OTP双确认；切回邮箱保留步骤，失败后可重试', async ({ page, baseURL }) => {
+async function mockDeletion(page: import('@playwright/test').Page) {
+  await page.route('**/api/v1/me/deletion-auth', (route) => {
+    const request = route.request().postDataJSON();
+    if (request.action === 'options')
+      return route.fulfill({
+        json: { kind: 'options', methods: ['email_otp'], current: 'email_otp' },
+      });
+    expect(request).toEqual({
+      action: 'email',
+      challengeToken: 'test-challenge',
+      emailOtpCode: '123456',
+    });
+    return route.fulfill({ json: { kind: 'verified', proof: 'p'.repeat(43) } });
+  });
+}
+
+test('删号向当前邮箱发送验证码，焦点切换保留步骤，复验后单独确认并可重试', async ({
+  page,
+  baseURL,
+}) => {
   await mockBilling(page, true);
+  await mockDeletion(page);
   let sends = 0;
   let deletes = 0;
   await page.route('**/api/v1/browser/auth/email-otp/challenges', (route) => {
@@ -182,10 +202,7 @@ test('删号须邮箱和OTP双确认；切回邮箱保留步骤，失败后可�
   await page.route('**/api/v1/me', (route) => {
     deletes++;
     expect(route.request().method()).toBe('DELETE');
-    expect(route.request().postDataJSON()).toEqual({
-      challengeToken: 'test-challenge',
-      emailOtpCode: '123456',
-    });
+    expect(route.request().postDataJSON()).toEqual({ proof: 'p'.repeat(43) });
     return route.fulfill({
       status: deletes === 1 ? 503 : 204,
       body: deletes === 1 ? '{"code":"upstream_unavailable"}' : '',
@@ -198,17 +215,11 @@ test('删号须邮箱和OTP双确认；切回邮箱保留步骤，失败后可�
     .click();
   const dialog = page.getByRole('alertdialog');
   const send = dialog.getByRole('button', { name: /Send verification code/ });
-  const confirm = dialog.getByRole('button', { name: 'Delete account', exact: true });
-
-  await expect(send).toBeDisabled();
-  await expect(confirm).toBeDisabled();
-
-  await dialog.getByLabel('Enter your account email to continue').fill('wrong@example.com');
-
-  await expect(send).toBeDisabled();
-  await dialog
-    .getByLabel('Enter your account email to continue')
-    .fill(' BILLING-TEST@example.com ');
+  const verify = dialog.getByRole('button', { name: 'Verify', exact: true });
+  const confirm = dialog.getByRole('button', { name: 'Permanently delete account', exact: true });
+  await expect(dialog.locator('[data-user-content]')).toHaveText('billing-test@example.com');
+  await expect(dialog.locator('input[type=email]')).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
   await send.click();
 
   await expect(dialog.getByLabel('Verification code', { exact: true })).toBeVisible();
@@ -224,8 +235,11 @@ test('删号须邮箱和OTP双确认；切回邮箱保留步骤，失败后可�
 
   await dialog.getByLabel('Verification code', { exact: true }).fill('12345');
 
-  await expect(confirm).toBeDisabled();
+  await expect(verify).toBeDisabled();
   await dialog.getByLabel('Verification code', { exact: true }).fill('123456');
+  await verify.click();
+  await expect(confirm).toBeEnabled();
+  expect(deletes).toBe(0);
   await confirm.click();
 
   await expect(dialog.getByRole('alert')).toBeVisible();
@@ -239,6 +253,7 @@ test('删号须邮箱和OTP双确认；切回邮箱保留步骤，失败后可�
 
 test('验证码在途请求被焦点重验取消后可重试；账户变化关闭旧确认', async ({ page }) => {
   await mockBilling(page, true);
+  await mockDeletion(page);
   let sends = 0;
   let release!: () => void;
   const delayed = new Promise<void>((resolve) => {
@@ -254,7 +269,7 @@ test('验证码在途请求被焦点重验取消后可重试；账户变化关�
     .getByRole('button', { name: 'Delete account', exact: true })
     .click();
   const dialog = page.getByRole('alertdialog');
-  await dialog.getByLabel('Enter your account email to continue').fill('billing-test@example.com');
+  await expect(dialog.locator('[data-user-content]')).toHaveText('billing-test@example.com');
   const sent = page.waitForRequest('**/api/v1/browser/auth/email-otp/challenges');
   const send = dialog.getByRole('button', { name: /Send verification code/ });
   await send.click();
