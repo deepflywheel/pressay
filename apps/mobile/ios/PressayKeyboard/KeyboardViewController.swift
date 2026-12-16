@@ -2337,7 +2337,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     case .command(let selection):
       voiceMode = .command
       frozenSelection = selection
-      writingContext = request["writingContext"] as? [String: String] ?? [:]
+      writingContext = request?["writingContext"] as? [String: String] ?? [:]
       frozenScope = PressayCommandModePolicy.restoredRewriteScope(request: request, commit: commitMark)
     }
     stopRequested = stopping
