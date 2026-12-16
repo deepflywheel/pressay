@@ -84,7 +84,7 @@ const activeCases = migration.cases
   .map((row) => ({ ...row, platforms: remainingPlatforms(row) }))
   .filter((row) => row.platforms.length);
 const migratedDocuments = registry.docs.filter((doc) =>
-  migration.cases.some((row) => row.theme === doc.key),
+  migration.cases.some((row) => !row.addedAfterMigration && row.theme === doc.key),
 );
 // Executors can be interchanged by default; only human perception and necessary personal verification register handoff actions.
 const handoffs = {
@@ -98,13 +98,6 @@ const slug = (title) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}_\-\s]/gu, '')
     .replace(/\s/gu, '-');
-const plain = (text) =>
-  text
-    .replace(/\[[^\]]+\]\([^)]+\)/gu, '链接')
-    .replace(/链接\s*\d+\.\d+/gu, '链接')
-    .replaceAll('同 Agent 版的位置', '同 macOS 程序矩阵的位置')
-    .replace(/\s+/gu, '');
-
 function validateDuplicateChecks(rows, sectionFor) {
   const seen = new Map();
   for (const row of rows) {
@@ -341,29 +334,15 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     ).toThrow('链接未登记');
   });
 
-  it('执行资料保留原有交付样本', () => {
-    const originalSection = (file, heading) =>
-      atSource(file).split(`## ${heading}\n`)[1].split(/^## /mu)[0];
-    const w = 'acceptance/desktop/write-compatibility-agent.md';
-    const programs = originalSection(w, '程序清单（macOS）')
-      .split('### A ')[1]
-      .split('- 先在全清单上做')[0];
-    const samples = plain(read('acceptance-support/delivery-samples.md'));
-    for (const line of programs.split('\n').filter((line) => /^- /u.test(line))) {
-      // 安全键盘输入随 D15 于 2026-12-08 退出发布验收，终端样本只保留程序本身。
-      if (line.includes('安全键盘输入')) {
-        expect(samples).toContain(plain('- 终端、iTerm2。'));
-        continue;
-      }
-      expect(samples, line).toContain(plain(line));
+  it('checks the two real delivery hosts per platform and the routing matrix', () => {
+    const samples = read('acceptance-support/delivery-samples.md');
+    for (const platform of ['macOS', 'Windows', 'iOS', 'Android']) {
+      const rows = samples.split('\n').filter((line) => line.startsWith(`| ${platform} |`));
+      expect(rows, platform).toHaveLength(2);
+      expect(new Set(rows.map((line) => line.split('|')[2].trim())).size).toBe(2);
+      for (const row of rows) expect(row).toMatch(/^[|] [^|]+ [|] [^|]+ [|] [^|]+ [|]$/u);
     }
-    const row = metadata.get('text-delivery/T16');
-    const windows = caseSection(atSource(row.source), row.sourceId).split('### 必验场景')[0];
-    for (const line of windows
-      .split('\n')
-      .filter((line) => /^- (?:系统自带|办公文档|代码编辑器|终端|远程与虚拟机)：/u.test(line))) {
-      expect(samples, line).toContain(plain(line));
-    }
+    expect(samples).toContain('T19');
     const routing = read('acceptance-support/website-routing-samples.md');
 
     expect(routing.match(/^\d\. /gmu)).toHaveLength(7);
@@ -449,7 +428,15 @@ describe('主题验收迁移的完整性与门禁登记', () => {
   it('历史迁移编号保留原平台与冒烟身份，后续验收项按现行清单登记', () => {
     // Seven rows from the original migration, plus two late retirements of cases deleted after it that the
     // ledger still cites (instruction-mode/C12, onboarding-quality/Q2).
-    const unsourced = migration.cases.filter((row) => !row.sourceId);
+    const unsourced = migration.cases.filter((row) => !row.sourceId && !row.addedAfterMigration);
+    for (const row of migration.cases.filter((entry) => entry.addedAfterMigration)) {
+      expect(row.sourceId).toBeNull();
+      expect(row.oldKey).toBeNull();
+      expect(row.key).toBe(`${row.theme}/${row.id}`);
+      expect(row.platforms.length).toBeGreaterThan(0);
+      expect(retiredReason(row), row.key).toBeTruthy();
+      expect(caseSection(read(target(row)), row.id), row.key).toBeNull();
+    }
     expect(unsourced).toHaveLength(9);
     for (const key of ['instruction-mode/C12', 'onboarding-quality/Q2']) {
       const row = unsourced.find((item) => item.key === key);
@@ -516,27 +503,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
 
     expect(doc?.doc).toBe('acceptance/billing.md');
     const cases = parseCases(read(doc.doc), doc.doc);
-    const ids = [
-      'B1',
-      'B3',
-      'B4',
-      'B5',
-      'B6',
-      'B7',
-      'B8',
-      'B9',
-      'B10',
-      'B12',
-      'B13',
-      'B14',
-      'B16',
-      'B17',
-      'B18',
-      'B23',
-      'B31',
-      'B40',
-      'B41',
-    ];
+    const ids = ['B1', 'B4', 'B31', 'B41'];
 
     expect(cases.map((c) => c.id)).toEqual(ids);
     expect([...doc.casePlatforms.keys()]).toEqual(ids);

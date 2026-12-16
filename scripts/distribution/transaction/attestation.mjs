@@ -217,7 +217,11 @@ export function parseRegistry(
   bundleScope = parseBundleScope(text),
 ) {
   const sections = registrySections(text);
-  const state = sentence(fields(sections.get('阻断') ?? []).get('状态')?.value);
+  const settings = fields(sections.get('阻断') ?? []);
+  const state = sentence(settings.get('状态')?.value);
+  const execution = sentence(settings.get('执行')?.value);
+  if (execution && execution !== '全量') throw new Error('Unknown acceptance execution mode');
+  const fullRun = execution === '全量';
   if (!BLOCKING_STATES.has(state))
     throw new Error(`manual-cases.md 的阻断状态只能是 ${[...BLOCKING_STATES].join('或')}`);
   const acceptanceDependencies = codes(
@@ -333,7 +337,16 @@ export function parseRegistry(
   const historicalKeys = docs.flatMap((doc) => [...doc.historical.keys()]);
   if (new Set(historicalKeys).size !== historicalKeys.length)
     throw new Error('文档间的历史编号重复');
-  return { ...bundleScope, blocking: state === '拦截', acceptanceDependencies, versions, docs };
+  if (fullRun && docs.some((doc) => doc.scopes.size || doc.periods.size || doc.shared.size))
+    throw new Error('Full acceptance cannot use selective scopes, periods or shared results');
+  return {
+    ...bundleScope,
+    fullRun,
+    blocking: state === '拦截',
+    acceptanceDependencies,
+    versions,
+    docs,
+  };
 }
 
 /** The directory ranges ending with `/**` are matched by prefix, and files starting with a dot (e.g., ios/.xcode.env) are also included. */
@@ -786,7 +799,11 @@ export function judgeManualAttestations({
     const then = major(versionAt(r.commit, r.platform));
     return then !== null && then === major(versionAt(head, r.platform));
   };
-  const counted = records.filter(counts);
+  // Full runs bind evidence to this exact product revision. The ledger lives in a
+  // separate snapshot, so recording evidence does not change the product revision.
+  const counted = registry.fullRun
+    ? records.filter((record) => record.commit === head)
+    : records.filter(counts);
 
   const cases = [...known.values()]
     .filter((c) => platforms.includes(c.platform))

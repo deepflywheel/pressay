@@ -512,6 +512,36 @@ const judge = (f, head, platforms = ['ios']) =>
   judgeManualAttestations({ head, platforms, base: 'main', cwd: f.cwd });
 const status = (judgement, key, platform = 'ios') =>
   judgement.cases.find((c) => c.key === key && c.platform === platform)?.status;
+it('full acceptance rejects results from a previous candidate even for unrelated changes', () => {
+  const full = REGISTRY.replace('- 状态：拦截。', '- 状态：拦截。\n- 执行：全量。');
+  expect(() => parseRegistry(full)).toThrow(/Full acceptance/);
+  const registry = full.replace(/- 单条范围：[\s\S]*?(?=### 移动端通用)/u, '');
+  const f = fixture({ registry });
+  try {
+    const docs = 'a'.repeat(40);
+    const inputs = {
+      ...FILES,
+      [CASES_FILE]: registry,
+      [MIGRATION_FILE]: '{}',
+      [LEDGER_FILE]: appendLedgerRecord(EMPTY_LEDGER, record(f.cut, { docsCommit: docs })),
+    };
+    const snapshot = {
+      commit: docs,
+      relativePath: (file) => file,
+      read: (file) => inputs[file],
+      readAt: (_, file) => inputs[file],
+      changedDependencies: () => [],
+    };
+    const check = (head) =>
+      judgeManualAttestations({ head, platforms: ['ios'], base: 'main', cwd: f.cwd, snapshot });
+    expect(check(f.cut).cases.map((c) => c.status)).toEqual(IOS_CASES.map(() => 'passed'));
+    const next = f.commit('unrelated change', { 'notes.txt': 'change' });
+    expect(check(next).cases.map((c) => c.status)).toEqual(IOS_CASES.map(() => 'pending'));
+  } finally {
+    f.cleanup();
+  }
+});
+
 const allPassedAfter = (files, platforms = ['ios']) => {
   const releaseEvidence = fixture();
   try {
