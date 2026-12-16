@@ -2041,7 +2041,6 @@ class PressayVoiceClient(
       SystemClock.uptimeMillis() < connectionDeadlineAt
     ) {
       fallbackAttempted = true
-      announceSpeechFallback(quota = false, race = asrRace)
       noteProviderFailure(failedProvider)
       closeConnectionsForReplacement()
       connectionState = ConnectionState.CONNECTING

@@ -1569,11 +1569,6 @@ export class ImeVoiceSession {
     if (this.fileAttempt !== null && !this.fileMode) {
       if (!this.fileFailureMessage) this.fileFailureMessage = message;
       this.dropRealtime();
-      // The racing file attempt is now the only path: announce the backup like file mode does.
-      if (!this.fallbackAnnounced) {
-        this.fallbackAnnounced = true;
-        this.callbacks.onFallback?.(this.quotaBackup);
-      }
       return;
     }
     // The realtime path broke but the local recording is intact: finish the run from the file instead
@@ -1790,9 +1785,7 @@ export class ImeVoiceSession {
     if (this.terminated || this.fileAttempt !== null) return;
     const attempt: FileAttempt = { cancelled: false, session: null };
     this.fileAttempt = attempt;
-    // Android announces the backup when the file path takes over (`announceSpeechFallback`), once per run; a
-    // race against a still-live realtime path is silent.
-    if (this.fileMode && !this.fallbackAnnounced) {
+    if (!this.fallbackAnnounced) {
       this.fallbackAnnounced = true;
       this.callbacks.onFallback?.(this.quotaBackup);
     }

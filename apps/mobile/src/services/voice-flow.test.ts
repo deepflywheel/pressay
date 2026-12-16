@@ -587,6 +587,7 @@ describe('VoiceRun Provider-Direct', () => {
     await readySocket(1);
 
     expect(snapshots.at(-1)?.serverRunId).toBe('run-2');
+    expect(snapshots.some((snapshot) => snapshot.speechFallback)).toBe(false);
 
     expect(mocks.createVoiceRun).toHaveBeenNthCalledWith(
       2,

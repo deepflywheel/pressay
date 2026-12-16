@@ -1806,7 +1806,7 @@ export class VoiceRun {
     const remainingMs = visibleRunRemainingMs(Date.now() - this.startedAt, phase);
     this.options.onSnapshot({
       serverRunId: this.currentRunId || null,
-      ...((this.fallbackAttempted || this.fileRecoveryAttempted) && !outcome
+      ...(this.fileRecoveryAttempted && !outcome
         ? { speechFallback: true, ...(this.quotaBackup ? { quotaBackup: true } : {}) }
         : {}),
       phase,

@@ -1909,7 +1909,6 @@ class VoiceRunController {
     if (
       [
         'realtime_asr_attempt',
-        'speech_fallback_started',
         'asr_finish_started',
         'asr_finish_attempt',
         'file_asr_started',
@@ -1931,10 +1930,6 @@ class VoiceRunController {
         );
       return;
     }
-    if (diagnostic.event === 'speech_fallback_started') {
-      if (this.state.confirmed && !this.quotaBackupRun) desktopNotifications.noteSpeechFallback();
-      return;
-    }
     if (diagnostic.event === 'asr_finish_started') {
       this.asrDiagnostics.beginFinish();
       return;
@@ -1944,7 +1939,7 @@ class VoiceRunController {
       return;
     }
     if (diagnostic.event === 'file_asr_started') {
-      this.beginFileAsr();
+      if (this.state.confirmed) this.beginFileAsr();
       return;
     }
     if (diagnostic.event === 'file_asr_prepare_failed') {

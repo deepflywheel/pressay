@@ -344,10 +344,10 @@ const HOLD_HINT_MS = 400;
 
 /**
  * A notice at the top of the keyboard. `version-*` notices stay until the policy changes (or "Remind me later");
- * every other kind is read-once and goes after NOTICE_VISIBLE_MS. While a read-once notice shows, a version notice
+ * file ASR lasts until idle; every other kind is read-once and goes after NOTICE_VISIBLE_MS. While a read-once notice shows, a version notice
  * waits underneath and comes back after it (Android `PressayNotificationScheduler`, reduced to these two layers).
  */
-type NoticeKind = 'message' | 'quota' | 'version-required' | 'version-recommended';
+type NoticeKind = 'file-asr' | 'message' | 'quota' | 'version-required' | 'version-recommended';
 
 interface Notice {
   id: number;
@@ -1109,8 +1109,6 @@ export class ImeController implements KeyboardActions {
           }
         : null,
     };
-    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
-    this.noticeTimer = null;
     if (kind === 'version-required' || kind === 'version-recommended') {
       this.versionNotice = notice;
       // A read-once notice on screen keeps its place; the version notice shows when it goes.
@@ -1119,11 +1117,14 @@ export class ImeController implements KeyboardActions {
         this.notice.kind !== 'version-required' &&
         this.notice.kind !== 'version-recommended'
       )
-        return this.armNoticeTimer(this.notice.id);
+        return;
       this.notice = notice;
     } else {
       this.notice = notice;
-      this.armNoticeTimer(id);
+      if (kind === 'file-asr') {
+        if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+        this.noticeTimer = null;
+      } else this.armNoticeTimer(id);
     }
     this.publishModel();
   }
@@ -1773,6 +1774,7 @@ export class ImeController implements KeyboardActions {
           if (this.session !== session) return;
           // The time-limit line belongs to listening only (Android clears `voiceWarning` when it ends).
           if (phase !== 'listening') this.durationWarning = null;
+          if (phase === 'idle' && this.notice?.kind === 'file-asr') this.clearNotice();
           this.voicePhase = phase;
           this.starting = false;
           this.publishModel();
@@ -1844,7 +1846,7 @@ export class ImeController implements KeyboardActions {
           this.showNotice(
             quota ? `${this.tr('backupTitle')}\n${slow}` : slow,
             'info',
-            'quota',
+            'file-asr',
             quota ? this.upgradeAction() : null,
           );
         },
