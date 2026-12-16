@@ -379,11 +379,10 @@ const assistants = [
       <p>{t(HOME_ASSISTANT.description)}</p>
     </div>
     <div class="assistant-links">
-      {assistants.map((assistant) => <LinkButton
+      {assistants.map((assistant) => <Link
         href={`${assistant.href}${encodeURIComponent(assistantQuestion)}`}
         target="_blank"
         rel="noopener noreferrer"
-        variant="tertiary"
         aria-label={`${t(HOME_ASSISTANT.ask)} ${assistant.name}`}
         >{assistant.name}<svg
           class="assistant-external"
@@ -400,7 +399,7 @@ const assistants = [
             stroke-linecap="round"
             stroke-linejoin="round"
           />
-        </svg></LinkButton
+        </svg></Link
       >)}
     </div>
   </section>
