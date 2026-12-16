@@ -1,3 +1,4 @@
+import { deliverHistoryFeedback, feedbackAudioSize } from '@pressay/speech-client';
 import os from 'node:os';
 
 import {
@@ -327,12 +328,11 @@ export class HistoryFeedback {
     // Recording is mandatory and not determined by the page: The server accepts recordings, and if the record includes a recording, it will be attached.
     const wantsAudio = capabilities.audio && source.recording !== null;
     const playback = wantsAudio ? recordingStore.readPlaybackAudio(source.recording!.id) : null;
-    const audio =
-      playback &&
-      playback.bytes.byteLength >= 1 &&
-      playback.bytes.byteLength <= Math.min(capabilities.maxAudioBytes, FEEDBACK_AUDIO_MAX_BYTES)
-        ? playback.bytes
-        : null;
+    const audio = playback?.bytes;
+    const audioBytes = feedbackAudioSize(
+      audio?.byteLength ?? 0,
+      Math.min(capabilities.maxAudioBytes, FEEDBACK_AUDIO_MAX_BYTES),
+    );
 
     const session = await authStore.accessTokenSnapshot();
     if (!session || !current() || session.userId !== guard.ownerId) return TEXT_FAILED;
@@ -341,44 +341,51 @@ export class HistoryFeedback {
       message: request.feedbackText,
       entry: buildFeedbackEntry(source),
       environment: buildFeedbackEnvironment(),
-      audioBytes: audio?.byteLength ?? null,
+      audioBytes,
     };
-    const created = await apiClient.createFeedback(session.token, body, signal);
-    if (!current()) return TEXT_FAILED;
-    if (!created.ok) {
-      if (created.action === 'reauth') authStore.invalidateSession();
-      logFailure('create', created);
-      return { status: 'failed', reason: created.status === 429 ? 'rate_limited' : 'failed' };
+    let delivered = false;
+    try {
+      const result = await deliverHistoryFeedback({
+        current,
+        wantsAudio,
+        audioBytes,
+        create: async () => {
+          const created = await apiClient.createFeedback(session.token, body, signal);
+          if (!created.ok) {
+            if (current()) {
+              logFailure('create', created);
+              if (created.action === 'reauth') authStore.invalidateSession();
+            }
+            throw created;
+          }
+          delivered = current();
+          return created.data.audioUpload;
+        },
+        upload: async (grant) => {
+          const uploaded = !!audio && (await apiClient.uploadFeedbackAudio(grant, audio, signal));
+          if (!uploaded && current()) logFailure('upload');
+          return uploaded;
+        },
+        confirm: async () => {
+          const confirmed = await apiClient.confirmFeedbackAudio(
+            session.token,
+            request.feedbackId,
+            signal,
+          );
+          if (!confirmed.ok && current()) {
+            logFailure('confirm', confirmed);
+            if (confirmed.action === 'reauth') authStore.invalidateSession();
+          }
+          return confirmed.ok;
+        },
+      });
+      if (result !== 'sent') return delivered ? AUDIO_FAILED : TEXT_FAILED;
+      return { status: 'sent', audio: wantsAudio ? 'attached' : 'none' };
+    } catch (error) {
+      return (error as ApiFailure)?.status === 429
+        ? { status: 'failed', reason: 'rate_limited' }
+        : TEXT_FAILED;
     }
-
-    // Text has been delivered. The server does not accept recordings, or the recording is not available, in which case the process terminates.
-    if (!wantsAudio) return { status: 'sent', audio: 'none' };
-    // There is a recording, but the usable portion cannot be read (expired or deleted before submission): The feedback has been sent, and it must be said that the recording was not attached.
-    if (!audio) return AUDIO_FAILED;
-
-    const upload = created.data.audioUpload;
-    if (upload) {
-      const uploaded = await apiClient.uploadFeedbackAudio(upload, audio, signal);
-      if (!current()) return AUDIO_FAILED;
-      if (!uploaded) {
-        logFailure('upload');
-        return AUDIO_FAILED;
-      }
-    }
-    // There are two possible reasons for not having an upload address: the confirmation receipt from the last time was lost (the recording has been attached), or the server does not accept recordings.
-    // Confirming the endpoint is the sole criterion—already confirmed return 204, no recordings pending confirmation for conflicts—so both situations are considered, not guessed locally.
-    const confirmed = await apiClient.confirmFeedbackAudio(
-      session.token,
-      request.feedbackId,
-      signal,
-    );
-    if (!current()) return AUDIO_FAILED;
-    if (!confirmed.ok) {
-      if (confirmed.action === 'reauth') authStore.invalidateSession();
-      logFailure('confirm', confirmed);
-      return AUDIO_FAILED;
-    }
-    return { status: 'sent', audio: 'attached' };
   }
 }
 

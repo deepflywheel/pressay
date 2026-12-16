@@ -1,3 +1,4 @@
+import { deliverHistoryFeedback, feedbackAudioSize } from '@pressay/speech-client';
 import { encryptContext } from '../../../services/encrypt-context';
 import {
   FEEDBACK_AUDIO_MAX_BYTES,
@@ -201,7 +202,7 @@ export async function probeFeedbackAudio(
   if (!capabilities.audio || !row.recording) return null;
   try {
     const bytes = await audioBytes(row.recording.id);
-    return bytes <= Math.min(capabilities.maxAudioBytes, FEEDBACK_AUDIO_MAX_BYTES) ? bytes : null;
+    return feedbackAudioSize(bytes, Math.min(capabilities.maxAudioBytes, FEEDBACK_AUDIO_MAX_BYTES));
   } catch {
     return null;
   }
@@ -214,6 +215,7 @@ export interface FeedbackSubmitInput {
   token: string;
   /** Reuse on retry: The same `feedbackId` is only stored in one line, and the server will reissue the upload address before confirmation. */
   body: CreateFeedbackBody;
+  wantsAudio?: boolean;
   /** Local recording identity when the audio recording was attached; present or absent with `body.audioBytes`. */
   recordingId: string | null;
   /** At the time of initiation, the owner level review is captured; if it is false, the process is aborted and no further steps are taken. */
@@ -247,24 +249,20 @@ export async function submitFeedback(
   input: FeedbackSubmitInput,
   deps: FeedbackSubmitDeps = defaultDeps,
 ): Promise<FeedbackSubmitResult> {
-  if (!input.current()) return 'aborted';
-  let response: CreateFeedbackResponse;
-  try {
-    response = await deps.create(input.token, input.body, input.signal);
-  } catch (error) {
-    if (!input.current()) return 'aborted';
-    throw error;
-  }
-  if (!input.current()) return 'aborted';
-  const { audioBytes } = input.body;
-  // No audio attached; server does not accept audio recordings, or no upload address has been provided for confirmed audio recordings: The feedback has been sent as expected.
-  if (!response.audioUpload || audioBytes === null || !input.recordingId) return 'sent';
-  try {
-    await deps.upload(input.recordingId, response.audioUpload.url, audioBytes, input.token);
-    if (!input.current()) return 'aborted';
-    await deps.confirm(input.token, input.body.feedbackId, input.signal);
-  } catch {
-    return input.current() ? 'audio_failed' : 'aborted';
-  }
-  return input.current() ? 'sent' : 'aborted';
+  const { token, body, recordingId, signal } = input;
+  return deliverHistoryFeedback({
+    current: () => !signal?.aborted && input.current(),
+    wantsAudio: input.wantsAudio ?? body.audioBytes !== null,
+    audioBytes: body.audioBytes,
+    create: async () => (await deps.create(token, body, signal)).audioUpload,
+    upload: async (grant) => {
+      if (!recordingId || !body.audioBytes) return false;
+      await deps.upload(recordingId, grant.url, body.audioBytes, token);
+      return true;
+    },
+    confirm: async () => {
+      await deps.confirm(token, body.feedbackId, signal);
+      return true;
+    },
+  });
 }
