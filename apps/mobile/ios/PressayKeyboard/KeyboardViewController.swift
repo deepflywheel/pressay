@@ -2998,7 +2998,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     let replace = { [weak self] in
       guard let self else { return }
-      for _ in 0..<material.count { self.textDocumentProxy.deleteBackward() }
+      for _ in 0 ..< material.count { self.textDocumentProxy.deleteBackward() }
       self.textDocumentProxy.insertText(text)
       // The command's write is the latest voice write: undo puts the range's material back.
       self.dictationUndo.recorded(text, removed: material)

@@ -95,6 +95,7 @@ class PressayVoiceClient(
     .readTimeout(0, TimeUnit.MILLISECONDS)
     .pingInterval(20, TimeUnit.SECONDS)
     .build()
+
   /** Ticket and /me requests. A ticket request is hedged ([PressayTicketHedge]): each attempt narrows the timeouts to what is left of the shared budget. */
   private val ticketHttp = http.newBuilder()
     .callTimeout(PressaySpeechTicket.TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -167,6 +168,7 @@ class PressayVoiceClient(
   private val fileRecovery = PressayFileRecovery(context)
   private var runAuthSnapshot = PressayAuthSnapshot(null, null)
   private var localRecording = false
+
   @Volatile private var fileRecoveryEnabled = false
 
   @Volatile private var fileRecoveryRequired = false
@@ -329,7 +331,8 @@ class PressayVoiceClient(
         if (snapshot == null) {
           if (warmAccount === slot) warmAccount = null
         } else if (snapshot.realtime && snapshot.level != "exhausted" && warmAccount === slot &&
-          SystemClock.elapsedRealtime() < slot.until && auth == store.authSnapshot() && store.hasDataSendingConsent(auth.ownerId)) {
+          SystemClock.elapsedRealtime() < slot.until && auth == store.authSnapshot() && store.hasDataSendingConsent(auth.ownerId)
+        ) {
           runCatching {
             val body = JSONObject()
               .put("preferredProviderId", store.preferences(auth.ownerId).optString("speechProvider", "auto"))
@@ -2495,8 +2498,7 @@ class PressayVoiceClient(
     recentProviderFailure = ProviderFailure(owner, provider, SystemClock.elapsedRealtime() + PressaySpeechTicket.PROVIDER_COOLDOWN_MS)
   }
 
-  private fun currentAvoidProvider(): String? =
-    recentProviderFailure?.takeIf { it.owner == runAuthSnapshot.ownerId && SystemClock.elapsedRealtime() < it.until }?.provider
+  private fun currentAvoidProvider(): String? = recentProviderFailure?.takeIf { it.owner == runAuthSnapshot.ownerId && SystemClock.elapsedRealtime() < it.until }?.provider
 
   companion object {
     /** Eligibility to restore files read from the server last time by the same account; valid within the process, not applicable when switching accounts. */
@@ -2505,6 +2507,7 @@ class PressayVoiceClient(
     private const val MAX_DURATION_MS = PressaySpeechTiming.MAX_RUN_MS
     private const val WARNING_AT_MS = PressaySpeechTiming.WARNING_AT_MS
     private const val TERMINAL_TIMEOUT_MS = 20 * 1_000L
+
     /** Wait for the pre-run /me quota snapshot (its own request; not the realtime ticket budget). */
     private const val QUOTA_SNAPSHOT_TIMEOUT_MS = 10 * 1_000L
 
