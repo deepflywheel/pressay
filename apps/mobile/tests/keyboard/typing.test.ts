@@ -444,7 +444,7 @@ describe('打字键盘与输入法引擎', () => {
       JSON.parse(read('src/ui/curated-localizations.json'))['mobile.language.picker_description']
         .zhCN,
     ).toContain('留空时使用默认语言');
-    // Set page photo with HeroUI official list group: Keyboard and three language rows share one card with inline values.
+    // Set page photo with HeroUI official list group: Keyboard, punctuation and three language rows share one card with inline values.
     const languageEnd = settings.indexOf('<PrivacySection');
 
     expect(languageEnd).toBeGreaterThan(
@@ -456,8 +456,15 @@ describe('打字键盘与输入法引擎', () => {
     );
 
     expect(languageGroup.match(/<Card\b/gu)).toHaveLength(1);
-    expect(languageGroup.match(/<Row\b/gu)).toHaveLength(4);
-    expect(languageGroup.match(/value=/gu)).toHaveLength(3);
+    expect(languageGroup.match(/<Row\b/gu)).toHaveLength(5);
+    expect(languageGroup.match(/value=/gu)).toHaveLength(4);
+    const punctuation = languageGroup.indexOf('title="mobile.punctuation.title"');
+
+    expect(punctuation).toBeGreaterThan(
+      languageGroup.indexOf('title="mobile.settings.dictation_languages"'),
+    );
+    expect(punctuation).toBeLessThan(languageGroup.indexOf('title="mobile.translation.title"'));
+    expect(languageGroup).toContain('value={punctuation.label}');
     expect(languageGroup).not.toContain('styles.caption');
     expectSourceToContain(settings, '<Sheet description="选择用户界面中使用的语言。"');
     expect(read('src/app/screens/TranslationLanguagesScreen.tsx')).toContain(
