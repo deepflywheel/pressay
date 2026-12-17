@@ -34,7 +34,9 @@ function atLeastRelease(version: string, floor: string) {
 const bothAtLeast = (floor: string) =>
   atLeastRelease(macVersion, floor) && atLeastRelease(windowsVersion, floor);
 const currentVersion =
-  ['1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1'].find((version) => bothAtLeast(`${version}.0`)) ??
+  ['1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1'].find((version) =>
+    bothAtLeast(`${version}.0`),
+  ) ??
   (/^1\./u.test(macVersion)
     ? '1.0'
     : macVersion.startsWith('0.9.') && windowsVersion.startsWith('0.9.')
@@ -79,15 +81,18 @@ const releases: readonly ReleaseCopy[] = en
         items: [
           {
             lead: 'Write for me understands the context.',
-            detail: ' When you continue a draft or fill a gap, it uses the text around your cursor to match the meaning and tone.',
+            detail:
+              ' When you continue a draft or fill a gap, it uses the text around your cursor to match the meaning and tone.',
           },
           {
             lead: 'Just say the correction.',
-            detail: ' When you dictate or translate, Pressay can keep your final wording even if you correct yourself without saying “sorry.”',
+            detail:
+              ' When you dictate or translate, Pressay can keep your final wording even if you correct yourself without saying “sorry.”',
           },
           {
             lead: 'Choose your punctuation style.',
-            detail: ' For quick chats or longer drafts, choose Smart, Omit final period, or Full punctuation in dictation.',
+            detail:
+              ' For quick chats or longer drafts, choose Smart, Omit final period, or Full punctuation in dictation.',
           },
         ],
       },
@@ -651,9 +656,15 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
                     {release.title.split(/(?<=，)/u).map((phrase) => <span>{phrase}</span>)}
                   </h3>
                   <ul>
-                    {release.items.map((item) => (
-                      <li class:list={{ 'text-balance': typeof item !== 'string' }}>{typeof item === 'string' ? item : <><strong>{item.lead}</strong>{item.detail}</>}</li>
-                    ))}
+                    {release.items.map((item) => <li
+                      class:list={{ 'text-balance': typeof item !== 'string' }}
+                    >
+                      {typeof item === 'string' ? (
+                        item
+                      ) : (
+                        <><strong>{item.lead}</strong>{item.detail}</>
+                      )}
+                    </li>)}
                   </ul>
                   {latest && <LinkButton
                     href={localizedPath('/download/', locale)}
