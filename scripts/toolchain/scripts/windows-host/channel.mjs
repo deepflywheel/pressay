@@ -302,7 +302,7 @@ export function describeWindowsHost(report) {
   );
 }
 
-// Retry only the guest transport error on idempotent probes, never a workload.
+// Retry only the guest transport error on idempotent probes or isolated builds, never interactive actions.
 export async function probeGuest(
   probe,
   wait = () => new Promise((resolve) => setTimeout(resolve, 2000)),
