@@ -39,7 +39,7 @@ jobs:
         run: |
           pnpm_spec=$(node -p 'require("./package.json").packageManager.split("+")[0]')
           npm install --global "$pnpm_spec"
-          pnpm install --filter pressay --frozen-lockfile --ignore-scripts
+          pnpm install --network-concurrency=32 --filter pressay --frozen-lockfile --ignore-scripts
       - name: Check formatting of changed source files
         if: steps.scope.outputs.docs_only == 'false'
-        run: pnpm format:check web --base HEAD^1
+        run: node scripts/format.mjs --check web --base HEAD^1

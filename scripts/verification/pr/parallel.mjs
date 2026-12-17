@@ -36,6 +36,10 @@ export async function schedule(commands, run, limit) {
     index,
     resources: step.resources.filter((r) => r !== 'worktree'),
   }));
+  // Start the native builds early, while the other lane drains shorter apps.
+  pending.sort(
+    (a, b) => Number(b.step.gateId === 'mobile:verify') - Number(a.step.gateId === 'mobile:verify'),
+  );
   const active = new Set(),
     results = [];
   let failed = false;
