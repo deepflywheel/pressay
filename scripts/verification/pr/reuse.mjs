@@ -77,15 +77,18 @@ export function withReceipt(command, run) {
   if (!key) return run();
   const directory = path.join(root, 'artifacts/commands/verify/pr-passes');
   const file = path.join(directory, command.gateId.replaceAll(':', '-') + '.json');
+  // Retain recent exact matches across alternating PR scopes and environments.
+  let history = [];
   if (existsSync(file)) {
-    let prior;
     try {
-      prior = JSON.parse(readFileSync(file, 'utf8'));
+      const stored = JSON.parse(readFileSync(file, 'utf8'));
+      history = Array.isArray(stored) ? stored.slice(0, 8) : [stored];
     } catch {
       /* A damaged record is a miss. */
     }
+    const prior = history.find((record) => record?.key === key);
     if (
-      prior?.key === key &&
+      prior &&
       prior.status === 'passed' &&
       prior.exitCode === 0 &&
       /^[0-9a-f]{40}$/u.test(prior.head)
@@ -106,7 +109,10 @@ export function withReceipt(command, run) {
     const temp = file + '.' + randomUUID();
     writeFileSync(
       temp,
-      JSON.stringify({ head: process.env.DF_PR_HEAD, key, status: 'passed', exitCode: 0 }),
+      JSON.stringify([
+        { head: process.env.DF_PR_HEAD, key, status: 'passed', exitCode: 0 },
+        ...history.filter((record) => record?.key !== key).slice(0, 7),
+      ]),
       { flag: 'wx' },
     );
     renameSync(temp, file);

@@ -18,7 +18,10 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { assertResourceLockContext } from '../../../../scripts/toolchain/scripts/agent-delivery/resource-locks.mjs';
-import { openWindowsHost } from '../../../../scripts/toolchain/scripts/windows-host/channel.mjs';
+import {
+  openWindowsHost,
+  probeGuest,
+} from '../../../../scripts/toolchain/scripts/windows-host/channel.mjs';
 import { powerShellQuote } from '../../../../scripts/toolchain/scripts/windows-host/powershell.mjs';
 import { cacheNativeBuild } from './native-build-cache.mjs';
 
@@ -221,12 +224,16 @@ async function buildWindowsHelpers(architectures) {
             { stdio: 'inherit' },
           );
         } else {
-          await buildWindowsHelperOnHost(session, {
-            project,
-            windowsSources,
-            runtime,
-            windowsBinary,
-          });
+          // A transport failure may leave the compiler running. Every attempt
+          // gets fresh staging and only a successful publish is copied back.
+          await probeGuest(() =>
+            buildWindowsHelperOnHost(session, {
+              project,
+              windowsSources,
+              runtime,
+              windowsBinary,
+            }),
+          );
         }
       } catch (error) {
         console.error(

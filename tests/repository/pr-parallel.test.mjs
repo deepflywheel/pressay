@@ -179,6 +179,7 @@ test('跨进程重复检查命中成功记录，改变环境或强制刷新时�
     assert.equal(check('one'), 'miss');
     assert.equal(check('two'), 'hit');
     assert.equal(check('three', { NODE_ENV: 'production' }), 'miss');
+    assert.equal(check('original'), 'hit');
     assert.equal(check('four', { NODE_ENV: 'production', DF_PRESSAY_PR_FRESH: '1' }), 'miss');
     writeFileSync(join(cwd, 'dirty'), 'changed');
     assert.equal(check('five', { NODE_ENV: 'production' }), 'miss');
@@ -234,4 +235,98 @@ test('Windows 交互测试独占执行，结束后其余平台并发，归档保
     ['failed'],
   );
   assert.match(failed[0].name, /windows-helper/u);
+});
+
+test('移动端验证排在短任务之后时优先启动，归档仍按原计划排列', async () => {
+  const ids = ['admin:verify', 'desktop:verify', 'mobile:verify'];
+  const starts = [];
+  const records = await schedule(
+    ids.map((id) => command(id)),
+    async (step) => {
+      starts.push(step.gateId);
+      return passed;
+    },
+    2,
+  );
+  assert.equal(starts[0], 'mobile:verify');
+  assert.deepEqual(
+    records.map((record) => record.name),
+    ids.map((id) => '验证 pressay/' + id),
+  );
+});
+
+test('跨包收集失败时停止派发新包并等待另一包收尾', async () => {
+  const { collectPackages } = await import('../../scripts/verification/preflight/run.mjs');
+  const events = [];
+  await assert.rejects(
+    collectPackages(['a', 'b', 'c'], async (name) => {
+      events.push(name);
+      if (name === 'a') throw new Error('collection failed');
+      await new Promise((resolve) => setImmediate(resolve));
+      events.push('finished');
+    }),
+    /collection failed/u,
+  );
+  assert.deepEqual(events, ['a', 'b', 'finished']);
+});
+
+test('双平台 PR 的 iOS 失败后等待并行的 Android 插桩收尾，单测由同一 Gradle 任务执行', async () => {
+  const { runNativeChecks, mobileNativeChecks } =
+    await import('../../apps/mobile/scripts/verification/test-native.mjs');
+  const calls = [];
+  await assert.rejects(
+    runNativeChecks(mobileNativeChecks(null), true, async (name) => {
+      calls.push(name);
+      if (name === 'test:ios') throw new Error('ios failed');
+      if (name === 'test:android:instrumentation') {
+        await new Promise((resolve) => setImmediate(resolve));
+        calls.push('done');
+      }
+    }),
+    /ios failed/u,
+  );
+  assert.deepEqual(calls, [
+    'test:recording-codec',
+    'test:ime',
+    'test:ios',
+    'test:android:instrumentation',
+    'done',
+  ]);
+  const release = [];
+  await runNativeChecks(mobileNativeChecks(null), false, async (name) => release.push(name));
+  assert.deepEqual(release, mobileNativeChecks(null));
+});
+
+test('完整应用计划含文档构建时移动端先启动，Web 覆盖率与文档构建互斥', async () => {
+  const ids = [
+    'admin:verify',
+    'desktop:verify',
+    'docs:verify',
+    'mobile:verify',
+    'server:verify',
+    'web:verify',
+  ];
+  const groups = batches(ids.map((id) => command(id)));
+  assert.equal(groups.length, 1);
+  let building = false;
+  const started = [];
+  const results = await schedule(
+    groups[0],
+    async ({ gateId }) => {
+      started.push(gateId);
+      if (['docs:verify', 'web:verify'].includes(gateId)) {
+        assert.equal(building, false);
+        building = true;
+        await new Promise((resolve) => setImmediate(resolve));
+        building = false;
+      }
+      return passed;
+    },
+    2,
+  );
+  assert.equal(started[0], 'mobile:verify');
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ids.map(() => 'passed'),
+  );
 });

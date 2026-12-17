@@ -10,6 +10,7 @@ const hosts = new Set(['web-e2e', 'ios-host', 'macos-host', 'windows-helper', 'e
 const apps = new Set([
   'admin:verify',
   'desktop:verify',
+  'docs:verify',
   'mobile:verify',
   'server:verify',
   'web:verify',
@@ -34,8 +35,16 @@ export async function schedule(commands, run, limit) {
   const pending = commands.map((step, index) => ({
     step,
     index,
-    resources: step.resources.filter((r) => r !== 'worktree'),
+    resources: [
+      ...step.resources.filter((r) => r !== 'worktree'),
+      // Web coverage rebuilds the same Astro documentation output.
+      ...(['docs:verify', 'web:verify'].includes(step.gateId) ? ['docs-build'] : []),
+    ],
   }));
+  // Start the native builds early, while the other lane drains shorter apps.
+  pending.sort(
+    (a, b) => Number(b.step.gateId === 'mobile:verify') - Number(a.step.gateId === 'mobile:verify'),
+  );
   const active = new Set(),
     results = [];
   let failed = false;
