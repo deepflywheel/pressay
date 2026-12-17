@@ -3,7 +3,7 @@ import { IOS_SIMULATOR_REQUIREMENTS } from '../../../apps/mobile/scripts/ios-tes
 import { androidRequirements } from '../../../apps/mobile/scripts/android-toolchain.mjs';
 import { assertDesktopTestCollection } from '../../../apps/desktop/scripts/verification/verify-test-collection.mjs';
 
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFile } from 'node:child_process';
 import { randomUUID, createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -520,19 +520,40 @@ export function checkTestCollection() {
   );
 }
 
-function checkScriptSyntax() {
+async function checkScriptSyntax() {
   const scopedPr = scopedApps !== null && prPlatforms !== null;
   const candidates = gitFiles().filter(scopedPath);
   const scripts = pressayScriptPaths(
-    scopedPr ? candidates.filter((file) => /^(?:apps|packages)\//u.test(file)) : candidates,
+    scopedPr
+      ? candidates.filter(
+          (file) =>
+            /^(?:apps|packages)\//u.test(file) ||
+            file === 'scripts/verification/e2e/desktop-mirror-inputs.mjs',
+        )
+      : candidates,
   );
   if (!scopedPr && scripts.length === 0)
     throw new Error('Pressay preflight 没有发现可检查的 Node 脚本');
-  for (const repositoryPath of scripts) {
-    runChecked(process.execPath, ['--check', path.join(gitRoot, repositoryPath)], {
-      capture: true,
-    });
+  let next = 0;
+  let failure;
+  async function lane() {
+    while (!failure && next < scripts.length) {
+      const file = scripts[next++];
+      await new Promise((resolve) =>
+        execFile(
+          process.execPath,
+          ['--check', path.join(gitRoot, file)],
+          { cwd: gitRoot },
+          (error, stdout, stderr) => {
+            if (error) failure ??= new Error(file + ' ' + stderr, { cause: error });
+            resolve();
+          },
+        ),
+      );
+    }
   }
+  await Promise.all(Array.from({ length: 4 }, lane));
+  if (failure) throw failure;
   process.stdout.write(`[pressay-preflight] Node 脚本语法 ${scripts.length}/${scripts.length}。\n`);
 }
 
@@ -658,6 +679,26 @@ function reportMacUpdateCandidate() {
 export const requiresWindowsCertificateProbe = (purpose, platforms = null) =>
   purpose === 'release' && (platforms === null || platforms.includes('windows'));
 
+// Retry only the guest transport error on idempotent probes, never a workload.
+export async function probeGuest(
+  probe,
+  wait = () => new Promise((resolve) => setTimeout(resolve, 2000)),
+) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await probe();
+    } catch (error) {
+      if (
+        attempt >= 3 ||
+        !/exit=255\s+PrlJob_Get(?:RetCode|Result): Invalid argument/u.test(error.message)
+      )
+        throw error;
+      console.warn('[preflight] Guest transport unavailable, retrying', attempt);
+      await wait();
+    }
+  }
+}
+
 async function checkWindowsHost() {
   const certificateRequired = requiresWindowsCertificateProbe(
     scopedPurpose,
@@ -678,18 +719,17 @@ async function checkWindowsHost() {
   const session = await openWindowsHost({ host });
   let failure;
   try {
-    const facts = await session.facts();
+    const facts = await probeGuest(() => session.facts());
     await session.assertInteractiveSession(facts);
-    await session.assertStagingRoundTrip();
+    await probeGuest(() => session.assertStagingRoundTrip());
     // The Node/pnpm of the executor determines the toolchain based on the repository's declaration, and does not compare with the host: the host itself may have drifted.
     // The access behavior should not vary depending on which host happens to have what installed.
     const toolchain = repositoryToolchain();
-    const dependency = await session.run(
-      windowsHostDependencyPowerShell({ packageManager: toolchain.packageManager }),
-      {
+    const dependency = await probeGuest(() =>
+      session.run(windowsHostDependencyPowerShell({ packageManager: toolchain.packageManager }), {
         label: 'Windows 执行环境依赖探针',
         marker: 'DF_WINDOWS_PREFLIGHT_OK',
-      },
+      }),
     );
     const dependencyProofSource = /DF_WINDOWS_PREFLIGHT_OK:(\{.*\})/u.exec(dependency.stdout)?.[1];
     if (!dependencyProofSource) {
@@ -785,7 +825,12 @@ async function main(apps, selectedStages) {
     );
   }
   const startedAt = Date.now();
-  for (const stageId of selectedStages) {
+  // Surface an unavailable guest before paying for full test collection.
+  const order =
+    scopedPurpose === 'pr' && selectedStages.includes('windows-host')
+      ? ['windows-host', ...selectedStages.filter((id) => id !== 'windows-host')]
+      : selectedStages;
+  for (const stageId of order) {
     const stageStartedAt = Date.now();
     process.stdout.write(`\n[pressay-preflight] ${stageId}...\n`);
     await preflightStages.get(stageId)();

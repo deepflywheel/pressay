@@ -1,3 +1,5 @@
+import { batches, parallelBatch } from './pr/parallel.mjs';
+import { withReceipt } from './pr/reuse.mjs';
 import { IOS_SIMULATOR_REQUIREMENTS } from '../../apps/mobile/scripts/ios-test-requirements.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -404,7 +406,15 @@ export function runPullRequest(
     } finally {
       planningMs = Math.round(performance.now() - started);
     }
-    for (const command of commands) {
+    const real = execute === executeVerificationStep;
+    for (const batch of real ? batches(commands) : commands.map((command) => [command])) {
+      if (batch.length > 1) {
+        const records = parallelBatch(batch);
+        steps.push(...records);
+        assertBatch(batch, records);
+        continue;
+      }
+      const [command] = batch;
       const start = new Date().toISOString(),
         stepStarted = performance.now();
       const record = (result) => ({
@@ -416,7 +426,8 @@ export function runPullRequest(
       });
       let result;
       try {
-        result = execute({ ...command, measureLock: true });
+        const run = () => execute({ ...command, measureLock: true });
+        result = real ? withReceipt(command, run) : run();
       } catch (error) {
         steps.push(record({ status: 'failed', exitCode: 1, ...error.timings }));
         throw error;
@@ -616,11 +627,39 @@ export function run(
   if (!sourceUnchanged) throw new Error('发布验收期间源码变化');
 }
 
+function assertBatch(batch, records) {
+  const bad = records.find(
+    (record) =>
+      record.status !== 'not-executed' && (record.status !== 'passed' || record.exitCode !== 0),
+  );
+  if (bad) throw new Error(bad.name + ' ' + (bad.error ?? 'failed'));
+  if (
+    records.length !== batch.length ||
+    records.some((r, i) => r.name !== '验证 pressay/' + batch[i].gateId)
+  )
+    throw new Error('Incomplete PR batch');
+}
+
 if (import.meta.main) {
   const depsPrepared = process.env.DF_PRESSAY_DEPENDENCIES_PREPARED === '1';
   const checks = process.argv.includes('--product-checks') ? productChecks(depsPrepared) : [];
-  runVerificationPlan([
+  const planSteps = [
     ...checks,
     ...verificationCommands(selectedPressayReleasePlatforms(), workspacePackages(), depsPrepared),
-  ]);
+  ];
+  if (depsPrepared && process.env.DF_PR_HEAD) {
+    for (const batch of batches(planSteps)) {
+      if (batch.length === 1) {
+        const [command] = batch;
+        withReceipt(command, () => runVerificationPlan(batch)[0]);
+      } else {
+        const records = parallelBatch(batch);
+        assertBatch(batch, records);
+        for (const record of records) {
+          console.log('[pr-step]', JSON.stringify(record));
+          if (record.status !== 'passed') throw new Error(record.name + ' missing');
+        }
+      }
+    }
+  } else runVerificationPlan(planSteps);
 }
