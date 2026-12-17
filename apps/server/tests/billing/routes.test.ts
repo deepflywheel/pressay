@@ -92,7 +92,9 @@ it('[billing.stripe-interval-retired] Stripe 月年切换及命令查询路由�
     actions: ['open_portal'],
     purchasableOfferIds: [],
   });
-  expect((await db.pool.query('SELECT id FROM billing_commands')).rows).toEqual([]);
+  expect((await db.pool.query("SELECT to_regclass('billing_commands') AS legacy")).rows).toEqual([
+    { legacy: null },
+  ]);
   expect(provider.change).not.toHaveBeenCalled();
   expect(
     (

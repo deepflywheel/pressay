@@ -71,9 +71,11 @@ it('[quota.retired-overrides-preserve-audits] 从真实旧库升级清除全部�
       );
     }
     const before = (await pool.query('SELECT * FROM admin_audit_logs ORDER BY id')).rows;
-    await runPostgresMigrations(pool);
+    await runPostgresMigrations(
+      pool,
+      POSTGRES_MIGRATIONS.filter((m) => m.id < '0114'),
+    );
 
-    expect(await runPostgresMigrations(pool)).toEqual([]);
     expect((await pool.query('SELECT * FROM quota_overrides')).rows).toEqual([]);
     await expect(
       pool.query(
@@ -85,6 +87,15 @@ it('[quota.retired-overrides-preserve-audits] 从真实旧库升级清除全部�
     expect(
       (await pool.query('UPDATE quota_overrides SET words_limit_per_period=90000')).rowCount,
     ).toBe(0);
+    await runPostgresMigrations(pool);
+    expect(await runPostgresMigrations(pool)).toEqual([]);
+    expect(
+      (
+        await pool.query(
+          "SELECT to_regclass('quota_overrides') AS legacy, to_regprocedure('reject_retired_quota_override()') AS guard",
+        )
+      ).rows,
+    ).toEqual([{ legacy: null, guard: null }]);
     expect((await pool.query('SELECT * FROM admin_audit_logs ORDER BY id')).rows).toEqual(before);
     for (const userId of targets.slice(0, 2)) {
       expect(await usageRecordRepository.quotaPolicy(userId!, 'free')).toEqual({

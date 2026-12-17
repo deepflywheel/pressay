@@ -1,14 +1,12 @@
+import { legacyCommands, useBillingSchemas } from './schema-fixture.js';
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import { GET_ME_ENDPOINT } from '@pressay/contracts';
 import { sessionRepository } from '../../src/data-access/session.repository.js';
 import { registerMeRoutes } from '../../src/modules/me/route.js';
-import { beforeAll, beforeEach, afterAll, afterEach, expect, it, vi } from 'vitest';
-import {
-  startEmbeddedPostgres,
-  type EmbeddedPostgresDatabase,
-} from '../helpers/embedded-postgres.js';
-import { __setPoolForTests, getPool } from '../../src/platform/db/database.js';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+
+import { getPool } from '../../src/platform/db/database.js';
 import { resetServerEnvForTests } from '../../src/config/env.js';
 import { readPaidEntitlement } from '../../src/data-access/paid-entitlement.repository.js';
 import { userRepository } from '../../src/data-access/user.repository.js';
@@ -45,11 +43,8 @@ import {
   acceptance,
   metadata,
 } from './fixture.js';
-let db: EmbeddedPostgresDatabase;
-beforeAll(async () => {
-  db = await startEmbeddedPostgres();
-  __setPoolForTests(db.pool);
-}, 60000);
+
+useBillingSchemas(() => {});
 beforeEach(async () => {
   configureBillingFixture();
   await getPool().query(
@@ -60,10 +55,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   resetServerEnvForTests();
 });
-afterAll(async () => {
-  __setPoolForTests(null);
-  await db.stop();
-}, 60000);
 
 it('[billing.account-read-only] 新账户读取账单不建财务身份，不调用供应商', async () => {
   const provider = fakeProvider();
@@ -102,23 +93,27 @@ it.each([
     expect((await readPaidEntitlement(user)).active).toBe(false);
   },
 );
-it('[billing.renews-verified] 未知订阅安排不宣称续费，处理中命令互斥且可读取原命令', async () => {
-  const purchase = await prepareMonthlyStripePayment();
-  const command = await createCommand(purchase.user, {
-    requestId: randomUUID(),
-    subscriptionId: purchase.subscription.id,
-    expectedRevision: 0,
-    action: 'cancel_at_period_end',
-  });
-  const view = await accountView(purchase.user, 'free');
-  expect(view.subscription).toMatchObject({
-    renews: false,
-    state: 'processing',
-    processingChangeId: command.id,
-  });
-  expect(view.actions).toEqual(['open_portal']);
-  expect((await commandView(command.id, purchase.user)).state).toBe('processing');
-});
+it(
+  '[billing.renews-verified] 未知订阅安排不宣称续费，处理中命令互斥且可读取原命令',
+  legacyCommands,
+  async () => {
+    const purchase = await prepareMonthlyStripePayment();
+    const command = await createCommand(purchase.user, {
+      requestId: randomUUID(),
+      subscriptionId: purchase.subscription.id,
+      expectedRevision: 0,
+      action: 'cancel_at_period_end',
+    });
+    const view = await accountView(purchase.user, 'free');
+    expect(view.subscription).toMatchObject({
+      renews: false,
+      state: 'processing',
+      processingChangeId: command.id,
+    });
+    expect(view.actions).toEqual(['open_portal']);
+    expect((await commandView(command.id, purchase.user)).state).toBe('processing');
+  },
+);
 it('[billing.paused-actions] 暂停新购保留取消与Portal，禁止新购与周期切换', async () => {
   const purchase = await prepareMonthlyStripePayment();
   configureBilling({ ...billingTestConfig, enabled: false }, fakeProvider());
@@ -327,46 +322,50 @@ it('[billing.payment-settlement] 余额交易迟到补全结算明细，不重�
   ).toBe('1450');
   expect((await getPool().query('SELECT id FROM billing_grants')).rows).toHaveLength(1);
 });
-it('[billing.account-public-dto] 账单DTO只包含本地身份及归一状态，未泄露供应商标识或凭据', async () => {
-  const purchase = await prepareMonthlyStripePayment();
-  const serialized = JSON.stringify({
-    account: await accountView(purchase.user, 'free'),
-    order: await orderView(purchase.order.id),
-  });
-  for (const forbidden of [
-    purchase.customer,
-    purchase.remote.id,
-    purchase.payment.charge.id,
-    purchase.payment.intent.id,
-    billingTestConfig.secretKey,
-    billingTestConfig.webhookSecret,
-    'provider_account_id',
-  ])
-    expect(serialized).not.toContain(forbidden);
+it(
+  '[billing.account-public-dto] 账单DTO只包含本地身份及归一状态，未泄露供应商标识或凭据',
+  legacyCommands,
+  async () => {
+    const purchase = await prepareMonthlyStripePayment();
+    const serialized = JSON.stringify({
+      account: await accountView(purchase.user, 'free'),
+      order: await orderView(purchase.order.id),
+    });
+    for (const forbidden of [
+      purchase.customer,
+      purchase.remote.id,
+      purchase.payment.charge.id,
+      purchase.payment.intent.id,
+      billingTestConfig.secretKey,
+      billingTestConfig.webhookSecret,
+      'provider_account_id',
+    ])
+      expect(serialized).not.toContain(forbidden);
 
-  const view = await accountView(purchase.user, 'free');
-  expect(view.actions).toEqual(['open_portal']);
-  expect(view.switchableOfferIds).toEqual([]);
+    const view = await accountView(purchase.user, 'free');
+    expect(view.actions).toEqual(['open_portal']);
+    expect(view.switchableOfferIds).toEqual([]);
 
-  await getPool().query("UPDATE billing_subscriptions SET status='past_due' WHERE id=$1", [
-    purchase.subscription.id,
-  ]);
-  await expect(
-    createCommand(
-      purchase.user,
-      {
-        requestId: randomUUID(),
-        subscriptionId: purchase.subscription.id,
-        expectedRevision: view.subscription!.revision,
-        action: 'switch_interval',
-        offerId: 'pressay_pro_yearly_usd_v2',
-        acceptance,
-      },
-      { productId: 'prod_pressay', priceId: 'price_yearly', taxCode: 'txcd_fixture' },
-    ),
-  ).rejects.toThrow();
-  expect((await getPool().query('SELECT id FROM billing_commands')).rows).toHaveLength(0);
-});
+    await getPool().query("UPDATE billing_subscriptions SET status='past_due' WHERE id=$1", [
+      purchase.subscription.id,
+    ]);
+    await expect(
+      createCommand(
+        purchase.user,
+        {
+          requestId: randomUUID(),
+          subscriptionId: purchase.subscription.id,
+          expectedRevision: view.subscription!.revision,
+          action: 'switch_interval',
+          offerId: 'pressay_pro_yearly_usd_v2',
+          acceptance,
+        },
+        { productId: 'prod_pressay', priceId: 'price_yearly', taxCode: 'txcd_fixture' },
+      ),
+    ).rejects.toThrow();
+    expect((await getPool().query('SELECT id FROM billing_commands')).rows).toHaveLength(0);
+  },
+);
 it('[billing.refund-environment] 退款跨环境或超出原实收被拒绝，既有权益与金额保持不变', async () => {
   const purchase = await prepareMonthlyStripePayment();
   await settlePayment(purchase.subscription, purchase.payment);
@@ -415,25 +414,29 @@ it('[billing.order-settlement-snapshot] 待付订单可以缺服务期，实收�
     offer: before.offer,
   });
 });
-it('[billing.command-idempotency] 命令同键重放忽略已推进revision，同键改意图拒绝', async () => {
-  const purchase = await prepareMonthlyStripePayment();
-  const body = {
-    requestId: randomUUID(),
-    subscriptionId: purchase.subscription.id,
-    expectedRevision: 0,
-    action: 'switch_interval' as const,
-    offerId: 'pressay_pro_yearly_usd_v2',
-    acceptance,
-  };
-  const binding = { productId: 'prod_pressay', priceId: 'price_yearly', taxCode: 'txcd_fixture' };
+it(
+  '[billing.command-idempotency] 命令同键重放忽略已推进revision，同键改意图拒绝',
+  legacyCommands,
+  async () => {
+    const purchase = await prepareMonthlyStripePayment();
+    const body = {
+      requestId: randomUUID(),
+      subscriptionId: purchase.subscription.id,
+      expectedRevision: 0,
+      action: 'switch_interval' as const,
+      offerId: 'pressay_pro_yearly_usd_v2',
+      acceptance,
+    };
+    const binding = { productId: 'prod_pressay', priceId: 'price_yearly', taxCode: 'txcd_fixture' };
 
-  const first = await createCommand(purchase.user, body, binding);
-  expect((await createCommand(purchase.user, body, binding)).id).toBe(first.id);
-  await expect(
-    createCommand(purchase.user, { ...body, offerId: 'pressay_pro_monthly_usd_v2' }, binding),
-  ).rejects.toThrow();
-  expect((await commandView(first.id, purchase.user)).state).toBe('processing');
-});
+    const first = await createCommand(purchase.user, body, binding);
+    expect((await createCommand(purchase.user, body, binding)).id).toBe(first.id);
+    await expect(
+      createCommand(purchase.user, { ...body, offerId: 'pressay_pro_monthly_usd_v2' }, binding),
+    ).rejects.toThrow();
+    expect((await commandView(first.id, purchase.user)).state).toBe('processing');
+  },
+);
 it('[admin.billing-environment] 累计指标按环境隔离且不存在时明确为零', async () => {
   expect(await readBillingMetrics()).toEqual({ monthlyProUsersTotal: 0, yearlyProUsersTotal: 0 });
 

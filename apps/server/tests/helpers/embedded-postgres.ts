@@ -7,7 +7,7 @@ import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import type { Pool } from 'pg';
 
-import { runPostgresMigrations } from '../../src/platform/db/migrations.js';
+import { POSTGRES_MIGRATIONS, runPostgresMigrations } from '../../src/platform/db/migrations.js';
 
 /**
  * Real PostgreSQL (embedded-postgres) testing infrastructure: Running real migration chains to build the schema.
@@ -54,7 +54,7 @@ async function freePort(): Promise<number> {
 
 /** Launch Postgres with an independent data directory, perform migration, return to the connection pool, and shut down functions. */
 export async function startEmbeddedPostgres(
-  options: { migrate?: boolean } = {},
+  options: { migrate?: boolean | 'preContraction' } = {},
 ): Promise<EmbeddedPostgresDatabase> {
   const port = await freePort();
   const databaseDir = mkdtempSync(join(tmpdir(), 'pressay-embedded-pg-'));
@@ -88,7 +88,13 @@ export async function startEmbeddedPostgres(
         options: '-c timezone=UTC',
       }),
     );
-    if (options.migrate !== false) await runPostgresMigrations(tracked.pool);
+    if (options.migrate !== false)
+      await runPostgresMigrations(
+        tracked.pool,
+        options.migrate === 'preContraction'
+          ? POSTGRES_MIGRATIONS.filter((m) => m.id < '0112')
+          : POSTGRES_MIGRATIONS,
+      );
   } catch (error) {
     if (tracked) await tracked.close().catch(() => undefined);
     if (started) await postgres.stop().catch(() => undefined);

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, afterEach, describe, it, expect, vi } from 'vitest';
 import {
   startEmbeddedPostgres,
@@ -66,13 +65,9 @@ describe('付费账户确认销户', () => {
     );
     expect(intent.rows[0]?.deletion_accepted_at).toBeInstanceOf(Date);
 
-    const legacy = await getPool().query(
-      "SELECT verification_challenge_digest FROM billing_commands WHERE billing_account_id=$1 AND action='delete_account'",
-      [purchase.account.id],
-    );
-    expect(legacy.rows[0].verification_challenge_digest).toBe(
-      createHash('sha256').update(otp.challengeToken).digest('hex'),
-    );
+    expect(
+      (await getPool().query("SELECT to_regclass('billing_commands') AS legacy")).rows,
+    ).toEqual([{ legacy: null }]);
     expect(intent.rows[0].deletion_cleanup_confirmed_at).toBeNull();
 
     provider.cancel = vi.fn(async () => ({ ...purchase.remote, status: 'cancelled' }));
@@ -121,14 +116,14 @@ describe('付费账户确认销户', () => {
     expect(await hasBillingDeletionIntent(user.id)).toBe(false);
     expect(provider.cancel).not.toHaveBeenCalled();
   });
-  it('[me.delete-billing-intent-atomic] 兼容记录写入失败时账户授权与验证码消费一起回滚', async () => {
+  it('[me.delete-billing-intent-atomic] rolls back authorization and OTP consumption when persisting deletion intent fails', async () => {
     const purchase = await prepareMonthlyStripePayment();
     const user = (await userRepository.findById(purchase.user))!;
     const otp = await issueDeliveredChallengeToken(user.email);
     const provider = fakeProvider({ remote: purchase.remote });
     configureBillingFixture(provider);
     await getPool().query(
-      `ALTER TABLE billing_commands ADD CONSTRAINT deletion_test_reject CHECK (action <> 'delete_account') NOT VALID`,
+      `ALTER TABLE billing_accounts ADD CONSTRAINT deletion_test_reject CHECK (deletion_accepted_at IS NULL) NOT VALID`,
     );
     const input = {
       account: user,
@@ -143,7 +138,7 @@ describe('付费账户确认销户', () => {
       expect(await hasBillingDeletionIntent(user.id)).toBe(false);
       expect(provider.cancel).not.toHaveBeenCalled();
     } finally {
-      await getPool().query('ALTER TABLE billing_commands DROP CONSTRAINT deletion_test_reject');
+      await getPool().query('ALTER TABLE billing_accounts DROP CONSTRAINT deletion_test_reject');
     }
 
     expect(await createAuthService().confirmAccountDeletion(input)).toEqual({

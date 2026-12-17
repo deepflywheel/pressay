@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { __setPoolForTests, withTransaction } from '../../src/platform/db/database.js';
-import { contractBillingCommands } from '../../src/platform/db/billing-account-deletion-migrations.js';
+
 import { PENDING_CONTRACTIONS } from '../../src/platform/db/contractions.js';
 import { checkMigrationSafety } from '../../src/platform/db/migration-safety.js';
 import { POSTGRES_MIGRATIONS, runPostgresMigrations } from '../../src/platform/db/migrations.js';
@@ -26,12 +26,8 @@ import {
   prepareMonthlyStripePayment,
 } from './fixture.js';
 
-const contraction = {
-  id: '9999_test_contract_billing_commands',
-  contract: 'retired-billing-commands',
-  statements: contractBillingCommands,
-};
-const candidate = [...POSTGRES_MIGRATIONS, contraction];
+const candidate = POSTGRES_MIGRATIONS;
+const contraction = candidate.find((m) => m.contract === 'retired-billing-commands')!;
 
 it('[billing.deletion-rolling-compatibility] 两版共用同一条清理任务，旧摘要随命令表退役后按账户恢复', async () => {
   const db = await startEmbeddedPostgres({ migrate: false });
@@ -103,7 +99,10 @@ it('[billing.deletion-rolling-compatibility] 两版共用同一条清理任务�
       await pool.query('SELECT * FROM billing_tasks WHERE target_id=$1', [pendingId])
     ).rows[0];
 
-    await runPostgresMigrations(pool);
+    await runPostgresMigrations(
+      pool,
+      candidate.filter((m) => m.id < contraction.id),
+    );
     expect(await digestColumns()).toEqual([
       { table_name: 'billing_commands', column_name: 'verification_challenge_digest' },
     ]);
@@ -170,7 +169,9 @@ it('[billing.deletion-rolling-compatibility] 两版共用同一条清理任务�
     const leased = (await claim()).find((t) => t.target_id === remaining.account)!;
 
     expect(checkMigrationSafety(candidate, PENDING_CONTRACTIONS, { version: '1.4.0' })).toEqual([]);
-    expect(await runPostgresMigrations(pool, candidate)).toEqual([contraction.id]);
+    expect(await runPostgresMigrations(pool, candidate)).toEqual(
+      candidate.filter((m) => m.id >= contraction.id).map((m) => m.id),
+    );
     expect(await digestColumns()).toEqual([]);
     expect(
       (await pool.query("SELECT to_regclass('billing_commands') AS table_name")).rows[0].table_name,
@@ -245,7 +246,7 @@ it('[billing.deletion-rolling-compatibility] 两版共用同一条清理任务�
 });
 
 it('收缩前发现旧订阅命令时回滚，保留其任务和数据', async () => {
-  const db = await startEmbeddedPostgres();
+  const db = await startEmbeddedPostgres({ migrate: 'preContraction' });
   __setPoolForTests(db.pool);
   configureBillingFixture();
   try {

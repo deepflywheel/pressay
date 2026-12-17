@@ -1,9 +1,7 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  startEmbeddedPostgres,
-  type EmbeddedPostgresDatabase,
-} from '../helpers/embedded-postgres.js';
-import { __setPoolForTests } from '../../src/platform/db/database.js';
+import { legacyCommands, useBillingSchemas } from './schema-fixture.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type EmbeddedPostgresDatabase } from '../helpers/embedded-postgres.js';
+
 import { readPaidEntitlement } from '../../src/data-access/paid-entitlement.repository.js';
 import {
   settlePayment,
@@ -27,14 +25,10 @@ import {
 import { configureBilling } from '../../src/modules/billing/runtime.js';
 import type { ProviderPayment } from '../../src/modules/billing/provider.js';
 let database: EmbeddedPostgresDatabase;
-beforeAll(async () => {
-  database = await startEmbeddedPostgres();
-  __setPoolForTests(database.pool);
-}, 30000);
-afterAll(async () => {
-  __setPoolForTests(null);
-  await database.stop();
+useBillingSchemas((selected) => {
+  database = selected;
 });
+
 beforeEach(async () => {
   await database.pool.query('TRUNCATE billing_accounts,billing_tasks,billing_events,users CASCADE');
   await database.pool.query('DELETE FROM billing_metrics');
@@ -325,7 +319,7 @@ describe('Billing real PostgreSQL financial commit', () => {
     ).toBe('tax_unknown');
   });
 
-  it('billing-tax-history: v1 续费仍按含税报价履约，新购拒绝历史报价', async () => {
+  it('billing-tax-history: v1 续费仍按含税报价履约，新购拒绝历史报价', legacyCommands, async () => {
     const purchase = await prepareMonthlyStripePayment();
     await database.pool.query(
       "UPDATE billing_orders SET offer_id='pressay_pro_monthly_usd_v1' WHERE id=$1",
