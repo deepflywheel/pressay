@@ -2,16 +2,16 @@ import { DOWNLOAD_PAGE } from '../content/download';
 import type { Copy } from '../content/locale-copy';
 import { SEO_ENTITY } from './seo';
 
-/** Defaults for local builds use published download versions. Release builds can override them with activated versions. */
+/** Local builds preview the target release. Release builds can override them with activated versions. */
 const publishedVersions: {
   macOS: string;
   windows: string;
   android: string | null;
   iosListed: boolean;
 } = {
-  macOS: '1.6.0',
-  windows: '1.6.0',
-  android: '1.1.0',
+  macOS: '1.7.0',
+  windows: '1.7.0',
+  android: '1.7.0',
   iosListed: false,
 };
 

@@ -111,8 +111,8 @@ const cases: Record<string, readonly RenderRun[]> = {
   ],
   '../src/components/download-page.astro': [
     ...localizedRuns('/download/', [
-      'Pressay-1.6.0.dmg',
-      'Pressay-1.6.0-windows.exe',
+      'Pressay-1.7.0.dmg',
+      'Pressay-1.7.0-windows.exe',
       '/download/ready/',
       '/download/windows/ready/',
       '/updates/',
@@ -276,11 +276,11 @@ const cases: Record<string, readonly RenderRun[]> = {
   ],
   '../src/components/mac-download.astro': localizedRuns('/download/ready/', [
     'data-download-file',
-    'Pressay-1.6.0.dmg',
+    'Pressay-1.7.0.dmg',
   ]),
   '../src/components/windows-ready.astro': localizedRuns('/download/windows/ready/', [
     'data-download-file',
-    'Pressay-1.6.0-windows.exe',
+    'Pressay-1.7.0-windows.exe',
   ]),
   '../src/pages/[locale]/download/ready.astro': [
     {
