@@ -23,19 +23,19 @@ describe('下载入口', () => {
     expect(source).not.toContain('PRESSAY_IOS_TESTFLIGHT_URL');
     for (const { prefix, locale } of LOCALES) {
       const html = pageHtml(prefix, 'download');
-      expect(html, `${prefix} 下载页缺 macOS 版本化链接`).toContain('Pressay-1.6.0.dmg');
+      expect(html, `${prefix} 下载页缺 macOS 版本化链接`).toContain('Pressay-1.7.0.dmg');
       expect(html, `${prefix} 下载页缺 macOS 就绪路径`).toContain(`/${prefix}/download/ready/`);
       expect(html, `${prefix} 下载页缺 Windows 就绪路径`).toContain(
         `/${prefix}/download/windows/ready/`,
       );
       expect(pageHtml(prefix, 'download/ready'), `${prefix} macOS 就绪页缺手动重试链接`).toContain(
-        'Pressay-1.6.0.dmg',
+        'Pressay-1.7.0.dmg',
       );
       expect(
         pageHtml(prefix, 'download/windows/ready'),
         `${prefix} Windows 就绪页缺手动重试链接`,
-      ).toContain('Pressay-1.6.0-windows.exe');
-      expect(html, `${prefix} 下载页缺 Windows 版本化链接`).toContain('Pressay-1.6.0-windows.exe');
+      ).toContain('Pressay-1.7.0-windows.exe');
+      expect(html, `${prefix} 下载页缺 Windows 版本化链接`).toContain('Pressay-1.7.0-windows.exe');
       const doc = new JSDOM(html).window.document;
       // The product page cannot be opened before launching on the App Store: The iPhone button opens the public TestFlight beta instead, with a note on the beta.
       expect(
@@ -88,7 +88,7 @@ describe('下载入口', () => {
       expect(doc.querySelector('#apk')?.textContent?.trim()).toBe(
         `${pick(locale, DOWNLOAD_PAGE.apkLink)}›`,
       );
-      // Snapshot taken when local build is not injected with feed: Android activated to 1.1.0, cards directly given versioned APK.
+      // Snapshot taken when local build is not injected with feed: Android defaults to 1.7.0, cards directly given versioned APK.
       expect(
         doc.querySelector('[data-download-pending="android"]'),
         `${prefix} Android 已激活却标即将推出`,
@@ -96,7 +96,7 @@ describe('下载入口', () => {
       expect(
         doc.querySelector('a[data-download-apk]')?.getAttribute('href'),
         `${prefix} Android APK`,
-      ).toBe('https://pressay.ai/releases/android/1.1.0/Pressay-1.1.0.apk');
+      ).toBe('https://pressay.ai/releases/android/1.7.0/Pressay-1.7.0.apk');
       // Four equally weighted HeroUI primary lg buttons; the APK and HarmonyOS entries are quiet links below them.
       const buttons = [...doc.querySelectorAll('.download-platform-button')];
       expect(buttons, `${prefix} 下载页按钮数`).toHaveLength(4);

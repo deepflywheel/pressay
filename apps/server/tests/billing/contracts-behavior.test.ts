@@ -1,11 +1,9 @@
+import { legacyCommands, useBillingSchemas } from './schema-fixture.js';
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import {
-  startEmbeddedPostgres,
-  type EmbeddedPostgresDatabase,
-} from '../helpers/embedded-postgres.js';
-import { __setPoolForTests, getPool, withTransaction } from '../../src/platform/db/database.js';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { getPool, withTransaction } from '../../src/platform/db/database.js';
 import { registerBillingRoutes } from '../../src/modules/billing/routes.js';
 import { sessionRepository } from '../../src/data-access/session.repository.js';
 import { userRepository } from '../../src/data-access/user.repository.js';
@@ -49,12 +47,9 @@ import {
   metadata,
   legacyChangeFixture,
 } from './fixture.js';
-let db: EmbeddedPostgresDatabase;
+
 let app: FastifyInstance;
-beforeAll(async () => {
-  db = await startEmbeddedPostgres();
-  __setPoolForTests(db.pool);
-}, 60000);
+useBillingSchemas(() => {});
 beforeEach(async () => {
   configureBillingFixture(fakeProvider());
   await getPool().query(
@@ -69,10 +64,7 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   resetServerEnvForTests();
 });
-afterAll(async () => {
-  __setPoolForTests(null);
-  await db.stop();
-}, 60000);
+
 async function headers(user: string) {
   return { authorization: `Bearer ${(await sessionRepository.create(user, 3600)).token}` };
 }
@@ -198,102 +190,114 @@ it('[billing.reconcile-accepted] Provider离线仍以202接收对账，任务可
   ).toBe('pending');
   expect((await readPaidEntitlement(pendingCheckout.user)).active).toBe(false);
 });
-it('[billing.command-before-provider] 先持久化命令，未来安排核验确认不产生实收或新权益', async () => {
-  const purchase = await prepareMonthlyStripePayment();
-  const provider = fakeProvider({ remote: purchase.remote });
-  configureBillingFixture(provider);
+it(
+  '[billing.command-before-provider] 先持久化命令，未来安排核验确认不产生实收或新权益',
+  legacyCommands,
+  async () => {
+    const purchase = await prepareMonthlyStripePayment();
+    const provider = fakeProvider({ remote: purchase.remote });
+    configureBillingFixture(provider);
 
-  const change = await legacyChangeFixture(purchase.user, {
-    requestId: randomUUID(),
-    subscriptionId: purchase.subscription.id,
-    expectedRevision: 0,
-    action: 'cancel_at_period_end',
-  });
-  expect(change.state).toBe('processing');
-  expect(provider.change).not.toHaveBeenCalled();
-
-  provider.change = vi.fn(async () => ({ ...purchase.remote, cancelAtPeriodEnd: true }));
-
-  await processCommand(change.id, await taskFor(change.id));
-  expect((await commandView(change.id, purchase.user)).state).toBe('confirmed');
-  expect((await getPool().query('SELECT id FROM billing_transactions')).rows).toHaveLength(0);
-  expect((await readPaidEntitlement(purchase.user)).active).toBe(false);
-});
-it('[billing.command-input-guard] 退役路由拒绝旧动作及立即生效、金额和供应商字段', async () => {
-  const purchase = await prepareMonthlyStripePayment();
-  const auth = await headers(purchase.user);
-  for (const patch of [
-    { action: 'resume' },
-    { action: 'cancel_at_period_end', effectiveAt: 'now' },
-    { action: 'cancel_at_period_end', amountMinor: 1 },
-    { action: 'cancel_at_period_end', providerSubscriptionId: purchase.remote.id },
-  ]) {
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/v1/billing/subscription-changes',
-      headers: auth,
-      payload: {
-        requestId: randomUUID(),
-        subscriptionId: purchase.subscription.id,
-        expectedRevision: 0,
-        ...patch,
-      },
+    const change = await legacyChangeFixture(purchase.user, {
+      requestId: randomUUID(),
+      subscriptionId: purchase.subscription.id,
+      expectedRevision: 0,
+      action: 'cancel_at_period_end',
     });
-    expect(response.statusCode).toBe(404);
-  }
+    expect(change.state).toBe('processing');
+    expect(provider.change).not.toHaveBeenCalled();
 
-  expect((await getPool().query('SELECT id FROM billing_commands')).rows).toHaveLength(0);
-});
-it('[billing.command-read-only] 命令读取不访问Provider，后台完成后读取confirmed', async () => {
-  const purchase = await prepareMonthlyStripePayment();
-  const provider = fakeProvider({ remote: purchase.remote });
-  configureBillingFixture(provider);
+    provider.change = vi.fn(async () => ({ ...purchase.remote, cancelAtPeriodEnd: true }));
 
-  const c = await createCommand(purchase.user, {
-    requestId: randomUUID(),
-    subscriptionId: purchase.subscription.id,
-    expectedRevision: 0,
-    action: 'cancel_at_period_end',
-  });
-  expect((await commandView(c.id, purchase.user)).state).toBe('processing');
+    await processCommand(change.id, await taskFor(change.id));
+    expect((await commandView(change.id, purchase.user)).state).toBe('confirmed');
+    expect((await getPool().query('SELECT id FROM billing_transactions')).rows).toHaveLength(0);
+    expect((await readPaidEntitlement(purchase.user)).active).toBe(false);
+  },
+);
+it(
+  '[billing.command-input-guard] 退役路由拒绝旧动作及立即生效、金额和供应商字段',
+  legacyCommands,
+  async () => {
+    const purchase = await prepareMonthlyStripePayment();
+    const auth = await headers(purchase.user);
+    for (const patch of [
+      { action: 'resume' },
+      { action: 'cancel_at_period_end', effectiveAt: 'now' },
+      { action: 'cancel_at_period_end', amountMinor: 1 },
+      { action: 'cancel_at_period_end', providerSubscriptionId: purchase.remote.id },
+    ]) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/v1/billing/subscription-changes',
+        headers: auth,
+        payload: {
+          requestId: randomUUID(),
+          subscriptionId: purchase.subscription.id,
+          expectedRevision: 0,
+          ...patch,
+        },
+      });
+      expect(response.statusCode).toBe(404);
+    }
 
-  for (const fn of Object.values(provider)) expect(fn).not.toHaveBeenCalled();
-  provider.change = vi.fn(async () => ({ ...purchase.remote, cancelAtPeriodEnd: true }));
+    expect((await getPool().query('SELECT id FROM billing_commands')).rows).toHaveLength(0);
+  },
+);
+it(
+  '[billing.command-read-only] 命令读取不访问Provider，后台完成后读取confirmed',
+  legacyCommands,
+  async () => {
+    const purchase = await prepareMonthlyStripePayment();
+    const provider = fakeProvider({ remote: purchase.remote });
+    configureBillingFixture(provider);
 
-  await processCommand(c.id, await taskFor(c.id));
-  expect((await commandView(c.id, purchase.user)).state).toBe('confirmed');
-  expect(provider.change).toHaveBeenCalledOnce();
+    const c = await createCommand(purchase.user, {
+      requestId: randomUUID(),
+      subscriptionId: purchase.subscription.id,
+      expectedRevision: 0,
+      action: 'cancel_at_period_end',
+    });
+    expect((await commandView(c.id, purchase.user)).state).toBe('processing');
 
-  const next = await prepareMonthlyStripePayment();
-  const body = {
-    requestId: randomUUID(),
-    subscriptionId: next.subscription.id,
-    expectedRevision: 0,
-    action: 'cancel_at_period_end' as const,
-  };
-  const rejected = await createCommand(next.user, body);
-  provider.change = vi.fn(async () => {
-    throw new BillingError('conflict');
-  });
+    for (const fn of Object.values(provider)) expect(fn).not.toHaveBeenCalled();
+    provider.change = vi.fn(async () => ({ ...purchase.remote, cancelAtPeriodEnd: true }));
 
-  await processCommand(rejected.id, await taskFor(rejected.id));
-  expect(await commandView(rejected.id, next.user)).toMatchObject({
-    state: 'failed',
-    failureCode: 'conflict',
-  });
-  await expect(createCommand(next.user, { ...body, requestId: randomUUID() })).rejects.toThrow();
+    await processCommand(c.id, await taskFor(c.id));
+    expect((await commandView(c.id, purchase.user)).state).toBe('confirmed');
+    expect(provider.change).toHaveBeenCalledOnce();
 
-  const refreshed = await accountView(next.user, 'free');
-  expect(refreshed.actions).toEqual(['open_portal']);
+    const next = await prepareMonthlyStripePayment();
+    const body = {
+      requestId: randomUUID(),
+      subscriptionId: next.subscription.id,
+      expectedRevision: 0,
+      action: 'cancel_at_period_end' as const,
+    };
+    const rejected = await createCommand(next.user, body);
+    provider.change = vi.fn(async () => {
+      throw new BillingError('conflict');
+    });
 
-  const retried = await createCommand(next.user, {
-    ...body,
-    requestId: randomUUID(),
-    expectedRevision: refreshed.subscription!.revision,
-  });
-  expect(retried.id).not.toBe(rejected.id);
-  expect(retried.state).toBe('processing');
-});
+    await processCommand(rejected.id, await taskFor(rejected.id));
+    expect(await commandView(rejected.id, next.user)).toMatchObject({
+      state: 'failed',
+      failureCode: 'conflict',
+    });
+    await expect(createCommand(next.user, { ...body, requestId: randomUUID() })).rejects.toThrow();
+
+    const refreshed = await accountView(next.user, 'free');
+    expect(refreshed.actions).toEqual(['open_portal']);
+
+    const retried = await createCommand(next.user, {
+      ...body,
+      requestId: randomUUID(),
+      expectedRevision: refreshed.subscription!.revision,
+    });
+    expect(retried.id).not.toBe(rejected.id);
+    expect(retried.state).toBe('processing');
+  },
+);
 it('[billing.subscription-owner] 订阅不得借同Provider标识重新绑定另一账户或外部订单', async () => {
   const purchase = await prepareMonthlyStripePayment();
   const other = await prepareMonthlyStripeOrder();
@@ -436,69 +440,77 @@ it('[billing.event-expired-lease] 已接收事件重投可恢复过期任务，�
   expect(replacement.lease_token).not.toBe(old.lease_token);
   expect((await getPool().query('SELECT id FROM billing_tasks')).rows).toHaveLength(1);
 });
-it('[billing.command-unknown-recovery] Provider变更响应未知保持原processing命令，以相同键恢复确认', async () => {
-  const purchase = await prepareMonthlyStripePayment();
-  const provider = fakeProvider({ remote: purchase.remote });
-  configureBillingFixture(provider);
-  const c = await createCommand(purchase.user, {
-    requestId: randomUUID(),
-    subscriptionId: purchase.subscription.id,
-    expectedRevision: 0,
-    action: 'cancel_at_period_end',
-  });
-  provider.change = vi
-    .fn()
-    .mockRejectedValueOnce(new Error('response lost'))
-    .mockResolvedValue({ ...purchase.remote, cancelAtPeriodEnd: true });
-
-  const task = await taskFor(c.id);
-  await expect(processCommand(c.id, task)).rejects.toThrow('response lost');
-  expect((await commandView(c.id)).state).toBe('processing');
-
-  await processCommand(c.id, task);
-  expect(
-    vi.mocked(provider.change).mock.calls.map((call) => call[1].provider_idempotency_key),
-  ).toEqual([c.provider_idempotency_key, c.provider_idempotency_key]);
-  expect((await commandView(c.id)).state).toBe('confirmed');
-});
-it('[billing.command-offer-snapshot] 切换保存目标报价和法律确认，取消动作不伪造目标或挑战', async () => {
-  const purchase = await prepareMonthlyStripePayment();
-  const c = await createCommand(
-    purchase.user,
-    {
+it(
+  '[billing.command-unknown-recovery] Provider变更响应未知保持原processing命令，以相同键恢复确认',
+  legacyCommands,
+  async () => {
+    const purchase = await prepareMonthlyStripePayment();
+    const provider = fakeProvider({ remote: purchase.remote });
+    configureBillingFixture(provider);
+    const c = await createCommand(purchase.user, {
       requestId: randomUUID(),
       subscriptionId: purchase.subscription.id,
       expectedRevision: 0,
-      action: 'switch_interval',
-      offerId: OFFERS[1]!.id,
-      acceptance,
-    },
-    { productId: 'prod_pressay', priceId: 'price_yearly', taxCode: 'txcd_fixture' },
-  );
-  expect(c).toMatchObject({
-    target_offer_id: OFFERS[1]!.id,
-    target_provider_price_id: 'price_yearly',
-    terms_version: acceptance.termsVersion,
-    refund_policy_version: acceptance.refundPolicyVersion,
-    acceptance_locale: acceptance.locale,
-    verification_challenge_digest: null,
-  });
-  expect(c.accepted_at).toBeInstanceOf(Date);
+      action: 'cancel_at_period_end',
+    });
+    provider.change = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('response lost'))
+      .mockResolvedValue({ ...purchase.remote, cancelAtPeriodEnd: true });
 
-  const other = await prepareMonthlyStripePayment();
-  const cancel = await createCommand(other.user, {
-    requestId: randomUUID(),
-    subscriptionId: other.subscription.id,
-    expectedRevision: 0,
-    action: 'cancel_at_period_end',
-  });
-  expect(cancel).toMatchObject({
-    target_offer_id: null,
-    target_provider_price_id: null,
-    accepted_at: null,
-    verification_challenge_digest: null,
-  });
-});
+    const task = await taskFor(c.id);
+    await expect(processCommand(c.id, task)).rejects.toThrow('response lost');
+    expect((await commandView(c.id)).state).toBe('processing');
+
+    await processCommand(c.id, task);
+    expect(
+      vi.mocked(provider.change).mock.calls.map((call) => call[1].provider_idempotency_key),
+    ).toEqual([c.provider_idempotency_key, c.provider_idempotency_key]);
+    expect((await commandView(c.id)).state).toBe('confirmed');
+  },
+);
+it(
+  '[billing.command-offer-snapshot] 切换保存目标报价和法律确认，取消动作不伪造目标或挑战',
+  legacyCommands,
+  async () => {
+    const purchase = await prepareMonthlyStripePayment();
+    const c = await createCommand(
+      purchase.user,
+      {
+        requestId: randomUUID(),
+        subscriptionId: purchase.subscription.id,
+        expectedRevision: 0,
+        action: 'switch_interval',
+        offerId: OFFERS[1]!.id,
+        acceptance,
+      },
+      { productId: 'prod_pressay', priceId: 'price_yearly', taxCode: 'txcd_fixture' },
+    );
+    expect(c).toMatchObject({
+      target_offer_id: OFFERS[1]!.id,
+      target_provider_price_id: 'price_yearly',
+      terms_version: acceptance.termsVersion,
+      refund_policy_version: acceptance.refundPolicyVersion,
+      acceptance_locale: acceptance.locale,
+      verification_challenge_digest: null,
+    });
+    expect(c.accepted_at).toBeInstanceOf(Date);
+
+    const other = await prepareMonthlyStripePayment();
+    const cancel = await createCommand(other.user, {
+      requestId: randomUUID(),
+      subscriptionId: other.subscription.id,
+      expectedRevision: 0,
+      action: 'cancel_at_period_end',
+    });
+    expect(cancel).toMatchObject({
+      target_offer_id: null,
+      target_provider_price_id: null,
+      accepted_at: null,
+      verification_challenge_digest: null,
+    });
+  },
+);
 it('[billing.grant-original-period] 取消与全额退款保留原grant区间，通过追加调整撤权', async () => {
   const purchase = await prepareMonthlyStripePayment();
   await settlePayment(purchase.subscription, purchase.payment);

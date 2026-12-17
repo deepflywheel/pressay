@@ -1,11 +1,9 @@
+import { legacyCommands, useBillingSchemas } from './schema-fixture.js';
 import { randomUUID } from 'node:crypto';
 import * as logger from '../../src/platform/logger.js';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  startEmbeddedPostgres,
-  type EmbeddedPostgresDatabase,
-} from '../helpers/embedded-postgres.js';
-import { __setPoolForTests, withTransaction } from '../../src/platform/db/database.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type EmbeddedPostgresDatabase } from '../helpers/embedded-postgres.js';
+import { withTransaction } from '../../src/platform/db/database.js';
 import { configureBilling } from '../../src/modules/billing/runtime.js';
 import { OFFERS, integer, type TaskRow, type RefundRow } from '../../src/modules/billing/model.js';
 import {
@@ -51,14 +49,10 @@ import {
   legacyChangeFixture,
 } from './fixture.js';
 let database: EmbeddedPostgresDatabase;
-beforeAll(async () => {
-  database = await startEmbeddedPostgres();
-  __setPoolForTests(database.pool);
-}, 30000);
-afterAll(async () => {
-  __setPoolForTests(null);
-  await database.stop();
+useBillingSchemas((selected) => {
+  database = selected;
 });
+
 beforeEach(async () => {
   await database.pool.query('TRUNCATE billing_accounts,billing_tasks,billing_events,users CASCADE');
   await database.pool.query('DELETE FROM billing_metrics');
@@ -328,82 +322,86 @@ describe('Billing durable lifecycle', () => {
     expect((await readPaidEntitlement(purchase.user)).active).toBe(false);
     expect((await orderView(purchase.order.id)).status).toBe('pending');
   });
-  it('[admin.billing-counts-on-payment] 月度至年度创建一个未来命令，保持当前周期，仅在计费时计年', async () => {
-    const purchase = await prepareMonthlyStripePayment();
-    await settlePayment(purchase.subscription, purchase.payment);
-    const provider = fakeProvider({ remote: purchase.remote });
-    provider.change = vi.fn(async () => ({
-      ...purchase.remote,
-      scheduleId: 'sched_future',
-    }));
-    configureBillingFixture(provider);
-    const body = {
-      requestId: randomUUID(),
-      subscriptionId: purchase.subscription.id,
-      expectedRevision: 0,
-      action: 'switch_interval' as const,
-      offerId: OFFERS[1]!.id,
-      acceptance,
-    };
+  it(
+    '[admin.billing-counts-on-payment] 月度至年度创建一个未来命令，保持当前周期，仅在计费时计年',
+    legacyCommands,
+    async () => {
+      const purchase = await prepareMonthlyStripePayment();
+      await settlePayment(purchase.subscription, purchase.payment);
+      const provider = fakeProvider({ remote: purchase.remote });
+      provider.change = vi.fn(async () => ({
+        ...purchase.remote,
+        scheduleId: 'sched_future',
+      }));
+      configureBillingFixture(provider);
+      const body = {
+        requestId: randomUUID(),
+        subscriptionId: purchase.subscription.id,
+        expectedRevision: 0,
+        action: 'switch_interval' as const,
+        offerId: OFFERS[1]!.id,
+        acceptance,
+      };
 
-    const pending = await legacyChangeFixture(purchase.user, body);
-    expect(pending.state).toBe('processing');
+      const pending = await legacyChangeFixture(purchase.user, body);
+      expect(pending.state).toBe('processing');
 
-    const command = await one<{ id: string }>(
-      'SELECT id FROM billing_commands WHERE request_id=$1',
-      [body.requestId],
-    );
-    expect(await processCommand(command!.id, await taskFor(command!.id))).toBe(true);
+      const command = await one<{ id: string }>(
+        'SELECT id FROM billing_commands WHERE request_id=$1',
+        [body.requestId],
+      );
+      expect(await processCommand(command!.id, await taskFor(command!.id))).toBe(true);
 
-    const state = await accountView(purchase.user, 'pro');
-    expect(state.subscription?.scheduledChange?.offer.interval).toBe('year');
-    expect(state.subscription?.periodEndsAt).toBe(purchase.remote.periodEnd.toISOString());
-    expect((await readBillingMetrics()).yearlyProUsersTotal).toBe(0);
-    expect((await legacyChangeFixture(purchase.user, body)).id).toBe(pending.id);
-    await expect(
-      legacyChangeFixture(purchase.user, { ...body, offerId: OFFERS[0]!.id }),
-    ).rejects.toThrow();
+      const state = await accountView(purchase.user, 'pro');
+      expect(state.subscription?.scheduledChange?.offer.interval).toBe('year');
+      expect(state.subscription?.periodEndsAt).toBe(purchase.remote.periodEnd.toISOString());
+      expect((await readBillingMetrics()).yearlyProUsersTotal).toBe(0);
+      expect((await legacyChangeFixture(purchase.user, body)).id).toBe(pending.id);
+      await expect(
+        legacyChangeFixture(purchase.user, { ...body, offerId: OFFERS[0]!.id }),
+      ).rejects.toThrow();
 
-    const invoice = {
-      ...purchase.payment.invoice,
-      id: 'in_year',
-      billingReason: 'subscription_cycle',
-      amountDue: 12000,
-      amountPaid: 12000,
-      lines: [
-        {
-          ...purchase.payment.invoice.lines[0]!,
-          priceId: 'price_yearly',
+      const invoice = {
+        ...purchase.payment.invoice,
+        id: 'in_year',
+        billingReason: 'subscription_cycle',
+        amountDue: 12000,
+        amountPaid: 12000,
+        lines: [
+          {
+            ...purchase.payment.invoice.lines[0]!,
+            priceId: 'price_yearly',
+            amount: 12000,
+            periodStart: purchase.end,
+            periodEnd: purchase.end + 365 * 86400,
+          },
+        ],
+      };
+
+      await settlePayment(purchase.subscription, {
+        ...purchase.payment,
+        invoice,
+        intent: {
+          ...purchase.payment.intent,
+          id: 'pi_year',
           amount: 12000,
-          periodStart: purchase.end,
-          periodEnd: purchase.end + 365 * 86400,
+          amountReceived: 12000,
+          latestChargeId: 'ch_year',
         },
-      ],
-    };
-
-    await settlePayment(purchase.subscription, {
-      ...purchase.payment,
-      invoice,
-      intent: {
-        ...purchase.payment.intent,
-        id: 'pi_year',
-        amount: 12000,
-        amountReceived: 12000,
-        latestChargeId: 'ch_year',
-      },
-      charge: {
-        ...purchase.payment.charge,
-        id: 'ch_year',
-        amount: 12000,
-        paymentIntentId: 'pi_year',
-      },
-    });
-    expect(await readBillingMetrics()).toEqual({
-      monthlyProUsersTotal: 1,
-      yearlyProUsersTotal: 1,
-    });
-  });
-  it('取消后继续运行可保持付费服务，永不复活已清空的开关', async () => {
+        charge: {
+          ...purchase.payment.charge,
+          id: 'ch_year',
+          amount: 12000,
+          paymentIntentId: 'pi_year',
+        },
+      });
+      expect(await readBillingMetrics()).toEqual({
+        monthlyProUsersTotal: 1,
+        yearlyProUsersTotal: 1,
+      });
+    },
+  );
+  it('取消后继续运行可保持付费服务，永不复活已清空的开关', legacyCommands, async () => {
     const purchase = await prepareMonthlyStripePayment();
     await settlePayment(purchase.subscription, purchase.payment);
     const provider = fakeProvider({ remote: purchase.remote });
@@ -438,31 +436,35 @@ describe('Billing durable lifecycle', () => {
     expect(state.subscription?.scheduledChange).toBe(null);
     expect((await commandView(resume.id, purchase.user)).state).toBe('confirmed');
   });
-  it('[billing.command-serialization] 拒绝旧修订号，并发修改在 PostgreSQL 内串行化', async () => {
-    const purchase = await prepareMonthlyStripePayment();
-    const body = {
-      requestId: randomUUID(),
-      subscriptionId: purchase.subscription.id,
-      expectedRevision: 99,
-      action: 'cancel_at_period_end' as const,
-    };
-
-    await expect(createCommand(purchase.user, body)).rejects.toThrow();
-
-    const result = await Promise.allSettled([
-      createCommand(purchase.user, {
-        ...body,
+  it(
+    '[billing.command-serialization] 拒绝旧修订号，并发修改在 PostgreSQL 内串行化',
+    legacyCommands,
+    async () => {
+      const purchase = await prepareMonthlyStripePayment();
+      const body = {
         requestId: randomUUID(),
-        expectedRevision: 0,
-      }),
-      createCommand(purchase.user, {
-        ...body,
-        requestId: randomUUID(),
-        expectedRevision: 0,
-      }),
-    ]);
-    expect(result.filter((item) => item.status === 'fulfilled')).toHaveLength(1);
-  });
+        subscriptionId: purchase.subscription.id,
+        expectedRevision: 99,
+        action: 'cancel_at_period_end' as const,
+      };
+
+      await expect(createCommand(purchase.user, body)).rejects.toThrow();
+
+      const result = await Promise.allSettled([
+        createCommand(purchase.user, {
+          ...body,
+          requestId: randomUUID(),
+          expectedRevision: 0,
+        }),
+        createCommand(purchase.user, {
+          ...body,
+          requestId: randomUUID(),
+          expectedRevision: 0,
+        }),
+      ]);
+      expect(result.filter((item) => item.status === 'fulfilled')).toHaveLength(1);
+    },
+  );
   it('[billing.task-lease-fencing] 过期租赁无法承担或解除替换工人的任务', async () => {
     const purchase = await prepareMonthlyStripePayment();
     const old = await taskFor(purchase.order.id);
@@ -747,34 +749,38 @@ it('[billing.history-fallback] 缺少首次账单历史时，已核验的周期�
   expect((await database.pool.query('SELECT count(*) n FROM billing_orders')).rows[0].n).toBe('1');
   expect((await readPaidEntitlement(purchase.user)).active).toBe(true);
 });
-it('[billing.switch-after-boundary-recovery] 跨周期恢复未知切换命令时，确认远端已生效的新周期，不重复扣款或发放权益', async () => {
-  const purchase = await prepareMonthlyStripePayment();
-  const provider = fakeProvider({ remote: purchase.remote });
-  configureBillingFixture(provider);
-  const command = await createCommand(
-    purchase.user,
-    {
-      requestId: randomUUID(),
-      subscriptionId: purchase.subscription.id,
-      expectedRevision: 0,
-      action: 'switch_interval',
-      offerId: OFFERS[1]!.id,
-      acceptance,
-    },
-    { productId: 'prod_pressay', priceId: 'price_yearly', taxCode: 'txcd_10103000' },
-  );
-  provider.change = vi.fn(async () => ({
-    ...purchase.remote,
-    priceId: 'price_yearly',
-    periodStart: purchase.remote.periodEnd,
-    periodEnd: new Date(purchase.remote.periodEnd.getTime() + 365 * 86400000),
-    scheduleId: null,
-  }));
-  await processCommand(command.id, await taskFor(command.id));
-  const account = await accountView(purchase.user, 'free');
-  expect(account.subscription?.offer.interval).toBe('year');
-  expect(account.subscription?.scheduledChange).toBe(null);
-  expect(account.subscription?.processingChangeId).toBe(null);
-  expect((await readPaidEntitlement(purchase.user)).active).toBe(false);
-  expect((await readBillingMetrics()).yearlyProUsersTotal).toBe(0);
-});
+it(
+  '[billing.switch-after-boundary-recovery] 跨周期恢复未知切换命令时，确认远端已生效的新周期，不重复扣款或发放权益',
+  legacyCommands,
+  async () => {
+    const purchase = await prepareMonthlyStripePayment();
+    const provider = fakeProvider({ remote: purchase.remote });
+    configureBillingFixture(provider);
+    const command = await createCommand(
+      purchase.user,
+      {
+        requestId: randomUUID(),
+        subscriptionId: purchase.subscription.id,
+        expectedRevision: 0,
+        action: 'switch_interval',
+        offerId: OFFERS[1]!.id,
+        acceptance,
+      },
+      { productId: 'prod_pressay', priceId: 'price_yearly', taxCode: 'txcd_10103000' },
+    );
+    provider.change = vi.fn(async () => ({
+      ...purchase.remote,
+      priceId: 'price_yearly',
+      periodStart: purchase.remote.periodEnd,
+      periodEnd: new Date(purchase.remote.periodEnd.getTime() + 365 * 86400000),
+      scheduleId: null,
+    }));
+    await processCommand(command.id, await taskFor(command.id));
+    const account = await accountView(purchase.user, 'free');
+    expect(account.subscription?.offer.interval).toBe('year');
+    expect(account.subscription?.scheduledChange).toBe(null);
+    expect(account.subscription?.processingChangeId).toBe(null);
+    expect((await readPaidEntitlement(purchase.user)).active).toBe(false);
+    expect((await readBillingMetrics()).yearlyProUsersTotal).toBe(0);
+  },
+);

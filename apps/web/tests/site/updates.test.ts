@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { LOCALES, pageHtml, read } from '../support/site';
 
 describe('产品更新', () => {
-  it('三语都把 1.6 放在当前版本且只列三条用户变化', () => {
+  it('shows 1.7 first with three changes per release in every locale', () => {
     const footer = read('src/components/footer.astro');
 
     expect(footer).toContain("localizedPath('/updates/', locale)");
 
     for (const { prefix } of LOCALES) {
       const html = pageHtml(prefix, 'updates');
-      expect(html, `${prefix} 缺 1.6 当前版本`).toContain('v1.6<');
+      expect(html, `${prefix} missing current release 1.7`).toContain('v1.7<');
       expect(html, `${prefix} 缺下载入口`).toContain(`href="/${prefix}/download/"`);
       const main = new JSDOM(html).window.document.querySelector('main')!;
       expect(main.querySelector('h1')?.textContent?.trim()).toBe(
@@ -19,10 +19,10 @@ describe('产品更新', () => {
       expect(main.querySelector('.scene-backdrop')).toBeNull();
       expect(main.querySelector('h1')?.classList.contains('sr-only')).toBe(false);
       const articles = [...main.querySelectorAll('section ol > li > article')];
-      expect(articles).toHaveLength(16);
+      expect(articles).toHaveLength(17);
       expect(main.querySelectorAll('.card')).toHaveLength(1);
-      expect(articles[0]?.querySelector('.card time')?.getAttribute('datetime')).toBe('2026-12-11');
-      expect(articles[0]?.getAttribute('data-release-version')).toBe('1.6');
+      expect(articles[0]?.querySelector('.card time')?.getAttribute('datetime')).toBe('2026-12-17');
+      expect(articles[0]?.getAttribute('data-release-version')).toBe('1.7');
       expect(main.querySelectorAll('article a')).toHaveLength(1);
       expect(articles[0]?.querySelector('a')?.getAttribute('href')).toBe(
         '/' + prefix + '/download/',

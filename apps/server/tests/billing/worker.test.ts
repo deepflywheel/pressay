@@ -1,11 +1,9 @@
+import { legacyCommands, useBillingSchemas } from './schema-fixture.js';
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import {
-  startEmbeddedPostgres,
-  type EmbeddedPostgresDatabase,
-} from '../helpers/embedded-postgres.js';
-import { __setPoolForTests } from '../../src/platform/db/database.js';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { type EmbeddedPostgresDatabase } from '../helpers/embedded-postgres.js';
+
 import { readPaidEntitlement } from '../../src/data-access/paid-entitlement.repository.js';
 import { configureBilling } from '../../src/modules/billing/runtime.js';
 import {
@@ -47,14 +45,10 @@ import {
   metadata,
 } from './fixture.js';
 let db: EmbeddedPostgresDatabase;
-beforeAll(async () => {
-  db = await startEmbeddedPostgres();
-  __setPoolForTests(db.pool);
-}, 30000);
-afterAll(async () => {
-  __setPoolForTests(null);
-  await db.stop();
+useBillingSchemas((selected) => {
+  db = selected;
 });
+
 beforeEach(async () => {
   await db.pool.query('TRUNCATE users,billing_accounts,billing_tasks,billing_events CASCADE');
   configureBillingFixture();
@@ -370,7 +364,7 @@ it('过期的开销订单已关闭并重新读取，待订单过期前', async (
     )?.status,
   ).toBe('expired');
 });
-it('边界冲突失败，释放订阅高亮槽位', async () => {
+it('边界冲突失败，释放订阅高亮槽位', legacyCommands, async () => {
   const purchase = await prepareMonthlyStripePayment();
   const command = await createCommand(purchase.user, {
     requestId: randomUUID(),
