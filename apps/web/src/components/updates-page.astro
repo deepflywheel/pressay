@@ -15,7 +15,7 @@ interface ReleaseCopy {
   version: string;
   date: string;
   title: string;
-  items: readonly string[];
+  items: readonly (string | { lead: string; detail: string })[];
 }
 
 const { locale } = Astro.props;
@@ -75,11 +75,20 @@ const releases: readonly ReleaseCopy[] = en
       {
         version: '1.7',
         date: '2026-12-17',
-        title: 'Choose how dictation ends a sentence',
+        title: 'Speak naturally. Write in your own voice.',
         items: [
-          'Under Punctuation style, choose Smart, Omit final period, or Full punctuation.',
-          'If you say “Tuesday, sorry, Wednesday,” dictation can keep just “Wednesday.”',
-          'Write for me uses the text around your cursor to match the tone of what you’ve already written.',
+          {
+            lead: 'Write for me understands the context.',
+            detail: ' When you continue a draft or fill a gap, it uses the text around your cursor to match the meaning and tone.',
+          },
+          {
+            lead: 'Just say the correction.',
+            detail: ' When you dictate or translate, Pressay can keep your final wording even if you correct yourself without saying “sorry.”',
+          },
+          {
+            lead: 'Choose your punctuation style.',
+            detail: ' For quick chats or longer drafts, choose Smart, Omit final period, or Full punctuation in dictation.',
+          },
         ],
       },
       {
@@ -248,11 +257,20 @@ const releases: readonly ReleaseCopy[] = en
         {
           version: '1.7',
           date: '2026-12-17',
-          title: '口述結尾要不要加句號，由你決定',
+          title: '說得更自然，寫得更貼切',
           items: [
-            '在「標點風格」中選擇「智慧」、「省略結尾句號」或「完整標點」。',
-            '說到一半改口，例如「週二，不對，週三開會」，口述會整理成「週三開會」。',
-            '「幫我寫」會參考游標前後的文字，接著寫時更貼近原文的語氣。',
+            {
+              lead: '「幫我寫」更懂上下文。',
+              detail: '續寫、補寫時，自動參考游標前後的文字，銜接原文的內容和語氣。',
+            },
+            {
+              lead: '說錯了，直接改口。',
+              detail: '口述和翻譯時，即使沒說「不對」，也能辨識你的改口，保留最後確認的內容。',
+            },
+            {
+              lead: '標點風格由你決定。',
+              detail: '口述支援智慧標點、省略結尾句號和完整標點，聊天、寫作各有選擇。',
+            },
           ],
         },
         {
@@ -420,11 +438,20 @@ const releases: readonly ReleaseCopy[] = en
         {
           version: '1.7',
           date: '2026-12-17',
-          title: '口述末尾加不加句号，由你决定',
+          title: '说得更自然，写得更贴切',
           items: [
-            '在「标点风格」中选择「智能」「省略末尾句号」或「完整标点」。',
-            '说到一半改口，比如「周二，不对，周三开会」，口述会整理成「周三开会」。',
-            '「帮我写」会参考光标前后的文字，续写时更贴近原文的语气。',
+            {
+              lead: '「帮我写」更懂上下文。',
+              detail: '续写、补写时，自动参考光标前后的文字，衔接原文的内容和语气。',
+            },
+            {
+              lead: '说错了，直接改口。',
+              detail: '口述和翻译时，即使没说「不对」，也能识别你的改口，保留最后确认的内容。',
+            },
+            {
+              lead: '标点风格由你决定。',
+              detail: '口述支持智能标点、省略末尾句号和完整标点，聊天、写作各有选择。',
+            },
           ],
         },
         {
@@ -624,7 +651,9 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
                     {release.title.split(/(?<=，)/u).map((phrase) => <span>{phrase}</span>)}
                   </h3>
                   <ul>
-                    {release.items.map((item) => <li>{item}</li>)}
+                    {release.items.map((item) => (
+                      <li class:list={{ 'text-balance': typeof item !== 'string' }}>{typeof item === 'string' ? item : <><strong>{item.lead}</strong>{item.detail}</>}</li>
+                    ))}
                   </ul>
                   {latest && <LinkButton
                     href={localizedPath('/download/', locale)}
