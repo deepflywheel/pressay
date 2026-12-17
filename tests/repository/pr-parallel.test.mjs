@@ -296,3 +296,37 @@ test('双平台 PR 的 iOS 失败后等待并行的 Android 插桩收尾，单�
   await runNativeChecks(mobileNativeChecks(null), false, async (name) => release.push(name));
   assert.deepEqual(release, mobileNativeChecks(null));
 });
+
+test('完整应用计划含文档构建时移动端先启动，Web 覆盖率与文档构建互斥', async () => {
+  const ids = [
+    'admin:verify',
+    'desktop:verify',
+    'docs:verify',
+    'mobile:verify',
+    'server:verify',
+    'web:verify',
+  ];
+  const groups = batches(ids.map((id) => command(id)));
+  assert.equal(groups.length, 1);
+  let building = false;
+  const started = [];
+  const results = await schedule(
+    groups[0],
+    async ({ gateId }) => {
+      started.push(gateId);
+      if (['docs:verify', 'web:verify'].includes(gateId)) {
+        assert.equal(building, false);
+        building = true;
+        await new Promise((resolve) => setImmediate(resolve));
+        building = false;
+      }
+      return passed;
+    },
+    2,
+  );
+  assert.equal(started[0], 'mobile:verify');
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ids.map(() => 'passed'),
+  );
+});
