@@ -39,30 +39,36 @@ export async function schedule(commands, run, limit) {
   const active = new Set(),
     results = [];
   let failed = false;
+  async function execute({ step, index, resources }) {
+    resources.forEach((r) => active.add(r));
+    const startedAt = new Date().toISOString(),
+      start = performance.now();
+    let result;
+    try {
+      result = await run(step);
+    } catch (error) {
+      result = { status: 'failed', exitCode: 1, error: error.message };
+    }
+    if (result.status !== 'not-executed' && (result.status !== 'passed' || result.exitCode !== 0))
+      failed = true;
+    results[index] = {
+      name: '验证 pressay/' + step.gateId,
+      ...result,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      durationMs: Math.round(performance.now() - start),
+    };
+    resources.forEach((r) => active.delete(r));
+  }
+  // Parallels uses the interactive clipboard and can lose RPC connectivity
+  // during simultaneous simulator builds and virtual machine startup.
+  const windows = pending.findIndex((item) => item.step.gateId === 'windows-helper');
+  if (windows >= 0) await execute(pending.splice(windows, 1)[0]);
   async function lane() {
     while (!failed) {
       const next = pending.findIndex((item) => item.resources.every((r) => !active.has(r)));
       if (next < 0) return;
-      const [{ step, index, resources }] = pending.splice(next, 1);
-      resources.forEach((r) => active.add(r));
-      const startedAt = new Date().toISOString(),
-        start = performance.now();
-      let result;
-      try {
-        result = await run(step);
-      } catch (error) {
-        result = { status: 'failed', exitCode: 1, error: error.message };
-      }
-      if (result.status !== 'not-executed' && (result.status !== 'passed' || result.exitCode !== 0))
-        failed = true;
-      results[index] = {
-        name: '验证 pressay/' + step.gateId,
-        ...result,
-        startedAt,
-        finishedAt: new Date().toISOString(),
-        durationMs: Math.round(performance.now() - start),
-      };
-      resources.forEach((r) => active.delete(r));
+      await execute(pending.splice(next, 1)[0]);
     }
   }
   await Promise.all(Array.from({ length: limit }, lane));
@@ -92,7 +98,7 @@ if (!isMainThread && workerData?.prStep) {
 } else if (import.meta.main) {
   const [file, json] = process.argv.slice(2);
   const commands = JSON.parse(json);
-  schedule(commands, worker, hosts.has(commands[0].gateId) ? 4 : 2).then((results) => {
+  schedule(commands, worker, hosts.has(commands[0].gateId) ? 3 : 2).then((results) => {
     writeFileSync(file, JSON.stringify(results), { flag: 'wx' });
   });
 }

@@ -24,6 +24,7 @@ import {
 import { windowsHostDependencyPowerShell } from '../../../scripts/toolchain/scripts/windows-host/powershell.mjs';
 import {
   openWindowsHost,
+  probeGuest,
   resolveWindowsHost,
 } from '../../../scripts/toolchain/scripts/windows-host/channel.mjs';
 import { assertPressayElectronUpdateRuntime } from './check-electron-update-runtime.mjs';
@@ -679,26 +680,6 @@ function reportMacUpdateCandidate() {
 export const requiresWindowsCertificateProbe = (purpose, platforms = null) =>
   purpose === 'release' && (platforms === null || platforms.includes('windows'));
 
-// Retry only the guest transport error on idempotent probes, never a workload.
-export async function probeGuest(
-  probe,
-  wait = () => new Promise((resolve) => setTimeout(resolve, 2000)),
-) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await probe();
-    } catch (error) {
-      if (
-        attempt >= 3 ||
-        !/exit=255\s+PrlJob_Get(?:RetCode|Result): Invalid argument/u.test(error.message)
-      )
-        throw error;
-      console.warn('[preflight] Guest transport unavailable, retrying', attempt);
-      await wait();
-    }
-  }
-}
-
 async function checkWindowsHost() {
   const certificateRequired = requiresWindowsCertificateProbe(
     scopedPurpose,
@@ -719,7 +700,7 @@ async function checkWindowsHost() {
   const session = await openWindowsHost({ host });
   let failure;
   try {
-    const facts = await probeGuest(() => session.facts());
+    const facts = await session.facts();
     await session.assertInteractiveSession(facts);
     await probeGuest(() => session.assertStagingRoundTrip());
     // The Node/pnpm of the executor determines the toolchain based on the repository's declaration, and does not compare with the host: the host itself may have drifted.

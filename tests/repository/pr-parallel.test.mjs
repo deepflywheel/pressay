@@ -113,7 +113,7 @@ test('桌面镜像脚本保留仓库回归和桌面门禁，叠加移动端或�
 });
 
 test('客机探针仅重试明确的通信错误，重复失败三次或校验失败时阻断', async () => {
-  const { probeGuest } = await import('../../scripts/verification/preflight/run.mjs');
+  const { probeGuest } = await import('../../scripts/toolchain/scripts/windows-host/channel.mjs');
   let calls = 0;
   const unavailable = () => {
     calls++;
@@ -185,4 +185,53 @@ test('跨进程重复检查命中成功记录，改变环境或强制刷新时�
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
+});
+
+test('Windows 交互测试独占执行，结束后其余平台并发，归档保留计划顺序', async () => {
+  const steps = ['web-e2e', 'ios-host', 'macos-host', 'windows-helper', 'e2e'].map((id) =>
+    command(id, ...(['e2e', 'macos-host'].includes(id) ? ['macos-desktop'] : [])),
+  );
+  const seen = [];
+  let ready = false,
+    active = 0,
+    peak = 0;
+  const results = await schedule(
+    steps,
+    async (step) => {
+      seen.push(step.gateId);
+      if (step.gateId === 'windows-helper') {
+        await new Promise((resolve) => setImmediate(resolve));
+        ready = true;
+      } else {
+        assert.ok(ready);
+        peak = Math.max(peak, ++active);
+        await new Promise((resolve) => setImmediate(resolve));
+        active--;
+      }
+      return passed;
+    },
+    3,
+  );
+  assert.equal(seen[0], 'windows-helper');
+  assert.equal(peak, 3);
+  assert.deepEqual(
+    results.map((r) => r.status),
+    steps.map(() => 'passed'),
+  );
+  assert.deepEqual(
+    results.map((r) => r.name),
+    steps.map((step) => '验证 pressay/' + step.gateId),
+  );
+  const failed = await schedule(
+    steps,
+    async () => {
+      throw new Error('transport');
+    },
+    3,
+  );
+  assert.deepEqual(
+    failed.map((r) => r.status),
+    ['failed'],
+  );
+  assert.match(failed[0].name, /windows-helper/u);
 });

@@ -181,10 +181,12 @@ export function createWindowsHostSession(host, { plan = null } = {}) {
     },
 
     async facts() {
-      const result = await session.run(hostFactsScript(), {
-        label: '执行机事实探针',
-        timeoutMs: 60_000,
-      });
+      const result = await probeGuest(() =>
+        session.run(hostFactsScript(), {
+          label: '执行机事实探针',
+          timeoutMs: 60_000,
+        }),
+      );
       return parseHostFacts(result.stdout);
     },
 
@@ -298,4 +300,24 @@ export function describeWindowsHost(report) {
     `${report.label}（${facts.computerName}，${facts.architecture}，PowerShell ${facts.powerShellVersion}，` +
     `交互会话：${report.interactive.available ? '可用' : `不可用——${report.interactive.reason}`}）`
   );
+}
+
+// Retry only the guest transport error on idempotent probes, never a workload.
+export async function probeGuest(
+  probe,
+  wait = () => new Promise((resolve) => setTimeout(resolve, 2000)),
+) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await probe();
+    } catch (error) {
+      if (
+        attempt >= 3 ||
+        !/exit=255\s+PrlJob_Get(?:RetCode|Result): Invalid argument/u.test(error.message)
+      )
+        throw error;
+      console.warn('[windows-host] Guest transport unavailable, retrying', attempt);
+      await wait();
+    }
+  }
 }
