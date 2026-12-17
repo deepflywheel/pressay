@@ -35,7 +35,11 @@ import {
   createSpeechRunContract,
   prepareSpeechGrantContract,
   deleteAuthSessionContract,
+  deletionAuthContract,
+  type DeletionAuthBody,
+  type DeletionAuthResponse,
   deleteMeContract,
+  getAvatarContract,
   getMeContract,
   getSpeechProvidersContract,
   GET_SPEECH_PROVIDERS_RESPONSE_SCHEMA,
@@ -339,6 +343,12 @@ async function call<TResponse>(
       signal,
     });
 
+    if (response.ok && contract.meta.key === getAvatarContract.meta.key) {
+      const parsed = contract.response.safeParse(new Uint8Array(await response.arrayBuffer()));
+      return parsed.success
+        ? { ok: true, data: parsed.data as TResponse }
+        : incompatible('Invalid avatar');
+    }
     if (response.status === 204) {
       const parsed = contract.response.safeParse(null);
       return parsed.success
@@ -429,8 +439,19 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
     },
 
     /** Delete verification codes and send them only to the session account's email. No other recipients can be provided here. */
-    deleteAccount(token: string, challengeToken: string, emailOtpCode: string) {
-      return request<null>(deleteMeContract, { token, body: { challengeToken, emailOtpCode } });
+    deletionAuth(token: string, body: DeletionAuthBody) {
+      return request<DeletionAuthResponse>(deletionAuthContract, { token, body });
+    },
+    deleteAccount(token: string, challengeToken: string, emailOtpCode?: string) {
+      return request<null>(deleteMeContract, {
+        token,
+        body:
+          emailOtpCode === undefined ? { proof: challengeToken } : { challengeToken, emailOtpCode },
+      });
+    },
+
+    avatar(token: string) {
+      return request<Uint8Array>(getAvatarContract, { token });
     },
 
     me(token: string) {
@@ -543,6 +564,7 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
       continuationTicket?: string,
       segmentedSpeech = false,
       preferredProviderId?: string,
+      coolingProvider?: SpeechProvider,
     ) {
       // One stuck request must not cost the run its realtime path: resend the same body (same requestId, so the
       // server joins or replays the one issuance) when nothing has answered yet, and take the first answer.
@@ -556,7 +578,11 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
               ...(warmHolder ? { warmHolder } : {}),
               ...(continuationTicket ? { continuationTicket } : {}),
               ...(preferredProviderId ? { preferredProviderId } : {}),
-              ...(avoidProviderId ? { fallbackFromProviderId: avoidProviderId } : {}),
+              ...(avoidProviderId
+                ? { fallbackFromProviderId: avoidProviderId }
+                : coolingProvider
+                  ? { avoidProviderId: coolingProvider }
+                  : {}),
               // Declared fully supported vendors (including handshake authentication); only server-side candidates can be narrowed down.
               supportedProviderIds: SPEECH_PROVIDER_SCHEMA.options,
             },

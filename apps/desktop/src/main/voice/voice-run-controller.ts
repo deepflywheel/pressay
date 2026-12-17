@@ -22,7 +22,7 @@ import type {
   UsageQuota,
 } from '@pressay/contracts';
 import { encryptContext } from '../storage/encrypt-context.js';
-import { trimContextSelection } from './dictation-context.js';
+import { trimContextSelection, writingContext } from './dictation-context.js';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 
@@ -250,6 +250,7 @@ class VoiceRunController {
   private quotaContinuationRequest:
     | { readonly from: string; readonly requestId: string }
     | undefined;
+  private activeProvider: SpeechProvider | null = null;
   private quotaAwareRun = false;
   private quotaBeforeRun: UsageQuota | null = null;
   private quotaBackupRun = false;
@@ -365,6 +366,7 @@ class VoiceRunController {
    */
   private selection: string | null = null;
   private inputMode: DesktopInputMode = 'dictation';
+  private commandContext: CommandRequestBody['context'];
   private commandDelivery: 'replace' | 'insert' | undefined;
   private runOutputLanguage: SpeechRunConfig['outputLanguage'] = 'auto';
   /** Abort handle for in-transit rewrite requests: Esc to truly terminate the request, not just discard the result. */
@@ -590,6 +592,7 @@ class VoiceRunController {
   }
 
   private clearSession(): void {
+    this.commandContext = undefined;
     this.context = null;
     this.sentContext = null;
     this.session = null;
@@ -728,6 +731,7 @@ class VoiceRunController {
     this.quotaContinuationTicket = undefined;
     this.quotaContinuationRequest = undefined;
     const quotaSnapshot = authStore.snapshot();
+    this.activeProvider = null;
     this.quotaAwareRun = Boolean(quotaSnapshot.quotaBackupEnabled);
     this.quotaBeforeRun = this.quotaAwareRun ? quotaSnapshot.quota : null;
     this.quotaBackupRun = false;
@@ -741,6 +745,7 @@ class VoiceRunController {
     this.claimedResultRunId = null;
     this.suppressedRunId = null;
     this.selection = null;
+    this.commandContext = undefined;
     this.commandDelivery = undefined;
     this.inputMode = mode;
     this.runOutputLanguage = 'auto';
@@ -913,6 +918,17 @@ class VoiceRunController {
     // `T_press` Momentary binding to the target.
     await this.bindSessionTarget(runId, raw);
     if (!this.isPreparingRun(runId)) return false;
+    const targetId = this.session?.target?.id;
+    if (this.state.mode === 'command' && targetId && !block) {
+      this.initialContext = nativeHelper
+        .dictationContext('input', targetId)
+        .then((context) => {
+          if (this.isPreparingRun(runId) && this.ownerGuard?.valid()) {
+            this.commandContext = writingContext(context);
+          }
+        })
+        .catch(() => {});
+    }
     // The frozen selection is only used for command-based material selection; the official desktop interface uses a shortcut key for explicit selection mode, and the selection does not change the spoken command.
     // The selection function is only used as material, without changing the current key mode.
     if (selection && selection.trim().length > 0) {
@@ -1273,6 +1289,7 @@ class VoiceRunController {
             this.quotaContinuationTicket,
             this.state.mode !== 'command',
             accountStore.preferences().speechProvider,
+            avoidProvider ? undefined : voiceChannelWarmSlot.coolingProvider(),
           )
         : await voiceChannelWarmSlot.claim(avoidProvider, trace, (source) => {
             ticketSource = source;
@@ -1363,6 +1380,7 @@ class VoiceRunController {
     flow?: 'segmented',
   ): VoiceChannelTicket {
     this.latestServerRunId = serverRunId;
+    this.activeProvider = providerGrant.provider;
     speechStreamHost.stageGrant(runId, providerGrant);
     const config = this.buildRunConfig(flow);
     return {
@@ -1393,7 +1411,8 @@ class VoiceRunController {
   async openChannelForRenderer(avoidProvider?: SpeechProvider): Promise<VoiceChannelTicket | null> {
     const runId = this.state.runId;
     const guard = this.ownerGuard;
-    if (!runId) return null;
+    if (!runId || !guard?.valid()) return null;
+    if (avoidProvider) voiceChannelWarmSlot.noteFailure(avoidProvider);
     const channel = await this.openChannelUrl(avoidProvider, this.continuationRequestId());
     if (!this.isPreparingRun(runId) || !guard?.valid()) return null;
     if (channel.ok && this.quotaAwareRun) this.quotaContinuationTicket = channel.issued.ticket;
@@ -1909,7 +1928,6 @@ class VoiceRunController {
     if (
       [
         'realtime_asr_attempt',
-        'speech_fallback_started',
         'asr_finish_started',
         'asr_finish_attempt',
         'file_asr_started',
@@ -1924,15 +1942,18 @@ class VoiceRunController {
         realtimeAsrResult: diagnostic.result,
         realtimeAsrFailureStep: diagnostic.step,
       });
+      if (
+        parsed.success &&
+        diagnostic.step === 'stream' &&
+        (diagnostic.result === 'error' || diagnostic.result === 'timeout') &&
+        this.activeProvider
+      )
+        voiceChannelWarmSlot.noteFailure(this.activeProvider);
       if (parsed.success)
         this.asrDiagnostics.reportRealtime(
           parsed.data.realtimeAsrFailureStep,
           parsed.data.realtimeAsrResult ?? undefined,
         );
-      return;
-    }
-    if (diagnostic.event === 'speech_fallback_started') {
-      if (this.state.confirmed && !this.quotaBackupRun) desktopNotifications.noteSpeechFallback();
       return;
     }
     if (diagnostic.event === 'asr_finish_started') {
@@ -1944,7 +1965,7 @@ class VoiceRunController {
       return;
     }
     if (diagnostic.event === 'file_asr_started') {
-      this.beginFileAsr();
+      if (this.state.confirmed) this.beginFileAsr();
       return;
     }
     if (diagnostic.event === 'file_asr_prepare_failed') {
@@ -2643,7 +2664,10 @@ class VoiceRunController {
     this.activeRewriteAbort = abort;
     // There is no default translation target for the desktop interface. The instruction simply states “Translate it”, but no language is specified. In such cases, the model will make a decision based on the selected language and the given instructions.
     // do not take any targets selected in other accounts as a backup.
+    await this.initialContext;
+    if (!stillCurrent()) return;
     const body: CommandRequestBody = {
+      ...(this.commandContext ? { context: this.commandContext } : {}),
       requestId: randomUUID(),
       text: selection,
       semantics: 'writing',
@@ -3040,6 +3064,7 @@ class VoiceRunController {
     const attempt: DeliveryAttempt = {
       outcome,
       target: deliverySession?.target ?? null,
+      ...(outcome.delivery ? { commandContext: this.commandContext } : {}),
       trace: deliveryTrace,
       cancelled: false,
       abortCause: null,

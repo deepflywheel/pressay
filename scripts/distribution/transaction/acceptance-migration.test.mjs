@@ -14,6 +14,7 @@ import {
   MIGRATION_FILE,
   PLATFORMS,
   movedPlatforms,
+  retiredReason,
 } from './attestation.mjs';
 import {
   privateInput,
@@ -83,7 +84,7 @@ const activeCases = migration.cases
   .map((row) => ({ ...row, platforms: remainingPlatforms(row) }))
   .filter((row) => row.platforms.length);
 const migratedDocuments = registry.docs.filter((doc) =>
-  migration.cases.some((row) => row.theme === doc.key),
+  migration.cases.some((row) => !row.addedAfterMigration && row.theme === doc.key),
 );
 // Executors can be interchanged by default; only human perception and necessary personal verification register handoff actions.
 const handoffs = {
@@ -97,13 +98,6 @@ const slug = (title) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}_\-\s]/gu, '')
     .replace(/\s/gu, '-');
-const plain = (text) =>
-  text
-    .replace(/\[[^\]]+\]\([^)]+\)/gu, '链接')
-    .replace(/链接\s*\d+\.\d+/gu, '链接')
-    .replaceAll('同 Agent 版的位置', '同 macOS 程序矩阵的位置')
-    .replace(/\s+/gu, '');
-
 function validateDuplicateChecks(rows, sectionFor) {
   const seen = new Map();
   for (const row of rows) {
@@ -112,7 +106,8 @@ function validateDuplicateChecks(rows, sectionFor) {
       .filter((line) => /^- \[[ x]\]/u.test(line));
     for (const platform of row.platforms) {
       for (const check of checks) {
-        const key = `${platform} ${check.replace(/\s+/gu, '')}`;
+        const actionAndResult = check.replace(/^- \[[ x]\] \*\*[^*]+\*\* → /u, '');
+        const key = `${platform} ${actionAndResult.replace(/\s+/gu, '')}`;
         if (seen.has(key)) throw new Error(`${platform} 重复验收: ${seen.get(key)} 与 ${row.key}`);
         seen.set(key, row.key);
       }
@@ -128,7 +123,7 @@ function validateReuse(rows, sectionFor) {
     return registry.docs.find((doc) => doc.key === theme)?.doc ?? `acceptance/${theme}.md`;
   };
   const documents = new Map(
-    rows.map((row) => [documentFor(row), row.theme ?? row.key.split('/')[0]]),
+    rows.map((row) => [`${documentFor(row)}#${row.key.split('/')[1]}`, row.key]),
   );
   for (const row of rows) {
     const section = sectionFor(row);
@@ -150,14 +145,16 @@ function validateReuse(rows, sectionFor) {
       }
     }
     const linked = new Set();
-    for (const line of section.split('\n').filter((line) => line.startsWith('- 复用：'))) {
-      for (const match of line.matchAll(/\[[^\]]+\]\(([^#)]+\.md)#([a-z]+\d+)-[^)]+\)/gu)) {
+    for (const line of section
+      .split('\n')
+      .filter((line) => line.trimStart().startsWith('- 复用：'))) {
+      for (const match of line.matchAll(/\[([A-Z]\d+)\]\(([^#)]+\.md)#[^)]+\)/gu)) {
         const destination = path.posix.normalize(
-          path.posix.join(path.posix.dirname(documentFor(row)), match[1]),
+          path.posix.join(path.posix.dirname(documentFor(row)), match[2]),
         );
-        const theme = documents.get(destination);
-        if (!theme) throw new Error(`${row.key} 的复用链接未登记: ${match[1]}`);
-        linked.add(`${theme}/${match[2].toUpperCase()}`);
+        const key = documents.get(`${destination}#${match[1]}`);
+        if (!key) throw new Error(`${row.key} 的复用链接未登记: ${match[2]}`);
+        linked.add(key);
       }
     }
     if (
@@ -231,26 +228,23 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     ).toEqual(oldKeys.sort());
   });
 
-  it('每个编号标题标明原平台，场景为单句且不再整项限定人工', () => {
-    for (const row of activeCases) {
-      const section = caseSection(read(target(row)), row.id);
-      const platforms = row.platforms.map((platform) =>
-        Object.keys(PLATFORMS).find((name) => PLATFORMS[name] === platform),
-      );
-      expect(section, row.key).toMatch(
-        new RegExp(`^## ${row.id} 【${platforms.join('、')}】[^\\n]+\\n`, 'u'),
-      );
-      expect(section, row.key).not.toMatch(/需人工确认|^- 执行：/mu);
-      expect(row.handoff ?? [], row.key).toEqual(handoffs[row.id] ?? []);
-      expect(section.includes('- 人工接力：'), row.key).toBe(Boolean(handoffs[row.id]));
-      const checks = section.split('\n').filter((line) => /^- \[[ x]\]/u.test(line));
-      expect(checks.length > 0 || Object.keys(row.reuse ?? {}).length > 0, row.key).toBe(true);
-      expect(checks.length, row.key).toBeLessThanOrEqual(5);
-      for (const check of checks) {
-        expect(check, row.key).toMatch(/^- \[[ x]\] .+；.+。$/u);
-        expect(check.replace(/\[[^\]]+\]\([^)]+\)/gu, '链接'), row.key).not.toMatch(/。.+。$/u);
+  it('validates every inline action, outcome, platform and handoff', () => {
+    for (const doc of registry.docs) {
+      expect(doc.inline).toBe(true);
+      for (const c of parseCases(read(doc.doc), doc.doc, doc)) {
+        const row = metadata.get(`${doc.key}/${c.id}`);
+        const ordered = ['macos', 'windows', 'ios', 'android', 'website'].filter((p) =>
+          c.platforms.includes(p),
+        );
+        expect(c.platforms).toEqual(ordered);
+        expect(c.section).not.toMatch(/需人工确认|^- 执行：/mu);
+        expect(row?.handoff ?? []).toEqual(handoffs[c.id] ?? []);
+        expect(c.section.includes('- 人工接力：')).toBe(Boolean(handoffs[c.id]));
+        const checks = c.section.split('\n').filter((line) => /^- \[[ x]\]/u.test(line));
+        expect(checks).toHaveLength(1);
+        expect(checks[0].split(' → ')).toHaveLength(3);
+        expect(checks[0].replace(/\[[^\]]+\]\([^)]+\)/gu, 'link')).not.toMatch(/。.+。$/u);
       }
-      expect(section, row.key).not.toMatch(/^- (?:步骤|通过标准|适用平台)：|^ {2}\d+\. |^### /mu);
     }
   });
 
@@ -265,7 +259,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     validateDuplicateChecks(activeCases, (row) => caseSection(read(target(row)), row.id));
     const first = { key: 'a/A1', platforms: ['macos'] };
     const second = { key: 'b/B1', platforms: ['macos'] };
-    const section = () => '- [ ] 发起动作；核对结果。';
+    const section = (row) => `- [ ] **${row.key.split('/')[1]} Scenario** → Act → Verify。`;
 
     expect(() => validateDuplicateChecks([first, second], section)).toThrow('重复验收');
     expect(() =>
@@ -294,7 +288,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
   });
 
   it('活动执行手册不再沿用整个平台或旧工具的固定人工限制', () => {
-    const guides = ['ios', 'android', 'macos', 'windows', 'web', 'preparation']
+    const guides = ['README', 'ios', 'android', 'macos', 'windows', 'web', 'preparation']
       .map((name) => read(`acceptance-support/${name}.md`))
       .join('\n');
 
@@ -340,29 +334,15 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     ).toThrow('链接未登记');
   });
 
-  it('执行资料保留原有交付样本', () => {
-    const originalSection = (file, heading) =>
-      atSource(file).split(`## ${heading}\n`)[1].split(/^## /mu)[0];
-    const w = 'acceptance/desktop/write-compatibility-agent.md';
-    const programs = originalSection(w, '程序清单（macOS）')
-      .split('### A ')[1]
-      .split('- 先在全清单上做')[0];
-    const samples = plain(read('acceptance-support/delivery-samples.md'));
-    for (const line of programs.split('\n').filter((line) => /^- /u.test(line))) {
-      // 安全键盘输入随 D15 于 2026-12-08 退出发布验收，终端样本只保留程序本身。
-      if (line.includes('安全键盘输入')) {
-        expect(samples).toContain(plain('- 终端、iTerm2。'));
-        continue;
-      }
-      expect(samples, line).toContain(plain(line));
+  it('checks the two real delivery hosts per platform and the routing matrix', () => {
+    const samples = read('acceptance-support/delivery-samples.md');
+    for (const platform of ['macOS', 'Windows', 'iOS', 'Android']) {
+      const rows = samples.split('\n').filter((line) => line.startsWith(`| ${platform} |`));
+      expect(rows, platform).toHaveLength(2);
+      expect(new Set(rows.map((line) => line.split('|')[2].trim())).size).toBe(2);
+      for (const row of rows) expect(row).toMatch(/^[|] [^|]+ [|] [^|]+ [|] [^|]+ [|]$/u);
     }
-    const row = metadata.get('text-delivery/T16');
-    const windows = caseSection(atSource(row.source), row.sourceId).split('### 必验场景')[0];
-    for (const line of windows
-      .split('\n')
-      .filter((line) => /^- (?:系统自带|办公文档|代码编辑器|终端|远程与虚拟机)：/u.test(line))) {
-      expect(samples, line).toContain(plain(line));
-    }
+    expect(samples).toContain('T19');
     const routing = read('acceptance-support/website-routing-samples.md');
 
     expect(routing.match(/^\d\. /gmu)).toHaveLength(7);
@@ -446,14 +426,29 @@ describe('主题验收迁移的完整性与门禁登记', () => {
   });
 
   it('历史迁移编号保留原平台与冒烟身份，后续验收项按现行清单登记', () => {
-    expect(migration.cases.filter((row) => !row.sourceId)).toHaveLength(7);
+    // Seven rows from the original migration, plus two late retirements of cases deleted after it that the
+    // ledger still cites (instruction-mode/C12, onboarding-quality/Q2).
+    const unsourced = migration.cases.filter((row) => !row.sourceId && !row.addedAfterMigration);
+    for (const row of migration.cases.filter((entry) => entry.addedAfterMigration)) {
+      expect(row.sourceId).toBeNull();
+      expect(row.oldKey).toBeNull();
+      expect(row.key).toBe(`${row.theme}/${row.id}`);
+      expect(row.platforms.length).toBeGreaterThan(0);
+      expect(retiredReason(row), row.key).toBeTruthy();
+      expect(caseSection(read(target(row)), row.id), row.key).toBeNull();
+    }
+    expect(unsourced).toHaveLength(9);
+    for (const key of ['instruction-mode/C12', 'onboarding-quality/Q2']) {
+      const row = unsourced.find((item) => item.key === key);
+      expect([row?.oldKey, retiredReason(row)?.includes('补登')], key).toEqual([null, true]);
+    }
     expect(new Set(migration.cases.map((row) => row.key)).size).toBe(migration.cases.length);
     const actual = [];
     const current = [];
     for (const doc of registry.docs) {
       expect(isAttestationInput(doc.doc)).toBe(true);
       const source = read(doc.doc);
-      for (const c of parseCases(source, doc.doc)) {
+      for (const c of parseCases(source, doc.doc, doc)) {
         const key = `${doc.key}/${c.id}`;
         const platforms = doc.casePlatforms.get(c.id) ?? doc.platforms;
         const row = metadata.get(key);
@@ -462,12 +457,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
           expect(platforms, key).toEqual(remainingPlatforms(row));
           expect(doc.smoke.has(c.id), key).toBe(row.smoke);
         } else {
-          const titlePlatforms = c.title
-            .match(/^【([^】]+)】/u)?.[1]
-            .split('、')
-            .map((name) => (name === 'Web' ? 'website' : PLATFORMS[name]));
-          expect(doc.casePlatforms.get(c.id), key).toEqual(titlePlatforms);
-          expect(titlePlatforms?.length, key).toBeGreaterThan(0);
+          expect(doc.casePlatforms.get(c.id).toSorted()).toEqual(c.platforms.toSorted());
           expect(caseSection(source, c.id), key).toMatch(/^- \[[ x]\] .+/mu);
         }
         current.push({ key, platforms, section: caseSection(source, c.id) });
@@ -477,32 +467,30 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     expect(actual.sort()).toEqual(activeCases.map((row) => row.key).sort());
     validateDuplicateChecks(current, (row) => row.section);
     const directory = inputPath('acceptance');
-    // Execution material (preparation, per-platform setup, sample matrices) may live inside the
-    // acceptance directory; it holds no cases and is compared as a dependency instead.
-    const support = inputPath('acceptance-support');
     const filesIn = (dir) =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
         entry.isDirectory()
-          ? path.join(dir, entry.name) === support
-            ? []
-            : filesIn(path.join(dir, entry.name))
+          ? filesIn(path.join(dir, entry.name))
           : entry.name === 'README.md'
             ? []
             : [path.relative(directory, path.join(dir, entry.name))],
       );
 
     expect(filesIn(directory).sort()).toEqual(
-      registry.docs.map((doc) => path.relative(directory, inputPath(doc.doc))).sort(),
+      [...new Set(registry.docs.map((doc) => path.relative(directory, inputPath(doc.doc))))].sort(),
     );
-    // The registry is the only per-platform case list; execution material must not keep a second one.
     for (const platform of Object.values(PLATFORMS)) {
       const guide = read(`acceptance-support/${platform === 'website' ? 'web' : platform}.md`);
-      expect(guide, platform).not.toContain('## 本平台适用测试项');
-    }
-    for (const file of readdirSync(support)) {
-      expect(() => parseCases(read(`acceptance-support/${file}`), file), file).toThrow(
-        '没有以编号开头的用例标题',
-      );
+      for (const doc of registry.docs) {
+        const relative = path.posix.relative('acceptance', doc.doc);
+        for (const c of parseCases(read(doc.doc), doc.doc, doc)) {
+          if (!(doc.casePlatforms.get(c.id) ?? doc.platforms).includes(platform)) continue;
+          const destination = `../../../acceptance/${relative}#${slug(c.heading)}`;
+          expect(guide, `${platform} 未列出 ${doc.key}/${c.id}`).toContain(
+            `[${c.id}](${destination})`,
+          );
+        }
+      }
     }
   });
 
@@ -510,39 +498,15 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     const doc = registry.docs.find((item) => item.key === 'billing');
 
     expect(doc?.doc).toBe('acceptance/billing.md');
-    const cases = parseCases(read(doc.doc), doc.doc);
-    const ids = [
-      'B1',
-      'B3',
-      'B4',
-      'B5',
-      'B6',
-      'B7',
-      'B8',
-      'B9',
-      'B10',
-      'B12',
-      'B13',
-      'B14',
-      'B16',
-      'B17',
-      'B18',
-      'B23',
-      'B31',
-      'B40',
-      'B41',
-    ];
+    const cases = parseCases(read(doc.doc), doc.doc, doc);
+    const ids = ['B1', 'B4', 'B31', 'B41'];
 
     expect(cases.map((c) => c.id)).toEqual(ids);
     expect([...doc.casePlatforms.keys()]).toEqual(ids);
-    expect(read('acceptance/README.md')).toContain('[Billing](billing.md)');
+    expect(read('acceptance-support/README.md')).toContain('/acceptance/billing.md)');
     for (const c of cases) {
       const section = caseSection(read(doc.doc), c.id);
-      const platforms = c.title
-        .match(/^【([^】]+)】/u)?.[1]
-        .split('、')
-        .map((name) => (name === 'Web' ? 'website' : PLATFORMS[name]));
-      expect(doc.casePlatforms.get(c.id), c.id).toEqual(platforms);
+      expect(doc.casePlatforms.get(c.id).toSorted()).toEqual(c.platforms.toSorted());
       expect(section, c.id).toMatch(/^- \[[ x]\] .+/mu);
     }
   });

@@ -41,11 +41,20 @@ const probes = vi.hoisted(() => {
       replaceHistoryEntry: vi.fn(async () => undefined),
       countWords: vi.fn(async () => 7),
       quarantineFile: vi.fn(async () => true),
+      createOAuthSecrets: vi.fn(async () => ({
+        verifier: 'v'.repeat(43),
+        flowId: 'f'.repeat(43),
+        challenge: 'c'.repeat(43),
+      })),
+      openBrowserSignIn: vi.fn(
+        async () => 'pressay://auth/browser#flow=' + 'f'.repeat(43) + '&ticket=' + 't'.repeat(43),
+      ),
       deleteAccountData: vi.fn(async (_ownerId: string) => undefined),
       markAccountPendingDeletion: vi.fn(async (_ownerId: string) => undefined),
       listPendingAccountDeletions: vi.fn(async () => [] as string[]),
       clearTransient: vi.fn(async () => undefined),
       getPlatformInfo: vi.fn(async () => ({ offlineQaFixture: false })),
+      onKeyboardPrepare: vi.fn((_listener: () => void) => () => undefined),
       onVoiceTicketsInvalidated: vi.fn((_listener: () => void) => () => undefined),
       onKeyboardVoiceRequest: vi.fn(() => () => undefined),
       onKeyboardHandoff: vi.fn(() => () => undefined),
@@ -66,10 +75,12 @@ const probes = vi.hoisted(() => {
         challengeToken: 'deletion-challenge-1',
         resendAfterSeconds: 60,
       })),
+      deletionAuth: vi.fn(),
       deleteAccount: vi.fn(
         async (_token: string, _challengeToken: string, _code: string) => undefined,
       ),
       deleteSession: vi.fn(async () => undefined),
+      prepareVoiceGrant: vi.fn(async () => undefined),
       createVoiceRun: vi.fn(),
       checkPolicy: vi.fn(async () => null),
       getMe: vi.fn(async () => {
@@ -123,12 +134,14 @@ vi.mock('./features/purchases/store-purchases-runtime', () => ({
   storePurchases: probes.purchases,
 }));
 vi.mock('../services/api-client', () => ({
+  deletionAuth: probes.api.deletionAuth,
   mobilePolicy: { check: probes.api.checkPolicy },
   requestEmailOtp: (...args: unknown[]) =>
     probes.api.requestEmailOtp(...(args as [string, string])),
   deleteAccount: (...args: unknown[]) =>
     probes.api.deleteAccount(...(args as [string, string, string])),
   deleteSession: (...args: unknown[]) => probes.api.deleteSession(...(args as [])),
+  prepareVoiceGrant: probes.api.prepareVoiceGrant,
   createVoiceRun: (...args: unknown[]) => probes.api.createVoiceRun(...(args as [])),
   getMe: (...args: unknown[]) => probes.api.getMe(...(args as [])),
   resetPendingVoiceRunRequestId: () => probes.api.resetPendingVoiceRunRequestId(),
@@ -272,7 +285,11 @@ async function signOutViaContext(): Promise<void> {
 /** Triggered a keyboard voice request and returned its run dummy; the handler stopped at `await run.result`. */
 async function startKeyboardRun(
   requestId: string,
-  extra: { runMode?: 'dictation' | 'command'; selection?: string } = {},
+  extra: {
+    runMode?: 'dictation' | 'command';
+    selection?: string;
+    writingContext?: { before: string; after: string };
+  } = {},
 ): Promise<FakeVoiceRun> {
   await sendKeyboardEvent({ action: 'start', requestId, ...extra });
   return probes.voiceRuns.at(-1)!;
@@ -494,6 +511,30 @@ describe('登出与注销的本地清理不再静默吞错', () => {
     act(() => renderer.unmount());
   });
 
+  it('移动端 Google 复验返回后不自动删号，只有最终确认才提交凭证并清理', async () => {
+    probes.runtime.readStore.mockResolvedValue(signedInStore());
+    const renderer = await mount();
+    const proof = 'p'.repeat(43);
+    probes.api.deletionAuth
+      .mockResolvedValueOnce({
+        kind: 'start',
+        authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=test',
+      })
+      .mockResolvedValueOnce({ kind: 'verified', proof });
+    expect(await contextRef.current!.verifyDeletion('google')).toEqual({ kind: 'verified', proof });
+    expect(probes.api.deletionAuth).toHaveBeenLastCalledWith('a'.repeat(40), {
+      action: 'exchange',
+      ticket: 't'.repeat(43),
+      verifier: 'v'.repeat(43),
+    });
+    expect(probes.api.deleteAccount).not.toHaveBeenCalled();
+    await act(async () => {
+      await contextRef.current!.removeAccount(proof);
+    });
+    expect(probes.api.deleteAccount).toHaveBeenCalledWith('a'.repeat(40), proof, undefined);
+    expect(probes.runtime.deleteAccountData).toHaveBeenCalledWith(OWNER_ID);
+    act(() => renderer.unmount());
+  });
   it('注销：先持久登记，再清凭据和目录；失败留待本机重试', async () => {
     probes.runtime.deleteAccountData.mockRejectedValue(new Error('dir busy'));
     probes.runtime.readStore.mockResolvedValue(signedInStore());
@@ -1352,7 +1393,8 @@ describe('写作指令与翻译 run', () => {
       delivery: 'insert',
     } as never);
     const renderer = await mount();
-    const run = await startKeyboardRun('kb-write-1', { runMode: 'command' });
+    const writingContext = { before: '会议结束。', after: '阿桃' };
+    const run = await startKeyboardRun('kb-write-1', { runMode: 'command', writingContext });
     await act(async () => {
       run.resolveResult({
         outcome: 'succeeded',
@@ -1372,6 +1414,7 @@ describe('写作指令与翻译 run', () => {
       expect.objectContaining({
         text: '',
         semantics: 'writing',
+        context: writingContext,
         instruction: '写一句周五见的回复',
       }),
       expect.any(AbortSignal),
@@ -2727,6 +2770,35 @@ describe('历史日志同一 runId 只追加一次', () => {
 });
 
 describe('系统锁屏与普通后台的预热边界', () => {
+  it('键盘出现只准备服务端凭据，重复出现合并，撤回同意后不再预热', async () => {
+    probes.runtime.readStore.mockResolvedValue(emptyStore(authFileJson(FAR_FUTURE)));
+    probes.api.getMe.mockResolvedValueOnce({
+      ...JSON.parse(accountFileJson()),
+      speechFileCapabilities: { enabled: true },
+      quota: { noticeLevel: 'none' },
+    } as never);
+    const renderer = await mount();
+    const prepare = probes.runtime.onKeyboardPrepare.mock.calls.at(-1)![0];
+    const invalidate = probes.runtime.onVoiceTicketsInvalidated.mock.calls.at(-1)![0];
+    act(() => invalidate());
+    probes.api.prepareVoiceGrant.mockClear();
+    act(() => {
+      prepare();
+      prepare();
+    });
+    expect(probes.api.prepareVoiceGrant).toHaveBeenCalledTimes(1);
+    expect(probes.api.createVoiceRun).not.toHaveBeenCalled();
+    act(() =>
+      contextRef.current!.dispatch({ type: 'patch-device', patch: { consentOwnerIds: [] } }),
+    );
+    act(() => {
+      invalidate();
+      prepare();
+    });
+    expect(probes.api.prepareVoiceGrant).toHaveBeenCalledTimes(1);
+    act(() => renderer.unmount());
+  });
+
   it('系统受保护数据不可用时立即失效票据', async () => {
     probes.runtime.readStore.mockResolvedValue(emptyStore(authFileJson(FAR_FUTURE)));
     const renderer = await mount();

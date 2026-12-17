@@ -38,6 +38,7 @@ import {
 } from './ImeRewriteClient';
 import type { CommandDelivery } from './ImeRewriteClient';
 import { commandInstruction, instructionWithinLimit } from './CommandPolicy';
+import { COMMAND_LIMITS } from '../generated/PressayRunPhase.generated';
 import { sealContext } from '../pressay/ContextSeal';
 import {
   CLIENT_DOWNLOAD_URL,
@@ -49,7 +50,7 @@ import {
 import { sendClientEvent } from './ImeRunEvents';
 import { deliveryEvent, runTerminalBody } from './RunEvents';
 import type { RunFailureReason, RunTerminalName } from './RunEvents';
-import { remainingSeconds } from './VoiceRunPolicy';
+import { remainingSeconds, SPEECH_TICKET } from './VoiceRunPolicy';
 import type { ClientAsrDiagnostics } from './VoiceRunPolicy';
 import { initialShift } from './FieldPolicy';
 import {
@@ -65,6 +66,7 @@ import {
   QuotaSnapshot,
   quotaNoticeAfterDelivery,
   requestQuotaSnapshot,
+  prepareGrant,
 } from './ImeQuota';
 import { RecordingStore } from '../pressay/RecordingStore';
 import {
@@ -344,10 +346,10 @@ const HOLD_HINT_MS = 400;
 
 /**
  * A notice at the top of the keyboard. `version-*` notices stay until the policy changes (or "Remind me later");
- * every other kind is read-once and goes after NOTICE_VISIBLE_MS. While a read-once notice shows, a version notice
+ * file ASR lasts until idle; every other kind is read-once and goes after NOTICE_VISIBLE_MS. While a read-once notice shows, a version notice
  * waits underneath and comes back after it (Android `PressayNotificationScheduler`, reduced to these two layers).
  */
-type NoticeKind = 'message' | 'quota' | 'version-required' | 'version-recommended';
+type NoticeKind = 'file-asr' | 'message' | 'quota' | 'version-required' | 'version-recommended';
 
 interface Notice {
   id: number;
@@ -493,6 +495,28 @@ export class ImeController implements KeyboardActions {
    * Material frozen for the command run: the selection when "Help me write" was pressed ('' when nothing was
    * selected), or the rewrite range released on in the picker (`frozenScope` names it; null for a selection).
    */
+  private writingContext?: Record<string, string>;
+
+  private readWritingContext(): Record<string, string> | undefined {
+    const client = this.client;
+    if (!client || this.secureInput) return undefined;
+    const input: Record<string, string> = {};
+    const { beforeMaxLength, afterMaxLength } = COMMAND_LIMITS;
+    try {
+      const before = client.getForwardSync(beforeMaxLength + 1);
+      if (before) input.before = clipEnd(before, beforeMaxLength);
+    } catch {
+      /* The other side may still be readable. */
+    }
+    try {
+      const after = client.getBackwardSync(afterMaxLength + 1);
+      if (after) input.after = clipStart(after, afterMaxLength);
+    } catch {
+      /* A missing side is optional. */
+    }
+    return Object.keys(input).length ? input : undefined;
+  }
+
   private frozenSelection = '';
   private frozenScope: RewriteScope | null = null;
   /** Command run done listening, waiting for /api/v1/commands. */
@@ -563,6 +587,7 @@ export class ImeController implements KeyboardActions {
     });
     this.ability.on('keyboardHide', () => {
       this.keyboardVisible = false;
+      this.warmAccount = null;
       this.stopCoachPolling();
       this.coach = null;
       this.endObservation();
@@ -620,6 +645,55 @@ export class ImeController implements KeyboardActions {
   }
 
   // MARK: Host session
+
+  private warmAccount: {
+    token: string;
+    owner: string;
+    until: number;
+    result: Promise<QuotaSnapshot | null>;
+  } | null = null;
+
+  private warmForKeyboard(): void {
+    if (this.secureInput || this.policy.blocked() || this.runActive() || this.runBlocker()) {
+      this.warmAccount = null;
+      return;
+    }
+    const { accessToken: token, ownerId: owner } = this.store.authSnapshot();
+    if (!token || !owner || !this.store.hasDataSendingConsent(owner)) return;
+    const now = Date.now();
+    const previous = this.warmAccount;
+    if (previous && previous.token === token && previous.owner === owner && previous.until > now)
+      return;
+    const result = requestQuotaSnapshot(token, this.clientHeader);
+    const slot = { token, owner, until: now + SPEECH_TICKET.accountWarmMs, result };
+    this.warmAccount = slot;
+    void result
+      .then(async (snapshot) => {
+        if (this.warmAccount !== slot) return;
+        if (!snapshot) {
+          this.warmAccount = null;
+          return;
+        }
+        if (
+          !snapshot.realtime ||
+          snapshot.level === 'exhausted' ||
+          this.policy.blocked() ||
+          !this.keyboardVisible ||
+          this.secureInput ||
+          Date.now() >= slot.until ||
+          this.store.authSnapshot().accessToken !== token ||
+          !this.store.hasDataSendingConsent(owner)
+        )
+          return;
+        const preference = this.store.preferences(owner).speechProvider;
+        await prepareGrant(
+          token,
+          this.clientHeader,
+          typeof preference === 'string' ? preference : 'auto',
+        );
+      })
+      .catch(() => undefined);
+  }
 
   onInputStart(
     keyboard: inputMethodEngine.KeyboardController,
@@ -684,9 +758,11 @@ export class ImeController implements KeyboardActions {
     // After secureInput is known: a secure field shows no version notice (Android).
     this.reflectVersionPolicy();
     this.publishModel();
+    this.warmForKeyboard();
   }
 
   readonly handleInputStop = (): void => {
+    this.warmAccount = null;
     this.stopCoachPolling();
     this.coach = null;
     this.endObservation();
@@ -1109,8 +1185,6 @@ export class ImeController implements KeyboardActions {
           }
         : null,
     };
-    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
-    this.noticeTimer = null;
     if (kind === 'version-required' || kind === 'version-recommended') {
       this.versionNotice = notice;
       // A read-once notice on screen keeps its place; the version notice shows when it goes.
@@ -1119,11 +1193,14 @@ export class ImeController implements KeyboardActions {
         this.notice.kind !== 'version-required' &&
         this.notice.kind !== 'version-recommended'
       )
-        return this.armNoticeTimer(this.notice.id);
+        return;
       this.notice = notice;
     } else {
       this.notice = notice;
-      this.armNoticeTimer(id);
+      if (kind === 'file-asr') {
+        if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+        this.noticeTimer = null;
+      } else this.armNoticeTimer(id);
     }
     this.publishModel();
   }
@@ -1483,6 +1560,7 @@ export class ImeController implements KeyboardActions {
       return;
     }
     this.pressing = 'command';
+    this.writingContext = this.readWritingContext();
     this.frozenSelection = selection ?? '';
     this.frozenScope = null;
     this.startHold(() => {
@@ -1523,6 +1601,7 @@ export class ImeController implements KeyboardActions {
       this.publishModel();
       return;
     }
+    this.writingContext = undefined;
     this.frozenSelection = range.text;
     this.frozenScope = rewriteScope;
     this.confirmRun('command');
@@ -1545,6 +1624,7 @@ export class ImeController implements KeyboardActions {
   }
 
   private clearFrozenMaterial(): void {
+    this.writingContext = undefined;
     this.frozenSelection = '';
     this.frozenScope = null;
   }
@@ -1773,6 +1853,7 @@ export class ImeController implements KeyboardActions {
           if (this.session !== session) return;
           // The time-limit line belongs to listening only (Android clears `voiceWarning` when it ends).
           if (phase !== 'listening') this.durationWarning = null;
+          if (phase === 'idle' && this.notice?.kind === 'file-asr') this.clearNotice();
           this.voicePhase = phase;
           this.starting = false;
           this.publishModel();
@@ -1844,7 +1925,7 @@ export class ImeController implements KeyboardActions {
           this.showNotice(
             quota ? `${this.tr('backupTitle')}\n${slow}` : slow,
             'info',
-            'quota',
+            'file-asr',
             quota ? this.upgradeAction() : null,
           );
         },
@@ -2024,7 +2105,14 @@ export class ImeController implements KeyboardActions {
     // Note the quota level to compare with after delivery; the same `/me` read tells the session whether file
     // recovery is allowed for this account.
     const token = this.store.authSnapshot().accessToken;
-    run.quotaBefore = token ? requestQuotaSnapshot(token, this.clientHeader) : null;
+    const slot = this.warmAccount;
+    this.warmAccount = null;
+    run.quotaBefore =
+      slot && token === slot.token && run.ownerId === slot.owner && Date.now() < slot.until
+        ? slot.result
+        : token
+          ? requestQuotaSnapshot(token, this.clientHeader)
+          : null;
     // `T_confirm`: the microphone opens now. prepare() takes the account synchronously, before its first await, so
     // confirm() may follow at once; a failed prepare() has already ended the session and confirm() does nothing.
     let microphone: Promise<boolean> = Promise.resolve(true);
@@ -2541,6 +2629,7 @@ export class ImeController implements KeyboardActions {
   ): void {
     const selection = this.frozenSelection;
     const scope = this.frozenScope;
+    const writingContext = this.writingContext;
     this.clearFrozenMaterial();
     const instruction = commandInstruction(result.transcript, result.text);
     if (!instruction) {
@@ -2570,6 +2659,7 @@ export class ImeController implements KeyboardActions {
       selection,
       instruction,
       this.locale(),
+      writingContext,
     );
     this.activeRewrite = pending;
     pending.result
@@ -2603,7 +2693,13 @@ export class ImeController implements KeyboardActions {
           this.recordDictionaryUsage(ownerId, result.runId, reply.text, status);
           this.reportDelivery(target, status, recordRow(status));
         };
-        if (host !== this.hostGeneration || !this.keyboardVisible) {
+        if (
+          host !== this.hostGeneration ||
+          !this.keyboardVisible ||
+          this.secureInput ||
+          (scope === null &&
+            JSON.stringify(writingContext) !== JSON.stringify(this.readWritingContext()))
+        ) {
           hilog.info(0x5052, 'PressayIme', 'rewrite reply: field changed, copied');
           this.copyFallback(reply.text, record);
           return;

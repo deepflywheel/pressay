@@ -1,6 +1,6 @@
 import { Icon } from '@iconify/react';
 import eyeIcon from '@iconify-icons/gravity-ui/eye';
-import { Button, Drawer, EmptyState, Skeleton, Table, Typography } from '@heroui/react';
+import { Button, EmptyState, Skeleton, Table, Typography } from '@heroui/react';
 import type {
   AdminFeedback,
   AdminFeedbackQuery,
@@ -15,6 +15,7 @@ import { adminApi, ApiError } from './api.js';
 import { useI18n, type MessageKey } from './i18n.js';
 import {
   AdminDialog,
+  DetailDrawer,
   ErrorAlert,
   formatTime,
   LoadingSkeleton,
@@ -291,33 +292,22 @@ export function FeedbackPage({
           ) : null}
         </>
       )}
-      <Drawer.Backdrop
-        isOpen={Boolean(selected)}
-        onOpenChange={(open) => {
-          if (!open) setSelectedId(null);
-        }}
+      <DetailDrawer
+        title={t('feedback.detail_title')}
+        open={Boolean(selected)}
+        onClose={() => setSelectedId(null)}
       >
-        <Drawer.Content placement="right">
-          <Drawer.Dialog className="admin-feedback-drawer">
-            <Drawer.CloseTrigger aria-label={t('common.close')} />
-            <Drawer.Header>
-              <Drawer.Heading>{t('feedback.detail_title')}</Drawer.Heading>
-            </Drawer.Header>
-            <Drawer.Body>
-              {selected ? (
-                <FeedbackDetail
-                  key={selected.id}
-                  onDeleted={deleted}
-                  onSessionExpired={onSessionExpired}
-                  onStatusChanged={statusChanged}
-                  summary={selected}
-                  token={token}
-                />
-              ) : null}
-            </Drawer.Body>
-          </Drawer.Dialog>
-        </Drawer.Content>
-      </Drawer.Backdrop>
+        {selected ? (
+          <FeedbackDetail
+            key={selected.id}
+            onDeleted={deleted}
+            onSessionExpired={onSessionExpired}
+            onStatusChanged={statusChanged}
+            summary={selected}
+            token={token}
+          />
+        ) : null}
+      </DetailDrawer>
     </section>
   );
 }
@@ -347,12 +337,12 @@ function FeedbackTable({
           <Table.Header>
             <Table.Column isRowHeader>{t('feedback.col_time')}</Table.Column>
             <Table.Column>{t('feedback.col_account')}</Table.Column>
+            <Table.Column>{t('feedback.col_message')}</Table.Column>
             <Table.Column>{t('feedback.col_client')}</Table.Column>
             <Table.Column>{t('timing.mode')}</Table.Column>
             <Table.Column>{t('feedback.col_entry_status')}</Table.Column>
             <Table.Column>{t('feedback.col_audio')}</Table.Column>
             <Table.Column>{t('feedback.status')}</Table.Column>
-            <Table.Column>{t('feedback.col_message')}</Table.Column>
             <Table.Column className="timing-sample-action">{t('timing.actions')}</Table.Column>
           </Table.Header>
           <Table.Body>
@@ -362,6 +352,16 @@ function FeedbackTable({
                 <Table.Cell>
                   <Typography type="body-sm" weight="medium">
                     {item.email}
+                  </Typography>
+                </Table.Cell>
+                <Table.Cell>
+                  <Typography
+                    className="admin-feedback-summary"
+                    translate="no"
+                    truncate
+                    type="body-sm"
+                  >
+                    {item.message}
                   </Typography>
                 </Table.Cell>
                 <Table.Cell>{platformAndVersion(item)}</Table.Cell>
@@ -384,17 +384,6 @@ function FeedbackTable({
                   <StatusChip color={STATUS_CHIP_COLORS[item.status]}>
                     {t(STATUS_LABELS[item.status])}
                   </StatusChip>
-                </Table.Cell>
-                {/* Summary appears at the end and is truncated to a single line: The recording and processing status appear before it, and are not squeezed out of the visible area on narrow screens; the full text is in the details drawer. */}
-                <Table.Cell>
-                  <Typography
-                    className="admin-feedback-summary"
-                    translate="no"
-                    truncate
-                    type="body-sm"
-                  >
-                    {item.message}
-                  </Typography>
                 </Table.Cell>
                 <Table.Cell className="timing-sample-action">
                   <Button

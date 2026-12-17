@@ -1,30 +1,21 @@
+import { legacyCommands, useBillingSchemas } from './schema-fixture.js';
 import { randomUUID } from 'node:crypto';
 
 import type { Pool } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { contractBillingTableNames } from '../../src/platform/db/billing-transaction-migrations.js';
 import { PENDING_CONTRACTIONS } from '../../src/platform/db/contractions.js';
 import { checkMigrationSafety } from '../../src/platform/db/migration-safety.js';
 import { POSTGRES_MIGRATIONS, runPostgresMigrations } from '../../src/platform/db/migrations.js';
-import {
-  startEmbeddedPostgres,
-  type EmbeddedPostgresDatabase,
-} from '../helpers/embedded-postgres.js';
+import { startEmbeddedPostgres } from '../helpers/embedded-postgres.js';
 
-let database: EmbeddedPostgresDatabase;
 let pool: Pool;
 const now = '2026-11-01T00:00:00.000Z';
 const end = '2026-12-01T00:00:00.000Z';
 
-beforeAll(async () => {
-  database = await startEmbeddedPostgres();
-  pool = database.pool;
+useBillingSchemas((selected) => {
+  pool = selected.pool;
 });
-afterAll(async () => {
-  await database?.stop();
-});
-
 async function insert(
   table: string,
   values: Record<string, unknown>,
@@ -186,48 +177,52 @@ describe('Billing 真实 PostgreSQL 约束', () => {
     },
   );
 
-  it('billing-db-command-guard: 同订阅处理命令互斥，闭合循环引用且禁止悬空引用', async () => {
-    const accountId = await account();
-    const orderId = await order(accountId, 'paid');
-    const subscriptionId = await subscription(accountId, orderId);
-    await pool.query('UPDATE billing_orders SET subscription_id = $1 WHERE id = $2', [
-      subscriptionId,
-      orderId,
-    ]);
-    const command = () =>
-      insert('billing_commands', {
-        billing_account_id: accountId,
-        subscription_id: subscriptionId,
-        request_id: randomUUID(),
-        request_digest: 'digest',
-        action: 'cancel_at_period_end',
-        expected_revision: 0,
-        state: 'processing',
-        provider_idempotency_key: randomUUID(),
-        created_at: now,
-        updated_at: now,
-      });
-
-    const first = await command();
-    await expect(command()).rejects.toMatchObject({ code: '23505' });
-
-    await pool.query('UPDATE billing_subscriptions SET processing_command_id = $1 WHERE id = $2', [
-      first,
-      subscriptionId,
-    ]);
-    await expect(
-      pool.query('DELETE FROM billing_commands WHERE id = $1', [first]),
-    ).rejects.toMatchObject({ code: '23001' });
-    await expect(
-      pool.query('UPDATE billing_subscriptions SET scheduled_command_id = $1 WHERE id = $2', [
-        randomUUID(),
+  it(
+    'billing-db-command-guard: 同订阅处理命令互斥，闭合循环引用且禁止悬空引用',
+    legacyCommands,
+    async () => {
+      const accountId = await account();
+      const orderId = await order(accountId, 'paid');
+      const subscriptionId = await subscription(accountId, orderId);
+      await pool.query('UPDATE billing_orders SET subscription_id = $1 WHERE id = $2', [
         subscriptionId,
-      ]),
-    ).rejects.toMatchObject({ code: '23503' });
+        orderId,
+      ]);
+      const command = () =>
+        insert('billing_commands', {
+          billing_account_id: accountId,
+          subscription_id: subscriptionId,
+          request_id: randomUUID(),
+          request_digest: 'digest',
+          action: 'cancel_at_period_end',
+          expected_revision: 0,
+          state: 'processing',
+          provider_idempotency_key: randomUUID(),
+          created_at: now,
+          updated_at: now,
+        });
 
-    await pool.query("UPDATE billing_commands SET state = 'confirmed' WHERE id = $1", [first]);
-    await command();
-  });
+      const first = await command();
+      await expect(command()).rejects.toMatchObject({ code: '23505' });
+
+      await pool.query(
+        'UPDATE billing_subscriptions SET processing_command_id = $1 WHERE id = $2',
+        [first, subscriptionId],
+      );
+      await expect(
+        pool.query('DELETE FROM billing_commands WHERE id = $1', [first]),
+      ).rejects.toMatchObject({ code: '23001' });
+      await expect(
+        pool.query('UPDATE billing_subscriptions SET scheduled_command_id = $1 WHERE id = $2', [
+          randomUUID(),
+          subscriptionId,
+        ]),
+      ).rejects.toMatchObject({ code: '23503' });
+
+      await pool.query("UPDATE billing_commands SET state = 'confirmed' WHERE id = $1", [first]);
+      await command();
+    },
+  );
 
   it('[billing.metrics-detached] billing-db-detachment: 删除身份必须同时解除关联，财务和匿名累计不随用户删除', async () => {
     const userId = await insert('users', { email: `${randomUUID()}@example.com`, created_at: now });
@@ -359,7 +354,10 @@ it('[billing.store-stripe-writer-upgrade] 商店迁移回填旧授权键，旧 S
       await old.pool.query('SELECT * FROM billing_grants WHERE id=$1', [prior.grantId])
     ).rows[0];
 
-    await runPostgresMigrations(old.pool);
+    await runPostgresMigrations(
+      old.pool,
+      POSTGRES_MIGRATIONS.filter((m) => m.id < '0112'),
+    );
     expect(
       (await old.pool.query('SELECT * FROM billing_grants WHERE id=$1', [prior.grantId])).rows[0],
     ).toEqual({
@@ -387,6 +385,7 @@ it('[billing.store-stripe-writer-upgrade] 商店迁移回填旧授权键，旧 S
     await expect(
       old.pool.query("UPDATE billing_grants SET source_key='' WHERE id=$1", [next.grantId]),
     ).rejects.toMatchObject({ code: '23514' });
+    await runPostgresMigrations(old.pool);
     expect(await runPostgresMigrations(old.pool)).toEqual([]);
     expect((await old.pool.query('SELECT count(*) n FROM billing_grants')).rows[0].n).toBe('2');
   } finally {
@@ -478,7 +477,10 @@ it('交易模型回填历史续费，滚动升级与最终改名保留原交易�
         'SELECT id,order_id,subscription_id,offer_id,quoted_amount_minor,amount_minor,terms_version FROM billing_transactions WHERE id=$1',
         [transaction],
       );
-    await runPostgresMigrations(db);
+    await runPostgresMigrations(
+      db,
+      POSTGRES_MIGRATIONS.filter((m) => m.id < '0112'),
+    );
     const snapshot = (await readTransaction()).rows;
 
     expect(snapshot).toEqual([
@@ -498,14 +500,7 @@ it('交易模型回填历史续费，滚动升级与最终改名保留原交易�
       (await db.query('SELECT state FROM billing_store_purchases WHERE id=$1', [storeOrder])).rows,
     ).toEqual([{ state: 'pending' }]);
 
-    const candidate = [
-      ...POSTGRES_MIGRATIONS,
-      {
-        id: '9999_billing_names_test',
-        contract: 'billing-transaction-table-names',
-        statements: contractBillingTableNames,
-      },
-    ];
+    const candidate = POSTGRES_MIGRATIONS;
 
     expect(checkMigrationSafety(candidate, PENDING_CONTRACTIONS, { version: '1.4.0' })).toEqual([]);
 
@@ -611,7 +606,10 @@ it('Stripe 交易外键兼容旧写入、新写入和回滚，收缩后保留四
     for (const [table, values] of Object.entries(fields)) {
       historicalRows.set(table, await insert(table, { ...values(), payment_id: historical }, db));
     }
-    await runPostgresMigrations(db);
+    await runPostgresMigrations(
+      db,
+      POSTGRES_MIGRATIONS.filter((m) => m.id < '0112'),
+    );
     for (const [table, values] of Object.entries(fields)) {
       const legacy = await insert(table, { ...values(), payment_id: oldWriter }, db);
       const current = await insert(table, { ...values(), transaction_id: newWriter }, db);
@@ -659,14 +657,7 @@ it('Stripe 交易外键兼容旧写入、新写入和回滚，收缩后保留四
       (await db.query('SELECT transaction_id FROM billing_refunds WHERE id=$1', [refundId])).rows,
     ).toEqual([{ transaction_id: historical }]);
 
-    await runPostgresMigrations(db, [
-      ...POSTGRES_MIGRATIONS,
-      {
-        id: '9999_test_transaction_ids',
-        contract: 'billing-transaction-table-names',
-        statements: contractBillingTableNames,
-      },
-    ]);
+    await runPostgresMigrations(db);
     for (const [table, values] of Object.entries(fields)) {
       expect(
         (

@@ -43,6 +43,7 @@ function fixture(t) {
   );
   for (const file of [
     'apps/desktop/src/entry.js',
+    'patches/fixture@1.0.0.patch',
     'artifacts/postgres/state',
     ...desktopInputs,
     sharedDist,
@@ -78,6 +79,7 @@ test('E2E 镜像只纳入 Pressay 和显式锁定的发布版本', (t) => {
   mirrorSources.sync();
   for (const file of [
     'apps/desktop/src/entry.js',
+    'patches/fixture@1.0.0.patch',
     'packages/fixture/releases/0.1.0/package.tgz',
     ...desktopInputs,
     sharedDist,

@@ -180,11 +180,15 @@ describe('短演示的连续行为', () => {
       expect(d.typed.textContent).toBe(typed);
       expect(d.spoken.textContent).toBe(spoken);
       expect(d.pressed()).toEqual([]);
-      d.advance(3850);
+      d.advance(5199);
+      expect(d.root.hasAttribute('data-fading')).toBe(false);
 
       expect(d.typed.textContent).toBe(typed);
       expect(d.spoken.textContent).toBe(spoken);
-      d.advance(4000);
+      d.advance(5200);
+      expect(d.root.hasAttribute('data-fading')).toBe(true);
+      d.advance(5440);
+      expect(d.root.hasAttribute('data-fading')).toBe(false);
 
       expect(d.typed.textContent).toBe('');
       expect(d.spoken.textContent).toBe('');
@@ -201,7 +205,7 @@ describe('短演示的连续行为', () => {
     const d = demo();
     d.visible(true);
     d.advance(0);
-    d.advance(1100);
+    d.advance(1000);
 
     expect(d.pressed()).toHaveLength(1);
     const before = d.typed.textContent;
@@ -229,7 +233,7 @@ describe('短演示的连续行为', () => {
     expect(d.media.removeEventListener).toHaveBeenCalledOnce();
   });
 
-  it('逐字匀速成文与每 600ms 的按键示意分别计时，终点不留按键残留', () => {
+  it('Key presses follow typed characters and release before the next stroke', () => {
     const text = 'ABCDEFGHIJ';
     const d = demo(false, text);
     d.visible(true);
@@ -242,14 +246,14 @@ describe('短演示的连续行为', () => {
 
     expect(d.typed.textContent).toBe('A');
     expect(d.pressed()).toHaveLength(1);
-    const firstKey = d.pressed();
+    expect(d.pressed()).toEqual(['A']);
     d.advance(660);
 
-    expect(d.pressed()).toEqual(firstKey);
+    expect(d.pressed()).toEqual([]);
     d.advance(800);
 
     expect(d.typed.textContent).toBe('AB');
-    expect(d.pressed()).toEqual([]);
+    expect(d.pressed()).toEqual(['B']);
     d.advance(1100);
 
     expect(d.typed.textContent).toBe('ABC');
@@ -277,4 +281,68 @@ describe('短演示的连续行为', () => {
     expect(d.frames.size).toBe(0);
     expect(d.typed.textContent).toBe('Hello');
   });
+});
+
+it('图标流悬停减速，移出恢复，离屏或卸载取消尚未执行的帧', () => {
+  const root = document.createElement('div');
+  root.innerHTML = '<div class="app-marquee-track"><span>App</span></div>';
+  const track = root.firstElementChild!;
+  const rate = vi.fn();
+  const animation = { playbackRate: 1, updatePlaybackRate: rate };
+  Object.defineProperty(track, 'getAnimations', { value: () => [animation] });
+  let visible!: (value: boolean) => void;
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(cb: IntersectionObserverCallback) {
+        visible = (value) =>
+          cb(
+            [{ isIntersecting: value } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal('matchMedia', () => new EventTarget());
+  vi.spyOn(performance, 'now').mockReturnValue(0);
+  let tick!: FrameRequestCallback;
+  const cancel = vi.fn();
+  vi.stubGlobal('cancelAnimationFrame', cancel);
+  vi.stubGlobal(
+    'requestAnimationFrame',
+    vi.fn((fn: FrameRequestCallback) => {
+      tick = fn;
+      return 1;
+    }),
+  );
+  const pointer = (type: string, pointerType = 'mouse') =>
+    root.dispatchEvent(Object.assign(new Event(type), { pointerType }));
+  const dispose = mountAppMarquee(root);
+  expect(track.childElementCount).toBe(2);
+  pointer('pointerenter');
+  visible(true);
+  expect(rate).toHaveBeenLastCalledWith(0.23);
+  pointer('pointerleave', 'touch');
+  expect(requestAnimationFrame).not.toHaveBeenCalled();
+  pointer('pointerenter');
+  tick(250);
+  expect(rate).toHaveBeenLastCalledWith(0.615);
+  tick(500);
+  expect(rate.mock.lastCall?.[0]).toBeCloseTo(0.23);
+  animation.playbackRate = 0.23;
+  pointer('pointerleave');
+  tick(500);
+  expect(rate).toHaveBeenLastCalledWith(1);
+  pointer('pointerenter');
+  pointer('pointerleave');
+  expect(cancel).toHaveBeenCalledTimes(1);
+  visible(false);
+  expect(cancel).toHaveBeenCalledTimes(2);
+  visible(true);
+  pointer('pointerenter');
+  dispose();
+  expect(cancel).toHaveBeenCalledTimes(3);
+  expect(track.childElementCount).toBe(1);
 });

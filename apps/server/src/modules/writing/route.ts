@@ -227,6 +227,7 @@ function makeRewriteInput(body: CommandRequestBody): RewriteInput {
   return {
     ...(body.semantics ? { semantics: body.semantics } : {}),
     ...(body.displayLocale ? { displayLocale: body.displayLocale } : {}),
+    ...(body.semantics === 'writing' && body.context ? { context: body.context } : {}),
     text: body.text,
     instruction: body.instruction,
     vocabulary: body.vocabulary,

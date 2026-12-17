@@ -1,3 +1,6 @@
+import { View } from 'react-native';
+import { Text } from '../../ui/i18n';
+import { Wordmark } from '../../ui/primitives';
 import React from 'react';
 
 import storeConfig from '../../../store/app-store/config.json';
@@ -12,7 +15,14 @@ export function AboutScreen({ onBack }: { onBack(): void }): React.JSX.Element {
   const locale = useLocale();
   return (
     <Screen header={<PageHeader onBack={onBack} title="关于" />}>
+      <View style={{ alignItems: 'center', gap: 12, marginVertical: 44 }}>
+        <Wordmark height={32} />
+        <Text localize={false}>{APP_VERSION}</Text>
+      </View>
       <Card>
+        <Row title="mobile.update.check" onPress={checkForMobileUpdate} />
+      </Card>
+      <Card style={{ marginTop: 20 }}>
         <Row
           onPress={() => void mobileRuntime.openUrl(localizedWebUrl(locale, '/privacy'))}
           title="隐私政策"
@@ -23,9 +33,6 @@ export function AboutScreen({ onBack }: { onBack(): void }): React.JSX.Element {
           title="服务条款"
           external
         />
-        <Row title="mobile.update.check" onPress={checkForMobileUpdate} />
-        {/* The version number is construction data, not text description. */}
-        <Row title="版本" value={APP_VERSION} valueIsUserContent />
       </Card>
     </Screen>
   );

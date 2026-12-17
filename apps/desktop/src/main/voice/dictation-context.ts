@@ -1,4 +1,4 @@
-import type { DictationContext } from '@pressay/contracts';
+import { COMMAND_LIMITS, type CommandRequestBody, type DictationContext } from '@pressay/contracts';
 
 function prefix(text: string, length: number): string {
   const result = text.slice(0, length);
@@ -33,4 +33,12 @@ export function trimContextSelection(context: DictationContext): DictationContex
     selected = prefix(original, low) + '...' + suffix(original, low);
   }
   return { ...context, input: { ...context.input, selected } };
+}
+
+export function writingContext(context: DictationContext | null): CommandRequestBody['context'] {
+  const before = suffix(context?.input?.before ?? '', COMMAND_LIMITS.beforeMaxLength);
+  const after = prefix(context?.input?.after ?? '', COMMAND_LIMITS.afterMaxLength);
+  return before || after
+    ? { ...(before ? { before } : {}), ...(after ? { after } : {}) }
+    : undefined;
 }

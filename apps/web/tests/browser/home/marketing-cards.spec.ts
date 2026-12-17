@@ -15,7 +15,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           await expect(page.locator('.header-mark')).toBeVisible();
         }
         const canvases =
-          '.app-scene, .cleanup-scene, .language-scene, .dictionary-scene, .command-scene, .devices-scene, .final-cta, .assistant-section';
+          '.app-scene, .cleanup-scene, .language-grid article, .command-scene, .devices-scene, .final-cta, .assistant-section';
         const surfaces = await page.locator(canvases).evaluateAll((elements) =>
           elements.map((element) => {
             const style = getComputedStyle(element);
@@ -24,53 +24,57 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
               border: style.borderTopWidth,
               shadow: style.boxShadow,
               background: style.backgroundColor,
+              gradient: style.backgroundImage,
             };
           }),
         );
 
-        expect(surfaces.length).toBeGreaterThan(10);
+        expect(surfaces).toHaveLength(11);
         const pageBackground = await page
           .locator('body')
           .evaluate((element) => getComputedStyle(element).backgroundColor);
         for (const surface of surfaces) {
           expect(surface.border, surface.name).toBe('0px');
           expect(surface.shadow, surface.name).toBe('none');
+          if (
+            surface.gradient !== 'none' &&
+            (surface.name === 'cleanup-scene' || surface.name === '')
+          ) {
+            expect(surface.gradient).toContain('linear-gradient');
+            continue;
+          }
           expect(surface.background, surface.name).not.toBe(pageBackground);
           expect(surface.background, surface.name).not.toBe('rgba(0, 0, 0, 0)');
         }
 
         await expect(page.locator('#ask .scene-background')).toHaveCount(0);
         const resting =
-          '.feature-result > .text-field, .app-window, .x-composer, .dictionary-list, .translate-field-scene .scene-speech';
+          '.feature-result > .text-field, .app-window, .x-composer, .translate-field-scene .scene-speech';
         for (const element of await page.locator(resting).all()) {
           const style = await element.evaluate((node) => {
             const css = getComputedStyle(node);
-            return { border: css.borderTopWidth, shadow: css.boxShadow };
+            return {
+              border: css.borderTopWidth,
+              raised: node.matches('.text-field, .app-window, .x-composer'),
+              shadow: css.boxShadow,
+            };
           });
           expect(style.border).toBe('0px');
+          if (style.raised) {
+            expect(style.shadow).toContain('0px 20px 46px -20px');
+            continue;
+          }
           // Tailwind shadow-none produces a zero-sized transparent shadow, with no visual projection at all.
           expect(style.shadow).toMatch(/^(none|(?:rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(?:, )?)+)$/u);
         }
-        for (const element of await page.locator('.cleanup-scene .text-field-body').all()) {
-          const size = await element.evaluate((node) => ({
-            reserved: getComputedStyle(node).minHeight,
-            actual: node.getBoundingClientRect().height,
-            text: node.querySelector('p')!.getBoundingClientRect().height,
-          }));
-          expect(size.reserved).toBe('0px');
-          expect(Math.abs(size.actual - size.text)).toBeLessThan(1);
+        const drafts = page.locator('.cleanup-scene .compose');
+        await expect(drafts).toHaveCount(4);
+        for (const draft of await drafts.all()) {
+          await expect(draft).toHaveCSS('border-top-width', '0px');
+          await expect(draft).not.toHaveCSS('box-shadow', 'none');
+          expect(await draft.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
         }
-
-        await expect(page.locator('.cleanup-scene .feature-source').first()).toHaveCSS(
-          'border-top-width',
-          '0px',
-        );
-        expect(
-          await page
-            .locator('.cleanup-scene .feature-source')
-            .first()
-            .evaluate((node) => getComputedStyle(node).boxShadow),
-        ).not.toBe('none');
+        await expect(page.locator('.cleanup-scene .raw').first()).toHaveCSS('box-shadow', 'none');
         expect(
           await page
             .locator('.device-phone')
@@ -92,7 +96,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
 
         expect(overflow.scroll, JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.width);
         // Neither the page nor the interior of each card should overflow horizontally.
-        for (const element of await page.locator(`${canvases}, .dictionary-row`).all()) {
+        for (const element of await page.locator(`${canvases}, .record`).all()) {
           const dimensions = await element.evaluate((node) => ({
             name: node.className,
             scroll: node.scrollWidth,
@@ -120,9 +124,10 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           expect(bounds.right).toBeLessThanOrEqual(bounds.limit + 1);
           expect(bounds.scroll).toBeLessThanOrEqual(bounds.width + 1);
         }
-        for (const element of await page.locator('.cleanup-scene .scene-backdrop').all()) {
-          await expect(element).toHaveCSS('background-image', 'none');
-        }
+        await expect(page.locator('.cleanup-scene')).toHaveCSS(
+          'background-image',
+          /^radial-gradient/,
+        );
         if (locale === 'en' && width === 320 && colorScheme === 'light') {
           await page
             .locator('.site-header')
@@ -130,7 +135,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         }
         if (locale === 'zh-hans' && width !== 320) {
           for (const [name, selector] of Object.entries({
-            cleanup: '.cleanup-page:first-child',
+            cleanup: '.cleanup-pages',
             language: '.language-grid',
             translation: '#translation .feature-page',
             commands: '#commands',

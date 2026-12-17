@@ -487,12 +487,14 @@ describe('提交状态机', () => {
     );
   });
 
-  it('勾选了录音但服务端没有签发地址（存储不可用或已确认）：反馈已送达', async () => {
+  it('Requires confirmation without a grant and handles a lost receipt on retry', async () => {
+    mocks.confirm.mockRejectedValueOnce(new Error('409')).mockResolvedValueOnce(null);
     mocks.create.mockResolvedValue({ audioUpload: null });
 
-    await expect(
-      submitFeedback(input({ body: body(4_096), recordingId: RECORDING_ID })),
-    ).resolves.toBe('sent');
+    const request = input({ body: body(4_096), recordingId: RECORDING_ID });
+    await expect(submitFeedback(request)).resolves.toBe('audio_failed');
+    await expect(submitFeedback(request)).resolves.toBe('sent');
+    expect(mocks.confirm).toHaveBeenCalledTimes(2);
     expect(mocks.uploadFeedback).not.toHaveBeenCalled();
   });
 

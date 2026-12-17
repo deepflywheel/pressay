@@ -1,11 +1,9 @@
+import { legacyCommands, useBillingSchemas } from './schema-fixture.js';
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import {
-  startEmbeddedPostgres,
-  type EmbeddedPostgresDatabase,
-} from '../helpers/embedded-postgres.js';
-import { __setPoolForTests } from '../../src/platform/db/database.js';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { type EmbeddedPostgresDatabase } from '../helpers/embedded-postgres.js';
+
 import { readPaidEntitlement } from '../../src/data-access/paid-entitlement.repository.js';
 import { configureBilling } from '../../src/modules/billing/runtime.js';
 import {
@@ -47,14 +45,10 @@ import {
   metadata,
 } from './fixture.js';
 let db: EmbeddedPostgresDatabase;
-beforeAll(async () => {
-  db = await startEmbeddedPostgres();
-  __setPoolForTests(db.pool);
-}, 30000);
-afterAll(async () => {
-  __setPoolForTests(null);
-  await db.stop();
+useBillingSchemas((selected) => {
+  db = selected;
 });
+
 beforeEach(async () => {
   await db.pool.query('TRUNCATE users,billing_accounts,billing_tasks,billing_events CASCADE');
   configureBillingFixture();
@@ -170,6 +164,25 @@ it('未配置的账单启动和停止无提供者工作创建或声明', async (
   await app.ready();
   await app.close();
   expect((await db.pool.query('SELECT count(*) n FROM billing_tasks')).rows[0].n).toBe('0');
+});
+it('开发环境有到期的每日对账时，服务先就绪，首次后台轮询再访问 Stripe', async () => {
+  const provider = fakeProvider();
+  configureBillingFixture(provider);
+  await db.pool.query(
+    `INSERT INTO billing_tasks (id,kind,business_key,state,next_attempt_at,created_at,updated_at)
+     VALUES ($1,'daily_reconciliation','sandbox:acct_pressaytest:daily:previous','pending',
+             now()-interval '1 minute',now(),now())`,
+    [randomUUID()],
+  );
+  const app = Fastify();
+  installBillingWorker(app, 'development');
+  try {
+    await app.ready();
+    expect(provider.scan).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(provider.scan).toHaveBeenCalled(), { timeout: 5000 });
+  } finally {
+    await app.close();
+  }
 });
 it('Stripe 不可用时，启动恢复释放订单任务租约并保留待重试任务', async () => {
   const { order } = await prepareMonthlyStripeOrder();
@@ -351,7 +364,7 @@ it('过期的开销订单已关闭并重新读取，待订单过期前', async (
     )?.status,
   ).toBe('expired');
 });
-it('边界冲突失败，释放订阅高亮槽位', async () => {
+it('边界冲突失败，释放订阅高亮槽位', legacyCommands, async () => {
   const purchase = await prepareMonthlyStripePayment();
   const command = await createCommand(purchase.user, {
     requestId: randomUUID(),

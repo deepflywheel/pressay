@@ -1,8 +1,14 @@
 ---
 import VoiceWaveform from './voice-waveform.astro';
+interface Props {
+  label?: string;
+}
+const { label } = Astro.props;
 ---
 
 <div class="scene-speech" data-spoken-source>
-  <VoiceWaveform />
+  <div class="flow-label">
+    <span><VoiceWaveform /></span>{label}
+  </div>
   <div class="scene-utterance"><slot /></div>
 </div>

@@ -61,7 +61,7 @@ export function RewritePicker({
   };
   const segment = (index: 0 | 1): React.JSX.Element => {
     const active = selected === index;
-    const fill = active ? palette.foreground : palette.actionKey;
+    const fill = active ? palette.returnFill : palette.actionKey;
     const clipLeft = index === 0 ? 0 : arc.capRightX;
     const clipWidth = index === 0 ? arc.capLeftX : width - arc.capRightX;
     const capX = index === 0 ? arc.capLeftX : arc.capRightX;
@@ -105,7 +105,13 @@ export function RewritePicker({
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.75}
-            style={[styles.labelText, { color: active ? palette.panel : palette.foreground }]}
+            style={[
+              styles.labelText,
+              {
+                fontWeight: active ? '600' : '400',
+                color: active ? palette.returnInk : palette.foreground,
+              },
+            ]}
           >
             {labels[index]}
           </KText>
@@ -148,7 +154,10 @@ export function RewritePicker({
       {segment(0)}
       {segment(1)}
       <View style={[styles.title, { top: arc.titleCenterY - REWRITE_TITLE_LINE / 2, width }]}>
-        <KText numberOfLines={1} style={[styles.titleText, { color: palette.caption }]}>
+        <KText
+          numberOfLines={1}
+          style={[styles.titleText, { fontWeight: '600', color: palette.foreground }]}
+        >
           {title}
         </KText>
       </View>

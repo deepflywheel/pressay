@@ -10,8 +10,8 @@ describe('页脚', () => {
     expect(
       [...document.querySelectorAll('footer a')].map((link) => link.textContent?.trim()),
     ).toEqual([
+      'Data security',
       'Privacy policy',
-      'Privacy and data security',
       'Terms',
       'Cookie policy',
       'Refund policy',
@@ -57,12 +57,15 @@ describe('页脚', () => {
   it('安全与隐私四项排在最前，Cookie 政策是第四项，页脚没有设置按钮', () => {
     for (const { prefix } of LOCALES) {
       const document = new JSDOM(pageHtml(prefix, 'help')).window.document;
+      expect(document.querySelector('footer li a')?.textContent?.trim()).toBe(
+        { 'zh-hans': '数据安全', en: 'Data security', 'zh-hant': '資料安全' }[prefix],
+      );
       const hrefs = [...document.querySelectorAll('footer li a')].map((link) =>
         link.getAttribute('href'),
       );
       expect(hrefs.slice(0, 4), `${prefix} 安全与隐私不在最前`).toEqual([
-        `/${prefix}/privacy/`,
         `/${prefix}/trust/`,
+        `/${prefix}/privacy/`,
         `/${prefix}/terms/`,
         `/${prefix}/cookies/`,
       ]);

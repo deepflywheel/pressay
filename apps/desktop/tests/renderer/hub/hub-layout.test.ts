@@ -100,9 +100,9 @@ describe('Hub 信息架构', () => {
     expect(mainClass).toContain("ownsTitleBar ? 'mt-[52px]' : ''");
     expect(mainClass).toContain('overflow-y-auto');
     expect(mainClass).not.toMatch(/\b(?:rounded|bg|shadow|m[rlb])-/u);
-    // The dividing line is a 1px vertical line in the HeroUI separator color, with an inner shadow of the non-text color.
+    // The inset sidebar keeps its width and 12px horizontal padding at minimum window size.
     expect(hubSource).toContain(
-      '<nav className="flex w-60 shrink-0 flex-col border-r border-separator px-3 pb-4">',
+      '<nav className="relative flex w-[202px] shrink-0 flex-col px-3 pb-4">',
     );
     expect(hubSource).not.toMatch(/shadow-\[inset/u);
     // Three pages share the same main container: maximum width 1024px, left and right margins 20px, block spacing 16px, bottom margin 40px; page header 64px.
@@ -401,7 +401,7 @@ describe('Hub 信息架构', () => {
     }
   });
 
-  it('词典是来源筛选的网格，「更多」与复选框照 Pro 订单表行尾常显，编辑走弹窗', () => {
+  it('词典是来源筛选的网格，行尾操作随焦点、菜单和选择状态显示，编辑走弹窗', () => {
     expect(dictionarySource).toContain('grid-cols-[repeat(auto-fill,minmax(200px,1fr))]');
     for (const key of [
       'dictionary.tab_all',
@@ -423,8 +423,10 @@ describe('Hub 信息架构', () => {
     expect(dictionarySource.match(/after:-inset-2\.5/gu)).toHaveLength(1);
     expect(moreMenuSource).not.toContain('TRIGGER_SIZE');
     expect(dictionarySource).not.toContain('SOURCE_GROUPS');
-    // The search functionality is integrated into the HeroUI SearchField, with a width of 240px (dictionary「Terminology & Management»).
-    expect(dictionarySource).toContain('className="w-60 shrink-0"');
+
+    expect(dictionarySource).toContain('data-filled={!!query}');
+    expect(dictionarySource).toContain('data-selecting={selecting}');
+    expect(dictionarySource).toContain('data-open={menuOpen}');
     expect(dictionarySource).toContain('<SearchField.ClearButton />');
   });
 
@@ -675,6 +677,8 @@ describe('Hub 信息架构', () => {
       "title={t('modes.dictation')}",
       'title="界面语言"',
       'title="常用口述语言"',
+      "title={t('punctuation.title')}",
+      "title={t('modes.target')}",
       'title="麦克风"',
       'title="交互声音"',
       'title="登录时启动应用"',
@@ -689,6 +693,8 @@ describe('Hub 信息架构', () => {
     expect(
       existsSync(path.join(appRoot, 'src/renderer/hub/settings/language-variants-dialog.tsx')),
     ).toBe(false);
+    expect(generalSettingsSource).toContain('preferences.punctuationStyle');
+    expect(generalSettingsSource).toContain('preferences: { punctuationStyle }');
     expect(generalSettingsSource).toContain('preferences.speechProvider');
     expect(privacySource).toContain('settings.speech.priority');
     // Language is a soft hint, leave it blank for the default value; description is included within the selector, and the line itself does not have a small font.

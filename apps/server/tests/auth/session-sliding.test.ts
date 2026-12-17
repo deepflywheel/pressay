@@ -127,7 +127,9 @@ describe('服务端会话滑窗', () => {
       });
       expect(response.statusCode, `${endpoint.key}: ${response.body}`).toBe(status);
       const row = await readSession(session.id);
-      expect(row.expires_at.getTime() - row.database_now.getTime()).toBeGreaterThan(ttlMs - 5_000);
+      const remaining = row.expires_at.getTime() - row.database_now.getTime();
+      expect(remaining).toBeGreaterThan(7 * 86400_000 - 5000);
+      expect(remaining).toBeLessThanOrEqual(7 * 86400_000);
     }
   });
 

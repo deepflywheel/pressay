@@ -1085,14 +1085,14 @@ describe('失败识别尝试的生产诊断', () => {
     controller.state = idleState();
     voiceRunController.arm();
     controller.state = activeState({ phase: 'refining' });
-    voiceRunController.reportRuntime('old-run', { event: 'speech_fallback_started' });
+    voiceRunController.reportRuntime('old-run', { event: 'file_asr_started' });
 
     expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
-    voiceRunController.reportRuntime('run-current', { event: 'speech_fallback_started' });
+    voiceRunController.reportRuntime('run-current', { event: 'file_asr_started' });
 
     expect(desktopNotifications.noteSpeechFallback).toHaveBeenCalledOnce();
     controller.state = activeState({ phase: 'failed' });
-    voiceRunController.reportRuntime('run-current', { event: 'speech_fallback_started' });
+    voiceRunController.reportRuntime('run-current', { event: 'file_asr_started' });
 
     expect(desktopNotifications.noteSpeechFallback).toHaveBeenCalledOnce();
   });

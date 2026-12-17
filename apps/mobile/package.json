@@ -1,6 +1,6 @@
 {
   "name": "@pressay/mobile",
-  "version": "1.5.0",
+  "version": "1.7.0",
   "private": true,
   "main": "index.js",
   "engines": {
@@ -60,7 +60,7 @@
     "test:android:instrumentation": "node scripts/verification/test-android-instrumentation.mjs",
     "test:bundle-scope": "node scripts/verification/test-bundle-scope.mjs",
     "lint": "pnpm -C ../.. exec eslint --cache --cache-location apps/mobile/node_modules/.cache/eslint/.eslintcache apps/mobile",
-    "verify": "pnpm run locales:check && pnpm run lint && pnpm run typecheck && pnpm run test:coverage && pnpm run test:native && pnpm run test:bundle-scope",
+    "verify": "node scripts/verification/checks.mjs && pnpm run test:bundle-scope",
     "store:review-checklist": "node scripts/store/ios-review/index.mjs template",
     "store:review-check": "node scripts/store/ios-review/index.mjs",
     "typecheck:source": "tsc --noEmit"

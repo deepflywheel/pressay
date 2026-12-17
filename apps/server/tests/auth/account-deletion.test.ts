@@ -36,7 +36,6 @@ const USER_ACCOUNT_CASCADE_FOREIGN_KEYS = [
   { table: 'speech_run_timings', column: 'user_id' },
   { table: 'client_events', column: 'user_id' },
   { table: 'product_active_days', column: 'user_id' },
-  { table: 'quota_overrides', column: 'user_id' }, // Retired, always empty after migration.
   { table: 'command_requests', column: 'user_id' },
   { table: 'segmented_speech_runs', column: 'user_id' },
   { table: 'sessions', column: 'user_id' },
@@ -195,14 +194,6 @@ describe('账户删除', () => {
     );
 
     for (const { table, column } of USER_ACCOUNT_CASCADE_FOREIGN_KEYS) {
-      if (table === 'quota_overrides') {
-        expect(
-          await count('SELECT COUNT(*) AS count FROM quota_overrides WHERE user_id = $1', [
-            user.id,
-          ]),
-        ).toBe(0);
-        continue;
-      }
       expect(
         await count(`SELECT COUNT(*) AS count FROM ${table} WHERE ${column} = $1`, [user.id]),
         `${table} 没有插入删除前 fixture`,

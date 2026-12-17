@@ -160,10 +160,12 @@ internal object PressayWirePayloads {
     text: String,
     instruction: String,
     vocabulary: JSONArray,
-    displayLocale: String
+    displayLocale: String,
+    context: Map<String, String> = emptyMap()
   ): JSONObject = JSONObject()
     .put("requestId", requestId)
     .put("semantics", "writing")
+    .apply { if (context.isNotEmpty()) put("context", JSONObject(context)) }
     .put("displayLocale", displayLocale)
     .put("text", text)
     .put("instruction", instruction)

@@ -3,7 +3,7 @@ import {
   hasContractDocuments,
 } from '../../../../packages/contracts/testing/documentation.mjs';
 import { randomUUID } from 'node:crypto';
-import { POSTGRES_MIGRATIONS } from '../../src/platform/db/migrations.js';
+import { POSTGRES_MIGRATIONS, runPostgresMigrations } from '../../src/platform/db/migrations.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +44,7 @@ const EXCLUDED_TABLES = new Set(['schema_migrations', ...RUNTIME_EXTERNAL_TABLES
 const ENTITY_TYPE_TO_PG: Record<string, string> = {
   uuid: 'uuid',
   text: 'text',
+  bytea: 'bytea',
   int: 'integer',
   bigint: 'bigint',
   boolean: 'boolean',
@@ -154,11 +155,17 @@ function columnSetKey(columns: readonly string[]): string {
   return sortedSet(columns).join(',');
 }
 
-function loadEntityDocs(): DocEntity[] {
+function loadEntityDocs(retired = false): DocEntity[] {
   const entities: DocEntity[] = [];
   const directory = contractDocumentPath('entities');
   for (const file of readdirSync(directory).sort()) {
-    if (!file.endsWith('.md') || file === 'README.md' || file.startsWith('_')) continue;
+    if (
+      !file.endsWith('.md') ||
+      file === 'README.md' ||
+      file.startsWith('_retired-') !== retired ||
+      (file.startsWith('_') && !retired)
+    )
+      continue;
     const text = readFileSync(join(directory, file), 'utf8');
     const document = parseEntityDocument(text, file) as { entities: DocEntity[] };
     entities.push(...document.entities);
@@ -167,8 +174,10 @@ function loadEntityDocs(): DocEntity[] {
 }
 
 let database: EmbeddedPostgresDatabase;
-let columnsByTable: Map<string, Map<string, ColumnRow>>;
-let constraintsByTable: Map<string, ConstraintRow[]>;
+type Schema = Awaited<ReturnType<typeof readSchema>>;
+let currentSchema: Schema;
+let previousSchema: Schema;
+const retiredEntities = hasContractDocuments ? loadEntityDocs(true) : [];
 let tables: Set<string>;
 const allEntities = hasContractDocuments ? loadEntityDocs() : [];
 const entities = allEntities.filter(
@@ -176,21 +185,28 @@ const entities = allEntities.filter(
 );
 
 beforeAll(async () => {
-  database = await startEmbeddedPostgres();
+  database = await startEmbeddedPostgres({ migrate: 'preContraction' });
+  previousSchema = await readSchema();
+  await runPostgresMigrations(database.pool);
+  currentSchema = await readSchema();
+  tables = currentSchema.tables;
+}, 120_000);
+
+async function readSchema() {
   const { pool } = database;
 
   const tableRows = await pool.query<{ table_name: string }>(
     `SELECT table_name FROM information_schema.tables
      WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
   );
-  tables = new Set(tableRows.rows.map((row) => row.table_name));
+  const tables = new Set(tableRows.rows.map((row) => row.table_name));
 
   const columnRows = await pool.query<ColumnRow>(
     `SELECT table_name, column_name, data_type, is_nullable, column_default, udt_name
      FROM information_schema.columns WHERE table_schema = 'public'
      ORDER BY table_name, ordinal_position`,
   );
-  columnsByTable = new Map();
+  const columnsByTable = new Map<string, Map<string, ColumnRow>>();
   for (const row of columnRows.rows) {
     const columns = columnsByTable.get(row.table_name) ?? new Map<string, ColumnRow>();
     columns.set(row.column_name, row);
@@ -214,13 +230,14 @@ beforeAll(async () => {
      WHERE c.connamespace = 'public'::regnamespace AND c.contype IN ('p', 'u', 'f', 'c')
      ORDER BY table_name, c.conname`,
   );
-  constraintsByTable = new Map();
+  const constraintsByTable = new Map<string, ConstraintRow[]>();
   for (const row of constraintRows.rows) {
     const list = constraintsByTable.get(row.table_name) ?? [];
     list.push(row);
     constraintsByTable.set(row.table_name, list);
   }
-}, 120_000);
+  return { tables, columnsByTable, constraintsByTable };
+}
 
 afterAll(async () => {
   await database?.stop();
@@ -272,10 +289,21 @@ describe.skipIf(!hasContractDocuments)('实体集合闭合（投影一致与集�
 });
 
 describe.skipIf(!hasContractDocuments)('实体列与约束对账（文档事实源与统一语法）', () => {
-  for (const entity of entities) {
+  it('checks retired contracts against the schema before 0112 and requires their removal', () => {
+    expect(retiredEntities.map((entity) => entity.identity.persistence.table).sort()).toEqual([
+      'billing_commands',
+      'quota_overrides',
+    ]);
+    for (const entity of retiredEntities)
+      expect(tables.has(entity.identity.persistence.table)).toBe(false);
+  });
+  for (const entity of [...entities, ...retiredEntities]) {
     const table = entity.identity.persistence.table;
 
     it(`实体 ${entity.name} 的字段及约束与数据库表 ${table} 一致`, () => {
+      const { columnsByTable, constraintsByTable } = retiredEntities.includes(entity)
+        ? previousSchema
+        : currentSchema;
       const mismatches: string[] = [];
       const actualColumns = columnsByTable.get(table) ?? new Map<string, ColumnRow>();
       const constraints = constraintsByTable.get(table) ?? [];

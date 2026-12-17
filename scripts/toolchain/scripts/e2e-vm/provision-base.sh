@@ -11,12 +11,16 @@ install_toolchain() {
     local archive="node-v${NODE_VERSION}-darwin-arm64.tar.gz" toolchain_dir
     toolchain_dir="$(mktemp -d "${TMPDIR:-/tmp}/df-e2e-toolchain.XXXXXX")"
     (
-      trap 'rm -rf -- "$toolchain_dir"' EXIT
+      trap 'sudo rm -rf -- "$toolchain_dir"' EXIT
       cd "$toolchain_dir"
       curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/$archive"
       curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"
       awk -v file="$archive" '$2 == file' SHASUMS256.txt | shasum -a 256 -c -
       sudo mkdir -p /usr/local
+      # Keep bundled npm dependencies isolated from an older Node installation.
+      if [[ -d /usr/local/lib/node_modules/npm ]]; then
+        sudo mv /usr/local/lib/node_modules/npm "$toolchain_dir/npm.previous"
+      fi
       sudo tar -xzf "$archive" -C /usr/local --strip-components=1
     )
   fi

@@ -3,13 +3,20 @@ import { StyleSheet } from 'react-native';
 
 import { useApp } from '../AppProvider';
 import { mobileRuntime } from '../../native/mobile-runtime';
-import { Card, EntitlementBadge, PageHeader, Row, Screen } from '../../ui/primitives';
+import {
+  AccountAvatar,
+  Card,
+  EntitlementBadge,
+  PageHeader,
+  Row,
+  Screen,
+} from '../../ui/primitives';
 import { localizedWebUrl, translate, useLocale } from '../../ui/i18n';
 
 export type DetailPage = 'settings' | 'about' | 'account-settings';
 
 export function AccountScreen({ open }: { open(page: DetailPage): void }): React.JSX.Element {
-  const { state, stats } = useApp();
+  const { state, stats, avatarUri } = useApp();
   const locale = useLocale();
   const user = state.account?.user;
   const pro = stats?.entitlement.source === 'pro';
@@ -19,7 +26,8 @@ export function AccountScreen({ open }: { open(page: DetailPage): void }): React
       {/* The row order is the same as for the Typeless account page; the entries are organized in the four sections of the desktop settings: Account, Settings, About, and Help. */}
       <Card style={styles.group}>
         <Row
-          icon="user"
+          avatar={<AccountAvatar uri={avatarUri} size={44} />}
+          description="账户设置"
           descriptionAccessory={<EntitlementBadge pro={pro} />}
           onPress={() => open('account-settings')}
           // The email address is part of the user’s information; the alternative name is what actually determines the content of the message. Decisions are made independently within each branch, without relying on the rule “Don’t click unless it contains @”.

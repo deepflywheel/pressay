@@ -160,6 +160,24 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * The rewrite range `frozenSelection` was frozen from (held "Help me write" key, released on a block at `T_confirm`);
    * nil when the material is the selection read at `T_press`. Write-back recomputes this range around the cursor.
    */
+  private var writingContext: [String: String] = [:]
+
+  private func readWritingContext() -> [String: String] {
+    guard !secureInput else { return [:] }
+    var input: [String: String] = [:]
+    if let text = textDocumentProxy.documentContextBeforeInput, !text.isEmpty {
+      var units = text.utf16.suffix(PressayWritingWindow.before)
+      if let first = units.first, UTF16.isTrailSurrogate(first) { units = units.dropFirst() }
+      input["before"] = String(decoding: units, as: UTF16.self)
+    }
+    if let text = textDocumentProxy.documentContextAfterInput, !text.isEmpty {
+      var units = text.utf16.prefix(PressayWritingWindow.after)
+      if let last = units.last, UTF16.isLeadSurrogate(last) { units = units.dropLast() }
+      input["after"] = String(decoding: units, as: UTF16.self)
+    }
+    return input
+  }
+
   private var frozenScope: PressayRewriteScope?
   /** The run whose rewrite range is still being read (capture already runs since the release). */
   private var rewriteReadRequestId: String?
@@ -365,6 +383,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // After the host app updates the list, it must pass through here before returning to the host; no separate notification direction for App→Keyboard is required.
     roster.reload(fullAccess: hasFullAccess, systemLocale: Self.systemLocale)
     restorePendingRequestIfNeeded()
+    if activeRequestId == nil, hasFullAccess, !secureInput, ownerId() != nil {
+      CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("ai.pressay.keyboard.prepare" as CFString), nil, nil, true)
+    }
     if activeRequestId == nil {
       voiceLockActive = false
       transitionVoicePanel(to: .idle)
@@ -561,15 +582,12 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     showNotice(.secureDiscard, text: localized("secure_voice_discarded_notice"), action: nil, seconds: Self.secureDiscardVisibleSeconds)
   }
 
+  /// App Review 4.4: an extension carries no marketing or in-app purchase prompts, so quota notices on the iOS
+  /// keyboard only inform and never offer an upgrade; purchases stay in the host app.
   private func showQuotaNotice(_ quota: QuotaNoticePayload, generation: Int) {
     let exhausted = quota.level == "exhausted"
-    showNotice(.quota, text: quota.message,
-               action: localized("quota_backup_upgrade"),
-               seconds: Self.quotaNoticeVisibleSeconds, tone: exhausted ? "warning" : "info") { [weak self] in
-      guard let self, self.keyboardVisible, self.hostSessionGeneration == generation,
-            self.ownerId() == quota.ownerId else { return }
-      self.openAppFromNotice("pressay://purchases")
-    }
+    showNotice(.quota, text: quota.message, action: nil,
+               seconds: Self.quotaNoticeVisibleSeconds, tone: exhausted ? "warning" : "info")
   }
 
   /// When the jump fails or cannot be confirmed, allow manual opening of the guide from the current key surface, without replaying the run.
@@ -587,11 +605,13 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private func showFailureNotice(_ message: String, opensApp: Bool, upgrade: Bool) {
     let generation = hostSessionGeneration
     let owner = ownerId()
-    showNotice(.failure, text: message, action: upgrade ? localized("quota_backup_upgrade") : opensApp ? localized("open_app_action") : nil,
+    // An upgrade recovery stays a plain message on the keyboard (App Review 4.4, see showQuotaNotice).
+    let opens = opensApp && !upgrade
+    showNotice(.failure, text: message, action: opens ? localized("open_app_action") : nil,
                seconds: Self.readVisibleSeconds) { [weak self] in
-      guard let self, self.keyboardVisible, self.hostSessionGeneration == generation,
+      guard opens, let self, self.keyboardVisible, self.hostSessionGeneration == generation,
             self.ownerId() == owner else { return }
-      self.openAppFromNotice(upgrade ? "pressay://purchases" : "pressay://")
+      self.openAppFromNotice("pressay://")
     }
   }
 
@@ -1060,6 +1080,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     voiceConfirmedAtTicks = 0
     voiceStoppedAtTicks = 0
     voiceLockActive = false
+    writingContext = [:]
     commandOrigin = nil
     commandRunRestored = false
     switch PressayCommandModePolicy.modeAtPress(
@@ -1075,6 +1096,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     case .command(let selection):
       voiceMode = .command
       frozenSelection = selection
+      writingContext = readWritingContext()
       if let app = hostAppBundleIdentifier(expiring: false), let document = currentDocumentIdentifier {
         commandOrigin = (app, document)
       }
@@ -1946,6 +1968,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     guard activeRequestId == nil, !secureInput, PressayStore.authSnapshot() == auth else {
       frozenSelection = nil
       frozenScope = nil
+      writingContext = [:]
       commandOrigin = nil
       transitionVoicePanel(to: .idle)
       return
@@ -2006,6 +2029,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     pendingPressAuth = nil
     startRecording(auth: auth, haptics: false)
     guard activeRequestId != nil else {
+      writingContext = [:]
       commandOrigin = nil
       voiceMode = .dictation
       frozenSelection = nil
@@ -2295,6 +2319,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     guard captureLifecycle.restore(requestId, committed: committed, stopping: stopping) else { return }
     activeRequestId = requestId
     historyRunAuth = (requestId, auth)
+    writingContext = [:]
     commandOrigin = nil
     commandRunRestored = true
     // The pattern is frozen with run in request.json, and the translation target is frozen in commit.json: The rebuilt keyboard returns the same pattern.
@@ -2312,6 +2337,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     case .command(let selection):
       voiceMode = .command
       frozenSelection = selection
+      writingContext = request?["writingContext"] as? [String: String] ?? [:]
       frozenScope = PressayCommandModePolicy.restoredRewriteScope(request: request, commit: commitMark)
     }
     stopRequested = stopping
@@ -2342,6 +2368,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       "timeSourceId": "mach-absolute",
       "pressedAtTicks": String(voicePressedAtTicks),
     ]
+    if voiceMode == .command, frozenScope == nil, !writingContext.isEmpty {
+      request["writingContext"] = writingContext
+    }
     if voiceMode == .command, let selection = frozenSelection, !selection.isEmpty { request["selection"] = selection }
     runContext = nil
     if voiceMode != .command && !secureInput {
@@ -2700,9 +2729,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       let quota = payload["quotaBackup"] as? Bool == true
       let slow = localized("quota_backup_slow")
       let message = quota ? localized("quota_backup_title") + "\n" + slow : slow
-      showNotice(.quotaBackup, text: message, action: quota ? localized("quota_backup_upgrade") : nil, seconds: nil) { [weak self] in
-        self?.openAppFromNotice("pressay://purchases")
-      }
+      showNotice(.quotaBackup, text: message, action: nil, seconds: nil)
     }
     liveText = (payload["liveText"] as? String) ?? ""
     partialText = (payload["partialText"] as? String) ?? ""
@@ -2737,6 +2764,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     voiceRemainingSeconds = nil
     voiceLockActive = false
     // The selection, application, and action will only be valid for this run.
+    writingContext = [:]
     commandOrigin = nil
     commandRunRestored = false
     voiceMode = .dictation
@@ -2959,7 +2987,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       delivery: delivery,
       frozenSelection: selection,
       currentSelection: secureInput ? nil : textDocumentProxy.selectedText,
-      keyboardPresent: keyboardVisible && !secureInput && sameOrigin
+      keyboardPresent: keyboardVisible && !secureInput && sameOrigin && writingContext == readWritingContext()
     ) {
     case .replace, .insert:
       // `insertText` Naturally replaces the current selection; inserts at the cursor position when there is no selection. It is determined that the current selection is the segment that needs to be moved (or there is no selection at all).
@@ -2998,7 +3026,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     let replace = { [weak self] in
       guard let self else { return }
-      for _ in 0..<material.count { self.textDocumentProxy.deleteBackward() }
+      for _ in 0 ..< material.count { self.textDocumentProxy.deleteBackward() }
       self.textDocumentProxy.insertText(text)
       // The command's write is the latest voice write: undo puts the range's material back.
       self.dictationUndo.recorded(text, removed: material)

@@ -1,3 +1,4 @@
+import { SoundBars } from '../../ui/SoundBars';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 import {
@@ -251,11 +252,17 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
         </Notice>
       ) : null}
 
-      <Card style={styles.statsCard}>
-        {/*
-         * The skeleton block is hidden from screen readers. It is a short status announcement from the same block: when in transit, the four items are combined into a screen reader-friendly element.
-         * Read-only status: "Reading statistics", no placeholders read individually.
-         */}
+      <View style={styles.statsCard}>
+        <View style={styles.desktopHeader}>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <Icon name="history" size={17} color={theme.foreground} />
+            <Text style={{ fontWeight: '600', color: theme.foreground }}>节省的时间</Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 3 }}>
+            <SoundBars scale={1.8} />
+            <SoundBars scale={1.5} />
+          </View>
+        </View>
         <View
           accessibilityLabel={
             statsPending ? translate(locale, 'mobile.home.stats_loading') : undefined
@@ -265,56 +272,80 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
         >
           <View style={styles.statsRow}>
             <Metric
-              label="总口述时间"
-              loading={statsPending}
-              parts={
-                summary?.dictationMinutes != null
-                  ? durationMetric(summary.dictationMinutes, tag)
-                  : UNKNOWN_METRIC
-              }
-            />
-            <Metric
-              label="累计字数"
-              loading={statsPending}
-              parts={
-                summary
-                  ? [{ value: formatInsightCount(summary.words, locale), unit: '字' }]
-                  : UNKNOWN_METRIC
-              }
-            />
-          </View>
-          <View style={[styles.statsRow, styles.statsRowGap]}>
-            <Metric
+              featured
               label="节省的时间"
               loading={statsPending}
               parts={summary ? durationMetric(summary.savedMinutes, tag) : UNKNOWN_METRIC}
             />
-            <Metric
-              label="平均口述速度"
-              loading={statsPending}
-              parts={
-                summary && summary.wordsPerMinute > 0
-                  ? [{ value: `${Math.round(summary.wordsPerMinute)}`, unit: '每分钟字数' }]
-                  : UNKNOWN_METRIC
-              }
-            />
           </View>
+          <Card style={styles.statsRowGap}>
+            <View style={styles.statsRow}>
+              <Metric
+                label="累计字数"
+                loading={statsPending}
+                parts={
+                  summary
+                    ? [{ value: formatInsightCount(summary.words, locale), unit: '字' }]
+                    : UNKNOWN_METRIC
+                }
+              />
+              <Metric
+                label="总口述时间"
+                loading={statsPending}
+                parts={
+                  summary?.dictationMinutes != null
+                    ? durationMetric(summary.dictationMinutes, tag)
+                    : UNKNOWN_METRIC
+                }
+              />
+              <Metric
+                label="平均口述速度"
+                loading={statsPending}
+                parts={
+                  summary && summary.wordsPerMinute > 0
+                    ? [{ value: `${Math.round(summary.wordsPerMinute)}`, unit: '每分钟字数' }]
+                    : UNKNOWN_METRIC
+                }
+              />
+            </View>
+          </Card>
         </View>
         {!hasStats && !statsPending ? (
           <Text style={styles.statsUnavailable}>统计会在联网后更新</Text>
         ) : null}
-      </Card>
+      </View>
 
       {stats?.entitlement.source !== 'pro' && quota?.wordsLimitPerPeriod ? (
         // Card title: HeroUI `Card.Title`; no separator line between the title and the usage amount, same as the official cards and desktop quota cards.
         <Card style={styles.usageCard}>
-          <HeroCard.Title style={styles.usageTitle}>
-            {realtime
-              ? translate(locale, 'mobile.quota.realtime_title')
-              : quota.noticeLevel === 'exhausted'
-                ? translate(locale, quotaExhaustedLabel)
-                : translate(locale, 'mobile.quota.compat_title', { plan: entitlementLabel })}
-          </HeroCard.Title>
+          <View style={styles.desktopHeader}>
+            <HeroCard.Title style={styles.usageTitle}>
+              {realtime
+                ? translate(locale, 'mobile.quota.realtime_title')
+                : quota.noticeLevel === 'exhausted'
+                  ? translate(locale, quotaExhaustedLabel)
+                  : translate(locale, 'mobile.quota.compat_title', { plan: entitlementLabel })}
+            </HeroCard.Title>
+            {stats?.entitlement.source === 'free' ? (
+              <Button
+                label={realtime ? 'mobile.quota.upgrade_pro' : 'mobile.home.upgrade'}
+                onPress={
+                  // HarmonyOS has no store channel yet: the website's pricing page sells Pro to the same account,
+                  // and the entitlement reaches the app like any web purchase.
+                  IS_HARMONY
+                    ? () => {
+                        void mobileRuntime
+                          .openUrl(localizedWebUrl(locale, '/pricing'))
+                          .catch(() => showToast('请稍后重试'));
+                      }
+                    : onUpgrade
+                }
+                size="sm"
+                variant="primary"
+                style={styles.upgradeButton}
+              />
+            ) : null}
+          </View>
           <View style={styles.usageRow}>
             {realtime ? (
               <Text localize={false} style={styles.usageUsed}>
@@ -402,45 +433,16 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
               额度每周一自动重置，用量以服务端已完成的口述为准。
             </Text>
           )}
-          {stats?.entitlement.source === 'free' ? (
-            <Button
-              label={realtime ? 'mobile.quota.upgrade_pro' : 'mobile.home.upgrade'}
-              onPress={
-                // HarmonyOS has no store channel yet: the website's pricing page sells Pro to the same account,
-                // and the entitlement reaches the app like any web purchase.
-                IS_HARMONY
-                  ? () => {
-                      void mobileRuntime
-                        .openUrl(localizedWebUrl(locale, '/pricing'))
-                        .catch(() => showToast('请稍后重试'));
-                    }
-                  : onUpgrade
-              }
-              size="sm"
-              variant="primary"
-              style={styles.upgradeButton}
-            />
-          ) : null}
         </Card>
       ) : null}
 
       {!state.device.desktopBannerDismissed && !desktopSnoozed ? (
-        <Card style={styles.desktopCard}>
-          <View style={styles.desktopHeader}>
+        <View style={styles.desktopCard}>
+          <Icon color={theme.muted} name="display" size={20} />
+          <View style={{ flex: 1 }}>
             <HeroCard.Title style={styles.desktopTitle}>
               {translate(locale, '在桌面上使用 Pressay')}
             </HeroCard.Title>
-            <CloseButton
-              accessibilityLabel={translate(locale, '桌面版提示选项')}
-              onPress={() => setDesktopMenuOpen(true)}
-            />
-          </View>
-          <View style={styles.desktopBottom}>
-            {/*
-             * The only action in the card, and the only active operation on the homepage: Take HeroUI from the official card footer `primary`, and the small actions in the card are `sm`
-             *. It cannot determine whether the user wants Windows or macOS on the mobile device, and does not copy a download link for them.
-             * Open the website of the current language directly using the system browser, and download it according to the device provided by the website.
-             */}
             <Button
               label="mobile.home.visit_website"
               onPress={() => {
@@ -449,11 +451,15 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
                   .catch(() => showToast('请稍后重试'));
               }}
               size="sm"
+              variant="ghost"
+              style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }}
             />
-            {/* The schematic symbol for the desktop version is a linear icon on the monitor, identical to the desktop boot symbol, without the need for Unicode symbols. */}
-            <Icon color={theme.border} name="display" size={28} />
           </View>
-        </Card>
+          <CloseButton
+            accessibilityLabel={translate(locale, '桌面版提示选项')}
+            onPress={() => setDesktopMenuOpen(true)}
+          />
+        </View>
       ) : null}
 
       {/*
@@ -495,10 +501,12 @@ function durationMetric(minutes: number, tag: string): MetricPart[] {
  *; The screen reading is handled by a short status message in the outer statistics section.
  */
 function Metric({
+  featured = false,
   label,
   parts,
   loading = false,
 }: {
+  featured?: boolean;
   label: string;
   parts: MetricPart[];
   loading?: boolean;
@@ -516,7 +524,10 @@ function Metric({
         <Text>
           {parts.map((part, index) => (
             <React.Fragment key={index}>
-              <Text localize={false} style={styles.metricValue}>
+              <Text
+                localize={false}
+                style={[styles.metricValue, featured && { fontSize: 54, lineHeight: 66 }]}
+              >
                 {part.value}
               </Text>
               <Text localize={false} style={styles.metricUnit}>
@@ -526,7 +537,7 @@ function Metric({
           ))}
         </Text>
       )}
-      <Text style={styles.metricLabel}>{label}</Text>
+      {!featured && <Text style={styles.metricLabel}>{label}</Text>}
     </View>
   );
 }
@@ -546,25 +557,28 @@ const createStyles = (theme: Theme) =>
     warningAction: { alignSelf: 'flex-start', marginTop: 10 },
     gatePage: { flex: 1, paddingTop: 8 },
     // The margin inside the card is set to 16, which is the default value for HeroUI Card. The statistical values are presented in HeroUI's text-2xl size (24/32, tracking-tight), and the names are in 14-point font with a lighter color scheme.
-    statsCard: { padding: 16 },
+    statsCard: { paddingTop: 24 },
     statsRow: { flexDirection: 'row' },
-    statsRowGap: { marginTop: 20 },
+    statsRowGap: {
+      marginTop: 22,
+      padding: 16,
+    },
     statsUnavailable: { fontSize: 12, color: theme.muted, marginTop: 16 },
     metric: { flex: 1 },
     // The Skeleton is centered vertically at the same height as the numerical lines (line height of 32 for a 24-point font). This ensures that the card does not jump when the values are retrieved.
     metricSkeleton: { height: 32, justifyContent: 'center' },
     metricValue: {
-      fontSize: 24,
-      lineHeight: 32,
+      fontSize: 20,
+      lineHeight: 28,
       fontWeight: '600',
       color: theme.foreground,
       letterSpacing: -0.6,
     },
     metricUnit: { fontSize: 12, fontWeight: '500', color: theme.foreground },
-    metricLabel: { fontSize: 14, lineHeight: 20, color: theme.muted, marginTop: 2 },
+    metricLabel: { fontSize: 12, lineHeight: 20, color: theme.muted, marginTop: 2 },
     usageCard: { padding: 16, marginTop: 16 },
-    usageTitle: { marginBottom: 8 },
-    usageRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+    usageTitle: { flexShrink: 1 },
+    usageRow: { marginTop: 14, flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
     usageUsed: {
       fontSize: 24,
       lineHeight: 32,
@@ -582,8 +596,14 @@ const createStyles = (theme: Theme) =>
     usageUnit: { fontSize: 14, fontWeight: '500', color: theme.muted },
     usageInfo: { marginLeft: 2 },
     usageCaption: { fontSize: 14, lineHeight: 20, color: theme.muted, marginTop: 12 },
-    upgradeButton: { marginTop: 12 },
-    desktopCard: { padding: 16, marginTop: 16 },
+    upgradeButton: { marginLeft: 8 },
+    desktopCard: {
+      flexDirection: 'row',
+      gap: 12,
+      alignItems: 'center',
+      paddingHorizontal: 6,
+      marginTop: 28,
+    },
     desktopHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     desktopTitle: { flexShrink: 1 },
     desktopBottom: {

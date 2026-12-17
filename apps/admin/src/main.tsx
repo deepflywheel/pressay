@@ -1,3 +1,6 @@
+import layersIcon from '@iconify-icons/gravity-ui/layers';
+import refreshIcon from '@iconify-icons/gravity-ui/arrows-rotate-right';
+import sidebarIcon from '@iconify-icons/gravity-ui/layout-side-content-left';
 import { ClientPolicies } from './client-policies.js';
 import { Icon as IconifyIcon } from '@iconify/react';
 import houseIcon from '@iconify-icons/gravity-ui/house';
@@ -12,6 +15,7 @@ import globeIcon from '@iconify-icons/gravity-ui/globe';
 import chevronDownIcon from '@iconify-icons/gravity-ui/chevron-down';
 import {
   Button,
+  Meter,
   Card,
   Chip,
   Drawer,
@@ -141,9 +145,9 @@ const VIEW_TITLES = {
   enterprise: 'nav.enterprise',
 } as const satisfies Record<View, MessageKey>;
 
-const SESSION_KEY = 'pressay.admin.session';
+const SESSION_KEY = 'pressay.admin.binding';
 
-/** sessionStorage only stores tokens; identity display information such as email is read back from Me resources after login. */
+/** Only the public browser binding is shared across tabs. The secret stays in an HttpOnly cookie. */
 export interface StoredSession {
   token: string;
 }
@@ -162,10 +166,12 @@ const WIDE_LAYOUT_QUERY = '(min-width: 769px)';
 
 function readSession(): StoredSession | null {
   try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
+    const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredSession>;
-    return typeof parsed.token === 'string' && parsed.token ? { token: parsed.token } : null;
+    return typeof parsed.token === 'string' && parsed.token.startsWith('browser.')
+      ? { token: parsed.token }
+      : null;
   } catch {
     return null;
   }
@@ -234,28 +240,42 @@ function LocalePicker({
 
 export function App(): React.JSX.Element {
   const [session, setSession] = useState<StoredSession | null>(readSession);
+  useEffect(() => {
+    sessionStorage.removeItem('pressay.admin.session');
+    const sync = () => {
+      const next = readSession();
+      setSession((current) => (current?.token === next?.token ? current : next));
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SESSION_KEY || event.key === null) sync();
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('pageshow', sync);
+    sync();
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', sync);
+    };
+  }, []);
+  if (!session)
+    return (
+      <Login
+        onSignedIn={(next) => {
+          localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+          setSession(next);
+        }}
+      />
+    );
   return (
-    <>
-      {session ? (
-        <Dashboard
-          session={session}
-          onSignedOut={() => {
-            setSession((current) => {
-              if (current?.token !== session.token) return current;
-              sessionStorage.removeItem(SESSION_KEY);
-              return null;
-            });
-          }}
-        />
-      ) : (
-        <Login
-          onSignedIn={(next) => {
-            sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
-            setSession(next);
-          }}
-        />
-      )}
-    </>
+    <Dashboard
+      key={session.token}
+      session={session}
+      onSignedOut={() => {
+        if (readSession()?.token === session.token) localStorage.removeItem(SESSION_KEY);
+        const next = readSession();
+        setSession((current) => (current?.token === session.token ? next : current));
+      }}
+    />
   );
 }
 
@@ -294,7 +314,7 @@ export function Login({
           await adminApi.overview(result.session.accessToken);
         } catch (probeFailure) {
           // Grant of permissions after session issuance: Only a token is lost on the client when the permissions are insufficient (`give_up`, i.e., forbidden)
-          // A 30-day session will be left on the server for non-Admin email addresses. First, try to revoke it, then proceed with the failed UI;
+          // An unused session will be left on the server for non-Admin email addresses. First, try to revoke it, then proceed with the failed UI;
           // Revocation failed without blocking (token discarded, just waiting for the server to expire naturally).
           if (actionOf(probeFailure) === 'give_up') {
             await adminApi.signOut(result.session.accessToken).catch((reason: unknown) => {
@@ -327,7 +347,18 @@ export function Login({
       <Card className="admin-login-card">
         <Card.Header className="admin-login-header">
           <div className="admin-login-heading">
-            {!challenge && <PressayMark className="admin-login-mark" size={24} />}
+            {!challenge && (
+              <div className="admin-login-mark" aria-hidden="true">
+                {[false, true].map((after) => (
+                  <span key={String(after)} className="flex items-center gap-1">
+                    {[4, 8, 14, 9, 19, 24, 12, 18, 8, 5].map((height) => (
+                      <i key={height} className="w-1 rounded-full bg-accent" style={{ height }} />
+                    ))}
+                  </span>
+                ))}
+                <PressayMark className="order-1" size={38} />
+              </div>
+            )}
             <Card.Title className="admin-login-title" render={(props) => <h1 {...props} />}>
               {t(challenge ? 'auth.code_title' : 'auth.title')}
             </Card.Title>
@@ -450,6 +481,7 @@ function Dashboard({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [accessDenied, setAccessDenied] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
 
   useEffect(
@@ -561,11 +593,25 @@ function Dashboard({
   );
 
   return (
-    <div className="admin-shell">
+    <div className={collapsed ? 'admin-shell admin-collapsed' : 'admin-shell'}>
       <aside className="admin-sidebar">{sidebar()}</aside>
-      <main className="admin-content">
+      <main className="admin-content" data-view={view}>
+        <div className="admin-topbar">
+          <Button
+            variant="ghost"
+            size="sm"
+            isIconOnly
+            aria-label={t('policy.toggle')}
+            aria-expanded={!collapsed}
+            onPress={() => setCollapsed(!collapsed)}
+          >
+            <IconifyIcon icon={sidebarIcon} width={18} />
+          </Button>
+          <span className="text-muted">{t(groups[view])}</span>
+          <span aria-hidden="true">/</span>
+          {t(VIEW_TITLES[view])}
+        </div>
         <header className="admin-header">
-          {/* Pro Top Bar Style: The title is followed by the sm soft logo. Realm represents the current identity, not the title. */}
           <div className="admin-header-title">
             {/* Entry for narrow-screen sidebar collapse (Pro template mobile version): sm ghost icon button, hidden by style on wide-screen. */}
             <Button
@@ -578,9 +624,16 @@ function Dashboard({
             >
               <MenuIcon />
             </Button>
-            <Typography.Heading className="admin-page-title" level={1}>
-              {t(VIEW_TITLES[view])}
-            </Typography.Heading>
+            <div>
+              <Typography.Heading className="admin-page-title" level={1}>
+                {t(VIEW_TITLES[view])}
+              </Typography.Heading>
+              {view === 'policies' && (
+                <Typography color="muted" type="body-sm" className="mt-1">
+                  {t('policy.intro')}
+                </Typography>
+              )}
+            </div>
           </div>
           <Button
             onPress={() =>
@@ -591,8 +644,10 @@ function Dashboard({
                   : void load()
             }
             size="sm"
-            variant="tertiary"
+            variant="outline"
+            className="shrink-0 bg-surface"
           >
+            <IconifyIcon icon={refreshIcon} width={15} />
             {t('common.refresh')}
           </Button>
         </header>
@@ -681,11 +736,17 @@ const NAV_ITEMS = [
   ['enterprise', 'nav.enterprise'],
 ] as const satisfies ReadonlyArray<readonly [View, MessageKey]>;
 
-/**
- * The sidebar content for wide-screen mode and narrow-screen drawer mode share this space.
- * Sidebar header is the current account (Pro sidebar header: avatar + name + role): The symbol occupies the position of the avatar, the name field contains the admin's email, and the role is Admin.
- * The symbol does not use the system font "Pressay"; it is similar to a word mark. The email is placeholder until a response is received from Skeleton.
- */
+const groups = {
+  overview: 'policy.work',
+  timing: 'policy.work',
+  users: 'policy.work',
+  speech: 'policy.services',
+  policies: 'policy.services',
+  audit: 'policy.contact',
+  feedback: 'policy.contact',
+  enterprise: 'policy.contact',
+} as const satisfies Record<View, MessageKey>;
+
 function SidebarContent({
   email,
   feedbackOpenCount,
@@ -705,36 +766,44 @@ function SidebarContent({
   const { t } = useI18n();
   return (
     <>
-      <div className="admin-identity">
-        <PressayMark className="flex-none text-accent" size={28} />
-        <div className="min-w-0">
-          {email || !loading ? (
-            <Typography className="admin-identity-email" truncate type="body-sm" weight="medium">
-              {email}
-            </Typography>
-          ) : (
-            <Skeleton className="my-0.5 h-4 w-36 rounded-lg" />
-          )}
-          <Typography color="muted" type="body-xs" weight="medium">
-            Admin
-          </Typography>
-        </div>
+      <div className="flex items-center gap-2 px-2 py-1 text-xl font-bold">
+        <PressayMark className="text-accent" size={36} />
+        Pressay <span className="rounded-md bg-background px-2 py-1 text-xs text-muted">Admin</span>
       </div>
       <nav aria-label={t('nav.label')} className="admin-nav">
-        {NAV_ITEMS.map(([id, label]) => (
-          <Nav
-            active={view === id}
-            count={id === 'feedback' ? (feedbackOpenCount ?? 0) : 0}
-            countLabel="nav.feedback_open"
-            icon={id}
-            key={id}
-            label={t(label)}
-            onClick={() => onNavigate(id)}
-          />
+        {(['policy.work', 'policy.services', 'policy.contact'] as const).map((group) => (
+          <div key={group} className="grid gap-1">
+            <div className="px-4 pb-1 text-xs text-muted">{t(group)}</div>
+            {NAV_ITEMS.filter(([id]) => groups[id] === group).map(([id, label]) => (
+              <Nav
+                active={view === id}
+                count={id === 'feedback' ? (feedbackOpenCount ?? 0) : 0}
+                countLabel="nav.feedback_open"
+                icon={id}
+                key={id}
+                label={t(label)}
+                onClick={() => onNavigate(id)}
+              />
+            ))}
+          </div>
         ))}
       </nav>
       <div className="admin-sidebar-footer">
         <Separator />
+        <div className="admin-identity">
+          <div className="min-w-0">
+            {email || !loading ? (
+              <Typography className="admin-identity-email" truncate type="body-sm" weight="medium">
+                {email}
+              </Typography>
+            ) : (
+              <Skeleton className="my-0.5 h-4 w-36 rounded-lg" />
+            )}
+            <Typography color="muted" type="body-xs" weight="medium">
+              Admin
+            </Typography>
+          </div>
+        </div>
         <div className="admin-sidebar-actions">
           <Button className="admin-nav-item" onPress={onSignOut} variant="ghost">
             <NavigationIcon name="logout" />
@@ -811,12 +880,40 @@ function Nav({
 }
 
 /** The sidebar uses the default Gravity UI icon data of HeroUI, packaged locally. */
+function MetricGroup({ title, cards }: { title: string; cards: Array<[string, string]> }) {
+  return (
+    <section className="metric-group">
+      <Typography.Heading level={2}>{title}</Typography.Heading>
+      <div className="metric-row">
+        {cards.map(([label, value]) => (
+          <MetricCard key={label} label={label} value={value} />
+        ))}
+      </div>
+    </section>
+  );
+}
+function UsageMeter({ used, limit }: { used: number; limit: number | null }) {
+  const { t } = useI18n();
+  if (limit === null || limit <= 0) return null;
+  return (
+    <Meter
+      aria-label={t('users.quota')}
+      className="usage-meter"
+      size="sm"
+      value={Math.min(100, (100 * used) / limit)}
+    >
+      <Meter.Track>
+        <Meter.Fill />
+      </Meter.Track>
+    </Meter>
+  );
+}
 function NavigationIcon({ name }: { name: View | 'logout' }) {
   const icons = {
     overview: houseIcon,
     timing: stopwatchIcon,
     users: personsIcon,
-    policies: auditIcon,
+    policies: layersIcon,
     speech: microphoneIcon,
     feedback: feedbackIcon,
     audit: auditIcon,
@@ -864,11 +961,11 @@ export function Overview({ data, users }: { data: GetAdminOverviewResponse; user
   );
   return (
     <>
-      <section className="metrics">
-        {cards.map(([label, value]) => (
-          <MetricCard key={label} label={label} value={value} />
-        ))}
-      </section>
+      <div className="metrics metric-groups">
+        <MetricGroup title={t('groups.cumulative')} cards={cards.slice(0, 4)} />
+        <MetricGroup title={t('groups.recent')} cards={cards.slice(4, 6)} />
+        <MetricGroup title={t('groups.week')} cards={cards.slice(6)} />
+      </div>
       <Typography color="muted" type="body-sm">
         {t('metric.pro_total_help')}
       </Typography>
@@ -896,6 +993,7 @@ export function Overview({ data, users }: { data: GetAdminOverviewResponse; user
                     : number(user.wordsLimitPerPeriod)}{' '}
                   {t('common.words')}
                 </Typography>
+                <UsageMeter used={user.wordsUsedThisPeriod} limit={user.wordsLimitPerPeriod} />
               </div>
             </Fragment>
           ))}
@@ -1294,11 +1392,12 @@ export function Timing({
       <Tabs.Panel className="admin-tab-panel" id="overview">
         {data ? (
           <>
-            <section className="metrics">
-              {cards.map(([label, value]) => (
-                <MetricCard key={label} label={label} value={value} />
-              ))}
-            </section>
+            <div className="metrics metric-groups">
+              <MetricGroup title={t('groups.samples')} cards={cards.slice(0, 4)} />
+              <MetricGroup title={t('groups.terminal')} cards={cards.slice(4, 8)} />
+              <MetricGroup title={t('groups.stop')} cards={cards.slice(8, 12)} />
+              <MetricGroup title={t('groups.diagnostics')} cards={cards.slice(12)} />
+            </div>
             <div className="timing-definition">
               <Typography color="muted" type="body-sm">
                 {t('timing.notes')}
@@ -1384,6 +1483,7 @@ function Users({ users }: { users: AdminUser[] }) {
                       primary={`${number(user.wordsUsedThisPeriod)} ${t('common.words')}`}
                       secondary={`${number(user.runsThisPeriod)} ${t('common.runs')}`}
                     />
+                    <UsageMeter used={user.wordsUsedThisPeriod} limit={user.wordsLimitPerPeriod} />
                   </Table.Cell>
                   <Table.Cell>
                     <CellLines

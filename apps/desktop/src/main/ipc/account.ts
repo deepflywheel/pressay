@@ -58,11 +58,28 @@ export function registerAccountHandlers(
   // Cleanup of account-level data is performed in authStore, and the entire directory is deleted after confirmation by the server.
   handle('auth:get-local-cleanup', () => authStore.localCleanupStatus);
   handle('auth:retry-local-cleanup', () => authStore.retryLocalCleanup());
+  handle('auth:deletion-auth', (_event, method: unknown, code: unknown) => {
+    if (
+      method !== 'options' &&
+      method !== 'cancel' &&
+      method !== 'google' &&
+      method !== 'apple' &&
+      method !== 'email_otp'
+    )
+      return null;
+    return authStore.deletionAuth(
+      method,
+      typeof code === 'string' ? code : '',
+      resolveInterfaceLocale(),
+      getRuntimeProfile().deepLinkProtocol ?? '',
+      (url) => hostGateway.openExternal(url),
+    );
+  });
   handle('auth:request-deletion-code', () =>
     authStore.requestDeletionCode(resolveInterfaceLocale()),
   );
   handle('auth:delete-account', (_event, code: unknown) =>
-    typeof code === 'string' && /^\d{6}$/u.test(code)
+    typeof code === 'string' && /^[a-zA-Z0-9_-]{43}$/u.test(code)
       ? authStore.deleteAccount(code)
       : { ok: false as const, message: { key: 'error.otp_invalid' as const } },
   );

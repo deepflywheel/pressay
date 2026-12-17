@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { unitTasks } from './android-tasks.mjs';
 
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -26,13 +27,7 @@ const androidDir = path.join(androidProjectRoot, 'android');
 
 const result = spawnSync(
   path.join(androidDir, 'gradlew'),
-  [
-    '--project-dir',
-    androidDir,
-    ':app:testDebugUnitTest',
-    ':app:verifyReleaseSigningGuard',
-    '--console=plain',
-  ],
+  ['--project-dir', androidDir, ...unitTasks, '--console=plain'],
   { cwd: androidDir, env, stdio: 'inherit' },
 );
 

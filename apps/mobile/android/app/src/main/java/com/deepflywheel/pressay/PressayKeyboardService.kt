@@ -95,6 +95,23 @@ class PressayKeyboardService :
   private var voiceRunMode = PressayRunMode.DICTATION
 
   /** The selection read at the moment the "Help Me Write" key was pressed; only this time, the selection will not change during the run (delivery written back to the determination). */
+  private var commandHost = -1L
+  private var commandCursor = -1
+  private var writingContext: Map<String, String> = emptyMap()
+
+  private fun readWritingContext(): Map<String, String> {
+    if (secureInput) return emptyMap()
+    val connection = currentInputConnection ?: return emptyMap()
+    val beforeLimit = PressayCommandLimits.BEFORE_MAX_LENGTH
+    val afterLimit = PressayCommandLimits.AFTER_MAX_LENGTH
+    return buildMap {
+      runCatching { connection.getTextBeforeCursor(beforeLimit, 0)?.toString() }.getOrNull()
+        ?.takeLast(beforeLimit)?.dropWhile { it.isLowSurrogate() }?.takeIf { it.isNotEmpty() }?.let { put("before", it) }
+      runCatching { connection.getTextAfterCursor(afterLimit, 0)?.toString() }.getOrNull()
+        ?.take(afterLimit)?.dropLastWhile { it.isHighSurrogate() }?.takeIf { it.isNotEmpty() }?.let { put("after", it) }
+    }
+  }
+
   private var frozenSelection: String? = null
 
   /**
@@ -377,6 +394,9 @@ class PressayKeyboardService :
     voiceTargetPackage = null
     voiceDetachedFromUi = false
     voiceRunMode = PressayRunMode.DICTATION
+    commandHost = -1L
+    commandCursor = -1
+    writingContext = emptyMap()
     frozenSelection = null
     frozenScope = null
     translationLanguage = null
@@ -832,6 +852,9 @@ class PressayKeyboardService :
     // The pattern is frozen at the entry in T_press: subsequent slicing, hiding, and reconstruction will not be rewritten.
     // Only the "Help Me Write" key selection is readable; otherwise, it will be frozen as material.
     voiceRunMode = mode
+    commandHost = hostSessionGeneration
+    commandCursor = hostSelectionStart
+    writingContext = if (mode == PressayRunMode.COMMAND) readWritingContext() else emptyMap()
     frozenSelection = if (mode == PressayRunMode.COMMAND) readSelectionOnce() else null
     translationLanguage = null
     voiceTargetPackage = currentInputEditorInfo?.packageName
@@ -934,6 +957,7 @@ class PressayKeyboardService :
     voiceTargetPackage = null
     voiceDetachedFromUi = false
     voiceRunMode = PressayRunMode.DICTATION
+    writingContext = emptyMap()
     frozenSelection = null
     frozenScope = null
     translationLanguage = null
@@ -1183,6 +1207,7 @@ class PressayKeyboardService :
     activeRewrite = rewriteClient.rewriteSelection(
       expectedOwnerId = expectedOwner,
       selection = selection.orEmpty(),
+      writingContext = writingContext,
       instruction = instruction,
       onSuccess = { result, wordCount, delivery ->
         activeRewrite = null
@@ -1246,7 +1271,9 @@ class PressayKeyboardService :
     } else {
       PressayCommandModePolicy.canWriteBack(delivery, frozen, range?.getOrNull()?.text)
     }
-    val writable = sameApp && matches &&
+    val sameCursor = commandCursor < 0 || commandCursor == hostSelectionStart
+    val writable = sameApp && commandHost == hostSessionGeneration && sameCursor && matches &&
+      (scope != null || writingContext == readWritingContext()) &&
       PressayDetachedDeliveryPolicy.canCommitDirect(
         keyboardVisible = keyboardVisible,
         detachedFromUi = voiceDetachedFromUi,
@@ -1522,6 +1549,7 @@ class PressayKeyboardService :
     voiceTargetPackage = null
     voiceDetachedFromUi = false
     voiceRunMode = PressayRunMode.DICTATION
+    writingContext = emptyMap()
     frozenSelection = null
     frozenScope = null
     translationLanguage = null
@@ -1693,19 +1721,7 @@ class PressayKeyboardService :
     writeKeyboardFile { it.put("voiceKeyHintSeen", true) }
   }
 
-  /** There are only eight possible values for `return`; it reads from EditorInfo, not the host text. */
-  private fun returnKeyType(): String {
-    val options = currentInputEditorInfo?.imeOptions ?: return "return"
-    if (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) return "return"
-    return when (options and EditorInfo.IME_MASK_ACTION) {
-      EditorInfo.IME_ACTION_GO -> "go"
-      EditorInfo.IME_ACTION_NEXT -> "next"
-      EditorInfo.IME_ACTION_SEARCH -> "search"
-      EditorInfo.IME_ACTION_SEND -> "send"
-      EditorInfo.IME_ACTION_DONE -> "done"
-      else -> "return"
-    }
-  }
+  private fun returnKey() = PressayReturnKey.from(currentInputEditorInfo?.imeOptions)
 
   /**
    * Capsule Presentation (voice keyboard six states): The state machine and text determination remain in the native version. Here, it's just about "what the visuals look like"; where the text is placed is determined by RN based on the state.
@@ -1830,7 +1846,7 @@ class PressayKeyboardService :
       .put("secureInput", secureInput)
       // For Android, use the system switch button; do not include the Earth button on the keyboard.
       .put("needsGlobe", false)
-      .put("returnKey", returnKeyType())
+      .put("returnKey", returnKey().label)
       .put("autoShift", autoShift(layout))
       .put("coach", renderedCoach ?: JSONObject.NULL)
       // The switching of teaching is currently only triggered on iOS; the fields have the same name on both ends, and it is always false on Android.
@@ -1953,11 +1969,7 @@ class PressayKeyboardService :
     }
     if (snapshot != null) observation?.observe(snapshot, SystemClock.uptimeMillis())
     endDictionaryObservation(confirmed = snapshot != null)
-    if (currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_NONE) {
-      sendDefaultEditorAction(true)
-    } else {
-      currentInputConnection?.commitText("\n", 1)
-    }
+    currentInputConnection?.let { returnKey().perform(it) }
   }
 
   /** When there are no typing surfaces in the list, click on "Add Entry": Open the keyboard page of the host app. */
@@ -2069,6 +2081,7 @@ class PressayKeyboardService :
       showFailureNotice(tr(R.string.rewrite_range_empty), opensApp = false)
       return
     }
+    writingContext = emptyMap()
     frozenSelection = range.text
     frozenScope = rewriteScope
     voiceLocked = true
@@ -2194,6 +2207,7 @@ class PressayKeyboardService :
       voiceDetachedFromUi = false
       voiceTargetPackage = null
       voiceRunMode = PressayRunMode.DICTATION
+      writingContext = emptyMap()
       frozenSelection = null
       frozenScope = null
       translationLanguage = null

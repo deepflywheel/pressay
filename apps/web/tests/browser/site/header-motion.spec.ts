@@ -2,7 +2,7 @@ import { expect, test } from '../fixtures';
 
 for (const width of [1440, 390]) {
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`pressay-rf-2026-11-05-5：${width}px ${colorScheme} 导航材质与连续形变`, async ({
+    test(`pressay-rf-2026-11-05-5：${width}px ${colorScheme} continuous header collapse and expansion`, async ({
       page,
     }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
@@ -15,57 +15,65 @@ for (const width of [1440, 390]) {
         await page.evaluate((value) => scrollTo(0, value), y);
         await page.waitForFunction((value) => scrollY === value, y);
       };
-      await scroll(24);
-
+      const topWidth = (await bar.boundingBox())!.width;
+      const inset = width === 390 ? 9 : 16;
+      const compactHeight = width === 390 ? 50 : 54;
+      await scroll(20);
       await expect(header).not.toHaveAttribute('data-scrolled');
-      // Browser animation timeline checks intermediate frames, without relying on machine speed to estimate waiting times:
-      // Scrolls and other transitions occur and pause within the same page. A 250ms transition will not complete between two round-trips.
-      const midpoint = await bar.evaluate(async (node) => {
-        scrollTo(0, 25);
-        const deadline = performance.now() + 5_000;
-        const started = () =>
-          node.parentElement!.hasAttribute('data-scrolled') && node.getAnimations().length > 0;
-        while (!started()) {
-          if (performance.now() > deadline) throw new Error('滚到 25px 后导航栏没有开始过渡');
+      expect((await bar.boundingBox())!.y).toBe(0);
+
+      // Inspect both directions before the hero leaves, including the former invisible interval.
+      for (const y of [80, 0]) {
+        const mid = await header.evaluate(async (node, target) => {
+          scrollTo(0, target);
           await new Promise((resolve) => requestAnimationFrame(resolve));
+          const surface = node.querySelector('.site-header-bar')!;
+          const transitions = node
+            .getAnimations({ subtree: true })
+            .filter(
+              (animation) =>
+                animation instanceof CSSTransition &&
+                (animation.effect as KeyframeEffect).target === surface,
+            );
+          for (const animation of transitions) {
+            animation.pause();
+            animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
+          }
+          const box = surface.getBoundingClientRect();
+          const opacity = getComputedStyle(surface).opacity;
+          for (const animation of transitions) animation.finish();
+          return { y: box.y, height: box.height, width: box.width, opacity };
+        }, y);
+        expect(mid.opacity).toBe('1');
+        expect(mid.y).toBeGreaterThan(0);
+        expect(mid.y).toBeLessThan(inset);
+        expect(mid.height).toBeGreaterThan(compactHeight);
+        expect(mid.height).toBeLessThan(64);
+        if (width === 1440) {
+          expect(mid.width).toBeGreaterThan(704);
+          expect(mid.width).toBeLessThan(topWidth);
         }
-        const animations = node.getAnimations();
-        animations.forEach((animation) => {
-          animation.pause();
-          animation.currentTime = 125;
-        });
-        const rect = node.getBoundingClientRect();
-        const blur = parseFloat(getComputedStyle(node).backdropFilter.match(/[\d.]+/u)![0]);
-        animations.forEach((animation) => animation.finish());
-        return { y: rect.y, height: rect.height, blur };
-      });
-
-      await expect(header).toHaveAttribute('data-scrolled');
-      expect(midpoint.y).toBeGreaterThan(0);
-      expect(midpoint.y).toBeLessThan(width === 390 ? 8 : 16);
-      expect(midpoint.height).toBeGreaterThan(56);
-      expect(midpoint.height).toBeLessThan(64);
-      expect(midpoint.blur).toBeGreaterThan(0);
-      expect(midpoint.blur).toBeLessThan(16);
-      await expect(bar).toHaveCSS('backdrop-filter', 'blur(16px)');
-      for (const y of [24, 7, 9, 5]) {
-        await scroll(y);
-        await expect(header).toHaveAttribute('data-scrolled');
+        if (y) {
+          await expect(bar).toHaveCSS('backdrop-filter', 'blur(22px)');
+          for (const distance of [140, 240, 500, 14]) {
+            await scroll(distance);
+            await expect(header).toHaveAttribute('data-scrolled');
+            await expect(bar).toHaveCSS('opacity', '1');
+            expect((await bar.boundingBox())!.y).toBe(inset);
+          }
+        }
       }
-      await scroll(4);
-
       await expect(header).not.toHaveAttribute('data-scrolled');
-
-      await bar.evaluate((node) => node.getAnimations().forEach((animation) => animation.finish()));
-
-      await expect(bar).toHaveCSS('backdrop-filter', 'blur(0px)');
-      // Reduce dynamic effects by direct switching and remove blurring; use 95% neutral base for both light and dark themes.
+      await expect(bar).toHaveCSS('backdrop-filter', 'none');
+      expect((await bar.boundingBox())!.y).toBe(0);
+      // Reduced motion uses a more opaque surface without blur or animation.
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await scroll(500);
 
       await expect(header).toHaveAttribute('data-scrolled');
       await expect(bar).toHaveCSS('backdrop-filter', 'none');
       await expect(bar).toHaveCSS('transition-duration', '0s');
+      await expect(bar).toHaveCSS('animation-name', 'none');
 
       const alpha = await bar.evaluate((node) => {
         const canvas = document.createElement('canvas');
@@ -77,7 +85,7 @@ for (const width of [1440, 390]) {
       });
 
       expect(alpha).toBeCloseTo(0.95, 2);
-      expect((await bar.boundingBox())!.y).toBe(width === 390 ? 8 : 16);
+      expect((await bar.boundingBox())!.y).toBe(width === 390 ? 9 : 16);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );

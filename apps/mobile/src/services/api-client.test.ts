@@ -23,6 +23,7 @@ import {
   getClientPolicy,
   probeNetworkAccess,
   mobilePolicy,
+  getAvatar,
   getMe,
   listDictionaryEntries,
   reportClientEvent,
@@ -625,4 +626,14 @@ it('移动端：同一张接续票据的重试（含换供应商）复用 reques
   expect(bodies[2]!.requestId).not.toBe(bodies[0]!.requestId);
   expect(bodies[3]!.requestId).not.toBe(bodies[2]!.requestId);
   resetPendingVoiceRunRequestId();
+});
+
+it('头像请求仅携带当前账户凭据访问 Pressay 并读取二进制图片', async () => {
+  fetchMock.mockResolvedValueOnce(
+    new Response(new Uint8Array([255, 216, 255]), { headers: { 'content-type': 'image/jpeg' } }),
+  );
+  expect(await getAvatar('token')).toEqual('data:image/jpeg;base64,/9j/');
+  const [url, options] = fetchMock.mock.calls[0]!;
+  expect(new URL(url).pathname).toBe('/api/v1/me/avatar');
+  expect(new Headers(options.headers).get('authorization')).toBe('Bearer token');
 });

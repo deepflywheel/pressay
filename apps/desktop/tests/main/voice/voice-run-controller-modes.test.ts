@@ -47,6 +47,25 @@ describe('指令模式', () => {
     });
   }
 
+  it('指令只冻结输入区相邻文字，截断时避开代理对并排除宿主信息', async () => {
+    controller.state = idleState();
+    controller.session = null;
+    const before = '甲'.repeat(1999);
+    const after = '乙'.repeat(999);
+    nativeHelper.dictationContext.mockResolvedValueOnce({
+      appName: 'private',
+      input: { before: '😀' + before, after: after + '😀' },
+    });
+    voiceRunController.arm(undefined, 'command');
+    await flushPromises();
+    expect(nativeHelper.dictationContext).toHaveBeenCalledExactlyOnceWith(
+      'input',
+      expect.any(String),
+    );
+    expect(voiceRunController).toMatchObject({ commandContext: { before, after } });
+    voiceRunController.discard();
+  });
+
   it('指令键冻结非空选区；口述键仍保持口述，两者都只读一次', async () => {
     controller.state = idleState();
     controller.session = null;
@@ -143,7 +162,38 @@ describe('指令模式', () => {
     expect(voiceRunController.getState()).toMatchObject({ phase: 'succeeded' });
   });
 
-  it('改写结果遇到同一应用中的不同选区时，走剪贴板', async () => {
+  it('同一输入框光标移动后不在新位置写入续文', async () => {
+    controller.state = activeState({ phase: 'refining', mode: 'command' });
+    Object.assign(controller, { commandContext: { before: '阿桃' } });
+    nativeHelper.dictationContext.mockResolvedValueOnce({ input: { after: '阿桃' } });
+    apiClient.command.mockResolvedValueOnce({
+      ok: true,
+      data: { requestId: 'test', text: '放飞了风筝。', wordCount: 5, delivery: 'insert' },
+    });
+    editResult('写一句放风筝');
+    await flushPromises();
+    await flushPromises();
+    expect(apiClient.command.mock.calls[0]?.[1]).toMatchObject({
+      context: { before: '阿桃' },
+      text: '',
+    });
+    expect(nativeHelper.insertText).not.toHaveBeenCalled();
+    expect(clipboard.writeText).toHaveBeenCalledWith('放飞了风筝。');
+  });
+
+  it('同一输入框中选区变化时保留现有文字并复制结果', async () => {
+    controller.state = activeState({ phase: 'refining', mode: 'command' });
+    controller.selection = '原来的句子';
+    nativeHelper.selectedText.mockResolvedValue('另一段文字');
+    editResult('改得正式一点');
+    await flushPromises();
+    await flushPromises();
+    expect(nativeHelper.selectionSnapshot).toHaveBeenCalledOnce();
+    expect(nativeHelper.insertText).not.toHaveBeenCalled();
+    expect(clipboard.writeText).toHaveBeenCalledWith('改写后的文字。');
+  });
+
+  it('生成期间切换至同应用其他输入框时不再读取新选区，走剪贴板', async () => {
     controller.state = activeState({ phase: 'refining', mode: 'command' });
     controller.selection = '原来的句子';
     nativeHelper.focusContext.mockResolvedValue({ ...startFocusRaw, focusTargetId: 'other-field' });
@@ -153,7 +203,7 @@ describe('指令模式', () => {
     await flushPromises();
     await flushPromises();
 
-    expect(nativeHelper.selectionSnapshot).toHaveBeenCalledOnce();
+    expect(nativeHelper.selectionSnapshot).not.toHaveBeenCalled();
     expect(nativeHelper.insertText).not.toHaveBeenCalled();
     expect(clipboard.writeText).toHaveBeenCalledWith('改写后的文字。');
   });

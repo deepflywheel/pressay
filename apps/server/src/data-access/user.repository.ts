@@ -15,12 +15,14 @@ import type { PoolClient } from 'pg';
 import { getPool, withTransaction } from '../platform/db/database.js';
 
 interface UserRow {
+  avatar_version: string | null;
   id: string;
   email: string;
   display_name: string | null;
   plan: string;
   locale: string | null;
   preferred_speech_provider: string;
+  punctuation_style: unknown;
   spoken_languages: unknown;
   output_language: string;
   translation_languages: unknown;
@@ -42,6 +44,7 @@ export type UserPlan = 'free' | 'pro';
  * Identity uses AUTH_USER, preferences use MY_PREFERENCES, and business facts use entitlement.
  */
 export interface UserAccount {
+  readonly avatarVersion?: string | null;
   readonly id: string;
   readonly email: string;
   readonly plan: UserPlan;
@@ -80,12 +83,14 @@ function toPreferences(raw: Record<keyof MyPreferences, unknown>): MyPreferences
 function toUserAccount(row: UserRow): UserAccount {
   return {
     id: row.id,
+    avatarVersion: row.avatar_version,
     email: row.email,
     plan: row.plan as UserPlan,
     preferences: toPreferences({
       displayName: row.display_name,
       locale: row.locale,
       speechProvider: row.preferred_speech_provider,
+      punctuationStyle: row.punctuation_style,
       spokenLanguages: row.spoken_languages,
       outputLanguage: row.output_language,
       translationLanguages: row.translation_languages,
@@ -104,7 +109,12 @@ function toUserAccount(row: UserRow): UserAccount {
 }
 
 export function toAuthUser(account: UserAccount): AuthUser {
-  return { id: account.id, email: account.email, createdAt: account.createdAt };
+  return {
+    id: account.id,
+    avatarVersion: account.avatarVersion ?? null,
+    email: account.email,
+    createdAt: account.createdAt,
+  };
 }
 
 /**
@@ -123,9 +133,11 @@ const USER_COLUMNS = [
   'u.email',
   'u.plan',
   'u.created_at',
+  'u.avatar_version',
   'p.display_name',
   'p.locale',
   'p.preferred_speech_provider',
+  'p.punctuation_style',
   'p.spoken_languages',
   'p.output_language',
   'p.translation_languages',
@@ -142,6 +154,7 @@ const PREFERENCE_COLUMNS: {
   displayName: 'display_name',
   locale: 'locale',
   speechProvider: 'preferred_speech_provider',
+  punctuationStyle: 'punctuation_style',
   spokenLanguages: 'spoken_languages',
   outputLanguage: 'output_language',
   translationLanguages: 'translation_languages',

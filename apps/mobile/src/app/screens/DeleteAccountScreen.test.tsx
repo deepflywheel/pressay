@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BillingAccountView } from '@pressay/contracts';
 
 const probes = vi.hoisted(() => ({
+  verifyDeletion: vi.fn(),
   requestAccountDeletionCode: vi.fn(),
   removeAccount: vi.fn(),
   onCancel: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock('react-native-safe-area-context', () => import('../../test-support/safe-
 vi.mock('../../ui/KeyboardInsetView', () => import('../../test-support/keyboard-inset'));
 vi.mock('../AppProvider', () => ({
   useApp: () => ({
+    verifyDeletion: probes.verifyDeletion,
     requestAccountDeletionCode: probes.requestAccountDeletionCode,
     removeAccount: probes.removeAccount,
   }),
@@ -112,13 +114,22 @@ async function press(target: ReactTestInstance): Promise<void> {
 
 /** Completed the first step: manually entered the account email and verification code, stopped at the verification code step. */
 async function reachCodeStage(renderer: ReactTestRenderer): Promise<void> {
-  act(() => input(renderer.root, 'email-address').props.onChangeText(ACCOUNT_EMAIL));
+  await act(async () => {
+    await Promise.resolve();
+  });
   await press(button(renderer.root, 'Send code'));
 }
 
 beforeEach(() => {
   probes.requestAccountDeletionCode.mockReset();
   probes.removeAccount.mockReset();
+  probes.verifyDeletion
+    .mockReset()
+    .mockImplementation(async (m) =>
+      m === 'options'
+        ? { kind: 'options', current: 'email_otp', methods: ['email_otp'] }
+        : { kind: 'verified', proof: 'proof' },
+    );
   probes.onCancel.mockReset();
   probes.requestAccountDeletionCode.mockResolvedValue({ resendAfterSeconds: 60 });
   probes.removeAccount.mockResolvedValue(undefined);
@@ -128,7 +139,7 @@ afterEach(() => {
 });
 
 describe('DeleteAccountScreen 双重确认', () => {
-  it('删除前显示已知商店的续扣状态，且不阻止用户立即发起删除', () => {
+  it('删除前显示已知商店的续扣状态，且不阻止用户立即发起删除', async () => {
     const renderer = render({
       entitlement: { source: 'free', paidThrough: null },
       subscription: null,
@@ -164,6 +175,9 @@ describe('DeleteAccountScreen 双重确认', () => {
       ],
     });
 
+    await reachCodeStage(renderer);
+    act(() => input(renderer.root, 'number-pad').props.onChangeText('123456'));
+    await press(button(renderer.root, 'Verify'));
     expect(texts(renderer.root)).toEqual(
       expect.arrayContaining([
         'Apple App Store',
@@ -172,60 +186,42 @@ describe('DeleteAccountScreen 双重确认', () => {
         'Auto-renewal is off.',
       ]),
     );
-    act(() => input(renderer.root, 'email-address').props.onChangeText(ACCOUNT_EMAIL));
-
-    expect(button(renderer.root, 'Send code').props.disabled).toBe(false);
+    expect(button(renderer.root, 'Permanently delete account').props.disabled).toBe(false);
     act(() => renderer.unmount());
   });
-  it('邮箱去首尾空白、忽略大小写后一致才可发码；验证码满 6 位才可永久删除', async () => {
+  it('移动端仅邮箱时直接发码，六位验证码复验后仍需明确确认', async () => {
     const renderer = render();
-
-    expect(texts(renderer.root)).toContain('Permanently delete account?');
-    expect(texts(renderer.root)).toContain(
-      `To continue, type your account email ${ACCOUNT_EMAIL}.`,
-    );
-    const email = input(renderer.root, 'email-address');
-
-    expect(email.props.placeholder).toBe('Account email');
-    expect(button(renderer.root, 'Send code').props.disabled).toBe(true);
-    act(() => email.props.onChangeText('user@example.co'));
-
-    expect(button(renderer.root, 'Send code').props.disabled).toBe(true);
-    act(() => email.props.onChangeText('  USER@example.COM  '));
-
-    expect(button(renderer.root, 'Send code').props.disabled).toBe(false);
-
-    await press(button(renderer.root, 'Send code'));
+    await reachCodeStage(renderer);
     // Email comparison only locally: the code action does not include any email.
     expect(probes.requestAccountDeletionCode).toHaveBeenCalledWith();
 
     expect(texts(renderer.root)).toContain('Enter the verification code');
-    expect(texts(renderer.root)).toContain(
-      `We sent a verification code to ${ACCOUNT_EMAIL}. Enter it to permanently delete your account.`,
-    );
+    expect(texts(renderer.root)).toContain(`We sent a verification code to ${ACCOUNT_EMAIL}.`);
     const code = input(renderer.root, 'number-pad');
     // Verification code is HeroUI InputOTP: The screen reading name is provided according to the interface language, without using the English provided by the component; it is no longer an ordinary input box with placeholder text.
     expect(code.props.accessibilityLabel).toBe('6-digit verification code');
     expect(code.props.placeholder).toBeUndefined();
     act(() => code.props.onChangeText('12a34'));
 
-    expect(button(renderer.root, 'Delete permanently').props.disabled).toBe(true);
+    expect(button(renderer.root, 'Verify').props.disabled).toBe(true);
     act(() => code.props.onChangeText('12a34b567'));
 
     expect(input(renderer.root, 'number-pad').props.value).toBe('123456');
-    expect(button(renderer.root, 'Delete permanently').props.disabled).toBe(false);
+    expect(button(renderer.root, 'Verify').props.disabled).toBe(false);
 
-    await press(button(renderer.root, 'Delete permanently'));
+    await press(button(renderer.root, 'Verify'));
 
-    expect(probes.removeAccount).toHaveBeenCalledWith('123456');
+    expect(probes.removeAccount).not.toHaveBeenCalled();
+    await press(button(renderer.root, 'Permanently delete account'));
+    expect(probes.removeAccount).toHaveBeenCalledWith('proof');
   });
 
   it('验证码错误：留在验证码步骤、清空输入并给出可行动的错误', async () => {
-    probes.removeAccount.mockRejectedValue(new ApiError('bad code', 400, 'otp_invalid'));
     const renderer = render();
     await reachCodeStage(renderer);
+    probes.verifyDeletion.mockRejectedValueOnce(new ApiError('bad code', 400, 'otp_invalid'));
     act(() => input(renderer.root, 'number-pad').props.onChangeText('111111'));
-    await press(button(renderer.root, 'Delete permanently'));
+    await press(button(renderer.root, 'Verify'));
 
     expect(texts(renderer.root)).toContain('Invalid verification code');
     expect(input(renderer.root, 'number-pad').props.value).toBe('');
@@ -233,14 +229,14 @@ describe('DeleteAccountScreen 双重确认', () => {
   });
 
   it('挑战已失效：回到发码步骤，邮箱保留，可立即重新发码', async () => {
-    probes.removeAccount.mockRejectedValue(new ApiError('expired', 400, 'otp_expired'));
     const renderer = render();
     await reachCodeStage(renderer);
+    probes.verifyDeletion.mockRejectedValueOnce(new ApiError('expired', 400, 'otp_expired'));
     act(() => input(renderer.root, 'number-pad').props.onChangeText('123456'));
-    await press(button(renderer.root, 'Delete permanently'));
+    await press(button(renderer.root, 'Verify'));
 
     expect(texts(renderer.root)).toContain('This code expired. Request a new one.');
-    expect(input(renderer.root, 'email-address').props.value).toBe(ACCOUNT_EMAIL);
+    expect(texts(renderer.root)).toContain(ACCOUNT_EMAIL);
     expect(button(renderer.root, 'Send code').props.disabled).toBe(false);
 
     await press(button(renderer.root, 'Send code'));
@@ -256,7 +252,7 @@ describe('DeleteAccountScreen 双重确认', () => {
     await reachCodeStage(renderer);
 
     expect(texts(renderer.root)).toContain("We couldn't send the code. Try again later.");
-    expect(hasButton(renderer.root, 'Delete permanently')).toBe(false);
+    expect(hasButton(renderer.root, 'Verify')).toBe(false);
   });
 
   it('重发按服务端给出的冷却倒计时，归零后才可重发', async () => {

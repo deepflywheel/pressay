@@ -20,6 +20,7 @@ import {
   createEmailOtpChallengeContract,
   createClientEventContract,
   createSpeechRunContract,
+  prepareSpeechGrantContract,
   grantSpeechFileContract,
   completeSpeechFileContract,
   createFeedbackContract,
@@ -28,8 +29,13 @@ import {
   type GrantSpeechFileBody,
   type CompleteSpeechFileBody,
   deleteAuthSessionContract,
+  deletionAuthContract,
+  type DeletionAuthBody,
+  type DeletionAuthResponse,
   deleteMeContract,
   externalApiPath,
+  getAvatarContract,
+  avatarDataUri,
   getMeContract,
   listDictionaryEntriesContract,
   mergeDictionaryEntriesContract,
@@ -331,7 +337,7 @@ async function request<C extends AnyEndpointContract>(
     ...(options.query === undefined ? {} : { query: options.query }),
     ...(options.params === undefined ? {} : { params: options.params }),
     headers: {
-      accept: 'application/json',
+      accept: endpoint.key === getAvatarContract.meta.key ? 'image/*' : 'application/json',
       [DF_CLIENT_HEADER]: CLIENT_HEADER_VALUE,
       [DF_CLIENT_CAPABILITIES_HEADER]: QUOTA_BACKUP_CAPABILITY,
       ...(options.segmentedSpeech ? { [SPEECH_RUN_FLOW_HEADER]: 'segmented' } : {}),
@@ -349,7 +355,12 @@ async function request<C extends AnyEndpointContract>(
   );
   if (!response.ok)
     throw await apiErrorFrom(response, endpoint.key !== GET_CLIENT_POLICY_CONTRACT.meta.key);
-  const body: unknown = response.status === 204 ? null : await response.json();
+  const body: unknown =
+    response.status === 204
+      ? null
+      : endpoint.key === getAvatarContract.meta.key
+        ? new Uint8Array(await response.arrayBuffer())
+        : await response.json();
   const parsed = contract.response.safeParse(body);
   if (!parsed.success) throw new Error('服务返回了无法识别的数据');
   return parsed.data as z.infer<C['response']>;
@@ -433,6 +444,10 @@ export async function mergeDictionaryEntries(
   });
 }
 
+export async function getAvatar(token: string) {
+  return avatarDataUri(await request(getAvatarContract, { token }));
+}
+
 export async function getMe(accessToken: string): Promise<GetMeResponse> {
   return request(getMeContract, { token: accessToken });
 }
@@ -488,14 +503,17 @@ export async function updatePreferences(
  * 401 is not a confirmation—the account is still valid when the session expires, and local data must be kept recoverable. The error is passed to the caller as it is.
  * When the error code (OTPInvalid) or challenge expiration occurs, the server does not delete any data and simply throws it, requiring the caller to take action according to the contract.
  */
+export function deletionAuth(token: string, body: DeletionAuthBody): Promise<DeletionAuthResponse> {
+  return request(deletionAuthContract, { token, body });
+}
 export async function deleteAccount(
   accessToken: string,
   challengeToken: string,
-  emailOtpCode: string,
+  emailOtpCode?: string,
 ): Promise<void> {
   await request(deleteMeContract, {
     token: accessToken,
-    body: { challengeToken, emailOtpCode },
+    body: emailOtpCode === undefined ? { proof: challengeToken } : { challengeToken, emailOtpCode },
   }).catch((error: unknown) => {
     if (error instanceof ApiError) throw error;
     throw new Error('账户删除失败，请稍后重试');
@@ -504,6 +522,14 @@ export async function deleteAccount(
 
 /** The actual adapter for the mobile App (RN path) is the vendor; it is stated that the candidate on the server side can only be reduced in size. */
 export const MOBILE_SUPPORTED_PROVIDER_IDS = ['soniox', 'bailian'] as const;
+
+export function prepareVoiceGrant(token: string, preferredProviderId: string) {
+  return request(prepareSpeechGrantContract, {
+    token,
+    body: { preferredProviderId, supportedProviderIds: MOBILE_SUPPORTED_PROVIDER_IDS },
+    timeoutMs: 3000,
+  });
+}
 
 /** Idempotent keys with the same preheating; reuse it after timeout and cooling retries, and invalidate it upon success. */
 let pendingVoiceRunRequestId: string | null = null;

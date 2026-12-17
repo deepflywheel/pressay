@@ -189,6 +189,11 @@ export function KeyboardsScreen({ onBack }: { onBack(): void }): React.JSX.Eleme
                     </HeroButton>
                   ) : null}
                   {/* The inline text contains the title and description of HeroUI ListGroup; drag-and-drop sorting is not supported by HeroUI, and the line itself remains a gesture container. */}
+                  <Icon
+                    name={entry.type === 'voice' ? 'mic' : 'keyboard'}
+                    size={20}
+                    color={theme.accent}
+                  />
                   <ListGroup.ItemContent>
                     {/* Voice element names come from UI copy. IMEs display their endonyms. */}
                     <ListGroup.ItemTitle>{title}</ListGroup.ItemTitle>

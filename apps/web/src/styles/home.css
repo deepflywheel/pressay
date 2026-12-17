@@ -25,11 +25,11 @@
   --feature-space: 48px;
   --scene-selection: var(--accent-soft);
   --scene-dictation: var(--color-float);
-  --scene-command: var(--default);
   --scene-replacement: var(--foreground);
   --scene-radius: var(--radius-3xl);
-  --scene-raised-shadow: 0 16px 40px -16px
-    color-mix(in srgb, var(--color-float-shadow) 18%, transparent);
+  --scene-raised-shadow:
+    0 2px 4px -2px color-mix(in srgb, var(--color-float-shadow) 10%, transparent),
+    0 14px 30px -12px color-mix(in srgb, var(--color-float-shadow) 17%, transparent);
 }
 .home-page [hidden] {
   display: none !important;
@@ -109,137 +109,205 @@
   text-align: left;
   width: 100%;
 }
-/* narrower keyboard width: width ratio compared to the aligned Typeless website is 403 : 846. */
+
 .speed-panels {
-  display: grid;
-  grid-template-columns: minmax(0, 403fr) minmax(0, 846fr);
-  grid-template-rows: auto auto auto;
-  column-gap: 24px;
-  row-gap: 40px;
-}
-.speed-panel {
+  --comparison-direction: to right;
+  --device-scale: 0.85;
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: var(--scene-radius);
-  padding: 8px 8px 32px;
+  border-radius: 28px;
   display: grid;
-  grid-row: span 3;
-  grid-template-rows: subgrid;
-}
-.speed-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: auto auto;
-  align-items: baseline;
-  align-content: center;
-  column-gap: 20px;
-  row-gap: 6px;
-  min-height: 140px;
-  padding: 10px 20px;
-  border-radius: calc(var(--scene-radius) - 8px);
-  background: var(--surface);
 }
-.speed-stat,
-.speed-savings {
+.speed-panels > .scene-backdrop {
+  background-image:
+    radial-gradient(
+      ellipse at var(--voice-origin, top right),
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      transparent 55%
+    ),
+    linear-gradient(
+      var(--comparison-direction),
+      color-mix(in srgb, var(--foreground) 3%, var(--surface)) 30%,
+      color-mix(in srgb, var(--accent) 4%, var(--surface)) 75%
+    );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 5%, transparent);
+  border-radius: inherit;
+}
+.speed-panel {
   display: grid;
   grid-row: span 2;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: subgrid;
-  align-items: baseline;
+  padding: clamp(32px, 3vw, 52px) clamp(36px, 3.4vw, 60px);
 }
-/* Digital sharing baseline, 45 remains adjacent to 220; benefits and speed are compared on the same line. */
-.typing-panel .speed-stat {
-  grid-column: 1 / -1;
-  justify-self: end;
-  text-align: right;
+.speed-heading {
+  grid-area: 1/1;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
 }
-.typing-panel .speed-metric {
-  justify-content: flex-end;
-}
-.speed-heading h2,
-.speed-savings-label {
-  font-size: 19px;
-  font-weight: 500;
-  line-height: 1.5;
+.speed-heading h2 {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  font-weight: 550;
+  line-height: 1.35;
 }
 .speed-metric {
   display: flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 10px;
   white-space: nowrap;
 }
 .speed-metric strong {
-  font-size: 76px;
-  line-height: 1.1;
+  font-size: clamp(50px, 4vw, 68px);
+  line-height: 1.12;
+  letter-spacing: -0.05em;
   font-weight: 650;
-  letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
 }
-.speed-metric abbr,
-.speed-metric > span {
-  font-size: 16px;
+.speed-metric span {
+  font-size: 15px;
   color: var(--foreground);
-  text-decoration: none;
 }
-.speed-savings {
-  text-align: right;
-  padding-inline-end: 12px;
+.typing-panel {
+  color: color-mix(in srgb, var(--foreground) 72%, var(--muted));
 }
-.speed-savings-value {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 4px;
-  white-space: nowrap;
+.voice-panel .speed-metric strong {
+  color: var(--accent);
 }
-.speed-savings-value strong {
-  font-size: 38px;
-  line-height: 1.1;
-  font-weight: 650;
-  letter-spacing: -0.035em;
+.speed-panel :is(.voice-demo-capsule, .typing-keyboard) {
+  grid-area: 1/1;
+  justify-self: end;
+  align-self: center;
+  transform-origin: right center;
+  transform: scale(var(--device-scale));
 }
-.speed-savings-value > span {
-  font-size: 16px;
-  color: var(--foreground);
+.home-page .speed-panel .text-field {
+  grid-area: 2/1;
+  box-shadow: none;
+  background: none;
+  padding: 0;
+  margin-top: 30px;
+  color: inherit;
+}
+.speed-panel .text-field-body > p {
+  font-size: clamp(19px, 1.48vw, 24px);
+  line-height: 1.7;
+  letter-spacing: -0.015em;
+}
+.speed-demo[data-fading] .text-field {
+  opacity: 0;
+  transition: opacity 240ms ease-out;
 }
 .typing-keyboard {
   width: 196px;
-  max-width: 100%;
-  margin: 0 auto;
-  min-height: 71px;
-  padding: 12px 16px;
+  padding: 12px 16px 14px;
   display: flex;
-  flex-shrink: 0;
   flex-direction: column;
-  gap: 3px;
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-  box-shadow: var(--surface-shadow);
+  gap: 4px;
+  border-radius: 10px;
+  background: linear-gradient(var(--surface), var(--surface-secondary));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 6%, transparent),
+    0 2px 0 var(--border),
+    0 8px 18px -7px color-mix(in srgb, var(--color-float-shadow) 20%, transparent);
 }
 .typing-keyboard > div {
   display: flex;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
 }
 .typing-keyboard span {
   width: 12px;
   height: 9px;
   border-radius: 2px;
-  background: var(--border);
+  background: color-mix(in srgb, var(--foreground) 10%, var(--surface));
+  box-shadow:
+    0 1.5px 0 color-mix(in srgb, var(--foreground) 23%, var(--surface)),
+    inset 0 1px 0 var(--surface);
   color: transparent;
   font-size: 1px;
 }
-[data-speed-demo][data-playing='true'] .typing-keyboard span {
+[data-playing='true'] .typing-keyboard span {
   transition:
-    transform var(--motion-fade) ease-in-out,
-    background var(--motion-fade) ease-in-out;
+    transform 65ms ease-out,
+    box-shadow 65ms ease-out,
+    background-color 65ms ease-out;
 }
-[data-speed-demo][data-playing='true'] [data-key-active] {
-  transform: translateY(2px) scale(0.9);
-  background: var(--muted);
+.typing-keyboard [data-key-active] {
+  transform: translateY(1.5px);
+  background-color: var(--muted);
+  box-shadow: none;
 }
 .typing-keyboard .space-key {
   width: 70px;
+}
+@media (max-width: 1160px) {
+  .speed-panels {
+    --device-scale: 0.66;
+  }
+  .speed-metric span {
+    font-size: 13px;
+  }
+}
+@media (max-width: 1000px) {
+  .speed-panels {
+    --comparison-direction: to bottom;
+    --voice-origin: bottom right;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    border-radius: 20px;
+  }
+  .speed-panel {
+    grid-row: auto;
+    grid-template-rows: auto auto;
+    padding: 24px;
+  }
+  .speed-heading {
+    gap: 3px;
+  }
+  .speed-heading h2 {
+    font-size: 16px;
+  }
+  .speed-metric strong {
+    font-size: 36px;
+  }
+  .home-page .speed-panel .text-field {
+    margin-top: 16px;
+  }
+  .speed-panel .text-field-body > p {
+    font-size: 17px;
+  }
+}
+@media (max-width: 440px) {
+  .speed-panels {
+    --device-scale: 0.56;
+  }
+  .speed-panel {
+    padding: 20px;
+  }
+  .speed-heading h2 {
+    font-size: 15px;
+  }
+  .speed-metric {
+    gap: 6px;
+  }
+  .speed-metric:lang(en) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+}
+@media (max-width: 360px) {
+  .speed-panel .typing-keyboard {
+    --device-scale: 0.46;
+  }
+  .speed-metric span {
+    font-size: 12px;
+  }
 }
 /* The floating color capsule features a thin border with a floating foreground color. The background color below the floating element is similar to the surface it resides on, and the thin border serves to define its boundary, following the same approach as desktop notifications. */
 .voice-capsule {
@@ -303,12 +371,12 @@
   color: var(--foreground);
   text-wrap: pretty;
 }
-.places-section > .section-heading {
+:is(.places-section, .devices-grid) > .section-heading {
   max-width: none;
   width: 100%;
   margin-bottom: 56px;
 }
-.places-section h2 {
+:is(.places-section, .devices-grid) h2 {
   max-width: 1100px;
   font-size: 80px;
   line-height: 1.1;
@@ -318,60 +386,89 @@
 .places-title-line {
   display: block;
 }
-.places-details {
+:is(.places-details, .devices-copy) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 48px;
-  margin-top: 32px;
+  align-items: center;
+  gap: 32px;
+  margin-top: 30px;
 }
-.places-details > p {
-  max-width: 680px;
+:is(.places-details, .devices-copy) > p {
+  max-width: 800px;
   font-size: 18px;
-  line-height: 1.7;
+  line-height: 1.75;
   color: var(--foreground);
   text-wrap: pretty;
 }
-.places-details > .platform-list {
+:is(.places-details, .devices-copy) > p span {
+  display: block;
+}
+:is(.places-details, .devices-copy) > .platform-list {
   display: grid;
   grid-template-columns: repeat(4, auto);
-  gap: 12px;
+  gap: 10px;
   max-width: 100%;
   margin: 0;
 }
-.places-details .platform,
-.devices-platforms .platform {
-  min-width: 132px;
-  min-height: 48px;
-  font-size: 18px;
-  font-weight: 600;
+:is(.places-details, .devices-copy) .platform {
+  min-width: 0;
+  min-height: 44px;
+  box-shadow: none;
+  border-radius: 13px;
+  font-size: 16px;
+  font-weight: 500;
+  padding-inline: 15px;
+  gap: 9px;
+  transition: background-color 0.18s ease;
 }
-.places-details .platform img,
-.devices-platforms .platform img {
-  width: 20px;
-  height: 20px;
+:is(.places-details, .devices-copy) .platform img {
+  width: 18px;
+  height: 18px;
 }
 /* Two application flows laid out on a unified marketing background, without using card shadows to emphasize containers. */
 .app-scene {
+  --app-gap: 46px;
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  padding-block: 40px;
-  border-radius: var(--scene-radius);
+  border-radius: 28px;
+  padding-block: 34px;
+}
+:is(.app-scene, .devices-scene) > .scene-backdrop {
+  background-image:
+    radial-gradient(
+      ellipse at 96% 0%,
+      color-mix(in srgb, var(--accent) 7%, transparent),
+      transparent 64%
+    ),
+    linear-gradient(
+      110deg,
+      color-mix(in srgb, var(--foreground) 2.5%, var(--surface)),
+      color-mix(in srgb, var(--accent) 4%, var(--surface))
+    );
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 4%, transparent);
 }
 .app-marquee-window {
   display: grid;
-  gap: 48px;
+  gap: 44px;
+  padding-block: 14px;
   overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
 }
 .app-marquee-track {
+  position: relative;
   display: flex;
   width: max-content;
-  animation: home-app-flow 56s linear infinite paused;
+  animation: home-app-flow 76s linear infinite paused;
+}
+.app-marquee-track[data-marquee-direction='left'] {
+  /* Offset the second row by half an icon interval. */
+  animation-delay: calc(-76s / 28);
 }
 .app-marquee-track[data-marquee-direction='right'] {
   animation-direction: reverse;
+  animation-duration: 64s;
 }
 [data-marquee-playing='true'] .app-marquee-track {
   animation-play-state: running;
@@ -379,8 +476,13 @@
 .app-marquee-group {
   display: flex;
   flex: 0 0 auto;
-  gap: 40px;
-  padding-inline: 20px;
+  gap: var(--app-gap);
+  padding-inline: calc(var(--app-gap) / 2);
+}
+.app-marquee-group:nth-child(3) {
+  position: absolute;
+  left: 100%;
+  top: 0;
 }
 .app-tile {
   display: grid;
@@ -396,6 +498,8 @@
   white-space: nowrap;
 }
 .app-tile img {
+  filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--color-float-shadow) 3.5%, transparent))
+    drop-shadow(0 5px 6px color-mix(in srgb, var(--color-float-shadow) 4%, transparent));
   width: 52px;
   height: 52px;
   object-fit: contain;
@@ -430,45 +534,41 @@
   object-fit: contain;
   flex-shrink: 0;
 }
-/* Multi-Device Area: Left text content and platform entrance, right schematic diagram; platform buttons and the same component across applications, only layout changed. */
-.devices-grid {
-  display: grid;
-  grid-template-columns: 0.9fr 1.1fr;
-  gap: 56px;
-  align-items: start;
-}
-.devices-copy.section-heading {
-  margin: 0;
-  max-width: none;
-  min-width: 0;
-}
-.devices-platforms {
-  justify-content: start;
-  gap: 12px;
-  width: 100%;
-  margin: 28px 0 0;
-}
-.devices-copy h2 {
-  max-width: 560px;
+/* 设备区复用应用区的标题与下载入口，紧凑屏幕为双设备演示留出空间。 */
+.devices-grid h2 {
   white-space: pre-line;
-  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
-.devices-platforms .platform {
-  width: auto;
-  gap: 8px;
+.devices-grid:lang(en) h2 {
+  max-width: none;
+  font-size: clamp(32px, 4.7vw, 76px);
 }
 .devices-copy > p {
-  max-width: 512px;
+  text-wrap: balance;
 }
-.language-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: auto auto auto;
-  column-gap: 28px;
+@media (min-width: 641px) and (max-width: 850px) {
+  .devices-grid h2 {
+    font-size: 8vw;
+  }
 }
-.cleanup-pages {
-  display: grid;
-  gap: 0;
+@media (min-width: 1200px) and (max-height: 940px) {
+  .devices-grid > .section-heading {
+    margin-bottom: 4svh;
+  }
+  .devices-grid h2 {
+    font-size: clamp(54px, 7.5svh, 80px);
+  }
+  .devices-grid:lang(en) h2 {
+    font-size: clamp(48px, min(4.7vw, 7.5svh), 76px);
+  }
+  .devices-copy {
+    margin-top: 20px;
+  }
+}
+@media (min-width: 1200px) {
+  .devices-grid .devices-copy {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 /* Homepage remaining titles and division titles have the same font weight and spacing: Card subtitles at 24px, function group titles at 36px. */
 .home-page h3 {
@@ -477,25 +577,6 @@
   line-height: 1.35;
   letter-spacing: -0.015em;
   text-wrap: balance;
-}
-.home-page .cleanup-copy h3,
-.home-page .command-copy h3 {
-  font-size: 36px;
-  line-height: 1.25;
-}
-.feature-page {
-  min-width: 0;
-  padding-block: var(--feature-space);
-  display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-  align-items: start;
-  gap: 64px;
-}
-.cleanup-copy,
-.command-copy {
-  min-width: 0;
-  max-width: 420px;
-  text-align: left;
 }
 /* The functional group only uses margins along the chapter edges and within the group to allocate space, avoiding the overlap of two layers of padding with the viewport height. */
 .section-heading.mode-section-heading {
@@ -507,166 +588,6 @@
   line-height: 1.1;
   font-weight: 600;
 }
-.cleanup-pages > .feature-page:first-child,
-.mode-section-heading + .feature-page {
-  padding-top: 0;
-}
-#translation > .feature-page:last-child,
-#commands > .feature-page:last-child {
-  padding-bottom: 0;
-}
-.language-card > p {
-  margin-top: 8px;
-  color: var(--foreground);
-  line-height: 1.7;
-  font-size: 16px;
-}
-.cleanup-copy > p,
-.command-copy > p {
-  margin-top: 16px;
-  color: var(--foreground);
-  line-height: 1.7;
-  font-size: 16px;
-  text-wrap: pretty;
-}
-.cleanup-scene {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  border-radius: var(--scene-radius);
-}
-.language-scene,
-.dictionary-scene {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: var(--scene-radius);
-  aspect-ratio: 7 / 5;
-  min-height: 0;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  container-type: inline-size;
-}
-.language-card {
-  display: grid;
-  grid-template-rows: subgrid;
-  grid-row: span 3;
-  min-width: 0;
-}
-.language-card > h3 {
-  margin-top: 26px;
-  padding-inline: 12px;
-}
-.language-card > p {
-  padding-inline: 12px;
-}
-.language-grid {
-  padding-top: var(--feature-space);
-  align-content: center;
-}
-/* Maintain the relationship between font, controls, and whitespace in the fixed design coordinates. The entire illustration scales proportionally with the canvas. */
-.language-cloud,
-.dictionary-design {
-  position: absolute;
-  width: 640px;
-  height: 457px;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%) scale(calc(100cqw / 640px));
-}
-.language-cloud {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-content: center;
-  gap: 22px 16px;
-  padding: 44px;
-}
-.language-cloud span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface);
-  color: var(--foreground);
-  border-radius: var(--radius-3xl);
-  padding: 16px 24px;
-  font-size: 28px;
-  line-height: 1.3;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-}
-.language-cloud span:nth-child(4n + 1) {
-  transform: rotate(-9deg);
-}
-.language-cloud span:nth-child(4n + 2) {
-  transform: rotate(7deg) translateY(-4px);
-}
-.language-cloud span:nth-child(4n + 3) {
-  transform: rotate(-4deg) translateY(5px);
-}
-.language-cloud span:nth-child(4n) {
-  transform: rotate(8deg);
-}
-.dictionary-design {
-  display: grid;
-  place-items: center;
-}
-.dictionary-preview {
-  width: 560px;
-  padding: 24px;
-  border-radius: var(--radius-3xl);
-  background: var(--background);
-}
-.dictionary-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 20px;
-}
-.dictionary-toolbar [role='tab'] {
-  gap: 4px;
-  padding-inline: 10px;
-}
-.dictionary-source-mark {
-  flex-shrink: 0;
-  color: var(--muted);
-}
-.dictionary-preview-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.dictionary-row {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 14px 16px;
-  border-radius: var(--radius-2xl);
-}
-.dictionary-term {
-  flex: 1;
-  min-width: 0;
-  font-size: 16px;
-  white-space: nowrap;
-}
-.command-scene {
-  position: relative;
-  isolation: isolate;
-  border-radius: var(--scene-radius);
-  overflow: hidden;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-
 /* The independent translation window retains the HeroUI control, using a wide fade-out effect for floating, without adding outline. */
 .translation-result {
   position: relative;
@@ -699,6 +620,41 @@
   position: relative;
   z-index: 1;
   padding-block: 0;
+}
+.privacy-open-source {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+  font-size: 16px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+.privacy-links {
+  display: flex;
+  align-items: center;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.privacy-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: inherit;
+}
+.privacy-links a:first-child {
+  color: var(--accent-soft-foreground);
+}
+@media (max-width: 640px) {
+  .privacy-open-source {
+    font-size: 15px;
+  }
+  .privacy-links {
+    font-size: 13px;
+    gap: 10px 14px;
+  }
 }
 .privacy-content {
   width: 56%;
@@ -782,98 +738,213 @@
   position: relative;
   isolation: isolate;
   margin-top: var(--section-space);
-  padding: clamp(80px, 8vw, 144px) 32px;
-  display: grid;
-  place-items: center;
+  scroll-margin-top: var(--site-anchor-offset);
+  padding: clamp(80px, 6vw, 104px) 32px;
   text-align: center;
   overflow: hidden;
-  border-radius: var(--radius-4xl);
+  border-radius: 28px;
 }
-/* The source is set as a block by the base style; the image metadata is not allowed to occupy a single row of the grid, squeezing the content group downward. */
-/* Core proposition: Use independent display levels; the background remains unchanged, buttons reuse the first-screen display file, and the canvas expands naturally as the content changes. */
+.final-cta > .scene-backdrop {
+  background-image:
+    radial-gradient(
+      ellipse at 50% 25%,
+      color-mix(in srgb, var(--accent) 12%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--foreground) 2%, var(--surface)),
+      color-mix(in srgb, var(--accent) 5%, var(--surface))
+    );
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 4%, transparent);
+}
 .final-cta > .home-width {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 24px;
   width: 100%;
-  max-width: 1080px;
+}
+.cta-wave {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(12px, 1.6vw, 26px);
+  width: min(100%, 860px);
+  margin-bottom: clamp(26px, 2.4vw, 38px);
+}
+.cta-wave svg {
+  width: 100%;
+  color: var(--accent);
+  mask-image: linear-gradient(90deg, transparent, rgb(0 0 0 / 36%) 45%, black);
+}
+.cta-wave svg:last-child {
+  transform: scaleX(-1);
 }
 .final-cta h2 {
   margin: 0;
-  font-size: 80px;
+  font-size: clamp(38px, 4.4vw, 68px);
   font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.035em;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
 }
 .final-cta p {
-  margin: 0;
-  font-size: 20px;
-  line-height: 1.7;
-  color: var(--foreground);
-  max-width: 720px;
+  margin: 16px 0 0;
+  font-size: clamp(17px, 1.3vw, 20px);
+  line-height: 1.65;
+  color: color-mix(in srgb, var(--muted) 70%, var(--foreground));
   text-wrap: balance;
 }
 .final-cta .cta-download {
-  margin-top: 20px;
+  margin-top: 32px;
 }
 .assistant-section {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
   margin-block: var(--home-gap) 0;
-  padding: 64px 40px clamp(140px, 18vw, 240px);
-  border-radius: var(--scene-radius);
-  text-align: center;
   scroll-margin-top: var(--site-anchor-offset);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 7%;
+  padding: clamp(52px, 5vw, 78px) 6%;
+  border-radius: 28px;
+  background: linear-gradient(
+      115deg,
+      color-mix(in srgb, var(--foreground) 3%, var(--surface)),
+      color-mix(in srgb, var(--accent) 9%, var(--surface))
+    )
+    var(--surface-secondary);
+}
+.assistant-chat {
+  display: flex;
+  align-items: start;
+  margin-bottom: 20px;
+}
+.assistant-chat > span {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 38px;
+  padding: 7px;
+  color: var(--accent);
+  background: var(--surface);
+  border-radius: 18px 18px 18px 4px;
+  box-shadow: 0 3px 10px var(--border);
+}
+.assistant-chat > svg:last-child {
+  margin: 12px 0 0 -10px;
+  color: var(--accent);
 }
 .assistant-section h2 {
   margin: 0;
-  font-size: 40px;
+  font-size: clamp(32px, 3.2vw, 50px);
   font-weight: 600;
   line-height: 1.2;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
+.assistant-copy p {
+  white-space: pre-line;
+  margin: 16px 0 0;
+  font-size: clamp(16px, 1.18vw, 18px);
+  line-height: 1.75;
+  max-width: 29em;
+  color: color-mix(in srgb, var(--muted) 70%, var(--foreground));
+  text-wrap: pretty;
+}
 .assistant-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 16px;
-  margin-top: 32px;
-}
-.assistant-wordmark {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  width: calc((100% - 80px) * 0.88);
-  aspect-ratio: 182.57 / 30.6068;
-  transform: translateX(-50%);
-  overflow: hidden;
-  pointer-events: none;
-  color: var(--white);
-}
-.assistant-wordmark svg {
-  width: 100%;
-  height: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
 }
 .assistant-links a {
-  min-height: 56px;
-  height: auto;
-  padding-inline: 28px;
-  font-size: 18px;
-  font-weight: 600;
-}
-/* The consultation portal uses the HeroUI tertiary real-depth marketing display format. The logo is only displayed at the top and does not contribute to the overall text height. */
-.assistant-links a img {
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-sm);
-  filter: grayscale(1);
-}
-.assistant-links a .assistant-external {
+  width: 100%;
+  justify-content: space-between;
+  background: var(--surface);
   color: var(--foreground);
+  border-radius: 16px;
+  padding-inline: clamp(18px, 1.7vw, 28px);
+  min-height: clamp(70px, 5.6vw, 86px);
+  font-size: clamp(18px, 1.4vw, 21px);
+  font-weight: 550;
+  letter-spacing: -0.02em;
+  box-shadow:
+    0 1px 3px var(--border),
+    0 8px 22px -14px var(--border);
+  transition:
+    color 160ms,
+    box-shadow 160ms;
+}
+.assistant-external {
   flex-shrink: 0;
+  color: var(--muted);
+  transition:
+    transform 160ms,
+    color 160ms;
+}
+.assistant-links a:is(:hover, :focus-visible) {
+  color: var(--accent);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    0 8px 24px -16px var(--accent);
+}
+.assistant-links a:is(:hover, :focus-visible) .assistant-external {
+  color: inherit;
+  transform: translate(2px, -2px);
+}
+@media (max-width: 1000px) {
+  .assistant-section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    text-align: center;
+  }
+  .assistant-chat {
+    justify-content: center;
+  }
+  .assistant-copy p {
+    margin-inline: auto;
+  }
+  .assistant-links {
+    width: min(100%, 540px);
+    margin-inline: auto;
+  }
+}
+@media (max-width: 640px) {
+  .assistant-section {
+    padding: 36px 16px 20px;
+    border-radius: 20px;
+    gap: 24px;
+  }
+  .assistant-chat {
+    margin-bottom: 14px;
+  }
+  .assistant-section h2 {
+    font-size: clamp(24px, 7vw, 30px);
+  }
+  .assistant-copy p {
+    margin-top: 12px;
+    font-size: 15px;
+    text-wrap: balance;
+  }
+  .assistant-links {
+    gap: 10px;
+  }
+  .assistant-links a {
+    min-width: 0;
+    min-height: 56px;
+    padding-inline: 14px;
+    font-size: 16px;
+    gap: 5px;
+    border-radius: 12px;
+  }
+  .assistant-external {
+    width: 13px;
+  }
+}
+@media (max-width: 360px) {
+  .assistant-links a {
+    font-size: 15px;
+    padding-inline: 9px;
+  }
 }
 @keyframes home-voice {
   from {
@@ -884,10 +955,6 @@
   }
 }
 
-/* The speed canvas uses code backgrounds alongside other illustrations, maintaining the original wide and light projection along with foreground geometry. */
-.voice-panel {
-  box-shadow: var(--surface-shadow);
-}
 .speed-panel .voice-capsule {
   width: calc(var(--size-wave-slot) * 2.2 + var(--size-transcribe-padding-x) * 5.8);
   height: calc(var(--size-control-height) * 2.2);
@@ -909,9 +976,6 @@
   width: calc(var(--size-wave-bar) * 1.8);
   height: calc(var(--bar-height) * 1.25);
 }
-.assistant-section {
-  background: var(--surface-secondary);
-}
 .speed-panel > .voice-demo {
   display: contents;
 }
@@ -929,10 +993,6 @@
 .speed-panel .voice-demo-capsule {
   min-height: 71px;
   align-items: center;
-}
-.speed-panel .typing-keyboard {
-  align-self: center;
-  box-shadow: none;
 }
 .voice-demo .text-field {
   flex: 1;
@@ -956,6 +1016,12 @@
   vertical-align: -0.12em;
   margin-left: 2px;
 }
+.speed-panel [data-type-text]::after {
+  background: var(--muted);
+}
+.speed-panel .voice-demo [data-voice-text]::after {
+  background: var(--accent);
+}
 [data-playing='true'] .voice-demo[data-phase='idle'] [data-voice-text]::after {
   animation: home-caret 300ms steps(2, jump-none) infinite;
 }
@@ -968,13 +1034,6 @@
 .translation-result p {
   color: var(--scene-replacement);
 }
-.scene-instruction {
-  display: inline-block;
-  padding: 8px 16px;
-  background: var(--scene-command);
-  color: var(--default-foreground);
-  border-radius: var(--radius-xl);
-}
 
 /* The speed and time benefit of the wide-screen first page are displayed, while the main text and download button still retain sufficient space for reading. */
 @media (min-width: 1001px) {
@@ -984,116 +1043,36 @@
   }
 }
 
-/* The three concluding chapters are fully displayed on the screen, with space reserved for navigation and the bottom edge; long texts and enlarged text can still be displayed at a higher height. */
+/* 隐私与设备区为导航和底边留出空间，下载区由内容决定高度。 */
 @media (min-width: 1200px) and (min-height: 800px) {
   .privacy-section,
-  .devices-section,
-  .final-cta {
+  .devices-section {
     min-height: calc(100svh - 128px);
     padding-block: clamp(32px, 5svh, 64px);
   }
-  .devices-grid {
-    align-items: center;
-  }
 }
 
-@media (max-width: 1100px) {
-  .places-details {
+@media (max-width: 1340px) {
+  :is(.places-details, .devices-copy) {
     grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
+    gap: 16px;
   }
-  .places-details > .platform-list {
+  :is(.places-details, .devices-copy) > .platform-list {
     justify-content: start;
   }
 }
 
+@media (max-width: 1100px) {
+  .app-scene {
+    --app-gap: 36px;
+  }
+}
 @media (max-width: 1000px) {
-  .app-marquee-group {
-    gap: 32px;
-  }
-  /* The narrow desktop breakpoints are arranged horizontally (Typeless's website also only supports horizontal arrangement); both sides are positioned to the left when arranged horizontally. */
-  .speed-panels {
-    grid-template-columns: 1fr;
-    grid-template-rows: none;
-    row-gap: 24px;
-  }
-  .typing-panel .speed-heading {
-    justify-content: flex-start;
-  }
-  .typing-panel .speed-stat {
-    justify-self: start;
-    text-align: left;
-  }
-  .typing-panel .speed-metric {
-    justify-content: flex-start;
-  }
-  .speed-panel {
-    grid-row: auto;
-    grid-template-rows: auto auto 71px;
-    row-gap: 32px;
-  }
-  .speed-heading {
-    column-gap: 12px;
-    padding-inline: 12px;
-  }
-  .speed-savings {
-    padding-inline-end: 0;
-  }
-  .speed-metric abbr,
-  .speed-metric > span {
-    font-size: 14px;
-  }
   .platform-list {
     gap: 12px;
   }
-  .feature-page {
-    gap: 32px;
-  }
-  .final-cta h2 {
-    font-size: 64px;
-  }
-  .devices-grid {
-    grid-template-columns: 1fr;
-    gap: 44px;
-  }
 }
 @media (max-width: 850px) {
-  .places-details {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
-  .speed-heading {
-    column-gap: 8px;
-  }
-  .speed-heading h2,
-  .speed-savings-label {
-    font-size: 16px;
-  }
-  .speed-metric strong {
-    font-size: 52px;
-  }
-  .speed-savings-value strong {
-    font-size: 24px;
-  }
-  .speed-savings-value > span {
-    font-size: 12px;
-  }
-  .language-grid {
-    grid-template-columns: 1fr;
-    grid-template-rows: repeat(2, 1fr auto auto);
-    min-height: 0;
-  }
-  .language-card:not(:last-child) {
-    padding-bottom: 40px;
-  }
-  .feature-page {
-    grid-template-columns: 1fr;
-    gap: 28px;
-  }
-  .cleanup-copy,
-  .command-copy {
-    max-width: 640px;
-  }
   .privacy-section {
     min-height: 0;
   }
@@ -1132,19 +1111,6 @@
     max-width: 350px;
     font-size: 16px;
   }
-  .speed-demo {
-    margin-top: 0;
-  }
-  .speed-panels {
-    gap: 15px;
-  }
-  .speed-panel {
-    row-gap: 28px;
-    border-radius: 20px;
-  }
-  .speed-heading {
-    border-radius: 12px;
-  }
   .speed-panel .voice-capsule {
     width: calc(var(--size-wave-slot) * 1.9 + var(--size-transcribe-padding-x) * 5);
     height: calc(var(--size-control-height) * 1.9);
@@ -1152,49 +1118,56 @@
   .speed-panel .waveform {
     transform: scale(0.85);
   }
-  .speed-heading {
-    column-gap: 14px;
-  }
-  .speed-metric strong {
-    font-size: 52px;
-  }
+
   .section-heading {
     margin-bottom: 24px;
   }
-  .section-heading h2,
-  .final-cta h2 {
+  .section-heading h2 {
     font-size: 36px;
     line-height: 1.3;
   }
-  .places-section > .section-heading {
+  :is(.places-section, .devices-grid) > .section-heading {
     margin-bottom: 32px;
   }
-  .places-section h2 {
+  :is(.places-section, .devices-grid) h2 {
     font-size: 40px;
     line-height: 1.2;
+  }
+  .devices-grid h2 {
+    font-size: min(40px, 10.5vw);
   }
   .mode-section-heading h2 {
     font-size: 44px;
     line-height: 1.2;
   }
-  .places-details > p {
+  :is(.places-details, .devices-copy) {
+    margin-top: 22px;
+    gap: 14px;
+  }
+  :is(.places-details, .devices-copy) > p {
     font-size: 16px;
   }
-  .places-details > .platform-list {
+  :is(.places-details, .devices-copy) > p span {
+    display: inline;
+  }
+  :is(.places-details, .devices-copy) > .platform-list {
     width: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     max-width: none;
+    gap: 8px;
+  }
+  :is(.places-details, .devices-copy) .platform {
+    justify-content: center;
+    font-size: 15px;
+    padding-inline: 6px;
   }
   .app-scene {
-    padding-block: 28px;
+    --app-gap: 28px;
+    padding-block: 18px;
     border-radius: 20px;
   }
   .app-marquee-window {
-    gap: 22px;
-  }
-  .app-marquee-group {
-    gap: 26px;
-    padding-inline: 13px;
+    gap: 28px;
   }
   .app-tile {
     min-width: 40px;
@@ -1211,36 +1184,6 @@
     max-width: 360px;
     margin-inline: auto;
   }
-  .devices-platforms {
-    width: 100%;
-    max-width: 360px;
-    margin: 24px 0 0;
-  }
-  .devices-platforms .platform {
-    width: 100%;
-  }
-  .cleanup-pages {
-    gap: 0;
-  }
-  .home-page .cleanup-copy h3,
-  .home-page .command-copy h3 {
-    font-size: 30px;
-  }
-  .cleanup-scene {
-    border-radius: 20px;
-  }
-  .language-card > h3,
-  .language-card > p {
-    padding-inline: 4px;
-  }
-  .language-scene,
-  .dictionary-scene {
-    border-radius: 20px;
-  }
-  .command-scene {
-    border-radius: 20px;
-  }
-
   .translation-result {
     padding: 16px;
   }
@@ -1260,56 +1203,52 @@
     opacity: 0.2;
   }
   .final-cta {
-    padding: 64px 24px;
-  }
-  .final-cta > .home-width {
-    gap: 20px;
-  }
-  .final-cta p {
-    max-width: 330px;
-    font-size: 16px;
-  }
-  .final-cta h2 {
-    font-size: 40px;
-    line-height: 1.2;
-    word-break: normal;
-    overflow-wrap: anywhere;
-  }
-  .final-cta .heading-phrase {
-    white-space: normal;
-    text-wrap: balance;
-  }
-  .final-cta .cta-download {
-    margin-top: 16px;
-  }
-  .assistant-section {
-    padding: 48px 24px 96px;
+    padding: 64px 16px;
     border-radius: 20px;
   }
-  .assistant-section h2 {
-    margin: 0;
-    font-size: 28px;
+  .final-cta h2 {
+    font-size: clamp(26px, 8vw, 38px);
+    line-height: 1.22;
+    word-break: normal;
   }
-  .assistant-wordmark {
-    width: calc((100% - 48px) * 0.88);
-  }
-  .assistant-links {
-    flex-direction: column;
-    margin-top: 24px;
-    max-width: 290px;
-    margin-inline: auto;
-  }
-  .assistant-links a {
-    width: 100%;
-    min-height: 52px;
+  .final-cta p {
+    margin-top: 12px;
     font-size: 16px;
-    padding-inline: 20px;
+  }
+  .final-cta .cta-download {
+    margin-top: 26px;
+  }
+  .cta-wave svg {
+    height: 44px;
+    overflow: hidden;
+    mask-image: linear-gradient(90deg, transparent, black);
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .home-page *,
   .home-page *::after {
     animation: none !important;
     transition: none !important;
   }
+}
+
+html:not(.dark) .home-page .privacy-section,
+html:not(.dark) .home-page .privacy-section > .scene-backdrop {
+  background-color: var(--surface-secondary);
+}
+.home-page .hero-platforms {
+  color: var(--muted);
+}
+.home-page :is(.app-window, .text-field, .x-composer, .device-desktop) {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--foreground) 6%, transparent),
+    0 3px 6px -3px color-mix(in srgb, var(--color-float-shadow) 7%, transparent),
+    0 20px 46px -20px color-mix(in srgb, var(--color-float-shadow) 16%, transparent);
+}
+.home-page :is(.hero-download, .final-cta .button) {
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--accent-foreground) 25%, transparent),
+    0 2px 4px -1px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 10px 23px -9px color-mix(in srgb, var(--accent) 40%, transparent);
 }

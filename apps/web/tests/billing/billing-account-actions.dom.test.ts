@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { BillingAccountActions } from '../../src/react/billing-account-actions';
 import type { GetBillingAccountResponse } from '@pressay/contracts';
 import { BILLING_COPY, type BillingCopy } from '../../src/content/billing';
 import { billingApi, BillingError } from '../../src/lib/billing';
@@ -41,12 +42,13 @@ async function open(kind: 'signOut' | 'deleteAccount') {
   await click(button(copy[kind], mounted.container));
 }
 async function confirmEmail() {
-  await type(emailInput(), ' OWNER@example.com ');
+  expect(emailInput()).toBeNull();
 }
 async function toCode() {
   await confirmEmail();
   await click(button(copy.sendCode));
   await type(codeInput(), '123456');
+  await click(button('Verify'));
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -81,6 +83,11 @@ beforeEach(() => {
     refundPolicyVersion: '2026-11-02',
   });
   vi.spyOn(billingApi, 'challenge').mockResolvedValue(challenge);
+  vi.spyOn(billingApi, 'deletionAuth').mockImplementation(async (b) =>
+    b.action === 'options'
+      ? { kind: 'options', methods: ['email_otp'], current: 'email_otp' }
+      : { kind: 'verified', proof: 'proof' },
+  );
   vi.spyOn(billingApi, 'deleteAccount').mockResolvedValue(null);
   vi.spyOn(billingApi, 'signOut').mockResolvedValue(null);
 });
@@ -101,7 +108,7 @@ it('取消与 Escape 关闭确认，不发送登出或删除请求，重开清�
 
   await click(button(copy.deleteAccount, mounted!.container));
 
-  expect(emailInput().value).toBe('');
+  expect(emailInput()).toBeNull();
 
   await act(async () => {
     dialog().dispatchEvent(
@@ -149,16 +156,11 @@ it('登出网络失败保留当前账户，确认重试成功后才导航', asyn
 
   expect(replace).toHaveBeenCalledWith('/en/');
 });
-it('删除要求匹配邮箱和六位数字验证码，失败后保留挑战并允许重试', async () => {
+it('删除要求六位数字验证码和最终确认，失败后保留凭证并允许重试', async () => {
   vi.mocked(billingApi.deleteAccount).mockRejectedValueOnce(new Error('offline'));
   await open('deleteAccount');
 
-  expect(button(copy.sendCode).disabled).toBe(true);
-  expect(button(copy.deleteAccount).disabled).toBe(true);
-
-  await type(emailInput(), 'wrong@example.com');
-
-  expect(button(copy.sendCode).disabled).toBe(true);
+  expect(emailInput()).toBeNull();
   await confirmEmail();
   await click(button(copy.sendCode));
 
@@ -167,22 +169,24 @@ it('删除要求匹配邮箱和六位数字验证码，失败后保留挑战并�
     'en-US',
     expect.any(AbortSignal),
   );
-  expect(emailInput().disabled).toBe(true);
+  expect(emailInput()).toBeNull();
   for (const value of ['12345', 'abcdef']) {
     await type(codeInput(), value);
-    expect(button(copy.deleteAccount).disabled).toBe(true);
+    expect(button('Verify').disabled).toBe(true);
   }
   await type(codeInput(), '123456');
-  await click(button(copy.deleteAccount));
+  await click(button('Verify'));
+  expect(billingApi.deleteAccount).not.toHaveBeenCalled();
+  await click(button('Permanently delete account'));
 
   expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(copy.deleteFailed);
-  expect(codeInput().value).toBe('123456');
+  expect(codeInput()).toBeNull();
   expect(replace).not.toHaveBeenCalled();
 
-  await click(button(copy.deleteAccount));
+  await click(button('Permanently delete account'));
 
   expect(billingApi.deleteAccount).toHaveBeenLastCalledWith(
-    { challengeToken: challenge.challengeToken, emailOtpCode: '123456' },
+    { proof: 'proof' },
     expect.any(AbortSignal),
   );
   expect(replace).toHaveBeenCalledWith('/en/');
@@ -222,7 +226,7 @@ it.each(['challenge', 'deleteAccount'] as const)(
     if (kind === 'deleteAccount') await toCode();
     else await confirmEmail();
     vi.mocked(billingApi[kind]).mockRejectedValue(new BillingError('reauth', 401));
-    await click(button(kind === 'challenge' ? copy.sendCode : copy.deleteAccount));
+    await click(button(kind === 'challenge' ? copy.sendCode : 'Permanently delete account'));
 
     expect(dialog()).toBeNull();
     expect(mounted!.container.textContent).not.toContain('owner@example.com');
@@ -241,7 +245,7 @@ it.each(['challenge', 'deleteAccount', 'signOut'] as const)(
       kind === 'challenge'
         ? copy.sendCode
         : kind === 'deleteAccount'
-          ? copy.deleteAccount
+          ? 'Permanently delete account'
           : copy.signOut;
     await click(button(label));
 
@@ -281,7 +285,7 @@ it.each(['challenge', 'deleteAccount', 'signOut'] as const)(
         kind === 'challenge'
           ? copy.sendCode
           : kind === 'deleteAccount'
-            ? copy.deleteAccount
+            ? 'Permanently delete account'
             : copy.signOut,
       ),
     );
@@ -315,9 +319,213 @@ it('焦点重验未完成时不使用已取消身份发验证码，同一身份�
     pending.resolve(identity());
   });
 
-  expect(emailInput().value).toBe('OWNER@example.com');
+  expect(emailInput()).toBeNull();
 
   await click(button(copy.sendCode));
 
   expect(codeInput()).not.toBeNull();
+});
+
+it('官网 OAuth 回跳只恢复同账户的复验，清掉 verifier 后仍需点击永久删除', async () => {
+  const flow = 'f'.repeat(43),
+    ticket = 't'.repeat(43),
+    verifier = 'v'.repeat(43);
+  window.location.hash = '#oauth_flow=' + flow + '&oauth_ticket=' + ticket;
+  sessionStorage.setItem(
+    'pressay.deletion',
+    JSON.stringify({ flow, verifier, id: 'owner@example.com', expires: Date.now() + 60000 }),
+  );
+  mounted = await mount(BillingPage, { locale: 'en-US', copy, mode: 'billing' });
+  await settle();
+  expect(sessionStorage.getItem('pressay.deletion')).toBeNull();
+  expect(billingApi.deletionAuth).toHaveBeenCalledWith(
+    { action: 'exchange', ticket, verifier },
+    expect.any(AbortSignal),
+  );
+  expect(billingApi.deleteAccount).not.toHaveBeenCalled();
+  await click(button('Permanently delete account'));
+  expect(billingApi.deleteAccount).toHaveBeenCalledWith(
+    { proof: 'proof' },
+    expect.any(AbortSignal),
+  );
+});
+
+const linked = () =>
+  vi.mocked(billingApi.deletionAuth).mockResolvedValueOnce({
+    kind: 'options',
+    current: 'google',
+    methods: ['google', 'apple', 'email_otp'],
+  });
+const rejected = (reauth: boolean) =>
+  reauth ? new BillingError('reauth', 401) : new Error('offline');
+it('默认 Google，可切换至邮箱再返回，并通过 Apple 在同一标签页授权', async () => {
+  const assign = vi.fn();
+  window.location.assign = assign;
+  const url = 'https://appleid.apple.com/auth/authorize?state=test';
+  linked().mockResolvedValueOnce({ kind: 'start', authorizationUrl: url });
+  await open('deleteAccount');
+  expect(button('Verify with Google')).toBeDefined();
+  await click(button('Use another method'));
+  await click(button(copy.sendCode));
+  await click(button('Back'));
+  expect(codeInput()).toBeNull();
+  await click(button('Back'));
+  await click(button('Use another method'));
+  await click(button('Verify with Apple'));
+  await settle();
+  const saved = JSON.parse(sessionStorage.getItem('pressay.deletion')!);
+  expect(saved).toMatchObject({ id: 'owner@example.com', verifier: expect.any(String) });
+  expect(billingApi.deletionAuth).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      action: 'start',
+      provider: 'apple',
+      flowId: saved.flow,
+      codeChallenge: expect.any(String),
+    }),
+    expect.any(AbortSignal),
+  );
+  expect(assign).toHaveBeenCalledWith(url);
+  sessionStorage.removeItem('pressay.deletion');
+});
+it.each(['options', 'start', 'exchange'] as const)(
+  '%s 网络故障可取消，会话失效返回登录',
+  async (action) => {
+    for (const reauth of [false, true]) {
+      const api = vi.mocked(billingApi.deletionAuth);
+      if (action === 'start') linked();
+      api.mockRejectedValueOnce(rejected(reauth));
+      if (action === 'exchange') await callback();
+      else {
+        await open('deleteAccount');
+        if (action === 'start') await click(button('Verify with Google'));
+      }
+      await settle();
+      if (reauth) expect(replace).toHaveBeenCalled();
+      else expect(dialog().textContent).toContain('Verification failed');
+      await mounted!.unmount();
+      mounted = undefined;
+    }
+  },
+);
+
+async function callback(mode = 'ok') {
+  const flow = 'f'.repeat(43);
+  window.location.hash =
+    '#oauth_flow=' +
+    flow +
+    (mode === 'cancel' ? '&oauth_error=cancelled' : '&oauth_ticket=' + 't'.repeat(43));
+  sessionStorage.setItem(
+    'pressay.deletion',
+    mode === 'corrupt'
+      ? '{'
+      : JSON.stringify({
+          flow,
+          id: mode === 'other' ? 'other' : 'owner@example.com',
+          verifier: 'v'.repeat(43),
+          expires: mode === 'expired' ? 0 : Date.now() + 60000,
+        }),
+  );
+  mounted = await mount(BillingPage, { locale: 'en-US', copy, mode: 'billing' });
+  await settle();
+}
+it.each(['corrupt', 'expired', 'cancel', 'other', 'mismatch'])(
+  '拒绝未通过的复验回跳 %s',
+  async (mode) => {
+    if (mode === 'mismatch')
+      vi.mocked(billingApi.deletionAuth).mockResolvedValueOnce({ kind: 'mismatch' });
+    await callback(mode);
+    if (mode === 'other') expect(dialog()).toBeNull();
+    else
+      expect(dialog().textContent).toContain(
+        mode === 'mismatch' ? 'Account mismatch' : 'Verification failed',
+      );
+    expect(billingApi.deleteAccount).not.toHaveBeenCalled();
+    sessionStorage.removeItem('pressay.deletion');
+  },
+);
+it('验证码错误清空输入，挑战失效回到选择方式', async () => {
+  await open('deleteAccount');
+  vi.mocked(billingApi.deletionAuth)
+    .mockRejectedValueOnce(rejected(false))
+    .mockRejectedValueOnce(new BillingError('restart_flow', 400));
+  await toCode();
+  expect(codeInput().value).toBe('');
+  await type(codeInput(), '123456');
+  await click(button('Verify'));
+  expect(dialog().textContent).toContain('Verification expired');
+  expect(codeInput()).toBeNull();
+});
+it('复验五分钟后删除凭证失效', async () => {
+  await open('deleteAccount');
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  await toCode();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(300000);
+  });
+  expect(dialog().textContent).toContain('Verification expired');
+  expect(button('Permanently delete account')).toBeUndefined();
+});
+
+it.each(['options', 'start', 'exchange', 'email'] as const)(
+  '%s 请求中切换账户，旧响应和旧错误都不能影响新账户',
+  async (action) => {
+    for (const fail of [false, true]) {
+      const pending = deferred<Awaited<ReturnType<typeof billingApi.deletionAuth>>>();
+      vi.mocked(billingApi.session).mockResolvedValue(identity());
+      const api = vi.mocked(billingApi.deletionAuth);
+      if (action === 'start' || action === 'email') linked();
+      api.mockReturnValueOnce(pending.promise);
+      if (action === 'exchange') await callback();
+      else {
+        await open('deleteAccount');
+        if (action === 'start') await click(button('Verify with Google'));
+        if (action === 'email') {
+          await click(button('Use another method'));
+          await toCode();
+        }
+      }
+      await settle();
+      expect(api).toHaveBeenCalledWith(
+        expect.objectContaining({ action }),
+        expect.any(AbortSignal),
+      );
+      vi.mocked(billingApi.session).mockResolvedValue(identity('other@example.com'));
+      await act(async () => {
+        window.dispatchEvent(new Event('pressay:auth-changed'));
+      });
+      await settle();
+      await act(async () => {
+        if (fail) pending.reject(rejected(true));
+        else pending.resolve({ kind: 'verified', proof: 'old' });
+      });
+      expect(dialog()).toBeNull();
+      expect(replace).not.toHaveBeenCalled();
+      expect(mounted!.container.textContent).toContain('other@example.com');
+      await mounted!.unmount();
+      mounted = undefined;
+    }
+  },
+);
+
+it('会话在按钮呈现后失效，不再发起 Google 或邮箱验证', async () => {
+  const controller = new AbortController();
+  const session = {
+    id: 'owner',
+    email: 'owner@example.com',
+    account,
+    catalog: { offers: [], termsVersion: '2026-11-02', refundPolicyVersion: '2026-11-02' },
+    signal: controller.signal,
+  };
+  vi.mocked(billingApi.deletionAuth).mockResolvedValueOnce({
+    kind: 'options',
+    current: null,
+    methods: ['google', 'email_otp'],
+  });
+  mounted = await mount(BillingAccountActions, { locale: 'en-US', copy, session, fail: vi.fn() });
+  await click(button(copy.deleteAccount, mounted.container));
+  controller.abort();
+  await click(button('Verify with Google'));
+  await click(button(copy.sendCode));
+  expect(billingApi.deletionAuth).toHaveBeenCalledTimes(1);
+  expect(billingApi.challenge).not.toHaveBeenCalled();
 });

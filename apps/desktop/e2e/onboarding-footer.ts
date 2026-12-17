@@ -49,12 +49,6 @@ async function verifyPracticeNavigation(
   await verifyCompletionAlignment(page, capture);
 }
 
-/** Active actions on the left sidebar: The right edge, vertical position, and height remain unchanged per page, while the width varies according to the respective copy. */
-function slotOf(bounds: Bounds | null): { right: number; y: number; height: number } {
-  expect(bounds).not.toBeNull();
-  return { right: bounds!.x + bounds!.width, y: bounds!.y, height: bounds!.height };
-}
-
 /**
  * During the setup phase, check the operation positions at the bottom; during the practice phase, check the operation positions at the top of the page.
  * `pressShortcut` Inject a key stream with a real shape once: The confirmation button on the shortcut confirmation page cannot be clicked before the currently bound key is received.
@@ -66,9 +60,7 @@ export async function verifyOnboardingFooter(
 ): Promise<void> {
   await expect(page.locator('[data-onboarding-step="permissions"]')).toBeVisible();
   const primary = page.locator('.onboarding-footer .button--primary');
-  const slot = slotOf(await primary.boundingBox());
-  // All active actions are medium-sized buttons in HeroUI, with a width of at least 60px (two lines of text + 16px on both sides), and must be positioned within the button's area, 30px from the right edge inward.
-  const point = { x: slot.right - 30, y: slot.y + slot.height / 2 };
+  const firstHeight = (await primary.boundingBox())!.height;
   for (const step of ['permissions', 'microphone', 'languages', 'dictation-intro', 'shortcut']) {
     await expect(page.locator(`[data-onboarding-step="${step}"]`)).toBeVisible();
     if (step === 'languages' || step === 'dictation-intro') {
@@ -83,7 +75,22 @@ export async function verifyOnboardingFooter(
     }
     await expect(primary).toBeEnabled();
     await expect(primary).toBeInViewport({ ratio: 1 });
-    expect(slotOf(await primary.boundingBox()), `${step}: primary slot moved`).toEqual(slot);
+    const box = (await primary.boundingBox())!;
+    expect(box.height).toBe(firstHeight);
+    expect(box.width).toBeGreaterThanOrEqual(60);
+    const footer = (await page.locator('.onboarding-footer').boundingBox())!;
+    const group = await page.locator('.onboarding-footer button').evaluateAll((buttons) => {
+      const bounds = buttons
+        .map((button) => button.getBoundingClientRect())
+        .filter((rect) => rect.width);
+      return {
+        left: Math.min(...bounds.map((r) => r.left)),
+        right: Math.max(...bounds.map((r) => r.right)),
+      };
+    });
+    if (step === 'permissions') expect(group.left).toBeLessThan(footer.x + footer.width / 4);
+    else expect((group.left + group.right) / 2).toBeCloseTo(footer.x + footer.width / 2, 0);
+    const point = { x: box.x + box.width - 30, y: box.y + box.height / 2 };
     expect(
       await primary.evaluate((node) => node.scrollWidth - node.clientWidth),
       `${step}: button label overflows`,

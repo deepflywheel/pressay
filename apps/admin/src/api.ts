@@ -24,6 +24,7 @@ import {
   getAdminMeContract,
   updateAdminPreferencesContract,
   replaceAdminSpeechPolicyContract,
+  API_ERROR_CODES,
   clientActionFor,
   externalApiPath,
   toRequestInit,
@@ -160,7 +161,11 @@ async function request<C extends AnyEndpointContract>(
   const init = toRequestInit(contract.meta, options);
   const response = await fetch(externalApiPath(init.path), {
     method: init.method,
-    headers: init.headers,
+    headers:
+      contract.meta.key === createAdminSessionContract.meta.key
+        ? { ...init.headers, 'x-pressay-admin-browser': '1' }
+        : init.headers,
+    credentials: 'same-origin',
     ...(options.signal ? { signal: options.signal } : {}),
     ...(init.body === undefined ? {} : { body: init.body }),
   });
@@ -179,7 +184,15 @@ async function request<C extends AnyEndpointContract>(
       status: response.status,
       code: payload.code ?? null,
     });
-    const action = clientActionFor(payload.code);
+    // A gateway may return a bare 401. An unrelated service failure must
+    // never end the session, even if its error body is inconsistent.
+    const reported = clientActionFor(payload.code);
+    const action =
+      response.status === 401
+        ? clientActionFor(API_ERROR_CODES.unauthorized)
+        : reported === 'reauth'
+          ? clientActionFor(undefined)
+          : reported;
     if (
       action === 'reauth' ||
       (contract.meta.auth === 'admin-session' && response.status === 403 && action === 'give_up')
@@ -206,13 +219,20 @@ export const adminApi = {
     });
   },
 
-  verifyCode(challengeToken: string, emailOtpCode: string): Promise<CreateAuthSessionResponse> {
-    return request(createAdminSessionContract, {
+  async verifyCode(
+    challengeToken: string,
+    emailOtpCode: string,
+  ): Promise<CreateAuthSessionResponse> {
+    const result = await request(createAdminSessionContract, {
       body: { grantType: 'email_otp', challengeToken, emailOtpCode },
     });
+    // An older server may still return a standalone bearer. Never persist it.
+    if (!result.session.accessToken.startsWith('browser.'))
+      throw new Error('Expected browser session');
+    return result;
   },
 
-  /** Current admin identity: sessionStorage only stores tokens, email, and other display information. These are read back from the server each time and are not stored locally. */
+  /** Read display information from the server on each load. */
   me(token: string): Promise<GetMeResponse> {
     return request(getAdminMeContract, { token });
   },

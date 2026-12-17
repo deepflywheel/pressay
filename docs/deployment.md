@@ -154,14 +154,15 @@ Store billing is disabled by default and is available in the global realm. Set `
 
 ## Store review accounts
 
-For ordinary self-hosting, omit all four review settings. This leaves review sign-in and its billing sandbox disabled while regular email sign-in remains available.
+For ordinary self-hosting, omit all six review settings. This leaves review sign-in and its billing sandbox disabled while regular email sign-in remains available.
 
-To enable review identities in a production instance outside staging, set both pairs together:
+To enable review identities in a production instance outside staging, set all three pairs together:
 
 - iOS uses `PRESSAY_STORE_REVIEW_IOS_EMAIL` and `PRESSAY_STORE_REVIEW_IOS_OTP`.
 - Google Play uses `PRESSAY_STORE_REVIEW_GOOGLE_PLAY_EMAIL` and `PRESSAY_STORE_REVIEW_GOOGLE_PLAY_OTP`.
+- HarmonyOS (Huawei AppGallery) uses `PRESSAY_STORE_REVIEW_HARMONYOS_EMAIL` and `PRESSAY_STORE_REVIEW_HARMONYOS_OTP`.
 
-Supplying any one setting requires all four. Use distinct valid email addresses and distinct six-digit codes. Keep leading zeroes. Review sign-in uses the configured code without sending mail. Development and staging leave these identities disabled. The official release preflight requires both pairs.
+Supplying any one setting requires all six. Use three distinct valid email addresses and three distinct six-digit codes. Keep leading zeroes. Review sign-in uses the configured code without sending mail. Development and staging leave these identities disabled. The official release preflight requires all three pairs.
 
 ## Release packaging and website
 

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -16,17 +16,38 @@ export function mobileNativeChecks(platforms) {
       : []),
   ];
 }
+export async function runNativeChecks(scripts, pr, run) {
+  // On PRs the instrumentation Gradle invocation also executes the unit tasks.
+  const combined = pr && scripts.includes('test:android:instrumentation');
+  const tasks = scripts.filter((name) => !combined || name !== 'test:android');
+  if (combined && tasks.includes('test:ios')) {
+    for (const name of tasks.filter(
+      (name) => !['test:ios', 'test:android:instrumentation'].includes(name),
+    ))
+      await run(name);
+    const results = await Promise.allSettled(
+      ['test:ios', 'test:android:instrumentation'].map(async (name) => run(name)),
+    );
+    for (const result of results) if (result.status === 'rejected') throw result.reason;
+  } else {
+    for (const name of tasks) await run(name);
+  }
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const platforms =
     parsePressayReleasePlatforms(process.env.DF_PRESSAY_PR_MOBILE_PLATFORMS) ??
     selectedPressayReleasePlatforms();
   const mobileRoot = fileURLToPath(new URL('../../', import.meta.url));
-  for (const script of mobileNativeChecks(platforms)) {
-    const result = spawnSync('pnpm', ['run', script], { cwd: mobileRoot, stdio: 'inherit' });
-    if (result.error) throw result.error;
-    if (result.status !== 0) {
-      process.exitCode = result.status ?? 1;
-      break;
-    }
-  }
+  const scripts = mobileNativeChecks(platforms);
+  await runNativeChecks(scripts, Boolean(process.env.DF_PR_HEAD), async (script) => {
+    const started = performance.now();
+    const status = await new Promise((resolve, reject) => {
+      const child = spawn('pnpm', ['run', script], { cwd: mobileRoot, stdio: 'inherit' });
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+    console.log('[mobile-native]', script, Math.round(performance.now() - started), 'ms', status);
+    if (status !== 0) throw new Error(script + ' failed: ' + status);
+  });
 }

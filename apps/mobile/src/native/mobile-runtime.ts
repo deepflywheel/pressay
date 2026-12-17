@@ -1,5 +1,10 @@
 import { RECORDING_MANIFEST_SCHEMA, type RecordingManifest } from '@pressay/local-storage';
-import type { ClientAsrDiagnostics, DictationContext, EncryptedContext } from '@pressay/contracts';
+import type {
+  CommandRequestBody,
+  ClientAsrDiagnostics,
+  DictationContext,
+  EncryptedContext,
+} from '@pressay/contracts';
 import type { PurchaseInstallation, StoreSdk } from '../app/features/purchases/store-purchases';
 import {
   Linking,
@@ -78,6 +83,7 @@ export interface KeyboardVoiceEvent {
    */
   runMode?: KeyboardRunMode;
   selection?: string;
+  writingContext?: CommandRequestBody['context'];
   /** Only follow `commit`: translate “run” into the target language frozen at `T_confirm` (=`commit.json.outputLanguage`); by default, it uses normal oral translation. */
   outputLanguage?: string;
   context?: DictationContext | EncryptedContext;
@@ -659,6 +665,10 @@ export const mobileRuntime = {
   },
   onAudioCaptureInterrupted(listener: (event: AudioCaptureInterruptedEvent) => void): () => void {
     const subscription = emitter?.addListener('PressayAudioCaptureTerminal', listener);
+    return () => subscription?.remove();
+  },
+  onKeyboardPrepare(listener: () => void): () => void {
+    const subscription = emitter?.addListener('PressayKeyboardPrepare', listener);
     return () => subscription?.remove();
   },
   onKeyboardVoiceRequest(listener: (event: KeyboardVoiceEvent) => void): () => void {

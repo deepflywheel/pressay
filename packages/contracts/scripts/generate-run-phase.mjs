@@ -84,6 +84,8 @@ const SPEECH_FALLBACK = {
 const SPEECH_TICKET = {
   connectTimeoutMs: 10_000,
   sonioxPrimaryConnectTimeoutMs: 2_000,
+  providerCooldownMs: 60_000,
+  accountWarmMs: 15_000,
   timeoutMs: 10_000,
   hedgeDelayMs: 2_500,
   maxAttempts: 3,
@@ -115,6 +117,8 @@ const SPEECH_TIMING = {
  * (`COMMAND_EXECUTION_TIMEOUT_MS`, 25 s) so the server answers first.
  */
 const COMMAND_LIMITS = {
+  beforeMaxLength: 2000,
+  afterMaxLength: 1000,
   instructionMaxLength: 500,
   textMaxLength: 20_000,
   requestTimeoutMs: 30_000,
@@ -174,6 +178,11 @@ export const COMMAND_LIMITS = ${JSON.stringify(COMMAND_LIMITS, null, 2)} as cons
 
 const swift = `/* ${BANNER} */
 /* ${OWNER} */
+
+public enum PressayWritingWindow {
+  public static let before = ${COMMAND_LIMITS.beforeMaxLength}
+  public static let after = ${COMMAND_LIMITS.afterMaxLength}
+}
 
 /// The user-visible run phases. Platforms may have finer-grained internal states and must map them to these six phases.
 public enum PressayRunPhase: String, CaseIterable {
@@ -292,6 +301,8 @@ object PressayRecordingLimits {
 
 /** Command mode limits shared by every client: UTF-16 lengths (instruction after trim) and the request timeout. */
 object PressayCommandLimits {
+  const val BEFORE_MAX_LENGTH = ${COMMAND_LIMITS.beforeMaxLength}
+  const val AFTER_MAX_LENGTH = ${COMMAND_LIMITS.afterMaxLength}
   const val INSTRUCTION_MAX_LENGTH = ${COMMAND_LIMITS.instructionMaxLength}
   const val TEXT_MAX_LENGTH = ${COMMAND_LIMITS.textMaxLength}
   const val REQUEST_TIMEOUT_MS = ${COMMAND_LIMITS.requestTimeoutMs}L

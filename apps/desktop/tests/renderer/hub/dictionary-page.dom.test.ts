@@ -216,7 +216,7 @@ it.each([
   ['en-US', ['All', 'Auto-added', 'Manually-added'], 'Search'],
   ['zh-TW', ['全部', '自動新增', '手動新增'], '搜尋'],
 ] as const)(
-  'pressay-rf-2026-09-15-2 %s 来源标签简短，常驻搜索框无数量旁注，Esc 清空查询且焦点留在框里',
+  'pressay-rf-2026-09-15-2 %s 来源标签简短，搜索框展开时无数量旁注，Esc 清空查询且焦点留在框里',
   async (locale, labels, placeholder) => {
     await render(locale);
 
@@ -229,7 +229,7 @@ it.each([
     // The search box in the toolbar is set to "secondary" according to HeroUI Pro, regardless of the surface.
     expect(field.classList.contains('search-field--secondary')).toBe(true);
     expect(field.classList.contains('search-field--primary')).toBe(false);
-    expect(field.className).toContain('w-60');
+    expect(field.dataset.filled).toBe('false');
     expect(toolbar.querySelector(`button[aria-label="${placeholder}"]`)).toBeNull();
     const input = field.querySelector<HTMLInputElement>('input[type="search"]')!;
 
@@ -247,6 +247,7 @@ it.each([
 
     expect(words()).toHaveLength(0);
     expect(input.value).toBe('PRESS');
+    expect(field.dataset.filled).toBe('true');
     await click(input);
     await act(async () => {
       await userEvent.keyboard('{Escape}');
@@ -255,6 +256,7 @@ it.each([
     expect(toolbar.querySelector('input[type="search"]')).toBe(input);
     expect(input.value).toBe('');
     expect(document.activeElement).toBe(input);
+    expect(field.dataset.filled).toBe('false');
     expect(words()).toEqual(['深飞轮']);
 
     await click(button(labels[0]));
@@ -263,7 +265,7 @@ it.each([
   },
 );
 
-it('搜索框失焦从不收起；非空查询失焦后保留且不抢焦点，清除按钮清空查询', async () => {
+it('搜索框非空时失焦保持展开；非空查询失焦后保留且不抢焦点，清除按钮清空查询', async () => {
   await render();
   const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;
   await click(input);

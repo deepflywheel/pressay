@@ -274,19 +274,15 @@ test('pressay-rf-2026-09-15-4 首页品牌主张、使用收益与简短用法�
   const modeRows = ['dictation', 'translation', 'command'].map((mode) =>
     hub.getByTestId(`home-mode-${mode}`),
   );
-  const modeTops = await Promise.all(
-    modeRows.map((row) => row.evaluate((node) => node.getBoundingClientRect().top)),
-  );
-
-  expect(new Set(modeTops).size).toBe(1);
-
-  const buttonBottoms = await Promise.all(
-    modeRows.map((row) =>
-      row.getByRole('button').evaluate((node) => node.getBoundingClientRect().bottom),
-    ),
-  );
-
-  expect(new Set(buttonBottoms).size).toBe(1);
+  const modeBoxes = await Promise.all(modeRows.map((row) => row.boundingBox()));
+  expect(new Set(modeBoxes.map((box) => box!.x)).size).toBe(1);
+  for (const [i, row] of modeRows.entries()) {
+    const box = modeBoxes[i]!;
+    const button = (await row.getByRole('button').boundingBox())!;
+    if (i > 0) expect(box.y).toBeGreaterThanOrEqual(modeBoxes[i - 1]!.y + modeBoxes[i - 1]!.height);
+    expect(button.y).toBeGreaterThanOrEqual(box.y);
+    expect(button.y + button.height).toBeLessThanOrEqual(box.y + box.height);
+  }
   await expect(hub.getByTestId('home-speed-gauge')).toHaveCount(0);
 
   for (const scheme of ['light', 'dark'] as const) {
@@ -294,13 +290,15 @@ test('pressay-rf-2026-09-15-4 首页品牌主张、使用收益与简短用法�
     await shoot(hub, `hub-home-focused-${scheme}`);
   }
 
-  // The wide window layout for the Pro statistical card has four columns per line (hub「Home Page Level»); numbers and units are not broken into lines.
+  // Wide windows pair a two-by-two insights grid with a separate column of shortcuts.
   const wide = await hub
     .getByTestId('home-insights')
     .locator('section')
     .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top));
 
-  expect(new Set(wide).size).toBe(1);
+  expect(wide[0]).toBe(wide[1]);
+  expect(wide[2]).toBe(wide[3]);
+  expect(wide[2]!).toBeGreaterThan(wide[0]!);
 
   // Minimal window retreat of two rows and two columns.
   await fixVisualViewport(hub, { width: 900, height: 620 });

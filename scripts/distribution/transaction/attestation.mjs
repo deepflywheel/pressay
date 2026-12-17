@@ -217,7 +217,13 @@ export function parseRegistry(
   bundleScope = parseBundleScope(text),
 ) {
   const sections = registrySections(text);
-  const state = sentence(fields(sections.get('阻断') ?? []).get('状态')?.value);
+  const settings = fields(sections.get('阻断') ?? []);
+  const state = sentence(settings.get('状态')?.value);
+  const execution = sentence(settings.get('执行')?.value);
+  if (execution && execution !== '全量') throw new Error('Unknown acceptance execution mode');
+  const fullRun = execution === '全量';
+  const format = sentence(settings.get('条目')?.value);
+  if (format && format !== '行内') throw new Error('Unknown acceptance case format');
   if (!BLOCKING_STATES.has(state))
     throw new Error(`manual-cases.md 的阻断状态只能是 ${[...BLOCKING_STATES].join('或')}`);
   const acceptanceDependencies = codes(
@@ -320,6 +326,7 @@ export function parseRegistry(
       key,
       historical,
       title: section.title,
+      inline: format === '行内',
       doc,
       platforms,
       smoke,
@@ -330,10 +337,29 @@ export function parseRegistry(
     });
   }
   if (docs.length === 0) throw new Error('manual-cases.md 没有登记任何用例文档');
+  // Multiple stable ledger keys can own disjoint rows in one physical checklist.
+  const owners = new Map();
+  for (const entry of docs.filter((item) => item.inline)) {
+    if (!owners.has(entry.doc)) owners.set(entry.doc, new Map());
+    entry.rowOwners = owners.get(entry.doc);
+    for (const id of entry.casePlatforms.keys()) {
+      if (entry.rowOwners.has(id)) throw new Error(`${entry.doc}: duplicate registration: ${id}`);
+      entry.rowOwners.set(id, entry.key);
+    }
+  }
   const historicalKeys = docs.flatMap((doc) => [...doc.historical.keys()]);
   if (new Set(historicalKeys).size !== historicalKeys.length)
     throw new Error('文档间的历史编号重复');
-  return { ...bundleScope, blocking: state === '拦截', acceptanceDependencies, versions, docs };
+  if (fullRun && docs.some((doc) => doc.scopes.size || doc.periods.size || doc.shared.size))
+    throw new Error('Full acceptance cannot use selective scopes, periods or shared results');
+  return {
+    ...bundleScope,
+    fullRun,
+    blocking: state === '拦截',
+    acceptanceDependencies,
+    versions,
+    docs,
+  };
 }
 
 /** The directory ranges ending with `/**` are matched by prefix, and files starting with a dot (e.g., ios/.xcode.env) are also included. */
@@ -408,7 +434,69 @@ export function platformScopes({ registry, packages }) {
   return scopes;
 }
 
-export function parseCases(text, doc) {
+// A shared row keeps the original per-platform IDs. Each platform must resolve
+// to exactly one ID, so a common description never grants cross-platform credit.
+const hasInlineRows = (text) => /^- \[[ x]\] \*\*[A-Z]\d+ /mu.test(text);
+const INLINE_HEADING = /^## (.+) \[([^\]]+)\]$/u;
+const INLINE_ROW = /^- \[[ x]\] \*\*([A-Z]\d+(?: \/ [A-Z]\d+)*) ([^*]+)\*\* → (.+) → (.+。)$/u;
+
+function inlineCases(text, doc, registration) {
+  const cases = [];
+  const seen = new Set();
+  const lines = text.split('\n');
+  let heading;
+  let platforms;
+  for (const [index, line] of lines.entries()) {
+    if (line.startsWith('## ')) {
+      heading = line.slice(3);
+      const names = line.match(INLINE_HEADING)?.[2].split(' · ') ?? [];
+      platforms = names.map((name) => PLATFORMS[name]);
+      if (!names.length || platforms.some((p) => !p) || new Set(platforms).size !== names.length)
+        throw new Error(`${doc}: invalid platform heading: ${line}`);
+      continue;
+    }
+    if (!line.startsWith('- [')) continue;
+    const match = line.match(INLINE_ROW);
+    if (
+      !match ||
+      !heading ||
+      !match[2].trim() ||
+      line.split('→').length !== 3 ||
+      !match[3].trim() ||
+      !match[4].slice(0, -1).trim()
+    )
+      throw new Error(`${doc}: invalid acceptance row: ${line}`);
+    const ids = match[1].split(' / ');
+    if (registration?.rowOwners) {
+      const owner = registration.rowOwners.get(ids[0]);
+      if (!owner || ids.some((id) => registration.rowOwners.get(id) !== owner))
+        throw new Error(`${doc}: missing or inconsistent registration: ${match[1]}`);
+      if (owner !== registration.key) continue;
+    }
+    if (registration) {
+      const assigned = ids.flatMap((id) => registration.casePlatforms.get(id) ?? []);
+      if (
+        ids.some((id) => !registration.casePlatforms.has(id)) ||
+        assigned.length !== platforms.length ||
+        platforms.some((p) => !assigned.includes(p))
+      )
+        throw new Error(`${doc}: platform mismatch: ${match[1]}`);
+    }
+    let end = index + 1;
+    while (lines[end]?.startsWith('  - ')) end++;
+    const section = ['## ' + heading, ...lines.slice(index, end)].join('\n').trimEnd();
+    for (const id of ids) {
+      if (seen.has(id)) throw new Error(`${doc} 的用例编号重复：${id}`);
+      seen.add(id);
+      cases.push({ id, title: match[2], heading, platforms, ids, section });
+    }
+  }
+  if (!cases.length) throw new Error(`${doc}: no acceptance rows`);
+  return cases;
+}
+
+export function parseCases(text, doc, registration) {
+  if (registration?.inline || hasInlineRows(text)) return inlineCases(text, doc, registration);
   const cases = [];
   for (const line of text.split('\n')) {
     const match = line.match(CASE_HEADING);
@@ -421,10 +509,13 @@ export function parseCases(text, doc) {
 }
 
 /**
- * Test case section: from the numbered title to the next equivalent or higher-level title.
+ * Inline cases bind the platform heading, one row and its notes. Archived cases
+ * span the numbered title to the next equivalent or higher-level title.
  * Lines starting with # in the code block are not considered headers; blank spaces at the end of lines and empty lines at the end of sections are not considered variations. Returns null if the case is not found.
  */
 export function caseSection(text, id) {
+  if (hasInlineRows(text))
+    return inlineCases(text, id).find((item) => item.id === id)?.section ?? null;
   const lines = text.split('\n');
   const start = lines.findIndex((line) => line.match(CASE_HEADING)?.[1] === id);
   if (start < 0) return null;
@@ -575,9 +666,12 @@ export function judgeManualAttestations({
   });
 
   const known = new Map();
+  // A case narrowed to fewer platforms than its document (single-case platforms) withdraws the others: old
+  // records there are kept but no longer count, like a retirement. Platforms the document never covered stay invalid.
+  const narrowed = new Set();
   for (const doc of registry.docs) {
     const text = read(doc.doc);
-    const cases = parseCases(text, doc.doc);
+    const cases = parseCases(text, doc.doc, doc);
     for (const id of [
       ...doc.smoke,
       ...doc.scopes.keys(),
@@ -590,6 +684,9 @@ export function judgeManualAttestations({
     }
     for (const c of cases) {
       const casePlatforms = doc.casePlatforms.get(c.id) ?? doc.platforms;
+      for (const platform of doc.platforms) {
+        if (!casePlatforms.includes(platform)) narrowed.add(`${platform} ${doc.key}/${c.id}`);
+      }
       for (const platform of casePlatforms) {
         const smoke = doc.smoke.has(c.id);
         const group = doc.shared?.get(c.id)?.includes(platform) ? doc.shared.get(c.id) : [platform];
@@ -606,7 +703,7 @@ export function judgeManualAttestations({
           sharedWith: group,
           scope: caseScope({ doc, id: c.id, platform, scopes }),
           groupScopes: group.map((p) => caseScope({ doc, id: c.id, platform: p, scopes })),
-          section: caseSection(text, c.id),
+          section: c.section ?? caseSection(text, c.id),
         });
       }
     }
@@ -645,7 +742,8 @@ export function judgeManualAttestations({
   }
   for (const record of records) {
     for (const key of record.cases) {
-      if (retired.has(`${record.platform} ${key}`)) continue;
+      if (retired.has(`${record.platform} ${key}`) || narrowed.has(`${record.platform} ${key}`))
+        continue;
       if (!known.has(`${record.platform} ${key}`) && !historical.has(`${record.platform} ${key}`))
         throw new Error(
           `确认台账记录「${record.title}」引用了 ${PLATFORM_NAMES[record.platform]} 上不存在的用例：${key}`,
@@ -779,7 +877,11 @@ export function judgeManualAttestations({
     const then = major(versionAt(r.commit, r.platform));
     return then !== null && then === major(versionAt(head, r.platform));
   };
-  const counted = records.filter(counts);
+  // Full runs bind evidence to this exact product revision. The ledger lives in a
+  // separate snapshot, so recording evidence does not change the product revision.
+  const counted = registry.fullRun
+    ? records.filter((record) => record.commit === head)
+    : records.filter(counts);
 
   const cases = [...known.values()]
     .filter((c) => platforms.includes(c.platform))
@@ -1219,7 +1321,7 @@ function main(argv) {
     for (const key of cases) {
       const [docKey, id] = key.split('/');
       const doc = registry.docs.find((d) => d.key === docKey);
-      const exists = doc && parseCases(read(doc.doc), doc.doc).some((c) => c.id === id);
+      const exists = doc && parseCases(read(doc.doc), doc.doc, doc).some((c) => c.id === id);
       if (!exists || !(doc.casePlatforms.get(id) ?? doc.platforms).includes(platform)) {
         throw new Error(`${PLATFORM_NAMES[platform]} 上没有登记用例：${key}`);
       }

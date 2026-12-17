@@ -78,7 +78,7 @@ const rows = [
   </div>
 </div>
 <div class="places-details">
-  <p>{pick(locale, HOME_PLACES.body)}</p>
+  <p>{HOME_PLACES.body.map((line) => <span>{pick(locale, line)}</span>)}</p>
   <PlatformList download={download} variant="tertiary" />
 </div>
 <script>

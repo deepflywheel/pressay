@@ -48,6 +48,8 @@ object PressaySpeechFallback {
 object PressaySpeechTicket {
   const val CONNECT_TIMEOUT_MS = 10000L
   const val SONIOX_PRIMARY_CONNECT_TIMEOUT_MS = 2000L
+  const val PROVIDER_COOLDOWN_MS = 60000L
+  const val ACCOUNT_WARM_MS = 15000L
   const val TIMEOUT_MS = 10000L
   const val HEDGE_DELAY_MS = 2500L
   const val MAX_ATTEMPTS = 3L
@@ -81,6 +83,8 @@ object PressayRecordingLimits {
 
 /** Command mode limits shared by every client: UTF-16 lengths (instruction after trim) and the request timeout. */
 object PressayCommandLimits {
+  const val BEFORE_MAX_LENGTH = 2000
+  const val AFTER_MAX_LENGTH = 1000
   const val INSTRUCTION_MAX_LENGTH = 500
   const val TEXT_MAX_LENGTH = 20000
   const val REQUEST_TIMEOUT_MS = 30000L

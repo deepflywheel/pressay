@@ -58,11 +58,14 @@
   }
 
   .admin-login-heading {
-    @apply flex items-center justify-center gap-2;
+    @apply flex flex-col items-center justify-center gap-4;
   }
 
   .admin-login-mark {
-    @apply shrink-0 text-accent;
+    @apply flex items-center gap-5 text-accent;
+    & > span:last-of-type {
+      order: 2;
+    }
   }
 
   /* Login title taken from HeroUI Typography's h4 level (20/28, 600, tracking-tight). */
@@ -82,10 +85,9 @@
   }
 
   .admin-sidebar {
-    @apply sticky top-0 flex h-screen flex-col gap-4 border-e border-separator bg-background px-3 py-4;
+    @apply sticky top-0 flex h-screen flex-col gap-4 border-e border-separator bg-surface px-3 py-4 overflow-y-auto;
   }
 
-  /* Sidebar Header: The Pro version of the sidebar header consists of a avatar, a name (14 characters per entry, with a total of 500 entries possible), and a color scheme for the character (12 characters per entry, with a total of 500 characters possible). If the email address is too long, it will be truncated. */
   .admin-identity {
     @apply flex min-h-11 min-w-0 items-center gap-3 px-4 text-foreground;
   }
@@ -95,9 +97,8 @@
     @apply leading-tight;
   }
 
-  /* Pro sidebar menu items should be spaced 2px apart. */
   .admin-nav {
-    @apply grid gap-0.5;
+    @apply grid gap-6 pt-3;
   }
 
   /* Pro Sidebar Menu Items: 36px height, 16px rounded corners, 400 for unchecked state, 500 for checked state; the background color and interaction remain the same as HeroUI ghost buttons. */
@@ -134,9 +135,8 @@
     @apply w-full min-w-0 pb-10;
   }
 
-  /* Top bar 64px: The title block is vertically centered with the SM button. */
   .admin-header {
-    @apply mb-4 flex min-h-16 items-center justify-between gap-5 px-5 sm:px-6;
+    @apply mx-auto my-6 flex max-w-7xl items-center justify-between gap-3 px-5;
   }
 
   .admin-page-body {
@@ -144,12 +144,11 @@
   }
 
   .admin-header-title {
-    @apply flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1;
+    @apply flex min-w-0 items-center gap-x-2 gap-y-1;
   }
 
-  /* The page title remains h1, with a font size of h4 (20/28), which is the same as the Pro top bar title. */
   .admin-page-title {
-    @apply text-xl leading-7 tracking-normal;
+    @apply text-2xl leading-8 tracking-normal sm:text-[28px];
   }
 
   /* —— Metric Cards and Panels —— */
@@ -376,8 +375,11 @@
     @apply flex min-w-48 items-center justify-end gap-2;
   }
 
-  .timing-detail-drawer[data-placement='right'],
-  .admin-feedback-drawer[data-placement='right'] {
+  .admin-detail-drawer[data-placement='left'] {
+    width: min(640px, 100vw);
+    max-width: 100vw;
+  }
+  .timing-detail-drawer[data-placement='left'] {
     width: min(100vw, 960px);
     max-width: 100vw;
   }
@@ -461,9 +463,67 @@
     @apply px-0 pb-0;
   }
 
-  /* —— Narrow screen (768px and below): The sidebars are collapsed, and the HeroUI Drawer can be opened via the top bar button (Mobile version of Pro template) —— */
+  .admin-content[data-view='policies'] :is(.admin-header, .admin-page-body) {
+    max-width: 1176px;
+  }
+  .admin-topbar {
+    @apply flex h-15 items-center gap-4 border-b border-separator bg-surface px-6 text-sm;
+  }
+  .admin-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-collapsed .admin-sidebar {
+    @apply hidden;
+  }
+  .admin-policy-grid {
+    display: grid;
+    grid-template-columns: 34% 24% 24% 18%;
+    @apply items-center px-6 text-sm;
+  }
+  .admin-policy-head {
+    @apply bg-background py-3 text-xs font-medium text-muted;
+  }
+  .admin-policy-head span:last-child {
+    @apply text-right pr-3;
+  }
+  .admin-policy-row {
+    @apply min-h-20 py-4;
+  }
+  .admin-policy-row + .admin-policy-row {
+    @apply border-t border-separator;
+  }
+  .admin-policy-action {
+    @apply justify-self-end;
+  }
+  .admin-policy-label {
+    @apply sr-only;
+  }
+  @media (max-width: 1040px) {
+    .admin-policy-head {
+      @apply hidden;
+    }
+    .admin-policy-row {
+      grid-template-columns: 1fr 1fr auto;
+      @apply gap-y-3 px-4;
+    }
+    .admin-policy-row > :first-child {
+      grid-column: 1/3;
+    }
 
+    .admin-policy-label {
+      @apply not-sr-only text-xs text-muted;
+    }
+    .admin-policy-action {
+      grid-area: 1/3;
+    }
+    .admin-policy-row > div:nth-child(3) {
+      grid-column: 2/4;
+    }
+  }
   @media (max-width: 768px) {
+    .admin-topbar {
+      @apply hidden;
+    }
     .admin-shell {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -476,4 +536,300 @@
       @apply inline-flex;
     }
   }
+}
+
+@media (min-width: 769px) {
+  .admin-sidebar {
+    margin: 10px;
+    height: calc(100vh - 20px);
+    top: 10px;
+    border: 0;
+    border-radius: 20px;
+    background: var(--background);
+  }
+  .admin-shell,
+  .admin-content,
+  .admin-topbar {
+    background: var(--surface);
+  }
+  .admin-nav-item[aria-current='page'] {
+    background: var(--accent-soft);
+    color: var(--accent-soft-foreground);
+  }
+}
+.admin-login-card {
+  border-radius: 20px;
+  padding: 32px;
+  gap: 24px;
+}
+.admin-login-heading {
+  flex-direction: column;
+  gap: 18px;
+}
+.admin-login-header {
+  justify-items: center;
+}
+.policy-workspace {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+}
+.policy-list,
+.policy-simulator {
+  box-shadow: none;
+  border: 1px solid var(--separator);
+  border-radius: 18px;
+}
+@media (min-width: 1220px) {
+  .policy-workspace {
+    grid-template-columns: minmax(0, 1fr) 318px;
+  }
+  .policy-workspace .admin-policy-grid {
+    grid-template-columns: minmax(190px, 1.5fr) 1fr 1fr 76px;
+    gap: 12px;
+    padding-inline: 20px;
+  }
+}
+
+.policy-workspace .admin-policy-row {
+  min-height: 86px;
+  padding-block: 12px;
+}
+.policy-workspace [data-active='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.policy-workspace .policy-choose {
+  justify-content: flex-start;
+  text-align: left;
+  height: 56px;
+  padding: 0 10px;
+  gap: 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.policy-choose .policy-caption,
+.policy-ranges .policy-caption {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.policy-simulator {
+  padding: 22px;
+  gap: 22px;
+}
+.policy-simulator > div:nth-child(2) {
+  display: grid;
+  gap: 17px;
+}
+.policy-simulator [role='status'] {
+  display: grid;
+  gap: 4px;
+  background: var(--background);
+  padding: 16px;
+  border-radius: 12px;
+  line-height: 1.6;
+}
+.policy-simulator [role='status'] span {
+  font-size: 17px;
+}
+.policy-ranges {
+  border-top: 1px solid var(--separator);
+  padding-top: 18px;
+  font-size: 14px;
+}
+.policy-range-title {
+  display: block;
+  margin-bottom: 12px;
+}
+.policy-ranges div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  line-height: 36px;
+  font-size: 13px;
+}
+.policy-ranges [data-match='true'] {
+  font-weight: 700;
+}
+.policy-ranges .policy-caption {
+  margin-top: 12px;
+  @apply font-mono;
+}
+.metric-groups,
+.metric-group {
+  display: grid;
+  gap: 10px;
+}
+.metric-group h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: 8px;
+}
+.metric-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.metric-row:has(> :last-child:nth-child(2)) {
+  grid-template-columns: 1fr 1fr;
+}
+.metric-row .admin-metric {
+  min-height: 0;
+  gap: 6px;
+  padding: 15px 18px;
+  background: var(--background);
+  border: none;
+  box-shadow: none;
+  border-radius: 16px;
+}
+.metric-row .admin-metric-value {
+  font-size: 24px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.metric-groups:has(> :last-child:nth-child(3))
+  .metric-group:first-child
+  .admin-metric:first-child
+  .admin-metric-value {
+  color: var(--accent);
+}
+.usage-meter {
+  width: 92px;
+  margin-top: 6px;
+}
+.admin-attention-row {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.admin-attention-row .usage-meter {
+  width: 160px;
+  margin: 0;
+}
+.admin-attention-row p:first-child {
+  margin-right: auto;
+}
+.admin-shell table {
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell table th {
+  background: var(--background);
+  height: 40px;
+  color: var(--muted);
+}
+.admin-shell tbody td {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.admin-shell td:first-child,
+.admin-shell td:first-child p {
+  font-weight: 600;
+}
+.admin-shell tr:hover td {
+  background: var(--background);
+}
+.admin-audit-entry {
+  position: relative;
+  margin-left: 12px;
+  padding: 18px 0 18px 24px;
+  border-left: 1px solid var(--border);
+}
+.admin-audit-entry::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 25px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.admin-audit-target p {
+  font-weight: 600;
+}
+.admin-detail-drawer:not(.timing-detail-drawer) section {
+  border-bottom: 1px solid var(--border);
+  padding-block: 16px;
+}
+.timing-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 260px;
+  background: var(--background);
+  border-radius: 18px;
+}
+.timing-empty p {
+  font-size: 14px;
+  color: var(--muted);
+}
+.admin-login-card {
+  outline: 18px solid var(--background);
+  box-shadow: none;
+  margin-block: 18px;
+}
+.modal__dialog {
+  width: min(560px, 94vw);
+  max-width: 560px;
+  padding: 18px;
+}
+.modal__dialog p {
+  line-height: 1.8;
+}
+@media (max-width: 900px) {
+  .metric-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .metric-row,
+  .metric-row:has(> :last-child:nth-child(2)) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.metrics.metric-groups {
+  grid-template-columns: minmax(0, 1fr);
+}
+.admin-detail-drawer[data-placement='left'] {
+  border-radius: 0 18px 18px 0;
+  padding: 0;
+  gap: 0;
+}
+.admin-detail-drawer .admin-detail-header {
+  padding: 24px 56px 24px 28px;
+  border-bottom: 1px solid var(--border);
+}
+.admin-detail-header h2 {
+  font-size: 18px;
+  line-height: 28px;
+}
+.admin-detail-drawer .admin-detail-body {
+  padding: 16px 24px 24px;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.admin-detail-drawer .inquiry-details section:last-child {
+  border-bottom: 0;
+}
+.inquiry-details h3 {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.inquiry-details section + section {
+  margin-top: 8px;
+}
+.inquiry-details dl > div {
+  display: grid;
+  grid-template-columns: min(132px, 38%) minmax(0, 1fr);
+  padding-block: 10px;
+}
+.inquiry-details dt {
+  color: var(--muted);
 }

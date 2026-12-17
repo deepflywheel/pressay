@@ -9,6 +9,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { getServerEnv } from '../../config/env.js';
 
+import { clearAdminCookie, requireAdminSession } from './admin-browser.js';
 import { requireAdmin } from './admin-authorize.js';
 import { requireSession } from './authenticate.js';
 import { hasBillingCookie, requireBillingSession } from './billing-session.js';
@@ -79,7 +80,7 @@ const AUTH_PRE_HANDLERS: Readonly<Record<EndpointAuth, readonly AuthPreHandler[]
   'revenuecat-webhook': [],
   'stripe-signature': [],
   'bearer-session': [requireSession],
-  'admin-session': [requireSession, requireAdmin],
+  'admin-session': [requireAdminSession, requireAdmin],
   'website-session': [requireWebsiteSession],
   'optional-website-session': [],
 };
@@ -128,12 +129,13 @@ function authenticateChallenge(request: FastifyRequest): string {
 /**
  * Global response semantics.
  *
- * `Cache-Control: no-store` Without exception: This process does not provide any cacheable representations. Any exceptions must be addressed in the contract.
+ * `Cache-Control: no-store` is the default. Account avatars explicitly allow private revalidation.
  * WebSocket upgrades are not handled by this hook; the HTTP response body is always sent to here via `sendServiceResult`.
  */
 export function installHttpSemantics(app: FastifyInstance): void {
   app.addHook('onSend', async (request, reply, payload) => {
     if (!reply.hasHeader('Cache-Control')) reply.header('Cache-Control', 'no-store');
+    if (reply.statusCode === 401) clearAdminCookie(request, reply);
     if (reply.statusCode === 401 && !reply.hasHeader('WWW-Authenticate')) {
       reply.header('WWW-Authenticate', authenticateChallenge(request));
     }

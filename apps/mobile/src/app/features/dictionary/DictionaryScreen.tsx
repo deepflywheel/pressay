@@ -67,7 +67,13 @@ function SourceMark({
   size?: number;
 }): React.JSX.Element {
   const theme = useTheme();
-  return <Icon color={theme.muted} name={source === 'learned' ? 'sparkle' : 'quill'} size={size} />;
+  return (
+    <Icon
+      color={source === 'learned' ? theme.accent : theme.muted}
+      name={source === 'learned' ? 'sparkle' : 'quill'}
+      size={size}
+    />
+  );
 }
 
 /** Add and edit sharing a centered pop-up (same as Typeless): Add without an entry, edit with the entry that has been changed. */
@@ -242,16 +248,18 @@ export function DictionaryScreen(): React.JSX.Element {
     <Screen
       header={header}
       floating={
-        // Unique active action on the page: HeroUI primary icon button (highlighted in blue). According to the official example, the floating button in the lower right corner of the app remains on the screen and does not scroll with the list.
-        <HeroButton
-          accessibilityLabel={translate(locale, '添加到词典')}
-          isIconOnly
-          onPress={openAdding}
-          size="lg"
-          style={styles.fab}
-        >
-          <Icon color={theme.accentForeground} name="plus" size={24} />
-        </HeroButton>
+        visible.length > 0 || query.trim() ? (
+          // Unique active action on the page: HeroUI primary icon button (highlighted in blue). According to the official example, the floating button in the lower right corner of the app remains on the screen and does not scroll with the list.
+          <HeroButton
+            accessibilityLabel={translate(locale, 'mobile.dictionary.add')}
+            onPress={openAdding}
+            size="lg"
+            style={styles.fab}
+          >
+            <Icon color={theme.accentForeground} name="plus" size={17} />
+            <HeroButton.Label>{translate(locale, 'mobile.dictionary.add')}</HeroButton.Label>
+          </HeroButton>
+        ) : null
       }
       onScrollBeginDrag={() => setOpenRow(null)}
       scrollEnabled={!swiping}
@@ -280,7 +288,7 @@ export function DictionaryScreen(): React.JSX.Element {
         // Empty state copywriting is identical to the desktop version; refer to the Typeless desktop version: three tabs with the same title, each with a description.
         <View style={styles.empty}>
           <View style={styles.emptyIcon}>
-            <Icon color={theme.muted} name="sparkle" size={32} />
+            <Icon color={theme.accent} name="dictionary" size={32} />
           </View>
           <Heading align="center" localize={false} type="h4">
             {translate(locale, 'mobile.dictionary.empty.title')}
@@ -295,22 +303,18 @@ export function DictionaryScreen(): React.JSX.Element {
                   : 'mobile.dictionary.empty.all.body',
             )}
           </Text>
-          {/*
-           * In the empty state, "Add to Dictionary" does not take `secondary` separately (the light blue text appears on a neutral background, seemingly disabled). The page actively displays a highlighted blue button in the lower right corner.
-           * Here, `tertiary` is used.
-           */}
           <Button
-            label="添加到词典"
+            label="mobile.dictionary.add"
             onPress={openAdding}
             style={styles.emptyAction}
-            variant="tertiary"
+            size="sm"
           />
         </View>
       ) : (
         <Card style={styles.list}>
           {visible.map((entry, index) => (
             <React.Fragment key={entry.id}>
-              {index > 0 ? <Separator className="mx-4" /> : null}
+              {index > 0 ? <Separator className="ml-12 mr-4" /> : null}
               <SwipeRow
                 accessibilityLabel={entry.word}
                 actions={actionsOf(entry)}
@@ -362,7 +366,10 @@ export function DictionaryScreen(): React.JSX.Element {
                 <Dialog.Close accessibilityLabel={translate(locale, '关闭')} />
               </View>
               <Dialog.Title style={styles.dialogTitle}>
-                {translate(locale, editing ? 'mobile.dictionary.edit_title' : '添加到词典')}
+                {translate(
+                  locale,
+                  editing ? 'mobile.dictionary.edit_title' : 'mobile.dictionary.add',
+                )}
               </Dialog.Title>
               <TextField isInvalid={notice !== null}>
                 <Input
@@ -411,17 +418,17 @@ const createStyles = (theme: Theme) =>
     },
     searchField: { flex: 1 },
     searchInput: { fontSize: 16 },
-    empty: { alignItems: 'center', paddingTop: 78, paddingHorizontal: 28, gap: 10 },
+    empty: { alignItems: 'center', paddingTop: 84, paddingHorizontal: 28, gap: 10 },
     emptyIcon: {
-      width: 76,
-      height: 76,
+      width: 64,
+      height: 64,
       borderRadius: 24,
       backgroundColor: theme.surfaceSecondary,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: 7,
     },
-    emptyAction: { alignSelf: 'stretch' },
+    emptyAction: { alignSelf: 'center' },
     emptyText: {
       fontSize: 14,
       lineHeight: 21,
@@ -432,7 +439,7 @@ const createStyles = (theme: Theme) =>
     list: { marginTop: 16 },
     // The line height and padding are set according to the HeroUI ListGroup standards (16 for all sides, 56 for the single line).
     entry: {
-      minHeight: 56,
+      minHeight: 50,
       paddingHorizontal: 16,
       flexDirection: 'row',
       alignItems: 'center',
@@ -442,7 +449,7 @@ const createStyles = (theme: Theme) =>
     fab: { position: 'absolute', right: 24, bottom: 28 },
     // Official text input dialog box: The close button is on a separate line to the right, 24 units below the title. The button row is to the right, with a spacing of 12 units. The distance from the input box to the button row is also 24 units.
     dialogClose: { alignItems: 'flex-end' },
-    dialogTitle: { marginBottom: 24 },
+    dialogTitle: { marginBottom: 14 },
     dialogInput: { fontSize: 16 },
     dialogActions: {
       flexDirection: 'row',

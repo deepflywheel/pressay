@@ -3,7 +3,8 @@ import { IOS_SIMULATOR_REQUIREMENTS } from '../../../apps/mobile/scripts/ios-tes
 import { androidRequirements } from '../../../apps/mobile/scripts/android-toolchain.mjs';
 import { assertDesktopTestCollection } from '../../../apps/desktop/scripts/verification/verify-test-collection.mjs';
 
-import { spawnSync } from 'node:child_process';
+import { promisify } from 'node:util';
+import { spawnSync, execFile } from 'node:child_process';
 import { randomUUID, createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -24,6 +25,7 @@ import {
 import { windowsHostDependencyPowerShell } from '../../../scripts/toolchain/scripts/windows-host/powershell.mjs';
 import {
   openWindowsHost,
+  probeGuest,
   resolveWindowsHost,
 } from '../../../scripts/toolchain/scripts/windows-host/channel.mjs';
 import { assertPressayElectronUpdateRuntime } from './check-electron-update-runtime.mjs';
@@ -381,7 +383,27 @@ function checkLocalization() {
     ]);
 }
 
-export function checkTestCollection() {
+const execAsync = promisify(execFile);
+
+// Configurations in one package may share Vite caches. Keep them in one lane.
+export async function collectPackages(packages, collect) {
+  let next = 0;
+  let failure;
+  async function lane() {
+    while (!failure && next < packages.length) {
+      try {
+        await collect(packages[next++]);
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+  }
+  await Promise.all([lane(), lane()]);
+  if (failure) throw failure;
+}
+
+export async function checkTestCollection() {
+  const paths = gitFiles();
   // The collected data is accumulated according to the relative path of the repositories, and then subtracted from the entire set of test files within the tree.
   // Only assert that "each configuration collects non-empty test cases" can withstand empty runs, but cannot withstand reverse chain breaks.
   // A test file that has never been collected by the runner, yet it still shows "it has always been green".
@@ -393,10 +415,10 @@ export function checkTestCollection() {
     (includeProductTests ||
       file.startsWith('apps/') ||
       (scopedPackages.length > 0 && file.startsWith('packages/')));
-  const packageJsonPaths = pressayVitestManifestPaths(gitFiles().filter(inScope));
+  const packageJsonPaths = pressayVitestManifestPaths(paths.filter(inScope));
   let configurations = 0;
   let tests = 0;
-  for (const packageJsonPath of packageJsonPaths) {
+  await collectPackages(packageJsonPaths, async (packageJsonPath) => {
     const packageRoot = path.dirname(path.join(gitRoot, packageJsonPath));
     const packageJson = JSON.parse(readFileSync(path.join(gitRoot, packageJsonPath), 'utf8'));
     if (
@@ -404,7 +426,7 @@ export function checkTestCollection() {
         /\bvitest\b/u.test(script),
       )
     )
-      continue;
+      return;
     const configDirectories = packageRoot === pressayRoot ? ['', 'config'] : [''];
     const configs = configDirectories.flatMap((directory) =>
       readdirSync(path.join(packageRoot, directory))
@@ -415,9 +437,12 @@ export function checkTestCollection() {
     const targets = configs.length > 0 ? configs : [undefined];
     for (const config of targets) {
       const files = new Set();
-      const output = runVitest(packageRoot, ['list', ...(config ? ['--config', config] : [])], {
-        capture: true,
-      });
+      const vitest = path.join(packageRoot, 'node_modules', 'vitest', 'vitest.mjs');
+      const { stdout: output } = await execAsync(
+        process.execPath,
+        [vitest, 'list', ...(config ? ['--config', config] : [])],
+        { cwd: packageRoot, maxBuffer: 16 * 1024 * 1024 },
+      );
       let count = 0;
       for (const line of output.split(/\r?\n/u)) {
         const file = line.split(' > ', 1)[0]?.trim();
@@ -438,7 +463,7 @@ export function checkTestCollection() {
       tests += count;
       if (packageRoot === desktopRoot) desktopSuites.set(config, files);
     }
-  }
+  });
   if (selectedApp('desktop')) {
     assertDesktopTestCollection(
       desktopSuites.get('vitest.config.ts') ?? new Set(),
@@ -449,7 +474,7 @@ export function checkTestCollection() {
     `[pressay-preflight] Vitest ${configurations} 个配置共收集 ${tests} 条测试。\n`,
   );
 
-  const playwrightConfigs = pressayPlaywrightConfigPaths(gitFiles().filter(scopedPath));
+  const playwrightConfigs = pressayPlaywrightConfigPaths(paths.filter(scopedPath));
   if (!scopedApps && playwrightConfigs.length === 0)
     throw new Error('Pressay 没有发现 Playwright 配置');
   let playwrightTests = 0;
@@ -489,7 +514,7 @@ export function checkTestCollection() {
 
   if (includeProductTests) {
     const manifest = JSON.parse(readFileSync(path.join(gitRoot, 'package.json'), 'utf8'));
-    const repositoryTests = pressayRepositoryTestPaths(gitFiles(), manifest);
+    const repositoryTests = pressayRepositoryTestPaths(paths, manifest);
     for (const file of repositoryTests) collected.add(file);
     process.stdout.write(
       `[pressay-preflight] Node 仓库测试入口收集 ${repositoryTests.length} 个文件。\n`,
@@ -497,7 +522,7 @@ export function checkTestCollection() {
   }
 
   const plan = resolvePressayTestCoveragePlan(
-    pressayTestFilePaths(gitFiles().filter(inScope)),
+    pressayTestFilePaths(paths.filter(inScope)),
     PRESSAY_NATIVE_TEST_ENTRIES.filter((entry) => scopedPath(entry.prefix)),
   );
   const orphans = plan.collectable.filter((testPath) => !collected.has(testPath));
@@ -520,19 +545,40 @@ export function checkTestCollection() {
   );
 }
 
-function checkScriptSyntax() {
+async function checkScriptSyntax() {
   const scopedPr = scopedApps !== null && prPlatforms !== null;
   const candidates = gitFiles().filter(scopedPath);
   const scripts = pressayScriptPaths(
-    scopedPr ? candidates.filter((file) => /^(?:apps|packages)\//u.test(file)) : candidates,
+    scopedPr
+      ? candidates.filter(
+          (file) =>
+            /^(?:apps|packages)\//u.test(file) ||
+            file === 'scripts/verification/e2e/desktop-mirror-inputs.mjs',
+        )
+      : candidates,
   );
   if (!scopedPr && scripts.length === 0)
     throw new Error('Pressay preflight 没有发现可检查的 Node 脚本');
-  for (const repositoryPath of scripts) {
-    runChecked(process.execPath, ['--check', path.join(gitRoot, repositoryPath)], {
-      capture: true,
-    });
+  let next = 0;
+  let failure;
+  async function lane() {
+    while (!failure && next < scripts.length) {
+      const file = scripts[next++];
+      await new Promise((resolve) =>
+        execFile(
+          process.execPath,
+          ['--check', path.join(gitRoot, file)],
+          { cwd: gitRoot },
+          (error, stdout, stderr) => {
+            if (error) failure ??= new Error(file + ' ' + stderr, { cause: error });
+            resolve();
+          },
+        ),
+      );
+    }
   }
+  await Promise.all(Array.from({ length: 4 }, lane));
+  if (failure) throw failure;
   process.stdout.write(`[pressay-preflight] Node 脚本语法 ${scripts.length}/${scripts.length}。\n`);
 }
 
@@ -680,16 +726,15 @@ async function checkWindowsHost() {
   try {
     const facts = await session.facts();
     await session.assertInteractiveSession(facts);
-    await session.assertStagingRoundTrip();
+    await probeGuest(() => session.assertStagingRoundTrip());
     // The Node/pnpm of the executor determines the toolchain based on the repository's declaration, and does not compare with the host: the host itself may have drifted.
     // The access behavior should not vary depending on which host happens to have what installed.
     const toolchain = repositoryToolchain();
-    const dependency = await session.run(
-      windowsHostDependencyPowerShell({ packageManager: toolchain.packageManager }),
-      {
+    const dependency = await probeGuest(() =>
+      session.run(windowsHostDependencyPowerShell({ packageManager: toolchain.packageManager }), {
         label: 'Windows 执行环境依赖探针',
         marker: 'DF_WINDOWS_PREFLIGHT_OK',
-      },
+      }),
     );
     const dependencyProofSource = /DF_WINDOWS_PREFLIGHT_OK:(\{.*\})/u.exec(dependency.stdout)?.[1];
     if (!dependencyProofSource) {
@@ -785,7 +830,12 @@ async function main(apps, selectedStages) {
     );
   }
   const startedAt = Date.now();
-  for (const stageId of selectedStages) {
+  // Surface an unavailable guest before paying for full test collection.
+  const order =
+    scopedPurpose === 'pr' && selectedStages.includes('windows-host')
+      ? ['windows-host', ...selectedStages.filter((id) => id !== 'windows-host')]
+      : selectedStages;
+  for (const stageId of order) {
     const stageStartedAt = Date.now();
     process.stdout.write(`\n[pressay-preflight] ${stageId}...\n`);
     await preflightStages.get(stageId)();

@@ -1,3 +1,4 @@
+import { deletionCopy } from '@pressay/contracts';
 import { expect, test } from '../fixtures';
 import { mockBilling } from '../billing-fixture';
 import { BILLING_COPY } from '../../../src/content/billing';
@@ -224,19 +225,27 @@ for (const [prefix, locale] of [
             );
           }
           if (path === 'updates') {
-            // The title should have a unique visual focus for each update (h2 30px); the version number and date should be in smaller text as a label.
-            await expect(page.locator('[data-release-version] h2').first()).toHaveCSS(
+            // Each year is a heading above the current and historical releases.
+            await expect(page.locator('.year > h2').first()).toHaveCSS(
               'font-size',
-              '30px',
+              width <= 800 ? '20px' : '24px',
             );
-            await expect(page.locator('[data-release-version] h3')).toHaveCount(0);
-            await expect(page.locator('[data-release-version] time').first()).toHaveCSS(
+            const releases = page.locator('[data-release-version]');
+            await expect(releases.first().locator('h3')).toHaveCSS(
               'font-size',
-              '12px',
+              width <= 800 ? '21px' : '26px',
             );
-            await expect(page.locator('[data-release-version] li').first()).toHaveCSS(
+            await expect(releases.nth(1).locator('h3')).toHaveCSS(
               'font-size',
-              '16px',
+              width <= 800 ? '18px' : '20px',
+            );
+            await expect(releases.first().locator('time')).toHaveCSS(
+              'font-size',
+              width <= 800 ? '13px' : '14px',
+            );
+            await expect(releases.first().locator('li').first()).toHaveCSS(
+              'font-size',
+              width <= 800 ? '15px' : '16px',
             );
           }
         }
@@ -307,6 +316,14 @@ for (const [prefix, locale] of [
             json: { challengeToken: 'typography-challenge', resendAfterSeconds: 60 },
           }),
         );
+        await page.route('**/api/v1/me/deletion-auth', (route) =>
+          route.fulfill({
+            json:
+              route.request().postDataJSON().action === 'options'
+                ? { kind: 'options', current: 'email_otp', methods: ['email_otp'] }
+                : { kind: 'verified', proof: 'x'.repeat(43) },
+          }),
+        );
         await page.route('**/api/v1/me', (route) =>
           route.fulfill({ status: 503, json: { code: 'upstream_unavailable' } }),
         );
@@ -334,12 +351,11 @@ for (const [prefix, locale] of [
           .getByRole('button', { name: BILLING_COPY.deleteAccount[locale], exact: true })
           .click();
         const dialog = page.getByRole('alertdialog');
-        await dialog.getByLabel(BILLING_COPY.confirmEmail[locale]).fill('billing-test@example.com');
+        const ui = deletionCopy(locale);
         await dialog.getByRole('button', { name: BILLING_COPY.sendCode[locale] }).click();
         await dialog.getByLabel(BILLING_COPY.code[locale], { exact: true }).fill('123456');
-        await dialog
-          .getByRole('button', { name: BILLING_COPY.deleteAccount[locale], exact: true })
-          .click();
+        await dialog.getByRole('button', { name: ui.verify, exact: true }).click();
+        await dialog.getByRole('button', { name: ui.remove, exact: true }).click();
 
         await expect(dialog.getByRole('alert')).toBeVisible();
         await expectReadableText(dialog);

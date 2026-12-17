@@ -1,7 +1,7 @@
 {
   "name": "@pressay/desktop",
   "productName": "Pressay",
-  "version": "1.5.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "description": "Pressay Desktop — press and say, everywhere you type",
@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@deepflywheel/devlog": "file:../../packages/devlog/releases/0.2.0/package.tgz",
-    "@deepflywheel/oauth": "file:../../packages/oauth/releases/0.1.0/package.tgz",
+    "@deepflywheel/oauth": "file:../../packages/oauth/releases/0.3.0/package.tgz",
     "@deepflywheel/speech": "file:../../packages/speech/releases/0.7.0/package.tgz",
     "@pressay/contracts": "workspace:*",
     "@pressay/insights": "workspace:*",

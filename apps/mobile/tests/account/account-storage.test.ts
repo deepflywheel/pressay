@@ -44,14 +44,18 @@ describe('移动端账户存储与历史', () => {
       'freshlyLoadedForCurrentOwner: { PressayStore.preferences(ownerId: owner) }',
     );
 
-    // The opening action only applies to accounts and host levels during the display period.
+    // The quota notice carries no action on iOS (App Review 4.4); it is shown only for the account and host
+    // generation it was scheduled for.
     const quotaAction =
       keyboard
         .split('private func showQuotaNotice(')[1]
         ?.split('private func openAppFromNotice')[0] ?? '';
+    const quotaSchedule =
+      keyboard.split('self.showQuotaNotice(notice, generation: generation)')[0]?.slice(-400) ?? '';
 
-    expect(quotaAction).toContain('self.ownerId() == quota.ownerId');
-    expect(quotaAction).toContain('self.hostSessionGeneration == generation');
+    expect(quotaAction).toContain('action: nil');
+    expect(quotaSchedule).toContain('self.ownerId() == notice.ownerId');
+    expect(quotaSchedule).toContain('self.hostSessionGeneration == generation');
 
     // Draft has been retired with the editing area: The keyboard no longer persists any pending text.
     expect(keyboard).not.toContain('writeDraft(');

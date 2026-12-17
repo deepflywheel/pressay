@@ -35,7 +35,6 @@
 "copy_result_action" = "複製";
 
 "quota_backup_slow" = "比平常花的時間更長……";
-"quota_backup_upgrade" = "升級 Pro";
 "quota_backup_title" = "免費額度已用完";
 "quota_notice_week_low" = "本週額度還剩 {remaining} 字";
 "quota_notice_week_low_one" = "本週額度還剩 {remaining} 字";

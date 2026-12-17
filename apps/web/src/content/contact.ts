@@ -12,21 +12,24 @@ export const CONTACT = {
     'zh-TW': '認識 Pressay 與開發團隊。產品問題、合作與回饋，歡迎透過電子郵件聯絡我們。',
   },
   about: { 'zh-CN': '关于 Pressay', 'en-US': 'About Pressay', 'zh-TW': '關於 Pressay' },
+  intro: {
+    'zh-CN': '欢迎来信，也可以在微信群里和我们聊聊。',
+    'en-US': 'Email our team or join the conversation on WeChat.',
+    'zh-TW': '歡迎來信，也可以在微信群裡和我們聊聊。',
+  },
   body: {
-    'zh-CN':
-      'Pressay 是一款隐私优先的 AI 语音输入法产品。我们相信，表达应该像思考一样自然，隐私应该是默认，而不是选项。Pressay 希望让你专注于想说什么，让技术安静地做好其余的事。',
+    'zh-CN': 'Pressay 是一款注重隐私的 AI 语音输入法，帮你把说出的话整理成文字。',
     'en-US':
-      'Pressay is a privacy-first AI voice input product. We believe expressing yourself should feel as natural as thinking, and privacy should be the default, not an option. Pressay lets you focus on what you want to say, while technology quietly takes care of the rest.',
-    'zh-TW':
-      'Pressay 是一款隱私優先的 AI 語音輸入法產品。我們相信，表達應該像思考一樣自然，隱私應該是預設，而不是選項。Pressay 希望讓你專注於想說什麼，讓技術安靜地做好其餘的事。',
+      'Pressay is a privacy-first voice typing app that turns speech into clear, edited text.',
+    'zh-TW': 'Pressay 是一款重視隱私的 AI 語音輸入法，幫你把說出的話整理成文字。',
   },
   byBefore: { 'zh-CN': '由', 'en-US': 'Developed and maintained by ', 'zh-TW': '由' },
   byAfter: { 'zh-CN': '开发和维护。', 'en-US': '.', 'zh-TW': '開發與維護。' },
   email: { 'zh-CN': '电子邮件', 'en-US': 'Email', 'zh-TW': '電子郵件' },
   hint: {
-    'zh-CN': '产品问题、合作与反馈，欢迎来信。',
-    'en-US': 'For product questions, partnership inquiries, or feedback, get in touch.',
-    'zh-TW': '產品問題、合作與回饋，歡迎來信。',
+    'zh-CN': '遇到问题、有建议或想洽谈合作，请发邮件。',
+    'en-US': 'Ask a question, send feedback, or discuss a partnership.',
+    'zh-TW': '遇到問題、有建議或想洽談合作，請寄信給我們。',
   },
   community: {
     'zh-CN': '微信交流群',
@@ -34,9 +37,9 @@ export const CONTACT = {
     'zh-TW': '微信交流群',
   },
   communityHint: {
-    'zh-CN': '用微信扫码加入，交流使用体验、功能建议和开源部署。',
+    'zh-CN': '用微信扫码入群，分享使用技巧、提出功能建议或讨论开源部署。',
     'en-US': 'Scan with WeChat to share feedback, suggest features, and discuss self-hosting.',
-    'zh-TW': '用微信掃碼加入，交流使用體驗、功能建議與開源部署。',
+    'zh-TW': '用微信掃碼入群，分享使用技巧、提出功能建議或討論開源部署。',
   },
   communityQrAlt: {
     'zh-CN': 'Pressay 微信交流群入群二维码',

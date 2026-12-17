@@ -19,6 +19,7 @@ export type {
   DisplayLocale,
   AuthUser,
   HistoryRetention,
+  PunctuationStyle,
   MyPreferences,
   AuthSession,
 } from './common/auth-session.js';
@@ -292,12 +293,37 @@ export type {
 
 export {
   secondsSavedForWords,
+  AVATAR_BYTES_SCHEMA,
+  avatarDataUri,
+  GET_AVATAR_ENDPOINT,
+  GET_WEBSITE_AVATAR_ENDPOINT,
+  getAvatarContract,
+  getWebsiteAvatarContract,
   GET_ME_ENDPOINT,
   GET_ME_RESPONSE_SCHEMA,
   getMeContract,
   UPDATE_MY_PREFERENCES_ENDPOINT,
   UPDATE_MY_PREFERENCES_REQUEST_SCHEMA,
   updateMyPreferencesContract,
+  DELETION_OPTIONS_SCHEMA,
+  DELETION_START_SCHEMA,
+  DELETION_EXCHANGE_SCHEMA,
+  DELETION_EMAIL_SCHEMA,
+  DELETION_METHODS_SCHEMA,
+  DELETION_REDIRECT_SCHEMA,
+  DELETION_VERIFIED_SCHEMA,
+  DELETION_MISMATCH_SCHEMA,
+  DELETION_PROOF_SCHEMA,
+  DELETION_LEGACY_SCHEMA,
+  DELETION_AUTH_BODY_SCHEMA,
+  DELETION_RESULT_SCHEMA,
+  DELETE_BODY_SCHEMA,
+  deletionAuthContract,
+  DELETION_AUTH_ENDPOINT,
+  DELETION_AUTH_REQUEST_SCHEMA,
+  deletionAuthorizationUrl,
+  deletionChoices,
+  deletionCopy,
   DELETE_ME_ENDPOINT,
   DELETE_ME_REQUEST_SCHEMA,
   deleteMeContract,
@@ -312,6 +338,9 @@ export type {
   GetMeResponse,
   UpdateMyPreferencesBody,
   UpdateMyPreferencesResponse,
+  DeletionAuthBody,
+  DeletionAuthResponse,
+  DeletionMethod,
   DeleteMeBody,
 } from './http/v1/me.contract.js';
 
@@ -342,10 +371,12 @@ export {
   COMMAND_REQUEST_TIMEOUT_MS,
   COMMAND_EXECUTION_TIMEOUT_MS,
   COMMAND_BODY_SCHEMA,
+  COMMAND_CONTEXT_SCHEMA,
   COMMAND_REQUEST_SCHEMA,
   COMMAND_RESULT_SCHEMA,
   commandContract,
 } from './http/v1/commands.contract.js';
+export { COMMAND_LIMITS } from './common/run-phase.generated.js';
 export type { CommandRequestBody, CommandResult } from './http/v1/commands.contract.js';
 
 export {

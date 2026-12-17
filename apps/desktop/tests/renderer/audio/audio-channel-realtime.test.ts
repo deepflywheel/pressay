@@ -314,7 +314,7 @@ describe('AudioChannel Provider-Direct', () => {
     ]);
   });
 
-  it('首帧前连接失败只换发一次备用供应商 grant', async () => {
+  it('首帧前连接失败只换发一次备用供应商 grant，确认后仍不提示文件识别', async () => {
     let rejectFirst!: (error: Error) => void;
     speech.open.mockImplementationOnce(
       () =>
@@ -337,13 +337,13 @@ describe('AudioChannel Provider-Direct', () => {
     expect(events.onAlternateGrant).toHaveBeenCalledWith('soniox');
     expect(speech.open).toHaveBeenCalledTimes(2);
     expect(events.onError).not.toHaveBeenCalled();
-    expect(events.onRuntime).not.toHaveBeenCalledWith({ event: 'speech_fallback_started' });
+    expect(events.onRuntime).not.toHaveBeenCalledWith({ event: 'file_asr_started' });
     channel.confirmRecording();
     channel.confirmRecording();
 
     expect(
-      events.onRuntime.mock.calls.filter(([event]) => event.event === 'speech_fallback_started'),
-    ).toHaveLength(1);
+      events.onRuntime.mock.calls.filter(([event]) => event.event === 'file_asr_started'),
+    ).toHaveLength(0);
     channel.dispose();
   });
 

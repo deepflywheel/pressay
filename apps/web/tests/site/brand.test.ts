@@ -42,6 +42,8 @@ describe('品牌与版权', () => {
         if (entry.name === 'content/legal.ts' && providerPolicies.includes(match[0])) continue;
         // Standard namespaces like schema.org are not part of our external links; store downloads are only allowed through official domain names.
         if (
+          (['components/home-privacy.astro', 'components/header.astro'].includes(entry.name) &&
+            match[0] === 'https://github.com/deepflywheel/pressay') ||
           host.endsWith('schema.org') ||
           host.endsWith('w3.org') ||
           host === 'apps.apple.com' ||

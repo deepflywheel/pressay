@@ -1,4 +1,5 @@
 import {
+  contractBillingTableNames,
   backfillBillingTransactionIds,
   expandBillingTransactionIds,
   expandBillingTransactions,
@@ -7,6 +8,7 @@ import {
   validateBillingTransactions,
 } from './billing-transaction-migrations.js';
 import {
+  contractBillingCommands,
   expandBillingAccountDeletion,
   validateBillingAccountDeletion,
 } from './billing-account-deletion-migrations.js';
@@ -1922,6 +1924,57 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
       ('1f50fc19-d811-4417-90b3-546c72ba9bb5', 'asr', 'stt-rt-v6', 'audio_hour', 120000,
        'https://soniox.com/pricing', '2026-11-03T00:00:00Z', now())`,
     ],
+  },
+  {
+    id: '0109_account_avatar',
+    statements: [
+      'ALTER TABLE oauth_flows ADD COLUMN picture_url text',
+      `ALTER TABLE users ADD COLUMN avatar_url text, ADD COLUMN avatar_version text,
+ ADD COLUMN avatar_bytes bytea, ADD COLUMN avatar_checked_at timestamptz`,
+    ],
+  },
+  {
+    id: '0110_punctuation_style',
+    statements: [
+      `ALTER TABLE user_preferences ADD COLUMN punctuation_style text NOT NULL DEFAULT 'smart'
+         CHECK (punctuation_style IN ('smart', 'omitFinalPeriod', 'full'))`,
+    ],
+  },
+  {
+    id: '0111_deletion_auth',
+    statements: [
+      `ALTER TABLE sessions ADD COLUMN auth_method text CHECK(auth_method IN ('email_otp','google','apple')), ADD COLUMN deletion_hash text, ADD COLUMN deletion_expires_at timestamptz`,
+      `ALTER TABLE handoff_tickets ADD COLUMN auth_method text CHECK(auth_method IN ('email_otp','google','apple'))`,
+    ],
+  },
+  {
+    id: '0112_contract_billing_commands',
+    contract: 'retired-billing-commands',
+    statements: contractBillingCommands,
+  },
+  {
+    id: '0113_contract_transaction_names',
+    contract: 'billing-transaction-table-names',
+    statements: contractBillingTableNames,
+  },
+  {
+    id: '0114_contract_quota_overrides',
+    contract: 'retired-quota-overrides',
+    statements: [
+      'LOCK TABLE quota_overrides IN ACCESS EXCLUSIVE MODE',
+      `DO $$ BEGIN
+         IF EXISTS (SELECT 1 FROM quota_overrides) THEN
+           RAISE EXCEPTION 'Unexpected rows in retired quota_overrides';
+         END IF;
+       END $$`,
+      'DROP TABLE quota_overrides',
+      'DROP FUNCTION reject_retired_quota_override()',
+    ],
+  },
+  {
+    id: '0115_contract_segmented_command_claim',
+    contract: 'retired-segmented-command-claim',
+    statements: ['ALTER TABLE segmented_speech_runs DROP COLUMN command_started_at'],
   },
 ];
 

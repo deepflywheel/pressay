@@ -70,7 +70,7 @@ describe('桌面完整录音与文件恢复', () => {
     speech.emit({ runId: 'run-1', type: 'error', code: 'closed', retryable: true });
 
     expect(
-      events.onRuntime.mock.calls.filter(([event]) => event.event === 'speech_fallback_started'),
+      events.onRuntime.mock.calls.filter(([event]) => event.event === 'file_asr_started'),
     ).toHaveLength(0);
     expect(
       events.onRuntime.mock.calls.filter(
@@ -83,7 +83,7 @@ describe('桌面完整录音与文件恢复', () => {
 
     expect(events.onFileRecovery).toHaveBeenCalledOnce();
     expect(
-      events.onRuntime.mock.calls.filter(([event]) => event.event === 'speech_fallback_started'),
+      events.onRuntime.mock.calls.filter(([event]) => event.event === 'file_asr_started'),
     ).toHaveLength(1);
     channel.dispose();
   });
@@ -526,7 +526,7 @@ describe('桌面完整录音与文件恢复', () => {
 
     expect(events.onFileRecovery).toHaveBeenCalledTimes(gap >= 2 ? 1 : 0);
     expect(
-      events.onRuntime.mock.calls.filter(([event]) => event.event === 'speech_fallback_started'),
+      events.onRuntime.mock.calls.filter(([event]) => event.event === 'file_asr_started'),
     ).toHaveLength(gap >= 2 ? 1 : 0);
     expect(speech.finish).toHaveBeenCalledTimes(gap >= 2 ? 0 : 1);
     if (gap >= 2) expect(speech.abort).toHaveBeenCalled();
@@ -617,7 +617,7 @@ describe('桌面完整录音与文件恢复', () => {
       expect(events.onFileRecovery).toHaveBeenCalledOnce();
       expect(speech.abort).not.toHaveBeenCalled();
       expect(
-        events.onRuntime.mock.calls.filter(([event]) => event.event === 'speech_fallback_started'),
+        events.onRuntime.mock.calls.filter(([event]) => event.event === 'file_asr_started'),
       ).toHaveLength(1);
       if (scenario === 'file' || scenario === 'realtime-failure') {
         if (scenario === 'realtime-failure') {

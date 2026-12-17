@@ -35,7 +35,6 @@
 "copy_result_action" = "Copy";
 
 "quota_backup_slow" = "Taking longer than usual…";
-"quota_backup_upgrade" = "Upgrade to Pro";
 "quota_backup_title" = "Free quota used up";
 "quota_notice_week_low" = "{remaining} words left this week";
 "quota_notice_week_low_one" = "{remaining} word left this week";

@@ -137,7 +137,20 @@ export function AuthScreen(): React.JSX.Element {
     <Screen backdrop style={styles.screen}>
       <View style={[styles.content, challenge && styles.challengeContent]}>
         <View style={styles.hero}>
-          {!challenge && <BrandMark size={40} />}
+          {!challenge && (
+            <View style={styles.signature}>
+              {[0, 1].map((side) => (
+                <View key={side} style={styles.wave}>
+                  {[4, 7, 12, 8, 15, 18, 9, 13, 6, 3].map((height) => (
+                    <View key={height} style={[styles.bar, { height }]} />
+                  ))}
+                </View>
+              ))}
+              <View style={styles.mark}>
+                <BrandMark size={52} />
+              </View>
+            </View>
+          )}
           <Heading align="center" type="h4">
             {challenge ? 'mobile.auth.code_title' : 'mobile.auth.title'}
           </Heading>
@@ -208,7 +221,7 @@ export function AuthScreen(): React.JSX.Element {
                 maxLength={320}
                 placeholder="name@example.com"
                 returnKeyType="go"
-                variant="secondary"
+                variant="primary"
                 value={email}
                 onChangeText={(value) => {
                   setEmail(value);
@@ -247,7 +260,7 @@ export function AuthScreen(): React.JSX.Element {
                 accessibilityLabel="使用 Google 登录"
                 loading={busy === 'google'}
                 onPress={() => void signIn('google')}
-                variant="tertiary"
+                variant="secondary"
                 style={styles.provider}
               />
               <Button
@@ -257,7 +270,7 @@ export function AuthScreen(): React.JSX.Element {
                 accessibilityLabel="mobile.auth.apple"
                 loading={busy === 'apple'}
                 onPress={() => void signIn('apple')}
-                variant="tertiary"
+                variant="secondary"
                 style={styles.provider}
               />
             </View>
@@ -291,10 +304,20 @@ export function AuthScreen(): React.JSX.Element {
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
     screen: { paddingHorizontal: 24, paddingBottom: 24 },
-    content: { flexGrow: 1, justifyContent: 'center', paddingTop: 24, paddingBottom: 44, gap: 28 },
-    challengeContent: { justifyContent: 'flex-start', paddingTop: 20, paddingBottom: 24 },
+    content: { flexGrow: 1, justifyContent: 'center', paddingTop: 24, paddingBottom: 44, gap: 34 },
+    challengeContent: { justifyContent: 'flex-start', paddingTop: 80, paddingBottom: 24 },
     hero: { alignItems: 'center', gap: 12 },
-    form: { gap: 12 },
+    signature: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: 78,
+      height: 56,
+    },
+    wave: { flexDirection: 'row', gap: 3, alignItems: 'center' },
+    bar: { width: 3, borderRadius: 2, backgroundColor: theme.accent },
+    mark: { position: 'absolute' },
+    form: { gap: 16 },
     field: { gap: 6 },
     label: { fontSize: 16, fontWeight: '500', color: theme.foreground },
     recipient: { fontSize: 14, textAlign: 'center', color: theme.muted },

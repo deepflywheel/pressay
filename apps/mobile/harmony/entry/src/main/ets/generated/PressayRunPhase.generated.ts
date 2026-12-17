@@ -54,6 +54,8 @@ export const SPEECH_FALLBACK = {
 export const SPEECH_TICKET = {
   "connectTimeoutMs": 10000,
   "sonioxPrimaryConnectTimeoutMs": 2000,
+  "providerCooldownMs": 60000,
+  "accountWarmMs": 15000,
   "timeoutMs": 10000,
   "hedgeDelayMs": 2500,
   "maxAttempts": 3
@@ -96,6 +98,8 @@ export const RECORDING_LIMITS = {
 
 /** Command mode limits shared by every client: UTF-16 lengths (instruction after trim) and the request timeout. */
 export const COMMAND_LIMITS = {
+  "beforeMaxLength": 2000,
+  "afterMaxLength": 1000,
   "instructionMaxLength": 500,
   "textMaxLength": 20000,
   "requestTimeoutMs": 30000

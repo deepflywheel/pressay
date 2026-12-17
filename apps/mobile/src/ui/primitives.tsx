@@ -13,6 +13,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import {
+  Avatar,
   BottomSheet,
   type BottomSheetRef,
   Button as HeroButton,
@@ -552,6 +553,18 @@ export function PageHeader({
  * The target app names do not contain @) and are not extensible (`value`). There are no exit routes for declarative slot switches.
  * Make "This cell contains user content" a question that must be answered at the call site.
  */
+export function AccountAvatar({ uri, size }: { uri?: string; size: number }) {
+  const theme = useTheme();
+  return (
+    <Avatar key={uri} alt="Pressay" style={{ width: size, height: size, borderRadius: size / 4 }}>
+      {uri ? <Avatar.Image source={{ uri }} /> : null}
+      <Avatar.Fallback>
+        <Icon name="user" color={theme.foreground} size={size / 2} />
+      </Avatar.Fallback>
+    </Avatar>
+  );
+}
+
 export function Row({
   title,
   description,
@@ -560,6 +573,7 @@ export function Row({
   onPress,
   icon,
   leading,
+  avatar,
   external = false,
   accessory,
   danger = false,
@@ -576,6 +590,7 @@ export function Row({
   icon?: IconName;
   /** Short texts at the beginning of lines (steps to enable the keyboard page), completed as neutral `Chip` for HeroUI; icons should be set to `icon`. */
   leading?: string;
+  avatar?: React.ReactNode;
   /** Open external page: The line ends with an upward-facing arrow instead of ›. */
   external?: boolean;
   /** Custom controls at the end of the line (such as switches), occupying the arrow position. */
@@ -603,6 +618,7 @@ export function Row({
           <Icon color={theme.foreground} name={icon} size={20} />
         </ListGroup.ItemPrefix>
       ) : null}
+      {avatar ? <ListGroup.ItemPrefix>{avatar}</ListGroup.ItemPrefix> : null}
       {leading ? (
         <ListGroup.ItemPrefix>
           <Chip color="default" size="sm" variant="secondary">
@@ -790,11 +806,13 @@ function OptionSeparator(): React.JSX.Element {
  * Tags and descriptions are formatted in the current language by the calling party (language name and service name are data, interface text is processed first by translate).
  */
 export function RadioList<TValue extends string>({
+  priceColumn = false,
   value,
   options,
   onChange,
   disabled = false,
 }: {
+  priceColumn?: boolean;
   value: TValue | undefined;
   options: readonly { value: TValue; label: string; description?: string }[];
   onChange(value: TValue): void;
@@ -815,11 +833,26 @@ export function RadioList<TValue extends string>({
         {options.map((option, index) => (
           <React.Fragment key={option.value}>
             {index > 0 ? <OptionSeparator /> : null}
-            <RadioGroup.Item value={option.value}>
+            <RadioGroup.Item
+              value={option.value}
+              style={
+                priceColumn
+                  ? {
+                      padding: 12,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: value === option.value ? theme.accent : theme.border,
+                    }
+                  : undefined
+              }
+            >
               <View style={styles.optionText}>
                 <Label>{option.label}</Label>
-                {option.description ? <Description>{option.description}</Description> : null}
+                {!priceColumn && option.description ? (
+                  <Description>{option.description}</Description>
+                ) : null}
               </View>
+              {priceColumn ? <Label>{option.description}</Label> : null}
               <Radio />
             </RadioGroup.Item>
           </React.Fragment>
@@ -1160,7 +1193,7 @@ const createStyles = (theme: Theme) =>
     // The left and right margins of the page are the same as the `px-5` value in the official list example.
     screenContent: { paddingHorizontal: 20, paddingBottom: 36, flexGrow: 1 },
     // The header is positioned outside the scroll area, and the content starts at position 8 below the header.
-    screenContentBelowHeader: { paddingTop: 8 },
+    screenContentBelowHeader: { paddingTop: 12 },
     entitlementFree: { fontSize: 13, lineHeight: 18, color: theme.muted, marginTop: 3 },
     entitlementPro: { marginTop: 4 },
     field: { fontSize: 16 },
@@ -1192,10 +1225,10 @@ const createStyles = (theme: Theme) =>
     pageHeaderBack: { marginLeft: -8 },
     pageHeaderAction: { justifyContent: 'flex-end' },
     pageHeaderTitle: { flex: 1, alignItems: 'center' },
-    row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
+    row: { minHeight: 54, flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
     rowPressed: { backgroundColor: theme.default },
     rowTitleDanger: { color: theme.danger },
-    rowDescription: { marginTop: 2 },
+    rowDescription: { marginTop: 4 },
     rowValue: {
       fontSize: 14,
       lineHeight: 20,
@@ -1204,7 +1237,7 @@ const createStyles = (theme: Theme) =>
       maxWidth: '58%',
       textAlign: 'right',
     },
-    progress: { height: 6, borderRadius: 3, backgroundColor: theme.default, overflow: 'hidden' },
+    progress: { height: 5, borderRadius: 3, backgroundColor: theme.default, overflow: 'hidden' },
     progressFill: { height: '100%', borderRadius: 3, backgroundColor: theme.accent },
     // Official switch line `py-4 px-4`: The same size as the list line, 16 in all four sides.
     controlRow: {

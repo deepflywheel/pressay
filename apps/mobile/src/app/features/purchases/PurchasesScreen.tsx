@@ -254,6 +254,7 @@ export function PurchasesScreen({ onBack }: { onBack(): void }): React.JSX.Eleme
               </>
             ) : (
               <RadioList
+                priceColumn
                 disabled={busy}
                 value={chosen?.key}
                 onChange={(value) => {

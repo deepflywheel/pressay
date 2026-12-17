@@ -33,7 +33,7 @@ import { localizedLanguageName } from '../../ui/language-display';
 import { INTERFACE_LANGUAGE_NAMES } from '../../ui/language-names.localized';
 import { formatList } from '../../ui/list-format.localized';
 
-type PickerKind = 'interface' | 'spoken' | null;
+type PickerKind = 'interface' | 'spoken' | 'punctuation' | null;
 
 /** Order of writing follows the localization rules: Follow the system → English → Simplified Chinese → Traditional Chinese; terms referring to languages are self-referenced and not translated along with the interface. */
 const INTERFACE_LOCALES = ['en-US', 'zh-CN', 'zh-TW'] as const;
@@ -131,42 +131,54 @@ export function SettingsScreen({
     savePreference({ spokenLanguages: next });
   };
 
+  const punctuationOptions = [
+    {
+      value: 'smart',
+      label: translate(locale, 'mobile.punctuation.smart'),
+      description: translate(locale, 'mobile.punctuation.smart_hint'),
+    },
+    {
+      value: 'omitFinalPeriod',
+      label: translate(locale, 'mobile.punctuation.omit_final_period'),
+      description: translate(locale, 'mobile.punctuation.omit_final_period_hint'),
+    },
+    {
+      value: 'full',
+      label: translate(locale, 'mobile.punctuation.full'),
+      description: translate(locale, 'mobile.punctuation.full_hint'),
+    },
+  ] as const;
+  const punctuation =
+    punctuationOptions.find((option) => option.value === preferences.punctuationStyle) ??
+    punctuationOptions[0];
+
   if (page === 'keyboards') return <KeyboardsScreen onBack={() => setPage('root')} />;
   if (page === 'translation') return <TranslationLanguagesScreen onBack={() => setPage('root')} />;
 
   return (
     <Screen header={<PageHeader onBack={onBack} title="设置" />}>
       {/* Partition and desktop settings have the same name and order: Keyboard → Language (Interface, Common Narratives, Translation Target) → Privacy; Only items that have been applied on mobile devices are displayed. */}
-      <SectionHeader first title="键盘" />
+      <SectionHeader first title="mobile.settings.input" />
       <Card>
         <Row
           description="增删与排序切换条上的键盘"
           onPress={() => setPage('keyboards')}
           title="Pressay 键盘"
         />
-      </Card>
-
-      {/*
-       * According to the official list of HeroUI Native ():
-       * One group name next to the next card, line separator; the current value is written in the description field under the line title (official example: Language / English).
-       * No single card is listed, and there are no instructions for using cards outside the card. Instructions for each item are found in the selection panel that you enter and on the translation language page.
-       */}
-      <SectionHeader title="语言" />
-      <Card>
         <Row
-          description={
+          value={
             explicitLocale
               ? INTERFACE_LANGUAGE_NAMES[explicitLocale]
               : translate(locale, 'mobile.language.follow_system', {
                   language: INTERFACE_LANGUAGE_NAMES[systemLocale],
                 })
           }
-          descriptionIsUserContent
+          valueIsUserContent
           onPress={() => setPicker('interface')}
           title="界面语言"
         />
         <Row
-          description={
+          value={
             preferences.spokenLanguages.length === 0
               ? translate(locale, 'mobile.settings.dictation_languages.default', {
                   languages: formatList(
@@ -179,12 +191,17 @@ export function SettingsScreen({
                   preferences.spokenLanguages.map((code) => localizedLanguageName(locale, code)),
                 )
           }
-          descriptionIsUserContent
+          valueIsUserContent
           onPress={() => setPicker('spoken')}
           title="mobile.settings.dictation_languages"
         />
         <Row
-          description={
+          title="mobile.punctuation.title"
+          value={punctuation.label}
+          onPress={() => setPicker('punctuation')}
+        />
+        <Row
+          value={
             preferences.translationLanguages.length === 0
               ? translate(locale, 'mobile.translation.choose')
               : formatList(
@@ -194,7 +211,7 @@ export function SettingsScreen({
                   ),
                 )
           }
-          descriptionIsUserContent
+          valueIsUserContent
           onPress={() => setPage('translation')}
           title="mobile.translation.title"
         />
@@ -233,6 +250,23 @@ export function SettingsScreen({
             })),
           ]}
           value={explicitLocale ?? FOLLOW_SYSTEM}
+        />
+      </Sheet>
+
+      <Sheet
+        description="mobile.punctuation.scope"
+        onClose={() => setPicker(null)}
+        size="content"
+        title="mobile.punctuation.title"
+        visible={picker === 'punctuation'}
+      >
+        <RadioList
+          value={punctuation.value}
+          options={punctuationOptions}
+          onChange={(punctuationStyle) => {
+            savePreference({ punctuationStyle });
+            setPicker(null);
+          }}
         />
       </Sheet>
 

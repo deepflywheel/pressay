@@ -67,7 +67,9 @@ import {
   TextLink,
 } from '../../ui/primitives';
 import { KeyboardAddSheet } from '../../ui/KeyboardAddSheet';
-import { Icon, type IconName } from '../../ui/Icon';
+import { SoundBars } from '../../ui/SoundBars';
+import { Row } from '../../ui/primitives';
+import { Icon } from '../../ui/Icon';
 import { StepHeading } from '../../ui/StepHeading';
 import { useOpenSettingsWithGuide } from '../../ui/permission-guide/open-settings';
 import { GlobeMenuArt } from '../../ui/GlobeMenuArt';
@@ -246,7 +248,16 @@ export function OnboardingScreen(): React.JSX.Element {
       fixed={practicing || interrupted}
       style={[styles.screen, practicing && styles.screenPractice]}
     >
-      {!practicing && <Progress value={progressValue} />}
+      {!practicing && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Progress value={progressValue} />
+          </View>
+          <Text localize={false} style={{ color: theme.muted, fontSize: 12 }}>
+            {position + 1} / {visibleSteps.length}
+          </Text>
+        </View>
+      )}
       <View style={[styles.body, practicing && styles.bodyPractice]}>{renderStep()}</View>
     </Screen>
   );
@@ -315,7 +326,6 @@ export function OnboardingScreen(): React.JSX.Element {
       return (
         <FeatureIntro
           description="mobile.onboarding.intro.description"
-          icon="sparkle"
           onContinue={() => next()}
           title="认识 Pressay"
         />
@@ -432,7 +442,7 @@ export function SwitchKeyboardStep({
   }
   return (
     <View style={styles.switchPage}>
-      <Heading align="start">
+      <Heading align="center">
         <Text style={{ color: theme.muted }}>键盘已安装！</Text>
         {/* Separate the two English sentences with one space. Chinese uses no intervening space. */}
         {locale === 'en-US' ? ' ' : ''}
@@ -537,8 +547,11 @@ function TypingKeyboardStep({
       <View style={styles.shortContent}>
         <StepHeading
           description="Pressay 键盘默认只有语音。添加打字键盘后，可以在键盘顶部的切换条里随时切换。"
-          title="添加打字键盘"
+          title="mobile.onboarding.typing.optional"
         />
+        <Card style={{ marginTop: 18 }}>
+          <Row icon="mic" title="mobile.onboarding.voice" value="mobile.onboarding.default" />
+        </Card>
         <View style={styles.optionGrid}>
           <CheckList
             onToggle={toggle}
@@ -581,31 +594,41 @@ function TypingKeyboardStep({
 function FeatureIntro({
   title,
   description,
-  icon,
   onContinue,
 }: {
   title: string;
   description: string;
-  icon: IconName;
+
   onContinue(): void;
 }): React.JSX.Element {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   return (
     <View style={styles.fill}>
-      <View style={[styles.center, styles.shortContent]}>
-        <View>
-          <View style={[styles.heroMark, styles.introHeroMark]}>
-            <BrandMark size={72} />
-          </View>
-          <Icon color={theme.border} name={icon} size={28} style={styles.heroSpark} />
+      <View style={{ flexGrow: 1, paddingTop: 48 }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 18,
+            marginBottom: 24,
+          }}
+        >
+          <SoundBars />
+          <BrandMark size={48} />
+          <SoundBars />
         </View>
         <StepHeading description={description} title={title} />
-        {/* The labels used for description are not selected states, but neutral ones; the blue color is reserved for things that can be pressed, are selected, or have been confirmed. */}
-        <View style={styles.pills}>
-          <Pill label="点一下 · 开始说" />
-          <Pill label="mobile.onboarding.intro.pill_stop" />
-        </View>
+        <Card style={{ marginTop: 24 }}>
+          <Row icon="mic" title="mobile.onboarding.tap" value="mobile.onboarding.dictation" />
+          <Row icon="globe" title="mobile.onboarding.swipe" value="mobile.onboarding.translate" />
+          <Row
+            icon="sparkle"
+            title="mobile.onboarding.write"
+            value="mobile.onboarding.command_label"
+          />
+        </Card>
       </View>
       <Button label="开始体验" onPress={onContinue} />
     </View>
@@ -1105,6 +1128,9 @@ function SpokenLanguageStep({
               max: MAX_SPOKEN_LANGUAGES,
             })}
           </Text>
+          <Card style={{ marginTop: 18 }}>
+            <Row icon="mic" title="mobile.onboarding.voice" value="mobile.onboarding.default" />
+          </Card>
           <View style={styles.optionGrid}>
             <CheckList
               onToggle={toggle}
@@ -1182,13 +1208,19 @@ function FinishStep({ onContinue }: { onContinue(): void }): React.JSX.Element {
   return (
     <View style={styles.fill}>
       <View style={[styles.center, styles.shortContent]}>
-        <View style={styles.heroMark}>
-          <BrandMark size={94} />
+        <View
+          style={{
+            borderRadius: 32,
+            padding: 6,
+            borderWidth: 3,
+            borderColor: theme.accent,
+            marginBottom: 26,
+          }}
+        >
+          <Icon color={theme.accent} name="check" size={48} />
         </View>
         {/* Same sentence as the Hero on the website homepage. */}
-        <Heading align="center">
-          mobile.onboarding.finish.hero_first{`\n`}mobile.onboarding.finish.hero_second
-        </Heading>
+        <Heading align="center">mobile.onboarding.finish.ready</Heading>
         <Text style={styles.description}>mobile.onboarding.finish.description</Text>
       </View>
       <Button label="开始使用" onPress={onContinue} />
@@ -1200,12 +1232,12 @@ const createStyles = (theme: Theme) =>
   StyleSheet.create({
     screen: { paddingTop: 10 },
     // No fixed minimum height: The scrolling container has filled up one screen. Setting a fixed height would result in extra blank space on each page on shorter screens.
-    body: { flex: 1, paddingTop: 26 },
+    body: { flex: 1, paddingTop: 20 },
     // Practice page retracts with keyboard: Both the top and bottom of the page are tightened, leaving space for the practice box.
     screenPractice: { paddingBottom: 12 },
     bodyPractice: { paddingTop: 0 },
     fill: { flex: 1, justifyContent: 'space-between', gap: 24 },
-    shortContent: { flexGrow: 1, justifyContent: 'center' },
+    shortContent: { flexGrow: 1, justifyContent: 'center', paddingBottom: 32 },
     switchArt: { marginTop: 28 },
     // HeroUI title level text-3xl, semibold, tracking-tight.
     // Use HeroUI `body` at 16/28 for subdued copy, matching the page introduction.
@@ -1221,7 +1253,7 @@ const createStyles = (theme: Theme) =>
     switchPage: { flex: 1, gap: 24 },
     switchScroll: { flex: 1 },
     switchBody: { flexGrow: 1, justifyContent: 'center', gap: 16 },
-    switchHint: { fontSize: 16, lineHeight: 28, color: theme.muted },
+    switchHint: { textAlign: 'center', fontSize: 16, lineHeight: 26, color: theme.muted },
     switchHintGlobe: {
       width: 24,
       height: 24,
@@ -1232,7 +1264,7 @@ const createStyles = (theme: Theme) =>
       transform: [{ translateY: 6 }],
     },
     focusKeeper: { height: 0, minHeight: 0, padding: 0, borderWidth: 0, opacity: 0 },
-    optionGrid: { gap: 8, marginTop: 24 },
+    optionGrid: { gap: 12, marginTop: 24 },
     languageSummary: { padding: 16, marginTop: 20 },
     languagePills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     languagePickerButton: { marginTop: 12 },
@@ -1294,12 +1326,15 @@ const createStyles = (theme: Theme) =>
     practiceSuccessPrefix: { color: theme.muted, fontWeight: '600' },
     practiceQuote: {
       fontSize: 17,
-      lineHeight: 24,
+      lineHeight: 28,
       color: theme.foreground,
-      fontStyle: 'italic',
+      fontStyle: 'normal',
+      backgroundColor: theme.surface,
+      padding: 16,
+      borderRadius: 12,
       fontWeight: '500',
       borderLeftWidth: 2,
-      borderLeftColor: theme.border,
+      borderLeftColor: theme.accent,
       paddingLeft: 12,
     },
     practiceHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },

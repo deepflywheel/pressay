@@ -175,27 +175,26 @@ export function HistoryScreen(): React.JSX.Element {
   /** Feedback generated when the form is opened: id: retry and reuse; discard when closed. */
   const openFeedback = (entry: RecordingHistoryEntry) => {
     const feedbackId = makeUuid();
+    const recordingId = entry.recording?.id;
+    const refreshed = recordingId
+      ? mobileRecordings
+          .list()
+          .then((rows) => {
+            const fresh = rows.find((row) => row.id === recordingId);
+            if (fresh) return { ...entry, recording: fresh };
+            const row = { ...entry };
+            delete row.recording;
+            return row;
+          })
+          .catch(() => entry)
+      : Promise.resolve(entry);
     setFeedbackFor({
       feedbackId,
       row: entry,
+      refreshed,
       stored: state.history.find((item) => item.id === entry.id) ?? null,
       preview: displayText(entry),
     });
-    // The attached audio status takes the fact at the moment of opening, not the snapshot from the last polling: reread the list and update the manifest in this line to the latest version.
-    const recordingId = entry.recording?.id;
-    if (!recordingId) return;
-    void mobileRecordings
-      .list()
-      .then((rows) => {
-        const fresh = rows.find((row) => row.id === recordingId);
-        if (fresh)
-          setFeedbackFor((current) =>
-            current?.feedbackId === feedbackId
-              ? { ...current, row: { ...current.row, recording: fresh } }
-              : current,
-          );
-      })
-      .catch(() => undefined);
   };
   const closeFeedback = () => setFeedbackFor(null);
   /**
@@ -479,21 +478,12 @@ export function HistoryScreen(): React.JSX.Element {
       onScrollBeginDrag={() => setOpenRow(null)}
       scrollEnabled={!swiping}
     >
-      {/*
-       * Save Duration and Privacy Notes: The same HeroUI ListGroup. The first line can be clicked to access the save duration panel, while the second line is read-only.
-       * Take the default `surface` white background, which is the same shape as the other list groups; the secondary gray background is hardly distinguishable from the gray background of the page.
-       */}
       <Card style={styles.infoCard}>
         <Row
-          icon="history"
+          icon="lock"
           onPress={() => setRetentionOpen(true)}
           title="mobile.history.keep_title"
           value={retentionLabels[retention]}
-        />
-        <Row
-          description="历史记录保存在这台设备上。你可以在这里设置保存期限或删除记录。"
-          icon="lock"
-          title="您的数据保持私密"
         />
       </Card>
 
@@ -505,7 +495,7 @@ export function HistoryScreen(): React.JSX.Element {
       {entries.length === 0 && !historyUnavailable ? (
         <View style={styles.empty}>
           <View style={styles.emptyIcon}>
-            <Icon color={theme.muted} name="history" size={36} />
+            <Icon color={theme.accent} name="history" size={32} />
           </View>
           <Heading align="center" style={styles.emptyTitle} type="h4">
             {retention === 'none' ? '历史已关闭' : '还没有口述记录'}
@@ -717,7 +707,7 @@ export function HistoryScreen(): React.JSX.Element {
         />
       ) : null}
 
-      {/* Instructions details are presented in three sections: "Original / Instructions / Results". The results are at the end; one copy is provided next to the title of each section, without creating a separate copy of the entire section. */}
+      {/* Instructions details are presented in three sections: "Original / Instructions / Results". Results come first; one copy is provided next to the title of each section, without creating a separate copy of the entire section. */}
       <Sheet
         onClose={() => setDetails(null)}
         title="mobile.history.details"
@@ -725,6 +715,12 @@ export function HistoryScreen(): React.JSX.Element {
       >
         {details ? (
           <>
+            <DetailSection
+              copyLabel="mobile.history.copy_result"
+              label="mobile.history.result"
+              onCopy={() => copy(details.text)}
+              text={details.text}
+            />
             {details.command ? (
               <>
                 <DetailSection
@@ -745,12 +741,6 @@ export function HistoryScreen(): React.JSX.Element {
                 {translate(locale, 'mobile.history.details_missing')}
               </Text>
             )}
-            <DetailSection
-              copyLabel="mobile.history.copy_result"
-              label="mobile.history.result"
-              onCopy={() => copy(details.text)}
-              text={details.text}
-            />
           </>
         ) : null}
       </Sheet>
@@ -807,10 +797,10 @@ const createStyles = (theme: Theme) =>
     recordingPending: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
     recordingPendingText: { fontSize: 14, lineHeight: 20, color: theme.muted },
     filters: { marginTop: 18 },
-    empty: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 95 },
+    empty: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 84 },
     emptyIcon: {
-      width: 76,
-      height: 76,
+      width: 64,
+      height: 64,
       borderRadius: 24,
       backgroundColor: theme.surfaceSecondary,
       alignItems: 'center',
@@ -845,7 +835,7 @@ const createStyles = (theme: Theme) =>
     entryTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     entryTime: { fontSize: 14, lineHeight: 20, color: theme.muted },
     // Render user text with HeroUI `body` at 16/28.
-    entryText: { fontSize: 16, lineHeight: 28, color: theme.foreground, marginTop: 4 },
+    entryText: { fontSize: 16, lineHeight: 24, color: theme.foreground, marginTop: 4 },
     // State description is the interface copy: At the same level as the main text, in a softer color.
     entryStatus: { fontSize: 16, lineHeight: 28, color: theme.muted, marginTop: 4 },
     detailButton: { marginTop: -8 },
@@ -858,6 +848,6 @@ const createStyles = (theme: Theme) =>
       marginBottom: 8,
     },
     detailLabel: { fontSize: 14, lineHeight: 20, color: theme.muted, marginLeft: 8 },
-    detailCard: { padding: 16 },
+    detailCard: { borderRadius: 16, padding: 18 },
     detailText: { fontSize: 16, lineHeight: 28, color: theme.foreground },
   });

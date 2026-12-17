@@ -1,4 +1,9 @@
+import { deletionAuthorizationUrl } from '@pressay/contracts';
+import type { DeletionAuthResponse } from '@pressay/contracts';
+import type { DeletionAuthBody } from '@pressay/contracts';
+import { APP_LOGIN_SCHEME, ticketFromCallback } from '../services/browser-login';
 import {
+  SPEECH_TICKET,
   WIRE_CONTEXT_SCHEMA,
   TRANSLATION_LANGUAGE_SCHEMA,
   type DictationContext,
@@ -25,6 +30,7 @@ import {
   selectVocabularyInjection,
   type DictionaryFile,
   type DisplayLocale,
+  type CommandRequestBody,
   type CommandResult,
   type GetMeResponse,
   type MyPreferences,
@@ -84,9 +90,12 @@ import {
   type QuarantinableFile,
 } from '../native/mobile-runtime';
 import {
+  deletionAuth,
   deleteAccount,
   deleteSession,
   createVoiceRun as apiCreateVoiceRun,
+  prepareVoiceGrant,
+  getAvatar,
   getMe,
   requestEmailOtp,
   resetPendingVoiceRunRequestId,
@@ -127,6 +136,7 @@ interface AppContextValue {
    * Has the `getMe` of this account already been concluded once (successful or failed): Based on this, distinguish between "First data retrieval in progress" (Skeleton) and
    * "Data retrieval failed" (placeholder and network instructions), see components "Waiting". Log out and invalidating the session will reset it.
    */
+  avatarUri?: string;
   statsSettled: boolean;
   keyboardVoiceSession: KeyboardVoiceSession | null;
   dispatch: React.Dispatch<MobileAction>;
@@ -183,6 +193,10 @@ interface AppContextValue {
    * Second-level confirmation code: Reuse the login verification code and send the code to the current account's email.
    * The `challengeToken` is only stored in the memory of this Provider and is bound to the owner's level at the time of generation. The interface only obtains the resend countdown.
    */
+  verifyDeletion(
+    method: 'options' | 'apple' | 'google' | 'email_otp',
+    code?: string,
+  ): Promise<DeletionAuthResponse | null>;
   requestAccountDeletionCode(): Promise<{ resendAfterSeconds: number }>;
   /**
    * The verification code received via the account email confirms the deletion. The local data is cleaned only after a 2xx response from the server. No API is used during ongoing challenges that are currently bound to the account.
@@ -206,6 +220,7 @@ interface AppContextValue {
     instruction: string,
     requestId: string,
     signal?: AbortSignal,
+    context?: CommandRequestBody['context'],
   ): Promise<CommandResult & { delivery: 'replace' | 'insert' }>;
   /**
    * The voice recognition on the keyboard was successfully delivered: iOS passed the result to the keyboard in the host app.
@@ -339,9 +354,11 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
    */
   const confirmedLocalDeletions = useRef(new Set<string>());
   const [localCleanupStatus, setLocalCleanupStatus] = useState<LocalCleanupStatus>('clear');
-  const pendingDeletionChallenge = useRef<{ challengeToken: string; guard: OwnerGuard } | null>(
-    null,
-  );
+  const pendingDeletionChallenge = useRef<{
+    proof?: string;
+    challengeToken: string;
+    guard: OwnerGuard;
+  } | null>(null);
   /** Last time, it was done in slices for serialization; only write the corresponding file when there are changes. The two items at the account level have 'owner' prefixes, so switching accounts will result in non-equality. */
   const lastWritten = useRef({ device: '', auth: '', account: '', dictionary: '' });
   /** Account-level projection shows which owner is currently loaded; switching accounts means reloading. */
@@ -1011,7 +1028,31 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
 
   const speechProvider = selectPreferences(state).speechProvider;
   const quotaBackupEnabled = stats ? Boolean(stats.speechFileCapabilities?.enabled) : undefined;
+  const lastPreparation = useRef<{ key: string; until: number } | null>(null);
+  const prepareServerSlot = useCallback(() => {
+    const current = stateRef.current;
+    const account = statsRef.current;
+    if (
+      !ready ||
+      !current.auth ||
+      !current.ownerId ||
+      !consentGiven(current.device, current.ownerId) ||
+      offlineQaFixture.current ||
+      ticketLifecycleQa.current ||
+      liveVoiceRuns.current.size ||
+      !account?.speechFileCapabilities?.enabled ||
+      account.quota?.noticeLevel === 'exhausted'
+    )
+      return;
+    const preference = selectPreferences(current).speechProvider;
+    const key = `${current.ownerId}:${preference}`;
+    const now = Date.now();
+    if (lastPreparation.current?.key === key && now < lastPreparation.current.until) return;
+    lastPreparation.current = { key, until: now + SPEECH_TICKET.accountWarmMs };
+    void prepareVoiceGrant(current.auth.session.accessToken, preference).catch(() => undefined);
+  }, [ready]);
   const syncWarmVoiceSlot = useCallback(() => {
+    if (AppState.currentState === 'active') prepareServerSlot();
     const current = stateRef.current;
     if (
       !ready ||
@@ -1032,7 +1073,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         AppState.currentState === 'active',
       )
       .then(() => ticketLifecycleQa.current?.recordWarmSync());
-  }, [quotaBackupEnabled, loadWarmVoiceTicket, ready]);
+  }, [quotaBackupEnabled, loadWarmVoiceTicket, prepareServerSlot, ready]);
 
   const voiceConsentGiven = consentGiven(state.device, state.ownerId);
   useEffect(() => {
@@ -1125,6 +1166,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         ...(context ? { context, encryptionPublicKey: current.account?.encryptionPublicKey } : {}),
         auth: { session: current.auth.session },
         preferredProviderId: selectPreferences(current).speechProvider,
+        cooldownOwner: current.ownerId,
         // Pass the saved value; VoiceRun parses the product default when creating an recognition task, without writing back to the account.
         spokenLanguages: selectPreferences(current).spokenLanguages,
         displayLocale: selectDisplayLocale(current),
@@ -1165,7 +1207,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   }, []);
 
   const rewriteSelection = useCallback<AppContextValue['rewriteSelection']>(
-    async (selection, spokenInstruction, requestId, signal) => {
+    async (selection, spokenInstruction, requestId, signal, context) => {
       // Writing semantics: The material can be empty—no selection is generated as required, or the material is modified based on a selection or written again using it; the instructions cannot be empty.
       const instruction = spokenInstruction.trim();
       // The empty instruction cannot be executed; the truncated beginning of the super-long instruction will discard the ending corrections and supplements, resulting in a clear failure. No speculation is allowed for execution.
@@ -1185,6 +1227,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         {
           requestId,
           text: selection,
+          ...(context ? { context } : {}),
           semantics: 'writing',
           displayLocale: selectDisplayLocale(current),
           instruction,
@@ -1409,14 +1452,15 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         if (event.runMode === 'command') {
           commandInstruction = commandInstructionOf(result);
           // A rewrite range confirmed at `T_confirm` (commit) wins over the selection read at `T_press` (start).
-          const material =
-            keyboardRunRewriteMaterials.current.get(event.requestId) ?? event.selection ?? '';
+          const range = keyboardRunRewriteMaterials.current.get(event.requestId);
+          const material = range ?? event.selection ?? '';
           keyboardRunRewriteMaterials.current.delete(event.requestId);
           const rewritten = await rewriteSelection(
             material,
             commandInstruction,
             event.requestId,
             commandAbort?.signal,
+            range === undefined ? event.writingContext : undefined,
           );
           if (commandAbort?.signal.aborted) return;
           deliveredText = rewritten.text;
@@ -1660,10 +1704,16 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     };
   }, [handleKeyboardVoiceRequest, ready]);
 
+  useEffect(() => {
+    if (ready && Platform.OS === 'ios') return mobileRuntime.onKeyboardPrepare(prepareServerSlot);
+  }, [ready, prepareServerSlot]);
   // The ticket for the system lock screen is also listed after the recording request subscription (see above); there is no single slot configured before "ready", so there are no tickets that can be expired.
   useEffect(() => {
     if (!ready) return;
-    return mobileRuntime.onVoiceTicketsInvalidated(() => voiceTicketWarmSlot.clear());
+    return mobileRuntime.onVoiceTicketsInvalidated(() => {
+      lastPreparation.current = null;
+      voiceTicketWarmSlot.clear();
+    });
   }, [ready]);
 
   useEffect(() => {
@@ -1774,6 +1824,57 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     return { resendAfterSeconds: challenge.resendAfterSeconds };
   }, []);
 
+  const verifyDeletion = useCallback(
+    async (method: 'options' | 'apple' | 'google' | 'email_otp', code = '') => {
+      const auth = stateRef.current.auth;
+      const guard = ownerEpoch.current.guard();
+      if (!auth) return null;
+      const call = (body: DeletionAuthBody) => deletionAuth(auth.session.accessToken, body);
+      try {
+        let result: DeletionAuthResponse;
+        if (method === 'options') return await call({ action: 'options' });
+        if (method === 'email_otp') {
+          const pending = pendingDeletionChallenge.current;
+          if (!pending?.guard.valid()) return null;
+          result = await call({
+            action: 'email',
+            emailOtpCode: code,
+            challengeToken: pending.challengeToken,
+          });
+        } else {
+          const { flowId, challenge, verifier } = await mobileRuntime.createOAuthSecrets();
+          const start = await call({
+            action: 'start',
+            provider: method,
+            locale: selectDisplayLocale(stateRef.current),
+            flowId,
+            codeChallenge: challenge,
+          });
+          if (!guard.valid() || start.kind !== 'start') return null;
+          const callback = await mobileRuntime.openBrowserSignIn(
+            deletionAuthorizationUrl(method, start.authorizationUrl),
+            APP_LOGIN_SCHEME,
+          );
+          if (!callback || !guard.valid()) return null;
+          const ticket = ticketFromCallback(callback, flowId);
+          if (!ticket) return null;
+          result = await call({ action: 'exchange', ticket, verifier });
+        }
+        if (!guard.valid()) return null;
+        if (result.kind === 'verified')
+          pendingDeletionChallenge.current = {
+            guard,
+            challengeToken: result.proof,
+            proof: result.proof,
+          };
+        return result;
+      } catch (error) {
+        if (guard.valid() && isSessionExpiredError(error)) expireSessionLocally();
+        throw error;
+      }
+    },
+    [expireSessionLocally],
+  );
   const removeAccount = useCallback(
     async (emailOtpCode: string) => {
       const auth = stateRef.current.auth;
@@ -1787,7 +1888,13 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       }
       // Only after a 2xx server confirmation will the local owner data be cleared; 401 is not a confirmation, the error is handled by the interface.
       try {
-        await deleteAccount(auth.session.accessToken, pending.challengeToken, emailOtpCode);
+        if (pending.proof && pending.proof !== emailOtpCode)
+          throw new ApiError('stale deletion', 0, API_ERROR_CODES.otpExpired);
+        await deleteAccount(
+          auth.session.accessToken,
+          pending.challengeToken,
+          pending.proof ? undefined : emailOtpCode,
+        );
       } catch (error) {
         // When the challenge is still valid during fix_input, it allows the user to retype the input. If the challenge is invalid (restart_flow), the process is voided, and the interface returns to the code generation state.
         if (
@@ -1844,12 +1951,39 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
 
   const displayLocale = selectDisplayLocale(state);
 
+  const avatarVersion = state.account?.user.avatarVersion;
+  const token = state.auth?.session.accessToken;
+  const [avatar, setAvatar] = useState<{ version: string; uri: string; token: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!token || !avatarVersion) {
+      setAvatar(null);
+      return;
+    }
+    if (avatar?.token === token && avatar.version === avatarVersion) return;
+    let active = true;
+    void getAvatar(token)
+      .then((uri) => {
+        if (active) setAvatar({ version: avatarVersion, uri, token });
+      })
+      .catch((error) => {
+        if (active) adjudicateSessionError(error, token);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, avatarVersion, adjudicateSessionError, avatar, stats]);
+  const avatarUri =
+    avatar && avatar.token === token && avatar.version === avatarVersion ? avatar.uri : undefined;
+
   const value = useMemo<AppContextValue>(
     () => ({
       state,
       ready,
       stats,
       statsSettled,
+      avatarUri,
       keyboardVoiceSession,
       dispatch,
       refreshFromDisk,
@@ -1864,6 +1998,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       finishVoiceRun,
       adjudicateSessionError,
       signOut,
+      verifyDeletion,
       requestAccountDeletionCode,
       removeAccount,
       localCleanupStatus,
@@ -1891,6 +2026,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       refreshFromDisk,
       refreshStats,
       removeAccount,
+      verifyDeletion,
       requestAccountDeletionCode,
       retryLocalCleanup,
       rewriteSelection,
@@ -1898,6 +2034,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       signOut,
       state,
       stats,
+      avatarUri,
       statsSettled,
       updatePreferences,
     ],

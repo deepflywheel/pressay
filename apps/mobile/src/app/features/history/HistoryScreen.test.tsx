@@ -1760,7 +1760,14 @@ describe('历史记录反馈', () => {
 
     expect(card).toHaveLength(1);
     expect(texts(card[0]!)).toEqual([DICTATION.text]);
-    expect(input(renderer.root).props).toMatchObject({ multiline: true, maxLength: 2000 });
+    expect(input(renderer.root).props.multiline).toBe(true);
+    expect(input(renderer.root).props.maxLength).toBeUndefined();
+    await type(renderer.root, 'x'.repeat(2001));
+    expect(button(renderer.root, 'Send').props.disabled).toBe(true);
+    expect(texts(panel)).toContain('Keep your feedback within 2000 characters.');
+    await type(renderer.root, ' ' + '😀'.repeat(1000) + ' ');
+    expect(button(renderer.root, 'Send').props.disabled).toBe(false);
+    await type(renderer.root, '');
     expect(texts(panel)).not.toContain('Attach this recording');
     expect(button(renderer.root, 'Send').props.disabled).toBe(true);
 
@@ -1856,6 +1863,29 @@ describe('历史记录反馈', () => {
 
     expect(probes.entryRecordingStates.at(-1)).toBe('sealed');
     act(() => opened.unmount());
+  });
+
+  it('Waits for the original audio probe before sending, even on a double tap', async () => {
+    let resolve!: (value: number) => void;
+    probes.probeFeedbackAudio.mockReturnValueOnce(
+      new Promise<number>((r) => {
+        resolve = r;
+      }),
+    );
+    probes.submitFeedback.mockResolvedValue('sent');
+    const renderer = await openFeedback([{ ...DICTATION, recordingId: recording.id }], [recording]);
+    await type(renderer.root, 'test');
+    const send = button(renderer.root, 'Send').props.onPress;
+    await act(async () => {
+      send();
+      send();
+    });
+    expect(probes.submitFeedback).not.toHaveBeenCalled();
+    await act(async () => resolve(4096));
+    await flush();
+    expect(probes.submitFeedback).toHaveBeenCalledOnce();
+    expect(probes.submitFeedback.mock.calls[0]![0].body.audioBytes).toBe(4096);
+    act(() => renderer.unmount());
   });
 
   it('录音必传：表单里没有录音开关也不提供播放，有可回听录音就随附', async () => {

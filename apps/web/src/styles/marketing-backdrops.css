@@ -9,6 +9,10 @@
   pointer-events: none;
   background: var(--surface-secondary);
 }
+html:not(.dark) :has(> .scene-backdrop),
+html:not(.dark) .scene-backdrop {
+  background-color: var(--background);
+}
 /* The page header and login interface use the same layer; the system installation screenshots and the default components of each page continue to carry their respective content. */
 .marketing-hero {
   position: relative;

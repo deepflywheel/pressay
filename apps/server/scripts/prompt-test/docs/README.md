@@ -191,7 +191,7 @@ Latency fields are in milliseconds. The console reports seconds.
 
 `screeningPassed` means the declared mechanical checks passed. The three-language onboarding suite and case review ignore line breaks, blank lines, and paragraph layout. Review each case for semantic correctness. `screeningPassed`, `completed`, and API success rates measure different outcomes from text accuracy. Assess list style against explicit constraints in the input. Capability classifications do not impose format requirements. See the prompt evaluation Control Plane.
 
-The 27 cases were used for tuning purposes. Repeating these cases three times doesn’t result in 81 independent scenarios. Verify the end-to-end quality using the new materials, as well as performing manual checks (../../../../../acceptance/account.md#a5-macoswindows website login and application callback]).
+The 27 cases were used for tuning purposes. Repeating these cases three times doesn’t result in 81 independent scenarios. Verify the end-to-end quality using the new materials, and manually verify website sign-in and the callback to the desktop app.
 
 Exit code 0 indicates a completed run with passing mechanical checks and complete API observation. Semantic acceptance still requires review. Exit code 1 indicates an interruption, failed screening, or incomplete observation. Exit code 2 indicates a startup error such as invalid inputs or configuration. Keep older experiment statistics separate because model matrices, concurrency, and reasoning levels differed.
 

@@ -34,10 +34,9 @@ export class RunRecording {
     return this.sealedWrite !== null;
   }
 
-  confirm(onConfirmed: () => void): boolean {
+  confirm(): boolean {
     if (this.isConfirmed) return false;
     this.isConfirmed = true;
-    onConfirmed();
     for (const frame of this.candidate) this.persist(frame);
     this.discardCandidate();
     return true;

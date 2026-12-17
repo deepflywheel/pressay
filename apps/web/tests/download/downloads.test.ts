@@ -29,14 +29,14 @@ describe('官网下载版本', () => {
     expect(() => googlePlayDownloadUrl([])).toThrow('实体表缺少 Android Google Play 条目');
   });
 
-  it('未注入 feed 时使用与上线状态一致的现有下载产物版本', () => {
+  it('uses local download defaults when no feed is provided', () => {
     vi.stubEnv('PRESSAY_MACOS_RELEASE_VERSION', undefined);
     vi.stubEnv('PRESSAY_WINDOWS_RELEASE_VERSION', undefined);
 
-    expect(desktopDownloads()).toMatchObject({ macVersion: '1.5.0', windowsVersion: '1.5.0' });
+    expect(desktopDownloads()).toMatchObject({ macVersion: '1.7.0', windowsVersion: '1.7.0' });
     vi.stubEnv('PRESSAY_ANDROID_RELEASE_VERSION', undefined);
 
-    expect(androidDownload()?.version).toBe('1.1.0');
+    expect(androidDownload()?.version).toBe('1.7.0');
     expect(iosListed).toBe(false);
   });
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const probes = vi.hoisted(() => ({ openUrl: vi.fn() }));
+const probes = vi.hoisted(() => ({ openUrl: vi.fn(), avatarUri: '' }));
 
 vi.mock('react-native', async () => {
   const ReactModule = await import('react');
@@ -46,6 +46,7 @@ vi.mock('../AppProvider', () => ({
         user: { id: 'u-1', email: 'user@example.com', createdAt: '2026-01-01T00:00:00.000Z' },
       },
     },
+    avatarUri: probes.avatarUri,
     stats: null,
   }),
 }));
@@ -70,6 +71,7 @@ function render(locale: DisplayLocale): ReactTestRenderer {
 
 beforeEach(() => {
   probes.openUrl.mockReset();
+  probes.avatarUri = '';
   probes.openUrl.mockResolvedValue(undefined);
 });
 
@@ -125,4 +127,18 @@ describe('账户页的帮助分区', () => {
       act(() => renderer.unmount());
     },
   );
+});
+
+it('账户页有图时渲染当前会话的图片，无图时只显示默认用户图标', () => {
+  probes.avatarUri = 'data:image/jpeg;base64,/9j/';
+  const account = render('en-US');
+  expect(
+    account.root.findAll((node) => node.props.source?.uri === probes.avatarUri).length,
+  ).toBeGreaterThan(0);
+  act(() => account.unmount());
+  probes.avatarUri = '';
+  const fallback = render('en-US');
+  expect(fallback.root.findAll((node) => node.props.name === 'user').length).toBeGreaterThan(0);
+  expect(fallback.root.findAll((node) => node.props.source?.uri)).toHaveLength(0);
+  act(() => fallback.unmount());
 });

@@ -9,6 +9,7 @@ import {
   type ChipVariants,
   DangerIcon,
   Description,
+  Drawer,
   Dropdown,
   InfoIcon,
   Label,
@@ -508,4 +509,40 @@ export function formatTime(value: string | null, locale: DisplayLocale): string 
         new Date(value),
       )
     : '—';
+}
+
+export function DetailDrawer({
+  title,
+  open,
+  onClose,
+  wide = false,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onClose(): void;
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
+  const { t } = useI18n();
+  return (
+    <Drawer.Backdrop
+      isOpen={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <Drawer.Content placement="left">
+        <Drawer.Dialog
+          className={wide ? 'admin-detail-drawer timing-detail-drawer' : 'admin-detail-drawer'}
+        >
+          <Drawer.CloseTrigger aria-label={t('common.close')} />
+          <Drawer.Header className="admin-detail-header">
+            <Drawer.Heading>{title}</Drawer.Heading>
+          </Drawer.Header>
+          <Drawer.Body className="admin-detail-body">{children}</Drawer.Body>
+        </Drawer.Dialog>
+      </Drawer.Content>
+    </Drawer.Backdrop>
+  );
 }

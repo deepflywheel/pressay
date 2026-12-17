@@ -6,6 +6,7 @@ import {
   LANGUAGE_NAMES,
   type DictationContext,
   type DisplayLocale,
+  type PunctuationStyle,
   type VocabularyTerm,
 } from '@pressay/contracts';
 import { renderSections, vocabularyLine } from './render.js';
@@ -19,8 +20,15 @@ export const FINAL_ASR_CORRECTION =
 
 export const DICTATION_VOCABULARY_PAIR_PREFIX = '以下是用户词典中的误听形式及对应词条：';
 
+const punctuationRules = {
+  smart: '日常聊天和简短回复通常省略末尾句号，正式表达使用完整标点。',
+  omitFinalPeriod: '只省略整篇口述末尾的句号，保留其他标点。',
+  full: '按书面规范使用完整标点，简短陈述句也加句号。',
+} satisfies Record<PunctuationStyle, string>;
+
 export function buildDictationPrompt({
   outputLanguage,
+  punctuationStyle = 'smart',
   displayLocale,
   vocabulary,
   previous,
@@ -29,6 +37,7 @@ export function buildDictationPrompt({
   dictationContext,
 }: {
   outputLanguage: string;
+  punctuationStyle?: PunctuationStyle | undefined;
   displayLocale?: DisplayLocale | undefined;
   vocabulary: readonly VocabularyTerm[];
   previous: string;
@@ -42,13 +51,24 @@ export function buildDictationPrompt({
     targetLanguage: LANGUAGE_NAMES[outputLanguage as keyof typeof LANGUAGE_NAMES]?.native,
     displayLocale,
   };
+  const dictation = outputLanguage === 'auto';
+  const punctuation = dictation
+    ? '界面上下文还可用于衔接标点。整篇开头参考 input.before，末段才参考 input.after，避免重复标点或打断原句。普通段将最后一句原文留在 rest，待确认结尾。'
+    : '';
+  const ending =
+    dictation && finalTail
+      ? `明确口述的标点优先。保留与后文断句所需的标点。独立成句时，${punctuationRules[punctuationStyle]}`
+      : '';
   const system = dictationPromptText
+    .replace('\n\n{{punctuation}}', () => (punctuation ? `\n\n${punctuation}` : ''))
     .replace(languageSettingsPlaceholder, () => JSON.stringify(languageSettings))
     .replace('\n\n{{vocabulary}}', () => (vocabularyText ? `\n\n${vocabularyText}` : ''));
   return [
     {
       role: 'system',
-      content: finalTail ? `${system.trimEnd()}\n\n${FINAL_ASR_CORRECTION}\n` : system,
+      content: finalTail
+        ? `${[system.trimEnd(), ending, FINAL_ASR_CORRECTION].filter(Boolean).join('\n\n')}\n`
+        : system,
       cachePrefixLength,
     },
     ...(dictationContext

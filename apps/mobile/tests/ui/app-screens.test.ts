@@ -23,9 +23,14 @@ describe('移动端页面与设计组件', () => {
     // Do not increase height: Cover on top of the keyboard, with height equal to the keyboard's geometry, without changing the total height of the keyboard.
     expect(surfaceSources()).toContain('minHeight: NOTICE_HEIGHT');
     expect(android).toContain('tr(R.string.quota_backup_upgrade)');
-    expect(keyboard).toContain('action: localized("quota_backup_upgrade")');
     expect(android).toContain('if (quota) tr(R.string.quota_backup_upgrade) else null');
-    expect(keyboard).toContain('action: quota ? localized("quota_backup_upgrade") : nil');
+    // App Review 4.4: the iOS keyboard extension carries no upgrade or purchase prompt; quota notices only inform.
+    expect(keyboard).not.toContain('quota_backup_upgrade');
+    expect(keyboard).not.toContain('pressay://purchases');
+    expect(keyboard).toContain('showNotice(.quota, text: quota.message, action: nil,');
+    expect(keyboard).toContain(
+      'showNotice(.quotaBackup, text: message, action: nil, seconds: nil)',
+    );
   });
 
   it('首页双列统计使用短单位，避免速度说明在窄卡片中重复换行', () => {
@@ -289,16 +294,16 @@ describe('移动端页面与设计组件', () => {
     expectSourceToContain(code(read('src/ui/AlertDialog.tsx')), '<Dialog isOpen={open}');
   });
 
-  it('首页两张卡照官方卡片：Card.Title、标题下不插分隔线，桌面卡唯一动作是 sm primary 的「查看官网」，去留选择是底部菜单', () => {
+  it('首页两张卡照官方卡片：Card.Title、标题下不插分隔线，桌面卡唯一动作是 sm ghost 的「查看官网」，去留选择是底部菜单', () => {
     const home = code(read('src/app/screens/HomeScreen.tsx'));
     const websiteButton = home.slice(
       home.indexOf('label="mobile.home.visit_website"'),
-      home.indexOf('<Icon color={theme.border} name="display"'),
+      home.indexOf('/>', home.indexOf('label="mobile.home.visit_website"')),
     );
 
     expectSourceToContain(websiteButton, 'size="sm"');
     // No variants written, as the default primary of HeroUI: the only action for desktop cards is no longer a separate gray tertiary.
-    expect(websiteButton).not.toContain('variant=');
+    expect(websiteButton).toContain('variant="ghost"');
     // Don't know which desktop platform the user wants on the mobile device: instead of copying and downloading the link, open the website homepage in the system browser in the current language.
     expectSourceToContain(websiteButton, 'mobileRuntime.openUrl(localizedWebUrl(locale))');
     expect(websiteButton).not.toContain('copyText');
@@ -343,7 +348,9 @@ describe('移动端页面与设计组件', () => {
       }
     }
 
-    expect(code(read(dictionary))).toMatch(/<Button\s+label="添加到词典"[^>]*variant="tertiary"/u);
+    expect(code(read(dictionary))).toMatch(
+      /<Button\s+label="mobile.dictionary.add"[^>]*size="sm"/u,
+    );
     const onboarding = code(read('src/app/screens/OnboardingScreen.tsx'));
     const picker = onboarding.slice(onboarding.indexOf('label="选择常用语言"'));
 

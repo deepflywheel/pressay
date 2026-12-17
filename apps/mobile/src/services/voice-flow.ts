@@ -10,11 +10,12 @@ import {
   SpeechError,
   type SpeechStream,
 } from '@deepflywheel/speech/client';
-import { createPcmSpeechStream, recoverTranscript } from '@pressay/speech-client';
+import { ProviderCooldown, createPcmSpeechStream, recoverTranscript } from '@pressay/speech-client';
 import {
   AUDIO_FORMAT,
   resolveSpokenLanguages,
   SPEECH_FALLBACK,
+  SPEECH_TICKET,
   awaitPrimarySpeechReady,
   SPEECH_FLOW_TICKET_TIMEOUT_MS,
   speechPendingAudioMs,
@@ -92,7 +93,6 @@ const PCM_BYTES_PER_MS = (AUDIO_FORMAT.sampleRateHz * 2) / 1_000;
 const PRE_READY_AUDIO_MAX_BYTES = SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS * PCM_BYTES_PER_MS;
 const NETWORK_AUDIO_FRAME_BYTES = SPEECH_FLOW_AUDIO_FRAME_MS * PCM_BYTES_PER_MS;
 const BOUNDARY_SILENCE = new Uint8Array(AUDIO_FORMAT.sampleRateHz * 2 * 0.2);
-const PROVIDER_COOLDOWN_MS = 60_000;
 /** Maximum waiting time for in-transit sample events to arrive after the stop-drilling receipt; same value as the desktop sealing receipt. */
 const CAPTURE_DRAIN_TIMEOUT_MS = 1_000;
 
@@ -104,20 +104,10 @@ interface RawFinal {
   readonly startMs?: number;
   readonly endMs?: number;
 }
-let recentProviderFailure: { provider: DirectProvider; until: number } | null = null;
+const cooldown = new ProviderCooldown<DirectProvider>(SPEECH_TICKET.providerCooldownMs);
 
-/**
- * Clear provider cooling memory.
- *
- * It is a module-level state with a 60-second real-time clock: a provider failure that occurs in one test case can persist to subsequent test cases.
- * The conclusion of "who to avoid next time to start the flow" depends on the order in which the test cases are written. This has been the case for `voice-flow.test.ts`
- * Three of four shuffled runs failed. The default order passed by chance.
- *
- * Export instead of moving the state into the `VoiceRun` instance: Cooling should inherently survive across runs (that's its purpose).
- * Only the test boundaries need to be reset, so an explicit entry is provided instead of changing the production semantics so that it is forgotten every time the flow is started.
- */
 export function resetProviderCooldownForTests(): void {
-  recentProviderFailure = null;
+  cooldown.clear();
 }
 
 /** The remaining time is displayed only when the shared warning threshold is reached; it refreshes every second only when it enters the strong alert range. */
@@ -192,6 +182,7 @@ export interface VoiceRunOptions {
   encryptionPublicKey?: string;
   auth: AuthPair;
   preferredProviderId?: string;
+  cooldownOwner?: string | null;
   spokenLanguages: string[];
   displayLocale: DisplayLocale;
   /** Injection dictionary: The form of a word and its misheard form are the same record, calculated once by `selectVocabularyInjection`, with the same implementation on both ends. */
@@ -405,6 +396,7 @@ export class VoiceRun {
     if (this.options.offlineQaFixture) throw new Error(SERVICE_FAILURE_MESSAGE);
     const token = this.options.auth.session.accessToken;
     let ticket: Awaited<ReturnType<typeof createVoiceRun>>;
+    const cooling = cooldown.current(this.options.cooldownOwner, this.options.preferredProviderId);
     this.asr.reportRealtime('grant');
     // Only a request this run sent itself measures the grant wait; a warm ticket or a joined prewarm does not.
     let own: unknown = null;
@@ -425,7 +417,7 @@ export class VoiceRun {
           ? await mine(
               createVoiceRun(
                 token,
-                avoidProvider,
+                avoidProvider ?? cooling,
                 false,
                 this.quotaContinuationTicket,
                 this.supportsSegmentedFlow(),
@@ -433,7 +425,7 @@ export class VoiceRun {
                 this.options.preferredProviderId,
               ),
             )
-          : await voiceTicketWarmSlot.claim(avoidProvider, (provider) =>
+          : await voiceTicketWarmSlot.claim(cooling, (provider) =>
               mine(
                 createVoiceRun(
                   token,
@@ -524,6 +516,7 @@ export class VoiceRun {
         !this.fallbackAttempted &&
         this.currentProvider
       ) {
+        this.noteProviderFailure();
         this.fallbackAttempted = true;
         this.emit(this.currentPhase);
         const failedProvider = this.currentProvider;
@@ -1294,7 +1287,7 @@ export class VoiceRun {
         // Cold issuance: Does not pick up or occupy the preheated slot; avoids the recently failed provider when the provider flow is interrupted.
         ticket = await createVoiceRun(
           this.options.auth.session.accessToken,
-          this.streamLost ? currentAvoidProvider() : undefined,
+          this.streamLost ? this.lastFailedProvider : undefined,
           false,
           this.quotaContinuationTicket,
           false,
@@ -1728,13 +1721,13 @@ export class VoiceRun {
     }
   }
 
+  private lastFailedProvider: DirectProvider | undefined;
+
   private noteProviderFailure(): void {
-    if (this.currentProvider) {
-      recentProviderFailure = {
-        provider: this.currentProvider,
-        until: Date.now() + PROVIDER_COOLDOWN_MS,
-      };
-    }
+    if (!this.currentProvider) return;
+    this.lastFailedProvider = this.currentProvider;
+    if ((this.options.preferredProviderId ?? 'auto') === 'auto')
+      cooldown.remember(this.options.cooldownOwner, this.currentProvider);
   }
 
   /**
@@ -1806,7 +1799,7 @@ export class VoiceRun {
     const remainingMs = visibleRunRemainingMs(Date.now() - this.startedAt, phase);
     this.options.onSnapshot({
       serverRunId: this.currentRunId || null,
-      ...((this.fallbackAttempted || this.fileRecoveryAttempted) && !outcome
+      ...(this.fileRecoveryAttempted && !outcome
         ? { speechFallback: true, ...(this.quotaBackup ? { quotaBackup: true } : {}) }
         : {}),
       phase,
@@ -1897,14 +1890,6 @@ function speechConnectFailureReason(error: unknown): ClientEventFailureReason {
     default:
       return 'unknown';
   }
-}
-
-function currentAvoidProvider(): DirectProvider | undefined {
-  if (!recentProviderFailure || recentProviderFailure.until <= Date.now()) {
-    recentProviderFailure = null;
-    return undefined;
-  }
-  return recentProviderFailure.provider;
 }
 
 /** The channel in hand will wait for a while longer; if it still doesn't connect by the time, I'll give up directly. */

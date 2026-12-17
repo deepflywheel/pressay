@@ -1,5 +1,9 @@
+import { deletionAuthorizationUrl } from '@pressay/contracts';
+import { createHash, randomBytes } from 'node:crypto';
+import type { DeletionAuthBody, DeletionAuthResponse } from '@pressay/contracts';
 import { createBrowserLogin } from './browser-login.js';
 import {
+  avatarDataUri,
   LEGAL_VERSION,
   PRIVACY_VERSION,
   type LegalAcceptance,
@@ -74,6 +78,7 @@ type PersistedAuth = AuthFile;
 export type SignOutReason = 'sign-out' | 'deleted' | 'invalidated';
 
 export interface AuthSnapshot {
+  readonly avatarUri?: string;
   readonly user: AuthUser | null;
   readonly preferences: MyPreferences | null;
   readonly signedIn: boolean;
@@ -215,6 +220,7 @@ class AuthStore extends EventEmitter {
   }
   async receiveBrowserLogin(url: string): Promise<boolean | 'ignored'> {
     const generation = this.loginGeneration;
+    if (this.deletionCallback?.(url)) return false;
     const accepted = await this.browser.receive(url);
     if (accepted === 'ignored') return accepted;
     if (accepted && this.isSignedIn && generation === this.loginGeneration) await this.syncUser();
@@ -322,6 +328,7 @@ class AuthStore extends EventEmitter {
    * Stored in the store, the status prompt can be re-derived from the snapshot, rather than relying on an event that happens to still be on the stack.
    */
   private lastSignOutReason: SignOutReason | null = null;
+  private avatar: { version: string; id: string; uri: string } | null = null;
   private quota: UsageQuota | null = null;
   private stats: AccountStats | null = null;
   private entitlement: CommerceEntitlement | null = null;
@@ -330,6 +337,7 @@ class AuthStore extends EventEmitter {
    * Changing the account or logging out will void the operation, and the renderer will never receive this token.
    */
   private pendingDeletionChallenge: {
+    readonly handle?: string;
     readonly userId: string;
     readonly challengeToken: string;
   } | null = null;
@@ -371,8 +379,14 @@ class AuthStore extends EventEmitter {
 
   snapshot(): AuthSnapshot {
     const signedIn = this.state !== null;
+    const user = signedIn ? accountStore.user() : null;
+    const avatar = this.avatar;
+
     return {
-      user: signedIn ? accountStore.user() : null,
+      user,
+      ...(avatar && avatar.id === user?.id && avatar.version === user.avatarVersion
+        ? { avatarUri: avatar.uri }
+        : {}),
       preferences: signedIn ? accountStore.preferences() : null,
       signedIn,
       quota: this.quota,
@@ -455,6 +469,19 @@ class AuthStore extends EventEmitter {
         result.data.encryptionPublicKey,
       );
       this.emit('changed', this.snapshot());
+      const { id, avatarVersion } = result.data.user;
+      if (!avatarVersion) this.avatar = null;
+      else if (this.avatar?.version !== avatarVersion || this.avatar.id !== id) {
+        void apiClient.avatar(token).then((image) => {
+          if (!guard.valid() || accountStore.user()?.avatarVersion !== avatarVersion) return;
+          if (!image.ok) {
+            if (image.action === 'reauth') this.invalidateSession(token);
+            return;
+          }
+          this.avatar = { id, version: avatarVersion, uri: avatarDataUri(image.data) };
+          this.emit('changed', this.snapshot());
+        });
+      }
       // Only if /me is successful will the message be sent; quotas are differentiated between fresh snapshots and old local states.
       this.emit('quota-refreshed', this.quota);
       void this.pushPendingPreferences();
@@ -544,7 +571,93 @@ class AuthStore extends EventEmitter {
     this.signOutLocally('sign-out');
   }
 
-  /** Delete the second confirmation and reuse the login verification code: Apply with the account email, sharing the cooling period and login process. */
+  /** Keep deletion callbacks separate from browser sign-in. */
+  private deletionCallback: ((url: string | null) => boolean) | null = null;
+  private deletionGeneration = 0;
+  async deletionAuth(
+    method: 'options' | 'apple' | 'google' | 'email_otp' | 'cancel',
+    code: string,
+    locale: DisplayLocale,
+    protocol: string,
+    open: (url: string) => Promise<unknown>,
+  ): Promise<DeletionAuthResponse | null> {
+    const generation = ++this.deletionGeneration;
+    this.deletionCallback?.(null);
+    if (method === 'cancel') {
+      this.pendingDeletionChallenge = null;
+      return null;
+    }
+    const guard = ownerEpoch.guard();
+    const session = await this.accessTokenSnapshot();
+    const active = () => guard.valid() && generation === this.deletionGeneration;
+    if (!session || !active()) return null;
+    const call = async (body: DeletionAuthBody) => {
+      const result = await apiClient.deletionAuth(session.token, body);
+      if (!active()) return null;
+      if (!result.ok) {
+        this.act('auth.me.deletion_challenge.failed', result, session.token);
+        return null;
+      }
+      return result.data;
+    };
+    let result: DeletionAuthResponse | null;
+    if (method === 'options') return call({ action: 'options' });
+    if (method === 'email_otp') {
+      const pending = this.pendingDeletionChallenge;
+      if (!pending || pending.userId !== session.userId) return null;
+      result = await call({
+        action: 'email',
+        challengeToken: pending.challengeToken,
+        emailOtpCode: code,
+      });
+    } else {
+      const verifier = randomBytes(32).toString('base64url');
+      const flowId = randomBytes(32).toString('base64url');
+      const start = await call({
+        action: 'start',
+        provider: method,
+        locale,
+        flowId,
+        codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
+      });
+      if (!active() || start?.kind !== 'start' || !protocol) return null;
+      const destination = deletionAuthorizationUrl(method, start.authorizationUrl);
+      const ticket = await new Promise<string | null>((resolve) => {
+        const timer = setTimeout(() => finish(null), 600000);
+        const finish = (value: string | null) => {
+          clearTimeout(timer);
+          if (this.deletionCallback === receive) this.deletionCallback = null;
+          resolve(value);
+        };
+        const receive = (raw: string | null) => {
+          if (raw === null) {
+            finish(null);
+            return true;
+          }
+          const prefix = protocol + '://auth/browser#flow=' + flowId + '&';
+          if (!raw.startsWith(prefix)) return false;
+          finish(new URLSearchParams(raw.slice(prefix.length)).get('ticket'));
+          return true;
+        };
+        this.deletionCallback = receive;
+        void open(destination).catch(() => finish(null));
+      });
+      if (!ticket || !active()) return null;
+      result = await call({ action: 'exchange', ticket, verifier });
+    }
+    if (!active()) return null;
+    if (result?.kind === 'verified') {
+      // The renderer receives an opaque local handle, never the server proof.
+      const handle = randomBytes(32).toString('base64url');
+      this.pendingDeletionChallenge = {
+        userId: session.userId,
+        challengeToken: result.proof,
+        handle,
+      };
+      return { kind: 'verified', proof: handle };
+    }
+    return result;
+  }
   async requestDeletionCode(
     locale: DisplayLocale,
   ): Promise<{ ok: true; resendAfterSeconds: number } | { ok: false; message: AlertMessage }> {
@@ -583,7 +696,13 @@ class AuthStore extends EventEmitter {
       return { ok: false, message: { key: 'error.otp_expired' } };
     }
 
-    const result = await apiClient.deleteAccount(session.token, pending.challengeToken, code);
+    if (pending.handle !== undefined && pending.handle !== code)
+      return { ok: false, message: { key: 'error.otp_expired' } };
+    const result = await apiClient.deleteAccount(
+      session.token,
+      pending.challengeToken,
+      pending.handle ? undefined : code,
+    );
     if (!result.ok) {
       if (guard.valid()) {
         this.act('auth.me.delete.failed', result, session.token);
@@ -689,6 +808,7 @@ class AuthStore extends EventEmitter {
   private signOutLocally(reason: SignOutReason): void {
     this.cancelLogin();
     this.state = null;
+    this.avatar = null;
     this.lastSignOutReason = reason;
     this.quota = null;
     this.fileCapability = false;

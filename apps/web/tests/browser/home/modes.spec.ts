@@ -45,8 +45,12 @@ for (const locale of SITE_LOCALES) {
       await expect(page.locator('[data-scene="create"] .selection-ink')).toHaveCount(0);
       await expect(page.locator('[data-scene="create"] .scene-result')).toHaveText(/.+/u);
       await expect(page.locator('#devices .devices-copy > p')).not.toBeEmpty();
-      await expect(page.locator('#devices .devices-copy > p')).toHaveCSS('font-size', '16px');
-      await expect(page.locator('#devices .devices-copy > p')).toHaveCSS('line-height', '27.2px');
+      for (const property of ['font-size', 'line-height']) {
+        const value = await page
+          .locator('#everywhere .places-details > p')
+          .evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property);
+        await expect(page.locator('#devices .devices-copy > p')).toHaveCSS(property, value);
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
@@ -62,6 +66,10 @@ for (const locale of SITE_LOCALES) {
     try {
       const page = await context.newPage();
       await page.goto(`/${PREFIXES[locale]}/`);
+      await expect(page.locator('#commands .feature-page:visible')).toHaveCount(3);
+      await expect(page.locator('#commands .choices')).toBeHidden();
+      await expect(page.locator('.cleanup-page:visible')).toHaveCount(4);
+      await expect(page.locator('.cleanup-pages .choices')).toBeHidden();
       for (const id of ['dictation', 'translation', 'commands']) {
         await expect(page.locator(`#${id} > .mode-section-heading p`)).toHaveText(/Pressay/u);
       }
@@ -73,3 +81,33 @@ for (const locale of SITE_LOCALES) {
     }
   });
 }
+
+test('Dictation rotates in view and pauses on manual selection', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/zh-hans/#dictation');
+  const stage = page.locator('.cleanup-scene');
+  await stage.scrollIntoViewIfNeeded();
+  const controls = page.locator('#dictation .choices button');
+  await expect(controls.nth(1)).toHaveAttribute('aria-pressed', 'true', { timeout: 12000 });
+  await controls.nth(2).click();
+  await expect(stage.locator('.playback')).toHaveAccessibleName('播放轮播');
+  await expect(stage.locator('.cleanup-page:visible .draft')).toContainText('下午两点');
+  await stage.locator('.playback').click();
+  await expect(stage.locator('.playback')).toHaveAccessibleName('暂停轮播');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(stage.locator('.playback')).toHaveAccessibleName('播放轮播');
+});
+
+test('指令演示独立轮播，手动选中邮件后停留在草稿', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/zh-hans/#commands');
+  const stage = page.locator('.command-stage');
+  await stage.scrollIntoViewIfNeeded();
+  const controls = page.locator('#commands .choices button');
+  await expect(controls.nth(1)).toHaveAttribute('aria-pressed', 'true', { timeout: 12000 });
+  await expect(stage.locator('.translation-result')).toBeVisible();
+  await controls.nth(2).click();
+  await expect(stage.locator('.playback')).toHaveAccessibleName('播放轮播');
+  await expect(stage.locator('#command-create .scene-result')).toBeVisible();
+  await expect(page.locator('#dictation .playback')).toHaveAccessibleName('暂停轮播');
+});

@@ -25,6 +25,37 @@ import {
 /** Realtime ticket budget and file fallback budget, generated from the contracts. */
 export { SPEECH_FALLBACK, SPEECH_TICKET };
 
+/** Progress is local to one provider stream and includes the leading silence. */
+export class StreamProgress {
+  private processedMs = 0;
+
+  update(ms: number, submittedMs: number): void {
+    if (Number.isFinite(ms) && ms > this.processedMs && ms <= submittedMs) this.processedMs = ms;
+  }
+
+  behind(provider: string, submittedMs: number, leadingMs: number): boolean {
+    if (provider !== 'soniox') return false;
+    const pending = submittedMs - Math.max(leadingMs, this.processedMs);
+    return pending >= SPEECH_FALLBACK.chunkMs * SPEECH_FALLBACK.maxPendingChunks;
+  }
+}
+
+/** Runtime-local hint, never a strict exclusion on a new run. */
+export class ProviderCooldown {
+  private failure: { owner: string; provider: string; until: number } | null = null;
+
+  remember(owner: string, provider: string): void {
+    this.failure = { owner, provider, until: Date.now() + SPEECH_TICKET.providerCooldownMs };
+  }
+
+  current(owner: string, preference: string): string | undefined {
+    const failure = this.failure;
+    if (!failure || owner !== failure.owner || preference !== 'auto' || Date.now() >= failure.until)
+      return undefined;
+    return failure.provider;
+  }
+}
+
 /** How long after stop a connected realtime run waits before the file transcription starts racing it. */
 export function speechFallbackDelayMs(durationMs: number): number {
   return (

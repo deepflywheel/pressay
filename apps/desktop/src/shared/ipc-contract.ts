@@ -1,3 +1,4 @@
+import type { DeletionAuthResponse } from '@pressay/contracts';
 import type { SpeechErrorCode } from '@deepflywheel/speech/client';
 import type {
   ClientAsrDiagnostics,
@@ -306,6 +307,7 @@ export type AccountStats = UsageStats & { readonly totalDurationMs?: number };
 export type LocalCleanupStatus = 'clear' | 'pending' | 'unavailable';
 
 export interface AuthState {
+  readonly avatarUri?: string;
   readonly user: AuthUser | null;
   readonly preferences: MyPreferences | null;
   readonly signedIn: boolean;
@@ -449,7 +451,6 @@ export type VoiceRuntimeDiagnostic =
       readonly step?: ClientAsrDiagnostics['realtimeAsrFailureStep'];
       readonly result?: NonNullable<ClientAsrDiagnostics['realtimeAsrResult']>;
     }
-  | { readonly event: 'speech_fallback_started' }
   | { readonly event: 'asr_finish_started' }
   | {
       readonly event: 'asr_finish_attempt';
@@ -619,6 +620,10 @@ export interface DesktopBridge {
     cancelLogin(): Promise<void>;
     signOut(): Promise<void>;
     /** Send a deletion verification code to the current account email; the challenge token remains in the main process. */
+    deletionAuth(
+      method: 'options' | 'apple' | 'google' | 'email_otp' | 'cancel',
+      code?: string,
+    ): Promise<DeletionAuthResponse | null>;
     requestDeletionCode(): Promise<
       { ok: true; resendAfterSeconds: number } | { ok: false; message: AlertMessage }
     >;

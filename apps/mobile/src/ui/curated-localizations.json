@@ -125,12 +125,6 @@
     "zhHant": "方案",
     "provenance": "curated"
   },
-  "mobile.account.danger_zone": {
-    "zhCN": "危险区域",
-    "en": "Danger zone",
-    "zhHant": "危險區域",
-    "provenance": "curated"
-  },
   "mobile.account.contact": {
     "zhCN": "联系我们",
     "en": "Contact us",
@@ -149,28 +143,58 @@
     "zhHant": "隱私",
     "provenance": "curated"
   },
+  "mobile.punctuation.title": {
+    "zhCN": "标点风格",
+    "en": "Punctuation style",
+    "zhHant": "標點風格",
+    "provenance": "curated"
+  },
+  "mobile.punctuation.smart": {
+    "zhCN": "智能",
+    "en": "Smart",
+    "zhHant": "智慧",
+    "provenance": "curated"
+  },
+  "mobile.punctuation.omit_final_period": {
+    "zhCN": "省略末尾句号",
+    "en": "Omit final period",
+    "zhHant": "省略結尾句號",
+    "provenance": "curated"
+  },
+  "mobile.punctuation.full": {
+    "zhCN": "完整标点",
+    "en": "Full punctuation",
+    "zhHant": "完整標點",
+    "provenance": "curated"
+  },
+  "mobile.punctuation.smart_hint": {
+    "zhCN": "根据语境决定是否加句号（默认）",
+    "en": "Use context to decide whether to add a period (default).",
+    "zhHant": "根據語境決定是否加句號（預設）",
+    "provenance": "curated"
+  },
+  "mobile.punctuation.omit_final_period_hint": {
+    "zhCN": "只省略最后的句号，保留问号和感叹号",
+    "en": "Keep question marks and exclamation marks.",
+    "zhHant": "只省略最後的句號，保留問號和驚嘆號",
+    "provenance": "curated"
+  },
+  "mobile.punctuation.full_hint": {
+    "zhCN": "简短的陈述句也加句号",
+    "en": "End even short statements with a period.",
+    "zhHant": "簡短的陳述句也加句號",
+    "provenance": "curated"
+  },
+  "mobile.punctuation.scope": {
+    "zhCN": "仅用于普通口述，不影响翻译和指令。",
+    "en": "Applies only to dictation, not translation or commands.",
+    "zhHant": "僅用於一般口述，不影響翻譯和指令。",
+    "provenance": "curated"
+  },
   "mobile.settings.dictation_languages": {
     "zhCN": "常用口述语言",
     "en": "Dictation languages",
     "zhHant": "常用口述語言",
-    "provenance": "curated"
-  },
-  "mobile.account.delete.type_email": {
-    "zhCN": "输入账户邮箱 {email} 以继续。",
-    "en": "To continue, type your account email {email}.",
-    "zhHant": "輸入帳戶電子郵件 {email} 以繼續。",
-    "provenance": "curated"
-  },
-  "mobile.account.delete.email_placeholder": {
-    "zhCN": "账户邮箱",
-    "en": "Account email",
-    "zhHant": "帳戶電子郵件",
-    "provenance": "curated"
-  },
-  "mobile.account.delete.send_code": {
-    "zhCN": "发送验证码",
-    "en": "Send code",
-    "zhHant": "傳送驗證碼",
     "provenance": "curated"
   },
   "mobile.account.delete.code_title": {
@@ -180,15 +204,9 @@
     "provenance": "curated"
   },
   "mobile.account.delete.code_sent": {
-    "zhCN": "验证码已发送到 {email}，输入后即可永久删除账户。",
-    "en": "We sent a verification code to {email}. Enter it to permanently delete your account.",
-    "zhHant": "驗證碼已傳送至 {email}，輸入後即可永久刪除帳戶。",
-    "provenance": "curated"
-  },
-  "mobile.account.delete.confirm": {
-    "zhCN": "永久删除",
-    "en": "Delete permanently",
-    "zhHant": "永久刪除",
+    "zhCN": "验证码已发送到 {email}。",
+    "en": "We sent a verification code to {email}.",
+    "zhHant": "驗證碼已傳送至 {email}。",
     "provenance": "curated"
   },
   "mobile.quota.notice.low_title": {
@@ -267,12 +285,6 @@
     "zhCN": "词典",
     "en": "Dictionary",
     "zhHant": "詞典",
-    "provenance": "curated"
-  },
-  "添加到词典": {
-    "zhCN": "添加到词典",
-    "en": "Add to Dictionary",
-    "zhHant": "加入詞典",
     "provenance": "curated"
   },
   "这个词已经在词典里": {
@@ -381,24 +393,6 @@
     "zhCN": "自动为你格式化电子邮件。",
     "en": "auto-formats the email for you.",
     "zhHant": "自動為你格式化電子郵件。",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.intro.pill_stop": {
-    "zhCN": "再点一下 · 停止",
-    "en": "Tap again · stop",
-    "zhHant": "再點一下 · 停止",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.finish.hero_first": {
-    "zhCN": "按下说话，",
-    "en": "Press, say,",
-    "zhHant": "按下說話，",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.finish.hero_second": {
-    "zhCN": "不必打字",
-    "en": "don’t type",
-    "zhHant": "不必打字",
     "provenance": "curated"
   },
   "mobile.onboarding.finish.description": {
@@ -1547,6 +1541,12 @@
     "zhHant": "傳送",
     "provenance": "curated"
   },
+  "mobile.feedback.message_too_long": {
+    "zhCN": "反馈内容最多 2000 个字符。",
+    "en": "Keep your feedback within 2000 characters.",
+    "zhHant": "意見回饋內容最多 2000 個字元。",
+    "provenance": "curated"
+  },
   "mobile.feedback.send_failed": {
     "zhCN": "反馈未能发送，请稍后重试",
     "en": "Feedback could not be sent. Try again later.",
@@ -1665,6 +1665,102 @@
     "zhCN": "已用 {used} / {limit} 字",
     "en": "Used {used} / {limit} words",
     "zhHant": "已用 {used} / {limit} 字",
+    "provenance": "curated"
+  },
+  "mobile.keyboard_return.title": {
+    "zhCN": "回到刚才的 App",
+    "en": "Return to the previous app",
+    "zhHant": "回到剛才的 App",
+    "provenance": "curated"
+  },
+  "mobile.keyboard_return.swipe": {
+    "zhCN": "沿屏幕底边向右滑动",
+    "en": "Swipe right along the bottom edge",
+    "zhHant": "沿螢幕底邊向右滑動",
+    "provenance": "curated"
+  },
+  "mobile.keyboard_return.alternate": {
+    "zhCN": "其他返回方式",
+    "en": "Other ways to return",
+    "zhHant": "其他返回方式",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.tap": {
+    "zhCN": "点按语音键",
+    "en": "Tap the voice key",
+    "zhHant": "點按語音鍵",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.dictation": {
+    "zhCN": "口述",
+    "en": "Dictate",
+    "zhHant": "口述",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.swipe": {
+    "zhCN": "按住上滑",
+    "en": "Hold and swipe up",
+    "zhHant": "按住上滑",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.translate": {
+    "zhCN": "翻译",
+    "en": "Translate",
+    "zhHant": "翻譯",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.command_label": {
+    "zhCN": "指令",
+    "en": "Command",
+    "zhHant": "指令",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.write": {
+    "zhCN": "点「帮我写」",
+    "en": "Tap Write for me",
+    "zhHant": "點「幫我寫」",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.finish.ready": {
+    "zhCN": "可以开始说了",
+    "en": "Ready to speak",
+    "zhHant": "可以開始說了",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.voice": {
+    "zhCN": "语音",
+    "en": "Voice",
+    "zhHant": "語音",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.default": {
+    "zhCN": "默认",
+    "en": "Default",
+    "zhHant": "預設",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.typing.optional": {
+    "zhCN": "添加打字键盘（可选）",
+    "en": "Add a typing keyboard (optional)",
+    "zhHant": "新增打字鍵盤（選填）",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.add": {
+    "zhCN": "添加词条",
+    "en": "Add to Dictionary",
+    "zhHant": "加入詞典",
+    "provenance": "curated"
+  },
+  "mobile.settings.input": {
+    "zhCN": "键盘与语言",
+    "en": "Keyboard and languages",
+    "zhHant": "鍵盤與語言",
+    "provenance": "curated"
+  },
+  "mobile.account.delete_warning": {
+    "zhCN": "删除后，账户和本机的历史记录、词典都将无法恢复。",
+    "en": "Your account, local history, and dictionary cannot be recovered after deletion.",
+    "zhHant": "刪除後，帳戶和本機的歷史紀錄、詞典都將無法復原。",
     "provenance": "curated"
   }
 }

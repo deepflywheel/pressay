@@ -91,17 +91,23 @@ function PrivacyStep({ onContinue }: { onContinue(): void }): React.JSX.Element 
               }}
             >
               <View>
-                <Text style={styles.featureTitle}>mobile.consent.transfer_title</Text>
+                <Text style={styles.featureTitle}>
+                  {1}. <Text>mobile.consent.transfer_title</Text>
+                </Text>
                 <Text style={styles.featureDescription}>mobile.consent.transfer_body</Text>
               </View>
               <Separator />
               <View>
-                <Text style={styles.featureTitle}>mobile.consent.transcription_title</Text>
+                <Text style={styles.featureTitle}>
+                  {2}. <Text>mobile.consent.transcription_title</Text>
+                </Text>
                 <Text style={styles.featureDescription}>mobile.consent.transcription_body</Text>
               </View>
               <Separator />
               <View>
-                <Text style={styles.featureTitle}>mobile.consent.text_title</Text>
+                <Text style={styles.featureTitle}>
+                  {3}. <Text>mobile.consent.text_title</Text>
+                </Text>
                 <Text style={styles.featureDescription}>mobile.consent.text_body</Text>
               </View>
             </ScrollView>
@@ -143,7 +149,14 @@ const createStyles = (theme: Theme) =>
     body: { flex: 1, paddingTop: 26 },
     fill: { flex: 1, justifyContent: 'space-between', gap: 24 },
     featureList: { gap: 18, marginVertical: 24 },
-    featureRow: { flexDirection: 'row', gap: 13, alignItems: 'flex-start' },
+    featureRow: {
+      paddingBottom: 16,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: theme.border,
+      flexDirection: 'row',
+      gap: 13,
+      alignItems: 'flex-start',
+    },
     featureIcon: {
       width: 42,
       height: 42,
@@ -153,11 +166,18 @@ const createStyles = (theme: Theme) =>
       justifyContent: 'center',
     },
     featureTitle: { fontSize: 16, fontWeight: '500', color: theme.foreground },
-    featureDescription: { fontSize: 14, lineHeight: 20, color: theme.muted, marginTop: 3 },
+    featureDescription: { fontSize: 14, lineHeight: 22, color: theme.muted, marginTop: 6 },
     privacyScroll: { flex: 1 },
     privacyActions: { gap: 12 },
-    privacyDisclosure: { fontSize: 14, lineHeight: 21, color: theme.muted },
+    privacyDisclosure: {
+      paddingTop: 14,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.border,
+      fontSize: 14,
+      lineHeight: 21,
+      color: theme.muted,
+    },
     privacyDetailsLink: { color: theme.accent, fontWeight: '500' },
-    privacyDialog: { gap: 14 },
+    privacyDialog: { gap: 18 },
     privacyDetails: { gap: 10 },
   });

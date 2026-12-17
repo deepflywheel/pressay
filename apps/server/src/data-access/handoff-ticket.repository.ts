@@ -17,15 +17,23 @@ export const handoffTicketRepository = {
     userId: string,
     now: Date = new Date(),
     codeChallenge?: string,
+    sourceToken?: string,
   ): Promise<{ readonly ticket: string; readonly expiresAt: string }> {
     const ticket = randomBytes(32).toString('base64url');
     const expiresAt = new Date(now.getTime() + HANDOFF_TICKET_TTL_SECONDS * 1_000);
     // Clean up expired lines during issuance; the ticket only lasts for 60 seconds, not worth setting a timer for it.
     await getPool().query('DELETE FROM handoff_tickets WHERE expires_at <= $1', [now]);
     await getPool().query(
-      `INSERT INTO handoff_tickets (ticket_hash, user_id, expires_at, created_at, code_challenge)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [hashToken(ticket), userId, expiresAt, now, codeChallenge ?? null],
+      `INSERT INTO handoff_tickets (ticket_hash, user_id, expires_at, created_at, code_challenge,auth_method)
+       VALUES ($1, $2, $3, $4, $5,(SELECT auth_method FROM sessions WHERE token_hash=$6 AND user_id=$2))`,
+      [
+        hashToken(ticket),
+        userId,
+        expiresAt,
+        now,
+        codeChallenge ?? null,
+        sourceToken ? hashToken(sourceToken) : null,
+      ],
     );
     return { ticket, expiresAt: expiresAt.toISOString() };
   },
@@ -36,15 +44,18 @@ export const handoffTicketRepository = {
     now: Date = new Date(),
     client?: PoolClient,
     codeVerifier?: string,
-  ): Promise<string | null> {
-    const result = await (client ?? getPool()).query<{ user_id: string }>(
-      'DELETE FROM handoff_tickets WHERE ticket_hash = $1 AND expires_at > $2 AND (code_challenge IS NULL OR code_challenge = $3) RETURNING user_id',
+  ): Promise<{ user_id: string; auth_method: string | null } | null> {
+    const result = await (client ?? getPool()).query<{
+      user_id: string;
+      auth_method: string | null;
+    }>(
+      'DELETE FROM handoff_tickets WHERE ticket_hash = $1 AND expires_at > $2 AND (code_challenge IS NULL OR code_challenge = $3) RETURNING user_id,auth_method',
       [
         hashToken(ticket),
         now,
         codeVerifier ? createHash('sha256').update(codeVerifier).digest('base64url') : null,
       ],
     );
-    return result.rows[0]?.user_id ?? null;
+    return result.rows[0] ?? null;
   },
 };

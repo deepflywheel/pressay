@@ -79,21 +79,22 @@ describe('桌面产品语义', () => {
     expect(copy).not.toContain('语音与上下文');
   });
 
-  it('账户可在应用内删除：邮箱比对加邮箱验证码两重确认，失败时明确保留数据', () => {
+  it('账户可在应用内删除：按会话复验身份再明确确认，失败时明确保留数据', () => {
     const account = source('src/renderer/hub/settings/account-pane.tsx');
     const dialog = source('src/renderer/hub/settings/delete-account-dialog.tsx');
     const ipc = source('src/main/ipc/account.ts');
 
     expectSourceToContain(account, '<DeleteAccountDialog accountEmail={auth.user.email}');
-    expectSourceToContain(dialog, '永久删除账户？');
-    // If the email does not match, no code can be sent. If the verification code has less than 6 digits, it cannot be deleted. When the request is in progress, the "pending" button automatically shows.
-    expectSourceToContain(dialog, 'isDisabled={emailStage ? !emailMatches : code.length !== 6}');
+    expectSourceToContain(dialog, 'proof ? copy.confirm');
+    expectSourceToContain(dialog, 'deletionChoices(options, other)');
+    // Verification and irreversible confirmation are separate actions.
+    expectSourceToContain(dialog, 'isDisabled={busy || (!proof && code.length !== 6)}');
     expectSourceToContain(dialog, 'isPending={busy}');
     // HeroUI Modal of md size, no longer fills the entire window.
     expect(dialog).toMatch(/<Modal\s+open\s+testId="delete-account-dialog"\s+size="md"/u);
     expect(dialog).not.toMatch(/FullWindowModal|size="full"|w-\[336px\]/u);
     expectSourceToContain(dialog, 'bridge().auth.requestDeletionCode()');
-    expectSourceToContain(dialog, 'bridge().auth.deleteAccount(code)');
+    expectSourceToContain(dialog, 'bridge().auth.deleteAccount(proof)');
     // Use 6 columns, 3+3 format of HeroUI InputOTP for verification code, instead of using a single text box with spaced-out characters to simulate the product behavior.
     expectSourceToContain(dialog, '<InputOTP');
     expect(dialog.match(/<InputOTP\.Slot index=\{\d\} \/>/gu)).toHaveLength(6);

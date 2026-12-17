@@ -26,6 +26,16 @@ export function pressayPullRequestPlan(scope, packages = workspacePackages()) {
           prPlatforms: scope.platforms,
         }),
   });
+  if (!scope.full && scope.reasons?.repository) {
+    verification.push(
+      verificationStep('pressay', 'repository-tests', 'pnpm', [
+        '--dir',
+        '.',
+        'run',
+        'verify:repository',
+      ]),
+    );
+  }
   const prepare = (id, script, args, resources) =>
     verificationStep('pressay', id, 'node', [`${code}/scripts/${script}.mjs`, ...args], {
       resources,

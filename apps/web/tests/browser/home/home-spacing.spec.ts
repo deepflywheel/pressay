@@ -26,35 +26,30 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
       };
       const expectGap = (actual: number, expected: number) =>
         expect(Math.abs(actual - expected)).toBeLessThan(2);
-      expectGap(await gap('.speed-panels', '#places-title'), narrow ? 80 : 128);
+      expectGap(await gap('.speed-demo', '#places-title'), narrow ? 80 : 128);
       expectGap(
         await gap('#everywhere .places-details', '#dictation .mode-section-heading'),
         narrow ? 80 : 128,
       );
       expectGap(
         await gap('#dictation .mode-section-heading', '#dictation .cleanup-pages'),
-        narrow ? 32 : 48,
+        viewport.width <= 850 ? 16 : 30,
       );
       for (const section of ['#translation', '#commands']) {
         expectGap(
-          await gap(`${section} .mode-section-heading`, `${section} .feature-page:first-of-type`),
-          narrow ? 32 : 48,
+          await gap(`${section} .mode-section-heading`, `${section} .mode-section-heading + *`),
+          viewport.width <= 850 ? 16 : 30,
         );
       }
-      const featureGap = narrow ? 64 : 96;
-      const rows = page.locator('.cleanup-page');
-      for (let index = 1; index < (await rows.count()); index++) {
-        const previous = (await rows
-          .nth(index - 1)
-          .locator('.cleanup-scene')
-          .boundingBox())!;
-        const current = (await rows.nth(index).locator('.cleanup-scene').boundingBox())!;
-        const stackedCopy =
-          viewport.width <= 850
-            ? (await rows.nth(index).locator('.cleanup-copy').boundingBox())!.height + 28
-            : 0;
-        expectGap(current.y - previous.y - previous.height, featureGap + stackedCopy);
-      }
+      expectGap(await gap('#commands .choices', '.command-stage'), viewport.width <= 850 ? 18 : 38);
+      expectGap(
+        await gap('#dictation .choices', '#dictation .cleanup-scene'),
+        viewport.width <= 850 ? 18 : 38,
+      );
+      expectGap(
+        await gap('#dictation .cleanup-pages', '#dictation .language-grid'),
+        Math.min(160, Math.max(100, viewport.width * 0.1)),
+      );
       const devicesPadding = await page
         .locator('#devices')
         .evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));

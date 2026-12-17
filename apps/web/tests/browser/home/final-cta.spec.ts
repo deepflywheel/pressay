@@ -23,16 +23,14 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         });
 
         expect(Math.abs(size.top - size.bottom)).toBeLessThan(2);
-        if (width >= 1200) {
-          // The new single-screen rule limits the height of the entire card to the viewport, with any extra space distributed evenly between the content on both sides.
-          expect(size.height).toBeCloseTo(994 - 128, 0);
-          expect(size.top).toBeGreaterThanOrEqual(994 * 0.05);
-        } else {
-          expect(size.top).toBeGreaterThanOrEqual(width <= 640 ? 63 : 79);
-          expect(size.top).toBeLessThanOrEqual(width <= 640 ? 65 : 145);
-          expect(size.height).toBeLessThan(width <= 640 ? 500 : 650);
-        }
-
+        expect(size.top).toBeCloseTo(
+          width <= 640 ? 64 : Math.min(104, Math.max(80, width * 0.06)),
+          0,
+        );
+        expect(size.height).toBeLessThan(width <= 640 ? 500 : 560);
+        await expect(card.locator('.cta-wave .voice-capsule')).toBeVisible();
+        await expect(card.locator('h2')).not.toHaveText(await page.locator('h1').innerText());
+        await expect(card.locator('.cta-download')).toHaveAttribute('href', `/${locale}/download/`);
         expect(size.overflow).toBe(false);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,

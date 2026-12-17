@@ -1,0 +1,332 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { batches, schedule } from '../../scripts/verification/pr/parallel.mjs';
+import { taskKey } from '../../scripts/verification/pr/reuse.mjs';
+import { selectPullRequestScope } from '../../scripts/verification/pr/scope.mjs';
+import { pressayPullRequestPlan } from '../../scripts/verification/pr/run.mjs';
+import {
+  workspacePackages,
+  verificationStep,
+} from '../../scripts/toolchain/scripts/verification.mjs';
+
+const command = (name, ...resources) =>
+  verificationStep('pressay', name, 'node', ['-e', 'process.exit(0)'], {
+    resources: ['worktree', ...resources],
+  });
+const passed = { status: 'passed', exitCode: 0 };
+test('预检和依赖构建隔开并发组，未知步骤独立执行', () => {
+  const plan = [
+    'preflight',
+    'admin:verify',
+    'mobile:verify',
+    'unknown',
+    'macos-host',
+    'ios-host',
+    'e2e',
+  ].map((name) => command(name));
+  assert.deepEqual(
+    batches(plan).map((group) => group.length),
+    [1, 2, 1, 3],
+  );
+  assert.deepEqual(batches(plan).flat(), plan);
+});
+test('桌面宿主和端到端测试互斥，独立平台并行且结果按计划归档', async () => {
+  const active = new Set();
+  let high = 0;
+  const plan = [
+    command('macos-host', 'macos-desktop'),
+    command('e2e', 'macos-desktop'),
+    command('ios-host', 'ios-host'),
+  ];
+  const records = await schedule(
+    plan,
+    async (step) => {
+      const key = step.resources.at(-1);
+      assert.ok(!active.has(key));
+      active.add(key);
+      high = Math.max(high, active.size);
+      await new Promise((resolve) => setImmediate(resolve));
+      active.delete(key);
+      return passed;
+    },
+    3,
+  );
+  assert.equal(high, 2);
+  assert.deepEqual(
+    records.map((r) => r.status),
+    ['passed', 'passed', 'passed'],
+  );
+  assert.deepEqual(
+    records.map((r) => r.name),
+    plan.map((s) => '验证 pressay/' + s.gateId),
+  );
+});
+test('并发失败后等待在途任务收尾，不为未启动步骤生成通过记录', async () => {
+  const plan = ['a', 'b', 'c'].map((name) => command(name));
+  const results = await schedule(
+    plan,
+    async (step) => {
+      if (step.gateId === 'a') throw new Error('failure');
+      await new Promise((resolve) => setImmediate(resolve));
+      return passed;
+    },
+    2,
+  );
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ['failed', 'passed'],
+  );
+});
+test('任务定义、输入树或环境变化均使复用失效，宿主与构建始终重跑', () => {
+  const step = command('test:product');
+  const key = taskKey(step, 'tree', 'env');
+  assert.ok(key);
+  assert.notEqual(key, taskKey({ ...step, environment: { flag: '1' } }, 'tree', 'env'));
+  assert.notEqual(key, taskKey(step, 'changed', 'env'));
+  assert.notEqual(key, taskKey(step, 'tree', 'changed'));
+  for (const id of [
+    'macos-host',
+    'ios-host',
+    'windows-helper',
+    'e2e',
+    'default',
+    'app-deps-build',
+    'preflight',
+  ])
+    assert.equal(taskKey(command(id), 'tree', 'env'), null);
+});
+test('桌面镜像脚本保留仓库回归和桌面门禁，叠加移动端或公共输入后按并集验证', () => {
+  const packages = workspacePackages();
+  const select = (...files) =>
+    selectPullRequestScope(
+      ['scripts/verification/e2e/desktop-mirror-inputs.mjs', ...files],
+      packages,
+      packages,
+    );
+  const scope = select();
+  assert.deepEqual(scope.apps, ['desktop']);
+  const ids = pressayPullRequestPlan(scope, packages).map((s) => s.gateId);
+  for (const id of ['repository-tests', 'macos-host', 'desktop:verify', 'e2e'])
+    assert.ok(ids.includes(id));
+  assert.deepEqual(select('apps/mobile/android/example.kt').platforms, ['android', 'macos']);
+  assert.equal(select('scripts/unknown.mjs').full, true);
+});
+
+test('客机探针仅重试明确的通信错误，重复失败三次或校验失败时阻断', async () => {
+  const { probeGuest } = await import('../../scripts/toolchain/scripts/windows-host/channel.mjs');
+  let calls = 0;
+  const unavailable = () => {
+    calls++;
+    throw new Error(
+      calls === 2
+        ? 'exit=255\nPrlJob_GetResult: Invalid argument'
+        : 'exit=255\nPrlJob_GetRetCode: Invalid argument',
+    );
+  };
+  const wait = () => {};
+  assert.equal(await probeGuest(() => (calls === 0 ? unavailable() : 'ok'), wait), 'ok');
+  calls = 0;
+  await assert.rejects(probeGuest(unavailable, wait), /Invalid argument/u);
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(
+    probeGuest(() => {
+      calls++;
+      throw new Error('exit=1');
+    }, wait),
+    /exit=1/u,
+  );
+  assert.equal(calls, 1);
+});
+
+test('跨进程重复检查命中成功记录，改变环境或强制刷新时实际重跑', async () => {
+  const { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const cwd = mkdtempSync(join(tmpdir(), 'pressay-reuse-'));
+  try {
+    const file = 'scripts/verification/pr/reuse.mjs';
+    mkdirSync(join(cwd, 'scripts/verification/pr'), { recursive: true });
+    copyFileSync(new URL('../../' + file, import.meta.url), join(cwd, file));
+    writeFileSync(join(cwd, '.gitignore'), 'artifacts/\n');
+    const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+    git('init', '-q');
+    git('add', '.');
+    git('-c', 'user.name=CI', '-c', 'user.email=ci@example.invalid', 'commit', '-qm', 'fixture');
+    const head = git('rev-parse', 'HEAD');
+    const check = (id, env = {}) =>
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+ import {withReceipt} from './scripts/verification/pr/reuse.mjs';
+ const result=withReceipt({gateId:'mobile:lint'},()=>({status:'passed',exitCode:0}));
+ console.log(result.reused?'hit':'miss');
+ `,
+        ],
+        {
+          cwd,
+          encoding: 'utf8',
+          env: { PATH: process.env.PATH, DF_PR_HEAD: head, CODEX_TOOL_CALL_ID: id, ...env },
+        },
+      )
+        .trim()
+        .split('\n')
+        .at(-1);
+    assert.equal(check('one'), 'miss');
+    assert.equal(check('two'), 'hit');
+    assert.equal(check('three', { NODE_ENV: 'production' }), 'miss');
+    assert.equal(check('original'), 'hit');
+    assert.equal(check('four', { NODE_ENV: 'production', DF_PRESSAY_PR_FRESH: '1' }), 'miss');
+    writeFileSync(join(cwd, 'dirty'), 'changed');
+    assert.equal(check('five', { NODE_ENV: 'production' }), 'miss');
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test('Windows 交互测试独占执行，结束后其余平台并发，归档保留计划顺序', async () => {
+  const steps = ['web-e2e', 'ios-host', 'macos-host', 'windows-helper', 'e2e'].map((id) =>
+    command(id, ...(['e2e', 'macos-host'].includes(id) ? ['macos-desktop'] : [])),
+  );
+  const seen = [];
+  let ready = false,
+    active = 0,
+    peak = 0;
+  const results = await schedule(
+    steps,
+    async (step) => {
+      seen.push(step.gateId);
+      if (step.gateId === 'windows-helper') {
+        await new Promise((resolve) => setImmediate(resolve));
+        ready = true;
+      } else {
+        assert.ok(ready);
+        peak = Math.max(peak, ++active);
+        await new Promise((resolve) => setImmediate(resolve));
+        active--;
+      }
+      return passed;
+    },
+    3,
+  );
+  assert.equal(seen[0], 'windows-helper');
+  assert.equal(peak, 3);
+  assert.deepEqual(
+    results.map((r) => r.status),
+    steps.map(() => 'passed'),
+  );
+  assert.deepEqual(
+    results.map((r) => r.name),
+    steps.map((step) => '验证 pressay/' + step.gateId),
+  );
+  const failed = await schedule(
+    steps,
+    async () => {
+      throw new Error('transport');
+    },
+    3,
+  );
+  assert.deepEqual(
+    failed.map((r) => r.status),
+    ['failed'],
+  );
+  assert.match(failed[0].name, /windows-helper/u);
+});
+
+test('移动端验证排在短任务之后时优先启动，归档仍按原计划排列', async () => {
+  const ids = ['admin:verify', 'desktop:verify', 'mobile:verify'];
+  const starts = [];
+  const records = await schedule(
+    ids.map((id) => command(id)),
+    async (step) => {
+      starts.push(step.gateId);
+      return passed;
+    },
+    2,
+  );
+  assert.equal(starts[0], 'mobile:verify');
+  assert.deepEqual(
+    records.map((record) => record.name),
+    ids.map((id) => '验证 pressay/' + id),
+  );
+});
+
+test('跨包收集失败时停止派发新包并等待另一包收尾', async () => {
+  const { collectPackages } = await import('../../scripts/verification/preflight/run.mjs');
+  const events = [];
+  await assert.rejects(
+    collectPackages(['a', 'b', 'c'], async (name) => {
+      events.push(name);
+      if (name === 'a') throw new Error('collection failed');
+      await new Promise((resolve) => setImmediate(resolve));
+      events.push('finished');
+    }),
+    /collection failed/u,
+  );
+  assert.deepEqual(events, ['a', 'b', 'finished']);
+});
+
+test('双平台 PR 的 iOS 失败后等待并行的 Android 插桩收尾，单测由同一 Gradle 任务执行', async () => {
+  const { runNativeChecks, mobileNativeChecks } =
+    await import('../../apps/mobile/scripts/verification/test-native.mjs');
+  const calls = [];
+  await assert.rejects(
+    runNativeChecks(mobileNativeChecks(null), true, async (name) => {
+      calls.push(name);
+      if (name === 'test:ios') throw new Error('ios failed');
+      if (name === 'test:android:instrumentation') {
+        await new Promise((resolve) => setImmediate(resolve));
+        calls.push('done');
+      }
+    }),
+    /ios failed/u,
+  );
+  assert.deepEqual(calls, [
+    'test:recording-codec',
+    'test:ime',
+    'test:ios',
+    'test:android:instrumentation',
+    'done',
+  ]);
+  const release = [];
+  await runNativeChecks(mobileNativeChecks(null), false, async (name) => release.push(name));
+  assert.deepEqual(release, mobileNativeChecks(null));
+});
+
+test('完整应用计划含文档构建时移动端先启动，Web 覆盖率与文档构建互斥', async () => {
+  const ids = [
+    'admin:verify',
+    'desktop:verify',
+    'docs:verify',
+    'mobile:verify',
+    'server:verify',
+    'web:verify',
+  ];
+  const groups = batches(ids.map((id) => command(id)));
+  assert.equal(groups.length, 1);
+  let building = false;
+  const started = [];
+  const results = await schedule(
+    groups[0],
+    async ({ gateId }) => {
+      started.push(gateId);
+      if (['docs:verify', 'web:verify'].includes(gateId)) {
+        assert.equal(building, false);
+        building = true;
+        await new Promise((resolve) => setImmediate(resolve));
+        building = false;
+      }
+      return passed;
+    },
+    2,
+  );
+  assert.equal(started[0], 'mobile:verify');
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ids.map(() => 'passed'),
+  );
+});

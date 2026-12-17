@@ -14,16 +14,14 @@ const t = (value: Parameters<typeof pick<string>>[1]) => pick(locale, value);
 
 <div class="speed-demo" data-speed-demo data-playing="false">
   <div class="speed-panels">
+    <SceneBackdrop />
     <article class="speed-panel typing-panel">
-      <SceneBackdrop />
       <div class="speed-heading">
-        <div class="speed-stat">
-          <h2>{t(HOME_DEMO.typing)}</h2>
-          <p class="speed-metric">
-            <strong data-speed-rate>{HOME_CLAIMS.typingWpm}</strong
-            ><abbr title={t(HOME_DEMO.wordsPerMinute)}>wpm</abbr>
-          </p>
-        </div>
+        <h2 id="speed-typing">{t(HOME_DEMO.typing)}</h2>
+        <p class="speed-metric">
+          <strong data-speed-rate>{HOME_CLAIMS.typingWpm}</strong
+          ><span>{t(HOME_DEMO.wordsPerMinute)}</span>
+        </p>
       </div>
       <TextField locale={locale}
         ><p class="text-field-measure" aria-hidden="true">{t(HOME_DEMO.typingText)}</p>
@@ -37,21 +35,12 @@ const t = (value: Parameters<typeof pick<string>>[1]) => pick(locale, value);
       </div>
     </article>
     <article class="speed-panel voice-panel">
-      <SceneBackdrop />
       <div class="speed-heading">
-        <div class="speed-stat">
-          <h2>{t(HOME_DEMO.voice)}</h2>
-          <p class="speed-metric">
-            <strong data-speed-rate>{HOME_CLAIMS.voiceWpm}</strong
-            ><abbr title={t(HOME_DEMO.wordsPerMinute)}>wpm</abbr>
-          </p>
-        </div>
-        <div class="speed-savings" data-time-saved>
-          <p class="speed-savings-label">{t(HOME_DEMO.save)}</p>
-          <p class="speed-savings-value">
-            <strong>{t(HOME_CLAIMS.savedTime)}</strong><span>{t(HOME_DEMO.perWeek)}</span>
-          </p>
-        </div>
+        <h2 id="speed-voice">{t(HOME_DEMO.voice)}</h2>
+        <p class="speed-metric">
+          <strong data-speed-rate>{HOME_CLAIMS.voiceWpm}</strong
+          ><span>{t(HOME_DEMO.wordsPerMinute)}</span>
+        </p>
       </div>
       <VoiceDemo locale={locale} text={t(HOME_DEMO.voiceText)} />
     </article>

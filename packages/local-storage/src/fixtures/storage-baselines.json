@@ -18,6 +18,7 @@
     "locale",
     "onboardingCompleted",
     "outputLanguage",
+    "punctuationStyle",
     "speechProvider",
     "spokenLanguages",
     "translationLanguages"
