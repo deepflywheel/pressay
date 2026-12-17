@@ -15,6 +15,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { createPolicy } from '../mobile/policy.mjs';
 import { runCases, selectCases, writeResults } from '../report.mjs';
 import { CASES, createContext, sleep } from '../mobile/cases.mjs';
 import { createAndroidHost } from './android-host.mjs';
@@ -22,6 +23,7 @@ import { createAndroidHost } from './android-host.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const { values } = parseArgs({
   options: {
+    'policy-db': { type: 'string' },
     only: { type: 'string' },
     device: { type: 'string' },
     adb: { type: 'string', default: 'adb' },
@@ -101,6 +103,8 @@ const host = createAndroidHost({
   systemIme: values['system-ime'],
   workDir: path.join(root, 'artifacts/acceptance/android/work'),
 });
+if (values['policy-db']) host.policy = createPolicy({ container: values['policy-db'] });
+else host.limits.policy = '没有给出开发后端数据库容器（--policy-db），改不了版本策略';
 if (!host.ready()) {
   console.error(`adb does not see device ${values.device} in the device state.`);
   process.exit(2);

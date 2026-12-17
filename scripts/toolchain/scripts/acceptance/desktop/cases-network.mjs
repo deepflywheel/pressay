@@ -37,6 +37,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { brief } from '../report.mjs';
+import { probeFileAsr } from './dev-api.mjs';
 import { sleep } from './host-shared.mjs';
 
 // --- timings and limits; every number a criterion depends on has a name -------------------------
@@ -597,13 +598,21 @@ export const CASES = [
           `window.pressay.recordings.recover(${JSON.stringify(recording.id)}, true)`,
         );
         const row = (await t.history(20)).find((entry) => entry.id === kept?.id);
-        t.check(
-          '恢复联网后可从历史重试',
-          retried?.ok === true && Boolean(row?.text?.trim()),
-          retried?.ok
-            ? `重试后：${brief(row?.text ?? '')}`
-            : `重试结果 ${retried?.reason ?? '失败'}`,
-        );
+        // History retry re-recognises the whole recording through the file provider.
+        const provider = retried?.ok ? null : await probeFileAsr(host.options);
+        if (provider && !provider.available)
+          t.skip(
+            '恢复联网后可从历史重试',
+            `重试结果 ${retried?.reason ?? '失败'}；历史重试走文件识别，${provider.detail}；须供应商可用时再判`,
+          );
+        else
+          t.check(
+            '恢复联网后可从历史重试',
+            retried?.ok === true && Boolean(row?.text?.trim()),
+            retried?.ok
+              ? `重试后：${brief(row?.text ?? '')}`
+              : `重试结果 ${retried?.reason ?? '失败'}`,
+          );
       } else {
         t.skip('恢复联网后可从历史重试', '本轮没有保全下来的录音可重试，原因同「保全录音」');
       }
@@ -919,11 +928,18 @@ export const CASES = [
       const refined = first.run.names.some(
         (name) => name === 'voice.runtime.result_ready' || name === 'voice.delivery.completed',
       );
-      t.check(
-        names.shown,
-        notice.text.includes('比平常花的时间更长') && refined,
-        `起键后 ${first.seenAfterMs} ms 出现「${brief(notice.text, 60)}」；任务${refined ? '进入整理并得到结果' : `未得到结果（${first.run.terminal ?? '无终态'}）`}`,
-      );
+      const provider = refined ? null : await probeFileAsr(t.host.options);
+      if (provider && !provider.available && notice.text.includes('比平常花的时间更长')) {
+        t.skip(
+          names.shown,
+          `起键后 ${first.seenAfterMs} ms 出现「${brief(notice.text, 60)}」，但${provider.detail}，备用识别得不到结果；须供应商可用时再判`,
+        );
+      } else
+        t.check(
+          names.shown,
+          notice.text.includes('比平常花的时间更长') && refined,
+          `起键后 ${first.seenAfterMs} ms 出现「${brief(notice.text, 60)}」；任务${refined ? '进入整理并得到结果' : `未得到结果（${first.run.terminal ?? '无终态'}）`}`,
+        );
       t.check(
         names.nonBlocking,
         first.frontWhileShown === host.editorName &&

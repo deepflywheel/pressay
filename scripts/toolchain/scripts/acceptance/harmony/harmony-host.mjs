@@ -76,8 +76,10 @@ const named = (label, name) => label.includes(name);
 /** Flattens a dumpLayout tree; every node carries the bundle and ability of its window. */
 function parseNodes(json) {
   const nodes = [];
-  const walk = (node, owner, ability) => {
+  const walk = (node, owner, ability, dialog = false) => {
     const attributes = node.attributes ?? {};
+    // A sheet or an alert is drawn in a Dialog subtree over the page, whose nodes stay listed.
+    const layered = dialog || attributes.type === 'Dialog';
     const bounds = /\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/u.exec(attributes.bounds ?? '');
     if (bounds) {
       const [left, top, right, bottom] = bounds.slice(1).map(Number);
@@ -88,6 +90,8 @@ function parseNodes(json) {
         hint: attributes.hint ?? '',
         description: attributes.description ?? '',
         clickable: attributes.clickable === 'true',
+        selected: attributes.selected === 'true',
+        dialog: layered,
         owner,
         ability,
         left,
@@ -99,7 +103,7 @@ function parseNodes(json) {
         y: Math.round((top + bottom) / 2),
       });
     }
-    for (const child of node.children ?? []) walk(child, owner, ability);
+    for (const child of node.children ?? []) walk(child, owner, ability, layered);
   };
   for (const window of json.children ?? []) {
     walk(window, window.attributes?.bundleName ?? '', window.attributes?.abilityName ?? '');
@@ -118,6 +122,31 @@ const frame = (nodes) => ({
   bottom: Math.max(...nodes.map((node) => node.bottom)),
 });
 const characters = (text) => Array.from(text);
+
+/**
+ * Appends a page of list rows read after a scroll: the page overlaps the end of what was read
+ * before, so only the rows after the longest overlap are new. Rows compare by their full label
+ * (time and text), and two equal rows on one page both count.
+ */
+function appendPage(rows, page) {
+  const same = (a, b) => a.time === b.time && a.text === b.text;
+  // The page may begin above the rows read last (a list renders a window around the screen):
+  // find where the end of what was read lies in the page, and keep only what follows it.
+  let best = -1;
+  for (let start = 0; start < page.length; start += 1) {
+    for (let from = Math.max(0, rows.length - page.length); from < rows.length; from += 1) {
+      const tail = rows.slice(from);
+      if (tail.length > page.length - start) continue;
+      if (tail.every((row, index) => same(row, page[start + index]))) {
+        best = Math.max(best, start + tail.length);
+        break;
+      }
+    }
+  }
+  const fresh = best < 0 ? page : page.slice(best);
+  rows.push(...fresh);
+  return fresh.length;
+}
 
 export function createHarmonyHost(options) {
   const { hdc, device, bundle, workDir, voice } = options;
@@ -178,22 +207,58 @@ export function createHarmonyHost(options) {
   const keyboard = async () => keyboardOf(await dump());
   const appNodes = async () =>
     (await dump()).filter((node) => node.owner === bundle && node.ability === 'EntryAbility');
+  /** Drags the app's screen vertically from `from` to `to` (fractions of its height). */
+  const scrollBy = async (from, to) => {
+    const box = frame(await appNodes());
+    const x = Math.round((box.left + box.right) / 2);
+    const at = (share) => Math.round(box.top + (box.bottom - box.top) * share);
+    await shell(`uitest uiInput swipe ${x} ${at(from)} ${x} ${at(to)} 800`);
+  };
+  /** Scrolls the current list back to its top. */
+  const scrollToTop = async () => {
+    const shape = async () =>
+      (await appNodes()).map((node) => `${node.text}@${node.top}`).join('|');
+    for (let turn = 0; turn < 6; turn += 1) {
+      const before = await shape();
+      await scrollBy(0.3, 0.85);
+      await sleep(700);
+      if ((await shape()) === before) break;
+    }
+  };
   const status = (nodes) => nodes.filter((node) => node.type === 'Text').map((node) => node.text);
-  const recording = (nodes) => status(nodes).some((text) => text.includes(LABELS.STOP));
-  const idle = (nodes) => status(nodes).some((text) => text.includes(LABELS.START));
+  // The keyboard follows the interface language (ImeController capsule copy): match every variant.
+  // From 08:00 the ending warning and countdown replace the stop hint while still recording.
+  const STOP_TEXTS = [LABELS.STOP, '再次點擊以完成', 'Tap again to finish', '自动结束', '自動結束'];
+  const START_TEXTS = [LABELS.START, '點擊開始說話', 'Tap to speak'];
+  const recording = (nodes) =>
+    status(nodes).some((text) => STOP_TEXTS.some((variant) => text.includes(variant)));
+  const idle = (nodes) =>
+    status(nodes).some((text) => START_TEXTS.some((variant) => text.includes(variant)));
   const body = (nodes) =>
     nodes.find((node) => node.owner === NOTES && node.id.startsWith('content_area'));
   /** The keyboard's states as the labels the shared cases ask for, then its visible texts. */
   const keyboardNames = (nodes) => {
+    // The state name in the language the keyboard shows; the ending warning still means stop.
+    const shown = (variants) =>
+      variants.filter((variant) => status(nodes).some((text) => text.includes(variant)));
+    const stops = shown(STOP_TEXTS).map((text) =>
+      STOP_TEXTS.indexOf(text) >= 3 ? LABELS.STOP : text,
+    );
     const states = recording(nodes)
-      ? [LABELS.STOP, LABELS.CANCEL]
+      ? [...stops, LABELS.CANCEL]
       : idle(nodes)
-        ? [LABELS.START, LABELS.COMMAND]
+        ? [...shown(START_TEXTS), LABELS.COMMAND]
         : [];
     return [...new Set([...states, ...names(nodes)])];
   };
   /** A keyboard element by the name a person would use: unlabelled buttons by geometry, the rest by text. */
-  const locate = (nodes, label) => {
+  const locate = (nodes, asked) => {
+    // A state name in another interface language means the same control.
+    const label = START_TEXTS.includes(asked)
+      ? LABELS.START
+      : STOP_TEXTS.slice(0, 3).includes(asked)
+        ? LABELS.STOP
+        : asked;
     const buttons = nodes.filter((node) => node.type === 'Button');
     const active = recording(nodes);
     const waiting = idle(nodes);
@@ -341,8 +406,9 @@ export function createHarmonyHost(options) {
     ) {
       return undefined;
     }
+    // The tab bar, not the page title (the dictionary page's title is also "词典").
     const bar = Math.min(
-      ...nodes.filter((node) => TABS.includes(node.text)).map((node) => node.top),
+      ...nodes.filter((node) => TABS.includes(node.text) && node.y > 1500).map((node) => node.top),
     );
     return nodes
       .filter(
@@ -361,6 +427,13 @@ export function createHarmonyHost(options) {
 
   /** A bottom sheet's close button: unlabelled, at the right end of the sheet's title row. */
   const sheetCloseButton = (nodes) => {
+    // A sheet's close button: the unlabelled button at the top right of the Dialog layer.
+    const layer = nodes.filter((node) => node.dialog);
+    if (layer.length > 0) {
+      return layer
+        .filter((node) => node.type === 'Button' && !node.text && node.left > 780)
+        .toSorted((a, b) => a.top - b.top)[0];
+    }
     const title = nodes.find(
       (node) => node.type === 'Text' && node.text && node.y > 600 && node.left < 200,
     );
@@ -456,6 +529,8 @@ export function createHarmonyHost(options) {
     options,
     platform: 'harmony',
     labels: LABELS,
+    /** Version groups of the installed Pressay builds (packages/contracts client-policy). */
+    clientKinds: ['pressay-harmony'],
     screenshotExtension: 'jpeg',
     /**
      * A command run records through the input method's own microphone for its whole length, and
@@ -506,7 +581,43 @@ export function createHarmonyHost(options) {
     keyboard: {
       /** The states the keyboard is in, as the labels the shared cases ask for, and its visible texts. */
       labels: async () => keyboardNames(await keyboard()),
-      has: async (label) => (await host.keyboard.labels()).some((item) => named(item, label)),
+      /** The glyph of the selected typing keyboard on the switch bar, or null on the voice face. */
+      async selected() {
+        const nodes = await keyboard();
+        if (idle(nodes) || recording(nodes)) return null;
+        const bar = nodes.find((node) => node.selected && node.type === 'Custom' && node.text);
+        return bar?.text ?? null;
+      },
+      /**
+       * Swipes horizontally across the keyboard: `left` moves the finger to the left. On the voice
+       * face only a swipe that starts on the round talk button counts, so it starts there; on a
+       * typing face it starts on the space bar.
+       */
+      async swipe(direction) {
+        const nodes = await keyboard();
+        // Touches that start on the talk button or the command key never switch keyboards; the
+        // hint above the talk button lets touches through to the face, so start there.
+        const anchor = idle(nodes)
+          ? nodes.find(
+              (node) =>
+                node.type === 'Text' && START_TEXTS.some((variant) => named(node.text, variant)),
+            )
+          : nodes.find((node) => node.type === 'Text' && node.text === KEYBOARD.space);
+        if (!anchor) return { ok: false, error: 'no talk hint or space bar to swipe from' };
+        const distance = 240 * (direction === 'left' ? -1 : 1);
+        await shell(
+          `uitest uiInput swipe ${anchor.x} ${anchor.y} ${anchor.x + distance} ${anchor.y} 2000`,
+        );
+        await sleep(800);
+        return { ok: true };
+      },
+      has: async (label) => {
+        const nodes = await keyboard();
+        // Undo and redo are unlabelled icons: present when their place in the column is taken.
+        if (label === KEYBOARD.undo || label === KEYBOARD.redo)
+          return Boolean(locate(nodes, label));
+        return keyboardNames(nodes).some((item) => named(item, label));
+      },
       async tap(label) {
         const node = locate(await keyboard(), label);
         if (!node) return { ok: false, error: `not found: ${label}` };
@@ -591,7 +702,11 @@ export function createHarmonyHost(options) {
             const offset = Math.round((x.x - z.x) * 1.2);
             return name === 'delete' ? { x: m.x + offset, y: m.y } : { x: z.x - offset, y: z.y };
           }
-          return caps.find((node) => node.text === name);
+          return (
+            caps.find((node) => node.text === name) ??
+            // The English surface may show capitals (shift on at the start of a field).
+            caps.find((node) => name.length === 1 && node.text.toLowerCase() === name)
+          );
         };
         for (const name of sequence) {
           let node = find(name);
@@ -825,7 +940,11 @@ export function createHarmonyHost(options) {
         }
         // A confirmation dialog repeats a name of the page under it, is listed after it and
         // carries a Cancel button: then its own (last) match is the one to tap.
-        const exact = nodes.filter((item) => item.text === text);
+        // With a sheet or an alert open, its own match is the one to tap: the same name on the
+        // page under it is covered (a tap there dismisses the sheet).
+        const all = nodes.filter((item) => item.text === text);
+        const layered = all.filter((item) => item.dialog);
+        const exact = layered.length > 0 ? layered : all;
         const dialog =
           exact.length > 1 &&
           nodes.slice(nodes.indexOf(exact[0]) + 1).some((item) => item.text === '取消');
@@ -838,14 +957,98 @@ export function createHarmonyHost(options) {
         let settled = node;
         for (let attempt = 0; settled.text && attempt < 4; attempt += 1) {
           await sleep(400);
-          const again = (await appNodes()).find(
-            (item) => item.text === settled.text && item.type === settled.type,
-          );
+          // The same name can be listed twice (a dialog over its page): follow the nearest one.
+          const again = (await appNodes())
+            .filter(
+              (item) =>
+                item.text === settled.text &&
+                item.type === settled.type &&
+                item.dialog === settled.dialog,
+            )
+            .sort(
+              (a, b) =>
+                Math.abs(a.x - settled.x) +
+                Math.abs(a.y - settled.y) -
+                (Math.abs(b.x - settled.x) + Math.abs(b.y - settled.y)),
+            )[0];
           if (!again || (again.x === settled.x && again.y === settled.y)) break;
           settled = again;
         }
         await tap(settled);
         await sleep(600);
+        return { ok: true };
+      },
+      /**
+       * Swipes the list row whose label contains `row` to the left and taps the action it reveals
+       * (history: Copy / More; keyboards in edit mode: Remove).
+       */
+      async rowAction(row, action) {
+        const rows = (await appNodes()).filter(
+          (node) => node.clickable && node.text.includes(row) && node.type !== 'Text',
+        );
+        const target = rows.toSorted((a, b) => b.area - a.area)[0];
+        if (!target) return { ok: false, error: `no row: ${row}` };
+        // Start left of the row's drag handle (rightmost) so the swipe is not taken for a drag.
+        const from = Math.round(target.left + (target.right - target.left) * 0.6);
+        await shell(
+          `uitest uiInput swipe ${from} ${target.y} ${target.left + 40} ${target.y} 1500`,
+        );
+        await sleep(900);
+        const button = (await appNodes()).find(
+          (node) =>
+            node.clickable &&
+            node.text === action &&
+            node.y >= target.top &&
+            node.y <= target.bottom,
+        );
+        if (!button) return { ok: false, error: `no ${action} on the row ${row}` };
+        await tap(button);
+        await sleep(800);
+        return { ok: true };
+      },
+      /** The keyboards page's remove action of a row, revealed by a left swipe. */
+      async tapInRow(row, action) {
+        // In edit mode every row starts with an unlabelled round button (the remove icon);
+        // outside edit mode the action is revealed by a left swipe.
+        const nodes = await appNodes();
+        const target = nodes
+          .filter((node) => node.clickable && node.text.startsWith(row) && node.type !== 'Text')
+          .toSorted((a, b) => b.area - a.area)[0];
+        const icon =
+          target &&
+          nodes.find(
+            (node) =>
+              node.type === 'Button' &&
+              !node.text &&
+              node.left < target.left + 120 &&
+              node.y > target.top &&
+              node.y < target.bottom,
+          );
+        if (!icon) return host.app.rowAction(row, action);
+        await tap(icon);
+        await sleep(800);
+        return { ok: true };
+      },
+      /**
+       * Drags the row whose label starts with `name` by its handle (the rightmost image of the row)
+       * onto the row whose label starts with `onto`.
+       */
+      async drag(name, onto) {
+        const nodes = await appNodes();
+        const row = (label) =>
+          nodes
+            .filter((node) => node.clickable && node.text.startsWith(label) && node.type !== 'Text')
+            .toSorted((a, b) => b.area - a.area)[0];
+        const from = row(name);
+        const to = row(onto);
+        if (!from || !to) return { ok: false, error: `no row: ${from ? onto : name}` };
+        const handle = nodes
+          .filter((node) => node.type === 'Image' && node.y > from.top && node.y < from.bottom)
+          .toSorted((a, b) => b.x - a.x)[0];
+        const x = handle?.x ?? from.right - 80;
+        const y = to.y + (to.y < from.y ? -20 : 20);
+        await shell(`uitest uiInput drag ${x} ${from.y} ${x} ${y} 600`);
+        await sleep(1000);
         return { ok: true };
       },
       /** Types into the field with that label or placeholder, replacing what it holds. */
@@ -908,22 +1111,65 @@ export function createHarmonyHost(options) {
       async history(limit = 3) {
         await shell(`aa start -b ${bundle} -a EntryAbility`);
         await sleep(2500);
-        for (let attempt = 0; attempt < 3; attempt += 1) {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
           const nodes = (await dump()).filter((node) => node.owner === bundle);
-          const tab = nodes.find((node) => node.type === 'Custom' && node.text === '历史记录');
-          if (tab) await tap(tab);
+          if (nodes.length === 0) {
+            await shell(`aa start -b ${bundle} -a EntryAbility`);
+            await sleep(2500);
+            continue;
+          }
+          const tab = nodes.find(
+            (node) =>
+              node.type === 'Custom' &&
+              (node.text === TABS[1] || node.text === TABS_TRADITIONAL[1]),
+          );
+          if (!tab) {
+            // A detail or settings page hides the tab bar: its back chevron (top left, no text)
+            // steps towards the tabs; the system Back key would leave the app from a pushed page.
+            const chevron = nodes.find(
+              (node) => node.type === 'Button' && !node.text && node.top < 300 && node.left < 200,
+            );
+            await (chevron ? tap(chevron) : shell('uitest uiInput keyEvent Back'));
+            await sleep(1200);
+            continue;
+          }
+          await tap(tab);
           await sleep(2500);
-          const rows = (await dump())
-            .filter((node) => node.owner === bundle && node.type === 'Button')
-            .filter((node) => /^\d{1,2}:\d{2}, /u.test(node.text))
-            .map((node) => node.text.replace(/^\d{1,2}:\d{2}, /u, ''));
-          if (rows.length > 0) return rows.slice(0, limit);
+          const rows = await host.app.historyRows(limit);
+          if (rows.length > 0) return rows.map((row) => row.text);
         }
         return [];
+      },
+      /**
+       * Rows of the history list as shown now (its filter kept), from the top, scrolling until
+       * `limit` rows or the end: `{ time, text }` each, in order, equal rows kept apart.
+       */
+      async historyRows(limit = 50) {
+        const page = async () =>
+          (await appNodes())
+            .filter((node) => node.type === 'Button' && /^\d{1,2}:\d{2}, /u.test(node.text))
+            .sort((a, b) => a.top - b.top)
+            .map((node) => {
+              const [, time, text] = /^(\d{1,2}:\d{2}), ([\s\S]*)$/u.exec(node.text);
+              return { time, text };
+            });
+        await scrollToTop();
+        const rows = [];
+        for (let turn = 0; turn < 20 && rows.length < limit; turn += 1) {
+          const current = await page();
+          if (current.length === 0 || (turn > 0 && appendPage(rows, current) === 0)) break;
+          if (turn === 0) rows.push(...current);
+          await scrollBy(0.7, 0.3);
+          await sleep(1000);
+        }
+        // Leave the list at its top, where the filter and retention controls are.
+        await scrollToTop();
+        return rows.slice(0, limit);
       },
       /** The words listed on the dictionary screen (all sources), scrolling to the end of the list. */
       async dictionary() {
         await openTab('词典');
+        await scrollToTop();
         const words = [];
         for (let page = 0; page < 12; page += 1) {
           const nodes = await appNodes();
@@ -939,13 +1185,10 @@ export function createHarmonyHost(options) {
           const fresh = rows.map((node) => node.text).filter((word) => !words.includes(word));
           if (fresh.length === 0) break;
           words.push(...fresh);
-          const box = frame(nodes);
-          const x = Math.round((box.left + box.right) / 2);
-          const from = Math.round(box.top + (box.bottom - box.top) * 0.7);
-          const to = Math.round(box.top + (box.bottom - box.top) * 0.3);
-          await shell(`uitest uiInput swipe ${x} ${from} ${x} ${to} 800`);
+          await scrollBy(0.7, 0.3);
           await sleep(1200);
         }
+        await scrollToTop();
         return words;
       },
       /**
@@ -963,7 +1206,10 @@ export function createHarmonyHost(options) {
           .join('\n');
         const number = (value) => Number(value.replace(/,/gu, ''));
         const scale = { '': 1, K: 1e3, M: 1e6, B: 1e9, T: 1e12 };
-        const words = /([\d.]+)([KMBT]?) 字\s*\n累计字数/u.exec(text);
+        // The word total is the only figure in 字 alone; its caption may come later in the
+        // reading order (the screen lays the figures out before their captions).
+        const words =
+          /([\d.]+)([KMBT]?) 字\s*\n累计字数/u.exec(text) ?? /^([\d.]+)([KMBT]?) 字$/mu.exec(text);
         const quota = /([\d,]+) \/\s*([\d,]+)/u.exec(text);
         return {
           words: words ? Math.round(Number(words[1]) * scale[words[2]]) : null,
@@ -974,6 +1220,48 @@ export function createHarmonyHost(options) {
     },
 
     device: {
+      /**
+       * The address the browser shows after Pressay opened a page (its address bar), or null when
+       * the browser is not in front. `aa dump -l` lists no want URIs on this build.
+       */
+      async openedUrl() {
+        await sleep(2000);
+        const nodes = await dump();
+        const bar = nodes.find(
+          (node) =>
+            node.owner === browser.bundle &&
+            /^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/\S*)?$/iu.test(node.text),
+        );
+        if (!bar) return null;
+        // The bar shows the host only and the edit view does not expose the address either; its
+        // "copy" action puts the whole address on the clipboard, read back as usual.
+        await tap(bar);
+        await sleep(1200);
+        const copy = (await dump()).find(
+          (node) => node.owner === browser.bundle && node.text === '复制',
+        );
+        if (!copy) {
+          await shell('uitest uiInput keyEvent Back');
+          return bar.text;
+        }
+        await tap(copy);
+        await sleep(800);
+        // Paste into the edit view's own field (not device.clipboard(), which restarts the browser
+        // and waits for the voice keyboard, which an update prompt may cover), then clear it.
+        const field = browserInput(await dump());
+        if (field) await tap(field);
+        await keyEvent(KEYCODE.ctrl, KEYCODE.a);
+        await keyEvent(KEYCODE.ctrl, KEYCODE.v);
+        await sleep(800);
+        const address = browserInput(await dump())?.text ?? '';
+        await keyEvent(KEYCODE.ctrl, KEYCODE.a);
+        await keyEvent(KEYCODE.delete);
+        await shell('uitest uiInput keyEvent Back');
+        await sleep(500);
+        await shell('uitest uiInput keyEvent Back');
+        await sleep(500);
+        return address.trim() || bar.text;
+      },
       async home() {
         // UNVERIFIED: the Home key name (Back is the one used by hand).
         await shell('uitest uiInput keyEvent Home');

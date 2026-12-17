@@ -6,6 +6,7 @@
  */
 import { brief, createChecks } from '../report.mjs';
 import { CASES as APP_CASES } from './cases-app.mjs';
+import { CASES as MORE_CASES } from './cases-more.mjs';
 import { CASES as VOICE_CASES } from './cases-voice.mjs';
 import { sleep } from './util.mjs';
 
@@ -172,4 +173,4 @@ const CORE_CASES = [
 ];
 
 /** Cases a host cannot run at all name the capability in `needs`; the runner reports them as not judged. */
-export const CASES = [...CORE_CASES, ...VOICE_CASES, ...APP_CASES];
+export const CASES = [...CORE_CASES, ...VOICE_CASES, ...APP_CASES, ...MORE_CASES];

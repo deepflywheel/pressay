@@ -9,6 +9,8 @@
 //   host-tool clip-get | clip-set | clip-fingerprint | clip-file <path> | clip-image <path>
 //   host-tool clip-html <html file> | clip-save <directory> | sample-image <path>
 //   host-tool say <voice> <wav path> [rate] | processes <image name>
+//   host-tool focused          process, control type and text of the UI Automation focused element
+//   host-tool activate <process name>   brings that process's main window to the front
 //
 // Text arguments that may hold non-ASCII characters are read from standard input as UTF-8, and
 // text results are written to standard output as UTF-8.
@@ -24,6 +26,7 @@ using System.Speech.AudioFormat;
 using System.Speech.Synthesis;
 using System.Text;
 using System.Threading;
+using System.Windows.Automation;
 using System.Windows.Forms;
 
 public static class HostTool {
@@ -61,6 +64,7 @@ public static class HostTool {
     { "enter", new[] { 0x0D, 0 } }, { "delete", new[] { 0x2E, 1 } }, { "home", new[] { 0x24, 1 } },
     { "end", new[] { 0x23, 1 } }, { "left", new[] { 0x25, 1 } }, { "right", new[] { 0x27, 1 } },
     { "up", new[] { 0x26, 1 } }, { "down", new[] { 0x28, 1 } },
+    { "f2", new[] { 0x71, 0 } }, { "f4", new[] { 0x73, 0 } }, { "tab", new[] { 0x09, 0 } }, { "backspace", new[] { 0x08, 0 } },
   };
   static readonly string[] Modifiers = { "ralt", "lalt", "rshift", "lshift", "lctrl", "rctrl", "lwin" };
 
@@ -287,6 +291,28 @@ public static class HostTool {
         // Process, window title, class of the control with keyboard focus, menu mode flag.
         Write(ProcessName(window) + "\t" + Title(window) + "\t" + focusClass + "\t" + ((info.flags & 0x4) != 0 ? "menu" : ""));
         return 0;
+      }
+      case "focused": {
+        // Value pattern first (edit boxes, browser fields), then the text pattern (documents),
+        // then nothing: "<<no value>>" tells the caller the element exposes no text.
+        AutomationElement element = AutomationElement.FocusedElement;
+        string value = "<<no value>>";
+        object pattern;
+        if (element.TryGetCurrentPattern(ValuePattern.Pattern, out pattern)) {
+          value = ((ValuePattern)pattern).Current.Value;
+        } else if (element.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) {
+          value = ((TextPattern)pattern).DocumentRange.GetText(-1);
+        }
+        string process = "";
+        try { process = Process.GetProcessById(element.Current.ProcessId).ProcessName; } catch (ArgumentException) { }
+        Write(process + "\t" + element.Current.ControlType.ProgrammaticName.Replace("ControlType.", "") + "\t" + value);
+        return 0;
+      }
+      case "activate": {
+        foreach (Process process in Process.GetProcessesByName(args[1])) {
+          if (process.MainWindowHandle != IntPtr.Zero && Focus(process.MainWindowHandle, IntPtr.Zero)) return 0;
+        }
+        return 1;
       }
       case "away":
         // The shell's desktop window stands in for "some other application".

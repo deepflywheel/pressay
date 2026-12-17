@@ -25,6 +25,9 @@ export async function createFaultProxy({ listenPort, targetPort, targetHost = '1
   const pairs = new Set();
   const history = [];
   let server = null;
+  // Opt-in capture of client WebSocket text messages (see `capture`): the pattern and what matched.
+  let capturePattern = null;
+  const captured = [];
 
   /** Forwards queued chunks of one direction according to the current mode. */
   function pump(pair, direction) {
@@ -52,6 +55,56 @@ export async function createFaultProxy({ listenPort, targetPort, targetHost = '1
     })();
   }
 
+  /**
+   * Reads the client side of one connection as an HTTP upgrade followed by WebSocket frames, and
+   * keeps the part of each text message that matches `capturePattern`. The development backend
+   * does not compress WebSocket messages; client frames are masked and unmasked here.
+   */
+  function sniffer() {
+    let buffer = Buffer.alloc(0);
+    let state = 'headers';
+    return (chunk) => {
+      if (!capturePattern || state === 'off') return;
+      buffer = Buffer.concat([buffer, chunk]);
+      if (state === 'headers') {
+        const end = buffer.indexOf('\r\n\r\n');
+        if (end < 0) {
+          if (buffer.length > 65536) state = 'off';
+          return;
+        }
+        const headers = buffer.subarray(0, end).toString('latin1');
+        buffer = buffer.subarray(end + 4);
+        state = /^upgrade:\s*websocket/imu.test(headers) ? 'frames' : 'off';
+        if (state === 'off') return;
+      }
+      while (buffer.length >= 2) {
+        const masked = (buffer[1] & 0x80) !== 0;
+        let length = buffer[1] & 0x7f;
+        let offset = 2;
+        if (length === 126) {
+          if (buffer.length < 4) return;
+          length = buffer.readUInt16BE(2);
+          offset = 4;
+        } else if (length === 127) {
+          if (buffer.length < 10) return;
+          length = Number(buffer.readBigUInt64BE(2));
+          offset = 10;
+        }
+        const maskAt = offset;
+        if (masked) offset += 4;
+        if (buffer.length < offset + length) return;
+        if ((buffer[0] & 0x0f) === 1) {
+          const payload = Buffer.from(buffer.subarray(offset, offset + length));
+          if (masked)
+            for (let i = 0; i < payload.length; i += 1) payload[i] ^= buffer[maskAt + (i % 4)];
+          const match = payload.toString('utf8').match(capturePattern);
+          if (match) captured.push({ time: new Date().toISOString(), text: match[0] });
+        }
+        buffer = buffer.subarray(offset + length);
+      }
+    };
+  }
+
   function accept(client) {
     if (mode === 'unauthorized') {
       // The request is never forwarded: reply once the first bytes of it have arrived, then close.
@@ -76,7 +129,9 @@ export async function createFaultProxy({ listenPort, targetPort, targetHost = '1
       },
     };
     pairs.add(pair);
+    const sniff = sniffer();
     client.on('data', (chunk) => {
+      sniff(chunk);
       pair.up.queue.push(chunk);
       pump(pair, 'up');
     });
@@ -156,6 +211,17 @@ export async function createFaultProxy({ listenPort, targetPort, targetHost = '1
     },
 
     connections: () => pairs.size,
+
+    /**
+     * Starts keeping, from connections opened from now on, the part of each client WebSocket text
+     * message that matches `pattern` (only that part, so transcripts are not kept); `null` stops.
+     * Returns the list the matches go into, emptied.
+     */
+    capture(pattern) {
+      capturePattern = pattern;
+      captured.length = 0;
+      return captured;
+    },
 
     async close() {
       const closed = unlisten();

@@ -163,6 +163,17 @@ export function createUi(bridge, pages) {
           return { disabled: element.disabled === true || element.getAttribute('aria-disabled') === 'true', text: nameOf(element), value: element.value ?? null, checked: element.checked ?? element.getAttribute('aria-checked') ?? element.getAttribute('aria-selected') ?? null }; })()`,
         page,
       ),
+    /**
+     * Centre of an element in screen points (window origin plus the element's box), for hosts that
+     * click with the real pointer; null when the element is absent.
+     */
+    screenPoint: (page, what) =>
+      bridge(
+        `(() => { ${FIND} const element = find(${target(what)}); if (!element) return null;
+          const box = element.getBoundingClientRect();
+          return { x: window.screenX + box.x + box.width / 2, y: window.screenY + box.y + box.height / 2 }; })()`,
+        page,
+      ),
     /** Clicks with real pointer events so press handlers that ignore `click()` still fire. */
     async click(page, what) {
       const clicked = await bridge(

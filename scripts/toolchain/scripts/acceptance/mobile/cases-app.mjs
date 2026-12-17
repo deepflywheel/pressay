@@ -403,11 +403,25 @@ async function signIn(t, email) {
   await host.app.fill(TEXT.authEmail, email);
   await press(t, TEXT.authSend);
   const asked = await until(() => host.app.has(TEXT.authCodeTitle), { timeout: 20_000 });
-  if (!asked) throw new SignInUnavailable('请求验证码后没有进入验证码页（开发后端不可达或拒绝）');
-  // UNVERIFIED: the six code cells sit on one hidden input labelled '6 位验证码'; `fill` must reach it.
-  await host.app.fill(TEXT.authCode, code);
-  await press(t, TEXT.authVerify);
-  const left = await until(async () => (await where(t)) !== 'auth', { timeout: 30_000 });
+  if (asked) {
+    // UNVERIFIED: the six code cells sit on one hidden input labelled '6 位验证码'; `fill` must reach it.
+    await host.app.fill(TEXT.authCode, code);
+    await press(t, TEXT.authVerify);
+  } else if (host.app.typeFocused && (await host.app.labels()).length === 0) {
+    // A screen the host cannot read at all (the Android code page never goes idle for uiautomator
+    // while its caret blinks). The code input takes focus on its own, so the code is typed into
+    // it; whether sign-in worked is judged by leaving the sign-in screen below.
+    await host.app.typeFocused(code);
+    await sleep(1500);
+    if (await host.app.has(TEXT.authVerify)) await press(t, TEXT.authVerify);
+    t.note('验证码页', '界面读不到，验证码按自动聚焦的输入框直接键入');
+  } else {
+    throw new SignInUnavailable('请求验证码后没有进入验证码页（开发后端不可达或拒绝）');
+  }
+  // An unreadable screen is not a page left: the code page itself may be what cannot be read.
+  const left = await until(async () => !['auth', 'unknown'].includes(await where(t)), {
+    timeout: 30_000,
+  });
   if (!left) throw new SignInUnavailable('提交验证码后仍停在登录页');
 }
 
@@ -732,6 +746,36 @@ async function hasTypingKeyboard(t) {
   return bar.english || bar.chinese || bar.dutch;
 }
 
+/**
+ * History rows as `time|text`, so two rows with the same words stay apart; hosts without
+ * `app.historyRows` give the texts only.
+ */
+async function historyIds(host, limit) {
+  if (typeof host.app.historyRows !== 'function') return host.app.history(limit);
+  await host.app.history(1);
+  return (await host.app.historyRows(limit)).map((row) => `${row.time}|${row.text}`);
+}
+const idText = (row) => row.slice(row.indexOf('|') + 1);
+
+/**
+ * The dictionary once it no longer changes between cold starts: a start syncs the account's
+ * words, including those another device added since the app last ran.
+ */
+async function syncedDictionary(t) {
+  const { host } = t;
+  let words = await host.app.dictionary();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await host.app.kill();
+    await host.app.open();
+    await toTabs(t);
+    await sleep(4000);
+    const again = await host.app.dictionary();
+    if (sameList(again, words)) return again;
+    words = again;
+  }
+  return words;
+}
+
 /** Sets the history retention from the history tab; returns whether the shorten dialog appeared. */
 async function chooseRetention(t, option, { confirm = true } = {}) {
   const { host } = t;
@@ -751,8 +795,17 @@ async function chooseRetention(t, option, { confirm = true } = {}) {
 /** The retention the history tab's row shows. */
 async function retentionShown(t) {
   await t.host.app.tab(TEXT.tabHistory);
-  const labels = await t.host.app.labels();
-  return [TEXT.keepForever, TEXT.keepDay, TEXT.keepNone].find((text) => exactly(labels, text));
+  // Right after a choice the sheet is still closing and the row not yet back on screen.
+  let shown;
+  await until(
+    async () => {
+      const labels = await t.host.app.labels();
+      shown = [TEXT.keepForever, TEXT.keepDay, TEXT.keepNone].find((text) => exactly(labels, text));
+      return Boolean(shown);
+    },
+    { timeout: 8_000 },
+  );
+  return shown;
 }
 
 /** What the keyboard does when its voice key is tapped while nobody is signed in. */
@@ -1354,7 +1407,9 @@ const A2 = defineCase({
       await host.app.open();
       // The run may leave Pressay on a detail page; go back to the tabs first.
       await toTabs(t);
-      const words = await host.app.dictionary();
+      // Words another device of the account added arrive at the next sync; take the baseline
+      // only once the list has stopped changing.
+      const words = await syncedDictionary(t);
       const history = await host.app.history(10);
       await signOut(t);
       await host.app.kill();
@@ -1774,10 +1829,10 @@ const H3 = defineCase({
         await chooseRetention(t, TEXT.keepForever);
       const first = await dictateInTarget(t, '这是缩短保存时长之前说的一句话');
       await host.app.open();
-      const before = await host.app.history(200);
+      const before = await historyIds(host, 200);
 
       const asked = await chooseRetention(t, TEXT.keepDay, { confirm: false });
-      const afterCancel = await host.app.history(200);
+      const afterCancel = await historyIds(host, 200);
       t.check(
         C.cancel,
         asked && (await retentionShown(t)) === TEXT.keepForever && sameList(afterCancel, before),
@@ -1786,13 +1841,14 @@ const H3 = defineCase({
 
       await chooseRetention(t, TEXT.keepDay);
       const shown = await retentionShown(t);
-      const afterConfirm = await host.app.history(200);
+      const afterConfirm = await historyIds(host, 200);
       await t.shot('retention-day');
+      t.evidence('history-rows.json', { first: first.added, before, afterCancel, afterConfirm });
       t.check(
         C.confirmKeeps,
         shown === TEXT.keepDay &&
           first.added.length > 0 &&
-          afterConfirm[0] === first.added &&
+          idText(afterConfirm[0] ?? '') === first.added &&
           afterConfirm.every((entry) => before.includes(entry)),
         `保存时长：${shown}；历史 ${before.length} → ${afterConfirm.length} 条`,
       );
@@ -1804,7 +1860,7 @@ const H3 = defineCase({
       await chooseRetention(t, TEXT.keepNone);
       const second = await dictateInTarget(t, '这是关闭保存历史以后说的一句话');
       await host.app.open();
-      const whileOff = await host.app.history(10);
+      const whileOff = await historyIds(host, 10);
       t.check(C.offDelivered, second.recording && second.added.length > 0, brief(second.added));
       t.check(
         C.offNoHistory,
@@ -1815,17 +1871,17 @@ const H3 = defineCase({
       await chooseRetention(t, TEXT.keepForever);
       const third = await dictateInTarget(t, '这是恢复永久保存以后说的一句话');
       await host.app.open();
-      const restored = await host.app.history(200);
+      const restored = await historyIds(host, 200);
       await t.shot('retention-forever');
       t.check(C.onDelivered, third.recording && third.added.length > 0, brief(third.added));
       t.check(
         C.onHistory,
-        restored.length === 1 && restored[0] === third.added,
-        `历史 ${restored.length} 条：${brief(restored[0] ?? '')}`,
+        restored.length === 1 && idText(restored[0]) === third.added,
+        `历史 ${restored.length} 条：${brief(idText(restored[0] ?? ''))}`,
       );
       t.check(
         C.noRevival,
-        !restored.some((entry) => before.includes(entry) || entry === second.added),
+        !restored.some((entry) => before.includes(entry) || idText(entry) === second.added),
         `历史 ${restored.length} 条`,
       );
     } finally {

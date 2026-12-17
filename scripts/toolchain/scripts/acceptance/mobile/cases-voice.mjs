@@ -543,10 +543,13 @@ async function fullLengthTask(t, { start, labels: overrides }) {
     const from = Date.now();
     const seen = await host.keyboard.labels();
     const countdown = seen.map((label) => ENDING_IN.exec(label)).find(Boolean);
+    const warning = anyLabel(seen, TEXT.ENDING_SOON);
     samples.push({
       at: Math.round((from + Date.now()) / 2 - origin),
-      recording: anyLabel(seen, labels.STOP),
-      warning: anyLabel(seen, TEXT.ENDING_SOON),
+      // From 08:00 the warning and then the countdown take the place of the stop hint on the
+      // talk button's status line; the recording goes on under them.
+      recording: anyLabel(seen, labels.STOP) || warning || Boolean(countdown),
+      warning,
       countdown: countdown ? Number(countdown[1]) : null,
       refining: anyLabel(seen, TEXT.REFINING),
       idle: anyLabel(seen, labels.START),
@@ -1370,6 +1373,12 @@ export const CASES = [
         '下一页',
         TEXT.SWITCH_PINYIN,
       ]);
+      // The typing layouts must be on the switcher; add them for this case when they are not.
+      let restoreKeyboards = null;
+      if (typeof host.app.tapInRow === 'function') {
+        const { withTypingKeyboards } = await import('./cases-more.mjs');
+        restoreKeyboards = await withTypingKeyboards(host);
+      }
       try {
         await host.target.open();
         await host.keyboard.surface('typing');
@@ -1443,7 +1452,9 @@ export const CASES = [
           t.skip(names[5], lack(host, 'keyboard.hold'));
           return;
         }
-        await host.target.type(' the quick brown fox jumps over the lazy dog'.repeat(6));
+        // Long enough that two seconds of accelerating deletion cannot clear it (269 characters
+        // were gone within the hold on the Samsung).
+        await host.target.type(' the quick brown fox jumps over the lazy dog'.repeat(40));
         const long = await host.target.text();
         must(await host.keyboard.hold(TEXT.KEY_DELETE, { seconds: 2 }), 'hold delete');
         const released = await host.target.text();
@@ -1462,6 +1473,8 @@ export const CASES = [
         }
       } finally {
         await host.keyboard.surface('voice').catch(() => {});
+        if (restoreKeyboards)
+          await restoreKeyboards().catch((error) => t.note('键盘列表未还原', error.message));
       }
     },
   },
@@ -1597,6 +1610,24 @@ export const CASES = [
         await sleep(900);
         return result;
       };
+      /**
+       * A fresh dictation into a new draft. When the keyboard ignores the start (the known
+       * unresponsive keyboard after the main app left the screen), the main app is opened once,
+       * as a person would, and the dictation is said again; null when it still writes nothing.
+       */
+      const freshDictation = async () => {
+        await host.target.open();
+        let run = await t.voice({ say: JIA });
+        if (run.changedMs === null) {
+          t.note('口述未写入后重试', brief(run.after));
+          await host.app.open();
+          await sleep(1500);
+          await host.target.open();
+          run = await t.voice({ say: JIA });
+        }
+        return run.changedMs === null ? null : run;
+      };
+      const unwritten = '口述两次都没有写入（键盘不响应），撤销键的判据无从判定';
 
       // 1. Dictation at the end of existing text.
       await host.target.open();
@@ -1709,19 +1740,46 @@ export const CASES = [
       }
 
       // 3. Typing, a new dictation, another field: the earlier dictation can no longer be undone.
-      await host.target.open();
-      await t.voice({ say: JIA });
-      const hadUndo = await host.keyboard.has(TEXT.UNDO);
-      // UNVERIFIED: a character the driver types reaches the field the way a typed key does.
-      await host.target.type('x');
-      await sleep(900);
-      const afterTyping = await host.target.text();
-      const goneAfterTyping = !(await host.keyboard.has(TEXT.UNDO));
-      t.check(
-        '口述后打一个字：撤销键随即消失，之前的口述不再能撤销',
-        hadUndo && goneAfterTyping && afterTyping.endsWith('x'),
-        brief(afterTyping),
-      );
+      // A person types the letter on the Pressay keyboard's English surface; text the driver
+      // injects into the field bypasses the keyboard and is not what the criterion describes.
+      const byKey = !lack(host, 'keyboard.keys', 'keyboard.surface');
+      let restoreKeyboards = null;
+      if (byKey && typeof host.app.tapInRow === 'function') {
+        const { withTypingKeyboards } = await import('./cases-more.mjs');
+        restoreKeyboards = await withTypingKeyboards(host);
+      }
+      let hadUndo;
+      let afterTyping;
+      let goneAfterTyping;
+      let typedRun = null;
+      try {
+        typedRun = await freshDictation();
+        hadUndo = await host.keyboard.has(TEXT.UNDO);
+        if (typedRun && byKey) {
+          await host.keyboard.surface('typing');
+          await host.keyboard.tap(TEXT.SWITCH_ENGLISH);
+          await sleep(800);
+          await host.keyboard.keys(['x']);
+          await sleep(600);
+          await host.keyboard.surface('voice');
+        } else if (typedRun) {
+          t.note('打字方式', '宿主没有键盘按键能力，改为向输入框注入字符');
+          await host.target.type('x');
+        }
+        await sleep(900);
+        afterTyping = await host.target.text();
+        goneAfterTyping = !(await host.keyboard.has(TEXT.UNDO));
+      } finally {
+        if (restoreKeyboards) await restoreKeyboards();
+      }
+      if (!typedRun) t.skip('口述后打一个字：撤销键随即消失，之前的口述不再能撤销', unwritten);
+      else
+        t.check(
+          '口述后打一个字：撤销键随即消失，之前的口述不再能撤销',
+          // The English surface capitalises a letter that opens a sentence.
+          hadUndo && goneAfterTyping && /x$/iu.test(afterTyping),
+          `口述后撤销键：${hadUndo ? '有' : '无'}；打字后撤销键：${goneAfterTyping ? '消失' : '仍在'}；${brief(afterTyping)}`,
+        );
       await host.target.open();
       const first = await t.voice({ say: JIA });
       const second = await speak(t, { say: YI, spoken: () => host.keyboard.has(TEXT.UNDO) });
@@ -1768,8 +1826,11 @@ export const CASES = [
           t.skip(name, lack(host, capability));
           continue;
         }
-        await host.target.open();
-        const run = await t.voice({ say: JIA });
+        const run = await freshDictation();
+        if (!run) {
+          t.skip(name, unwritten);
+          continue;
+        }
         const shown = await host.keyboard.has(TEXT.UNDO);
         await move();
         await sleep(800);
@@ -2463,9 +2524,11 @@ export const CASES = [
         await sleep(4000);
         while (Date.now() - startedAt < 180_000) {
           const round = { at: Math.round((Date.now() - startedAt) / 1000) };
+          const shownHistory = await history(host);
           round.history =
-            JSON.stringify(await history(host)) === JSON.stringify(historyBefore) &&
+            JSON.stringify(shownHistory) === JSON.stringify(historyBefore) &&
             historyBefore.length > 0;
+          if (!round.history) round.historyRows = shownHistory;
           if (canReadDictionary) {
             const words = await host.app.dictionary();
             round.dictionary = JSON.stringify(words) === JSON.stringify(dictionaryBefore);
@@ -2485,6 +2548,7 @@ export const CASES = [
         t.evidence('offline-rounds.json', rounds);
         const every = (key) => rounds.length > 0 && rounds.every((round) => round[key]);
         t.evidence('dictionary-before.json', dictionaryBefore);
+        t.evidence('history-before.json', historyBefore);
         t.check(names[0], every('history'), `离线 ${rounds.length} 轮读取`);
         if (canReadDictionary) {
           t.check(names[1], every('dictionary'), `词典 ${dictionaryBefore.length} 条`);
@@ -2499,21 +2563,37 @@ export const CASES = [
           t.skip(names[4], lack(host, 'app.usage'));
         } else {
           // The host's usage numbers are finite only once the statistics are back on screen.
-          const refreshed = await until(
-            async () => {
-              const usage = await host.app.usage().catch(() => null);
-              // A plan without a quota shows no quota figure; the word total is then enough.
-              return (
-                usage &&
-                Number.isFinite(usage.words) &&
-                (Number.isFinite(usage.used) || usage.limit === null)
-              );
-            },
-            90,
-            3000,
-          );
+          const shown = async () => {
+            const usage = await host.app.usage().catch(() => null);
+            // A plan without a quota shows no quota figure; the word total is then enough.
+            return Boolean(
+              usage &&
+              Number.isFinite(usage.words) &&
+              (Number.isFinite(usage.used) || usage.limit === null),
+            );
+          };
+          // The hosts cut only the app's path to the backend, so the phone never changes network
+          // and the app never leaves the screen. A person turning the network back on does it in
+          // the system settings, which sends the app to the background and back: the app reloads
+          // its statistics on that return (AppProvider), not on a network change.
+          const inPlace = await until(shown, 30, 3000);
+          let refreshed = inPlace;
+          if (!inPlace && typeof host.device.home === 'function') {
+            await host.device.home();
+            await sleep(3000);
+            await host.app.open();
+            refreshed = await until(shown, 60, 3000);
+          }
           await t.shot('online');
-          t.check(names[4], Boolean(refreshed), '恢复联网后 90 秒内读到统计数字');
+          t.check(
+            names[4],
+            Boolean(refreshed),
+            inPlace
+              ? '恢复联网后 30 秒内原地读到统计数字'
+              : refreshed
+                ? '原地 30 秒未刷新；回桌面再回到 App（如同在系统设置里开网后返回）后 60 秒内读到统计数字'
+                : '原地 30 秒未刷新；回桌面再回到 App 后 60 秒内仍未读到统计数字',
+          );
         }
         await host.target.open();
         const run = await t.voice({ say: JIA });
@@ -2546,14 +2626,26 @@ export const CASES = [
         const started = await host.keyboard.tap(START);
         const seen = [];
         let opened = false;
+        let viaAction = false;
+        let offeredAt = null;
         const deadline = Date.now() + 8000;
         while (Date.now() < deadline && !opened) {
-          seen.push(...(await host.keyboard.labels()));
+          const now = await host.keyboard.labels();
+          seen.push(...now);
           opened = await host.app.foreground();
+          if (!opened && anyLabel(now, TEXT.OPEN_APP)) {
+            offeredAt ??= Date.now();
+            // The prompt's open action is short-lived: when the app has not come up on its own
+            // within 2 seconds of the offer, take the offer while it is on screen.
+            if (Date.now() - offeredAt >= 2000 && (await host.keyboard.tap(TEXT.OPEN_APP)).ok) {
+              viaAction = true;
+              opened = Boolean(await until(() => host.app.foreground(), 6));
+              break;
+            }
+          }
           await sleep(300);
         }
-        let viaAction = false;
-        if (!opened && (await host.keyboard.tap(TEXT.OPEN_APP)).ok) {
+        if (!opened && !viaAction && (await host.keyboard.tap(TEXT.OPEN_APP)).ok) {
           viaAction = true;
           opened = Boolean(await until(() => host.app.foreground(), 6));
         }
@@ -2570,7 +2662,7 @@ export const CASES = [
         t.check(
           names[1],
           prompted && opened,
-          `${viaAction ? `经键盘的「${TEXT.OPEN_APP}」打开` : '自动打开'}；提示：${prompted}`,
+          `${viaAction ? `经键盘的「${TEXT.OPEN_APP}」打开` : opened ? '自动打开' : '未打开'}；提示：${prompted}`,
         );
         // The grant comes from outside the app, as a user's "allow" in the system dialog would.
         await host.device.permission('microphone', 'granted');
@@ -2684,3 +2776,27 @@ export const CASES = [
     },
   },
 ];
+
+/** Helpers the other shared case modules build on. */
+export {
+  CHAT_HOST,
+  ENGLISH,
+  JAPANESE,
+  REAL_MICROPHONE,
+  compact,
+  difference,
+  history,
+  holdTo,
+  isChinese,
+  isEnglish,
+  lack,
+  must,
+  newEntries,
+  occurrences,
+  speak,
+  stays,
+  tabPages,
+  unavailable,
+  until,
+  withTargets,
+};

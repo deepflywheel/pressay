@@ -18,11 +18,13 @@
  *
  * Every case restores the home account, signed in with onboarding completed, in `finally`.
  */
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { brief } from '../report.mjs';
 import { ALERT, watchAlerts } from './cases-network.mjs';
+import { devSql } from './dev-api.mjs';
 import { sleep } from './host-shared.mjs';
 
 /** A6: the main window must be gone and the sign-in window up within this long. */
@@ -529,10 +531,27 @@ export const CASES = [
       let seed = null;
       try {
         seed = await seedContent(t, '失效');
-        t.skip(
-          '使当前会话到期或被吊销',
-          '桌面会话令牌封存在主进程，开发环境没有吊销指定会话的接口或脚本（dev-postgres 只有启停与重置），只有直接改开发库才能做到；本用例改由故障代理对受保护请求代答 401，服务端会话本身仍有效',
-        );
+        // With `--db-container` the server really revokes the session: the account's most recently
+        // used session (the candidate's, which just asked for the running task's ticket) is
+        // deleted from the development database, so the next protected request gets the server's
+        // own 401. Other clients of the account keep their sessions.
+        // Without it the fault proxy answers 401 in the server's place.
+        const container = host.options.dbContainer;
+        const revoke = () => {
+          const email = accounts.home.replaceAll("'", "''");
+          return Number(
+            devSql(
+              container,
+              `with gone as (delete from sessions where id = (select s.id from sessions s join users u on u.id = s.user_id where u.email = '${email}' order by s.last_seen_at desc nulls last limit 1) returning 1) select count(*) from gone`,
+            ),
+          );
+        };
+        if (!container) {
+          t.skip(
+            '使当前会话到期或被吊销',
+            '未带 --db-container：开发环境没有吊销指定会话的接口，本用例改由故障代理对受保护请求代答 401，服务端会话本身仍有效',
+          );
+        }
         const original = '会话失效用例的原文';
         await host.editor.open(original);
         host.keys.caretToEnd();
@@ -547,7 +566,17 @@ export const CASES = [
           ?.phase;
         // New connections are answered with 401; dropping the open ones makes the running task
         // ask for a new ticket, which is a protected request.
-        await t.network.set('unauthorized');
+        let revoked = null;
+        if (container) {
+          revoked = revoke();
+          t.check(
+            '使当前会话到期或被吊销',
+            revoked > 0,
+            `开发库删除该账户最近使用的会话 ${revoked} 条（服务端吊销）`,
+          );
+        } else {
+          await t.network.set('unauthorized');
+        }
         t.network.drop();
         const cutAt = Date.now();
         const dropped = await host.ui.wait(
@@ -566,7 +595,7 @@ export const CASES = [
           ?.phase;
         const delivered = events.filter((event) => event.name === 'voice.delivery.completed');
         t.check(
-          '有任务进行时受保护请求收到 401（由故障代理代答）：客户端停止该会话的任务',
+          `有任务进行时受保护请求收到 401（${container ? '服务端吊销' : '由故障代理代答'}）：客户端停止该会话的任务`,
           phaseBefore === 'sustained' &&
             Boolean(dropped) &&
             phaseAfter === 'idle' &&
@@ -594,7 +623,7 @@ export const CASES = [
         );
         t.skip(
           '后台请求收到 401 时静默处理（无任务进行时）',
-          '代答 401 无法只作用于后台请求而不影响前台任务；移动端键盘部分不属于桌面',
+          '本判据与移动键盘入口写在同一条，桌面上「后台请求 401 保持静默」与账户文档「任何受保护请求 401 即终止会话并要求重登」的期望未区分，桌面应有的表现待人工裁定后再脚本化',
         );
         t.note('unauthorized', { droppedMs, alerts: shown, windows });
         t.evidence('events.json', events);
@@ -615,7 +644,8 @@ export const CASES = [
       const state = await authState(host);
       await host.bridge("window.pressay.windows.openHub('/home')", 'capsule.html');
       await host.ui.waitWindow('hub.html', WINDOW_WAIT_SECONDS);
-      const button = { selector: '[data-testid="sidebar-quota"] button' };
+      // The upgrade button is the card's own child; the realtime usage line has an info button.
+      const button = { selector: '[data-testid="sidebar-quota"] > button' };
       const name =
         '由桌面升级进入官网：升级入口指向开发官网订阅页（拦截主窗口的 window.open，未真正打开浏览器）';
       if (!(await host.ui.wait(() => host.ui.exists('hub.html', button), 5))) {
@@ -651,7 +681,48 @@ export const CASES = [
           `请求打开 ${opened.length} 个地址：${opened.join('、') || '无'}`,
         );
       }
-      t.skip('通过默认浏览器进入订阅流程', `桌面开发版没有拦截外部打开的钩子；${webRunner}`);
+      // The upgrade button again, this time without interception: the page must open in the
+      // default browser. Hosts that can read browser tabs look for it there and close that tab;
+      // the subscription flow on the page itself is the website runner's (its U5 part).
+      const browserName = '通过默认浏览器进入订阅流程';
+      if (!host.apps || !(await host.ui.exists('hub.html', button))) {
+        t.skip(browserName, `该宿主读不到浏览器标签页或没有升级入口；${webRunner}`);
+      } else {
+        const tabsScript = (browser) =>
+          browser === 'Safari'
+            ? 'tell application "Safari" to get URL of every tab of every window'
+            : 'tell application "Google Chrome" to get URL of every tab of every window';
+        const openedTabs = () =>
+          ['Google Chrome', 'Safari']
+            .filter((browser) => host.apps.running(browser))
+            .flatMap((browser) =>
+              spawnSync('osascript', ['-e', tabsScript(browser)], { encoding: 'utf8' })
+                .stdout.split(', ')
+                .map((url) => ({ browser, url: url.trim() })),
+            )
+            .filter((tab) => /:10041\/[^ ]*pricing/u.test(tab.url));
+        const before = openedTabs().length;
+        await host.ui.click('hub.html', button);
+        let found = [];
+        for (let attempt = 0; attempt < 20 && found.length <= before; attempt += 1) {
+          await sleep(500);
+          found = openedTabs();
+        }
+        t.check(
+          browserName,
+          found.length > before,
+          found.length > before
+            ? `默认浏览器打开 ${found.at(-1).browser}：${found.at(-1).url}`
+            : '10 秒内浏览器里没有出现开发官网订阅页',
+        );
+        for (const browser of new Set(found.map((tab) => tab.browser))) {
+          const quote = (text) => `"${text.replaceAll('"', '\\"')}"`;
+          spawnSync('osascript', [
+            '-e',
+            `tell application ${quote(browser)} to close (every tab of every window whose URL contains ":10041/" and URL contains "pricing")`,
+          ]);
+        }
+      }
       t.skip('未同意条款时尝试支付：不能进入 Stripe', webRunner);
       t.skip('在收银台放弃付款后切回桌面再次升级：未完成订单可继续支付且不另建订单', webRunner);
       t.skip('访问旧公测领取页：明确公测已结束，不唤起 App、不授予 Pro', webRunner);

@@ -13,7 +13,12 @@
 //   host-tool pasteboard-rich <html file>   put rich text (RTF plus plain text) on the pasteboard
 //   host-tool repeat <keyCode> <count> [mods…]  tap a key several times with modifiers held
 //   host-tool seq <step>…                    raw steps in order: d:<mod|kNN> press, u:<mod|kNN> release, w:<ms> wait
+//   host-tool click <x> <y>                  left click at a point in global display coordinates
+//   host-tool mic-users                      process ids that are capturing audio input right now
+//   host-tool input-source [id]              print the selected keyboard input source, or select an enabled one
 import AppKit
+import Carbon
+import CoreAudio
 import CryptoKit
 
 let source = CGEventSource(stateID: .hidSystemState)
@@ -154,6 +159,59 @@ case "pasteboard-image":
   guard let image = NSImage(contentsOfFile: arguments[2]) else { fail("cannot read image") }
   NSPasteboard.general.clearContents()
   NSPasteboard.general.writeObjects([image])
+case "mic-users":
+  let system = AudioObjectID(kAudioObjectSystemObject)
+  var list = AudioObjectPropertyAddress(
+    mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal,
+    mElement: kAudioObjectPropertyElementMain)
+  var size: UInt32 = 0
+  guard AudioObjectGetPropertyDataSize(system, &list, 0, nil, &size) == noErr else {
+    fail("cannot list audio processes")
+  }
+  var processes = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+  AudioObjectGetPropertyData(system, &list, 0, nil, &size, &processes)
+  for process in processes {
+    var running: UInt32 = 0
+    var length = UInt32(MemoryLayout<UInt32>.size)
+    var input = AudioObjectPropertyAddress(
+      mSelector: kAudioProcessPropertyIsRunningInput, mScope: kAudioObjectPropertyScopeGlobal,
+      mElement: kAudioObjectPropertyElementMain)
+    guard AudioObjectGetPropertyData(process, &input, 0, nil, &length, &running) == noErr,
+      running != 0
+    else { continue }
+    var pid: pid_t = 0
+    length = UInt32(MemoryLayout<pid_t>.size)
+    var pidAddress = AudioObjectPropertyAddress(
+      mSelector: kAudioProcessPropertyPID, mScope: kAudioObjectPropertyScopeGlobal,
+      mElement: kAudioObjectPropertyElementMain)
+    if AudioObjectGetPropertyData(process, &pidAddress, 0, nil, &length, &pid) == noErr {
+      print(pid)
+    }
+  }
+case "click":
+  guard arguments.count > 3, let x = Double(arguments[2]), let y = Double(arguments[3]) else {
+    fail("usage: host-tool click <x> <y>")
+  }
+  let point = CGPoint(x: x, y: y)
+  for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+    CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left)!
+      .post(tap: .cghidEventTap)
+    nap(0.05)
+  }
+case "input-source":
+  if arguments.count > 2 {
+    let filter = [kTISPropertyInputSourceID as String: arguments[2]] as CFDictionary
+    guard let list = TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource],
+      let target = list.first
+    else { fail("input source \(arguments[2]) is not enabled") }
+    let status = TISSelectInputSource(target)
+    if status != noErr { fail("could not select \(arguments[2]): \(status)") }
+    nap(0.3)
+  }
+  let current = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
+  if let pointer = TISGetInputSourceProperty(current, kTISPropertyInputSourceID) {
+    print(Unmanaged<CFString>.fromOpaque(pointer).takeUnretainedValue() as String)
+  }
 default:
-  fail("usage: host-tool tap|combo|key|repeat|release|state|pasteboard|pasteboard-file|pasteboard-image|pasteboard-rich|repeat")
+  fail("usage: host-tool tap|combo|key|repeat|release|state|pasteboard|pasteboard-file|pasteboard-image|pasteboard-rich|repeat|click|mic-users|input-source")
 }

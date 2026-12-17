@@ -913,10 +913,6 @@ export const CASES = [
             ? `诊断日志出现 ${[...new Set(voiceEvents)].join('、')}`
             : `任务状态 ${[...new Set(samples.map((state) => state.phase))].join('、')}`,
         );
-        t.skip(
-          '快捷键校验期间系统麦克风指示不亮',
-          '文件麦克风下系统没有真实采音设备可查，由真实麦克风的人工核对判定',
-        );
         await settleVoice(host);
         await host.ui.click(ONBOARDING, YES_CONTINUE);
         const next = await host.ui.wait(async () => (await onboardingStep(host)) !== 'shortcut', 5);
@@ -941,10 +937,91 @@ export const CASES = [
             (await onboardingStep(host)) === 'dictation-intro',
           `保存为 ${JSON.stringify(saved)}，页面在 ${await onboardingStep(host)}；语言页：${brief(offered, 80)}`,
         );
-        t.skip(
-          '常用语言用于后续练习',
-          '练习任务使用的识别语言提示不在诊断日志和桥接可读范围内；O12 的练习结果只是间接证据，不计为本项通过',
-        );
+        // The practice that follows sends the saved spoken languages in the start message of its
+        // speech connection; the fault proxy in front of the backend keeps that one field of the
+        // client's WebSocket text messages. Two saved lists must arrive as sent.
+        const usedLanguages = '常用语言用于后续练习';
+        if (!t.network?.capture) {
+          t.skip(usedLanguages, '本轮没有经故障代理连接后端，读不到练习任务带的语言');
+        } else {
+          const observedLanguages = [];
+          for (const languages of [
+            ['zh', 'en'],
+            ['zh', 'en', 'ja'],
+          ]) {
+            await openOnboardingAt(host, PRACTICES[0].key, {
+              onboardingCompleted: false,
+              spokenLanguages: languages,
+            });
+            await focusOnboarding(host);
+            const sample = await host.ui.wait(() => practiceSample(host), 5);
+            const captured = t.network.capture(/"spokenLanguages":\[[^\]]*\]/u);
+            const seconds = host.speech.say(sample || '今天下午三点开会');
+            host.keys.release();
+            host.keys.voice();
+            await sleep((seconds + 0.9) * 1000);
+            host.keys.voice();
+            await host.ui.wait(() => host.ui.exists(ONBOARDING, CONTINUE_PRACTICE), 25, 200);
+            await settleVoice(host);
+            const sent = captured.map((entry) => JSON.parse(`{${entry.text}}`).spokenLanguages);
+            t.network.capture(null);
+            observedLanguages.push({ languages, sent });
+          }
+          t.check(
+            usedLanguages,
+            observedLanguages.every(
+              (item) =>
+                item.sent.length > 0 &&
+                item.sent.every((list) => list.join(',') === item.languages.join(',')),
+            ),
+            observedLanguages
+              .map(
+                (item) =>
+                  `保存 ${item.languages.join('、')} → 练习任务发出 ${item.sent.map((list) => list.join('、')).join('／') || '无'}`,
+              )
+              .join('；'),
+          );
+        }
+
+        // Microphone indicator on the real microphone: the system lights it for any process that
+        // captures input, so the check reads the system's capture list. The microphone page is the
+        // control (it must show up there), then the shortcut page must not capture at all.
+        const indicator = '快捷键校验期间系统麦克风指示不亮';
+        if (!host.microphoneHeld) {
+          t.skip(indicator, '该宿主没有读取系统采音进程的方法，由真实麦克风的人工核对判定');
+        } else {
+          await host.relaunch({ microphone: 'real' });
+          try {
+            await openOnboardingAt(host, 'microphone');
+            let control = false;
+            for (let attempt = 0; attempt < 20 && !control; attempt += 1) {
+              await sleep(250);
+              control = host.microphoneHeld();
+            }
+            await openOnboardingAt(host, 'shortcut');
+            await sleep(3000);
+            const held = [host.microphoneHeld()];
+            await focusOnboarding(host);
+            host.keys.release();
+            host.keys.voice();
+            for (let attempt = 0; attempt < 12; attempt += 1) {
+              await sleep(250);
+              held.push(host.microphoneHeld());
+            }
+            if (!control) {
+              t.skip(indicator, '真实麦克风下麦克风页 5 秒内系统没有登记采音，读数无从对照');
+            } else {
+              t.check(
+                indicator,
+                !held.some(Boolean),
+                `麦克风页：系统登记采音；快捷键页（进入 3 秒后与按键后 3 秒内 ${held.length} 次采样）：${held.filter(Boolean).length} 次在采音`,
+              );
+            }
+            await settleVoice(host);
+          } finally {
+            await host.relaunch();
+          }
+        }
       } finally {
         await restoreOnboarding(host, snapshot);
       }
@@ -1198,14 +1275,25 @@ export const CASES = [
             await sleep(700);
             observed.before = await voiceState(host);
             // Collapsed, the strip is one button named 「翻译目标语言」; expanded, it lists the targets.
-            await host.ui.click(CAPSULE, '翻译目标语言');
-            await host.ui.click(CAPSULE, {
-              text: '日本語',
-              within: '.capsule-translation-target',
-            });
+            // Hosts with a real pointer click it as a person does, through the window server, so
+            // a click that would activate the capsule window and take the focus shows up.
+            const japanese = { text: '日本語', within: '.capsule-translation-target' };
+            if (host.pointer) {
+              observed.pointer = true;
+              const strip = await host.ui.screenPoint(CAPSULE, '翻译目标语言');
+              if (strip) host.pointer.click(strip.x, strip.y);
+              await sleep(500);
+              const option = await host.ui.screenPoint(CAPSULE, japanese);
+              if (option) host.pointer.click(option.x, option.y);
+              observed.points = { strip, option };
+            } else {
+              await host.ui.click(CAPSULE, '翻译目标语言');
+              await host.ui.click(CAPSULE, japanese);
+            }
             await sleep(500);
             observed.after = await voiceState(host);
             observed.front = host.frontmost();
+            observed.focus = host.focused?.() ?? null;
           },
         });
         events.push(...switched.events);
@@ -1223,10 +1311,20 @@ export const CASES = [
           observed.front === host.editorName,
           `前台 ${observed.front}`,
         );
-        t.skip(
-          '真实指针点击语言条时草稿焦点保持',
-          '脚本在胶囊页面内派发指针事件，不经过系统的窗口激活；真实鼠标点击是否夺走焦点需人工核对',
-        );
+        if (observed.pointer) {
+          t.check(
+            '真实指针点击语言条时草稿焦点保持',
+            observed.front === host.editorName &&
+              observed.focus?.role === 'AXTextArea' &&
+              observed.after?.outputLanguage === 'ja',
+            `系统点击 ${JSON.stringify(observed.points)}；其后前台 ${observed.front}，焦点 ${observed.focus?.role ?? '未知'}，目标 ${observed.after?.outputLanguage}`,
+          );
+        } else {
+          t.skip(
+            '真实指针点击语言条时草稿焦点保持',
+            '该宿主没有系统级指针点击，脚本在胶囊页面内派发指针事件，不经过系统的窗口激活',
+          );
+        }
         t.check(
           '停止后写入日语译文',
           switched.outcome === 'inserted' && KANA.test(japanese),

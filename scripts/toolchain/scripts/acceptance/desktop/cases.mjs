@@ -30,6 +30,69 @@ const latinShare = (text) => {
     : letters.filter((char) => /[A-Za-z]/u.test(char)).length / letters.length;
 };
 const occurrences = (text, part) => (part ? text.split(part).length - 1 : 0);
+
+/**
+ * The release criterion on the real microphone: the file microphone opens no system input, so the
+ * candidate is restarted on the real one, a recording is started from the editor and ended the
+ * way the case ends it (`stop`, `cancel` with Esc, or `crash` with a forced exit and a restart),
+ * and the system's list of processes capturing input is read until no candidate process is on it.
+ * Hosts without that list keep the criterion not judged. The file microphone is restored after.
+ */
+export async function checkMicrophoneReleased(t, name, end) {
+  const { host } = t;
+  if (!host.microphoneHeld) {
+    t.skip(name, '该宿主没有读取系统采音进程的方法，由真实麦克风的声学冒烟判定');
+    return;
+  }
+  await host.relaunch({ microphone: 'real' });
+  try {
+    await host.editor.open('');
+    if (host.frontmost() !== host.editorName) {
+      t.skip(name, `开录前前台不是编辑器（${host.frontmost()}），不按口述键`);
+      return;
+    }
+    host.keys.voice();
+    let held = false;
+    for (let attempt = 0; attempt < 20 && !held; attempt += 1) {
+      await sleep(250);
+      held = host.microphoneHeld();
+    }
+    if (!held) {
+      host.keys.escape();
+      t.skip(name, '真实麦克风开录后 5 秒内系统没有登记候选在采音，无从判定释放');
+      return;
+    }
+    await sleep(1500);
+    if (end === 'stop') host.keys.voice();
+    else if (end === 'cancel') host.keys.escape();
+    else {
+      await host.quit({ force: true });
+      await host.launch({ microphone: 'real' });
+      await sleep(3000);
+    }
+    const endedAt = Date.now();
+    let released = false;
+    while (Date.now() - endedAt < 3000) {
+      if (!host.microphoneHeld()) {
+        released = true;
+        break;
+      }
+      await sleep(200);
+    }
+    t.check(
+      name,
+      released,
+      released
+        ? `真实麦克风：${end === 'crash' ? '强制结束并重开后' : '结束后'} ${Date.now() - endedAt} ms 内系统采音列表里已没有候选进程`
+        : '真实麦克风：结束 3 秒后候选进程仍在采音',
+    );
+  } finally {
+    host.keys.release();
+    await sleep(1500);
+    host.editor.closeAll();
+    await host.relaunch();
+  }
+}
 export function createContext(host, evidenceDirectory) {
   const context = {
     ...createChecks(evidenceDirectory),
@@ -89,11 +152,21 @@ export function createContext(host, evidenceDirectory) {
         }
       }
       if (afterStart) await afterStart();
-      await sleep(Math.max(0, (seconds + tail) * 1000 - 500));
-      if (beforeStop) await beforeStop();
+      // A task that already ended (failed, cancelled) is not waited out to the end of the phrase,
+      // and gets no stop key: on an idle candidate that key would start a new task.
+      const speakUntil = Date.now() + Math.max(0, (seconds + tail) * 1000 - 500);
+      let endedEarly = false;
+      while (Date.now() < speakUntil) {
+        await sleep(Math.min(500, Math.max(0, speakUntil - Date.now())));
+        if (host.log.since(mark).some((event) => TERMINAL_EVENTS.has(event.name))) {
+          endedEarly = true;
+          break;
+        }
+      }
+      if (beforeStop && !endedEarly) await beforeStop();
       const focus = host.focus ? host.focus() : null;
       let stoppedAt = null;
-      if (stop) {
+      if (stop && !endedEarly) {
         host.keys.voice();
         stoppedAt = Date.now();
         if (afterStop) await afterStop();
@@ -134,6 +207,7 @@ export function createContext(host, evidenceDirectory) {
         focus,
         startedPhase: started?.phase ?? null,
         leftover,
+        endedEarly,
       };
     },
   };
@@ -189,7 +263,7 @@ export const CASES = [
         host.pasteboard.getText() === CLIPBOARD_SENTINEL,
         brief(host.pasteboard.getText()),
       );
-      t.skip('释放麦克风', '文件麦克风下系统没有真实采音设备可查，由真实麦克风的声学冒烟判定');
+      await checkMicrophoneReleased(t, '释放麦克风', 'stop');
       t.evidence('events.json', run.events);
     },
   },
@@ -276,7 +350,7 @@ export const CASES = [
         'refining-cancel',
         events.map((event) => event.name),
       );
-      t.skip('释放麦克风', '同 D10，由真实麦克风的声学冒烟判定');
+      await checkMicrophoneReleased(t, '释放麦克风', 'cancel');
       t.evidence('events.json', [...recording.events, ...events]);
     },
   },
@@ -774,7 +848,7 @@ export const CASES = [
         run.outcome === 'inserted' && text === before + (latest?.text ?? '\u0000'),
         brief(text),
       );
-      t.skip('麦克风释放', '同 D10，由真实麦克风的声学冒烟判定');
+      await checkMicrophoneReleased(t, '麦克风释放', 'crash');
       t.evidence('events.json', run.events);
     },
   },

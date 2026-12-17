@@ -98,6 +98,7 @@ function parseNodes(xml) {
       id: attribute('resource-id'),
       clickable: attribute('clickable') === 'true',
       password: attribute('password') === 'true',
+      selected: attribute('selected') === 'true',
       ime,
       left,
       top,
@@ -145,6 +146,31 @@ const frame = (nodes) => ({
   bottom: Math.max(...nodes.map((node) => node.bottom)),
 });
 const characters = (text) => Array.from(text);
+
+/**
+ * Appends a page of list rows read after a scroll: the page overlaps the end of what was read
+ * before, so only the rows after the longest overlap are new. Rows compare by their full label
+ * (time and text), and two equal rows on one page both count.
+ */
+function appendPage(rows, page) {
+  const same = (a, b) => a.time === b.time && a.text === b.text;
+  // The page may begin above the rows read last (a list renders a window around the screen):
+  // find where the end of what was read lies in the page, and keep only what follows it.
+  let best = -1;
+  for (let start = 0; start < page.length; start += 1) {
+    for (let from = Math.max(0, rows.length - page.length); from < rows.length; from += 1) {
+      const tail = rows.slice(from);
+      if (tail.length > page.length - start) continue;
+      if (tail.every((row, index) => same(row, page[start + index]))) {
+        best = Math.max(best, start + tail.length);
+        break;
+      }
+    }
+  }
+  const fresh = best < 0 ? page : page.slice(best);
+  rows.push(...fresh);
+  return fresh.length;
+}
 const escapePattern = (value) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
 export function createAndroidHost(options) {
@@ -154,6 +180,7 @@ export function createAndroidHost(options) {
   /** Device ports the Debug build reaches the development backend through (`adb reverse`). */
   const backendPorts = (options.backendPorts ?? [10040]).map(String);
   const mappingsFile = path.join(workDir, 'reverse-mappings.json');
+  const airplaneFile = path.join(workDir, 'airplane-mode-on');
   mkdirSync(workDir, { recursive: true });
 
   const run = (args, { binary = false } = {}) => {
@@ -207,6 +234,29 @@ export function createAndroidHost(options) {
       nodes = dump(false).filter((node) => node.owner === bundle);
     }
     return nodes;
+  };
+  /** Drags the app's screen vertically from `from` to `to` (fractions of its height). */
+  const scrollBy = (from, to) => {
+    const box = frame(appNodes());
+    const x = Math.round((box.left + box.right) / 2);
+    const at = (share) => Math.round(box.top + (box.bottom - box.top) * share);
+    shell(`input swipe ${x} ${at(from)} ${x} ${at(to)} 500`);
+  };
+  /** Scrolls the current list back to its top. */
+  const scrollToTop = async () => {
+    for (let turn = 0; turn < 6; turn += 1) {
+      const before = appNodes()
+        .map((node) => `${node.label}@${node.top}`)
+        .join('|');
+      scrollBy(0.3, 0.85);
+      await sleep(700);
+      if (
+        appNodes()
+          .map((node) => `${node.label}@${node.top}`)
+          .join('|') === before
+      )
+        break;
+    }
   };
   const key = (...codes) => shell(`input keyevent ${codes.join(' ')}`);
   const combination = (...codes) => shell(`input keycombination ${codes.join(' ')}`);
@@ -345,6 +395,8 @@ export function createAndroidHost(options) {
     /** Repeated taps and keyboard recoveries of the current case, emptied by the runner. */
     retaps: [],
     platform: 'android',
+    /** Version groups of the installed Pressay builds (packages/contracts client-policy). */
+    clientKinds: ['pressay-android-direct'],
     labels: LABELS,
     screenshotExtension: 'png',
     limits: {
@@ -378,6 +430,35 @@ export function createAndroidHost(options) {
     // --- keyboard and target -----------------------------------------------------------------
 
     keyboard: {
+      /** The glyph of the selected typing keyboard on the switch bar, or null on the voice face. */
+      async selected() {
+        // UNVERIFIED: the switch bar's segments report `selected` in a uiautomator dump.
+        const nodes = keyboardNodes();
+        if (names(nodes).some((name) => name.includes(LABELS.START))) return null;
+        const bar = nodes.find(
+          (node) => node.selected && ['拼', 'EN', 'NL'].includes(node.label || node.text),
+        );
+        return bar ? bar.label || bar.text : null;
+      },
+      /**
+       * Swipes horizontally across the keyboard: `left` moves the finger to the left. On the voice
+       * face the swipe starts on the round talk button, on a typing face on the space bar.
+       */
+      async swipe(direction) {
+        // UNVERIFIED: the space bar's label on the Android typing face.
+        const nodes = keyboardNodes();
+        // Touches that start on the talk button never switch keyboards; the hint above it lets
+        // touches through to the face, so start there.
+        const anchor =
+          nodes.find((node) => named(node.text, LABELS.START) && !node.clickable) ??
+          nodes.find((node) => node.text === LABELS.START) ??
+          nodes.find((node) => /^(空格|space)$/iu.test(node.label || node.text));
+        if (!anchor) return { ok: false, error: 'no talk hint or space bar to swipe from' };
+        const distance = 240 * (direction === 'left' ? -1 : 1);
+        shell(`input swipe ${anchor.x} ${anchor.y} ${anchor.x + distance} ${anchor.y} 250`);
+        await sleep(800);
+        return { ok: true };
+      },
       /** Labels and visible texts on the Pressay keyboard, top bar hints included. */
       labels: async () => names(keyboardNodes()),
       has: async (label) => (await host.keyboard.labels()).some((item) => named(item, label)),
@@ -424,7 +505,13 @@ export function createAndroidHost(options) {
           await sleep(seconds * 1000);
           let nodes = look();
           if (slideTo) {
-            const block = nodes.find((item) => item !== node && named(item.text, slideTo));
+            let block = nodes.find((item) => item !== node && named(item.text, slideTo));
+            // The picker can take a moment longer to show than the hold itself.
+            for (let wait = 0; !block && wait < 4; wait += 1) {
+              await sleep(500);
+              nodes = look();
+              block = nodes.find((item) => item !== node && named(item.text, slideTo));
+            }
             if (block) {
               slide(block.x, block.y);
               await sleep(400);
@@ -465,7 +552,13 @@ export function createAndroidHost(options) {
           }
           if (name === 'delete') return nodes.find((node) => node.label === KEYBOARD.backspace);
           if (name === 'shift') return nodes.find((node) => node.label === KEYBOARD.shift);
-          return nodes.find((node) => node.text === name);
+          // A letter cap shows its case (capitals on an empty English field); the key is the same.
+          return (
+            nodes.find((node) => node.text === name) ??
+            (/^\p{L}$/u.test(name)
+              ? nodes.find((node) => node.text.toLowerCase() === name.toLowerCase())
+              : undefined)
+          );
         };
         for (const name of sequence) {
           let node = find(name);
@@ -734,6 +827,71 @@ export function createAndroidHost(options) {
         await sleep(600);
         return { ok: true };
       },
+      /**
+       * Types ASCII digits or letters into whatever field has focus, for a screen that cannot be
+       * read (an addition to the contract). The value is never echoed into an error message.
+       */
+      async typeFocused(value) {
+        if (!/^[A-Za-z0-9]+$/u.test(value)) return { ok: false, error: 'only letters and digits' };
+        const result = spawnSync(adb, ['-s', device, 'shell', `input text ${value}`], {
+          encoding: 'utf8',
+        });
+        await sleep(600);
+        return result.status === 0 ? { ok: true } : { ok: false, error: 'input text failed' };
+      },
+      /**
+       * Swipes the list row whose label contains `row` to the left and taps the action it reveals
+       * (history: Copy / More).
+       */
+      async rowAction(row, action) {
+        const target = appNodes()
+          .filter((node) => node.clickable && (node.label || node.text).includes(row))
+          .toSorted(
+            (a, b) =>
+              (b.right - b.left) * (b.bottom - b.top) - (a.right - a.left) * (a.bottom - a.top),
+          )[0];
+        if (!target) return { ok: false, error: `no row: ${row}` };
+        shell(`input swipe ${target.right - 60} ${target.y} ${target.left + 120} ${target.y} 400`);
+        await sleep(900);
+        const button = appNodes().find(
+          (node) =>
+            (node.label === action || node.text === action) &&
+            node.y >= target.top &&
+            node.y <= target.bottom,
+        );
+        if (!button) return { ok: false, error: `no ${action} on the row ${row}` };
+        tap(button);
+        await sleep(800);
+        return { ok: true };
+      },
+      /** In edit mode the keyboards page shows a remove button at the left of every row. */
+      async tapInRow(row, action) {
+        const nodes = appNodes();
+        const target = nodes.find((node) => node.text === row || node.label === row);
+        if (!target) return { ok: false, error: `no row: ${row}` };
+        const button = nodes
+          .filter((node) => node.label === action || node.text === action)
+          .toSorted((a, b) => Math.abs(a.y - target.y) - Math.abs(b.y - target.y))[0];
+        if (!button || Math.abs(button.y - target.y) > 120) {
+          return { ok: false, error: `no ${action} beside ${row}` };
+        }
+        tap(button);
+        await sleep(800);
+        return { ok: true };
+      },
+      /** Drags the row named `name` by its handle (right edge) onto the row named `onto`. */
+      async drag(name, onto) {
+        // UNVERIFIED: `input draganddrop` picks up the row by its drag handle.
+        const nodes = appNodes();
+        const from = nodes.find((node) => node.text === name);
+        const to = nodes.find((node) => node.text === onto);
+        if (!from || !to) return { ok: false, error: `no row: ${from ? onto : name}` };
+        const x = 1080 - 90;
+        const y = to.y + (to.y < from.y ? -20 : 20);
+        shell(`input draganddrop ${x} ${from.y} ${x} ${y} 1500`);
+        await sleep(1000);
+        return { ok: true };
+      },
       async back() {
         key(KEYCODE.back);
         await sleep(800);
@@ -744,22 +902,53 @@ export function createAndroidHost(options) {
       async history(limit = 3) {
         shell(`monkey -p ${bundle} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
         await sleep(2500);
-        for (let attempt = 0; attempt < 3; attempt += 1) {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
           const tab = dump(false).find(
             (node) => node.owner === bundle && node.label === '历史记录',
           );
-          if (tab) tap(tab);
+          if (!tab) {
+            // A detail or settings page hides the tab bar: step back towards the tabs.
+            shell('input keyevent KEYCODE_BACK');
+            await sleep(1200);
+            continue;
+          }
+          tap(tab);
           await sleep(2500);
-          const rows = dump(false)
-            .filter((node) => node.owner === bundle && /^\d{1,2}:\d{2}, /u.test(node.label))
-            .map((node) => node.label.replace(/^\d{1,2}:\d{2}, /u, ''));
-          if (rows.length > 0) return rows.slice(0, limit);
+          const rows = await host.app.historyRows(limit);
+          if (rows.length > 0) return rows.map((row) => row.text);
         }
         return [];
+      },
+      /**
+       * Rows of the history list as shown now (its filter kept), from the top, scrolling until
+       * `limit` rows or the end: `{ time, text }` each, in order, equal rows kept apart.
+       */
+      async historyRows(limit = 50) {
+        const page = () =>
+          appNodes()
+            .filter((node) => /^\d{1,2}:\d{2}, /u.test(node.label))
+            .sort((a, b) => a.top - b.top)
+            .map((node) => {
+              const [, time, text] = /^(\d{1,2}:\d{2}), ([\s\S]*)$/u.exec(node.label);
+              return { time, text };
+            });
+        await scrollToTop();
+        const rows = [];
+        for (let turn = 0; turn < 20 && rows.length < limit; turn += 1) {
+          const current = page();
+          if (current.length === 0 || (turn > 0 && appendPage(rows, current) === 0)) break;
+          if (turn === 0) rows.push(...current);
+          scrollBy(0.7, 0.3);
+          await sleep(1000);
+        }
+        // Leave the list at its top, where the filter and retention controls are.
+        await scrollToTop();
+        return rows.slice(0, limit);
       },
       /** The words listed on the dictionary screen (all sources), scrolling to the end of the list. */
       async dictionary() {
         await openTab('词典');
+        await scrollToTop();
         const words = [];
         for (let page = 0; page < 12; page += 1) {
           const nodes = appNodes();
@@ -774,13 +963,10 @@ export function createAndroidHost(options) {
           const fresh = rows.map((node) => node.label).filter((word) => !words.includes(word));
           if (fresh.length === 0) break;
           words.push(...fresh);
-          const box = frame(nodes);
-          const x = Math.round((box.left + box.right) / 2);
-          const from = Math.round(box.top + (box.bottom - box.top) * 0.7);
-          const to = Math.round(box.top + (box.bottom - box.top) * 0.3);
-          shell(`input swipe ${x} ${from} ${x} ${to} 500`);
+          scrollBy(0.7, 0.3);
           await sleep(1200);
         }
+        await scrollToTop();
         return words;
       },
       /**
@@ -798,7 +984,10 @@ export function createAndroidHost(options) {
           .join('\n');
         const number = (value) => Number(value.replace(/,/gu, ''));
         const scale = { '': 1, K: 1e3, M: 1e6, B: 1e9, T: 1e12 };
-        const words = /([\d.]+)([KMBT]?) 字\s*\n累计字数/u.exec(text);
+        // The word total is the only figure in 字 alone; its caption may come later in the
+        // reading order (the screen lays the figures out before their captions).
+        const words =
+          /([\d.]+)([KMBT]?) 字\s*\n累计字数/u.exec(text) ?? /^([\d.]+)([KMBT]?) 字$/mu.exec(text);
         const quota = /([\d,]+) \/\s*([\d,]+)/u.exec(text);
         return {
           words: words ? Math.round(Number(words[1]) * scale[words[2]]) : null,
@@ -813,14 +1002,25 @@ export function createAndroidHost(options) {
     // --- device ------------------------------------------------------------------------------
 
     device: {
+      /** The URI the foreground activity was started with (the browser or store page opened). */
+      async openedUrl() {
+        // UNVERIFIED: `dat=` of the resumed activity in `dumpsys activity activities`.
+        const dump = shell('dumpsys activity activities');
+        const resumed = /mResumedActivity[^\n]*|topResumedActivity[^\n]*/u.exec(dump)?.[0] ?? '';
+        const record = dump.slice(Math.max(0, dump.indexOf(resumed)));
+        return /dat=(https?:\/\/[^\s}]+)/u.exec(record)?.[1] ?? null;
+      },
       async home() {
         key(KEYCODE.home);
         await sleep(800);
       },
       /**
        * 'offline' removes the `adb reverse` mappings of the backend ports, the Debug build's only
-       * path to the development backend; 'online' restores exactly the mappings that were removed.
-       * Other mappings (Metro, the development website) and the phone's own network stay.
+       * path to the development backend, and turns on airplane mode, so the speech providers the
+       * phone reaches directly are gone too, as when a person loses the network; adb keeps its USB
+       * connection. 'online' restores exactly the mappings that were removed, turns airplane mode
+       * off when this host turned it on, and waits until the phone reaches the internet again.
+       * Other mappings (Metro, the development website) stay.
        */
       async network(mode) {
         if (mode === 'offline') {
@@ -843,6 +1043,10 @@ export function createAndroidHost(options) {
           // Remembered on disk too, so a run that dies offline can still be restored.
           writeFileSync(mappingsFile, JSON.stringify(remembered));
           for (const mapping of cut) run(['reverse', '--remove', mapping.device]);
+          if (shell('settings get global airplane_mode_on').trim() !== '1') {
+            shell('cmd connectivity airplane-mode enable');
+            writeFileSync(airplaneFile, 'on');
+          }
           return { ok: true, mappings: remembered };
         }
         if (mode !== 'online') throw new Error(`unknown network mode ${mode}`);
@@ -851,6 +1055,15 @@ export function createAndroidHost(options) {
           : [];
         for (const mapping of saved) run(['reverse', mapping.device, mapping.host]);
         rmSync(mappingsFile, { force: true });
+        if (existsSync(airplaneFile)) {
+          shell('cmd connectivity airplane-mode disable');
+          rmSync(airplaneFile, { force: true });
+          // Wi-Fi takes a few seconds to come back after airplane mode.
+          for (let wait = 0; wait < 30; wait += 1) {
+            if (/ 0% packet loss/u.test(shell('ping -c 1 -W 2 8.8.8.8 2>&1; true'))) break;
+            await sleep(1000);
+          }
+        }
         return { ok: true, mappings: saved };
       },
       /**

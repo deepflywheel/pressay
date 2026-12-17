@@ -13,7 +13,6 @@
  *   options.lanHost (--lan-host)      address of this Mac the phone reaches (default: en0's IPv4)
  *   options.backendPort (--backend-port)   development backend port (default 10040)
  *   options.passcode (--no-passcode)   `none` when the phone has no passcode: enables lock/unlock
- *   options.settingsScript (--settings-script)   `1` enables the unverified Settings script for permissions
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -26,6 +25,10 @@ import path from 'node:path';
 import { sleep } from '../mobile/cases.mjs';
 
 export const NOTES = 'com.apple.mobilenotes';
+const VOICE_MEMOS = 'com.apple.VoiceMemos';
+/** Record and stop buttons of Voice Memos (Simplified Chinese, then English). */
+const VOICE_MEMOS_RECORD = ['录音', '录制', 'Record'];
+const VOICE_MEMOS_STOP = ['停止', '停止录音', '完成', 'Stop', 'Done'];
 export const SAFARI = 'com.apple.mobilesafari';
 const SETTINGS = 'com.apple.Preferences';
 const SPRINGBOARD = 'com.apple.springboard';
@@ -58,6 +61,8 @@ const MENU_ITEM = 75;
 const PRESSAY_KEYBOARD = 'Pressay';
 /** Accessibility label of a sheet's grabber. */
 const SHEET_GRABBER = '表单控制柄';
+/** The banner a development build shows over the tab bar when JavaScript logged a warning. */
+const DEV_WARNING_BANNER = 'Open debugger to view warnings';
 /** Screens at least this wide in points are an iPad's. */
 const IPAD_WIDTH = 700;
 const APPLICATION = 2;
@@ -92,13 +97,24 @@ const SAFARI_ADDRESS_PLACEHOLDER = '搜索或输入网站';
 const START_HANT = '點擊開始說話';
 const STOP_HANT = '再次點擊以完成';
 const VOICE_TAB_HANT = '語音';
+// And under the English interface (PressayKeyboard/en.lproj, src/keyboard/strings.localized.ts), for L3.
+const START_EN = 'Tap to speak';
+const STOP_EN = 'Tap again to finish';
+const CANCEL_EN = 'Cancel recording';
+const CANCEL_HANT = '取消錄音';
+const VOICE_TAB_EN = 'Voice';
+const STARTS = [START, START_HANT, START_EN];
+const STOPS = [STOP, STOP_HANT, STOP_EN, CANCEL, CANCEL_HANT, CANCEL_EN];
+const VOICE_TABS = [VOICE_TAB, VOICE_TAB_HANT, VOICE_TAB_EN];
 /** Labels that tell the voice surface's state: idle or recording. */
-const KEYBOARD_STATES = new Set([START, STOP, CANCEL, START_HANT, STOP_HANT]);
+const KEYBOARD_STATES = new Set([...STARTS, ...STOPS]);
 
 /** Buttons of the dictionary screen that are not words. */
 const DICTIONARY_CHROME = new Set([
   ...['搜索', '添加到词典', '全部', '自动添加', '手动添加', '编辑', '删除', '取消'],
   ...['首页', '历史记录', '词典', '账户', 'Pressay'],
+  // The card over the home page after a cold start, read while the tab switch is under way.
+  ...['Close', '关闭', '查看官网'],
 ]);
 
 const FIELD_LABEL = 'Acceptance field';
@@ -120,6 +136,7 @@ const element = (item) => ({
   value: item.v ?? '',
   placeholder: item.p ?? '',
   frame: item.f,
+  selected: item.sel === true,
 });
 
 /** "1,234" → 1234, "1.2K" → 1200; null when the text is not a number. */
@@ -141,31 +158,85 @@ function lanAddress() {
  * The phone's Debug build reaches the development backend at `<this Mac's LAN address>:10040`
  * (the address is baked into the app as ip.txt), while the backend listens on 127.0.0.1. This
  * forward is that path; cutting it takes away only Pressay's backend, not Metro or the network.
+ *
+ * Modes: 'online'; 'offline' resets every connection and refuses new ones; 'stall' keeps the
+ * connections open but holds every byte back (packet loss that TCP later recovers: the held bytes
+ * are delivered when the mode changes back); 'slow' delivers bytes at an EDGE-like link (about
+ * 25 KB/s up, 30 KB/s down, 400 ms added latency each way).
  */
+const SLOW_LINK = { latencyMs: 400, up: 25_000, down: 30_000 };
+
 function createLanForward({ address, port }) {
   let server = null;
-  let cut = false;
+  let mode = 'online';
   const sockets = new Set();
+  const pipes = new Set();
   const reset = () => {
     for (const socket of [...sockets]) socket.destroy();
     sockets.clear();
+    pipes.clear();
+  };
+  /** One direction of a connection, gated by the mode. */
+  const createPipe = (from, to, bytesPerSecond) => {
+    const queue = [];
+    let busyUntil = 0;
+    let timer = null;
+    const pump = () => {
+      timer = null;
+      if (mode === 'stall') return;
+      while (queue.length) {
+        const now = Date.now();
+        const chunk = queue[0];
+        if (mode === 'slow') {
+          if (chunk.due > now) {
+            timer = setTimeout(pump, chunk.due - now);
+            return;
+          }
+        }
+        queue.shift();
+        if (!to.destroyed) to.write(chunk.data);
+      }
+    };
+    from.on('data', (data) => {
+      const now = Date.now();
+      let due = now;
+      if (mode === 'slow') {
+        const start = Math.max(now + SLOW_LINK.latencyMs, busyUntil);
+        busyUntil = start + (data.length / bytesPerSecond) * 1000;
+        due = busyUntil;
+      }
+      queue.push({ data, due });
+      if (!timer) pump();
+    });
+    const pipe = {
+      kick: () => {
+        busyUntil = 0;
+        for (const chunk of queue) chunk.due = Date.now();
+        if (!timer) pump();
+      },
+    };
+    pipes.add(pipe);
+    return pipe;
   };
   const listen = () =>
     new Promise((resolve, reject) => {
       const created = net.createServer((client) => {
-        if (cut) {
+        if (mode === 'offline') {
           client.destroy();
           return;
         }
         const upstream = net.connect(port, '127.0.0.1');
         sockets.add(client).add(upstream);
-        client.pipe(upstream);
-        upstream.pipe(client);
+        const pair = [
+          createPipe(client, upstream, SLOW_LINK.up),
+          createPipe(upstream, client, SLOW_LINK.down),
+        ];
         const end = () => {
           client.destroy();
           upstream.destroy();
           sockets.delete(client);
           sockets.delete(upstream);
+          for (const pipe of pair) pipes.delete(pipe);
         };
         for (const socket of [client, upstream]) {
           socket.on('error', end);
@@ -182,23 +253,29 @@ function createLanForward({ address, port }) {
   return {
     /** Mode changes with their times, as evidence. */
     history: [],
-    async set(mode) {
+    async set(next) {
+      if (!['online', 'offline', 'stall', 'slow'].includes(next)) {
+        throw new Error(`unknown network mode ${next}`);
+      }
       if (!server) {
         try {
           await listen();
         } catch (error) {
           if (error.code !== 'EADDRINUSE') throw error;
           // Someone else forwards the port: the app is online, and only that process can cut it.
-          if (mode === 'online') return;
+          if (next === 'online') return { ok: true };
           throw new Error(
             `${address}:${port} is forwarded by another process; stop it so the acceptance host owns the forward and can cut it`,
           );
         }
       }
-      cut = mode === 'offline';
+      mode = next;
       // While cut the port stays bound and every connection is reset: the backend looks unreachable.
-      if (cut) reset();
+      if (mode === 'offline') reset();
+      if (mode === 'online') for (const pipe of pipes) pipe.kick();
       this.history.push({ time: new Date().toISOString(), mode });
+      // The contract's shape: cases check `.ok` of the answer.
+      return { ok: true };
     },
   };
 }
@@ -235,7 +312,6 @@ export function createIosHost(options) {
   const lan = options.lanHost ?? lanAddress();
   const backendPort = Number(options.backendPort ?? 10040);
   const noPasscode = options.passcode === false;
-  const settingsScript = options.settingsScript === true;
   const forward = lan ? createLanForward({ address: lan, port: backendPort }) : null;
   const fieldsOrigin = lan ? createFieldsServer(lan) : null;
 
@@ -301,7 +377,9 @@ export function createIosHost(options) {
   };
   /** True when the voice surface is up idle, in either interface script. */
   const voiceIdle = async (app) =>
-    (await buttonHas(app, START)) || (await buttonHas(app, START_HANT));
+    (await buttonHas(app, START)) ||
+    (await buttonHas(app, START_HANT)) ||
+    (await buttonHas(app, START_EN));
   /** Labels of the Pressay keyboard read from the keyboard extension; empty when it is not up. */
   const keyboardLabels = async () => {
     // A snapshot of a keyboard extension that is not on screen blocks the driver for a minute.
@@ -334,6 +412,40 @@ export function createIosHost(options) {
     if (!window) throw new Error(`no window of ${app} to measure the screen with`);
     screens.set(app, [window.frame[2], window.frame[3]]);
     return screens.get(app);
+  };
+
+  /**
+   * On an iPad, Pressay runs as an iPhone app in a 375 x 667 window centred on the screen. The
+   * driver resolves normalised coordinates against the application's frame, which it reports at the
+   * screen's origin, so a coordinate tap or drag lands up and to the left of the point meant (12-13:
+   * the history row's details button opened only once the window's offset was added; drags and
+   * swipes in the window did nothing for the same reason). The offset is added here, for every
+   * coordinate operation on Pressay's own window.
+   */
+  let compatShift;
+  const COORDINATE_OPS = new Set(['tapxy', 'press', 'doubletap', 'drag', 'dragshot', 'hold']);
+  const toCompatWindow = async (command) => {
+    if (command.app !== bundle || !COORDINATE_OPS.has(command.op)) return command;
+    if (compatShift === undefined) {
+      compatShift = null;
+      try {
+        const [width, height] = await screenSize(bundle);
+        const [screenWidth, screenHeight] = await screenSize(SPRINGBOARD);
+        if (screenWidth - width > 1 || screenHeight - height > 1) {
+          compatShift = {
+            dx: (screenWidth - width) / 2 / width,
+            dy: (screenHeight - height) / 2 / height,
+          };
+        }
+      } catch {
+        compatShift = null;
+      }
+    }
+    if (!compatShift) return command;
+    const moved = { ...command };
+    for (const key of ['x', 'x2']) if (typeof moved[key] === 'number') moved[key] += compatShift.dx;
+    for (const key of ['y', 'y2']) if (typeof moved[key] === 'number') moved[key] += compatShift.dy;
+    return moved;
   };
 
   /** Centre of an element as coordinates normalised to the screen. */
@@ -497,8 +609,8 @@ export function createIosHost(options) {
       const own = await host.op({ op: 'scan', app: keyboardBundle, max: 200 });
       const mine = own.ok ? (own.els ?? []).filter((item) => item.t !== APPLICATION) : [];
       // A recording that goes on from another application: the voice surface is up, mid-recording.
-      if (mine.some((item) => [STOP, STOP_HANT, CANCEL].includes(item.l))) return;
-      const tab = mine.find((item) => [VOICE_TAB, VOICE_TAB_HANT].includes(item.l) && !item.sel);
+      if (mine.some((item) => STOPS.includes(item.l))) return;
+      const tab = mine.find((item) => VOICE_TABS.includes(item.l) && !item.sel);
       if (tab) {
         await host.op({ op: 'tap', app: keyboardBundle, label: tab.l, timeout: 3 });
         await sleep(1500);
@@ -624,17 +736,14 @@ export function createIosHost(options) {
     }
   };
 
-  // --- Settings (opt-in, UNVERIFIED as a whole) ----------------------------------------------
+  // --- Settings -------------------------------------------------------------------------------
 
   /**
-   * Sets a permission switch of Pressay in the Settings application.
-   * UNVERIFIED: every label and step below (search field, result row, row and switch names); iOS
-   * also terminates an application whose privacy permission changes. Enabled only with
-   * options.settingsScript (--settings-script); without it `permission` is a limit.
+   * Pressay's own page in the Settings application, reached through the Settings search. Verified
+   * on an iPad (iPadOS 27): the search result row reads "Pressay、App" and the page lists the
+   * 麦克风 switch and a 键盘 row whose page holds the 允许完全访问 switch.
    */
-  const settingsPermission = async (name, state) => {
-    const path = { microphone: ['麦克风'], notifications: ['通知', '允许通知'] }[name];
-    if (!path) throw new Error(`unknown permission ${name}`);
+  const settingsPressayPage = async () => {
     await host.op({ op: 'terminate', app: SETTINGS });
     await host.op({ op: 'activate', app: SETTINGS });
     await sleep(2500);
@@ -646,25 +755,82 @@ export function createIosHost(options) {
     });
     if (!searched.ok) throw new Error(`Settings: cannot search (${searched.error})`);
     await sleep(2000);
-    const opened = await host.op({ op: 'tap', app: SETTINGS, label: 'Pressay', timeout: 4 });
+    const opened = await host.op({ op: 'tap', app: SETTINGS, label: 'Pressay、App', timeout: 4 });
     if (!opened.ok) throw new Error('Settings: Pressay is not among the search results');
     await sleep(2000);
-    for (const row of path.slice(0, -1)) {
-      await host.op({ op: 'tap', app: SETTINGS, label: row, timeout: 4 });
-      await sleep(1500);
-    }
-    const label = path.at(-1);
-    const [toggle] = await find(
-      SETTINGS,
-      `elementType == ${SWITCH} AND label == ${quoted(label)}`,
-      1,
-    );
-    if (!toggle) throw new Error(`Settings: no switch named ${label}`);
-    if ((toggle.value === '1') !== (state === 'granted')) {
-      await tapAt(SETTINGS, await centre(SETTINGS, toggle));
-      await sleep(1500);
-    }
     front = SETTINGS;
+  };
+  /** The current value of a labelled Settings switch on the page in front, or null when absent. */
+  const settingsSwitch = async (label) => {
+    const items = (await scan(SETTINGS, { types: [SWITCH], max: 40 })) ?? [];
+    const row = items.find((item) => item.label === label);
+    if (!row) return null;
+    // The labelled switch spans the whole row and a tap on its centre lands on the title; the knob
+    // is a separate unlabelled switch on the same line.
+    const middle = row.frame[1] + row.frame[3] / 2;
+    const knob = items.find(
+      (item) => !item.label && Math.abs(item.frame[1] + item.frame[3] / 2 - middle) < 6,
+    );
+    return { ...row, knob: knob ?? null };
+  };
+  /** Turns a labelled switch on or off; answers the confirmation iOS shows for full access. */
+  const settingsToggle = async (label, on) => {
+    const toggle = await settingsSwitch(label);
+    if (!toggle) throw new Error(`Settings: no switch named ${label}`);
+    if ((toggle.value === '1') === on) return false;
+    await tapAt(
+      SETTINGS,
+      await centre(
+        SETTINGS,
+        toggle.knob ?? {
+          frame: [toggle.frame[0] + toggle.frame[2] - 60, toggle.frame[1], 60, toggle.frame[3]],
+        },
+      ),
+    );
+    await sleep(1500);
+    // Turning full access on asks once more; the confirming button is 允许.
+    if (on) await host.op({ op: 'tap', app: SETTINGS, label: '允许', timeout: 2 });
+    await sleep(1000);
+    const after = await settingsSwitch(label);
+    if (!after || (after.value === '1') !== on) {
+      throw new Error(`Settings: ${label} did not turn ${on ? 'on' : 'off'}`);
+    }
+    return true;
+  };
+  /**
+   * Sets one of Pressay's permissions in Settings: 'microphone' or 'fullAccess' (the keyboard's
+   * 允许完全访问). iOS terminates the app or the keyboard whose permission changes.
+   */
+  const settingsPermission = async (name, state) => {
+    if (!['microphone', 'fullAccess'].includes(name)) {
+      throw new Error(
+        `unknown permission ${name}; Pressay asks for no notifications on this device`,
+      );
+    }
+    await settingsPressayPage();
+    if (name === 'fullAccess') {
+      const keyboard = await host.op({ op: 'tap', app: SETTINGS, label: '键盘', timeout: 4 });
+      if (!keyboard.ok) throw new Error('Settings: no 键盘 row on the Pressay page');
+      await sleep(1500);
+    }
+    const changed = await settingsToggle(
+      name === 'microphone' ? '麦克风' : '允许完全访问',
+      state === 'granted',
+    );
+    actions.push(`Settings: ${name} ${state}${changed ? '' : ' (already)'}`);
+    return changed;
+  };
+  /** Adds (true) or removes (false) the Pressay keyboard from the system list via Pressay's Settings page. */
+  const settingsKeyboard = async (on) => {
+    await settingsPressayPage();
+    const keyboard = await host.op({ op: 'tap', app: SETTINGS, label: '键盘', timeout: 4 });
+    if (!keyboard.ok) throw new Error('Settings: no 键盘 row on the Pressay page');
+    await sleep(1500);
+    const changed = await settingsToggle('Pressay', on);
+    actions.push(
+      `Settings: Pressay keyboard ${on ? 'added' : 'removed'}${changed ? '' : ' (already)'}`,
+    );
+    return changed;
   };
 
   // --- limits --------------------------------------------------------------------------------
@@ -673,10 +839,14 @@ export function createIosHost(options) {
     swipeAway:
       '在 iPhone 上把主 App 从多任务划掉就是强制结束，与 app.kill 是同一件事，没有另一种「划掉但未结束」的状态',
   };
-  if (!settingsScript) {
-    limits.permission =
-      '真机的麦克风与通知权限只能在手机「设置」里改，无法从外部授予或撤销；经驱动操作「设置」的脚本未在真机验证，默认不启用';
-  }
+  limits.notifications = '这台设备上的 Pressay 不申请通知权限，「设置」里没有对应开关';
+  // Drags in Pressay's iPhone-compatibility window on the iPad work once the window's offset is
+  // added to the coordinates (toCompatWindow); the earlier limit on row swipes and drags is gone.
+  // Measured 2026-12-13: the update entry opens the App Store, which shows its address nowhere,
+  // and the device log redacts the URL. This App Store also stops on a first-run notice about
+  // personal data that only the owner may accept.
+  limits.openedUrl =
+    '「前往更新」打开 App Store：App Store 界面不显示地址，设备日志里打开的地址被系统隐去；这台 iPad 的 App Store 还停在首次启动的个人数据说明页，「继续」须本人点，脚本读不到打开的是哪个页面';
   if (!noPasscode) {
     const reason =
       '测试机设有锁屏密码，熄屏后解锁需要面容或密码，属本人动作；脚本熄屏后无法自行解锁，后续用例会全部中断';
@@ -693,6 +863,7 @@ export function createIosHost(options) {
   const host = {
     options,
     platform: 'ios',
+    clientKinds: ['pressay-ios'],
     labels: { START, STOP, CANCEL, COMMAND },
     limits,
     screenshotExtension: 'png',
@@ -718,7 +889,8 @@ export function createIosHost(options) {
         await host.op({ op: 'tap', app: keyboardBundle, label: CANCEL, timeout: 3 });
       }
     },
-    async op(command) {
+    async op(given) {
+      const command = await toCompatWindow(given);
       const began = Date.now();
       recent.push(`${new Date(began).toISOString()} ${JSON.stringify(command).slice(0, 160)}`);
       if (recent.length > 40) recent.shift();
@@ -821,6 +993,13 @@ export function createIosHost(options) {
     keyboard: {
       /** Button labels of the application in front plus the labels and texts of the keyboard area. */
       async labels() {
+        // On an iPad the host draws its own shortcut bar (撤销, 重做, 粘贴) right above the
+        // keyboard; read from the host's tree it would pass for the Pressay keyboard's undo and
+        // redo keys. The keyboard's own tree is current there, so it alone is the answer.
+        if (front !== bundle && (await onIpad(front))) {
+          const own = await keyboardLabels();
+          if (own.length) return own;
+        }
         const seen = new Set(await buttons(front));
         let extra = await keyboardElements();
         if (!extra) {
@@ -837,6 +1016,11 @@ export function createIosHost(options) {
       async has(label) {
         await ensureKeyboard();
         if (front !== bundle && KEYBOARD_STATES.has(label)) return buttonHas(front, label);
+        // iPad: the keyboard's own tree only (see labels(): the host's shortcut bar has 撤销).
+        if (front !== bundle && (await onIpad(front))) {
+          const own = await keyboardLabels();
+          if (own.length) return own.some((item) => item.includes(label));
+        }
         if ((await buttons(front)).some((item) => item.includes(label))) return true;
         if ((await keyboardElements())?.some((item) => item.label.includes(label))) return true;
         return (await host.op({ op: 'exists', app: front, label, timeout: 2 })).exists === true;
@@ -997,9 +1181,62 @@ export function createIosHost(options) {
         return { ok: true };
       },
       /** Switches the Pressay keyboard to its 'voice' or 'typing' surface through the switcher tabs. */
+      /**
+       * Glyph of the selected typing keyboard on the switch bar (its segment reports the selected
+       * trait, Header.tsx accessibilityState), null on the voice face.
+       */
+      async selected() {
+        await ensureKeyboard();
+        const seen = (await keyboardElements()) ?? [];
+        if (seen.some((item) => STARTS.includes(item.label))) return null;
+        const segment = seen.find(
+          (item) =>
+            item.selected &&
+            item.label.length <= 3 &&
+            item.label !== VOICE_TAB &&
+            item.label !== VOICE_TAB_HANT,
+        );
+        return segment?.label ?? null;
+      },
+      /**
+       * One horizontal swipe across the keyboard; `left` moves the finger to the left. On the voice
+       * face it starts just above the talk button (touches that begin on the button never switch
+       * keyboards), on a typing face on the space bar.
+       */
+      async swipe(direction) {
+        await ensureKeyboard();
+        const seen = (await keyboardElements()) ?? [];
+        const talk = seen.find((item) => STARTS.includes(item.label));
+        const space = seen.find((item) => KEY_LABELS.space.includes(item.label));
+        const [width, height] = await screenSize(front);
+        let from;
+        if (talk) {
+          from = {
+            x: (talk.frame[0] + talk.frame[2] / 2) / width,
+            y: Math.max(talk.frame[1] - 14, 0) / height,
+          };
+        } else if (space) {
+          from = await centre(front, space);
+        } else {
+          return { ok: false, error: 'no talk button or space bar to swipe from' };
+        }
+        const distance = (200 / width) * (direction === 'left' ? -1 : 1);
+        const x2 = Math.min(Math.max(from.x + distance, 0.02), 0.98);
+        const reply = await host.op({
+          op: 'drag',
+          app: front,
+          x: from.x,
+          y: from.y,
+          x2,
+          y2: from.y,
+        });
+        await sleep(900);
+        return reply.ok ? { ok: true } : reply;
+      },
       async surface(name) {
         if (name === 'voice' && (await voiceIdle(front))) return { ok: true };
-        const tabs = name === 'voice' ? [VOICE_TAB, VOICE_TAB_HANT] : TYPING_TABS;
+        // 'typing' takes the first typing tab there is; a tab's own label (e.g. 'EN') picks that one.
+        const tabs = name === 'voice' ? VOICE_TABS : name === 'typing' ? TYPING_TABS : [name];
         const seen = await keyboardElements();
         for (const tab of tabs) {
           const item = seen?.find((candidate) => candidate.label === tab);
@@ -1174,6 +1411,21 @@ export function createIosHost(options) {
       text: () => safariFieldText(FIELD_LABEL),
     },
 
+    /** Safari as a plain browser: opens an address and taps page elements by accessible label. */
+    browser: {
+      async open(url) {
+        await activate(SAFARI);
+        await clearSafariAddress();
+        await host.op({ op: 'type', app: SAFARI, value: `${url}\n` });
+        await sleep(3000);
+      },
+      tap: (label, timeout = 5) => host.op({ op: 'tap', app: SAFARI, label, timeout }),
+      labels: async () =>
+        ((await scan(SAFARI, { max: 120 })) ?? []).map((item) => item.label).filter(Boolean),
+      /** The LAN address the phone reaches this Mac at, for pages the case serves itself. */
+      lan,
+    },
+
     // --- Pressay app -----------------------------------------------------------------------------
 
     app: {
@@ -1184,6 +1436,13 @@ export function createIosHost(options) {
           if (reply.state === FOREGROUND) {
             front = bundle;
             await sleep(2500);
+            // A cold start of the Debug build first loads its JavaScript from Metro ("Downloading
+            // 61%…"); the app's own pages appear only after that.
+            for (let wait = 0; wait < 30; wait += 1) {
+              const labels = (await scan(bundle, { max: 40 }))?.map((item) => item.label) ?? [];
+              if (!labels.some((label) => /^(Downloading|Loading)\b/u.test(label))) break;
+              await sleep(1000);
+            }
             return;
           }
           await sleep(1500);
@@ -1218,6 +1477,27 @@ export function createIosHost(options) {
       /** Taps the element whose label is `text`, else the one with the shortest label holding it. */
       async tap(text) {
         const labels = (await host.app.labels()).map((label) => ({ label }));
+        // An icon button nested in a list row (the history row's details button, '详情') has no
+        // element of its own: iOS folds it into the row's label ('20:22, …, 详情'). The topmost such
+        // row on screen is the newest; its button sits at the row's top right corner, on the time's line
+        // (measured 12-13 on the iPad: 29 pt in from the right edge, 28 pt down from the top).
+        if (!labels.some((item) => item.label === text)) {
+          const [width, height] = await screenSize(bundle);
+          const row = ((await scan(bundle, { max: 300 })) ?? [])
+            .filter(
+              (item) =>
+                item.label.endsWith(`, ${text}`) &&
+                item.frame[1] >= 0 &&
+                item.frame[1] + item.frame[3] <= height,
+            )
+            .toSorted((a, b) => a.frame[1] - b.frame[1])[0];
+          if (row) {
+            return tapAt(bundle, {
+              x: (row.frame[0] + row.frame[2] - 29) / width,
+              y: (row.frame[1] + 28) / height,
+            });
+          }
+        }
         const full = pick(labels, text)?.label ?? text;
         return host.op({ op: 'tap', app: bundle, label: full, timeout: 4 });
       },
@@ -1233,6 +1513,89 @@ export function createIosHost(options) {
         const label = match ? match.label || match.placeholder : field;
         front = bundle;
         return host.op({ op: 'settext', app: bundle, label, value });
+      },
+      /**
+       * Swipes the list row whose label holds `row` to the left and taps the action it reveals
+       * ('复制', '复制结果', '更多'). The widest matching element is taken as the row.
+       */
+      async rowAction(row, action) {
+        const items = (await scan(bundle, { max: 300 })) ?? [];
+        const target = items
+          .filter((item) => item.label.includes(row) && item.frame[2] > 0)
+          .toSorted((a, b) => b.frame[2] * b.frame[3] - a.frame[2] * a.frame[3])[0];
+        if (!target) return { ok: false, error: `no row: ${row}` };
+        const [width, height] = await screenSize(bundle);
+        const y = (target.frame[1] + target.frame[3] / 2) / height;
+        const right = (target.frame[0] + target.frame[2] - 30) / width;
+        const left = (target.frame[0] + 60) / width;
+        await host.op({ op: 'drag', app: bundle, x: right, y, x2: left, y2: y, velocity: 600 });
+        await sleep(900);
+        const button = ((await scan(bundle, { max: 300 })) ?? []).find(
+          (item) =>
+            item.label === action &&
+            item.frame[1] + item.frame[3] / 2 >= target.frame[1] - 4 &&
+            item.frame[1] + item.frame[3] / 2 <= target.frame[1] + target.frame[3] + 4,
+        );
+        if (!button) return { ok: false, error: `no ${action} on the row ${row}` };
+        const tapped = await tapAt(bundle, await centre(bundle, button));
+        await sleep(800);
+        return tapped.ok ? { ok: true } : tapped;
+      },
+      /** Taps the action button ('移除') on the same line as the keyboards-page row `row`. */
+      async tapInRow(row, action) {
+        const items = (await scan(bundle, { max: 300 })) ?? [];
+        const target = items.find((item) => item.label === row);
+        if (!target) return { ok: false, error: `no row: ${row}` };
+        const middle = (item) => item.frame[1] + item.frame[3] / 2;
+        const button = items
+          .filter(
+            (item) => item !== target && (item.label === action || item.label.startsWith(action)),
+          )
+          .toSorted(
+            (a, b) => Math.abs(middle(a) - middle(target)) - Math.abs(middle(b) - middle(target)),
+          )[0];
+        if (!button || Math.abs(middle(button) - middle(target)) > 30) {
+          // The keyboards page draws its remove buttons without an accessibility label: a round
+          // button 32 pt in from the row's left edge (measured on the iPad, 2026-12-13).
+          if (action !== '移除') return { ok: false, error: `no ${action} beside ${row}` };
+          const [width, height] = await screenSize(bundle);
+          const tapped = await tapAt(bundle, {
+            x: (target.frame[0] + 32) / width,
+            y: middle(target) / height,
+          });
+          await sleep(800);
+          return tapped.ok ? { ok: true } : tapped;
+        }
+        const tapped = await tapAt(bundle, await centre(bundle, button));
+        await sleep(800);
+        return tapped.ok ? { ok: true } : tapped;
+      },
+      /**
+       * Drags the keyboards-page row `name` by its handle (the right end of the row in edit mode)
+       * onto the row `onto`: a long press picks the row up before it moves.
+       */
+      async drag(name, onto) {
+        const items = (await scan(bundle, { max: 300 })) ?? [];
+        const from = items.find((item) => item.label === name);
+        const to = items.find((item) => item.label === onto);
+        if (!from || !to) return { ok: false, error: `no row: ${from ? onto : name}` };
+        const [width, height] = await screenSize(bundle);
+        const middle = (item) => item.frame[1] + item.frame[3] / 2;
+        const x = (width - 28) / width;
+        const y2 = (middle(to) + (middle(to) < middle(from) ? -8 : 8)) / height;
+        const reply = await host.op({
+          op: 'drag',
+          app: bundle,
+          x,
+          y: middle(from) / height,
+          x2: x,
+          y2,
+          hold: 0.8,
+          velocity: 300,
+          holdEnd: 0.4,
+        });
+        await sleep(1000);
+        return reply.ok ? { ok: true } : reply;
       },
       /** One step back: the page header's back button, else a sheet's close button. */
       async back() {
@@ -1253,6 +1616,20 @@ export function createIosHost(options) {
       },
       /** Opens a bottom tab by its visible name: 首页, 历史记录, 词典, 账户. */
       async tab(name) {
+        // A development build shows a warning banner ("Open debugger to view warnings.") right
+        // over the tab bar, and a tap on a tab then lands on the banner (12-14: the tab bar was
+        // hidden this way after a night's run). Its dismiss button sits at its right end.
+        const banner = ((await scan(bundle, { max: 400 })) ?? []).find((item) =>
+          item.label.includes(DEV_WARNING_BANNER),
+        );
+        if (banner) {
+          const [width, height] = await screenSize(bundle);
+          await tapAt(bundle, {
+            x: (banner.frame[0] + banner.frame[2] - 22) / width,
+            y: (banner.frame[1] + banner.frame[3] / 2) / height,
+          });
+          await sleep(800);
+        }
         let tapped = await host.op({ op: 'tap', app: bundle, label: name, timeout: 4 });
         // A detail page left open by an earlier step hides the tab bar: go back to it first.
         for (let step = 0; !tapped.ok && step < 3; step += 1) {
@@ -1261,6 +1638,16 @@ export function createIosHost(options) {
         }
         if (!tapped.ok) throw new Error(`Pressay: no bottom tab named ${name}`);
         await sleep(2000);
+        // A card that opens over the home page after a cold start ("在桌面上使用 Pressay") takes
+        // the first tap; the tab reports the selected trait once it is really open.
+        const isOpen = async () =>
+          ((await scan(bundle, { max: 400 })) ?? []).some(
+            (item) => item.type === 1 && item.label === name && item.selected,
+          );
+        for (let retry = 0; retry < 2 && !(await isOpen()); retry += 1) {
+          await host.op({ op: 'tap', app: bundle, label: name, timeout: 4 });
+          await sleep(2000);
+        }
       },
       /** Texts of the newest history entries, newest first (time prefix removed). */
       async history(limit = 3) {
@@ -1281,6 +1668,9 @@ export function createIosHost(options) {
             .map((row) => row.l)
             .filter((label) => /^\d{1,2}:\d{2}, /u.test(label))
             .map((label) => label.replace(/^\d{1,2}:\d{2}, /u, ''))
+            // A command entry's row ends with its details button (', 详情'), which is not part of
+            // the saved text; a failed entry keeps its ', 重试' as the failure marker.
+            .map((label) => label.replace(/, 详情$/u, ''))
             .slice(0, limit);
           if (rows.length > 0) return rows;
         }
@@ -1318,11 +1708,19 @@ export function createIosHost(options) {
           (await scan(bundle, { types: [STATIC_TEXT], max: 120 })) ??
           (await find(bundle, `elementType == ${STATIC_TEXT}`, 30))
         ).map((item) => item.label);
-        // A metric's value is the text right before its name.
+        // A metric's value is the number shortly before its name; the unit ('字') may sit between
+        // them as a text of its own ('4.9K', '字', '累计字数').
         const named = texts.indexOf('累计字数');
+        const valueBefore = (index) => {
+          for (let at = index - 1; at >= Math.max(0, index - 3); at -= 1) {
+            const value = parseCount(texts[at]);
+            if (value !== null) return value;
+          }
+          return null;
+        };
         const quota = /([\d,]+)\s*\/\s*([\d,]+)/u.exec(texts.join('\n'));
         return {
-          words: named > 0 ? parseCount(texts[named - 1]) : null,
+          words: named > 0 ? valueBefore(named) : null,
           used: quota ? parseCount(quota[1]) : null,
           limit: quota ? parseCount(quota[2]) : null,
         };
@@ -1332,6 +1730,52 @@ export function createIosHost(options) {
     // --- device ----------------------------------------------------------------------------------
 
     device: {
+      /** Safari's address when Pressay opened a web page; null otherwise (see limits.openedUrl). */
+      async openedUrl() {
+        if ((await host.op({ op: 'state', app: SAFARI })).state === FOREGROUND) {
+          const address = await safariAddress();
+          return address || null;
+        }
+        return null;
+      },
+      /**
+       * Voice Memos starts a recording, which takes the microphone from Pressay; release stops it
+       * and deletes nothing (the memo stays in Voice Memos). Throws when Voice Memos or its record
+       * button is not there, so a missing tool is never judged as Pressay's failure.
+       */
+      // The record button is labelled 录音 (seen 2026-12-13); UNVERIFIED: the stop button's label.
+      async occupyMicrophone() {
+        const reply = await host.op({ op: 'activate', app: VOICE_MEMOS });
+        if (!reply.ok) throw new Error(`Voice Memos did not open: ${reply.error ?? ''}`);
+        await sleep(2500);
+        for (const label of VOICE_MEMOS_RECORD) {
+          const tapped = await host.op({ op: 'tap', app: VOICE_MEMOS, label, timeout: 3 });
+          if (tapped.ok) {
+            await sleep(1500);
+            // A first recording asks for the microphone: granting it is the owner's decision.
+            const alert = ((await scan(SPRINGBOARD, { types: [BUTTON], max: 20 })) ?? []).some(
+              (item) => item.label === '允许' || item.label === 'Allow',
+            );
+            if (alert) {
+              throw new Error(
+                'Voice Memos asks for microphone access; the owner must answer that prompt once',
+              );
+            }
+            return { ok: true };
+          }
+        }
+        throw new Error('Voice Memos has no record button to take the microphone with');
+      },
+      async releaseMicrophone() {
+        for (const label of VOICE_MEMOS_STOP) {
+          const tapped = await host.op({ op: 'tap', app: VOICE_MEMOS, label, timeout: 3 });
+          if (tapped.ok) {
+            await sleep(1000);
+            return { ok: true };
+          }
+        }
+        throw new Error('Voice Memos has no stop button; its recording may still be running');
+      },
       async home() {
         await host.op({ op: 'home' });
         await sleep(1200);
@@ -1409,7 +1853,10 @@ export function createIosHost(options) {
     host.device.network = (mode) => forward.set(mode);
     host.device.networkHistory = forward.history;
   }
-  if (settingsScript) host.device.permission = settingsPermission;
+  host.device.permission = settingsPermission;
+  host.device.keyboardEnabled = settingsKeyboard;
+  /** Opens Pressay's page in Settings and changes nothing (a person who looked and came back). */
+  host.device.settingsVisit = settingsPressayPage;
   if (noPasscode) {
     // UNVERIFIED: unlocking by waking the screen and swiping up, on a phone without a passcode.
     host.device.lock = async () => {

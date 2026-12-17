@@ -32,6 +32,10 @@ import {
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRAMEWORK = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319';
 
+/** The path `where` finds for a program name, or null. */
+const which = (name) =>
+  spawnSync('where', [name], { encoding: 'utf8' }).stdout?.split(/\r?\n/u)[0] || null;
+
 export function createWindowsHost(options) {
   const { appRoot, workDir, voiceKey, translateModifier, debugPort } = options;
   mkdirSync(workDir, { recursive: true });
@@ -76,6 +80,9 @@ export function createWindowsHost(options) {
           '/r:System.Windows.Forms.dll',
           '/r:System.Drawing.dll',
           '/r:System.Management.dll',
+          `/r:${path.join(FRAMEWORK, 'WPF', 'UIAutomationClient.dll')}`,
+          `/r:${path.join(FRAMEWORK, 'WPF', 'UIAutomationTypes.dll')}`,
+          `/r:${path.join(FRAMEWORK, 'WPF', 'WindowsBase.dll')}`,
           `/r:${path.join(FRAMEWORK, 'WPF', 'System.Speech.dll')}`,
           sourceFile,
         ],
@@ -264,6 +271,37 @@ export function createWindowsHost(options) {
 
     /** Foreground process, window title, focused control class, and menu mode; for evidence. */
     focus: () => key(['front']).replace(/\t/gu, ' | '),
+
+    /**
+     * The focused element through UI Automation: its process, control type, and text when it
+     * exposes one through the value or text pattern (`null` when it does not).
+     */
+    focused() {
+      const [process = '', role = '', ...value] = key(['focused'])
+        .replace(/\r?\n$/u, '')
+        .split('\t');
+      const text = value.join('\t').replace(/\r\n/gu, '\n');
+      return { process, role, value: text === '<<no value>>' ? null : text };
+    },
+
+    /** Applications by process name (without .exe), as Windows names them. */
+    apps: {
+      installed: (name) => host.apps.running(name) || Boolean(which(name)),
+      running: (name) => key(['processes', `${name}.exe`]).trim() !== '',
+      async activate(name) {
+        for (let attempt = 0; attempt < 10; attempt += 1) {
+          if (spawnSync(tool, ['activate', name]).status === 0) {
+            await sleep(500);
+            if (host.frontmost().toLowerCase() === name.toLowerCase()) return;
+          }
+          await sleep(700);
+        }
+        throw new Error(`${name} did not come to the front; frontmost is ${host.frontmost()}`);
+      },
+      quit(name) {
+        spawnSync('taskkill', ['/IM', `${name}.exe`], { encoding: 'utf8' });
+      },
+    },
 
     editorName: 'Notepad',
     editor: {

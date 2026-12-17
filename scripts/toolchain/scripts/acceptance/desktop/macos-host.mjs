@@ -88,6 +88,14 @@ export function createMacHost(options) {
 
     running: () => pids(pattern).length > 0,
     helperPids: () => pids('native/mac-helper/pressay-mac-helper'),
+    /** True while any process of the candidate (app, helpers, native helper) captures audio input. */
+    microphoneHeld() {
+      const own = new Set([...pids('Pressay Dev.app'), ...host.helperPids()]);
+      return key('mic-users')
+        .split('\n')
+        .filter(Boolean)
+        .some((pid) => own.has(Number(pid)));
+    },
 
     async launch(overrides = {}) {
       const launchOptions = { ...host.launchDefaults, ...overrides };
@@ -204,6 +212,8 @@ export function createMacHost(options) {
       },
       caretToEnd: () => key('key', KEY.down, 'lcmd'),
       paste: () => key('key', KEY.v, 'lcmd'),
+      /** One key by virtual key code, with modifiers (`lcmd`, `lshift`, …) held around it. */
+      press: (code, ...modifiers) => key('key', code, ...modifiers),
       /** Raw key steps in order: `{ down }` or `{ up }` (a host-tool key name) or `{ wait }` in milliseconds. */
       sequence: (steps) =>
         key(
@@ -360,9 +370,17 @@ export function createMacHost(options) {
       name: 'Script Editor',
       /** Starts it with one empty document, without bringing it to the front. */
       async open() {
-        // UNVERIFIED: that a scripted start shows no open panel and focuses the script text view.
-        osascript('tell application "Script Editor" to make new document');
+        // Script Editor restores the untitled documents of earlier runs on launch; they are closed
+        // first so the one new document is the only one, and the one that is read back.
+        osascript(
+          'tell application "Script Editor"',
+          'close every document saving no',
+          'make new document',
+          'end tell',
+        );
         await sleep(1200);
+        const count = Number(osascript('tell application "Script Editor" to count documents'));
+        if (count !== 1) throw new Error(`Script Editor has ${count} documents, expected 1`);
       },
       async activate() {
         for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -380,8 +398,18 @@ export function createMacHost(options) {
           '',
         ),
       close() {
-        spawnSync('osascript', ['-e', 'tell application "Script Editor" to quit saving no']);
+        spawnSync('osascript', [
+          '-e',
+          'tell application "Script Editor" to close every document saving no',
+          '-e',
+          'tell application "Script Editor" to quit saving no',
+        ]);
       },
+    },
+
+    /** The real pointer: a system click at a point in screen points. */
+    pointer: {
+      click: (x, y) => key('click', Math.round(x), Math.round(y)),
     },
 
     /** Plays a sound file through the default output device and returns when it has finished. */
@@ -408,6 +436,79 @@ export function createMacHost(options) {
         writeFileSync(file, `<meta charset="utf-8">${html}`);
         key('pasteboard-rich', file);
       },
+    },
+
+    /** Keyboard input sources by their system identifier (`com.apple.inputmethod.SCIM.ITABC`). */
+    inputSource: {
+      get: () => key('input-source').trim(),
+      /** Selects an input source that is already enabled in System Settings. */
+      select: (id) => key('input-source', id).trim(),
+    },
+
+    /** Applications on this machine, by bundle name in /Applications. */
+    apps: {
+      installed: (name) =>
+        existsSync(`/Applications/${name}.app`) ||
+        existsSync(path.join(process.env.HOME ?? '', `Applications/${name}.app`)),
+      running: (processName) =>
+        spawnSync('pgrep', ['-x', processName], { encoding: 'utf8' }).stdout.trim() !== '',
+      /** `processName` is the name System Events reports when it differs (`sublime_text`). */
+      async activate(name, processName = name) {
+        // Another window may take the front while an application starts (development tools of
+        // other sessions); the request is repeated rather than given up after the first one.
+        for (let attempt = 0; attempt < 15; attempt += 1) {
+          if (attempt % 5 === 0) run('open', ['-a', name]);
+          await sleep(700);
+          if (host.frontmost() === processName) return;
+        }
+        throw new Error(`${name} did not come to the front; frontmost is ${host.frontmost()}`);
+      },
+      /** Clicks the middle of the front window of `processName`, to put the focus in its content. */
+      clickWindowCenter(processName) {
+        const [x, y, width, height] = osascript(
+          `tell application "System Events" to tell process "${processName}"`,
+          'set {x, y} to position of window 1',
+          'set {w, h} to size of window 1',
+          'return (x as text) & "," & (y as text) & "," & (w as text) & "," & (h as text)',
+          'end tell',
+        )
+          .trim()
+          .split(',')
+          .map(Number);
+        key('click', Math.round(x + width / 2), Math.round(y + height / 2 + 40));
+      },
+      /** Quits an application without saving; used for windows the cases opened themselves. */
+      quit: (name) =>
+        spawnSync('osascript', ['-e', `tell application "${name}" to quit saving no`]),
+    },
+
+    /**
+     * The focused element of the frontmost application through System Events: its role, and its
+     * text when the element exposes one (`null` when it does not). Needs Accessibility trust for
+     * the process that runs the script.
+     */
+    // Verified on macOS 27 with TextEdit; Chrome exposes no focused element and reads as role none.
+    focused() {
+      const [process = '', role = '', ...rest] = osascript(
+        'tell application "System Events"',
+        'set frontProcess to first process whose frontmost is true',
+        'set processName to name of frontProcess',
+        'set focusRole to "none"',
+        'set focusValue to "<<no value>>"',
+        'try',
+        'set focusedElement to value of attribute "AXFocusedUIElement" of frontProcess',
+        'set focusRole to (role of focusedElement) as text',
+        'set focusValue to (value of attribute "AXValue" of focusedElement) as text',
+        'end try',
+        'return processName & tab & focusRole & tab & focusValue',
+        'end tell',
+      )
+        .replace(/\n$/u, '')
+        .split('\t');
+      const text = rest.join('\t');
+      // An element that has a value attribute but holds nothing reads back as "missing value".
+      const value = text === '<<no value>>' ? null : text === 'missing value' ? '' : text;
+      return { process, role, value };
     },
 
     // --- diagnostic log ------------------------------------------------------------------------

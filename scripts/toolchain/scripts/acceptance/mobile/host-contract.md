@@ -16,6 +16,11 @@ host.labels                   { START, STOP, CANCEL, COMMAND }  labels of the vo
 host.limits                   { [capability]: reason }          capabilities this platform lacks
 host.screenshot()             image bytes or null
 host.screenshotExtension      'png' | 'jpeg'
+host.clientKinds              client kinds of the installed Pressay builds, e.g. ['pressay-harmony']
+host.policy                   the development backend's client version policy (set by the runner with
+                              --policy-db <postgres container>; mobile/policy.mjs)
+  read(kinds)                 { [kind]: { minimumVersion, recommendedVersion } }
+  write(kind, line)           replaces one kind's line
 
 host.speech
   render(text)                { file, seconds }   offline speech, nothing is played
@@ -31,6 +36,11 @@ host.keyboard                 the Pressay keyboard in whatever application is in
                               returns { ok, during: labels seen while the finger was down }
   keys(sequence)              taps key caps of the typing surface in order, e.g. ['n','i','space']
   surface(name)               switches to 'voice' or 'typing'
+  selected()                  glyph of the selected typing keyboard on the switch bar ('拼', 'EN', ...),
+                              null on the voice face
+  swipe(direction)            one horizontal swipe on the keyboard, 'left' | 'right' (finger direction);
+                              starts on the hint above the talk button on the voice face (touches on the
+                              talk button never switch), on the space bar otherwise
 
 host.target                   the primary external application: one plain multi-line text body
   open()                      a new empty draft, focused, with the voice surface showing
@@ -56,6 +66,10 @@ host.app                      the Pressay application
   fill(field, value)          types into the field with that label or placeholder
   back()                      one step back
   tab(name)                   opens a bottom tab by its visible name
+  rowAction(row, action)      swipes the list row whose label contains `row` left and taps the revealed
+                              action ('复制', '复制结果', '更多'); { ok, error? }
+  tapInRow(row, action)       taps the action of a row on the keyboards page in edit mode ('移除')
+  drag(name, onto)            drags a keyboards-page row by its handle onto another row
   history(limit)              texts of the newest history entries, newest first
   dictionary()                the words listed on the dictionary screen
   usage()                     { words, used, limit, approximate? } numbers read from the home and account screens;
@@ -63,14 +77,21 @@ host.app                      the Pressay application
 
 host.device
   home()                      to the home screen
-  network(mode)               'online' | 'offline': only the app's path to the development backend
+  network(mode)               'online' | 'offline': the app's path to the development backend; Android
+                              also turns airplane mode on (USB adb stays) so direct provider links drop
   permission(name, state)     'microphone' | 'notifications', 'granted' | 'revoked'
   lock() / unlock()
   inputMethod(name)           'pressay' | 'system'
   install(file, options)      installs a package; options: { replace }
   version()                   { name, build } of the installed Pressay
   clipboard()                 the device clipboard text
+  openedUrl()                 the URL of the page or store the app opened last, or null
+  occupyMicrophone() / releaseMicrophone()
+                              another application takes and gives back the microphone (D9); { ok, error? }
 ```
+
+A case treats a capability that is neither implemented nor listed in `host.limits` as not judged
+with the reason "本平台宿主尚未实现 …" (mobile/cases-more.mjs), so a host can add methods one by one.
 
 ## Speech
 

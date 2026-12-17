@@ -34,10 +34,12 @@ import { runCases, selectCases, writeResults } from '../report.mjs';
 import { createFaultProxy } from '../fault-proxy.mjs';
 import { CASES as CORE_CASES, createContext } from './cases.mjs';
 import { CASES as ACCOUNT_CASES, ensureSignedIn } from './cases-account.mjs';
+import { CASES as APP_CASES } from './cases-apps.mjs';
 import { CASES as DELIVERY_CASES } from './cases-delivery.mjs';
 import { CASES as LONG_CASES } from './cases-long.mjs';
 import { CASES as NETWORK_CASES } from './cases-network.mjs';
 import { CASES as WINDOW_CASES } from './cases-windows.mjs';
+import { CASES as WINDOWS_APP_CASES } from './cases-windows-apps.mjs';
 import { sleep } from './host-shared.mjs';
 
 const CASES = [
@@ -46,6 +48,8 @@ const CASES = [
   ...WINDOW_CASES,
   ...ACCOUNT_CASES,
   ...NETWORK_CASES,
+  ...APP_CASES,
+  ...WINDOWS_APP_CASES,
   ...LONG_CASES,
 ];
 
@@ -69,6 +73,10 @@ const { values } = parseArgs({
     out: { type: 'string' },
     'keep-candidate': { type: 'boolean', default: false },
     account: { type: 'string' },
+    // Development database container, for the client version policy rows of I5.
+    'db-container': { type: 'string' },
+    // A signed candidate disk image for I6.
+    dmg: { type: 'string' },
     list: { type: 'boolean', default: false },
   },
 });
@@ -130,6 +138,9 @@ const host = await platform.create({
   rounds: Number(values.rounds),
   webUrl: values['web-url'],
   speaker: values.speaker,
+  backendPort: Number(values['backend-port']),
+  dbContainer: values['db-container'],
+  dmg: values.dmg,
 });
 
 // The candidate always reaches the backend through the fault proxy, so a network case changes
