@@ -34,7 +34,7 @@ function atLeastRelease(version: string, floor: string) {
 const bothAtLeast = (floor: string) =>
   atLeastRelease(macVersion, floor) && atLeastRelease(windowsVersion, floor);
 const currentVersion =
-  ['1.6', '1.5', '1.4', '1.3', '1.2', '1.1'].find((version) => bothAtLeast(`${version}.0`)) ??
+  ['1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1'].find((version) => bothAtLeast(`${version}.0`)) ??
   (/^1\./u.test(macVersion)
     ? '1.0'
     : macVersion.startsWith('0.9.') && windowsVersion.startsWith('0.9.')
@@ -72,6 +72,16 @@ const pageDescription = Astro.props.description ?? page.description;
 
 const releases: readonly ReleaseCopy[] = en
   ? [
+      {
+        version: '1.7',
+        date: '2026-12-17',
+        title: 'Choose how dictation ends a sentence',
+        items: [
+          'Under Punctuation style, choose Smart, Omit final period, or Full punctuation.',
+          'If you say “Tuesday, sorry, Wednesday,” dictation can keep just “Wednesday.”',
+          'Write for me uses the text around your cursor to match the tone of what you’ve already written.',
+        ],
+      },
       {
         version: '1.6',
         date: '2026-12-11',
@@ -236,6 +246,16 @@ const releases: readonly ReleaseCopy[] = en
   : hant
     ? [
         {
+          version: '1.7',
+          date: '2026-12-17',
+          title: '口述結尾要不要加句號，由你決定',
+          items: [
+            '在「標點風格」中選擇「智慧」、「省略結尾句號」或「完整標點」。',
+            '說到一半改口，例如「週二，不對，週三開會」，口述會整理成「週三開會」。',
+            '「幫我寫」會參考游標前後的文字，接著寫時更貼近原文的語氣。',
+          ],
+        },
+        {
           version: '1.6',
           date: '2026-12-11',
           title: '「幫我寫」可選改寫範圍，支援復原',
@@ -397,6 +417,16 @@ const releases: readonly ReleaseCopy[] = en
         },
       ]
     : [
+        {
+          version: '1.7',
+          date: '2026-12-17',
+          title: '口述末尾加不加句号，由你决定',
+          items: [
+            '在「标点风格」中选择「智能」「省略末尾句号」或「完整标点」。',
+            '说到一半改口，比如「周二，不对，周三开会」，口述会整理成「周三开会」。',
+            '「帮我写」会参考光标前后的文字，续写时更贴近原文的语气。',
+          ],
+        },
         {
           version: '1.6',
           date: '2026-12-11',

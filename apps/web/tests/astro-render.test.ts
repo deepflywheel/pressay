@@ -530,9 +530,18 @@ const cases: Record<string, readonly RenderRun[]> = {
         PRESSAY_WINDOWS_RELEASE_VERSION: '1.4.0',
       },
     })),
+    ...localizedRuns('/updates/', ['v1.7<', 'data-release-version="1.6"']).map((run) => ({
+      ...run,
+      firstRelease: '1.7',
+      environment: {
+        PRESSAY_MACOS_RELEASE_VERSION: '1.7.0',
+        PRESSAY_WINDOWS_RELEASE_VERSION: '1.7.0',
+      },
+    })),
     ...localizedRuns('/updates/', ['v1.6<', 'data-release-version="1.5"']).map((run) => ({
       ...run,
       firstRelease: '1.6',
+      excludes: ['data-release-version="1.7"'],
       environment: {
         PRESSAY_MACOS_RELEASE_VERSION: '1.6.0',
         PRESSAY_WINDOWS_RELEASE_VERSION: '1.6.0',
