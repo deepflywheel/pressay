@@ -183,6 +183,24 @@ it('未登录返回当前任务，错误响应不暴露其他账户信息', asyn
   expect(mounted.container.textContent).not.toContain('a@example.com');
 });
 
+it('首次加载账户失败时可刷新报价，恢复后仍需主动同意条款', async () => {
+  vi.mocked(billingApi.session).mockRejectedValueOnce(new Error('offline'));
+  mounted = await mount(BillingPage, { locale: 'en-US', copy, mode: 'subscribe' });
+  await settle();
+
+  expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain(copy.failed);
+  expect(button(copy.continue)).toBeUndefined();
+  await click(button(copy.refresh));
+  await settle();
+
+  expect(billingApi.session).toHaveBeenCalledTimes(2);
+  expect(mounted.container.querySelector('[role="alert"]')).toBeNull();
+  expect(
+    mounted.container.querySelector('input[type="radio"]:checked')?.getAttribute('value'),
+  ).toBe(year.id);
+  expect(disabled(button(copy.continue))).toBe(true);
+});
+
 async function subscribe() {
   mounted = await mount(BillingPage, { locale: 'en-US', copy, mode: 'subscribe' });
   await settle();

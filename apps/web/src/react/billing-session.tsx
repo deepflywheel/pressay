@@ -105,5 +105,5 @@ export function useBillingSession(locale: SiteLocale, copy: BillingCopy) {
       setError(copy.failed);
     }
   };
-  return { session, error, fail, refresh, changeAccount };
+  return { session, error, fail, refresh, changeAccount, clearError: () => setError('') };
 }

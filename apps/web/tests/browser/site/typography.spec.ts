@@ -194,6 +194,10 @@ for (const [prefix, locale] of [
         ];
         for (const path of paths) {
           await page.goto(`/${prefix}/${path}${path ? '/' : ''}`);
+          if (path === 'subscribe') {
+            await expect(page.getByRole('radiogroup')).toBeVisible();
+            await expect(page.locator('[data-billing-page] .button--primary')).toBeDisabled();
+          }
           if (path === 'pricing') {
             await expect(page.locator('[data-price-primary]')).toBeVisible();
             const trigger = page.locator('[data-faq] button').first();

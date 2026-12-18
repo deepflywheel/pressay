@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { BillingCopy } from '../content/billing';
 import { billingApi, BillingError, currentStoreSubscriptions, stripeUrl } from '../lib/billing';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
+import { BillingIcon } from './billing-icon';
 import { BillingAccountActions } from './billing-account-actions';
 import type { BillingSession } from './billing-session';
 import { InlineLink } from './links';
@@ -15,33 +16,6 @@ export interface BillingManagementProps {
   session: BillingSession;
   refresh(notice?: string): Promise<void>;
   fail(error: unknown): void;
-}
-
-const icons = {
-  payment:
-    'M5 4.5h14q2.5 0 2.5 2.5v10q0 2.5-2.5 2.5H5q-2.5 0-2.5-2.5V7q0-2.5 2.5-2.5ZM3 9.5h18M6.5 15h4',
-  subscription: 'M3.5 10a8.7 8.7 0 0 1 15-4l2 2m0-5v5h-5m5 6a8.7 8.7 0 0 1-15 4l-2-2m0 5v-5h5',
-  account: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-12 13a8.4 8.4 0 0 1 16 0',
-  external: 'M5 19 19 5M6 5h13v13',
-  arrow: 'M4 12h16m-7-7 7 7-7 7',
-};
-
-function BillingIcon({ name }: { name: keyof typeof icons }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.65"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={icons[name]} />
-    </svg>
-  );
 }
 
 export function BillingManagement({

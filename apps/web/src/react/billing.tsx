@@ -1,19 +1,15 @@
-import { Button, Card, Checkbox, Chip, Label, Radio, RadioGroup, Spinner } from '@heroui/react';
+import { Button, Card, Checkbox, Label, Link, RadioGroup, Spinner } from '@heroui/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { BillingOrderView, CreateBillingOrderBody } from '@pressay/contracts';
 import type { BillingCopy } from '../content/billing';
-import {
-  billingApi,
-  BillingError,
-  localOrderId,
-  money,
-  openCheckout,
-  pollBilling,
-} from '../lib/billing';
+import { billingApi, BillingError, localOrderId, openCheckout, pollBilling } from '../lib/billing';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 import { useBillingSession } from './billing-session';
 import { InlineLink, LinkButton } from './links';
 import { PendingLabel } from './waiting';
+import { BillingIcon } from './billing-icon';
+import { BilledTotal, OfferChoice } from './billing-offer';
+import { PlanWaveform } from './plan-waveform';
 import { BillingSuccess } from './billing-success';
 import { BillingManagement, type BillingManagementProps } from './billing-management';
 
@@ -24,7 +20,10 @@ interface Props {
   mode: BillingPageMode;
   children?: ReactNode;
 }
-type PanelProps = Props & BillingManagementProps;
+type PanelProps = BillingManagementProps & {
+  error: string;
+  clearError(): void;
+};
 function Consent({
   copy,
   locale,
@@ -39,7 +38,7 @@ function Consent({
   disabled?: boolean;
 }) {
   return (
-    <div className="space-y-2 text-sm">
+    <div className="checkout-consent">
       <Checkbox isSelected={accepted} onChange={setAccepted} isDisabled={disabled}>
         <Checkbox.Content>
           <Checkbox.Control>
@@ -94,61 +93,40 @@ export default function BillingPage({ locale, copy, mode, children }: Props) {
             ? copy.returnTitle
             : copy.billing}
       </h1>
-      {state.error ? (
+      {state.error && (!state.session || mode === 'billing') ? (
         <div role="alert" className="space-y-3">
           <p>{state.error}</p>
-          <Button
-            variant={mode === 'billing' ? 'outline' : 'secondary'}
-            onPress={() => void state.refresh()}
-          >
+          <Button variant="outline" onPress={() => void state.refresh()}>
             {copy.refresh}
           </Button>
         </div>
       ) : null}
       {!state.session && !state.error ? (
         <p role="status" className="flex items-center justify-center gap-2 text-foreground">
-          <Spinner size="sm" color={mode === 'billing' ? 'current' : undefined} aria-hidden />
+          <Spinner size="sm" color="current" aria-hidden />
           {copy.loading}
         </p>
       ) : null}
       {state.session ? (
         <div key={state.session.id} className="space-y-6">
-          {mode === 'return' ? (
-            <Card className="billing-section" data-billing-account>
-              <h2>{copy.account}</h2>
-              <Card.Content className="flex flex-col gap-3">
-                <strong data-user-content className="break-all font-medium">
-                  {state.session.email}
-                </strong>
-                <p className="text-sm text-foreground">{copy.accountHelp}</p>
-                <Button
-                  className="self-start"
-                  variant="tertiary"
-                  size="sm"
-                  onPress={() => void state.changeAccount()}
-                >
-                  {copy.changeAccount}
-                </Button>
-              </Card.Content>
-            </Card>
-          ) : null}
           {mode === 'subscribe' ? (
             <Subscribe
-              defaultAnnual={!state.error}
               locale={locale}
               copy={copy}
-              mode={mode}
+              error={state.error}
+              clearError={state.clearError}
               session={state.session}
               refresh={state.refresh}
               fail={state.fail}
             />
           ) : mode === 'return' ? (
             <PaymentReturn
+              changeAccount={state.changeAccount}
               locale={locale}
               copy={copy}
-              mode={mode}
+              error={state.error}
+              clearError={state.clearError}
               session={state.session}
-              refresh={state.refresh}
               fail={state.fail}
             />
           ) : (
@@ -176,20 +154,13 @@ export default function BillingPage({ locale, copy, mode, children }: Props) {
     </div>
   );
 }
-function Subscribe({
-  session,
-  locale,
-  copy,
-  refresh,
-  fail,
-  defaultAnnual,
-}: PanelProps & { defaultAnnual: boolean }) {
+function Subscribe({ session, locale, copy, refresh, fail, error, clearError }: PanelProps) {
   const { account, catalog, signal } = session;
   const offers = catalog.offers
     .filter((offer) => account.purchasableOfferIds.includes(offer.id))
     .sort((a, b) => Number(b.interval === 'year') - Number(a.interval === 'year'));
   const [selected, setSelected] = useState<string | null>(() =>
-    defaultAnnual ? (offers.find((offer) => offer.interval === 'year')?.id ?? null) : null,
+    !error ? (offers.find((offer) => offer.interval === 'year')?.id ?? null) : null,
   );
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -218,6 +189,7 @@ function Subscribe({
   };
   const submit = async () => {
     setBusy(true);
+    clearError();
     setMessage(copy.preparing);
     intent.current ??= {
       requestId: crypto.randomUUID(),
@@ -246,31 +218,50 @@ function Subscribe({
         await refresh(copy.conflict);
         return;
       }
-      setMessage(copy.failed);
+      setMessage('');
       fail(error);
     } finally {
       if (!signal.aborted) setBusy(false);
     }
   };
-  if (account.availability === 'unsupported_realm') return <p role="status">{copy.unsupported}</p>;
-  if (account.availability === 'disabled' && account.pendingOrderId)
+  if (account.availability !== 'available' || offers.length === 0) {
+    const unsupported = account.availability === 'unsupported_realm';
+    const resume = account.availability === 'disabled' && account.pendingOrderId;
     return (
-      <LinkButton
-        href={`${localizedPath('/billing/return/', locale)}?orderId=${account.pendingOrderId}`}
-        variant="primary"
-      >
-        {copy.continue}
-      </LinkButton>
+      <Card className="billing-plan checkout-notice" variant="transparent">
+        <p role="status">
+          {unsupported
+            ? copy.unsupported
+            : resume
+              ? copy.pendingOrder
+              : account.entitlement.source === 'pro'
+                ? copy.alreadyPro
+                : copy.unavailable}
+        </p>
+        {resume ? (
+          <Link
+            href={`${localizedPath('/billing/return/', locale)}?orderId=${resume}`}
+            className="site-ink-action"
+          >
+            {copy.continue}
+            <BillingIcon name="arrow" />
+          </Link>
+        ) : !unsupported ? (
+          <LinkButton href={localizedPath('/billing-subscription/', locale)} variant="outline">
+            {copy.billing}
+            <BillingIcon name="arrow" />
+          </LinkButton>
+        ) : null}
+      </Card>
     );
-  if (account.availability === 'disabled') return <p role="status">{copy.unavailable}</p>;
-  if (offers.length === 0)
-    return (
-      <LinkButton href={localizedPath('/billing-subscription/', locale)} variant="primary">
-        {copy.billing}
-      </LinkButton>
-    );
+  }
   return (
-    <div className="space-y-6">
+    <div className="checkout-form">
+      {error ? (
+        <p role="alert" className="billing-note">
+          {error}
+        </p>
+      ) : null}
       <RadioGroup
         aria-label={copy.subscribe}
         value={selected}
@@ -279,99 +270,44 @@ function Subscribe({
           setSelected(value);
           setAccepted(false);
         }}
-        className="gap-0 overflow-hidden rounded-2xl border border-border bg-surface"
+        className="checkout-options"
       >
         {offers.map((offer) => (
-          <Radio
-            key={offer.id}
-            value={offer.id}
-            className="mt-0 w-full border-b border-separator last:border-b-0"
-          >
-            <Radio.Content className="w-full p-5 sm:p-6 data-[selected=true]:bg-surface-secondary">
-              <Radio.Control>
-                <Radio.Indicator />
-              </Radio.Control>
-              <Label className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <span className="flex flex-wrap items-center gap-2 text-base font-medium">
-                  {offer.interval === 'year' ? copy.year : copy.month}
-                  {offer.interval === 'year' && monthly ? (
-                    <Chip size="sm" variant="soft" color="accent">
-                      {copy.saving.replace(
-                        '{percent}',
-                        String(
-                          Math.round(
-                            (1 -
-                              offer.amountMinor /
-                                (offer.intervalCount * 12) /
-                                (monthly.amountMinor / monthly.intervalCount)) *
-                              100,
-                          ),
-                        ),
-                      )}
-                    </Chip>
-                  ) : null}
-                </span>
-                <span className="sm:text-right">
-                  <span
-                    data-subscribe-monthly
-                    className="block whitespace-nowrap text-2xl font-semibold"
-                  >
-                    {money(
-                      offer,
-                      locale,
-                      offer.intervalCount * (offer.interval === 'year' ? 12 : 1),
-                    )}{' '}
-                    {offer.currency}{' '}
-                    <span className="text-sm font-normal text-foreground">{copy.perMonth}</span>
-                  </span>
-                  <span
-                    data-subscribe-total
-                    className="mt-1 block text-sm font-normal text-foreground"
-                  >
-                    {copy.billedTotal.replace(
-                      '{price}',
-                      `${money(offer, locale)} ${offer.currency}`,
-                    )}
-                    {!offer.taxInclusive ? copy.plusTax : null}
-                  </span>
-                </span>
-              </Label>
-            </Radio.Content>
-          </Radio>
+          <OfferChoice key={offer.id} offer={offer} monthly={monthly} locale={locale} copy={copy} />
         ))}
       </RadioGroup>
       {offers.some((offer) => !offer.taxInclusive) ? (
-        <p data-billing-tax className="text-sm text-foreground">
-          {copy.taxNotice}
-        </p>
+        <p data-billing-tax>{copy.taxNotice}</p>
       ) : null}
-      <Consent
-        copy={copy}
-        locale={locale}
-        accepted={accepted}
-        setAccepted={setAccepted}
-        disabled={busy || intent.current !== null}
-      />
-      <Button
-        variant="primary"
-        size="lg"
-        fullWidth
-        isDisabled={!selected || !accepted || busy}
-        isPending={busy}
-        onPress={() => void submit()}
-      >
-        {({ isPending }) => (
-          <PendingLabel isPending={isPending}>
-            {orderRef.current ? copy.refresh : copy.continue}
-          </PendingLabel>
-        )}
-      </Button>
+      <div className="checkout-submit">
+        <Consent
+          copy={copy}
+          locale={locale}
+          accepted={accepted}
+          setAccepted={setAccepted}
+          disabled={busy || intent.current !== null}
+        />
+        <Button
+          variant="primary"
+          size="lg"
+          isDisabled={!selected || !accepted || busy}
+          isPending={busy}
+          onPress={() => void submit()}
+        >
+          {({ isPending }) => (
+            <PendingLabel isPending={isPending}>
+              {orderRef.current ? copy.refresh : copy.continue}
+              {!isPending ? <BillingIcon name={orderRef.current ? 'refresh' : 'arrow'} /> : null}
+            </PendingLabel>
+          )}
+        </Button>
+      </div>
       {message ? <p role="status">{message}</p> : null}
       {orderRef.current &&
       (orderRef.current.status === 'expired' ||
         orderRef.current.checkoutState === 'expired' ||
         orderRef.current.checkoutState === 'failed') ? (
-        <LinkButton href={localizedPath('/subscribe/', locale)} variant="secondary">
+        <LinkButton href={localizedPath('/subscribe/', locale)} variant="outline">
           {copy.subscribe}
         </LinkButton>
       ) : null}
@@ -381,9 +317,17 @@ function Subscribe({
 function paidBillingPath(locale: SiteLocale, orderId: string): string {
   return `${localizedPath('/billing-subscription/', locale)}#orderId=${encodeURIComponent(orderId)}`;
 }
-function PaymentReturn({ session, locale, copy, fail }: PanelProps) {
+function PaymentReturn({
+  session,
+  locale,
+  copy,
+  fail,
+  error,
+  clearError,
+  changeAccount,
+}: Omit<PanelProps, 'refresh'> & { changeAccount(): Promise<void> }) {
   const [order, setOrder] = useState<BillingOrderView | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'check' | 'resume' | null>(null);
   const [invalid, setInvalid] = useState(false);
   const reconciled = useRef(false);
   const run = async () => {
@@ -392,7 +336,8 @@ function PaymentReturn({ session, locale, copy, fail }: PanelProps) {
       setInvalid(true);
       return;
     }
-    setBusy(true);
+    clearError();
+    setBusy('check');
     try {
       if (!reconciled.current) {
         reconciled.current = true;
@@ -414,11 +359,12 @@ function PaymentReturn({ session, locale, copy, fail }: PanelProps) {
     } catch (error) {
       if (!session.signal.aborted) fail(error);
     } finally {
-      if (!session.signal.aborted) setBusy(false);
+      if (!session.signal.aborted) setBusy(null);
     }
   };
   const resume = async (previous: BillingOrderView) => {
-    setBusy(true);
+    clearError();
+    setBusy('resume');
     try {
       const latest = await billingApi.order(previous.id, session.signal);
       if (!session.signal.aborted) {
@@ -433,49 +379,98 @@ function PaymentReturn({ session, locale, copy, fail }: PanelProps) {
     } catch (error) {
       if (!session.signal.aborted) fail(error);
     } finally {
-      if (!session.signal.aborted) setBusy(false);
+      if (!session.signal.aborted) setBusy(null);
     }
   };
   useEffect(() => {
     void run();
   }, []);
-  const resumable = order ? openCheckout(order) !== null : false;
-  const message = invalid
-    ? copy.inaccessible
-    : order?.status === 'paid'
-      ? copy.paid
-      : order?.status === 'expired'
-        ? copy.expired
-        : order && order.status !== 'pending'
-          ? copy.adjusted
-          : resumable
-            ? copy.paymentIncomplete
-            : copy.pending;
+  const unavailable = invalid || error === copy.inaccessible;
+  const resumable = !unavailable && order && openCheckout(order) ? order : null;
+  const [title, message] = paymentSummary(copy, order, unavailable, error, resumable !== null);
   return (
-    <div className="space-y-5">
-      <p role="status">{message}</p>
+    <Card variant="transparent" className="billing-statement checkout-result">
+      <Card.Header className="billing-plan checkout-summary" role={error ? 'alert' : 'status'}>
+        <h2>{title}</h2>
+        <p>{message}</p>
+      </Card.Header>
       {resumable ? (
-        <Button
-          variant="primary"
-          isPending={busy}
-          isDisabled={busy}
-          onPress={() => void resume(order!)}
+        <Card.Content className="billing-section billing-row">
+          <BillingIcon name="payment" />
+          <div className="billing-identity">
+            <h2>
+              Pressay Pro · {copy[resumable.offer.interval]} <PlanWaveform plan="pro" />
+            </h2>
+            <p>
+              <BilledTotal offer={resumable.offer} locale={locale} copy={copy} />
+            </p>
+          </div>
+          <div className="billing-actions">
+            <Button
+              variant="primary"
+              isPending={busy === 'resume'}
+              isDisabled={busy !== null}
+              onPress={() => void resume(resumable)}
+            >
+              <PendingLabel isPending={busy === 'resume'}>{copy.continue}</PendingLabel>
+              <BillingIcon name="arrow" />
+            </Button>
+          </div>
+        </Card.Content>
+      ) : null}
+      <Card.Content className="billing-section billing-row" data-billing-account>
+        <BillingIcon name="account" />
+        <div className="billing-identity">
+          <h2>{copy.account}</h2>
+          <bdi data-user-content>{session.email}</bdi>
+          <p>{copy.accountHelp}</p>
+        </div>
+        <div className="billing-actions">
+          <Button variant="outline" onPress={() => void changeAccount()}>
+            {copy.changeAccount}
+          </Button>
+        </div>
+      </Card.Content>
+      <Card.Footer className="checkout-footer">
+        {!invalid ? (
+          <Button
+            isPending={busy === 'check'}
+            isDisabled={busy !== null}
+            variant="ghost"
+            onPress={() => void run()}
+          >
+            {busy === 'check' ? (
+              <Spinner aria-hidden size="sm" color="current" />
+            ) : (
+              <BillingIcon name="refresh" />
+            )}
+            {copy.refresh}
+          </Button>
+        ) : null}
+        <Link
+          className={resumable ? 'billing-alternative' : 'site-ink-action'}
+          href={localizedPath('/billing-subscription/', locale)}
         >
-          {copy.continue}
-        </Button>
-      ) : null}
-      {!invalid ? (
-        <Button isPending={busy} isDisabled={busy} variant="secondary" onPress={() => void run()}>
-          {copy.refresh}
-        </Button>
-      ) : null}
-      <LinkButton
-        className="ml-2"
-        variant={resumable ? 'secondary' : 'primary'}
-        href={localizedPath('/billing-subscription/', locale)}
-      >
-        {copy.billing}
-      </LinkButton>
-    </div>
+          {copy.billing}
+          <BillingIcon name="arrow" />
+        </Link>
+      </Card.Footer>
+    </Card>
   );
+}
+
+function paymentSummary(
+  copy: BillingCopy,
+  order: BillingOrderView | null,
+  unavailable: boolean,
+  error: string,
+  resumable: boolean,
+): [string, string] {
+  if (unavailable) return [copy.orderUnavailable, copy.inaccessible];
+  if (error) return [copy.checkFailed, error];
+  if (order?.status === 'paid') return [copy.paymentSuccess, copy.paid];
+  if (order?.status === 'expired') return [copy.expired, copy.chooseAgain];
+  if (order && order.status !== 'pending') return [copy.paymentAdjusted, copy.adjusted];
+  if (resumable) return [copy.awaitingPayment, copy.paymentIncomplete];
+  return [copy.checkingPayment, copy.pending];
 }

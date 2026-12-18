@@ -32,17 +32,14 @@ body:not(.compact-page) .account-stage {
   line-height: 1.28;
 }
 .billing-stage {
-  padding-block: clamp(52px, 6vw, 84px) 96px;
+  padding-block: clamp(32px, 4vw, 60px) 24px;
 }
 .billing-panel {
-  width: min(100%, 760px);
+  width: min(100%, 840px);
   margin-inline: auto;
 }
-.billing-panel[data-billing-page='subscribe'] {
-  max-width: 600px;
-}
 .billing-title {
-  margin-bottom: clamp(36px, 4vw, 56px);
+  margin-bottom: clamp(24px, 2.65vw, 38px);
   font-size: clamp(32px, 4vw, 48px);
   text-align: center;
 }

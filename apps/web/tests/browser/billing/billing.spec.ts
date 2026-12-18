@@ -1,7 +1,15 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import {
+  BILLING_ORDER_VIEW_SCHEMA,
+  CREATE_BILLING_ORDER_REQUEST_SCHEMA,
+  GET_BILLING_ACCOUNT_RESPONSE_SCHEMA,
+  GET_BILLING_OFFERS_RESPONSE_SCHEMA,
+  GET_WEBSITE_SESSION_RESPONSE_SCHEMA,
+} from '@pressay/contracts';
+import { BILLING_COPY } from '../../../src/content/billing';
 import { expect, test } from '../fixtures';
-import { mockBilling } from '../billing-fixture';
+import { billingAccount, billingCatalog, billingId, mockBilling } from '../billing-fixture';
 const screenshotRoot = path.resolve('../../artifacts/billing-ui');
 for (const prefix of ['en', 'zh-hans', 'zh-hant']) {
   for (const narrow of [false, true]) {
@@ -111,6 +119,125 @@ for (const prefix of ['en', 'zh-hans', 'zh-hant']) {
     }
   }
 }
+test('320 像素英文选购页仅月付可购且报价含税时，不提示另加税费，手选月付并同意后才能继续', async ({
+  page,
+}) => {
+  await mockBilling(page);
+  const month = { ...billingCatalog.offers[0]!, taxInclusive: true };
+  const account = GET_BILLING_ACCOUNT_RESPONSE_SCHEMA.parse({
+    ...billingAccount,
+    purchasableOfferIds: [month.id],
+  });
+  const catalog = GET_BILLING_OFFERS_RESPONSE_SCHEMA.parse({
+    ...billingCatalog,
+    offers: [month, billingCatalog.offers[1]],
+  });
+  await page.route('**/api/v1/billing/account', (route) => route.fulfill({ json: account }));
+  await page.route('**/api/v1/billing/offers', (route) => route.fulfill({ json: catalog }));
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/en/subscribe/');
+  const panel = page.locator('[data-billing-page]');
+  const radio = panel.getByRole('radio');
+  const consent = panel.getByRole('checkbox');
+  const submit = panel.getByRole('button', { name: BILLING_COPY.continue['en-US'], exact: true });
+  await expect(radio).toHaveCount(1);
+  await expect(radio).toHaveValue(month.id);
+  await expect(radio).not.toBeChecked();
+  await expect(consent).not.toBeChecked();
+  await expect(submit).toBeDisabled();
+  await expect(panel.locator('[data-subscribe-total]')).toContainText('$15.00 USD');
+  await expect(panel).not.toContainText('applicable tax');
+  await expect(panel.locator('[data-billing-tax]')).toHaveCount(0);
+  await radio.press('Space');
+  await expect(radio).toBeChecked();
+  await expect(submit).toBeDisabled();
+  await consent.press('Space');
+  await expect(submit).toBeEnabled();
+  await submit.scrollIntoViewIfNeeded();
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+const openOrder = BILLING_ORDER_VIEW_SCHEMA.parse({
+  id: billingId,
+  offer: billingCatalog.offers[0],
+  status: 'pending',
+  checkoutState: 'open',
+  checkoutUrl: 'https://checkout.stripe.com/c/pay/original',
+  checkoutExpiresAt: '2099-01-01T00:00:00Z',
+  paidAt: null,
+  serviceStartsAt: null,
+  serviceEndsAt: null,
+  refundedAmountMinor: 0,
+  createdAt: '2026-11-02T00:00:00Z',
+});
+
+test('320 像素英文付款确认页的长邮箱不撑宽页面，主动继续时重新读取原订单并使用最新付款地址', async ({
+  page,
+}) => {
+  await mockBilling(page);
+  const email = 'billing.confirmation+annual-subscription-notifications@example.com';
+  const session = GET_WEBSITE_SESSION_RESPONSE_SCHEMA.parse({
+    user: { id: billingId, email, createdAt: openOrder.createdAt },
+    entitlement: { source: 'free' },
+  });
+  await page.route('**/api/v1/auth/website-sessions/current', (route) =>
+    route.fulfill({ json: session }),
+  );
+  const latest = BILLING_ORDER_VIEW_SCHEMA.parse({
+    ...openOrder,
+    checkoutUrl: 'https://checkout.stripe.com/c/pay/refreshed',
+  });
+  let reads = 0;
+  await page.route(`**/api/v1/billing/orders/${billingId}/reconcile`, (route) =>
+    route.fulfill({ json: openOrder }),
+  );
+  await page.route(`**/api/v1/billing/orders/${billingId}`, (route) =>
+    route.fulfill({ json: ++reads === 1 ? openOrder : latest }),
+  );
+  await page.route('https://checkout.stripe.com/**', (route) =>
+    route.fulfill({ body: 'Checkout' }),
+  );
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.goto(`/en/billing/return/?orderId=${billingId}`);
+  const panel = page.locator('[data-billing-page]');
+  const resume = panel.getByRole('button', { name: BILLING_COPY.continue['en-US'], exact: true });
+  await expect(resume).toBeEnabled();
+  await expect(panel).toContainText(BILLING_COPY.month['en-US']);
+  await expect(panel.locator('[data-subscribe-total]')).toContainText('$15.00 USD');
+  await expect(panel.getByText(email, { exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole('button', { name: BILLING_COPY.changeAccount['en-US'] }),
+  ).toBeVisible();
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(reads).toBe(1);
+  await resume.click();
+  await expect(page).toHaveURL(latest.checkoutUrl!);
+  expect(reads).toBe(2);
+});
+
+test('付款确认页首次读取有效订单号返回 404 时，仅显示一个刷新入口，不再提示正在确认或允许付款', async ({
+  page,
+}) => {
+  await mockBilling(page);
+  await page.route(`**/api/v1/billing/orders/${billingId}/reconcile`, (route) =>
+    route.fulfill({ json: openOrder }),
+  );
+  await page.route(`**/api/v1/billing/orders/${billingId}`, (route) =>
+    route.fulfill({ status: 404, json: { code: 'not_found' } }),
+  );
+  await page.goto(`/zh-hans/billing/return/?orderId=${billingId}`);
+  const panel = page.locator('[data-billing-page]');
+  await expect(panel).toContainText(BILLING_COPY.inaccessible['zh-CN']);
+  await expect(panel).not.toContainText(BILLING_COPY.pending['zh-CN']);
+  await expect(panel.getByRole('button', { name: BILLING_COPY.continue['zh-CN'] })).toHaveCount(0);
+  const refresh = panel.getByRole('button', { name: BILLING_COPY.refresh['zh-CN'], exact: true });
+  await expect(refresh).toHaveCount(1);
+  await expect(refresh).toBeEnabled();
+});
+
 test('定价页三张卡真实截图，Pro展示年付与月付价格', async ({ page }) => {
   await mockBilling(page);
   await page.setViewportSize({ width: 1280, height: 1000 });
@@ -135,22 +262,10 @@ test('取消回跳与重新打开账单都恢复原待支付订单，明确继�
   page,
   baseURL,
 }) => {
-  const { billingAccount, billingCatalog, billingId } = await import('../billing-fixture');
-  const { BILLING_ORDER_VIEW_SCHEMA, GET_BILLING_ACCOUNT_RESPONSE_SCHEMA } =
-    await import('@pressay/contracts');
   await mockBilling(page);
   const order = BILLING_ORDER_VIEW_SCHEMA.parse({
-    id: billingId,
-    offer: billingCatalog.offers[0],
-    status: 'pending',
-    checkoutState: 'open',
+    ...openOrder,
     checkoutUrl: 'https://checkout.stripe.com/c/pay/fixture',
-    checkoutExpiresAt: '2099-01-01T00:00:00Z',
-    paidAt: null,
-    serviceStartsAt: null,
-    serviceEndsAt: null,
-    refundedAmountMinor: 0,
-    createdAt: '2026-11-02T00:00:00Z',
   });
   const account = GET_BILLING_ACCOUNT_RESPONSE_SCHEMA.parse({
     ...billingAccount,
@@ -216,21 +331,12 @@ test('取消回跳与重新打开账单都恢复原待支付订单，明确继�
 });
 
 test('恢复页的preparing继续查原订单；过期订单没有继续付款入口', async ({ page }) => {
-  const { billingCatalog, billingId } = await import('../billing-fixture');
-  const { BILLING_ORDER_VIEW_SCHEMA } = await import('@pressay/contracts');
   await mockBilling(page);
   const preparing = BILLING_ORDER_VIEW_SCHEMA.parse({
-    id: billingId,
-    offer: billingCatalog.offers[0],
-    status: 'pending',
+    ...openOrder,
     checkoutState: 'preparing',
     checkoutUrl: null,
     checkoutExpiresAt: null,
-    paidAt: null,
-    serviceStartsAt: null,
-    serviceEndsAt: null,
-    refundedAmountMinor: 0,
-    createdAt: '2026-11-02T00:00:00Z',
   });
   let reads = 0;
   await page.route('**/api/v1/billing/orders/**', (route) => {
@@ -253,12 +359,6 @@ for (const narrow of [false, true]) {
   test(`[pressay-rf-2026-11-03-9] 未付款后从Pricing重选年付（${narrow ? '窄屏深色' : '宽屏浅色'}）`, async ({
     page,
   }) => {
-    const { billingAccount, billingCatalog, billingId } = await import('../billing-fixture');
-    const {
-      BILLING_ORDER_VIEW_SCHEMA,
-      CREATE_BILLING_ORDER_REQUEST_SCHEMA,
-      GET_BILLING_ACCOUNT_RESPONSE_SCHEMA,
-    } = await import('@pressay/contracts');
     await mockBilling(page);
     await page.setViewportSize({ width: narrow ? 390 : 1280, height: 1000 });
     await page.emulateMedia({ colorScheme: narrow ? 'dark' : 'light', reducedMotion: 'reduce' });

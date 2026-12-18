@@ -1,20 +1,11 @@
-.billing-stage.billing-management {
-  padding-block: clamp(32px, 4vw, 60px) 24px;
-}
-.billing-management .billing-panel {
-  width: min(100%, 840px);
-}
-.billing-management .billing-title {
-  margin-bottom: clamp(24px, 2.65vw, 38px);
-}
-.billing-management .billing-statement {
+.billing-statement {
   padding: 0;
   gap: 0;
   --caption: color-mix(in srgb, var(--muted) 76%, var(--foreground));
 }
 
 .billing-plan,
-.billing-management .billing-panel > :is([role='alert'], [role='status']) {
+.billing-panel > :is([role='alert'], [role='status']) {
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -27,19 +18,19 @@
   border: 1px solid var(--separator);
   border-radius: 24px;
 }
-.billing-management .billing-panel > :is([role='alert'], [role='status']) {
+.billing-panel > :is([role='alert'], [role='status']) {
   display: flex;
   align-items: center;
   background: var(--surface);
 }
-.billing-management .billing-panel > [role='alert'] {
+.billing-panel > [role='alert'] {
   flex-direction: column;
 }
-.billing-management .billing-panel > [role='alert'] .button {
+.billing-panel > [role='alert'] .button {
   border-radius: var(--radius-pill);
   min-height: 44px;
 }
-.billing-management .billing-panel > :is([role='alert'], [role='status'])::before,
+.billing-panel > :is([role='alert'], [role='status'])::before,
 .billing-plan::before {
   position: absolute;
   z-index: -1;
@@ -47,7 +38,7 @@
   content: '';
   background: url('/images/ridge.webp') center 69% / cover;
 }
-.billing-management .billing-panel > :is([role='alert'], [role='status'])::before {
+.billing-panel > :is([role='alert'], [role='status'])::before {
   opacity: 0.1;
 }
 .billing-plan::before {
@@ -172,7 +163,7 @@
 }
 @media (max-width: 700px) {
   .billing-plan,
-  .billing-management .billing-panel > :is([role='alert'], [role='status']) {
+  .billing-panel > :is([role='alert'], [role='status']) {
     min-height: 148px;
     padding-inline: 24px;
     border-radius: 20px;
