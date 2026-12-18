@@ -5,19 +5,17 @@ import type { BillingCopy } from '../content/billing';
 import {
   billingApi,
   BillingError,
-  currentStoreSubscriptions,
   localOrderId,
   money,
   openCheckout,
   pollBilling,
-  stripeUrl,
 } from '../lib/billing';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
-import { useBillingSession, type BillingSession } from './billing-session';
+import { useBillingSession } from './billing-session';
 import { InlineLink, LinkButton } from './links';
 import { PendingLabel } from './waiting';
 import { BillingSuccess } from './billing-success';
-import { BillingAccountActions } from './billing-account-actions';
+import { BillingManagement, type BillingManagementProps } from './billing-management';
 
 export type BillingPageMode = 'subscribe' | 'billing' | 'return';
 interface Props {
@@ -26,11 +24,7 @@ interface Props {
   mode: BillingPageMode;
   children?: ReactNode;
 }
-interface PanelProps extends Props {
-  session: BillingSession;
-  refresh(notice?: string): Promise<void>;
-  fail(error: unknown): void;
-}
+type PanelProps = Props & BillingManagementProps;
 function Consent({
   copy,
   locale,
@@ -103,60 +97,38 @@ export default function BillingPage({ locale, copy, mode, children }: Props) {
       {state.error ? (
         <div role="alert" className="space-y-3">
           <p>{state.error}</p>
-          <Button variant="secondary" onPress={() => void state.refresh()}>
+          <Button
+            variant={mode === 'billing' ? 'outline' : 'secondary'}
+            onPress={() => void state.refresh()}
+          >
             {copy.refresh}
           </Button>
         </div>
       ) : null}
       {!state.session && !state.error ? (
         <p role="status" className="flex items-center justify-center gap-2 text-foreground">
-          <Spinner size="sm" />
+          <Spinner size="sm" color={mode === 'billing' ? 'current' : undefined} aria-hidden />
           {copy.loading}
         </p>
       ) : null}
       {state.session ? (
         <div key={state.session.id} className="space-y-6">
-          {mode !== 'subscribe' ? (
+          {mode === 'return' ? (
             <Card className="billing-section" data-billing-account>
               <h2>{copy.account}</h2>
               <Card.Content className="flex flex-col gap-3">
                 <strong data-user-content className="break-all font-medium">
                   {state.session.email}
                 </strong>
-                {mode === 'billing' ? (
-                  <>
-                    <BillingAccountActions
-                      session={state.session}
-                      locale={locale}
-                      copy={copy}
-                      fail={state.fail}
-                    />
-                    <p className="text-base leading-[1.7] text-foreground">
-                      {copy.deletion.split('{refund}').map((part, index) => (
-                        <span key={index}>
-                          {index > 0 ? (
-                            <InlineLink href={localizedPath('/refund/', locale)}>
-                              {copy.refundVerb}
-                            </InlineLink>
-                          ) : null}
-                          {part}
-                        </span>
-                      ))}
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-sm text-foreground">{copy.accountHelp}</p>
-                    <Button
-                      className="self-start"
-                      variant="tertiary"
-                      size="sm"
-                      onPress={() => void state.changeAccount()}
-                    >
-                      {copy.changeAccount}
-                    </Button>
-                  </>
-                )}
+                <p className="text-sm text-foreground">{copy.accountHelp}</p>
+                <Button
+                  className="self-start"
+                  variant="tertiary"
+                  size="sm"
+                  onPress={() => void state.changeAccount()}
+                >
+                  {copy.changeAccount}
+                </Button>
               </Card.Content>
             </Card>
           ) : null}
@@ -180,10 +152,9 @@ export default function BillingPage({ locale, copy, mode, children }: Props) {
               fail={state.fail}
             />
           ) : (
-            <Manage
+            <BillingManagement
               locale={locale}
               copy={copy}
-              mode={mode}
               session={state.session}
               refresh={state.refresh}
               fail={state.fail}
@@ -505,110 +476,6 @@ function PaymentReturn({ session, locale, copy, fail }: PanelProps) {
       >
         {copy.billing}
       </LinkButton>
-    </div>
-  );
-}
-function Manage({ session, locale, copy, refresh, fail }: PanelProps) {
-  const { account, signal } = session;
-  const [busy, setBusy] = useState(false);
-  const portal = async () => {
-    setBusy(true);
-    try {
-      const result = await billingApi.portal(locale, signal);
-      const url = stripeUrl(result.url, 'portal');
-      if (!signal.aborted) {
-        if (!url) throw new Error('invalid portal');
-        window.location.assign(url);
-      }
-    } catch (error) {
-      if (!signal.aborted) {
-        if (error instanceof BillingError && error.action === 'reread_then_retry')
-          await refresh(copy.conflict);
-        else fail(error);
-      }
-    } finally {
-      if (!signal.aborted) setBusy(false);
-    }
-  };
-  const paidThrough = account.entitlement.paidThrough;
-  const date = paidThrough
-    ? new Intl.DateTimeFormat(locale, {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hourCycle: 'h23',
-        timeZone: 'UTC',
-        timeZoneName: 'short',
-      }).format(new Date(paidThrough))
-    : '—';
-  const stores = new Set(
-    currentStoreSubscriptions(account).map((sub) =>
-      sub.provider === 'apple' ? 'Apple App Store' : 'Google Play',
-    ),
-  );
-  const storeOnly =
-    stores.size > 0 && (!account.subscription || account.subscription.state === 'ended');
-  const canOpenPortal = !storeOnly && account.actions.includes('open_portal');
-  return (
-    <div className="space-y-6">
-      {account.availability === 'unsupported_realm' ? <p>{copy.unsupported}</p> : null}
-      {account.hasPurchaseConflict ? <p role="status">{copy.purchaseConflict}</p> : null}
-      <Card className="billing-section" data-billing-payment>
-        <h2>{copy.payment}</h2>
-        <Card.Content className="space-y-3">
-          {canOpenPortal ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              isDisabled={busy}
-              isPending={busy}
-              onPress={() => void portal()}
-            >
-              {copy.receipt}
-            </Button>
-          ) : null}
-          <p className="text-sm">
-            {copy.paidThrough}: <time dateTime={paidThrough ?? undefined}>{date}</time>
-          </p>
-        </Card.Content>
-      </Card>
-      <Card className="billing-section" data-billing-subscription>
-        <h2>{copy.subscription}</h2>
-        <Card.Content className="space-y-3">
-          {account.subscription && canOpenPortal ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              isDisabled={busy}
-              isPending={busy}
-              onPress={() => void portal()}
-            >
-              {copy.subscription}
-            </Button>
-          ) : (
-            <p>{copy.noSubscription}</p>
-          )}
-          {Array.from(stores, (store) => (
-            <p key={store}>{copy.storeSubscription.replace('{store}', store)}</p>
-          ))}
-          {!storeOnly && account.pendingOrderId ? (
-            <LinkButton
-              href={`${localizedPath('/billing/return/', locale)}?orderId=${account.pendingOrderId}`}
-              variant="primary"
-            >
-              {copy.continue}
-            </LinkButton>
-          ) : null}
-          {!storeOnly && account.purchasableOfferIds.length > 0 ? (
-            <LinkButton href={localizedPath('/subscribe/', locale)} variant="primary">
-              {copy.subscribe}
-            </LinkButton>
-          ) : null}
-        </Card.Content>
-      </Card>
     </div>
   );
 }

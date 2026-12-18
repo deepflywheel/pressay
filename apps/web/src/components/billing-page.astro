@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/base.astro';
 import '../styles/account.css';
+import '../styles/billing-management.css';
 import Brand from './brand.astro';
 import BillingPage, { type BillingPageMode } from '../react/billing';
 import { BILLING_COPY } from '../content/billing';
@@ -26,7 +27,7 @@ const title =
   hideHeaderCta
   hideFooter
 >
-  <section class="section billing-stage">
+  <section class:list={['section billing-stage', { 'billing-management': mode === 'billing' }]}>
     <BillingPage client:load locale={locale} copy={copy} mode={mode}
       ><Brand size={48}
     /></BillingPage>

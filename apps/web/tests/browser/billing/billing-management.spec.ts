@@ -75,7 +75,7 @@ for (const [prefix, locale] of [
           '2027-01-02T00:00:00Z',
         );
         await expect(cards.nth(2).getByRole('heading')).toHaveText(
-          BILLING_COPY.subscription[locale],
+          BILLING_COPY.subscriptionHeading[locale],
         );
         await expect(cards.nth(2).getByRole('button')).toHaveText(
           BILLING_COPY.subscription[locale],
@@ -110,7 +110,38 @@ for (const [prefix, locale] of [
     }
 }
 
-test('Receipt与Subscription均即时生成本人Portal；外站返回新地址', async ({ page, baseURL }) => {
+test('320 像素英文账单页完整显示免费方案和选购入口，长邮箱不撑宽页面', async ({ page }) => {
+  await mockBilling(page);
+  const email = 'pressay.billing-and-subscription.receipts+notification@example.com';
+  await page.route('**/api/v1/auth/website-sessions/current', (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: 'a2f5c0de-6d1f-4c8e-9d5a-3b1f9e2c7a41',
+          email,
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        entitlement: { source: 'free' },
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/en/billing-subscription/');
+  const panel = page.locator('[data-billing-page]');
+  await expect(panel.locator('[data-current-plan]')).toContainText('Pressay Free');
+  await expect(panel.locator('[data-user-content]')).toHaveText(email);
+  const choose = panel.getByRole('link', { name: BILLING_COPY.subscribe['en-US'], exact: true });
+  await expect(choose).toHaveAttribute('href', '/en/subscribe/');
+  await choose.scrollIntoViewIfNeeded();
+  await expect(choose).toBeInViewport({ ratio: 1 });
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('查看收据与管理订阅均即时生成本人 Portal，外站返回后重新获取地址', async ({
+  page,
+  baseURL,
+}) => {
   await mockBilling(page, true);
   let requests = 0;
   await page.route('**/api/v1/billing/portal-sessions', (route) => {
@@ -126,7 +157,7 @@ test('Receipt与Subscription均即时生成本人Portal；外站返回新地址'
     }),
   );
   await page.goto('/en/billing-subscription/');
-  for (const name of ['Receipt', 'Subscription']) {
+  for (const name of ['View receipts', 'Manage subscription']) {
     await page.getByRole('button', { name, exact: true }).click();
     await expect(page).toHaveURL('https://billing.stripe.com/p/session/test');
     await page.getByRole('link', { name: 'Return to Pressay' }).click();

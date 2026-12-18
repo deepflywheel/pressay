@@ -17,42 +17,17 @@ import {
   ENTERPRISE_FEATURES,
   ENTERPRISE_FEATURES_HEADING,
   REALTIME_QUOTA_INFO,
-  type PricingPlan,
 } from '../content/pricing';
 import { REALTIME_QUOTA_EXPLANATION, REALTIME_QUOTA_SUMMARY } from '../content/free-allowance';
 import { BILLING_COPY } from '../content/billing';
 import { pick } from '../content/locale-copy';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 import { LinkButton } from './links';
+import { PlanWaveform } from './plan-waveform';
 
 const ALLOWANCE_HOVER_CLOSE_DELAY_MS = 150;
 // When manually controlling hover and click-to-open, using Content independently requires explicit application of HeroUI's slot styles.
 const allowancePopoverStyles = popoverVariants();
-
-// One, two and three pulses, all sharing the same baseline and stroke weight.
-const WAVEFORMS = {
-  free: [1, 1, 2, 2, 3, 5, 10, 18, 26, 18, 10, 6, 4, 2, 1, 1, 1],
-  pro: [1, 2, 4, 9, 17, 24, 17, 9, 6, 12, 22, 32, 23, 13, 6, 2, 1],
-  enterprise: [1, 4, 12, 20, 12, 5, 9, 20, 30, 20, 9, 5, 12, 20, 12, 4, 1],
-} satisfies Record<PricingPlan['id'], number[]>;
-
-function PlanWaveform({ plan }: { plan: PricingPlan['id'] }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 68 36"
-      width="68"
-      height="36"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    >
-      {WAVEFORMS[plan].map((height, i) => (
-        <path key={i} d={`M${i * 4 + 2} ${18 - height / 2}v${height}`} />
-      ))}
-    </svg>
-  );
-}
 
 export default function PricingCards({ locale }: { locale: SiteLocale }) {
   const [plans, setPlans] = useState<GetBillingPlansResponse | null>(null);

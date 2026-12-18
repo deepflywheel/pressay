@@ -75,8 +75,45 @@ export const BILLING_COPY = {
       '刪除帳戶將立即結束服務，不會自動{refund}。Apple 或 Google Play 訂閱須在原商店取消，否則可能繼續扣款。',
   },
   payment: { 'en-US': 'Payment', 'zh-CN': '付款', 'zh-TW': '付款' },
-  receipt: { 'en-US': 'Receipt', 'zh-CN': '收据', 'zh-TW': '收據' },
-  subscription: { 'en-US': 'Subscription', 'zh-CN': '订阅', 'zh-TW': '訂閱' },
+  currentPlan: { 'en-US': 'Current plan', 'zh-CN': '当前方案', 'zh-TW': '目前方案' },
+  pendingOrder: {
+    'en-US': 'Your payment is awaiting confirmation.',
+    'zh-CN': '有一笔付款待确认。',
+    'zh-TW': '有一筆付款待確認。',
+  },
+  portalHelp: {
+    'en-US': 'Manage automatic renewal in Stripe.',
+    'zh-CN': '前往 Stripe 管理自动续订。',
+    'zh-TW': '前往 Stripe 管理自動續訂。',
+  },
+  portalProcessing: {
+    'en-US': 'Your subscription is being processed.',
+    'zh-CN': '订阅处理中',
+    'zh-TW': '訂閱處理中',
+  },
+  portalPaymentDue: {
+    'en-US': 'Payment is due. Check your payment method in Stripe.',
+    'zh-CN': '扣款未成功，请前往 Stripe 检查付款方式。',
+    'zh-TW': '扣款未成功，請前往 Stripe 檢查付款方式。',
+  },
+  portalHistory: {
+    'en-US': 'Your website subscription has ended.',
+    'zh-CN': '官网订阅已结束',
+    'zh-TW': '官網訂閱已結束',
+  },
+  noReceipts: {
+    'en-US': 'No website receipts to display.',
+    'zh-CN': '暂无可查看的官网收据',
+    'zh-TW': '尚無可查看的官網收據',
+  },
+  receiptHelp: {
+    'en-US': 'View your payment history in Stripe.',
+    'zh-CN': '前往 Stripe 查看付款记录。',
+    'zh-TW': '前往 Stripe 查看付款紀錄。',
+  },
+  receipt: { 'en-US': 'View receipts', 'zh-CN': '查看收据', 'zh-TW': '查看收據' },
+  subscriptionHeading: { 'en-US': 'Subscription', 'zh-CN': '订阅', 'zh-TW': '訂閱' },
+  subscription: { 'en-US': 'Manage subscription', 'zh-CN': '管理订阅', 'zh-TW': '管理訂閱' },
   refundVerb: { 'en-US': 'refund', 'zh-CN': '退款', 'zh-TW': '退款' },
   signOut: { 'en-US': 'Sign out', 'zh-CN': '登出', 'zh-TW': '登出' },
   signOutHelp: {
@@ -174,6 +211,10 @@ export const BILLING_COPY = {
     'zh-CN': '暂无官网订阅',
     'zh-TW': '尚無官網訂閱',
   },
-  paidThrough: { 'en-US': 'Paid access through', 'zh-CN': '已付权益截止', 'zh-TW': '已付權益截止' },
+  paidThrough: {
+    'en-US': 'Paid access through',
+    'zh-CN': '已付权益有效至',
+    'zh-TW': '已付權益有效至',
+  },
 } satisfies Record<string, Copy>;
 export type BillingCopy = { [K in keyof typeof BILLING_COPY]: string };
