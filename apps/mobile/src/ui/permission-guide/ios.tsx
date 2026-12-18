@@ -1,6 +1,7 @@
 import React from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 
+import { Icon } from '../Icon';
 import { Text, translate, useLocale } from '../i18n';
 import { pressKeyframes, track, useGuideClock, type Keyframes } from './clock';
 import {
@@ -28,7 +29,7 @@ import {
  * iOS Permission Page Demonstration: Starting from "Settings → Pressay" (the page is opened by clicking the button on the page), the system text is displayed in the interface language as per iOS.
  * Three demonstrations occupy two screens—Pressay's settings page and the "Keyboard" page below it—along with the iOS system confirmation box.
  */
-const ART_HEIGHT = 230;
+const ART_HEIGHT = 256;
 const SETTINGS_CARD_Y = 108;
 const KEYBOARDS_CARD_Y = 96;
 const ALERT = { width: 190, height: 96, top: 118 };
@@ -528,12 +529,10 @@ export function IosWirelessDataGuide(): React.JSX.Element {
               ])}
               strong
               trailing={
-                <Animated.Text
-                  allowFontScaling={false}
+                <Animated.View
                   style={[
                     styles.check,
                     {
-                      color: palette.foreground,
                       opacity: track(time, [
                         [2_800, 0],
                         [3_000, 1],
@@ -541,8 +540,8 @@ export function IosWirelessDataGuide(): React.JSX.Element {
                     },
                   ]}
                 >
-                  ✓
-                </Animated.Text>
+                  <Icon name="check" color={palette.foreground} size={16} />
+                </Animated.View>
               }
             />
           </Card>
@@ -740,5 +739,5 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   alertButtonStrong: { fontWeight: '600' },
-  check: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  check: { position: 'absolute', right: 12, top: 12 },
 });

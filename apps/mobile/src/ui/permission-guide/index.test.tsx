@@ -27,9 +27,10 @@ vi.mock('./ios', () => ({
 }));
 vi.mock('./harmony', () => ({
   HarmonyMicrophoneSettingsGuide: () => 'harmony-microphone-settings',
+  HarmonyKeyboardGuide: () => 'harmony-keyboard',
 }));
 
-import { MicrophoneGuide } from './index';
+import { KeyboardGuide, MicrophoneGuide } from './index';
 
 let renderer: ReactTestRenderer | null = null;
 
@@ -65,5 +66,20 @@ describe('MicrophoneGuide', () => {
     platform.os = os;
     platform.harmony = harmony;
     expect(rendered(true)).toBe(expected);
+  });
+});
+
+describe('KeyboardGuide', () => {
+  it.each([
+    ['harmony', true, 'harmony-keyboard'],
+    ['android', false, 'android-keyboard'],
+    ['ios', false, 'ios-keyboard'],
+  ] as const)('demonstrates the path from the %s settings entry point', (os, harmony, expected) => {
+    platform.os = os;
+    platform.harmony = harmony;
+    act(() => {
+      renderer = create(<KeyboardGuide />);
+    });
+    expect(renderer!.toJSON()).toBe(expected);
   });
 });

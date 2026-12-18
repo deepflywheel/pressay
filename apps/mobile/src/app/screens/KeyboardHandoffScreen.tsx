@@ -1,6 +1,7 @@
 import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
 import { WORDMARK_ASPECT } from '../../assets/brand';
+import { BrandMark, Wordmark } from '../../ui/primitives';
 import { useTheme } from '../../ui/theme';
 
 /** Match LaunchScreen.storyboard during the iOS keyboard round trip, including dark mode. */
@@ -9,18 +10,29 @@ export function KeyboardHandoffScreen(): React.JSX.Element {
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
       <View style={styles.lockup}>
-        <Image
-          accessibilityIgnoresInvertColors
-          source={{ uri: 'LaunchMark' }}
-          style={styles.mark}
-        />
-        <Image
-          accessibilityIgnoresInvertColors
-          accessibilityLabel="Pressay"
-          resizeMode="contain"
-          source={{ uri: 'LaunchWordmark' }}
-          style={[styles.wordmark, { tintColor: theme.foreground }]}
-        />
+        {Platform.OS === 'ios' ? (
+          <>
+            <Image
+              accessibilityIgnoresInvertColors
+              source={{ uri: 'LaunchMark' }}
+              style={styles.mark}
+            />
+            <Image
+              accessibilityIgnoresInvertColors
+              accessibilityLabel="Pressay"
+              resizeMode="contain"
+              source={{ uri: 'LaunchWordmark' }}
+              style={[styles.wordmark, { tintColor: theme.foreground }]}
+            />
+          </>
+        ) : (
+          <>
+            <BrandMark size={MARK_SIZE} />
+            <View style={{ marginTop: NAME_GAP }}>
+              <Wordmark height={NAME_HEIGHT} />
+            </View>
+          </>
+        )}
       </View>
     </View>
   );

@@ -356,14 +356,30 @@ describe('PurchasesScreen', () => {
             );
             expect(optionText).toEqual([
               [
-                monthlyTitle,
-                translate(locale, 'mobile.billing.monthly_price', { price: 'US$15.00' }),
+                annualTitle,
+                ...(locale === 'en-US'
+                  ? ['Billed annually', 'Save 33%']
+                  : [
+                      translate(locale, 'mobile.billing.savings', { percent: 33 }),
+                      translate(locale, 'mobile.billing.annual_charge'),
+                    ]),
+                'US$119.99',
+                translate(locale, 'mobile.billing.annual_currency', { currency: 'USD' }),
               ],
               [
-                annualTitle,
-                translate(locale, 'mobile.billing.annual_price', { price: 'US$119.99' }),
+                monthlyTitle,
+                translate(locale, 'mobile.billing.monthly_charge'),
+                'US$15.00',
+                translate(locale, 'mobile.billing.monthly_currency', { currency: 'USD' }),
               ],
             ]);
+            expect(options[0]!.props.accessibilityState.checked).toBe(true);
+            expect(options[0]!.props.accessibilityLabel).toContain(
+              translate(locale, 'mobile.billing.annual_price', { price: 'US$119.99' }),
+            );
+            expect(options[1]!.props.accessibilityLabel).toContain(
+              translate(locale, 'mobile.billing.monthly_price', { price: 'US$15.00' }),
+            );
           }
           act(() => renderer.unmount());
         },
@@ -767,11 +783,143 @@ describe('PurchasesScreen', () => {
     expect(JSON.stringify(renderer.toJSON())).not.toContain('View website pricing');
     act(() => renderer.unmount());
   });
+  it.each(['loading', 'confirming', 'error', 'conflict', 'empty'] as const)(
+    '%s 时移除缓存报价与结算操作',
+    (status) => {
+      probes.snapshot!.status = status;
+      const renderer = mount();
+      const labels = buttons(renderer.root).map((node) => node.props.accessibilityLabel);
+      expect(labels).not.toContain('Subscribe to Pro');
+      expect(JSON.stringify(renderer.toJSON())).not.toContain('US$119.99');
+      expect(
+        renderer.root.findAll((node) => node.props.accessibilityRole === 'checkbox'),
+      ).toHaveLength(0);
+      act(() => renderer.unmount());
+    },
+  );
+  it.each([
+    ['EUR', 120, null],
+    ['USD', 185, null],
+    ['USD', 180, null],
+    ['USD', 90, 'Save 50%'],
+  ] as const)('年付折扣只比较同币种的真实报价 %s %s', (currencyCode, price, expected) => {
+    const annual = probes.snapshot!.products[1]!;
+    Object.assign(annual, { currencyCode, price, priceString: String(price) });
+    const renderer = mount();
+    const text = JSON.stringify(renderer.toJSON());
+    if (expected) expect(text).toContain(expected);
+    else expect(text).not.toMatch(/Save [0-9]+%/u);
+    act(() => renderer.unmount());
+  });
+  it('切换周期或刷新报价后再次确认，付款使用最终选择', async () => {
+    const renderer = mount();
+    const control = (role: string) =>
+      renderer.root.findAll(
+        (node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === role,
+      );
+    const accept = () => act(() => control('checkbox')[0]!.props.onPress());
+    const purchase = () => button(renderer.root, 'Subscribe to Pro');
+    accept();
+    expect(purchase().props.disabled).toBe(false);
+    act(() => control('radio')[1]!.props.onPress());
+    expect(control('radio')[1]!.props.accessibilityState.checked).toBe(true);
+    expect(purchase().props.disabled).toBe(true);
+    accept();
+    expect(purchase().props.disabled).toBe(false);
+    probes.snapshot!.products[0]!.price = 17;
+    probes.snapshot!.products[0]!.priceString = 'US$17.00';
+    probes.snapshot = { ...probes.snapshot! };
+    act(() =>
+      renderer.update(
+        <LocaleProvider locale="en-US">
+          <PurchasesScreen onBack={() => undefined} />
+        </LocaleProvider>,
+      ),
+    );
+    expect(purchase().props.disabled).toBe(true);
+    expect(control('checkbox')[0]!.props.accessibilityState.checked).toBe(false);
+    expect(JSON.stringify(renderer.toJSON())).toContain('US$17.00');
+    accept();
+    await act(async () => purchase().props.onPress());
+    expect(probes.buy).toHaveBeenCalledWith('month', 'en-US', null);
+    act(() => renderer.unmount());
+  });
+  it('Google Play 更换周期只展示目标套餐，单独确认后携带当前订阅', async () => {
+    const subscription = storeSubscription({ provider: 'google_play', canSwitchInterval: true });
+    probes.snapshot!.channel = 'google_play';
+    probes.snapshot!.context!.store = 'google_play';
+    probes.snapshot!.context!.canPurchase = false;
+    probes.snapshot!.account!.storeSubscriptions = [subscription];
+    const renderer = mount();
+    const change = () => button(renderer.root, 'Change billing period');
+    act(() => change().props.onPress());
+    expect(change().props.disabled).toBe(true);
+    const text = JSON.stringify(renderer.toJSON());
+    expect(text).toContain('US$119.99');
+    expect(text).not.toContain('US$15.00');
+    expect(text).not.toContain('Save 33%');
+    expect(text).toContain('Your current plan is Pressay Pro Monthly.');
+    expect(managementRegions(renderer.root)).toHaveLength(0);
+    const checkbox = renderer.root.findAll(
+      (node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'checkbox',
+    )[0]!;
+    act(() => checkbox.props.onPress());
+    await act(async () => change().props.onPress());
+    expect(probes.buy).toHaveBeenCalledWith('year', 'en-US', subscription);
+    act(() => renderer.unmount());
+  });
+  it('允许购买但没有商店报价时仅提供重试，不展示空的购买页', async () => {
+    probes.snapshot!.products = [];
+    const renderer = mount();
+    const previous = probes.refresh.mock.calls.length;
+    await act(async () => button(renderer.root, 'Retry').props.onPress());
+    expect(probes.refresh).toHaveBeenCalledTimes(previous + 1);
+    expect(probes.buy).not.toHaveBeenCalled();
+    expect(JSON.stringify(renderer.toJSON())).not.toContain('Subscribe to Pro');
+    act(() => renderer.unmount());
+  });
+  it('恢复为空后可回到实时套餐，不发起购买', async () => {
+    probes.snapshot!.status = 'empty';
+    const renderer = mount();
+    const previous = probes.refresh.mock.calls.length;
+    await act(async () => button(renderer.root, 'View plans').props.onPress());
+    expect(probes.refresh).toHaveBeenCalledTimes(previous + 1);
+    expect(probes.restore).not.toHaveBeenCalled();
+    expect(probes.buy).not.toHaveBeenCalled();
+    act(() => renderer.unmount());
+  });
+  it('归属冲突时只引导核对购买账号或联系支持', async () => {
+    probes.snapshot!.status = 'conflict';
+    const openAccount = vi.fn();
+    const renderer = mount();
+    act(() =>
+      renderer.update(
+        <LocaleProvider locale="en-US">
+          <PurchasesScreen onBack={() => undefined} onOpenAccount={openAccount} />
+        </LocaleProvider>,
+      ),
+    );
+    expect(buttons(renderer.root).map((node) => node.props.accessibilityLabel)).toEqual([
+      'Back',
+      'Account Settings',
+      'Contact us',
+    ]);
+    act(() => button(renderer.root, 'Account Settings').props.onPress());
+    expect(openAccount).toHaveBeenCalledOnce();
+    await act(async () => button(renderer.root, 'Contact us').props.onPress());
+    expect(probes.open).toHaveBeenCalledWith('https://pressay.ai/en/contact/');
+    expect(probes.restore).not.toHaveBeenCalled();
+    expect(probes.buy).not.toHaveBeenCalled();
+    act(() => renderer.unmount());
+  });
   it('保持未完成的购买不可购买，提供刷新而非失败或成功', () => {
     probes.snapshot!.status = 'pending';
     const renderer = mount();
 
-    expect(button(renderer.root, 'Subscribe to Pro').props.disabled).toBe(true);
+    expect(buttons(renderer.root).map((node) => node.props.accessibilityLabel)).not.toContain(
+      'Subscribe to Pro',
+    );
+    expect(JSON.stringify(renderer.toJSON())).not.toContain('US$119.99');
     expect(button(renderer.root, 'Refresh status').props.disabled).toBe(false);
     const text = JSON.stringify(renderer.toJSON());
 

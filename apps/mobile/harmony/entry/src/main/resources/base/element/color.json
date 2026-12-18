@@ -6,7 +6,7 @@
     },
     {
       "name": "kb_background",
-      "value": "#F1F1F1"
+      "value": "#D5D8DF"
     },
     {
       "name": "kb_key",
@@ -14,15 +14,15 @@
     },
     {
       "name": "kb_key_pressed",
-      "value": "#DCDCDF"
+      "value": "#C3C7CF"
     },
     {
       "name": "kb_action",
-      "value": "#1A777777"
+      "value": "#FFFFFF"
     },
     {
       "name": "kb_action_pressed",
-      "value": "#4D777777"
+      "value": "#C3C7CF"
     },
     {
       "name": "kb_foreground",

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Animated,
+  Image,
   StyleSheet,
   View,
   type LayoutChangeEvent,
@@ -8,6 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import keyboardHand from '../../keyboard/icons/hand.png';
 import { Icon, type IconName } from '../Icon';
 import { Text } from '../i18n';
 import { darkTheme, lightTheme, useTheme, withAlpha, type Theme } from '../theme';
@@ -15,7 +17,7 @@ import { stepKeyframes, track } from './clock';
 
 /**
  * Public component of the demonstration animation. The canvas is 312 wide, with the same outer frame and color values as the "SwitchKeyboardArt" diagram.
- * The internal screen coordinate system in the phone starts from the inside of frame 11. On the canvas, it corresponds to an internal screen y=49.
+ * The first visible point inside the phone is y=49 in the scene coordinate system.
  */
 export const ART_WIDTH = 312;
 export const SCREEN_WIDTH = 246;
@@ -43,7 +45,7 @@ function guidePalette(theme: Theme) {
   const dark = theme === darkTheme;
   const fg = theme.foreground;
   return {
-    frame: dark ? theme.surfaceTertiary : fg,
+    frame: dark ? theme.surfaceTertiary : theme.float,
     screen: theme.background,
     sheet: theme.surface,
     tile: withAlpha(fg, dark ? 0.1 : 0.07),
@@ -55,8 +57,8 @@ function guidePalette(theme: Theme) {
     muted: theme.muted,
     faint: withAlpha(fg, dark ? 0.32 : 0.28),
     dim: withAlpha(theme.floatShadow, dark ? 0.45 : 0.28),
-    finger: withAlpha(fg, dark ? 0.3 : 0.2),
-    fingerRing: withAlpha(fg, dark ? 0.55 : 0.38),
+    finger: withAlpha(fg, dark ? 0.25 : 0.1),
+    fingerRing: withAlpha(fg, dark ? 0.45 : 0.24),
     pill: withAlpha(fg, dark ? 0.12 : 0.07),
     success: theme.success,
   };
@@ -80,6 +82,7 @@ export function GuideFrame({
     <View
       accessibilityLabel={label}
       accessibilityRole="image"
+      accessible
       onLayout={onLayout}
       style={[frameStyles.frame, { height: height * scale }]}
     >
@@ -92,18 +95,27 @@ export function GuideFrame({
         <View
           style={[
             frameStyles.phone,
-            { height: height + 54, borderColor: palette.frame, backgroundColor: palette.screen },
+            { height: height + 47, borderColor: palette.frame, backgroundColor: palette.screen },
           ]}
         >
           {children}
+          <View style={[frameStyles.homeIndicator, { backgroundColor: palette.foreground }]} />
         </View>
+        <View
+          style={[
+            frameStyles.fade,
+            {
+              experimental_backgroundImage: `linear-gradient(to bottom, ${palette.screen}, ${withAlpha(palette.screen, 0)})`,
+            },
+          ]}
+        />
       </View>
     </View>
   );
 }
 
 const frameStyles = StyleSheet.create({
-  frame: { alignSelf: 'center', width: '92%', maxWidth: 320, overflow: 'hidden' },
+  frame: { alignSelf: 'center', width: '100%', maxWidth: ART_WIDTH, overflow: 'hidden' },
   canvas: {
     position: 'absolute',
     left: '50%',
@@ -113,13 +125,23 @@ const frameStyles = StyleSheet.create({
   },
   phone: {
     position: 'absolute',
-    left: 22,
-    top: -60,
-    width: ART_WIDTH - 44,
-    borderWidth: 11,
-    borderRadius: 52,
+    left: 24,
+    top: -SCREEN_TOP_CROP - 9,
+    width: SCREEN_WIDTH + 18,
+    borderWidth: 9,
+    borderRadius: 45,
     overflow: 'hidden',
   },
+  homeIndicator: {
+    position: 'absolute',
+    width: 86,
+    bottom: 8,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    opacity: 0.64,
+  },
+  fade: { position: 'absolute', left: 0, right: 0, top: 0, height: 16 },
 });
 
 /** Both panning and fade-in/fade-out effects apply to it. */
@@ -239,7 +261,12 @@ export function Row({
           numberOfLines={1}
           style={[
             partStyles.rowLabel,
-            { left: labelLeft, top: sublabel ? 5 : 11, color: palette.foreground },
+            {
+              left: labelLeft,
+              top: sublabel ? 5 : 11,
+              right: trailing ? 56 : 12,
+              color: palette.foreground,
+            },
             strong && partStyles.strong,
           ]}
         >
@@ -394,7 +421,13 @@ export function Finger({
           transform: [{ translateX: x }, { translateY: y }, { scale }],
         },
       ]}
-    />
+    >
+      <View style={[partStyles.tap, { backgroundColor: palette.fingerRing }]} />
+      <Image
+        source={keyboardHand}
+        style={[partStyles.hand, { tintColor: palette.foreground, shadowColor: palette.sheet }]}
+      />
+    </Animated.View>
   );
 }
 
@@ -419,7 +452,6 @@ export function GuideSteps({
   still: boolean;
   cycleMs: number;
 }): React.JSX.Element {
-  const theme = useTheme();
   const palette = useGuidePalette();
   return (
     <View style={partStyles.steps}>
@@ -433,18 +465,18 @@ export function GuideSteps({
                 ? 1
                 : track(
                     time,
-                    stepKeyframes(step.from, step.to, cycleMs, undefined, step.resumeAt),
+                    stepKeyframes(step.from, step.to, cycleMs, 0.58, step.resumeAt),
                     false,
                   ),
             },
           ]}
         >
-          <View style={[partStyles.stepIndex, { backgroundColor: palette.pill }]}>
-            <Text localize={false} style={[partStyles.stepIndexText, { color: theme.foreground }]}>
+          <View style={[partStyles.stepIndex, { backgroundColor: palette.foreground }]}>
+            <Text localize={false} style={[partStyles.stepIndexText, { color: palette.sheet }]}>
               {String(index + 1)}
             </Text>
           </View>
-          <Text style={[partStyles.stepText, { color: theme.foreground }]}>{step.label}</Text>
+          <Text style={[partStyles.stepText, { color: palette.foreground }]}>{step.label}</Text>
         </Animated.View>
       ))}
     </View>
@@ -456,7 +488,7 @@ export function guideColumn(style?: StyleProp<ViewStyle>): StyleProp<ViewStyle> 
 }
 
 const partStyles = StyleSheet.create({
-  column: { gap: 18 },
+  column: { flexGrow: 1, justifyContent: 'center', gap: 33 },
   scene: { position: 'absolute', left: 0, top: 0, width: SCREEN_WIDTH, bottom: 0 },
   back: { position: 'absolute', left: 12, top: 60 },
   navTitleIos: {
@@ -465,8 +497,8 @@ const partStyles = StyleSheet.create({
     right: 40,
     top: 58,
     textAlign: 'center',
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '600',
   },
   navTitleAndroid: {
@@ -482,7 +514,7 @@ const partStyles = StyleSheet.create({
     position: 'absolute',
     left: 26,
     right: 26,
-    fontSize: 9.5,
+    fontSize: 10.5,
     lineHeight: 13,
     fontWeight: '500',
     letterSpacing: 0.2,
@@ -506,7 +538,7 @@ const partStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowLabel: { position: 'absolute', right: 56, fontSize: 13, lineHeight: 18 },
+  rowLabel: { position: 'absolute', fontSize: 13, lineHeight: 18 },
   rowSublabel: { position: 'absolute', right: 56, top: 22, fontSize: 9.5, lineHeight: 12 },
   strong: { fontWeight: '600' },
   separator: { position: 'absolute', right: 0, height: StyleSheet.hairlineWidth },
@@ -545,22 +577,36 @@ const partStyles = StyleSheet.create({
   dialog: { position: 'absolute', borderRadius: 16, overflow: 'hidden' },
   finger: {
     position: 'absolute',
-    left: -14,
-    top: -14,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 2,
-  },
-  steps: { gap: 10, paddingHorizontal: 4 },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  stepIndex: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    left: -16,
+    top: -16,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepIndexText: { fontSize: 13, fontWeight: '700' },
-  stepText: { flex: 1, fontSize: 15, lineHeight: 21 },
+  tap: { width: 22, height: 22, borderRadius: 11 },
+  hand: {
+    position: 'absolute',
+    width: 52,
+    height: 52,
+    top: 1,
+    left: -9,
+    transformOrigin: [25, 15, 0],
+    transform: [{ rotate: '-20deg' }],
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 1,
+  },
+  steps: { gap: 15, minHeight: 60 },
+  step: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  stepIndex: {
+    minWidth: 25,
+    minHeight: 25,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepIndexText: { fontSize: 13, fontWeight: '600' },
+  stepText: { flex: 1, fontSize: 15, lineHeight: 23, fontWeight: '500' },
 });

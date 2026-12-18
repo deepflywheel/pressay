@@ -49,6 +49,7 @@ vi.mock('react-native', async () => {
     );
   return {
     ActivityIndicator: host('ActivityIndicator'),
+    Dimensions: { get: () => ({ width: 393, height: 852, fontScale: 1 }) },
     Image: host('Image'),
     Modal: host('Modal'),
     Pressable: host('Pressable'),
@@ -250,7 +251,7 @@ function tray(root: ReactTestInstance): { label: string; variant: string; width:
         typeof node.type !== 'string' &&
         typeof node.props.variant === 'string' &&
         typeof node.props.accessibilityLabel === 'string' &&
-        (node.props.style as { height?: string } | undefined)?.height === '100%',
+        (node.props.style as { height?: number } | undefined)?.height === 46,
     )
     .map((node) => ({
       label: node.props.accessibilityLabel as string,
@@ -385,6 +386,39 @@ describe('历史页行交互', () => {
     act(() => renderer.unmount());
   });
 
+  it.each([
+    [
+      'en-US',
+      'Stop keeping history?',
+      'All recordings and text',
+      'New entries will no longer be saved.',
+      'Delete and turn off',
+    ],
+    ['zh-CN', '不再保存历史？', '录音和文字将立即永久删除', '不会保存新记录', '删除并关闭'],
+    ['zh-TW', '不再保存歷史紀錄？', '錄音和文字將立即永久刪除', '不會再保存新紀錄', '刪除並關閉'],
+  ] as const)(
+    '已有记录时关闭保存需说明同时清理本机录音与文字 %s',
+    async (locale, title, deletion, future, confirm) => {
+      const renderer = render([DICTATION], locale);
+      const picker = renderer.root.findByType(RadioList);
+      act(() => picker.props.onChange('none'));
+      expect(probes.updatePreferences).not.toHaveBeenCalled();
+      const [heading, body, actions] = probes.alert.mock.calls[0] as [
+        string,
+        string,
+        { style: string; text: string; onPress?(): void }[],
+      ];
+      expect(heading).toBe(title);
+      expect(body).toContain(deletion);
+      expect(body).toContain(future);
+      const action = actions.find((item) => item.style === 'destructive')!;
+      expect(action.text).toBe(confirm);
+      await act(async () => action.onPress!());
+      expect(probes.updatePreferences).toHaveBeenCalledWith({ historyRetention: 'none' });
+      act(() => renderer.unmount());
+    },
+  );
+
   it('已设置的保留值原样显示，延长到永远不弹删除确认', async () => {
     probes.preferences = { ...DEFAULT_MY_PREFERENCES, historyRetention: '7d' };
     const renderer = render([DICTATION]);
@@ -460,7 +494,12 @@ describe('历史页行交互', () => {
       { label: 'More', variant: 'tertiary', width: 76 },
     ]);
     const icons = renderer.root
-      .findAll((node) => String(node.type) === 'Icon' && node.props.size === 22)
+      .findAll(
+        (node) =>
+          String(node.type) === 'Icon' &&
+          node.props.size === 18 &&
+          node.props.name !== 'chevron-right',
+      )
       .map((node) => node.props.name);
 
     expect(icons).toEqual(['copy', 'flag', 'more', 'copy', 'flag', 'more']);
@@ -531,6 +570,9 @@ describe('历史页行交互', () => {
         'Switch to All to see your other results.',
       ]),
     );
+    await press(button(renderer.root, 'Show all'));
+    expect(rows(renderer.root)).toHaveLength(1);
+    expect(rowTexts()).toContain(DICTATION.text);
   });
 
   it('「删除记录」只在「更多」菜单里，先二次确认，确认后才删', async () => {
@@ -557,6 +599,7 @@ describe('历史页行交互', () => {
 
     expect(probes.copyText).not.toHaveBeenCalled();
     expect(sheet(renderer.root, 'Details').props.isOpen).toBe(true);
+    expect(sheet(renderer.root, 'Details').props.detents).toEqual(['auto']);
     expect(
       sheet(renderer.root, 'Details').findAll((node) => node.props.accessible === false).length,
     ).toBeGreaterThan(0);
@@ -571,9 +614,19 @@ describe('历史页行交互', () => {
       ]),
     );
 
+    const sections = texts(sheet(renderer.root, 'Details'));
+    expect(sections.indexOf('Original')).toBeLessThan(sections.indexOf('Command'));
+    expect(sections.indexOf('Command')).toBeLessThan(sections.indexOf('Result'));
     await press(button(renderer.root, 'Copy command'));
 
     expect(probes.copyText).toHaveBeenCalledWith(COMMAND.command?.instruction);
+  });
+
+  it('长指令详情保留与原生面板手势协调的滚动区域', async () => {
+    const renderer = render([{ ...COMMAND, text: '第一段内容。\n'.repeat(80) }]);
+    await press(rows(renderer.root)[0]);
+    expect(sheet(renderer.root, 'Details').props.scrollableRef).toBeDefined();
+    act(() => renderer.unmount());
   });
 
   it('「更多」是 HeroUI 底部菜单（bottom-sheet），指令行含详情与删除记录；选中一项先收起菜单再执行，删除仍走二次确认', async () => {
@@ -679,7 +732,7 @@ describe('历史页行交互', () => {
       pan.onPanResponderRelease(null, { dx: -200, vx: -1 });
     });
 
-    expect(probes.spring).toHaveBeenLastCalledWith(-152);
+    expect(probes.spring).toHaveBeenLastCalledWith(-165);
 
     probes.feedbackCapabilities = { enabled: true, audio: true, maxAudioBytes: 1_000_000 };
     act(() =>
@@ -691,7 +744,7 @@ describe('历史页行交互', () => {
     );
 
     expect(labelsOf(rows(renderer.root)[0])).toEqual(['Copy', 'Feedback', 'More']);
-    expect(probes.spring).toHaveBeenLastCalledWith(-228);
+    expect(probes.spring).toHaveBeenLastCalledWith(-246);
 
     // Rows that are not pulled open will not be pulled open due to changes in the number of actions.
     probes.spring.mockClear();
@@ -835,6 +888,16 @@ describe('录音历史操作', () => {
     });
   };
 
+  it('仅删除同时存在正文和本机录音的记录时说明会删除两者', async () => {
+    const renderer = await renderRecordings([{ ...DICTATION, recordingId: recording.id }]);
+    await press(button(renderer.root, 'More'));
+    await press(button(renderer.root, 'Delete entry'));
+    expect(probes.alert.mock.calls[0]![1]).toContain('This entry and its recording');
+    expect(probes.deleteHistory).not.toHaveBeenCalled();
+    expect(probes.removeRecording).not.toHaveBeenCalled();
+    act(() => renderer.unmount());
+  });
+
   it('没有文字的录音行：行内常显「重试」，左滑不提供复制，「更多」只有删除记录；点按不播放也不复制', async () => {
     const renderer = await renderRecordings();
     // Feedback capability not enabled: Only "More" is available when swiping left; the "Retry" within the row fails to synchronize, making it an inaccessible action.
@@ -844,28 +907,29 @@ describe('录音历史操作', () => {
     ]);
     expect(texts(rows(renderer.root)[0]!)).toContain('Transcription isn’t finished yet.');
     expect(labelled(rows(renderer.root)[0]!, 'Retry')).toHaveLength(1);
-    // "Retry" is located to the right of the line: alongside the column that shows the installation time and status description (the next child node on the same row), without starting a new line within it.
+    // Time, transcription status and retry are three distinct columns.
     const retryButton = labelled(rows(renderer.root)[0]!, 'Retry')[0]!;
     const line = rows(renderer.root)[0]!.findAll(
       (node) =>
         String(node.type) === 'View' &&
-        (node.props.style as { flexDirection?: string; paddingLeft?: number } | undefined)
+        (node.props.style as { flexDirection?: string; paddingHorizontal?: number } | undefined)
           ?.flexDirection === 'row' &&
-        (node.props.style as { paddingLeft?: number }).paddingLeft === 16,
+        (node.props.style as { paddingHorizontal?: number }).paddingHorizontal === 16,
     )[0]!;
-    const [body, action] = line.children as ReactTestInstance[];
+    const [timestamp, body, action] = line.children as ReactTestInstance[];
 
     expect(texts(body!)).toContain('Transcription isn’t finished yet.');
     expect(body!.findAll((node) => node === retryButton)).toHaveLength(0);
     expect(action!.findAll((node) => node === retryButton)).toHaveLength(1);
-    expect(line.children).toHaveLength(2);
+    expect(line.children).toHaveLength(3);
     // State description should use a lighter color, and the text body should use a brighter color.
     const status = body!.findAll(
       (node) =>
         String(node.type) === 'Text' &&
         (node.props.children as unknown) === 'Transcription isn’t finished yet.',
     )[0]!;
-    const time = body!.findAll((node) => String(node.type) === 'Text' && node !== status)[0]!;
+    const time = timestamp!.findAll((node) => String(node.type) === 'Text')[0]!;
+    expect(time.props.children).toMatch(/^\d{2}:\d{2}$/u);
 
     expect((status.props.style as { color: string }).color).toBe(
       (time.props.style as { color: string }).color,
@@ -1076,6 +1140,52 @@ describe('录音历史操作', () => {
       for (let turn = 0; turn < 6; turn += 1) await Promise.resolve();
     });
   };
+
+  it.each(['Retry transcription', 'Delete entry'] as const)(
+    '长列表中 %s 失败时收起滑动操作，在对应正文旁告警，再次尝试后清除',
+    async (action) => {
+      const renderer = await renderRecordings([
+        { ...DICTATION, recordingId: recording.id },
+        ...Array.from({ length: 15 }, (_, index) => ({
+          ...LEGACY,
+          id: `older-${index}`,
+          createdAt: new Date(Date.parse(NOW) - (index + 1) * 1_000).toISOString(),
+        })),
+      ]);
+      const perform = async () => {
+        await press(button(renderer.root, 'More'));
+        await press(button(renderer.root, action));
+        if (action === 'Delete entry') {
+          const actions = probes.alert.mock.calls.at(-1)![2] as {
+            text: string;
+            onPress?(): void;
+          }[];
+          act(() => actions.find((item) => item.text === 'Delete')!.onPress!());
+        }
+        await settle();
+      };
+      const pan = renderer.root.findAll((node) => String(node.type) === 'AnimatedView')[0]!.props
+        .panConfig as PanConfig;
+      act(() => {
+        pan.onPanResponderGrant();
+        pan.onPanResponderRelease(null, { dx: -200, vx: -1 });
+      });
+      const target = () => rows(renderer.root)[0]!;
+      const message = 'This recording could not be processed. Try again later.';
+      const operation = action === 'Delete entry' ? probes.removeRecording : probes.recover;
+      operation.mockRejectedValueOnce(new Error('mobile.recording.unavailable'));
+      await perform();
+      expect(probes.spring).toHaveBeenLastCalledWith(0);
+      expect(texts(target())).toEqual(expect.arrayContaining([DICTATION.text, message]));
+      expect(texts(renderer.root).filter((text) => text === message)).toHaveLength(1);
+      expect(probes.deleteHistory).not.toHaveBeenCalled();
+      if (action === 'Retry transcription')
+        probes.recover.mockResolvedValueOnce({ manifest: recording, text: null });
+      await perform();
+      expect(texts(renderer.root)).not.toContain(message);
+      act(() => renderer.unmount());
+    },
+  );
 
   it('行内重试（只有录音的口述行）：识别后再整理，整个过程禁用重复提交并显示等待；成功后行内是成稿，口述原文是识别结果，身份与时间取录音的', async () => {
     let finishAsr!: () => void;
@@ -1343,7 +1453,7 @@ describe('录音历史操作', () => {
       expect(probes.saveRetried).not.toHaveBeenCalled();
       expect(texts(rows(renderer.root)[0]!)).toContain(DICTATION.text);
       expect(texts(renderer.root)).not.toContain('嗯重新识别出的全文');
-      const alerts = renderer.root.findAll(
+      const alerts = rows(renderer.root)[0]!.findAll(
         (node) => String(node.type) === 'Text' && node.props.accessibilityRole === 'alert',
       );
 
@@ -1564,7 +1674,7 @@ describe('历史记录反馈', () => {
     await press(button(renderer.root, 'More', 1));
 
     expect(menuItems(renderer.root).map((item) => [item.label, item.icon])).toEqual([
-      ['Details', 'info'],
+      ['Details', 'eye'],
       ['Delete entry', 'trash'],
     ]);
     await act(async () => {
@@ -1989,6 +2099,7 @@ describe('历史记录反馈', () => {
     const panel = () => sheet(renderer.root, 'Feedback');
 
     expect(panel().props.isOpen).toBe(true);
+    expect(panel().props.detents).toEqual(['auto']);
     expect(texts(panel())).toContain('Feedback sent, but the recording could not be uploaded.');
     expect(panel().findAll((node) => String(node.type) === 'TextInput')).toHaveLength(0);
     expect(probes.showToast).not.toHaveBeenCalled();

@@ -444,27 +444,28 @@ describe('打字键盘与输入法引擎', () => {
       JSON.parse(read('src/ui/curated-localizations.json'))['mobile.language.picker_description']
         .zhCN,
     ).toContain('留空时使用默认语言');
-    // Set page photo with HeroUI official list group: Keyboard, punctuation and three language rows share one card with inline values.
+    // Settings show the language choices directly below each title, separate from keyboards.
+    const keyboardStart = settings.indexOf('title="mobile.settings.keyboard_group"');
+    const languageStart = settings.indexOf('title="mobile.settings.language_group"');
     const languageEnd = settings.indexOf('<PrivacySection');
-
-    expect(languageEnd).toBeGreaterThan(
-      settings.indexOf('<SectionHeader first title="mobile.settings.input" />'),
-    );
-    const languageGroup = settings.slice(
-      settings.indexOf('<SectionHeader first title="mobile.settings.input" />'),
-      languageEnd,
-    );
-
+    expect(keyboardStart).toBeGreaterThan(0);
+    expect(languageStart).toBeGreaterThan(keyboardStart);
+    expect(languageEnd).toBeGreaterThan(languageStart);
+    const keyboardGroup = settings.slice(keyboardStart, languageStart);
+    expect(keyboardGroup.match(/<Card\b/gu)).toHaveLength(1);
+    expect(keyboardGroup.match(/<Row\b/gu)).toHaveLength(1);
+    expect(keyboardGroup).toContain('icon="keyboard"');
+    const languageGroup = settings.slice(languageStart, languageEnd);
     expect(languageGroup.match(/<Card\b/gu)).toHaveLength(1);
-    expect(languageGroup.match(/<Row\b/gu)).toHaveLength(5);
-    expect(languageGroup.match(/value=/gu)).toHaveLength(4);
+    expect(languageGroup.match(/<Row\b/gu)).toHaveLength(4);
+    expect(languageGroup.match(/description=/gu)).toHaveLength(4);
     const punctuation = languageGroup.indexOf('title="mobile.punctuation.title"');
 
     expect(punctuation).toBeGreaterThan(
       languageGroup.indexOf('title="mobile.settings.dictation_languages"'),
     );
     expect(punctuation).toBeLessThan(languageGroup.indexOf('title="mobile.translation.title"'));
-    expect(languageGroup).toContain('value={punctuation.label}');
+    expect(languageGroup).toContain('description={punctuation.label}');
     expect(languageGroup).not.toContain('styles.caption');
     expectSourceToContain(settings, '<Sheet description="选择用户界面中使用的语言。"');
     expect(read('src/app/screens/TranslationLanguagesScreen.tsx')).toContain(

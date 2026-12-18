@@ -1,3 +1,4 @@
+import { FACE_TOP } from './geometry';
 import type { PlacedKey, Rect } from './layouts';
 
 /**
@@ -17,7 +18,11 @@ const EDGE = 2;
 /** Preview bubble: located directly above the key cap, with no sides visible. */
 export function calloutFrame(key: PlacedKey, faceWidth: number): Rect {
   const width = Math.max(CALLOUT_MIN_WIDTH, key.frame.width + CALLOUT_EXTRA_WIDTH);
-  const height = key.frame.height + CALLOUT_EXTRA_HEIGHT;
+  // Tall Android rows can be higher than the space above the first key.
+  const height = Math.min(
+    key.frame.height + CALLOUT_EXTRA_HEIGHT,
+    key.frame.y + FACE_TOP - CALLOUT_GAP - EDGE,
+  );
   const centered = key.frame.x + key.frame.width / 2 - width / 2;
   return {
     x: clamp(centered, EDGE, faceWidth - EDGE - width),
@@ -29,8 +34,8 @@ export function calloutFrame(key: PlacedKey, faceWidth: number): Rect {
 
 /** Variant bar: The first key is placed above the keycap, the right-side key expands to the left, and does not protrude. */
 export function variantStrip(key: PlacedKey, count: number, faceWidth: number): Rect {
-  const width = count * VARIANT_ITEM_WIDTH;
-  const preferred = key.frame.x + key.frame.width / 2 - VARIANT_ITEM_WIDTH / 2;
+  const width = Math.min(count * VARIANT_ITEM_WIDTH, Math.max(0, faceWidth - EDGE * 2));
+  const preferred = key.frame.x + key.frame.width / 2 - width / (2 * Math.max(1, count));
   return {
     x: clamp(preferred, EDGE, faceWidth - EDGE - width),
     y: key.frame.y - VARIANT_HEIGHT - CALLOUT_GAP,
@@ -44,7 +49,8 @@ export function variantIndexAt(key: PlacedKey, x: number, faceWidth: number): nu
   const count = key.spec.variants?.length ?? 0;
   if (count === 0) return 0;
   const strip = variantStrip(key, count, faceWidth);
-  return clamp(Math.floor((x - strip.x) / VARIANT_ITEM_WIDTH), 0, count - 1);
+  if (strip.width === 0) return 0;
+  return clamp(Math.floor(((x - strip.x) * count) / strip.width), 0, count - 1);
 }
 
 function clamp(value: number, min: number, max: number): number {

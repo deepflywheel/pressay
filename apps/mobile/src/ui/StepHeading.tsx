@@ -6,10 +6,7 @@ import { Text, translate, useLocale } from './i18n';
 import { Heading } from './primitives';
 import { useTheme, type Theme } from './theme';
 
-/**
- * Header of the Boot and Permissions Pages: Optional title, bold heading, and a description. The title is an h2 heading for HeroUI `Typography.Heading`.
- * The description is the muted text of `Typography.Paragraph`, with font size and line height set to the HeroUI standard.
- */
+/** Shared title and explanation for setup and permission screens. */
 export function StepHeading({
   eyebrow,
   title,
@@ -27,9 +24,11 @@ export function StepHeading({
   return (
     <View style={compact ? styles.headingCompact : styles.heading}>
       {eyebrow ? <Text style={styles.eyebrow}>{eyebrow}</Text> : null}
-      <Heading align="center">{title}</Heading>
+      <Heading align="start" style={styles.title}>
+        {title}
+      </Heading>
       {description ? (
-        <Typography.Paragraph align="center" color="muted" style={styles.description}>
+        <Typography.Paragraph align="start" color="muted" style={styles.description}>
           {translate(locale, description)}
         </Typography.Paragraph>
       ) : null}
@@ -39,8 +38,9 @@ export function StepHeading({
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    heading: { marginTop: 20 },
+    heading: { marginTop: 25 },
     headingCompact: { marginTop: 0 },
     eyebrow: { fontSize: 14, color: theme.muted, fontWeight: '500', marginBottom: 8 },
-    description: { marginTop: 12 },
+    title: { fontSize: 28, lineHeight: 36, letterSpacing: -0.7 },
+    description: { marginTop: 11, fontSize: 16, lineHeight: 25 },
   });

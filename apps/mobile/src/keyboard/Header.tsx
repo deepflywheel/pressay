@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   PixelRatio,
   Pressable,
@@ -12,6 +12,7 @@ import {
   CANDIDATE_DIVIDER_HEIGHT,
   CANDIDATE_FONT,
   CANDIDATE_PADDING_HORIZONTAL,
+  GLOBE_GAP,
   HEADER_BOTTOM_PADDING,
   HEADER_BUTTON,
   HEADER_HEIGHT,
@@ -23,7 +24,7 @@ import {
   SWITCHER_ITEM_HEIGHT,
   SWITCHER_ITEM_WIDTH,
   SWITCHER_PADDING,
-  switcherCapacity,
+  switcherViewport,
 } from './geometry';
 import { Icon, Wordmark } from './Icon';
 import { KText } from './KText';
@@ -36,7 +37,6 @@ export interface HeaderProps {
   readonly snapshot: ImeSnapshot;
   /** The typing surface is bound to the engine and the buffer is not empty: the top bar is set as the candidate bar. */
   readonly composing: boolean;
-  readonly panelOpen: boolean;
   readonly width: number;
   readonly palette: KeyboardPalette;
   readonly strings: KeyboardStrings;
@@ -83,13 +83,23 @@ function IdleHeader(props: HeaderProps): React.JSX.Element {
         ) : null}
       </View>
       {model.secureInput ? (
-        <KText numberOfLines={1} style={[styles.hint, { color: palette.muted }]}>
+        <KText
+          numberOfLines={2}
+          adjustsFontSizeToFit
+          minimumFontScale={0.9}
+          style={[styles.hint, { color: palette.muted }]}
+        >
           {strings.secureLocalOnly}
         </KText>
       ) : showSwitcher ? (
         <Switcher {...props} />
       ) : model.voiceHintPending ? (
-        <KText numberOfLines={1} style={[styles.hint, { color: palette.foreground }]}>
+        <KText
+          numberOfLines={2}
+          adjustsFontSizeToFit
+          minimumFontScale={0.9}
+          style={[styles.hint, { color: palette.foreground }]}
+        >
           {strings.voiceHint}
         </KText>
       ) : null}
@@ -102,7 +112,7 @@ function RecordingHeader({ palette }: HeaderProps): React.JSX.Element {
 }
 
 /**
- * Switch bar: Each enabled keyboard has one segment, and the selected item is bordered with a red inner border;
+ * The selected segment has a neutral keycap and a single accent outline.
  * The screen capacity is divided into three levels by width; if it exceeds, the content scrolls horizontally within the bar.
  */
 function Switcher({
@@ -114,9 +124,17 @@ function Switcher({
   onAddKeyboard,
 }: HeaderProps): React.JSX.Element {
   const add = wantsAddEntry(model.keyboards);
-  const capacity = switcherCapacity(width);
-  const visible = Math.min(model.keyboards.length, capacity);
-  const itemsWidth = visible * SWITCHER_ITEM_WIDTH;
+  const viewport = switcherViewport(width, model.needsGlobe, add);
+  const total = model.keyboards.length * SWITCHER_ITEM_WIDTH;
+  const scroller = useRef<ScrollView>(null);
+  const selected = model.keyboards.findIndex((entry) => entry.id === model.selectedId);
+  const offset = Math.max(
+    0,
+    Math.min(total - viewport, (selected + 0.5) * SWITCHER_ITEM_WIDTH - viewport / 2),
+  );
+  useEffect(() => {
+    scroller.current?.scrollTo({ x: offset, animated: false });
+  }, [offset, selected, viewport]);
   const items = model.keyboards.map((entry) => (
     <SwitcherItem
       key={entry.id}
@@ -129,8 +147,14 @@ function Switcher({
   ));
   return (
     <View style={[styles.track, { backgroundColor: palette.switcherTrack }]}>
-      {model.keyboards.length > capacity ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: itemsWidth }}>
+      {total > viewport ? (
+        <ScrollView
+          ref={scroller}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ width: viewport }}
+          contentOffset={{ x: offset, y: 0 }}
+        >
           {items}
         </ScrollView>
       ) : (
@@ -163,14 +187,19 @@ function SwitcherItem({
   label: string;
   onPress(): void;
 }): React.JSX.Element {
-  const tint = selected ? palette.returnInk : palette.muted;
+  const tint = selected ? palette.foreground : palette.muted;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected }}
       accessibilityLabel={label}
-      style={[styles.item, selected ? { backgroundColor: palette.returnFill } : null]}
+      style={[
+        styles.item,
+        selected
+          ? { backgroundColor: palette.key, borderColor: palette.focus, borderWidth: 1.5 }
+          : null,
+      ]}
     >
       {entry.kind === 'voice' ? (
         <Icon name="waveform" color={tint} size={20} />
@@ -189,14 +218,13 @@ function CandidateBar({
   snapshot,
   palette,
   strings,
-  panelOpen,
   onCandidate,
   onTogglePanel,
 }: HeaderProps): React.JSX.Element {
   const [viewport, setViewport] = useState(0);
   const [content, setContent] = useState(0);
   const candidates = snapshot.candidates;
-  const expandable = panelOpen || content > viewport + 1 || !snapshot.isLastPage;
+  const expandable = content > viewport + 1 || !snapshot.isLastPage;
   return (
     <>
       <ScrollView
@@ -245,14 +273,10 @@ function CandidateBar({
         <Pressable
           onPress={onTogglePanel}
           accessibilityRole="button"
-          accessibilityLabel={panelOpen ? strings.collapse : strings.expand}
+          accessibilityLabel={strings.expand}
           style={styles.expand}
         >
-          <Icon
-            name={panelOpen ? 'chevron-up' : 'chevron-down'}
-            color={palette.foreground}
-            size={HEADER_ICON}
-          />
+          <Icon name="chevron-down" color={palette.foreground} size={HEADER_ICON} />
         </Pressable>
       ) : null}
     </>
@@ -273,15 +297,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   candidateHeader: { paddingHorizontal: CANDIDATE_PADDING_HORIZONTAL },
-  leading: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  leading: { flexDirection: 'row', alignItems: 'center' },
   globe: {
     width: HEADER_BUTTON,
     height: HEADER_BUTTON,
-    marginLeft: 8,
+    marginLeft: GLOBE_GAP,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  hint: { fontSize: 13, fontWeight: '500', flexShrink: 1, textAlign: 'right' },
+  hint: {
+    fontSize: 13,
+    fontWeight: '500',
+    marginLeft: GLOBE_GAP,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
   track: {
     height: SWITCHER_HEIGHT,
     padding: SWITCHER_PADDING,
@@ -297,7 +327,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   // Fill the segment width and center again: The font size measured by the manufacturer's system is too small. Without leaving any margin, "EN" will be cut down to "E".
-  glyph: { width: '100%', fontSize: 15, fontWeight: '500', textAlign: 'center' },
+  glyph: { width: '100%', fontSize: 14, fontWeight: '500', textAlign: 'center' },
   add: {
     width: SWITCHER_ADD_WIDTH,
     height: SWITCHER_ITEM_HEIGHT,

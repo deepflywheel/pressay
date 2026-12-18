@@ -24,7 +24,7 @@
 "capsule_locked" = "Tap again to finish";
 "capsule_connecting" = "Preparing to record…";
 "capsule_needs_app" = "Open Pressay";
-"microphone_truncated" = "Microphone interrupted; dictation ended";
+"microphone_truncated" = "Recording interrupted. Text captured so far was inserted.";
 "next_keyboard" = "Next keyboard";
 "full_access_required_notice" = "Full Access required";
 "open_settings_action" = "Open Settings";

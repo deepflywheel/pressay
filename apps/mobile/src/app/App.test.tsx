@@ -45,6 +45,8 @@ vi.mock('react-native', async () => {
     Pressable: host('Pressable'),
     StatusBar: host('StatusBar'),
     View: host('View'),
+    Text: host('Text'),
+    Modal: host('Modal'),
     StyleSheet: {
       create: <T,>(styles: T) => styles,
       flatten: (style: unknown) =>
@@ -62,6 +64,7 @@ vi.mock('react-native-safe-area-context', () => import('../test-support/safe-are
 vi.mock('heroui-native', async () => {
   const ReactModule = await import('react');
   return {
+    Dialog: (await import('../test-support/heroui-native')).Dialog,
     HeroUINativeProvider: ({ children }: { children: React.ReactNode }) => children,
     // The bottom bar uses HeroUI PressableFeedback, which renders a Pressable. The test still finds it by its tab role.
     PressableFeedback: (props: Record<string, unknown>) =>
@@ -121,11 +124,13 @@ vi.mock('../ui/Icon', async () => {
   const ReactModule = await import('react');
   return { Icon: (props: Record<string, unknown>) => ReactModule.createElement('Icon', props) };
 });
-vi.mock('../ui/Toast', () => ({ ToastHost: () => null }));
-vi.mock('../ui/AlertDialog', () => ({ AlertHost: () => null }));
+vi.mock('../ui/Toast', () => ({ ToastHost: () => null, showToast: vi.fn() }));
+vi.mock('../ui/AlertDialog', () => ({ AlertHost: () => null, showAlert: vi.fn() }));
 vi.mock('../ui/i18n', async () => {
   const ReactModule = await import('react');
   return {
+    useLocale: () => 'en-US',
+    translate: (_: unknown, key: string) => key,
     Text: (props: Record<string, unknown>) =>
       ReactModule.createElement('Text', props, props['children'] as React.ReactNode),
   };
@@ -147,7 +152,7 @@ vi.mock('./features/purchases/PurchasesScreen', makeScreenMock('PurchasesScreen'
 vi.mock('./screens/SettingsScreen', makeScreenMock('SettingsScreen'));
 
 import { NoResponseError } from '../services/api-error';
-import App from './App';
+import App, { updateChannelHint } from './App';
 
 function screens(renderer: ReactTestRenderer): string[] {
   return renderer.root
@@ -187,6 +192,13 @@ function blocked(renderer: ReactTestRenderer): boolean {
 }
 
 describe('启动即读版本策略', () => {
+  it('更新指引与发行渠道一致', () => {
+    expect(updateChannelHint('ios')).toBe('mobile.update.apple');
+    expect(updateChannelHint('android', 'pressay-android-play')).toBe('mobile.update.play');
+    expect(updateChannelHint('android', 'pressay-android-direct')).toBe('mobile.update.direct');
+    expect(updateChannelHint('harmony', 'pressay-harmony')).toBe('mobile.update.website');
+  });
+
   it('不等本地状态就绪与登录就读取一次：国行 iPhone 的联网询问因此先于登录出现', async () => {
     let renderer!: ReactTestRenderer;
     await act(async () => {
@@ -194,7 +206,7 @@ describe('启动即读版本策略', () => {
     });
 
     expect(probes.getClientPolicy).toHaveBeenCalledOnce();
-    expect(screens(renderer)).toEqual([]);
+    expect(screens(renderer)).toEqual(['KeyboardHandoffScreen']);
     act(() => renderer.unmount());
   });
 
@@ -208,6 +220,14 @@ describe('启动即读版本策略', () => {
 
     expect(blocked(renderer)).toBe(true);
     expect(screens(renderer)).toEqual([]);
+    const recheck = renderer.root.findAll(
+      (node) => String(node.type) === 'Button' && node.props.label === 'mobile.update.recheck',
+    )[0]!;
+    await act(async () => recheck.props.onPress());
+    expect(blocked(renderer)).toBe(true);
+    probes.getClientPolicy.mockResolvedValue(policy('supported'));
+    await act(async () => recheck.props.onPress());
+    expect(screens(renderer)).toEqual(['AuthScreen']);
     act(() => renderer.unmount());
   });
 
@@ -218,6 +238,7 @@ describe('启动即读版本策略', () => {
     await act(async () => {
       renderer = create(<App />);
     });
+    expect(screens(renderer)).toEqual(['AuthScreen']);
     const later = renderer.root.findAll(
       (node) => String(node.type) === 'Button' && node.props.label === 'mobile.update.later',
     )[0]!;
@@ -343,6 +364,11 @@ describe('Mobile App 路由真实 mount', () => {
     act(() => renderer.root.findByType('Screen' as never).props.onBack());
 
     expect(screens(renderer)).toEqual(['HomeScreen']);
+    act(() => renderer.root.findByType('Screen' as never).props.onUpgrade());
+    act(() => renderer.root.findByType('Screen' as never).props.onOpenAccount());
+    expect(screens(renderer)).toEqual(['AccountSettingsScreen']);
+    act(() => renderer.root.findByType('Screen' as never).props.onBack());
+    expect(screens(renderer)).toEqual(['HomeScreen']);
     const tabs = renderer.root.findAll(
       (node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'tab',
     );
@@ -425,7 +451,7 @@ describe('Mobile App 路由真实 mount', () => {
       renderer = create(<App />);
     });
 
-    expect(screens(renderer)).toEqual([]);
+    expect(screens(renderer)).toEqual(['KeyboardHandoffScreen']);
     act(() => renderer.unmount());
 
     probes.context = { state: { auth: null }, ready: true, keyboardVoiceSession: null };
@@ -562,7 +588,7 @@ describe('Mobile App 路由真实 mount', () => {
       renderer = create(<App />);
     });
 
-    expect(screens(renderer)).toEqual([]);
+    expect(screens(renderer)).toEqual(['KeyboardHandoffScreen']);
     act(() => renderer.unmount());
   });
 

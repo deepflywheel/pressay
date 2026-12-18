@@ -87,12 +87,14 @@ describe('移动端与官网投影', () => {
       web.replaceAll(/aria-label=\{`([^`]+)`\}/gu, 'aria-label="$1"'),
     );
     const route = source.querySelector('figure.dictation-route')!;
-    expect([...route.children].map((part) => part.textContent.trim())).toEqual([
-      '{t(flow.provider)}',
+    expect(
+      [...route.children].map((part) => part.textContent.trim().replace(/\s+/gu, ' ')),
+    ).toEqual([
+      '{t(flow.provider)} {t(flow.providerChoice)}',
       '{t(flow.audio)}',
-      '{t(flow.device)}',
+      '{t(flow.device)} {t(flow.localHistory)}',
       '{t(flow.context)}',
-      '{t(flow.cloud)}',
+      '{t(flow.cloud)} {t(flow.textRetention)}',
     ]);
     // Only the provider and the device carry a waveform. The cloud contains two lines of text.
     const nodes = [...route.querySelectorAll<HTMLElement>('[data-node]')];

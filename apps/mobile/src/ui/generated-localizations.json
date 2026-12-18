@@ -73,6 +73,11 @@
     "en": "Dictionary",
     "zhHant": "字典"
   },
+  "打开 Pressay，并选择「完整体验模式」": {
+    "en": "Turn on Pressay and choose Full experience mode",
+    "zhHant": "開啟 Pressay，並選擇「完整體驗模式」",
+    "reviewed": true
+  },
   "打开“设置”，进入 通用 > 键盘": {
     "en": "Go to Settings > General > Keyboard",
     "zhHant": "開啟「設定」，進入「通用」＞「鍵盤」",
@@ -81,31 +86,6 @@
   "打开“设置”，进入 系统 > 输入法": {
     "en": "Go to Settings > System > Input method",
     "zhHant": "開啟「設定」，進入「系統」＞「輸入法」",
-    "reviewed": true
-  },
-  "打开 Pressay，并选择「完整体验模式」": {
-    "en": "Turn on Pressay and choose Full experience mode",
-    "zhHant": "開啟 Pressay，並選擇「完整體驗模式」",
-    "reviewed": true
-  },
-  "点下方「打开系统设置」，启用 Pressay": {
-    "en": "Tap Open System Settings below and turn on Pressay",
-    "zhHant": "點下方「開啟系統設定」，啟用 Pressay",
-    "reviewed": true
-  },
-  "在系统警告里点「确定」": {
-    "en": "Tap OK in the system warning",
-    "zhHant": "在系統警告裡點「確定」",
-    "reviewed": true
-  },
-  "顺序就是键盘顶部切换条的顺序。列表至少保留一项；输入法处于基础模式时，内建英文键盘仍可打字。": {
-    "en": "This order is the order of the switcher at the top of the keyboard. At least one keyboard always remains. In basic mode, the built-in English keyboard still types.",
-    "zhHant": "順序就是鍵盤頂部切換條的順序。清單至少保留一項；輸入法處於基礎模式時，內建英文鍵盤仍可打字。",
-    "reviewed": true
-  },
-  "顺序就是键盘顶部切换条的顺序。列表至少保留一项。": {
-    "en": "This order is the order of the switcher at the top of the keyboard. At least one keyboard always remains.",
-    "zhHant": "順序就是鍵盤頂部切換條的順序。清單至少保留一項。",
     "reviewed": true
   },
   "打开系统设置": {
@@ -129,6 +109,11 @@
   "点按开始连续口述，再次点按停止。": {
     "en": "Tap to start continuous dictation, then tap again to stop.",
     "zhHant": "點按開始連續口述，再次點按停止。",
+    "reviewed": true
+  },
+  "点下方「打开系统设置」，启用 Pressay": {
+    "en": "Tap Open System Settings below and turn on Pressay",
+    "zhHant": "點下方「開啟系統設定」，啟用 Pressay",
     "reviewed": true
   },
   "点下方「切换键盘」，然后选择 Pressay。": {
@@ -191,6 +176,11 @@
     "zhHant": "還沒有口述紀錄",
     "reviewed": true
   },
+  "还没有启用 Pressay。请在设置 → 系统 → 输入法里打开 Pressay，并选择「完整体验模式」。": {
+    "en": "Pressay isn’t enabled yet. Go to Settings → System → Input method, turn on Pressay, and choose Full experience mode.",
+    "zhHant": "還沒有啟用 Pressay。請在設定 → 系統 → 輸入法裡打開 Pressay，並選擇「完整體驗模式」。",
+    "reviewed": true
+  },
   "还没有完全访问": {
     "en": "Full Access is still off",
     "zhHant": "還沒有完整取用",
@@ -246,11 +236,6 @@
     "zhHant": "將用於識別",
     "reviewed": true
   },
-  "节省的时间": {
-    "en": "Time saved",
-    "zhHant": "節省的時間",
-    "reviewed": true
-  },
   "界面语言": {
     "en": "Interface language",
     "zhHant": "介面語言",
@@ -281,11 +266,6 @@
     "zhHant": "開啟麥克風權限",
     "reviewed": true
   },
-  "开启完全访问后，Pressay 才能在任何 App 里工作。": {
-    "en": "Pressay needs Full Access to work in any app.",
-    "zhHant": "開啟完整取用後，Pressay 才能在任何 App 裡運作。",
-    "reviewed": true
-  },
   "开启完全访问后，Pressay 才能在任何 App 里工作。开启后回到这里，再切换一次。": {
     "en": "Pressay needs Full Access to work in any app. Turn it on, come back here, and switch once more.",
     "zhHant": "開啟完整取用後，Pressay 才能在任何 App 裡運作。開啟後回到這裡，再切換一次。",
@@ -294,11 +274,6 @@
   "开始使用": {
     "en": "Get started",
     "zhHant": "開始使用",
-    "reviewed": true
-  },
-  "开始体验": {
-    "en": "Start exploring",
-    "zhHant": "開始體驗",
     "reviewed": true
   },
   "可选的服务已更新，请重新选择": {
@@ -349,11 +324,6 @@
   "没有执行此操作的权限": {
     "en": "You do not have permission to do that.",
     "zhHant": "沒有執行此操作的權限",
-    "reviewed": true
-  },
-  "每分钟字数": {
-    "en": "WPM",
-    "zhHant": "字/分鐘",
     "reviewed": true
   },
   "内建键盘都已添加": {
@@ -458,11 +428,6 @@
     "en": "OK",
     "zhHant": "確定"
   },
-  "确认并继续": {
-    "en": "Confirm and continue",
-    "zhHant": "確認並繼續",
-    "reviewed": true
-  },
   "认识 Pressay": {
     "en": "Meet Pressay",
     "zhHant": "認識 Pressay",
@@ -486,11 +451,6 @@
   "删除账户": {
     "en": "Delete account",
     "zhHant": "刪除帳戶",
-    "reviewed": true
-  },
-  "删除这个词语？": {
-    "en": "Delete this term?",
-    "zhHant": "刪除這個詞語？",
     "reviewed": true
   },
   "删除这条记录？": {
@@ -538,9 +498,19 @@
     "zhHant": "首頁",
     "reviewed": true
   },
+  "顺序就是键盘顶部切换条的顺序。列表至少保留一项；输入法处于基础模式时，内建英文键盘仍可打字。": {
+    "en": "This order is the order of the switcher at the top of the keyboard. At least one keyboard always remains. In basic mode, the built-in English keyboard still types.",
+    "zhHant": "順序就是鍵盤頂部切換條的順序。清單至少保留一項；輸入法處於基礎模式時，內建英文鍵盤仍可打字。",
+    "reviewed": true
+  },
   "顺序就是键盘顶部切换条的顺序。列表至少保留一项；未开启完全访问权限时，内建英文键盘仍可打字。": {
     "en": "This order is the order of the switcher at the top of the keyboard. At least one keyboard always remains. Without Full Access, the built-in English keyboard still types.",
     "zhHant": "順序就是鍵盤頂部切換條的順序。清單至少保留一項；未開啟完全存取權限時，內建英文鍵盤仍可打字。",
+    "reviewed": true
+  },
+  "顺序就是键盘顶部切换条的顺序。列表至少保留一项。": {
+    "en": "This order is the order of the switcher at the top of the keyboard. At least one keyboard always remains.",
+    "zhHant": "順序就是鍵盤頂部切換條的順序。清單至少保留一項。",
     "reviewed": true
   },
   "搜索": {
@@ -566,11 +536,6 @@
   "添加 Pressay 键盘，在任何 App 里一点即用。": {
     "en": "Add the Pressay keyboard and it's one tap away in any app.",
     "zhHant": "新增 Pressay 鍵盤，在任何 App 裡一點即用。",
-    "reviewed": true
-  },
-  "添加并继续": {
-    "en": "Add and continue",
-    "zhHant": "新增並繼續",
     "reviewed": true
   },
   "添加单词": {
@@ -643,11 +608,6 @@
     "zhHant": "需要在系統設定中啟用 Pressay，才能在任何 App 裡使用。這是所有 Android 鍵盤都要經過的標準步驟。",
     "reviewed": true
   },
-  "选择 0–3 种常用语言。空余位置会推荐中文和英文，确认前都可以删除。": {
-    "en": "Choose up to 3 languages you commonly speak. Open slots are filled with removable Chinese and English recommendations.",
-    "zhHant": "選擇 0–3 種常用語言。空餘位置會推薦中文和英文，確認前都可以刪除。",
-    "reviewed": true
-  },
   "选择「仅在使用该应用时允许」": {
     "en": "Choose Allow only while using the app",
     "zhHant": "選擇「僅在使用該應用程式時允許」",
@@ -676,11 +636,6 @@
   "验证码已过期，请重新获取": {
     "en": "This code expired. Request a new one.",
     "zhHant": "驗證碼已過期，請重新取得",
-    "reviewed": true
-  },
-  "也可以打开 App 切换器，再点回刚才的 App。": {
-    "en": "You can also open the App Switcher and tap back into the previous app.",
-    "zhHant": "也可以打開 App 切換器，再點回剛才的 App。",
     "reviewed": true
   },
   "移除": {
@@ -746,9 +701,19 @@
     "zhHant": "允許完整取用",
     "reviewed": true
   },
+  "在设置 → 系统 → 输入法里打开 Pressay，并选择「完整体验模式」：语音输入需要联网。": {
+    "en": "In Settings → System → Input method, turn on Pressay and choose Full experience mode: voice input needs network access.",
+    "zhHant": "在設定 → 系統 → 輸入法裡打開 Pressay，並選擇「完整體驗模式」：語音輸入需要連網。",
+    "reviewed": true
+  },
   "在设置里找不到「键盘」？": {
     "en": "Can't find Keyboards in Settings?",
     "zhHant": "在設定裡找不到「鍵盤」？",
+    "reviewed": true
+  },
+  "在系统警告里点「确定」": {
+    "en": "Tap OK in the system warning",
+    "zhHant": "在系統警告裡點「確定」",
     "reviewed": true
   },
   "在桌面上使用 Pressay": {
@@ -810,11 +775,6 @@
     "zhHant": "正在整理文字",
     "reviewed": true
   },
-  "之后随时可以在设置的「Pressay 键盘」里增删和排序。": {
-    "en": "You can add, remove and reorder them anytime under Pressay keyboard in Settings.",
-    "zhHant": "之後隨時可以在設定的「Pressay 鍵盤」新增、移除與排序。",
-    "reviewed": true
-  },
   "知道了": {
     "en": "Got it",
     "zhHant": "知道了"
@@ -839,11 +799,6 @@
     "zhHant": "字",
     "reviewed": true
   },
-  "总口述时间": {
-    "en": "Total dictation time",
-    "zhHant": "總口述時間",
-    "reviewed": true
-  },
   "最多选择 {max} 种 · 当前 {count}/{max}": {
     "en": "Select up to {max} · {count}/{max} selected",
     "zhHant": "最多選擇 {max} 種 · 目前 {count}/{max}",
@@ -857,11 +812,6 @@
   "Pressay 键盘": {
     "en": "Pressay keyboard",
     "zhHant": "Pressay 鍵盤",
-    "reviewed": true
-  },
-  "Pressay 键盘默认只有语音。添加打字键盘后，可以在键盘顶部的切换条里随时切换。": {
-    "en": "The Pressay keyboard starts with voice only. Add typing keyboards and switch between them anytime from the switcher at the top of the keyboard.",
-    "zhHant": "Pressay 鍵盤預設只有語音。新增打字鍵盤後，可以在鍵盤頂部的切換條隨時切換。",
     "reviewed": true
   },
   "Pressay 需要麦克风把你的声音转成文字，只在你点按语音键时使用。": {
@@ -887,16 +837,6 @@
   "useApp 必须在 AppProvider 内使用": {
     "en": "useApp must be used within AppProvider.",
     "zhHant": "useApp 必須在 AppProvider 內使用",
-    "reviewed": true
-  },
-  "还没有启用 Pressay。请在设置 → 系统 → 输入法里打开 Pressay，并选择「完整体验模式」。": {
-    "en": "Pressay isn’t enabled yet. Go to Settings → System → Input method, turn on Pressay, and choose Full experience mode.",
-    "zhHant": "還沒有啟用 Pressay。請在設定 → 系統 → 輸入法裡打開 Pressay，並選擇「完整體驗模式」。",
-    "reviewed": true
-  },
-  "在设置 → 系统 → 输入法里打开 Pressay，并选择「完整体验模式」：语音输入需要联网。": {
-    "en": "In Settings → System → Input method, turn on Pressay and choose Full experience mode: voice input needs network access.",
-    "zhHant": "在設定 → 系統 → 輸入法裡打開 Pressay，並選擇「完整體驗模式」：語音輸入需要連網。",
     "reviewed": true
   }
 }

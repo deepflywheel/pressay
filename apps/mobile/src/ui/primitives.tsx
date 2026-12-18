@@ -4,7 +4,6 @@ import {
   SafeAreaView,
   ScrollView,
   StyleSheet,
-  useColorScheme,
   type TextInput,
   View,
   type KeyboardTypeOptions,
@@ -41,8 +40,7 @@ import {
 import pressayMark from '../assets/pressay-mark.png';
 import pressayWordmark from '../assets/pressay-wordmark.png';
 import { WORDMARK_ASPECT } from '../assets/brand';
-import backdropArtwork from '../assets/backdrop.webp';
-import backdropDarkArtwork from '../assets/backdrop-dark.webp';
+import { Landscape } from './Landscape';
 import { IS_HARMONY } from '../native/platform';
 import { devlog } from '../services/devlog';
 import { Icon, type IconName } from './Icon';
@@ -91,11 +89,7 @@ export function Screen({
   style?: StyleProp<ViewStyle>;
   scrollEnabled?: boolean;
   onScrollBeginDrag?: () => void;
-  /**
-   * Full-screen marketing background: The same pair of code renders from the website are taken one by one according to the theme—light `backdrop.webp`, dark `backdrop-dark.webp`
-   *; The colors are replaced as the system switches between light and dark modes, without darkening the light colors to create a dark version.
-   */
-  backdrop?: boolean;
+  backdrop?: boolean | number;
   /**
    * No scrolling, collapses with keyboard: Content arranged to the visible height, with the main button at the top of the keyboard (same as Typeless for guided practice pages).
    * Android has a window `adjustResize` that shrinks, while iOS has `KeyboardInsetView` that takes up the height occupied by the keyboard (the same applies to the iPad).
@@ -108,7 +102,6 @@ export function Screen({
   revealEndOnKeyboard?: boolean;
 }): React.JSX.Element {
   const theme = useTheme();
-  const dark = useColorScheme() === 'dark';
   const styles = useMemo(() => createStyles(theme), [theme]);
   const body = (
     <View style={[styles.screenContent, header ? styles.screenContentBelowHeader : null, style]}>
@@ -121,18 +114,12 @@ export function Screen({
   useRevealEndOnKeyboard(scroll, revealEndOnKeyboard && !fixed);
   return (
     <SafeAreaView style={styles.safe}>
-      {/*
-       * The image itself is explicitly filled to the outer edge: The release package is drawn at the inherent size of the image (888×444pt) when only the four sides are aligned.
-       * The background of the login page is only stretched to half the screen, with a solid border at the bottom.
-       */}
       {backdrop ? (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Image
-            resizeMode="cover"
-            source={dark ? backdropDarkArtwork : backdropArtwork}
-            style={styles.backdropImage}
-          />
-        </View>
+        <Landscape
+          scene="footer"
+          subtle={backdrop === true}
+          height={typeof backdrop === 'number' ? backdrop : 300}
+        />
       ) : null}
       {header}
       {fixed ? (
@@ -219,29 +206,24 @@ export function Wordmark({ height = 28 }: { height?: number }): React.JSX.Elemen
   );
 }
 
-/** The Pro identity of the assigned user is based on the HeroUI accent software; the Free version remains a standard, secondary text. */
+/** Use the same neutral plan badge on the home, profile and account screens. */
 export function EntitlementBadge({ pro }: { pro: boolean }): React.JSX.Element {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  return pro ? (
-    <Chip color="accent" size="sm" style={styles.entitlementPro} variant="soft">
-      <Chip.Label>Pro</Chip.Label>
+  return (
+    <Chip
+      color="default"
+      size="sm"
+      style={[styles.entitlement, pro && styles.entitlementPro]}
+      variant="secondary"
+    >
+      <Chip.Label style={pro ? { color: theme.surface } : undefined}>
+        {pro ? 'Pro' : 'Free'}
+      </Chip.Label>
     </Chip>
-  ) : (
-    <Text localize={false} style={styles.entitlementFree}>
-      Free
-    </Text>
   );
 }
 
-/**
- * HeroUI Button: Each block can have at most one `primary` (emphasized in blue), with secondary actions `secondary` / `tertiary`.
- * Low-frequency actions `ghost`, destructive actions `danger`. The size is based on the default HeroUI Native file `md` (48 pixels high).
- * `lg` Only add buttons to the floating elements; small actions in the header, within rows, and within cards are handled by the calling party to `sm`.
- * Keep the original variant unmarked, only dim the entire variant in the HeroUI disabled state.
- * `loading` follows the official "Disabled State" example: the button is disabled, a `Spinner` with `sm` is placed in front of the label, and the label displays as usual.
- * (Replace the callout with a present continuous phrase), don't replace the entire button with a lonely circle.
- */
 export function Button({
   label,
   accessibilityLabel,
@@ -251,18 +233,20 @@ export function Button({
   disabled = false,
   loading = false,
   icon,
+  trailingIcon,
   style,
   className,
 }: {
   label: string;
   accessibilityLabel?: string;
   onPress(): void;
-  variant?: 'primary' | 'secondary' | 'tertiary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'secondary' | 'tertiary' | 'ghost' | 'outline' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   disabled?: boolean;
   loading?: boolean;
   /** Icon in front of the text; three entries on the login homepage are each embedded with an icon. */
   icon?: React.ReactNode;
+  trailingIcon?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   /** HeroUI class name; only used for the official example to adjust the background color in the same position (in the dialog box, `tertiary`, components "dialog box"). */
   className?: string;
@@ -273,7 +257,7 @@ export function Button({
   // Loop colors match labels: The official example uses accent-foreground for primary, accent for secondary, and other variations follow the label's foreground color.
   const spinnerColor =
     variant === 'primary'
-      ? theme.accentForeground
+      ? theme.surface
       : variant === 'danger'
         ? theme.dangerForeground
         : variant === 'secondary'
@@ -286,7 +270,12 @@ export function Button({
       isDisabled={disabled || loading}
       onPress={onPress}
       size={size ?? 'md'}
-      style={style}
+      style={[
+        variant === 'primary' && { backgroundColor: theme.foreground },
+        variant === 'outline' && { backgroundColor: theme.surface, borderColor: theme.border },
+        { minHeight: size === 'sm' ? 36 : 48, borderRadius: 999 },
+        style,
+      ]}
       variant={variant}
     >
       {/* The spinner inside the button is hidden for screen readers: The button's name itself indicates what this button does. */}
@@ -300,7 +289,10 @@ export function Button({
       ) : (
         icon
       )}
-      <HeroButton.Label>{text}</HeroButton.Label>
+      <HeroButton.Label style={variant === 'primary' ? { color: theme.surface } : undefined}>
+        {text}
+      </HeroButton.Label>
+      {!loading && trailingIcon}
     </HeroButton>
   );
 }
@@ -439,7 +431,7 @@ export function Card({
   const items = React.Children.toArray(children);
   if (items.length > 0 && items.every((item) => React.isValidElement(item) && item.type === Row)) {
     return (
-      <ListGroup style={style} variant={variant}>
+      <ListGroup style={[{ borderRadius: 19 }, style]} variant={variant}>
         {items.map((item, index) => (
           <React.Fragment key={(item as React.ReactElement).key ?? index}>
             {index > 0 ? <Separator className="mx-4" /> : null}
@@ -450,7 +442,7 @@ export function Card({
     );
   }
   return (
-    <HeroCard style={[style, explicitPadding(style)]} variant={variant}>
+    <HeroCard style={[{ borderRadius: 19 }, style, explicitPadding(style)]} variant={variant}>
       {children}
     </HeroCard>
   );
@@ -513,7 +505,7 @@ export function PageHeader({
             style={styles.pageHeaderBack}
             variant="ghost"
           >
-            <Icon color={theme.foreground} name="chevron-left" size={24} />
+            <Icon color={theme.foreground} name="arrow-left" size={21} />
           </HeroButton>
         ) : null}
       </View>
@@ -521,7 +513,7 @@ export function PageHeader({
         {brand ? (
           <Wordmark height={24} />
         ) : (
-          <Heading align="center" type="h5">
+          <Heading align="center" style={{ fontSize: 19, lineHeight: 25 }} type="h5">
             {title ?? ''}
           </Heading>
         )}
@@ -545,7 +537,7 @@ export function PageHeader({
 export function AccountAvatar({ uri, size }: { uri?: string; size: number }) {
   const theme = useTheme();
   return (
-    <Avatar key={uri} alt="Pressay" style={{ width: size, height: size, borderRadius: size / 4 }}>
+    <Avatar key={uri} alt="Pressay" style={{ width: size, height: size, borderRadius: size / 2 }}>
       {uri ? <Avatar.Image source={{ uri }} /> : null}
       <Avatar.Fallback>
         <Icon name="user" color={theme.foreground} size={size / 2} />
@@ -557,7 +549,7 @@ export function AccountAvatar({ uri, size }: { uri?: string; size: number }) {
 export function Row({
   title,
   description,
-  descriptionAccessory,
+  badge,
   value,
   onPress,
   icon,
@@ -572,7 +564,7 @@ export function Row({
 }: {
   title: string;
   description?: string;
-  descriptionAccessory?: React.ReactNode;
+  badge?: React.ReactNode;
   value?: string;
   onPress?: () => void;
   /** Linehead linear icon (present on each row of the account page, aligned with Typeless). */
@@ -604,7 +596,7 @@ export function Row({
     <>
       {icon ? (
         <ListGroup.ItemPrefix>
-          <Icon color={theme.foreground} name={icon} size={20} />
+          <Icon color={danger ? theme.danger : theme.foreground} name={icon} size={20} />
         </ListGroup.ItemPrefix>
       ) : null}
       {avatar ? <ListGroup.ItemPrefix>{avatar}</ListGroup.ItemPrefix> : null}
@@ -619,15 +611,15 @@ export function Row({
         <ListGroup.ItemTitle style={danger ? styles.rowTitleDanger : undefined}>
           {titleIsUserContent ? title : translate(locale, title)}
         </ListGroup.ItemTitle>
-        {descriptionAccessory ??
-          (description ? (
-            <ListGroup.ItemDescription style={styles.rowDescription}>
-              {descriptionIsUserContent ? description : translate(locale, description)}
-            </ListGroup.ItemDescription>
-          ) : null)}
+        {description ? (
+          <ListGroup.ItemDescription style={styles.rowDescription}>
+            {descriptionIsUserContent ? description : translate(locale, description)}
+          </ListGroup.ItemDescription>
+        ) : null}
       </ListGroup.ItemContent>
+      {badge}
       {value ? (
-        <Text localize={!valueIsUserContent} numberOfLines={1} style={styles.rowValue}>
+        <Text localize={!valueIsUserContent} style={styles.rowValue}>
           {value}
         </Text>
       ) : null}
@@ -715,16 +707,19 @@ export function SegmentedTabs<TKey extends string>({
   const locale = useLocale();
   return (
     <Tabs onValueChange={(key) => onChange(key as TKey)} value={value} variant="primary">
-      <Tabs.List>
+      <Tabs.List style={{ alignSelf: 'stretch' }}>
         <Tabs.Indicator />
         {options.map((option) => (
           <Tabs.Trigger
             key={option.key}
             accessibilityLabel={translate(locale, option.label)}
+            style={{ flex: 1, paddingHorizontal: 4 }}
             value={option.key}
           >
             {option.icon}
-            <Tabs.Label numberOfLines={1}>{translate(locale, option.label)}</Tabs.Label>
+            <Tabs.Label numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+              {translate(locale, option.label)}
+            </Tabs.Label>
           </Tabs.Trigger>
         ))}
       </Tabs.List>
@@ -795,13 +790,11 @@ function OptionSeparator(): React.JSX.Element {
  * Tags and descriptions are formatted in the current language by the calling party (language name and service name are data, interface text is processed first by translate).
  */
 export function RadioList<TValue extends string>({
-  priceColumn = false,
   value,
   options,
   onChange,
   disabled = false,
 }: {
-  priceColumn?: boolean;
   value: TValue | undefined;
   options: readonly { value: TValue; label: string; description?: string }[];
   onChange(value: TValue): void;
@@ -822,26 +815,11 @@ export function RadioList<TValue extends string>({
         {options.map((option, index) => (
           <React.Fragment key={option.value}>
             {index > 0 ? <OptionSeparator /> : null}
-            <RadioGroup.Item
-              value={option.value}
-              style={
-                priceColumn
-                  ? {
-                      padding: 12,
-                      borderRadius: 12,
-                      borderWidth: 1,
-                      borderColor: value === option.value ? theme.accent : theme.border,
-                    }
-                  : undefined
-              }
-            >
+            <RadioGroup.Item value={option.value}>
               <View style={styles.optionText}>
                 <Label>{option.label}</Label>
-                {!priceColumn && option.description ? (
-                  <Description>{option.description}</Description>
-                ) : null}
+                {option.description ? <Description>{option.description}</Description> : null}
               </View>
-              {priceColumn ? <Label>{option.description}</Label> : null}
               <Radio />
             </RadioGroup.Item>
           </React.Fragment>
@@ -856,6 +834,7 @@ export function RadioList<TValue extends string>({
  * The check box in the panel is set to `secondary`. The screen reader reads the entire line as a check box, and the name is set to `accessibilityLabel` (default is the label).
  */
 export function CheckList({
+  footer,
   options,
   onToggle,
 }: {
@@ -867,6 +846,7 @@ export function CheckList({
     disabled?: boolean;
     accessibilityLabel?: string;
   }[];
+  footer?: React.ReactNode;
   onToggle(key: string): void;
 }): React.JSX.Element {
   const theme = useTheme();
@@ -901,6 +881,12 @@ export function CheckList({
           </ControlField>
         </React.Fragment>
       ))}
+      {footer ? (
+        <>
+          <OptionSeparator />
+          {footer}
+        </>
+      ) : null}
     </OptionShell>
   );
 }
@@ -1176,15 +1162,14 @@ export function Sheet({
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
     safe: { flex: 1, backgroundColor: theme.background },
-    backdropImage: { width: '100%', height: '100%' },
     scroll: { flexGrow: 1 },
     fixed: { flex: 1 },
     // The left and right margins of the page are the same as the `px-5` value in the official list example.
-    screenContent: { paddingHorizontal: 20, paddingBottom: 36, flexGrow: 1 },
+    screenContent: { paddingHorizontal: 20, paddingBottom: 24, flexGrow: 1 },
     // The header is positioned outside the scroll area, and the content starts at position 8 below the header.
     screenContentBelowHeader: { paddingTop: 12 },
-    entitlementFree: { fontSize: 13, lineHeight: 18, color: theme.muted, marginTop: 3 },
-    entitlementPro: { marginTop: 4 },
+    entitlement: { alignSelf: 'center', borderRadius: 999 },
+    entitlementPro: { backgroundColor: theme.foreground },
     field: { fontSize: 16 },
     multiline: { minHeight: 120, paddingTop: 14, textAlignVertical: 'top' },
     // The focus state of the HeroUI input box has different border styles on Android and iOS: when both are disabled, the focus outline is only applied to the outer container.
@@ -1214,10 +1199,17 @@ const createStyles = (theme: Theme) =>
     pageHeaderBack: { marginLeft: -8 },
     pageHeaderAction: { justifyContent: 'flex-end' },
     pageHeaderTitle: { flex: 1, alignItems: 'center' },
-    row: { minHeight: 54, flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
+    row: {
+      minHeight: 56,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      gap: 12,
+    },
     rowPressed: { backgroundColor: theme.default },
     rowTitleDanger: { color: theme.danger },
-    rowDescription: { marginTop: 4 },
+    rowDescription: { marginTop: 3, fontSize: 14, lineHeight: 20 },
     rowValue: {
       fontSize: 14,
       lineHeight: 20,
@@ -1227,7 +1219,7 @@ const createStyles = (theme: Theme) =>
       textAlign: 'right',
     },
     progress: { height: 5, borderRadius: 3, backgroundColor: theme.default, overflow: 'hidden' },
-    progressFill: { height: '100%', borderRadius: 3, backgroundColor: theme.accent },
+    progressFill: { height: '100%', borderRadius: 3, backgroundColor: theme.foreground },
     // Official switch line `py-4 px-4`: The same size as the list line, 16 in all four sides.
     controlRow: {
       minHeight: 56,
@@ -1237,7 +1229,13 @@ const createStyles = (theme: Theme) =>
       paddingBottom: 16,
     },
     controlLabel: { flex: 1 },
-    optionSurface: { paddingTop: 12, paddingBottom: 12, paddingLeft: 16, paddingRight: 16 },
+    optionSurface: {
+      borderRadius: 19,
+      paddingTop: 12,
+      paddingBottom: 12,
+      paddingLeft: 16,
+      paddingRight: 16,
+    },
     optionText: { flex: 1, gap: 2 },
     checkRow: { minHeight: 44 },
     sheetHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 24 },

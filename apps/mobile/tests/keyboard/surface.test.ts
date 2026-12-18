@@ -93,6 +93,41 @@ describe('跨端键盘表面与原生桥接', () => {
     expect(shiftSource).toContain('return dotted.toUpperCase();');
   });
 
+  it('鸿蒙 IME 首帧底色与明暗键帽、Play 商店截图探针都与 RN 键盘材质一致', () => {
+    expect(read('harmony/entry/src/main/ets/ime/KeyboardSurface.ets')).toContain(
+      ".backgroundColor($r('app.color.kb_background'))",
+    );
+    const theme = read('src/keyboard/theme.ts');
+    const capture = read('scripts/store/generate-play-store-screenshots.mjs');
+    for (const [mode, folder] of [
+      ['light', 'base'],
+      ['dark', 'dark'],
+    ]) {
+      const material = theme.split(`${mode}: {`)[1].split('}')[0];
+      const colors = JSON.parse(
+        read(`harmony/entry/src/main/resources/${folder}/element/color.json`),
+      ).color;
+      for (const [key, resource] of [
+        ['androidBackground', 'kb_background'],
+        ['key', 'kb_key'],
+        ['keyPressed', 'kb_key_pressed'],
+        ['key', 'kb_action'],
+        ['keyPressed', 'kb_action_pressed'],
+      ]) {
+        const color = material.split(`${key}: '`)[1].split("'")[0];
+        expect(colors).toContainEqual({ name: resource, value: color });
+        if (mode === 'light' && key === 'androidBackground') {
+          const bytes = color
+            .slice(1)
+            .toLowerCase()
+            .match(/../gu)!
+            .map((byte) => `0x${byte}`);
+          expect(capture).toContain(`const KEYBOARD_BACKGROUND = [${bytes.join(', ')}]`);
+        }
+      }
+    }
+  });
+
   it('语音胶囊在深浅模式始终消费悬浮底', () => {
     const voice = code(read('src/keyboard/VoiceFace.tsx'));
     const theme = code(read('src/keyboard/theme.ts'));
@@ -132,15 +167,24 @@ describe('跨端键盘表面与原生桥接', () => {
     }
   });
 
-  it('切换条选中项以主题强调色填充，文字和图标使用对应前景色', () => {
+  it('切换条使用中性选中材质和强调蓝内边线，只有打字面的回车键以强调蓝填充', () => {
     const header = code(read('src/keyboard/Header.tsx'));
     const theme = code(read('src/keyboard/theme.ts'));
-    expectSourceToContain(header, 'selected ? {backgroundColor: palette.returnFill} : null');
-    expect(header).toContain('selected ? palette.returnInk : palette.muted');
+    const typing = code(read('src/keyboard/TypingFace.tsx'));
+    expectSourceToContain(
+      header,
+      'selected ? {backgroundColor: palette.key, borderColor: palette.focus, borderWidth: 1.5} : null',
+    );
+    expect(header).toContain('selected ? palette.foreground : palette.muted');
     expect(theme).toContain('returnFill: theme.accent,');
-    expect(header).not.toMatch(/backgroundColor: palette\.focus/u);
-    // In HeroUI, the accent has the same value as the brightness, and the focus line is no longer categorized by brightness.
     expect(theme).toContain('focus: theme.accent,');
+    expect(typing).toContain("const prominent = spec.kind === 'return'");
+    expect(typing).toContain('prominent ? palette.returnFill');
+    expect(typing.match(/palette\.returnFill/gu)).toHaveLength(1);
+    for (const file of ['Header', 'VoiceFace', 'Overlays', 'TranslatePicker', 'RewritePicker']) {
+      const source = code(read(`src/keyboard/${file}.tsx`));
+      expect(source).not.toMatch(/palette\.return(?:Fill|Ink)|backgroundColor: palette\.focus/u);
+    }
   });
 
   it('键盘容量阈值与原生高度保持既有行为', () => {

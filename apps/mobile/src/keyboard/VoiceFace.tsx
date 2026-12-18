@@ -19,6 +19,8 @@ import {
   EDIT_TITLE_FONT,
   EDIT_TITLE_LINE,
   KEY_RADIUS,
+  PUNCTUATION_GAP,
+  PUNCTUATION_HEIGHT,
   PUNCTUATION_ITEM,
   VOICE_AT_FONT,
   VOICE_AT_LINE,
@@ -279,7 +281,9 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
       >
         <KText
           numberOfLines={1}
-          style={[styles.statusText, { color: palette.foreground, fontWeight: '600' }]}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={[styles.statusText, { color: palette.foreground }]}
         >
           {titleOf(voice)}
         </KText>
@@ -296,18 +300,20 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
           adjustsFontSizeToFit
           minimumFontScale={0.75}
           numberOfLines={1}
-          style={[styles.statusText, { color: palette.foreground, fontWeight: '600' }]}
+          style={[styles.statusText, { color: palette.foreground }]}
         >
           {promptOf(voice)}
         </KText>
       </Animated.View>
       <Animated.View
         pointerEvents={voice.runActive ? 'none' : 'box-none'}
+        accessibilityElementsHidden={voice.runActive}
+        importantForAccessibility={voice.runActive ? 'no-hide-descendants' : 'auto'}
         style={[StyleSheet.absoluteFill, { opacity: keys }]}
       >
         <RoundKey
           background={palette.key}
-          pressedBackground={palette.returnPressed}
+          pressedBackground={palette.keyPressed}
           style={{
             left: (width - layout.returnWidth) / 2,
             top: layout.bottomRowTop,
@@ -321,8 +327,8 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
           </KText>
         </RoundKey>
         <RoundKey
-          background={palette.actionKey}
-          pressedBackground={palette.actionKeyPressed}
+          background={palette.key}
+          pressedBackground={palette.keyPressed}
           style={{ left: layout.roundLeft, top: layout.deleteTop, width: VOICE_ROUND_KEY }}
           onKeyDown={props.onKeyDown}
           onTap={props.onBackspace}
@@ -331,32 +337,37 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
           {(pressed) => (
             <Icon
               name={pressed ? 'backspace-filled' : 'backspace'}
-              color={palette.caption}
+              color={palette.foreground}
               size={VOICE_DELETE_ICON}
             />
           )}
         </RoundKey>
-        <AtKey {...props} left={layout.roundLeft} top={layout.bottomRowTop} />
+        <AtKey
+          {...props}
+          left={layout.roundLeft}
+          top={layout.bottomRowTop}
+          onHold={(id) => swipes.current.delete(id)}
+        />
         {props.edit ? (
           // Undo of the latest dictation, as in Typeless: above "Write for me", mirroring ⌫ on the right. Once
           // undone it stays in place dimmed (nothing more to undo) and redo shows one row up.
           <RoundKey
-            background={palette.actionKey}
-            pressedBackground={palette.actionKeyPressed}
+            background={palette.key}
+            pressedBackground={palette.keyPressed}
             style={{ left: layout.writeLeft, top: layout.deleteTop, width: VOICE_ROUND_KEY }}
             accessibilityLabel={props.strings.undo}
             disabled={props.edit !== 'undo'}
             onKeyDown={props.onKeyDown}
             onTap={props.onUndo}
           >
-            <Icon name="undo" color={palette.caption} size={VOICE_EDIT_ICON} />
+            <Icon name="undo" color={palette.foreground} size={VOICE_EDIT_ICON} />
           </RoundKey>
         ) : null}
         {props.edit === 'redo' ? (
           // Redo: the undo arrow mirrored, one key pitch above undo (Typeless puts it level with the capsule).
           <RoundKey
-            background={palette.actionKey}
-            pressedBackground={palette.actionKeyPressed}
+            background={palette.key}
+            pressedBackground={palette.keyPressed}
             style={{
               left: layout.writeLeft,
               top: layout.deleteTop - (layout.bottomRowTop - layout.deleteTop),
@@ -368,7 +379,7 @@ export function VoiceFace(props: VoiceFaceProps): React.JSX.Element {
           >
             <Icon
               name="undo"
-              color={palette.caption}
+              color={palette.foreground}
               size={VOICE_EDIT_ICON}
               style={styles.mirrored}
             />
@@ -700,7 +711,7 @@ function Capsule({
                       styles.band,
                       {
                         backgroundColor: palette.refiningBand,
-                        // A wide band is translated in from the left outer side of the capsule (same as Typeless): Only deformation occurs, driven by native mechanisms.
+                        // Keep the native translation inside the bottom edge, clear of the label.
                         transform: [
                           {
                             translateX: progress.interpolate({
@@ -987,7 +998,7 @@ function WriteKey({
             left: 0,
             top: 0,
             width: VOICE_ROUND_KEY,
-            backgroundColor: pressed ? palette.returnPressed : palette.key,
+            backgroundColor: pressed ? palette.keyPressed : palette.key,
           },
         ]}
       >
@@ -1061,7 +1072,7 @@ function EditPanel({
           adjustsFontSizeToFit
           minimumFontScale={0.8}
           numberOfLines={1}
-          style={[styles.editHint, { color: palette.caption }]}
+          style={[styles.editHint, { color: palette.foreground }]}
         >
           {hint}
         </KText>
@@ -1070,7 +1081,7 @@ function EditPanel({
   );
 }
 
-/** `@`: Tap input `@`, hold down to extend a punctuation bar to the left, move the selection horizontally, and lift up the screen. */
+/** Hold `@` to extend the punctuation strip above the key and slide left to choose. */
 function AtKey({
   palette,
   punctuation,
@@ -1080,11 +1091,16 @@ function AtKey({
   top,
   onText,
   onKeyDown,
-}: VoiceFaceProps & { left: number; top: number }): React.JSX.Element {
+  onHold,
+}: VoiceFaceProps & { left: number; top: number; onHold(id: number): void }): React.JSX.Element {
   const [pressed, setPressed] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stripLeft = left + VOICE_ROUND_KEY - punctuation.length * PUNCTUATION_ITEM;
+  const stripWidth = punctuation.length * PUNCTUATION_ITEM;
+  const stripLeft = Math.max(
+    2,
+    Math.min(left + VOICE_ROUND_KEY - stripWidth, width - 2 - stripWidth),
+  );
   const indexAt = (x: number): number =>
     Math.min(
       punctuation.length - 1,
@@ -1099,11 +1115,16 @@ function AtKey({
     <>
       <View
         accessibilityRole="button"
-        onTouchStart={() => {
+        onTouchStart={(event) => {
+          const id = Number(
+            event.nativeEvent.changedTouches[0]?.identifier ?? event.nativeEvent.identifier,
+          );
           setPressed(true);
           onKeyDown();
           timer.current = setTimeout(() => {
             timer.current = null;
+            // The slide now belongs to the punctuation menu, never to the keyboard switcher.
+            onHold(id);
             setSelected(punctuation.length - 1);
             onKeyDown();
           }, PUNCTUATION_HOLD_MS);
@@ -1130,11 +1151,11 @@ function AtKey({
             left,
             top,
             width: VOICE_ROUND_KEY,
-            backgroundColor: pressed ? palette.actionKeyPressed : palette.actionKey,
+            backgroundColor: pressed ? palette.keyPressed : palette.key,
           },
         ]}
       >
-        <KText style={[styles.atText, { color: palette.caption }]}>@</KText>
+        <KText style={[styles.atText, { color: palette.foreground }]}>@</KText>
       </View>
       {selected !== null ? (
         <View
@@ -1142,12 +1163,9 @@ function AtKey({
           style={[
             styles.punctuation,
             {
-              left: Math.max(
-                2,
-                Math.min(stripLeft, width - 2 - punctuation.length * PUNCTUATION_ITEM),
-              ),
-              top: top + VOICE_ROUND_KEY / 2 - PUNCTUATION_ITEM / 2,
-              width: punctuation.length * PUNCTUATION_ITEM,
+              left: stripLeft,
+              top: top - PUNCTUATION_HEIGHT - PUNCTUATION_GAP,
+              width: stripWidth,
               backgroundColor: palette.key,
               shadowColor: palette.floatShadow,
             },
@@ -1163,12 +1181,12 @@ function AtKey({
               ]}
             >
               <KText
-                style={[
-                  styles.punctuationText,
-                  { color: palette.foreground, fontSize: symbol === ' ' ? 15 : 20 },
-                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+                style={{ color: palette.foreground, fontSize: symbol === ' ' ? 15 : 20 }}
               >
-                {symbol === ' ' ? '⌴' : symbol}
+                {symbol === ' ' ? spaceLabel : symbol}
               </KText>
             </View>
           ))}
@@ -1178,12 +1196,12 @@ function AtKey({
   );
 }
 
-/** Values for teaching bubbles and masks (same as Typeless: 16/22 characters, rounded corners, inner spacing 12, small triangle 6, fade out 300ms). */
+/** Keep the arrow centered over its target as the coaching text wraps. */
 const COACH_VEIL_FADE_MS = 300;
-const COACH_BUBBLE_HEIGHT = 46;
-const COACH_BUBBLE_GAP = 4;
+const COACH_BUBBLE_HEIGHT = 38;
+const COACH_BUBBLE_GAP = 3;
 const COACH_ARROW = 6;
-const COACH_ICON = 20;
+const COACH_ICON = 16;
 const COACH_BUBBLE_INSET = 8;
 
 const styles = StyleSheet.create({
@@ -1196,20 +1214,20 @@ const styles = StyleSheet.create({
   coachBubble: {
     minHeight: COACH_BUBBLE_HEIGHT,
     maxWidth: '100%',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 13,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 4,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 6,
     elevation: 6,
   },
-  coachText: { flexShrink: 1, fontSize: 16, lineHeight: 22, textAlign: 'center' },
+  coachText: { flexShrink: 1, fontSize: 14, lineHeight: 20, textAlign: 'center' },
   coachArrow: {
     width: COACH_ARROW * 2,
     height: COACH_ARROW * 2,
@@ -1224,7 +1242,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  statusText: { fontSize: VOICE_STATUS_FONT, lineHeight: VOICE_STATUS_HEIGHT },
+  statusText: { fontSize: VOICE_STATUS_FONT, lineHeight: VOICE_STATUS_HEIGHT, fontWeight: '500' },
   prompt: {
     position: 'absolute',
     left: 0,
@@ -1276,8 +1294,9 @@ const styles = StyleSheet.create({
   band: {
     position: 'absolute',
     left: -VOICE_CAPSULE_WIDTH,
-    top: 0,
-    bottom: 0,
+    bottom: 2,
+    height: 5,
+    borderRadius: 3,
     width: VOICE_CAPSULE_WIDTH,
   },
   bars: {
@@ -1315,8 +1334,8 @@ const styles = StyleSheet.create({
   atText: { fontSize: VOICE_AT_FONT, lineHeight: VOICE_AT_LINE },
   punctuation: {
     position: 'absolute',
-    height: PUNCTUATION_ITEM,
-    borderRadius: PUNCTUATION_ITEM / 2,
+    height: PUNCTUATION_HEIGHT,
+    borderRadius: PUNCTUATION_HEIGHT / 2,
     flexDirection: 'row',
     shadowOpacity: 0.18,
     shadowRadius: 8,
@@ -1325,10 +1344,9 @@ const styles = StyleSheet.create({
   },
   punctuationItem: {
     width: PUNCTUATION_ITEM,
-    height: PUNCTUATION_ITEM,
+    height: PUNCTUATION_HEIGHT,
     borderRadius: KEY_RADIUS * 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  punctuationText: {},
 });

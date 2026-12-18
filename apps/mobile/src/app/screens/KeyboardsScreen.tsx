@@ -53,8 +53,10 @@ export function KeyboardsScreen({ onBack }: { onBack(): void }): React.JSX.Eleme
   // Both entering edit mode and starting drag-and-drop require collapsing the expanded rows: these functions are mutually exclusive with left swipe.
   const dragging = drag !== null;
   useEffect(() => {
-    if (editing || dragging) setOpenRow(null);
-  }, [editing, dragging]);
+    if (editing || dragging || !canRemove) setOpenRow(null);
+    // When the last removable keyboard is gone the header action is disabled.
+    if (!canRemove) setEditing(false);
+  }, [editing, dragging, canRemove]);
 
   const offsetOf = (index: number): number => {
     if (!drag) return 0;
@@ -192,7 +194,7 @@ export function KeyboardsScreen({ onBack }: { onBack(): void }): React.JSX.Eleme
                   <Icon
                     name={entry.type === 'voice' ? 'mic' : 'keyboard'}
                     size={20}
-                    color={theme.accent}
+                    color={theme.foreground}
                   />
                   <ListGroup.ItemContent>
                     {/* Voice element names come from UI copy. IMEs display their endonyms. */}
@@ -220,7 +222,13 @@ export function KeyboardsScreen({ onBack }: { onBack(): void }): React.JSX.Eleme
         })}
         {/* The last entry is a link to HeroUI Native, not a fillable button; it opens a panel where screen-reader-friendly buttons can be read. */}
         <View style={styles.addRow}>
-          <TextLink label="添加新键盘" onPress={() => setAdding(true)} role="button" />
+          <Icon name="plus" size={18} color={theme.foreground} />
+          <TextLink
+            labelStyle={{ color: theme.foreground }}
+            label="添加新键盘"
+            onPress={() => setAdding(true)}
+            role="button"
+          />
         </View>
       </Card>
       {/* Copy is looked up by its source text, so each platform's sentence stays literal. */}
@@ -303,11 +311,13 @@ const createStyles = (theme: Theme) =>
       elevation: 6,
     },
     addRow: {
+      flexDirection: 'row',
+      gap: 8,
       minHeight: 56,
       paddingLeft: 16,
       paddingRight: 16,
       justifyContent: 'center',
-      alignItems: 'flex-start',
+      alignItems: 'center',
     },
     // Group description, group name, and group distance are shown according to the official list example.
     caption: { fontSize: 14, lineHeight: 20, color: theme.muted, marginLeft: 8, marginTop: 8 },

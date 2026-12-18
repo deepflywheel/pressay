@@ -329,7 +329,9 @@ describe('移动端账户存储与历史', () => {
     expect(history).not.toContain('onLongPress');
     expect(history).not.toContain('所有听写结果都会出现在这里');
     expect(history).toContain('mobile.history.keep_enabled_body');
-    expect(dictionary).toContain('删除这个词语？');
+    expect(dictionary).toContain(
+      "translate(locale, 'mobile.dictionary.delete_title', { word: entry.word })",
+    );
     expect(dictionary).toContain('const closeEditing = () => {');
     expect(dictionary).toContain("setWord('');");
   });

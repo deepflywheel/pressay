@@ -24,7 +24,7 @@
 "capsule_locked" = "再次點擊以完成";
 "capsule_connecting" = "準備錄音中…";
 "capsule_needs_app" = "先開啟 Pressay";
-"microphone_truncated" = "麥克風中斷，口述已結束";
+"microphone_truncated" = "錄音中斷，已寫入中斷前的內容";
 "next_keyboard" = "切換輸入法";
 "full_access_required_notice" = "需要完全訪問";
 "open_settings_action" = "開啟設定";

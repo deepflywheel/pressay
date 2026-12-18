@@ -209,6 +209,37 @@ describe('键盘页左滑移除', () => {
     expect(probes.alert).toHaveBeenCalledTimes(2);
   });
 
+  it('编辑时移除到只剩一个键盘，自动结束编辑并收起减号', () => {
+    const renderer = render([VOICE_KEYBOARD, ENGLISH]);
+    const edit = renderer.root.findAll(
+      (node) => String(node.type) === 'Pressable' && texts(node).includes('Edit'),
+    )[0]!;
+    act(() => edit.props.onPress());
+    const minusButtons = () =>
+      renderer.root.findAll(
+        (node) =>
+          typeof node.type === 'function' &&
+          node.props.isIconOnly === true &&
+          node.props.accessibilityLabel === 'Remove',
+      );
+    expect(minusButtons()).toHaveLength(2);
+    act(() => minusButtons()[1]!.props.onPress());
+    const buttons = probes.alert.mock.calls[0]![2] as { style: string; onPress?(): void }[];
+    act(() => {
+      buttons.find((button) => button.style === 'destructive')!.onPress!();
+      probes.keyboards = [VOICE_KEYBOARD];
+      renderer.update(
+        <LocaleProvider locale="en-US">
+          <KeyboardsScreen onBack={() => undefined} />
+        </LocaleProvider>,
+      );
+    });
+    expect(probes.dispatch).toHaveBeenCalledWith({ type: 'keyboard-remove', id: ENGLISH.id });
+    expect(minusButtons()).toHaveLength(0);
+    expect(texts(renderer.root)).toContain('Edit');
+    expect(handles(renderer.root)).toHaveLength(0);
+  });
+
   it('只剩一项或编辑态下不可左滑：没有左滑动作', () => {
     const single = render([VOICE_KEYBOARD]);
 

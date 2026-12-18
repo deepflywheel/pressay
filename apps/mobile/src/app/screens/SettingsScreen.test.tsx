@@ -129,7 +129,8 @@ describe('设置页', () => {
     );
 
     expect(headings.flatMap(texts)).toEqual([
-      'Keyboard and languages',
+      'Keyboards',
+      'Languages',
       'Privacy',
       'Live speech recognition',
       'Full-recording recognition',
@@ -145,7 +146,7 @@ describe('设置页', () => {
     const row = root
       .findAllByType(Row)
       .find((item) => item.props.title === 'mobile.punctuation.title')!;
-    expect(row.props.value).toBe('Smart');
+    expect(row.props.description).toBe('Smart');
     act(() => row.props.onPress());
     const sheet = () =>
       root.findAllByType(Sheet).find((item) => item.props.title === 'mobile.punctuation.title')!;

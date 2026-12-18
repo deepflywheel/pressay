@@ -7,17 +7,17 @@ and how contract values reach code that cannot import `@pressay/contracts`.
 
 ## Code layers
 
-| Layer                          | Location                                                                                                    | Runs on                                                |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Shared TypeScript packages     | `packages/*` (`@pressay/contracts`, `@pressay/local-storage`, ...)                                          | All three, through Metro                               |
-| Shared RN app                  | `apps/mobile/src`, `index.js`                                                                               | iOS, Android, HarmonyOS                                |
-| Shared RN keyboard UI          | `apps/mobile/index.keyboard.js`, `src/keyboard/KeyboardApp.tsx`                                             | Android IME and HarmonyOS IME (`RNApp`)                |
-| Shared C/C++                   | `apps/mobile/audio/codec` (Opus), `apps/mobile/ime/cpp` (librime session core)                              | Android (JNI), iOS (bridging header), HarmonyOS (NAPI) |
-| iOS native                     | `apps/mobile/ios` (Swift: host modules, Keyboard Extension)                                                 | iOS                                                    |
-| Android native                 | `apps/mobile/android` (Kotlin: host modules, `PressayKeyboardService`, `PressayVoiceClient`)                | Android                                                |
-| HarmonyOS native               | `apps/mobile/harmony/entry/src/main/ets` (ArkTS: IME controller, voice session, recorder, storage, modules) | HarmonyOS                                              |
-| HarmonyOS JS substitutes       | `apps/mobile/harmony/js-stubs`, `harmony/js-polyfills`, `metro.harmony.config.js`                           | HarmonyOS bundle only                                  |
-| Generated native contract copy | `*.generated.{swift,kt,h}` and `harmony/entry/src/main/ets/generated/*.generated.ts`                        | The matching native layer                              |
+| Layer                          | Location                                                                                                    | Runs on                                                         |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Shared TypeScript packages     | `packages/*` (`@pressay/contracts`, `@pressay/local-storage`, ...)                                          | All three, through Metro                                        |
+| Shared RN app                  | `apps/mobile/src`, `index.js`                                                                               | iOS, Android, HarmonyOS                                         |
+| Shared RN keyboard UI          | `apps/mobile/index.keyboard.js`, `src/keyboard/KeyboardApp.tsx`                                             | iOS Keyboard Extension, Android IME and HarmonyOS IME (`RNApp`) |
+| Shared C/C++                   | `apps/mobile/audio/codec` (Opus), `apps/mobile/ime/cpp` (librime session core)                              | Android (JNI), iOS (bridging header), HarmonyOS (NAPI)          |
+| iOS native                     | `apps/mobile/ios` (Swift: host modules, Keyboard Extension)                                                 | iOS                                                             |
+| Android native                 | `apps/mobile/android` (Kotlin: host modules, `PressayKeyboardService`, `PressayVoiceClient`)                | Android                                                         |
+| HarmonyOS native               | `apps/mobile/harmony/entry/src/main/ets` (ArkTS: IME controller, voice session, recorder, storage, modules) | HarmonyOS                                                       |
+| HarmonyOS JS substitutes       | `apps/mobile/harmony/js-stubs`, `harmony/js-polyfills`, `metro.harmony.config.js`                           | HarmonyOS bundle only                                           |
+| Generated native contract copy | `*.generated.{swift,kt,h}` and `harmony/entry/src/main/ets/generated/*.generated.ts`                        | The matching native layer                                       |
 
 The three native layers are independent ports of the same behavior. The
 HarmonyOS ArkTS layer is a port of the Android Kotlin layer, not a wrapper
@@ -37,8 +37,9 @@ Decide in this order and stop at the first rule that applies:
    machines, formatting): put it in `packages/` or `apps/mobile/src` so all
    three platforms run the same code. If the keyboard needs it, prefer the RN
    keyboard UI or the shared C/C++ core over three native ports.
-3. **UI**: `apps/mobile/src` (host app) or `src/keyboard` (Android and
-   HarmonyOS keyboards). The iOS Keyboard Extension stays native Swift.
+3. **UI**: `apps/mobile/src` (host app) or `src/keyboard` (shared
+   keyboard surface). The iOS Keyboard Extension hosts that surface in Swift
+   and supplies the system keyboard material and input mode selector.
 4. **System access** (audio session, IME lifecycle, permissions, files,
    background work): the native layer of each platform, behind the typed
    bridge in `src/native/mobile-runtime.ts`. Add it to every platform the

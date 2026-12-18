@@ -1,4 +1,4 @@
-import { SoundBars } from '../../ui/SoundBars';
+import { Landscape } from '../../ui/Landscape';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 import {
@@ -25,6 +25,8 @@ import {
   Button,
   Card,
   Heading,
+  EntitlementBadge,
+  Row,
   MenuSheet,
   PageHeader,
   Progress,
@@ -119,6 +121,8 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
   // The display rules for homepage statistics are described in the product behavior. The numerical conversions are shared with the desktop version.
   const summary = stats ? summarizeInsights(stats.stats) : null;
   const tag = localeTag(locale);
+  const pro = stats?.entitlement.source === 'pro';
+  const offline = !hasStats && !statsPending;
   const entitlementLabel = stats?.entitlement.source === 'pro' ? 'Pro' : 'Free';
 
   // When permissions are insufficient, the entire page is replaced with the corresponding permissions page, in the same order as Typeless. Once corrected, the page will return to the homepage upon every second review.
@@ -198,7 +202,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
   }
 
   return (
-    <Screen header={<PageHeader brand />}>
+    <Screen header={<PageHeader brand />} style={{ paddingTop: 0, paddingBottom: 14 }}>
       {Platform.OS === 'ios' && showReturnHint ? (
         <Notice style={styles.warningCard}>
           <Notice.Indicator />
@@ -252,17 +256,21 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
         </Notice>
       ) : null}
 
+      <View style={styles.hero}>
+        <Landscape scene="hero" />
+        {pro ? <EntitlementBadge pro /> : null}
+        <Heading align="center" style={styles.headline}>
+          {offline
+            ? 'mobile.home.offline'
+            : stats?.stats.totalRuns === 0
+              ? 'mobile.home.first'
+              : 'mobile.onboarding.finish.ready'}
+        </Heading>
+        <Text style={styles.heroHint}>
+          {offline ? 'mobile.home.check_network' : 'mobile.home.hint'}
+        </Text>
+      </View>
       <View style={styles.statsCard}>
-        <View style={styles.desktopHeader}>
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <Icon name="history" size={17} color={theme.foreground} />
-            <Text style={{ fontWeight: '600', color: theme.foreground }}>节省的时间</Text>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 3 }}>
-            <SoundBars scale={1.8} />
-            <SoundBars scale={1.5} />
-          </View>
-        </View>
         <View
           accessibilityLabel={
             statsPending ? translate(locale, 'mobile.home.stats_loading') : undefined
@@ -272,43 +280,42 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
         >
           <View style={styles.statsRow}>
             <Metric
-              featured
-              label="节省的时间"
+              label="累计字数"
+              loading={statsPending}
+              parts={
+                summary
+                  ? [{ value: formatInsightCount(summary.words, locale), unit: '字' }]
+                  : UNKNOWN_METRIC
+              }
+            />
+            <View style={styles.divider} />
+            <Metric
+              label="mobile.home.saved"
               loading={statsPending}
               parts={summary ? durationMetric(summary.savedMinutes, tag) : UNKNOWN_METRIC}
             />
           </View>
-          <Card style={styles.statsRowGap}>
-            <View style={styles.statsRow}>
-              <Metric
-                label="累计字数"
-                loading={statsPending}
-                parts={
-                  summary
-                    ? [{ value: formatInsightCount(summary.words, locale), unit: '字' }]
-                    : UNKNOWN_METRIC
-                }
-              />
-              <Metric
-                label="总口述时间"
-                loading={statsPending}
-                parts={
-                  summary?.dictationMinutes != null
-                    ? durationMetric(summary.dictationMinutes, tag)
-                    : UNKNOWN_METRIC
-                }
-              />
-              <Metric
-                label="平均口述速度"
-                loading={statsPending}
-                parts={
-                  summary && summary.wordsPerMinute > 0
-                    ? [{ value: `${Math.round(summary.wordsPerMinute)}`, unit: '每分钟字数' }]
-                    : UNKNOWN_METRIC
-                }
-              />
-            </View>
-          </Card>
+          <View style={styles.statsRow}>
+            <Metric
+              label="平均口述速度"
+              loading={statsPending}
+              parts={
+                summary && summary.wordsPerMinute > 0
+                  ? [{ value: `${Math.round(summary.wordsPerMinute)}`, unit: 'mobile.home.wpm' }]
+                  : UNKNOWN_METRIC
+              }
+            />
+            <View style={styles.divider} />
+            <Metric
+              label="mobile.home.duration"
+              loading={statsPending}
+              parts={
+                summary?.dictationMinutes != null
+                  ? durationMetric(summary.dictationMinutes, tag)
+                  : UNKNOWN_METRIC
+              }
+            />
+          </View>
         </View>
         {!hasStats && !statsPending ? (
           <Text style={styles.statsUnavailable}>统计会在联网后更新</Text>
@@ -326,75 +333,52 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
                   ? translate(locale, quotaExhaustedLabel)
                   : translate(locale, 'mobile.quota.compat_title', { plan: entitlementLabel })}
             </HeroCard.Title>
-            {stats?.entitlement.source === 'free' ? (
-              <Button
-                label={realtime ? 'mobile.quota.upgrade_pro' : 'mobile.home.upgrade'}
-                onPress={
-                  // HarmonyOS has no store channel yet: the website's pricing page sells Pro to the same account,
-                  // and the entitlement reaches the app like any web purchase.
-                  IS_HARMONY
-                    ? () => {
-                        void mobileRuntime
-                          .openUrl(localizedWebUrl(locale, '/pricing'))
-                          .catch(() => showToast('请稍后重试'));
-                      }
-                    : onUpgrade
-                }
-                size="sm"
-                variant="primary"
-                style={styles.upgradeButton}
-              />
-            ) : null}
-          </View>
-          <View style={styles.usageRow}>
-            {realtime ? (
-              <Text localize={false} style={styles.usageUsed}>
-                {translate(locale, 'mobile.quota.realtime_usage', {
-                  used: Math.min(
-                    quota.wordsUsedThisPeriod,
-                    quota.wordsLimitPerPeriod,
-                  ).toLocaleString(localeTag(locale)),
-                  limit: quota.wordsLimitPerPeriod.toLocaleString(localeTag(locale)),
-                })}
-              </Text>
-            ) : (
-              <>
-                <Text style={styles.usageUsed}>
-                  {quota.wordsUsedThisPeriod.toLocaleString(localeTag(locale))} /{' '}
+            <View style={styles.usageRow}>
+              {realtime ? (
+                <Text localize={false} style={styles.usageUsed}>
+                  {translate(locale, 'mobile.quota.realtime_usage', {
+                    used: Math.min(
+                      quota.wordsUsedThisPeriod,
+                      quota.wordsLimitPerPeriod,
+                    ).toLocaleString(localeTag(locale)),
+                    limit: quota.wordsLimitPerPeriod.toLocaleString(localeTag(locale)),
+                  })}
                 </Text>
-                <Text style={styles.usageLimit}>
-                  {quota.wordsLimitPerPeriod.toLocaleString(localeTag(locale))}
-                </Text>
-                <Text
-                  localize={false}
-                  style={styles.usageUnit}
-                >{` ${translate(locale, '字')}`}</Text>
-              </>
-            )}
-            {!realtime ? (
-              <HeroButton
-                accessibilityLabel={translate(locale, '本期额度')}
-                hitSlop={6}
-                isIconOnly
-                onPress={() =>
-                  showAlert(
-                    translate(locale, '本期额度'),
-                    translate(locale, 'mobile.quota.compat_info'),
-                    [{ text: translate(locale, '确定') }],
-                  )
-                }
-                size="sm"
-                style={styles.usageInfo}
-                variant="ghost"
-              >
-                <Icon color={theme.muted} name="info" size={18} />
-              </HeroButton>
-            ) : null}
+              ) : (
+                <>
+                  <Text style={styles.usageUsed}>
+                    {quota.wordsUsedThisPeriod.toLocaleString(localeTag(locale))} /{' '}
+                  </Text>
+                  <Text style={styles.usageLimit}>
+                    {quota.wordsLimitPerPeriod.toLocaleString(localeTag(locale))}
+                  </Text>
+                  <Text
+                    localize={false}
+                    style={styles.usageUnit}
+                  >{` ${translate(locale, '字')}`}</Text>
+                </>
+              )}
+              {!realtime ? (
+                <HeroButton
+                  accessibilityLabel={translate(locale, '本期额度')}
+                  hitSlop={6}
+                  isIconOnly
+                  onPress={() =>
+                    showAlert(
+                      translate(locale, '本期额度'),
+                      translate(locale, 'mobile.quota.compat_info'),
+                      [{ text: translate(locale, '确定') }],
+                    )
+                  }
+                  size="sm"
+                  style={styles.usageInfo}
+                  variant="ghost"
+                >
+                  <Icon color={theme.muted} name="info" size={18} />
+                </HeroButton>
+              ) : null}
+            </View>
           </View>
-          {/*
-           * The status is not an ornament: Exhaustion and impending end must be visible on the bar, a read-only copy is not enough.
-           * The progress bar will usually display the default emphasized blue color (color「Emphasized Blue」for progress bars), and will switch to warning when it is almost full, and to danger when it is completely full.
-           */}
           <Progress
             tint={
               realtime
@@ -433,33 +417,67 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
               额度每周一自动重置，用量以服务端已完成的口述为准。
             </Text>
           )}
+          {stats?.entitlement.source === 'free' ? (
+            <Button
+              label={realtime ? 'mobile.quota.upgrade_pro' : 'mobile.home.upgrade'}
+              onPress={
+                // HarmonyOS has no store channel yet: the website's pricing page sells Pro to the same account,
+                // and the entitlement reaches the app like any web purchase.
+                IS_HARMONY
+                  ? () => {
+                      void mobileRuntime
+                        .openUrl(localizedWebUrl(locale, '/pricing'))
+                        .catch(() => showToast('请稍后重试'));
+                    }
+                  : onUpgrade
+              }
+              size="sm"
+              variant="primary"
+              style={styles.upgradeButton}
+            />
+          ) : null}
         </Card>
       ) : null}
 
-      {!state.device.desktopBannerDismissed && !desktopSnoozed ? (
-        <View style={styles.desktopCard}>
-          <Icon color={theme.muted} name="display" size={20} />
-          <View style={{ flex: 1 }}>
+      {pro ? (
+        <>
+          <Heading type="h5" style={styles.modeTitle}>
+            mobile.home.modes
+          </Heading>
+          <Card>
+            <Row icon="mic" title="mobile.home.dictate" value="mobile.home.tap" />
+            <Row icon="globe" title="mobile.home.translate" value="mobile.home.swipe" />
+            <Row icon="sparkle" title="mobile.home.command" value="mobile.home.write" />
+          </Card>
+        </>
+      ) : null}
+
+      {!statsPending && !state.device.desktopBannerDismissed && !desktopSnoozed ? (
+        <Card style={styles.desktopCard}>
+          <Landscape scene="shore" />
+          <View style={styles.desktopHeader}>
+            <Icon color={theme.foreground} name="display" size={20} />
             <HeroCard.Title style={styles.desktopTitle}>
               {translate(locale, '在桌面上使用 Pressay')}
             </HeroCard.Title>
-            <Button
-              label="mobile.home.visit_website"
-              onPress={() => {
-                void mobileRuntime
-                  .openUrl(localizedWebUrl(locale))
-                  .catch(() => showToast('请稍后重试'));
-              }}
-              size="sm"
-              variant="ghost"
-              style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }}
+            <CloseButton
+              accessibilityLabel={translate(locale, '桌面版提示选项')}
+              onPress={() => setDesktopMenuOpen(true)}
             />
           </View>
-          <CloseButton
-            accessibilityLabel={translate(locale, '桌面版提示选项')}
-            onPress={() => setDesktopMenuOpen(true)}
+          <Text style={styles.desktopCaption}>mobile.home.desktop_platforms</Text>
+          <Button
+            label="mobile.home.visit_website"
+            onPress={() => {
+              void mobileRuntime
+                .openUrl(localizedWebUrl(locale))
+                .catch(() => showToast('请稍后重试'));
+            }}
+            size="sm"
+            trailingIcon={<Icon name="arrow-up-right" color={theme.surface} size={15} />}
+            style={{ alignSelf: 'flex-start', marginTop: 12 }}
           />
-        </View>
+        </Card>
       ) : null}
 
       {/*
@@ -501,12 +519,10 @@ function durationMetric(minutes: number, tag: string): MetricPart[] {
  *; The screen reading is handled by a short status message in the outer statistics section.
  */
 function Metric({
-  featured = false,
   label,
   parts,
   loading = false,
 }: {
-  featured?: boolean;
   label: string;
   parts: MetricPart[];
   loading?: boolean;
@@ -521,13 +537,16 @@ function Metric({
           <Skeleton className="h-6 w-24 rounded-md" />
         </View>
       ) : (
-        <Text>
+        <Text
+          adjustsFontSizeToFit
+          minimumFontScale={0.65}
+          numberOfLines={1}
+          style={styles.metricValue}
+        >
           {parts.map((part, index) => (
             <React.Fragment key={index}>
-              <Text
-                localize={false}
-                style={[styles.metricValue, featured && { fontSize: 54, lineHeight: 66 }]}
-              >
+              <Text localize={false} style={styles.metricValue}>
+                {index > 0 ? ' ' : ''}
                 {part.value}
               </Text>
               <Text localize={false} style={styles.metricUnit}>
@@ -537,7 +556,7 @@ function Metric({
           ))}
         </Text>
       )}
-      {!featured && <Text style={styles.metricLabel}>{label}</Text>}
+      <Text style={styles.metricLabel}>{label}</Text>
     </View>
   );
 }
@@ -557,59 +576,64 @@ const createStyles = (theme: Theme) =>
     warningAction: { alignSelf: 'flex-start', marginTop: 10 },
     gatePage: { flex: 1, paddingTop: 8 },
     // The margin inside the card is set to 16, which is the default value for HeroUI Card. The statistical values are presented in HeroUI's text-2xl size (24/32, tracking-tight), and the names are in 14-point font with a lighter color scheme.
-    statsCard: { paddingTop: 24 },
-    statsRow: { flexDirection: 'row' },
-    statsRowGap: {
-      marginTop: 22,
-      padding: 16,
-    },
-    statsUnavailable: { fontSize: 12, color: theme.muted, marginTop: 16 },
-    metric: { flex: 1 },
-    // The Skeleton is centered vertically at the same height as the numerical lines (line height of 32 for a 24-point font). This ensures that the card does not jump when the values are retrieved.
-    metricSkeleton: { height: 32, justifyContent: 'center' },
-    metricValue: {
-      fontSize: 20,
-      lineHeight: 28,
-      fontWeight: '600',
-      color: theme.foreground,
-      letterSpacing: -0.6,
-    },
-    metricUnit: { fontSize: 12, fontWeight: '500', color: theme.foreground },
-    metricLabel: { fontSize: 12, lineHeight: 20, color: theme.muted, marginTop: 2 },
-    usageCard: { padding: 16, marginTop: 16 },
-    usageTitle: { flexShrink: 1 },
-    usageRow: { marginTop: 14, flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
-    usageUsed: {
-      fontSize: 24,
-      lineHeight: 32,
-      fontWeight: '600',
-      color: theme.foreground,
-      letterSpacing: -0.6,
-    },
-    usageLimit: {
-      fontSize: 24,
-      lineHeight: 32,
-      fontWeight: '600',
-      color: theme.muted,
-      letterSpacing: -0.6,
-    },
-    usageUnit: { fontSize: 14, fontWeight: '500', color: theme.muted },
-    usageInfo: { marginLeft: 2 },
-    usageCaption: { fontSize: 14, lineHeight: 20, color: theme.muted, marginTop: 12 },
-    upgradeButton: { marginLeft: 8 },
-    desktopCard: {
-      flexDirection: 'row',
-      gap: 12,
+    hero: {
+      minHeight: 183,
+      marginHorizontal: -20,
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      paddingBottom: 86,
       alignItems: 'center',
-      paddingHorizontal: 6,
-      marginTop: 28,
+      gap: 6,
     },
-    desktopHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    desktopTitle: { flexShrink: 1 },
-    desktopBottom: {
+    headline: { fontSize: 29, lineHeight: 38, fontWeight: '600', letterSpacing: -0.9 },
+    heroHint: { fontSize: 15, lineHeight: 22, textAlign: 'center', color: theme.muted },
+    statsCard: { marginTop: -8, marginBottom: 4 },
+    statsRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7 },
+    divider: { width: StyleSheet.hairlineWidth, height: 36, backgroundColor: theme.border },
+    statsUnavailable: { fontSize: 13, color: theme.muted, marginTop: 12, textAlign: 'center' },
+    metric: { flex: 1, alignItems: 'center', paddingHorizontal: 6 },
+    metricSkeleton: { height: 36, justifyContent: 'center' },
+    metricValue: {
+      fontSize: 29,
+      lineHeight: 36,
+      fontWeight: '600',
+      color: theme.foreground,
+      letterSpacing: -0.8,
+      fontVariant: ['tabular-nums'],
+    },
+    metricUnit: { fontSize: 13, letterSpacing: 0, fontWeight: '500', color: theme.muted },
+    metricLabel: {
+      fontSize: 13,
+      lineHeight: 19,
+      color: theme.muted,
+      marginTop: 2,
+      textAlign: 'center',
+    },
+    usageCard: { paddingVertical: 15, paddingHorizontal: 18, marginTop: 6 },
+    usageTitle: { flexShrink: 1, fontSize: 16 },
+    usageRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
+    usageUsed: {
+      fontSize: 14,
+      lineHeight: 20,
+      fontWeight: '500',
+      color: theme.foreground,
+      flexShrink: 1,
+    },
+    usageLimit: { fontSize: 14, lineHeight: 20, color: theme.muted },
+    usageUnit: { fontSize: 13, color: theme.muted },
+    usageInfo: { marginLeft: 2 },
+    usageCaption: { fontSize: 13, lineHeight: 19, color: theme.muted, marginTop: 9 },
+    upgradeButton: { marginTop: 13 },
+    modeTitle: { marginVertical: 12, fontSize: 17 },
+    desktopCard: { paddingVertical: 14, paddingHorizontal: 18, marginTop: 13, overflow: 'hidden' },
+    desktopHeader: {
       flexDirection: 'row',
-      alignItems: 'flex-end',
+      alignItems: 'center',
       justifyContent: 'space-between',
-      marginTop: 12,
+      gap: 8,
+      marginBottom: 9,
+      flexWrap: 'wrap',
     },
+    desktopTitle: { flex: 1, fontSize: 16 },
+    desktopCaption: { fontSize: 14, lineHeight: 20, color: theme.muted },
   });

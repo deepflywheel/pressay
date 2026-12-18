@@ -134,11 +134,11 @@ export function AuthScreen(): React.JSX.Element {
     void mobileRuntime.openUrl(localizedWebUrl(locale, path));
 
   return (
-    <Screen backdrop style={styles.screen}>
+    <Screen backdrop={!challenge} style={styles.screen}>
       <View style={[styles.content, challenge && styles.challengeContent]}>
         <View style={styles.hero}>
           {!challenge && <BrandMark size={52} />}
-          <Heading align="center" type="h4">
+          <Heading align="center" style={styles.title}>
             {challenge ? 'mobile.auth.code_title' : 'mobile.auth.title'}
           </Heading>
           {challenge && (
@@ -196,7 +196,6 @@ export function AuthScreen(): React.JSX.Element {
         ) : (
           <View style={styles.form}>
             <View style={styles.field}>
-              <Text style={styles.label}>mobile.auth.email</Text>
               <Input
                 accessibilityLabel={translate(locale, 'mobile.auth.email')}
                 accessibilityHint={emailError}
@@ -208,6 +207,7 @@ export function AuthScreen(): React.JSX.Element {
                 maxLength={320}
                 placeholder="name@example.com"
                 returnKeyType="go"
+                style={styles.email}
                 variant="primary"
                 value={email}
                 onChangeText={(value) => {
@@ -247,7 +247,7 @@ export function AuthScreen(): React.JSX.Element {
                 accessibilityLabel="使用 Google 登录"
                 loading={busy === 'google'}
                 onPress={() => void signIn('google')}
-                variant="secondary"
+                variant="outline"
                 style={styles.provider}
               />
               <Button
@@ -257,7 +257,7 @@ export function AuthScreen(): React.JSX.Element {
                 accessibilityLabel="mobile.auth.apple"
                 loading={busy === 'apple'}
                 onPress={() => void signIn('apple')}
-                variant="secondary"
+                variant="outline"
                 style={styles.provider}
               />
             </View>
@@ -269,7 +269,7 @@ export function AuthScreen(): React.JSX.Element {
         <View style={styles.footer}>
           <TextLink
             label="mobile.update.check"
-            onPress={checkForMobileUpdate}
+            onPress={() => void checkForMobileUpdate(locale)}
             size="sm"
             labelStyle={styles.updateLabel}
           />
@@ -290,28 +290,35 @@ export function AuthScreen(): React.JSX.Element {
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    screen: { paddingHorizontal: 24, paddingBottom: 24 },
-    content: { flexGrow: 1, justifyContent: 'center', paddingTop: 24, paddingBottom: 44, gap: 34 },
-    challengeContent: { justifyContent: 'flex-start', paddingTop: 80, paddingBottom: 24 },
-    hero: { alignItems: 'center', gap: 12 },
-    form: { gap: 16 },
+    screen: { paddingHorizontal: 22, paddingBottom: 42 },
+    content: { flexGrow: 1, paddingTop: 108, paddingBottom: 34, gap: 28 },
+    challengeContent: { paddingTop: 38, gap: 31 },
+    hero: { alignItems: 'center', gap: 18 },
+    title: { fontSize: 28, lineHeight: 36, letterSpacing: -0.7 },
+    form: { gap: 14 },
     field: { gap: 6 },
-    label: { fontSize: 16, fontWeight: '500', color: theme.foreground },
-    recipient: { fontSize: 14, textAlign: 'center', color: theme.muted },
-    otp: { alignItems: 'center' },
-    divider: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    email: { minHeight: 52, fontSize: 16, paddingHorizontal: 16 },
+    recipient: {
+      marginTop: -7,
+      fontSize: 15,
+      lineHeight: 22,
+      textAlign: 'center',
+      color: theme.muted,
+    },
+    otp: { alignItems: 'center', marginBottom: 7 },
+    divider: { flexDirection: 'row', alignItems: 'center', gap: 15, paddingVertical: 5 },
     dividerLine: { flex: 1 },
     dividerText: { fontSize: 14, color: theme.muted },
-    providers: { flexDirection: 'row', gap: 10 },
+    providers: { flexDirection: 'row', gap: 12 },
     provider: { flex: 1 },
-    methodIcon: { width: 20, height: 20 },
-    footer: { alignItems: 'center', gap: 8 },
-    updateLabel: { fontWeight: '400' },
+    methodIcon: { width: 19, height: 19 },
+    footer: { alignItems: 'center', gap: 7 },
+    updateLabel: { fontWeight: '500', color: theme.foreground },
     terms: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       justifyContent: 'center',
       alignItems: 'center',
     },
-    termsText: { fontSize: 14, lineHeight: 20, color: theme.muted },
+    termsText: { fontSize: 13.5, lineHeight: 20, color: theme.foreground },
   });

@@ -6,6 +6,7 @@ import {
   REWRITE_CANCEL_LINE,
   REWRITE_LABEL_FONT,
   REWRITE_LABEL_LINE,
+  REWRITE_LABEL_OFFSET,
   REWRITE_RING_WIDTH,
   REWRITE_TITLE_FONT,
   REWRITE_TITLE_LINE,
@@ -49,6 +50,8 @@ export function RewritePicker({
   strings,
 }: RewritePickerProps): React.JSX.Element {
   const arc = rewriteArc(width, height);
+  // The English range name must fit even when its center is only 51pt from the edge.
+  const labelWidth = Math.max(0, Math.min(LABEL_BOX, width - 2 * REWRITE_LABEL_OFFSET - 16));
   const cancelActive = selected < 0;
   const cancel = rewriteCancelCircle(width, height, cancelActive);
   const ring = {
@@ -61,7 +64,7 @@ export function RewritePicker({
   };
   const segment = (index: 0 | 1): React.JSX.Element => {
     const active = selected === index;
-    const fill = active ? palette.returnFill : palette.actionKey;
+    const fill = active ? palette.foreground : palette.key;
     const clipLeft = index === 0 ? 0 : arc.capRightX;
     const clipWidth = index === 0 ? arc.capLeftX : width - arc.capRightX;
     const capX = index === 0 ? arc.capLeftX : arc.capRightX;
@@ -71,45 +74,39 @@ export function RewritePicker({
         <View style={[styles.clip, { left: clipLeft, width: clipWidth, height }]}>
           <View style={[styles.ring, ring, { left: ring.left - clipLeft, borderColor: fill }]} />
         </View>
-        {/* Only the half of the round end that sticks out into the gap: the unselected fill is translucent, and
-            overlapping the ring would darken the other half. */}
+        {/* The opaque end overlaps the ring, avoiding a seam on fractional pixel boundaries. */}
         <View
           style={[
-            styles.capClip,
+            styles.cap,
             {
-              left: index === 0 ? capX : capX - REWRITE_RING_WIDTH / 2,
+              left: capX - REWRITE_RING_WIDTH / 2,
               top: arc.capY - REWRITE_RING_WIDTH / 2,
+              backgroundColor: fill,
             },
           ]}
-        >
-          <View
-            style={[
-              styles.cap,
-              { left: index === 0 ? -REWRITE_RING_WIDTH / 2 : 0, backgroundColor: fill },
-            ]}
-          />
-        </View>
+        />
         <View
           accessibilityRole="button"
           accessibilityState={{ selected: active }}
           style={[
             styles.label,
             {
-              left: place.x - LABEL_BOX / 2,
-              top: place.y - REWRITE_LABEL_LINE / 2,
+              width: labelWidth,
+              left: place.x - labelWidth / 2,
+              top: place.y - REWRITE_RING_WIDTH / 2,
               transform: [{ rotate: `${place.rotateDeg}deg` }],
             },
           ]}
         >
           <KText
-            numberOfLines={1}
+            numberOfLines={2}
             adjustsFontSizeToFit
-            minimumFontScale={0.75}
+            minimumFontScale={0.8}
             style={[
               styles.labelText,
               {
                 fontWeight: active ? '600' : '400',
-                color: active ? palette.returnInk : palette.foreground,
+                color: active ? palette.panel : palette.foreground,
               },
             ]}
           >
@@ -134,7 +131,7 @@ export function RewritePicker({
             width: cancel.radius * 2,
             height: cancel.radius * 2,
             borderRadius: cancel.radius,
-            backgroundColor: cancelActive ? palette.actionKeyPressed : palette.actionKey,
+            backgroundColor: cancelActive ? palette.modifier : palette.switcherTrack,
           },
         ]}
       >
@@ -156,7 +153,7 @@ export function RewritePicker({
       <View style={[styles.title, { top: arc.titleCenterY - REWRITE_TITLE_LINE / 2, width }]}>
         <KText
           numberOfLines={1}
-          style={[styles.titleText, { fontWeight: '600', color: palette.foreground }]}
+          style={[styles.titleText, { fontWeight: '500', color: palette.foreground }]}
         >
           {title}
         </KText>
@@ -169,23 +166,15 @@ const styles = StyleSheet.create({
   root: { position: 'absolute', left: 0, top: 0, overflow: 'hidden' },
   clip: { position: 'absolute', top: 0, overflow: 'hidden' },
   ring: { position: 'absolute', backgroundColor: 'transparent' },
-  capClip: {
-    position: 'absolute',
-    width: REWRITE_RING_WIDTH / 2,
-    height: REWRITE_RING_WIDTH,
-    overflow: 'hidden',
-  },
   cap: {
     position: 'absolute',
-    top: 0,
     width: REWRITE_RING_WIDTH,
     height: REWRITE_RING_WIDTH,
     borderRadius: REWRITE_RING_WIDTH / 2,
   },
   label: {
     position: 'absolute',
-    width: LABEL_BOX,
-    height: REWRITE_LABEL_LINE,
+    height: REWRITE_RING_WIDTH,
     alignItems: 'center',
     justifyContent: 'center',
   },

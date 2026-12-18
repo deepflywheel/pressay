@@ -13,13 +13,7 @@ import {
   type TypingKeyboard,
 } from './layouts';
 import type { ReturnKeyType } from './model';
-import {
-  CALLOUT_FONT,
-  VARIANT_ITEM_WIDTH,
-  calloutFrame,
-  variantIndexAt,
-  variantStrip,
-} from './popups';
+import { CALLOUT_FONT, calloutFrame, variantIndexAt, variantStrip } from './popups';
 import { caseFor, keyboardLocale, type ShiftState } from './shift';
 import type { KeyboardStrings } from './strings.localized';
 import type { KeyboardPalette } from './theme';
@@ -214,7 +208,8 @@ function KeyCap({
 }): React.JSX.Element {
   const { spec, frame } = placed;
   const prominent = spec.kind === 'return';
-  const fill = prominent ? palette.returnFill : pressed ? palette.keyPressed : palette.key;
+  const base = spec.kind === 'character' || spec.kind === 'space' ? palette.key : palette.modifier;
+  const fill = prominent ? palette.returnFill : pressed ? palette.keyPressed : base;
   const ink = prominent ? palette.returnInk : palette.foreground;
   let content: React.JSX.Element | null = null;
   if (spec.kind === 'shift') {
@@ -232,14 +227,7 @@ function KeyCap({
           : FONT_MODIFIER;
     content = (
       // No need to use adjustsFontSizeToFit: On Android, it minimizes text in a fixed-width container; the font size remains geometric.
-      <KText
-        numberOfLines={1}
-        style={[
-          styles.label,
-          { fontSize, color: ink },
-          spec.kind === 'space' ? styles.spaceLabel : null,
-        ]}
-      >
+      <KText numberOfLines={1} style={[styles.label, { fontSize, color: ink }]}>
         {text}
       </KText>
     );
@@ -341,13 +329,13 @@ function VariantStrip({
           key={value}
           style={[
             styles.variant,
-            index === variants.index ? { backgroundColor: palette.returnFill } : null,
+            index === variants.index ? { backgroundColor: palette.foreground } : null,
           ]}
         >
           <KText
             style={[
               styles.variantText,
-              { color: index === variants.index ? palette.returnInk : palette.foreground },
+              { color: index === variants.index ? palette.panel : palette.foreground },
             ]}
           >
             {caseFor(value, shift, locale)}
@@ -366,8 +354,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   // Fill the key width and then center: In the systems fonts of manufacturers like Samsung, the measured font width of RN is relatively small. Without leaving any margin, the last character may be cut off.
-  label: { width: '100%', fontWeight: '400', textAlign: 'center', paddingHorizontal: 4 },
-  spaceLabel: { opacity: 0.4 },
+  label: { width: '100%', fontWeight: '400', textAlign: 'center' },
   popup: {
     position: 'absolute',
     borderRadius: KEY_RADIUS,
@@ -380,9 +367,9 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   calloutText: { fontSize: CALLOUT_FONT, fontWeight: '400' },
-  variantRow: { flexDirection: 'row', paddingVertical: 4 },
+  variantRow: { flexDirection: 'row', paddingVertical: 4, borderRadius: 13 },
   variant: {
-    width: VARIANT_ITEM_WIDTH,
+    flex: 1,
     alignSelf: 'stretch',
     borderRadius: 6,
     alignItems: 'center',

@@ -58,9 +58,12 @@ describe('计量口径', () => {
   it('字数指标在英文界面上只有一种说法', () => {
     expect(catalog['字'].en).toBe('words');
     expect(catalog['累计字数'].en).toBe('Total words');
-    expect(catalog['每分钟字数'].en).toBe('WPM');
-    for (const key of ['字', '累计字数', '每分钟字数']) {
-      expect(catalog[key].en.toLowerCase()).not.toContain('character');
+    const curated = JSON.parse(
+      readFileSync(path.resolve('src/ui/curated-localizations.json'), 'utf8'),
+    ) as Record<string, Row>;
+    expect(curated['mobile.home.wpm']!.en).toBe('WPM');
+    for (const item of [catalog['字'], catalog['累计字数'], curated['mobile.home.wpm']]) {
+      expect(item!.en.toLowerCase()).not.toContain('character');
     }
   });
 });

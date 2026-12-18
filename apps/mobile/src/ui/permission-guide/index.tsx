@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 import { IS_HARMONY } from '../../native/platform';
 import { AndroidKeyboardGuide, AndroidMicrophoneGuide } from './android';
-import { HarmonyMicrophoneSettingsGuide } from './harmony';
+import { HarmonyKeyboardGuide, HarmonyMicrophoneSettingsGuide } from './harmony';
 import {
   IosFullAccessGuide,
   IosKeyboardGuide,
@@ -29,6 +29,7 @@ export function MicrophoneGuide({ denied }: { denied: boolean }): React.JSX.Elem
 }
 
 export function KeyboardGuide(): React.JSX.Element {
+  if (IS_HARMONY) return <HarmonyKeyboardGuide />;
   return Platform.OS === 'ios' ? <IosKeyboardGuide /> : <AndroidKeyboardGuide />;
 }
 

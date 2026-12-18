@@ -13,7 +13,7 @@ const probes = vi.hoisted(() => ({
   progress: 0,
   progressOwner: undefined as string | null | undefined,
   systemLocale: 'zh-CN' as DisplayLocale,
-  os: 'ios' as 'ios' | 'android',
+  os: 'ios' as 'ios' | 'android' | 'harmony',
   appStateListener: null as null | ((state: string) => void),
   platformInfo: null as null | Record<string, unknown>,
   requestMicrophonePermission: vi.fn(async () => true),
@@ -93,6 +93,14 @@ vi.mock('../AppProvider', () => ({
     },
   }),
 }));
+vi.mock('../../native/platform', () => ({
+  get IS_HARMONY() {
+    return probes.os === 'harmony';
+  },
+  get KEYBOARD_PLATFORM() {
+    return probes.os === 'ios' ? 'ios' : 'android';
+  },
+}));
 vi.mock('../../native/mobile-runtime', () => ({
   mobileRuntime: {
     getPlatformInfo: () =>
@@ -127,7 +135,8 @@ import { KEYBOARD_CATALOG, VOICE_KEYBOARD, catalogItem } from '../../domain/keyb
 import { ONBOARDING_STEP_COUNT, ONBOARDING_STEPS } from '../../domain/onboarding';
 import { LocaleProvider } from '../../ui/i18n';
 import { Icon } from '../../ui/Icon';
-import { Button, Progress, Wordmark } from '../../ui/primitives';
+import { GlobeMenuArt } from '../../ui/GlobeMenuArt';
+import { BrandMark, Button, Progress, Wordmark } from '../../ui/primitives';
 import { OnboardingScreen } from './OnboardingScreen';
 
 const ENGLISH = 'ime:en-US:qwerty';
@@ -227,7 +236,7 @@ describe('引导的添加打字键盘步骤', () => {
 
     expect(checked(renderer.root)).toEqual([ENGLISH, PINYIN]);
 
-    press(button(renderer.root, 'Add and continue'));
+    press(button(renderer.root, 'Continue'));
 
     expect(keyboardActions()).toEqual([
       { type: 'keyboard-add', entry: catalogItem(ENGLISH)!.entry },
@@ -255,7 +264,7 @@ describe('引导的添加打字键盘步骤', () => {
     press(keyboardRow(renderer.root, PINYIN));
 
     expect(checked(renderer.root)).toEqual([ENGLISH]);
-    press(button(renderer.root, 'Add and continue'));
+    press(button(renderer.root, 'Continue'));
 
     expect(keyboardActions()).toEqual([
       { type: 'keyboard-add', entry: catalogItem(ENGLISH)!.entry },
@@ -279,7 +288,7 @@ describe('引导的添加打字键盘步骤', () => {
 
     expect(listedKeyboards(renderer.root)).toEqual([ENGLISH, PINYIN, german]);
     expect(checked(renderer.root)).toEqual([ENGLISH, PINYIN, german]);
-    press(button(renderer.root, 'Add and continue'));
+    press(button(renderer.root, 'Continue'));
 
     expect(keyboardActions()).toContainEqual({
       type: 'keyboard-add',
@@ -290,6 +299,31 @@ describe('引导的添加打字键盘步骤', () => {
 
 /** The Privacy Page and Desktop Guidance share the same set of commitments: three items are taken from the privacy section on the website homepage, and no additional set is provided. */
 /** Common spoken language steps: It is recommended to use the HeroUI Chip, which is removable with the selected language. */
+describe('引导首尾的品牌与语音操作', () => {
+  beforeEach(() => {
+    probes.platformInfo = null;
+  });
+  it.each([
+    ['zh-CN', '点一下 · 开始说', '再点一下 · 停止', '按下说话，不必打字'],
+    ['zh-TW', '點一下 · 開始說', '再點一下 · 停止', '按下說話，不必打字'],
+    ['en-US', 'Tap to speak', 'Tap again to stop', 'Press, say, don’t type'],
+  ] as const)('%s 使用同一组起停说明与官网结语', (locale, start, stop, title) => {
+    probes.progress = ONBOARDING_STEPS.intro;
+    const intro = render(locale).root;
+    expect(texts(intro)).toEqual(expect.arrayContaining([start, stop]));
+    probes.progress = ONBOARDING_STEPS.finish;
+    const finish = render(locale).root;
+    expect(finish.findByType(BrandMark).props.size).toBe(62);
+    expect(texts(finish)).toContain(title);
+    expect(
+      finish.findAll(
+        (node) =>
+          String(node.type) === 'Image' && String(node.props.source).endsWith('ridge-footer.png'),
+      ),
+    ).toHaveLength(1);
+  });
+});
+
 describe('引导的常用口述语言步骤', () => {
   beforeEach(() => {
     probes.progress = ONBOARDING_STEPS.spokenLanguage;
@@ -320,7 +354,26 @@ describe('引导的常用口述语言步骤', () => {
     ]);
   });
 
-  it('「确认并继续」与其他步骤一样贴底：选择面板不在页首页尾之间多占一格', () => {
+  it('语言面板按已显示的推荐值计数和勾选，移除后不再自动补入', () => {
+    const root = render('zh-CN').root;
+    press(button(root, '选择常用语言'));
+    const selectedLanguages = () =>
+      pressables(root, 'checkbox')
+        .filter((option) => option.props.accessibilityState.checked)
+        .map((option) => option.props.accessibilityLabel);
+    expect(selectedLanguages()).toEqual(expect.arrayContaining(['中文', '英语']));
+    expect(texts(root)).toContain('最多选择 3 种 · 当前 2/3');
+    const chinese = pressables(root, 'checkbox').find(
+      (option) => option.props.accessibilityLabel === '中文',
+    );
+    press(chinese);
+    expect(selectedLanguages()).toEqual(['英语']);
+    expect(texts(root)).toContain('最多选择 3 种 · 当前 1/3');
+    press(button(root, '继续'));
+    expect(probes.updatePreferences).toHaveBeenCalledWith({ spokenLanguages: ['en'] });
+  });
+
+  it('「继续」与其他步骤一样贴底：选择面板不在页首页尾之间多占一格', () => {
     const root = render().root;
     const page = root.find(
       (node) =>
@@ -332,9 +385,7 @@ describe('引导的常用口述语言步骤', () => {
 
     expect(
       last!.findAll(
-        (node) =>
-          String(node.type) === 'Pressable' &&
-          node.props.accessibilityLabel === 'Confirm and continue',
+        (node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'Continue',
       ),
     ).toHaveLength(1);
   });
@@ -406,7 +457,7 @@ describe('引导的翻译目标语言步骤', () => {
 
   it('选了目标语言点继续进入翻译练习；一种都没选连翻译练习一起越过', () => {
     probes.dispatch.mockClear();
-    press(button(render().root, 'Confirm and continue'));
+    press(button(render().root, 'Continue'));
 
     expect(probes.dispatch).toHaveBeenCalledWith({
       type: 'patch-device',
@@ -422,7 +473,7 @@ describe('引导的翻译目标语言步骤', () => {
           typeof node.props.onPress === 'function',
       )[0],
     );
-    press(button(root, 'Confirm and continue'));
+    press(button(root, 'Continue'));
 
     expect(probes.dispatch).toHaveBeenCalledWith({
       type: 'patch-device',
@@ -435,7 +486,7 @@ describe('引导的翻译目标语言步骤', () => {
 
     expect(texts(root)).toContain('English (United States)');
     expect(probes.updatePreferences).not.toHaveBeenCalled();
-    press(button(root, 'Confirm and continue'));
+    press(button(root, 'Continue'));
 
     expect(probes.updatePreferences).toHaveBeenCalledWith({ translationLanguages: ['en-US'] });
   });
@@ -451,7 +502,7 @@ describe('引导的翻译目标语言步骤', () => {
     press(removeButtons()[0]);
     // It returns to the candidate list of add panels, and there is no remove button in the selected list.
     expect(removeButtons()).toHaveLength(0);
-    press(button(root, 'Confirm and continue'));
+    press(button(root, 'Continue'));
 
     expect(probes.updatePreferences).toHaveBeenCalledWith({ translationLanguages: [] });
   });
@@ -491,6 +542,21 @@ function resetPractice(step: number): void {
 /** Practice Page: Identical to Typeless, no voice keys on this page. Use the voice keys on the keyboard to operate. */
 describe('引导的口述练习页', () => {
   beforeEach(() => resetPractice(ONBOARDING_STEPS.practice));
+
+  it.each([
+    [ONBOARDING_STEPS.practice, 'Tap the voice key,'],
+    [ONBOARDING_STEPS.translationPractice, 'Hold the voice key,'],
+    [ONBOARDING_STEPS.commandPractice, 'Tap the Write for me key,'],
+  ] as const)('练习 %s 把句中图标替换为完整的英文读屏文本', (step, prefix) => {
+    resetPractice(step);
+    const root = render().root;
+    const instructions = root.findAll(
+      (node) =>
+        String(node.type) === 'Text' && String(node.props.accessibilityLabel).startsWith(prefix),
+    );
+    expect(instructions).toHaveLength(1);
+    expect(instructions[0]!.props.accessibilityLabel).not.toContain('{key}');
+  });
 
   it('页内没有语音键：进页即聚焦空练习框弹出键盘，说明里画出键盘语音键', () => {
     const renderer = render('zh-CN');
@@ -667,7 +733,7 @@ describe('引导的口述练习页', () => {
     press(button(renderer.root, 'Continue'));
 
     expect(probes.dismissKeyboard).toHaveBeenCalled();
-    expect(texts(renderer.root)).toContain('Confirm and continue');
+    expect(texts(renderer.root)).toContain('Continue');
   });
 
   it('当前输入法不是 Pressay：整页换成切换页，输入框自动聚焦让键盘留在屏上；切回即回到练习', async () => {
@@ -894,7 +960,7 @@ describe('引导的权限阶段', () => {
 
     expect(advancedTo(ONBOARDING_STEPS.typingKeyboards)).toBe(true);
     expect(texts(renderer.root)).not.toContain('切换键盘以激活 Pressay。');
-    expect(texts(renderer.root)).toContain('添加打字键盘（可选）');
+    expect(texts(renderer.root)).toContain('添加打字键盘');
     renderer.unmount();
   });
 
@@ -935,6 +1001,23 @@ describe('引导的权限阶段', () => {
     renderer.unmount();
   });
 
+  it('HarmonyOS shows the checked Pressay input method above the globe until selected', async () => {
+    probes.os = 'harmony';
+    probes.progress = ONBOARDING_STEPS.switchKeyboard;
+    probes.platformInfo = { ...granted, keyboardSelected: false };
+    const renderer = render('zh-CN');
+    await flush();
+
+    const diagram = renderer.root.findByType(GlobeMenuArt);
+    expect(texts(diagram).slice(-3)).toEqual(['简体中文', 'Pressay', 'English (US)']);
+    expect(texts(diagram)).not.toContain('键盘设置…');
+    expect(texts(diagram)).toContain('换行');
+    expect(diagram.findByProps({ name: 'globe' })).toBeDefined();
+    const check = diagram.findByProps({ name: 'check' });
+    expect(texts(check.parent!)).toEqual(['Pressay']);
+    expect(advancedTo(ONBOARDING_STEPS.typingKeyboards)).toBe(false);
+  });
+
   it('练习时弹出的切换页：完全访问被关掉时就地提示去设置', async () => {
     probes.progress = ONBOARDING_STEPS.practice;
     probes.currentKeyboard = 'other';
@@ -944,7 +1027,14 @@ describe('引导的权限阶段', () => {
 
     expect(texts(renderer.root)).toContain('切换键盘以激活 Pressay。');
     expect(texts(renderer.root)).toContain('还没有完全访问');
-    expect(button(renderer.root, '前往设置')).toBeDefined();
+    const diagram = renderer.root.findByType(GlobeMenuArt);
+    expect(diagram.props.compact).toBe(true);
+    expect(texts(diagram)).toEqual(['键盘设置…', 'English (US)', 'Pressay']);
+    expect(diagram.findByType(Icon).props.name).toBe('globe');
+    const scroll = renderer.root.find((node) => String(node.type) === 'ScrollView');
+    expect(button(scroll, '前往设置')).toBeUndefined();
+    press(button(renderer.root, '前往设置'));
+    expect(probes.openKeyboardSettings).toHaveBeenCalledWith('fullAccess', expect.anything());
     renderer.unmount();
   });
 
@@ -986,7 +1076,7 @@ describe('引导的权限阶段', () => {
     },
   );
 
-  it('顶部显示进度条，练习时步骤计数替换为操作，没有字标与返回，引导只能向前', () => {
+  it('顶部仅显示进度条和练习操作，没有计数、字标与返回，引导只能向前', () => {
     for (const step of [
       ONBOARDING_STEPS.typingKeyboards,
       ONBOARDING_STEPS.practice,
@@ -995,7 +1085,7 @@ describe('引导的权限阶段', () => {
       probes.progress = step;
       const renderer = render('zh-CN');
       expect(renderer.root.findAll((node) => node.type === Wordmark)).toHaveLength(0);
-      expect(texts(renderer.root).includes(' / ')).toBe(step === ONBOARDING_STEPS.typingKeyboards);
+      expect(texts(renderer.root)).not.toContain(' / ');
       expect(button(renderer.root, '返回')).toBeUndefined();
       expect(renderer.root.findAll((node) => node.type === Progress)).toHaveLength(1);
       renderer.unmount();

@@ -16,9 +16,9 @@ import type { KeyboardStrings } from './strings.localized';
 import type { KeyboardPalette } from './theme';
 
 export interface TranslatePickerProps {
-  /** Block labels, left to right: translation target names, or the rewrite ranges. */
+  /** The account's translation targets, in display order. */
   readonly labels: readonly string[];
-  /** The top line: what releasing now does. */
+  /** Instruction above the language choices. */
   readonly title: string;
   /** The block where the finger is located; -1 indicates the cancel area. */
   readonly selected: number;
@@ -29,11 +29,8 @@ export interface TranslatePickerProps {
 }
 
 /**
- * Hold-and-swipe picker, identical to Typeless: it covers the whole keyboard. The top line says what releasing
- * does, the blocks are arranged in a curve below it, and below them is a whole section labeled "Release to cancel".
- * Used for the capsule's translation target and for the "Write for me" key's rewrite range.
- * It does not accept touch itself: the finger keeps sliding on the key it pressed, and the touch flow always
- * belongs to that key. Hits are determined by the root with the same geometric rules.
+ * The keyboard root tracks the original press while this full-screen picker is visible.
+ * Its hit testing and these language buttons share the same positions and tilt.
  */
 export function TranslatePicker({
   labels,
@@ -57,7 +54,7 @@ export function TranslatePicker({
       >
         <KText
           numberOfLines={1}
-          style={[styles.titleText, { fontWeight: '600', color: palette.foreground }]}
+          style={[styles.titleText, { fontWeight: '500', color: palette.foreground }]}
         >
           {title}
         </KText>
@@ -72,7 +69,7 @@ export function TranslatePicker({
             width: diameter,
             height: diameter,
             borderRadius: diameter / 2,
-            backgroundColor: selected < 0 ? palette.actionKeyPressed : palette.actionKey,
+            backgroundColor: selected < 0 ? palette.modifier : palette.switcherTrack,
           },
         ]}
       >
@@ -83,7 +80,7 @@ export function TranslatePicker({
             { color: palette.foreground, marginTop: TRANSLATE_CANCEL_LABEL_OFFSET },
           ]}
         >
-          {strings.releaseToCancel}
+          {selected < 0 ? strings.releaseToCancel : strings.cancel}
         </KText>
       </View>
       {pills.map((pill, index) => {
@@ -102,8 +99,7 @@ export function TranslatePicker({
                 width: pill.width,
                 height: pill.height,
                 borderRadius: pill.height / 2,
-                // Select to set the foreground color to solid black. The text will have two appearances: light and dark, both of which will contrast with the unselected keycaps. (On actual device, the dark appearance will have a lower floating background color than the keycaps.)
-                backgroundColor: active ? palette.returnFill : palette.key,
+                backgroundColor: active ? palette.foreground : palette.key,
                 transform: [{ rotate: `${pill.tiltDeg}deg` }],
               },
             ]}
@@ -116,7 +112,7 @@ export function TranslatePicker({
                 styles.pillText,
                 {
                   fontWeight: active ? '600' : '400',
-                  color: active ? palette.returnInk : palette.foreground,
+                  color: active ? palette.panel : palette.foreground,
                 },
               ]}
             >

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { IS_HARMONY, KEYBOARD_PLATFORM } from '../../native/platform';
@@ -12,7 +12,6 @@ import { Button, TextLink } from '../../ui/primitives';
 import { showAlert } from '../../ui/AlertDialog';
 import { StepHeading } from '../../ui/StepHeading';
 import { translate, useLocale } from '../../ui/i18n';
-import { useTheme, type Theme } from '../../ui/theme';
 
 /**
  * Permission Page: The permission setup phase and the homepage without permissions share the same set of pages.
@@ -36,8 +35,6 @@ export function PermissionPage({
   onPress(): void | Promise<void>;
 }): React.JSX.Element {
   const locale = useLocale();
-  const theme = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
   return (
     <View style={styles.page}>
       <View style={styles.body}>
@@ -171,7 +168,7 @@ export function FullAccessPage({ onPress }: { onPress(): void }): React.JSX.Elem
   return (
     <PermissionPage
       buttonLabel="允许完全访问"
-      description="开启完全访问后，Pressay 才能在任何 App 里工作。"
+      description="mobile.permission.full_access.description"
       help={{
         label: '为什么需要完全访问？',
         title: '为什么需要完全访问？',
@@ -185,10 +182,9 @@ export function FullAccessPage({ onPress }: { onPress(): void }): React.JSX.Elem
   );
 }
 
-const createStyles = (_theme: Theme) =>
-  StyleSheet.create({
-    page: { flex: 1, justifyContent: 'space-between', gap: 24 },
-    body: { gap: 24 },
-    actions: { gap: 14 },
-    helpButton: { alignSelf: 'center' },
-  });
+const styles = StyleSheet.create({
+  page: { flexGrow: 1, gap: 24 },
+  body: { flexGrow: 1, gap: 28 },
+  actions: { gap: 10 },
+  helpButton: { alignSelf: 'center', minHeight: 34 },
+});

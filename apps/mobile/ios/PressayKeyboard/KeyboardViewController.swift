@@ -2729,7 +2729,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       let quota = payload["quotaBackup"] as? Bool == true
       let slow = localized("quota_backup_slow")
       let message = quota ? localized("quota_backup_title") + "\n" + slow : slow
-      showNotice(.quotaBackup, text: message, action: nil, seconds: nil)
+      showNotice(.quotaBackup, text: message, action: nil, seconds: nil, tone: quota ? "warning" : "info")
     }
     liveText = (payload["liveText"] as? String) ?? ""
     partialText = (payload["partialText"] as? String) ?? ""

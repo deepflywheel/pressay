@@ -6,23 +6,23 @@
     },
     {
       "name": "kb_background",
-      "value": "#323232"
+      "value": "#222328"
     },
     {
       "name": "kb_key",
-      "value": "#66777777"
+      "value": "#46474F"
     },
     {
       "name": "kb_key_pressed",
-      "value": "#8CA0A0A0"
+      "value": "#676973"
     },
     {
       "name": "kb_action",
-      "value": "#33777777"
+      "value": "#46474F"
     },
     {
       "name": "kb_action_pressed",
-      "value": "#4D777777"
+      "value": "#676973"
     },
     {
       "name": "kb_foreground",

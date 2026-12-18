@@ -40,7 +40,7 @@ const LOCALES = {
   'zh-Hant': { play: 'zh-TW', system: 'zh-Hant-TW', number: '+12025550145' },
 };
 // Pressay Keyboard Light Background (src/keyboard/theme.ts androidBackground): The slogan is recognizable from the top edge of the keyboard.
-const KEYBOARD_BACKGROUND = [0xf1, 0xf1, 0xf1];
+const KEYBOARD_BACKGROUND = [0xd5, 0xd8, 0xdf];
 
 // The layout scales up proportionally with the canvas like the iOS version: the mobile screen is 840 wide, with a border and projection around it; the original text cards are wider than the mobile screen, placed in the blank area of the interface.
 const composer = createComposer({

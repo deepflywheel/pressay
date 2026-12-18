@@ -22,13 +22,13 @@ export function AccountScreen({ open }: { open(page: DetailPage): void }): React
   const pro = stats?.entitlement.source === 'pro';
 
   return (
-    <Screen header={<PageHeader title="账户" />}>
+    <Screen backdrop={276} header={<PageHeader title="账户" />}>
       {/* The row order is the same as for the Typeless account page; the entries are organized in the four sections of the desktop settings: Account, Settings, About, and Help. */}
       <Card style={styles.group}>
         <Row
-          avatar={<AccountAvatar uri={avatarUri} size={44} />}
+          avatar={<AccountAvatar uri={avatarUri} size={46} />}
           description="账户设置"
-          descriptionAccessory={<EntitlementBadge pro={pro} />}
+          badge={<EntitlementBadge pro={pro} />}
           onPress={() => open('account-settings')}
           // The email address is part of the user’s information; the alternative name is what actually determines the content of the message. Decisions are made independently within each branch, without relying on the rule “Don’t click unless it contains @”.
           title={user?.email ?? translate(locale, 'Pressay 用户')}
@@ -72,5 +72,5 @@ async function openUrl(url: string): Promise<void> {
 
 const styles = StyleSheet.create({
   // The group is 24 units away from another group, which has the same value as the `mb-6` indicated in the official list (components「Pages and Lists)».
-  group: { marginBottom: 24 },
+  group: { marginBottom: 16 },
 });

@@ -13,7 +13,7 @@ import type { BillingAccountView } from '@pressay/contracts';
 
 import { useApp } from '../AppProvider';
 import { clientActionOf, userFacingErrorKey } from '../../services/api-error';
-import { BrandMark, Button, ErrorText, Heading, PageHeader, Screen } from '../../ui/primitives';
+import { Button, ErrorText, Heading, PageHeader, Screen } from '../../ui/primitives';
 import { useTheme, type Theme } from '../../ui/theme';
 import { Text, translate, useLocale } from '../../ui/i18n';
 import { OTP_INPUT_PLATFORM_PROPS } from '../../ui/otp-input';
@@ -152,9 +152,9 @@ export function DeleteAccountScreen({
       revealEndOnKeyboard
     >
       <View style={styles.hero}>
-        {stage === 'email' ? (
+        {stage !== 'code' ? (
           <View style={styles.markWrap}>
-            <BrandMark size={52} />
+            <Icon name="trash" color={theme.danger} size={28} />
           </View>
         ) : null}
         <Heading align="center" type="h3">
@@ -254,7 +254,7 @@ export function DeleteAccountScreen({
                 icon={
                   m === 'apple' ? (
                     <Icon
-                      color={visible.length === 1 ? theme.accentForeground : theme.foreground}
+                      color={visible.length === 1 ? theme.surface : theme.foreground}
                       name="apple"
                     />
                   ) : m === 'google' ? (
@@ -262,7 +262,7 @@ export function DeleteAccountScreen({
                   ) : undefined
                 }
                 label={copy.label(m)}
-                variant={visible.length === 1 ? 'primary' : 'secondary'}
+                variant={visible.length === 1 ? 'primary' : 'outline'}
                 disabled={!!busy || (m === 'email_otp' && seconds > 0)}
                 onPress={() => void (m === 'email_otp' ? send() : verify(m))}
               />
@@ -318,7 +318,7 @@ export function DeleteAccountScreen({
           </>
         )}
         {error ? <ErrorText center>{error}</ErrorText> : null}
-        <View style={[styles.actions, stage === 'email' && styles.actionsSingle]}>
+        <View style={[styles.actions, stage !== 'code' && styles.actionsSingle]}>
           <Button disabled={busy !== null} label="取消" onPress={onCancel} variant="ghost" />
           {stage === 'code' ? (
             <Button
@@ -339,13 +339,13 @@ const digits = (text: string): string => text.replace(/\D/g, '');
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    subscription: { backgroundColor: theme.surface, padding: 16, borderRadius: 14, gap: 8 },
+    subscription: { backgroundColor: theme.surface, padding: 16, borderRadius: 19, gap: 8 },
     hero: { alignItems: 'center', marginTop: 12 },
     markWrap: {
-      width: 88,
-      height: 88,
-      borderRadius: 24,
-      backgroundColor: theme.surfaceSecondary,
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      backgroundColor: theme.surface,
       alignItems: 'center',
       justifyContent: 'center',
       marginBottom: 22,

@@ -1,6 +1,13 @@
 import React from 'react';
 import { Image, type ImageStyle, type StyleProp } from 'react-native';
 
+import eye from './icons/eye.png';
+import arrowLeft from './icons/arrow-left.png';
+import shieldCheck from './icons/shield-check.png';
+import creditCard from './icons/credit-card.png';
+import arrowsRotateRight from './icons/arrows-rotate-right.png';
+import arrowUpRight from './icons/arrow-up-right.png';
+import text from './icons/text.png';
 import apple from './icons/apple.png';
 import ban from './icons/ban.png';
 import changelog from './icons/changelog.png';
@@ -48,6 +55,13 @@ import userActive from './icons/user-active.png';
  * Stop using Unicode symbols for icons: The font fallback ⌕ and ⎘ differ at both ends and do not align with the desktop.
  */
 const SOURCES = {
+  eye,
+  'arrow-left': arrowLeft,
+  'shield-check': shieldCheck,
+  'credit-card': creditCard,
+  'arrows-rotate-right': arrowsRotateRight,
+  'arrow-up-right': arrowUpRight,
+  text,
   apple,
   ban,
   changelog,

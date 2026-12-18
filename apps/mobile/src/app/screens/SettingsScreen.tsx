@@ -158,27 +158,32 @@ export function SettingsScreen({
   return (
     <Screen header={<PageHeader onBack={onBack} title="设置" />}>
       {/* Partition and desktop settings have the same name and order: Keyboard → Language (Interface, Common Narratives, Translation Target) → Privacy; Only items that have been applied on mobile devices are displayed. */}
-      <SectionHeader first title="mobile.settings.input" />
+      <SectionHeader first title="mobile.settings.keyboard_group" />
       <Card>
         <Row
+          icon="keyboard"
           description="增删与排序切换条上的键盘"
           onPress={() => setPage('keyboards')}
           title="Pressay 键盘"
         />
+      </Card>
+      <SectionHeader title="mobile.settings.language_group" />
+      <Card>
         <Row
-          value={
+          description={
             explicitLocale
               ? INTERFACE_LANGUAGE_NAMES[explicitLocale]
               : translate(locale, 'mobile.language.follow_system', {
                   language: INTERFACE_LANGUAGE_NAMES[systemLocale],
                 })
           }
-          valueIsUserContent
+          descriptionIsUserContent
           onPress={() => setPicker('interface')}
+          icon="globe"
           title="界面语言"
         />
         <Row
-          value={
+          description={
             preferences.spokenLanguages.length === 0
               ? translate(locale, 'mobile.settings.dictation_languages.default', {
                   languages: formatList(
@@ -191,17 +196,19 @@ export function SettingsScreen({
                   preferences.spokenLanguages.map((code) => localizedLanguageName(locale, code)),
                 )
           }
-          valueIsUserContent
+          descriptionIsUserContent
           onPress={() => setPicker('spoken')}
+          icon="mic"
           title="mobile.settings.dictation_languages"
         />
         <Row
+          icon="text"
           title="mobile.punctuation.title"
-          value={punctuation.label}
+          description={punctuation.label}
           onPress={() => setPicker('punctuation')}
         />
         <Row
-          value={
+          description={
             preferences.translationLanguages.length === 0
               ? translate(locale, 'mobile.translation.choose')
               : formatList(
@@ -211,8 +218,9 @@ export function SettingsScreen({
                   ),
                 )
           }
-          valueIsUserContent
+          descriptionIsUserContent
           onPress={() => setPage('translation')}
+          icon="quill"
           title="mobile.translation.title"
         />
       </Card>
@@ -396,12 +404,15 @@ function PrivacySection({
           <Text style={styles.caption}>mobile.settings.privacy.live_intro</Text>
           {selected && providers && providers.length > 1 ? (
             <>
-              <Row
-                title="mobile.settings.speech.priority"
-                description={providerLabel(selected.id)}
-                descriptionIsUserContent
-                onPress={() => setPickerOpen(true)}
-              />
+              <Card>
+                <Row
+                  icon="mic"
+                  title="mobile.settings.speech.priority"
+                  description={providerLabel(selected.id)}
+                  descriptionIsUserContent
+                  onPress={() => setPickerOpen(true)}
+                />
+              </Card>
               <Sheet
                 description="mobile.settings.speech.fallback"
                 title="mobile.settings.speech.priority"
@@ -505,10 +516,10 @@ const createStyles = (theme: Theme) =>
     sectionTitleFirst: { marginTop: 8 },
     privacy: { gap: 18 },
     caption: { fontSize: 14, lineHeight: 20, color: theme.muted },
-    disclosure: { gap: 7 },
+    disclosure: { gap: 10 },
     disclosureTitle: { fontSize: 15, fontWeight: '600', color: theme.foreground },
     historyLink: { alignSelf: 'flex-start' },
-    provider: { padding: 12, gap: 5 },
+    provider: { padding: 16, gap: 6 },
     providerHeader: {
       flexDirection: 'row',
       flexWrap: 'wrap',

@@ -8,10 +8,10 @@ import { Dim, GuideFrame, useGuidePalette } from './permission-guide/parts';
  * Schematic diagram of switching to Pressay: The system input method selection box on the lower half of the phone screen, with Pressay selected.
  * The same outer frame and color values as the permission page demo.
  * Drawn by code using HeroUI semantic colors, following the system's depth, no longer distributed with bitmap images; the image contains only the brand name, used in three languages.
- * The coordinates are 312 × 300, converted to the size of the mobile phone's inner screen (the inner screen origin is inside the outer frame 11, and on the canvas, it corresponds to an inner screen y=49).
+ * The first visible point inside the phone is y=49, as in the other permission guides.
  */
-const ART_HEIGHT = 300;
-const SHEET = { left: 22, top: 64, width: 202, height: 218 };
+const ART_HEIGHT = 322;
+const SHEET = { left: 22, top: 83, width: 202, height: 218 };
 const ROW_TOPS = [40, 82, 124, 166] as const;
 const SELECTED = 1;
 const PLACEHOLDER_WIDTHS = [92, 0, 76, 104] as const;
@@ -60,7 +60,6 @@ export function SwitchKeyboardArt(): React.JSX.Element {
           );
         })}
       </View>
-      <View style={[styles.homeIndicator, { backgroundColor: palette.knob }]} />
     </GuideFrame>
   );
 }
@@ -92,13 +91,4 @@ const styles = StyleSheet.create({
   radioDot: { width: 7, height: 7, borderRadius: 4 },
   placeholder: { height: 8, borderRadius: 4 },
   name: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
-  homeIndicator: {
-    position: 'absolute',
-    left: 77,
-    top: 316,
-    width: 92,
-    height: 5,
-    borderRadius: 3,
-    opacity: 0.75,
-  },
 });

@@ -504,7 +504,7 @@ describe('iOS 语音唤起与宿主回程', () => {
     const guide = read('src/app/screens/KeyboardReturnScreen.tsx');
 
     expect(guide).not.toContain('destination');
-    expect(guide).toContain('mobile.keyboard_return.refining_direct_body');
+    expect(guide).not.toContain('mobile.keyboard_return.refining_direct_body');
     expect(guide).toContain('mobile.keyboard_return.refining_direct_status');
     expect(guide).not.toContain('编辑区');
     expect(guide).toContain('点按开始连续口述，再次点按停止。');
