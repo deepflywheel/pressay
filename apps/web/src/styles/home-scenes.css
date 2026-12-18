@@ -134,7 +134,7 @@
 }
 
 .scene-label .waveform {
-  color: var(--accent);
+  color: var(--surface-foreground);
   width: 30px;
   height: 24px;
   gap: 2px;
@@ -178,7 +178,7 @@
 .scene-result p:last-child::after {
   content: '\2060';
   margin-inline-start: 3px;
-  border-inline-end: 2px solid var(--accent);
+  border-inline-end: 2px solid currentColor;
 }
 
 @media (max-width: 760px) {

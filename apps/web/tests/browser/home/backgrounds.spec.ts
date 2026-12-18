@@ -16,7 +16,7 @@ async function checkTheme(page: Page, scheme: 'light' | 'dark') {
       background: token('background'),
       surface: token('surface'),
       foreground: token('foreground'),
-      accent: token('accent'),
+      surfaceForeground: token('surface-foreground'),
       muted: token('muted'),
     };
     swatch.remove();
@@ -29,13 +29,27 @@ async function checkTheme(page: Page, scheme: 'light' | 'dark') {
   );
   await expect(page.locator('.reply-landscape')).toHaveCSS('opacity', dark ? '0.74' : '1');
   await expect(page.locator('#privacy')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(page.locator('[data-transfer="audio"]')).toHaveCSS('color', colors.accent);
-  await expect(page.locator('[data-transfer="context"]')).toHaveCSS('color', colors.muted);
+  for (const [kind, color, weight] of [
+    ['audio', colors.foreground, '2px'],
+    ['context', colors.muted, '1px'],
+  ]) {
+    const leg = page.locator(`[data-transfer="${kind}"]`);
+    await expect(leg.locator('span')).toHaveCSS('color', color);
+    await expect(leg.locator('i')).toHaveCSS('background-color', color);
+    await expect(leg.locator('i')).toHaveCSS('height', weight);
+  }
+  for (const wave of await page.locator('.route-sound').all()) {
+    await expect(wave).toHaveCSS('stroke', colors.foreground);
+  }
   await expect(page.locator('#open-source')).toHaveCSS(
     'background-color',
     dark ? colors.surface : colors.background,
   );
   await expect(page.locator('.mark-study svg path')).toHaveCSS('fill', colors.foreground);
+  await expect(page.locator('.mark-study g[fill] circle').first()).toHaveCSS(
+    'stroke',
+    colors.muted,
+  );
   await expect(page.locator('.mode-stage')).toHaveCSS(
     'background-blend-mode',
     dark ? 'multiply' : 'normal',
@@ -43,6 +57,21 @@ async function checkTheme(page: Page, scheme: 'light' | 'dark') {
   for (const selector of ['.hero-download', '.final-cta .cta-download']) {
     await expect(page.locator(selector)).toHaveCSS('background-color', colors.foreground);
   }
+  await expect(page.locator('.reply-send')).toHaveCSS('background-color', colors.surfaceForeground);
+  await expect(page.locator('.reply-send')).toHaveCSS('color', colors.surface);
+  for (const wave of await page.locator('.reply-caption .waveform, .scene-label .waveform').all()) {
+    await expect(wave).toHaveCSS('color', colors.surfaceForeground);
+  }
+  const carets = await page.evaluate(() => [
+    getComputedStyle(document.querySelector('.reply-placeholder')!, '::before')
+      .borderInlineStartColor,
+    getComputedStyle(document.querySelector('.reply-answer')!, '::after').borderInlineStartColor,
+    ...Array.from(
+      document.querySelectorAll('.scene-result p:last-child'),
+      (el) => getComputedStyle(el, '::after').borderInlineEndColor,
+    ),
+  ]);
+  expect(carets).toEqual(Array(5).fill(colors.surfaceForeground));
   for (const selector of [
     '.reply-source',
     '.reply-input',

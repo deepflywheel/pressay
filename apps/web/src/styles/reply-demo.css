@@ -57,7 +57,7 @@
   font-weight: 500;
 }
 .reply-caption .waveform {
-  color: var(--accent);
+  color: var(--surface-foreground);
   zoom: 0.75;
 }
 .reply-speech b {
@@ -90,8 +90,8 @@
 .reply-send {
   width: 1.78em;
   border-radius: 50%;
-  color: var(--accent-foreground);
-  background: var(--accent);
+  color: var(--surface);
+  background: var(--surface-foreground);
 }
 .reply-answer {
   text-wrap: balance;
@@ -112,7 +112,7 @@
 .reply-answer::after,
 .reply-placeholder::before {
   content: '';
-  border-left: 2px solid var(--accent);
+  border-inline-start: 2px solid var(--surface-foreground);
   margin-inline: 1px 2px;
 }
 /* The product's voice capsule uses the dark Discord surface on both canvases. */

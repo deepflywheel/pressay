@@ -53,10 +53,10 @@
   stroke-linejoin: round;
 }
 .route-sound {
-  stroke: var(--accent);
   stroke-width: 2.5;
 }
 .route-leg {
+  --route-weight: 1px;
   display: grid;
   gap: 12px;
   padding-bottom: 28px;
@@ -67,17 +67,15 @@
 .route-leg i {
   display: block;
   position: relative;
-  height: 1px;
+  height: var(--route-weight);
   background: currentColor;
 }
 .route-leg[data-transfer='audio'] {
-  color: var(--accent);
-}
-.dark .route-leg[data-transfer='audio'] span {
-  color: var(--chart-4);
+  --route-weight: 2px;
+  color: var(--foreground);
+  font-weight: 500;
 }
 .route-leg[data-transfer='audio'] i {
-  height: 2px;
   transform: rotate(180deg);
 }
 .route-leg i::after {
@@ -87,8 +85,8 @@
   top: 50%;
   width: 8px;
   height: 8px;
-  border-top: 1.5px solid currentColor;
-  border-right: 1.5px solid currentColor;
+  border-top: var(--route-weight) solid currentColor;
+  border-right: var(--route-weight) solid currentColor;
   transform: translateY(-50%) rotate(45deg);
 }
 .privacy-content .privacy-link,
