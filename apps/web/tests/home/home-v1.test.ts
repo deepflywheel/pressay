@@ -96,7 +96,13 @@ describe('首页五屏', () => {
       expect([...hero.querySelectorAll('.reply-speech s')].map((el) => el.textContent)).toEqual(
         HOME_HERO.speech.filter((part) => part.removed).map((part) => part.words[locale]),
       );
-      expect(hero.querySelector('.reply-answer')?.textContent).toBe(HOME_HERO.result[locale]);
+      expect(hero.querySelector('.reply-question')?.textContent).toBe(HOME_HERO.incoming[locale]);
+      expect(hero.querySelector('.reply-placeholder')?.textContent).toBe(
+        HOME_HERO.placeholder[locale],
+      );
+      expect(hero.querySelector('.reply-input .reply-answer')?.textContent).toBe(
+        HOME_HERO.result[locale],
+      );
       expect(
         doc.querySelector(
           '[data-app-marquee], .hero-platforms, .privacy-points, .language-grid, .voice-stroke',
@@ -197,6 +203,7 @@ describe('首页五屏', () => {
       expect(downloads.map((link) => link.getAttribute('href'))).toEqual([url, url, url]);
       const cta = doc.querySelector('#devices')!;
       expect(cta.querySelector('h2')?.textContent).toBe(HOME_DEVICES.title[locale]);
+      expect(cta.querySelector('p')?.textContent).toBe(HOME_DEVICES.body[locale]);
       expect(cta.querySelectorAll('a')).toHaveLength(2);
       const platforms = cta.querySelector('.other-platforms')!;
       expect(platforms.textContent?.trim()).toBe(HOME_CTA.platforms[locale]);

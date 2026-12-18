@@ -1,13 +1,13 @@
 ---
 import { Link } from '@heroui/react';
 
-import { SOURCE_CODE_URL } from '../content/chrome';
+import { VOICE_FLOW_URL, selfHostingUrl } from '../content/chrome';
 import { HOME_PRIVACY } from '../content/home';
 import { THIRD_PARTY_SERVICES } from '../content/legal';
 import { pick } from '../content/locale-copy';
 import { TRUST_CONTROLS, TRUST_COPY, TRUST_ROUTES, TRUST_TITLE } from '../content/trust';
 import Base from '../layouts/base.astro';
-import { localizedPath, PREFIXES, type SiteLocale } from '../lib/site-locale';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
 import ReadingIndex from './reading-index.astro';
 import '../styles/reading.css';
 import TrustScenarios from '../react/trust-scenarios';
@@ -55,7 +55,7 @@ const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale,
           <div class="technical-links">
             <Link
               className="reading-next"
-              href={`${SOURCE_CODE_URL}/blob/main/docs/architecture.md#voice-and-data-flow`}
+              href={VOICE_FLOW_URL}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -63,7 +63,7 @@ const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale,
             </Link>
             <Link
               className="reading-next"
-              href={`${SOURCE_CODE_URL}/blob/main/apps/docs/src/content/docs/${PREFIXES[locale]}/self-hosting.md`}
+              href={selfHostingUrl(locale)}
               target="_blank"
               rel="noopener noreferrer"
             >

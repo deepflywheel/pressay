@@ -45,6 +45,8 @@ export const HOME_HERO = {
   triggerWin: copy('按右 Alt 说话', 'Press right Alt', '按右 Alt 說話'),
   keyboard: copy('Pressay 键盘', 'Pressay Keyboard', 'Pressay 鍵盤'),
   example: copy('口述回复消息', 'Dictate a reply', '口述回覆訊息'),
+  incoming: copy('你到哪儿了？', 'Where are you?', '你到哪裡了？'),
+  placeholder: copy('信息', 'Message', '訊息'),
   spoken: copy('你说', 'You say', '你說'),
   written: copy('Pressay 写下', 'Pressay writes', 'Pressay 寫下'),
   play: copy('播放演示', 'Play demo', '播放示範'),
@@ -170,9 +172,9 @@ export const HOME_PRIVACY = {
     '從用戶端到伺服器端，\n全部開源。',
   ),
   license: copy(
-    '采用 MIT 许可，你也可以自行部署。',
-    'MIT licensed. Run it on your own server, too.',
-    '採用 MIT 授權，你也可以自行部署。',
+    '语音发给谁，源码可查。采用 MIT 许可，支持自行部署。',
+    'Check where your audio goes or host Pressay yourself. The code is MIT licensed.',
+    '語音傳給誰，原始碼可查。採用 MIT 授權，支援自行架設。',
   ),
   openSource: copy(
     'Pressay 的客户端和服务端都以 MIT 许可开源。你可以查看音频发往哪里、文字如何处理，也可以自己部署服务。',

@@ -14,17 +14,20 @@ const t = (value: Copy) => pick(locale, value);
 ---
 
 <div class="reply-demo home-width" role="group" aria-label={t(copy.example)} data-reply="idle">
-  <div class="reply-stage" id="reply-example">
+  <div class="reply-stage" id="reply-example" data-frame="complete">
+    <p class="reply-question">{t(copy.incoming)}</p>
     <div class="reply-source">
-      <span
-        class="reply-caption"
-        data-reply-hint
-        data-macos-label={t(copy.triggerMac)}
-        data-windows-label={t(copy.triggerWin)}
-        data-android-label={t(copy.keyboard)}
-        data-ios-label={t(copy.keyboard)}
-        >{t(copy.spoken)}</span
-      >
+      <div class="reply-caption">
+        <VoiceWaveform />
+        <span
+          data-reply-hint
+          data-macos-label={t(copy.triggerMac)}
+          data-windows-label={t(copy.triggerWin)}
+          data-android-label={t(copy.keyboard)}
+          data-ios-label={t(copy.keyboard)}
+          >{t(copy.spoken)}</span
+        >
+      </div>
       <p class="reply-speech">
         {copy.speech.map(({ words, removed, duration }, i) => <span data-duration={duration}
           >{removed ? <s>{t(words)}</s> : t(words)}{i < copy.speech.length - 1 && locale === 'en-US'
@@ -33,9 +36,29 @@ const t = (value: Copy) => pick(locale, value);
         >)}
       </p>
     </div>
-    <div class="reply-input">
-      <span class="reply-caption">{t(copy.written)}</span>
-      <p class="reply-answer">{t(copy.result)}</p>
+    <div class="reply-compose">
+      <svg class="reply-add" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <path
+          d="M12 20h16M20 12v16"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </svg>
+      <div class="reply-input">
+        <span class="sr-only">{t(copy.written)}</span>
+        <span class="reply-placeholder" aria-hidden="true">{t(copy.placeholder)}</span>
+        <p class="reply-answer">{t(copy.result)}</p>
+        <svg class="reply-send" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path
+            d="M16 24V8m-7 7 7-7 7 7"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </div>
     </div>
   </div>
   <div class="voice-capsule" data-design-theme="discord" data-theme="dark">
@@ -61,12 +84,32 @@ const t = (value: Copy) => pick(locale, value);
     const button = demo.querySelector('button')!;
     const caption = button.querySelector('[data-caption]')!;
     const phrases = Array.from(demo.querySelectorAll<HTMLElement>('.reply-speech span'));
+    const stage = demo.querySelector<HTMLElement>('.reply-stage')!;
+    const question = demo.querySelector('.reply-question')!;
     const answer = demo.querySelector('.reply-answer')!;
     const live = demo.querySelector('[aria-live]')!;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     let timer: number | undefined;
 
+    // Keep each phrase at its final size so later words never move the earlier ones.
+    for (const phrase of phrases) {
+      const text = phrase.querySelector('s') ?? phrase;
+      const words = text.textContent!.split(/(\s+)|(?=[\u3000-\u9fff])/u).filter(Boolean);
+      const interval = Number(phrase.dataset.duration) / words.length;
+      text.replaceChildren(
+        ...words.map((word, i) => {
+          if (!word.trim()) return word;
+          const fragment = document.createElement('b');
+          fragment.style.setProperty('--delay', `${Math.round(i * interval)}ms`);
+          fragment.textContent = word;
+          return fragment;
+        }),
+      );
+    }
+
     function show(state: 'idle' | 'listening' | 'writing' | 'complete') {
+      // Preserve the last frame during the exit transition, even when stopped mid-sentence.
+      if (state !== 'idle') stage.dataset.frame = state;
       demo.dataset.reply = state;
       button.setAttribute('aria-expanded', String(state !== 'idle'));
       const label =
@@ -82,7 +125,6 @@ const t = (value: Copy) => pick(locale, value);
 
     function reset() {
       window.clearTimeout(timer);
-      phrases.forEach((phrase) => phrase.style.removeProperty('visibility'));
       show('idle');
       live.textContent = '';
     }
@@ -102,8 +144,10 @@ const t = (value: Copy) => pick(locale, value);
         return;
       }
       show('listening');
-      live.textContent = phrases.map((node) => node.textContent).join('');
-      phrases.forEach((phrase) => (phrase.style.visibility = 'hidden'));
+      live.textContent = [question.textContent, ...phrases.map((node) => node.textContent)].join(
+        '',
+      );
+      phrases.forEach((phrase) => phrase.removeAttribute('data-spoken'));
       let index = 0;
       function speak() {
         const phrase = phrases[index++];
@@ -112,7 +156,7 @@ const t = (value: Copy) => pick(locale, value);
           timer = window.setTimeout(finish, 450);
           return;
         }
-        phrase.style.removeProperty('visibility');
+        phrase.setAttribute('data-spoken', '');
         timer = window.setTimeout(speak, Number(phrase.dataset.duration));
       }
       speak();

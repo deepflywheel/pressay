@@ -72,6 +72,8 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         await page.goto(`/${locale}/`);
         const sample = page.locator('.reply-demo');
         const button = sample.getByRole('button');
+        const incoming = sample.locator('.reply-question');
+        const placeholder = sample.locator('.reply-placeholder');
         const response = sample.locator('.reply-answer');
         const speech = sample.locator('.reply-speech');
         await expect(button).toHaveAccessibleName(/.+/u);
@@ -89,6 +91,11 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         await expect(sample).toHaveAttribute('data-reply', 'listening');
         await expect(button).toHaveAttribute('aria-expanded', 'true');
         await expect(response).toBeHidden();
+        await expect(incoming).toBeVisible();
+        await expect(incoming).toHaveText(/你到哪儿了|你到哪裡了|Where are you/u);
+        await expect(placeholder).toBeVisible();
+        const composer = sample.locator('.reply-input');
+        const inputSize = await composer.evaluate((el) => [el.clientWidth, el.clientHeight]);
         await expect(speech.locator('span:visible')).toHaveCount(1);
         await expect(speech.locator('s').first()).toHaveCSS('text-decoration-line', 'none');
         await page.clock.runFor(3600);
@@ -102,6 +109,11 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         await page.clock.runFor(500);
         await expect(sample).toHaveAttribute('data-reply', 'complete');
         await expect(response).toBeVisible();
+        await expect(placeholder).toBeHidden();
+        await expect(incoming).toBeVisible();
+        expect(await composer.evaluate((el) => [el.clientWidth, el.clientHeight])).toEqual(
+          inputSize,
+        );
         await expect(response).not.toHaveText(/南[門门]|south gate/u);
         await expect(response).toHaveText(/西[門门]|west gate/u);
         await expect(speech.locator('s')).toHaveCount(2);

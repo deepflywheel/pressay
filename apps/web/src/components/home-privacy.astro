@@ -120,7 +120,11 @@ const anchors = [
   <div class="home-width source-content">
     <div>
       <h2 id="source-title">{t(copy.sourceTitle)}</h2>
-      <p class="source-license">{t(copy.license)}</p>
+      <p class="source-license">
+        {t(copy.license)
+          .split(/(?<=。)/u)
+          .map((sentence) => <span>{sentence}</span>)}
+      </p>
       <Link
         href={SOURCE_CODE_URL}
         target="_blank"
@@ -150,7 +154,18 @@ const anchors = [
         <path d="M9 117 20 1M40 116 51 -2M-14 52 88 11" stroke-dasharray="1.3 1.3" />
         <circle cx="55" cy="44.5" r="39.5" />
       </g>
-      <g set:html={mark} />
+      <g id="source-mark" set:html={mark} />
+      <mask id="ridge-mask" mask-type="alpha">
+        <use href="#source-mark" />
+      </mask>
+      <image
+        class="source-ridge"
+        href="/images/ridge.webp"
+        width="100"
+        height="100"
+        preserveAspectRatio="xMidYMid slice"
+        mask="url(#ridge-mask)"
+      />
       <g stroke="var(--accent)" stroke-width=".35" fill="var(--surface)">
         <path
           fill="none"

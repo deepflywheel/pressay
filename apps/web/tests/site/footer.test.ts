@@ -1,29 +1,48 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
-import { FOOTER_GROUPS } from '../../src/content/chrome';
+import { FOOTER_GROUPS, SOURCE_CODE_URL } from '../../src/content/chrome';
+import { HOME_FOOTER } from '../../src/content/home-footer';
 import { SEO_ENTITY, entityLocale } from '../../src/lib/seo';
 import { LOCALES, pageHtml } from '../support/site';
 
 describe('页脚', () => {
-  it('三语首页页脚保留独立图标、版权和四个常用入口，菜单中的安全与政策链接均可在无脚本时打开', () => {
+  it('三语首页页脚展示完整字标和定位，四组链接、版权与返回顶部均独立可用', () => {
     for (const { prefix, locale } of LOCALES) {
       const home = new JSDOM(pageHtml(prefix, '')).window.document;
       const footer = home.querySelector('footer')!;
-      expect(footer.querySelector('.footer-brand svg[aria-hidden="true"]')).not.toBeNull();
-      expect(footer.querySelector('p')?.textContent).toMatch(/^© \d{4} Pressay$/u);
-      const links = (selector: string) =>
-        [...footer.querySelectorAll(selector)].map((link) => link.getAttribute('href'));
+      expect(footer.querySelector('.footer-brand svg[aria-label="Pressay"]')).not.toBeNull();
+      expect(footer.querySelector('.footer-brand p')?.textContent).toBe(
+        HOME_FOOTER.description[locale],
+      );
+      expect(footer.querySelector('.footer-baseline p')?.textContent).toMatch(/^© \d{4} Pressay$/u);
+      expect(footer.querySelector('a[href="#top"]')?.textContent).toBe(HOME_FOOTER.top[locale]);
+      expect(footer.querySelector('button, astro-island')).toBeNull();
+      const groups = [...footer.querySelectorAll('section')];
+      expect(groups.map((group) => group.querySelector('h2')?.textContent)).toEqual(
+        [FOOTER_GROUPS.product, HOME_FOOTER.open, FOOTER_GROUPS.support, FOOTER_GROUPS.legal].map(
+          (heading) => heading[locale],
+        ),
+      );
       const paths = (slugs: string[]) => slugs.map((slug) => `/${prefix}/${slug}/`);
-      expect(links('li:not(.policy-link) a')).toEqual(
-        paths(['updates', 'help', 'contact', 'privacy']),
+      const destinations = groups.map((group) =>
+        [...group.querySelectorAll('li a')].map((link) => link.getAttribute('href')),
       );
-      expect(footer.querySelector('[data-policy-menu]')?.getAttribute('aria-label')).toBe(
-        FOOTER_GROUPS.legal[locale],
-      );
-      expect(links('.policy-link a')).toEqual(paths(['trust', 'terms', 'cookies', 'refund']));
-      for (const path of paths(['download', 'pricing'])) {
-        expect(footer.querySelector(`a[href="${path}"]`)).toBeNull();
-        expect(home.querySelector(`a[href="${path}"]`)).not.toBeNull();
+      expect(destinations).toEqual([
+        paths(['download', 'pricing', 'updates']),
+        [
+          SOURCE_CODE_URL,
+          `${SOURCE_CODE_URL}/blob/main/docs/architecture.md#voice-and-data-flow`,
+          `${SOURCE_CODE_URL}/blob/main/apps/docs/src/content/docs/${prefix}/self-hosting.md`,
+        ],
+        paths(['help', 'trust', 'contact']),
+        paths(['privacy', 'terms', 'cookies', 'refund']),
+      ]);
+      const external = [...footer.querySelectorAll<HTMLAnchorElement>('a[target="_blank"]')];
+      expect(external.map((link) => link.href)).toEqual(destinations[1]);
+      for (const link of external) {
+        expect(link.relList.contains('noopener')).toBe(true);
+        expect(link.relList.contains('noreferrer')).toBe(true);
+        expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
       }
     }
   });

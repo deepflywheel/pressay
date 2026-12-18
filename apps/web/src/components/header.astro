@@ -169,7 +169,16 @@ const items = [
   :global(.dark) .site-header {
     background: var(--background);
   }
-  .site-header[data-scrolled]:not([data-home])::after {
+  @supports (backdrop-filter: blur(1px)) {
+    .site-header[data-home][data-scrolled] {
+      background: color-mix(in srgb, var(--surface) 82%, transparent);
+      backdrop-filter: blur(22px);
+    }
+    :global(.dark) .site-header[data-home][data-scrolled] {
+      background: color-mix(in srgb, var(--background) 82%, transparent);
+    }
+  }
+  .site-header[data-scrolled]::after {
     content: '';
     position: absolute;
     inset: auto 0 0;

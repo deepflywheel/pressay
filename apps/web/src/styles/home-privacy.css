@@ -111,10 +111,17 @@
   }
 }
 #open-source {
-  background: var(--background);
+  position: relative;
+  isolation: isolate;
+  background: var(--mist);
 }
-.dark #open-source {
-  background: var(--surface);
+#open-source::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(var(--paper), var(--mist) 24% 76%, var(--paper));
 }
 .source-content {
   display: grid;
@@ -130,7 +137,7 @@
   white-space: pre-line;
 }
 .source-license {
-  color: var(--foreground);
+  color: color-mix(in srgb, var(--muted) 80%, var(--foreground));
   font-size: clamp(17px, 1.4vw, 20px);
   margin-bottom: clamp(20px, 3.7svh, 36px);
 }
@@ -147,6 +154,7 @@
     padding-block: 76px;
   }
   #privacy-title:lang(zh) span,
+  .source-license:lang(zh) span,
   .privacy-reason:lang(zh) span {
     display: block;
   }
@@ -213,6 +221,12 @@
 }
 
 @media (max-height: 740px) and (max-width: 699px) {
+  .source-content {
+    gap: 18px;
+  }
+  .mark-study {
+    width: min(48%, 204px);
+  }
   .privacy-section,
   #open-source {
     padding-block: 34px;
@@ -233,5 +247,58 @@
   }
   .route-leg i {
     width: 36px;
+  }
+}
+
+.source-ridge {
+  opacity: 0.74;
+}
+.dark .source-ridge {
+  opacity: 0.35;
+}
+@media (forced-colors: active) {
+  .source-ridge {
+    display: none;
+  }
+}
+
+/* Trace the two transfers in order as the diagram enters the viewport. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .dictation-route {
+      view-timeline-name: --transfers;
+    }
+    .route-leg i::before {
+      content: '';
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      top: 50%;
+      opacity: 0;
+      animation: transfer linear both;
+      animation-timeline: --transfers;
+      animation-range: cover 9% cover 29%;
+    }
+    .route-leg[data-transfer='context'] i::before {
+      animation-range: cover 27% cover 49%;
+    }
+    @keyframes transfer {
+      from {
+        left: 0;
+        transform: translate(-50%, -50%);
+        opacity: 0;
+      }
+      15%,
+      85% {
+        opacity: 1;
+      }
+      to {
+        left: 100%;
+        transform: translate(-50%, -50%);
+        opacity: 0;
+      }
+    }
   }
 }

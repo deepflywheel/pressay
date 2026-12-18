@@ -134,6 +134,7 @@
 }
 
 .scene-label .waveform {
+  color: var(--accent);
   width: 30px;
   height: 24px;
   gap: 2px;

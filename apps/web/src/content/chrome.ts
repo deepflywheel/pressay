@@ -1,7 +1,12 @@
+import { PREFIXES, type SiteLocale } from '../lib/site-locale';
 import type { Copy } from './locale-copy';
 
 // Shared by the site navigation, download page, privacy section and llms.txt.
 export const SOURCE_CODE_URL = 'https://github.com/deepflywheel/pressay';
+
+export const VOICE_FLOW_URL = `${SOURCE_CODE_URL}/blob/main/docs/architecture.md#voice-and-data-flow`;
+export const selfHostingUrl = (locale: SiteLocale) =>
+  `${SOURCE_CODE_URL}/blob/main/apps/docs/src/content/docs/${PREFIXES[locale]}/self-hosting.md`;
 
 export const HEADER: {
   /** The accessible name for the logo link, which is not displayed on the screen but can be read out by a screen reader, should also be provided in all three languages. */
