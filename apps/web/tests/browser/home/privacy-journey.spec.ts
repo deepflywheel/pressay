@@ -73,6 +73,9 @@ for (const [locale, reply, provider, routing] of journeys) {
         width < 700,
       );
       expect(routeParts).toHaveLength(5);
+      const captions = privacy.locator('.route-node small');
+      await expect(captions).toHaveCount(3);
+      for (const caption of await captions.all()) await expect(caption).toBeVisible();
       for (let i = 1; i < routeParts.length; i++) {
         expect(routeParts[i]![0]!).toBeGreaterThanOrEqual(routeParts[i - 1]![1]! - 1);
       }
@@ -106,6 +109,9 @@ for (const [locale, reply, provider, routing] of journeys) {
         /识别服务商|辨識服務商|speech provider/u,
       );
       await expect(routes.locator('dd').first()).toContainText('Soniox');
+      await expect(routes.locator('dd').first()).toContainText(
+        /两家服务都可用时|兩家服務都可用時|When both services are available/u,
+      );
       await expect(routes.locator('dd').first()).toContainText(
         /阿里云百炼|阿里雲百煉|Alibaba Cloud Model Studio/u,
       );

@@ -110,7 +110,7 @@ describe('首页五屏', () => {
       ).toBeNull();
     });
 
-    it(`${prefix} 隐私图仅显示设备发出的音频和文字，详情页可查完整数据流向、架构与自托管`, async () => {
+    it(`${prefix} 隐私图标出服务商选择、本机历史和云端正文留存，两条路径均从设备发出且可查看详情`, async () => {
       const doc = await render();
       const section = doc.querySelector('#privacy')!;
       const copy = HOME_PRIVACY;
@@ -124,9 +124,22 @@ describe('首页五屏', () => {
       const route = section.querySelector('figure')!;
       const flow = copy.diagram;
       expect(route.getAttribute('aria-label')).toBe(flow.label[locale]);
-      expect(
-        [...route.querySelectorAll('[data-node]')].map((el) => el.textContent?.trim()),
-      ).toEqual([flow.provider[locale], flow.device[locale], flow.cloud[locale]]);
+      const nodes = [...route.querySelectorAll('[data-node]')];
+      expect(nodes.map((node) => node.getAttribute('data-node'))).toEqual([
+        'provider',
+        'device',
+        'cloud',
+      ]);
+      expect(nodes.map((node) => node.querySelector('span')?.textContent)).toEqual([
+        flow.provider[locale],
+        flow.device[locale],
+        flow.cloud[locale],
+      ]);
+      expect(nodes.map((node) => node.querySelector('small')?.textContent)).toEqual([
+        flow.providerChoice[locale],
+        flow.localHistory[locale],
+        flow.textRetention[locale],
+      ]);
       expect(route.querySelectorAll('[data-transfer]')).toHaveLength(2);
       for (const [data, to] of [
         ['audio', 'provider'],

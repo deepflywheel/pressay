@@ -36,10 +36,10 @@
 .dictation-route {
   --symbol-width: clamp(60px, 6vw, 80px);
   display: grid;
-  grid-template-columns: 1fr 1.2fr 1fr 1.2fr 1fr;
+  grid-template-columns: 1fr 1.08fr 1fr 1.08fr 1fr;
   align-items: start;
-  max-width: 946px;
-  margin: clamp(62px, 12svh, 114px) auto clamp(52px, 9.3svh, 92px);
+  max-width: 990px;
+  margin: clamp(56px, 10svh, 94px) auto clamp(42px, 7svh, 70px);
 }
 .route-node {
   display: grid;
@@ -49,6 +49,16 @@
   font-weight: 500;
   line-height: 1.45;
   letter-spacing: -0.015em;
+}
+.route-node small {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+  text-wrap: balance;
 }
 .route-symbol {
   width: var(--symbol-width);
@@ -225,7 +235,7 @@
 @media (max-width: 699px) {
   .dictation-route {
     --symbol-width: 56px;
-    margin-block: 40px;
+    margin-block: 36px;
     grid-template-columns: auto;
     width: fit-content;
     gap: 10px;
@@ -240,10 +250,16 @@
     padding: 0;
     font-size: 16px;
   }
+  .route-node {
+    text-align: start;
+  }
+  .route-node small {
+    margin-top: 3px;
+  }
   .route-leg {
     --direction: 90deg;
     font-size: 14px;
-    height: 76px;
+    height: 66px;
   }
   .route-leg > span {
     position: static;
@@ -251,7 +267,7 @@
   }
   .route-leg i {
     grid-area: 1/1;
-    width: 66px;
+    width: 54px;
     justify-self: center;
   }
   .route-leg[data-transfer='audio'] {
@@ -283,14 +299,14 @@
     line-height: 1.55;
   }
   .dictation-route {
-    margin-block: 24px;
+    margin-block: 20px;
     gap: 6px;
   }
   .route-leg {
-    height: 60px;
+    height: 52px;
   }
   .route-leg i {
-    width: 52px;
+    width: 46px;
   }
 }
 

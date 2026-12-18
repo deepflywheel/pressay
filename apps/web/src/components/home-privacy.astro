@@ -55,7 +55,10 @@ const anchors = [
             class="route-sound"
           />
         </svg>
-        <span>{t(flow.provider)}</span>
+        <div>
+          <span>{t(flow.provider)}</span>
+          <small>{t(flow.providerChoice)}</small>
+        </div>
       </div>
       <div
         class="route-leg"
@@ -82,7 +85,10 @@ const anchors = [
           />
           <path class="route-sound" d="M24 27v3m5-6v9m5-14v19m5-22v25m5-19v13m5-9v5" />
         </svg>
-        <span>{t(flow.device)}</span>
+        <div>
+          <span>{t(flow.device)}</span>
+          <small>{t(flow.localHistory)}</small>
+        </div>
       </div>
       <div
         class="route-leg"
@@ -104,7 +110,10 @@ const anchors = [
           <path d="M24 53h41a16 16 0 0 0 1-32A22 22 0 0 0 24 24a14.5 14.5 0 0 0 0 29Z" />
           <path d="M33 31h24M33 39h16" />
         </svg>
-        <span>{t(flow.cloud)}</span>
+        <div>
+          <span>{t(flow.cloud)}</span>
+          <small>{t(flow.textRetention)}</small>
+        </div>
       </div>
     </figure>
 

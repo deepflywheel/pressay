@@ -164,8 +164,11 @@ export const HOME_PRIVACY = {
   diagram: {
     label: copy('实时口述时的数据流向', 'How live dictation works', '即時口述時的資料流向'),
     provider: copy('语音识别服务商', 'Speech provider', '語音辨識服務商'),
+    providerChoice: copy('你可以自行选择', 'You choose', '你可以自行選擇'),
     device: copy('你的设备', 'Your device', '你的裝置'),
+    localHistory: copy('口述历史仅存本机', 'History stays local', '口述記錄僅存本機'),
     cloud: copy('Pressay 云端', 'Pressay cloud', 'Pressay 雲端'),
+    textRetention: copy('处理后不保留正文', 'Text isn’t retained', '處理後不保留正文'),
     audio: copy('口述音频', 'Dictation audio', '口述音訊'),
     context: copy('转写文字与必要上下文', 'Transcript and context', '轉寫文字與必要上下文'),
   },
