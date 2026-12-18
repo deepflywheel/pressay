@@ -21,12 +21,7 @@ export interface AccountMenuProps {
 /** The mouse will briefly cross the boundary when moving from the profile to the menu: there is a slight delay before retracting, allowing for this brief gap. */
 export const HOVER_CLOSE_DELAY_MS = 150;
 
-/**
- * Page header account entry. Login state is determined only by the same-origin Cookie session:
- * When logged in, the page header downloads, replacing the CTA with a user icon. The menu expands when hovered, and the avatar and menu area retracts. Inside, there are an email option and a "Log Out" button.
- * Log out after confirmation via HeroUI AlertDialog. After confirmation, delete the session according to the contract. Stay on the current page and only refresh the login status.
- * When the session is unavailable or not logged in, nothing is rendered, and the page header remains in its public state.
- */
+/** Only a valid same-origin session replaces the header download link with this menu. */
 export default function AccountMenu(props: AccountMenuProps) {
   const [avatar, setAvatar] = useState<string | null>(null);
   const [email, setEmail] = useState<string | null>(null);
@@ -95,24 +90,43 @@ export default function AccountMenu(props: AccountMenuProps) {
   return (
     <div data-session-menu onMouseEnter={hoverOpen} onMouseLeave={hoverClose}>
       <Dropdown isOpen={menuOpen} onOpenChange={setMenuOpen}>
-        <Button isIconOnly variant="ghost" size="sm" aria-label={props.accountLabel}>
-          <Avatar className="size-5" key={avatar}>
+        <Button variant="ghost" className="session-trigger" aria-label={props.accountLabel}>
+          <Avatar className="session-avatar" key={avatar} aria-hidden="true">
             {avatar ? <Avatar.Image src={avatar} alt="" /> : null}
-            <Avatar.Fallback>
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <circle cx="10" cy="7" r="3.4" stroke="currentColor" strokeWidth="1.5" />
-                <path
-                  d="M3.8 17c.9-3 3.2-4.6 6.2-4.6s5.3 1.6 6.2 4.6"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                />
+            <Avatar.Fallback className="bg-foreground text-surface">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              >
+                <circle cx="10" cy="6.6" r="3.1" />
+                <path d="M3.8 16.6a6.6 6.6 0 0 1 12.4 0" strokeLinecap="round" />
               </svg>
             </Avatar.Fallback>
           </Avatar>
+          <svg
+            className="session-chevron"
+            width="14"
+            height="14"
+            viewBox="0 0 14 14"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="m3 5.25 4 4 4-4"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </Button>
-        {/* Modal: No full-screen overlay, allowing the pointer to move continuously between the avatar and the menu; retracts when the cursor leaves the hover area. */}
+        {/* Keep the path between the trigger and the menu open to pointer events. */}
         <Dropdown.Popover
+          className="session-popover"
           placement="bottom end"
           isNonModal
           onMouseEnter={hoverOpen}
@@ -126,15 +140,60 @@ export default function AccountMenu(props: AccountMenuProps) {
             }}
           >
             <Dropdown.Section>
-              <Header data-session-email data-user-content className="max-w-[260px] truncate">
-                {email}
+              <Header className="session-identity">
+                {props.accountLabel}
+                <bdi data-session-email data-user-content>
+                  {email}
+                </bdi>
               </Header>
               {props.billingHref && props.billingLabel ? (
                 <Dropdown.Item id="billing" href={props.billingHref} textValue={props.billingLabel}>
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.65"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="2.5" y="4.5" width="19" height="15" rx="3" />
+                    <path d="M3 9.5h18M6.5 15h4" />
+                  </svg>
                   {props.billingLabel}
+                  <svg
+                    className="ms-auto text-muted"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="m6 4 4 4-4 4"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
                 </Dropdown.Item>
               ) : null}
               <Dropdown.Item id="sign-out" textValue={props.signOutLabel} data-sign-out>
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.65"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M10 4H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h4M9 12h12m-4.5-4.5L21 12l-4.5 4.5" />
+                </svg>
                 {props.signOutLabel}
               </Dropdown.Item>
             </Dropdown.Section>

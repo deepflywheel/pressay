@@ -134,6 +134,51 @@ test('邮箱验证码成功创建 Cookie 会话后回当前语言首页，页头
   await expect(page.locator('header [data-mac-download]')).toBeHidden();
 });
 
+test.describe('窄屏账户菜单', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } });
+
+  test('已登录用户轻触头像后，长邮箱完整换行，账单和登出操作均在屏内', async ({ page }) => {
+    const email = 'pressay-long-account-for-mobile-layout-testing@example.com';
+    await page.route('**/api/v1/auth/website-sessions/current', (route) =>
+      route.fulfill({
+        json: {
+          user: {
+            id: 'a2f5c0de-6d1f-4c8e-9d5a-3b1f9e2c7a41',
+            email,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+        },
+      }),
+    );
+    await page.goto('/zh-hans/pricing/');
+    const trigger = page.getByRole('button', { name: '账户', exact: true });
+    await trigger.tap();
+    const menu = page.getByRole('menu', { name: '账户' });
+    const address = menu.locator('[data-session-email]');
+    await expect(address).toHaveText(email);
+    await expect(page.locator('[data-slot="dropdown-popover"]')).not.toHaveAttribute(
+      'data-entering',
+      'true',
+    );
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    expect(
+      await address.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.clientHeight > 1.5 * parseFloat(getComputedStyle(el).lineHeight),
+      ),
+    ).toBe(true);
+    const billing = menu.getByRole('menuitem', { name: '账单与订阅', exact: true });
+    await expect(billing).toHaveAttribute('href', '/zh-hans/billing-subscription/');
+    for (const item of [billing, menu.getByRole('menuitem', { name: '登出', exact: true })]) {
+      await expect(item).toBeInViewport({ ratio: 1 });
+      expect((await item.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.touchscreen.tap(8, 360);
+    await expect(menu).toBeHidden();
+  });
+});
+
 for (const scenario of [
   {
     name: 'light-wide',
