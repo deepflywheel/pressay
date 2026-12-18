@@ -203,12 +203,16 @@
   white-space: nowrap;
 }
 .install-ready-retry {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 8px 12px;
   margin-top: clamp(54px, 6.3vw, 88px);
   color: var(--muted);
   font-size: 16px;
 }
 .install-ready-retry a {
-  margin-left: 10px;
   color: var(--foreground);
   font-weight: 600;
 }

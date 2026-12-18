@@ -48,7 +48,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         const links = await nav
           .locator('a')
           .evaluateAll((nodes) => nodes.map((el) => el.getAttribute('href')));
-        expect(links).toEqual(['#modes', '#privacy', `/${locale}/pricing/`, `/${locale}/help/`]);
+        expect(links).toEqual(['#modes', '#privacy', `/${locale}/pricing/`]);
         const menu = (await nav.boundingBox())!;
         expect(menu.x + menu.width).toBeLessThan(
           (await header.locator('.header-utilities').boundingBox())!.x,
@@ -147,14 +147,18 @@ for (const width of [320, 390, 768, 980, 1440]) {
     await page.evaluate(() => scrollTo(0, 570));
     const nav = page.locator('.home-nav');
     if (width >= 1080) {
-      await nav.getByText('Open source & privacy').click();
+      await nav.getByText('Open Source & Privacy').click();
     } else {
       const trigger = page.locator('[data-home-menu]');
       await expect(trigger).toBeEnabled();
       await trigger.click();
       const menu = page.getByRole('menu');
-      await expect(menu.getByRole('menuitem')).toHaveCount(4);
-      await menu.getByText('Open source & privacy').click();
+      await expect(menu.getByRole('menuitem')).toHaveText([
+        'Features',
+        'Open Source & Privacy',
+        'Pricing',
+      ]);
+      await menu.getByText('Open Source & Privacy').click();
       await expect(menu).not.toBeVisible();
     }
     await expect(page).toHaveURL(/\/en\/#privacy$/u);

@@ -65,15 +65,11 @@ const account = {
   deleteEndpoint: `/api${DELETE_WEBSITE_SESSION_ENDPOINT.path}`,
   deleteMethod: DELETE_WEBSITE_SESSION_ENDPOINT.method,
 };
-const homePath = localizedPath('/', locale);
+const homePath = home ? '' : localizedPath('/', locale);
 const items = [
-  { href: home ? '#modes' : homePath + '#modes', label: pick(locale, HEADER.features) },
-  {
-    href: home ? '#privacy' : localizedPath('/privacy/', locale),
-    label: pick(locale, home ? HEADER.open : HEADER.privacy),
-  },
+  { href: homePath + '#modes', label: pick(locale, HEADER.features) },
+  { href: homePath + '#privacy', label: pick(locale, HEADER.open) },
   { href: localizedPath('/pricing/', locale), label: pick(locale, HEADER.pricing) },
-  { href: localizedPath('/help/', locale), label: pick(locale, FOOTER.help) },
 ];
 ---
 

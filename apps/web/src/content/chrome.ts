@@ -19,7 +19,6 @@ export const HEADER: {
   open: Copy;
   menu: Copy;
   pricing: Copy;
-  privacy: Copy;
   language: Copy;
   /**
    * “Follow the system” option. Click on interface language; it will display the current interpretation results in the language of the interface.
@@ -40,17 +39,12 @@ export const HEADER: {
     'zh-TW': 'Pressay 首頁',
   },
   menu: { 'zh-CN': '网站导航', 'en-US': 'Main navigation', 'zh-TW': '網站導覽' },
-  open: { 'zh-CN': '开源与隐私', 'en-US': 'Open source & privacy', 'zh-TW': '開源與隱私' },
+  open: { 'zh-CN': '开源与隐私', 'en-US': 'Open Source & Privacy', 'zh-TW': '開源與隱私' },
   features: { 'zh-CN': '功能', 'en-US': 'Features', 'zh-TW': '功能' },
   pricing: {
     'zh-CN': '定价',
     'en-US': 'Pricing',
     'zh-TW': '定價',
-  },
-  privacy: {
-    'zh-CN': '隐私',
-    'en-US': 'Privacy',
-    'zh-TW': '隱私',
   },
   language: {
     'zh-CN': '语言',

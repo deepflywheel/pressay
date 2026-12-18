@@ -1,7 +1,41 @@
 import { expect, test } from '../fixtures';
 
-for (const locale of ['zh-hans', 'en', 'zh-hant']) {
+const navigation = {
+  'zh-hans': ['功能', '开源与隐私', '定价'],
+  en: ['Features', 'Open Source & Privacy', 'Pricing'],
+  'zh-hant': ['功能', '開源與隱私', '定價'],
+};
+
+for (const [locale, labels] of Object.entries(navigation)) {
   for (const width of [1440, 390]) {
+    test(`${locale} ${width}px 内页与首页共用三项导航，按当前语言返回首页章节`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const links = async () => {
+        if (width === 390) {
+          await page.locator('[data-home-menu]').click();
+          return page.getByRole('menuitem');
+        }
+        return page.locator('.home-nav a');
+      };
+      await page.goto(`/${locale}/pricing/`);
+      const innerLinks = await links();
+      await expect(innerLinks).toHaveText(labels);
+      await expect(innerLinks.nth(0)).toHaveAttribute('href', `/${locale}/#modes`);
+      await expect(innerLinks.nth(1)).toHaveAttribute('href', `/${locale}/#privacy`);
+      await expect(innerLinks.nth(2)).toHaveAttribute('href', `/${locale}/pricing/`);
+      await innerLinks.nth(1).click();
+      await expect(page).toHaveURL(`/${locale}/#privacy`);
+      await expect(page.locator('#privacy-title')).toBeInViewport();
+      const homeLinks = await links();
+      await expect(homeLinks).toHaveText(labels);
+      await homeLinks.first().click();
+      await expect(page).toHaveURL(`/${locale}/#modes`);
+      await expect(page.locator('#modes')).toBeInViewport();
+    });
+
     test(`pressay-rf-2026-11-05-4：${locale} ${width}px 顶部留白与锚点避让`, async ({
       page,
     }, testInfo) => {

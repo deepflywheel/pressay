@@ -9,9 +9,8 @@ it('enables the compact menu after hydration and keeps both section and page lin
     label: 'Navigation',
     items: [
       { label: 'Features', href: '#modes' },
-      { label: 'Privacy', href: '#privacy' },
+      { label: 'Open Source & Privacy', href: '#privacy' },
       { label: 'Pricing', href: '/en/pricing/' },
-      { label: 'Help center', href: '/en/help/' },
     ],
   };
   const selector = '[data-home-menu]';
