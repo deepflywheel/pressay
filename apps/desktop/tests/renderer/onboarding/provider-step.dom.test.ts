@@ -12,12 +12,14 @@ import type { DesktopBridge } from '../../../src/shared/ipc-contract.js';
 const soniox = {
   id: 'soniox',
   displayName: 'Soniox',
+  processingRegion: '美国',
   autoEligible: true,
   privacyPolicyUrl: 'https://soniox.com/policies/privacy-policy',
 };
 const bailian = {
   id: 'bailian',
   displayName: '阿里云百炼',
+  processingRegion: '中国北京',
   autoEligible: true,
   privacyPolicyUrl: 'https://www.alibabacloud.com/help/faq-detail/42425.htm',
 };
@@ -189,14 +191,34 @@ it('服务端拒绝过期选择时重读目录，不会自动提交替代服务'
   expect(updateSpeechProvider).toHaveBeenCalledExactlyOnceWith('bailian');
 });
 
+it.each([
+  ['zh-CN', '阿里云百炼', '隐私政策'],
+  ['zh-TW', '阿里雲百煉', '隱私政策'],
+  ['en-US', 'Alibaba Cloud Bailian', 'Privacy Policy'],
+] as const)(
+  '%s 设置收到处理地域时，选项和隐私链接只标注服务商名称',
+  async (locale, name, policy) => {
+    vi.spyOn(window.pressay.settings, 'get').mockResolvedValue(
+      defaultSettingsView('darwin', locale),
+    );
+    await act(async () =>
+      root.render(createElement(PrivacySection, { preferred: 'soniox', onOpenHistory: vi.fn() })),
+    );
+    const live = host.querySelector('section[aria-labelledby="privacy-live"]')!;
+    expect(radios().map((radio) => radio.closest('label')?.textContent)).toEqual(['Soniox', name]);
+    expect(
+      [...live.querySelectorAll('[role="link"]')].map((link) => link.getAttribute('aria-label')),
+    ).toEqual([`Soniox · ${policy}`, `${name} · ${policy}`]);
+    expect(live.textContent).not.toMatch(/美国|美國|北京|Beijing|United States|\bUS\b/u);
+  },
+);
+
 it('设置复用同一份目录，切换后立即保存，失败可重试', async () => {
   updateSpeechProvider.mockRejectedValueOnce(new Error('offline'));
   await act(async () =>
     root.render(createElement(PrivacySection, { preferred: 'soniox', onOpenHistory: vi.fn() })),
   );
   expect(radios()[0]!.checked).toBe(true);
-  expect(host.textContent).toContain('Soniox（美国）');
-  expect(host.textContent).toContain('阿里云百炼（中国北京）');
   await act(async () => radios()[1]!.click());
   expect(updateSpeechProvider).toHaveBeenCalledExactlyOnceWith('bailian');
   await act(async () =>

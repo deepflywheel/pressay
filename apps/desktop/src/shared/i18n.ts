@@ -307,9 +307,7 @@ const en = {
   'settings.privacy.live': 'Live speech recognition',
   'settings.speech.priority': 'Preferred speech service',
   'settings.speech.soniox_name': 'Soniox',
-  'settings.speech.soniox': 'Soniox (United States)',
   'settings.speech.bailian_name': 'Alibaba Cloud Bailian',
-  'settings.speech.bailian': 'Alibaba Cloud Bailian (Beijing, China)',
   'settings.speech.fallback':
     'If the preferred service cannot connect, Pressay tries the other one.',
   'settings.privacy.live_intro': 'Your speech is transcribed as you dictate.',
@@ -1146,9 +1144,7 @@ const zhCN: Catalog = {
   'settings.privacy.live': '实时语音识别',
   'settings.speech.priority': '首选语音识别服务',
   'settings.speech.soniox_name': 'Soniox',
-  'settings.speech.soniox': 'Soniox（美国）',
   'settings.speech.bailian_name': '阿里云百炼',
-  'settings.speech.bailian': '阿里云百炼（中国北京）',
   'settings.speech.fallback': '首选服务连接失败时，会尝试另一家服务。',
   'settings.privacy.live_intro': '你口述时，语音会实时转成文字。',
   'settings.privacy.soniox':
@@ -1912,9 +1908,7 @@ const zhTW: Catalog = {
   'settings.privacy.live': '即時語音辨識',
   'settings.speech.priority': '首選語音辨識服務',
   'settings.speech.soniox_name': 'Soniox',
-  'settings.speech.soniox': 'Soniox（美國）',
   'settings.speech.bailian_name': '阿里雲百煉',
-  'settings.speech.bailian': '阿里雲百煉（中國北京）',
   'settings.speech.fallback': '首選服務連線失敗時，會嘗試另一家服務。',
   'settings.privacy.live_intro': '你口述時，語音會即時轉成文字。',
   'settings.privacy.soniox':

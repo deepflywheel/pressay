@@ -247,6 +247,7 @@ async function verifySettingsLayout(page: Page, title: string): Promise<Locator>
   const privacy = scroll.getByTestId('settings-privacy');
   await expect(privacy.getByRole('heading', { name: title, exact: true })).toBeVisible();
   const live = privacy.getByRole('region', { name: title, exact: true });
+  await expect(live.getByText('Soniox', { exact: true })).toBeVisible();
   await expect(live.getByRole('link', { name: /Soniox/u })).toHaveCount(1);
   await expect(live.getByRole('radio')).toHaveCount(0);
   await expect(privacy.getByText('ElevenLabs', { exact: true })).toBeVisible();

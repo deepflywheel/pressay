@@ -93,6 +93,49 @@ describe.each(LOCALES)('隐私与数据安全页（$prefix）', ({ prefix }) => 
     expect(trust.querySelector(`a[href="${privacyPath}#${providerAnchor}"]`)).not.toBeNull();
   });
 
+  it('第三方服务清单不在服务商名称后附地名，末项单独说明各项服务的处理地域', () => {
+    const trust = new JSDOM(pageHtml(prefix, 'trust')).window.document;
+    const services = [...trust.querySelectorAll(`#${providerAnchor} li`)].map((row) =>
+      row.textContent.trim(),
+    );
+    const locations = services.pop();
+    expect(services).toHaveLength(4);
+    expect(services[0]).toContain('Soniox');
+    expect(services[0]).toMatch(alternateProvider);
+    expect(services[1]).toContain('ElevenLabs');
+    expect(services[2]).toContain('Amazon Bedrock');
+    expect(services[2]).toMatch(alternateProvider);
+    expect(services[3]).toMatch(
+      /Resend.*(?:阿里云邮件推送|阿里雲郵件推送|Alibaba Cloud DirectMail)/u,
+    );
+    expect(services.join(' ')).not.toMatch(
+      /美国|美國|北京|新加坡|United States|\bUS\b|Beijing|Singapore/u,
+    );
+    expect(locations).toMatch(/^(?:处理地域|處理地區|Processing locations)/u);
+    expect(locations).toMatch(
+      /Soniox[^.。]*(?:美国|美國|United States)[^.。]*(?:阿里云百炼|阿里雲百煉|Alibaba Cloud Model Studio)[^.。]*(?:中国北京|中國北京|Beijing, China)/u,
+    );
+    expect(locations).toMatch(/ElevenLabs[^.。]*(?:美国|美國|United States)/u);
+    expect(locations).toMatch(
+      /Amazon Bedrock[^.。]*(?:阿里云百炼|阿里雲百煉|Alibaba Cloud Model Studio)[^.。]*(?:美国|美國|United States)/u,
+    );
+    expect(locations).toMatch(
+      /(?:阿里云邮件推送|阿里雲郵件推送|Alibaba Cloud DirectMail)[^.。]*(?:新加坡|Singapore)/u,
+    );
+    expect(locations).toMatch(
+      /(?:旧版官网|舊版官網|earlier version)[^.。]*PostHog[^.。]*(?:美国|美國|\bUS\b)/u,
+    );
+  });
+
+  it('Cookie 政策保留旧版 PostHog 记录删除指引，处理地域只在第三方服务清单说明', () => {
+    const cookies = new JSDOM(pageHtml(prefix, 'cookies')).window.document;
+    const stats = cookies.querySelector('.reading-body')!.textContent;
+    expect(stats).toMatch(
+      /PostHog.*(?:删除历史分析记录|刪除歷史分析記錄|deletion of historical analytics records)/su,
+    );
+    expect(stats).not.toMatch(/美国|美國|United States|\bUS\b/u);
+  });
+
   it('自动添加词条说明修改前后的取材范围，含选中文字与应用名称', () => {
     const trust = new JSDOM(pageHtml(prefix, 'trust')).window.document;
     const sent = trust.querySelector('#data-use [data-slot="accordion-item"]:nth-child(4) dd');

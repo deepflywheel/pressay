@@ -429,7 +429,7 @@ function PrivacySection({
           {providers?.map((provider) => (
             <ProviderCard
               key={provider.id}
-              name={provider.displayName}
+              name={providerLabel(provider.id)}
               url={provider.privacyPolicyUrl}
               description={
                 provider.id === 'soniox'

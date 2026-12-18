@@ -104,9 +104,7 @@ export function ProviderOptions({
   const single = providers.length === 1;
   const inSettings = surface === 'settings';
   const options = providers.map((provider) => {
-    const name = inSettings
-      ? t(provider.id === 'soniox' ? 'settings.speech.soniox' : 'settings.speech.bailian')
-      : t(providerNameKey(provider.id));
+    const name = t(providerNameKey(provider.id));
     const label = <span className="text-sm font-medium">{name}</span>;
     return (
       <div
