@@ -159,21 +159,23 @@ describe('首页', () => {
     act(() => renderer.unmount());
   });
 
-  it('页头照官方首页页头：居中的品牌组合标钉在滚动区之外', async () => {
+  it('首页使用单张完整 W1.6 字标，居中固定在滚动区之外', async () => {
     const renderer = await render();
     const header = renderer.root.findAll((node) => node.type === PageHeader);
 
     expect(header).toHaveLength(1);
     expect(header[0]!.props).toMatchObject({ brand: true });
     expect(header[0]!.props.onBack).toBeUndefined();
-    expect(
-      header[0]!.findAll(
-        (node) =>
-          String(node.type) === 'View' &&
-          node.props.accessibilityLabel === 'Pressay' &&
-          node.props.accessibilityRole === 'image',
-      ),
-    ).toHaveLength(1);
+    const logos = header[0]!.findAll(
+      (node) => String(node.type) === 'Image' && node.props.accessibilityLabel === 'Pressay',
+    );
+    expect(logos).toHaveLength(1);
+    expect(logos[0]!.props).toMatchObject({
+      accessible: true,
+      accessibilityRole: 'image',
+      resizeMode: 'contain',
+      style: { height: 24, width: 96 },
+    });
     let ancestor = header[0]!.parent;
     while (ancestor) {
       expect(String(ancestor.type)).not.toBe('ScrollView');

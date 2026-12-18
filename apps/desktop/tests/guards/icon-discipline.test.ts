@@ -41,13 +41,17 @@ describe('桌面端图标集', () => {
     }
   });
 
-  it('limits inline SVGs to the brand and sign-in components', () => {
+  it('只允许登录页内联第三方身份图标，品牌组件直接使用共享图形', () => {
     const inline = files
       .filter((file) => /<svg\b/u.test(readFileSync(file, 'utf8')))
       .map(relative)
       .sort();
 
-    expect(inline).toEqual(['src/renderer/shared/brand.tsx', 'src/renderer/shared/sign-in.tsx']);
+    expect(inline).toEqual(['src/renderer/shared/sign-in.tsx']);
+    const brand = readFileSync(path.join(rendererRoot, 'shared/brand.tsx'), 'utf8');
+    for (const name of ['mark', 'wordmark-compact']) {
+      expect(brand).toContain(`@pressay/assets/brand/logo/${name}.svg?inline`);
+    }
   });
 
   it('不拿文字符号充当图标：外链箭头、勾、叉、展开箭头一律用图标', () => {

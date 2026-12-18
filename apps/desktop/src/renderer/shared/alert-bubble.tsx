@@ -83,8 +83,8 @@ export function AlertBubble({
     void bridge().alerts.dismiss(alert.id, alert.instanceId);
   };
   const brand = (
-    <span data-testid="surface-alert-mark" className="cmp-notice-brand" aria-label="Pressay">
-      <PressayWordmark height={18} monochrome />
+    <span data-testid="surface-alert-mark" className="cmp-notice-brand">
+      <PressayWordmark height={18} />
     </span>
   );
   const close = (

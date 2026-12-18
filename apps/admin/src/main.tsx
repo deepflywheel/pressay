@@ -84,7 +84,6 @@ import {
   MetricSkeletons,
   PendingButton,
   PROVIDER_STATUS_CHIP_COLORS,
-  PressayMark,
   ReasonField,
   StatusChip,
   TableSkeleton,
@@ -347,18 +346,7 @@ export function Login({
       <Card className="admin-login-card">
         <Card.Header className="admin-login-header">
           <div className="admin-login-heading">
-            {!challenge && (
-              <div className="admin-login-mark" aria-hidden="true">
-                {[false, true].map((after) => (
-                  <span key={String(after)} className="flex items-center gap-1">
-                    {[4, 8, 14, 9, 19, 24, 12, 18, 8, 5].map((height) => (
-                      <i key={height} className="w-1 rounded-full bg-accent" style={{ height }} />
-                    ))}
-                  </span>
-                ))}
-                <PressayMark className="order-1" size={38} />
-              </div>
-            )}
+            {!challenge && <div role="img" aria-label="Pressay" className="admin-login-mark" />}
             <Card.Title className="admin-login-title" render={(props) => <h1 {...props} />}>
               {t(challenge ? 'auth.code_title' : 'auth.title')}
             </Card.Title>
@@ -766,9 +754,9 @@ function SidebarContent({
   const { t } = useI18n();
   return (
     <>
-      <div className="flex items-center gap-2 px-2 py-1 text-xl font-bold">
-        <PressayMark className="text-accent" size={36} />
-        Pressay <span className="rounded-md bg-background px-2 py-1 text-xs text-muted">Admin</span>
+      <div className="flex items-center gap-2 px-2 py-1">
+        <span role="img" aria-label="Pressay" className="admin-wordmark" />
+        <span className="rounded-md bg-background px-2 py-1 text-xs text-muted">Admin</span>
       </div>
       <nav aria-label={t('nav.label')} className="admin-nav">
         {(['policy.work', 'policy.services', 'policy.contact'] as const).map((group) => (

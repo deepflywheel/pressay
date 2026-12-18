@@ -1,4 +1,5 @@
 /** Brand SVG, favicon, and application icons must maintain consistency in geometry, color, and security structure. */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,21 +21,8 @@ const appIcon = readFileSync(
   join(codeRoot, 'packages', 'assets', 'brand', 'icon', 'app-icon.svg'),
   'utf8',
 );
-const ACCENT = lightColors.accent.toUpperCase();
-
-/** Three original paths for "Transparent P": four files share the same path, and each path must be updated simultaneously to synchronize brand assets and geometric baselines. */
-const BOWL = 'M14 10 A12.85 9 0 0 1 14 28';
-const ARC =
-  'M29.41862607 6.53584893 C32.89362014 9.43639601 35.55 14.01495181 35.55 19 ' +
-  'C35.55 23.98504819 32.89362014 28.56360399 29.41862607 31.46415107';
-/** Optical transformation for standalone use: Reduce the number of strokes to 76% of the 48 grid height, and position the center of the bounding box at the optical center. */
-const OPTICAL_TRANSFORM = 'translate(-0.00382865 2.24592851) scale(0.99497735)';
-const SYMBOL_FILES = [
-  ['mark.svg', mark],
-  ['wordmark.svg', wordmark],
-  ['favicon.svg', favicon],
-  ['app-icon.svg', appIcon],
-] as const;
+const tray = readFileSync(join(brandRoot, 'tray.svg'), 'utf8');
+const sharedFavicon = readFileSync(join(brandRoot, '../icon/favicon.svg'), 'utf8');
 
 interface RenderedGeometry {
   readonly name: string;
@@ -172,237 +160,96 @@ function expectOnlyPaint(svg: string, expected: string): void {
   }
 }
 
-interface SymbolGeometry {
-  readonly group: Element;
-  readonly stem: Element;
-  readonly bowl: Element;
-  readonly arc: Element;
+function svgDocument(svg: string): Document {
+  return new JSDOM(svg, { contentType: 'image/svg+xml' }).window.document;
 }
 
-/** The vertical bar is the only rect with a height of 34; the group it belongs to is the symbol group, which contains exactly two stroke paths: the bowl and the outer arc. */
-function symbolGeometry(svg: string): SymbolGeometry {
-  const document = new JSDOM(svg, { contentType: 'image/svg+xml' }).window.document;
-  const stems = [...document.querySelectorAll('rect')].filter(
-    (rect) => rect.getAttribute('height') === '34',
-  );
-  expect(stems).toHaveLength(1);
-  const stem = stems[0]!;
-  const group = stem.parentElement!;
-  const strokes = [...group.children].filter((child) => child.localName === 'path');
-  expect(strokes).toHaveLength(2);
-  return { group, stem, bowl: strokes[0]!, arc: strokes[1]! };
+// Pin both the outlines and their transforms, including W1.6 kerning, while ignoring indentation.
+function fingerprint(svg: string) {
+  return createHash('sha256').update(svg.replace(/>\s+</gu, '><').trim()).digest('hex');
 }
 
-interface Transform {
-  readonly tx: number;
-  readonly ty: number;
-  readonly s: number;
-}
-
-function parseTransform(value: string | null): Transform {
-  const match = value?.match(/^translate\((-?[\d.]+) (-?[\d.]+)\) scale\((-?[\d.]+)\)$/u);
-  if (!match) throw new Error(`不认识的 transform：${value}`);
-  return { tx: Number(match[1]), ty: Number(match[2]), s: Number(match[3]) };
-}
-
-interface Box {
-  readonly minX: number;
-  readonly minY: number;
-  readonly maxX: number;
-  readonly maxY: number;
-}
-
-function boxOf(points: readonly (readonly [number, number])[], inflate = 0): Box {
-  const xs = points.map(([x]) => x);
-  const ys = points.map(([, y]) => y);
-  return {
-    minX: Math.min(...xs) - inflate,
-    minY: Math.min(...ys) - inflate,
-    maxX: Math.max(...xs) + inflate,
-    maxY: Math.max(...ys) + inflate,
-  };
-}
-
-function union(boxes: readonly Box[]): Box {
-  return {
-    minX: Math.min(...boxes.map((box) => box.minX)),
-    minY: Math.min(...boxes.map((box) => box.minY)),
-    maxX: Math.max(...boxes.map((box) => box.maxX)),
-    maxY: Math.max(...boxes.map((box) => box.maxY)),
-  };
-}
-
-const SAMPLES = 4000;
-const ARITY: Readonly<Record<string, number>> = { M: 2, A: 7, C: 6 };
-
-/** SVG elliptical arc sampled after being converted from endpoint parameterization to center parameterization according to specification F.6.5 (the arc of this symbol does not rotate). */
-function arcPoints(
-  [x1, y1]: readonly [number, number],
-  [rx, ry, , largeArc, sweep, x2, y2]: readonly number[],
-): [number, number][] {
-  const x1p = (x1 - x2!) / 2;
-  const y1p = (y1 - y2!) / 2;
-  const numerator = rx! ** 2 * ry! ** 2 - rx! ** 2 * y1p ** 2 - ry! ** 2 * x1p ** 2;
-  const denominator = rx! ** 2 * y1p ** 2 + ry! ** 2 * x1p ** 2;
-  const coefficient =
-    (largeArc === sweep ? -1 : 1) * Math.sqrt(Math.max(0, numerator / denominator));
-  const cxp = (coefficient * rx! * y1p) / ry!;
-  const cyp = (-coefficient * ry! * x1p) / rx!;
-  const cx = cxp + (x1 + x2!) / 2;
-  const cy = cyp + (y1 + y2!) / 2;
-  const start = Math.atan2((y1p - cyp) / ry!, (x1p - cxp) / rx!);
-  let delta = Math.atan2((-y1p - cyp) / ry!, (-x1p - cxp) / rx!) - start;
-  if (sweep === 1 && delta < 0) delta += 2 * Math.PI;
-  if (sweep === 0 && delta > 0) delta -= 2 * Math.PI;
-  return Array.from({ length: SAMPLES + 1 }, (_, index) => {
-    const angle = start + (delta * index) / SAMPLES;
-    return [cx + rx! * Math.cos(angle), cy + ry! * Math.sin(angle)];
-  });
-}
-
-function cubicPoints(
-  p0: readonly [number, number],
-  [x1, y1, x2, y2, x3, y3]: readonly number[],
-): [number, number][] {
-  return Array.from({ length: SAMPLES + 1 }, (_, index) => {
-    const t = index / SAMPLES;
-    const u = 1 - t;
-    return [
-      u ** 3 * p0[0] + 3 * u ** 2 * t * x1! + 3 * u * t ** 2 * x2! + t ** 3 * x3!,
-      u ** 3 * p0[1] + 3 * u ** 2 * t * y1! + 3 * u * t ** 2 * y2! + t ** 3 * y3!,
-    ];
-  });
-}
-
-/** Only absolute M / A / C used for parsing this symbol; the bounding box of the round-hat stroke = the center line bounding box expanded outward by half the stroke width. */
-function strokedPathBox(path: Element): Box {
-  const tokens = path.getAttribute('d')!.match(/[MAC]|-?\d*\.?\d+/gu)!;
-  const points: [number, number][] = [];
-  let current: [number, number] = [0, 0];
-  let command = '';
-  for (let index = 0; index < tokens.length; ) {
-    if (/[MAC]/u.test(tokens[index]!)) command = tokens[index++]!;
-    const arity = ARITY[command]!;
-    const args = tokens.slice(index, index + arity).map(Number);
-    index += arity;
-    if (command === 'M') points.push((current = [args[0]!, args[1]!]));
-    else if (command === 'A') points.push(...arcPoints(current, args));
-    else points.push(...cubicPoints(current, args));
-    current = points.at(-1)!;
-  }
-  expect(path.getAttribute('stroke-linecap')).toBe('round');
-  return boxOf(points, Number(path.getAttribute('stroke-width')) / 2);
-}
-
-describe('品牌几何：brand/logo、favicon 与应用图标', () => {
-  it('组合标画布符合品牌几何基线', () => {
-    expect(wordmark).toContain('viewBox="0 0 251 56"');
+describe('Pressay 定稿的轮廓、排版与品牌色', () => {
+  it.each([
+    ['A2', mark, '0 0 100 100', '68991013ce6ec668ecec9f1166166e0051ac82f7972ea73b55a929af1f93bf0f'],
+    [
+      'A2 菜单栏',
+      tray,
+      '0 0 16 16',
+      '154445c6abfc0c7ef1e535ae195853dce8d0e355180f1d44fde61b12c94737b3',
+    ],
+    [
+      'W1.6',
+      wordmark,
+      '0 0 164 36',
+      'd81b99400a8825175058eeeb7ee64812feae529cccbafd7e45dd896ff713259d',
+    ],
+  ])('%s 的画布、轮廓及相对位置与定稿一致，整图继承前景色', (_, svg, box, digest) => {
+    expectOnlyPaint(svg, 'currentColor');
+    expect(svgDocument(svg).documentElement.getAttribute('viewBox')).toBe(box);
+    expect(fingerprint(svg)).toBe(digest);
+    expect(svg).not.toMatch(/opacity\s*[=:]|font-family|<text[\s>]/u);
   });
 
-  it('大写高与基线符合品牌几何基线，组合标里的竖干不经任何变换', () => {
-    // Vertical bar y=7, height 34 ⇒ Capital top 7, baseline 41, symbols and characters share this baseline.
-    expect(wordmark).toContain('y="7" width="7" height="34"');
-    expect(mark).toContain('y="7" width="7" height="34"');
-    // Combined original three strokes: the symbol group is directly attached to the root, without any transform, and the vertical stroke is at the same height as the uppercase character.
-    const { group } = symbolGeometry(wordmark);
-
-    expect(group.getAttribute('id')).toBe('symbol');
-    expect(group.hasAttribute('transform')).toBe(false);
-    expect(group.parentElement?.localName).toBe('svg');
-    expect(wordmark).not.toContain(OPTICAL_TRANSFORM);
-  });
-
-  it('锁定间距与字标位移一致', () => {
-    const m = wordmark.match(/translate\(([\d.]+) 0\)/u);
-
-    expect(m).not.toBeNull();
-    // Symbol box width: 48, starting point of text labels: 48 + lock spacing.
-    expect(Number(m?.[1])).toBeCloseTo(48 + 14.28, 2);
-  });
-
-  it('笔画梯度符合品牌几何基线，符号、组合标、favicon 与应用图标共用同一份三笔路径', () => {
-    const gradient = ['7', '6', '4.4'];
-    const [stemWidth, bowlWidth, arcWidth] = gradient;
-    for (const [name, svg] of SYMBOL_FILES) {
-      const { stem, bowl, arc } = symbolGeometry(svg);
-      expect(
-        ['x', 'y', 'width', 'height', 'rx'].map((key) => stem.getAttribute(key)),
-        name,
-      ).toEqual(['10.5', '7', stemWidth, '34', '3.5']);
-      expect(bowl.getAttribute('d'), name).toBe(BOWL);
-      expect(bowl.getAttribute('stroke-width'), name).toBe(bowlWidth);
-      expect(arc.getAttribute('d'), name).toBe(ARC);
-      expect(arc.getAttribute('stroke-width'), name).toBe(arcWidth);
-      // Three round heads, full opacity: Hierarchical structure depends only on the gradient of pen width.
-      for (const stroke of [bowl, arc])
-        expect(stroke.getAttribute('stroke-linecap'), name).toBe('round');
-      expect(svg, name).not.toMatch(/opacity\s*[=:]/u);
+  it('独立图标与菜单栏小图标都保留两个闭合笔画，W1.6 七个字母只使用一次 A2', () => {
+    for (const asset of [mark, tray]) {
+      const shapes = svgDocument(asset).querySelectorAll('path');
+      expect(shapes).toHaveLength(1);
+      expect(shapes[0]!.getAttribute('d')).toMatch(/^M[^MZ]+Z M[^MZ]+Z$/u);
     }
+    const initial = svgDocument(mark).querySelector('path')!.getAttribute('d');
+    const letters = Array.from(svgDocument(wordmark).querySelectorAll('path'), (node) =>
+      node.getAttribute('d'),
+    );
+    expect(letters).toHaveLength(7);
+    expect(letters[0]).toBe(initial);
+    expect(letters.slice(1)).not.toContain(initial);
+    expect(letters[3]).toBe(letters[4]);
   });
 
-  it('单独使用的符号带同一个光学变换，复算占高与光学中心符合品牌几何基线', () => {
-    for (const [name, svg] of SYMBOL_FILES.filter(([file]) => file !== 'wordmark.svg')) {
-      expect(symbolGeometry(svg).group.getAttribute('transform'), name).toBe(OPTICAL_TRANSFORM);
-    }
-    const [heightPercent, centerX, centerY] = [76, 24, 24.8];
-    const { group, stem, bowl, arc } = symbolGeometry(mark);
+  it('居中版仅裁掉 W1.6 页头画布右侧的留白，字形、尺寸与字距保持一致', () => {
+    const compact = readFileSync(join(brandRoot, 'wordmark-compact.svg'), 'utf8');
+    expect(compact).toBe(wordmark.replace('0 0 164 36', '0 0 144 36'));
+  });
 
-    expect(group.parentElement?.localName).toBe('svg');
-    const { tx, ty, s } = parseTransform(group.getAttribute('transform'));
-    const stemBox = boxOf([
-      [Number(stem.getAttribute('x')), Number(stem.getAttribute('y'))],
-      [
-        Number(stem.getAttribute('x')) + Number(stem.getAttribute('width')),
-        Number(stem.getAttribute('y')) + Number(stem.getAttribute('height')),
-      ],
+  it('三个站点共用同一份 favicon，官网公开资产与母版逐字一致', () => {
+    expect(favicon).toBe(sharedFavicon);
+    const siteSource = (file: string) => readFileSync(join(codeRoot, 'apps', file), 'utf8');
+    expect(siteSource('docs/src/pages/favicon.svg.ts')).toContain(
+      'packages/assets/brand/icon/favicon.svg?raw',
+    );
+    expect(siteSource('admin/vite.config.ts')).toContain('packages/assets/brand/icon/favicon.svg');
+    expect(siteSource('admin/index.html')).toContain('image/svg+xml;base64,%PRESSAY_FAVICON%');
+  });
+
+  it.each([
+    ['favicon', favicon, 0, 230],
+    ['app-icon', appIcon, 100, 185],
+  ] as const)('%s 的 Discord 浅色底板、安全边距和 A2 光学校正符合定稿', (_, svg, inset, radius) => {
+    const doc = svgDocument(svg);
+    expect(doc.documentElement.getAttribute('viewBox')).toBe('0 0 1024 1024');
+    const plate = doc.querySelector('svg > rect')!;
+    const size = 1024 - 2 * inset;
+    expect(['x', 'y', 'width', 'height', 'rx'].map((k) => Number(plate.getAttribute(k)))).toEqual([
+      inset,
+      inset,
+      size,
+      size,
+      radius,
     ]);
-    const box = union([stemBox, strokedPathBox(bowl), strokedPathBox(arc)]);
-
-    expect(((box.maxY - box.minY) * s) / 48).toBeCloseTo(heightPercent! / 100, 4);
-    expect(tx + (s * (box.minX + box.maxX)) / 2).toBeCloseTo(centerX!, 3);
-    expect(ty + (s * (box.minY + box.maxY)) / 2).toBeCloseTo(centerY!, 3);
-  });
-
-  it('字标是轮廓路径，不声明任何字体', () => {
-    // Only Recognized by Attribute Form: When this rule is explained in the annotation, the word "font-family" will appear, but that does not count as a declaration.
-    const markup = wordmark.replaceAll(/<!--[\s\S]*?-->/gu, '');
-
-    expect(markup).not.toMatch(/font-family\s*=/u);
-    expect(markup).not.toMatch(/<text[\s>]/u);
-    // Three symbols + seven-letter outline.
-    expect(markup.match(/<path\s/gu)?.length).toBe(9);
-  });
-
-  it('符号与字标全程 currentColor，不落任何字面色值', () => {
-    for (const svg of [mark, wordmark]) {
-      expectOnlyPaint(svg, 'currentColor');
-    }
-  });
-
-  it('favicon 只用强调蓝而非另造品牌色', () => {
-    // The favicon is an independent file, and cannot use currentColor; it must be a literal value. Therefore, it must be set to the emphasized blue color of HeroUI. The geometry has been checked word by word for the above test cases.
-    expectOnlyPaint(favicon, ACCENT);
-  });
-
-  it('应用图标是 accent 底板上的纯白符号，符号构图铺满可见底板', () => {
-    const document = new JSDOM(appIcon, { contentType: 'image/svg+xml' }).window.document;
-    const plate = [...document.documentElement.children].find(
-      (child) => child.localName === 'rect',
-    )!;
-    const placement = parseTransform(
-      symbolGeometry(appIcon).group.parentElement!.getAttribute('transform'),
-    );
-    // The outer transformation fills the base plate with 48 grids, and the inner optical transformation uses the same symbols as the standalone version.
-    expect(placement.s * 48).toBeCloseTo(Number(plate.getAttribute('width')), 4);
-    expect(placement.tx).toBeCloseTo(Number(plate.getAttribute('x')), 4);
-    expect(placement.ty).toBeCloseTo(Number(plate.getAttribute('y')), 4);
-    const paints = renderedGeometry(appIcon).map((geometry) =>
-      [geometry.fill, geometry.stroke]
-        .filter((value) => value.toLowerCase() !== 'none')
-        .map((value) => value.toUpperCase()),
-    );
-
-    expect(paints).toEqual([[ACCENT], ['#FFFFFF'], ['#FFFFFF'], ['#FFFFFF']]);
+    const group = doc.querySelector('svg > g')!;
+    const transform = group
+      .getAttribute('transform')!
+      .match(/^translate\(([.\d]+) ([.\d]+)\) scale\(([.\d]+)\)$/u)!;
+    expect((Number(transform[1]) - inset) / size).toBeCloseTo(0.104, 6);
+    expect((Number(transform[2]) - inset) / size).toBeCloseTo(0.1182, 6);
+    expect((Number(transform[3]) * 100) / size).toBeCloseTo(0.806, 6);
+    expect(group.innerHTML.trim()).toBe(svgDocument(mark).documentElement.innerHTML.trim());
+    expect(svg).not.toMatch(/opacity\s*[=:]|currentColor/u);
+    expect(renderedGeometry(svg)).toEqual([
+      { name: 'rect', fill: lightColors.surface.toUpperCase(), stroke: 'none' },
+      { name: 'path', fill: lightColors.foreground.toUpperCase(), stroke: 'none' },
+    ]);
   });
 
   it('颜色门禁忽略 defs 与注释，但会识别继承属性和内联 style', () => {

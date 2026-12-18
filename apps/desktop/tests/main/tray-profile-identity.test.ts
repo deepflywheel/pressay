@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -59,6 +60,25 @@ describe('托盘槽位的 Profile 身份标识', () => {
     vi.resetModules();
     trayInstance.setTitle.mockClear();
     trayInstance.setToolTip.mockClear();
+  });
+
+  it.each([
+    ['darwin', 'trayTemplate.png', true],
+    ['win32', 'trayWindows.png', false],
+  ] as const)('%s 托盘载入 %s，模板渲染设为 %s', async (platform, file, template) => {
+    const { setupTray, destroyTray } = await import('../../src/main/shell/tray.js');
+    const { nativeImage } = await import('electron');
+    const original = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    try {
+      Object.defineProperty(process, 'platform', { value: platform });
+      setupTray();
+      const load = vi.mocked(nativeImage.createFromPath);
+      expect(path.basename(load.mock.lastCall![0])).toBe(file);
+      expect(load.mock.results.at(-1)?.value.setTemplateImage).toHaveBeenCalledWith(template);
+    } finally {
+      Object.defineProperty(process, 'platform', original);
+      destroyTray();
+    }
   });
 
   it('非生产 Profile 在槽位上带文字标识，不只靠 tooltip', async () => {

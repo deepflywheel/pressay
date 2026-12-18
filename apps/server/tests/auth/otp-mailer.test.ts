@@ -78,6 +78,26 @@ describe('验证码邮件文案目录', () => {
     expect(renderOtpEmailContent('123456', locale, 10).html).toContain(`<html lang="${tag}">`);
   });
 
+  it.each(LOCALES)(
+    '%s 验证码邮件内嵌 W1.6 且不远程加载图片，禁图和纯文本时保留产品名',
+    (locale) => {
+      const { html, text } = renderOtpEmailContent('123456', locale, 10);
+      const images = [...html.matchAll(/<img\b[^>]*>/gu)];
+
+      expect(images).toHaveLength(1);
+      const tag = images[0]![0];
+      expect(tag).toContain('alt="Pressay"');
+      expect(tag).toContain('width="123" height="27"');
+      const encoded = tag.match(/src="data:image\/png;base64,([A-Za-z0-9+/=]+)"/u)?.[1];
+      const png = Buffer.from(encoded ?? '', 'base64');
+      expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([328, 72]);
+      expect(tag).not.toMatch(/https?:\/\/|srcset=/iu);
+      expect(text).toContain('Pressay');
+      expect(text).not.toContain('data:image');
+    },
+  );
+
   it('邮件内联色值与 HeroUI Discord 浅色预设一致', () => {
     const html = renderOtpEmailContent('123456', 'zh-CN', 10).html;
 

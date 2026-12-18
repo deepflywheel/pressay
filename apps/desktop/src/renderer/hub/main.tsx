@@ -150,7 +150,7 @@ function App(): ReactNode {
         <div
           className={`flex items-center gap-2 px-2 ${ownsTitleBar ? 'pt-[72px]' : 'pt-5'} text-foreground [&>[data-plan]]:ml-0!`}
         >
-          <PressayWordmark showProfile={false} className="min-w-0 [&>svg]:min-w-0" />
+          <PressayWordmark showProfile={false} className="min-w-0" />
           <SidebarPlanBadge />
         </div>
 

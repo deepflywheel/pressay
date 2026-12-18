@@ -132,7 +132,11 @@ describe('独立通知窗的键盘与读屏上下文', () => {
 
     expect(document.getElementById(titleId!)?.classList.contains('sr-only')).toBe(true);
     expect(dialog?.getAttribute('aria-describedby')).toBeNull();
-    expect(host.querySelector('[data-testid="surface-alert-mark"] svg')).not.toBeNull();
+    expect(
+      host.querySelector(
+        '[data-testid="surface-alert-mark"] [data-brand="wordmark"][aria-label="Pressay"]',
+      ),
+    ).not.toBeNull();
     expect(host.querySelector('[data-testid="surface-alert-close"]')).not.toBeNull();
     expect(host.querySelector('[data-testid="surface-alert-body"]')?.textContent).toBe(
       '敏捷的棕色狐狸跳过了那只懒狗。',

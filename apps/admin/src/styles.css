@@ -62,10 +62,17 @@
   }
 
   .admin-login-mark {
-    @apply flex items-center gap-5 text-accent;
-    & > span:last-of-type {
-      order: 2;
-    }
+    width: 38px;
+    aspect-ratio: 1;
+    background: var(--foreground);
+    mask: url('../../../packages/assets/brand/logo/mark.svg') center / contain no-repeat;
+  }
+
+  .admin-wordmark {
+    height: 28px;
+    aspect-ratio: 164 / 36;
+    background: var(--foreground);
+    mask: url('../../../packages/assets/brand/logo/wordmark.svg') center / contain no-repeat;
   }
 
   /* Login title taken from HeroUI Typography's h4 level (20/28, 600, tracking-tight). */

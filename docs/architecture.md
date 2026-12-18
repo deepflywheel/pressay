@@ -2,7 +2,7 @@
 
 `apps/` contains the product entry points. `packages/` contains shared
 code and runtime contracts. `scripts/` contains build, verification, and
-release tooling.
+release tooling. See [Brand assets](brand.md) for the shared A2 symbol, W1.6 wordmark and platform exports.
 
 | Workspace                                  | Responsibility                                                                                                        |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |

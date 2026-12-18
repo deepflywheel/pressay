@@ -38,7 +38,7 @@ try {
         colorScheme: scheme,
       });
       await page.goto(`file://${path.join(here, `${visual.name}.html`)}?seek=1`);
-      await page.waitForTimeout(300);
+      await page.locator('img').evaluate((image) => image.decode());
       const count = Math.round((visual.durationMs / 1000) * FPS);
       for (let index = 0; index < count; index += 1) {
         await page.evaluate((t) => window.render(t), (index * 1000) / FPS);

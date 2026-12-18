@@ -65,7 +65,7 @@ import { Spinner } from 'heroui-native';
 import { AuthScreen } from './AuthScreen';
 import { NoResponseError } from '../../services/api-error';
 import { LocaleProvider } from '../../ui/i18n';
-import { Button } from '../../ui/primitives';
+import { BrandMark, Button, Heading } from '../../ui/primitives';
 
 function button(root: ReactTestInstance, label: string): ReactTestInstance {
   const found = root
@@ -200,6 +200,7 @@ describe('AuthScreen React Native 行为', () => {
 
     expect(probes.requestEmailOtp).toHaveBeenCalledWith('dev@df.test', 'en-US');
     expect(texts(renderer.root)).toContain('We sent a code to dev@df.test');
+    expect(renderer.root.findAllByType(BrandMark)).toHaveLength(0);
     act(() => input().props.onChangeText('123456'));
     await act(async () => {
       button(renderer.root, 'Sign in').props.onPress();
@@ -262,6 +263,15 @@ describe('AuthScreen React Native 行为', () => {
       expect(texts(renderer.root)).not.toMatch(/did not finish|登录未完成|登入未完成/u);
     },
   );
+
+  it.each(['light', 'dark'] as const)('登录页在 %s 模式下仅在标题上方居中放置 A2', (scheme) => {
+    probes.scheme = scheme;
+    const renderer = render();
+    const mark = renderer.root.findByType(BrandMark);
+    expect(mark.props.size).toBe(52);
+    expect(mark.parent?.props.style).toMatchObject({ alignItems: 'center' });
+    expect(mark.parent?.children).toEqual([mark, renderer.root.findByType(Heading)]);
+  });
 
   it('登录标题取 h4，邮箱为主动作，Google 与 Apple 为次动作', () => {
     const renderer = render();

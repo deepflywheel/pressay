@@ -28,7 +28,12 @@ let tray: Tray | null = null;
 function trayIcon(): Electron.NativeImage {
   const assetRoot = path.dirname(fileURLToPath(import.meta.url));
   const image = nativeImage.createFromPath(
-    path.join(assetRoot, '..', 'assets', 'trayTemplate.png'),
+    path.join(
+      assetRoot,
+      '..',
+      'assets',
+      process.platform === 'win32' ? 'trayWindows.png' : 'trayTemplate.png',
+    ),
   );
   // The template diagram enables macOS to automatically adapt the menu bar to dark/light colors and highlight states.
   image.setTemplateImage(process.platform === 'darwin');

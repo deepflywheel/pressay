@@ -54,7 +54,10 @@
   },
   "dfAppBuild": {
     "inputs": [
-      "../../theme/discord.css"
+      "../../theme/discord.css",
+      "../../packages/assets/brand/icon/favicon.svg",
+      "../../packages/assets/brand/logo/mark.svg",
+      "../../packages/assets/brand/logo/wordmark.svg"
     ],
     "outputs": [
       "dist"

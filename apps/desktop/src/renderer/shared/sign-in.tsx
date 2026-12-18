@@ -125,22 +125,12 @@ export function SignInForm({
     }
   };
 
+  const symbol = <PressayMark size={38} className="mx-auto mb-5 text-foreground" />;
+
   if (account)
     return (
       <div>
-        <div aria-hidden="true" className="flex justify-center items-center gap-5 text-accent mb-5">
-          {[0, 1].map((side) => (
-            <span
-              key={side}
-              className={side ? 'order-2 flex gap-1 items-center' : 'flex gap-1 items-center'}
-            >
-              {[4, 8, 14, 9, 19, 24, 12, 18, 7, 5].map((height) => (
-                <i key={height} className="w-1 bg-accent rounded-full" style={{ height }} />
-              ))}
-            </span>
-          ))}
-          <PressayMark size={40} className="order-1" />
-        </div>
+        {symbol}
         <h1 className="text-xl font-semibold tracking-tight text-foreground">已登录 Pressay</h1>
         <p data-user-content className="mt-1 text-sm text-muted">
           {account.email}
@@ -169,19 +159,7 @@ export function SignInForm({
     window.open(localizedWebUrl(locale, path));
   return (
     <Card className="sign-in-card mx-auto w-full max-w-sm gap-0 p-6 text-center">
-      <div aria-hidden="true" className="flex justify-center items-center gap-5 text-accent mb-5">
-        {[0, 1].map((side) => (
-          <span
-            key={side}
-            className={side ? 'order-2 flex gap-1 items-center' : 'flex gap-1 items-center'}
-          >
-            {[4, 8, 14, 9, 19, 24, 12, 18, 7, 5].map((height) => (
-              <i key={height} className="w-1 bg-accent rounded-full" style={{ height }} />
-            ))}
-          </span>
-        ))}
-        <PressayMark size={40} className="order-1" />
-      </div>
+      {symbol}
       <h1 className="text-xl font-semibold tracking-tight text-foreground">
         {t(recipient ? 'auth.code_title' : 'auth.welcome')}
       </h1>

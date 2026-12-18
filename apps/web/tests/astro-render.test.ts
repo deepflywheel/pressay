@@ -96,17 +96,17 @@ const cases: Record<string, readonly RenderRun[]> = {
     },
   ],
   '../src/components/brand.astro': [
-    { path: '/', props: { size: 30 }, contains: ['viewBox="0 0 48 48"'] },
     {
       path: '/',
-      props: { size: 30, withWordmark: true },
-      contains: ['aria-label="Pressay"', 'viewBox="0 0 251 56"'],
+      props: { size: 30 },
+      contains: ['viewBox="0 0 100 100"', 'M12.5 89 C17.5', 'fill="currentColor"'],
+      excludes: ['skewX('],
     },
     {
       path: '/',
-      props: { wordmarkOnly: true },
-      contains: ['viewBox="64.61 7 182.57 45.01"'],
-      excludes: ['text-accent'],
+      props: { size: 30, withWordmark: true },
+      contains: ['aria-label="Pressay"', 'viewBox="0 0 164 36"', 'M12.5 89 C17.5', 'skewX(-2.68)'],
+      excludes: ['text-accent', '<text '],
     },
   ],
   '../src/components/download-page.astro': [

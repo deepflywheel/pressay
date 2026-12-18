@@ -86,6 +86,11 @@ describe('pressay-rf-2026-09-15-3 Onboarding 价值体验', () => {
       createElement(SignInForm, { account: { email: 'person@example.com' }, onNext: noop }),
     );
 
+    for (const state of [markup, signedIn]) {
+      expect(state.match(/data-brand="mark"/gu)).toHaveLength(1);
+      expect(state).toMatch(/data-brand="mark"[^>]*class="[^"]*text-foreground/u);
+      expect(state).not.toContain('data-brand="wordmark"');
+    }
     expect(signedIn).toContain('person@example.com');
     expect(signedIn).toContain('继续设置');
     expect(signedIn).not.toContain('type="email"');

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolveDevPort } from '@deepflywheel/ports';
 import { darkColors, lightColors } from './src/discord-colors.generated.js';
 import tailwindcss from '@tailwindcss/vite';
@@ -11,6 +12,11 @@ const adminPort = await resolveDevPort({
   port: 10042,
 });
 
+const favicon = readFileSync(
+  new URL('../../packages/assets/brand/icon/favicon.svg', import.meta.url),
+  'base64',
+);
+
 export default defineConfig({
   base: '/admin/',
   clearScreen: false,
@@ -21,6 +27,7 @@ export default defineConfig({
       name: 'pressay-discord-theme-color',
       transformIndexHtml: (html) =>
         html
+          .replace('%PRESSAY_FAVICON%', favicon)
           .replace('%PRESSAY_DISCORD_LIGHT%', lightColors.background)
           .replace('%PRESSAY_DISCORD_DARK%', darkColors.background),
     },

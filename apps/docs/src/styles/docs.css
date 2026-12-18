@@ -42,7 +42,7 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* Use the shared wordmark geometry with a hard split between the two SVG groups. */
+/* Keep the initial P and the remaining letters in the same foreground color. */
 .site-title img {
   height: 1.75rem;
 }
@@ -54,8 +54,8 @@
   .site-title::before {
     content: '';
     height: 1.75rem;
-    aspect-ratio: 251 / 56;
-    background: linear-gradient(to right, var(--accent, currentColor) 22%, currentColor 22%);
+    aspect-ratio: 164 / 36;
+    background: var(--sl-color-text);
     mask: url('../../../../packages/assets/brand/logo/wordmark.svg') center / contain no-repeat;
   }
 }

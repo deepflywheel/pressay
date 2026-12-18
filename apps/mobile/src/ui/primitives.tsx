@@ -39,8 +39,8 @@ import {
 } from 'heroui-native';
 
 import pressayMark from '../assets/pressay-mark.png';
-import pressayWordmarkLogotype from '../assets/pressay-wordmark-logotype.png';
-import pressayWordmarkSymbol from '../assets/pressay-wordmark-symbol.png';
+import pressayWordmark from '../assets/pressay-wordmark.png';
+import { WORDMARK_ASPECT } from '../assets/brand';
 import backdropArtwork from '../assets/backdrop.webp';
 import backdropDarkArtwork from '../assets/backdrop-dark.webp';
 import { IS_HARMONY } from '../native/platform';
@@ -192,7 +192,7 @@ export function Heading({
   );
 }
 
-/** The brand symbol is placed on the page surface at `accent` (brand/logo/「consumption」). */
+/** A2 uses the same ink as the W1.6 wordmark in either appearance. */
 export function BrandMark({ size = 46 }: { size?: number }): React.JSX.Element {
   const theme = useTheme();
   return (
@@ -200,33 +200,22 @@ export function BrandMark({ size = 46 }: { size?: number }): React.JSX.Element {
       accessibilityLabel="Pressay"
       resizeMode="contain"
       source={pressayMark}
-      style={{ width: size, height: size, tintColor: theme.accent }}
+      style={{ width: size, height: size, tintColor: theme.foreground }}
     />
   );
 }
 
-/**
- * For horizontal combined symbols in two colors: use `accent` for the symbols, and `foreground` for the text elements (e.g., use graphics for the word “consumption”).
- * RN does not render SVG. It generates a script to split the wordmark.svg into two PNG files on the same canvas. These files are stacked to form the original combination mark, each with a different tintColor.
- */
 export function Wordmark({ height = 28 }: { height?: number }): React.JSX.Element {
   const theme = useTheme();
-  const size = { width: (height * 251) / 56, height };
-  // Both layers explicitly define the container dimensions: When the release package is centered on the four sides, it is drawn at the native PNG dimensions (251×56pt), with the overflowing part approximately 2 times the size.
-  const layer = { position: 'absolute' as const, top: 0, left: 0, ...size };
   return (
-    <View accessibilityLabel="Pressay" accessibilityRole="image" accessible style={size}>
-      <Image
-        resizeMode="contain"
-        source={pressayWordmarkSymbol}
-        style={[layer, { tintColor: theme.accent }]}
-      />
-      <Image
-        resizeMode="contain"
-        source={pressayWordmarkLogotype}
-        style={[layer, { tintColor: theme.foreground }]}
-      />
-    </View>
+    <Image
+      accessibilityLabel="Pressay"
+      accessibilityRole="image"
+      accessible
+      resizeMode="contain"
+      source={pressayWordmark}
+      style={{ width: height * WORDMARK_ASPECT, height, tintColor: theme.foreground }}
+    />
   );
 }
 

@@ -5,6 +5,8 @@
  * The key width and height are uniformly divided based on the measured container dimensions with weights, and font sizes are not scaled according to screen width.
  */
 
+import { WORDMARK_ASPECT } from '../assets/brand';
+
 export const HEADER_TOP = 12;
 export const HEADER_HEIGHT = 52;
 /** The top bar content is centered vertically at a height of 52, with a 8-pixel padding at the bottom, meaning the midline is 34 pixels from the top of the keyboard. */
@@ -26,9 +28,9 @@ export const FONT_CHARACTER = 23;
 export const FONT_MODIFIER = 18;
 export const FONT_SPACE_LABEL = 14;
 
-/** Horizontal combination mark (brand/logo/wordmark.svg, canvas 251×56) rendered at 20 height. */
+/** Keep the overlay for the globe key aligned with the visible W1.6 lockup. */
 export const WORDMARK_HEIGHT = 20;
-export const WORDMARK_WIDTH = Math.round((251 / 56) * WORDMARK_HEIGHT);
+export const WORDMARK_WIDTH = Math.round(WORDMARK_ASPECT * WORDMARK_HEIGHT);
 export const HEADER_BUTTON = 36;
 export const HEADER_ICON = 24;
 

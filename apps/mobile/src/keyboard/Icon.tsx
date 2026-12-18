@@ -49,7 +49,7 @@ export function Icon({
   );
 }
 
-/** Topbar Banner: Brand horizontal combination markers are rasterized as is, only ink-colored, without using the system font for additional formatting. */
+/** Apply the active keyboard foreground to the W1.6 silhouette. */
 export function Wordmark({ color }: { color: string }): React.JSX.Element {
   return (
     <Image

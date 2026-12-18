@@ -33,6 +33,13 @@ describe('引导权限页演示图', () => {
     expect(generator).toContain("['light', 'dark']");
     expect(generator).toContain('accessibility.html');
     expect(generator).toContain('microphone.html');
+    for (const name of ['microphone', 'accessibility']) {
+      const template = path.join(appRoot, 'scripts/permission-visuals', name + '.html');
+      const icon = readFileSync(template, 'utf8').match(/<img[^>]+src="([^"]+)"/u)?.[1];
+      expect(path.resolve(path.dirname(template), icon!)).toBe(
+        path.resolve(appRoot, '../../packages/assets/brand/icon/app-icon.svg'),
+      );
+    }
     const source = readFileSync(
       path.join(appRoot, 'scripts/permission-visuals/accessibility.html'),
       'utf8',

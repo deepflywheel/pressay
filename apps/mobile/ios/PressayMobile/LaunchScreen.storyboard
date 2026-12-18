@@ -24,9 +24,9 @@
                                 </constraints>
                             </imageView>
                             <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchWordmark" translatesAutoresizingMaskIntoConstraints="NO" id="launch-wordmark">
-                                <rect key="frame" x="139.5" y="447" width="114" height="28"/>
+                                <rect key="frame" x="140.5" y="447" width="112" height="28"/>
                                 <constraints>
-                                    <constraint firstAttribute="width" constant="114" id="wordmark-width"/>
+                                    <constraint firstAttribute="width" constant="112" id="wordmark-width"/>
                                     <constraint firstAttribute="height" constant="28" id="wordmark-height"/>
                                 </constraints>
                             </imageView>
@@ -48,7 +48,7 @@
     </scenes>
     <resources>
         <image name="LaunchMark" width="1024" height="1024"/>
-        <image name="LaunchWordmark" width="182.57" height="45.01"/>
+        <image name="LaunchWordmark" width="144" height="36"/>
         <namedColor name="LaunchBackground">
             <color red="0.9529411765" green="0.9607843137" blue="0.9882352941" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
         </namedColor>

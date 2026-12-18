@@ -61,18 +61,10 @@
         transform: translate(-50%, -50%);
       }
       .icon {
-        width: 72px;
-        height: 72px;
-        margin: 0 auto 14px;
-        border-radius: 18px;
-        background: #5865f2;
-        display: grid;
-        place-items: center;
-        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
-      }
-      .icon svg {
-        width: 72px;
-        height: 72px;
+        display: block;
+        width: 90px;
+        height: 90px;
+        margin: -9px auto 5px;
       }
       h1 {
         margin: 0;
@@ -124,25 +116,7 @@
   <body>
     <div class="stage">
       <div class="prompt" id="prompt">
-        <div class="icon" aria-hidden="true">
-          <svg viewBox="0 0 48 48" fill="none">
-            <g transform="translate(-0.00382865 2.24592851) scale(0.99497735)">
-              <rect x="10.5" y="7" width="7" height="34" rx="3.5" fill="#fff" />
-              <path
-                d="M14 10 A12.85 9 0 0 1 14 28"
-                stroke="#fff"
-                stroke-width="6"
-                stroke-linecap="round"
-              />
-              <path
-                d="M29.41862607 6.53584893 C32.89362014 9.43639601 35.55 14.01495181 35.55 19 C35.55 23.98504819 32.89362014 28.56360399 29.41862607 31.46415107"
-                stroke="#fff"
-                stroke-width="4.4"
-                stroke-linecap="round"
-              />
-            </g>
-          </svg>
-        </div>
+        <img class="icon" src="../../../../packages/assets/brand/icon/app-icon.svg" alt="" />
         <h1>“Pressay” would like to access the microphone.</h1>
         <p>Pressay records only while you are dictating, and stays off in between.</p>
         <div class="buttons">

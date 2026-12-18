@@ -118,6 +118,7 @@ describe('Pressay 实现不得复活退役的纸墨朱', () => {
  * With the gradient base of application icons (including Dark variants) retired, inline copies and derived sources must not remain. Literal segment splitting and concatenation; this document itself will not be hit.
  */
 const RETIRED_RADIATING_ARCS = [
+  ['12\\.85', '9'],
   ['12', '8\\.5'],
   ['21', '15'],
 ].map(([rx, ry]) => new RegExp(['A\\s*', rx, '[\\s,]+', ry, '\\s+0\\s+0\\s+1'].join('')));
@@ -128,7 +129,7 @@ const RETIRED_ICON_GROUND_HEX = [
   ['00', '61', 'B8'],
 ].map((parts) => new RegExp(`#${parts.join('')}\\b`, 'i'));
 
-describe('Pressay 实现不得复活退役的 Radiating P', () => {
+describe('Pressay 实现不得复活旧版声弧和三笔 P', () => {
   it('不残留旧符号的弧几何或渐变图标底', () => {
     for (const file of sourceFiles(PRESSAY_IMPLEMENTATION_ROOT)) {
       const source = readFileSync(file, 'utf8');
