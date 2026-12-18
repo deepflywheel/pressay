@@ -14,8 +14,8 @@ import LanguageMenu, { type LanguageMenuProps } from '../../src/react/language-m
 import { click, mount, prerender, settle, type Mounted } from '../support/react-dom';
 
 /**
- * Page Header Language Menu: The first item is "Follow System" and displays the parsing result of the browser language.
- * Three languages are listed in a fixed order (each written in its own language, with arrival markers); click outside the menu or press Esc to hide it, after which the focus returns to the language icon.
+ * Language menu: The first item is "Follow System" and displays the parsing result of the browser language.
+ * Three languages are listed in a fixed order (each written in its own language, with arrival markers); click outside the menu or press Esc to hide it, after which the focus returns to the language button.
  */
 const props: LanguageMenuProps = {
   label: 'Language',
@@ -49,7 +49,7 @@ const items = () => [
 describe('语言菜单', () => {
   it('首位「跟随系统」按浏览器首选语言标注，其后三种语言按固定顺序、各带到达标记', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-TW', 'en']);
-    // Only available after the menu is activated: The language icon is disabled before activation, and no click is required.
+    // Only available after the menu is activated: The language button is disabled before activation, and no click is required.
     expect(
       prerender(LanguageMenu, props)
         .querySelector('[data-language-trigger]')
@@ -58,7 +58,8 @@ describe('语言菜单', () => {
     mounted = await mount(LanguageMenu, props);
 
     expect(trigger().disabled).toBe(false);
-    expect(trigger().getAttribute('aria-label')).toBe('Language');
+    expect(trigger().textContent).toBe(props.pageLanguageName);
+    expect(trigger().getAttribute('aria-label')).toBe('Language · English');
     await click(trigger());
     const [follow, ...explicit] = items();
 

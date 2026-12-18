@@ -77,7 +77,7 @@ for (const [locale, labels] of Object.entries(navigation)) {
       await expect(github).toBeVisible();
       await expect(github).toHaveAttribute('href', 'https://github.com/deepflywheel/pressay');
       await expect(github.locator('span')).toBeVisible({ visible: width >= 768 });
-      await expect(header.locator('[data-language-trigger]')).toHaveClass(/button--ghost/);
+      await expect(header.locator('[data-language-trigger]')).toHaveCount(0);
       await expect(lockup).toHaveCSS('height', logoHeight);
       const sectionY = await privacyTop();
       await page.evaluate(() => window.scrollTo(0, 500));

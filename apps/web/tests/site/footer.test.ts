@@ -3,10 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { FOOTER_GROUPS, SOURCE_CODE_URL } from '../../src/content/chrome';
 import { HOME_FOOTER } from '../../src/content/home-footer';
 import { SEO_ENTITY, entityLocale } from '../../src/lib/seo';
+import { LOCALE_NATIVE_NAMES } from '../../src/lib/site-locale';
 import { LOCALES, pageHtml } from '../support/site';
 
 describe('页脚', () => {
-  it('三语首页页脚展示完整字标和定位，四组链接、版权与返回顶部均独立可用', () => {
+  it('三语首页页脚展示完整字标和定位，四组链接、版权与语言选择均独立可用', () => {
     for (const { prefix, locale } of LOCALES) {
       const home = new JSDOM(pageHtml(prefix, '')).window.document;
       const footer = home.querySelector('footer')!;
@@ -15,8 +16,14 @@ describe('页脚', () => {
         HOME_FOOTER.description[locale],
       );
       expect(footer.querySelector('.footer-baseline p')?.textContent).toMatch(/^© \d{4} Pressay$/u);
-      expect(footer.querySelector('a[href="#top"]')?.textContent).toBe(HOME_FOOTER.top[locale]);
-      expect(footer.querySelector('button, astro-island')).toBeNull();
+      expect(
+        home.querySelector('header [data-language-trigger], footer a[href="#top"]'),
+      ).toBeNull();
+      expect(footer.querySelectorAll('button')).toHaveLength(1);
+      expect(footer.querySelectorAll('astro-island')).toHaveLength(1);
+      expect(footer.querySelector('.footer-baseline [data-language-trigger]')?.textContent).toBe(
+        LOCALE_NATIVE_NAMES[locale],
+      );
       const groups = [...footer.querySelectorAll('section')];
       expect(groups.map((group) => group.querySelector('h2')?.textContent)).toEqual(
         [FOOTER_GROUPS.product, HOME_FOOTER.open, FOOTER_GROUPS.support, FOOTER_GROUPS.legal].map(
@@ -99,7 +106,10 @@ describe('页脚', () => {
       expect(footer.textContent, `${prefix} 页脚仍有旧定位句`).not.toMatch(
         /写遍每个|寫遍每個|in every app\./u,
       );
-      expect(footer.querySelector('p')?.textContent, `${prefix} 版权行`).toMatch(
+      expect(footer.querySelector('.footer-baseline [data-language-trigger]')?.textContent).toBe(
+        LOCALE_NATIVE_NAMES[locale],
+      );
+      expect(footer.querySelector('.footer-baseline p')?.textContent, `${prefix} 版权行`).toMatch(
         /^© \d{4} Pressay$/u,
       );
       for (const link of footer.querySelectorAll('a')) {
@@ -110,7 +120,7 @@ describe('页脚', () => {
     }
   });
 
-  it('安全与隐私四项排在最前，Cookie 政策是第四项，页脚没有设置按钮', () => {
+  it('安全与隐私四项排在最前，Cookie 政策是第四项，页脚没有分析偏好入口', () => {
     for (const { prefix } of LOCALES) {
       const document = new JSDOM(pageHtml(prefix, 'help')).window.document;
       expect(document.querySelector('footer li a')?.textContent?.trim()).toBe(

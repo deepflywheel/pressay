@@ -12,45 +12,20 @@ import DownloadLabel from './download-label.astro';
 import { BILLING_COPY } from '../content/billing';
 import { SOURCE_CODE_URL, FOOTER, HEADER } from '../content/chrome';
 import { pick } from '../content/locale-copy';
-import {
-  LOCALE_CHOICE_HASH,
-  LOCALE_MENU_ORDER,
-  LOCALE_NATIVE_NAMES,
-  LOCALE_STORAGE_KEY,
-  PREFIXES,
-  SITE_LOCALES,
-  localeTag,
-  localizedPath,
-  type SiteLocale,
-} from '../lib/site-locale';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
 import AccountMenu from '../react/account-menu';
 import HomeMenu from '../react/home-menu';
-import LanguageMenu from '../react/language-menu';
 
 interface Props {
   hideCta?: boolean;
   home?: boolean;
   locale?: SiteLocale;
-  pathname?: string;
 }
 
-const { home = false, hideCta = false, locale = 'zh-CN', pathname = '/' } = Astro.props;
+const { home = false, hideCta = false, locale = 'zh-CN' } = Astro.props;
 
 /** The copywriting fact source is `content/chrome.ts`; only the version in the current language is included here. */
 const homeLabel = pick(locale, HEADER.home);
-const languageLabel = pick(locale, HEADER.language);
-/**
- * The "Follow System" item is written in the current interface language according to interface language, and the current parsing result is marked accordingly.
- * During the build phase, the browser language is unknown. After the menu is mounted, the browser language is converted to the same normalized format as the gateway.
- */
-const nativeNamesByPrefix = Object.fromEntries(
-  SITE_LOCALES.map((item) => [PREFIXES[item], LOCALE_NATIVE_NAMES[item]]),
-) as Record<(typeof PREFIXES)[SiteLocale], string>;
-const languageItems = LOCALE_MENU_ORDER.map((item) => ({
-  href: `${localizedPath(pathname, item)}${LOCALE_CHOICE_HASH}`,
-  lang: localeTag(item),
-  name: LOCALE_NATIVE_NAMES[item],
-}));
 /** Page header switches based on the same-origin website session: When logged in, the CTA is downloaded and replaced with the user's icon. The menu provides the current email, billing information, and log out option. */
 const account = {
   accountLabel: pick(locale, HEADER.account),
@@ -110,15 +85,6 @@ const items = [
           <path d="M3 13 13 3M4 3h9v9" />
         </svg>
       </Link>
-      <LanguageMenu
-        client:load
-        label={languageLabel}
-        followSystemTemplate={pick(locale, HEADER.followSystem)}
-        pageLanguageName={LOCALE_NATIVE_NAMES[locale]}
-        nativeNamesByPrefix={nativeNamesByPrefix}
-        storageKey={LOCALE_STORAGE_KEY}
-        items={languageItems}
-      />
       {!hideCta && <Link
         href={localizedPath('/download/', locale)}
         data-mac-download
@@ -226,14 +192,6 @@ const items = [
     font-size: 15px;
     padding: 10px 21px;
   }
-  .header-utilities :global([data-language-trigger]) {
-    width: 40px;
-    height: 40px;
-  }
-  .header-utilities :global([data-language-trigger] svg) {
-    width: 22px;
-    height: 22px;
-  }
   .compact-navigation,
   .mobile-download,
   .site-header :global(.source-mark),
@@ -287,7 +245,7 @@ const items = [
       padding-inline: 14px;
     }
     .site-header:is([data-show-download], :not([data-home])) .header-utilities {
-      gap: 4px;
+      gap: 14px;
     }
   }
   @media (max-width: 1079px) {
@@ -307,7 +265,7 @@ const items = [
       gap: 6px;
     }
     .header-utilities {
-      gap: 3px;
+      gap: 8px;
     }
     .site-header-bar :global(.header-lockup) {
       height: 25px;
@@ -343,15 +301,10 @@ const items = [
       height: 22px;
     }
     .header-utilities {
-      gap: 1px;
+      gap: 6px;
     }
     .header-utilities :global(.site-ink-action) {
       padding-inline: 10px;
-    }
-    .header-utilities :global(.button--icon-only),
-    .header-utilities :global(.source-link) {
-      width: 34px;
-      min-width: 34px;
     }
   }
 </style>

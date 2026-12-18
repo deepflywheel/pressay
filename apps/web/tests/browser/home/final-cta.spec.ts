@@ -98,7 +98,9 @@ for (const [width, height] of [
       }
       const action = (await page.locator('.cta-download').boundingBox())!;
       await expect(sticky).toBeVisible({ visible: action.y < bar.height });
-      await expect(page.locator('.footer-baseline a')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.footer-baseline [data-language-trigger]')).toBeInViewport({
+        ratio: 1,
+      });
 
       const links = page.locator('footer a:visible, footer button:visible');
       await expect(links).toHaveCount(14);

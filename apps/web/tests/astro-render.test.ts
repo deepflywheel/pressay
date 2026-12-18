@@ -132,7 +132,12 @@ const cases: Record<string, readonly RenderRun[]> = {
       contains: ['data-windows-label="下載 Windows 版"', '>下載 Pressay<'],
     },
   ],
-  '../src/components/footer.astro': localizedRuns('/', ['/contact/', '<footer']),
+  '../src/components/footer.astro': localizedRuns('/', [
+    '/contact/',
+    '<footer',
+    'footer-baseline',
+    'data-language-trigger',
+  ]),
   '../src/components/contact-page.astro': localizedRuns('/contact/', [
     'data-contact-page',
     'mailto:pressay@deepflywheel.com',
@@ -212,22 +217,29 @@ const cases: Record<string, readonly RenderRun[]> = {
     },
   ],
   '../src/components/header.astro': [
-    // The language menu is a HeroUI Dropdown interactive island: The trigger button is rendered during the construction phase. Menu items such as "Follow System" are loaded only when the menu is opened. The text is delivered through the props of the island.
     {
       path: '/en/help/',
-      props: { locale: 'en-US', pathname: '/en/help/' },
-      contains: [
-        'data-language-trigger',
-        'Follow system ({value})',
-        '/en/download/',
-        'data-mac-download',
-      ],
+      props: { locale: 'en-US' },
+      contains: ['GitHub', '/en/download/', 'data-mac-download'],
+      excludes: ['data-language-trigger'],
     },
     {
       path: '/en/download/',
-      props: { hideCta: true, locale: 'en-US', pathname: '/en/download/' },
-      contains: ['data-language-trigger'],
-      excludes: ['data-mac-download'],
+      props: { hideCta: true, locale: 'en-US' },
+      contains: ['GitHub'],
+      excludes: ['data-mac-download', 'data-language-trigger'],
+    },
+  ],
+  '../src/components/language-picker.astro': [
+    {
+      path: '/en/help/',
+      props: { locale: 'en-US' },
+      contains: [
+        'data-language-trigger',
+        'Follow system ({value})',
+        'English',
+        '/zh-hans/help/#lang',
+      ],
     },
   ],
   '../src/components/help-doc.astro': [
@@ -396,7 +408,8 @@ const cases: Record<string, readonly RenderRun[]> = {
   ]),
   '../src/components/not-found-page.astro': localizedRuns('/404/', [
     '>404<',
-    'min-h-[calc(100vh-64px)]',
+    'min-h-svh',
+    'data-language-trigger',
   ]),
   '../src/components/pricing-page.astro': localizedRuns('/pricing/', [
     'data-plan-cta="pro"',
@@ -630,7 +643,13 @@ const cases: Record<string, readonly RenderRun[]> = {
         mainClass: 'test-main',
       },
       slots: { default: '<p data-slot>Body</p>' },
-      contains: ['lang="en-US"', 'noindex, nofollow, noarchive', 'data-slot', 'class="test-main"'],
+      contains: [
+        'lang="en-US"',
+        'noindex, nofollow, noarchive',
+        'data-slot',
+        'class="test-main grid flex-1"',
+        'data-language-trigger',
+      ],
       excludes: ['<footer'],
     },
     {

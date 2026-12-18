@@ -35,7 +35,6 @@ const { locale, redirectUnprefixed = false } = Astro.props;
   description={pick(locale, NOT_FOUND_META.description)}
   locale={locale}
   hideFooter
-  mainClass="min-h-[calc(100vh-64px)]"
 >
   {redirectUnprefixed && (
     <script slot="head" is:inline set:html={SITE_PREFIX_RUNTIME_SOURCE}></script>
@@ -81,7 +80,6 @@ const { locale, redirectUnprefixed = false } = Astro.props;
   .missing-page {
     display: flex;
     flex-direction: column;
-    min-height: calc(100svh - var(--site-anchor-offset));
     align-items: center;
     justify-content: center;
     padding-block: 56px 100px;

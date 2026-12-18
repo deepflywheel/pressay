@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 /**
- * The build artifact still contains inline scripts. The login process, header language menu, and account menu have been moved to the HeroUI interaction island.
+ * The build artifact still contains inline scripts. The login process, footer language menu, and account menu have been moved to the HeroUI interaction island.
  * Its behavior is covered by three sets of test cases: login-flow.dom, language-menu-dom, and account-menu-dom, each covering different components.
  */
 describe('网站构建产物的 DOM 行为', () => {

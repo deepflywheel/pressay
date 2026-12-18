@@ -23,7 +23,7 @@ export interface LanguageMenuProps {
 }
 
 /**
- * Page header language menu: HeroUI Dropdown, with "Follow System" at the top, followed by three languages each written in their own language.
+ * Language menu: HeroUI Dropdown, with "Follow System" at the top, followed by three languages each written in their own language.
  * The behavior of hiding the menu by clicking outside the menu or pressing Esc is handled by the menu behavior of HeroUI / React Aria.
  * Explicit language items do not have preference settings (arrival markers are stored on the language page); "Follow System" deletes the preference key and returns to the language gateway.
  */
@@ -36,7 +36,7 @@ export default function LanguageMenu({
   items,
 }: LanguageMenuProps) {
   const [followLanguage, setFollowLanguage] = useState(pageLanguageName);
-  // The menu can only be expanded after activation: The language icon remains disabled before activation, and no click is allowed.
+  // Keep the trigger disabled until the menu can handle interaction.
   const hydrated = useHydrated();
   useEffect(() => {
     const primary = navigator.languages?.[0] || navigator.language || 'en';
@@ -53,31 +53,42 @@ export default function LanguageMenu({
   return (
     <Dropdown>
       <Button
-        isIconOnly
+        className="min-h-11 gap-2 px-2 text-sm font-normal"
         isDisabled={!hydrated}
         variant="ghost"
         size="sm"
-        aria-label={label}
+        aria-label={`${label} · ${pageLanguageName}`}
         data-language-trigger
       >
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path
-            d="M2.5 4.5h7M6 2.8v1.7M3.4 7.2c1.2 2.4 3 4.2 5.3 5.4M8.5 7.2c-.9 2.1-2.6 4-4.8 5.4"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M10.8 16.5 14 8.7l3.2 7.8M11.9 13.9h4.3"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.65"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="9.5" />
+          <ellipse cx="12" cy="12" rx="4.25" ry="9.5" />
+          <path d="M2.5 12h19" />
+        </svg>
+        <span>{pageLanguageName}</span>
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m3.5 6 4.5 4.5L12.5 6" />
         </svg>
       </Button>
-      <Dropdown.Popover placement="bottom end" data-language-menu>
+      <Dropdown.Popover placement="top end" data-language-menu>
         <Dropdown.Menu aria-label={label}>
           <Dropdown.Item
             id="follow-system"

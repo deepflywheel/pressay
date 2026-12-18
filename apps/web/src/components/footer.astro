@@ -1,6 +1,7 @@
 ---
 import { Link } from '@heroui/react';
 import Brand from './brand.astro';
+import LanguagePicker from './language-picker.astro';
 
 import { COOKIES_LABEL } from '../content/cookies';
 import { REFUND_TITLE } from '../content/refund';
@@ -66,7 +67,7 @@ const year = new Date().getFullYear();
   <div class="footer-content">
     <div class="footer-brand">
       <Brand withWordmark size={30} />
-      <p>{home ? pick(locale, HOME_FOOTER.description) : `© ${year} Pressay`}</p>
+      {home && <p>{pick(locale, HOME_FOOTER.description)}</p>}
     </div>
     {groups.map(({ heading, links }) => <section>
       <h2>{pick(locale, heading)}</h2>
@@ -100,25 +101,10 @@ const year = new Date().getFullYear();
       </ul>
     </section>)}
   </div>
-  {home && <div class="footer-baseline">
+  <div class="footer-baseline">
     <p>© {year} Pressay</p>
-    <Link href="#top">
-      {pick(locale, HOME_FOOTER.top)}
-      <svg
-        aria-hidden="true"
-        width="15"
-        height="15"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.4"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <path d="M8 14V2m-5 5 5-5 5 5" />
-      </svg>
-    </Link>
-  </div>}
+    <LanguagePicker locale={locale} />
+  </div>
 </footer>
 
 <style>
@@ -136,11 +122,6 @@ const year = new Date().getFullYear();
   }
   .footer-brand :global(svg) {
     margin-left: -6px;
-  }
-  .footer-brand p {
-    margin-top: 16px;
-    font-size: 13px;
-    color: var(--muted);
   }
   h2 {
     font-size: 14px;
@@ -164,17 +145,11 @@ const year = new Date().getFullYear();
     }
     .footer-brand {
       grid-column: 1/-1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
     }
     .footer-brand :global(svg) {
       height: 28px;
       width: auto;
       margin-left: -4px;
-    }
-    .footer-brand p {
-      margin: 0;
     }
   }
   @media (max-width: 670px) {
@@ -209,9 +184,6 @@ const year = new Date().getFullYear();
     border-top: none;
     padding-block: clamp(36px, 3.5vw, 64px) clamp(24px, 2.5vw, 46px);
   }
-  .home-footer .footer-brand {
-    display: block;
-  }
   .home-footer .footer-brand :global(svg) {
     margin-left: -5px;
   }
@@ -226,8 +198,7 @@ const year = new Date().getFullYear();
     font-weight: 600;
     color: var(--foreground);
   }
-  .home-footer li :global(a),
-  .footer-baseline :global(a) {
+  .home-footer li :global(a) {
     gap: 5px;
     min-height: 44px;
     color: color-mix(in srgb, var(--foreground) 58%, var(--muted));
@@ -245,12 +216,7 @@ const year = new Date().getFullYear();
     color: color-mix(in srgb, var(--muted) 88%, var(--foreground));
     font-size: 14px;
   }
-  .footer-baseline :global(a) {
-    font-weight: 400;
-    color: inherit;
-  }
-  .home-footer li :global(a:hover),
-  .footer-baseline :global(a:hover) {
+  .home-footer li :global(a:hover) {
     color: var(--foreground);
   }
   @media (min-width: 921px) and (max-height: 860px) {
