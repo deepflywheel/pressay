@@ -9,6 +9,14 @@ const injectorSource = readFileSync(
   path.join(appRoot, 'native/mac-helper/Sources/TextInjector.swift'),
   'utf8',
 );
+const archiveSource = readFileSync(
+  path.join(appRoot, 'native/mac-helper/Sources/PasteboardArchive.swift'),
+  'utf8',
+);
+const remoteSource = readFileSync(
+  path.join(appRoot, 'native/mac-helper/Sources/RemoteClipboardInsertion.swift'),
+  'utf8',
+);
 
 /**
  * Source-level invariant of the delivery path.
@@ -31,7 +39,9 @@ describe('文本交付', () => {
     // After two rounds of disordered landings, the content that the user was about to paste was permanently replaced with the previous spoken sentence.
     expect(injectorSource).toContain('pendingRestore');
     expect(injectorSource).toContain('inherited?.workItem.cancel()');
-    expect(injectorSource).toContain('if let inherited { return inherited.archived }');
+    expect(injectorSource).toContain(
+      'if let inherited, inherited.changeCount == pasteboard.changeCount { return inherited.archived }',
+    );
     // The restoration must be a cancelable work item; otherwise, the new delivery cannot take over the previous archive.
     expect(injectorSource).toContain('DispatchWorkItem');
     expect(injectorSource).toContain('execute: restoreWork');
@@ -39,6 +49,43 @@ describe('文本交付', () => {
 
   it('还原前校验 changeCount，第三方改过剪贴板就让用户的新内容优先', () => {
     expect(injectorSource).toContain('guard pasteboard.changeCount == changeCount else { return }');
+    expect(archiveSource).toContain('guard pasteboard.changeCount == generation else { return }');
+  });
+
+  it('备份和设置中转之间有新复制时不得继续清空，目标取走前易主也不得再自动复制', () => {
+    const insertion = functionBody('private static func insertViaPasteboard(');
+    const recheck = insertion.lastIndexOf('pasteboard.changeCount == generation');
+    expect(recheck).toBeGreaterThan(insertion.indexOf('takeUserArchive('));
+    expect(recheck).toBeLessThan(insertion.indexOf('pasteboard.prepareForNewContents('));
+    expect(functionBody('private static func deferredReleased(')).toContain('clipboard_protected');
+  });
+
+  it('自动中转、原内容还原和退出时补交正文都只写本机剪贴板', () => {
+    for (const source of [
+      functionBody('private static func insertViaPasteboard('),
+      functionBody('static func materializeBeforeExit('),
+      archiveSource,
+    ]) {
+      expect(source).toContain('prepareForNewContents(with: [.currentHostOnly])');
+      expect(source).not.toContain('.clearContents()');
+    }
+  });
+
+  it('读取任何剪贴板数据前识别远端类型，仅原生文本框可走直写且不能只凭接口成功判定', () => {
+    const insert = functionBody('static func insert(');
+    expect(insert.indexOf('RemoteClipboardInsertion.insertIfSupported(')).toBeGreaterThan(-1);
+    expect(insert.indexOf('RemoteClipboardInsertion.insertIfSupported(')).toBeLessThan(
+      insert.indexOf('insertViaPasteboard('),
+    );
+    expect(remoteSource).toContain('com.apple.is-remote-clipboard');
+    expect(remoteSource).not.toContain('.data(forType:');
+    expect(remoteSource).not.toContain('kAXValueAttribute');
+    expect(insert).toMatch(
+      /pasteboard\.types\?\.contains\(RemoteClipboardInsertion\.marker\)[\s\S]*if remote \{\s*switch RemoteClipboardInsertion/,
+    );
+    expect(remoteSource).toMatch(
+      /isNativeTextView\(element\)[\s\S]*AXUIElementSetAttributeValue[\s\S]*before\.matchesReplacement/,
+    );
   });
 
   /*
@@ -94,8 +141,23 @@ describe('文本交付', () => {
   it('等待读取超时即判投递失败，且不还原原剪贴板：正文留在剪贴板给用户手动粘贴', () => {
     const timedOut = functionBody('private static func deferredTimedOut(');
 
-    expect(timedOut).toContain('paste.settle(.failed("paste_not_consumed"))');
+    expect(timedOut).toContain('guard NSPasteboard.general.changeCount == paste.changeCount else');
+    expect(timedOut).toContain('paste.settle(.copied)');
+    expect(timedOut).not.toContain('prepareForNewContents');
     expect(timedOut).not.toContain('restore(');
+    const insertion = functionBody('private static func insertViaPasteboard(');
+    expect(insertion).toContain('deadline: min(limit, deadline ?? limit)');
+  });
+
+  it('在慢速备份之后再次校验指令目标和选区，过期请求不得接管剪贴板', () => {
+    const insert = functionBody('static func insert(');
+    expect(insert).toContain('let matches = targetMatches()');
+    expect(insert).toContain('DispatchTime.now() >= deadline');
+    const insertion = functionBody('private static func insertViaPasteboard(');
+    expect(insertion.indexOf('validate()')).toBeGreaterThan(insertion.indexOf('takeUserArchive('));
+    expect(insertion.indexOf('validate()')).toBeLessThan(
+      insertion.indexOf('prepareForNewContents'),
+    );
   });
 
   it('中转内容标记为瞬态，剪贴板历史工具应当忽略它', () => {
@@ -111,7 +173,8 @@ describe('文本交付', () => {
     // Claude Desktop does not expose any focus to the system-level AX; 'invisible' is considered a blocking condition.
     // It will reject a whole category of target applications, while the secure input fields must be exposed through AX.
     expect(injectorSource).toContain(
-      'if let element = FocusContext.focusedElement(), FocusContext.isSecureField(element)',
+      'if let element = focused, FocusContext.isSecureField(element)',
     );
+    expect(injectorSource).toContain('let focused = FocusContext.focusedElement()');
   });
 });

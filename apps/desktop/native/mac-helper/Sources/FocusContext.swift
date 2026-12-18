@@ -184,6 +184,27 @@ enum FocusContext {
   /// The last checkpoint before delivery: The security input fields must never be filled with.
   static func isSecureField(_ element: AXUIElement) -> Bool { isSecure(element) }
 
+  /// Only allow the native multiline editor shape. Web editors can expose the
+  /// same role and settable attributes but silently discard a replacement.
+  static func isNativeTextView(_ element: AXUIElement) -> Bool {
+    guard
+      stringAttribute(element, kAXRoleAttribute) == kAXTextAreaRole,
+      // Editable AppKit text views may omit AXEnabled. The caller also checks
+      // that the selected text is writable and that the selection is valid.
+      boolAttribute(element, kAXEnabledAttribute) != false,
+      let scroll = parent(of: element),
+      stringAttribute(scroll, kAXRoleAttribute) == kAXScrollAreaRole
+    else { return false }
+    var current = parent(of: scroll)
+    for _ in 0 ..< maxTraversalDepth {
+      guard let node = current, let role = stringAttribute(node, kAXRoleAttribute) else { return false }
+      if role == kAXWindowRole { return true }
+      guard role == kAXGroupRole || role == kAXSplitGroupRole else { return false }
+      current = parent(of: node)
+    }
+    return false
+  }
+
   private static func isSecure(_ element: AXUIElement) -> Bool {
     stringAttribute(element, kAXSubroleAttribute) == "AXSecureTextField"
   }

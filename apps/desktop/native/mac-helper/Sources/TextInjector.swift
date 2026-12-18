@@ -1,9 +1,11 @@
 import AppKit
+import Carbon.HIToolbox
 import Foundation
 
 /// Write into the currently focused input box. Multiple lines of content are written together, without splitting or injecting each sentence individually.
 ///
-/// The default path is clipboard + synthesized Cmd+V, not AX paste.
+/// The default path is clipboard + synthesized Cmd+V. A remote clipboard
+/// can instead stay untouched when a native text view supports direct editing.
 ///
 /// Before 0.4.1, AX was prioritized, with the criterion being that `AXUIElementSetAttributeValue` returns `.success`.
 /// It has been observed that this return value carries no information on Chromium/Electron targets: Codex (`com.openai.codex`)
@@ -28,7 +30,9 @@ import Foundation
 enum TextInjector {
   enum Outcome {
     case inserted
-    /// Reasons for failure on the line protocol: `injection_failed` unable to write or send keys, `paste_not_consumed` target not reading.
+    /// The target did not consume the paste. The helper already saved the fallback locally.
+    case copied
+    /// A protected clipboard must not be overwritten by a second copy in the main process.
     case failed(String)
   }
 
@@ -62,10 +66,6 @@ enum TextInjector {
   /// The upper limit for reading the main text by the target; the request timeout for the main process insert-text must be longer than it (native-helper.ts).
   private static let readTimeout: TimeInterval = 3
 
-  private struct ArchivedItem {
-    let contents: [NSPasteboard.PasteboardType: Data]
-  }
-
   /**
    * User clipboard to be restored.
    *
@@ -77,7 +77,8 @@ enum TextInjector {
    * That is the user's real clipboard. At any given time, there can be at most one item pending restoration.
    */
   private struct PendingRestore {
-    let archived: [ArchivedItem]
+    let archived: PasteboardArchive
+    let changeCount: Int
     let workItem: DispatchWorkItem
     let activity: ClipboardActivity
   }
@@ -85,11 +86,8 @@ enum TextInjector {
   private static var pendingRestore: PendingRestore?
   private static let restoreLock = NSLock()
 
-  /**
-   * The line has been copied to the clipboard; the main text is waiting to be retrieved by the target. Only read and write in the main thread: delayed callback provided.
-   * Both timeout and command distribution occur on the main RunLoop. After a timeout, the reference to the clipboard is retained until it is replaced.
-   * Even if the reading is delayed, the main text can still be obtained. However, the delivery has been deemed unsuccessful (at worst, try again without losing any words).
-   */
+  /// Keep the provider available for manual paste after a timeout, until a
+  /// reader takes the text, ownership changes, or the helper exits.
   private static var deferred: DeferredPaste?
 
   /**
@@ -104,7 +102,7 @@ enum TextInjector {
     enum State { case waiting, read, abandoned }
 
     let text: String
-    let archived: [ArchivedItem]
+    let archived: PasteboardArchive
     let activity = ClipboardActivity()
     var changeCount = 0
     var state = State.waiting
@@ -116,7 +114,7 @@ enum TextInjector {
     private var completion: ((Outcome, Timing) -> Void)?
 
     init(
-      text: String, archived: [ArchivedItem], precheckMs: Int, observationTargetId: String?,
+      text: String, archived: PasteboardArchive, precheckMs: Int, observationTargetId: String?,
       completion: @escaping (Outcome, Timing) -> Void
     ) {
       self.text = text
@@ -128,14 +126,17 @@ enum TextInjector {
 
     /// Each delivery only returns one result; subsequent callbacks (such as restoring triggered releases or late reads) do not change the conclusion.
     func settle(_ outcome: Outcome) {
-      if case .failed = outcome { activity.finish() }
       timeout?.cancel()
       timeout = nil
       guard let completion else { return }
       self.completion = nil
       let readWaitMs = keyPostedAt.map { TextInjector.elapsedMs(since: $0) }
       var timing = Timing(precheckMs: precheckMs, readWaitMs: readWaitMs)
-      if case .inserted = outcome { timing.observationTargetId = observationTargetId }
+      if case .inserted = outcome {
+        timing.observationTargetId = observationTargetId
+      } else {
+        activity.finish()
+      }
       completion(outcome, timing)
       // Postpone focus refresh during waiting period; must be asynchronous: the callback is still being executed before the text is handed over during reading.
       // Synchronous querying of the target leads back to mutual waiting.
@@ -158,7 +159,8 @@ enum TextInjector {
 
   /// The result is only returned after the target has read the text or waited for a timeout; both calls and callbacks occur on the main thread.
   static func insert(
-    text: String, captureObservationTarget: Bool = false, completion: @escaping (Outcome, Timing) -> Void
+    text: String, captureObservationTarget: Bool, deadlineMs: Double?, targetMatches: () -> Bool,
+    completion: @escaping (Outcome, Timing) -> Void
   ) {
     guard AXIsProcessTrusted() else { return completion(.failed("injection_failed"), Timing()) }
     guard !text.isEmpty else { return completion(.inserted, Timing()) }
@@ -168,62 +170,119 @@ enum TextInjector {
     // It returns nil, but the composite paste still delivers to the input box it is actually focused on—the one the user clicks with Cmd+V.
     // Exactly the same. The secure input fields in macOS must pass the AX test to expose the AXSecureTextField.
     // So, "not being able to see" does not constitute a risk signal; treating it as a blocking condition would only result in the rejection of a whole category of target applications.
-    if let element = FocusContext.focusedElement(), FocusContext.isSecureField(element) {
+    let focused = FocusContext.focusedElement()
+    if let element = focused, FocusContext.isSecureField(element) {
       return completion(.failed("injection_failed"), Timing(precheckMs: elapsedMs(since: precheckStart)))
     }
+    let pasteboard = NSPasteboard.general
+    let generation = pasteboard.changeCount
+    let remote = pasteboard.types?.contains(RemoteClipboardInsertion.marker) == true
+    let deadline = deadlineMs.map { DispatchTime.now() + max(0, $0 / 1000 - Date().timeIntervalSince1970) }
+    // Local data providers can block too. Revalidate command selections after
+    // archiving and refresh secure-field evidence after a slow or remote read.
+    func validate(_ directTarget: AXUIElement? = nil) -> String? {
+      let matches = targetMatches()
+      let refresh = remote || elapsedMs(since: precheckStart) >= 100
+      let current = refresh ? FocusContext.focusedElement() : focused
+      if let deadline, DispatchTime.now() >= deadline { return "clipboard_protected" }
+      guard pasteboard.changeCount == generation else { return "clipboard_protected" }
+      guard matches else { return "target_changed" }
+      if let directTarget, current.map({ CFEqual(directTarget, $0) }) != true { return "target_changed" }
+      if IsSecureEventInputEnabled() || (refresh && current.map(FocusContext.isSecureField) == true) {
+        return "injection_failed"
+      }
+      return nil
+    }
+    if remote {
+      switch RemoteClipboardInsertion.insertIfSupported(
+        text, into: focused, captureObservationTarget: captureObservationTarget, validate: { validate($0) })
+      {
+      case .inserted(let target):
+        return completion(.inserted, Timing(precheckMs: elapsedMs(since: precheckStart), observationTargetId: target))
+      case .failed(let reason):
+        return completion(.failed(reason), Timing(precheckMs: elapsedMs(since: precheckStart)))
+      case .usePasteboard:
+        break
+      }
+    }
     insertViaPasteboard(
-      text: text, precheckMs: elapsedMs(since: precheckStart),
-      captureObservationTarget: captureObservationTarget, completion: completion)
+      text: text, pasteboard: pasteboard, generation: generation, precheckMs: elapsedMs(since: precheckStart),
+      captureObservationTarget: captureObservationTarget, deadline: deadline, validate: { validate() }, completion: completion)
   }
 
   /// The helper writes the remaining text that needs to be read or has timed out into the clipboard before exiting: The delayed text is lost as the process disappears.
   static func materializeBeforeExit() {
+    if let pending = pendingRestore {
+      cancelPendingRestore()
+      pending.archived.restore(.general, ifUnchanged: pending.changeCount)
+    }
     guard let paste = deferred, paste.state != .read else { return }
     let pasteboard = NSPasteboard.general
-    guard pasteboard.changeCount == paste.changeCount else { return }
     paste.state = .abandoned
-    pasteboard.clearContents()
-    pasteboard.setString(paste.text, forType: .string)
-    paste.settle(.failed("paste_not_consumed"))
+    guard pasteboard.changeCount == paste.changeCount else {
+      return paste.settle(.failed("clipboard_protected"))
+    }
+    let prepared = pasteboard.prepareForNewContents(with: [.currentHostOnly])
+    guard prepared > paste.changeCount, pasteboard.changeCount == prepared,
+          pasteboard.setString(paste.text, forType: .string), pasteboard.changeCount == prepared else {
+      paste.archived.restore(pasteboard, ifUnchanged: prepared)
+      return paste.settle(.failed("clipboard_protected"))
+    }
+    paste.settle(.copied)
   }
 
   private static func insertViaPasteboard(
-    text: String, precheckMs: Int, captureObservationTarget: Bool,
-    completion: @escaping (Outcome, Timing) -> Void
+    text: String, pasteboard: NSPasteboard, generation: Int, precheckMs: Int, captureObservationTarget: Bool,
+    deadline: DispatchTime?, validate: () -> String?, completion: @escaping (Outcome, Timing) -> Void
   ) {
-    let pasteboard = NSPasteboard.general
-    let archived = takeUserArchive(pasteboard)
+    guard pasteboard.changeCount == generation, let archived = takeUserArchive(pasteboard) else {
+      return completion(.failed("clipboard_protected"), Timing(precheckMs: precheckMs))
+    }
 
     // Freeze control state before setting the clipboard; do not query AX in the clipboard read callback.
     let observationTargetId = captureObservationTarget ? FocusContext.focusedTargetIdentity() : nil
     let paste = DeferredPaste(
       text: text, archived: archived, precheckMs: precheckMs,
       observationTargetId: observationTargetId, completion: completion)
-    let beforeChangeCount = pasteboard.changeCount
     let item = NSPasteboardItem()
-    pasteboard.clearContents()
-    guard item.setDataProvider(paste, forTypes: [.string]) else {
-      paste.settle(.failed("injection_failed"))
-      return restore(pasteboard, from: archived)
+    guard item.setDataProvider(paste, forTypes: [.string]), item.setData(Data(), forType: transientType) else {
+      return paste.settle(.failed("injection_failed"))
     }
-    item.setData(Data(), forType: transientType)
+    if let reason = validate() { return paste.settle(.failed(reason)) }
+    guard pasteboard.changeCount == generation else {
+      return paste.settle(.failed("clipboard_protected"))
+    }
+    cancelPendingRestore()
+    let prepared = pasteboard.prepareForNewContents(with: [.currentHostOnly])
     // The clipboard has not actually moved forward, indicating that the write operation did not take effect. In this case, pressing Cmd+V will only paste the old content.
-    guard pasteboard.writeObjects([item]), pasteboard.changeCount > beforeChangeCount else {
-      paste.settle(.failed("injection_failed"))
-      return restore(pasteboard, from: archived)
+    guard prepared > generation, pasteboard.changeCount == prepared, pasteboard.writeObjects([item]),
+          pasteboard.changeCount == prepared else {
+      archived.restore(pasteboard, ifUnchanged: prepared)
+      return paste.settle(.failed("clipboard_protected"))
     }
-    paste.changeCount = pasteboard.changeCount
+    paste.changeCount = prepared
     deferred = paste
 
-    guard sendCommandKey(virtualKey: 9) else {  // 9 = V
+    guard deadline.map({ DispatchTime.now() < $0 }) ?? true, sendCommandKey(virtualKey: 9) else {  // 9 = V
       paste.state = .abandoned
-      paste.settle(.failed("injection_failed"))
-      return restore(pasteboard, from: archived)
+      archived.restore(pasteboard, ifUnchanged: paste.changeCount)
+      return paste.settle(.failed("clipboard_protected"))
     }
     paste.keyPostedAt = ProcessInfo.processInfo.systemUptime
     let timeout = DispatchWorkItem { deferredTimedOut(paste) }
     paste.timeout = timeout
-    DispatchQueue.main.asyncAfter(deadline: .now() + readTimeout, execute: timeout)
+    // The full read timeout must not outlive the main process's request.
+    let limit = DispatchTime.now() + readTimeout
+    DispatchQueue.main.asyncAfter(deadline: min(limit, deadline ?? limit), execute: timeout)
+  }
+
+  private static func cancelPendingRestore() {
+    restoreLock.lock()
+    let inherited = pendingRestore
+    pendingRestore = nil
+    restoreLock.unlock()
+    inherited?.workItem.cancel()
+    inherited?.activity.finish()
   }
 
   /**
@@ -232,27 +291,25 @@ enum TextInjector {
    * Current clipboard cannot be archived unconditionally: If the delayed text from the previous transaction is still hanging, archiving will trigger our own processing.
    * Callback, forge a "target read" once. Take over its archives based on the state of the previous transaction, or archive according to the original text.
    */
-  private static func takeUserArchive(_ pasteboard: NSPasteboard) -> [ArchivedItem] {
+  private static func takeUserArchive(_ pasteboard: NSPasteboard) -> PasteboardArchive? {
     restoreLock.lock()
     let inherited = pendingRestore
-    pendingRestore = nil
     restoreLock.unlock()
-    inherited?.workItem.cancel()
-    inherited?.activity.finish()
-    if let inherited { return inherited.archived }
+    // Keep the previous restoration alive until we actually take ownership.
+    if let inherited, inherited.changeCount == pasteboard.changeCount { return inherited.archived }
 
     guard let previous = deferred, pasteboard.changeCount == previous.changeCount else {
-      return archive(pasteboard)
+      return PasteboardArchive(capturing: pasteboard)
     }
     deferred = nil
     if previous.state == .waiting {
       // The main process no longer waits for the next payment (otherwise, the next payment would not be sent): The previous payment was not completed upon receipt, and the archive remains in the user's original clipboard.
       previous.state = .abandoned
-      previous.settle(.failed("paste_not_consumed"))
+      previous.settle(.failed("clipboard_protected"))
       return previous.archived
     }
     // After the previous transaction timed out, the text remains in the clipboard, which is the user's clipboard at this moment.
-    return [ArchivedItem(contents: [.string: Data(previous.text.utf8)])]
+    return PasteboardArchive(text: previous.text)
   }
 
   private static func deferredRead(_ paste: DeferredPaste) {
@@ -269,10 +326,11 @@ enum TextInjector {
       restoreLock.unlock()
       // The clipboard during the grace period was modified by a third party: skip restoration, prioritize the user's new content.
       guard pasteboard.changeCount == changeCount else { return }
-      restore(pasteboard, from: paste.archived)
+      paste.archived.restore(pasteboard, ifUnchanged: changeCount)
     }
     restoreLock.lock()
-    pendingRestore = PendingRestore(archived: paste.archived, workItem: restoreWork, activity: paste.activity)
+    pendingRestore = PendingRestore(
+      archived: paste.archived, changeCount: changeCount, workItem: restoreWork, activity: paste.activity)
     restoreLock.unlock()
     DispatchQueue.main.asyncAfter(deadline: .now() + restoreGraceAfterRead, execute: restoreWork)
     paste.settle(.inserted)
@@ -283,36 +341,18 @@ enum TextInjector {
     guard paste.state == .waiting else { return }
     // The clipboard was replaced by someone else before reading: The target is no longer reading the original text, and it is ended without being read; the new content belongs to someone else and will not be restored.
     paste.state = .abandoned
-    paste.settle(.failed("paste_not_consumed"))
+    paste.settle(.failed("clipboard_protected"))
   }
 
   private static func deferredTimedOut(_ paste: DeferredPaste) {
     guard paste.state == .waiting else { return }
-    // Timeout Unread: The original clipboard is not restored. The text remains in the clipboard, and the main process will notify about the delivery failure.
+    // The provider already holds the complete text. Leave it available for a
+    // manual paste without creating another copy after cancellation or timeout.
     paste.state = .abandoned
-    paste.settle(.failed("paste_not_consumed"))
-  }
-
-  private static func archive(_ pasteboard: NSPasteboard) -> [ArchivedItem] {
-    guard let items = pasteboard.pasteboardItems else { return [] }
-    return items.map { item in
-      var contents: [NSPasteboard.PasteboardType: Data] = [:]
-      for type in item.types {
-        if let data = item.data(forType: type) { contents[type] = data }
-      }
-      return ArchivedItem(contents: contents)
+    guard NSPasteboard.general.changeCount == paste.changeCount else {
+      return paste.settle(.failed("clipboard_protected"))
     }
-  }
-
-  private static func restore(_ pasteboard: NSPasteboard, from archived: [ArchivedItem]) {
-    pasteboard.clearContents()
-    guard !archived.isEmpty else { return }
-    let items = archived.map { archivedItem -> NSPasteboardItem in
-      let item = NSPasteboardItem()
-      for (type, data) in archivedItem.contents { item.setData(data, forType: type) }
-      return item
-    }
-    pasteboard.writeObjects(items)
+    paste.settle(.copied)
   }
 
   /// Combine Cmd+<key> once. It must be delivered using `.cghidEventTap`; otherwise, some applications may not receive it.

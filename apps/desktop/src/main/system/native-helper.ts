@@ -38,6 +38,7 @@ const REQUEST_TIMEOUT_MS = 5_000;
  * delivery 「Write the path」); here, we leave an additional margin for pre-checking and delivering the secure input field, which must be longer than that.
  */
 const INSERT_TEXT_TIMEOUT_MS = 6_000;
+const MAC_INSERT_REPLY_MARGIN_MS = 250;
 const READY_TIMEOUT_MS = 5_000;
 const RESTART_BACKOFF_MS = [500, 1_000, 2_000, 5_000, 10_000];
 
@@ -65,6 +66,7 @@ export type PermissionPane = 'accessibility' | 'microphone';
 export type TextInsertionReason =
   | 'accessibility_denied'
   | 'target_changed'
+  | 'clipboard_protected'
   | 'injection_failed'
   | 'paste_not_consumed'
   | 'helper_error'
@@ -107,6 +109,8 @@ export function parseFieldSnapshot(data: Record<string, unknown>): FieldSnapshot
 export interface TextInsertionResult {
   readonly inserted: boolean;
   readonly reason: TextInsertionReason | null;
+  /** The native helper has already put the fallback text on the clipboard. */
+  readonly clipboardCopied?: boolean;
   /** Identity of the input box frozen by the native helper before successful pasting; for local learning only. */
   readonly observationTargetId?: string;
   /** Time taken for security input box validation before pressing the button. */
@@ -389,13 +393,21 @@ export class NativeHelper extends EventEmitter {
 
     const id = String(this.nextRequestId++);
     return new Promise((resolve, reject) => {
+      // Start both clocks after the handshake. Leave time for the Mac helper to report its decision.
+      const deadlineMs =
+        cmd === 'insert-text' && process.platform === 'darwin'
+          ? Date.now() + timeoutMs - MAC_INSERT_REPLY_MARGIN_MS
+          : undefined;
       const timer = setTimeout(() => {
         this.pending.delete(id);
+        // The helper may still be reading the original clipboard. Never race it with a second write.
+        if (deadlineMs !== undefined)
+          return resolve({ inserted: false, reason: 'clipboard_protected' });
         reject(new Error(`原生 helper 调用超时：${cmd}`));
       }, timeoutMs);
 
       this.pending.set(id, { resolve, reject, timer });
-      child.stdin.write(`${JSON.stringify({ id, cmd, ...payload })}\n`);
+      child.stdin.write(`${JSON.stringify({ id, cmd, ...payload, deadlineMs })}\n`);
     });
   }
 
@@ -490,6 +502,7 @@ export class NativeHelper extends EventEmitter {
         INSERT_TEXT_TIMEOUT_MS,
       );
       const inserted = Boolean(data['inserted']);
+      const reason = inserted ? null : insertionReason(data['reason']);
       const observationTargetId = data['observationTargetId'];
       const precheckMs = data['precheckMs'];
       const readWaitMs = data['readWaitMs'];
@@ -499,7 +512,10 @@ export class NativeHelper extends EventEmitter {
       const renderError = data['renderError'];
       return {
         inserted,
-        reason: inserted ? null : insertionReason(data['reason']),
+        reason,
+        ...(reason === 'paste_not_consumed' && data['clipboardCopied'] === true
+          ? { clipboardCopied: true }
+          : {}),
         ...(inserted && typeof observationTargetId === 'string' && observationTargetId
           ? { observationTargetId }
           : {}),
@@ -772,6 +788,7 @@ function insertionReason(value: unknown): TextInsertionReason {
   if (
     value === 'accessibility_denied' ||
     value === 'target_changed' ||
+    value === 'clipboard_protected' ||
     value === 'injection_failed' ||
     value === 'paste_not_consumed'
   ) {

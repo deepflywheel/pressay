@@ -206,11 +206,16 @@ export class VoiceDelivery {
       }
       return { outcome: 'inserted' };
     }
+    // The native clipboard guard rejected the write. Retrying via Electron would overwrite user data.
+    if (result.reason === 'clipboard_protected') {
+      return this.blockedDelivery(outcome, preflight.appName, preflight.explicitlyNonEditable);
+    }
     return this.copyFallback(
       outcome,
       'injection-failed',
       preflight.appName,
       preflight.explicitlyNonEditable,
+      result.clipboardCopied,
     );
   }
 
@@ -267,48 +272,55 @@ export class VoiceDelivery {
     return inserted ? 'inserted' : 'fallback';
   }
 
-  /**
-   * Unique Downgrade Exit: The delivery is completed upon successful replication, and a receipt is displayed.
-   * If even the clipboard cannot be written, the record fails, and a persistent notification is sent (feedback delivery failure level 2).
-   */
+  private isPractice(outcome: RunOutcome): boolean {
+    return outcome.practiceId !== undefined || this.effects.isOnboardingPracticeRun(outcome.runId);
+  }
+
+  private blockedDelivery(
+    outcome: RunOutcome,
+    appName: string | null,
+    nonEditable: boolean,
+  ): DeliveryResult {
+    this.effects.markDeliveryTime(outcome.runId);
+    const practice = this.isPractice(outcome);
+    const historyId = practice ? undefined : this.effects.recordHistory(outcome, 'failed', appName);
+    const noticeId =
+      outcome.selection !== undefined
+        ? desktopNotifications.showCommandModeResultBlocked(outcome.text, historyId ?? undefined)
+        : desktopNotifications.showDeliveryBlocked(
+            outcome.text,
+            historyId ?? undefined,
+            ...(outcome.rawRecovery ? ([true] as const) : ([] as const)),
+          );
+    if (practice) this.effects.setPracticeNotice(noticeId);
+    return {
+      outcome: 'blocked',
+      reason: 'clipboard-write-failed',
+      ...(nonEditable ? { nonEditable: true } : {}),
+      ...(historyId ? { historyStored: true } : {}),
+    };
+  }
+
   copyFallback(
     outcome: RunOutcome,
     reason: Exclude<DeliveryFallbackReason, 'clipboard-write-failed' | 'delivery-in-flight'>,
     appName: string | null,
     nonEditable = reason === 'target-unwritable',
+    clipboardCopied = false,
   ): DeliveryResult {
-    // Read-only practice reuses the official backup exit, but does not fall into history or feed the dictionary; instances are withdrawn from the practice page lifecycle.
-    const practice =
-      outcome.practiceId !== undefined || this.effects.isOnboardingPracticeRun(outcome.runId);
     try {
-      hostGateway.writeClipboard(outcome.text);
+      if (!clipboardCopied) hostGateway.writeClipboard(outcome.text);
       if (!nonEditable) this.effects.markDeliveryTime(outcome.runId);
     } catch (error) {
-      this.effects.markDeliveryTime(outcome.runId);
       logger.log(
         'delivery',
         `outcome=blocked reason=clipboard-write-failed source=${reason} error=${error instanceof Error ? error.message : String(error)}`,
       );
-      const historyId = practice
-        ? undefined
-        : this.effects.recordHistory(outcome, 'failed', appName);
-      const noticeId =
-        outcome.selection !== undefined
-          ? desktopNotifications.showCommandModeResultBlocked(outcome.text, historyId ?? undefined)
-          : desktopNotifications.showDeliveryBlocked(
-              outcome.text,
-              historyId ?? undefined,
-              ...(outcome.rawRecovery ? ([true] as const) : ([] as const)),
-            );
-      if (practice) this.effects.setPracticeNotice(noticeId);
-      return {
-        outcome: 'blocked',
-        reason: 'clipboard-write-failed',
-        ...(nonEditable ? { nonEditable: true } : {}),
-        ...(historyId ? { historyStored: true } : {}),
-      };
+      return this.blockedDelivery(outcome, appName, nonEditable);
     }
 
+    // Practice results stay out of history. The practice page owns their notices.
+    const practice = this.isPractice(outcome);
     const historyId = practice ? undefined : this.effects.recordHistory(outcome, 'copied', appName);
     // Snapshot handed over to the prompt center along with the receipt: The user wants to switch windows to find the cursor, and it's entirely possible to stop midway.
     // Copy other things and clear the clipboard. The "recopy" must still be able to obtain this copy.
