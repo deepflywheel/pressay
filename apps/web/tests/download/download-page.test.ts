@@ -97,7 +97,7 @@ describe('下载入口', () => {
         doc.querySelector('a[data-download-apk]')?.getAttribute('href'),
         `${prefix} Android APK`,
       ).toBe('https://pressay.ai/releases/android/1.7.0/Pressay-1.7.0.apk');
-      // Four equally weighted HeroUI primary lg buttons; the APK and HarmonyOS entries are quiet links below them.
+      // Four equally weighted HeroUI outline lg buttons; the APK and HarmonyOS entries are quiet links below them.
       const buttons = [...doc.querySelectorAll('.download-platform-button')];
       expect(buttons, `${prefix} 下载页按钮数`).toHaveLength(4);
       expect(
@@ -108,7 +108,7 @@ describe('下载入口', () => {
       ).toHaveLength(6);
       for (const button of buttons) {
         expect([...button.classList], `${prefix} 下载卡按钮形制`).toEqual(
-          expect.arrayContaining(['button', 'button--primary', 'button--lg', 'button--full-width']),
+          expect.arrayContaining(['button', 'button--outline', 'button--lg', 'button--full-width']),
         );
         expect(
           button.classList.contains('button--secondary'),
@@ -123,6 +123,11 @@ describe('下载入口', () => {
       const html = pageHtml(prefix, 'download');
       expect(renders(html, pick(locale, DOWNLOAD_PAGE.heading)), `${prefix} 缺下载标题`).toBe(true);
       const doc = new JSDOM(html).window.document;
+      expect(doc.querySelector('h1.site-title')?.textContent).toBe(
+        pick(locale, DOWNLOAD_PAGE.heading),
+      );
+      expect(doc.querySelectorAll('.download-devices svg[aria-hidden]')).toHaveLength(2);
+      expect(doc.querySelectorAll('.download-devices image')).toHaveLength(4);
       expect(doc.querySelector('.page-subtitle')).toBeNull();
       expect(doc.querySelector('.download-group-notes, .download-notes')).toBeNull();
       expect(doc.querySelector('main a[href$="/updates/"]')).toBeNull();

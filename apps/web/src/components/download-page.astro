@@ -1,5 +1,6 @@
 ---
 import { Card, Link } from '@heroui/react';
+import DeviceArt from './device-art.astro';
 import { DownloadButton } from '../react/download-button';
 
 import {
@@ -39,204 +40,168 @@ const QR = mobileAppQr();
   mainClass="download-page"
 >
   <section class="page-hero">
-    <h1 class="display-title">{pick(locale, DOWNLOAD_PAGE.heading)}</h1>
-    <p class="mt-3 text-sm text-foreground">{pick(locale, DOWNLOAD_PAGE.accountNote)}</p>
-    <div class="download-groups mx-auto mt-10 grid max-w-[880px] gap-8 md:grid-cols-2">
-      <div class="download-group-section">
-        <Card
-          className="download-group gap-4 p-6 text-left shadow-none md:p-8"
-          aria-labelledby="download-desktop"
-        >
-          <div class="download-group-header">
-            <svg
-              class="download-group-icon"
-              viewBox="0 0 32 32"
-              width="40"
-              height="40"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="4" width="26" height="18" rx="3" />
-              <path d="M16 22v6m-6 0h12" />
-            </svg>
-            <h2
-              id="download-desktop"
-              class="text-2xl font-semibold"
-              set:text={pick(locale, DOWNLOAD_PAGE.desktopGroup)}
-            />
-            <p>{pick(locale, DOWNLOAD_PAGE.desktopDescription)}</p>
-          </div>
-          <div class="download-options grid gap-4">
-            <DownloadButton
-              id="macos"
-              href={MAC_DOWNLOAD_URL}
-              download
-              data-download-file
-              data-download-ready-href={localizedPath('/download/ready/', locale)}
-            >
-              <img
-                src="/platform-icons/apple.svg"
-                alt=""
-                width="44"
-                height="44"
-                class="download-platform-icon"
-              />
-              <span class="text-base font-semibold">{pick(locale, DOWNLOAD_PAGE.mac)}</span>
-            </DownloadButton>
-            <DownloadButton
-              id="windows"
-              href={WINDOWS_DOWNLOAD_URL}
-              download
-              data-download-file
-              data-download-ready-href={localizedPath('/download/windows/ready/', locale)}
-            >
-              <img
-                src="/platform-icons/windows.svg"
-                alt=""
-                width="44"
-                height="44"
-                class="download-platform-icon"
-              />
-              <span class="text-base font-semibold">{pick(locale, DOWNLOAD_PAGE.windows)}</span>
-            </DownloadButton>
-          </div>
-        </Card>
+    <h1 class="site-title">{pick(locale, DOWNLOAD_PAGE.heading)}</h1>
+    <p class="download-intro">{pick(locale, DOWNLOAD_PAGE.accountNote)}</p>
+  </section>
+  <section class="download-groups">
+    <Card className="download-group" aria-labelledby="download-desktop">
+      <div class="download-group-header">
+        <div class="download-devices">
+          <DeviceArt device="computer" />
+        </div>
+        <h2
+          id="download-desktop"
+          class="download-group-name"
+          set:text={pick(locale, DOWNLOAD_PAGE.desktopGroup)}
+        />
+        <p>{pick(locale, DOWNLOAD_PAGE.desktopDescription)}</p>
       </div>
-      <div class="download-group-section">
-        <Card
-          className="download-group gap-4 p-6 text-left shadow-none md:p-8"
-          aria-labelledby="download-mobile"
+      <div class="download-options">
+        <DownloadButton
+          id="macos"
+          href={MAC_DOWNLOAD_URL}
+          download
+          data-download-file
+          data-download-ready-href={localizedPath('/download/ready/', locale)}
         >
-          <div class="download-group-header">
-            <svg
-              class="download-group-icon"
-              viewBox="0 0 32 32"
-              width="40"
-              height="40"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="8" y="2" width="16" height="28" rx="3" />
-              <circle cx="16" cy="25" r="1" fill="currentColor" stroke="none" />
-            </svg>
-            <h2
-              id="download-mobile"
-              class="text-2xl font-semibold"
-              set:text={pick(locale, DOWNLOAD_PAGE.mobileGroup)}
-            />
-            <p>{pick(locale, DOWNLOAD_PAGE.mobileDescription)}</p>
-            <figure class="download-qr" data-download-qr={mobileAppLinkUrl()}>
-              <figcaption>{pick(locale, DOWNLOAD_PAGE.scan)}</figcaption>
-              <svg
-                viewBox={`0 0 ${QR.size} ${QR.size}`}
-                width="88"
-                height="88"
-                shape-rendering="crispEdges"
-                role="img"
-                aria-label={pick(locale, DOWNLOAD_PAGE.scanLabel)}
-              >
-                <rect width="100%" height="100%" fill="#fff" />
-                <path d={QR.path} fill="#000" />
-              </svg>
-            </figure>
-          </div>
-          <div class="download-options grid gap-4">
-            <DownloadButton id="ios" href={IOS.href} data-download-store={IOS.store}>
-              <img
-                src="/platform-icons/apple-logo.svg"
-                alt=""
-                width="44"
-                height="44"
-                class="download-platform-icon"
-              />
-              <span class="text-base font-semibold"
-                >{pick(
-                  locale,
-                  IOS.store === 'testflight'
-                    ? DOWNLOAD_PAGE.iphoneBetaButton
-                    : DOWNLOAD_PAGE.iphoneButton,
-                )}</span
-              >
-            </DownloadButton>
-            <DownloadButton id="android" href={GOOGLE_PLAY_URL} data-download-store="google-play">
-              <img
-                src="/platform-icons/android.svg"
-                alt=""
-                width="44"
-                height="44"
-                class="download-platform-icon"
-              />
-              <span class="text-base font-semibold"
-                >{pick(locale, DOWNLOAD_PAGE.androidButton)}</span
-              >
-            </DownloadButton>
-          </div>
-          <ul class="download-more" aria-label={pick(locale, DOWNLOAD_PAGE.mobileGroup)}>
-            <li>
-              {ANDROID ? (
-                <Link
-                  id="apk"
-                  className="download-more-link"
-                  href={ANDROID.url}
-                  download
-                  data-download-apk
-                >
-                  <img src="/platform-icons/android.svg" alt="" width="18" height="18" />
-                  {pick(locale, DOWNLOAD_PAGE.apkLink)}
-                  <span class="download-more-chevron" aria-hidden="true">›</span>
-                </Link>
-              ) : (
-                <span
-                  id="apk"
-                  class="download-more-link"
-                  aria-disabled="true"
-                  data-download-pending="android"
-                >
-                  <img src="/platform-icons/android.svg" alt="" width="18" height="18" />
-                  {pick(locale, DOWNLOAD_PAGE.apkLink)} ·
-                  {pick(locale, DOWNLOAD_PAGE.androidPending)}
-                </span>
-              )}
-            </li>
-            <li>
-              {HARMONYOS_URL ? (
-                <Link
-                  id="harmonyos"
-                  className="download-more-link"
-                  href={HARMONYOS_URL}
-                  data-download-store="harmonyos"
-                >
-                  <img src="/platform-icons/harmonyos.svg" alt="" width="18" height="18" />
-                  {pick(locale, DOWNLOAD_PAGE.harmonyOSBeta)}
-                  <span class="download-more-chevron" aria-hidden="true">›</span>
-                </Link>
-              ) : (
-                <span
-                  id="harmonyos"
-                  class="download-more-link"
-                  aria-disabled="true"
-                  data-download-pending="harmonyos"
-                >
-                  <img src="/platform-icons/harmonyos.svg" alt="" width="18" height="18" />
-                  {pick(locale, DOWNLOAD_PAGE.harmonyOSPending)}
-                </span>
-              )}
-            </li>
-          </ul>
-          {IOS.store === 'testflight' && <p class="download-note" data-download-note="testflight">
-            {pick(locale, DOWNLOAD_PAGE.iosTestFlightNote)}
-          </p>}
-        </Card>
+          <img
+            src="/platform-icons/apple.svg"
+            alt=""
+            width="44"
+            height="44"
+            class="download-platform-icon"
+          />
+          <span>{pick(locale, DOWNLOAD_PAGE.mac)}</span>
+        </DownloadButton>
+        <DownloadButton
+          id="windows"
+          href={WINDOWS_DOWNLOAD_URL}
+          download
+          data-download-file
+          data-download-ready-href={localizedPath('/download/windows/ready/', locale)}
+        >
+          <img
+            src="/platform-icons/windows.svg"
+            alt=""
+            width="44"
+            height="44"
+            class="download-platform-icon"
+          />
+          <span>{pick(locale, DOWNLOAD_PAGE.windows)}</span>
+        </DownloadButton>
       </div>
-    </div>
+    </Card>
+    <Card className="download-group" aria-labelledby="download-mobile">
+      <div class="download-group-header">
+        <div class="download-devices">
+          <DeviceArt device="phone" />
+          <figure class="download-qr" data-download-qr={mobileAppLinkUrl()}>
+            <figcaption>{pick(locale, DOWNLOAD_PAGE.scan)}</figcaption>
+            <svg
+              viewBox={`0 0 ${QR.size} ${QR.size}`}
+              width="99"
+              height="99"
+              shape-rendering="crispEdges"
+              role="img"
+              aria-label={pick(locale, DOWNLOAD_PAGE.scanLabel)}
+            >
+              <rect width="100%" height="100%" fill="#fff" />
+              <path d={QR.path} fill="#000" />
+            </svg>
+          </figure>
+        </div>
+        <h2
+          id="download-mobile"
+          class="download-group-name"
+          set:text={pick(locale, DOWNLOAD_PAGE.mobileGroup)}
+        />
+        <p>{pick(locale, DOWNLOAD_PAGE.mobileDescription)}</p>
+      </div>
+      <div class="download-options">
+        <DownloadButton id="ios" href={IOS.href} data-download-store={IOS.store}>
+          <img
+            src="/platform-icons/apple-logo.svg"
+            alt=""
+            width="44"
+            height="44"
+            class="download-platform-icon"
+          />
+          <span
+            >{pick(
+              locale,
+              IOS.store === 'testflight'
+                ? DOWNLOAD_PAGE.iphoneBetaButton
+                : DOWNLOAD_PAGE.iphoneButton,
+            )}</span
+          >
+        </DownloadButton>
+        <DownloadButton id="android" href={GOOGLE_PLAY_URL} data-download-store="google-play">
+          <img
+            src="/platform-icons/android.svg"
+            alt=""
+            width="44"
+            height="44"
+            class="download-platform-icon"
+          />
+          <span>{pick(locale, DOWNLOAD_PAGE.androidButton)}</span>
+        </DownloadButton>
+      </div>
+      <ul class="download-more" aria-label={pick(locale, DOWNLOAD_PAGE.mobileGroup)}>
+        <li>
+          {ANDROID ? (
+            <Link
+              id="apk"
+              className="download-more-link"
+              href={ANDROID.url}
+              download
+              data-download-apk
+            >
+              <img src="/platform-icons/android.svg" alt="" width="18" height="18" />
+              {pick(locale, DOWNLOAD_PAGE.apkLink)}
+              <span class="download-more-chevron" aria-hidden="true">›</span>
+            </Link>
+          ) : (
+            <span
+              id="apk"
+              class="download-more-link"
+              aria-disabled="true"
+              data-download-pending="android"
+            >
+              <img src="/platform-icons/android.svg" alt="" width="18" height="18" />
+              {pick(locale, DOWNLOAD_PAGE.apkLink)} ·
+              {pick(locale, DOWNLOAD_PAGE.androidPending)}
+            </span>
+          )}
+        </li>
+        <li>
+          {HARMONYOS_URL ? (
+            <Link
+              id="harmonyos"
+              className="download-more-link"
+              href={HARMONYOS_URL}
+              data-download-store="harmonyos"
+            >
+              <img src="/platform-icons/harmonyos.svg" alt="" width="18" height="18" />
+              {pick(locale, DOWNLOAD_PAGE.harmonyOSBeta)}
+              <span class="download-more-chevron" aria-hidden="true">›</span>
+            </Link>
+          ) : (
+            <span
+              id="harmonyos"
+              class="download-more-link"
+              aria-disabled="true"
+              data-download-pending="harmonyos"
+            >
+              <img src="/platform-icons/harmonyos.svg" alt="" width="18" height="18" />
+              {pick(locale, DOWNLOAD_PAGE.harmonyOSPending)}
+            </span>
+          )}
+        </li>
+      </ul>
+      {IOS.store === 'testflight' && <p class="download-note" data-download-note="testflight">
+        {pick(locale, DOWNLOAD_PAGE.iosTestFlightNote)}
+      </p>}
+    </Card>
   </section>
 </Base>
 <script>

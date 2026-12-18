@@ -112,9 +112,13 @@ describe('网站构建产物的 DOM 行为', () => {
       for (const { locale, prefix } of LOCALES) {
         const html = pageHtml(prefix, '');
         loadPage(html);
-        window.eval(scriptContaining(html, "querySelectorAll('[data-download-label]')"));
+        window.eval(scriptContaining(html, 'const system = detectBrowserPlatform(navigator)'));
         const labels = [...document.querySelectorAll('[data-download-label]')];
         expect(labels).toHaveLength(3);
+        const hint = document.querySelector('[data-device-hint]')!.textContent;
+        if (expected === 'mac') expect(hint).toContain('Fn');
+        else if (expected === 'windows') expect(hint).toMatch(/右 Alt|right Alt/u);
+        else expect(hint).not.toMatch(/Fn|Alt/u);
         for (const label of labels) {
           expect(label.textContent, `${prefix} ${sample.name}`).toBe(
             DOWNLOAD_CTA[expected][locale],
@@ -139,7 +143,7 @@ describe('网站构建产物的 DOM 行为', () => {
           loadPage(html);
           const before = document.querySelector('main')?.innerHTML;
           expect(before).toBeTruthy();
-          window.eval(scriptContaining(html, "querySelectorAll('[data-download-label]')"));
+          window.eval(scriptContaining(html, 'const system = detectBrowserPlatform(navigator)'));
           expect(document.querySelector('main')?.innerHTML).toBe(before);
         }
       } finally {

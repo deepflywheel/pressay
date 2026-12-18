@@ -35,22 +35,10 @@ export const PRICING_META: { title: Copy; description: Copy } = {
   },
 };
 
-/**
- * Page header is divided into two sections: lead / tail.
- * "Save 1 day per week" has not been tested in practice, but it is officially built as part of the product decision.
- * The `inline-block` on the tail makes it wrap around on a narrow screen instead of breaking in the middle.
- */
-export const PRICING_HERO: { titleLead: Copy; tail: Copy } = {
-  titleLead: {
-    'zh-CN': '升级到 Pro，',
-    'en-US': 'Upgrade to Pro, ',
-    'zh-TW': '升級到 Pro，',
-  },
-  tail: {
-    'zh-CN': '每周节省 1 天',
-    'en-US': 'save a day every week',
-    'zh-TW': '每週節省 1 天',
-  },
+export const PRICING_HERO: Copy = {
+  'zh-CN': '套餐与定价',
+  'en-US': 'Plans and pricing',
+  'zh-TW': '方案與定價',
 };
 
 export const PRICING_PRICE = {
@@ -211,8 +199,6 @@ export interface PricingPlan {
   cta: Copy;
   /** Only Free has: When logged in, the option is automatically changed to "Your Current Plan", which cannot be selected. */
   ctaCurrent?: Copy;
-  /** Only Pro has: pills next to the plan name. */
-  badge?: Copy;
 }
 
 export const PRICING_PLANS: readonly PricingPlan[] = [
@@ -220,9 +206,9 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     id: 'free',
     name: 'Free',
     audience: {
-      'zh-CN': '适合初学者',
-      'en-US': 'For beginners',
-      'zh-TW': '適合初學者',
+      'zh-CN': '偶尔用语音写写消息',
+      'en-US': 'For occasional dictation',
+      'zh-TW': '偶爾用語音寫寫訊息',
     },
     cta: {
       'zh-CN': '创建账户',
@@ -239,20 +225,15 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     id: 'pro',
     name: 'Pro',
     audience: {
-      'zh-CN': '适用于高级用户',
-      'en-US': 'For power users',
-      'zh-TW': '適用於進階使用者',
+      'zh-CN': '每天都用语音写作',
+      'en-US': 'For everyday voice typing',
+      'zh-TW': '每天都用語音寫作',
     },
     // Select Pro to only access the cycle page, without creating an order.
     cta: {
       'zh-CN': '选择 Pro',
       'en-US': 'Choose Pro',
       'zh-TW': '選擇 Pro',
-    },
-    badge: {
-      'zh-CN': '最受欢迎',
-      'en-US': 'Most popular',
-      'zh-TW': '最受歡迎',
     },
   },
   {

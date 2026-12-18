@@ -1,105 +1,186 @@
 ---
 import { Link } from '@heroui/react';
-
-import SceneBackdrop from './scene-backdrop.astro';
 import { FOOTER } from '../content/chrome';
 import { HOME_PRIVACY } from '../content/home';
 import { pick, type Copy } from '../content/locale-copy';
-import { TRUST_TITLE } from '../content/trust';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
+
 interface Props {
   locale: SiteLocale;
 }
 const { locale } = Astro.props;
 const t = (copy: Copy) => pick(locale, copy);
-// Gravity UI's cloud-slash, ban, and display features have official geometry; they are in the same group as desktop and mobile guidance, and these graphical elements need to be changed together.
-const icons: Record<string, string> = {
-  retention:
-    'M3.364 4.424L1.97 3.03a.75.75 0 0 1 1.06-1.06l11 11a.75.75 0 1 1-1.06 1.06l-.612-.612a4.5 4.5 0 0 1-.858.082H3.75a3.75 3.75 0 0 1-.747-7.426a4.7 4.7 0 0 1 .36-1.65M10.939 12H3.751a2.25 2.25 0 0 1-.003-4.5h.03a.75.75 0 0 0 .747-.843a3.3 3.3 0 0 1 .036-1.036zm-.388-7.4a4.5 4.5 0 0 0-1.863.886l1.07 1.07a3 3 0 0 1 1.842-.554a3 3 0 0 1 2.343 4.74l1.07 1.07a4.5 4.5 0 0 0-2.826-7.26A4.75 4.75 0 0 0 5.351 2.15l1.115 1.115A3.25 3.25 0 0 1 10.55 4.6',
-  training:
-    'M11.323 12.383a5.5 5.5 0 0 1-7.706-7.706zm1.06-1.06L4.677 3.617a5.5 5.5 0 0 1 7.706 7.706M15 8A7 7 0 1 1 1 8a7 7 0 0 1 14 0',
-  history:
-    'M12 3H4a1.5 1.5 0 0 0-1.5 1.5v4A1.5 1.5 0 0 0 4 10h8a1.5 1.5 0 0 0 1.5-1.5v-4A1.5 1.5 0 0 0 12 3M4 1.5a3 3 0 0 0-3 3v4a3 3 0 0 0 3 3h3.25V13h-2.5a.75.75 0 0 0 0 1.5h6.5a.75.75 0 0 0 0-1.5h-2.5v-1.5H12a3 3 0 0 0 3-3v-4a3 3 0 0 0-3-3z',
-};
 ---
 
-<section class="home-section privacy-section" id="privacy" aria-labelledby="privacy-title">
-  <SceneBackdrop />
-  <div class="privacy-panel home-width">
-    <div class="privacy-content">
-      <div class="privacy-intro section-heading">
-        <h2 id="privacy-title">{t(HOME_PRIVACY.title)}</h2>
-      </div>
-      <ul class="privacy-points">
-        {HOME_PRIVACY.points.map((point) => <li data-privacy-point={point.id}>
-          <svg viewBox="0 0 16 16" width="26" height="26" aria-hidden="true">
-            <path d={icons[point.id]} fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" />
-          </svg>
-          <div>
-            <h3>{t(point.title)}</h3>
-            <p>{t(point.body)}</p>
-          </div>
-        </li>)}
-      </ul>
-      <div class="privacy-open-source">
-        <p>{t(HOME_PRIVACY.openSource)}</p>
-        <div class="privacy-links">
-          <Link
-            href="https://github.com/deepflywheel/pressay"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18" fill="currentColor">
-              <path
-                d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
-              />
-            </svg>
-            {t(HOME_PRIVACY.github)} ↗
-          </Link>
-          <Link href={localizedPath('/trust/', locale)}>{t(TRUST_TITLE)} ↗</Link>
-          <Link href={localizedPath('/privacy/', locale)}>{t(FOOTER.privacy)} ↗</Link>
-        </div>
-      </div>
+<section id="privacy" class="home-section privacy-section" aria-labelledby="privacy-title">
+  <div class="home-width privacy-content">
+    <div class="section-heading">
+      <h2 id="privacy-title">{t(HOME_PRIVACY.title)}</h2>
+      <p class="privacy-open-source">{t(HOME_PRIVACY.openSource)}</p>
+    </div>
+    <ul class="privacy-points">
+      {HOME_PRIVACY.points.map((point) => <li data-privacy-point={point.id}>
+        <h3>{t(point.title)}</h3>
+        <p>{t(point.body)}</p>
+      </li>)}
+    </ul>
+    <div class="privacy-links">
+      <Link
+        href="https://github.com/deepflywheel/pressay"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18" fill="currentColor">
+          <path
+            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+          />
+        </svg>
+
+        {t(HOME_PRIVACY.github)}
+      </Link>
+      <Link href={localizedPath('/trust/', locale)}>{t(HOME_PRIVACY.dataFlow)}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M2 8h12m-5-5 5 5-5 5" />
+        </svg>
+      </Link>
+      <Link href={localizedPath('/privacy/', locale)}>{t(FOOTER.privacy)}</Link>
     </div>
   </div>
-  <div class="privacy-shield" aria-hidden="true">
-    <svg viewBox="0 0 400 480" width="400" height="480" fill="none" focusable="false">
-      <defs>
-        <path
-          id="privacy-shield-shape"
-          d="M200 44C242 73 293 92 348 100L341 244C337 323 285 380 200 430C115 380 63 323 59 244L52 100C107 92 158 73 200 44Z"
-        />
-        <linearGradient id="privacy-shield-edge" x1="0" y1="0" x2="1" y2="1">
-          <stop class="privacy-shield-light" offset="0" />
-          <stop class="privacy-shield-mid" offset=".5" />
-          <stop class="privacy-shield-shade" offset="1" />
-        </linearGradient>
-        <linearGradient id="privacy-shield-face" x1="0" y1="0" x2="1" y2="1">
-          <stop class="privacy-shield-light" offset="0" />
-          <stop class="privacy-shield-paper" offset=".55" />
-          <stop class="privacy-shield-mid" offset="1" />
-        </linearGradient>
-        <filter id="privacy-shield-soft-shadow" x="-40%" y="-30%" width="180%" height="180%">
-          <feGaussianBlur stdDeviation="16" />
-        </filter>
-      </defs>
-      <use
-        href="#privacy-shield-shape"
-        class="privacy-shield-shadow"
-        transform="translate(8 18)"
-        filter="url(#privacy-shield-soft-shadow)"
-      />
-      <use href="#privacy-shield-shape" fill="url(#privacy-shield-edge)" />
-      <use
-        href="#privacy-shield-shape"
-        fill="url(#privacy-shield-face)"
-        transform="translate(11 13) scale(.945)"
-      />
-      <use
-        href="#privacy-shield-shape"
-        class="privacy-shield-rim"
-        transform="translate(18 21) scale(.91)"
-      />
-    </svg>
-  </div>
 </section>
+
+<style>
+  .privacy-section {
+    background: var(--background);
+    padding-block: clamp(64px, 8vw, 124px);
+  }
+  :global(.dark) .privacy-section {
+    background: var(--surface);
+  }
+  .privacy-content {
+    display: grid;
+    grid-template-columns: 0.95fr 1.05fr;
+    grid-template-rows: auto 1fr;
+    gap: 28px clamp(44px, 8vw, 116px);
+    align-items: start;
+  }
+  .privacy-content .section-heading {
+    text-align: left;
+    margin: 0;
+  }
+  .privacy-open-source {
+    margin-top: 24px;
+    color: var(--foreground);
+    font-size: clamp(17px, 1.4vw, 20px);
+    line-height: 1.7;
+    text-wrap: pretty;
+    max-width: 28em;
+  }
+  .privacy-points {
+    grid-area: 1 / 2 / 3;
+    padding-top: 7px;
+  }
+  .privacy-points li + li {
+    margin-top: 26px;
+    padding-top: 26px;
+    border-top: 1px solid var(--separator);
+  }
+  .privacy-points h3 {
+    font-size: clamp(21px, 1.85vw, 27px);
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+  .privacy-points p {
+    margin-top: 8px;
+    color: var(--foreground);
+    font-size: clamp(16px, 1.3vw, 18px);
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+  .privacy-points p:lang(zh) {
+    text-wrap: balance;
+  }
+  .privacy-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+  }
+  .privacy-links :global(a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 6px;
+    font-size: 15px;
+    color: var(--foreground);
+    font-weight: 500;
+  }
+  .privacy-links :global(a:first-child) {
+    padding: 10px 19px;
+    background: var(--foreground);
+    color: var(--background);
+    border-radius: var(--radius-pill);
+  }
+  .privacy-links :global(a:first-child:hover) {
+    opacity: 0.84;
+  }
+  .privacy-links :global(a:not(:first-child):hover) {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+  @media (max-width: 418px) {
+    .privacy-links :global(a:first-child) {
+      padding: 9px 14px;
+    }
+    .privacy-content .privacy-links {
+      column-gap: 11px;
+    }
+  }
+  @media (max-width: 900px) {
+    .privacy-content {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+      max-width: 620px;
+      margin-inline: auto;
+    }
+    .privacy-points {
+      grid-area: auto;
+      padding-top: 0;
+    }
+    .privacy-open-source {
+      font-size: 16px;
+      margin-top: 16px;
+      max-width: none;
+    }
+    .privacy-links {
+      column-gap: 16px;
+    }
+    .privacy-links :global(a) {
+      font-size: 14px;
+      gap: 4px;
+    }
+  }
+  @media (max-width: 460px), (min-width: 901px) and (max-width: 1050px) {
+    .privacy-links {
+      display: grid;
+      grid-template-columns: max-content max-content;
+      justify-content: start;
+      gap: 8px 20px;
+    }
+    .privacy-links :global(a:first-child) {
+      grid-column: 1/-1;
+      justify-self: start;
+    }
+  }
+</style>

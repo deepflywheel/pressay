@@ -1,0 +1,146 @@
+---
+import { Button } from '@heroui/react';
+import { HOME_HERO as copy } from '../content/home';
+import { pick, type Copy } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+import '../styles/reply-demo.css';
+import VoiceWaveform from './voice-waveform.astro';
+import VoiceCapsule from './voice-capsule.astro';
+
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const t = (value: Copy) => pick(locale, value);
+---
+
+<div class="reply-demo" role="group" aria-label={t(copy.example)} data-reply="complete">
+  <div class="reply-source">
+    <div class="reply-heading">
+      <div class="reply-speaker"><VoiceWaveform /><strong>{t(copy.spoken)}</strong></div>
+      <div class="reply-controls"><VoiceCapsule /></div>
+      <div class="reply-action">
+        <Button size="sm" variant="ghost" className="reply-play">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path
+              class="play-glyph"
+              d="M3 2a1 1 0 0 1 1.5-.86l10 6a1 1 0 0 1 0 1.72l-10 6A1 1 0 0 1 3 14Z"
+            />
+            <rect class="stop-glyph" x="2" y="2" width="12" height="12" rx="2" />
+          </svg>
+          <span class="play-glyph">{t(copy.play)}</span
+          ><span class="stop-glyph">{t(copy.stop)}</span>
+        </Button>
+      </div>
+    </div>
+    <p class="reply-speech">
+      {copy.speech.map(({ words, removed, duration }, i) => <span data-duration={duration}
+        >{removed ? <s>{t(words)}</s> : t(words)}{i < copy.speech.length - 1 && locale === 'en-US'
+          ? ' '
+          : ''}</span
+      >)}
+    </p>
+  </div>
+  <div class="reply-destination">
+    <img
+      class="reply-landscape"
+      src="/images/ridge.webp"
+      width="2240"
+      height="920"
+      fetchpriority="high"
+      alt=""
+    />
+    <strong class="sr-only">{t(copy.written)}</strong>
+    <div class="reply-conversation">
+      <p class="reply-question">{t(copy.question)}</p>
+      <div class="reply-row">
+        <span class="reply-add" aria-hidden="true"
+          ><svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-width="2"
+          >
+            <path d="M5 12h14M12 5v14" />
+          </svg></span
+        >
+        <div class="reply-input">
+          <div class="reply-text">
+            <span class="reply-placeholder" aria-hidden="true">{t(copy.placeholder)}</span>
+            <span class="reply-answer">{t(copy.result)}</span>
+          </div>
+          <span class="reply-send" aria-hidden="true"
+            ><svg
+              viewBox="0 0 24 24"
+              width="24"
+              height="24"
+              stroke="currentColor"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2.3"
+            >
+              <path d="M12 20V4m-7 7 7-7 7 7" />
+            </svg></span
+          >
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="sr-only" aria-live="polite" aria-atomic="true"></span>
+</div>
+
+<script>
+  const demo = document.querySelector<HTMLElement>('[data-reply]');
+  if (demo) {
+    const button = demo.querySelector('button')!;
+    const phrases = Array.from(demo.querySelectorAll<HTMLElement>('.reply-speech span'));
+    const answer = demo.querySelector('.reply-answer')!;
+    const live = demo.querySelector('[aria-live]')!;
+    let timer: number | undefined;
+    function stop() {
+      window.clearTimeout(timer);
+      timer = undefined;
+      phrases.forEach((el) => el.style.removeProperty('visibility'));
+      demo!.dataset.reply = 'complete';
+      live.textContent = answer.textContent;
+    }
+    button.addEventListener('click', () => {
+      if (timer !== undefined) {
+        stop();
+        return;
+      }
+      demo.dataset.reply = 'listening';
+      live.textContent = phrases.map((node) => node.textContent).join('');
+      phrases.forEach((el) => (el.style.visibility = 'hidden'));
+      let step = 0;
+      const next = () => {
+        if (step === phrases.length) {
+          demo.dataset.reply = 'writing';
+          timer = window.setTimeout(stop, 410);
+          return;
+        }
+        const phrase = phrases[step++]!;
+        phrase.style.visibility = 'inherit';
+        timer = window.setTimeout(next, Number(phrase.dataset.duration));
+      };
+      next();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && timer !== undefined) stop();
+    });
+    // The first view demonstrates the edit without hiding the answer or starting a loop.
+    const reveal = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        demo.dataset.seen = '';
+        reveal.disconnect();
+      },
+      { threshold: 0.45 },
+    );
+    reveal.observe(demo);
+    demo.dataset.ready = '';
+  }
+</script>

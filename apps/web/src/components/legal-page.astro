@@ -36,11 +36,7 @@ const tokens: Record<LegalToken, string> = {
 
 const fill = (text: string): string => fillLegalTokens(text, tokens);
 
-/**
- * The content modules are nested (section → optional h3 subblock → paragraph/list). The template contains three nested ternary structures that are difficult to understand.
- * Flatten these into sibling nodes first, restoring the Simplified Chinese baseline DOM:
- * prose.astro uses descendant selectors such as `[&_h2]` and `[&_p]`. Headings and body elements are flat siblings.
- */
+// Keep headings adjacent to their paragraphs or lists for deep links and text selection.
 type Node =
   | { readonly tag: 'h2' | 'h3' | 'p'; readonly html: string; readonly id?: string }
   | { readonly tag: 'ul'; readonly items: readonly string[] };
@@ -71,6 +67,10 @@ const nodes: Node[] = [
   description={pick(locale, page.description)}
   heading={pick(locale, page.heading)}
   updated={LEGAL_UPDATED[kind]}
+  contents={page.sections.map((section) => ({
+    id: section.id,
+    title: pick(locale, section.heading),
+  }))}
   locale={locale}
 >
   {

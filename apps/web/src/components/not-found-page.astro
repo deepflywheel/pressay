@@ -2,7 +2,7 @@
 import { pick } from '../content/locale-copy';
 import { NOT_FOUND_META, NOT_FOUND_PAGE } from '../content/not-found';
 import Base from '../layouts/base.astro';
-import { LinkButton } from '../react/links';
+import { Link } from '@heroui/react';
 import {
   LOCALE_STORAGE_KEY,
   SITE_PREFIXES,
@@ -67,16 +67,39 @@ const { locale, redirectUnprefixed = false } = Astro.props;
       location.replace(`/${target}${path}${location.search}${location.hash}`);
     })();
   </script>}
-  <section
-    class="section flex min-h-[calc(100vh-64px)] flex-col items-center justify-center pb-16 text-center"
-  >
-    <p class="text-[48px] leading-none font-medium tracking-[-0.015em] md:text-[72px]">404</p>
-    <h1 class="mt-6 text-xl font-semibold tracking-tight">
-      {pick(locale, NOT_FOUND_PAGE.heading)}
-    </h1>
-    <p class="mt-1 text-sm text-foreground">{pick(locale, NOT_FOUND_PAGE.body)}</p>
-    <LinkButton href={localizedPath('/', locale)} variant="primary" className="mt-6"
-      >{pick(locale, NOT_FOUND_PAGE.action)}</LinkButton
-    >
+  <section class="section missing-page">
+    <p class="code">404</p>
+    <h1 class="site-title">{pick(locale, NOT_FOUND_PAGE.heading)}</h1>
+    <p>{pick(locale, NOT_FOUND_PAGE.body)}</p>
+    <Link href={localizedPath('/', locale)} className="site-ink-action">
+      {pick(locale, NOT_FOUND_PAGE.action)}
+    </Link>
   </section>
 </Base>
+
+<style>
+  .missing-page {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - var(--site-anchor-offset));
+    align-items: center;
+    justify-content: center;
+    padding-block: 56px 100px;
+    text-align: center;
+  }
+  .code {
+    margin-bottom: 22px;
+    font-size: 20px;
+    letter-spacing: 0.035em;
+    font-variant-numeric: tabular-nums;
+  }
+  p {
+    color: var(--muted);
+    text-wrap: balance;
+  }
+  h1 + p {
+    margin: 20px auto 36px;
+    line-height: 1.65;
+    font-size: clamp(16px, 1.35vw, 19px);
+  }
+</style>

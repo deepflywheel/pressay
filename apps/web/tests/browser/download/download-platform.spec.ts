@@ -102,6 +102,11 @@ for (const { locale, prefix } of LOCALES) {
       const labels = page.locator('[data-download-label]');
 
       await expect(labels).toHaveText(Array(3).fill(DOWNLOAD_CTA[device.expected][locale]));
+      const hint = page.locator('[data-device-hint]');
+      await expect(hint).toContainText(/Pressay (键盘|鍵盤|keyboard)/u);
+      if (device.expected === 'mac') await expect(hint).toContainText('Fn');
+      else if (device.expected === 'windows') await expect(hint).toContainText(/右 Alt|right Alt/u);
+      else await expect(hint).toContainText(/快捷键|快速鍵|shortcut/u);
       for (const link of await page.locator('a:has([data-download-label])').all()) {
         await expect(link).toHaveAttribute('href', `/${prefix}/download/`);
       }
@@ -117,8 +122,35 @@ for (const { locale, prefix } of LOCALES) {
       await expect(page.locator('[data-download-label]')).toHaveText(
         Array(3).fill(DOWNLOAD_CTA.generic[locale]),
       );
+      await expect(page.locator('[data-device-hint]')).toContainText(/快捷键|快速鍵|shortcut/u);
     } finally {
       await context.close();
     }
+  });
+}
+
+for (const { prefix } of LOCALES) {
+  test(`${prefix} 宽屏对齐两种设备的下载入口，窄屏优先展示手机应用`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/${prefix}/download/`);
+    await page.evaluate(() => document.fonts.ready);
+    const desktop = page.locator('#macos');
+    const mobile = page.locator('#ios');
+    const qr = page.locator('[data-download-qr]');
+
+    await expect(qr).toBeVisible();
+    const left = (await desktop.boundingBox())!;
+    const right = (await mobile.boundingBox())!;
+    expect(left.x + left.width).toBeLessThan(right.x);
+    expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(qr).toBeHidden();
+    await expect(mobile).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#android')).toBeInViewport({ ratio: 1 });
+    expect((await desktop.boundingBox())!.y).toBeGreaterThan((await mobile.boundingBox())!.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
   });
 }

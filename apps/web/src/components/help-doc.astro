@@ -1,13 +1,10 @@
 ---
-/**
- * Document-based framework for the help center, shared in three languages.
- *
- * Why not a card accordion: Version 0.4 created details accordion cards for each type of question.
- * Expand to burst through the grid, convert adjacent empty space into large strips, and the title is cut off by the top navigation—
- * The help content is of the "consultative" type, not the "browsable" type. The correct format is a long document that can be scrolled through and directly navigated to specific sections:
- * Left side contains sticky directories, right side contains the main text. All content is visible by default, and can be easily accessed using the browser's search function (⌘F).
- */
+import { Link, Separator } from '@heroui/react';
+import ReadingIndex from './reading-index.astro';
+import '../styles/reading.css';
+
 interface HelpItem {
+  readonly id?: string;
   readonly question: string;
   readonly answer: string;
 }
@@ -23,50 +20,79 @@ interface Props {
   readonly heading: string;
   readonly tocLabel: string;
   readonly sections: readonly HelpSection[];
-  readonly footNote?: string;
 }
-
-import { Link, Separator } from '@heroui/react';
 
 const { heading, tocLabel, sections } = Astro.props;
 ---
 
-<section class="page-hero">
-  <h1 class="page-title">{heading}</h1>
-</section>
+<article class="reading-page">
+  <header class="reading-head">
+    <h1 class="site-title">{heading}</h1>
+  </header>
 
-<section class="section pb-20">
-  <div class="mx-auto flex max-w-[1088px] gap-10">
-    <nav class="hidden w-[220px] shrink-0 md:block" aria-label={tocLabel}>
-      <div class="sticky top-[108px] flex flex-col gap-1">
-        <span class="px-3 text-xs leading-7 font-medium text-foreground">
-          {tocLabel}
-        </span>
-        {sections.map((section) => <Link
-          href={`#${section.id}`}
-          className="px-3 py-2 text-sm font-normal text-foreground hover:text-foreground"
-        >
-          {section.title}
-        </Link>)}
-      </div>
-    </nav>
-
-    <div class="min-w-0 flex-1">
-      {sections.map((section) => <section
-        id={section.id}
-        class="scroll-mt-[var(--site-anchor-offset)] not-first:mt-14"
-      >
-        <h2 class="text-3xl font-semibold tracking-tight">{section.title}</h2>
-        <p class="mt-1 text-sm text-foreground">{section.description}</p>
-        <Separator className="mt-6" />
-        <div class="mt-6 flex flex-col gap-6">
-          {section.items.map((item) => <div>
-            <h3 class="text-2xl font-semibold tracking-tight">{item.question}</h3>
-            <p class="mt-1 max-w-[640px] text-base leading-[1.7] text-foreground">{item.answer}</p>
-          </div>)}
-        </div>
+  <div class="reading-grid">
+    <ReadingIndex label={tocLabel} items={sections} />
+    <div class="reading-body">
+      {sections.map((section) => <section id={section.id} aria-labelledby={`heading-${section.id}`}>
+        <h2 id={`heading-${section.id}`}>{section.title}</h2>
+        <p class="reading-intro">{section.description}</p>
+        <Separator />
+        {section.items.map((item) => <div class="answer">
+          <h3 id={item.id}>
+            {item.id ? (
+              <Link href={`#${item.id}`} className="question-link">
+                {item.question}
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M10 13.9a5 5 0 0 1 0-7.1l3.1-3.1a5 5 0 0 1 7.1 7.1l-2 2m-4.2-2.7a5 5 0 0 1 0 7.1l-3.1 3.1a5 5 0 0 1-7.1-7.1l2-2"
+                  />
+                </svg>
+              </Link>
+            ) : (
+              item.question
+            )}
+          </h3>
+          <p>{item.answer}</p>
+        </div>)}
       </section>)}
       <slot />
     </div>
   </div>
-</section>
+</article>
+
+<style>
+  .answer h3:not([data-slot]) {
+    font-size: 24px;
+    margin-top: 32px;
+  }
+  .answer :global(.question-link) {
+    font: inherit;
+    letter-spacing: inherit;
+    display: inline;
+    position: relative;
+  }
+  .answer svg {
+    margin-left: 0.4em;
+    vertical-align: middle;
+    display: inline-block;
+    color: var(--muted);
+  }
+  @media (hover: hover) {
+    .answer h3:not(:target) :global(.question-link:not(:hover, :focus-visible)) svg {
+      visibility: hidden;
+    }
+  }
+  .answer p {
+    font-size: 16px;
+    line-height: 1.7;
+  }
+</style>

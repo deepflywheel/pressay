@@ -28,25 +28,31 @@ export default function TrustScenarios({ locale }: { readonly locale: SiteLocale
       {TRUST_SCENARIOS.map((scenario, index) => (
         <Accordion.Item key={keys[index]} id={keys[index]}>
           <Accordion.Heading>
-            <Accordion.Trigger className="min-h-14">
+            <Accordion.Trigger className="min-h-14 items-start gap-5 py-5">
               <span className="flex flex-col gap-1">
-                <span className="font-medium">{pick(locale, scenario.title)}</span>
-                <span className="text-sm font-normal">{pick(locale, scenario.summary)}</span>
+                <span className="text-xl font-medium tracking-tight">
+                  {pick(locale, scenario.title)}
+                </span>
+                <span className="text-base leading-[1.6] font-normal text-muted">
+                  {pick(locale, scenario.summary)}
+                </span>
               </span>
               <Accordion.Indicator />
             </Accordion.Trigger>
           </Accordion.Heading>
           <Accordion.Panel>
             <Accordion.Body>
-              <dl className="grid gap-3 pb-2 md:grid-cols-3 md:gap-6">
+              <dl className="grid gap-4 pb-2">
                 {fields.map((field) => (
-                  <div key={field}>
-                    <dt className="mb-1 text-sm font-medium">{pick(locale, TRUST_COPY[field])}</dt>
-                    <dd className="text-sm leading-[1.7]">
+                  <div key={field} className="grid gap-x-5 gap-y-1 sm:grid-cols-[136px_1fr]">
+                    <dt className="text-[15px] leading-[1.7] font-medium">
+                      {pick(locale, TRUST_COPY[field])}
+                    </dt>
+                    <dd className="text-[15px] leading-[1.7]">
                       {pick(locale, scenario[field])}
                       {field === 'retention' && scenario.link && (
                         <Link
-                          className="mt-1 text-sm"
+                          className="mt-1 block text-[15px] font-medium"
                           href={localizedPath(scenario.link.path, locale)}
                         >
                           {pick(locale, scenario.link.label)}

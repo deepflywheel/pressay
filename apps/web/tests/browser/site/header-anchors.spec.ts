@@ -22,7 +22,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
       await expect(header.locator('[data-language-trigger]')).toHaveClass(/button--ghost/);
       await expect(header.locator('.header-lockup')).toHaveCSS(
         'height',
-        width === 390 ? '24px' : '33px',
+        width === 390 ? '22px' : '33px',
       );
       const sectionY = await page
         .locator('#everywhere')
@@ -31,14 +31,14 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
 
       await expect(header).toHaveAttribute('data-scrolled');
 
-      await expect.poll(async () => (await bar.boundingBox())!.y).toBe(width === 390 ? 9 : 16);
+      await expect.poll(async () => (await bar.boundingBox())!.y).toBe(0);
 
       await expect(header.locator('.header-lockup')).toHaveCSS(
         'height',
-        width === 390 ? '22px' : '29px',
+        width === 390 ? '22px' : '33px',
       );
-      expect((await bar.boundingBox())!.width).toBe(width === 390 ? 366 : 704);
-      expect((await bar.boundingBox())!.height).toBe(width === 390 ? 50 : 54);
+      expect((await bar.boundingBox())!.width).toBe(width === 390 ? 362 : 1280);
+      expect((await bar.boundingBox())!.height).toBe(width === 390 ? 64 : 88);
       expect(
         await page
           .locator('#everywhere')
@@ -60,7 +60,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
       await page.goto(`/${locale}/#everywhere`);
 
       await expect(header).toHaveAttribute('data-scrolled');
-      await expect.poll(async () => (await bar.boundingBox())!.y).toBe(width === 390 ? 9 : 16);
+      await expect.poll(async () => (await bar.boundingBox())!.y).toBe(0);
       const title = (await page.locator('#places-title').boundingBox())!;
       const nav = (await bar.boundingBox())!;
 
@@ -71,7 +71,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
       });
       // The homepage platform link uses a real cross-page navigation, and the download card follows the same avoidance rules.
       await page.goto(`/${locale}/`);
-      await page.locator(`a[href="/${locale}/download/#windows"]`).click();
+      await page.locator(`.hero-platforms a[href="/${locale}/download/#windows"]`).click();
 
       await expect(page).toHaveURL(new RegExp(`/${locale}/download/#windows$`, 'u'));
       await expect

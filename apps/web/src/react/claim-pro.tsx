@@ -37,10 +37,10 @@ export default function ClaimPro({ copy, loginHref, downloadHref, pricingHref, c
       <p className={ACCOUNT_BODY} data-claim-message>
         {copy.closedBody}
       </p>
-      <LinkButton className="mt-6" href={pricingHref} variant="primary" fullWidth>
+      <LinkButton className="mt-6" href={pricingHref} variant="primary" size="lg" fullWidth>
         {copy.back}
       </LinkButton>
-      <LinkButton className="mt-3" href={downloadHref} variant="tertiary" fullWidth>
+      <LinkButton className="mt-3" href={downloadHref} variant="outline" size="lg" fullWidth>
         {copy.download}
       </LinkButton>
     </AccountCard>

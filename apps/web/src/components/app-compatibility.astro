@@ -2,13 +2,10 @@
 import { HOME_PLACES } from '../content/home';
 import { pick } from '../content/locale-copy';
 import type { SiteLocale } from '../lib/site-locale';
-import PlatformList from './platform-list.astro';
-import SceneBackdrop from './scene-backdrop.astro';
 interface Props {
   locale: SiteLocale;
-  download: string;
 }
-const { locale, download } = Astro.props;
+const { locale } = Astro.props;
 const icons: Record<string, string> = JSON.parse(process.env.DF_PRESSAY_WEB_APP_ICONS || '{}');
 const rows = [
   [
@@ -53,7 +50,6 @@ const rows = [
   role="img"
   aria-label={pick(locale, HOME_PLACES.graphicLabel)}
 >
-  <SceneBackdrop />
   <div class="app-marquee-window">
     {rows.map((apps, index) => <div
       class="app-marquee-track"
@@ -76,10 +72,6 @@ const rows = [
       </div>)}
     </div>)}
   </div>
-</div>
-<div class="places-details">
-  <p>{HOME_PLACES.body.map((line) => <span>{pick(locale, line)}</span>)}</p>
-  <PlatformList download={download} variant="tertiary" />
 </div>
 <script>
   import { mountAppMarquee } from '../lib/home-demo';

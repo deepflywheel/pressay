@@ -391,7 +391,7 @@ export default function LoginFlow({
       <Waiting data-arrival-waiting className="py-6">
         {copy.signingIn}
       </Waiting>
-      <h1 data-login-heading className="text-center text-xl font-semibold tracking-tight">
+      <h1 data-login-heading className="text-center">
         {step === 'code' ? copy.codeTitle : copy.heading}
       </h1>
       <div data-methods hidden={step === 'code'}>
@@ -406,10 +406,15 @@ export default function LoginFlow({
             onChange={setEmail}
             variant="secondary"
             fullWidth
-            className="mt-5"
+            className="mt-8 gap-2"
           >
             <Label className="after:hidden">{copy.emailLabel}</Label>
-            <Input ref={refs.email} data-email placeholder="name@example.com" />
+            <Input
+              className="h-12 text-base"
+              ref={refs.email}
+              data-email
+              placeholder="name@example.com"
+            />
             <FieldError />
           </TextField>
           <Button
@@ -418,6 +423,7 @@ export default function LoginFlow({
             isDisabled={!ready || cooldown.send > 0 || googleBusy || appleBusy}
             isPending={submitting === 'send'}
             variant="primary"
+            size="lg"
             fullWidth
             className="mt-3"
           >
@@ -438,7 +444,7 @@ export default function LoginFlow({
           </Button>
         ) : (
           <>
-            <div className="my-3 flex items-center gap-3 text-xs text-muted" aria-hidden="true">
+            <div className="my-5 flex items-center gap-4 text-sm text-muted" aria-hidden="true">
               <span className="h-px flex-1 bg-separator" />
               {copy.or}
               <span className="h-px flex-1 bg-separator" />
@@ -450,7 +456,8 @@ export default function LoginFlow({
                 isDisabled={!ready || submitting !== null || appleBusy}
                 isPending={googleBusy}
                 onPress={() => void startGoogle()}
-                variant="tertiary"
+                variant="outline"
+                size="lg"
                 fullWidth
               >
                 {({ isPending }) => <>{isPending ? <PendingSpinner /> : <GoogleMark />}Google</>}
@@ -461,7 +468,8 @@ export default function LoginFlow({
                 isDisabled={!ready || submitting !== null || googleBusy}
                 isPending={appleBusy}
                 onPress={() => void startApple()}
-                variant="tertiary"
+                variant="outline"
+                size="lg"
                 fullWidth
               >
                 {({ isPending }) => (
@@ -486,20 +494,20 @@ export default function LoginFlow({
             </div>
           </>
         )}
-        <p className="mt-5 text-center text-xs leading-relaxed text-muted">
+        <p className="mt-6 text-center text-sm leading-relaxed text-balance text-muted">
           {copy.consent} <InlineLink href={termsHref}>{copy.terms}</InlineLink> {copy.and}{' '}
           <InlineLink href={privacyHref}>{copy.privacy}</InlineLink>
         </p>
       </div>
 
       <Form data-code-form hidden={step !== 'code'} onSubmit={(event) => void submitCode(event)}>
-        <p className="mt-2 text-center text-sm break-all" data-delivery>
+        <p className="mt-4 text-center text-sm wrap-anywhere" data-delivery>
           {copy.sent.split('{email}')[0]}
           <strong dir="auto">{recipient}</strong>
           {copy.sent.split('{email}')[1]}
         </p>
-        <p className="mt-1 text-center text-xs text-muted">{copy.expiry}</p>
-        <div className="mt-5 flex flex-col gap-1">
+        <p className="mt-1 text-center text-sm text-muted">{copy.expiry}</p>
+        <div className="mt-7 flex flex-col items-center gap-2">
           <Label htmlFor="login-code">{copy.codeLabel}</Label>
           {/*
             Only digits, up to six characters: Non-digits are rejected during word input, and non-digits are filtered before extraction during paste (used in input-otp's pasteTransformer).
@@ -557,6 +565,7 @@ export default function LoginFlow({
           isDisabled={cooldown.verify > 0}
           isPending={submitting === 'verify'}
           variant="primary"
+          size="lg"
           fullWidth
           className="mt-4"
         >

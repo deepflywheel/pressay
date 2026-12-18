@@ -344,7 +344,8 @@ for (const [prefix, locale] of [
         await page.unroute('**/api/v1/billing/account');
 
         await expect(panel.locator('[data-billing-payment]')).toBeVisible();
-        await expect(panel.locator('h1')).toHaveCSS('font-size', '36px');
+        await expect(panel.locator('h1')).toHaveCSS('font-size', width === 390 ? '32px' : '48px');
+        await expect(panel.locator('.billing-section h2').first()).toHaveCSS('font-size', '20px');
         await expectReadableText(page.locator('body'));
         await expectDefaultControls(page.locator('body'));
         await panel

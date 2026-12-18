@@ -81,6 +81,7 @@ export default function DesktopLogin(props: DesktopLoginProps) {
         isPending={open.pending}
         onPress={view.open.press}
         variant="primary"
+        size="lg"
         fullWidth
         className="mt-5"
       >
@@ -92,7 +93,8 @@ export default function DesktopLogin(props: DesktopLoginProps) {
         isDisabled={change.disabled && !change.pending}
         isPending={change.pending}
         onPress={view.change.press}
-        variant="tertiary"
+        variant="outline"
+        size="lg"
         fullWidth
         className="mt-3"
       >
@@ -103,7 +105,8 @@ export default function DesktopLogin(props: DesktopLoginProps) {
         data-return
         hidden={back.hidden}
         href={back.href || undefined}
-        variant="tertiary"
+        variant="outline"
+        size="lg"
         fullWidth
         className="mt-5"
       >

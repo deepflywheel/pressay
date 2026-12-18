@@ -15,13 +15,7 @@ import {
 
 import { LOCALES, pageHtml, renders } from '../support/site';
 
-/**
- * Price Page Guard.
- *
- * The card entries align with the reference product pricing page, but only list the capabilities that this product has: This list is for product decision-making.
- * Adding an "Informal Question" means listing abilities that don't exist.
- * The features "Save 1 Day Every Week" and "Support for More than 100 Languages" are product decision exceptions registered in honesty, and the formal build will be produced as usual.
- */
+// Check plan contents and the initial read-only state before the pricing API responds.
 describe('定价页', () => {
   it('Free 九条能力，Pro 增加三条，Enterprise 展示团队需求讨论项', () => {
     expect(PRICING_PLANS.map((plan) => plan.id)).toEqual(['free', 'pro', 'enterprise']);
@@ -49,19 +43,16 @@ describe('定价页', () => {
     for (const { locale, prefix } of LOCALES) {
       const html = pageHtml(prefix, 'pricing');
       expect((html.match(/data-feature="/gu) ?? []).length, `${prefix} 定价页条目数`).toBe(15);
-      // Each capability is preceded by a circle of the same size. The color for Free is neutral gray, for Pro it is emphasized in blue, and for Enterprise it is neutral gray.
+      // One neutral checkmark per benefit; only the plan action emphasizes Pro.
       const checks = new JSDOM(html).window.document.querySelectorAll(
         '[data-feature] > svg[data-plan-check]',
       );
       expect(checks).toHaveLength(15);
       for (const check of checks) {
-        expect(check.querySelector('circle')).not.toBeNull();
+        expect(check.querySelector('path')).not.toBeNull();
         expect(check.getAttribute('width')).toBe('20');
-        const color =
-          check.closest('[data-plan]')?.getAttribute('data-plan') === 'pro'
-            ? 'text-accent'
-            : 'text-muted';
-        expect(check.getAttribute('class')?.split(/\s+/u)).toContain(color);
+        expect(check.classList.contains('text-foreground')).toBe(true);
+        expect(check.getAttribute('aria-hidden')).toBe('true');
       }
       expect(html).not.toMatch(/plan-check-(?:free|pro)/u);
       expect(html).toContain('data-plan-cta="free"');
@@ -79,7 +70,7 @@ describe('定价页', () => {
           `${prefix} 定价页缺条目 ${feature.id}`,
         ).toBe(true);
       }
-      // Pro only enters the cycle page, and all three active actions are HeroUI link buttons.
+      // Pro only opens the period selection page; it never creates a checkout here.
       const doc = new JSDOM(html).window.document;
       const classes = (selector: string) => [...doc.querySelector(selector)!.classList];
       expect(doc.querySelector('[data-plan-cta="pro"]')!.tagName).toBe('SPAN');
@@ -87,14 +78,14 @@ describe('定价页', () => {
         pick(locale, PRICING_PLANS[1]!.cta),
       );
       expect(classes('[data-plan-cta="pro"]')).toEqual(
-        expect.arrayContaining(['button', 'button--primary', 'button--lg', 'button--full-width']),
+        expect.arrayContaining(['link', 'site-ink-action']),
       );
       expect(doc.querySelector('[data-plan-cta="free"]')!.tagName).toBe('SPAN');
       expect(classes('[data-plan-cta="free"]')).toEqual(
         expect.arrayContaining(['button', 'button--outline', 'button--lg', 'button--full-width']),
       );
-      // "Most Popular" is HeroUI accent soft sm Chip: The only identifier recommended for Pro, which works together with the primary action in the recommendation process.
-      expect(doc.querySelectorAll('.chip.chip--accent.chip--soft.chip--sm')).toHaveLength(1);
+      expect(doc.querySelectorAll('[data-plan] .chip')).toHaveLength(0);
+      expect(doc.querySelector('[data-plan-cta="enterprise"]')!.tagName).toBe('BUTTON');
       expect(html).not.toMatch(/btn-|badge-|data-label-/u);
       // References to capabilities that are available in other products, as well as notifications, status bars, and comparison tables from older versions, must not appear.
       for (const banned of [
@@ -124,23 +115,18 @@ describe('定价页', () => {
     }
   });
 
-  it('正式构建的页首是「升级到 Pro，每周节省 1 天」，旧的「省下打字的时间」不再出现', () => {
+  it('三语定价页使用方案标题，不宣称每周节省的时间', () => {
     for (const { locale, prefix } of LOCALES) {
       const html = pageHtml(prefix, 'pricing');
-      expect(
-        renders(html, pick(locale, PRICING_HERO.titleLead).trim()),
-        `${prefix} 定价页缺标题引语`,
-      ).toBe(true);
-      expect(renders(html, pick(locale, PRICING_HERO.tail)), `${prefix} 定价页缺标题尾句`).toBe(
-        true,
-      );
+      const doc = new JSDOM(html).window.document;
+      expect(doc.querySelector('h1.site-title')?.textContent).toBe(pick(locale, PRICING_HERO));
       expect(html, `${prefix} 定价页仍是旧标题`).not.toMatch(
-        /省下打字的时间|省下打字的時間|spend less time typing/u,
+        /省下打字的时间|省下打字的時間|spend less time typing|每[周週][节節]省 1 天|save a day every week/iu,
       );
     }
   });
 
-  it('三张卡使用 HeroUI，均有边框，Pro 通过强调色边框与背景突出推荐', () => {
+  it('三张方案卡使用 HeroUI，Pro 使用对比边框和唯一的实心跳转入口', () => {
     for (const { locale, prefix } of LOCALES) {
       const doc = new JSDOM(pageHtml(prefix, 'pricing')).window.document;
       const card = (id: string) => doc.querySelector(`[data-plan="${id}"]`)!;
@@ -149,11 +135,7 @@ describe('定价页', () => {
           expect.arrayContaining(['card', 'card--default', 'border', 'shadow-none']),
         );
         expect([...card(id).classList]).toEqual(
-          expect.arrayContaining(
-            id === 'pro'
-              ? ['border-accent', 'bg-[color-mix(in_srgb,var(--accent)_5%,var(--surface))]']
-              : ['border-border'],
-          ),
+          expect.arrayContaining(id === 'pro' ? ['border-foreground'] : ['border-border']),
         );
         // A single surface sequentially displays scheme information, actions, and capability lists, without nested subpanels.
         expect(card(id).querySelector(':scope > .bg-surface-secondary')).toBeNull();
@@ -171,12 +153,12 @@ describe('定价页', () => {
           false,
         );
       }
-      expect(doc.querySelector('[data-plan="pro"] .chip--accent')).not.toBeNull();
+      expect(doc.querySelectorAll('[data-plan] .site-ink-action')).toHaveLength(1);
       expect(doc.querySelector('[data-plan="free"] .chip')).toBeNull();
       expect(
         doc
           .querySelector('[data-plan="pro"] [data-plan-cta="pro"]')
-          ?.classList.contains('button--primary'),
+          ?.classList.contains('site-ink-action'),
       ).toBe(true);
       expect(doc.querySelector('.card-selected')).toBeNull();
       expect(

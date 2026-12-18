@@ -1,7 +1,7 @@
 ---
 import { pick } from '../content/locale-copy';
 import { STATUS_META, STATUS_PAGE } from '../content/status';
-import { Card, Chip } from '@heroui/react';
+import '../styles/reading.css';
 
 import Base from '../layouts/base.astro';
 import type { SiteLocale } from '../lib/site-locale';
@@ -31,32 +31,65 @@ const checkedOnRequest = pick(locale, STATUS_PAGE.checkedOnRequest);
   description={pick(locale, STATUS_META.description)}
   locale={locale}
 >
-  {/* The status markers on the right side follow the status column of the HeroUI Pro template: HeroUI Chip sm soft, neutral color; the website only confirms that it has been loaded, without any status colors. */}
-  <section class="page-hero">
-    <p class="eyebrow">PRESSAY STATUS</p>
-    <h1 class="page-title mt-2">{heading}</h1>
-  </section>
-  <section class="section pb-20">
-    <div class="mx-auto max-w-[820px]">
-      <Card className="flex-row items-center gap-3"
-        ><span class="size-3 shrink-0 rounded-full bg-muted" aria-hidden="true"></span>
+  <article class="reading-page service-status">
+    <header class="reading-head">
+      <h1 class="site-title">{heading}</h1>
+    </header>
+    <section aria-labelledby="status-summary">
+      <h2 data-health-title id="status-summary">{summary}</h2>
+      <p>{detail}</p>
+      <dl>
         <div>
-          <h2 class="text-base font-medium" data-health-title>{summary}</h2>
-          <p class="mt-0.5 text-sm text-foreground">{detail}</p>
-        </div></Card
-      >
-      <div class="mt-3 grid gap-3 md:grid-cols-3">
-        <Card className="flex-row items-center justify-between"
-          ><span class="text-sm font-medium">{web}</span
-          ><Chip size="sm" variant="soft">{loaded}</Chip></Card
-        ><Card className="flex-row items-center justify-between"
-          ><span class="text-sm font-medium">{api}</span
-          ><Chip size="sm" variant="soft" data-api-label>{checkedWhenUsed}</Chip></Card
-        ><Card className="flex-row items-center justify-between"
-          ><span class="text-sm font-medium">{voice}</span
-          ><Chip size="sm" variant="soft" data-voice-label>{checkedOnRequest}</Chip></Card
-        >
-      </div>
-    </div>
-  </section>
+          <dt>{web}</dt>
+          <dd>{loaded}</dd>
+        </div>
+        <div>
+          <dt>{api}</dt>
+          <dd data-api-label>{checkedWhenUsed}</dd>
+        </div>
+        <div>
+          <dt>{voice}</dt>
+          <dd data-voice-label>{checkedOnRequest}</dd>
+        </div>
+      </dl>
+    </section>
+  </article>
 </Base>
+
+<style>
+  .service-status {
+    max-width: 720px;
+  }
+  h2 {
+    font-size: clamp(22px, 2vw, 28px);
+    font-weight: 560;
+    line-height: 1.3;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+  p {
+    margin-top: 10px;
+    color: var(--muted);
+  }
+  dl {
+    margin-top: 32px;
+    border-top: 1px solid var(--separator);
+  }
+  dl > div {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, 52%);
+    align-items: baseline;
+    gap: 18px;
+    border-bottom: 1px solid var(--separator);
+    padding-block: 22px;
+    line-height: 1.55;
+  }
+  dt {
+    font-weight: 520;
+  }
+  dd {
+    color: var(--muted);
+    text-align: end;
+    text-wrap: balance;
+  }
+</style>

@@ -9,7 +9,7 @@ import {
 import Brand from './brand.astro';
 import DownloadLabel from './download-label.astro';
 import { BILLING_COPY } from '../content/billing';
-import { HEADER } from '../content/chrome';
+import { FOOTER, HEADER } from '../content/chrome';
 import { pick } from '../content/locale-copy';
 import {
   LOCALE_CHOICE_HASH,
@@ -23,16 +23,17 @@ import {
   type SiteLocale,
 } from '../lib/site-locale';
 import AccountMenu from '../react/account-menu';
+import HomeMenu from '../react/home-menu';
 import LanguageMenu from '../react/language-menu';
-import { LinkButton } from '../react/links';
 
 interface Props {
   hideCta?: boolean;
+  home?: boolean;
   locale?: SiteLocale;
   pathname?: string;
 }
 
-const { hideCta = false, locale = 'zh-CN', pathname = '/' } = Astro.props;
+const { home = false, hideCta = false, locale = 'zh-CN', pathname = '/' } = Astro.props;
 
 /** The copywriting fact source is `content/chrome.ts`; only the version in the current language is included here. */
 const homeLabel = pick(locale, HEADER.home);
@@ -64,13 +65,19 @@ const account = {
   deleteEndpoint: `/api${DELETE_WEBSITE_SESSION_ENDPOINT.path}`,
   deleteMethod: DELETE_WEBSITE_SESSION_ENDPOINT.method,
 };
-const NAV_ITEMS = [
+const homePath = localizedPath('/', locale);
+const items = [
+  { href: home ? '#modes' : homePath + '#modes', label: pick(locale, HEADER.features) },
+  {
+    href: home ? '#privacy' : localizedPath('/privacy/', locale),
+    label: pick(locale, home ? HEADER.open : HEADER.privacy),
+  },
   { href: localizedPath('/pricing/', locale), label: pick(locale, HEADER.pricing) },
-  { href: localizedPath('/privacy/', locale), label: pick(locale, HEADER.privacy) },
+  { href: localizedPath('/help/', locale), label: pick(locale, FOOTER.help) },
 ];
 ---
 
-<header class="site-header sticky top-0 z-50 h-16">
+<header class="site-header sticky top-0 z-50 h-16" data-home={home || undefined}>
   <div class="site-header-bar mx-auto flex h-16 w-full items-center justify-between gap-3">
     <Link
       href={localizedPath('/', locale)}
@@ -78,31 +85,45 @@ const NAV_ITEMS = [
       aria-label={homeLabel}
     >
       <Brand size={30} withWordmark class="header-lockup" />
-      <Brand size={30} class="header-mark text-accent" />
     </Link>
 
+    <nav class="home-nav" aria-label={pick(locale, HEADER.menu)}>
+      {items.map((item) => <Link href={item.href}>{item.label}</Link>)}
+    </nav>
     <div class="header-utilities flex items-center">
-      <nav class="flex items-center">
-        {NAV_ITEMS.map((item) => <Link
-          href={item.href}
-          className="hidden md:inline-flex px-2 py-2 text-sm text-foreground hover:text-accent"
-          >{item.label}</Link
-        >)}
-        <Link
-          className="inline-flex items-center justify-center gap-[7px] px-2 py-2 text-sm text-foreground hover:text-accent"
-          href="https://github.com/deepflywheel/pressay"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="GitHub"
+      <Link
+        className="source-link"
+        href="https://github.com/deepflywheel/pressay"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="GitHub"
+      >
+        <svg
+          class="source-mark"
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          width="17"
+          height="17"
+          fill="currentColor"
         >
-          <svg aria-hidden="true" viewBox="0 0 16 16" width="17" height="17" fill="currentColor">
-            <path
-              d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
-            />
-          </svg>
-          <span class="hidden md:inline">GitHub</span>
-        </Link>
-      </nav>
+          <path
+            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+          />
+        </svg>
+        <span>GitHub</span>
+        <svg
+          class="source-arrow"
+          aria-hidden="true"
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.55"
+        >
+          <path d="M3 13 13 3M4 3h9v9" />
+        </svg>
+      </Link>
       <LanguageMenu
         client:load
         label={languageLabel}
@@ -112,14 +133,18 @@ const NAV_ITEMS = [
         storageKey={LOCALE_STORAGE_KEY}
         items={languageItems}
       />
-      {!hideCta && <LinkButton
+      {!hideCta && <Link
         href={localizedPath('/download/', locale)}
         data-mac-download
-        variant="primary"
+        className="site-ink-action"
       >
         <DownloadLabel locale={locale} />
-      </LinkButton>}
+        <span class="mobile-download">{pick(locale, FOOTER.download)}</span>
+      </Link>}
       <AccountMenu client:load {...account} />
+      <div class="compact-navigation">
+        <HomeMenu client:load label={pick(locale, HEADER.menu)} items={items} />
+      </div>
     </div>
   </div>
 </header>
@@ -128,9 +153,19 @@ const NAV_ITEMS = [
   const header = document.querySelector('.site-header');
   if (header) {
     // Keep a small dead band so trackpad bounce cannot repeatedly reverse the transition.
+    const heroAction = document.querySelector<HTMLElement>('.hero-download');
+    const finalAction = document.querySelector<HTMLElement>('.cta-download');
     const update = () => {
       const floating = header.hasAttribute('data-scrolled');
-      header.toggleAttribute('data-scrolled', window.scrollY > (floating ? 4 : 24));
+      const threshold = heroAction
+        ? heroAction.getBoundingClientRect().bottom + window.scrollY - header.clientHeight
+        : 24;
+      const scrolled = window.scrollY > threshold - (floating ? 16 : 0);
+      const final = finalAction?.getBoundingClientRect();
+      const finalVisible =
+        final && final.top >= header.clientHeight && final.bottom <= window.innerHeight;
+      header.toggleAttribute('data-scrolled', scrolled);
+      header.toggleAttribute('data-show-download', scrolled && !finalVisible);
     };
     update();
     window.addEventListener('scroll', update, { passive: true });
@@ -140,126 +175,195 @@ const NAV_ITEMS = [
 </script>
 
 <style>
-  /* Keep the same 64px slot in both states so that anchors and page content never move. */
   .site-header {
-    display: flow-root;
+    --bar-height: 88px;
+    height: var(--bar-height);
     padding-inline: var(--site-gutter);
+    background: var(--surface);
+  }
+  :global(.dark) .site-header {
+    background: var(--background);
+  }
+  .site-header[data-scrolled]::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 1px;
+    background: var(--separator);
   }
   .site-header-bar {
-    width: min(100%, var(--site-content-max));
-    border-radius: var(--radius-pill);
+    max-width: 1280px;
+    height: 100%;
+    justify-content: flex-start;
+    gap: clamp(24px, 3vw, 40px);
   }
-  header :global(.header-mark) {
-    display: none;
-  }
-  header :global(.header-lockup) {
+  .site-header-bar :global(.header-lockup) {
     height: 33px;
     width: auto;
+    margin-left: -5px;
   }
+  .home-nav,
   .header-utilities {
-    gap: 6px;
+    gap: clamp(22px, 2.45vw, 36px);
   }
-  .header-utilities :global(.button--icon-only) {
-    width: 34px;
-    height: 34px;
+  .home-nav {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
   }
-  .header-utilities nav {
-    gap: 10px;
-    margin-right: 8px;
-  }
-  .header-utilities nav :global(a) {
+  .home-nav :global(a),
+  .header-utilities :global(.source-link) {
+    color: var(--foreground);
+    font-size: 16px;
     font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: -0.012em;
+    min-height: 44px;
+    text-decoration: none;
+    gap: 4px;
+    white-space: nowrap;
   }
-  .header-utilities nav::after {
-    content: '';
-    display: block;
-    width: 1px;
-    height: 16px;
-    margin-left: 4px;
-    background: var(--border);
+  .home-nav :global(a:hover),
+  .header-utilities :global(.source-link:hover) {
+    color: var(--muted);
   }
-  .site-header[data-scrolled] .site-header-bar {
-    width: min(100%, 704px);
-    height: 54px;
-    margin-top: 16px;
-    padding: 0 14px 0 20px;
-    background-color: color-mix(in srgb, var(--surface) 88%, transparent);
-    -webkit-backdrop-filter: blur(22px);
-    backdrop-filter: blur(22px);
-    box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent),
-      0 2px 5px -2px color-mix(in srgb, var(--color-float-shadow) 9%, transparent),
-      0 12px 32px -10px color-mix(in srgb, var(--color-float-shadow) 20%, transparent);
+  .header-utilities :global(.site-ink-action) {
+    min-height: 42px;
+    font-size: 15px;
+    padding: 10px 21px;
   }
-  .site-header[data-scrolled] :global(.header-lockup) {
-    height: 29px;
+  .header-utilities :global([data-language-trigger]) {
+    width: 40px;
+    height: 40px;
   }
-  .site-header[data-scrolled] nav {
-    gap: 6px;
-    margin-right: 5px;
+  .header-utilities :global([data-language-trigger] svg) {
+    width: 22px;
+    height: 22px;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .site-header,
-    .site-header-bar,
-    header :global(.header-lockup),
-    .header-utilities nav {
-      transition-duration: 320ms;
-      transition-timing-function: cubic-bezier(0.22, 0.68, 0.24, 1);
-    }
-    .site-header {
-      transition-property: padding-inline;
-    }
+  .compact-navigation,
+  .mobile-download,
+  .source-mark,
+  .site-header[data-home]:not([data-show-download]) :global([data-mac-download]):not(:focus),
+  .site-header :global([data-mac-download][hidden]) {
+    display: none;
+  }
+  @media (min-width: 1080px) {
     .site-header-bar {
-      transition-property:
-        width, height, margin-top, padding, background-color, box-shadow, backdrop-filter;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      gap: 16px;
     }
-    header :global(.header-lockup) {
-      transition-property: height;
+    .site-header-bar > :global(a) {
+      justify-self: start;
     }
-    .header-utilities nav {
-      transition-property: gap, margin-right;
+    .home-nav {
+      gap: clamp(22px, 2.3vw, 36px);
+    }
+    .header-utilities {
+      justify-self: end;
+      gap: 20px;
+    }
+    .header-utilities :global(.source-link) {
+      font-weight: 550;
+    }
+    .site-header:is([data-show-download], :not([data-home])) .header-utilities {
+      gap: 10px;
+    }
+    .site-header:is([data-show-download], :not([data-home]))
+      .header-utilities
+      :global(.source-link) {
+      width: 40px;
+      justify-content: center;
+    }
+    .site-header:is([data-show-download], :not([data-home]))
+      :is(.source-arrow, .header-utilities :global(.source-link span)) {
+      display: none;
+    }
+    .site-header:is([data-show-download], :not([data-home])) .source-mark {
+      display: block;
+      width: 20px;
+      height: 20px;
+    }
+  }
+  @media (min-width: 1080px) and (max-width: 1199px) {
+    .site-header .home-nav {
+      gap: 21px;
+    }
+    .site-header .header-utilities :global(.site-ink-action) {
+      padding-inline: 14px;
+    }
+    .site-header:is([data-show-download], :not([data-home])) .header-utilities {
+      gap: 4px;
+    }
+  }
+  @media (max-width: 1079px) {
+    .site-header {
+      --bar-height: 72px;
+    }
+    .home-nav {
+      display: none;
+    }
+    .header-utilities {
+      margin-left: auto;
+      gap: 14px;
+    }
+    .compact-navigation {
+      display: block;
     }
   }
   @media (max-width: 767px) {
-    header :global(.header-lockup) {
-      height: 24px;
+    .site-header {
+      --bar-height: 64px;
     }
-    .site-header[data-scrolled] :global(.header-lockup) {
-      height: 22px;
-    }
-    .site-header[data-scrolled] {
-      padding-inline: 12px;
-    }
-    .site-header[data-scrolled] .site-header-bar {
-      height: 50px;
-      margin-top: 9px;
-      padding: 0 9px 0 13px;
+    .site-header-bar {
+      gap: 6px;
     }
     .header-utilities {
       gap: 3px;
     }
-    .header-utilities nav,
-    .site-header[data-scrolled] nav {
-      margin: 0;
-      gap: 0;
+    .site-header-bar :global(.header-lockup) {
+      height: 25px;
     }
-    .header-utilities nav::after {
+    .header-utilities :global([data-download-label]),
+    .source-arrow,
+    .header-utilities :global(.source-link span) {
       display: none;
     }
-  }
-  @media (max-width: 380px) {
-    header :global(.header-lockup) {
-      display: none;
+    .header-utilities :global(.source-link) {
+      width: 38px;
+      justify-content: center;
     }
-    header :global(.header-mark) {
-      display: inline-flex;
+    .source-mark,
+    .mobile-download {
+      display: inline;
+    }
+    .header-utilities :global(.site-ink-action) {
+      min-height: 35px;
+      font-size: 13px;
+      padding: 8px 14px;
+    }
+    .header-utilities :global(.button--icon-only) {
+      width: 38px;
+      height: 42px;
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .site-header[data-scrolled] .site-header-bar {
-      background-color: color-mix(in srgb, var(--surface) 95%, transparent);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
+  @media (max-width: 395px) {
+    .site-header {
+      padding-inline: 14px;
+    }
+    .site-header-bar :global(.header-lockup) {
+      height: 22px;
+    }
+    .header-utilities {
+      gap: 1px;
+    }
+    .header-utilities :global(.site-ink-action) {
+      padding-inline: 10px;
+    }
+    .header-utilities :global(.button--icon-only),
+    .header-utilities :global(.source-link) {
+      width: 34px;
+      min-width: 34px;
     }
   }
 </style>

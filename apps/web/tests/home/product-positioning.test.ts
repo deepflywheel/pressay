@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { simplifiedCharsIn } from '../../../../scripts/localization/chinese-script.mjs';
 import {
@@ -36,11 +37,11 @@ describe('1.0 定位与行为守卫', () => {
     expect(`${HOME_HERO.first['en-US']} ${HOME_HERO.second['en-US']}`).toBe(
       HOME_HERO.title['en-US'],
     );
-    expect(HOME_HERO.lede['zh-CN']).toBe(
-      '隐私为先的 AI 语音输入法，让表达更简单。你只管说，Pressay 帮你把想法写清楚。',
-    );
+    expect(HOME_HERO.category['zh-CN']).toBe('一款开源的语音输入法。');
+    expect(HOME_HERO.category['en-US']).toBe('Open-source dictation.');
+    expect(HOME_HERO.lede['zh-CN']).toBe('把随口说的话整理好，写在光标处。');
     expect(HOME_HERO.lede['en-US']).toBe(
-      'A privacy-first AI dictation app that makes it easier to express yourself. Just speak, and Pressay turns your thoughts into clear writing.',
+      'Pressay turns speech into clear writing, right where you type.',
     );
     for (const field of [HOME_HERO.title, HOME_HERO.lede]) {
       expect(field['zh-TW'].trim()).not.toBe('');
@@ -55,14 +56,29 @@ describe('1.0 定位与行为守卫', () => {
         HOME_HERO.first,
         HOME_HERO.second,
         HOME_HERO.lede,
-        HOME_DICTATION.title,
+        HOME_HERO.category,
+        HOME_HERO.question,
+        HOME_HERO.result,
+        ...HOME_HERO.speech.map((part) => part.words),
+        HOME_HERO.privacy,
+        ...HOME_DICTATION.examples.map((example) => example.title),
         HOME_COMMAND.fieldTitle,
         HOME_COMMAND.screenTitle,
-        HOME_DEVICES.title,
+
         ...HOME_MODES.cards.flatMap((card) => [card.title, card.body]),
       ]) {
-        expect(renders(html, pick(locale, copy)), `${prefix} 首页缺正文`).toBe(true);
+        expect(
+          renders(html, pick(locale, copy)),
+          `${prefix} Missing copy: ${pick(locale, copy)}`,
+        ).toBe(true);
       }
+      const doc = new JSDOM(html).window.document;
+      expect(doc.querySelector('#cta-title')?.textContent?.trim()).toBe(
+        pick(locale, HOME_DEVICES.title),
+      );
+      expect(doc.querySelector('.devices-copy p')?.textContent?.trim()).toBe(
+        pick(locale, HOME_DEVICES.body),
+      );
       expect(html).toContain('data-speed-demo');
     }
   });

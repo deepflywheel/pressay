@@ -1,6 +1,6 @@
 ---
-import SceneBackdrop from './scene-backdrop.astro';
 import Base from '../layouts/base.astro';
+import '../styles/account.css';
 import Brand from './brand.astro';
 import { DESKTOP_COMPLETION } from '../content/desktop-completion';
 import { pick } from '../content/locale-copy';
@@ -23,12 +23,9 @@ const copy = Object.fromEntries(
   hideHeaderCta
   hideFooter
 >
-  <section
-    class="marketing-hero section flex min-h-[calc(100vh-64px)] items-center justify-center py-12"
-  >
-    <SceneBackdrop />
+  <section class="section account-stage">
     <DesktopCompletion client:load copy={copy}>
-      <Brand size={44} class="justify-center text-accent" />
+      <Brand size={44} class="justify-center" />
     </DesktopCompletion>
   </section>
 </Base>

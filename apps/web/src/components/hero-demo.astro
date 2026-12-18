@@ -5,6 +5,7 @@ import type { SiteLocale } from '../lib/site-locale';
 import VoiceDemo from './voice-demo.astro';
 import SceneBackdrop from './scene-backdrop.astro';
 import TextField from './text-field.astro';
+import '../styles/speed-demo.css';
 interface Props {
   locale: SiteLocale;
 }
@@ -14,8 +15,8 @@ const t = (value: Parameters<typeof pick<string>>[1]) => pick(locale, value);
 
 <div class="speed-demo" data-speed-demo data-playing="false">
   <div class="speed-panels">
-    <SceneBackdrop />
-    <article class="speed-panel typing-panel">
+    <article class="speed-panel typing-panel" aria-labelledby="speed-typing">
+      <SceneBackdrop />
       <div class="speed-heading">
         <h2 id="speed-typing">{t(HOME_DEMO.typing)}</h2>
         <p class="speed-metric">
@@ -28,13 +29,20 @@ const t = (value: Parameters<typeof pick<string>>[1]) => pick(locale, value);
         <p data-type-text>{t(HOME_DEMO.typingText)}</p></TextField
       >
       <div class="typing-keyboard" aria-hidden="true">
-        {['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((row) => <div>
+        {['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((row, index) => <div>
+          {index > 0 && <span class="wide-key">{index === 1 ? '⇪' : '⇧'}</span>}
           {[...row].map((key) => <span data-typing-key={key}>{key}</span>)}
+          {index === 2 && <span>,</span>}
+          <span class="wide-key">{['⌫', '↵', '⇧'][index]}</span>
         </div>)}
-        <div><span class="space-key" data-typing-key=" "></span></div>
+        <div>
+          <span>⌃</span><span>⌥</span><span class="wide-key">⌘</span>
+          <span class="space-key" data-typing-key=" "></span>
+          <span class="wide-key">⌘</span><span>◀</span><span>▶</span>
+        </div>
       </div>
     </article>
-    <article class="speed-panel voice-panel">
+    <article class="speed-panel voice-panel" aria-labelledby="speed-voice">
       <div class="speed-heading">
         <h2 id="speed-voice">{t(HOME_DEMO.voice)}</h2>
         <p class="speed-metric">

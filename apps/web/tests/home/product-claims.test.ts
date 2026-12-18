@@ -5,7 +5,7 @@ import * as homeContent from '../../src/content/home';
 import * as pricingContent from '../../src/content/pricing';
 import { DOWNLOAD_PAGE } from '../../src/content/download';
 import { HELP_CATEGORIES } from '../../src/content/help';
-import { HOME_CLAIMS } from '../../src/content/home';
+import { HOME_DEMO } from '../../src/content/home';
 import { pick } from '../../src/content/locale-copy';
 import { LOCALES, distDir, distHtmlFiles, pageHtml, readAbs, renders } from '../support/site';
 
@@ -66,31 +66,16 @@ describe('真实性约束', () => {
     expect(JSON.stringify(pricingContent)).not.toContain('60 种识别语言');
 
     // honesty: Do not use fixed speed multipliers or language counts. The three-language product is scanned together, and negative phrasing does not need to be written out for each language individually.
-    // Only the original text in honesty and the corresponding page are exempted from the ban; similar content found elsewhere will still be blocked.
-    const numericClaims = /\d+\s*(?:倍|种语言|種語言|languages|x faster)/iu;
-    const homePages = new Set(LOCALES.map(({ prefix }) => path.join(prefix, 'index.html')));
-    const registered = Object.values(HOME_CLAIMS.speed);
-    const downloadPages = new Set(
-      LOCALES.map(({ prefix }) => path.join(prefix, 'download/index.html')),
-    );
+    const numericClaims =
+      /\d+\s*(?:倍|种语言|種語言|languages|[x×] faster)|每[週周][節节]省 1 天|save (?:one|1) day (?:a|per) week/iu;
     const offenders = distHtmlFiles()
-      .filter((file) => {
-        const relative = path.relative(distDir, file);
-        let html = readAbs(file);
-        if (homePages.has(relative))
-          for (const claim of registered) html = html.replaceAll(claim, '');
-        if (downloadPages.has(relative))
-          for (const claim of Object.values(DOWNLOAD_PAGE.mobileDescription))
-            html = html.replaceAll(claim, '');
-        return numericClaims.test(html);
-      })
+      .filter((file) => numericClaims.test(readAbs(file)))
       .map((file) => path.relative(distDir, file));
 
     expect(offenders).toEqual([]);
     for (const { locale, prefix } of LOCALES) {
-      expect(pageHtml(prefix, ''), `${prefix} 首页缺登记的宣传数字`).toContain(
-        HOME_CLAIMS.speed[locale],
-      );
+      expect(pageHtml(prefix, '')).toContain(HOME_DEMO.intro[locale]);
+      expect(pageHtml(prefix, '')).not.toMatch(/4× faster|每[週周][節节]省 1 天/u);
       expect(pageHtml(prefix, 'download'), `${prefix} 下载页缺登记的手机端简介`).toContain(
         pick(locale, DOWNLOAD_PAGE.mobileDescription),
       );

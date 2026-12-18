@@ -30,9 +30,9 @@ const robotsSource = read('src/pages/robots.txt.ts');
 
 /** "No login required for public website" - This promise can be presented in three languages on the download page. */
 const PUBLIC_SITE_NEEDS_NO_LOGIN = {
-  'zh-CN': '公开官网无需登录',
-  'en-US': 'The public website needs no account',
-  'zh-TW': '公開官網不需登入',
+  'zh-CN': '浏览官网、下载 Pressay 都无需登录。',
+  'en-US': 'You can browse the site and download Pressay without signing in.',
+  'zh-TW': '瀏覽官網、下載 Pressay 都無需登入。',
 } as const;
 
 /** "Email one-time verification code login" should appear in the page description on the login page. */

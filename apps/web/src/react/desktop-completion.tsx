@@ -87,6 +87,7 @@ export default function DesktopCompletion({
         hidden={open.hidden}
         onPress={elements.button.press}
         variant="primary"
+        size="lg"
         fullWidth
         className="mt-6"
       >

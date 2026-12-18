@@ -22,7 +22,24 @@ for (const width of [390, 1440])
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       for (const path of ['/en/', '/en/login/', '/en/pricing/']) {
         await page.goto(path);
-        await expect(page.locator('.button--primary:visible').first()).toBeVisible();
+        if (path === '/en/login/')
+          await expect(page.locator('.button--primary:visible').first()).toBeVisible();
+        else {
+          const action = page.locator('.site-ink-action:visible').first();
+          await expect(action).toBeVisible();
+          await expect(action).toHaveClass(/\blink\b/u);
+          const [ink, paper] = await action.evaluate((node) => {
+            const reference = document.createElement('span');
+            reference.style.cssText = 'color:var(--foreground); background-color:var(--background)';
+            node.after(reference);
+            const style = getComputedStyle(reference);
+            const colors = [style.color, style.backgroundColor];
+            reference.remove();
+            return colors;
+          });
+          await expect(action).toHaveCSS('background-color', ink!);
+          await expect(action).toHaveCSS('color', paper!);
+        }
         const failures = await page.evaluate((upstream) => {
           const host = document.createElement('div');
           document.body.append(host);

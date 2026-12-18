@@ -1,7 +1,7 @@
 ---
-import { Card, Chip } from '@heroui/react';
+import { Card, Chip, Link } from '@heroui/react';
 
-import { LinkButton } from '../react/links';
+import '../styles/reading.css';
 import Base from '../layouts/base.astro';
 import { desktopDownloads } from '../lib/downloads';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
@@ -628,9 +628,9 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
 ---
 
 <Base title={pageTitle} description={pageDescription} locale={locale}>
-  <div class="updates">
-    <header class="intro">
-      <h1 class="display-title">{page.heading}</h1>
+  <div class="reading-page updates">
+    <header class="reading-head">
+      <h1 class="site-title">{page.heading}</h1>
       <p>{page.intro}</p>
     </header>
     {years.map((year) => <section class="year" aria-labelledby={`year-${year}`}>
@@ -649,7 +649,7 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
                 <Panel>
                   <div class="meta">
                     <span class="version">v{release.version}</span>
-                    {latest && <Chip size="sm" variant="soft" color="accent">{page.current}</Chip>}
+                    {latest && <Chip size="sm" variant="soft">{page.current}</Chip>}
                     <time datetime={release.date}>{dateFormat.format(new Date(release.date))}</time>
                   </div>
                   <h3 id={`release-${release.version}`}>
@@ -666,26 +666,12 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
                       )}
                     </li>)}
                   </ul>
-                  {latest && <LinkButton
+                  {latest && <Link
                     href={localizedPath('/download/', locale)}
-                    variant="primary"
-                    className="mt-6 self-start"
+                    className="site-ink-action mt-7 self-start"
                   >
-                    <svg
-                      aria-hidden="true"
-                      width="17"
-                      height="17"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.8"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
-                    </svg>
                     {page.download}
-                  </LinkButton>}
+                  </Link>}
                 </Panel>
               </article>
             </li>;
@@ -697,58 +683,52 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
 
 <style>
   .updates {
-    width: min(944px, calc(100% - var(--site-gutter) * 2));
-    margin-inline: auto;
-    --inset: 32px;
-  }
-  .intro {
-    text-align: center;
-    padding: 72px 0 56px;
-  }
-  .intro p {
-    margin: 16px auto 0;
-    color: var(--muted);
-    line-height: 1.7;
-    text-wrap: balance;
+    max-width: 960px;
+    --inset: clamp(26px, 3.25vw, 42px);
+    --rail: clamp(32px, 4vw, 62px);
   }
   .year {
     display: grid;
-    grid-template-columns: 108px minmax(0, 1fr);
-    gap: 32px;
-    margin-bottom: 56px;
+    grid-template-columns: 100px minmax(0, 1fr);
+    gap: 24px;
+  }
+  .year + .year {
+    margin-top: 76px;
   }
   h2 {
     position: sticky;
     top: var(--site-anchor-offset);
     align-self: start;
     font-size: 24px;
-    font-weight: 600;
-    line-height: 24px;
-    color: var(--muted);
+    font-weight: 550;
+    line-height: 26px;
+    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
   }
   .year:first-of-type h2 {
     margin-top: var(--inset);
   }
   ol {
-    padding-left: 36px;
+    padding-inline-start: var(--rail);
   }
   .entry {
     position: relative;
-    --node: 12px;
+    --node: 13px;
+    --dot: 7px;
   }
   .entry:not(:last-child) {
-    padding-bottom: 44px;
+    padding-bottom: clamp(40px, 5.5vw, 72px);
   }
   .latest {
     --node: calc(var(--inset) + 13px);
+    --dot: 11px;
   }
   .entry:not(:last-child)::after {
     content: '';
     position: absolute;
-    left: -30px;
+    left: calc(0px - var(--rail));
     top: var(--node);
-    bottom: -12px;
+    bottom: -13px;
     width: 1px;
     background: var(--border);
   }
@@ -756,22 +736,22 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
     content: '';
     position: absolute;
     z-index: 1;
-    left: -34px;
-    top: calc(var(--node) - 4px);
-    width: 9px;
-    height: 9px;
+    left: calc(0.5px - var(--rail));
+    top: var(--node);
+    transform: translate(-50%, -50%);
+    width: var(--dot);
+    height: var(--dot);
     border-radius: 50%;
     background: var(--border);
   }
   .latest::before {
-    background: var(--accent);
-    box-shadow: 0 0 0 5px var(--accent-soft);
+    background: var(--foreground);
   }
   .latest :global(.card) {
     padding: var(--inset);
     gap: 0;
-    border-radius: 22px;
     background: var(--background);
+    border-radius: 22px;
     box-shadow: none;
   }
   :global(.dark) .latest :global(.card) {
@@ -779,32 +759,30 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
   }
   .meta {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 6px 12px;
+    flex-wrap: wrap;
+    gap: 8px 14px;
     font-size: 14px;
-    line-height: 24px;
+    line-height: 26px;
     font-variant-numeric: tabular-nums;
   }
   .version {
+    font-size: 17px;
     font-weight: 600;
-  }
-  .latest .version {
-    color: var(--accent-soft-foreground);
-    font-size: 16px;
-  }
-  .latest time {
-    color: var(--foreground);
+    letter-spacing: -0.015em;
   }
   time {
     color: var(--muted);
   }
+  .latest time {
+    color: var(--foreground);
+  }
   h3 {
-    margin-top: 10px;
+    margin-top: 12px;
     font-size: 20px;
-    line-height: 1.45;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    line-height: 1.4;
+    font-weight: 550;
+    letter-spacing: -0.02em;
     text-wrap: balance;
   }
   h3 span {
@@ -813,26 +791,29 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
   }
   .latest h3 {
     font-size: 26px;
-    margin-top: 14px;
+    margin-top: 18px;
   }
   ul {
+    max-width: 700px;
+    margin-top: 14px;
+    padding-left: 1.2em;
     list-style: disc;
-    margin-top: 12px;
-    padding-left: 1.15em;
-    line-height: 1.75;
     font-size: 16px;
+    line-height: 1.75;
+    text-wrap: pretty;
   }
   ul li + li {
-    margin-top: 6px;
+    margin-top: 7px;
   }
   ul li::marker {
-    color: var(--muted);
-    font-size: 0.8em;
-  }
-  .latest li::marker {
-    color: var(--accent);
+    color: currentColor;
+    font-size: 0.75em;
   }
   @media (max-width: 800px) {
+    .updates {
+      --inset: 22px;
+      --rail: 21px;
+    }
     .year {
       grid-template-columns: minmax(0, 1fr);
       gap: 22px;
@@ -844,26 +825,11 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
     .year:first-of-type h2 {
       margin-top: 0;
     }
-    .intro {
-      padding: 44px 0 36px;
-    }
-    .updates {
-      --inset: 20px;
-    }
     ol {
-      padding-left: 24px;
-    }
-    .entry::before {
-      left: -23px;
-    }
-    .entry:not(:last-child)::after {
-      left: -19px;
-    }
-    .entry:not(:last-child) {
-      padding-bottom: 34px;
+      margin-inline-start: 5px;
     }
     .latest h3 {
-      font-size: clamp(18px, 5.5vw, 21px);
+      font-size: 21px;
     }
     h3 {
       font-size: 18px;
@@ -874,6 +840,9 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
     .meta {
       gap: 4px 8px;
       font-size: 13px;
+    }
+    .version {
+      font-size: 16px;
     }
   }
 </style>

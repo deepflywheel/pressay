@@ -92,8 +92,8 @@ export default function BillingPage({ locale, copy, mode, children }: Props) {
     setPaidOrderId(id);
   }, [mode]);
   return (
-    <div className="mx-auto w-full max-w-[640px] space-y-6" data-billing-page={mode}>
-      <h1 className="text-4xl font-semibold tracking-tight">
+    <div className="billing-panel" data-billing-page={mode}>
+      <h1 className="billing-title">
         {mode === 'subscribe'
           ? copy.subscribe
           : mode === 'return'
@@ -109,7 +109,7 @@ export default function BillingPage({ locale, copy, mode, children }: Props) {
         </div>
       ) : null}
       {!state.session && !state.error ? (
-        <p role="status" className="flex items-center gap-2 text-foreground">
+        <p role="status" className="flex items-center justify-center gap-2 text-foreground">
           <Spinner size="sm" />
           {copy.loading}
         </p>
@@ -117,9 +117,9 @@ export default function BillingPage({ locale, copy, mode, children }: Props) {
       {state.session ? (
         <div key={state.session.id} className="space-y-6">
           {mode !== 'subscribe' ? (
-            <Card data-billing-account>
-              <Card.Content className="flex flex-col gap-2 p-4">
-                <span className="text-xs text-foreground">{copy.account}</span>
+            <Card className="billing-section" data-billing-account>
+              <h2>{copy.account}</h2>
+              <Card.Content className="flex flex-col gap-3">
                 <strong data-user-content className="break-all font-medium">
                   {state.session.email}
                 </strong>
@@ -308,7 +308,7 @@ function Subscribe({
           setSelected(value);
           setAccepted(false);
         }}
-        className="gap-0 overflow-hidden rounded-2xl bg-surface"
+        className="gap-0 overflow-hidden rounded-2xl border border-border bg-surface"
       >
         {offers.map((offer) => (
           <Radio
@@ -316,7 +316,7 @@ function Subscribe({
             value={offer.id}
             className="mt-0 w-full border-b border-separator last:border-b-0"
           >
-            <Radio.Content className="w-full p-5 data-[selected=true]:bg-accent-soft">
+            <Radio.Content className="w-full p-5 sm:p-6 data-[selected=true]:bg-surface-secondary">
               <Radio.Control>
                 <Radio.Indicator />
               </Radio.Control>
@@ -383,6 +383,7 @@ function Subscribe({
       />
       <Button
         variant="primary"
+        size="lg"
         fullWidth
         isDisabled={!selected || !accepted || busy}
         isPending={busy}
@@ -555,9 +556,9 @@ function Manage({ session, locale, copy, refresh, fail }: PanelProps) {
     <div className="space-y-6">
       {account.availability === 'unsupported_realm' ? <p>{copy.unsupported}</p> : null}
       {account.hasPurchaseConflict ? <p role="status">{copy.purchaseConflict}</p> : null}
-      <Card data-billing-payment>
-        <Card.Content className="space-y-3 p-4">
-          <h2 className="text-xl font-semibold tracking-tight">{copy.payment}</h2>
+      <Card className="billing-section" data-billing-payment>
+        <h2>{copy.payment}</h2>
+        <Card.Content className="space-y-3">
           {canOpenPortal ? (
             <Button
               variant="secondary"
@@ -574,9 +575,9 @@ function Manage({ session, locale, copy, refresh, fail }: PanelProps) {
           </p>
         </Card.Content>
       </Card>
-      <Card data-billing-subscription>
-        <Card.Content className="space-y-3 p-4">
-          <h2 className="text-xl font-semibold tracking-tight">{copy.subscription}</h2>
+      <Card className="billing-section" data-billing-subscription>
+        <h2>{copy.subscription}</h2>
+        <Card.Content className="space-y-3">
           {account.subscription && canOpenPortal ? (
             <Button
               variant="secondary"

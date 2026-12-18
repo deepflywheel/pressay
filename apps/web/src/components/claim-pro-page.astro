@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/base.astro';
+import '../styles/account.css';
 import Brand from './brand.astro';
 import { CLAIM_PRO, CLAIM_PRO_META } from '../content/claim-pro';
 import { pick } from '../content/locale-copy';
@@ -26,7 +27,7 @@ const loginHref = `${localizedPath('/login/', locale)}?next=${encodeURIComponent
   hideHeaderCta
   hideFooter
 >
-  <section class="section flex min-h-[calc(100vh-64px)] items-center justify-center py-12">
+  <section class="section account-stage">
     <ClaimPro
       client:load
       copy={copy}
@@ -34,7 +35,7 @@ const loginHref = `${localizedPath('/login/', locale)}?next=${encodeURIComponent
       downloadHref={localizedPath('/download/', locale)}
       pricingHref={localizedPath('/subscribe/', locale)}
     >
-      <Brand size={44} class="justify-center text-accent" />
+      <Brand size={44} class="justify-center" />
     </ClaimPro>
   </section>
 </Base>

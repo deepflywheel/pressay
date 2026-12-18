@@ -1,9 +1,22 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
+import { FOOTER_GROUPS } from '../../src/content/chrome';
 import { SEO_ENTITY, entityLocale } from '../../src/lib/seo';
 import { LOCALES, pageHtml } from '../support/site';
 
 describe('页脚', () => {
+  it('首页保留品牌、版权和与内页相同的政策及产品入口顺序', () => {
+    for (const { prefix } of LOCALES) {
+      const home = new JSDOM(pageHtml(prefix, '')).window.document;
+      const help = new JSDOM(pageHtml(prefix, 'help')).window.document;
+      const links = (document: Document) =>
+        [...document.querySelectorAll('footer a')].map((link) => link.getAttribute('href'));
+      expect(home.querySelector('footer svg[aria-label="Pressay"]')).not.toBeNull();
+      expect(home.querySelector('footer p')?.textContent).toMatch(/^© \d{4} Pressay$/u);
+      expect(links(home)).toEqual(links(help));
+    }
+  });
+
   it('英文页脚使用句首大写，政策入口与目标页标题一致', () => {
     const document = new JSDOM(pageHtml('en', 'help')).window.document;
 
@@ -31,12 +44,25 @@ describe('页脚', () => {
     }
   });
 
-  it('照 heroui.pro 只有一行居中链接与一行版权：不分列、不放品牌与口号，旧定位句也不回来', () => {
+  it('内页页脚与首页共用品牌、四组导航与版权，不重复口号', () => {
     for (const { locale, prefix } of LOCALES) {
       const document = new JSDOM(pageHtml(prefix, 'help')).window.document;
       const footer = document.querySelector('footer')!;
-      expect(footer.querySelectorAll('ul'), `${prefix} 页脚应只有一行链接`).toHaveLength(1);
-      expect(footer.querySelectorAll('svg, img'), `${prefix} 页脚不应再放品牌`).toHaveLength(0);
+      const groups = [...footer.querySelectorAll('section')];
+      expect(groups.map((group) => group.querySelector('h2')?.textContent)).toEqual(
+        [
+          FOOTER_GROUPS.privacy,
+          FOOTER_GROUPS.legal,
+          FOOTER_GROUPS.product,
+          FOOTER_GROUPS.support,
+        ].map((heading) => heading[locale]),
+      );
+      expect(footer.querySelectorAll('ul')).toHaveLength(4);
+      expect(groups.map((group) => group.querySelectorAll('ul li a').length)).toEqual([2, 3, 2, 3]);
+      expect(
+        footer.querySelectorAll('svg[aria-label="Pressay"]'),
+        `${prefix} 页脚品牌`,
+      ).toHaveLength(1);
       expect(footer.textContent, `${prefix} 页脚不应再放口号`).not.toContain(
         SEO_ENTITY.tagline[entityLocale(locale)],
       );
@@ -47,8 +73,8 @@ describe('页脚', () => {
         /^© \d{4} Pressay$/u,
       );
       for (const link of footer.querySelectorAll('a')) {
-        expect(link.className, `${prefix} 页脚链接取 12px foreground 的 HeroUI Link`).toMatch(
-          /\blink\b.*\btext-xs\b.*\btext-foreground\b/u,
+        expect(link.className, `${prefix} 页脚链接取 14px foreground 的 HeroUI Link`).toMatch(
+          /\blink\b.*\btext-sm\b.*\btext-foreground\b/u,
         );
       }
     }

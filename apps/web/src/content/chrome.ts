@@ -15,6 +15,9 @@ import type { Copy } from './locale-copy';
 export const HEADER: {
   /** The accessible name for the logo link, which is not displayed on the screen but can be read out by a screen reader, should also be provided in all three languages. */
   home: Copy;
+  features: Copy;
+  open: Copy;
+  menu: Copy;
   pricing: Copy;
   privacy: Copy;
   language: Copy;
@@ -36,6 +39,9 @@ export const HEADER: {
     'en-US': 'Pressay home',
     'zh-TW': 'Pressay 首頁',
   },
+  menu: { 'zh-CN': '网站导航', 'en-US': 'Main navigation', 'zh-TW': '網站導覽' },
+  open: { 'zh-CN': '开源与隐私', 'en-US': 'Open source & privacy', 'zh-TW': '開源與隱私' },
+  features: { 'zh-CN': '功能', 'en-US': 'Features', 'zh-TW': '功能' },
   pricing: {
     'zh-CN': '定价',
     'en-US': 'Pricing',
@@ -88,9 +94,13 @@ export const HEADER: {
   },
 };
 
-/**
- * Footer link text: In a single line of the link, "Security and Privacy" are ranked highest (footer.astro).
- */
+export const FOOTER_GROUPS = {
+  privacy: { 'zh-CN': '安全与隐私', 'en-US': 'Security & privacy', 'zh-TW': '安全與隱私' },
+  legal: { 'zh-CN': '条款与政策', 'en-US': 'Legal', 'zh-TW': '條款與政策' },
+  product: { 'zh-CN': '产品', 'en-US': 'Product', 'zh-TW': '產品' },
+  support: { 'zh-CN': '支持', 'en-US': 'Support', 'zh-TW': '支援' },
+} satisfies Record<string, Copy>;
+
 export const FOOTER: {
   trust: Copy;
   privacy: Copy;

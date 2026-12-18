@@ -1,9 +1,10 @@
 ---
 import { Link } from '@heroui/react';
+import Brand from './brand.astro';
 
 import { COOKIES_LABEL } from '../content/cookies';
 import { REFUND_TITLE } from '../content/refund';
-import { FOOTER } from '../content/chrome';
+import { FOOTER, FOOTER_GROUPS } from '../content/chrome';
 import { pick } from '../content/locale-copy';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 
@@ -12,53 +13,129 @@ interface Props {
 }
 const { locale = 'zh-CN' } = Astro.props;
 
-/**
- * Footer: heroui.pro: One line of centered bold text with a link, followed by a line of copyright information, not listed separately, without branding.
- * Four items ranked highest in terms of security and privacy: a tool that runs in the background, requires microphone permissions, and allows writing in the currently editable input box.
- * What users want to know first is not what features it has, but whether it will take something away. The copywriting fact source is `content/chrome.ts`.
- */
-const LINKS = [
-  { href: localizedPath('/trust/', locale), label: pick(locale, FOOTER.trust), security: true },
-  { href: localizedPath('/privacy/', locale), label: pick(locale, FOOTER.privacy), security: true },
-  { href: localizedPath('/terms/', locale), label: pick(locale, FOOTER.terms), security: true },
-  { href: localizedPath('/cookies/', locale), label: pick(locale, COOKIES_LABEL), security: true },
-  { href: localizedPath('/refund/', locale), label: pick(locale, REFUND_TITLE), security: false },
+// Keep security and policy links first in both reading and keyboard order.
+const groups = [
   {
-    href: localizedPath('/download/', locale),
-    label: pick(locale, FOOTER.download),
-    security: false,
+    heading: FOOTER_GROUPS.privacy,
+    links: [
+      { href: localizedPath('/trust/', locale), label: FOOTER.trust, security: true },
+      { href: localizedPath('/privacy/', locale), label: FOOTER.privacy, security: true },
+    ],
   },
   {
-    href: localizedPath('/pricing/', locale),
-    label: pick(locale, FOOTER.pricing),
-    security: false,
-  },
-  { href: localizedPath('/help/', locale), label: pick(locale, FOOTER.help), security: false },
-  {
-    href: localizedPath('/updates/', locale),
-    label: pick(locale, FOOTER.updates),
-    security: false,
+    heading: FOOTER_GROUPS.legal,
+    links: [
+      { href: localizedPath('/terms/', locale), label: FOOTER.terms, security: true },
+      { href: localizedPath('/cookies/', locale), label: COOKIES_LABEL, security: true },
+      { href: localizedPath('/refund/', locale), label: REFUND_TITLE },
+    ],
   },
   {
-    href: localizedPath('/contact/', locale),
-    label: pick(locale, FOOTER.contact),
-    security: false,
+    heading: FOOTER_GROUPS.product,
+    links: [
+      { href: localizedPath('/download/', locale), label: FOOTER.download },
+      { href: localizedPath('/pricing/', locale), label: FOOTER.pricing },
+    ],
+  },
+  {
+    heading: FOOTER_GROUPS.support,
+    links: [
+      { href: localizedPath('/help/', locale), label: FOOTER.help },
+      { href: localizedPath('/updates/', locale), label: FOOTER.updates },
+      { href: localizedPath('/contact/', locale), label: FOOTER.contact },
+    ],
   },
 ];
 
 const year = new Date().getFullYear();
 ---
 
-<!-- heroui.pro Footer Values: Top margin 80px, link spacing 12px/400 `muted`, item spacing 24px, copyright 12px `muted`. -->
-<footer class="site-footer mt-20">
-  <div class="mx-auto flex max-w-5xl flex-col items-center gap-6 px-6 py-12 text-center">
-    <ul class="flex flex-wrap justify-center gap-x-6 gap-y-3">
-      {LINKS.map((link) => <li data-footer-security={link.security ? '' : undefined}>
-        <Link href={link.href} className="text-xs font-normal text-foreground">
-          {link.label}
-        </Link>
-      </li>)}
-    </ul>
-    <p class="text-xs text-foreground">© {year} Pressay</p>
+<footer class="site-footer">
+  <div class="footer-content">
+    <div class="footer-brand">
+      <Brand withWordmark size={30} />
+      <p>© {year} Pressay</p>
+    </div>
+    {groups.map(({ heading, links }) => <section>
+      <h2>{pick(locale, heading)}</h2>
+      <ul>
+        {links.map((link) => <li data-footer-security={link.security ? '' : undefined}>
+          <Link href={link.href} className="text-sm font-normal text-foreground"
+            >{pick(locale, link.label)}</Link
+          >
+        </li>)}
+      </ul>
+    </section>)}
   </div>
 </footer>
+
+<style>
+  .site-footer {
+    margin: clamp(72px, 9vw, 130px) auto 0;
+    width: min(1280px, calc(100% - var(--site-gutter) * 2));
+  }
+  :global(main.home-page) + .site-footer {
+    margin-top: 0;
+  }
+  .footer-content {
+    display: grid;
+    grid-template-columns: 2.4fr repeat(4, minmax(max-content, 1fr));
+    align-items: start;
+    gap: 32px;
+    border-top: 1px solid var(--separator);
+    padding-block: clamp(26px, 16svh - 90px, 54px) clamp(32px, 16svh - 84px, 60px);
+  }
+  .footer-brand :global(svg) {
+    margin-left: -6px;
+  }
+  .footer-brand p {
+    margin-top: 16px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  h2 {
+    font-size: 14px;
+    line-height: 24px;
+    font-weight: 500;
+    color: var(--muted);
+    margin: 4px 0 12px;
+  }
+  li :global(a) {
+    min-height: 36px;
+  }
+  li :global(a:hover) {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  @media (max-width: 920px) {
+    .footer-content {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      padding-block: 36px 44px;
+      gap: 24px 16px;
+    }
+    .footer-brand {
+      grid-column: 1/-1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .footer-brand :global(svg) {
+      height: 28px;
+      width: auto;
+      margin-left: -4px;
+    }
+    .footer-brand p {
+      margin: 0;
+    }
+  }
+  @media (max-width: 670px) {
+    .footer-content {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      padding-block: 28px 32px;
+      row-gap: 18px;
+    }
+    h2 {
+      margin: 0 0 4px;
+    }
+  }
+</style>

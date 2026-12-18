@@ -1,7 +1,7 @@
 import { SEO_ENTITY } from '../lib/seo';
 import type { Copy } from './locale-copy';
 
-// Homepage 1.0’s shared content framework; corresponding to the product behavior “Homepage” section.
+// Shared copy for the public homepage and machine-readable site description.
 const copy = (zh: string, en: string, tw: string): Copy => ({
   'zh-CN': zh,
   'en-US': en,
@@ -25,35 +25,66 @@ export const HOME_META = {
     `${brand['zh-TW']} — AI 語音輸入｜${tagline['zh-TW']}`,
   ),
   description: copy(
-    `${tagline['zh-CN']}用 ${brand['zh-CN']} AI 语音输入，新版桌面提供口述、翻译与指令模式，在常用应用里成文、译成目标语言，或按要求创作和改写。`,
-    `${tagline['en-US']} — use ${brand['en-US']}’s AI voice dictation in your apps. On the new desktop app, dictate, translate speech, or give writing instructions with or without selected text.`,
-    `${tagline['zh-TW']}用 ${brand['zh-TW']} AI 語音輸入，新版桌面提供口述、翻譯與指令模式，在常用 App 裡成文、譯成目標語言，或依要求創作和改寫。`,
+    `${tagline['zh-CN']}Pressay 是一款开源、隐私优先的 AI 语音输入法。开口就能写消息、回邮件、给 AI 下指令。音频直达识别服务，口述历史保存在本机。`,
+    `${tagline['en-US']}. Pressay is an open-source, privacy-first AI dictation app. Write messages, emails and prompts by voice. History stays on your device.`,
+    `${tagline['zh-TW']}Pressay 是一款開源、隱私優先的 AI 語音輸入法。開口就能寫訊息、回郵件、給 AI 下指令。音訊直達辨識服務，口述記錄保存在本機。`,
   ),
 };
 
 export const HOME_HERO = {
   comingSoon: copy('即将推出', 'coming soon', '即將推出'),
+  category: copy('一款开源的语音输入法。', 'Open-source dictation.', '一款開源的語音輸入法。'),
   title: tagline,
   first: copy('按下说话，', 'Press, say,', '按下說話，'),
   second: copy('不必打字', 'don’t type', '不必打字'),
   lede: copy(
-    '隐私为先的 AI 语音输入法，让表达更简单。你只管说，Pressay 帮你把想法写清楚。',
-    'A privacy-first AI dictation app that makes it easier to express yourself. Just speak, and Pressay turns your thoughts into clear writing.',
-    '隱私為先的 AI 語音輸入法，讓表達更簡單。你只管說，Pressay 幫你把想法寫清楚。',
+    '把随口说的话整理好，写在光标处。',
+    'Pressay turns speech into clear writing, right where you type.',
+    '把隨口說的話整理好，寫在游標處。',
   ),
+  example: copy('口述回复消息', 'Dictate a reply', '口述回覆訊息'),
+  spoken: copy('你说', 'You say', '你說'),
+  written: copy('Pressay 写下', 'Pressay writes', 'Pressay 寫下'),
+  play: copy('播放演示', 'Play demo', '播放示範'),
+  stop: copy('停止', 'Stop', '停止'),
+  question: copy('你到哪儿了？', 'Where are you?', '你到哪裡了？'),
+  placeholder: copy('信息', 'Message', '訊息'),
+  speech: [
+    { words: copy('嗯，', 'Um,', '嗯，'), removed: true, duration: 600 },
+    { words: copy('我在', 'I’m at the', '我在'), removed: false, duration: 750 },
+    {
+      words: copy('南门，不对，', 'south gate. Sorry, the', '南門，不對，'),
+      removed: true,
+      duration: 1800,
+    },
+    {
+      words: copy(
+        '西门。你别绕了，我去找你。',
+        'west gate. I’ll find you.',
+        '西門。你別繞了，我去找你。',
+      ),
+      removed: false,
+      duration: 1650,
+    },
+  ],
+  result: copy(
+    '我在西门。你别绕了，我去找你。',
+    'I’m at the west gate. I’ll find you.',
+    '我在西門。你別繞了，我去找你。',
+  ),
+  privacy: copy(
+    '语音直达识别服务，不经过 Pressay 服务器。',
+    'Dictation audio bypasses Pressay’s servers.',
+    '語音直達辨識服務，不經過 Pressay 伺服器。',
+  ),
+  dataFlow: copy('查看数据流向', 'How it works', '查看資料流向'),
 };
 
-// The figures promoted on the product decision-making platform, excluding those registered on honesty, are not actual product measurements.
+// Input rates are illustrative, not measured results.
 export const HOME_CLAIMS = {
-  speed: copy('速度比打字快 4 倍。', '4× faster than typing.', '速度比打字快 4 倍。'),
   typingWpm: 45,
   voiceWpm: 220,
   languages: copy('支持 100 多种语言', '100+ languages supported', '支援 100 多種語言'),
-  saved: copy(
-    'Pressay 帮你表达和写作，每周节省 1 天。',
-    'Pressay helps you express yourself and write—saving you a day every week.',
-    'Pressay 幫你表達和寫作，每週節省 1 天。',
-  ),
 };
 
 const firstSentence = copy(
@@ -63,6 +94,12 @@ const firstSentence = copy(
 );
 
 export const HOME_DEMO = {
+  title: copy('打字和口述', 'Typing and dictation', '打字和口述'),
+  intro: copy(
+    '同一条消息，同一段时间。以下速度仅作示意。',
+    'One message, two ways to write it. These speeds are illustrative.',
+    '同一則訊息，同一段時間。以下速度僅供示意。',
+  ),
   typing: copy('键盘打字', 'Typing', '鍵盤打字'),
   voice: copy('Pressay 语音输入', 'Pressay dictation', 'Pressay 語音輸入'),
   wordsPerMinute: copy('词 / 分钟', 'words per minute', '詞 / 分鐘'),
@@ -82,22 +119,7 @@ export const HOME_COMPOSER = {
 };
 
 export const HOME_PLACES = {
-  title: [
-    copy('在任何应用里，', 'Write and rewrite', '在任何 App 裡，'),
-    copy('帮你写，帮你改', 'by voice, in any app', '幫你寫，幫你改'),
-  ],
-  body: [
-    copy(
-      '写消息、回邮件、整理文档，或向 AI 提问。',
-      'Messages, emails, documents, and AI prompts. ',
-      '寫訊息、回郵件、整理文件，或向 AI 提問。',
-    ),
-    copy(
-      '在你熟悉的应用里自然开口，Pressay 帮你把想法写清楚；想换个写法，说出要求就好。',
-      'Say it naturally in the apps you already use. Pressay turns your thoughts into clear writing. Want it written differently? Just say how.',
-      '在你熟悉的 App 裡自然開口，Pressay 幫你把想法寫清楚；想換個寫法，說出要求就好。',
-    ),
-  ],
+  heading: copy('在常用的应用里直接说', 'Works where you write', '在常用的 App 裡直接說'),
   graphicLabel: copy(
     '消息、文档、开发工具和 AI 输入场景中的应用图标',
     'Apps used for messages, documents, development, and AI prompts',
@@ -106,33 +128,36 @@ export const HOME_PLACES = {
 };
 
 export const HOME_MODES = {
-  title: copy('支持三种语音模式', 'Three voice modes', '支援三種語音模式'),
+  title: copy('三种语音模式', 'Three voice modes', '三種語音模式'),
   cards: [
     {
       id: 'dictation',
+      action: copy('口述', 'Dictate', '口述'),
       title: copy('口述模式', 'Dictation Mode', '口述模式'),
       body: copy(
-        '自然说话，Pressay 帮你整理成文。',
-        'Say it naturally. Pressay polishes your words.',
-        '自然說話，Pressay 幫你整理成文。',
+        '按平时的语气说。Pressay 会去掉多余的词，改口时只保留最后的说法。',
+        'Pressay skips the pauses and repetitions. If you change your mind, it keeps your correction.',
+        '照平常的語氣說。Pressay 會去掉多餘的詞，改口時只保留最後的說法。',
       ),
     },
     {
       id: 'translation',
+      action: copy('翻译', 'Translate', '翻譯'),
       title: copy('翻译模式', 'Translation Mode', '翻譯模式'),
       body: copy(
-        '用熟悉的语言说，Pressay 帮你翻译成文。',
-        'Say it in a familiar language. Pressay translates.',
-        '用熟悉的語言說，Pressay 幫你翻譯成文。',
+        '选好目标语言，照常说话。Pressay 会把译文写进当前输入框。',
+        'Speak in your own language. Pressay writes the translation right where you’re typing.',
+        '選好目標語言，照常說話。Pressay 會把譯文寫進目前的輸入框。',
       ),
     },
     {
       id: 'command',
+      action: copy('指令', 'Command', '指令'),
       title: copy('指令模式', 'Command Mode', '指令模式'),
       body: copy(
-        '说出你的要求，Pressay 帮你写好或改好。',
-        'Say what you need. Pressay writes or edits.',
-        '說出你的要求，Pressay 幫你寫好或改好。',
+        '说出要求，让 Pressay 帮你起草邮件，或改写选中的文字。',
+        'Ask Pressay to draft an email or rewrite a passage you’ve selected.',
+        '說出要求，讓 Pressay 幫你起草郵件，或改寫選取的文字。',
       ),
     },
   ],
@@ -140,7 +165,7 @@ export const HOME_MODES = {
 
 export const HOME_DICTATION = {
   spoken: copy('你说', 'You say', '你說'),
-  group: copy('项目讨论组', 'Project team', '專案討論群組'),
+  group: copy('周末出游', 'Weekend plans', '週末出遊'),
   recipient: copy('收件人　小林', 'To: Alex', '收件人　小林'),
   play: copy('播放轮播', 'Play examples', '播放輪播'),
   pause: copy('暂停轮播', 'Pause examples', '暫停輪播'),
@@ -148,7 +173,7 @@ export const HOME_DICTATION = {
   examples: [
     {
       id: 'filler',
-      title: copy('去除填充词', 'Fillers', '去除填充詞'),
+      title: copy('去填充词', 'Fillers', '去填充詞'),
       body: copy(
         '自动去除“嗯”“呃”“那个”等口头填充词，保留原意，让文字更清晰。',
         'Automatically remove fillers such as “um”, “uh”, and “you know” for clearer writing that keeps your meaning.',
@@ -158,13 +183,13 @@ export const HOME_DICTATION = {
       parts: [
         { text: copy('嗯，', 'Um, ', '嗯，'), remove: true },
         { text: copy('那个，', 'you know, ', '那個，'), remove: true },
-        { text: copy('我们明天上午十点，', 'Let’s ', '我們明天上午十點，'), remove: false },
+        { text: copy('明天早上八点，', 'Let’s meet at eight ', '明天早上八點，'), remove: false },
         { text: copy('呃，', 'uh, ', '呃，'), remove: true },
         {
           text: copy(
-            '一起讨论一下新方案吧。',
-            'discuss the new plan tomorrow at ten.',
-            '一起討論一下新方案吧。',
+            '在车站门口见吧。',
+            'tomorrow morning outside the station.',
+            '在車站門口見吧。',
           ),
           remove: false,
         },
@@ -172,7 +197,7 @@ export const HOME_DICTATION = {
     },
     {
       id: 'repetition',
-      title: copy('去除重复', 'Repeats', '去除重複'),
+      title: copy('去重复', 'Repeats', '去重複'),
       body: copy(
         '自动去除说话时无意重复的词句，保留原意，让表达更简洁。',
         'Automatically remove words and phrases repeated by accident for concise writing that keeps your meaning.',
@@ -180,22 +205,18 @@ export const HOME_DICTATION = {
       ),
       benefit: copy('重复的内容只写一次', 'removes repeated phrases', '重複的內容只寫一次'),
       parts: [
-        { text: copy('我觉得，', 'I think, ', '我覺得，'), remove: true },
+        { text: copy('我带，', 'I’ll bring, ', '我帶，'), remove: true },
         {
-          text: copy(
-            '我觉得这个方向很好，我们',
-            'I think this is a good direction. ',
-            '我覺得這個方向很好，我們',
-          ),
+          text: copy('我带帐篷，你记得', 'I’ll bring the tent. Can you ', '我帶帳篷，你記得'),
           remove: false,
         },
-        { text: copy('可以', 'We can, ', '可以'), remove: true },
-        { text: copy('可以继续推进。', 'We can keep going.', '可以繼續推進。'), remove: false },
+        { text: copy('记得', 'grab, ', '記得'), remove: true },
+        { text: copy('带睡袋。', 'grab the sleeping bags?', '帶睡袋。'), remove: false },
       ],
     },
     {
       id: 'correction',
-      title: copy('听懂改口', 'Corrections', '聽懂改口'),
+      title: copy('改口', 'Corrections', '改口'),
       body: copy(
         '说到一半改了主意？自动识别明确的改口，只保留你最后确认的内容。',
         'Changed your mind mid-sentence? Keep your final correction and leave out the earlier version.',
@@ -203,24 +224,20 @@ export const HOME_DICTATION = {
       ),
       benefit: copy('只保留改口后的时间', 'keeps the corrected time', '只保留改口後的時間'),
       parts: [
-        { text: copy('我们周五', 'Let’s meet on ', '我們週五'), remove: false },
+        { text: copy('我们周五', 'Let’s leave on ', '我們週五'), remove: false },
         {
           text: copy('上午十点，不，改成', 'Friday at ten—no, make that ', '上午十點，不，改成'),
           remove: true,
         },
         {
-          text: copy(
-            '下午两点开会，讨论下周的安排。',
-            'Friday at two to discuss next week’s plans.',
-            '下午兩點開會，討論下週的安排。',
-          ),
+          text: copy('下午两点出发。', 'Friday at two.', '下午兩點出發。'),
           remove: false,
         },
       ],
     },
     {
       id: 'formatting',
-      title: copy('自动排版', 'Formatting', '自動排版'),
+      title: copy('排版', 'Formatting', '排版'),
       body: copy(
         '口述一封邮件，自动将称呼、正文和落款分段排好，保留你的原意。',
         'Dictate an email and automatically format the greeting, body, and sign-off, keeping your meaning intact.',
@@ -247,10 +264,11 @@ export const HOME_DICTATION = {
 };
 
 export const HOME_LANGUAGE = {
+  title: copy('多语言混说', 'Mixed languages', '多語言混說'),
   body: copy(
-    '中文里夹着英文，也能自然地说。',
-    'Switch languages mid-sentence.',
-    '中文裡夾著英文，也能自然地說。',
+    '中文夹着英文，也不用切换输入法。',
+    'Switch languages without switching keyboards.',
+    '中文夾著英文，也不用切換輸入法。',
   ),
   sample: copy(
     '明天用 Zoom 做个 demo 吧。',
@@ -259,24 +277,18 @@ export const HOME_LANGUAGE = {
   ),
   dictionaryTitle: copy('个人词典', 'Personal dictionary', '個人詞典'),
   dictionaryBody: copy(
-    '常用的名字，按你习惯的方式写。',
-    'Keep your preferred spelling for familiar names.',
-    '常用的名字，按你習慣的方式寫。',
+    '添加常用的人名和术语，Pressay 就会按你的习惯来写。',
+    'Teach Pressay how to spell the names and terms you use.',
+    '加入常用的人名和術語，Pressay 就會照你的習慣來寫。',
   ),
-  nameLabel: copy('同事的名字', 'A colleague’s name', '同事的名字'),
   original: copy('小鹿', 'chase', '小鹿'),
   preferred: copy('小陆', 'Chase', '小陸'),
-  next: copy('下次口述', 'Next time you dictate', '下次口述'),
-  example: copy(
-    '明天让小陆把设计稿发到群里。',
-    'Ask Chase to share the designs tomorrow.',
-    '明天讓小陸把設計稿發到群組裡。',
-  ),
+  example: copy('你问问小陆去不去。', 'Ask Chase if he’s coming.', '你問問小陸去不去。'),
 };
 
 export const HOME_COMMAND = {
-  rewrite: copy('改写选文', 'Rewrite', '改寫選文'),
-  translate: copy('翻译选文', 'Translate', '翻譯選文'),
+  rewrite: copy('改写', 'Rewrite', '改寫'),
+  translate: copy('翻译', 'Translate', '翻譯'),
   compose: copy('写邮件', 'Draft email', '寫郵件'),
   title: copy('指令模式', 'Command Mode', '指令模式'),
   editTitle: copy('改写选中的文字', 'Rewrite selected text', '改寫選取的文字'),
@@ -286,9 +298,9 @@ export const HOME_COMMAND = {
     '選取文字，說出要求，讓表達更合你意。',
   ),
   editRaw: copy(
-    '以前边想边打字，写到一半就忘了要说什么。现在用 Pressay，想到什么就直接说。',
-    'I used to lose my train of thought halfway through typing. Now I just say what’s on my mind with Pressay.',
-    '以前邊想邊打字，寫到一半就忘了要說什麼。現在用 Pressay，想到什麼就直接說。',
+    '这个周六，我们工作室会开门一天。想看看版画是怎么印出来的，欢迎来玩。',
+    'We’re opening our studio this Saturday. Come see how we make our prints.',
+    '這個週六，我們工作室會開門一天。想看看版畫是怎麼印出來的，歡迎來玩。',
   ),
   editInstruction: copy(
     '改成一条简短的推文，加个表情和话题标签。',
@@ -296,15 +308,11 @@ export const HOME_COMMAND = {
     '改成一則簡短的貼文，加個表情和主題標籤。',
   ),
   editResult: copy(
-    '💡 灵感跑得比手快？我用 Pressay，想到就说，再也不怕打断思路了。',
-    '💡 Ideas move faster than my fingers. With Pressay, I just speak and keep my train of thought.',
-    '💡 靈感跑得比手快？我用 Pressay，想到就說，再也不怕打斷思路了。',
+    '🎨 周六工作室开放日，来看我们印版画吧！',
+    '🎨 Open studio this Saturday! Stop by and see printmaking in action.',
+    '🎨 週六工作室開放日，來看我們印版畫吧！',
   ),
-  editTags: copy(
-    '#Pressay #语音输入 #高效工作',
-    '#Pressay #VoiceInput #Productivity',
-    '#Pressay #語音輸入 #高效工作',
-  ),
+  editTags: copy('#工作室开放日 #版画', '#OpenStudio #Printmaking', '#工作室開放日 #版畫'),
   editLabel: copy(
     'X（Twitter）草稿编辑示意',
     'Editing a draft in X (Twitter)',
@@ -381,13 +389,14 @@ export const HOME_COMMAND = {
 };
 
 export const HOME_PRIVACY = {
+  title: copy('开源与隐私', 'Open source & privacy', '開源與隱私'),
   openSource: copy(
-    'Pressay 已开源。任何人都能查看音频发往哪里，口述历史如何保存。',
-    'Pressay is open source. Anyone can check where audio goes and how dictation history is saved.',
-    'Pressay 已開源。任何人都能查看音訊發往哪裡，口述紀錄如何儲存。',
+    'Pressay 的客户端和服务端都已开源。你可以查看代码，了解每句话的处理过程，也可以自行部署。',
+    'The apps and server are open source. Read the code to see how Pressay handles your words, or run the server yourself.',
+    'Pressay 的 App 和伺服器都已開源。你可以查看原始碼，瞭解每句話的處理過程，也可以自行部署。',
   ),
-  github: copy('在 GitHub 查看', 'View on GitHub', '在 GitHub 查看'),
-  title: copy('隐私优先设计', 'Private by design', '隱私優先設計'),
+  github: copy('查看源码', 'Source code', '檢視原始碼'),
+  dataFlow: copy('查看数据流向', 'How data flows', '查看資料流向'),
   points: [
     {
       id: 'retention',
@@ -397,23 +406,23 @@ export const HOME_PRIVACY = {
         '音訊直達語音辨識服務商',
       ),
       body: copy(
-        '实时口述音频不经过 Pressay 服务器。转写后的文字在云端整理。',
-        'Live audio bypasses Pressay’s servers. The transcript is refined in the cloud.',
-        '即時口述音訊不經過 Pressay 伺服器。轉寫後的文字在雲端整理。',
+        '实时音频不经过 Pressay 服务器。Pressay 在云端整理转写后的文字。',
+        'Live audio bypasses Pressay’s servers. Pressay refines the transcript in the cloud.',
+        '即時音訊不經過 Pressay 伺服器。Pressay 在雲端整理轉寫後的文字。',
       ),
     },
     {
       id: 'training',
-      title: copy('数据不用于模型训练', 'No training on your data', '資料不用於模型訓練'),
+      title: copy('口述内容不用于训练', 'No model training', '口述內容不用於訓練'),
       body: copy(
-        'Pressay 不会用你的语音或文字训练模型。',
-        'Pressay doesn’t train models on your voice or text.',
-        'Pressay 不會用你的語音或文字訓練模型。',
+        'Pressay 不把口述正文写入日志，也不用你的语音或文字训练模型。',
+        'Pressay keeps dictation out of its logs and never trains models on your voice or text.',
+        'Pressay 不把口述內容寫入日誌，也不用你的語音或文字訓練模型。',
       ),
     },
     {
       id: 'history',
-      title: copy('历史只保存在设备上', 'History stays on your device', '歷史只保存在裝置上'),
+      title: copy('历史记录留在本机', 'History stays on your device', '歷史紀錄留在本機'),
       body: copy(
         '随时清空口述历史，或选择不保存。',
         'Clear your dictation history at any time or turn it off entirely.',
@@ -421,65 +430,41 @@ export const HOME_PRIVACY = {
       ),
     },
   ],
-};
+} as const;
+
+// Shared proportions for the listening capsule in the demos and device illustration.
+export const HOME_WAVEFORM = [8, 15, 23, 30, 21, 14, 7] as const;
 
 export const HOME_DEVICES = {
-  title: copy(
-    '电脑上，手机上，\n开口就成文',
-    'On your computer. On your phone.\nTurn speech into writing.',
-    '電腦上，手機上，\n開口就成文',
-  ),
+  title: copy('下一句，用说的', 'Say it with Pressay', '下一句，用說的'),
   body: copy(
-    '写消息、回邮件、记下想法。说出你想表达的，Pressay 帮你整理成文。',
-    'Write messages, reply to emails, and capture ideas. Say what’s on your mind, and let Pressay put it into words.',
-    '寫訊息、回郵件、記下想法。說出你想表達的，Pressay 幫你整理成文。',
+    '电脑上按一下快捷键，手机上用 Pressay 键盘。',
+    'Use a shortcut on your computer or the Pressay keyboard on your phone.',
+    '電腦上按一下快速鍵，手機上用 Pressay 鍵盤。',
   ),
-  sceneLabel: copy(
-    '在电脑上口述工作笔记，在手机上口述日常消息',
-    'Dictate work notes on a computer and everyday messages on a phone',
-    '在電腦上口述工作筆記，在手機上口述日常訊息',
+  mac: copy(
+    'Mac 上按一下 Fn 键，手机上用 Pressay 键盘。',
+    'Tap Fn on your Mac or use the Pressay keyboard on your phone.',
+    'Mac 上按一下 Fn 鍵，手機上用 Pressay 鍵盤。',
   ),
-  phoneTitle: copy('周末见', 'Let’s catch up', '週末見'),
-  phoneLines: [
-    copy(
-      '周六下午三点，去上次那家店喝咖啡吧。好久没聊了，正好聚聚！',
-      'Coffee at three on Saturday? Let’s go to the same place as last time. It’s been a while!',
-      '週六下午三點，去上次那家店喝咖啡吧。好久沒聊了，正好聚聚！',
-    ),
-  ],
-  windowTitle: copy('笔记', 'Notes', '筆記'),
-  noteTitle: copy('下周的三件事', 'Three things for next week', '下週的三件事'),
-  noteLines: [
-    copy(
-      '周一和团队讨论新方案。',
-      'Discuss the new plan with the team on Monday.',
-      '週一和團隊討論新方案。',
-    ),
-    copy(
-      '周三前整理好大家的反馈。',
-      'Gather everyone’s feedback by Wednesday.',
-      '週三前整理好大家的回饋。',
-    ),
-    copy(
-      '周五上线前，再从头检查一遍。',
-      'Do one final check before Friday’s launch.',
-      '週五上線前，再從頭檢查一遍。',
-    ),
-  ],
-  finish: copy('再点一下，结束录音', 'Tap again to stop recording', '再點一下，結束錄音'),
+  windows: copy(
+    'Windows 上按一下右 Alt 键，手机上用 Pressay 键盘。',
+    'Tap the right Alt key on Windows or use the Pressay keyboard on your phone.',
+    'Windows 上按一下右 Alt 鍵，手機上用 Pressay 鍵盤。',
+  ),
 };
 
 export const HOME_CTA = {
-  title: copy('下一句，试着说出来', 'Give your keyboard a break.', '下一句，試著說出來'),
+  platforms: copy('按平台下载', 'Download by platform', '依平台下載'),
 };
 
 export const HOME_ASSISTANT = {
   ask: copy('询问', 'Ask', '詢問'),
-  title: copy('Pressay 适合你吗？', 'Is Pressay right for you?', 'Pressay 適合你嗎？'),
+  title: copy('向 AI 助手了解 Pressay', 'Ask about Pressay', '向 AI 助理瞭解 Pressay'),
   description: copy(
-    '让 AI 助手帮你分析适用场景和局限。\n问题已预填，可修改后再发送。',
-    'Ask an AI assistant about use cases and limitations. You can edit the prefilled question before sending.',
-    '讓 AI 助手幫你分析適用情境和限制。\n問題已預填，可修改後再傳送。',
+    '打开助手，询问 Pressay 的适用场景和限制。',
+    'Open the assistant to ask where Pressay works best and what its limits are.',
+    '開啟助理，詢問 Pressay 的適用情境和限制。',
   ),
   question: copy(
     '请根据 Pressay 官网 {homepage}，分析它适合哪些使用场景、有哪些限制，并问我几个问题，帮助判断它是否适合我。',

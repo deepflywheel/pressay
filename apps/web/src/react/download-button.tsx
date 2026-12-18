@@ -6,7 +6,7 @@ export function DownloadButton(props: Omit<LinkProps, 'className'>) {
   return (
     <LinkButton
       {...props}
-      variant="primary"
+      variant="outline"
       size="lg"
       fullWidth
       className="download-platform-button"

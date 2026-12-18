@@ -154,9 +154,9 @@ export function EnterpriseContact({ locale }: { locale: SiteLocale }) {
       <Button
         data-plan-cta="enterprise"
         isDisabled={!hydrated}
-        className="mt-6 min-h-12 w-full text-base font-semibold"
+        fullWidth
         size="lg"
-        variant="secondary"
+        variant="outline"
       >
         {c.cta}
       </Button>

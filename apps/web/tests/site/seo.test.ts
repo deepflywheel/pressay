@@ -40,6 +40,14 @@ describe('实体表驱动的结构化数据', () => {
     }
   });
 
+  it('首页三语简介都以该语言的品牌口号开头', () => {
+    for (const locale of SITE_LOCALES) {
+      const tagline = SEO_ENTITY.tagline[entityLocale(locale)];
+      const software = softwareStructuredData(locale, HOME_META.description[locale]);
+      expect(software.description.startsWith(tagline)).toBe(true);
+    }
+  });
+
   it('产品节点只在有商店或站外链接时输出 sameAs', () => {
     expect(sameAsLinks([], [])).toEqual({});
     expect(

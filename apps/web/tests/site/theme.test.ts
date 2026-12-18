@@ -23,13 +23,13 @@ const sources = (dir: string, extensions: readonly string[]): string[] =>
  * The theme variables are projected from the shared package, and the depth is only determined by the `dark` class of HeroUI. The product only adds its own tokens such as the floating surface.
  */
 describe('官网 HeroUI Discord 主题', () => {
-  it('不覆盖按钮配色变量；眉题直接使用默认 accent', () => {
+  it('官网不覆盖按钮配色变量，次要文字直接使用主题色', () => {
     const files = sources('src', ['.css', '.astro', '.tsx', '.ts']);
 
     expect(
       files.filter((file) => /--button-(?:bg(?:-hover|-pressed)?|fg)\s*:/u.test(read(file))),
     ).toEqual([]);
-    expect(read('src/styles/global.css')).toContain('text-accent md:text-[16px]');
+    expect(read('src/styles/global.css')).toContain('text-sm font-medium text-muted');
   });
 
   it('全站样式入口按 HeroUI 包自身的层序按需引入，按需引入 HeroUI 组件与共享 Discord 主题', () => {
@@ -183,39 +183,23 @@ describe('官网 HeroUI Discord 主题', () => {
     ).toEqual([]);
   });
 
-  it('首页、定价与下载页主按钮使用 lg，页头与 Hero 下载 CTA 同取 primary 且无前置图标', () => {
-    const files = [
-      ...sources('src/components', ['.astro']),
-      ...sources('src/layouts', ['.astro']),
-      ...sources('src/pages', ['.astro']),
-      ...sources('src/react', ['.tsx']),
-    ];
-    const largeButtons = files.flatMap((file) =>
-      [...read(file).matchAll(/<(?:Button|\w+Button)\b[^>]*\bsize=["{']*lg[^>]*>/gu)].map(
-        ([tag]) => ({ file, tag }),
-      ),
-    );
-
-    expect(largeButtons).toHaveLength(4);
-    const download = largeButtons.find((button) => button.file === 'src/react/download-button.tsx');
-
-    expect(download?.tag).toContain('className="download-platform-button"');
-    expect(download?.tag).toContain('fullWidth');
-    const enterprise = largeButtons.find(
-      (button) => button.file === 'src/react/enterprise-contact.tsx',
-    );
-
-    expect(enterprise?.tag).toContain('data-plan-cta="enterprise"');
-    for (const button of largeButtons.filter(
-      (button) => button !== enterprise && button !== download,
-    )) {
-      expect(button.file).toBe('src/components/home-page.astro');
-      expect(button.tag).toMatch(/className="hero-download(?: cta-download)?"/u);
+  it('首页和页头下载跳转用同一种反色链接，GitHub 作为导航项，购买与下载操作保留大按钮', () => {
+    for (const name of ['home-page', 'header', 'home-devices']) {
+      expect(read('src/components/' + name + '.astro')).toMatch(
+        /<Link\s+[^>]*data-mac-download[^>]*site-ink-action|<Link\s+[^>]*site-ink-action[^>]*data-mac-download/u,
+      );
     }
-
-    expect(read('src/components/header.astro')).toMatch(
-      /<LinkButton\s+[^>]*data-mac-download\s+variant="primary"/u,
+    expect(read('src/components/header.astro')).toContain(
+      'href="https://github.com/deepflywheel/pressay"',
     );
+    expect(read('src/components/home-page.astro')).not.toContain('hero-source');
+    const download = read('src/react/download-button.tsx');
+    expect(download).toContain('download-platform-button');
+    expect(download).toContain('fullWidth');
+    expect(download).toContain('size="lg"');
+    const enterprise = read('src/react/enterprise-contact.tsx');
+    expect(enterprise).toContain('data-plan-cta="enterprise"');
+    expect(enterprise).toContain('size="lg"');
   });
 
   it('Browser chrome matches the site canvas across system themes', () => {

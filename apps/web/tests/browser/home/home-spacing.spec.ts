@@ -1,137 +1,183 @@
 import { expect, test } from '../fixtures';
 
 for (const locale of ['zh-hans', 'en', 'zh-hant']) {
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 1728, height: 1117 },
-    { width: 1024, height: 1366 },
-    { width: 768, height: 1024 },
-    { width: 390, height: 844 },
-  ]) {
-    test(`pressay-rf-2026-11-05-2：${locale} ${viewport.width}px 章节留白不随视口拉长`, async ({
-      page,
-    }, testInfo) => {
-      await page.setViewportSize(viewport);
+  for (const width of [320, 390, 640, 768, 980, 1024, 1280, 1440, 1728]) {
+    test(`各章节按阅读顺序排列且不超出页面 ${locale} ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({
         reducedMotion: 'reduce',
-        colorScheme: viewport.width < 1000 ? 'dark' : 'light',
+        colorScheme: width < 1000 ? 'dark' : 'light',
       });
       await page.goto(`/${locale}/`);
       await page.evaluate(() => document.fonts.ready);
-      const narrow = viewport.width <= 640;
-      const gap = async (before: string, after: string) => {
-        const a = (await page.locator(before).boundingBox())!;
-        const b = (await page.locator(after).boundingBox())!;
-        return b.y - a.y - a.height;
-      };
-      const expectGap = (actual: number, expected: number) =>
-        expect(Math.abs(actual - expected)).toBeLessThan(2);
-      expectGap(await gap('.speed-demo', '#places-title'), narrow ? 80 : 128);
-      expectGap(
-        await gap('#everywhere .places-details', '#dictation .mode-section-heading'),
-        narrow ? 80 : 128,
+      const sections = ['.home-hero', '#everywhere', '#modes', '#privacy', '#speed', '#devices'];
+      const boxes = await page.locator('main > section, main > #devices').evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { top, bottom, width, x } = node.getBoundingClientRect();
+          return { top, bottom, width, x, id: node.id || '.home-hero' };
+        }),
       );
-      expectGap(
-        await gap('#dictation .mode-section-heading', '#dictation .cleanup-pages'),
-        viewport.width <= 850 ? 16 : 30,
+      expect(boxes.map(({ id }) => id)).toEqual(
+        sections.map((selector) => selector.replace('#', '')),
       );
-      for (const section of ['#translation', '#commands']) {
-        expectGap(
-          await gap(`${section} .mode-section-heading`, `${section} .mode-section-heading + *`),
-          viewport.width <= 850 ? 16 : 30,
-        );
+      for (const [i, box] of boxes.entries()) {
+        expect(box.x).toBeGreaterThanOrEqual(-1);
+        expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+        const previous = boxes[i - 1];
+        if (!previous) continue;
+        const gap = box.top - previous.bottom;
+        expect(gap).toBeCloseTo(Math.min(176, Math.max(96, width * 0.12)), 0);
       }
-      expectGap(await gap('#commands .choices', '.command-stage'), viewport.width <= 850 ? 18 : 38);
-      expectGap(
-        await gap('#dictation .choices', '#dictation .cleanup-scene'),
-        viewport.width <= 850 ? 18 : 38,
-      );
-      expectGap(
-        await gap('#dictation .cleanup-pages', '#dictation .language-grid'),
-        Math.min(160, Math.max(100, viewport.width * 0.1)),
-      );
-      const devicesPadding = await page
-        .locator('#devices')
-        .evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
-      expectGap(await gap('#devices', '.final-cta'), narrow ? 40 : 64);
-
-      expect(await gap('#devices .devices-grid', '.final-cta')).toBeGreaterThanOrEqual(
-        devicesPadding,
-      );
-      expectGap(await gap('.final-cta', '#ask'), narrow ? 80 : 128);
-
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
-      );
-      for (const section of [
-        '#everywhere',
-        '#dictation',
-        '#translation',
-        '#commands',
-        '#privacy',
-        '#devices',
+      for (const selector of [
+        '#home-title',
+        '.intro-copy',
+        '.reply-demo',
+        '.hero-platforms',
+        '.privacy-content',
         '#ask',
       ]) {
-        await expect(page.locator(section)).toBeVisible();
-      }
-      if (locale === 'zh-hans' && [1440, 390].includes(viewport.width)) {
-        await page.screenshot({
-          path: testInfo.outputPath('home-spacing.png'),
-          fullPage: true,
-          animations: 'disabled',
-        });
-      }
-    });
-  }
-}
-
-for (const locale of ['zh-hans', 'en', 'zh-hant']) {
-  for (const viewport of [
-    { width: 1280, height: 800 },
-    { width: 1440, height: 900 },
-    { width: 1728, height: 994 },
-  ]) {
-    for (const colorScheme of ['light', 'dark'] as const) {
-      test(`单屏留白：${locale} ${viewport.width}×${viewport.height} ${colorScheme}`, async ({
-        page,
-      }, testInfo) => {
-        await page.setViewportSize(viewport);
-        await page.emulateMedia({ reducedMotion: 'reduce', colorScheme });
-        await page.goto(`/${locale}/`);
-        await page.evaluate(() => document.fonts.ready);
-        for (const selector of ['#privacy', '#devices', '.final-cta']) {
-          const section = page.locator(selector);
-          await section.evaluate((el) =>
-            window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 96),
-          );
-          const box = (await section.boundingBox())!;
-          expect(box.y).toBeCloseTo(96, 0);
-          expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - 31);
-          const content = section.locator(
-            selector === '#privacy'
-              ? '.privacy-content'
-              : selector === '#devices'
-                ? '.devices-grid'
-                : '.home-width',
-          );
-          const inner = (await content.boundingBox())!;
-          expect(inner.y - box.y).toBeGreaterThanOrEqual(32);
-          expect(box.y + box.height - inner.y - inner.height).toBeGreaterThanOrEqual(31);
-          expect(
-            Math.abs(inner.y - box.y - (box.y + box.height - inner.y - inner.height)),
-          ).toBeLessThan(2);
-          if (locale === 'zh-hans' && viewport.width === 1440) {
-            await page.screenshot({
-              path: testInfo.outputPath(`${selector.replace(/[.#]/g, '')}-${colorScheme}.png`),
-              animations: 'disabled',
-            });
-          }
-        }
-
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        const block = page.locator(selector);
+        await expect(block).toBeVisible();
+        expect(await block.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), selector).toBe(
           true,
         );
+      }
+      const header = page.locator('header');
+      const nav = header.locator('.home-nav');
+      if (width >= 1080) {
+        const links = await nav
+          .locator('a')
+          .evaluateAll((nodes) => nodes.map((el) => el.getAttribute('href')));
+        expect(links).toEqual(['#modes', '#privacy', `/${locale}/pricing/`, `/${locale}/help/`]);
+        const menu = (await nav.boundingBox())!;
+        expect(menu.x + menu.width).toBeLessThan(
+          (await header.locator('.header-utilities').boundingBox())!.x,
+        );
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    });
+  }
+  for (const colorScheme of ['dark', 'light'] as const) {
+    for (const width of [390, 1280, 1440, 1728]) {
+      test(`键盘播放口述演示，改口后只写入最终地点，按钮和输入框保持稳定 ${locale} ${width}px ${colorScheme}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        const now = new Date('2026-12-17T12:00:00Z');
+        await page.clock.install({ time: new Date(now.getTime() - 60_000) });
+        await page.clock.pauseAt(now);
+        await page.goto(`/${locale}/`);
+        const sample = page.locator('.reply-demo');
+        const button = sample.getByRole('button');
+        const response = sample.locator('.reply-answer');
+        const speech = sample.locator('.reply-speech');
+        const capsule = sample.locator('.voice-capsule');
+        await expect(button).toHaveAccessibleName(/.+/u);
+        await expect(page.locator('.audio-route a')).toHaveAttribute(
+          'href',
+          '/' + locale + '/trust/',
+        );
+        await expect(speech).toBeVisible();
+        await expect(speech.locator('s')).toHaveCount(2);
+        await expect(speech.locator('s').last()).toHaveText(/南[門门]|south gate/u);
+        await expect(speech.locator('s').last()).toHaveCSS('text-decoration-line', 'line-through');
+        const kept = await speech.evaluate((el) =>
+          [...el.children]
+            .filter((part) => !part.querySelector('s'))
+            .map((part) => part.textContent)
+            .join(''),
+        );
+        expect(kept).toBe(await response.textContent());
+        if (width === 390) {
+          await expect(speech).toBeInViewport({ ratio: 1 });
+          await expect(response).toBeInViewport({ ratio: 1 });
+        }
+        await sample.scrollIntoViewIfNeeded();
+        await button.focus();
+        await expect(response).toBeVisible();
+        await expect(capsule).toBeHidden();
+        const start = await sample.boundingBox();
+        const field = await sample.locator('.reply-input').boundingBox();
+        await page.keyboard.press('Enter');
+        await expect(sample).toHaveAttribute('data-reply', 'listening');
+        await expect(capsule).toBeVisible();
+        await expect(response).toBeHidden();
+        await expect(speech.locator('span:visible')).toHaveCount(1);
+        await expect(speech.locator('s').first()).toHaveCSS('text-decoration-line', 'none');
+        await page.clock.runFor(3600);
+        await expect(speech.locator('span:visible')).toHaveCount(4);
+        await expect(speech).toHaveText(/南[門门]|south gate/u);
+        await expect(speech).toHaveText(/西[門门]|west gate/u);
+        await expect(capsule.locator('i').first()).toHaveCSS('animation-name', 'none');
+        expect(await sample.locator('.reply-input').boundingBox()).toEqual(field);
+        await page.clock.runFor(1300);
+        await expect(sample).toHaveAttribute('data-reply', 'writing');
+        await page.clock.runFor(500);
+        await expect(sample).toHaveAttribute('data-reply', 'complete');
+        await expect(capsule).toBeHidden();
+        await expect(response).toBeVisible();
+        await expect(response).not.toHaveText(/南[門门]|south gate/u);
+        await expect(response).toHaveText(/西[門门]|west gate/u);
+        await expect(button).toBeFocused();
+        await button.click();
+        await expect(capsule).toBeVisible();
+        await button.click();
+        await expect(capsule).toBeHidden();
+        expect(await sample.boundingBox()).toEqual(start);
+        await expect(speech.locator('span:visible')).toHaveCount(4);
+        await expect(speech.locator('s').last()).toHaveCSS('text-decoration-line', 'line-through');
+        for (const selector of ['#privacy', '#download-cta']) {
+          const section = page.locator(selector);
+          await section.scrollIntoViewIfNeeded();
+          await expect(section).toBeInViewport();
+          if (width >= 1280) expect((await section.boundingBox())!.height).toBeLessThan(804);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       });
     }
   }
+}
+
+for (const width of [320, 390, 768, 980, 1440]) {
+  test(`滚动后页头可以跳转隐私章节 ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 890 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/en/');
+    await page.evaluate(() => scrollTo(0, 570));
+    const nav = page.locator('.home-nav');
+    if (width >= 1080) {
+      await nav.getByText('Open source & privacy').click();
+    } else {
+      const trigger = page.locator('[data-home-menu]');
+      await expect(trigger).toBeEnabled();
+      await trigger.click();
+      const menu = page.getByRole('menu');
+      await expect(menu.getByRole('menuitem')).toHaveCount(4);
+      await menu.getByText('Open source & privacy').click();
+      await expect(menu).not.toBeVisible();
+    }
+    await expect(page).toHaveURL(/\/en\/#privacy$/u);
+    await expect(page.locator('#privacy-title')).toBeInViewport();
+  });
+}
+
+for (const [width, height] of [
+  [1280, 720],
+  [1366, 768],
+  [1440, 900],
+] as const) {
+  test(`笔记本首屏 ${width} × ${height} 可完整阅读口述结果`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    for (const locale of ['en', 'zh-hans', 'zh-hant']) {
+      await page.goto(`/${locale}/`);
+      await page.evaluate(() => document.fonts.ready);
+      await expect(page.locator('.hero-download')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.reply-input')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.reply-play')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.reply-speech')).toBeInViewport({ ratio: 1 });
+      const field = await page.locator('.reply-input').boundingBox();
+      expect(field!.y + field!.height).toBeLessThan(height - 8);
+    }
+  });
 }

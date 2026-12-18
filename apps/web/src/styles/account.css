@@ -1,0 +1,73 @@
+.account-stage {
+  display: flex;
+  min-height: calc(100svh - 72px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-block: 52px max(72px, 12svh);
+}
+.account-panel,
+.billing-section {
+  padding: 0;
+  background-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.account-panel {
+  width: min(100%, 400px);
+}
+.account-panel h1,
+.billing-title {
+  font-size: clamp(30px, 4vw, 38px);
+  font-weight: 550;
+  letter-spacing: -0.035em;
+  line-height: 1.18;
+  text-wrap: balance;
+}
+.account-panel h1:lang(zh),
+.billing-title:lang(zh) {
+  font-weight: 600;
+  line-height: 1.28;
+}
+.billing-stage {
+  padding-block: clamp(52px, 6vw, 84px) 96px;
+}
+.billing-panel {
+  width: min(100%, 760px);
+  margin-inline: auto;
+}
+.billing-panel[data-billing-page='subscribe'] {
+  max-width: 600px;
+}
+.billing-title {
+  margin-bottom: clamp(36px, 4vw, 56px);
+  font-size: clamp(32px, 4vw, 48px);
+  text-align: center;
+}
+.billing-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 26px 6px;
+  border-top: 1px solid var(--separator);
+}
+.billing-section h2 {
+  font-size: 20px;
+  font-weight: 550;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+}
+.billing-section p {
+  text-wrap: pretty;
+}
+.billing-panel > [role='alert'] {
+  margin-bottom: 28px;
+  text-align: center;
+}
+@media (min-width: 768px) {
+  .billing-section {
+    grid-template-columns: 31% minmax(0, 1fr);
+    gap: 32px;
+    padding-block: 32px 10px;
+  }
+}

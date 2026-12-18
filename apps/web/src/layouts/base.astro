@@ -87,6 +87,13 @@ const jsonLd = noIndex
 <html data-design-theme="discord" lang={localeTag(locale)} data-color-scheme="system">
   <head>
     <meta charset="UTF-8" />
+    <link
+      rel="preload"
+      href="/fonts/dm-sans/latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
@@ -135,7 +142,7 @@ const jsonLd = noIndex
   </head>
 
   <body data-count-website-view={noIndex ? undefined : true}>
-    <Header hideCta={hideHeaderCta} locale={locale} pathname={Astro.url.pathname} />
+    <Header home={home} hideCta={hideHeaderCta} locale={locale} pathname={Astro.url.pathname} />
     <script>
       import { mountWebsiteTraffic } from '../lib/website-traffic';
       mountWebsiteTraffic();
@@ -176,7 +183,7 @@ const jsonLd = noIndex
         ${BROWSER_PLATFORM_RUNTIME_SOURCE}
         const system = detectBrowserPlatform(navigator);
         if (system === 'unknown') return;
-        for (const label of document.querySelectorAll('[data-download-label]')) {
+        for (const label of document.querySelectorAll('[data-download-label], [data-device-hint] span')) {
           const text = label.getAttribute('data-' + system + '-label');
           if (text) label.textContent = text;
         }

@@ -89,8 +89,8 @@ const cases: Record<string, readonly RenderRun[]> = {
         'data-app-marquee',
         'data-marquee-direction="right"',
         'data-marquee-direction="left"',
-        'href="/Pressay.dmg"',
-        'platform-icons/apple.svg',
+        'data-app="slack"',
+        'data-app="gmail"',
       ],
       excludes: ['<small', 'app-brand'],
     },
@@ -146,6 +146,20 @@ const cases: Record<string, readonly RenderRun[]> = {
     'id="contact-about"',
     'id="contact-email"',
   ]),
+  '../src/components/device-art.astro': [
+    {
+      path: '/',
+      props: { device: 'computer' },
+      contains: ['aria-hidden="true"', 'class="download-computer"', '/images/ridge.webp'],
+      excludes: ['class="download-phone"'],
+    },
+    {
+      path: '/',
+      props: { device: 'phone' },
+      contains: ['aria-hidden="true"', 'class="download-phone"', '/images/shore.webp'],
+      excludes: ['class="download-computer"'],
+    },
+  ],
   // The background color is provided by the theme surface, and the template does not request a background image.
   '../src/components/scene-backdrop.astro': [
     {
@@ -166,7 +180,7 @@ const cases: Record<string, readonly RenderRun[]> = {
         installerUrl: 'https://pressay.ai/releases/desktop/macos/1.0.1/Pressay-1.0.1.dmg',
       },
       contains: [
-        'Just a few steps left!',
+        'Install Pressay',
         'data-shot="mac-dock"',
         'Pressay-1.0.1.dmg</strong>',
         'data-download-file',
@@ -263,6 +277,14 @@ const cases: Record<string, readonly RenderRun[]> = {
   '../src/components/dictation.astro': localizedRuns('/', [
     'data-cleanup-page="filler"',
     'data-cleanup-page="formatting"',
+    'data-spoken-source',
+    'data-feature-result',
+  ]),
+  '../src/components/home-modes.astro': localizedRuns('/', [
+    'id="modes"',
+    'id="dictation"',
+    'id="translation"',
+    'id="commands"',
     'class="language-grid"',
     'class="example"',
   ]),
@@ -350,27 +372,42 @@ const cases: Record<string, readonly RenderRun[]> = {
       excludes: ['capsule-label', 'capsule-stop', 'capsule-cancel', 'capsule-confirm', '<svg'],
     },
   ],
+  '../src/components/reading-index.astro': [
+    {
+      path: '/en/help/',
+      props: { label: 'Contents', items: [{ id: 'intro', title: 'Intro' }] },
+      contains: ['href="#intro"', 'Intro'],
+    },
+  ],
+  '../src/components/reply-demo.astro': localizedRuns('/', [
+    'class="reply-answer"',
+    'data-reply="complete"',
+    '/images/ridge.webp',
+    'reply-play',
+  ]),
   '../src/components/home-page.astro': [
-    ...localizedRuns('/', ['data-platform-cta', 'data-speed-demo', 'id="dictation"']),
-    // Promotional digital products decision-making is outputed as usual during formal construction, and does not change with the development environment.
+    ...localizedRuns('/', [
+      'data-platform-cta',
+      'data-speed-demo',
+      'id="dictation"',
+      'class="reply-demo"',
+      'href="https://github.com/deepflywheel/pressay"',
+    ]),
     {
       path: '/',
       props: { locale: 'zh-CN' },
       contains: [
-        '隐私为先的 AI 语音输入法，让表达更简单。你只管说，Pressay 帮你把想法写清楚。',
-        '速度比打字快 4 倍。',
+        '开源、隐私优先的 AI 语音输入法',
+        '我在西门。你别绕了，我去找你。',
         '支持 100 多种语言',
-        'Pressay 帮你表达和写作，每周节省 1 天。',
       ],
-      excludes: ['用你习惯的语言说'],
+      excludes: ['速度比打字快 4 倍', '每周节省 1 天'],
     },
     {
       path: '/en/',
       props: { locale: 'en-US' },
-      contains: [
-        'A privacy-first AI dictation app that makes it easier to express yourself. Just speak, and Pressay turns your thoughts into clear writing.',
-        '4× faster than typing.',
-      ],
+      contains: ['Open-source dictation.', 'Let’s meet at three tomorrow.'],
+      excludes: ['4× faster than typing.'],
     },
   ],
   '../src/components/platform-list.astro': [
@@ -391,20 +428,25 @@ const cases: Record<string, readonly RenderRun[]> = {
   ],
   '../src/components/home-devices.astro': SITE_LOCALES.map((locale) => ({
     path: `/${localePath(locale)}/`,
-    props: { locale, download: '/Pressay.dmg' },
+    props: { locale, download: `/${localePath(locale)}/download/` },
     contains: [
       'id="devices"',
-      'data-scene="devices"',
-      'device-desktop',
-      'device-phone',
-      'href="/Pressay.dmg"',
-      'voice-capsule',
-      'device-mic',
+      'id="download-cta"',
+      'data-download-label',
+      `href="/${localePath(locale)}/download/"`,
+      ...['macos', 'windows', 'ios', 'android'].map(
+        (id) => `href="/${localePath(locale)}/download/#${id}"`,
+      ),
+      'id="ask"',
+      'aria-describedby="assistant-hint"',
     ],
-    excludes: ['<kbd', 'data-playing', 'device-return'],
+    excludes: ['disabled', 'autosend=1'],
   })),
   '../src/components/home-privacy.astro': localizedRuns('/', [
     'id="privacy"',
+    'aria-labelledby="privacy-title"',
+    'class="privacy-points"',
+    'href="https://github.com/deepflywheel/pressay"',
     'data-privacy-point="retention"',
     'data-privacy-point="training"',
     'data-privacy-point="history"',
