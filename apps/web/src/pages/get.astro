@@ -1,4 +1,5 @@
 ---
+import { Link } from '@heroui/react';
 import Brand from '../components/brand.astro';
 import { BROWSER_PLATFORM_RUNTIME_SOURCE } from '../lib/browser-platform';
 import { iosDownloadTarget } from '../lib/downloads';
@@ -17,11 +18,9 @@ import {
   VISITOR_PREFIX_RUNTIME_GLOBAL,
   VISITOR_PREFIX_RUNTIME_SOURCE,
 } from '../lib/site-locale';
-import { DownloadButton } from '../react/download-button';
-import { LinkButton } from '../react/links';
 import { darkColors, lightColors } from '../styles/discord-colors.generated.ts';
 import '../styles/global.css';
-import '../styles/download.css';
+import '../styles/gateway.css';
 /**
  * Mobile Scanning Landing Page.
  *
@@ -33,6 +32,29 @@ import '../styles/download.css';
 const stores = mobileAppStores();
 /** Before the App Store listing iPhone opens the public TestFlight beta. */
 const ios = iosDownloadTarget();
+const actions = [
+  {
+    id: 'ios',
+    href: ios.href,
+    icon: 'apple-logo',
+    caption: ios.caption['en-US'],
+    name: ios.name,
+  },
+  {
+    id: 'google-play',
+    href: stores.googlePlay,
+    icon: 'android',
+    caption: 'GET IT ON',
+    name: 'Google Play',
+  },
+  {
+    id: 'harmonyos',
+    href: stores.harmonyOS,
+    icon: 'harmonyos',
+    caption: 'Join the beta on',
+    name: 'AppGallery',
+  },
+];
 /** The iOS caption follows the visitor's language by URL prefix, the same as the iOS button on the download page. */
 const localizedCaptions = Object.fromEntries(
   SITE_LOCALES.map((locale) => [PREFIXES[locale], ios.caption[locale]]),
@@ -98,78 +120,43 @@ const localizedCaptions = Object.fromEntries(
         });
       })();
     </script>
-    <style>
-      body {
-        margin: 0;
-        display: grid;
-        place-items: center;
-        min-height: 100vh;
-      }
-      .gateway {
-        width: min(320px, calc(100% - 48px));
-        padding-block: 24px;
-        text-align: center;
-      }
-      nav {
-        margin-top: 32px;
-        display: grid;
-        gap: 12px;
-      }
-      :root[data-platform='android'] [data-store]:not([data-store='google-play']),
-      :root[data-platform='ios'] [data-store]:not([data-store='ios']),
-      :root[data-platform='harmonyos'] [data-store]:not([data-store='harmonyos']) {
-        display: none;
-      }
-    </style>
   </head>
-  <body>
+  <body class="gateway-shell">
+    <!-- Keep the landscape out of the load event that starts the store redirect. -->
+    <img
+      class="gateway-ridge"
+      src="/images/ridge.webp"
+      alt=""
+      loading="lazy"
+      decoding="async"
+      fetchpriority="low"
+    />
     <main class="gateway">
-      <Brand size={30} withWordmark centered class="mx-auto" />
+      <Brand size={40} withWordmark centered class="mx-auto" />
       <nav aria-label="Download">
-        <DownloadButton href={ios.href} data-store="ios">
-          <img
-            src="/platform-icons/apple.svg"
-            alt=""
-            width="44"
-            height="44"
-            class="download-platform-icon"
-          />
-          <span class="download-store-badge">
-            <span class="download-store-caption" data-localized-caption
-              >{ios.caption['en-US']}</span
-            >
-            <span class="download-store-name">{ios.name}</span>
-          </span>
-        </DownloadButton>
-        <DownloadButton href={stores.googlePlay} data-store="google-play">
-          <img
-            src="/platform-icons/google-play.svg"
-            alt=""
-            width="44"
-            height="44"
-            class="download-platform-icon"
-          />
-          <span class="download-store-badge">
-            <span class="download-store-caption">GET IT ON</span>
-            <span class="download-store-name">Google Play</span>
-          </span>
-        </DownloadButton>
-        {stores.harmonyOS && <DownloadButton href={stores.harmonyOS} data-store="harmonyos">
-          <img
-            src="/platform-icons/harmonyos.svg"
-            alt=""
-            width="44"
-            height="44"
-            class="download-platform-icon"
-          />
-          <span class="download-store-badge">
-            <span class="download-store-caption">Join the beta on</span>
-            <span class="download-store-name">AppGallery</span>
-          </span>
-        </DownloadButton>}
-        <LinkButton href="/download/" variant="tertiary" data-store="all"
-          >All downloads · 全部下载 · 全部下載</LinkButton
-        >
+        {actions.map(
+          ({ id, href, icon, caption, name }) =>
+            href && <Link className="site-ink-action gateway-store" href={href} data-store={id}>
+              <img src={`/platform-icons/${icon}.svg`} alt="" width="32" height="32" />
+              <span class="gateway-label">
+                <span data-localized-caption={id === 'ios' ? '' : undefined}>{caption}</span>
+                <strong lang="en">{name}</strong>
+              </span>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
+                <path
+                  d="M4 16 16 4M5 4h11v11"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </Link>,
+        )}
+        <Link href="/download/" className="gateway-all" data-store="all">
+          All downloads · <span lang="zh-Hans">全部下载</span> ·
+          <span lang="zh-Hant">全部下載</span>
+        </Link>
       </nav>
     </main>
     <Fragment>
@@ -189,7 +176,10 @@ const localizedCaptions = Object.fromEntries(
           // The unlisted iOS caption follows the visitor's language, with the same rules as the language gateway (local storage preference → browser language).
           const caption = document.querySelector('[data-localized-caption]');
           const prefix = globalThis[visitorName](storageKey, prefixes, globalThis[normalizerName]);
-          if (caption && captions[prefix]) caption.textContent = captions[prefix];
+          if (caption && captions[prefix]) {
+            caption.textContent = captions[prefix];
+            caption.lang = captions[prefix] === captions.en ? 'en' : prefix;
+          }
         })();
       </script>
     </Fragment>

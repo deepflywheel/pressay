@@ -15,6 +15,7 @@ const props = {
   copy: {
     closed: 'Beta ended',
     closedBody: pick('en-US', CLAIM_PRO.closedBody),
+    allowance: pick('en-US', CLAIM_PRO.allowance),
     back: 'View Pro',
     download: 'Use Free',
   },

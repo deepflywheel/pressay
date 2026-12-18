@@ -19,10 +19,11 @@ export const CLAIM_PRO = {
     'zh-TW': '免費公測已結束',
   },
   closedBody: {
-    'en-US': `Beta Pro claims and previously claimed beta access have ended. ${FREE_ALLOWANCE['en-US']}`,
-    'zh-CN': `公测 Pro 已停止领取，已领取的公测权益也已结束。${FREE_ALLOWANCE['zh-CN']}`,
-    'zh-TW': `公測 Pro 已停止領取，已領取的公測權益也已結束。${FREE_ALLOWANCE['zh-TW']}`,
+    'en-US': 'You can no longer claim beta Pro access. Existing beta access has expired.',
+    'zh-CN': '公测 Pro 已停止领取，原有公测权益已到期。',
+    'zh-TW': '公測 Pro 已停止領取，原有公測權益已到期。',
   },
+  allowance: FREE_ALLOWANCE,
   back: { 'en-US': 'View Pro subscriptions', 'zh-CN': '查看 Pro 订阅', 'zh-TW': '查看 Pro 訂閱' },
   download: { 'en-US': 'Continue with Free', 'zh-CN': '继续使用 Free', 'zh-TW': '繼續使用 Free' },
 } satisfies Record<string, Copy>;

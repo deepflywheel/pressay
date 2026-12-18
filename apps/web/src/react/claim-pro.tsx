@@ -1,17 +1,17 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Link } from '@heroui/react';
+import { useEffect, useState } from 'react';
 import { billingApi } from '../lib/billing';
 import { ACCOUNT_BODY, ACCOUNT_TITLE, AccountCard } from './account-card';
-import { LinkButton } from './links';
+import { PlanWaveform } from './plan-waveform';
 
 interface Props {
-  copy: { closed: string; closedBody: string; back: string; download: string };
+  copy: { closed: string; closedBody: string; allowance: string; back: string; download: string };
   loginHref: string;
   downloadHref: string;
   pricingHref: string;
-  children?: ReactNode;
 }
 /** Retain the historical URL, only check the session and indicate that the beta testing has ended. Do not claim, vote, or create a Checkout. */
-export default function ClaimPro({ copy, loginHref, downloadHref, pricingHref, children }: Props) {
+export default function ClaimPro({ copy, loginHref, downloadHref, pricingHref }: Props) {
   const [email, setEmail] = useState('');
   useEffect(() => {
     const controller = new AbortController();
@@ -27,22 +27,32 @@ export default function ClaimPro({ copy, loginHref, downloadHref, pricingHref, c
   }, [loginHref]);
   return (
     <AccountCard data-claim-pro>
-      <div className="flex justify-center">{children}</div>
+      <PlanWaveform plan="pro" />
       <h1 className={ACCOUNT_TITLE} data-claim-title>
         {copy.closed}
       </h1>
-      <p data-user-content className="mt-3 break-all text-sm text-foreground">
-        {email}
-      </p>
       <p className={ACCOUNT_BODY} data-claim-message>
         {copy.closedBody}
+        <span>{copy.allowance}</span>
       </p>
-      <LinkButton className="mt-6" href={pricingHref} variant="primary" size="lg" fullWidth>
+      <p data-user-content className="account-identity" dir="auto">
+        {email}
+      </p>
+      <Link className="site-ink-action mt-7 w-full" href={pricingHref}>
         {copy.back}
-      </LinkButton>
-      <LinkButton className="mt-3" href={downloadHref} variant="outline" size="lg" fullWidth>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
+          <path
+            d="M3 10h14m-6-6 6 6-6 6"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </Link>
+      <Link className="mt-2 min-h-12 w-full justify-center font-medium" href={downloadHref}>
         {copy.download}
-      </LinkButton>
+      </Link>
     </AccountCard>
   );
 }

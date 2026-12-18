@@ -1,12 +1,32 @@
 .account-stage {
+  position: relative;
+  isolation: isolate;
+  max-width: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding-block: 52px max(72px, 12svh);
+  padding-block: clamp(36px, 6svh, 80px) clamp(76px, 13svh, 156px);
 }
 body:not(.compact-page) .account-stage {
-  min-height: calc(100svh - 72px);
+  min-height: calc(100svh - var(--site-header-height));
+}
+/* Keep the center of the valley clear for the form and any validation text. */
+.account-stage::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 24% 0 0;
+  background: url('/images/ridge.webp') center 68% / cover;
+  mask-image:
+    linear-gradient(transparent, black 54%, black 78%, transparent),
+    radial-gradient(ellipse 48% 70% at 50% 30%, transparent 44%, black 114%);
+  mask-composite: intersect;
+  opacity: 0.32;
+  pointer-events: none;
+}
+.dark .account-stage::before {
+  opacity: 0.18;
 }
 .account-panel,
 .billing-section {
@@ -16,11 +36,86 @@ body:not(.compact-page) .account-stage {
   box-shadow: none;
 }
 .account-panel {
-  width: min(100%, 400px);
+  width: min(100%, 424px);
+  overflow-wrap: anywhere;
+}
+.account-panel .button--lg {
+  min-height: 50px;
+  border-radius: var(--radius-pill);
+  font-weight: 550;
+}
+.account-panel .button--ghost {
+  border-radius: var(--radius-pill);
+}
+.account-description {
+  margin-top: 16px;
+  font-size: 17px;
+  line-height: 1.65;
+  text-wrap: balance;
+}
+.account-identity {
+  max-width: 100%;
+  margin-top: 24px;
+  min-height: 24px;
+  font-size: 16px;
+  font-weight: 550;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.app-handoff {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.login-address {
+  position: relative;
+}
+.login-address > svg {
+  position: absolute;
+  top: 50%;
+  left: 17px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+  z-index: 1;
+}
+.login-address [data-email] {
+  width: 100%;
+  padding-inline: 48px 16px;
+  border-radius: 14px;
+  height: 52px;
+}
+.login-card [data-delivery] strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 550;
+}
+.login-card .input-otp__group {
+  flex: 1;
+}
+.login-card .input-otp__slot {
+  height: clamp(44px, 13vw, 56px);
+  border-radius: 12px;
+}
+.login-card [data-code-error]:empty {
+  display: none;
+}
+.login-card [data-code-form] .button--sm {
+  min-height: 44px;
+  white-space: normal;
+  line-height: 1.35;
+}
+.account-stage [data-login-intro],
+.login-card [data-methods] > p,
+.account-description {
+  color: color-mix(in srgb, var(--muted) 78%, var(--foreground));
+}
+.account-description span {
+  display: block;
+  margin-top: 8px;
 }
 .account-panel h1,
 .billing-title {
-  font-size: clamp(30px, 4vw, 38px);
   font-weight: 550;
   letter-spacing: -0.035em;
   line-height: 1.18;
@@ -30,6 +125,29 @@ body:not(.compact-page) .account-stage {
 .billing-title:lang(zh) {
   font-weight: 600;
   line-height: 1.28;
+}
+.account-panel h1 {
+  font-size: clamp(32px, 4vw, 44px);
+  letter-spacing: -0.045em;
+}
+@media (max-width: 375px) {
+  .login-card [data-code-form] .button--sm {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 700px) {
+  .account-stage::before {
+    inset-block-start: auto;
+    height: min(32%, 220px);
+    mask-image: linear-gradient(transparent, black 75%, transparent);
+    opacity: 0.2;
+  }
+  .account-description {
+    font-size: 16px;
+  }
+  .account-panel .button--lg {
+    min-height: 48px;
+  }
 }
 .billing-stage {
   padding-block: clamp(32px, 4vw, 60px) 24px;

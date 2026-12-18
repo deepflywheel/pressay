@@ -1,6 +1,31 @@
 import { expect, test } from '../fixtures';
 import { LEGAL_UPDATED } from '../../../src/content/legal';
 
+test('邮箱验证码在宽屏和窄屏都分成两组，六个输入格与登录按钮左右对齐', async ({ page }) => {
+  await page.route('**/api/v1/auth/website-sessions/current', (route) =>
+    route.fulfill({ status: 401, json: { code: 'unauthorized' } }),
+  );
+  await page.route('**/api/v1/browser/auth/email-otp/challenges', (route) =>
+    route.fulfill({ json: { challengeToken: 'layout', resendAfterSeconds: 60 } }),
+  );
+  await page.goto('/zh-hans/login/');
+  await page.locator('[data-email]').fill('owner@example.com');
+  await page.locator('[data-send]').click();
+  const slots = page.locator('[data-code-form] [data-slot="input-otp-slot"]');
+  await expect(slots).toHaveCount(6);
+  await expect(page.locator('[data-code-form] [data-slot="input-otp-group"]')).toHaveCount(2);
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const first = (await slots.first().boundingBox())!;
+    const last = (await slots.last().boundingBox())!;
+    const button = (await page.locator('[data-verify]').boundingBox())!;
+    expect(first.x).toBeCloseTo(button.x, 0);
+    expect(last.x + last.width).toBeCloseTo(button.x + button.width, 0);
+    expect(first.y).toBe(last.y);
+    expect(last.x + last.width).toBeLessThanOrEqual(width);
+  }
+});
+
 test('OTP access gate 执行挑战、输入清洗与可修正错误恢复', async ({ page }) => {
   await page.route('**/api/v1/auth/website-sessions/current', async (route) => {
     await route.fulfill({

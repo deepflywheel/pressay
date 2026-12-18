@@ -409,12 +409,28 @@ export default function LoginFlow({
             className="mt-8 gap-2"
           >
             <Label className="after:hidden">{copy.emailLabel}</Label>
-            <Input
-              className="h-12 text-base"
-              ref={refs.email}
-              data-email
-              placeholder="name@example.com"
-            />
+            <div className="login-address">
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <rect x="2" y="4" width="20" height="16" rx="3.5" />
+                <path d="m3 6 7.5 6a2.4 2.4 0 0 0 3 0L21 6" />
+              </svg>
+              <Input
+                className="h-12 text-base"
+                ref={refs.email}
+                data-email
+                placeholder="name@example.com"
+              />
+            </div>
             <FieldError />
           </TextField>
           <Button

@@ -1,15 +1,19 @@
 ---
 import { pick } from '../content/locale-copy';
+import { HEADER } from '../content/chrome';
 import { NOT_FOUND_META, NOT_FOUND_PAGE } from '../content/not-found';
 import Base from '../layouts/base.astro';
 import { Link } from '@heroui/react';
 import {
+  LOCALE_MENU_ORDER,
+  LOCALE_NATIVE_NAMES,
   LOCALE_STORAGE_KEY,
   SITE_PREFIXES,
   SITE_PREFIX_RUNTIME_GLOBAL,
   SITE_PREFIX_RUNTIME_SOURCE,
   VISITOR_PREFIX_RUNTIME_GLOBAL,
   VISITOR_PREFIX_RUNTIME_SOURCE,
+  localeTag,
   localizedPath,
   type SiteLocale,
 } from '../lib/site-locale';
@@ -34,6 +38,7 @@ const { locale, redirectUnprefixed = false } = Astro.props;
   title={pick(locale, NOT_FOUND_META.title)}
   description={pick(locale, NOT_FOUND_META.description)}
   locale={locale}
+  noIndex
   hideFooter
 >
   {redirectUnprefixed && (
@@ -66,13 +71,44 @@ const { locale, redirectUnprefixed = false } = Astro.props;
       location.replace(`/${target}${path}${location.search}${location.hash}`);
     })();
   </script>}
-  <section class="section missing-page">
-    <p class="code">404</p>
+  <section class="missing-page">
+    <div class="landmark">
+      <p>404</p>
+      <svg
+        viewBox="0 0 36 28"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+        stroke-linecap="round"
+      >
+        <path d="M3 13v2m5-5v8m5-12v16m5-20v24m5-18v12m5-9v6m5-4v2" />
+      </svg>
+    </div>
     <h1 class="site-title">{pick(locale, NOT_FOUND_PAGE.heading)}</h1>
     <p>{pick(locale, NOT_FOUND_PAGE.body)}</p>
     <Link href={localizedPath('/', locale)} className="site-ink-action">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
+        <path
+          d="M17 10H3m6-6-6 6 6 6"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
       {pick(locale, NOT_FOUND_PAGE.action)}
     </Link>
+    <noscript>
+      <nav aria-label={pick(locale, HEADER.language)}>
+        {LOCALE_MENU_ORDER.map((item) => <Link
+          href={localizedPath('/', item)}
+          lang={localeTag(item)}
+        >
+          {LOCALE_NATIVE_NAMES[item]}
+        </Link>)}
+      </nav>
+    </noscript>
   </section>
 </Base>
 
@@ -82,22 +118,59 @@ const { locale, redirectUnprefixed = false } = Astro.props;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding-block: 56px 100px;
+    padding: 48px var(--site-gutter) clamp(64px, 12svh, 140px);
     text-align: center;
   }
-  .code {
-    margin-bottom: 22px;
-    font-size: 20px;
-    letter-spacing: 0.035em;
-    font-variant-numeric: tabular-nums;
+  .landmark {
+    position: relative;
+    font-size: clamp(120px, min(22vw, 28svh), 248px);
+    line-height: 1;
+    font-weight: 650;
+    letter-spacing: -0.055em;
+    margin-bottom: 20px;
   }
-  p {
-    color: var(--muted);
-    text-wrap: balance;
+  .landmark p {
+    padding-right: 0.055em;
+  }
+  .landmark svg {
+    position: absolute;
+    width: 0.24em;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+  @supports (background-clip: text) {
+    @media screen and (forced-colors: none) {
+      .landmark p {
+        background:
+          linear-gradient(var(--foreground), transparent 68%),
+          url('/images/ridge.webp') center 72% / cover;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      :global(.dark) .landmark p {
+        background-position: center 35%;
+      }
+    }
+  }
+  .missing-page h1 {
+    font-size: clamp(30px, 4vw, 44px);
   }
   h1 + p {
-    margin: 20px auto 36px;
+    margin: 14px auto 32px;
+    color: var(--muted);
+    text-wrap: balance;
     line-height: 1.65;
     font-size: clamp(16px, 1.35vw, 19px);
+  }
+  nav {
+    margin-top: 24px;
+    display: flex;
+    gap: 20px;
+  }
+  @media (scripting: none) {
+    :global(body:has(.missing-page) [data-language-trigger]) {
+      display: none;
+    }
   }
 </style>

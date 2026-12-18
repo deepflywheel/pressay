@@ -163,6 +163,16 @@ describe('三语路由与元信息', () => {
       const { window } = new JSDOM(html);
       try {
         expect(window.document.documentElement.lang, file).toBe(lang);
+        expect(
+          window.document.querySelector('meta[name="robots"]')?.getAttribute('content'),
+          file,
+        ).toContain('noindex');
+        expect(window.document.body.hasAttribute('data-count-website-view'), file).toBe(false);
+        const homeLinks = window.document.querySelectorAll('main noscript nav a');
+        expect(
+          Array.from(homeLinks, (link) => link.getAttribute('href')),
+          file,
+        ).toEqual(['/en/', '/zh-hans/', '/zh-hant/']);
       } finally {
         window.close();
       }

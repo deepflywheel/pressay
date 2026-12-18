@@ -1,29 +1,36 @@
 ---
+import { Link } from '@heroui/react';
+import { FOOTER } from '../content/chrome';
 import { pick } from '../content/locale-copy';
 import { STATUS_META, STATUS_PAGE } from '../content/status';
-import '../styles/reading.css';
-
 import Base from '../layouts/base.astro';
-import type { SiteLocale } from '../lib/site-locale';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
+import InteriorHead from './interior-head.astro';
 
-/**
- * The service status page is only responsible for static layout, and the copy facts are sourced from `content/status.ts`.
- * There were once `title?` / `description?` properties that were covered, remaining from the era of plain packaging pages.
- * After removing the packaging page, there are no callers. Keeping it would only lead to a second possible answer for "what is this page called".
- */
 interface Props {
   locale: SiteLocale;
 }
 const { locale } = Astro.props;
-const heading = pick(locale, STATUS_PAGE.heading);
-const summary = pick(locale, STATUS_PAGE.summary);
-const detail = pick(locale, STATUS_PAGE.detail);
-const web = pick(locale, STATUS_PAGE.web);
-const api = pick(locale, STATUS_PAGE.api);
-const voice = pick(locale, STATUS_PAGE.voice);
-const loaded = pick(locale, STATUS_PAGE.loaded);
-const checkedWhenUsed = pick(locale, STATUS_PAGE.checkedWhenUsed);
-const checkedOnRequest = pick(locale, STATUS_PAGE.checkedOnRequest);
+const rows = [
+  {
+    label: STATUS_PAGE.web,
+    value: STATUS_PAGE.loaded,
+    loaded: true,
+    icon: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-6 4-6 16 0 20 6-4 6-16 0-20Z',
+  },
+  {
+    label: STATUS_PAGE.api,
+    value: STATUS_PAGE.checkedWhenUsed,
+    icon: 'M15.5 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3.5 20a8 8 0 0 1 16 0',
+    api: true,
+  },
+  {
+    label: STATUS_PAGE.voice,
+    value: STATUS_PAGE.checkedOnRequest,
+    icon: 'M2 11v2m4-6v10m4-15v20m4-16v12m4-9v6m4-4v2',
+    voice: true,
+  },
+];
 ---
 
 <Base
@@ -31,65 +38,155 @@ const checkedOnRequest = pick(locale, STATUS_PAGE.checkedOnRequest);
   description={pick(locale, STATUS_META.description)}
   locale={locale}
 >
-  <article class="reading-page service-status">
-    <header class="reading-head">
-      <h1 class="site-title">{heading}</h1>
-    </header>
-    <section aria-labelledby="status-summary">
-      <h2 data-health-title id="status-summary">{summary}</h2>
-      <p>{detail}</p>
-      <dl>
-        <div>
-          <dt>{web}</dt>
-          <dd>{loaded}</dd>
-        </div>
-        <div>
-          <dt>{api}</dt>
-          <dd data-api-label>{checkedWhenUsed}</dd>
-        </div>
-        <div>
-          <dt>{voice}</dt>
-          <dd data-voice-label>{checkedOnRequest}</dd>
-        </div>
-      </dl>
-    </section>
+  <article class="service-status">
+    <InteriorHead title={pick(locale, STATUS_PAGE.heading)}>
+      <h2 data-health-title>{pick(locale, STATUS_PAGE.summary)}</h2>
+    </InteriorHead>
+    <dl>
+      {rows.map((row) => <div>
+        <dt>
+          <svg
+            aria-hidden="true"
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.65"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d={row.icon} />
+          </svg>
+          {pick(locale, row.label)}
+        </dt>
+        <dd data-api-label={row.api} data-voice-label={row.voice}>
+          {row.loaded && <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 20 20"
+            fill="none"
+          >
+            <circle cx="10" cy="10" r="9.5" fill="currentColor" />
+            <path
+              d="m5.75 10 2.8 2.8 5.7-5.7"
+              stroke="var(--background)"
+              stroke-width="1.65"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>}
+          {pick(locale, row.value)}
+        </dd>
+      </div>)}
+    </dl>
+    <div class="status-note">
+      <p>{pick(locale, STATUS_PAGE.detail)}</p>
+      <Link href={localizedPath('/help/', locale)}>
+        {pick(locale, FOOTER.help)}
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
+          <path
+            d="M3 10h14m-6-6 6 6-6 6"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </Link>
+    </div>
   </article>
 </Base>
 
 <style>
   .service-status {
-    max-width: 720px;
+    padding-bottom: clamp(40px, 7vw, 104px);
   }
   h2 {
-    font-size: clamp(22px, 2vw, 28px);
-    font-weight: 560;
-    line-height: 1.3;
-    letter-spacing: -0.025em;
+    margin: 18px auto 0;
+    font-size: clamp(17px, 1.45vw, 20px);
+    line-height: 1.6;
     text-wrap: balance;
   }
-  p {
-    margin-top: 10px;
-    color: var(--muted);
+  dl,
+  .status-note {
+    margin-inline: auto;
+    width: min(800px, 100% - 2 * var(--site-gutter));
   }
   dl {
-    margin-top: 32px;
     border-top: 1px solid var(--separator);
   }
-  dl > div {
-    display: grid;
-    grid-template-columns: 1fr minmax(0, 52%);
-    align-items: baseline;
-    gap: 18px;
-    border-bottom: 1px solid var(--separator);
-    padding-block: 22px;
-    line-height: 1.55;
+  dl > div,
+  .status-note {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    justify-content: space-between;
+    padding: 30px 8px;
+    line-height: 1.5;
   }
-  dt {
-    font-weight: 520;
+  dl > div {
+    border-bottom: 1px solid var(--separator);
+  }
+  dt,
+  dd {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 20px;
+    font-weight: 550;
+    letter-spacing: -0.02em;
+  }
+  svg {
+    flex: none;
   }
   dd {
-    color: var(--muted);
+    gap: 8px;
+    font-size: 17px;
+    font-weight: 500;
     text-align: end;
     text-wrap: balance;
+    letter-spacing: normal;
+  }
+  dd:not(:has(svg)),
+  .status-note {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .status-note {
+    padding-block: 22px;
+    font-size: 15px;
+  }
+  .status-note :global(.link) {
+    flex: none;
+    min-height: 44px;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 550;
+  }
+  @media (max-width: 640px) {
+    dl > div,
+    .status-note {
+      padding: 24px 0;
+      gap: 12px;
+    }
+    dt {
+      gap: 10px;
+      font-size: 16px;
+    }
+    dt svg {
+      width: 21px;
+    }
+    dd {
+      max-width: 48%;
+      font-size: 15px;
+    }
+    .status-note {
+      flex-direction: column;
+      text-align: center;
+      text-wrap: balance;
+      font-size: 14px;
+    }
   }
 </style>

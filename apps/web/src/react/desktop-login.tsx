@@ -2,7 +2,7 @@ import { Button } from '@heroui/react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { mountDesktopLogin } from '../lib/desktop-login';
-import { ACCOUNT_BODY, ACCOUNT_TITLE, AccountCard } from './account-card';
+import { ACCOUNT_BODY, ACCOUNT_TITLE, AccountCard, AppHandoff } from './account-card';
 import { LinkButton } from './links';
 import { PendingLabel, Waiting } from './waiting';
 import { controlView, textView, type ControlState } from './view-state';
@@ -61,7 +61,7 @@ export default function DesktopLogin(props: DesktopLoginProps) {
     );
   return (
     <AccountCard data-desktop-login>
-      <div className="flex justify-center">{props.children}</div>
+      <AppHandoff>{props.children}</AppHandoff>
       <h1 className={ACCOUNT_TITLE}>{props.title}</h1>
       <p className={ACCOUNT_BODY}>{props.body}</p>
       {/* Page-level wait: HeroUI Spinner with a short status message; then the same line describes the account or failure. */}
@@ -70,7 +70,7 @@ export default function DesktopLogin(props: DesktopLoginProps) {
           {status}
         </Waiting>
       ) : (
-        <p className="mt-5 text-sm break-all text-foreground" data-status role="status">
+        <p className="account-identity" data-status role="status">
           {status}
         </p>
       )}
@@ -83,7 +83,7 @@ export default function DesktopLogin(props: DesktopLoginProps) {
         variant="primary"
         size="lg"
         fullWidth
-        className="mt-5"
+        className="mt-7"
       >
         {({ isPending }) => <PendingLabel isPending={isPending}>{props.open}</PendingLabel>}
       </Button>
