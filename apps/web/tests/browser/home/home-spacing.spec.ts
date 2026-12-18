@@ -10,7 +10,14 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
       });
       await page.goto(`/${locale}/`);
       await page.evaluate(() => document.fonts.ready);
-      const sections = ['.home-hero', '#privacy', '#everywhere', '#modes', '#devices'];
+      const sections = [
+        '.home-hero',
+        '#privacy',
+        '#open-source',
+        '#everywhere',
+        '#modes',
+        '#devices',
+      ];
       const boxes = await page.locator('main > section, main > #devices').evaluateAll((nodes) =>
         nodes.map((node) => {
           const { top, bottom, width, x } = node.getBoundingClientRect();
@@ -26,10 +33,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         const previous = boxes[i - 1];
         if (!previous) continue;
         const gap = box.top - previous.bottom;
-        const spacing =
-          box.id === 'privacy'
-            ? Math.min(120, Math.max(60, width * 0.075))
-            : Math.min(136, Math.max(76, width * 0.088));
+        const spacing = box.id === 'privacy' ? 0 : Math.min(136, Math.max(76, width * 0.088));
         expect(gap).toBeCloseTo(spacing, 0);
       }
       for (const selector of [
@@ -38,6 +42,8 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         '.reply-demo',
         '.hero-platforms',
         '.privacy-content',
+        '.dictation-route',
+        '.source-links',
         '.hero-actions',
       ]) {
         const block = page.locator(selector);
@@ -78,10 +84,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         const speech = sample.locator('.reply-speech');
         const capsule = sample.locator('.voice-capsule');
         await expect(button).toHaveAccessibleName(/.+/u);
-        await expect(page.locator('.hero-actions .flow-link')).toHaveAttribute(
-          'href',
-          '/' + locale + '/trust/',
-        );
+        await expect(page.locator('.hero-actions .flow-link')).toHaveAttribute('href', '#privacy');
         await expect(speech).toBeVisible();
         await expect(speech.locator('s')).toHaveCount(2);
         await expect(speech.locator('s').last()).toHaveText(/南[門门]|south gate/u);
@@ -131,7 +134,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         expect(await sample.boundingBox()).toEqual(start);
         await expect(speech.locator('span:visible')).toHaveCount(4);
         await expect(speech.locator('s').last()).toHaveCSS('text-decoration-line', 'line-through');
-        for (const selector of ['#privacy', '#download-cta']) {
+        for (const selector of ['#privacy', '#open-source', '#download-cta']) {
           const section = page.locator(selector);
           await section.scrollIntoViewIfNeeded();
           await expect(section).toBeInViewport();

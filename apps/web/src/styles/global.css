@@ -69,8 +69,20 @@
   html {
     --site-content-max: 1120px;
     --site-gutter: 20px;
+    --site-header-height: 88px;
     --site-anchor-offset: 112px;
     scroll-behavior: smooth;
+  }
+
+  @media (max-width: 1079px) {
+    html {
+      --site-header-height: 72px;
+    }
+  }
+  @media (max-width: 767px) {
+    html {
+      --site-header-height: 64px;
+    }
   }
 
   /* Keep anchor targets below the sticky navigation on narrow screens. */

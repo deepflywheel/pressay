@@ -183,7 +183,7 @@ const jsonLd = noIndex
         ${BROWSER_PLATFORM_RUNTIME_SOURCE}
         const system = detectBrowserPlatform(navigator);
         if (system === 'unknown') return;
-        for (const label of document.querySelectorAll('[data-download-label], [data-device-hint] span')) {
+        for (const label of document.querySelectorAll('[data-download-label], [data-device-hint] span, [data-reply-hint]')) {
           const text = label.getAttribute('data-' + system + '-label');
           if (text) label.textContent = text;
         }

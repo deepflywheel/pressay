@@ -17,7 +17,17 @@ const t = (value: Copy) => pick(locale, value);
 <div class="reply-demo" role="group" aria-label={t(copy.example)} data-reply="complete">
   <div class="reply-source">
     <div class="reply-heading">
-      <div class="reply-speaker"><VoiceWaveform /><strong>{t(copy.spoken)}</strong></div>
+      <div class="reply-speaker">
+        <VoiceWaveform />
+        <strong class="reply-trigger">
+          <span
+            data-reply-hint
+            data-macos-label={t(copy.triggerMac)}
+            data-windows-label={t(copy.triggerWin)}
+            data-android-label={t(copy.keyboard)}
+            data-ios-label={t(copy.keyboard)}>{t(copy.spoken)}</span>
+        </strong>
+      </div>
       <div class="reply-controls"><VoiceCapsule /></div>
       <div class="reply-action">
         <Button size="sm" variant="ghost" className="reply-play">

@@ -28,6 +28,20 @@ export function mountModes(root: HTMLElement) {
   tabs.forEach((tab, i) => {
     tab.addEventListener('click', () => showMode(i));
   });
+  // Switching examples keeps the URL. Following the same fragment again won't fire hashchange.
+  const shortcut = root.querySelector<HTMLAnchorElement>('.example-link')!;
+  shortcut.addEventListener('click', (event) => {
+    if (
+      shortcut.hash !== location.hash ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    followAnchor();
+  });
 
   for (const panel of panels) {
     const toggle = panel.querySelector<HTMLButtonElement>('.playback');

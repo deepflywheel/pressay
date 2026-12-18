@@ -12,6 +12,7 @@ afterEach(() => {
 it('语音示例在视口内轮播，手动切换后暂停，锚点链接能激活目标模式及示例', () => {
   document.body.innerHTML = `
     <section id="modes">
+      <a class="example-link" href="#repetition">Example</a>
       <div class="mode-choices"><button>Dictate</button><button>Translate</button></div>
       <div class="mode-canvas">
         <section id="dictation" class="mode-panel">
@@ -88,6 +89,18 @@ it('语音示例在视口内轮播，手动切换后暂停，锚点链接能激�
   navigate('#repetition');
   expect(second.inert).toBe(false);
   expect(root.scrollIntoView).toHaveBeenCalledTimes(2);
+  root.querySelectorAll('button')[1]!.click();
+  const shortcut = root.querySelector<HTMLAnchorElement>('.example-link')!;
+  for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
+    const event = new MouseEvent('click', { [modifier]: true, cancelable: true });
+    shortcut.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(translation.inert).toBe(false);
+  }
+  shortcut.click();
+  expect(translation.inert).toBe(true);
+  expect(second.inert).toBe(false);
+  expect(root.scrollIntoView).toHaveBeenCalledTimes(3);
   toggle.click();
   media.dispatchEvent(new Event('change'));
   expect(toggle.getAttribute('aria-label')).toBe('Pause');

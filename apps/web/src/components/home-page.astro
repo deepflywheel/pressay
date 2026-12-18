@@ -1,7 +1,7 @@
 ---
 import { Link } from '@heroui/react';
 import { androidDownload } from '../lib/downloads';
-import { HOME_META, HOME_HERO, HOME_PLACES, HOME_PRIVACY } from '../content/home';
+import { HOME_META, HOME_HERO, HOME_PLACES } from '../content/home';
 import { pick, type Copy } from '../content/locale-copy';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 import Base from '../layouts/base.astro';
@@ -34,15 +34,26 @@ const heroPlatforms = [
   home
   mainClass="home-page"
 >
-  <section class="home-hero home-width" aria-labelledby="home-title">
-    <div class="intro-copy">
+  <section class="home-hero" aria-labelledby="home-title">
+    <div class="intro-copy home-width">
       <h1 id="home-title">
-        <span>{t(HOME_HERO.first)}</span
-        >{locale === 'en-US' ? ' ' : ''}<span>{t(HOME_HERO.second)}</span>
+        <span>{t(HOME_HERO.first).slice(0, -1)}<span class="spoken-comma">{t(HOME_HERO.first).slice(-1)}</span></span
+        >{locale === 'en-US' ? ' ' : ''}<svg
+          class="voice-stroke"
+          viewBox="0 0 112 84"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="6"
+          aria-hidden="true"
+        >
+          <path d="M4 43H16C24 43 23 30 28 30S31 59 36 59 42 7 49 7 50 77 57 77 64 20 70 20 72 56 78 56 81 36 86 36 89 43 96 43H108" />
+        </svg><span>{t(HOME_HERO.second)}</span>
       </h1>
       <p class="hero-lede">{t(HOME_HERO.lede)}</p>
       <p class="audio-route">
-        {t(HOME_HERO.destination)}{locale === 'en-US' ? ' ' : ''}<strong
+        <Link href="#open-source">{t(HOME_HERO.open)}</Link>{locale === 'en-US' ? ' ' : ''}{t(HOME_HERO.destination)}{locale === 'en-US' ? ' ' : ''}<strong
           >{t(HOME_HERO.privacy)}</strong
         >
       </p>
@@ -55,9 +66,7 @@ const heroPlatforms = [
         >
           <DownloadLabel locale={locale} />
         </Link>
-        <Link href={localizedPath('/trust/', locale)} className="flow-link">{t(
-            HOME_PRIVACY.dataFlow,
-          )}
+        <Link href="#privacy" className="flow-link">{t(HOME_HERO.design)}
           <svg
             width="16"
             height="16"
@@ -67,7 +76,7 @@ const heroPlatforms = [
             fill="none"
             aria-hidden="true"
           >
-            <path d="M2 8h12m-5-5 5 5-5 5" stroke-width="1.5" />
+            <path d="M8 2v12m-5-5 5 5 5-5" stroke-width="1.5" />
           </svg>
         </Link>
       </div>

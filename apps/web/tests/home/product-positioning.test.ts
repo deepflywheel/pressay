@@ -37,13 +37,22 @@ describe('1.0 定位与行为守卫', () => {
     expect(`${HOME_HERO.first['en-US']} ${HOME_HERO.second['en-US']}`).toBe(
       HOME_HERO.title['en-US'],
     );
-    expect(HOME_HERO.lede['zh-CN']).toBe('开源语音输入法，把你说的话写在光标处。');
-    expect(HOME_HERO.lede['en-US']).toBe(
-      'Open-source dictation. Your words appear right where you type.',
+    expect(HOME_HERO.lede['zh-CN']).toBe(
+      '自然地说，Pressay 把你的话整理成清晰的文字，写进常用的应用。',
     );
-    expect(HOME_HERO.destination['zh-CN']).toBe('口述时，音频直达语音识别服务商，');
+    expect(HOME_HERO.lede['en-US']).toBe(
+      'Speak naturally. Pressay turns your words into clear writing in the apps you use.',
+    );
+    expect(HOME_HERO.open['zh-CN']).toBe('客户端和服务端开源。');
+    expect(HOME_HERO.destination['zh-CN']).toBe('口述音频直达语音识别服务商，');
     expect(HOME_HERO.privacy['zh-CN']).toBe('不经过 Pressay 服务器。');
-    for (const field of [HOME_HERO.title, HOME_HERO.lede]) {
+    for (const field of [
+      HOME_HERO.title,
+      HOME_HERO.lede,
+      HOME_HERO.open,
+      HOME_HERO.destination,
+      HOME_HERO.privacy,
+    ]) {
       expect(field['zh-TW'].trim()).not.toBe('');
       expect(simplifiedCharsIn(field['zh-TW'])).toEqual([]);
     }
@@ -53,8 +62,7 @@ describe('1.0 定位与行为守卫', () => {
     for (const { locale, prefix } of LOCALES) {
       const html = homeHtmlByPrefix[prefix] as string;
       for (const copy of [
-        HOME_HERO.first,
-        HOME_HERO.second,
+        HOME_HERO.open,
         HOME_HERO.lede,
         HOME_HERO.destination,
         HOME_HERO.question,
@@ -72,6 +80,10 @@ describe('1.0 定位与行为守卫', () => {
         ).toBe(true);
       }
       const doc = new JSDOM(html).window.document;
+      const slogan = [HOME_HERO.first, HOME_HERO.second].map((part) => pick(locale, part)).join('');
+      expect(doc.querySelector('h1')?.textContent?.replace(/\s/gu, '')).toBe(
+        slogan.replace(/\s/gu, ''),
+      );
       for (const selector of ['.mode-description', '.mode-section-heading p']) {
         const descriptions = [...doc.querySelectorAll(selector)].map((node) =>
           node.textContent.trim(),

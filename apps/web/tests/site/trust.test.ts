@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LOCALES, pageHtml } from '../support/site';
 
 const providerAnchor = 'third-party-services';
+const alternateProvider = /阿里云百炼|阿里雲百煉|Alibaba Cloud Model Studio/u;
 
 describe.each(LOCALES)('Trust page ($prefix)', ({ prefix }) => {
   const trustPath = `/${prefix}/trust/`;
@@ -31,9 +32,16 @@ describe.each(LOCALES)('Trust page ($prefix)', ({ prefix }) => {
     expect(routes[0]?.textContent).toMatch(
       /不经过 Pressay 服务器|不經過 Pressay 伺服器|bypasses Pressay’s servers/u,
     );
-    expect(routes[0]?.textContent).toMatch(
-      /语音识别服务商|語音辨識服務商|speech recognition provider/u,
+    expect(trust.querySelector('.trust-routes dt')?.textContent).toMatch(
+      /语音直达识别服务商|語音直達辨識服務商|Audio goes straight to the speech provider/u,
     );
+    expect(routes[0]?.textContent).toMatch(
+      /默认使用 Soniox|預設使用 Soniox|Soniox is the default/u,
+    );
+    expect(routes[0]?.textContent).toMatch(
+      /两家服务都可用|兩家服務都可用|both services are available/u,
+    );
+    expect(routes[0]?.textContent).toMatch(alternateProvider);
     expect(routes[1]?.textContent).toMatch(
       /Pressay.*(?:文字处理服务商|文字處理服務商|text processing providers).*(?:上下文|context)/u,
     );
@@ -55,5 +63,26 @@ describe.each(LOCALES)('Trust page ($prefix)', ({ prefix }) => {
     expect(policyItems).not.toHaveLength(0);
     expect(list(trust.getElementById(providerAnchor))).toEqual(policyItems);
     expect(trust.querySelector(`a[href="${privacyPath}#${providerAnchor}"]`)).not.toBeNull();
+  });
+
+  it('不用展开即可区分实时识别与整段恢复的接收方和留存规则', () => {
+    const trust = new JSDOM(pageHtml(prefix, 'trust')).window.document;
+    const [live, recovery, text] = trust.querySelectorAll('#data-use [data-slot="accordion-item"]');
+    const summary = (item: Element) =>
+      item.querySelector('[data-slot="accordion-trigger"]')?.textContent;
+    expect(summary(live!)).toContain('Soniox');
+    expect(summary(live!)).toMatch(alternateProvider);
+    expect(live?.querySelector('dl')?.textContent).toMatch(
+      /连接失败.*可能尝试另一家|連線失敗.*可能嘗試另一家|connection fails.*may try the other service/u,
+    );
+    expect(live?.querySelector('dl a')?.getAttribute('href')).toBe(
+      `${trustPath}#${providerAnchor}`,
+    );
+    expect(summary(recovery!)).toContain('ElevenLabs');
+    expect(summary(recovery!)).toMatch(/默认保留|預設保留|by default/u);
+    expect(recovery?.querySelector('dl')?.textContent).toMatch(/额度用尽|額度用盡|quota runs out/u);
+    expect(recovery?.querySelector('dl')?.textContent).toContain('9');
+    expect(text?.querySelector('dl')?.textContent).toMatch(/光标|游標|cursor/u);
+    expect(text?.querySelector('dl')?.textContent).toMatch(/应用标识|App 識別碼|app identifier/u);
   });
 });

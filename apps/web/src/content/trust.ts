@@ -31,9 +31,14 @@ export const TRUST_COPY = {
   data: { 'zh-CN': '数据流向', 'en-US': 'How data moves', 'zh-TW': '資料流向' },
   viewData: { 'zh-CN': '查看数据流向', 'en-US': 'See how data moves', 'zh-TW': '查看資料流向' },
   dataIntro: {
-    'zh-CN': '按你使用的功能，查看发送内容、接收方和留存方式。',
-    'en-US': 'See what is sent, who receives it, and what is kept for each feature.',
-    'zh-TW': '依你使用的功能，查看傳送內容、接收方和保留方式。',
+    'zh-CN': '哪些数据会发出，谁会收到，又会保留多久？',
+    'en-US': 'What gets sent, who receives it, and how long is it kept?',
+    'zh-TW': '哪些資料會送出，誰會收到，又會保留多久？',
+  },
+  providersLink: {
+    'zh-CN': '查看服务商和处理地区',
+    'en-US': 'See providers and processing locations',
+    'zh-TW': '查看服務商和處理地區',
   },
   sent: { 'zh-CN': '发送内容', 'en-US': 'What is sent', 'zh-TW': '傳送內容' },
   recipient: { 'zh-CN': '接收方', 'en-US': 'Who receives it', 'zh-TW': '接收方' },
@@ -60,27 +65,29 @@ export const TRUST_ROUTES = [
   {
     title: {
       'zh-CN': '语音直达识别服务商',
-      'en-US': 'Audio goes to the speech provider',
-      'zh-TW': '語音直接傳給辨識服務商',
+      'en-US': 'Audio goes straight to the speech provider',
+      'zh-TW': '語音直達辨識服務商',
     },
     body: {
-      'zh-CN': '识别时，音频从你的设备直接发送给语音识别服务商，不经过 Pressay 服务器。',
+      'zh-CN':
+        '实时识别默认使用 Soniox。两家服务都可用时，你也可以选择阿里云百炼。音频不经过 Pressay 服务器。',
       'en-US':
-        'Your device sends dictation audio directly to the speech recognition provider. The audio bypasses Pressay’s servers.',
-      'zh-TW': '語音辨識時，你的裝置直接將音訊傳給語音辨識服務商，不經過 Pressay 伺服器。',
+        'Soniox is the default for live transcription. When both services are available, you can choose Alibaba Cloud Model Studio. Your audio bypasses Pressay’s servers.',
+      'zh-TW':
+        '即時辨識預設使用 Soniox。兩家服務都可用時，你也可以選擇阿里雲百煉。音訊不經過 Pressay 伺服器。',
     },
   },
   {
     title: {
       'zh-CN': '文字由 Pressay 在云端整理',
-      'en-US': 'Pressay refines the text in the cloud',
+      'en-US': 'Text is refined in the cloud',
       'zh-TW': '文字由 Pressay 在雲端整理',
     },
     body: {
-      'zh-CN': 'Pressay 和文字处理服务商会收到转写后的文字，以及本次任务所需的上下文。',
+      'zh-CN': 'Pressay 和文字处理服务商会收到转写结果及必要上下文，例如光标前后的文字。',
       'en-US':
-        'Pressay and its text processing providers receive the transcript and the context needed for your request.',
-      'zh-TW': 'Pressay 和文字處理服務商會收到轉錄後的文字，以及這次任務所需的上下文。',
+        'Pressay and its text processing providers receive the transcript and necessary context, such as text around the cursor.',
+      'zh-TW': 'Pressay 和文字處理服務商會收到轉錄結果及必要上下文，例如游標前後的文字。',
     },
   },
 ] satisfies { title: Copy; body: Copy }[];
@@ -98,9 +105,9 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
   {
     title: { 'zh-CN': '实时语音识别', 'en-US': 'Live speech recognition', 'zh-TW': '即時語音辨識' },
     summary: {
-      'zh-CN': '音频由设备直接发送给语音识别服务',
-      'en-US': 'Your device sends audio straight to the speech recognition service.',
-      'zh-TW': '音訊由裝置直接傳送給語音辨識服務',
+      'zh-CN': '设备直连 Soniox 或阿里云百炼。',
+      'en-US': 'Your device connects directly to Soniox or Alibaba Cloud Model Studio.',
+      'zh-TW': '裝置直連 Soniox 或阿里雲百煉。',
     },
     sent: {
       'zh-CN': '本次口述的实时音频和用于识别的词典词条。',
@@ -108,38 +115,48 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
       'zh-TW': '這次口述的即時音訊和用於辨識的詞典條目。',
     },
     recipient: {
-      'zh-CN': '语音设置中当前使用的识别服务。',
-      'en-US': 'The recognition service currently selected in your speech settings.',
-      'zh-TW': '語音設定中目前使用的辨識服務。',
+      'zh-CN':
+        '设备优先连接你在设置中选择的服务，默认是 Soniox。如果连接失败，设备可能尝试另一家可用的服务。',
+      'en-US':
+        'Your device tries the provider you chose in Settings, or Soniox by default. If the connection fails, it may try the other service if available.',
+      'zh-TW':
+        '裝置優先連線至你在設定中選擇的服務，預設為 Soniox。如果連線失敗，裝置可能嘗試另一家可用的服務。',
     },
     retention: {
-      'zh-CN': '桌面录音按本机历史设置保存。识别服务的留存见其隐私政策。',
+      'zh-CN':
+        '「保存历史」决定本机录音保留多久。服务商的留存规则见 Pressay 设置中列出的隐私政策。',
       'en-US':
-        'Desktop recordings follow your local history settings. See the recognition service’s privacy policy for its retention practices.',
-      'zh-TW': '桌面錄音依本機歷史紀錄設定保存。辨識服務的保留方式請見其隱私權政策。',
+        'Your history settings control how long your device keeps recordings. See each provider’s privacy policy in Pressay settings for its retention rules.',
+      'zh-TW':
+        '「保存歷史紀錄」決定本機錄音保留多久。服務商的保留方式請見 Pressay 設定中列出的隱私權政策。',
     },
+    link: { label: TRUST_COPY.providersLink, path: '/trust/#third-party-services' },
   },
   {
     title: { 'zh-CN': '整段录音恢复', 'en-US': 'Full-recording recovery', 'zh-TW': '整段錄音復原' },
     summary: {
-      'zh-CN': '自动或手动恢复文字时，可能发送整段录音',
-      'en-US': 'Automatic or manual recovery may send the full recording.',
-      'zh-TW': '自動或手動復原文字時，可能傳送整段錄音',
+      'zh-CN': 'ElevenLabs 默认保留收到的整段录音和转写文字。',
+      'en-US': 'ElevenLabs keeps the full recording and transcript by default.',
+      'zh-TW': 'ElevenLabs 預設保留收到的整段錄音和轉錄文字。',
     },
     sent: {
-      'zh-CN': '最长 9 分钟的整段录音及词典词条。',
-      'en-US': 'The full recording, up to 9 minutes, and dictionary entries.',
-      'zh-TW': '最長 9 分鐘的整段錄音及詞典條目。',
+      'zh-CN':
+        '整段录音（最长 9 分钟）和词典词条。实时识别中断或额度用尽时，可能自动恢复文字。你也可以从历史记录手动恢复。',
+      'en-US':
+        'The full recording (up to 9 minutes) and dictionary entries. Recovery may start automatically if live recognition stops or your quota runs out. You can also start it from History.',
+      'zh-TW':
+        '整段錄音（最長 9 分鐘）和詞典條目。即時辨識中斷或額度用盡時，可能自動復原文字。你也可以從歷史紀錄手動復原。',
     },
     recipient: {
-      'zh-CN': '设备直接发送给 ElevenLabs。',
-      'en-US': 'Your device sends it directly to ElevenLabs.',
-      'zh-TW': '裝置直接傳送給 ElevenLabs。',
+      'zh-CN': '你的设备将录音直接发给 ElevenLabs，不经过 Pressay 服务器。',
+      'en-US':
+        'Your device sends the recording directly to ElevenLabs, bypassing Pressay’s servers.',
+      'zh-TW': '你的裝置將錄音直接傳給 ElevenLabs，不經過 Pressay 伺服器。',
     },
     retention: {
-      'zh-CN': '该服务默认保留音频和转录。',
+      'zh-CN': '该服务默认保留录音和转写文字。',
       'en-US': 'The service retains audio and transcripts by default.',
-      'zh-TW': '該服務預設保留音訊和轉錄。',
+      'zh-TW': '該服務預設保留錄音和轉錄文字。',
     },
   },
   {
@@ -149,15 +166,17 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
       'zh-TW': '文字整理與指令',
     },
     summary: {
-      'zh-CN': '按任务发送转录文字、上下文或你选中的文字',
+      'zh-CN': '按任务发送转写文字、上下文或你选中的文字',
       'en-US': 'The request may include transcribed text, context, or text you selected.',
       'zh-TW': '依任務傳送轉錄文字、上下文或你選取的文字',
     },
     sent: {
-      'zh-CN': '完成任务所需的转录文字、词典词条和上下文。使用指令时，也可能包含你选中的文字。',
+      'zh-CN':
+        '转写文字、词典词条和必要的上下文。电脑上可能包含当前应用和窗口中可读取的文字，手机上可能包含当前输入框中光标前后的文字和应用标识。使用指令时，也可能包含你选中的文字。',
       'en-US':
-        'The transcript, dictionary entries, and context needed for the task. A command may also include text you selected.',
-      'zh-TW': '完成任務所需的轉錄文字、詞典條目和上下文。使用指令時，也可能包含你選取的文字。',
+        'The transcript, dictionary entries, and necessary context. On a computer, this can include text from the active app and window. On a phone, it can include text around the cursor in the current field and the app identifier. A command may also include text you selected.',
+      'zh-TW':
+        '轉錄文字、詞典條目和必要的上下文。電腦上可能包含目前 App 和視窗中可讀取的文字，手機上可能包含目前輸入欄位中游標前後的文字和 App 識別碼。使用指令時，也可能包含你選取的文字。',
     },
     recipient: {
       'zh-CN': 'Pressay 与用于完成请求的文字处理服务。',

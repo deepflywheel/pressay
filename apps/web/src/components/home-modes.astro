@@ -1,5 +1,5 @@
 ---
-import { Button } from '@heroui/react';
+import { Button, Link } from '@heroui/react';
 import {
   HOME_MODES,
   HOME_COMMAND,
@@ -25,6 +25,8 @@ const { locale } = Astro.props;
 const t = (copy: Copy) => pick(locale, copy);
 const phrases = (copy: Copy) => t(copy).split(/(?<=[，。])/u);
 const [before, after] = t(language.example).split(t(language.preferred));
+const correction = t(HOME_COMMAND.createCorrection);
+const [request, details] = t(HOME_COMMAND.createInstruction).split(correction);
 const modes = [
   {
     id: 'dictation',
@@ -50,6 +52,19 @@ const modes = [
     <h2 id="modes-title">
       {phrases(HOME_MODES.title).map((part) => <span>{part}</span>)}
     </h2>
+    <Link href="#command-create" className="example-link">
+      {t(HOME_COMMAND.emailExample)}
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M2 8h12m-5-5 5 5-5 5" stroke-width="1.5" stroke-linejoin="round" />
+      </svg>
+    </Link>
   </div>
   <div class="mode-studio">
     <div class="mode-intro">
@@ -207,9 +222,8 @@ const modes = [
                 </div>
                 <div class="command-scene" data-static-scene data-scene="create">
                   <FeatureStack label={t(HOME_DICTATION.spoken)}>
-                    <p slot="source" class="scene-instruction">
-                      {t(HOME_COMMAND.createInstruction)}
-                    </p>
+                    <!-- prettier-ignore -->
+                    <p slot="source" class="scene-instruction">{request}<del>{correction}</del>{details}</p>
                     <AppWindow
                       slot="result"
                       app="Gmail"
@@ -281,7 +295,18 @@ const modes = [
 
 <style>
   #modes .section-heading {
-    margin-bottom: clamp(24px, 4vw, 52px);
+    margin-bottom: clamp(12px, 2vw, 28px);
+  }
+  #modes .section-heading :global(.example-link) {
+    margin-top: 8px;
+    min-height: 44px;
+    color: var(--muted);
+    font-size: 15px;
+    gap: 6px;
+    text-underline-offset: 4px;
+  }
+  #modes .section-heading :global(.example-link:is(:hover, :focus-visible)) {
+    color: var(--foreground);
   }
   #modes .section-heading h2 {
     max-width: 20em;
@@ -298,8 +323,12 @@ const modes = [
     text-wrap: balance;
   }
   #modes.interactive .mode-stage {
+    --scene-inset: clamp(20px, 2.2vw, 32px);
     min-height: clamp(360px, 31vw, 456px);
-    padding-block: clamp(20px, 2.2vw, 32px);
+    padding-block: var(--scene-inset);
+  }
+  #modes.interactive #command-create {
+    scroll-margin-top: calc(var(--site-anchor-offset) + var(--scene-inset) - 8px);
   }
   #modes .language-grid {
     margin-top: clamp(42px, 4vw, 64px);

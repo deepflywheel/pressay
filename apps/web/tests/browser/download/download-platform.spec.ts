@@ -102,6 +102,14 @@ for (const { locale, prefix } of LOCALES) {
       const labels = page.locator('[data-download-label]');
 
       await expect(labels).toHaveText(Array(3).fill(DOWNLOAD_CTA[device.expected][locale]));
+      const trigger = {
+        mac: /Fn/u,
+        windows: /右 Alt|right Alt/u,
+        android: /Pressay (键盘|鍵盤|Keyboard)/u,
+        ios: /Pressay (键盘|鍵盤|Keyboard)/u,
+        generic: /你说|你說|You say/u,
+      }[device.expected];
+      await expect(page.locator('[data-reply-hint]')).toHaveText(trigger);
       const hint = page.locator('[data-device-hint]');
       await expect(hint).toContainText(/Pressay (键盘|鍵盤|keyboard)/u);
       if (device.expected === 'mac') await expect(hint).toContainText('Fn');

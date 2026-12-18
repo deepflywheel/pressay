@@ -57,7 +57,31 @@ describe('首页 1.0', () => {
       );
       const position = siblings.indexOf(section);
       expect(siblings[position - 1]?.classList.contains('home-hero')).toBe(true);
-      expect(siblings[position + 1]?.id).toBe('everywhere');
+      const source = document.querySelector('#open-source')!;
+      expect(source).not.toBeNull();
+      expect(siblings[position + 1]).toBe(source);
+      expect(siblings[position + 2]?.id).toBe('everywhere');
+      expect(section.querySelector('.privacy-reason')?.textContent).toBe(
+        HOME_PRIVACY.reason[locale],
+      );
+      const route = section.querySelector('figure')!;
+      const flow = HOME_PRIVACY.diagram;
+      expect(route.getAttribute('aria-label')).toBe(flow.label[locale]);
+      expect(
+        [...route.querySelectorAll('[data-node]')].map((node) => node.textContent?.trim()),
+      ).toEqual([flow.provider[locale], flow.device[locale], flow.cloud[locale]]);
+      for (const [data, from, to] of [
+        ['audio', 'device', 'provider'],
+        ['transcript', 'provider', 'device'],
+        ['context', 'device', 'cloud'],
+        ['result', 'cloud', 'device'],
+      ] as const) {
+        const arrow = route.querySelector(`[data-transfer="${data}"]`)!;
+        expect(arrow.textContent?.trim()).toBe(flow[data][locale]);
+        expect(arrow.getAttribute('aria-label')).toBe(
+          `${flow[data][locale]} · ${flow[from][locale]} → ${flow[to][locale]}`,
+        );
+      }
       expect(section.querySelector('.privacy-story')?.textContent).toBe(HOME_PRIVACY.story[locale]);
       expect(section.querySelector('.privacy-label')?.textContent).toBe(HOME_PRIVACY.label[locale]);
       expect(section.querySelector('h2')?.textContent).toBe(HOME_PRIVACY.title[locale]);
@@ -68,7 +92,7 @@ describe('首页 1.0', () => {
       expect(heading.compareDocumentPosition(points)).toBe(4);
       expect(section.querySelector('.privacy-lock, .privacy-eyebrow')).toBeNull();
       expect(document.querySelector('.hero-actions .flow-link')?.getAttribute('href')).toBe(
-        '/' + prefix + '/trust/',
+        '#privacy',
       );
       expect(document.querySelector('.audio-route strong')?.textContent).toBe(
         HOME_HERO.privacy[locale],
@@ -77,7 +101,7 @@ describe('首页 1.0', () => {
         [...section.querySelectorAll('[data-privacy-point]')].map((point) =>
           point.getAttribute('data-privacy-point'),
         ),
-      ).toEqual(['audio', 'text', 'history']);
+      ).toEqual(['audio', 'history', 'text']);
       for (const point of HOME_PRIVACY.points) {
         const item = section.querySelector(`[data-privacy-point="${point.id}"]`)!;
         expect(item.querySelector('h3')?.textContent).toBe(point.title[locale]);
@@ -86,10 +110,21 @@ describe('首页 1.0', () => {
       }
       expect([...section.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
         `/${prefix}/trust/`,
-        'https://github.com/deepflywheel/pressay',
         `/${prefix}/privacy/`,
       ]);
-      expect(section.querySelector('.privacy-open-source')?.textContent).toBe(
+      expect(source.querySelector('h2')?.textContent).toBe(HOME_PRIVACY.sourceTitle[locale]);
+      const links = [...source.querySelectorAll('a')];
+      const github = 'https://github.com/deepflywheel/pressay';
+      expect(links.map((a) => a.getAttribute('href'))).toEqual([
+        github,
+        `${github}/blob/main/docs/architecture.md#voice-and-data-flow`,
+        `${github}/blob/main/apps/docs/src/content/docs/${prefix}/self-hosting.md`,
+      ]);
+      for (const a of links) {
+        expect(a.getAttribute('target')).toBe('_blank');
+        expect(a.getAttribute('rel')).toContain('noopener');
+      }
+      expect(source.querySelector('.privacy-open-source')?.textContent).toBe(
         HOME_PRIVACY.openSource[locale],
       );
       expect(section.querySelector(`a[href="/${prefix}/trust/"]`)?.textContent?.trim()).toBe(
@@ -131,6 +166,9 @@ describe('首页 1.0', () => {
       const document = new JSDOM(html).window.document;
       const disclosure = document.querySelector('.audio-route')!;
       expect(disclosure.textContent).toContain(HOME_HERO.destination[locale]);
+      expect(disclosure.querySelector('a[href="#open-source"]')?.textContent).toBe(
+        HOME_HERO.open[locale],
+      );
       expect(disclosure.nextElementSibling?.querySelector('.hero-download')).not.toBeNull();
       expect(document.querySelector('.hero-lede')?.textContent).toBe(HOME_HERO.lede[locale]);
       expect(document.querySelectorAll('.intro-copy [data-platform-cta]')).toHaveLength(1);
@@ -412,7 +450,7 @@ describe('首页 1.0', () => {
           page.getAttribute('data-command-page'),
         ),
       ).toEqual(['edit', 'screen', 'create']);
-      // Two examples have the same layout as the practice window for the first experience: the icon and name are placed at the top, the sample text is below, and the sample sentences are also the same.
+      // Examples use the app icon, name and draft layout familiar from onboarding.
       const field = doc.querySelector('#translation [data-command-page="field"]')!;
       const fieldWindows = [...field.querySelectorAll('.app-window')];
       expect(fieldWindows).toHaveLength(1);

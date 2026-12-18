@@ -1,27 +1,29 @@
 .reply-demo {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
+  width: min(1220px, calc(100% - 2 * var(--site-gutter)));
+  margin: clamp(32px, 10svh - 40px, 68px) auto 0;
   display: grid;
   grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.1fr);
-  gap: clamp(32px, 5vw, 82px);
+  gap: clamp(32px, 6vw, 100px);
   align-items: center;
-  padding: 48px clamp(42px, 6.5vw, 100px);
-  min-height: clamp(288px, min(33vw, 50svh - 64px), 432px);
-  margin-top: clamp(38px, 15svh - 72px, 70px);
-  border-radius: clamp(20px, 2.25vw, 32px);
-  background: var(--surface-secondary);
+  padding: 42px clamp(32px, 4vw, 76px) clamp(54px, 8svh, 94px);
+  min-height: clamp(304px, 46svh - 18px, 536px);
 }
 .reply-landscape {
   position: absolute;
-  inset: 0;
+  inset: auto 0 0;
   object-fit: cover;
+  object-position: center 48%;
   width: 100%;
-  height: 100%;
+  height: 69%;
   z-index: -1;
+  mask-image: linear-gradient(transparent, rgb(0 0 0 / 15%) 21%, black 50%);
 }
 .dark .reply-landscape {
-  opacity: 0.72;
+  opacity: 0.78;
+}
+.reply-source,
+.reply-conversation {
+  filter: drop-shadow(0 12px 24px color-mix(in srgb, var(--color-float-shadow) 13%, transparent));
 }
 .reply-source {
   border-radius: 24px;
@@ -264,10 +266,13 @@
   .reply-demo {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
-    padding: clamp(24px, 7vw, 44px) 18px;
+    padding: clamp(24px, 7vw, 44px) 0 clamp(44px, 9vw, 72px);
     gap: 22px;
-    margin-top: 32px;
+    margin-top: 24px;
     min-height: 0;
+  }
+  .reply-landscape {
+    height: 54%;
   }
   .reply-source,
   .reply-destination {
@@ -302,7 +307,7 @@
 }
 @media (max-width: 365px) {
   .reply-demo {
-    padding: 22px 13px;
+    padding: 22px 0 40px;
   }
   .reply-source {
     padding: 10px 14px 14px;

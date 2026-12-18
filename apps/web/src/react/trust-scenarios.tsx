@@ -33,7 +33,7 @@ export default function TrustScenarios({ locale }: { readonly locale: SiteLocale
                 <span className="text-xl font-medium tracking-tight">
                   {pick(locale, scenario.title)}
                 </span>
-                <span className="text-base leading-[1.6] font-normal text-muted">
+                <span className="text-base leading-[1.6] font-normal text-pretty text-muted">
                   {pick(locale, scenario.summary)}
                 </span>
               </span>
@@ -52,10 +52,11 @@ export default function TrustScenarios({ locale }: { readonly locale: SiteLocale
                       {pick(locale, scenario[field])}
                       {field === 'retention' && scenario.link && (
                         <Link
-                          className="mt-1 block text-[15px] font-medium"
+                          className="mt-1 inline-flex min-h-11 items-center gap-2 text-[15px] font-medium"
                           href={localizedPath(scenario.link.path, locale)}
                         >
                           {pick(locale, scenario.link.label)}
+                          <span aria-hidden="true">→</span>
                         </Link>
                       )}
                     </dd>

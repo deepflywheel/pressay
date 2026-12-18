@@ -1,0 +1,386 @@
+.privacy-section {
+  --privacy-muted: color-mix(in srgb, var(--muted) 84%, var(--foreground));
+  background: var(--background);
+  scroll-margin-top: var(--site-header-height);
+  padding-block: clamp(60px, 6.5vw, 76px) clamp(50px, 5.2vw, 56px);
+}
+.dark .privacy-section {
+  background: var(--surface-secondary);
+}
+.privacy-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  column-gap: clamp(36px, 6.5vw, 100px);
+}
+.privacy-label,
+.source-label {
+  color: var(--privacy-muted, var(--muted));
+  font-weight: 550;
+  font-size: 16px;
+  line-height: 1.4;
+  margin-bottom: 16px;
+}
+#privacy-title {
+  white-space: pre-line;
+  font-size: clamp(38px, 4.1vw, 58px);
+  letter-spacing: -0.044em;
+  line-height: 1.2;
+}
+#privacy-title:lang(en) {
+  font-size: clamp(36px, 4vw, 57px);
+  line-height: 1.08;
+}
+.privacy-caption,
+.privacy-open-source {
+  font-size: clamp(17px, 1.36vw, 20px);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.privacy-reason {
+  margin-top: 12px;
+  color: var(--privacy-muted);
+}
+.dictation-route {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr 1.4fr 1fr;
+  align-items: center;
+  margin-block: clamp(40px, 4.6vw, 54px);
+  position: relative;
+}
+.route-node {
+  display: grid;
+  justify-items: center;
+  gap: 11px;
+  font-size: clamp(16px, 1.38vw, 20px);
+  font-weight: 560;
+  text-align: center;
+  letter-spacing: -0.024em;
+}
+.route-symbol {
+  width: clamp(68px, 6.4vw, 88px);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.route-sound {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.route-pair {
+  display: grid;
+  gap: 20px;
+  align-items: center;
+}
+.route-leg {
+  display: grid;
+  gap: 8px;
+  color: var(--privacy-muted);
+  text-align: center;
+  font-size: clamp(14px, 1.15vw, 16px);
+  white-space: nowrap;
+  font-weight: 500;
+}
+.route-leg i {
+  color: var(--privacy-muted);
+  display: block;
+  position: relative;
+  height: 1.5px;
+  background: color-mix(in srgb, currentColor 60%, transparent);
+}
+.route-leg[data-transfer='audio'] i {
+  color: var(--accent);
+  background: currentColor;
+}
+.route-leg i::after {
+  content: '';
+  display: block;
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-top: 1.8px solid currentColor;
+  border-right: 1.8px solid currentColor;
+  transform: translateY(-50%) rotate(45deg);
+}
+.route-leg:is([data-transfer='audio'], [data-transfer='result']) i {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .dictation-route {
+      view-timeline-name: --route;
+    }
+    .route-leg i::before {
+      content: '';
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      animation: follow-leg linear both;
+      animation-timeline: --route;
+      animation-range: entry 15% cover 28%;
+    }
+    .route-leg[data-transfer='transcript'] i::before {
+      animation-range: cover 28% cover 39%;
+    }
+    .route-leg[data-transfer='context'] i::before {
+      animation-range: cover 39% cover 50%;
+    }
+    .route-leg[data-transfer='result'] i::before {
+      animation-range: cover 50% cover 61%;
+    }
+    @keyframes follow-leg {
+      0% {
+        left: 0;
+        opacity: 0;
+      }
+      18%,
+      82% {
+        opacity: 1;
+      }
+      100% {
+        left: 100%;
+        opacity: 0;
+      }
+    }
+  }
+}
+.privacy-points {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(24px, 4vw, 66px);
+}
+.privacy-points li {
+  padding-top: 23px;
+  border-top: 1px solid var(--separator);
+}
+.privacy-points h3 {
+  font-size: clamp(19px, 1.6vw, 23px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.4;
+}
+.privacy-points p {
+  margin-top: 9px;
+  font-size: clamp(16px, 1.18vw, 17px);
+  line-height: 1.65;
+  color: var(--privacy-muted);
+  text-wrap: pretty;
+}
+.privacy-links {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 28px;
+  margin-top: 30px;
+}
+.privacy-links a {
+  min-height: 44px;
+  font-size: 16px;
+  gap: 8px;
+  font-weight: 550;
+  color: var(--foreground);
+  text-underline-offset: 5px;
+}
+.privacy-links a:last-child {
+  color: var(--privacy-muted);
+}
+#open-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: clamp(48px, 6vw, 90px);
+  align-items: center;
+}
+.source-label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+#source-title {
+  font-size: clamp(34px, 3.44vw, 51px);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.privacy-open-source {
+  margin-top: 22px;
+  color: var(--muted);
+}
+.source-links {
+  border-block: 1px solid var(--separator);
+}
+.source-links li + li {
+  border-top: 1px solid var(--separator);
+}
+.source-links a {
+  display: flex;
+  width: 100%;
+  min-height: 72px;
+  gap: 14px;
+  padding: clamp(18px, 1.65vw, 25px) 0;
+  color: var(--foreground);
+  font-size: clamp(18px, 1.43vw, 21px);
+  text-decoration: none;
+}
+.source-links strong {
+  font-weight: 560;
+  letter-spacing: -0.02em;
+}
+.source-links span {
+  font-size: 15px;
+  color: var(--muted);
+  margin-left: auto;
+}
+.source-links svg {
+  flex: none;
+}
+.source-links a:is(:hover, :focus-visible) svg {
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .source-links svg {
+    transition: transform 180ms ease;
+  }
+  .source-links a:is(:hover, :focus-visible) svg {
+    transform: translate(2px, -2px);
+  }
+}
+@media (max-width: 1000px) {
+  #open-source,
+  .privacy-content {
+    gap: 30px;
+  }
+  .source-links a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1px 12px;
+    padding-block: 12px;
+  }
+  .source-links span {
+    margin: 0;
+  }
+  .source-links svg {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+  .dictation-route {
+    margin-block: 16px;
+  }
+  .privacy-links {
+    margin: 0;
+  }
+}
+@media (max-width: 850px) {
+  #open-source,
+  .privacy-content {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 640px;
+  }
+  .privacy-content {
+    gap: 22px;
+  }
+  .privacy-section {
+    padding-block: 56px 38px;
+  }
+  .privacy-label,
+  .source-label {
+    font-size: 14px;
+    margin-bottom: 14px;
+  }
+  #privacy-title {
+    font-size: clamp(32px, 10vw, 46px);
+  }
+  #privacy-title:lang(en) {
+    font-size: clamp(32px, 9vw, 44px);
+  }
+  .privacy-caption,
+  .privacy-open-source,
+  .privacy-points p {
+    font-size: 16px;
+  }
+  .privacy-open-source {
+    margin-top: 14px;
+  }
+  .privacy-points {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .privacy-points li {
+    padding-top: 18px;
+  }
+  .privacy-points p {
+    margin-top: 6px;
+  }
+  .privacy-links {
+    justify-content: start;
+    column-gap: 22px;
+  }
+  .privacy-links a {
+    font-size: 15px;
+  }
+  .route-node {
+    font-size: 15px;
+  }
+  .route-symbol {
+    width: 60px;
+  }
+  .route-pair {
+    margin-inline: 10px;
+  }
+}
+@media (max-width: 630px) {
+  .dictation-route {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin: 10px auto;
+    width: 100%;
+    max-width: 420px;
+  }
+  .route-node {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 16px;
+  }
+  .route-symbol {
+    width: 48px;
+  }
+  .route-pair {
+    display: grid;
+    margin: 0;
+    gap: 0;
+    grid-template-columns: 1fr 1fr;
+  }
+  .route-leg {
+    display: flex;
+    align-items: center;
+    position: relative;
+    justify-content: center;
+    white-space: normal;
+    min-height: 56px;
+    padding-inline: 14px;
+    text-wrap: balance;
+  }
+  .route-leg i {
+    position: absolute;
+    width: 50px;
+    left: calc(100% - 37px);
+    transform: rotate(90deg);
+  }
+  .route-leg:nth-child(2) i {
+    left: -13px;
+  }
+  .route-leg:is([data-transfer='audio'], [data-transfer='result']) i {
+    transform: rotate(-90deg);
+  }
+}

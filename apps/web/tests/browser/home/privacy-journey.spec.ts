@@ -41,17 +41,48 @@ for (const [locale, reply, provider, routing] of journeys) {
       expect(lines).toBeCloseTo(2, 1);
       await expect(privacy.locator('[data-privacy-point]')).toHaveCount(3);
       const links = privacy.locator('.privacy-links a');
-      await expect(links).toHaveCount(3);
+      await expect(links).toHaveCount(2);
       const positions = await links.evaluateAll((items) =>
         items.map((item) => item.getBoundingClientRect().top),
       );
       expect(new Set(positions).size).toBe(1);
       await expect(privacy.locator('a').first()).toHaveAttribute('href', `/${locale}/trust/`);
+      await route.locator('a').click();
+      await expect(page).toHaveURL(new RegExp(`/${locale}/#open-source$`));
+      await expect(page.locator('#source-title')).toBeInViewport({ ratio: 1 });
       await flow.click();
+      await expect(page).toHaveURL(new RegExp(`/${locale}/#privacy$`));
+      await expect(privacy.locator('h2')).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(async () => Math.round((await privacy.boundingBox())!.y))
+        .toBe(Math.round((await page.locator('header').first().boundingBox())!.height));
+      const routeParts = await privacy.locator('.dictation-route > div').evaluateAll(
+        (items, vertical) =>
+          items.map((item) => {
+            const rect = item.getBoundingClientRect();
+            return vertical ? [rect.top, rect.bottom] : [rect.left, rect.right];
+          }),
+        width <= 630,
+      );
+      expect(routeParts).toHaveLength(5);
+      for (let i = 1; i < routeParts.length; i++) {
+        expect(routeParts[i]![0]!).toBeGreaterThanOrEqual(routeParts[i - 1]![1]! - 1);
+      }
+      await expect(page.locator('#open-source .source-links a')).toHaveCount(3);
+      await links.first().click();
       await expect(page).toHaveURL(new RegExp(`/${locale}/trust/$`));
       const routes = page.locator('.trust-routes');
       await expect(routes.locator('dt')).toHaveCount(2);
-      await expect(routes.locator('dd').first()).toContainText(provider);
+      await expect(routes.locator('dt').first()).toContainText(
+        /识别服务商|辨識服務商|speech provider/u,
+      );
+      await expect(routes.locator('dd').first()).toContainText('Soniox');
+      await expect(routes.locator('dd').first()).toContainText(
+        /阿里云百炼|阿里雲百煉|Alibaba Cloud Model Studio/u,
+      );
+      await expect(routes.locator('dd').first()).toContainText(
+        /不经过 Pressay|不經過 Pressay|bypasses Pressay/u,
+      );
       await expect(routes.locator('dd').last()).toContainText('Pressay');
       await expect(page.locator('#data-use')).toBeVisible();
     });

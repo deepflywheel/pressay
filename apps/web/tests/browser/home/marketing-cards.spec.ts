@@ -14,9 +14,9 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           await expect(page.locator('.header-lockup')).toBeVisible();
         }
         const canvases = page.locator(
-          '#everywhere, .mode-canvas, .language-grid article, #privacy, #devices, #download-cta',
+          '#everywhere, .mode-canvas, .language-grid article, #privacy, #open-source, #devices, #download-cta',
         );
-        await expect(canvases).toHaveCount(7);
+        await expect(canvases).toHaveCount(8);
         await expect(page.locator('#ask')).toHaveCount(0);
         const app = page.locator('.app-tile[data-app="gmail"]').first();
         await expect(app.locator('span')).toHaveText('Gmail');
@@ -34,7 +34,8 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           /images\/shore\.webp/u,
         );
         await expect(page.locator('.privacy-points li')).toHaveCount(3);
-        await expect(page.locator('.privacy-links a')).toHaveCount(3);
+        await expect(page.locator('.privacy-links a')).toHaveCount(2);
+        await expect(page.locator('.source-links a')).toHaveCount(3);
         await expect(stage.locator('.compose')).toHaveCount(4);
         for (const choice of await stage.locator('.mode-choices button').all()) {
           await choice.click();

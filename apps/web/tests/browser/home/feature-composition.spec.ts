@@ -78,13 +78,18 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           }
           await expectReadableSceneText(panel, [8, 2, 9][index]!);
         }
-        const email = page.locator('[data-command-page="create"] .scene-result');
+        const draft = page.locator('[data-command-page="create"]');
+        const request = draft.locator('.scene-instruction');
+        const email = draft.locator('.scene-result');
+        await expect(request.locator('del')).toHaveText(/五十[张張]，不[对對]，|50, sorry,/u);
+        await expect(request).toContainText(/八十[张張]|80 posters/u);
+        await expect(email).not.toContainText(/五十|50/u);
         const parts = (await email.innerText()).split('\n\n');
         expect(parts).toHaveLength(3);
-        expect(parts[0]).toBe(locale === 'en' ? 'Hi,' : '你好，');
-        expect(parts[1]).toMatch(/明天下午|tomorrow afternoon/u);
-        expect(parts[1]).toMatch(/期待你的回[复覆]|Looking forward/u);
-        expect(parts[2]).toBe(locale === 'en' ? 'Best,\nLi Ming' : '祝好，\n李明');
+        expect(parts[0]).toBe(locale === 'en' ? 'Hi Alex,' : '小林你好，');
+        expect(parts[1]).toMatch(/80 [张張].*[周週]五|80 posters.*pickup on Friday/u);
+        expect(parts[1]).toMatch(/今天.*打.*[样樣]|proof today/u);
+        expect(parts[2]).toMatch(/^(谢谢，\n李明|謝謝，\n李明|Thanks,\nLi Ming)$/u);
         await expect(email).toHaveCSS('white-space', 'pre-line');
         await page.locator('#commands .mode-examples button').nth(1).click();
         const icon = page.locator('.translate-screen-scene img[src="/app-icons/chrome.webp"]');

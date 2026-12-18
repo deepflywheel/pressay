@@ -172,8 +172,7 @@ const items = [
 
 <style>
   .site-header {
-    --bar-height: 88px;
-    height: var(--bar-height);
+    height: var(--site-header-height);
     padding-inline: var(--site-gutter);
     background: var(--surface);
   }
@@ -293,9 +292,6 @@ const items = [
     }
   }
   @media (max-width: 1079px) {
-    .site-header {
-      --bar-height: 72px;
-    }
     .home-nav {
       display: none;
     }
@@ -308,9 +304,6 @@ const items = [
     }
   }
   @media (max-width: 767px) {
-    .site-header {
-      --bar-height: 64px;
-    }
     .site-header-bar {
       gap: 6px;
     }

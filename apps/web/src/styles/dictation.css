@@ -68,9 +68,16 @@
     display: inline-block;
     max-width: 100%;
   }
-  .cleanup-text del {
+  .cleanup-text del,
+  .scene-instruction del {
     color: var(--muted);
     text-decoration-thickness: 1.5px;
+  }
+  .scene-instruction del {
+    white-space: nowrap;
+  }
+  #command-create .scene-instruction:lang(zh) {
+    word-break: keep-all;
   }
   .scene-result {
     padding-right: 4px;
