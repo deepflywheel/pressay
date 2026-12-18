@@ -81,18 +81,11 @@ const cases: Record<string, readonly RenderRun[]> = {
     '/login/?next=',
     '/subscribe/',
   ]),
-  '../src/components/app-compatibility.astro': [
+  '../src/components/github-mark.astro': [
     {
       path: '/',
-      props: { locale: 'zh-CN', download: '/Pressay.dmg' },
-      contains: [
-        'data-app-marquee',
-        'data-marquee-direction="right"',
-        'data-marquee-direction="left"',
-        'data-app="slack"',
-        'data-app="gmail"',
-      ],
-      excludes: ['<small', 'app-brand'],
+      props: { class: 'source-mark' },
+      contains: ['class="source-mark"', 'aria-hidden="true"', 'viewBox="0 0 16 16"'],
     },
   ],
   '../src/components/brand.astro': [
@@ -260,19 +253,14 @@ const cases: Record<string, readonly RenderRun[]> = {
     'href="#',
     'pressay@deepflywheel.com',
   ]),
-  '../src/components/dictation.astro': localizedRuns('/', [
-    'data-cleanup-page="filler"',
-    'data-cleanup-page="formatting"',
-    'data-spoken-source',
-    'data-feature-result',
-  ]),
   '../src/components/home-modes.astro': localizedRuns('/', [
     'id="modes"',
     'id="dictation"',
     'id="translation"',
     'id="commands"',
-    'class="language-grid"',
-    'class="example"',
+    'data-spoken-source',
+    'data-feature-result',
+    'id="command-create"',
   ]),
   '../src/components/mac-download.astro': localizedRuns('/download/ready/', [
     'data-download-file',
@@ -298,57 +286,8 @@ const cases: Record<string, readonly RenderRun[]> = {
       contains: ['data-download-file'],
     },
   ],
-  '../src/components/app-window.astro': [
-    {
-      path: '/',
-      props: { app: 'WhatsApp', icon: 'WhatsApp', label: '示意' },
-      slots: { default: '<p>原文</p>' },
-      contains: [
-        'app-window',
-        'app-window-header',
-        '/app-icons/WhatsApp.webp',
-        'WhatsApp',
-        'aria-label="示意"',
-        '原文',
-      ],
-    },
-  ],
-  '../src/components/feature-stack.astro': [
-    {
-      path: '/',
-      props: { instruction: '改得更简洁一点。' },
-      slots: { source: '<p>原文</p>', result: '<p>结果</p>' },
-      contains: [
-        'data-feature-source',
-        'data-spoken-source',
-        'data-feature-result',
-        '原文',
-        '改得更简洁一点。',
-        '结果',
-        'waveform',
-      ],
-      excludes: ['flow-arrow', 'voice-capsule', 'data-playing'],
-    },
-  ],
-  '../src/components/scene-speech.astro': [
-    {
-      path: '/',
-      contains: ['waveform'],
-      excludes: ['scene-instruction', 'scene-shortcut', '<kbd', '<q'],
-    },
-  ],
-  '../src/components/selection-pointer.astro': [
-    { path: '/', contains: ['selection-pointer', 'aria-hidden="true"'] },
-  ],
   '../src/components/voice-waveform.astro': [
     { path: '/', contains: ['waveform', '--bar-height'], excludes: ['data-playing'] },
-  ],
-  '../src/components/voice-capsule.astro': [
-    {
-      path: '/',
-      contains: ['waveform'],
-      excludes: ['capsule-label', 'capsule-stop', 'capsule-cancel', 'capsule-confirm', '<svg'],
-    },
   ],
   '../src/components/reading-index.astro': [
     {
@@ -359,16 +298,18 @@ const cases: Record<string, readonly RenderRun[]> = {
   ],
   '../src/components/reply-demo.astro': localizedRuns('/', [
     'class="reply-answer"',
-    'data-reply="complete"',
-    '/images/ridge.webp',
+    'data-reply="idle"',
+    'aria-controls="reply-example"',
+    'voice-capsule',
     'reply-play',
   ]),
   '../src/components/home-page.astro': [
     ...localizedRuns('/', [
       'data-platform-cta',
-      'class="audio-route"',
+      'class="hero-lede"',
+      '/images/ridge.webp',
       'id="dictation"',
-      'class="reply-demo"',
+      'data-reply="idle"',
       'href="https://github.com/deepflywheel/pressay"',
     ]),
     {
@@ -377,14 +318,17 @@ const cases: Record<string, readonly RenderRun[]> = {
       contains: [
         '开源、隐私优先的 AI 语音输入法',
         '我在西门。你别绕了，我去找你。',
-        '支持 100 多种语言',
+        '口述时，你的声音不经过 Pressay 服务器。',
       ],
       excludes: ['速度比打字快 4 倍', '每周节省 1 天'],
     },
     {
       path: '/en/',
       props: { locale: 'en-US' },
-      contains: ['Open-source dictation.', 'It bypasses Pressay’s servers.'],
+      contains: [
+        'Open-source dictation.',
+        'When you dictate, your audio bypasses Pressay’s servers.',
+      ],
       excludes: ['4× faster than typing.'],
     },
   ],
@@ -412,9 +356,7 @@ const cases: Record<string, readonly RenderRun[]> = {
       'id="download-cta"',
       'data-download-label',
       `href="/${localePath(locale)}/download/"`,
-      ...['macos', 'windows', 'ios', 'android'].map(
-        (id) => `href="/${localePath(locale)}/download/#${id}"`,
-      ),
+      'other-platforms',
     ],
     excludes: ['disabled', 'id="ask"'],
   })),
@@ -426,11 +368,11 @@ const cases: Record<string, readonly RenderRun[]> = {
   '../src/components/home-privacy.astro': localizedRuns('/', [
     'id="privacy"',
     'aria-labelledby="privacy-title"',
-    'class="privacy-points"',
+    'class="dictation-route"',
     'href="https://github.com/deepflywheel/pressay"',
-    'data-privacy-point="audio"',
-    'data-privacy-point="text"',
-    'data-privacy-point="history"',
+    'data-transfer="audio"',
+    'data-transfer="context"',
+    'class="mark-study"',
   ]),
   '../src/components/legal-page.astro': [
     ...localizedRuns('/privacy/', [

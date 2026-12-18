@@ -1,5 +1,57 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { mockBilling } from '../billing-fixture';
+
+async function checkTheme(page: Page, scheme: 'light' | 'dark') {
+  const dark = scheme === 'dark';
+  await expect(page.locator('html.dark')).toHaveCount(dark ? 1 : 0);
+  const colors = await page.evaluate(() => {
+    const swatch = document.createElement('div');
+    document.body.append(swatch);
+    const token = (name: string) => {
+      swatch.style.backgroundColor = 'var(--' + name + ')';
+      return getComputedStyle(swatch).backgroundColor;
+    };
+    const result = {
+      background: token('background'),
+      surface: token('surface'),
+      foreground: token('foreground'),
+      accent: token('accent'),
+      muted: token('muted'),
+    };
+    swatch.remove();
+    return result;
+  });
+  expect(colors.background).not.toBe(colors.surface);
+  await expect(page.locator('body')).toHaveCSS(
+    'background-color',
+    dark ? colors.background : colors.surface,
+  );
+  await expect(page.locator('.reply-landscape')).toHaveCSS('opacity', dark ? '0.74' : '1');
+  await expect(page.locator('#privacy')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.locator('[data-transfer="audio"]')).toHaveCSS('color', colors.accent);
+  await expect(page.locator('[data-transfer="context"]')).toHaveCSS('color', colors.muted);
+  await expect(page.locator('#open-source')).toHaveCSS(
+    'background-color',
+    dark ? colors.surface : colors.background,
+  );
+  await expect(page.locator('.mark-study svg path')).toHaveCSS('fill', colors.foreground);
+  await expect(page.locator('.mode-stage')).toHaveCSS(
+    'background-blend-mode',
+    dark ? 'multiply' : 'normal',
+  );
+  for (const selector of ['.hero-download', '.final-cta .cta-download']) {
+    await expect(page.locator(selector)).toHaveCSS('background-color', colors.foreground);
+  }
+  for (const selector of [
+    '.reply-source',
+    '.reply-input',
+    '.scene-speech:visible',
+    '.scene-draft:visible',
+  ]) {
+    await expect(page.locator(selector)).toHaveCSS('background-color', colors.surface);
+  }
+}
 
 for (const locale of ['zh-hans', 'en', 'zh-hant']) {
   for (const width of [1440, 390]) {
@@ -20,60 +72,37 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         await expect
           .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
           .toBeGreaterThanOrEqual(2000);
-        await expect(page.locator('.mode-stage').first()).toHaveCSS(
-          'background-image',
-          /shore\.webp/u,
+        await expect(image).toHaveCSS('object-fit', 'cover');
+        await expect(image).toHaveCSS('mask-image', /linear-gradient/u);
+        await expect(page.locator('.mode-stage')).toHaveCSS('background-image', /shore\.webp/u);
+        await expect(page.locator('.mode-stage')).toHaveCSS('background-size', 'cover');
+        await expect(page.locator('.mode-stage')).toHaveCSS(
+          'border-radius',
+          width === 390 ? '16px' : '22px',
         );
-        await expect(page.locator('.privacy-points li')).toHaveCount(3);
-        await expect(page.locator('#privacy')).toHaveCSS('background-image', 'none');
-        expect((await page.locator('#privacy').boundingBox())!.width).toBe(width);
-        const apps = page.locator('.app-marquee-window');
-        for (const row of await apps.locator('.app-marquee-track').all()) {
-          const labels = row.locator('.app-marquee-group').first().locator('.app-tile');
-          const visible = await labels.evaluateAll((tiles) => {
-            const area = tiles[0]!.closest('.app-marquee-track')!.getBoundingClientRect();
-            return tiles
-              .map((el) => el.getBoundingClientRect())
-              .filter((box) => box.y < area.bottom)
-              .map(
-                (box) =>
-                  box.left >= area.left - 1 &&
-                  box.right <= area.right + 1 &&
-                  box.bottom <= area.bottom + 1,
-              );
-          });
-          expect(visible.length).toBeGreaterThanOrEqual(2);
-          expect(visible.every(Boolean)).toBe(true);
+        await expect(page.locator('#privacy .route-node')).toHaveCount(3);
+        await expect(page.locator('.mark-study')).toBeVisible();
+        for (const selector of ['.home-hero', '#privacy', '#open-source', '#devices']) {
+          const section = page.locator(selector);
+          await expect(section).toHaveCSS('background-image', 'none');
+          expect((await section.boundingBox())!.width).toBe(width);
         }
-        await expect(page.locator('.signal, .privacy-lock, .closing-wave')).toHaveCount(0);
-        await expect(page.locator('#privacy')).toHaveCSS(
-          'background-color',
-          scheme === 'light' ? 'oklch(0.9702 0.01 273.85)' : 'oklch(0.257 0.015 273.85)',
-        );
-        const tokens = await page.evaluate(() => {
-          const swatch = document.createElement('div');
-          document.body.append(swatch);
-          const colors = ['--foreground', '--surface'].map((name) => {
-            swatch.style.backgroundColor = `var(${name})`;
-            return getComputedStyle(swatch).backgroundColor;
-          });
-          swatch.remove();
-          return colors;
-        });
-        await expect(page.locator('.final-cta .cta-download')).toHaveCSS(
-          'background-color',
-          tokens[0]!,
-        );
-        await expect(page.locator('.reply-input')).toHaveCSS('background-color', tokens[1]!);
-
+        await expect(
+          page.locator(
+            '.signal, .privacy-lock, .closing-wave, .privacy-points, .app-marquee-window',
+          ),
+        ).toHaveCount(0);
+        await checkTheme(page, scheme);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           width,
         );
         if (locale === 'zh-hans') {
           for (const [name, selector] of [
             ['hero', '.home-hero'],
-            ['dictation', '.mode-canvas'],
             ['privacy', '#privacy'],
+            ['open-source', '#open-source'],
+            ['examples', '.mode-stage'],
+            ['download', '#devices'],
           ] as const) {
             await page.locator(selector).screenshot({
               path: testInfo.outputPath(`${name}.png`),
@@ -81,12 +110,9 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
             });
           }
         }
-        await page.emulateMedia({ colorScheme: scheme === 'light' ? 'dark' : 'light' });
-
-        await expect(page.locator('#privacy')).toHaveCSS(
-          'background-color',
-          scheme === 'light' ? 'oklch(0.257 0.015 273.85)' : 'oklch(0.9702 0.01 273.85)',
-        );
+        const next = scheme === 'light' ? 'dark' : 'light';
+        await page.emulateMedia({ colorScheme: next });
+        await checkTheme(page, next);
       });
     }
   }
@@ -134,37 +160,29 @@ test('内页的阅读区、定价和下载保留纯色，登录与交接采用�
   await expect(page.locator('main .scene-backdrop')).toHaveCount(0);
 });
 
-test('App rows slow down on hover without losing the loop or changing download links', async ({
-  page,
-}) => {
+test('山景上的声波只在悬停时响应，减少动态效果下静止，下载入口保持不变', async ({ page }) => {
   await page.setViewportSize({ width: 1728, height: 990 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/zh-hans/');
-  const section = page.locator('#everywhere');
-  const scene = section.locator('.app-scene');
-  await scene.scrollIntoViewIfNeeded();
-  await expect(scene).toHaveAttribute('data-marquee-playing', 'true');
-  await expect(page.locator('.hero-platforms a')).toHaveCount(4);
-  const rows = scene.locator('.app-marquee-track');
-  await expect(rows.first()).toHaveCSS('animation-duration', '64s');
-  await expect(rows.last()).toHaveCSS('animation-duration', '76s');
-  for (const row of await rows.all()) {
-    const groups = row.locator('.app-marquee-group');
-    await expect(groups).toHaveCount(3);
-    const second = (await groups.nth(1).boundingBox())!;
-    const third = (await groups.last().boundingBox())!;
-    expect(third.width).toBeCloseTo(second.width, 0);
-    expect(second.width + third.width).toBeGreaterThanOrEqual((await scene.boundingBox())!.width);
-  }
-  const rates = () =>
-    rows.evaluateAll((nodes) =>
-      nodes.map((node) => Number(node.getAnimations()[0]?.playbackRate.toFixed(2))),
-    );
-  await scene.hover();
-  await expect.poll(rates).toEqual([0.23, 0.23]);
+  const play = page.locator('.reply-play');
+  const wave = play.locator('.waveform i').first();
+  const landscape = page.locator('.reply-landscape');
+  const download = page.locator('.hero-download');
+  await expect(download).toHaveAttribute('href', '/zh-hans/download/');
+  await expect(wave).toHaveCSS('animation-name', 'none');
+  const initial = await landscape.boundingBox();
+  await play.hover();
+  await expect(wave).toHaveCSS('animation-name', 'home-voice');
   await page.mouse.move(1, 1);
-  await expect.poll(rates).toEqual([1, 1]);
+  await expect(wave).toHaveCSS('animation-name', 'none');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(scene).toHaveAttribute('data-marquee-playing', 'false');
-  await expect(rows.first()).toHaveCSS('animation-name', 'none');
+  await play.hover();
+  await expect(wave).toHaveCSS('animation-name', 'none');
+  await expect(play).toHaveAttribute('aria-expanded', 'false');
+  expect(await landscape.boundingBox()).toEqual(initial);
+  await expect(download).toHaveAttribute('href', '/zh-hans/download/');
+  await expect(page.locator('.final-cta .other-platforms')).toHaveAttribute(
+    'href',
+    '/zh-hans/download/',
+  );
 });

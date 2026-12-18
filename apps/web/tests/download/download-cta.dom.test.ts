@@ -92,45 +92,55 @@ describe('网站构建产物的 DOM 行为', () => {
     { name: '未知平台', platform: 'Unknown', hints: '', expected: 'generic' },
   ] as const;
 
-  it.each(cases)('下载 CTA：$name，三语三个入口一致', (sample) => {
-    const { expected } = sample;
-    const device: { platform?: string; hints?: string; ua?: string; touch?: number } = sample;
-    try {
-      Object.defineProperty(navigator, 'platform', {
-        configurable: true,
-        value: device.platform ?? '',
-      });
-      Object.defineProperty(navigator, 'userAgent', { configurable: true, value: device.ua ?? '' });
-      Object.defineProperty(navigator, 'maxTouchPoints', {
-        configurable: true,
-        value: device.touch ?? 0,
-      });
-      Object.defineProperty(navigator, 'userAgentData', {
-        configurable: true,
-        value: device.hints === undefined ? undefined : { platform: device.hints },
-      });
-      for (const { locale, prefix } of LOCALES) {
-        const html = pageHtml(prefix, '');
-        loadPage(html);
-        window.eval(scriptContaining(html, 'const system = detectBrowserPlatform(navigator)'));
-        const labels = [...document.querySelectorAll('[data-download-label]')];
-        expect(labels).toHaveLength(3);
-        const hint = document.querySelector('[data-device-hint]')!.textContent;
-        if (expected === 'mac') expect(hint).toContain('Fn');
-        else if (expected === 'windows') expect(hint).toMatch(/右 Alt|right Alt/u);
-        else expect(hint).not.toMatch(/Fn|Alt/u);
-        for (const label of labels) {
-          expect(label.textContent, `${prefix} ${sample.name}`).toBe(
-            DOWNLOAD_CTA[expected][locale],
+  it.each(cases)(
+    '使用 $name 访问首页时，三语下载文案与演示操作提示均与识别出的设备一致',
+    (sample) => {
+      const { expected } = sample;
+      const device: { platform?: string; hints?: string; ua?: string; touch?: number } = sample;
+      try {
+        Object.defineProperty(navigator, 'platform', {
+          configurable: true,
+          value: device.platform ?? '',
+        });
+        Object.defineProperty(navigator, 'userAgent', {
+          configurable: true,
+          value: device.ua ?? '',
+        });
+        Object.defineProperty(navigator, 'maxTouchPoints', {
+          configurable: true,
+          value: device.touch ?? 0,
+        });
+        Object.defineProperty(navigator, 'userAgentData', {
+          configurable: true,
+          value: device.hints === undefined ? undefined : { platform: device.hints },
+        });
+        for (const { locale, prefix } of LOCALES) {
+          const html = pageHtml(prefix, '');
+          loadPage(html);
+          window.eval(scriptContaining(html, 'const system = detectBrowserPlatform(navigator)'));
+          const labels = [...document.querySelectorAll('[data-download-label]')];
+          expect(labels).toHaveLength(3);
+          const hint = document.querySelector('[data-reply-hint]')!.textContent;
+          expect(document.querySelector('[data-device-hint]')).toBeNull();
+          expect(document.querySelector('.other-platforms')?.getAttribute('href')).toBe(
+            `/${prefix}/download/`,
           );
-          expect(label.closest('a')?.getAttribute('href')).toBe(`/${prefix}/download/`);
+          if (expected === 'mac') expect(hint).toContain('Fn');
+          else if (expected === 'windows') expect(hint).toMatch(/右 Alt|right Alt/u);
+          else expect(hint).not.toMatch(/Fn|Alt/u);
+          for (const label of labels) {
+            expect(label.textContent, `${prefix} ${sample.name}`).toBe(
+              DOWNLOAD_CTA[expected][locale],
+            );
+            expect(label.closest('a')?.getAttribute('href')).toBe(`/${prefix}/download/`);
+          }
         }
+      } finally {
+        for (const key of ['platform', 'userAgent', 'maxTouchPoints', 'userAgentData'])
+          Reflect.deleteProperty(navigator, key);
       }
-    } finally {
-      for (const key of ['platform', 'userAgent', 'maxTouchPoints', 'userAgentData'])
-        Reflect.deleteProperty(navigator, key);
-    }
-  });
+    },
+  );
 
   it.each(['Android', 'iPhone', 'Win32', 'MacIntel'])(
     '固定平台下载卡片不随 %s 访问设备变化',

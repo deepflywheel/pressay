@@ -1,15 +1,9 @@
 import { JSDOM } from 'jsdom';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { simplifiedCharsIn } from '../../../../scripts/localization/chinese-script.mjs';
-import {
-  HOME_HERO,
-  HOME_MODES,
-  HOME_COMMAND,
-  HOME_DICTATION,
-  HOME_DEVICES,
-} from '../../src/content/home';
-import { pick } from '../../src/content/locale-copy';
-import { LOCALES, pageHtml, read, readAbs, relToSrc, renders, srcFiles } from '../support/site';
+import { HOME_HERO, HOME_MODES, HOME_DEVICES } from '../../src/content/home';
+import { HOME_EXAMPLES } from '../../src/content/home-examples';
+import { LOCALES, pageHtml, read, readAbs, relToSrc, srcFiles } from '../support/site';
 
 // Read build outputs only in beforeAll. Collection, including vitest list and the test-collection preflight,
 // Running on a cold checkout, the dist does not exist yet; the execution is first performed by the test script before the astro build.
@@ -37,66 +31,34 @@ describe('1.0 定位与行为守卫', () => {
     expect(`${HOME_HERO.first['en-US']} ${HOME_HERO.second['en-US']}`).toBe(
       HOME_HERO.title['en-US'],
     );
-    expect(HOME_HERO.lede['zh-CN']).toBe(
-      '自然地说，Pressay 把你的话整理成清晰的文字，写进常用的应用。',
+    expect(HOME_HERO.open['zh-CN']).toBe('开源语音输入法。');
+    expect(HOME_HERO.privacy['zh-CN']).toBe('口述时，你的声音不经过 Pressay 服务器。');
+    expect(HOME_HERO.open['en-US']).toBe('Open-source dictation.');
+    expect(HOME_HERO.privacy['en-US']).toBe(
+      'When you dictate, your audio bypasses Pressay’s servers.',
     );
-    expect(HOME_HERO.lede['en-US']).toBe(
-      'Speak naturally. Pressay turns your words into clear writing in the apps you use.',
-    );
-    expect(HOME_HERO.open['zh-CN']).toBe('客户端和服务端开源。');
-    expect(HOME_HERO.destination['zh-CN']).toBe('口述音频直达语音识别服务商，');
-    expect(HOME_HERO.privacy['zh-CN']).toBe('不经过 Pressay 服务器。');
-    for (const field of [
-      HOME_HERO.title,
-      HOME_HERO.lede,
-      HOME_HERO.open,
-      HOME_HERO.destination,
-      HOME_HERO.privacy,
-    ]) {
+    for (const field of [HOME_HERO.title, HOME_HERO.open, HOME_HERO.privacy]) {
       expect(field['zh-TW'].trim()).not.toBe('');
       expect(simplifiedCharsIn(field['zh-TW'])).toEqual([]);
     }
   });
 
-  it('三语首页都渲染同一套模式、口述整理与指令场景', () => {
+  it('三语首页保留定位、改口示例、三种用途和同语言收尾文案', () => {
     for (const { locale, prefix } of LOCALES) {
-      const html = homeHtmlByPrefix[prefix] as string;
-      for (const copy of [
-        HOME_HERO.open,
-        HOME_HERO.lede,
-        HOME_HERO.destination,
-        HOME_HERO.question,
-        HOME_HERO.result,
-        ...HOME_HERO.speech.map((part) => part.words),
-        HOME_HERO.privacy,
-        ...HOME_DICTATION.examples.map((example) => example.title),
-        HOME_COMMAND.fieldTitle,
-        HOME_COMMAND.screenTitle,
-        ...HOME_MODES.cards.map((card) => card.title),
-      ]) {
-        expect(
-          renders(html, pick(locale, copy)),
-          `${prefix} Missing copy: ${pick(locale, copy)}`,
-        ).toBe(true);
-      }
-      const doc = new JSDOM(html).window.document;
-      const slogan = [HOME_HERO.first, HOME_HERO.second].map((part) => pick(locale, part)).join('');
-      expect(doc.querySelector('h1')?.textContent?.replace(/\s/gu, '')).toBe(
-        slogan.replace(/\s/gu, ''),
+      const doc = new JSDOM(homeHtmlByPrefix[prefix]).window.document;
+      const hero = doc.querySelector('.home-hero')!;
+      expect(hero.querySelector('h1')?.textContent?.trim()).toBe(
+        HOME_HERO.title[locale].replace(/。$/u, ''),
       );
-      for (const selector of ['.mode-description', '.mode-section-heading p']) {
-        const descriptions = [...doc.querySelectorAll(selector)].map((node) =>
-          node.textContent.trim(),
-        );
-        expect(descriptions).toEqual(HOME_MODES.cards.map((card) => pick(locale, card.body)));
-      }
-      expect(doc.querySelector('#cta-title')?.textContent?.trim()).toBe(
-        pick(locale, HOME_DEVICES.title),
+      expect(hero.querySelector('.hero-lede')?.textContent?.trim()).toBe(
+        [HOME_HERO.open[locale], HOME_HERO.privacy[locale]].join(locale === 'en-US' ? ' ' : ''),
       );
-      expect(doc.querySelector('.devices-copy p')?.textContent?.trim()).toBe(
-        pick(locale, HOME_DEVICES.body),
-      );
-      expect(html).not.toContain('data-speed-demo');
+      expect(hero.querySelector('.reply-answer')?.textContent).toBe(HOME_HERO.result[locale]);
+      expect(
+        [...doc.querySelectorAll('.mode-choices button')].map((el) => el.textContent?.trim()),
+      ).toEqual(HOME_EXAMPLES.scenes.map((scene) => scene.title[locale]));
+      expect(doc.querySelector('#cta-title')?.textContent?.trim()).toBe(HOME_DEVICES.title[locale]);
+      expect(doc.querySelector('[data-speed-demo]')).toBeNull();
     }
   });
 
@@ -112,7 +74,7 @@ describe('1.0 定位与行为守卫', () => {
     for (const { prefix } of LOCALES) {
       const html = homeHtmlByPrefix[prefix];
       expect(html).toContain('voice-capsule');
-      expect(html).toContain('translation-result');
+      expect(html).toContain('id="translation"');
     }
   });
 
@@ -142,7 +104,7 @@ describe('1.0 定位与行为守卫', () => {
 });
 
 describe('首页模式名称', () => {
-  it('三语首页使用完整模式名，胶囊没有模式标签', () => {
+  it('三语产品概览保留完整模式名称，演示胶囊没有模式标签', () => {
     expect(HOME_MODES.cards.map((card) => card.title)).toEqual([
       { 'zh-CN': '口述模式', 'en-US': 'Dictation Mode', 'zh-TW': '口述模式' },
       { 'zh-CN': '翻译模式', 'en-US': 'Translation Mode', 'zh-TW': '翻譯模式' },

@@ -48,6 +48,11 @@ for (const width of [390, 1440])
           style.textContent = upstream;
           shadow.append(style);
           const failures: unknown[] = [];
+          // Compare the product capsule against the same upstream dark preset even on a light page.
+          const capsuleTheme = document.createElement('div');
+          capsuleTheme.dataset.designTheme = 'discord';
+          capsuleTheme.dataset.theme = 'dark';
+          document.body.append(capsuleTheme);
           // Buttons on actual pages are also compared to prevent bypassing checks due to className, inline styles, or ancestor local overrides.
           const actual = [...document.querySelectorAll<HTMLElement>('.button')];
           const fixtures: HTMLElement[] = [];
@@ -70,6 +75,14 @@ for (const width of [390, 1440])
             return [css.backgroundColor, css.color];
           };
           for (const element of [...actual, ...fixtures]) {
+            const capsule = element.closest('.voice-capsule');
+            if (
+              capsule &&
+              (capsule.getAttribute('data-design-theme') !== 'discord' ||
+                capsule.getAttribute('data-theme') !== 'dark')
+            )
+              failures.push('Missing dark Discord capsule');
+            (capsule ? capsuleTheme : document.body).append(host);
             const reference = document.createElement('button');
             reference.className = [...element.classList]
               .filter((name) => name === 'button' || name.startsWith('button--'))
@@ -95,6 +108,7 @@ for (const width of [390, 1440])
           }
           fixtures.forEach((node) => node.remove());
           host.remove();
+          capsuleTheme.remove();
           return failures;
         }, upstreamButtonCss);
         expect(failures, path).toEqual([]);

@@ -10,14 +10,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
       });
       await page.goto(`/${locale}/`);
       await page.evaluate(() => document.fonts.ready);
-      const sections = [
-        '.home-hero',
-        '#privacy',
-        '#open-source',
-        '#everywhere',
-        '#modes',
-        '#devices',
-      ];
+      const sections = ['.home-hero', '#privacy', '#open-source', '#modes', '#devices'];
       const boxes = await page.locator('main > section, main > #devices').evaluateAll((nodes) =>
         nodes.map((node) => {
           const { top, bottom, width, x } = node.getBoundingClientRect();
@@ -33,18 +26,17 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         const previous = boxes[i - 1];
         if (!previous) continue;
         const gap = box.top - previous.bottom;
-        const spacing = box.id === 'privacy' ? 0 : Math.min(136, Math.max(76, width * 0.088));
-        expect(gap).toBeCloseTo(spacing, 0);
+        expect(gap).toBeCloseTo(0, 0);
       }
       for (const selector of [
         '#home-title',
         '.intro-copy',
         '.reply-demo',
-        '.hero-platforms',
+        '.hero-lede',
         '.privacy-content',
         '.dictation-route',
-        '.source-links',
-        '.hero-actions',
+        '.source-repository',
+        '.hero-download',
       ]) {
         const block = page.locator(selector);
         await expect(block).toBeVisible();
@@ -73,7 +65,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         page,
       }) => {
         await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
-        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        await page.emulateMedia({ colorScheme, reducedMotion: 'no-preference' });
         const now = new Date('2026-12-17T12:00:00Z');
         await page.clock.install({ time: new Date(now.getTime() - 60_000) });
         await page.clock.pauseAt(now);
@@ -82,10 +74,36 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         const button = sample.getByRole('button');
         const response = sample.locator('.reply-answer');
         const speech = sample.locator('.reply-speech');
-        const capsule = sample.locator('.voice-capsule');
         await expect(button).toHaveAccessibleName(/.+/u);
-        await expect(page.locator('.hero-actions .flow-link')).toHaveAttribute('href', '#privacy');
-        await expect(speech).toBeVisible();
+        await expect(button).toHaveAttribute('aria-controls', 'reply-example');
+        await expect(button).toHaveAttribute('aria-expanded', 'false');
+        await expect(sample).toHaveAttribute('data-reply', 'idle');
+        await expect(speech).toBeHidden();
+        await expect(response).toBeHidden();
+        await page.evaluate(() => document.fonts.ready);
+        await button.focus();
+        const start = await sample.boundingBox();
+        const field = await sample.locator('.reply-stage').boundingBox();
+        const control = await button.boundingBox();
+        await page.keyboard.press('Enter');
+        await expect(sample).toHaveAttribute('data-reply', 'listening');
+        await expect(button).toHaveAttribute('aria-expanded', 'true');
+        await expect(response).toBeHidden();
+        await expect(speech.locator('span:visible')).toHaveCount(1);
+        await expect(speech.locator('s').first()).toHaveCSS('text-decoration-line', 'none');
+        await page.clock.runFor(3600);
+        await expect(speech.locator('span:visible')).toHaveCount(4);
+        await expect(speech).toHaveText(/南[門门]|south gate/u);
+        await expect(speech).toHaveText(/西[門门]|west gate/u);
+        await expect(button.locator('i').first()).not.toHaveCSS('animation-name', 'none');
+        expect(await sample.locator('.reply-stage').boundingBox()).toEqual(field);
+        await page.clock.runFor(1300);
+        await expect(sample).toHaveAttribute('data-reply', 'writing');
+        await page.clock.runFor(500);
+        await expect(sample).toHaveAttribute('data-reply', 'complete');
+        await expect(response).toBeVisible();
+        await expect(response).not.toHaveText(/南[門门]|south gate/u);
+        await expect(response).toHaveText(/西[門门]|west gate/u);
         await expect(speech.locator('s')).toHaveCount(2);
         await expect(speech.locator('s').last()).toHaveText(/南[門门]|south gate/u);
         await expect(speech.locator('s').last()).toHaveCSS('text-decoration-line', 'line-through');
@@ -96,50 +114,27 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
             .join(''),
         );
         expect(kept).toBe(await response.textContent());
-        if (width === 390) {
-          await expect(speech).toBeInViewport({ ratio: 1 });
-          await expect(response).toBeInViewport({ ratio: 1 });
-        }
-        await sample.scrollIntoViewIfNeeded();
-        await button.focus();
-        await expect(response).toBeVisible();
-        await expect(capsule).toBeHidden();
-        const start = await sample.boundingBox();
-        const field = await sample.locator('.reply-input').boundingBox();
+        await expect(button).toBeFocused();
+        expect(await button.boundingBox()).toEqual(control);
+        expect(await sample.boundingBox()).toEqual(start);
         await page.keyboard.press('Enter');
         await expect(sample).toHaveAttribute('data-reply', 'listening');
-        await expect(capsule).toBeVisible();
-        await expect(response).toBeHidden();
-        await expect(speech.locator('span:visible')).toHaveCount(1);
-        await expect(speech.locator('s').first()).toHaveCSS('text-decoration-line', 'none');
-        await page.clock.runFor(3600);
-        await expect(speech.locator('span:visible')).toHaveCount(4);
-        await expect(speech).toHaveText(/南[門门]|south gate/u);
-        await expect(speech).toHaveText(/西[門门]|west gate/u);
-        await expect(capsule.locator('i').first()).toHaveCSS('animation-name', 'none');
-        expect(await sample.locator('.reply-input').boundingBox()).toEqual(field);
-        await page.clock.runFor(1300);
-        await expect(sample).toHaveAttribute('data-reply', 'writing');
-        await page.clock.runFor(500);
+        await page.keyboard.press('Escape');
+        await expect(sample).toHaveAttribute('data-reply', 'idle');
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Enter');
+        await expect(speech).toBeHidden();
+        await page.keyboard.press('Enter');
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await expect(sample).toHaveAttribute('data-reply', 'idle');
+        await page.keyboard.press('Enter');
         await expect(sample).toHaveAttribute('data-reply', 'complete');
-        await expect(capsule).toBeHidden();
-        await expect(response).toBeVisible();
-        await expect(response).not.toHaveText(/南[門门]|south gate/u);
-        await expect(response).toHaveText(/西[門门]|west gate/u);
-        await expect(button).toBeFocused();
-        await button.click();
-        await expect(capsule).toBeVisible();
-        await button.click();
-        await expect(capsule).toBeHidden();
-        expect(await sample.boundingBox()).toEqual(start);
         await expect(speech.locator('span:visible')).toHaveCount(4);
-        await expect(speech.locator('s').last()).toHaveCSS('text-decoration-line', 'line-through');
-        for (const selector of ['#privacy', '#open-source', '#download-cta']) {
-          const section = page.locator(selector);
-          await section.scrollIntoViewIfNeeded();
-          await expect(section).toBeInViewport();
-          if (width >= 1280) expect((await section.boundingBox())!.height).toBeLessThan(804);
-        }
+        await expect(response).toBeVisible();
+        await expect(button.locator('i').first()).toHaveCSS('animation-name', 'none');
+        await page.keyboard.press('Enter');
+        await page.clock.runFor(5500);
+        await expect(sample).toHaveAttribute('data-reply', 'idle');
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       });
     }
@@ -174,21 +169,35 @@ for (const width of [320, 390, 768, 980, 1440]) {
 }
 
 for (const [width, height] of [
+  [320, 640],
+  [390, 844],
   [1280, 720],
   [1366, 768],
   [1440, 900],
 ] as const) {
-  test(`笔记本首屏 ${width} × ${height} 可完整阅读口述结果`, async ({ page }) => {
+  test(`首屏 ${width} × ${height} 可完整阅读口述结果`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const locale of ['en', 'zh-hans', 'zh-hant']) {
       await page.goto(`/${locale}/`);
       await page.evaluate(() => document.fonts.ready);
       await expect(page.locator('.hero-download')).toBeInViewport({ ratio: 1 });
+      const button = page.locator('.reply-play');
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await button.click();
+      await expect(page.locator('.reply-input')).toBeVisible();
       await expect(page.locator('.reply-input')).toBeInViewport({ ratio: 1 });
       await expect(page.locator('.reply-play')).toBeInViewport({ ratio: 1 });
       await expect(page.locator('.reply-speech')).toBeInViewport({ ratio: 1 });
       const field = await page.locator('.reply-input').boundingBox();
       expect(field!.y + field!.height).toBeLessThan(height - 8);
+      if (width === 320) {
+        for (const selector of ['#privacy', '#open-source', '#modes']) {
+          const section = page.locator(selector);
+          await section.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+          await expect(section).toBeInViewport({ ratio: 0.995 });
+        }
+      }
     }
   });
 }

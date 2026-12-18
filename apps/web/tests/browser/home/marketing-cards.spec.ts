@@ -14,15 +14,11 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           await expect(page.locator('.header-lockup')).toBeVisible();
         }
         const canvases = page.locator(
-          '#everywhere, .mode-canvas, .language-grid article, #privacy, #open-source, #devices, #download-cta',
+          '.home-hero, #privacy, #open-source, #modes, #devices, #download-cta',
         );
-        await expect(canvases).toHaveCount(8);
+        await expect(canvases).toHaveCount(6);
         await expect(page.locator('#ask')).toHaveCount(0);
-        const app = page.locator('.app-tile[data-app="gmail"]').first();
-        await expect(app.locator('span')).toHaveText('Gmail');
-        await expect(app.locator('span')).toBeVisible({
-          visible: width > 700 || !(await app.locator('img').count()),
-        });
+        await expect(page.locator('.app-marquee-window, .language-grid')).toHaveCount(0);
         for (const section of await canvases.all()) {
           const box = await section.boundingBox();
           expect(box!.x).toBeGreaterThanOrEqual(0);
@@ -33,17 +29,18 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           'background-image',
           /images\/shore\.webp/u,
         );
-        await expect(page.locator('.privacy-points li')).toHaveCount(3);
-        await expect(page.locator('.privacy-links a')).toHaveCount(2);
-        await expect(page.locator('.source-links a')).toHaveCount(3);
-        await expect(stage.locator('.compose')).toHaveCount(4);
+        await expect(page.locator('#privacy a[href$="/trust/"]')).toHaveCount(1);
+        await expect(
+          page.locator('#open-source a[href="https://github.com/deepflywheel/pressay"]'),
+        ).toHaveCount(1);
+        await expect(stage.getByRole('tab')).toHaveCount(3);
         for (const choice of await stage.locator('.mode-choices button').all()) {
           await choice.click();
           const panel = stage.locator('.mode-panel:visible');
           await expect(panel).toHaveCount(1);
           const details = await panel
             .locator(
-              '.compose, .app-window, .x-composer, .translation-result, [data-spoken-source], .scene-result, .scene-original, .scene-instruction, .selection-pointer, .mode-transport',
+              '[data-spoken-source], [data-feature-result], .scene-label, .scene-result p, .scene-instruction',
             )
             .evaluateAll((nodes) =>
               nodes.map((node) => {
@@ -60,7 +57,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
                   overflow:
                     node.scrollWidth > node.clientWidth + 1 ||
                     node.scrollHeight > node.clientHeight + 1,
-                  raised: node.matches('.compose, .app-window, .x-composer, .translation-result'),
+                  raised: node.matches('[data-spoken-source], [data-feature-result]'),
                   shadow: style.boxShadow,
                 };
               }),
@@ -82,8 +79,8 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         }
         if (locale === 'zh-hans' && width !== 320) {
           for (const [name, selector] of Object.entries({
-            modes: '.mode-studio',
-            language: '.language-grid',
+            modes: '#modes',
+            source: '#open-source',
             privacy: '#privacy',
             cta: '.final-cta',
           })) {

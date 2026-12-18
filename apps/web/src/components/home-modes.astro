@@ -1,290 +1,56 @@
 ---
-import { Button, Link } from '@heroui/react';
-import {
-  HOME_MODES,
-  HOME_COMMAND,
-  HOME_DICTATION,
-  HOME_LANGUAGE as language,
-  HOME_CLAIMS,
-} from '../content/home';
+import { Button } from '@heroui/react';
+import { HOME_EXAMPLES as examples } from '../content/home-examples';
 import { pick, type Copy } from '../content/locale-copy';
-import type { SiteLocale } from '../lib/site-locale';
-import { NoticeCard } from '../react/home-illustrations';
-import AppWindow from './app-window.astro';
-import Brand from './brand.astro';
-import Dictation from './dictation.astro';
-import FeatureStack from './feature-stack.astro';
-import SelectionPointer from './selection-pointer.astro';
+import { localeTag, type SiteLocale } from '../lib/site-locale';
+import VoiceWaveform from './voice-waveform.astro';
 import '../styles/home-scenes.css';
-import '../styles/dictation.css';
 
 interface Props {
   locale: SiteLocale;
 }
 const { locale } = Astro.props;
 const t = (copy: Copy) => pick(locale, copy);
-const phrases = (copy: Copy) => t(copy).split(/(?<=[，。])/u);
-const [before, after] = t(language.example).split(t(language.preferred));
-const correction = t(HOME_COMMAND.createCorrection);
-const [request, details] = t(HOME_COMMAND.createInstruction).split(correction);
-const modes = [
-  {
-    id: 'dictation',
-    examples: HOME_DICTATION.examples.map(({ id, title }) => ({ target: `cleanup-${id}`, title })),
-  },
-  {
-    id: 'translation',
-    examples: [],
-  },
-  {
-    id: 'commands',
-    examples: [
-      { target: 'command-edit', title: HOME_COMMAND.rewrite },
-      { target: 'command-screen', title: HOME_COMMAND.translate },
-      { target: 'command-create', title: HOME_COMMAND.compose },
-    ],
-  },
-].map((mode, index) => ({ ...mode, copy: HOME_MODES.cards[index]! }));
+const target = locale === 'en-US' ? 'zh-CN' : 'en-US';
 ---
 
 <section class="home-width home-section" id="modes" aria-labelledby="modes-title">
-  <div class="section-heading">
-    <h2 id="modes-title">
-      {phrases(HOME_MODES.title).map((part) => <span>{part}</span>)}
-    </h2>
-    <Link href="#command-create" className="example-link">
-      {t(HOME_COMMAND.emailExample)}
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        aria-hidden="true"
-      >
-        <path d="M2 8h12m-5-5 5 5-5 5" stroke-width="1.5" stroke-linejoin="round" />
-      </svg>
-    </Link>
+  <h2 class="sr-only" id="modes-title">{t(examples.title)}</h2>
+  <div class="mode-choices" role="tablist" aria-labelledby="modes-title">
+    {examples.scenes.map(({ id, title }) => <Button
+      variant="ghost"
+      id={`tab-${id}`}
+      aria-controls={id}
+      data-default={id === 'commands' || undefined}
+    >
+      <span>{t(title)}</span>
+    </Button>)}
   </div>
-  <div class="mode-studio">
-    <div class="mode-intro">
-      <div class="mode-choices" role="group" aria-labelledby="modes-title">
-        {modes.map(({ id, copy }, i) => <Button
-          variant="ghost"
-          aria-pressed={i === 0}
-          aria-controls={id}
+  <div class="mode-stage">
+    {examples.scenes.map((scene) => {
+      const { id, title, destination, speech } = scene;
+      const correction = 'correction' in scene ? t(scene.correction) : undefined;
+      const [before, after] = correction ? t(speech).split(correction) : [t(speech)];
+      const result = id === 'translation' ? pick(target, speech) : t(scene.result);
+      return <section class="mode-panel" id={id} aria-labelledby={`${id}-title`}>
+        <h3 id={`${id}-title`}>{t(title)}</h3>
+        <div class="scene-speech" data-spoken-source>
+          <div class="scene-label"><VoiceWaveform />{t(examples.spoken)}</div>
+          <!-- prettier-ignore -->
+          <p class="scene-instruction">{before}{correction && <del>{correction}</del>}{after}</p>
+        </div>
+        <div
+          class="scene-draft"
+          id={id === 'commands' ? 'command-create' : undefined}
+          data-feature-result
         >
-          <span class="mode-name">{t(copy.title)}</span>
-          <span class="mode-action">{t(copy.action)}</span>
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            fill="none"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M4 12h16m-7-7 7 7-7 7" />
-          </svg>
-          <span class="mode-description">
-            {phrases(copy.body).map((part) => <span>{part}</span>)}
-          </span>
-        </Button>)}
-      </div>
-    </div>
-    <div class="mode-canvas">
-      {modes.map(({ id, copy, examples }) => <section
-        id={id}
-        class="mode-panel"
-        aria-labelledby={`${id}-title`}
-      >
-        <div class="mode-section-heading">
-          <h3 id={`${id}-title`}>{t(copy.title)}</h3>
-          <p>{phrases(copy.body).map((part) => <span>{part}</span>)}</p>
-        </div>
-        <div class="mode-stage">
-          {id === 'dictation' && <Dictation locale={locale} />}
-          {id === 'translation' && <article class="feature-page" data-command-page="field">
-            <div class="command-copy">
-              <h3>{t(HOME_COMMAND.fieldTitle)}</h3>
-              <p>{t(HOME_COMMAND.fieldBody)}</p>
-            </div>
-            <div
-              class="command-scene translate-field-scene"
-              data-static-scene
-              data-scene="translate-field"
-            >
-              <FeatureStack label={t(HOME_DICTATION.spoken)}>
-                <p slot="source" class="scene-original">{t(HOME_COMMAND.fieldRaw)}</p>
-                <div slot="result">
-                  <span class="sr-only">{t(HOME_COMMAND.fieldInstruction)}</span>
-                  <AppWindow
-                    app={HOME_COMMAND.fieldApp}
-                    icon="WhatsApp"
-                    label={t(HOME_COMMAND.fieldLabel)}
-                  >
-                    <!-- prettier-ignore -->
-                    <p class="scene-result" lang={locale === 'en-US' ? 'zh-Hans' : 'en'}>{t(HOME_COMMAND.fieldResult)}<span class="draft-caret" aria-hidden="true"></span></p></AppWindow>
-                </div>
-              </FeatureStack>
-            </div>
-          </article>}
-          {id === 'commands' && (
-            <>
-              <article
-                class="feature-page"
-                id="command-edit"
-                data-command-page="edit"
-                aria-labelledby="edit-text-title"
-              >
-                <div class="command-copy">
-                  <h3 id="edit-text-title">{t(HOME_COMMAND.editTitle)}</h3>
-                  <p>{t(HOME_COMMAND.editBody)}</p>
-                </div>
-                <div class="command-scene edit-text-scene" data-static-scene data-scene="edit-text">
-                  <FeatureStack
-                    label={t(HOME_DICTATION.spoken)}
-                    instruction={t(HOME_COMMAND.editInstruction)}
-                  ><div slot="source">
-                      <p class="scene-original">
-                        <span class="selection-ink">{t(HOME_COMMAND.editRaw)}</span
-                        ><SelectionPointer />
-                      </p>
-                    </div>
-                    <div slot="result">
-                      <div
-                        class="x-composer"
-                        data-x-composer
-                        role="group"
-                        aria-label={t(HOME_COMMAND.editLabel)}
-                      >
-                        <div class="x-composer-header">
-                          <img
-                            src="/app-icons/x.webp"
-                            alt=""
-                            width="28"
-                            height="28"
-                            loading="lazy"
-                          /><span>X (Twitter)</span>
-                        </div>
-                        <div class="x-composer-body">
-                          <p class="scene-result">{t(HOME_COMMAND.editResult)}</p>
-                          <p class="x-composer-tags">{t(HOME_COMMAND.editTags)}</p>
-                        </div>
-                      </div>
-                    </div>
-                  </FeatureStack>
-                </div>
-              </article>
-              <article class="feature-page" id="command-screen" data-command-page="screen">
-                <div class="command-copy">
-                  <h3>{t(HOME_COMMAND.screenTitle)}</h3>
-                  <p>{t(HOME_COMMAND.screenBody)}</p>
-                </div>
-                <div
-                  class="command-scene translate-screen-scene"
-                  data-static-scene
-                  data-scene="translate-screen"
-                >
-                  <FeatureStack
-                    label={t(HOME_DICTATION.spoken)}
-                    instruction={t(HOME_COMMAND.screenInstruction)}
-                  ><div slot="source">
-                      <AppWindow
-                        app={HOME_COMMAND.screenApp}
-                        icon="chrome"
-                        label={t(HOME_COMMAND.articleLabel)}
-                        ><p class="scene-original">
-                          <span class="selection-ink">{t(HOME_COMMAND.selection)}</span
-                          ><SelectionPointer />
-                        </p></AppWindow
-                      >
-                    </div>
-                    <div slot="result">
-                      <NoticeCard
-                        label={t(HOME_COMMAND.resultLabel)}
-                        title={t(HOME_COMMAND.screenResultTitle)}
-                        body={t(HOME_COMMAND.translation)}
-                        copy={t(HOME_COMMAND.copy)}
-                        ><Brand size={19} class="text-foreground"
-                      /></NoticeCard>
-                    </div>
-                  </FeatureStack>
-                </div>
-              </article>
-              <article class="feature-page" id="command-create" data-command-page="create">
-                <div class="command-copy">
-                  <h3>{t(HOME_COMMAND.createTitle)}</h3>
-                  <p>{t(HOME_COMMAND.createBody)}</p>
-                </div>
-                <div class="command-scene" data-static-scene data-scene="create">
-                  <FeatureStack label={t(HOME_DICTATION.spoken)}>
-                    <!-- prettier-ignore -->
-                    <p slot="source" class="scene-instruction">{request}<del>{correction}</del>{details}</p>
-                    <AppWindow
-                      slot="result"
-                      app="Gmail"
-                      icon="gmail"
-                      label={t(HOME_COMMAND.createLabel)}
-                      ><!-- prettier-ignore -->
-                      <p class="scene-result">{t(HOME_COMMAND.createResult)}<span class="draft-caret" aria-hidden="true"></span></p></AppWindow
-                    >
-                  </FeatureStack>
-                </div>
-              </article>
-            </>
-          )}
-        </div>
-        {examples.length > 0 && <div class="mode-transport" role="group" aria-label={t(copy.title)}>
-          <div class="mode-examples">
-            {examples.map(({ target, title }, i) => <Button
-              variant="ghost"
-              aria-pressed={i === 0}
-              aria-controls={target}
-            >
-              {t(title)}<span class="rail" aria-hidden="true"></span>
-            </Button>)}
+          <div class="scene-label">{t(destination)}</div>
+          <div class="scene-result" lang={id === 'translation' ? localeTag(target) : undefined}>
+            {result.split('\n\n').map((paragraph) => <p>{paragraph}</p>)}
           </div>
-          <Button
-            isIconOnly
-            variant="ghost"
-            className="playback"
-            aria-label={t(HOME_DICTATION.pause)}
-            data-play={t(HOME_DICTATION.play)}
-            data-pause={t(HOME_DICTATION.pause)}
-          >
-            <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
-              <path class="pause" d="M5 4h3v12H5zm7 0h3v12h-3z" />
-              <path class="play" d="M6 3.7L16 10 6 16.3Z" />
-            </svg>
-          </Button>
-        </div>}
-      </section>)}
-    </div>
-  </div>
-  <div class="language-grid">
-    <article>
-      <h3>{t(language.title)}</h3>
-      <div class="phrase">
-        {t(language.sample)
-          .split(/(Zoom|demo|mañana)/u)
-          .map((part, i) => (i % 2 ? <em>{part}</em> : part))}
-      </div>
-      <p>{t(HOME_CLAIMS.languages)}{locale === 'en-US' ? '. ' : '。'}{t(language.body)}</p>
-    </article>
-    <article>
-      <h3>{t(language.dictionaryTitle)}</h3>
-      <div class="example">
-        {before}<span class="fix"
-          ><span aria-hidden="true">{t(language.original)}</span
-          ><em>{t(language.preferred)}</em></span
-        >{after}
-      </div>
-      <p>{t(language.dictionaryBody)}</p>
-    </article>
+        </div>
+      </section>;
+    })}
   </div>
 </section>
 
@@ -292,73 +58,3 @@ const modes = [
   import { mountModes } from '../lib/home-modes';
   document.querySelectorAll<HTMLElement>('#modes').forEach(mountModes);
 </script>
-
-<style>
-  #modes .section-heading {
-    margin-bottom: clamp(12px, 2vw, 28px);
-  }
-  #modes .section-heading :global(.example-link) {
-    margin-top: 8px;
-    min-height: 44px;
-    color: var(--muted);
-    font-size: 15px;
-    gap: 6px;
-    text-underline-offset: 4px;
-  }
-  #modes .section-heading :global(.example-link:is(:hover, :focus-visible)) {
-    color: var(--foreground);
-  }
-  #modes .section-heading h2 {
-    max-width: 20em;
-    margin-inline: auto;
-    line-height: 1.21;
-    text-wrap: balance;
-  }
-  #modes .section-heading h2:lang(zh) span,
-  #modes .mode-description:lang(zh) span,
-  #modes .mode-section-heading p:lang(zh) span {
-    display: inline-block;
-  }
-  #modes .mode-description {
-    text-wrap: balance;
-  }
-  #modes.interactive .mode-stage {
-    --scene-inset: clamp(20px, 2.2vw, 32px);
-    min-height: clamp(360px, 31vw, 456px);
-    padding-block: var(--scene-inset);
-  }
-  #modes.interactive #command-create {
-    scroll-margin-top: calc(var(--site-anchor-offset) + var(--scene-inset) - 8px);
-  }
-  #modes .language-grid {
-    margin-top: clamp(42px, 4vw, 64px);
-  }
-  #modes .language-grid :is(.phrase, .example) {
-    margin-block: 4px 10px;
-    font-size: clamp(17px, 1.5vw, 21px);
-  }
-  #modes .language-grid p {
-    font-size: clamp(15px, 1.22vw, 17px);
-  }
-  @media (min-width: 901px) {
-    #modes.interactive .mode-studio {
-      gap: clamp(44px, 5vw, 80px);
-    }
-    #modes.interactive .mode-choices :global(button) {
-      padding-block: clamp(18px, 1.7vw, 26px);
-    }
-  }
-  @media (max-width: 350px) {
-    #modes .section-heading h2:lang(zh) {
-      font-size: 9.1vw;
-    }
-  }
-  @media (max-width: 900px) {
-    #modes.interactive .mode-section-heading {
-      margin-bottom: 18px;
-    }
-    #modes .section-heading h2 {
-      max-width: 14em;
-    }
-  }
-</style>

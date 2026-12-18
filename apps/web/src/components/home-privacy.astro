@@ -1,9 +1,11 @@
 ---
 import { Link } from '@heroui/react';
-import { SOURCE_CODE_URL, FOOTER } from '../content/chrome';
+import { SOURCE_CODE_URL } from '../content/chrome';
 import { HOME_PRIVACY as copy } from '../content/home';
 import { pick, type Copy } from '../content/locale-copy';
-import { localizedPath, PREFIXES, type SiteLocale } from '../lib/site-locale';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
+import GithubMark from './github-mark.astro';
+import mark from '../../../../packages/assets/brand/logo/mark.svg?raw';
 import '../styles/home-privacy.css';
 
 interface Props {
@@ -12,113 +14,152 @@ interface Props {
 const { locale } = Astro.props;
 const t = (value: Copy) => pick(locale, value);
 const flow = copy.diagram;
-const links = [
-  { title: copy.repository, note: 'GitHub', url: SOURCE_CODE_URL },
-  {
-    title: copy.architecture,
-    note: t(copy.architectureNote),
-    url: `${SOURCE_CODE_URL}/blob/main/docs/architecture.md#voice-and-data-flow`,
-  },
-  {
-    title: copy.selfHost,
-    note: t(copy.selfHostNote),
-    url: `${SOURCE_CODE_URL}/blob/main/apps/docs/src/content/docs/${PREFIXES[locale]}/self-hosting.md`,
-  },
+// The endpoints and Bézier handles follow the original mark in its 100-unit grid.
+const anchors = [
+  [9, 32],
+  [15.3, 13.5],
+  [35.4, 5],
+  [55, 5],
+  [78.6, 5],
+  [94.5, 19.6],
+  [94.5, 39],
+  [94.5, 58],
+  [79.1, 71.3],
+  [57.5, 71.3],
+  [52.7, 71.3],
+  [54, 83],
+  [19.6, 94.3],
+  [6, 45],
+  [42.7, 30.25],
 ];
 ---
 
 <section id="privacy" class="home-section privacy-section" aria-labelledby="privacy-title">
   <div class="home-width privacy-content">
-    <div class="section-heading">
-      <p class="privacy-label">{t(copy.label)}</p>
-      <h2 id="privacy-title">{t(copy.title)}</h2>
-    </div>
-    <div class="privacy-caption">
-      <p class="privacy-story">{t(copy.story)}</p>
-      <p class="privacy-reason">{t(copy.reason)}</p>
-    </div>
+    <h2 id="privacy-title">
+      {t(copy.title)
+        .split(/(?<=，)/u)
+        .map((part) => <span>{part}</span>)}
+    </h2>
+    <p class="privacy-reason">
+      {t(copy.reason)
+        .split(/(?<=。)/u)
+        .map((part) => <span>{part}</span>)}
+    </p>
 
     <figure class="dictation-route" aria-label={t(flow.label)}>
       <div class="route-node" data-node="provider">
         <svg class="route-symbol" viewBox="0 0 88 64" aria-hidden="true">
-          <path d="M23 9H15a6 6 0 0 0-6 6v34a6 6 0 0 0 6 6h8M65 9h8a6 6 0 0 1 6 6v34a6 6 0 0 1-6 6h-8"/>
-          <path d="M20 32h6c3 0 3-6 5-6s1 14 4 14 3-24 6-24 1 32 5 32 3-24 6-24 1 14 4 14 2-8 4-8 2 2 4 2h4" class="route-sound"/>
+          <path
+            d="M23 9H15a6 6 0 0 0-6 6v34a6 6 0 0 0 6 6h8M65 9h8a6 6 0 0 1 6 6v34a6 6 0 0 1-6 6h-8"
+          />
+          <path
+            d="M20 32h6c3 0 3-6 5-6s1 14 4 14 3-24 6-24 1 32 5 32 3-24 6-24 1 14 4 14 2-8 4-8 2 2 4 2h4"
+            class="route-sound"
+          />
         </svg>
         <span>{t(flow.provider)}</span>
       </div>
-      <div class="route-pair">
-        <div class="route-leg" data-transfer="audio" role="img" aria-label={`${t(flow.audio)} · ${t(flow.device)} → ${t(flow.provider)}`}>
-          <span>{t(flow.audio)}</span><i aria-hidden="true"></i>
-        </div>
-        <div class="route-leg" data-transfer="transcript" role="img" aria-label={`${t(flow.transcript)} · ${t(flow.provider)} → ${t(flow.device)}`}>
-          <i aria-hidden="true"></i><span>{t(flow.transcript)}</span>
-        </div>
+      <div
+        class="route-leg"
+        data-transfer="audio"
+        role="img"
+        aria-label={`${t(flow.audio)} · ${t(flow.device)} → ${t(flow.provider)}`}
+      >
+        <span>{t(flow.audio)}</span><i aria-hidden="true"></i>
       </div>
       <div class="route-node" data-node="device">
         <svg class="route-symbol" viewBox="0 0 88 64" aria-hidden="true">
-          <path d="M9 46V13a4 4 0 0 1 4-4h52a4 4 0 0 1 4 4v7M50 53H12c-7 0-9-3-9-6h28l2 2h9l2-2h6"/>
-          <path d="M56 25a4 4 0 0 1 4-4h19a4 4 0 0 1 4 4v31a4 4 0 0 1-4 4H60a4 4 0 0 1-4-4zM67 26h5m-6 29h7"/>
-          <path class="route-sound" d="M24 27v3m5-6v9m5-14v19m5-22v25m5-19v13m5-9v5"/>
+          <path
+            d="M9 46V13a4 4 0 0 1 4-4h52a4 4 0 0 1 4 4v7M50 53H12c-7 0-9-3-9-6h28l2 2h9l2-2h6"
+          />
+          <path
+            d="M56 25a4 4 0 0 1 4-4h19a4 4 0 0 1 4 4v31a4 4 0 0 1-4 4H60a4 4 0 0 1-4-4zM67 26h5m-6 29h7"
+          />
+          <path class="route-sound" d="M24 27v3m5-6v9m5-14v19m5-22v25m5-19v13m5-9v5" />
         </svg>
         <span>{t(flow.device)}</span>
       </div>
-      <div class="route-pair">
-        <div class="route-leg" data-transfer="context" role="img" aria-label={`${t(flow.context)} · ${t(flow.device)} → ${t(flow.cloud)}`}>
-          <span>{t(flow.context)}</span><i aria-hidden="true"></i>
-        </div>
-        <div class="route-leg" data-transfer="result" role="img" aria-label={`${t(flow.result)} · ${t(flow.cloud)} → ${t(flow.device)}`}>
-          <i aria-hidden="true"></i><span>{t(flow.result)}</span>
-        </div>
+      <div
+        class="route-leg"
+        data-transfer="context"
+        role="img"
+        aria-label={`${t(flow.context)} · ${t(flow.device)} → ${t(flow.cloud)}`}
+      >
+        <span>{t(flow.context)}</span><i aria-hidden="true"></i>
       </div>
       <div class="route-node" data-node="cloud">
         <svg class="route-symbol" viewBox="0 0 88 64" aria-hidden="true">
-          <path d="M24 53h41a16 16 0 0 0 1-32A22 22 0 0 0 24 24a14.5 14.5 0 0 0 0 29Z"/>
-          <path d="M33 31h24M33 39h16"/>
+          <path d="M24 53h41a16 16 0 0 0 1-32A22 22 0 0 0 24 24a14.5 14.5 0 0 0 0 29Z" />
+          <path d="M33 31h24M33 39h16" />
         </svg>
         <span>{t(flow.cloud)}</span>
       </div>
     </figure>
-    <ul class="privacy-points">
-      {copy.points.map((point) => <li data-privacy-point={point.id}>
-        <h3>{t(point.title)}</h3>
-        <p>{t(point.body)}</p>
-      </li>)}
-    </ul>
-    <div class="privacy-links">
-      <Link href={localizedPath('/trust/', locale)}>
-        {t(copy.dataFlow)}
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none"
-          stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5">
-          <path d="M2 8h12m-5-5 5 5-5 5"/>
-        </svg>
-      </Link>
-      <Link href={localizedPath('/privacy/', locale)}>{t(FOOTER.privacy)}</Link>
-    </div>
+
+    <Link href={localizedPath('/trust/', locale)} className="privacy-link">
+      {t(copy.dataFlow)}
+      <svg
+        viewBox="0 0 16 16"
+        width="16"
+        height="16"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="1.5"
+      >
+        <path d="M2 8h12m-5-5 5 5-5 5" />
+      </svg>
+    </Link>
   </div>
 </section>
 
-<section id="open-source" class="home-width home-section" aria-labelledby="source-title">
-  <div class="section-heading">
-    <p class="source-label">
-      <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"
-        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" fill="none">
-        <path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>
-      </svg>
-      {t(copy.sourceLabel)}
-    </p>
-    <h2 id="source-title">{t(copy.sourceTitle)}</h2>
-    <p class="privacy-open-source">{t(copy.openSource)}</p>
-  </div>
-  <ul class="source-links">
-    {links.map(({ url, title, note }) => <li>
-      <Link href={url} target="_blank" rel="noopener noreferrer">
-        <strong>{t(title)}</strong>
-        <span>{note}</span>
-        <svg viewBox="0 0 20 20" width="20" height="20" stroke="currentColor" stroke-width="1.65"
-          stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">
-          <path d="M4 16 16 4M5 4h11v11"/>
+<section id="open-source" class="home-section" aria-labelledby="source-title">
+  <div class="home-width source-content">
+    <div>
+      <h2 id="source-title">{t(copy.sourceTitle)}</h2>
+      <p class="source-license">{t(copy.license)}</p>
+      <Link
+        href={SOURCE_CODE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="source-repository"
+      >
+        <GithubMark />
+        {t(copy.repository)}
+        <svg
+          viewBox="0 0 18 18"
+          width="16"
+          height="16"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M3 15 15 3M5 3H15V13" />
         </svg>
       </Link>
-    </li>)}
-  </ul>
+    </div>
+    <svg class="mark-study" viewBox="0 0 100 100" aria-hidden="true" fill="none">
+      <g stroke="var(--muted)" stroke-width=".21" opacity=".54">
+        <path d="M-18 5H120M-18 94.8H120M8.6 -18V118M94.5 -18V118M-18 71.3H120M-18 20H120" />
+        <path d="M9 117 20 1M40 116 51 -2M-14 52 88 11" stroke-dasharray="1.3 1.3" />
+        <circle cx="55" cy="44.5" r="39.5" />
+      </g>
+      <g set:html={mark} />
+      <g stroke="var(--accent)" stroke-width=".35" fill="var(--surface)">
+        <path
+          fill="none"
+          d="M9 32 15.3 13.5M35.4 5H78.6M94.5 19.6V58M79.1 71.3H52.7M54 83 19.6 94.3M6 45 42.7 30.25"
+        />
+        {anchors.map(([cx, cy]) => (
+          <circle cx={cx} cy={cy} r="1" />
+        ))}
+      </g>
+    </svg>
+  </div>
 </section>

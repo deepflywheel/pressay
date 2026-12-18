@@ -69,7 +69,7 @@
   html {
     --site-content-max: 1120px;
     --site-gutter: 20px;
-    --site-header-height: 88px;
+    --site-header-height: 80px;
     --site-anchor-offset: 112px;
     scroll-behavior: smooth;
   }

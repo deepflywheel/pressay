@@ -5,15 +5,26 @@ import { SEO_ENTITY, entityLocale } from '../../src/lib/seo';
 import { LOCALES, pageHtml } from '../support/site';
 
 describe('页脚', () => {
-  it('首页保留品牌、版权和与内页相同的政策及产品入口顺序', () => {
-    for (const { prefix } of LOCALES) {
+  it('三语首页页脚保留独立图标、版权和四个常用入口，菜单中的安全与政策链接均可在无脚本时打开', () => {
+    for (const { prefix, locale } of LOCALES) {
       const home = new JSDOM(pageHtml(prefix, '')).window.document;
-      const help = new JSDOM(pageHtml(prefix, 'help')).window.document;
-      const links = (document: Document) =>
-        [...document.querySelectorAll('footer a')].map((link) => link.getAttribute('href'));
-      expect(home.querySelector('footer svg[aria-label="Pressay"]')).not.toBeNull();
-      expect(home.querySelector('footer p')?.textContent).toMatch(/^© \d{4} Pressay$/u);
-      expect(links(home)).toEqual(links(help));
+      const footer = home.querySelector('footer')!;
+      expect(footer.querySelector('.footer-brand svg[aria-hidden="true"]')).not.toBeNull();
+      expect(footer.querySelector('p')?.textContent).toMatch(/^© \d{4} Pressay$/u);
+      const links = (selector: string) =>
+        [...footer.querySelectorAll(selector)].map((link) => link.getAttribute('href'));
+      const paths = (slugs: string[]) => slugs.map((slug) => `/${prefix}/${slug}/`);
+      expect(links('li:not(.policy-link) a')).toEqual(
+        paths(['updates', 'help', 'contact', 'privacy']),
+      );
+      expect(footer.querySelector('[data-policy-menu]')?.getAttribute('aria-label')).toBe(
+        FOOTER_GROUPS.legal[locale],
+      );
+      expect(links('.policy-link a')).toEqual(paths(['trust', 'terms', 'cookies', 'refund']));
+      for (const path of paths(['download', 'pricing'])) {
+        expect(footer.querySelector(`a[href="${path}"]`)).toBeNull();
+        expect(home.querySelector(`a[href="${path}"]`)).not.toBeNull();
+      }
     }
   });
 
@@ -44,7 +55,7 @@ describe('页脚', () => {
     }
   });
 
-  it('内页页脚与首页共用品牌、四组导航与版权，不重复口号', () => {
+  it('三语内页页脚仍显示完整字标、四组导航与版权，不重复首页口号', () => {
     for (const { locale, prefix } of LOCALES) {
       const document = new JSDOM(pageHtml(prefix, 'help')).window.document;
       const footer = document.querySelector('footer')!;

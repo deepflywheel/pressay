@@ -1,91 +1,61 @@
-/** Keep every example in the document for readers without JavaScript. */
-export function mountModes(root: HTMLElement) {
-  const canvas = root.querySelector<HTMLElement>('.mode-canvas')!;
-  const panels = [...root.querySelectorAll<HTMLElement>('.mode-panel')];
-  const tabs = [...root.querySelectorAll<HTMLButtonElement>('.mode-choices button')];
-  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+// Keep links to examples from the previous homepage useful.
+const aliases = new Map([
+  ['cleanup-filler', 'dictation'],
+  ['cleanup-repetition', 'dictation'],
+  ['cleanup-correction', 'commands'],
+  ['cleanup-formatting', 'commands'],
+  ['command-create', 'commands'],
+  ['command-edit', 'commands'],
+  ['command-screen', 'translation'],
+]);
 
-  function showMode(index: number) {
-    tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(index === i)));
-    panels.forEach((panel, i) => {
-      // Inactive panels still reserve space, so the controls never jump.
-      panel.inert = i !== index;
+/** Enhance the three static examples into a single, manually controlled tab panel. */
+export function mountModes(root: HTMLElement) {
+  const tabs = [...root.querySelectorAll<HTMLButtonElement>('.mode-choices button')];
+  const panels = [...root.querySelectorAll<HTMLElement>('.mode-panel')];
+
+  function select(index: number) {
+    tabs.forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(i === index));
+      tab.tabIndex = i === index ? 0 : -1;
+      // All examples contribute to grid sizing, so neither tabs nor content below them move.
+      panels[i]!.inert = i !== index;
     });
   }
 
   function followAnchor() {
-    const target = document.getElementById(location.hash.slice(1));
-    const index = panels.findIndex((panel) => panel.contains(target));
-    if (index < 0 || !target) return;
-    showMode(index);
-    const example = [
-      ...panels[index]!.querySelectorAll<HTMLButtonElement>('.mode-examples button'),
-    ].find((button) => button.getAttribute('aria-controls') === target.id);
-    example?.click();
+    const hash = location.hash.slice(1);
+    const id = aliases.get(hash) ?? hash;
+    const index = panels.findIndex((panel) => panel.id === id);
+    if (index < 0) return;
+    select(index);
     root.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
-  tabs.forEach((tab, i) => {
-    tab.addEventListener('click', () => showMode(i));
-  });
-  // Switching examples keeps the URL. Following the same fragment again won't fire hashchange.
-  const shortcut = root.querySelector<HTMLAnchorElement>('.example-link')!;
-  shortcut.addEventListener('click', (event) => {
-    if (
-      shortcut.hash !== location.hash ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    )
-      return;
-    event.preventDefault();
-    followAnchor();
-  });
-
-  for (const panel of panels) {
-    const toggle = panel.querySelector<HTMLButtonElement>('.playback');
-    if (!toggle) continue;
-    const options = [...panel.querySelectorAll<HTMLButtonElement>('.mode-examples button')];
-    const items = [...panel.querySelectorAll<HTMLElement>('.mode-stage > article')];
-    function select(index: number) {
-      options.forEach((option, i) => option.setAttribute('aria-pressed', String(index === i)));
-      items.forEach((item, i) => {
-        item.inert = i !== index;
-      });
-    }
-    function play(playing: boolean) {
-      panel.classList.toggle('paused', !playing);
-      toggle!.setAttribute('aria-label', playing ? toggle!.dataset.pause! : toggle!.dataset.play!);
-    }
-    options.forEach((button, i) => {
-      button.addEventListener('click', () => {
-        play(false);
-        select(i);
-      });
-      button.querySelector('.rail')!.addEventListener('animationend', () => {
-        if (!panel.classList.contains('paused') && button.getAttribute('aria-pressed') === 'true') {
-          select((i + 1) % options.length);
-        }
-      });
+  tabs.forEach((tab, index) => {
+    const panel = panels[index]!;
+    tab.setAttribute('role', 'tab');
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', tab.id);
+    panel.tabIndex = 0;
+    tab.addEventListener('click', () => select(index));
+    tab.addEventListener('keydown', (event) => {
+      const next = {
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (next === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      select(next);
+      tabs[next]!.focus({ preventScroll: true });
     });
-    toggle.addEventListener('click', () => play(panel.classList.contains('paused')));
-    motion.addEventListener('change', () => {
-      if (motion.matches) play(false);
-    });
-    play(!motion.matches);
-    select(0);
-  }
-  // Let the animation clock run only while the example is on screen.
-  new IntersectionObserver(
-    ([entry]) => canvas.classList.toggle('in-view', (entry?.intersectionRatio ?? 0) >= 0.4),
-    { threshold: 0.4 },
-  ).observe(canvas);
-  document.addEventListener('visibilitychange', () =>
-    canvas.classList.toggle('background-tab', document.hidden),
-  );
-  showMode(0);
+  });
+  select(tabs.findIndex((tab) => tab.hasAttribute('data-default')));
   root.classList.add('interactive');
   followAnchor();
+  // Browsers may scroll to a nested fragment after the deferred module has run.
+  window.addEventListener('load', () => requestAnimationFrame(followAnchor), { once: true });
   window.addEventListener('hashchange', followAnchor);
 }

@@ -1,6 +1,7 @@
 ---
 import { Link } from '@heroui/react';
 import Brand from './brand.astro';
+import HomeMenu from '../react/home-menu';
 
 import { COOKIES_LABEL } from '../content/cookies';
 import { REFUND_TITLE } from '../content/refund';
@@ -10,26 +11,29 @@ import { localizedPath, type SiteLocale } from '../lib/site-locale';
 
 interface Props {
   locale?: SiteLocale;
+  home?: boolean;
 }
-const { locale = 'zh-CN' } = Astro.props;
+const { locale = 'zh-CN', home = false } = Astro.props;
 
-// Keep security and policy links first in both reading and keyboard order.
+const trust = { href: localizedPath('/trust/', locale), label: FOOTER.trust, security: true };
+const privacy = { href: localizedPath('/privacy/', locale), label: FOOTER.privacy, security: true };
+const policies = [
+  { href: localizedPath('/terms/', locale), label: FOOTER.terms, security: true },
+  { href: localizedPath('/cookies/', locale), label: COOKIES_LABEL, security: true },
+  { href: localizedPath('/refund/', locale), label: REFUND_TITLE },
+];
+const help = { href: localizedPath('/help/', locale), label: FOOTER.help };
+const updates = { href: localizedPath('/updates/', locale), label: FOOTER.updates };
+const contact = { href: localizedPath('/contact/', locale), label: FOOTER.contact };
+
+// Download and pricing already have dedicated entries on the homepage.
+const homePolicies = [trust, ...policies].map(({ href, label }) => ({
+  href,
+  label: pick(locale, label),
+}));
 const groups = [
-  {
-    heading: FOOTER_GROUPS.privacy,
-    links: [
-      { href: localizedPath('/trust/', locale), label: FOOTER.trust, security: true },
-      { href: localizedPath('/privacy/', locale), label: FOOTER.privacy, security: true },
-    ],
-  },
-  {
-    heading: FOOTER_GROUPS.legal,
-    links: [
-      { href: localizedPath('/terms/', locale), label: FOOTER.terms, security: true },
-      { href: localizedPath('/cookies/', locale), label: COOKIES_LABEL, security: true },
-      { href: localizedPath('/refund/', locale), label: REFUND_TITLE },
-    ],
-  },
+  { heading: FOOTER_GROUPS.privacy, links: [trust, privacy] },
+  { heading: FOOTER_GROUPS.legal, links: policies },
   {
     heading: FOOTER_GROUPS.product,
     links: [
@@ -37,35 +41,47 @@ const groups = [
       { href: localizedPath('/pricing/', locale), label: FOOTER.pricing },
     ],
   },
-  {
-    heading: FOOTER_GROUPS.support,
-    links: [
-      { href: localizedPath('/help/', locale), label: FOOTER.help },
-      { href: localizedPath('/updates/', locale), label: FOOTER.updates },
-      { href: localizedPath('/contact/', locale), label: FOOTER.contact },
-    ],
-  },
+  { heading: FOOTER_GROUPS.support, links: [help, updates, contact] },
 ];
 
 const year = new Date().getFullYear();
 ---
 
-<footer class="site-footer">
+<footer class:list={['site-footer', { 'home-footer': home }]}>
   <div class="footer-content">
     <div class="footer-brand">
-      <Brand withWordmark size={30} />
+      {home ? <Brand size={26} /> : <Brand withWordmark size={30} />}
       <p>© {year} Pressay</p>
     </div>
-    {groups.map(({ heading, links }) => <section>
-      <h2>{pick(locale, heading)}</h2>
-      <ul>
-        {links.map((link) => <li data-footer-security={link.security ? '' : undefined}>
-          <Link href={link.href} className="text-sm font-normal text-foreground"
-            >{pick(locale, link.label)}</Link
-          >
+    {home ? (
+      <ul class="footer-links">
+        {[updates, help, contact, privacy].map(({ href, label }) => <li>
+          <Link href={href}>{pick(locale, label)}</Link>
+        </li>)}
+        <li class="policy-menu">
+          <HomeMenu
+            client:load
+            footer
+            label={pick(locale, FOOTER_GROUPS.legal)}
+            items={homePolicies}
+          />
+        </li>
+        {homePolicies.map(({ href, label }) => <li class="policy-link">
+          <Link href={href}>{label}</Link>
         </li>)}
       </ul>
-    </section>)}
+    ) : (
+      groups.map(({ heading, links }) => <section>
+        <h2>{pick(locale, heading)}</h2>
+        <ul>
+          {links.map((link) => <li data-footer-security={'security' in link ? '' : undefined}>
+            <Link href={link.href} className="text-sm font-normal text-foreground"
+              >{pick(locale, link.label)}</Link
+            >
+          </li>)}
+        </ul>
+      </section>)
+    )}
   </div>
 </footer>
 
@@ -73,9 +89,6 @@ const year = new Date().getFullYear();
   .site-footer {
     margin: clamp(72px, 9vw, 130px) auto 0;
     width: min(1280px, calc(100% - var(--site-gutter) * 2));
-  }
-  :global(main.home-page) + .site-footer {
-    margin-top: 0;
   }
   .footer-content {
     display: grid;
@@ -139,6 +152,87 @@ const year = new Date().getFullYear();
     }
     h2 {
       margin: 0 0 4px;
+    }
+  }
+
+  /* The final action and the compact footer share one viewport below the header. */
+  :global(.home-page),
+  .home-footer {
+    --home-footer-height: 115px;
+  }
+  .home-footer {
+    margin-top: 0;
+    width: min(1344px, calc(100% - var(--site-gutter) * 2));
+  }
+  .home-footer .footer-content,
+  .home-footer .footer-brand,
+  .footer-links {
+    display: flex;
+    align-items: center;
+  }
+  .home-footer .footer-content {
+    min-height: var(--home-footer-height);
+    padding-block: 22px;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .home-footer .footer-brand {
+    gap: 14px;
+    flex-shrink: 0;
+  }
+  .home-footer .footer-brand :global(svg) {
+    color: var(--foreground);
+    margin: 0;
+    height: 26px;
+  }
+  .home-footer .footer-brand p {
+    margin: 0;
+    font-size: 14px;
+  }
+  .footer-links {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0 clamp(18px, 2.4vw, 38px);
+  }
+  .footer-links :global(a),
+  .footer-links :global([data-policy-menu]) {
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.4;
+    min-height: 44px;
+  }
+  .footer-links :global(a) {
+    color: var(--default-foreground);
+  }
+  .footer-links :global([data-policy-menu]) {
+    padding-inline: 10px;
+    margin-inline: -10px;
+    gap: 6px;
+  }
+  .policy-link {
+    display: none;
+  }
+  @media (scripting: none) {
+    .policy-menu {
+      display: none;
+    }
+    .policy-link {
+      display: block;
+    }
+  }
+  @media (max-width: 720px) {
+    :global(.home-page),
+    .home-footer {
+      --home-footer-height: 200px;
+    }
+    .home-footer .footer-content {
+      flex-direction: column;
+      justify-content: center;
+      gap: 14px;
+    }
+    .footer-links {
+      max-width: 280px;
+      column-gap: 22px;
     }
   }
 </style>

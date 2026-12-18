@@ -1,373 +1,241 @@
-/* The controls live on the page. Only the input examples sit against the wallpaper. */
+/* Keep one uninterrupted landscape behind the source and the draft. */
 #modes {
-  .section-heading {
-    text-align: center;
-    margin-bottom: clamp(42px, 6vw, 84px);
-  }
-  .mode-studio,
-  .mode-canvas,
-  .mode-panel,
-  .mode-stage,
-  .mode-stage > article {
-    display: grid;
-    min-width: 0;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .mode-canvas {
-    gap: 54px;
-  }
+  --site-content-max: 1110px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  min-height: var(--home-screen);
+  padding-block: clamp(56px, 8svh, 128px);
+  gap: clamp(20px, 4vw, 48px);
+}
+
+.mode-choices {
+  display: none;
+  justify-content: center;
+  gap: clamp(0px, 4vw, 20px);
+}
+
+.mode-choices button {
+  min-height: 48px;
+  padding-inline: clamp(6px, 1.7vw, 12px);
+  min-width: 0;
+  height: auto;
+  border-radius: 8px;
+  font-weight: 500;
+  font-size: clamp(16px, 1.7vw, 19px);
+  line-height: 1.5;
+}
+
+.mode-choices button[aria-selected='false']:not(:hover, :focus-visible) span {
+  opacity: 0.68;
+}
+
+.mode-choices button:focus-visible,
+.mode-panel:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.mode-choices button span {
+  position: relative;
+}
+
+.mode-choices button span::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -10px;
+  height: 1.5px;
+  background: currentColor;
+  transform: scaleX(0);
+}
+
+.mode-choices button[aria-selected='true'] span::after {
+  transform: scaleX(1);
+}
+
+.mode-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--surface-secondary) url('/images/shore.webp') center 48% / cover no-repeat;
+  border-radius: clamp(16px, 2vw, 22px);
+}
+
+:root.dark .mode-stage {
+  background-color: var(--muted);
+  background-blend-mode: multiply;
+}
+
+.mode-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 384px) minmax(0, 410px);
+  place-content: center;
+  align-items: center;
+  gap: clamp(20px, 4vw, 50px);
+  padding: clamp(42px, 6vw, 90px) clamp(28px, 5vw, 76px);
+}
+
+.mode-panel h3 {
+  grid-column: 1 / -1;
+  justify-self: center;
+  padding: 6px 18px;
+  border-radius: var(--radius-pill);
+  color: var(--foreground);
+  background: var(--surface);
+  font-weight: 500;
+}
+
+.interactive .mode-choices {
+  display: flex;
+}
+
+.interactive .mode-panel {
+  grid-area: 1 / 1;
+  min-height: clamp(420px, min(51vw, 63svh), 570px);
+  border-radius: inherit;
+}
+
+.interactive .mode-panel h3 {
+  display: none;
+}
+
+.mode-panel[inert] {
+  visibility: hidden;
+}
+
+.scene-speech,
+.scene-draft {
+  min-width: 0;
+  background: var(--surface);
+  color: var(--surface-foreground);
+  border-radius: clamp(14px, 1.8vw, 20px);
+  padding: clamp(20px, 2.2vw, 26px) clamp(22px, 2.5vw, 28px);
+  font-size: clamp(16px, 1.55vw, 19px);
+  line-height: 1.72;
+  box-shadow: 0 6px 36px color-mix(in srgb, var(--color-float-shadow) 10%, transparent);
+}
+
+.scene-speech {
+  margin-bottom: clamp(48px, 8vw, 126px);
+}
+
+.scene-draft {
+  margin-top: clamp(32px, 5vw, 66px);
+}
+
+.scene-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 12px;
+  font-size: clamp(15px, 1.4vw, 16px);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.scene-label .waveform {
+  width: 30px;
+  height: 24px;
+  gap: 2px;
+}
+
+.scene-label .waveform i {
+  width: 2px;
+  height: calc(var(--bar-height) * 0.68);
+}
+
+.scene-instruction {
+  text-wrap: pretty;
+}
+
+.scene-instruction:lang(zh),
+.scene-result p:lang(zh) {
+  text-wrap: balance;
+}
+
+#translation .scene-instruction:lang(zh) {
+  text-wrap: pretty;
+}
+
+.scene-instruction del {
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.scene-draft .scene-label {
+  padding-bottom: 0.8em;
+  margin-bottom: 1em;
+  border-bottom: 1px solid var(--separator);
+  color: var(--foreground);
+  font-size: 0.95em;
+}
+
+.scene-result p + p {
+  margin-top: 0.65em;
+}
+
+.scene-result p:last-child::after {
+  content: '\2060';
+  margin-inline-start: 3px;
+  border-inline-end: 2px solid var(--accent);
+}
+
+@media (max-width: 760px) {
   .mode-panel {
-    gap: 20px;
+    grid-template-columns: minmax(0, 410px);
+    padding: clamp(30px, 8vw, 60px) clamp(12px, 4vw, 24px);
+    gap: 22px;
   }
-  .mode-stage {
-    background: var(--surface-secondary) url('/images/shore.webp') center / cover no-repeat;
-    border-radius: clamp(18px, 2.2vw, 32px);
-    padding: clamp(26px, 3vw, 42px) clamp(18px, 3.8vw, 58px);
-    gap: 30px;
+
+  .interactive .mode-panel {
+    min-height: 460px;
   }
-  :root.dark & .mode-stage {
-    background-blend-mode: soft-light;
+
+  .scene-speech,
+  .scene-draft {
+    margin: 0;
+    padding: clamp(16px, 4.5vw, 22px);
+    width: calc(100% - clamp(0px, 4vw - 12px, 18px));
   }
-  .mode-stage > article {
+
+  .scene-draft {
+    justify-self: end;
+  }
+}
+
+@media (max-width: 360px) {
+  .scene-instruction:lang(zh) {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-height: 740px) and (max-width: 760px) {
+  #modes,
+  .mode-panel {
     gap: 16px;
-    align-content: center;
-  }
-  .cleanup-copy,
-  .command-copy {
-    background: var(--surface);
-    border-radius: 16px;
-    padding: 16px;
-    line-height: 1.6;
-  }
-  .mode-section-heading h3,
-  .mode-stage h3 {
-    font-weight: 600;
-    font-size: 24px;
-    letter-spacing: -0.025em;
-    margin-bottom: 8px;
-  }
-  .mode-stage h3 {
-    font-size: 18px;
-  }
-  .mode-choices,
-  .mode-transport,
-  .mode-action {
-    display: none;
-  }
-  .mode-description,
-  .mode-section-heading p,
-  .language-grid p {
-    font-size: clamp(16px, 1.35vw, 18px);
-    font-weight: 400;
-    line-height: 1.6;
-    color: var(--muted);
-    text-wrap: pretty;
-    letter-spacing: normal;
-  }
-  &.interactive {
-    .mode-studio {
-      align-items: center;
-      grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.2fr);
-      gap: clamp(44px, 6.4vw, 100px);
-    }
-    .mode-choices {
-      display: grid;
-      padding-bottom: 52px;
-    }
-    .mode-choices button {
-      display: grid;
-      width: 100%;
-      grid-template-columns: 1fr auto;
-      align-items: center;
-      height: auto;
-      white-space: normal;
-      line-height: 1.35;
-      text-align: left;
-      border-radius: 0;
-      gap: 9px 12px;
-      padding: clamp(19px, 2vw, 32px) 0;
-      font-weight: 600;
-      font-size: clamp(23px, 2vw, 30px);
-      letter-spacing: -0.025em;
-    }
-    .mode-choices button + button {
-      border-top: 1px solid var(--separator);
-    }
-    .mode-choices button[aria-pressed='false']:not(:hover) :is(.mode-name, .mode-action) {
-      color: var(--muted);
-    }
-    .mode-choices svg {
-      margin-right: 4px;
-      width: 22px;
-      height: 22px;
-    }
-    .mode-choices [aria-pressed='false'] svg {
-      visibility: hidden;
-    }
-    .mode-description {
-      grid-column: 1/-1;
-    }
-    .mode-canvas {
-      gap: 0;
-      grid-template-rows: auto 1fr auto;
-    }
-    /* Reserve the same space for every example, including the long email drafts. */
-    .mode-panel {
-      grid-area: 1/1/4/2;
-      grid-template-rows: subgrid;
-      row-gap: 0;
-    }
-    .mode-stage {
-      grid-row: 2;
-      gap: 0;
-      min-height: clamp(420px, 34vw, 512px);
-    }
-    .mode-stage > article {
-      grid-area: 1/1;
-    }
-    .mode-panel[inert],
-    .mode-stage > article[inert] {
-      visibility: hidden;
-    }
-    .mode-section-heading,
-    .cleanup-copy,
-    .command-copy {
-      position: absolute;
-      padding: 0;
-      width: 1px;
-      height: 1px;
-      clip-path: inset(50%);
-      overflow: hidden;
-    }
-    .mode-transport,
-    .mode-examples {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: clamp(16px, 2vw, 24px);
-    }
-    .mode-transport {
-      grid-row: 3;
-      margin-top: 14px;
-    }
-    .mode-examples button {
-      border-radius: 0;
-      min-width: 0;
-      padding: 0 2px;
-      font-weight: 500;
-      font-size: 15px;
-      position: relative;
-      min-height: 44px;
-    }
-    .mode-examples button[aria-pressed='true'] {
-      font-weight: 600;
-    }
-    .mode-examples .rail {
-      position: absolute;
-      inset: auto 0 0;
-      height: 2px;
-    }
-    .mode-examples [aria-pressed='true'] .rail {
-      background: var(--border);
-    }
-    .mode-examples [aria-pressed='true'] .rail::after {
-      content: '';
-      display: block;
-      height: 100%;
-      background: var(--foreground);
-      transform-origin: left;
-      animation: mode-progress 7s linear forwards;
-    }
-    .mode-canvas:is(:not(.in-view), .background-tab) .rail::after,
-    .mode-panel[inert] .rail::after {
-      animation-play-state: paused;
-    }
-    .mode-panel.paused .mode-examples .rail::after {
-      animation: none;
-    }
-    .mode-panel.paused .pause,
-    .mode-panel:not(.paused) .play {
-      display: none;
-    }
-    .playback {
-      height: 44px;
-      width: 44px;
-      min-width: 44px;
-      border-radius: 50%;
-      outline-offset: 2px;
-    }
-  }
-  .language-grid {
-    display: grid;
-    column-gap: clamp(40px, 6.4vw, 100px);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-top: clamp(56px, 6vw, 88px);
-  }
-  .language-grid article {
-    display: grid;
-    grid-row: span 3;
-    grid-template-rows: subgrid;
-    row-gap: 0;
-    padding-top: 30px;
-    border-top: 1px solid var(--separator);
-    min-width: 0;
-  }
-  .language-grid h3 {
-    font-size: clamp(23px, 2vw, 30px);
-    line-height: 1.32;
-    font-weight: 600;
-    letter-spacing: -0.025em;
-    margin-bottom: 10px;
-  }
-  .language-grid .phrase,
-  .language-grid .example {
-    margin-top: 24px;
-    font-weight: 450;
-    line-height: 1.55;
-    font-size: clamp(18px, 1.7vw, 24px);
-    letter-spacing: -0.01em;
-    text-wrap: pretty;
-  }
-  .language-grid em {
-    font-style: normal;
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 0.24em;
-    text-decoration-color: var(--border);
-    text-decoration-thickness: 2px;
-  }
-  .language-grid .fix {
-    white-space: nowrap;
-  }
-  .language-grid .fix > span {
-    color: var(--muted);
-    margin-right: 0.3em;
-    text-decoration: line-through;
-    text-decoration-thickness: 1px;
-  }
-  @media (max-width: 900px) {
-    .section-heading {
-      margin-bottom: 24px;
-    }
-    &.interactive {
-      .mode-studio {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 18px;
-      }
-      .mode-choices {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        width: min(100%, 490px);
-        padding: 0;
-        margin-inline: auto;
-      }
-      .mode-choices button,
-      .mode-choices button + button {
-        display: flex;
-        justify-content: center;
-        font-size: 17px;
-        padding: 12px 0;
-        border: none;
-        border-bottom: 2px solid var(--separator);
-        min-width: 0;
-      }
-      .mode-choices button[aria-pressed='true'] {
-        border-color: var(--foreground);
-      }
-      .mode-choices svg,
-      .mode-name,
-      .mode-description,
-      .mode-section-heading h3 {
-        display: none;
-      }
-      .mode-action {
-        display: block;
-      }
-      .mode-section-heading {
-        position: static;
-        width: auto;
-        height: auto;
-        clip-path: none;
-        text-align: center;
-        max-width: 36em;
-        margin: 0 auto 26px;
-      }
-      .mode-section-heading p {
-        text-wrap: balance;
-      }
-      .mode-stage {
-        min-height: 380px;
-        padding: 30px clamp(14px, 4vw, 48px);
-      }
-    }
-  }
-  @media (max-width: 700px) {
-    .language-grid {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 32px;
-    }
-    .language-grid article {
-      padding-top: 20px;
-    }
-    .language-grid .phrase,
-    .language-grid .example {
-      margin-top: 14px;
-    }
-  }
-  @media (max-width: 520px) {
-    &.interactive {
-      .mode-choices button,
-      .mode-section-heading p {
-        font-size: 15px;
-      }
-      .mode-transport {
-        gap: 6px;
-        margin-top: 10px;
-      }
-      .mode-examples {
-        gap: clamp(7px, 2.5vw, 16px);
-      }
-      .mode-examples button {
-        padding-inline: 0;
-        font-size: 13px;
-      }
-    }
-  }
-  @media (max-width: 388px) {
-    &:lang(en) .mode-examples:has(button:nth-child(4)) {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 4px 20px;
-    }
-  }
-  @media (max-width: 370px) {
-    &.interactive .mode-examples {
-      gap: 7px;
-    }
-    &.interactive .mode-examples button {
-      font-size: 13px;
-    }
+    padding-block: 24px;
   }
 }
-@keyframes mode-progress {
-  from {
-    transform: scaleX(0);
+
+@media (prefers-reduced-motion: no-preference) {
+  .mode-choices button span::after {
+    transition: transform 180ms ease;
   }
-  to {
-    transform: scaleX(1);
+
+  .interactive .mode-panel:not([inert]) .scene-speech,
+  .interactive .mode-panel:not([inert]) .scene-draft {
+    animation: example-arrival 280ms ease-out backwards;
+  }
+
+  .interactive .mode-panel:not([inert]) .scene-draft {
+    animation-delay: 90ms;
   }
 }
-@keyframes mode-arrival {
+
+@keyframes example-arrival {
   from {
     opacity: 0;
     transform: translateY(5px);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  #modes.interactive
-    .mode-panel:not([inert])
-    .mode-stage
-    > article:not([inert])
-    [data-feature-result] {
-    animation: mode-arrival 280ms 100ms ease-out backwards;
   }
 }

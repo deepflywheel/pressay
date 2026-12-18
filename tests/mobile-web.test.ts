@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -35,7 +36,7 @@ describe('移动端与官网投影', () => {
     );
   });
 
-  it('数据发送同意页三条前的图标与桌面引导、官网隐私区各用 Gravity UI 的平台图标，不用 Unicode 符号', () => {
+  it('移动端数据发送同意页和桌面引导的三项隐私说明各用 Gravity UI 的平台图标，不用 Unicode 符号', () => {
     const consent = read('src/app/screens/PrivacyConsentScreen.tsx');
     const desktopRoot = path.join(codeRoot, 'apps/desktop');
     const desktopIcons = readFileSync(
@@ -46,11 +47,6 @@ describe('移动端与官网投影', () => {
       path.join(desktopRoot, 'src/renderer/onboarding/permissions-step.tsx'),
       'utf8',
     );
-    const web = readFileSync(
-      path.join(codeRoot, 'apps/web/src/components/home-privacy.astro'),
-      'utf8',
-    );
-    // The only graphic source shared among three terminals is the Gravity UI icon package.
     const gravityRoot = path.join(desktopRoot, 'node_modules/@iconify-icons/gravity-ui/data');
     for (const [id, icon, gravity, binding, desktopName] of [
       ['retention', 'cloud-off', 'cloud-slash', 'cloudSlash', 'NoRetentionIcon'],
@@ -70,8 +66,6 @@ describe('移动端与官网投影', () => {
       expect(mobileShape, mobileIcon).toBeTruthy();
       expect(read(`src/ui/icons/${mobileIcon}.svg`), mobileIcon).toContain(` d="${mobileShape}"/>`);
       expect(consent).toContain(`icon="${mobileIcon}"`);
-      const webShape = new RegExp(`\\b${id}:\\s*'([^']+)'`, 'u').exec(web)?.[1];
-      expect(webShape, id).toBe(shape);
       expect(desktopIcons).toContain(
         `import ${binding} from '@iconify-icons/gravity-ui/${gravity}';`,
       );
@@ -80,5 +74,51 @@ describe('移动端与官网投影', () => {
     }
 
     expect(consent).not.toMatch(/[☁⊘▣✦]|>🌐</u);
+  });
+
+  it('官网隐私图用三个 SVG 区分识别服务商、设备和云端，口述音频和文字分别从设备发给识别服务商和云端', () => {
+    const { JSDOM } = createRequire(import.meta.url)('jsdom');
+    const web = readFileSync(
+      path.join(codeRoot, 'apps/web/src/components/home-privacy.astro'),
+      'utf8',
+    );
+    // Quote the Astro template literals so the HTML parser keeps each route label intact.
+    const source: DocumentFragment = JSDOM.fragment(
+      web.replaceAll(/aria-label=\{`([^`]+)`\}/gu, 'aria-label="$1"'),
+    );
+    const route = source.querySelector('figure.dictation-route')!;
+    expect([...route.children].map((part) => part.textContent.trim())).toEqual([
+      '{t(flow.provider)}',
+      '{t(flow.audio)}',
+      '{t(flow.device)}',
+      '{t(flow.context)}',
+      '{t(flow.cloud)}',
+    ]);
+    // Only the provider and the device carry a waveform. The cloud contains two lines of text.
+    const nodes = [...route.querySelectorAll<HTMLElement>('[data-node]')];
+    expect(nodes.map((node) => node.dataset.node)).toEqual(['provider', 'device', 'cloud']);
+    expect(
+      nodes.map((node) => {
+        const svg = node.querySelector('svg.route-symbol[aria-hidden="true"]')!;
+        expect(svg.getAttribute('viewBox')).toBe('0 0 88 64');
+        return [...svg.querySelectorAll('path')].map((part) => part.getAttribute('d'));
+      }),
+    ).toEqual([
+      [
+        'M23 9H15a6 6 0 0 0-6 6v34a6 6 0 0 0 6 6h8M65 9h8a6 6 0 0 1 6 6v34a6 6 0 0 1-6 6h-8',
+        'M20 32h6c3 0 3-6 5-6s1 14 4 14 3-24 6-24 1 32 5 32 3-24 6-24 1 14 4 14 2-8 4-8 2 2 4 2h4',
+      ],
+      [
+        'M9 46V13a4 4 0 0 1 4-4h52a4 4 0 0 1 4 4v7M50 53H12c-7 0-9-3-9-6h28l2 2h9l2-2h6',
+        'M56 25a4 4 0 0 1 4-4h19a4 4 0 0 1 4 4v31a4 4 0 0 1-4 4H60a4 4 0 0 1-4-4zM67 26h5m-6 29h7',
+        'M24 27v3m5-6v9m5-14v19m5-22v25m5-19v13m5-9v5',
+      ],
+      ['M24 53h41a16 16 0 0 0 1-32A22 22 0 0 0 24 24a14.5 14.5 0 0 0 0 29Z', 'M33 31h24M33 39h16'],
+    ]);
+    const legs = [...route.querySelectorAll<HTMLElement>('[data-transfer][role="img"]')];
+    expect(legs.map((leg) => [leg.dataset.transfer, leg.getAttribute('aria-label')])).toEqual([
+      ['audio', '${t(flow.audio)} · ${t(flow.device)} → ${t(flow.provider)}'],
+      ['context', '${t(flow.context)} · ${t(flow.device)} → ${t(flow.cloud)}'],
+    ]);
   });
 });

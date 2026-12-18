@@ -1,11 +1,13 @@
 ---
 import { Link } from '@heroui/react';
 
+import { SOURCE_CODE_URL } from '../content/chrome';
+import { HOME_PRIVACY } from '../content/home';
 import { THIRD_PARTY_SERVICES } from '../content/legal';
 import { pick } from '../content/locale-copy';
 import { TRUST_CONTROLS, TRUST_COPY, TRUST_ROUTES, TRUST_TITLE } from '../content/trust';
 import Base from '../layouts/base.astro';
-import { localizedPath, type SiteLocale } from '../lib/site-locale';
+import { localizedPath, PREFIXES, type SiteLocale } from '../lib/site-locale';
 import ReadingIndex from './reading-index.astro';
 import '../styles/reading.css';
 import TrustScenarios from '../react/trust-scenarios';
@@ -50,6 +52,24 @@ const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale,
           <h2 id="trust-data-heading">{pick(locale, copy.data)}</h2>
           <p class="reading-intro">{pick(locale, copy.dataIntro)}</p>
           <TrustScenarios client:load locale={locale} />
+          <div class="technical-links">
+            <Link
+              className="reading-next"
+              href={`${SOURCE_CODE_URL}/blob/main/docs/architecture.md#voice-and-data-flow`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {pick(locale, HOME_PRIVACY.architecture)} <span aria-hidden="true">↗</span>
+            </Link>
+            <Link
+              className="reading-next"
+              href={`${SOURCE_CODE_URL}/blob/main/apps/docs/src/content/docs/${PREFIXES[locale]}/self-hosting.md`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {pick(locale, HOME_PRIVACY.selfHost)} <span aria-hidden="true">↗</span>
+            </Link>
+          </div>
         </section>
 
         <section id={THIRD_PARTY_SERVICES.id} aria-labelledby="trust-services-heading">
@@ -89,6 +109,11 @@ const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale,
 </Base>
 
 <style>
+  .technical-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 28px;
+  }
   .site-title:lang(zh) span {
     display: inline-block;
   }

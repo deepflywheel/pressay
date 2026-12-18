@@ -1,13 +1,11 @@
 ---
 import { Link } from '@heroui/react';
-import { androidDownload } from '../lib/downloads';
-import { HOME_META, HOME_HERO, HOME_PLACES } from '../content/home';
+import { HOME_META, HOME_HERO } from '../content/home';
 import { pick, type Copy } from '../content/locale-copy';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 import Base from '../layouts/base.astro';
 import DownloadLabel from './download-label.astro';
 import ReplyDemo from './reply-demo.astro';
-import AppCompatibility from './app-compatibility.astro';
 import HomeModes from './home-modes.astro';
 import HomePrivacy from './home-privacy.astro';
 import HomeDevices from './home-devices.astro';
@@ -19,12 +17,7 @@ interface Props {
 const { locale } = Astro.props;
 const t = (copy: Copy) => pick(locale, copy);
 const download = localizedPath('/download/', locale);
-const heroPlatforms = [
-  { id: 'macos', name: 'macOS', available: true },
-  { id: 'windows', name: 'Windows', available: true },
-  { id: 'ios', name: 'iOS', available: true },
-  { id: 'android', name: 'Android', available: Boolean(androidDownload()) },
-];
+const space = locale === 'en-US' ? ' ' : '';
 ---
 
 <Base
@@ -35,81 +28,34 @@ const heroPlatforms = [
   mainClass="home-page"
 >
   <section class="home-hero" aria-labelledby="home-title">
+    <img
+      class="reply-landscape"
+      src="/images/ridge.webp"
+      width="2240"
+      height="920"
+      fetchpriority="high"
+      alt=""
+    />
     <div class="intro-copy home-width">
       <h1 id="home-title">
-        <span>{t(HOME_HERO.first).slice(0, -1)}<span class="spoken-comma">{t(HOME_HERO.first).slice(-1)}</span></span
-        >{locale === 'en-US' ? ' ' : ''}<svg
-          class="voice-stroke"
-          viewBox="0 0 112 84"
-          fill="none"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="6"
-          aria-hidden="true"
-        >
-          <path d="M4 43H16C24 43 23 30 28 30S31 59 36 59 42 7 49 7 50 77 57 77 64 20 70 20 72 56 78 56 81 36 86 36 89 43 96 43H108" />
-        </svg><span>{t(HOME_HERO.second)}</span>
+        <span>{t(HOME_HERO.first)}</span>{space}<span>{t(HOME_HERO.second)}</span>
       </h1>
-      <p class="hero-lede">{t(HOME_HERO.lede)}</p>
-      <p class="audio-route">
-        <Link href="#open-source">{t(HOME_HERO.open)}</Link>{locale === 'en-US' ? ' ' : ''}{t(HOME_HERO.destination)}{locale === 'en-US' ? ' ' : ''}<strong
-          >{t(HOME_HERO.privacy)}</strong
-        >
+      <p class="hero-lede">
+        <Link href="#open-source">{t(HOME_HERO.open)}</Link
+        >{space}<Link href="#privacy">{t(HOME_HERO.privacy)}</Link>
       </p>
-      <div class="hero-actions">
-        <Link
-          href={download}
-          data-mac-download
-          data-platform-cta
-          className="site-ink-action hero-download"
-        >
-          <DownloadLabel locale={locale} />
-        </Link>
-        <Link href="#privacy" className="flow-link">{t(HOME_HERO.design)}
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            stroke="currentColor"
-            stroke-linejoin="round"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path d="M8 2v12m-5-5 5 5 5-5" stroke-width="1.5" />
-          </svg>
-        </Link>
-      </div>
+      <Link
+        href={download}
+        data-mac-download
+        data-platform-cta
+        className="site-ink-action hero-download"
+      >
+        <DownloadLabel locale={locale} />
+      </Link>
     </div>
     <ReplyDemo locale={locale} />
   </section>
   <HomePrivacy locale={locale} />
-  <section
-    class="home-width home-section places-section"
-    id="everywhere"
-    aria-labelledby="places-title"
-  >
-    <div class="section-heading">
-      <h2 id="places-title">
-        {t(HOME_PLACES.heading)
-          .split(/(?<=，)/u)
-          .map((part) => <span>{part}</span>)}
-      </h2>
-    </div>
-    <div class="hero-platforms">
-      {heroPlatforms.map((platform, index) => (
-        <>
-          {index > 0 && <span aria-hidden="true">·</span>}
-          {platform.available ? (
-            <Link href={`${download}#${platform.id}`}>{platform.name}</Link>
-          ) : (
-            <span class="hero-platform-pending">{platform.name} ({t(HOME_HERO.comingSoon)})</span>
-          )}
-        </>
-      ))}
-    </div>
-    <AppCompatibility locale={locale} />
-  </section>
   <HomeModes locale={locale} />
   <HomeDevices locale={locale} download={download} />
 </Base>

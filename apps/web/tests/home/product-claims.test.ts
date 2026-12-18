@@ -18,10 +18,11 @@ beforeAll(() => {
 });
 
 describe('真实性约束', () => {
-  it('应用场景图只展示应用用途，边界说明保留在帮助中心', () => {
+  it('首页用单组场景展示输入效果，应用兼容边界留在帮助中心', () => {
     for (const { prefix } of LOCALES) {
       const html = homeHtmlByPrefix[prefix] as string;
-      expect(html).toContain('data-app-marquee');
+      expect(html).not.toContain('data-app-marquee');
+      expect(html).toContain('data-feature-result');
       expect(html).not.toContain('app-grid');
       expect(html).not.toContain('compatibility-note');
       expect(html).not.toContain('scene-note');

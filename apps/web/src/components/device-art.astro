@@ -1,12 +1,10 @@
 ---
-import { HOME_WAVEFORM } from '../content/home';
 import appIcon from '../../../../packages/assets/brand/icon/app-icon.svg';
 
 interface Props {
   device: 'computer' | 'phone';
-  listening?: boolean;
 }
-const { device, listening = false } = Astro.props;
+const { device } = Astro.props;
 ---
 
 {device === 'computer' ? (
@@ -41,41 +39,7 @@ const { device, listening = false } = Astro.props;
     />
     <path d="M139 10h42v4q0 3-3 3h-36q-3 0-3-3Z" fill="#151519" />
     <circle cx="160" cy="12" r="1.6" fill="#25262a" />
-    {listening ? (
-      <g transform="translate(160 154.5) scale(.74)">
-        <rect
-          x="-34"
-          y="-13"
-          width="68"
-          height="27"
-          rx="13.5"
-          fill="var(--color-float-shadow)"
-          fill-opacity=".18"
-        />
-        <rect
-          x="-34"
-          y="-14"
-          width="68"
-          height="27"
-          rx="13.5"
-          fill="var(--color-float)"
-          stroke="var(--color-float-wave)"
-          stroke-opacity=".24"
-        />
-        {HOME_WAVEFORM.map((height, index) => (
-          <rect
-            x={(index - 3) * 4.2 - 0.85}
-            y={-height * 0.28 - 0.5}
-            width="1.7"
-            height={height * 0.56}
-            rx=".85"
-            fill="var(--color-float-wave)"
-          />
-        ))}
-      </g>
-    ) : (
-      <image href={appIcon.src} x="130" y="58" width="60" height="60" />
-    )}
+    <image href={appIcon.src} x="130" y="58" width="60" height="60" />
     <path d="M4 174h312q0 6-12 6H16q-12 0-12-6Z" fill="url(#laptop-base)" />
     <rect x="4" y="172" width="312" height="3" rx=".6" fill="url(#laptop-edge)" />
     <path d="M135 172h50q0 2.6-5 2.6h-40q-5 0-5-2.6Z" fill="#959599" />

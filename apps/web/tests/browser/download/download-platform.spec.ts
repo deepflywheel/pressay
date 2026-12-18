@@ -88,7 +88,10 @@ const devices = [
 
 for (const { locale, prefix } of LOCALES) {
   for (const device of devices) {
-    test(`${prefix} 下载入口识别 ${device.name}`, async ({ context, page }) => {
+    test(`${prefix} 首页按 ${device.name} 显示对应演示操作与下载文案，下载链接始终指向同语言下载页`, async ({
+      context,
+      page,
+    }) => {
       const signals = { ...device, hints: 'hints' in device ? device.hints : undefined };
       await context.addInitScript(({ platform, ua, touch, hints }) => {
         Object.defineProperty(navigator, 'userAgentData', {
@@ -110,11 +113,11 @@ for (const { locale, prefix } of LOCALES) {
         generic: /你说|你說|You say/u,
       }[device.expected];
       await expect(page.locator('[data-reply-hint]')).toHaveText(trigger);
-      const hint = page.locator('[data-device-hint]');
-      await expect(hint).toContainText(/Pressay (键盘|鍵盤|keyboard)/u);
-      if (device.expected === 'mac') await expect(hint).toContainText('Fn');
-      else if (device.expected === 'windows') await expect(hint).toContainText(/右 Alt|right Alt/u);
-      else await expect(hint).toContainText(/快捷键|快速鍵|shortcut/u);
+      await expect(page.locator('[data-device-hint]')).toHaveCount(0);
+      await expect(page.locator('.other-platforms')).toHaveAttribute(
+        'href',
+        `/${prefix}/download/`,
+      );
       for (const link of await page.locator('a:has([data-download-label])').all()) {
         await expect(link).toHaveAttribute('href', `/${prefix}/download/`);
       }
@@ -130,7 +133,11 @@ for (const { locale, prefix } of LOCALES) {
       await expect(page.locator('[data-download-label]')).toHaveText(
         Array(3).fill(DOWNLOAD_CTA.generic[locale]),
       );
-      await expect(page.locator('[data-device-hint]')).toContainText(/快捷键|快速鍵|shortcut/u);
+      await expect(page.locator('[data-reply-hint]')).toHaveText(/你说|你說|You say/u);
+      await expect(page.locator('.other-platforms')).toHaveAttribute(
+        'href',
+        `/${prefix}/download/`,
+      );
     } finally {
       await context.close();
     }
