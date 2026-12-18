@@ -154,6 +154,12 @@
   text-wrap: balance;
 }
 
+#commands .scene-instruction:lang(zh),
+#commands .scene-result:lang(zh) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 #translation .scene-instruction:lang(zh) {
   text-wrap: pretty;
 }

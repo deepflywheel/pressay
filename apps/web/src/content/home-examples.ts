@@ -31,15 +31,14 @@ export const HOME_EXAMPLES = {
       title: copy('写邮件', 'Write an email', '寫郵件'),
       destination: copy('新邮件', 'New email', '新郵件'),
       speech: copy(
-        '给小林写封邮件，海报印五十张，不对，八十张。周五去取。',
-        'Email Alex. Ask for 50, sorry, 80 posters. I’ll pick them up Friday.',
-        '寫封信給小林，海報印五十張，不對，八十張。週五去拿。',
+        '帮我写封邮件，婉拒周五的聚餐，语气轻松一点。',
+        'Write a casual email declining the invitation to dinner on Friday.',
+        '幫我寫封信，婉拒週五的聚餐，語氣輕鬆一點。',
       ),
-      correction: copy('五十张，不对，', '50, sorry, ', '五十張，不對，'),
       result: copy(
-        '小林你好，\n\n海报麻烦印 80 张，我周五来取。\n\n谢谢！',
-        'Hi Alex,\n\nCould you print 80 posters for me? I’ll pick them up on Friday.\n\nThanks!',
-        '小林你好，\n\n海報麻煩印 80 張，我週五來拿。\n\n謝謝！',
+        '谢谢邀请！\n\n周五我就先不参加啦，祝大家吃得开心，下次再聚！\n\n回头见。',
+        'Thanks for the invite!\n\nI can’t make it on Friday, but I hope you all have a great time.\n\nCatch you next time!',
+        '謝謝邀請！\n\n週五我就先不參加啦，祝大家吃得開心，下次再約！\n\n回頭見。',
       ),
     },
     {

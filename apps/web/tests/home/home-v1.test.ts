@@ -168,7 +168,7 @@ describe('首页五屏', () => {
       expect(link.relList.contains('noreferrer')).toBe(true);
     });
 
-    it(`${prefix} 默认写邮件，静态文档中三组输入、纠正和实际写入结果一一对应`, async () => {
+    it(`${prefix} 默认写邮件，静态页面展示三组原话和写入结果，仅回消息标出重复内容`, async () => {
       const doc = await render();
       const examples = doc.querySelector('#modes')!;
       const target = locale === 'en-US' ? 'zh-CN' : 'en-US';
@@ -182,13 +182,17 @@ describe('首页五屏', () => {
         const text = [...panel.querySelectorAll('.scene-result p')]
           .map((p) => p.textContent)
           .join('\n\n');
+        if (scene.id === 'dictation') {
+          expect(panel.querySelector('del')?.textContent).toBe(scene.correction[locale]);
+          expect(text).not.toContain(scene.correction[locale]);
+        } else {
+          expect(panel.querySelector('del')).toBeNull();
+        }
         if (scene.id === 'translation') {
           expect(text).toBe(scene.speech[target]);
           expect(/\p{Script=Han}/u.test(text)).toBe(locale === 'en-US');
         } else {
-          expect(panel.querySelector('del')?.textContent).toBe(scene.correction[locale]);
           expect(text).toBe(scene.result[locale]);
-          expect(text).not.toContain(scene.correction[locale]);
         }
         expect(
           panel.querySelector('button, input, textarea, [contenteditable], [hidden]'),
