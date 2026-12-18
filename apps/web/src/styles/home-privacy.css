@@ -25,13 +25,19 @@
   text-wrap: balance;
 }
 .privacy-reason {
-  max-width: 42em;
+  max-width: 46em;
   margin-inline: auto;
 }
+.privacy-reason strong {
+  color: var(--foreground);
+  font-weight: 500;
+  white-space: nowrap;
+}
 .dictation-route {
+  --symbol-width: clamp(60px, 6vw, 80px);
   display: grid;
-  grid-template-columns: 1fr 1.14fr 1fr 1.14fr 1fr;
-  align-items: center;
+  grid-template-columns: 1fr 1.2fr 1fr 1.2fr 1fr;
+  align-items: start;
   max-width: 946px;
   margin: clamp(62px, 12svh, 114px) auto clamp(52px, 9.3svh, 92px);
 }
@@ -45,38 +51,49 @@
   letter-spacing: -0.015em;
 }
 .route-symbol {
-  width: clamp(60px, 6vw, 80px);
+  width: var(--symbol-width);
   fill: none;
   stroke: currentColor;
   stroke-width: 1.9;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+[data-node='device'] .route-symbol {
+  transform: scale(1.12);
+  stroke-width: 1.75;
+}
 .route-sound {
   stroke-width: 2.5;
 }
 .route-leg {
+  --direction: 0deg;
   --route-weight: 1px;
+  position: relative;
   display: grid;
-  gap: 12px;
-  padding-bottom: 28px;
+  height: calc(var(--symbol-width) * 64 / 88);
+  align-items: center;
   font-size: clamp(14px, 1.2vw, 16px);
   line-height: 1.5;
   color: var(--muted);
+}
+.route-leg > span {
+  position: absolute;
+  bottom: calc(50% + 16px);
+  justify-self: center;
+  white-space: nowrap;
 }
 .route-leg i {
   display: block;
   position: relative;
   height: var(--route-weight);
   background: currentColor;
+  transform: rotate(var(--direction));
 }
 .route-leg[data-transfer='audio'] {
+  --direction: 180deg;
   --route-weight: 2px;
   color: var(--foreground);
   font-weight: 500;
-}
-.route-leg[data-transfer='audio'] i {
-  transform: rotate(180deg);
 }
 .route-leg i::after {
   content: '';
@@ -88,6 +105,28 @@
   border-top: var(--route-weight) solid currentColor;
   border-right: var(--route-weight) solid currentColor;
   transform: translateY(-50%) rotate(45deg);
+}
+.route-packet {
+  position: absolute;
+  pointer-events: none;
+  inset: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+}
+.route-packet svg {
+  flex: none;
+  width: 32px;
+  height: 24px;
+  padding: 3px 4px;
+  background: var(--paper);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  /* Keep the glyph upright when the track changes direction. */
+  rotate: calc(-1 * var(--direction));
 }
 .privacy-content .privacy-link,
 .source-content .source-repository {
@@ -153,7 +192,7 @@
   }
   #privacy-title:lang(zh) span,
   .source-license:lang(zh) span,
-  .privacy-reason:lang(zh) span {
+  .privacy-reason strong {
     display: block;
   }
   #privacy-title:lang(zh) span:first-child {
@@ -185,6 +224,7 @@
 }
 @media (max-width: 699px) {
   .dictation-route {
+    --symbol-width: 56px;
     margin-block: 40px;
     grid-template-columns: auto;
     width: fit-content;
@@ -200,21 +240,25 @@
     padding: 0;
     font-size: 16px;
   }
-  .route-symbol {
-    width: 56px;
-  }
   .route-leg {
+    --direction: 90deg;
     font-size: 14px;
-    min-height: 57px;
+    height: 76px;
+  }
+  .route-leg > span {
+    position: static;
+    justify-self: start;
   }
   .route-leg i {
     grid-area: 1/1;
-    width: 48px;
+    width: 66px;
     justify-self: center;
-    transform: rotate(90deg);
   }
-  .route-leg[data-transfer='audio'] i {
-    transform: rotate(-90deg);
+  .route-leg[data-transfer='audio'] {
+    --direction: -90deg;
+  }
+  .route-packet {
+    inset-inline: 12px;
   }
 }
 
@@ -225,7 +269,9 @@
   .mark-study {
     width: min(48%, 204px);
   }
-  .privacy-section,
+  .privacy-section {
+    padding-block: 20px;
+  }
   #open-source {
     padding-block: 34px;
   }
@@ -241,10 +287,10 @@
     gap: 6px;
   }
   .route-leg {
-    min-height: 45px;
+    height: 60px;
   }
   .route-leg i {
-    width: 36px;
+    width: 52px;
   }
 }
 
@@ -260,43 +306,27 @@
   }
 }
 
-/* Trace the two transfers in order as the diagram enters the viewport. */
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .dictation-route {
-      view-timeline-name: --transfers;
-    }
-    .route-leg i::before {
-      content: '';
-      position: absolute;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: currentColor;
-      top: 50%;
+/* Each packet travels for 40% of the cycle, leaving a beat after the text. */
+@media (prefers-reduced-motion: no-preference) {
+  .dictation-route[data-in-view] .route-packet {
+    animation: dictation-transfer 5.6s linear infinite;
+  }
+  .dictation-route[data-in-view] [data-transfer='context'] .route-packet {
+    animation-delay: 2.35s;
+  }
+  @keyframes dictation-transfer {
+    from {
+      transform: translateX(-50%);
       opacity: 0;
-      animation: transfer linear both;
-      animation-timeline: --transfers;
-      animation-range: cover 9% cover 29%;
     }
-    .route-leg[data-transfer='context'] i::before {
-      animation-range: cover 27% cover 49%;
+    6%,
+    34% {
+      opacity: 1;
     }
-    @keyframes transfer {
-      from {
-        left: 0;
-        transform: translate(-50%, -50%);
-        opacity: 0;
-      }
-      15%,
-      85% {
-        opacity: 1;
-      }
-      to {
-        left: 100%;
-        transform: translate(-50%, -50%);
-        opacity: 0;
-      }
+    40%,
+    to {
+      transform: translateX(50%);
+      opacity: 0;
     }
   }
 }

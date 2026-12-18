@@ -34,7 +34,7 @@ async function checkTheme(page: Page, scheme: 'light' | 'dark') {
     ['context', colors.muted, '1px'],
   ]) {
     const leg = page.locator(`[data-transfer="${kind}"]`);
-    await expect(leg.locator('span')).toHaveCSS('color', color);
+    await expect(leg.locator(':scope > span')).toHaveCSS('color', color);
     await expect(leg.locator('i')).toHaveCSS('background-color', color);
     await expect(leg.locator('i')).toHaveCSS('height', weight);
   }

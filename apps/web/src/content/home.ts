@@ -154,9 +154,14 @@ export const HOME_PRIVACY = {
     '你的聲音，比文字更私人。',
   ),
   reason: copy(
-    '语气会透露你的心情，声纹能让人认出你。口述时，音频直达语音识别服务商。',
-    'Your tone can reveal how you feel, and your voice can identify you. Dictation audio goes straight to the speech recognition provider.',
-    '語氣會透露你的心情，聲紋能讓人認出你。口述時，音訊直達語音辨識服務商。',
+    '口述时，音频从你的设备直达语音识别服务商，',
+    'When you dictate, audio goes directly from your device to the speech recognition provider.',
+    '口述時，音訊從你的裝置直達語音辨識服務商，',
+  ),
+  bypass: copy(
+    '不经过 Pressay 服务器。',
+    'It bypasses Pressay’s servers.',
+    '不經過 Pressay 伺服器。',
   ),
   diagram: {
     label: copy('实时口述时的数据流向', 'How live dictation works', '即時口述時的資料流向'),
@@ -164,7 +169,7 @@ export const HOME_PRIVACY = {
     device: copy('你的设备', 'Your device', '你的裝置'),
     cloud: copy('Pressay 云端', 'Pressay cloud', 'Pressay 雲端'),
     audio: copy('口述音频', 'Dictation audio', '口述音訊'),
-    context: copy('文字与必要上下文', 'Text and context', '文字與必要上下文'),
+    context: copy('转写文字与必要上下文', 'Transcript and context', '轉寫文字與必要上下文'),
   },
   sourceTitle: copy(
     '从客户端到服务端，\n全部开源。',

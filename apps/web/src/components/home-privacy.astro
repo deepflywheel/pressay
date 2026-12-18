@@ -41,11 +41,8 @@ const anchors = [
         .split(/(?<=，)/u)
         .map((part) => <span>{part}</span>)}
     </h2>
-    <p class="privacy-reason">
-      {t(copy.reason)
-        .split(/(?<=。)/u)
-        .map((part) => <span>{part}</span>)}
-    </p>
+    <!-- prettier-ignore -->
+    <p class="privacy-reason">{t(copy.reason)}{locale === 'en-US' ? ' ' : ''}<strong>{t(copy.bypass)}</strong></p>
 
     <figure class="dictation-route" aria-label={t(flow.label)}>
       <div class="route-node" data-node="provider">
@@ -66,7 +63,14 @@ const anchors = [
         role="img"
         aria-label={`${t(flow.audio)} · ${t(flow.device)} → ${t(flow.provider)}`}
       >
-        <span>{t(flow.audio)}</span><i aria-hidden="true"></i>
+        <span>{t(flow.audio)}</span>
+        <i aria-hidden="true">
+          <span class="route-packet">
+            <svg viewBox="0 0 28 20">
+              <path d="M2 9v2M6 6v8M10 3v14M14 1v18M18 5v10M22 7v6M26 9v2" />
+            </svg>
+          </span>
+        </i>
       </div>
       <div class="route-node" data-node="device">
         <svg class="route-symbol" viewBox="0 0 88 64" aria-hidden="true">
@@ -86,7 +90,14 @@ const anchors = [
         role="img"
         aria-label={`${t(flow.context)} · ${t(flow.device)} → ${t(flow.cloud)}`}
       >
-        <span>{t(flow.context)}</span><i aria-hidden="true"></i>
+        <span>{t(flow.context)}</span>
+        <i aria-hidden="true">
+          <span class="route-packet">
+            <svg viewBox="0 0 22 18">
+              <path d="M2 4h18M2 9h18M2 14h11" />
+            </svg>
+          </span>
+        </i>
       </div>
       <div class="route-node" data-node="cloud">
         <svg class="route-symbol" viewBox="0 0 88 64" aria-hidden="true">
@@ -115,6 +126,17 @@ const anchors = [
     </Link>
   </div>
 </section>
+
+<script>
+  const route = document.querySelector('.dictation-route');
+  if (route && 'IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(
+      ([entry]) => route.toggleAttribute('data-in-view', entry!.intersectionRatio >= 0.5),
+      { threshold: 0.5 },
+    );
+    observer.observe(route);
+  }
+</script>
 
 <section id="open-source" class="home-section" aria-labelledby="source-title">
   <div class="home-width source-content">

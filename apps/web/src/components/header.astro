@@ -135,13 +135,16 @@ const items = [
   :global(.dark) .site-header {
     background: var(--background);
   }
-  @supports (backdrop-filter: blur(1px)) {
-    .site-header[data-home][data-scrolled] {
-      background: color-mix(in srgb, var(--surface) 82%, transparent);
-      backdrop-filter: blur(22px);
-    }
-    :global(.dark) .site-header[data-home][data-scrolled] {
-      background: color-mix(in srgb, var(--background) 82%, transparent);
+  /* On phones the demo control sits behind the header at the privacy anchor. */
+  @media (min-width: 768px) {
+    @supports (backdrop-filter: blur(1px)) {
+      .site-header[data-home][data-scrolled] {
+        background: color-mix(in srgb, var(--surface) 82%, transparent);
+        backdrop-filter: blur(22px);
+      }
+      :global(.dark) .site-header[data-home][data-scrolled] {
+        background: color-mix(in srgb, var(--background) 82%, transparent);
+      }
     }
   }
   .site-header[data-scrolled]::after {

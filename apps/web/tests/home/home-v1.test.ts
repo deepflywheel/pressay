@@ -115,7 +115,12 @@ describe('首页五屏', () => {
       const section = doc.querySelector('#privacy')!;
       const copy = HOME_PRIVACY;
       expect(section.querySelector('h2')?.textContent).toBe(copy.title[locale]);
-      expect(section.querySelector('.privacy-reason')?.textContent).toBe(copy.reason[locale]);
+      expect(section.querySelector('.privacy-reason')?.textContent).toBe(
+        [copy.reason[locale], copy.bypass[locale]].join(locale === 'en-US' ? ' ' : ''),
+      );
+      expect(section.querySelector('.privacy-reason strong')?.textContent).toBe(
+        copy.bypass[locale],
+      );
       const route = section.querySelector('figure')!;
       const flow = copy.diagram;
       expect(route.getAttribute('aria-label')).toBe(flow.label[locale]);
@@ -133,6 +138,7 @@ describe('首页五屏', () => {
           `${flow[data][locale]} · ${flow.device[locale]} → ${flow[to][locale]}`,
         );
       }
+      expect(section.querySelector('button')).toBeNull();
       expect(section.querySelectorAll('a')).toHaveLength(1);
       expect(section.querySelector('a')?.getAttribute('href')).toBe(`/${prefix}/trust/`);
       expect(doc.querySelector(`footer a[href="/${prefix}/privacy/"]`)).not.toBeNull();
