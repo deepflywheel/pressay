@@ -180,7 +180,7 @@ export function PracticeStep({
         </PracticeGuide>
       </OnboardingContent>
 
-      <OnboardingArtwork>
+      <OnboardingArtwork shore={example.mode === 'translation'}>
         <PracticeHost
           locale={locale}
           example={example}

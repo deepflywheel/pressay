@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 
 import { HubNotificationProvider } from './notifications/in-app-notification-host.js';
 
-import { Avatar, Separator } from '@heroui/react';
+import { AccountMenu } from './account-menu.js';
 import { RuntimeProfileBadge } from '@runtime-profile-ui';
 
 import type { AuthState } from '../../shared/ipc-contract.js';
@@ -20,14 +20,7 @@ import '../shared/theme.css';
 import { installEditableFocusProbe } from '../shared/editable-focus-probe.js';
 import { followSystemColorScheme } from '../shared/color-scheme.js';
 
-import {
-  DictionaryIcon,
-  GearIcon,
-  HelpIcon,
-  HistoryIcon,
-  HomeIcon,
-  UserIcon,
-} from '../shared/icons.js';
+import { DictionaryIcon, HistoryIcon, HomeIcon } from '../shared/icons.js';
 import { DictionaryPage } from './pages/dictionary/dictionary-page.js';
 import { HistoryPage } from './pages/history/history-page.js';
 import { HomePage } from './pages/home-page.js';
@@ -55,6 +48,12 @@ type Route = (typeof NAV_ITEMS)[number]['route'];
 
 function App(): ReactNode {
   useDesktopLocalization();
+  const auth = useBridgeState<AuthState>(
+    (api) => api.auth.getState(),
+    (api, listener) => api.auth.onStateChanged(listener),
+    { user: null, preferences: null, signedIn: false, quota: null, stats: null, entitlement: null },
+  );
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [route, setRoute] = useState<Route>('/home');
   const [historyRecordingId, setHistoryRecordingId] = useState<string | undefined>();
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
@@ -101,6 +100,7 @@ function App(): ReactNode {
           return;
         }
         if (next === '/settings' || next.startsWith('/settings/')) {
+          setPrivacyOpen(false);
           const sub = next.slice('/settings/'.length);
           setSettingsSection(isSettingsSection(sub) ? sub : 'general');
           return;
@@ -119,8 +119,6 @@ function App(): ReactNode {
   );
 
   const admission = useAdmission();
-  // Only macOS hides the native title bar. Traffic light icons are displayed on the page. The whitespace and drag handles at the top title bar are retained.
-  // In Windows, the system title bar is used. The page starts below the title bar, and there is a blank space left after that.
   if (admission?.policy.status === 'unsupported')
     return (
       <>
@@ -131,30 +129,16 @@ function App(): ReactNode {
   const ownsTitleBar = bridge().app.getPlatform() === 'darwin';
 
   return (
-    <div className="relative flex h-screen overflow-hidden bg-background">
-      {/*
-        Top drag band of 52px, covering all content.
-        Do not use data-drag for sidebars and page headers: Those two areas are almost filled with buttons, and one will scroll with the content.
-        When users try to drag a window, their hands often land in areas that are neither buttons nor the drag area.
-        The fixed horizontal bar has no such issue—it is located where it should be, and remains in place forever.
-        z-30 is lower than the set value of z-40: The window should not be draggable when it is open.
-      */}
-      {ownsTitleBar ? <div data-drag className="absolute inset-x-0 top-0 z-30 h-[52px]" /> : null}
-
-      {/*
-        The sidebar and main area are laid out on the background together, following the HeroUI Pro application template.
-        Separated by a single thin separator line: Pro uses 8% black inner shadow; no text color values are specified here.
-      */}
-      <nav className="relative flex w-[202px] shrink-0 flex-col px-3 pb-4">
-        {/* The text markers on both platforms are at the same horizontal level as the main window header: on macOS, the header starts 52px below the title bar, while on Windows, it starts above the window. */}
+    <div className="relative flex h-screen overflow-hidden bg-surface">
+      {ownsTitleBar ? <div data-drag className="absolute inset-x-0 top-0 z-30 h-8" /> : null}
+      <nav className="relative my-2 ml-2 flex w-[202px] shrink-0 flex-col rounded-[19px] bg-background px-3">
         <div
-          className={`flex items-center gap-2 px-2 ${ownsTitleBar ? 'pt-[72px]' : 'pt-5'} text-foreground [&>[data-plan]]:ml-0!`}
+          className={`flex items-center gap-3 px-3 ${ownsTitleBar ? 'pt-[52px]' : 'pt-6'} text-foreground`}
         >
-          <PressayWordmark showProfile={false} className="min-w-0" />
-          <SidebarPlanBadge />
+          <PressayWordmark height={23} showProfile={false} className="min-w-0" />
+          <SidebarPlanBadge auth={auth} />
         </div>
-
-        <div className="flex flex-col gap-0.5 pt-7">
+        <div className="flex flex-col gap-1 pt-6">
           {NAV_ITEMS.map((item) => (
             <NavButton
               key={item.route}
@@ -168,71 +152,55 @@ function App(): ReactNode {
         </div>
 
         {/* The quota card and the low-frequency entrance both appear at the bottom: when there is no quota snapshot, the card does not appear at all, and the entrance still sticks to the bottom. */}
-        <div className="mt-auto flex flex-col gap-3">
-          <SidebarQuota />
-          <Separator />
-          <div className="flex flex-col gap-0.5">
-            <SidebarAction label="账户" onClick={() => setSettingsSection('account')}>
-              <SidebarAvatar />
-            </SidebarAction>
-            <SidebarAction label="设置" onClick={() => setSettingsSection('general')}>
-              <GearIcon />
-            </SidebarAction>
-            {/* Help is concentrated in the setup help section: access to the guide and help center is available from one place. */}
-            <SidebarAction label="帮助" onClick={() => setSettingsSection('help')}>
-              <HelpIcon />
-            </SidebarAction>
-          </div>
+        <div className="mt-auto">
+          <SidebarQuota auth={auth} />
+          <AccountMenu key={auth.user?.id} auth={auth} onOpen={setSettingsSection} />
         </div>
-
-        <span className="absolute right-[18px] top-[19px] flex -translate-y-1/2">
+        <span className={`absolute right-3 flex ${ownsTitleBar ? 'top-3' : 'bottom-16'}`}>
           <RuntimeProfileBadge />
         </span>
       </nav>
 
-      {/* The main area no longer includes large content cards: they scroll independently from below the title bar (macOS) or above the window (Windows), and each block is a default white card. */}
       <main
         data-testid="hub-main"
-        className={`${ownsTitleBar ? 'mt-[52px]' : ''} min-w-0 flex-1 scrollbar-thin overflow-y-auto`}
+        className="flex min-w-0 flex-1 flex-col scrollbar-thin overflow-y-auto"
       >
-        <div className="px-4 empty:hidden">
+        <div className="shrink-0 px-4 pt-9 empty:hidden">
           <AccountCleanupNotice />
         </div>
-        {route === '/home' ? <HomePage /> : null}
+        {route === '/home' ? (
+          <HomePage
+            onOpenPrivacy={() => {
+              setPrivacyOpen(true);
+              setSettingsSection('general');
+            }}
+          />
+        ) : null}
         {route === '/history' ? <HistoryPage focusRecordingId={historyRecordingId} /> : null}
         {route === '/dictionary' ? <DictionaryPage /> : null}
       </main>
 
       <SettingsDialog
         section={settingsSection}
-        onSectionChange={setSettingsSection}
+        showPrivacy={privacyOpen}
+        onSectionChange={(section) => {
+          setPrivacyOpen(false);
+          setSettingsSection(section);
+        }}
         onOpenHistory={() => {
+          setPrivacyOpen(false);
           setSettingsSection(null);
           setHistoryRecordingId(undefined);
           setRoute('/history');
         }}
-        onClose={() => setSettingsSection(null)}
+        onClose={() => {
+          setPrivacyOpen(false);
+          setSettingsSection(null);
+        }}
       />
       {manualOpen && <ManualUpdateDialog onClose={() => setManualOpen(false)} />}
       <ProductUpdateDialog open={productUpdateOpen} onClose={closeProductUpdate} />
     </div>
-  );
-}
-
-/** Label even infrequently used entry points so users need not guess icons or hover over each one. */
-function SidebarAction({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  children: ReactNode;
-}): ReactNode {
-  return (
-    <NavButton label={label} current={false} onPress={onClick}>
-      {children}
-    </NavButton>
   );
 }
 
@@ -245,21 +213,3 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     </HubNotificationProvider>
   </StrictMode>,
 );
-
-function SidebarAvatar() {
-  const auth = useBridgeState<AuthState>(
-    (api) => api.auth.getState(),
-    (api, listener) => api.auth.onStateChanged(listener),
-    { user: null, preferences: null, signedIn: false, quota: null, stats: null, entitlement: null },
-  );
-  return auth.signedIn && auth.avatarUri ? (
-    <Avatar key={auth.user?.id} className="size-4">
-      <Avatar.Image src={auth.avatarUri} alt="" />
-      <Avatar.Fallback>
-        <UserIcon />
-      </Avatar.Fallback>
-    </Avatar>
-  ) : (
-    <UserIcon />
-  );
-}

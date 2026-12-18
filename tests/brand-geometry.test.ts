@@ -14,6 +14,12 @@ const { JSDOM } = require('jsdom');
 const codeRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const brandRoot = join(codeRoot, 'packages', 'assets', 'brand', 'logo');
 
+it.each(['ridge', 'shore'])('随包 %s 背景与官网品牌素材逐字节一致', (name) => {
+  const web = readFileSync(join(codeRoot, 'apps/web/public/images', `${name}.webp`));
+  const shared = readFileSync(join(codeRoot, 'packages/assets/backdrops', `${name}.webp`));
+  expect(web.equals(shared)).toBe(true);
+});
+
 const wordmark = readFileSync(join(brandRoot, 'wordmark.svg'), 'utf8');
 const mark = readFileSync(join(brandRoot, 'mark.svg'), 'utf8');
 const favicon = readFileSync(join(codeRoot, 'apps', 'web', 'public', 'favicon.svg'), 'utf8');

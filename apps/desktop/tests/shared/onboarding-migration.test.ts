@@ -7,50 +7,40 @@ import {
 
 describe('旧数字进度按步骤语义迁移', () => {
   it.each(
-    Array.from({ length: 15 }, (_, step) => [
-      step,
-      step <= 7 ? (step === 4 ? 3 : step) : step <= 11 ? 8 : step + 4,
-    ]),
-  )('旧第 %i 步恢复到新第 %i 步', (old, expected) => {
-    const next = migrateOnboardingProgress({ onboardingFlowVersion: 0, onboardingStep: old! });
-
-    expect(next).toEqual({
-      onboardingFlowVersion: ONBOARDING_FLOW_VERSION,
-      onboardingStep: expected,
-    });
-    expect(migrateOnboardingProgress(next)).toBe(next);
-  });
-  it.each(
-    Array.from({ length: 20 }, (_, step) => [
-      step,
-      step <= 13 ? (step === 4 ? 3 : step) : step <= 16 ? 14 : step - 1,
-    ]),
-  )('版本 1 第 %i 步迁到第 %i 步，删除页进入改写且迁移幂等', (step, expected) => {
-    const next = migrateOnboardingProgress({ onboardingFlowVersion: 1, onboardingStep: step! });
-
-    expect(next).toEqual({ onboardingFlowVersion: 4, onboardingStep: expected });
-    expect(migrateOnboardingProgress(next)).toBe(next);
-  });
-  it.each(
-    Array.from({ length: 19 }, (_, step) => [
-      step,
-      step === 14 || step === 15 ? 14 : step === 4 ? 3 : step,
-    ]),
-  )('版本 2 第 %i 步恢复到第 %i 步，不跳过未学的改写', (step, expected) => {
-    const next = migrateOnboardingProgress({ onboardingFlowVersion: 2, onboardingStep: step! });
-
-    expect(next).toEqual({ onboardingFlowVersion: 4, onboardingStep: expected });
-    expect(migrateOnboardingProgress(next)).toBe(next);
-  });
-  it.each(Array.from({ length: 19 }, (_, step) => [step, step === 4 ? 3 : step]))(
-    '版本 3 第 %i 步迁到第 %i 步，口述介绍先于键位确认',
-    (step, expected) => {
-      const next = migrateOnboardingProgress({ onboardingFlowVersion: 3, onboardingStep: step! });
-
-      expect(next).toEqual({ onboardingFlowVersion: 4, onboardingStep: expected });
+    [
+      { version: 0, expected: [0, 2, 3, 4, 4, 6, 7, 8, 9, 9, 9, 9, 17, 18, 19] },
+      {
+        version: 1,
+        expected: [0, 2, 3, 4, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 15, 15, 17, 18, 19],
+      },
+      { version: 2, expected: [0, 2, 3, 4, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 15, 17, 18, 19] },
+      { version: 3, expected: [0, 2, 3, 4, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] },
+      { version: 4, expected: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] },
+    ].flatMap(({ version, expected }) =>
+      expected.map((target, step) => ({ version, step, target })),
+    ),
+  )(
+    '版本 $version 的第 $step 步迁到版本 5 第 $target 步且重复迁移无副作用',
+    ({ version, step, target }) => {
+      const next = migrateOnboardingProgress({
+        onboardingFlowVersion: version,
+        onboardingStep: step,
+      });
+      expect(ONBOARDING_FLOW_VERSION).toBe(5);
+      expect(next).toEqual({ onboardingFlowVersion: 5, onboardingStep: target });
       expect(migrateOnboardingProgress(next)).toBe(next);
     },
   );
+  it('新安装从隐私与服务商选择开始，已进入设置的用户保留对应步骤', () => {
+    const resume = (step: number) =>
+      ONBOARDING_STEP_KEYS[
+        migrateOnboardingProgress({ onboardingFlowVersion: 4, onboardingStep: step }).onboardingStep
+      ];
+    expect(resume(0)).toBe('provider');
+    expect(resume(1)).toBe('microphone');
+    expect(resume(4)).toBe('shortcut');
+    expect(resume(18)).toBe('survey-industry');
+  });
   it('坏的越界旧进度夹回行业，未来版本不降级', () => {
     expect(
       migrateOnboardingProgress({ onboardingFlowVersion: 0, onboardingStep: 99 }).onboardingStep,

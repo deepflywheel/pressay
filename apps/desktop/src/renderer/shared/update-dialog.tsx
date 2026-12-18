@@ -5,6 +5,7 @@ import { Button, ProgressBar, Spinner } from '@heroui/react';
 import type { UpdateState } from '../../shared/desktop-status.js';
 
 import { bridge, useBridgeState } from './bridge.js';
+import { DownloadIcon, CircleCheckIcon, WarningIcon } from './icons.js';
 import { Modal, ModalBody, ModalFooter } from './modal.js';
 import { useDesktopLocalization } from './i18n.js';
 import type { MessageKey } from '../../shared/i18n.js';
@@ -93,6 +94,21 @@ function describe(
   }
 }
 
+function updateIcon(status: UpdateState['status']) {
+  switch (status) {
+    case 'available':
+    case 'downloading':
+      return { glyph: <DownloadIcon size={20} />, status: 'neutral' } as const;
+    case 'downloaded':
+    case 'up-to-date':
+      return { glyph: <CircleCheckIcon size={20} />, status: 'success' } as const;
+    case 'error':
+      return { glyph: <WarningIcon size={20} />, status: 'danger' } as const;
+    default:
+      return undefined;
+  }
+}
+
 export function ManualUpdateDialog({ onClose }: { onClose(): void }): ReactNode {
   const updates = useBridgeState<UpdateState>(
     (api) => api.updates.get(),
@@ -135,8 +151,8 @@ export function UpdateDialog({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={view.title}>
-      <ModalBody>
+    <Modal open={open} onClose={onClose} title={view.title} icon={updateIcon(state.status)}>
+      <ModalBody className="text-sm leading-relaxed text-muted">
         {view.percent !== null && view.percent < 0 ? (
           <p data-testid="update-waiting" className="flex items-center gap-3">
             <Spinner size="sm" />

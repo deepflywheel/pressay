@@ -15,13 +15,7 @@ import { SignOutDialog } from './sign-out-dialog.js';
 
 const PLAN_LABEL: Record<string, string> = { free: '免费版', pro: '专业版' };
 
-/**
- * Account Partition.
- *
- * Only identity and package matters, plus deleting accounts in dangerous areas and logging out at the bottom of the page. The rest of account management (changing emails, invoices, canceling subscriptions)
- * All on the web: putting them on a desktop would only result in a set of items that need to be maintained separately.
- * Forms that may vary from the server at any time. Exit login by staying here instead of on the Hub sidebar: The settings window for the tray also needs to be exitable.
- */
+/** Keep sign-out accessible here when Settings is opened from the system menu. */
 export function AccountPane(): ReactNode {
   const { locale, t } = useDesktopLocalization();
   const auth = useBridgeState<AuthState>(
@@ -34,16 +28,12 @@ export function AccountPane(): ReactNode {
   const pricingUrl = localizedBillingUrl(locale, 'pricing');
   const billingUrl = localizedBillingUrl(locale, 'billing');
   const pro = auth.entitlement?.source === 'pro';
-  // Same criteria as the sidebar quota card: Only the free version with limited quotas is recommended; unlimited and Pro versions are not involved.
+  // Show the upgrade action only for Free accounts with a finite allowance.
   const upgradable = !pro && typeof auth.quota?.wordsLimitPerPeriod === 'number';
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-[700px] flex-col gap-8 pb-2">
-      {/*
-        The title is at the top, and the value is in gray text below the title. The action is placed to the right: Identity information is for reading, not for modification.
-        Placing the email in the right-side control column makes it look like a clickable item.
-        Package only includes gear name: The quota number is already in the side bar quota card. Writing it again here is just a second copy that will expire later.
-      */}
+    <div className="mx-auto flex min-h-full w-full max-w-[700px] flex-col gap-9">
+      {/* Identity and plan are read-only. Weekly usage lives in the sidebar. */}
       <SettingSection>
         <SettingRow
           title="电子邮件"

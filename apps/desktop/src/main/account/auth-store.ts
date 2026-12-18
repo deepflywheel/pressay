@@ -513,9 +513,14 @@ class AuthStore extends EventEmitter {
     return this.pushPendingPreferences();
   }
 
-  /** Send the entire set of unconfirmed patches from the cache; concurrently call the shared in-flight request, and if there is any remaining after completion, send another round. */
+  /** A previous receipt cannot confirm changes made while its request was in flight. */
   private pushPendingPreferences(): Promise<PreferencesPushResult> {
-    if (this.pushInFlight) return this.pushInFlight;
+    if (this.pushInFlight) {
+      const guard = ownerEpoch.guard();
+      return this.pushInFlight.then((result) =>
+        result.ok && guard.valid() ? this.pushPendingPreferences() : result,
+      );
+    }
     const pending = accountStore.pendingPatch();
     if (!pending) return Promise.resolve({ ok: true });
     this.pushInFlight = this.pushPatch(pending).finally(() => {
@@ -551,10 +556,6 @@ class AuthStore extends EventEmitter {
     }
     accountStore.applyPatchReceipt(patch, result.data);
     this.emit('changed', this.snapshot());
-    // During the receipt period, there were new modifications: the next batch will be sent out.
-    if (accountStore.pendingPatch()) {
-      queueMicrotask(() => void this.pushPendingPreferences());
-    }
     return { ok: true };
   }
 

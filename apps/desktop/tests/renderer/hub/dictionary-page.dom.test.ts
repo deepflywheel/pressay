@@ -12,10 +12,6 @@ import { __resetDocumentLocalizationForTests } from '../../../src/renderer/share
 import type { DesktopBridge } from '../../../src/shared/ipc-contract.js';
 import { defaultSettingsView } from '../../../src/renderer/shared/settings-view.js';
 
-/**
- * Dictionary page management path: Source filtering, persistent search, check to enter selection mode,
- * More menus that are often displayed, including editing and pinning options, as well as an pop-up message explaining the reasons for rejected edits. The source code strings do not maintain these behaviors.
- */
 function entry(
   overrides: Partial<DictionaryEntry> & { id: string; word: string },
 ): DictionaryEntry {
@@ -42,6 +38,7 @@ const ENTRIES = [
 ];
 const update = vi.fn();
 const removeMany = vi.fn();
+const remove = vi.fn();
 let root: Root;
 let host: HTMLDivElement;
 let settings = defaultSettingsView('darwin', 'zh-CN');
@@ -74,12 +71,19 @@ beforeEach(() => {
   ).IS_REACT_ACT_ENVIRONMENT = true;
   vi.clearAllMocks();
   update.mockResolvedValue({ status: 'written', entries: ENTRIES });
-  removeMany.mockResolvedValue([]);
+  removeMany.mockResolvedValue([ENTRIES[0]]);
+  remove.mockResolvedValue(ENTRIES.slice(1));
   settings = defaultSettingsView('darwin', 'zh-CN');
   const bridge = {
     app: { getPlatform: () => 'darwin' },
     settings: { get: async () => settings, onChanged: () => () => undefined },
-    dictionary: { list: async () => ENTRIES, onChanged: () => () => undefined, update, removeMany },
+    dictionary: {
+      list: async () => ENTRIES,
+      onChanged: () => () => undefined,
+      update,
+      removeMany,
+      remove,
+    },
   } as unknown as DesktopBridge;
   Object.defineProperty(window, 'pressay', { configurable: true, value: bridge });
   host = document.createElement('div');
@@ -141,8 +145,9 @@ it('置顶的词排在最前，来源标签只筛选不分组，筛到空的一�
   expect(words()).toHaveLength(3);
 });
 
-it('勾选任一格即进入选择模式，取消回到筛选，删除按选中集合批量执行', async () => {
+it('批量选择后可退出，删除前列出完整选择，确认后才执行', async () => {
   await render();
+  await click(button('批量选择'));
   const checkbox = host.querySelector<HTMLInputElement>(
     'input[type="checkbox"][aria-label="Pressay"]',
   )!;
@@ -151,10 +156,11 @@ it('勾选任一格即进入选择模式，取消回到筛选，删除按选中�
   expect(host.textContent).toContain('已选择 1 个词');
   expect(buttons().some((item) => item.getAttribute('aria-label') === '更多')).toBe(false);
 
-  await click(button('取消'));
+  await click(button('完成'));
 
   expect(host.textContent).not.toContain('已选择');
   expect(host.textContent).toContain('全部');
+  await click(button('批量选择'));
 
   await click(
     host.querySelector<HTMLInputElement>('input[type="checkbox"][aria-label="Pressay"]')!,
@@ -164,7 +170,19 @@ it('勾选任一格即进入选择模式，取消回到筛选，删除按选中�
   );
   await click(button('删除 2 条'));
 
-  expect(removeMany).toHaveBeenCalledWith(expect.arrayContaining(['w2', 'w3']));
+  const dialog = document.body.querySelector('[role="dialog"]')!;
+  expect([...dialog.querySelectorAll('li')].map((item) => item.textContent)).toEqual([
+    'Pressay',
+    'Electron',
+  ]);
+  expect(removeMany).not.toHaveBeenCalled();
+  await click(button('取消'));
+  expect(removeMany).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('已选择 2 个词');
+  await click(button('删除 2 条'));
+  await click(button('删除'));
+  expect(removeMany).toHaveBeenCalledWith(['w2', 'w3']);
+  expect(words()).toEqual(['深飞轮']);
 });
 
 it('更多菜单承载编辑与置顶；编辑改成已有的词在弹窗里说原因，不静默关闭', async () => {
@@ -190,6 +208,7 @@ it('更多菜单承载编辑与置顶；编辑改成已有的词在弹窗里说�
   const input = dialog.querySelector<HTMLInputElement>('input')!;
 
   expect(input.value).toBe('深飞轮');
+  expect(button('保存').hasAttribute('disabled')).toBe(true);
 
   update.mockResolvedValueOnce({ status: 'exists', entries: ENTRIES });
   await act(async () => {
@@ -224,7 +243,6 @@ it.each([
       labels,
     );
     const toolbar = host.querySelector('[data-testid="dictionary-toolbar"]')!;
-    // The search box is located on the right side of the tag row (in the HeroUI Pro tool row). It does not include icons, and there is no need to click on it first. The number of entries is not included.
     const field = toolbar.querySelector<HTMLElement>('[data-testid="dictionary-search"]')!;
     // The search box in the toolbar is set to "secondary" according to HeroUI Pro, regardless of the surface.
     expect(field.classList.contains('search-field--secondary')).toBe(true);
@@ -289,19 +307,22 @@ it('搜索框非空时失焦保持展开；非空查询失焦后保留且不抢�
   expect(words()).toHaveLength(3);
 });
 
-it('每格行尾常显「更多」与复选框（Pro 订单表行尾），不靠悬停浮出；选择模式下「更多」让位', async () => {
+it('常规模式可点词编辑并从更多执行操作，批量模式下整格可选', async () => {
   await render();
   for (const cell of cells()) {
     const actions = cell.querySelector('[data-testid="dictionary-cell-actions"]')!;
     expect(actions.className).not.toMatch(/opacity|row-actions/u);
     const more = actions.querySelector<HTMLButtonElement>('button[aria-label="更多"]')!;
-    expect(more.classList.contains('button--tertiary')).toBe(true);
+    expect(more.classList.contains('button--ghost')).toBe(true);
     expect(more.classList.contains('button--sm')).toBe(true);
-    expect(actions.querySelector('input[type="checkbox"]')).not.toBeNull();
+    expect(cell.querySelector('input[type="checkbox"]')).toBeNull();
   }
-  await click(
-    host.querySelector<HTMLInputElement>('input[type="checkbox"][aria-label="Pressay"]')!,
-  );
+  await click(button('编辑 Pressay'));
+  expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('编辑词条');
+  await click(button('取消'));
+  await click(button('批量选择'));
+  await click(cells()[0]!.querySelector('[data-selectable]')!);
+  expect(host.textContent).toContain('已选择 1 个词');
   for (const cell of cells()) {
     expect(cell.querySelector('button[aria-label="更多"]')).toBeNull();
     expect(cell.querySelector('input[type="checkbox"]')).not.toBeNull();
@@ -366,4 +387,69 @@ it('词典为空时三个标签照常显示，每个标签空着时各说各的�
   await click(button('手动添加'));
 
   expect(host.textContent).toContain('你可以把独特的名称和词汇手动添加到个人词典里。');
+});
+
+it('跨来源选择时全选只影响当前结果，删除确认包括被筛掉的词条', async () => {
+  await render();
+  await click(button('批量选择'));
+  await click(button('手动添加'));
+  const selectVisible = () => host.querySelector<HTMLInputElement>('.dictionary-bulk input')!;
+  await click(selectVisible());
+  expect(host.textContent).toContain('已选择 2 个词');
+  await click(button('自动添加'));
+  expect(host.textContent).toContain('其中 2 个不在当前结果中');
+  expect(selectVisible().checked).toBe(false);
+  await click(selectVisible());
+  expect(host.textContent).toContain('已选择 3 个词');
+  await click(selectVisible());
+  expect(host.textContent).toContain('已选择 2 个词');
+  await click(button('删除 2 条'));
+  await click(button('删除'));
+  expect(removeMany).toHaveBeenCalledWith(['w2', 'w3']);
+});
+it('单词条删除失败不丢失原词，可在弹窗中重试', async () => {
+  await render();
+  remove.mockRejectedValueOnce(new Error('offline'));
+  await click(cells()[1]!.querySelector('button[aria-label="更多"]')!);
+  await click(button('删除'));
+  expect(remove).not.toHaveBeenCalled();
+  await click(button('删除'));
+  expect(remove).toHaveBeenCalledWith('w1');
+  expect(document.querySelector('[role="dialog"] [role="alert"]')).not.toBeNull();
+  expect(words()).toContain('深飞轮');
+  await click(button('删除'));
+  expect(remove).toHaveBeenCalledTimes(2);
+  expect(words()).not.toContain('深飞轮');
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+it('快捷键搜索支持全角词条，无结果时可清空回到词典', async () => {
+  await render();
+  await act(async () => {
+    await userEvent.keyboard('{Control>}f{/Control}ＰＲＥＳＳ');
+  });
+  expect(document.activeElement).toBe(host.querySelector('input[type="search"]'));
+  expect(words()).toEqual(['Pressay']);
+  await act(async () => {
+    await userEvent.keyboard('z');
+  });
+  await click(button('清除搜索'));
+  expect(words()).toHaveLength(3);
+});
+
+it('其他设备删除词条时关闭待确认弹窗，保留仍有效的选择', async () => {
+  let refresh = (): void => undefined;
+  window.pressay.dictionary.onChanged = (listener) => {
+    refresh = listener;
+    return () => undefined;
+  };
+  await render();
+  await click(button('批量选择'));
+  await click(host.querySelector('.dictionary-bulk input')!);
+  await click(button('删除 3 条'));
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  window.pressay.dictionary.list = async () => ENTRIES.slice(1);
+  await act(async () => refresh());
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(host.textContent).toContain('已选择 2 个词');
+  expect(removeMany).not.toHaveBeenCalled();
 });

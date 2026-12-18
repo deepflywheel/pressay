@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 
 import { localizedWebUrl } from '../../../shared/i18n.js';
-import { bridge } from '../../shared/bridge.js';
+import { ShortcutKeys } from '../../shared/shortcut-keys.js';
+import { defaultSettingsView } from '../../shared/settings-view.js';
+import { bridge, useBridgeState } from '../../shared/bridge.js';
 import { SettingRow, SettingSection } from './setting-row.js';
 import { useDesktopLocalization } from '../../shared/i18n.js';
 
@@ -16,10 +18,23 @@ import { LinkRow, PillButton } from './controls.js';
  */
 export function HelpPane(): ReactNode {
   const { locale, t } = useDesktopLocalization();
+  const { device } = useBridgeState(
+    (api) => api.settings.get(),
+    (api, listener) => api.settings.onChanged(listener),
+    defaultSettingsView(bridge().app.getPlatform()),
+  );
+  const [before, after] = t('home.tagline', { shortcut: '{shortcut}' }).split('{shortcut}');
   const open = (path: string) => () => window.open(localizedWebUrl(locale, path));
 
   return (
-    <div className="mx-auto flex w-full max-w-[700px] flex-col gap-8 pb-2">
+    <div className="mx-auto flex w-full max-w-[700px] flex-col gap-9">
+      <div className="settings-poster pressay-shore">
+        <p>
+          {before}
+          <ShortcutKeys size="md" binding={device.voiceShortcut} />
+          {after}
+        </p>
+      </div>
       <SettingSection>
         <SettingRow title="使用引导">
           <PillButton label="开始" onClick={() => void bridge().windows.openOnboarding()} />

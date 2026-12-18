@@ -10,18 +10,9 @@ import { AboutPane } from './about-pane.js';
 import { AccountPane } from './account-pane.js';
 import { GeneralPane } from './general-pane.js';
 import { HelpPane } from './help-pane.js';
+import './settings.css';
 
-/**
- * Set pop-up window.
- *
- * The setting is not the fifth "place", but a layer that can be opened and closed on the spot at any time, returning to its original position.
- * If the navigation page is created, the option "I just want to turn off the notification sound" will trigger a jump out of the current context.
- * After turning it off, you have to find your way back on your own.
- *
- * Four partitions are opened in the pop-up: there were two links in the navigation that were used to navigate to the browser.
- * Click to pop up a window, but the person is already in the browser—two different destinations in the same column. Users can only distinguish them by the small arrow at the end of the line.
- * The Help Center and version description are now integrated into the Help section, appearing under a unified link row.
- */
+/** Settings stays above the active page so closing it preserves the current task. */
 export type SettingsSection = 'account' | 'general' | 'about' | 'help';
 
 export function isSettingsSection(value: string): value is SettingsSection {
@@ -41,12 +32,14 @@ const SECTIONS: readonly {
 
 export function SettingsDialog({
   section,
+  showPrivacy = false,
   onSectionChange,
   onOpenHistory,
   onClose,
 }: {
   /** null indicates closure. */
   section: SettingsSection | null;
+  showPrivacy?: boolean;
   onSectionChange: (section: SettingsSection) => void;
   onOpenHistory: () => void;
   onClose: () => void;
@@ -60,8 +53,7 @@ export function SettingsDialog({
 
   useEffect(() => {
     const open = section !== null;
-    // When the pop-up window opens, focus on the currently selected partition; otherwise, focus on the first item in the sidebar.
-    // The focus box is in the account, and the selected state is in the settings. There is a misalignment.
+    // Align initial keyboard focus with the visible section.
     if (open && !wasOpen.current) {
       navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
     }
@@ -69,14 +61,20 @@ export function SettingsDialog({
   }, [section]);
 
   useEffect(() => {
-    if (!section) return;
+    if (!section) return undefined;
+    if (section === 'general' && showPrivacy) {
+      const frame = requestAnimationFrame(() => {
+        scrollRef.current
+          ?.querySelector('#settings-privacy-group')
+          ?.scrollIntoView({ block: 'start' });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     scrollRef.current?.scrollTo({ top: 0 });
-  }, [section]);
+    return undefined;
+  }, [section, showPrivacy]);
 
-  /*
-   * HeroUI `Modal`: Escape, dot mask for closing, and focus selection switched to React Aria. There is also an additional pop-up layer (exit, delete account).
-   * When using the “Escape” function, it only cancels the topmost layer of changes made. With just one button press, two layers of changes are canceled at once. As a result, users may think they have canceled more changes than actually did.
-   */
+  // Let React Aria dismiss only the topmost dialog on Escape.
   return (
     <Modal.Backdrop
       {...MODAL_BACKDROP_PROPS}
@@ -93,13 +91,13 @@ export function SettingsDialog({
         <Modal.Dialog
           data-testid="settings-dialog"
           aria-label="Pressay 设置"
-          className="h-full max-h-[600px] w-full max-w-[900px] flex-row overflow-hidden p-0"
+          className="h-full max-h-[596px] w-full max-w-[864px] flex-row gap-0 overflow-hidden rounded-[20px] p-0"
         >
           {/* The partition navigation bar does not have a separate bottom border; it is on the same pop-up surface as the main text, separated by a single `separator` vertical line.
               The neutral selection can be distinguished under both light and dark colors. */}
           <nav
             ref={navRef}
-            className="flex w-[190px] shrink-0 flex-col gap-0.5 border-r border-separator px-3 py-5"
+            className="flex w-[184px] [@media(max-width:760px)]:w-[148px] shrink-0 flex-col gap-0.5 border-r border-separator px-3 py-6"
           >
             {SECTIONS.map((item) => (
               <NavButton
@@ -115,7 +113,7 @@ export function SettingsDialog({
 
           <div className="flex min-w-0 flex-1 flex-col">
             {/* The title bar should only contain the name of the current partition: an additional line for the partition summary from the old "Pressay Settings", followed by a full-width line. All three elements convey the same message. */}
-            <header className="flex h-[68px] shrink-0 items-center justify-between gap-6 px-9">
+            <header className="flex h-[68px] shrink-0 items-center justify-between gap-6 pr-5 pl-9 [@media(max-width:760px)]:pl-5">
               <h1 className="min-w-0 truncate text-xl font-semibold tracking-tight text-foreground">
                 {SECTIONS.find((item) => item.key === shown)?.label}
               </h1>
@@ -125,7 +123,7 @@ export function SettingsDialog({
             <div
               ref={scrollRef}
               data-testid="settings-content-scroll"
-              className="min-h-0 flex-1 scrollbar-thin overflow-y-auto px-9 pt-1 pb-7"
+              className="min-h-0 flex-1 scrollbar-thin overflow-y-auto settings-content px-9 pt-1 pb-8 [@media(max-width:760px)]:px-5"
             >
               {shown === 'account' ? <AccountPane /> : null}
               {shown === 'general' ? <GeneralPane onOpenHistory={onOpenHistory} /> : null}

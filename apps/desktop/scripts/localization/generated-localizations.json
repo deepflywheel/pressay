@@ -78,20 +78,6 @@
       "provenance": "machine",
       "reviewed": true
     },
-    "legacy.renderer.hub.main.c3d92b20c8": {
-      "source": "账户",
-      "en": "Account",
-      "zhTW": "帳戶",
-      "provenance": "machine",
-      "reviewed": true
-    },
-    "legacy.renderer.hub.main.7debf9cb03": {
-      "source": "设置",
-      "en": "Settings",
-      "zhTW": "設定",
-      "provenance": "machine",
-      "reviewed": true
-    },
     "legacy.renderer.hub.pages.dictionary.dictionary-page.9ba1dac256": {
       "source": "今天用过",
       "en": "Used today",
@@ -108,12 +94,6 @@
       "source": "很久没用了",
       "en": "Not used in a while",
       "zhTW": "很久沒用了",
-      "provenance": "curated"
-    },
-    "legacy.renderer.hub.pages.dictionary.dictionary-page.d6678f673c": {
-      "source": "新词",
-      "en": "New word",
-      "zhTW": "新詞",
       "provenance": "curated"
     },
     "legacy.renderer.hub.pages.dictionary.dictionary-page.7bcf18641f": {
@@ -247,12 +227,6 @@
       "zhTW": "刪除帳戶",
       "provenance": "machine",
       "reviewed": true
-    },
-    "legacy.renderer.hub.settings.account-pane.094774b4a7": {
-      "source": "退出登录",
-      "en": "Sign out",
-      "zhTW": "登出",
-      "provenance": "curated"
     },
     "legacy.renderer.hub.settings.delete-account-dialog.90bbe71196": {
       "source": "这会删除账户、全部会话与服务端用量记录，同时清空这台电脑上的历史和词典。此操作无法撤销。",
@@ -388,75 +362,6 @@
       "en": "You can sign in again at any time.",
       "zhTW": "你可以隨時重新登入。",
       "provenance": "curated"
-    },
-    "legacy.renderer.shared.update-dialog.df0ebfb5d3": {
-      "source": "更新已下载",
-      "en": "Update downloaded",
-      "zhTW": "更新已下載",
-      "provenance": "machine",
-      "reviewed": true
-    },
-    "legacy.renderer.shared.update-dialog.f29e0ee093": {
-      "source": "立即重启以体验最新功能和改进。",
-      "en": "Restart now to get the latest features and improvements.",
-      "zhTW": "立即重新啟動以體驗最新功能和改進。",
-      "provenance": "machine",
-      "reviewed": true
-    },
-    "legacy.renderer.shared.update-dialog.385c272e35": {
-      "source": "重启",
-      "en": "Restart",
-      "zhTW": "重啟",
-      "provenance": "machine",
-      "reviewed": true
-    },
-    "legacy.renderer.shared.update-dialog.51592654aa": {
-      "source": "正在安装更新",
-      "en": "Installing updates",
-      "zhTW": "正在安裝更新",
-      "provenance": "machine",
-      "reviewed": true
-    },
-    "legacy.renderer.shared.update-dialog.fdbc9fe95e": {
-      "source": "Pressay 即将关闭并自动重新打开。安装期间请勿手动启动应用。",
-      "en": "Pressay will close and reopen automatically. Do not launch the app manually during installation.",
-      "zhTW": "Pressay 即將關閉並自動重新開啟。安裝期間請勿手動啟動應用程式。",
-      "provenance": "machine",
-      "reviewed": true
-    },
-    "legacy.renderer.shared.update-dialog.fb725db7da": {
-      "source": "有可用更新",
-      "en": "Update available",
-      "zhTW": "有可用更新",
-      "provenance": "machine",
-      "reviewed": true
-    },
-    "legacy.renderer.shared.update-dialog.b70d452473": {
-      "source": "已是最新版本。",
-      "en": "You’re up to date.",
-      "zhTW": "已是最新版本。",
-      "provenance": "curated"
-    },
-    "legacy.renderer.shared.update-dialog.8d0c1ab2d0": {
-      "source": "无法检查更新",
-      "en": "Unable to check for updates",
-      "zhTW": "無法檢查更新",
-      "provenance": "machine",
-      "reviewed": true
-    },
-    "legacy.renderer.shared.update-dialog.a7b979418c": {
-      "source": "检查更新失败，请稍后再试。",
-      "en": "Failed to check for updates, please try again later.",
-      "zhTW": "檢查更新失敗，請稍後再試。",
-      "provenance": "machine",
-      "reviewed": true
-    },
-    "legacy.renderer.shared.update-dialog.45e580a4fb": {
-      "source": "更新 Pressay",
-      "en": "Update Pressay",
-      "zhTW": "更新 Pressay",
-      "provenance": "machine",
-      "reviewed": true
     },
     "legacy.renderer.onboarding.language-step.62b46f24ae": {
       "source": "推荐",
@@ -608,6 +513,75 @@
       "en": "Continue setup",
       "zhTW": "繼續設定",
       "provenance": "curated"
+    },
+    "legacy.renderer.shared.update-dialog.df0ebfb5d3": {
+      "source": "更新已下载",
+      "en": "Update downloaded",
+      "zhTW": "更新已下載",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.f29e0ee093": {
+      "source": "立即重启以体验最新功能和改进。",
+      "en": "Restart now to get the latest features and improvements.",
+      "zhTW": "立即重新啟動以體驗最新功能和改進。",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.385c272e35": {
+      "source": "重启",
+      "en": "Restart",
+      "zhTW": "重啟",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.51592654aa": {
+      "source": "正在安装更新",
+      "en": "Installing updates",
+      "zhTW": "正在安裝更新",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.fdbc9fe95e": {
+      "source": "Pressay 即将关闭并自动重新打开。安装期间请勿手动启动应用。",
+      "en": "Pressay will close and reopen automatically. Do not launch the app manually during installation.",
+      "zhTW": "Pressay 即將關閉並自動重新開啟。安裝期間請勿手動啟動應用程式。",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.fb725db7da": {
+      "source": "有可用更新",
+      "en": "Update available",
+      "zhTW": "有可用更新",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.b70d452473": {
+      "source": "已是最新版本。",
+      "en": "You’re up to date.",
+      "zhTW": "已是最新版本。",
+      "provenance": "curated"
+    },
+    "legacy.renderer.shared.update-dialog.8d0c1ab2d0": {
+      "source": "无法检查更新",
+      "en": "Unable to check for updates",
+      "zhTW": "無法檢查更新",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.a7b979418c": {
+      "source": "检查更新失败，请稍后再试。",
+      "en": "Failed to check for updates, please try again later.",
+      "zhTW": "檢查更新失敗，請稍後再試。",
+      "provenance": "machine",
+      "reviewed": true
+    },
+    "legacy.renderer.shared.update-dialog.45e580a4fb": {
+      "source": "更新 Pressay",
+      "en": "Update Pressay",
+      "zhTW": "更新 Pressay",
+      "provenance": "machine",
+      "reviewed": true
     }
   }
 }

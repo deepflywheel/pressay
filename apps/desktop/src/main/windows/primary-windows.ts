@@ -68,14 +68,14 @@ export class PrimaryWindows {
 
     // Window geometry not saved (storage root directory list does not contain it): Opens centered at the default size each time.
     const window = this.create('hub', {
-      width: 1040,
+      width: 1080,
       height: 720,
       minWidth: 900,
       minHeight: 620,
       show: false,
       backgroundColor: windowBackgroundColor(),
       ...(process.platform === 'darwin'
-        ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 20, y: 22 } }
+        ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 26, y: 24 } }
         : { titleBarStyle: 'default' as const }),
     });
 

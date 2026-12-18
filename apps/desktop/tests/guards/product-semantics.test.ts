@@ -175,7 +175,7 @@ describe('桌面产品语义', () => {
     expect(runtime).toContain('onGlobalEscape: () => voiceRunController.handleGlobalEscape()');
   });
 
-  it('历史行动作悬停才浮出且悬停与聚焦成对；词条格照 Pro 订单表行尾常显', () => {
+  it('历史行与词条操作响应悬停及键盘聚焦，词条菜单打开时保持可见', () => {
     // When hovering, keyboard users will tab to an invisible delete button without any errors. Therefore, transparency can only be applied through the named class `.row-actions`.
     const theme = source('src/renderer/shared/theme.css');
 
@@ -187,7 +187,11 @@ describe('桌面产品语义', () => {
     expect(theme).not.toContain('.group:focus-within .row-actions');
     const history = source('src/renderer/hub/pages/history/history-page.tsx');
 
-    expect(history).toContain('row-actions -my-[5px]');
+    expect(history).toContain('row-actions flex min-h-9');
+    const dataStyles = source('src/renderer/hub/pages/page-layout.css');
+    expect(dataStyles).toContain(
+      ".dictionary-cell:not(:hover, :focus-within, [data-open='true']) .dictionary-actions",
+    );
     expect(history).not.toMatch(/opacity-0|group-hover:/u);
     expect(source('src/renderer/hub/pages/dictionary/dictionary-page.tsx')).not.toMatch(
       /row-actions|opacity-0|opacity-100|group-hover:/u,
@@ -207,7 +211,7 @@ describe('桌面产品语义', () => {
      */
     expectSourceToContain(
       history,
-      '<div className="min-w-0 text-sm leading-relaxed">{entry.text.trim() ? (<><p>',
+      '<div className="min-w-0 py-1.5 text-sm leading-6">{entry.text.trim() ? (<><p>',
     );
     expectSourceToContain(
       history,

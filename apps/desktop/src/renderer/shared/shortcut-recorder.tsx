@@ -190,13 +190,13 @@ export function ShortcutRecorder({
       size="sm"
       isDismissable={!busy}
       title={t(titleKeys[field])}
-      icon={{ glyph: <KeyboardIcon size={20} />, status: 'accent' }}
+      icon={{ glyph: <KeyboardIcon size={20} />, status: 'neutral' }}
       testId="shortcut-recorder"
     >
       <ModalBody>
         <Card
           variant="secondary"
-          className="min-h-20 flex-row items-center justify-center gap-2 p-4"
+          className="min-h-20 flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-separator bg-background p-4 shadow-none"
           aria-label={t('shortcut.input')}
           aria-describedby={error ? 'shortcut-status' : undefined}
           aria-invalid={Boolean(error)}

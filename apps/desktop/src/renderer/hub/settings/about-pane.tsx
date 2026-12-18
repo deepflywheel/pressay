@@ -8,6 +8,7 @@ import { useDesktopLocalization } from '../../shared/i18n.js';
 import { SettingRow, SettingSection } from './setting-row.js';
 
 import { LinkRow, PillButton } from './controls.js';
+import { PressayWordmark } from '../../shared/brand.js';
 import { UpdateDialog } from '../../shared/update-dialog.js';
 
 const IDLE_UPDATE_STATE: UpdateState = {
@@ -38,7 +39,11 @@ export function AboutPane(): ReactNode {
   const open = (path: string) => () => window.open(localizedWebUrl(locale, path));
 
   return (
-    <div className="mx-auto flex w-full max-w-[700px] flex-col gap-8 pb-2">
+    <div className="mx-auto flex w-full max-w-[700px] flex-col gap-9">
+      <div className="settings-poster pressay-ridge">
+        <PressayWordmark height={33} />
+        <p>{t('home.title')}</p>
+      </div>
       <SettingSection>
         <SettingRow
           title="版本"

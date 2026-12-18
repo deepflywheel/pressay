@@ -204,6 +204,18 @@ async function fixVisualViewport(
   await expect.poll(() => page.viewportSize()).toEqual(viewport);
 }
 
+async function openSettings(hub: Page, locale: TestLocale): Promise<void> {
+  const labels = {
+    'zh-CN': ['账户菜单', '设置'],
+    'zh-TW': ['帳戶選單', '設定'],
+    'en-US': ['Account menu', 'Settings'],
+  } as const satisfies Record<TestLocale, readonly [string, string]>;
+  const [account, settings] = labels[locale];
+  await hub.getByRole('button', { name: account, exact: true }).click();
+  await hub.getByRole('menuitem', { name: settings, exact: true }).click();
+  await expect(hub.getByTestId('settings-content-scroll')).toBeVisible();
+}
+
 async function scrollSettingsToEnd(page: Page): Promise<void> {
   // After the device enumeration and font readiness, fix the scrolling position; only scroll to the title to maintain the scrolling position before localization.
   await expect(page.getByText(/Fake Default/u)).toHaveCount(1);
@@ -234,13 +246,18 @@ async function verifySettingsLayout(page: Page, title: string): Promise<Locator>
   const scroll = page.getByTestId('settings-content-scroll');
   const privacy = scroll.getByTestId('settings-privacy');
   await expect(privacy.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  const live = privacy.getByRole('region', { name: title, exact: true });
+  await expect(live.getByRole('link', { name: /Soniox/u })).toHaveCount(1);
+  await expect(live.getByRole('radio')).toHaveCount(0);
   await expect(privacy.getByText('ElevenLabs', { exact: true })).toBeVisible();
   await expect(privacy.getByRole('link').last()).toBeInViewport({ ratio: 1 });
   await expect
     .poll(() => privacy.evaluate((section) => section.scrollWidth <= section.clientWidth + 1))
     .toBe(true);
   await expect(privacy.getByRole('combobox')).toHaveCount(0);
-  return privacy;
+  await live.scrollIntoViewIfNeeded();
+  await expect(live.getByRole('link', { name: /Soniox/u })).toBeInViewport({ ratio: 1 });
+  return live;
 }
 
 test('登录窗口浅深两色', async () => {
@@ -270,7 +287,14 @@ test('pressay-rf-2026-09-15-4 首页品牌主张、使用收益与简短用法�
   await expect(hub.getByTestId('home-insights').locator('section')).toHaveCount(4);
   await expect(hub.getByTestId('home-activity')).toHaveCount(0);
   await expect(hub.getByTestId('home-mode-guide').getByTestId('home-shortcut-edit')).toBeVisible();
-  await expect(hub.getByTestId('home-mode-guide').getByRole('button')).toHaveCount(3);
+  await expect(hub.getByTestId('home-mode-grid').getByRole('button')).toHaveCount(3);
+  await expect(hub.getByTestId('home-mode-guide').getByRole('button')).toHaveCount(4);
+  await expect(hub.getByRole('button', { name: '试一试', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(hub.getByRole('button', { name: '口述与隐私', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
   const modeRows = ['dictation', 'translation', 'command'].map((mode) =>
     hub.getByTestId(`home-mode-${mode}`),
   );
@@ -290,15 +314,13 @@ test('pressay-rf-2026-09-15-4 首页品牌主张、使用收益与简短用法�
     await shoot(hub, `hub-home-focused-${scheme}`);
   }
 
-  // Wide windows pair a two-by-two insights grid with a separate column of shortcuts.
+  // Wide windows show all four insights on one line above the shortcut list.
   const wide = await hub
     .getByTestId('home-insights')
     .locator('section')
     .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top));
 
-  expect(wide[0]).toBe(wide[1]);
-  expect(wide[2]).toBe(wide[3]);
-  expect(wide[2]!).toBeGreaterThan(wide[0]!);
+  expect(new Set(wide).size).toBe(1);
 
   // Minimal window retreat of two rows and two columns.
   await fixVisualViewport(hub, { width: 900, height: 620 });
@@ -324,7 +346,9 @@ test('pressay-rf-2026-09-15-4 首页品牌主张、使用收益与简短用法�
     modeRows.map((row) => row.evaluate((node) => node.getBoundingClientRect().top)),
   );
 
-  expect(new Set(narrowModeTops).size).toBe(1);
+  expect(narrowModeTops[1]).toBeGreaterThan(narrowModeTops[0]!);
+  expect(narrowModeTops[2]).toBeGreaterThan(narrowModeTops[1]!);
+  for (const row of modeRows) await expect(row.getByRole('button')).toBeInViewport({ ratio: 1 });
   await expect(hub.getByTestId('hub-main')).toHaveJSProperty(
     'scrollWidth',
     await hub.getByTestId('hub-main').evaluate((node) => node.clientWidth),
@@ -332,25 +356,31 @@ test('pressay-rf-2026-09-15-4 首页品牌主张、使用收益与简短用法�
   await shoot(hub, 'hub-home-focused-narrow-light', { compare: false });
 });
 
-test('pressay-rf-2026-09-15-2 词典搜索框常驻工具行，输入、清空都不让标签和网格跳动', async () => {
+test('pressay-rf-2026-09-15-2 词典搜索从图标展开，输入、清空和收起都不让标签和网格跳动', async () => {
   await launch({ signedIn: true, locale: 'en-US' });
   const hub = await windowByUrl('hub');
   await hub.getByRole('button', { name: 'Dictionary', exact: true }).click();
-  await hub.getByRole('button', { name: 'New word', exact: true }).click();
-  await hub.getByPlaceholder('Add a new word').fill('Pressay');
   await hub.getByRole('button', { name: 'Add Entry', exact: true }).click();
+  const modal = hub.getByRole('dialog');
+  await modal.getByPlaceholder('Add a new word').fill('Pressay');
+  await modal.getByRole('button', { name: 'Add Entry', exact: true }).click();
+  await expect(modal).toHaveCount(0);
   const toolbar = hub.getByTestId('dictionary-toolbar');
   const tabs = toolbar.getByRole('tablist');
   const grid = hub.getByTestId('dictionary-grid');
 
   await expect(toolbar.getByRole('tab')).toHaveText(['All', 'Auto-added', 'Manually-added']);
   await expect(toolbar).not.toContainText('terms');
-  // According to the HeroUI Pro tool, the SearchField is permanently installed: no magnifying button, does not expand or collapse.
+  const search = toolbar.getByTestId('dictionary-search');
+  await expect(grid.getByTestId('dictionary-cell')).toHaveCount(1);
+  // A single SearchField expands on focus without a separate button or a second tab stop.
   await expect(toolbar.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0);
   for (const scheme of ['light', 'dark'] as const) {
     await setScheme(hub, scheme);
     for (const width of [1040, 900]) {
       await fixVisualViewport(hub, { width, height: width === 900 ? 620 : 720 });
+      await toolbar.getByRole('tab').first().focus();
+      await expect(search).toHaveCSS('width', '36px');
       const before = await Promise.all([
         toolbar.boundingBox(),
         tabs.boundingBox(),
@@ -360,12 +390,19 @@ test('pressay-rf-2026-09-15-2 词典搜索框常驻工具行，输入、清空�
       await expect(input).toHaveAttribute('placeholder', 'Search');
       await expect(input).toBeInViewport({ ratio: 1 });
       await input.click();
+      await expect(search).toHaveCSS('width', '226px');
       await input.fill('press');
       await expect(grid.getByTestId('dictionary-cell')).toHaveCount(1);
       // Esc only clears the query (default for HeroUI SearchField). The box remains in place, and the focus remains on the box.
       await hub.keyboard.press('Escape');
       await expect(input).toHaveValue('');
       await expect(input).toBeFocused();
+      await expect(search).toHaveCSS('width', '226px');
+      expect(
+        await Promise.all([toolbar.boundingBox(), tabs.boundingBox(), grid.boundingBox()]),
+      ).toEqual(before);
+      await toolbar.getByRole('tab').first().focus();
+      await expect(search).toHaveCSS('width', '36px');
       expect(
         await Promise.all([toolbar.boundingBox(), tabs.boundingBox(), grid.boundingBox()]),
       ).toEqual(before);
@@ -380,7 +417,7 @@ test('繁体中文词典输入提示跟随语言，且不会改写输入值', as
   // For Chinese-language tags, they become a “dictionary” only after the i18n process is completed. Playwright’s automatic processing already covers this step.
   await hub.getByRole('button', { name: '詞典' }).click();
   // The add-in input box is placed after "New Words" in the upper right corner (rearranged according to competitors' layouts: b290c1ba8). If not clicked, it simply does not appear in the DOM.
-  await hub.getByRole('button', { name: '新詞' }).click();
+  await hub.getByRole('button', { name: '新增詞條', exact: true }).click();
 
   const input = hub.getByPlaceholder('新增詞彙');
 
@@ -391,16 +428,16 @@ test('繁体中文词典输入提示跟随语言，且不会改写输入值', as
   await expect(input).toHaveValue('DeepFlywheel');
 });
 
-for (const { locale, settingsLabel, title } of [
-  { locale: 'zh-CN', settingsLabel: '设置', title: '实时语音识别' },
-  { locale: 'zh-TW', settingsLabel: '設定', title: '即時語音辨識' },
-  { locale: 'en-US', settingsLabel: 'Settings', title: 'Live speech recognition' },
+for (const { locale, title } of [
+  { locale: 'zh-CN', title: '实时语音识别' },
+  { locale: 'zh-TW', title: '即時語音辨識' },
+  { locale: 'en-US', title: 'Live speech recognition' },
 ] as const) {
   test(`${locale} 语音识别服务文案与布局`, async () => {
     await launch({ signedIn: true, locale });
     const hub = await windowByUrl('hub');
     await fixVisualViewport(hub, { width: 1040, height: 720 });
-    await hub.getByRole('button', { name: settingsLabel, exact: true }).click();
+    await openSettings(hub, locale);
     for (const viewport of [
       { width: 1040, height: 720 },
       { width: 900, height: 620 },
@@ -437,10 +474,10 @@ test('Hub 三页、设置弹窗与胶囊浅深两色', async () => {
 
     await hub.getByText('词典', { exact: true }).click();
     await hub.waitForTimeout(250);
-    await expect(hub.getByRole('button', { name: '新词', exact: true })).toBeVisible();
+    await expect(hub.getByRole('button', { name: '添加词条', exact: true })).toBeVisible();
     await shoot(hub, `hub-dictionary-${scheme}`, { compare: false });
 
-    await hub.getByRole('button', { name: '设置' }).click();
+    await openSettings(hub, 'zh-CN');
     await hub.waitForTimeout(350);
     const scroll = hub.getByTestId('settings-content-scroll');
     const audio = scroll
@@ -461,7 +498,7 @@ test('Hub 三页、设置弹窗与胶囊浅深两色', async () => {
     await audio.scrollIntoViewIfNeeded();
     await shoot(hub, `settings-audio-${scheme}`, { target: audio });
     const provider = await verifySettingsLayout(hub, '实时语音识别');
-    await shoot(hub, `settings-privacy-${scheme}`, { target: provider, compare: false });
+    await shoot(hub, `settings-provider-control-${scheme}`, { target: provider });
     await hub.keyboard.press('Escape');
     await hub.waitForTimeout(200);
   }
@@ -544,6 +581,13 @@ test('pressay-rf-2026-09-15-3 首次设置六个工作场景、选择与指令�
   await fixVisualViewport(onboarding, { width: 1040, height: 720 });
 
   await expect(onboarding.getByTestId('runtime-profile-badge')).toHaveText('E2E');
+  await expect(onboarding.getByTestId('provider-continue')).toBeEnabled();
+  await expect(onboarding.getByRole('link', { name: /Soniox/u })).toBeVisible();
+  for (const scheme of ['light', 'dark'] as const) {
+    await setScheme(onboarding, scheme);
+    await shoot(onboarding, `onboarding-provider-${scheme}`);
+  }
+  await onboarding.getByTestId('provider-continue').click();
   await expect(onboarding.getByTestId('permissions-continue')).toBeVisible();
   for (const scheme of ['light', 'dark'] as const) {
     await setScheme(onboarding, scheme);
@@ -675,6 +719,9 @@ test('pressay-rf-2026-09-15-3 首次设置六个工作场景、选择与指令�
           ratio: 1,
         });
         await expect(field).toBeInViewport({ ratio: 1 });
+        const action = (await onboarding.getByTestId('onboarding-skip-practice').boundingBox())!;
+        const host = (await onboarding.getByTestId('onboarding-practice-host').boundingBox())!;
+        expect(action.y + action.height).toBeLessThanOrEqual(host.y);
         expect(
           await onboarding.locator('main').evaluate((node) => node.scrollWidth - node.clientWidth),
         ).toBeLessThanOrEqual(1);

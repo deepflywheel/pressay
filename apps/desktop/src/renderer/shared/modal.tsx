@@ -4,38 +4,25 @@ import { AlertDialog, Modal as HeroModal } from '@heroui/react';
 
 import { bridge } from './bridge.js';
 
-/**
- * Edge margin of the pop-up viewport.
- *
- * In macOS, borderless windows place the traffic light at the top of the renderer: 52px is the drag area for the title bar.
- * Leave another 12px so that the pop-up won't be too close to the system controls. The native title bar in Windows doesn't occupy the renderer.
- * Therefore, maintain a 24px symmetric margin. All desktop pop-ups share this margin, and they cannot have separate margin values.
- */
+/** Reserve extra space above macOS dialogs for the native window controls. */
 export function modalViewportPadding(): string {
   return bridge().app.getPlatform() === 'darwin' ? 'px-6 pt-16 pb-6' : 'p-6';
 }
 
-/**
- * Public properties of the pop-up mask.
- *
- * The mask covers the entire window, pressing on top of the Hub and dragging over it. However, the drag area in Electron does not follow the stacking order.
- * Do not explicitly mark 'no-drag'; when the pointer is over the mask, the window will be dragged instead of closing the pop-up.
- */
+/** Electron drag regions ignore stacking order. Keep the entire backdrop clickable. */
 export const MODAL_BACKDROP_PROPS = { 'data-no-drag': true } as const;
 
 /** HeroUI `Modal`'s size options are: sm 384, md 448, lg 512. No additional pixel widths are provided. */
 export type ModalSize = 'sm' | 'md' | 'lg';
 
-/**
- * In-place Modal: HeroUI `Modal`. Focus selection, Escape and point mask disabling, stacking and focus restoration are all handled by React Aria.
- *
- * The reason for existence is mental cost: clicking "Change a Microphone" in the guide process. If you send people into the full settings window...
- * Users must first understand "where I am now, how to get back, and whether the progress remains after returning" -
- * And he originally just wanted to switch to a different device and continue. Any operation where "just adjusting one parameter allows continuation"
- * All issues should be resolved in situ without interrupting the context.
- *
- * When opened, the focus is on the dialog box itself; to make a certain control take the focus first, write `autoFocus` on it.
- */
+const statusColors = {
+  neutral: 'bg-background text-foreground',
+  accent: 'bg-accent-soft text-accent-soft-foreground',
+  danger: 'bg-danger-soft text-danger-soft-foreground',
+  success: 'bg-success-soft text-success-soft-foreground',
+} as const;
+
+/** React Aria manages focus, Escape and nested overlays. Use autoFocus to select the initial field. */
 export function Modal({
   open,
   title,
@@ -56,11 +43,7 @@ export function Modal({
   /** During writing, no mask or Escape is allowed to remove it: the caller shall turn it off when busy. */
   isDismissable?: boolean;
   testId?: string;
-  /**
-   * Status icon above the form window title (HeroUI Modal「With Form」，hub「Window Skeleton」):
-   * Form takes `accent` soft background, destructive form takes `danger` soft background; no read-only or selection-related pop-ups.
-   */
-  icon?: { readonly glyph: ReactNode; readonly status: 'accent' | 'danger' };
+  icon?: { readonly glyph: ReactNode; readonly status: keyof typeof statusColors };
 }): ReactNode {
   return (
     <HeroModal.Backdrop
@@ -81,11 +64,7 @@ export function Modal({
             {icon ? (
               <HeroModal.Icon
                 data-status={icon.status}
-                className={
-                  icon.status === 'danger'
-                    ? 'bg-danger-soft text-danger-soft-foreground'
-                    : 'bg-accent-soft text-accent-soft-foreground'
-                }
+                className={`size-10 rounded-xl ${statusColors[icon.status]}`}
               >
                 {icon.glyph}
               </HeroModal.Icon>
@@ -109,14 +88,7 @@ export const ModalBody = HeroModal.Body;
 /** Pop-up action row: HeroUI defaults to right-alignment, button spacing of 8px. */
 export const ModalFooter = HeroModal.Footer;
 
-/**
- * Confirmation required: HeroUI `AlertDialog`.
- *
- * Role retained `dialog`: All pop-ups on the desktop use the same positioning anchor point (both unit tests and E2E tests find it using role=dialog).
- * The destructiveness is handled by wording, the `danger` button and icon, not by changing roles. Closing in the upper right corner, Escape, and point masks all equal canceling.
- * Width is 400px, similar to the official example of HeroUI AlertDialog; the color of the status icon and confirmation button is determined by the caller.
- * "Terminate the removal of danger, non-termination of departure accent and primary are provided."
- */
+/** Confirmation dialogs retain the same accessible role as the other desktop overlays. */
 export function ConfirmModal({
   open,
   title,

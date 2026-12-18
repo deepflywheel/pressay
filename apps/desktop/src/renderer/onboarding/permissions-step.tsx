@@ -34,7 +34,7 @@ export function PermissionsStep({
   step: OnboardingStep;
   permissions: PermissionState;
   platform: string;
-  /** The permission page is the first page of the guide: registration is completed after logging in, with no previous step to return from. */
+  /** Return to the speech provider choice without discarding existing system permissions. */
   onBack?: () => void;
   onNext: () => void;
 }): ReactNode {
@@ -91,7 +91,7 @@ export function PermissionsStep({
       }
     >
       <StepTitle>{t(ready ? 'onboarding.permissions_title_thanks' : step.title)}</StepTitle>
-      <div className="mt-8 flex flex-col gap-3">
+      <div className="mt-6 flex flex-col gap-2.5">
         <PermissionCard
           permission="accessibility"
           granted={granted.accessibility}
@@ -182,7 +182,7 @@ function PermissionCard({
       <Card
         data-permission={permission}
         data-granted
-        className="flex-row items-center justify-between gap-3 p-5"
+        className="flex-row items-center justify-between gap-3 px-4 py-3.5"
         render={(props) => <section {...props} />}
       >
         <span className="text-base font-semibold leading-[1.6] text-foreground">{primary}</span>
@@ -198,7 +198,7 @@ function PermissionCard({
           variant="ghost"
           fullWidth
           onPress={onActivate}
-          className="h-auto justify-start rounded-[inherit] p-5 text-left text-base font-semibold leading-[1.6] whitespace-normal text-foreground"
+          className="h-auto justify-start rounded-[inherit] px-4 py-3.5 text-left text-base font-semibold leading-[1.6] whitespace-normal text-foreground"
         >
           {primary}
         </Button>
@@ -209,7 +209,7 @@ function PermissionCard({
     <Card
       data-permission={permission}
       data-active
-      className="gap-0 p-5"
+      className="gap-0 p-4"
       render={(props) => <section {...props} />}
     >
       <p className="text-base font-semibold leading-[1.6] text-foreground">{primary}</p>

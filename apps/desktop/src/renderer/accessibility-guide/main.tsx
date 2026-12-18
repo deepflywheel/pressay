@@ -18,7 +18,7 @@ function AccessibilityGuide() {
     >
       <div className="flex min-h-7 items-center justify-between gap-2">
         <h1 className="flex items-center gap-2 text-sm font-semibold leading-tight">
-          <ArrowUpIcon className="shrink-0 text-accent" size={18} />
+          <ArrowUpIcon className="shrink-0 text-foreground" size={18} />
           {t('accessibility_guide.title')}
         </h1>
         <Button

@@ -18,6 +18,8 @@ let host: HTMLDivElement;
 let settings = defaultSettingsView('darwin', 'zh-CN');
 let auth: AuthState;
 let publishAuth: (state: AuthState) => void;
+const openOnboarding = vi.fn(async () => undefined);
+const onOpenPrivacy = vi.fn();
 const startCapture = vi.fn(async () => undefined);
 const stopCapture = vi.fn(async () => undefined);
 const flush = async () =>
@@ -63,6 +65,7 @@ beforeEach(() => {
         return () => undefined;
       },
     },
+    windows: { openOnboarding },
     speech: { getProviders: async () => null },
     keyboard: {
       startCapture,
@@ -93,7 +96,7 @@ afterEach(() => {
 
 async function render(): Promise<void> {
   await act(async () => {
-    root.render(createElement(HomePage));
+    root.render(createElement(HomePage, { onOpenPrivacy }));
   });
   await flush();
 }
@@ -180,7 +183,8 @@ it.each([
       ]);
     }
 
-    expect(guide.querySelectorAll('button')).toHaveLength(3);
+    expect(guide.querySelectorAll('button')).toHaveLength(4);
+    expect(guide.querySelectorAll('[data-testid="home-mode-grid"] button')).toHaveLength(3);
     expect(
       guide.querySelector(
         '[aria-label="翻译目标语言"], [aria-label="翻譯目標語言"], [aria-label="Translation language"]',
@@ -189,6 +193,59 @@ it.each([
     expect(insights.querySelector('button')).toBeNull();
   },
 );
+
+it('试一试打开原生引导，隐私示意图可直接进入隐私设置', async () => {
+  await render();
+  const click = async (label: string) => {
+    const button = Array.from(document.body.querySelectorAll('button')).find(
+      (item) => item.textContent === label,
+    );
+    expect(button).toBeDefined();
+    await act(async () => {
+      await userEvent.click(button!);
+    });
+  };
+  await click('试一试');
+  expect(openOnboarding).toHaveBeenCalledOnce();
+  await click('口述与隐私');
+  const privacy = document.querySelector('[data-testid="home-privacy"]');
+  expect(privacy?.textContent).toContain('语音识别服务商');
+  expect(privacy?.textContent).toContain('历史记录');
+  await click('查看隐私设置');
+  expect(onOpenPrivacy).toHaveBeenCalledOnce();
+});
+
+it('首次口述提示随断网与重连切换，离线不显示过期数字', async () => {
+  auth = {
+    ...auth,
+    stats: {
+      totalRuns: 0,
+      totalWords: 0,
+      secondsSaved: 0,
+      averageWordsPerMinute: 0,
+      totalDurationMs: 0,
+    },
+  };
+  await render();
+  expect(host.querySelector('h1')?.textContent).toBe('试试第一句口述');
+  const online = vi.spyOn(navigator, 'onLine', 'get');
+  try {
+    online.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(host.querySelector('h1')?.textContent).toBe('暂时无法连接');
+    expect(host.querySelector('[data-testid="home-insights"]')?.textContent).not.toMatch(/\d/u);
+    online.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(host.querySelector('h1')?.textContent).toBe('试试第一句口述');
+    expect(host.querySelector('[data-testid="home-insights"]')?.textContent).toContain('0字');
+  } finally {
+    online.mockRestore();
+  }
+});
 
 it('四项统计跟随账户回执，平均速度显示整数 WPM，退出后清空全部数值', async () => {
   settings = defaultSettingsView('darwin', 'en-US');

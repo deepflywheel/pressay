@@ -1,0 +1,37 @@
+.settings-content .select__trigger {
+  background: var(--background);
+  border-radius: 10px;
+  box-shadow: none;
+}
+.settings-content .select__trigger:hover {
+  background: var(--default);
+}
+.settings-poster {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  gap: 12px;
+  min-height: 154px;
+  padding: 26px;
+  border-radius: 14px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.settings-poster::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(95deg, var(--surface), transparent 96%);
+}
+.settings-poster p {
+  max-width: 75%;
+  font-size: 14px;
+  line-height: 1.8;
+  text-wrap: balance;
+}
+.settings-poster .kbd {
+  margin-inline: 3px;
+}

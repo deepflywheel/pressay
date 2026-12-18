@@ -17,6 +17,7 @@ import { useDesktopLocalization } from '../shared/i18n.js';
 
 import { MicrophoneCheck } from './microphone-check.js';
 import { LanguageStep } from './language-step.js';
+import { ProviderStep } from './provider-step.js';
 import { PermissionsStep } from './permissions-step.js';
 import { PracticeEditStep } from './practice-edit-step.js';
 import { PracticeStep } from './practice-step.js';
@@ -151,6 +152,9 @@ export function OnboardingApp(): ReactNode {
     if (hiddenSurvey && auth?.signedIn) complete();
   }, [auth?.signedIn, complete, hiddenSurvey]);
 
+  // Only the last practice and survey need the remote flag. Load the provider directory
+  // in parallel, once the local device progress has resolved.
+  const stepReady = settings !== initialSettings && (surveyReady || index < surveyStart - 1);
   const visibleCount = surveyEnabled ? ONBOARDING_STEPS.length : surveyStart;
   const finished = index >= visibleCount - 1;
   const goNext = useCallback(() => {
@@ -229,8 +233,15 @@ export function OnboardingApp(): ReactNode {
       // Registration has been completed in the login window, and the progress bar shows a section from the first page.
       progress={Math.min(index + 1, visibleCount) / visibleCount}
     >
-      {auth && surveyReady && !hiddenSurvey ? (
+      {auth && stepReady && !hiddenSurvey ? (
         <div className="h-full" data-onboarding-step={step.key}>
+          {step.kind === 'provider' ? (
+            <ProviderStep
+              key={accountKey}
+              preferred={auth.preferences?.speechProvider ?? settings.preferences.speechProvider}
+              onNext={goNext}
+            />
+          ) : null}
           {step.kind === 'permissions' ? (
             <PermissionsStep
               step={step}

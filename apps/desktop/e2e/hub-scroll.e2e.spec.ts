@@ -20,6 +20,7 @@ import {
   e2eEnvironment,
   e2eExecutablePath,
   hostGatewayCalls,
+  writeHelperScenario,
   writeSignedInState,
 } from './runtime.js';
 
@@ -138,6 +139,7 @@ function dictionaryEntries(): readonly DictionaryEntry[] {
 
 async function launch(historyCount = 27): Promise<Page> {
   userDataDir = mkdtempSync(path.join(tmpdir(), 'pressay-scroll-e2e-'));
+  writeHelperScenario(userDataDir, { accessibility: true, microphone: 'granted' });
   // History and Dictionary belong to the account directory.
   const accountDir = writeSignedInState(userDataDir, {
     token: 'e2e-scroll-token-0123456789abcdef0123456789abcdef',
@@ -266,11 +268,17 @@ test('逐页滚动检查 Hub 与全部设置分区', async () => {
         await expect(hub.getByRole('heading', { name: '今天', exact: true })).toBeVisible();
       }
       metrics.push(
-        await captureScrollPositions(hub, hub.getByTestId('hub-main'), page.name, scheme),
+        await captureScrollPositions(
+          hub,
+          hub.getByTestId(page.name === 'home' ? 'hub-main' : 'data-scroll'),
+          page.name,
+          scheme,
+        ),
       );
     }
 
-    await hub.getByRole('button', { name: '账户' }).click();
+    await hub.getByRole('button', { name: '账户菜单', exact: true }).click();
+    await hub.getByRole('menuitem', { name: '账户', exact: true }).click();
     const dialog = hub.getByTestId('settings-dialog');
     await expect(dialog).toBeVisible();
     for (const page of settingsPages) {
@@ -297,8 +305,9 @@ test('逐页滚动检查 Hub 与全部设置分区', async () => {
 
 test('设置弹窗锁住键盘焦点，关闭后回到原入口', async () => {
   const hub = await launch();
-  const opener = hub.getByRole('button', { name: '账户', exact: true }).first();
+  const opener = hub.getByRole('button', { name: '账户菜单', exact: true });
   await opener.click();
+  await hub.getByRole('menuitem', { name: '账户', exact: true }).click();
 
   const dialog = hub.getByTestId('settings-dialog');
 
@@ -371,7 +380,8 @@ test('设置弹窗锁住键盘焦点，关闭后回到原入口', async () => {
 
 test('帮助里的版本说明打开公开产品更新页', async () => {
   const hub = await launch();
-  await hub.getByRole('button', { name: '帮助', exact: true }).last().click();
+  await hub.getByRole('button', { name: '账户菜单', exact: true }).click();
+  await hub.getByRole('menuitem', { name: '帮助', exact: true }).click();
 
   const dialog = hub.getByTestId('settings-dialog');
 

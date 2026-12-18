@@ -20,6 +20,7 @@ import { ONBOARDING_STEPS, STAGES } from '../../../src/renderer/onboarding/steps
 describe('引导流程', () => {
   it('pressay-rf-2026-09-15-3 第五版：口述先行，翻译与指令各有独立过渡、键位确认和真实练习', () => {
     expect(ONBOARDING_STEPS.map((step) => step.key)).toEqual([
+      'provider',
       'permissions',
       'microphone',
       'languages',
@@ -67,7 +68,8 @@ describe('引导流程', () => {
   it('对用户只呈现账号、设置、体验一下三个阶段；注册在登录窗完成，引导第一步就是设置', () => {
     expect(STAGES.map((stage) => stage.label)).toEqual(['账号', '设置', '体验一下']);
     expect(ONBOARDING_STEPS[0]?.stage).toBe('setUp');
-    expect(ONBOARDING_STEPS[0]?.kind).toBe('permissions');
+    expect(ONBOARDING_STEPS[0]?.kind).toBe('provider');
+    expect(ONBOARDING_STEPS[1]?.kind).toBe('permissions');
     expect(ONBOARDING_STEPS.some((step) => step.stage === 'signUp')).toBe(false);
   });
 

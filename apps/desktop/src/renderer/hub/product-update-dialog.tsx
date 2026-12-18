@@ -4,7 +4,7 @@ import { localizedWebUrl } from '../../shared/i18n.js';
 import { defaultSettingsView } from '../shared/settings-view.js';
 import { bridge, useBridgeState } from '../shared/bridge.js';
 import { ShortcutKeys } from '../shared/shortcut-keys.js';
-import { ExternalLinkIcon } from '../shared/icons.js';
+import { ExternalLinkIcon, MicIcon, GlobeIcon, SparkleIcon } from '../shared/icons.js';
 import { Modal, ModalBody, ModalFooter } from '../shared/modal.js';
 import { useDesktopLocalization } from '../shared/i18n.js';
 
@@ -23,9 +23,9 @@ export function ProductUpdateDialog({
     defaultSettingsView(bridge().app.getPlatform()),
   );
   const modes = [
-    ['dictation', 'voiceShortcut'],
-    ['translation', 'translationShortcut'],
-    ['command', 'commandShortcut'],
+    ['dictation', 'voiceShortcut', MicIcon],
+    ['translation', 'translationShortcut', GlobeIcon],
+    ['command', 'commandShortcut', SparkleIcon],
   ] as const;
   return (
     <Modal
@@ -36,18 +36,21 @@ export function ProductUpdateDialog({
       onClose={onClose}
     >
       <ModalBody>
-        <ul className="space-y-5">
-          {modes.map(([mode, shortcut]) => (
-            <li key={mode} className="space-y-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="font-semibold">{t(`modes.${mode}`)}</span>
+        <ul className="divide-y divide-separator">
+          {modes.map(([mode, shortcut, Icon]) => (
+            <li key={mode} className="flex items-center gap-3 py-3.5">
+              <Icon size={19} className="shrink-0" />
+              <div className="min-w-0 flex-1">
+                <span className="text-sm font-semibold">{t(`modes.${mode}`)}</span>
+                <p className="mt-1 text-sm text-muted">{t(`modes.${mode}_description`)}</p>
+              </div>
+              <div className="max-w-[40%]">
                 {settings.device[shortcut] ? (
                   <ShortcutKeys binding={settings.device[shortcut]!} />
                 ) : (
                   <span className="text-sm text-muted">{t('modes.disabled')}</span>
                 )}
               </div>
-              <p className="text-sm text-muted">{t(`modes.${mode}_description`)}</p>
             </li>
           ))}
         </ul>

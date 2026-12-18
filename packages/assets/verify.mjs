@@ -18,6 +18,8 @@ const required = new Set([
   'brand/logo/wordmark.svg',
   'brand/logo/wordmark-compact.svg',
   'dmg/dmg-background.png',
+  'backdrops/ridge.webp',
+  'backdrops/shore.webp',
   ...['gmail', 'notion', 'Slack', 'WhatsApp'].map((name) => `app-illustrations/${name}.webp`),
   ...BACKDROP_VARIANTS.map(({ file }) => `backdrops/${file}`),
 ]);

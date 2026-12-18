@@ -7,6 +7,7 @@ import type { MessageKey } from '../../shared/i18n.js';
 import type { StageKey } from '../shared/onboarding-shell.js';
 export { STAGES } from '../shared/onboarding-shell.js';
 export type StepKind =
+  | 'provider'
   | 'permissions'
   | 'microphone'
   | 'languages'
@@ -29,8 +30,11 @@ export interface OnboardingStep {
   readonly survey?: OnboardingSurveyQuestion;
 }
 function stepFor(key: OnboardingStepKey): OnboardingStep {
-  const stage = ['permissions', 'microphone', 'languages'].includes(key) ? 'setUp' : 'tryIt';
+  const stage = ['provider', 'permissions', 'microphone', 'languages'].includes(key)
+    ? 'setUp'
+    : 'tryIt';
   const base = { key, stage } as const;
+  if (key === 'provider') return { ...base, kind: key, title: 'onboarding.provider_title' };
   if (key === 'permissions') return { ...base, kind: key, title: 'onboarding.permissions_title' };
   if (key === 'microphone')
     return {

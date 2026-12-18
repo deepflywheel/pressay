@@ -88,9 +88,11 @@ export function registerAccountHandlers(
     const provider = PREFERRED_SPEECH_PROVIDER_SCHEMA.parse(rawProvider);
     return authStore.updatePreferences({ speechProvider: provider });
   });
-  // E2E session is a local fixture, and it cannot be affected by the fact that the server is listening on the development machine and returning a 401 status code.
-  // Clear the fixture session as if it were a real expired session; the tested Profile directory is determined to be empty.
-  handle('speech:get-providers', () =>
-    getRuntimeProfile().kind === 'e2e' ? null : authStore.speechProviders(),
-  );
+  // Keep the E2E session isolated from any API server running on the developer machine.
+  handle('speech:get-providers', () => {
+    const profile = getRuntimeProfile();
+    return profile.kind === 'e2e'
+      ? (profile.speechDirectoryFixture ?? null)
+      : authStore.speechProviders();
+  });
 }

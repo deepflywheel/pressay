@@ -11,6 +11,7 @@ import {
   Label,
   Link,
   REGEXP_ONLY_DIGITS,
+  Spinner,
   TextField,
 } from '@heroui/react';
 
@@ -31,7 +32,7 @@ export function SignInForm({
   onNext?: () => void;
 }): ReactNode {
   const { locale, t } = useDesktopLocalization();
-  const [waiting, setWaiting] = useState(false);
+  const [waiting, setWaiting] = useState<{ provider: Provider } | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<MessageKey | null>(null);
   const [codeError, setCodeError] = useState(false);
@@ -46,7 +47,7 @@ export function SignInForm({
     browserActive.current = false;
     action.current++;
     void bridge().auth.cancelLogin();
-    setWaiting(false);
+    setWaiting(null);
     setPending(null);
     setError('auth.browser_failed');
   };
@@ -62,7 +63,7 @@ export function SignInForm({
     const current = ++action.current;
     browserActive.current = true;
     setError(null);
-    setWaiting(true);
+    setWaiting({ provider });
     setPending(provider);
     try {
       const result = await bridge().auth.startBrowserLogin(provider);
@@ -81,7 +82,7 @@ export function SignInForm({
     browserActive.current = false;
     const address = email.trim().toLowerCase();
     setError(null);
-    setWaiting(false);
+    setWaiting(null);
     setPending('send');
     try {
       const result = await bridge().auth.requestLoginCode(address);
@@ -125,14 +126,14 @@ export function SignInForm({
     }
   };
 
-  const symbol = <PressayMark size={38} className="mx-auto mb-5 text-foreground" />;
+  const symbol = <PressayMark size={49} className="mx-auto mb-5 text-foreground" />;
 
   if (account)
     return (
       <div>
         {symbol}
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">已登录 Pressay</h1>
-        <p data-user-content className="mt-1 text-sm text-muted">
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">已登录 Pressay</h1>
+        <p data-user-content className="mt-1 break-all text-sm text-muted">
           {account.email}
         </p>
         <Button className="mt-6" onPress={onNext}>
@@ -144,23 +145,23 @@ export function SignInForm({
   const entry = (provider: Provider, icon: ReactNode, label: MessageKey, name: string) => (
     <Button
       data-testid={`sign-in-${provider}`}
-      variant="tertiary"
+      variant="outline"
       fullWidth
       aria-label={t(label)}
       isDisabled={pending === 'send'}
       isPending={pending === provider}
       onPress={() => void openBrowser(provider)}
     >
-      {icon}
+      {waiting?.provider === provider && !pending ? <Spinner size="sm" /> : icon}
       {name}
     </Button>
   );
   const openLegal = (path: '/terms' | '/privacy') => () =>
     window.open(localizedWebUrl(locale, path));
   return (
-    <Card className="sign-in-card mx-auto w-full max-w-sm gap-0 p-6 text-center">
+    <Card className="sign-in-card mx-auto w-full max-w-[412px] gap-0 text-center">
       {symbol}
-      <h1 className="text-xl font-semibold tracking-tight text-foreground">
+      <h1 className="text-3xl font-semibold tracking-tight text-foreground">
         {t(recipient ? 'auth.code_title' : 'auth.welcome')}
       </h1>
       <AccountCleanupNotice />
@@ -243,8 +244,8 @@ export function SignInForm({
               onChange={setEmail}
               variant="secondary"
             >
-              <Label className="after:hidden">{t('auth.email_address')}</Label>
-              <Input placeholder="name@example.com" maxLength={320} />
+              <Label className="sr-only">{t('auth.email_address')}</Label>
+              <Input placeholder={t('auth.email_address')} maxLength={320} />
               <FieldError />
             </TextField>
             <Button
@@ -256,7 +257,7 @@ export function SignInForm({
               {t('auth.send_code')}
             </Button>
           </Form>
-          <div className="my-3 flex items-center gap-3 text-xs text-muted" aria-hidden="true">
+          <div className="my-5 flex items-center gap-3 text-xs text-muted" aria-hidden="true">
             <span className="h-px flex-1 bg-separator" />
             {t('auth.or')}
             <span className="h-px flex-1 bg-separator" />
@@ -274,19 +275,18 @@ export function SignInForm({
                 viewBox="0 0 16 16"
               >
                 <path d="M11.182.008C11.148-.03 9.923.023 8.857 1.18c-1.066 1.156-.902 2.482-.878 2.516s1.52.087 2.475-1.258.762-2.391.728-2.43m3.314 11.733c-.048-.096-2.325-1.234-2.113-3.422s1.675-2.789 1.698-2.854-.597-.79-1.254-1.157a3.7 3.7 0 0 0-1.563-.434c-.108-.003-.483-.095-1.254.116-.508.139-1.653.589-1.968.607-.316.018-1.256-.522-2.267-.665-.647-.125-1.333.131-1.824.328-.49.196-1.422.754-2.074 2.237-.652 1.482-.311 3.83-.067 4.56s.625 1.924 1.273 2.796c.576.984 1.34 1.667 1.659 1.899s1.219.386 1.843.067c.502-.308 1.408-.485 1.766-.472.357.013 1.061.154 1.782.539.571.197 1.111.115 1.652-.105.541-.221 1.324-1.059 2.238-2.758q.52-1.185.473-1.282" />
-                <path d="M11.182.008C11.148-.03 9.923.023 8.857 1.18c-1.066 1.156-.902 2.482-.878 2.516s1.52.087 2.475-1.258.762-2.391.728-2.43m3.314 11.733c-.048-.096-2.325-1.234-2.113-3.422s1.675-2.789 1.698-2.854-.597-.79-1.254-1.157a3.7 3.7 0 0 0-1.563-.434c-.108-.003-.483-.095-1.254.116-.508.139-1.653.589-1.968.607-.316.018-1.256-.522-2.267-.665-.647-.125-1.333.131-1.824.328-.49.196-1.422.754-2.074 2.237-.652 1.482-.311 3.83-.067 4.56s.625 1.924 1.273 2.796c.576.984 1.34 1.667 1.659 1.899s1.219.386 1.843.067c.502-.308 1.408-.485 1.766-.472.357.013 1.061.154 1.782.539.571.197 1.111.115 1.652-.105.541-.221 1.324-1.059 2.238-2.758q.52-1.185.473-1.282" />
               </svg>,
               'auth.apple',
               'Apple',
             )}
           </div>
-          <p className="mt-5 text-xs leading-relaxed text-muted">
+          <p className="mt-7 text-xs leading-relaxed text-muted">
             {t('auth.consent')}{' '}
-            <Link className="text-xs" onPress={openLegal('/terms')}>
+            <Link className="text-xs text-foreground" onPress={openLegal('/terms')}>
               {t('legal.terms')}
             </Link>{' '}
             {t('auth.and')}{' '}
-            <Link className="text-xs" onPress={openLegal('/privacy')}>
+            <Link className="text-xs text-foreground" onPress={openLegal('/privacy')}>
               {t('legal.privacy')}
             </Link>
           </p>

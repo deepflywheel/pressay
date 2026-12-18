@@ -1,0 +1,100 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { Avatar, Button, Dropdown, Label, Separator } from '@heroui/react';
+import type { AuthState } from '../../shared/ipc-contract.js';
+import { useDesktopLocalization } from '../shared/i18n.js';
+import {
+  ChevronRightIcon,
+  ChevronUpIcon,
+  GearIcon,
+  HelpIcon,
+  InfoIcon,
+  SignOutIcon,
+  UserIcon,
+} from '../shared/icons.js';
+import type { SettingsSection } from './settings/dialog.js';
+import { SignOutDialog } from './settings/sign-out-dialog.js';
+import { PlanBadge } from './plan-badge.js';
+import './account-menu.css';
+
+export function AccountMenu({
+  auth,
+  onOpen,
+}: {
+  auth: AuthState;
+  onOpen(section: SettingsSection): void;
+}): ReactNode {
+  const { t } = useDesktopLocalization();
+  const [signOut, setSignOut] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const email = auth.user?.email;
+  const avatar = (
+    <Avatar key={auth.user?.id} size="sm" className="profile-avatar">
+      {auth.avatarUri ? <Avatar.Image src={auth.avatarUri} alt="" /> : null}
+      <Avatar.Fallback data-no-localize>
+        {email?.[0]?.toUpperCase() ?? <UserIcon />}
+      </Avatar.Fallback>
+    </Avatar>
+  );
+  const items = [
+    ['general', GearIcon, t('sidebar.settings')],
+    ['help', HelpIcon, t('menu.help')],
+    ['about', InfoIcon, t('menu.about', { product: 'Pressay' })],
+  ] as const;
+  return (
+    <div className="side-footer">
+      <div aria-hidden className="pressay-ridge profile-landscape" />
+      <Dropdown>
+        <Button
+          ref={trigger}
+          variant="ghost"
+          className="profile-trigger"
+          aria-label={t('sidebar.menu')}
+        >
+          {avatar}
+          <span className="profile-email" data-no-localize>
+            {email ?? t('sidebar.account')}
+          </span>
+          <ChevronUpIcon size={13} />
+        </Button>
+        <Dropdown.Popover placement="top start" offset={8} className="profile-popover">
+          <Dropdown.Menu
+            aria-label={t('sidebar.menu')}
+            onAction={(key) => {
+              trigger.current?.focus();
+              if (key === 'sign-out') setSignOut(true);
+              else if (key === 'account' || key === 'general' || key === 'about' || key === 'help')
+                onOpen(key);
+            }}
+          >
+            <Dropdown.Item
+              id="account"
+              textValue={t('sidebar.account')}
+              aria-label={t('sidebar.account')}
+              className="profile-summary"
+            >
+              {avatar}
+              <span className="profile-meta">
+                <Label data-no-localize>{email ?? t('sidebar.account')}</Label>
+                {auth.quota ? <PlanBadge pro={auth.entitlement?.source === 'pro'} /> : null}
+              </span>
+              <ChevronRightIcon size={13} />
+            </Dropdown.Item>
+            <Separator />
+            {items.map(([id, Icon, label]) => (
+              <Dropdown.Item key={id} id={id} textValue={label} className="profile-link">
+                <Icon />
+                <Label>{label}</Label>
+              </Dropdown.Item>
+            ))}
+            <Separator />
+            <Dropdown.Item id="sign-out" textValue={t('sidebar.sign_out')} className="profile-link">
+              <SignOutIcon />
+              <Label>{t('sidebar.sign_out')}</Label>
+            </Dropdown.Item>
+          </Dropdown.Menu>
+        </Dropdown.Popover>
+      </Dropdown>
+      <SignOutDialog open={signOut} onClose={() => setSignOut(false)} />
+    </div>
+  );
+}

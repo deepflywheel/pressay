@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@heroui/react';
 
 import type { AdmissionState } from '../../shared/ipc-contract.js';
+import { PressayWordmark } from './brand.js';
 import { bridge } from './bridge.js';
 import { useDesktopLocalization } from './i18n.js';
 import { ManualUpdateDialog } from './update-dialog.js';
@@ -68,13 +69,19 @@ export function AdmissionBlockedOverlay({ state }: { state: AdmissionState }): R
   const [open, setOpen] = useState(false);
   if (state.policy.status !== 'unsupported') return null;
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-background">
-      <div className="mx-6 max-w-[420px] text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+    <div className="absolute inset-0 z-50 isolate flex flex-col items-center justify-center-safe overflow-auto bg-surface py-12">
+      <div data-drag className="absolute inset-x-0 top-0 h-10" />
+      <div
+        aria-hidden
+        className="pressay-ridge pointer-events-none absolute inset-0 -z-10 mask-t-from-0% mask-t-to-70% opacity-55 dark:opacity-30"
+      />
+      <div className="mx-6 max-w-[440px] text-center">
+        <PressayWordmark height={35} className="mx-auto mb-12 text-foreground" />
+        <h1 className="text-3xl font-semibold tracking-tight text-foreground">
           {t('admission.blocked_title')}
         </h1>
-        <p className="mt-3 text-sm text-muted">{t('admission.blocked_message')}</p>
-        <div className="mt-6 flex justify-center gap-2">
+        <p className="mt-4 text-base leading-7 text-muted">{t('admission.blocked_message')}</p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Button onPress={() => setOpen(true)}>{t('admission.blocked_update')}</Button>
           <Button
             variant="ghost"

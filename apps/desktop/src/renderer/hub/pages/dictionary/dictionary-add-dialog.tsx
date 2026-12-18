@@ -7,18 +7,19 @@ import { DICTIONARY_MANUAL_TERM_MAX_LENGTH, type DictionaryEntry } from '@pressa
 import { bridge } from '../../../shared/bridge.js';
 import { useDesktopLocalization } from '../../../shared/i18n.js';
 import { Modal, ModalBody, ModalFooter } from '../../../shared/modal.js';
-import { DictionaryIcon } from '../../../shared/icons.js';
 import { REJECTION_MESSAGE } from './dictionary-feedback.js';
 
 export function DictionaryAddDialog({
   onClose,
   onAdded,
+  initialValue = '',
 }: {
   onClose: () => void;
+  initialValue?: string;
   onAdded: (entries: DictionaryEntry[]) => void;
 }): ReactNode {
   const { t } = useDesktopLocalization();
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialValue);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const active = useRef(true);
@@ -60,12 +61,7 @@ export function DictionaryAddDialog({
     }
   };
   return (
-    <Modal
-      open
-      icon={{ glyph: <DictionaryIcon size={20} />, status: 'accent' }}
-      title={t('dictionary.add_title')}
-      onClose={close}
-    >
+    <Modal open isDismissable={!saving} title={t('dictionary.add_title')} onClose={close}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -97,7 +93,11 @@ export function DictionaryAddDialog({
               <div role="alert">
                 <FieldError className="mt-1">{error}</FieldError>
               </div>
-            ) : null}
+            ) : (
+              <p className="mt-2 text-[13px] leading-relaxed text-muted">
+                {t('dictionary.add_hint')}
+              </p>
+            )}
           </TextField>
         </ModalBody>
         <ModalFooter render={(props) => <footer {...props} />}>

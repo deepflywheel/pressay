@@ -80,7 +80,14 @@ describe('Tailwind 类名语法', () => {
     const retired =
       /\b(?:bg|text|border|from|to|ring|divide|outline|fill|stroke)-(?:ink|ink-muted|ink-subtle|ink-faint|line|line-strong|surface-sunken|surface-raised|brand|brand-soft|brand-border|signal|positive|overlay-surface|on-overlay|on-ink)\b|--color-(?:ink|line|brand|signal|positive|shadow|surface-sunken|surface-raised|overlay-surface|on-overlay|on-ink)\b|--overlay-alpha-/u;
     const offenders = collectSourceFiles(rendererRoot)
-      .filter((file) => retired.test(readFileSync(file, 'utf8')))
+      .filter((file) => {
+        // An icon import such as arrow-down-to-line is a module path, not a gradient stop.
+        const source = readFileSync(file, 'utf8').replace(
+          /from ['"]@iconify-icons\/gravity-ui\/[a-z0-9-]+['"]/gu,
+          '',
+        );
+        return retired.test(source);
+      })
       .map((file) => path.relative(rendererRoot, file));
 
     expect(offenders).toEqual([]);

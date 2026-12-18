@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { PRACTICE_EXAMPLES } from '../../../src/renderer/onboarding/practice-examples.js';
-import { OnboardingShell } from '../../../src/renderer/shared/onboarding-shell.js';
+import { OnboardingShell, OnboardingSplit } from '../../../src/renderer/shared/onboarding-shell.js';
 
 const desktopIcons = new URL('../../../public/app-icons/', import.meta.url);
 const sharedIcons = new URL('../../../../../packages/assets/app-illustrations/', import.meta.url);
@@ -17,7 +17,7 @@ const sharedPracticeIcons = practiceIconFiles.flatMap((desktopFile) => {
 });
 
 describe('首次设置共用窗口骨架', () => {
-  it('登录页只呈现三个阶段，不能跳过登录进入设置或体验', () => {
+  it('登录窗口为辅助技术保留三阶段进度，不能跳过登录进入设置或体验', () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingShell, {
         stage: 'signUp',
@@ -31,6 +31,8 @@ describe('首次设置共用窗口骨架', () => {
     expect(html).toContain('账号');
     expect(html).toContain('设置');
     expect(html).toContain('体验一下');
+    expect(html).toContain('class="sr-only"');
+    expect(html).toContain('onboarding-mist pressay-ridge');
     expect(html).toContain('data-platform="darwin"');
     expect(html).not.toContain('data-testid="onboarding-close"');
     expect(html).not.toContain('<button');
@@ -55,7 +57,7 @@ describe('首次设置共用窗口骨架', () => {
     },
   );
 
-  it('引导与登录的动作按钮取 HeroUI 默认中号，登录卡照认证卡尺寸', () => {
+  it('引导与登录的动作按钮取 HeroUI 默认中号，登录卡采用独立居中排版', () => {
     const renderer = new URL('../../../src/renderer/', import.meta.url);
     for (const file of [
       'onboarding/step-pages.tsx',
@@ -76,9 +78,11 @@ describe('首次设置共用窗口骨架', () => {
     const signIn = readFileSync(new URL('shared/sign-in.tsx', renderer), 'utf8');
 
     expect(signIn).toContain(
-      '<Card className="sign-in-card mx-auto w-full max-w-sm gap-0 p-6 text-center">',
+      '<Card className="sign-in-card mx-auto w-full max-w-[412px] gap-0 text-center">',
     );
-    expect(signIn).toContain('text-xl font-semibold tracking-tight');
+    expect(signIn).toContain('text-3xl font-semibold tracking-tight');
+    expect(signIn).toContain('aria-label={t(label)}');
+    expect(signIn).toContain("placeholder={t('auth.email_address')}");
     // Permission card placed directly on the background: HeroUI default card, no need for secondary gray card.
     const permissions = readFileSync(new URL('onboarding/permissions-step.tsx', renderer), 'utf8');
 
@@ -101,10 +105,8 @@ describe('首次设置共用窗口骨架', () => {
       expect(read(file)).not.toMatch(/text-\[(?:11|13|15|17|19)px\]/u);
     }
 
-    expect(read('onboarding/practice-guide.tsx')).toContain('text-sm leading-6 text-muted');
-    expect(read('onboarding/practice-guide.tsx')).toContain(
-      'text-base font-medium italic leading-7',
-    );
+    expect(read('onboarding/practice-guide.tsx')).toContain('text-base leading-7 text-muted');
+    expect(read('onboarding/practice-guide.tsx')).toContain('text-xl font-medium leading-[1.75]');
     for (const file of [
       'shared/sign-in.tsx',
       'onboarding/permissions-step.tsx',
@@ -129,39 +131,37 @@ describe('首次设置共用窗口骨架', () => {
     );
   });
 
-  it.each(['backdrop.webp', 'backdrop-dark.webp'])(
-    '随包背景 %s 与产品共享素材逐字节一致，离线不依赖官网',
-    (file) => {
-      // composition「Marketing Background」: The desktop mockup and the website share the same background rendered with the same pair of code, one light and one dark, with each byte identical.
-      const desktop = readFileSync(new URL(`../../../public/artwork/${file}`, import.meta.url));
-      const shared = readFileSync(
-        new URL(`../../../../../packages/assets/backdrops/${file}`, import.meta.url),
-      );
+  it.each(['ridge', 'shore'])('引导使用随包 %s 背景，离线不依赖官网', (name) => {
+    const css = readFileSync(
+      new URL('../../../src/renderer/shared/landscapes.css', import.meta.url),
+      'utf8',
+    );
+    expect(css).toContain(`url('@pressay/assets/backdrops/${name}.webp')`);
+    expect(css).not.toMatch(/https?:\/\//u);
+    const html = renderToStaticMarkup(
+      createElement(OnboardingSplit, {
+        children: '任务',
+        shore: name === 'shore',
+        visual: '预览',
+      }),
+    );
+    expect(html).toContain(`onboarding-image pressay-${name}`);
+    expect(html).toContain('预览');
+  });
 
-      expect(desktop.equals(shared)).toBe(true);
-      const css = readFileSync(
-        new URL('../../../src/renderer/shared/onboarding-shell.css', import.meta.url),
-        'utf8',
-      );
-
-      expect(css).toContain(`url('../../../public/artwork/${file}')`);
-      expect(css).not.toMatch(/https?:\/\//u);
-    },
-  );
-
-  it('深色下铺深色那张背景，不隐藏、不对浅色图压暗', () => {
-    // onboarding「Window Skeleton」: Choose the light or dark version based on the current topic; the dark version can only be switched by `.dark`.
+  it('深色下保留背景并单独调节遮罩，前景内容不随之变暗', () => {
     const css = readFileSync(
       new URL('../../../src/renderer/shared/onboarding-shell.css', import.meta.url),
       'utf8',
     );
-    const dark = css.slice(css.indexOf('.dark .onboarding-artwork::before'));
-    const rule = dark.slice(0, dark.indexOf('}'));
-
-    expect(rule).toContain('.dark .onboarding-backdrop::before');
-    expect(rule).toContain("background-image: url('../../../public/artwork/backdrop-dark.webp')");
-    expect(rule).not.toMatch(/display:\s*none|filter|opacity/u);
-    expect(css).not.toMatch(/prefers-color-scheme/u);
+    for (const selector of ['.dark .onboarding-image::after', '.dark .onboarding-mist']) {
+      expect(css).toContain(selector);
+      const dark = css.slice(css.indexOf(selector));
+      const rule = dark.slice(0, dark.indexOf('}'));
+      expect(rule).toMatch(/opacity: 0\.\d+/u);
+      expect(rule).not.toMatch(/display:\s*none|filter/u);
+    }
+    expect(css).not.toMatch(/prefers-color-scheme|https?:\/\//u);
   });
 
   it.each(practiceIconFiles)('练习场景引用的 %s 图标存在于桌面静态资源中', (file) => {

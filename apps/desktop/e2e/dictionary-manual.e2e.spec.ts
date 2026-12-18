@@ -61,7 +61,9 @@ test('手动加词从 Hub IPC 到落盘，浅深色与窄窗可操作且没有�
     mkdirSync(screenshots, { recursive: true });
 
     await expect(hub.getByRole('button', { name: '导入 CSV', exact: true })).toHaveCount(0);
-    await hub.getByRole('button', { name: '新词', exact: true }).click();
+    const addEntry = hub.getByRole('button', { name: '添加词条', exact: true });
+    await expect(addEntry).toBeInViewport();
+    await addEntry.click();
     const modal = hub.getByRole('dialog');
 
     await expect(modal.getByRole('heading', { name: '添加到词典' })).toBeVisible();
@@ -93,13 +95,31 @@ test('手动加词从 Hub IPC 到落盘，浅深色与窄窗可操作且没有�
     await hub.keyboard.press('Escape');
 
     await expect(modal).toHaveCount(0);
-    await expect(hub.getByRole('button', { name: '新词', exact: true })).toBeFocused();
-    await hub.getByRole('button', { name: '新词', exact: true }).click();
+    await expect(addEntry).toBeFocused();
+    await addEntry.click();
     await modal.getByRole('textbox').fill('手动专名');
     await modal.getByRole('textbox').press('Enter');
 
     await expect(modal).toHaveCount(0);
     await expect(hub.getByText('手动专名', { exact: true })).toBeVisible();
+    const cell = hub.getByTestId('dictionary-cell');
+    await expect(cell).toHaveCount(1);
+    await expect(cell.getByRole('checkbox')).toHaveCount(0);
+    await cell.getByRole('button', { name: '编辑 手动专名', exact: true }).click();
+    await expect(modal.getByRole('textbox')).toHaveValue('手动专名');
+    await expect(modal.getByRole('button', { name: '保存' })).toBeDisabled();
+    await hub.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+    await hub.getByRole('button', { name: '批量选择', exact: true }).click();
+    await cell.getByText('手动专名', { exact: true }).click();
+    await expect(cell.getByRole('checkbox', { name: '手动专名' })).toBeChecked();
+    await hub.getByRole('button', { name: '删除 1 条', exact: true }).click();
+    await expect(modal.getByText('手动专名', { exact: true })).toBeVisible();
+    await modal.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(cell.getByRole('checkbox')).toBeChecked();
+    await hub.getByRole('button', { name: '完成', exact: true }).click();
+    await expect(cell.getByRole('checkbox')).toHaveCount(0);
+
     const persisted = JSON.parse(readFileSync(path.join(account, 'dictionary.json'), 'utf8')) as {
       entries: { word: string; source: string }[];
     };

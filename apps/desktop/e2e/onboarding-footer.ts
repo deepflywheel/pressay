@@ -58,7 +58,12 @@ export async function verifyOnboardingFooter(
   pressShortcut: (mode?: TeachingMode) => Promise<void>,
   capture?: Capture,
 ): Promise<void> {
+  await expect(page.locator('[data-onboarding-step="provider"]')).toBeVisible();
+  await expect(page.getByTestId('onboarding-back')).toHaveCount(0);
+  await capture?.('provider');
+  await page.getByTestId('provider-continue').click();
   await expect(page.locator('[data-onboarding-step="permissions"]')).toBeVisible();
+  await expect(page.getByTestId('onboarding-back')).toBeVisible();
   const primary = page.locator('.onboarding-footer .button--primary');
   const firstHeight = (await primary.boundingBox())!.height;
   for (const step of ['permissions', 'microphone', 'languages', 'dictation-intro', 'shortcut']) {

@@ -1,3 +1,4 @@
+import type { GetSpeechProvidersResponse } from '@pressay/contracts';
 import { RUNTIME_PROFILE_DEFINITION } from '@runtime-profile-definition';
 
 export const RUNTIME_PROFILE_QUERY_PARAMETER = 'runtimeProfile';
@@ -21,6 +22,7 @@ export interface RuntimeProfileDefinition {
    * Clipboard, system authorization, and real injection target. It determines whether automation can share a machine with humans.
    * See `the verification rules`.
    */
+  readonly speechDirectoryFixture?: GetSpeechProvidersResponse;
   readonly hostNeutral: boolean;
   readonly apiBaseUrl: string;
   readonly allowsApiOverride: boolean;

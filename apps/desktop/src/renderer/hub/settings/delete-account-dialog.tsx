@@ -165,7 +165,7 @@ export function DeleteAccountDialog({
       size="md"
       icon={{
         glyph: proof ? <TrashIcon size={20} /> : <UserIcon size={20} />,
-        status: proof ? 'danger' : 'accent',
+        status: proof ? 'danger' : 'neutral',
       }}
       title={proof ? copy.confirm : emailStage ? copy.title : '输入验证码'}
       description={

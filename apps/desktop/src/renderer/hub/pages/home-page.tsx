@@ -1,9 +1,13 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { Alert, Button, Card, Spinner } from '@heroui/react';
+import { Alert, Button, Spinner } from '@heroui/react';
 import {
-  DictionaryIcon,
-  HistoryIcon,
+  GlobeIcon,
+  CirclePlayIcon,
+  ShieldCheckIcon,
+  LocalHistoryIcon,
+  DisplayPulseIcon,
+  ArrowRightIcon,
   SparkleIcon,
   MicIcon,
   PencilIcon,
@@ -25,10 +29,21 @@ import { HUB_PAGE_CLASS } from './page-layout.js';
 import { ShortcutKeys } from '../../shared/shortcut-keys.js';
 import { useDesktopLocalization } from '../../shared/i18n.js';
 import { ShortcutRecorder } from '../../shared/shortcut-recorder.js';
+import { Modal, ModalBody, ModalFooter } from '../../shared/modal.js';
 import './home-page.css';
 
-/** Account earnings and core usage are separated, both sharing the current account and shortcut snapshot. */
-export function HomePage(): ReactNode {
+export function HomePage({ onOpenPrivacy }: { onOpenPrivacy?: () => void }): ReactNode {
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine);
+    window.addEventListener('online', sync);
+    window.addEventListener('offline', sync);
+    return () => {
+      window.removeEventListener('online', sync);
+      window.removeEventListener('offline', sync);
+    };
+  }, []);
   const { locale, t } = useDesktopLocalization();
   const [recorderOpen, setRecorderOpen] = useState(false);
   const [shortcutField, setShortcutField] = useState<
@@ -52,39 +67,61 @@ export function HomePage(): ReactNode {
   );
 
   const summary = useMemo(
-    () => (auth.signedIn && auth.stats ? summarizeInsights(auth.stats) : null),
-    [auth.signedIn, auth.stats],
+    () => (online && auth.signedIn && auth.stats ? summarizeInsights(auth.stats) : null),
+    [online, auth.signedIn, auth.stats],
   );
+
+  const needsPermission = permissions && !permissionsReady(permissions);
+  const [before, after] = t('home.tagline', { shortcut: '{shortcut}' }).split('{shortcut}');
 
   return (
     <div className="home-page">
+      <div aria-hidden className="home-panorama pressay-ridge" />
       <div className={HUB_PAGE_CLASS}>
-        {/* The homepage slogan uses the display size of 48/56, 600, with the main area width increased to 52/60; the blank space and zoning together express the hierarchy. */}
-        <header
-          data-testid="home-intro"
-          data-drag
-          className="flex shrink-0 items-center pt-5 pb-2 [@media(max-height:680px)]:pt-1"
-        >
-          <h1 className="home-title text-balance break-keep text-foreground">{t('home.title')}</h1>
-        </header>
-
-        {permissions && !permissionsReady(permissions) ? (
-          <PermissionNotice permissions={permissions} />
-        ) : null}
-
-        <section data-testid="home-insights" className="@container flex flex-col gap-3">
-          {/* The partition title is set to 20/28, 600, and muted. It is shifted one level to the left in terms of character scale and neutral gray. */}
-          <header data-drag>
-            <h2 className="text-xl font-semibold tracking-tight text-muted">
-              {t('home.insights')}
-            </h2>
+        <div className="home-copy">
+          <div data-drag className="flex items-center justify-between gap-3">
+            <LocalDate />
+            <Button
+              data-no-drag
+              size="sm"
+              variant="ghost"
+              className="-mr-2.5 gap-1.5 text-[13px]"
+              onPress={() => setPrivacyOpen(true)}
+            >
+              <ShieldCheckIcon size={15} />
+              {t('home.privacy')}
+            </Button>
+          </div>
+          <header data-testid="home-intro" data-drag>
+            <h1 className="home-title text-balance text-foreground">
+              {t(
+                needsPermission
+                  ? 'home.permission'
+                  : !online
+                    ? 'home.offline'
+                    : auth.stats?.totalRuns === 0
+                      ? 'home.first'
+                      : 'home.title',
+              )}
+            </h1>
           </header>
+          {needsPermission ? (
+            <PermissionNotice permissions={permissions} />
+          ) : !online ? (
+            <p>{t('alert.offline_body')}</p>
+          ) : (
+            <p className="text-[15px] leading-8 text-pretty">
+              {before}
+              <span className="mx-1.5">
+                <ShortcutKeys binding={device.voiceShortcut} />
+              </span>
+              {after}
+            </p>
+          )}
+        </div>
 
-          {/* According to Pro statistics, one line can accommodate four items in the main area (≥704px). The minimum window size requires two lines and two columns. */}
-          <div
-            data-testid="home-insight-grid"
-            className="grid grid-cols-2 gap-3 @min-[704px]:grid-cols-4"
-          >
+        <section data-testid="home-insights" aria-label={t('home.insights')}>
+          <div data-testid="home-insight-grid" className="home-values">
             <WordsCard summary={summary} />
             <TimeCard minutes={summary?.savedMinutes ?? null} label={t('home.time_saved')} />
             <SpeedCard summary={summary} />
@@ -95,13 +132,23 @@ export function HomePage(): ReactNode {
           </div>
         </section>
 
-        <section
-          data-testid="home-mode-guide"
-          className="@container flex flex-col gap-3 pt-4 [@media(max-height:680px)]:pt-2"
-        >
-          <h2 className="text-xl font-semibold tracking-tight text-muted">{t('modes.title')}</h2>
-          <div data-testid="home-mode-grid" className="grid grid-cols-3 gap-3">
+        <section data-testid="home-mode-guide" className="home-modes">
+          <header className="mb-2.5 flex items-center justify-between">
+            <h2 className="text-lg font-semibold">{t('home.mode_title')}</h2>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="-mr-2.5 gap-1.5 text-[13px]"
+              onPress={() => void bridge().windows.openOnboarding()}
+            >
+              <CirclePlayIcon size={16} />
+              {t('home.try')}
+            </Button>
+          </header>
+          <div data-testid="home-mode-grid">
             {(['dictation', 'translation', 'command'] as const).map((mode) => {
+              const Icon =
+                mode === 'dictation' ? MicIcon : mode === 'translation' ? GlobeIcon : SparkleIcon;
               const field =
                 mode === 'dictation'
                   ? 'voiceShortcut'
@@ -113,37 +160,76 @@ export function HomePage(): ReactNode {
                 ? formatShortcutLabel(locale, binding, bridge().app.getPlatform())
                 : t('modes.disabled');
               return (
-                <Card key={mode} className="min-w-0 gap-0 p-0">
-                  <div
-                    data-testid={`home-mode-${mode}`}
-                    className="flex flex-1 flex-col items-start justify-between gap-4 p-4"
+                <div key={mode} data-testid={`home-mode-${mode}`} className="home-mode">
+                  <section>
+                    <h3 className="flex items-center gap-3 text-[15px] font-medium">
+                      <Icon size={19} className="shrink-0" />
+                      {t(`modes.${mode}`)}
+                    </h3>
+                    <p className="text-sm text-muted">{t(`modes.${mode}_description`)}</p>
+                  </section>
+                  <Button
+                    data-testid={mode === 'dictation' ? 'home-shortcut-edit' : undefined}
+                    size="sm"
+                    variant="ghost"
+                    className="h-auto min-h-9 max-w-[45%] gap-3 px-2 py-1.5"
+                    aria-label={`${t(`modes.${mode}`)} · ${t('home.shortcut', { shortcut })}`}
+                    onPress={() => {
+                      setShortcutField(field);
+                      setRecorderOpen(true);
+                    }}
                   >
-                    <ModeGuide mode={mode} />
-                    <div className="mt-auto flex max-w-full shrink-0 items-center gap-2">
-                      <Button
-                        data-testid={mode === 'dictation' ? 'home-shortcut-edit' : undefined}
-                        size="sm"
-                        variant="tertiary"
-                        className="h-auto min-h-9 max-w-full py-1.5"
-                        aria-label={`${t(`modes.${mode}`)} · ${t('home.shortcut', { shortcut })}`}
-                        onPress={() => {
-                          setShortcutField(field);
-                          setRecorderOpen(true);
-                        }}
-                      >
-                        <span className="min-w-0">
-                          {binding ? <ShortcutKeys binding={binding} variant="light" /> : shortcut}
-                        </span>
-                        <PencilIcon size={14} className="size-3.5! shrink-0 text-muted" />
-                      </Button>
-                    </div>
-                  </div>
-                </Card>
+                    <span className="min-w-0">
+                      {binding ? <ShortcutKeys binding={binding} /> : shortcut}
+                    </span>
+                    <PencilIcon size={14} className="size-3.5! shrink-0 text-muted" />
+                  </Button>
+                </div>
               );
             })}
           </div>
         </section>
 
+        <Modal
+          open={privacyOpen}
+          title={t('home.privacy')}
+          size="lg"
+          onClose={() => setPrivacyOpen(false)}
+          testId="home-privacy"
+        >
+          <ModalBody className="flex flex-col gap-4 text-sm leading-relaxed">
+            <p>{t('onboarding.privacy_retention_body')}</p>
+            <div className="flex items-center gap-3 rounded-2xl bg-background px-5 py-4 text-center text-xs">
+              <span className="flex max-w-[32%] flex-col items-center gap-1.5">
+                <LocalHistoryIcon size={24} />
+                {t('home.device')}
+              </span>
+              <span className="h-px flex-1 bg-separator" />
+              <MicIcon size={18} />
+              <span className="h-px flex-1 bg-separator" />
+              <span className="flex max-w-[32%] flex-col items-center gap-1.5">
+                <DisplayPulseIcon size={24} />
+                {t('home.provider')}
+              </span>
+            </div>
+            <p className="text-muted">{t('home.text_privacy')}</p>
+            <p className="text-muted">{t('home.local_privacy')}</p>
+          </ModalBody>
+          {onOpenPrivacy ? (
+            <ModalFooter>
+              <Button
+                variant="tertiary"
+                onPress={() => {
+                  setPrivacyOpen(false);
+                  onOpenPrivacy();
+                }}
+              >
+                {t('home.privacy_settings')}
+                <ArrowRightIcon size={15} />
+              </Button>
+            </ModalFooter>
+          ) : null}
+        </Modal>
         <ShortcutRecorder
           open={recorderOpen}
           field={shortcutField}
@@ -157,39 +243,34 @@ export function HomePage(): ReactNode {
   );
 }
 
-/**
- * Metric Card: Uniformly using the same default rounded corners, borders, and projections as the Voice Mode Card with HeroUI.
- * Value on top, label below.
- */
-function InsightCard({ label, children }: { label: string; children: ReactNode }): ReactNode {
-  const { t } = useDesktopLocalization();
-  const Icon =
-    label === t('home.time_saved')
-      ? HistoryIcon
-      : label === t('home.total_dictation_time')
-        ? MicIcon
-        : label === t('home.total_words')
-          ? DictionaryIcon
-          : SparkleIcon;
+function LocalDate(): ReactNode {
+  const { locale } = useDesktopLocalization();
+  const [date, setDate] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setDate(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   return (
-    <Card
-      className="min-w-0 gap-2 px-4 py-5 [@media(max-height:680px)]:py-4"
-      render={(props) => <section {...props} />}
-    >
+    <span className="text-[13px] text-muted">
+      {date.toLocaleDateString(locale, { month: 'long', day: 'numeric', weekday: 'long' })}
+    </span>
+  );
+}
+
+function InsightCard({ label, children }: { label: string; children: ReactNode }): ReactNode {
+  return (
+    <section>
       {children}
-      <Icon size={20} className="text-accent mb-2 order-first" />
-      <div className="text-sm text-muted">{label}</div>
-    </Card>
+      <div className="mt-1.5 text-[13px] text-muted">{label}</div>
+    </section>
   );
 }
 
 function BigNumber({ value, unit }: { value: string; unit: string }): ReactNode {
   return (
     <>
-      <span className="text-3xl leading-9 font-semibold tracking-tight text-foreground tabular-nums">
-        {value}
-      </span>
-      <span className="text-xs font-medium text-foreground">{unit}</span>
+      <span className="home-number tabular-nums">{value}</span>
+      <span className="text-[13px] text-muted">{unit}</span>
     </>
   );
 }
@@ -249,22 +330,6 @@ function WordsCard({ summary }: { summary: InsightsSummary | null }): ReactNode 
         />
       </div>
     </InsightCard>
-  );
-}
-
-/**
- * The homepage only prompts for three uses; the complete case is carried by the guide.
- * Name and description follow the style of HeroUI card titles and descriptions: 14/500, with the foreground color on top and 14px `muted` below, belonging to the 20/600 section title.
- */
-function ModeGuide({ mode }: { mode: 'dictation' | 'translation' | 'command' }): ReactNode {
-  const { t } = useDesktopLocalization();
-  return (
-    <section className="min-w-0">
-      <h3 className="text-sm font-medium text-foreground">{t(`modes.${mode}`)}</h3>
-      <p className="mt-1 whitespace-pre-line text-sm text-muted">
-        {t(`modes.${mode}_description`)}
-      </p>
-    </section>
   );
 }
 

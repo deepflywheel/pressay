@@ -17,7 +17,7 @@ import type { HistoryEntry } from '@pressay/local-storage';
 import type { AuthState, DesktopSettingsView } from '../../../../shared/ipc-contract.js';
 import { defaultSettingsView } from '../../../shared/settings-view.js';
 import { bridge, useBridgeState } from '../../../shared/bridge.js';
-import { EmptyState, HUB_PAGE_CLASS, PageHeader, SegmentedTabs } from '../page-layout.js';
+import { EmptyState, PageHeader, SegmentedTabs } from '../page-layout.js';
 import { IconButton } from './icon-button.js';
 import { useDesktopLocalization } from '../../../shared/i18n.js';
 import { Modal, ModalBody } from '../../../shared/modal.js';
@@ -215,6 +215,7 @@ function HistoryContent({ focusRecordingId }: { focusRecordingId?: string }): Re
   const selectMode = (next: HistoryMode): void => {
     setMode(next);
     setVisibleLimit(HISTORY_PAGE_SIZE);
+    if (contentRef.current) contentRef.current.scrollTop = 0;
   };
 
   const grouped = useMemo(() => {
@@ -233,20 +234,17 @@ function HistoryContent({ focusRecordingId }: { focusRecordingId?: string }): Re
   };
 
   return (
-    <div ref={contentRef} className={HUB_PAGE_CLASS}>
+    <div className="data-page">
       <PageHeader title="历史记录" />
 
       {/* According to HeroUI Pro Orders: The description on the line below the page name is the privacy statement. */}
-      <p data-testid="history-description" className="max-w-[620px] text-sm text-muted">
+      <p data-testid="history-description" className="mt-3 text-sm leading-relaxed text-muted">
         {t('history.private_note')}
       </p>
 
       {/* Toolbar: On the left is the filtering option (default format for HeroUI Tabs), on the right is a dropdown for saving the expiration date; the dropdown on the toolbar is always set to secondary with a gray background, regardless of the surface it appears on.
           (HeroUI Pro Toolbar). */}
-      <div
-        data-testid="history-toolbar"
-        className="flex flex-wrap items-center justify-between gap-3"
-      >
+      <div data-testid="history-toolbar" className="data-toolbar">
         <SegmentedTabs<HistoryMode>
           label={t('history.filter')}
           value={mode}
@@ -274,57 +272,58 @@ function HistoryContent({ focusRecordingId }: { focusRecordingId?: string }): Re
         </p>
       ) : null}
 
-      {!loaded ? (
-        <HistorySkeleton status={t('history.loading')} />
-      ) : entries.length === 0 ? (
-        <EmptyState
-          icon={<HistoryIcon size={20} />}
-          title="还没有记录"
-          description={t('history.empty_note')}
-        />
-      ) : grouped.length === 0 ? (
-        <EmptyState
-          icon={<HistoryIcon size={20} />}
-          title={t('history.filter_empty')}
-          description={t('history.filter_hint')}
-        />
-      ) : (
-        <div className="flex flex-col gap-4">
-          {grouped.map(([day, items]) => (
-            <section key={day}>
-              <h2 className="mb-1 px-1 text-xs leading-7 font-medium text-muted">{day}</h2>
-              <Card className="gap-0 divide-y divide-separator overflow-hidden rounded-2xl p-0">
-                {items.map((entry) => (
-                  <HistoryRow
-                    key={entry.id}
-                    entry={entry}
-                    copied={copiedId === entry.id}
-                    onCopy={(text) => void copy(text, entry.id)}
-                    onRemove={() => {
-                      setRemoveFailed(false);
-                      setPendingRemoveId(entry.id);
-                    }}
-                    onDetails={() => setDetailId(entry.id)}
-                    onFeedback={feedbackEnabled ? () => setFeedbackRowId(entry.id) : undefined}
-                    locale={locale}
-                    t={t}
-                  />
-                ))}
-              </Card>
-            </section>
-          ))}
-          {hasMore ? (
-            <Button
-              variant="tertiary"
-              className="mx-auto"
-              onPress={() => setVisibleLimit((current) => current + HISTORY_PAGE_SIZE)}
-            >
-              加载更早记录
-            </Button>
-          ) : null}
-        </div>
-      )}
-
+      <div className="data-scroll" data-testid="data-scroll" ref={contentRef}>
+        {!loaded ? (
+          <HistorySkeleton status={t('history.loading')} />
+        ) : entries.length === 0 ? (
+          <EmptyState
+            icon={<HistoryIcon size={20} />}
+            title="还没有记录"
+            description={t('history.empty_note')}
+          />
+        ) : grouped.length === 0 ? (
+          <EmptyState
+            icon={<HistoryIcon size={20} />}
+            title={t('history.filter_empty')}
+            description={t('history.filter_hint')}
+          />
+        ) : (
+          <div className="flex flex-col gap-4">
+            {grouped.map(([day, items]) => (
+              <section key={day}>
+                <h2 className="mt-2 mb-2 text-xs leading-4 font-medium text-muted">{day}</h2>
+                <Card className="history-group">
+                  {items.map((entry) => (
+                    <HistoryRow
+                      key={entry.id}
+                      entry={entry}
+                      copied={copiedId === entry.id}
+                      onCopy={(text) => void copy(text, entry.id)}
+                      onRemove={() => {
+                        setRemoveFailed(false);
+                        setPendingRemoveId(entry.id);
+                      }}
+                      onDetails={() => setDetailId(entry.id)}
+                      onFeedback={feedbackEnabled ? () => setFeedbackRowId(entry.id) : undefined}
+                      locale={locale}
+                      t={t}
+                    />
+                  ))}
+                </Card>
+              </section>
+            ))}
+            {hasMore ? (
+              <Button
+                variant="tertiary"
+                className="mx-auto"
+                onPress={() => setVisibleLimit((current) => current + HISTORY_PAGE_SIZE)}
+              >
+                加载更早记录
+              </Button>
+            ) : null}
+          </div>
+        )}
+      </div>
       {/* Details consist of three sections: original text, instructions, and results. Each section is accompanied by a copy; the results are placed at the end, without an additional copy of the entire section. */}
       <Modal
         open={detail !== undefined}
@@ -459,10 +458,10 @@ function HistoryRow({
       data-testid="history-row"
       data-recording-id={recordingId}
       tabIndex={-1}
-      className="group grid grid-cols-[58px_minmax(0,1fr)_auto] items-start gap-x-3 py-3 pr-4 pl-5"
+      className="group history-row"
     >
       {/* Only time is indicated within the line, without verbal instructions or commands: This is distinguished from line actions through tool-based filtering. */}
-      <div className="pt-px text-xs leading-5 text-muted">
+      <div className="py-1.5 text-[13px] leading-6 text-muted">
         <time className="tabular-nums" dateTime={entry.createdAt}>
           {formatTime(entry.createdAt, locale)}
         </time>
@@ -474,7 +473,7 @@ function HistoryRow({
         The status label is part of the interface text, while the main content is the user’s input. Both are separated into two distinct sections. The “failed” label remains outside of `data-user-content`.
         Translated from the interface language by the document translator; `min-w-0` remains outside the text, and the line breaks in the main text remain unchanged.
       */}
-      <div className="min-w-0 text-sm leading-relaxed">
+      <div className="min-w-0 py-1.5 text-sm leading-6">
         {entry.text.trim() ? (
           <>
             <p>
@@ -482,7 +481,7 @@ function HistoryRow({
               <span
                 data-selectable
                 data-user-content
-                className="break-words whitespace-pre-wrap text-foreground"
+                className="wrap-anywhere whitespace-pre-wrap text-foreground"
               >
                 {entry.text}
               </span>
@@ -514,12 +513,11 @@ function HistoryRow({
         Fault record, always visible retry, copy receipt displayed, always visible during retry processing or when the "More" menu is open.
         Retry for the text-based neutral tertiary, and use the ghost icon button for the rest of the actions.
         "More" is always on the far right, "Feedback" is immediately to its left, and actions with the same name in various records are placed on the same vertical line; delete is under the More menu.
-        Button visual size changed to 32×32, hit area expanded to 36×36, with 5px reduction on both sides to maintain the same height.
-        The moment the copy is successfully copied is marked with a checkmark and highlighted in blue: that is the delivery receipt.
+        Keep a full 36px hit area. A checkmark confirms a successful copy.
       */}
       <div
         data-testid="history-actions"
-        className={`row-actions -my-[5px] ml-4 flex shrink-0 items-center gap-1${needsAttention || retry || copied || recovery.busy || menuOpen ? ' opacity-100' : ''}`}
+        className={`row-actions flex min-h-9 items-center justify-end gap-1 text-muted${needsAttention || retry || copied || recovery.busy || menuOpen ? ' opacity-100' : ''}`}
       >
         {/* Retry is at the far left, followed by Details (only for instructions), Copy (when there is a text body), Feedback, More. */}
         {retry ? <RecordingRetryButton recovery={recovery} t={t} /> : null}
@@ -586,12 +584,9 @@ function HistorySkeleton({ status }: { status: string }): ReactNode {
       </p>
       <div aria-hidden className="flex flex-col">
         <Skeleton className="mb-2.5 ml-1 h-3 w-12 rounded-lg" />
-        <Card className="gap-0 divide-y divide-separator overflow-hidden rounded-2xl p-0">
+        <Card className="history-group">
           {[0.82, 0.6, 0.72].map((width) => (
-            <div
-              key={width}
-              className="grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-x-3 py-3.5 pr-4 pl-5"
-            >
+            <div key={width} className="history-row items-center">
               <Skeleton className="h-3 w-10 rounded-lg" />
               <Skeleton className="h-3.5 rounded-lg" style={{ width: `${width * 100}%` }} />
               <div className="ml-4 flex gap-1">
@@ -652,9 +647,9 @@ function DetailSection({
 }): ReactNode {
   const label = copied ? t('action.copied') : copyLabel;
   return (
-    <section className="mb-4">
+    <section className="border-separator not-first:mt-3 not-first:border-t not-first:pt-3">
       <div className="mb-2 flex items-center justify-between gap-3">
-        <h3 className="text-xs font-medium text-muted">{title}</h3>
+        <h3 className="text-[13px] font-medium text-muted">{title}</h3>
         {/* The action at the segment header is to select the icon button of the HeroUI Pro card header for tertiary. */}
         <IconButton
           variant="tertiary"
@@ -665,15 +660,13 @@ function DetailSection({
           {copied ? <CheckIcon /> : <CopyIcon />}
         </IconButton>
       </div>
-      <Card
-        variant="secondary"
+      <p
         data-selectable
         data-user-content
-        render={(props) => <p {...props} />}
-        className="block rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words text-foreground"
+        className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-foreground"
       >
         {text}
-      </Card>
+      </p>
     </section>
   );
 }

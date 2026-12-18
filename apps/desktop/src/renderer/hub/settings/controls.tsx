@@ -18,7 +18,7 @@ export const PICKER_WIDTH = 228;
 
 /**
  * Set actions within a line: check for updates, start boot, upgrade, delete accounts. Three color schemes for HeroUI small buttons:
- * Recommend upgrading to `primary`, which is consistent with the sidebar quota card;
+ * Use the primary button for upgrades within the account pane.
  * The destruction entry is taken from `danger-soft`, and the actual destruction is confirmed in `danger`; the rest is `tertiary`.
  */
 export function PillButton({
@@ -227,7 +227,7 @@ export function LinkRow({ title, onOpen }: { title: string; onOpen: () => void }
       variant="ghost"
       fullWidth
       onPress={onOpen}
-      className="group -mx-2 h-auto min-h-[52px] w-[calc(100%+16px)] justify-between gap-6 rounded-2xl px-2 text-left"
+      className="group -mx-2 h-auto min-h-[56px] w-[calc(100%+16px)] justify-between gap-6 rounded-2xl px-2 text-left"
     >
       <span className="text-sm font-medium text-foreground">{title}</span>
       <ExternalLinkIcon

@@ -705,6 +705,34 @@ describe('账户偏好（storage account.json）', () => {
     });
   });
 
+  it('同时切换偏好和语音服务商时，服务商选择等待自己的回执并保留失败的补丁', async () => {
+    writeCredentials();
+    const { authStore, accountStore, apiClient } = await loadStores();
+    authStore.restore();
+    apiClient.updatePreferences
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { ...PREFERENCES, historyRetention: '7d' },
+      } as never)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 0,
+        message: 'offline',
+        action: 'network',
+      } as never);
+
+    const retention = authStore.updatePreferences({ historyRetention: '7d' });
+    const provider = authStore.updatePreferences({ speechProvider: 'bailian' });
+
+    await expect(retention).resolves.toEqual({ ok: true });
+    await expect(provider).resolves.toMatchObject({ ok: false, action: 'network' });
+    expect(apiClient.updatePreferences).toHaveBeenCalledTimes(2);
+    expect(apiClient.updatePreferences).toHaveBeenLastCalledWith(SESSION.accessToken, {
+      speechProvider: 'bailian',
+    });
+    expect(accountStore.pendingPatch()).toEqual({ speechProvider: 'bailian' });
+  });
+
   it('PATCH 失败时补丁留在缓存里，下次启动同步完成后重发', async () => {
     writeCredentials();
     let stores = await loadStores();

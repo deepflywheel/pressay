@@ -118,6 +118,7 @@ function fakeBridge(): DesktopBridge {
       startBrowserLogin: () => Promise.resolve({ ok: true }),
       cancelLogin: () => Promise.resolve(),
     },
+    speech: { getProviders: async () => null },
     voice: {
       getState: () =>
         Promise.resolve({
@@ -249,12 +250,14 @@ async function openOnboardingWindow(): Promise<() => Promise<void>> {
  * "Complete automatic recognition" translated to zh+en. The progress is thus recorded in the device file `device.onboardingStep`.
  */
 describe('引导进度跨窗口存活', () => {
-  it('已登录且尚无进度时第一页就是权限设置：注册在登录窗完成，没有可返回的注册页', async () => {
+  it('已登录且尚无进度时第一页就是隐私与服务商选择：注册在登录窗完成，没有可返回的注册页', async () => {
+    // The final survey flag is independent of the first screen.
+    window.pressay.onboarding.getSurveyEnabled = () => new Promise<boolean>(() => undefined);
     const close = await openOnboardingWindow();
 
     expect(shownIndex()).toBe(0);
     expect(host.querySelector('[data-onboarding-step]')?.getAttribute('data-onboarding-step')).toBe(
-      'permissions',
+      'provider',
     );
     expect(host.querySelectorAll('ol [data-stage-key]')).toHaveLength(3);
     expect(host.querySelector('ol [aria-current="step"]')?.getAttribute('data-stage-key')).toBe(
@@ -263,6 +266,18 @@ describe('引导进度跨窗口存活', () => {
     expect(host.querySelector('ol button')).toBeNull();
     expect(host.querySelector('[data-testid="onboarding-back"]')).toBeNull();
     expect(host.textContent).not.toContain('person@example.com');
+    await close();
+  });
+
+  it('权限设置可以返回服务商页，已到达的设备进度不回退', async () => {
+    view = { ...view, device: { ...view.device, onboardingStep: 1 } };
+    const close = await openOnboardingWindow();
+    expect(shownIndex()).toBe(1);
+    const back = host.querySelector<HTMLButtonElement>('[data-testid="onboarding-back"]');
+    expect(back).not.toBeNull();
+    await act(async () => back!.click());
+    expect(shownIndex()).toBe(0);
+    expect(view.device.onboardingStep).toBe(1);
     await close();
   });
 
