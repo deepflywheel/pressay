@@ -9,7 +9,7 @@ import {
 import Brand from './brand.astro';
 import DownloadLabel from './download-label.astro';
 import { BILLING_COPY } from '../content/billing';
-import { FOOTER, HEADER } from '../content/chrome';
+import { SOURCE_CODE_URL, FOOTER, HEADER } from '../content/chrome';
 import { pick } from '../content/locale-copy';
 import {
   LOCALE_CHOICE_HASH,
@@ -89,7 +89,7 @@ const items = [
     <div class="header-utilities flex items-center">
       <Link
         className="source-link"
-        href="https://github.com/deepflywheel/pressay"
+        href={SOURCE_CODE_URL}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="GitHub"

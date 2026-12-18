@@ -107,6 +107,9 @@ describe('llms.txt', () => {
 
   it('口述、改写、两种翻译与隐私说明复用首页当前文案', async () => {
     const text = await (await getLlms({} as never)).text();
+    for (const point of HOME_PRIVACY.points) {
+      expect(text).toContain(`**${point.title['en-US']}** ${point.body['en-US']}`);
+    }
     for (const copy of [
       HOME_META.description,
       HOME_MODES.title,
@@ -116,6 +119,7 @@ describe('llms.txt', () => {
       HOME_COMMAND.editBody,
       HOME_COMMAND.fieldBody,
       HOME_COMMAND.screenBody,
+      HOME_PRIVACY.openSource,
       ...HOME_PRIVACY.points.map((point) => point.body),
     ]) {
       expect(text).toContain(copy['en-US']);

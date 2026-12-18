@@ -1,8 +1,7 @@
 ---
 import { Link } from '@heroui/react';
-import { HOME_ASSISTANT, HOME_CTA, HOME_DEVICES } from '../content/home';
+import { HOME_CTA, HOME_DEVICES } from '../content/home';
 import { pick, type Copy } from '../content/locale-copy';
-import { SEO_ENTITY } from '../lib/seo';
 import type { SiteLocale } from '../lib/site-locale';
 import DownloadLabel from './download-label.astro';
 import DeviceArt from './device-art.astro';
@@ -23,13 +22,6 @@ const platforms = [
   { id: 'windows', name: 'Windows' },
   { id: 'ios', name: 'iOS' },
   { id: 'android', name: 'Android' },
-];
-const question = t(HOME_ASSISTANT.question).replace('{homepage}', `${SEO_ENTITY.origin}/`);
-const assistants = [
-  { name: 'ChatGPT', href: 'https://chatgpt.com/?q=' },
-  { name: 'Claude', href: 'https://claude.ai/new?q=' },
-  { name: 'Perplexity', href: 'https://www.perplexity.ai/?q=' },
-  { name: 'DeepSeek', href: 'https://chat.deepseek.com/?q=' },
 ];
 ---
 
@@ -73,32 +65,6 @@ const assistants = [
       </div>
     </div>
   </section>
-  <section id="ask" class="home-width assistant-section" aria-labelledby="assistant-title">
-    <div class="assistant-copy">
-      <h2 id="assistant-title">{t(HOME_ASSISTANT.title)}</h2>
-      <p id="assistant-hint" class="sr-only">{t(HOME_ASSISTANT.description)}</p>
-    </div>
-    <div class="assistant-links" title={t(HOME_ASSISTANT.description)}>
-      {assistants.map(({ name, href }) => <Link
-        href={`${href}${encodeURIComponent(question)}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`${t(HOME_ASSISTANT.ask)} ${name}`}
-        aria-describedby="assistant-hint"
-      >
-        {name}
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path
-            d="M3 13 13 3M4 3h9v9"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </Link>)}
-    </div>
-  </section>
 </div>
 
 <style>
@@ -106,7 +72,7 @@ const assistants = [
     --site-content-max: 1280px;
   }
   .final-cta {
-    padding-bottom: clamp(56px, 5vw, 84px);
+    padding-bottom: clamp(86px, 30svh - 130px, 156px);
   }
   .device-layout {
     display: grid;
@@ -190,43 +156,7 @@ const assistants = [
     color: var(--foreground);
     text-decoration-color: currentColor;
   }
-  .assistant-section {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 36px;
-    padding-block: 22px;
-    border-top: 1px solid var(--separator);
-  }
-  .assistant-copy h2 {
-    font-size: 15px;
-    font-weight: 450;
-    line-height: 1.5;
-    color: var(--muted);
-  }
-  .assistant-links {
-    display: flex;
-    align-items: center;
-    gap: 0 28px;
-  }
-  .assistant-links :global(a) {
-    color: var(--foreground);
-    font-size: 15px;
-    font-weight: 500;
-    gap: 5px;
-    min-height: 44px;
-  }
-  .assistant-links :global(a:hover) {
-    text-decoration: underline;
-    text-underline-offset: 0.25em;
-  }
-  .assistant-links svg {
-    color: var(--muted);
-  }
   @media (min-width: 901px) and (max-height: 880px) {
-    .final-cta {
-      padding-bottom: clamp(40px, 20svh - 96px, 76px);
-    }
     .device-art {
       max-width: clamp(400px, 90svh - 196px, 590px);
     }
@@ -238,15 +168,10 @@ const assistants = [
       font-size: 17px;
       margin-block: 16px 22px;
     }
-    .assistant-section {
-      padding-block: 14px;
-    }
   }
   @media (max-width: 900px) {
-    .assistant-section {
-      flex-direction: column;
-      text-align: center;
-      gap: 8px;
+    .final-cta {
+      padding-bottom: 60px;
     }
     .device-layout {
       grid-template-columns: minmax(0, 1fr);
@@ -292,36 +217,6 @@ const assistants = [
     .device-platforms :global(.platform) {
       font-size: 14px;
       min-width: 40px;
-    }
-    .final-cta {
-      padding-bottom: 36px;
-    }
-    .assistant-section {
-      padding-block: 14px;
-      gap: 4px;
-    }
-    .assistant-links {
-      justify-content: space-between;
-      width: 100%;
-      max-width: 370px;
-      gap: 0 8px;
-    }
-    .assistant-links :global(a) {
-      font-size: 14px;
-      gap: 3px;
-    }
-    .assistant-links svg {
-      width: 12px;
-    }
-  }
-  @media (max-width: 379px) {
-    .assistant-links {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      justify-items: center;
-      column-gap: 22px;
-      margin-inline: auto;
-      max-width: 280px;
     }
   }
 </style>

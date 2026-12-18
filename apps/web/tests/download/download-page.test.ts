@@ -1,6 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import { DOWNLOAD_PAGE } from '../../src/content/download';
+import { HOME_PRIVACY } from '../../src/content/home';
 import { pick } from '../../src/content/locale-copy';
 import { iosListed } from '../../src/lib/downloads';
 import { SEO_ENTITY } from '../../src/lib/seo';
@@ -8,6 +9,22 @@ import { LOCALES, pageHtml, read, renders } from '../support/site';
 
 describe('下载入口', () => {
   const source = read('src/components/download-page.astro');
+
+  it('三语下载页可直接查看源码与同语言数据流向', () => {
+    for (const { locale, prefix } of LOCALES) {
+      const doc = new JSDOM(pageHtml(prefix, 'download')).window.document;
+      const links = doc.querySelectorAll('main .download-references a');
+      expect([...links].map((link) => link.getAttribute('href'))).toEqual([
+        'https://github.com/deepflywheel/pressay',
+        `/${prefix}/trust/`,
+      ]);
+      expect([...links].map((link) => link.textContent?.trim())).toEqual([
+        pick(locale, HOME_PRIVACY.github),
+        pick(locale, HOME_PRIVACY.dataFlow),
+      ]);
+      expect(links[0]?.getAttribute('rel')).toContain('noopener');
+    }
+  });
 
   it('公开下载严格取已激活 feed 版本；iPhone 链实体表的 App Store 产品页，Android 分别提供 Google Play 与已激活的版本化 APK', () => {
     const downloadUrls = read('src/lib/downloads.ts');

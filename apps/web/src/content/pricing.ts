@@ -41,6 +41,13 @@ export const PRICING_HERO: Copy = {
   'zh-TW': '方案與定價',
 };
 
+export const PRICING_AUDIO: Copy = {
+  'zh-CN': '无论选哪种套餐，口述音频都直达识别服务，不经过 Pressay 服务器。',
+  'en-US':
+    'On every plan, dictation audio goes straight from your device to the speech recognition service, bypassing Pressay’s servers.',
+  'zh-TW': '無論選哪個方案，口述音訊都直達辨識服務，不經過 Pressay 伺服器。',
+};
+
 export const PRICING_PRICE = {
   yearly: {
     'en-US': '/ month, billed yearly',
@@ -131,14 +138,6 @@ export const FREE_FEATURES: readonly PricingFeature[] = [
       'zh-CN': '低语模式',
       'en-US': 'Whisper mode',
       'zh-TW': '低語模式',
-    },
-  },
-  {
-    id: 'privacy-protection',
-    label: {
-      'zh-CN': '隐私保护',
-      'en-US': 'Privacy protection',
-      'zh-TW': '隱私保護',
     },
   },
 ];

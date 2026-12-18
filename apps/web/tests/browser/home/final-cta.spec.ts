@@ -98,10 +98,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         });
 
         expect(layout.top).toBe(0);
-        expect(layout.bottom).toBeCloseTo(
-          width <= 580 ? 36 : Math.min(84, Math.max(56, width * 0.05)),
-          0,
-        );
+        expect(layout.bottom).toBeCloseTo(width <= 900 ? 60 : 156, 0);
         expect(layout.height).toBeLessThan(520);
         expect(layout.overflow).toBe(false);
         expect(layout.titleBeforeCopy).toBe(true);
@@ -156,6 +153,12 @@ for (const [width, height] of [
       const bar = (await header.boundingBox())!;
       const footer = (await page.locator('.footer-content').boundingBox())!;
       const device = (await page.locator('.device-layout').boundingBox())!;
+      const section = (await page.locator('#download-cta').boundingBox())!;
+      const footerGap = section.y + section.height - device.y - device.height;
+      expect(footerGap).toBeCloseTo(
+        width <= 900 ? 60 : Math.min(156, Math.max(86, 0.3 * height - 130)),
+        0,
+      );
       const groups = page.locator('footer section');
       await expect(groups).toHaveCount(4);
       const groupTops = await groups.evaluateAll((nodes) =>
@@ -165,6 +168,10 @@ for (const [width, height] of [
       expect(device.x).toBeCloseTo(footer.x, 1);
       expect(device.width).toBeCloseTo(footer.width, 1);
       if (width === 390) {
+        const linkHeights = await groups
+          .locator('a')
+          .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().height));
+        expect(Math.min(...linkHeights)).toBeGreaterThanOrEqual(44);
         expect(device.y + (await page.locator('.device-art').boundingBox())!.height).toBeLessThan(
           bar.height - 6,
         );
@@ -182,7 +189,7 @@ for (const [width, height] of [
         await expect(page.locator('#cta-title')).toBeInViewport({ ratio: 1 });
         await expect(page.locator('.device-art')).toBeInViewport({ ratio: 1 });
       }
-      await page.locator('#speed').evaluate((node) => node.scrollIntoView({ behavior: 'instant' }));
+      await page.locator('#modes').evaluate((node) => node.scrollIntoView({ behavior: 'instant' }));
       await expect(sticky).toBeVisible();
       expect(await header.boundingBox()).toEqual(bar);
     }

@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
 import { HELP_CATEGORIES, HELP_FOOTNOTE, HELP_META } from '../../src/content/help';
@@ -89,6 +90,24 @@ describe('帮助中心', () => {
         (mainOf(html).match(/<h3[\s>]/gu) ?? []).length,
         `${prefix} 帮助页 h3 数量与条目数不符`,
       ).toBe(totalEntries);
+    }
+  });
+
+  it('分开解释语音路径和留存，明确恢复与反馈边界并链接当前语言的数据流向', () => {
+    for (const { prefix } of LOCALES) {
+      const document = new JSDOM(pageHtml(prefix, 'help')).window.document;
+      const routing = document.querySelector('#speech-routing + p')?.textContent;
+      expect(routing).toMatch(/语音识别服务商|語音辨識服務商|speech recognition provider/u);
+      expect(routing).toMatch(/上下文|context/u);
+      const storage = document.querySelector('#stored-speech')?.closest('.answer');
+      expect(storage?.textContent).toMatch(
+        /默认保留|預設保留|keeps full recordings and transcripts by default/u,
+      );
+      expect(storage?.textContent).toMatch(/反馈|意見回饋|feedback/u);
+      expect(storage?.textContent).not.toMatch(/不留存|not retained/u);
+      expect(storage?.querySelector('a[href$="/trust/"]')?.getAttribute('href')).toBe(
+        `/${prefix}/trust/`,
+      );
     }
   });
 

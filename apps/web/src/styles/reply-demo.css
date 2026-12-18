@@ -8,7 +8,7 @@
   align-items: center;
   padding: 48px clamp(42px, 6.5vw, 100px);
   min-height: clamp(288px, min(33vw, 50svh - 64px), 432px);
-  margin-top: clamp(38px, 20svh - 102px, 108px);
+  margin-top: clamp(38px, 15svh - 72px, 70px);
   border-radius: clamp(20px, 2.25vw, 32px);
   background: var(--surface-secondary);
 }

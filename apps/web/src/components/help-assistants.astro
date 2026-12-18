@@ -1,0 +1,86 @@
+---
+import { Link } from '@heroui/react';
+import { HELP_ASSISTANTS } from '../content/help-assistants';
+import { pick, type Copy } from '../content/locale-copy';
+import { SEO_ENTITY } from '../lib/seo';
+import type { SiteLocale } from '../lib/site-locale';
+
+interface Props {
+  locale: SiteLocale;
+}
+
+const { locale } = Astro.props;
+const t = (copy: Copy) => pick(locale, copy);
+const question = t(HELP_ASSISTANTS.question).replace('{homepage}', `${SEO_ENTITY.origin}/`);
+const assistants = [
+  { name: 'ChatGPT', href: 'https://chatgpt.com/?q=' },
+  { name: 'Claude', href: 'https://claude.ai/new?q=' },
+  { name: 'Perplexity', href: 'https://www.perplexity.ai/?q=' },
+  { name: 'DeepSeek', href: 'https://chat.deepseek.com/?q=' },
+];
+---
+
+<section id="ask" class="assistant-section" aria-labelledby="assistant-title">
+  <div class="assistant-copy">
+    <h2 id="assistant-title">{t(HELP_ASSISTANTS.title)}</h2>
+    <p id="assistant-hint">{t(HELP_ASSISTANTS.description)}</p>
+  </div>
+  <div class="assistant-links" title={t(HELP_ASSISTANTS.description)}>
+    {assistants.map(({ name, href }) => <Link
+      href={`${href}${encodeURIComponent(question)}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${t(HELP_ASSISTANTS.ask)} ${name}`}
+      aria-describedby="assistant-hint"
+    >
+      {name}
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path
+          d="M3 13 13 3M4 3h9v9"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </Link>)}
+  </div>
+</section>
+
+<style>
+  .assistant-section {
+    container-type: inline-size;
+  }
+  .assistant-copy p {
+    margin-top: 12px;
+    line-height: 1.65;
+    color: var(--muted);
+  }
+  .assistant-links {
+    display: flex;
+    gap: 0 clamp(16px, 5cqw, 32px);
+    margin-top: 12px;
+  }
+  .assistant-links :global(a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--foreground);
+    font-size: 15px;
+    font-weight: 500;
+    gap: 5px;
+  }
+  .assistant-links svg {
+    color: var(--muted);
+  }
+  @container (max-width: 455px) {
+    .assistant-links {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .assistant-links :global(a) {
+      width: 100%;
+      justify-content: center;
+    }
+  }
+</style>

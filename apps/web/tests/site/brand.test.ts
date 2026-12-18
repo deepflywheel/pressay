@@ -42,11 +42,7 @@ describe('品牌与版权', () => {
         if (entry.name === 'content/legal.ts' && providerPolicies.includes(match[0])) continue;
         // Standard namespaces like schema.org are not part of our external links; store downloads are only allowed through official domain names.
         if (
-          ([
-            'components/home-privacy.astro',
-            'components/header.astro',
-            'components/home-page.astro',
-          ].includes(entry.name) &&
+          (entry.name === 'content/chrome.ts' &&
             match[0] === 'https://github.com/deepflywheel/pressay') ||
           host.endsWith('schema.org') ||
           host.endsWith('w3.org') ||
@@ -57,7 +53,8 @@ describe('品牌与版权', () => {
             ['accounts.google.com', 'appleid.apple.com'].includes(host)) ||
           (entry.name === 'lib/analytics/controller.ts' && host === 'us.i.posthog.com') ||
           (entry.name === 'lib/analytics/region.ts' && host === 'cdn.delve.co') ||
-          ['chatgpt.com', 'claude.ai', 'www.perplexity.ai', 'chat.deepseek.com'].includes(host)
+          (entry.name === 'components/help-assistants.astro' &&
+            ['chatgpt.com', 'claude.ai', 'www.perplexity.ai', 'chat.deepseek.com'].includes(host))
         )
           continue;
         if (!host.endsWith('pressay.ai')) offenders.push(`${entry.name} → ${host}`);

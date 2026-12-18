@@ -5,7 +5,6 @@ import * as homeContent from '../../src/content/home';
 import * as pricingContent from '../../src/content/pricing';
 import { DOWNLOAD_PAGE } from '../../src/content/download';
 import { HELP_CATEGORIES } from '../../src/content/help';
-import { HOME_DEMO } from '../../src/content/home';
 import { pick } from '../../src/content/locale-copy';
 import { LOCALES, distDir, distHtmlFiles, pageHtml, readAbs, renders } from '../support/site';
 
@@ -56,7 +55,7 @@ describe('真实性约束', () => {
     }
   });
 
-  it('速度与语言只表达有边界的示意，不写死倍数或未绑定证据的语言数量', () => {
+  it('首页和下载页不使用示例速度和未经证实的倍数或语言数量', () => {
     const homeText = JSON.stringify(homeContent);
 
     expect(homeText).not.toContain('识别覆盖 60 种语言');
@@ -74,7 +73,9 @@ describe('真实性约束', () => {
 
     expect(offenders).toEqual([]);
     for (const { locale, prefix } of LOCALES) {
-      expect(pageHtml(prefix, '')).toContain(HOME_DEMO.intro[locale]);
+      expect(pageHtml(prefix, '')).not.toMatch(
+        /data-speed-rate|words per minute|[詞词] \/ [分]?[钟鐘]/u,
+      );
       expect(pageHtml(prefix, '')).not.toMatch(/4× faster|每[週周][節节]省 1 天/u);
       expect(pageHtml(prefix, 'download'), `${prefix} 下载页缺登记的手机端简介`).toContain(
         pick(locale, DOWNLOAD_PAGE.mobileDescription),

@@ -14,10 +14,15 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           await expect(page.locator('.header-lockup')).toBeVisible();
         }
         const canvases = page.locator(
-          '#everywhere, .mode-canvas, .language-grid article, #privacy, #devices, #download-cta, #ask',
+          '#everywhere, .mode-canvas, .language-grid article, #privacy, #devices, #download-cta',
         );
-        await expect(canvases).toHaveCount(8);
-        await expect(page.locator('#ask .scene-background')).toHaveCount(0);
+        await expect(canvases).toHaveCount(7);
+        await expect(page.locator('#ask')).toHaveCount(0);
+        const app = page.locator('.app-tile[data-app="gmail"]').first();
+        await expect(app.locator('span')).toHaveText('Gmail');
+        await expect(app.locator('span')).toBeVisible({
+          visible: width > 700 || !(await app.locator('img').count()),
+        });
         for (const section of await canvases.all()) {
           const box = await section.boundingBox();
           expect(box!.x).toBeGreaterThanOrEqual(0);
@@ -80,7 +85,6 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
             language: '.language-grid',
             privacy: '#privacy',
             cta: '.final-cta',
-            consultation: '#ask',
           })) {
             await page.locator(selector).screenshot({
               path: testInfo.outputPath(`${name}.png`),

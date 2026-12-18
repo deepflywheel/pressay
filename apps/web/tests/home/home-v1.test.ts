@@ -1,13 +1,13 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
+import Help from '../../src/components/help-page.astro';
+import { HELP_ASSISTANTS } from '../../src/content/help-assistants';
 import Home from '../../src/components/home-page.astro';
 import Download from '../../src/components/download-page.astro';
 import {
-  HOME_ASSISTANT,
   HOME_CLAIMS,
   HOME_HERO,
   HOME_COMMAND,
-  HOME_DEMO,
   HOME_DEVICES,
   HOME_DICTATION,
   HOME_LANGUAGE,
@@ -41,7 +41,7 @@ describe('首页 1.0', () => {
     }
   });
 
-  it('The three homepages introduce privacy before downloads and link to the Trust page', async () => {
+  it('三语口述演示后立即解释声音、文字与历史去向，提供同语言数据安全与隐私政策入口', async () => {
     for (const locale of SITE_LOCALES) {
       const prefix = PREFIXES[locale];
       const html = await container.renderToString(Home, {
@@ -56,8 +56,10 @@ describe('首页 1.0', () => {
         (element) => !element.matches('style, script'),
       );
       const position = siblings.indexOf(section);
-      expect(siblings[position - 1]?.id).toBe('modes');
-      expect(siblings[position + 1]?.id).toBe('speed');
+      expect(siblings[position - 1]?.classList.contains('home-hero')).toBe(true);
+      expect(siblings[position + 1]?.id).toBe('everywhere');
+      expect(section.querySelector('.privacy-story')?.textContent).toBe(HOME_PRIVACY.story[locale]);
+      expect(section.querySelector('.privacy-label')?.textContent).toBe(HOME_PRIVACY.label[locale]);
       expect(section.querySelector('h2')?.textContent).toBe(HOME_PRIVACY.title[locale]);
       const content = section.querySelector('.privacy-content')!;
       expect(content).not.toBeNull();
@@ -65,17 +67,17 @@ describe('首页 1.0', () => {
       const points = content.querySelector('.privacy-points')!;
       expect(heading.compareDocumentPosition(points)).toBe(4);
       expect(section.querySelector('.privacy-lock, .privacy-eyebrow')).toBeNull();
-      expect(document.querySelector('.audio-route a')?.getAttribute('href')).toBe(
+      expect(document.querySelector('.hero-actions .flow-link')?.getAttribute('href')).toBe(
         '/' + prefix + '/trust/',
       );
-      expect(document.querySelector('.audio-route span')?.textContent).toBe(
+      expect(document.querySelector('.audio-route strong')?.textContent).toBe(
         HOME_HERO.privacy[locale],
       );
       expect(
         [...section.querySelectorAll('[data-privacy-point]')].map((point) =>
           point.getAttribute('data-privacy-point'),
         ),
-      ).toEqual(['retention', 'training', 'history']);
+      ).toEqual(['audio', 'text', 'history']);
       for (const point of HOME_PRIVACY.points) {
         const item = section.querySelector(`[data-privacy-point="${point.id}"]`)!;
         expect(item.querySelector('h3')?.textContent).toBe(point.title[locale]);
@@ -83,8 +85,8 @@ describe('首页 1.0', () => {
         expect(item.querySelector('h3')?.nextElementSibling?.tagName).toBe('P');
       }
       expect([...section.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
-        'https://github.com/deepflywheel/pressay',
         `/${prefix}/trust/`,
+        'https://github.com/deepflywheel/pressay',
         `/${prefix}/privacy/`,
       ]);
       expect(section.querySelector('.privacy-open-source')?.textContent).toBe(
@@ -96,58 +98,52 @@ describe('首页 1.0', () => {
       expect(section.querySelector('pre,code')).toBeNull();
       expect(section.querySelector('button, [role="tablist"], [data-playing]')).toBeNull();
       expect(section.querySelector('.scene-backdrop')).toBeNull();
-      // All three localized headings refer to speech recognition, and the body explains that audio goes directly from the device to the recognition provider.
-      const retention = section.querySelector('[data-privacy-point="retention"]')!;
-      expect(retention.querySelector('h3')?.textContent).toMatch(
-        /音频直达语音识别服务商|Audio goes directly to the speech provider|音訊直達語音辨識服務商/u,
+      const audio = section.querySelector('[data-privacy-point="audio"] p')!;
+      expect(audio.textContent).toMatch(
+        /语音识别服务商|speech recognition provider|語音辨識服務商/u,
       );
-      expect(retention.querySelector('p')?.textContent).toMatch(
-        /实时音频不经过 Pressay 服务器。Pressay 在云端整理转写后的文字|Live audio bypasses Pressay’s servers\. Pressay refines the transcript in the cloud|即時音訊不經過 Pressay 伺服器。Pressay 在雲端整理轉寫後的文字/u,
+      expect(audio.textContent).toMatch(
+        /不经过 Pressay 服务器|bypasses Pressay’s servers|不經過 Pressay 伺服器/u,
       );
-      expect(retention.textContent).not.toMatch(/零云端数据|零雲端數據|zero data retention/iu);
-      expect(retention.textContent).not.toMatch(/录音恢复|錄音恢復|recording recovery/iu);
-      const training = section.querySelector('[data-privacy-point="training"] p')!;
-      expect(training.textContent).toMatch(
-        /Pressay 不把口述正文写入日志，也不用你的语音或文字训练模型|Pressay keeps dictation out of its logs and never trains models on your voice or text|Pressay 不把口述內容寫入日誌，也不用你的語音或文字訓練模型/u,
+      expect(section.textContent).not.toMatch(/零云端数据|零雲端數據|zero data retention/iu);
+      const text = section.querySelector('[data-privacy-point="text"] p')!;
+      expect(text.textContent).toMatch(/云端|in the cloud|雲端/u);
+      expect(text.textContent).toMatch(/上下文|context/u);
+      expect(text.textContent).toMatch(
+        /不用你的语音或文字训练模型|doesn’t train models|不會用你的語音或文字訓練模型/u,
       );
+      const history = section.querySelector('[data-privacy-point="history"] p')!;
+      expect(history.textContent).toMatch(/本机录音|recording|本機錄音/u);
+      expect(history.textContent).toMatch(/反馈|feedback|意見回饋/u);
       for (const title of section.querySelectorAll('h3')) {
         expect(title.textContent).not.toMatch(/隐私|隱私|privacy/iu);
       }
     }
   });
 
-  it.each(SITE_LOCALES)('%s compares the same message over equal time', async (locale) => {
-    const html = await container.renderToString(Home, {
-      props: { locale },
-      request: new Request(`https://pressay.ai/${PREFIXES[locale]}/`),
-    });
-    const document = new JSDOM(html).window.document;
-    const demo = document.querySelector('[data-speed-demo]')!;
-    const rates = [...demo.querySelectorAll('[data-speed-rate]')].map((rate) =>
-      Number(rate.textContent),
-    );
-    expect(rates).toEqual([HOME_CLAIMS.typingWpm, HOME_CLAIMS.voiceWpm]);
-    expect(rates).toEqual([45, 220]);
-    expect(demo.querySelector('#speed-title')).toBeNull();
-    expect([...demo.querySelectorAll('h2')].map((heading) => heading.textContent)).toEqual([
-      HOME_DEMO.typing[locale],
-      HOME_DEMO.voice[locale],
-    ]);
-    expect(demo.querySelector('[data-estimate], [data-duration], [data-time-saved]')).toBeNull();
-    expect(HOME_DEMO.voiceText[locale].startsWith(HOME_DEMO.typingText[locale])).toBe(true);
-    expect(
-      [...demo.querySelectorAll('.speed-metric span')].map((unit) => unit.textContent),
-    ).toEqual([HOME_DEMO.wordsPerMinute[locale], HOME_DEMO.wordsPerMinute[locale]]);
-    expect(document.querySelector('#speed .section-heading p')?.textContent).toBe(
-      HOME_DEMO.intro[locale],
-    );
-    expect(document.querySelector('.hero-lede span')?.textContent).toBe(HOME_HERO.lede[locale]);
-    expect(document.querySelectorAll('.intro-copy a')).toHaveLength(1);
-    expect(document.querySelector('.intro-copy .hero-download')).not.toBeNull();
-    const github = document.querySelector('header .source-link')!;
-    expect(github.getAttribute('href')).toBe('https://github.com/deepflywheel/pressay');
-    expect(github.getAttribute('rel')).toContain('noopener');
-  });
+  it.each(SITE_LOCALES)(
+    '%s 首页下载前呈现识别音频路径，不再展示速度数字或第三方咨询',
+    async (locale) => {
+      const html = await container.renderToString(Home, {
+        props: { locale },
+        request: new Request(`https://pressay.ai/${PREFIXES[locale]}/`),
+      });
+      const document = new JSDOM(html).window.document;
+      const disclosure = document.querySelector('.audio-route')!;
+      expect(disclosure.textContent).toContain(HOME_HERO.destination[locale]);
+      expect(disclosure.nextElementSibling?.querySelector('.hero-download')).not.toBeNull();
+      expect(document.querySelector('.hero-lede')?.textContent).toBe(HOME_HERO.lede[locale]);
+      expect(document.querySelectorAll('.intro-copy [data-platform-cta]')).toHaveLength(1);
+      expect(
+        document.querySelector(
+          '#speed, [data-speed-demo], [data-estimate], [data-time-saved], #ask',
+        ),
+      ).toBeNull();
+      const github = document.querySelector('header .source-link')!;
+      expect(github.getAttribute('href')).toBe('https://github.com/deepflywheel/pressay');
+      expect(github.getAttribute('rel')).toContain('noopener');
+    },
+  );
 
   it('三种模式各以模式名和 App 首页说明统领后续功能示意', async () => {
     for (const locale of SITE_LOCALES) {
@@ -298,7 +294,7 @@ describe('首页 1.0', () => {
     }
   });
 
-  it('AI consultation keeps localized prompts and accessible service names', async () => {
+  it('帮助中心的四个咨询入口预填本地化问题，名称可访问且不会自动发送', async () => {
     const prompts = {
       'en-US':
         'Based on the Pressay website at https://pressay.ai/, explain which use cases it suits and what its limitations are. Ask me a few questions to help me decide whether it is right for me.',
@@ -308,9 +304,9 @@ describe('首页 1.0', () => {
         '請根據 Pressay 官網 https://pressay.ai/，分析它適合哪些使用情境、有哪些限制，並問我幾個問題，幫助判斷它是否適合我。',
     };
     for (const locale of SITE_LOCALES) {
-      const html = await container.renderToString(Home, {
+      const html = await container.renderToString(Help, {
         props: { locale },
-        request: new Request(`https://pressay.ai/${PREFIXES[locale]}/`),
+        request: new Request(`https://pressay.ai/${PREFIXES[locale]}/help/`),
       });
       const doc = new JSDOM(html).window.document;
       const links = [...doc.querySelectorAll<HTMLAnchorElement>('#ask a')];
@@ -323,11 +319,13 @@ describe('首页 1.0', () => {
       const names = ['ChatGPT', 'Claude', 'Perplexity', 'DeepSeek'];
       expect(links.map((link) => link.textContent?.trim())).toEqual(names);
       expect(links.map((link) => link.getAttribute('aria-label'))).toEqual(
-        names.map((name) => HOME_ASSISTANT.ask[locale] + ' ' + name),
+        names.map((name) => HELP_ASSISTANTS.ask[locale] + ' ' + name),
       );
-      expect(doc.querySelector('#assistant-title')?.textContent).toBe(HOME_ASSISTANT.title[locale]);
+      expect(doc.querySelector('#assistant-title')?.textContent).toBe(
+        HELP_ASSISTANTS.title[locale],
+      );
       expect(doc.querySelector('#assistant-hint')?.textContent).toBe(
-        HOME_ASSISTANT.description[locale],
+        HELP_ASSISTANTS.description[locale],
       );
       expect(doc.querySelectorAll('#ask a svg[aria-hidden="true"]')).toHaveLength(4);
       expect(doc.querySelector('.assistant-wordmark, #ask img')).toBeNull();
@@ -342,7 +340,7 @@ describe('首页 1.0', () => {
     }
   });
 
-  it('offers a localized download action and direct platform links before the assistant', async () => {
+  it('三语首页以下载操作和四个平台入口结束', async () => {
     for (const locale of SITE_LOCALES) {
       const prefix = PREFIXES[locale];
       const html = await container.renderToString(Home, {
@@ -352,7 +350,7 @@ describe('首页 1.0', () => {
       const document = new JSDOM(html).window.document;
       const section = document.querySelector('#devices #download-cta')!;
       expect(section).not.toBeNull();
-      expect(section.nextElementSibling?.id).toBe('ask');
+      expect(section.nextElementSibling).toBeNull();
       expect(section.getAttribute('aria-labelledby')).toBe('cta-title');
       expect(section.querySelector('#cta-title')?.textContent).toBe(HOME_DEVICES.title[locale]);
       expect(section.querySelector('.devices-copy > p')?.textContent).toBe(
@@ -389,12 +387,7 @@ describe('首页 1.0', () => {
         request: new Request(`https://pressay.ai/${PREFIXES[locale]}/`),
       });
       const doc = new JSDOM(html).window.document;
-      const backgrounds = [...doc.querySelectorAll('.scene-backdrop')];
-      expect(backgrounds.length).toBeGreaterThan(0);
-      for (const background of backgrounds) {
-        expect(background.getAttribute('aria-hidden')).toBe('true');
-        expect(background.querySelector('img, source')).toBeNull();
-      }
+      expect(doc.querySelector('.scene-backdrop')).toBeNull();
       expect(
         [...doc.querySelectorAll('.cleanup-copy > p, .command-copy > p')].map(
           (paragraph) => paragraph.textContent,
@@ -409,17 +402,10 @@ describe('首页 1.0', () => {
       expect(doc.querySelector('.home-hero [data-speed-demo]')).toBeNull();
       expect(doc.querySelector('.home-hero .scene-backdrop')).toBeNull();
       expect(doc.querySelector('.home-hero')?.classList.contains('marketing-hero')).toBe(false);
-      expect(doc.querySelector('.home-hero')?.nextElementSibling?.id).toBe('everywhere');
-      expect(doc.querySelectorAll('[data-speed-demo]')).toHaveLength(1);
+      expect(doc.querySelector('.home-hero')?.nextElementSibling?.id).toBe('privacy');
       expect(
-        [
-          ...doc.querySelectorAll(
-            '[data-speed-demo] [data-type-text], [data-speed-demo] [data-voice-text]',
-          ),
-        ].map((line) => line.textContent),
-      ).toEqual([HOME_DEMO.typingText[locale], HOME_DEMO.voiceText[locale]]);
-      expect(doc.querySelector('[data-mode-demo]')).toBeNull();
-      expect(doc.querySelectorAll('[data-voice-demo]')).toHaveLength(1);
+        doc.querySelectorAll('[data-speed-demo], [data-mode-demo], [data-voice-demo]'),
+      ).toHaveLength(0);
       const commands = doc.querySelector('#commands')!;
       expect(
         [...commands.querySelectorAll('[data-command-page]')].map((page) =>
@@ -512,8 +498,7 @@ describe('首页 1.0', () => {
         expect(groups[0]?.innerHTML).toBe(groups[1]?.innerHTML);
         expect(groups.every((group) => group.getAttribute('aria-hidden') === 'true')).toBe(true);
       }
-      // Two speed samples and four dictation drafts.
-      expect(doc.querySelectorAll('[data-text-field]')).toHaveLength(6);
+      expect(doc.querySelectorAll('#dictation [data-text-field]')).toHaveLength(4);
       expect(doc.querySelectorAll('.mode-section-heading h3')).toHaveLength(3);
       expect(doc.querySelectorAll('.mode-section-heading > p')).toHaveLength(3);
       for (const scene of doc.querySelectorAll('#dictation [data-scene], #commands [data-scene]')) {

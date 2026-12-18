@@ -8,7 +8,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
       }, testInfo) => {
         await page.setViewportSize({ width, height: 994 });
         await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-        await page.goto(`/${locale}/`);
+        await page.goto(`/${locale}/help/`);
         const section = page.locator('#ask');
         await section.scrollIntoViewIfNeeded();
         const links = section.locator('a');
@@ -41,7 +41,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           const buttons = [...node.querySelectorAll('a')].map((a) => a.getBoundingClientRect());
           return {
             stacked: copy.bottom <= grid.top,
-            sideBySide: copy.right <= grid.left,
+            width: rect.width,
             fits: [...node.querySelectorAll('a')].every((a) => a.scrollWidth <= a.clientWidth),
             columns: buttons.map((a) => Math.round(a.left + a.width / 2)),
             overflow: node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight,
@@ -59,10 +59,10 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           };
         });
 
-        expect(width <= 900 ? layout.stacked : layout.sideBySide).toBe(true);
+        expect(layout.stacked).toBe(true);
         expect(layout.fits).toBe(true);
-        expect(new Set(layout.columns).size).toBe(width <= 379 ? 2 : 4);
-        expect(new Set(layout.tops).size).toBe(width <= 379 ? 2 : 1);
+        expect(new Set(layout.columns).size).toBe(layout.width <= 455 ? 2 : 4);
+        expect(new Set(layout.tops).size).toBe(layout.width <= 455 ? 2 : 1);
         expect(Math.min(...layout.heights)).toBeGreaterThanOrEqual(44);
         expect(new Set(layout.heights).size).toBe(1);
         expect(Math.max(...layout.tops) - Math.min(...layout.tops)).toBeLessThanOrEqual(44);

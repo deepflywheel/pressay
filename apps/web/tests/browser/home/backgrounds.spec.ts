@@ -46,7 +46,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           expect(visible.every(Boolean)).toBe(true);
         }
         await expect(page.locator('.signal, .privacy-lock, .closing-wave')).toHaveCount(0);
-        await expect(page.locator('.speed-panels .scene-backdrop')).toHaveCSS(
+        await expect(page.locator('#privacy')).toHaveCSS(
           'background-color',
           scheme === 'light' ? 'oklch(0.9702 0.01 273.85)' : 'oklch(0.257 0.015 273.85)',
         );
@@ -72,7 +72,6 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         if (locale === 'zh-hans') {
           for (const [name, selector] of [
             ['hero', '.home-hero'],
-            ['speed', '#speed'],
             ['dictation', '.mode-canvas'],
             ['privacy', '#privacy'],
           ] as const) {
@@ -84,7 +83,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         }
         await page.emulateMedia({ colorScheme: scheme === 'light' ? 'dark' : 'light' });
 
-        await expect(page.locator('.speed-panels .scene-backdrop')).toHaveCSS(
+        await expect(page.locator('#privacy')).toHaveCSS(
           'background-color',
           scheme === 'light' ? 'oklch(0.257 0.015 273.85)' : 'oklch(0.9702 0.01 273.85)',
         );

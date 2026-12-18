@@ -23,6 +23,7 @@ interface Props {
 }
 const { locale } = Astro.props;
 const t = (copy: Copy) => pick(locale, copy);
+const phrases = (copy: Copy) => t(copy).split(/(?<=[，。])/u);
 const [before, after] = t(language.example).split(t(language.preferred));
 const modes = [
   {
@@ -46,7 +47,9 @@ const modes = [
 
 <section class="home-width home-section" id="modes" aria-labelledby="modes-title">
   <div class="section-heading">
-    <h2 id="modes-title">{t(HOME_MODES.title)}</h2>
+    <h2 id="modes-title">
+      {phrases(HOME_MODES.title).map((part) => <span>{part}</span>)}
+    </h2>
   </div>
   <div class="mode-studio">
     <div class="mode-intro">
@@ -71,7 +74,9 @@ const modes = [
           >
             <path d="M4 12h16m-7-7 7 7-7 7" />
           </svg>
-          <span class="mode-description">{t(copy.body)}</span>
+          <span class="mode-description">
+            {phrases(copy.body).map((part) => <span>{part}</span>)}
+          </span>
         </Button>)}
       </div>
     </div>
@@ -83,7 +88,7 @@ const modes = [
       >
         <div class="mode-section-heading">
           <h3 id={`${id}-title`}>{t(copy.title)}</h3>
-          <p>{t(copy.body)}</p>
+          <p>{phrases(copy.body).map((part) => <span>{part}</span>)}</p>
         </div>
         <div class="mode-stage">
           {id === 'dictation' && <Dictation locale={locale} />}
@@ -249,22 +254,22 @@ const modes = [
   <div class="language-grid">
     <article>
       <h3>{t(language.title)}</h3>
-      <p>{t(HOME_CLAIMS.languages)}{locale === 'en-US' ? '. ' : '。'}{t(language.body)}</p>
       <div class="phrase">
         {t(language.sample)
           .split(/(Zoom|demo|mañana)/u)
           .map((part, i) => (i % 2 ? <em>{part}</em> : part))}
       </div>
+      <p>{t(HOME_CLAIMS.languages)}{locale === 'en-US' ? '. ' : '。'}{t(language.body)}</p>
     </article>
     <article>
       <h3>{t(language.dictionaryTitle)}</h3>
-      <p>{t(language.dictionaryBody)}</p>
       <div class="example">
         {before}<span class="fix"
           ><span aria-hidden="true">{t(language.original)}</span
           ><em>{t(language.preferred)}</em></span
         >{after}
       </div>
+      <p>{t(language.dictionaryBody)}</p>
     </article>
   </div>
 </section>
@@ -273,3 +278,58 @@ const modes = [
   import { mountModes } from '../lib/home-modes';
   document.querySelectorAll<HTMLElement>('#modes').forEach(mountModes);
 </script>
+
+<style>
+  #modes .section-heading {
+    margin-bottom: clamp(24px, 4vw, 52px);
+  }
+  #modes .section-heading h2 {
+    max-width: 20em;
+    margin-inline: auto;
+    line-height: 1.21;
+    text-wrap: balance;
+  }
+  #modes .section-heading h2:lang(zh) span,
+  #modes .mode-description:lang(zh) span,
+  #modes .mode-section-heading p:lang(zh) span {
+    display: inline-block;
+  }
+  #modes .mode-description {
+    text-wrap: balance;
+  }
+  #modes.interactive .mode-stage {
+    min-height: clamp(360px, 31vw, 456px);
+    padding-block: clamp(20px, 2.2vw, 32px);
+  }
+  #modes .language-grid {
+    margin-top: clamp(42px, 4vw, 64px);
+  }
+  #modes .language-grid :is(.phrase, .example) {
+    margin-block: 4px 10px;
+    font-size: clamp(17px, 1.5vw, 21px);
+  }
+  #modes .language-grid p {
+    font-size: clamp(15px, 1.22vw, 17px);
+  }
+  @media (min-width: 901px) {
+    #modes.interactive .mode-studio {
+      gap: clamp(44px, 5vw, 80px);
+    }
+    #modes.interactive .mode-choices :global(button) {
+      padding-block: clamp(18px, 1.7vw, 26px);
+    }
+  }
+  @media (max-width: 350px) {
+    #modes .section-heading h2:lang(zh) {
+      font-size: 9.1vw;
+    }
+  }
+  @media (max-width: 900px) {
+    #modes.interactive .mode-section-heading {
+      margin-bottom: 18px;
+    }
+    #modes .section-heading h2 {
+      max-width: 14em;
+    }
+  }
+</style>

@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/base.astro';
+import HelpAssistants from './help-assistants.astro';
 import HelpDoc from './help-doc.astro';
 import { Separator } from '@heroui/react';
 
@@ -26,6 +27,10 @@ const sections = HELP_CATEGORIES.map((category) => ({
     id: entry.id,
     question: format(pick(locale, entry.question), values),
     answer: format(pick(locale, entry.answer), values),
+    link: entry.link && {
+      label: pick(locale, entry.link.label),
+      href: localizedPath(entry.link.path, locale),
+    },
   })),
 }));
 ---
@@ -40,6 +45,7 @@ const sections = HELP_CATEGORIES.map((category) => ({
     tocLabel={pick(locale, HELP_META.tocLabel)}
     sections={sections}
   >
+    <HelpAssistants locale={locale} />
     <Separator className="mt-14" />
     <p class="pt-6 text-[14px] text-foreground">
       {pick(locale, HELP_FOOTNOTE.before)}<InlineLink href={localizedPath('/download/', locale)}

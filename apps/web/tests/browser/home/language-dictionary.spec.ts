@@ -19,6 +19,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
           expect(first.height).toBeCloseTo(last.height, 1);
           expect(first.x + first.width).toBeLessThan(last.x);
         } else expect(first.y + first.height).toBeLessThan(last.y);
+        await expect(examples.locator('h3 + .phrase + p, h3 + .example + p')).toHaveCount(2);
         await expect(examples.locator('.phrase em')).toHaveCount(2);
         await expect(examples.locator('.fix span')).toHaveText(locale === 'en' ? 'chase' : '小鹿');
         await expect(examples.locator('.fix span')).toHaveCSS(

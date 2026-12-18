@@ -56,7 +56,26 @@ const t = (copy: Copy) => pick(locale, copy);
       <div class="written" data-feature-result>
         <div class="flow-label sr-only">Pressay {t(example.benefit)}</div>
         <div class="compose" data-text-field>
-          <div class="recipient">{mail ? t(dictation.recipient) : `# ${t(dictation.group)}`}</div>
+          <div class="recipient">
+            <svg
+              aria-hidden="true"
+              width="17"
+              height="17"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.6"
+            >
+              {mail ? (
+                <><rect x="2" y="4" width="16" height="12" rx="2" /><path d="m3 5 7 5.5L17 5" /></>
+              ) : (
+                <path d="M8 3 5 17M15 3l-3 14M3.5 7h14M2.5 13h14" />
+              )}
+            </svg>
+            {mail ? t(dictation.recipient) : t(dictation.group)}
+          </div>
           <p class="draft scene-result">{result}</p>
           <div class="foot" aria-hidden="true">
             <span>＋</span><span>Aa</span><span>＠</span

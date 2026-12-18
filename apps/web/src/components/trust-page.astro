@@ -3,7 +3,7 @@ import { Link } from '@heroui/react';
 
 import { THIRD_PARTY_SERVICES } from '../content/legal';
 import { pick } from '../content/locale-copy';
-import { TRUST_CONTROLS, TRUST_COPY, TRUST_TITLE } from '../content/trust';
+import { TRUST_CONTROLS, TRUST_COPY, TRUST_ROUTES, TRUST_TITLE } from '../content/trust';
 import Base from '../layouts/base.astro';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 import ReadingIndex from './reading-index.astro';
@@ -30,8 +30,17 @@ const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale,
 <Base title={`${title} — Pressay`} description={pick(locale, copy.intro)} locale={locale}>
   <article class="reading-page">
     <header class="reading-head">
-      <h1 class="site-title">{pick(locale, copy.heading)}</h1>
-      <p>{pick(locale, copy.intro)}</p>
+      <h1 class="site-title">
+        {pick(locale, copy.heading)
+          .split('\n')
+          .map((part) => <span>{part}</span>)}
+      </h1>
+      <dl class="trust-routes">
+        {TRUST_ROUTES.map((route) => <div>
+          <dt>{pick(locale, route.title)}</dt>
+          <dd>{pick(locale, route.body)}</dd>
+        </div>)}
+      </dl>
     </header>
 
     <div class="reading-grid">
@@ -62,6 +71,7 @@ const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale,
 
         <section id="your-controls" aria-labelledby="trust-controls-heading">
           <h2 id="trust-controls-heading">{pick(locale, copy.controls)}</h2>
+          <p class="reading-intro">{pick(locale, copy.safeguards)}</p>
           <dl class="controls">
             {TRUST_CONTROLS.map((item) => <div>
               <dt>{pick(locale, item.title)}</dt>
@@ -79,8 +89,50 @@ const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale,
 </Base>
 
 <style>
-  .reading-head p {
-    max-width: 740px;
+  .site-title:lang(zh) span {
+    display: inline-block;
+  }
+  .trust-routes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: clamp(40px, 4vw, 64px);
+    text-align: start;
+    text-wrap: pretty;
+  }
+  .trust-routes div {
+    padding-inline: clamp(24px, 4vw, 56px);
+  }
+  .trust-routes div + div {
+    border-inline-start: 1px solid var(--separator);
+  }
+  .trust-routes dt {
+    font-size: clamp(20px, 1.7vw, 24px);
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+  }
+  .trust-routes dd {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 17px;
+    line-height: 1.65;
+  }
+  @media (max-width: 820px) {
+    .trust-routes {
+      grid-template-columns: 1fr;
+      max-width: 36rem;
+      margin-inline: auto;
+      gap: 24px;
+    }
+    .trust-routes div {
+      padding-inline: 0;
+    }
+    .trust-routes div + div {
+      border-inline-start: 0;
+    }
+    .trust-routes dd {
+      font-size: 16px;
+      margin-top: 6px;
+    }
   }
   .reading-body {
     width: 100%;

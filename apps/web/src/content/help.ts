@@ -3,6 +3,7 @@ import { localizedPath } from '../lib/site-locale';
 import { CONTACT_EMAIL } from './contact';
 import { FREE_ALLOWANCE } from './free-allowance';
 import type { Copy } from './locale-copy';
+import { TRUST_COPY } from './trust';
 
 /**
  * All user-visible content in the help center.
@@ -42,6 +43,7 @@ export interface HelpEntry {
   readonly id: string;
   readonly question: Copy;
   readonly answer: Copy;
+  readonly link?: { label: Copy; path: string };
 }
 
 export interface HelpCategory {
@@ -512,6 +514,22 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         },
       },
       {
+        id: 'speech-routing',
+        question: {
+          'zh-CN': '语音识别时，音频会经过 Pressay 服务器吗？',
+          'en-US': 'Does dictation audio pass through Pressay’s servers?',
+          'zh-TW': '語音辨識時，音訊會經過 Pressay 伺服器嗎？',
+        },
+        answer: {
+          'zh-CN':
+            '不会。你的设备直接把音频发送给语音识别服务商。Pressay 和文字处理服务商在云端整理转写后的文字，会使用本次任务所需的上下文。',
+          'en-US':
+            'No. Your device sends audio directly to the speech recognition provider. Pressay and its text processing providers refine the transcript in the cloud using the context needed for your request.',
+          'zh-TW':
+            '不會。你的裝置直接將音訊傳給語音辨識服務商。Pressay 和文字處理服務商在雲端整理轉錄文字，會使用這次任務所需的上下文。',
+        },
+      },
+      {
         id: 'stored-speech',
         question: {
           'zh-CN': '会保存我说的话吗？',
@@ -519,11 +537,14 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
           'zh-TW': '會保存我說的話嗎？',
         },
         answer: {
-          'zh-CN': '音频与云端处理结果不留存；历史只保存在你的电脑上，并可设置为不保存。',
+          'zh-CN':
+            '口述历史保存在你的设备上，你可以清空历史或选择不保存。服务商各有留存规则，整段录音恢复服务默认保留音频和转写文字。如果你主动向 Pressay 提交反馈，该条记录的本机录音（如有）会一并上传。',
           'en-US':
-            'Audio and cloud processing results are not retained. History is kept only on your own computer, and you can set it to keep nothing.',
-          'zh-TW': '音訊與雲端處理結果不留存；歷史只保存在你的電腦上，並可設定為不保存。',
+            'Dictation history stays on your device. You can clear it or turn it off. Providers have their own retention policies. The recovery service keeps full recordings and transcripts by default. If you send feedback to Pressay about an entry with a local recording, the recording is attached.',
+          'zh-TW':
+            '口述記錄儲存在你的裝置上，你可以清除記錄或選擇不儲存。服務商各有不同的資料保留規則，整段錄音復原服務預設保留音訊和轉錄文字。如果你主動向 Pressay 送出意見回饋，該筆紀錄的本機錄音（如有）會一併上傳。',
         },
+        link: { label: TRUST_COPY.viewData, path: '/trust/' },
       },
       {
         id: 'needs-network',

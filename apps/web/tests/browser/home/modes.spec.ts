@@ -1,6 +1,12 @@
 import { expect, test } from '../fixtures';
 import { PREFIXES, SITE_LOCALES } from '../../../src/lib/site-locale';
 
+const titles = {
+  'zh-CN': '从一句回复，到一封邮件',
+  'en-US': 'From a quick reply to a full email',
+  'zh-TW': '從一句回覆，到一封郵件',
+};
+
 for (const locale of SITE_LOCALES) {
   test(`${locale} 键盘可切换口述、翻译和指令模式，结果与说明完整可读`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -15,7 +21,7 @@ for (const locale of SITE_LOCALES) {
       await page.emulateMedia({ colorScheme });
       await page.goto(`/${PREFIXES[locale]}/`);
       const modes = page.locator('#modes');
-      await expect(modes.locator('h2')).toHaveText(/Three voice modes|三种语音模式|三種語音模式/u);
+      await expect(modes.locator('h2')).toHaveText(titles[locale]);
       for (const [i, id] of ['dictation', 'translation', 'commands'].entries()) {
         const control = modes.locator('.mode-choices button').nth(i);
         const panel = modes.locator('#' + id);

@@ -25,22 +25,21 @@ export const HOME_META = {
     `${brand['zh-TW']} — AI 語音輸入｜${tagline['zh-TW']}`,
   ),
   description: copy(
-    `${tagline['zh-CN']}Pressay 是一款开源、隐私优先的 AI 语音输入法。开口就能写消息、回邮件、给 AI 下指令。音频直达识别服务，口述历史保存在本机。`,
-    `${tagline['en-US']}. Pressay is an open-source, privacy-first AI dictation app. Write messages, emails and prompts by voice. History stays on your device.`,
-    `${tagline['zh-TW']}Pressay 是一款開源、隱私優先的 AI 語音輸入法。開口就能寫訊息、回郵件、給 AI 下指令。音訊直達辨識服務，口述記錄保存在本機。`,
+    `${tagline['zh-CN']}Pressay 是一款开源、隐私优先的 AI 语音输入法。说话就能写消息、回邮件。口述音频直达语音识别服务商，不经过 Pressay 服务器。`,
+    `${tagline['en-US']}. Pressay is an open-source, privacy-first AI dictation app. Audio goes directly to the speech recognition provider, bypassing Pressay’s servers.`,
+    `${tagline['zh-TW']}Pressay 是一款開源、隱私優先的 AI 語音輸入法。說話就能寫訊息、回郵件。口述音訊直達語音辨識服務商，不經過 Pressay 伺服器。`,
   ),
 };
 
 export const HOME_HERO = {
   comingSoon: copy('即将推出', 'coming soon', '即將推出'),
-  category: copy('一款开源的语音输入法。', 'Open-source dictation.', '一款開源的語音輸入法。'),
   title: tagline,
   first: copy('按下说话，', 'Press, say,', '按下說話，'),
   second: copy('不必打字', 'don’t type', '不必打字'),
   lede: copy(
-    '把随口说的话整理好，写在光标处。',
-    'Pressay turns speech into clear writing, right where you type.',
-    '把隨口說的話整理好，寫在游標處。',
+    '开源语音输入法，把你说的话写在光标处。',
+    'Open-source dictation. Your words appear right where you type.',
+    '開源語音輸入法，把你說的話寫在游標處。',
   ),
   example: copy('口述回复消息', 'Dictate a reply', '口述回覆訊息'),
   spoken: copy('你说', 'You say', '你說'),
@@ -72,54 +71,24 @@ export const HOME_HERO = {
     'I’m at the west gate. I’ll find you.',
     '我在西門。你別繞了，我去找你。',
   ),
-  privacy: copy(
-    '语音直达识别服务，不经过 Pressay 服务器。',
-    'Dictation audio bypasses Pressay’s servers.',
-    '語音直達辨識服務，不經過 Pressay 伺服器。',
+  destination: copy(
+    '口述时，音频直达语音识别服务商，',
+    'Dictation audio goes straight to the speech recognition provider.',
+    '口述時，音訊直達語音辨識服務商，',
   ),
-  dataFlow: copy('查看数据流向', 'How it works', '查看資料流向'),
+  privacy: copy(
+    '不经过 Pressay 服务器。',
+    'It bypasses Pressay’s servers.',
+    '不經過 Pressay 伺服器。',
+  ),
 };
 
-// Input rates are illustrative, not measured results.
 export const HOME_CLAIMS = {
-  typingWpm: 45,
-  voiceWpm: 220,
   languages: copy('支持 100 多种语言', '100+ languages supported', '支援 100 多種語言'),
 };
 
-const firstSentence = copy(
-  '明天的会改到下午三点。',
-  'Let’s meet at three tomorrow.',
-  '明天的會議改到下午三點。',
-);
-
-export const HOME_DEMO = {
-  title: copy('打字和口述', 'Typing and dictation', '打字和口述'),
-  intro: copy(
-    '同一条消息，同一段时间。以下速度仅作示意。',
-    'One message, two ways to write it. These speeds are illustrative.',
-    '同一則訊息，同一段時間。以下速度僅供示意。',
-  ),
-  typing: copy('键盘打字', 'Typing', '鍵盤打字'),
-  voice: copy('Pressay 语音输入', 'Pressay dictation', 'Pressay 語音輸入'),
-  wordsPerMinute: copy('词 / 分钟', 'words per minute', '詞 / 分鐘'),
-  typingText: firstSentence,
-  voiceText: copy(
-    firstSentence['zh-CN'] +
-      '我们在二楼会议室见，先过一遍新设计，再定上线时间。我会提前把设计稿发到群里。',
-    firstSentence['en-US'] +
-      ' We’ll be in the upstairs conference room to review the designs and pick a launch date. I’ll send the mockups before the meeting.',
-    firstSentence['zh-TW'] +
-      '我們在二樓會議室見，先看一下新設計，再決定上線時間。我會提前把設計稿傳到群組。',
-  ),
-};
-
-export const HOME_COMPOSER = {
-  label: copy('文字输入框', 'Text field', '文字輸入框'),
-};
-
 export const HOME_PLACES = {
-  heading: copy('在常用的应用里直接说', 'Works where you write', '在常用的 App 裡直接說'),
+  heading: copy('在你熟悉的应用里，直接说', 'Works where you write', '在你熟悉的 App 裡，直接說'),
   graphicLabel: copy(
     '消息、文档、开发工具和 AI 输入场景中的应用图标',
     'Apps used for messages, documents, development, and AI prompts',
@@ -128,16 +97,20 @@ export const HOME_PLACES = {
 };
 
 export const HOME_MODES = {
-  title: copy('三种语音模式', 'Three voice modes', '三種語音模式'),
+  title: copy(
+    '从一句回复，到一封邮件',
+    'From a quick reply to a full email',
+    '從一句回覆，到一封郵件',
+  ),
   cards: [
     {
       id: 'dictation',
       action: copy('口述', 'Dictate', '口述'),
       title: copy('口述模式', 'Dictation Mode', '口述模式'),
       body: copy(
-        '按平时的语气说。Pressay 会去掉多余的词，改口时只保留最后的说法。',
-        'Pressay skips the pauses and repetitions. If you change your mind, it keeps your correction.',
-        '照平常的語氣說。Pressay 會去掉多餘的詞，改口時只保留最後的說法。',
+        '照常说话。Pressay 会去掉重复，保留你改口后的说法。',
+        'Speak naturally. Pressay removes repetitions and keeps your corrections.',
+        '照常說話。Pressay 會去掉重複，保留你改口後的說法。',
       ),
     },
     {
@@ -145,9 +118,9 @@ export const HOME_MODES = {
       action: copy('翻译', 'Translate', '翻譯'),
       title: copy('翻译模式', 'Translation Mode', '翻譯模式'),
       body: copy(
-        '选好目标语言，照常说话。Pressay 会把译文写进当前输入框。',
-        'Speak in your own language. Pressay writes the translation right where you’re typing.',
-        '選好目標語言，照常說話。Pressay 會把譯文寫進目前的輸入框。',
+        '用熟悉的语言说，Pressay 直接写入译文。',
+        'Speak in your own language. Pressay writes the translation.',
+        '用熟悉的語言說，Pressay 直接寫入譯文。',
       ),
     },
     {
@@ -155,9 +128,9 @@ export const HOME_MODES = {
       action: copy('指令', 'Command', '指令'),
       title: copy('指令模式', 'Command Mode', '指令模式'),
       body: copy(
-        '说出要求，让 Pressay 帮你起草邮件，或改写选中的文字。',
-        'Ask Pressay to draft an email or rewrite a passage you’ve selected.',
-        '說出要求，讓 Pressay 幫你起草郵件，或改寫選取的文字。',
+        '说出要求，Pressay 帮你起草邮件或改写选中的文字。',
+        'Ask Pressay to draft an email or rewrite selected text.',
+        '說出要求，Pressay 幫你起草郵件或改寫選取的文字。',
       ),
     },
   ],
@@ -389,44 +362,50 @@ export const HOME_COMMAND = {
 };
 
 export const HOME_PRIVACY = {
-  title: copy('开源与隐私', 'Open source & privacy', '開源與隱私'),
+  label: copy('开源与隐私', 'Open Source & Privacy', '開源與隱私'),
+  title: copy(
+    '你的声音，\n比文字更私人。',
+    'Your voice says\nmore than words.',
+    '你的聲音，\n比文字更私人。',
+  ),
+  story: copy(
+    '看到「我在西门」，朋友知道你在哪儿。听你说这句话，也许还听得出你刚跑了一路。',
+    'Text “I’m at the west gate” and a friend knows where you are. Say it out loud and they might hear that you ran the whole way.',
+    '看到「我在西門」，朋友知道你在哪裡。聽你說這句話，也許還聽得出你剛跑了一路。',
+  ),
   openSource: copy(
-    'Pressay 的客户端和服务端都已开源。你可以查看代码，了解每句话的处理过程，也可以自行部署。',
-    'The apps and server are open source. Read the code to see how Pressay handles your words, or run the server yourself.',
-    'Pressay 的 App 和伺服器都已開源。你可以查看原始碼，瞭解每句話的處理過程，也可以自行部署。',
+    '客户端和服务端均已开源，可自行部署。',
+    'The apps and server are open source. You can self-host.',
+    '用戶端和伺服器端均已開源，可自行部署。',
   ),
   github: copy('查看源码', 'Source code', '檢視原始碼'),
   dataFlow: copy('查看数据流向', 'How data flows', '查看資料流向'),
   points: [
     {
-      id: 'retention',
-      title: copy(
-        '音频直达语音识别服务商',
-        'Audio goes directly to the speech provider',
-        '音訊直達語音辨識服務商',
-      ),
+      id: 'audio',
+      title: copy('谁会收到我的声音？', 'Where does my voice go?', '誰會收到我的聲音？'),
       body: copy(
-        '实时音频不经过 Pressay 服务器。Pressay 在云端整理转写后的文字。',
-        'Live audio bypasses Pressay’s servers. Pressay refines the transcript in the cloud.',
-        '即時音訊不經過 Pressay 伺服器。Pressay 在雲端整理轉寫後的文字。',
+        '你的设备把音频直接发给语音识别服务商。识别过程中，音频不经过 Pressay 服务器。',
+        'Your device sends audio directly to the speech recognition provider. It bypasses Pressay’s servers during transcription.',
+        '你的裝置會將音訊直接傳給語音辨識服務商。辨識過程中，音訊不經過 Pressay 伺服器。',
       ),
     },
     {
-      id: 'training',
-      title: copy('口述内容不用于训练', 'No model training', '口述內容不用於訓練'),
+      id: 'text',
+      title: copy('谁来整理文字？', 'Who refines the text?', '誰來整理文字？'),
       body: copy(
-        'Pressay 不把口述正文写入日志，也不用你的语音或文字训练模型。',
-        'Pressay keeps dictation out of its logs and never trains models on your voice or text.',
-        'Pressay 不把口述內容寫入日誌，也不用你的語音或文字訓練模型。',
+        'Pressay 和文字处理服务商结合必要的上下文，在云端整理转写后的文字。Pressay 不用你的语音或文字训练模型。',
+        'Pressay and its text processing providers refine the transcript in the cloud using the context needed for your request. Pressay doesn’t train models on your audio or text.',
+        'Pressay 和文字處理服務商會結合必要的上下文，在雲端整理轉寫後的文字。Pressay 不會用你的語音或文字訓練模型。',
       ),
     },
     {
       id: 'history',
-      title: copy('历史记录留在本机', 'History stays on your device', '歷史紀錄留在本機'),
+      title: copy('口述历史存在哪里？', 'Where is my history stored?', '口述紀錄存在哪裡？'),
       body: copy(
-        '随时清空口述历史，或选择不保存。',
-        'Clear your dictation history at any time or turn it off entirely.',
-        '隨時清空口述紀錄，或選擇不儲存。',
+        '口述历史保存在本机，你可以清空或选择不保存。主动发送反馈时，该条记录如有本机录音，也会一并发送给 Pressay。',
+        'You can clear your local history or turn it off. If you send feedback about an entry, Pressay also receives its recording if one is saved.',
+        '口述紀錄保存在本機，你可以清空或選擇不儲存。主動傳送意見回饋時，該筆紀錄如有本機錄音，也會一併傳給 Pressay。',
       ),
     },
   ],
@@ -456,19 +435,4 @@ export const HOME_DEVICES = {
 
 export const HOME_CTA = {
   platforms: copy('按平台下载', 'Download by platform', '依平台下載'),
-};
-
-export const HOME_ASSISTANT = {
-  ask: copy('询问', 'Ask', '詢問'),
-  title: copy('向 AI 助手了解 Pressay', 'Ask about Pressay', '向 AI 助理瞭解 Pressay'),
-  description: copy(
-    '打开助手，询问 Pressay 的适用场景和限制。',
-    'Open the assistant to ask where Pressay works best and what its limits are.',
-    '開啟助理，詢問 Pressay 的適用情境和限制。',
-  ),
-  question: copy(
-    '请根据 Pressay 官网 {homepage}，分析它适合哪些使用场景、有哪些限制，并问我几个问题，帮助判断它是否适合我。',
-    'Based on the Pressay website at {homepage}, explain which use cases it suits and what its limitations are. Ask me a few questions to help me decide whether it is right for me.',
-    '請根據 Pressay 官網 {homepage}，分析它適合哪些使用情境、有哪些限制，並問我幾個問題，幫助判斷它是否適合我。',
-  ),
 };

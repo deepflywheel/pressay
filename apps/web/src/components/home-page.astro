@@ -1,12 +1,11 @@
 ---
 import { Link } from '@heroui/react';
 import { androidDownload } from '../lib/downloads';
-import { HOME_META, HOME_HERO, HOME_PLACES, HOME_DEMO } from '../content/home';
+import { HOME_META, HOME_HERO, HOME_PLACES, HOME_PRIVACY } from '../content/home';
 import { pick, type Copy } from '../content/locale-copy';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 import Base from '../layouts/base.astro';
 import DownloadLabel from './download-label.astro';
-import HeroDemo from './hero-demo.astro';
 import ReplyDemo from './reply-demo.astro';
 import AppCompatibility from './app-compatibility.astro';
 import HomeModes from './home-modes.astro';
@@ -41,43 +40,53 @@ const heroPlatforms = [
         <span>{t(HOME_HERO.first)}</span
         >{locale === 'en-US' ? ' ' : ''}<span>{t(HOME_HERO.second)}</span>
       </h1>
-      <p class="hero-lede">
-        <strong>{t(HOME_HERO.category)}</strong
-        >{locale === 'en-US' ? ' ' : ''}<span>{t(HOME_HERO.lede)}</span>
-      </p>
-      <Link
-        href={download}
-        data-mac-download
-        data-platform-cta
-        className="site-ink-action hero-download"
-      >
-        <DownloadLabel locale={locale} />
-      </Link>
-    </div>
-    <p class="audio-route">
-      <span>{t(HOME_HERO.privacy)}</span>
-      <Link href={localizedPath('/trust/', locale)}>{t(HOME_HERO.dataFlow)}
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 16 16"
-          stroke="currentColor"
-          stroke-linejoin="round"
-          fill="none"
-          aria-hidden="true"
+      <p class="hero-lede">{t(HOME_HERO.lede)}</p>
+      <p class="audio-route">
+        {t(HOME_HERO.destination)}{locale === 'en-US' ? ' ' : ''}<strong
+          >{t(HOME_HERO.privacy)}</strong
         >
-          <path d="M2 8h12m-5-5 5 5-5 5" stroke-width="1.5" />
-        </svg>
-      </Link>
-    </p>
+      </p>
+      <div class="hero-actions">
+        <Link
+          href={download}
+          data-mac-download
+          data-platform-cta
+          className="site-ink-action hero-download"
+        >
+          <DownloadLabel locale={locale} />
+        </Link>
+        <Link href={localizedPath('/trust/', locale)} className="flow-link">{t(
+            HOME_PRIVACY.dataFlow,
+          )}
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            stroke="currentColor"
+            stroke-linejoin="round"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path d="M2 8h12m-5-5 5 5-5 5" stroke-width="1.5" />
+          </svg>
+        </Link>
+      </div>
+    </div>
     <ReplyDemo locale={locale} />
   </section>
+  <HomePrivacy locale={locale} />
   <section
     class="home-width home-section places-section"
     id="everywhere"
     aria-labelledby="places-title"
   >
-    <div class="section-heading"><h2 id="places-title">{t(HOME_PLACES.heading)}</h2></div>
+    <div class="section-heading">
+      <h2 id="places-title">
+        {t(HOME_PLACES.heading)
+          .split(/(?<=，)/u)
+          .map((part) => <span>{part}</span>)}
+      </h2>
+    </div>
     <div class="hero-platforms">
       {heroPlatforms.map((platform, index) => (
         <>
@@ -93,13 +102,5 @@ const heroPlatforms = [
     <AppCompatibility locale={locale} />
   </section>
   <HomeModes locale={locale} />
-  <HomePrivacy locale={locale} />
-  <section class="home-width home-section speed-section" id="speed" aria-labelledby="compare-title">
-    <div class="section-heading">
-      <h2 id="compare-title">{t(HOME_DEMO.title)}</h2>
-      <p>{t(HOME_DEMO.intro)}</p>
-    </div>
-    <HeroDemo locale={locale} />
-  </section>
   <HomeDevices locale={locale} download={download} />
 </Base>

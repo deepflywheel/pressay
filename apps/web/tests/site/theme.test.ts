@@ -189,8 +189,9 @@ describe('官网 HeroUI Discord 主题', () => {
         /<Link\s+[^>]*data-mac-download[^>]*site-ink-action|<Link\s+[^>]*site-ink-action[^>]*data-mac-download/u,
       );
     }
-    expect(read('src/components/header.astro')).toContain(
-      'href="https://github.com/deepflywheel/pressay"',
+    expect(read('src/components/header.astro')).toContain('href={SOURCE_CODE_URL}');
+    expect(read('src/content/chrome.ts')).toContain(
+      "export const SOURCE_CODE_URL = 'https://github.com/deepflywheel/pressay';",
     );
     expect(read('src/components/home-page.astro')).not.toContain('hero-source');
     const download = read('src/react/download-button.tsx');

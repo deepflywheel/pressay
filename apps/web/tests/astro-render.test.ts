@@ -160,15 +160,6 @@ const cases: Record<string, readonly RenderRun[]> = {
       excludes: ['class="download-computer"'],
     },
   ],
-  // The background color is provided by the theme surface, and the template does not request a background image.
-  '../src/components/scene-backdrop.astro': [
-    {
-      path: '/',
-      props: {},
-      contains: ['class="scene-backdrop" aria-hidden="true"'],
-      excludes: ['fetchpriority'],
-    },
-  ],
   '../src/components/install-ready.astro': [
     {
       path: '/en/download/ready/',
@@ -269,11 +260,6 @@ const cases: Record<string, readonly RenderRun[]> = {
     'href="#',
     'pressay@deepflywheel.com',
   ]),
-  '../src/components/hero-demo.astro': localizedRuns('/', [
-    'data-speed-demo',
-    'data-type-text',
-    'waveform',
-  ]),
   '../src/components/dictation.astro': localizedRuns('/', [
     'data-cleanup-page="filler"',
     'data-cleanup-page="formatting"',
@@ -288,14 +274,6 @@ const cases: Record<string, readonly RenderRun[]> = {
     'class="language-grid"',
     'class="example"',
   ]),
-  '../src/components/text-field.astro': localizedRuns('/', ['data-text-field']),
-  '../src/components/voice-demo.astro': [
-    {
-      path: '/',
-      props: { locale: 'zh-CN', text: '你好' },
-      contains: ['data-voice-demo', 'data-voice-text', '你好'],
-    },
-  ],
   '../src/components/mac-download.astro': localizedRuns('/download/ready/', [
     'data-download-file',
     'Pressay-1.7.0.dmg',
@@ -388,7 +366,7 @@ const cases: Record<string, readonly RenderRun[]> = {
   '../src/components/home-page.astro': [
     ...localizedRuns('/', [
       'data-platform-cta',
-      'data-speed-demo',
+      'class="audio-route"',
       'id="dictation"',
       'class="reply-demo"',
       'href="https://github.com/deepflywheel/pressay"',
@@ -406,7 +384,7 @@ const cases: Record<string, readonly RenderRun[]> = {
     {
       path: '/en/',
       props: { locale: 'en-US' },
-      contains: ['Open-source dictation.', 'Let’s meet at three tomorrow.'],
+      contains: ['Open-source dictation.', 'It bypasses Pressay’s servers.'],
       excludes: ['4× faster than typing.'],
     },
   ],
@@ -437,18 +415,21 @@ const cases: Record<string, readonly RenderRun[]> = {
       ...['macos', 'windows', 'ios', 'android'].map(
         (id) => `href="/${localePath(locale)}/download/#${id}"`,
       ),
-      'id="ask"',
-      'aria-describedby="assistant-hint"',
     ],
-    excludes: ['disabled', 'autosend=1'],
+    excludes: ['disabled', 'id="ask"'],
   })),
+  '../src/components/help-assistants.astro': localizedRuns('/help/', [
+    'id="ask"',
+    'aria-describedby="assistant-hint"',
+    'https://chatgpt.com/',
+  ]),
   '../src/components/home-privacy.astro': localizedRuns('/', [
     'id="privacy"',
     'aria-labelledby="privacy-title"',
     'class="privacy-points"',
     'href="https://github.com/deepflywheel/pressay"',
-    'data-privacy-point="retention"',
-    'data-privacy-point="training"',
+    'data-privacy-point="audio"',
+    'data-privacy-point="text"',
     'data-privacy-point="history"',
   ]),
   '../src/components/legal-page.astro': [

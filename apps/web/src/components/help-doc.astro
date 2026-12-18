@@ -7,6 +7,7 @@ interface HelpItem {
   readonly id?: string;
   readonly question: string;
   readonly answer: string;
+  readonly link?: { label: string; href: string } | undefined;
 }
 
 interface HelpSection {
@@ -62,6 +63,13 @@ const { heading, tocLabel, sections } = Astro.props;
             )}
           </h3>
           <p>{item.answer}</p>
+          {item.link && <Link
+            href={item.link.href}
+            className="mt-1 min-h-11 gap-2 text-base font-medium"
+          >
+            {item.link.label}
+            <span aria-hidden="true">→</span>
+          </Link>}
         </div>)}
       </section>)}
       <slot />

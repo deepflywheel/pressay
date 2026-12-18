@@ -65,7 +65,7 @@ for (const [scheme, colors] of [
       ).toHaveAttribute('content', canvasColor);
     }
     await page.goto('/en/', { waitUntil: 'load' });
-    const backdrop = page.locator('#speed .scene-backdrop').first();
+    const backdrop = page.locator('#privacy');
 
     await expect(backdrop).toHaveCSS('background-image', 'none');
     await expect(backdrop).toHaveCSS(

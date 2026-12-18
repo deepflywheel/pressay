@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 
+import { SOURCE_CODE_URL } from '../content/chrome';
 import { HOME_COMMAND, HOME_DEVICES, HOME_META, HOME_MODES, HOME_PRIVACY } from '../content/home';
 import { SEO_ENTITY as entity, SEO_PUBLISHER as publisher } from '../lib/seo';
 import { ACCOUNT_PAGE_SLUGS, PAGE_SLUGS } from '../lib/site-pages';
@@ -32,8 +33,11 @@ ${HOME_COMMAND.createBody['en-US']}
 ## ${HOME_COMMAND.screenTitle['en-US']}
 ${HOME_COMMAND.screenBody['en-US']}
 
-## ${HOME_PRIVACY.title['en-US']}
-${HOME_PRIVACY.points.map((point) => `- ${point.title['en-US']}: ${point.body['en-US']}`).join('\n')}
+## ${HOME_PRIVACY.label['en-US']}
+${HOME_PRIVACY.openSource['en-US']}
+- Source code: ${SOURCE_CODE_URL}
+- How data flows: ${entity.homepages.en}/trust/
+${HOME_PRIVACY.points.map((point) => `- **${point.title['en-US']}** ${point.body['en-US']}`).join('\n')}
 
 ## Platform scope
 ${HOME_DEVICES.body['en-US']}

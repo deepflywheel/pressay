@@ -3,16 +3,16 @@
   .flow,
   .feature-stack {
     display: grid;
-    width: min(100%, 476px);
+    width: min(100%, 490px);
     margin-inline: auto;
-    gap: clamp(16px, 1.8vw, 24px);
+    gap: clamp(14px, 1.5vw, 20px);
   }
   .raw,
   .scene-speech {
     width: fit-content;
     max-width: 92%;
     justify-self: start;
-    padding: 15px 20px;
+    padding: 14px 20px;
     background: var(--surface);
     border-radius: 22px 22px 22px 5px;
     box-shadow: 0 2px 8px color-mix(in srgb, var(--color-float-shadow) 8%, transparent);
@@ -60,6 +60,14 @@
     letter-spacing: -0.01em;
     text-wrap: pretty;
   }
+  .cleanup-text,
+  .draft {
+    text-wrap: balance;
+  }
+  .cleanup-text:lang(zh) > * {
+    display: inline-block;
+    max-width: 100%;
+  }
   .cleanup-text del {
     color: var(--muted);
     text-decoration-thickness: 1.5px;
@@ -82,10 +90,16 @@
   .feature-source > div > .scene-original {
     border-radius: 18px;
     background-color: var(--surface);
-    padding: 16px 22px;
+    padding: 15px 20px;
     box-shadow:
       0 1px 3px -1px color-mix(in srgb, var(--color-float-shadow) 8%, transparent),
       0 14px 36px -16px color-mix(in srgb, var(--color-float-shadow) 24%, transparent);
+  }
+  .recipient {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 500;
   }
   .draft {
     margin-block: 8px;
@@ -164,6 +178,9 @@
   #commands .feature-stack {
     gap: 14px;
   }
+  #commands :is(.scene-speech, .app-window, .x-composer, .translation-result) {
+    padding-block: 12px;
+  }
   @media (max-width: 550px) {
     .compose,
     .app-window,
@@ -172,7 +189,7 @@
     .feature-source > div > .scene-original,
     .raw,
     .scene-speech {
-      padding: 14px 16px;
+      padding: 12px 14px;
     }
     .raw,
     .scene-speech {

@@ -67,7 +67,12 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
       currentStoreSubscriptions(account).length > 0);
   const loginHref = `${localizedPath('/login/', locale)}?next=${encodeURIComponent(localizedPath('/download/', locale))}`;
   return (
-    <div className="plan-grid">
+    <div
+      className="plan-grid"
+      role="group"
+      aria-labelledby="pricing-heading"
+      aria-describedby="pricing-audio"
+    >
       {PRICING_PLANS.map((plan) => {
         const current = plan.id === 'free' && session?.entitlement.source === 'free';
         const target =

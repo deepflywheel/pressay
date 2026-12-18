@@ -37,12 +37,12 @@ describe('1.0 定位与行为守卫', () => {
     expect(`${HOME_HERO.first['en-US']} ${HOME_HERO.second['en-US']}`).toBe(
       HOME_HERO.title['en-US'],
     );
-    expect(HOME_HERO.category['zh-CN']).toBe('一款开源的语音输入法。');
-    expect(HOME_HERO.category['en-US']).toBe('Open-source dictation.');
-    expect(HOME_HERO.lede['zh-CN']).toBe('把随口说的话整理好，写在光标处。');
+    expect(HOME_HERO.lede['zh-CN']).toBe('开源语音输入法，把你说的话写在光标处。');
     expect(HOME_HERO.lede['en-US']).toBe(
-      'Pressay turns speech into clear writing, right where you type.',
+      'Open-source dictation. Your words appear right where you type.',
     );
+    expect(HOME_HERO.destination['zh-CN']).toBe('口述时，音频直达语音识别服务商，');
+    expect(HOME_HERO.privacy['zh-CN']).toBe('不经过 Pressay 服务器。');
     for (const field of [HOME_HERO.title, HOME_HERO.lede]) {
       expect(field['zh-TW'].trim()).not.toBe('');
       expect(simplifiedCharsIn(field['zh-TW'])).toEqual([]);
@@ -56,7 +56,7 @@ describe('1.0 定位与行为守卫', () => {
         HOME_HERO.first,
         HOME_HERO.second,
         HOME_HERO.lede,
-        HOME_HERO.category,
+        HOME_HERO.destination,
         HOME_HERO.question,
         HOME_HERO.result,
         ...HOME_HERO.speech.map((part) => part.words),
@@ -64,8 +64,7 @@ describe('1.0 定位与行为守卫', () => {
         ...HOME_DICTATION.examples.map((example) => example.title),
         HOME_COMMAND.fieldTitle,
         HOME_COMMAND.screenTitle,
-
-        ...HOME_MODES.cards.flatMap((card) => [card.title, card.body]),
+        ...HOME_MODES.cards.map((card) => card.title),
       ]) {
         expect(
           renders(html, pick(locale, copy)),
@@ -73,13 +72,19 @@ describe('1.0 定位与行为守卫', () => {
         ).toBe(true);
       }
       const doc = new JSDOM(html).window.document;
+      for (const selector of ['.mode-description', '.mode-section-heading p']) {
+        const descriptions = [...doc.querySelectorAll(selector)].map((node) =>
+          node.textContent.trim(),
+        );
+        expect(descriptions).toEqual(HOME_MODES.cards.map((card) => pick(locale, card.body)));
+      }
       expect(doc.querySelector('#cta-title')?.textContent?.trim()).toBe(
         pick(locale, HOME_DEVICES.title),
       );
       expect(doc.querySelector('.devices-copy p')?.textContent?.trim()).toBe(
         pick(locale, HOME_DEVICES.body),
       );
-      expect(html).toContain('data-speed-demo');
+      expect(html).not.toContain('data-speed-demo');
     }
   });
 

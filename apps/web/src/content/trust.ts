@@ -8,17 +8,24 @@ export const TRUST_TITLE: Copy = {
 
 export const TRUST_COPY = {
   heading: {
-    'zh-CN': '你的语音和文字会去哪里？',
+    'zh-CN': '你的语音和文字，\n分别发给谁？',
     'en-US': 'Where do your voice and text go?',
-    'zh-TW': '你的語音和文字會到哪裡？',
+    'zh-TW': '你的語音和文字，\n分別傳給誰？',
   },
   intro: {
     'zh-CN':
-      '口述音频从设备直达语音识别服务。口述历史保存在你的设备上，词典条目随账户同步。Pressay 不使用你的语音或文字训练模型。',
+      '语音识别时，音频从你的设备直达识别服务商，不经过 Pressay 服务器。Pressay 和文字处理服务商在云端整理转写文字，使用本次任务所需的上下文。',
     'en-US':
-      'Dictation audio goes straight from your device to the speech recognition service. Dictation history stays on your device, and dictionary entries sync through your account. Pressay does not use your voice or text to train models.',
+      'Your device sends dictation audio directly to the speech recognition provider, bypassing Pressay’s servers. Pressay and its text processing providers refine the transcript in the cloud using the context needed for your task.',
     'zh-TW':
-      '口述音訊從裝置直達語音辨識服務。口述歷史紀錄儲存在你的裝置上，詞典條目隨帳戶同步。Pressay 不使用你的語音或文字訓練模型。',
+      '語音辨識時，音訊從你的裝置直接傳給辨識服務商，不經過 Pressay 伺服器。Pressay 和文字處理服務商在雲端整理轉錄文字，使用這次任務所需的上下文。',
+  },
+  safeguards: {
+    'zh-CN': '口述历史保存在你的设备上，词典条目随账户同步。Pressay 不使用你的语音或文字训练模型。',
+    'en-US':
+      'Dictation history stays on your device. Your dictionary syncs through your account. Pressay does not use your voice or text to train models.',
+    'zh-TW':
+      '口述記錄儲存在你的裝置上，詞典條目隨帳戶同步。Pressay 不會使用你的語音或文字訓練模型。',
   },
   navigation: { 'zh-CN': '页内导航', 'en-US': 'On this page', 'zh-TW': '頁內導覽' },
   data: { 'zh-CN': '数据流向', 'en-US': 'How data moves', 'zh-TW': '資料流向' },
@@ -48,6 +55,35 @@ export const TRUST_COPY = {
     'zh-TW': '查看完整的資料控制說明',
   },
 } satisfies Record<string, Copy>;
+
+export const TRUST_ROUTES = [
+  {
+    title: {
+      'zh-CN': '语音直达识别服务商',
+      'en-US': 'Audio goes to the speech provider',
+      'zh-TW': '語音直接傳給辨識服務商',
+    },
+    body: {
+      'zh-CN': '识别时，音频从你的设备直接发送给语音识别服务商，不经过 Pressay 服务器。',
+      'en-US':
+        'Your device sends dictation audio directly to the speech recognition provider. The audio bypasses Pressay’s servers.',
+      'zh-TW': '語音辨識時，你的裝置直接將音訊傳給語音辨識服務商，不經過 Pressay 伺服器。',
+    },
+  },
+  {
+    title: {
+      'zh-CN': '文字由 Pressay 在云端整理',
+      'en-US': 'Pressay refines the text in the cloud',
+      'zh-TW': '文字由 Pressay 在雲端整理',
+    },
+    body: {
+      'zh-CN': 'Pressay 和文字处理服务商会收到转写后的文字，以及本次任务所需的上下文。',
+      'en-US':
+        'Pressay and its text processing providers receive the transcript and the context needed for your request.',
+      'zh-TW': 'Pressay 和文字處理服務商會收到轉錄後的文字，以及這次任務所需的上下文。',
+    },
+  },
+] satisfies { title: Copy; body: Copy }[];
 
 interface Scenario {
   title: Copy;
@@ -174,17 +210,15 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
   {
     title: { 'zh-CN': '主动提交反馈', 'en-US': 'Feedback you send', 'zh-TW': '主動提交意見回饋' },
     summary: {
-      'zh-CN': '反馈可能附带当次口述内容和本机录音',
-      'en-US': 'Feedback may include content and a local recording from that dictation.',
-      'zh-TW': '意見回饋可能附帶當次口述內容和本機錄音',
+      'zh-CN': '如果该条记录有本机录音，发送反馈时会一并上传',
+      'en-US': 'If the entry has a local recording, sending feedback uploads it too.',
+      'zh-TW': '若該筆紀錄有本機錄音，送出意見回饋時會一併上傳',
     },
     sent: {
-      'zh-CN':
-        '反馈文字、该次口述的相关内容和设备诊断信息。如果该条记录有本机录音，反馈会附上录音。',
+      'zh-CN': '你写的反馈、这条口述的文字和已保存的上下文、本机录音（如有）及设备诊断信息。',
       'en-US':
-        'Your feedback, relevant content from that dictation, and device diagnostics. If a local recording exists for the entry, it is attached.',
-      'zh-TW':
-        '意見回饋文字、當次口述的相關內容和裝置診斷資訊。若該筆紀錄有本機錄音，送出時會附上錄音。',
+        'Your feedback, the text and saved context for that entry, its local recording if available, and device diagnostics.',
+      'zh-TW': '你寫的意見回饋、這筆口述的文字和已儲存的上下文、本機錄音（如有）及裝置診斷資訊。',
     },
     recipient: {
       'zh-CN': 'Pressay。所附录音由设备直接上传至 Pressay 的私有存储。',

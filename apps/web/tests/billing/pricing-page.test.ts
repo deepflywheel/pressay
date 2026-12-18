@@ -1,11 +1,13 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
+import { HOME_PRIVACY } from '../../src/content/home';
 import { pick } from '../../src/content/locale-copy';
 import {
   ENTERPRISE_FEATURES,
   ENTERPRISE_FEATURES_HEADING,
   FREE_FEATURES,
+  PRICING_AUDIO,
   PRICING_HERO,
   PRICING_PLANS,
   PRICING_PRICE,
@@ -17,7 +19,26 @@ import { LOCALES, pageHtml, renders } from '../support/site';
 
 // Check plan contents and the initial read-only state before the pricing API responds.
 describe('定价页', () => {
-  it('Free 九条能力，Pro 增加三条，Enterprise 展示团队需求讨论项', () => {
+  it('所有方案共用音频直连说明，三语均可在方案选择前查看数据流向', () => {
+    for (const { locale, prefix } of LOCALES) {
+      const doc = new JSDOM(pageHtml(prefix, 'pricing')).window.document;
+      const note = doc.querySelector('main .page-hero .pricing-audio')!;
+      expect(note.querySelector('span')?.textContent).toBe(pick(locale, PRICING_AUDIO));
+      expect(note.querySelector('a')?.getAttribute('href')).toBe(`/${prefix}/trust/`);
+      expect(note.querySelector('a')?.textContent?.trim()).toBe(
+        pick(locale, HOME_PRIVACY.dataFlow),
+      );
+      expect(doc.querySelector('main')?.textContent).not.toMatch(
+        /隐私保护|隱私保護|Privacy protection/iu,
+      );
+      const plans = doc.querySelector('[role="group"][aria-describedby="pricing-audio"]')!;
+      expect(plans.querySelectorAll('[data-plan]')).toHaveLength(3);
+      expect(note.querySelector('span')?.id).toBe('pricing-audio');
+      expect(doc.querySelectorAll('.pricing-audio')).toHaveLength(1);
+    }
+  });
+
+  it('Free 八条能力，Pro 增加三条，Enterprise 展示团队需求讨论项', () => {
     expect(PRICING_PLANS.map((plan) => plan.id)).toEqual(['free', 'pro', 'enterprise']);
     expect(FREE_FEATURES.map((feature) => feature.id)).toEqual([
       'unlimited-words',
@@ -28,7 +49,6 @@ describe('定价页', () => {
       'dictionary',
       'languages',
       'whisper-mode',
-      'privacy-protection',
     ]);
     expect(PRO_FEATURES.map((feature) => feature.id)).toEqual([
       'unlimited-realtime',
@@ -42,12 +62,12 @@ describe('定价页', () => {
     ]);
     for (const { locale, prefix } of LOCALES) {
       const html = pageHtml(prefix, 'pricing');
-      expect((html.match(/data-feature="/gu) ?? []).length, `${prefix} 定价页条目数`).toBe(15);
+      expect((html.match(/data-feature="/gu) ?? []).length, `${prefix} 定价页条目数`).toBe(14);
       // One neutral checkmark per benefit; only the plan action emphasizes Pro.
       const checks = new JSDOM(html).window.document.querySelectorAll(
         '[data-feature] > svg[data-plan-check]',
       );
-      expect(checks).toHaveLength(15);
+      expect(checks).toHaveLength(14);
       for (const check of checks) {
         expect(check.querySelector('path')).not.toBeNull();
         expect(check.getAttribute('width')).toBe('20');

@@ -12,6 +12,8 @@ import {
 } from '../lib/downloads';
 import { mobileAppLinkUrl, mobileAppQr } from '../lib/mobile-app-link';
 
+import { SOURCE_CODE_URL } from '../content/chrome';
+import { HOME_PRIVACY } from '../content/home';
 import { DOWNLOAD_META, DOWNLOAD_PAGE } from '../content/download';
 import { pick } from '../content/locale-copy';
 import Base from '../layouts/base.astro';
@@ -42,6 +44,21 @@ const QR = mobileAppQr();
   <section class="page-hero">
     <h1 class="site-title">{pick(locale, DOWNLOAD_PAGE.heading)}</h1>
     <p class="download-intro">{pick(locale, DOWNLOAD_PAGE.accountNote)}</p>
+    <div class="download-references">
+      <Link href={SOURCE_CODE_URL} target="_blank" rel="noopener noreferrer">
+        {pick(locale, HOME_PRIVACY.github)}
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none">
+          <path
+            d="M3 13 13 3M4 3h9v9"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </Link>
+      <Link href={localizedPath('/trust/', locale)}>{pick(locale, HOME_PRIVACY.dataFlow)}</Link>
+    </div>
   </section>
   <section class="download-groups">
     <Card className="download-group" aria-labelledby="download-desktop">
