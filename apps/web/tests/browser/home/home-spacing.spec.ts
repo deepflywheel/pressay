@@ -1,6 +1,45 @@
 import { expect, test } from '../fixtures';
 
 for (const locale of ['zh-hans', 'en', 'zh-hant']) {
+  test(`${locale} 口述字词连续淡入，标点跟随前一个字，末字在纠错前显示完整，停止重播从头开始`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(`/${locale}/`);
+    const demo = page.locator('.reply-demo[data-ready]');
+    const readTiming = () =>
+      demo.evaluate((root) => {
+        root.querySelector('button')!.click();
+        return [...root.querySelectorAll('.reply-speech b')].map((word) => {
+          const animations = word.getAnimations();
+          const timing = animations[0]!.effect!.getComputedTiming();
+          return {
+            text: word.textContent!,
+            count: animations.length,
+            start: timing.delay,
+            end: timing.endTime,
+          };
+        });
+      });
+    const words = await readTiming();
+    expect(words.length).toBeGreaterThan(10);
+    expect(words[0]!.start).toBeGreaterThan(145);
+    for (const [i, word] of words.entries()) {
+      expect(word.count).toBe(1);
+      expect(word.text).toMatch(/[\p{L}]/u);
+      const next = words[i + 1];
+      if (!next) break;
+      const gap = next.start - word.start;
+      expect(gap).toBeGreaterThan(150);
+      expect(gap).toBeLessThan(480);
+      if (!/\p{P}$/u.test(word.text)) expect(next.start).toBeLessThan(word.end);
+    }
+    expect(words.at(-1)!.end).toBeLessThan(4800);
+    await demo.getByRole('button').click();
+    await expect(demo).toHaveAttribute('data-reply', 'idle');
+    expect(await readTiming()).toEqual(words);
+  });
+
   for (const width of [320, 390, 640, 768, 980, 1024, 1280, 1440, 1728]) {
     test(`各章节按阅读顺序排列且不超出页面 ${locale} ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });

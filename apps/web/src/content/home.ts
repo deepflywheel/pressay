@@ -54,12 +54,11 @@ export const HOME_HERO = {
   replay: copy('重播演示', 'Replay demo', '重播示範'),
   close: copy('收起演示', 'Close demo', '收起示範'),
   speech: [
-    { words: copy('嗯，', 'Um,', '嗯，'), removed: true, duration: 600 },
-    { words: copy('我在', 'I’m at the', '我在'), removed: false, duration: 750 },
+    { words: copy('嗯，', 'Um,', '嗯，'), removed: true },
+    { words: copy('我在', 'I’m at the', '我在'), removed: false },
     {
       words: copy('南门，不对，', 'south gate. Sorry, the', '南門，不對，'),
       removed: true,
-      duration: 1800,
     },
     {
       words: copy(
@@ -68,7 +67,6 @@ export const HOME_HERO = {
         '西門。你別繞了，我去找你。',
       ),
       removed: false,
-      duration: 1650,
     },
   ],
   result: copy(

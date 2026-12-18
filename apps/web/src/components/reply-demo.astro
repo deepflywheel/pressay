@@ -29,7 +29,7 @@ const t = (value: Copy) => pick(locale, value);
         >
       </div>
       <p class="reply-speech">
-        {copy.speech.map(({ words, removed, duration }, i) => <span data-duration={duration}
+        {copy.speech.map(({ words, removed }, i) => <span
           >{removed ? <s>{t(words)}</s> : t(words)}{i < copy.speech.length - 1 && locale === 'en-US'
             ? ' '
             : ''}</span
@@ -89,23 +89,35 @@ const t = (value: Copy) => pick(locale, value);
     const answer = demo.querySelector('.reply-answer')!;
     const live = demo.querySelector('[aria-live]')!;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let timer: number | undefined;
+    const timers: number[] = [];
+    const reveals: Animation[] = [];
 
-    // Keep each phrase at its final size so later words never move the earlier ones.
-    for (const phrase of phrases) {
+    // Give the card time to enter and let the last word settle before correcting it.
+    const listeningMs = 4800;
+    const introMs = 260;
+    const fadeMs = 380;
+    const holdMs = 170;
+    const cues: { node: HTMLElement; at: number }[] = [];
+    let beat = 0;
+    const starts = phrases.map((phrase) => {
       const text = phrase.querySelector('s') ?? phrase;
-      const words = text.textContent!.split(/(\s+)|(?=[\u3000-\u9fff])/u).filter(Boolean);
-      const interval = Number(phrase.dataset.duration) / words.length;
+      // Keep punctuation with the preceding character. Spaces reserve their final
+      // width but never consume a beat, including between English phrases.
+      const words = text.textContent!.match(/\s+|\p{Script=Han}\p{P}*|[^\s\p{Script=Han}]+/gu)!;
+      const start = beat;
       text.replaceChildren(
-        ...words.map((word, i) => {
+        ...words.map((word) => {
           if (!word.trim()) return word;
-          const fragment = document.createElement('b');
-          fragment.style.setProperty('--delay', `${Math.round(i * interval)}ms`);
-          fragment.textContent = word;
-          return fragment;
+          const node = document.createElement('b');
+          node.textContent = word;
+          cues.push({ node, at: beat });
+          beat += /[。.]$/u.test(word) ? 1.55 : /[，,]$/u.test(word) ? 1.35 : 1;
+          return node;
         }),
       );
-    }
+      return start;
+    });
+    const beatMs = (listeningMs - introMs - fadeMs - holdMs) / (cues.at(-1)?.at || 1);
 
     function show(state: 'idle' | 'listening' | 'writing' | 'complete') {
       // Preserve the last frame during the exit transition, even when stopped mid-sentence.
@@ -123,13 +135,19 @@ const t = (value: Copy) => pick(locale, value);
       caption.textContent = button.dataset[label]!;
     }
 
+    function clearReveals() {
+      for (const reveal of reveals.splice(0)) reveal.cancel();
+    }
+
     function reset() {
-      window.clearTimeout(timer);
+      for (const timer of timers.splice(0)) window.clearTimeout(timer);
+      for (const reveal of reveals) reveal.pause();
       show('idle');
       live.textContent = '';
     }
 
     function finish() {
+      timers.length = 0;
       show('complete');
       live.textContent = answer.textContent;
     }
@@ -139,6 +157,7 @@ const t = (value: Copy) => pick(locale, value);
         reset();
         return;
       }
+      clearReveals();
       if (reduce.matches) {
         finish();
         return;
@@ -147,19 +166,35 @@ const t = (value: Copy) => pick(locale, value);
       live.textContent = [question.textContent, ...phrases.map((node) => node.textContent)].join(
         '',
       );
-      phrases.forEach((phrase) => phrase.removeAttribute('data-spoken'));
-      let index = 0;
-      function speak() {
-        const phrase = phrases[index++];
-        if (!phrase) {
-          show('writing');
-          timer = window.setTimeout(finish, 450);
-          return;
-        }
-        phrase.setAttribute('data-spoken', '');
-        timer = window.setTimeout(speak, Number(phrase.dataset.duration));
+      // Start every fade on the same browser timeline. Timers only expose the
+      // upcoming phrase and advance the demo, never drive individual frames.
+      for (const { node, at } of cues) {
+        reveals.push(
+          node.animate(
+            { opacity: [0, 1] },
+            {
+              delay: introMs + at * beatMs,
+              duration: fadeMs,
+              easing: 'cubic-bezier(0.33, 0, 0.28, 1)',
+              fill: 'backwards',
+            },
+          ),
+        );
       }
-      speak();
+      phrases.forEach((phrase, index) => {
+        phrase.toggleAttribute('data-spoken', index === 0);
+        if (index === 0) return;
+        timers.push(
+          window.setTimeout(() => phrase.setAttribute('data-spoken', ''), starts[index]! * beatMs),
+        );
+      });
+      timers.push(
+        window.setTimeout(() => {
+          clearReveals();
+          show('writing');
+          timers.push(window.setTimeout(finish, 450));
+        }, listeningMs),
+      );
     });
     button.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') reset();

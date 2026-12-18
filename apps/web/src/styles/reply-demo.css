@@ -156,9 +156,13 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .reply-play:hover .waveform i,
-  .reply-demo[data-reply='listening'] .waveform i {
+  .reply-demo[data-reply='listening'] .reply-play .waveform i {
     animation: home-voice 0.48s ease-in-out infinite alternate;
     animation-delay: calc(var(--bar-index) * -0.17s);
+  }
+  /* An odd number of passes lets each bar settle at its resting height. */
+  .reply-demo[data-reply='listening'] .reply-caption .waveform i {
+    animation: home-voice 480ms ease-in-out calc(var(--bar-index) * 55ms) 9 alternate backwards;
   }
 
   .reply-demo[data-reply='idle'] .reply-stage {
@@ -182,20 +186,20 @@
       opacity 180ms,
       transform 180ms;
   }
-  .reply-stage[data-frame='listening'] [data-spoken] b {
-    animation: reply-spoken 240ms ease-out var(--delay) backwards;
-  }
-  .reply-speech s {
-    transition: color 350ms ease;
-  }
+  /* Fade in the final strike itself, including across wrapped lines. */
   .reply-stage[data-frame='writing'] s {
-    text-decoration: none;
-    background: linear-gradient(currentColor 0 0) 0 52% / 100% 1px no-repeat;
-    animation: reply-correct 340ms ease-in-out;
+    animation: reply-correct 320ms ease-in-out backwards;
+  }
+  .reply-stage[data-frame='writing'] span ~ span s {
+    animation-delay: 60ms;
   }
   @keyframes reply-correct {
     from {
-      background-size: 0% 1px;
+      color: var(--surface-foreground);
+      text-decoration-color: transparent;
+    }
+    to {
+      text-decoration-color: var(--muted);
     }
   }
   .reply-send {
@@ -209,11 +213,6 @@
   }
   .reply-stage[data-frame='complete'] .reply-answer {
     animation: reply-written 440ms cubic-bezier(0.2, 0.8, 0.22, 1);
-  }
-  @keyframes reply-spoken {
-    from {
-      opacity: 0;
-    }
   }
   @keyframes reply-written {
     from {
