@@ -6,11 +6,28 @@ export const TRUST_TITLE: Copy = {
   'zh-TW': '隱私與資料安全',
 };
 
+export const TRUST_COMPARE = {
+  label: {
+    'zh-CN': '实时口述的两种音频传输路径',
+    'en-US': 'Two ways to send audio during live dictation',
+    'zh-TW': '即時口述的兩種音訊傳送路徑',
+  },
+  direct: { 'zh-CN': 'Pressay 直连', 'en-US': 'Direct with Pressay', 'zh-TW': 'Pressay 直連' },
+  relay: { 'zh-CN': '中转示例', 'en-US': 'Relay example', 'zh-TW': '中轉範例' },
+  server: { 'zh-CN': '应用服务器', 'en-US': 'App server', 'zh-TW': '應用程式伺服器' },
+} satisfies Record<string, Copy>;
+
 export const TRUST_COPY = {
   heading: {
-    'zh-CN': '你的语音和文字，\n分别发给谁？',
-    'en-US': 'Where do your voice and text go?',
-    'zh-TW': '你的語音和文字，\n分別傳給誰？',
+    'zh-CN': '口述音频，少一次中转',
+    'en-US': 'One less stop for your voice',
+    'zh-TW': '口述音訊，少一次中轉',
+  },
+  lead: {
+    'zh-CN': '实时口述时，音频直达语音识别服务商。Pressay 收到转写文字和必要上下文。',
+    'en-US':
+      'Live audio goes straight to the speech provider. Pressay receives the transcript and the context needed to refine it.',
+    'zh-TW': '即時口述時，音訊直達語音辨識服務商。Pressay 收到轉錄文字和必要的上下文。',
   },
   intro: {
     'zh-CN':
@@ -21,11 +38,10 @@ export const TRUST_COPY = {
       '語音辨識時，音訊從你的裝置直接傳給辨識服務商，不經過 Pressay 伺服器。Pressay 和文字處理服務商在雲端整理轉錄文字，使用這次任務所需的上下文。',
   },
   safeguards: {
-    'zh-CN': '口述历史保存在你的设备上，词典条目随账户同步。Pressay 不使用你的语音或文字训练模型。',
+    'zh-CN': '口述历史留在本机，个人词典随账户同步。Pressay 不使用你的语音或文字训练模型。',
     'en-US':
       'Dictation history stays on your device. Your dictionary syncs through your account. Pressay does not use your voice or text to train models.',
-    'zh-TW':
-      '口述記錄儲存在你的裝置上，詞典條目隨帳戶同步。Pressay 不會使用你的語音或文字訓練模型。',
+    'zh-TW': '口述記錄保留在本機，個人詞典隨帳戶同步。Pressay 不會使用你的語音或文字訓練模型。',
   },
   navigation: { 'zh-CN': '页内导航', 'en-US': 'On this page', 'zh-TW': '頁內導覽' },
   data: { 'zh-CN': '数据流向', 'en-US': 'How data moves', 'zh-TW': '資料流向' },
@@ -44,14 +60,14 @@ export const TRUST_COPY = {
   recipient: { 'zh-CN': '接收方', 'en-US': 'Who receives it', 'zh-TW': '接收方' },
   retention: { 'zh-CN': '留存', 'en-US': 'Retention', 'zh-TW': '保留方式' },
   providersIntro: {
-    'zh-CN': '按服务用途查看接收方、处理地域和接收的数据。',
-    'en-US': 'See who receives data, where it is processed, and what each service receives.',
-    'zh-TW': '依服務用途查看接收方、處理地區和接收的資料。',
+    'zh-CN': '查看各家服务商收到什么、在哪里处理。',
+    'en-US': 'See what each provider receives and where it processes your data.',
+    'zh-TW': '查看各家服務商收到哪些資料、在哪裡處理。',
   },
   policyLink: {
-    'zh-CN': '查看隐私政策中的披露',
-    'en-US': 'Read the disclosures in the Privacy Policy',
-    'zh-TW': '查看隱私權政策中的揭露',
+    'zh-CN': '查看隐私政策原文',
+    'en-US': 'Read the Privacy Policy',
+    'zh-TW': '查看隱私權政策原文',
   },
   controls: { 'zh-CN': '管理你的数据', 'en-US': 'Manage your data', 'zh-TW': '管理你的資料' },
   controlsLink: {
@@ -70,11 +86,11 @@ export const TRUST_ROUTES = [
     },
     body: {
       'zh-CN':
-        '实时识别默认使用 Soniox。两家服务都可用时，你也可以选择阿里云百炼。音频不经过 Pressay 服务器。',
+        '音频不经过 Pressay 服务器。默认使用 Soniox，两家服务都可用时，你也可以选择阿里云百炼。',
       'en-US':
-        'Soniox is the default for live transcription. When both services are available, you can choose Alibaba Cloud Model Studio. Your audio bypasses Pressay’s servers.',
+        'Your audio bypasses Pressay’s servers. Soniox is the default. When both services are available, you can choose Alibaba Cloud Model Studio.',
       'zh-TW':
-        '即時辨識預設使用 Soniox。兩家服務都可用時，你也可以選擇阿里雲百煉。音訊不經過 Pressay 伺服器。',
+        '音訊不經過 Pressay 伺服器。預設使用 Soniox，兩家服務都可用時，你也可以選擇阿里雲百煉。',
     },
   },
   {
@@ -124,11 +140,11 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
     },
     retention: {
       'zh-CN':
-        '「保存历史」决定本机录音保留多久。服务商的留存规则见 Pressay 设置中列出的隐私政策。',
+        '「保存历史」决定本机录音保留多久。录音到期时，App 会在运行期间或下次启动时清理。服务商的留存规则见 Pressay 设置中列出的隐私政策。',
       'en-US':
-        'Your history settings control how long your device keeps recordings. See each provider’s privacy policy in Pressay settings for its retention rules.',
+        'Your history settings control how long your device keeps recordings. The app clears expired recordings while running or the next time it opens. See each provider’s privacy policy in Pressay settings for its retention rules.',
       'zh-TW':
-        '「保存歷史紀錄」決定本機錄音保留多久。服務商的保留方式請見 Pressay 設定中列出的隱私權政策。',
+        '「保存歷史紀錄」決定本機錄音保留多久。錄音到期時，App 會在執行期間或下次啟動時清理。服務商的保留方式請見 Pressay 設定中列出的隱私權政策。',
     },
     link: { label: TRUST_COPY.providersLink, path: '/trust/#third-party-services' },
   },
@@ -166,9 +182,9 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
       'zh-TW': '文字整理與指令',
     },
     summary: {
-      'zh-CN': '按任务发送转写文字、上下文或你选中的文字',
+      'zh-CN': '按任务发送转写文字、上下文或你选中的文字。',
       'en-US': 'The request may include transcribed text, context, or text you selected.',
-      'zh-TW': '依任務傳送轉錄文字、上下文或你選取的文字',
+      'zh-TW': '依任務傳送轉錄文字、上下文或你選取的文字。',
     },
     sent: {
       'zh-CN':
@@ -192,20 +208,20 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
   },
   {
     title: {
-      'zh-CN': '自动添加到词典',
+      'zh-CN': '自动添加到你的词典',
       'en-US': 'Automatic dictionary additions',
-      'zh-TW': '自動新增至詞典',
+      'zh-TW': '自動新增至你的詞典',
     },
     summary: {
-      'zh-CN': '可能处理输入框修改前后的文字和应用名称',
-      'en-US': 'This may use the text field before and after your edit and the app name.',
-      'zh-TW': '可能處理輸入框修改前後的文字和 App 名稱',
+      'zh-CN': '可能处理输入框修改前后的文字和应用名称。',
+      'en-US': 'This may use text from before and after your edit, along with the app name.',
+      'zh-TW': '可能處理輸入框修改前後的文字和 App 名稱。',
     },
     sent: {
-      'zh-CN': '刚写入的文字、输入框修改前后的内容，以及可取得的应用名称。',
+      'zh-CN': '刚写入的文字、修改前后光标附近的文字（包括选中的内容），以及可获取的应用名称。',
       'en-US':
-        'The text just inserted, the contents of the field before and after your edit, and the app name when available.',
-      'zh-TW': '剛寫入的文字、輸入框修改前後的內容，以及可取得的 App 名稱。',
+        'The inserted text, nearby text before and after your edit (including any selection), and the app name when available.',
+      'zh-TW': '剛寫入的文字、修改前後游標附近的文字（包括選取的內容），以及可取得的 App 名稱。',
     },
     recipient: {
       'zh-CN': 'Pressay 与用于筛选词条的文字处理服务。',
@@ -229,9 +245,9 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
   {
     title: { 'zh-CN': '主动提交反馈', 'en-US': 'Feedback you send', 'zh-TW': '主動提交意見回饋' },
     summary: {
-      'zh-CN': '如果该条记录有本机录音，发送反馈时会一并上传',
-      'en-US': 'If the entry has a local recording, sending feedback uploads it too.',
-      'zh-TW': '若該筆紀錄有本機錄音，送出意見回饋時會一併上傳',
+      'zh-CN': '如果这条记录有本机录音，提交反馈时会一并上传给 Pressay。',
+      'en-US': 'If the entry has a local recording, sending feedback uploads it to Pressay.',
+      'zh-TW': '若該筆紀錄有本機錄音，送出意見回饋時會一併上傳給 Pressay。',
     },
     sent: {
       'zh-CN': '你写的反馈、这条口述的文字和已保存的上下文、本机录音（如有）及设备诊断信息。',
@@ -256,14 +272,18 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
 
 export const TRUST_CONTROLS = [
   {
+    symbol: 'M6 8v11h11M6.5 19a18 18 0 1 1 2 15M24 13v12l8 5',
     title: { 'zh-CN': '历史与录音', 'en-US': 'History and recordings', 'zh-TW': '歷史紀錄與錄音' },
     body: {
-      'zh-CN': '在 App 中调整「保存历史」或提前删除单条记录。',
-      'en-US': 'Change how long the app keeps history, or delete individual entries.',
-      'zh-TW': '在 App 中調整「保存歷史紀錄」或提前刪除單筆紀錄。',
+      'zh-CN': '在「保存历史」中选择保留时长或不保存。你也可以删除单条记录，或清空本机历史。',
+      'en-US':
+        'Choose how long to keep history or turn it off. You can also delete individual entries or clear all history on this device.',
+      'zh-TW':
+        '在「保存歷史紀錄」中選擇保留時間或不保留。你也可以刪除單筆紀錄，或清空本機歷史紀錄。',
     },
   },
   {
+    symbol: 'M10 37V11a5 5 0 0 1 5-5h23v36H15a5 5 0 0 1 0-10h23M18 15h13m-13 7h8m8 10v10',
     title: { 'zh-CN': '个人词典', 'en-US': 'Personal dictionary', 'zh-TW': '個人詞典' },
     body: {
       'zh-CN': '在个人词典中查看或删除词条。词条随账户同步到其他设备。',
@@ -273,6 +293,7 @@ export const TRUST_CONTROLS = [
     },
   },
   {
+    symbol: 'M31 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM6 41a17 13 0 0 1 21-13m4 3 11 11m0-11L31 42',
     title: { 'zh-CN': '注销账户', 'en-US': 'Account deletion', 'zh-TW': '刪除帳戶' },
     body: {
       'zh-CN': '在 App 中提交注销。账户数据的删除和保留规则见隐私政策。',
@@ -281,4 +302,4 @@ export const TRUST_CONTROLS = [
       'zh-TW': '在 App 中申請刪除帳戶。帳戶資料的刪除和保留規則請見隱私權政策。',
     },
   },
-] satisfies { title: Copy; body: Copy }[];
+] satisfies { title: Copy; body: Copy; symbol: string }[];

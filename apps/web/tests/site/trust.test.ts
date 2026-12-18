@@ -5,11 +5,11 @@ import { LOCALES, pageHtml } from '../support/site';
 const providerAnchor = 'third-party-services';
 const alternateProvider = /阿里云百炼|阿里雲百煉|Alibaba Cloud Model Studio/u;
 
-describe.each(LOCALES)('Trust page ($prefix)', ({ prefix }) => {
+describe.each(LOCALES)('隐私与数据安全页（$prefix）', ({ prefix }) => {
   const trustPath = `/${prefix}/trust/`;
   const privacyPath = `/${prefix}/privacy/`;
 
-  it('exposes the localized public page from the homepage and site footer', () => {
+  it('首页隐私区和页脚链接到同语言的公开详情页，页面可索引并提供数据控制入口', () => {
     const home = new JSDOM(pageHtml(prefix, '')).window.document;
     expect(home.querySelector(`#privacy a[href="${trustPath}"]`)).not.toBeNull();
     expect(home.querySelector(`footer a[href="${trustPath}"]`)).not.toBeNull();
@@ -53,7 +53,35 @@ describe.each(LOCALES)('Trust page ($prefix)', ({ prefix }) => {
     );
   });
 
-  it('renders the same provider disclosure as the privacy policy', () => {
+  it('实时音频对比只展示直连和匿名中转示例，仅中转路径经过应用服务器，图内无操作控件', () => {
+    const trust = new JSDOM(pageHtml(prefix, 'trust')).window.document;
+    const compare = trust.querySelector('.trust-compare')!;
+    expect(compare.querySelectorAll('[data-path]')).toHaveLength(2);
+    expect(
+      compare.querySelector('button, [role="button"], a, input, select, [tabindex]'),
+    ).toBeNull();
+
+    // Check the complete visible vocabulary independently of the copy module.
+    const labels = {
+      'zh-hans': ['Pressay 直连', '中转示例', '你的设备', '应用服务器', '语音识别服务商'],
+      'zh-hant': ['Pressay 直連', '中轉範例', '你的裝置', '應用程式伺服器', '語音辨識服務商'],
+      en: ['Direct with Pressay', 'Relay example', 'Your device', 'App server', 'Speech provider'],
+    } as const;
+    const [direct, relay, device, server, provider] = labels[prefix];
+    for (const [kind, nodes, words] of [
+      ['direct', ['device', 'provider'], [direct, device, provider]],
+      ['relay', ['device', 'server', 'provider'], [relay, device, server, provider]],
+    ] as const) {
+      const row = compare.querySelector(`[data-path="${kind}"]`)!;
+      expect(row.getAttribute('aria-label')).toBe(`${words[0]} · ${words.slice(1).join(' → ')}`);
+      expect(
+        [...row.querySelectorAll('[data-node]')].map((el) => el.getAttribute('data-node')),
+      ).toEqual(nodes);
+      expect(row.textContent?.replace(/\s+/gu, '')).toBe(words.join('').replace(/\s+/gu, ''));
+    }
+  });
+
+  it('第三方服务清单与同语言隐私政策的披露内容及顺序一致，并链接至该政策章节', () => {
     const trust = new JSDOM(pageHtml(prefix, 'trust')).window.document;
     const privacy = new JSDOM(pageHtml(prefix, 'privacy')).window.document;
     const list = (node: Element | null | undefined) =>
@@ -63,6 +91,14 @@ describe.each(LOCALES)('Trust page ($prefix)', ({ prefix }) => {
     expect(policyItems).not.toHaveLength(0);
     expect(list(trust.getElementById(providerAnchor))).toEqual(policyItems);
     expect(trust.querySelector(`a[href="${privacyPath}#${providerAnchor}"]`)).not.toBeNull();
+  });
+
+  it('自动添加词条说明修改前后的取材范围，含选中文字与应用名称', () => {
+    const trust = new JSDOM(pageHtml(prefix, 'trust')).window.document;
+    const sent = trust.querySelector('#data-use [data-slot="accordion-item"]:nth-child(4) dd');
+    expect(sent?.textContent).toMatch(
+      /修改前后光标附近.*选中的内容.*应用名称|修改前後游標附近.*選取的內容.*App 名稱|nearby text before and after.*selection.*app name/u,
+    );
   });
 
   it('不用展开即可区分实时识别与整段恢复的接收方和留存规则', () => {
