@@ -1,5 +1,6 @@
 ---
 import { Card, Link } from '@heroui/react';
+import InteriorHead from './interior-head.astro';
 import DeviceArt from './device-art.astro';
 import { DownloadButton } from '../react/download-button';
 
@@ -41,8 +42,7 @@ const QR = mobileAppQr();
   hideHeaderCta
   mainClass="download-page"
 >
-  <section class="page-hero">
-    <h1 class="site-title">{pick(locale, DOWNLOAD_PAGE.heading)}</h1>
+  <InteriorHead class="page-hero" title={pick(locale, DOWNLOAD_PAGE.heading)} landscape="none">
     <p class="download-intro">{pick(locale, DOWNLOAD_PAGE.accountNote)}</p>
     <div class="download-references">
       <Link href={SOURCE_CODE_URL} target="_blank" rel="noopener noreferrer">
@@ -59,7 +59,7 @@ const QR = mobileAppQr();
       </Link>
       <Link href={localizedPath('/trust/', locale)}>{pick(locale, HOME_PRIVACY.dataFlow)}</Link>
     </div>
-  </section>
+  </InteriorHead>
   <section class="download-groups">
     <Card className="download-group" aria-labelledby="download-desktop">
       <div class="download-group-header">
@@ -75,6 +75,7 @@ const QR = mobileAppQr();
       </div>
       <div class="download-options">
         <DownloadButton
+          actionIcon
           id="macos"
           href={MAC_DOWNLOAD_URL}
           download
@@ -91,6 +92,7 @@ const QR = mobileAppQr();
           <span>{pick(locale, DOWNLOAD_PAGE.mac)}</span>
         </DownloadButton>
         <DownloadButton
+          actionIcon
           id="windows"
           href={WINDOWS_DOWNLOAD_URL}
           download
@@ -135,7 +137,7 @@ const QR = mobileAppQr();
         <p>{pick(locale, DOWNLOAD_PAGE.mobileDescription)}</p>
       </div>
       <div class="download-options">
-        <DownloadButton id="ios" href={IOS.href} data-download-store={IOS.store}>
+        <DownloadButton actionIcon id="ios" href={IOS.href} data-download-store={IOS.store}>
           <img
             src="/platform-icons/apple-logo.svg"
             alt=""
@@ -152,7 +154,12 @@ const QR = mobileAppQr();
             )}</span
           >
         </DownloadButton>
-        <DownloadButton id="android" href={GOOGLE_PLAY_URL} data-download-store="google-play">
+        <DownloadButton
+          actionIcon
+          id="android"
+          href={GOOGLE_PLAY_URL}
+          data-download-store="google-play"
+        >
           <img
             src="/platform-icons/android.svg"
             alt=""

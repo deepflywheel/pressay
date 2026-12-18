@@ -158,6 +158,20 @@ const cases: Record<string, readonly RenderRun[]> = {
       excludes: ['class="download-computer"'],
     },
   ],
+  '../src/components/interior-head.astro': [
+    {
+      path: '/en/pricing/',
+      props: { headingId: 'pricing-heading', title: 'Pricing', class: 'page-hero' },
+      slots: { default: '<p>Plans</p>' },
+      contains: ['data-landscape="ridge"', 'id="pricing-heading"', '>Pricing</h1>', '<p>Plans</p>'],
+      excludes: ['<p class="interior-lead"'],
+    },
+    {
+      path: '/zh-hans/contact/',
+      props: { title: '联系我们', description: '欢迎来信', landscape: 'none' },
+      contains: ['data-landscape="none"', '>联系我们</h1>', '>欢迎来信</p>'],
+    },
+  ],
   '../src/components/install-ready.astro': [
     {
       path: '/en/download/ready/',

@@ -1,7 +1,10 @@
 ---
 import { Link } from '@heroui/react';
+import { FOOTER } from '../content/chrome';
 import { HOME_PRIVACY } from '../content/home';
+import { REFUND_TITLE } from '../content/refund';
 import Base from '../layouts/base.astro';
+import InteriorHead from './interior-head.astro';
 import '../styles/pricing.css';
 import Faq from '../react/faq';
 import PricingCards from '../react/pricing-cards';
@@ -23,8 +26,7 @@ const description = pick(locale, PRICING_META.description);
 ---
 
 <Base title={title} description={description} locale={locale} mainClass="pricing-page">
-  <section class="page-hero">
-    <h1 id="pricing-heading" class="site-title">{pick(locale, PRICING_HERO)}</h1>
+  <InteriorHead class="page-hero" headingId="pricing-heading" title={pick(locale, PRICING_HERO)}>
     <p class="pricing-audio">
       <span id="pricing-audio">{pick(locale, PRICING_AUDIO)}</span>
       <Link href={localizedPath('/trust/', locale)}>
@@ -40,17 +42,36 @@ const description = pick(locale, PRICING_META.description);
         </svg>
       </Link>
     </p>
-  </section>
+  </InteriorHead>
 
   <div class="pricing-width">
     <PricingCards client:load locale={locale} />
 
     <section class="pricing-questions" aria-labelledby="pricing-questions">
-      <h2 id="pricing-questions">{pick(locale, PRICING_FAQ_HEADING)}</h2>
+      <header>
+        <h2 id="pricing-questions">{pick(locale, PRICING_FAQ_HEADING)}</h2>
+        <div class="pricing-support">
+          {[
+            { href: '/refund/', label: REFUND_TITLE },
+            { href: '/contact/', label: FOOTER.contact },
+          ].map(({ href, label }) => <Link href={localizedPath(href, locale)}>
+            {pick(locale, label)}
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path
+                d="M2 8h12m-5-5 5 5-5 5"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </Link>)}
+        </div>
+      </header>
       <Faq
-        client:visible
-        items={PRICING_FAQS.map((faq, index) => ({
-          id: `faq-${index}`,
+        client:load
+        items={PRICING_FAQS.map((faq) => ({
+          id: `faq-${faq.id}`,
           question: pick(locale, faq.question),
           answer: pick(locale, faq.answer),
         }))}

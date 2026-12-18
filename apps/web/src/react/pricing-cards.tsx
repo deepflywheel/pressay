@@ -17,8 +17,9 @@ import {
   ENTERPRISE_FEATURES,
   ENTERPRISE_FEATURES_HEADING,
   REALTIME_QUOTA_INFO,
+  type PricingPlan,
 } from '../content/pricing';
-import { REALTIME_QUOTA_EXPLANATION } from '../content/free-allowance';
+import { REALTIME_QUOTA_EXPLANATION, REALTIME_QUOTA_SUMMARY } from '../content/free-allowance';
 import { BILLING_COPY } from '../content/billing';
 import { pick } from '../content/locale-copy';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
@@ -27,6 +28,31 @@ import { LinkButton } from './links';
 const ALLOWANCE_HOVER_CLOSE_DELAY_MS = 150;
 // When manually controlling hover and click-to-open, using Content independently requires explicit application of HeroUI's slot styles.
 const allowancePopoverStyles = popoverVariants();
+
+// One, two and three pulses, all sharing the same baseline and stroke weight.
+const WAVEFORMS = {
+  free: [1, 1, 2, 2, 3, 5, 10, 18, 26, 18, 10, 6, 4, 2, 1, 1, 1],
+  pro: [1, 2, 4, 9, 17, 24, 17, 9, 6, 12, 22, 32, 23, 13, 6, 2, 1],
+  enterprise: [1, 4, 12, 20, 12, 5, 9, 20, 30, 20, 9, 5, 12, 20, 12, 4, 1],
+} satisfies Record<PricingPlan['id'], number[]>;
+
+function PlanWaveform({ plan }: { plan: PricingPlan['id'] }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 68 36"
+      width="68"
+      height="36"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    >
+      {WAVEFORMS[plan].map((height, i) => (
+        <path key={i} d={`M${i * 4 + 2} ${18 - height / 2}v${height}`} />
+      ))}
+    </svg>
+  );
+}
 
 export default function PricingCards({ locale }: { locale: SiteLocale }) {
   const [plans, setPlans] = useState<GetBillingPlansResponse | null>(null);
@@ -91,14 +117,20 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
             className={`plan border shadow-none ${plan.id === 'pro' ? 'border-foreground' : 'border-border'}`}
           >
             <div data-plan-summary>
-              <h2>{plan.name}</h2>
+              <h2>
+                {plan.name}
+                <PlanWaveform plan={plan.id} />
+              </h2>
               <p className="plan-audience">{pick(locale, plan.audience)}</p>
               <div data-plan-price>
                 {plan.id === 'free' ? (
-                  <p className="plan-rate">
-                    <span>$0</span>
-                    <span>USD</span>
-                  </p>
+                  <>
+                    <p className="plan-rate">
+                      <span>$0</span>
+                      <span>USD</span>
+                    </p>
+                    <p className="plan-detail">{pick(locale, REALTIME_QUOTA_SUMMARY)}</p>
+                  </>
                 ) : plan.id === 'pro' ? (
                   <ProPrice locale={locale} catalog={catalog} failed={priceFailed} />
                 ) : (
@@ -120,6 +152,15 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
                   className="site-ink-action"
                 >
                   {managed ? pick(locale, BILLING_COPY.billing) : pick(locale, plan.cta)}
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
+                    <path
+                      d="M3 10h14m-6-6 6 6-6 6"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
                 </Link>
               ) : (
                 <LinkButton
@@ -231,7 +272,19 @@ function RealtimeAllowance({ locale }: { locale: SiteLocale }) {
           setOpen(pinned.current);
         }}
       >
-        <span aria-hidden="true">ⓘ</span>
+        <svg
+          aria-hidden="true"
+          width="17"
+          height="17"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        >
+          <circle cx="10" cy="10" r="8" />
+          <path d="M10 9.5v4M10 6.5v.2" />
+        </svg>
       </Button>
       <Popover.Content
         triggerRef={trigger}
@@ -285,10 +338,9 @@ function ProPrice({
     <>
       <p className="plan-rate">
         <span data-price-primary>{money(yearly, locale, 12 * yearly.intervalCount)}</span>
-        <span>{yearly.currency}</span>
       </p>
-      <p data-price-yearly className="plan-detail">
-        {pick(locale, PRICING_PRICE.yearly)}
+      <p className="plan-detail">
+        {yearly.currency} <span data-price-yearly>{pick(locale, PRICING_PRICE.yearly)}</span>
       </p>
       <p data-price-monthly className="plan-detail">
         <strong className="font-semibold text-foreground">{money(monthly, locale)}</strong>{' '}

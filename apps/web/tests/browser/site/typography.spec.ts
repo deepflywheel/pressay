@@ -209,10 +209,18 @@ for (const [prefix, locale] of [
             path,
           ).toBe(true);
           if (path === 'help') {
-            await expect(page.locator('main h2').first()).toHaveCSS('font-size', '30px');
-            await expect(page.locator('main h3').first()).toHaveCSS('font-size', '24px');
-            await expect(page.locator('main h3 + p').first()).toHaveCSS('font-size', '16px');
-            await expect(page.locator('main h3 + p').first()).toHaveCSS('line-height', '27.2px');
+            const mobile = width === 390;
+            const answer = page.locator('main h3 + p').first();
+            await expect(page.locator('main h2').first()).toHaveCSS(
+              'font-size',
+              mobile ? '27px' : '41.76px',
+            );
+            await expect(page.locator('main h3').first()).toHaveCSS(
+              'font-size',
+              mobile ? '19px' : '23px',
+            );
+            await expect(answer).toHaveCSS('font-size', mobile ? '16px' : '17px');
+            await expect(answer).toHaveCSS('line-height', mobile ? '28px' : '29.75px');
           }
           if (path.startsWith('download/') && path.endsWith('ready')) {
             await expect(page.locator('.install-ready-caption').first()).toHaveCSS(

@@ -1,8 +1,8 @@
 ---
-import { Card, Chip, Link } from '@heroui/react';
+import { Card, Link } from '@heroui/react';
 
-import '../styles/reading.css';
 import Base from '../layouts/base.astro';
+import InteriorHead from './interior-head.astro';
 import { desktopDownloads } from '../lib/downloads';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 
@@ -628,18 +628,16 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
 ---
 
 <Base title={pageTitle} description={pageDescription} locale={locale}>
-  <div class="reading-page updates">
-    <header class="reading-head">
-      <h1 class="site-title">{page.heading}</h1>
-      <p>{page.intro}</p>
-    </header>
+  <InteriorHead title={page.heading} description={page.intro} landscape="none" />
+  <div class="section updates">
     {years.map((year) => <section class="year" aria-labelledby={`year-${year}`}>
       <h2 id={`year-${year}`}>{year}</h2>
-      <ol>
+      <ol role="list">
         {visibleReleases
           .filter(({ date }) => date.startsWith(year))
           .map((release) => {
             const latest = release === visibleReleases[0];
+            const date = dateFormat.format(new Date(release.date));
             const Panel = latest ? Card : 'div';
             return <li class:list={['entry', { latest }]} id={`v${release.version}`}>
               <article
@@ -649,29 +647,31 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
                 <Panel>
                   <div class="meta">
                     <span class="version">v{release.version}</span>
-                    {latest && <Chip size="sm" variant="soft">{page.current}</Chip>}
-                    <time datetime={release.date}>{dateFormat.format(new Date(release.date))}</time>
-                  </div>
-                  <h3 id={`release-${release.version}`}>
-                    {release.title.split(/(?<=，)/u).map((phrase) => <span>{phrase}</span>)}
-                  </h3>
-                  <ul>
-                    {release.items.map((item) => <li
-                      class:list={{ 'text-balance': typeof item !== 'string' }}
+                    <div class="date">
+                      {latest && <span>{page.current}</span>}
+                      <time datetime={release.date}>{date}</time>
+                    </div>
+                    {latest && <Link
+                      href={localizedPath('/download/', locale)}
+                      className="site-ink-action"
                     >
-                      {typeof item === 'string' ? (
-                        item
-                      ) : (
-                        <><strong>{item.lead}</strong>{item.detail}</>
-                      )}
-                    </li>)}
-                  </ul>
-                  {latest && <Link
-                    href={localizedPath('/download/', locale)}
-                    className="site-ink-action mt-7 self-start"
-                  >
-                    {page.download}
-                  </Link>}
+                      {page.download}
+                    </Link>}
+                  </div>
+                  <div class="notes">
+                    <h3 id={`release-${release.version}`}>
+                      {release.title.split(/(?<=，)/u).map((phrase) => <span>{phrase}</span>)}
+                    </h3>
+                    <ul role="list">
+                      {release.items.map((item) => <li>
+                        {typeof item === 'string' ? (
+                          item
+                        ) : (
+                          <><strong>{item.lead}</strong>{item.detail}</>
+                        )}
+                      </li>)}
+                    </ul>
+                  </div>
                 </Panel>
               </article>
             </li>;
@@ -683,102 +683,57 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
 
 <style>
   .updates {
-    max-width: 960px;
-    --inset: clamp(26px, 3.25vw, 42px);
-    --rail: clamp(32px, 4vw, 62px);
-  }
-  .year {
-    display: grid;
-    grid-template-columns: 100px minmax(0, 1fr);
-    gap: 24px;
+    --column: max(34%, 284px);
+    --entry-gap: clamp(52px, 5.8vw, 80px);
+    --node: 14px;
+    --inset: clamp(28px, 3.2vw, 42px);
+    max-width: calc(1056px + 2 * var(--site-gutter));
+    padding-bottom: clamp(32px, 5vw, 72px);
+    overflow-wrap: anywhere;
   }
   .year + .year {
-    margin-top: 76px;
+    margin-top: 72px;
   }
   h2 {
-    position: sticky;
-    top: var(--site-anchor-offset);
-    align-self: start;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 28px;
     font-size: 24px;
     font-weight: 550;
-    line-height: 26px;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+    letter-spacing: -0.025em;
   }
-  .year:first-of-type h2 {
-    margin-top: var(--inset);
-  }
-  ol {
-    padding-inline-start: var(--rail);
-  }
-  .entry {
-    position: relative;
-    --node: 13px;
-    --dot: 7px;
-  }
-  .entry:not(:last-child) {
-    padding-bottom: clamp(40px, 5.5vw, 72px);
-  }
-  .latest {
-    --node: calc(var(--inset) + 13px);
-    --dot: 11px;
-  }
-  .entry:not(:last-child)::after {
+  h2::after {
     content: '';
-    position: absolute;
-    left: calc(0px - var(--rail));
-    top: var(--node);
-    bottom: -13px;
-    width: 1px;
-    background: var(--border);
+    flex: auto;
+    height: 1px;
+    background: var(--separator);
   }
-  .entry::before {
-    content: '';
-    position: absolute;
-    z-index: 1;
-    left: calc(0.5px - var(--rail));
-    top: var(--node);
-    transform: translate(-50%, -50%);
-    width: var(--dot);
-    height: var(--dot);
-    border-radius: 50%;
-    background: var(--border);
-  }
-  .latest::before {
-    background: var(--foreground);
-  }
-  .latest :global(.card) {
-    padding: var(--inset);
-    gap: 0;
-    background: var(--background);
-    border-radius: 22px;
-    box-shadow: none;
-  }
-  :global(.dark) .latest :global(.card) {
-    background: var(--surface);
+
+  article > :global(div) {
+    display: grid;
+    grid-template-columns: var(--column) minmax(0, 1fr);
   }
   .meta {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 8px 14px;
     font-size: 14px;
-    line-height: 26px;
+    line-height: 1.5;
     font-variant-numeric: tabular-nums;
+    gap: 8px;
   }
   .version {
-    font-size: 17px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    font-size: 22px;
+    font-weight: 550;
+    letter-spacing: -0.035em;
+    line-height: 1.25;
   }
   time {
     color: var(--muted);
   }
-  .latest time {
-    color: var(--foreground);
-  }
   h3 {
-    margin-top: 12px;
     font-size: 20px;
     line-height: 1.4;
     font-weight: 550;
@@ -789,47 +744,146 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
     display: inline-block;
     max-width: 100%;
   }
-  .latest h3 {
-    font-size: 26px;
-    margin-top: 18px;
-  }
   ul {
-    max-width: 700px;
-    margin-top: 14px;
+    margin-top: 16px;
     padding-left: 1.2em;
     list-style: disc;
     font-size: 16px;
-    line-height: 1.75;
+    line-height: 1.7;
     text-wrap: pretty;
   }
   ul li + li {
-    margin-top: 7px;
+    margin-top: 8px;
   }
   ul li::marker {
-    color: currentColor;
-    font-size: 0.75em;
+    color: var(--muted);
+    font-size: 0.72em;
   }
+
+  /* The archive rail aligns with the edge of the current release cover. */
+  .entry {
+    position: relative;
+  }
+  .entry:not(:last-child) {
+    padding-bottom: var(--entry-gap);
+  }
+  .entry:not(.latest) .notes {
+    padding-left: var(--inset);
+  }
+  .entry:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: var(--column);
+    top: var(--node);
+    bottom: calc(-1 * var(--node));
+    width: 1px;
+    background: var(--border);
+  }
+  .latest:not(:last-child)::before {
+    top: calc(100% - var(--entry-gap));
+  }
+  .entry:not(.latest)::after {
+    content: '';
+    position: absolute;
+    left: calc(var(--column) + 0.5px);
+    top: var(--node);
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: var(--muted);
+  }
+  .entry:target::after {
+    background: var(--foreground);
+  }
+
+  .latest :global(.card) {
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--separator);
+    border-radius: 24px;
+    box-shadow: none;
+  }
+  .latest .meta {
+    position: relative;
+    isolation: isolate;
+    justify-content: center;
+    gap: 18px;
+    padding: 40px 12px 58px;
+    background: var(--background);
+  }
+  .latest .meta::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: url('/images/ridge.webp') 34% bottom / cover;
+    mask-image: linear-gradient(transparent 20%, black);
+  }
+  :global(.dark) .latest .meta::before {
+    opacity: 0.6;
+  }
+  .latest .version {
+    font-size: clamp(76px, 8vw, 100px);
+    font-weight: 520;
+    letter-spacing: -0.05em;
+    line-height: 1;
+  }
+  .latest .date {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 12px;
+  }
+  .latest time {
+    padding-left: 12px;
+    border-left: 1px solid var(--muted);
+    color: var(--foreground);
+    line-height: 1.2;
+  }
+  .latest .notes {
+    align-self: center;
+    padding: var(--inset);
+  }
+  .latest h3 {
+    font-size: 26px;
+  }
+  .latest ul {
+    margin-top: 24px;
+    padding-left: 0;
+    list-style: none;
+    color: var(--muted);
+  }
+  .latest li + li {
+    margin-top: 16px;
+  }
+  strong {
+    display: block;
+    color: var(--foreground);
+    font-weight: 600;
+  }
+
   @media (max-width: 800px) {
     .updates {
-      --inset: 22px;
-      --rail: 21px;
-    }
-    .year {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 22px;
+      --inset: clamp(20px, 5vw, 32px);
+      --column: 5px;
+      --node: 11px;
     }
     h2 {
-      position: static;
+      gap: 16px;
+      margin-bottom: 18px;
       font-size: 20px;
     }
-    .year:first-of-type h2 {
-      margin-top: 0;
+    article > :global(div) {
+      grid-template-columns: minmax(0, 1fr);
     }
-    ol {
-      margin-inline-start: 5px;
+    .meta {
+      font-size: 13px;
     }
-    .latest h3 {
-      font-size: 21px;
+    .version {
+      font-size: 18px;
     }
     h3 {
       font-size: 18px;
@@ -837,12 +891,36 @@ const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone
     ul {
       font-size: 15px;
     }
-    .meta {
-      gap: 4px 8px;
-      font-size: 13px;
+    .latest:not(:last-child)::before {
+      display: none;
     }
-    .version {
-      font-size: 16px;
+    .entry:not(.latest) .notes,
+    .entry:not(.latest) .meta {
+      padding-left: calc(var(--column) + var(--inset));
+    }
+    .entry:not(.latest) .meta {
+      flex-direction: row;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .latest .meta {
+      padding-block: 20px 32px;
+      gap: 12px;
+    }
+    .latest .version {
+      font-size: 54px;
+    }
+    .latest .meta::before {
+      mask-image: linear-gradient(transparent 32%, black);
+    }
+    .latest h3 {
+      font-size: 21px;
+    }
+    .latest ul {
+      margin-top: 16px;
+    }
+    .latest li + li {
+      margin-top: 12px;
     }
   }
 </style>

@@ -2,12 +2,14 @@ import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
 import { HOME_PRIVACY } from '../../src/content/home';
+import { REALTIME_QUOTA_SUMMARY } from '../../src/content/free-allowance';
 import { pick } from '../../src/content/locale-copy';
 import {
   ENTERPRISE_FEATURES,
   ENTERPRISE_FEATURES_HEADING,
   FREE_FEATURES,
   PRICING_AUDIO,
+  PRICING_FAQS,
   PRICING_HERO,
   PRICING_PLANS,
   PRICING_PRICE,
@@ -19,6 +21,22 @@ import { LOCALES, pageHtml, renders } from '../support/site';
 
 // Check plan contents and the initial read-only state before the pricing API responds.
 describe('定价页', () => {
+  it('脚本启动前即可看见实时额度、完整问答和同语言退款与联系入口', () => {
+    for (const { locale, prefix } of LOCALES) {
+      const doc = new JSDOM(pageHtml(prefix, 'pricing')).window.document;
+      expect(doc.querySelector('[data-plan="free"] [data-plan-price]')?.textContent).toContain(
+        pick(locale, REALTIME_QUOTA_SUMMARY),
+      );
+      const answers = doc.querySelectorAll('[data-faq] [role="group"][aria-hidden="false"]');
+      expect(Array.from(answers, (answer) => answer.textContent)).toEqual(
+        PRICING_FAQS.map(({ answer }) => pick(locale, answer)),
+      );
+      for (const destination of ['refund', 'contact']) {
+        expect(doc.querySelector(`main a[href="/${prefix}/${destination}/"]`)).not.toBeNull();
+      }
+    }
+  });
+
   it('所有方案共用音频直连说明，三语均可在方案选择前查看数据流向', () => {
     for (const { locale, prefix } of LOCALES) {
       const doc = new JSDOM(pageHtml(prefix, 'pricing')).window.document;

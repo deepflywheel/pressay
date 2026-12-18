@@ -8,15 +8,17 @@ export interface FaqItem {
   readonly answer: string;
 }
 
-/**
- * Common issues on the pricing page: HeroUI Accordion default variant, causing the component to be displayed in the default layout when activated.
- * During the build phase, all Q&A are rendered (the collapsed answers remain in HTML and can be retrieved and searched within the page). They can only be expanded after the browser is activated.
- * Pre-activation issues remain disabled, clicks are not suppressed.
- */
+// Keep answers readable without JavaScript. Collapse only once the controls work.
 export default function Faq({ items }: { readonly items: readonly FaqItem[] }) {
   const hydrated = useHydrated();
   return (
-    <Accordion allowsMultipleExpanded isDisabled={!hydrated} data-faq>
+    <Accordion
+      key={hydrated ? 'interactive' : 'static'}
+      allowsMultipleExpanded
+      defaultExpandedKeys={hydrated ? [] : items.map((item) => item.id)}
+      isDisabled={!hydrated}
+      data-faq
+    >
       {items.map((item) => (
         <Accordion.Item key={item.id} id={item.id}>
           <Accordion.Heading>

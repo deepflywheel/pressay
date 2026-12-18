@@ -272,6 +272,7 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
 
 export const TRUST_CONTROLS = [
   {
+    anchor: 'history-and-dictionary',
     symbol: 'M6 8v11h11M6.5 19a18 18 0 1 1 2 15M24 13v12l8 5',
     title: { 'zh-CN': '历史与录音', 'en-US': 'History and recordings', 'zh-TW': '歷史紀錄與錄音' },
     body: {
@@ -283,6 +284,7 @@ export const TRUST_CONTROLS = [
     },
   },
   {
+    anchor: 'dictionary-learning',
     symbol: 'M10 37V11a5 5 0 0 1 5-5h23v36H15a5 5 0 0 1 0-10h23M18 15h13m-13 7h8m8 10v10',
     title: { 'zh-CN': '个人词典', 'en-US': 'Personal dictionary', 'zh-TW': '個人詞典' },
     body: {
@@ -293,6 +295,7 @@ export const TRUST_CONTROLS = [
     },
   },
   {
+    anchor: 'account-deletion',
     symbol: 'M31 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM6 41a17 13 0 0 1 21-13m4 3 11 11m0-11L31 42',
     title: { 'zh-CN': '注销账户', 'en-US': 'Account deletion', 'zh-TW': '刪除帳戶' },
     body: {
@@ -302,4 +305,4 @@ export const TRUST_CONTROLS = [
       'zh-TW': '在 App 中申請刪除帳戶。帳戶資料的刪除和保留規則請見隱私權政策。',
     },
   },
-] satisfies { title: Copy; body: Copy; symbol: string }[];
+] satisfies { title: Copy; body: Copy; symbol: string; anchor: string }[];

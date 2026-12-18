@@ -56,8 +56,8 @@ export const PRICING_PRICE = {
   },
   monthly: {
     'en-US': 'when billed monthly',
-    'zh-CN': '按月计费时',
-    'zh-TW': '按月計費時',
+    'zh-CN': '/ 月，按月计费',
+    'zh-TW': '/ 月，按月計費',
   },
   enterprise: ENTERPRISE_COPY.price,
   enterpriseDetail: ENTERPRISE_COPY.priceNote,

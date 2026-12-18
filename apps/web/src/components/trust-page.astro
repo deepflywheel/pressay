@@ -133,26 +133,32 @@ const services = THIRD_PARTY_SERVICES.blocks
         <div class="trust-intro">
           <h2 id="trust-data-heading">{t(copy.data)}</h2>
           <p>{t(copy.dataIntro)}</p>
+          <div class="technical-links trust-links">
+            <Link href={VOICE_FLOW_URL} target="_blank" rel="noopener noreferrer">
+              {t(HOME_PRIVACY.architecture)} <span aria-hidden="true">↗</span>
+            </Link>
+            <Link href={selfHostingUrl(locale)} target="_blank" rel="noopener noreferrer">
+              {t(HOME_PRIVACY.selfHost)} <span aria-hidden="true">↗</span>
+            </Link>
+          </div>
         </div>
         <TrustScenarios client:load locale={locale} />
-        <div class="technical-links trust-links">
-          <Link href={VOICE_FLOW_URL} target="_blank" rel="noopener noreferrer">
-            {t(HOME_PRIVACY.architecture)} <span aria-hidden="true">↗</span>
-          </Link>
-          <Link href={selfHostingUrl(locale)} target="_blank" rel="noopener noreferrer">
-            {t(HOME_PRIVACY.selfHost)} <span aria-hidden="true">↗</span>
-          </Link>
-        </div>
       </section>
 
-      <section id={THIRD_PARTY_SERVICES.id} aria-labelledby="trust-services-heading">
+      <section
+        class="trust-directory"
+        id={THIRD_PARTY_SERVICES.id}
+        aria-labelledby="trust-services-heading"
+      >
         <div class="trust-intro">
           <h2 id="trust-services-heading">{providersHeading}</h2>
           <p>{t(copy.providersIntro)}</p>
         </div>
         <ul class="trust-providers">
           {services.map(({ name, separator, detail }) => <li>
-            {name && <strong>{name}<span class="sr-only">{separator}</span></strong>}{detail}
+            {name && <strong>{name}<span class="sr-only">{separator}</span></strong>}<span
+              >{detail}</span
+            >
           </li>)}
         </ul>
         <div class="trust-links">
@@ -183,7 +189,9 @@ const services = THIRD_PARTY_SERVICES.blocks
               >
                 <path d={item.symbol} />
               </svg>
-              {t(item.title)}
+              <Link href={localizedPath('/data-controls/#' + item.anchor, locale)}>
+                {t(item.title)} <span aria-hidden="true">→</span>
+              </Link>
             </dt>
             <dd>{t(item.body)}</dd>
           </div>)}

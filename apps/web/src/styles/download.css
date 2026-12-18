@@ -1,5 +1,5 @@
 .download-page .page-hero {
-  padding-bottom: clamp(32px, 4.4vw, 64px);
+  padding-bottom: clamp(26px, 2.7vw, 42px);
 }
 .download-intro {
   color: var(--muted);
@@ -12,11 +12,11 @@
   display: flex;
   justify-content: center;
   gap: 22px;
-  margin-top: 6px;
+  margin-top: 12px;
 }
 .download-references a {
-  color: var(--muted);
-  font-size: 14px;
+  color: var(--foreground);
+  font-size: 15px;
   font-weight: 500;
   min-height: 40px;
   gap: 4px;
@@ -27,10 +27,10 @@
   text-underline-offset: 0.22em;
 }
 .download-groups {
-  width: min(980px, calc(100% - var(--site-gutter) * 2));
+  width: min(1100px, calc(100% - var(--site-gutter) * 2));
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: clamp(50px, 9vw, 130px);
+  column-gap: clamp(20px, 2.5vw, 36px);
   margin: 0 auto;
   padding-bottom: clamp(36px, 6vw, 88px);
 }
@@ -46,12 +46,16 @@
   border-radius: 0;
   text-align: center;
 }
+.download-group-header {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+}
 .download-group-name {
   font-size: clamp(27px, 2.4vw, 34px);
   letter-spacing: -0.035em;
   font-weight: 550;
   line-height: 1.24;
-  margin-block: 30px 10px;
+  margin-bottom: 10px;
 }
 .download-group-header p {
   color: var(--muted);
@@ -64,11 +68,31 @@
   align-items: center;
   justify-content: center;
   gap: clamp(24px, 3vw, 44px);
-  height: clamp(130px, 13vw, 175px);
+  height: clamp(182px, 16vw, 216px);
+  position: relative;
+  isolation: isolate;
+  padding-top: 20px;
+  margin-bottom: 26px;
+}
+.download-devices::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 12%;
+  z-index: -1;
+  border-radius: 22px;
+  background: url('/images/ridge.webp') center 54% / cover;
+  opacity: 0.66;
+}
+[aria-labelledby='download-mobile'] .download-devices::before {
+  background-image: url('/images/shore.webp');
+}
+.dark .download-devices::before {
+  opacity: 0.52;
 }
 .download-computer,
 .download-phone {
   width: auto;
+  max-width: 90%;
   height: 100%;
   filter: drop-shadow(0 10px 10px color-mix(in srgb, var(--color-float-shadow) 11%, transparent));
 }
@@ -80,8 +104,12 @@
     display: flex;
     flex-direction: column-reverse;
     align-items: center;
-    gap: 7px;
-    margin: 0;
+    align-self: center;
+    margin: -30px 0 0;
+    padding: 3px 4px 10px;
+    gap: 0;
+    border-radius: 14px;
+    background: var(--surface);
   }
   .download-qr figcaption {
     color: var(--foreground);
@@ -93,14 +121,20 @@
     width: 99px;
     height: 99px;
     border-radius: 12px;
-    box-shadow: 0 0 0 1px var(--separator);
   }
 }
 .download-options {
   display: grid;
   gap: 12px;
-  margin: 30px auto 0;
-  width: min(100%, 344px);
+  margin: 24px auto 0;
+  width: min(100%, 382px);
+}
+.download-options .download-platform-button {
+  justify-content: flex-start;
+  padding-inline: 22px;
+  height: auto;
+  white-space: normal;
+  text-align: start;
 }
 .download-platform-button {
   scroll-margin-top: var(--site-anchor-offset);
@@ -113,7 +147,16 @@
   border: 1px solid var(--border);
   box-shadow: none;
 }
-.download-platform-button:target {
+.download-platform-button svg {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+.download-options .download-platform-button:is(:hover, :focus-visible) {
+  color: var(--background);
+  background: var(--foreground);
+  border-color: transparent;
+}
+.download-options .download-platform-button:target {
   border-color: var(--foreground);
 }
 .download-platform-icon {
@@ -122,8 +165,12 @@
   flex: none;
   filter: brightness(0);
 }
-.dark .download-platform-icon {
+.dark .download-platform-icon,
+.download-options .download-platform-button:is(:hover, :focus-visible) img {
   filter: brightness(0) invert(1);
+}
+.dark .download-options .download-platform-button:is(:hover, :focus-visible) img {
+  filter: brightness(0);
 }
 @media (max-width: 767px) {
   .download-groups {
@@ -140,12 +187,11 @@
     order: -1;
   }
   .download-group[aria-labelledby='download-desktop'] {
-    margin-top: 46px;
-    padding-top: 46px;
-    border-top: 1px solid var(--separator);
+    margin-top: 48px;
   }
-  .download-group-name {
-    margin-block: 24px 9px;
+  .download-devices {
+    height: 168px;
+    margin-bottom: 18px;
   }
   .download-options {
     margin-top: 24px;
@@ -153,9 +199,7 @@
   .download-group-header p {
     font-size: 15px;
   }
-  .download-platform-button {
-    white-space: normal;
-    height: auto;
+  .download-options .download-platform-button {
     padding: 12px 16px;
   }
 }

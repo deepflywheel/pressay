@@ -1,7 +1,9 @@
 ---
-import { Link, Separator } from '@heroui/react';
+import { Link } from '@heroui/react';
+import InteriorHead from './interior-head.astro';
 import ReadingIndex from './reading-index.astro';
 import '../styles/reading.css';
+import '../styles/help.css';
 
 interface HelpItem {
   readonly id?: string;
@@ -13,6 +15,7 @@ interface HelpItem {
 interface HelpSection {
   readonly id: string;
   readonly title: string;
+  readonly topic?: string;
   readonly description: string;
   readonly items: readonly HelpItem[];
 }
@@ -24,83 +27,82 @@ interface Props {
 }
 
 const { heading, tocLabel, sections } = Astro.props;
+const symbols: Record<string, string> = {
+  install: 'M15 3v16m-6-6 6 6 6-6M4 19v4a3 3 0 0 0 3 3h16a3 3 0 0 0 3-3v-4',
+  hotkey: 'M10 10H6a4 4 0 1 1 4-4v18a4 4 0 1 1-4-4h18a4 4 0 1 1-4 4V6a4 4 0 1 1 4 4H10',
+  troubleshoot:
+    'M3 9V7a3 3 0 0 1 3-3h3m12 0h3a3 3 0 0 1 3 3v2m0 12v2a3 3 0 0 1-3 3h-3M9 26H6a3 3 0 0 1-3-3v-2m0-6h6l3-6 5 12 3-6h7',
+  account: 'M20 9a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM5 26a10 8 0 0 1 20 0',
+  faq: 'M27 15a12 12 0 1 1-24 0 12 12 0 1 1 24 0Zm-16-3a4 4 0 1 1 6 3.5q-2 1-2 2.5m0 4v.1',
+  support:
+    'M3 14a11 10 0 1 1 22 0 11 10 0 0 1-15 9.3L4 26l1-6a10 10 0 0 1-2-6Zm6 0h.2m4.8 0h.2m4.8 0h.2',
+};
 ---
 
-<article class="reading-page">
-  <header class="reading-head">
-    <h1 class="site-title">{heading}</h1>
-  </header>
+<article class="help-page">
+  <InteriorHead title={heading}>
+    <slot name="tools" />
+  </InteriorHead>
 
-  <div class="reading-grid">
-    <ReadingIndex label={tocLabel} items={sections} />
-    <div class="reading-body">
+  <div class="reading-page help-guide">
+    <ReadingIndex
+      label={tocLabel}
+      items={sections.map(({ id, title, topic }) => ({ id, title: topic ?? title }))}
+    />
+    <div class="help-topics">
       {sections.map((section) => <section id={section.id} aria-labelledby={`heading-${section.id}`}>
-        <h2 id={`heading-${section.id}`}>{section.title}</h2>
-        <p class="reading-intro">{section.description}</p>
-        <Separator />
-        {section.items.map((item) => <div class="answer">
-          <h3 id={item.id}>
-            {item.id ? (
-              <Link href={`#${item.id}`} className="question-link">
-                {item.question}
-                <svg
-                  width="17"
-                  height="17"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M10 13.9a5 5 0 0 1 0-7.1l3.1-3.1a5 5 0 0 1 7.1 7.1l-2 2m-4.2-2.7a5 5 0 0 1 0 7.1l-3.1 3.1a5 5 0 0 1-7.1-7.1l2-2"
-                  />
-                </svg>
-              </Link>
-            ) : (
-              item.question
-            )}
-          </h3>
-          <p>{item.answer}</p>
-          {item.link && <Link
-            href={item.link.href}
-            className="mt-1 min-h-11 gap-2 text-base font-medium"
+        <div class="topic-intro">
+          {symbols[section.id] && <svg
+            width="34"
+            height="34"
+            viewBox="0 0 30 30"
+            aria-hidden="true"
           >
-            {item.link.label}
-            <span aria-hidden="true">→</span>
-          </Link>}
-        </div>)}
+            <path d={symbols[section.id]} />
+          </svg>}
+          <h2 id={`heading-${section.id}`}>{section.title}</h2>
+          <p class="reading-intro">{section.description}</p>
+        </div>
+        <div class="topic-answers">
+          {section.items.map((item) => <div class="answer">
+            <h3 id={item.id}>
+              {item.id ? (
+                <Link href={`#${item.id}`} className="question-link">
+                  {item.question}
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M10 13.9a5 5 0 0 1 0-7.1l3.1-3.1a5 5 0 0 1 7.1 7.1l-2 2m-4.2-2.7a5 5 0 0 1 0 7.1l-3.1 3.1a5 5 0 0 1-7.1-7.1l2-2"
+                    />
+                  </svg>
+                </Link>
+              ) : (
+                item.question
+              )}
+            </h3>
+            <p>
+              {item.id === 'contact' ? (
+                <Link href={`mailto:${item.answer}`}>{item.answer}</Link>
+              ) : (
+                item.answer
+              )}
+            </p>
+            {item.link && <Link href={item.link.href} className="answer-action">
+              {item.link.label}
+              <span aria-hidden="true">→</span>
+            </Link>}
+          </div>)}
+        </div>
       </section>)}
-      <slot />
     </div>
+    <slot />
   </div>
 </article>
-
-<style>
-  .answer h3:not([data-slot]) {
-    font-size: 24px;
-    margin-top: 32px;
-  }
-  .answer :global(.question-link) {
-    font: inherit;
-    letter-spacing: inherit;
-    display: inline;
-    position: relative;
-  }
-  .answer svg {
-    margin-left: 0.4em;
-    vertical-align: middle;
-    display: inline-block;
-    color: var(--muted);
-  }
-  @media (hover: hover) {
-    .answer h3:not(:target) :global(.question-link:not(:hover, :focus-visible)) svg {
-      visibility: hidden;
-    }
-  }
-  .answer p {
-    font-size: 16px;
-    line-height: 1.7;
-  }
-</style>

@@ -1,15 +1,20 @@
 ---
-import { Typography } from '@heroui/react';
+import { Link, Typography } from '@heroui/react';
 
-import { localeTag, type SiteLocale } from '../lib/site-locale';
+import { localizedPath, localeTag, type SiteLocale } from '../lib/site-locale';
 
-import { HELP_META } from '../content/help';
+import { FOOTER, FOOTER_GROUPS } from '../content/chrome';
+import { LEGAL_PAGES, type LegalKind } from '../content/legal';
+import { REFUND_TITLE } from '../content/refund';
+import InteriorHead from '../components/interior-head.astro';
 import { pick } from '../content/locale-copy';
 import ReadingIndex from '../components/reading-index.astro';
 import '../styles/reading.css';
+import '../styles/policy.css';
 import Base from './base.astro';
 
 interface Props {
+  kind?: LegalKind | 'refund';
   title: string;
   description: string;
   heading: string;
@@ -19,7 +24,14 @@ interface Props {
   locale?: SiteLocale;
 }
 
-const { title, description, heading, updated, contents, locale } = Astro.props;
+const documents = [
+  { slug: 'privacy', label: FOOTER.privacy },
+  { slug: 'data-controls', label: LEGAL_PAGES['data-controls'].heading },
+  { slug: 'terms', label: FOOTER.terms },
+  { slug: 'cookies', label: LEGAL_PAGES.cookies.heading },
+  { slug: 'refund', label: REFUND_TITLE },
+];
+const { kind, title, description, heading, updated, contents, locale } = Astro.props;
 const language = locale ?? 'zh-CN';
 const updatedLabel = language === 'en-US' ? 'Last updated' : '最近更新';
 // Use UTC so a local build never shifts a published policy date.
@@ -32,19 +44,41 @@ const updatedText = updated
 ---
 
 <Base title={title} description={description} locale={locale}>
-  <article class="reading-page">
-    <header class="reading-head">
-      <h1 class="site-title">{heading}</h1>
+  <article class="policy-page">
+    <InteriorHead title={heading}>
       {updatedText && <p class="reading-date">
         {updatedLabel} <time datetime={updated}>{updatedText}</time>
       </p>}
-    </header>
+    </InteriorHead>
+    <div class="reading-page">
+      <nav class="policy-switch" aria-label={pick(language, FOOTER_GROUPS.legal)}>
+        {documents.map(({ slug, label }) => <Link
+          href={localizedPath('/' + slug + '/', language)}
+          aria-current={kind === slug ? 'page' : undefined}
+        >
+          {pick(language, label)}
+        </Link>)}
+      </nav>
 
-    <div class:list={[{ 'reading-grid': !!contents }]}>
-      {contents && <ReadingIndex label={pick(language, HELP_META.tocLabel)} items={contents} />}
-      <Typography.Prose className="reading-body">
-        <slot />
-      </Typography.Prose>
+      <div class:list={[{ 'reading-grid': !!contents }]}>
+        {contents && (
+          <ReadingIndex
+            label={pick(language, { 'zh-CN': '目录', 'zh-TW': '目錄', 'en-US': 'Contents' })}
+            items={contents}
+          />
+        )}
+        <Typography.Prose className="reading-body">
+          <slot />
+        </Typography.Prose>
+      </div>
+      <div class="policy-support">
+        <Link href={localizedPath('/help/', language)}
+          >{pick(language, FOOTER.help)} <span aria-hidden="true">→</span></Link
+        >
+        <Link href={localizedPath('/contact/', language)}
+          >{pick(language, FOOTER.contact)} <span aria-hidden="true">→</span></Link
+        >
+      </div>
     </div>
   </article>
 </Base>

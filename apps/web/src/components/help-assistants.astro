@@ -50,6 +50,9 @@ const assistants = [
 <style>
   .assistant-section {
     container-type: inline-size;
+    text-align: center;
+    margin-block: var(--space) 0;
+    scroll-margin-top: calc(var(--guide-top) + 36px);
   }
   .assistant-copy p {
     margin-top: 12px;
@@ -58,6 +61,7 @@ const assistants = [
   }
   .assistant-links {
     display: flex;
+    justify-content: center;
     gap: 0 clamp(16px, 5cqw, 32px);
     margin-top: 12px;
   }
