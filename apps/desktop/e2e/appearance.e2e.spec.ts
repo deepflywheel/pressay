@@ -582,11 +582,21 @@ test('pressay-rf-2026-09-15-3 首次设置六个工作场景、选择与指令�
 
   await expect(onboarding.getByTestId('runtime-profile-badge')).toHaveText('E2E');
   await expect(onboarding.getByTestId('provider-continue')).toBeEnabled();
-  await expect(onboarding.getByRole('link', { name: /Soniox/u })).toBeVisible();
+  await expect(
+    onboarding.getByRole('link', { name: 'Soniox · 隐私政策', exact: true }),
+  ).toBeVisible();
+  const flow = onboarding.getByRole('button', { name: '查看数据流向' });
+  await expect(onboarding.getByText('口述音频不经过 Pressay 服务器')).toBeVisible();
   for (const scheme of ['light', 'dark'] as const) {
     await setScheme(onboarding, scheme);
     await shoot(onboarding, `onboarding-provider-${scheme}`);
   }
+  await flow.click();
+  const details = onboarding.getByRole('dialog', { name: '口述数据流向' });
+  await expect(details.getByText(/ElevenLabs/u)).toBeVisible();
+  await onboarding.keyboard.press('Escape');
+  await expect(details).toBeHidden();
+  await expect(flow).toBeFocused();
   await onboarding.getByTestId('provider-continue').click();
   await expect(onboarding.getByTestId('permissions-continue')).toBeVisible();
   for (const scheme of ['light', 'dark'] as const) {

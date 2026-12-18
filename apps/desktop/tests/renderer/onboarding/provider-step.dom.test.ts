@@ -75,7 +75,41 @@ it('服务商选择页有焦点时拦截口述快捷键，离开后恢复', asyn
   expect(setShortcutDemoActive).toHaveBeenLastCalledWith(false);
 });
 
-it('首屏明确说明直传、文字、反馈和整段录音的边界，选择后等待保存成功才继续', async () => {
+it('多家可选时首屏强调用户选择和音频直传，查看数据流向后保留选择且不触发保存', async () => {
+  await render();
+  expect(host.querySelector('h1')?.textContent).toBe('你的声音，比文字更私人。');
+  expect(host.textContent).toContain('谁来把你的声音转成文字，由你决定。');
+  expect(host.textContent).toContain('口述音频不经过 Pressay 服务器');
+  expect(host.textContent).toContain('会尝试另一家');
+  expect(host.textContent).not.toMatch(/美国|中国北京|ElevenLabs|必要上下文|主动提交/u);
+  expect(
+    [...host.querySelectorAll('[role="link"]')].map((link) => link.getAttribute('aria-label')),
+  ).toEqual(['Soniox · 隐私政策', '阿里云百炼 · 隐私政策']);
+  await act(async () => radios()[1]!.click());
+  expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe('阿里云百炼');
+  const more = host.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
+  expect(more.textContent).toContain('查看数据流向');
+  await act(async () => more.click());
+  const dialog = document.querySelector('[role="dialog"]')!;
+  for (const phrase of [
+    '设备直达语音识别服务商',
+    '必要上下文',
+    '主动提交',
+    '可能自动',
+    'ElevenLabs',
+    '默认保留',
+  ]) {
+    expect(dialog.textContent).toContain(phrase);
+  }
+  await act(async () =>
+    dialog.querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!.click(),
+  );
+  expect(radios()[1]!.checked).toBe(true);
+  expect(updateSpeechProvider).not.toHaveBeenCalled();
+  expect(onNext).not.toHaveBeenCalled();
+});
+
+it('选择首选服务商后等待保存成功才继续，查看隐私政策不会改变选择', async () => {
   let complete!: () => void;
   updateSpeechProvider.mockReturnValueOnce(
     new Promise((resolve) => {
@@ -85,15 +119,6 @@ it('首屏明确说明直传、文字、反馈和整段录音的边界，选择�
   await render();
   expect(radios().map((input) => input.value)).toEqual(['soniox', 'bailian']);
   expect(proceed().disabled).toBe(true);
-  for (const phrase of [
-    '不经过 Pressay 服务器',
-    '必要上下文',
-    '主动提交',
-    'ElevenLabs',
-    '会尝试另一家',
-  ]) {
-    expect(host.textContent).toContain(phrase);
-  }
   await act(async () => host.querySelectorAll<HTMLElement>('[role="link"]')[1]!.click());
   expect(openExternal).toHaveBeenCalledWith(bailian.privacyPolicyUrl);
   expect(proceed().disabled).toBe(true);
@@ -116,7 +141,9 @@ it('仅一家可用时说明去向，保留原来的首选项', async () => {
   getProviders.mockResolvedValueOnce({ providers: [soniox] });
   await render('bailian');
   expect(radios()).toHaveLength(0);
-  expect(host.textContent).toContain('Soniox（美国）');
+  expect(host.textContent).toContain('你的口述将由这家服务商转成文字。');
+  expect(host.textContent).toContain('Soniox');
+  expect(host.textContent).not.toMatch(/美国|中国北京|由你决定/u);
   expect(host.textContent).not.toContain('尝试另一家');
   await act(async () => proceed().click());
   expect(updateSpeechProvider).not.toHaveBeenCalled();
@@ -168,6 +195,8 @@ it('设置复用同一份目录，切换后立即保存，失败可重试', asyn
     root.render(createElement(PrivacySection, { preferred: 'soniox', onOpenHistory: vi.fn() })),
   );
   expect(radios()[0]!.checked).toBe(true);
+  expect(host.textContent).toContain('Soniox（美国）');
+  expect(host.textContent).toContain('阿里云百炼（中国北京）');
   await act(async () => radios()[1]!.click());
   expect(updateSpeechProvider).toHaveBeenCalledExactlyOnceWith('bailian');
   await act(async () =>

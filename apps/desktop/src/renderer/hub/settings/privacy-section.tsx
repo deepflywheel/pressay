@@ -27,7 +27,7 @@ export function PrivacySection({
           </h3>
           <p className="text-sm text-muted">{t('settings.privacy.live_intro')}</p>
           <ProviderOptions
-            saveImmediately
+            surface="settings"
             directory={directory}
             value={preferred}
             onChange={(id) => void directory.save(id)}

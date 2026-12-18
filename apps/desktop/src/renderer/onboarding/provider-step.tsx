@@ -1,11 +1,23 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Button, Card, Separator } from '@heroui/react';
+import { Button, Card } from '@heroui/react';
 
 import { bridge } from '../shared/bridge.js';
 import { useDesktopLocalization } from '../shared/i18n.js';
 import { ArrowRightIcon, DisplayPulseIcon, MicIcon } from '../shared/icons.js';
-import { ProviderOptions, useSpeechProviders } from '../shared/speech-providers.js';
+import { Modal, ModalBody } from '../shared/modal.js';
+import {
+  ProviderOptions,
+  providerNameKey,
+  useSpeechProviders,
+} from '../shared/speech-providers.js';
 import { ActionRow, StepColumn, StepDescription, StepTitle } from './layout.js';
+
+const disclosureSections = [
+  ['settings.privacy.live', 'onboarding.provider_intro'],
+  ['onboarding.provider_text', 'home.text_privacy'],
+  ['settings.privacy.file', 'onboarding.provider_file'],
+  ['onboarding.provider_feedback_title', 'onboarding.provider_feedback'],
+] as const;
 
 export function ProviderStep({
   preferred,
@@ -17,6 +29,7 @@ export function ProviderStep({
   const { t } = useDesktopLocalization();
   const directory = useSpeechProviders();
   const { providers, saving, save } = directory;
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [choice, setChoice] = useState<string | null>(null);
   useEffect(() => {
     // Suppress voice shortcuts while choosing, even on a previously authorized device.
@@ -37,30 +50,63 @@ export function ProviderStep({
   }
 
   const visual = (
-    <Card className="w-full max-w-[360px] gap-4 p-6 text-sm leading-relaxed">
-      <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 py-2 text-center text-sm font-medium">
+    <Card className="w-full items-center gap-0 px-5 pt-8 pb-5 text-center">
+      <div className="grid w-full grid-cols-[1fr_minmax(56px,0.9fr)_1fr] items-start text-sm font-medium">
         <div className="grid justify-items-center gap-3">
-          <DisplayPulseIcon size={30} />
+          <span className="grid size-14 place-items-center rounded-full bg-background">
+            <MicIcon size={26} />
+          </span>
           {t('home.device')}
         </div>
-        <ArrowRightIcon size={20} className="mt-1.5 text-muted" />
+        <div aria-hidden className="flex h-14 items-center gap-1.5 text-muted">
+          <span className="h-px flex-1 bg-current" />
+          <span className="flex items-center gap-0.5 text-foreground">
+            {[4, 10, 17, 9, 23, 14, 7].map((height) => (
+              <span key={height} className="w-0.5 rounded-full bg-current" style={{ height }} />
+            ))}
+          </span>
+          <span className="relative h-px flex-1 bg-current">
+            <span className="absolute top-1/2 right-0 size-1.5 -translate-y-1/2 rotate-45 border-t border-r border-current" />
+          </span>
+        </div>
         <div aria-live="polite" className="grid justify-items-center gap-3">
-          <MicIcon size={30} />
-          <span data-no-localize>
-            {selected?.id === 'bailian'
-              ? t('settings.speech.bailian_name')
-              : (selected?.displayName ?? t('home.provider'))}
+          <span className="grid size-14 place-items-center rounded-full bg-background">
+            <DisplayPulseIcon size={26} />
+          </span>
+          <span data-no-localize className="text-balance">
+            {selected ? t(providerNameKey(selected.id)) : t('home.provider')}
           </span>
         </div>
       </div>
-      <Separator />
-      <div className="grid gap-2">
-        <h2 className="font-semibold">{t('onboarding.provider_detail')}</h2>
-        <p className="text-muted">{t('home.text_privacy')}</p>
-        <p className="text-muted">{t('onboarding.provider_feedback')}</p>
-      </div>
-      <Separator />
-      <p className="text-muted">{t('onboarding.provider_file')}</p>
+      <h2 className="mt-7 text-base font-semibold text-balance">
+        {t('onboarding.provider_bypass')}
+      </h2>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="mt-1 gap-1 text-sm text-muted"
+        aria-haspopup="dialog"
+        onPress={() => setDetailsOpen(true)}
+      >
+        {t('onboarding.provider_more')}
+        <ArrowRightIcon size={15} />
+      </Button>
+      <Modal
+        open={detailsOpen}
+        title={t('onboarding.provider_detail')}
+        onClose={() => setDetailsOpen(false)}
+      >
+        <ModalBody>
+          <dl className="grid gap-5 text-sm leading-relaxed">
+            {disclosureSections.map(([title, body]) => (
+              <div key={title}>
+                <dt className="font-semibold">{t(title)}</dt>
+                <dd className="mt-1 text-muted">{t(body)}</dd>
+              </div>
+            ))}
+          </dl>
+        </ModalBody>
+      </Modal>
     </Card>
   );
   return (
@@ -81,14 +127,21 @@ export function ProviderStep({
         />
       }
     >
-      <StepTitle>
-        {t(single ? 'onboarding.provider_single' : 'onboarding.provider_title')}
-      </StepTitle>
-      <StepDescription>{t('onboarding.provider_intro')}</StepDescription>
+      <StepTitle>{t('onboarding.provider_title')}</StepTitle>
+      <StepDescription>
+        {t(single ? 'onboarding.provider_single' : 'onboarding.provider_choose')}
+      </StepDescription>
       <div className="mt-7">
-        <ProviderOptions directory={directory} value={selected?.id ?? null} onChange={setChoice} />
+        <ProviderOptions
+          surface="onboarding"
+          directory={directory}
+          value={selected?.id ?? null}
+          onChange={setChoice}
+        />
         {providers && providers.length > 1 ? (
-          <p className="mt-1 text-sm text-muted">{t('onboarding.provider_change')}</p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            {t('onboarding.provider_change')}
+          </p>
         ) : null}
       </div>
     </StepColumn>

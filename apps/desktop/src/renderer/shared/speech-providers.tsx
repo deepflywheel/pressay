@@ -64,16 +64,20 @@ export function useSpeechProviders() {
   return { providers, retry, saving, failed, save };
 }
 
+export function providerNameKey(id: string) {
+  return id === 'soniox' ? 'settings.speech.soniox_name' : 'settings.speech.bailian_name';
+}
+
 export function ProviderOptions({
   directory,
   value,
   onChange,
-  saveImmediately = false,
+  surface,
 }: {
   directory: ReturnType<typeof useSpeechProviders>;
   value: string | null;
   onChange(id: string): void;
-  saveImmediately?: boolean;
+  surface: 'settings' | 'onboarding';
 }): ReactNode {
   const { t } = useDesktopLocalization();
   const { providers, retry, saving, failed } = directory;
@@ -98,8 +102,11 @@ export function ProviderOptions({
   }
 
   const single = providers.length === 1;
+  const inSettings = surface === 'settings';
   const options = providers.map((provider) => {
-    const name = t(provider.id === 'soniox' ? 'settings.speech.soniox' : 'settings.speech.bailian');
+    const name = inSettings
+      ? t(provider.id === 'soniox' ? 'settings.speech.soniox' : 'settings.speech.bailian')
+      : t(providerNameKey(provider.id));
     const label = <span className="text-sm font-medium">{name}</span>;
     return (
       <div
@@ -154,16 +161,18 @@ export function ProviderOptions({
           <p role="alert" className="text-sm text-danger">
             {t('onboarding.provider_save_error')}
           </p>
-          {saveImmediately ? (
+          {inSettings ? (
             <Button size="sm" variant="secondary" onPress={() => onChange(failed)}>
               {t('onboarding.provider_retry')}
             </Button>
           ) : null}
         </div>
       ) : null}
-      <p className="text-sm leading-relaxed text-muted">
-        {t(single ? 'onboarding.provider_only' : 'settings.speech.fallback')}
-      </p>
+      {inSettings ? (
+        <p className="text-sm leading-relaxed text-muted">
+          {t(single ? 'onboarding.provider_only' : 'settings.speech.fallback')}
+        </p>
+      ) : null}
     </div>
   );
 }
