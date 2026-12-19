@@ -572,11 +572,13 @@ class AuthStore extends EventEmitter {
 
   async signOut(): Promise<void> {
     this.cancelLogin();
+    const guard = ownerEpoch.guard();
     const token = this.state?.session.accessToken;
     if (token) {
       // Local clearance does not depend on server results, but failure cannot be silent: The token will remain valid on the server until it expires.
       // The server no longer recognizes this token (reauth), which is exactly what we want after logging out; it's not a failure.
       const result = await apiClient.signOut(token);
+      if (!guard.valid() || this.state?.session.accessToken !== token) return;
       if (!result.ok && result.action !== 'reauth')
         this.act('auth.session.sign_out.failed', result);
     }
