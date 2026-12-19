@@ -7,10 +7,13 @@ import {
 } from '../helpers/embedded-postgres.js';
 import { __setPoolForTests, getPool } from '../../src/platform/db/database.js';
 import { resetServerEnvForTests } from '../../src/config/env.js';
-import { configureBillingFixture, prepareMonthlyStripePayment } from './fixture.js';
-import { settlePayment } from '../../src/modules/billing/settlement.js';
+import { configureBillingFixture, prepareMonthlyStripePayment, metadata } from './fixture.js';
+import { settlePayment, settleRefund } from '../../src/modules/billing/settlement.js';
 import { sessionRepository } from '../../src/data-access/session.repository.js';
-import { usageRecordRepository } from '../../src/data-access/usage-record.repository.js';
+import {
+  currentUsagePeriod,
+  usageRecordRepository,
+} from '../../src/data-access/usage-record.repository.js';
 import { adminService } from '../../src/modules/admin/service.js';
 import { registerMeRoutes } from '../../src/modules/me/route.js';
 import { registerAuthRoutes } from '../../src/modules/auth/route.js';
@@ -102,4 +105,53 @@ it('[admin.paid-pro-unlimited] 已付 Pro 的 Admin 视图不限量，期满恢�
   expect(
     await usageRecordRepository.quotaPolicy(purchase.user, 'free', new Date(purchase.end * 1000)),
   ).toEqual({ source: 'free', limit: 50000 });
+});
+it('管理端批量权益与单账户退款、撤销退款及过期判定一致，调整记录不会重复累计用量', async () => {
+  const { user, subscription, payment, start, end } = await prepareMonthlyStripePayment();
+  await settlePayment(subscription, payment);
+  const now = new Date();
+  await getPool().query(
+    `INSERT INTO usage_records
+       (id,user_id,feature,word_count,created_at,request_id,realtime_period_start,realtime_run_id)
+     VALUES (gen_random_uuid(),$1,'dictate',5000,$2,'speech:paid',$3,gen_random_uuid())`,
+    [user, now, currentUsagePeriod(now).start],
+  );
+  const check = async (pro: boolean) => {
+    const policy = await usageRecordRepository.quotaPolicy(user, 'free', now);
+    expect(policy.source).toBe(pro ? 'pro' : 'free');
+    expect((await adminService.users(now)).users).toEqual([
+      expect.objectContaining({
+        id: user,
+        entitlementSource: policy.source,
+        wordsUsedThisPeriod: 5000,
+        wordsRemainingThisPeriod: pro ? null : 0,
+        totalRuns: 1,
+        totalWords: 5000,
+      }),
+    ]);
+    expect(await adminService.overview(now)).toMatchObject({
+      quotaExhaustedUsers: pro ? 0 : 1,
+      wordsThisPeriod: 5000,
+      runsThisPeriod: 1,
+    });
+  };
+  await check(true);
+  const refund = {
+    id: 're_full',
+    livemode: false,
+    amount: 1500,
+    currency: 'usd',
+    status: 'succeeded',
+    chargeId: payment.charge.id,
+    paymentIntentId: payment.intent.id,
+    createdAt: start + 1,
+    reason: null,
+    failureReason: null,
+    metadata,
+  };
+  await settleRefund(refund, null);
+  await check(false);
+  await settleRefund({ ...refund, status: 'failed', failureReason: 'declined' }, 0);
+  await check(true);
+  expect((await adminService.users(new Date(end * 1000))).users[0]?.entitlementSource).toBe('free');
 });

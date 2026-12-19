@@ -19,6 +19,7 @@ import {
 } from '../../src/data-access/usage-record.repository.js';
 import type { UserAccount } from '../../src/data-access/user.repository.js';
 import { userRepository } from '../../src/data-access/user.repository.js';
+import { resetServerEnvForTests } from '../../src/config/env.js';
 import { adminService } from '../../src/modules/admin/service.js';
 import { withTransaction, getPool } from '../../src/platform/db/database.js';
 import { useIsolatedDatabase } from '../helpers/postgres-test-db.js';
@@ -85,6 +86,76 @@ describe('额度提示档位', () => {
 });
 
 describe('Free / Pro 额度', () => {
+  it('用户与总览按批投影额度，查询次数不随用户数量增长', async () => {
+    const pool = getPool();
+    const queries = vi.spyOn(pool, 'query');
+    const measure = async (count: number) => {
+      queries.mockClear();
+      const { users } = await adminService.users();
+      const listQueries = queries.mock.calls.length;
+      const overview = await adminService.overview();
+      const overviewQueries = queries.mock.calls.length - listQueries;
+      expect(users).toHaveLength(count);
+      expect(overview.totalUsers).toBe(count);
+      return { listQueries, overviewQueries };
+    };
+    const small = await measure(3);
+    expect(small.listQueries).toBe(1);
+    await pool.query(`INSERT INTO users (id,email,created_at)
+      SELECT gen_random_uuid(), 'scale-'||n||'@df.test', now() FROM generate_series(1,500) n`);
+    expect(await measure(503)).toEqual(small);
+  });
+
+  it('总览区分七天活跃、本周使用和实时扣量，Beta 开关不影响用量或领取人数', async () => {
+    const now = new Date('2026-11-04T02:00:00Z');
+    const start = currentUsagePeriod(now).start;
+    const cutoff = new Date(now.getTime() - 7 * 86_400_000);
+    await betaProRepository.claim(member.id, now);
+    await getPool().query(
+      `INSERT INTO usage_records
+         (id,user_id,feature,word_count,created_at,request_id,realtime_period_start,realtime_run_id)
+       VALUES (gen_random_uuid(),$1,'dictate',5000,$4,'speech:a',$4,gen_random_uuid()),
+              (gen_random_uuid(),$2,'dictate',6000,$4,'speech:b',$4,gen_random_uuid()),
+              (gen_random_uuid(),$2,'dictate',250,$4,'speech:c',NULL,NULL),
+              (gen_random_uuid(),$3,'dictate',100,$5,'speech:d',NULL,NULL)`,
+      [owner.id, member.id, devAccount.id, start, cutoff],
+    );
+    const counters = {
+      totalUsers: 3,
+      activeUsersLast7Days: 3,
+      runsThisPeriod: 3,
+      wordsThisPeriod: 11250,
+      betaProGrantCount: 1,
+    };
+    expect(await adminService.overview(now)).toMatchObject({ ...counters, quotaExhaustedUsers: 1 });
+    const before = (await adminService.users(now)).users;
+    expect(before.map((user) => user.id)).toEqual([member.id, owner.id, devAccount.id]);
+    expect(before[0]).toMatchObject({
+      entitlementSource: 'pro',
+      totalWords: 6250,
+      wordsUsedThisPeriod: 6000,
+    });
+    expect(before[1]).toMatchObject({ entitlementSource: 'free', wordsRemainingThisPeriod: 0 });
+    try {
+      vi.stubEnv('PRESSAY_BETA_PRO_ENABLED', 'false');
+      resetServerEnvForTests();
+      expect(await adminService.overview(now)).toMatchObject({
+        ...counters,
+        quotaExhaustedUsers: 2,
+      });
+      expect((await adminService.users(now)).users[0]).toMatchObject({
+        entitlementSource: 'free',
+        wordsRemainingThisPeriod: 0,
+      });
+      expect((await adminService.overview(new Date(now.getTime() + 1))).activeUsersLast7Days).toBe(
+        2,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      resetServerEnvForTests();
+    }
+  });
+
   it('Free 用户默认使用Free 周额度，套餐仍保持 free', async () => {
     const quota = await usageRecordRepository.quota(member.id, member.plan);
     const policy = await usageRecordRepository.quotaPolicy(member.id, member.plan);
