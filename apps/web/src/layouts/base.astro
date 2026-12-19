@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import { BROWSER_PLATFORM_RUNTIME_SOURCE } from '../lib/browser-platform';
+import { WEBSITE_TRAFFIC_RUNTIME_SOURCE } from '../lib/website-traffic';
 import { darkColors, lightColors } from '../styles/discord-colors.generated.ts';
 
 import Footer from '../components/footer.astro';
@@ -146,11 +147,8 @@ const jsonLd = noIndex
     class:list={[{ 'compact-page flex min-h-svh flex-col': hideFooter }]}
     data-count-website-view={noIndex ? undefined : true}
   >
+    <script is:inline set:html={WEBSITE_TRAFFIC_RUNTIME_SOURCE} />
     <Header home={home} hideCta={hideHeaderCta} locale={locale} />
-    <script>
-      import { mountWebsiteTraffic } from '../lib/website-traffic';
-      mountWebsiteTraffic();
-    </script>
     <main class:list={[mainClass, { 'grid flex-1': hideFooter }]}>
       <slot />
     </main>
