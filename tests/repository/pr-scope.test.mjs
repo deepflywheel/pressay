@@ -347,3 +347,14 @@ test('公共输入与人工确认同时变更时保留全部验证和专项包�
     ['verify:attestation:bundles'],
   );
 });
+
+test('仅改公开文档也执行仓库检查，契约与混合变更保留原有门禁', () => {
+  const files = ['docs/architecture.md', 'docs/assets/badges/ios.svg'];
+  assert.deepEqual(scope(...files).reasons.repository, files);
+  assert.deepEqual(ids(plan(...files)), ['install', 'format:check', 'repository-tests']);
+  const server = 'apps/server/src/example.ts';
+  assert.deepEqual(ids(plan(...files, server)), [...ids(plan(server)), 'repository-tests']);
+  assert.equal(scope('contracts/example.md', ...files).full, true);
+  assert.throws(() => scope(), /未命中/u);
+  assert.throws(() => scope('artifacts/ci/example.json'), /未命中/u);
+});
