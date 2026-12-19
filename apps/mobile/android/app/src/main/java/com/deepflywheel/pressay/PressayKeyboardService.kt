@@ -1257,7 +1257,7 @@ class PressayKeyboardService :
    * When the characters are identical, `commitText` is replaced entirely; insert occurs only when no selection is made, or currently no selection is made `commitText`, at the position where the cursor is located.
    * In other cases, the materials are archived and returned, and no other selections or materials are covered.
    * A rewrite range ([scope]) is recomputed around the current cursor instead: it is replaced only when its text is
-   * identical to the frozen material, by deleting the parts around the cursor and committing over the selection.
+   * identical to the frozen material, by selecting that material and committing over it in a single write.
    */
   private fun writeBackCommandModeResult(
     id: String,
@@ -1294,7 +1294,10 @@ class PressayKeyboardService :
     val committed = writable && if (around == null) {
       connection?.commitText(result, 1) == true
     } else {
-      replaceRewriteRange(connection!!, around, result)
+      replaceRewriteRange(connection!!, around, hostSelectionStart, hostSelectionEnd, result) {
+        currentInputConnection === connection && keyboardVisible && !voiceDetachedFromUi &&
+          commandHost == hostSessionGeneration && currentSelection(connection).getOrNull() == around.text
+      }
     }
     if (committed) {
       // The command's write is the latest voice write: undo puts its material (the selection or the range) back.
@@ -1311,35 +1314,6 @@ class PressayKeyboardService :
     val target = runTerminalTarget()
     landInHistory(id, result, PressayRunMode.COMMAND, frozen, instruction) { copied, saved -> reportLanding(copied, saved, target) }
     finishEdit(null)
-  }
-
-  /**
-   * Replace exactly the material of [range] with [result], in one batch so the host sees a single edit. The
-   * whitespace around the material (blank lines included) is never touched: rich editors (ColorOS Notes) keep
-   * paragraph breaks they are asked to delete, so rewriting them would double them.
-   * Without that whitespace the span around the cursor is the material: delete it and commit over the (possibly
-   * empty) selection in the middle. Otherwise select the material by its absolute offsets, from the selection the
-   * editor last reported, and commit over it; with no reported selection nothing is written.
-   */
-  private fun replaceRewriteRange(
-    connection: android.view.inputmethod.InputConnection,
-    range: PressayRewriteRange,
-    result: String
-  ): Boolean {
-    if (range.lead.isEmpty() && range.gap.isEmpty()) {
-      connection.beginBatchEdit()
-      val replaced = connection.deleteSurroundingText(range.before, range.after) && connection.commitText(result, 1)
-      connection.endBatchEdit()
-      return replaced
-    }
-    if (hostSelectionStart < 0 || hostSelectionEnd < 0) return false
-    val start = hostSelectionStart - range.before + range.lead.length
-    val end = hostSelectionEnd + range.after - range.gap.length
-    if (start < 0 || end < start) return false
-    connection.beginBatchEdit()
-    val replaced = connection.setSelection(start, end) && connection.commitText(result, 1)
-    connection.endBatchEdit()
-    return replaced
   }
 
   private fun finishEdit(message: String?, hapticOnSuccess: Boolean = false) {
@@ -2404,5 +2378,32 @@ class PressayKeyboardService :
     /** Frozen, rewritten, and written-back decisions of the command mode; only length and boolean values are recorded, not the actual text. */
     private const val COMMAND_TAG = "PressayCommand"
     private const val TOUCH_CLOCK_TOLERANCE_MS = 5_000L
+  }
+}
+
+/**
+ * A batch groups edits but cannot roll them back. Select only the frozen material (excluding surrounding blank
+ * lines), verify that the editor selected it, and replace it in one call. Never delete before committing.
+ */
+internal fun replaceRewriteRange(
+  connection: android.view.inputmethod.InputConnection,
+  range: PressayRewriteRange,
+  cursorStart: Int,
+  cursorEnd: Int,
+  result: String,
+  selectionMatches: () -> Boolean
+): Boolean {
+  if (cursorStart < 0 || cursorEnd < cursorStart) return false
+  val start = cursorStart - range.before + range.lead.length
+  val end = cursorEnd + range.after - range.gap.length
+  if (start < 0 || end <= start || end - start != range.text.length) return false
+  if (!runCatching { connection.beginBatchEdit() }.getOrDefault(false)) return false
+  try {
+    return runCatching {
+      connection.setSelection(start, end) && selectionMatches() && connection.commitText(result, 1)
+    }.getOrDefault(false)
+  } finally {
+    // The editor can disappear while processing the selection or commit.
+    runCatching { connection.endBatchEdit() }
   }
 }
