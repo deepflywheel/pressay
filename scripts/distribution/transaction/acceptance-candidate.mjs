@@ -367,13 +367,14 @@ async function main(manifestArg) {
   const { gitRoot, productRoot, readJSON } = await import('./state.mjs');
   const { clientTargets } = await import('../publish-release.mjs');
   const m = readJSON(path.resolve(manifestArg));
+  const acceptanceDirectory = `acceptance-${m.head.slice(0, 9)}${m.refreshFrom ? '-' + m.web.sha256.slice(0, 12) : ''}`;
   assertAcceptanceSigningInputs(m.scope);
   const next = (out) => `下一步：pnpm run pressay:verify:release -- --candidate ${out}\n`;
   if (!m.scope?.macos && !m.scope?.windows) {
     // No desktop version released, manifest is not in the version directory: acceptance input and manifest candidate directory are side by side.
     const acceptanceRoot = path.join(
       path.dirname(path.dirname(path.resolve(manifestArg))),
-      `acceptance-${m.head.slice(0, 9)}`,
+      acceptanceDirectory,
     );
     const candidate = assembleServiceCandidate({
       root: gitRoot,
@@ -387,12 +388,7 @@ async function main(manifestArg) {
     );
     return;
   }
-  const acceptanceRoot = path.join(
-    gitRoot,
-    'artifacts/releases',
-    m.version,
-    `acceptance-${m.head.slice(0, 9)}`,
-  );
+  const acceptanceRoot = path.join(gitRoot, 'artifacts/releases', m.version, acceptanceDirectory);
   let previousWindowsInstaller, macOldDir, macInputDigest;
   if (m.scope.windows) {
     const previousVersion = m.windows?.previousVersion;

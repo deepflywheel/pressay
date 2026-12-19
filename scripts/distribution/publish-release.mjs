@@ -186,7 +186,21 @@ export const clientTargets = {
   },
 };
 
-/** The activated version is taken from the stored feed; when the list does not exist, it is read as empty. Whether to allow it is determined by the version line. */
+/** Read all active feeds. Only Android may legitimately lack a feed before the first release. */
+export function readActivatedVersions() {
+  return Object.fromEntries(
+    clientPlatforms.map((platform) => {
+      const { storeRoot, feed, firstReleaseAllowed, label } = clientTargets[platform];
+      const body = store().read(`${storeRoot}/${feed}`);
+      if (body === null && firstReleaseAllowed) return [platform, null];
+      const version = body === null ? null : YAML.parse(String(body))?.version;
+      if (typeof version !== 'string' || !semver.valid(version))
+        throw new Error(`无法读取 ${label} 已激活版本`);
+      return [platform, version];
+    }),
+  );
+}
+
 export function readClientClaims(version) {
   return Object.fromEntries(
     clientPlatforms.map((platform) => {
@@ -245,6 +259,76 @@ export function assertPreviousFeeds(m) {
     const current = feedDigest(store().read(`${storeRoot}/${feed}`));
     if (current !== (m[platform].previousFeedSha256 ?? null))
       throw new Error(`${label} feed 已偏离准备时的状态，禁止自动恢复`);
+  }
+}
+
+export function projectedClientVersions(m, live = readActivatedVersions()) {
+  return Object.fromEntries(
+    clientPlatforms.map((platform) => [platform, m.scope[platform] ? m.version : live[platform]]),
+  );
+}
+
+function stalePlatform(m, expected) {
+  return clientPlatforms.find((platform) => expected[platform] !== m.web.versions[platform]);
+}
+
+/** Under the product lock, check every scoped feed before the first write and every other platform's live version as well. */
+export function assertWebsiteProjection(m) {
+  if (['artifacts_ready', 'production_verified'].includes(m.state)) assertPreviousFeeds(m);
+  const expected =
+    m.state === 'clients_activated' ? readActivatedVersions() : projectedClientVersions(m);
+  const stale = stalePlatform(m, expected);
+  if (stale) {
+    const hint =
+      m.state === 'artifacts_ready'
+        ? '；用 init --refresh-from <旧清单> 在新目录重新准备并验收'
+        : '';
+    throw new Error(
+      `${clientTargets[stale].label} 应展示 ${expected[stale]}，候选官网投影的 ${m.web.versions[stale]} 已过期${hint}`,
+    );
+  }
+}
+
+/** A stale projection gets a new transaction. Never edit the frozen archive or reuse its acceptance receipt. */
+export function reusePreparedClients(m, previous) {
+  if (
+    !['local_verified', 'artifacts_ready'].includes(previous.state) ||
+    !previous.web ||
+    previous.ecs ||
+    previous.site ||
+    previous.production_verified_at ||
+    previous.head !== m.head ||
+    previous.version !== m.version ||
+    previous.deploymentFingerprint !== m.deploymentFingerprint ||
+    JSON.stringify(previous.rehearse) !== JSON.stringify(m.rehearse) ||
+    Object.keys(m.scope).some((key) => previous.scope[key] !== m.scope[key])
+  )
+    throw new Error('只可从尚未切换的同一候选、范围和环境重新准备官网');
+  assertPreviousFeeds(previous);
+  if (!stalePlatform(previous, projectedClientVersions(m)))
+    throw new Error('官网投影未过期，请沿用原事务');
+  for (const platform of clientPlatforms.filter((p) => m.scope[p])) {
+    const client = previous[platform];
+    if (!client?.preparedAt || client.head !== m.head || client.activatedAt)
+      throw new Error(`${platform} 必须已准备且尚未激活`);
+    m[platform] = client;
+  }
+  // Reuse paid work only when both the receipt and any semantic review still match. Waivers are per transaction.
+  for (const name of [
+    'fullRegression',
+    'contentRegression',
+    'onboardingRegression',
+    'segmentedNameRegression',
+  ]) {
+    const receipt = previous[name];
+    if (!receipt?.passedAt || receipt.waived) continue;
+    if (
+      receipt.head !== m.head ||
+      fileDigest(receipt.path) !== receipt.sha256 ||
+      (receipt.review && fileDigest(receipt.review.path) !== receipt.review.sha256)
+    )
+      throw new Error(`${name} 回执已改变或不属于候选 HEAD`);
+    m[name] = receipt;
   }
 }
 
@@ -426,6 +510,7 @@ export function activateClients(file, m, only = null) {
     if (!m[platform]?.preparedAt || m[platform].head !== m.head)
       throw new Error(`必须先完成同候选 ${clientTargets[platform].label} 准备`);
   }
+  assertWebsiteProjection(m);
   const targets = only ? [only] : scoped;
   for (const platform of targets) verifyRemote(m, platform);
   if (m.state === 'production_verified')

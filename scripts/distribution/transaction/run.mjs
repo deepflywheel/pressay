@@ -12,6 +12,9 @@ import {
   assertAndroidCandidateVersion,
   assertClientVersions,
   assertPreviousFeeds,
+  assertWebsiteProjection,
+  projectedClientVersions,
+  reusePreparedClients,
   clientTargets,
   liveDesktopVersion,
   prepareClient,
@@ -384,8 +387,23 @@ function initialize(file, options) {
       productionFingerprint: m.production.deploymentFingerprint,
     });
   }
+  if (options['refresh-from']) {
+    const source = path.resolve(options['refresh-from']);
+    if (path.dirname(source) === path.dirname(file))
+      throw new Error('重新准备官网必须使用新的发布目录');
+    const unlock = lockManifest(source);
+    try {
+      const previous = loadManifest(source);
+      checkEvidence(previous);
+      reusePreparedClients(m, previous);
+      m.refreshFrom = { path: source, sha256: fileDigest(source) };
+    } finally {
+      unlock();
+    }
+  }
   save(file, m);
   const verified = {
+    ...(m.refreshFrom ? { refreshFrom: m.refreshFrom } : {}),
     localCI: m.localCI,
     ...(m.releaseGates ? { releaseGates: m.releaseGates } : {}),
     ...(m.manualAttestation ? { manualAttestation: m.manualAttestation } : {}),
@@ -407,18 +425,6 @@ function walk(dir, prefix = '') {
       const name = path.join(prefix, entry.name);
       return entry.isDirectory() ? walk(dir, name) : [name];
     });
-}
-/** Website projected client version: For platforms within this scope, the candidate version will be used; for the rest, the currently activated version will be used; for Android, it will be null if not activated yet. */
-function projectedClientVersions(m) {
-  const claims = clientPlatforms.every((platform) => m.scope[platform])
-    ? null
-    : readClientClaims(m.version);
-  return Object.fromEntries(
-    clientPlatforms.map((platform) => [
-      platform,
-      m.scope[platform] ? m.version : claims[platform].activated || null,
-    ]),
-  );
 }
 function websiteVersionEnv(versions) {
   return {
@@ -713,6 +719,7 @@ async function deployCandidate(file, m, audio, commandAudio) {
       assertPrevious: async (ctx) => {
         if (ctx.record.previous.taskDefinition !== m.rollbackTaskDefinition)
           throw new Error('现网修订与 manifest 记录的回滚目标不一致');
+        assertWebsiteProjection(m);
         m.ecs = { previous: ctx.record.previous, candidate: ctx.record.candidate };
         save(file, m);
       },
@@ -721,12 +728,15 @@ async function deployCandidate(file, m, audio, commandAudio) {
         activateBackendSites(m, siteDeployment, sites(), () => save(file, m));
       },
       afterRecovery: async (ctx) => {
+        if (!m.ecs) return;
         m.snapshot = ctx.record.snapshot;
         rollbackSites(m, siteDeployment, sites());
       },
       canRollback: () =>
         ['artifacts_ready', 'backend_deployed', 'production_verified'].includes(m.state),
       onRecovered: async () => {
+        // No migration, traffic switch or pointer write occurred before assertPrevious completed.
+        if (!m.ecs) return;
         smoke(m);
         transition(file, m, 'rolled_back', {
           releaseId: m.rollbackRelease,
@@ -771,6 +781,7 @@ async function releaseClients(file, m, audio, commandAudio) {
   try {
     assertRuntime(m.production.taskDefinition);
     verifyProduct(m, audio, commandAudio);
+    assertWebsiteProjection(m);
     transition(file, m, 'production_verified', {
       runtimeHead: m.production.gitRef,
       releaseId: m.production.releaseId,
@@ -794,14 +805,7 @@ async function publishAndObserve(file, m) {
     activateClients(file, m);
   // No client activation available on the website; switch directly to the website after production validation.
   if (m.state === (clients ? 'clients_activated' : 'production_verified') && m.scope.web) {
-    const current = projectedClientVersions(m);
-    for (const platform of clientPlatforms) {
-      if (current[platform] !== m.web.versions[platform]) {
-        throw new Error(
-          `现网 ${clientTargets[platform].label} 已是 ${current[platform]}，候选官网投影的 ${m.web.versions[platform]} 已过期`,
-        );
-      }
-    }
+    assertWebsiteProjection(m);
     const previous = activateWebsite(m, siteDeployment, sites(), () => save(file, m));
     await awaitAlignedDownloads(siteOrigin(m), m.web.versions);
     transition(file, m, 'web_published', {
@@ -876,9 +880,12 @@ export async function runRelease(args) {
       'rehearse-site': { type: 'string' },
       'rehearse-api': { type: 'string' },
       'waive-full-regression': { type: 'string' },
+      'refresh-from': { type: 'string' },
     },
   });
   const [action, filename] = positionals;
+  if (values['refresh-from'] !== undefined && (action !== 'init' || !values['refresh-from']))
+    throw new Error('--refresh-from 仅用于 init 且需要旧清单路径');
   if (action === 'preflight' && (values.scope || filename) && positionals.length <= 2) {
     // Individual pre-check: Check before a long task starts. --scope is used before init, and the manifest is checked according to its scope and stage.
     await configureSiteDeployment();
