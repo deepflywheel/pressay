@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace Pressay.WindowsHelper;
 
 /// <summary>
@@ -112,23 +114,47 @@ internal static class TextInjector
 
     private static PendingRestore? pendingRestore;
 
+    internal sealed record ClipboardArchive(uint Sequence, DataObject? Contents);
+
+    internal static ClipboardArchive? Prepare(IntPtr clipboardOwner)
+    {
+        owner = clipboardOwner;
+        var sequence = Win32.GetClipboardSequenceNumber();
+        if (sequence == 0) return null;
+        try
+        {
+            var contents = TakeUserArchive();
+            return sequence == Win32.GetClipboardSequenceNumber()
+                ? new ClipboardArchive(sequence, contents) : null;
+        }
+        catch (Exception error)
+        {
+            HelperProtocol.Log($"clipboard_archive_failed:{error.GetType().Name}");
+            return null;
+        }
+    }
+
     /// <summary>Return after the target reads the text or the wait times out. Both the call and callback run on the hidden form’s STA thread.</summary>
-    internal static void Insert(string text, IntPtr clipboardOwner, string? observationTargetId, Action<InsertOutcome> completion)
+    internal static void Insert(string text, ClipboardArchive? backup, string? observationTargetId, Action<InsertOutcome> completion)
     {
         if (text.Length == 0)
         {
             completion(new InsertOutcome(true, null, null, null, null));
             return;
         }
-        owner = clipboardOwner;
-        var archived = TakeUserArchive();
+        if (backup is null)
+        {
+            completion(new InsertOutcome(false, "clipboard_protected", null, null, null));
+            return;
+        }
+        var archived = backup.Contents;
         var paste = new DeferredPaste(text, archived, observationTargetId, completion);
         try
         {
-            if (!WriteDeferred())
+            if (!WriteDeferred(backup.Sequence, out var replaced))
             {
-                paste.Settle(false, "injection_failed");
-                RestoreClipboard(archived);
+                paste.Settle(false, "clipboard_protected");
+                if (replaced) RestoreClipboard(archived);
                 return;
             }
             deferred = paste;
@@ -239,13 +265,21 @@ internal static class TextInjector
         }
     }
 
-    private static bool WriteDeferred()
+    private static bool WriteDeferred(uint sequence, out bool replaced)
     {
+        replaced = false;
         if (!Win32.OpenClipboardWithRetry(owner)) return false;
         try
         {
+            if (Win32.GetClipboardSequenceNumber() != sequence || !Win32.EmptyClipboard()) return false;
+            replaced = true;
+            if (pendingRestore is { } inherited)
+            {
+                pendingRestore = null;
+                inherited.Timer.Stop();
+                inherited.Timer.Dispose();
+            }
             return
-                Win32.EmptyClipboard() &&
                 Win32.DeclareDeferredClipboardFormat(Win32.CfUnicodeText) &&
                 Win32.SetClipboardBytes(Win32.RegisterClipboardFormat(ExcludeFromHistoryFormat), BitConverter.GetBytes(0)) &&
                 Win32.SetClipboardBytes(Win32.RegisterClipboardFormat(ExcludeFromMonitorFormat), BitConverter.GetBytes(0));
@@ -264,9 +298,6 @@ internal static class TextInjector
     {
         if (pendingRestore is { } inherited)
         {
-            pendingRestore = null;
-            inherited.Timer.Stop();
-            inherited.Timer.Dispose();
             // The grace period clipboard has been replaced by someone else: That's the user's current content, no old archives will be taken over.
             if (Win32.GetClipboardOwner() == owner) return inherited.Archived;
         }
@@ -385,30 +416,37 @@ internal static class TextInjector
 
     private static DataObject? ArchiveClipboard()
     {
-        try
+        var source = Clipboard.GetDataObject();
+        var formats = source?.GetFormats(false);
+        if (source is null || formats is null || formats.Length == 0)
         {
-            var source = Clipboard.GetDataObject();
-            if (source is null) return null;
-            var archive = new DataObject();
-            foreach (var format in source.GetFormats(false))
+            if (Win32.IsClipboardEmpty(owner)) return null;
+            throw new InvalidOperationException("clipboard_unavailable");
+        }
+
+        var archive = new DataObject();
+        foreach (var format in formats)
+        {
+            // Do not take ownership unless every advertised value can survive replacing its source.
+            var value = source.GetData(format, false)
+                ?? throw new InvalidOperationException("clipboard_format_unavailable");
+            if (value is Stream stream)
             {
+                var copy = new MemoryStream();
+                var position = stream.Position;
                 try
                 {
-                    var value = source.GetData(format, false);
-                    if (value is not null) archive.SetData(format, false, value);
+                    stream.Position = 0;
+                    stream.CopyTo(copy);
                 }
-                catch
-                {
-                    // Some applications place deferred-rendered objects in the clipboard; formats that cannot be obtained must be skipped.
-                    // Ensure that no rare format prevents the user from receiving this text delivery.
-                }
+                finally { stream.Position = position; }
+                copy.Position = 0;
+                value = copy;
             }
-            return archive;
+            else if (value is System.Drawing.Image image) value = image.Clone();
+            archive.SetData(format, false, value);
         }
-        catch
-        {
-            return null;
-        }
+        return archive;
     }
 
     private static bool TryRestoreClipboard(DataObject? archive)
@@ -427,6 +465,7 @@ internal static class TextInjector
 
     private static void RestoreClipboard(DataObject? archive)
     {
-        if (!TryRestoreClipboard(archive)) HelperProtocol.Log("clipboard_restore_failed:immediate");
+        if (Win32.GetClipboardOwner() == owner && !TryRestoreClipboard(archive))
+            HelperProtocol.Log("clipboard_restore_failed:immediate");
     }
 }

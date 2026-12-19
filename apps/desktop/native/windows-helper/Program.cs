@@ -168,9 +168,10 @@ internal static class Program
                             && observeTarget.ValueKind == JsonValueKind.True;
                         // UIA remains in the MTA command thread, isolated from the STA's clipboard message loop.
                         var observationTargetId = captureObservationTarget ? FocusContext.FocusedTargetIdentity() : null;
+                        var archive = OnHookThread(() => TextInjector.Prepare(host!.Handle));
                         OnHookThread(() => TextInjector.Insert(
                             text,
-                            host!.Handle,
+                            archive,
                             observationTargetId,
                             outcome => HelperProtocol.Result(id, new
                             {

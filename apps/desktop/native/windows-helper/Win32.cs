@@ -136,6 +136,20 @@ internal static class Win32
     internal static extern uint GetClipboardSequenceNumber();
 
     [DllImport("user32.dll", SetLastError = true)]
+    private static extern int CountClipboardFormats();
+
+    internal static bool IsClipboardEmpty(IntPtr owner)
+    {
+        if (!OpenClipboardWithRetry(owner)) return false;
+        try
+        {
+            Marshal.SetLastPInvokeError(0);
+            return CountClipboardFormats() == 0 && Marshal.GetLastPInvokeError() == 0;
+        }
+        finally { CloseClipboard(); }
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool OpenClipboard(IntPtr owner);
 
