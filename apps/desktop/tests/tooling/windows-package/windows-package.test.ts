@@ -951,7 +951,7 @@ describe('Windows 分发包', () => {
     // Only the target’s data is considered for processing: Devices that perform bypass reading (such as msrdc in WSLg) cannot access the actual content of the document. The format is preserved for later rendering purposes.
     // Measurement: msrdc comes within a few milliseconds after each change. If treated as a target, it will be marked as "written" without the text actually being entered into the input box.
     const renderCase = injector.slice(injector.indexOf('case Win32.WmRenderFormat:'));
-    const skip = renderCase.indexOf('!paste.TargetProcessIds.Contains(readerProcess)');
+    const skip = renderCase.indexOf('!allowedReaders.Contains(readerProcess)');
 
     expect(skip).toBeGreaterThan(-1);
     expect(skip).toBeLessThan(renderCase.indexOf('Read(paste);'));
@@ -982,7 +982,12 @@ describe('Windows 分发包', () => {
       'paste.Settle(false, "clipboard_protected")',
     );
     expect(program).toContain('clipboardCopied = outcome.Reason == "paste_not_consumed"');
-    expect(render).toContain('paste.State == PasteState.Waiting && reader.ProcessId');
+    expect(render).toMatch(
+      /var allowedReaders = paste\.State == PasteState\.Waiting\s*\? paste\.TargetProcessIds\s*: Win32\.ForegroundProcessIds\(\);/,
+    );
+    expect(render).toContain(
+      'reader.ProcessId is uint readerProcess && !allowedReaders.Contains(readerProcess)',
+    );
     const archive = body('private static DataObject? TakeUserArchive(');
     expect(archive).toContain('if (previous.State != PasteState.Abandoned)');
     expect(archive).not.toContain('deferred = null');
