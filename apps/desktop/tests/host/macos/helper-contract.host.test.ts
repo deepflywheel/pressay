@@ -1,10 +1,9 @@
-import { existsSync, mkdtempSync, writeFileSync, utimesSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { desktopArtifacts, desktopRoot as appRoot } from '../../../scripts/desktop-artifacts.mjs';
 
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, inject, it, vi } from 'vitest';
 
 import { helperContractCases } from '../../native/protocol/helper-contract-cases.js';
 
@@ -107,43 +106,5 @@ describe('helper 契约 · 真实 helper', () => {
 });
 
 it('macOS 原生观察快照不受全文长度限制，按选区截取且不切开代理对', () => {
-  const temporary = mkdtempSync(path.join(tmpdir(), 'pressay-field-swift-'));
-  try {
-    const main = path.join(temporary, 'main.swift');
-    writeFileSync(
-      main,
-      `
-import Foundation
-let prefix = String(repeating: "前", count: 25000)
-let suffix = String(repeating: "后", count: 25000)
-let selected = String(repeating: "选", count: 5000)
-precondition(FieldReader.localContent(prefix + selected + suffix, range: CFRange(location: 25000, length: 5000)) == String(repeating: "前", count: 5000) + selected + String(repeating: "后", count: 5000))
-precondition(FieldReader.localContent(prefix + selected + "选" + suffix, range: CFRange(location: 25000, length: 5001)) == nil)
-precondition(FieldReader.localContent(prefix + suffix, range: CFRange(location: 25000, length: 0)) == String(repeating: "前", count: 5000) + String(repeating: "后", count: 5000))
-let emoji = "😀" + String(repeating: "字", count: 9998) + "😀"
-precondition(FieldReader.localContent(emoji, range: CFRange(location: 5001, length: 0)) == String(repeating: "字", count: 9998))
-`,
-      { flush: true },
-    );
-    // The nanosecond timestamps of VirtioFS will change after writing; immutable source code is generated to save the files in full seconds, maintaining checks for changes in Swift input.
-    const timestamp = Math.floor(Date.now() / 1000);
-    utimesSync(main, timestamp, timestamp);
-    const sources = path.join(appRoot, 'native/mac-helper/Sources');
-    const executable = path.join(temporary, 'probe');
-    execFileSync(
-      'xcrun',
-      [
-        'swiftc',
-        path.join(sources, 'FieldReader.swift'),
-        path.join(sources, 'FocusContext.swift'),
-        main,
-        '-o',
-        executable,
-      ],
-      { timeout: 60_000 },
-    );
-    execFileSync(executable, [], { timeout: 10_000 });
-  } finally {
-    rmSync(temporary, { recursive: true, force: true });
-  }
+  execFileSync(inject('hostSwiftProbes').fieldReader, [], { timeout: 10_000 });
 }, 90_000);
