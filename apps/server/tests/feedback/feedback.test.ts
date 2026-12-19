@@ -773,8 +773,38 @@ describe('留存与清除', () => {
     __setFeedbackAudioStoreForTests(memoryStore());
     await feedbackService.sweep();
 
-    expect(await count('feedback_audio_purges')).toBe(0);
+    expect(await count('feedback_audio_purges')).toBe(1);
     expect(objects.has(feedbackAudioKey(feedbackId))).toBe(false);
+    await feedbackService.sweep(new Date(Date.now() + 2 * FEEDBACK_AUDIO_ORPHAN_MS));
+    expect(await count('feedback_audio_purges')).toBe(0);
+  });
+
+  it('重复签发后注销，首次清理后的迟到上传会在授权和孤立窗口结束后再次删除', async () => {
+    const payload = submission({ audioBytes: 4096 });
+    await submit(payload);
+    await submit(payload);
+    await userRepository.deleteAccount(userId);
+    await feedbackService.sweep();
+    const key = feedbackAudioKey(payload.feedbackId);
+    objects.set(key, 4096);
+    await feedbackService.sweep();
+    expect(objects.has(key)).toBe(true);
+    await feedbackService.sweep(new Date(Date.now() + 2 * FEEDBACK_AUDIO_ORPHAN_MS));
+    expect(objects.has(key)).toBe(false);
+    expect(await count('feedback_audio_purges')).toBe(0);
+  });
+
+  it('签发过程中账户删除时不再向调用方返回上传授权', async () => {
+    __setFeedbackAudioStoreForTests({
+      ...memoryStore(),
+      presignPut: async () => {
+        await userRepository.deleteAccount(userId);
+        return 'https://store.test/expired';
+      },
+    });
+    const response = await submit(submission({ audioBytes: 4096 }));
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ code: 'conflict' });
   });
 
   it('[feedback.account-deletion-purges-audio] 销户级联删除反馈并登记录音清除', async () => {

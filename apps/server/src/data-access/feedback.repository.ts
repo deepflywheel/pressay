@@ -352,16 +352,34 @@ export const feedbackRepository = {
     });
   },
 
-  async pendingPurges(limit = 100): Promise<string[]> {
+  async allowUpload(id: string, userId: string): Promise<boolean> {
+    // Revalidate after signing so no response can expose a URL issued after the purge window started.
+    const found = await getPool().query(
+      `SELECT 1 FROM feedback WHERE id=$1 AND user_id=$2 AND audio_state='pending'
+       AND NOT EXISTS (SELECT 1 FROM feedback_audio_purges WHERE object_key=$3)`,
+      [id, userId, feedbackAudioKey(id)],
+    );
+    return found.rows.length > 0;
+  },
+
+  async pendingPurges(now: Date, limit = 100): Promise<string[]> {
     const result = await getPool().query<{ object_key: string }>(
-      'SELECT object_key FROM feedback_audio_purges ORDER BY created_at ASC LIMIT $1',
-      [limit],
+      'SELECT object_key FROM feedback_audio_purges WHERE recheck_at IS NULL OR recheck_at <= $2 ORDER BY created_at ASC LIMIT $1',
+      [limit, now],
     );
     return result.rows.map((row) => row.object_key);
   },
 
-  async completePurge(objectKey: string): Promise<void> {
-    await getPool().query('DELETE FROM feedback_audio_purges WHERE object_key = $1', [objectKey]);
+  async completePurge(objectKey: string, now: Date, grantSeconds: number): Promise<void> {
+    // Every exposed grant predates deletion. Leave one orphan window for in-flight PUTs.
+    await getPool().query(
+      `WITH finalized AS (
+        DELETE FROM feedback_audio_purges WHERE object_key = $1 AND recheck_at <= $2
+      )
+      UPDATE feedback_audio_purges SET recheck_at = GREATEST(created_at, $2::timestamptz) + $3::interval
+      WHERE object_key = $1 AND recheck_at IS NULL`,
+      [objectKey, now, String(FEEDBACK_AUDIO_ORPHAN_MS + grantSeconds * 1000) + ' milliseconds'],
+    );
   },
 };
 

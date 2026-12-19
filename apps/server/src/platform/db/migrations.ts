@@ -1976,6 +1976,10 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
     contract: 'retired-segmented-command-claim',
     statements: ['ALTER TABLE segmented_speech_runs DROP COLUMN command_started_at'],
   },
+  {
+    id: '0116_feedback_audio_recheck',
+    statements: [`ALTER TABLE feedback_audio_purges ADD COLUMN recheck_at timestamptz`],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.
