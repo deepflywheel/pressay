@@ -164,6 +164,7 @@ const TEXT: Record<string, Record<string, string>> = {
     'zh-TW': '再次點擊以完成',
   },
   refining: { 'en-US': 'Refining…', 'zh-CN': '正在整理…', 'zh-TW': '正在整理…' },
+  copyResult: { 'en-US': 'Copy', 'zh-CN': '复制', 'zh-TW': '複製' },
   copied: {
     'en-US': 'Not inserted · Copied',
     'zh-CN': '未写入，已复制',
@@ -349,7 +350,13 @@ const HOLD_HINT_MS = 400;
  * file ASR lasts until idle; every other kind is read-once and goes after NOTICE_VISIBLE_MS. While a read-once notice shows, a version notice
  * waits underneath and comes back after it (Android `PressayNotificationScheduler`, reduced to these two layers).
  */
-type NoticeKind = 'file-asr' | 'message' | 'quota' | 'version-required' | 'version-recommended';
+type NoticeKind =
+  | 'delivery'
+  | 'file-asr'
+  | 'message'
+  | 'quota'
+  | 'version-required'
+  | 'version-recommended';
 
 interface Notice {
   id: number;
@@ -383,14 +390,17 @@ interface HistoryRow {
   context?: Record<string, unknown> | null;
 }
 
+interface DeliveryIdentity {
+  ownerId: string;
+  accessToken: string;
+}
+
 /**
  * The run being pressed or running: what history needs, frozen at the press. `eventTaken` makes sure a run yields
  * at most one run-terminal product event.
  */
-interface ActiveRun {
+interface ActiveRun extends DeliveryIdentity {
   session: ImeVoiceSession;
-  ownerId: string;
-  accessToken: string;
   appName: string | null;
   /** Sealed context, or null; undefined for command runs (no context field at all). */
   context: Record<string, unknown> | null | undefined;
@@ -569,6 +579,7 @@ export class ImeController implements KeyboardActions {
     }
     keyboardBridge.actions = this;
     this.store.onSessionInvalidated = () => {
+      this.clearAllNotices();
       this.warmAccount = null;
       this.clearDetachedStop();
       this.detachedSession = null;
@@ -601,6 +612,7 @@ export class ImeController implements KeyboardActions {
     });
     this.ability.on('keyboardHide', () => {
       this.keyboardVisible = false;
+      if (this.notice?.kind === 'delivery') this.clearNotice();
       this.warmAccount = null;
       this.stopCoachPolling();
       this.coach = null;
@@ -631,6 +643,7 @@ export class ImeController implements KeyboardActions {
 
   destroy(): void {
     this.destroyed = true;
+    this.clearAllNotices();
     this.clearDetachedStop();
     this.stopCoachPolling();
     this.endObservation();
@@ -783,6 +796,8 @@ export class ImeController implements KeyboardActions {
   }
 
   readonly handleInputStop = (): void => {
+    this.keyboardVisible = false;
+    if (this.notice?.kind === 'delivery') this.clearNotice();
     this.warmAccount = null;
     this.stopCoachPolling();
     this.coach = null;
@@ -1988,8 +2003,8 @@ export class ImeController implements KeyboardActions {
   }
 
   /** A host write, fallback copy or history row belongs to the session that prepared the run. */
-  private canDeliver(run: ActiveRun): boolean {
-    if (this.secureInput) return false;
+  private canDeliver(run: DeliveryIdentity): boolean {
+    if (this.destroyed || this.secureInput) return false;
     const auth = this.store.authSnapshot();
     return auth.ownerId === run.ownerId && auth.accessToken === run.accessToken;
   }
@@ -2825,29 +2840,47 @@ export class ImeController implements KeyboardActions {
     this.clearFrozenMaterial();
   }
 
+  /** Only the time-limited native action holds the result. The RN notice gets its label and id. */
+  private showCopyReceipt(identity: DeliveryIdentity, text: string, copied: boolean): void {
+    this.showNotice(
+      this.tr(copied ? 'copied' : 'copyFailed'),
+      copied ? 'info' : 'warning',
+      'delivery',
+      {
+        label: this.tr('copyResult'),
+        // Manual retries never write history or count another delivery.
+        perform: () => this.copyFallback(identity, text),
+      },
+    );
+  }
+
   /** `onStatus` learns how the text ended up (history row status). */
   private copyFallback(
-    run: ActiveRun,
+    run: DeliveryIdentity,
     text: string,
     onStatus?: (status: HistoryStatus) => void,
   ): void {
     if (!this.canDeliver(run)) return;
-    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
-    pasteboard
-      .getSystemPasteboard()
-      .setData(data)
-      .then(
-        () => {
-          if (!this.canDeliver(run)) return;
-          this.showNotice(this.tr('copied'), 'info');
-          onStatus?.('copied');
-        },
-        () => {
-          if (!this.canDeliver(run)) return;
-          this.showNotice(this.tr('copyFailed'), 'warning');
-          onStatus?.('failed');
-        },
-      );
+    const generation = this.hostGeneration;
+    const identity: DeliveryIdentity = { ownerId: run.ownerId, accessToken: run.accessToken };
+    const settled = (copied: boolean): void => {
+      if (!this.canDeliver(identity)) return;
+      if (this.keyboardVisible && generation === this.hostGeneration)
+        this.showCopyReceipt(identity, text, copied);
+      onStatus?.(copied ? 'copied' : 'failed');
+    };
+    try {
+      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+      void pasteboard
+        .getSystemPasteboard()
+        .setData(data)
+        .then(
+          () => settled(true),
+          () => settled(false),
+        );
+    } catch {
+      settled(false);
+    }
   }
 
   /** Writes the final text into the current input field; if the editor is gone, copies it to the clipboard and
@@ -2883,9 +2916,13 @@ export class ImeController implements KeyboardActions {
       fallback();
       return;
     }
-    client.insertText(text).then((ok) => {
-      if (ok) succeed();
-      else fallback();
-    }, fallback);
+    try {
+      void client.insertText(text).then((ok) => {
+        if (ok) succeed();
+        else fallback();
+      }, fallback);
+    } catch {
+      fallback();
+    }
   }
 }

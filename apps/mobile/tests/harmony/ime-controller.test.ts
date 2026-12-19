@@ -179,3 +179,85 @@ describe('HarmonyOS editor attributes', () => {
     },
   );
 });
+
+describe('HarmonyOS manual clipboard fallback', () => {
+  async function visible() {
+    copy.mockClear();
+    const fixture = await prepared();
+    delete fixture.controller.showNotice;
+    Object.assign(fixture.controller, {
+      keyboardVisible: true,
+      notice: null,
+      noticeTimer: null,
+      versionNotice: null,
+      noticeSeq: 0,
+      hostGeneration: 1,
+    });
+    return fixture;
+  }
+
+  it('宿主同步拒绝写入时也给出复制操作', async () => {
+    const { controller, done, insertText } = await visible();
+    insertText.mockImplementationOnce(() => {
+      throw new Error('editor gone');
+    });
+    done();
+    await Promise.resolve();
+    expect(controller.notice.action).toBe('copyResult');
+    expect(copy).toHaveBeenCalledWith('private');
+    controller.clearAllNotices();
+  });
+
+  it.each(['成功', '被拒绝', '抛错'])(
+    '自动复制%s后仍能手动复制，通知不展示正文且重试不重复记账',
+    async (outcome) => {
+      const { controller, done } = await visible();
+      if (outcome === '被拒绝') copy.mockRejectedValueOnce(new Error('denied'));
+      if (outcome === '抛错')
+        copy.mockImplementationOnce(() => {
+          throw new Error('unavailable');
+        });
+      done();
+      await Promise.resolve();
+      await Promise.resolve();
+      const notice = controller.notice;
+      expect(notice.action).toBe('copyResult');
+      expect(notice.text).toBe(outcome === '成功' ? 'copied' : 'copyFailed');
+      expect(JSON.stringify(notice)).not.toContain('private');
+      controller.noticeAction(notice.id);
+      controller.noticeAction(notice.id);
+      await Promise.resolve();
+      expect(copy).toHaveBeenCalledTimes(2);
+      expect(copy).toHaveBeenLastCalledWith('private');
+      expect(controller.notice.text).toBe('copied');
+      expect(controller.recordHistory).toHaveBeenCalledOnce();
+      expect(controller.reportDelivery).toHaveBeenCalledOnce();
+      controller.clearAllNotices();
+    },
+  );
+
+  it.each(['换号', '同账号重登', '换输入框', '安全输入', '隐藏', '超时'])(
+    '%s后旧通知不能复制成果',
+    async (change) => {
+      vi.useFakeTimers();
+      try {
+        const { controller, auth, done } = await visible();
+        done();
+        await Promise.resolve();
+        await Promise.resolve();
+        const id = controller.notice.id;
+        if (change === '换号') auth.ownerId = 'b';
+        if (change === '同账号重登') auth.accessToken = 'new';
+        if (change === '换输入框') controller.hostGeneration++;
+        if (change === '安全输入') controller.secureInput = true;
+        if (change === '隐藏') controller.keyboardVisible = false;
+        if (change === '超时') vi.advanceTimersByTime(6000);
+        controller.noticeAction(id);
+        expect(copy).toHaveBeenCalledOnce();
+        expect(controller.notice).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+});
