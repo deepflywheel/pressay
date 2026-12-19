@@ -541,3 +541,20 @@ it.each(['已同步', '尚未收到首个账户快照'])(
     }
   },
 );
+
+it.each(['alice', 'bob'] as const)(
+  '登出请求期间凭据先失效且已重新登录 %s，旧登出回执不清除新会话及本机凭据',
+  async (next) => {
+    writeAuth(IDS.alice);
+    authStore.restore();
+    const reply = deferred<unknown>();
+    apiClient.signOut.mockReturnValueOnce(reply.promise as never);
+    const signingOut = authStore.signOut();
+    reloginSameAccount(IDS[next]);
+    reply.resolve({ ok: true });
+    await signingOut;
+    expect(authStore.isSignedIn).toBe(true);
+    expect(localData.currentOwnerId).toBe(IDS[next]);
+    expect(existsSync(path.join(userDataDir, 'auth.json'))).toBe(true);
+  },
+);
