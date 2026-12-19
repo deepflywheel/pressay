@@ -4,6 +4,7 @@
  * `noticeLevel` decides, never a local ratio. A notice shows when the level went up during this run
  * (none -> low -> exhausted) and the main app has not already acknowledged that level for this period.
  */
+import type { PressayStore } from '../pressay/PressayStore';
 import { SUPPORTED_PROVIDER_IDS } from './ProviderAdapters';
 import http from '@ohos.net.http';
 import { API_BASE_URL } from './ImeVoiceSession';
@@ -29,13 +30,14 @@ function rank(level: string): number {
 
 /** Best effort only. The server still checks quota and routing at the actual press. */
 export async function prepareGrant(
+  store: PressayStore,
   accessToken: string,
   clientHeader: string,
   preference: string,
 ): Promise<void> {
   const client = http.createHttp();
   try {
-    await client.request(`${API_BASE_URL}/api/v1/speech/runs/prepare-grant`, {
+    const response = await client.request(`${API_BASE_URL}/api/v1/speech/runs/prepare-grant`, {
       method: http.RequestMethod.POST,
       header: {
         Authorization: `Bearer ${accessToken}`,
@@ -50,12 +52,14 @@ export async function prepareGrant(
       connectTimeout: 3000,
       readTimeout: 3000,
     });
+    if (response.responseCode === 401) store.invalidateSession(accessToken);
   } finally {
     client.destroy();
   }
 }
 
 export function requestQuotaSnapshot(
+  store: PressayStore,
   accessToken: string,
   clientHeader: string,
 ): Promise<QuotaSnapshot | null> {
@@ -75,6 +79,7 @@ export function requestQuotaSnapshot(
     .then(
       (response) => {
         client.destroy();
+        if (response.responseCode === 401) store.invalidateSession(accessToken);
         if (response.responseCode < 200 || response.responseCode >= 300) return null;
         try {
           return parseQuotaSnapshot(JSON.parse(String(response.result)) as Record<string, unknown>);

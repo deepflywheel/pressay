@@ -10,7 +10,7 @@ import { API_BASE_URL } from './ImeVoiceSession';
 /**
  * Send one event body for `expectedOwnerId`. Gated like every other IME request: signed in as the same account,
  * with an access token and data-sending consent; otherwise nothing goes out. The IME does not refresh tokens, so a
- * 401 is simply dropped (the host app owns the sign-in state).
+ * 401 invalidates only the login that issued this event.
  */
 export function sendClientEvent(
   store: PressayStore,
@@ -23,6 +23,7 @@ export function sendClientEvent(
     const auth = store.authSnapshot();
     if (!expectedOwnerId || auth.ownerId !== expectedOwnerId || !auth.accessToken) return;
     if (!store.hasDataSendingConsent(expectedOwnerId)) return;
+    const accessToken = auth.accessToken;
     const request = http.createHttp();
     request
       .request(`${API_BASE_URL}/api/v1/events`, {
@@ -41,6 +42,7 @@ export function sendClientEvent(
       .then(
         (response) => {
           request.destroy();
+          if (response.responseCode === 401) store.invalidateSession(accessToken);
           if (response.responseCode < 200 || response.responseCode >= 300)
             // The error body is the contract error (code plus the failing field paths), never event content: log
             // it so a rejection can be traced to its cause from hilog alone.

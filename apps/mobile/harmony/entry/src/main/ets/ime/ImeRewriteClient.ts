@@ -192,6 +192,7 @@ export async function judgeDictionaryCandidates(
       connectTimeout: 10_000,
       readTimeout: 30_000,
     });
+    if (response.responseCode === 401) store.invalidateSession(auth.accessToken);
     if (response.responseCode < 200 || response.responseCode >= 300) return [];
     const payload = JSON.parse(String(response.result)) as { candidates?: unknown };
     if (!Array.isArray(payload.candidates)) return [];
@@ -224,6 +225,7 @@ export function rememberTranslationLanguage(
   const auth = store.authSnapshot();
   if (!auth.accessToken || !auth.ownerId || auth.ownerId !== expectedOwnerId) return;
   if (!store.hasDataSendingConsent(auth.ownerId)) return;
+  const accessToken = auth.accessToken;
   const session = rcp.createSession({
     requestConfiguration: { transfer: { timeout: { connectMs: 10_000, transferMs: 15_000 } } },
   });
@@ -242,7 +244,10 @@ export function rememberTranslationLanguage(
       ),
     )
     .then(
-      () => session.close(),
+      (response) => {
+        session.close();
+        if (response.statusCode === 401) store.invalidateSession(accessToken);
+      },
       () => session.close(),
     );
 }

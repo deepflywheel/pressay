@@ -232,10 +232,20 @@ class PressayKeyboardService :
   private val observationPoll = Runnable { pollDictionaryObservation() }
   private val secureDiscardGate = PressaySecureDiscardGate()
 
+  private val sessionInvalidated: () -> Unit = {
+    activationHandler.post {
+      if (!destroyed) {
+        rebindRunOwner()
+        publishModel()
+      }
+    }
+  }
+
   override fun onCreate() {
     super.onCreate()
     registerScreenOffReceiver()
     PressayVersionPolicy.observe(versionPolicyListener)
+    PressayVersionPolicy.observeInvalidations(sessionInvalidated)
     // The practice page of the host app rejudges when the bootstrap marker is displayed or removed (running in the same process as the host app, callback may be in the RN thread, switching back to the main thread).
     PressayOnboardingCoach.attach { activationHandler.post { refreshOnboardingCoach() } }
     // The writer cleans the residual temporary files in his files when starting up: The IME process only cleans itself as the writer.
@@ -376,8 +386,9 @@ class PressayKeyboardService :
 
   /** Account changes (logout, account switching) discard the account-level state in memory. No data is saved to disk, and the state is not carried over to a new directory. */
   private fun rebindRunOwner() {
-    val owner = store.ownerId()
-    if (owner == runOwnerId) return
+    val current = store.authSnapshot()
+    val owner = current.ownerId
+    if (owner == runOwnerId && (runHistoryAuth == null || runHistoryAuth == current)) return
     // The voice client is invalidated along with the warm-up ticket and the ongoing run (credentials issued by the account)
     // Owner changes are invalid: Do not allow the narration of the new account to run on top of the run of the old account, and settle according to the old account.
     // The warm-up for the new account is handled by the ensureWarmVoiceClient slot at the end of onStartInputView.
@@ -2254,6 +2265,7 @@ class PressayKeyboardService :
 
   override fun onDestroy() {
     PressayVersionPolicy.remove(versionPolicyListener)
+    PressayVersionPolicy.removeInvalidations(sessionInvalidated)
     PressayOnboardingCoach.detach()
     activationHandler.removeCallbacks(observationPoll)
     // The surface runtime is destroyed along with the input method engine session.

@@ -67,9 +67,21 @@ export function clientActionOf(error: unknown): ClientAction | null {
   return error instanceof ApiError ? error.action : null;
 }
 
+/** Dispatch protected HTTP refusals even when the operation is best effort, e.g. quota prewarming. */
+type SessionRejectedListener = (error: ApiError, accessToken: string) => void;
+const sessionRejectedListeners = new Set<SessionRejectedListener>();
+export function onSessionRejected(listener: SessionRejectedListener): () => void {
+  sessionRejectedListeners.add(listener);
+  return () => sessionRejectedListeners.delete(listener);
+}
+export function reportSessionRejection(error: ApiError, accessToken?: string): void {
+  if (accessToken && error.status === 401)
+    for (const listener of sessionRejectedListeners) listener(error, accessToken);
+}
+
 /** Only a clear response from the server regarding reauthentication will be considered as session expiration; disconnections, timeouts, etc. are not considered. */
 export function isSessionExpiredError(error: unknown): boolean {
-  return clientActionOf(error) === 'reauth';
+  return error instanceof ApiError && error.status === 401;
 }
 
 /** Complete Record: Compilation fails here when new error codes are added to the contract, which means a machine force to fill in the three-language strings. */

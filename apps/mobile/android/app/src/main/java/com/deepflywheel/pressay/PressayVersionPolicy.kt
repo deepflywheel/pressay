@@ -117,12 +117,22 @@ object PressayVersionPolicy {
     completed.forEach { it(policy) }
   }
 
+  private val invalidations = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+  fun observeInvalidations(listener: () -> Unit) { invalidations.add(listener) }
+  fun removeInvalidations(listener: () -> Unit) { invalidations.remove(listener) }
+
+  internal fun rejectSession(store: PressayStore, status: Int, authorization: String?): Boolean {
+    if (status != 401 || authorization == null || !authorization.startsWith("Bearer ")) return false
+    val token = authorization.removePrefix("Bearer ")
+    return token.isNotBlank() && store.invalidateSession(token)
+  }
+
   /** The upstream voice provider and object storage requests do not carry the client identity of Pressay. */
   fun interceptor(context: Context) = Interceptor { chain ->
     val request = chain.request()
     val base = Uri.parse(PressayMobileRuntimeModule.apiBaseUrl(context))
     val url = request.url
-    if (url.host != base.host || url.port != (
+    if (url.scheme != base.scheme || url.host != base.host || url.port != (
         if (base.port >= 0) {
           base.port
         } else if (base.scheme == "https") {
@@ -140,6 +150,14 @@ object PressayVersionPolicy {
         .code(403).message("Update required").body("""{"code":"client_unsupported","message":"Update required"}""".toResponseBody("application/json".toMediaType())).build()
     }
     val response = chain.proceed(request.newBuilder().header("X-DF-Client", header).build())
+    if (response.code == 401 && response.request.url == request.url) {
+      synchronized(PressayStore.AUTH_LOCK) {
+        if (rejectSession(PressayStore.forContext(context), response.code, request.header("Authorization"))) {
+          PressayMobileRuntimeModule.stopAccountTasks(context)
+          invalidations.forEach { it() }
+        }
+      }
+    }
     if (response.code == 403 && runCatching { JSONObject(response.peekBody(8192).string()).optString("code") }.getOrNull() == "client_unsupported") {
       check(context, "rejected")
     }

@@ -173,6 +173,8 @@ class PressayAccountIsolationTest {
     "surface",
     // The version strategy is shared by installation instances, and listeners only read the current device's ruling.
     "versionPolicyListener",
+    // The device-level cancellation listener holds no owner or request data.
+    "sessionInvalidated",
     // Writing completed with progress filling the entire window: only interface status, no text content.
     "succeededShowing", "clearSucceeded",
     // Host/input session state.

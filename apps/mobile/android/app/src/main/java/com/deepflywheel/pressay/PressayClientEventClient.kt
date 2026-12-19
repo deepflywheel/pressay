@@ -62,7 +62,7 @@ class PressayClientEventClient(private val context: Context) {
   private fun send(body: JSONObject, expectedOwnerId: String?) {
     thread(name = "pressay-product-event", isDaemon = true) {
       try {
-        // IME not renewed: 401 indicates abandonment. The decision regarding login state is left to the host app.
+        // The interceptor invalidates the matching session on 401. Do not retry the event.
         if (expectedOwnerId == null || store.ownerId() != expectedOwnerId) return@thread
         val accessToken = store.accessToken() ?: return@thread
         if (store.ownerId() != expectedOwnerId) return@thread

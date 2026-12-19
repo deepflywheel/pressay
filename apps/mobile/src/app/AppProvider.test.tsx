@@ -185,7 +185,7 @@ vi.mock('../services/voice-ticket-warm-slot', () => ({
 
 import { DEFAULT_MY_PREFERENCES } from '@pressay/contracts';
 
-import { ApiError } from '../services/api-error';
+import { ApiError, reportSessionRejection } from '../services/api-error';
 import { recentDevlog, resetDevlogForTests } from '../services/devlog';
 import { AppProvider, useApp } from './AppProvider';
 
@@ -2849,6 +2849,22 @@ describe('系统锁屏与普通后台的预热边界', () => {
 
 describe('受保护接口 401 的会话裁决只作用于发出请求的会话', () => {
   const unauthorized = () => new ApiError('expired', 401, 'unauthorized');
+
+  it('后台请求吞掉错误时仍处理原凭据的 401，忽略迟到旧拒绝和 503', async () => {
+    probes.runtime.readStore.mockResolvedValue(signedInStore());
+    const renderer = await mount();
+    await act(async () => {
+      reportSessionRejection(unauthorized(), 'old');
+      reportSessionRejection(new ApiError('busy', 503, 'unauthorized'), 'a'.repeat(40));
+    });
+    expect(contextRef.current!.state.auth).not.toBeNull();
+    await act(async () => {
+      reportSessionRejection(unauthorized(), 'a'.repeat(40));
+    });
+    expect(contextRef.current!.state.auth).toBeNull();
+    expect(probes.runtime.deleteAccountData).not.toHaveBeenCalled();
+    act(() => renderer.unmount());
+  });
 
   it('以当前会话凭据发出的请求得到 401：清除登录态', async () => {
     probes.runtime.readStore.mockResolvedValue(signedInStore());

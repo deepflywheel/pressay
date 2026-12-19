@@ -103,8 +103,7 @@ class PressayRewriteClient(private val context: Context) {
         }
         if (response == null) {
           if (pending.cancelled) return@thread
-          // 401: invalidate exactly this session (a later sign-in or another account is untouched) and stop its tasks.
-          if (store.invalidateSession(accessToken)) PressayMobileRuntimeModule.stopAccountTasks(context)
+          // The shared interceptor has already invalidated the matching session.
           throw RewriteFailure(nativeStrings.get(R.string.error_session_expired_open_app), PressayClientAction.REAUTH)
         }
         main.post { if (!pending.cancelled) onSuccess(response.text, response.wordCount, response.delivery) }
