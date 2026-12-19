@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
+import { hostname } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  save,
+  loadManifest,
+  transition,
+  lockManifest,
+  digest,
+  identity,
+  readJSON,
   assertClientOnlyCompatible,
   releaseScope,
   requiredGates,
@@ -430,5 +438,81 @@ test('仅官网或仅客户端发布要求现网后端是候选祖先，契约�
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('本机发布锁拒绝并发和外机持有者，原进程退出后自动恢复', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pressay-lock-'));
+  const file = path.join(dir, 'manifest.json');
+  try {
+    const release = lockManifest(file);
+    assert.throws(() => lockManifest(file), /已有发布/);
+    release();
+    save(file + '.lock', { pid: process.pid, node: 'other-host' });
+    assert.throws(() => lockManifest(file), /锁归属/);
+    save(file + '.lock', { pid: 2147483646, node: hostname() });
+    const releaseAgain = lockManifest(file);
+    releaseAgain();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test('事件写入前后中断均从持久证据恢复且只推进一次，拒绝篡改与不同证据', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pressay-event-'));
+  const file = path.join(dir, 'manifest.json');
+  // Bind Git identity to a clean, isolated candidate even when the developer is editing files.
+  const source = path.join(dir, 'source');
+  mkdirSync(source);
+  execFileSync('git', ['init', '-q', source]);
+  execFileSync('git', [
+    '-C',
+    source,
+    '-c',
+    'user.name=Fixture',
+    '-c',
+    'user.email=fixture@example.com',
+    'commit',
+    '--allow-empty',
+    '-qm',
+    'Fixture',
+  ]);
+  vi.stubEnv('GIT_DIR', path.join(source, '.git'));
+  vi.stubEnv('GIT_WORK_TREE', source);
+  const current = identity();
+  const m = { ...candidate, head: current.head, events: [], state: 'candidate_committed' };
+  const event = {
+    from: m.state,
+    to: 'local_verified',
+    head: m.head,
+    at: new Date().toISOString(),
+    node: hostname(),
+    evidence: { verified: true },
+  };
+  const pending = {
+    ...m,
+    pendingTransition: { event, sha256: digest(JSON.stringify(event, null, 2) + '\n') },
+  };
+  try {
+    save(file, pending);
+    const once = loadManifest(file);
+    assert.equal(once.state, event.to);
+    assert.deepEqual(loadManifest(file), once);
+    save(file, pending);
+    assert.deepEqual(loadManifest(file), once);
+    save(file, m);
+    assert.throws(() => transition(file, m, event.to, { verified: false }), /已有发布事件/);
+    transition(file, m, event.to, event.evidence);
+    assert.deepEqual(readJSON(file), once);
+    save(file, pending);
+    save(path.join(dir, once.events[0].file), { ...event, evidence: {} });
+    assert.throws(() => loadManifest(file), /事件摘要/);
+    save(file, {
+      ...pending,
+      pendingTransition: { ...pending.pendingTransition, sha256: 'wrong' },
+    });
+    assert.throws(() => loadManifest(file), /中断记录/);
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
