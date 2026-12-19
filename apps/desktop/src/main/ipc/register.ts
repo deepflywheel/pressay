@@ -1,7 +1,6 @@
+import { removeHistoryEntry } from '../voice/remove-history-entry.js';
 import { APP_VERSION } from '../app-version.js';
 import type { CapsulePresentation, CaptureState } from '../../shared/ipc-contract.js';
-import { recordingStore } from '../storage/recording-store.js';
-import { fileRecovery } from '../voice/file-recovery.js';
 import { DICTIONARY_CAPACITY, DICTIONARY_MANUAL_TERM_MAX_LENGTH } from '@pressay/contracts';
 import { type AlertId } from '../../shared/alerts.js';
 import { app, BrowserWindow, ipcMain } from 'electron';
@@ -14,7 +13,6 @@ import { authStore } from '../account/auth-store.js';
 import { dictionaryStore } from '../dictionary/dictionary-store.js';
 import { historyFeedback } from '../history/history-feedback.js';
 import { historyStore } from '../storage/history-store.js';
-import { ownerEpoch } from '../storage/local-data.js';
 import { nativeHelper } from '../system/native-helper.js';
 import { permissionMonitor } from '../system/permission-monitor.js';
 import { settingsEvents } from '../settings/settings-view.js';
@@ -101,14 +99,7 @@ export function registerIpcHandlers(onSignedIn?: () => void): void {
   handle('history:remove', async ({ sender }, rawId: unknown) => {
     requireHub(sender);
     const id = z.string().min(1).parse(rawId);
-    const entry = historyStore.find(id);
-    const recordingId = entry?.recordingId ?? entry?.id;
-    const guard = ownerEpoch.guard();
-    if (recordingId && z.guid().safeParse(recordingId).success && recordingStore.get(recordingId)) {
-      await fileRecovery.remove(recordingId);
-      if (!guard.valid()) return;
-    }
-    historyStore.remove(id);
+    await removeHistoryEntry(id);
   });
   handle('history:copy', (_event, text: string) => hostGateway.writeClipboard(text));
   // Feedback is initiated only from the historical page: The attached records, environment, and recordings are all retrieved by the main process itself. The page only provides identity and text information.

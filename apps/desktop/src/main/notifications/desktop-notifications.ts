@@ -1,3 +1,4 @@
+import { removeHistoryEntry } from '../voice/remove-history-entry.js';
 import { EventEmitter } from 'node:events';
 
 import { DesktopNotificationScheduler } from './desktop-notification-scheduler.js';
@@ -964,7 +965,7 @@ export class DesktopNotifications extends EventEmitter {
           if (this.scheduler.removeInstance(instanceId)) this.broadcast();
           return;
         case 'delete-run':
-          historyStore.remove(binding.payload.historyId);
+          await removeHistoryEntry(binding.payload.historyId);
           if (this.scheduler.removeInstance(instanceId)) this.broadcast();
           return;
         default: {
