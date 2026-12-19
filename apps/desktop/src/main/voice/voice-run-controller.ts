@@ -782,6 +782,10 @@ class VoiceRunController {
         ? null
         : this.openChannelUrl()
             .then((result) => {
+              if (admissionService.current().policy.status === 'unsupported') {
+                if (this.state.runId === runId) this.cancel();
+                return result;
+              }
               if (this.state.runId === runId && guard?.valid()) this.reportGrantOutcome(result);
               if (
                 result.ok &&
@@ -1049,6 +1053,10 @@ class VoiceRunController {
       return;
     }
     if (!prepared || !this.isPreparingRun(runId)) return;
+    if (admissionService.current().policy.status === 'unsupported') {
+      this.cancel();
+      return;
+    }
     this.armingPreflightPassed = true;
     try {
       if (this.quotaAwareRun || !authStore.snapshot().quota)
@@ -1123,6 +1131,10 @@ class VoiceRunController {
         return;
       }
 
+      if (admissionService.current().policy.status === 'unsupported') {
+        this.cancel();
+        return;
+      }
       if (!channel.ok) {
         if (channel.kind === 'quota_exhausted' && this.quotaAwareRun) {
           this.quotaBackupRun = true;
@@ -1703,6 +1715,9 @@ class VoiceRunController {
       this.discard(false);
       return;
     }
+    this.armingChannel = null;
+    this.preparedChannelTicket = null;
+    this.quotaContinuationTicket = undefined;
     this.cancelDelivery('voided');
     this.pendingStop = false;
     this.recoverySnapshot = null;

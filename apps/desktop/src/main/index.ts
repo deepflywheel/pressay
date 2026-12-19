@@ -188,6 +188,14 @@ async function bootstrap(): Promise<void> {
   sweepLegacyRootFiles();
   recordingStore.sweepExpired();
   const device = deviceStore.get();
+  admissionService.on('changed', ({ policy }) => {
+    if (policy.status === 'unsupported') {
+      voiceChannelWarmSlot.stop();
+      voiceRunController.cancel();
+    } else if (globalInputRuntimeStarted && !shuttingDown) {
+      startVoicePrewarm();
+    }
+  });
   admissionService.start();
   const speechOrigin = new URL(baseUrl());
   speechOrigin.protocol = speechOrigin.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -236,7 +244,7 @@ async function bootstrap(): Promise<void> {
     if (!globalInputRuntimeStarted) return;
     if (runtimeProfile.kind !== 'e2e') {
       voiceChannelWarmSlot.stop();
-      voiceChannelWarmSlot.start();
+      startVoicePrewarm();
     }
     void nativeHelper.resetKeys();
     shortcutEngine.invalidate();
@@ -245,7 +253,7 @@ async function bootstrap(): Promise<void> {
     if (!globalInputRuntimeStarted) return;
     if (runtimeProfile.kind !== 'e2e') {
       voiceChannelWarmSlot.stop();
-      voiceChannelWarmSlot.start();
+      startVoicePrewarm();
     }
     void nativeHelper.resetKeys();
     shortcutEngine.invalidate();
@@ -288,7 +296,7 @@ async function startGlobalInputRuntime(): Promise<void> {
   globalInputRuntimeStarted = true;
   // The login state and backend of E2E Profile are both tested fixtures; external preheating will treat the fake token as
   // Real 401 and interface automation contamination. The preheating module is covered by independent unit tests and real-life link probes.
-  if (runtimeProfile.kind !== 'e2e') voiceChannelWarmSlot.start();
+  startVoicePrewarm();
   const initialPermissions = permissionMonitor.current();
   logger.log(
     'permissions',
@@ -298,6 +306,11 @@ async function startGlobalInputRuntime(): Promise<void> {
     desktopNotifications.startWatching();
     desktopNotificationsWatching = true;
   }
+}
+
+function startVoicePrewarm(): void {
+  if (runtimeProfile.kind !== 'e2e' && admissionService.current().policy.status !== 'unsupported')
+    voiceChannelWarmSlot.start();
 }
 
 function suspendGlobalInputRuntime(): void {

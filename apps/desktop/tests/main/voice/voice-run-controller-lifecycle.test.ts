@@ -34,7 +34,45 @@ import {
   setupVoiceRunControllerTest,
 } from './voice-run-controller.fixture.js';
 
+const { admissionService } = await import('../../../src/main/updates/admission-service.js');
 setupVoiceRunControllerTest();
+
+it('已预连并确认点按，安全预检返回前版本被阻断，销毁录音且不发送上传许可', async () => {
+  controller.state = idleState();
+  let finishCheck!: (value: typeof startFocusRaw) => void;
+  nativeHelper.focusContext.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishCheck = resolve;
+    }),
+  );
+  voiceRunController.arm();
+  await flushPromises();
+  expect(windowManager.send).toHaveBeenCalledWith(
+    'audio',
+    'voice:start-requested',
+    expect.objectContaining({ preparing: true }),
+  );
+  const starting = voiceRunController.start();
+  const current = admissionService.current();
+  const policy = vi.spyOn(admissionService, 'current').mockReturnValue({
+    ...current,
+    policy: { ...current.policy, status: 'unsupported' },
+  });
+  try {
+    finishCheck(startFocusRaw);
+    await starting;
+    expect(voiceRunController.getState().phase).toBe('idle');
+    expect(windowManager.send).toHaveBeenCalledWith('audio', 'voice:cancel-requested');
+    expect(recordingStore.begin).not.toHaveBeenCalled();
+    expect(windowManager.send).not.toHaveBeenCalledWith(
+      'audio',
+      'voice:start-requested',
+      expect.objectContaining({ preparing: false }),
+    );
+  } finally {
+    policy.mockRestore();
+  }
+});
 
 describe('run 生命周期', () => {
   it.each(['dictation', 'command', 'translation'] as const)(
