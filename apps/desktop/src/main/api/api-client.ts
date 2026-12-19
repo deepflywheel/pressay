@@ -161,19 +161,19 @@ export function observeApiFailures(observer: (failure: ApiFailure) => void): voi
 }
 
 function rejected(status: number, payload: Record<string, unknown>): ApiFailure {
-  // 401 may come from one layer before the server side (reverse proxy bare 401, HTML/empty body, no contract error body).
-  // If the code is missing and falls into `report_defect`, the invalid token will never be reauthorized, and thus will never be cleared.
-  // The semantics of status code 401 are guaranteed by the HTTP specification. In the absence of a specific code, it is supplemented according to the contract's `unauthorized`.
-  // Other status codes are not supplemented: their default actions (report_defect) do not fix errors locally.
-  const code = payload['code']
-    ? String(payload['code'])
-    : status === API_ERROR_STATUS[API_ERROR_CODES.unauthorized]
+  // A proxy can strip a 401 body or return a contradictory error. Only a 401
+  // can request reauthentication. Discard a conflicting code before deriving the action.
+  const bodyCode = typeof payload?.['code'] === 'string' ? payload['code'] : undefined;
+  const code =
+    status === API_ERROR_STATUS[API_ERROR_CODES.unauthorized]
       ? API_ERROR_CODES.unauthorized
-      : undefined;
+      : bodyCode === API_ERROR_CODES.unauthorized
+        ? undefined
+        : bodyCode;
   const failure: ApiFailure = {
     ok: false,
     status,
-    message: String(payload['message'] ?? '请求失败'),
+    message: String(payload?.['message'] ?? '请求失败'),
     ...(code ? { code } : {}),
     action: clientActionFor(code),
   };

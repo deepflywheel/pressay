@@ -134,6 +134,21 @@ it('公开接口、非 401 与非约定值的注销标记均不能删除账号�
   expect(existsSync(ownerDirectory())).toBe(true);
 });
 
+it('账户刷新收到带注销响应头和 unauthorized 正文的 503 仍保留会话和账号数据', async () => {
+  fetchMock.mockResolvedValueOnce(deletedResponse(503));
+  await authStore.syncUser();
+  expect(authStore.isSignedIn).toBe(true);
+  expect(existsSync(authFile())).toBe(true);
+  expect(existsSync(ownerDirectory())).toBe(true);
+});
+
+it('账户刷新收到与正文不符的 401 仍要求重新登录，不删除数据', async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({ code: 'upstream_unavailable' }, { status: 401 }));
+  expect(await apiClient.me(token)).toMatchObject({ code: 'unauthorized', action: 'reauth' });
+  expect(authStore.signOutReason).toBe('invalidated');
+  expect(existsSync(ownerDirectory())).toBe(true);
+});
+
 it('预热收到注销确认但文件占用时先记录待清理标记，重启后补删', async () => {
   const { localData } = await import('../../src/main/storage/local-data.js');
   const blocked = vi.spyOn(localData, 'deleteOwner').mockImplementationOnce(() => {

@@ -494,6 +494,7 @@ describe('语音票据对冲重发', () => {
 describe('服务端之前一层的裸错误', () => {
   it.each([
     ['空体', ''],
+    ['空 JSON', 'null'],
     ['HTML 体', '<html><body><h1>401 Unauthorized</h1></body></html>'],
   ])('裸 401（%s，无契约错误体）仍是 reauth：失效 token 必须清得掉', async (_name, body) => {
     fetchMock.mockResolvedValueOnce(new Response(body, { status: 401 }));
