@@ -98,6 +98,12 @@ class AccountStore extends EventEmitter<{ changed: [ownerId: string | null] }> {
     return this.load()?.file.preferences ?? null;
   }
 
+  /** Never use a display default to delete history, even while the first sync is pending. */
+  historyRetention(): MyPreferences['historyRetention'] | null {
+    const file = this.get();
+    return file?.pendingPatch?.historyRetention ?? file?.preferences?.historyRetention ?? null;
+  }
+
   /** Unconfirmed local modifications; still null. */
   pendingPatch(): PreferencesPatch | null {
     const cache = this.load();

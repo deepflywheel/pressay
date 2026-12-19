@@ -467,8 +467,7 @@ it.each(['先收到设置回执', '先收到旧账户快照'])(
     authStore.restore();
     const previous = { ...DEFAULT_MY_PREFERENCES, historyRetention: 'none' } as const;
     const current = { ...previous, historyRetention: 'forever' } as const;
-    const syncRetention = () =>
-      historyStore.applyRetention(accountStore.storedPreferences()?.historyRetention ?? null);
+    const syncRetention = () => historyStore.applyRetention(accountStore.historyRetention());
     accountStore.on('changed', syncRetention);
     try {
       accountStore.applyMe(USER('alice'), previous);
@@ -518,3 +517,27 @@ it('先发的关闭历史快照迟于后发的永久保存快照返回时，不�
   await refresh;
   expect(accountStore.storedPreferences()?.historyRetention).toBe('forever');
 });
+
+it.each(['已同步', '尚未收到首个账户快照'])(
+  '从不保存设置%s，同账号离线重登时第一条历史也不能写入',
+  (state) => {
+    localData.bind(IDS.alice);
+    const user = USER('alice');
+    accountStore.seedIdentity(user);
+    if (state === '已同步')
+      accountStore.applyMe(user, { ...DEFAULT_MY_PREFERENCES, historyRetention: 'none' });
+    else accountStore.applyLocalPatch({ historyRetention: 'none' });
+    localData.unbind();
+    const syncRetention = () => historyStore.applyRetention(accountStore.historyRetention());
+    accountStore.on('changed', syncRetention);
+    try {
+      localData.bind(IDS.alice);
+      accountStore.seedIdentity(user);
+      expect(historyStore.appendEntry(entry('hidden'))).toBe('not-kept');
+      historyStore.applyRetention('forever');
+      expect(historyStore.list()).toEqual([]);
+    } finally {
+      accountStore.off('changed', syncRetention);
+    }
+  },
+);

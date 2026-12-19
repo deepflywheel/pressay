@@ -37,7 +37,8 @@ class HistoryStore extends EventEmitter {
     localData.on('changed', () => {
       // Retention period is an account preference and cannot be used across accounts: the `none` of the previous account will refuse to write the history of the new account.
       // The `7d` of the previous account will filter out a portion of the new account list selected as "permanent".
-      this.retention = null;
+      // AccountStore may already have applied this owner's policy during the same notification.
+      this.retention = accountStore.historyRetention();
       this.emit('changed');
     });
   }
