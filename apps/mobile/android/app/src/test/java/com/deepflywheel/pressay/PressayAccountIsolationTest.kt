@@ -76,9 +76,17 @@ class PressayAccountIsolationTest {
     val issued = PressayAuthSnapshot.of(
       JSONObject().put("userId", "owner-a").put("session", JSONObject().put("accessToken", "token-a"))
     )
-    assertTrue(PressayWarmTicketPolicy.usable(issued.ownerId, "owner-a", remainingMs = 300_000, minRemainingMs = 20_000))
-    assertFalse(PressayWarmTicketPolicy.usable(issued.ownerId, "owner-b", remainingMs = 300_000, minRemainingMs = 20_000))
-    assertFalse(PressayWarmTicketPolicy.usable(issued.ownerId, null, remainingMs = 300_000, minRemainingMs = 20_000))
+    assertTrue(PressayWarmTicketPolicy.usable(issued, issued, remainingMs = 300_000, minRemainingMs = 20_000))
+    assertFalse(PressayWarmTicketPolicy.usable(issued, issued.copy(ownerId = "owner-b"), remainingMs = 300_000, minRemainingMs = 20_000))
+    assertFalse(PressayWarmTicketPolicy.usable(issued, PressayAuthSnapshot(null, null), remainingMs = 300_000, minRemainingMs = 20_000))
+  }
+
+  @Test fun 同账号重新登录后不复用旧会话的预热票() {
+    val issued = PressayAuthSnapshot("owner-a", "old")
+    val current = issued.copy(accessToken = "new")
+    assertFalse(PressayWarmTicketPolicy.usable(issued, current, remainingMs = 300_000, minRemainingMs = 20_000))
+    val missing = current.copy(accessToken = null)
+    assertFalse(PressayWarmTicketPolicy.usable(missing, missing, remainingMs = 300_000, minRemainingMs = 20_000))
   }
 
   @Test fun 发出请求前同时记录语音票据的账号归属和令牌() {

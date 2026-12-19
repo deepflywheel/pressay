@@ -73,8 +73,8 @@ class PressayVoiceClient(
     val grant: Grant,
     val quotaAware: Boolean,
     val segmented: Boolean,
-    /** Account captured in the same auth.json snapshot as the token before the request is initiated; the account will be invalidated if the owner changes. */
-    val ownerId: String?,
+    /** The login that issued the ticket, even if the same owner signs in again. */
+    val issuedAuth: PressayAuthSnapshot,
     val preferenceAtIssue: String
   )
   private enum class ConnectionState { NOT_STARTED, CONNECTING, READY, CLOSED }
@@ -128,7 +128,7 @@ class PressayVoiceClient(
     private set
 
   /** Idempotent keys that are preheated at the same time; invalidated after successful execution. */
-  @Volatile private var pendingRunRequestId: String? = null
+  @Volatile private var pendingRunRequest: Pair<PressayAuthSnapshot, String>? = null
   private var startedAt = 0L
   private var stoppedAt = 0L
 
@@ -426,9 +426,9 @@ class PressayVoiceClient(
   }
 
   /** Availability = The issued account is the one used to read the auth.json file, and the TTL has not expired (Comparison before receiving the ticket). */
-  private fun isWarmUsable(ticket: Ticket): Boolean = ticket.preferenceAtIssue == store.preferences(ticket.ownerId).optString("speechProvider", "auto") && PressayWarmTicketPolicy.usable(
-    ticket.ownerId,
-    store.ownerId(),
+  private fun isWarmUsable(ticket: Ticket): Boolean = ticket.preferenceAtIssue == store.preferences(ticket.issuedAuth.ownerId).optString("speechProvider", "auto") && PressayWarmTicketPolicy.usable(
+    ticket.issuedAuth,
+    store.authSnapshot(),
     ticket.expiresAt - System.currentTimeMillis(),
     WARM_MIN_REMAINING_MS
   )
@@ -686,8 +686,7 @@ class PressayVoiceClient(
     onGrantSettled: ((PressayTicketHedge.Stats) -> Unit)? = null
   ): Ticket {
     // Pre-network comparison and credential retrieval are from the same origin: The owner and token are retrieved from the same auth.json.
-    // Snapshot captured before initiation with Ticket.ownerId—read again after response parsing. Changing accounts during HTTP round-trip will...
-    // Old account's tickets are bound to the new account.
+    // Use the same snapshot to bind the ticket and to authorize the request.
     val auth = store.authSnapshot()
     val accessToken = auth.accessToken
       ?: throw VoiceStartException(PressayClientAction.REAUTH)
@@ -713,6 +712,7 @@ class PressayVoiceClient(
     val baseUrl = PressayMobileRuntimeModule.apiBaseUrl(context)
     // Idempotent keys preheated at the same time: retry after timeout and invalidate if successful; changing the candidate set is considered a new preheating.
     // Limit continuation exception: Fixed according to the source ticket, retry (including switching homes) for reuse, to avoid hitting "continuation ticket already used".
+    val issuedAuth = PressayAuthSnapshot(issuedOwnerId, accessToken)
     val preferenceAtIssue = store.preferences(issuedOwnerId).optString("speechProvider", "auto")
     val continuationTicket = if (prewarm) null else quotaContinuationTicket
     val requestId = if (continuationTicket != null) {
@@ -720,7 +720,10 @@ class PressayVoiceClient(
     } else if (avoidProvider != null) {
       UUID.randomUUID().toString()
     } else {
-      pendingRunRequestId ?: UUID.randomUUID().toString().also { pendingRunRequestId = it }
+      synchronized(warmLock) {
+        pendingRunRequest?.takeIf { it.first == issuedAuth }?.second
+          ?: UUID.randomUUID().toString().also { pendingRunRequest = issuedAuth to it }
+      }
     }
     // OkHttp can set headers during the handshake phase: declaring capabilities rather than identities, with the server routing based on these capabilities.
     // Declared that this mirror achieves true adaptation of the provider; only server-side candidates can be reduced.
@@ -773,18 +776,20 @@ class PressayVoiceClient(
         // The account captured at the time of binding initiation (the same snapshot as the token) instead of when used: before the warm slot falls.
         // Compare it with the current read owner both before (ensureWarmTicket) and after claiming (claimWarmTicket).
         // (PressayWarmTicketPolicy), switching accounts between round trips results in ticket abandonment.
-        issuedOwnerId,
+        issuedAuth,
         preferenceAtIssue
       )
     }
     // Only a usable ticket ends this idempotency key; a timeout or rejection keeps it for the next request.
-    if (avoidProvider == null && continuationTicket == null && pendingRunRequestId == requestId) pendingRunRequestId = null
+    synchronized(warmLock) {
+      if (pendingRunRequest?.second == requestId) pendingRunRequest = null
+    }
     return ticket
   }
 
   private fun openConnections(ticket: Ticket, generation: Int) {
     if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return
-    if (store.authSnapshot() != runAuthSnapshot || !store.hasDataSendingConsent(runAuthSnapshot.ownerId)) return
+    if (ticket.issuedAuth != runAuthSnapshot || store.authSnapshot() != runAuthSnapshot || !store.hasDataSendingConsent(runAuthSnapshot.ownerId)) return
     serverRunId = ticket.runId
     // The ticket arrived: the realtime branch moves on to connecting the provider.
     asrDiagnostics.reportRealtime(PressayAsrDiagnostics.RealtimeStep.CONNECT)
@@ -1897,6 +1902,7 @@ class PressayVoiceClient(
       }
       synchronized(asrRace) {
         if (generation != connectionGeneration || !reconnecting || terminated.get()) return@thread
+        if (ticket.issuedAuth != runAuthSnapshot || store.authSnapshot() != runAuthSnapshot) return@thread
         if (ticket.quotaAware) quotaContinuationTicket = ticket.value
         if (streamLost) {
           currentProvider = ticket.grant.provider
