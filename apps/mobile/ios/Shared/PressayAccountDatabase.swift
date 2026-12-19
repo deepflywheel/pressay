@@ -142,21 +142,28 @@ final class PressayAccountDatabase {
           let data = value["_data"] as? String else { return false }
     return (24 ... 600000).contains(data.utf16.count)
   }
-  private let wholeSeconds = ISO8601DateFormatter()
-  private let fractionalSeconds: ISO8601DateFormatter = {
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions.insert(.withFractionalSeconds)
-    return formatter
-  }()
   private func validDate(_ value: Any?) -> Bool {
     guard let date = value as? String else { return false }
-    return fractionalSeconds.date(from: date) != nil || wholeSeconds.date(from: date) != nil
+    let full = NSRange(location: 0, length: date.utf16.count)
+    return PressayHistoryFormat.date?.firstMatch(in: date, range: full)?.range == full
+  }
+  private func nullableString(_ value: Any?) -> Bool {
+    value is String || value is NSNull
+  }
+  private func validCount(_ value: Any?) -> Bool {
+    guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return false }
+    let n = number.doubleValue
+    return n >= 0 && n <= 9_007_199_254_740_991 && n.rounded() == n
   }
   private func tombstone(_ row: Object) -> Bool {
-    validDate(row["deletedAt"]) && !entry(row) && (row["id"] as? String)?.isEmpty == false
+    row["createdAt"] == nil && row["status"] == nil && validDate(row["deletedAt"]) && (row["id"] as? String)?.isEmpty == false
   }
+  // Check the shared reader's required fields before both id conflict resolution and source cleanup.
   private func entry(_ row: Object) -> Bool {
-    (row["id"] as? String)?.isEmpty == false && row["status"] is String && row["text"] is String && validDate(row["createdAt"])
+    guard let status = row["status"] as? String, PressayHistoryFormat.statuses.contains(status) else { return false }
+    return (row["id"] as? String)?.isEmpty == false && row["text"] is String && validDate(row["createdAt"]) &&
+      nullableString(row["appName"]) && nullableString(row["detectedLanguage"]) &&
+      validCount(row["durationMs"]) && validCount(row["wordCount"])
   }
 
   init(directory: URL) throws {

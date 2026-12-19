@@ -2,8 +2,8 @@
  * Local storage for the HarmonyOS main app (storage.md), with the same layout as Android PressayStore:
  * `<filesDir>/device.json`, `auth.json`, `keyboard.json`, `accounts/<encodeURIComponent(userId)>/...`.
  *
- * The native layer only moves bytes: it returns raw text and never validates, renames or deletes; container
- * checks and merging happen in JS. History is SQLite on Android; here `history.app.jsonl` carries the same
+ * The native layer returns raw state files for JS to validate. Before rewriting history, it checks that entries
+ * are readable by the shared schema. History is SQLite on Android; here `history.app.jsonl` carries the same
  * semantics: overwrite by id, delete via tombstones, prune by retention period, and hand rows to JS sorted by
  * createdAt descending (same shape as Android `history()` output).
  */
@@ -11,6 +11,7 @@ import fs from '@ohos.file.fs';
 import hilog from '@ohos.hilog';
 import util from '@ohos.util';
 import type common from '@ohos.app.ability.common';
+import { HISTORY_DATE, HISTORY_STATUSES } from '../generated/PressayHistoryFormat.generated';
 
 const FILE_DEVICE = 'device.json';
 const FILE_AUTH = 'auth.json';
@@ -505,7 +506,6 @@ export class PressayStore {
 
   history(ownerId: string): string | null {
     const rows = this.historyRows(ownerId);
-    if (rows === null) return null;
     return rows.entries
       .filter((entry) => !rows.deleted.has(String(entry.id)))
       .sort(
@@ -521,12 +521,9 @@ export class PressayStore {
    */
   writeHistory(ownerId: string, lineJson: string): void {
     const row = JSON.parse(lineJson) as Record<string, unknown>;
-    if (typeof row.id !== 'string' || !row.id) throw new Error('invalid_history_row');
-    const rows = this.historyRows(ownerId) ?? {
-      entries: [],
-      deleted: new Set<string>(),
-      tombstones: [],
-    };
+    if (!row || typeof row.id !== 'string' || !row.id || (!isTombstone(row) && !isEntry(row)))
+      throw new Error('invalid_history_row');
+    const rows = this.historyRows(ownerId);
     if (isTombstone(row)) {
       if (!rows.deleted.has(row.id)) rows.tombstones.push(row);
       rows.deleted.add(row.id);
@@ -541,30 +538,27 @@ export class PressayStore {
   pruneHistory(ownerId: string, retention: string): void {
     if (retention !== 'none' && !(retention in RETENTION_DAYS)) return;
     const rows = this.historyRows(ownerId);
-    if (rows === null) return;
     const days = retention === 'none' ? 0 : RETENTION_DAYS[retention];
     if (days === null) return;
     const cutoff = Date.now() - days * 86_400_000;
-    // Only prune finished entries (with a status), matching Android's `status IS NOT NULL`; in-progress entries
-    // are kept.
+    // An explicit "none" discards the whole log, as in compactHistoryLog. Otherwise preserve unknown rows.
+    if (retention === 'none') rows.unreadable = [];
     const kept = (entry: Record<string, unknown>): boolean =>
-      entry.status === undefined ||
-      entry.status === null ||
-      (retention !== 'none' && Date.parse(String(entry.createdAt)) >= cutoff);
+      retention !== 'none' && Date.parse(String(entry.createdAt)) >= cutoff;
     rows.entries = rows.entries.filter(kept);
     // The keyboard's own log has one writer, the input method, so expired keyboard rows are deleted the way a
     // single delete is: a tombstone in the app's log, which `keyboardHistory()` applies (Android prunes both in one
     // table). Without it they were only hidden, and came back once a longer retention was chosen.
     const deletedAt = new Date().toISOString();
-    for (const line of (this.readText(this.keyboardHistoryFile(ownerId)) ?? '').split('\n')) {
-      if (!line.trim()) continue;
-      let entry: Record<string, unknown>;
-      try {
-        entry = JSON.parse(line) as Record<string, unknown>;
-      } catch {
-        continue;
-      }
-      if (typeof entry.id !== 'string' || !entry.id || rows.deleted.has(entry.id) || kept(entry))
+    const retainedIds = new Set(rows.entries.map((entry) => String(entry.id)));
+    const keyboard = this.parseHistoryRows(this.readText(this.keyboardHistoryFile(ownerId)));
+    for (const entry of keyboard.entries) {
+      if (
+        typeof entry.id !== 'string' ||
+        rows.deleted.has(entry.id) ||
+        retainedIds.has(entry.id) ||
+        kept(entry)
+      )
         continue;
       rows.deleted.add(entry.id);
       rows.tombstones.push({ id: entry.id, deletedAt });
@@ -581,19 +575,15 @@ export class PressayStore {
   keyboardHistory(ownerId: string): string | null {
     const text = this.readText(this.keyboardHistoryFile(ownerId));
     if (text === null) return null;
-    const deleted = this.historyRows(ownerId)?.deleted ?? new Set<string>();
-    if (deleted.size === 0) return text;
-    return text
-      .split('\n')
-      .filter((line) => {
-        if (!line.trim()) return false;
-        try {
-          const row = JSON.parse(line) as Record<string, unknown>;
-          return !(typeof row.id === 'string' && deleted.has(row.id));
-        } catch {
-          return true;
-        }
-      })
+    const deleted = this.historyRows(ownerId).deleted;
+    const rows = this.parseHistoryRows(text);
+    return [
+      ...rows.entries.filter(
+        (entry) => !deleted.has(String(entry.id)) && !rows.deleted.has(String(entry.id)),
+      ),
+      ...rows.tombstones,
+    ]
+      .map((entry) => JSON.stringify(entry))
       .join('\n');
   }
 
@@ -606,7 +596,7 @@ export class PressayStore {
    */
   appendKeyboardHistory(ownerId: string, entry: Record<string, unknown>): boolean {
     const auth = this.authSnapshot();
-    if (auth.ownerId !== ownerId || !auth.accessToken) return false;
+    if (auth.ownerId !== ownerId || !auth.accessToken || !isEntry(entry)) return false;
     const retention = this.preferences(ownerId).historyRetention;
     if (retention === 'none') return false;
     const kept = this.keptKeyboardHistory(ownerId, retention);
@@ -634,12 +624,11 @@ export class PressayStore {
     retention: unknown,
   ): { lines: string[]; changed: boolean } {
     const text = this.readText(this.keyboardHistoryFile(ownerId)) ?? '';
+    if (retention === 'none') return { lines: [], changed: text.length > 0 };
     const days =
-      retention === 'none'
-        ? 0
-        : typeof retention === 'string' && retention in RETENTION_DAYS
-          ? RETENTION_DAYS[retention]
-          : null;
+      typeof retention === 'string' && retention in RETENTION_DAYS
+        ? RETENTION_DAYS[retention]
+        : null;
     const cutoff = days === null ? null : Date.now() - days * 86_400_000;
     const lines: string[] = [];
     let changed = false;
@@ -648,7 +637,7 @@ export class PressayStore {
       if (cutoff !== null) {
         try {
           const row = JSON.parse(line) as Record<string, unknown>;
-          if (typeof row.createdAt === 'string' && !(Date.parse(row.createdAt) >= cutoff)) {
+          if (isEntry(row) && Date.parse(String(row.createdAt)) < cutoff) {
             changed = true;
             continue;
           }
@@ -661,28 +650,42 @@ export class PressayStore {
     return { lines, changed };
   }
 
-  private historyRows(ownerId: string): HistoryRows | null {
-    const text = this.readText(this.historyFile(ownerId));
-    const rows: HistoryRows = { entries: [], deleted: new Set<string>(), tombstones: [] };
+  private historyRows(ownerId: string): HistoryRows {
+    return this.parseHistoryRows(this.readText(this.historyFile(ownerId)));
+  }
+
+  private parseHistoryRows(text: string | null): HistoryRows {
+    const rows: HistoryRows = {
+      entries: [],
+      deleted: new Set<string>(),
+      tombstones: [],
+      unreadable: [],
+    };
     if (text === null) return rows;
-    for (const line of text.split('\n')) {
+    const lines = text.split('\n');
+    const entries = new Map<string, Record<string, unknown>>();
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
       if (!line.trim()) continue;
-      let row: Record<string, unknown>;
       try {
-        row = JSON.parse(line) as Record<string, unknown>;
+        const row = JSON.parse(line) as Record<string, unknown>;
+        if (isTombstone(row) && typeof row.id === 'string') {
+          rows.deleted.add(row.id);
+          rows.tombstones.push(row);
+          continue;
+        }
+        if (isEntry(row) && typeof row.id === 'string') {
+          const prior = entries.get(row.id);
+          if (!prior || Date.parse(String(row.createdAt)) > Date.parse(String(prior.createdAt)))
+            entries.set(row.id, row);
+          continue;
+        }
       } catch {
-        continue;
+        // A truncated final line is still part of the source. Preserve it without a new terminator.
       }
-      if (typeof row.id !== 'string') continue;
-      if (isTombstone(row)) {
-        rows.deleted.add(row.id);
-        rows.tombstones.push(row);
-        continue;
-      }
-      const index = rows.entries.findIndex((entry) => entry.id === row.id);
-      if (index >= 0) rows.entries[index] = row;
-      else rows.entries.push(row);
+      rows.unreadable.push(i + 1 < lines.length ? line + '\n' : line);
     }
+    rows.entries = Array.from(entries.values());
     return rows;
   }
 
@@ -691,8 +694,8 @@ export class PressayStore {
       ...rows.entries.filter((entry) => !rows.deleted.has(String(entry.id))),
       ...rows.tombstones,
     ].map((row) => JSON.stringify(row));
-    if (!this.writeAtomic(this.historyFile(ownerId), lines.join('\n') + (lines.length ? '\n' : '')))
-      throw new Error('state_write_failed');
+    const data = lines.join('\n') + (lines.length ? '\n' : '') + rows.unreadable.join('');
+    if (!this.writeAtomic(this.historyFile(ownerId), data)) throw new Error('state_write_failed');
   }
 }
 
@@ -700,14 +703,40 @@ interface HistoryRows {
   entries: Record<string, unknown>[];
   deleted: Set<string>;
   tombstones: Record<string, unknown>[];
+  unreadable: string[];
+}
+
+function validCount(value: unknown): boolean {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isEntry(row: Record<string, unknown>): boolean {
+  return (
+    !!row &&
+    typeof row.id === 'string' &&
+    row.id.length > 0 &&
+    typeof row.status === 'string' &&
+    HISTORY_STATUSES.includes(row.status) &&
+    typeof row.text === 'string' &&
+    typeof row.createdAt === 'string' &&
+    HISTORY_DATE.test(row.createdAt) &&
+    (row.appName === null || typeof row.appName === 'string') &&
+    (row.detectedLanguage === null || typeof row.detectedLanguage === 'string') &&
+    validCount(row.durationMs) &&
+    validCount(row.wordCount)
+  );
 }
 
 /** Same as Android: a row with a valid deletedAt that is not an entry (no createdAt) is a tombstone. */
 function isTombstone(row: Record<string, unknown>): boolean {
   return (
+    !!row &&
+    typeof row.id === 'string' &&
+    row.id.length > 0 &&
     typeof row.deletedAt === 'string' &&
-    !Number.isNaN(Date.parse(row.deletedAt)) &&
-    row.createdAt === undefined
+    HISTORY_DATE.test(row.deletedAt) &&
+    row.createdAt === undefined &&
+    row.status === undefined
   );
 }
 

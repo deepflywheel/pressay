@@ -23,6 +23,27 @@ class PressayStoreTest {
   private fun temporaryStore(): PressayStore = PressayStore(temporary.newFolder())
 
   @Test
+  fun 迁移只接受共享历史格式可读的条目和独立墓碑() {
+    fun entry() = JSONObject().put("id", "same").put("status", "closed").put("text", "原文")
+      .put("appName", JSONObject.NULL).put("detectedLanguage", JSONObject.NULL)
+      .put("durationMs", 0).put("wordCount", 0).put("createdAt", "2024-02-29T23:59:59.123Z")
+    assertTrue(PressayAccountDatabase.entry(entry()))
+    for (key in entry().keys()) {
+      assertFalse(key, PressayAccountDatabase.entry(entry().apply { remove(key) }))
+    }
+    for ((key, value) in listOf(
+      "id" to "", "status" to "unknown", "text" to true, "appName" to false, "detectedLanguage" to 1,
+      "durationMs" to -1, "wordCount" to 1.5, "wordCount" to "3", "wordCount" to 9007199254740992L,
+      "createdAt" to "2026-02-29T00:00:00Z", "createdAt" to "2024-02-29T59:59:59Z"
+    )) {
+      assertFalse(key, PressayAccountDatabase.entry(entry().put(key, value)))
+    }
+    val date = "2026-01-01T12:00:00Z"
+    assertTrue(PressayAccountDatabase.tombstone(JSONObject().put("id", "same").put("deletedAt", date)))
+    assertFalse(PressayAccountDatabase.tombstone(entry().put("status", 123).put("deletedAt", date)))
+  }
+
+  @Test
   fun 取票预热及事件请求遇到401仅清除原凭据且不删除账户数据() {
     val store = temporaryStore()
     store.authFile.writeText("""{"userId":"u1","session":{"accessToken":"current"}}""")

@@ -37,6 +37,7 @@
 		4C4CD6E40C5E7B1B34DFF471 /* PressayRime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 899DE24272548BD87AB30DD0 /* PressayRime.cpp */; };
 		4EF85A581E7546F8893C50ED /* PictureInPictureStandby.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49603C3CCFF14DD0A9049256 /* PictureInPictureStandby.swift */; };
 		5E8A9E712F176DDB675413D2 /* librime.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = C0E234FB8149F8FC03FE70D1 /* librime.xcframework */; };
+		64E52A85918C47759631F9E8 /* PressayHistoryFormat.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4904FA22760B457291ED28B8 /* PressayHistoryFormat.generated.swift */; };
 		665CA7086609E4FBF225B929 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69D6EA4C4D689C055871B0A3 /* KeyboardViewController.swift */; };
 		6A0CD718E6D67AFAA57AD196 /* libPods-PressayMobile-PressayKeyboard.a in Frameworks */ = {isa = PBXBuildFile; fileRef = B0B8D7BB1CE0DE297939B48D /* libPods-PressayMobile-PressayKeyboard.a */; };
 		6CCC80CE7EFCE6A34D098E7D /* PressayRecordings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 359D23B08FCC70B4C68E5364 /* PressayRecordings.swift */; };
@@ -78,6 +79,7 @@
 		B54186F47DF9D943159252F7 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = CBD7761D87F6AFDA1A146ED4 /* InfoPlist.strings */; };
 		C11EECAF33B0EB1890BB12C8 /* PressayAccountDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42242444AF513C07842A5384 /* PressayAccountDatabase.swift */; };
 		C15F6BF48E9E0E77A3C56679 /* account.sql in Resources */ = {isa = PBXBuildFile; fileRef = 8AA05DBB4F5CC2A0E85CD4C8 /* account.sql */; };
+		CCB860C0DACC4EE981AB1074 /* PressayHistoryFormat.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4904FA22760B457291ED28B8 /* PressayHistoryFormat.generated.swift */; };
 		D0DD6D152DFF016F21A6601C /* KeyboardLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E4B78AF11DDAD9B68F03F79 /* KeyboardLocalization.swift */; };
 		D35A9C010000000000000002 /* PressayDesignColors.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35A9C010000000000000001 /* PressayDesignColors.generated.swift */; };
 		D3F24D12B7F7565DD95CC75D /* PressayRimeEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 27C1C8631DE1AA9DBDA46480 /* PressayRimeEngine.mm */; };
@@ -90,6 +92,7 @@
 		DFA400000000000000000043 /* cases.json in Resources */ = {isa = PBXBuildFile; fileRef = DFA400000000000000000046 /* cases.json */; };
 		E5321CFE51563B0B0F35E723 /* PressayWordCount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E192CAC262D688E8550FC2A /* PressayWordCount.swift */; };
 		E83E7042B298048862ED2650 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
+		EC972C1C9234424C9FAAFF0A /* PressayHistoryFormat.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4904FA22760B457291ED28B8 /* PressayHistoryFormat.generated.swift */; };
 		F1029384756A4B3C2D1E0F12 /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = F1029384756A4B3C2D1E0F11 /* Settings.bundle */; };
 		F15DA48879BE805E2551BA85 /* KeyboardSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68B230AD82E5D47D65484E61 /* KeyboardSurface.swift */; };
 /* End PBXBuildFile section */
@@ -151,6 +154,7 @@
 		359D23B08FCC70B4C68E5364 /* PressayRecordings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayRecordings.swift; path = PressayMobile/PressayRecordings.swift; sourceTree = "<group>"; };
 		3B4392A12AC88292D35C810B /* Pods-PressayMobile.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-PressayMobile.debug.xcconfig"; path = "Target Support Files/Pods-PressayMobile/Pods-PressayMobile.debug.xcconfig"; sourceTree = "<group>"; };
 		42242444AF513C07842A5384 /* PressayAccountDatabase.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayAccountDatabase.swift; path = Shared/PressayAccountDatabase.swift; sourceTree = "<group>"; };
+		4904FA22760B457291ED28B8 /* PressayHistoryFormat.generated.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayHistoryFormat.generated.swift; path = Shared/PressayHistoryFormat.generated.swift; sourceTree = "<group>"; };
 		49603C3CCFF14DD0A9049256 /* PictureInPictureStandby.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PressayMobile/PictureInPictureStandby.swift; sourceTree = "<group>"; };
 		554A58862AE3899D12BF2D81 /* PressayRecordingStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PressayRecordingStore.swift; path = PressayMobile/PressayRecordingStore.swift; sourceTree = "<group>"; };
 		5709B34CF0A7D63546082F79 /* Pods-PressayMobile.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-PressayMobile.release.xcconfig"; path = "Target Support Files/Pods-PressayMobile/Pods-PressayMobile.release.xcconfig"; sourceTree = "<group>"; };
@@ -367,6 +371,7 @@
 				00E356ED1AD99517003FC883 /* PressayMobileTests */,
 				3F59622592C9094C113E97FA /* ime */,
 				42242444AF513C07842A5384 /* PressayAccountDatabase.swift */,
+				4904FA22760B457291ED28B8 /* PressayHistoryFormat.generated.swift */,
 				8AA05DBB4F5CC2A0E85CD4C8 /* account.sql */,
 				12FBEF5A512788C151C47FFC /* PressayContextSealer.swift */,
 			);
@@ -780,6 +785,7 @@
 				00E356ED1AD99517003FC8A4 /* PressayClientAction.generated.swift in Sources */,
 				00E356ED1AD99517003FC8A2 /* PressayKeyboardFailurePresentation.swift in Sources */,
 				911010E11BCFF75A3B3A00DA /* PressayAccountDatabase.swift in Sources */,
+				EC972C1C9234424C9FAAFF0A /* PressayHistoryFormat.generated.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -808,6 +814,7 @@
 				1023158C270BF0930F864958 /* PressayRecordingsBridge.m in Sources */,
 				468CD04A5B14E4E43CCA80B8 /* PressayWordCount.swift in Sources */,
 				8D34C46171AD3A5AB795C03F /* PressayAccountDatabase.swift in Sources */,
+				64E52A85918C47759631F9E8 /* PressayHistoryFormat.generated.swift in Sources */,
 				7BCD59E2AE578D7DA077D3D4 /* PressayContextSealer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -841,6 +848,7 @@
 				D758B27DAC2BBEC6919BDF8D /* KeyboardSurfaceHost.mm in Sources */,
 				22968F651F8CB4F3E6207014 /* PressayKeyboardModules.mm in Sources */,
 				C11EECAF33B0EB1890BB12C8 /* PressayAccountDatabase.swift in Sources */,
+				CCB860C0DACC4EE981AB1074 /* PressayHistoryFormat.generated.swift in Sources */,
 				A3B157FFD5ABE75978F832D3 /* PressayContextSealer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

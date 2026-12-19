@@ -140,8 +140,8 @@ final class PressayNativeSemanticsTests: XCTestCase {
       writeAuth("old-token")
       writeRetention("1d")
       try PressayAccountDatabase.access(directory) { db in
-        try db.write(["id": "old", "status": "closed", "text": "旧历史", "createdAt": "2020-01-01T00:00:00Z"], policy: "append")
-        try db.write(["id": "new", "status": "closed", "text": "新历史", "createdAt": PressayRunStore.isoNow()], policy: "append")
+        try db.write(historyFixture("old", "旧历史", "2020-01-01T00:00:00Z"), policy: "append")
+        try db.write(historyFixture("new", "新历史", PressayRunStore.isoNow()), policy: "append")
       }
       let expectedAuth = try XCTUnwrap(PressayStore.AuthSnapshot(PressayStore.readObject(authFile)))
       let queue = DispatchQueue(label: "pressay-test-keyboard-retention")
@@ -158,7 +158,7 @@ final class PressayNativeSemanticsTests: XCTestCase {
           if scenario != "disabled" {
             try PressayAccountDatabase.compactKeyboardHistory(directory, expectedAuth: expectedAuth, readAuth: readAuth)
           }
-          let row = ["id": "queued", "status": "closed", "text": "排队写入", "createdAt": PressayRunStore.isoNow()]
+          let row = historyFixture("queued", "排队写入", PressayRunStore.isoNow())
           let saved = try PressayAccountDatabase.appendKeyboardHistory(directory, expectedAuth: expectedAuth, entry: row, readAuth: readAuth)
           XCTAssertEqual(saved, scenario != "relogin" && scenario != "disabled", scenario)
         } catch { XCTFail("历史清理失败：\(error)") }
@@ -181,17 +181,43 @@ final class PressayNativeSemanticsTests: XCTestCase {
     }
   }
 
+  func test_无效新行不能覆盖同编号历史或被当作墓碑清理() throws {
+    let dir = try XCTUnwrap(temporaryDirectory)
+    let source = dir.appendingPathComponent("history.app.jsonl")
+    func line(_ entry: [String: Any]) throws -> String {
+      String(decoding: try JSONSerialization.data(withJSONObject: entry), as: UTF8.self)
+    }
+    let valid = try line(historyFixture("same", "原文", "2024-02-29T00:00:00Z"))
+    let newer = historyFixture("same", "无效", "2026-01-02T00:00:00Z")
+    var missing = newer
+    missing.removeValue(forKey: "durationMs")
+    let changes: [[String: Any]] = [
+      ["status": "unknown"], ["wordCount": -1], ["durationMs": 0.5], ["detectedLanguage": false],
+      ["createdAt": "2026-02-29T00:00:00Z"], ["status": false, "deletedAt": "2026-02-01T00:00:00Z"],
+    ]
+    let invalid = try changes.map { patch in try line(newer.merging(patch) { _, updated in updated }) }
+    let bad = (invalid + [try line(missing), "{"]).joined(separator: "\n")
+    try Data((valid + "\n" + bad).utf8).write(to: source)
+    for _ in 0 ..< 2 {
+      let history = try PressayAccountDatabase.access(dir) { try $0.history() }
+      let entry = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(history.utf8)) as? [String: Any])
+      XCTAssertEqual(entry["text"] as? String, "原文")
+      XCTAssertEqual(try Data(contentsOf: source), Data(bad.utf8))
+    }
+  }
+
   func test_并发历史迁移() throws {
     let dir = try XCTUnwrap(temporaryDirectory)
     let date = "2026-03-01T00:00:00.000Z"
     let legacy = dir.appendingPathComponent("history.app.jsonl")
-    let entry: [String: Any] = ["id": "old", "status": "closed", "text": "旧记录", "createdAt": date,
-                                "context": ["visibleText": "旧上下文"], "future": 42]
+    var entry = historyFixture("old", "旧记录", date)
+    entry["context"] = ["visibleText": "旧上下文"]
+    entry["future"] = 42
     try JSONSerialization.data(withJSONObject: entry).write(to: legacy)
     DispatchQueue.concurrentPerform(iterations: 2) { index in
       do {
         try PressayAccountDatabase.access(dir) { db in
-          try db.write(["id": String(index), "status": "closed", "text": "新记录", "createdAt": date], policy: "append")
+          try db.write(historyFixture(String(index), "新记录", date), policy: "append")
         }
       } catch { XCTFail("并发打开失败 " + String(describing: error)) }
     }
@@ -215,14 +241,14 @@ final class PressayNativeSemanticsTests: XCTestCase {
     let dir = try XCTUnwrap(temporaryDirectory)
     let date = "2026-03-01T00:00:00.000Z"
     XCTAssertThrowsError(try PressayAccountDatabase.access(dir) { db in
-      try db.write(["id": "lost", "status": "closed", "text": "被打断", "createdAt": date], policy: "append")
+      try db.write(historyFixture("lost", "被打断", date), policy: "append")
       db.cancel()
-      try db.write(["id": "never", "status": "closed", "text": "不会执行", "createdAt": date], policy: "append")
+      try db.write(historyFixture("never", "不会执行", date), policy: "append")
     })
     XCTAssertEqual(try PressayAccountDatabase.access(dir) { try $0.history() }, "")
     // Rollback without locking: Another connection can be written immediately.
     try PressayAccountDatabase.access(dir) { db in
-      try db.write(["id": "kept", "status": "closed", "text": "照常写入", "createdAt": date], policy: "append")
+      try db.write(historyFixture("kept", "照常写入", date), policy: "append")
     }
     XCTAssertTrue(try PressayAccountDatabase.access(dir) { try $0.history() }.contains("照常写入"))
     XCTAssertEqual(try PressaySuspensionGuard.run("test") { _ in 7 }, 7)
@@ -231,8 +257,9 @@ final class PressayNativeSemanticsTests: XCTestCase {
   func test_待处理历史无来源回退至条目() throws {
     let dir = try XCTUnwrap(temporaryDirectory)
     func line(_ id: String) throws -> String {
-      String(decoding: try JSONSerialization.data(withJSONObject: ["id": id, "status": "closed", "text": id,
-                                                                   "createdAt": "2026-03-01T00:00:00.000Z", "context": ["visibleText": "\(id) 原文"]]), as: UTF8.self)
+      var entry = historyFixture(id, id, "2026-03-01T00:00:00.000Z")
+      entry["context"] = ["visibleText": "\(id) 原文"]
+      return String(decoding: try JSONSerialization.data(withJSONObject: entry), as: UTF8.self)
     }
     let app = dir.appendingPathComponent("history.app.jsonl")
     let keyboard = dir.appendingPathComponent("history.keyboard.jsonl")
@@ -1203,4 +1230,9 @@ final class PressayNativeSemanticsTests: XCTestCase {
     guard let value = object[key] as? String else { throw CocoaError(.propertyListReadCorrupt) }
     return value
   }
+}
+
+private func historyFixture(_ id: String, _ text: String, _ createdAt: String) -> [String: Any] {
+  ["id": id, "status": "closed", "text": text, "createdAt": createdAt,
+   "appName": NSNull(), "detectedLanguage": NSNull(), "durationMs": 1000, "wordCount": 1]
 }
