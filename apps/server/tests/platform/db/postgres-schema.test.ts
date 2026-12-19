@@ -563,7 +563,25 @@ describe('行为不变量', () => {
       kind: 'mismatch',
     });
 
-    await commandRequestRepository.complete(userId, 'text-1', 'digest-a');
+    const acquire = () => commandRequestRepository.acquire(userId, 'text-1', 'digest-a', 50000);
+    const owners = (await Promise.all([acquire(), acquire()])).filter(Boolean);
+    expect(owners).toHaveLength(1);
+    await commandRequestRepository.release(userId, 'text-1', owners[0]!);
+    const expired = await acquire();
+    expect(expired).toBeTruthy();
+    await pool.query(
+      "UPDATE command_requests SET lease_until=now()-interval '1 second' WHERE user_id=$1",
+      [userId],
+    );
+    const current = await acquire();
+    expect(current).toBeTruthy();
+    await commandRequestRepository.release(userId, 'text-1', expired!);
+    await expect(
+      commandRequestRepository.complete(userId, 'text-1', 'digest-a', expired!),
+    ).rejects.toThrow('lease lost');
+    expect(await acquire()).toBeNull();
+    await commandRequestRepository.complete(userId, 'text-1', 'digest-a', current!);
+    expect(await acquire()).toBeNull();
 
     expect(await commandRequestRepository.lookup(userId, 'text-1', 'digest-a')).toEqual({
       kind: 'known',
