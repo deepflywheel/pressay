@@ -1,5 +1,15 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+import lockfile from 'proper-lockfile';
+import {
+  linkSync,
+  existsSync,
+  rmSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -216,6 +226,71 @@ export function save(file, value) {
   writeFileSync(`${file}.next`, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
   renameSync(`${file}.next`, file);
 }
+// The short guard covers only local ownership changes. Builds can block the JS
+// event loop for hours, so a heartbeat timeout alone cannot identify dead owners.
+export function lockManifest(file) {
+  const lock = file + '.lock';
+  const guard = lockfile.lockSync(file, { realpath: false, lockfilePath: file + '.guard' });
+  try {
+    if (existsSync(lock)) {
+      const owner = readJSON(lock);
+      if (owner.node !== hostname() || !Number.isSafeInteger(owner.pid) || owner.pid <= 0)
+        throw new Error('无法确认发布锁归属');
+      try {
+        process.kill(owner.pid, 0);
+        throw new Error('本机已有发布进程');
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+      }
+    }
+    save(lock, { pid: process.pid, node: hostname() });
+  } finally {
+    guard();
+  }
+  return () => rmSync(lock);
+}
+
+function eventName(m, next) {
+  return `events/${String(m.events.length + 1).padStart(2, '0')}-${next}.json`;
+}
+
+function finishTransition(file, m) {
+  const { event, sha256 } = m.pendingTransition;
+  const bytes = JSON.stringify(event, null, 2) + '\n';
+  if (
+    event.head !== m.head ||
+    event.from !== m.state ||
+    !event.evidence ||
+    Object.keys(event.evidence).length === 0 ||
+    digest(bytes) !== sha256
+  )
+    throw new Error('发布中断记录与清单不一致');
+  const next = nextState(m.state, event.to, m.scope);
+  const name = eventName(m, next);
+  const target = path.join(path.dirname(file), name);
+  mkdirSync(path.dirname(target), { recursive: true });
+  if (!existsSync(target)) {
+    const tmp = target + '.next';
+    writeFileSync(tmp, bytes, { mode: 0o600 });
+    try {
+      linkSync(tmp, target);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+  }
+  if (fileDigest(target) !== sha256) throw new Error('发布中断事件摘要不匹配');
+  const updated = {
+    ...m,
+    events: [...m.events, { file: name, sha256 }],
+    state: next,
+    [next + '_at']: event.at,
+  };
+  delete updated.pendingTransition;
+  save(file, updated);
+  Object.assign(m, updated);
+  delete m.pendingTransition;
+  return m;
+}
 export function loadManifest(file) {
   const m = validateCandidate(readJSON(file));
   // Each transformation has a separate only-increasing event file; events that are covered or omitted cannot be released further.
@@ -229,7 +304,7 @@ export function loadManifest(file) {
     previous = nextState(previous, record.to, m.scope);
   }
   if (previous !== m.state) throw new Error('manifest 状态没有对应转换证据');
-  return m;
+  return m.pendingTransition ? finishTransition(file, m) : m;
 }
 export function transition(file, m, next, evidence) {
   validateCandidate(m);
@@ -243,12 +318,24 @@ export function transition(file, m, next, evidence) {
     node: hostname(),
     evidence,
   };
-  const name = `events/${String(m.events.length + 1).padStart(2, '0')}-${next}.json`;
-  mkdirSync(path.join(path.dirname(file), 'events'), { recursive: true });
-  const target = path.join(path.dirname(file), name);
-  writeFileSync(target, `${JSON.stringify(event, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
-  m.events.push({ file: name, sha256: fileDigest(target) });
-  m.state = next;
-  m[`${next}_at`] = event.at;
-  save(file, m);
+  const target = path.join(path.dirname(file), eventName(m, next));
+  if (existsSync(target)) {
+    // A previous version could exit after writing an event without a journal.
+    const prior = readJSON(target);
+    if (
+      !prior.node ||
+      !Number.isFinite(Date.parse(prior.at)) ||
+      !isDeepStrictEqual(
+        prior,
+        JSON.parse(JSON.stringify({ ...event, node: prior.node, at: prior.at })),
+      )
+    )
+      throw new Error('已有发布事件与本次转换不一致');
+    Object.assign(event, prior);
+  }
+  const sha256 = digest(JSON.stringify(event, null, 2) + '\n');
+  // Persist the entire candidate, including changes made since the previous save,
+  // before making the immutable event visible.
+  save(file, { ...m, pendingTransition: { event, sha256 } });
+  finishTransition(file, Object.assign(m, { pendingTransition: { event, sha256 } }));
 }

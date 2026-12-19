@@ -25,6 +25,7 @@ import {
   gitRoot,
   identity,
   loadManifest,
+  lockManifest,
   productRoot,
   readJSON,
   releaseGateRan,
@@ -894,7 +895,16 @@ export async function runRelease(args) {
   if (action === 'preflight' && (values.scope || filename) && positionals.length <= 2) {
     // Individual pre-check: Check before a long task starts. --scope is used before init, and the manifest is checked according to its scope and stage.
     await configureSiteDeployment();
-    const m = filename ? loadManifest(path.resolve(filename)) : null;
+    let m = null;
+    if (filename) {
+      const file = path.resolve(filename);
+      const unlock = lockManifest(file);
+      try {
+        m = loadManifest(file);
+      } finally {
+        unlock();
+      }
+    }
     if (m) assertDeploymentFingerprint(m);
     const stage = !m ? 'init' : m.state === 'local_verified' ? 'prepare' : 'run';
     await preflight(stage, {
@@ -920,8 +930,7 @@ export async function runRelease(args) {
   if (action !== 'status') await configureSiteDeployment();
   const file = path.resolve(filename);
   mkdirSync(path.dirname(file), { recursive: true });
-  const lock = `${file}.lock`;
-  mkdirSync(lock);
+  const unlock = lockManifest(file);
   try {
     // Prechecks are performed before any long tasks: check once before init builds the manifest, once before prepare builds, and once before run switching. Proceed only if all checks pass.
     if (action === 'init' && values.scope) {
@@ -999,7 +1008,7 @@ export async function runRelease(args) {
       ),
     );
   } finally {
-    rmSync(lock, { recursive: true });
+    unlock();
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
