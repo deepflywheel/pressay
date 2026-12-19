@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { getServerEnv } from '../../config/env.js';
@@ -13,14 +14,8 @@ export function websiteSessionCookieName(isProduction: boolean): string {
   return isProduction ? PRODUCTION_COOKIE_NAME : DEVELOPMENT_COOKIE_NAME;
 }
 
-export function readWebsiteSessionToken(
-  cookieHeader: string | undefined,
-  isProduction: boolean,
-): string | null {
-  if (!cookieHeader) return null;
-  const cookieName = websiteSessionCookieName(isProduction);
-
-  for (const segment of cookieHeader.split(';')) {
+function cookieValue(cookieHeader: string | undefined, cookieName: string): string | null {
+  for (const segment of (cookieHeader ?? '').split(';')) {
     const separator = segment.indexOf('=');
     if (separator < 1 || segment.slice(0, separator).trim() !== cookieName) continue;
     const token = segment.slice(separator + 1).trim();
@@ -32,13 +27,60 @@ export function readWebsiteSessionToken(
   return null;
 }
 
+// Only sign-in may change the selector. Each rolling credential has its own name,
+// so a delayed refresh or sign-out can never replace a subsequent sign-in.
+function activeName(header: string | undefined, production: boolean): string {
+  const base = websiteSessionCookieName(production);
+  const selector = base + '_active';
+  if (!hasName(header, selector)) return base;
+  const slot = cookieValue(header, selector);
+  return slot ? base + '_' + slot : '';
+}
+
+function hasName(header: string | undefined, name: string): boolean {
+  return (header ?? '').split(';').some((part) => part.trim().split('=', 1)[0] === name);
+}
+
+export function hasWebsiteCredential(header: string | undefined, production: boolean): boolean {
+  const name = activeName(header, production);
+  return !name || hasName(header, name);
+}
+
+export function readWebsiteSessionToken(
+  header: string | undefined,
+  production: boolean,
+): string | null {
+  return cookieValue(header, activeName(header, production));
+}
+
+export function issueWebsiteCookies(
+  input: { token: string; expiresAt: string; isProduction: boolean },
+  header: string | undefined,
+): string[] {
+  const slot = randomBytes(24).toString('base64url');
+  const base = websiteSessionCookieName(input.isProduction);
+  // Non-authenticating selector. Credentials still use the server's rolling expiry.
+  const marker =
+    base +
+    '_active=' +
+    slot +
+    '; Path=/; HttpOnly; SameSite=Strict; Max-Age=34560000' +
+    (input.isProduction ? '; Secure' : '');
+  const values = [serializeWebsiteSessionCookie({ ...input, name: base + '_' + slot }), marker];
+  const previous = activeName(header, input.isProduction);
+  if (previous && hasName(header, previous))
+    values.push(serializeExpiredWebsiteSessionCookie(input.isProduction, header));
+  return values;
+}
+
 export function serializeWebsiteSessionCookie(input: {
+  readonly name?: string;
   readonly token: string;
   readonly expiresAt: string;
   readonly isProduction: boolean;
 }): string {
   const attributes = [
-    `${websiteSessionCookieName(input.isProduction)}=${input.token}`,
+    `${input.name ?? websiteSessionCookieName(input.isProduction)}=${input.token}`,
     'Path=/',
     'HttpOnly',
     'SameSite=Strict',
@@ -48,9 +90,12 @@ export function serializeWebsiteSessionCookie(input: {
   return attributes.join('; ');
 }
 
-export function serializeExpiredWebsiteSessionCookie(isProduction: boolean): string {
+export function serializeExpiredWebsiteSessionCookie(
+  isProduction: boolean,
+  header?: string,
+): string {
   const attributes = [
-    `${websiteSessionCookieName(isProduction)}=`,
+    `${activeName(header, isProduction) || websiteSessionCookieName(isProduction)}=`,
     'Path=/',
     'HttpOnly',
     'SameSite=Strict',
@@ -91,6 +136,7 @@ export async function requireWebsiteSession(
     'Set-Cookie',
     serializeWebsiteSessionCookie({
       token,
+      name: activeName(request.headers.cookie, env.isProduction),
       expiresAt: resolved.expiresAt,
       isProduction: env.isProduction,
     }),

@@ -100,7 +100,7 @@ it.each([
     });
 
     expect(session.statusCode).toBe(204);
-    expect(session.headers['set-cookie']).toContain('HttpOnly');
+    expect(String(session.headers['set-cookie'])).toContain('HttpOnly');
     expect(
       (
         await database.pool.query(
