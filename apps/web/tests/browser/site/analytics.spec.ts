@@ -101,3 +101,23 @@ test('仅计算真实下载点击和手动重试，计数失败时仍可下载',
 
   expect(analyticsRequests.external).toEqual([]);
 });
+
+test('外部脚本不可用时，安装指引首次手动重试仍只计一次下载', async ({ page, context }) => {
+  const { counts } = await captureCounts(context);
+  await page.route('**/*.js', (route) => route.abort());
+  await page.goto('/en/download/ready/');
+  const retry = page.locator('[data-download-file]');
+  const installer = new URL((await retry.getAttribute('href'))!, page.url()).href;
+  await page.route(installer, (route) =>
+    route.fulfill({
+      body: 'synthetic installer',
+      contentType: 'application/octet-stream',
+      headers: { 'content-disposition': 'attachment; filename="Pressay.dmg"' },
+    }),
+  );
+
+  const download = page.waitForEvent('download');
+  await retry.click();
+  expect((await download).url()).toBe(installer);
+  await expect.poll(() => counts).toEqual(['download_click']);
+});

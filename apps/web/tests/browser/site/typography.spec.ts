@@ -201,8 +201,9 @@ for (const [prefix, locale] of [
           if (path === 'pricing') {
             await expect(page.locator('[data-price-primary]')).toBeVisible();
             const trigger = page.locator('[data-faq] button').first();
-            await trigger.scrollIntoViewIfNeeded();
+            // Hydration replaces the disabled, expanded FAQ with the interactive accordion.
             await expect(trigger).toBeEnabled();
+            await trigger.scrollIntoViewIfNeeded();
             await trigger.click();
             await expect(trigger).toHaveAttribute('aria-expanded', 'true');
           }

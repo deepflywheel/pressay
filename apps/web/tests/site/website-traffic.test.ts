@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { COUNT_WEBSITE_TRAFFIC_ENDPOINT } from '@pressay/contracts';
 import { mountWebsiteTraffic } from '../../src/lib/website-traffic';
 
 afterEach(() => {
@@ -17,7 +18,7 @@ it('清除旧分析状态，只在标记页面记录无凭据的汇总访问', (
   const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', fetch);
   vi.spyOn(document, 'addEventListener').mockImplementation(() => {});
-  mountWebsiteTraffic();
+  mountWebsiteTraffic(COUNT_WEBSITE_TRAFFIC_ENDPOINT);
 
   expect(localStorage.length).toBe(0);
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
@@ -43,7 +44,7 @@ it('储存禁用时仍记录真实下载操作，过滤合成事件及非下载�
   const fetch = vi.fn().mockRejectedValue(new Error('offline'));
   vi.stubGlobal('fetch', fetch);
   const listeners = vi.spyOn(document, 'addEventListener').mockImplementation(() => {});
-  mountWebsiteTraffic();
+  mountWebsiteTraffic(COUNT_WEBSITE_TRAFFIC_ENDPOINT);
   const listener = (type: 'click' | 'auxclick') =>
     listeners.mock.calls.find(([name]) => name === type)?.[1] as EventListener;
   function fire(
