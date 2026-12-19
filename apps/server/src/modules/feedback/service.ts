@@ -96,15 +96,18 @@ export const feedbackService = {
     }
     if (!audio || row.audioState !== 'pending' || row.audioBytes === null)
       return { ok: true, body: { audioUpload: null } };
+    const url = await audio.presignPut(feedbackAudioKey(row.id), {
+      contentType: FEEDBACK_AUDIO_CONTENT_TYPE,
+      contentLength: row.audioBytes,
+      expiresSeconds: FEEDBACK_UPLOAD_TTL_SECONDS,
+    });
+    if (!(await feedbackRepository.allowUpload(row.id, userId)))
+      return failure('conflict', '反馈录音已失效');
     return {
       ok: true,
       body: {
         audioUpload: {
-          url: await audio.presignPut(feedbackAudioKey(row.id), {
-            contentType: FEEDBACK_AUDIO_CONTENT_TYPE,
-            contentLength: row.audioBytes,
-            expiresSeconds: FEEDBACK_UPLOAD_TTL_SECONDS,
-          }),
+          url,
           contentType: FEEDBACK_AUDIO_CONTENT_TYPE,
           expiresAt: expiresAt(now, FEEDBACK_UPLOAD_TTL_SECONDS),
         },
@@ -180,9 +183,9 @@ export const feedbackService = {
     await feedbackRepository.expire(now);
     const audio = audioStore();
     if (!audio) return;
-    for (const key of await feedbackRepository.pendingPurges()) {
+    for (const key of await feedbackRepository.pendingPurges(now)) {
       await audio.delete(key);
-      await feedbackRepository.completePurge(key);
+      await feedbackRepository.completePurge(key, now, FEEDBACK_UPLOAD_TTL_SECONDS);
     }
   },
 };
