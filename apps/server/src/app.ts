@@ -222,7 +222,7 @@ export async function createApp(): Promise<FastifyInstance> {
     registerSpeechFlowWebSocket(instance);
   });
   installTicketSweeper(app);
-  installBillingWorker(app, env.NODE_ENV);
+  installBillingWorker(app);
   installSpeechFileWorker(app);
   if (process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true') {
     const sweepSegmentedRuns = () => {
