@@ -859,6 +859,60 @@ describe('旧版额度兼容', () => {
     expect(await countRows('cost_records', 'user_id=$1', [atomic.id])).toBe(1);
   });
 
+  it.each([true, false])(
+    '语音补账保留估算标记 %s，未报告的计数归零，重试只写一次',
+    async (estimated) => {
+      const requestId = 'speech:' + randomUUID();
+      const input = {
+        userId: member.id,
+        requestId,
+        rawWordCount: 3,
+        wordCount: 2,
+        asrDurationMs: 3_000,
+        detectedLanguage: 'zh',
+        feature: 'dictate' as const,
+        asr: { model: 'stt-rt-v5', asrDurationMs: 3_000, estimated },
+        llm: [
+          { model: 'qwen3.7-max', inputTokens: 9 },
+          { model: 'qwen3.7-max', outputTokens: 4 },
+        ],
+      };
+      vi.spyOn(usageRecordRepository, 'record').mockRejectedValueOnce(new Error('busy'));
+      await expect(recordOperationUsage(input)).rejects.toThrow('busy');
+      await getPool().query(
+        'UPDATE pending_usage_settlements SET retry_at=now() WHERE request_id=$1',
+        [requestId],
+      );
+      await retryPendingUsage();
+      await expect(recordOperationUsage(input)).resolves.toEqual({ recorded: false });
+      const result = await getPool().query(
+        `SELECT capability, input_tokens, cache_read_input_tokens, cache_write_input_tokens,
+       output_tokens, estimated_call_count FROM cost_records WHERE request_id=$1 ORDER BY capability`,
+        [requestId],
+      );
+      expect(result.rows).toEqual([
+        {
+          capability: 'asr',
+          input_tokens: 0,
+          cache_read_input_tokens: 0,
+          cache_write_input_tokens: 0,
+          output_tokens: 0,
+          estimated_call_count: Number(estimated),
+        },
+        {
+          capability: 'llm',
+          input_tokens: 9,
+          cache_read_input_tokens: 0,
+          cache_write_input_tokens: 0,
+          output_tokens: 4,
+          estimated_call_count: 0,
+        },
+      ]);
+      expect(await countRows('pending_usage_settlements', 'request_id=$1', [requestId])).toBe(0);
+      expect(await countRows('usage_records', 'request_id=$1', [requestId])).toBe(1);
+    },
+  );
+
   it('[usage-record.pending-recovery] 指令完成和待计量同事务，完成失败回滚，成本恢复后只补记一次', async () => {
     const user = await userRepository.findOrCreateByEmail('command-recovery@pressay.ai');
     const input = {

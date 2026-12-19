@@ -1550,7 +1550,7 @@ describe('文件转录文字整理', () => {
     const blocked = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const usage: metering.LlmUsageByModel[] = [];
+    const usage: ReturnType<metering.LlmUsageAccumulator['toList']> = [];
     const usageList = vi
       .spyOn(metering.LlmUsageAccumulator.prototype, 'toList')
       .mockImplementation(() => usage);
@@ -1558,7 +1558,14 @@ describe('文件转录文字整理', () => {
       .spyOn(draftEngine, 'formatDraftRevision')
       .mockImplementation(async (input) => {
         await blocked;
-        usage.push({ model: 'test-model', inputTokens: 10, outputTokens: 5 });
+        usage.push({
+          model: 'test-model',
+          inputTokens: 10,
+          outputTokens: 5,
+          cacheReadInputTokens: 0,
+          cacheWriteInputTokens: 0,
+          estimatedCallCount: 0,
+        });
         return {
           formattedText: input.formattedSnapshot + input.newRaw,
           patch: [],
