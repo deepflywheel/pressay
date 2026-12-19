@@ -42,7 +42,7 @@ TART="$(command -v tart || echo /opt/homebrew/bin/tart)"
 HOST_RSYNC="$(command -v /opt/homebrew/bin/rsync || command -v rsync)"
 STATE_DIR="$STATE_HOME/state"
 OUT_DIR="$STATE_HOME/out"
-SEED_SCHEMA="13"  # Use the verified native Electron archive and install offline.
+SEED_SCHEMA="14"  # Bind the installed executable to the verified release archive.
 CACHE_PREFIX="$NS-cache"
 CACHE_STATE_DIR="$STATE_DIR/caches"
 BASE_IDENTITY="$STATE_DIR/base.identity"
@@ -62,6 +62,7 @@ ACTIVE_SEED_NODE=""
 ACTIVE_SEED_PNPM=""
 ACTIVE_SEED_OS=""
 ACTIVE_SEED_LOCK=""
+ACTIVE_SEED_ELECTRON=""
 ACTIVE_BASE_INSTANCE=""
 
 SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
@@ -534,12 +535,12 @@ validate_guest_seed() {
     \"lock_hash=\$(shasum -a 256 $(remote_quote "$GUEST_REPO/${REPO_IMPL_REL:-.}/pnpm-lock.yaml") 2>/dev/null | awk '{print \$1}')\" \
     \"modules=\$(test -f $(remote_quote "$GUEST_REPO/${REPO_IMPL_REL:-.}/node_modules/.modules.yaml") && echo yes || echo no)\" \
     \"turbo=\$(test -x $(remote_quote "$GUEST_REPO/${REPO_IMPL_REL:-.}/node_modules/.bin/turbo") && echo yes || echo no)\" \
-    \"electron=\$(cd $(remote_quote "$GUEST_REPO/apps/desktop") && test -x \"\$(node -p 'require(\"electron\")' 2>/dev/null)\" && echo yes || echo no)\"")"
+    \"electron=\$(cd $(remote_quote "$GUEST_REPO") && node --permission '--allow-fs-read=*' scripts/verification/e2e/electron-seed.mjs verify || echo no)\"")"
   expected="$(printf '%s\n' \
     "schema=$SEED_SCHEMA" "input_hash=$input_hash" "full_hash=$full_hash" \
     "base_instance=$base_instance" "node=v$node_version" "pnpm=$pnpm_version" \
     "os_build=$os_build" "arch=arm64" "lock_hash=$lock_hash" \
-    "modules=yes" "turbo=yes" "electron=yes")"
+    "modules=yes" "turbo=yes" "electron=$ACTIVE_SEED_ELECTRON")"
   if [[ "$report" != "$expected" ]]; then
     warn "seed attestation 不一致："
     printf '%s\n' "$report" >&2
@@ -593,7 +594,7 @@ write_cache_attestation() {
     "schema=$SEED_SCHEMA" "input_hash=$ACTIVE_SEED_INPUT" "full_hash=$ACTIVE_SEED_FULL" \
     "node=$ACTIVE_SEED_NODE" "pnpm=$ACTIVE_SEED_PNPM" "os_build=$ACTIVE_SEED_OS" \
     "lock_hash=$ACTIVE_SEED_LOCK" "base_instance=$ACTIVE_BASE_INSTANCE" \
-    "cache_vm=$ACTIVE_CACHE_VM" "verified_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    "electron=$ACTIVE_SEED_ELECTRON" "cache_vm=$ACTIVE_CACHE_VM" "verified_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     "last_used_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 
@@ -667,8 +668,11 @@ build_seed_cache() {
   fi
   # Only a verified ZIP crosses the host/guest boundary. The guest's own
   # package metadata authenticates the transfer before the offline install.
-  local archive staged="$GUEST_WORK/.df-e2e-electron-$txn.zip"
-  archive="$(node "$host_repo/scripts/verification/e2e/electron-seed.mjs" prepare)"
+  local prepared archive staged="$GUEST_WORK/.df-e2e-electron-$txn.zip"
+  prepared="$(node "$host_repo/scripts/verification/e2e/electron-seed.mjs" prepare)"
+  ACTIVE_SEED_ELECTRON="${prepared%%$'\n'*}"
+  archive="${prepared#*$'\n'}"
+  [[ -f "$archive" ]] || die "Electron 归档不可用"
   scp "${SSH_OPTS[@]}" "$archive" "$GUEST_USER@$ACTIVE_IP:$staged"
   gssh "cd $(remote_quote "$GUEST_REPO") && node scripts/verification/e2e/electron-seed.mjs install $(remote_quote "$staged") && rm -f $(remote_quote "$staged")"
   log "离线复验依赖 seed"
@@ -715,7 +719,8 @@ ensure_seed_cache() {
     "$ACTIVE_SEED_PNPM" "$ACTIVE_SEED_OS" "$ACTIVE_SEED_LOCK" "$ACTIVE_BASE_INSTANCE")"
   ACTIVE_CACHE_VM="$(cache_vm_for "$ACTIVE_SEED_FULL")"
   attestation="$(cache_attestation_for "$ACTIVE_SEED_FULL")"
-  if ! vm_exists "$ACTIVE_CACHE_VM" || [[ "$(attestation_value full_hash "$attestation" || true)" != "$ACTIVE_SEED_FULL" ]]; then
+  ACTIVE_SEED_ELECTRON="$(attestation_value electron "$attestation" || true)"
+  if ! vm_exists "$ACTIVE_CACHE_VM" || [[ -z "$ACTIVE_SEED_ELECTRON" || "$(attestation_value full_hash "$attestation" || true)" != "$ACTIVE_SEED_FULL" ]]; then
     build_seed_cache "$host_repo" "$repo_key"
   else
     write_cache_attestation "$attestation"

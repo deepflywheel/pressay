@@ -7,6 +7,7 @@ import test from 'node:test';
 import {
   cacheArchive,
   installArchive,
+  installedEvidence,
   lockedElectron,
 } from '../../scripts/verification/e2e/electron-seed.mjs';
 
@@ -115,4 +116,64 @@ test('客机只从校验通过的归档离线安装 Electron，传输损坏即�
   fs.writeFileSync(source, 'tampered');
   await assert.rejects(installArchive(spec, source, cacheRoot), /归档校验失败/u);
   assert.equal(fs.existsSync(output), false);
+});
+
+function installedFixture(t) {
+  const { root, spec } = fixture(t);
+  const directory = path.join(root, 'apps/desktop/node_modules/electron');
+  const executable = 'Electron.app/Contents/MacOS/Electron';
+  const file = path.join(directory, 'dist', executable);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, 'pnpm-lock.yaml'),
+    JSON.stringify({
+      importers: {
+        'apps/desktop': { devDependencies: { electron: { version: spec.version + '(peer@1)' } } },
+      },
+    }),
+  );
+  fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ version: spec.version }));
+  fs.writeFileSync(
+    path.join(directory, 'checksums.json'),
+    JSON.stringify({ [spec.filename]: spec.checksum }),
+  );
+  const marker = path.join(root, 'download');
+  fs.writeFileSync(
+    path.join(directory, 'index.js'),
+    `require('node:fs').writeFileSync(${JSON.stringify(marker)},'started');`,
+  );
+  fs.writeFileSync(path.join(directory, 'dist/version'), spec.version);
+  fs.writeFileSync(path.join(directory, 'path.txt'), executable);
+  const bytes = Buffer.alloc(40);
+  bytes.writeUInt32LE(0xfeedfacf);
+  bytes.writeUInt32LE(0x0100000c, 4);
+  fs.writeFileSync(file, bytes, { mode: 0o755 });
+  return { root, directory, file, marker, bytes };
+}
+
+test('Electron 只读证明比对锁定版本、归档和可执行文件摘要，缺失时不触发下载入口', (t) => {
+  const { root, directory, file, marker, bytes } = installedFixture(t);
+  const spec = lockedElectron(root);
+  const proof = installedEvidence(spec);
+  assert.equal(proof, [spec.version, spec.checksum, sha256(bytes)].join(':'));
+  fs.appendFileSync(file, 'changed');
+  assert.notEqual(installedEvidence(spec), proof);
+  fs.unlinkSync(file);
+  assert.throws(() => installedEvidence(lockedElectron(root)), /ENOENT/u);
+  fs.unlinkSync(path.join(directory, 'path.txt'));
+  assert.throws(() => installedEvidence(lockedElectron(root)), /ENOENT/u);
+  assert.equal(fs.existsSync(marker), false);
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('Electron 只读证明拒绝错误架构、路径逃逸、安装版本与锁文件漂移', (t) => {
+  const { root, directory, file, bytes } = installedFixture(t);
+  const spec = lockedElectron(root);
+  bytes.writeUInt32LE(0x01000007, 4);
+  fs.writeFileSync(file, bytes);
+  assert.throws(() => installedEvidence(spec), /arm64/u);
+  fs.writeFileSync(path.join(directory, 'path.txt'), '../other');
+  assert.throws(() => installedEvidence(spec), /路径或版本/u);
+  fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ version: '0.0.0' }));
+  assert.throws(() => lockedElectron(root), /锁文件/u);
 });

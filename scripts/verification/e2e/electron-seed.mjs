@@ -155,10 +155,47 @@ export async function installArchive(spec, source, cacheRoot = cache()) {
   );
 }
 
+const executable = 'Electron.app/Contents/MacOS/Electron';
+
+function binaryEvidence(spec, bytes) {
+  // The darwin-arm64 release contains a thin little-endian 64-bit Mach-O.
+  if (
+    bytes.length < 32 ||
+    bytes.readUInt32LE(0) !== 0xfeedfacf ||
+    bytes.readUInt32LE(4) !== 0x0100000c
+  )
+    throw new Error('Electron 可执行文件不是 arm64 Mach-O');
+  return [spec.version, spec.checksum, createHash('sha256').update(bytes).digest('hex')].join(':');
+}
+
+// Importing the Electron entry point can fetch a missing binary. Proof reads
+// only the pinned package and the expected files within its own installation.
+export function installedEvidence(spec) {
+  const { directory, version } = spec;
+  const dist = path.join(directory, 'dist');
+  const file = path.join(dist, executable);
+  if (
+    fs.readFileSync(path.join(directory, 'path.txt'), 'utf8') !== executable ||
+    fs.readFileSync(path.join(dist, 'version'), 'utf8').replace(/^v/u, '') !== version ||
+    fs.realpathSync(file) !== file ||
+    !fs.statSync(file).isFile()
+  )
+    throw new Error('Electron 安装路径或版本不一致');
+  fs.accessSync(file, fs.constants.X_OK);
+  return binaryEvidence(spec, fs.readFileSync(file));
+}
+
 if (import.meta.main) {
   const spec = lockedElectron();
   const [action, source] = process.argv.slice(2);
-  if (action === 'prepare') console.log(await cacheArchive(spec));
+  if (action === 'prepare') {
+    const archive = await cacheArchive(spec);
+    const bytes = execFileSync('/usr/bin/unzip', ['-p', archive, executable], {
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    console.log(binaryEvidence(spec, bytes));
+    console.log(archive);
+  } else if (action === 'verify') console.log(installedEvidence(spec));
   else if (action === 'install' && source) await installArchive(spec, source);
-  else throw new Error('用法：electron-seed prepare | install <ZIP>');
+  else throw new Error('用法：electron-seed prepare | install <ZIP> | verify');
 }
