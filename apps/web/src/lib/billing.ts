@@ -83,10 +83,15 @@ export async function billingRequest<T>(
   });
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as { code?: unknown } | null;
-    throw new BillingError(
-      clientActionFor(typeof payload?.code === 'string' ? payload.code : null),
-      response.status,
-    );
+    const reported = clientActionFor(typeof payload?.code === 'string' ? payload.code : null);
+    // Only a protected request can end the current session, even for a bare gateway response.
+    const action =
+      contract.meta.auth !== 'public' && response.status === 401
+        ? 'reauth'
+        : reported === 'reauth'
+          ? clientActionFor(null)
+          : reported;
+    throw new BillingError(action, response.status);
   }
   return contract.response.parse(response.status === 204 ? null : await response.json());
 }
