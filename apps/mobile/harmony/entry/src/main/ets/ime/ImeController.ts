@@ -389,7 +389,8 @@ interface HistoryRow {
  */
 interface ActiveRun {
   session: ImeVoiceSession;
-  ownerId: string | null;
+  ownerId: string;
+  accessToken: string;
   appName: string | null;
   /** Sealed context, or null; undefined for command runs (no context field at all). */
   context: Record<string, unknown> | null | undefined;
@@ -838,6 +839,14 @@ export class ImeController implements KeyboardActions {
     const session = this.detachedSession;
     if (!session || this.secureInput) return;
     if (this.session === session && session.running) {
+      if (!this.run || this.run.session !== session || !this.canDeliver(this.run)) {
+        this.clearDetachedStop();
+        this.detachedSession = null;
+        this.run = null;
+        session.cancel();
+        this.clearFrozenMaterial();
+        return;
+      }
       hilog.info(0x5052, 'PressayIme', 'run reattached');
       this.clearDetachedStop();
       this.detachedSession = null;
@@ -1730,6 +1739,7 @@ export class ImeController implements KeyboardActions {
       session &&
       run.session === session &&
       session.isConfirmed &&
+      this.canDeliver(run) &&
       run.mode !== 'command'
     ) {
       const formed = session.formedText();
@@ -1835,12 +1845,14 @@ export class ImeController implements KeyboardActions {
     }
     // Preconditions before the mic opens (Android `prepareRecording`): each one the keyboard cannot fix itself
     // gets a notice that opens Pressay, where the user signs in, consents, or grants the microphone.
-    const blocker = this.runBlocker();
+    const auth = this.store.authSnapshot();
+    const blocker = this.runBlocker(auth);
     if (blocker !== null) {
       this.showNotice(this.tr(blocker), 'error', 'message', this.openAppAction());
       return;
     }
-    const ownerId = this.store.authSnapshot().ownerId;
+    const { ownerId, accessToken } = auth;
+    if (!ownerId || !accessToken) return;
     const appName = this.hostBundle;
     const context = command ? undefined : this.captureContext(ownerId);
     const localId = util.generateRandomUUID(false);
@@ -1868,13 +1880,20 @@ export class ImeController implements KeyboardActions {
         onDone: (result) => {
           const run = this.run;
           if (!run || run.session !== session) return;
+          if (!this.canDeliver(run)) {
+            this.run = null;
+            this.clearDetachedStop();
+            this.detachedSession = null;
+            this.clearFrozenMaterial();
+            return;
+          }
           const target = this.takeRunEventTarget(run, session);
           if (this.detachedSession === session) {
             this.detachedSession = null;
-            this.landDetachedRun(run.mode, result, run.ownerId, run.appName, run.context, target);
+            this.landDetachedRun(run, result, target);
             return;
           }
-          this.finishRun(run.mode, result, run.ownerId, run.appName, run.context, target);
+          this.finishRun(run, result, target);
           this.scheduleQuotaNotice(run.ownerId, run.quotaBefore);
         },
         onEmpty: () => {
@@ -1937,6 +1956,7 @@ export class ImeController implements KeyboardActions {
     this.run = {
       session,
       ownerId,
+      accessToken,
       appName,
       context,
       mode: command ? 'command' : 'dictation',
@@ -1947,9 +1967,15 @@ export class ImeController implements KeyboardActions {
     this.pendingCapture = session;
   }
 
-  /** The first unmet run precondition, as its notice key; null when a run may start. */
-  private runBlocker(): string | null {
+  /** A host write, fallback copy or history row belongs to the session that prepared the run. */
+  private canDeliver(run: ActiveRun): boolean {
+    if (this.secureInput) return false;
     const auth = this.store.authSnapshot();
+    return auth.ownerId === run.ownerId && auth.accessToken === run.accessToken;
+  }
+
+  /** The first unmet run precondition, as its notice key; null when a run may start. */
+  private runBlocker(auth = this.store.authSnapshot()): string | null {
     if (!auth.accessToken || !auth.ownerId) return 'sessionExpired';
     if (!this.store.hasDataSendingConsent(auth.ownerId)) return 'consentRequired';
     if (!this.microphoneGranted()) return 'microphonePermission';
@@ -2003,13 +2029,7 @@ export class ImeController implements KeyboardActions {
   ): RunEventTarget | null {
     if (!run || !session || run.session !== session || run.eventTaken) return null;
     run.eventTaken = true;
-    if (
-      !session.isConfirmed ||
-      this.secureInput ||
-      !run.ownerId ||
-      this.store.authSnapshot().ownerId !== run.ownerId
-    )
-      return null;
+    if (!session.isConfirmed || !this.canDeliver(run)) return null;
     return {
       eventId: run.localId,
       mode: run.mode,
@@ -2088,7 +2108,7 @@ export class ImeController implements KeyboardActions {
   private confirmRun(mode: RunMode, language: string | null = null): void {
     const session = this.preparedSession();
     const run = this.run;
-    if (!session || !run || run.session !== session || this.secureInput) {
+    if (!session || !run || run.session !== session || !this.canDeliver(run)) {
       this.discardPrepared();
       this.publishModel();
       return;
@@ -2104,15 +2124,13 @@ export class ImeController implements KeyboardActions {
     this.publishModel();
     // Note the quota level to compare with after delivery; the same `/me` read tells the session whether file
     // recovery is allowed for this account.
-    const token = this.store.authSnapshot().accessToken;
+    const token = run.accessToken;
     const slot = this.warmAccount;
     this.warmAccount = null;
     run.quotaBefore =
       slot && token === slot.token && run.ownerId === slot.owner && Date.now() < slot.until
         ? slot.result
-        : token
-          ? requestQuotaSnapshot(token, this.clientHeader)
-          : null;
+        : requestQuotaSnapshot(token, this.clientHeader);
     // `T_confirm`: the microphone opens now. prepare() takes the account synchronously, before its first await, so
     // confirm() may follow at once; a failed prepare() has already ended the session and confirm() does nothing.
     let microphone: Promise<boolean> = Promise.resolve(true);
@@ -2126,7 +2144,8 @@ export class ImeController implements KeyboardActions {
     // IME's own microphone is open (the main app's audio continues from it; useHostCapture needs the capturer).
     if (mode !== 'command')
       void microphone.then((opened) => {
-        if (opened) session.useHostCapture(this.context, this.store.root, run.localId);
+        if (opened && this.run === run && this.canDeliver(run))
+          session.useHostCapture(this.context, this.store.root, run.localId);
       });
     // The run is going to the network: refresh the version ruling (Android checks when a run leaves idle).
     this.checkVersionPolicy('auto');
@@ -2174,19 +2193,14 @@ export class ImeController implements KeyboardActions {
     }
   }
 
-  private finishRun(
-    mode: RunMode,
-    result: RunResult,
-    ownerId: string | null,
-    appName: string | null,
-    context: Record<string, unknown> | null | undefined,
-    target: RunEventTarget | null,
-  ): void {
-    if (this.run?.session === this.session) this.run = null;
+  private finishRun(run: ActiveRun, result: RunResult, target: RunEventTarget | null): void {
+    if (this.run === run) this.run = null;
+    if (!this.canDeliver(run)) return;
+    const { mode, ownerId, appName, context } = run;
     // A new write settles the previous observation window first.
     this.endObservation();
     if (mode === 'command') {
-      this.runCommand(result, ownerId, appName, target);
+      this.runCommand(run, result, target);
       return;
     }
     const record = (status: HistoryStatus): boolean => {
@@ -2213,13 +2227,14 @@ export class ImeController implements KeyboardActions {
     // the host as if it were the translation (Android `PressayTranslationTargets.writesHost`). It is copied and
     // kept in history as "closed" (Android `landInHistory`).
     if (mode === 'translation' && result.quality === 'raw_recovery') {
-      this.copyFallback(result.text, (status) => {
+      this.copyFallback(run, result.text, (status) => {
         this.recordDictionaryUsage(ownerId, result.runId, result.text, status);
         this.reportDelivery(target, status, record('closed'));
       });
       return;
     }
     this.deliver(
+      run,
       result.text,
       (status) => {
         this.recordDictionaryUsage(ownerId, result.runId, result.text, status);
@@ -2277,16 +2292,10 @@ export class ImeController implements KeyboardActions {
   }
 
   /** A run whose keyboard went away: History as "closed" plus the clipboard, never the host (`landInHistory`). */
-  private landDetachedRun(
-    mode: RunMode,
-    result: RunResult,
-    ownerId: string | null,
-    appName: string | null,
-    context: Record<string, unknown> | null | undefined,
-    target: RunEventTarget | null,
-  ): void {
-    if (this.run?.session === this.session) this.run = null;
-    if (!ownerId || this.store.authSnapshot().ownerId !== ownerId || this.secureInput) return;
+  private landDetachedRun(run: ActiveRun, result: RunResult, target: RunEventTarget | null): void {
+    if (this.run === run) this.run = null;
+    if (!this.canDeliver(run)) return;
+    const { mode, ownerId, appName, context } = run;
     const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, result.text);
     // Assigned below, before the pasteboard settles: the event says clipboard, else History, else failed.
     let saved = false;
@@ -2295,10 +2304,13 @@ export class ImeController implements KeyboardActions {
       .setData(data)
       .then(
         () => {
+          if (!this.canDeliver(run)) return;
           this.recordDictionaryUsage(ownerId, result.runId, result.text, 'copied');
           this.reportDelivery(target, 'copied', saved);
         },
-        () => this.reportDelivery(target, 'failed', saved),
+        () => {
+          if (this.canDeliver(run)) this.reportDelivery(target, 'failed', saved);
+        },
       );
     saved = this.recordHistory(ownerId, {
       runId: result.runId,
@@ -2621,12 +2633,8 @@ export class ImeController implements KeyboardActions {
    * the frozen selection and the instruction go to /api/v1/commands, and the reply is written back only if the
    * host still has the same selection (Android `executeCommandMode` / `writeBackCommandModeResult`).
    */
-  private runCommand(
-    result: RunResult,
-    ownerId: string | null,
-    appName: string | null,
-    target: RunEventTarget | null,
-  ): void {
+  private runCommand(run: ActiveRun, result: RunResult, target: RunEventTarget | null): void {
+    const { ownerId, appName } = run;
     const selection = this.frozenSelection;
     const scope = this.frozenScope;
     const writingContext = this.writingContext;
@@ -2669,7 +2677,7 @@ export class ImeController implements KeyboardActions {
         this.rewriting = false;
         if (this.rewriteTarget === target) this.rewriteTarget = null;
         // Account switched meanwhile: the reply belongs to the other account, drop it (no event, like Android).
-        if (this.store.authSnapshot().ownerId !== ownerId) {
+        if (!this.canDeliver(run)) {
           this.publishModel();
           return;
         }
@@ -2701,7 +2709,7 @@ export class ImeController implements KeyboardActions {
             JSON.stringify(writingContext) !== JSON.stringify(this.readWritingContext()))
         ) {
           hilog.info(0x5052, 'PressayIme', 'rewrite reply: field changed, copied');
-          this.copyFallback(reply.text, record);
+          this.copyFallback(run, reply.text, record);
           return;
         }
         if (scope !== null) {
@@ -2711,10 +2719,10 @@ export class ImeController implements KeyboardActions {
             ? this.selectRewriteRange(scope, selection, reply.delivery)
             : null;
           if (!range) {
-            this.copyFallback(reply.text, record);
+            this.copyFallback(run, reply.text, record);
             return;
           }
-          this.deliver(reply.text, record, 'command', range.text);
+          this.deliver(run, reply.text, record, 'command', range.text);
           return;
         }
         const current = this.readSelection();
@@ -2723,11 +2731,17 @@ export class ImeController implements KeyboardActions {
         const unreadable = current === null && this.hasSelectionRange();
         if (!this.client || unreadable || !canWriteBack(reply.delivery, selection, current)) {
           // Selection moved or the editor is gone: keep the host as it is and hand the text over.
-          this.copyFallback(reply.text, record);
+          this.copyFallback(run, reply.text, record);
           return;
         }
         // With the same selection still selected, inserting replaces it; with none, it lands at the cursor.
-        this.deliver(reply.text, record, 'command', reply.delivery === 'replace' ? selection : '');
+        this.deliver(
+          run,
+          reply.text,
+          record,
+          'command',
+          reply.delivery === 'replace' ? selection : '',
+        );
       })
       .catch((error: Error) => {
         if (generation !== this.rewriteGeneration) return;
@@ -2792,17 +2806,24 @@ export class ImeController implements KeyboardActions {
   }
 
   /** `onStatus` learns how the text ended up (history row status). */
-  private copyFallback(text: string, onStatus?: (status: HistoryStatus) => void): void {
+  private copyFallback(
+    run: ActiveRun,
+    text: string,
+    onStatus?: (status: HistoryStatus) => void,
+  ): void {
+    if (!this.canDeliver(run)) return;
     const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
     pasteboard
       .getSystemPasteboard()
       .setData(data)
       .then(
         () => {
+          if (!this.canDeliver(run)) return;
           this.showNotice(this.tr('copied'), 'info');
           onStatus?.('copied');
         },
         () => {
+          if (!this.canDeliver(run)) return;
           this.showNotice(this.tr('copyFailed'), 'warning');
           onStatus?.('failed');
         },
@@ -2813,14 +2834,17 @@ export class ImeController implements KeyboardActions {
    * shows a notice (the "result delivery" fallback in the constitution). A command passes the material its write
    * replaces (`replaced`: the selection or the rewrite range), so undo can put it back. */
   private deliver(
+    run: ActiveRun,
     text: string,
     onStatus?: (status: HistoryStatus) => void,
     mode?: RunMode,
     replaced = '',
   ): void {
+    if (!this.canDeliver(run)) return;
     const client = this.client;
-    const fallback = (): void => this.copyFallback(text, onStatus);
+    const fallback = (): void => this.copyFallback(run, text, onStatus);
     const succeed = (): void => {
+      if (!this.canDeliver(run)) return;
       // The keyboard's own write is the latest voice write: undo deletes it and puts back what it replaced.
       // publishModel below shows the key.
       if (mode) this.dictationUndo.recorded(text, replaced);
