@@ -146,9 +146,13 @@ test('跨进程重复检查命中成功记录，改变环境或强制刷新时�
   const { execFileSync } = await import('node:child_process');
   const cwd = mkdtempSync(join(tmpdir(), 'pressay-reuse-'));
   try {
-    const file = 'scripts/verification/pr/reuse.mjs';
-    mkdirSync(join(cwd, 'scripts/verification/pr'), { recursive: true });
-    copyFileSync(new URL('../../' + file, import.meta.url), join(cwd, file));
+    for (const file of [
+      'scripts/verification/pr/reuse.mjs',
+      'scripts/runtime/private-inputs.mjs',
+    ]) {
+      mkdirSync(join(cwd, file, '..'), { recursive: true });
+      copyFileSync(new URL('../../' + file, import.meta.url), join(cwd, file));
+    }
     writeFileSync(join(cwd, '.gitignore'), 'artifacts/\n');
     const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
     git('init', '-q');

@@ -1,8 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { hostname, release } from 'node:os';
 import path from 'node:path';
+import { privateInput } from '../../runtime/private-inputs.mjs';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 const git = (...args) =>
@@ -21,6 +30,38 @@ export function taskKey(command, tree, environment) {
   if (!reusable.has(command.gateId)) return null;
   return digest(JSON.stringify([command, tree, environment]));
 }
+// The product tests read contract files outside this Git tree. Hash names and
+// bytes, including additions and removals. Never persist the names or contents.
+function directoryDigest(directory) {
+  const entries = [];
+  function visit(relative) {
+    const file = path.join(directory, relative);
+    const stat = lstatSync(file);
+    if (stat.isDirectory()) {
+      entries.push([relative, null]);
+      for (const name of readdirSync(file).sort()) visit(path.join(relative, name));
+    } else if (stat.isFile()) entries.push([relative, digest(readFileSync(file))]);
+    else throw new Error('无法核验复用输入');
+  }
+  if (!lstatSync(directory).isDirectory()) throw new Error('复用输入须为目录');
+  visit('');
+  return digest(JSON.stringify(entries));
+}
+
+function contractDigest() {
+  const contracts = privateInput('contracts');
+  if (!contracts) return 'standalone';
+  const relative = path.relative(process.env.DF_PRESSAY_PRIVATE_ROOT, contracts);
+  if (
+    !relative ||
+    relative === '..' ||
+    relative.startsWith('..' + path.sep) ||
+    path.isAbsolute(relative)
+  )
+    throw new Error('契约目录不在声明的输入范围内');
+  return directoryDigest(contracts);
+}
+
 function inputs(command) {
   if (
     !reusable.has(command.gateId) ||
@@ -61,6 +102,14 @@ function inputs(command) {
   const files = ['.env.local', 'node_modules/.modules.yaml', 'apps/mobile/.env.local']
     .map((file) => path.join(root, file))
     .map((file) => (existsSync(file) ? digest(readFileSync(file)) : null));
+  if (command.gateId === 'test:product') {
+    try {
+      files.push(contractDigest());
+    } catch {
+      // An unknown input must run the checks, never match or seed a receipt.
+      return null;
+    }
+  }
   return taskKey(command, tree, [
     environment,
     files,
