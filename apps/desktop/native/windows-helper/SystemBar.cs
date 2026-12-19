@@ -144,9 +144,10 @@ internal static class SystemBar
     private static Occupancy Occupies(NativeRect display)
     {
         if (ForegroundWindowCovers(display)) return new Occupancy(false, null);
-        var taskbar = TaskbarRect(display);
-        // If it cannot be read, handle it as present. The entrance should be a bit higher rather than hidden in the taskbar; leave the upper edge empty so that the caller can return to the available area.
-        if (taskbar is not NativeRect bar) return new Occupancy(true, null);
+        var taskbar = TaskbarRect(display, out var hiddenOnDisplay);
+        // A hidden shell window can retain its full bounds. Only fall back to the work area
+        // when no taskbar on this display could be measured at all.
+        if (taskbar is not NativeRect bar) return new Occupancy(!hiddenOnDisplay, null);
         var visibleWidth = Math.Min(bar.Right, display.Right) - Math.Max(bar.Left, display.Left);
         var visibleHeight = Math.Min(bar.Bottom, display.Bottom) - Math.Max(bar.Top, display.Top);
         if (visibleWidth <= 0 || visibleHeight <= 0) return new Occupancy(false, null);
@@ -166,16 +167,22 @@ internal static class SystemBar
     /// So it gets stuck at the bottom and covered by the taskbar on this screen—this is the kind of obstruction that needs to be fixed.
     /// Use a real-time rectangle instead of ABM_GETTASKBARPOS: The latter provides a docking position, which cannot be animated when summoned.
     /// </summary>
-    private static NativeRect? TaskbarRect(NativeRect display)
+    private static NativeRect? TaskbarRect(NativeRect display, out bool hiddenOnDisplay)
     {
+        hiddenOnDisplay = false;
         NativeRect? best = null;
         var bestOverlap = 0L;
         foreach (var window in TaskbarWindows())
         {
-            if (!IsWindowVisible(window) || !GetWindowRect(window, out var rect)) continue;
+            if (!GetWindowRect(window, out var rect)) continue;
             var width = Math.Min(rect.Right, display.Right) - Math.Max(rect.Left, display.Left);
             var height = Math.Min(rect.Bottom, display.Bottom) - Math.Max(rect.Top, display.Top);
             if (width <= 0 || height <= 0) continue;
+            if (!IsWindowVisible(window))
+            {
+                hiddenOnDisplay = true;
+                continue;
+            }
             var overlap = (long)width * height;
             if (overlap <= bestOverlap) continue;
             bestOverlap = overlap;
