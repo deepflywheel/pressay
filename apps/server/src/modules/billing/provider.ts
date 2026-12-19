@@ -191,9 +191,11 @@ export class PressayStripeProvider implements BillingProvider {
     if (live !== (this.config.environment === 'live'))
       throw new BillingError('upstream_unavailable');
   }
-  async assertAccount(): Promise<void> {
+  // Account identity is required for all operations. A pause on new charges
+  // must not block webhook intake, historical reconciliation or cancellation.
+  async assertAccount(requireCharges = false): Promise<void> {
     const account = await this.shared.getAccount();
-    if (account.id !== this.config.accountId || !account.chargesEnabled)
+    if (account.id !== this.config.accountId || (requireCharges && !account.chargesEnabled))
       throw new BillingError('upstream_unavailable');
     this.checkMode(account.livemode);
   }
@@ -246,7 +248,7 @@ export class PressayStripeProvider implements BillingProvider {
     }
   }
   async catalog(offer: BillingOffer): Promise<CatalogBinding> {
-    await this.assertAccount();
+    await this.assertAccount(true);
     await this.paymentConfiguration(
       offer.interval === 'month' && this.config.alipayRecurringEnabled,
     );
@@ -344,7 +346,7 @@ export class PressayStripeProvider implements BillingProvider {
     order: OrderRow,
     attempt: AttemptRow,
   ): Promise<ProviderCheckout> {
-    await this.assertAccount();
+    await this.assertAccount(true);
     await this.paymentConfiguration(
       order.interval === 'month' && this.config.alipayRecurringEnabled,
     );
@@ -545,7 +547,7 @@ export class PressayStripeProvider implements BillingProvider {
       intent.currency !== invoice.currency ||
       charge.currency !== invoice.currency ||
       (charge.paymentMethodType !== 'card' && charge.paymentMethodType !== 'alipay') ||
-      (charge.paymentMethodType === 'alipay' && !this.config.alipayRecurringEnabled)
+      !intent.paymentMethodTypes.includes(charge.paymentMethodType)
     )
       throw new BillingError('upstream_unavailable');
     let balance: StripeBalanceTransactionSnapshot | null = null;
