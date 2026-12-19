@@ -17,6 +17,18 @@ export interface LlmUsageByModel extends TokenUsage {
   readonly estimatedCallCount?: number;
 }
 
+function emptyTotals() {
+  return {
+    inputTokens: 0,
+    cacheReadInputTokens: 0,
+    cacheWriteInputTokens: 0,
+    outputTokens: 0,
+    estimatedCallCount: 0,
+  };
+}
+
+type UsageTotals = ReturnType<typeof emptyTotals>;
+
 export interface AsrUsage {
   readonly model: string;
   /** The server's timing from ASR channel ready to stop is not a provider billing receipt. */
@@ -51,33 +63,30 @@ export async function recordCostRecords(
   const rows: Array<{
     capability: PriceCapability;
     model: string;
-    usage: TokenUsage;
+    usage: UsageTotals;
     asrDurationMs: number;
-    estimatedCallCount: number;
   }> = totals.toList().map((item) => ({
     capability: 'llm' as const,
     model: item.model,
     usage: item,
     asrDurationMs: 0,
-    estimatedCallCount: item.estimatedCallCount ?? 0,
   }));
   if (input.asr) {
     rows.push({
       capability: 'asr',
       model: input.asr.model,
-      usage: {},
+      usage: { ...emptyTotals(), estimatedCallCount: input.asr.estimated ? 1 : 0 },
       asrDurationMs: input.asr.asrDurationMs,
-      estimatedCallCount: input.asr.estimated ? 1 : 0,
     });
   }
 
   for (const row of rows) {
     const reported =
       row.capability === 'llm'
-        ? (row.usage.inputTokens ?? 0) +
-            (row.usage.cacheReadInputTokens ?? 0) +
-            (row.usage.cacheWriteInputTokens ?? 0) +
-            (row.usage.outputTokens ?? 0) >
+        ? row.usage.inputTokens +
+            row.usage.cacheReadInputTokens +
+            row.usage.cacheWriteInputTokens +
+            row.usage.outputTokens >
           0
         : row.asrDurationMs > 0;
     if (!reported) {
@@ -118,15 +127,15 @@ export async function recordCostRecords(
         feature: input.feature,
         capability: row.capability,
         model: row.model,
-        inputTokens: row.usage.inputTokens ?? 0,
-        cacheReadInputTokens: row.usage.cacheReadInputTokens ?? 0,
-        cacheWriteInputTokens: row.usage.cacheWriteInputTokens ?? 0,
-        outputTokens: row.usage.outputTokens ?? 0,
+        inputTokens: row.usage.inputTokens,
+        cacheReadInputTokens: row.usage.cacheReadInputTokens,
+        cacheWriteInputTokens: row.usage.cacheWriteInputTokens,
+        outputTokens: row.usage.outputTokens,
         asrDurationMs: row.asrDurationMs,
         priceId: price?.id ?? null,
         usdMicros: cost.usdMicros,
         occurredAt,
-        estimatedCallCount: row.estimatedCallCount,
+        estimatedCallCount: row.usage.estimatedCallCount,
       },
       db,
     );
@@ -254,16 +263,7 @@ async function settle(input: RecordOperationUsageInput): Promise<RecordOperation
 
 /** Summarize actual usage and explicit racing estimates by model; zero usage calls are also retained, and the number of estimates is persisted with cost records. */
 export class LlmUsageAccumulator {
-  private readonly byModel = new Map<
-    string,
-    {
-      inputTokens: number;
-      cacheReadInputTokens: number;
-      cacheWriteInputTokens: number;
-      outputTokens: number;
-      estimatedCallCount: number;
-    }
-  >();
+  private readonly byModel = new Map<string, UsageTotals>();
 
   add(
     model: string | null | undefined,
@@ -271,13 +271,7 @@ export class LlmUsageAccumulator {
     estimated: boolean | number = false,
   ): void {
     if (!model) return;
-    const entry = this.byModel.get(model) ?? {
-      inputTokens: 0,
-      cacheReadInputTokens: 0,
-      cacheWriteInputTokens: 0,
-      outputTokens: 0,
-      estimatedCallCount: 0,
-    };
+    const entry = this.byModel.get(model) ?? emptyTotals();
     entry.inputTokens += usage.inputTokens ?? 0;
     entry.cacheReadInputTokens += usage.cacheReadInputTokens ?? 0;
     entry.cacheWriteInputTokens += usage.cacheWriteInputTokens ?? 0;
@@ -286,7 +280,7 @@ export class LlmUsageAccumulator {
     this.byModel.set(model, entry);
   }
 
-  toList(): LlmUsageByModel[] {
+  toList(): Array<UsageTotals & { model: string }> {
     return [...this.byModel.entries()].map(([model, usage]) => ({ model, ...usage }));
   }
 }
