@@ -201,12 +201,10 @@ async function bootstrap(): Promise<void> {
   authStore.restore();
   startClientEventOutbox();
   // The interface language changes each time `device.localeOverride ?? account.locale ?? systemLocale` is parsed. No changes are written to the file.
-  // The compression asks for `storedPreferences()` instead of `preferences()`: it returns null when the account preferences cannot be read.
+  // The compression asks for `historyRetention()` instead of `preferences()`: it returns null when the account preferences cannot be read.
   // History row not deleted (history-store.applyRetention); returning to the default contract configuration will automatically delete the history for users with a longer retention period.
-  historyStore.applyRetention(accountStore.storedPreferences()?.historyRetention ?? null);
-  historyStore.startRetentionSweep(
-    () => accountStore.storedPreferences()?.historyRetention ?? null,
-  );
+  historyStore.applyRetention(accountStore.historyRetention());
+  historyStore.startRetentionSweep(() => accountStore.historyRetention());
 
   applyDockVisibility(device.showInDock);
   applyRuntimeDockIcon();
