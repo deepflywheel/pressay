@@ -68,7 +68,14 @@ function fixture(t) {
       devDependencies: { vitest: '1', electron: '1' },
     }),
   );
-  create('packages/contracts/package.json', '{"main":"./dist/index.js"}');
+  create(
+    'packages/contracts/package.json',
+    '{"main":"./dist/index.js","dependencies":{"leaf":"1"}}',
+  );
+  create('packages/contracts/node_modules/leaf/package.json', '{"main":"index.cjs"}');
+  create('packages/contracts/node_modules/leaf/index.cjs', 'module.exports = 42;');
+  create('artifacts/shared/packages/contracts/package.json', '{"type":"module"}');
+  link('artifacts/shared/packages/contracts/node_modules', 'packages/contracts/node_modules');
   create(desktop + '/electron/package.json', '{}');
   create(vitest + '/vitest/package.json', '{}');
   create(helper + '/package.json', '{}');
@@ -105,7 +112,7 @@ test('宿主归档解包后仍可通过 pnpm 和工作区软链接读取传递�
   assert.equal(metrics.files, restored.files);
   assert.equal(metrics.bytes, restored.bytes);
   assert.equal(metrics.archiveBytes, statSync(archive).size);
-  assert.equal(metrics.links, 4);
+  assert.equal(metrics.links, 5);
   assert.ok(metrics.durationMs >= 0);
   assert.equal(
     readFileSync(path.join(extracted, vitest, '@scope/helper/文件 名.txt'), 'utf8'),
@@ -153,4 +160,25 @@ test('工作区编译入口缺失或链接指向工作区外时宿主输入检�
   assert.throws(() => verifyHostInputs(root), /Missing macOS host input/u);
   symlinkSync('../../private-config', path.join(root, 'config/external'));
   assert.throws(() => hostInputManifest(root), /Non-portable macOS host link/u);
+});
+
+test('解包后的编译产物通过真实路径加载运行时依赖，移除相邻依赖链接后预检失败', (t) => {
+  const { root, create, archive, extracted } = fixture(t);
+  create(
+    'artifacts/shared/packages/contracts/dist/index.js',
+    "import value from 'leaf'; console.log(value);",
+  );
+  packHostWorkspace(root, archive);
+  execFileSync('tar', ['-xf', archive, '-C', extracted]);
+  const output = execFileSync(
+    process.execPath,
+    ['apps/desktop/node_modules/@pressay/contracts/dist/index.js'],
+    {
+      cwd: extracted,
+      encoding: 'utf8',
+    },
+  );
+  assert.equal(output.trim(), '42');
+  rmSync(path.join(extracted, 'artifacts/shared/packages/contracts/node_modules'));
+  assert.throws(() => verifyHostInputs(extracted), /Missing macOS host input.*leaf/u);
 });

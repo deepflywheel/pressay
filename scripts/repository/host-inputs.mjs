@@ -44,8 +44,19 @@ export function verifyHostInputs(root) {
     const file = directory + '/package.json';
     inputs.push(file);
     if (spec.startsWith('workspace:')) {
-      const { main } = JSON.parse(readFileSync(path.join(root, file), 'utf8'));
-      if (main) inputs.push(directory + '/' + main);
+      const { main, dependencies } = JSON.parse(readFileSync(path.join(root, file), 'utf8'));
+      if (main) {
+        inputs.push(directory + '/' + main);
+        // Node resolves dependencies relative to the real compiled location, not the workspace link.
+        const output = path.relative(
+          root,
+          path.dirname(realpathSync(path.join(root, directory, 'dist'))),
+        );
+        inputs.push(output + '/package.json');
+        for (const dependency of Object.keys(dependencies ?? {})) {
+          inputs.push(output + '/node_modules/' + dependency + '/package.json');
+        }
+      }
     }
   }
   for (const file of inputs) {
@@ -91,11 +102,12 @@ export function hostInputManifest(root) {
       links.push(relative);
       const store = /^(node_modules\/\.pnpm\/[^/]+\/node_modules)\//u.exec(target);
       if (store) include(store[1]);
-      else if (
-        /^packages\/[^/]+$/u.test(target) ||
-        /^artifacts\/shared\/packages\/[^/]+\/dist$/u.test(target)
-      )
+      else if (/^packages\/[^/]+$/u.test(target)) include(target);
+      else if (/^artifacts\/shared\/packages\/[^/]+\/dist$/u.test(target)) {
         include(target);
+        include(path.dirname(target) + '/package.json');
+        include(path.dirname(target) + '/node_modules');
+      }
       return;
     }
     if (info.isFile()) {
