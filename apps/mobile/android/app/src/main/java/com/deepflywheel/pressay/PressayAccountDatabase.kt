@@ -18,7 +18,6 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
     if (run("SELECT json_valid(?)", raw).single()[0] != "1") return null
     return runCatching { JSONObject(raw) }.getOrNull()
   }
-  private fun validDate(value: Any?) = value is String && value.contains('T') && run("SELECT julianday(?)", value).single()[0] != null
   private fun encrypted(value: JSONObject) = value.length() == 5 && value.opt("_encrypted") == true &&
     (value.opt("_v") as? Number)?.toDouble() == 1.0 && value.opt("_type") == "json" &&
     (value.opt("_key") as? String)?.length == 512 && ((value.opt("_data") as? String)?.length ?: 0) in 24..600000
@@ -39,10 +38,6 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
   private fun decode(line: String): String? = runCatching {
     Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(line.removeSuffix("\n").toByteArray(Charsets.ISO_8859_1))).toString()
   }.getOrNull()
-  private fun entry(row: JSONObject) = (row.opt("id") as? String)?.isNotEmpty() == true && row.opt("status") is String &&
-    row.opt("text") is String && validDate(row.opt("createdAt"))
-  private fun tombstone(row: JSONObject) = validDate(row.opt("deletedAt")) && !entry(row) && (row.opt("id") as? String)?.isNotEmpty() == true
-
   private fun run(sql: String, vararg args: String?): List<List<String?>> {
     val statement = db.prepare(sql)
     try {
@@ -277,6 +272,22 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
     }
   }
   companion object {
+    private fun validDate(value: Any?) = value is String && PressayHistoryFormat.date.matches(value)
+    private fun nullableString(value: Any?) = value is String || value === JSONObject.NULL
+    private fun count(value: Any?) = value is Number && value.toDouble() in 0.0..9007199254740991.0 && value.toDouble() % 1.0 == 0.0
+
+    // Never let a row the shared reader would drop displace a readable entry or qualify for source cleanup.
+    internal fun entry(row: JSONObject) =
+      (row.opt("id") as? String)?.isNotEmpty() == true && (row.opt("status") as? String) in PressayHistoryFormat.statuses &&
+        row.opt("text") is String && validDate(row.opt("createdAt")) &&
+        nullableString(row.opt("appName")) && nullableString(row.opt("detectedLanguage")) &&
+        count(row.opt("durationMs")) && count(row.opt("wordCount"))
+
+    internal fun tombstone(row: JSONObject) =
+      !row.has("createdAt") && !row.has("status") && validDate(row.opt("deletedAt")) &&
+        (row.opt("id") as? String)?.isNotEmpty() == true
+
+
     private const val TAG = "PressayAccountDatabase"
     private val uuid = Regex("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
     private const val hex = "0123456789abcdef"

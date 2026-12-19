@@ -68,11 +68,42 @@ class PressayRecordingStoreTest : InstrumentationTestCase() {
     }
   }
 
+  private fun JSONObject.withHistoryMetadata() = put("appName", JSONObject.NULL)
+    .put("detectedLanguage", JSONObject.NULL).put("durationMs", 1000).put("wordCount", 1)
+
+  fun test_无效新行不能覆盖同编号历史或被当作墓碑清理() {
+    val context = instrumentation.targetContext
+    val dir = java.io.File(context.cacheDir, "migration-${UUID.randomUUID()}").apply { mkdirs() }
+    try {
+      val source = java.io.File(dir, "history.app.jsonl")
+      val valid = JSONObject().withHistoryMetadata().put("id", "same").put("status", "closed")
+        .put("text", "原文").put("createdAt", "2026-01-01T12:34:56Z")
+      val newer = JSONObject(valid.toString()).put("text", "无效").put("createdAt", "2026-02-01T00:00:00Z")
+      val bad = listOf(
+        JSONObject(newer.toString()).put("status", "unknown"),
+        JSONObject(newer.toString()).put("wordCount", -1),
+        JSONObject(newer.toString()).apply { remove("durationMs") },
+        JSONObject(newer.toString()).put("appName", false),
+        JSONObject(newer.toString()).put("status", false).put("deletedAt", "2026-02-01T00:00:00Z"),
+        JSONObject(newer.toString()).put("createdAt", "2026-02-29T00:00:00Z"),
+        "{"
+      ).joinToString("\n")
+      source.writeText("$valid\n$bad")
+      repeat(2) {
+        val history = PressayAccountDatabase.access(context, dir) { it.history() }
+        assertEquals("原文", JSONObject(history).getString("text"))
+        assertEquals(bad, source.readText())
+      }
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
   fun test_历史导入和键盘追加并发完成时均保留记录() {
     val context = instrumentation.targetContext
     val dir = java.io.File(context.cacheDir, "migration-${UUID.randomUUID()}").apply { mkdirs() }
     val created = "2026-01-01T12:34:56.000Z"
-    fun row(id: String) = JSONObject().put("id", id).put("createdAt", created).put("status", "closed").put("text", id)
+    fun row(id: String) = JSONObject().put("id", id).put("createdAt", created).put("status", "closed").withHistoryMetadata().put("text", id)
     val pending = java.io.File(dir, "history.app.jsonl")
     val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
     try {
@@ -109,7 +140,7 @@ class PressayRecordingStoreTest : InstrumentationTestCase() {
   fun test_待迁移历史没有来源时回退到现有条目() {
     val context = instrumentation.targetContext
     val dir = java.io.File(context.cacheDir, "pending-${UUID.randomUUID()}").apply { mkdirs() }
-    fun row(id: String) = JSONObject().put("id", id).put("createdAt", "2026-01-01T12:34:56.000Z").put("status", "closed").put("text", id)
+    fun row(id: String) = JSONObject().put("id", id).put("createdAt", "2026-01-01T12:34:56.000Z").put("status", "closed").withHistoryMetadata().put("text", id)
       .put("context", JSONObject().put("visibleText", "$id 原文"))
     try {
       val app = java.io.File(dir, "history.app.jsonl")
@@ -166,12 +197,12 @@ class PressayRecordingStoreTest : InstrumentationTestCase() {
         writeRetention("1d")
         PressayAccountDatabase.access(context, directory) { db ->
           db.write(
-            JSONObject().put("id", "old-$scenario").put("status", "closed")
+            JSONObject().put("id", "old-$scenario").put("status", "closed").withHistoryMetadata()
               .put("text", "旧历史-$scenario").put("createdAt", "2020-01-01T00:00:00Z"),
             "append"
           )
           db.write(
-            JSONObject().put("id", "new-$scenario").put("status", "closed")
+            JSONObject().put("id", "new-$scenario").put("status", "closed").withHistoryMetadata()
               .put("text", "新历史-$scenario").put("createdAt", PressayStore.nowIso()),
             "append"
           )
@@ -183,7 +214,7 @@ class PressayRecordingStoreTest : InstrumentationTestCase() {
           try {
             check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
             if (scenario != "disabled") PressayAccountDatabase.compactKeyboardHistory(context, store, expectedAuth)
-            val entry = JSONObject().put("id", "queued-$scenario").put("status", "closed")
+            val entry = JSONObject().put("id", "queued-$scenario").put("status", "closed").withHistoryMetadata()
               .put("text", "排队写入-$scenario").put("createdAt", PressayStore.nowIso())
             val saved = PressayAccountDatabase.appendKeyboardHistory(context, store, expectedAuth, entry)
             assertEquals(scenario, scenario != "relogin" && scenario != "disabled", saved)
@@ -453,7 +484,7 @@ class PressayRecordingStoreTest : InstrumentationTestCase() {
     val directory = store.accountDirectory(owner).apply { mkdirs() }
     val legacy = java.io.File(directory, "history.app.jsonl")
     val database = java.io.File(directory, "account.sqlite")
-    val line = JSONObject().put("id", "legacy").put("createdAt", "2026-01-01T12:34:56.000Z").put("status", "closed").put("text", "旧历史").toString()
+    val line = JSONObject().put("id", "legacy").put("createdAt", "2026-01-01T12:34:56.000Z").put("status", "closed").withHistoryMetadata().put("text", "旧历史").toString()
     try {
       assertTrue(store.writeAtomic(store.authFile, JSONObject().put("userId", owner).put("session", JSONObject().put("accessToken", "sweep-fixture-token")).toString()))
       assertTrue(store.writeAtomic(store.accountFile(owner), JSONObject().put("preferences", JSONObject().put("historyRetention", "forever")).toString()))

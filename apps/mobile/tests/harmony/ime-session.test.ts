@@ -114,3 +114,98 @@ it('偏好写盘失败后保留原件并锁定旧许可，成功重试后键盘�
   expect(store.authSnapshot().accessToken).toBe('current');
   expect(store.preferences('owner').historyRetention).toBe('none');
 });
+
+it('旧历史中较早的副本和无效的新行都不能覆盖合法记录，改写保留原始坏行和截断尾行', async () => {
+  files.clear();
+  const { PressayStore } = await import(storePath);
+  const store = new PressayStore('root');
+  store.writeAtomic = (name: string, text: string) => {
+    files.set(name, text);
+    return true;
+  };
+  const path = store.historyFile('owner');
+  const valid = {
+    id: 'same',
+    status: 'closed',
+    text: '原文',
+    appName: null,
+    detectedLanguage: null,
+    wordCount: 1,
+    durationMs: 0,
+    createdAt: '2024-02-29T23:59:59.250Z',
+  };
+  const newer = { ...valid, createdAt: '2026-01-02T00:00:00Z', text: '无效' };
+  const bad = [
+    JSON.stringify({ ...newer, status: 'unknown' }),
+    JSON.stringify({ ...newer, wordCount: -1 }),
+    JSON.stringify({ ...newer, durationMs: undefined }),
+    JSON.stringify({ ...newer, appName: false }),
+    JSON.stringify({ ...newer, status: false, deletedAt: newer.createdAt }),
+    JSON.stringify({ ...newer, createdAt: '2026-02-29T00:00:00Z' }),
+    'null',
+    '{',
+  ].join('\n');
+  const old = { ...valid, text: '过期版本', createdAt: '2020-01-01T00:00:00Z' };
+  files.set(path, [JSON.stringify(valid), JSON.stringify(old), bad].join('\n'));
+  expect(JSON.parse(store.history('owner'))).toEqual(valid);
+  expect(() => store.writeHistory('owner', JSON.stringify({ ...newer, wordCount: '0' }))).toThrow(
+    'invalid_history_row',
+  );
+  store.writeHistory('owner', JSON.stringify({ id: 'another', deletedAt: newer.createdAt }));
+  expect(JSON.parse(store.history('owner'))).toEqual(valid);
+  expect(files.get(path)?.endsWith(bad)).toBe(true);
+  store.writeHistory('owner', JSON.stringify({ id: 'same', deletedAt: newer.createdAt }));
+  expect(store.history('owner')).toBe('');
+  expect(files.get(path)?.endsWith(bad)).toBe(true);
+  store.pruneHistory('owner', 'none');
+  expect(files.get(path)).not.toContain(bad);
+});
+
+it('键盘压缩保留坏行，主 App 不会用无效的同编号过期行隐藏新记录', async () => {
+  files.clear();
+  const { PressayStore } = await import(storePath);
+  const store = new PressayStore('root');
+  store.writeAtomic = (name: string, text: string) => {
+    files.set(name, text);
+    return true;
+  };
+  files.set(
+    store.authFile,
+    JSON.stringify({ userId: 'owner', session: { accessToken: 'current' } }),
+  );
+  files.set(
+    store.accountFile('owner'),
+    JSON.stringify({ preferences: { historyRetention: '1d' } }),
+  );
+  const path = store.keyboardHistoryFile('owner');
+  const valid = {
+    id: 'same',
+    status: 'closed',
+    text: '新记录',
+    appName: null,
+    detectedLanguage: null,
+    wordCount: 1,
+    durationMs: 0,
+    createdAt: new Date().toISOString(),
+  };
+  const old = { ...valid, id: 'old', createdAt: '2020-01-01T00:00:00Z' };
+  const bad = JSON.stringify({ ...old, id: 'same', status: 'unknown' });
+  const duplicate = JSON.stringify({ ...old, id: 'same', text: '过期副本' });
+  const malformed = JSON.stringify({
+    ...old,
+    id: 'same',
+    status: 'unknown',
+    deletedAt: old.createdAt,
+  });
+  files.set(
+    path,
+    [JSON.stringify(valid), JSON.stringify(old), duplicate, bad, malformed, 'null', '{'].join('\n'),
+  );
+  store.pruneHistory('owner', '1d');
+  expect(JSON.parse(store.keyboardHistory('owner'))).toEqual(valid);
+  expect(store.keyboardHistory('owner')).not.toContain('"id":"old"');
+  store.compactKeyboardHistory('owner');
+  expect(files.get(path)).toContain(bad);
+  expect(files.get(path)).not.toContain('"id":"old"');
+  expect(files.get(path)).toContain('null\n{');
+});

@@ -23,7 +23,49 @@ export async function generateNativeSources({ check = false, scope = 'all' } = {
   }
 
   if (scope !== 'colors') {
+    // Legacy rows compete for an id before the RN reader runs. Project its accepted statuses
+    // and exact UTC calendar grammar to all native readers, including leap years.
+    const { HISTORY_ENTRY_SCHEMA } = await import('@pressay/local-storage');
+    const statuses = HISTORY_ENTRY_SCHEMA.shape.status.options
+      .map((status) => JSON.stringify(status))
+      .join(', ');
+    const date = HISTORY_ENTRY_SCHEMA.shape.createdAt.toJSONSchema().pattern;
+    if (typeof date !== 'string') throw new Error('Missing history timestamp pattern');
+    const pattern = JSON.stringify(date.replaceAll('\\d', '[0-9]'));
+    const header =
+      '// Generated from @pressay/local-storage by scripts/generate-native-sources.mjs.';
     targets.push(
+      [
+        'ios/Shared/PressayHistoryFormat.generated.swift',
+        `${header}
+import Foundation
+
+enum PressayHistoryFormat {
+  static let statuses: Set<String> = [${statuses}]
+  static let date = try? NSRegularExpression(pattern: ${pattern})
+}
+`,
+      ],
+      [
+        `${kotlin}/PressayHistoryFormat.generated.kt`,
+        `${header}
+package com.deepflywheel.pressay
+
+internal object PressayHistoryFormat {
+  val statuses = setOf(${statuses})
+  val date = Regex(${pattern})
+}
+`,
+      ],
+      [
+        `${arkts}/PressayHistoryFormat.generated.ts`,
+        `${header}
+export const HISTORY_STATUSES: string[] = [${statuses.replaceAll('"', "'")}];
+export const HISTORY_DATE = new RegExp(
+  '${pattern.slice(1, -1)}',
+);
+`,
+      ],
       ['ios/Shared/PressayRunPhase.generated.swift', nativeRunPhase.swift],
       [`${kotlin}/PressayRunPhase.generated.kt`, nativeRunPhase.kotlin],
       ['audio/codec/recording-limits.generated.h', nativeRunPhase.c],
