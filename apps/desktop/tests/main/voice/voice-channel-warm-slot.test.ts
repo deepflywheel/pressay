@@ -333,3 +333,52 @@ it('空闲预热声明 app 恢复槽，重启单槽仍使用同一槽名', async
 
   expect(apiClient.createVoiceRun.mock.calls.map((call) => call[4])).toEqual(['app', 'app']);
 });
+
+it.each([401, 503, 200])('换号后旧票据刷新返回 %i，不回填旧票或登出新用户', async (status) => {
+  let finish!: (value: unknown) => void;
+  apiClient.createVoiceRun
+    .mockResolvedValueOnce({ ok: true, data: ticket('old') })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ ok: true, data: ticket('new') });
+  voiceChannelWarmSlot.start();
+  await flush();
+  await vi.advanceTimersByTimeAsync(540_000);
+  authStore.emit('changed', { ...authStore.snapshot(), user: { id: 'other' } });
+  await flush();
+  finish(
+    status === 200
+      ? { ok: true, data: ticket('stale') }
+      : {
+          ok: false,
+          action: status === 401 ? 'reauth' : 'retry_later',
+          status,
+        },
+  );
+  await flush();
+  expect(authStore.invalidateSession).not.toHaveBeenCalled();
+  await expect(voiceChannelWarmSlot.claim()).resolves.toMatchObject({
+    ok: true,
+    data: { ticket: 'new' },
+  });
+});
+
+it('领票已开始但换号后才收到旧票，领取方只得到已取消结果', async () => {
+  let finish!: (value: unknown) => void;
+  apiClient.createVoiceRun.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  voiceChannelWarmSlot.start();
+  await flush();
+  const pending = voiceChannelWarmSlot.claim();
+  authStore.emit('changed', { ...authStore.snapshot(), user: { id: 'other' } });
+  finish({ ok: true, data: ticket('stale') });
+  await expect(pending).resolves.toMatchObject({ ok: false, transportFailure: 'cancelled' });
+});
