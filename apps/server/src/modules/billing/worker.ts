@@ -205,63 +205,71 @@ async function scheduleMaintenance(): Promise<void> {
     for (const row of rows.rows) await enqueue(kind, row.id);
   }
 }
-export function installBillingWorker(
-  app: FastifyInstance,
-  mode: 'development' | 'test' | 'production' = 'production',
-): void {
+export function installBillingWorker(app: FastifyInstance): void {
   let runner: ReconciliationRunner | null = null;
   let maintenance: ReturnType<typeof setInterval> | null = null;
+  let sweep: Promise<void> | null = null;
+  const onFailure = () =>
+    logServerEvent('warn', { eventName: 'billing.reconciliation.failed', retryable: true });
+  const maintain = () => {
+    sweep ??= scheduleMaintenance()
+      .catch(onFailure)
+      .finally(() => {
+        sweep = null;
+      });
+  };
   app.addHook('onReady', async () => {
-    maintenance = setInterval(() => void scheduleMaintenance().catch(() => undefined), 15 * 60_000);
-    maintenance.unref();
-    if (!billingConfigured() && !storeBillingConfigured()) return;
-    await scheduleMaintenance();
-    runner = await startReconciliationRunner<Claim>({
-      runtime: nodeBillingRuntime,
-      intervalMs: 2000,
-      leaseMs: 5 * 60_000,
-      batchSize: 8,
-      failureThreshold: 3,
-      onFailure: () =>
-        logServerEvent('warn', { eventName: 'billing.reconciliation.failed', retryable: true }),
-      claims: {
-        claim: async (input) =>
-          // The runner awaits its first batch inside Fastify's readiness hook.
-          // In development, check the claim query but leave provider I/O to the first interval.
-          (
-            await claimTasks(
-              mode === 'development' && !runner ? 0 : input.limit,
-              input.leaseToken,
-              input.now,
-              input.leaseExpiresAt,
-            )
-          ).map((task) => ({ ...task, leaseToken: task.lease_token })),
-        release: async () => undefined,
-      },
-      processor: {
-        reconcile: async (task) => {
-          try {
-            const complete = await processBillingTask(task);
-            await finishTask(task, !complete);
-            return complete ? 'complete' : 'retry';
-          } catch (error) {
-            await finishTask(
-              task,
-              true,
-              error instanceof StoreAttentionError
-                ? error.reason
-                : error instanceof BillingError && error.code === 'conflict'
-                  ? 'lease_lost'
-                  : 'provider_unavailable',
-            );
-            throw error;
-          }
+    const enabled = billingConfigured() || storeBillingConfigured();
+    if (enabled) {
+      runner = await startReconciliationRunner<Claim>({
+        runtime: nodeBillingRuntime,
+        intervalMs: 2000,
+        leaseMs: 5 * 60_000,
+        batchSize: 8,
+        failureThreshold: 3,
+        onFailure,
+        claims: {
+          claim: async (input) =>
+            // Readiness probes the database without leasing tasks. The first
+            // interval starts provider work with the normal batch and lease limits.
+            (
+              await claimTasks(
+                runner ? input.limit : 0,
+                input.leaseToken,
+                input.now,
+                input.leaseExpiresAt,
+              )
+            ).map((task) => ({ ...task, leaseToken: task.lease_token })),
+          release: async () => undefined,
         },
-      },
-    });
+        processor: {
+          reconcile: async (task) => {
+            try {
+              const complete = await processBillingTask(task);
+              await finishTask(task, !complete);
+              return complete ? 'complete' : 'retry';
+            } catch (error) {
+              await finishTask(
+                task,
+                true,
+                error instanceof StoreAttentionError
+                  ? error.reason
+                  : error instanceof BillingError && error.code === 'conflict'
+                    ? 'lease_lost'
+                    : 'provider_unavailable',
+              );
+              throw error;
+            }
+          },
+        },
+      });
+    }
+    maintenance = setInterval(maintain, 15 * 60_000);
+    maintenance.unref();
+    if (enabled) maintain();
   });
   app.addHook('onClose', async () => {
     if (maintenance) clearInterval(maintenance);
-    await runner?.stop();
+    await Promise.all([runner?.stop(), sweep]);
   });
 }

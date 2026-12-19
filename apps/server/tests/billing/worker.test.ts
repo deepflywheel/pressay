@@ -120,12 +120,12 @@ it('启动程序恢复过期租赁，核对本地财务对象，并仅移除完�
   const app = Fastify();
   installBillingWorker(app);
   await app.ready();
-  // PostgreSQL timestamps include microseconds; the millisecond runner clock may claim a just-created task on its next tick.
+  // Closing drains the background maintenance sweep without waiting for a timer tick.
+  await app.close();
   await db.pool.query(
     "UPDATE billing_tasks SET next_attempt_at=now()-interval '1 second' WHERE state='pending'",
   );
   await runBillingOnce();
-  await app.close();
   expect(
     (await db.pool.query("SELECT id FROM billing_events WHERE provider_event_id='evt_old'"))
       .rowCount,
@@ -165,7 +165,7 @@ it('未配置的账单启动和停止无提供者工作创建或声明', async (
   await app.close();
   expect((await db.pool.query('SELECT count(*) n FROM billing_tasks')).rows[0].n).toBe('0');
 });
-it('开发环境有到期的每日对账时，服务先就绪，首次后台轮询再访问 Stripe', async () => {
+it('有到期的每日对账时，服务先就绪，首次后台轮询再访问 Stripe', async () => {
   const provider = fakeProvider();
   configureBillingFixture(provider);
   await db.pool.query(
@@ -175,7 +175,7 @@ it('开发环境有到期的每日对账时，服务先就绪，首次后台轮�
     [randomUUID()],
   );
   const app = Fastify();
-  installBillingWorker(app, 'development');
+  installBillingWorker(app);
   try {
     await app.ready();
     expect(provider.scan).not.toHaveBeenCalled();
@@ -194,13 +194,18 @@ it('Stripe 不可用时，启动恢复释放订单任务租约并保留待重试
   try {
     await app.ready();
 
-    const tasks = await db.pool.query(
-      'SELECT state, last_error, lease_token FROM billing_tasks WHERE target_id = $1',
-      [order.id],
+    await vi.waitFor(
+      async () => {
+        const tasks = await db.pool.query(
+          'SELECT state, last_error, lease_token FROM billing_tasks WHERE target_id = $1',
+          [order.id],
+        );
+        expect(tasks.rows).toEqual([
+          { state: 'pending', last_error: 'provider_unavailable', lease_token: null },
+        ]);
+      },
+      { timeout: 5000 },
     );
-    expect(tasks.rows).toEqual([
-      { state: 'pending', last_error: 'provider_unavailable', lease_token: null },
-    ]);
   } finally {
     await app.close();
   }
