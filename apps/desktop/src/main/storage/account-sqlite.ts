@@ -62,19 +62,13 @@ function readOptional(file: string): Buffer | undefined {
   }
 }
 function isEntry(row: Entry): boolean {
-  return (
-    typeof row.id === 'string' &&
-    row.id.length > 0 &&
-    typeof row.status === 'string' &&
-    typeof row.text === 'string' &&
-    typeof row.createdAt === 'string' &&
-    Number.isFinite(Date.parse(row.createdAt))
-  );
+  // A newer duplicate must pass the same checks as a normal read before it can win.
+  return HISTORY_ENTRY_SCHEMA.safeParse(row).success;
 }
 function tombstone(row: Entry): boolean {
   return (
     typeof row.deletedAt === 'string' &&
-    !isEntry(row) &&
+    !('status' in row) &&
     typeof row.id === 'string' &&
     row.id.length > 0 &&
     Number.isFinite(Date.parse(row.deletedAt))
