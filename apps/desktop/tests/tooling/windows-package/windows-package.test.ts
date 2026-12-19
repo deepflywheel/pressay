@@ -622,6 +622,38 @@ describe('Windows 分发包', () => {
     expect(source).not.toContain('prlctl');
   });
 
+  it('本机 helper 探测和每次远程发布都保留独立 .NET 目录，禁止向用户 PATH 添加临时工具路径', () => {
+    const source = readFileSync(
+      path.join(appRoot, 'scripts/native-build/build-native-helper.mjs'),
+      'utf8',
+    );
+    const probe = source.indexOf("await cacheNativeBuild('helper')");
+    expect(probe).toBeGreaterThan(0);
+    const setup = source.slice(0, probe);
+    expectSourceToContain(
+      setup,
+      "const windowsTarget = process.platform === 'win32' || process.argv.includes('--windows')",
+    );
+    expectSourceToContain(
+      setup,
+      "if (windowsTarget) { process.env.DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = '0'",
+    );
+    expectSourceToContain(
+      setup,
+      "process.env.DOTNET_CLI_HOME ||= path.join(desktopArtifacts, 'windows-helper/dotnet')",
+    );
+
+    const staging = source.indexOf("session.createStaging('pressay-windows-helper')");
+    const publish = source.indexOf('& $dotnet @(', staging);
+    expect(staging).toBeGreaterThan(probe);
+    expect(publish).toBeGreaterThan(staging);
+    const remote = source.slice(staging, publish);
+    expect(remote).toContain("$env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = '0'");
+    expect(remote).toContain(
+      "$env:DOTNET_CLI_HOME = ${powerShellQuote(staging.guestPath('artifacts/dotnet'))}",
+    );
+  });
+
   it('Windows Dev 只构建本机架构，发布才显式构建全部架构', () => {
     const source = readFileSync(
       path.join(appRoot, 'scripts/native-build/build-native-helper.mjs'),
