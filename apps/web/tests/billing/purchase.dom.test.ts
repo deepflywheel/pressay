@@ -33,10 +33,10 @@ it('CAT-01/02 默认年付仍需主动同意，展示月价10与总价120、省3
   mounted = await mount(BillingPage, { locale: 'en-US', copy, mode: 'subscribe' });
   await settle();
 
-  expect(mounted.container.textContent).not.toContain('a@example.com');
-  expect(mounted.container.textContent).not.toContain(copy.account);
-  expect(button(copy.changeAccount)).toBeUndefined();
-  expect(mounted.container.textContent).not.toContain('Automatically renews');
+  expect(mounted.container.textContent).toContain('a@example.com');
+  expect(mounted.container.textContent).toContain(copy.account);
+  expect(button(copy.changeAccount)).toBeDefined();
+  expect(mounted.container.textContent).toContain(copy.renewalNotice);
   expect(mounted.container.textContent).not.toContain(copy.deletion);
   expect(mounted.container.textContent).toContain('$120.00');
   expect(mounted.container.textContent).toContain('Save 33%');
@@ -75,6 +75,7 @@ it('CAT-01/02 默认年付仍需主动同意，展示月价10与总价120、省3
   expect(create).toHaveBeenCalledWith(
     expect.objectContaining({
       offerId: year.id,
+      expectedUserId: identity().user.id,
       requestId: expect.any(String),
       acceptance: {
         locale: 'en-US',
@@ -153,6 +154,8 @@ it('API-08 换号后丢弃旧账户Checkout回执，重置默认年付但不沿�
   await settle();
 
   expect(assign).not.toHaveBeenCalled();
+  expect(mounted.container.textContent).toContain('b@example.com');
+  expect(mounted.container.textContent).not.toContain('a@example.com');
   expect(billingApi.session).toHaveBeenCalledTimes(2);
   expect(vi.mocked(billingApi.createOrder).mock.calls[0]![1]?.aborted).toBe(true);
   expect(mounted.container.querySelector('input[type="checkbox"]:checked')).toBeNull();
@@ -351,3 +354,16 @@ it.each([month, year])(
     expect(assign).toHaveBeenCalledWith(order.checkoutUrl);
   },
 );
+
+it('确认页主动换号后清除原条款同意，并重新显示当前购买邮箱', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+  mounted = await mount(BillingPage, { locale: 'en-US', copy, mode: 'subscribe' });
+  await settle();
+  await click(mounted.container.querySelector('input[type="checkbox"]'));
+  vi.mocked(billingApi.session).mockResolvedValue(identity('other@example.com'));
+  await click(button(copy.changeAccount));
+  await settle();
+  expect(replace).toHaveBeenCalled();
+  expect(mounted.container.textContent).toContain('other@example.com');
+  expect(mounted.container.querySelector('input[type="checkbox"]:checked')).toBeNull();
+});

@@ -103,6 +103,7 @@ export const CREATE_BILLING_ORDER_REQUEST_SCHEMA = z
       .object({
         requestId: z.guid(),
         offerId: z.string().min(1).max(100),
+        expectedUserId: z.guid().optional(),
         acceptance: BILLING_ACCEPTANCE_SCHEMA,
       })
       .strict(),

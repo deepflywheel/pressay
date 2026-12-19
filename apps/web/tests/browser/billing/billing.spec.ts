@@ -25,10 +25,13 @@ for (const prefix of ['en', 'zh-hans', 'zh-hant']) {
         const radios = page.getByRole('radio');
 
         await expect(radios).toHaveCount(2);
-        await expect(panel).not.toContainText('billing-test@example.com');
-        await expect(panel).not.toContainText('Purchasing account');
-        await expect(panel).not.toContainText('Use another account');
-        await expect(panel).not.toContainText('Automatically renews');
+        const locale = prefix === 'en' ? 'en-US' : prefix === 'zh-hans' ? 'zh-CN' : 'zh-TW';
+        await expect(panel).toContainText('billing-test@example.com');
+        await expect(panel).toContainText(BILLING_COPY.account[locale]);
+        await expect(
+          panel.getByRole('button', { name: BILLING_COPY.changeAccount[locale] }),
+        ).toBeVisible();
+        await expect(panel).toContainText(BILLING_COPY.renewalNotice[locale]);
         await expect(panel).not.toContainText('Deleting your account');
         await expect(radios.nth(0)).toHaveValue('pressay_pro_yearly_usd_v2');
         await expect(radios.nth(1)).toHaveValue('pressay_pro_monthly_usd_v2');
@@ -103,7 +106,7 @@ for (const prefix of ['en', 'zh-hans', 'zh-hant']) {
         await page.keyboard.press('Space');
 
         await expect(page.getByRole('checkbox')).not.toBeChecked();
-        await panel.getByRole('heading').click();
+        await panel.getByRole('heading', { level: 1 }).click();
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 
         await expect(page.locator('header')).not.toHaveAttribute('data-scrolled');
@@ -386,6 +389,7 @@ for (const narrow of [false, true]) {
         body: route.request().postDataJSON(),
       });
       expect(request.body.offerId).toBe(billingCatalog.offers[1]!.id);
+      expect(request.body.expectedUserId).toBe(billingId);
       creates++;
       return route.fulfill({ status: 202, json: order });
     });

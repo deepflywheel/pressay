@@ -495,3 +495,28 @@ it('[billing.pending-order-recovery]未完成的 Checkout 是私有的，可回�
   expect(provider.customer).not.toHaveBeenCalled();
   expect(provider.checkout).not.toHaveBeenCalled();
 });
+
+it('确认后切换会话的建单请求返回冲突且不创建订单，使用确认账户重试才可下单', async () => {
+  const a = await billingUser();
+  const b = await billingUser();
+  const payload = {
+    requestId: randomUUID(),
+    offerId: OFFERS[0]!.id,
+    acceptance,
+    expectedUserId: a,
+  };
+  const submit = async (user: string) => {
+    const session = await sessionRepository.create(user, 3600);
+    return app.inject({
+      method: 'POST',
+      url: '/api/v1/billing/orders',
+      headers: { authorization: `Bearer ${session.token}` },
+      payload,
+    });
+  };
+  expect((await submit(b)).statusCode).toBe(409);
+  expect((await db.pool.query('SELECT id FROM billing_orders')).rowCount).toBe(0);
+  expect((await submit(a)).statusCode).toBe(202);
+  expect((await submit(a)).statusCode).toBe(202);
+  expect((await db.pool.query('SELECT id FROM billing_orders')).rowCount).toBe(1);
+});

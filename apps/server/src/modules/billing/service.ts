@@ -47,6 +47,8 @@ import type { ProviderCheckout } from './provider.js';
 import { settlePayment, settleRefund, settleDispute } from './settlement.js';
 
 export async function createOrder(userId: string, body: CreateBillingOrderBody) {
+  if (body.expectedUserId !== undefined && body.expectedUserId !== userId)
+    throw new BillingError('conflict');
   const previous = await recoverOrder(userId, body);
   if (previous) return orderView(previous.id, userId);
   const config = billingConfig();
