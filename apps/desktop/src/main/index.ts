@@ -38,7 +38,7 @@ import { dictionarySync } from './dictionary/dictionary-sync.js';
 import { shortcutEngine, startShortcutRuntime } from './shortcuts/shortcut-runtime.js';
 import { surfaceAnchor } from './windows/surface-anchor.js';
 import { destroyTray, setupTray } from './shell/tray.js';
-import { baseUrl, CLIENT_HEADER_VALUE } from './api/api-client.js';
+import { baseUrl, CLIENT_HEADER_VALUE, observeSessionRejections } from './api/api-client.js';
 import { admissionService } from './updates/admission-service.js';
 import { updateService } from './updates/update-service.js';
 import { voiceRunController } from './voice/voice-run-controller.js';
@@ -196,6 +196,7 @@ async function bootstrap(): Promise<void> {
       startVoicePrewarm();
     }
   });
+  observeSessionRejections((token) => authStore.bindSessionRejection(token));
   admissionService.start();
   const speechOrigin = new URL(baseUrl());
   speechOrigin.protocol = speechOrigin.protocol === 'https:' ? 'wss:' : 'ws:';

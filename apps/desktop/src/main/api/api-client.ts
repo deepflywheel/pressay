@@ -148,6 +148,12 @@ export function setBusinessAdmission(blocked: () => boolean): void {
   businessBlocked = blocked;
 }
 
+type SessionRejectionObserver = (token: string) => (() => void) | undefined;
+let observeSession: SessionRejectionObserver | undefined;
+export function observeSessionRejections(observer: SessionRejectionObserver): void {
+  observeSession = observer;
+}
+
 let apiFailureObserver: ((failure: ApiFailure) => void) | null = null;
 export function observeApiFailures(observer: (failure: ApiFailure) => void): void {
   apiFailureObserver = observer;
@@ -334,6 +340,11 @@ async function call<TResponse>(
   });
   const url = `${baseUrl()}${externalApiPath(init.path)}`;
 
+  const onUnauthorized =
+    (contract.meta.auth === 'bearer-session' || contract.meta.auth === 'billing-session') &&
+    options.token
+      ? observeSession?.(options.token)
+      : undefined;
   const signal = requestSignal(transport, options.timeoutMs ?? API_TIMEOUT_MS, options.signal);
   try {
     const response = await transport.fetch(url, {
@@ -342,6 +353,8 @@ async function call<TResponse>(
       ...(init.body === undefined ? {} : { body: init.body }),
       signal,
     });
+
+    if (response.status === 401) onUnauthorized?.();
 
     if (response.ok && contract.meta.key === getAvatarContract.meta.key) {
       const parsed = contract.response.safeParse(new Uint8Array(await response.arrayBuffer()));

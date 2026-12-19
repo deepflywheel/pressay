@@ -813,6 +813,14 @@ class AuthStore extends EventEmitter {
    *
    * Invalid when passed as `token` only if it is still a current session credential: 401 applies only to the session that issued the request.
    */
+  bindSessionRejection(token: string): (() => void) | undefined {
+    if (this.state?.session.accessToken !== token) return;
+    const guard = ownerEpoch.guard();
+    return () => {
+      if (guard.valid()) this.invalidateSession(token);
+    };
+  }
+
   invalidateSession(token?: string): void {
     if (!this.state) return;
     if (token !== undefined && this.state.session.accessToken !== token) return;
