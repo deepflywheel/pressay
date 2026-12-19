@@ -68,7 +68,17 @@ export function mirrorFilters(root) {
     `+ ${shared}/packages/*/dist/***`,
     '- /packages/*/dist/***',
     '- /artifacts/***',
-    // Astro rewrites these generated declarations while its dev server is running.
+    // rsync does not read Git ignore rules. Keep checked-in app sources and
+    // templates, while excluding machine-local settings and unrelated outputs.
+    '- *.local',
+    '- local.env',
+    '- *.key',
+    '- *.pem',
+    '- *.pfx',
+    '- /env/server/dev.env',
+    '- /env/server/prod.env',
+    '- /apps/*/dist/***',
+    '- /apps/mobile/android/.kotlin/***',
     '- /apps/web/.astro/***',
     '+ /apps/***',
     '+ /scripts/***',

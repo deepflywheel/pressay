@@ -123,6 +123,38 @@ test('官网开发缓存不影响桌面镜像校验，官网源码仍受校验',
   assert.match(mirrorSources.sync(true), /index\.astro/);
 });
 
+test('宿主本机配置和其他端生成物不进入 E2E 镜像，配置模板和原生工程源文件仍参与校验', (t) => {
+  const { write, target, sync } = fixture(t);
+  const local = [
+    'apps/admin/dist/assets/index.js',
+    'apps/mobile/android/.kotlin/sessions/state',
+    'apps/mobile/ios/.xcode.env.local',
+    'env/server/dev.env',
+    'env/server/prod.env',
+    'config/local.env',
+    'config/local.key',
+    'config/local.pem',
+    'config/local.pfx',
+  ];
+  const sources = [
+    'apps/admin/src/index.ts',
+    'apps/mobile/ios/.xcode.env',
+    'apps/mobile/android/build.gradle',
+    'env/server/prod.env.example',
+    'env/server/dev.env.example',
+  ];
+  for (const file of [...local, ...sources]) write(file);
+  sync();
+  for (const file of local) {
+    assert.equal(fs.existsSync(path.join(target, file)), false, file);
+    write(file, 'changed');
+  }
+  assert.equal(sync(true), '');
+  for (const file of sources) write(file, 'changed');
+  const changes = sync(true);
+  for (const file of sources) assert.ok(changes.includes(file), file);
+});
+
 test('E2E 镜像拒绝跨目录源码依赖', (t) => {
   const mirrorSources = fixture(t);
   mirrorSources.write(
