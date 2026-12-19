@@ -42,6 +42,7 @@ export const registrations = {
       ],
     ],
     buildEnvFeeds: {
+      PRESSAY_ANDROID_RELEASE_VERSION: 'https://pressay.ai/releases/android/latest-android.yml',
       PRESSAY_MACOS_RELEASE_VERSION: 'https://pressay.ai/releases/desktop/macos/latest-mac.yml',
       PRESSAY_WINDOWS_RELEASE_VERSION: 'https://pressay.ai/releases/desktop/windows/latest.yml',
     },

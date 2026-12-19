@@ -268,23 +268,38 @@ export function projectedClientVersions(m, live = readActivatedVersions()) {
   );
 }
 
-function stalePlatform(m, expected) {
-  return clientPlatforms.find((platform) => expected[platform] !== m.web.versions[platform]);
+function staleProjection(m) {
+  const live = readActivatedVersions();
+  const expected = m.state === 'clients_activated' ? live : projectedClientVersions(m, live);
+  const check = (actual, target) => {
+    const platform = clientPlatforms.find((p) => actual?.[p] !== target[p]);
+    return (
+      platform && {
+        label: clientTargets[platform].label,
+        current: target[platform],
+        frozen: actual?.[platform],
+      }
+    );
+  };
+  return (
+    check(m.web.versions, expected) ||
+    (m.scope.backend &&
+      ['local_verified', 'artifacts_ready'].includes(m.state) &&
+      check(m.backend.websiteVersions, live))
+  );
 }
 
 /** Under the product lock, check every scoped feed before the first write and every other platform's live version as well. */
 export function assertWebsiteProjection(m) {
   if (['artifacts_ready', 'production_verified'].includes(m.state)) assertPreviousFeeds(m);
-  const expected =
-    m.state === 'clients_activated' ? readActivatedVersions() : projectedClientVersions(m);
-  const stale = stalePlatform(m, expected);
+  const stale = staleProjection(m);
   if (stale) {
     const hint =
       m.state === 'artifacts_ready'
         ? '；用 init --refresh-from <旧清单> 在新目录重新准备并验收'
         : '';
     throw new Error(
-      `${clientTargets[stale].label} 应展示 ${expected[stale]}，候选官网投影的 ${m.web.versions[stale]} 已过期${hint}`,
+      `${stale.label} 应展示 ${stale.current}，候选官网投影的 ${stale.frozen} 已过期${hint}`,
     );
   }
 }
@@ -305,8 +320,7 @@ export function reusePreparedClients(m, previous) {
   )
     throw new Error('只可从尚未切换的同一候选、范围和环境重新准备官网');
   assertPreviousFeeds(previous);
-  if (!stalePlatform(previous, projectedClientVersions(m)))
-    throw new Error('官网投影未过期，请沿用原事务');
+  if (!staleProjection(previous)) throw new Error('官网投影未过期，请沿用原事务');
   for (const platform of clientPlatforms.filter((p) => m.scope[p])) {
     const client = previous[platform];
     if (!client?.preparedAt || client.head !== m.head || client.activatedAt)
