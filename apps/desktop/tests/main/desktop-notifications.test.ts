@@ -73,6 +73,9 @@ const mocks = vi.hoisted(() => {
     openExternal: vi.fn(),
     writeClipboard: vi.fn(),
     removeHistory: vi.fn(),
+    findHistory: vi.fn(),
+    getRecording: vi.fn(),
+    removeRecording: vi.fn(),
     markCopied: vi.fn(() => true),
     forget: vi.fn(),
     unobserve: vi.fn(),
@@ -89,7 +92,13 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('../../src/main/storage/recording-store.js', () => ({
-  recordingStore: { canRecover: mocks.canRecover },
+  recordingStore: { canRecover: mocks.canRecover, get: mocks.getRecording },
+}));
+vi.mock('../../src/main/storage/local-data.js', () => ({
+  ownerEpoch: { guard: () => ({ valid: () => true }) },
+}));
+vi.mock('../../src/main/voice/file-recovery.js', () => ({
+  fileRecovery: { remove: mocks.removeRecording },
 }));
 
 vi.mock('electron', () => ({ net: { isOnline: mocks.isOnline } }));
@@ -147,7 +156,11 @@ vi.mock('../../src/main/dictionary/dictionary-store.js', () => ({
   dictionaryStore: { forget: mocks.forget, unobserve: mocks.unobserve },
 }));
 vi.mock('../../src/main/storage/history-store.js', () => ({
-  historyStore: { remove: mocks.removeHistory, markCopied: mocks.markCopied },
+  historyStore: {
+    find: mocks.findHistory,
+    remove: mocks.removeHistory,
+    markCopied: mocks.markCopied,
+  },
 }));
 vi.mock('../../src/main/updates/update-service.js', () => ({
   updateService: Object.assign(mocks.update, {
@@ -245,6 +258,20 @@ describe('DesktopNotifications 模型', () => {
     vi.advanceTimersByTime(10_000);
 
     expect(center.current()?.instanceId).toBe(notice.instanceId);
+  });
+
+  it('从通知删除已保留的口述时，先清理关联录音和恢复结果再删文字', async () => {
+    const center = createCenter();
+    const recordingId = 'e6bbd828-d4af-44b3-b54e-2c769705ecad';
+    mocks.findHistory.mockReturnValueOnce({ id: 'server', recordingId });
+    mocks.getRecording.mockReturnValueOnce({ id: recordingId });
+    center.showRunKeptInHistory('server');
+    const notice = center.current()!;
+    await center.runAction('delete-run', notice.id, notice.instanceId);
+    expect(mocks.removeRecording).toHaveBeenCalledWith(recordingId);
+    expect(mocks.removeHistory).toHaveBeenCalledWith('server');
+    expect(mocks.removeRecording).toHaveBeenCalledBefore(mocks.removeHistory);
+    expect(center.current()).toBeNull();
   });
 
   it('删除失败留在原卡且暂停到期，重试成功后收起，不再额外弹通知', async () => {
