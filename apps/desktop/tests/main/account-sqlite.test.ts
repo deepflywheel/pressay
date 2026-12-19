@@ -379,3 +379,23 @@ it.each(['3_marker', '0004_gap', '0003_', '0003_BAD'])('拒绝格式错误或断
 
   expect(() => withAccountDatabase(directory, () => {})).toThrow('迁移 ID 格式错误或序号不连续');
 });
+
+it.each([{ status: 'unknown' }, { durationMs: -1 }, { wordCount: null }, { appName: 42 }])(
+  '新行与有效旧行同名但含无效字段 %j，重开后旧行仍可读且异常原文逐字节保留',
+  (invalid) => {
+    const original = row('duplicate');
+    const malformed =
+      JSON.stringify({
+        ...original,
+        ...invalid,
+        createdAt: '2026-01-03T12:00:00.000Z',
+        deletedAt: original.createdAt,
+      }) + '\r\n';
+    const source = file('history.jsonl');
+    writeFileSync(source, JSON.stringify(original) + '\n' + malformed);
+    for (let i = 0; i < 2; i++) {
+      expect(withAccountDatabase(directory, (db) => db.entries())).toMatchObject([original]);
+      expect(readFileSync(source, 'utf8')).toBe(malformed);
+    }
+  },
+);
