@@ -10,6 +10,7 @@
  */
 import bundleManager from '@ohos.bundle.bundleManager';
 import http from '@ohos.net.http';
+import util from '@ohos.util';
 import { PressayStore } from './PressayStore';
 
 export const CLIENT_KIND = 'pressay-harmony';
@@ -120,11 +121,7 @@ export class ClientPolicy {
    */
   check(reason: PolicyReason): Promise<Record<string, unknown> | null> {
     const snapshot = this.cached();
-    if (reason === 'rejected') {
-      snapshot.blocked = true;
-      snapshot.dismissedAt = null;
-      this.save(snapshot);
-    } else if (
+    if (
       reason === 'auto' &&
       !snapshot.blocked &&
       snapshot.dismissedAt !== null &&
@@ -133,7 +130,24 @@ export class ClientPolicy {
       return Promise.resolve(null);
     }
     if (reason !== 'rejected' && ClientPolicy.current) return ClientPolicy.current;
-    const request = this.fetch().then((candidate) => this.finish(candidate));
+    // Another process can start a newer check even when this process has no new request.
+    // Persist the turn before fetching, including when a rejection merely reasserts an existing block.
+    const turnFile = `${this.file}.turn`;
+    const turn = util.generateRandomUUID(false);
+    const published = this.store.writeAtomic(turnFile, turn);
+    if (reason === 'rejected') {
+      snapshot.blocked = true;
+      snapshot.dismissedAt = null;
+      this.save(snapshot);
+    }
+    if (!published) {
+      ClientPolicy.current = null;
+      return Promise.resolve(null);
+    }
+    const request: Promise<Record<string, unknown> | null> = this.fetch().then((candidate) => {
+      if (ClientPolicy.current !== request || this.store.readText(turnFile) !== turn) return null;
+      return this.finish(candidate);
+    });
     ClientPolicy.current = request;
     void request.finally(() => {
       if (ClientPolicy.current === request) ClientPolicy.current = null;
