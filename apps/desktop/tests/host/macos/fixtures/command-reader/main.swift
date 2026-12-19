@@ -19,7 +19,7 @@ Thread.detachNewThread {
 }
 
 func feed(_ count: Int) {
-  for _ in 0..<count {
+  for _ in 0 ..< count {
     pipe.fileHandleForWriting.write(payload)
     consumed.wait()
   }
