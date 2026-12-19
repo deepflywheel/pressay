@@ -413,11 +413,11 @@ object PressayQuotaNoticePolicy {
  */
 object PressayWarmTicketPolicy {
   fun usable(
-    issuedOwnerId: String?,
-    currentOwnerId: String?,
+    issued: PressayAuthSnapshot,
+    current: PressayAuthSnapshot,
     remainingMs: Long,
     minRemainingMs: Long
-  ): Boolean = issuedOwnerId != null && issuedOwnerId == currentOwnerId && remainingMs >= minRemainingMs
+  ): Boolean = issued.ownerId != null && issued.accessToken != null && issued == current && remainingMs >= minRemainingMs
 }
 
 object PressayQuotaNoticeVisibility {

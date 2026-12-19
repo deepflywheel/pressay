@@ -205,14 +205,17 @@ class PressayVoiceSemanticsTest {
   }
 
   @Test fun 暖运行票绑定于发行者不跨账号() {
+    val owner = PressayAuthSnapshot("owner-a", "token")
+    val other = owner.copy(ownerId = "owner-b")
+    val missing = owner.copy(ownerId = null)
     // TTL is sufficient, but the account has been changed: the ticket is invalid; the owner is missing (not logged in, auth.json cannot be read). It cannot be claimed either.
-    assertTrue(PressayWarmTicketPolicy.usable("owner-a", "owner-a", remainingMs = 30_000, minRemainingMs = 20_000))
-    assertFalse(PressayWarmTicketPolicy.usable("owner-a", "owner-b", remainingMs = 30_000, minRemainingMs = 20_000))
-    assertFalse(PressayWarmTicketPolicy.usable(null, null, remainingMs = 30_000, minRemainingMs = 20_000))
-    assertFalse(PressayWarmTicketPolicy.usable("owner-a", null, remainingMs = 30_000, minRemainingMs = 20_000))
-    assertFalse(PressayWarmTicketPolicy.usable(null, "owner-a", remainingMs = 30_000, minRemainingMs = 20_000))
+    assertTrue(PressayWarmTicketPolicy.usable(owner, owner, remainingMs = 30_000, minRemainingMs = 20_000))
+    assertFalse(PressayWarmTicketPolicy.usable(owner, other, remainingMs = 30_000, minRemainingMs = 20_000))
+    assertFalse(PressayWarmTicketPolicy.usable(missing, missing, remainingMs = 30_000, minRemainingMs = 20_000))
+    assertFalse(PressayWarmTicketPolicy.usable(owner, missing, remainingMs = 30_000, minRemainingMs = 20_000))
+    assertFalse(PressayWarmTicketPolicy.usable(missing, owner, remainingMs = 30_000, minRemainingMs = 20_000))
     // The same account still requires a TTL that has not arrived.
-    assertFalse(PressayWarmTicketPolicy.usable("owner-a", "owner-a", remainingMs = 19_999, minRemainingMs = 20_000))
+    assertFalse(PressayWarmTicketPolicy.usable(owner, owner, remainingMs = 19_999, minRemainingMs = 20_000))
   }
 
   @Test fun 遗留语音面板ID合并为单个语音面无重复() {
