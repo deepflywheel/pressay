@@ -138,41 +138,55 @@ export function registerCommandRoutes(app: FastifyInstance): void {
         digest,
         async (signal) => {
           await authorizeRewrite(user, requestId, digest);
-          signal.throwIfAborted();
-          // For instructions on the command racing order, refer to the product behavior « Model Racing ».
-          const runtimes = commandRaceRuntimes();
-          const runtime = runtimes[0] ?? null;
-          const result = await executeCommandPriorityRace({ ...rewriteInput, signal }, runtimes, {
-            hardTimeoutMs: COMMAND_EXECUTION_TIMEOUT_MS,
-          });
-          signal.throwIfAborted();
-          // User usage and cost records are managed in the same transaction; after completion, retries with the same ID are skipped entirely, and no further adjudication of quotas is required.
-          // Record the diagnosis for settlement failure, but do not report the delivered items as a failure.
+          // An independent instance has no access to the in-memory result. Never run a second model.
+          const executionId = await commandRequestRepository.acquire(
+            user.id,
+            requestId,
+            digest,
+            COMMAND_EXECUTION_TIMEOUT_MS * 2,
+          );
+          if (!executionId) throw new RequestSpentError();
           try {
-            await recordOperationUsage({
-              userId: user.id,
-              requestId: `command:${requestId}`,
-              rawWordCount: 0,
-              wordCount: result.wordCount,
-              asrDurationMs: 0,
-              detectedLanguage: null,
-              feature: 'command',
-              llm: [
-                result.llmUsage ?? {
-                  model: runtime?.identity.model ?? getRefineRuntimeIdentity()?.model ?? 'unknown',
-                },
-                ...(result.raceUsage ?? []),
-              ],
+            signal.throwIfAborted();
+            // For instructions on the command racing order, refer to the product behavior « Model Racing ».
+            const runtimes = commandRaceRuntimes();
+            const runtime = runtimes[0] ?? null;
+            const result = await executeCommandPriorityRace({ ...rewriteInput, signal }, runtimes, {
+              hardTimeoutMs: COMMAND_EXECUTION_TIMEOUT_MS,
             });
+            signal.throwIfAborted();
+            // User usage and cost records are managed in the same transaction; after completion, retries with the same ID are skipped entirely, and no further adjudication of quotas is required.
+            // Record the diagnosis for settlement failure, but do not report the delivered items as a failure.
+            try {
+              await recordOperationUsage({
+                userId: user.id,
+                requestId: `command:${requestId}`,
+                rawWordCount: 0,
+                wordCount: result.wordCount,
+                asrDurationMs: 0,
+                detectedLanguage: null,
+                feature: 'command',
+                llm: [
+                  result.llmUsage ?? {
+                    model:
+                      runtime?.identity.model ?? getRefineRuntimeIdentity()?.model ?? 'unknown',
+                  },
+                  ...(result.raceUsage ?? []),
+                ],
+              });
+            } catch (error) {
+              logServerEvent('error', {
+                eventName: 'writing.rewrite.metering_failed',
+                operationId: requestId,
+                error,
+              });
+            }
+            await commandRequestRepository.complete(user.id, requestId, digest, executionId);
+            return result;
           } catch (error) {
-            logServerEvent('error', {
-              eventName: 'writing.rewrite.metering_failed',
-              operationId: requestId,
-              error,
-            });
+            await commandRequestRepository.release(user.id, requestId, executionId);
+            throw error;
           }
-          await commandRequestRepository.complete(user.id, requestId, digest);
-          return result;
         },
         client.signal,
       );
@@ -196,7 +210,7 @@ export function registerCommandRoutes(app: FastifyInstance): void {
         return sendServiceResult(reply, failure('conflict', 'requestId 已绑定另一次操作'));
       }
       if (error instanceof RequestSpentError) {
-        return sendServiceResult(reply, failure('conflict', 'requestId 已用于一次已完成的操作'));
+        return sendServiceResult(reply, failure('conflict', 'requestId 正在使用或已完成'));
       }
       // The inability to execute the command faithfully is not a failure: Retrying the same command will never succeed, and the client will stop at confirmation.
       // Therefore, it has its own status code and error code, which are not incorporated into upstream_unavailable.

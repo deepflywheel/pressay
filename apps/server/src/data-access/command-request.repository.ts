@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { getPool } from '../platform/db/database.js';
 
 interface CommandRequestRow {
@@ -38,11 +39,38 @@ export const commandRequestRepository = {
     );
     return read(userId, requestId, digest);
   },
-  async complete(userId: string, requestId: string, digest: string): Promise<void> {
-    await getPool().query(
-      `UPDATE command_requests SET completed_at = $4
-        WHERE user_id = $1 AND request_id = $2 AND request_digest = $3`,
-      [userId, requestId, digest, new Date()],
+  async acquire(
+    userId: string,
+    requestId: string,
+    digest: string,
+    durationMs: number,
+  ): Promise<string | null> {
+    const executionId = randomUUID();
+    const result = await getPool().query(
+      `UPDATE command_requests SET execution_id=$4, lease_until=clock_timestamp()+$5::interval
+       WHERE user_id=$1 AND request_id=$2 AND request_digest=$3 AND completed_at IS NULL
+       AND (lease_until IS NULL OR lease_until <= clock_timestamp())`,
+      [userId, requestId, digest, executionId, durationMs + ' milliseconds'],
     );
+    return result.rowCount ? executionId : null;
+  },
+  async release(userId: string, requestId: string, executionId: string): Promise<void> {
+    await getPool().query(
+      'UPDATE command_requests SET execution_id=NULL,lease_until=NULL WHERE user_id=$1 AND request_id=$2 AND execution_id=$3',
+      [userId, requestId, executionId],
+    );
+  },
+  async complete(
+    userId: string,
+    requestId: string,
+    digest: string,
+    executionId: string,
+  ): Promise<void> {
+    const result = await getPool().query(
+      `UPDATE command_requests SET completed_at=clock_timestamp(),execution_id=NULL,lease_until=NULL
+       WHERE user_id=$1 AND request_id=$2 AND request_digest=$3 AND execution_id=$4`,
+      [userId, requestId, digest, executionId],
+    );
+    if (!result.rowCount) throw new Error('Command execution lease lost');
   },
 };

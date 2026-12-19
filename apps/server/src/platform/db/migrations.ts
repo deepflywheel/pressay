@@ -1980,6 +1980,12 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
     id: '0116_feedback_audio_recheck',
     statements: [`ALTER TABLE feedback_audio_purges ADD COLUMN recheck_at timestamptz`],
   },
+  {
+    id: '0117_command_execution_lease',
+    statements: [
+      `ALTER TABLE command_requests ADD COLUMN execution_id uuid, ADD COLUMN lease_until timestamptz`,
+    ],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.

@@ -44,6 +44,8 @@ vi.mock('../../src/data-access/usage-record.repository.js', () => ({
 }));
 vi.mock('../../src/data-access/command-request.repository.js', () => ({
   commandRequestRepository: {
+    acquire: vi.fn(async () => 'execution-1'),
+    release: vi.fn(),
     lookup: textLookupMock,
     claim: textClaimMock,
     complete: textCompleteMock,
@@ -272,6 +274,18 @@ describe('POST /v1/commands', () => {
     expect(response.statusCode).toBe(200);
     expect(executeRewriteMock).toHaveBeenCalledOnce();
     expect(quotaMock).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('另一服务实例持有同一指令的租约时不再执行模型或计量', async () => {
+    const { commandRequestRepository } =
+      await import('../../src/data-access/command-request.repository.js');
+    vi.mocked(commandRequestRepository.acquire).mockResolvedValueOnce(null);
+    const app = buildApp();
+    const response = await post(app, validBody);
+    expect(response.statusCode).toBe(409);
+    expect(executeRewriteMock).not.toHaveBeenCalled();
+    expect(recordMock).not.toHaveBeenCalled();
     await app.close();
   });
 
