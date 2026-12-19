@@ -905,3 +905,43 @@ it('注销关单时结账先完成，按回读结果结算实收并停止订阅'
   ).toEqual([{ status: 'completed', checkout_url: null }]);
   expect(provider.cancel).toHaveBeenCalledWith(purchase.remote.id);
 });
+
+it.each([
+  { status: 'incomplete_expired', invoice: 'void', closed: true },
+  { status: 'cancelled', invoice: 'none', closed: true },
+  { status: 'cancelled', invoice: 'open', closed: false },
+  { status: 'active', invoice: 'void', closed: false },
+])(
+  '结账完成但未收款，订阅 $status、发票 $invoice 时是否允许重新购买为 $closed',
+  async ({ status, invoice, closed }) => {
+    const purchase = await prepareMonthlyStripePayment();
+    const surface = { ...checkout(purchase, 'complete'), subscriptionId: purchase.remote.id };
+    const provider = fakeProvider({ checkout: surface, remote: { ...purchase.remote, status } });
+    provider.invoices = vi.fn(async () =>
+      invoice === 'none'
+        ? []
+        : [
+            {
+              ...purchase.payment.invoice,
+              status: invoice,
+              amountPaid: 0,
+              paidAt: null,
+              payments: [],
+            },
+          ],
+    );
+    configureBillingFixture(provider);
+    const task = await taskFor(purchase.order.id);
+    expect(await processOrder(purchase.order.id, task)).toBe(closed);
+    await finishTask(task, !closed);
+    expect((await orderView(purchase.order.id)).status).toBe(closed ? 'expired' : 'pending');
+    expect((await readPaidEntitlement(purchase.user)).active).toBe(false);
+    const another = prepareOrder(
+      purchase.user,
+      { ...purchase.body, requestId: randomUUID() },
+      { productId: 'prod_pressay', priceId: 'price_monthly', taxCode: 'txcd_10103000' },
+    );
+    if (closed) await expect(another).resolves.toMatchObject({ status: 'pending' });
+    else await expect(another).rejects.toMatchObject({ code: 'conflict' });
+  },
+);
