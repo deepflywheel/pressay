@@ -366,6 +366,13 @@ export const userRepository = {
       'UPDATE billing_accounts SET user_id = NULL, detached_at = now(), updated_at = now() WHERE user_id = $1',
       [id],
     );
+    // Only the digest of a session destroyed by this transaction can confirm deletion.
+    await client.query(
+      `INSERT INTO account_deletion_receipts (token_hash)
+       SELECT token_hash FROM sessions WHERE user_id=$1 AND admin_scope=false
+       ON CONFLICT DO NOTHING`,
+      [id],
+    );
     await client.query('DELETE FROM users WHERE id = $1', [id]);
   },
 };

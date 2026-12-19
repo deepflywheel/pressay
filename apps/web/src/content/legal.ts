@@ -868,13 +868,13 @@ const DATA_CONTROLS: LegalPage = {
               kind: 'p',
               body: {
                 'zh-CN': [
-                  '注销账户会立即结束服务，不会自动退款；Stripe 续扣会停止，Apple 与 Google Play 订阅须在原商店取消，否则可能继续扣款；解除财务账户的登录关联，依法需要保留的财务资料仍受限保留。注销账户会清理服务端的账户、登录会话、验证码、用量、产品事件、引导问卷答案、反馈及所附录音；必要的 Admin 审计事实保存，但邮箱会匿名化。只有服务端确认成功后，应用才会清理本机登录状态、历史和词典。如果应用无法确认本机数据已清除，会在此设备上提示你重试。',
+                  '注销账户会立即结束服务，不会自动退款；Stripe 续扣会停止，Apple 与 Google Play 订阅须在原商店取消，否则可能继续扣款；解除财务账户的登录关联，依法需要保留的财务资料仍受限保留。注销账户会清理服务端的账户、登录会话、验证码、用量、产品事件、引导问卷答案、反馈及所附录音；必要的 Admin 审计事实保存，但邮箱会匿名化。为让设备在断网后确认删除，服务端保留注销回执，仅含已删除会话的凭据摘要和注销时间，不能用于登录。只有服务端确认成功后，应用才会清理本机登录状态、历史和词典。如果应用无法确认本机数据已清除，会在此设备上提示你重试。',
                 ],
                 'en-US': [
-                  'Deleting your account immediately ends service without an automatic refund. Stripe renewal is stopped; Apple and Google Play subscriptions must be cancelled in the original store and may continue charging otherwise. Financial records lose their login association and remain restricted where legally required. Deleting your account clears the server-side account, login sessions, verification codes, usage, product events, onboarding survey answers, feedback and attached recordings; necessary Admin audit records are kept with the email address anonymized. Only after the server confirms success does the app clear local login state, history, and dictionary. If the app cannot confirm that local data was cleared, it prompts you to retry on that device.',
+                  'Deleting your account immediately ends service without an automatic refund. Stripe renewal is stopped; Apple and Google Play subscriptions must be cancelled in the original store and may continue charging otherwise. Financial records lose their login association and remain restricted where legally required. Deleting your account clears the server-side account, login sessions, verification codes, usage, product events, onboarding survey answers, feedback and attached recordings; necessary Admin audit records are kept with the email address anonymized. To let your device confirm deletion after a lost connection, we keep a deletion receipt containing only a digest of the deleted session token and the deletion time. It cannot be used to sign in. Only after the server confirms success does the app clear local login state, history, and dictionary. If the app cannot confirm that local data was cleared, it prompts you to retry on that device.',
                 ],
                 'zh-TW': [
-                  '刪除帳戶會立即結束服務，不會自動退款；Stripe 續扣會停止，Apple 與 Google Play 訂閱須在原商店取消，否則可能繼續扣款；解除財務帳戶的登入關聯，依法需要保留的財務資料仍受限保留。刪除帳戶會清理伺服器端的帳戶、登入 Session、驗證碼、用量、產品事件、引導問卷答案、意見回饋及所附錄音；必要的 Admin 稽核事實會保存，但信箱會匿名化。只有伺服器確認成功後，App 才會清理本機登入狀態、歷史與詞典。如果 App 無法確認本機資料已清除，會在此裝置上提示你重試。',
+                  '刪除帳戶會立即結束服務，不會自動退款；Stripe 續扣會停止，Apple 與 Google Play 訂閱須在原商店取消，否則可能繼續扣款；解除財務帳戶的登入關聯，依法需要保留的財務資料仍受限保留。刪除帳戶會清理伺服器端的帳戶、登入 Session、驗證碼、用量、產品事件、引導問卷答案、意見回饋及所附錄音；必要的 Admin 稽核事實會保存，但信箱會匿名化。為了讓裝置在斷線後確認刪除，伺服器保留刪除回執，僅含已刪除工作階段的憑證摘要和刪除時間，不能用於登入。只有伺服器確認成功後，App 才會清理本機登入狀態、歷史與詞典。如果 App 無法確認本機資料已清除，會在此裝置上提示你重試。',
                 ],
               },
             },

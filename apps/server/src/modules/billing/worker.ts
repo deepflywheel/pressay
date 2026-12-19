@@ -4,6 +4,7 @@ import {
   scheduleStoreMaintenance,
   processStoreReconciliation,
 } from './store-service.js';
+import { userRepository } from '../../data-access/user.repository.js';
 import { StoreAttentionError } from './store-model.js';
 import { storeBillingConfigured } from './store-runtime.js';
 import {
@@ -76,8 +77,24 @@ export async function processBillingTask(task: TaskRow): Promise<boolean> {
   }
   if (task.kind === 'order') return processOrder(task.target_id!, task);
   if (task.kind === 'command') return processCommand(task.target_id!, task);
-  if (task.kind === 'delete_account')
-    return prepareBillingAccountDeletionByAccount(task.target_id!, task);
+  if (task.kind === 'delete_account') {
+    if (!(await prepareBillingAccountDeletionByAccount(task.target_id!, task))) return false;
+    // The caller may have disappeared after committing the verified intent.
+    return withTransaction(async (db) => {
+      await assertLease(task, db);
+      const account = await one<{ user_id: string | null }>(
+        'SELECT user_id FROM billing_accounts WHERE id=$1 AND deleting AND deletion_accepted_at IS NOT NULL AND deletion_cleanup_confirmed_at IS NOT NULL',
+        [task.target_id],
+        db,
+      );
+      if (!account) return false;
+      if (account.user_id) {
+        await userRepository.lockAccountDeletion(account.user_id, db);
+        await userRepository.deleteAccount(account.user_id, db);
+      }
+      return true;
+    });
+  }
   if (task.kind === 'subscription') {
     const sub = await one<SubscriptionRow>('SELECT * FROM billing_subscriptions WHERE id=$1', [
       task.target_id,

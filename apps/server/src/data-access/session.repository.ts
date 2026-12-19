@@ -108,6 +108,14 @@ export const sessionRepository = {
     return { id: row.id, userId: row.user_id, expiresAt: row.expires_at.toISOString() };
   },
 
+  async deletedWithAccount(token: string): Promise<boolean> {
+    const result = await getPool().query(
+      'SELECT 1 FROM account_deletion_receipts WHERE token_hash=$1',
+      [hashToken(token)],
+    );
+    return result.rows.length > 0;
+  },
+
   async revoke(token: string): Promise<void> {
     await getPool().query('DELETE FROM sessions WHERE token_hash = $1', [hashToken(token)]);
   },
