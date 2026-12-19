@@ -116,7 +116,38 @@ test('默认门禁通过内部入口执行产品检查', () => {
     'scripts/runtime/run-local.mjs',
     '--script',
     'verify:checks',
+    '--daily-checks',
   ]);
+});
+
+test('普通验证只复用纯检查，依赖构建仍在产品测试之前，发布与单门禁不消费日常回执', () => {
+  const pr = productChecks(true);
+  const daily = productChecks(false, true);
+  expect(daily.map((item) => item.gateId)).toEqual([
+    'format:check',
+    'product-test-deps',
+    'test:product',
+    'test:release',
+    'qa:devlog:replay',
+  ]);
+  expect(daily[0]).toEqual(pr[0]);
+  expect(daily[2]).toEqual(pr[1]);
+  const local = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+    .dfLocalScripts['test:product'];
+  expect(
+    'pnpm ' +
+      daily[1].rawCommand.args.slice(2).join(' ') +
+      ' && ' +
+      daily[2].rawCommand.args.slice(3).join(' '),
+  ).toEqual(local);
+  for (const options of [
+    { profile: 'release', platforms: null },
+    { gate: 'default' },
+    { profile: 'full' },
+  ]) {
+    const steps = verificationPlan(options);
+    expect(steps.some((item) => item.rawCommand.args.includes('--daily-checks'))).toBe(false);
+  }
 });
 
 test('发布验收按门禁续跑：同 HEAD、同环境且定义未变时复用已通过门禁，只重跑失败与改动的门禁', () => {

@@ -60,10 +60,15 @@ export function verificationCommands(platforms, packages, dependenciesPrepared =
   });
 }
 
-export function productChecks(dependenciesPrepared) {
+export function productChecks(dependenciesPrepared, daily = false) {
   return [
     formatStep(),
-    dependenciesPrepared
+    // The normal local script builds dependencies before running Vitest.
+    // Keep that build unconditional, even on a test receipt hit.
+    ...(daily && !dependenciesPrepared
+      ? [step('product-test-deps', ['--filter', '@pressay/server^...', 'run', 'build'])]
+      : []),
+    dependenciesPrepared || daily
       ? step('test:product', [
           'exec',
           'vitest',
@@ -346,8 +351,18 @@ export function plan({
     }
     return commands;
   }
-  if (profile === 'default' && purpose === 'development')
-    return [{ ...fromGate(pressayGateById('default')), resources: [] }];
+  if (profile === 'default' && purpose === 'development') {
+    const check = fromGate(pressayGateById('default'));
+    // Only an ordinary full verification opts in. A release, explicit gate or
+    // host-specific plan never consumes the PR receipts through this path.
+    return [
+      {
+        ...check,
+        rawCommand: { ...check.rawCommand, args: [...check.rawCommand.args, '--daily-checks'] },
+        resources: [],
+      },
+    ];
+  }
   const gates =
     profile === 'release' ? pressayGateDefinitionsForTarget('release', platforms) : dailyGates;
   const selected = pressayReleaseVerificationApps(platforms);
@@ -642,7 +657,13 @@ function assertBatch(batch, records) {
 
 if (import.meta.main) {
   const depsPrepared = process.env.DF_PRESSAY_DEPENDENCIES_PREPARED === '1';
-  const checks = process.argv.includes('--product-checks') ? productChecks(depsPrepared) : [];
+  const daily =
+    process.argv.includes('--daily-checks') &&
+    !depsPrepared &&
+    !process.env.DF_PRESSAY_RELEASE_PLATFORMS;
+  const checks = process.argv.includes('--product-checks')
+    ? productChecks(depsPrepared, daily)
+    : [];
   const planSteps = [
     ...checks,
     ...verificationCommands(selectedPressayReleasePlatforms(), workspacePackages(), depsPrepared),
@@ -661,5 +682,20 @@ if (import.meta.main) {
         }
       }
     }
+  } else if (daily) {
+    let dailyHead;
+    try {
+      if (existsSync(path.join(gitRoot, '.git'))) {
+        const source = sourceIdentity();
+        if (!source.dirty) dailyHead = source.head;
+      }
+    } catch {
+      // A standalone source archive has no Git identity and must run every check.
+    }
+    runVerificationPlan(planSteps, (command) =>
+      dailyHead
+        ? withReceipt(command, () => executeVerificationStep(command), { dailyHead })
+        : executeVerificationStep(command),
+    );
   } else runVerificationPlan(planSteps);
 }
