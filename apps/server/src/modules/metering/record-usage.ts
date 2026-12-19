@@ -46,13 +46,15 @@ export async function recordCostRecords(
   db: DbClient = getPool(),
 ): Promise<void> {
   const occurredAt = new Date();
+  const totals = new LlmUsageAccumulator();
+  for (const item of input.llm) totals.add(item.model, item, item.estimatedCallCount ?? 0);
   const rows: Array<{
     capability: PriceCapability;
     model: string;
     usage: TokenUsage;
     asrDurationMs: number;
     estimatedCallCount: number;
-  }> = input.llm.map((item) => ({
+  }> = totals.toList().map((item) => ({
     capability: 'llm' as const,
     model: item.model,
     usage: item,
@@ -186,7 +188,11 @@ export class LlmUsageAccumulator {
     }
   >();
 
-  add(model: string | null | undefined, usage: TokenUsage, estimated = false): void {
+  add(
+    model: string | null | undefined,
+    usage: TokenUsage,
+    estimated: boolean | number = false,
+  ): void {
     if (!model) return;
     const entry = this.byModel.get(model) ?? {
       inputTokens: 0,
@@ -199,7 +205,7 @@ export class LlmUsageAccumulator {
     entry.cacheReadInputTokens += usage.cacheReadInputTokens ?? 0;
     entry.cacheWriteInputTokens += usage.cacheWriteInputTokens ?? 0;
     entry.outputTokens += usage.outputTokens ?? 0;
-    if (estimated) entry.estimatedCallCount += 1;
+    entry.estimatedCallCount += Number(estimated);
     this.byModel.set(model, entry);
   }
 

@@ -77,7 +77,7 @@ export async function executeCommandPriorityRace(
     if (state[index] === 'fulfilled')
       raceUsage.push(outcomes[index]!.llmUsage ?? { model: model(index) });
     else if (state[index] === 'rejected') raceUsage.push({ model: model(index) });
-    else raceUsage.push({ model: model(index), ...winnerUsage });
+    else raceUsage.push({ model: model(index), ...winnerUsage, estimatedCallCount: 1 });
   });
   return {
     ...winner.result,

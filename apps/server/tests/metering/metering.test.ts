@@ -701,6 +701,40 @@ describe('旧版额度兼容', () => {
     expect((await usageRecordRepository.quota(user.id, 'pro')).wordsLimitPerPeriod).toBeNull();
   });
 
+  it('指令同模型并发完成并取消两路时合并各类用量和估算次数，重放不增加成本', async () => {
+    const user = await userRepository.findOrCreateByEmail('race@pressay.ai');
+    const item = {
+      model: 'qwen3.7-max',
+      inputTokens: 5,
+      cacheReadInputTokens: 3,
+      cacheWriteInputTokens: 4,
+      outputTokens: 2,
+    };
+    const input = {
+      userId: user.id,
+      requestId: 'command:race',
+      rawWordCount: 0,
+      wordCount: 2,
+      asrDurationMs: 0,
+      detectedLanguage: null,
+      feature: 'command' as const,
+      llm: [item, { ...item, estimatedCallCount: 1 }, { ...item, estimatedCallCount: 1 }],
+    };
+    await recordOperationUsage(input);
+    await recordOperationUsage(input);
+    expect(
+      (await getPool().query('SELECT * FROM cost_records WHERE user_id = $1', [user.id])).rows,
+    ).toMatchObject([
+      {
+        input_tokens: 15,
+        cache_read_input_tokens: 9,
+        cache_write_input_tokens: 12,
+        output_tokens: 6,
+        estimated_call_count: 2,
+      },
+    ]);
+  });
+
   it('已开始的操作正常结算，额度耗尽后重试不重复计字', async () => {
     const user = await userRepository.findOrCreateByEmail('late@pressay.ai');
     const input = {
