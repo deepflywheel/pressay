@@ -201,25 +201,28 @@ describe('NativeHelper lifecycle', () => {
     await expect(inserting).resolves.toEqual({ inserted: false, reason: 'clipboard_protected' });
   });
 
-  it('Windows 写入请求带截止时间，超时保护剪贴板且取消指令绑定原请求', async () => {
-    Object.defineProperty(process, 'platform', { value: 'win32' });
-    vi.useFakeTimers();
-    const child = queueChild();
-    const inserting = helper.insertText('按原策略降级');
-    sayHello(child);
-    await vi.advanceTimersByTimeAsync(0);
-    const request = JSON.parse(String(child.stdin.write.mock.calls[0]?.[0]));
-    expect(request.deadlineMs).toBe(Date.now() + 5_750);
-    Object.assign(child.stdin, { writable: true });
-    helper.cancelInsertion();
-    expect(JSON.parse(String(child.stdin.write.mock.calls[1]?.[0]))).toEqual({
-      id: request.id,
-      cmd: 'cancel-insert',
-    });
+  it.each(['darwin', 'win32'])(
+    '%s 写入请求带截止时间，超时保护剪贴板且取消指令绑定原请求',
+    async (platform) => {
+      Object.defineProperty(process, 'platform', { value: platform });
+      vi.useFakeTimers();
+      const child = queueChild();
+      const inserting = helper.insertText('按原策略降级');
+      sayHello(child);
+      await vi.advanceTimersByTimeAsync(0);
+      const request = JSON.parse(String(child.stdin.write.mock.calls[0]?.[0]));
+      expect(request.deadlineMs).toBe(Date.now() + 5_750);
+      Object.assign(child.stdin, { writable: true });
+      helper.cancelInsertion();
+      expect(JSON.parse(String(child.stdin.write.mock.calls[1]?.[0]))).toEqual({
+        id: request.id,
+        cmd: 'cancel-insert',
+      });
 
-    await vi.advanceTimersByTimeAsync(6_000);
-    await expect(inserting).resolves.toEqual({ inserted: false, reason: 'clipboard_protected' });
-  });
+      await vi.advanceTimersByTimeAsync(6_000);
+      await expect(inserting).resolves.toEqual({ inserted: false, reason: 'clipboard_protected' });
+    },
+  );
 
   it('等待原生进程握手期间取消写入，握手完成后不再发送正文', async () => {
     const child = queueChild();

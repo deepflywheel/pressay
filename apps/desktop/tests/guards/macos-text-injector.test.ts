@@ -74,12 +74,14 @@ describe('文本交付', () => {
   it('自动中转、原内容还原和退出时补交正文都只写本机剪贴板', () => {
     for (const source of [
       functionBody('private static func insertViaPasteboard('),
-      functionBody('static func materializeBeforeExit('),
       archiveSource,
     ]) {
       expect(source).toContain('prepareForNewContents(with: [.currentHostOnly])');
       expect(source).not.toContain('.clearContents()');
     }
+    expect(functionBody('static func materializeBeforeExit(')).toContain(
+      'materialize(paste, options: [.currentHostOnly])',
+    );
   });
 
   it('读取任何剪贴板数据前识别远端类型，仅原生文本框可走直写且不能只凭接口成功判定', () => {
@@ -158,15 +160,37 @@ describe('文本交付', () => {
     );
   });
 
-  it('等待读取超时即判投递失败，且不还原原剪贴板：正文留在剪贴板给用户手动粘贴', () => {
-    const timedOut = functionBody('private static func deferredTimedOut(');
-
-    expect(timedOut).toContain('guard NSPasteboard.general.changeCount == paste.changeCount else');
-    expect(timedOut).toContain('paste.settle(.copied)');
-    expect(timedOut).not.toContain('prepareForNewContents');
-    expect(timedOut).not.toContain('restore(');
+  it('修饰键未释放或超时未读时，仅在仍持有中转项时发布已核验的普通文本', () => {
+    const timedOut = functionBody('private static func finishUnconsumed(');
+    expect(timedOut).toContain('guard paste.state == .waiting else { return }');
+    expect(timedOut).toContain('DispatchTime.now() >= deadline');
+    expect(timedOut).toContain('materialize(paste, options: [])');
+    const copy = functionBody('private static func materialize(');
+    const check = copy.indexOf('pasteboard.changeCount == paste.changeCount');
+    const prepare = copy.indexOf('prepareForNewContents(with: options)');
+    const verify = copy.indexOf('utf16.elementsEqual(paste.text.utf16)');
+    expect(check).toBeGreaterThan(-1);
+    expect(prepare).toBeGreaterThan(check);
+    expect(verify).toBeGreaterThan(prepare);
+    expect(copy.indexOf('paste.settle(.copied)')).toBeGreaterThan(verify);
+    expect(copy).not.toContain('transientType');
     const insertion = functionBody('private static func insertViaPasteboard(');
+    expect(insertion).toContain('let posted = pasteChord.postIfIdle()');
+    expect(insertion).toContain('DispatchTime.now() + (posted ? readTimeout : 0)');
+    expect(insertion).toContain('DispatchWorkItem { finishUnconsumed(paste, deadline: deadline) }');
     expect(insertion).toContain('deadline: min(limit, deadline ?? limit)');
+  });
+
+  it('取消只影响同一在途请求，未发键时才安全还原旧剪贴板', () => {
+    const cancel = functionBody('static func cancelInsertion(');
+    expect(cancel).toContain('paste.requestId == requestId, paste.state == .waiting');
+    expect(cancel).toContain('abandon(paste)');
+    const abandon = functionBody('private static func abandon(');
+    expect(abandon).toContain('paste.state = .abandoned');
+    expect(abandon).toMatch(
+      /if paste.keyPostedAt == nil \{\s+paste.archived.restore\(\.general, ifUnchanged: paste.changeCount\)/,
+    );
+    expect(abandon).toContain('paste.settle(.failed("clipboard_protected"))');
   });
 
   it('在慢速备份之后再次校验指令目标和选区，过期请求不得接管剪贴板', () => {
