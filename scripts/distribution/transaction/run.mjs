@@ -1,12 +1,19 @@
 #!/usr/bin/env node
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { releaseGateEvidencePath } from '../../verification/verify.mjs';
 import { prepare, deploy } from '../../../scripts/toolchain/scripts/deployment/release.mjs';
-import { resolveBuildEnvironment } from '../../../scripts/toolchain/scripts/deployment/build-environment.mjs';
 import {
   activateClients,
   assertAndroidCandidateVersion,
@@ -18,6 +25,7 @@ import {
   clientTargets,
   liveDesktopVersion,
   prepareClient,
+  readActivatedVersions,
   readClientClaims,
   verifyClientPublic,
 } from '../publish-release.mjs';
@@ -114,6 +122,27 @@ export function withoutReleasePlatforms(task, env = process.env) {
     if (had) env.DF_PRESSAY_RELEASE_PLATFORMS = value;
   }
 }
+const downloadLocales = ['en', 'zh-hans', 'zh-hant'];
+export function downloadsAligned(body, versions) {
+  if (
+    !body.includes(`Pressay-${versions.macos}.dmg`) ||
+    !body.includes(`Pressay-${versions.windows}-windows.exe`)
+  )
+    return false;
+  const links = body.match(/\/releases\/android\/[^"'<>\s]+\.apk/gu) ?? [];
+  if (!versions.android) return !links.length;
+  const apk = `/releases/android/${versions.android}/Pressay-${versions.android}.apk`;
+  return links.length > 0 && links.every((link) => link === apk);
+}
+
+function verifyDownloadPages(root, versions) {
+  for (const locale of downloadLocales) {
+    const body = readFileSync(path.join(root, locale, 'download/index.html'), 'utf8');
+    if (!downloadsAligned(body, versions))
+      throw new Error(`官网 ${locale} 下载页与候选版本不符，禁止暂存`);
+  }
+}
+
 /**
  * After the website pointer is reversed, CloudFront takes several seconds to take effect. The three-language download page must complete all projections within a bounded retry period before the current installation package is considered aligned.
  * Failure occurs if the alignment is not achieved despite retries, without relaxing the criteria.
@@ -128,18 +157,13 @@ export async function awaitAlignedDownloads(
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   } = {},
 ) {
-  const installers = [
-    `Pressay-${versions.macos}.dmg`,
-    `Pressay-${versions.windows}-windows.exe`,
-    ...(versions.android ? [`Pressay-${versions.android}.apk`] : []),
-  ];
-  for (const locale of ['en', 'zh-hans', 'zh-hant']) {
+  for (const locale of downloadLocales) {
     for (let attempt = 1; ; attempt += 1) {
       const html = await fetchPage(`${origin}/${locale}/download/`, {
         signal: AbortSignal.timeout(15_000),
       }).catch(() => null);
       const body = html?.ok ? await html.text() : '';
-      if (installers.every((name) => body.includes(name))) break;
+      if (downloadsAligned(body, versions)) break;
       if (attempt >= attempts)
         throw new Error(`官网 ${locale} 下载版本未对齐（重试 ${attempts} 次）`);
       await sleep(delayMs);
@@ -426,11 +450,12 @@ function walk(dir, prefix = '') {
       return entry.isDirectory() ? walk(dir, name) : [name];
     });
 }
-function websiteVersionEnv(versions) {
+export function websiteVersionEnv(versions) {
   return {
     PRESSAY_MACOS_RELEASE_VERSION: versions.macos,
     PRESSAY_WINDOWS_RELEASE_VERSION: versions.windows,
-    ...(versions.android ? { PRESSAY_ANDROID_RELEASE_VERSION: versions.android } : {}),
+    // Explicit absence prevents the local preview APK or an inherited shell value from leaking into a release.
+    PRESSAY_ANDROID_RELEASE_VERSION: versions.android ?? '',
   };
 }
 function webReleaseId(m) {
@@ -447,7 +472,7 @@ function prepareWebsite(file, m) {
   const output = path.join(path.dirname(file), 'web-activated');
   if (!m.web) {
     // Only activated downloads are displayed on the website: The client platform for this round will follow the current online version.
-    const versions = projectedClientVersions(m);
+    const versions = projectedClientVersions(m, m.backend?.websiteVersions);
     run(
       process.execPath,
       [
@@ -455,7 +480,7 @@ function prepareWebsite(file, m) {
         '@pressay/web...',
       ],
       {
-        env: { ...resolveBuildEnvironment(registration), ...websiteVersionEnv(versions) },
+        env: websiteVersionEnv(versions),
       },
     );
     // The previous interruption may have left old builds and old checksums.sha256; these remnants will be included in the list as this round of files.
@@ -483,6 +508,7 @@ function prepareWebsite(file, m) {
   }
   // In the preparation phase, only the object and routing collection are uploaded, without flipping pointers; when the same release is retried, the summaries are checked one by one and skipped.
   if (fileDigest(m.web.archive) !== m.web.sha256) throw new Error('已准备官网摘要改变');
+  verifyDownloadPages(m.web.output, m.web.versions);
   siteDeployment.stageSite('web', m.web.releaseId, m.web.output, sites());
 }
 /** Default evidence is reusable: the source code is clean, the release acceptance evidence has not been altered, and the record book HEAD has actually passed the default. */
@@ -631,7 +657,15 @@ async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
   if (m.scope.backend && !m.backend) {
     // The release acceptance for the same clean HEAD has actually been passed by default. This evidence is reused, and the same acceptance is not run again before packaging by the deployer. If there is no evidence, the acceptance will still be run as usual.
     const reused = defaultGateReusable(m);
-    m.backend = withoutReleasePlatforms(() => prepare('pressay', { skipVerify: reused }));
+    // Both website builds use the same origin feed snapshot. The intermediate site only shows live installers.
+    const live = readActivatedVersions();
+    m.backend = withoutReleasePlatforms(() =>
+      prepare('pressay', {
+        skipVerify: reused,
+        buildEnvironment: websiteVersionEnv(live),
+      }),
+    );
+    m.backend.websiteVersions = live;
     m.backend.verify = reused
       ? { reused: 'releaseGates', sha256: m.releaseGates.sha256 }
       : { ran: 'default' };
@@ -640,6 +674,7 @@ async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
   }
   // The website of the aggregated release and the Admin are uploaded during the preparation phase. Only the KVS pointers are translated during deployment.
   if (m.scope.backend) {
+    verifyDownloadPages(path.join(m.backend.releaseRoot, 'apps/web'), m.backend.websiteVersions);
     for (const site of ['web', 'admin'])
       siteDeployment.stageSite(
         site,
@@ -726,6 +761,7 @@ async function deployCandidate(file, m, audio, commandAudio) {
       afterSwitch: async (ctx) => {
         m.snapshot = ctx.record.snapshot;
         activateBackendSites(m, siteDeployment, sites(), () => save(file, m));
+        await awaitAlignedDownloads(siteOrigin(m), m.backend.websiteVersions);
       },
       afterRecovery: async (ctx) => {
         if (!m.ecs) return;

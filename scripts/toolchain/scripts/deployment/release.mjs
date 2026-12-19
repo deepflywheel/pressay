@@ -4,7 +4,7 @@ import { productPaths, codeRoot } from '../product-integration.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { buildRelease, inspectPackage, run } from './release-core.mjs';
 import { getRegistration, registrations } from './registrations.mjs';
 import { serviceId } from './service-identity.mjs';
@@ -41,7 +41,7 @@ function sourceIdentity() {
   };
 }
 
-export function prepare(id, { skipVerify = false, skipBuild = false } = {}) {
+export function prepare(id, { skipVerify = false, skipBuild = false, buildEnvironment } = {}) {
   const registration = getRegistration(id);
   const { ref, releaseId } = sourceIdentity();
   const localCommand = ([command, args]) => {
@@ -57,7 +57,7 @@ export function prepare(id, { skipVerify = false, skipBuild = false } = {}) {
   if (!skipBuild) {
     run(...localCommand(registration.build), {
       cwd: codeRoot,
-      env: resolveBuildEnvironment(registration),
+      env: buildEnvironment ?? resolveBuildEnvironment(registration),
     });
   }
   const result = buildRelease({

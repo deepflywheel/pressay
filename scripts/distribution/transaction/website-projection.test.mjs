@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'vitest';
 import { digest, fileDigest, releaseScope } from './state.mjs';
+import { activateBackendSites, activateWebsite } from './site-pointers.mjs';
+import { downloadsAligned, websiteVersionEnv } from './run.mjs';
+import { resolveBuildEnvironment } from '../../toolchain/scripts/deployment/build-environment.mjs';
+import { registration } from './io.mjs';
 import {
   __setReleaseStoreForTests,
   activateClients,
   clientTargets,
   assertWebsiteProjection,
   projectedClientVersions,
+  readActivatedVersions,
   reusePreparedClients,
 } from '../publish-release.mjs';
 
@@ -28,7 +33,11 @@ function fixture() {
     deploymentFingerprint: 'expected',
     state: 'artifacts_ready',
     releaseAcceptance: { sha256: 'original' },
-    backend: { sha256: 'original' },
+    backend: {
+      sha256: 'original',
+      websiteVersions: readActivatedVersions(),
+      manifest: { releaseId: 'intermediate' },
+    },
   };
   for (const p of ['macos', 'windows']) {
     m[p] = { preparedAt: 'then', head: m.head, previousFeedSha256: digest(feeds.get(key(p))) };
@@ -129,4 +138,56 @@ test('刷新时不继承本轮豁免，回归与复核摘要变化均阻止根�
       'changed';
     assert.throws(() => reusePreparedClients(fresh(), changed), /回执已改变/);
   }
+});
+
+test('切换聚合官网先沿用 Android 1.4.0，客户端激活后最终官网才允许显示新版，首发前隐藏 APK', () => {
+  const { m, set } = fixture();
+  m.scope = releaseScope('backend,android');
+  m.android = { previousFeedSha256: digest('version: 1.4.0\n') };
+  m.web.versions = projectedClientVersions(m, m.backend.websiteVersions);
+  const live = websiteVersionEnv(m.backend.websiteVersions);
+  const final = websiteVersionEnv(m.web.versions);
+  assert.equal(live.PRESSAY_ANDROID_RELEASE_VERSION, '1.4.0');
+  assert.equal(final.PRESSAY_ANDROID_RELEASE_VERSION, '1.6.0');
+  assert.deepEqual(
+    resolveBuildEnvironment(registration, {
+      readFeed: (url) =>
+        url.endsWith('android/latest-android.yml') ? 'version: 1.4.0' : 'version: 1.3.0',
+    }),
+    live,
+  );
+  const html = (version) =>
+    'Pressay-1.3.0.dmg Pressay-1.3.0-windows.exe' +
+    (version ? ` /releases/android/${version}/Pressay-${version}.apk` : '');
+  const pages = {
+    intermediate: html(live.PRESSAY_ANDROID_RELEASE_VERSION),
+    original: html(final.PRESSAY_ANDROID_RELEASE_VERSION),
+  };
+  const values = { web: 'previous', admin: 'previous' };
+  const store = { kvs: { usage() {}, get: (site) => values[site] } };
+  const deployment = {
+    activateSite: (site, target) => {
+      values[site] = target;
+    },
+  };
+  assertWebsiteProjection(m);
+  activateBackendSites(m, deployment, store, () => {});
+  assert.ok(downloadsAligned(pages[values.web], readActivatedVersions()));
+  assert.ok(!downloadsAligned(html('1.7.0'), readActivatedVersions()));
+  set('android', m.version);
+  m.state = 'clients_activated';
+  assertWebsiteProjection(m);
+  activateWebsite(m, deployment, store, () => {});
+  assert.ok(downloadsAligned(pages[values.web], readActivatedVersions()));
+  assert.ok(!downloadsAligned(pages[values.web] + html('1.7.0'), readActivatedVersions()));
+  set('android', null);
+  assert.equal(websiteVersionEnv(readActivatedVersions()).PRESSAY_ANDROID_RELEASE_VERSION, '');
+  assert.ok(downloadsAligned(html(null), readActivatedVersions()));
+  assert.ok(!downloadsAligned(html('1.7.0'), readActivatedVersions()));
+});
+
+test('即使最终官网匹配，聚合官网错误的 APK 也在切换前被拦截', () => {
+  const { m } = fixture();
+  m.backend.websiteVersions.android = '1.7.0';
+  assert.throws(() => assertWebsiteProjection(m), /1.4.0.*1.7.0.*已过期/);
 });
