@@ -38,11 +38,16 @@ const order = {
 };
 
 describe('Billing 购买边界', () => {
-  it('billing-contract-order-authority: 客户端仅提交报价身份与法律确认', () => {
+  it('billing-contract-order-authority: 客户端可核对账户、报价身份与法律确认，但不可指定订单归属', () => {
     const body = { requestId, offerId: offer.id, acceptance };
 
     expect(CREATE_BILLING_ORDER_REQUEST_SCHEMA.parse({ body })).toEqual({ body });
+    const confirmed = { ...body, expectedUserId: subscriptionId };
+    expect(CREATE_BILLING_ORDER_REQUEST_SCHEMA.parse({ body: confirmed })).toEqual({
+      body: confirmed,
+    });
     for (const extra of [
+      { expectedUserId: 'invalid' },
       { amountMinor: 1 },
       { currency: 'EUR' },
       { providerPriceId: 'price_attacker' },

@@ -81,10 +81,16 @@ export const BILLING_COPY = {
     'zh-TW': '適用稅費將在結帳時計算。',
   },
   continue: { 'en-US': 'Continue to payment', 'zh-CN': '继续支付', 'zh-TW': '繼續付款' },
+  renewalNotice: {
+    'en-US':
+      'Automatically renews at the selected interval. Cancel in Billing & subscription before your next renewal.',
+    'zh-CN': '按所选周期自动续订。可在下次续订前前往「账单与订阅」取消。',
+    'zh-TW': '依所選週期自動續訂。可在下次續訂前前往「帳單與訂閱」取消。',
+  },
   consent: {
-    'en-US': 'I agree to the {terms} and {refund}.',
-    'zh-CN': '我同意{terms}和{refund}。',
-    'zh-TW': '我同意{terms}與{refund}。',
+    'en-US': 'I confirm the purchasing account and agree to the {terms} and {refund}.',
+    'zh-CN': '我确认购买账户并同意{terms}和{refund}。',
+    'zh-TW': '我確認購買帳戶並同意{terms}與{refund}。',
   },
   terms: { 'en-US': 'terms', 'zh-CN': '服务条款', 'zh-TW': '服務條款' },
   refund: { 'en-US': 'refund policy', 'zh-CN': '退款政策', 'zh-TW': '退款政策' },

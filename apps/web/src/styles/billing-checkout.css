@@ -114,7 +114,7 @@
   letter-spacing: -0.055em;
 }
 .checkout-quote [data-subscribe-total],
-.checkout-form [data-billing-tax] {
+.checkout-form :is([data-billing-tax], .checkout-renewal) {
   color: var(--caption);
   line-height: 1.55;
   font-size: 15px;
@@ -126,7 +126,7 @@
 .checkout-quote [data-subscribe-total]:lang(en) {
   text-wrap: balance;
 }
-.checkout-form [data-billing-tax] {
+.checkout-form :is([data-billing-tax], .checkout-renewal) {
   margin: 18px 6px 0;
 }
 .checkout-submit,
@@ -284,7 +284,7 @@
     font-size: 14px;
   }
   .checkout-quote [data-subscribe-total],
-  .checkout-form [data-billing-tax] {
+  .checkout-form :is([data-billing-tax], .checkout-renewal) {
     font-size: 14px;
   }
   .checkout-submit {

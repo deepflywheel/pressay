@@ -111,6 +111,7 @@ export default function BillingPage({ locale, copy, mode, children }: Props) {
         <div key={state.session.id} className="space-y-6">
           {mode === 'subscribe' ? (
             <Subscribe
+              changeAccount={state.changeAccount}
               locale={locale}
               copy={copy}
               error={state.error}
@@ -154,7 +155,37 @@ export default function BillingPage({ locale, copy, mode, children }: Props) {
     </div>
   );
 }
-function Subscribe({ session, locale, copy, refresh, fail, error, clearError }: PanelProps) {
+function PurchasingAccount({
+  copy,
+  session,
+  changeAccount,
+}: Pick<PanelProps, 'copy' | 'session'> & { changeAccount(): Promise<void> }) {
+  return (
+    <Card.Content className="billing-section billing-row" data-billing-account>
+      <BillingIcon name="account" />
+      <div className="billing-identity">
+        <h2>{copy.account}</h2>
+        <bdi data-user-content>{session.email}</bdi>
+        <p>{copy.accountHelp}</p>
+      </div>
+      <div className="billing-actions">
+        <Button variant="outline" onPress={() => void changeAccount()}>
+          {copy.changeAccount}
+        </Button>
+      </div>
+    </Card.Content>
+  );
+}
+function Subscribe({
+  session,
+  locale,
+  copy,
+  refresh,
+  fail,
+  error,
+  clearError,
+  changeAccount,
+}: PanelProps & { changeAccount(): Promise<void> }) {
   const { account, catalog, signal } = session;
   const offers = catalog.offers
     .filter((offer) => account.purchasableOfferIds.includes(offer.id))
@@ -193,6 +224,7 @@ function Subscribe({ session, locale, copy, refresh, fail, error, clearError }: 
     setMessage(copy.preparing);
     intent.current ??= {
       requestId: crypto.randomUUID(),
+      expectedUserId: session.id,
       offerId: selected!,
       acceptance: {
         locale,
@@ -262,6 +294,9 @@ function Subscribe({ session, locale, copy, refresh, fail, error, clearError }: 
           {error}
         </p>
       ) : null}
+      <Card variant="transparent" className="billing-statement">
+        <PurchasingAccount copy={copy} session={session} changeAccount={changeAccount} />
+      </Card>
       <RadioGroup
         aria-label={copy.subscribe}
         value={selected}
@@ -279,6 +314,7 @@ function Subscribe({ session, locale, copy, refresh, fail, error, clearError }: 
       {offers.some((offer) => !offer.taxInclusive) ? (
         <p data-billing-tax>{copy.taxNotice}</p>
       ) : null}
+      <p className="checkout-renewal">{copy.renewalNotice}</p>
       <div className="checkout-submit">
         <Consent
           copy={copy}
@@ -418,19 +454,7 @@ function PaymentReturn({
           </div>
         </Card.Content>
       ) : null}
-      <Card.Content className="billing-section billing-row" data-billing-account>
-        <BillingIcon name="account" />
-        <div className="billing-identity">
-          <h2>{copy.account}</h2>
-          <bdi data-user-content>{session.email}</bdi>
-          <p>{copy.accountHelp}</p>
-        </div>
-        <div className="billing-actions">
-          <Button variant="outline" onPress={() => void changeAccount()}>
-            {copy.changeAccount}
-          </Button>
-        </div>
-      </Card.Content>
+      <PurchasingAccount copy={copy} session={session} changeAccount={changeAccount} />
       <Card.Footer className="checkout-footer">
         {!invalid ? (
           <Button
