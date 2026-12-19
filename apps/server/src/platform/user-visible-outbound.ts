@@ -40,6 +40,7 @@ export const SERVER_PRODUCTION_DEPENDENCY_ROLES = {
   '@deepflywheel/llm': 'provider-egress',
   '@deepflywheel/mail': 'user-visible-outbound',
   '@deepflywheel/speech': 'provider-egress',
+  '@pressay/billing-catalog': 'in-process',
   '@pressay/word-count': 'in-process',
   '@fastify/cors': 'server-framework',
   '@fastify/websocket': 'server-framework',
