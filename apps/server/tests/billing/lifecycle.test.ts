@@ -834,3 +834,74 @@ it('关闭支付宝新购后复核已付月费、结算银行卡续费并在注�
   expect(await prepareBillingAccountDeletion(purchase.user)).toBe(true);
   expect(provider.cancel).toHaveBeenCalledWith(purchase.remote.id);
 });
+
+it.each(['open', 'expired', 'unprovisioned'])(
+  '注销时远端 Checkout 为 %s，确认未支付后同步关闭订单并清除入口',
+  async (status) => {
+    const pending = await prepareMonthlyStripeOrder();
+    const surface = checkout(pending);
+    const provider = fakeProvider(status === 'unprovisioned' ? {} : { checkout: surface });
+    configureBillingFixture(provider);
+    if (status !== 'unprovisioned') {
+      const task = await taskFor(pending.order.id);
+      await processOrder(pending.order.id, task);
+      await finishTask(task, true);
+      if (status === 'expired') surface.status = 'expired';
+      provider.expireCheckout = vi.fn(async () => {
+        surface.status = 'expired';
+        return surface;
+      });
+    }
+    await withTransaction((db) =>
+      recordBillingDeletionIntent(pending.user, 'verified-challenge', db),
+    );
+    expect(await prepareBillingAccountDeletion(pending.user)).toBe(true);
+    expect(await prepareBillingAccountDeletion(pending.user)).toBe(true);
+    expect(provider.expireCheckout).toHaveBeenCalledTimes(status === 'open' ? 1 : 0);
+    expect((await database.pool.query('SELECT status FROM billing_orders')).rows).toEqual([
+      { status: 'expired' },
+    ]);
+    expect(
+      (await database.pool.query('SELECT status,checkout_url FROM billing_checkout_attempts')).rows,
+    ).toEqual([{ status: 'expired', checkout_url: null }]);
+  },
+);
+it('注销时过期回执与回读不符，保持清理未完成直至核对成功', async () => {
+  const pending = await prepareMonthlyStripeOrder();
+  const surface = checkout(pending);
+  const provider = fakeProvider({ checkout: surface });
+  configureBillingFixture(provider);
+  await withTransaction((db) =>
+    recordBillingDeletionIntent(pending.user, 'verified-challenge', db),
+  );
+  expect(await prepareBillingAccountDeletion(pending.user)).toBe(false);
+  expect((await orderView(pending.order.id)).status).toBe('pending');
+  surface.status = 'expired';
+  const task = await taskFor(pending.order.id);
+  expect(await processOrder(pending.order.id, task)).toBe(true);
+  expect((await orderView(pending.order.id)).status).toBe('expired');
+});
+it('注销关单时结账先完成，按回读结果结算实收并停止订阅', async () => {
+  const purchase = await prepareMonthlyStripePayment();
+  const surface = checkout(purchase);
+  const provider = fakeProvider({
+    checkout: surface,
+    remote: purchase.remote,
+    payment: purchase.payment,
+  });
+  provider.expireCheckout = vi.fn(async () => {
+    surface.status = 'complete';
+    surface.subscriptionId = purchase.remote.id;
+    return { ...surface, status: 'expired', subscriptionId: null };
+  });
+  configureBillingFixture(provider);
+  await withTransaction((db) =>
+    recordBillingDeletionIntent(purchase.user, 'verified-challenge', db),
+  );
+  expect(await prepareBillingAccountDeletion(purchase.user)).toBe(true);
+  expect((await orderView(purchase.order.id)).status).toBe('paid');
+  expect(
+    (await database.pool.query('SELECT status,checkout_url FROM billing_checkout_attempts')).rows,
+  ).toEqual([{ status: 'completed', checkout_url: null }]);
+  expect(provider.cancel).toHaveBeenCalledWith(purchase.remote.id);
+});

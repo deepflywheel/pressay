@@ -150,7 +150,8 @@ export async function processOrder(id: string, task: TaskRow): Promise<boolean> 
   let account = await accountById(order.billing_account_id);
   let attempt = await attemptForOrder(id);
   if (!attempt) throw new BillingError('upstream_unavailable');
-  if (account.deleting) return true;
+  // Maintenance also repairs orders detached by older deletion workers.
+  if (account.deleting) return closeDeletionCheckout(account, order, attempt, task);
   if (!account.provider_customer_id) {
     const user = await one<{ email: string }>('SELECT email FROM users WHERE id=$1', [
       account.user_id,
@@ -399,6 +400,71 @@ export async function processDispute(providerId: string, task: TaskRow): Promise
   }
   return true;
 }
+async function closeDeletionCheckout(
+  account: AccountRow,
+  order: OrderRow,
+  attempt: AttemptRow,
+  task?: TaskRow,
+): Promise<boolean> {
+  const provider = billingProvider();
+  let checkout = attempt.provider_checkout_id
+    ? await provider.readCheckout(attempt.provider_checkout_id)
+    : await provider.lookupCheckout(account, order);
+  if (!checkout) {
+    // A subscription already identifies a completed checkout. It is reconciled
+    // by the subscription sweep, never inferred unpaid from a missing session.
+    if (order.subscription_id) return true;
+    return withTransaction(async (db) => {
+      await accountById(account.id, db, true);
+      if (task) await assertLease(task, db);
+      const result = await db.query(
+        `UPDATE billing_checkout_attempts SET status='expired',checkout_url=NULL,updated_at=now()
+         WHERE id=$1 AND provider_checkout_id IS NULL
+         AND NOT EXISTS (SELECT 1 FROM billing_tasks WHERE kind='order' AND target_id=$2
+            AND state='running' AND lease_expires_at>now() AND id IS DISTINCT FROM $3)`,
+        [attempt.id, order.id, task?.id ?? null],
+      );
+      if (!result.rowCount) return false;
+      await db.query(
+        `UPDATE billing_orders SET status='expired',updated_at=now()
+         WHERE id=$1 AND status='pending' AND subscription_id IS NULL
+         AND NOT EXISTS (SELECT 1 FROM billing_transactions WHERE order_id=$1)`,
+        [order.id],
+      );
+      return true;
+    });
+  }
+  if (
+    checkout.accountId !== account.id ||
+    checkout.customerId !== account.provider_customer_id ||
+    checkout.orderId !== order.id ||
+    (attempt.provider_checkout_id && checkout.id !== attempt.provider_checkout_id)
+  )
+    throw new BillingError('upstream_unavailable');
+  if (checkout.status === 'open') {
+    const id = checkout.id;
+    await provider.expireCheckout(id);
+    // Completion can win the race. Re-read before projecting a terminal state.
+    checkout = await provider.readCheckout(id);
+    if (checkout.id !== id) throw new BillingError('upstream_unavailable');
+  }
+  if (checkout.status !== 'expired' && checkout.status !== 'complete') return false;
+  await saveCheckout(order, attempt, checkout, task);
+  if (!checkout.subscriptionId) return checkout.status === 'expired';
+  await processSubscription(checkout.subscriptionId, task);
+  const current = await findOrder(order.id);
+  if (!current.subscription_id) throw new BillingError('upstream_unavailable');
+  const subscription = await one<SubscriptionRow>(
+    'SELECT * FROM billing_subscriptions WHERE id=$1 AND provider_subscription_id=$2',
+    [current.subscription_id, checkout.subscriptionId],
+  );
+  if (!subscription) throw new BillingError('upstream_unavailable');
+  if (terminalSubscription(subscription.status)) return true;
+  const cancelled = await provider.cancel(checkout.subscriptionId);
+  if (!terminalSubscription(cancelled.status)) return false;
+  await saveSubscription(cancelled, undefined, undefined, task);
+  return true;
+}
 export async function prepareBillingAccountDeletion(userId: string): Promise<boolean> {
   const account = await accountForUser(userId);
   if (!account) return false;
@@ -423,17 +489,7 @@ export async function prepareBillingAccountDeletionByAccount(
   for (const order of orders.rows) {
     const attempt = await attemptForOrder(order.id);
     if (!attempt) throw new BillingError('upstream_unavailable');
-    const existing = attempt.provider_checkout_id
-      ? await billingProvider().readCheckout(attempt.provider_checkout_id)
-      : await billingProvider().lookupCheckout(account, order);
-    if (!existing) continue;
-    const checkout = await billingProvider().expireCheckout(existing.id);
-    if (checkout.status === 'open') return false;
-    if (checkout.subscriptionId) {
-      await processSubscription(checkout.subscriptionId, task);
-      const cancelled = await billingProvider().cancel(checkout.subscriptionId);
-      await saveSubscription(cancelled, undefined, undefined, task);
-    }
+    if (!(await closeDeletionCheckout(account, order, attempt, task))) return false;
   }
   const subs = await getPool().query<SubscriptionRow>(
     'SELECT * FROM billing_subscriptions WHERE billing_account_id=$1',
