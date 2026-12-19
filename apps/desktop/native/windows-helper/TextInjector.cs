@@ -201,9 +201,12 @@ internal static class TextInjector
                 // Pick up the item a few milliseconds after each change, and ignore transient markers. If the target is considered as "written", the text will not be entered into the input box.
                 // The bypass reader cannot obtain the main text, so the format is maintained for delayed rendering. The target will receive a WM_RENDERFORMAT when it retrieves it.
                 var reader = Reader();
-                if (paste.State == PasteState.Waiting && reader.ProcessId is uint readerProcess
-                    && paste.TargetProcessIds.Count > 0
-                    && !paste.TargetProcessIds.Contains(readerProcess))
+                // Automatic delivery is bound to the dispatch target. After timeout the
+                // user may switch to a different foreground editor and paste manually.
+                var allowedReaders = paste.State == PasteState.Waiting
+                    ? paste.TargetProcessIds
+                    : Win32.ForegroundProcessIds();
+                if (reader.ProcessId is uint readerProcess && !allowedReaders.Contains(readerProcess))
                 {
                     paste.SkippedReaderApp ??= reader.Name;
                     message.Result = IntPtr.Zero;
