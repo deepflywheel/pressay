@@ -162,6 +162,47 @@ describe('指令模式', () => {
     expect(voiceRunController.getState()).toMatchObject({ phase: 'succeeded' });
   });
 
+  it.each(['attribute_unavailable', 'helper_error', 'empty'])(
+    '指令开始时选区为 %s，写回时明确为空，仅两次均为空才自动插入',
+    async (reason) => {
+      controller.state = idleState();
+      controller.session = null;
+      nativeHelper.focusContext.mockResolvedValue({ ...startFocusRaw, editable: true });
+      nativeHelper.selectionSnapshot.mockResolvedValueOnce({
+        text: null,
+        reason,
+        role: null,
+        axStatus: null,
+      });
+      voiceRunController.arm(undefined, 'command');
+      await voiceRunController.start();
+      voiceRunController.stop();
+      apiClient.command.mockResolvedValueOnce({
+        ok: true,
+        data: { requestId: 'test', text: '新内容', wordCount: 3, delivery: 'insert' },
+      });
+      voiceRunController.reportResult({
+        runId: voiceRunController.getState().runId!,
+        serverRunId: 'wire',
+        transcript: '写一句',
+        refinedText: '写一句',
+        durationMs: 1000,
+        detectedLanguage: 'zh',
+        wordCount: 3,
+        quality: 'instruction',
+      });
+      await flushPromises();
+      await flushPromises();
+      await flushPromises();
+      expect(nativeHelper.selectionSnapshot).toHaveBeenCalledTimes(2);
+      if (reason === 'empty') expect(nativeHelper.insertText).toHaveBeenCalledOnce();
+      else {
+        expect(nativeHelper.insertText).not.toHaveBeenCalled();
+        expect(clipboard.writeText).toHaveBeenCalledWith('新内容');
+      }
+    },
+  );
+
   it('同一输入框光标移动后不在新位置写入续文', async () => {
     controller.state = activeState({ phase: 'refining', mode: 'command' });
     Object.assign(controller, { commandContext: { before: '阿桃' } });

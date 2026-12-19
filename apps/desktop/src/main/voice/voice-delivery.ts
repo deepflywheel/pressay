@@ -64,6 +64,7 @@ type DeliveryAbortCause = 'aborted' | 'voided' | 'superseded' | 'run-ended';
 
 /** The delivery placeholder and cancellation status share the same owner; once the native write is issued, it can only wait for it to be finalized. */
 export interface DeliveryAttempt {
+  readonly initialSelectionEmpty: boolean;
   commandTargetId?: string;
   commandContext?: ReturnType<typeof writingContext>;
   readonly outcome: RunOutcome;
@@ -174,6 +175,7 @@ export class VoiceDelivery {
         outcome.delivery === 'replace'
           ? Boolean(outcome.selection) && selection.text === outcome.selection
           : outcome.delivery === 'insert' &&
+            attempt.initialSelectionEmpty &&
             (outcome.selection ?? '') === '' &&
             canInsertWritingResult({
               selection: selection.text,

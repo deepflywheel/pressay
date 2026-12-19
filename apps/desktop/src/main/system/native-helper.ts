@@ -559,7 +559,7 @@ export class NativeHelper extends EventEmitter {
 
   /**
    * Electoral Snapshot along with "Why Not": Reasons provided by helper when unavailable (Auxiliary function not authorized, system security input,
-   * No focus, secure input box, attributes unavailable, empty), the main process only records the reason, without changing behavior based on this.
+   * Only an explicit empty result permits command insertion.
    */
   async selectionSnapshot(): Promise<{
     text: string | null;
@@ -578,7 +578,7 @@ export class NativeHelper extends EventEmitter {
       const axStatus = data['axStatus'];
       return {
         text: null,
-        reason: typeof reason === 'string' && reason ? reason : 'empty',
+        reason: typeof reason === 'string' && reason ? reason : 'attribute_unavailable',
         role: typeof role === 'string' && role ? role : null,
         axStatus: typeof axStatus === 'number' && Number.isFinite(axStatus) ? axStatus : null,
       };
