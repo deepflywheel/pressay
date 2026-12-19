@@ -65,7 +65,7 @@ const intent: BillingStorePurchaseView = {
   expiresAt: '2030-01-01T00:00:00.000Z',
   account,
 };
-function fixture() {
+function fixture(markers = new Map<string, string>()) {
   let clock = 0;
   let requests = 0;
   const sdk = {
@@ -86,7 +86,15 @@ function fixture() {
   const installation = vi
     .fn()
     .mockResolvedValue({ platform: 'ios', channel: 'apple', installer: null, development: true });
+  const playCancellation = {
+    read: vi.fn(async (token: string) => markers.get(token) ?? null),
+    remember: vi.fn(async (token: string, id: string) => {
+      markers.set(token, id);
+    }),
+    clear: vi.fn((token: string, id: string) => markers.get(token) === id && markers.delete(token)),
+  };
   const flow = new StorePurchases({
+    playCancellation,
     sdk,
     api,
     installation,
@@ -98,6 +106,7 @@ function fixture() {
   });
   flow.setOwner('account-a');
   return {
+    playCancellation,
     flow,
     sdk,
     api,
@@ -542,4 +551,83 @@ describe('store purchase ownership and confirmation', () => {
 
     expect(flow.getSnapshot().status).toBe('pending');
   });
+});
+
+function playFixture(markers: Map<string, string>) {
+  const f = fixture(markers);
+  f.installation.mockResolvedValue({
+    platform: 'android',
+    channel: 'play',
+    installer: 'com.android.vending',
+    development: false,
+  });
+  f.api.context.mockResolvedValue({ ...context, store: 'google_play' });
+  return f;
+}
+it('Google 已提交 started 但回执和取消均丢失时，重启补报原订单后才能再次调用 SDK', async () => {
+  const markers = new Map<string, string>();
+  const first = playFixture(markers);
+  first.api.outcome.mockRejectedValue(new Error('offline'));
+  await first.flow.refresh();
+  await first.flow.buy(product.key, 'en-US');
+  expect(first.sdk.purchase).not.toHaveBeenCalled();
+  expect(markers.get('account-a')).toBe(intent.id);
+  expect(first.api.outcome).toHaveBeenLastCalledWith('account-a', intent.id, 'cancelled');
+  const next = playFixture(markers);
+  await next.flow.refresh();
+  expect(next.api.outcome).toHaveBeenCalledWith('account-a', intent.id, 'cancelled');
+  expect(markers.size).toBe(0);
+  expect(next.sdk.purchase).not.toHaveBeenCalled();
+  next.api.prepare.mockResolvedValue({ ...intent, id: 'another' });
+  await next.flow.buy(product.key, 'en-US');
+  expect(next.sdk.purchase).toHaveBeenCalledOnce();
+  expect(markers.size).toBe(0);
+});
+it('Google started 回执前换号，只有原账号重新登录时补报未启动', async () => {
+  const markers = new Map<string, string>();
+  const f = playFixture(markers);
+  f.api.outcome.mockImplementationOnce(async () => {
+    f.flow.setOwner('account-b');
+    return { ...intent, state: 'pending' };
+  });
+  await f.flow.refresh();
+  await f.flow.buy(product.key, 'en-US');
+  await f.flow.refresh();
+  expect(f.api.outcome).toHaveBeenCalledTimes(1);
+  expect(f.sdk.purchase).not.toHaveBeenCalled();
+  f.flow.setOwner('account-a');
+  await f.flow.refresh();
+  expect(f.api.outcome).toHaveBeenLastCalledWith('account-a', intent.id, 'cancelled');
+  expect(markers.size).toBe(0);
+});
+it.each(['cancelled', 'rejected', 'unavailable', 'pending'] as const)(
+  'Google SDK 返回 %s 且上报失败，重启只补报有明确取消证据的订单',
+  async (kind) => {
+    const markers = new Map<string, string>();
+    const f = playFixture(markers);
+    f.api.outcome
+      .mockResolvedValueOnce({ ...intent, state: 'pending' })
+      .mockRejectedValue(new Error('offline'));
+    f.sdk.purchase.mockRejectedValue(new StorePurchaseError(kind));
+    await f.flow.refresh();
+    await f.flow.buy(product.key, 'en-US');
+    expect(f.sdk.purchase).toHaveBeenCalledOnce();
+    const next = playFixture(markers);
+    await next.flow.refresh();
+    if (kind === 'cancelled' || kind === 'rejected')
+      expect(next.api.outcome).toHaveBeenCalledWith('account-a', intent.id, 'cancelled');
+    else expect(next.api.outcome).not.toHaveBeenCalled();
+    expect(next.sdk.purchase).not.toHaveBeenCalled();
+  },
+);
+it('Google 本地记录未能写入或清除时不进入 SDK，已发送 started 的订单补报取消', async () => {
+  const f = playFixture(new Map());
+  await f.flow.refresh();
+  f.playCancellation.remember.mockRejectedValueOnce(new Error('disk full'));
+  await f.flow.buy(product.key, 'en-US');
+  expect(f.api.outcome).not.toHaveBeenCalled();
+  f.playCancellation.clear.mockReturnValueOnce(false);
+  await f.flow.buy(product.key, 'en-US');
+  expect(f.sdk.purchase).not.toHaveBeenCalled();
+  expect(f.api.outcome).toHaveBeenLastCalledWith('account-a', intent.id, 'cancelled');
 });

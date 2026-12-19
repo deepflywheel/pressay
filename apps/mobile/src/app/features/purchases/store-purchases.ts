@@ -1,3 +1,4 @@
+import { ApiError } from '../../../services/api-error';
 import type {
   BillingAccountView,
   BillingStoreContext,
@@ -49,6 +50,11 @@ export class StorePurchaseError extends Error {
   ) {
     super(kind);
   }
+}
+export interface PlayCancellation {
+  read(token: string): Promise<string | null>;
+  remember(token: string, id: string): Promise<void>;
+  clear(token: string, id: string): boolean;
 }
 export interface StorePurchaseApi {
   context(
@@ -110,6 +116,7 @@ export class StorePurchases {
   constructor(
     private readonly ports: {
       sdk: StoreSdk;
+      playCancellation?: PlayCancellation;
       api: StorePurchaseApi;
       installation(): Promise<PurchaseInstallation>;
       uuid(): string;
@@ -164,22 +171,14 @@ export class StorePurchases {
     this.busy = true;
     this.update({ status: 'loading', error: null });
     try {
-      if (this.pendingCancellation) {
-        await this.reportOutcome(
-          token,
-          this.pendingCancellation.id,
-          'cancelled',
-          this.pendingCancellation.attemptId,
-        );
-        if (epoch !== this.epoch) return;
-        this.pendingCancellation = null;
-        this.request = null;
-        this.sdkStarted = false;
-      }
       const installation = await this.ports.installation();
       const channel = purchaseChannel(installation);
       if (epoch !== this.epoch) return;
       this.update({ channel });
+      if (channel === 'google_play' || this.pendingCancellation) {
+        await this.flushCancellation(token, epoch, channel);
+        if (epoch !== this.epoch) return;
+      }
       const existingAccount = await this.ports.api.account(token);
       if (epoch !== this.epoch) return;
       this.update({ account: existingAccount });
@@ -273,6 +272,25 @@ export class StorePurchases {
       await this.finishOperation(epoch);
     }
   }
+  private async flushCancellation(token: string, epoch: number, channel: PurchaseChannel) {
+    const journal = channel === 'google_play' ? this.ports.playCancellation : undefined;
+    const saved = journal ? await journal.read(token) : null;
+    if (epoch !== this.epoch) return;
+    const cancellation = this.pendingCancellation ?? (saved ? { id: saved } : null);
+    if (!cancellation) return;
+    const { id, attemptId } = cancellation;
+    try {
+      await this.reportOutcome(token, id, 'cancelled', attemptId);
+    } catch (error) {
+      // A terminal order can age out of server retention while the app is offline.
+      if (!(saved && error instanceof ApiError && error.status === 404)) throw error;
+    }
+    if (epoch !== this.epoch) return;
+    if (saved && !journal?.clear(token, id)) throw new StorePurchaseError('unavailable');
+    this.pendingCancellation = null;
+    this.request = null;
+    this.sdkStarted = false;
+  }
   async buy(
     key: string,
     locale: DisplayLocale,
@@ -293,6 +311,7 @@ export class StorePurchases {
       return;
     this.busy = true;
     this.update({ status: 'purchasing', error: null });
+    const journal = context.store === 'google_play' ? this.ports.playCancellation : undefined;
     const subscriptionId = replacement?.id ?? null;
     if (
       this.request &&
@@ -320,12 +339,21 @@ export class StorePurchases {
     let orderId: string | null = null;
     let attemptId: string | undefined;
     let awaitingSdk = false;
+    let notStarted = false;
     if (request.productId !== product.productId || request.basePlanId !== product.basePlanId) {
       this.update({ status: 'pending' });
       this.busy = false;
       return;
     }
     try {
+      if (context.store === 'google_play') {
+        if (!journal) throw new StorePurchaseError('unavailable');
+        if (this.pendingCancellation) {
+          await this.flushCancellation(token, epoch, context.store);
+          if (epoch === this.epoch) this.refreshRequested = true;
+          return;
+        }
+      }
       let intent = await this.ports.api.prepare(token, request);
       if (epoch !== this.epoch) return;
       if (intent.state === 'expired' && !this.sdkStarted) {
@@ -336,17 +364,32 @@ export class StorePurchases {
       }
       orderId = intent.id;
       if (intent.state === 'prepared' && !this.sdkStarted) {
+        // A lost 'started' acknowledgement is not evidence the SDK was invoked.
+        // Persist this distinction before sending the request, including across sign-out.
+        if (journal) {
+          await journal.remember(token, intent.id);
+          if (epoch !== this.epoch) return;
+          notStarted = true;
+        }
         const started = await this.ports.api.outcome(token, intent.id, 'started');
         if (epoch !== this.epoch) return;
         attemptId = started.attemptId;
         if (started.state === 'pending') {
-          this.sdkStarted = true;
-          awaitingSdk = true;
           await this.serial(async () => {
             if (epoch !== this.epoch) return;
+            // Clearing must succeed before handing control to Play. An ambiguous
+            // SDK result must never be converted to an automatic cancellation.
+            if (journal && !journal.clear(token, intent.id))
+              throw new StorePurchaseError('unavailable');
+            notStarted = false;
+            this.sdkStarted = true;
+            awaitingSdk = true;
             await this.ports.sdk.purchase(product, replacement);
           });
           awaitingSdk = false;
+        } else if (journal) {
+          if (!journal.clear(token, intent.id)) throw new StorePurchaseError('unavailable');
+          notStarted = false;
         }
         if (epoch !== this.epoch) return;
       } else if (intent.state === 'expired' || intent.state === 'attention') {
@@ -361,19 +404,28 @@ export class StorePurchases {
       if (epoch !== this.epoch) return;
       const kind = error instanceof StorePurchaseError ? error.kind : null;
       const unpurchased =
+        notStarted ||
         kind === 'cancelled' ||
         kind === 'rejected' ||
         (error instanceof StorePurchaseError && error.purchaseStarted === false);
-      if (awaitingSdk && this.sdkStarted && orderId) {
+      if ((notStarted || (awaitingSdk && this.sdkStarted)) && orderId) {
         if (unpurchased)
           this.pendingCancellation = { id: orderId, ...(attemptId ? { attemptId } : {}) };
         try {
-          await this.reportOutcome(
-            token,
-            orderId,
-            unpurchased ? 'cancelled' : kind === 'pending' ? 'pending' : 'unknown',
-            attemptId,
-          );
+          if (journal && unpurchased) {
+            if (!notStarted) {
+              // A failed local write must not prevent immediate remote cancellation.
+              await journal.remember(token, orderId).catch(() => undefined);
+              if (epoch !== this.epoch) return;
+            }
+            await this.flushCancellation(token, epoch, context.store);
+          } else
+            await this.reportOutcome(
+              token,
+              orderId,
+              unpurchased ? 'cancelled' : kind === 'pending' ? 'pending' : 'unknown',
+              attemptId,
+            );
           if (epoch !== this.epoch) return;
           if (unpurchased) {
             this.pendingCancellation = null;

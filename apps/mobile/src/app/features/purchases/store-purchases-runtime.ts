@@ -24,6 +24,7 @@ export const storePurchases = new StorePurchases({
   },
   installation: () => mobileRuntime.purchaseInstallation(),
   uuid: makeUuid,
+  playCancellation: mobileRuntime.playCancellation,
   sdk: {
     bind: async (context) => (await loaded()).bind(context),
     unbind: async () => {

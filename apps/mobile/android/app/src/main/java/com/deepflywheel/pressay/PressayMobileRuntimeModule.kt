@@ -112,6 +112,27 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
     "bundledDevelopment" to (BuildConfig.BUILD_TYPE == "developmentPlay")
   )
 
+  private val playCancellation = PressayPlayCancellation(store)
+
+  @ReactMethod
+  fun readPlayCancellation(token: String, promise: Promise) {
+    runCatching { playCancellation.read(token) }
+      .onSuccess { promise.resolve(it) }
+      .onFailure { promise.reject("play_cancellation", "Cannot read pending cancellation") }
+  }
+
+  @ReactMethod
+  fun rememberPlayCancellation(token: String, id: String, promise: Promise) {
+    runCatching { playCancellation.remember(token, id) }
+      .onSuccess { promise.resolve(null) }
+      .onFailure { promise.reject("play_cancellation", "Cannot record pending cancellation") }
+  }
+
+  // Do not yield the JS queue between clearing the marker and invoking the SDK.
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  fun clearPlayCancellation(token: String, id: String): Boolean =
+    runCatching { playCancellation.clear(token, id) }.getOrDefault(false)
+
   @ReactMethod
   fun getPurchaseInstallation(promise: Promise) {
     val installer = runCatching {
