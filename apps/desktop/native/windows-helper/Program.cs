@@ -288,6 +288,7 @@ internal static class Program
                 {
                     inserted = outcome.Inserted,
                     reason = outcome.Reason,
+                    clipboardCopied = outcome.Reason == "paste_not_consumed",
                     readWaitMs = outcome.ReadWaitMs,
                     readerApp = outcome.ReaderApp,
                     skippedReaderApp = outcome.SkippedReaderApp,

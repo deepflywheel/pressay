@@ -47,6 +47,17 @@ describe('文本交付', () => {
     expect(injectorSource).toContain('execute: restoreWork');
   });
 
+  it('后一次交付被拒前保留上次手动粘贴提供者与待恢复归档', () => {
+    const archive = functionBody('private static func takeUserArchive(');
+    expect(archive).toContain('guard previous.state == .abandoned else { return nil }');
+    expect(archive).not.toContain('deferred = nil');
+    const insert = functionBody('private static func insertViaPasteboard(');
+    expect(insert.indexOf('guard prepared > generation')).toBeGreaterThan(-1);
+    expect(insert.indexOf('cancelPendingRestore()')).toBeGreaterThan(
+      insert.indexOf('guard prepared > generation'),
+    );
+  });
+
   it('还原前校验 changeCount，第三方改过剪贴板就让用户的新内容优先', () => {
     expect(injectorSource).toContain('guard pasteboard.changeCount == changeCount else { return }');
     expect(archiveSource).toContain('guard pasteboard.changeCount == generation else { return }');
