@@ -461,7 +461,7 @@ export class ImeController implements KeyboardActions {
   // Host session
   private hostGeneration = 0;
   private keyboardVisible = false;
-  private secureInput = false;
+  private secureInput = true;
   private enterKeyType: number = inputMethodEngine.ENTER_KEY_TYPE_UNSPECIFIED;
   private inputPattern: number = inputMethodEngine.PATTERN_TEXT;
   /** Bundle of the app being typed into (history `appName`); null when the system does not say. */
@@ -714,7 +714,9 @@ export class ImeController implements KeyboardActions {
     try {
       const attribute = client.getEditorAttributeSync();
       this.enterKeyType = attribute.enterKeyType;
-      this.inputPattern = attribute.inputPattern;
+      this.inputPattern = Number.isInteger(attribute.inputPattern)
+        ? attribute.inputPattern
+        : inputMethodEngine.PATTERN_PASSWORD;
       this.hostBundle = attribute.bundleName ? attribute.bundleName : null;
       hilog.info(
         0x5052,
@@ -726,7 +728,8 @@ export class ImeController implements KeyboardActions {
       );
     } catch {
       this.enterKeyType = inputMethodEngine.ENTER_KEY_TYPE_UNSPECIFIED;
-      this.inputPattern = inputMethodEngine.PATTERN_TEXT;
+      // An unreadable editor cannot authorize voice capture or access to surrounding text.
+      this.inputPattern = inputMethodEngine.PATTERN_PASSWORD;
       this.hostBundle = null;
     }
     this.compactHistoryOnce();
@@ -744,9 +747,11 @@ export class ImeController implements KeyboardActions {
         this.resetPress();
         this.clearFrozenMaterial();
       }
+      // Sever the run before cancellation so late callbacks cannot land in the next field.
+      this.clearDetachedStop();
+      this.detachedSession = null;
+      this.run = null;
       this.session?.cancel();
-      // Nothing goes out beside a secure field, not even telemetry (Android `completeVoice`).
-      if (this.run) this.run.eventTaken = true;
       this.detachRewrite(true);
     } else {
       this.reattachRun();
@@ -1382,7 +1387,7 @@ export class ImeController implements KeyboardActions {
    */
   undoDictation(): void {
     const client = this.client;
-    if (this.runActive() || this.rewriting || !client) return;
+    if (this.secureInput || this.runActive() || this.rewriting || !client) return;
     let before: string | null = null;
     try {
       before = client.getForwardSync(this.dictationUndo.undoWindow());
@@ -1400,7 +1405,7 @@ export class ImeController implements KeyboardActions {
   /** Redo key: write the undone text again, only while the text before the cursor is what undo left. */
   redoDictation(): void {
     const client = this.client;
-    if (this.runActive() || this.rewriting || !client) return;
+    if (this.secureInput || this.runActive() || this.rewriting || !client) return;
     let before: string | null = null;
     try {
       before = client.getForwardSync(this.dictationUndo.redoWindow());
@@ -1693,7 +1698,7 @@ export class ImeController implements KeyboardActions {
    */
   private readSelection(): string | null {
     const client = this.client;
-    if (!client) return null;
+    if (this.secureInput || !client) return null;
     const anchor = this.selectionBegin;
     const focus = this.selectionEnd;
     const begin = Math.min(anchor, focus);
@@ -2422,7 +2427,7 @@ export class ImeController implements KeyboardActions {
    */
   private readFieldSnapshot(): string | null {
     const client = this.client;
-    if (!client || this.hasSelectionRange()) return null;
+    if (this.secureInput || !client || this.hasSelectionRange()) return null;
     try {
       return observationSnapshot(client.getForwardSync(5000), '', client.getBackwardSync(5000));
     } catch {

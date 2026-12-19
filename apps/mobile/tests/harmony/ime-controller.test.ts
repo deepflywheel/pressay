@@ -6,7 +6,7 @@ vi.mock('@ohos.commonEventManager', () => ({ default: {} }));
 vi.mock('@ohos.display', () => ({ default: {} }));
 vi.mock('@ohos.hilog', () => ({ default: { info: vi.fn() } }));
 vi.mock('@ohos.i18n', () => ({ default: { System: { getSystemLocale: () => 'en-US' } } }));
-vi.mock('@ohos.inputMethodEngine', () => ({ default: { PATTERN_TEXT: 1 } }));
+vi.mock('@ohos.inputMethodEngine', () => ({ default: { PATTERN_TEXT: 1, PATTERN_PASSWORD: 2 } }));
 vi.mock('@ohos.pasteboard', () => ({
   default: {
     createData: (_: string, text: string) => text,
@@ -122,4 +122,60 @@ describe('HarmonyOS keyboard delivery', () => {
     expect(insertText).toHaveBeenCalledWith('private');
     expect(copy).toHaveBeenCalledWith('private');
   });
+});
+
+describe('HarmonyOS editor attributes', () => {
+  it.each([
+    [
+      '抛错',
+      () => {
+        throw new Error('unavailable');
+      },
+    ],
+    ['缺失输入类型', () => ({})],
+    ['密码框', () => ({ inputPattern: 2 })],
+  ] as const)(
+    '读取编辑器属性时%s，取消挂起任务且禁止上下文读取，换回普通文本框后仍丢弃旧结果',
+    async (_, getEditorAttributeSync) => {
+      copy.mockClear();
+      const { controller, session, done, insertText } = await prepared();
+      const read = vi.fn();
+      const client = {
+        getEditorAttributeSync,
+        insertText,
+        getForwardSync: read,
+        getBackwardSync: read,
+      };
+      Object.assign(controller, {
+        detachedSession: session,
+        clearAllNotices: vi.fn(),
+        compactHistoryOnce: vi.fn(),
+        reloadKeyboardRoster: vi.fn(),
+        refreshCoach: vi.fn(),
+        reflectVersionPolicy: vi.fn(),
+        runActive: () => false,
+      });
+      controller.onInputStart({}, client);
+      expect(controller.secureInput).toBe(true);
+      expect(session.cancel).toHaveBeenCalledOnce();
+      expect(controller.detachedSession).toBeNull();
+      session.running = false;
+      controller.prepareRun(false);
+      controller.undoDictation();
+      controller.redoDictation();
+      controller.readFieldSnapshot();
+      controller.readWritingContext();
+      expect(read).not.toHaveBeenCalled();
+      expect(controller.run).toBeNull();
+      controller.warmForKeyboard = vi.fn();
+      controller.onInputStart(
+        {},
+        { ...client, getEditorAttributeSync: () => ({ inputPattern: 1 }) },
+      );
+      expect(controller.secureInput).toBe(false);
+      done();
+      expect(insertText).not.toHaveBeenCalled();
+      expect(copy).not.toHaveBeenCalled();
+    },
+  );
 });
