@@ -718,6 +718,7 @@ class AuthStore extends EventEmitter {
       pending.handle ? undefined : code,
     );
     if (!result.ok) {
+      if (result.accountDeleted) return { ok: true };
       if (guard.valid()) {
         this.act('auth.me.delete.failed', result, session.token);
         if (result.action === 'restart_flow' && this.pendingDeletionChallenge === pending)
@@ -727,11 +728,15 @@ class AuthStore extends EventEmitter {
     }
 
     // Register the confirmed cancellation first. When the exit process is interrupted, initiate a process that can be resumed with a marker.
-    this.pendingLocalDeletions.add(session.userId);
-    this.markLocalDeletion(session.userId);
-    if (this.state?.userId === session.userId) this.signOutLocally('deleted');
-    this.retryLocalCleanup();
+    this.confirmAccountDeletion(session.userId);
     return { ok: true };
+  }
+
+  private confirmAccountDeletion(userId: string): void {
+    this.pendingLocalDeletions.add(userId);
+    this.markLocalDeletion(userId);
+    if (this.state?.userId === userId) this.signOutLocally('deleted');
+    this.retryLocalCleanup();
   }
 
   get localCleanupStatus(): LocalCleanupStatus {
@@ -813,11 +818,14 @@ class AuthStore extends EventEmitter {
    *
    * Invalid when passed as `token` only if it is still a current session credential: 401 applies only to the session that issued the request.
    */
-  bindSessionRejection(token: string): (() => void) | undefined {
+  bindSessionRejection(token: string): ((deleted: boolean) => boolean) | undefined {
     if (this.state?.session.accessToken !== token) return;
     const guard = ownerEpoch.guard();
-    return () => {
-      if (guard.valid()) this.invalidateSession(token);
+    return (deleted) => {
+      if (!guard.valid() || this.state?.session.accessToken !== token) return false;
+      if (deleted) this.confirmAccountDeletion(this.state.userId);
+      else this.invalidateSession(token);
+      return deleted;
     };
   }
 

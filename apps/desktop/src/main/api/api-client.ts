@@ -116,6 +116,7 @@ export interface ApiFailure {
   readonly status: number;
   readonly message: string;
   readonly code?: string;
+  readonly accountDeleted?: true;
   readonly speechFileLimit?: SpeechFileLimitReason;
   readonly devSpeechConfigMissing?: true;
   /** For diagnostic purposes only; actions are still controlled by 'action'; dynamic exceptions are not exposed. */
@@ -148,7 +149,7 @@ export function setBusinessAdmission(blocked: () => boolean): void {
   businessBlocked = blocked;
 }
 
-type SessionRejectionObserver = (token: string) => (() => void) | undefined;
+type SessionRejectionObserver = (token: string) => ((deleted: boolean) => boolean) | undefined;
 let observeSession: SessionRejectionObserver | undefined;
 export function observeSessionRejections(observer: SessionRejectionObserver): void {
   observeSession = observer;
@@ -354,7 +355,9 @@ async function call<TResponse>(
       signal,
     });
 
-    if (response.status === 401) onUnauthorized?.();
+    const deletionConfirmed =
+      response.status === 401 &&
+      onUnauthorized?.(response.headers.get('X-Pressay-Account-Deleted') === '1');
 
     if (response.ok && contract.meta.key === getAvatarContract.meta.key) {
       const parsed = contract.response.safeParse(new Uint8Array(await response.arrayBuffer()));
@@ -372,6 +375,7 @@ async function call<TResponse>(
     const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
     if (!response.ok) {
       const failure = rejected(response.status, payload);
+      if (deletionConfirmed) return { ...failure, accountDeleted: true };
       if (contract.meta.key !== GET_CLIENT_POLICY_CONTRACT.meta.key) apiFailureObserver?.(failure);
       if (
         contract.meta.key === createSpeechRunContract.meta.key &&
