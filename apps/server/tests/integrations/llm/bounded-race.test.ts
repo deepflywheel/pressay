@@ -98,7 +98,7 @@ describe('指令改写两路竞速', () => {
     });
     const result = await executeRewriteRace(input, boundedRaceBranches(hanging(), bailian));
 
-    expect(result.raceUsage).toEqual([{ model: 'primary-model', ...usage }]);
+    expect(result.raceUsage).toEqual([{ model: 'primary-model', ...usage, estimatedCallCount: 1 }]);
 
     const single = await executeRewriteRace(input, boundedRaceBranches(bailian, null));
 
@@ -191,7 +191,9 @@ describe('百炼不可用而原有一路正常：两处仍由原有一路完成'
     const afterHang = await executeRewriteRace(input, boundedRaceBranches(primary(), stuck));
 
     expect(afterHang.text).toBe('The meeting is at 3 PM today.');
-    expect(afterHang.raceUsage).toEqual([{ model: 'bailian-model', ...primaryUsage }]);
+    expect(afterHang.raceUsage).toEqual([
+      { model: 'bailian-model', ...primaryUsage, estimatedCallCount: 1 },
+    ]);
     expect(stuck.requests[0]?.signal?.aborted).toBe(true);
   });
   it('有限上下文轮：百炼被拒或挂起都不影响原有一路的 Patch', async () => {
