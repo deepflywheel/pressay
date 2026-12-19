@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { getPool } from '../platform/db/database.js';
+import { getPool, type DbClient } from '../platform/db/database.js';
 
 interface CommandRequestRow {
   request_digest: string;
@@ -65,8 +65,9 @@ export const commandRequestRepository = {
     requestId: string,
     digest: string,
     executionId: string,
+    db: DbClient = getPool(),
   ): Promise<void> {
-    const result = await getPool().query(
+    const result = await db.query(
       `UPDATE command_requests SET completed_at=clock_timestamp(),execution_id=NULL,lease_until=NULL
        WHERE user_id=$1 AND request_id=$2 AND request_digest=$3 AND execution_id=$4`,
       [userId, requestId, digest, executionId],

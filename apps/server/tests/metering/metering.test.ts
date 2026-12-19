@@ -21,6 +21,7 @@ import {
   LlmUsageAccumulator,
   recordCosts,
   recordOperationUsage,
+  retryPendingUsage,
 } from '../../src/modules/metering/record-usage.js';
 import { hasQuotaRemaining } from '../../src/modules/speech-runs/quota.js';
 import { getPool } from '../../src/platform/db/database.js';
@@ -851,6 +852,51 @@ describe('旧版额度兼容', () => {
 
     expect(await countRows('usage_records', 'request_id = $1', ['speech:atomic'])).toBe(0);
     expect(await countRows('cost_records', 'request_id = $1', ['speech:atomic'])).toBe(0);
+    expect(await countRows('pending_usage_settlements', 'user_id=$1', [atomic.id])).toBe(1);
+    await getPool().query('UPDATE pending_usage_settlements SET retry_at=now()');
+    await Promise.all([retryPendingUsage(), retryPendingUsage()]);
+    expect(await countRows('pending_usage_settlements', 'user_id=$1', [atomic.id])).toBe(0);
+    expect(await countRows('cost_records', 'user_id=$1', [atomic.id])).toBe(1);
+  });
+
+  it('[usage-record.pending-recovery] 指令完成和待计量同事务，完成失败回滚，成本恢复后只补记一次', async () => {
+    const user = await userRepository.findOrCreateByEmail('command-recovery@pressay.ai');
+    const input = {
+      userId: user.id,
+      requestId: 'command:retry',
+      feature: 'command' as const,
+      rawWordCount: 0,
+      wordCount: 1,
+      detectedLanguage: null,
+      asrDurationMs: 0,
+      text: 'never-save-this',
+      llm: [{ model: 'qwen3.7-max', inputTokens: 1, prompt: 'never-save-this' }],
+    };
+    const complete = vi.fn(async () => {});
+    await expect(
+      recordOperationUsage(input, async () => {
+        throw new Error('lost lease');
+      }),
+    ).rejects.toThrow('lost lease');
+    expect(await countRows('pending_usage_settlements', 'user_id=$1', [user.id])).toBe(0);
+    const failure = vi
+      .spyOn(usageRecordRepository, 'record')
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockRejectedValueOnce(new Error('busy'));
+    await expect(recordOperationUsage(input, complete)).resolves.toEqual({ recorded: false });
+    expect(complete).toHaveBeenCalledOnce();
+    const pending = await getPool().query(
+      'SELECT usage_json FROM pending_usage_settlements WHERE user_id=$1',
+      [user.id],
+    );
+    expect(JSON.stringify(pending.rows)).not.toContain('never-save-this');
+    for (const expected of [1, 0]) {
+      await getPool().query('UPDATE pending_usage_settlements SET retry_at=now()');
+      await retryPendingUsage();
+      expect(await countRows('pending_usage_settlements', 'user_id=$1', [user.id])).toBe(expected);
+    }
+    failure.mockRestore();
+    expect(await countRows('usage_records', 'user_id=$1', [user.id])).toBe(1);
   });
 
   it('[readyz.unpriced-model-degrades] 目录模型缺牌价行时 /readyz 返回 503 降级，补回后恢复就绪', async () => {

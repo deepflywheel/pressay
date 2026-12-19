@@ -153,7 +153,81 @@ export type RecordOperationUsageResult = { readonly recorded: true } | { readonl
 /** User usage and provider costs are written in the same transaction; overall retries for the same operation are skipped. */
 export async function recordOperationUsage(
   input: RecordOperationUsageInput,
+  complete?: (client: DbClient) => Promise<void>,
 ): Promise<RecordOperationUsageResult> {
+  // Store only counters and provider identifiers. A completed command must always be recoverable.
+  const counters = {
+    userId: input.userId,
+    requestId: input.requestId,
+    feature: input.feature,
+    rawWordCount: input.rawWordCount,
+    wordCount: input.wordCount,
+    realtimePeriodStart: input.realtimePeriodStart,
+    realtimeRunId: input.realtimeRunId,
+    asrDurationMs: input.asrDurationMs,
+    detectedLanguage: input.detectedLanguage,
+    llm: input.llm.map((row) => ({
+      model: row.model,
+      inputTokens: row.inputTokens,
+      outputTokens: row.outputTokens,
+      cacheReadInputTokens: row.cacheReadInputTokens,
+      cacheWriteInputTokens: row.cacheWriteInputTokens,
+      ...(row.estimatedCallCount === undefined
+        ? {}
+        : { estimatedCallCount: row.estimatedCallCount }),
+    })),
+    asr: input.asr && {
+      model: input.asr.model,
+      asrDurationMs: input.asr.asrDurationMs,
+      ...(input.asr.estimated === undefined ? {} : { estimated: input.asr.estimated }),
+    },
+  } satisfies RecordOperationUsageInput;
+  const pending = await withTransaction(async (client) => {
+    const saved = await client.query<{ usage_json: RecordOperationUsageInput }>(
+      `INSERT INTO pending_usage_settlements(user_id,request_id,usage_json,retry_at)
+       VALUES ($1,$2,$3,now()+interval '1 minute')
+       ON CONFLICT (user_id,request_id) DO UPDATE SET retry_at=EXCLUDED.retry_at
+       RETURNING usage_json`,
+      [input.userId, input.requestId, JSON.stringify(counters)],
+    );
+    if (complete) await complete(client);
+    return saved.rows[0]!.usage_json;
+  });
+  try {
+    return await settle(pending);
+  } catch (error) {
+    if (!complete) throw error;
+    logServerEvent('error', {
+      eventName: 'writing.rewrite.metering_failed',
+      operationId: input.requestId,
+      error,
+    });
+    return { recorded: false };
+  }
+}
+
+export async function retryPendingUsage(): Promise<void> {
+  const rows = await getPool().query<{ usage_json: RecordOperationUsageInput }>(`
+    WITH due AS (
+      SELECT user_id,request_id FROM pending_usage_settlements WHERE retry_at<=now()
+      ORDER BY retry_at LIMIT 50 FOR UPDATE SKIP LOCKED
+    )
+    UPDATE pending_usage_settlements p SET retry_at=now()+interval '1 minute' FROM due
+    WHERE p.user_id=due.user_id AND p.request_id=due.request_id RETURNING p.usage_json`);
+  for (const row of rows.rows) {
+    try {
+      await settle(row.usage_json);
+    } catch (error) {
+      logServerEvent('error', {
+        eventName: 'metering.retry_failed',
+        operationId: row.usage_json.requestId,
+        error,
+      });
+    }
+  }
+}
+
+async function settle(input: RecordOperationUsageInput): Promise<RecordOperationUsageResult> {
   return withTransaction(async (client) => {
     const inserted = await usageRecordRepository.record(
       {
@@ -169,9 +243,12 @@ export async function recordOperationUsage(
       },
       client,
     );
-    if (!inserted) return { recorded: false };
-    await recordCostRecords(input, client);
-    return { recorded: true };
+    if (inserted) await recordCostRecords(input, client);
+    await client.query('DELETE FROM pending_usage_settlements WHERE user_id=$1 AND request_id=$2', [
+      input.userId,
+      input.requestId,
+    ]);
+    return inserted ? { recorded: true } : { recorded: false };
   });
 }
 
