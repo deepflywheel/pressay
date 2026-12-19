@@ -14,6 +14,8 @@ import { sessionRepository } from '../../src/data-access/session.repository.js';
 import { registerAuthRoutes } from '../../src/modules/auth/route.js';
 import {
   readWebsiteSessionToken,
+  issueWebsiteCookies,
+  hasWebsiteCredential,
   serializeExpiredWebsiteSessionCookie,
   serializeWebsiteSessionCookie,
 } from '../../src/platform/http/website-session.js';
@@ -50,6 +52,56 @@ afterEach(async () => {
 });
 
 describe('官网内测 Session', () => {
+  it.each([false, true])(
+    '网站换号后先前的续期和登出回执都无法覆盖新会话，旧版会话为 %s',
+    async (legacy) => {
+      const app = createTestApp();
+      const create = async (email: string) =>
+        sessionRepository.create((await userRepository.findOrCreateByEmail(email)).id, 3600);
+      const sessionA = await create('a@example.com');
+      const sessionB = await create('b@example.com');
+      const jar = new Map<string, string>();
+      const apply = (cookies: string | string[] | undefined) => {
+        for (const line of [cookies].flat()) {
+          const [name, value] = line!.split(';')[0]!.split('=');
+          if (value) jar.set(name!, value);
+          else jar.delete(name!);
+        }
+      };
+      const header = () => [...jar].map(([key, value]) => key + '=' + value).join('; ');
+      const a = { ...sessionA, isProduction: false };
+      apply(legacy ? serializeWebsiteSessionCookie(a) : issueWebsiteCookies(a, undefined));
+      const cookie = header();
+      const delayed = await app.inject({
+        method: 'GET',
+        url: GET_WEBSITE_SESSION_ENDPOINT.path,
+        headers: { cookie },
+      });
+      expect(delayed.statusCode).toBe(200);
+      apply(issueWebsiteCookies({ ...sessionB, isProduction: false }, cookie));
+      apply(delayed.headers['set-cookie']);
+      expect(readWebsiteSessionToken(header(), false)).toBe(sessionB.token);
+      const signOut = await app.inject({
+        method: 'DELETE',
+        url: DELETE_WEBSITE_SESSION_ENDPOINT.path,
+        headers: { cookie },
+      });
+      apply(signOut.headers['set-cookie']);
+      const current = await app.inject({
+        method: 'GET',
+        url: GET_WEBSITE_SESSION_ENDPOINT.path,
+        headers: { cookie: header() },
+      });
+      expect(current.json().user.email).toBe('b@example.com');
+      expect(hasWebsiteCredential(header(), false)).toBe(true);
+      expect(readWebsiteSessionToken('pressay_session_active=broken; ' + cookie, false)).toBeNull();
+      const secure = issueWebsiteCookies({ ...sessionB, isProduction: true }, undefined);
+      expect(secure.every((value) => value.startsWith('__Host-') && value.includes('Secure'))).toBe(
+        true,
+      );
+      expect(readWebsiteSessionToken(secure.join('; '), true)).toBe(sessionB.token);
+    },
+  );
   it('[auth.website-cookie] 为完成 Email OTP 的邮箱设置 HttpOnly Cookie，并可供门禁逐请求验证', async () => {
     const { code, challengeToken } = await issueDeliveredChallengeToken(INTERESTED_EMAIL);
     const app = createTestApp();
@@ -66,14 +118,16 @@ describe('官网内测 Session', () => {
 
     expect(created.statusCode).toBe(204);
     expect(created.body).toBe('');
-    const setCookie = created.headers['set-cookie'];
+    const setCookie = String(created.headers['set-cookie']);
 
-    expect(setCookie).toEqual(expect.stringContaining('pressay_session='));
+    expect(setCookie).toEqual(expect.stringContaining('pressay_session_active='));
     expect(setCookie).toEqual(expect.stringContaining('HttpOnly'));
     expect(setCookie).toEqual(expect.stringContaining('SameSite=Strict'));
     expect(setCookie).not.toContain('Secure');
 
-    const cookie = String(setCookie).split(';', 1)[0];
+    const cookie = created.cookies
+      .map((c: { name: string; value: string }) => c.name + '=' + c.value)
+      .join('; ');
     const access = await app.inject({
       method: 'GET',
       url: GET_WEBSITE_SESSION_ENDPOINT.path,
@@ -132,7 +186,7 @@ describe('官网内测 Session', () => {
 
     expect(response.statusCode).toBe(204);
     expect(await userRepository.findByEmail(email)).toMatchObject({ email });
-    expect(response.headers['set-cookie']).toEqual(expect.stringContaining('pressay_session='));
+    expect(String(response.headers['set-cookie'])).toContain('pressay_session_active=');
   });
 
   it('[auth.website-session-issuance-atomic] 官网签发与 Bearer 走同一事务：写会话失败不留半建状态', async () => {
@@ -174,8 +228,10 @@ describe('官网内测 Session', () => {
       url: CREATE_WEBSITE_SESSION_ENDPOINT.path,
       payload: { grantType: 'email_otp', challengeToken, emailOtpCode: code },
     });
-    const cookie = String(created.headers['set-cookie']).split(';', 1)[0]!;
-    const token = cookie.split('=', 2)[1]!;
+    const cookie = created.cookies
+      .map((c: { name: string; value: string }) => c.name + '=' + c.value)
+      .join('; ');
+    const token = readWebsiteSessionToken(cookie, false)!;
 
     // The same token sent in Bearer format to the website access control is not accepted; it can be sent normally in Cookie format.
     const viaBearer = await app.inject({
@@ -203,7 +259,9 @@ describe('官网内测 Session', () => {
       url: CREATE_WEBSITE_SESSION_ENDPOINT.path,
       payload: { grantType: 'email_otp', challengeToken, emailOtpCode: code },
     });
-    const cookie = String(created.headers['set-cookie']).split(';', 1)[0]!;
+    const cookie = created.cookies
+      .map((c: { name: string; value: string }) => c.name + '=' + c.value)
+      .join('; ');
 
     const signedOut = await app.inject({
       method: 'DELETE',

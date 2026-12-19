@@ -46,7 +46,7 @@ import {
   readWebsiteSessionToken,
   revokeWebsiteSession,
   serializeExpiredWebsiteSessionCookie,
-  serializeWebsiteSessionCookie,
+  issueWebsiteCookies,
 } from '../../platform/http/website-session.js';
 import { parseBody } from '../../platform/http/validate.js';
 import {
@@ -262,11 +262,14 @@ export function registerAuthRoutes(
       const env = getServerEnv();
       reply.header(
         'Set-Cookie',
-        serializeWebsiteSessionCookie({
-          token: result.body.session.accessToken,
-          expiresAt: result.body.session.expiresAt,
-          isProduction: env.isProduction,
-        }),
+        issueWebsiteCookies(
+          {
+            token: result.body.session.accessToken,
+            expiresAt: result.body.session.expiresAt,
+            isProduction: env.isProduction,
+          },
+          request.headers.cookie,
+        ),
       );
       return reply.status(204).send();
     },
@@ -320,7 +323,10 @@ export function registerAuthRoutes(
       const websiteToken = readWebsiteSessionToken(request.headers.cookie, env.isProduction);
       if (websiteToken) invalidateSpeechRunTicketsForSession(websiteToken);
       await revokeWebsiteSession(request.headers.cookie);
-      reply.header('Set-Cookie', serializeExpiredWebsiteSessionCookie(env.isProduction));
+      reply.header(
+        'Set-Cookie',
+        serializeExpiredWebsiteSessionCookie(env.isProduction, request.headers.cookie),
+      );
       return reply.status(204).send();
     },
   );

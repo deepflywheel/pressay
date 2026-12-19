@@ -59,7 +59,9 @@ async function signInWebsite(app: ReturnType<typeof Fastify>, email: string): Pr
     payload: { grantType: 'email_otp', challengeToken, emailOtpCode: code },
   });
   expect(created.statusCode, created.body).toBe(204);
-  return String(created.headers['set-cookie']).split(';', 1)[0]!;
+  return created.cookies
+    .map((c: { name: string; value: string }) => c.name + '=' + c.value)
+    .join('; ');
 }
 
 async function issueTicket(

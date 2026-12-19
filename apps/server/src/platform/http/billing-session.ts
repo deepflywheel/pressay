@@ -1,13 +1,12 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { getServerEnv } from '../../config/env.js';
 import { requireSession } from './authenticate.js';
-import { requireWebsiteSession, websiteSessionCookieName } from './website-session.js';
+import { requireWebsiteSession, hasWebsiteCredential } from './website-session.js';
 import { failure, sendServiceResult } from './service-result.js';
 
 /** Whether the carrier appears is judged separately from the validity of the token. Bad cookies cannot be transferred to another account using Bearer. */
 export function hasBillingCookie(header: string | undefined): boolean {
-  const name = websiteSessionCookieName(getServerEnv().isProduction);
-  return (header ?? '').split(';').some((segment) => segment.trim().split('=', 1)[0] === name);
+  return hasWebsiteCredential(header, getServerEnv().isProduction);
 }
 
 export async function requireBillingSession(

@@ -91,9 +91,11 @@ it('Web Apple 凭证只能在绑定的 Origin 签发 Cookie', async () => {
 
   expect(session.statusCode).toBe(204);
   expect(session.body).toBe('');
-  expect(session.headers['set-cookie']).toContain('HttpOnly');
-  expect(session.headers['set-cookie']).toContain('SameSite=Strict');
-  const cookie = String(session.headers['set-cookie']).split(';')[0]!;
+  expect(String(session.headers['set-cookie'])).toContain('HttpOnly');
+  expect(String(session.headers['set-cookie'])).toContain('SameSite=Strict');
+  const cookie = session.cookies
+    .map((c: { name: string; value: string }) => c.name + '=' + c.value)
+    .join('; ');
   const reauth = (body: Record<string, string>) =>
     app.inject({
       method: 'POST',
