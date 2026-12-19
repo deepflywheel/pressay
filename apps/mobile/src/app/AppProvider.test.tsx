@@ -185,7 +185,7 @@ vi.mock('../services/voice-ticket-warm-slot', () => ({
 
 import { DEFAULT_MY_PREFERENCES } from '@pressay/contracts';
 
-import { ApiError, reportSessionRejection } from '../services/api-error';
+import { AccountDeletedError, ApiError, reportSessionRejection } from '../services/api-error';
 import { recentDevlog, resetDevlogForTests } from '../services/devlog';
 import { AppProvider, useApp } from './AppProvider';
 
@@ -742,6 +742,30 @@ describe('登出与注销的本地清理不再静默吞错', () => {
     expect(JSON.parse(probes.runtime.writeAuth.mock.calls.at(-1)?.[0] ?? 'null')).toEqual(nextAuth);
     expect(probes.runtime.clearTransient).not.toHaveBeenCalled();
     expect(probes.runtime.deleteAccountData.mock.calls).toEqual([[OWNER_ID]]);
+    act(() => renderer.unmount());
+  });
+
+  it('注销成功回执丢失后重启，首次查询账号收到已删除回执即登记补删', async () => {
+    probes.runtime.readStore.mockResolvedValue(signedInStore());
+    probes.api.getMe.mockRejectedValueOnce(new AccountDeletedError());
+    const renderer = await mount();
+    await flush();
+    expect(contextRef.current!.state.auth).toBeNull();
+    expect(probes.runtime.markAccountPendingDeletion).toHaveBeenCalledWith(OWNER_ID);
+    expect(probes.runtime.deleteAccountData).toHaveBeenCalledWith(OWNER_ID);
+    act(() => renderer.unmount());
+  });
+
+  it('原会话已删除回执迟到时不能让新会话退出或登记新账号待删', async () => {
+    probes.runtime.readStore.mockResolvedValue(signedInStore());
+    const renderer = await mount();
+    const nextAuth = await signInOtherAccount();
+    await act(async () => {
+      reportSessionRejection(new AccountDeletedError(), 'a'.repeat(40));
+    });
+    expect(contextRef.current!.state.auth).toEqual(nextAuth);
+    expect(probes.runtime.markAccountPendingDeletion).not.toHaveBeenCalled();
+    expect(probes.runtime.deleteAccountData).not.toHaveBeenCalled();
     act(() => renderer.unmount());
   });
 

@@ -75,7 +75,12 @@ import packageJson from '../../package.json';
 import { mobileRuntime } from '../native/mobile-runtime';
 import { IS_HARMONY } from '../native/platform';
 
-import { ApiError, NoResponseError, reportSessionRejection } from './api-error';
+import {
+  AccountDeletedError,
+  ApiError,
+  NoResponseError,
+  reportSessionRejection,
+} from './api-error';
 import { devlog } from './devlog';
 import { recordTicketStats } from './ticket-stats';
 import { makeWebSocketUrl } from './websocket-url';
@@ -351,11 +356,16 @@ async function request<C extends AnyEndpointContract>(
     options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
   );
   if (!response.ok) {
-    const error = await apiErrorFrom(
-      response,
-      endpoint.key !== GET_CLIENT_POLICY_CONTRACT.meta.key,
-    );
-    reportSessionRejection(error, options.token);
+    const confirmed =
+      options.token &&
+      response.status === 401 &&
+      response.headers.get('X-Pressay-Account-Deleted') === '1';
+    const error = confirmed
+      ? new AccountDeletedError()
+      : await apiErrorFrom(response, endpoint.key !== GET_CLIENT_POLICY_CONTRACT.meta.key);
+    // A retried DELETE awaits cleanup through the same path as the original 204.
+    if (!confirmed || endpoint.key !== deleteMeContract.meta.key)
+      reportSessionRejection(error, options.token);
     throw error;
   }
   const body: unknown =
@@ -502,8 +512,8 @@ export async function updatePreferences(
 }
 
 /**
- * Account deletion is only considered complete after server-side confirmation of status 2xx (Account deletion is only deleted from the directory after server-side confirmation).
- * 401 is not a confirmation—the account is still valid when the session expires, and local data must be kept recoverable. The error is passed to the caller as it is.
+ * A retried deletion may receive the explicit account-deleted receipt instead of the original 204.
+ * An ordinary 401 is never confirmation and leaves local data recoverable.
  * When the error code (OTPInvalid) or challenge expiration occurs, the server does not delete any data and simply throws it, requiring the caller to take action according to the contract.
  */
 export function deletionAuth(token: string, body: DeletionAuthBody): Promise<DeletionAuthResponse> {
@@ -518,6 +528,7 @@ export async function deleteAccount(
     token: accessToken,
     body: emailOtpCode === undefined ? { proof: challengeToken } : { challengeToken, emailOtpCode },
   }).catch((error: unknown) => {
+    if (error instanceof AccountDeletedError) return;
     if (error instanceof ApiError) throw error;
     throw new Error('账户删除失败，请稍后重试');
   });

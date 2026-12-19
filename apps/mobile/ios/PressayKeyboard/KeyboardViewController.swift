@@ -2910,8 +2910,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "authorization")
     // Extended network sessions do not use disk caching.
     URLSession(configuration: .ephemeral).dataTask(with: request) { data, response, _ in
-      if (response as? HTTPURLResponse)?.statusCode == 401 {
-        PressayStore.invalidateSession(accessToken)
+      if let reply = response as? HTTPURLResponse, reply.statusCode == 401 {
+        PressayStore.invalidateSession(accessToken, deleted: reply.value(forHTTPHeaderField: "X-Pressay-Account-Deleted") == "1")
         return
       }
       Self.recordVersionRejection(data, response)
@@ -3315,8 +3315,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "authorization")
     // Extended network sessions do not use disk caching; the content is only present in this single request.
     URLSession(configuration: .ephemeral).dataTask(with: request) { [weak self] data, response, _ in
-      if (response as? HTTPURLResponse)?.statusCode == 401 {
-        PressayStore.invalidateSession(accessToken)
+      if let reply = response as? HTTPURLResponse, reply.statusCode == 401 {
+        PressayStore.invalidateSession(accessToken, deleted: reply.value(forHTTPHeaderField: "X-Pressay-Account-Deleted") == "1")
         return
       }
       Self.recordVersionRejection(data, response)

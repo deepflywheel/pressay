@@ -9,7 +9,13 @@ vi.hoisted(() => {
 });
 
 import { mobileRuntime } from '../native/mobile-runtime';
-import { ApiError, NoResponseError, isSessionExpiredError, onSessionRejected } from './api-error';
+import {
+  AccountDeletedError,
+  ApiError,
+  NoResponseError,
+  isSessionExpiredError,
+  onSessionRejected,
+} from './api-error';
 import { recentDevlog, resetDevlogForTests } from './devlog';
 import packageJson from '../../package.json';
 
@@ -488,6 +494,41 @@ describe('发送前契约 request schema 校验', () => {
 });
 
 describe('注销双重确认的 wire', () => {
+  it('注销重试收到已删除回执时按成功处理，其他受保护请求将回执交给原会话', async () => {
+    const receipt = () =>
+      new Response('{"code":"unauthorized"}', {
+        status: 401,
+        headers: { 'X-Pressay-Account-Deleted': '1' },
+      });
+    const refusal = vi.fn();
+    const unsubscribe = onSessionRejected(refusal);
+    try {
+      fetchMock.mockResolvedValueOnce(receipt());
+      await expect(deleteAccount('token-1', 'deletion-1', '123456')).resolves.toBeUndefined();
+      expect(refusal).not.toHaveBeenCalled();
+      fetchMock.mockResolvedValueOnce(receipt());
+      await expect(getMe('token-1')).rejects.toBeInstanceOf(AccountDeletedError);
+      expect(refusal).toHaveBeenCalledWith(expect.any(AccountDeletedError), 'token-1');
+      fetchMock.mockResolvedValueOnce(receipt());
+      await expect(requestEmailOtp('user@example.com', 'zh-CN')).rejects.not.toBeInstanceOf(
+        AccountDeletedError,
+      );
+      expect(refusal).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
+  });
+  it.each([
+    [401, '0'],
+    [401, 'true'],
+    [503, '1'],
+  ] as const)('注销重试遇到 %i 和标记 %s 仍不确认删除', async (status, marker) => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, { status, headers: { 'X-Pressay-Account-Deleted': marker } }),
+    );
+    await expect(deleteAccount('token-1', 'deletion-1', '123456')).rejects.toBeInstanceOf(ApiError);
+  });
+
   it('删除以 challengeToken 与六位验证码为请求体；错码与挑战失效原样抛出，不当作确认', async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await deleteAccount('token-1', 'deletion-1', '123456');

@@ -126,7 +126,7 @@ async function executeRewrite(
   }
   if (response.responseCode === 401) {
     // Invalidate exactly the session this request used; a later sign-in or another account is untouched.
-    store.invalidateSession(auth.accessToken);
+    store.invalidateSession(auth.accessToken, response.header);
     throw new RewriteError('sessionExpired');
   }
   if (response.responseCode < 200 || response.responseCode >= 300) {
@@ -192,7 +192,7 @@ export async function judgeDictionaryCandidates(
       connectTimeout: 10_000,
       readTimeout: 30_000,
     });
-    if (response.responseCode === 401) store.invalidateSession(auth.accessToken);
+    if (response.responseCode === 401) store.invalidateSession(auth.accessToken, response.header);
     if (response.responseCode < 200 || response.responseCode >= 300) return [];
     const payload = JSON.parse(String(response.result)) as { candidates?: unknown };
     if (!Array.isArray(payload.candidates)) return [];
@@ -246,7 +246,7 @@ export function rememberTranslationLanguage(
     .then(
       (response) => {
         session.close();
-        if (response.statusCode === 401) store.invalidateSession(accessToken);
+        if (response.statusCode === 401) store.invalidateSession(accessToken, response.headers);
       },
       () => session.close(),
     );

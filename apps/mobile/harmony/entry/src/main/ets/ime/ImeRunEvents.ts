@@ -42,7 +42,7 @@ export function sendClientEvent(
       .then(
         (response) => {
           request.destroy();
-          if (response.responseCode === 401) store.invalidateSession(accessToken);
+          if (response.responseCode === 401) store.invalidateSession(accessToken, response.header);
           if (response.responseCode < 200 || response.responseCode >= 300)
             // The error body is the contract error (code plus the failing field paths), never event content: log
             // it so a rejection can be traced to its cause from hilog alone.

@@ -37,6 +37,17 @@ class PressayStoreTest {
   }
 
   @Test
+  fun 键盘先收到已删除回执时仅为匹配的会话登记待删目录() {
+    val store = temporaryStore()
+    store.authFile.writeText("""{"userId":"u1","session":{"accessToken":"current"}}""")
+    assertFalse(PressayVersionPolicy.rejectSession(store, 401, "Bearer old", "1"))
+    assertFalse(store.hasPendingDeletion("u1"))
+    assertTrue(PressayVersionPolicy.rejectSession(store, 401, "Bearer current", "1"))
+    assertTrue(store.hasPendingDeletion("u1"))
+    assertFalse(store.authFile.exists())
+  }
+
+  @Test
   fun 指令401只使发出请求的会话失效() {
     val store = temporaryStore()
     store.authFile.parentFile?.mkdirs()

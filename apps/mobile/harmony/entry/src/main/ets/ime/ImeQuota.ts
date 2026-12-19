@@ -52,7 +52,7 @@ export async function prepareGrant(
       connectTimeout: 3000,
       readTimeout: 3000,
     });
-    if (response.responseCode === 401) store.invalidateSession(accessToken);
+    if (response.responseCode === 401) store.invalidateSession(accessToken, response.header);
   } finally {
     client.destroy();
   }
@@ -79,7 +79,7 @@ export function requestQuotaSnapshot(
     .then(
       (response) => {
         client.destroy();
-        if (response.responseCode === 401) store.invalidateSession(accessToken);
+        if (response.responseCode === 401) store.invalidateSession(accessToken, response.header);
         if (response.responseCode < 200 || response.responseCode >= 300) return null;
         try {
           return parseQuotaSnapshot(JSON.parse(String(response.result)) as Record<string, unknown>);

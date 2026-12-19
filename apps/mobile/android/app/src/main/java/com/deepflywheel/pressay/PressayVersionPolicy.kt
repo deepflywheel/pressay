@@ -121,10 +121,10 @@ object PressayVersionPolicy {
   fun observeInvalidations(listener: () -> Unit) { invalidations.add(listener) }
   fun removeInvalidations(listener: () -> Unit) { invalidations.remove(listener) }
 
-  internal fun rejectSession(store: PressayStore, status: Int, authorization: String?): Boolean {
+  internal fun rejectSession(store: PressayStore, status: Int, authorization: String?, deletionReceipt: String? = null): Boolean {
     if (status != 401 || authorization == null || !authorization.startsWith("Bearer ")) return false
     val token = authorization.removePrefix("Bearer ")
-    return token.isNotBlank() && store.invalidateSession(token)
+    return token.isNotBlank() && store.invalidateSession(token, deleted = deletionReceipt == "1")
   }
 
   /** The upstream voice provider and object storage requests do not carry the client identity of Pressay. */
@@ -152,7 +152,10 @@ object PressayVersionPolicy {
     val response = chain.proceed(request.newBuilder().header("X-DF-Client", header).build())
     if (response.code == 401 && response.request.url == request.url) {
       synchronized(PressayStore.AUTH_LOCK) {
-        if (rejectSession(PressayStore.forContext(context), response.code, request.header("Authorization"))) {
+        if (rejectSession(
+            PressayStore.forContext(context), response.code, request.header("Authorization"),
+            response.header("X-Pressay-Account-Deleted")
+          )) {
           PressayMobileRuntimeModule.stopAccountTasks(context)
           invalidations.forEach { it() }
         }
