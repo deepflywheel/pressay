@@ -343,6 +343,9 @@ class AuthStore extends EventEmitter {
   } | null = null;
   private readonly pendingLocalDeletions = new Set<string>();
   private cleanupStatus: LocalCleanupStatus = 'clear';
+  private preferenceRevision = 0;
+  private nextMeRead = 0;
+  private latestAppliedMeRead = 0;
   private pushInFlight: Promise<PreferencesPushResult> | null = null;
 
   private get filePath(): string {
@@ -453,21 +456,28 @@ class AuthStore extends EventEmitter {
     const guard = ownerEpoch.guard();
     const token = await this.accessToken();
     if (!token || !this.state) return;
+    const revision = this.preferenceRevision;
+    const read = ++this.nextMeRead;
     const result = await apiClient.me(token);
     // During the pull period, if the owner changes (logout, account change, relogin with the same account), the entire receipt becomes invalid.
     // The failed branch no longer takes action—a delayed 401 cannot void the session of the new owner.
     if (!guard.valid()) return;
     if (result.ok) {
+      if (read < this.latestAppliedMeRead) return;
+      this.latestAppliedMeRead = read;
       this.fileCapability = result.data.speechFileCapabilities?.enabled === true;
       this.feedbackCapability = result.data.feedbackCapabilities ?? null;
       this.quota = result.data.quota;
       this.stats = result.data.stats;
       this.entitlement = result.data.entitlement;
-      accountStore.applyMe(
-        result.data.user,
-        result.data.preferences,
-        result.data.encryptionPublicKey,
-      );
+      // A concurrent PATCH can clear the pending overlay before this older snapshot arrives.
+      // Keep its confirmed preferences while still accepting the rest of the account response.
+      const preferences =
+        revision === this.preferenceRevision
+          ? result.data.preferences
+          : accountStore.storedPreferences();
+      if (preferences)
+        accountStore.applyMe(result.data.user, preferences, result.data.encryptionPublicKey);
       this.emit('changed', this.snapshot());
       const { id, avatarVersion } = result.data.user;
       if (!avatarVersion) this.avatar = null;
@@ -554,6 +564,7 @@ class AuthStore extends EventEmitter {
       }
       return { ok: false, message: { key: apiErrorMessageKey(result) }, action: result.action };
     }
+    this.preferenceRevision++;
     accountStore.applyPatchReceipt(patch, result.data);
     this.emit('changed', this.snapshot());
     return { ok: true };
