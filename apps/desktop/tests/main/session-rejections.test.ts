@@ -76,3 +76,77 @@ it('公开发码接口的 401 和预热的 503 均保留会话', async () => {
   await apiClient.prepareVoiceGrant(token);
   expect(authStore.isSignedIn).toBe(true);
 });
+
+function deletedResponse(status = 401, marker = '1') {
+  return Response.json(
+    { code: 'unauthorized', message: 'expired' },
+    {
+      status,
+      headers: { 'X-Pressay-Account-Deleted': marker },
+    },
+  );
+}
+
+it.each(['刷新账户', '重试注销'])(
+  '注销提交后回执丢失，%s 收到同一会话的注销确认才清理本地数据',
+  async (action) => {
+    const { accountStore } = await import('../../src/main/account/account-store.js');
+    accountStore.seedIdentity({
+      id: userId,
+      email: 'dev@df.test',
+      createdAt: new Date().toISOString(),
+    });
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ challengeToken: 'challenge', resendAfterSeconds: 60 }),
+    );
+    expect(await authStore.requestDeletionCode('zh-CN')).toMatchObject({ ok: true });
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    expect(await authStore.deleteAccount('123456')).toMatchObject({ ok: false });
+    expect(existsSync(ownerDirectory())).toBe(true);
+    expect(authStore.isSignedIn).toBe(true);
+    fetchMock.mockResolvedValueOnce(deletedResponse());
+    if (action === '刷新账户') await authStore.syncUser();
+    else expect(await authStore.deleteAccount('123456')).toEqual({ ok: true });
+    expect(authStore.signOutReason).toBe('deleted');
+    expect(existsSync(authFile())).toBe(false);
+    expect(existsSync(ownerDirectory())).toBe(false);
+  },
+);
+
+it('旧请求的注销标记不得清除已重登账户或本地文件', async () => {
+  fetchMock.mockResolvedValueOnce(deletedResponse());
+  const pending = apiClient.me(token);
+  authStore.invalidateSession();
+  restore();
+  expect(await pending).not.toHaveProperty('accountDeleted');
+  expect(authStore.isSignedIn).toBe(true);
+  expect(existsSync(ownerDirectory())).toBe(true);
+});
+
+it('公开接口、非 401 与非约定值的注销标记均不能删除账号目录', async () => {
+  fetchMock.mockResolvedValueOnce(deletedResponse());
+  await apiClient.requestEmailCode('dev@df.test', 'zh-CN');
+  fetchMock.mockResolvedValueOnce(deletedResponse(503));
+  await apiClient.prepareVoiceGrant(token);
+  fetchMock.mockResolvedValueOnce(deletedResponse(401, '0'));
+  await authStore.syncUser();
+  expect(authStore.signOutReason).toBe('invalidated');
+  expect(existsSync(ownerDirectory())).toBe(true);
+});
+
+it('预热收到注销确认但文件占用时先记录待清理标记，重启后补删', async () => {
+  const { localData } = await import('../../src/main/storage/local-data.js');
+  const blocked = vi.spyOn(localData, 'deleteOwner').mockImplementationOnce(() => {
+    throw new Error('busy');
+  });
+  fetchMock.mockResolvedValueOnce(deletedResponse());
+  await apiClient.prepareVoiceGrant(token);
+  blocked.mockRestore();
+  expect(authStore.signOutReason).toBe('deleted');
+  expect(authStore.localCleanupStatus).toBe('pending');
+  const journal = path.join(directory, 'account-deletions', userId);
+  expect(existsSync(journal)).toBe(true);
+  authStore.restore();
+  expect(existsSync(ownerDirectory())).toBe(false);
+  expect(existsSync(journal)).toBe(false);
+});

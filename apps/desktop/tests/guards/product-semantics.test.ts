@@ -116,12 +116,19 @@ describe('桌面产品语义', () => {
     const auth = source('src/main/account/auth-store.ts');
     const deleteAccount = auth.slice(auth.indexOf('async deleteAccount('));
     const rejectBeforeDeletion = deleteAccount.indexOf('if (!result.ok) {');
-    const markRequestedOwner = deleteAccount.indexOf('this.markLocalDeletion(session.userId)');
+    const confirmRequestedOwner = deleteAccount.indexOf(
+      'this.confirmAccountDeletion(session.userId)',
+    );
+    const markRequestedOwner = deleteAccount.indexOf('this.markLocalDeletion(userId)');
     const retry = deleteAccount.indexOf('this.retryLocalCleanup()');
     const cleanup = auth.slice(auth.indexOf('retryLocalCleanup():'));
 
     expect(rejectBeforeDeletion).toBeGreaterThanOrEqual(0);
-    expect(rejectBeforeDeletion).toBeLessThan(markRequestedOwner);
+    expect(rejectBeforeDeletion).toBeLessThan(confirmRequestedOwner);
+    expect(confirmRequestedOwner).toBeLessThan(markRequestedOwner);
+    expect(deleteAccount).toMatch(
+      /private confirmAccountDeletion\(userId: string\): void \{\s+this\.pendingLocalDeletions\.add\(userId\);\s+this\.markLocalDeletion\(userId\);/u,
+    );
     expect(markRequestedOwner).toBeLessThan(retry);
     expect(cleanup).toMatch(
       /this\.signOutLocally\('deleted'\);\s+try \{\s+this\.clearDeletedSession\(ownerId\);\s+localData\.deleteOwner\(ownerId\);/u,
