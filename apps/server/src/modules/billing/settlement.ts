@@ -471,12 +471,17 @@ export async function settleRefund(
     );
     const revoke = full || integer(cumulative!.amount) === integer(payment.amount_minor);
     if (integer(cumulative!.amount) < integer(payment.amount_minor)) {
+      // Older replays could attribute an automatic revocation to the manual
+      // decision on a partial refund. Partial decisions can only retain or truncate.
       const obsolete = await db.query<{
         id: string;
         grant_id: string;
         refund_id: string;
       }>(
-        `SELECT a.id,a.grant_id,a.refund_id FROM billing_adjustments a JOIN billing_refunds r ON r.id=a.refund_id WHERE r.transaction_id=$1 AND r.amount_minor<$2 AND a.kind='revoke' AND a.decision_reference='policy:full_refund' AND NOT EXISTS(SELECT 1 FROM billing_adjustments c WHERE c.reverses_id=a.id)`,
+        `SELECT a.id,a.grant_id,a.refund_id FROM billing_adjustments a JOIN billing_refunds r ON r.id=a.refund_id WHERE r.transaction_id=$1 AND r.amount_minor<$2 AND a.kind='revoke' AND
+        (a.decision_reference='policy:full_refund' OR
+          (r.entitlement_action IN ('retain','truncate') AND a.decision_reference=r.decision_reference))
+        AND NOT EXISTS(SELECT 1 FROM billing_adjustments c WHERE c.reverses_id=a.id)`,
         [payment.id, payment.amount_minor],
       );
       for (const item of obsolete.rows)
@@ -491,17 +496,28 @@ export async function settleRefund(
           ],
         );
     }
-    const action = revoke ? 'revoke' : existing?.entitlement_action;
-    if (status === 'succeeded' && action)
-      await adjustment(
-        payment,
-        source,
-        action,
-        existing?.effective_at ?? null,
-        existing?.decision_reference ?? 'policy:full_refund',
-        db,
-      );
-    else if (existing?.status === 'succeeded' && status !== 'succeeded')
+    if (status === 'succeeded') {
+      // Keep the manual action independent of cumulative revocation, including
+      // when the decision first arrives while another refund is still successful.
+      if (!full && existing?.entitlement_action)
+        await adjustment(
+          payment,
+          { ...source, key: `${source.key}:decision` },
+          existing.entitlement_action,
+          existing.effective_at ?? null,
+          existing.decision_reference!,
+          db,
+        );
+      if (revoke)
+        await adjustment(
+          payment,
+          { ...source, key: `${source.key}:policy` },
+          'revoke',
+          null,
+          'policy:full_refund',
+          db,
+        );
+    } else if (existing?.status === 'succeeded')
       await adjustment(payment, source, 'restore', null, 'provider:refund_reversed', db);
     const subscription = payment.subscription_id
       ? await one<SubscriptionRow>(
@@ -516,7 +532,7 @@ export async function settleRefund(
         status === 'succeeded' && (revoke || existing?.cancel_subscription)
           ? (subscription?.provider_subscription_id ?? null)
           : null,
-      decisionRequired: status === 'succeeded' && !action,
+      decisionRequired: status === 'succeeded' && !revoke && !existing?.entitlement_action,
     };
   });
 }
