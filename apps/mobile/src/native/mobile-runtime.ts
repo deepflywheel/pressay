@@ -196,6 +196,9 @@ interface PressayNativeModule {
   acknowledgeKeyboardVersionRejection?(token: string): void;
   dismissClientPolicy(): string;
   getPurchaseInstallation(): Promise<PurchaseInstallation>;
+  readPlayCancellation(token: string): Promise<string | null>;
+  rememberPlayCancellation(token: string, id: string): Promise<void>;
+  clearPlayCancellation(token: string, id: string): boolean;
   hasPlaySubscription(productId: string): Promise<boolean>;
   /** When ownerId is null, the native system retrieves the userId from auth.json (only this field is parsed; if parsing fails, it indicates no login). */
   readStore(ownerId: string | null): Promise<PersistedStore>;
@@ -473,6 +476,11 @@ export const mobileRuntime = {
   },
   hasPlaySubscription(productId: string): Promise<boolean> {
     return requireNative().hasPlaySubscription(productId);
+  },
+  playCancellation: {
+    read: (token: string) => requireNative().readPlayCancellation(token),
+    remember: (token: string, id: string) => requireNative().rememberPlayCancellation(token, id),
+    clear: (token: string, id: string) => requireNative().clearPlayCancellation(token, id),
   },
   async purchaseInstallation(): Promise<PurchaseInstallation> {
     if (Platform.OS === 'ios')

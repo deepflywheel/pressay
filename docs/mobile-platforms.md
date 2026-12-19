@@ -181,6 +181,11 @@ changes behavior, so screens that depend on them must be checked on HarmonyOS.
 
 ## HarmonyOS parity
 
+The Google Play host keeps a per-account `play-cancellation.json` containing
+only the order ID before acknowledging a purchase start. It removes the marker
+before entering Play, or after reporting an explicit cancellation. HarmonyOS
+and iOS do not use Google Play and have no such bridge or marker.
+
 Known places where HarmonyOS behaves differently from Android. Remove an item
 when it is fixed; add one whenever a change ships on Android without its
 ArkTS port.

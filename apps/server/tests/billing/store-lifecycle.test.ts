@@ -2171,3 +2171,28 @@ it('[billing.store-duplicate-attention] 重叠商店订阅保留全部权益，�
     (await database.pool.query('SELECT monthly_pro_users_total n FROM billing_metrics')).rows[0].n,
   ).toBe('1');
 });
+
+it('Google 开始回执丢失后租约过期仍不释放订单，原账号补报未启动后才恢复购买资格', async () => {
+  const user = await billingUser();
+  const request = {
+    ...body(),
+    store: 'google_play' as const,
+    productId: 'pressay_pro',
+    basePlanId: 'monthly',
+  };
+  const purchase = await prepareStorePurchase(user, request);
+  await recordStorePurchaseOutcome(user, purchase.id, 'started');
+  await database.pool.query(
+    "UPDATE billing_store_orders SET expires_at=now()-interval '1 hour',attempt_expires_at=now()-interval '1 hour' WHERE id=$1",
+    [purchase.id],
+  );
+  expect((await storeContext(user, 'google_play')).canPurchase).toBe(false);
+  await expect(
+    recordStorePurchaseOutcome(await billingUser(), purchase.id, 'cancelled'),
+  ).rejects.toThrow();
+  await recordStorePurchaseOutcome(user, purchase.id, 'cancelled');
+  await recordStorePurchaseOutcome(user, purchase.id, 'cancelled');
+  expect((await storeContext(user, 'google_play')).canPurchase).toBe(true);
+  const next = await prepareStorePurchase(user, { ...request, requestId: randomUUID() });
+  expect(next.id).not.toBe(purchase.id);
+});
