@@ -155,10 +155,8 @@ export function registerCommandRoutes(app: FastifyInstance): void {
               hardTimeoutMs: COMMAND_EXECUTION_TIMEOUT_MS,
             });
             signal.throwIfAborted();
-            // User usage and cost records are managed in the same transaction; after completion, retries with the same ID are skipped entirely, and no further adjudication of quotas is required.
-            // Record the diagnosis for settlement failure, but do not report the delivered items as a failure.
-            try {
-              await recordOperationUsage({
+            await recordOperationUsage(
+              {
                 userId: user.id,
                 requestId: `command:${requestId}`,
                 rawWordCount: 0,
@@ -173,15 +171,10 @@ export function registerCommandRoutes(app: FastifyInstance): void {
                   },
                   ...(result.raceUsage ?? []),
                 ],
-              });
-            } catch (error) {
-              logServerEvent('error', {
-                eventName: 'writing.rewrite.metering_failed',
-                operationId: requestId,
-                error,
-              });
-            }
-            await commandRequestRepository.complete(user.id, requestId, digest, executionId);
+              },
+              (client) =>
+                commandRequestRepository.complete(user.id, requestId, digest, executionId, client),
+            );
             return result;
           } catch (error) {
             await commandRequestRepository.release(user.id, requestId, executionId);

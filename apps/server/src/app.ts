@@ -1,3 +1,4 @@
+import { retryPendingUsage } from './modules/metering/record-usage.js';
 import { segmentedSpeechRunRepository } from './data-access/segmented-speech-run.repository.js';
 import { registerEnterpriseInquiryRoutes } from './modules/enterprise-inquiries/route.js';
 import cors from '@fastify/cors';
@@ -222,6 +223,21 @@ export async function createApp(): Promise<FastifyInstance> {
     registerSpeechFlowWebSocket(instance);
   });
   installTicketSweeper(app);
+  let settling: Promise<void> | undefined;
+  const meter = setInterval(() => {
+    settling ??= retryPendingUsage()
+      .catch((error) => {
+        logServerEvent('error', { eventName: 'metering.sweep_failed', error });
+      })
+      .finally(() => {
+        settling = undefined;
+      });
+  }, 60000);
+  meter.unref();
+  app.addHook('onClose', async () => {
+    clearInterval(meter);
+    await settling;
+  });
   installBillingWorker(app);
   installSpeechFileWorker(app);
   if (process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true') {

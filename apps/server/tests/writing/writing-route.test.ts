@@ -56,7 +56,8 @@ vi.mock('../../src/modules/speech-runs/quota.js', () => ({
 }));
 vi.mock('../../src/modules/metering/record-usage.js', () => ({
   recordCosts: vi.fn(async () => {}),
-  recordOperationUsage: vi.fn(async (input: unknown) => {
+  recordOperationUsage: vi.fn(async (input: unknown, complete: () => Promise<void>) => {
+    await complete();
     await recordMock(input);
     return { recorded: true };
   }),

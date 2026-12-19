@@ -1986,6 +1986,17 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
       `ALTER TABLE command_requests ADD COLUMN execution_id uuid, ADD COLUMN lease_until timestamptz`,
     ],
   },
+  {
+    id: '0118_pending_usage_settlement',
+    statements: [
+      `CREATE TABLE pending_usage_settlements (
+ user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ request_id text NOT NULL, usage_json jsonb NOT NULL,
+ retry_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY (user_id, request_id)
+)`,
+    ],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.

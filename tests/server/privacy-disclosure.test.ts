@@ -50,6 +50,7 @@ const DISCLOSURE: Record<string, Disclosure | { readonly none: string }> = {
   sessions: { site: '登录会话' },
   email_otp_challenges: { site: '邮箱验证记录' },
   usage_records: { site: '用量' },
+  pending_usage_settlements: { site: '用量' },
   cost_records: { site: '用量' },
   beta_pro_grants: { site: '额度' },
   handoff_tickets: { site: '官网唤起票据' },

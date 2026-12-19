@@ -39,6 +39,7 @@ const USER_ACCOUNT_CASCADE_FOREIGN_KEYS = [
   { table: 'command_requests', column: 'user_id' },
   { table: 'segmented_speech_runs', column: 'user_id' },
   { table: 'sessions', column: 'user_id' },
+  { table: 'pending_usage_settlements', column: 'user_id' },
   { table: 'cost_records', column: 'user_id' },
   { table: 'usage_records', column: 'user_id' },
 ] as const;
@@ -161,6 +162,11 @@ describe('账户删除', () => {
     await pool.query(
       'INSERT INTO segmented_speech_runs (user_id, run_id, stopped_at) VALUES ($1, $2, $3)',
       [user.id, randomUUID(), now],
+    );
+    await pool.query(
+      `INSERT INTO pending_usage_settlements (user_id, request_id, usage_json)
+       VALUES ($1, 'speech:pending-delete', '{}')`,
+      [user.id],
     );
     await pool.query(
       `INSERT INTO cost_records
