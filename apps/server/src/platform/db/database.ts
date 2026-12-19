@@ -26,6 +26,8 @@ let pool: Pool | null = null;
 export function createDatabasePool(connectionString: string): Pool {
   const next = new pg.Pool({
     connectionString,
+    // Bound both opening a connection and waiting in the pool queue.
+    connectionTimeoutMillis: 10_000,
     application_name: process.env.PRESSAY_SERVER_SERVICE_NAME ?? 'pressay-server',
     // All within the library use UTC; the ISO strings on the wire are converted by the repository layer.
     options: '-c timezone=UTC',

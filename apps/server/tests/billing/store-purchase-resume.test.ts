@@ -1,7 +1,9 @@
+import pg from 'pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import {
   startEmbeddedPostgres,
+  trackPoolConnections,
   type EmbeddedPostgresDatabase,
 } from '../helpers/embedded-postgres.js';
 import { resetServerEnvForTests } from '../../src/config/env.js';
@@ -14,6 +16,7 @@ import {
   storePurchaseView,
 } from '../../src/modules/billing/store-repository.js';
 import { synchronizeStoreAccount } from '../../src/modules/billing/store-service.js';
+import { prepareOrder } from '../../src/modules/billing/repository.js';
 import { readPaidEntitlement } from '../../src/data-access/paid-entitlement.repository.js';
 import {
   STORE_PRODUCTS,
@@ -361,4 +364,51 @@ it('待处理的 Stripe 订单阻塞了继续进行 Apple 意图的步骤', asyn
     recordStorePurchaseOutcome(pendingPurchase.user, pendingPurchase.intent.id, 'resume'),
   ).rejects.toMatchObject({ code: 'conflict' });
   expect((await storeContext(pendingPurchase.user, 'apple')).resumablePurchase).toBeUndefined();
+});
+
+async function withLimitedPool(max: number, run: (pool: pg.Pool) => Promise<void>) {
+  const { pool, close } = trackPoolConnections(
+    new pg.Pool({
+      ...database.pool.options,
+      password: database.pool.options.password,
+      max,
+      connectionTimeoutMillis: 3000,
+    }),
+  );
+  __setPoolForTests(pool);
+  try {
+    await run(pool);
+  } finally {
+    __setPoolForTests(database.pool);
+    await close();
+  }
+}
+
+it.each([true, false])(
+  '并发建单占满连接池时，同一账户为 %s，重试仍幂等且普通请求可完成',
+  async (sameUser) => {
+    const first = await billingUser();
+    const second = sameUser ? first : await billingUser();
+    const request = { requestId: randomUUID(), offerId: 'pressay_pro_monthly_usd_v2', acceptance };
+    const binding = { productId: 'prod', priceId: 'price', taxCode: 'txcd_test' };
+    await withLimitedPool(2, async (pool) => {
+      const [a, b, probe] = await Promise.all([
+        prepareOrder(first, request, binding),
+        prepareOrder(second, request, binding),
+        pool.query('SELECT 1'),
+      ]);
+      expect(a.id === b.id).toBe(sameUser);
+      expect(probe.rowCount).toBe(1);
+      expect(pool.waitingCount).toBe(0);
+    });
+  },
+);
+
+it('仅剩一个数据库连接时商店建单和恢复购买均可在持锁期间核验权益', async () => {
+  await withLimitedPool(1, async () => {
+    const { user, intent, started } = await startPendingStorePurchase();
+    const resumed = await recordStorePurchaseOutcome(user, intent.id, 'resume');
+    expect(resumed.attemptId).toBeTruthy();
+    expect(resumed.attemptId).not.toBe(started.attemptId);
+  });
 });

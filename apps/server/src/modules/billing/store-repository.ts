@@ -138,7 +138,7 @@ async function canResumeStorePurchase(
     [account.id, purchase.id],
     db,
   );
-  return !blocker && !(await readPaidEntitlement(account.user_id)).active;
+  return !blocker && !(await readPaidEntitlement(account.user_id, new Date(), db)).active;
 }
 export async function storeContext(
   userId: string,
@@ -270,7 +270,7 @@ export async function prepareStorePurchase(
         throw new BillingError('conflict');
     } else if (
       (await storePurchaseBlocking(locked.id, db)) ||
-      (await readPaidEntitlement(userId)).active
+      (await readPaidEntitlement(userId, new Date(), db)).active
     )
       throw new BillingError('conflict');
     const id = randomUUID();

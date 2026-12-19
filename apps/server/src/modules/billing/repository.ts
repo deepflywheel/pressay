@@ -274,7 +274,7 @@ export async function prepareOrder(
     if (
       blocking ||
       (await storePurchaseBlocking(account.id, db)) ||
-      (await readPaidEntitlement(userId)).active
+      (await readPaidEntitlement(userId, new Date(), db)).active
     )
       throw new BillingError('conflict');
     const id = randomUUID();
