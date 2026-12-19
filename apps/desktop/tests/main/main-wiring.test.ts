@@ -352,6 +352,18 @@ it('[pressay-rf-2026-11-06] 更新监听先于语音快捷键启用，启动期�
   );
 });
 
+it('使用中策略切换到强制升级时立即取消语音任务和预热', async () => {
+  await loadMain();
+  const { admissionService } = await import('../../src/main/updates/admission-service.js');
+  const current = admissionService.current();
+  admissionService.emit('changed', {
+    ...current,
+    policy: { ...current.policy, status: 'unsupported' },
+  });
+  expect(voiceRunController.cancel).toHaveBeenCalledOnce();
+  expect(voiceChannelWarmSlot.stop).toHaveBeenCalledOnce();
+});
+
 describe('深链', () => {
   it('注册了 open-url 处理器', async () => {
     // Previously, only setAsDefaultProtocolClient was called, without any receiver:
