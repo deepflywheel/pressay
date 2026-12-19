@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 
 // Compare retained PR summaries without rerunning an old scheduling policy:
-// node scripts/verification/pr/host-metrics.mjs artifacts/ci/*/summary.json
+// node scripts/verification/pr/host-metrics.mjs artifacts/ci/*/host-attempts/*.json
+// Legacy summary.json files can be included in the same invocation.
 const name = (gate) => '验证 pressay/' + gate;
 const hosts = ['ios-host', 'macos-host', 'web-e2e', 'e2e'];
 const start = (step) => Date.parse(step.startedAt);
@@ -10,6 +11,7 @@ const overlap = (a, b) => Math.max(0, Math.min(end(a), end(b)) - Math.max(start(
 
 export function hostMetrics(summaries) {
   const groups = new Map();
+  const seen = new Set();
   for (const summary of summaries) {
     const gates = hosts.filter((gate) => summary.plannedSteps?.includes(gate));
     if (!gates.includes('macos-host') || !gates.includes('ios-host')) continue;
@@ -22,6 +24,11 @@ export function hostMetrics(summaries) {
     const policy =
       (mac ?? ios).hostSchedule ?? (mac && ios && overlap(mac, ios) > 0 ? 'overlap' : null);
     if (!policy) continue;
+    if (summary.head && summary.startedAt) {
+      const id = JSON.stringify([summary.head, summary.startedAt]);
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
     const key = [policy, ...gates].join(',');
     if (!groups.has(key))
       groups.set(key, {

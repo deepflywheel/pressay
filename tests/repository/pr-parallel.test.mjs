@@ -434,3 +434,47 @@ test('按实测重叠与新调度分别统计成功耗时和失败率，缺失�
     },
   ]);
 });
+
+test('同一提交重跑保留失败样本，汇总与最新记录一同读取也不重复计数', async (t) => {
+  const { default: archive } = await import('../../scripts/repository/ci-summary.mjs');
+  const { hostMetrics } = await import('../../scripts/verification/pr/host-metrics.mjs');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'host-history-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const plannedSteps = ['macos-host', 'ios-host'];
+  const summary = { head: 'a'.repeat(40), products: ['pressay'], plannedSteps };
+  const steps = plannedSteps.map((id, i) => ({
+    ...passed,
+    name: '验证 pressay/' + id,
+    hostSchedule: 'macos-first',
+    startedAt: new Date(i).toISOString(),
+    finishedAt: new Date(i + 1).toISOString(),
+    error: 'do not retain arbitrary output',
+  }));
+  archive({
+    root,
+    summary: {
+      ...summary,
+      status: 'failed',
+      startedAt: new Date(0).toISOString(),
+      steps: [{ ...steps[0], status: 'failed', exitCode: 1 }],
+    },
+  });
+  const latest = archive({
+    root,
+    summary: { ...summary, status: 'passed', startedAt: new Date(10).toISOString(), steps },
+  });
+  const dir = path.join(path.dirname(latest), 'host-attempts');
+  const records = fs
+    .readdirSync(dir)
+    .map((file) => JSON.parse(fs.readFileSync(path.join(dir, file))));
+  assert.equal(records.length, 2);
+  assert.ok(records.every((row) => row.steps.every((step) => !('error' in step))));
+  const verdict = JSON.parse(fs.readFileSync(latest));
+  assert.equal(verdict.status, 'passed');
+  const [metrics] = hostMetrics([...records, verdict]);
+  assert.equal(metrics.attempts, 2);
+  assert.equal(metrics.failureRate, 0.5);
+});
