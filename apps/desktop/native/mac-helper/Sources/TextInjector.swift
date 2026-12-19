@@ -226,8 +226,15 @@ enum TextInjector {
 
   static func cancelInsertion(requestId: String) {
     guard let paste = deferred, paste.requestId == requestId, paste.state == .waiting else { return }
-    // A posted paste can still read the item. Do not publish a new copy after cancellation.
+    abandon(paste)
+  }
+
+  private static func abandon(_ paste: DeferredPaste) {
+    // A posted paste can still read the item. Otherwise no reader needs the promise.
     paste.state = .abandoned
+    if paste.keyPostedAt == nil {
+      paste.archived.restore(.general, ifUnchanged: paste.changeCount)
+    }
     paste.settle(.failed("clipboard_protected"))
   }
 
@@ -244,14 +251,14 @@ enum TextInjector {
   private static func materialize(_ paste: DeferredPaste, options: NSPasteboard.ContentsOptions) {
     let pasteboard = NSPasteboard.general
     // Taking ownership may synchronously release the provider. Settle only after verification.
-    paste.state = .abandoned
     let item = NSPasteboardItem()
     guard item.setString(paste.text, forType: .string), pasteboard.changeCount == paste.changeCount else {
-      return paste.settle(.failed("clipboard_protected"))
+      return abandon(paste)
     }
+    paste.state = .abandoned
     let prepared = pasteboard.prepareForNewContents(with: options)
     guard prepared > paste.changeCount, pasteboard.changeCount == prepared else {
-      return paste.settle(.failed("clipboard_protected"))
+      return abandon(paste)
     }
     guard pasteboard.writeObjects([item]), pasteboard.changeCount == prepared,
           pasteboard.string(forType: .string)?.utf16.elementsEqual(paste.text.utf16) == true,
@@ -297,16 +304,15 @@ enum TextInjector {
 
     guard let pasteChord = CommandChord(key: CGKeyCode(kVK_ANSI_V)),
           deadline.map({ DispatchTime.now() < $0 }) ?? true else {
-      paste.state = .abandoned
-      archived.restore(pasteboard, ifUnchanged: paste.changeCount)
-      return paste.settle(.failed("clipboard_protected"))
+      return abandon(paste)
     }
-    guard pasteChord.postIfIdle() else { return finishUnconsumed(paste, deadline: deadline) }
-    paste.keyPostedAt = ProcessInfo.processInfo.systemUptime
+    let posted = pasteChord.postIfIdle()
+    if posted { paste.keyPostedAt = ProcessInfo.processInfo.systemUptime }
+    // Even without a key, let cancellations queued during archiving run before copying.
     let timeout = DispatchWorkItem { finishUnconsumed(paste, deadline: deadline) }
     paste.timeout = timeout
     // The full read timeout must not outlive the main process's request.
-    let limit = DispatchTime.now() + readTimeout
+    let limit = DispatchTime.now() + (posted ? readTimeout : 0)
     DispatchQueue.main.asyncAfter(deadline: min(limit, deadline ?? limit), execute: timeout)
   }
 
@@ -375,10 +381,7 @@ enum TextInjector {
 
   private static func finishUnconsumed(_ paste: DeferredPaste, deadline: DispatchTime?) {
     guard paste.state == .waiting else { return }
-    if let deadline, DispatchTime.now() >= deadline {
-      paste.state = .abandoned
-      return paste.settle(.failed("clipboard_protected"))
-    }
+    if let deadline, DispatchTime.now() >= deadline { return abandon(paste) }
     // A user-facing fallback must be an ordinary copy, not a transient, local-only promise.
     materialize(paste, options: [])
   }

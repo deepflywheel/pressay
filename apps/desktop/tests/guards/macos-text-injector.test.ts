@@ -175,11 +175,22 @@ describe('文本交付', () => {
     expect(copy.indexOf('paste.settle(.copied)')).toBeGreaterThan(verify);
     expect(copy).not.toContain('transientType');
     const insertion = functionBody('private static func insertViaPasteboard(');
-    expect(insertion).toContain(
-      'guard pasteChord.postIfIdle() else { return finishUnconsumed(paste, deadline: deadline) }',
-    );
+    expect(insertion).toContain('let posted = pasteChord.postIfIdle()');
+    expect(insertion).toContain('DispatchTime.now() + (posted ? readTimeout : 0)');
     expect(insertion).toContain('DispatchWorkItem { finishUnconsumed(paste, deadline: deadline) }');
     expect(insertion).toContain('deadline: min(limit, deadline ?? limit)');
+  });
+
+  it('取消只影响同一在途请求，未发键时才安全还原旧剪贴板', () => {
+    const cancel = functionBody('static func cancelInsertion(');
+    expect(cancel).toContain('paste.requestId == requestId, paste.state == .waiting');
+    expect(cancel).toContain('abandon(paste)');
+    const abandon = functionBody('private static func abandon(');
+    expect(abandon).toContain('paste.state = .abandoned');
+    expect(abandon).toMatch(
+      /if paste.keyPostedAt == nil \{\s+paste.archived.restore\(\.general, ifUnchanged: paste.changeCount\)/,
+    );
+    expect(abandon).toContain('paste.settle(.failed("clipboard_protected"))');
   });
 
   it('在慢速备份之后再次校验指令目标和选区，过期请求不得接管剪贴板', () => {
