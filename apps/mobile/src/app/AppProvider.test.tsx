@@ -2315,6 +2315,30 @@ describe('非必达写失败回滚去重键（失败状态必须还能重试）'
     act(() => renderer.unmount());
   });
 
+  it.each(['登录', '登出'])(
+    '凭据%s写盘失败后下一次回前台重试，成功后不重复写入',
+    async (operation) => {
+      probes.runtime.readStore.mockResolvedValue(signedInStore());
+      const renderer = await mount();
+      probes.runtime.writeAuth.mockClear();
+      probes.runtime.writeAuth.mockRejectedValueOnce(new Error('disk full'));
+      if (operation === '登录') await signInSameOwner();
+      else await signOutViaContext();
+      expect(probes.runtime.writeAuth).toHaveBeenCalledTimes(1);
+      for (let i = 0; i < 2; i++) {
+        await act(async () => {
+          for (const listener of [...probes.appStateListeners]) listener('active');
+        });
+        await flush();
+      }
+      expect(probes.runtime.writeAuth).toHaveBeenCalledTimes(2);
+      expect(probes.runtime.writeAuth.mock.calls[1]).toEqual(
+        probes.runtime.writeAuth.mock.calls[0],
+      );
+      act(() => renderer.unmount());
+    },
+  );
+
   it('account 写失败后，同一份缓存在下一次落盘机会真的重写', async () => {
     probes.runtime.readStore.mockResolvedValue({
       ...emptyStore(authFileJson(FAR_FUTURE)),

@@ -260,7 +260,12 @@ export class PressayStore {
     const ownerId = typeof auth?.userId === 'string' && auth.userId ? auth.userId : null;
     const accessToken =
       typeof session?.accessToken === 'string' && session.accessToken ? session.accessToken : null;
-    if (ownerId && this.hasPendingDeletion(ownerId)) return { ownerId: null, accessToken: null };
+    if (
+      this.statePending(this.authFile) ||
+      (ownerId &&
+        (this.hasPendingDeletion(ownerId) || this.statePending(this.accountFile(ownerId))))
+    )
+      return { ownerId: null, accessToken: null };
     return { ownerId, accessToken };
   }
 
@@ -326,7 +331,7 @@ export class PressayStore {
   }
 
   preferences(ownerId: string | null): Record<string, unknown> {
-    if (!ownerId) return {};
+    if (!ownerId || this.statePending(this.accountFile(ownerId))) return {};
     const preferences = this.readObject(this.accountFile(ownerId))?.preferences;
     return preferences !== null && typeof preferences === 'object'
       ? (preferences as Record<string, unknown>)
@@ -447,15 +452,17 @@ export class PressayStore {
    * file or the complete new one.
    */
   writeAtomic(path: string, text: string): boolean {
+    const temporary = `${path}.tmp-${util.generateRandomUUID(false)}`;
     try {
       mkdirs(path.substring(0, path.lastIndexOf('/')));
-      const temporary = `${path}.tmp-${Date.now()}`;
       const file = fs.openSync(
         temporary,
         fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC,
       );
       try {
-        fs.writeSync(file.fd, text);
+        const bytes = new util.TextEncoder().encodeInto(text);
+        if (fs.writeSync(file.fd, bytes.buffer) !== bytes.byteLength)
+          throw new Error('short_write');
         fs.fsyncSync(file.fd);
       } finally {
         fs.closeSync(file);
@@ -463,7 +470,30 @@ export class PressayStore {
       fs.renameSync(temporary, path);
       return true;
     } catch {
+      try {
+        this.remove(temporary);
+      } catch {
+        /* Preserve the original failure. */
+      }
       return false;
+    }
+  }
+
+  /** Keep the old file for recovery, but withhold its authorization after a failed replacement. */
+  statePending(path: string): boolean {
+    return fs.accessSync(`${path}.pending`);
+  }
+
+  writeState(path: string, text: string | null): void {
+    const marker = `${path}.pending`;
+    try {
+      if (text === null) this.remove(path);
+      else if (!this.writeAtomic(path, text)) throw new Error('state_write_failed');
+      this.remove(marker);
+    } catch {
+      const pending = fs.openSync(marker, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY);
+      fs.closeSync(pending);
+      throw new Error('state_write_failed');
     }
   }
 

@@ -13,6 +13,12 @@ vi.mock('@ohos.net.http', () => ({
 }));
 vi.mock('@ohos.file.fs', () => ({
   default: {
+    OpenMode: { CREATE: 1, WRITE_ONLY: 2 },
+    openSync: (name: string) => {
+      files.set(name, '');
+      return { fd: 1 };
+    },
+    closeSync: vi.fn(),
     accessSync: (name: string) => name === 'root' || files.has(name),
     readTextSync: (name: string) => files.get(name),
     renameSync: (from: string, to: string) => {
@@ -82,4 +88,29 @@ it('键盘先收到删除回执时，旧会话不能登记，新会话按账号�
   expect(store.invalidateSession('current', receipt)).toBe(true);
   expect(store.hasPendingDeletion('owner')).toBe(true);
   expect(files.has(store.authFile)).toBe(false);
+});
+
+it('偏好写盘失败后保留原件并锁定旧许可，成功重试后键盘才能恢复工作', async () => {
+  files.clear();
+  const { PressayStore } = await import(storePath);
+  const store = new PressayStore('root');
+  const path = store.accountFile('owner');
+  const value = JSON.stringify({ preferences: { historyRetention: 'forever' } });
+  files.set(path, value);
+  files.set(
+    store.authFile,
+    JSON.stringify({ userId: 'owner', session: { accessToken: 'current' } }),
+  );
+  store.writeAtomic = () => false;
+  expect(() => store.writeState(path, '{}')).toThrow('state_write_failed');
+  expect(files.get(path)).toBe(value);
+  expect(store.authSnapshot().accessToken).toBeNull();
+  expect(store.preferences('owner')).toEqual({});
+  store.writeAtomic = (name: string, text: string) => {
+    files.set(name, text);
+    return true;
+  };
+  store.writeState(path, JSON.stringify({ preferences: { historyRetention: 'none' } }));
+  expect(store.authSnapshot().accessToken).toBe('current');
+  expect(store.preferences('owner').historyRetention).toBe('none');
 });

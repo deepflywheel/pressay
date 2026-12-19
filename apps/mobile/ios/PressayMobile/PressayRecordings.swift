@@ -73,7 +73,7 @@ final class PressayRecordings: NSObject {
   }()
   @objc static func requiresMainQueueSetup() -> Bool { false }
   private func binding() -> String? {
-    guard let auth = PressayStore.readObject(PressayStore.authURL()), let owner = auth["userId"] as? String,
+    guard let auth = PressayStore.auth(), let owner = auth["userId"] as? String,
           let token = (auth["session"] as? [String: Any])?["accessToken"] as? String else { return nil }
     return owner + "\n" + token
   }

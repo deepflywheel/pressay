@@ -362,7 +362,12 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     guard: OwnerGuard;
   } | null>(null);
   /** Last time, it was done in slices for serialization; only write the corresponding file when there are changes. The two items at the account level have 'owner' prefixes, so switching accounts will result in non-equality. */
-  const lastWritten = useRef({ device: '', auth: '', account: '', dictionary: '' });
+  const lastWritten = useRef({
+    device: '',
+    auth: '' as string | null,
+    account: '',
+    dictionary: '',
+  });
   /** Account-level projection shows which owner is currently loaded; switching accounts means reloading. */
   const loadedOwner = useRef<string | null>(null);
   /** The directory of the owner has been read into the projection; the account-level files are read-only before reading. */
@@ -714,9 +719,11 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     const device = state.device;
     const timer = setTimeout(() => {
       const json = deviceFileJson(device);
-      if (json === lastWritten.current.device) return;
-      lastWritten.current.device = json;
-      void enqueueWrite(LOCAL_FILE.device, () => mobileRuntime.writeDevice(json));
+      void enqueueWrite(LOCAL_FILE.device, async () => {
+        if (json === lastWritten.current.device) return;
+        await mobileRuntime.writeDevice(json);
+        lastWritten.current.device = json;
+      });
     }, DEVICE_WRITE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [enqueueWrite, ready, state.device]);
@@ -727,14 +734,27 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     dispatch({ type: 'login-default-keyboards', systemLocale: systemLocaleTag() });
   }, [dispatch, ready, state.ownerId]);
 
-  useEffect(() => {
+  // Compare only committed bytes, inside the queue. A failed login or logout is retried on activation.
+  const persistAuth = useCallback(() => {
     if (!ready || offlineQaFixture.current) return;
-    // Login, renewal, logout are written immediately; not rewritten due to any preference changes. The owner is retrieved from auth.json via the keyboard.
-    const json = state.auth ? JSON.stringify(state.auth) : null;
-    if ((json ?? '') === lastWritten.current.auth) return;
-    lastWritten.current.auth = json ?? '';
-    void enqueueWrite(LOCAL_FILE.auth, () => mobileRuntime.writeAuth(json));
-  }, [enqueueWrite, ready, state.auth]);
+    const auth = stateRef.current.auth;
+    const json = auth ? JSON.stringify(auth) : null;
+    const guard = ownerEpoch.current.guard();
+    void enqueueWrite(LOCAL_FILE.auth, async () => {
+      if (!guard.valid() || (json ?? '') === lastWritten.current.auth) return;
+      try {
+        await mobileRuntime.writeAuth(json);
+        lastWritten.current.auth = json ?? '';
+      } catch (error) {
+        lastWritten.current.auth = null;
+        throw error;
+      }
+    });
+  }, [enqueueWrite, ready]);
+
+  useEffect(() => {
+    persistAuth();
+  }, [persistAuth, state.auth]);
 
   /** Reply received before directory loading is completed: Record it and fill in the details immediately after loading (preferences should be read from account.json via keyboard). */
   const accountWriteDeferred = useRef<string | null>(null);
@@ -893,10 +913,13 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
           devlog('warn', 'account.remove.mark_failed', {});
         });
         if (signedOut?.valid()) {
-          await mobileRuntime.writeAuth(null).catch(() => {
+          try {
+            await mobileRuntime.writeAuth(null);
+            lastWritten.current.auth = '';
+          } catch {
+            lastWritten.current.auth = null;
             devlog('warn', 'account.remove.clear_auth_failed', {});
-          });
-          if (signedOut.valid()) lastWritten.current.auth = '';
+          }
         }
         if (signedOut?.valid()) {
           await mobileRuntime.clearTransient().catch(() => {
@@ -1146,6 +1169,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       }
       // Back to the foreground for rereading: The historical lines added by the keyboard in the background only appear now; unconfirmed preference patches are re-sent at this opportunity.
       // The ordinary authentication request has been automatically renewed, and the session invalidation is ruled by the server as 401.
+      if (lastWritten.current.auth === null) persistAuth();
       void persistQueue.current
         .then(refreshFromDisk)
         .then(() => {
@@ -1160,7 +1184,14 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         );
     });
     return () => subscription.remove();
-  }, [flushPendingPatch, refreshFromDisk, refreshStats, syncDictionary, syncWarmVoiceSlot]);
+  }, [
+    flushPendingPatch,
+    persistAuth,
+    refreshFromDisk,
+    refreshStats,
+    syncDictionary,
+    syncWarmVoiceSlot,
+  ]);
 
   // iOS Standby Recording has no lease or recovery ceremony: The native layer is active every time it calls didBecomeActive.
   // Silent reconstruction of standby session (armStandbySession), no JS participation and no duplicate triggering.

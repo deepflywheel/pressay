@@ -222,7 +222,8 @@ enum PressayStore {
     let directory = url.deletingLastPathComponent()
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let temporary = directory.appendingPathComponent(".\(url.lastPathComponent).tmp")
-    try? FileManager.default.removeItem(at: temporary)
+    // Only a stale file is ours to replace. Never remove a directory in the temporary slot.
+    guard unlink(temporary.path) == 0 || errno == ENOENT else { return false }
     let attributes: [FileAttributeKey: Any]? = protect ? protectionAttributes() : nil
     guard FileManager.default.createFile(atPath: temporary.path, contents: nil, attributes: attributes) else { return false }
     if protect { excludeFromBackup(temporary) }
@@ -249,6 +250,32 @@ enum PressayStore {
     guard let data = try? JSONSerialization.data(withJSONObject: object),
           let text = String(data: data, encoding: .utf8) else { return false }
     return writeAtomic(text, to: url, protect: protect)
+  }
+
+  /// Keep a failed replacement's original bytes, but lock stale permissions until the next committed write.
+  private static func pendingStateURL(_ file: URL) -> URL {
+    file.deletingLastPathComponent().appendingPathComponent(".\(file.lastPathComponent).pending")
+  }
+
+  static func statePending(_ file: URL?) -> Bool {
+    guard let file else { return true }
+    return exists(pendingStateURL(file))
+  }
+
+  static func writeState(_ text: String?, to file: URL?) -> Bool {
+    guard let file else { return false }
+    let committed: Bool
+    if let text {
+      committed = writeAtomic(text, to: file, protect: true)
+    } else {
+      committed = unlink(file.path) == 0 || errno == ENOENT
+    }
+    let marker = pendingStateURL(file)
+    if !committed {
+      _ = FileManager.default.createFile(atPath: marker.path, contents: nil, attributes: protectionAttributes())
+      return false
+    }
+    return unlink(marker.path) == 0 || errno == ENOENT
   }
 
   static func remove(_ url: URL?) {
@@ -367,8 +394,9 @@ enum PressayStore {
 
   /// `auth.json` = `{session: {accessToken, expiresAt}, userId}`。
   static func auth() -> [String: Any]? {
-    guard let auth = readObject(authURL()) else { return nil }
-    if let ownerId = auth["userId"] as? String, hasPendingDeletion(ownerId: ownerId) { return nil }
+    guard let auth = readObject(authURL()), !statePending(authURL()) else { return nil }
+    if let ownerId = auth["userId"] as? String,
+       hasPendingDeletion(ownerId: ownerId) || statePending(accountURL(ownerId: ownerId)) { return nil }
     return auth
   }
 

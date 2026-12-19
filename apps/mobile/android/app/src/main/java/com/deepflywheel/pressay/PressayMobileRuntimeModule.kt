@@ -168,11 +168,11 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
       val confirmedDeletion = owner != null && store.hasPendingDeletion(owner)
       val result = Arguments.createMap().apply {
         putString("device", store.readJsonText(store.deviceFile))
-        putString("auth", store.readJsonText(store.authFile))
+        putString("auth", if (store.statePending(store.authFile)) null else store.readJsonText(store.authFile))
         putString("keyboard", store.readJsonText(store.keyboardFile))
         if (confirmedDeletion) putBoolean("confirmedDeletion", true)
         if (owner != null && !confirmedDeletion) {
-          putString("account", store.readJsonText(store.accountFile(owner)))
+          putString("account", if (store.statePending(store.accountFile(owner))) null else store.readJsonText(store.accountFile(owner)))
           putString("dictionary", store.readJsonText(store.dictionaryFile(owner)))
           try {
             putString("historyApp", PressayAccountDatabase.access(reactApplicationContext, store.accountDirectory(owner)) { it.history() })
@@ -212,7 +212,10 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
       val before = PressayAuthSnapshot.of(store.readObject(store.authFile))
       val after = PressayAuthSnapshot.of(json?.takeIf { it.isNotBlank() }?.let { JSONObject(it) })
       if (before != after) stopAccountTasks(context)
-      if (json.isNullOrBlank()) store.remove(store.authFile) else store.writeAtomic(store.authFile, json)
+      if (!store.writeState(store.authFile, json?.takeIf { it.isNotBlank() })) {
+        promise.reject("state_write_failed", "state_write_failed")
+        return
+      }
     }
     PressayQuotaNoticeAckBroker.requestEmit(context)
     promise.resolve(null)
@@ -220,7 +223,11 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
 
   @ReactMethod
   fun writeAccount(ownerId: String, json: String, promise: Promise) {
-    store.writeAtomic(store.accountFile(ownerId), json)
+    if (!store.writeState(store.accountFile(ownerId), json)) {
+      if (store.storedOwnerId() == ownerId) stopAccountTasks(context)
+      promise.reject("state_write_failed", "state_write_failed")
+      return
+    }
     if (JSONObject(json).optJSONObject("preferences")?.optString("historyRetention") == "none") PressayFileUpload(context).cancelAll()
     PressayRecordingStore.forContext(context).applyRetention(ownerId)
     promise.resolve(null)
