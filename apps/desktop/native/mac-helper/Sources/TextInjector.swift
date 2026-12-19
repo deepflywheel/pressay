@@ -86,8 +86,7 @@ enum TextInjector {
   private static var pendingRestore: PendingRestore?
   private static let restoreLock = NSLock()
 
-  /// Keep the provider available for manual paste after a timeout, until a
-  /// reader takes the text, ownership changes, or the helper exits.
+  /// Keep the provider alive while a posted paste could still be read.
   private static var deferred: DeferredPaste?
 
   /**
@@ -101,6 +100,7 @@ enum TextInjector {
   private final class DeferredPaste: NSObject, NSPasteboardItemDataProvider {
     enum State { case waiting, read, abandoned }
 
+    let requestId: String
     let text: String
     let archived: PasteboardArchive
     let activity = ClipboardActivity()
@@ -115,9 +115,10 @@ enum TextInjector {
     private var completion: ((Outcome, Timing) -> Void)?
 
     init(
-      text: String, archived: PasteboardArchive, precheckMs: Int, observationTargetId: String?,
+      requestId: String, text: String, archived: PasteboardArchive, precheckMs: Int, observationTargetId: String?,
       completion: @escaping (Outcome, Timing) -> Void
     ) {
+      self.requestId = requestId
       self.text = text
       self.archived = archived
       self.precheckMs = precheckMs
@@ -172,7 +173,7 @@ enum TextInjector {
 
   /// The result is only returned after the target has read the text or waited for a timeout; both calls and callbacks occur on the main thread.
   static func insert(
-    text: String, captureObservationTarget: Bool, deadlineMs: Double?, targetMatches: () -> Bool,
+    requestId: String, text: String, captureObservationTarget: Bool, deadlineMs: Double?, targetMatches: () -> Bool,
     completion: @escaping (Outcome, Timing) -> Void
   ) {
     guard AXIsProcessTrusted() else { return completion(.failed("injection_failed"), Timing()) }
@@ -219,25 +220,42 @@ enum TextInjector {
       }
     }
     insertViaPasteboard(
-      text: text, pasteboard: pasteboard, generation: generation, precheckMs: elapsedMs(since: precheckStart),
+      requestId: requestId, text: text, pasteboard: pasteboard, generation: generation, precheckMs: elapsedMs(since: precheckStart),
       captureObservationTarget: captureObservationTarget, deadline: deadline, validate: { validate() }, completion: completion)
   }
 
-  /// The helper writes the remaining text that needs to be read or has timed out into the clipboard before exiting: The delayed text is lost as the process disappears.
+  static func cancelInsertion(requestId: String) {
+    guard let paste = deferred, paste.requestId == requestId, paste.state == .waiting else { return }
+    // A posted paste can still read the item. Do not publish a new copy after cancellation.
+    paste.state = .abandoned
+    paste.settle(.failed("clipboard_protected"))
+  }
+
+  /// Preserve any outstanding promise locally before the provider disappears.
   static func materializeBeforeExit() {
     if let pending = pendingRestore {
       cancelPendingRestore()
       pending.archived.restore(.general, ifUnchanged: pending.changeCount)
     }
     guard let paste = deferred, paste.state != .read else { return }
+    materialize(paste, options: [.currentHostOnly])
+  }
+
+  private static func materialize(_ paste: DeferredPaste, options: NSPasteboard.ContentsOptions) {
     let pasteboard = NSPasteboard.general
+    // Taking ownership may synchronously release the provider. Settle only after verification.
     paste.state = .abandoned
-    guard pasteboard.changeCount == paste.changeCount else {
+    let item = NSPasteboardItem()
+    guard item.setString(paste.text, forType: .string), pasteboard.changeCount == paste.changeCount else {
       return paste.settle(.failed("clipboard_protected"))
     }
-    let prepared = pasteboard.prepareForNewContents(with: [.currentHostOnly])
-    guard prepared > paste.changeCount, pasteboard.changeCount == prepared,
-          pasteboard.setString(paste.text, forType: .string), pasteboard.changeCount == prepared else {
+    let prepared = pasteboard.prepareForNewContents(with: options)
+    guard prepared > paste.changeCount, pasteboard.changeCount == prepared else {
+      return paste.settle(.failed("clipboard_protected"))
+    }
+    guard pasteboard.writeObjects([item]), pasteboard.changeCount == prepared,
+          pasteboard.string(forType: .string)?.utf16.elementsEqual(paste.text.utf16) == true,
+          pasteboard.changeCount == prepared else {
       paste.archived.restore(pasteboard, ifUnchanged: prepared)
       return paste.settle(.failed("clipboard_protected"))
     }
@@ -245,7 +263,7 @@ enum TextInjector {
   }
 
   private static func insertViaPasteboard(
-    text: String, pasteboard: NSPasteboard, generation: Int, precheckMs: Int, captureObservationTarget: Bool,
+    requestId: String, text: String, pasteboard: NSPasteboard, generation: Int, precheckMs: Int, captureObservationTarget: Bool,
     deadline: DispatchTime?, validate: () -> String?, completion: @escaping (Outcome, Timing) -> Void
   ) {
     guard pasteboard.changeCount == generation, let archived = takeUserArchive(pasteboard) else {
@@ -255,7 +273,7 @@ enum TextInjector {
     // Freeze control state before setting the clipboard; do not query AX in the clipboard read callback.
     let observationTargetId = captureObservationTarget ? FocusContext.focusedTargetIdentity() : nil
     let paste = DeferredPaste(
-      text: text, archived: archived, precheckMs: precheckMs,
+      requestId: requestId, text: text, archived: archived, precheckMs: precheckMs,
       observationTargetId: observationTargetId, completion: completion)
     let item = NSPasteboardItem()
     guard item.setDataProvider(paste, forTypes: [.string]), item.setData(Data(), forType: transientType) else {
@@ -277,13 +295,15 @@ enum TextInjector {
     paste.changeCount = prepared
     deferred = paste
 
-    guard deadline.map({ DispatchTime.now() < $0 }) ?? true, sendCommandKey(virtualKey: 9) else {  // 9 = V
+    guard let pasteChord = CommandChord(key: CGKeyCode(kVK_ANSI_V)),
+          deadline.map({ DispatchTime.now() < $0 }) ?? true else {
       paste.state = .abandoned
       archived.restore(pasteboard, ifUnchanged: paste.changeCount)
       return paste.settle(.failed("clipboard_protected"))
     }
+    guard pasteChord.postIfIdle() else { return finishUnconsumed(paste, deadline: deadline) }
     paste.keyPostedAt = ProcessInfo.processInfo.systemUptime
-    let timeout = DispatchWorkItem { deferredTimedOut(paste) }
+    let timeout = DispatchWorkItem { finishUnconsumed(paste, deadline: deadline) }
     paste.timeout = timeout
     // The full read timeout must not outlive the main process's request.
     let limit = DispatchTime.now() + readTimeout
@@ -353,33 +373,13 @@ enum TextInjector {
     paste.settle(.failed("clipboard_protected"))
   }
 
-  private static func deferredTimedOut(_ paste: DeferredPaste) {
+  private static func finishUnconsumed(_ paste: DeferredPaste, deadline: DispatchTime?) {
     guard paste.state == .waiting else { return }
-    // The provider already holds the complete text. Leave it available for a
-    // manual paste without creating another copy after cancellation or timeout.
-    paste.state = .abandoned
-    guard NSPasteboard.general.changeCount == paste.changeCount else {
+    if let deadline, DispatchTime.now() >= deadline {
+      paste.state = .abandoned
       return paste.settle(.failed("clipboard_protected"))
     }
-    paste.settle(.copied)
-  }
-
-  /// Combine Cmd+<key> once. It must be delivered using `.cghidEventTap`; otherwise, some applications may not receive it.
-  private static func sendCommandKey(virtualKey: CGKeyCode) -> Bool {
-    guard let source = CGEventSource(stateID: .combinedSessionState) else { return false }
-    // Suppress the local keyboard state to prevent modifier keys such as Fn that the user is still holding from being mixed into the synthesis events.
-    source.setLocalEventsFilterDuringSuppressionState(
-      [.permitLocalMouseEvents, .permitSystemDefinedEvents], state: .eventSuppressionStateSuppressionInterval)
-
-    guard
-      let keyDown = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: true),
-      let keyUp = CGEvent(keyboardEventSource: source, virtualKey: virtualKey, keyDown: false)
-    else { return false }
-
-    keyDown.flags = .maskCommand
-    keyUp.flags = .maskCommand
-    keyDown.post(tap: .cghidEventTap)
-    keyUp.post(tap: .cghidEventTap)
-    return true
+    // A user-facing fallback must be an ordinary copy, not a transient, local-only promise.
+    materialize(paste, options: [])
   }
 }

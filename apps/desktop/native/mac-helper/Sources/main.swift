@@ -115,6 +115,9 @@ private func dispatch(line: Data) {
     // macOS does not have a publicly available API for detecting global shortcut usage; known system combinations are rejected by the shared contract.
     HelperProtocol.emitResult(id: id, data: ["checked": false, "available": true])
 
+  case "cancel-insert":
+    TextInjector.cancelInsertion(requestId: id)
+
   case "insert-text":
     let text = object["text"] as? String ?? ""
     let expectedTargetId = object["expectedTargetId"] as? String
@@ -144,7 +147,7 @@ private func dispatch(line: Data) {
     }
     // The result is returned after the target reads the text or waits for a timeout; during the waiting period, the main thread continues to serve the callbacks.
     TextInjector.insert(
-      text: text, captureObservationTarget: object["captureObservationTarget"] as? Bool == true,
+      requestId: id, text: text, captureObservationTarget: object["captureObservationTarget"] as? Bool == true,
       deadlineMs: deadlineMs, targetMatches: targetMatches
     ) { outcome, timing in
       var data = timing.wireFields
