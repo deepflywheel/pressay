@@ -1113,3 +1113,23 @@ it('Windows 协议适配保留写作新增的空选区保护参数', async () =>
     requireEmptySelection: true,
   });
 });
+
+it('Windows 备份失败、任何格式不可读或备份期间剪贴板更新时不得清空原内容或再次复制', () => {
+  const source = readFileSync(path.join(appRoot, 'native/windows-helper/TextInjector.cs'), 'utf8');
+  const archive = source.slice(
+    source.indexOf('private static DataObject? ArchiveClipboard()'),
+    source.indexOf('private static bool TryRestoreClipboard'),
+  );
+  expect(archive).toContain('if (Win32.IsClipboardEmpty(owner)) return null');
+  expect(archive).toContain(
+    '?? throw new InvalidOperationException("clipboard_format_unavailable")',
+  );
+  expect(archive).not.toContain('catch');
+  expect(archive).toContain('stream.CopyTo(copy)');
+  expect(archive).toContain('image.Clone()');
+  expect(source).toMatch(/if \(backup is null\)[\s\S]*?"clipboard_protected"[\s\S]*?return;/);
+  expect(source).toMatch(
+    /OpenClipboardWithRetry\(owner\)[\s\S]*?GetClipboardSequenceNumber\(\) != sequence \|\| !Win32.EmptyClipboard\(\)/,
+  );
+  expect(source).toContain('if (replaced) RestoreClipboard(archived)');
+});
