@@ -328,7 +328,7 @@ internal static class Win32
         return EditableFocusEvidence.Unknown;
     }
 
-    private static bool IsClassicEdit(IntPtr window)
+    internal static bool IsClassicEdit(IntPtr window)
     {
         var className = new StringBuilder(256);
         return GetClassName(window, className, className.Capacity) > 0 &&
@@ -339,27 +339,30 @@ internal static class Win32
     /// The Classic Edit/RichEdit control can process clipboard messages synchronously, making it more reliable than the Ctrl+V/C combination.
     /// Self-painted controls like Chromium do not follow this path, and the calling party continues to use SendInput for backward compatibility.
     /// </summary>
-    internal static bool TrySendClipboardMessage(uint message)
+    internal readonly record struct PasteTarget(IntPtr Foreground, IntPtr Focus);
+    internal static PasteTarget? CurrentPasteTarget()
     {
         var foreground = GetForegroundWindow();
-        if (foreground == IntPtr.Zero) return false;
+        if (foreground == IntPtr.Zero) return null;
         var threadId = GetWindowThreadProcessId(foreground, out _);
-        if (threadId == 0) return false;
-
         var info = new GuiThreadInfo { Size = (uint)Marshal.SizeOf<GuiThreadInfo>() };
-        if (!GetGUIThreadInfo(threadId, ref info) || info.Focus == IntPtr.Zero) return false;
+        if (threadId == 0 || !GetGUIThreadInfo(threadId, ref info) || info.Focus == IntPtr.Zero) return null;
+        return new PasteTarget(foreground, info.Focus);
+    }
 
-        if (!IsClassicEdit(info.Focus)) return false;
-
+    internal static bool TrySendClipboardMessage(uint message, PasteTarget target, Func<bool> active)
+    {
         const uint abortIfHung = 0x0002;
-        return SendMessageTimeout(
-            info.Focus,
+        if (CurrentPasteTarget() != target || !active()) return false;
+        _ = SendMessageTimeout(
+            target.Focus,
             message,
             UIntPtr.Zero,
             IntPtr.Zero,
             abortIfHung,
             500,
-            out _) != IntPtr.Zero;
+            out _);
+        return true;
     }
 
     internal static bool SendChord(ushort modifier, ushort key)

@@ -819,6 +819,7 @@ describe('Windows 分发包', () => {
       'set-key-capture-mode',
       'check-key-binding',
       'insert-text',
+      'cancel-insert',
       'context',
     ]) {
       expect(source).toContain(`case "${command}"`);
@@ -863,7 +864,7 @@ describe('Windows 分发包', () => {
     );
     const win32 = readFileSync(path.join(appRoot, 'native/windows-helper/Win32.cs'), 'utf8');
 
-    expect(injector).toContain('TrySendClipboardMessage(Win32.WmPaste)');
+    expect(injector).toContain('TrySendClipboardMessage(Win32.WmPaste, target, active)');
     expect(injector).toContain('SendChord((ushort)Win32.VkControl, VkV)');
     expect(win32).toContain('Contains("EDIT", StringComparison.OrdinalIgnoreCase)');
     expect(win32).toContain('SendMessageTimeout(');
@@ -1127,9 +1128,33 @@ it('Windows 备份失败、任何格式不可读或备份期间剪贴板更新�
   expect(archive).not.toContain('catch');
   expect(archive).toContain('stream.CopyTo(copy)');
   expect(archive).toContain('image.Clone()');
-  expect(source).toMatch(/if \(backup is null\)[\s\S]*?"clipboard_protected"[\s\S]*?return;/);
+  expect(source).toMatch(
+    /if \(backup is null \|\| !CanCommit\(\)\)[\s\S]*?"clipboard_protected"[\s\S]*?return;/,
+  );
   expect(source).toMatch(
     /OpenClipboardWithRetry\(owner\)[\s\S]*?GetClipboardSequenceNumber\(\) != sequence \|\| !Win32.EmptyClipboard\(\)/,
   );
   expect(source).toContain('if (replaced) RestoreClipboard(archived)');
+});
+
+it('Windows 备份后在 MTA 重验控件与选区，STA 交付前再次检查时限、取消和焦点，经典控件超时不再发快捷键', () => {
+  const program = readFileSync(path.join(appRoot, 'native/windows-helper/Program.cs'), 'utf8');
+  const injector = readFileSync(
+    path.join(appRoot, 'native/windows-helper/TextInjector.cs'),
+    'utf8',
+  );
+  const backup = program.indexOf('TextInjector.Prepare(');
+  const selection = program.indexOf('SelectionReader.Snapshot()', backup);
+  const validate = program.indexOf('FocusContext.FocusedTargetIdentity()', selection);
+  const post = program.indexOf('TextInjector.Insert(');
+  expect(backup).toBeGreaterThan(-1);
+  expect(selection).toBeGreaterThan(backup);
+  expect(validate).toBeGreaterThan(selection);
+  expect(post).toBeGreaterThan(validate);
+  expect(program).toContain('PendingInserts.ContainsKey(id)');
+  expect(program).toContain('start.ElapsedMilliseconds < deadline - now');
+  expect(injector).toContain('active() && Win32.CurrentPasteTarget() == target');
+  expect(injector).toMatch(
+    /Win32.IsClassicEdit\(target.Focus\)\s*\? !Win32.TrySendClipboardMessage[\s\S]*?: !CanCommit\(\) \|\| !Win32.SendChord/,
+  );
 });

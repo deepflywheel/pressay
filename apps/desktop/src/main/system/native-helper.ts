@@ -30,6 +30,7 @@ interface PendingRequest {
   resolve(data: Record<string, unknown>): void;
   reject(error: Error): void;
   timer: NodeJS.Timeout;
+  inserting: boolean;
 }
 
 const REQUEST_TIMEOUT_MS = 5_000;
@@ -38,7 +39,7 @@ const REQUEST_TIMEOUT_MS = 5_000;
  * delivery 「Write the path」); here, we leave an additional margin for pre-checking and delivering the secure input field, which must be longer than that.
  */
 const INSERT_TEXT_TIMEOUT_MS = 6_000;
-const MAC_INSERT_REPLY_MARGIN_MS = 250;
+const INSERT_REPLY_MARGIN_MS = 250;
 const READY_TIMEOUT_MS = 5_000;
 const RESTART_BACKOFF_MS = [500, 1_000, 2_000, 5_000, 10_000];
 
@@ -136,6 +137,7 @@ export class NativeHelper extends EventEmitter {
   private child: ChildProcessWithoutNullStreams | null = null;
   private buffer = '';
   private nextRequestId = 1;
+  private insertionGeneration = 0;
   private readonly pending = new Map<string, PendingRequest>();
   private restartAttempts = 0;
   private stopping = false;
@@ -387,17 +389,18 @@ export class NativeHelper extends EventEmitter {
     payload: Record<string, unknown> = {},
     timeoutMs = REQUEST_TIMEOUT_MS,
   ): Promise<Record<string, unknown>> {
+    const generation = this.insertionGeneration;
     await this.start();
+    if (cmd === 'insert-text' && generation !== this.insertionGeneration)
+      return { inserted: false, reason: 'clipboard_protected' };
     const child = this.child;
     if (!child || !this.ready) throw new Error('原生 helper 未就绪');
 
     const id = String(this.nextRequestId++);
     return new Promise((resolve, reject) => {
-      // Start both clocks after the handshake. Leave time for the Mac helper to report its decision.
+      // Start both clocks after the handshake. Leave time for the helper to report its decision.
       const deadlineMs =
-        cmd === 'insert-text' && process.platform === 'darwin'
-          ? Date.now() + timeoutMs - MAC_INSERT_REPLY_MARGIN_MS
-          : undefined;
+        cmd === 'insert-text' ? Date.now() + timeoutMs - INSERT_REPLY_MARGIN_MS : undefined;
       const timer = setTimeout(() => {
         this.pending.delete(id);
         // The helper may still be reading the original clipboard. Never race it with a second write.
@@ -406,7 +409,7 @@ export class NativeHelper extends EventEmitter {
         reject(new Error(`原生 helper 调用超时：${cmd}`));
       }, timeoutMs);
 
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(id, { resolve, reject, timer, inserting: cmd === 'insert-text' });
       child.stdin.write(`${JSON.stringify({ id, cmd, ...payload, deadlineMs })}\n`);
     });
   }
@@ -475,15 +478,26 @@ export class NativeHelper extends EventEmitter {
     return { checked: Boolean(data['checked']), available: Boolean(data['available']) };
   }
 
+  cancelInsertion(): void {
+    this.insertionGeneration++;
+    if (process.platform !== 'win32' || !this.child?.stdin.writable) return;
+    for (const [id, request] of this.pending) {
+      if (request.inserting)
+        this.child.stdin.write(`${JSON.stringify({ id, cmd: 'cancel-insert' })}\n`);
+    }
+  }
+
   async insertText(
     text: string,
     {
       expectedTargetId,
+      expectedWindowId,
       requireEmptySelection,
       expectedSelection,
       captureObservationTarget,
     }: {
       expectedTargetId?: string;
+      expectedWindowId?: string;
       requireEmptySelection?: boolean;
       expectedSelection?: string;
       captureObservationTarget?: boolean;
@@ -495,6 +509,7 @@ export class NativeHelper extends EventEmitter {
         {
           text,
           ...(expectedTargetId ? { expectedTargetId } : {}),
+          ...(expectedWindowId ? { expectedWindowId } : {}),
           ...(requireEmptySelection ? { requireEmptySelection: true } : {}),
           ...(expectedSelection === undefined ? {} : { expectedSelection }),
           ...(captureObservationTarget ? { captureObservationTarget: true } : {}),

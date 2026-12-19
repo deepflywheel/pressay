@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -9,6 +10,7 @@ namespace Pressay.WindowsHelper;
 internal static class Program
 {
     private static CommandHost? host;
+    private static readonly ConcurrentDictionary<string, byte> PendingInserts = new();
 
     [STAThread]
     private static void Main(string[] args)
@@ -60,6 +62,7 @@ internal static class Program
                 Dispatch(line);
             }
 
+            PendingInserts.Clear();
             try { host?.BeginInvoke(Application.ExitThread); }
             catch (InvalidOperationException) { }
         })
@@ -127,63 +130,25 @@ internal static class Program
                         HelperProtocol.Result(id, Win32.ProbeHotKey(binding));
                         return;
                     }
+                case "cancel-insert":
+                    PendingInserts.TryRemove(id, out _);
+                    return;
                 case "insert-text":
                     {
-                        var text = root.TryGetProperty("text", out var value) ? value.GetString() ?? "" : "";
-                        var expectedTargetId = root.TryGetProperty("expectedTargetId", out var targetValue)
-                            ? targetValue.GetString()
-                            : null;
-                        var targetMatches =
-                            expectedTargetId is null ||
-                            string.Equals(
-                                expectedTargetId,
-                                FocusContext.FocusedTargetIdentity(),
-                                StringComparison.Ordinal);
-                        if (!targetMatches)
+                        var commandData = root.Clone();
+                        var target = Win32.CurrentPasteTarget();
+                        if (!PendingInserts.TryAdd(id, 0)) return;
+                        // Keep stdin responsive to cancellation while the STA archives the clipboard.
+                        _ = Task.Run(() =>
                         {
-                            HelperProtocol.Result(id, new { inserted = false, reason = "target_changed" });
-                            return;
-                        }
-                        // Clipboard, delayed rendering messages, and recovery timers all belong to the WinForms STA message loop.
-                        // command-reader is a MTA without a message loop; creating a Timer there will never tick.
-                        // The transfer text will remain in the user's clipboard permanently. The hidden form thread will be executed uniformly.
-                        // The result is not returned until the target reads the text or a timeout occurs, so no waiting is done here.
-                        var requireEmptySelection = root.TryGetProperty("requireEmptySelection", out var emptyFlag) && emptyFlag.ValueKind == JsonValueKind.True;
-                        var expectedSelection = root.TryGetProperty("expectedSelection", out var selectionValue) &&
-                            selectionValue.ValueKind == JsonValueKind.String ? selectionValue.GetString() : null;
-                        if (requireEmptySelection || expectedSelection is not null)
-                        {
-                            var selected = SelectionReader.Snapshot();
-                            var hasSelectedText = selected.TryGetValue("selectedText", out var selectedText);
-                            var selectionMatches = requireEmptySelection
-                                ? selected.TryGetValue("reason", out var reason) && Equals(reason, "empty") && !hasSelectedText
-                                : hasSelectedText && string.Equals(selectedText as string, expectedSelection, StringComparison.Ordinal);
-                            if (!selectionMatches || expectedTargetId != FocusContext.FocusedTargetIdentity())
+                            try { InsertText(id, commandData, target); }
+                            catch (Exception error)
                             {
-                                HelperProtocol.Result(id, new { inserted = false, reason = "target_changed" });
-                                return;
+                                HelperProtocol.Log($"insert_failed:{error.GetType().Name}");
+                                HelperProtocol.Result(id, new { inserted = false, reason = "clipboard_protected" });
                             }
-                        }
-                        var captureObservationTarget = root.TryGetProperty("captureObservationTarget", out var observeTarget)
-                            && observeTarget.ValueKind == JsonValueKind.True;
-                        // UIA remains in the MTA command thread, isolated from the STA's clipboard message loop.
-                        var observationTargetId = captureObservationTarget ? FocusContext.FocusedTargetIdentity() : null;
-                        var archive = OnHookThread(() => TextInjector.Prepare(host!.Handle));
-                        OnHookThread(() => TextInjector.Insert(
-                            text,
-                            archive,
-                            observationTargetId,
-                            outcome => HelperProtocol.Result(id, new
-                            {
-                                inserted = outcome.Inserted,
-                                reason = outcome.Reason,
-                                readWaitMs = outcome.ReadWaitMs,
-                                readerApp = outcome.ReaderApp,
-                                skippedReaderApp = outcome.SkippedReaderApp,
-                                renderFailures = outcome.RenderFailures,
-                                renderError = outcome.RenderError,
-                                observationTargetId = outcome.ObservationTargetId,
-                            })));
+                            finally { PendingInserts.TryRemove(id, out _); }
+                        });
                         return;
                     }
                 case "context":
@@ -263,6 +228,73 @@ internal static class Program
             HelperProtocol.Log($"command_failed:{error.GetType().Name}:{error.Message}");
             HelperProtocol.Failure(id, "command_failed");
         }
+    }
+
+    private static void InsertText(string id, JsonElement root, Win32.PasteTarget? target)
+    {
+        var text = root.TryGetProperty("text", out var value) ? value.GetString() ?? "" : "";
+        var expectedWindow = root.TryGetProperty("expectedWindowId", out var window) ? window.GetString() : null;
+        var expectedTargetId = root.TryGetProperty("expectedTargetId", out var focus) ? focus.GetString() : null;
+        var requireEmptySelection = root.TryGetProperty("requireEmptySelection", out var empty) && empty.ValueKind == JsonValueKind.True;
+        var expectedSelection = root.TryGetProperty("expectedSelection", out var selectedValue) ? selectedValue.GetString() : null;
+        var observe = root.TryGetProperty("captureObservationTarget", out var capture) && capture.ValueKind == JsonValueKind.True;
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var deadline = root.TryGetProperty("deadlineMs", out var deadlineValue) ? deadlineValue.GetInt64() : now + 5_750;
+        var start = Stopwatch.StartNew();
+        bool Active() => PendingInserts.ContainsKey(id) && start.ElapsedMilliseconds < deadline - now &&
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() < deadline;
+        bool ValidWindow() => target is not null && Win32.CurrentPasteTarget() == target &&
+            (expectedWindow is null || expectedWindow == target.Value.Foreground.ToInt64().ToString());
+
+        if (!Active())
+        {
+            HelperProtocol.Result(id, new { inserted = false, reason = "clipboard_protected" });
+            return;
+        }
+        if (!ValidWindow() || (expectedTargetId is not null && expectedTargetId != FocusContext.FocusedTargetIdentity()))
+        {
+            HelperProtocol.Result(id, new { inserted = false, reason = "target_changed" });
+            return;
+        }
+        var archive = OnHookThread(() => TextInjector.Prepare(host!.Handle));
+        if (archive is null || !Active() || !ValidWindow())
+        {
+            var refusal = archive is null || !Active() ? "clipboard_protected" : "target_changed";
+            HelperProtocol.Result(id, new { inserted = false, reason = refusal });
+            return;
+        }
+
+        // UI Automation runs on the MTA worker only, after potentially slow clipboard reads.
+        var currentTargetId = expectedTargetId is not null || observe ? FocusContext.FocusedTargetIdentity() : null;
+        var matches = expectedTargetId is null || expectedTargetId == currentTargetId;
+        if (matches && (requireEmptySelection || expectedSelection is not null))
+        {
+            var selected = SelectionReader.Snapshot();
+            var hasText = selected.TryGetValue("selectedText", out var selectedText);
+            matches = expectedTargetId is not null && (requireEmptySelection
+                ? selected.TryGetValue("reason", out var reason) && Equals(reason, "empty") && !hasText
+                : hasText && string.Equals(selectedText as string, expectedSelection, StringComparison.Ordinal))
+                && expectedTargetId == FocusContext.FocusedTargetIdentity();
+        }
+        if (!matches || !ValidWindow() || !Active())
+        {
+            HelperProtocol.Result(id, new { inserted = false, reason = Active() ? "target_changed" : "clipboard_protected" });
+            return;
+        }
+
+        OnHookThread(() => TextInjector.Insert(
+            text, archive, observe ? currentTargetId : null, target!.Value, Active,
+                outcome => HelperProtocol.Result(id, new
+                {
+                    inserted = outcome.Inserted,
+                    reason = outcome.Reason,
+                    readWaitMs = outcome.ReadWaitMs,
+                    readerApp = outcome.ReaderApp,
+                    skippedReaderApp = outcome.SkippedReaderApp,
+                    renderFailures = outcome.RenderFailures,
+                    renderError = outcome.RenderError,
+                    observationTargetId = outcome.ObservationTargetId,
+                })));
     }
 
     private static object PermissionSnapshot() => new

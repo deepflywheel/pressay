@@ -128,6 +128,7 @@ const historyStore = {
   list: vi.fn(() => []),
 };
 const nativeHelper = {
+  cancelInsertion: vi.fn(),
   dictationContext: vi.fn(
     async (_phase?: string, _target?: string): Promise<DictationContext | null> => null,
   ),

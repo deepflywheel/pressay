@@ -340,6 +340,13 @@ async function verifyInsertion(request, architecture, helperLogs) {
     ) {
       throw new Error(`${architecture} 已绑定控件的观察快照不可读：${String(field.reason)}`);
     }
+    const expired = await request('insert-text', {
+      text: 'late-paste',
+      expectedTargetId: context.focusTargetId,
+      deadlineMs: Date.now() - 1,
+    });
+    if (expired.inserted !== false || expired.reason !== 'clipboard_protected')
+      throw new Error(`${architecture} 过期请求仍取得粘贴许可`);
     const inserted = await request('insert-text', {
       text: marker,
       expectedTargetId: context.focusTargetId,

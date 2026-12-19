@@ -66,6 +66,7 @@ type DeliveryAbortCause = 'aborted' | 'voided' | 'superseded' | 'run-ended';
 export interface DeliveryAttempt {
   readonly initialSelectionEmpty: boolean;
   commandTargetId?: string;
+  windowsTarget?: { expectedWindowId?: string; expectedTargetId?: string };
   commandContext?: ReturnType<typeof writingContext>;
   readonly outcome: RunOutcome;
   readonly target: FocusTargetSnapshot | null;
@@ -395,6 +396,14 @@ export class VoiceDelivery {
       return { ok: false, reason: block, appName };
     if (block === 'pressay') return { ok: false, reason: 'pressay-surface', appName };
     if (block === 'no-external-app') return { ok: false, reason: 'target-lost', appName };
+    if (process.platform === 'win32') {
+      attempt.windowsTarget = {
+        ...(typeof raw['windowId'] === 'string' ? { expectedWindowId: raw['windowId'] } : {}),
+        ...(typeof raw['focusTargetId'] === 'string'
+          ? { expectedTargetId: raw['focusTargetId'] }
+          : {}),
+      };
+    }
     const explicitlyNonEditable = raw['editable'] === false;
     return {
       ok: true,
@@ -414,12 +423,13 @@ export class VoiceDelivery {
       text,
       attempt.commandTargetId
         ? {
+            ...attempt.windowsTarget,
             expectedTargetId: attempt.commandTargetId,
             ...(attempt.outcome.delivery === 'replace'
               ? { expectedSelection: attempt.outcome.selection ?? '' }
               : { requireEmptySelection: true }),
           }
-        : { captureObservationTarget },
+        : { ...attempt.windowsTarget, captureObservationTarget },
     );
     logger.event(result.inserted ? 'info' : 'warn', {
       eventName: 'voice.delivery.injection',
