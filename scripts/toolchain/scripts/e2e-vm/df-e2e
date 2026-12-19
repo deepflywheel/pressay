@@ -42,7 +42,7 @@ TART="$(command -v tart || echo /opt/homebrew/bin/tart)"
 HOST_RSYNC="$(command -v /opt/homebrew/bin/rsync || command -v rsync)"
 STATE_DIR="$STATE_HOME/state"
 OUT_DIR="$STATE_HOME/out"
-SEED_SCHEMA="12"  # 12: The product workspace root directly serves as the customer machine image root
+SEED_SCHEMA="13"  # Use the verified native Electron archive and install offline.
 CACHE_PREFIX="$NS-cache"
 CACHE_STATE_DIR="$STATE_DIR/caches"
 BASE_IDENTITY="$STATE_DIR/base.identity"
@@ -282,6 +282,7 @@ for name in ('pnpm-lock.yaml','pnpm-workspace.yaml','.npmrc','.nvmrc'):
     candidate = workspace / name
     if candidate.is_file(): selected.add(candidate)
 # The installation entry and its environment closure are also part of the seed input.
+selected.add(workspace / 'scripts/verification/e2e/electron-seed.mjs')
 for candidate in (workspace / 'scripts').glob('*.mjs'):
     selected.add(candidate)
 release_directories = subprocess.check_output(
@@ -664,8 +665,12 @@ build_seed_cache() {
   else
     gssh "cd $(remote_quote "$GUEST_REPO") && node scripts/runtime/product-command.mjs install"
   fi
-  # The new version of the Electron npm package requires an explicit installer to be run. The binary and dependencies are included in the candidate image and checked by proof.
-  gssh "cd $(remote_quote "$GUEST_REPO/apps/desktop") && pnpm exec install-electron --no"
+  # Only a verified ZIP crosses the host/guest boundary. The guest's own
+  # package metadata authenticates the transfer before the offline install.
+  local archive staged="$GUEST_WORK/.df-e2e-electron-$txn.zip"
+  archive="$(node "$host_repo/scripts/verification/e2e/electron-seed.mjs" prepare)"
+  scp "${SSH_OPTS[@]}" "$archive" "$GUEST_USER@$ACTIVE_IP:$staged"
+  gssh "cd $(remote_quote "$GUEST_REPO") && node scripts/verification/e2e/electron-seed.mjs install $(remote_quote "$staged") && rm -f $(remote_quote "$staged")"
   log "离线复验依赖 seed"
   gssh "cd $(remote_quote "$GUEST_REPO") && node scripts/runtime/product-command.mjs install --offline --reporter=silent"
   gssh "rm -rf $(remote_quote "$GUEST_REPO/apps/desktop/.e2e-user-data") $(remote_quote "$GUEST_REPO/artifacts/desktop/runtime-shells")"
