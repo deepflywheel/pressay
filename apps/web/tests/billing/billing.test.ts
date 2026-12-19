@@ -93,6 +93,22 @@ it('错误只暴露稳定行动，不将上游诊断message转入页面', async 
 
   await expect(billingApi.account()).rejects.toBeInstanceOf(BillingError);
 });
+it.each([
+  [401, '', 'reauth'],
+  [401, '{"code":"internal_error"}', 'reauth'],
+  [503, '{"code":"unauthorized"}', 'report_defect'],
+  [403, '{"code":"unauthorized"}', 'report_defect'],
+  [409, '{"code":"conflict"}', 'reread_then_retry'],
+] as const)('受保护账单返回 %s 且正文为 %s 时客户端执行 %s', async (status, body, action) => {
+  vi.stubGlobal('fetch', async () => new Response(body, { status }));
+  await expect(billingApi.account()).rejects.toMatchObject({ action, status });
+});
+it('公开验证码请求的 401 不退出已登录的账单账号', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ code: 'unauthorized' }, { status: 401 }));
+  await expect(
+    billingApi.challenge('test@example.com', 'en-US', new AbortController().signal),
+  ).rejects.toMatchObject({ action: 'report_defect', status: 401 });
+});
 describe('有界本地轮询', () => {
   it('到终态停止且只读接口，不继续等待', async () => {
     vi.useFakeTimers();
