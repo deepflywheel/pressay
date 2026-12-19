@@ -40,6 +40,15 @@ import {
 setupVoiceRunControllerTest();
 
 describe('交付（deliver）', () => {
+  it('Windows 口述将成稿时的前台窗口和控件身份交给原生层再次核对', async () => {
+    onPlatform('win32');
+    await deliver('新正文');
+    expect(nativeHelper.insertText).toHaveBeenCalledWith('新正文', {
+      expectedWindowId: startFocusRaw.windowId,
+      expectedTargetId: startFocusRaw.focusTargetId,
+      captureObservationTarget: true,
+    });
+  });
   it.each([
     { scenario: '普通输入区', secure: false },
     { scenario: '安全输入区', secure: true },
@@ -131,6 +140,7 @@ describe('交付（deliver）', () => {
     expect(nativeHelper.insertText).toHaveBeenCalledOnce();
     expect(voiceRunController.handleGlobalEscape()).toBe(true);
     expect(voiceRunController.getState()).toMatchObject(idleState());
+    expect(nativeHelper.cancelInsertion).toHaveBeenCalledOnce();
     completeInsert({ inserted, reason: null });
     await flushPromises();
     await flushPromises();

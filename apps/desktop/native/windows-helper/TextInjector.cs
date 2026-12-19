@@ -135,14 +135,17 @@ internal static class TextInjector
     }
 
     /// <summary>Return after the target reads the text or the wait times out. Both the call and callback run on the hidden form’s STA thread.</summary>
-    internal static void Insert(string text, ClipboardArchive? backup, string? observationTargetId, Action<InsertOutcome> completion)
+    internal static void Insert(
+        string text, ClipboardArchive? backup, string? observationTargetId, Win32.PasteTarget target,
+        Func<bool> active, Action<InsertOutcome> completion)
     {
         if (text.Length == 0)
         {
             completion(new InsertOutcome(true, null, null, null, null));
             return;
         }
-        if (backup is null)
+        bool CanCommit() => active() && Win32.CurrentPasteTarget() == target;
+        if (backup is null || !CanCommit())
         {
             completion(new InsertOutcome(false, "clipboard_protected", null, null, null));
             return;
@@ -151,7 +154,7 @@ internal static class TextInjector
         var paste = new DeferredPaste(text, archived, observationTargetId, completion);
         try
         {
-            if (!WriteDeferred(backup.Sequence, out var replaced))
+            if (!WriteDeferred(backup.Sequence, CanCommit, out var replaced))
             {
                 paste.Settle(false, "clipboard_protected");
                 if (replaced) RestoreClipboard(archived);
@@ -161,12 +164,13 @@ internal static class TextInjector
             paste.TargetProcessIds = Win32.ForegroundProcessIds();
             // Timing must start before sending: The WM_PASTE for the classic edit box is synchronous, meaning the reading occurs during the sending process.
             paste.KeyPosted = System.Diagnostics.Stopwatch.StartNew();
-            if (
-                !Win32.TrySendClipboardMessage(Win32.WmPaste) &&
-                !Win32.SendChord((ushort)Win32.VkControl, VkV)
-            )
+            // A timed-out synchronous message can still take effect. Never send a second paste.
+            if (!CanCommit() || Win32.GetClipboardOwner() != owner ||
+                (Win32.IsClassicEdit(target.Focus)
+                    ? !Win32.TrySendClipboardMessage(Win32.WmPaste, target, active)
+                    : !CanCommit() || !Win32.SendChord((ushort)Win32.VkControl, VkV)))
             {
-                Abandon(paste, "injection_failed");
+                Abandon(paste, "clipboard_protected");
                 RestoreClipboard(archived);
                 return;
             }
@@ -265,13 +269,13 @@ internal static class TextInjector
         }
     }
 
-    private static bool WriteDeferred(uint sequence, out bool replaced)
+    private static bool WriteDeferred(uint sequence, Func<bool> canCommit, out bool replaced)
     {
         replaced = false;
         if (!Win32.OpenClipboardWithRetry(owner)) return false;
         try
         {
-            if (Win32.GetClipboardSequenceNumber() != sequence || !Win32.EmptyClipboard()) return false;
+            if (!canCommit() || Win32.GetClipboardSequenceNumber() != sequence || !Win32.EmptyClipboard()) return false;
             replaced = true;
             if (pendingRestore is { } inherited)
             {

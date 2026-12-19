@@ -3038,6 +3038,7 @@ class VoiceRunController {
     attempt.abortCause ??= cause;
     // Read-only pre-check can be delayed and discarded; issued native writes continue to occupy space, avoiding double-pasting concurrency.
     if (!attempt.injecting) this.activeDelivery = null;
+    else nativeHelper.cancelInsertion();
     return attempt.outcome;
   }
 
