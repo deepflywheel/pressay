@@ -1771,6 +1771,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   // MARK: LOGOUT & DELETION
 
   const signOut = useCallback(async () => {
+    const guard = ownerEpoch.current.guard();
     const token = stateRef.current.auth?.session.accessToken;
     // Local clearance does not depend on server results, but cancellation failures cannot be silent: The token remains valid on the server until it naturally expires.
     if (token) {
@@ -1778,6 +1779,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         devlog('warn', 'auth.sign_out.revoke_failed', { message: errorMessage(error) });
       });
     }
+    if (!guard.valid() || token !== stateRef.current.auth?.session.accessToken) return;
     statsRef.current = null;
     setStats(null);
     setStatsSettled(false);

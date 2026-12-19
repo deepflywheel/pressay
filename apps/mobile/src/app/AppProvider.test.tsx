@@ -623,6 +623,41 @@ describe('登出与注销的本地清理不再静默吞错', () => {
     return { userId: user.id, session };
   }
 
+  it.each(['换号', '同账号重登'])(
+    '登出请求在途时旧凭据先失效并%s，迟到回执不得清理新会话',
+    async (mode) => {
+      probes.runtime.readStore.mockResolvedValue(signedInStore());
+      const renderer = await mount();
+      let complete!: () => void;
+      probes.api.deleteSession.mockImplementationOnce(
+        () =>
+          new Promise<undefined>((resolve) => {
+            complete = () => resolve(undefined);
+          }),
+      );
+      const pending = contextRef.current!.signOut();
+      await act(async () => {
+        contextRef.current!.adjudicateSessionError(
+          new ApiError('expired', 401, 'unauthorized'),
+          'a'.repeat(40),
+        );
+      });
+      if (mode === '换号') await signInOtherAccount();
+      else await signInSameOwner();
+      probes.runtime.writeAuth.mockClear();
+      probes.runtime.clearTransient.mockClear();
+      await act(async () => {
+        complete();
+        await pending;
+      });
+      await flush();
+      expect(contextRef.current!.state.auth?.session.accessToken).toBe('b'.repeat(40));
+      expect(probes.runtime.writeAuth).not.toHaveBeenCalled();
+      expect(probes.runtime.clearTransient).not.toHaveBeenCalled();
+      act(() => renderer.unmount());
+    },
+  );
+
   it('A 的注销回执在 B 登录后到达，只删除 A 的本机目录', async () => {
     probes.runtime.readStore.mockResolvedValue(signedInStore());
     const renderer = await mount();
