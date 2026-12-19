@@ -40,11 +40,10 @@ export async function schedule(commands, run, limit) {
     index,
     resources: [
       ...step.resources.filter((r) => r !== 'worktree'),
-      // Give the macOS guest a quiet boot and Swift compilation window. Keep the desktop lock
-      // for the entire macOS workload, then let iOS and desktop E2E overlap.
-      ...(paired && ['macos-host', 'ios-host'].includes(step.gateId) ? ['apple-host-compile'] : []),
-      // Playwright's browser pool can starve the guest SSH handshake even without
-      // the simulator. Never share a lane between browser E2E and a desktop guest.
+      // A cold simulator build can starve the Swift probes in either desktop
+      // guest. Keep browser workers off both guests as well. Once the desktop
+      // checks finish, the simulator and browser suite can run together.
+      ...(['ios-host', 'macos-host', 'e2e'].includes(step.gateId) ? ['apple-host-compile'] : []),
       ...(['web-e2e', 'macos-host', 'e2e'].includes(step.gateId) ? ['browser-or-guest'] : []),
       // Web coverage rebuilds the same Astro documentation output.
       ...(['docs:verify', 'web:verify'].includes(step.gateId) ? ['docs-build'] : []),
@@ -53,7 +52,7 @@ export async function schedule(commands, run, limit) {
   // Start the native builds early, while the other lane drains shorter apps.
   const priority = (id) =>
     hosts.has(id)
-      ? ({ 'macos-host': 3, 'ios-host': 2, e2e: 1 }[id] ?? 0)
+      ? ({ 'macos-host': 3, e2e: 2, 'ios-host': 1 }[id] ?? 0)
       : Number(id === 'mobile:verify');
   pending.sort((a, b) => priority(b.step.gateId) - priority(a.step.gateId));
   const active = new Set(),
@@ -74,7 +73,7 @@ export async function schedule(commands, run, limit) {
     results[index] = {
       name: '验证 pressay/' + step.gateId,
       ...result,
-      ...(paired ? { hostSchedule: 'macos-first-web-isolated' } : {}),
+      ...(paired ? { hostSchedule: 'desktop-guests-first' } : {}),
       startedAt,
       finishedAt: new Date().toISOString(),
       durationMs: Math.round(performance.now() - start),
