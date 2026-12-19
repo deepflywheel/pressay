@@ -266,11 +266,11 @@ function InsightCard({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-function BigNumber({ value, unit }: { value: string; unit: string }): ReactNode {
+function BigNumber({ value, unit }: { value: string | null; unit: string }): ReactNode {
   return (
     <>
-      <span className="home-number tabular-nums">{value}</span>
-      <span className="text-[13px] text-muted">{unit}</span>
+      <span className="home-number tabular-nums">{value ?? '—'}</span>
+      {value !== null && <span className="text-[13px] text-muted">{unit}</span>}
     </>
   );
 }
@@ -284,7 +284,7 @@ function SpeedCard({ summary }: { summary: InsightsSummary | null }): ReactNode 
           value={
             summary && summary.wordsPerMinute > 0
               ? summary.wordsPerMinute.toLocaleString(locale, { maximumFractionDigits: 0 })
-              : '—'
+              : null
           }
           unit={t('home.wpm')}
         />
@@ -312,7 +312,7 @@ function TimeCard({ minutes, label }: { minutes: number | null; label: string })
             </span>
           ))
         ) : (
-          <BigNumber value="—" unit={t('home.unit_minutes')} />
+          <BigNumber value={null} unit={t('home.unit_minutes')} />
         )}
       </div>
     </InsightCard>
@@ -325,7 +325,7 @@ function WordsCard({ summary }: { summary: InsightsSummary | null }): ReactNode 
     <InsightCard label={t('home.total_words')}>
       <div className="flex items-baseline gap-1.5 whitespace-nowrap">
         <BigNumber
-          value={summary ? formatInsightCount(summary.words, locale) : '—'}
+          value={summary ? formatInsightCount(summary.words, locale) : null}
           unit={t('home.words')}
         />
       </div>

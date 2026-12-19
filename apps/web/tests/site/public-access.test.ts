@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { pick } from '../../src/content/locale-copy';
 import { LOGIN_META, LOGIN_PAGE } from '../../src/content/login';
-import { DOWNLOAD_PAGE } from '../../src/content/download';
 
 import { LOCALES, pageHtml, read, readBuild, renders } from '../support/site';
 
@@ -15,8 +14,6 @@ import { LOCALES, pageHtml, read, readBuild, renders } from '../support/site';
  *
  * The login page text has been moved to `src/content/login.ts`, so the text assertions now retrieve values from the module instead of reading the component source code literals.
  * Reading the source code only proves that "this line of code exists in the file", while getting the value proves that "this field on this page is indeed that one".
- * The following two sets of literal values are left for **the promise itself** (no login on the public site, only use email for one-time verification code).
- * They are the policies that must be stated on this page. It's okay to change the copywriting, but it's not acceptable to change the promises completely.
  */
 /** Login Page = Astro Page + HeroUI Login Process Interaction Island + Process Rules Module. */
 const loginComponent = [
@@ -28,8 +25,7 @@ const baseLayout = read('src/layouts/base.astro');
 const loginSource = [loginComponent, baseLayout].join('\n');
 const robotsSource = read('src/pages/robots.txt.ts');
 
-/** "No login required for public website" - This promise can be presented in three languages on the download page. */
-const PUBLIC_SITE_NEEDS_NO_LOGIN = {
+const REMOVED_LOGIN_NOTICE = {
   'zh-CN': '浏览官网、下载 Pressay 都无需登录。',
   'en-US': 'You can browse the site and download Pressay without signing in.',
   'zh-TW': '瀏覽官網、下載 Pressay 都無需登入。',
@@ -72,19 +68,17 @@ describe('公开官网与账户鉴权', () => {
     expect(loginSource).not.toContain('accessToken');
   });
 
-  it('三种语言均在下载页说明公开站不要求登录，登录页直接提供邮箱验证码', () => {
+  it('三语下载页和登录页均不显示免登录说明，登录页直接提供邮箱验证码', () => {
     for (const { locale, prefix } of LOCALES) {
-      const claim = PUBLIC_SITE_NEEDS_NO_LOGIN[locale];
+      const notice = REMOVED_LOGIN_NOTICE[locale];
       const otp = EMAIL_OTP_SIGN_IN[locale];
-      // First, locate on the copywriting fact source: The commitment should be included in both the introduction and the page description fields. If it's hidden in another field, it's still considered lost.
       const intro = pick(locale, LOGIN_PAGE.intro);
       const description = pick(locale, LOGIN_META.description);
-      expect(pick(locale, DOWNLOAD_PAGE.accountNote)).toContain(claim);
       expect(description, `${locale} 登录页描述缺邮箱验证码说明`).toContain(otp);
       // Re-verification shows that all three languages are indeed rendered properly: `pick` appears only once in the source code, which does not prove that all three languages can be rendered.
       const html = pageHtml(prefix, 'login');
-      expect(pageHtml(prefix, 'download')).toContain(claim);
-      expect(html).not.toContain(claim);
+      expect(pageHtml(prefix, 'download')).not.toContain(notice);
+      expect(html).not.toContain(notice);
       expect(renders(html, intro), `${prefix} 登录页没渲染出完整导语`).toBe(true);
       expect(renders(html, pick(locale, LOGIN_PAGE.heading)), `${prefix} 登录页缺登录标题`).toBe(
         true,

@@ -655,12 +655,12 @@ describe('Hub 信息架构', () => {
     expect(localizationSource).toContain("'settings.auto_device': '自动选择（{value}）'");
   });
 
-  it('设置四个分区都在弹窗内打开，导航不混站外链接', () => {
+  it('弹窗内依次打开账户、设置、帮助、关于四个分区，导航不混站外链接', () => {
     const order = [
       "key: 'account'",
       "key: 'general', label: '设置'",
-      "key: 'about'",
       "key: 'help'",
+      "key: 'about'",
     ].map((token) => settingsSource.indexOf(token));
 
     expect(settingsSource).not.toContain("key: 'privacy'");
@@ -753,38 +753,37 @@ describe('Hub 信息架构', () => {
     expect(privacySource).toContain('onPress={onOpenHistory}');
   });
 
-  it('关于是只读页：版本与检查更新之后依次是隐私政策、服务条款', () => {
-    const order = ['title="版本"', "open('/privacy')", "open('/terms')"].map((token) =>
-      aboutSource.indexOf(token),
-    );
+  it('关于是只读页，版本与检查更新之后依次是版本说明、隐私政策、服务条款', () => {
+    const order = [
+      'title="版本"',
+      'label="检查更新"',
+      "open('/updates')",
+      "open('/privacy')",
+      "open('/terms')",
+    ].map((token) => aboutSource.indexOf(token));
 
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((left, right) => left - right)).toEqual(order);
-    expect(aboutSource).toContain('label="检查更新"');
     // Only internal paths are stored. The language prefix is determined by localizedWebUrl based on the current interface language.
     // Writing fixed URLs will send English and Chinese users to Simplified Chinese websites (the localization rules).
     expect(aboutSource).toContain('window.open(localizedWebUrl(locale, path))');
     expect(aboutSource).not.toContain('https://pressay.ai');
-    // Version notes are included in the help, no need to repeat the "View Product Updates" section; both switches and guidance do not belong under "About".
     expect(aboutSource).not.toContain('查看产品更新');
-    expect(aboutSource).not.toContain('/updates');
     expect(aboutSource).not.toContain('Switch');
     expect(aboutSource).not.toContain('openOnboarding');
   });
 
-  it('帮助分区依次提供使用引导、帮助中心、版本说明与联系我们', () => {
-    const order = [
-      'title="使用引导"',
-      'title="帮助中心"',
-      'title="版本说明"',
-      "title={t('help.contact_us')}",
-    ].map((token) => helpSource.indexOf(token));
+  it('帮助分区依次提供使用引导、帮助中心与联系我们，版本说明仅在关于展示', () => {
+    const order = ['title="使用引导"', 'title="帮助中心"', "title={t('help.contact_us')}"].map(
+      (token) => helpSource.indexOf(token),
+    );
 
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((left, right) => left - right)).toEqual(order);
     expect(helpSource).toContain('bridge().windows.openOnboarding()');
     expect(helpSource).toContain("open('/help')");
-    expect(helpSource).toContain("open('/updates')");
+    expect(helpSource).toContain("open('/contact')");
+    expect(helpSource).not.toContain('/updates');
     expect(helpSource).toContain('window.open(localizedWebUrl(locale, path))');
   });
 

@@ -96,6 +96,34 @@ it.each([
   expect(signOut).not.toHaveBeenCalled();
 });
 
+it('macOS 展开账户菜单后，仅设置项提示 ⌘, 且保留独立的无障碍名称', async () => {
+  await render();
+  await click(trigger());
+  const settings = findAction(menu()!, '设置');
+  expect(menu()?.querySelectorAll('kbd')).toHaveLength(1);
+  const shortcut = settings.querySelector('kbd')!;
+  expect(shortcut.textContent).toBe('⌘,');
+  expect(shortcut.id).toBeTruthy();
+  expect(settings.getAttribute('aria-describedby')?.split(' ')).toContain(shortcut.id);
+  expect(settings.getAttribute('aria-label')).toBe('设置');
+});
+
+it('Windows 展开账户菜单后，设置项不提示 macOS 快捷键', async () => {
+  vi.spyOn(window.pressay.app, 'getPlatform').mockReturnValue('win32');
+  await render();
+  await click(trigger());
+  const settings = findAction(menu()!, '设置');
+  expect(settings.querySelector('kbd')).toBeNull();
+  expect(settings.hasAttribute('aria-describedby')).toBe(false);
+});
+
+it('展开账户菜单时侧栏入口保留箭头，菜单内账户行不显示行尾箭头', async () => {
+  await render();
+  await click(trigger());
+  expect(trigger().querySelector(':scope > svg')).not.toBeNull();
+  expect(findAction(menu()!, '账户').querySelector(':scope > svg')).toBeNull();
+});
+
 it.each([
   ['free', 'Free'],
   ['pro', 'Pro'],

@@ -215,7 +215,7 @@ it('试一试打开原生引导，隐私示意图可直接进入隐私设置', a
   expect(onOpenPrivacy).toHaveBeenCalledOnce();
 });
 
-it('首次口述提示随断网与重连切换，离线不显示过期数字', async () => {
+it('首次口述前零值带单位、速度仅显示横线，断网后四项均只显示横线，重连后恢复', async () => {
   auth = {
     ...auth,
     stats: {
@@ -228,6 +228,13 @@ it('首次口述提示随断网与重连切换，离线不显示过期数字', a
   };
   await render();
   expect(host.querySelector('h1')?.textContent).toBe('试试第一句口述');
+  const values = () =>
+    Array.from(
+      host.querySelectorAll('[data-testid="home-insights"] section'),
+      (card) => card.firstElementChild?.textContent,
+    );
+  const initialValues = ['0字', '0分钟', '—', '0分钟'];
+  expect(values()).toEqual(initialValues);
   const online = vi.spyOn(navigator, 'onLine', 'get');
   try {
     online.mockReturnValue(false);
@@ -235,13 +242,13 @@ it('首次口述提示随断网与重连切换，离线不显示过期数字', a
       window.dispatchEvent(new Event('offline'));
     });
     expect(host.querySelector('h1')?.textContent).toBe('暂时无法连接');
-    expect(host.querySelector('[data-testid="home-insights"]')?.textContent).not.toMatch(/\d/u);
+    expect(values()).toEqual(['—', '—', '—', '—']);
     online.mockReturnValue(true);
     act(() => {
       window.dispatchEvent(new Event('online'));
     });
     expect(host.querySelector('h1')?.textContent).toBe('试试第一句口述');
-    expect(host.querySelector('[data-testid="home-insights"]')?.textContent).toContain('0字');
+    expect(values()).toEqual(initialValues);
   } finally {
     online.mockRestore();
   }
@@ -279,12 +286,11 @@ it('四项统计跟随账户回执，平均速度显示整数 WPM，退出后清
     publishAuth({ ...auth, signedIn: false, user: null, stats: null });
   });
   for (const card of [words, saved, speed, duration]) {
-    expect(card?.textContent).toContain('—');
-    expect(card?.textContent).not.toMatch(/\d/);
+    expect(card?.firstElementChild?.textContent).toBe('—');
   }
 });
 
-it('旧响应缺席的累计时长显示未知；真实零时长显示零，其他三项继续可用', async () => {
+it('旧响应缺少时长时仅显示横线，收到零值后时长显示 0 分钟、速度仅显示横线', async () => {
   settings = defaultSettingsView('darwin', 'en-US');
   auth = {
     ...auth,
@@ -298,7 +304,7 @@ it('旧响应缺席的累计时长显示未知；真实零时长显示零，其�
   expect(words?.textContent).toBe('90wordsTotal words');
   expect(saved?.textContent).toBe('1minTime saved');
   expect(speed?.textContent).toBe('90WPMAverage dictation speed');
-  expect(duration?.textContent).toBe('—minTotal dictation time');
+  expect(duration?.textContent).toBe('—Total dictation time');
 
   await act(async () => {
     publishAuth({
@@ -314,7 +320,7 @@ it('旧响应缺席的累计时长显示未知；真实零时长显示零，其�
   });
 
   expect(duration?.textContent).toBe('0minTotal dictation time');
-  expect(speed?.textContent).toBe('—WPMAverage dictation speed');
+  expect(speed?.textContent).toBe('—Average dictation speed');
 });
 
 it.each([

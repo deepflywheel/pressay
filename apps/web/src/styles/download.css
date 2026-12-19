@@ -1,13 +1,6 @@
 .download-page .page-hero {
   padding-bottom: clamp(26px, 2.7vw, 42px);
 }
-.download-intro {
-  color: var(--muted);
-  font-size: clamp(15px, 1.45vw, 18px);
-  line-height: 1.65;
-  margin: 18px auto 0;
-  text-wrap: balance;
-}
 .download-references {
   display: flex;
   justify-content: center;

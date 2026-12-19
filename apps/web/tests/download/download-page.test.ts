@@ -10,10 +10,10 @@ import { LOCALES, pageHtml, read, renders } from '../support/site';
 describe('下载入口', () => {
   const source = read('src/components/download-page.astro');
 
-  it('三语下载页可直接查看源码与同语言数据流向', () => {
+  it('三语下载页标题下方直接显示源码与同语言数据流向链接', () => {
     for (const { locale, prefix } of LOCALES) {
       const doc = new JSDOM(pageHtml(prefix, 'download')).window.document;
-      const links = doc.querySelectorAll('main .download-references a');
+      const links = doc.querySelectorAll('main h1 + .download-references a');
       expect([...links].map((link) => link.getAttribute('href'))).toEqual([
         'https://github.com/deepflywheel/pressay',
         `/${prefix}/trust/`,

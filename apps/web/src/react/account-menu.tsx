@@ -107,22 +107,6 @@ export default function AccountMenu(props: AccountMenuProps) {
               </svg>
             </Avatar.Fallback>
           </Avatar>
-          <svg
-            className="session-chevron"
-            width="14"
-            height="14"
-            viewBox="0 0 14 14"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="m3 5.25 4 4 4-4"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
         </Button>
         {/* Keep the path between the trigger and the menu open to pointer events. */}
         <Dropdown.Popover

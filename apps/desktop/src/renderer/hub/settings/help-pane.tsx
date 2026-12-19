@@ -9,13 +9,7 @@ import { useDesktopLocalization } from '../../shared/i18n.js';
 
 import { LinkRow, PillButton } from './controls.js';
 
-/**
- * Help section.
- *
- * Use the guide to move from "About" here: People who really need it—those who just installed it and don't understand the voice shortcut keys—
- * What you're looking for is "Help", and you wouldn't think to look in the "About" section. There's also an option in the menu bar, but only those who know about it will go there.
- * Version description also serves as the "Product Update" entry point, no additional duplicate links will be provided elsewhere.
- */
+/** Keep the setup guide accessible alongside support resources. */
 export function HelpPane(): ReactNode {
   const { locale, t } = useDesktopLocalization();
   const { device } = useBridgeState(
@@ -40,8 +34,6 @@ export function HelpPane(): ReactNode {
           <PillButton label="开始" onClick={() => void bridge().windows.openOnboarding()} />
         </SettingRow>
         <LinkRow title="帮助中心" onOpen={open('/help')} />
-        <LinkRow title="版本说明" onOpen={open('/updates')} />
-        {/* Link identical to the help center: Open the website of the current interface language in the browser. */}
         <LinkRow title={t('help.contact_us')} onOpen={open('/contact')} />
       </SettingSection>
     </div>

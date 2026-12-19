@@ -1,20 +1,17 @@
 // @vitest-environment jsdom
 
-import { act, createElement } from 'react';
+import { act, createElement, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import userEvent from '@testing-library/user-event';
 import type { DisplayLocale } from '@pressay/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { AboutPane } from '../../../src/renderer/hub/settings/about-pane.js';
 import { HelpPane } from '../../../src/renderer/hub/settings/help-pane.js';
 import { __resetDocumentLocalizationForTests } from '../../../src/renderer/shared/i18n.js';
 import type { DesktopBridge } from '../../../src/shared/ipc-contract.js';
 import { defaultSettingsView } from '../../../src/renderer/shared/settings-view.js';
 
-/**
- * Set up the help section": Use the guide, help center, version description, and contact us.
- * The last three items involve opening the website pages in the current interface language in a browser; the "Contact Us" option opens the contact page of the website.
- */
 let root: Root | undefined;
 let host: HTMLDivElement | undefined;
 const openOnboarding = vi.fn();
@@ -23,11 +20,21 @@ const flush = async () =>
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-async function mount(locale: DisplayLocale): Promise<HTMLDivElement> {
+async function mount(Pane: ComponentType, locale: DisplayLocale): Promise<HTMLDivElement> {
   const settings = defaultSettingsView('darwin', locale);
   const bridge = {
     app: { getPlatform: () => 'darwin' },
     settings: { get: async () => settings, onChanged: () => () => undefined },
+    updates: {
+      get: async () => ({
+        status: 'idle',
+        currentVersion: '1.0.0',
+        latestVersion: null,
+        percent: 0,
+        message: null,
+      }),
+      onChanged: () => () => undefined,
+    },
     windows: { openOnboarding },
   } as unknown as DesktopBridge;
   Object.defineProperty(window, 'pressay', { configurable: true, value: bridge });
@@ -37,7 +44,7 @@ async function mount(locale: DisplayLocale): Promise<HTMLDivElement> {
   host = container;
   root = mounted;
   await act(async () => {
-    mounted.render(createElement(HelpPane));
+    mounted.render(createElement(Pane));
   });
   await flush();
   await flush();
@@ -68,30 +75,48 @@ it.each([
   ['zh-TW', '聯絡我們', 'https://pressay.ai/zh-hant/contact/'],
   ['en-US', 'Contact us', 'https://pressay.ai/en/contact/'],
 ] as const)(
-  '%s：「联系我们」排在版本说明之后，与帮助中心同形，打开当前界面语言的官网联系页',
+  '%s：「联系我们」紧随帮助中心，与其同形，打开当前界面语言的官网联系页',
   async (locale, label, url) => {
     const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
-    const container = await mount(locale);
+    const container = await mount(HelpPane, locale);
     const buttons = [...container.querySelectorAll('button')];
     const contact = buttons.find((item) => item.textContent === label)!;
 
     expect(contact).toBeDefined();
-    // Last line; the same link line as the help center and version description (same type and external link icon).
     expect(buttons.at(-1)).toBe(contact);
-    expect(buttons).toHaveLength(4);
-    const [helpCenter, releaseNotes] = buttons.slice(1, 3) as [
-      HTMLButtonElement,
-      HTMLButtonElement,
-    ];
-    for (const row of [helpCenter, releaseNotes]) {
-      expect(contact.className).toBe(row.className);
-      expect(row.querySelector('svg')).not.toBeNull();
-    }
-
+    expect(buttons).toHaveLength(3);
+    const helpCenter = buttons[1]!;
+    expect(contact.className).toBe(helpCenter.className);
+    expect(helpCenter.querySelector('svg')).not.toBeNull();
     expect(contact.querySelector('svg')).not.toBeNull();
 
     await act(async () => {
       await userEvent.click(contact);
+    });
+
+    expect(opened).toHaveBeenCalledExactlyOnceWith(url);
+    expect(openOnboarding).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  ['zh-CN', '版本说明', 'https://pressay.ai/zh-hans/updates/'],
+  ['zh-TW', '版本說明', 'https://pressay.ai/zh-hant/updates/'],
+  ['en-US', 'Release Notes', 'https://pressay.ai/en/updates/'],
+] as const)(
+  '%s：关于页的版本说明紧随检查更新，打开当前界面语言的版本说明页',
+  async (locale, label, url) => {
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const container = await mount(AboutPane, locale);
+    const buttons = [...container.querySelectorAll('button')];
+    expect(buttons).toHaveLength(4);
+    const releaseNotes = buttons[1]!;
+    expect(releaseNotes.textContent).toBe(label);
+    expect(releaseNotes.className).toBe(buttons[2]!.className);
+    expect(releaseNotes.querySelector('svg')).not.toBeNull();
+
+    await act(async () => {
+      await userEvent.click(releaseNotes);
     });
 
     expect(opened).toHaveBeenCalledExactlyOnceWith(url);

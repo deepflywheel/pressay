@@ -105,10 +105,6 @@
 .plan [data-plan-price] {
   margin-top: 26px;
 }
-/* Reserve space for both billing intervals while the catalog loads. */
-.plan[data-plan='pro'] [data-plan-price] {
-  min-height: calc(var(--rate-size) * 1.12 + 56px);
-}
 .plan-rate {
   display: flex;
   align-items: baseline;

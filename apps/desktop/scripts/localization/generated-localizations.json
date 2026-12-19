@@ -185,6 +185,12 @@
       "provenance": "machine",
       "reviewed": true
     },
+    "legacy.renderer.hub.settings.about-pane.8506f9cb91": {
+      "source": "版本说明",
+      "en": "Release Notes",
+      "zhTW": "版本說明",
+      "provenance": "curated"
+    },
     "legacy.renderer.hub.settings.account-pane.a5a2443c8d": {
       "source": "免费版",
       "en": "Free",
@@ -338,12 +344,6 @@
       "zhTW": "開始",
       "provenance": "machine",
       "reviewed": true
-    },
-    "legacy.renderer.hub.settings.help-pane.8506f9cb91": {
-      "source": "版本说明",
-      "en": "Release Notes",
-      "zhTW": "版本說明",
-      "provenance": "curated"
     },
     "legacy.renderer.hub.settings.privacy-section.4334e71fe8": {
       "source": "隐私",

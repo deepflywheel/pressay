@@ -43,8 +43,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.profile-trigger > svg,
-.profile-summary > svg {
+.profile-trigger > svg {
   color: var(--muted);
   margin-left: auto;
   transition: transform 0.16s ease;

@@ -30,6 +30,7 @@
     "@deepflywheel/oauth": "file:../../packages/oauth/releases/0.3.0/package.tgz",
     "@heroui/react": "3.2.8",
     "@heroui/styles": "3.2.8",
+    "@pressay/billing-catalog": "workspace:*",
     "@pressay/contracts": "workspace:*",
     "@tailwindcss/vite": "4.2.4",
     "astro": "7.2.8",

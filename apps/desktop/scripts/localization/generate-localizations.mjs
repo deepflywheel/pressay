@@ -116,7 +116,7 @@ Object.assign(curation, {
 
 Object.assign(curation, {});
 
-// Reorganize into four sections: Account, Settings, About, and Help. Privacy is placed at the end of Settings.
+// Privacy is placed at the end of Settings.
 Object.assign(curation, {
   隐私: { en: 'Privacy', zhTW: '隱私' },
   使用引导: { en: 'Setup guide', zhTW: '使用引導' },

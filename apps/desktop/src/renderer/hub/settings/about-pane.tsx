@@ -19,15 +19,7 @@ const IDLE_UPDATE_STATE: UpdateState = {
   message: null,
 };
 
-/**
- * About Partition: Read-only information page, no switches or preferences are included.
- *
- * Here, diagnostic switches were mixed with "rerun boot": the former are privacy settings, and the latter are help.
- * One is hidden within the "about" section, the other cannot be found. Now, only the version and two legal texts remain.
- *
- * Legal documents should always be viewed in a browser: they may change with compliance requirements, and having a copy embedded is equivalent to making a commitment.
- * Every time the terms are updated, a new version is released, but the users still see the old version.
- */
+/** Open release notes and legal documents on the website so they stay up to date. */
 export function AboutPane(): ReactNode {
   const { locale, t } = useDesktopLocalization();
   const updates = useBridgeState<UpdateState>(
@@ -60,6 +52,7 @@ export function AboutPane(): ReactNode {
             }}
           />
         </SettingRow>
+        <LinkRow title="版本说明" onOpen={open('/updates')} />
         <LinkRow title={t('legal.privacy')} onOpen={open('/privacy')} />
         <LinkRow title={t('legal.terms')} onOpen={open('/terms')} />
       </SettingSection>

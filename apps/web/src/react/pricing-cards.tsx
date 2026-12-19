@@ -1,9 +1,9 @@
 import { EnterpriseContact } from './enterprise-contact';
-import { Button, Card, Link, Popover, Skeleton, popoverVariants } from '@heroui/react';
+import { Button, Card, Link, Popover, popoverVariants } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
+import { PRO_OFFERS } from '@pressay/billing-catalog';
 import type {
   GetBillingAccountResponse,
-  GetBillingOffersResponse,
   GetBillingPlansResponse,
   GetWebsiteSessionResponse,
 } from '@pressay/contracts';
@@ -33,8 +33,6 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
   const [plans, setPlans] = useState<GetBillingPlansResponse | null>(null);
   const [session, setSession] = useState<GetWebsiteSessionResponse | null>(null);
   const [account, setAccount] = useState<GetBillingAccountResponse | null>(null);
-  const [catalog, setCatalog] = useState<GetBillingOffersResponse | null>(null);
-  const [priceFailed, setPriceFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     void billingApi
@@ -43,14 +41,6 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
         if (!controller.signal.aborted) setPlans(value);
       })
       .catch(() => undefined);
-    void billingApi
-      .offers(controller.signal)
-      .then((value) => {
-        if (!controller.signal.aborted) setCatalog(value);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setPriceFailed(true);
-      });
     void billingApi
       .session(controller.signal)
       .then(async (value) => {
@@ -107,7 +97,7 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
                     <p className="plan-detail">{pick(locale, REALTIME_QUOTA_SUMMARY)}</p>
                   </>
                 ) : plan.id === 'pro' ? (
-                  <ProPrice locale={locale} catalog={catalog} failed={priceFailed} />
+                  <ProPrice locale={locale} />
                 ) : (
                   <>
                     <p className="plan-custom">{pick(locale, PRICING_PRICE.enterprise)}</p>
@@ -285,30 +275,8 @@ function RealtimeAllowance({ locale }: { locale: SiteLocale }) {
   );
 }
 
-function ProPrice({
-  locale,
-  catalog,
-  failed,
-}: {
-  locale: SiteLocale;
-  catalog: GetBillingOffersResponse | null;
-  failed: boolean;
-}) {
-  const yearly = catalog?.offers.find((offer) => offer.interval === 'year');
-  const monthly = catalog?.offers.find((offer) => offer.interval === 'month');
-  if (failed || (catalog && (!yearly || !monthly)))
-    return (
-      <p role="status" className="text-sm text-foreground">
-        {pick(locale, PRICING_PRICE.unavailable)}
-      </p>
-    );
-  if (!yearly || !monthly)
-    return (
-      <div role="status">
-        <span className="sr-only">{pick(locale, BILLING_COPY.loading)}</span>
-        <Skeleton aria-hidden="true" className="h-10 w-28 rounded-lg" />
-      </div>
-    );
+function ProPrice({ locale }: { locale: SiteLocale }) {
+  const [monthly, yearly] = PRO_OFFERS;
   return (
     <>
       <p className="plan-rate">

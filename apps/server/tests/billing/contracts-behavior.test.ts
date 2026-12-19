@@ -1,5 +1,6 @@
 import { legacyCommands, useBillingSchemas } from './schema-fixture.js';
 import { randomUUID } from 'node:crypto';
+import { PRO_OFFERS } from '@pressay/billing-catalog';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -88,6 +89,7 @@ it('[billing.catalog-local] 供应商离线或停购不改变公开牌价，也�
   const response = await app.inject('/api/v1/billing/offers');
   expect(response.statusCode).toBe(200);
   expect(response.json().offers).toEqual(OFFERS);
+  expect(response.json().offers).toEqual(PRO_OFFERS);
 
   for (const fn of Object.values(provider)) expect(fn).not.toHaveBeenCalled();
 

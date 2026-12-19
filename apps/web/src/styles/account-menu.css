@@ -1,7 +1,6 @@
 .session-trigger {
   height: 44px;
-  gap: 9px;
-  padding-inline: 7px 1px;
+  padding-inline: 7px;
   border-radius: var(--radius-pill);
   background: transparent;
   transform: none;
@@ -29,22 +28,6 @@
 }
 .session-trigger[aria-expanded='true'] .session-avatar {
   outline-color: var(--foreground);
-}
-.session-chevron {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-}
-.session-trigger[aria-expanded='true'] .session-chevron {
-  rotate: 180deg;
-}
-@media (max-width: 767px) {
-  .session-trigger {
-    padding-inline: 7px;
-  }
-  .session-chevron {
-    display: none;
-  }
 }
 
 .session-popover {
@@ -98,8 +81,5 @@
 @media (prefers-reduced-motion: no-preference) {
   .session-avatar {
     transition: outline-color 160ms ease-out;
-  }
-  .session-chevron {
-    transition: rotate 180ms ease-out;
   }
 }

@@ -1,3 +1,4 @@
+import { PRO_OFFERS } from '@pressay/billing-catalog';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
@@ -19,8 +20,30 @@ import {
 
 import { LOCALES, pageHtml, renders } from '../support/site';
 
-// Check plan contents and the initial read-only state before the pricing API responds.
 describe('定价页', () => {
+  it('三语静态 HTML 直接展示在售 Pro 年付折合月价、币种和月付价，不含价格占位或加载提示', () => {
+    const [monthly, yearly] = PRO_OFFERS;
+    for (const { locale, prefix } of LOCALES) {
+      const doc = new JSDOM(pageHtml(prefix, 'pricing')).window.document;
+      const price = doc.querySelector('[data-plan="pro"] [data-plan-price]')!;
+      const amount = new Intl.NumberFormat(locale, {
+        style: 'currency',
+        currency: yearly.currency,
+        currencyDisplay: 'narrowSymbol',
+      });
+      expect(price.querySelector('[data-price-primary]')?.textContent).toBe(
+        amount.format(yearly.amountMinor / 100 / 12),
+      );
+      expect(price.querySelector('[data-price-yearly]')?.parentElement?.textContent).toBe(
+        `${yearly.currency} ${pick(locale, PRICING_PRICE.yearly)}`,
+      );
+      expect(price.querySelector('[data-price-monthly]')?.textContent).toBe(
+        `${amount.format(monthly.amountMinor / 100)} ${pick(locale, PRICING_PRICE.monthly)}`,
+      );
+      expect(price.querySelector('.skeleton, [role="status"]')).toBeNull();
+    }
+  });
+
   it('脚本启动前即可看见实时额度、完整问答和同语言退款与联系入口', () => {
     for (const { locale, prefix } of LOCALES) {
       const doc = new JSDOM(pageHtml(prefix, 'pricing')).window.document;

@@ -13,7 +13,7 @@ import { HelpPane } from './help-pane.js';
 import './settings.css';
 
 /** Settings stays above the active page so closing it preserves the current task. */
-export type SettingsSection = 'account' | 'general' | 'about' | 'help';
+export type SettingsSection = 'account' | 'general' | 'help' | 'about';
 
 export function isSettingsSection(value: string): value is SettingsSection {
   return SECTIONS.some((item) => item.key === value);
@@ -26,8 +26,8 @@ const SECTIONS: readonly {
 }[] = [
   { key: 'account', label: '账户', icon: <UserIcon /> },
   { key: 'general', label: '设置', icon: <GearIcon /> },
-  { key: 'about', label: '关于', icon: <InfoIcon /> },
   { key: 'help', label: '帮助', icon: <HelpIcon /> },
+  { key: 'about', label: '关于', icon: <InfoIcon /> },
 ];
 
 export function SettingsDialog({
@@ -127,8 +127,8 @@ export function SettingsDialog({
             >
               {shown === 'account' ? <AccountPane /> : null}
               {shown === 'general' ? <GeneralPane onOpenHistory={onOpenHistory} /> : null}
-              {shown === 'about' ? <AboutPane /> : null}
               {shown === 'help' ? <HelpPane /> : null}
+              {shown === 'about' ? <AboutPane /> : null}
             </div>
           </div>
         </Modal.Dialog>

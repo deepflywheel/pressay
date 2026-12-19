@@ -1,9 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Avatar, Button, Dropdown, Label, Separator } from '@heroui/react';
+import { Avatar, Button, Dropdown, Kbd, Label, Separator } from '@heroui/react';
+import { Keyboard } from 'react-aria-components';
 import type { AuthState } from '../../shared/ipc-contract.js';
+import { bridge } from '../shared/bridge.js';
 import { useDesktopLocalization } from '../shared/i18n.js';
 import {
-  ChevronRightIcon,
   ChevronUpIcon,
   GearIcon,
   HelpIcon,
@@ -35,8 +36,9 @@ export function AccountMenu({
       </Avatar.Fallback>
     </Avatar>
   );
+  const settingsShortcut = bridge().app.getPlatform() === 'darwin' ? '⌘,' : undefined;
   const items = [
-    ['general', GearIcon, t('sidebar.settings')],
+    ['general', GearIcon, t('sidebar.settings'), settingsShortcut],
     ['help', HelpIcon, t('menu.help')],
     ['about', InfoIcon, t('menu.about', { product: 'Pressay' })],
   ] as const;
@@ -62,7 +64,7 @@ export function AccountMenu({
             onAction={(key) => {
               trigger.current?.focus();
               if (key === 'sign-out') setSignOut(true);
-              else if (key === 'account' || key === 'general' || key === 'about' || key === 'help')
+              else if (key === 'account' || key === 'general' || key === 'help' || key === 'about')
                 onOpen(key);
             }}
           >
@@ -77,13 +79,27 @@ export function AccountMenu({
                 <Label data-no-localize>{email ?? t('sidebar.account')}</Label>
                 {auth.quota ? <PlanBadge pro={auth.entitlement?.source === 'pro'} /> : null}
               </span>
-              <ChevronRightIcon size={13} />
             </Dropdown.Item>
             <Separator />
-            {items.map(([id, Icon, label]) => (
-              <Dropdown.Item key={id} id={id} textValue={label} className="profile-link">
+            {items.map(([id, Icon, label, shortcut]) => (
+              <Dropdown.Item
+                key={id}
+                id={id}
+                textValue={label}
+                aria-label={label}
+                className="profile-link"
+              >
                 <Icon />
                 <Label>{label}</Label>
+                {shortcut ? (
+                  <Kbd
+                    variant="light"
+                    className="ml-auto px-0 text-sm text-muted"
+                    render={(props) => <Keyboard {...props} />}
+                  >
+                    {shortcut}
+                  </Kbd>
+                ) : null}
               </Dropdown.Item>
             ))}
             <Separator />

@@ -2,20 +2,6 @@ import { ENTERPRISE_COPY } from './enterprise';
 import { FREE_BACKUP_EXPLANATION, REALTIME_QUOTA_EXPLANATION } from './free-allowance';
 import type { Copy } from './locale-copy';
 
-/**
- * All user-visible text on the pricing page.
- *
- * The two constraints of organizational structure were imposed by the accidents of the old structure.
- *
- * Each entry should be structured as "one id + a set of `Copy` fields", rather than "three arrays for each of the three languages".
- *    In the old version, the simplified Chinese version had a "Coming Soon" logo and a year-to-date conversion row, while the English-French version did not have these, as they are present on both sides.
- *    Arrays of mutually inconvertible literal quantities; no error will occur if one element is missing. After converting to a parallel list by id, the absence of a language is a type issue.
- *    Error: One entry is missing for the three languages simultaneously—no "three languages discussing the same thing" will occur again.
- *
- * 2. Do not write any literals for the amount. The only factual source for the transaction offer is the Billing Catalog API; only relevant information is included in the text.
- *    `{price}` / `{yearly}` / `{perMonth}` placeholders, to be filled in by the rendering layer. Only one price should be changed at a time.
- */
-
 /** Placeholder filling. The keys that appear in the template are shared among the three languages; if one is missing, the three language versions will differ. */
 export function interpolate(template: string, values: Readonly<Record<string, string>>): string {
   return template.replace(/\{(\w+)\}/gu, (match, key: string) => values[key] ?? match);
@@ -27,7 +13,6 @@ export const PRICING_META: { title: Copy; description: Copy } = {
     'en-US': 'Pricing — Pressay',
     'zh-TW': '定價 — Pressay',
   },
-  // Three columns on the first screen, the Pro cycle price is read from the Catalog API.
   description: {
     'zh-CN': '了解 Pressay Free 和 Pro 套餐，或联系销售了解 Enterprise。',
     'en-US': 'Compare Pressay Free and Pro, or contact sales about Enterprise.',
@@ -61,11 +46,6 @@ export const PRICING_PRICE = {
   },
   enterprise: ENTERPRISE_COPY.price,
   enterpriseDetail: ENTERPRISE_COPY.priceNote,
-  unavailable: {
-    'en-US': 'Pricing is temporarily unavailable.',
-    'zh-CN': '价格暂时无法载入。',
-    'zh-TW': '價格暫時無法載入。',
-  },
 } satisfies Record<string, Copy>;
 
 export interface PricingFeature {
