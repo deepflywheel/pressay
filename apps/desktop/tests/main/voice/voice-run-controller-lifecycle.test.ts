@@ -1275,6 +1275,7 @@ describe('run 生命周期', () => {
 
     expect(voiceRunController.getState()).toMatchObject(idleState());
     expect(recordingStore.markNoSpeech).toHaveBeenCalledWith('run-current');
+    expect(recordingStore.discardTransient).toHaveBeenCalledWith('run-current');
     expect(apiClient.recordClientEvent).toHaveBeenCalledWith(
       'access-token',
       expect.objectContaining({
@@ -1942,6 +1943,7 @@ describe('点按与终态', () => {
 
       expect(nativeHelper.insertText).toHaveBeenCalled();
       if (!inserted) expect(clipboard.writeText).toHaveBeenCalledWith('保留录音。');
+      expect(recordingStore.discardTransient).toHaveBeenCalledWith('run-current');
 
       expect(historyStore.append).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1971,6 +1973,7 @@ describe('点按与终态', () => {
     });
     await flushPromises();
 
+    expect(recordingStore.discardTransient).toHaveBeenCalledWith('run-current');
     expect(desktopNotifications.showDeliveryBlocked).toHaveBeenCalledWith(
       '仍可恢复。',
       'wire-run-current',

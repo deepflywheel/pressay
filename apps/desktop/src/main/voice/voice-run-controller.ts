@@ -469,6 +469,7 @@ class VoiceRunController {
   }
 
   private resetVoiceState(): void {
+    if (this.state.runId) recordingStore.discardTransient(this.state.runId);
     this.outputMute.stop();
     this.state = IDLE_STATE;
     windowManager.broadcast('voice:state-changed', this.state);
@@ -2796,7 +2797,6 @@ class VoiceRunController {
     }
 
     this.practice.clearRun(payload.runId);
-    recordingStore.discardTransient(payload.runId);
     this.resetVoiceState();
     windowManager.send('onboarding', 'onboarding:practice-result', completion.result);
     desktopNotifications.dismissFinishing();
