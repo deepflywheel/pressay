@@ -102,7 +102,9 @@ export class ShortcutEngine extends EventEmitter {
 
   /** Is there a candidate press that has not been finalized yet (including the hint state)? */
   get isActive(): boolean {
-    return this.state.name === 'arming' || this.state.name === 'hinting';
+    return (
+      this.state.name === 'arming' || this.state.name === 'hinting' || this.pendingRelease !== null
+    );
   }
 
   setBindings(bindings: Partial<Record<DesktopInputMode, ShortcutBinding>>): void {
@@ -111,17 +113,13 @@ export class ShortcutEngine extends EventEmitter {
   }
 
   setBinding(binding: ShortcutBinding): void {
-    const previous = this.state.name;
+    this.discardActive();
     this.binding = binding;
     this.bindings = { dictation: binding };
-    this.reset();
-    if (previous === 'arming' || previous === 'hinting') this.emitEvent({ type: 'discard' });
   }
 
   startCapture(): void {
-    const previous = this.state.name;
-    this.reset();
-    if (previous === 'arming' || previous === 'hinting') this.emitEvent({ type: 'discard' });
+    this.discardActive();
     this.capturing = true;
     this.captureKeys = [];
   }
@@ -368,10 +366,9 @@ export class ShortcutEngine extends EventEmitter {
   }
 
   private discardActive(): void {
-    const previous = this.state.name;
-    if (previous !== 'arming' && previous !== 'hinting') return;
+    const active = this.isActive;
     this.reset();
-    this.emitEvent({ type: 'discard' });
+    if (active) this.emitEvent({ type: 'discard' });
   }
 
   private clearHintTimer(): void {

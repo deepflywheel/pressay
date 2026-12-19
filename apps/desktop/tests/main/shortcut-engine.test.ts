@@ -523,3 +523,34 @@ it('定时器尚未调度时仍按原生单调时间拒绝超过 600ms 的释放
 
   expect(events.map((event) => event.type)).toEqual(['arm', 'hint', 'holdRelease']);
 });
+
+it.each(['换绑定', '辅助进程重启', '录制快捷键', '取消', '结束', 'Esc'])(
+  '组合键部分释放后发生%s，先丢弃预录，超时后的点按只能确认新候选',
+  (action) => {
+    const { engine, events } = setup();
+    const bindings: Record<'dictation' | 'command', ShortcutBinding> = {
+      dictation: ['Fn'],
+      command: ['Fn', 'Space'],
+    };
+    engine.setBindings(bindings);
+    engine.handleKeys(['Fn']);
+    engine.handleKeys(['Fn', 'Space']);
+    engine.handleKeys(['Fn']);
+    expect(engine.isActive).toBe(true);
+    if (action === '换绑定') engine.setBindings(bindings);
+    if (action === '辅助进程重启') engine.invalidate();
+    if (action === '录制快捷键') {
+      engine.startCapture();
+      engine.stopCapture();
+    }
+    if (action === '取消') engine.cancelFromUi();
+    if (action === '结束') engine.finishFromUi();
+    if (action === 'Esc') engine.handleEscape();
+    expect(engine.isActive).toBe(false);
+    vi.advanceTimersByTime(2000);
+    engine.handleKeys([]);
+    engine.handleKeys(['Fn']);
+    engine.handleKeys([]);
+    expect(events.map(({ type }) => type)).toEqual(['arm', 'discard', 'arm', 'tap']);
+  },
+);
