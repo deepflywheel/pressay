@@ -717,6 +717,7 @@ describe('交付诊断', () => {
     // "Complete the audio before displaying the screen" can be distinguished by these two paragraphs: whether the security check is slow, or whether the target text is read slowly; the reader should distinguish between the target program and the bypass program.
     // The submission failed (1418: The reading session has ended). It was delivered after retries, with the number of retries and error code recorded in the disk.
     expect(eventsNamed('voice.delivery.injection')[0]?.attrs).toMatchObject({
+      'voice.injection_outcome': 'paste_read',
       'voice.injection_precheck_ms': 3,
       'voice.injection_read_wait_ms': 262,
       'voice.injection_reader_app': 'claude',

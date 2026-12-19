@@ -103,14 +103,23 @@ describe('文本交付', () => {
     expect(insertion).not.toContain('paste.settle(.inserted)');
   });
 
-  it('先记已读再交出正文：交出最后一种类型时系统会同步回调「不再需要」', () => {
-    // Test results: The internal synchronization of setString triggers pasteboardFinishedWithDataProvider one step later, marking it as "read" later.
-    // Every transaction will fail the delivery if it is changed before reading.
+  it('中转正文交出期间同步释放不误判，提供失败保留手动复制入口，仅成功提供后报告读取', () => {
     const provide = injectorSource.slice(injectorSource.indexOf('provideDataForType type'));
-
-    expect(provide.indexOf('TextInjector.deferredRead(self)')).toBeGreaterThan(-1);
-    expect(provide.indexOf('TextInjector.deferredRead(self)')).toBeLessThan(
-      provide.indexOf('item.setString(text, forType: type)'),
+    const supply = provide.indexOf('let supplied = item.setString(text, forType: type)');
+    const failure = provide.indexOf('guard supplied else');
+    const read = provide.indexOf('TextInjector.deferredRead(self)');
+    expect(provide.indexOf('rendering = true')).toBeGreaterThan(-1);
+    expect(supply).toBeGreaterThan(provide.indexOf('rendering = true'));
+    expect(provide.indexOf('rendering = false')).toBeGreaterThan(supply);
+    expect(failure).toBeGreaterThan(provide.indexOf('rendering = false'));
+    expect(read).toBeGreaterThan(failure);
+    expect(provide.slice(failure, read)).toContain('TextInjector.deferredReleased(self)');
+    expect(provide.slice(failure, read)).toContain(
+      'archived.restore(.general, ifUnchanged: generation)',
+    );
+    expect(provide.slice(failure, read)).toContain('return');
+    expect(provide).toMatch(
+      /func pasteboardFinishedWithDataProvider[\s\S]*?guard !rendering else \{ return \}/,
     );
   });
 

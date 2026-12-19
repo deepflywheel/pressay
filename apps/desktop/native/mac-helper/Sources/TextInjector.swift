@@ -106,6 +106,7 @@ enum TextInjector {
     let activity = ClipboardActivity()
     var changeCount = 0
     var state = State.waiting
+    var rendering = false
     var timeout: DispatchWorkItem?
     /// The moment ⌘V was issued (systemUptime); if it wasn't issued, there would be no waiting for reading.
     var keyPostedAt: TimeInterval?
@@ -146,13 +147,25 @@ enum TextInjector {
     func pasteboard(
       _ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType
     ) {
-      // First mark as "read" before submitting the main text: For the last type of commitment, the system will send a synchronous callback inside setString.
-      // pasteboardFinishedWithDataProvider, will be considered as "replaced before reading" in a later step.
+      // AppKit may release the provider synchronously inside setString. Finish the handoff
+      // before reporting a read, even when that callback occurs before setString returns.
+      guard !rendering, keyPostedAt != nil else { return }
+      rendering = true
+      let supplied = item.setString(text, forType: type)
+      rendering = false
+      guard supplied else {
+        let generation = changeCount
+        TextInjector.deferredReleased(self)
+        DispatchQueue.main.async { [archived] in
+          archived.restore(.general, ifUnchanged: generation)
+        }
+        return
+      }
       TextInjector.deferredRead(self)
-      item.setString(text, forType: type)
     }
 
     func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) {
+      guard !rendering else { return }
       TextInjector.deferredReleased(self)
     }
   }
