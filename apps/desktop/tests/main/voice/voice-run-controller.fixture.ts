@@ -389,6 +389,7 @@ interface ControllerInternals {
     noticeId: string | null;
   };
   session: {
+    initialSelectionEmpty?: boolean;
     runId: string;
     target: {
       id: string;
@@ -559,7 +560,12 @@ export function setupVoiceRunControllerTest(): void {
     controller.inputMode = 'dictation';
     controller.practice.run = null;
     controller.practice.noticeId = null;
-    controller.session = { runId: 'run-current', target: startTarget, boundAt: Date.now() };
+    controller.session = {
+      runId: 'run-current',
+      target: startTarget,
+      boundAt: Date.now(),
+      initialSelectionEmpty: true,
+    };
     controller.activeDelivery = null;
     // The landing edge has been changed to fail-closed: the guard is null, meaning no landing. By default, a valid substitute is provided.
     // The behavior of the owner's changes can be seen in tests/main/account-isolation.test.ts.

@@ -196,6 +196,7 @@ function productFailureReason(kind: VoiceFailureKind | undefined): ClientEventFa
  * Deliverables are accessible by runId, and other runs cannot see them—the concept of "one run, one goal" is maintained without relying on remembering to clean up for every final state path.
  */
 interface RunSession {
+  readonly initialSelectionEmpty: boolean;
   readonly runId: string;
   readonly target: FocusTargetSnapshot | null;
   readonly boundAt: number;
@@ -556,12 +557,13 @@ class VoiceRunController {
    */
   private async bindSessionTarget(
     runId: string,
-    initialRaw?: Record<string, unknown>,
+    initialRaw: Record<string, unknown> | undefined,
+    initialSelectionEmpty: boolean,
   ): Promise<void> {
     if (this.session?.runId === runId) return;
     const boundAt = Date.now();
     // Take the conversation slot first to avoid duplicate binding during the binding period.
-    this.session = { runId, target: null, boundAt };
+    this.session = { runId, target: null, boundAt, initialSelectionEmpty };
     // Conversation is the container for account content: everything that happens from now on is based on this moment.
     this.ownerGuard = ownerEpoch.guard();
     const raw = initialRaw ?? (await nativeHelper.focusContext());
@@ -585,7 +587,7 @@ class VoiceRunController {
         observedAt: boundAt,
       };
     }
-    this.session = { runId, target, boundAt };
+    this.session = { runId, target, boundAt, initialSelectionEmpty };
     logger.log(
       'delivery',
       `target-bound app=${target?.appBundleId || 'unidentified'} reason=${observation.reason}`,
@@ -921,7 +923,11 @@ class VoiceRunController {
     }
 
     // `T_press` Momentary binding to the target.
-    await this.bindSessionTarget(runId, raw);
+    await this.bindSessionTarget(
+      runId,
+      raw,
+      selection === null && selectionSnapshot.reason === 'empty',
+    );
     if (!this.isPreparingRun(runId)) return false;
     const targetId = this.session?.target?.id;
     if (this.state.mode === 'command' && targetId && !block) {
@@ -3079,6 +3085,7 @@ class VoiceRunController {
     const attempt: DeliveryAttempt = {
       outcome,
       target: deliverySession?.target ?? null,
+      initialSelectionEmpty: deliverySession?.initialSelectionEmpty === true,
       ...(outcome.delivery ? { commandContext: this.commandContext } : {}),
       trace: deliveryTrace,
       cancelled: false,
