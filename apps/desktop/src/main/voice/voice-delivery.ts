@@ -436,7 +436,12 @@ export class VoiceDelivery {
       ...(attempt.outcome.runId ? { operationId: attempt.outcome.runId } : {}),
       traceContext: attempt.trace,
       attrs: {
-        'voice.injection_outcome': result.inserted ? 'injected' : 'failed',
+        // A pasteboard read confirms handoff only. The host may consume the data without editing.
+        'voice.injection_outcome': !result.inserted
+          ? 'failed'
+          : result.readWaitMs !== undefined
+            ? 'paste_read'
+            : 'injected',
         ...(result.inserted ? {} : { 'voice.injection_reason': result.reason ?? 'unknown' }),
         // Delayed splitting: Is the security check slow, or is it slow to retrieve the target text ("Show only after audio completion")?
         ...(result.precheckMs === undefined

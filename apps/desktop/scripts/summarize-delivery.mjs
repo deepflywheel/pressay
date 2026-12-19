@@ -17,8 +17,17 @@ const DELIVERY_EVENTS = new Set([
 
 class ReportError extends Error {}
 
+function hasPasteRead(run) {
+  // Older helpers tagged clipboard reads as injected.
+  return (
+    run.injection === 'paste_read' ||
+    (run.injection === 'injected' && typeof run.readWaitMs === 'number')
+  );
+}
+
 function verdictOf(run) {
-  if (run.deliveryOutcome === 'inserted') return '已写入';
+  if (run.deliveryOutcome === 'inserted')
+    return hasPasteRead(run) ? '已读取（写入不可判定）' : '已写入';
   if (run.deliveryOutcome === 'clipboard') return '提示（已复制）';
   if (run.deliveryOutcome) return `其他：${run.deliveryOutcome}`;
   if (run.blockReason && run.blockReason !== 'none') return '阻断';
@@ -90,7 +99,7 @@ export function summarizeDeliveries(lines, { since } = {}) {
   const verdicts = {};
   for (const run of list) verdicts[run.verdict] = (verdicts[run.verdict] ?? 0) + 1;
   const waits = list
-    .filter((run) => run.injection === 'injected' && typeof run.readWaitMs === 'number')
+    .filter((run) => hasPasteRead(run) && typeof run.readWaitMs === 'number')
     .map((run) => run.readWaitMs)
     .sort((a, b) => a - b);
   const readers = {};
@@ -165,14 +174,14 @@ export function formatDeliveryReport({ runs, summary }) {
         .join('，') || '无'
     }。`,
     readWaitMs.samples > 0
-      ? `- 取文字耗时（${readWaitMs.samples} 次成功注入）：中位 ${readWaitMs.p50} ms，p95 ${readWaitMs.p95} ms，最大 ${readWaitMs.max} ms。`
-      : '- 没有成功注入，无取文字耗时。',
+      ? `- 取文字耗时（${readWaitMs.samples} 次已读取）：中位 ${readWaitMs.p50} ms，p95 ${readWaitMs.p95} ms，最大 ${readWaitMs.max} ms。`
+      : '- 没有读取成功的记录，无取文字耗时。',
     ...Object.entries(readers).map(
       ([reader, entry]) =>
         `- 读取程序 ${reader}：${entry.count} 次，最长 ${cell(entry.maxReadWaitMs)} ms。`,
     ),
     `- 交出文字失败（Windows）合计 ${summary.renderFailures} 次。`,
-    '- 「系统判定」是 Pressay 自己的结论；已写入但目标里没有字即「悄悄丢失」，按手测文档填进「实测」。',
+    '- 「已读取」表示剪贴板已交出文字，目标应用是否插入需手动核实。请按手测文档填写「实测」。',
   ];
   return lines.join('\n');
 }

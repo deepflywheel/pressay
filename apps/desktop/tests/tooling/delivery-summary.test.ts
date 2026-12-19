@@ -81,7 +81,7 @@ describe('写入兼容手测的诊断汇总', () => {
       'run-esc',
     ]);
     expect(runs.map((run: { verdict: string }) => run.verdict)).toEqual([
-      '已写入',
+      '已读取（写入不可判定）',
       '提示（已复制）',
       '提示（已复制）',
       '未到交付',
@@ -102,7 +102,19 @@ describe('写入兼容手测的诊断汇总', () => {
     expect(runs[2]).toMatchObject({ reader: '无人读取', injectionReason: 'paste_not_consumed' });
   });
 
-  it('耗时只统计成功注入，超时的那次不进分位数', () => {
+  it('已交出文字时统计新旧读取耗时，目标应用内的实际写入状态不可判定', () => {
+    const read = inserted.map((value) =>
+      value.replace('run-ok', 'run-read').replace('injected', 'paste_read'),
+    );
+    const { runs, summary } = summarizeDeliveries([...inserted, ...read]);
+    expect(runs.map((run: { verdict: string }) => run.verdict)).toEqual([
+      '已读取（写入不可判定）',
+      '已读取（写入不可判定）',
+    ]);
+    expect(summary.readWaitMs.samples).toBe(2);
+  });
+
+  it('耗时只统计成功读取，超时的那次不进分位数', () => {
     const { summary } = summarizeDeliveries([...inserted, ...timedOut]);
 
     expect(summary.readWaitMs).toEqual({ samples: 1, p50: 85, p95: 85, max: 85 });
@@ -128,9 +140,9 @@ describe('写入兼容手测的诊断汇总', () => {
       '| 时间 | 模式 | 可编辑 | 注入 | 取文字 ms | 读取程序 | 交出失败 | 系统判定 | 原因 | 实测 | 编号 |',
     );
     expect(report).toContain(
-      '| dictation | true | injected | 85 | 未识别（空窗口） | 1（1418） | 已写入 |  |  | run-ok |',
+      '| dictation | true | injected | 85 | 未识别（空窗口） | 1（1418） | 已读取（写入不可判定） |  |  | run-ok |',
     );
-    expect(report).toContain('- 口述 2 次：已写入 1，提示（已复制） 1。');
+    expect(report).toContain('- 口述 2 次：已读取（写入不可判定） 1，提示（已复制） 1。');
     expect(report).toContain('中位 85 ms，p95 85 ms，最大 85 ms');
   });
 
