@@ -178,7 +178,7 @@ internal static class TextInjector
         catch (Exception error)
         {
             HelperProtocol.Log($"insert_text_failed:{error.GetType().Name}");
-            Abandon(paste, "injection_failed");
+            Abandon(paste, "clipboard_protected");
             RestoreClipboard(archived);
             return;
         }
@@ -201,7 +201,7 @@ internal static class TextInjector
                 // Pick up the item a few milliseconds after each change, and ignore transient markers. If the target is considered as "written", the text will not be entered into the input box.
                 // The bypass reader cannot obtain the main text, so the format is maintained for delayed rendering. The target will receive a WM_RENDERFORMAT when it retrieves it.
                 var reader = Reader();
-                if (reader.ProcessId is uint readerProcess
+                if (paste.State == PasteState.Waiting && reader.ProcessId is uint readerProcess
                     && paste.TargetProcessIds.Count > 0
                     && !paste.TargetProcessIds.Contains(readerProcess))
                 {
@@ -307,15 +307,10 @@ internal static class TextInjector
         }
         if (deferred is { } previous && Win32.GetClipboardOwner() == owner)
         {
-            deferred = null;
-            if (previous.State == PasteState.Waiting)
-            {
-                // The main process no longer waits for the next payment (otherwise, no next payment would be sent): The process is terminated without being read, and the archive remains in the user's original clipboard.
-                previous.State = PasteState.Abandoned;
-                previous.Settle(false, "paste_not_consumed");
-                return previous.Archived;
-            }
-            // After the previous transaction timed out, the text remains in the clipboard, which is the user's clipboard at this moment.
+            // Preparing a backup must not detach the provider. Revalidation may still
+            // reject this delivery, and a manual paste must continue to work.
+            if (previous.State != PasteState.Abandoned)
+                throw new InvalidOperationException("clipboard_delivery_pending");
             var archive = new DataObject();
             archive.SetData(DataFormats.UnicodeText, true, previous.Text);
             return archive;
@@ -340,12 +335,17 @@ internal static class TextInjector
         if (paste.State != PasteState.Waiting) return;
         // The clipboard was cleared by someone before reading: The target cannot obtain the main text again, so it is ended without being read; the new content belongs to someone else, and it will not be restored.
         paste.State = PasteState.Abandoned;
-        paste.Settle(false, "paste_not_consumed");
+        paste.Settle(false, "clipboard_protected");
     }
 
     private static void TimedOut(DeferredPaste paste)
     {
         if (paste.State != PasteState.Waiting) return;
+        if (deferred != paste || Win32.GetClipboardOwner() != owner)
+        {
+            Released(paste);
+            return;
+        }
         // Timeout Unread: The original clipboard is not restored. The text remains in the clipboard, and the main process will notify about the delivery failure.
         paste.State = PasteState.Abandoned;
         paste.Settle(false, "paste_not_consumed");
@@ -366,11 +366,12 @@ internal static class TextInjector
     {
         if (deferred is not { } paste) return;
         deferred = null;
+        var materialized = false;
         if (Win32.OpenClipboardWithRetry(owner))
         {
             try
             {
-                if (Win32.GetClipboardOwner() == owner) Win32.SetClipboardText(paste.Text);
+                materialized = Win32.GetClipboardOwner() == owner && Win32.SetClipboardText(paste.Text);
             }
             finally
             {
@@ -379,7 +380,7 @@ internal static class TextInjector
         }
         if (paste.State != PasteState.Waiting) return;
         paste.State = PasteState.Abandoned;
-        paste.Settle(false, "paste_not_consumed");
+        paste.Settle(false, materialized ? "paste_not_consumed" : "clipboard_protected");
     }
 
     private static void ScheduleRestore(DataObject? archived)

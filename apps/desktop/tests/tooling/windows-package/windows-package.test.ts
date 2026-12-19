@@ -977,6 +977,16 @@ describe('Windows 分发包', () => {
 
     expect(timedOut).toContain('paste.Settle(false, "paste_not_consumed")');
     expect(timedOut).not.toContain('Restore');
+    expect(timedOut).toContain('deferred != paste || Win32.GetClipboardOwner() != owner');
+    expect(body('private static void Released(')).toContain(
+      'paste.Settle(false, "clipboard_protected")',
+    );
+    expect(program).toContain('clipboardCopied = outcome.Reason == "paste_not_consumed"');
+    expect(render).toContain('paste.State == PasteState.Waiting && reader.ProcessId');
+    const archive = body('private static DataObject? TakeUserArchive(');
+    expect(archive).toContain('if (previous.State != PasteState.Abandoned)');
+    expect(archive).not.toContain('deferred = null');
+    expect(archive).not.toContain('previous.Settle(');
     // If the user's content is replaced by a third party during the grace period, the new content of the user will take precedence.
     expect(body('private static void ScheduleRestore(')).toContain(
       'Win32.GetClipboardOwner() != owner',

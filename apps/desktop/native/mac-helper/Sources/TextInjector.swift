@@ -265,11 +265,12 @@ enum TextInjector {
     guard pasteboard.changeCount == generation else {
       return paste.settle(.failed("clipboard_protected"))
     }
-    cancelPendingRestore()
     let prepared = pasteboard.prepareForNewContents(with: [.currentHostOnly])
-    // The clipboard has not actually moved forward, indicating that the write operation did not take effect. In this case, pressing Cmd+V will only paste the old content.
-    guard prepared > generation, pasteboard.changeCount == prepared, pasteboard.writeObjects([item]),
-          pasteboard.changeCount == prepared else {
+    guard prepared > generation, pasteboard.changeCount == prepared else {
+      return paste.settle(.failed("clipboard_protected"))
+    }
+    cancelPendingRestore()
+    guard pasteboard.writeObjects([item]), pasteboard.changeCount == prepared else {
       archived.restore(pasteboard, ifUnchanged: prepared)
       return paste.settle(.failed("clipboard_protected"))
     }
@@ -314,14 +315,9 @@ enum TextInjector {
     guard let previous = deferred, pasteboard.changeCount == previous.changeCount else {
       return PasteboardArchive(capturing: pasteboard)
     }
-    deferred = nil
-    if previous.state == .waiting {
-      // The main process no longer waits for the next payment (otherwise, the next payment would not be sent): The previous payment was not completed upon receipt, and the archive remains in the user's original clipboard.
-      previous.state = .abandoned
-      previous.settle(.failed("clipboard_protected"))
-      return previous.archived
-    }
-    // After the previous transaction timed out, the text remains in the clipboard, which is the user's clipboard at this moment.
+    // A later validation can still fail. Keep the existing provider alive for
+    // manual paste and exit materialization until ownership actually changes.
+    guard previous.state == .abandoned else { return nil }
     return PasteboardArchive(text: previous.text)
   }
 
