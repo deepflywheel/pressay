@@ -48,6 +48,7 @@ const DISCLOSURE: Record<string, Disclosure | { readonly none: string }> = {
   users: { site: '账户' },
   user_preferences: { site: '账户与偏好' },
   sessions: { site: '登录会话' },
+  account_deletion_receipts: { site: '注销回执' },
   email_otp_challenges: { site: '邮箱验证记录' },
   usage_records: { site: '用量' },
   pending_usage_settlements: { site: '用量' },

@@ -9,7 +9,9 @@ import { userRepository } from '../../src/data-access/user.repository.js';
 import { sessionRepository } from '../../src/data-access/session.repository.js';
 import { readPaidEntitlement } from '../../src/data-access/paid-entitlement.repository.js';
 import { createAuthService } from '../../src/modules/auth/service.js';
-import { hasBillingDeletionIntent } from '../../src/modules/billing/repository.js';
+import { randomUUID } from 'node:crypto';
+import { processBillingTask } from '../../src/modules/billing/worker.js';
+import { claimTasks, hasBillingDeletionIntent } from '../../src/modules/billing/repository.js';
 import { settlePayment } from '../../src/modules/billing/settlement.js';
 import { configureBillingFixture, fakeProvider, prepareMonthlyStripePayment } from './fixture.js';
 import { issueDeliveredChallengeToken } from '../helpers/issue-otp.js';
@@ -31,6 +33,34 @@ afterAll(async () => {
 }, 60000);
 
 describe('付费账户确认销户', () => {
+  it('提供方超时后发起设备离线，后台恢复停订并完成销户，旧会话可确认删除', async () => {
+    const purchase = await prepareMonthlyStripePayment();
+    await settlePayment(purchase.subscription, purchase.payment);
+    const user = (await userRepository.findById(purchase.user))!;
+    const session = await sessionRepository.create(user.id, 3600);
+    const otp = await issueDeliveredChallengeToken(user.email);
+    const provider = fakeProvider({ remote: purchase.remote });
+    provider.cancel = vi.fn(async () => {
+      throw new Error('timeout');
+    });
+    configureBillingFixture(provider);
+    expect(
+      await createAuthService().confirmAccountDeletion({
+        account: user,
+        challengeToken: otp.challengeToken,
+        emailOtpCode: otp.code,
+      }),
+    ).toMatchObject({ ok: false });
+    expect(await sessionRepository.deletedWithAccount(session.token)).toBe(false);
+    provider.cancel = vi.fn(async () => ({ ...purchase.remote, status: 'cancelled' }));
+    const task = (
+      await claimTasks(100, randomUUID(), new Date(Date.now() + 1000), new Date(Date.now() + 60000))
+    ).find((t) => t.kind === 'delete_account' && t.target_id === purchase.account.id);
+    expect(task).toBeDefined();
+    expect(await processBillingTask(task!)).toBe(true);
+    expect(await userRepository.findById(user.id)).toBeNull();
+    expect(await sessionRepository.deletedWithAccount(session.token)).toBe(true);
+  });
   it('[me.delete-billing-intent-recovery] 持久验证意图先于Provider请求，超时保持账户和会话，原请求可恢复删除', async () => {
     const purchase = await prepareMonthlyStripePayment();
     await settlePayment(purchase.subscription, purchase.payment);

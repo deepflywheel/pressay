@@ -122,6 +122,7 @@ describe('会话全链路', () => {
     });
 
     expect(second.statusCode).toBe(401);
+    expect(second.headers['x-pressay-account-deleted']).toBeUndefined();
   });
 
   it('[me.delete-invalidates-credentials] 注销经真实端点完成：凭据即失效，重复调用返回 401', async () => {
@@ -146,6 +147,39 @@ describe('会话全链路', () => {
     const again = await deleteMe(app, token, { challengeToken, emailOtpCode: code });
 
     expect(again.statusCode).toBe(401);
+    expect(again.headers['x-pressay-account-deleted']).toBe('1');
+    expect(me.headers['x-pressay-account-deleted']).toBe('1');
+    const unrelated = await app.inject({
+      method: 'GET',
+      url: externalApiPath(GET_ME_ENDPOINT.path),
+      headers: bearer('x'.repeat(43)),
+    });
+    expect(unrelated.statusCode).toBe(401);
+    expect(unrelated.headers['x-pressay-account-deleted']).toBeUndefined();
+  });
+
+  it('[auth.deleted-receipt] 注销回执只保留被删除会话的摘要和时间，同邮箱重登仍然正常', async () => {
+    const app = await buildApp();
+    const email = 'deleted-receipt@pressay.ai';
+    const token = await signIn(app, email);
+    const otp = await issueDeliveredChallengeToken(email);
+    expect(
+      (await deleteMe(app, token, { challengeToken: otp.challengeToken, emailOtpCode: otp.code }))
+        .statusCode,
+    ).toBe(204);
+    const { getPool } = await import('../../src/platform/db/database.js');
+    const { hashToken } = await import('../../src/data-access/session.repository.js');
+    expect((await getPool().query('SELECT * FROM account_deletion_receipts')).rows).toEqual([
+      { token_hash: hashToken(token), deleted_at: expect.any(Date) },
+    ]);
+    const replacement = await signIn(app, email);
+    const me = await app.inject({
+      method: 'GET',
+      url: externalApiPath(GET_ME_ENDPOINT.path),
+      headers: bearer(replacement),
+    });
+    expect(me.statusCode).toBe(200);
+    expect(me.headers['x-pressay-account-deleted']).toBeUndefined();
   });
 
   it('[me.delete-requires-email-otp] 错码、缺码与失效挑战都不删任何数据，账户与凭据照常可用', async () => {

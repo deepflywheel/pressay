@@ -50,6 +50,8 @@ export async function authenticateToken(
 
   const resolved = await resolveSessionUser(token);
   if (!resolved) {
+    if (await sessionRepository.deletedWithAccount(token))
+      reply.header('X-Pressay-Account-Deleted', '1');
     await sendServiceResult(reply, failure('unauthorized', '登录状态已失效，请重新登录'));
     return;
   }

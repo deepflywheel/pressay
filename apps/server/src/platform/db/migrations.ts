@@ -1997,6 +1997,14 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
 )`,
     ],
   },
+  {
+    id: '0119_account_deletion_receipts',
+    statements: [
+      `CREATE TABLE account_deletion_receipts (
+ token_hash text PRIMARY KEY, deleted_at timestamptz NOT NULL DEFAULT now()
+)`,
+    ],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.
