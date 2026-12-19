@@ -252,6 +252,36 @@ export async function processSubscription(providerId: string, task?: TaskRow): P
   const invoices = await provider.invoices(providerId);
   for (const invoice of [...invoices].sort((a, b) => (a.paidAt ?? 0) - (b.paidAt ?? 0)))
     await processInvoice(invoice, subscription, task, invoices);
+  // Completing checkout does not establish collection. Only retire the order
+  // after a complete invoice listing proves no further payment is outstanding.
+  if (
+    terminalSubscription(value.status) &&
+    invoices.every(
+      (invoice) =>
+        invoice.subscriptionId === value.id &&
+        invoice.customerId === value.customerId &&
+        invoice.livemode === (billingConfig().environment === 'live') &&
+        invoice.status === 'void' &&
+        invoice.amountPaid === 0 &&
+        invoice.paidAt === null &&
+        invoice.payments.every((payment) => payment.status === 'canceled' && !payment.amountPaid),
+    )
+  ) {
+    await withTransaction(async (db) => {
+      await accountById(subscription.billing_account_id, db, true);
+      if (task) await assertLease(task, db);
+      await db.query(
+        `UPDATE billing_orders o SET status='expired',updated_at=now()
+         FROM billing_subscriptions s
+         WHERE o.id=s.initial_order_id AND o.subscription_id=s.id AND s.id=$1
+           AND s.revision=$2 AND s.status IN ('cancelled','incomplete_expired')
+           AND o.status='pending' AND o.provider_invoice_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM billing_transactions WHERE order_id=o.id)
+           AND EXISTS (SELECT 1 FROM billing_checkout_attempts WHERE order_id=o.id AND status='completed')`,
+        [subscription.id, subscription.revision],
+      );
+    });
+  }
   await provider.configureSubscriptionPayments(value, offerById(subscription.offer_id));
 }
 async function processInvoice(
