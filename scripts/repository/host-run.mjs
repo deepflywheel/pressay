@@ -14,6 +14,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { packHostWorkspace } from './host-inputs.mjs';
 
 import { resolveHostVmRoute } from '../../scripts/toolchain/scripts/agent-delivery/macos-routing.mjs';
 import { assertResourceLockContext } from '../../scripts/toolchain/scripts/agent-delivery/resource-locks.mjs';
@@ -184,42 +185,14 @@ function prepareGuestWorkspace(ip) {
   const target = GUEST_WORKSPACE;
   try {
     const archive = path.join(snapshot, 'workspace.tar');
-    const packed = spawnSync(
-      'tar',
-      [
-        '-cf',
-        archive,
-        '--exclude=AGENTS.md',
-        '--exclude=CLAUDE.md',
-        '--exclude=constitution',
-        '--exclude=.cache',
-        '--exclude=packages/*/code',
-        '--exclude=packages/*/releases',
-        '-C',
-        product,
-        'apps/desktop',
-        'packages',
-        'scripts',
-        'config',
-        'node_modules',
-        'package.json',
-        'pnpm-workspace.yaml',
-        'pnpm-lock.yaml',
-        '.npmrc',
-        'artifacts/shared/packages',
-        'artifacts/desktop/runtime-shells/e2e',
-        'artifacts/desktop/dist-e2e',
-        'artifacts/desktop/native/mac-helper',
-        'artifacts/desktop/native/mac-panel',
-        'artifacts/desktop/native/recording-codec/macos/libpressay-opusenc.dylib',
-      ],
-      { stdio: 'inherit' },
-    );
-    if (packed.error || packed.status !== 0) throw new Error('宿主客机产品输入归档失败');
+    const metrics = packHostWorkspace(product, archive);
+    console.log('[host-vm:archive]', JSON.stringify(metrics));
     const guestArchive = `${GUEST_REPO}/${path.relative(repoRootPath(), archive)}`;
     const result = guestExec(
       ip,
-      `mkdir -p ${shellQuote(target)} && tar -xf ${shellQuote(guestArchive)} -C ${shellQuote(target)} && node ${shellQuote(`${target}/apps/desktop/scripts/desktop-artifacts.mjs`)} prepare`,
+      `mkdir -p ${shellQuote(target)} && tar -xf ${shellQuote(guestArchive)} -C ${shellQuote(target)} && ` +
+        `node ${shellQuote(`${target}/scripts/repository/host-inputs.mjs`)} && ` +
+        `node ${shellQuote(`${target}/apps/desktop/scripts/desktop-artifacts.mjs`)} prepare`,
       { stdio: 'inherit', retryHandshake: true },
     );
     if (result.status !== 0) throw new Error('宿主客机本地产品副本准备失败');
