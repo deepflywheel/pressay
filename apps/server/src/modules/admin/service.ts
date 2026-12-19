@@ -26,7 +26,6 @@ import { productRepository } from '../../data-access/product.repository.js';
 import {
   currentUsagePeriod,
   FREE_REALTIME_WEEKLY_WORDS,
-  usageRecordRepository,
 } from '../../data-access/usage-record.repository.js';
 import {
   failure,
@@ -34,9 +33,8 @@ import {
   type ServiceResult,
 } from '../../platform/http/service-result.js';
 
-async function toAdminUser(row: AdminUserUsageRow, now = new Date()): Promise<AdminUser> {
-  const policy = await usageRecordRepository.quotaPolicy(row.id, row.plan, now);
-  const limit = policy.source === 'pro' ? null : FREE_REALTIME_WEEKLY_WORDS;
+function toAdminUser(row: AdminUserUsageRow): AdminUser {
+  const limit = row.pro ? null : FREE_REALTIME_WEEKLY_WORDS;
   return {
     id: row.id,
     email: row.email,
@@ -49,18 +47,7 @@ async function toAdminUser(row: AdminUserUsageRow, now = new Date()): Promise<Ad
     wordsLimitPerPeriod: limit,
     wordsRemainingThisPeriod:
       limit === null ? null : Math.max(0, limit - row.realtimeWordsThisPeriod),
-    entitlementSource: policy.source,
-  };
-}
-
-async function allUsers(
-  now = new Date(),
-): Promise<{ users: AdminUser[]; wordsThisPeriod: number }> {
-  const period = currentUsagePeriod(now);
-  const rows = await adminRepository.listUserUsage(period.start.toISOString());
-  return {
-    users: await Promise.all(rows.map((row) => toAdminUser(row, now))),
-    wordsThisPeriod: rows.reduce((total, row) => total + row.wordsThisPeriod, 0),
+    entitlementSource: row.pro ? 'pro' : 'free',
   };
 }
 
@@ -79,31 +66,25 @@ export const adminService = {
     if (!Number.isFinite(since.getTime()) || !Number.isFinite(until.getTime()))
       throw new Error('Invalid timing range');
     const period = currentUsagePeriod(now);
-    const [
-      { users, wordsThisPeriod },
-      product,
-      betaProGrantCount,
-      timing,
-      dictationObservation,
-      billingMetrics,
-    ] = await Promise.all([
-      allUsers(now),
-      productRepository.overviewCounts(new Date(now.getTime() - 7 * 24 * 3600 * 1000)),
-      betaProRepository.countClaims(),
-      productRepository.timingOverview(
-        since,
-        until,
-        timingQuery?.timingVersion,
-        timingQuery?.timingPlatform,
-        timingQuery?.timingUserId,
-        timingQuery?.timingSort,
-        timingQuery?.timingSortDirection,
-        timingQuery?.timingOutcome,
-        timingQuery?.timingMode,
-      ),
-      productRepository.dictationObservation(period.start, now),
-      readBillingMetrics(),
-    ]);
+    const [usage, product, betaProGrantCount, timing, dictationObservation, billingMetrics] =
+      await Promise.all([
+        adminRepository.usageOverview(period.start, now, FREE_REALTIME_WEEKLY_WORDS),
+        productRepository.overviewCounts(new Date(now.getTime() - 7 * 24 * 3600 * 1000)),
+        betaProRepository.countClaims(),
+        productRepository.timingOverview(
+          since,
+          until,
+          timingQuery?.timingVersion,
+          timingQuery?.timingPlatform,
+          timingQuery?.timingUserId,
+          timingQuery?.timingSort,
+          timingQuery?.timingSortDirection,
+          timingQuery?.timingOutcome,
+          timingQuery?.timingMode,
+        ),
+        productRepository.dictationObservation(period.start, now),
+        readBillingMetrics(),
+      ]);
     const versions = (timing.versions ?? []).sort((a, b) => {
       const aSemantic = semver.valid(a);
       const bSemantic = semver.valid(b);
@@ -130,18 +111,8 @@ export const adminService = {
     const timingMetrics = { ...selectedTiming };
     delete timingMetrics.versions;
     delete timingMetrics.userIds;
-    const activeCutoff = now.getTime() - 7 * 24 * 3600 * 1000;
     return {
-      totalUsers: users.length,
-      activeUsersLast7Days: users.filter(
-        (user) => user.lastActiveAt && Date.parse(user.lastActiveAt) >= activeCutoff,
-      ).length,
-      runsThisPeriod: users.reduce((total, user) => total + user.runsThisPeriod, 0),
-      wordsThisPeriod,
-      quotaExhaustedUsers: users.filter(
-        (user) =>
-          user.wordsLimitPerPeriod !== null && user.wordsUsedThisPeriod >= user.wordsLimitPerPeriod,
-      ).length,
+      ...usage,
       ...product,
       ...timingMetrics,
       ...(filtered
@@ -169,7 +140,8 @@ export const adminService = {
   },
 
   async users(now = new Date()): Promise<GetAdminUsersResponse> {
-    return { users: (await allUsers(now)).users };
+    const rows = await adminRepository.listUserUsage(currentUsagePeriod(now).start, now);
+    return { users: rows.map(toAdminUser) };
   },
 
   async auditLogs(): Promise<GetAdminAuditLogsResponse> {
