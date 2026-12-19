@@ -102,6 +102,8 @@ test('客机只从校验通过的归档离线安装 Electron，传输损坏即�
   const { root, spec, cacheRoot } = fixture(t);
   const source = path.join(root, 'archive.zip');
   const output = path.join(root, 'installed');
+  // The managed test directory can inherit the workspace's ES module scope.
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ type: 'commonjs' }));
   fs.writeFileSync(source, fixtureBody);
   fs.writeFileSync(
     path.join(root, 'install.js'),
