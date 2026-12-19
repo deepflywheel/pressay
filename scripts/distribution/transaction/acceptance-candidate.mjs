@@ -52,7 +52,11 @@ export const ACCEPTANCE_SIGNING_INPUTS = Object.freeze([
 
 export function assertAcceptanceSigningInputs(scope, environment = process.env) {
   if (!scope?.macos && !scope?.windows) return;
-  const missing = ACCEPTANCE_SIGNING_INPUTS.filter((name) => !environment[name]?.trim());
+  const missing = ACCEPTANCE_SIGNING_INPUTS.filter(
+    (name) =>
+      (name === 'DF_PRESSAY_WINDOWS_SIGNER_THUMBPRINT' ? scope.windows : scope.macos) &&
+      !environment[name]?.trim(),
+  );
   if (missing.length)
     throw new Error(
       `缺少发布签名环境 ${missing.join('、')}：请用产品命令 pressay:acceptance:candidate 生成冻结候选，` +
@@ -111,105 +115,138 @@ export function assembleAcceptanceCandidate({
   macInputDigest,
   androidPackageDir,
 }) {
-  if (!m.backend?.packagePath || !m.web?.archive || !m.windows?.preparedAt || !m.macos?.preparedAt)
+  const scope = m.scope;
+  if (
+    !scope?.web ||
+    !m.web?.archive ||
+    (scope.backend && !m.backend?.packagePath) ||
+    (!scope.macos && !scope.windows)
+  )
     throw new Error('prepare 尚未准备完全部产物');
-  const previous = { windows: m.windows.previousVersion, macos: m.macos.previousVersion };
-  if (!previous.windows || !previous.macos)
-    throw new Error('manifest 缺少上一已激活版本，首次发布的平台不能生成升级候选');
+  const previous = {};
+  for (const key of ['macos', 'windows']) {
+    if (!scope[key]) continue;
+    if (!m[key]?.preparedAt || !m[key].files?.length) throw new Error('prepare 尚未准备完全部产物');
+    if (!m[key].previousVersion)
+      throw new Error('manifest 缺少上一已激活版本，首次发布的平台不能生成升级候选');
+    previous[key] = m[key].previousVersion;
+  }
   const rel = (file) => path.relative(root, file);
   const android = androidCandidateInputs(m, androidPackageDir);
-  const winFile = (name) => path.join(packageDir, name);
-  const update = {
-    installer: winFile(m.windows.installer),
-    metadata: winFile('latest.yml'),
-    blockmap: winFile(`${m.windows.installer}.blockmap`),
-  };
-  mkdirSync(path.join(acceptanceRoot, 'windows'), { recursive: true });
-  const windowsManifest = path.join(acceptanceRoot, 'windows', 'windows-package-manifest.json');
-  writeFileSync(
-    windowsManifest,
-    `${JSON.stringify(
-      {
-        schemaVersion: 4,
-        version: previous.windows,
-        updateVersion: m.version,
-        signingMode: 'official',
-        certificateThumbprint: signingInput('DF_PRESSAY_WINDOWS_SIGNER_THUMBPRINT'),
-        certificateSubjectName: SIGNER,
-        updateInstallerSha256: sha256(update.installer),
-        updateMetadataSha256: sha256(update.metadata),
-        updateBlockmapSha256: sha256(update.blockmap),
-      },
-      null,
-      2,
-    )}\n`,
-  );
-
-  const macRoot = path.join(acceptanceRoot, 'mac');
-  const macFormal = m.macos.files.map((f) => path.join(packageDir, f.name));
-  const formalZip = macFormal.find((f) => f.endsWith('.zip'));
-  mkdirSync(path.join(macRoot, 'new'), { recursive: true });
-  mkdirSync(path.join(macRoot, 'old'), { recursive: true });
-  const newZip = path.join(macRoot, 'new', path.basename(formalZip));
-  const newFeed = path.join(macRoot, 'new', 'latest-mac.yml');
-  copyFileSync(formalZip, newZip);
-  copyFileSync(path.join(packageDir, 'latest-mac.yml'), newFeed);
-  const old = {
-    zip: onlyFile(macOldDir, '.zip'),
-    dmg: onlyFile(macOldDir, '.dmg'),
-    metadata: path.join(macOldDir, 'latest-mac.yml'),
-  };
-  for (const [key, file] of Object.entries(old)) {
-    const target = path.join(macRoot, 'old', path.basename(file));
-    if (path.resolve(file) !== path.resolve(target)) copyFileSync(file, target);
-    old[key] = target;
+  const files = [];
+  const platformInputs = {};
+  if (scope.backend) {
+    files.push(m.backend.packagePath);
+    platformInputs.backend = { archive: rel(m.backend.packagePath) };
   }
-  const proof = (file) => ({
-    path: path.relative(macRoot, file),
-    sha256: sha256(file),
-    bytes: statSync(file).size,
-  });
-  const macManifest = path.join(macRoot, 'build-manifest.json');
-  writeFileSync(
-    macManifest,
-    `${JSON.stringify(
-      {
-        schemaVersion: 2,
-        generatedAt: new Date().toISOString(),
-        sourceInputSha256: macInputDigest,
-        signingIdentity: macSigningIdentity(),
-        feedUrl: MAC_FEED_URL,
-        artifacts: [
-          {
-            lane: 'old',
-            version: previous.macos,
-            zip: proof(old.zip),
-            metadata: proof(old.metadata),
-            dmg: proof(old.dmg),
-          },
-          { lane: 'new', version: m.version, zip: proof(newZip), metadata: proof(newFeed) },
-        ],
-      },
-      null,
-      2,
-    )}\n`,
-  );
+  files.push(m.web.archive);
+  platformInputs.web = { archive: rel(m.web.archive) };
+  if (scope.windows) {
+    const winFile = (name) => path.join(packageDir, name);
+    const update = {
+      installer: winFile(m.windows.installer),
+      metadata: winFile('latest.yml'),
+      blockmap: winFile(`${m.windows.installer}.blockmap`),
+    };
+    mkdirSync(path.join(acceptanceRoot, 'windows'), { recursive: true });
+    const windowsManifest = path.join(acceptanceRoot, 'windows', 'windows-package-manifest.json');
+    writeFileSync(
+      windowsManifest,
+      `${JSON.stringify(
+        {
+          schemaVersion: 4,
+          version: previous.windows,
+          updateVersion: m.version,
+          signingMode: 'official',
+          certificateThumbprint: signingInput('DF_PRESSAY_WINDOWS_SIGNER_THUMBPRINT'),
+          certificateSubjectName: SIGNER,
+          updateInstallerSha256: sha256(update.installer),
+          updateMetadataSha256: sha256(update.metadata),
+          updateBlockmapSha256: sha256(update.blockmap),
+        },
+        null,
+        2,
+      )}\n`,
+    );
 
-  const files = [
-    m.backend.packagePath,
-    m.web.archive,
-    ...m.windows.files.map((f) => winFile(f.name)),
-    previousWindowsInstaller,
-    windowsManifest,
-    ...macFormal,
-    macManifest,
-    old.zip,
-    old.dmg,
-    old.metadata,
-    newZip,
-    newFeed,
-    ...(android ? [android.apk, android.checksum, android.feed] : []),
-  ];
+    files.push(
+      ...m.windows.files.map((f) => winFile(f.name)),
+      previousWindowsInstaller,
+      windowsManifest,
+      update.installer,
+      update.metadata,
+      update.blockmap,
+    );
+    platformInputs.windows = {
+      manifest: rel(windowsManifest),
+      files: {
+        installer: rel(previousWindowsInstaller),
+        updateInstaller: rel(update.installer),
+        updateMetadata: rel(update.metadata),
+        updateBlockmap: rel(update.blockmap),
+      },
+    };
+  }
+  if (scope.macos) {
+    const macRoot = path.join(acceptanceRoot, 'mac');
+    const macFormal = m.macos.files.map((f) => path.join(packageDir, f.name));
+    const formalZip = macFormal.find((f) => f.endsWith('.zip'));
+    mkdirSync(path.join(macRoot, 'new'), { recursive: true });
+    mkdirSync(path.join(macRoot, 'old'), { recursive: true });
+    const newZip = path.join(macRoot, 'new', path.basename(formalZip));
+    const newFeed = path.join(macRoot, 'new', 'latest-mac.yml');
+    copyFileSync(formalZip, newZip);
+    copyFileSync(path.join(packageDir, 'latest-mac.yml'), newFeed);
+    const old = {
+      zip: onlyFile(macOldDir, '.zip'),
+      dmg: onlyFile(macOldDir, '.dmg'),
+      metadata: path.join(macOldDir, 'latest-mac.yml'),
+    };
+    for (const [key, file] of Object.entries(old)) {
+      const target = path.join(macRoot, 'old', path.basename(file));
+      if (path.resolve(file) !== path.resolve(target)) copyFileSync(file, target);
+      old[key] = target;
+    }
+    const proof = (file) => ({
+      path: path.relative(macRoot, file),
+      sha256: sha256(file),
+      bytes: statSync(file).size,
+    });
+    const macManifest = path.join(macRoot, 'build-manifest.json');
+    writeFileSync(
+      macManifest,
+      `${JSON.stringify(
+        {
+          schemaVersion: 2,
+          generatedAt: new Date().toISOString(),
+          sourceInputSha256: macInputDigest,
+          signingIdentity: macSigningIdentity(),
+          feedUrl: MAC_FEED_URL,
+          artifacts: [
+            {
+              lane: 'old',
+              version: previous.macos,
+              zip: proof(old.zip),
+              metadata: proof(old.metadata),
+              dmg: proof(old.dmg),
+            },
+            { lane: 'new', version: m.version, zip: proof(newZip), metadata: proof(newFeed) },
+          ],
+        },
+        null,
+        2,
+      )}\n`,
+    );
+
+    files.push(...macFormal, macManifest, old.zip, old.dmg, old.metadata, newZip, newFeed);
+    platformInputs.macos = { manifest: rel(macManifest) };
+  }
+  if (android) {
+    files.push(android.apk, android.checksum, android.feed);
+    platformInputs.android = {
+      files: Object.fromEntries(Object.entries(android).map(([k, v]) => [k, rel(v)])),
+    };
+  }
   const seen = new Set();
   const artifacts = files
     .filter((file) => {
@@ -224,30 +261,10 @@ export function assembleAcceptanceCandidate({
     head: m.head,
     previousHead: m.previousHead,
     version: m.version,
-    platforms: ['backend', 'web', 'macos', 'windows', ...(android ? ['android'] : [])],
+    platforms: ['backend', 'web', 'macos', 'windows', 'android'].filter((p) => scope[p]),
     previousVersions: previous,
     artifacts,
-    platformInputs: {
-      backend: { archive: rel(m.backend.packagePath) },
-      web: { archive: rel(m.web.archive) },
-      windows: {
-        manifest: rel(windowsManifest),
-        files: {
-          installer: rel(previousWindowsInstaller),
-          updateInstaller: rel(update.installer),
-          updateMetadata: rel(update.metadata),
-          updateBlockmap: rel(update.blockmap),
-        },
-      },
-      macos: { manifest: rel(macManifest) },
-      ...(android
-        ? {
-            android: {
-              files: Object.fromEntries(Object.entries(android).map(([k, v]) => [k, rel(v)])),
-            },
-          }
-        : {}),
-    },
+    platformInputs,
   };
   writeFileSync(
     path.join(acceptanceRoot, 'candidate.json'),
@@ -349,8 +366,6 @@ async function main(manifestArg) {
   if (!manifestArg) throw new Error('用法：pnpm run pressay:acceptance:candidate <manifest.json>');
   const { gitRoot, productRoot, readJSON } = await import('./state.mjs');
   const { clientTargets } = await import('../publish-release.mjs');
-  const { currentMacUpdateInputDigest, macUpdateSmokeRoot } =
-    await import('../../../apps/desktop/scripts/mac-package/mac-update-provenance.mjs');
   const m = readJSON(path.resolve(manifestArg));
   assertAcceptanceSigningInputs(m.scope);
   const next = (out) => `下一步：pnpm run pressay:verify:release -- --candidate ${out}\n`;
@@ -378,36 +393,45 @@ async function main(manifestArg) {
     m.version,
     `acceptance-${m.head.slice(0, 9)}`,
   );
-  const previousVersion = m.windows?.previousVersion;
-  if (!previousVersion) throw new Error('manifest 缺少 Windows 上一已激活版本');
-  const installerName = `Pressay-${previousVersion}-windows.exe`;
-  const previousWindowsInstaller = path.join(acceptanceRoot, 'windows', installerName);
-  mkdirSync(path.dirname(previousWindowsInstaller), { recursive: true });
-  const base = `${clientTargets.windows.publicRoot}/${previousVersion}`;
-  if (!existsSync(previousWindowsInstaller))
-    run('curl', [
-      '-fsSL',
-      '--retry',
-      '3',
-      '-o',
-      previousWindowsInstaller,
-      `${base}/${installerName}`,
-    ]);
-  const digest = await fetch(`${base}/${installerName}.sha256`).then((r) => {
-    if (!r.ok) throw new Error(`读取上一版本摘要失败：${r.status}`);
-    return r.text();
-  });
-  assertPublishedDigest(previousWindowsInstaller, digest);
-  const macOldDir = path.join(macUpdateSmokeRoot, 'old');
-  buildMacOldLane(productRoot, macOldDir, m.macos.previousVersion);
+  let previousWindowsInstaller, macOldDir, macInputDigest;
+  if (m.scope.windows) {
+    const previousVersion = m.windows?.previousVersion;
+    if (!previousVersion) throw new Error('manifest 缺少 Windows 上一已激活版本');
+    const installerName = `Pressay-${previousVersion}-windows.exe`;
+    previousWindowsInstaller = path.join(acceptanceRoot, 'windows', installerName);
+    mkdirSync(path.dirname(previousWindowsInstaller), { recursive: true });
+    const base = `${clientTargets.windows.publicRoot}/${previousVersion}`;
+    if (!existsSync(previousWindowsInstaller))
+      run('curl', [
+        '-fsSL',
+        '--retry',
+        '3',
+        '-o',
+        previousWindowsInstaller,
+        `${base}/${installerName}`,
+      ]);
+    const digest = await fetch(`${base}/${installerName}.sha256`).then((r) => {
+      if (!r.ok) throw new Error(`读取上一版本摘要失败：${r.status}`);
+      return r.text();
+    });
+    assertPublishedDigest(previousWindowsInstaller, digest);
+  }
+  if (m.scope.macos) {
+    const { currentMacUpdateInputDigest, macUpdateSmokeRoot } =
+      await import('../../../apps/desktop/scripts/mac-package/mac-update-provenance.mjs');
+    macOldDir = path.join(macUpdateSmokeRoot, 'old');
+    if (!m.macos?.previousVersion) throw new Error('manifest 缺少 macOS 上一已激活版本');
+    buildMacOldLane(productRoot, macOldDir, m.macos.previousVersion);
+    macInputDigest = currentMacUpdateInputDigest();
+  }
   const candidate = assembleAcceptanceCandidate({
     root: gitRoot,
     manifest: m,
-    packageDir: clientTargets.macos.packageDir,
+    packageDir: (m.scope.macos ? clientTargets.macos : clientTargets.windows).packageDir,
     acceptanceRoot,
     previousWindowsInstaller,
     macOldDir,
-    macInputDigest: currentMacUpdateInputDigest(),
+    macInputDigest,
     androidPackageDir: clientTargets.android.packageDir,
   });
   const out = path.join(acceptanceRoot, 'candidate.json');

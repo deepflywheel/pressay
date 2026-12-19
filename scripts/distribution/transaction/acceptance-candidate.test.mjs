@@ -53,6 +53,7 @@ function fixture() {
     'official 1.1.0',
   );
   const manifest = {
+    scope: { backend: true, web: true, windows: true, macos: true },
     head: 'a'.repeat(40),
     previousHead: 'b'.repeat(40),
     version: '1.2.1',
@@ -347,4 +348,56 @@ test('冻结候选有正式产品命令入口，指向本脚本', () => {
     manifest.dfLocalScripts['acceptance:candidate'],
     'node scripts/distribution/transaction/acceptance-candidate.mjs',
   );
+});
+
+for (const platforms of [
+  ['macos'],
+  ['windows'],
+  ['macos', 'windows'],
+  ['backend', 'macos'],
+  ['backend', 'windows'],
+]) {
+  test(`仅发布 ${platforms.join('、')} 时只读取选中平台和官网产物，缺少选中平台则拒绝`, () => {
+    const input = fixture();
+    const scope = { web: true, ...Object.fromEntries(platforms.map((p) => [p, true])) };
+    for (const key of ['backend', 'windows', 'macos']) {
+      if (!scope[key])
+        Object.defineProperty(input.manifest, key, {
+          get() {
+            throw new Error('Unexpected ' + key);
+          },
+        });
+    }
+    input.manifest.scope = scope;
+    if (!scope.macos) {
+      input.macOldDir = undefined;
+      vi.stubEnv('DF_PRESSAY_MAC_SIGNING_IDENTITY', '');
+    }
+    if (!scope.windows) {
+      input.previousWindowsInstaller = undefined;
+      vi.stubEnv('DF_PRESSAY_WINDOWS_SIGNER_THUMBPRINT', '');
+    }
+    const candidate = assembleAcceptanceCandidate({ ...input, macInputDigest: 'c'.repeat(64) });
+    assert.deepEqual(candidate.platforms.sort(), ['web', ...platforms].sort());
+    assert.deepEqual(Object.keys(candidate.platformInputs).sort(), candidate.platforms);
+    assert.deepEqual(
+      Object.keys(candidate.previousVersions).sort(),
+      platforms.filter((p) => p !== 'backend').sort(),
+    );
+    const desktop = scope.windows ? 'windows' : 'macos';
+    input.manifest[desktop].preparedAt = null;
+    assert.throws(() => assembleAcceptanceCandidate(input), /尚未准备/);
+  });
+}
+test('单桌面签名检查不依赖未选平台的凭据', () => {
+  assert.doesNotThrow(() =>
+    assertAcceptanceSigningInputs({ windows: true }, { DF_PRESSAY_WINDOWS_SIGNER_THUMBPRINT: 'x' }),
+  );
+  assert.doesNotThrow(() =>
+    assertAcceptanceSigningInputs(
+      { macos: true },
+      { APPLE_TEAM_ID: 'x', DF_PRESSAY_MAC_SIGNING_IDENTITY: 'x' },
+    ),
+  );
+  assert.throws(() => assertAcceptanceSigningInputs({ windows: true }, {}), /WINDOWS_SIGNER/);
 });
