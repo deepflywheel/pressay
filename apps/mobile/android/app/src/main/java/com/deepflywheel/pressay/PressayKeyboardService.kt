@@ -290,7 +290,7 @@ class PressayKeyboardService :
   }
 
   /** With the same background color as the RN keyboard surface (src/keyboard/theme.ts's androidBackground), the area reserved for the navigation bar is seamlessly integrated with the key surface. */
-  private fun keyboardBackground(): Int = if (darkChrome) 0xff323232.toInt() else 0xfff1f1f1.toInt()
+  private fun keyboardBackground(): Int = if (darkChrome) 0xff222328.toInt() else 0xffd5d8df.toInt()
 
   /** Discard the preheated tickets retained during idle time when the screen is turned off (discard immediately after screen locking); ongoing runs are not affected. */
   private val screenOffReceiver = object : android.content.BroadcastReceiver() {
@@ -1008,7 +1008,13 @@ class PressayKeyboardService :
     if (!voiceConfirmed || secureInput || !keyboardVisible || store.ownerId() != runOwnerId) return
     val slow = tr(R.string.quota_backup_slow)
     val message = if (quota) tr(R.string.quota_backup_title) + "\n" + slow else slow
-    showNotice(NoticeKind.QUOTA_BACKUP, message, if (quota) tr(R.string.quota_backup_upgrade) else null, null) {
+    showNotice(
+      NoticeKind.QUOTA_BACKUP,
+      message,
+      if (quota) tr(R.string.quota_backup_upgrade) else null,
+      visibleMs = null,
+      tone = if (quota) "warning" else "info"
+    ) {
       openPurchases()
     }
   }

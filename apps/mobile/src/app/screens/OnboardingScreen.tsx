@@ -11,7 +11,7 @@ import {
   View,
   type TextInput,
 } from 'react-native';
-import { Alert as Notice, Input, TextArea } from 'heroui-native';
+import { Alert as Notice, Input, Separator, TextArea } from 'heroui-native';
 import {
   MAX_SPOKEN_LANGUAGES,
   TRANSCRIPTION_LANGUAGES,
@@ -64,11 +64,8 @@ import {
   Progress,
   Screen,
   Sheet,
-  TextLink,
 } from '../../ui/primitives';
 import { KeyboardAddSheet } from '../../ui/KeyboardAddSheet';
-import { SoundBars } from '../../ui/SoundBars';
-import { Row } from '../../ui/primitives';
 import { Icon } from '../../ui/Icon';
 import { StepHeading } from '../../ui/StepHeading';
 import { useOpenSettingsWithGuide } from '../../ui/permission-guide/open-settings';
@@ -245,20 +242,16 @@ export function OnboardingScreen(): React.JSX.Element {
     // Practice page does not scroll, shrinks with the keyboard, and operates on the same line as the progress bar.
     // The switch page that appears during practice also does not scroll: the input box is hidden at the bottom of the page. When scrolling is possible, the focus will bring the entire page to the top, and the title and progress bar will scroll out of sight.
     <Screen
+      backdrop={shown === ONBOARDING_STEPS.finish ? 370 : false}
       fixed={practicing || interrupted}
       style={[styles.screen, practicing && styles.screenPractice]}
     >
       {!practicing && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={{ flex: 1 }}>
-            <Progress value={progressValue} />
-          </View>
-          <Text localize={false} style={{ color: theme.muted, fontSize: 12 }}>
-            {position + 1} / {visibleSteps.length}
-          </Text>
+        <View style={styles.progress}>
+          <Progress value={progressValue} />
         </View>
       )}
-      <View style={[styles.body, practicing && styles.bodyPractice]}>{renderStep()}</View>
+      <View style={practicing || interrupted ? styles.fixedBody : styles.body}>{renderStep()}</View>
     </Screen>
   );
 
@@ -305,11 +298,11 @@ export function OnboardingScreen(): React.JSX.Element {
     if (shown === ONBOARDING_STEPS.fullAccess) {
       return <FullAccessPage onPress={() => void openSettingsWithGuide('fullAccess')} />;
     }
-    if (shown === ONBOARDING_STEPS.switchKeyboard) {
+    if (shown === ONBOARDING_STEPS.switchKeyboard || interrupted) {
       return (
         <SwitchKeyboardStep
           missingFullAccess={platform === 'ios' && !permissions.keyboardFullAccess}
-          onOpenSettings={() => void mobileRuntime.openKeyboardSettings()}
+          onOpenSettings={() => void openSettingsWithGuide('fullAccess')}
           onShowPicker={() => void mobileRuntime.showKeyboardPicker()}
         />
       );
@@ -345,15 +338,6 @@ export function OnboardingScreen(): React.JSX.Element {
           confirmed={onboardingStepConfirmed(progress, ONBOARDING_STEPS.translationLanguage)}
           // None selected, so skipping both translation practice and translation.
           onContinue={(count) => next(count > 0 ? 0 : 1)}
-        />
-      );
-    }
-    if (interrupted) {
-      return (
-        <SwitchKeyboardStep
-          missingFullAccess={platform === 'ios' && !permissions.keyboardFullAccess}
-          onOpenSettings={() => void mobileRuntime.openKeyboardSettings()}
-          onShowPicker={() => void mobileRuntime.showKeyboardPicker()}
         />
       );
     }
@@ -441,11 +425,10 @@ export function SwitchKeyboardStep({
     );
   }
   return (
-    <View style={styles.switchPage}>
-      <Heading align="center">
+    <View style={[styles.switchPage, missingFullAccess && styles.compactPage]}>
+      <Heading align="start" style={[styles.switchTitle, missingFullAccess && styles.compactTitle]}>
         <Text style={{ color: theme.muted }}>键盘已安装！</Text>
-        {/* Separate the two English sentences with one space. Chinese uses no intervening space. */}
-        {locale === 'en-US' ? ' ' : ''}
+        {'\n'}
         切换键盘以激活 Pressay。
       </Heading>
       {/*
@@ -474,14 +457,16 @@ export function SwitchKeyboardStep({
             </Notice.Content>
           </Notice>
         ) : null}
-        <GlobeMenuArt />
-        <Text style={styles.switchHint}>
-          按住下面的{' '}
-          <View key="globe" style={styles.switchHintGlobe}>
-            <Icon color={theme.foreground} name="globe" size={16} />
-          </View>{' '}
-          键。选择 Pressay。
-        </Text>
+        <View style={missingFullAccess ? styles.compactGuide : styles.switchGuide}>
+          <GlobeMenuArt compact={missingFullAccess} />
+          <Text style={[styles.switchHint, missingFullAccess && styles.compactHint]}>
+            按住下面的{' '}
+            <View key="globe" style={styles.switchHintGlobe}>
+              <Icon color={theme.foreground} name="globe" size={19} />
+            </View>{' '}
+            键。选择 Pressay。
+          </Text>
+        </View>
       </ScrollView>
       {missingFullAccess ? <Button label="前往设置" onPress={onOpenSettings} /> : null}
       {/* Keyboard Anchor: Not visible, not accessible to screen readers, captures focus when out of focus (same as Typeless). */}
@@ -544,16 +529,22 @@ function TypingKeyboardStep({
 
   return (
     <View style={styles.fill}>
-      <View style={styles.shortContent}>
+      <View>
         <StepHeading
-          description="Pressay 键盘默认只有语音。添加打字键盘后，可以在键盘顶部的切换条里随时切换。"
+          description="mobile.onboarding.typing.description"
           title="mobile.onboarding.typing.optional"
         />
-        <Card style={{ marginTop: 18 }}>
-          <Row icon="mic" title="mobile.onboarding.voice" value="mobile.onboarding.default" />
-        </Card>
-        <View style={styles.optionGrid}>
+        <View style={styles.options}>
           <CheckList
+            footer={
+              <Button
+                icon={<Icon name="plus" color={theme.foreground} size={18} />}
+                label="添加新键盘"
+                onPress={() => setAdding(true)}
+                style={styles.addKeyboard}
+                variant="ghost"
+              />
+            }
             onToggle={toggle}
             options={KEYBOARD_CATALOG.filter((item) => listed.has(item.entry.id)).map((item) => {
               const layout = item.layoutLabel ? translate(locale, item.layoutLabel) : '';
@@ -568,8 +559,6 @@ function TypingKeyboardStep({
             })}
           />
         </View>
-        <TextLink label="添加新键盘" onPress={() => setAdding(true)} role="button" />
-        <Text style={styles.help}>之后随时可以在设置的「Pressay 键盘」里增删和排序。</Text>
       </View>
       <KeyboardAddSheet
         exclude={[...listed]}
@@ -582,10 +571,8 @@ function TypingKeyboardStep({
         visible={adding}
       />
       <View style={styles.buttonStack}>
-        <Button label={changes.add.length > 0 ? '添加并继续' : '继续'} onPress={confirm} />
-        {changes.add.length > 0 ? (
-          <Button label="跳过" onPress={onContinue} variant="ghost" />
-        ) : null}
+        <Button label="继续" onPress={confirm} />
+        <Button label="跳过" onPress={onContinue} variant="ghost" />
       </View>
     </View>
   );
@@ -605,32 +592,26 @@ function FeatureIntro({
   const styles = useMemo(() => createStyles(theme), [theme]);
   return (
     <View style={styles.fill}>
-      <View style={{ flexGrow: 1, paddingTop: 48 }}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 18,
-            marginBottom: 24,
-          }}
-        >
-          <SoundBars />
-          <BrandMark size={48} />
-          <SoundBars />
+      <StepHeading description={description} title={title} />
+      <View style={styles.gestures}>
+        <View style={styles.gesture}>
+          <View style={styles.voiceCapsule}>
+            <Image source={keyboardMic} style={styles.introMic} />
+          </View>
+          <Text style={styles.gestureLabel}>mobile.onboarding.intro.start</Text>
         </View>
-        <StepHeading description={description} title={title} />
-        <Card style={{ marginTop: 24 }}>
-          <Row icon="mic" title="mobile.onboarding.tap" value="mobile.onboarding.dictation" />
-          <Row icon="globe" title="mobile.onboarding.swipe" value="mobile.onboarding.translate" />
-          <Row
-            icon="sparkle"
-            title="mobile.onboarding.write"
-            value="mobile.onboarding.command_label"
-          />
-        </Card>
+        <View style={styles.gesture}>
+          <View style={styles.recordingRing}>
+            <View style={styles.recording}>
+              {[7, 14, 22, 34, 20, 13, 7].map((height, index) => (
+                <View key={index} style={[styles.waveBar, { height }]} />
+              ))}
+            </View>
+          </View>
+          <Text style={styles.gestureLabel}>mobile.onboarding.intro.stop</Text>
+        </View>
       </View>
-      <Button label="开始体验" onPress={onContinue} />
+      <Button label="继续" onPress={onContinue} />
     </View>
   );
 }
@@ -763,10 +744,10 @@ function VoiceKeyInstruction({
       style={styles.practiceDescription}
     >
       {before}
-      <View style={styles.voiceKeyGlyph}>
+      <View style={[styles.voiceKeyGlyph, glyph === 'write' && styles.writeKeyGlyph]}>
         <Image
           source={glyph === 'write' ? keyboardWrite : keyboardMic}
-          style={styles.voiceKeyMic}
+          style={[styles.voiceKeyMic, glyph === 'write' && styles.writeKeyIcon]}
         />
       </View>
       {after}
@@ -783,7 +764,8 @@ function PracticeSuccess({ text }: { text: string }): React.JSX.Element {
     <Text localize={false} style={styles.practiceSuccess}>
       <Text localize={false} style={styles.practiceSuccessPrefix}>
         {translate(locale, 'mobile.onboarding.practice.success_prefix')}
-      </Text>{' '}
+      </Text>
+      {locale === 'en-US' ? ' ' : '\n'}
       {translate(locale, text)}
     </Text>
   );
@@ -814,6 +796,7 @@ function PracticeAppCard({
           {name}
         </Text>
       </View>
+      <Separator />
       {children}
     </Card>
   );
@@ -910,6 +893,7 @@ function DictationPracticeStep({
           <TextArea
             accessibilityLabel={translate(locale, 'mobile.onboarding.practice.input')}
             autoFocus
+            background={null}
             onChangeText={setText}
             ref={inputRef}
             style={[styles.practiceInput, done && styles.practiceGrow]}
@@ -956,6 +940,7 @@ function TranslationPracticeStep({
           <TextArea
             accessibilityLabel={translate(locale, 'mobile.onboarding.translation_practice.input')}
             autoFocus
+            background={null}
             onChangeText={setText}
             ref={inputRef}
             style={[styles.practiceInput, done && styles.practiceGrow]}
@@ -1003,6 +988,7 @@ function CommandPracticeStep({
           <TextArea
             accessibilityLabel={translate(locale, '指令练习文本')}
             autoFocus
+            background={null}
             onChangeText={setText}
             ref={inputRef}
             style={[styles.practiceInput, done && styles.practiceGrow]}
@@ -1049,18 +1035,15 @@ function SpokenLanguageStep({
     );
   }, [locale, query]);
 
+  // The picker, removable chips and confirmation all refer to the same effective list.
+  // Explicitly removing a saved recommendation must not add it back on the next render.
   const toggle = (code: string) => {
-    const next = chosen.includes(code)
-      ? chosen.filter((item) => item !== code)
-      : [...chosen, code].slice(0, MAX_SPOKEN_LANGUAGES);
-    setDismissed((current) => current.filter((item) => item !== code));
-    setDraft(next);
-  };
-  const removeEffective = (code: string) => {
-    if (chosen.includes(code)) {
+    if (shown.includes(code)) {
+      setDismissed((current) => [...current, code]);
       setDraft(chosen.filter((item) => item !== code));
-    } else {
-      setDismissed((current) => [...new Set([...current, code])]);
+    } else if (shown.length < MAX_SPOKEN_LANGUAGES) {
+      setDismissed((current) => current.filter((item) => item !== code));
+      setDraft([...chosen, code]);
     }
   };
 
@@ -1068,7 +1051,7 @@ function SpokenLanguageStep({
     <View style={styles.fill}>
       <View>
         <StepHeading
-          description="选择 0–3 种常用语言。空余位置会推荐中文和英文，确认前都可以删除。"
+          description="mobile.onboarding.spoken.description"
           title="你通常说什么语言？"
         />
         <Card style={styles.languageSummary}>
@@ -1097,7 +1080,7 @@ function SpokenLanguageStep({
                         })
                   }
                   localize={false}
-                  onPress={() => removeEffective(code)}
+                  onPress={() => toggle(code)}
                   removable
                   selected
                 />
@@ -1112,35 +1095,36 @@ function SpokenLanguageStep({
           style={styles.languagePickerButton}
           variant="tertiary"
         />
-        {/* The panel is placed in the section at the top of the page. If placed at the bottom, it will take up one extra space when using `space-between`. The "Confirm and Continue" button should be positioned halfway down the screen, rather than at the bottom like the other steps. */}
+        {/* Keep the sheet with the list so that the footer remains pinned below it. */}
         <Sheet
           onClose={() => {
             setPickerOpen(false);
             setQuery('');
           }}
-          title="选择常用语言"
+          description="mobile.language.picker_description"
+          title="mobile.settings.dictation_languages"
           visible={pickerOpen}
         >
           <Field onChangeText={setQuery} placeholder="搜索语言" value={query} />
           <Text localize={false} style={styles.limit}>
             {translate(locale, '最多选择 {max} 种 · 当前 {count}/{max}', {
-              count: chosen.length,
+              count: shown.length,
               max: MAX_SPOKEN_LANGUAGES,
             })}
           </Text>
-          <Card style={{ marginTop: 18 }}>
-            <Row icon="mic" title="mobile.onboarding.voice" value="mobile.onboarding.default" />
-          </Card>
           <View style={styles.optionGrid}>
             <CheckList
               onToggle={toggle}
               options={languages.map((language) => {
-                const checked = chosen.includes(language.code);
+                const checked = shown.includes(language.code);
+                const label = localizedLanguageName(locale, language.code);
+                const secondary = locale === 'en-US' ? language.native : language.english;
                 return {
                   key: language.code,
-                  label: localizedLanguageName(locale, language.code),
+                  label,
+                  description: secondary !== label ? secondary : undefined,
                   checked,
-                  disabled: !checked && chosen.length >= MAX_SPOKEN_LANGUAGES,
+                  disabled: !checked && shown.length >= MAX_SPOKEN_LANGUAGES,
                 };
               })}
             />
@@ -1148,7 +1132,7 @@ function SpokenLanguageStep({
         </Sheet>
       </View>
       <Button
-        label="确认并继续"
+        label="继续"
         onPress={() => {
           void updatePreferences({ spokenLanguages: shown }).catch(() => undefined);
           onContinue();
@@ -1185,12 +1169,12 @@ function TranslationLanguageStep({
           description="mobile.onboarding.translation.description"
           title="mobile.onboarding.translation.title"
         />
-        <View style={styles.languageSummary}>
+        <View style={styles.options}>
           <TranslationLanguagesEditor languages={shown} onChange={setDraft} />
         </View>
       </View>
       <Button
-        label="确认并继续"
+        label="继续"
         onPress={() => {
           void updatePreferences(
             translationLanguagesPatch(shown, preferences.lastTranslationLanguage),
@@ -1207,20 +1191,11 @@ function FinishStep({ onContinue }: { onContinue(): void }): React.JSX.Element {
   const styles = useMemo(() => createStyles(theme), [theme]);
   return (
     <View style={styles.fill}>
-      <View style={[styles.center, styles.shortContent]}>
-        <View
-          style={{
-            borderRadius: 32,
-            padding: 6,
-            borderWidth: 3,
-            borderColor: theme.accent,
-            marginBottom: 26,
-          }}
-        >
-          <Icon color={theme.accent} name="check" size={48} />
-        </View>
-        {/* Same sentence as the Hero on the website homepage. */}
-        <Heading align="center">mobile.onboarding.finish.ready</Heading>
+      <View style={styles.finish}>
+        <BrandMark size={62} />
+        <Heading align="center" style={styles.finishTitle}>
+          mobile.onboarding.finish.ready
+        </Heading>
         <Text style={styles.description}>mobile.onboarding.finish.description</Text>
       </View>
       <Button label="开始使用" onPress={onContinue} />
@@ -1230,115 +1205,169 @@ function FinishStep({ onContinue }: { onContinue(): void }): React.JSX.Element {
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    screen: { paddingTop: 10 },
-    // No fixed minimum height: The scrolling container has filled up one screen. Setting a fixed height would result in extra blank space on each page on shorter screens.
-    body: { flex: 1, paddingTop: 20 },
-    // Practice page retracts with keyboard: Both the top and bottom of the page are tightened, leaving space for the practice box.
-    screenPractice: { paddingBottom: 12 },
-    bodyPractice: { paddingTop: 0 },
-    fill: { flex: 1, justifyContent: 'space-between', gap: 24 },
-    shortContent: { flexGrow: 1, justifyContent: 'center', paddingBottom: 32 },
-    switchArt: { marginTop: 28 },
-    // HeroUI title level text-3xl, semibold, tracking-tight.
-    // Use HeroUI `body` at 16/28 for subdued copy, matching the page introduction.
+    screen: { paddingHorizontal: 22, paddingBottom: 18 },
+    progress: { height: 48, justifyContent: 'center' },
+    body: { flexGrow: 1 },
+    fixedBody: { flex: 1 },
+    screenPractice: { paddingBottom: 13 },
+    fill: { flexGrow: 1, justifyContent: 'space-between', gap: 24 },
+    switchArt: { flexGrow: 1, justifyContent: 'center' },
+    finish: { alignItems: 'center', flexGrow: 1, justifyContent: 'center', paddingVertical: 24 },
+    finishTitle: { marginTop: 22, fontSize: 28, lineHeight: 36, letterSpacing: -0.7 },
     description: {
       fontSize: 16,
-      lineHeight: 28,
+      lineHeight: 27,
       color: theme.muted,
       textAlign: 'center',
-      marginTop: 12,
+      marginTop: 14,
+      maxWidth: 319,
     },
-    buttonStack: { gap: 10 },
-    help: { fontSize: 12, textAlign: 'center', color: theme.muted, marginTop: 4 },
-    switchPage: { flex: 1, gap: 24 },
+    buttonStack: { gap: 7 },
+    help: { fontSize: 15, lineHeight: 22, color: theme.muted },
+    switchPage: { flex: 1, gap: 16 },
+    compactPage: { gap: 10 },
+    compactTitle: { marginTop: 4, fontSize: 22, lineHeight: 28 },
+    switchGuide: { gap: 16 },
+    compactGuide: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+    compactHint: { flex: 1 },
+    switchTitle: { marginTop: 18, fontSize: 25, lineHeight: 33, letterSpacing: -0.6 },
     switchScroll: { flex: 1 },
-    switchBody: { flexGrow: 1, justifyContent: 'center', gap: 16 },
-    switchHint: { textAlign: 'center', fontSize: 16, lineHeight: 26, color: theme.muted },
+    switchBody: { flexGrow: 1, justifyContent: 'flex-end', gap: 16 },
+    switchHint: { textAlign: 'center', fontSize: 16, lineHeight: 26, color: theme.foreground },
     switchHintGlobe: {
       width: 24,
       height: 24,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.surfaceSecondary,
-      transform: [{ translateY: 6 }],
-    },
-    focusKeeper: { height: 0, minHeight: 0, padding: 0, borderWidth: 0, opacity: 0 },
-    optionGrid: { gap: 12, marginTop: 24 },
-    languageSummary: { padding: 16, marginTop: 20 },
-    languagePills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    languagePickerButton: { marginTop: 12 },
-    limit: { fontSize: 12, color: theme.muted, marginTop: 16, textAlign: 'center' },
-    center: { alignItems: 'center' },
-    heroMark: {
-      width: 150,
-      height: 150,
-      borderRadius: 40,
-      backgroundColor: theme.surfaceSecondary,
-      justifyContent: 'center',
-      alignItems: 'center',
-      marginTop: 22,
-    },
-    introHeroMark: { width: 120, height: 120, borderRadius: 32, marginTop: 8 },
-    heroSpark: { position: 'absolute', right: -38, top: 12 },
-    pills: { flexDirection: 'row', gap: 8, marginTop: 25 },
-    practice: { flex: 1, gap: 12 },
-    practiceScrollView: { flex: 1 },
-    practiceGuide: { gap: 10 },
-    practiceGrow: { flex: 1 },
-    sampleLabel: { fontSize: 12, color: theme.muted, fontWeight: '500', marginBottom: 8 },
-    practiceDescription: { fontSize: 15, lineHeight: 22, color: theme.muted, textAlign: 'center' },
-    // Same color and icon as the voice capsule on the keyboard (keyboard/theme.ts with float / floatForeground), reduced to one line of text height, embedded within the explanatory sentence.
-    voiceKeyGlyph: {
-      width: 34,
-      height: 20,
-      borderRadius: 10,
-      backgroundColor: theme.float,
       alignItems: 'center',
       justifyContent: 'center',
       transform: [{ translateY: 4 }],
     },
-    voiceKeyMic: { width: 13, height: 13, tintColor: theme.floatForeground },
-    // The practice box is positioned at the bottom outside the scroll area: Before reading, it fills the height according to the content; after reading (practiceGrow), it fills the entire height below the instructions. Text that exceeds this height will scroll within the box.
-    practiceCard: { padding: 12, gap: 10 },
+    focusKeeper: {
+      position: 'absolute',
+      bottom: 0,
+      height: 0,
+      minHeight: 0,
+      padding: 0,
+      borderWidth: 0,
+      opacity: 0,
+    },
+    options: { marginTop: 28 },
+    optionGrid: { marginTop: 12 },
+    addKeyboard: { justifyContent: 'flex-start', paddingLeft: 0 },
+    languageSummary: { padding: 17, marginTop: 28 },
+    languagePills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    languagePickerButton: { marginTop: 14 },
+    limit: { fontSize: 14, lineHeight: 21, color: theme.muted, marginTop: 13 },
+    gestures: {
+      flexGrow: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      paddingVertical: 32,
+    },
+    gesture: { flex: 1, alignItems: 'center', gap: 33 },
+    voiceCapsule: {
+      height: 58,
+      width: '100%',
+      maxWidth: 126,
+      borderRadius: 45,
+      backgroundColor: theme.float,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    introMic: { width: 36, height: 36, tintColor: theme.floatForeground },
+    recordingRing: {
+      width: 114,
+      height: 114,
+      marginVertical: -28,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 57,
+      backgroundColor: theme.border,
+    },
+    recording: {
+      flexDirection: 'row',
+      gap: 4,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.float,
+      width: 86,
+      height: 86,
+      borderRadius: 43,
+    },
+    waveBar: { width: 3, borderRadius: 2, backgroundColor: theme.floatForeground },
+    gestureLabel: {
+      fontWeight: '600',
+      fontSize: 15,
+      color: theme.foreground,
+      lineHeight: 22,
+      textAlign: 'center',
+    },
+    practice: { flex: 1, gap: 12 },
+    practiceScrollView: { flex: 1 },
+    practiceGuide: { gap: 19, paddingTop: 5, paddingBottom: 8 },
+    practiceGrow: { flex: 1 },
+    sampleLabel: { fontSize: 15, lineHeight: 22, color: theme.muted, marginBottom: 12 },
+    practiceDescription: {
+      fontSize: 18,
+      fontWeight: '500',
+      lineHeight: 28,
+      color: theme.foreground,
+    },
+    voiceKeyGlyph: {
+      width: 38,
+      height: 23,
+      borderRadius: 14,
+      backgroundColor: theme.float,
+      alignItems: 'center',
+      justifyContent: 'center',
+      transform: [{ translateY: 5 }],
+    },
+    writeKeyGlyph: { backgroundColor: theme.surface, width: 27, height: 27 },
+    voiceKeyMic: { width: 16, height: 16, tintColor: theme.floatForeground },
+    writeKeyIcon: { tintColor: theme.foreground },
+    practiceCard: { paddingHorizontal: 17, paddingVertical: 14, gap: 10, borderRadius: 19 },
     practiceCardHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      height: 28,
-      paddingLeft: 4,
     },
-    practiceCardIcon: { width: 20, height: 20, borderRadius: 5 },
-    practiceCardName: { fontSize: 14, fontWeight: '600', color: theme.foreground },
-    // HeroUI TextArea defaults to a high height. The practice box will expand as the content grows (filled by practiceGrow after reading); the padding and color are set to the default values of the component.
-    practiceInput: { height: 'auto', minHeight: 64, fontSize: 17, lineHeight: 25 },
-    practiceValues: { gap: 6, paddingHorizontal: 4 },
-    practiceValueRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-    practiceValueCheck: { marginTop: 2 },
-    practiceValueText: {
-      flex: 1,
-      fontSize: 15,
+    practiceCardIcon: { width: 22, height: 22, borderRadius: 5 },
+    practiceCardName: { fontSize: 15, fontWeight: '600', color: theme.foreground },
+    // Keep the input and app identity in a single surface, including when focus moves between steps.
+    practiceInput: {
+      backgroundColor: 'transparent',
+      borderWidth: 0,
+      outlineWidth: 0,
+      borderRadius: 0,
+      paddingLeft: 0,
+      paddingRight: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
+      boxShadow: 'none',
+      height: 'auto',
+      minHeight: 46,
+      fontSize: 16,
       lineHeight: 22,
-      fontWeight: '600',
-      color: theme.foreground,
+      textAlignVertical: 'top',
     },
-    practiceSuccess: { fontSize: 16, lineHeight: 24, color: theme.foreground, textAlign: 'center' },
-    practiceSuccessPrefix: { color: theme.muted, fontWeight: '600' },
-    practiceQuote: {
-      fontSize: 17,
+    practiceSuccess: {
+      fontSize: 20,
       lineHeight: 28,
       color: theme.foreground,
-      fontStyle: 'normal',
-      backgroundColor: theme.surface,
-      padding: 16,
-      borderRadius: 12,
-      fontWeight: '500',
-      borderLeftWidth: 2,
-      borderLeftColor: theme.accent,
-      paddingLeft: 12,
+      fontWeight: '600',
+      marginTop: 5,
     },
-    practiceHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    practiceSuccessPrefix: { color: theme.muted },
+    practiceQuote: {
+      fontSize: 18,
+      lineHeight: 28,
+      color: theme.muted,
+      fontStyle: 'italic',
+      borderLeftWidth: 3,
+      borderLeftColor: theme.border,
+      paddingLeft: 15,
+    },
+    practiceHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 },
     practiceProgress: { flex: 1 },
-    practiceAction: { width: 96, minHeight: 44, paddingHorizontal: 12 },
-    // Three columns equaled, numerical text abbreviated in single lines: English numerical values do not overlap on narrow screens (as seen on actual devices).
+    practiceAction: { minHeight: 44, minWidth: 68, paddingHorizontal: 12 },
   });

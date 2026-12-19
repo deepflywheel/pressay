@@ -301,6 +301,83 @@ describe('交付（deliver）', () => {
     );
   });
 
+  it('原生层检测到剪贴板被接管后，口述降级保留新内容并提供全文复制通知', async () => {
+    nativeHelper.insertText.mockResolvedValueOnce({
+      inserted: false,
+      reason: 'clipboard_protected',
+    });
+
+    await expect(deliver('请保留完整的口述结果。')).resolves.toEqual({
+      outcome: 'blocked',
+      reason: 'clipboard-write-failed',
+      historyStored: true,
+    });
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+    expect(historyStore.append).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: 'failed', text: '请保留完整的口述结果。' }),
+    );
+    expect(desktopNotifications.showDeliveryCopied).not.toHaveBeenCalled();
+    expect(desktopNotifications.showDeliveryBlocked).toHaveBeenCalledExactlyOnceWith(
+      '请保留完整的口述结果。',
+      'wire-run-current',
+    );
+  });
+
+  it('指令写入无法完整备份剪贴板且历史未保存时，保留原剪贴板并展示全文供手动复制', async () => {
+    nativeHelper.selectedText.mockResolvedValueOnce('原文');
+    nativeHelper.insertText.mockResolvedValueOnce({
+      inserted: false,
+      reason: 'clipboard_protected',
+    });
+    historyStore.append.mockReturnValueOnce(false);
+    const command = { inputMode: 'command', delivery: 'replace', selection: '原文' } as const;
+
+    await expect(deliver('改写后的文字。', command)).resolves.toEqual({
+      outcome: 'blocked',
+      reason: 'clipboard-write-failed',
+    });
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+    expect(desktopNotifications.showCommandModeResultCopied).not.toHaveBeenCalled();
+    expect(desktopNotifications.showCommandModeResultBlocked).toHaveBeenCalledExactlyOnceWith(
+      '改写后的文字。',
+      undefined,
+    );
+  });
+
+  it('目标超时未取走正文且原生层已复制时，主进程不覆盖后续剪贴板并记录复制回执', async () => {
+    const result = { inserted: false, reason: 'paste_not_consumed', clipboardCopied: true };
+    nativeHelper.insertText.mockResolvedValueOnce(result);
+
+    await expect(deliver('已在本机剪贴板')).resolves.toEqual({
+      outcome: 'clipboard',
+      reason: 'injection-failed',
+    });
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+    expect(historyStore.append).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: 'copied', text: '已在本机剪贴板' }),
+    );
+    expect(desktopNotifications.showDeliveryCopied).toHaveBeenCalledExactlyOnceWith(
+      '已在本机剪贴板',
+      'wire-run-current',
+    );
+    expect(desktopNotifications.showDeliveryBlocked).not.toHaveBeenCalled();
+  });
+
+  it('目标超时未取走正文且原生层未确认复制时，仍复制全文并通知用户', async () => {
+    nativeHelper.insertText.mockResolvedValueOnce({
+      inserted: false,
+      reason: 'paste_not_consumed',
+    });
+
+    await expect(deliver('手动粘贴的正文')).resolves.toEqual({
+      outcome: 'clipboard',
+      reason: 'injection-failed',
+    });
+    expect(clipboard.writeText).toHaveBeenCalledExactlyOnceWith('手动粘贴的正文');
+    expect(desktopNotifications.showDeliveryCopied).toHaveBeenCalledOnce();
+    expect(desktopNotifications.showDeliveryBlocked).not.toHaveBeenCalled();
+  });
+
   it('关闭交互声音后不播放，交付和可见回执仍正常完成', async () => {
     settings.interactionSounds = false;
 

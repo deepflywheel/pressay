@@ -2,6 +2,7 @@
 
 import { lookupDevPort } from '@deepflywheel/ports';
 import { DEFAULT_MY_PREFERENCES } from '@pressay/contracts';
+import { ONBOARDING_FLOW_VERSION } from '../../src/shared/onboarding-flow.ts';
 import { DEFAULT_DESKTOP_DEVICE_SETTINGS } from '../../src/shared/device-settings.ts';
 
 // Follow the actual port of the dev server material used in the same session: use the lease port if there is a valid lease, otherwise fall back to the standard port.
@@ -14,6 +15,7 @@ export const webAssetsOrigin = `http://127.0.0.1:${webAssetsPort}`;
 export const previewDefaults = {
   device: {
     ...DEFAULT_DESKTOP_DEVICE_SETTINGS,
+    onboardingFlowVersion: ONBOARDING_FLOW_VERSION,
     translationShortcut: ['Fn', 'LeftShift'],
     commandShortcut: ['Fn', 'Space'],
   },
@@ -109,7 +111,6 @@ export function installBridge(defaults) {
         defaults.lastSeenProductUpdateRevision === undefined
           ? 'desktop-three-modes-v1'
           : defaults.lastSeenProductUpdateRevision,
-      onboardingFlowVersion: 4,
       onboardingStep: defaults.onboardingStep ?? 0,
     },
     preferences: {
@@ -167,6 +168,11 @@ export function installBridge(defaults) {
             createdAt: '2026-07-01T00:00:00.000Z',
           },
         }),
+      updateSpeechProvider: (speechProvider) => {
+        SETTINGS.preferences.speechProvider = speechProvider;
+        settingsListeners.forEach((listener) => listener({ ...SETTINGS }));
+        return Promise.resolve({ ok: true });
+      },
       startBrowserLogin: () => Promise.resolve({ ok: true }),
       cancelLogin: () => Promise.resolve(),
       onBrowserFailed: () => () => {},
@@ -174,7 +180,24 @@ export function installBridge(defaults) {
       onStateChanged: off,
     },
     speech: {
-      getProviders: () => Promise.resolve({ revision: 0, providers: [] }),
+      getProviders: () =>
+        Promise.resolve({
+          revision: 1,
+          providers: [
+            {
+              id: 'soniox',
+              displayName: 'Soniox',
+              autoEligible: true,
+              privacyPolicyUrl: 'https://soniox.com/policies/privacy-policy',
+            },
+            {
+              id: 'bailian',
+              displayName: defaults.locale === 'en-US' ? 'Alibaba Cloud Bailian' : '阿里云百炼',
+              autoEligible: true,
+              privacyPolicyUrl: 'https://www.alibabacloud.com/help/faq-detail/42425.htm',
+            },
+          ],
+        }),
     },
     settings: {
       get: () => Promise.resolve(SETTINGS),

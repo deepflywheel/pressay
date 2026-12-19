@@ -20,6 +20,7 @@ import {
   e2eEnvironment,
   e2eExecutablePath,
   hostGatewayCalls,
+  writeHelperScenario,
   writeSignedInState,
 } from './runtime.js';
 
@@ -138,6 +139,7 @@ function dictionaryEntries(): readonly DictionaryEntry[] {
 
 async function launch(historyCount = 27): Promise<Page> {
   userDataDir = mkdtempSync(path.join(tmpdir(), 'pressay-scroll-e2e-'));
+  writeHelperScenario(userDataDir, { accessibility: true, microphone: 'granted' });
   // History and Dictionary belong to the account directory.
   const accountDir = writeSignedInState(userDataDir, {
     token: 'e2e-scroll-token-0123456789abcdef0123456789abcdef',
@@ -251,8 +253,8 @@ test('逐页滚动检查 Hub 与全部设置分区', async () => {
   const settingsPages = [
     { label: '账户', name: 'account', heading: '账户' },
     { label: '设置', name: 'general', heading: '设置' },
-    { label: '关于', name: 'about', heading: '关于' },
     { label: '帮助', name: 'help', heading: '帮助' },
+    { label: '关于', name: 'about', heading: '关于' },
   ] as const;
 
   for (const scheme of ['light', 'dark'] as const) {
@@ -266,13 +268,22 @@ test('逐页滚动检查 Hub 与全部设置分区', async () => {
         await expect(hub.getByRole('heading', { name: '今天', exact: true })).toBeVisible();
       }
       metrics.push(
-        await captureScrollPositions(hub, hub.getByTestId('hub-main'), page.name, scheme),
+        await captureScrollPositions(
+          hub,
+          hub.getByTestId(page.name === 'home' ? 'hub-main' : 'data-scroll'),
+          page.name,
+          scheme,
+        ),
       );
     }
 
-    await hub.getByRole('button', { name: '账户' }).click();
+    await hub.getByRole('button', { name: '账户菜单', exact: true }).click();
+    await hub.getByRole('menuitem', { name: '账户', exact: true }).click();
     const dialog = hub.getByTestId('settings-dialog');
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('navigation').getByRole('button')).toHaveText(
+      settingsPages.map((page) => page.label),
+    );
     for (const page of settingsPages) {
       await dialog.getByRole('button', { name: page.label, exact: true }).click();
       await expect(dialog.getByRole('heading', { name: page.heading, exact: true })).toBeVisible();
@@ -297,8 +308,9 @@ test('逐页滚动检查 Hub 与全部设置分区', async () => {
 
 test('设置弹窗锁住键盘焦点，关闭后回到原入口', async () => {
   const hub = await launch();
-  const opener = hub.getByRole('button', { name: '账户', exact: true }).first();
+  const opener = hub.getByRole('button', { name: '账户菜单', exact: true });
   await opener.click();
+  await hub.getByRole('menuitem', { name: '账户', exact: true }).click();
 
   const dialog = hub.getByTestId('settings-dialog');
 
@@ -369,9 +381,10 @@ test('设置弹窗锁住键盘焦点，关闭后回到原入口', async () => {
   await expect(retention).toBeFocused();
 });
 
-test('帮助里的版本说明打开公开产品更新页', async () => {
+test('从帮助切换到关于后，点击版本说明打开当前界面语言的公开产品更新页', async () => {
   const hub = await launch();
-  await hub.getByRole('button', { name: '帮助', exact: true }).last().click();
+  await hub.getByRole('button', { name: '账户菜单', exact: true }).click();
+  await hub.getByRole('menuitem', { name: '帮助', exact: true }).click();
 
   const dialog = hub.getByTestId('settings-dialog');
 
@@ -381,6 +394,9 @@ test('帮助里的版本说明打开公开产品更新页', async () => {
     dialog.getByRole('button', { name: '帮助中心', exact: true }).locator('svg'),
   ).toHaveCount(1);
   const releaseNotes = dialog.getByRole('button', { name: '版本说明', exact: true });
+  await expect(releaseNotes).toHaveCount(0);
+  await dialog.getByRole('button', { name: '关于', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: '关于', exact: true })).toBeVisible();
 
   await expect(releaseNotes.locator('svg')).toHaveCount(1);
   await releaseNotes.click();

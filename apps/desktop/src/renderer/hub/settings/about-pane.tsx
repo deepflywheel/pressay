@@ -8,6 +8,7 @@ import { useDesktopLocalization } from '../../shared/i18n.js';
 import { SettingRow, SettingSection } from './setting-row.js';
 
 import { LinkRow, PillButton } from './controls.js';
+import { PressayWordmark } from '../../shared/brand.js';
 import { UpdateDialog } from '../../shared/update-dialog.js';
 
 const IDLE_UPDATE_STATE: UpdateState = {
@@ -18,15 +19,7 @@ const IDLE_UPDATE_STATE: UpdateState = {
   message: null,
 };
 
-/**
- * About Partition: Read-only information page, no switches or preferences are included.
- *
- * Here, diagnostic switches were mixed with "rerun boot": the former are privacy settings, and the latter are help.
- * One is hidden within the "about" section, the other cannot be found. Now, only the version and two legal texts remain.
- *
- * Legal documents should always be viewed in a browser: they may change with compliance requirements, and having a copy embedded is equivalent to making a commitment.
- * Every time the terms are updated, a new version is released, but the users still see the old version.
- */
+/** Open release notes and legal documents on the website so they stay up to date. */
 export function AboutPane(): ReactNode {
   const { locale, t } = useDesktopLocalization();
   const updates = useBridgeState<UpdateState>(
@@ -38,7 +31,11 @@ export function AboutPane(): ReactNode {
   const open = (path: string) => () => window.open(localizedWebUrl(locale, path));
 
   return (
-    <div className="mx-auto flex w-full max-w-[700px] flex-col gap-8 pb-2">
+    <div className="mx-auto flex w-full max-w-[700px] flex-col gap-9">
+      <div className="settings-poster pressay-ridge">
+        <PressayWordmark height={33} />
+        <p>{t('home.title')}</p>
+      </div>
       <SettingSection>
         <SettingRow
           title="版本"
@@ -55,6 +52,7 @@ export function AboutPane(): ReactNode {
             }}
           />
         </SettingRow>
+        <LinkRow title="版本说明" onOpen={open('/updates')} />
         <LinkRow title={t('legal.privacy')} onOpen={open('/privacy')} />
         <LinkRow title={t('legal.terms')} onOpen={open('/terms')} />
       </SettingSection>

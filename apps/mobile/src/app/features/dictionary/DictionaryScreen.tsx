@@ -19,15 +19,7 @@ import {
 
 import type { DictionaryEntry } from '../../../domain/mobile-state';
 import { Icon } from '../../../ui/Icon';
-import {
-  Button,
-  Card,
-  ErrorText,
-  Heading,
-  PageHeader,
-  Screen,
-  SegmentedTabs,
-} from '../../../ui/primitives';
+import { Button, Card, ErrorText, PageHeader, Screen, SegmentedTabs } from '../../../ui/primitives';
 import { showAlert } from '../../../ui/AlertDialog';
 import { SwipeRow, type SwipeAction } from '../../../ui/SwipeRow';
 import { useTheme, type Theme } from '../../../ui/theme';
@@ -55,28 +47,12 @@ type SourceFilter = 'all' | SourceKey;
 const sourceOf = (entry: DictionaryEntry): SourceKey =>
   entry.source === 'learned' ? 'learned' : 'manual';
 
-/**
- * Source markers and desktop isomorphism: Automatically added are four-pointed stars, manually added are feather pens, both are set to `muted`
- * ——The source is distinguished only by graphics, without emphasizing blue (color「Emphasized Blue」is reserved for things that can be pressed, selected, or confirmed).
- */
-function SourceMark({
-  source,
-  size = 15,
-}: {
-  source: SourceKey;
-  size?: number;
-}): React.JSX.Element {
+/** A neutral source marker leaves accent color for actionable controls. */
+function SourceMark({ source }: { source: SourceKey }): React.JSX.Element {
   const theme = useTheme();
-  return (
-    <Icon
-      color={source === 'learned' ? theme.accent : theme.muted}
-      name={source === 'learned' ? 'sparkle' : 'quill'}
-      size={size}
-    />
-  );
+  return <Icon color={theme.muted} name={source === 'learned' ? 'sparkle' : 'edit'} size={17} />;
 }
 
-/** Add and edit sharing a centered pop-up (same as Typeless): Add without an entry, edit with the entry that has been changed. */
 type WordDialog = { mode: 'add' } | { mode: 'edit'; entry: DictionaryEntry };
 
 export function DictionaryScreen(): React.JSX.Element {
@@ -147,7 +123,7 @@ export function DictionaryScreen(): React.JSX.Element {
     // When the iOS Pinyin keyboard is not displayed, the input box contains temporary text with syllable separators like U+2006 (one-sixth full-width space) ("P re s sa y"); at this moment, simply click "Add Word".
     // The stored value must be the letters typed by the user. Only remove it during submission, and do not change the controlled values in the input to avoid interrupting the word formation process.
     const word = typed.replaceAll(String.fromCharCode(0x2006), '');
-    if (!dialog || !word.trim()) return;
+    if (!dialog || !word.trim() || notice) return;
     const editing = dialog.mode === 'edit' ? dialog.entry : null;
     // If the word form remains unchanged during editing, it will be directly dismissed without a single empty write.
     if (editing && word === editing.word) {
@@ -166,7 +142,7 @@ export function DictionaryScreen(): React.JSX.Element {
   const confirmDelete = (entry: DictionaryEntry) => {
     setOpenRow(null);
     showAlert(
-      translate(locale, '删除这个词语？'),
+      translate(locale, 'mobile.dictionary.delete_title', { word: entry.word }),
       translate(locale, '删除后，Pressay 将不再优先采用这个写法。'),
       [
         { text: translate(locale, '取消'), style: 'cancel' },
@@ -186,7 +162,6 @@ export function DictionaryScreen(): React.JSX.Element {
       key: 'edit',
       label: '编辑',
       icon: 'edit',
-      emphasis: 'accent',
       onPress: () => openEditing(entry),
     },
     {
@@ -199,6 +174,7 @@ export function DictionaryScreen(): React.JSX.Element {
   ];
 
   const closeSearch = () => {
+    setOpenRow(null);
     setSearching(false);
     setQuery('');
   };
@@ -209,7 +185,14 @@ export function DictionaryScreen(): React.JSX.Element {
   // Replace the entire header with HeroUI SearchField during searching (same structure as Typeless): The title is replaced, and the "Cancel" option is used to exit and clear the field.
   const header = searching ? (
     <View style={styles.searchBar}>
-      <SearchField onChange={setQuery} style={styles.searchField} value={query}>
+      <SearchField
+        onChange={(value) => {
+          setOpenRow(null);
+          setQuery(value);
+        }}
+        style={styles.searchField}
+        value={query}
+      >
         <SearchField.Group>
           <SearchField.SearchIcon>
             <Icon color={theme.muted} name="search" size={18} />
@@ -233,11 +216,14 @@ export function DictionaryScreen(): React.JSX.Element {
           accessibilityLabel={translate(locale, '搜索')}
           hitSlop={4}
           isIconOnly
-          onPress={() => setSearching(true)}
+          onPress={() => {
+            setOpenRow(null);
+            setSearching(true);
+          }}
           size="sm"
           variant="ghost"
         >
-          <Icon color={theme.foreground} name="search" size={22} />
+          <Icon color={theme.foreground} name="search" size={20} />
         </HeroButton>
       }
       title="词典"
@@ -248,16 +234,15 @@ export function DictionaryScreen(): React.JSX.Element {
     <Screen
       header={header}
       floating={
-        visible.length > 0 || query.trim() ? (
-          // Unique active action on the page: HeroUI primary icon button (highlighted in blue). According to the official example, the floating button in the lower right corner of the app remains on the screen and does not scroll with the list.
+        !searching ? (
           <HeroButton
             accessibilityLabel={translate(locale, 'mobile.dictionary.add')}
+            isIconOnly
             onPress={openAdding}
             size="lg"
             style={styles.fab}
           >
-            <Icon color={theme.accentForeground} name="plus" size={17} />
-            <HeroButton.Label>{translate(locale, 'mobile.dictionary.add')}</HeroButton.Label>
+            <Icon color={theme.surface} name="plus" size={22} />
           </HeroButton>
         ) : null
       }
@@ -265,58 +250,55 @@ export function DictionaryScreen(): React.JSX.Element {
       scrollEnabled={!swiping}
     >
       <SegmentedTabs<SourceFilter>
-        onChange={setFilter}
+        onChange={(value) => {
+          setOpenRow(null);
+          setFilter(value);
+        }}
         options={[
           { key: 'all', label: 'mobile.dictionary.tab.all' },
           ...SOURCE_FILTERS.map((item) => ({
             key: item.key,
             label: item.label,
-            icon: <SourceMark source={item.key} />,
           })),
         ]}
         value={filter}
       />
 
-      {visible.length === 0 && query.trim() ? (
-        // No results found, only one line of text, no explanation provided.
+      {visible.length === 0 ? (
         <View style={styles.empty}>
-          <Heading align="center" localize={false} type="h4">
-            {translate(locale, 'mobile.dictionary.search.empty')}
-          </Heading>
-        </View>
-      ) : visible.length === 0 ? (
-        // Empty state copywriting is identical to the desktop version; refer to the Typeless desktop version: three tabs with the same title, each with a description.
-        <View style={styles.empty}>
-          <View style={styles.emptyIcon}>
-            <Icon color={theme.accent} name="dictionary" size={32} />
-          </View>
-          <Heading align="center" localize={false} type="h4">
-            {translate(locale, 'mobile.dictionary.empty.title')}
-          </Heading>
+          <Icon
+            color={theme.muted}
+            name={query.trim() ? 'search' : 'dictionary'}
+            size={34}
+            style={{ marginBottom: 6 }}
+          />
+          <Text localize={false} style={styles.emptyTitle}>
+            {translate(
+              locale,
+              query.trim() ? 'mobile.dictionary.search.empty' : 'mobile.dictionary.empty.title',
+            )}
+          </Text>
           <Text localize={false} style={styles.emptyText}>
             {translate(
               locale,
-              filter === 'learned'
-                ? 'mobile.dictionary.empty.learned.body'
-                : filter === 'manual'
-                  ? 'mobile.dictionary.empty.manual.body'
-                  : 'mobile.dictionary.empty.all.body',
+              query.trim()
+                ? 'mobile.dictionary.search.hint'
+                : filter === 'learned'
+                  ? 'mobile.dictionary.empty.learned.body'
+                  : filter === 'manual'
+                    ? 'mobile.dictionary.empty.manual.body'
+                    : 'mobile.dictionary.empty.all.body',
             )}
           </Text>
-          <Button
-            label="mobile.dictionary.add"
-            onPress={openAdding}
-            style={styles.emptyAction}
-            size="sm"
-          />
         </View>
       ) : (
         <Card style={styles.list}>
           {visible.map((entry, index) => (
             <React.Fragment key={entry.id}>
-              {index > 0 ? <Separator className="ml-12 mr-4" /> : null}
+              {index > 0 ? <Separator className="mx-4" /> : null}
               <SwipeRow
                 accessibilityLabel={entry.word}
+                keepStartVisible
                 actions={actionsOf(entry)}
                 onOpenChange={(open) => setOpenRow(open ? entry.id : null)}
                 onPress={() => {
@@ -333,13 +315,12 @@ export function DictionaryScreen(): React.JSX.Element {
                 }}
                 open={openRow === entry.id}
               >
-                {/* One line contains only source markers and words (identical to Typeless); words that are pinned are marked with a post-it note after the word. */}
                 <View style={styles.entry}>
-                  <SourceMark source={sourceOf(entry)} size={18} />
+                  <SourceMark source={sourceOf(entry)} />
                   <Text localize={false} numberOfLines={1} style={styles.word}>
                     {entry.word}
                   </Text>
-                  {entry.pinned ? <Icon color={theme.muted} name="pin" size={15} /> : null}
+                  {entry.pinned ? <Icon color={theme.muted} name="pin" size={16} /> : null}
                 </View>
               </SwipeRow>
             </React.Fragment>
@@ -347,11 +328,6 @@ export function DictionaryScreen(): React.JSX.Element {
         </Card>
       )}
 
-      {/*
-       * Add and edit a shared centered HeroUI Dialog; reserve the keyboard height according to the HeroUI form window approach.
-       * Composite Photo Official Text Input Dialog Box: At the upper right corner `Dialog.Close`, below the title is the dialog box.
-       * The `secondary` input box and local errors, with the button row on the right: The `sm`「Cancel」of `ghost` is on the left, and the `sm` confirmation of `primary` is on the right.
-       */}
       <Dialog
         isOpen={dialog !== null}
         onOpenChange={(open) => {
@@ -364,13 +340,13 @@ export function DictionaryScreen(): React.JSX.Element {
             <Dialog.Content>
               <View style={styles.dialogClose}>
                 <Dialog.Close accessibilityLabel={translate(locale, '关闭')} />
+                <Dialog.Title style={styles.dialogTitle}>
+                  {translate(
+                    locale,
+                    editing ? 'mobile.dictionary.edit_title' : 'mobile.dictionary.add',
+                  )}
+                </Dialog.Title>
               </View>
-              <Dialog.Title style={styles.dialogTitle}>
-                {translate(
-                  locale,
-                  editing ? 'mobile.dictionary.edit_title' : 'mobile.dictionary.add',
-                )}
-              </Dialog.Title>
               <TextField isInvalid={notice !== null}>
                 <Input
                   autoCapitalize="none"
@@ -391,7 +367,7 @@ export function DictionaryScreen(): React.JSX.Element {
               <View style={styles.dialogActions}>
                 <Button label="取消" onPress={closeEditing} size="sm" variant="ghost" />
                 <Button
-                  disabled={!typed.trim()}
+                  disabled={!typed.trim() || notice !== null}
                   label={editing ? '保存' : '添加单词'}
                   onPress={submitWord}
                   size="sm"
@@ -418,17 +394,14 @@ const createStyles = (theme: Theme) =>
     },
     searchField: { flex: 1 },
     searchInput: { fontSize: 16 },
-    empty: { alignItems: 'center', paddingTop: 84, paddingHorizontal: 28, gap: 10 },
-    emptyIcon: {
-      width: 64,
-      height: 64,
-      borderRadius: 24,
-      backgroundColor: theme.surfaceSecondary,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginBottom: 7,
+    empty: { alignItems: 'center', paddingTop: 105, paddingHorizontal: 12, gap: 9 },
+    emptyTitle: {
+      fontSize: 17,
+      lineHeight: 24,
+      fontWeight: '600',
+      color: theme.foreground,
+      textAlign: 'center',
     },
-    emptyAction: { alignSelf: 'center' },
     emptyText: {
       fontSize: 14,
       lineHeight: 21,
@@ -436,20 +409,33 @@ const createStyles = (theme: Theme) =>
       color: theme.muted,
       marginBottom: 10,
     },
-    list: { marginTop: 16 },
+    list: { marginTop: 18, marginBottom: 54 },
     // The line height and padding are set according to the HeroUI ListGroup standards (16 for all sides, 56 for the single line).
     entry: {
-      minHeight: 50,
+      minHeight: 57,
+      paddingVertical: 12,
       paddingHorizontal: 16,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 12,
+      gap: 13,
     },
-    word: { fontSize: 16, color: theme.foreground, flexShrink: 1 },
-    fab: { position: 'absolute', right: 24, bottom: 28 },
-    // Official text input dialog box: The close button is on a separate line to the right, 24 units below the title. The button row is to the right, with a spacing of 12 units. The distance from the input box to the button row is also 24 units.
-    dialogClose: { alignItems: 'flex-end' },
-    dialogTitle: { marginBottom: 14 },
+    word: { fontSize: 16, lineHeight: 23, color: theme.foreground, flex: 1 },
+    fab: {
+      position: 'absolute',
+      right: 24,
+      bottom: 19,
+      width: 54,
+      height: 54,
+      borderRadius: 27,
+      backgroundColor: theme.foreground,
+      shadowColor: theme.foreground,
+      shadowOffset: { width: 0, height: 4 },
+      shadowRadius: 10,
+      shadowOpacity: 0.14,
+      elevation: 3,
+    },
+    dialogClose: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, marginBottom: 16 },
+    dialogTitle: { flex: 1, fontSize: 20, lineHeight: 26 },
     dialogInput: { fontSize: 16 },
     dialogActions: {
       flexDirection: 'row',

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { PRO_OFFERS } from '@pressay/billing-catalog';
 import type {
   BillingOffer,
   BillingAcceptance,
@@ -31,30 +32,8 @@ export type BillingCommandRequest = {
 );
 export const TERMS_VERSION = '2026-11-05';
 export const STRIPE_TAX_CODE = 'txcd_10105003';
-export const OFFERS: readonly BillingOffer[] = Object.freeze([
-  {
-    id: 'pressay_pro_monthly_usd_v2',
-    productId: 'pressay_pro',
-    plan: 'pro',
-    interval: 'month',
-    intervalCount: 1,
-    amountMinor: 1500,
-    currency: 'USD',
-    taxInclusive: false,
-    purchaseMode: 'subscription',
-  },
-  {
-    id: 'pressay_pro_yearly_usd_v2',
-    productId: 'pressay_pro',
-    plan: 'pro',
-    interval: 'year',
-    intervalCount: 1,
-    amountMinor: 12000,
-    currency: 'USD',
-    taxInclusive: false,
-    purchaseMode: 'subscription',
-  },
-]);
+export const OFFERS: readonly BillingOffer[] = PRO_OFFERS;
+
 // Historical offers remain readable for persisted orders and renewals; only OFFERS are sold.
 const OFFER_HISTORY: readonly BillingOffer[] = Object.freeze([
   ...OFFERS,

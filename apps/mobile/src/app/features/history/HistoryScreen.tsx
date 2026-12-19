@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { AppState, Dimensions, StyleSheet, View } from 'react-native';
 import { Button as HeroButton, Separator, Spinner } from 'heroui-native';
 import { HISTORY_RETENTION_OPTIONS, type HistoryRetention } from '@pressay/contracts';
 
@@ -20,7 +20,7 @@ import { mobileRecordings, mobileRuntime } from '../../../native/mobile-runtime'
 import { Icon, type IconName } from '../../../ui/Icon';
 import {
   Card,
-  Heading,
+  Button,
   MenuSheet,
   PageHeader,
   RadioList,
@@ -103,7 +103,20 @@ export function HistoryScreen(): React.JSX.Element {
 
   const [recordings, setRecordings] = useState<RecordingManifest[]>([]);
   const [retrying, setRetrying] = useState<string | null>(null);
-  const [recordingError, setRecordingError] = useState<Localizable | null>(null);
+  const [recordingErrors, setRecordingErrors] = useState(() => new Map<string, Localizable>());
+  const startRecordingAction = (entryId: string) => {
+    // Reveal the row body when committing an action from the swipe menu.
+    setOpenRow(null);
+    setRecordingErrors((errors) => {
+      if (!errors.has(entryId)) return errors;
+      const next = new Map(errors);
+      next.delete(entryId);
+      return next;
+    });
+  };
+  const reportRecordingError = (entryId: string, message: Localizable) => {
+    setRecordingErrors((errors) => new Map(errors).set(entryId, message));
+  };
   const refreshRecordings = useCallback(async () => {
     if (!state.auth) {
       setRecordings((current) => (current.length ? [] : current));
@@ -156,6 +169,7 @@ export function HistoryScreen(): React.JSX.Element {
   // When the session is changed (logout, relogin, account switch), the open feedback form is discarded, along with the draft and feedback ID.
   useEffect(() => {
     setFeedbackFor(null);
+    setRecordingErrors((errors) => (errors.size ? new Map() : errors));
   }, [sessionToken]);
   /**
    * No audio recording for the status description, same as the desktop history: Clearly no words, user actively canceled.
@@ -225,7 +239,7 @@ export function HistoryScreen(): React.JSX.Element {
     const controller = new AbortController();
     retryAbort.current = controller;
     setRetrying(id);
-    setRecordingError(null);
+    startRecordingAction(entry.id);
     try {
       const outcome = await retranscribeRecording(
         id,
@@ -270,13 +284,17 @@ export function HistoryScreen(): React.JSX.Element {
         } catch (error) {
           // Sort failure: Lines with text are retained as is with explanations; lines without text have been preserved as identified in the original, no additional errors reported.
           if (current() && !adjudicateSessionError(error) && hadText)
-            setRecordingError(userFacingErrorKey(error, 'mobile.recording.retry_failed'));
+            reportRecordingError(
+              entry.id,
+              userFacingErrorKey(error, 'mobile.recording.retry_failed'),
+            );
         }
       }
       if (current()) await refreshRecordings();
     } catch (error) {
       if (current() && !adjudicateSessionError(error))
-        setRecordingError(
+        reportRecordingError(
+          entry.id,
           error instanceof Error && error.message === 'mobile.recording.result_unknown'
             ? error.message
             : 'mobile.recording.unavailable',
@@ -296,7 +314,7 @@ export function HistoryScreen(): React.JSX.Element {
   const sections = useMemo(() => {
     const now = new Date();
     const todayKey = now.toDateString();
-    const yesterday = new Date(now.getTime() - 86_400_000).toDateString();
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString();
     return filteredEntries
       .slice(0, visibleLimit)
       .reduce<Record<string, RecordingHistoryEntry[]>>((grouped, entry) => {
@@ -316,6 +334,12 @@ export function HistoryScreen(): React.JSX.Element {
       }, {});
   }, [dateLocale, filteredEntries, locale, visibleLimit]);
 
+  const changeFilter = (value: HistoryFilter) => {
+    setOpenRow(null);
+    setFilter(value);
+    setVisibleLimit(HISTORY_PAGE_SIZE);
+  };
+
   const applyRetention = (option: HistoryRetention) => {
     const apply = () => {
       // Save period is account preference: applied locally and compressed immediately. If a PATCH fails, it is retained for future patching.
@@ -323,12 +347,24 @@ export function HistoryScreen(): React.JSX.Element {
       setRetentionOpen(false);
     };
     if (entries.length > 0 && retentionRank(option) > retentionRank(retention)) {
+      const disable = option === 'none';
       showAlert(
-        translate(locale, 'mobile.history.shorten_keep_title'),
-        translate(locale, 'mobile.history.shorten_keep_body'),
+        translate(
+          locale,
+          disable ? 'mobile.history.disable_keep_title' : 'mobile.history.shorten_keep_title',
+        ),
+        translate(
+          locale,
+          disable ? 'mobile.history.disable_keep_body' : 'mobile.history.shorten_keep_body',
+        ),
         [
           {
-            text: translate(locale, 'mobile.notifications.shorten_action'),
+            text: translate(
+              locale,
+              disable
+                ? 'mobile.history.disable_keep_action'
+                : 'mobile.notifications.shorten_action',
+            ),
             style: 'destructive',
             onPress: apply,
           },
@@ -352,22 +388,32 @@ export function HistoryScreen(): React.JSX.Element {
   const confirmDelete = (entry: RecordingHistoryEntry) =>
     showAlert(
       translate(locale, '删除这条记录？'),
-      translate(locale, '这条本机历史将永久删除，无法恢复。'),
+      translate(
+        locale,
+        entry.text && entry.recording && entry.recordingId && state.auth
+          ? 'mobile.history.delete_with_audio'
+          : '这条本机历史将永久删除，无法恢复。',
+      ),
       [
         {
           text: translate(locale, '删除'),
           style: 'destructive',
           onPress: () => {
+            startRecordingAction(entry.id);
+            const current = captureRunOwnerStage();
             void (async () => {
               if (entry.recordingId && state.auth)
                 await removeRecording(entry.recordingId, {
                   token: state.auth.session.accessToken,
-                  current: captureRunOwnerStage(),
+                  current,
                   hints: [],
                 });
+              if (!current()) return;
               await deleteHistory(entry.id);
               await refreshRecordings();
-            })().catch(() => setRecordingError('mobile.recording.unavailable'));
+            })().catch(() => {
+              if (current()) reportRecordingError(entry.id, 'mobile.recording.unavailable');
+            });
             setDetails((current) => (current?.id === entry.id ? null : current));
           },
         },
@@ -446,7 +492,7 @@ export function HistoryScreen(): React.JSX.Element {
           {
             key: 'details',
             label: 'mobile.history.details',
-            icon: 'info' as const,
+            icon: 'eye' as const,
             onSelect: () => setDetails(entry),
           },
         ]
@@ -478,7 +524,7 @@ export function HistoryScreen(): React.JSX.Element {
       onScrollBeginDrag={() => setOpenRow(null)}
       scrollEnabled={!swiping}
     >
-      <Card style={styles.infoCard}>
+      <Card>
         <Row
           icon="lock"
           onPress={() => setRetentionOpen(true)}
@@ -488,18 +534,16 @@ export function HistoryScreen(): React.JSX.Element {
       </Card>
 
       {historyUnavailable ? (
-        <Text accessibilityRole="alert" style={styles.detailsMissing}>
+        <Text accessibilityRole="alert" style={styles.readFailed}>
           mobile.history.read_failed
         </Text>
       ) : null}
       {entries.length === 0 && !historyUnavailable ? (
         <View style={styles.empty}>
-          <View style={styles.emptyIcon}>
-            <Icon color={theme.accent} name="history" size={32} />
-          </View>
-          <Heading align="center" style={styles.emptyTitle} type="h4">
+          <Icon color={theme.muted} name="history" size={34} style={styles.emptyIcon} />
+          <Text accessibilityRole="header" style={styles.emptyTitle}>
             {retention === 'none' ? '历史已关闭' : '还没有口述记录'}
-          </Heading>
+          </Text>
           <Text style={styles.emptyText}>
             {retention === 'none'
               ? 'mobile.history.keep_disabled_body'
@@ -511,11 +555,7 @@ export function HistoryScreen(): React.JSX.Element {
       {entries.length > 0 ? (
         <View style={styles.filters}>
           <SegmentedTabs<HistoryFilter>
-            onChange={(value) => {
-              setOpenRow(null);
-              setFilter(value);
-              setVisibleLimit(HISTORY_PAGE_SIZE);
-            }}
+            onChange={changeFilter}
             options={HISTORY_FILTERS}
             value={filter}
           />
@@ -524,10 +564,18 @@ export function HistoryScreen(): React.JSX.Element {
 
       {entries.length > 0 && Object.keys(sections).length === 0 ? (
         <View style={styles.empty}>
-          <Heading align="center" style={styles.emptyTitle} type="h4">
+          <Icon color={theme.muted} name="history" size={34} style={styles.emptyIcon} />
+          <Text accessibilityRole="header" style={styles.emptyTitle}>
             mobile.history.filter_empty.title
-          </Heading>
+          </Text>
           <Text style={styles.emptyText}>mobile.history.filter_empty.body</Text>
+          <Button
+            label="mobile.history.show_all"
+            size="sm"
+            variant="tertiary"
+            onPress={() => changeFilter('all')}
+            style={{ marginTop: 12 }}
+          />
         </View>
       ) : (
         Object.entries(sections).map(([title, entries]) => (
@@ -573,15 +621,14 @@ export function HistoryScreen(): React.JSX.Element {
                     open={openRow === entry.id}
                   >
                     <View style={styles.entry}>
+                      <Text localize={false} style={styles.entryTime}>
+                        {new Date(entry.createdAt).toLocaleTimeString(dateLocale, {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hourCycle: 'h23',
+                        })}
+                      </Text>
                       <View style={styles.entryBody}>
-                        <View style={styles.entryTop}>
-                          <Text localize={false} style={styles.entryTime}>
-                            {new Date(entry.createdAt).toLocaleTimeString(dateLocale, {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </Text>
-                        </View>
                         {/* The delivery text is user content and is displayed on the screen as is. Lines without text will be displayed in a lighter color at the text position. */}
                         <Text
                           localize={false}
@@ -599,6 +646,16 @@ export function HistoryScreen(): React.JSX.Element {
                               mobile.recording.retrying
                             </Text>
                           </View>
+                        ) : null}
+                        {recordingErrors.has(entry.id) ? (
+                          <Text
+                            accessibilityRole="alert"
+                            accessibilityLiveRegion="polite"
+                            localize={false}
+                            style={styles.recordingError}
+                          >
+                            {translate(locale, recordingErrors.get(entry.id)!)}
+                          </Text>
                         ) : null}
                       </View>
                       {/*
@@ -643,7 +700,7 @@ export function HistoryScreen(): React.JSX.Element {
                           style={styles.detailButton}
                           variant="ghost"
                         >
-                          <Icon color={theme.muted} name="info" size={20} />
+                          <Icon color={theme.muted} name="eye" size={19} />
                         </HeroButton>
                       ) : null}
                     </View>
@@ -665,11 +722,6 @@ export function HistoryScreen(): React.JSX.Element {
         </HeroButton>
       ) : null}
 
-      {recordingError ? (
-        <Text accessibilityRole="alert" localize={false} style={styles.detailsMissing}>
-          {translate(locale, recordingError)}
-        </Text>
-      ) : null}
       <Sheet
         description="mobile.history.keep_description"
         onClose={() => setRetentionOpen(false)}
@@ -707,20 +759,15 @@ export function HistoryScreen(): React.JSX.Element {
         />
       ) : null}
 
-      {/* Instructions details are presented in three sections: "Original / Instructions / Results". Results come first; one copy is provided next to the title of each section, without creating a separate copy of the entire section. */}
+      {/* Keep long originals and results scrollable, with an independent copy action for each. */}
       <Sheet
         onClose={() => setDetails(null)}
         title="mobile.history.details"
+        size={detailSize(details)}
         visible={Boolean(details)}
       >
         {details ? (
           <>
-            <DetailSection
-              copyLabel="mobile.history.copy_result"
-              label="mobile.history.result"
-              onCopy={() => copy(details.text)}
-              text={details.text}
-            />
             {details.command ? (
               <>
                 <DetailSection
@@ -741,11 +788,37 @@ export function HistoryScreen(): React.JSX.Element {
                 {translate(locale, 'mobile.history.details_missing')}
               </Text>
             )}
+            <DetailSection
+              copyLabel="mobile.history.copy_result"
+              label="mobile.history.result"
+              onCopy={() => copy(details.text)}
+              text={details.text}
+            />
           </>
         ) : null}
       </Sheet>
     </Screen>
   );
+}
+
+/** Use a content detent only when the text fits comfortably. The full detent
+ * coordinates its scroll view with the native sheet for long and large-print text. */
+function detailSize(details: HistoryEntry | null): 'content' | 'full' {
+  if (!details) return 'content';
+  const { height, width, fontScale } = Dimensions.get('window');
+  const texts = details.command
+    ? [details.command.original, details.command.instruction, details.text]
+    : [details.text];
+  const columns = Math.max(1, Math.floor((width - 80) / (16 * fontScale)));
+  let lines = 0;
+  for (const text of texts) {
+    for (const paragraph of text.split('\n')) {
+      lines += Math.max(1, Math.ceil(paragraph.length / columns));
+    }
+  }
+  // Reserve room for the grabber, title, section headers, card padding and safe area.
+  const estimatedHeight = 170 + 100 * texts.length + lines * 24 * fontScale;
+  return fontScale <= 1.2 && estimatedHeight < height * 0.85 ? 'content' : 'full';
 }
 
 function DetailSection({
@@ -791,63 +864,76 @@ function DetailSection({
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    infoCard: { marginBottom: 6 },
-    // "Retry" is aligned vertically to the right side of the line, perpendicular to the status description.
-    retryButton: { alignSelf: 'center', marginRight: 8 },
+    retryButton: { alignSelf: 'center', marginVertical: -6, maxWidth: '46%' },
     recordingPending: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
     recordingPendingText: { fontSize: 14, lineHeight: 20, color: theme.muted },
-    filters: { marginTop: 18 },
-    empty: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 84 },
-    emptyIcon: {
-      width: 64,
-      height: 64,
-      borderRadius: 24,
-      backgroundColor: theme.surfaceSecondary,
-      alignItems: 'center',
-      justifyContent: 'center',
+    recordingError: { marginTop: 6, fontSize: 14, lineHeight: 20, color: theme.danger },
+    filters: { marginTop: 16 },
+    readFailed: {
+      textAlign: 'center',
+      color: theme.muted,
+      fontSize: 14,
+      lineHeight: 21,
+      marginTop: 24,
     },
-    emptyTitle: { marginTop: 21 },
+    empty: { alignItems: 'center', paddingHorizontal: 12, paddingTop: 105, gap: 9 },
+    emptyIcon: { marginBottom: 6 },
+    emptyTitle: {
+      fontSize: 17,
+      lineHeight: 24,
+      color: theme.foreground,
+      textAlign: 'center',
+      fontWeight: '600',
+    },
     emptyText: {
+      maxWidth: 262,
       fontSize: 14,
       lineHeight: 21,
       textAlign: 'center',
       color: theme.muted,
-      marginTop: 8,
     },
     section: {
       fontSize: 14,
       lineHeight: 20,
       color: theme.muted,
-      marginTop: 24,
+      marginTop: 21,
       marginBottom: 8,
       marginLeft: 8,
     },
-    // The padding is set to 16 units for the HeroUI ListGroup row; the right side is reserved for the detail icon buttons.
     entry: {
       flexDirection: 'row',
       alignItems: 'flex-start',
-      paddingLeft: 16,
-      paddingRight: 8,
-      paddingVertical: 16,
-      gap: 4,
+      paddingHorizontal: 16,
+      paddingVertical: 17,
+      gap: 13,
     },
-    entryBody: { flex: 1, paddingRight: 8 },
-    entryTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    entryTime: { fontSize: 14, lineHeight: 20, color: theme.muted },
-    // Render user text with HeroUI `body` at 16/28.
-    entryText: { fontSize: 16, lineHeight: 24, color: theme.foreground, marginTop: 4 },
-    // State description is the interface copy: At the same level as the main text, in a softer color.
-    entryStatus: { fontSize: 16, lineHeight: 28, color: theme.muted, marginTop: 4 },
-    detailButton: { marginTop: -8 },
+    entryBody: { flex: 1 },
+    entryTime: {
+      minWidth: 37,
+      marginTop: 3,
+      fontSize: 13,
+      lineHeight: 19,
+      fontVariant: ['tabular-nums'],
+      color: theme.muted,
+    },
+    entryText: { fontSize: 16, lineHeight: 24, color: theme.foreground },
+    entryStatus: { fontSize: 16, lineHeight: 24, color: theme.muted },
+    detailButton: { alignSelf: 'center', marginHorizontal: -8, marginVertical: -6 },
     detailsMissing: { fontSize: 14, lineHeight: 21, color: theme.muted, marginBottom: 4 },
-    detailSection: { marginBottom: 18 },
+    detailSection: { marginBottom: 13 },
     detailHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       marginBottom: 8,
     },
-    detailLabel: { fontSize: 14, lineHeight: 20, color: theme.muted, marginLeft: 8 },
-    detailCard: { borderRadius: 16, padding: 18 },
-    detailText: { fontSize: 16, lineHeight: 28, color: theme.foreground },
+    detailLabel: {
+      fontSize: 17,
+      lineHeight: 24,
+      fontWeight: '600',
+      color: theme.foreground,
+      flex: 1,
+    },
+    detailCard: { borderRadius: 16, padding: 16 },
+    detailText: { fontSize: 16, lineHeight: 24, color: theme.foreground },
   });

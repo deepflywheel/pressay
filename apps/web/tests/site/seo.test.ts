@@ -40,6 +40,14 @@ describe('实体表驱动的结构化数据', () => {
     }
   });
 
+  it('首页三语简介都以该语言的品牌口号开头', () => {
+    for (const locale of SITE_LOCALES) {
+      const tagline = SEO_ENTITY.tagline[entityLocale(locale)];
+      const software = softwareStructuredData(locale, HOME_META.description[locale]);
+      expect(software.description.startsWith(tagline)).toBe(true);
+    }
+  });
+
   it('产品节点只在有商店或站外链接时输出 sameAs', () => {
     expect(sameAsLinks([], [])).toEqual({});
     expect(
@@ -99,6 +107,9 @@ describe('llms.txt', () => {
 
   it('口述、改写、两种翻译与隐私说明复用首页当前文案', async () => {
     const text = await (await getLlms({} as never)).text();
+    for (const point of HOME_PRIVACY.points) {
+      expect(text).toContain(`**${point.title['en-US']}** ${point.body['en-US']}`);
+    }
     for (const copy of [
       HOME_META.description,
       HOME_MODES.title,
@@ -108,6 +119,7 @@ describe('llms.txt', () => {
       HOME_COMMAND.editBody,
       HOME_COMMAND.fieldBody,
       HOME_COMMAND.screenBody,
+      HOME_PRIVACY.openSource,
       ...HOME_PRIVACY.points.map((point) => point.body),
     ]) {
       expect(text).toContain(copy['en-US']);

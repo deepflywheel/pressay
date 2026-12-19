@@ -1,0 +1,55 @@
+{
+  "name": "@pressay/billing-catalog",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/offers.js",
+  "types": "./dist/offers.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/offers.d.ts",
+      "import": "./dist/offers.js",
+      "default": "./dist/offers.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "pnpm run build:library",
+    "typecheck": "node ../../scripts/toolchain/scripts/typecheck.mjs",
+    "test": "vitest --run --silent=passed-only --reporter=dot",
+    "verify": "pnpm run verify:checks && pnpm run build",
+    "verify:checks": "pnpm run typecheck && pnpm run test",
+    "clean": "node ../../scripts/toolchain/scripts/library-output.mjs clean",
+    "prebuild:source": "node ../../scripts/toolchain/scripts/library-output.mjs prepare-source",
+    "build:source": "tsc -p tsconfig.json",
+    "build:library": "node ../../scripts/toolchain/scripts/library-build.mjs",
+    "typecheck:source": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@pressay/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  },
+  "engines": {
+    "node": ">=26.14.0"
+  },
+  "dfLibraryBuild": {
+    "outputDirectory": "../../artifacts/shared/packages/billing-catalog",
+    "outputs": [
+      "dist"
+    ],
+    "environment": [],
+    "cache": true
+  },
+  "dfTypecheck": {
+    "projects": [
+      "tsconfig.json"
+    ],
+    "environment": []
+  }
+}

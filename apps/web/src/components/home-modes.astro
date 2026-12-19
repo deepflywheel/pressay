@@ -1,0 +1,60 @@
+---
+import { Button } from '@heroui/react';
+import { HOME_EXAMPLES as examples } from '../content/home-examples';
+import { pick, type Copy } from '../content/locale-copy';
+import { localeTag, type SiteLocale } from '../lib/site-locale';
+import VoiceWaveform from './voice-waveform.astro';
+import '../styles/home-scenes.css';
+
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const t = (copy: Copy) => pick(locale, copy);
+const target = locale === 'en-US' ? 'zh-CN' : 'en-US';
+---
+
+<section class="home-width home-section" id="modes" aria-labelledby="modes-title">
+  <h2 class="sr-only" id="modes-title">{t(examples.title)}</h2>
+  <div class="mode-choices" role="tablist" aria-labelledby="modes-title">
+    {examples.scenes.map(({ id, title }) => <Button
+      variant="ghost"
+      id={`tab-${id}`}
+      aria-controls={id}
+      data-default={id === 'commands' || undefined}
+    >
+      <span>{t(title)}</span>
+    </Button>)}
+  </div>
+  <div class="mode-stage">
+    {examples.scenes.map((scene) => {
+      const { id, title, destination, speech } = scene;
+      const correction = 'correction' in scene ? t(scene.correction) : undefined;
+      const [before, after] = correction ? t(speech).split(correction) : [t(speech)];
+      const result = id === 'translation' ? pick(target, speech) : t(scene.result);
+      return <section class="mode-panel" id={id} aria-labelledby={`${id}-title`}>
+        <h3 id={`${id}-title`}>{t(title)}</h3>
+        <div class="scene-speech" data-spoken-source>
+          <div class="scene-label"><VoiceWaveform />{t(examples.spoken)}</div>
+          <!-- prettier-ignore -->
+          <p class="scene-instruction">{before}{correction && <del>{correction}</del>}{after}</p>
+        </div>
+        <div
+          class="scene-draft"
+          id={id === 'commands' ? 'command-create' : undefined}
+          data-feature-result
+        >
+          <div class="scene-label">{t(destination)}</div>
+          <div class="scene-result" lang={id === 'translation' ? localeTag(target) : undefined}>
+            {result.split('\n\n').map((paragraph) => <p>{paragraph}</p>)}
+          </div>
+        </div>
+      </section>;
+    })}
+  </div>
+</section>
+
+<script>
+  import { mountModes } from '../lib/home-modes';
+  document.querySelectorAll<HTMLElement>('#modes').forEach(mountModes);
+</script>

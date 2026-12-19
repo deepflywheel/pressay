@@ -4,9 +4,8 @@ import { Spinner } from 'heroui-native';
 
 import type { KeyboardVoiceSession } from '../AppProvider';
 import { Icon } from '../../ui/Icon';
-import { SoundBars } from '../../ui/SoundBars';
-import { Heading, Screen, Wordmark } from '../../ui/primitives';
-import { useTheme, withAlpha, type Theme } from '../../ui/theme';
+import { BrandMark, Heading, Screen, Wordmark } from '../../ui/primitives';
+import { useTheme, type Theme } from '../../ui/theme';
 import { Text, translate, useLocale } from '../../ui/i18n';
 
 export function KeyboardReturnScreen({
@@ -28,7 +27,7 @@ export function KeyboardReturnScreen({
     let active = true;
     const animation = Animated.loop(
       Animated.sequence([
-        Animated.timing(position, { toValue: 122, duration: 850, useNativeDriver: true }),
+        Animated.timing(position, { toValue: 29, duration: 850, useNativeDriver: true }),
         Animated.delay(250),
         Animated.timing(position, { toValue: 0, duration: 0, useNativeDriver: true }),
       ]),
@@ -44,145 +43,136 @@ export function KeyboardReturnScreen({
   }, [position]);
   return (
     <Screen style={styles.screen}>
-      <Wordmark height={24} />
-      <View style={styles.center}>
-        <View style={styles.signature}>
-          <SoundBars scale={2.4} />
-          <View style={styles.mic}>
-            <View style={styles.micCore}>
-              <Icon name="mic" color={theme.accentForeground} size={34} />
-            </View>
-          </View>
-          <SoundBars scale={2.4} />
-        </View>
-        <Heading align="center">
-          {isRefining ? '正在整理文字' : 'mobile.keyboard_return.title'}
-        </Heading>
-        {isRefining ? (
-          <Text style={styles.statusText}>mobile.keyboard_return.refining_direct_body</Text>
+      <BrandMark size={49} />
+      <Heading align="center" style={styles.title}>
+        {isRefining ? '正在整理文字' : 'mobile.keyboard_return.title'}
+      </Heading>
+      <View accessibilityLiveRegion="polite" accessible style={styles.status}>
+        {isWaiting ? (
+          <Spinner
+            accessibilityElementsHidden
+            color={theme.muted}
+            importantForAccessibility="no-hide-descendants"
+            size="sm"
+          />
         ) : null}
-        <View accessibilityLiveRegion="polite" accessible style={styles.status}>
-          {isWaiting ? (
-            <Spinner
-              accessibilityElementsHidden
-              color={theme.muted}
-              importantForAccessibility="no-hide-descendants"
-              size="sm"
-            />
-          ) : null}
-          <Text localize={false} style={styles.statusText}>
-            {translate(
-              locale,
-              isRefining
-                ? 'mobile.keyboard_return.refining_direct_status'
-                : isRecording
-                  ? '麦克风已开启，回去后开始说话'
-                  : '正在连接麦克风',
-            )}
-          </Text>
+        <Text localize={false} style={styles.statusText}>
+          {translate(
+            locale,
+            isRefining
+              ? 'mobile.keyboard_return.refining_direct_status'
+              : isRecording
+                ? '麦克风已开启，回去后开始说话'
+                : isWaiting
+                  ? '正在连接麦克风'
+                  : '滑回原 App 继续',
+          )}
+        </Text>
+      </View>
+      <View style={styles.center}>
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.phone}
+        >
+          <Wordmark height={22} />
+          <View style={styles.gesture}>
+            <Animated.View style={[styles.arrow, { transform: [{ translateX: position }] }]}>
+              <View style={styles.gestureHead} />
+            </Animated.View>
+            <View style={styles.homeIndicator} />
+          </View>
         </View>
-
+        <Text style={styles.guideTitle}>mobile.keyboard_return.swipe</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           onPress={() => setExpanded(!expanded)}
           style={styles.disclosure}
         >
-          <Text style={styles.help}>mobile.keyboard_return.alternate</Text>
+          <Text style={styles.link}>mobile.keyboard_return.alternate</Text>
           <Icon
             name="chevron-right"
             style={{ transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}
             size={14}
-            color={theme.muted}
+            color={theme.accent}
           />
         </Pressable>
         {expanded ? (
           <View>
-            <Text style={styles.help}>也可以打开 App 切换器，再点回刚才的 App。</Text>
+            <Text style={styles.help}>mobile.keyboard_return.more</Text>
             <Text style={styles.help}>点按开始连续口述，再次点按停止。</Text>
           </View>
         ) : null}
       </View>
-      <View
-        accessible
-        accessibilityLabel={translate(locale, '滑回原 App 继续')}
-        style={styles.hint}
-      >
-        <Text style={styles.guideTitle}>mobile.keyboard_return.swipe</Text>
-        <View style={styles.gesture}>
-          <Animated.View style={[styles.finger, { transform: [{ translateX: position }] }]}>
-            <View style={styles.touchPoint} />
-          </Animated.View>
-          <View style={styles.gestureHead} />
-        </View>
-      </View>
     </Screen>
   );
 }
+
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    screen: { paddingTop: 12, paddingBottom: 20, alignItems: 'center' },
+    screen: { paddingTop: 35, paddingBottom: 20, alignItems: 'center' },
+    title: { marginTop: 20, marginBottom: 9, fontSize: 28, lineHeight: 36, letterSpacing: -0.7 },
+    status: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
+    statusText: {
+      flexShrink: 1,
+      color: theme.muted,
+      fontSize: 16,
+      textAlign: 'center',
+      lineHeight: 24,
+    },
     center: {
       flexGrow: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      paddingVertical: 36,
-      paddingBottom: 74,
+      paddingVertical: 28,
     },
-    signature: { flexDirection: 'row', gap: 14, alignItems: 'center', marginBottom: 28 },
-    mic: {
-      width: 88,
-      height: 88,
-      borderRadius: 44,
-      backgroundColor: withAlpha(theme.accent, 0.15),
+    phone: {
+      width: 166,
+      height: 300,
+      backgroundColor: theme.surface,
+      borderWidth: 5,
+      borderColor: theme.foreground,
+      borderRadius: 28,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    micCore: {
-      width: 72,
-      height: 72,
-      borderRadius: 36,
+    gesture: { position: 'absolute', bottom: 6, alignItems: 'center' },
+    homeIndicator: { width: 72, height: 4, borderRadius: 2, backgroundColor: theme.foreground },
+    arrow: {
+      width: 34,
+      height: 4,
+      borderRadius: 2,
+      marginBottom: 21,
       backgroundColor: theme.accent,
-      alignItems: 'center',
       justifyContent: 'center',
     },
-    status: {
-      marginTop: 12,
-      flexDirection: 'row',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: 8,
-    },
-    statusText: { color: theme.muted, fontSize: 16, textAlign: 'center', lineHeight: 24 },
-    disclosure: { flexDirection: 'row', alignItems: 'center', gap: 5, padding: 14, marginTop: 12 },
-    help: { color: theme.muted, fontSize: 14, textAlign: 'center', lineHeight: 22 },
-    hint: { alignItems: 'center', gap: 26 },
-    guideTitle: { fontSize: 18, fontWeight: '600', color: theme.foreground },
-    gesture: { width: 136, height: 2, backgroundColor: theme.accent, justifyContent: 'center' },
     gestureHead: {
-      width: 14,
-      height: 14,
-      borderTopWidth: 2,
-      borderLeftWidth: 2,
+      width: 20,
+      height: 20,
+      borderTopWidth: 4,
+      borderLeftWidth: 4,
       borderTopColor: theme.accent,
       borderLeftColor: theme.accent,
       transform: [{ rotate: '135deg' }],
       alignSelf: 'flex-end',
+      marginRight: 3,
     },
-    finger: {
-      position: 'absolute',
-      left: -10,
-      borderRadius: 13,
-      width: 26,
-      height: 26,
-      backgroundColor: withAlpha(theme.accent, 0.15),
+    guideTitle: {
+      marginTop: 29,
+      fontSize: 17,
+      lineHeight: 24,
+      fontWeight: '600',
+      textAlign: 'center',
+      color: theme.foreground,
+    },
+    disclosure: {
+      flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
+      gap: 5,
+      minHeight: 44,
+      paddingHorizontal: 14,
     },
-    touchPoint: {
-      width: 12,
-      height: 12,
-      borderRadius: 6,
-      backgroundColor: theme.accent,
-    },
+    link: { color: theme.accent, fontWeight: '500', fontSize: 15 },
+    help: { color: theme.muted, fontSize: 14, textAlign: 'center', lineHeight: 22 },
   });

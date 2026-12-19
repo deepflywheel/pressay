@@ -10,10 +10,7 @@ import { Text, translate, useLocale } from '../../ui/i18n';
 import { Button, Screen } from '../../ui/primitives';
 import { useTheme, type Theme } from '../../ui/theme';
 
-/**
- * Data Transmission Agreement Page: A pre-login page that is not part of the onboarding process. The current account is not registered on this device.
- * Agree to display the entire screen, and only proceed to the guide or homepage after agreeing; it has nothing to do with whether the guide is completed or not, and does not affect the progress of the guide.
- */
+/** Per-account consent on this device is independent of onboarding progress. */
 export function PrivacyConsentScreen(): React.JSX.Element {
   const { state, dispatch } = useApp();
   const theme = useTheme();
@@ -22,9 +19,7 @@ export function PrivacyConsentScreen(): React.JSX.Element {
     dispatch({ type: 'patch-device', patch: recordConsent(state.device, state.ownerId) });
   return (
     <Screen fixed style={styles.screen}>
-      <View style={styles.body}>
-        <PrivacyStep onContinue={confirm} />
-      </View>
+      <PrivacyStep onContinue={confirm} />
     </Screen>
   );
 }
@@ -79,7 +74,12 @@ function PrivacyStep({ onContinue }: { onContinue(): void }): React.JSX.Element 
         <Dialog.Portal>
           <Dialog.Overlay />
           <Dialog.Content style={styles.privacyDialog}>
-            <Dialog.Title>{translate(locale, 'mobile.consent.details_title')}</Dialog.Title>
+            <View style={styles.detailsHeading}>
+              <Dialog.Title style={{ flex: 1 }}>
+                {translate(locale, 'mobile.consent.details_title')}
+              </Dialog.Title>
+              <Dialog.Close accessibilityLabel={translate(locale, '关闭')} />
+            </View>
             <ScrollView
               bounces={false}
               contentContainerStyle={styles.privacyDetails}
@@ -132,9 +132,7 @@ function FeatureRow({
   const styles = useMemo(() => createStyles(theme), [theme]);
   return (
     <View style={styles.featureRow}>
-      <View style={styles.featureIcon}>
-        <Icon color={theme.muted} name={icon} size={24} />
-      </View>
+      <Icon color={theme.foreground} name={icon} size={26} />
       <View style={{ flex: 1 }}>
         <Text style={styles.featureTitle}>{title}</Text>
         <Text style={styles.featureDescription}>{description}</Text>
@@ -145,39 +143,17 @@ function FeatureRow({
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    screen: { paddingTop: 10 },
-    body: { flex: 1, paddingTop: 26 },
-    fill: { flex: 1, justifyContent: 'space-between', gap: 24 },
-    featureList: { gap: 18, marginVertical: 24 },
-    featureRow: {
-      paddingBottom: 16,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.border,
-      flexDirection: 'row',
-      gap: 13,
-      alignItems: 'flex-start',
-    },
-    featureIcon: {
-      width: 42,
-      height: 42,
-      borderRadius: 12,
-      backgroundColor: theme.surfaceSecondary,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    featureTitle: { fontSize: 16, fontWeight: '500', color: theme.foreground },
-    featureDescription: { fontSize: 14, lineHeight: 22, color: theme.muted, marginTop: 6 },
+    screen: { paddingTop: 18, paddingHorizontal: 22, paddingBottom: 18 },
+    fill: { flex: 1, gap: 18 },
+    featureList: { gap: 34, marginTop: 47, paddingBottom: 12 },
+    featureRow: { flexDirection: 'row', gap: 17, alignItems: 'flex-start' },
+    featureTitle: { fontSize: 17, lineHeight: 24, fontWeight: '600', color: theme.foreground },
+    featureDescription: { fontSize: 15, lineHeight: 23, color: theme.muted, marginTop: 6 },
     privacyScroll: { flex: 1 },
-    privacyActions: { gap: 12 },
-    privacyDisclosure: {
-      paddingTop: 14,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.border,
-      fontSize: 14,
-      lineHeight: 21,
-      color: theme.muted,
-    },
+    privacyActions: { gap: 16 },
+    privacyDisclosure: { fontSize: 14, lineHeight: 21, color: theme.muted },
     privacyDetailsLink: { color: theme.accent, fontWeight: '500' },
     privacyDialog: { gap: 18 },
-    privacyDetails: { gap: 10 },
+    detailsHeading: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+    privacyDetails: { gap: 15 },
   });

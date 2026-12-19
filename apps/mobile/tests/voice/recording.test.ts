@@ -213,15 +213,46 @@ describe('移动端录音与语音任务', () => {
     );
     // Truncated text has been delivered as usual: both ends are concluded successfully, followed by an independent reminder.
     expect(ios).not.toContain('.failure(self.localized("microphone_truncated"))');
-    expect(ios).toContain(
-      'self.showNotice(.truncated, text: self.localized("microphone_truncated")',
+    expect(ios.match(/self\.localized\("microphone_truncated"\)/gu)).toHaveLength(1);
+    expectAppearsBefore(
+      ios,
+      `self.textDocumentProxy.insertText(text)
+       self.dictationUndo.recorded(text)
+       self.reportRunTerminal(name: "run_editable_inserted")
+       let truncated = (metadata?["truncation"] as? String) == "microphone_busy"`,
+      'if truncated { self.showNotice(.truncated, text: self.localized("microphone_truncated")',
     );
-    expect(android).toContain(
-      'showNotice(NoticeKind.TRUNCATED, tr(R.string.status_microphone_truncated)',
+    expect(android.match(/R\.string\.status_microphone_truncated/gu)).toHaveLength(1);
+    expectSourceToContain(
+      android,
+      `connection?.commitText(refinedText, 1) == true
+       if (committed) { reportRunTerminal("run_editable_inserted")`,
+    );
+    expectSourceToContain(
+      android,
+      `if (outcome.microphoneTruncated && surfaceVisible) {
+        showNotice(NoticeKind.TRUNCATED, tr(R.string.status_microphone_truncated), null, FAILURE_NOTICE_MS)
+       }
+       return
+       }
+       val target = runTerminalTarget()`,
     );
     // The fallback provides a copy location that is not overwritten by failure prompts that are reset.
     expect(android).toContain('resetVoice(null)');
     expect(android).toContain('finishEdit(null)');
+  });
+
+  it.each([
+    ['zh-Hans', 'values-zh-rCN', '录音中断，已写入中断前的内容'],
+    ['zh-Hant', 'values-zh-rTW', '錄音中斷，已寫入中斷前的內容'],
+    ['en', 'values', 'Recording interrupted. Text captured so far was inserted.'],
+  ])('采音中断回执明确已写入的范围（%s）', (ios, android, receipt) => {
+    expect(read(`ios/PressayKeyboard/${ios}.lproj/Localizable.strings`)).toContain(
+      `"microphone_truncated" = "${receipt}";`,
+    );
+    expect(read(`android/app/src/main/res/${android}/strings.xml`)).toContain(
+      `<string name="status_microphone_truncated">${receipt}</string>`,
+    );
   });
 
   it('实时识别排空与文件恢复各有入口，完整录音由原生保全', () => {

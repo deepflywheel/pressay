@@ -44,6 +44,7 @@
     "@deepflywheel/speech": "file:../../packages/speech/releases/0.7.0/package.tgz",
     "@fastify/cors": "^11.4.3",
     "@fastify/websocket": "^11.3.8",
+    "@pressay/billing-catalog": "workspace:*",
     "@pressay/contracts": "workspace:*",
     "@pressay/word-count": "workspace:*",
     "fastify": "^5.12.2",

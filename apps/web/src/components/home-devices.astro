@@ -1,86 +1,136 @@
 ---
-import SceneBackdrop from './scene-backdrop.astro';
-import { HOME_DEVICES } from '../content/home';
-import { pick, type Copy } from '../content/locale-copy';
+import { Link } from '@heroui/react';
+import { HOME_CTA, HOME_DEVICES } from '../content/home';
+import { pick } from '../content/locale-copy';
 import type { SiteLocale } from '../lib/site-locale';
-import PlatformList from './platform-list.astro';
-import VoiceCapsule from './voice-capsule.astro';
-import VoiceWaveform from './voice-waveform.astro';
+import DownloadLabel from './download-label.astro';
+
 interface Props {
   locale: SiteLocale;
   download: string;
 }
+
 const { locale, download } = Astro.props;
-const t = (copy: Copy) => pick(locale, copy);
 ---
 
-<section
-  class="home-width home-section devices-section"
-  id="devices"
-  aria-labelledby="devices-title"
->
-  <div class="devices-grid">
-    <div class="section-heading">
-      <h2 id="devices-title">{t(HOME_DEVICES.title)}</h2>
-    </div>
-    <div
-      class="devices-scene"
-      data-static-scene
-      data-scene="devices"
-      role="img"
-      aria-label={t(HOME_DEVICES.sceneLabel)}
-    >
-      <SceneBackdrop />
-      <div class="device-desktop" aria-hidden="true">
-        <div class="device-window-chrome">
-          <span></span><span></span><span></span><em>{t(HOME_DEVICES.windowTitle)}</em>
-        </div>
-        <div class="device-note">
-          <h4>{t(HOME_DEVICES.noteTitle)}</h4>
-          {HOME_DEVICES.noteLines.map((line) => <p>{t(line)}</p>)}
-        </div>
-        <div class="device-desktop-capsule"><VoiceCapsule /></div>
-      </div>
-      <div class="device-phone" aria-hidden="true">
-        <div class="device-status-bar">
-          <span>10:24</span><span class="device-signal"><i></i><i></i><i></i><i></i></span>
-        </div>
-        <div class="device-note">
-          <h4>{t(HOME_DEVICES.phoneTitle)}</h4>
-          {HOME_DEVICES.phoneLines.map((line, index) => (
-            <p
-              class:list={{ 'device-caret': index === HOME_DEVICES.phoneLines.length - 1 }}
-              set:text={t(line)}
-            />
-          ))}
-        </div>
-        <div class="device-keyboard">
-          <div class="device-keyboard-top"><span>Pressay</span></div>
-          <div class="device-voice-surface">
-            <p class="device-finish">{t(HOME_DEVICES.finish)}</p>
-            <div class="device-mic"><VoiceWaveform /></div>
-            <span class="device-globe"
-              ><svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" />
-                <path
-                  d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  stroke-linecap="round"
-                />
-              </svg></span
-            >
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="devices-copy">
-      <p>
-        {t(HOME_DEVICES.body)
-          .split(/(?<=。)/u)
-          .map((line) => <span>{line}</span>)}
-      </p>
-      <PlatformList download={download} variant="tertiary" />
-    </div>
-  </div>
-</section>
+<div id="devices" class="home-section">
+  <section id="download-cta" class="final-cta home-width" aria-labelledby="cta-title">
+    <h2 id="cta-title">{pick(locale, HOME_DEVICES.title)}</h2>
+    <p>{pick(locale, HOME_DEVICES.body)}</p>
+    <Link href={download} data-mac-download className="site-ink-action cta-download">
+      <DownloadLabel locale={locale} />
+    </Link>
+    <Link href={download} className="other-platforms">
+      {pick(locale, HOME_CTA.platforms)}
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        stroke="currentColor"
+        stroke-width="1.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path d="M2 8h12m-5-5 5 5-5 5" />
+      </svg>
+    </Link>
+  </section>
+</div>
+
+<style>
+  #devices {
+    position: relative;
+    isolation: isolate;
+  }
+  #devices::before,
+  #devices::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+  }
+  #devices::before {
+    background: linear-gradient(var(--paper) 28%, var(--mist));
+  }
+  #devices::after {
+    background: url('/images/ridge.webp') center 72% / cover;
+    mask-image: linear-gradient(transparent 26%, black 80%, transparent);
+    opacity: 0.29;
+  }
+  .final-cta {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-height: max(400px, var(--home-screen) - 360px);
+    padding-block: 60px 84px;
+  }
+  .final-cta h2 {
+    font-size: clamp(36px, 6.5vw, 73px);
+    line-height: 1.24;
+    letter-spacing: -0.048em;
+    font-weight: 550;
+    text-wrap: balance;
+  }
+  .final-cta p {
+    font-size: clamp(16px, 1.4vw, 20px);
+    text-wrap: balance;
+    line-height: 1.7;
+    margin: 22px 0 34px;
+    color: color-mix(in srgb, var(--muted) 75%, var(--foreground));
+  }
+  .final-cta :global(.cta-download) {
+    min-height: 54px;
+    padding-inline: 32px;
+    font-size: 17px;
+  }
+  .final-cta :global(.other-platforms) {
+    min-height: 44px;
+    margin-top: 16px;
+    gap: 8px;
+    font-size: 16px;
+    color: var(--foreground);
+  }
+  .final-cta :global(.other-platforms:is(:hover, :focus-visible)) {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  @media (min-width: 921px) and (max-height: 860px) {
+    .final-cta {
+      min-height: max(330px, var(--home-screen) - 318px);
+      padding-block: 32px 46px;
+    }
+    .final-cta h2 {
+      font-size: 54px;
+    }
+    .final-cta p {
+      font-size: 17px;
+      margin: 14px 0 22px;
+    }
+    .final-cta :global(.other-platforms) {
+      margin-top: 8px;
+    }
+  }
+  @media (max-width: 920px) {
+    .final-cta {
+      min-height: max(500px, var(--home-screen) - 340px);
+      padding-block: 84px 184px;
+    }
+  }
+  @media (max-width: 767px) {
+    .final-cta :global(.cta-download) {
+      min-height: 48px;
+      padding-inline: 28px;
+      font-size: 16px;
+    }
+  }
+  @media (max-width: 400px) {
+    .final-cta h2:lang(en) {
+      font-size: clamp(30px, 9vw, 36px);
+    }
+  }
+</style>

@@ -88,7 +88,10 @@ const devices = [
 
 for (const { locale, prefix } of LOCALES) {
   for (const device of devices) {
-    test(`${prefix} 下载入口识别 ${device.name}`, async ({ context, page }) => {
+    test(`${prefix} 首页按 ${device.name} 显示对应演示操作与下载文案，下载链接始终指向同语言下载页`, async ({
+      context,
+      page,
+    }) => {
       const signals = { ...device, hints: 'hints' in device ? device.hints : undefined };
       await context.addInitScript(({ platform, ua, touch, hints }) => {
         Object.defineProperty(navigator, 'userAgentData', {
@@ -102,6 +105,19 @@ for (const { locale, prefix } of LOCALES) {
       const labels = page.locator('[data-download-label]');
 
       await expect(labels).toHaveText(Array(3).fill(DOWNLOAD_CTA[device.expected][locale]));
+      const trigger = {
+        mac: /Fn/u,
+        windows: /右 Alt|right Alt/u,
+        android: /Pressay (键盘|鍵盤|Keyboard)/u,
+        ios: /Pressay (键盘|鍵盤|Keyboard)/u,
+        generic: /你说|你說|You say/u,
+      }[device.expected];
+      await expect(page.locator('[data-reply-hint]')).toHaveText(trigger);
+      await expect(page.locator('[data-device-hint]')).toHaveCount(0);
+      await expect(page.locator('.other-platforms')).toHaveAttribute(
+        'href',
+        `/${prefix}/download/`,
+      );
       for (const link of await page.locator('a:has([data-download-label])').all()) {
         await expect(link).toHaveAttribute('href', `/${prefix}/download/`);
       }
@@ -117,8 +133,39 @@ for (const { locale, prefix } of LOCALES) {
       await expect(page.locator('[data-download-label]')).toHaveText(
         Array(3).fill(DOWNLOAD_CTA.generic[locale]),
       );
+      await expect(page.locator('[data-reply-hint]')).toHaveText(/你说|你說|You say/u);
+      await expect(page.locator('.other-platforms')).toHaveAttribute(
+        'href',
+        `/${prefix}/download/`,
+      );
     } finally {
       await context.close();
     }
+  });
+}
+
+for (const { prefix } of LOCALES) {
+  test(`${prefix} 宽屏对齐两种设备的下载入口，窄屏优先展示手机应用`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/${prefix}/download/`);
+    await page.evaluate(() => document.fonts.ready);
+    const desktop = page.locator('#macos');
+    const mobile = page.locator('#ios');
+    const qr = page.locator('[data-download-qr]');
+
+    await expect(qr).toBeVisible();
+    const left = (await desktop.boundingBox())!;
+    const right = (await mobile.boundingBox())!;
+    expect(left.x + left.width).toBeLessThan(right.x);
+    expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(1);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(qr).toBeHidden();
+    await expect(mobile).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#android')).toBeInViewport({ ratio: 1 });
+    expect((await desktop.boundingBox())!.y).toBeGreaterThan((await mobile.boundingBox())!.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
   });
 }

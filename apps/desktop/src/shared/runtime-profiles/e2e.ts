@@ -13,6 +13,21 @@ export const RUNTIME_PROFILE_DEFINITION: RuntimeProfileDefinition = {
   allowsUpdater: false,
   syncsAuthUser: false,
   hostNeutral: true,
+  speechDirectoryFixture: {
+    revision: 1,
+    providers: [
+      {
+        id: 'soniox',
+        displayName: 'Soniox',
+        processingRegion: 'United States',
+        dataRegion: 'us',
+        audioRetention: 'Fixture',
+        trainingUse: 'Fixture',
+        privacyPolicyUrl: 'https://soniox.com/policies/privacy-policy',
+        autoEligible: true,
+      },
+    ],
+  },
   apiBaseUrl: 'http://127.0.0.1:10040',
   allowsApiOverride: true,
 };

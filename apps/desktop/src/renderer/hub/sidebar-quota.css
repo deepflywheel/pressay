@@ -1,38 +1,26 @@
-.sidebar-quota__summary {
-  display: grid;
-  grid-template-rows: minmax(0, 0fr);
+.sidebar-quota {
+  padding: 0 8px 12px;
+  border-bottom: 1px solid var(--border);
 }
-
-.sidebar-quota__description {
-  min-height: 0;
-  overflow: hidden;
-  opacity: 0;
-  visibility: hidden;
+.sidebar-quota .meter__track {
+  height: 4px;
+  background: var(--border);
 }
-
-.sidebar-quota:is(:hover, :focus-within) .sidebar-quota__summary {
-  grid-template-rows: minmax(0, 1fr);
+.sidebar-quota .meter__fill {
+  background: var(--foreground);
 }
-
-.sidebar-quota:is(:hover, :focus-within) .sidebar-quota__description {
-  opacity: 1;
-  visibility: visible;
+.sidebar-quota .quota-upgrade {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0 0 -8px;
+  padding-inline: 8px;
+  height: 34px;
+  font-size: 14px;
+  font-weight: 600;
+  background: transparent;
+  color: var(--foreground);
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .sidebar-quota__summary {
-    transition: grid-template-rows 200ms ease-in-out;
-  }
-
-  .sidebar-quota__description {
-    transition:
-      opacity 200ms ease-in-out,
-      visibility 0s 200ms;
-  }
-
-  .sidebar-quota:is(:hover, :focus-within) .sidebar-quota__description {
-    transition:
-      opacity 200ms ease-in-out,
-      visibility 0s;
-  }
+.sidebar-quota .quota-upgrade:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }

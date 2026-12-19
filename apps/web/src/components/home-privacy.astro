@@ -1,105 +1,211 @@
 ---
 import { Link } from '@heroui/react';
-
-import SceneBackdrop from './scene-backdrop.astro';
-import { FOOTER } from '../content/chrome';
-import { HOME_PRIVACY } from '../content/home';
+import { SOURCE_CODE_URL } from '../content/chrome';
+import { HOME_PRIVACY as copy } from '../content/home';
 import { pick, type Copy } from '../content/locale-copy';
-import { TRUST_TITLE } from '../content/trust';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
+import GithubMark from './github-mark.astro';
+import mark from '../../../../packages/assets/brand/logo/mark.svg?raw';
+import '../styles/home-privacy.css';
+
 interface Props {
   locale: SiteLocale;
 }
 const { locale } = Astro.props;
-const t = (copy: Copy) => pick(locale, copy);
-// Gravity UI's cloud-slash, ban, and display features have official geometry; they are in the same group as desktop and mobile guidance, and these graphical elements need to be changed together.
-const icons: Record<string, string> = {
-  retention:
-    'M3.364 4.424L1.97 3.03a.75.75 0 0 1 1.06-1.06l11 11a.75.75 0 1 1-1.06 1.06l-.612-.612a4.5 4.5 0 0 1-.858.082H3.75a3.75 3.75 0 0 1-.747-7.426a4.7 4.7 0 0 1 .36-1.65M10.939 12H3.751a2.25 2.25 0 0 1-.003-4.5h.03a.75.75 0 0 0 .747-.843a3.3 3.3 0 0 1 .036-1.036zm-.388-7.4a4.5 4.5 0 0 0-1.863.886l1.07 1.07a3 3 0 0 1 1.842-.554a3 3 0 0 1 2.343 4.74l1.07 1.07a4.5 4.5 0 0 0-2.826-7.26A4.75 4.75 0 0 0 5.351 2.15l1.115 1.115A3.25 3.25 0 0 1 10.55 4.6',
-  training:
-    'M11.323 12.383a5.5 5.5 0 0 1-7.706-7.706zm1.06-1.06L4.677 3.617a5.5 5.5 0 0 1 7.706 7.706M15 8A7 7 0 1 1 1 8a7 7 0 0 1 14 0',
-  history:
-    'M12 3H4a1.5 1.5 0 0 0-1.5 1.5v4A1.5 1.5 0 0 0 4 10h8a1.5 1.5 0 0 0 1.5-1.5v-4A1.5 1.5 0 0 0 12 3M4 1.5a3 3 0 0 0-3 3v4a3 3 0 0 0 3 3h3.25V13h-2.5a.75.75 0 0 0 0 1.5h6.5a.75.75 0 0 0 0-1.5h-2.5v-1.5H12a3 3 0 0 0 3-3v-4a3 3 0 0 0-3-3z',
-};
+const t = (value: Copy) => pick(locale, value);
+const flow = copy.diagram;
+// The endpoints and Bézier handles follow the original mark in its 100-unit grid.
+const anchors = [
+  [9, 32],
+  [15.3, 13.5],
+  [35.4, 5],
+  [55, 5],
+  [78.6, 5],
+  [94.5, 19.6],
+  [94.5, 39],
+  [94.5, 58],
+  [79.1, 71.3],
+  [57.5, 71.3],
+  [52.7, 71.3],
+  [54, 83],
+  [19.6, 94.3],
+  [6, 45],
+  [42.7, 30.25],
+];
 ---
 
-<section class="home-section privacy-section" id="privacy" aria-labelledby="privacy-title">
-  <SceneBackdrop />
-  <div class="privacy-panel home-width">
-    <div class="privacy-content">
-      <div class="privacy-intro section-heading">
-        <h2 id="privacy-title">{t(HOME_PRIVACY.title)}</h2>
-      </div>
-      <ul class="privacy-points">
-        {HOME_PRIVACY.points.map((point) => <li data-privacy-point={point.id}>
-          <svg viewBox="0 0 16 16" width="26" height="26" aria-hidden="true">
-            <path d={icons[point.id]} fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" />
-          </svg>
-          <div>
-            <h3>{t(point.title)}</h3>
-            <p>{t(point.body)}</p>
-          </div>
-        </li>)}
-      </ul>
-      <div class="privacy-open-source">
-        <p>{t(HOME_PRIVACY.openSource)}</p>
-        <div class="privacy-links">
-          <Link
-            href="https://github.com/deepflywheel/pressay"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <svg aria-hidden="true" viewBox="0 0 16 16" width="18" height="18" fill="currentColor">
-              <path
-                d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
-              />
-            </svg>
-            {t(HOME_PRIVACY.github)} ↗
-          </Link>
-          <Link href={localizedPath('/trust/', locale)}>{t(TRUST_TITLE)} ↗</Link>
-          <Link href={localizedPath('/privacy/', locale)}>{t(FOOTER.privacy)} ↗</Link>
+<section id="privacy" class="home-section privacy-section" aria-labelledby="privacy-title">
+  <div class="home-width privacy-content">
+    <h2 id="privacy-title">
+      {t(copy.title)
+        .split(/(?<=，)/u)
+        .map((part) => <span>{part}</span>)}
+    </h2>
+    <!-- prettier-ignore -->
+    <p class="privacy-reason">{t(copy.reason)}{locale === 'en-US' ? ' ' : ''}<strong>{t(copy.bypass)}</strong></p>
+
+    <figure class="dictation-route" aria-label={t(flow.label)}>
+      <div class="route-node" data-node="provider">
+        <svg class="route-symbol" viewBox="0 0 88 64" aria-hidden="true">
+          <path
+            d="M23 9H15a6 6 0 0 0-6 6v34a6 6 0 0 0 6 6h8M65 9h8a6 6 0 0 1 6 6v34a6 6 0 0 1-6 6h-8"
+          />
+          <path
+            d="M20 32h6c3 0 3-6 5-6s1 14 4 14 3-24 6-24 1 32 5 32 3-24 6-24 1 14 4 14 2-8 4-8 2 2 4 2h4"
+            class="route-sound"
+          />
+        </svg>
+        <div>
+          <span>{t(flow.provider)}</span>
+          <small>{t(flow.providerChoice)}</small>
         </div>
       </div>
-    </div>
+      <div
+        class="route-leg"
+        data-transfer="audio"
+        role="img"
+        aria-label={`${t(flow.audio)} · ${t(flow.device)} → ${t(flow.provider)}`}
+      >
+        <span>{t(flow.audio)}</span>
+        <i aria-hidden="true">
+          <span class="route-packet">
+            <svg viewBox="0 0 28 20">
+              <path d="M2 9v2M6 6v8M10 3v14M14 1v18M18 5v10M22 7v6M26 9v2" />
+            </svg>
+          </span>
+        </i>
+      </div>
+      <div class="route-node" data-node="device">
+        <svg class="route-symbol" viewBox="0 0 88 64" aria-hidden="true">
+          <path
+            d="M9 46V13a4 4 0 0 1 4-4h52a4 4 0 0 1 4 4v7M50 53H12c-7 0-9-3-9-6h28l2 2h9l2-2h6"
+          />
+          <path
+            d="M56 25a4 4 0 0 1 4-4h19a4 4 0 0 1 4 4v31a4 4 0 0 1-4 4H60a4 4 0 0 1-4-4zM67 26h5m-6 29h7"
+          />
+          <path class="route-sound" d="M24 27v3m5-6v9m5-14v19m5-22v25m5-19v13m5-9v5" />
+        </svg>
+        <div>
+          <span>{t(flow.device)}</span>
+          <small>{t(flow.localHistory)}</small>
+        </div>
+      </div>
+      <div
+        class="route-leg"
+        data-transfer="context"
+        role="img"
+        aria-label={`${t(flow.context)} · ${t(flow.device)} → ${t(flow.cloud)}`}
+      >
+        <span>{t(flow.context)}</span>
+        <i aria-hidden="true">
+          <span class="route-packet">
+            <svg viewBox="0 0 22 18">
+              <path d="M2 4h18M2 9h18M2 14h11" />
+            </svg>
+          </span>
+        </i>
+      </div>
+      <div class="route-node" data-node="cloud">
+        <svg class="route-symbol" viewBox="0 0 88 64" aria-hidden="true">
+          <path d="M24 53h41a16 16 0 0 0 1-32A22 22 0 0 0 24 24a14.5 14.5 0 0 0 0 29Z" />
+          <path d="M33 31h24M33 39h16" />
+        </svg>
+        <div>
+          <span>{t(flow.cloud)}</span>
+          <small>{t(flow.textRetention)}</small>
+        </div>
+      </div>
+    </figure>
+
+    <Link href={localizedPath('/trust/', locale)} className="privacy-link">
+      {t(copy.dataFlow)}
+      <svg
+        viewBox="0 0 16 16"
+        width="16"
+        height="16"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-width="1.5"
+      >
+        <path d="M2 8h12m-5-5 5 5-5 5" />
+      </svg>
+    </Link>
   </div>
-  <div class="privacy-shield" aria-hidden="true">
-    <svg viewBox="0 0 400 480" width="400" height="480" fill="none" focusable="false">
-      <defs>
+</section>
+
+<script>
+  const route = document.querySelector('.dictation-route');
+  if (route && 'IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(
+      ([entry]) => route.toggleAttribute('data-in-view', entry!.intersectionRatio >= 0.5),
+      { threshold: 0.5 },
+    );
+    observer.observe(route);
+  }
+</script>
+
+<section id="open-source" class="home-section" aria-labelledby="source-title">
+  <div class="home-width source-content">
+    <div>
+      <h2 id="source-title">{t(copy.sourceTitle)}</h2>
+      <p class="source-license">
+        {t(copy.license)
+          .split(/(?<=。)/u)
+          .map((sentence) => <span>{sentence}</span>)}
+      </p>
+      <Link
+        href={SOURCE_CODE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="source-repository"
+      >
+        <GithubMark />
+        {t(copy.repository)}
+        <svg
+          viewBox="0 0 18 18"
+          width="16"
+          height="16"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M3 15 15 3M5 3H15V13" />
+        </svg>
+      </Link>
+    </div>
+    <svg class="mark-study" viewBox="0 0 100 100" aria-hidden="true" fill="none">
+      <g stroke="var(--muted)" stroke-width=".21" opacity=".54">
+        <path d="M-18 5H120M-18 94.8H120M8.6 -18V118M94.5 -18V118M-18 71.3H120M-18 20H120" />
+        <path d="M9 117 20 1M40 116 51 -2M-14 52 88 11" stroke-dasharray="1.3 1.3" />
+        <circle cx="55" cy="44.5" r="39.5" />
+      </g>
+      <g id="source-mark" set:html={mark} />
+      <mask id="ridge-mask" mask-type="alpha">
+        <use href="#source-mark" />
+      </mask>
+      <image
+        class="source-ridge"
+        href="/images/ridge.webp"
+        width="100"
+        height="100"
+        preserveAspectRatio="xMidYMid slice"
+        mask="url(#ridge-mask)"
+      />
+      <g stroke="var(--muted)" stroke-width=".35" fill="var(--surface)">
         <path
-          id="privacy-shield-shape"
-          d="M200 44C242 73 293 92 348 100L341 244C337 323 285 380 200 430C115 380 63 323 59 244L52 100C107 92 158 73 200 44Z"
+          fill="none"
+          d="M9 32 15.3 13.5M35.4 5H78.6M94.5 19.6V58M79.1 71.3H52.7M54 83 19.6 94.3M6 45 42.7 30.25"
         />
-        <linearGradient id="privacy-shield-edge" x1="0" y1="0" x2="1" y2="1">
-          <stop class="privacy-shield-light" offset="0" />
-          <stop class="privacy-shield-mid" offset=".5" />
-          <stop class="privacy-shield-shade" offset="1" />
-        </linearGradient>
-        <linearGradient id="privacy-shield-face" x1="0" y1="0" x2="1" y2="1">
-          <stop class="privacy-shield-light" offset="0" />
-          <stop class="privacy-shield-paper" offset=".55" />
-          <stop class="privacy-shield-mid" offset="1" />
-        </linearGradient>
-        <filter id="privacy-shield-soft-shadow" x="-40%" y="-30%" width="180%" height="180%">
-          <feGaussianBlur stdDeviation="16" />
-        </filter>
-      </defs>
-      <use
-        href="#privacy-shield-shape"
-        class="privacy-shield-shadow"
-        transform="translate(8 18)"
-        filter="url(#privacy-shield-soft-shadow)"
-      />
-      <use href="#privacy-shield-shape" fill="url(#privacy-shield-edge)" />
-      <use
-        href="#privacy-shield-shape"
-        fill="url(#privacy-shield-face)"
-        transform="translate(11 13) scale(.945)"
-      />
-      <use
-        href="#privacy-shield-shape"
-        class="privacy-shield-rim"
-        transform="translate(18 21) scale(.91)"
-      />
+        {anchors.map(([cx, cy]) => (
+          <circle cx={cx} cy={cy} r="1" />
+        ))}
+      </g>
     </svg>
   </div>
 </section>

@@ -114,12 +114,14 @@ describe('构建产物覆盖', () => {
     }
   });
 
-  it('三模式相关场景的本地图片与帮助目录锚点可达', () => {
+  it('首屏及功能演示背景、场景本地图片与帮助目录锚点可达', () => {
     for (const { prefix } of LOCALES) {
       const home = new JSDOM(homeHtmlByPrefix[prefix]).window.document;
-      for (const image of home.querySelectorAll<HTMLImageElement>(
-        '#dictation img, #translation img, #commands img',
-      )) {
+      expect(home.querySelector('.reply-landscape')?.getAttribute('src')).toBe(
+        '/images/ridge.webp',
+      );
+      expect(existsSync(path.join(distDir, 'images/shore.webp'))).toBe(true);
+      for (const image of home.querySelectorAll<HTMLImageElement>('main img')) {
         const source = image.getAttribute('src')!;
         expect(source.startsWith('/')).toBe(true);
         expect(existsSync(path.join(distDir, source)), source).toBe(true);

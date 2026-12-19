@@ -7,17 +7,9 @@ import { DICTIONARY_MANUAL_TERM_MAX_LENGTH, type DictionaryEntry } from '@pressa
 import { bridge } from '../../../shared/bridge.js';
 import { useDesktopLocalization } from '../../../shared/i18n.js';
 import { Modal, ModalBody, ModalFooter } from '../../../shared/modal.js';
-import { DictionaryIcon } from '../../../shared/icons.js';
 
 import { REJECTION_MESSAGE } from './dictionary-feedback.js';
 
-/**
- * Edit word form.
- *
- * The subtitle highlights the origin of this word: source, misheard form, most recent use—users should know where it came from before changing its form.
- * Continue using the same spell checking and plagiarism detection methods used in the main process. If rejected, inform via a pop-up window of the reason. The list will not change, and the system will shut down silently.
- * "Equal to ' clicked but no response.' The word form change is a rule that is executed by the main process; it is not copied here."
- */
 export function DictionaryEditDialog({
   entry,
   description,
@@ -36,11 +28,7 @@ export function DictionaryEditDialog({
   const word = draft.trim();
 
   const save = async (): Promise<void> => {
-    if (!word || saving) return;
-    if (word === entry.word) {
-      onClose();
-      return;
-    }
+    if (!word || saving || word === entry.word) return;
     setSaving(true);
     try {
       const result = await bridge().dictionary.update(entry.id, { word });
@@ -66,7 +54,7 @@ export function DictionaryEditDialog({
   return (
     <Modal
       open
-      icon={{ glyph: <DictionaryIcon size={20} />, status: 'accent' }}
+      isDismissable={!saving}
       title={t('dictionary.edit_title')}
       description={description}
       onClose={onClose}
@@ -101,7 +89,11 @@ export function DictionaryEditDialog({
               <div role="alert">
                 <FieldError className="mt-1">{error}</FieldError>
               </div>
-            ) : null}
+            ) : (
+              <p className="mt-2 text-[13px] leading-relaxed text-muted">
+                {t('dictionary.edit_hint')}
+              </p>
+            )}
           </TextField>
         </ModalBody>
         <ModalFooter render={(props) => <footer {...props} />}>
@@ -109,7 +101,7 @@ export function DictionaryEditDialog({
             取消
           </Button>
           {/* The submit button comes with a pending circle. */}
-          <Button type="submit" isPending={saving} isDisabled={!word}>
+          <Button type="submit" isPending={saving} isDisabled={!word || word === entry.word}>
             {({ isPending }) => (
               <>
                 {isPending ? <Spinner color="current" size="sm" /> : null}

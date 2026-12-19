@@ -370,7 +370,7 @@ test('仅客户端发布没有后端切换与回滚，官网照常在客户端�
     assert.throws(() => nextState('clients_activated', 'observed', scope));
   }
 });
-test('仅客户端发布要求现网后端是候选祖先，且契约与部署配置 未改动', () => {
+test('仅官网或仅客户端发布要求现网后端是候选祖先，契约、报价目录或部署配置有改动时必须同时发布后端', () => {
   const repo = mkdtempSync(path.join(tmpdir(), 'pressay-client-only-'));
   const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
   const commit = (file, content) => {
@@ -410,6 +410,7 @@ test('仅客户端发布要求现网后端是候选祖先，且契约与部署�
     for (const file of [
       'contracts/api/commands.md',
       'packages/contracts/src/index.ts',
+      'packages/billing-catalog/src/offers.ts',
       'deploy/aws/service.yaml',
     ]) {
       git('checkout', '-q', clientOnly);

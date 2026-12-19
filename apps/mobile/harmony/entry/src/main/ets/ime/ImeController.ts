@@ -1924,7 +1924,7 @@ export class ImeController implements KeyboardActions {
           const slow = this.tr('backupSlow');
           this.showNotice(
             quota ? `${this.tr('backupTitle')}\n${slow}` : slow,
-            'info',
+            quota ? 'warning' : 'info',
             'file-asr',
             quota ? this.upgradeAction() : null,
           );

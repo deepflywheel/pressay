@@ -194,6 +194,10 @@ for (const [prefix, locale] of [
         ];
         for (const path of paths) {
           await page.goto(`/${prefix}/${path}${path ? '/' : ''}`);
+          if (path === 'subscribe') {
+            await expect(page.getByRole('radiogroup')).toBeVisible();
+            await expect(page.locator('[data-billing-page] .button--primary')).toBeDisabled();
+          }
           if (path === 'pricing') {
             await expect(page.locator('[data-price-primary]')).toBeVisible();
             const trigger = page.locator('[data-faq] button').first();
@@ -209,10 +213,18 @@ for (const [prefix, locale] of [
             path,
           ).toBe(true);
           if (path === 'help') {
-            await expect(page.locator('main h2').first()).toHaveCSS('font-size', '30px');
-            await expect(page.locator('main h3').first()).toHaveCSS('font-size', '24px');
-            await expect(page.locator('main h3 + p').first()).toHaveCSS('font-size', '16px');
-            await expect(page.locator('main h3 + p').first()).toHaveCSS('line-height', '27.2px');
+            const mobile = width === 390;
+            const answer = page.locator('main h3 + p').first();
+            await expect(page.locator('main h2').first()).toHaveCSS(
+              'font-size',
+              mobile ? '27px' : '41.76px',
+            );
+            await expect(page.locator('main h3').first()).toHaveCSS(
+              'font-size',
+              mobile ? '19px' : '23px',
+            );
+            await expect(answer).toHaveCSS('font-size', mobile ? '16px' : '17px');
+            await expect(answer).toHaveCSS('line-height', mobile ? '28px' : '29.75px');
           }
           if (path.startsWith('download/') && path.endsWith('ready')) {
             await expect(page.locator('.install-ready-caption').first()).toHaveCSS(
@@ -344,7 +356,8 @@ for (const [prefix, locale] of [
         await page.unroute('**/api/v1/billing/account');
 
         await expect(panel.locator('[data-billing-payment]')).toBeVisible();
-        await expect(panel.locator('h1')).toHaveCSS('font-size', '36px');
+        await expect(panel.locator('h1')).toHaveCSS('font-size', width === 390 ? '32px' : '48px');
+        await expect(panel.locator('.billing-section h2').first()).toHaveCSS('font-size', '20px');
         await expectReadableText(page.locator('body'));
         await expectDefaultControls(page.locator('body'));
         await panel

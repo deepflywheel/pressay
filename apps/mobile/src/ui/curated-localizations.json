@@ -72,9 +72,9 @@
     "provenance": "curated"
   },
   "mobile.consent.transcription_body": {
-    "zhCN": "实时转写使用 Soniox（美国）或阿里云百炼（中国北京）。首选服务连接失败时会尝试另一家。需要恢复转写时，ElevenLabs 会重新转写整段录音。",
-    "en": "Soniox (US) or Alibaba Cloud Model Studio (Beijing, China) handles live transcription. If the preferred service cannot connect, Pressay tries the other service. If transcription needs to be recovered, ElevenLabs transcribes the full recording.",
-    "zhHant": "即時轉寫使用 Soniox（美國）或阿里雲百煉（中國北京）。首選服務連線失敗時會嘗試另一家。需要復原轉寫時，ElevenLabs 會重新轉寫整段錄音。",
+    "zhCN": "实时转写使用 Soniox 或阿里云百炼。首选服务连接失败时会尝试另一家。需要恢复转写时，ElevenLabs 会重新转写整段录音。",
+    "en": "Soniox or Alibaba Cloud Model Studio handles live transcription. If the preferred service cannot connect, Pressay tries the other service. If transcription needs to be recovered, ElevenLabs transcribes the full recording.",
+    "zhHant": "即時轉寫使用 Soniox 或阿里雲百煉。首選服務連線失敗時會嘗試另一家。需要復原轉寫時，ElevenLabs 會重新轉寫整段錄音。",
     "provenance": "curated"
   },
   "mobile.consent.text_title": {
@@ -294,15 +294,15 @@
     "provenance": "curated"
   },
   "mobile.update.recommended": {
-    "zhCN": "有新版本可更新",
+    "zhCN": "有新版本可用",
     "en": "An update is available",
-    "zhHant": "有新版本可更新",
+    "zhHant": "有新版本可用",
     "provenance": "curated"
   },
   "mobile.update.later": {
-    "zhCN": "稍后提醒",
-    "en": "Remind me later",
-    "zhHant": "稍後提醒",
+    "zhCN": "稍后再说",
+    "en": "Not now",
+    "zhHant": "稍後再說",
     "provenance": "curated"
   },
   "mobile.update.check": {
@@ -324,9 +324,9 @@
     "provenance": "curated"
   },
   "mobile.update.required_body": {
-    "zhCN": "当前版本的 Pressay 已停止支持，请更新后继续使用语音输入。",
-    "en": "This version of Pressay is no longer supported. Update to keep using voice input.",
-    "zhHant": "目前版本的 Pressay 已停止支援，請更新後繼續使用語音輸入。",
+    "zhCN": "当前版本的 Pressay 已停止支持。",
+    "en": "This version of Pressay is no longer supported.",
+    "zhHant": "目前版本的 Pressay 已停止支援。",
     "provenance": "curated"
   },
   "mobile.update.action": {
@@ -373,7 +373,7 @@
   },
   "mobile.onboarding.voice_key": {
     "zhCN": "语音键",
-    "en": "the voice key",
+    "en": "voice key",
     "zhHant": "語音鍵",
     "provenance": "curated"
   },
@@ -396,15 +396,9 @@
     "provenance": "curated"
   },
   "mobile.onboarding.finish.description": {
-    "zhCN": "Pressay 已经准备好。说话时可以切走或熄屏，整理好的文字直接写进当时的输入框。",
-    "en": "Pressay is ready. Switch apps or lock the screen while you speak — the refined text goes straight into the field you're in.",
-    "zhHant": "Pressay 已經準備好。說話時可以切走或熄螢幕，整理好的文字直接寫進當時的輸入框。",
-    "provenance": "curated"
-  },
-  "mobile.keyboard_return.refining_direct_body": {
-    "zhCN": "Pressay 正在完成整理；请回到原输入框，结果就绪后会写入原输入框。",
-    "en": "Pressay is finishing up. Return to the original field; the result will be written there once ready.",
-    "zhHant": "Pressay 正在完成整理；請回到原輸入框，結果就緒後會寫入原輸入框。",
+    "zhCN": "说话时可以切走或熄屏，整理好的文字直接写进当时的输入框。",
+    "en": "You can switch apps or lock your screen while speaking. The refined text goes straight into the current field.",
+    "zhHant": "說話時可以切走或熄螢幕，整理好的文字直接寫進當時的輸入框。",
     "provenance": "curated"
   },
   "mobile.keyboard_return.refining_direct_status": {
@@ -1002,15 +996,15 @@
     "provenance": "curated"
   },
   "mobile.settings.speech.soniox": {
-    "zhCN": "Soniox（美国）",
-    "en": "Soniox (United States)",
-    "zhHant": "Soniox（美國）",
+    "zhCN": "Soniox",
+    "en": "Soniox",
+    "zhHant": "Soniox",
     "provenance": "curated"
   },
   "mobile.settings.speech.bailian": {
-    "zhCN": "阿里云百炼（中国北京）",
-    "en": "Alibaba Cloud Bailian (Beijing, China)",
-    "zhHant": "阿里雲百煉（中國北京）",
+    "zhCN": "阿里云百炼",
+    "en": "Alibaba Cloud Bailian",
+    "zhHant": "阿里雲百煉",
     "provenance": "curated"
   },
   "mobile.settings.speech.fallback": {
@@ -1097,22 +1091,10 @@
     "zhHant": "購買與訂閱",
     "provenance": "curated"
   },
-  "mobile.billing.account": {
-    "zhCN": "购买账号：{email}",
-    "en": "Purchasing for: {email}",
-    "zhHant": "購買帳號：{email}",
-    "provenance": "curated"
-  },
   "mobile.billing.pro_benefit": {
     "zhCN": "Pro 不限量享受实时处理。Free 每周前 5,000 字享受实时处理，用完后仍可继续口述，结果可能会慢一些。",
     "en": "Pro gives you unlimited real-time processing. Free includes real-time processing for your first 5,000 words each week; after that you can keep dictating, though results may be slower.",
     "zhHant": "Pro 不限量享有即時處理。Free 每週前 5,000 字享有即時處理，用完後仍可繼續口述，結果可能會慢一些。",
-    "provenance": "curated"
-  },
-  "mobile.billing.valid_until": {
-    "zhCN": "已付服务有效至 {date}",
-    "en": "Paid access until {date}",
-    "zhHant": "已付服務有效至 {date}",
     "provenance": "curated"
   },
   "mobile.billing.renews": {
@@ -1197,12 +1179,6 @@
     "zhCN": "Google Play 确认变更及首次按新周期扣费的日期，剩余已付权益继续有效。",
     "en": "Google Play confirms the change and the first charge date for the new billing period. Your remaining paid access stays valid.",
     "zhHant": "Google Play 確認變更及首次按新週期扣費的日期，剩餘已付權益繼續有效。",
-    "provenance": "curated"
-  },
-  "mobile.billing.renewal_terms": {
-    "zhCN": "订阅自动续订，除非你在原商店取消。退款按原商店政策处理。",
-    "en": "Your subscription renews automatically unless you cancel in the original store. Refunds follow that store’s policy.",
-    "zhHant": "訂閱自動續訂，除非你在原商店取消。退款按原商店政策處理。",
     "provenance": "curated"
   },
   "mobile.billing.accept": {
@@ -1685,64 +1661,16 @@
     "zhHant": "其他返回方式",
     "provenance": "curated"
   },
-  "mobile.onboarding.tap": {
-    "zhCN": "点按语音键",
-    "en": "Tap the voice key",
-    "zhHant": "點按語音鍵",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.dictation": {
-    "zhCN": "口述",
-    "en": "Dictate",
-    "zhHant": "口述",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.swipe": {
-    "zhCN": "按住上滑",
-    "en": "Hold and swipe up",
-    "zhHant": "按住上滑",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.translate": {
-    "zhCN": "翻译",
-    "en": "Translate",
-    "zhHant": "翻譯",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.command_label": {
-    "zhCN": "指令",
-    "en": "Command",
-    "zhHant": "指令",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.write": {
-    "zhCN": "点「帮我写」",
-    "en": "Tap Write for me",
-    "zhHant": "點「幫我寫」",
-    "provenance": "curated"
-  },
   "mobile.onboarding.finish.ready": {
-    "zhCN": "可以开始说了",
-    "en": "Ready to speak",
-    "zhHant": "可以開始說了",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.voice": {
-    "zhCN": "语音",
-    "en": "Voice",
-    "zhHant": "語音",
-    "provenance": "curated"
-  },
-  "mobile.onboarding.default": {
-    "zhCN": "默认",
-    "en": "Default",
-    "zhHant": "預設",
+    "zhCN": "按下说话，不必打字",
+    "en": "Press, say, don’t type",
+    "zhHant": "按下說話，不必打字",
     "provenance": "curated"
   },
   "mobile.onboarding.typing.optional": {
-    "zhCN": "添加打字键盘（可选）",
-    "en": "Add a typing keyboard (optional)",
-    "zhHant": "新增打字鍵盤（選填）",
+    "zhCN": "添加打字键盘",
+    "en": "Add a typing keyboard",
+    "zhHant": "新增打字鍵盤",
     "provenance": "curated"
   },
   "mobile.dictionary.add": {
@@ -1751,16 +1679,448 @@
     "zhHant": "加入詞典",
     "provenance": "curated"
   },
-  "mobile.settings.input": {
-    "zhCN": "键盘与语言",
-    "en": "Keyboard and languages",
-    "zhHant": "鍵盤與語言",
-    "provenance": "curated"
-  },
   "mobile.account.delete_warning": {
     "zhCN": "删除后，账户和本机的历史记录、词典都将无法恢复。",
     "en": "Your account, local history, and dictionary cannot be recovered after deletion.",
     "zhHant": "刪除後，帳戶和本機的歷史紀錄、詞典都將無法復原。",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.intro.start": {
+    "zhCN": "点一下 · 开始说",
+    "en": "Tap to speak",
+    "zhHant": "點一下 · 開始說",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.intro.stop": {
+    "zhCN": "再点一下 · 停止",
+    "en": "Tap again to stop",
+    "zhHant": "再點一下 · 停止",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.typing.description": {
+    "zhCN": "除了语音，你还可以用键盘顶部的切换条随时切换到打字。",
+    "en": "Use the bar at the top of the keyboard to switch between speaking and typing.",
+    "zhHant": "除了語音，你還可以用鍵盤頂部的切換列隨時切換到打字。",
+    "provenance": "curated"
+  },
+  "mobile.onboarding.spoken.description": {
+    "zhCN": "选择最多 3 种常用语言。确认前可以移除推荐的中文和英文。",
+    "en": "Choose up to 3 languages you speak often. You can remove the suggested Chinese and English before continuing.",
+    "zhHant": "選擇最多 3 種常用語言。確認前可以移除推薦的中文和英文。",
+    "provenance": "curated"
+  },
+  "mobile.permission.full_access.description": {
+    "zhCN": "开启完全访问后，Pressay 键盘才能在其他 App 里使用语音输入。",
+    "en": "Allow Full Access to use voice input with the Pressay keyboard in other apps.",
+    "zhHant": "開啟完全取用權後，Pressay 鍵盤才能在其他 App 裡使用語音輸入。",
+    "provenance": "curated"
+  },
+  "mobile.keyboard_return.more": {
+    "zhCN": "点左上角，或打开 App 切换器回到刚才的 App。",
+    "en": "Tap the top-left corner or open the App Switcher to go back to the previous app.",
+    "zhHant": "點左上角，或打開 App 切換器回到剛才的 App。",
+    "provenance": "curated"
+  },
+  "mobile.history.show_all": {
+    "zhCN": "查看全部",
+    "en": "Show all",
+    "zhHant": "顯示全部",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.search.hint": {
+    "zhCN": "试试其他关键词。",
+    "en": "Try another search term.",
+    "zhHant": "試試其他關鍵字。",
+    "provenance": "curated"
+  },
+  "mobile.billing.account_label": {
+    "zhCN": "购买账号",
+    "en": "Purchasing for",
+    "zhHant": "購買帳號",
+    "provenance": "curated"
+  },
+  "mobile.billing.annual_charge": {
+    "zhCN": "一次支付全年费用",
+    "en": "Billed annually",
+    "zhHant": "一次支付全年費用",
+    "provenance": "curated"
+  },
+  "mobile.billing.monthly_charge": {
+    "zhCN": "每月扣款",
+    "en": "Billed monthly",
+    "zhHant": "每月扣款",
+    "provenance": "curated"
+  },
+  "mobile.billing.annual_currency": {
+    "zhCN": "{currency} / 年",
+    "en": "{currency} / year",
+    "zhHant": "{currency} / 年",
+    "provenance": "curated"
+  },
+  "mobile.billing.monthly_currency": {
+    "zhCN": "{currency} / 月",
+    "en": "{currency} / month",
+    "zhHant": "{currency} / 月",
+    "provenance": "curated"
+  },
+  "mobile.billing.savings": {
+    "zhCN": "省 {percent}%",
+    "en": "Save {percent}%",
+    "zhHant": "省 {percent}%",
+    "provenance": "curated"
+  },
+  "mobile.billing.current": {
+    "zhCN": "当前订阅",
+    "en": "Current subscription",
+    "zhHant": "目前訂閱",
+    "provenance": "curated"
+  },
+  "mobile.billing.provider": {
+    "zhCN": "购买渠道",
+    "en": "Purchased through",
+    "zhHant": "購買管道",
+    "provenance": "curated"
+  },
+  "mobile.billing.plan": {
+    "zhCN": "套餐",
+    "en": "Plan",
+    "zhHant": "方案",
+    "provenance": "curated"
+  },
+  "mobile.billing.paid_until": {
+    "zhCN": "已付服务有效至",
+    "en": "Paid access until",
+    "zhHant": "已付服務有效至",
+    "provenance": "curated"
+  },
+  "mobile.billing.store_terms": {
+    "zhCN": "订阅自动续订，可在 {store} 取消。\n退款按商店政策处理。",
+    "en": "Your subscription renews automatically. Cancel in {store}. Refunds follow the store’s policy.",
+    "zhHant": "訂閱自動續訂，可在 {store} 取消。\n退款依商店政策處理。",
+    "provenance": "curated"
+  },
+  "mobile.billing.web_title": {
+    "zhCN": "在官网订阅",
+    "en": "Subscribe on the website",
+    "zhHant": "在官網訂閱",
+    "provenance": "curated"
+  },
+  "mobile.billing.web_body": {
+    "zhCN": "请使用同一 Pressay 账号登录官网，选择付款周期并完成订阅。",
+    "en": "Sign in to the website with this Pressay account, choose a billing period, then subscribe.",
+    "zhHant": "請使用相同的 Pressay 帳號登入官網，選擇付款週期並完成訂閱。",
+    "provenance": "curated"
+  },
+  "mobile.billing.web_provider": {
+    "zhCN": "Pressay 官网",
+    "en": "Pressay website",
+    "zhHant": "Pressay 官網",
+    "provenance": "curated"
+  },
+  "mobile.billing.unavailable_title": {
+    "zhCN": "暂不提供购买",
+    "en": "Purchases unavailable",
+    "zhHant": "暫不提供購買",
+    "provenance": "curated"
+  },
+  "mobile.billing.empty_title": {
+    "zhCN": "没有可恢复的购买",
+    "en": "No purchases to restore",
+    "zhHant": "沒有可回復的購買項目",
+    "provenance": "curated"
+  },
+  "mobile.billing.view_plans": {
+    "zhCN": "查看可选套餐",
+    "en": "View plans",
+    "zhHant": "檢視可選方案",
+    "provenance": "curated"
+  },
+  "mobile.billing.error_title": {
+    "zhCN": "暂时无法确认购买信息",
+    "en": "Unable to confirm purchase details",
+    "zhHant": "暫時無法確認購買資訊",
+    "provenance": "curated"
+  },
+  "mobile.billing.error_body": {
+    "zhCN": "已有权益不会因此被撤销。",
+    "en": "This does not affect your existing access.",
+    "zhHant": "已有權益不會因此被撤銷。",
+    "provenance": "curated"
+  },
+  "mobile.billing.pending_title": {
+    "zhCN": "购买尚未完成确认",
+    "en": "The purchase has not been confirmed yet",
+    "zhHant": "購買尚未完成確認",
+    "provenance": "curated"
+  },
+  "mobile.billing.pending_body": {
+    "zhCN": "你可以先离开此页，稍后回来刷新状态。",
+    "en": "You can leave this page and refresh the status later.",
+    "zhHant": "你可以先離開此頁，稍後回來重新整理狀態。",
+    "provenance": "curated"
+  },
+  "mobile.billing.checking": {
+    "zhCN": "正在核对 {store} 返回的购买信息。",
+    "en": "Checking your purchase with {store}.",
+    "zhHant": "正在核對 {store} 傳回的購買資訊。",
+    "provenance": "curated"
+  },
+  "mobile.home.first": {
+    "zhCN": "试试第一句口述",
+    "en": "Try your first dictation",
+    "zhHant": "試試第一句口述",
+    "provenance": "curated"
+  },
+  "mobile.home.offline": {
+    "zhCN": "暂时无法连接网络",
+    "en": "You’re offline",
+    "zhHant": "暫時無法連接網路",
+    "provenance": "curated"
+  },
+  "mobile.home.check_network": {
+    "zhCN": "请检查网络连接后重试。",
+    "en": "Check your connection and try again.",
+    "zhHant": "請檢查網路連線後重試。",
+    "provenance": "curated"
+  },
+  "mobile.home.hint": {
+    "zhCN": "点一下语音键开始说，再点一下停止。",
+    "en": "Tap the voice key to start. Tap again to stop.",
+    "zhHant": "點一下語音鍵開始說，再點一下停止。",
+    "provenance": "curated"
+  },
+  "mobile.home.desktop_platforms": {
+    "zhCN": "支持 macOS 和 Windows。",
+    "en": "Available on macOS and Windows.",
+    "zhHant": "支援 macOS 和 Windows。",
+    "provenance": "curated"
+  },
+  "mobile.home.modes": {
+    "zhCN": "输入方式",
+    "en": "Ways to dictate",
+    "zhHant": "輸入方式",
+    "provenance": "curated"
+  },
+  "mobile.home.dictate": {
+    "zhCN": "口述",
+    "en": "Dictate",
+    "zhHant": "口述",
+    "provenance": "curated"
+  },
+  "mobile.home.translate": {
+    "zhCN": "翻译",
+    "en": "Translate",
+    "zhHant": "翻譯",
+    "provenance": "curated"
+  },
+  "mobile.home.command": {
+    "zhCN": "指令",
+    "en": "Command",
+    "zhHant": "指令",
+    "provenance": "curated"
+  },
+  "mobile.home.tap": {
+    "zhCN": "点一下语音键",
+    "en": "Tap the voice key",
+    "zhHant": "點一下語音鍵",
+    "provenance": "curated"
+  },
+  "mobile.home.swipe": {
+    "zhCN": "按住语音键上滑",
+    "en": "Swipe up on the voice key",
+    "zhHant": "按住語音鍵上滑",
+    "provenance": "curated"
+  },
+  "mobile.home.write": {
+    "zhCN": "点「帮我写」",
+    "en": "Tap “Help me write”",
+    "zhHant": "點「幫我寫」",
+    "provenance": "curated"
+  },
+  "mobile.account.danger": {
+    "zhCN": "危险区域",
+    "en": "Danger zone",
+    "zhHant": "危險區域",
+    "provenance": "curated"
+  },
+  "mobile.account.version": {
+    "zhCN": "版本号",
+    "en": "Version",
+    "zhHant": "版本號",
+    "provenance": "curated"
+  },
+  "mobile.settings.keyboard_group": {
+    "zhCN": "键盘",
+    "en": "Keyboards",
+    "zhHant": "鍵盤",
+    "provenance": "curated"
+  },
+  "mobile.settings.language_group": {
+    "zhCN": "语言",
+    "en": "Languages",
+    "zhHant": "語言",
+    "provenance": "curated"
+  },
+  "mobile.update.recheck": {
+    "zhCN": "重新检查",
+    "en": "Check again",
+    "zhHant": "重新檢查",
+    "provenance": "curated"
+  },
+  "mobile.permission_guide.harmony.system": {
+    "zhCN": "系统",
+    "en": "System",
+    "zhHant": "系統",
+    "provenance": "curated"
+  },
+  "mobile.permission_guide.harmony.language_region": {
+    "zhCN": "语言和地区",
+    "en": "Language & region",
+    "zhHant": "語言和地區",
+    "provenance": "curated"
+  },
+  "mobile.permission_guide.harmony.input_method": {
+    "zhCN": "输入法",
+    "en": "Input method",
+    "zhHant": "輸入法",
+    "provenance": "curated"
+  },
+  "mobile.permission_guide.harmony.basic_mode": {
+    "zhCN": "基础模式",
+    "en": "Basic mode",
+    "zhHant": "基礎模式",
+    "provenance": "curated"
+  },
+  "mobile.permission_guide.harmony.full_mode": {
+    "zhCN": "完整体验模式",
+    "en": "Full experience mode",
+    "zhHant": "完整體驗模式",
+    "provenance": "curated"
+  },
+  "mobile.permission_guide.harmony.choose_input_method": {
+    "zhCN": "打开「系统」，轻点「输入法」",
+    "en": "Open System and tap Input method",
+    "zhHant": "打開「系統」，輕點「輸入法」",
+    "provenance": "curated"
+  },
+  "mobile.permission_guide.harmony.choose_full_mode": {
+    "zhCN": "选择「完整体验模式」",
+    "en": "Select Full experience mode",
+    "zhHant": "選擇「完整體驗模式」",
+    "provenance": "curated"
+  },
+  "mobile.billing.renewal_label": {
+    "zhCN": "自动续订",
+    "en": "Auto-renewal",
+    "zhHant": "自動續訂",
+    "provenance": "curated"
+  },
+  "mobile.billing.renewal_on": {
+    "zhCN": "已开启",
+    "en": "On",
+    "zhHant": "已開啟",
+    "provenance": "curated"
+  },
+  "mobile.billing.renewal_off": {
+    "zhCN": "已关闭",
+    "en": "Off",
+    "zhHant": "已關閉",
+    "provenance": "curated"
+  },
+  "mobile.billing.switch_from": {
+    "zhCN": "当前套餐为{plan}。",
+    "en": "Your current plan is {plan}.",
+    "zhHant": "目前方案為{plan}。",
+    "provenance": "curated"
+  },
+  "mobile.home.saved": {
+    "zhCN": "节省时间",
+    "en": "Time saved",
+    "zhHant": "節省時間",
+    "provenance": "curated"
+  },
+  "mobile.home.wpm": {
+    "zhCN": "字 / 分钟",
+    "en": "WPM",
+    "zhHant": "字 / 分鐘",
+    "provenance": "curated"
+  },
+  "mobile.home.duration": {
+    "zhCN": "累计口述时长",
+    "en": "Total dictation time",
+    "zhHant": "累計口述時長",
+    "provenance": "curated"
+  },
+  "mobile.history.disable_keep_title": {
+    "zhCN": "不再保存历史？",
+    "en": "Stop keeping history?",
+    "zhHant": "不再保存歷史紀錄？",
+    "provenance": "curated"
+  },
+  "mobile.history.disable_keep_body": {
+    "zhCN": "本机已保存的录音和文字将立即永久删除，之后也不会保存新记录。",
+    "en": "All recordings and text saved on this device will be permanently deleted now. New entries will no longer be saved.",
+    "zhHant": "這台裝置上已保存的錄音和文字將立即永久刪除，之後也不會再保存新紀錄。",
+    "provenance": "curated"
+  },
+  "mobile.history.disable_keep_action": {
+    "zhCN": "删除并关闭",
+    "en": "Delete and turn off",
+    "zhHant": "刪除並關閉",
+    "provenance": "curated"
+  },
+  "mobile.history.delete_with_audio": {
+    "zhCN": "本机保存的文字和关联录音将永久删除，无法恢复。",
+    "en": "This entry and its recording will be permanently deleted from this device. This can’t be undone.",
+    "zhHant": "這台裝置上保存的文字和相關錄音將永久刪除，無法復原。",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.delete_title": {
+    "zhCN": "删除「{word}」？",
+    "en": "Delete “{word}”?",
+    "zhHant": "刪除「{word}」？",
+    "provenance": "curated"
+  },
+  "mobile.update.apple": {
+    "zhCN": "请前往 App Store 更新 Pressay。",
+    "en": "Update Pressay in the App Store.",
+    "zhHant": "請前往 App Store 更新 Pressay。",
+    "provenance": "curated"
+  },
+  "mobile.update.play": {
+    "zhCN": "请前往 Google Play 更新 Pressay。",
+    "en": "Update Pressay in Google Play.",
+    "zhHant": "請前往 Google Play 更新 Pressay。",
+    "provenance": "curated"
+  },
+  "mobile.update.direct": {
+    "zhCN": "请从官网下载新版 APK 并覆盖安装。",
+    "en": "Download the latest APK from the Pressay website and install it over your current version.",
+    "zhHant": "請從官網下載新版 APK 並覆蓋安裝。",
+    "provenance": "curated"
+  },
+  "mobile.update.website": {
+    "zhCN": "请前往 Pressay 官网获取新版。",
+    "en": "Visit the Pressay website to get the latest version.",
+    "zhHant": "請前往 Pressay 官網取得新版。",
+    "provenance": "curated"
+  },
+  "mobile.update.check_failed": {
+    "zhCN": "无法检查更新",
+    "en": "Couldn’t check for updates",
+    "zhHant": "無法檢查更新",
+    "provenance": "curated"
+  },
+  "mobile.update.check_network": {
+    "zhCN": "请检查网络连接，稍后再试。",
+    "en": "Check your connection and try again.",
+    "zhHant": "請檢查網路連線，稍後再試。",
+    "provenance": "curated"
+  },
+  "mobile.update.retry": {
+    "zhCN": "重试",
+    "en": "Retry",
+    "zhHant": "重試",
     "provenance": "curated"
   }
 }

@@ -1,0 +1,210 @@
+---
+import { Button } from '@heroui/react';
+import { HOME_HERO as copy } from '../content/home';
+import { pick, type Copy } from '../content/locale-copy';
+import type { SiteLocale } from '../lib/site-locale';
+import VoiceWaveform from './voice-waveform.astro';
+import '../styles/reply-demo.css';
+
+interface Props {
+  locale: SiteLocale;
+}
+const { locale } = Astro.props;
+const t = (value: Copy) => pick(locale, value);
+---
+
+<div class="reply-demo home-width" role="group" aria-label={t(copy.example)} data-reply="idle">
+  <div class="reply-stage" id="reply-example" data-frame="complete">
+    <p class="reply-question">{t(copy.incoming)}</p>
+    <div class="reply-source">
+      <div class="reply-caption">
+        <VoiceWaveform />
+        <span
+          data-reply-hint
+          data-macos-label={t(copy.triggerMac)}
+          data-windows-label={t(copy.triggerWin)}
+          data-android-label={t(copy.keyboard)}
+          data-ios-label={t(copy.keyboard)}
+          >{t(copy.spoken)}</span
+        >
+      </div>
+      <p class="reply-speech">
+        {copy.speech.map(({ words, removed }, i) => <span
+          >{removed ? <s>{t(words)}</s> : t(words)}{i < copy.speech.length - 1 && locale === 'en-US'
+            ? ' '
+            : ''}</span
+        >)}
+      </p>
+    </div>
+    <div class="reply-compose">
+      <svg class="reply-add" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <path
+          d="M12 20h16M20 12v16"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </svg>
+      <div class="reply-input">
+        <span class="sr-only">{t(copy.written)}</span>
+        <span class="reply-placeholder" aria-hidden="true">{t(copy.placeholder)}</span>
+        <p class="reply-answer">{t(copy.result)}</p>
+        <svg class="reply-send" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path
+            d="M16 24V8m-7 7 7-7 7 7"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+  </div>
+  <div class="voice-capsule" data-design-theme="discord" data-theme="dark">
+    <Button
+      variant="ghost"
+      className="reply-play"
+      aria-controls="reply-example"
+      aria-expanded="false"
+      data-play={t(copy.play)}
+      data-replay={t(copy.replay)}
+      data-stop={t(copy.stop)}
+      data-close={t(copy.close)}
+    >
+      <VoiceWaveform />
+      <span data-caption>{t(copy.play)}</span>
+    </Button>
+  </div>
+  <span class="sr-only" aria-live="polite" aria-atomic="true"></span>
+</div>
+
+<script>
+  function mountReply(demo: HTMLElement) {
+    const button = demo.querySelector('button')!;
+    const caption = button.querySelector('[data-caption]')!;
+    const phrases = Array.from(demo.querySelectorAll<HTMLElement>('.reply-speech span'));
+    const stage = demo.querySelector<HTMLElement>('.reply-stage')!;
+    const question = demo.querySelector('.reply-question')!;
+    const answer = demo.querySelector('.reply-answer')!;
+    const live = demo.querySelector('[aria-live]')!;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const timers: number[] = [];
+    const reveals: Animation[] = [];
+
+    // Give the card time to enter and let the last word settle before correcting it.
+    const listeningMs = 4800;
+    const introMs = 260;
+    const fadeMs = 380;
+    const holdMs = 170;
+    const cues: { node: HTMLElement; at: number }[] = [];
+    let beat = 0;
+    const starts = phrases.map((phrase) => {
+      const text = phrase.querySelector('s') ?? phrase;
+      // Keep punctuation with the preceding character. Spaces reserve their final
+      // width but never consume a beat, including between English phrases.
+      const words = text.textContent!.match(/\s+|\p{Script=Han}\p{P}*|[^\s\p{Script=Han}]+/gu)!;
+      const start = beat;
+      text.replaceChildren(
+        ...words.map((word) => {
+          if (!word.trim()) return word;
+          const node = document.createElement('b');
+          node.textContent = word;
+          cues.push({ node, at: beat });
+          beat += /[。.]$/u.test(word) ? 1.55 : /[，,]$/u.test(word) ? 1.35 : 1;
+          return node;
+        }),
+      );
+      return start;
+    });
+    const beatMs = (listeningMs - introMs - fadeMs - holdMs) / (cues.at(-1)?.at || 1);
+
+    function show(state: 'idle' | 'listening' | 'writing' | 'complete') {
+      // Preserve the last frame during the exit transition, even when stopped mid-sentence.
+      if (state !== 'idle') stage.dataset.frame = state;
+      demo.dataset.reply = state;
+      button.setAttribute('aria-expanded', String(state !== 'idle'));
+      const label =
+        state === 'idle'
+          ? 'play'
+          : state === 'complete'
+            ? reduce.matches
+              ? 'close'
+              : 'replay'
+            : 'stop';
+      caption.textContent = button.dataset[label]!;
+    }
+
+    function clearReveals() {
+      for (const reveal of reveals.splice(0)) reveal.cancel();
+    }
+
+    function reset() {
+      for (const timer of timers.splice(0)) window.clearTimeout(timer);
+      for (const reveal of reveals) reveal.pause();
+      show('idle');
+      live.textContent = '';
+    }
+
+    function finish() {
+      timers.length = 0;
+      show('complete');
+      live.textContent = answer.textContent;
+    }
+
+    button.addEventListener('click', () => {
+      if (demo.dataset.reply !== 'idle' && (demo.dataset.reply !== 'complete' || reduce.matches)) {
+        reset();
+        return;
+      }
+      clearReveals();
+      if (reduce.matches) {
+        finish();
+        return;
+      }
+      show('listening');
+      live.textContent = [question.textContent, ...phrases.map((node) => node.textContent)].join(
+        '',
+      );
+      // Start every fade on the same browser timeline. Timers only expose the
+      // upcoming phrase and advance the demo, never drive individual frames.
+      for (const { node, at } of cues) {
+        reveals.push(
+          node.animate(
+            { opacity: [0, 1] },
+            {
+              delay: introMs + at * beatMs,
+              duration: fadeMs,
+              easing: 'cubic-bezier(0.33, 0, 0.28, 1)',
+              fill: 'backwards',
+            },
+          ),
+        );
+      }
+      phrases.forEach((phrase, index) => {
+        phrase.toggleAttribute('data-spoken', index === 0);
+        if (index === 0) return;
+        timers.push(
+          window.setTimeout(() => phrase.setAttribute('data-spoken', ''), starts[index]! * beatMs),
+        );
+      });
+      timers.push(
+        window.setTimeout(() => {
+          clearReveals();
+          show('writing');
+          timers.push(window.setTimeout(finish, 450));
+        }, listeningMs),
+      );
+    });
+    button.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') reset();
+    });
+    reduce.addEventListener('change', reset);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) reset();
+    });
+    demo.dataset.ready = '';
+  }
+  const reply = document.querySelector<HTMLElement>('[data-reply]');
+  if (reply) mountReply(reply);
+</script>

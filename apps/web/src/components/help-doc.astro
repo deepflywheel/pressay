@@ -1,20 +1,21 @@
 ---
-/**
- * Document-based framework for the help center, shared in three languages.
- *
- * Why not a card accordion: Version 0.4 created details accordion cards for each type of question.
- * Expand to burst through the grid, convert adjacent empty space into large strips, and the title is cut off by the top navigation—
- * The help content is of the "consultative" type, not the "browsable" type. The correct format is a long document that can be scrolled through and directly navigated to specific sections:
- * Left side contains sticky directories, right side contains the main text. All content is visible by default, and can be easily accessed using the browser's search function (⌘F).
- */
+import { Link } from '@heroui/react';
+import InteriorHead from './interior-head.astro';
+import ReadingIndex from './reading-index.astro';
+import '../styles/reading.css';
+import '../styles/help.css';
+
 interface HelpItem {
+  readonly id?: string;
   readonly question: string;
   readonly answer: string;
+  readonly link?: { label: string; href: string } | undefined;
 }
 
 interface HelpSection {
   readonly id: string;
   readonly title: string;
+  readonly topic?: string;
   readonly description: string;
   readonly items: readonly HelpItem[];
 }
@@ -23,50 +24,85 @@ interface Props {
   readonly heading: string;
   readonly tocLabel: string;
   readonly sections: readonly HelpSection[];
-  readonly footNote?: string;
 }
 
-import { Link, Separator } from '@heroui/react';
-
 const { heading, tocLabel, sections } = Astro.props;
+const symbols: Record<string, string> = {
+  install: 'M15 3v16m-6-6 6 6 6-6M4 19v4a3 3 0 0 0 3 3h16a3 3 0 0 0 3-3v-4',
+  hotkey: 'M10 10H6a4 4 0 1 1 4-4v18a4 4 0 1 1-4-4h18a4 4 0 1 1-4 4V6a4 4 0 1 1 4 4H10',
+  troubleshoot:
+    'M3 9V7a3 3 0 0 1 3-3h3m12 0h3a3 3 0 0 1 3 3v2m0 12v2a3 3 0 0 1-3 3h-3M9 26H6a3 3 0 0 1-3-3v-2m0-6h6l3-6 5 12 3-6h7',
+  account: 'M20 9a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM5 26a10 8 0 0 1 20 0',
+  faq: 'M27 15a12 12 0 1 1-24 0 12 12 0 1 1 24 0Zm-16-3a4 4 0 1 1 6 3.5q-2 1-2 2.5m0 4v.1',
+  support:
+    'M3 14a11 10 0 1 1 22 0 11 10 0 0 1-15 9.3L4 26l1-6a10 10 0 0 1-2-6Zm6 0h.2m4.8 0h.2m4.8 0h.2',
+};
 ---
 
-<section class="page-hero">
-  <h1 class="page-title">{heading}</h1>
-</section>
+<article class="help-page">
+  <InteriorHead title={heading}>
+    <slot name="tools" />
+  </InteriorHead>
 
-<section class="section pb-20">
-  <div class="mx-auto flex max-w-[1088px] gap-10">
-    <nav class="hidden w-[220px] shrink-0 md:block" aria-label={tocLabel}>
-      <div class="sticky top-[108px] flex flex-col gap-1">
-        <span class="px-3 text-xs leading-7 font-medium text-foreground">
-          {tocLabel}
-        </span>
-        {sections.map((section) => <Link
-          href={`#${section.id}`}
-          className="px-3 py-2 text-sm font-normal text-foreground hover:text-foreground"
-        >
-          {section.title}
-        </Link>)}
-      </div>
-    </nav>
-
-    <div class="min-w-0 flex-1">
-      {sections.map((section) => <section
-        id={section.id}
-        class="scroll-mt-[var(--site-anchor-offset)] not-first:mt-14"
-      >
-        <h2 class="text-3xl font-semibold tracking-tight">{section.title}</h2>
-        <p class="mt-1 text-sm text-foreground">{section.description}</p>
-        <Separator className="mt-6" />
-        <div class="mt-6 flex flex-col gap-6">
-          {section.items.map((item) => <div>
-            <h3 class="text-2xl font-semibold tracking-tight">{item.question}</h3>
-            <p class="mt-1 max-w-[640px] text-base leading-[1.7] text-foreground">{item.answer}</p>
+  <div class="reading-page help-guide">
+    <ReadingIndex
+      label={tocLabel}
+      items={sections.map(({ id, title, topic }) => ({ id, title: topic ?? title }))}
+    />
+    <div class="help-topics">
+      {sections.map((section) => <section id={section.id} aria-labelledby={`heading-${section.id}`}>
+        <div class="topic-intro">
+          {symbols[section.id] && <svg
+            width="34"
+            height="34"
+            viewBox="0 0 30 30"
+            aria-hidden="true"
+          >
+            <path d={symbols[section.id]} />
+          </svg>}
+          <h2 id={`heading-${section.id}`}>{section.title}</h2>
+          <p class="reading-intro">{section.description}</p>
+        </div>
+        <div class="topic-answers">
+          {section.items.map((item) => <div class="answer">
+            <h3 id={item.id}>
+              {item.id ? (
+                <Link href={`#${item.id}`} className="question-link">
+                  {item.question}
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M10 13.9a5 5 0 0 1 0-7.1l3.1-3.1a5 5 0 0 1 7.1 7.1l-2 2m-4.2-2.7a5 5 0 0 1 0 7.1l-3.1 3.1a5 5 0 0 1-7.1-7.1l2-2"
+                    />
+                  </svg>
+                </Link>
+              ) : (
+                item.question
+              )}
+            </h3>
+            <p>
+              {item.id === 'contact' ? (
+                <Link href={`mailto:${item.answer}`}>{item.answer}</Link>
+              ) : (
+                item.answer
+              )}
+            </p>
+            {item.link && <Link href={item.link.href} className="answer-action">
+              {item.link.label}
+              <span aria-hidden="true">→</span>
+            </Link>}
           </div>)}
         </div>
       </section>)}
-      <slot />
     </div>
+    <slot />
   </div>
-</section>
+</article>

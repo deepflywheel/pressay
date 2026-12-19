@@ -220,11 +220,11 @@ export function BillingAccountActions({
   };
   return (
     <>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <Button variant="tertiary" size="sm" onPress={() => setAction('signOut')}>
+      <div className="billing-actions">
+        <Button variant="outline" onPress={() => setAction('signOut')}>
           {copy.signOut}
         </Button>
-        <Button variant="danger-soft" size="sm" onPress={() => setAction('delete')}>
+        <Button variant="ghost" className="billing-delete" onPress={() => setAction('delete')}>
           {copy.deleteAccount}
         </Button>
       </div>

@@ -68,6 +68,8 @@ export function mirrorFilters(root) {
     `+ ${shared}/packages/*/dist/***`,
     '- /packages/*/dist/***',
     '- /artifacts/***',
+    // Astro rewrites these generated declarations while its dev server is running.
+    '- /apps/web/.astro/***',
     '+ /apps/***',
     '+ /scripts/***',
     '+ /config/***',

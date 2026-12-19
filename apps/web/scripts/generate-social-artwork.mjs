@@ -16,12 +16,9 @@ const escapeXml = (value) =>
 export async function generateSocialArtwork(output = join(webRoot, 'public/artwork/social')) {
   const entity = JSON.parse(await readFile(join(webRoot, 'src/data/seo/entity.json'), 'utf8'));
   const wordmark = await readFile(join(assetsRoot, 'brand/logo/wordmark.svg'), 'utf8');
-  // Combined bold double color (brand/logo/「consumption」): The set of symbols uses accent, and the text follows the outer color.
-  const symbolGroup = '<g id="symbol">';
-  if (!wordmark.includes(symbolGroup)) throw new Error('wordmark.svg 缺少 id="symbol" 的符号组');
   const geometry = wordmark
-    .slice(wordmark.indexOf('>', wordmark.indexOf('<svg')) + 1, wordmark.lastIndexOf('</svg>'))
-    .replace(symbolGroup, `<g id="symbol" color="${lightColors.accent}">`);
+    .replaceAll('currentColor', lightColors.foreground)
+    .replace('<svg ', '<svg x="64" y="62" width="280" height="61.46" ');
   // Background and website illustrations are from the same source, no additional color gradients are included.
   const backdrop = join(assetsRoot, 'backdrops/backdrop.webp');
   await mkdir(output, { recursive: true });
@@ -40,7 +37,7 @@ export async function generateSocialArtwork(output = join(webRoot, 'public/artwo
     const host = escapeXml(new URL(entity.origin).hostname);
     const chipWidth = 48 + host.length * 13;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-      <g transform="translate(72 62) scale(1.12)" fill="none" color="${lightColors.foreground}">${geometry}</g>
+      ${geometry}
       <g fill="${lightColors.foreground}" font-family="${font}" font-size="80" font-weight="700" letter-spacing="-1.5">
         <text x="72" y="290">${escapeXml(lines[0])}</text>
         <text x="72" y="398">${escapeXml(lines[1])}</text>

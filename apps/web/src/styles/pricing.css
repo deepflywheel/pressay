@@ -1,0 +1,278 @@
+.pricing-page {
+  --plan-caption: color-mix(in srgb, var(--muted) 82%, var(--foreground));
+}
+.pricing-width {
+  width: min(1176px, calc(100% - 2 * var(--site-gutter)));
+  margin-inline: auto;
+}
+.pricing-audio {
+  max-width: 43em;
+  margin: 22px auto 0;
+  color: var(--plan-caption);
+  font-size: clamp(16px, 1.35vw, 18px);
+  line-height: 1.7;
+  text-wrap: balance;
+}
+.pricing-audio a,
+.pricing-support a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--foreground);
+  font-weight: 550;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+.pricing-audio a {
+  margin-inline-start: 4px;
+}
+.pricing-page a:not([data-plan-cta]):hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 clamp(16px, 1.5vw, 24px);
+}
+.plan {
+  --rate-size: clamp(42px, 3.8vw, 54px);
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: clamp(26px, 2.5vw, 38px) clamp(22px, 2.15vw, 32px);
+  border-radius: 24px;
+  background-color: transparent;
+}
+.plan[data-plan='pro'] {
+  --plan-paper: var(--foreground);
+  --plan-ink: var(--surface);
+  --plan-caption: color-mix(in srgb, var(--plan-ink) 76%, var(--plan-paper));
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--plan-ink);
+  background-color: var(--plan-paper);
+}
+.dark .plan[data-plan='pro'] {
+  --plan-paper: var(--surface);
+  --plan-ink: var(--foreground);
+  border-color: var(--muted);
+}
+.plan[data-plan='pro']::before {
+  position: absolute;
+  z-index: -1;
+  content: '';
+  inset: auto 0 0;
+  height: 200px;
+  max-height: 30%;
+  pointer-events: none;
+  background: url('/images/ridge.webp') center bottom / cover;
+  mask-image: linear-gradient(transparent, black 80%);
+  opacity: 0.62;
+}
+.plan[data-plan='pro'] .text-foreground {
+  color: var(--plan-ink);
+}
+.plan[data-plan='pro'] .site-ink-action {
+  background-color: var(--plan-ink);
+  color: var(--plan-paper);
+}
+.plan h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: clamp(28px, 2.4vw, 34px);
+  font-weight: 550;
+  line-height: 1.18;
+  letter-spacing: -0.04em;
+}
+.plan h2 svg {
+  width: clamp(52px, 4.8vw, 68px);
+}
+.plan-audience {
+  margin-top: 7px;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.plan-audience,
+.plan-detail {
+  color: var(--plan-caption);
+}
+.plan [data-plan-price] {
+  margin-top: 26px;
+}
+.plan-rate {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+}
+.plan-rate span:first-child {
+  font-size: var(--rate-size);
+  line-height: 1.12;
+  letter-spacing: -0.055em;
+}
+.plan-custom {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--rate-size) * 1.12);
+  font-size: clamp(28px, 2.5vw, 35px);
+  font-weight: 550;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+.plan-detail {
+  margin-top: 5px;
+  font-size: 15px;
+  line-height: 1.52;
+  text-wrap: balance;
+}
+.plan [data-plan-action] {
+  margin-block: 26px;
+}
+.plan [data-plan-cta] {
+  width: 100%;
+  border-radius: var(--radius-pill);
+  min-height: 50px;
+  font-size: 16px;
+  font-weight: 550;
+}
+.plan [data-plan-cta][aria-disabled='true'] {
+  opacity: 0.55;
+}
+.plan [data-plan-features] {
+  padding-block-start: 26px;
+  border-block-start: 1px solid var(--separator);
+  font-size: 16px;
+  line-height: 24px;
+}
+.plan[data-plan='pro'] [data-plan-features] {
+  border-color: color-mix(in srgb, currentColor 18%, transparent);
+}
+.plan [data-plan-features] p {
+  font-weight: 550;
+  margin-bottom: 14px;
+}
+.plan ul {
+  display: grid;
+  gap: 11px;
+}
+.plan [data-feature] {
+  text-wrap: pretty;
+}
+.plan [data-plan-check] {
+  inline-size: 17px;
+}
+.pricing-questions {
+  padding-block: clamp(76px, 8vw, 124px) clamp(20px, 2vw, 36px);
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  gap: 5%;
+}
+.pricing-questions h2 {
+  line-height: 1.12;
+  font-size: clamp(34px, 3.4vw, 50px);
+  font-weight: 550;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.pricing-questions h2:lang(zh) {
+  letter-spacing: -0.03em;
+}
+.pricing-support {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-top: 24px;
+}
+.pricing-support a {
+  font-size: 16px;
+  min-height: 32px;
+}
+.pricing-questions [data-faq] {
+  padding: 0;
+  border-block: 1px solid var(--separator);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.pricing-questions [data-faq] button {
+  min-height: 76px;
+  font-weight: 500;
+  font-size: 19px;
+  letter-spacing: -0.015em;
+  line-height: 1.45;
+  text-align: left;
+  text-wrap: pretty;
+}
+.pricing-questions .accordion__body-inner {
+  padding-bottom: 25px;
+  text-wrap: pretty;
+}
+@media (max-width: 1023px) {
+  .pricing-width {
+    max-width: 600px;
+  }
+  .plan-grid,
+  .pricing-questions {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .plan {
+    grid-row: auto;
+    grid-template-rows: auto;
+    padding: clamp(24px, 5vw, 34px);
+    border-radius: 20px;
+  }
+  .plan [data-plan-price] {
+    margin-top: 22px;
+  }
+  .plan [data-plan-action] {
+    margin-block: 22px;
+  }
+  .plan [data-plan-features] {
+    padding-block-start: 21px;
+  }
+  .plan[data-plan='pro']::before {
+    opacity: 0.18;
+  }
+  .plan ul {
+    gap: 10px;
+  }
+  .pricing-questions [data-faq] button {
+    font-size: 17px;
+    min-height: 62px;
+  }
+  .pricing-support {
+    margin-top: 12px;
+  }
+}
+/* At tablet sizes there is room for the feature list beside the offer. */
+@media (min-width: 720px) and (max-width: 1023px) {
+  .pricing-width {
+    max-width: 800px;
+  }
+  .plan {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    grid-template-rows: 1fr auto;
+    column-gap: 32px;
+    padding: 30px;
+  }
+  .plan [data-plan-action] {
+    margin-bottom: 0;
+  }
+  .plan [data-plan-features] {
+    grid-area: 1 / 2 / 3;
+    padding-block-start: 0;
+    padding-inline-start: 30px;
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--separator);
+  }
+}

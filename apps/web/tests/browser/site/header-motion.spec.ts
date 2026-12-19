@@ -1,98 +1,57 @@
 import { expect, test } from '../fixtures';
 
-for (const width of [1440, 390]) {
+for (const width of [320, 390, 768, 980, 1024, 1080, 1440]) {
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`pressay-rf-2026-11-05-5：${width}px ${colorScheme} continuous header collapse and expansion`, async ({
+    test(`${width}px ${colorScheme} 首屏下载链接离开后才在固定顶栏显示，返滚不发生版面跳动`, async ({
       page,
-    }, testInfo) => {
+    }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme, reducedMotion: 'no-preference' });
-      await page.goto('/zh-hans/');
-      await page.addStyleTag({ content: 'html { scroll-behavior: auto !important; }' });
+      await page.goto('/en/');
+      await page.addStyleTag({ content: 'html { scroll-behavior:auto!important }' });
       const header = page.locator('.site-header');
-      const bar = page.locator('.site-header-bar');
-      const scroll = async (y: number) => {
-        await page.evaluate((value) => scrollTo(0, value), y);
-        await page.waitForFunction((value) => scrollY === value, y);
-      };
-      const topWidth = (await bar.boundingBox())!.width;
-      const inset = width === 390 ? 9 : 16;
-      const compactHeight = width === 390 ? 50 : 54;
-      await scroll(20);
-      await expect(header).not.toHaveAttribute('data-scrolled');
-      expect((await bar.boundingBox())!.y).toBe(0);
-
-      // Inspect both directions before the hero leaves, including the former invisible interval.
-      for (const y of [80, 0]) {
-        const mid = await header.evaluate(async (node, target) => {
-          scrollTo(0, target);
-          await new Promise((resolve) => requestAnimationFrame(resolve));
-          const surface = node.querySelector('.site-header-bar')!;
-          const transitions = node
-            .getAnimations({ subtree: true })
-            .filter(
-              (animation) =>
-                animation instanceof CSSTransition &&
-                (animation.effect as KeyframeEffect).target === surface,
-            );
-          for (const animation of transitions) {
-            animation.pause();
-            animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
-          }
-          const box = surface.getBoundingClientRect();
-          const opacity = getComputedStyle(surface).opacity;
-          for (const animation of transitions) animation.finish();
-          return { y: box.y, height: box.height, width: box.width, opacity };
-        }, y);
-        expect(mid.opacity).toBe('1');
-        expect(mid.y).toBeGreaterThan(0);
-        expect(mid.y).toBeLessThan(inset);
-        expect(mid.height).toBeGreaterThan(compactHeight);
-        expect(mid.height).toBeLessThan(64);
-        if (width === 1440) {
-          expect(mid.width).toBeGreaterThan(704);
-          expect(mid.width).toBeLessThan(topWidth);
+      const bar = header.locator('.site-header-bar');
+      const cta = header.locator('[data-mac-download]');
+      const initial = (await bar.boundingBox())!;
+      const nav = bar.locator('.home-nav');
+      const navBox = await nav.boundingBox();
+      if (width >= 1080) expect(navBox!.x + navBox!.width / 2).toBeCloseTo(width / 2, 0);
+      const hero = page.locator('.hero-download');
+      const threshold = await hero.evaluate(
+        (el) => el.getBoundingClientRect().bottom - document.querySelector('header')!.clientHeight,
+      );
+      const stageTop = () =>
+        page.locator('.reply-demo').evaluate((el) => el.getBoundingClientRect().top + scrollY);
+      const start = await stageTop();
+      await expect(cta).toBeHidden();
+      await expect(hero).toBeVisible();
+      expect(initial.y).toBe(0);
+      for (const [offset, visible] of [
+        [-5, false],
+        [2, true],
+        [-4, true],
+        [200, true],
+        [-32, false],
+      ] as const) {
+        await page.evaluate((y) => scrollTo(0, y), threshold + offset);
+        await expect(cta).toBeVisible({ visible });
+        expect(await bar.boundingBox()).toEqual(initial);
+        if (navBox) {
+          expect(await nav.boundingBox()).toEqual(navBox);
+          const utils = (await header.locator('.header-utilities').boundingBox())!;
+          expect(utils.x).toBeGreaterThan(navBox.x + navBox.width);
         }
-        if (y) {
-          await expect(bar).toHaveCSS('backdrop-filter', 'blur(22px)');
-          for (const distance of [140, 240, 500, 14]) {
-            await scroll(distance);
-            await expect(header).toHaveAttribute('data-scrolled');
-            await expect(bar).toHaveCSS('opacity', '1');
-            expect((await bar.boundingBox())!.y).toBe(inset);
-          }
-        }
+        expect(await stageTop()).toBeCloseTo(start, 1);
+        await expect(bar).toHaveCSS('backdrop-filter', 'none');
+        await expect(bar).toHaveCSS('opacity', '1');
+        expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
-      await expect(header).not.toHaveAttribute('data-scrolled');
-      await expect(bar).toHaveCSS('backdrop-filter', 'none');
-      expect((await bar.boundingBox())!.y).toBe(0);
-      // Reduced motion uses a more opaque surface without blur or animation.
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await scroll(500);
-
+      await page.evaluate(() => scrollTo(0, 750));
       await expect(header).toHaveAttribute('data-scrolled');
-      await expect(bar).toHaveCSS('backdrop-filter', 'none');
       await expect(bar).toHaveCSS('transition-duration', '0s');
       await expect(bar).toHaveCSS('animation-name', 'none');
-
-      const alpha = await bar.evaluate((node) => {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 1;
-        const context = canvas.getContext('2d')!;
-        context.fillStyle = getComputedStyle(node).backgroundColor;
-        context.fillRect(0, 0, 1, 1);
-        return context.getImageData(0, 0, 1, 1).data[3]! / 255;
-      });
-
-      expect(alpha).toBeCloseTo(0.95, 2);
-      expect((await bar.boundingBox())!.y).toBe(width === 390 ? 9 : 16);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
-      );
-      await page.screenshot({
-        path: testInfo.outputPath('header-material.png'),
-        animations: 'disabled',
-      });
+      expect(await bar.boundingBox()).toEqual(initial);
     });
   }
 }

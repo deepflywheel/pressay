@@ -30,18 +30,18 @@ describe('renderer 文档翻译器', () => {
 
     expect(input.getAttribute('placeholder')).toBe('Dictation languages');
 
-    input.setAttribute('placeholder', '新词');
+    input.setAttribute('placeholder', '麦克风');
     await flushObserver();
 
-    expect(input.getAttribute('placeholder')).toBe('New word');
+    expect(input.getAttribute('placeholder')).toBe('Microphone');
 
     localizeDocument('zh-TW');
 
-    expect(input.getAttribute('placeholder')).toBe('新詞');
+    expect(input.getAttribute('placeholder')).toBe('麥克風');
 
     localizeDocument('zh-CN');
 
-    expect(input.getAttribute('placeholder')).toBe('新词');
+    expect(input.getAttribute('placeholder')).toBe('麦克风');
     input.remove();
   });
 
@@ -68,7 +68,7 @@ describe('renderer 文档翻译器', () => {
     expect(await write('   ')).toBe('   ');
     expect(await write('草稿\n\n')).toBe('草稿\n\n');
     // The blank spaces before and after remain unchanged, and the interface copy in the middle is translated as usual.
-    expect(await write('  新词  ')).toBe('  New word  ');
+    expect(await write('  麦克风  ')).toBe('  Microphone  ');
 
     localizeDocument('zh-CN');
     host.remove();
@@ -99,7 +99,7 @@ describe('renderer 文档翻译器', () => {
     bubble.setAttribute('data-no-localize', 'true');
     bubble.textContent = '已加入词典：新词';
     const plain = document.createElement('div');
-    plain.textContent = '新词';
+    plain.textContent = '麦克风';
     document.body.append(bubble, plain);
 
     localizeDocument('en-US');
@@ -107,7 +107,7 @@ describe('renderer 文档翻译器', () => {
 
     expect(bubble.textContent).toBe('已加入词典：新词');
     // In the same document, the interface text without markings will still be translated—the protection is partial, not to turn off the translator.
-    expect(plain.textContent).toBe('New word');
+    expect(plain.textContent).toBe('Microphone');
 
     localizeDocument('zh-CN');
     bubble.remove();

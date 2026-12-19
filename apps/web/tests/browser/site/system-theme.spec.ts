@@ -10,7 +10,9 @@ for (const [scheme, colors] of [
   ['light', lightColors],
   ['dark', darkColors],
 ] as const) {
-  test(`官网全部页面在 ${scheme} 外观下跟随系统，营销背景取同主题的那一张`, async ({ page }) => {
+  test(`官网全部页面在 ${scheme} 外观下跟随系统，隐私图与开源构造图使用同主题的纯色背景`, async ({
+    page,
+  }) => {
     const canvasColor = scheme === 'light' ? colors.surface : colors.background;
     await page.emulateMedia({ colorScheme: scheme });
     for (const pathname of [
@@ -63,15 +65,14 @@ for (const [scheme, colors] of [
       ).toHaveAttribute('content', canvasColor);
     }
     await page.goto('/en/', { waitUntil: 'load' });
-    const backdrop = page.locator('#speed .scene-backdrop').first();
+    await expect(page.locator('#privacy')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(page.locator('#privacy')).toHaveCSS('background-image', 'none');
+    const backdrop = page.locator('#open-source');
 
-    await expect(backdrop).toHaveCSS(
-      'background-image',
-      /^radial-gradient\(.+\), linear-gradient\(.+\)$/,
-    );
+    await expect(backdrop).toHaveCSS('background-image', 'none');
     await expect(backdrop).toHaveCSS(
       'background-color',
-      scheme === 'dark' ? 'oklch(0.257 0.015 273.85)' : 'oklch(0.9702 0.01 273.85)',
+      scheme === 'dark' ? 'oklch(0.2103 0.02 273.85)' : 'oklch(0.9702 0.01 273.85)',
     );
   });
 }

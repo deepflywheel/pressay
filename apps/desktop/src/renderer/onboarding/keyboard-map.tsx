@@ -133,10 +133,13 @@ export function KeyboardMap({
   const rows = platform === 'win32' ? WINDOWS_ROWS : MAC_ROWS;
 
   return (
-    <Card className="relative overflow-hidden p-5">
+    <Card data-testid="onboarding-keyboard-map" className="relative overflow-hidden p-4">
       <div className="flex flex-col gap-[6px]">
         {rows.map((row, rowIndex) => (
-          <div key={rowIndex} className="flex gap-[6px]">
+          <div
+            key={rowIndex}
+            className={`flex gap-[6px] ${platform === 'win32' ? 'justify-end' : ''}`}
+          >
             {row.map((cap, capIndex) => (
               <Keycap
                 key={capIndex}
@@ -151,8 +154,9 @@ export function KeyboardMap({
         ))}
       </div>
 
-      {/* The right side fades out, indicating that the keyboard continues extending to the right, avoiding the appearance of a distorted full keyboard image. */}
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-surface to-transparent" />
+      <div
+        className={`pointer-events-none absolute inset-y-0 w-14 from-surface to-transparent ${platform === 'win32' ? 'left-0 bg-gradient-to-r' : 'right-0 bg-gradient-to-l'}`}
+      />
     </Card>
   );
 }
@@ -175,15 +179,15 @@ function Keycap({
   const tone = pressed
     ? 'border-accent bg-accent text-accent-foreground shadow-[0_0_0_4px_var(--accent-soft)]'
     : highlighted
-      ? 'border-border bg-default text-foreground'
-      : 'border-transparent bg-default/60 text-transparent';
+      ? 'border-border bg-default text-foreground shadow-[0_3px_var(--foreground)]'
+      : 'border-transparent bg-default/60 text-transparent shadow-[0_2px_var(--border)]';
 
   return (
     <div
       aria-pressed={pressed}
       data-key={cap.key}
       data-state={pressed ? 'pressed' : highlighted ? 'bound' : 'idle'}
-      className={`flex ${large ? 'h-[72px] rounded-[14px]' : 'h-[40px] rounded-[9px]'} shrink-0 flex-col items-center justify-center border transition-all duration-100 ${tone}`}
+      className={`flex ${large ? 'h-[72px] rounded-[14px]' : 'h-[51px] rounded-[9px]'} shrink-0 flex-col items-center justify-center border transition-all duration-100 ${tone}`}
       style={{ width, transform: pressed ? 'translateY(1px)' : undefined }}
     >
       {cap.globe ? (

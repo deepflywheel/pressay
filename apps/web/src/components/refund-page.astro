@@ -1,7 +1,9 @@
 ---
+import { CONTACT_EMAIL } from '../content/contact';
+import { InlineLink } from '../react/links';
 import Prose from '../layouts/prose.astro';
 import { pick } from '../content/locale-copy';
-import { REFUND_TITLE, REFUND_PARAGRAPHS } from '../content/refund';
+import { REFUND_TITLE, REFUND_INTRO, REFUND_SECTIONS } from '../content/refund';
 import type { SiteLocale } from '../lib/site-locale';
 interface Props {
   locale: SiteLocale;
@@ -15,7 +17,24 @@ const title = pick(locale, REFUND_TITLE);
   description={title}
   heading={title}
   updated="2026-11-02"
+  kind="refund"
+  contents={REFUND_SECTIONS.map((section) => ({
+    id: section.id,
+    title: pick(locale, section.heading),
+  }))}
   locale={locale}
 >
-  {pick(locale, REFUND_PARAGRAPHS).map((paragraph) => <p>{paragraph}</p>)}
+  <p>{pick(locale, REFUND_INTRO)}</p>
+  {REFUND_SECTIONS.map((section) => <Fragment>
+    <h2 id={section.id}>{pick(locale, section.heading)}</h2>
+    <p>
+      {pick(locale, section.body)
+        .split(CONTACT_EMAIL)
+        .map((part, i) => <Fragment
+          >{i > 0 && <InlineLink href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</InlineLink>}{
+            part
+          }</Fragment
+        >)}
+    </p>
+  </Fragment>)}
 </Prose>

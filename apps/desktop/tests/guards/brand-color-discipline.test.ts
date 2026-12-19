@@ -11,6 +11,9 @@ const source = (relativePath: string): string =>
 
 const home = source('src/renderer/hub/pages/home-page.tsx');
 const sidebarQuota = source('src/renderer/hub/sidebar-quota.tsx');
+const quotaStyles = source('src/renderer/hub/sidebar-quota.css');
+const dataStyles = source('src/renderer/hub/pages/page-layout.css');
+const homeStyles = source('src/renderer/hub/pages/home-page.css');
 const history = source('src/renderer/hub/pages/history/history-page.tsx');
 const dictionary = source('src/renderer/hub/pages/dictionary/dictionary-page.tsx');
 const account = source('src/renderer/hub/settings/account-pane.tsx');
@@ -29,7 +32,7 @@ const alertBubble = source('src/renderer/shared/alert-bubble.tsx');
 
 /**
  * HeroUI Semantic Color Policy: The theme itself does not override.
- * Emphasize blue only for items that the user can click on, those that are selected, or those that have been confirmed. Machine activities and status indicators are not emphasized in blue.
+ * Use foreground and surface for primary actions. Reserve accent for focus, selection and transient confirmations.
  * The floating surface only accepts the `float-*` family.
  */
 describe('HeroUI 语义色纪律', () => {
@@ -46,7 +49,22 @@ describe('HeroUI 语义色纪律', () => {
     }
   });
 
-  it('Pro 归属是强调软徽标，Free 同形取中性；升级是侧栏唯一主动作，权限提醒取警示', () => {
+  it('主要按钮随深浅主题反转，使用前景和表面语义色', () => {
+    expectSourceToContain(
+      theme,
+      '.button--primary { background: var(--foreground); color: var(--surface); }',
+    );
+    for (const css of [dataStyles, homeStyles, quotaStyles]) {
+      expect(css).not.toMatch(
+        /--(?:background|foreground|accent|surface|default|muted|border|focus)\s*:/u,
+      );
+      // Mask alpha stops are opacity values and do not paint the interface.
+      const paint = css.replace(/mask-image:[^;]+;/gu, '');
+      expect(paint).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(|@media\s*\(prefers-color-scheme/iu);
+    }
+  });
+
+  it('Pro 与 Free 使用轻量徽标，升级入口是中性文字链接，权限提醒取警示', () => {
     expect(planBadge).toContain('export function ProBadge()');
     // The package logo is only next to the wordmark: the quota card no longer repeats the package name.
     expect(planBadge).toContain('<Chip data-plan="pro" color="accent" variant="soft"');
@@ -55,14 +73,23 @@ describe('HeroUI 语义色纪律', () => {
     expect(sidebarQuota.slice(sidebarQuota.indexOf('export function SidebarQuota'))).not.toMatch(
       /PlanBadge|ProBadge|>Free</u,
     );
-    // Upgrade to the action buttons at the bottom of the HeroUI Pro sidebar: the primary sm bar is the only active action in the Hub view.
+    // The upgrade link remains subordinate to actions on the current page.
     const quotaCard = sidebarQuota.slice(sidebarQuota.indexOf('export function SidebarQuota'));
 
-    expect(quotaCard).toMatch(/variant="primary"\s+size="sm"\s+fullWidth/u);
+    expectSourceToContain(quotaCard, '<Button variant="ghost" size="sm" className="quota-upgrade"');
+    expectSourceToContain(quotaCard, "{t('quota.upgrade_pro')}<ArrowUpRightIcon size={15} />");
+    expect(quotaCard).not.toMatch(/variant="primary"|fullWidth/u);
+    expectSourceToContain(
+      quotaStyles,
+      '.sidebar-quota .meter__fill { background: var(--foreground); }',
+    );
+    expect(quotaStyles).toMatch(
+      /\.quota-upgrade\s*\{[^}]*background: transparent;[^}]*color: var\(--foreground\);/u,
+    );
     expect(quotaCard).not.toMatch(/variant="secondary"|bg-accent\b/u);
     expect(home).not.toMatch(/variant="primary"/u);
     expectSourceToContain(account, '<ProBadge />{PLAN_LABEL.pro}');
-    // The "Upgrade" option in the account page package row is consistent with the quota card, using primary.
+    // Settings keeps the explicit upsell tone for the subscription row.
     expectSourceToContain(account, 'tone="upsell"');
     expect(account).not.toContain('tone="primary"');
 
@@ -140,9 +167,10 @@ describe('HeroUI 语义色纪律', () => {
 
   it('导航的「当前所在」是中性 default 底，不着强调蓝，侧栏与设置弹窗同一份', () => {
     // According to HeroUI Pro sidebar: The navigation position is not something the user has confirmed, emphasizing the blue color for active actions.
-    expect(navButton).toContain("current ? 'bg-default font-medium' : 'font-normal'");
+    expect(navButton).toContain("current ? 'bg-default font-semibold' : 'font-medium'");
     expect(navButton).not.toMatch(/(?:bg|text|border)-accent/u);
     expect(settings).toContain('<NavButton');
+    expect(source('src/renderer/hub/main.tsx')).toContain('<NavButton');
   });
 
   it('非 HeroUI 元素消费同一枚 focus 焦点环，设置控件不自绘开关', () => {
@@ -159,11 +187,12 @@ describe('HeroUI 语义色纪律', () => {
     expect(switchSource).not.toMatch(/outline(?:-none|\s*:)|role="switch"/u);
   });
 
-  it('引导进度是强调蓝进度条，操作提示是中性默认卡片，键帽按物理按下与行内回看分工', () => {
+  it('引导进度取中性前景色，操作提示是中性默认卡片，键帽按物理按下与行内回看分工', () => {
     const navigation = source('src/renderer/shared/onboarding-shell.tsx');
     const header = navigation.slice(0, navigation.indexOf('export function OnboardingSplit'));
-    // The step progress is the HeroUI progress bar (default with blue fill), not a self-drawn color bar.
+    // Use HeroUI ProgressBar with a semantic foreground fill.
     expect(header).toContain('<ProgressBar');
+    expect(header).toContain('<ProgressBar.Fill className="rounded-none bg-foreground" />');
     expect(header).not.toMatch(/\bbg-accent\b/u);
     expect(header).not.toMatch(/(?:text|bg|border)-(?:danger|warning|success)/u);
     expect(practiceGuide).not.toContain('linear-gradient');
@@ -185,6 +214,10 @@ describe('HeroUI 语义色纪律', () => {
     // Automatically added words are learned by machines, and manually added words have not been confirmed by anyone, so they are not emphasized in blue.
     expect(dictionary).toContain('<SparkleIcon size={size} className="shrink-0 text-muted" />');
     expect(dictionary).toContain('<PencilIcon size={size} className="shrink-0 text-muted" />');
+    const icons = source('src/renderer/shared/icons.tsx');
+    expect(icons).toContain("import sparkles from '@iconify-icons/gravity-ui/sparkles';");
+    expect(icons).toContain('export const SparkleIcon = gravityIcon(sparkles);');
+    expect(dataStyles).not.toMatch(/(?:--success|--accent|fill:|stroke:)/u);
     expect(dictionary).not.toContain('dictionary-source-learned');
     expect(dictionary).not.toContain('dictionary-source-manual');
     expect(dictionary).not.toMatch(/(?:bg|text|border)-(?:accent|success)\b/u);
@@ -192,13 +225,17 @@ describe('HeroUI 语义色纪律', () => {
 
   it('首页收益与模式示意只用前景色与中性卡片，不着强调蓝', () => {
     const insights = home.slice(
-      home.indexOf('function SpeedCard'),
+      home.indexOf('function InsightCard'),
       home.indexOf('function permissionsReady'),
     );
 
     expect(insights).not.toContain('accent');
     expect(insights).not.toContain('GAUGE_ARC');
-    expect(insights).toContain('text-foreground');
+    expect(insights).toContain('home-number tabular-nums');
+    expect(insights).toContain('text-muted');
+    expect(home).toContain('home-title text-balance text-foreground');
+    expect(home).toContain('className="home-mode"');
+    expect(homeStyles).not.toContain('var(--accent');
   });
 
   it('浮层局部色阶只消费生成透明度变量与 float 一族，右钮按下那一拍取 accent', () => {

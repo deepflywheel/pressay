@@ -438,18 +438,33 @@ describe('device.json', () => {
     );
 
     expect(deviceStore.get()).toMatchObject({
-      onboardingStep: 17,
-      onboardingFlowVersion: 4,
+      onboardingStep: 18,
+      onboardingFlowVersion: 5,
       lastSeenProductUpdate: '1.2',
       futureField: 'keep',
     });
     deviceStore.flush();
 
     expect(JSON.parse(readFileSync(deviceFile(), 'utf8'))).toMatchObject({
-      onboardingStep: 17,
-      onboardingFlowVersion: 4,
+      onboardingStep: 18,
+      onboardingFlowVersion: 5,
       futureField: 'keep',
     });
+  });
+
+  it('已有账号的引导进度跨版本保留归属和步骤，不把旧键位确认回退到口述介绍', () => {
+    writeFileSync(
+      deviceFile(),
+      JSON.stringify({
+        onboardingStep: 4,
+        onboardingFlowVersion: 4,
+        onboardingOwnerId: 'owner',
+      }),
+    );
+    const expected = { onboardingStep: 5, onboardingFlowVersion: 5, onboardingOwnerId: 'owner' };
+    expect(deviceStore.get()).toMatchObject(expected);
+    deviceStore.flush();
+    expect(JSON.parse(readFileSync(deviceFile(), 'utf8'))).toMatchObject(expected);
   });
 
   it('变更即生效，200 ms 内的多次变更合并为一次写', () => {

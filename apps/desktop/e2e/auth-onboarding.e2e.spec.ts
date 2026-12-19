@@ -35,6 +35,7 @@ import {
 } from './runtime.js';
 import { observeWebSocketJson } from './websocket-input.js';
 import { enterExtensionTeaching } from './onboarding-footer.js';
+import { ONBOARDING_STEP_KEYS } from '../src/shared/onboarding-flow.js';
 import { onboardingExamples } from './onboarding-examples.js';
 
 const USER_ID = '6e2e0000-0000-4000-8000-000000000014';
@@ -182,6 +183,13 @@ test('浏览器交接登录完成引导后立即正常输入，后台练习不�
 
     const onboarding = await windowByUrl(app, 'onboarding');
 
+    await expect(onboarding.locator('[data-onboarding-step="provider"]')).toBeVisible();
+    await expect(onboarding.getByTestId('onboarding-back')).toHaveCount(0);
+    await onboarding.getByTestId('provider-continue').click();
+    await expect(onboarding.getByTestId('permissions-continue')).toBeVisible();
+    await onboarding.getByTestId('onboarding-back').click();
+    await expect(onboarding.locator('[data-onboarding-step="provider"]')).toBeVisible();
+    await onboarding.getByTestId('provider-continue').click();
     await expect(onboarding.getByTestId('permissions-continue')).toBeVisible();
     await expect(
       onboarding.getByTestId('onboarding-stages').locator('[data-stage-key]'),
@@ -447,10 +455,10 @@ test('浏览器交接登录完成引导后立即正常输入，后台练习不�
     expect(await hub.evaluate(() => window.pressay.history.list())).toEqual([]);
 
     // Completed the user reopening exercise and switched back to the main window. The background exercise must be paused during normal oral communication; the state is not cleared by restarting.
-    await hub.evaluate(async () => {
-      await window.pressay.settings.update({ device: { onboardingStep: 5 } });
+    await hub.evaluate(async (onboardingStep) => {
+      await window.pressay.settings.update({ device: { onboardingStep } });
       await window.pressay.windows.openOnboarding();
-    });
+    }, ONBOARDING_STEP_KEYS.indexOf('practice-fillers'));
     const backgroundPractice = await windowByUrl(app, 'onboarding');
 
     await expect(backgroundPractice.getByTestId('onboarding-practice-field')).toBeVisible();

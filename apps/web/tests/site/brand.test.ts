@@ -1,11 +1,28 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { distDir, distHtmlFiles, readAbs, relToSrc, srcFiles } from '../support/site';
+import { webRoot, distDir, distHtmlFiles, readAbs, relToSrc, srcFiles } from '../support/site';
 
 describe('品牌与版权', () => {
   // All the copy has been moved into `src/content/*.ts`. These blocklists must be scanned together with `.ts`.
   // Only scanning `.astro` is equivalent to scanning in air.
   const allSource = srcFiles().map((file) => ({ name: relToSrc(file), text: readAbs(file) }));
+
+  it('所有语言、网关和错误页均输出带首字母 A2 的完整 W1.6 字标和站点图标', () => {
+    const source = readAbs(path.resolve(webRoot, '../../packages/assets/brand/logo/wordmark.svg'));
+    const paths = [...source.matchAll(/ d="[^"]+"/gu)].map(([d]) => d);
+    expect(paths).toHaveLength(7);
+    for (const file of distHtmlFiles()) {
+      const html = readAbs(file);
+      expect(html, file).toContain('href="/favicon.svg"');
+      const instances = html.match(/<svg[^>]*viewBox="0 0 1[46]4 36"[^>]*>[\s\S]*?<\/svg>/gu) ?? [];
+      expect(instances.length, file).toBeGreaterThan(0);
+      for (const svg of instances) {
+        expect(svg.match(/ d="[^"]+"/gu), file).toEqual(paths);
+        expect(svg, file).toContain('fill="currentColor"');
+        expect(svg, file).not.toContain('text-accent');
+      }
+    }
+  });
 
   it('公开联系方式只使用 Pressay 产品邮箱', () => {
     const joined = allSource.map((entry) => entry.text).join('\n');
@@ -42,7 +59,7 @@ describe('品牌与版权', () => {
         if (entry.name === 'content/legal.ts' && providerPolicies.includes(match[0])) continue;
         // Standard namespaces like schema.org are not part of our external links; store downloads are only allowed through official domain names.
         if (
-          (['components/home-privacy.astro', 'components/header.astro'].includes(entry.name) &&
+          (entry.name === 'content/chrome.ts' &&
             match[0] === 'https://github.com/deepflywheel/pressay') ||
           host.endsWith('schema.org') ||
           host.endsWith('w3.org') ||
@@ -53,7 +70,8 @@ describe('品牌与版权', () => {
             ['accounts.google.com', 'appleid.apple.com'].includes(host)) ||
           (entry.name === 'lib/analytics/controller.ts' && host === 'us.i.posthog.com') ||
           (entry.name === 'lib/analytics/region.ts' && host === 'cdn.delve.co') ||
-          ['chatgpt.com', 'claude.ai', 'www.perplexity.ai', 'chat.deepseek.com'].includes(host)
+          (entry.name === 'components/help-assistants.astro' &&
+            ['chatgpt.com', 'claude.ai', 'www.perplexity.ai', 'chat.deepseek.com'].includes(host))
         )
           continue;
         if (!host.endsWith('pressay.ai')) offenders.push(`${entry.name} → ${host}`);

@@ -26,7 +26,12 @@ export default defineConfig({
     }),
     starlight({
       title: 'Pressay',
-      logo: { src: '../../packages/assets/brand/icon/app-icon.svg' },
+      logo: { src: '../../packages/assets/brand/logo/wordmark.svg', replacesTitle: true },
+      customCss: ['/src/styles/docs.css'],
+      // Nova sets data-theme independently and keeps its own light/dark preference.
+      head: [
+        { tag: 'script', content: "document.documentElement.dataset.designTheme = 'discord';" },
+      ],
       defaultLocale: 'en',
       locales,
       routeMiddleware: './src/seo.ts',

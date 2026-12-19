@@ -2,7 +2,7 @@
 
 `apps/` contains the product entry points. `packages/` contains shared
 code and runtime contracts. `scripts/` contains build, verification, and
-release tooling.
+release tooling. See [Brand assets](brand.md) for the shared A2 symbol, W1.6 wordmark and platform exports.
 
 | Workspace                                  | Responsibility                                                                                                        |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
@@ -12,6 +12,7 @@ release tooling.
 | [Web](../apps/web)                         | Astro website, account entry points, and downloads.                                                                   |
 | [Admin](../apps/admin)                     | Operator console backed by the server API.                                                                            |
 | [Runtime contracts](../packages/contracts) | API schemas, endpoint definitions, and protocol fixtures shared by clients and server.                                |
+| [Pro offers](../packages/billing-catalog)  | Current public Pro offers shared by the static pricing page and the billing API.                                      |
 | [Local storage](../packages/local-storage) | Shared client-side file schemas and account SQLite migrations.                                                        |
 
 ## Mobile platforms

@@ -1,29 +1,64 @@
-/*
- * Login and shared window skeleton for initial setup: Just grids and whitespace.
- * All colors are based on HeroUI semantic variables, with shades switched according to `<html class="dark">`. No media queries for color changes are included in this file.
- */
+/* Keep navigation fixed while the translated content of a step scrolls independently. */
 .onboarding-shell {
-  --onboarding-padding-x: clamp(32px, 4.6vw, 72px);
+  --onboarding-padding-x: clamp(32px, 5.2vw, 54px);
+  --onboarding-padding-top: 26px;
   display: grid;
-  grid-template-rows: 76px minmax(0, 1fr);
+  position: relative;
+  isolation: isolate;
+  grid-template-rows: 62px minmax(0, 1fr);
   height: 100vh;
   min-width: 0;
   overflow: hidden;
-  background: var(--background);
+  background: var(--surface);
 }
 
 .onboarding-header {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 20px;
-  padding: 0 28px 3px;
-  background: var(--surface);
+  place-items: center;
+  padding-bottom: 2px;
 }
 
-.onboarding-shell[data-platform='darwin'] .onboarding-brand {
-  padding-left: 82px;
+.onboarding-stages,
+.onboarding-stages li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.onboarding-stages li + li::before {
+  content: '';
+  width: clamp(16px, 4vw, 38px);
+  height: 1px;
+  margin-inline: 9px;
+  background: var(--border);
+}
+
+.onboarding-stages span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  font-weight: 550;
+  background: var(--default);
+  border-radius: 50%;
+}
+
+.onboarding-stages [aria-current] {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.onboarding-stages [aria-current] span {
+  color: var(--surface);
+  background: var(--foreground);
+}
+
+.onboarding-header .progress-bar__track {
+  height: 2px;
 }
 
 .onboarding-split {
@@ -40,97 +75,267 @@
   min-height: 0;
   height: 100%;
   flex-direction: column;
-  padding: 28px var(--onboarding-padding-x) 36px;
+  padding: var(--onboarding-padding-top) var(--onboarding-padding-x) 38px;
 }
 
 .onboarding-back {
-  min-height: 32px;
+  display: flex;
+  align-items: center;
+  min-height: 40px;
   flex-shrink: 0;
 }
 
 .onboarding-body {
   display: flex;
-  min-width: 0;
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  justify-content: flex-start;
-  padding-block: clamp(32px, 8vh, 64px) 24px;
+  justify-content: safe center;
+  padding-block: 8px;
+  padding-inline: 4px;
+  margin-inline: -4px;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 
-.onboarding-body > * {
+.onboarding-body > *,
+.onboarding-footer .button {
   flex-shrink: 0;
 }
 
 .onboarding-footer {
-  flex-shrink: 0;
   padding-top: 20px;
 }
 
-/* All action buttons in the guide use the same medium-sized button style from the HeroUI default (md). The width varies according to the respective text, and the primary and secondary status are distinguished by the HeroUI variant. */
-.onboarding-footer .button,
-.onboarding-intro-action {
-  flex-shrink: 0;
+.onboarding-footer > div > div:empty {
+  display: none;
+}
+
+.onboarding-task {
+  height: 100%;
+}
+
+.onboarding-task .onboarding-footer > div {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* Keep the three microphone actions on one row at the minimum window width. */
+.onboarding-footer:has([data-testid='onboarding-skip-microphone']) div {
+  gap: 8px;
+}
+
+.onboarding-footer:has([data-testid='onboarding-skip-microphone']) .button {
+  padding-inline: 10px;
+}
+
+.onboarding-shell .button--primary:not(.onboarding-practice-action) {
+  min-width: 114px;
+}
+
+.onboarding-title {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.036em;
+  text-wrap: balance;
+  color: var(--foreground);
+}
+
+/* The photos are packaged with the desktop app. Only the image layer is faded. */
+.onboarding-artwork,
+.onboarding-backdrop {
+  position: relative;
+  isolation: isolate;
+}
+
+.onboarding-artwork {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+  align-items: safe center;
+  padding: 32px;
+  overflow: auto;
+}
+
+.onboarding-image,
+.onboarding-mist {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.onboarding-image::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(var(--background), transparent 95%);
+  opacity: 0.55;
+}
+
+.dark .onboarding-image::after {
+  opacity: 0.75;
+}
+
+.onboarding-artwork .card,
+.onboarding-artwork [data-permission-visual] {
+  border-radius: 21px;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 6%),
+    0 22px 65px -20px rgb(0 0 0 / 25%);
+}
+
+.onboarding-mist {
+  background-position: center 76%;
+  mask-image: linear-gradient(transparent 31%, black 105%);
+  opacity: 0.52;
+}
+
+.dark .onboarding-mist {
+  opacity: 0.33;
 }
 
 .onboarding-complete {
-  padding-inline: 0;
   text-align: center;
 }
 
 .onboarding-complete .onboarding-body {
   align-items: center;
-  justify-content: center;
-  padding-inline: var(--onboarding-padding-x);
-  scrollbar-gutter: auto;
+  padding-bottom: 44px;
 }
 
-.onboarding-complete .onboarding-footer {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  padding-inline: var(--onboarding-padding-x);
+.onboarding-mode .onboarding-title {
+  font-size: clamp(36px, 4.8vw, 50px);
+  letter-spacing: -0.045em;
 }
 
-.onboarding-title {
-  /* HeroUI Typography h2: 30/36, 600, tight line spacing. */
-  font-size: var(--text-3xl);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: var(--tracking-tight);
+.onboarding-mode .onboarding-body > p {
+  max-width: 25em;
   text-wrap: balance;
+  font-size: var(--text-lg);
   color: var(--foreground);
 }
 
-/* Shortcut key next to the title: HeroUI keycap is enlarged by one level, matching the title font size. */
+/* Leave a draggable strip above the login card without displacing its center. */
+.onboarding-shell[data-stage='signUp'] {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+[data-stage='signUp'] .onboarding-header {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 42px;
+  z-index: 1;
+}
+
+[data-stage='signUp'] .onboarding-mist {
+  mask-image: linear-gradient(transparent 18%, rgb(0 0 0 / 6%) 36%, rgb(0 0 0 / 28%) 64%, black);
+  opacity: 1;
+}
+
+.dark [data-stage='signUp'] .onboarding-mist {
+  opacity: 0.48;
+}
+
+[data-stage='signUp'] .onboarding-content {
+  padding: 42px 0;
+}
+
+[data-stage='signUp'] .onboarding-back {
+  display: none;
+}
+
+[data-stage='signUp'] .onboarding-body {
+  padding: 24px;
+  margin: 0;
+}
+
+.onboarding-body .sign-in-card {
+  min-height: 455px;
+  justify-content: center;
+  padding: 42px 44px 34px;
+  border-radius: 22px;
+  border: 1px solid var(--separator);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 4%),
+    0 22px 65px -20px rgb(0 0 0 / 16%);
+}
+
+.sign-in-card h1 {
+  font-size: 27px;
+}
+
+.sign-in-card .input,
+.sign-in-card .button {
+  min-height: 42px;
+}
+
+.sign-in-card .input-otp {
+  justify-content: center;
+}
+
+.onboarding-body [data-permission] {
+  border: 1px solid var(--separator);
+  box-shadow: none;
+  border-radius: 16px;
+}
+
+.onboarding-body [data-permission][data-active] {
+  border-color: var(--border);
+}
+
+.onboarding-task-control {
+  margin-top: 28px;
+}
+
+.onboarding-task-control > .card {
+  padding: 6px;
+  border: 1px solid var(--separator);
+  box-shadow: none;
+}
+
+.onboarding-task-control [data-slot='modal-body'] {
+  margin: 0;
+}
+
 .onboarding-shortcut .kbd {
   height: 32px;
   padding-inline: 10px;
   font-size: var(--text-base);
 }
 
-/* When not bound to Fn, the right column does not display the keyboard; only the currently bound keycap is enlarged and displayed. Pressing it will emphasize the blue color, which is the same as the physical keyboard. */
 .onboarding-key-display {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 40px 32px;
+  gap: 18px;
+  padding: 40px 16px;
 }
 
-/* The operations are placed on the return line of the practice page, following the two-column layout of the text and examples. */
+.onboarding-key-display > [data-key] + [data-key] {
+  position: relative;
+  margin-left: 8px;
+}
+
+.onboarding-key-display > [data-key] + [data-key]::before {
+  content: '+';
+  position: absolute;
+  right: calc(100% + 8px);
+  color: var(--muted);
+}
+
+/* Reserve the same navigation and feedback space across all six exercises. */
 .onboarding-practice-split {
   position: relative;
-  --practice-nav-top: 28px;
 }
 
 .onboarding-practice-nav {
   position: absolute;
   z-index: 1;
-  inset: var(--practice-nav-top) 32px auto var(--onboarding-padding-x);
+  inset: var(--onboarding-padding-top) 32px auto var(--onboarding-padding-x);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -143,14 +348,11 @@
 
 .onboarding-practice-host {
   height: 360px;
-  max-height: 100%;
 }
 
-/* Three value statements always remain in place: the practice window stops at the same position before and after the receipt arrives. */
 .onboarding-practice-value {
   display: flex;
   height: 108px;
-  flex-shrink: 0;
   overflow-y: auto;
   flex-direction: column;
   gap: 12px;
@@ -158,14 +360,21 @@
   padding-inline: 4px;
 }
 
-/*
- * Questionnaire option grid: HeroUI single-choice (RadioGroup + Radio) arranged in a card grid.
- * The card shape is based on the official example of HeroUI, written in the Radio.Content class (survey-other.tsx `SURVEY_CHOICE_CLASS`). Here, it is simply treated as a grid.
- */
+[data-testid='onboarding-practice-guide'] {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-testid='onboarding-practice-field'] {
+  background: var(--background);
+  line-height: 1.7;
+}
+
+/* The editable Other answer can grow in place without overlapping the next row. */
 .onboarding-survey-grid {
   display: grid;
   gap: 8px;
-  /* Leave a 3px focus ring for HeroUI: The lead text will be cut horizontally, and half of the focus ring in the edge column will be removed. */
   padding: 3px;
 }
 
@@ -176,23 +385,31 @@
   margin: 0;
 }
 
-.onboarding-survey-option {
+.onboarding-survey-grid .onboarding-survey-option {
   align-items: stretch;
+  padding: 0;
+  background: none;
 }
 
-/* Self-filled note: HeroUI TextArea replaces the "other" field in place; centered, on one line, up to four lines (when in three columns, one line can only hold about eight Chinese characters, so 28 characters require more than three lines), with the width filling the space, and the height adjusting according to the content displayed by the browser. */
+.onboarding-survey-grid .radio__content {
+  gap: 6px;
+  padding: 4px 9px;
+}
+
+.onboarding-survey-grid .radio__content:not([data-selected]) {
+  background: var(--background);
+}
+
 .onboarding-survey-other-input {
   display: block;
   width: 100%;
   min-height: 42px;
   max-height: 84px;
   resize: none;
-  overflow: hidden;
   field-sizing: content;
   text-align: center;
 }
 
-/* Do not show only two lines of summary when not entering (as in Typeless), with the names of other options also starting from the left; keep the grid compact. */
 .onboarding-survey-other-text {
   display: -webkit-box;
   flex: 1;
@@ -205,61 +422,45 @@
   overflow-wrap: anywhere;
 }
 
-.onboarding-artwork {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  padding: 48px 32px;
-  overflow: hidden;
-  background: var(--background);
+.onboarding-content:has(.onboarding-survey-grid) .button--primary {
+  min-width: 144px;
 }
 
-/*
- * Background of the transition page between the placeholder area and the full window: The same pair of background images rendered in the website code, distributed with the package.
- * The light color is a pair of light accentuated blue halos on the `background` background, while the dark color has the same hue halos on the `background` background.
- * Select the corresponding image according to `<html class="dark">`. The image will be replaced when the system switches between light and dark modes. The light-colored image will not be darkened or inverted.
- */
-.onboarding-artwork::before,
-.onboarding-backdrop::before {
-  position: absolute;
-  inset: 0;
-  content: '';
-  background: url('../../../public/artwork/backdrop.webp') center / cover;
-  pointer-events: none;
+@media (max-height: 700px) {
+  .onboarding-survey-grid:lang(en) {
+    gap: 5px 8px;
+    margin-top: 10px;
+  }
+
+  .onboarding-survey-grid:lang(en) .radio__content {
+    min-height: 36px;
+    padding-block: 1px;
+    line-height: 16px;
+  }
+
+  /* Keep the full hit area of Skip above the practice window. */
+  .onboarding-practice-split .onboarding-artwork {
+    padding-block: 64px 12px;
+  }
+
+  .onboarding-practice-host {
+    height: 324px;
+  }
 }
 
-.dark .onboarding-artwork::before,
-.dark .onboarding-backdrop::before {
-  background-image: url('../../../public/artwork/backdrop-dark.webp');
-}
-
-/* Window background: The same background image and brightness processing as the right-side illustration area, but applied to the entire page. */
-.onboarding-backdrop {
-  position: relative;
-  overflow: hidden;
-  background: var(--background);
-}
-
-.onboarding-backdrop > .onboarding-content {
-  position: relative;
-}
-
-/* Centered composition focuses only on the main text; the return point remains in the upper left, starting from the same point as the other steps. */
-.onboarding-backdrop .onboarding-back {
-  padding-inline: var(--onboarding-padding-x);
-  text-align: left;
+@media (max-height: 660px) {
+  .onboarding-shell {
+    --onboarding-padding-top: 16px;
+  }
+  .onboarding-content {
+    padding-bottom: 20px;
+  }
+  .onboarding-footer {
+    padding-top: 12px;
+  }
 }
 
 @media (max-width: 800px) {
-  .onboarding-header {
-    grid-template-columns: auto 1fr;
-    gap: 12px;
-    padding-inline: 20px;
-  }
-  .onboarding-header ol {
-    justify-self: end;
-  }
   .onboarding-split {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
@@ -268,342 +469,11 @@
   }
   .onboarding-artwork {
     min-height: 300px;
-    padding-block: 32px;
   }
-  .onboarding-content {
-    padding-block: 24px;
-  }
-  .onboarding-practice-split {
-    --practice-nav-top: 24px;
-  }
-  .onboarding-body {
-    padding-block: 24px;
+  .onboarding-split .onboarding-body {
     overflow: visible;
-  }
-  .onboarding-complete .onboarding-footer {
-    width: 100%;
   }
   .onboarding-title {
     font-size: var(--text-2xl);
   }
-}
-
-@media (max-height: 660px) and (min-width: 801px) {
-  .onboarding-content {
-    padding-block: 20px;
-  }
-  .onboarding-practice-split {
-    --practice-nav-top: 20px;
-  }
-  .onboarding-body {
-    padding-block: 20px;
-  }
-  .onboarding-artwork {
-    padding-block: 28px;
-  }
-  .onboarding-practice-host {
-    height: 340px;
-  }
-}
-
-.onboarding-shell,
-.onboarding-backdrop {
-  background: var(--surface);
-}
-.onboarding-header .progress-bar__track {
-  height: 3px;
-}
-.onboarding-shell .onboarding-title {
-  font-size: 28px;
-  letter-spacing: -0.035em;
-}
-.onboarding-artwork {
-  background: var(--surface);
-  padding: 24px;
-}
-.onboarding-artwork > .relative {
-  padding: 18px;
-  border-radius: 20px;
-  background: var(--background);
-}
-.onboarding-task {
-  height: 100%;
-
-  margin: auto;
-}
-.onboarding-task .onboarding-body {
-  align-items: center;
-  text-align: center;
-  justify-content: safe center;
-  padding-block: 12px;
-}
-.onboarding-task-control {
-  width: 100%;
-  max-width: 520px;
-  text-align: left;
-  margin-top: 22px;
-}
-.onboarding-task-control > .card {
-  background: var(--background);
-  box-shadow: none;
-}
-.onboarding-task .onboarding-footer > div {
-  justify-content: center;
-}
-.onboarding-task .onboarding-footer {
-  padding: 24px 0 0;
-}
-.onboarding-shell .button--primary:not(.onboarding-practice-action) {
-  min-width: 112px;
-}
-.onboarding-task [role='status'] {
-  margin-top: 16px;
-}
-.onboarding-complete .onboarding-title {
-  font-size: 32px;
-}
-.onboarding-survey-option[data-selected] {
-  background: var(--accent-soft);
-}
-
-.onboarding-split:has(.onboarding-survey-grid) {
-  grid-template-columns: minmax(0, 798px);
-  justify-content: center;
-}
-.onboarding-split:has(.onboarding-survey-grid) .onboarding-artwork {
-  display: none;
-}
-.onboarding-body:has(.onboarding-survey-grid) > :first-child {
-  justify-content: center;
-}
-.onboarding-content:has(.onboarding-survey-grid) .onboarding-footer > div {
-  justify-content: center;
-}
-
-.onboarding-shell .onboarding-header > .absolute {
-  inset-inline: 24px;
-}
-.onboarding-shell .onboarding-backdrop::before {
-  display: none;
-}
-.onboarding-body:has(.sign-in-card) {
-  background-image: radial-gradient(var(--border) 0.8px, transparent 1px);
-  background-size: 9px 9px;
-  background-color: var(--background);
-  border-radius: 26px;
-  max-width: 478px;
-  align-self: center;
-  width: 100%;
-  padding: 30px;
-  flex: none;
-  max-height: 100%;
-}
-.onboarding-body .sign-in-card {
-  box-shadow: none;
-}
-.onboarding-content:has(.sign-in-card) {
-  justify-content: center;
-}
-.onboarding-body:has(.tag-group) .tag {
-  padding: 8px 12px;
-  background: var(--background);
-}
-.onboarding-task .onboarding-content,
-.onboarding-content:has(.onboarding-survey-grid),
-.onboarding-content:has([data-permission]) {
-  display: grid;
-  grid-template-rows: 32px minmax(0, 1fr) auto auto minmax(0, 1fr);
-  overflow: auto;
-}
-.onboarding-task .onboarding-body,
-.onboarding-body:has(.onboarding-survey-grid),
-.onboarding-body:has([data-permission]) {
-  grid-row: 3;
-  overflow: visible;
-  scrollbar-gutter: auto;
-  padding-block: 8px;
-}
-.onboarding-task .onboarding-footer > div > div:empty,
-.onboarding-task [role='status']:empty,
-.onboarding-task p:empty {
-  display: none;
-}
-.onboarding-task .onboarding-footer > div {
-  gap: 20px;
-}
-.onboarding-task .onboarding-body > .card,
-.onboarding-body [data-permission],
-.onboarding-artwork > .relative {
-  box-shadow: none;
-  background-color: var(--background);
-  border-radius: 16px;
-}
-.onboarding-task-control .onboarding-key-display {
-  gap: 18px;
-  justify-content: center;
-  background: none;
-  padding: 0;
-}
-.onboarding-task-control .onboarding-key-display [data-state='bound'] {
-  background: var(--default);
-  color: var(--foreground);
-  border-color: var(--border);
-}
-.onboarding-task-control:has([role='grid']) {
-  max-width: 380px;
-}
-.onboarding-task-control [role='group'] button {
-  justify-content: center;
-  color: var(--accent);
-}
-.onboarding-survey-grid {
-  gap: 10px 12px;
-  margin-top: 24px;
-}
-.onboarding-survey-grid .onboarding-survey-option {
-  border-radius: 12px;
-  min-height: 48px;
-  background: var(--background);
-  padding: 8px 14px;
-}
-.onboarding-survey-option:is([data-selected], :has(input:checked)) {
-  background: var(--accent-soft);
-  outline: 1px solid var(--accent);
-}
-.onboarding-content:has(.onboarding-survey-grid) {
-  padding-inline: 8px;
-}
-.onboarding-content:has(.onboarding-survey-grid) .onboarding-footer > div > div:empty {
-  display: none;
-}
-.onboarding-content:has([data-permission]) .onboarding-footer > div {
-  justify-content: flex-start;
-}
-.onboarding-artwork {
-  padding: 24px 36px 24px 0;
-  background-image: none;
-}
-.onboarding-artwork > .relative {
-  background-image: radial-gradient(var(--border) 0.85px, transparent 1px);
-  background-size: 9px 9px;
-  padding: 24px;
-}
-.onboarding-artwork .card {
-  border: 0;
-  border-radius: 15px;
-}
-.onboarding-shell .button--primary:not(.onboarding-practice-action) {
-  border-radius: 12px;
-  min-height: 38px;
-}
-@media (min-width: 900px) and (min-height: 620px) {
-  .onboarding-shell .onboarding-practice-split {
-    grid-template-columns: 1fr 1fr;
-    gap: 42px;
-    padding: 0 54px;
-    align-items: center;
-  }
-  .onboarding-practice-split .onboarding-content {
-    padding-inline: 0;
-  }
-  .onboarding-practice-split .onboarding-body {
-    justify-content: safe center;
-    scrollbar-gutter: auto;
-    padding-top: 0;
-  }
-  .onboarding-practice-split .onboarding-artwork {
-    padding: 0;
-  }
-  .onboarding-practice-split .onboarding-artwork > .relative {
-    padding: 12px;
-    background-image: none;
-  }
-  .onboarding-practice-split .onboarding-practice-host {
-    height: 348px;
-  }
-}
-[data-testid='onboarding-practice-guide'] blockquote {
-  padding-left: 16px;
-  border-left-width: 2px;
-  line-height: 1.7;
-  font-style: normal;
-  font-size: 16px;
-}
-[data-testid='onboarding-practice-guide'] kbd {
-  background: var(--surface);
-  font-weight: 600;
-}
-.onboarding-practice-value:empty {
-  display: none;
-}
-.onboarding-task .onboarding-footer,
-.onboarding-content:has(.onboarding-survey-grid) .onboarding-footer,
-.onboarding-content:has([data-permission]) .onboarding-footer {
-  grid-row: 4;
-}
-.onboarding-survey-grid .onboarding-survey-option {
-  padding: 0;
-  background: none;
-}
-.onboarding-survey-grid .radio__content:not([data-selected]) {
-  background: var(--background);
-  min-height: 48px;
-}
-.onboarding-artwork {
-  background: var(--surface);
-  align-self: center;
-}
-.onboarding-task-control:has([role='grid'][data-empty='true']) > .card {
-  border: 1px dashed var(--border);
-  padding: 4px 12px;
-}
-.onboarding-task-control [role='grid'][data-empty='true'] {
-  height: 0;
-  overflow: hidden;
-}
-.onboarding-task-control [data-slot='modal-body'] {
-  margin: 0;
-}
-.onboarding-key-display > [data-key] + [data-key] {
-  position: relative;
-  margin-left: 12px;
-}
-.onboarding-key-display > [data-key] + [data-key]::before {
-  content: '+';
-  position: absolute;
-  right: calc(100% + 10px);
-  color: var(--muted);
-}
-[data-testid='onboarding-practice-guide'] {
-  border-radius: 16px;
-  background: var(--background);
-  box-shadow: none;
-}
-[data-testid='onboarding-practice-guide'] > p {
-  min-height: 0;
-  padding: 16px 20px;
-}
-[data-testid='onboarding-practice-field'] {
-  background: var(--surface);
-  line-height: 1.7;
-}
-
-/* Reserve the same six-row footprint for each questionnaire, including translated labels. */
-.onboarding-survey-grid {
-  grid-auto-rows: 48px;
-  min-height: 344px;
-  align-content: start;
-}
-:lang(en).onboarding-survey-grid {
-  gap: 5px 12px;
-  grid-auto-rows: 38px;
-  min-height: 388px;
-  margin-top: 14px;
-}
-:lang(en).onboarding-survey-grid :is(.onboarding-survey-option, .radio__content) {
-  min-height: 38px;
-  padding-block: 0;
-}
-.onboarding-content:has(.onboarding-survey-grid) .onboarding-footer .button--primary {
-  min-width: 144px;
 }

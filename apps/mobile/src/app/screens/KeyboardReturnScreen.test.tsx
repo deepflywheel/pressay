@@ -46,6 +46,7 @@ import { Chip, Spinner } from 'heroui-native';
 
 import type { KeyboardVoiceSession } from '../AppProvider';
 import { LocaleProvider } from '../../ui/i18n';
+import { BrandMark, Wordmark } from '../../ui/primitives';
 import { useTheme } from '../../ui/theme';
 import { KeyboardReturnScreen } from './KeyboardReturnScreen';
 
@@ -123,5 +124,29 @@ describe('滑回引导的等待形态', () => {
     const renderer = render('failed');
 
     expect(statusRow(renderer.root).findAll((node) => node.type === Spinner)).toHaveLength(0);
+    expect(texts(statusRow(renderer.root))).toEqual(['滑回原 App 继续']);
+  });
+});
+
+describe('键盘回程示意图', () => {
+  it('用手机底边提示滑动方向，展开返回帮助不改变麦克风状态', () => {
+    const renderer = render('sustained');
+    const root = renderer.root;
+    expect(root.findByType(BrandMark).props.size).toBe(49);
+    expect(root.findByType(Wordmark).props.height).toBe(22);
+    expect(texts(root)).toContain('沿屏幕底边向右滑动');
+    const button = root.find(
+      (node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'button',
+    );
+    const hint = '点左上角，或打开 App 切换器回到刚才的 App。';
+    expect(texts(root)).not.toContain(hint);
+    act(() => button.props.onPress());
+    expect(button.props.accessibilityState.expanded).toBe(true);
+    expect(texts(root)).toContain(hint);
+    expect(texts(statusRow(root))).toEqual(['麦克风已开启，回去后开始说话']);
+    act(() => button.props.onPress());
+    expect(button.props.accessibilityState.expanded).toBe(false);
+    expect(texts(root)).not.toContain(hint);
+    act(() => renderer.unmount());
   });
 });

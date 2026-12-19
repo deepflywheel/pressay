@@ -10,7 +10,11 @@ import { sourceFiles } from '../../support/source-files.js';
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const hubSource = readFileSync(path.join(appRoot, 'src/renderer/hub/main.tsx'), 'utf8');
 const homeSource = readFileSync(path.join(appRoot, 'src/renderer/hub/pages/home-page.tsx'), 'utf8');
-const homeShellSource = readFileSync(path.join(appRoot, 'src/renderer/hub/main.tsx'), 'utf8');
+const homeStyles = readFileSync(path.join(appRoot, 'src/renderer/hub/pages/home-page.css'), 'utf8');
+const accountMenuSource = readFileSync(
+  path.join(appRoot, 'src/renderer/hub/account-menu.tsx'),
+  'utf8',
+);
 const settingsSource = readFileSync(
   path.join(appRoot, 'src/renderer/hub/settings/dialog.tsx'),
   'utf8',
@@ -76,47 +80,40 @@ describe('Hub 信息架构', () => {
     for (const label of ['首页', '历史记录', '词典']) {
       expect(hubSource).toContain(`label: '${label}'`);
     }
-    // The sidebar footer contains only three infrequently used destinations. Sign-out is in the account section of Settings.
-    const bottom = ['账户', '设置', '帮助'].map((label) =>
-      hubSource.indexOf(`<SidebarAction label="${label}"`),
-    );
-
-    expect(hubSource).not.toMatch(/退出登录|SignOutDialog|signOut/u);
-    expect(bottom.every((index) => index > -1)).toBe(true);
-    expect([...bottom].sort((left, right) => left - right)).toEqual(bottom);
-    expect(hubSource).toContain('mt-auto');
-    expect(hubSource).not.toContain('UtilityButton');
-    expect(hubSource).not.toContain('联系我们');
+    const menu = accountMenuSource;
+    expect(hubSource.indexOf('<AccountMenu')).toBeGreaterThan(hubSource.indexOf('mt-auto'));
+    expect(menu).toContain("aria-label={t('sidebar.menu')}");
+    expect(menu).toContain('<Dropdown.Popover placement="top start"');
+    expect(menu).toContain('id="account"');
+    expect(menu).toContain('<SignOutDialog');
+    expect(menu).toContain('profile-landscape');
+    for (const section of ['general', 'help', 'about']) expect(menu).toContain(`'${section}'`);
+    expect(hubSource).not.toContain('SidebarAction');
   });
 
-  it('主区直接铺在页面底上独立滚动，不再包大内容卡；侧栏以 separator 细线分界', () => {
-    // hub "Window Skeleton" based on HeroUI Pro application template: No large cards covering the main area, each block is a default white card.
-    const mainClass = /data-testid="hub-main"[\s\S]*?className=\{`([^`]+)`\}/.exec(hubSource)?.[1];
-
-    expect(hubSource).toContain('<main\n        data-testid="hub-main"');
-    expect(hubSource).not.toContain('hub-content-card');
-    expect(hubSource).not.toMatch(/<Card\b/u);
-    // Top edge by platform branch: On macOS, scroll from the bottom of the title bar; on Windows, scroll from the top of the window.
-    expect(mainClass).toContain("ownsTitleBar ? 'mt-[52px]' : ''");
+  it('侧栏内嵌，主区无外框，固定筛选工具栏并独立滚动结果', () => {
+    const mainClass = /data-testid="hub-main"\s+className="([^"]+)"/u.exec(hubSource)?.[1];
     expect(mainClass).toContain('overflow-y-auto');
-    expect(mainClass).not.toMatch(/\b(?:rounded|bg|shadow|m[rlb])-/u);
-    // The inset sidebar keeps its width and 12px horizontal padding at minimum window size.
-    expect(hubSource).toContain(
-      '<nav className="relative flex w-[202px] shrink-0 flex-col px-3 pb-4">',
+    expect(mainClass).not.toMatch(/\b(?:rounded|bg|shadow|mt)-/u);
+    expect(hubSource).not.toMatch(/<Card\b/u);
+    expect(hubSource).toContain('ownsTitleBar ? <div data-drag');
+    expect(hubSource).toContain('w-[202px] shrink-0 flex-col rounded-[19px] bg-background px-3');
+    // Only the results scroll. Keep the title and filters in reach during a batch action.
+    const style = readFileSync(
+      path.join(appRoot, 'src/renderer/hub/pages/page-layout.css'),
+      'utf8',
     );
-    expect(hubSource).not.toMatch(/shadow-\[inset/u);
-    // Three pages share the same main container: maximum width 1024px, left and right margins 20px, block spacing 16px, bottom margin 40px; page header 64px.
+    expect(style).toMatch(/\.data-page\s*\{[^}]*--page-inset: 28px;[^}]*height: 100%;/u);
+    expect(style).toMatch(/\.data-scroll\s*\{[^}]*min-height: 0;[^}]*overflow-y: auto;/u);
     expect(pageLayoutSource).toContain(
-      "export const HUB_PAGE_CLASS = 'mx-auto flex w-full max-w-5xl flex-col gap-4 px-5 pb-10';",
+      '<div data-drag className="flex min-h-10 shrink-0 items-center justify-between gap-6">',
     );
-    expect(pageLayoutSource).toContain(
-      '<div data-drag className="flex h-16 shrink-0 items-center justify-between gap-6">',
-    );
-    // The segmented text block in the details pop-up is placed on the pop-up layer, still taking the secondary card, not included in this list.
-    const historyPage = historySource.slice(0, historySource.indexOf('function DetailSection'));
-    for (const page of [homeSource, historyPage, dictionarySource]) {
-      expect(page).toContain('className={HUB_PAGE_CLASS}');
-      // The main blocks are placed directly at the bottom of the page: no nested secondary or tertiary cards are used.
+    for (const page of [historySource, dictionarySource]) {
+      expect(page).toContain('className="data-page"');
+      expect(page).toContain('className="data-scroll"');
+      expect(page.indexOf('className="data-scroll"')).toBeGreaterThan(
+        page.indexOf('className="data-toolbar"'),
+      );
       expect(page).not.toMatch(/<Card variant="(?:secondary|tertiary)"/u);
     }
     // The search box and dropdown in the tool row are set to secondary in HeroUI Pro tool rows, regardless of the surface:
@@ -132,26 +129,24 @@ describe('Hub 信息架构', () => {
     }
   });
 
-  it('首页口号取展示标题 48/56，宽主区取 52/60，其余页名保持顶栏标题 20/28', () => {
-    expect(homeSource).toContain(
-      `<h1 className="home-title text-balance break-keep text-foreground">{t('home.title')}</h1>`,
-    );
-    expect(homeSource).not.toContain('text-4xl');
-    expect(pageLayoutSource).toContain(
-      '<h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>',
+  it('首页山景和自适应标题与其他页面的顶栏标题区分', () => {
+    expect(homeSource).toContain('home-panorama pressay-ridge');
+    expect(homeSource).toContain('<h1 className="home-title text-balance text-foreground">');
+    expect(homeStyles).toContain('font-size: clamp(32px, 4.8cqw, 41px)');
+    expect(homeStyles).toContain('mask-composite: intersect');
+    expectSourceToContain(
+      pageLayoutSource,
+      '<h1 className="text-[32px] leading-10 font-semibold tracking-tight text-foreground">{title}</h1>',
     );
   });
 
-  it('洞察四卡照 Pro 统计卡行：放得下一行四张，最小窗口回落两列，数值与单位不折行', () => {
-    expectSourceToContain(
-      homeSource,
-      '<section data-testid="home-insights" className="@container flex flex-col gap-3">',
-    );
-    expectSourceToContain(
-      homeSource,
-      '<div data-testid="home-insight-grid" className="grid grid-cols-2 gap-3 @min-[704px]:grid-cols-4">',
-    );
-    // Breakpoint at container query at 704px: 4 items per line in a 1200-width window, falling to 2 columns in a 900-width minimum window.
+  it('洞察四项以分隔线对齐，最小窗口回落两列，数值与单位不折行', () => {
+    expect(homeSource).toContain("aria-label={t('home.insights')}");
+    expect(homeSource).toContain('data-testid="home-insight-grid" className="home-values"');
+    expect(homeStyles).toContain('grid-template-columns: 0.76fr 1fr 1fr 0.91fr;');
+    expect(homeStyles).toContain('border-left: 1px solid var(--separator);');
+    expect(homeStyles).toContain('@container home (width < 780px)');
+    expect(homeStyles).toContain('grid-template-columns: 1fr 1fr;');
     const values =
       homeSource.match(/<div className="flex[^"]*items-baseline gap-1\.5[^"]*">/gu) ?? [];
 
@@ -162,17 +157,17 @@ describe('Hub 信息架构', () => {
     }
   });
 
-  it('首页按权限修复、洞察三卡、核心用法组织，额度与最近记录都不在首页', () => {
-    const header = homeSource.indexOf('<header data-drag');
+  it('首页按权限修复、四项洞察、核心用法组织，额度与最近记录都不在首页', () => {
+    const header = homeSource.indexOf('data-testid="home-intro"');
     const permission = homeSource.indexOf('<PermissionNotice');
     const insights = homeSource.indexOf('data-testid="home-insights"');
     const speed = homeSource.indexOf('<SpeedCard');
 
     expect(header).toBeGreaterThan(-1);
-    expect(header).toBeGreaterThan(permission);
+    expect(permission).toBeGreaterThan(header);
     expect(insights).toBeGreaterThan(permission);
     expect(speed).toBeGreaterThan(insights);
-    expect(homeSource.indexOf('<TimeSavedCard')).toBeLessThan(speed);
+    expect(homeSource.indexOf('<TimeCard')).toBeLessThan(speed);
     expect(homeSource.indexOf('<WordsCard')).toBeLessThan(speed);
     expect(homeSource).not.toContain('<AppsCard');
     expect(homeSource).not.toContain('<StreakCard');
@@ -188,19 +183,16 @@ describe('Hub 信息架构', () => {
     expect(homeSource).not.toContain('wordsLimitPerPeriod');
   });
 
-  it('页内分区标题取 20/28、600 中性灰，分区头动作取 sm tertiary', () => {
-    for (const key of ['home.insights', 'modes.title']) {
-      expectSourceToContain(
-        homeSource,
-        `<h2 className="text-xl font-semibold tracking-tight text-muted">{t('${key}')}</h2>`,
-      );
-    }
-    // The partition title is below the homepage slogan of 48/600; the entry name is taken from the HeroUI card title, which is 14/500.
-    expectSourceToContain(homeSource, '<h3 className="text-sm font-medium text-foreground">');
-    expect(homeSource).toMatch(/size="sm"\s+variant="tertiary"/u);
-    // The tool bar has the option to cancel the selection of tertiary, and the search function now uses the SearchField instead of the icon button; the Hub page does not use the outline button.
+  it('输入方式逐行排列，编辑与试用入口使用轻量动作', () => {
+    expect(homeSource).toContain('className="home-mode"');
+    expect(homeSource).toContain("t('home.mode_title')");
+    expect(homeSource).toContain("t('home.try')");
+    expect(homeSource).toContain('bridge().windows.openOnboarding()');
+    expect(homeStyles).toContain('min-height: 65px;');
+    expect(homeSource).toMatch(/size="sm"\s+variant="ghost"/u);
+    // The header switches between adding a word and finishing batch mode.
     expect(dictionarySource).toContain(
-      '<Button variant="tertiary" size="sm" onPress={clearSelection}>',
+      'onPress={selecting ? finishSelecting : () => setAdding(true)}',
     );
     expect(dictionarySource).not.toContain('IconButton');
     expect(dictionarySource).not.toMatch(/searching|setSearching|restoreSearchFocus/u);
@@ -215,15 +207,13 @@ describe('Hub 信息架构', () => {
     }
   });
 
-  it('空状态照 Pro 模板是图标块加标题与说明，不放品牌符号；确认框保留右上角关闭', () => {
+  it('空状态使用灰色图标加标题与说明，不放品牌符号；确认框保留右上角关闭', () => {
     const empty = pageLayoutSource.slice(
       pageLayoutSource.indexOf('export function EmptyState'),
       pageLayoutSource.indexOf('export function SegmentedTabs'),
     );
 
-    expect(empty).toContain(
-      'className="flex size-12 items-center justify-center rounded-2xl bg-surface text-muted shadow-surface"',
-    );
+    expect(empty).toContain('className="mb-2 flex items-center justify-center text-muted"');
     expect(empty).toContain(
       '<div className="text-base font-semibold text-foreground">{title}</div>',
     );
@@ -252,7 +242,7 @@ describe('Hub 信息架构', () => {
     );
     expect(homeSource).not.toContain('GAUGE_ARC');
     expect(homeSource).not.toContain('欢迎使用 Pressay');
-    expect(homeSource).toContain('<ShortcutKeys binding={binding} variant="light" />');
+    expect(homeSource).toContain('<ShortcutKeys binding={binding} />');
     expect(homeSource).toContain('<ShortcutRecorder');
     expect(homeSource).not.toContain('<PressayMark');
     expect(homeSource).not.toContain('linear-gradient');
@@ -261,25 +251,18 @@ describe('Hub 信息架构', () => {
     expect(homeSource).not.toContain('/ 60_000');
   });
 
-  it('侧栏额度卡沉在高频页面与低频入口之间，升级入口打开官网套餐说明', () => {
-    const quota = hubSource.indexOf('<SidebarQuota />');
-
+  it('侧栏用量位于主导航和账户菜单之间，升级链接进入官网定价页', () => {
+    const quota = hubSource.indexOf('<SidebarQuota auth={auth}');
     expect(quota).toBeGreaterThan(hubSource.indexOf('NAV_ITEMS.map'));
-    expect(quota).toBeLessThan(hubSource.indexOf('<SidebarAction label="账户"'));
-    expectSourceToContain(sidebarQuotaSource, '<Card data-testid="sidebar-quota"');
-    expectSourceToContain(sidebarQuotaSource, '<Meter');
-    expectSourceToContain(sidebarQuotaSource, "t('quota.get_more')");
-    expectSourceToContain(
-      sidebarQuotaSource,
-      "t(realtime ? 'quota.upgrade_pro' : 'quota.upgrade')",
-    );
-    expectSourceToContain(sidebarQuotaSource, "localizedBillingUrl(locale, 'pricing')");
-    expectSourceToContain(sidebarQuotaSource, 'window.open(pricingUrl)');
-    expectSourceToContain(sidebarQuotaSource, 'pro || !pricingUrl');
-    // Does not appear as a whole block when there are no snapshots or unlimited (Pro) mode; see sidebar-plan.dom.test.ts for behavioral examples.
-    expectSourceToContain(sidebarQuotaSource, 'if (!quota || !limit) return null;');
-    expect(sidebarQuotaSource).not.toContain('quota.notify_pro');
-    expect(sidebarQuotaSource).not.toContain('checkout');
+    expect(quota).toBeLessThan(hubSource.indexOf('<AccountMenu'));
+    expect(sidebarQuotaSource).toContain('<aside data-testid="sidebar-quota"');
+    expect(sidebarQuotaSource).toContain('<Meter');
+    expect(sidebarQuotaSource).toContain("'quota.realtime_title' : 'quota.get_more'");
+    expect(sidebarQuotaSource).toContain("t('quota.upgrade_pro')");
+    expect(sidebarQuotaSource).toContain("localizedBillingUrl(locale, 'pricing')");
+    expect(sidebarQuotaSource).toContain('window.open(pricingUrl)');
+    expect(sidebarQuotaSource).toContain("!quota || !limit || auth.entitlement?.source === 'pro'");
+    expect(sidebarQuotaSource).not.toMatch(/checkout|<Card/u);
   });
 
   it('历史行是时间、正文、动作三列网格，动作是悬停才浮出的图标钮', () => {
@@ -289,11 +272,20 @@ describe('Hub 信息架构', () => {
       historySource.indexOf('function HistorySkeleton'),
     );
 
-    expectSourceToContain(row, 'className="group grid grid-cols-[58px_minmax(0,1fr)_auto]');
+    expectSourceToContain(row, 'className="group history-row"');
+    const style = readFileSync(
+      path.join(appRoot, 'src/renderer/hub/pages/page-layout.css'),
+      'utf8',
+    );
+    expect(style).toMatch(
+      /\.history-row\s*\{[^}]*display: grid;[^}]*grid-template-columns: 60px minmax\(0, 1fr\) auto;/u,
+    );
+    expect(style).toContain('.history-row .row-actions');
+    expect(style).toContain('min-width: 152px;');
     // The hover and focus of the paired transparent elements are only applied by `.row-actions`; they are often displayed when there is a fault record, a persistent retry option, a copy receipt is active, a retry process is in progress, or the menu is open.
     expectSourceToContain(
       row,
-      "className={`row-actions -my-[5px] ml-4 flex shrink-0 items-center gap-1${needsAttention || retry || copied || recovery.busy || menuOpen ? ' opacity-100' : ''}`}",
+      "className={`row-actions flex min-h-9 items-center justify-end gap-1 text-muted${needsAttention || retry || copied || recovery.busy || menuOpen ? ' opacity-100' : ''}`}",
     );
     expect(row).not.toMatch(/opacity-0|group-hover|hover:bg/u);
     expectSourceToContain(row, '{copied ? <CheckIcon /> : <CopyIcon />}');
@@ -363,7 +355,7 @@ describe('Hub 信息架构', () => {
     expect(rowActions).not.toMatch(/display|visibility|width|scale/u);
   });
 
-  it('历史页头下照 Pro Orders 是说明行加工具行，不再有 Typeless 式两行卡', () => {
+  it('历史页头保留本地存储说明与工具行，滚动区域仅含列表', () => {
     const header = historySource.indexOf('<PageHeader title="历史记录" />');
     const description = historySource.indexOf('data-testid="history-description"');
     const toolbar = historySource.indexOf('data-testid="history-toolbar"');
@@ -373,10 +365,11 @@ describe('Hub 信息架构', () => {
     expect(toolbar).toBeGreaterThan(description);
     expectSourceToContain(
       historySource,
-      'className="max-w-[620px] text-sm text-muted">{t(\'history.private_note\')}</p>',
+      'className="mt-3 text-sm leading-relaxed text-muted">{t(\'history.private_note\')}</p>',
     );
     const tools = historySource.slice(toolbar, historySource.indexOf('{!loaded ?'));
 
+    expect(tools).toContain('data-testid="data-scroll"');
     expect(tools.indexOf('<SegmentedTabs<HistoryMode>')).toBeLessThan(tools.search(/<Select\s/u));
     expect(historySource).not.toMatch(
       /history\.keep_note|history\.private_title|DriveIcon|LockIcon|<Separator/u,
@@ -402,7 +395,15 @@ describe('Hub 信息架构', () => {
   });
 
   it('词典是来源筛选的网格，行尾操作随焦点、菜单和选择状态显示，编辑走弹窗', () => {
-    expect(dictionarySource).toContain('grid-cols-[repeat(auto-fill,minmax(200px,1fr))]');
+    const style = readFileSync(
+      path.join(appRoot, 'src/renderer/hub/pages/page-layout.css'),
+      'utf8',
+    );
+    expect(dictionarySource).toContain('data-testid="dictionary-grid" className="dictionary-grid"');
+    expect(style).toMatch(
+      /\.dictionary-grid\s*\{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/u,
+    );
+    expect(style).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
     for (const key of [
       'dictionary.tab_all',
       'dictionary.source_learned',
@@ -412,15 +413,24 @@ describe('Hub 信息架构', () => {
     }
 
     expect(dictionarySource).toContain('<DictionaryEditDialog');
-    expect(dictionarySource).toContain("<MoreMenu label={t('action.more')} open={menuOpen}");
-    expect(dictionarySource).toContain('const selecting = selected.size > 0;');
+    expectSourceToContain(
+      dictionarySource,
+      '<MoreMenu label={t(\'action.more\')} variant="ghost" open={menuOpen}',
+    );
+    expect(dictionarySource).toContain('const [selecting, setSelecting] = useState(false);');
     expect(dictionarySource).toContain(
-      '<div data-testid="dictionary-cell-actions" className="flex shrink-0 items-center gap-2">',
+      'data-testid="dictionary-cell-actions" className="dictionary-actions"',
+    );
+    expect(style).toContain(
+      ".dictionary-cell:not(:hover, :focus-within, [data-open='true']) .dictionary-actions",
     );
     expect(dictionarySource).not.toMatch(/row-actions|opacity-100|group-hover|hover:bg/u);
-    // Checkboxes are placed on a white card with secondary styling; small visual controls maintain a quiet scale: the hit area extends outward to 36×36 using pseudo-elements.
+    // Batch mode exposes a full-width checkbox that occupies the entire 41px tile.
     expect(dictionarySource).toMatch(/<Checkbox\s+data-user-content\s+variant="secondary"/u);
-    expect(dictionarySource.match(/after:-inset-2\.5/gu)).toHaveLength(1);
+    expect(style).toMatch(
+      /\.dictionary-cell :is\(\.checkbox, \.checkbox__content\)\s*\{[^}]*width: 100%;[^}]*height: 100%;/u,
+    );
+    expect(style).toContain('height: 41px;');
     expect(moreMenuSource).not.toContain('TRIGGER_SIZE');
     expect(dictionarySource).not.toContain('SOURCE_GROUPS');
 
@@ -432,7 +442,7 @@ describe('Hub 信息架构', () => {
 
   it('词条格的行内更多菜单只有一份实现，页面不手写菜单与收起逻辑', () => {
     for (const page of [historySource, dictionarySource]) {
-      expect(page).not.toContain('role="menu"');
+      expect(page).not.toMatch(/<\w+[^>]*\srole="menu"/u);
       expect(page).not.toContain("addEventListener('mousedown'");
       expect(page).toContain('<MoreMenuItem');
     }
@@ -470,14 +480,20 @@ describe('Hub 信息架构', () => {
     // Deletion is a destructive item: The deletion markers in the additional menu are marked as danger. The menu items adopt the HeroUI dangerous variant, and the icons have the same color.
     expect(moreMenuSource).toContain("variant={item.props.danger ? 'danger' : 'default'}");
     expect(moreMenuSource).not.toContain('min-w-[140px]');
-    expect(dictionarySource).toContain('<MoreMenuItem danger onSelect={onRemove}>');
+    expectSourceToContain(
+      dictionarySource,
+      '<MoreMenuItem icon={<TrashIcon />} danger onSelect={onRemove}>',
+    );
     // AlertDialog is designed to be 400 pixels wide as per the official example; Modal takes sm/md/lg size versions.
     expect(modalSource).toContain(
       '<AlertDialog.Dialog role="dialog" className="sm:max-w-[400px]">',
     );
     expect(modalSource).not.toContain('size="full"');
     // Header actions should use smaller font sizes; no buttons on the Hub should be in large font sizes.
-    expect(dictionarySource).toContain('<Button size="sm" onPress={() => setAdding(true)}>');
+    expectSourceToContain(
+      dictionarySource,
+      'className="dictionary-primary" size="sm" onPress={selecting ? finishSelecting : () => setAdding(true)}',
+    );
     for (const source of [
       hubSource,
       homeSource,
@@ -493,6 +509,12 @@ describe('Hub 信息架构', () => {
   it('设置弹窗的导航状态只用深浅模式语义色', () => {
     expect(settingsSource).not.toContain('text-[rgba(17,17,17,1)]');
     expect(settingsSource).not.toContain('bg-[rgba(119,119,119');
+    expect(settingsSource).toContain('max-h-[596px] w-full max-w-[864px]');
+    expect(settingsSource).toContain('w-[184px]');
+    expect(aboutSource).toContain('settings-poster pressay-ridge');
+    expect(helpSource).toContain('settings-poster pressay-shore');
+    expect(settingsSource).toContain("querySelector('#settings-privacy-group')");
+    expect(generalSettingsSource).toContain('id="settings-privacy-group"');
   });
 
   it('设置弹窗导航与侧栏是同一套导航语言，不各自为政', () => {
@@ -502,12 +524,12 @@ describe('Hub 信息架构', () => {
       'utf8',
     );
 
-    expect(homeShellSource).toContain('<NavButton');
+    expect(hubSource).toContain('<NavButton');
     expect(settingsSource).toContain('<NavButton');
-    // Selected state: HeroUI Pro sidebar; neutral default background with 500 characters; unselected items only have muted icons.
-    expect(navButtonSource).toContain("current ? 'bg-default font-medium' : 'font-normal'");
-    expect(navButtonSource).toContain("current ? '' : 'text-muted'");
-    expect(navButtonSource).toContain('rounded-2xl px-2');
+    // Sidebar and settings use the same neutral selected surface and foreground icons.
+    expect(navButtonSource).toContain("current ? 'bg-default font-semibold' : 'font-medium'");
+    expect(navButtonSource).toContain("aria-current={current ? 'page' : undefined}");
+    expect(navButtonSource).toContain('rounded-[10px] px-2.5 text-left text-foreground');
     expect(navButtonSource).not.toMatch(/accent/u);
     expect(settingsSource).not.toContain('nav-active');
     // The old 14px/16px font-normal is causing Chinese characters to be crowded together and unable to separate.
@@ -519,15 +541,13 @@ describe('Hub 信息架构', () => {
     expect(iconsSource).not.toMatch(/strokeWidth|variant/u);
     expect(hubSource).not.toContain('variant="navigation"');
     expect(settingsSource).not.toContain('variant="navigation"');
-    for (const name of [
-      'HomeIcon',
-      'HistoryIcon',
-      'DictionaryIcon',
-      'UserIcon',
-      'GearIcon',
-      'HelpIcon',
-    ]) {
+    for (const name of ['HomeIcon', 'HistoryIcon', 'DictionaryIcon']) {
       expect(hubSource).toContain(`<${name} />`);
+    }
+    expect(accountMenuSource).toContain('<UserIcon />');
+    expect(accountMenuSource).toContain('<Icon />');
+    for (const assignment of ["'general', GearIcon", "'help', HelpIcon", "'about', InfoIcon"]) {
+      expect(accountMenuSource).toContain(assignment);
     }
     for (const name of ['UserIcon', 'GearIcon', 'InfoIcon', 'HelpIcon']) {
       expect(settingsSource).toContain(`<${name} />`);
@@ -635,12 +655,12 @@ describe('Hub 信息架构', () => {
     expect(localizationSource).toContain("'settings.auto_device': '自动选择（{value}）'");
   });
 
-  it('设置四个分区都在弹窗内打开，导航不混站外链接', () => {
+  it('弹窗内依次打开账户、设置、帮助、关于四个分区，导航不混站外链接', () => {
     const order = [
       "key: 'account'",
       "key: 'general', label: '设置'",
-      "key: 'about'",
       "key: 'help'",
+      "key: 'about'",
     ].map((token) => settingsSource.indexOf(token));
 
     expect(settingsSource).not.toContain("key: 'privacy'");
@@ -651,8 +671,13 @@ describe('Hub 信息架构', () => {
     // The title bar will only display the current partition name, without the "Pressay Settings" and partition summary.
     expect(settingsSource).toContain('{SECTIONS.find((item) => item.key === shown)?.label}');
     expect(settingsSource).not.toContain('SECTION_SUMMARIES');
-    // The help section on the Hub side opens the help section for settings, rather than directly opening the browser.
-    expect(hubSource).toContain("setSettingsSection('help')");
+    // All settings destinations use the in-app dialog, including Help.
+    expect(hubSource).toContain('onOpen={setSettingsSection}');
+    for (const key of ['account', 'general', 'help', 'about']) {
+      expect(accountMenuSource).toContain(`key === '${key}'`);
+    }
+    expect(accountMenuSource).toContain('onOpen(key)');
+    expect(accountMenuSource).not.toContain('window.open');
     expect(hubSource).toContain("setSettingsSection('general')");
     expect(hubSource).not.toContain("localizedWebUrl(locale, '/help')");
   });
@@ -696,7 +721,6 @@ describe('Hub 信息架构', () => {
     expect(generalSettingsSource).toContain('preferences.punctuationStyle');
     expect(generalSettingsSource).toContain('preferences: { punctuationStyle }');
     expect(generalSettingsSource).toContain('preferences.speechProvider');
-    expect(privacySource).toContain('settings.speech.priority');
     // Language is a soft hint, leave it blank for the default value; description is included within the selector, and the line itself does not have a small font.
     expectSourceToContain(
       generalSettingsSource,
@@ -707,7 +731,14 @@ describe('Hub 信息架构', () => {
     );
     expect(localizationSource).not.toContain('顺序表示识别提示优先级');
     expect(privacySource).toContain('<SettingSection title="隐私">');
-    expectSourceToContain(privacySource, 'bridge().speech.getProviders()');
+    const providers = readFileSync(
+      path.join(appRoot, 'src/renderer/shared/speech-providers.tsx'),
+      'utf8',
+    );
+    expect(privacySource).toContain('<ProviderOptions');
+    expect(providers).toContain('settings.speech.priority');
+    expectSourceToContain(providers, 'bridge().speech.getProviders()');
+    expectSourceToContain(providers, 'bridge().auth.updateSpeechProvider(id)');
     expect(privacySource).not.toContain('updateSpeechProvider');
   });
 
@@ -722,38 +753,37 @@ describe('Hub 信息架构', () => {
     expect(privacySource).toContain('onPress={onOpenHistory}');
   });
 
-  it('关于是只读页：版本与检查更新之后依次是隐私政策、服务条款', () => {
-    const order = ['title="版本"', "open('/privacy')", "open('/terms')"].map((token) =>
-      aboutSource.indexOf(token),
-    );
+  it('关于是只读页，版本与检查更新之后依次是版本说明、隐私政策、服务条款', () => {
+    const order = [
+      'title="版本"',
+      'label="检查更新"',
+      "open('/updates')",
+      "open('/privacy')",
+      "open('/terms')",
+    ].map((token) => aboutSource.indexOf(token));
 
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((left, right) => left - right)).toEqual(order);
-    expect(aboutSource).toContain('label="检查更新"');
     // Only internal paths are stored. The language prefix is determined by localizedWebUrl based on the current interface language.
     // Writing fixed URLs will send English and Chinese users to Simplified Chinese websites (the localization rules).
     expect(aboutSource).toContain('window.open(localizedWebUrl(locale, path))');
     expect(aboutSource).not.toContain('https://pressay.ai');
-    // Version notes are included in the help, no need to repeat the "View Product Updates" section; both switches and guidance do not belong under "About".
     expect(aboutSource).not.toContain('查看产品更新');
-    expect(aboutSource).not.toContain('/updates');
     expect(aboutSource).not.toContain('Switch');
     expect(aboutSource).not.toContain('openOnboarding');
   });
 
-  it('帮助分区依次提供使用引导、帮助中心、版本说明与联系我们', () => {
-    const order = [
-      'title="使用引导"',
-      'title="帮助中心"',
-      'title="版本说明"',
-      "title={t('help.contact_us')}",
-    ].map((token) => helpSource.indexOf(token));
+  it('帮助分区依次提供使用引导、帮助中心与联系我们，版本说明仅在关于展示', () => {
+    const order = ['title="使用引导"', 'title="帮助中心"', "title={t('help.contact_us')}"].map(
+      (token) => helpSource.indexOf(token),
+    );
 
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((left, right) => left - right)).toEqual(order);
     expect(helpSource).toContain('bridge().windows.openOnboarding()');
     expect(helpSource).toContain("open('/help')");
-    expect(helpSource).toContain("open('/updates')");
+    expect(helpSource).toContain("open('/contact')");
+    expect(helpSource).not.toContain('/updates');
     expect(helpSource).toContain('window.open(localizedWebUrl(locale, path))');
   });
 
@@ -782,7 +812,7 @@ describe('Hub 信息架构', () => {
   it('额度有限的免费版在账户页看到升级入口，打开当前语言的定价页', () => {
     expect(accountSource).toContain("typeof auth.quota?.wordsLimitPerPeriod === 'number'");
     expect(accountSource).toContain("label={t('quota.upgrade')}");
-    // "Upgrade" is consistent with the sidebar quota card, taking primary. It is the only item in the settings that is set to primary.
+    // Keep the account upgrade primary while the sidebar uses a compact text link.
     expect(accountSource.match(/tone="upsell"/gu)).toHaveLength(1);
     expect(settingsControlsSource).toContain("tone === 'upsell' ? 'primary'");
     expect(accountSource).toContain("localizedBillingUrl(locale, 'pricing')");

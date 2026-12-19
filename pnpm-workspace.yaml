@@ -43,6 +43,8 @@ patchedDependencies:
   '@electron/node-gyp@10.2.0-electron.1': patches/@electron__node-gyp@10.2.0-electron.1.patch
   # query-string 7 loads the patched decoder through CommonJS.
   query-string@7.1.3: patches/query-string@7.1.3.patch
+  # Nova must keep aria-controls pointing at the sidebar when the menu opens.
+  starlight-theme-nova@0.12.3: patches/starlight-theme-nova@0.12.3.patch
 overrides:
   '@electron/rebuild': 3.7.1
   '@electron/node-gyp': 10.2.0-electron.1

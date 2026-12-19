@@ -42,9 +42,9 @@ export const STATUS_PAGE: {
     'zh-TW': '服務在使用時檢查',
   },
   detail: {
-    'zh-CN': '此页面不会从浏览器发起实时探测',
-    'en-US': 'This page does not run live checks from your browser',
-    'zh-TW': '此頁面不會從瀏覽器發起即時探測',
+    'zh-CN': '此页仅确认官网已加载，不会检测其他服务。',
+    'en-US': 'This page only confirms that the Pressay website loaded.',
+    'zh-TW': '此頁僅確認官網已載入，不會檢測其他服務。',
   },
   web: {
     'zh-CN': '官网',
@@ -72,8 +72,8 @@ export const STATUS_PAGE: {
     'zh-TW': '使用時檢查',
   },
   checkedOnRequest: {
-    'zh-CN': '每次使用时实时检查',
+    'zh-CN': '每次请求时检查',
     'en-US': 'Checked on each request',
-    'zh-TW': '每次使用時即時檢查',
+    'zh-TW': '每次請求時檢查',
   },
 };

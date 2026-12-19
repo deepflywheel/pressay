@@ -1,0 +1,348 @@
+.privacy-section,
+#open-source {
+  display: grid;
+  place-items: center;
+  min-height: var(--home-screen);
+  padding-block: clamp(84px, 11svh, 138px);
+}
+.privacy-content {
+  text-align: center;
+}
+#privacy-title,
+#source-title {
+  font-weight: 550;
+  font-size: clamp(34px, 4.35vw, 62px);
+  letter-spacing: -0.048em;
+  line-height: 1.24;
+  text-wrap: balance;
+}
+.privacy-reason,
+.source-license {
+  font-size: clamp(17px, 1.5vw, 21px);
+  color: var(--muted);
+  line-height: 1.7;
+  margin-top: clamp(20px, 3.1svh, 30px);
+  text-wrap: balance;
+}
+.privacy-reason {
+  max-width: 46em;
+  margin-inline: auto;
+}
+.privacy-reason strong {
+  color: var(--foreground);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dictation-route {
+  --symbol-width: clamp(60px, 6vw, 80px);
+  display: grid;
+  grid-template-columns: 1fr 1.08fr 1fr 1.08fr 1fr;
+  align-items: start;
+  max-width: 990px;
+  margin: clamp(56px, 10svh, 94px) auto clamp(42px, 7svh, 70px);
+}
+.route-node {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  font-size: clamp(15px, 1.4vw, 18px);
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+}
+.route-node small {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+  text-wrap: balance;
+}
+.route-symbol {
+  width: var(--symbol-width);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-node='device'] .route-symbol {
+  transform: scale(1.12);
+  stroke-width: 1.75;
+}
+.route-sound {
+  stroke-width: 2.5;
+}
+.route-leg {
+  --direction: 0deg;
+  --route-weight: 1px;
+  position: relative;
+  display: grid;
+  height: calc(var(--symbol-width) * 64 / 88);
+  align-items: center;
+  font-size: clamp(14px, 1.2vw, 16px);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.route-leg > span {
+  position: absolute;
+  bottom: calc(50% + 16px);
+  justify-self: center;
+  white-space: nowrap;
+}
+.route-leg i {
+  display: block;
+  position: relative;
+  height: var(--route-weight);
+  background: currentColor;
+  transform: rotate(var(--direction));
+}
+.route-leg[data-transfer='audio'] {
+  --direction: 180deg;
+  --route-weight: 2px;
+  color: var(--foreground);
+  font-weight: 500;
+}
+.route-leg i::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-top: var(--route-weight) solid currentColor;
+  border-right: var(--route-weight) solid currentColor;
+  transform: translateY(-50%) rotate(45deg);
+}
+.route-packet {
+  position: absolute;
+  pointer-events: none;
+  inset: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+}
+.route-packet svg {
+  flex: none;
+  width: 32px;
+  height: 24px;
+  padding: 3px 4px;
+  background: var(--paper);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  /* Keep the glyph upright when the track changes direction. */
+  rotate: calc(-1 * var(--direction));
+}
+.privacy-content .privacy-link,
+.source-content .source-repository {
+  color: var(--foreground);
+  gap: 10px;
+  min-height: 44px;
+  font-size: 17px;
+  font-weight: 550;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.privacy-link, .source-repository) svg:last-child {
+    transition: transform 180ms ease-out;
+  }
+  .privacy-link:hover svg:last-child {
+    transform: translateX(3px);
+  }
+  .source-repository:hover svg:last-child {
+    transform: translate(2px, -2px);
+  }
+}
+#open-source {
+  position: relative;
+  isolation: isolate;
+  background: var(--mist);
+}
+#open-source::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(var(--paper), var(--mist) 24% 76%, var(--paper));
+}
+.source-content {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  align-items: center;
+  gap: 5%;
+  max-width: 1100px;
+  padding-left: 18px;
+}
+#source-title {
+  font-size: clamp(32px, 3.8vw, 57px);
+  line-height: 1.29;
+  white-space: pre-line;
+}
+.source-license {
+  color: color-mix(in srgb, var(--muted) 80%, var(--foreground));
+  font-size: clamp(17px, 1.4vw, 20px);
+  margin-bottom: clamp(20px, 3.7svh, 36px);
+}
+.mark-study {
+  width: min(70%, 332px);
+  overflow: visible;
+  margin: 15%;
+  justify-self: center;
+}
+@media (max-width: 767px) {
+  .privacy-section,
+  #open-source {
+    min-height: min(var(--home-screen), 780px);
+    padding-block: 76px;
+  }
+  #privacy-title:lang(zh) span,
+  .source-license:lang(zh) span,
+  .privacy-reason strong {
+    display: block;
+  }
+  #privacy-title:lang(zh) span:first-child {
+    text-indent: 0.65em;
+  }
+  .privacy-reason,
+  .source-license {
+    font-size: 16px;
+  }
+  .privacy-reason {
+    font-size: clamp(14px, 4vw, 16px);
+    max-width: 27em;
+  }
+  .source-content {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 0;
+    text-align: center;
+    justify-items: center;
+    gap: 46px;
+  }
+  .mark-study {
+    width: min(55%, 228px);
+    margin: min(12%, 49px) 0;
+  }
+  .source-content .source-repository,
+  .privacy-content .privacy-link {
+    font-size: 16px;
+  }
+}
+@media (max-width: 699px) {
+  .dictation-route {
+    --symbol-width: 56px;
+    margin-block: 36px;
+    grid-template-columns: auto;
+    width: fit-content;
+    gap: 10px;
+  }
+  .route-node,
+  .route-leg {
+    display: grid;
+    grid-template-columns: 56px auto;
+    align-items: center;
+    justify-items: start;
+    gap: 18px;
+    padding: 0;
+    font-size: 16px;
+  }
+  .route-node {
+    text-align: start;
+  }
+  .route-node small {
+    margin-top: 3px;
+  }
+  .route-leg {
+    --direction: 90deg;
+    font-size: 14px;
+    height: 66px;
+  }
+  .route-leg > span {
+    position: static;
+    justify-self: start;
+  }
+  .route-leg i {
+    grid-area: 1/1;
+    width: 54px;
+    justify-self: center;
+  }
+  .route-leg[data-transfer='audio'] {
+    --direction: -90deg;
+  }
+  .route-packet {
+    inset-inline: 12px;
+  }
+}
+
+@media (max-height: 740px) and (max-width: 699px) {
+  .source-content {
+    gap: 18px;
+  }
+  .mark-study {
+    width: min(48%, 204px);
+  }
+  .privacy-section {
+    padding-block: 20px;
+  }
+  #open-source {
+    padding-block: 34px;
+  }
+  #privacy-title {
+    font-size: 30px;
+  }
+  .privacy-reason {
+    margin-top: 14px;
+    line-height: 1.55;
+  }
+  .dictation-route {
+    margin-block: 20px;
+    gap: 6px;
+  }
+  .route-leg {
+    height: 52px;
+  }
+  .route-leg i {
+    width: 46px;
+  }
+}
+
+.source-ridge {
+  opacity: 0.74;
+}
+.dark .source-ridge {
+  opacity: 0.35;
+}
+@media (forced-colors: active) {
+  .source-ridge {
+    display: none;
+  }
+}
+
+/* Each packet travels for 40% of the cycle, leaving a beat after the text. */
+@media (prefers-reduced-motion: no-preference) {
+  .dictation-route[data-in-view] .route-packet {
+    animation: dictation-transfer 5.6s linear infinite;
+  }
+  .dictation-route[data-in-view] [data-transfer='context'] .route-packet {
+    animation-delay: 2.35s;
+  }
+  @keyframes dictation-transfer {
+    from {
+      transform: translateX(-50%);
+      opacity: 0;
+    }
+    6%,
+    34% {
+      opacity: 1;
+    }
+    40%,
+    to {
+      transform: translateX(50%);
+      opacity: 0;
+    }
+  }
+}

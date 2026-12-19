@@ -45,7 +45,7 @@ for (const [prefix, locale] of [
         const dialog = page.getByRole('dialog', { name: BILLING_COPY.paymentSuccess[locale] });
 
         await expect(dialog).toBeVisible();
-        await expect(dialog.locator('svg[viewBox="0 0 48 48"]')).toBeVisible();
+        await expect(dialog.locator('svg[viewBox="0 0 100 100"]')).toBeVisible();
         await expect(dialog).toContainText(
           (narrow ? BILLING_COPY.upgradedYearly : BILLING_COPY.upgradedMonthly)[locale],
         );

@@ -1,10 +1,7 @@
 ---
 /**
- * Interface diagram of the installation readiness page, following the style of the screenshot illustration for the product download completion page.
- * The illustration shows the interfaces that users will see within their own systems: the macOS Dock, DMG windows, Finder, and the Windows browser's download list and installer.
- * The system interface is drawn with a native appearance and colors; Pressay's own parts use real materials.
- * Application icon, versioned file name, DMG background (the same image used for desktop packaging), and DMG coordinates, installer text.
- * The text switches with the page language; all sizes are represented in cqw, and the size scales proportionally like an image, depending on the card width.
+ * Native UI illustrations use the shipped app icon and DMG artwork. System labels
+ * follow the page locale and the illustration scales with its container.
  */
 import type { InstallStep } from '../content/download';
 import { INSTALL_SHOT } from '../content/download';
@@ -20,7 +17,7 @@ interface Props {
   file: string;
 }
 const { locale, shot, file } = Astro.props;
-// The file name and window title of the diagram do not include the version number: There is no need to change the diagram for the release; simply write the actual file name in the description.
+// Only the instruction below the diagram needs the exact release version.
 const shownFile = file.replace(/-\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)(?:\.\d+)*)?/u, '');
 const t = (copy: Copy) => pick(locale, copy);
 
@@ -124,7 +121,7 @@ const trashIcon = `<svg viewBox="0 0 100 112"><defs><linearGradient id="dock-tra
     <div class="dmg-content" style={`background-image: url(${dmgBackground.src})`}>
       <span class="dmg-item dmg-app"><img src={appIcon.src} alt="" /><span>Pressay</span></span>
       <span class="dmg-item dmg-folder"
-        ><span set:html={applicationsFolder} /><span>Applications</span></span
+        ><span set:html={applicationsFolder} /><span>{t(INSTALL_SHOT.applications)}</span></span
       >
       <span class="shot-cursor dmg-cursor" set:html={macCursor} />
     </div>

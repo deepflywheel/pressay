@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 
 import { HELP_CATEGORIES, HELP_FOOTNOTE, HELP_META } from '../../src/content/help';
@@ -18,10 +19,10 @@ const helpDoc = read('src/components/help-doc.astro');
 
 describe('帮助中心', () => {
   it('帮助是文档式长页：无手风琴、全部内容默认可见、目录锚点直达', () => {
-    // The accordion card has been deprecated: the expansion breaks the grid, the title is cut by the navigation at the top, and the content is for reference only.
-    // Must be set to fully visible by default and accessible via ⌘F (full justification in the help-doc.astro header note).
-    expect(helpDoc).toContain('sticky');
-    expect(helpDoc).toContain('scroll-mt');
+    // Shared styles reserve space for the sticky header, including for links opened directly.
+    expect(helpDoc).toContain('<ReadingIndex');
+    expect(read('src/styles/reading.css')).toMatch(/\.reading-index\s*\{[^}]*position: sticky/u);
+    expect(read('src/styles/global.css')).toContain('scroll-margin-top: var(--site-anchor-offset)');
     expect(helpDoc).not.toContain('<details');
     expect(read('src/components/help-page.astro')).toContain('help-doc.astro');
 
@@ -73,6 +74,12 @@ describe('帮助中心', () => {
             renders(html, pick(locale, entry.question)),
             `${prefix} 帮助页缺问题：${entry.id}`,
           ).toBe(true);
+          expect(html, `${prefix} 帮助问题没有可分享的锚点 ${entry.id}`).toContain(
+            `id="${entry.id}"`,
+          );
+          expect(html, `${prefix} 帮助问题标题未链接至 ${entry.id}`).toContain(
+            `href="#${entry.id}"`,
+          );
           rendered += 1;
         }
       }
@@ -83,6 +90,24 @@ describe('帮助中心', () => {
         (mainOf(html).match(/<h3[\s>]/gu) ?? []).length,
         `${prefix} 帮助页 h3 数量与条目数不符`,
       ).toBe(totalEntries);
+    }
+  });
+
+  it('分开解释语音路径和留存，明确恢复与反馈边界并链接当前语言的数据流向', () => {
+    for (const { prefix } of LOCALES) {
+      const document = new JSDOM(pageHtml(prefix, 'help')).window.document;
+      const routing = document.querySelector('#speech-routing + p')?.textContent;
+      expect(routing).toMatch(/语音识别服务商|語音辨識服務商|speech recognition provider/u);
+      expect(routing).toMatch(/上下文|context/u);
+      const storage = document.querySelector('#stored-speech')?.closest('.answer');
+      expect(storage?.textContent).toMatch(
+        /默认保留|預設保留|keeps full recordings and transcripts by default/u,
+      );
+      expect(storage?.textContent).toMatch(/反馈|意見回饋|feedback/u);
+      expect(storage?.textContent).not.toMatch(/不留存|not retained/u);
+      expect(storage?.querySelector('a[href$="/trust/"]')?.getAttribute('href')).toBe(
+        `/${prefix}/trust/`,
+      );
     }
   });
 

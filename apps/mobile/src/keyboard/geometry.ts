@@ -5,6 +5,8 @@
  * The key width and height are uniformly divided based on the measured container dimensions with weights, and font sizes are not scaled according to screen width.
  */
 
+import { WORDMARK_ASPECT } from '../assets/brand';
+
 export const HEADER_TOP = 12;
 export const HEADER_HEIGHT = 52;
 /** The top bar content is centered vertically at a height of 52, with a 8-pixel padding at the bottom, meaning the midline is 34 pixels from the top of the keyboard. */
@@ -26,10 +28,11 @@ export const FONT_CHARACTER = 23;
 export const FONT_MODIFIER = 18;
 export const FONT_SPACE_LABEL = 14;
 
-/** Horizontal combination mark (brand/logo/wordmark.svg, canvas 251×56) rendered at 20 height. */
+/** Keep the overlay for the globe key aligned with the visible W1.6 lockup. */
 export const WORDMARK_HEIGHT = 20;
-export const WORDMARK_WIDTH = Math.round((251 / 56) * WORDMARK_HEIGHT);
+export const WORDMARK_WIDTH = Math.round(WORDMARK_ASPECT * WORDMARK_HEIGHT);
 export const HEADER_BUTTON = 36;
+export const GLOBE_GAP = 8;
 export const HEADER_ICON = 24;
 
 export const SWITCHER_HEIGHT = 36;
@@ -43,6 +46,18 @@ export function switcherCapacity(containerWidth: number): number {
   if (containerWidth < 325) return 3;
   if (containerWidth < 380) return 4;
   return 5;
+}
+
+/** Keep the wordmark and native globe clear of scrollable tabs on compact widths. */
+export function switcherViewport(width: number, needsGlobe: boolean, add: boolean): number {
+  const leading = WORDMARK_WIDTH + (needsGlobe ? GLOBE_GAP + HEADER_BUTTON : 0);
+  const available =
+    width -
+    HEADER_PADDING_HORIZONTAL * 2 -
+    leading -
+    SWITCHER_PADDING * 2 -
+    (add ? SWITCHER_ADD_WIDTH : 0);
+  return Math.max(0, Math.min(available, switcherCapacity(width) * SWITCHER_ITEM_WIDTH));
 }
 
 export const CANDIDATE_PADDING_HORIZONTAL = 8;
@@ -139,11 +154,14 @@ export const VOICE_ABORT_SIZE = 48;
 export const VOICE_ABORT_INSET = 12;
 export const VOICE_ABORT_ICON = 20;
 export const PUNCTUATION_ITEM = 46;
+/** On the 264pt iOS keyboard, 40pt separate the idle capsule and the bottom row. */
+export const PUNCTUATION_HEIGHT = 32;
+export const PUNCTUATION_GAP = 4;
 
 export const NOTICE_INSET = 12;
 export const NOTICE_HEIGHT = 40;
-/** Readme hint: Center the vertical line in the top bar line: Place it between the label and the toggle bar, at the same position as Typeless. */
-export const NOTICE_TOP = HEADER_TOP + (HEADER_HEIGHT - NOTICE_HEIGHT) / 2;
+/** Center multiline notices on the same axis as the wordmark and leave the first key row clear. */
+export const NOTICE_CENTER = HEADER_TOP + (HEADER_HEIGHT - HEADER_BOTTOM_PADDING) / 2;
 export const NOTICE_ICON = 16;
 export const NOTICE_BUTTON_HEIGHT = 28;
 
@@ -335,7 +353,7 @@ export function keyHeight(faceHeight: number): number {
   return Math.max(0, (faceHeight - FACE_BOTTOM_GAP - KEY_ROW_GAP * (KEY_ROWS - 1)) / KEY_ROWS);
 }
 
-/** In the selection of translation targets, we need to consider the bounding rectangle of the language in terms of keyboard coordinates (excluding any tilting). We also need to consider the angle of inclination of this rectangle. Translation will be performed based on whether this rectangle is actually touched by the input data. */
+/** Unrotated bounds and tilt shared by the language surface and hit testing. */
 export interface TranslatePill {
   readonly left: number;
   readonly top: number;
@@ -350,7 +368,7 @@ export function translatePills(keyboardWidth: number, count: number): readonly T
     (keyboardWidth - TRANSLATE_PILL_INSET * 2 - TRANSLATE_PILL_GAP * (count - 1)) / count;
   const middle = (count - 1) / 2;
   return Array.from({ length: count }, (_, index) => {
-    // The farther from the middle, the more inclined and heavier it becomes: one piece is level, two pieces are each inclined by half a step, and three pieces are level in the middle.
+    // The two outer targets tilt away from the center. A single target stays level.
     const side = middle === 0 ? 0 : (index - middle) / middle;
     return {
       left: TRANSLATE_PILL_INSET + index * (width + TRANSLATE_PILL_GAP),
@@ -364,8 +382,16 @@ export function translatePills(keyboardWidth: number, count: number): readonly T
 
 /** Which part of the language the finger lands on; none are in the cancel area (return -1). */
 export function translatePillAt(pills: readonly TranslatePill[], x: number, y: number): number {
-  return pills.findIndex(
-    (pill) =>
-      x >= pill.left && x <= pill.left + pill.width && y >= pill.top && y <= pill.top + pill.height,
-  );
+  return pills.findIndex((pill) => {
+    // Undo the visual rotation around the pill center before testing its touch rectangle.
+    const angle = (pill.tiltDeg * Math.PI) / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const dx = x - (pill.left + pill.width / 2);
+    const dy = y - (pill.top + pill.height / 2);
+    return (
+      Math.abs(dx * cos + dy * sin) <= pill.width / 2 &&
+      Math.abs(dy * cos - dx * sin) <= pill.height / 2
+    );
+  });
 }

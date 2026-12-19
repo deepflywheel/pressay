@@ -81,32 +81,25 @@ const cases: Record<string, readonly RenderRun[]> = {
     '/login/?next=',
     '/subscribe/',
   ]),
-  '../src/components/app-compatibility.astro': [
+  '../src/components/github-mark.astro': [
     {
       path: '/',
-      props: { locale: 'zh-CN', download: '/Pressay.dmg' },
-      contains: [
-        'data-app-marquee',
-        'data-marquee-direction="right"',
-        'data-marquee-direction="left"',
-        'href="/Pressay.dmg"',
-        'platform-icons/apple.svg',
-      ],
-      excludes: ['<small', 'app-brand'],
+      props: { class: 'source-mark' },
+      contains: ['class="source-mark"', 'aria-hidden="true"', 'viewBox="0 0 16 16"'],
     },
   ],
   '../src/components/brand.astro': [
-    { path: '/', props: { size: 30 }, contains: ['viewBox="0 0 48 48"'] },
     {
       path: '/',
-      props: { size: 30, withWordmark: true },
-      contains: ['aria-label="Pressay"', 'viewBox="0 0 251 56"'],
+      props: { size: 30 },
+      contains: ['viewBox="0 0 100 100"', 'M12.5 89 C17.5', 'fill="currentColor"'],
+      excludes: ['skewX('],
     },
     {
       path: '/',
-      props: { wordmarkOnly: true },
-      contains: ['viewBox="64.61 7 182.57 45.01"'],
-      excludes: ['text-accent'],
+      props: { size: 30, withWordmark: true },
+      contains: ['aria-label="Pressay"', 'viewBox="0 0 164 36"', 'M12.5 89 C17.5', 'skewX(-2.68)'],
+      excludes: ['text-accent', '<text '],
     },
   ],
   '../src/components/download-page.astro': [
@@ -139,20 +132,44 @@ const cases: Record<string, readonly RenderRun[]> = {
       contains: ['data-windows-label="下載 Windows 版"', '>下載 Pressay<'],
     },
   ],
-  '../src/components/footer.astro': localizedRuns('/', ['/contact/', '<footer']),
+  '../src/components/footer.astro': localizedRuns('/', [
+    '/contact/',
+    '<footer',
+    'footer-baseline',
+    'data-language-trigger',
+  ]),
   '../src/components/contact-page.astro': localizedRuns('/contact/', [
     'data-contact-page',
     'mailto:pressay@deepflywheel.com',
     'id="contact-about"',
     'id="contact-email"',
   ]),
-  // The background color is provided by the theme surface, and the template does not request a background image.
-  '../src/components/scene-backdrop.astro': [
+  '../src/components/device-art.astro': [
     {
       path: '/',
-      props: {},
-      contains: ['class="scene-backdrop" aria-hidden="true"'],
-      excludes: ['fetchpriority'],
+      props: { device: 'computer' },
+      contains: ['aria-hidden="true"', 'class="download-computer"', '/images/ridge.webp'],
+      excludes: ['class="download-phone"'],
+    },
+    {
+      path: '/',
+      props: { device: 'phone' },
+      contains: ['aria-hidden="true"', 'class="download-phone"', '/images/shore.webp'],
+      excludes: ['class="download-computer"'],
+    },
+  ],
+  '../src/components/interior-head.astro': [
+    {
+      path: '/en/pricing/',
+      props: { headingId: 'pricing-heading', title: 'Pricing', class: 'page-hero' },
+      slots: { default: '<p>Plans</p>' },
+      contains: ['data-landscape="ridge"', 'id="pricing-heading"', '>Pricing</h1>', '<p>Plans</p>'],
+      excludes: ['<p class="interior-lead"'],
+    },
+    {
+      path: '/zh-hans/contact/',
+      props: { title: '联系我们', description: '欢迎来信', landscape: 'none' },
+      contains: ['data-landscape="none"', '>联系我们</h1>', '>欢迎来信</p>'],
     },
   ],
   '../src/components/install-ready.astro': [
@@ -166,7 +183,7 @@ const cases: Record<string, readonly RenderRun[]> = {
         installerUrl: 'https://pressay.ai/releases/desktop/macos/1.0.1/Pressay-1.0.1.dmg',
       },
       contains: [
-        'Just a few steps left!',
+        'Install Pressay',
         'data-shot="mac-dock"',
         'Pressay-1.0.1.dmg</strong>',
         'data-download-file',
@@ -214,22 +231,29 @@ const cases: Record<string, readonly RenderRun[]> = {
     },
   ],
   '../src/components/header.astro': [
-    // The language menu is a HeroUI Dropdown interactive island: The trigger button is rendered during the construction phase. Menu items such as "Follow System" are loaded only when the menu is opened. The text is delivered through the props of the island.
     {
       path: '/en/help/',
-      props: { locale: 'en-US', pathname: '/en/help/' },
-      contains: [
-        'data-language-trigger',
-        'Follow system ({value})',
-        '/en/download/',
-        'data-mac-download',
-      ],
+      props: { locale: 'en-US' },
+      contains: ['GitHub', '/en/download/', 'data-mac-download'],
+      excludes: ['data-language-trigger'],
     },
     {
       path: '/en/download/',
-      props: { hideCta: true, locale: 'en-US', pathname: '/en/download/' },
-      contains: ['data-language-trigger'],
-      excludes: ['data-mac-download'],
+      props: { hideCta: true, locale: 'en-US' },
+      contains: ['GitHub'],
+      excludes: ['data-mac-download', 'data-language-trigger'],
+    },
+  ],
+  '../src/components/language-picker.astro': [
+    {
+      path: '/en/help/',
+      props: { locale: 'en-US' },
+      contains: [
+        'data-language-trigger',
+        'Follow system ({value})',
+        'English',
+        '/zh-hans/help/#lang',
+      ],
     },
   ],
   '../src/components/help-doc.astro': [
@@ -255,25 +279,15 @@ const cases: Record<string, readonly RenderRun[]> = {
     'href="#',
     'pressay@deepflywheel.com',
   ]),
-  '../src/components/hero-demo.astro': localizedRuns('/', [
-    'data-speed-demo',
-    'data-type-text',
-    'waveform',
+  '../src/components/home-modes.astro': localizedRuns('/', [
+    'id="modes"',
+    'id="dictation"',
+    'id="translation"',
+    'id="commands"',
+    'data-spoken-source',
+    'data-feature-result',
+    'id="command-create"',
   ]),
-  '../src/components/dictation.astro': localizedRuns('/', [
-    'data-cleanup-page="filler"',
-    'data-cleanup-page="formatting"',
-    'class="language-grid"',
-    'class="example"',
-  ]),
-  '../src/components/text-field.astro': localizedRuns('/', ['data-text-field']),
-  '../src/components/voice-demo.astro': [
-    {
-      path: '/',
-      props: { locale: 'zh-CN', text: '你好' },
-      contains: ['data-voice-demo', 'data-voice-text', '你好'],
-    },
-  ],
   '../src/components/mac-download.astro': localizedRuns('/download/ready/', [
     'data-download-file',
     'Pressay-1.7.0.dmg',
@@ -298,79 +312,50 @@ const cases: Record<string, readonly RenderRun[]> = {
       contains: ['data-download-file'],
     },
   ],
-  '../src/components/app-window.astro': [
-    {
-      path: '/',
-      props: { app: 'WhatsApp', icon: 'WhatsApp', label: '示意' },
-      slots: { default: '<p>原文</p>' },
-      contains: [
-        'app-window',
-        'app-window-header',
-        '/app-icons/WhatsApp.webp',
-        'WhatsApp',
-        'aria-label="示意"',
-        '原文',
-      ],
-    },
-  ],
-  '../src/components/feature-stack.astro': [
-    {
-      path: '/',
-      props: { instruction: '改得更简洁一点。' },
-      slots: { source: '<p>原文</p>', result: '<p>结果</p>' },
-      contains: [
-        'data-feature-source',
-        'data-spoken-source',
-        'data-feature-result',
-        '原文',
-        '改得更简洁一点。',
-        '结果',
-        'waveform',
-      ],
-      excludes: ['flow-arrow', 'voice-capsule', 'data-playing'],
-    },
-  ],
-  '../src/components/scene-speech.astro': [
-    {
-      path: '/',
-      contains: ['waveform'],
-      excludes: ['scene-instruction', 'scene-shortcut', '<kbd', '<q'],
-    },
-  ],
-  '../src/components/selection-pointer.astro': [
-    { path: '/', contains: ['selection-pointer', 'aria-hidden="true"'] },
-  ],
   '../src/components/voice-waveform.astro': [
     { path: '/', contains: ['waveform', '--bar-height'], excludes: ['data-playing'] },
   ],
-  '../src/components/voice-capsule.astro': [
+  '../src/components/reading-index.astro': [
     {
-      path: '/',
-      contains: ['waveform'],
-      excludes: ['capsule-label', 'capsule-stop', 'capsule-cancel', 'capsule-confirm', '<svg'],
+      path: '/en/help/',
+      props: { label: 'Contents', items: [{ id: 'intro', title: 'Intro' }] },
+      contains: ['href="#intro"', 'Intro'],
     },
   ],
+  '../src/components/reply-demo.astro': localizedRuns('/', [
+    'class="reply-answer"',
+    'data-reply="idle"',
+    'aria-controls="reply-example"',
+    'voice-capsule',
+    'reply-play',
+  ]),
   '../src/components/home-page.astro': [
-    ...localizedRuns('/', ['data-platform-cta', 'data-speed-demo', 'id="dictation"']),
-    // Promotional digital products decision-making is outputed as usual during formal construction, and does not change with the development environment.
+    ...localizedRuns('/', [
+      'data-platform-cta',
+      'class="hero-lede"',
+      '/images/ridge.webp',
+      'id="dictation"',
+      'data-reply="idle"',
+      'href="https://github.com/deepflywheel/pressay"',
+    ]),
     {
       path: '/',
       props: { locale: 'zh-CN' },
       contains: [
-        '隐私为先的 AI 语音输入法，让表达更简单。你只管说，Pressay 帮你把想法写清楚。',
-        '速度比打字快 4 倍。',
-        '支持 100 多种语言',
-        'Pressay 帮你表达和写作，每周节省 1 天。',
+        '开源、隐私优先的 AI 语音输入法',
+        '我在西门。你别绕了，我去找你。',
+        '口述时，你的声音不经过 Pressay 服务器。',
       ],
-      excludes: ['用你习惯的语言说'],
+      excludes: ['速度比打字快 4 倍', '每周节省 1 天'],
     },
     {
       path: '/en/',
       props: { locale: 'en-US' },
       contains: [
-        'A privacy-first AI dictation app that makes it easier to express yourself. Just speak, and Pressay turns your thoughts into clear writing.',
-        '4× faster than typing.',
+        'Open-source dictation.',
+        'When you dictate, your audio bypasses Pressay’s servers.',
       ],
+      excludes: ['4× faster than typing.'],
     },
   ],
   '../src/components/platform-list.astro': [
@@ -391,23 +376,29 @@ const cases: Record<string, readonly RenderRun[]> = {
   ],
   '../src/components/home-devices.astro': SITE_LOCALES.map((locale) => ({
     path: `/${localePath(locale)}/`,
-    props: { locale, download: '/Pressay.dmg' },
+    props: { locale, download: `/${localePath(locale)}/download/` },
     contains: [
       'id="devices"',
-      'data-scene="devices"',
-      'device-desktop',
-      'device-phone',
-      'href="/Pressay.dmg"',
-      'voice-capsule',
-      'device-mic',
+      'id="download-cta"',
+      'data-download-label',
+      `href="/${localePath(locale)}/download/"`,
+      'other-platforms',
     ],
-    excludes: ['<kbd', 'data-playing', 'device-return'],
+    excludes: ['disabled', 'id="ask"'],
   })),
+  '../src/components/help-assistants.astro': localizedRuns('/help/', [
+    'id="ask"',
+    'aria-describedby="assistant-hint"',
+    'https://chatgpt.com/',
+  ]),
   '../src/components/home-privacy.astro': localizedRuns('/', [
     'id="privacy"',
-    'data-privacy-point="retention"',
-    'data-privacy-point="training"',
-    'data-privacy-point="history"',
+    'aria-labelledby="privacy-title"',
+    'class="dictation-route"',
+    'href="https://github.com/deepflywheel/pressay"',
+    'data-transfer="audio"',
+    'data-transfer="context"',
+    'class="mark-study"',
   ]),
   '../src/components/legal-page.astro': [
     ...localizedRuns('/privacy/', [
@@ -431,7 +422,8 @@ const cases: Record<string, readonly RenderRun[]> = {
   ]),
   '../src/components/not-found-page.astro': localizedRuns('/404/', [
     '>404<',
-    'min-h-[calc(100vh-64px)]',
+    'min-h-svh',
+    'data-language-trigger',
   ]),
   '../src/components/pricing-page.astro': localizedRuns('/pricing/', [
     'data-plan-cta="pro"',
@@ -665,7 +657,13 @@ const cases: Record<string, readonly RenderRun[]> = {
         mainClass: 'test-main',
       },
       slots: { default: '<p data-slot>Body</p>' },
-      contains: ['lang="en-US"', 'noindex, nofollow, noarchive', 'data-slot', 'class="test-main"'],
+      contains: [
+        'lang="en-US"',
+        'noindex, nofollow, noarchive',
+        'data-slot',
+        'class="test-main grid flex-1"',
+        'data-language-trigger',
+      ],
       excludes: ['<footer'],
     },
     {

@@ -160,10 +160,10 @@ describe('iOS 语音唤起与宿主回程', () => {
     expect(storyboard).toMatch(
       /firstItem="launch-wordmark" firstAttribute="top"[^>]*constant="16"/u,
     );
-    // The font is a curved outline in the resource directory, not the system font used for "Pressay" (brand/logo/「consumption」).
+    // Use the complete W1.6 outline from the shared image catalog.
     expect(storyboard).toContain('image="LaunchWordmark"');
     expect(storyboard).toMatch(
-      /<constraint firstAttribute="width" constant="114" id="wordmark-width"/u,
+      /<constraint firstAttribute="width" constant="112" id="wordmark-width"/u,
     );
     expect(storyboard).toMatch(
       /<constraint firstAttribute="height" constant="28" id="wordmark-height"/u,
@@ -204,7 +204,7 @@ describe('iOS 语音唤起与宿主回程', () => {
       'MARK_SIZE = 82',
       'NAME_GAP = 16',
       'NAME_HEIGHT = 28',
-      'NAME_WIDTH = 114',
+      'NAME_WIDTH = Math.round(NAME_HEIGHT * WORDMARK_ASPECT)',
       '-(36 -',
       'backgroundColor: theme.background',
       'tintColor: theme.foreground',
@@ -504,7 +504,7 @@ describe('iOS 语音唤起与宿主回程', () => {
     const guide = read('src/app/screens/KeyboardReturnScreen.tsx');
 
     expect(guide).not.toContain('destination');
-    expect(guide).toContain('mobile.keyboard_return.refining_direct_body');
+    expect(guide).not.toContain('mobile.keyboard_return.refining_direct_body');
     expect(guide).toContain('mobile.keyboard_return.refining_direct_status');
     expect(guide).not.toContain('编辑区');
     expect(guide).toContain('点按开始连续口述，再次点按停止。');

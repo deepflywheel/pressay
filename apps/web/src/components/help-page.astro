@@ -1,62 +1,164 @@
 ---
-/**
- * Unique rendering implementation for the help center, shared in three languages.
- *
- * Before the revision, a handwritten document was prepared in `pages/zh-hans/help.astro` format. The English version is from `[slug].astro`.
- * `en ? [...] : [...]`, there are two sets of skeletons and two sets of classification tables on the same page. Only one set is kept here: all the text comes from
- * `content/help.ts`, the template does not contain any judgment for language bifurcation. The only language input is the `locale` property.
- *
- * The layout follows `help-doc.astro` (sticky directory + partitioned text), which has already been argued as why the help content
- * Not a accordion; this component is only responsible for translating the three-language texts into the current language and connecting two internal links.
- */
+import { Input, Link } from '@heroui/react';
+
 import Base from '../layouts/base.astro';
+import HelpAssistants from './help-assistants.astro';
 import HelpDoc from './help-doc.astro';
-import { Separator } from '@heroui/react';
 
 import { InlineLink } from '../react/links';
-import { HELP_CATEGORIES, HELP_FOOTNOTE, HELP_META, format, helpValues } from '../content/help';
-import { pick } from '../content/locale-copy';
+import { HELP_CATEGORIES, HELP_FOOTNOTE, HELP_META, HELP_SEARCH, format } from '../content/help';
+import { FOOTER } from '../content/chrome';
+import { pick, type Copy } from '../content/locale-copy';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 
 interface Props {
   locale: SiteLocale;
 }
 const { locale } = Astro.props;
-
-// The host name is only used in the SmartScreen answer; when there is no site configuration for the local preview, the official domain name is returned.
-// To avoid including an undefined download source in the text.
-const values = helpValues(locale, Astro.site?.hostname ?? 'pressay.ai');
-
-// Anchor point refers to the category ID: the directory, block, and external links share the same value. Inserting a category does not cause any misalignment of the old anchors.
+const t = (copy: Copy) => pick(locale, copy);
+const values = { host: Astro.site?.hostname ?? 'pressay.ai' };
 const sections = HELP_CATEGORIES.map((category) => ({
   id: category.id,
-  title: pick(locale, category.title),
-  description: pick(locale, category.description),
+  title: t(category.title),
+  topic: t(category.topic),
+  description: t(category.description),
   items: category.entries.map((entry) => ({
-    question: format(pick(locale, entry.question), values),
-    answer: format(pick(locale, entry.answer), values),
+    id: entry.id,
+    question: format(t(entry.question), values),
+    answer: format(t(entry.answer), values),
+    link: entry.link && {
+      label: t(entry.link.label),
+      href: localizedPath(entry.link.path, locale),
+    },
   })),
 }));
 ---
 
-<Base
-  title={pick(locale, HELP_META.title)}
-  description={pick(locale, HELP_META.description)}
-  locale={locale}
->
-  <HelpDoc
-    heading={pick(locale, HELP_META.heading)}
-    tocLabel={pick(locale, HELP_META.tocLabel)}
-    sections={sections}
-  >
-    <Separator className="mt-14" />
-    <p class="pt-6 text-[14px] text-foreground">
-      {pick(locale, HELP_FOOTNOTE.before)}<InlineLink href={localizedPath('/download/', locale)}
-        >{pick(locale, HELP_FOOTNOTE.downloadLabel)}</InlineLink
-      >{pick(locale, HELP_FOOTNOTE.between)}<InlineLink
-        href={localizedPath('/data-controls/', locale)}
-        >{pick(locale, HELP_FOOTNOTE.dataControlsLabel)}</InlineLink
-      >{pick(locale, HELP_FOOTNOTE.after)}
+<Base title={t(HELP_META.title)} description={t(HELP_META.description)} locale={locale}>
+  <HelpDoc heading={t(HELP_META.heading)} tocLabel={t(HELP_META.tocLabel)} sections={sections}>
+    <div slot="tools" class="help-tools">
+      <search class="help-search">
+        <div class="search-box">
+          <Input
+            type="search"
+            aria-label={t(HELP_SEARCH.label)}
+            placeholder={t(HELP_SEARCH.label)}
+            autoComplete="off"
+            spellCheck={false}
+            aria-controls="help-matches"
+          />
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="7.5" />
+            <path d="m16 16 5 5" />
+          </svg>
+        </div>
+        <div id="help-matches">
+          <p role="status" data-count={t(HELP_SEARCH.count)} data-empty={t(HELP_SEARCH.empty)}></p>
+          <div class="match-list"></div>
+          <div hidden data-no-match>
+            <Link href={localizedPath('/contact/', locale)}>
+              {t(FOOTER.contact)} <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+        </div>
+      </search>
+      <nav class="help-shortcuts" aria-label={t(HELP_SEARCH.shortcuts)}>
+        <Link href="#default-shortcut">
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+            <rect x="1.5" y="4.5" width="21" height="15" rx="3" />
+            <path
+              d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M9 15.5h6"
+            />
+          </svg>
+          {t(HELP_SEARCH.keys)}
+        </Link>
+        <Link href="#silent-microphone">
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+            <rect x="8.5" y="2" width="7" height="13" rx="3.5" />
+            <path d="M5 11.5a7 7 0 0 0 14 0M12 19v3" />
+          </svg>
+          {t(HELP_SEARCH.mic)}
+        </Link>
+        <Link href="#speech-routing">
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+            <rect x="4.5" y="10" width="15" height="11" rx="3" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4.5v2" />
+          </svg>
+          {t(HELP_SEARCH.privacy)}
+        </Link>
+      </nav>
+    </div>
+    <HelpAssistants locale={locale} />
+    <p class="help-footnote">
+      {t(HELP_FOOTNOTE.before)}<InlineLink href={localizedPath('/download/', locale)}
+        >{t(HELP_FOOTNOTE.downloadLabel)}</InlineLink
+      >{t(HELP_FOOTNOTE.between)}<InlineLink href={localizedPath('/data-controls/', locale)}
+        >{t(HELP_FOOTNOTE.dataControlsLabel)}</InlineLink
+      >{t(HELP_FOOTNOTE.after)}
     </p>
   </HelpDoc>
 </Base>
+
+<script>
+  // Use only rendered, localized content. Queries never enter a request, URL or storage.
+  const search = document.querySelector<HTMLElement>('.help-search')!;
+  const field = search.querySelector('input')!;
+  const status = search.querySelector<HTMLElement>('[role=status]')!;
+  const results = search.querySelector<HTMLElement>('.match-list')!;
+  const empty = search.querySelector<HTMLElement>('[data-no-match]')!;
+  const shortcuts = document.querySelector<HTMLElement>('.help-shortcuts')!;
+  const normalize = (value: string) => value.normalize('NFKC').toLowerCase();
+  const aliases = new Map(
+    Array.from(shortcuts.querySelectorAll('a'), (link) => [link.hash, link.textContent] as const),
+  );
+  const entries = Array.from(
+    document.querySelectorAll<HTMLAnchorElement>('.answer .question-link'),
+    (link) => ({
+      link,
+      title: normalize([link.textContent, aliases.get(link.hash)].join(' ')),
+      details: normalize(
+        [
+          link.closest('.answer')!.textContent,
+          link.closest('section')!.querySelector('h2')!.textContent,
+        ].join(' '),
+      ),
+    }),
+  );
+
+  const update = () => {
+    const query = normalize(field.value.trim());
+    const words = query.split(/\s+/u);
+    const includesAll = (text: string) => words.every((word) => text.includes(word));
+    const matches = query
+      ? entries.filter(({ title, details }) => includesAll(title + ' ' + details))
+      : [];
+    matches.sort((a, b) => Number(includesAll(b.title)) - Number(includesAll(a.title)));
+    shortcuts.hidden = Boolean(query);
+    empty.hidden = !query || matches.length > 0;
+    status.textContent = !query
+      ? ''
+      : matches.length
+        ? status.dataset.count!.replace('{count}', String(matches.length))
+        : status.dataset.empty!;
+    results.replaceChildren(
+      ...matches.map(({ link }) => {
+        const result = link.cloneNode(false) as HTMLAnchorElement;
+        result.textContent = link.textContent;
+        return result;
+      }),
+    );
+    results.scrollTop = 0;
+  };
+  field.addEventListener('input', update);
+  field.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') {
+      field.value = '';
+      update();
+    } else if (event.key === 'Enter') {
+      results.querySelector('a')?.click();
+    }
+  });
+  update();
+  search.dataset.ready = '';
+</script>

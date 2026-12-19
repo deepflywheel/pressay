@@ -87,6 +87,19 @@ afterEach(() => {
 });
 
 describe('Admin DOM 行为', () => {
+  it('未登录时管理入口显示一个可读的 Pressay 独立图标，不拼接文字', () => {
+    render(
+      <LocaleProvider>
+        <App />
+      </LocaleProvider>,
+    );
+
+    expect(
+      screen.getByRole('img', { name: 'Pressay' }).classList.contains('admin-login-mark'),
+    ).toBe(true);
+    expect(screen.queryByText('Pressay')).toBeNull();
+  });
+
   it('账户繁体偏好只在 Admin 呈现为简体，不自动写回账户', () => {
     const sync = vi.fn();
     function AccountLocaleProbe() {
@@ -394,7 +407,7 @@ const timingOverview = {
   periodEndsAt: '2026-10-05T00:00:00.000Z',
 };
 
-it('侧栏切换耗时页并刷新指标，概览显示十张运营卡片', async () => {
+it('管理侧栏只展示完整字标，概览显示十张运营卡片，切换耗时页可刷新指标', async () => {
   const user = userEvent.setup();
   localStorage.setItem('pressay.admin.binding', JSON.stringify({ token: 'browser.token-1' }));
   vi.spyOn(adminApi, 'me').mockResolvedValue({
@@ -413,7 +426,10 @@ it('侧栏切换耗时页并刷新指标，概览显示十张运营卡片', asyn
   await screen.findByText('Users (cumulative)');
 
   expect(await screen.findAllByRole('article')).toHaveLength(10);
-  // Sidebar header is for the current account (Pro sidebar header): The administrator email is indicated next to the symbol, and it appears only this time in the sidebar.
+  expect(screen.getByRole('img', { name: 'Pressay' }).classList.contains('admin-wordmark')).toBe(
+    true,
+  );
+  expect(screen.queryByText('Pressay')).toBeNull();
   expect(screen.getByText('admin@example.com').closest('.admin-identity')).not.toBeNull();
   expect(screen.getAllByText('admin@example.com')).toHaveLength(1);
   expect(screen.queryByText(/Time from stop/)).toBeNull();

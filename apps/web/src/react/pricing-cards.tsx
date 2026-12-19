@@ -1,9 +1,9 @@
 import { EnterpriseContact } from './enterprise-contact';
-import { Button, Card, Chip, Popover, Skeleton, popoverVariants } from '@heroui/react';
+import { Button, Card, Link, Popover, popoverVariants } from '@heroui/react';
 import { useEffect, useRef, useState } from 'react';
+import { PRO_OFFERS } from '@pressay/billing-catalog';
 import type {
   GetBillingAccountResponse,
-  GetBillingOffersResponse,
   GetBillingPlansResponse,
   GetWebsiteSessionResponse,
 } from '@pressay/contracts';
@@ -18,11 +18,12 @@ import {
   ENTERPRISE_FEATURES_HEADING,
   REALTIME_QUOTA_INFO,
 } from '../content/pricing';
-import { REALTIME_QUOTA_EXPLANATION } from '../content/free-allowance';
+import { REALTIME_QUOTA_EXPLANATION, REALTIME_QUOTA_SUMMARY } from '../content/free-allowance';
 import { BILLING_COPY } from '../content/billing';
 import { pick } from '../content/locale-copy';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 import { LinkButton } from './links';
+import { PlanWaveform } from './plan-waveform';
 
 const ALLOWANCE_HOVER_CLOSE_DELAY_MS = 150;
 // When manually controlling hover and click-to-open, using Content independently requires explicit application of HeroUI's slot styles.
@@ -32,8 +33,6 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
   const [plans, setPlans] = useState<GetBillingPlansResponse | null>(null);
   const [session, setSession] = useState<GetWebsiteSessionResponse | null>(null);
   const [account, setAccount] = useState<GetBillingAccountResponse | null>(null);
-  const [catalog, setCatalog] = useState<GetBillingOffersResponse | null>(null);
-  const [priceFailed, setPriceFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     void billingApi
@@ -42,14 +41,6 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
         if (!controller.signal.aborted) setPlans(value);
       })
       .catch(() => undefined);
-    void billingApi
-      .offers(controller.signal)
-      .then((value) => {
-        if (!controller.signal.aborted) setCatalog(value);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setPriceFailed(true);
-      });
     void billingApi
       .session(controller.signal)
       .then(async (value) => {
@@ -67,7 +58,12 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
       currentStoreSubscriptions(account).length > 0);
   const loginHref = `${localizedPath('/login/', locale)}?next=${encodeURIComponent(localizedPath('/download/', locale))}`;
   return (
-    <div className="mx-auto grid max-w-[1280px] gap-6 lg:grid-cols-3 lg:grid-rows-[auto_auto_auto]">
+    <div
+      className="plan-grid"
+      role="group"
+      aria-labelledby="pricing-heading"
+      aria-describedby="pricing-audio"
+    >
       {PRICING_PLANS.map((plan) => {
         const current = plan.id === 'free' && session?.entitlement.source === 'free';
         const target =
@@ -78,75 +74,82 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
             : plan.id === 'pro'
               ? localizedPath(managed ? '/billing-subscription/' : '/subscribe/', locale)
               : undefined;
+        const disabled = !plans || !plans.plans.some((value) => value.id === plan.id);
         return (
           <Card
             key={plan.id}
             data-plan={plan.id}
-            className={`gap-0 border shadow-none p-6 md:p-8 lg:row-span-3 lg:grid lg:grid-rows-subgrid lg:gap-y-0 ${plan.id === 'pro' ? 'border-accent bg-[color-mix(in_srgb,var(--accent)_5%,var(--surface))]' : 'border-border'}`}
+            className={`plan border shadow-none ${plan.id === 'pro' ? 'border-foreground' : 'border-border'}`}
           >
-            <div className="lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:gap-y-0">
-              <div data-plan-summary>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-3xl font-semibold tracking-tight">{plan.name}</h2>
-                  {plan.badge ? (
-                    <Chip color="accent" variant="soft" size="sm">
-                      {pick(locale, plan.badge)}
-                    </Chip>
-                  ) : null}
-                </div>
-                <p className="mt-2 text-base text-muted">{pick(locale, plan.audience)}</p>
-                <div data-plan-price className="mt-6 lg:min-h-28">
-                  {plan.id === 'free' ? (
-                    <>
-                      <span className="text-5xl leading-tight font-semibold">$0</span>
-                      <span className="ml-1 text-2xl font-semibold">USD</span>
-                    </>
-                  ) : plan.id === 'pro' ? (
-                    <ProPrice locale={locale} catalog={catalog} failed={priceFailed} />
-                  ) : (
-                    <>
-                      <p className="flex min-h-10 items-center text-2xl font-semibold tracking-tight">
-                        {pick(locale, PRICING_PRICE.enterprise)}
-                      </p>
-                      <p className="mt-1 text-sm text-muted">
-                        {pick(locale, PRICING_PRICE.enterpriseDetail)}
-                      </p>
-                    </>
-                  )}
-                </div>
-              </div>
-              <div data-plan-action className="flex flex-col">
-                {plan.id === 'enterprise' ? (
-                  <EnterpriseContact locale={locale} />
+            <div data-plan-summary>
+              <h2>
+                {plan.name}
+                <PlanWaveform plan={plan.id} />
+              </h2>
+              <p className="plan-audience">{pick(locale, plan.audience)}</p>
+              <div data-plan-price>
+                {plan.id === 'free' ? (
+                  <>
+                    <p className="plan-rate">
+                      <span>$0</span>
+                      <span>USD</span>
+                    </p>
+                    <p className="plan-detail">{pick(locale, REALTIME_QUOTA_SUMMARY)}</p>
+                  </>
+                ) : plan.id === 'pro' ? (
+                  <ProPrice locale={locale} />
                 ) : (
-                  <LinkButton
-                    data-plan-cta={plan.id}
-                    href={target}
-                    isDisabled={!plans || !plans.plans.some((value) => value.id === plan.id)}
-                    variant={plan.id === 'pro' ? 'primary' : 'outline'}
-                    size="lg"
-                    fullWidth
-                    className="mt-6 min-h-12 text-base font-semibold"
-                  >
-                    {current
-                      ? pick(locale, plan.ctaCurrent!)
-                      : plan.id === 'pro' && managed
-                        ? pick(locale, BILLING_COPY.billing)
-                        : pick(locale, plan.cta)}
-                  </LinkButton>
+                  <>
+                    <p className="plan-custom">{pick(locale, PRICING_PRICE.enterprise)}</p>
+                    <p className="plan-detail">{pick(locale, PRICING_PRICE.enterpriseDetail)}</p>
+                  </>
                 )}
               </div>
             </div>
-            <div data-plan-features className="pt-6">
+            <div data-plan-action>
+              {plan.id === 'enterprise' ? (
+                <EnterpriseContact locale={locale} />
+              ) : plan.id === 'pro' ? (
+                <Link
+                  data-plan-cta={plan.id}
+                  href={target}
+                  isDisabled={disabled}
+                  className="site-ink-action"
+                >
+                  {managed ? pick(locale, BILLING_COPY.billing) : pick(locale, plan.cta)}
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
+                    <path
+                      d="M3 10h14m-6-6 6 6-6 6"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </Link>
+              ) : (
+                <LinkButton
+                  data-plan-cta={plan.id}
+                  href={target}
+                  isDisabled={disabled}
+                  variant="outline"
+                  size="lg"
+                  fullWidth
+                >
+                  {current ? pick(locale, plan.ctaCurrent!) : pick(locale, plan.cta)}
+                </LinkButton>
+              )}
+            </div>
+            <div data-plan-features>
               {plan.id !== 'free' ? (
-                <p className="text-sm leading-7 font-medium">
+                <p>
                   {pick(
                     locale,
                     plan.id === 'pro' ? PRO_FEATURES_HEADING : ENTERPRISE_FEATURES_HEADING,
                   )}
                 </p>
               ) : null}
-              <ul className="text-base">
+              <ul>
                 {(plan.id === 'free'
                   ? FREE_FEATURES
                   : plan.id === 'pro'
@@ -156,7 +159,7 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
                   <li
                     key={feature.id}
                     data-feature={feature.id}
-                    className="flex items-start gap-3 py-2 leading-6"
+                    className="flex items-start gap-2.5"
                   >
                     <svg
                       data-plan-check
@@ -165,14 +168,13 @@ export default function PricingCards({ locale }: { locale: SiteLocale }) {
                       height="20"
                       fill="none"
                       stroke="currentColor"
-                      strokeWidth="1.5"
+                      strokeWidth="1.65"
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      className={`mt-0.5 shrink-0 ${plan.id === 'pro' ? 'text-accent' : 'text-muted'}`}
+                      className="mt-0.5 shrink-0 text-foreground"
                       aria-hidden="true"
                     >
-                      <circle cx="10" cy="10" r="8" />
-                      <path d="m6 10 2.5 2.5 5.5-6" />
+                      <path d="m4 10 4 4 8-9" />
                     </svg>
                     {plan.id === 'free' && feature.id === 'unlimited-words' ? (
                       <span className="inline-flex items-center gap-1">
@@ -235,7 +237,19 @@ function RealtimeAllowance({ locale }: { locale: SiteLocale }) {
           setOpen(pinned.current);
         }}
       >
-        <span aria-hidden="true">ⓘ</span>
+        <svg
+          aria-hidden="true"
+          width="17"
+          height="17"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        >
+          <circle cx="10" cy="10" r="8" />
+          <path d="M10 9.5v4M10 6.5v.2" />
+        </svg>
       </Button>
       <Popover.Content
         triggerRef={trigger}
@@ -261,42 +275,17 @@ function RealtimeAllowance({ locale }: { locale: SiteLocale }) {
   );
 }
 
-function ProPrice({
-  locale,
-  catalog,
-  failed,
-}: {
-  locale: SiteLocale;
-  catalog: GetBillingOffersResponse | null;
-  failed: boolean;
-}) {
-  const yearly = catalog?.offers.find((offer) => offer.interval === 'year');
-  const monthly = catalog?.offers.find((offer) => offer.interval === 'month');
-  if (failed || (catalog && (!yearly || !monthly)))
-    return (
-      <p role="status" className="text-sm text-foreground">
-        {pick(locale, PRICING_PRICE.unavailable)}
-      </p>
-    );
-  if (!yearly || !monthly)
-    return (
-      <div role="status">
-        <span className="sr-only">{pick(locale, BILLING_COPY.loading)}</span>
-        <Skeleton aria-hidden="true" className="h-10 w-28 rounded-lg" />
-      </div>
-    );
+function ProPrice({ locale }: { locale: SiteLocale }) {
+  const [monthly, yearly] = PRO_OFFERS;
   return (
     <>
-      <p className="whitespace-nowrap">
-        <span data-price-primary className="text-5xl leading-tight font-semibold">
-          {money(yearly, locale, 12 * yearly.intervalCount)}
-        </span>
-        <span className="ml-1 text-2xl font-semibold">{yearly.currency}</span>
+      <p className="plan-rate">
+        <span data-price-primary>{money(yearly, locale, 12 * yearly.intervalCount)}</span>
       </p>
-      <p data-price-yearly className="mt-2 text-base text-muted">
-        {pick(locale, PRICING_PRICE.yearly)}
+      <p className="plan-detail">
+        {yearly.currency} <span data-price-yearly>{pick(locale, PRICING_PRICE.yearly)}</span>
       </p>
-      <p data-price-monthly className="mt-2 text-base text-muted">
+      <p data-price-monthly className="plan-detail">
         <strong className="font-semibold text-foreground">{money(monthly, locale)}</strong>{' '}
         {pick(locale, PRICING_PRICE.monthly)}
       </p>

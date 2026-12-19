@@ -3,6 +3,7 @@ import Brand from './brand.astro';
 import { LinkButton } from '../react/links';
 import { darkColors, lightColors } from '../styles/discord-colors.generated.ts';
 import '../styles/global.css';
+import '../styles/gateway.css';
 import {
   LOCALE_STORAGE_KEY,
   SITE_PREFIXES,
@@ -89,36 +90,32 @@ const TARGETS = [
         location.replace(`/${target}/${path}${search}`);
       })();
     </script>
-    <style>
-      /* Colors are only taken from the HeroUI theme variables, switching with the `dark` class; the language entry is a HeroUI link button rendered during the build process, usable without any scripts. */
-      body {
-        margin: 0;
-        display: grid;
-        place-items: center;
-        min-height: 100vh;
-      }
-      .gateway {
-        text-align: center;
-        padding: 24px;
-      }
-      nav {
-        margin-top: 28px;
-        display: grid;
-        gap: 8px;
-      }
-    </style>
   </head>
-  <body>
+  <body class="gateway-shell">
+    <noscript>
+      <img class="gateway-ridge" src="/images/ridge.webp" alt="" />
+    </noscript>
     <main class="gateway">
-      <Brand size={30} withWordmark class="mx-auto" />
+      <Brand size={40} withWordmark centered class="mx-auto" />
       <nav aria-label="Language">
         {TARGETS.map((t) => <LinkButton
           href={t.href}
           hrefLang={t.hreflang}
+          lang={t.hreflang}
           variant="tertiary"
-          className="min-w-[220px]"
-          >{t.label}</LinkButton
-        >)}
+          className="gateway-language"
+        >
+          {t.label}
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none">
+            <path
+              d="M3 10h14m-6-6 6 6-6 6"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </LinkButton>)}
       </nav>
     </main>
   </body>

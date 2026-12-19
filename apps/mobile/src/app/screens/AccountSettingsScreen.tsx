@@ -1,18 +1,9 @@
 import React, { useMemo, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { useApp } from '../AppProvider';
-import {
-  AccountAvatar,
-  Button,
-  Card,
-  EntitlementBadge,
-  PageHeader,
-  Row,
-  Screen,
-} from '../../ui/primitives';
+import { Button, Card, EntitlementBadge, PageHeader, Row, Screen } from '../../ui/primitives';
 import { showAlert } from '../../ui/AlertDialog';
-import { Icon } from '../../ui/Icon';
 import { useTheme, type Theme } from '../../ui/theme';
 import { Text, translate, useLocale } from '../../ui/i18n';
 import { DeleteAccountScreen } from './DeleteAccountScreen';
@@ -20,7 +11,7 @@ import { PurchasesScreen } from '../features/purchases/PurchasesScreen';
 import { storePurchases } from '../features/purchases/store-purchases-runtime';
 
 export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX.Element {
-  const { state, stats, signOut, avatarUri } = useApp();
+  const { state, stats, signOut } = useApp();
   const purchaseSnapshot = useSyncExternalStore(
     storePurchases.subscribe,
     storePurchases.getSnapshot,
@@ -35,7 +26,13 @@ export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX
   const user = state.account?.user;
   const pro = stats?.entitlement.source === 'pro';
 
-  if (purchases) return <PurchasesScreen onBack={() => setPurchases(false)} />;
+  if (purchases)
+    return (
+      <PurchasesScreen
+        onBack={() => setPurchases(false)}
+        onOpenAccount={() => setPurchases(false)}
+      />
+    );
   if (deleting && user)
     return (
       <DeleteAccountScreen
@@ -69,50 +66,52 @@ export function AccountSettingsScreen({ onBack }: { onBack(): void }): React.JSX
 
   return (
     <Screen header={<PageHeader onBack={onBack} title="账户设置" />}>
-      <View style={styles.profile}>
-        <AccountAvatar uri={avatarUri} size={76} />
-        <Text localize={false} style={styles.email}>
-          {user?.email ?? translate(locale, '电子邮件')}
-        </Text>
-        <View>
-          <EntitlementBadge pro={pro} />
-        </View>
-      </View>
-      <Card style={styles.card}>
+      <Card>
+        <Row icon="mail" title="电子邮件" value={user?.email} valueIsUserContent />
         <Row
-          accessory={
-            // The logo is aligned to the top with a top margin (for placement below the email); it should be wrapped in a layer at the end of the line to be vertically centered.
-            <View style={styles.planAccessory}>
-              <Icon color={theme.muted} name="chevron-right" size={18} />
-            </View>
-          }
-          onPress={() => setPurchases(true)}
+          icon="credit-card"
           title="mobile.account.plan"
-        />
-        <Button
-          label={signingOut ? '正在退出…' : '退出登录'}
-          loading={signingOut}
-          variant="ghost"
-          onPress={confirmSignOut}
+          badge={<EntitlementBadge pro={pro} />}
+          onPress={() => setPurchases(true)}
         />
       </Card>
+      <Button
+        label={signingOut ? '正在退出…' : '退出登录'}
+        loading={signingOut}
+        variant="tertiary"
+        style={{ marginTop: 24 }}
+        onPress={confirmSignOut}
+      />
+      <Text accessibilityRole="header" style={styles.dangerTitle}>
+        mobile.account.danger
+      </Text>
       <Card>
         <Row
           icon="trash"
-          description="mobile.account.delete_warning"
           danger
           onPress={signingOut || !user ? undefined : () => setDeleting(true)}
           title="删除账户"
         />
       </Card>
+      <Text style={styles.warning}>mobile.account.delete_warning</Text>
     </Screen>
   );
 }
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    card: { marginBottom: 24 },
-    planAccessory: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    profile: { alignItems: 'center', paddingVertical: 36, gap: 12 },
-    email: { textAlign: 'center', fontSize: 18, fontWeight: '600', color: theme.foreground },
+    dangerTitle: {
+      marginTop: 46,
+      marginBottom: 8,
+      marginLeft: 6,
+      fontSize: 14,
+      color: theme.muted,
+    },
+    warning: {
+      marginTop: 9,
+      marginHorizontal: 6,
+      fontSize: 14,
+      lineHeight: 21,
+      color: theme.muted,
+    },
   });

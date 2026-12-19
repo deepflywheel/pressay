@@ -1,6 +1,6 @@
 /** The sole source of the desktop step sequence; Version 0 is the released old 15-step progress. */
-export const ONBOARDING_FLOW_VERSION = 4;
-export const ONBOARDING_STEP_KEYS = [
+export const ONBOARDING_FLOW_VERSION = 5;
+const VERSION_4_STEP_KEYS = [
   'permissions',
   'microphone',
   'languages',
@@ -21,6 +21,7 @@ export const ONBOARDING_STEP_KEYS = [
   'survey-role',
   'survey-industry',
 ] as const;
+export const ONBOARDING_STEP_KEYS = ['provider', ...VERSION_4_STEP_KEYS] as const;
 export type OnboardingStepKey = (typeof ONBOARDING_STEP_KEYS)[number];
 
 /** Migrate only the device progress, without reading or resetting the account completion markers, language settings, and questionnaires. */
@@ -29,8 +30,9 @@ export function migrateOnboardingProgress(device: {
   onboardingFlowVersion: number;
 }): { onboardingStep: number; onboardingFlowVersion: number } {
   if (device.onboardingFlowVersion >= ONBOARDING_FLOW_VERSION) return device;
+  // Convert earlier formats to the version 4 layout before inserting the provider page.
   let step: number;
-  if (device.onboardingFlowVersion === 3) {
+  if (device.onboardingFlowVersion >= 3) {
     step = Math.min(18, Math.max(0, Math.trunc(device.onboardingStep)));
   } else if (device.onboardingFlowVersion === 2) {
     const old = Math.min(18, Math.max(0, Math.trunc(device.onboardingStep)));
@@ -42,7 +44,7 @@ export function migrateOnboardingProgress(device: {
     const old = Math.min(14, Math.max(0, Math.trunc(device.onboardingStep)));
     const key: OnboardingStepKey =
       old <= 7
-        ? ONBOARDING_STEP_KEYS[old]!
+        ? VERSION_4_STEP_KEYS[old]!
         : old <= 11
           ? 'translation-intro'
           : old === 12
@@ -50,8 +52,14 @@ export function migrateOnboardingProgress(device: {
             : old === 13
               ? 'survey-role'
               : 'survey-industry';
-    step = ONBOARDING_STEP_KEYS.indexOf(key);
+    step = VERSION_4_STEP_KEYS.indexOf(key);
   }
-  // In both the old step 3/4, return to the new transition page. Do not introduce unverified key positions as learned patterns.
-  return { onboardingStep: step === 4 ? 3 : step, onboardingFlowVersion: ONBOARDING_FLOW_VERSION };
+  // Versions 0–3 had not introduced dictation before key confirmation.
+  if (device.onboardingFlowVersion < 4 && step === 4) step = 3;
+  // Unstarted setups begin with privacy. Preserve the destination of every in-progress setup.
+  const key = step === 0 ? 'provider' : VERSION_4_STEP_KEYS[step]!;
+  return {
+    onboardingStep: ONBOARDING_STEP_KEYS.indexOf(key),
+    onboardingFlowVersion: ONBOARDING_FLOW_VERSION,
+  };
 }

@@ -77,6 +77,7 @@ export function LanguageStep({
 
   return (
     <section data-testid="onboarding-languages" className="onboarding-backdrop h-full">
+      <div aria-hidden className="onboarding-mist pressay-ridge" />
       <OnboardingContent className="onboarding-complete" back={<BackButton onClick={onBack} />}>
         <StepTitle>{t(step.title)}</StepTitle>
         <StepDescription>{step.description ? t(step.description) : undefined}</StepDescription>

@@ -56,7 +56,7 @@ export function SettingRow({
 }): ReactNode {
   return (
     <SettingRowLabelContext.Provider value={title}>
-      <div className="flex min-h-[52px] items-center justify-between gap-8 py-2.5">
+      <div className="flex min-h-[56px] items-center justify-between gap-6 py-2.5">
         <div className="min-w-0 flex-1">
           <div className="text-sm font-medium text-foreground">{title}</div>
           {/* Value and description: 12px `muted`, with a spacing of 4px from the title. */}

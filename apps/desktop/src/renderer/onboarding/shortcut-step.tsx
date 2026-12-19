@@ -7,11 +7,12 @@ import type { DesktopSettingsView } from '../../shared/ipc-contract.js';
 
 import { bridge } from '../shared/bridge.js';
 
-import { OnboardingContent } from '../shared/onboarding-shell.js';
+import { OnboardingSplit } from '../shared/onboarding-shell.js';
+import { ShortcutKeys } from '../shared/shortcut-keys.js';
 import { ShortcutRecorder } from '../shared/shortcut-recorder.js';
 import { useDesktopLocalization } from '../shared/i18n.js';
 
-import { ShortcutKeyDisplay } from './keyboard-map.js';
+import { KeyboardMap, keyboardMapShows, ShortcutKeyDisplay } from './keyboard-map.js';
 import {
   ActionRow,
   BackButton,
@@ -86,7 +87,15 @@ function ShortcutConfirmation({
 
   return (
     <div className="onboarding-task">
-      <OnboardingContent
+      <OnboardingSplit
+        shore={step.mode === 'translation'}
+        visual={
+          binding.length === 0 ? null : keyboardMapShows(binding, platform) ? (
+            <KeyboardMap binding={binding} pressedKeys={pressed} platform={platform} />
+          ) : (
+            <ShortcutKeyDisplay binding={binding} pressedKeys={pressed} />
+          )
+        }
         back={<BackButton onClick={onBack} />}
         footer={
           <ActionRow
@@ -121,17 +130,26 @@ function ShortcutConfirmation({
               ? t('modes.disabled')
               : null}
         </p>
-        <p role="status" className="mt-10 text-base font-medium leading-[1.7] text-foreground">
+        {binding.length > 0 && (
+          <div className="mt-8 w-fit">
+            <ShortcutKeys
+              size="md"
+              binding={binding}
+              active={shortcutBindingMatchesPressed(binding, pressed)}
+            />
+          </div>
+        )}
+        <p
+          role="status"
+          className="mt-8 min-h-8 text-base font-medium leading-[1.7] text-foreground"
+        >
           {matchedOnce ? (
             t('onboarding.shortcut_received')
           ) : everPressed ? (
             <ShortcutInstruction message={t('onboarding.shortcut_wrong_key')} binding={binding} />
           ) : null}
         </p>
-        <div className="onboarding-task-control">
-          {binding.length > 0 && <ShortcutKeyDisplay binding={binding} pressedKeys={pressed} />}
-        </div>
-      </OnboardingContent>
+      </OnboardingSplit>
 
       <ShortcutRecorder
         field={field}

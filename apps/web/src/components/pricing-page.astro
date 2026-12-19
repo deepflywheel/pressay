@@ -1,10 +1,22 @@
 ---
+import { Link } from '@heroui/react';
+import { FOOTER } from '../content/chrome';
+import { HOME_PRIVACY } from '../content/home';
+import { REFUND_TITLE } from '../content/refund';
 import Base from '../layouts/base.astro';
+import InteriorHead from './interior-head.astro';
+import '../styles/pricing.css';
 import Faq from '../react/faq';
 import PricingCards from '../react/pricing-cards';
-import { PRICING_FAQS, PRICING_FAQ_HEADING, PRICING_HERO, PRICING_META } from '../content/pricing';
+import {
+  PRICING_AUDIO,
+  PRICING_FAQS,
+  PRICING_FAQ_HEADING,
+  PRICING_HERO,
+  PRICING_META,
+} from '../content/pricing';
 import { pick } from '../content/locale-copy';
-import type { SiteLocale } from '../lib/site-locale';
+import { localizedPath, type SiteLocale } from '../lib/site-locale';
 interface Props {
   locale: SiteLocale;
 }
@@ -13,29 +25,57 @@ const title = pick(locale, PRICING_META.title);
 const description = pick(locale, PRICING_META.description);
 ---
 
-<Base title={title} description={description} locale={locale}>
-  <section class="page-hero">
-    <h1 class="display-title">
-      {pick(locale, PRICING_HERO.titleLead)}<span class="inline-block"
-        >{pick(locale, PRICING_HERO.tail)}</span
-      >
-    </h1>
-  </section>
+<Base title={title} description={description} locale={locale} mainClass="pricing-page">
+  <InteriorHead class="page-hero" headingId="pricing-heading" title={pick(locale, PRICING_HERO)}>
+    <p class="pricing-audio">
+      <span id="pricing-audio">{pick(locale, PRICING_AUDIO)}</span>
+      <Link href={localizedPath('/trust/', locale)}>
+        {pick(locale, HOME_PRIVACY.dataFlow)}
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none">
+          <path
+            d="M2 8h12m-5-5 5 5-5 5"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </Link>
+    </p>
+  </InteriorHead>
 
-  <section class="section pb-20"><PricingCards client:load locale={locale} /></section>
+  <div class="pricing-width">
+    <PricingCards client:load locale={locale} />
 
-  {/* Common Issues on heroui.pro: Centered title with default HeroUI Accordion variant, maximum width 512px. */}
-  <section class="section pt-12 pb-20 md:pt-16">
-    <h2 class="display-title text-center">{pick(locale, PRICING_FAQ_HEADING)}</h2>
-    <div class="mx-auto mt-8 max-w-[512px]">
+    <section class="pricing-questions" aria-labelledby="pricing-questions">
+      <header>
+        <h2 id="pricing-questions">{pick(locale, PRICING_FAQ_HEADING)}</h2>
+        <div class="pricing-support">
+          {[
+            { href: '/refund/', label: REFUND_TITLE },
+            { href: '/contact/', label: FOOTER.contact },
+          ].map(({ href, label }) => <Link href={localizedPath(href, locale)}>
+            {pick(locale, label)}
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path
+                d="M2 8h12m-5-5 5 5-5 5"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </Link>)}
+        </div>
+      </header>
       <Faq
-        client:visible
-        items={PRICING_FAQS.map((faq, index) => ({
-          id: `faq-${index}`,
+        client:load
+        items={PRICING_FAQS.map((faq) => ({
+          id: `faq-${faq.id}`,
           question: pick(locale, faq.question),
           answer: pick(locale, faq.answer),
         }))}
       />
-    </div>
-  </section>
+    </section>
+  </div>
 </Base>

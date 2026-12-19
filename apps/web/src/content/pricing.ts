@@ -2,20 +2,6 @@ import { ENTERPRISE_COPY } from './enterprise';
 import { FREE_BACKUP_EXPLANATION, REALTIME_QUOTA_EXPLANATION } from './free-allowance';
 import type { Copy } from './locale-copy';
 
-/**
- * All user-visible text on the pricing page.
- *
- * The two constraints of organizational structure were imposed by the accidents of the old structure.
- *
- * Each entry should be structured as "one id + a set of `Copy` fields", rather than "three arrays for each of the three languages".
- *    In the old version, the simplified Chinese version had a "Coming Soon" logo and a year-to-date conversion row, while the English-French version did not have these, as they are present on both sides.
- *    Arrays of mutually inconvertible literal quantities; no error will occur if one element is missing. After converting to a parallel list by id, the absence of a language is a type issue.
- *    Error: One entry is missing for the three languages simultaneously—no "three languages discussing the same thing" will occur again.
- *
- * 2. Do not write any literals for the amount. The only factual source for the transaction offer is the Billing Catalog API; only relevant information is included in the text.
- *    `{price}` / `{yearly}` / `{perMonth}` placeholders, to be filled in by the rendering layer. Only one price should be changed at a time.
- */
-
 /** Placeholder filling. The keys that appear in the template are shared among the three languages; if one is missing, the three language versions will differ. */
 export function interpolate(template: string, values: Readonly<Record<string, string>>): string {
   return template.replace(/\{(\w+)\}/gu, (match, key: string) => values[key] ?? match);
@@ -27,7 +13,6 @@ export const PRICING_META: { title: Copy; description: Copy } = {
     'en-US': 'Pricing — Pressay',
     'zh-TW': '定價 — Pressay',
   },
-  // Three columns on the first screen, the Pro cycle price is read from the Catalog API.
   description: {
     'zh-CN': '了解 Pressay Free 和 Pro 套餐，或联系销售了解 Enterprise。',
     'en-US': 'Compare Pressay Free and Pro, or contact sales about Enterprise.',
@@ -35,22 +20,17 @@ export const PRICING_META: { title: Copy; description: Copy } = {
   },
 };
 
-/**
- * Page header is divided into two sections: lead / tail.
- * "Save 1 day per week" has not been tested in practice, but it is officially built as part of the product decision.
- * The `inline-block` on the tail makes it wrap around on a narrow screen instead of breaking in the middle.
- */
-export const PRICING_HERO: { titleLead: Copy; tail: Copy } = {
-  titleLead: {
-    'zh-CN': '升级到 Pro，',
-    'en-US': 'Upgrade to Pro, ',
-    'zh-TW': '升級到 Pro，',
-  },
-  tail: {
-    'zh-CN': '每周节省 1 天',
-    'en-US': 'save a day every week',
-    'zh-TW': '每週節省 1 天',
-  },
+export const PRICING_HERO: Copy = {
+  'zh-CN': '套餐与定价',
+  'en-US': 'Plans and pricing',
+  'zh-TW': '方案與定價',
+};
+
+export const PRICING_AUDIO: Copy = {
+  'zh-CN': '无论选哪种套餐，口述音频都直达识别服务，不经过 Pressay 服务器。',
+  'en-US':
+    'On every plan, dictation audio goes straight from your device to the speech recognition service, bypassing Pressay’s servers.',
+  'zh-TW': '無論選哪個方案，口述音訊都直達辨識服務，不經過 Pressay 伺服器。',
 };
 
 export const PRICING_PRICE = {
@@ -61,16 +41,11 @@ export const PRICING_PRICE = {
   },
   monthly: {
     'en-US': 'when billed monthly',
-    'zh-CN': '按月计费时',
-    'zh-TW': '按月計費時',
+    'zh-CN': '/ 月，按月计费',
+    'zh-TW': '/ 月，按月計費',
   },
   enterprise: ENTERPRISE_COPY.price,
   enterpriseDetail: ENTERPRISE_COPY.priceNote,
-  unavailable: {
-    'en-US': 'Pricing is temporarily unavailable.',
-    'zh-CN': '价格暂时无法载入。',
-    'zh-TW': '價格暫時無法載入。',
-  },
 } satisfies Record<string, Copy>;
 
 export interface PricingFeature {
@@ -145,14 +120,6 @@ export const FREE_FEATURES: readonly PricingFeature[] = [
       'zh-TW': '低語模式',
     },
   },
-  {
-    id: 'privacy-protection',
-    label: {
-      'zh-CN': '隐私保护',
-      'en-US': 'Privacy protection',
-      'zh-TW': '隱私保護',
-    },
-  },
 ];
 
 export const ENTERPRISE_FEATURES_HEADING: Copy = ENTERPRISE_COPY.lead;
@@ -211,8 +178,6 @@ export interface PricingPlan {
   cta: Copy;
   /** Only Free has: When logged in, the option is automatically changed to "Your Current Plan", which cannot be selected. */
   ctaCurrent?: Copy;
-  /** Only Pro has: pills next to the plan name. */
-  badge?: Copy;
 }
 
 export const PRICING_PLANS: readonly PricingPlan[] = [
@@ -220,9 +185,9 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     id: 'free',
     name: 'Free',
     audience: {
-      'zh-CN': '适合初学者',
-      'en-US': 'For beginners',
-      'zh-TW': '適合初學者',
+      'zh-CN': '偶尔用语音写写消息',
+      'en-US': 'For occasional dictation',
+      'zh-TW': '偶爾用語音寫寫訊息',
     },
     cta: {
       'zh-CN': '创建账户',
@@ -239,20 +204,15 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     id: 'pro',
     name: 'Pro',
     audience: {
-      'zh-CN': '适用于高级用户',
-      'en-US': 'For power users',
-      'zh-TW': '適用於進階使用者',
+      'zh-CN': '每天都用语音写作',
+      'en-US': 'For everyday voice typing',
+      'zh-TW': '每天都用語音寫作',
     },
     // Select Pro to only access the cycle page, without creating an order.
     cta: {
       'zh-CN': '选择 Pro',
       'en-US': 'Choose Pro',
       'zh-TW': '選擇 Pro',
-    },
-    badge: {
-      'zh-CN': '最受欢迎',
-      'en-US': 'Most popular',
-      'zh-TW': '最受歡迎',
     },
   },
   {

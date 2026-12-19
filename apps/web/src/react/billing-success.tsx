@@ -1,11 +1,11 @@
-import { Modal } from '@heroui/react';
+import { Link, Modal } from '@heroui/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { BillingOrderView } from '@pressay/contracts';
 import type { BillingCopy } from '../content/billing';
 import { billingApi } from '../lib/billing';
 import { desktopSchemeForHost } from '../lib/desktop-app-link';
 import type { BillingSession } from './billing-session';
-import { LinkButton } from './links';
+import { BillingIcon } from './billing-icon';
 
 /** The jump markers only locate orders; successful status, cycle, and identity are still obtained from the server response of the current session. */
 export function BillingSuccess({
@@ -70,22 +70,10 @@ export function BillingSuccess({
             </p>
             {android ? <p className="mt-5 text-muted">{copy.returnMobile}</p> : null}
             {scheme ? (
-              <LinkButton href={`${scheme}://home`} variant="primary" className="mt-7">
+              <Link href={`${scheme}://home`} className="site-ink-action mt-7">
                 {copy.openDesktop}
-                <svg
-                  aria-hidden="true"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M7 17 17 7M7 7h10v10" />
-                </svg>
-              </LinkButton>
+                <BillingIcon name="external" />
+              </Link>
             ) : null}
           </Modal.Body>
           <Modal.Footer className="mt-5 justify-end">

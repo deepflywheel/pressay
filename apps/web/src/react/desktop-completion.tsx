@@ -2,7 +2,7 @@ import { Button } from '@heroui/react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { mountDesktopCompletion } from '../lib/desktop-completion';
-import { ACCOUNT_BODY, ACCOUNT_TITLE, AccountCard } from './account-card';
+import { ACCOUNT_BODY, ACCOUNT_TITLE, AccountCard, AppHandoff } from './account-card';
 import { Waiting } from './waiting';
 import { controlView, textView, type ControlState } from './view-state';
 
@@ -69,7 +69,7 @@ export default function DesktopCompletion({
   }, [copy, elements]);
   return (
     <AccountCard data-desktop-completion>
-      <div className="flex justify-center">{children}</div>
+      <AppHandoff>{children}</AppHandoff>
       <h1 className={ACCOUNT_TITLE} data-completion-title>
         {title}
       </h1>
@@ -87,8 +87,9 @@ export default function DesktopCompletion({
         hidden={open.hidden}
         onPress={elements.button.press}
         variant="primary"
+        size="lg"
         fullWidth
-        className="mt-6"
+        className="mt-8"
       >
         {copy.open}
       </Button>

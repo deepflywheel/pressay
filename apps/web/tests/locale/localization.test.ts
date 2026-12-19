@@ -163,6 +163,16 @@ describe('三语路由与元信息', () => {
       const { window } = new JSDOM(html);
       try {
         expect(window.document.documentElement.lang, file).toBe(lang);
+        expect(
+          window.document.querySelector('meta[name="robots"]')?.getAttribute('content'),
+          file,
+        ).toContain('noindex');
+        expect(window.document.body.hasAttribute('data-count-website-view'), file).toBe(false);
+        const homeLinks = window.document.querySelectorAll('main noscript nav a');
+        expect(
+          Array.from(homeLinks, (link) => link.getAttribute('href')),
+          file,
+        ).toEqual(['/en/', '/zh-hans/', '/zh-hant/']);
       } finally {
         window.close();
       }
@@ -209,10 +219,10 @@ describe('三语路由与元信息', () => {
   // Prefer to write the file name after reaching the language page, without clicking on the page itself; only write the arrival mark with a menu when arriving.
   // The gateway normalization function is not written, resulting in the 'follow system' state persisting.
   it('语言页到达后按页面前缀落盘，点击不写', () => {
-    const header = read('src/components/header.astro');
+    const picker = read('src/components/language-picker.astro');
 
-    expect(header).not.toContain('localStorage.setItem');
-    expect(header).not.toContain('data-set-locale');
+    expect(picker).not.toContain('localStorage.setItem');
+    expect(picker).not.toContain('data-set-locale');
     const base = read('src/layouts/base.astro');
 
     expect(base).toContain('localStorage.setItem(storageKey, prefix)');
@@ -232,17 +242,14 @@ describe('三语路由与元信息', () => {
 
   // Menu first item "Follow System": The three language strings are formatted according to the interface language format. Selecting it will delete the key and return to the gateway; explicit items are written in that language itself and in a fixed order.
   it('语言菜单首位是「跟随系统」，选它删除偏好键并回到网关', () => {
-    const header = read('src/components/header.astro');
-    // The copy has been moved to `content/chrome.ts`, so a word-for-word reconciliation is being performed for module values:
-    // Reading the source code only proves that "this line of code exists in the file", while getting the value proves that "the followSystem field in the header is indeed it".
+    const picker = read('src/components/language-picker.astro');
     expect(HEADER.followSystem).toEqual({
       'en-US': 'Follow system ({value})',
       'zh-CN': '跟随系统（{value}）',
       'zh-TW': '跟隨系統（{value}）',
     });
-    // The header must really use this field: The module has been asserted but another copy of the text is rendered, which means it has not been asserted at all.
-    expect(header).toContain('HEADER.followSystem');
-    expect(header).toContain('LOCALE_MENU_ORDER.map');
+    expect(picker).toContain('HEADER.followSystem');
+    expect(picker).toContain('LOCALE_MENU_ORDER.map');
     // The menu itself is the HeroUI Dropdown interactive island: the first "follow system" returns to the gateway and deletes the preference key (behavior is covered by the language-menu.dom test case per component).
     const menuSource = read('src/react/language-menu.tsx');
 
@@ -306,9 +313,9 @@ describe('三语路由与元信息', () => {
   });
 
   it('语言切换保持当前未加前缀的页面路径', () => {
-    const header = read('src/components/header.astro');
+    const picker = read('src/components/language-picker.astro');
 
-    expect(header).toContain('localizedPath(pathname, item)');
+    expect(picker).toContain('localizedPath(pathname, item)');
     // On any content page in any language, all three toggle links must be activated on the same slug.
     for (const { prefix } of LOCALES) {
       for (const slug of PAGE_SLUGS) {

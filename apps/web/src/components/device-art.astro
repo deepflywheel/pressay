@@ -1,0 +1,91 @@
+---
+import appIcon from '../../../../packages/assets/brand/icon/app-icon.svg';
+
+interface Props {
+  device: 'computer' | 'phone';
+}
+const { device } = Astro.props;
+---
+
+{device === 'computer' ? (
+  <svg aria-hidden="true" class="download-computer" viewBox="0 0 320 184" fill="none">
+    <defs>
+      <clipPath id="display">
+        <rect x="27.5" y="10.5" width="265" height="156" rx="5.5" />
+      </clipPath>
+      <linearGradient id="laptop-base" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="#c8c9cc" />
+        <stop offset=".5" stop-color="#a1a2a6" />
+        <stop offset="1" stop-color="#25262a" />
+      </linearGradient>
+      <linearGradient id="laptop-edge">
+        <stop stop-color="#858588" />
+        <stop offset=".012" stop-color="#fff" />
+        <stop offset=".035" stop-color="#c8c9cc" />
+        <stop offset=".97" stop-color="#c8c9cc" />
+        <stop offset=".99" stop-color="#fff" />
+        <stop offset="1" stop-color="#858588" />
+      </linearGradient>
+    </defs>
+    <rect x="23" y="6" width="274" height="169" rx="10" fill="#151519" stroke="#858588" />
+    <image
+      href="/images/ridge.webp"
+      x="27.5"
+      y="10.5"
+      width="265"
+      height="156"
+      preserveAspectRatio="xMidYMid slice"
+      clip-path="url(#display)"
+    />
+    <path d="M139 10h42v4q0 3-3 3h-36q-3 0-3-3Z" fill="#151519" />
+    <circle cx="160" cy="12" r="1.6" fill="#25262a" />
+    <image href={appIcon.src} x="130" y="58" width="60" height="60" />
+    <path d="M4 174h312q0 6-12 6H16q-12 0-12-6Z" fill="url(#laptop-base)" />
+    <rect x="4" y="172" width="312" height="3" rx=".6" fill="url(#laptop-edge)" />
+    <path d="M135 172h50q0 2.6-5 2.6h-40q-5 0-5-2.6Z" fill="#959599" />
+    <path d="M16 180h288" stroke="#151519" stroke-opacity=".5" stroke-width=".65" />
+  </svg>
+) : (
+  <svg aria-hidden="true" class="download-phone" viewBox="0 0 92 184" fill="none">
+    <defs>
+      <clipPath id="phone-screen">
+        <rect x="5" y="4.5" width="82" height="175" rx="14" />
+      </clipPath>
+      <linearGradient id="phone-edge" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="#858588" />
+        <stop offset=".1" stop-color="#c8c9cc" />
+        <stop offset=".3" stop-color="#858588" />
+        <stop offset=".9" stop-color="#959599" />
+        <stop offset="1" stop-color="#25262a" />
+      </linearGradient>
+    </defs>
+    <path
+      d="M1 38v7m0 9v13m0 5v13M91 58v22"
+      stroke="#858588"
+      stroke-width="1.6"
+      stroke-linecap="round"
+    />
+    <rect
+      x="1.5"
+      y="1"
+      width="89"
+      height="182"
+      rx="18"
+      fill="#151519"
+      stroke="url(#phone-edge)"
+      stroke-width="1.5"
+    />
+    <image
+      href="/images/shore.webp"
+      x="5"
+      y="4.5"
+      width="82"
+      height="175"
+      preserveAspectRatio="xMidYMid slice"
+      clip-path="url(#phone-screen)"
+    />
+    <rect x="33" y="8" width="26" height="7" rx="3.5" fill="#151519" />
+    <image href={appIcon.src} x="27" y="73" width="38" height="38" />
+    <rect x="32" y="174" width="28" height="1.6" rx=".8" fill="#fff" />
+  </svg>
+)}

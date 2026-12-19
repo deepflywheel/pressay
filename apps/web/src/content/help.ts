@@ -1,52 +1,25 @@
-import type { SiteLocale } from '../lib/site-locale';
-import { localizedPath } from '../lib/site-locale';
 import { CONTACT_EMAIL } from './contact';
 import { FREE_ALLOWANCE } from './free-allowance';
 import type { Copy } from './locale-copy';
+import { REFUND_TITLE } from './refund';
+import { TRUST_COPY } from './trust';
 
-/**
- * All user-visible content in the help center.
- *
- * This page is where the two sets of page trees diverge the most: Simplified Chinese has 24 questions in 6 categories, while English has 10 questions in 4 categories.
- * The two categories of "Common Issues" and "Contact Support" do not exist at all in the English-French version. The reason is not that someone is being lazy; it's that each of the three languages has its own category.
- * An array: `helpCategories` is `en ? [...] : [...]`, there are no common keys between the two arrays.
- * A thing that no one can notice, which can only be discovered by manually comparing each item one by one.
- *
- * This reduces the language from "array dimensions" to "string dimensions": the entry is unique, and the id and order are shared in three languages.
- * The language only appears in the innermost `Copy`. Therefore, missing a language is a compilation error, and missing an entry is a case of missing three languages together.
- * The latter is still possible, but at least it will no longer result in "the three languages discussing the same thing."
- *
- * The anchor point directly takes `id`, without querying a fixed TABLE of SECTION_IDS using array indices: this approach is used when inserting a category.
- * Silent misalignment, point #hotkey to troubleshooting, and no tests can detect it.
- */
-
-/** Texts that require filling in with runtime values should be uniformly filled with `{name}`; all three languages must use the same set of placeholders. */
+// All locales share the same entries and permanent URL fragments.
 export function format(template: string, values: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/gu, (match, key: string) => values[key] ?? match);
-}
-
-/**
- * The only two runtime variables in the help copy.
- * The host name comes from `Astro.site` (the local preview is different from the online version), and the price comes from `lib/pricing` (the price change is only made in one place);
- * None of them should be written rigidly in the translation; otherwise, the three languages will drift into different numbers.
- */
-export function helpValues(locale: SiteLocale, host: string): Record<string, string> {
-  return {
-    host,
-    billingHref: localizedPath('/billing-subscription/', locale),
-    pricingHref: localizedPath('/pricing/', locale),
-  };
 }
 
 export interface HelpEntry {
   readonly id: string;
   readonly question: Copy;
   readonly answer: Copy;
+  readonly link?: { label: Copy; path: string };
 }
 
 export interface HelpCategory {
   readonly id: string;
   readonly title: Copy;
+  readonly topic: Copy;
   readonly description: Copy;
   readonly entries: readonly HelpEntry[];
 }
@@ -58,7 +31,7 @@ export const HELP_META: { title: Copy; description: Copy; heading: Copy; tocLabe
     'zh-TW': '幫助中心 — Pressay',
   },
   description: {
-    'zh-CN': 'Pressay 的安装、权限、模式与快捷键与常见故障排查。',
+    'zh-CN': '了解如何安装 Pressay、设置快捷键、切换输入模式和排查常见故障。',
     'en-US': 'Install Pressay, learn its mode shortcuts, and troubleshoot voice input.',
     'zh-TW': '安裝 Pressay、學會模式與快速鍵操作，並排查語音輸入問題。',
   },
@@ -68,11 +41,37 @@ export const HELP_META: { title: Copy; description: Copy; heading: Copy; tocLabe
     'zh-TW': '我們能幫你什麼？',
   },
   tocLabel: {
-    'zh-CN': '目录',
-    'en-US': 'Contents',
-    'zh-TW': '目錄',
+    'zh-CN': '浏览主题',
+    'en-US': 'Browse topics',
+    'zh-TW': '瀏覽主題',
   },
 };
+
+export const HELP_SEARCH = {
+  label: {
+    'zh-CN': '搜索帮助中心',
+    'en-US': 'Search the help center',
+    'zh-TW': '搜尋幫助中心',
+  },
+  count: {
+    'zh-CN': '找到 {count} 个相关问题',
+    'en-US': 'Matching questions ({count})',
+    'zh-TW': '找到 {count} 個相關問題',
+  },
+  empty: {
+    'zh-CN': '没有找到相关问题，试试其他关键词。',
+    'en-US': 'No matches. Try a different keyword.',
+    'zh-TW': '找不到相關問題，試試其他關鍵字。',
+  },
+  shortcuts: {
+    'zh-CN': '常用帮助',
+    'en-US': 'Quick links',
+    'zh-TW': '常用幫助',
+  },
+  keys: { 'zh-CN': '快捷键', 'en-US': 'Shortcuts', 'zh-TW': '快速鍵' },
+  mic: { 'zh-CN': '麦克风', 'en-US': 'Microphone', 'zh-TW': '麥克風' },
+  privacy: { 'zh-CN': '语音隐私', 'en-US': 'Voice privacy', 'zh-TW': '語音隱私' },
+} satisfies Record<string, Copy>;
 
 /**
  * There are two internal links in one line of the footer, so it cannot be just one `Copy`: separate the link text out.
@@ -120,6 +119,7 @@ export const HELP_FOOTNOTE: {
 export const HELP_CATEGORIES: readonly HelpCategory[] = [
   {
     id: 'install',
+    topic: { 'zh-CN': '安装与设置', 'en-US': 'Setup', 'zh-TW': '安裝與設定' },
     title: {
       'zh-CN': '安装与设置',
       'en-US': 'Install & set up',
@@ -127,24 +127,28 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
     },
     description: {
       'zh-CN': '下载安装、登录并完成首次授权。',
-      'en-US': 'Download, sign in, and grant the first permissions.',
+      'en-US': 'Download Pressay, sign in and set up permissions.',
       'zh-TW': '下載安裝、登入並完成首次授權。',
     },
     entries: [
       {
         id: 'how-to-install',
         question: {
-          'zh-CN': '怎么安装？',
-          'en-US': 'How do I install it?',
-          'zh-TW': '怎麼安裝？',
+          'zh-CN': '怎么安装 Pressay？',
+          'en-US': 'How do I install Pressay?',
+          'zh-TW': '怎麼安裝 Pressay？',
         },
         answer: {
           'zh-CN':
-            'Mac 打开 dmg 后拖进「应用程序」；Windows 运行 Universal 安装程序，它会自动选择 x64 或 ARM64。首次启动会引导你完成权限、麦克风与快捷键测试。',
+            '在 Mac 上打开 DMG，把 Pressay 拖入「应用程序」。在 Windows 上运行通用安装包，它会自动选择 x64 或 ARM64。首次启动时，按提示授权并测试麦克风和快捷键。手机端请到下载页查看 iPhone、Google Play 和 Android APK 的可用状态。',
           'en-US':
-            'On Mac, open the dmg and drag Pressay into Applications. On Windows, run the Universal installer; it picks x64 or ARM64 for you. The first launch walks you through permissions, the microphone, and a shortcut test.',
+            'On Mac, open the DMG and drag Pressay into Applications. On Windows, run the universal installer. It selects x64 or ARM64 automatically. On first launch, follow the prompts to grant permissions and test your microphone and shortcuts. See the download page for iPhone, Google Play and Android APK availability.',
           'zh-TW':
-            'Mac 開啟 dmg 後拖進「應用程式」；Windows 執行 Universal 安裝程式，它會自動選擇 x64 或 ARM64。首次啟動會引導你完成權限、麥克風與快速鍵測試。',
+            '在 Mac 上開啟 DMG，將 Pressay 拖入「應用程式」。在 Windows 上執行通用安裝程式，它會自動選擇 x64 或 ARM64。首次啟動時，依提示授權並測試麥克風和快速鍵。手機版請到下載頁查看 iPhone、Google Play 和 Android APK 的供應狀態。',
+        },
+        link: {
+          label: { 'zh-CN': '下载 Pressay', 'en-US': 'Download Pressay', 'zh-TW': '下載 Pressay' },
+          path: '/download/',
         },
       },
       {
@@ -167,7 +171,7 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         id: 'no-password',
         question: {
           'zh-CN': '为什么没有密码？',
-          'en-US': 'Why no password?',
+          'en-US': 'Why don’t I need a password?',
           'zh-TW': '為什麼沒有密碼？',
         },
         answer: {
@@ -183,6 +187,7 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
   },
   {
     id: 'hotkey',
+    topic: { 'zh-CN': '模式与快捷键', 'en-US': 'Input modes', 'zh-TW': '模式與快速鍵' },
     title: {
       'zh-CN': '模式与快捷键',
       'en-US': 'Modes and shortcuts',
@@ -201,7 +206,7 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         id: 'default-shortcut',
         question: {
           'zh-CN': '默认快捷键',
-          'en-US': 'The default shortcut',
+          'en-US': 'What are the default shortcuts?',
           'zh-TW': '預設快速鍵',
         },
         answer: {
@@ -265,7 +270,7 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         id: 'rewrite-fallback',
         question: {
           'zh-CN': '指令模式结果写不回去怎么办？',
-          'en-US': 'What if the Command Mode result cannot be written back?',
+          'en-US': 'What if Command Mode can’t insert the result?',
           'zh-TW': '指令模式結果寫不回去怎麼辦？',
         },
         answer: {
@@ -313,6 +318,7 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
   },
   {
     id: 'troubleshoot',
+    topic: { 'zh-CN': '故障排除', 'en-US': 'Fix issues', 'zh-TW': '故障排除' },
     title: {
       'zh-CN': '故障排除',
       'en-US': 'Troubleshooting',
@@ -328,7 +334,7 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         id: 'shortcut-dead',
         question: {
           'zh-CN': '快捷键没反应',
-          'en-US': 'The shortcut does nothing',
+          'en-US': 'Why doesn’t my shortcut work?',
           'zh-TW': '快速鍵沒反應',
         },
         answer: {
@@ -344,7 +350,7 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         id: 'silent-microphone',
         question: {
           'zh-CN': '麦克风没有声音',
-          'en-US': 'The microphone picks up nothing',
+          'en-US': 'Why is my microphone silent?',
           'zh-TW': '麥克風沒有聲音',
         },
         answer: {
@@ -392,15 +398,16 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
   },
   {
     id: 'account',
+    topic: { 'zh-CN': '账户与权益', 'en-US': 'Account', 'zh-TW': '帳戶與權益' },
     title: {
       'zh-CN': '账户与权益',
       'en-US': 'Account & access',
       'zh-TW': '帳戶與權益',
     },
     description: {
-      'zh-CN': '额度、Pro 订阅与数据删除。',
-      'en-US': 'Allowances, Pro subscriptions, and data deletion.',
-      'zh-TW': '額度、Pro 訂閱與資料刪除。',
+      'zh-CN': '额度、Pro 订阅、退款与数据删除。',
+      'en-US': 'Allowances, Pro subscriptions, refunds, and data deletion.',
+      'zh-TW': '額度、Pro 訂閱、退款與資料刪除。',
     },
     entries: [
       {
@@ -419,18 +426,63 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
       {
         id: 'buy-pro',
         question: {
-          'zh-CN': 'Pro 可以购买了吗？',
-          'en-US': 'Can I buy Pro yet?',
-          'zh-TW': '可以購買 Pro 嗎？',
+          'zh-CN': '如何订阅 Pro？',
+          'en-US': 'How do I subscribe to Pro?',
+          'zh-TW': '如何訂閱 Pro？',
         },
         answer: {
           'zh-CN':
-            'Global 支持 Pro 月付与年付自动续订。请前往 {pricingHref} 选择 Pro 并查看报价；可在 {billingHref} 管理续订，取消在当期结束时生效。',
+            '在定价页选择 Pro，确认月付或年付价格后订阅。官网订阅通过 Stripe 自动续订。通过 Apple 或 Google Play 购买时，以商店显示的当地价格为准。',
           'en-US':
-            'Global supports monthly and annual Pro subscriptions. Visit {pricingHref} to choose Pro and see prices. Manage renewal at {billingHref}; cancellation takes effect at the end of the current period.',
+            'Choose Pro on the pricing page and confirm the monthly or annual price. Website subscriptions renew automatically through Stripe. Apple and Google Play show local prices in their stores.',
           'zh-TW':
-            'Global 支援 Pro 月付與年付自動續訂。請前往 {pricingHref} 選擇 Pro 並查看報價；可在 {billingHref} 管理續訂，取消在當期結束時生效。',
+            '在定價頁選擇 Pro，確認月付或年付價格後訂閱。官網訂閱透過 Stripe 自動續訂。透過 Apple 或 Google Play 購買時，以商店顯示的當地價格為準。',
         },
+        link: {
+          label: { 'zh-CN': '查看定价', 'en-US': 'See pricing', 'zh-TW': '查看定價' },
+          path: '/pricing/',
+        },
+      },
+      {
+        id: 'cancel-subscription',
+        question: {
+          'zh-CN': '如何取消自动续订？',
+          'en-US': 'How do I cancel my subscription?',
+          'zh-TW': '如何取消自動續訂？',
+        },
+        answer: {
+          'zh-CN':
+            '官网订阅可在「账单与订阅」中取消。通过 Apple 或 Google Play 购买的订阅，请在原商店取消。取消后，你仍可使用 Pro 到当前付费周期结束。',
+          'en-US':
+            'For a website subscription, open Billing & subscription to cancel. For an Apple or Google Play purchase, cancel in the original store. Your Pro access continues until the end of the current paid period.',
+          'zh-TW':
+            '官網訂閱可在「帳單與訂閱」中取消。透過 Apple 或 Google Play 購買的訂閱，請在原商店取消。取消後，你仍可使用 Pro 到目前付費週期結束。',
+        },
+        link: {
+          label: {
+            'zh-CN': '账单与订阅',
+            'en-US': 'Billing & subscription',
+            'zh-TW': '帳單與訂閱',
+          },
+          path: '/billing-subscription/',
+        },
+      },
+      {
+        id: 'request-refund',
+        question: {
+          'zh-CN': '在哪里申请退款？',
+          'en-US': 'Where do I request a refund?',
+          'zh-TW': '在哪裡申請退款？',
+        },
+        answer: {
+          'zh-CN':
+            '官网购买请按退款政策联系我们。通过 Apple 或 Google Play 购买，请在原商店申请退款。取消订阅不会自动退款。',
+          'en-US':
+            'For a website purchase, contact us as described in the refund policy. For Apple or Google Play, request a refund from the original store. Cancelling a subscription does not trigger an automatic refund.',
+          'zh-TW':
+            '官網購買請依退款政策聯絡我們。透過 Apple 或 Google Play 購買，請向原商店申請退款。取消訂閱不會自動退款。',
+        },
+        link: { label: REFUND_TITLE, path: '/refund/' },
       },
       {
         id: 'delete-account',
@@ -441,17 +493,18 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         },
         answer: {
           'zh-CN':
-            '在官网 {billingHref} 或 Pressay 的「账户设置」中选择「删除账户」。只有服务端确认成功后，应用才会清理本地登录状态、历史和个人词典。如果应用无法确认本机数据已清除，可在此设备上选择「重试清理」。',
+            '在官网「账单与订阅」或 Pressay 的「账户设置」中选择「删除账户」。只有服务端确认成功后，应用才会清理本地登录状态、历史和个人词典。如果应用无法确认本机数据已清除，可在此设备上选择「重试清理」。',
           'en-US':
-            'Choose Delete account in {billingHref} on the website or under Account Settings in Pressay. Only after the server confirms success does the app clear the local sign-in state, history, and personal dictionary. If the app cannot confirm that local data was cleared, choose Retry cleanup on that device.',
+            'Choose Delete account in Billing & subscription on the website or under Account Settings in Pressay. Only after the server confirms success does the app clear the local sign-in state, history, and personal dictionary. If the app cannot confirm that local data was cleared, choose Retry cleanup on that device.',
           'zh-TW':
-            '在官網 {billingHref} 或 Pressay 的「帳戶設定」中選擇「刪除帳戶」。只有伺服器確認成功後，App 才會清理本機登入狀態、歷史和個人詞典。如果 App 無法確認本機資料已清除，可以在此裝置上選擇「重試清理」。',
+            '在官網「帳單與訂閱」或 Pressay 的「帳戶設定」中選擇「刪除帳戶」。只有伺服器確認成功後，App 才會清理本機登入狀態、歷史和個人詞典。如果 App 無法確認本機資料已清除，可以在此裝置上選擇「重試清理」。',
         },
       },
     ],
   },
   {
     id: 'faq',
+    topic: { 'zh-CN': '常见问题', 'en-US': 'FAQ', 'zh-TW': '常見問題' },
     title: {
       'zh-CN': '常见问题',
       'en-US': 'Common questions',
@@ -483,7 +536,7 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         id: 'text-from-elsewhere',
         question: {
           'zh-CN': '想处理别处的文字怎么办？',
-          'en-US': 'What if I want to work on text from somewhere else?',
+          'en-US': 'Can I work with text from another app?',
           'zh-TW': '想處理別處的文字怎麼辦？',
         },
         answer: {
@@ -512,6 +565,22 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         },
       },
       {
+        id: 'speech-routing',
+        question: {
+          'zh-CN': '语音识别时，音频会经过 Pressay 服务器吗？',
+          'en-US': 'Does dictation audio pass through Pressay’s servers?',
+          'zh-TW': '語音辨識時，音訊會經過 Pressay 伺服器嗎？',
+        },
+        answer: {
+          'zh-CN':
+            '不会。你的设备直接把音频发送给语音识别服务商。Pressay 和文字处理服务商在云端整理转写后的文字，会使用本次任务所需的上下文。',
+          'en-US':
+            'No. Your device sends audio directly to the speech recognition provider. Pressay and its text processing providers refine the transcript in the cloud using the context needed for your request.',
+          'zh-TW':
+            '不會。你的裝置直接將音訊傳給語音辨識服務商。Pressay 和文字處理服務商在雲端整理轉錄文字，會使用這次任務所需的上下文。',
+        },
+      },
+      {
         id: 'stored-speech',
         question: {
           'zh-CN': '会保存我说的话吗？',
@@ -519,11 +588,14 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
           'zh-TW': '會保存我說的話嗎？',
         },
         answer: {
-          'zh-CN': '音频与云端处理结果不留存；历史只保存在你的电脑上，并可设置为不保存。',
+          'zh-CN':
+            '口述历史保存在你的设备上，你可以清空历史或选择不保存。服务商各有留存规则，整段录音恢复服务默认保留音频和转写文字。如果你主动向 Pressay 提交反馈，该条记录的本机录音（如有）会一并上传。',
           'en-US':
-            'Audio and cloud processing results are not retained. History is kept only on your own computer, and you can set it to keep nothing.',
-          'zh-TW': '音訊與雲端處理結果不留存；歷史只保存在你的電腦上，並可設定為不保存。',
+            'Dictation history stays on your device. You can clear it or turn it off. Providers have their own retention policies. The recovery service keeps full recordings and transcripts by default. If you send feedback to Pressay about an entry with a local recording, the recording is attached.',
+          'zh-TW':
+            '口述記錄儲存在你的裝置上，你可以清除記錄或選擇不儲存。服務商各有不同的資料保留規則，整段錄音復原服務預設保留音訊和轉錄文字。如果你主動向 Pressay 送出意見回饋，該筆紀錄的本機錄音（如有）會一併上傳。',
         },
+        link: { label: TRUST_COPY.viewData, path: '/trust/' },
       },
       {
         id: 'needs-network',
@@ -543,22 +615,23 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
   },
   {
     id: 'support',
+    topic: { 'zh-CN': '联系支持', 'en-US': 'Support', 'zh-TW': '聯絡支援' },
     title: {
       'zh-CN': '联系支持',
       'en-US': 'Contact support',
       'zh-TW': '聯絡支援',
     },
     description: {
-      'zh-CN': '仍然卡住时，把现场信息发给我们。',
+      'zh-CN': '问题还没解决？请告诉我们你遇到的情况。',
       'en-US': 'Still stuck? Send us what actually happened.',
-      'zh-TW': '仍然卡住時，把現場資訊傳送給我們。',
+      'zh-TW': '問題還沒解決？請告訴我們你遇到的情況。',
     },
     entries: [
       {
         id: 'useful-report',
         question: {
           'zh-CN': '怎样提供有效信息？',
-          'en-US': 'How do I report something usefully?',
+          'en-US': 'What should I include in a support request?',
           'zh-TW': '怎樣提供有效資訊？',
         },
         answer: {

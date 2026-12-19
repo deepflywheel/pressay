@@ -60,6 +60,7 @@ struct KeyboardSurface {
     }
     .height('100%')
     .width('100%')
+    .backgroundColor($r('app.color.kb_background'))
     .onAreaChange((_old, area) => log(`surface area ${JSON.stringify(area.width)}x${JSON.stringify(area.height)} rn=${this.rnInstance !== undefined}`))
   }
 }

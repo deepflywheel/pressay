@@ -15,7 +15,6 @@ export const DOWNLOAD_META: { title: Copy; description: Copy } = {
 export const DOWNLOAD_PAGE: {
   eyebrow: Copy;
   heading: Copy;
-  accountNote: Copy;
   desktopGroup: Copy;
   mobileGroup: Copy;
   desktopDescription: Copy;
@@ -46,26 +45,21 @@ export const DOWNLOAD_PAGE: {
     'zh-TW': '免費下載',
   },
   heading: {
-    'zh-CN': '选择您的下载',
-    'en-US': 'Choose your download',
-    'zh-TW': '選擇您的下載',
-  },
-  accountNote: {
-    'zh-CN': '公开官网无需登录，下载安装包也不需要账户。',
-    'en-US': 'The public website needs no account, and neither do installer downloads.',
-    'zh-TW': '公開官網不需登入，下載安裝檔也不需帳戶。',
+    'zh-CN': '下载 Pressay',
+    'en-US': 'Download Pressay',
+    'zh-TW': '下載 Pressay',
   },
   desktopGroup: { 'zh-CN': '桌面端', 'en-US': 'Desktop', 'zh-TW': '桌面端' },
   mobileGroup: { 'zh-CN': '手机端', 'en-US': 'Mobile', 'zh-TW': '手機端' },
   desktopDescription: {
-    'zh-CN': '智能语音听写，将语音转化为各个应用中清晰、精炼的文字。',
-    'en-US': 'AI dictation that turns speech into clear, concise writing across your apps.',
-    'zh-TW': '智慧語音聽寫，將語音轉化為各個 App 中清晰、精煉的文字。',
+    'zh-CN': '在常用应用里按下快捷键，说完就能写入。',
+    'en-US': 'Press a shortcut to dictate in the app you’re using.',
+    'zh-TW': '在常用的 App 裡按下快速鍵，說完就能寫入。',
   },
   mobileDescription: {
-    'zh-CN': '手机上的 AI 语音键盘，输入速度比打字快 6 倍。',
-    'en-US': 'An AI voice keyboard for your phone. 6× faster than typing.',
-    'zh-TW': '手機上的 AI 語音鍵盤，輸入速度比打字快 6 倍。',
+    'zh-CN': '切换到 Pressay 键盘，用语音回复消息。',
+    'en-US': 'Switch to the Pressay keyboard to reply by voice.',
+    'zh-TW': '切換到 Pressay 鍵盤，用語音回覆訊息。',
   },
   mac: {
     'zh-CN': '下载 Mac 版',
@@ -95,12 +89,9 @@ export const DOWNLOAD_PAGE: {
   },
   iosTestFlight: { 'zh-CN': '加入测试版', 'en-US': 'Join the beta on', 'zh-TW': '加入測試版' },
   iosTestFlightNote: {
-    'zh-CN':
-      'iPhone 版上架 App Store 前，可先通过 TestFlight 安装测试版：需先安装 Apple 的 TestFlight App。测试名额有限，满员后请等待正式上架。',
-    'en-US':
-      'Until Pressay is on the App Store, you can install the iPhone beta through TestFlight. You will need Apple’s TestFlight app first. Beta spots are limited; if it is full, please wait for the App Store release.',
-    'zh-TW':
-      'iPhone 版上架 App Store 前，可先透過 TestFlight 安裝測試版：需先安裝 Apple 的 TestFlight App。測試名額有限，額滿後請等待正式上架。',
+    'zh-CN': '请先安装 TestFlight，再加入 iPhone 测试版。名额有限。',
+    'en-US': 'Install TestFlight to join the iPhone beta. Spots are limited.',
+    'zh-TW': '請先安裝 TestFlight，再加入 iPhone 測試版。名額有限。',
   },
   harmonyOS: { 'zh-CN': '鸿蒙 HarmonyOS', 'en-US': 'HarmonyOS', 'zh-TW': '鴻蒙 HarmonyOS' },
   iphoneButton: {
@@ -181,7 +172,7 @@ const copy = (zh: string, en: string, tw: string): Copy => ({
  */
 export const INSTALL_READY = {
   eyebrow: copy('感谢下载', 'Thanks for downloading', '感謝下載'),
-  heading: copy('只需几步！', 'Just a few steps left!', '只需幾步！'),
+  heading: copy('安装 Pressay', 'Install Pressay', '安裝 Pressay'),
   trouble: copy('遇到问题？', 'Not working?', '遇到問題？'),
   retry: copy('重新下载', 'Download again', '重新下載'),
 };

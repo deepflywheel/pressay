@@ -120,8 +120,8 @@ describe('移动端首次引导与键盘权限', () => {
     expect(curatedCatalog).not.toContain('停止整理');
     expect(onboarding).toContain('mobile.onboarding.finish.ready');
     const curatedCopy = JSON.parse(curatedCatalog) as Record<string, { zhCN: string }>;
-    expect(curatedCopy['mobile.onboarding.finish.ready'].zhCN).toBe('可以开始说了');
-    expect(onboarding).toContain('name="check"');
+    expect(curatedCopy['mobile.onboarding.finish.ready'].zhCN).toBe('按下说话，不必打字');
+    expect(onboarding).toContain('<BrandMark size={62} />');
     // Under the title and description, the items "Oral Translation / Translation / Help with Writing" are no longer listed side by side: They are not found in the page or copywriting table.
     expect(onboarding).not.toContain('finishStat');
     expect(

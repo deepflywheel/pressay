@@ -1,8 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Button, Card } from '@heroui/react';
+import { findLanguage } from '@pressay/contracts';
 import type { DesktopSettingsView } from '../../shared/ipc-contract.js';
 import { useDesktopLocalization } from '../shared/i18n.js';
-import { OnboardingContent } from '../shared/onboarding-shell.js';
+import { OnboardingSplit } from '../shared/onboarding-shell.js';
+import { GlobeIcon } from '../shared/icons.js';
 import { TranslationTargetManager } from '../shared/translation-target-manager.js';
 import { ActionRow, BackButton, StepDescription, StepTitle } from './layout.js';
 import type { OnboardingStep } from './steps.js';
@@ -20,9 +22,26 @@ export function TranslationSettingsStep({
 }): ReactNode {
   const { t } = useDesktopLocalization();
   const [busy, setBusy] = useState(false);
+  const [target] = settings.preferences.translationLanguages;
   return (
     <div className="onboarding-task">
-      <OnboardingContent
+      <OnboardingSplit
+        shore
+        visual={
+          target ? (
+            <Card className="mx-auto w-full max-w-[306px] gap-0 p-8">
+              <GlobeIcon size={32} />
+              <p className="mt-5 text-sm text-muted">{t('onboarding.translation_target_label')}</p>
+              <h2
+                data-user-content
+                lang={target}
+                className="mt-1 text-3xl font-semibold tracking-tight"
+              >
+                {findLanguage(target)?.native ?? target}
+              </h2>
+            </Card>
+          ) : null
+        }
         back={<BackButton onClick={onBack} />}
         footer={
           <ActionRow
@@ -49,7 +68,7 @@ export function TranslationSettingsStep({
             />
           </Card>
         </div>
-      </OnboardingContent>
+      </OnboardingSplit>
     </div>
   );
 }

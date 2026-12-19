@@ -1,5 +1,4 @@
 ---
-import SceneBackdrop from './scene-backdrop.astro';
 import { Card } from '@heroui/react';
 import {
   CREATE_BROWSER_EMAIL_OTP_CHALLENGE_ENDPOINT,
@@ -10,6 +9,7 @@ import {
 import { LOGIN_ERRORS, LOGIN_METHOD, LOGIN_META, LOGIN_PAGE, LOGIN_STATUS } from '../content/login';
 import { pick } from '../content/locale-copy';
 import Base from '../layouts/base.astro';
+import '../styles/account.css';
 import { LOGIN_ARRIVAL_ATTRIBUTE, LOGIN_ARRIVAL_RUNTIME_SOURCE } from '../lib/login-flow';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
 import LoginFlow, { type LoginFlowCopy } from '../react/login-flow';
@@ -65,11 +65,7 @@ const copy: LoginFlowCopy = {
   hideHeaderCta
   noIndex
 >
-  {/* Account Page Shared Card: Maximum width 384px, padding 20–24px, 20px/600 for titles. */}
-  <section
-    class="marketing-hero section flex min-h-[calc(100vh-64px)] flex-col items-center justify-center py-12"
-  >
-    <SceneBackdrop />
+  <section class="section account-stage">
     {/* Card parsing pre-marking arrival method: Authorization callback and App handover first frame only display waiting (lib/login-flow.ts `loginArrival`). */}
     <script
       is:inline
@@ -78,7 +74,7 @@ const copy: LoginFlowCopy = {
       if (loginArrival(location.search, location.hash)) document.documentElement.setAttribute('${LOGIN_ARRIVAL_ATTRIBUTE}', '');
     })();`}
     />
-    <Card className="login-card w-full max-w-sm gap-0 p-5 text-center md:p-6">
+    <Card className="account-panel login-card gap-0 text-center">
       <LoginFlow
         client:load
         locale={locale}
@@ -91,7 +87,10 @@ const copy: LoginFlowCopy = {
         copy={copy}
       />
     </Card>
-    <p data-login-intro class="mt-6 max-w-sm text-center text-sm text-foreground">
+    <p
+      data-login-intro
+      class="mt-5 max-w-sm text-center text-sm leading-relaxed text-balance text-muted"
+    >
       {pick(locale, LOGIN_PAGE.intro)}
     </p>
   </section>

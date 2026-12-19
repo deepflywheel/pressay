@@ -4,6 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ime, KeyboardHost } from './bridge';
 import {
   FACE_TOP,
+  PUNCTUATION_HEIGHT,
+  PUNCTUATION_ITEM,
+  VOICE_ABORT_SIZE,
+  VOICE_ABORT_INSET,
   VOICE_CAPSULE_HEIGHT,
   VOICE_EDIT_DISABLED_OPACITY,
   VOICE_GLOW_MAX,
@@ -14,7 +18,7 @@ import {
   voiceLayout,
 } from './geometry';
 import { placeKeys, rowsFor } from './layouts';
-import { IDLE_VOICE, IME_NOT_READY, type ImeSnapshot } from './model';
+import { IDLE_VOICE, IME_NOT_READY, parseKeyboardModel, type ImeSnapshot } from './model';
 import { keyboardPalette } from './theme';
 import { translationPillLabel } from './translation-language-name';
 
@@ -202,7 +206,7 @@ function fakeHost(log: string[]): KeyboardHost {
     redoDictation: record('redo'),
     noticeAction: record('notice'),
     haptic: record('haptic'),
-    setGlobeFrame: () => undefined,
+    setGlobeFrame: record('globe'),
     markSwitchTutorialSeen: record('tutorialSeen'),
     log: record('log'),
   };
@@ -211,6 +215,10 @@ function fakeHost(log: string[]): KeyboardHost {
 /** The simulated RN host component uses a string as the element type, which does not match the ElementType declaration in react-test-renderer. */
 function isHost(node: ReactTestInstance, name: string): boolean {
   return (node.type as unknown) === name;
+}
+
+function hostStyle(node: ReactTestInstance): Record<string, unknown> {
+  return Object.assign({}, ...[node.props.style].flat());
 }
 
 async function settle(): Promise<void> {
@@ -287,6 +295,255 @@ describe('两端唯一的 RN 键盘表面', () => {
     expect(log).toContain('ready');
     expect(native.listeners.has('PressayKeyboardModel')).toBe(true);
     expect(ime.calls).toContain('open:zh_hans_pinyin');
+  });
+
+  it.each(['light', 'dark'] as const)(
+    '%s 模式下切换条和功能键使用系统材质，仅打字回车键填蓝',
+    async (appearance) => {
+      publish({ ...MODEL, appearance });
+      await settle();
+      const palette = keyboardPalette(appearance, 'ios');
+      const selected = pressable(tree, '拼');
+      expect(hostStyle(selected)).toMatchObject({
+        backgroundColor: palette.key,
+        borderColor: palette.focus,
+        borderWidth: 1.5,
+      });
+      expect(hostStyle(selected.find((node) => isHost(node, 'Text'))).color).toBe(
+        palette.foreground,
+      );
+      expect(hostStyle(pressable(tree, 'EN')).backgroundColor).toBeUndefined();
+      const keyColor = (text: string) =>
+        hostStyle(
+          tree.root.find(
+            (node) =>
+              isHost(node, 'View') &&
+              node.props.pointerEvents === 'none' &&
+              node.findAll((child) => isHost(child, 'Text') && child.props.children === text)
+                .length > 0,
+          ),
+        ).backgroundColor;
+      expect(keyColor('q')).toBe(palette.key);
+      expect(keyColor('空格')).toBe(palette.key);
+      expect(keyColor('123')).toBe(palette.modifier);
+      expect(keyColor('换行')).toBe(palette.returnFill);
+      publish({ ...MODEL, appearance, face: 'voice', selectedId: 'voice' });
+      await settle();
+      const caps = tree.root.findAll(
+        (node) => isHost(node, 'View') && node.props.accessibilityRole === 'button',
+      );
+      expect(caps.length).toBeGreaterThanOrEqual(4);
+      for (const cap of caps) expect(hostStyle(cap).backgroundColor).toBe(palette.key);
+      expect(palette.float).toBe(keyboardPalette('dark', 'android').float);
+      expect(palette.floatForeground).toBe(keyboardPalette('dark', 'android').floatForeground);
+    },
+  );
+
+  it('提示位不叠字标和切换条，收起原生地球键热区，录音中为中止键留位', async () => {
+    const idle = { ...MODEL, needsGlobe: true, face: 'voice', selectedId: 'voice' };
+    const notice = { id: 5, text: '比平常花的时间更长……', tone: 'info', action: null };
+    publish(idle);
+    await settle();
+    const frame = () => log.filter((entry) => entry.startsWith('globe:')).at(-1);
+    const original = frame();
+    expect(original).toMatch(/^globe:\d+,\d+,36,36$/u);
+    publish({ ...idle, notice });
+    await settle();
+    expect(frame()).toBe('globe:0,0,0,0');
+    expect(
+      tree.root.findAll(
+        (node) => isHost(node, 'Wordmark') || node.props.accessibilityRole === 'tab',
+      ),
+    ).toHaveLength(0);
+    publish({
+      ...idle,
+      notice,
+      voice: {
+        ...IDLE_VOICE,
+        state: 'refining',
+        text: '正在整理…',
+        runActive: true,
+        showMic: false,
+      },
+    });
+    await settle();
+    const row = tree.root.find(
+      (node) =>
+        isHost(node, 'View') &&
+        hostStyle(node).alignItems === 'flex-start' &&
+        node.props.pointerEvents === 'box-none',
+    );
+    const style = hostStyle(row);
+    expect(style.right).toBeGreaterThan(VOICE_ABORT_SIZE + VOICE_ABORT_INSET);
+    expect(Number(style.top) + Number(style.height)).toBeLessThanOrEqual(FACE_TOP);
+    act(() => pressable(tree, '取消录音').props.onPress());
+    expect(log).toContain('abort');
+    publish(idle);
+    await settle();
+    expect(frame()).toBe(original);
+  });
+
+  it('320 宽时英文额度说明与按钮分排，改写范围标签完整留在键盘内', async () => {
+    const model = {
+      ...MODEL,
+      platform: 'android',
+      locale: 'en-US',
+      height: 320,
+      face: 'voice',
+      selectedId: 'voice',
+    };
+    const unsubscribe = vi.fn();
+    const source = vi.fn((next: (model: ReturnType<typeof parseKeyboardModel>) => void) => {
+      next(
+        parseKeyboardModel({
+          ...model,
+          notice: {
+            id: 25,
+            tone: 'warning',
+            text: 'Free quota used up\nTaking longer than usual…',
+            action: 'Upgrade to Pro',
+          },
+          voice: {
+            ...IDLE_VOICE,
+            state: 'refining',
+            runActive: true,
+            showMic: false,
+            text: 'Refining…',
+          },
+        }),
+      );
+      return unsubscribe;
+    });
+    act(() => tree.update(<KeyboardApp host={fakeHost(log)} ime={ime} subscribe={source} />));
+    await settle();
+    const root = tree.root.find(
+      (node) => isHost(node, 'View') && hostStyle(node).flex === 1 && node.props.onLayout,
+    );
+    act(() => root.props.onLayout({ nativeEvent: { layout: { width: 320, height: 320 } } }));
+    const alert = tree.root.find(
+      (node) =>
+        isHost(node, 'View') &&
+        hostStyle(node).backgroundColor === keyboardPalette('light', 'android').float,
+    );
+    expect(hostStyle(alert)).toMatchObject({ flexDirection: 'column', width: '100%' });
+    const rows = alert.findAll(
+      (node) => isHost(node, 'View') && hostStyle(node).flexDirection === 'row',
+    );
+    expect(rows).toHaveLength(2);
+    expect(
+      rows[0].findAll((node) => isHost(node, 'Text')).map((node) => node.props.children),
+    ).toEqual(['Free quota used up']);
+    expect(
+      rows[1].findAll((node) => isHost(node, 'Text')).map((node) => node.props.children),
+    ).toEqual(['Taking longer than usual…', 'Upgrade to Pro']);
+    act(() =>
+      source.mock.calls[0][0](
+        parseKeyboardModel({
+          ...model,
+          voice: { ...IDLE_VOICE, state: 'choosing', picker: 'rewrite' },
+        }),
+      ),
+    );
+    await settle();
+    const labels = tree.root.findAll(
+      (node) => isHost(node, 'View') && node.props.accessibilityState?.selected === false,
+    );
+    expect(labels).toHaveLength(2);
+    for (const label of labels) {
+      const style = hostStyle(label);
+      expect(style.left).toBeGreaterThan(0);
+      expect(Number(style.left) + Number(style.width)).toBeLessThan(320);
+    }
+    act(() => tree.unmount());
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it('组字展开后全键盘只出现一份候选，收起后恢复候选行，选中后恢复顶栏', async () => {
+    const words = [
+      '西门',
+      '西门口',
+      '西闷',
+      '席梦',
+      '西',
+      '希',
+      '溪',
+      '细',
+      '喜',
+      '系',
+      '戏',
+      '熙',
+    ];
+    vi.spyOn(ime, 'type').mockResolvedValueOnce({
+      ...IME_NOT_READY,
+      ready: true,
+      input: 'ximen',
+      preedit: 'xi men',
+      isLastPage: false,
+      candidates: words.map((text) => ({ text, comment: '' })),
+    });
+    tapKey(tree, 'x');
+    await settle();
+    const toggle = (label: string) => act(() => pressable(tree, label).props.onPress());
+    toggle('展开候选');
+    const panel = tree.root.find(
+      (node) => isHost(node, 'View') && node.props.accessibilityViewIsModal,
+    );
+    expect(hostStyle(panel)).toMatchObject({ top: 0, height: MODEL.height, width: 390 });
+    expect(pressable(tree, '上一页').props.disabled).toBe(true);
+    expect(pressable(tree, '下一页').props.disabled).toBe(false);
+    for (const word of words) expect(pressable(tree, word)).toBeDefined();
+    toggle('收起候选');
+    toggle('展开候选');
+    toggle('西门');
+    await settle();
+    expect(ime.calls).toContain('select:0');
+    expect(pressable(tree, '拼').props.accessibilityState.selected).toBe(true);
+  });
+
+  it('长按 @ 的标点条向左浮在按键上方，保留按键并上屏滑到的标点', async () => {
+    publish({ ...MODEL, face: 'voice', selectedId: 'voice' });
+    await settle();
+    const key = tree.root.find(
+      (node) =>
+        isHost(node, 'View') &&
+        node.props.accessibilityRole === 'button' &&
+        node.findAll((child) => isHost(child, 'Text') && child.props.children === '@').length === 1,
+    );
+    const face = tree.root.find((node) => isHost(node, 'View') && node.props.collapsable === false);
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        touch(key, 'onTouchStart', 24, 24, 100);
+        touch(face, 'onTouchStart', 348, 225, 100);
+        vi.advanceTimersByTime(350);
+      });
+      const strip = tree.root.find(
+        (node) => isHost(node, 'View') && hostStyle(node).width === PUNCTUATION_ITEM * 5,
+      );
+      expect(Number(hostStyle(strip).top)).toBeGreaterThan(
+        voiceLayout(390, MODEL.height - FACE_TOP).centerY + VOICE_CAPSULE_HEIGHT / 2,
+      );
+      expect(Number(hostStyle(strip).top) + PUNCTUATION_HEIGHT).toBeLessThan(
+        Number(hostStyle(key).top),
+      );
+      expect(hostStyle(strip).left).toBeLessThan(Number(hostStyle(key).left));
+      expect(
+        strip.find((node) => isHost(node, 'Text') && node.props.children === '空格'),
+      ).toBeDefined();
+      act(() => {
+        key.props.onTouchMove({ nativeEvent: { locationX: -165 } });
+        touch(face, 'onTouchMove', 159, 225, 500);
+      });
+      act(() => {
+        key.props.onTouchEnd();
+        touch(face, 'onTouchEnd', 159, 225, 550);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    await settle();
+    expect(log).toContain('insert:，');
+    expect(log.some((line) => line.startsWith('select:'))).toBe(false);
   });
 
   it('按命中区点按字母：进引擎、组字串内联写进宿主，每次按下给一次触觉', async () => {
@@ -723,6 +980,12 @@ describe('两端唯一的 RN 键盘表面', () => {
     );
 
     expect(selected()).toBe(1);
+    expect(texts()).toContain('取消');
+    expect(texts()).not.toContain('松开取消');
+    const target = tree.root.find(
+      (node) => isHost(node, 'View') && node.props.accessibilityState?.selected,
+    );
+    expect(hostStyle(target).backgroundColor).toBe(keyboardPalette('light', 'ios').foreground);
 
     await act(async () =>
       touch(
@@ -742,6 +1005,7 @@ describe('两端唯一的 RN 键盘表面', () => {
     );
 
     expect(selected()).toBe(0);
+    expect(texts()).toContain('松开取消');
 
     await act(async () =>
       touch(capsule(), 'onTouchEnd', first.left + 4, first.top + first.height + 120, 1010),
@@ -899,6 +1163,11 @@ describe('两端唯一的 RN 键盘表面', () => {
       )[0];
 
     expect(band()).toBeDefined();
+    expect(hostStyle(band()!)).toMatchObject({
+      bottom: 2,
+      height: 5,
+      backgroundColor: keyboardPalette('light', 'ios').floatForeground,
+    });
     publish({
       ...MODEL,
       face: 'voice',

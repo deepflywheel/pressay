@@ -31,6 +31,9 @@ vi.mock('react-native', async () => {
       View: host('AnimatedView'),
       Value: class {
         setValue(): void {}
+        interpolate(options: unknown) {
+          return options;
+        }
       },
       spring: () => ({ start: () => undefined }),
     },
@@ -169,7 +172,7 @@ describe('词典页悬浮添加按钮', () => {
     }
   });
 
-  it('空态仅在说明下方显示一个添加入口', async () => {
+  it('空态保留同一个悬浮添加入口', async () => {
     const root = render([]).root;
     const entries = root.findAll(
       (node) =>
@@ -271,7 +274,7 @@ describe('词典页行交互', () => {
     });
   });
 
-  it('删除只在左滑里，先二次确认，确认后才删', async () => {
+  it('删除只在左滑里，确认标题显示目标词形，确认后才删', async () => {
     const renderer = render([PRESSAY]);
 
     await press(button(renderer.root, 'Delete'));
@@ -283,7 +286,7 @@ describe('词典页行交互', () => {
       { text: string; onPress?: () => void }[],
     ];
 
-    expect(title).toBe('Delete this term?');
+    expect(title).toBe('Delete “Pressay”?');
 
     await act(async () => actions.find((action) => action.text === 'Delete')?.onPress?.());
 
@@ -307,6 +310,31 @@ describe('词典页行交互', () => {
       id: undefined,
       word: 'Pressay',
     });
+  });
+
+  it.each([
+    ['1234', 'Try another form'],
+    ['Pressay', 'This term is already in your dictionary'],
+  ])('词条 %s 被拒绝时保留提示并禁用提交，修改后恢复', async (value, message) => {
+    const renderer = render([PRESSAY]);
+    await press(button(renderer.root, 'Add to Dictionary'));
+    const submit = () => dialogButton(renderer.root, 'Add word');
+    act(() => input(renderer.root).props.onChangeText(value));
+    await press(submit());
+    expect(texts(dialog(renderer.root)).join(' ')).toContain(message);
+    expect(submit().props.disabled).toBe(true);
+    act(() => input(renderer.root).props.onSubmitEditing());
+    expect(probes.dispatch).not.toHaveBeenCalled();
+    act(() => input(renderer.root).props.onChangeText('MagicGourd'));
+    expect(texts(dialog(renderer.root)).join(' ')).not.toContain(message);
+    expect(submit().props.disabled).toBe(false);
+    await press(submit());
+    expect(probes.dispatch).toHaveBeenCalledWith({
+      type: 'dictionary-save',
+      id: undefined,
+      word: 'MagicGourd',
+    });
+    act(() => renderer.unmount());
   });
 
   it('添加与编辑同一个弹窗：空白时「添加单词」不可点', async () => {
@@ -385,6 +413,9 @@ describe('词典页行交互', () => {
     expect(search).toHaveLength(1);
 
     await press(search[0]!);
+    expect(
+      renderer.root.findAll((node) => node.props.accessibilityLabel === 'Add to Dictionary'),
+    ).toHaveLength(0);
 
     expect(renderer.root.findAll((node) => node.type === PageHeader)).toHaveLength(0);
     expect(
@@ -396,8 +427,11 @@ describe('词典页行交互', () => {
 
   it('横滑拉开一行后，点任一行只合上它，不打开编辑', async () => {
     const renderer = render([PRESSAY, LEARNED]);
-    const pan = renderer.root.findAll((node) => String(node.type) === 'AnimatedView')[0].props
-      .panConfig as PanConfig;
+    const front = renderer.root.findAll((node) => String(node.type) === 'AnimatedView')[0]!;
+    const pan = front.props.panConfig as PanConfig;
+    expect(front.props.style[1]).toMatchObject({
+      marginRight: { inputRange: [-165, 0], outputRange: [165, 0], extrapolate: 'clamp' },
+    });
 
     act(() => {
       pan.onPanResponderGrant();

@@ -65,7 +65,7 @@ import { Spinner } from 'heroui-native';
 import { AuthScreen } from './AuthScreen';
 import { NoResponseError } from '../../services/api-error';
 import { LocaleProvider } from '../../ui/i18n';
-import { Button } from '../../ui/primitives';
+import { BrandMark, Button, Heading } from '../../ui/primitives';
 
 function button(root: ReactTestInstance, label: string): ReactTestInstance {
   const found = root
@@ -200,6 +200,13 @@ describe('AuthScreen React Native 行为', () => {
 
     expect(probes.requestEmailOtp).toHaveBeenCalledWith('dev@df.test', 'en-US');
     expect(texts(renderer.root)).toContain('We sent a code to dev@df.test');
+    expect(renderer.root.findAllByType(BrandMark)).toHaveLength(0);
+    expect(
+      renderer.root.findAll(
+        (node) =>
+          String(node.type) === 'Image' && String(node.props.source).endsWith('ridge-footer.png'),
+      ),
+    ).toHaveLength(0);
     act(() => input().props.onChangeText('123456'));
     await act(async () => {
       button(renderer.root, 'Sign in').props.onPress();
@@ -263,7 +270,16 @@ describe('AuthScreen React Native 行为', () => {
     },
   );
 
-  it('登录标题取 h4，邮箱为主动作，Google 与 Apple 为次动作', () => {
+  it.each(['light', 'dark'] as const)('登录页在 %s 模式下仅在标题上方居中放置 A2', (scheme) => {
+    probes.scheme = scheme;
+    const renderer = render();
+    const mark = renderer.root.findByType(BrandMark);
+    expect(mark.props.size).toBe(52);
+    expect(mark.parent?.props.style).toMatchObject({ alignItems: 'center' });
+    expect(mark.parent?.children).toEqual([mark, renderer.root.findByType(Heading)]);
+  });
+
+  it('登录标题取 h2，邮箱为主动作，Google 与 Apple 使用描边按钮', () => {
     const renderer = render();
     const title = renderer.root.findAll(
       (node) =>
@@ -274,7 +290,7 @@ describe('AuthScreen React Native 行为', () => {
     );
 
     expect(title).toHaveLength(1);
-    expect(title[0]!.props.type).toBe('h4');
+    expect(title[0]!.props.type).toBe('h2');
     const entries = renderer.root
       .findAll((node) => node.type === Button)
       .map((node) => ({
@@ -282,11 +298,11 @@ describe('AuthScreen React Native 行为', () => {
         variant: node.props.variant as string,
         size: node.props.size as string | undefined,
       }));
-    // Google and Apple continue to use the same official secondary button variant.
+    // Google and Apple continue to use the same official outline button variant.
     expect(entries).toEqual([
       { label: 'mobile.auth.send', variant: undefined, size: undefined },
-      { label: 'Google', variant: 'secondary', size: undefined },
-      { label: 'Apple', variant: 'secondary', size: undefined },
+      { label: 'Google', variant: 'outline', size: undefined },
+      { label: 'Apple', variant: 'outline', size: undefined },
     ]);
   });
 
@@ -314,18 +330,17 @@ describe('AuthScreen React Native 行为', () => {
   });
 
   it.each([
-    ['light', 'backdrop.webp'],
-    ['dark', 'backdrop-dark.webp'],
-  ] as const)('%s 主题整屏铺对应的一张营销背景', (scheme, file) => {
+    ['light', 0.38],
+    ['dark', 0.23],
+  ] as const)('%s 主题使用对应不透明度的山景底图', (scheme, opacity) => {
     probes.scheme = scheme;
     const renderer = render();
-    const sources = renderer.root
-      .findAll((node) => String(node.type) === 'Image')
-      .map((node) => String(node.props.source))
-      .filter((source) => source.includes('backdrop'));
-
-    expect(sources).toHaveLength(1);
-    expect(sources[0]!.endsWith(file)).toBe(true);
+    const images = renderer.root.findAll(
+      (node) =>
+        String(node.type) === 'Image' && String(node.props.source).endsWith('ridge-footer.png'),
+    );
+    expect(images).toHaveLength(1);
+    expect(images[0]!.props.style).toContainEqual(expect.objectContaining({ opacity }));
   });
 
   it('在途时两个入口都不可点；离开登录页作废在途流程', async () => {

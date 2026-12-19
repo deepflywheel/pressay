@@ -1,0 +1,42 @@
+---
+import { HEADER } from '../content/chrome';
+import { pick } from '../content/locale-copy';
+import {
+  LOCALE_CHOICE_HASH,
+  LOCALE_MENU_ORDER,
+  LOCALE_NATIVE_NAMES,
+  LOCALE_STORAGE_KEY,
+  PREFIXES,
+  SITE_LOCALES,
+  localeTag,
+  localizedPath,
+  type SiteLocale,
+} from '../lib/site-locale';
+import LanguageMenu from '../react/language-menu';
+
+interface Props {
+  locale: SiteLocale;
+}
+
+const { locale } = Astro.props;
+const { pathname } = Astro.url;
+const languageLabel = pick(locale, HEADER.language);
+const nativeNamesByPrefix = Object.fromEntries(
+  SITE_LOCALES.map((item) => [PREFIXES[item], LOCALE_NATIVE_NAMES[item]]),
+) as Record<(typeof PREFIXES)[SiteLocale], string>;
+const languageItems = LOCALE_MENU_ORDER.map((item) => ({
+  href: `${localizedPath(pathname, item)}${LOCALE_CHOICE_HASH}`,
+  lang: localeTag(item),
+  name: LOCALE_NATIVE_NAMES[item],
+}));
+---
+
+<LanguageMenu
+  client:load
+  label={languageLabel}
+  followSystemTemplate={pick(locale, HEADER.followSystem)}
+  pageLanguageName={LOCALE_NATIVE_NAMES[locale]}
+  nativeNamesByPrefix={nativeNamesByPrefix}
+  storageKey={LOCALE_STORAGE_KEY}
+  items={languageItems}
+/>

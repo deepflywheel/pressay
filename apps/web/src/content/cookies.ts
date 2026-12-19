@@ -64,15 +64,15 @@ export const COOKIES: LegalPage = {
           body: {
             'zh-CN': [
               '我们只统计页面访问和下载点击的总次数。浏览器只发送计数类别，统计不使用 Cookie、访客标识或账户，也不记录页面地址、访问来源或输入内容。按批次汇总的计数保存在 Pressay 的 AWS 监控服务中。',
-              '旧版官网曾使用 PostHog 的美国云服务。申请删除历史分析记录，请联系 {email}。',
+              '旧版官网曾使用 PostHog 的云服务。申请删除历史分析记录，请联系 {email}。',
             ],
             'en-US': [
               'We count total page views and download clicks. Your browser sends only the type of count. These statistics use no cookies, visitor IDs or accounts and do not record page addresses, referring sites, or what you type. Pressay stores the aggregated counts in its AWS monitoring service.',
-              'An earlier version of the website used PostHog’s US cloud service. To request deletion of historical analytics records, contact {email}.',
+              'An earlier version of the website used PostHog’s cloud service. To request deletion of historical analytics records, contact {email}.',
             ],
             'zh-TW': [
               '我們只統計頁面造訪和下載點擊的總次數。瀏覽器只傳送計數類別，統計不使用 Cookie、訪客識別碼或帳戶，也不記錄頁面網址、造訪來源或輸入內容。分批彙總的計數儲存在 Pressay 的 AWS 監控服務中。',
-              '舊版官網曾使用 PostHog 的美國雲端服務。若要申請刪除歷史分析記錄，請聯絡 {email}。',
+              '舊版官網曾使用 PostHog 的雲端服務。若要申請刪除歷史分析記錄，請聯絡 {email}。',
             ],
           },
         },

@@ -1,97 +1,203 @@
 ---
 import { Link } from '@heroui/react';
 
+import { VOICE_FLOW_URL, selfHostingUrl } from '../content/chrome';
+import { HOME_PRIVACY } from '../content/home';
 import { THIRD_PARTY_SERVICES } from '../content/legal';
-import { pick } from '../content/locale-copy';
-import { TRUST_CONTROLS, TRUST_COPY, TRUST_TITLE } from '../content/trust';
+import { pick, type Copy } from '../content/locale-copy';
+import {
+  TRUST_COMPARE,
+  TRUST_CONTROLS,
+  TRUST_COPY,
+  TRUST_ROUTES,
+  TRUST_TITLE,
+} from '../content/trust';
 import Base from '../layouts/base.astro';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
-import { LinkButton } from '../react/links';
 import TrustScenarios from '../react/trust-scenarios';
+import ReadingIndex from './reading-index.astro';
+import '../styles/trust.css';
 
 interface Props {
   locale: SiteLocale;
 }
 
 const { locale } = Astro.props;
+const t = (copy: Copy) => pick(locale, copy);
+const title = t(TRUST_TITLE);
 const copy = TRUST_COPY;
-const title = pick(locale, TRUST_TITLE);
-const providersHeading = pick(locale, THIRD_PARTY_SERVICES.heading);
-const providersAnchor = `#${THIRD_PARTY_SERVICES.id}`;
-const providerList = THIRD_PARTY_SERVICES.blocks.flatMap((block) => pick(locale, block.body));
+const flow = HOME_PRIVACY.diagram;
+const paths = {
+  direct: [flow.device, flow.provider],
+  relay: [flow.device, TRUST_COMPARE.server, flow.provider],
+};
+const providersHeading = t(THIRD_PARTY_SERVICES.heading);
+const contents = [
+  { id: 'data-use', title: t(copy.data) },
+  { id: THIRD_PARTY_SERVICES.id, title: providersHeading },
+  { id: 'your-controls', title: t(copy.controls) },
+];
+// Keep the policy text verbatim, including its localized punctuation.
+const services = THIRD_PARTY_SERVICES.blocks
+  .flatMap((block) => pick(locale, block.body))
+  .map((item) => {
+    const [, name, separator, detail] = /^([^:：]+)([:：])(.+)$/u.exec(item) ?? [];
+    return { name, separator, detail: detail ?? item };
+  });
 ---
 
-<Base title={`${title} — Pressay`} description={pick(locale, copy.intro)} locale={locale}>
-  <article class="px-5 pt-16 pb-12 md:pt-20">
-    <header class="mx-auto max-w-[960px] text-center">
-      <p class="eyebrow mb-3 text-sm font-medium text-accent">{title}</p>
-      <h1 class="page-title">{pick(locale, copy.heading)}</h1>
-      <p class="mx-auto mt-5 max-w-[640px] text-base leading-[1.7] md:text-lg">
-        {pick(locale, copy.intro)}
-      </p>
-      <nav
-        class="mt-7 flex flex-wrap items-center justify-center gap-3"
-        aria-label={pick(locale, copy.navigation)}
-      >
-        <LinkButton href="#data-use" variant="primary">{pick(locale, copy.viewData)}</LinkButton>
-        <Link className="px-3 py-2.5 text-sm font-medium" href={providersAnchor}>
-          {providersHeading}
-        </Link>
-        <Link className="px-3 py-2.5 text-sm font-medium" href="#your-controls">
-          {pick(locale, copy.controls)}
-        </Link>
-      </nav>
+<Base title={`${title} — Pressay`} description={t(copy.intro)} locale={locale}>
+  <article class="trust-page">
+    <header class="reading-head trust-head">
+      <div class="trust-width">
+        <div class="trust-kicker">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+            <rect x="5" y="10" width="14" height="11" rx="3" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
+          </svg>
+          {title}
+        </div>
+        <h1>{t(copy.heading)}</h1>
+        <p class="trust-lead">
+          {t(copy.lead)
+            .split(/(?<=。)/u)
+            .map((sentence) => <span>{sentence}</span>)}
+        </p>
+
+        <figure class="trust-compare" aria-label={t(TRUST_COMPARE.label)}>
+          {(['direct', 'relay'] as const).map((path) => <div
+            data-path={path}
+            role="img"
+            aria-label={`${t(TRUST_COMPARE[path])} · ${paths[path].map(t).join(' → ')}`}
+          >
+            <div class="path-name">{t(TRUST_COMPARE[path])}</div>
+            <div data-node="device">
+              <svg viewBox="0 0 88 64" aria-hidden="true">
+                <path
+                  d="M9 46V13a4 4 0 0 1 4-4h52a4 4 0 0 1 4 4v7M50 53H12c-7 0-9-3-9-6h28l2 2h9l2-2h6"
+                />
+                <path
+                  d="M56 25a4 4 0 0 1 4-4h19a4 4 0 0 1 4 4v31a4 4 0 0 1-4 4H60a4 4 0 0 1-4-4zM67 26h5m-6 29h7"
+                />
+                <path d="M24 27v3m5-6v9m5-14v19m5-22v25m5-19v13m5-9v5" />
+              </svg>
+              {t(flow.device)}
+            </div>
+            {path === 'direct' ? (
+              <div class="signal direct-signal" aria-hidden="true">
+                <svg viewBox="0 0 52 32">
+                  <path d="M2 15v2m6-5v8m6-14v20m6-16v12m6-20v28m6-22v16m6-14v12m6-9v6m6-4v2" />
+                </svg>
+              </div>
+            ) : (
+              <>
+                <div class="signal" aria-hidden="true"></div>
+                <div data-node="server">
+                  <svg viewBox="0 0 88 64" aria-hidden="true">
+                    <rect x="14" y="7" width="60" height="21" rx="5" />
+                    <rect x="14" y="36" width="60" height="21" rx="5" />
+                    <path d="M24 17.5h.5m7.5 0h.5m21 0h10M24 46.5h.5m7.5 0h.5m21 0h10" />
+                  </svg>
+                  {t(TRUST_COMPARE.server)}
+                </div>
+                <div class="signal" aria-hidden="true"></div>
+              </>
+            )}
+            <div data-node="provider">
+              <svg viewBox="0 0 88 64" aria-hidden="true">
+                <path
+                  d="M23 9H15a6 6 0 0 0-6 6v34a6 6 0 0 0 6 6h8M65 9h8a6 6 0 0 1 6 6v34a6 6 0 0 1-6 6h-8"
+                />
+                <path
+                  d="M20 32h6c3 0 3-6 5-6s1 14 4 14 3-24 6-24 1 32 5 32 3-24 6-24 1 14 4 14 2-8 4-8 2 2 4 2h4"
+                />
+              </svg>
+              {t(flow.provider)}
+            </div>
+          </div>)}
+        </figure>
+
+        <dl class="trust-routes">
+          {TRUST_ROUTES.map((route) => <div>
+            <dt>{t(route.title)}</dt>
+            <dd>{t(route.body)}</dd>
+          </div>)}
+        </dl>
+      </div>
     </header>
 
-    <div class="mx-auto mt-14 max-w-[768px] md:mt-20">
+    <div class="trust-width trust-guide">
+      <ReadingIndex label={t(copy.navigation)} items={contents} />
+
       <section id="data-use" aria-labelledby="trust-data-heading">
-        <h2 id="trust-data-heading" class="text-2xl font-semibold tracking-tight md:text-3xl">
-          {pick(locale, copy.data)}
-        </h2>
-        <p class="mt-2 mb-5">{pick(locale, copy.dataIntro)}</p>
+        <div class="trust-intro">
+          <h2 id="trust-data-heading">{t(copy.data)}</h2>
+          <p>{t(copy.dataIntro)}</p>
+          <div class="technical-links trust-links">
+            <Link href={VOICE_FLOW_URL} target="_blank" rel="noopener noreferrer">
+              {t(HOME_PRIVACY.architecture)} <span aria-hidden="true">↗</span>
+            </Link>
+            <Link href={selfHostingUrl(locale)} target="_blank" rel="noopener noreferrer">
+              {t(HOME_PRIVACY.selfHost)} <span aria-hidden="true">↗</span>
+            </Link>
+          </div>
+        </div>
         <TrustScenarios client:load locale={locale} />
       </section>
 
       <section
-        class="mt-14 md:mt-18"
+        class="trust-directory"
         id={THIRD_PARTY_SERVICES.id}
         aria-labelledby="trust-services-heading"
       >
-        <h2 id="trust-services-heading" class="text-2xl font-semibold tracking-tight md:text-3xl">
-          {providersHeading}
-        </h2>
-        <p class="mt-2 mb-5">{pick(locale, copy.providersIntro)}</p>
-        <ul class="divide-y divide-border border-y border-border">
-          {providerList.map((item) => (
-            <li class="py-3.5 leading-[1.7]" set:html={item} />
-          ))}
+        <div class="trust-intro">
+          <h2 id="trust-services-heading">{providersHeading}</h2>
+          <p>{t(copy.providersIntro)}</p>
+        </div>
+        <ul class="trust-providers">
+          {services.map(({ name, separator, detail }) => <li>
+            {name && <strong>{name}<span class="sr-only">{separator}</span></strong>}<span
+              >{detail}</span
+            >
+          </li>)}
         </ul>
-        <Link
-          href={localizedPath(`/privacy/${providersAnchor}`, locale)}
-          className="mt-4 inline-block text-sm font-medium"
-        >
-          {pick(locale, copy.policyLink)}
-        </Link>
+        <div class="trust-links">
+          <Link href={localizedPath(`/privacy/#${THIRD_PARTY_SERVICES.id}`, locale)}>
+            {t(copy.policyLink)} <span aria-hidden="true">→</span>
+          </Link>
+        </div>
       </section>
 
-      <section class="mt-14 md:mt-18" id="your-controls" aria-labelledby="trust-controls-heading">
-        <h2
-          id="trust-controls-heading"
-          class="mb-5 text-2xl font-semibold tracking-tight md:text-3xl"
-        >
-          {pick(locale, copy.controls)}
-        </h2>
-        <dl class="grid gap-4 md:grid-cols-3 md:gap-5">
-          {TRUST_CONTROLS.map((item) => <div class="border-t border-border pt-3">
-            <dt class="font-medium">{pick(locale, item.title)}</dt>
-            <dd class="mt-1 text-sm leading-[1.7]">{pick(locale, item.body)}</dd>
+      <section id="your-controls" class="trust-end" aria-labelledby="trust-controls-heading">
+        <div class="trust-intro">
+          <h2 id="trust-controls-heading">{t(copy.controls)}</h2>
+          <p>{t(copy.safeguards)}</p>
+        </div>
+        <dl class="trust-controls">
+          {TRUST_CONTROLS.map((item) => <div>
+            <dt>
+              <svg
+                viewBox="0 0 48 48"
+                width="46"
+                height="46"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d={item.symbol} />
+              </svg>
+              <Link href={localizedPath('/data-controls/#' + item.anchor, locale)}>
+                {t(item.title)} <span aria-hidden="true">→</span>
+              </Link>
+            </dt>
+            <dd>{t(item.body)}</dd>
           </div>)}
         </dl>
-        <Link
-          href={localizedPath('/data-controls/', locale)}
-          className="mt-4 inline-block text-sm font-medium"
-        >
-          {pick(locale, copy.controlsLink)}
+        <Link className="site-ink-action" href={localizedPath('/data-controls/', locale)}>
+          {t(copy.controlsLink)} <span aria-hidden="true">→</span>
         </Link>
       </section>
     </div>

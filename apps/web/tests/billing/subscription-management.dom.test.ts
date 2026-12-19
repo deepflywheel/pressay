@@ -113,12 +113,72 @@ it('没有当前订阅时仍展示可购链接', async () => {
   await settle();
 
   expect(mounted.container.textContent).toContain(copy.noSubscription);
+  expect(mounted.container.textContent).toContain(copy.noReceipts);
   expect(
     Array.from(mounted.container.querySelectorAll('a')).some(
       (a) => a.getAttribute('href') === '/en/subscribe/',
     ),
   ).toBe(true);
 });
+it('官网订阅已结束且仍可查收据时按实际权益显示 Free，保留历史管理和新购入口', async () => {
+  vi.mocked(billingApi.account).mockResolvedValue({
+    ...free,
+    actions: ['open_portal'],
+    subscription: { ...active.subscription!, state: 'ended', renews: false },
+  });
+  mounted = await mount(BillingPage, { locale: 'en-US', copy, mode: 'billing' });
+  await settle();
+  expect(mounted.container.querySelector('[data-current-plan]')?.textContent).toContain(
+    'Pressay Free',
+  );
+  expect(mounted.container.textContent).toContain(copy.portalHistory);
+  expect(mounted.container.textContent).toContain(copy.receiptHelp);
+  expect(mounted.container.querySelector('time')).toBeNull();
+  expect(button(copy.receipt)).toBeDefined();
+  expect(button(copy.subscription)).toBeDefined();
+  expect(mounted.container.querySelector('a[href="/en/subscribe/"]')).not.toBeNull();
+});
+
+it.each([
+  ['payment_due', copy.portalPaymentDue],
+  ['processing', copy.portalProcessing],
+] as const)('官网订阅 %s 解释当前状态并保留托管入口', async (state, hint) => {
+  vi.mocked(billingApi.account).mockResolvedValue({
+    ...active,
+    subscription: { ...active.subscription!, state, renews: false },
+  });
+  mounted = await mount(BillingPage, { locale: 'en-US', copy, mode: 'billing' });
+  await settle();
+  const panel = mounted.container.querySelector('[data-billing-subscription]');
+  expect(panel?.textContent).toContain(hint);
+  expect(panel?.textContent).not.toContain(copy.portalHelp);
+  expect(button(copy.subscription)).toBeDefined();
+});
+
+it('原订单待确认时可继续付款或另选周期，手动刷新确认开通后切换为 Pro 并收起待付操作', async () => {
+  vi.mocked(billingApi.account)
+    .mockResolvedValueOnce({ ...free, pendingOrderId: id })
+    .mockResolvedValue(active);
+  const create = vi.spyOn(billingApi, 'createOrder');
+  mounted = await mount(BillingPage, { locale: 'en-US', copy, mode: 'billing' });
+  await settle();
+  const panel = mounted.container;
+  expect(panel.textContent).toContain(copy.pendingOrder);
+  expect(panel.querySelector(`a[href="/en/billing/return/?orderId=${id}"]`)?.textContent).toBe(
+    copy.continue,
+  );
+  expect(panel.querySelector('a[href="/en/subscribe/"]')).not.toBeNull();
+  await click(button(copy.refresh));
+  await settle();
+  expect(billingApi.account).toHaveBeenCalledTimes(2);
+  expect(create).not.toHaveBeenCalled();
+  expect(panel.querySelector('[data-current-plan]')?.textContent).toContain('Pressay Pro');
+  expect(panel.textContent).not.toContain(copy.pendingOrder);
+  expect(button(copy.refresh)).toBeUndefined();
+  expect(panel.querySelector('a[href*="orderId="]')).toBeNull();
+  expect(button(copy.subscription)).toBeDefined();
+});
+
 it('Portal冲突按reread_then_retry重读账户，去掉不再可用的旧动作', async () => {
   vi.mocked(billingApi.account).mockResolvedValueOnce(active).mockResolvedValue(free);
   vi.spyOn(billingApi, 'portal').mockRejectedValue(new BillingError('reread_then_retry', 409));

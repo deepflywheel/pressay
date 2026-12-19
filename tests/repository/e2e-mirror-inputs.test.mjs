@@ -113,6 +113,16 @@ test('其他产品、package 源码和未锁定版本不参与 checksum，自己
   assert.match(mirrorSources.sync(true), /dist-e2e\/main\/index\.js/);
 });
 
+test('官网开发缓存不影响桌面镜像校验，官网源码仍受校验', (t) => {
+  const mirrorSources = fixture(t);
+  mirrorSources.write('apps/web/src/index.astro');
+  mirrorSources.sync();
+  mirrorSources.write('apps/web/.astro/content.d.ts');
+  assert.equal(mirrorSources.sync(true), '');
+  mirrorSources.write('apps/web/src/index.astro', 'changed');
+  assert.match(mirrorSources.sync(true), /index\.astro/);
+});
+
 test('E2E 镜像拒绝跨目录源码依赖', (t) => {
   const mirrorSources = fixture(t);
   mirrorSources.write(

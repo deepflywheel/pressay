@@ -1,185 +1,116 @@
 .home-page {
   container: home / inline-size;
-  width: 100%;
+  position: relative;
+  isolation: isolate;
   min-height: 100%;
-  background: var(--surface);
+  width: 100%;
 }
 
-/* Test Case: Demonstrate the relaxation of strokes and character spacing, and raise the level when the width is sufficient. */
+.home-page .home-panorama {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: clamp(236px, 42vh, 320px);
+  background-position: 50% 58%;
+  opacity: 0.77;
+  mask-image:
+    linear-gradient(172deg, transparent 1%, #0001 28%, #0005 45%, black 75%, #000a),
+    linear-gradient(black 59%, transparent 100%), linear-gradient(90deg, transparent, black 9%);
+  mask-composite: intersect;
+}
+.dark .home-page .home-panorama {
+  opacity: 0.5;
+}
+
+.home-page > .mx-auto {
+  gap: 0;
+  padding: 0 clamp(24px, 4cqw, 42px) 28px;
+}
+
+.home-copy {
+  min-height: clamp(244px, 43vh, 328px);
+  padding: 52px 0 28px;
+}
 .home-title {
-  font-size: 48px;
-  line-height: 56px;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  font-size: clamp(32px, 4.8cqw, 41px);
+  letter-spacing: -0.032em;
+  line-height: 1.35;
+  margin: 22px 0 15px;
 }
-
-@container home (min-width: 960px) {
-  .home-title {
-    font-size: 52px;
-    line-height: 60px;
-  }
+.home-values {
+  display: grid;
+  grid-template-columns: 0.76fr 1fr 1fr 0.91fr;
+  min-height: 72px;
+  align-items: center;
 }
-
-@container home (min-width: 780px) {
-  [data-testid='hub-main'] .home-page .max-w-5xl {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 248px;
-    column-gap: 24px;
-    row-gap: 32px;
-    padding-top: 8px;
-  }
-  [data-testid='home-intro'] {
-    grid-column: 1/-1;
-    padding: 10px 0;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  [data-testid='hub-main'] h1.home-title {
-    font-size: 42px;
-    letter-spacing: -0.055em;
-    line-height: 56px;
-  }
-  [data-testid='home-insights'],
-  [data-testid='home-mode-guide'] {
-    order: 0;
-    margin: 0;
-    padding: 0;
-    gap: 16px;
-  }
-  .home-page section h2 {
-    font-size: 19px;
-    font-weight: 600;
-    line-height: 28px;
-  }
-  [data-testid='home-insight-grid'] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-    padding: 16px;
-    background-color: var(--background);
-    background-size: 9px 9px;
-    border-radius: 20px;
-    flex: 1;
-  }
-  [data-testid='home-insight-grid'] .card,
-  [data-testid='home-insight-grid'] .card + .card {
-    background: var(--surface);
-    border: 0;
-    border-radius: 15px;
-    padding: 20px;
-    justify-content: center;
-    gap: 8px;
-  }
-  [data-testid='home-insight-grid'] .text-3xl {
-    line-height: 40px;
-    font-size: 31px;
-    letter-spacing: -0.045em;
-  }
-  [data-testid='home-insight-grid'] .text-xs {
-    font-size: 12px;
-    color: var(--foreground);
-  }
-
-  [data-testid='home-mode-grid'] {
-    grid-template-columns: 1fr;
-    gap: 0;
-    background: var(--background);
-    padding: 4px 16px;
-    border-radius: 20px;
-  }
-  [data-testid='home-mode-grid'] .card {
-    box-shadow: none;
-    background: transparent;
-    border-radius: 0;
-  }
-  [data-testid='home-mode-grid'] .card + .card {
-    border-top: 1px solid var(--separator);
-  }
-  [data-testid='home-mode-grid'] .card > div {
-    padding: 15px 0;
-    gap: 10px;
-  }
+.home-values > section + section {
+  padding-left: clamp(16px, 3cqw, 32px);
+  border-left: 1px solid var(--separator);
 }
-
-@media (min-width: 960px) {
-  [data-testid='home-intro']::after {
-    content: '';
-    width: 120px;
-    height: 4px;
-    flex: none;
-    background: var(--accent);
-    mask: repeating-linear-gradient(to right, black 0 3px, transparent 3px 8px);
-    height: 40px;
-    clip-path: polygon(
-      0px 18px,
-      7px 18px,
-      8px 16px,
-      15px 16px,
-      16px 12px,
-      23px 12px,
-      24px 15px,
-      31px 15px,
-      32px 9px,
-      39px 9px,
-      40px 6px,
-      47px 6px,
-      48px 13px,
-      55px 13px,
-      56px 2px,
-      63px 2px,
-      64px 8px,
-      71px 8px,
-      72px 11px,
-      79px 11px,
-      80px 5px,
-      87px 5px,
-      88px 12px,
-      95px 12px,
-      96px 15px,
-      103px 15px,
-      104px 13px,
-      111px 13px,
-      112px 18px,
-      119px 18px,
-      119px 22px,
-      112px 22px,
-      111px 27px,
-      104px 27px,
-      103px 25px,
-      96px 25px,
-      95px 28px,
-      88px 28px,
-      87px 35px,
-      80px 35px,
-      79px 29px,
-      72px 29px,
-      71px 32px,
-      64px 32px,
-      63px 38px,
-      56px 38px,
-      55px 27px,
-      48px 27px,
-      47px 34px,
-      40px 34px,
-      39px 31px,
-      32px 31px,
-      31px 25px,
-      24px 25px,
-      23px 28px,
-      16px 28px,
-      15px 24px,
-      8px 24px,
-      7px 22px,
-      0px 22px
-    );
-  }
+.home-number {
+  font-size: clamp(23px, 3.25cqw, 29px);
+  line-height: 1.24;
+  font-weight: 570;
+  letter-spacing: -0.026em;
+}
+.home-modes {
+  margin-top: clamp(24px, 5vh, 39px);
+}
+.home-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 65px;
+  padding-block: 8px;
+  border-top: 1px solid var(--separator);
+}
+.home-mode section {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.home-mode h3 {
+  flex-shrink: 0;
 }
 
 @container home (width < 780px) {
-  [data-testid='home-insight-grid'] .card {
-    padding-block: 12px;
+  .home-values {
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  .home-values > section:nth-child(odd) {
+    padding-left: 0;
+    border: 0;
+  }
+  .home-mode section {
+    flex-direction: column;
+    align-items: start;
     gap: 4px;
   }
-  [data-testid='home-insight-grid'] svg {
-    margin-bottom: 0;
+  .home-mode p {
+    padding-inline-start: 31px;
+  }
+}
+@media (max-height: 680px) {
+  .home-copy {
+    min-height: 207px;
+    padding-bottom: 16px;
+  }
+  .home-page .home-panorama {
+    height: 205px;
+  }
+  .home-values {
+    row-gap: 12px;
+  }
+  .home-title {
+    margin: 12px 0 8px;
+  }
+  .home-mode {
+    min-height: 56px;
+  }
+  .home-modes {
+    margin-top: 20px;
   }
 }

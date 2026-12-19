@@ -36,45 +36,6 @@ import { useI18n } from './i18n.js';
  */
 
 /**
- * The Pressay symbol “Transparent P” represents the same geometric and optical transformations as the brand/logo/mark.svg symbol.
- * Asset currentColor, color determined by the calling location: accent blue on the page surface.
- */
-export function PressayMark({
-  size = 28,
-  className,
-}: {
-  size?: number;
-  className?: string;
-}): React.JSX.Element {
-  return (
-    <svg
-      aria-hidden="true"
-      className={className}
-      fill="none"
-      height={size}
-      viewBox="0 0 48 48"
-      width={size}
-    >
-      <g transform="translate(-0.00382865 2.24592851) scale(0.99497735)">
-        <rect x="10.5" y="7" width="7" height="34" rx="3.5" fill="currentColor" />
-        <path
-          d="M14 10 A12.85 9 0 0 1 14 28"
-          stroke="currentColor"
-          strokeWidth="6"
-          strokeLinecap="round"
-        />
-        <path
-          d="M29.41862607 6.53584893 C32.89362014 9.43639601 35.55 14.01495181 35.55 19 C35.55 23.98504819 32.89362014 28.56360399 29.41862607 31.46415107"
-          stroke="currentColor"
-          strokeWidth="4.4"
-          strokeLinecap="round"
-        />
-      </g>
-    </svg>
-  );
-}
-
-/**
  * One card per metric: The `article` format is easy to locate per card, and the HeroUI Card (`surface`) is used for the surface.
  * Tag is Card.Description, value is HeroUI Typography; `data-metric-value` is the test anchor point for the value.
  * The rounded corners are set to 16px according to the KPI cards in the Pro Dashboard.

@@ -1,113 +1,119 @@
 import { expect, test } from '../fixtures';
 import { PREFIXES, SITE_LOCALES } from '../../../src/lib/site-locale';
+import { HOME_EXAMPLES } from '../../../src/content/home-examples';
 
 for (const locale of SITE_LOCALES) {
-  test(`三模式教学在 ${locale} 的宽窄屏与减弱动效下完整可读`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    for (const [width, colorScheme] of [
-      [1440, 'light'],
-      [1440, 'dark'],
-      [1000, 'light'],
-      [390, 'light'],
-      [390, 'dark'],
-    ] as const) {
+  for (const [width, colorScheme] of [
+    [1440, 'light'],
+    [1440, 'dark'],
+    [1000, 'light'],
+    [390, 'light'],
+    [390, 'dark'],
+  ] as const) {
+    test(`${locale} ${width}px ${colorScheme} 写邮件默认选中，键盘可循环切换示例且焦点保持在当前选项`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme });
-      await page.goto(`/${PREFIXES[locale]}/`);
-      await expect(page.locator('#how, .mode-pair')).toHaveCount(0);
-      for (const id of ['dictation', 'translation', 'commands']) {
-        const heading = page.locator(`#${id} > .mode-section-heading`);
-        await expect(heading.locator('h2')).toHaveText(/Mode|模式/u);
-        await expect(heading.locator('p')).toHaveText(/Pressay/u);
-        await expect(heading).toHaveClass(/centered/u);
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto(`/${PREFIXES[locale]}/#modes`);
+      const modes = page.locator('#modes');
+      await expect(modes.getByRole('tablist')).toHaveAccessibleName(HOME_EXAMPLES.title[locale]);
+      const active = modes.getByRole('tab', { selected: true });
+      await expect(active).toHaveAttribute('aria-controls', 'commands');
+      await active.focus();
+      for (const [key, index] of [
+        ['Home', 0],
+        ['ArrowLeft', 2],
+        ['ArrowRight', 0],
+        ['End', 2],
+        ['ArrowLeft', 1],
+      ] as const) {
+        await page.keyboard.press(key);
+        const scene = HOME_EXAMPLES.scenes[index];
+        await expect(active).toHaveAccessibleName(scene.title[locale]);
+        await expect(active).toBeFocused();
+        await expect(active).toHaveCSS('outline-style', 'solid');
+        await expect(active).toHaveAttribute('aria-controls', scene.id);
+        await expect(modes.getByRole('tabpanel')).toHaveCount(1);
+        await expect(modes.getByRole('tabpanel')).toHaveAccessibleName(scene.title[locale]);
+        await expect(modes.locator('.mode-panel:visible')).toHaveCount(1);
+        await expect(modes.locator('.mode-panel:visible .scene-instruction')).toHaveText(
+          scene.speech[locale],
+        );
       }
-      const clip = await page.evaluate(() => {
-        const start =
-          document.querySelector('#everywhere .places-details')!.getBoundingClientRect().top +
-          scrollY -
-          24;
-        const end =
-          document.querySelector('#dictation .cleanup-scene')!.getBoundingClientRect().bottom +
-          scrollY +
-          24;
-        return { x: 0, y: start, width: innerWidth, height: end - start };
-      });
-      await page.screenshot({
-        path: test.info().outputPath(`guide-${width}-${colorScheme}.png`),
-        fullPage: true,
-        clip,
-      });
-      await expect(
-        page.locator('#translation .selection-ink, #translation .scene-instruction'),
-      ).toHaveCount(0);
-      await expect(page.locator('#translation [data-spoken-source]')).toHaveText(/.+/u);
-      await expect(page.locator('#translation .scene-result')).toHaveText(/.+/u);
-      await expect(page.locator('[data-scene="create"] .selection-ink')).toHaveCount(0);
-      await expect(page.locator('[data-scene="create"] .scene-result')).toHaveText(/.+/u);
-      await expect(page.locator('#devices .devices-copy > p')).not.toBeEmpty();
-      for (const property of ['font-size', 'line-height']) {
-        const value = await page
-          .locator('#everywhere .places-details > p')
-          .evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property);
-        await expect(page.locator('#devices .devices-copy > p')).toHaveCSS(property, value);
-      }
+      await modes.getByRole('tab').first().press('Space');
+      await expect(active).toHaveAttribute('aria-controls', 'dictation');
+      await modes.getByRole('tab').last().press('Enter');
+      await expect(active).toHaveAttribute('aria-controls', 'translation');
+      await page.keyboard.press('Tab');
+      await expect(modes.getByRole('tabpanel')).toBeFocused();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await page.goto(`/${PREFIXES[locale]}/help/#hotkey`);
-      await expect(page.locator('#hotkey')).toBeVisible();
-      await expect(page.locator('#hotkey')).toContainText('Fn + Space');
-      await expect(page.locator('#hotkey')).toContainText('Alt + Space');
-    }
+    });
+  }
+
+  test(`${locale} 访问帮助中心的快捷键锚点时，Mac 和 Windows 的指令组合键均可阅读`, async ({
+    page,
+  }) => {
+    await page.goto(`/${PREFIXES[locale]}/help/#hotkey`);
+    await expect(page.locator('#hotkey')).toContainText('Fn + Space');
+    await expect(page.locator('#hotkey')).toContainText('Alt + Space');
   });
 
-  test(`无 JavaScript 时 ${locale} 的三模式与创作示例仍可阅读`, async ({ browser, baseURL }) => {
+  test(`${locale} 停用 JavaScript 后不出现无效操作，仍可阅读全部三组口述和写入结果`, async ({
+    browser,
+    baseURL,
+  }) => {
     const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
     try {
       const page = await context.newPage();
       await page.goto(`/${PREFIXES[locale]}/`);
-      await expect(page.locator('#commands .feature-page:visible')).toHaveCount(3);
-      await expect(page.locator('#commands .choices')).toBeHidden();
-      await expect(page.locator('.cleanup-page:visible')).toHaveCount(4);
-      await expect(page.locator('.cleanup-pages .choices')).toBeHidden();
-      for (const id of ['dictation', 'translation', 'commands']) {
-        await expect(page.locator(`#${id} > .mode-section-heading p`)).toHaveText(/Pressay/u);
+      await expect(page.locator('.reply-play')).toBeHidden();
+      await expect(page.locator('.reply-speech')).toBeVisible();
+      await expect(page.locator('.reply-answer')).toBeVisible();
+      await expect(page.locator('#modes .mode-choices')).toBeHidden();
+      await expect(page.locator('.mode-panel:visible')).toHaveCount(3);
+      for (const scene of HOME_EXAMPLES.scenes) {
+        const panel = page.locator('#' + scene.id);
+        await expect(panel.locator('h3')).toHaveText(scene.title[locale]);
+        await expect(panel.locator('h3')).toBeVisible();
+        await expect(panel.locator('.scene-instruction')).toHaveText(scene.speech[locale]);
+        await expect(panel.locator('.scene-result')).toHaveText(/.+/u);
+        await expect(panel.locator('.scene-result')).toBeVisible();
       }
-
-      await expect(page.locator('[data-scene="create"] .scene-instruction')).toHaveText(/.+/u);
-      await expect(page.locator('[data-scene="create"] .scene-result')).toHaveText(/.+/u);
     } finally {
       await context.close();
     }
   });
 }
 
-test('Dictation rotates in view and pauses on manual selection', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/zh-hans/#dictation');
-  const stage = page.locator('.cleanup-scene');
-  await stage.scrollIntoViewIfNeeded();
-  const controls = page.locator('#dictation .choices button');
-  await expect(controls.nth(1)).toHaveAttribute('aria-pressed', 'true', { timeout: 12000 });
-  await controls.nth(2).click();
-  await expect(stage.locator('.playback')).toHaveAccessibleName('播放轮播');
-  await expect(stage.locator('.cleanup-page:visible .draft')).toContainText('下午两点');
-  await stage.locator('.playback').click();
-  await expect(stage.locator('.playback')).toHaveAccessibleName('暂停轮播');
+test('直接打开旧邮件链接后选项仍位于可视区，浏览器后退恢复原场景', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(stage.locator('.playback')).toHaveAccessibleName('播放轮播');
+  await page.goto('/zh-hans/#command-create');
+  const tabs = page.locator('.mode-choices');
+  await expect(tabs).toBeInViewport();
+  await expect(page.locator('#command-create .scene-result')).toBeVisible();
+  await page.goto('/zh-hans/#cleanup-repetition');
+  await expect(page.locator('#dictation')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#command-create .scene-result')).toBeVisible();
+  await expect(tabs).toBeInViewport();
+  await page.goto('/en/#translation');
+  await expect(tabs).toBeInViewport();
+  await expect(page.locator('#translation')).toBeVisible();
 });
 
-test('指令演示独立轮播，手动选中邮件后停留在草稿', async ({ page }) => {
+test('允许动画时仅在切换示例时短暂入场，减少动态效果时直接显示，不再自动切页', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto('/zh-hans/#commands');
-  const stage = page.locator('.command-stage');
-  await stage.scrollIntoViewIfNeeded();
-  const controls = page.locator('#commands .choices button');
-  await expect(controls.nth(1)).toHaveAttribute('aria-pressed', 'true', { timeout: 12000 });
-  await expect(stage.locator('.translation-result')).toBeVisible();
-  await controls.nth(2).click();
-  await expect(stage.locator('.playback')).toHaveAccessibleName('播放轮播');
-  await expect(stage.locator('#command-create .scene-result')).toBeVisible();
-  await expect(page.locator('#dictation .playback')).toHaveAccessibleName('暂停轮播');
+  await page.goto('/zh-hans/#modes');
+  await page.getByRole('tab', { name: '回消息' }).click();
+  const draft = page.locator('#dictation .scene-draft');
+  await expect(draft).toHaveCSS('animation-name', 'example-arrival');
+  await expect(draft).toHaveCSS('animation-iteration-count', '1');
+  await expect(page.locator('#modes .playback, #modes .mode-examples')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(draft).toHaveCSS('animation-name', 'none');
+  await expect(draft).toBeVisible();
 });

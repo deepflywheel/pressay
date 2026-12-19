@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import {
   expectSourceToContain,
@@ -28,13 +29,35 @@ describe('移动端页面与设计组件', () => {
     expect(keyboard).not.toContain('quota_backup_upgrade');
     expect(keyboard).not.toContain('pressay://purchases');
     expect(keyboard).toContain('showNotice(.quota, text: quota.message, action: nil,');
-    expect(keyboard).toContain(
-      'showNotice(.quotaBackup, text: message, action: nil, seconds: nil)',
+  });
+
+  it('三端慢速处理只有额度用尽时显示圆形警示图标', () => {
+    const ios = code(read('ios/PressayKeyboard/KeyboardViewController.swift'));
+    const android = code(
+      read('android/app/src/main/java/com/deepflywheel/pressay/PressayKeyboardService.kt'),
     );
+    const harmony = code(read('harmony/entry/src/main/ets/ime/ImeController.ts'));
+    expectSourceToContain(
+      ios,
+      'showNotice(.quotaBackup, text: message, action: nil, seconds: nil, tone: quota ? "warning" : "info")',
+    );
+    expectSourceToContain(
+      android,
+      `showNotice(NoticeKind.QUOTA_BACKUP, message,
+        if (quota) tr(R.string.quota_backup_upgrade) else null,
+        visibleMs = null, tone = if (quota) "warning" else "info")`,
+    );
+    expectSourceToContain(
+      harmony,
+      "quota ? 'warning' : 'info', 'file-asr', quota ? this.upgradeAction() : null",
+    );
+    expectSourceToContain(ios, '"icon": notice.tone == "info" ? "none" : "alert"');
+    expectSourceToContain(android, '.put("icon", if (it.tone == "info") "none" else "alert")');
+    expectSourceToContain(harmony, "icon: current.tone === 'info' ? 'none' : 'alert'");
   });
 
   it('首页双列统计使用短单位，避免速度说明在窄卡片中重复换行', () => {
-    const localizations = JSON.parse(read('src/ui/generated-localizations.json')) as Record<
+    const localizations = JSON.parse(read('src/ui/curated-localizations.json')) as Record<
       string,
       {
         en: string;
@@ -42,10 +65,11 @@ describe('移动端页面与设计组件', () => {
       }
     >;
 
-    expect(localizations['每分钟字数']).toEqual({
+    expect(localizations['mobile.home.wpm']).toEqual({
+      zhCN: '字 / 分钟',
       en: 'WPM',
-      zhHant: '字/分鐘',
-      reviewed: true,
+      zhHant: '字 / 分鐘',
+      provenance: 'curated',
     });
   });
 
@@ -103,7 +127,7 @@ describe('移动端页面与设计组件', () => {
   });
 
   it.each(['backdrop.webp', 'backdrop-dark.webp'])(
-    '登录页整屏营销背景 %s 随包分发，与产品共享素材逐字节一致，离线不依赖官网',
+    '基础背景 %s 随包分发，与产品共享素材逐字节一致，离线不依赖官网',
     (name) => {
       const mobile = readFileSync(path.join(mobileRoot, `src/assets/${name}`));
       const shared = readFileSync(path.join(mobileRoot, `../../packages/assets/backdrops/${name}`));
@@ -112,28 +136,35 @@ describe('移动端页面与设计组件', () => {
     },
   );
 
-  it('登录页按系统深浅取对应的一张营销背景，深色不压暗浅色图充当', () => {
-    expect(existsSync(path.join(mobileRoot, 'src/assets/warm-paper.webp'))).toBe(false);
-    expect(read('src/app/screens/AuthScreen.tsx')).toContain('<Screen backdrop');
-    const primitives = read('src/ui/primitives.tsx');
-
-    expectSourceToContain(primitives, "import backdropArtwork from '../assets/backdrop.webp'");
-    expectSourceToContain(
-      primitives,
-      "import backdropDarkArtwork from '../assets/backdrop-dark.webp'",
-    );
-    expectSourceToContain(primitives, "const dark = useColorScheme() === 'dark';");
-    // When aligned only on the four sides, the Release package is drawn at the native size of the image, with the background only covering half of the screen; the image must explicitly fill the outer area (discovered through actual simulator testing on October 19, 2026).
-    expectSourceToContain(
-      primitives,
-      'source={dark ? backdropDarkArtwork : backdropArtwork} style={styles.backdropImage}',
-    );
-    expectSourceToContain(primitives, "backdropImage: {width: '100%', height: '100%'}");
-    // No longer just a pure background in dark mode: Both themes provide a background, choose which one depends on the theme.
-    expect(code(primitives)).not.toContain('backdrop && !dark');
-    expect(primitives).not.toMatch(/backdropImage: \{[^}]*(?:opacity|tintColor)/u);
-    expect(primitives).not.toMatch(/warm-paper|paper\?:/u);
-  });
+  it.each([
+    ['ridge-footer', 1179, 900, 'y'],
+    ['ridge-hero', 1179, 600, 'y'],
+    ['shore-card', 1080, 402, 'x'],
+  ] as const)(
+    '移动端 %s 使用实际随包风景，淡出边缘透出当前主题底色',
+    async (name, width, height, axis) => {
+      const landscape = read('src/ui/Landscape.tsx');
+      expect(landscape).toContain(`../assets/${name}.png`);
+      const { data, info } = await sharp(path.join(mobileRoot, 'src/assets', name + '.png'))
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      expect(info).toMatchObject({ width, height, channels: 4 });
+      const alpha = (x: number, y: number) => data[(y * width + x) * 4 + 3]!;
+      expect(alpha(0, 0)).toBe(0);
+      expect(alpha(Math.floor(width * 0.95), Math.floor(height * 0.72))).toBeGreaterThan(140);
+      if (name === 'ridge-hero') expect(alpha(0, height - 1)).toBe(0);
+      if (axis === 'x') expect(alpha(0, height - 1)).toBe(0);
+      expect(landscape).toContain("useColorScheme() === 'dark'");
+      expect(landscape).toContain('dark ? 0.42 : 0.72');
+      expectSourceToContain(landscape, "image: {width: '100%', height: '100%'}");
+      expect(landscape).toContain('pointerEvents="none"');
+      expect(read('src/app/screens/AuthScreen.tsx')).toContain('<Screen backdrop');
+      expect(read('src/ui/primitives.tsx')).toContain('<Landscape');
+      expect(read('src/app/screens/HomeScreen.tsx')).toContain('scene="shore"');
+      expect(read('src/app/screens/AboutScreen.tsx')).toContain('scene="hero"');
+    },
+  );
 
   it('首页消费服务端档位并把明确确认写回设备状态', () => {
     const home = read('src/app/screens/HomeScreen.tsx');
@@ -192,7 +223,7 @@ describe('移动端页面与设计组件', () => {
     expectSourceToContain(home, "translate(locale, '字')");
     expect(home).not.toContain('style={styles.usageUnit}> 字');
     expect(account).toContain("stats?.entitlement.source === 'pro'");
-    expect(account).toContain('descriptionAccessory={<EntitlementBadge pro={pro} />}');
+    expect(account).toContain('badge={<EntitlementBadge pro={pro} />}');
     expect(combined).not.toContain('Early Access');
     expect(settings).toContain('title="mobile.account.plan"');
     expect(settings).toContain('<EntitlementBadge pro={pro} />');
@@ -208,7 +239,7 @@ describe('移动端页面与设计组件', () => {
     expect(combined).not.toContain('免费额度按周重置；升级后不再限制字数。');
   });
 
-  it('移动端 Pro 身份印是 HeroUI accent 软底 Chip，选中记号是 HeroUI 单选与复选组件', () => {
+  it('移动端 Pro 使用跟随主题的中性 HeroUI Chip，选中记号是 HeroUI 单选与复选组件', () => {
     const theme = code(read('src/ui/theme.ts'));
     const primitives = code(read('src/ui/primitives.tsx'));
     const selectedSurfaces = [
@@ -226,8 +257,11 @@ describe('移动端页面与设计组件', () => {
     expect(theme).not.toMatch(/brand|ink\b|onInk|signal|positive/u);
     expectSourceToContain(
       primitives,
-      '<Chip color="accent" size="sm" style={styles.entitlementPro} variant="soft"><Chip.Label>Pro</Chip.Label></Chip>',
+      '<Chip color="default" size="sm" style={[styles.entitlement, pro && styles.entitlementPro]} variant="secondary">',
     );
+    expectSourceToContain(primitives, 'entitlementPro: {backgroundColor: theme.foreground}');
+    expectSourceToContain(primitives, "pro ? 'Pro' : 'Free'");
+    expectSourceToContain(primitives, 'pro ? {color: theme.surface} : undefined');
     // The selected items are directly handled using HeroUI's single and multiple selection components (highlighted in blue, following HeroUI's theme). No custom drawing of soft backgrounds or checkboxes is required.
     expectSourceToContain(
       primitives,
@@ -294,7 +328,7 @@ describe('移动端页面与设计组件', () => {
     expectSourceToContain(code(read('src/ui/AlertDialog.tsx')), '<Dialog isOpen={open}');
   });
 
-  it('首页两张卡照官方卡片：Card.Title、标题下不插分隔线，桌面卡唯一动作是 sm ghost 的「查看官网」，去留选择是底部菜单', () => {
+  it('首页两张卡照官方卡片：Card.Title、标题下不插分隔线，桌面卡唯一动作是 sm 主按钮「查看官网」，去留选择是底部菜单', () => {
     const home = code(read('src/app/screens/HomeScreen.tsx'));
     const websiteButton = home.slice(
       home.indexOf('label="mobile.home.visit_website"'),
@@ -303,7 +337,9 @@ describe('移动端页面与设计组件', () => {
 
     expectSourceToContain(websiteButton, 'size="sm"');
     // No variants written, as the default primary of HeroUI: the only action for desktop cards is no longer a separate gray tertiary.
-    expect(websiteButton).toContain('variant="ghost"');
+    expect(websiteButton).toContain('trailingIcon=');
+    expect(websiteButton).toContain('name="arrow-up-right"');
+    expect(websiteButton).not.toContain('variant=');
     // Don't know which desktop platform the user wants on the mobile device: instead of copying and downloading the link, open the website homepage in the system browser in the current language.
     expectSourceToContain(websiteButton, 'mobileRuntime.openUrl(localizedWebUrl(locale))');
     expect(websiteButton).not.toContain('copyText');
@@ -348,9 +384,11 @@ describe('移动端页面与设计组件', () => {
       }
     }
 
-    expect(code(read(dictionary))).toMatch(
-      /<Button\s+label="mobile.dictionary.add"[^>]*size="sm"/u,
+    expectSourceToContain(
+      code(read(dictionary)),
+      `<HeroButton accessibilityLabel={translate(locale, 'mobile.dictionary.add')} isIconOnly onPress={openAdding} size="lg" style={styles.fab}>`,
     );
+    expect(code(read(dictionary))).toContain('name="plus"');
     const onboarding = code(read('src/app/screens/OnboardingScreen.tsx'));
     const picker = onboarding.slice(onboarding.indexOf('label="选择常用语言"'));
 

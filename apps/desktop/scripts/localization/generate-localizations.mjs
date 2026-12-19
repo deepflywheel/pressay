@@ -49,7 +49,6 @@ const curation = {
   '已登录 Pressay': { en: 'Signed in to Pressay', zhTW: '已登入 Pressay' },
   继续设置: { en: 'Continue setup', zhTW: '繼續設定' },
   六位验证码: { en: 'Six-digit code', zhTW: '六位驗證碼' },
-  新词: { en: 'New word', zhTW: '新詞' },
   今天用过: { en: 'Used today', zhTW: '今天用過' },
   昨天用过: { en: 'Used yesterday', zhTW: '昨天用過' },
   很久没用了: { en: 'Not used in a while', zhTW: '很久沒用了' },
@@ -62,7 +61,6 @@ const curation = {
   关于: { en: 'About' },
   开始: { en: 'Start' },
   套餐: { en: 'Plan' },
-  退出登录: { en: 'Sign out', zhTW: '登出' },
   'Pressay 设置': { en: 'Pressay Settings' },
   键盘快捷键: { en: 'Keyboard shortcut' },
   语言: { en: 'Language' },
@@ -118,7 +116,7 @@ Object.assign(curation, {
 
 Object.assign(curation, {});
 
-// Reorganize into four sections: Account, Settings, About, and Help. Privacy is placed at the end of Settings.
+// Privacy is placed at the end of Settings.
 Object.assign(curation, {
   隐私: { en: 'Privacy', zhTW: '隱私' },
   使用引导: { en: 'Setup guide', zhTW: '使用引導' },

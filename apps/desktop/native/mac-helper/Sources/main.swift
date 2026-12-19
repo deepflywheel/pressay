@@ -123,33 +123,38 @@ private func dispatch(line: Data) {
         id: id, data: ["inserted": false, "reason": "accessibility_denied"])
       return
     }
-    let targetMatches =
-      expectedTargetId == nil || expectedTargetId == FocusContext.focusedTargetIdentity()
-    guard targetMatches else {
-      HelperProtocol.emitResult(id: id, data: ["inserted": false, "reason": "target_changed"])
-      return
-    }
+    let deadlineMs = object["deadlineMs"] as? Double
     let requiresEmptySelection = object["requireEmptySelection"] as? Bool == true
     let expectedSelection = object["expectedSelection"] as? String
-    if requiresEmptySelection || expectedSelection != nil {
+    func targetMatches() -> Bool {
+      guard expectedTargetId == nil || expectedTargetId == FocusContext.focusedTargetIdentity() else {
+        return false
+      }
+      guard requiresEmptySelection || expectedSelection != nil else { return true }
       let selection = SelectionReader.snapshot()
       let selectedText = selection["selectedText"] as? String
       let matches = requiresEmptySelection
         ? selection["reason"] as? String == "empty" && selectedText == nil
         : expectedSelection.flatMap { expected in selectedText?.utf16.elementsEqual(expected.utf16) } == true
-      guard matches, expectedTargetId == FocusContext.focusedTargetIdentity() else {
-        HelperProtocol.emitResult(id: id, data: ["inserted": false, "reason": "target_changed"])
-        return
-      }
+      return matches && expectedTargetId == FocusContext.focusedTargetIdentity()
+    }
+    guard targetMatches() else {
+      HelperProtocol.emitResult(id: id, data: ["inserted": false, "reason": "target_changed"])
+      return
     }
     // The result is returned after the target reads the text or waits for a timeout; during the waiting period, the main thread continues to serve the callbacks.
     TextInjector.insert(
-      text: text, captureObservationTarget: object["captureObservationTarget"] as? Bool == true
+      text: text, captureObservationTarget: object["captureObservationTarget"] as? Bool == true,
+      deadlineMs: deadlineMs, targetMatches: targetMatches
     ) { outcome, timing in
       var data = timing.wireFields
       switch outcome {
       case .inserted:
         data["inserted"] = true
+      case .copied:
+        data["inserted"] = false
+        data["reason"] = "paste_not_consumed"
+        data["clipboardCopied"] = true
       case .failed(let reason):
         data["inserted"] = false
         data["reason"] = reason

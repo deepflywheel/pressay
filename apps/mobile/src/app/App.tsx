@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { HeroUINativeProvider, PressableFeedback } from 'heroui-native';
+import { Dialog, HeroUINativeProvider, PressableFeedback } from 'heroui-native';
 
 import { AboutScreen } from './screens/AboutScreen';
 import { AccountScreen, type DetailPage } from './screens/AccountScreen';
@@ -30,11 +30,12 @@ import { NetworkPage } from './screens/PermissionPages';
 import { PurchasesScreen } from './features/purchases/PurchasesScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { Icon } from '../ui/Icon';
-import { AlertHost } from '../ui/AlertDialog';
-import { ToastHost, showToast } from '../ui/Toast';
+import { AlertHost, showAlert } from '../ui/AlertDialog';
+import { ToastHost } from '../ui/Toast';
 import { useOpenSettingsWithGuide } from '../ui/permission-guide/open-settings';
-import { BrandMark, Button, Heading, Screen, Wordmark } from '../ui/primitives';
-import { Text } from '../ui/i18n';
+import { BrandMark, Button, Heading, Screen } from '../ui/primitives';
+import { Text, translate, useLocale } from '../ui/i18n';
+import { showUpdateCheckFailure } from '../ui/check-for-mobile-update';
 import { useTheme, type Theme } from '../ui/theme';
 import { consentGiven } from '../domain/consent';
 import { selectPreferences } from '../domain/mobile-state';
@@ -219,9 +220,29 @@ function AppRouter(): React.JSX.Element {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const admission = useSyncExternalStore(mobilePolicy.subscribe, mobilePolicy.snapshot);
+  const locale = useLocale();
+  const updateGuide = updateChannelHint(Platform.OS, mobileRuntime.clientIdentity?.clientKind);
   const updateUrl = admission.policy?.downloadUrl ?? mobileDownloadUrl;
+  const [rechecking, setRechecking] = useState(false);
+  const recheck = async () => {
+    if (rechecking) return;
+    setRechecking(true);
+    try {
+      const policy = await mobilePolicy.check('manual');
+      if (!policy) showUpdateCheckFailure(locale, recheck);
+      else if (policy.status === 'unsupported')
+        showAlert(
+          translate(locale, 'mobile.update.required_title'),
+          translate(locale, updateGuide),
+        );
+    } catch {
+      showUpdateCheckFailure(locale, recheck);
+    } finally {
+      setRechecking(false);
+    }
+  };
   const openUpdate = () => {
-    void Linking.openURL(updateUrl).catch(() => showToast('请稍后重试'));
+    void Linking.openURL(updateUrl).catch(() => showAlert(translate(locale, '请稍后重试')));
   };
   useEffect(() => {
     checkMobileActivation();
@@ -298,120 +319,146 @@ function AppRouter(): React.JSX.Element {
   }
   if (admission.blocked) {
     return (
-      <View style={styles.loading}>
-        <BrandMark size={82} />
-        <Heading align="center" style={styles.blockedTitle} type="h4">
-          mobile.update.required_title
-        </Heading>
-        <Text style={styles.blockedMessage}>mobile.update.required_body</Text>
-        <Button
-          label="mobile.update.action"
-          onPress={openUpdate}
-          size="md"
-          style={styles.blockedButton}
-        />
-      </View>
+      <Screen backdrop>
+        <View style={styles.update}>
+          <BrandMark size={54} />
+          <Heading align="center" style={styles.blockedTitle} type="h3">
+            mobile.update.required_title
+          </Heading>
+          <Text style={styles.blockedMessage}>
+            {translate(locale, 'mobile.update.required_body')}
+            {'\n'}
+            {translate(locale, updateGuide)}
+          </Text>
+          <Button label="mobile.update.action" onPress={openUpdate} style={styles.blockedButton} />
+          <Button
+            label="mobile.update.recheck"
+            loading={rechecking}
+            onPress={() => void recheck()}
+            variant="ghost"
+          />
+        </View>
+      </Screen>
     );
   }
-  if (!ready) {
-    return (
-      <View style={styles.loading}>
-        <Wordmark height={42} />
-      </View>
-    );
-  }
-  if (admission.policy?.status === 'deprecated' && admission.dismissedAt === null) {
-    return (
-      <View style={styles.loading}>
-        <Heading type="h4">mobile.update.recommended</Heading>
-        <Button label="mobile.update.action" onPress={openUpdate} />
-        <Button
-          label="mobile.update.later"
-          onPress={() => mobilePolicy.dismiss()}
-          variant="tertiary"
-        />
-      </View>
-    );
-  }
-  if (!state.auth) return <AuthScreen />;
-  // Agreement page is the pre-login page, not part of the onboarding process: Since this account has never agreed to this device before, it will be agreed to first.
-  if (!consentGiven(state.device, state.ownerId)) return <PrivacyConsentScreen />;
-  // I don't know if the onboarding is complete when the account preferences haven't been read yet (cold start: account.json is loading, the receipt hasn't arrived yet).
-  // At this point, if you set the default value to "Uncompleted", the guide will be displayed. Those who have completed the guide will see a brief flash on the guide page, and the device progress will be automatically advanced.
-  if (!preferencesSettled) {
-    return (
-      <View style={styles.loading}>
-        <Wordmark height={42} />
-      </View>
-    );
-  }
-  // The completion of the guidance is recorded on the account by platform (for servers, it is returned by the requesting platform; for the same platform across devices, it is only recorded once); the guidance progress is retained on the device.
-  if (!selectPreferences(state).onboardingCompleted) {
-    // Adding an entry for switching the guide midpoint keyboard strip: The keyboard cover is placed over the guide, and returning to the guide will take you back to the guide.
-    if (detail === 'settings' && settingsPage === 'keyboards')
-      return <KeyboardsScreen onBack={closeDetail} />;
-    return <OnboardingScreen />;
-  }
-  // The keyboard jumps forward only to show the brand page, and it doesn't jump back until it slides back to the boot screen; both are removed after the host app goes to the background.
-  if (keyboardVoiceSession && keyboardVoiceSession.handoff !== 'returned') {
-    return keyboardVoiceSession.handoff === 'guide' ? (
-      <KeyboardReturnScreen session={keyboardVoiceSession} />
-    ) : (
-      <KeyboardHandoffScreen />
-    );
-  }
-
-  if (detail === 'settings')
-    return (
-      <SettingsScreen
-        initialPage={settingsPage}
-        onBack={closeDetail}
-        onOpenHistory={() => {
-          closeDetail();
-          setTab('history');
-        }}
-      />
-    );
-  if (detail === 'about') return <AboutScreen onBack={closeDetail} />;
-  if (detail === 'account-settings') return <AccountSettingsScreen onBack={closeDetail} />;
-  if (detail === 'purchases') return <PurchasesScreen onBack={closeDetail} />;
-
+  if (!ready) return <KeyboardHandoffScreen />;
   return (
-    <View style={styles.app}>
-      <View style={styles.page}>
-        {tab === 'home' ? <HomeScreen onUpgrade={() => setDetail('purchases')} /> : null}
-        {tab === 'history' ? <HistoryScreen /> : null}
-        {tab === 'dictionary' ? <DictionaryScreen /> : null}
-        {tab === 'account' ? <AccountScreen open={setDetail} /> : null}
-      </View>
-      <View style={styles.tabs}>
-        <TabButton
-          icon="home"
-          label="首页"
-          onPress={() => setTab('home')}
-          selected={tab === 'home'}
-        />
-        <TabButton
-          icon="history"
-          label="历史记录"
-          onPress={() => setTab('history')}
-          selected={tab === 'history'}
-        />
-        <TabButton
-          icon="dictionary"
-          label="词典"
-          onPress={() => setTab('dictionary')}
-          selected={tab === 'dictionary'}
-        />
-        <TabButton
-          icon="user"
-          label="账户"
-          onPress={() => setTab('account')}
-          selected={tab === 'account'}
-        />
-      </View>
-    </View>
+    <>
+      {currentPage()}
+      {admission.policy?.status === 'deprecated' && admission.dismissedAt === null ? (
+        <Dialog
+          isOpen
+          onOpenChange={(open) => {
+            if (!open) mobilePolicy.dismiss();
+          }}
+        >
+          <Dialog.Portal>
+            <Dialog.Overlay isCloseOnPress={false} />
+            <Dialog.Content isSwipeable={false}>
+              <Dialog.Title>{translate(locale, 'mobile.update.recommended')}</Dialog.Title>
+              <Dialog.Description style={styles.updateHint}>
+                {translate(locale, updateGuide)}
+              </Dialog.Description>
+              <Button label="mobile.update.action" onPress={openUpdate} />
+              <Button
+                label="mobile.update.later"
+                onPress={() => mobilePolicy.dismiss()}
+                variant="tertiary"
+                style={styles.laterButton}
+              />
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog>
+      ) : null}
+    </>
   );
+
+  function currentPage(): React.JSX.Element {
+    if (!state.auth) return <AuthScreen />;
+    // Agreement page is the pre-login page, not part of the onboarding process: Since this account has never agreed to this device before, it will be agreed to first.
+    if (!consentGiven(state.device, state.ownerId)) return <PrivacyConsentScreen />;
+    // I don't know if the onboarding is complete when the account preferences haven't been read yet (cold start: account.json is loading, the receipt hasn't arrived yet).
+    // At this point, if you set the default value to "Uncompleted", the guide will be displayed. Those who have completed the guide will see a brief flash on the guide page, and the device progress will be automatically advanced.
+    if (!preferencesSettled) return <KeyboardHandoffScreen />;
+    // The completion of the guidance is recorded on the account by platform (for servers, it is returned by the requesting platform; for the same platform across devices, it is only recorded once); the guidance progress is retained on the device.
+    if (!selectPreferences(state).onboardingCompleted) {
+      // Adding an entry for switching the guide midpoint keyboard strip: The keyboard cover is placed over the guide, and returning to the guide will take you back to the guide.
+      if (detail === 'settings' && settingsPage === 'keyboards')
+        return <KeyboardsScreen onBack={closeDetail} />;
+      return <OnboardingScreen />;
+    }
+    // The keyboard jumps forward only to show the brand page, and it doesn't jump back until it slides back to the boot screen; both are removed after the host app goes to the background.
+    if (keyboardVoiceSession && keyboardVoiceSession.handoff !== 'returned') {
+      return keyboardVoiceSession.handoff === 'guide' ? (
+        <KeyboardReturnScreen session={keyboardVoiceSession} />
+      ) : (
+        <KeyboardHandoffScreen />
+      );
+    }
+
+    if (detail === 'settings')
+      return (
+        <SettingsScreen
+          initialPage={settingsPage}
+          onBack={closeDetail}
+          onOpenHistory={() => {
+            closeDetail();
+            setTab('history');
+          }}
+        />
+      );
+    if (detail === 'about') return <AboutScreen onBack={closeDetail} />;
+    if (detail === 'account-settings') return <AccountSettingsScreen onBack={closeDetail} />;
+    if (detail === 'purchases')
+      return (
+        <PurchasesScreen onBack={closeDetail} onOpenAccount={() => setDetail('account-settings')} />
+      );
+
+    return (
+      <View style={styles.app}>
+        <View style={styles.page}>
+          {tab === 'home' ? <HomeScreen onUpgrade={() => setDetail('purchases')} /> : null}
+          {tab === 'history' ? <HistoryScreen /> : null}
+          {tab === 'dictionary' ? <DictionaryScreen /> : null}
+          {tab === 'account' ? <AccountScreen open={setDetail} /> : null}
+        </View>
+        <SafeAreaView edges={['bottom']} style={styles.tabSafe}>
+          <View style={styles.tabs}>
+            <TabButton
+              icon="home"
+              label="首页"
+              onPress={() => setTab('home')}
+              selected={tab === 'home'}
+            />
+            <TabButton
+              icon="history"
+              label="历史记录"
+              onPress={() => setTab('history')}
+              selected={tab === 'history'}
+            />
+            <TabButton
+              icon="dictionary"
+              label="词典"
+              onPress={() => setTab('dictionary')}
+              selected={tab === 'dictionary'}
+            />
+            <TabButton
+              icon="user"
+              label="账户"
+              onPress={() => setTab('account')}
+              selected={tab === 'account'}
+            />
+          </View>
+        </SafeAreaView>
+      </View>
+    );
+  }
+}
+
+export function updateChannelHint(platform: string, client?: string) {
+  if (platform === 'ios') return 'mobile.update.apple';
+  if (platform === 'harmony' || client === 'pressay-harmony') return 'mobile.update.website';
+  return client === 'pressay-android-play' ? 'mobile.update.play' : 'mobile.update.direct';
 }
 
 /**
@@ -442,7 +489,7 @@ function TabButton({
       <Icon
         color={selected ? theme.foreground : theme.muted}
         name={selected ? `${icon}-active` : icon}
-        size={26}
+        size={25}
       />
       <Text style={[styles.tabLabel, selected && styles.tabSelected]}>{label}</Text>
     </PressableFeedback>
@@ -452,13 +499,9 @@ function TabButton({
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
     networkPage: { flex: 1, paddingTop: 8 },
-    loading: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 16,
-      backgroundColor: theme.background,
-    },
+    updateHint: { marginTop: 8, marginBottom: 24 },
+    laterButton: { marginTop: 8 },
+    update: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingBottom: 68, gap: 6 },
     blockedTitle: { marginTop: 24 },
     blockedMessage: {
       marginTop: 12,
@@ -468,18 +511,19 @@ const createStyles = (theme: Theme) =>
       textAlign: 'center',
       color: theme.muted,
     },
-    blockedButton: { marginTop: 24, alignSelf: 'stretch', marginHorizontal: 24 },
+    blockedButton: { marginTop: 24, alignSelf: 'stretch', marginHorizontal: 6 },
     app: { flex: 1, backgroundColor: theme.background },
     page: { flex: 1 },
+    tabSafe: { backgroundColor: theme.surface },
     tabs: {
-      height: 76,
-      paddingBottom: 8,
+      minHeight: 62,
+      paddingVertical: 7,
       flexDirection: 'row',
-      backgroundColor: theme.background,
+      backgroundColor: theme.surface,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: theme.border,
     },
     tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
-    tabLabel: { fontSize: 11, color: theme.muted, fontWeight: '500' },
+    tabLabel: { fontSize: 12, color: theme.muted, fontWeight: '500' },
     tabSelected: { color: theme.foreground, fontWeight: '600' },
   });

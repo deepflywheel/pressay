@@ -1,0 +1,55 @@
+---
+import { Link } from '@heroui/react';
+
+interface Props {
+  label: string;
+  items: readonly { id: string; title: string }[];
+}
+
+const { label, items } = Astro.props;
+---
+
+<nav class="reading-index" aria-label={label}>
+  <p>{label}</p>
+  <div>
+    {items.map((item) => <Link href={`#${item.id}`}>{item.title}</Link>)}
+  </div>
+</nav>
+
+<script>
+  // Keep ordinary anchor links available before hydration and when scripts are off.
+  const index = document.querySelector<HTMLElement>('.reading-index');
+  if (index) {
+    const links = Array.from(index.querySelectorAll('a'));
+    const sections = links.map((link) => document.getElementById(link.hash.slice(1))!);
+    let active: number | undefined;
+    let frame = 0;
+    const sync = () => {
+      frame = 0;
+      const edge = Math.max(120, window.innerHeight / 3);
+      let current = 0;
+      for (let i = 1; i < sections.length; i++) {
+        if (sections[i]!.getBoundingClientRect().top > edge) break;
+        current = i;
+      }
+      // A short final section may never reach the top of the viewport.
+      if (
+        window.scrollY > 0 &&
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1
+      ) {
+        current = sections.length - 1;
+      }
+      if (current === active) return;
+      if (active !== undefined) links[active]!.removeAttribute('aria-current');
+      links[current]!.setAttribute('aria-current', 'location');
+      active = current;
+    };
+    const queue = () => {
+      if (!frame) frame = requestAnimationFrame(sync);
+    };
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    new ResizeObserver(queue).observe(document.body);
+    sync();
+  }
+</script>

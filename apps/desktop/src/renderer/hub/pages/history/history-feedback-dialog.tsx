@@ -159,13 +159,13 @@ export function HistoryFeedbackDialog({
         */}
           <div
             data-testid="history-feedback-composer"
-            className="flex flex-col gap-3 rounded-2xl bg-default p-3 outline-2 -outline-offset-2 outline-transparent transition-[outline-color] focus-within:outline-focus"
+            className="flex flex-col overflow-hidden rounded-xl border border-border bg-background outline-2 -outline-offset-2 outline-transparent transition-[outline-color] focus-within:outline-focus"
           >
             {/* Reference block: The title row contains an icon for adding references, and there is a vertical line to the left of the text. The text represents the user’s content, while the status description is part of the interface text. These two elements do not share the same node. */}
             <div
               aria-label={t('feedback.entry_label')}
               data-testid="history-feedback-entry"
-              className="flex flex-col gap-1.5 rounded-xl bg-foreground/5 px-2.5 py-2"
+              className="flex flex-col gap-1.5 bg-default px-4 py-3"
             >
               <div className="flex items-center gap-0.5">
                 <span className="text-xs font-semibold text-muted">
@@ -192,7 +192,7 @@ export function HistoryFeedbackDialog({
                   </Tooltip.Content>
                 </Tooltip>
               </div>
-              <div className="border-l-2 border-accent pl-2 text-sm leading-relaxed">
+              <div className="border-l-2 border-muted pl-2.5 text-sm leading-relaxed">
                 {record.text.trim() ? (
                   <p
                     data-selectable
@@ -221,7 +221,7 @@ export function HistoryFeedbackDialog({
                 autoFocus
                 rows={4}
                 placeholder={t('feedback.message_placeholder')}
-                className="resize-none rounded-none border-0 bg-transparent p-0 shadow-none outline-none focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0 hover:bg-transparent focus:bg-transparent"
+                className="resize-none rounded-none border-0 bg-transparent px-4 py-3.5 shadow-none outline-none focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0 hover:bg-transparent focus:bg-transparent"
               />
               {tooLong ? (
                 <div role="alert">

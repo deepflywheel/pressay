@@ -1,45 +1,21 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { Card, Link, Separator } from '@heroui/react';
-import { SPEECH_PROVIDER_SCHEMA, type GetSpeechProvidersResponse } from '@pressay/contracts';
-
+import { useSpeechProviders, ProviderOptions } from '../../shared/speech-providers.js';
 import { bridge } from '../../shared/bridge.js';
-import { Select } from './controls.js';
-import { SettingRow, SettingSection } from './setting-row.js';
+import { SettingSection } from './setting-row.js';
 import { useDesktopLocalization } from '../../shared/i18n.js';
 
-const supportedProviders = new Set<string>(SPEECH_PROVIDER_SCHEMA.options);
 const elevenLabsPolicy = 'https://elevenlabs.io/privacy-policy';
 
 export function PrivacySection({
   preferred,
-  onSelect,
   onOpenHistory,
 }: {
   preferred: string;
-  onSelect(value: string): Promise<void>;
   onOpenHistory(): void;
 }): ReactNode {
   const { t } = useDesktopLocalization();
-  const [directory, setDirectory] = useState<GetSpeechProvidersResponse['providers'] | null>(null);
-
-  const selected = directory?.find((provider) => provider.id === preferred) ?? directory?.[0];
-  useEffect(() => {
-    let active = true;
-    void bridge()
-      .speech.getProviders()
-      .then((result) => {
-        if (active)
-          setDirectory(
-            (result?.providers ?? []).filter((provider) => supportedProviders.has(provider.id)),
-          );
-      })
-      .catch(() => {
-        if (active) setDirectory([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const directory = useSpeechProviders();
 
   return (
     <SettingSection title="隐私">
@@ -50,36 +26,18 @@ export function PrivacySection({
             {t('settings.privacy.live')}
           </h3>
           <p className="text-sm text-muted">{t('settings.privacy.live_intro')}</p>
-          {selected && directory && directory.length > 1 ? (
-            <SettingRow
-              title={t('settings.speech.priority')}
-              description={t('settings.speech.fallback')}
-            >
-              <Select
-                value={selected.id}
-                options={directory.map((provider) => ({
-                  value: provider.id,
-                  label: t(
-                    provider.id === 'soniox' ? 'settings.speech.soniox' : 'settings.speech.bailian',
-                  ),
-                  noLocalize: true,
-                }))}
-                onChange={onSelect}
-              />
-            </SettingRow>
-          ) : null}
-          {directory?.length === 0 ? (
-            <p className="text-sm text-muted">{t('settings.privacy.unavailable')}</p>
-          ) : null}
-          {directory?.map((provider) => (
-            <ProviderCard
-              key={provider.id}
-              name={provider.displayName}
-              url={provider.privacyPolicyUrl}
-              description={t(
-                provider.id === 'soniox' ? 'settings.privacy.soniox' : 'settings.privacy.other',
-              )}
-            />
+          <ProviderOptions
+            surface="settings"
+            directory={directory}
+            value={preferred}
+            onChange={(id) => void directory.save(id)}
+          />
+          {directory.providers?.map((provider) => (
+            <p key={provider.id} className="text-sm leading-relaxed text-muted">
+              {provider.id === 'soniox'
+                ? t('settings.privacy.soniox')
+                : t('settings.privacy.other')}
+            </p>
           ))}
         </section>
         <section className="grid gap-2" aria-labelledby="privacy-file">

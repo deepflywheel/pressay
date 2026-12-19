@@ -18,6 +18,7 @@ import {
 import { Composer } from './composer';
 import {
   FACE_TOP,
+  GLOBE_GAP,
   HEADER_BOTTOM_PADDING,
   HEADER_BUTTON,
   HEADER_HEIGHT,
@@ -71,7 +72,12 @@ function voicePunctuation(locale: KeyboardModel['locale']): readonly string[] {
  */
 function globeFrame(): [number, number, number, number] {
   const top = HEADER_TOP + (HEADER_HEIGHT - HEADER_BOTTOM_PADDING - HEADER_BUTTON) / 2;
-  return [HEADER_PADDING_HORIZONTAL + WORDMARK_WIDTH + 8, top, HEADER_BUTTON, HEADER_BUTTON];
+  return [
+    HEADER_PADDING_HORIZONTAL + WORDMARK_WIDTH + GLOBE_GAP,
+    top,
+    HEADER_BUTTON,
+    HEADER_BUTTON,
+  ];
 }
 
 export interface KeyboardAppProps {
@@ -80,6 +86,7 @@ export interface KeyboardAppProps {
   /** Test injection; default to native module. */
   readonly host?: KeyboardHost;
   readonly ime?: Ime;
+  readonly subscribe?: typeof subscribeKeyboard;
 }
 
 /**
@@ -90,6 +97,7 @@ export function KeyboardApp({
   initialModel,
   host: injectedHost,
   ime: injectedIme,
+  subscribe = subscribeKeyboard,
 }: KeyboardAppProps): React.JSX.Element {
   const host = useMemo(() => injectedHost ?? nativeKeyboardHost(), [injectedHost]);
   const [model, setModel] = useState<KeyboardModel>(() => parseKeyboardModel(initialModel ?? '{}'));
@@ -114,10 +122,10 @@ export function KeyboardApp({
   const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null);
 
   useEffect(() => {
-    const unsubscribe = subscribeKeyboard(setModel, onLevel, () => void composer.commitPending());
+    const unsubscribe = subscribe(setModel, onLevel, () => void composer.commitPending());
     host.ready();
     return unsubscribe;
-  }, [host, composer, onLevel]);
+  }, [host, composer, onLevel, subscribe]);
 
   // Host session changed: The old group characters are no longer in the current host, only the buffer is retained.
   useEffect(() => {
@@ -166,12 +174,6 @@ export function KeyboardApp({
     if (!choosing) setTranslateIndex(-1);
   }, [choosing]);
 
-  const showGlobe = model.needsGlobe && !model.voice.runActive && !composing && !choosing;
-  useEffect(() => {
-    if (showGlobe) host.setGlobeFrame(...globeFrame());
-    else host.setGlobeFrame(0, 0, 0, 0);
-  }, [host, showGlobe]);
-
   // Each recording starts from silence: The volume from the last recording must not be carried over to the first frame of the next recording.
   useEffect(() => {
     if (model.voice.waving) return;
@@ -194,6 +196,16 @@ export function KeyboardApp({
     }
   }, [host, model.coach, model.voice.runActive]);
   const coach = model.face === 'voice' && !coachDismissed ? model.coach : null;
+  // The native scheduler owns notice lifetime. Keep current choices reachable while selecting.
+  const notice = choosing || composing ? null : model.notice;
+  const expanded = panelOpen && composing;
+  const showHeader = !notice && !choosing && !expanded;
+  const showGlobe =
+    showHeader && !coach && model.needsGlobe && !model.voice.runActive && !composing;
+  useEffect(() => {
+    if (showGlobe) host.setGlobeFrame(...globeFrame());
+    else host.setGlobeFrame(0, 0, 0, 0);
+  }, [host, showGlobe]);
   const coachRef = useRef(coach);
   coachRef.current = coach;
   // Teaching of software development only teaches holding down: don't click lightly, keep holding down. If the teaching is changed or removed, it will reset.
@@ -359,29 +371,35 @@ export function KeyboardApp({
         if (w > 0 && h > 0) setMeasured({ width: w, height: h });
       }}
     >
-      <Header
-        model={model}
-        snapshot={snapshot}
-        composing={composing}
-        panelOpen={panelOpen}
-        width={width}
-        palette={palette}
-        strings={strings}
-        onSelectKeyboard={selectKeyboard}
-        onAddKeyboard={() => host.openKeyboardSettings()}
-        onCandidate={(index) => {
-          host.haptic();
-          void composer.select(index);
-        }}
-        onTogglePanel={() => setPanelOpen((open) => !open)}
-      />
+      {showHeader ? (
+        <Header
+          model={model}
+          snapshot={snapshot}
+          composing={composing}
+          width={width}
+          palette={palette}
+          strings={strings}
+          onSelectKeyboard={selectKeyboard}
+          onAddKeyboard={() => host.openKeyboardSettings()}
+          onCandidate={(index) => {
+            host.haptic();
+            void composer.select(index);
+          }}
+          onTogglePanel={() => setPanelOpen(true)}
+        />
+      ) : null}
       {/* During teaching, both the top bar and the text labels should not distract from the initial oral narration. */}
-      {coach ? (
+      {coach && !notice ? (
         <View
           style={[styles.headerVeil, { width, height: FACE_TOP, backgroundColor: palette.veil }]}
         />
       ) : null}
       <Animated.View
+        accessibilityElementsHidden={expanded || choosing || tutorial}
+        importantForAccessibility={
+          expanded || choosing || tutorial ? 'no-hide-descendants' : 'auto'
+        }
+        pointerEvents={expanded || tutorial ? 'none' : 'auto'}
         style={[
           styles.face,
           {
@@ -404,7 +422,7 @@ export function KeyboardApp({
             height={faceHeight}
             palette={palette}
             strings={strings}
-            coach={coach}
+            coach={notice ? null : coach}
             coachTapped={coachTapped}
             canSwipe={canSwipe}
             onPressIn={(timestamp) => host.voicePressIn(timestamp)}
@@ -472,16 +490,16 @@ export function KeyboardApp({
           }}
         />
       ) : null}
-      {panelOpen && composing ? (
+      {expanded ? (
         <CandidatePanel
           snapshot={snapshot}
           palette={palette}
           strings={strings}
-          top={FACE_TOP}
           width={width}
-          height={faceHeight}
+          height={height}
           onCandidate={(index) => {
             host.haptic();
+            setPanelOpen(false);
             void composer.select(index);
           }}
           onPage={(backward) => void composer.page(backward)}
@@ -526,15 +544,17 @@ export function KeyboardApp({
           accessibilityLabel={strings.abort}
           style={({ pressed }) => [
             styles.abort,
-            { backgroundColor: pressed ? palette.actionKeyPressed : palette.actionKey },
+            { backgroundColor: pressed ? palette.keyPressed : palette.key },
           ]}
         >
-          <Icon name="close" color={palette.caption} size={VOICE_ABORT_ICON} />
+          <Icon name="close" color={palette.foreground} size={VOICE_ABORT_ICON} />
         </Pressable>
       ) : null}
-      {model.notice ? (
+      {notice ? (
         <NoticeBanner
-          notice={model.notice}
+          notice={notice}
+          runActive={model.voice.runActive}
+          width={width}
           palette={palette}
           onAction={(id) => host.noticeAction(id)}
           onDismiss={(id) => host.dismissVersionNotice?.(id)}

@@ -3,6 +3,7 @@ import { JSDOM } from 'jsdom';
 import MacDownload from '../../src/components/mac-download.astro';
 import WindowsReady from '../../src/components/windows-ready.astro';
 import DownloadPage from '../../src/components/download-page.astro';
+import { FOOTER } from '../../src/content/chrome';
 import { DOWNLOAD_PAGE } from '../../src/content/download';
 import { pick } from '../../src/content/locale-copy';
 import { SITE_LOCALES, PREFIXES } from '../../src/lib/site-locale';
@@ -197,6 +198,9 @@ describe('下载到安装的三语路径', () => {
           component === MacDownload ? desktopDownloads().macUrl : desktopDownloads().windowsUrl,
         );
         expect(ready.querySelector('[data-download-file]')?.hasAttribute('download')).toBe(true);
+        const help = ready.querySelector(`.install-ready-retry a[href="/${prefix}/help/"]`);
+        expect(help?.textContent).toBe(pick(locale, FOOTER.help));
+        expect(help?.hasAttribute('download')).toBe(false);
         expect(ready.querySelector('meta[name="robots"]')?.getAttribute('content')).toContain(
           'noindex',
         );

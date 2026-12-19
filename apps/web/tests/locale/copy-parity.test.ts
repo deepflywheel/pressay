@@ -24,23 +24,7 @@ import { LOCALE_KEYS, MODULE_NAMES, collectCopyTree, toCatalogs } from '../suppo
  * New interface copy for automatic access control, no need for anyone to remember to come back for confirmation.
  */
 const tree = collectCopyTree();
-// The translation result is for demonstration purposes only. It is checked in the selected target language. The interface copy is still checked in the current language.
-const translationResults = new Set([
-  'home.HOME_COMMAND.fieldResult',
-  'home.HOME_COMMAND.translation',
-]);
-const languageLeaves = tree.leaves.map((leaf) =>
-  translationResults.has(leaf.path)
-    ? {
-        ...leaf,
-        values: {
-          'zh-CN': leaf.values['en-US'],
-          'en-US': leaf.values['zh-CN'],
-          'zh-TW': leaf.values['zh-TW'],
-        },
-      }
-    : leaf,
-);
+const languageLeaves = tree.leaves;
 
 describe('三语文案完整性', () => {
   it('遍历到的文案条目足够多，说明遍历确实走进了内容模块', () => {
@@ -53,8 +37,8 @@ describe('三语文案完整性', () => {
       expect.arrayContaining([
         { path: 'home.HOME_MODES.cards', ids: ['dictation', 'translation', 'command'] },
         {
-          path: 'home.HOME_DICTATION.examples',
-          ids: ['filler', 'repetition', 'correction', 'formatting'],
+          path: 'home-examples.HOME_EXAMPLES.scenes',
+          ids: ['dictation', 'commands', 'translation'],
         },
         expect.objectContaining({ path: 'help.HELP_CATEGORIES[0].entries' }),
       ]),
@@ -71,12 +55,6 @@ describe('三语文案完整性', () => {
 
   it('三语条目结构一一对应，没有形状不一致或条目数不等的块', () => {
     expect(tree.problems).toEqual([]);
-    expect(
-      tree.leaves
-        .filter((leaf) => translationResults.has(leaf.path))
-        .map((leaf) => leaf.path)
-        .sort(),
-    ).toEqual([...translationResults].sort());
   });
 
   it('三语键齐全、非空、插值一致，且简繁字形双向纯净', () => {
@@ -100,12 +78,6 @@ describe('三语文案完整性', () => {
       }
       if (hasHan(leaf.values['en-US']))
         offenders.push(`${leaf.path} [en-US]：英文含汉字 → ${leaf.values['en-US']}`);
-      if (translationResults.has(leaf.path)) {
-        if (!hasHan(leaf.values['zh-CN']))
-          offenders.push(`${leaf.path}：英文界面的翻译结果必须为中文`);
-        if (hasHan(leaf.values['zh-TW']))
-          offenders.push(`${leaf.path}：繁体界面的翻译结果必须为英文`);
-      }
       const traditional = traditionalCharsIn(leaf.values['zh-CN']);
       if (traditional.length)
         offenders.push(

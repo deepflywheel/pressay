@@ -9,7 +9,7 @@ import {
 
 import { Alert, Button, Card } from '@heroui/react';
 
-import { OnboardingContent } from '../shared/onboarding-shell.js';
+import { OnboardingSplit } from '../shared/onboarding-shell.js';
 import { bridge } from '../shared/bridge.js';
 import { MicrophonePicker } from '../shared/microphone-picker.js';
 import { Waveform } from '../shared/waveform.js';
@@ -119,7 +119,24 @@ export function MicrophoneCheck({
 
   return (
     <div className="onboarding-task">
-      <OnboardingContent
+      <OnboardingSplit
+        shore
+        visual={
+          <Card className="mx-auto w-full max-w-[338px] gap-5 px-8 py-8">
+            <p className="text-center text-base font-medium text-foreground">
+              {t('onboarding.microphone_input')}
+            </p>
+            {/* The waveform represents machine activity: use the foreground color, without the emphasized blue. */}
+            <div
+              className="flex h-24 items-center"
+              style={{ '--cmp-wave': 'var(--foreground)' } as CSSProperties}
+            >
+              <div className="flex w-full scale-y-[2.5]">
+                <Waveform level={level} bars={24} fluid testId="onboarding-microphone-level" />
+              </div>
+            </div>
+          </Card>
+        }
         back={<BackButton onClick={onBack} />}
         footer={
           <ActionRow
@@ -153,18 +170,6 @@ export function MicrophoneCheck({
       >
         <StepTitle>{t(step.title)}</StepTitle>
         <StepDescription>{step.description ? t(step.description) : undefined}</StepDescription>
-        <Card className="mt-6 w-full max-w-[360px] gap-0 px-8 py-4">
-          <p className="text-center text-sm text-muted">{t('onboarding.microphone_input')}</p>
-          {/* The waveform represents machine activity: use the foreground color, without the emphasized blue. */}
-          <div
-            className="mt-3 flex h-10 items-center"
-            style={{ '--cmp-wave': 'var(--foreground)' } as CSSProperties}
-          >
-            <div className="flex w-full scale-y-[2.5]">
-              <Waveform level={level} bars={24} fluid testId="onboarding-microphone-level" />
-            </div>
-          </div>
-        </Card>
         {error ? (
           <Alert role="alert" status="danger" className="mt-4 w-fit">
             <Alert.Indicator />
@@ -190,7 +195,7 @@ export function MicrophoneCheck({
             setPickerOpen(false);
           }}
         />
-      </OnboardingContent>
+      </OnboardingSplit>
     </div>
   );
 }

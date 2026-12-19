@@ -31,8 +31,17 @@ export function IntroStep({
         : SparkleIcon;
   return (
     <section data-testid={`onboarding-${step.key}`} className="onboarding-backdrop h-full">
-      <OnboardingContent className="onboarding-complete" back={<BackButton onClick={onBack} />}>
-        <Icon size={32} className="text-accent mb-5" />
+      <div
+        aria-hidden
+        className={`onboarding-mist ${step.key === 'translation-intro' ? 'pressay-shore' : 'pressay-ridge'}`}
+      />
+      <OnboardingContent
+        className="onboarding-complete onboarding-mode"
+        back={<BackButton onClick={onBack} />}
+      >
+        <span className="mb-5 grid size-16 place-items-center rounded-3xl bg-background text-foreground">
+          <Icon size={32} />
+        </span>
         <StepTitle>
           <TwoToneTitle text={t(step.title)} />
         </StepTitle>

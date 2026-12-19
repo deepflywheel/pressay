@@ -1,5 +1,8 @@
 ---
 import Base from '../layouts/base.astro';
+import '../styles/account.css';
+import '../styles/billing-management.css';
+import '../styles/billing-checkout.css';
 import Brand from './brand.astro';
 import BillingPage, { type BillingPageMode } from '../react/billing';
 import { BILLING_COPY } from '../content/billing';
@@ -25,9 +28,9 @@ const title =
   hideHeaderCta
   hideFooter
 >
-  <section class="section py-12 md:py-20">
+  <section class="section billing-stage">
     <BillingPage client:load locale={locale} copy={copy} mode={mode}
-      ><Brand size={48} class="text-accent"
+      ><Brand size={48}
     /></BillingPage>
   </section>
 </Base>

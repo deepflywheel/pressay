@@ -1,0 +1,11 @@
+diff --git a/src/components/mobile-menu-toggle.ts b/src/components/mobile-menu-toggle.ts
+--- a/src/components/mobile-menu-toggle.ts
++++ b/src/components/mobile-menu-toggle.ts
+@@ -10,6 +10,6 @@ function setupMobileMenuToggle(host: HostElement) {
+   useEffect(host, () => {
+     const expanded: boolean = getExpanded()
+-    host.setAttribute('aria-controls', expanded ? 'true' : 'false')
++    host.setAttribute('aria-expanded', expanded ? 'true' : 'false')
+     document.body.toggleAttribute(
+       'data-mobile-menu-expanded',
+       expanded || false,

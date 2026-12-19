@@ -12,9 +12,14 @@ const formats = new Map([
 ]);
 const required = new Set([
   'brand/icon/app-icon.svg',
+  'brand/icon/favicon.svg',
+  'brand/logo/tray.svg',
   'brand/logo/mark.svg',
   'brand/logo/wordmark.svg',
+  'brand/logo/wordmark-compact.svg',
   'dmg/dmg-background.png',
+  'backdrops/ridge.webp',
+  'backdrops/shore.webp',
   ...['gmail', 'notion', 'Slack', 'WhatsApp'].map((name) => `app-illustrations/${name}.webp`),
   ...BACKDROP_VARIANTS.map(({ file }) => `backdrops/${file}`),
 ]);

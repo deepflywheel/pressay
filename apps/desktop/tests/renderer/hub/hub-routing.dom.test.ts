@@ -107,7 +107,9 @@ const dialog = () => document.querySelector('[data-testid="settings-dialog"]');
 it('正式版侧栏在品牌旁仅显示套餐，开发版将环境标识单独放在右上角', () => {
   const nav = host.querySelector('nav')!;
   const plan = nav.querySelector('[data-plan]')!;
-  expect(plan.previousElementSibling?.querySelector('svg')).toBeTruthy();
+  expect(
+    plan.previousElementSibling?.querySelector('[data-brand="wordmark"][aria-label="Pressay"]'),
+  ).toBeTruthy();
   expect(nav.querySelector('.absolute')?.textContent).toBe('');
 
   profile.label = 'DEV';

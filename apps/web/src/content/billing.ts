@@ -8,6 +8,28 @@ export const BILLING_COPY = {
   },
   billing: { 'en-US': 'Billing & subscription', 'zh-CN': '账单与订阅', 'zh-TW': '帳單與訂閱' },
   returnTitle: { 'en-US': 'Payment confirmation', 'zh-CN': '付款确认', 'zh-TW': '付款確認' },
+  awaitingPayment: { 'en-US': 'Payment is not complete', 'zh-CN': '等待付款', 'zh-TW': '等待付款' },
+  checkingPayment: {
+    'en-US': 'Checking payment',
+    'zh-CN': '正在核对付款',
+    'zh-TW': '正在核對付款',
+  },
+  chooseAgain: {
+    'en-US': 'Go to Billing & subscription to choose a plan again.',
+    'zh-CN': '请返回「账单与订阅」重新选择订阅周期。',
+    'zh-TW': '請返回「帳單與訂閱」重新選擇訂閱週期。',
+  },
+  paymentAdjusted: { 'en-US': 'Payment adjusted', 'zh-CN': '付款已调整', 'zh-TW': '付款已調整' },
+  orderUnavailable: {
+    'en-US': 'Check your order',
+    'zh-CN': '请核对订单',
+    'zh-TW': '請核對訂單',
+  },
+  checkFailed: {
+    'en-US': 'Unable to confirm payment',
+    'zh-CN': '暂时无法确认付款',
+    'zh-TW': '暫時無法確認付款',
+  },
   paymentSuccess: { 'en-US': 'Payment successful', 'zh-CN': '支付成功', 'zh-TW': '付款成功' },
   upgradedMonthly: {
     'en-US': "You've been upgraded to Pressay Pro · Monthly",
@@ -75,8 +97,45 @@ export const BILLING_COPY = {
       '刪除帳戶將立即結束服務，不會自動{refund}。Apple 或 Google Play 訂閱須在原商店取消，否則可能繼續扣款。',
   },
   payment: { 'en-US': 'Payment', 'zh-CN': '付款', 'zh-TW': '付款' },
-  receipt: { 'en-US': 'Receipt', 'zh-CN': '收据', 'zh-TW': '收據' },
-  subscription: { 'en-US': 'Subscription', 'zh-CN': '订阅', 'zh-TW': '訂閱' },
+  currentPlan: { 'en-US': 'Current plan', 'zh-CN': '当前方案', 'zh-TW': '目前方案' },
+  pendingOrder: {
+    'en-US': 'Your payment is awaiting confirmation.',
+    'zh-CN': '有一笔付款待确认。',
+    'zh-TW': '有一筆付款待確認。',
+  },
+  portalHelp: {
+    'en-US': 'Manage automatic renewal in Stripe.',
+    'zh-CN': '前往 Stripe 管理自动续订。',
+    'zh-TW': '前往 Stripe 管理自動續訂。',
+  },
+  portalProcessing: {
+    'en-US': 'Your subscription is being processed.',
+    'zh-CN': '订阅处理中',
+    'zh-TW': '訂閱處理中',
+  },
+  portalPaymentDue: {
+    'en-US': 'Payment is due. Check your payment method in Stripe.',
+    'zh-CN': '扣款未成功，请前往 Stripe 检查付款方式。',
+    'zh-TW': '扣款未成功，請前往 Stripe 檢查付款方式。',
+  },
+  portalHistory: {
+    'en-US': 'Your website subscription has ended.',
+    'zh-CN': '官网订阅已结束',
+    'zh-TW': '官網訂閱已結束',
+  },
+  noReceipts: {
+    'en-US': 'No website receipts to display.',
+    'zh-CN': '暂无可查看的官网收据',
+    'zh-TW': '尚無可查看的官網收據',
+  },
+  receiptHelp: {
+    'en-US': 'View your payment history in Stripe.',
+    'zh-CN': '前往 Stripe 查看付款记录。',
+    'zh-TW': '前往 Stripe 查看付款紀錄。',
+  },
+  receipt: { 'en-US': 'View receipts', 'zh-CN': '查看收据', 'zh-TW': '查看收據' },
+  subscriptionHeading: { 'en-US': 'Subscription', 'zh-CN': '订阅', 'zh-TW': '訂閱' },
+  subscription: { 'en-US': 'Manage subscription', 'zh-CN': '管理订阅', 'zh-TW': '管理訂閱' },
   refundVerb: { 'en-US': 'refund', 'zh-CN': '退款', 'zh-TW': '退款' },
   signOut: { 'en-US': 'Sign out', 'zh-CN': '登出', 'zh-TW': '登出' },
   signOutHelp: {
@@ -114,14 +173,14 @@ export const BILLING_COPY = {
   loading: { 'en-US': 'Loading…', 'zh-CN': '正在载入…', 'zh-TW': '正在載入…' },
   preparing: { 'en-US': 'Preparing payment…', 'zh-CN': '正在准备支付…', 'zh-TW': '正在準備付款…' },
   paymentIncomplete: {
-    'en-US': 'Payment is not complete. You can continue with the same order.',
-    'zh-CN': '付款尚未完成，可以继续支付同一订单。',
-    'zh-TW': '付款尚未完成，可以繼續支付同一訂單。',
+    'en-US': 'Continue with your original order without choosing a plan again.',
+    'zh-CN': '可以继续支付原订单，无需重新选择订阅。',
+    'zh-TW': '可以繼續支付原訂單，無需重新選擇訂閱。',
   },
   pending: {
-    'en-US': 'Confirming payment. You can safely return to Billing later.',
-    'zh-CN': '正在确认付款。你可以稍后返回账单页查看。',
-    'zh-TW': '正在確認付款。你可以稍後返回帳單頁查看。',
+    'en-US': 'You can check the result later in Billing & subscription.',
+    'zh-CN': '你可以稍后在「账单与订阅」查看结果。',
+    'zh-TW': '你可以稍後在「帳單與訂閱」查看結果。',
   },
   paid: {
     'en-US': 'Payment received. Pro is ready.',
@@ -129,14 +188,14 @@ export const BILLING_COPY = {
     'zh-TW': '已收到付款，Pro 已開通。',
   },
   expired: {
-    'en-US': 'This payment link has expired. Choose a subscription again.',
-    'zh-CN': '此支付入口已过期，请重新选择订阅。',
-    'zh-TW': '此付款入口已過期，請重新選擇訂閱。',
+    'en-US': 'This payment link has expired',
+    'zh-CN': '付款链接已过期',
+    'zh-TW': '付款連結已過期',
   },
   adjusted: {
-    'en-US': 'This payment has been adjusted. Check your current access in Billing.',
-    'zh-CN': '此付款已调整，请在账单页查看当前权益。',
-    'zh-TW': '此付款已調整，請在帳單頁查看目前權益。',
+    'en-US': 'Check your current access in Billing & subscription.',
+    'zh-CN': '请在「账单与订阅」查看当前权益。',
+    'zh-TW': '請在「帳單與訂閱」查看目前權益。',
   },
   failed: {
     'en-US': 'Unable to load the latest result. Please retry.',
@@ -147,6 +206,11 @@ export const BILLING_COPY = {
     'en-US': 'The offer or subscription changed. Review the updated details and confirm again.',
     'zh-CN': '报价或订阅已变化，请查看最新信息后重新确认。',
     'zh-TW': '報價或訂閱已變更，請查看最新資訊後重新確認。',
+  },
+  alreadyPro: {
+    'en-US': 'This account already has Pressay Pro.',
+    'zh-CN': '当前账户已开通 Pressay Pro。',
+    'zh-TW': '目前帳戶已開通 Pressay Pro。',
   },
   unavailable: {
     'en-US': 'New purchases are currently unavailable. Your paid access is unchanged.',
@@ -174,6 +238,10 @@ export const BILLING_COPY = {
     'zh-CN': '暂无官网订阅',
     'zh-TW': '尚無官網訂閱',
   },
-  paidThrough: { 'en-US': 'Paid access through', 'zh-CN': '已付权益截止', 'zh-TW': '已付權益截止' },
+  paidThrough: {
+    'en-US': 'Paid access through',
+    'zh-CN': '已付权益有效至',
+    'zh-TW': '已付權益有效至',
+  },
 } satisfies Record<string, Copy>;
 export type BillingCopy = { [K in keyof typeof BILLING_COPY]: string };

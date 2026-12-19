@@ -43,31 +43,31 @@ const labels = {
     history: '历史记录',
     dictionary: '词典',
     settings: '设置',
-    more: '更多',
     details: '详情',
     all: '全部',
     command: '指令',
-    add: '新词',
+    add: '添加词条',
+    menu: '账户菜单',
   },
   'zh-TW': {
     history: '歷史記錄',
     dictionary: '詞典',
     settings: '設定',
-    more: '更多',
     details: '詳情',
     all: '全部',
     command: '指令',
-    add: '新詞',
+    add: '新增詞條',
+    menu: '帳戶選單',
   },
   'en-US': {
     history: 'History',
     dictionary: 'Dictionary',
     settings: 'Settings',
-    more: 'More',
     details: 'Details',
     all: 'All',
     command: 'Command',
-    add: 'New word',
+    add: 'Add Entry',
+    menu: 'Account menu',
   },
 };
 // Fixed receipts are injected into visual inspection only; these texts will not enter the product practice pipeline.
@@ -90,46 +90,34 @@ const previewResults = {
       '💡 好想法，別讓打字打斷。\n\n開口說，Pressay 幫我把想法整理成訊息、郵件和文件。✨\n\n少一點敲字，多一點表達。🎙️\n\n#Pressay #語音輸入 #高效工作',
   },
 };
-function changeLabel(name) {
-  if (name.includes('-home-')) return '本轮修改';
-  return [
-    'translation-settings',
-    'onboarding-fillers',
-    'onboarding-correction',
-    'onboarding-structure',
-    'onboarding-translate',
-    'onboarding-create',
-    'onboarding-rewrite',
-    'onboarding-command-',
-  ].some((key) => name.includes(key))
-    ? '本轮修改'
-    : '本轮保留';
-}
-
 async function shoot(page, name) {
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: path.join(output, `${name}.png`), animations: 'disabled' });
   images.push(name);
 }
 async function verifyModeLayout(page) {
-  // Extract only three pattern lines, excluding the partitions and grids that contain them.
+  // Measure the three shortcut rows independently of the surrounding guide.
   const rows = ['dictation', 'translation', 'command'].map((mode) =>
     page.getByTestId(`home-mode-${mode}`),
   );
   const bounds = await Promise.all(rows.map((row) => row.boundingBox()));
   assert.ok(bounds.every(Boolean));
-  assert.equal(new Set(bounds.map((box) => box.y)).size, 1, 'Three cards must always share a row');
+  assert.equal(new Set(bounds.map((box) => box.x)).size, 1, 'Mode rows must align on the left');
+  assert.ok(
+    bounds.every((box, index) => !index || box.y >= bounds[index - 1].y + bounds[index - 1].height),
+    'Mode rows must stack without overlapping',
+  );
   assert.ok(
     Math.max(...bounds.map((box) => box.width)) - Math.min(...bounds.map((box) => box.width)) <= 1,
   );
-  assert.equal(new Set(bounds.map((box) => box.height)).size, 1, 'Cards must be equal height');
-  const bottoms = await Promise.all(
+  const ends = await Promise.all(
     rows.map((row) =>
-      row.getByRole('button').evaluate((node) => node.getBoundingClientRect().bottom),
+      row.getByRole('button').evaluate((node) => node.getBoundingClientRect().right),
     ),
   );
-  assert.equal(new Set(bottoms).size, 1, 'Shortcut buttons must align at the bottom');
-  await expect(page.getByTestId('home-mode-guide').getByRole('button')).toHaveCount(3);
+  assert.equal(new Set(ends).size, 1, 'Shortcut buttons must align on the right');
+  await expect(page.getByTestId('home-mode-grid').getByRole('button')).toHaveCount(3);
+  await expect(page.getByTestId('home-mode-guide').getByRole('button')).toHaveCount(4);
   for (const row of rows) {
     const description = row.locator('p');
     const layout = await description.evaluate((node) => ({
@@ -138,8 +126,8 @@ async function verifyModeLayout(page) {
     }));
     if (page.viewportSize().width >= 1040) {
       assert.ok(
-        Math.abs(layout.height - 2 * layout.lineHeight) < 1,
-        'Mode descriptions must occupy two lines at regular widths',
+        layout.height > 0 && layout.height <= 2 * layout.lineHeight,
+        'Mode descriptions must fit on one or two lines at regular widths',
       );
     }
     await expect(row.getByRole('button')).toBeInViewport({ ratio: 1 });
@@ -172,7 +160,7 @@ async function openPage(locale, scheme, entry, onboardingStep, overrides = {}) {
     ...overrides,
     preferences: {
       ...previewDefaults.preferences,
-      ...(onboardingStep >= 11
+      ...(onboardingStep >= ONBOARDING_STEP_KEYS.indexOf('practice-translate')
         ? { translationLanguages: [locale === 'en-US' ? 'zh-CN' : 'en-US'] }
         : {}),
     },
@@ -249,11 +237,15 @@ try {
                 scrollWidth: node.scrollWidth,
               };
             });
-          assert.equal(titleLayout.fontSize, width >= 1200 ? '52px' : '48px');
+          const homeWidth = await page.locator('.home-page').evaluate((node) => node.clientWidth);
+          const expectedSize = Math.min(41, Math.max(32, homeWidth * 0.048));
+          assert.ok(
+            Math.abs(parseFloat(titleLayout.fontSize) - expectedSize) < 0.1,
+            'The title should scale within its container',
+          );
           assert.equal(titleLayout.fontWeight, '600');
-          assert.equal(
-            titleLayout.height,
-            titleLayout.lineHeight,
+          assert.ok(
+            Math.abs(titleLayout.height - titleLayout.lineHeight) < 0.02,
             `${prefix}: title must fit on one line at ${width}px`,
           );
           assert.ok(
@@ -266,7 +258,7 @@ try {
           await verifyModeLayout(page);
           await shoot(page, `${prefix}-home-${width}`);
         }
-        // Different widths should always be in three columns; custom long key positions should not extend beyond the card or window.
+        // Verify three rows and long custom shortcuts at adjacent viewport widths.
         for (const width of [1047, 1048]) {
           await page.setViewportSize({ width, height: 720 });
           await verifyModeLayout(page);
@@ -299,11 +291,11 @@ try {
         await shoot(page, `${prefix}-history`);
         await page.getByRole('tab', { name: l.command, exact: true }).click();
         await expect(page.getByTestId('history-row')).toHaveCount(2);
-        // For more details, please click "More" in the menu within the page; after the pop-up closes, focus back on the "More" button.
-        await page.getByTestId('history-row').first().hover();
-        const detail = page.getByRole('button', { name: l.more, exact: true }).first();
+        // Closing command details must restore focus to the inline action.
+        const commandRow = page.getByTestId('history-row').first();
+        await commandRow.hover();
+        const detail = commandRow.getByRole('button', { name: l.details, exact: true });
         await detail.click();
-        await page.getByRole('menuitem', { name: l.details, exact: true }).click();
         await expect(page.getByRole('dialog')).toContainText('翻译成英文。');
         await expect(page.getByRole('dialog')).toContainText('Thanks for the draft.');
         await shoot(page, `${prefix}-command-details`);
@@ -314,7 +306,9 @@ try {
         await page.getByRole('button', { name: l.add, exact: true }).click();
         await shoot(page, `${prefix}-dictionary-add`);
         await page.keyboard.press('Escape');
-        await page.getByRole('button', { name: l.settings, exact: true }).click();
+        await page.getByRole('button', { name: l.menu, exact: true }).click();
+        await page.getByRole('menuitem', { name: l.settings, exact: true }).click();
+        await expect(page.getByTestId('settings-dialog')).toBeVisible();
         await shoot(page, `${prefix}-settings`);
         await page.close();
       }
@@ -322,6 +316,12 @@ try {
         if (key.startsWith('practice-')) continue;
         const page = await openPage(locale, scheme, 'onboarding', index);
         await expect(page.locator(`[data-onboarding-step="${key}"]`)).toBeVisible();
+        if (key === 'provider') {
+          await expect(page.getByRole('radio')).toHaveCount(2);
+          await page.locator('[data-slot="radio-content"]').last().click();
+          await expect(page.getByRole('radio').last()).toBeChecked();
+          await expect(page.getByTestId('provider-continue')).toBeEnabled();
+        }
         if (key === 'microphone')
           await expect(page.locator('.onboarding-footer .button--primary')).toBeEnabled();
         await shoot(page, `${prefix}-${key}`);
@@ -501,9 +501,14 @@ try {
     }
   }
   assert.deepEqual(errors, [], 'Renderer errors must be resolved before screenshots are accepted');
+  const scope = homeOnly
+    ? '首页、窗口宽度变化与自定义长快捷键'
+    : onboardingOnly
+      ? '首次引导、练习结果、登录与产品更新'
+      : '首页、历史记录、词典、设置、首次引导、练习结果、登录与产品更新';
   writeFileSync(
     path.join(output, 'index.html'),
-    `<!doctype html><meta charset="utf-8"><title>Pressay 界面预览</title><style>body{margin:32px;background:#f5f5f5;color:#18181b;font:15px system-ui}article{margin-bottom:40px}img{display:block;max-width:1040px;width:100%;border:1px solid #ccc;border-radius:12px}a{color:inherit}</style><h1>Pressay 界面预览</h1><p>${homeOnly ? '首页输入方式布局复查：覆盖三语、明暗主题、宽窄窗口、不同内容宽度与自定义长快捷键。使用真实 renderer 和固定桥接夹具，不代表 Electron 平台验收或发布完成。' : `完整引导已删除选区拟回复练习，其余页面沿用五项评审修订。已标明本轮修改与保留页面；练习结果是视觉检查夹具，正式链路另由客机用例验证。覆盖三语、明暗主题、窄窗口、${onboardingOnly ? '六个练习、选区与结果' : '历史详情与六个练习'}；不代表平台测试或上线完成。`}</p>${images.map((name) => `<article><h2>${changeLabel(name)} · ${name}</h2><a href="${name}.png"><img src="${name}.png" loading="lazy" alt="${name}"></a></article>`).join('')}`,
+    `<!doctype html><meta charset="utf-8"><title>Pressay 界面预览</title><style>body{margin:32px;background:#f5f5f5;color:#18181b;font:15px system-ui}article{margin-bottom:40px}img{display:block;max-width:1040px;width:100%;border:1px solid #ccc;border-radius:12px}a{color:inherit}</style><h1>Pressay 界面预览</h1><p>本次检查涵盖${scope}，包括三种语言和明暗主题。截图使用真实渲染页面和固定测试数据。Electron 平台与原生功能需单独验证。</p>${images.map((name) => `<article><h2>${name}</h2><a href="${name}.png"><img src="${name}.png" loading="lazy" alt="${name}"></a></article>`).join('')}`,
   );
   console.log(`已生成 ${images.length} 张界面截图：${output}`);
 } finally {

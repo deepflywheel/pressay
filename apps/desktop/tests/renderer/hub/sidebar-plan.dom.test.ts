@@ -59,7 +59,12 @@ async function render(state: AuthState): Promise<void> {
   auth = state;
   await act(async () => {
     root.render(
-      createElement(Fragment, null, createElement(SidebarPlanBadge), createElement(SidebarQuota)),
+      createElement(
+        Fragment,
+        null,
+        createElement(SidebarPlanBadge, { auth }),
+        createElement(SidebarQuota, { auth }),
+      ),
     );
   });
   await act(async () => {
@@ -102,8 +107,8 @@ it('Pro 不限量：字标旁是强调软徽标 Pro，额度卡整块不出现',
 });
 
 it.each([
-  [4, 'none', '4 / 5,000 字', 'Free 版口述不限次数'],
-  [5_200, 'exhausted', '5,000 / 5,000 字', '本周额度已用完'],
+  [4, 'none', '4 / 5,000 字', '本周实时额度'],
+  [5_200, 'exhausted', '5,000 / 5,000 字', '本周实时额度已用完'],
 ] as const)(
   'Free 实时用量 %i 使用当前额度和对应说明',
   async (used, noticeLevel, display, description) => {
@@ -118,10 +123,10 @@ it.each([
     });
     const card = host.querySelector('[data-testid="sidebar-quota"]');
 
-    expect(card?.querySelector('h3')?.textContent ?? card?.textContent).toContain('获取无限字数');
+    expect(card?.classList.contains('card')).toBe(false);
     expect(card?.querySelector('[role="meter"]')?.textContent).toBe(display);
     expect(card?.textContent).toContain(description);
-    expect(card?.textContent).toContain('升级 Pro，享受不限字数的快速处理。');
+    expect(card?.textContent).not.toContain('升级 Pro，享受不限字数的快速处理。');
     expect(
       Array.from(card?.querySelectorAll('button') ?? [], (button) => button.textContent),
     ).toContain('升级 Pro');
@@ -153,7 +158,11 @@ it('点击信息图标直接显示额度说明，再次点击保持显示，Esc 
 
   expect(descriptionId).toBeTruthy();
   expect(document.getElementById(descriptionId!)?.textContent).toContain(
-    '口述、翻译和指令三种模式共用。',
+    '升级 Pro，享受不限字数的快速处理。',
+  );
+  expect(document.getElementById(descriptionId!)?.textContent).toContain('下次重置时间');
+  expect(document.getElementById(descriptionId!)?.textContent).toContain(
+    '口述、翻译和指令每周共用 5,000 字。',
   );
 
   await act(async () => {

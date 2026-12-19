@@ -84,7 +84,7 @@ export function GeneralPane({ onOpenHistory }: { onOpenHistory(): void }): React
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-[700px] flex-col gap-8 pb-2">
+    <div className="mx-auto flex w-full max-w-[700px] flex-col gap-9">
       <SettingSection title="键盘快捷键">
         <ShortcutRow
           field="voiceShortcut"
@@ -206,11 +206,9 @@ export function GeneralPane({ onOpenHistory }: { onOpenHistory(): void }): React
         ) : null}
       </SettingSection>
 
-      <PrivacySection
-        preferred={preferences.speechProvider}
-        onSelect={(speechProvider) => update({ preferences: { speechProvider } })}
-        onOpenHistory={onOpenHistory}
-      />
+      <div id="settings-privacy-group">
+        <PrivacySection preferred={preferences.speechProvider} onOpenHistory={onOpenHistory} />
+      </div>
 
       <LanguagePicker
         open={spokenPickerOpen}

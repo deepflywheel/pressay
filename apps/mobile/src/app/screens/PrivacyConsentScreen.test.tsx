@@ -96,7 +96,7 @@ describe('数据发送同意页', () => {
     ['zh-CN', '查看处理详情', '同意并继续', '关闭', '阿里云百炼'],
     ['zh-TW', '查看處理詳情', '同意並繼續', '關閉', '阿里雲百煉'],
   ] as const)(
-    '%s 可先查看全部服务商，只有点击同意才记录授权',
+    '%s 授权前可查看不带地区的服务商名称，只有点击同意才记录授权',
     (locale, detailsLabel, agreeLabel, closeLabel, textProvider) => {
       probes.consentOwnerIds = ['earlier'];
       const { root } = renderConsent(locale);
@@ -116,6 +116,7 @@ describe('数据发送同意页', () => {
       const shown = texts(dialog()).join(' ');
       for (const provider of ['Soniox', 'ElevenLabs', 'AWS', textProvider])
         expect(shown).toContain(provider);
+      expect(shown).not.toMatch(/美国|美國|北京|United States|\bUS\b|Beijing|China/u);
       expect(shown).not.toContain('Amazon Bedrock');
       act(() =>
         pressables(dialog(), 'button')

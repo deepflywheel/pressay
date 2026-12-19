@@ -31,11 +31,12 @@ export const desktopPlatforms = ['macos', 'windows'];
 /** Independently prepared and activated client platform: desktop and Android official APK. */
 export const clientPlatforms = [...desktopPlatforms, 'android'];
 const scopeKeys = ['backend', 'admin', 'web', 'macos', 'windows', 'ios', 'android'];
-// Client-only release without backend switching: The candidate relative to the existing backend must not change any requirements that require the other party to go live simultaneously.
+// Web-only and client-only releases must stay compatible with the active backend.
 const backendBoundPaths = [
   'contracts',
   'code/packages/contracts',
   'packages/contracts',
+  'packages/billing-catalog',
   'code/deploy',
   'deploy',
   'scripts/distribution/release-objects.mjs',
@@ -141,12 +142,12 @@ export function assertClientOnlyCompatible(
       cwd: root,
       encoding: 'utf8',
     });
-    if (diff.status !== 0) throw new Error('无法比较候选与现网后端的契约和部署配置');
+    if (diff.status !== 0) throw new Error('无法比较候选与现网后端的契约、报价目录和部署配置');
     return diff.stdout.trim() ? diff.stdout.trim().split('\n') : [];
   });
   if (changed.length) {
     throw new Error(
-      `候选相对现网后端改动了契约或部署配置，必须把 backend 纳入范围：\n${changed.join('\n')}`,
+      `候选相对现网后端改动了契约、报价目录或部署配置，必须把 backend 纳入范围：\n${changed.join('\n')}`,
     );
   }
 }

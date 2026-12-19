@@ -18,10 +18,7 @@ export interface SwipeAction {
   key: string;
   label: string;
   icon: IconName;
-  /**
-   * Actions on HeroUI buttons: Active actions on rows (copy, edit) take `primary`; deletion is a destructive operation within a list row, taking `danger-soft`.
-   * The actual destruction is performed by the `danger` in the subsequent confirmation box; the rest (more) are handled by `tertiary`.
-   */
+  /** Primary for copy, danger-soft for destructive actions and tertiary for the rest. */
   emphasis?: 'accent' | 'danger';
   /** Click this to keep the lines open (e.g., "More": the lines do not retract during the menu opening and after closing); closes automatically after clicking. */
   keepOpen?: boolean;
@@ -34,7 +31,8 @@ export interface SwipeAction {
  */
 const NATIVE_DRIVER = Platform.OS !== 'android';
 
-const ACTION_WIDTH = 76;
+const ACTION_GAP = 5;
+const TRAY_INSET = 8;
 /** A lateral displacement exceeding this value, and significantly larger than the vertical one, is recognized as a lateral slide; otherwise, it is given to list scrolling and point tapping. */
 const CLAIM_DISTANCE = 10;
 
@@ -53,6 +51,7 @@ export function SwipeRow({
   onPress,
   accessibilityLabel,
   accessibilityExtras = [],
+  keepStartVisible = false,
   style,
   children,
 }: {
@@ -65,6 +64,8 @@ export function SwipeRow({
   accessibilityLabel?: string;
   /** The accessibility actions such as up and down navigation of the keyboard page are listed after the left swipe action. */
   accessibilityExtras?: readonly { name: string; label: string; onPerform(): void }[];
+  /** Shrink a single-line label to keep the item identifiable while revealing its actions. */
+  keepStartVisible?: boolean;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }): React.JSX.Element {
@@ -72,8 +73,27 @@ export function SwipeRow({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const locale = useLocale();
   const dangerSoftForeground = useThemeColor('danger-soft-foreground');
-  const openOffset = -ACTION_WIDTH * actions.length;
+  // Reserve room for the longest localized action ("Copy result").
+  const actionWidth = locale === 'en-US' ? 76 : 62;
+  const openOffset = -(
+    TRAY_INSET +
+    actionWidth * actions.length +
+    ACTION_GAP * (actions.length - 1)
+  );
   const translateX = useRef(new Animated.Value(0)).current;
+  const revealStyle = useMemo(
+    () =>
+      keepStartVisible
+        ? {
+            marginRight: translateX.interpolate({
+              inputRange: [openOffset, 0],
+              outputRange: [-openOffset, 0],
+              extrapolate: 'clamp',
+            }),
+          }
+        : { transform: [{ translateX }] },
+    [keepStartVisible, openOffset, translateX],
+  );
   const origin = useRef(0);
   const latest = useRef({ open, onOpenChange, onSwipingChange, openOffset });
   latest.current = { open, onOpenChange, onSwipingChange, openOffset };
@@ -86,7 +106,8 @@ export function SwipeRow({
     target.current = toValue;
     Animated.spring(translateX, {
       toValue,
-      useNativeDriver: NATIVE_DRIVER,
+      // The native driver supports transforms but cannot animate layout margins.
+      useNativeDriver: NATIVE_DRIVER && !keepStartVisible,
       bounciness: 0,
       speed: 18,
     }).start(() => {
@@ -140,7 +161,11 @@ export function SwipeRow({
 
   return (
     <View style={[styles.container, style]}>
-      <View style={styles.tray}>
+      <View
+        style={styles.tray}
+        accessibilityElementsHidden={!open}
+        importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+      >
         {actions.map((action) => (
           <HeroButton
             key={action.key}
@@ -149,7 +174,11 @@ export function SwipeRow({
               if (!action.keepOpen) onOpenChange(false);
               action.onPress();
             }}
-            style={styles.action}
+            style={{
+              ...styles.action,
+              width: actionWidth,
+              ...(action.emphasis === 'accent' ? { backgroundColor: theme.foreground } : {}),
+            }}
             variant={variantOf(action.emphasis)}
           >
             <Icon
@@ -159,18 +188,18 @@ export function SwipeRow({
                   : foregroundOf(theme, action.emphasis)
               }
               name={action.icon}
-              size={22}
+              size={18}
             />
-            <HeroButton.Label numberOfLines={1} style={styles.actionLabel}>
+            <HeroButton.Label
+              numberOfLines={1}
+              style={[styles.actionLabel, action.emphasis === 'accent' && { color: theme.surface }]}
+            >
               {translate(locale, action.label)}
             </HeroButton.Label>
           </HeroButton>
         ))}
       </View>
-      <Animated.View
-        {...responder.panHandlers}
-        style={[styles.front, { transform: [{ translateX }] }]}
-      >
+      <Animated.View {...responder.panHandlers} style={[styles.front, revealStyle]}>
         {/* The line itself is HeroUI PressableFeedback: the list line does not zoom out, only iOS-style highlighting when pressed. */}
         <PressableFeedback
           accessibilityActions={[
@@ -214,28 +243,33 @@ function variantOf(emphasis: SwipeAction['emphasis']): 'primary' | 'danger-soft'
 
 /** The icon uses the corresponding foreground color when the button variant changes, matching the color of the button text; the foreground color of `danger-soft` is retrieved from the HeroUI theme at the calling location. */
 function foregroundOf(theme: Theme, emphasis: SwipeAction['emphasis']): string {
-  if (emphasis === 'accent') return theme.accentForeground;
+  if (emphasis === 'accent') return theme.surface;
   return theme.defaultForeground;
 }
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    container: { overflow: 'hidden', backgroundColor: theme.default },
-    tray: { position: 'absolute', top: 0, right: 0, bottom: 0, flexDirection: 'row' },
-    // Button occupies the entire row height: vertical icons and text, removing rounded corners and horizontal padding (single-sided attributes are set to exceed the single-sided value expanded by HeroUI).
+    container: { overflow: 'hidden', backgroundColor: theme.surface },
+    tray: {
+      position: 'absolute',
+      top: 0,
+      right: TRAY_INSET,
+      bottom: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: ACTION_GAP,
+    },
     action: {
-      width: ACTION_WIDTH,
-      height: '100%',
+      height: 46,
       flexDirection: 'column',
-      gap: 4,
+      gap: 2,
+      borderRadius: 12,
       paddingLeft: 0,
       paddingRight: 0,
-      borderTopLeftRadius: 0,
-      borderTopRightRadius: 0,
-      borderBottomLeftRadius: 0,
-      borderBottomRightRadius: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
     },
-    actionLabel: { fontSize: 12, lineHeight: 16 },
+    actionLabel: { fontSize: 11, lineHeight: 14 },
     front: { backgroundColor: theme.surface },
     pressable: { backgroundColor: theme.surface },
   });

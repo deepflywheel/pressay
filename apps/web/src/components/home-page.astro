@@ -1,37 +1,15 @@
 ---
-import { Button, Link } from '@heroui/react';
-import { androidDownload } from '../lib/downloads';
-import SceneBackdrop from './scene-backdrop.astro';
-import {
-  HOME_META,
-  HOME_HERO,
-  HOME_CLAIMS,
-  HOME_PLACES,
-  HOME_MODES,
-  HOME_COMMAND,
-  HOME_DICTATION,
-  HOME_CTA,
-  HOME_ASSISTANT,
-} from '../content/home';
+import { Link } from '@heroui/react';
+import { HOME_META, HOME_HERO } from '../content/home';
 import { pick, type Copy } from '../content/locale-copy';
 import { localizedPath, type SiteLocale } from '../lib/site-locale';
-import { SEO_ENTITY } from '../lib/seo';
 import Base from '../layouts/base.astro';
-import Brand from './brand.astro';
 import DownloadLabel from './download-label.astro';
-import HeroDemo from './hero-demo.astro';
-import AppCompatibility from './app-compatibility.astro';
-import FeatureStack from './feature-stack.astro';
-import Dictation from './dictation.astro';
-import AppWindow from './app-window.astro';
-import SelectionPointer from './selection-pointer.astro';
+import ReplyDemo from './reply-demo.astro';
+import HomeModes from './home-modes.astro';
 import HomePrivacy from './home-privacy.astro';
 import HomeDevices from './home-devices.astro';
-import VoiceCapsule from './voice-capsule.astro';
-import { NoticeCard } from '../react/home-illustrations';
-import { LinkButton } from '../react/links';
 import '../styles/home.css';
-import '../styles/home-scenes.css';
 
 interface Props {
   locale: SiteLocale;
@@ -39,39 +17,7 @@ interface Props {
 const { locale } = Astro.props;
 const t = (copy: Copy) => pick(locale, copy);
 const download = localizedPath('/download/', locale);
-// 两侧声波由同一段静态波形镜像生成。
-const pulse = [
-  4, 8, 18, 12, 6, 8, 24, 36, 22, 10, 5, 9, 12, 6, 4, 10, 20, 14, 8, 7, 16, 30, 22, 38, 26, 14, 8,
-  6, 12, 16, 8, 4, 7, 14, 8, 4,
-]
-  .map((height, i) => `M${i * 10 + 2} ${40 - height}v${height * 2}`)
-  .join('');
-const actions = [
-  {
-    id: 'edit',
-    label: HOME_COMMAND.rewrite,
-    path: 'M4 20l4.5-1 12-12a2.5 2.5 0 0 0-3.5-3.5L4 20m11-14 3.5 3.5M13 20h8',
-  },
-  {
-    id: 'screen',
-    label: HOME_COMMAND.translate,
-    path: 'M3 5h12M9 2v3m4 0c-1 6-5 10-10 12m3-9q2 4 6 6m0 7 5-12 5 12m-8-4h6',
-  },
-  { id: 'create', label: HOME_COMMAND.compose, path: 'M3 5h18v14H3zM3 6l9 7 9-7' },
-];
-const heroPlatforms = [
-  { id: 'macos', name: 'macOS', available: true },
-  { id: 'windows', name: 'Windows', available: true },
-  { id: 'android', name: 'Android', available: Boolean(androidDownload()) },
-  { id: 'ios', name: 'iOS', available: true },
-];
-const assistantQuestion = t(HOME_ASSISTANT.question).replace('{homepage}', `${SEO_ENTITY.origin}/`);
-const assistants = [
-  { name: 'ChatGPT', href: 'https://chatgpt.com/?q=' },
-  { name: 'Claude', href: 'https://claude.ai/new?q=' },
-  { name: 'Perplexity', href: 'https://www.perplexity.ai/?q=' },
-  { name: 'DeepSeek', href: 'https://chat.deepseek.com/?q=' },
-];
+const space = locale === 'en-US' ? ' ' : '';
 ---
 
 <Base
@@ -81,372 +27,45 @@ const assistants = [
   home
   mainClass="home-page"
 >
-  <section class="home-hero home-width" aria-labelledby="home-title">
-    <h1 id="home-title">
-      <span>{t(HOME_HERO.first)}</span
-      >{locale === 'en-US' ? ' ' : ''}<span>{t(HOME_HERO.second)}</span>
-    </h1>
-    <p class="hero-lede">
-      {t(HOME_HERO.lede)}<strong>{locale === 'en-US' ? ' ' : ''}{t(HOME_CLAIMS.speed)}</strong>
-    </p>
-    <LinkButton
-      href={download}
-      data-mac-download
-      data-platform-cta
-      variant="primary"
-      size="lg"
-      className="hero-download"
-    >
-      <DownloadLabel locale={locale} />
-    </LinkButton>
-    <div class="hero-platforms">
-      {heroPlatforms.map((platform, index) => (
-        <>
-          {index > 0 && <span aria-hidden="true">·</span>}
-          {platform.available ? (
-            <Link
-              href={`${download}#${platform.id}`}
-              className="text-sm text-foreground whitespace-nowrap"
-              >{platform.name}</Link
-            >
-          ) : (
-            <span class="hero-platform-pending">{platform.name} ({t(HOME_HERO.comingSoon)})</span>
-          )}
-        </>
-      ))}
-    </div>
-  </section>
-
-  <section
-    class="home-width home-section speed-section"
-    id="speed"
-    aria-labelledby="speed-typing speed-voice"
-  >
-    <HeroDemo locale={locale} />
-  </section>
-
-  <section
-    class="home-width home-section places-section"
-    id="everywhere"
-    aria-labelledby="places-title"
-  >
-    <div class="section-heading">
-      <h2 id="places-title">
-        {HOME_PLACES.title.map((phrase, index) => <span class="places-title-line"
-          >{index > 0 && locale === 'en-US' ? ' ' : ''}{t(phrase)}</span
-        >)}
-      </h2>
-    </div>
-    <AppCompatibility locale={locale} download={download} />
-  </section>
-
-  <Dictation locale={locale} />
-
-  <section class="home-width home-section" id="translation" aria-labelledby="translation-title">
-    <div class="section-heading centered mode-section-heading">
-      <h2 id="translation-title">{t(HOME_MODES.cards[1].title)}</h2>
-      <p>{t(HOME_MODES.cards[1].body)}</p>
-    </div>
-    <article class="feature-page" data-command-page="field">
-      <div class="command-copy">
-        <h3>{t(HOME_COMMAND.fieldTitle)}</h3>
-        <p>{t(HOME_COMMAND.fieldBody)}</p>
-      </div>
-      <div
-        class="command-scene translate-field-scene"
-        data-static-scene
-        data-scene="translate-field"
-      >
-        <SceneBackdrop />
-        <FeatureStack label={t(HOME_DICTATION.spoken)}>
-          <p slot="source" class="scene-original">{t(HOME_COMMAND.fieldRaw)}</p>
-          <div slot="result">
-            <div class="output-label">
-              <Brand size={20} class="text-accent" />{t(HOME_COMMAND.fieldInstruction)}
-            </div>
-            <AppWindow
-              app={HOME_COMMAND.fieldApp}
-              icon="WhatsApp"
-              label={t(HOME_COMMAND.fieldLabel)}
-            >
-              <!-- prettier-ignore -->
-              <p class="scene-result" lang={locale === 'en-US' ? 'zh-Hans' : 'en'}>{t(HOME_COMMAND.fieldResult)}<span class="draft-caret" aria-hidden="true"></span></p></AppWindow>
-          </div>
-        </FeatureStack>
-      </div>
-    </article>
-  </section>
-
-  <section class="home-width home-section" id="commands" aria-labelledby="command-title">
-    <div class="section-heading centered mode-section-heading">
-      <h2 id="command-title">{t(HOME_MODES.cards[2].title)}</h2>
-      <p>{t(HOME_MODES.cards[2].body)}</p>
-    </div>
-    <div class="command-examples">
-      <div class="choices" role="group" aria-label={t(HOME_COMMAND.title)}>
-        {actions.map(({ id, label, path }, index) => <Button
-          variant="ghost"
-          aria-pressed={index === 0}
-          aria-controls={`command-${id}`}
+  <section class="home-hero" aria-labelledby="home-title">
+    <img
+      class="reply-landscape"
+      src="/images/ridge.webp"
+      width="2240"
+      height="920"
+      fetchpriority="high"
+      alt=""
+    />
+    <div class="intro-copy home-width">
+      <h1 id="home-title">
+        <span>{t(HOME_HERO.first)}</span>{space}<span>{t(HOME_HERO.second)}</span>
+      </h1>
+      <p class="hero-lede">
+        <Link href="#open-source"
+          ><svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22">
+            <path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16" />
+          </svg
+          >{t(HOME_HERO.open)}</Link
+        >{space}<Link href="#privacy"
+          ><svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22">
+            <rect x="5" y="10" width="14" height="11" rx="3" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
+          </svg
+          >{t(HOME_HERO.privacy)}</Link
         >
-          <svg
-            aria-hidden="true"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="1.8"
-          >
-            <path d={path} />
-          </svg>
-          {t(label)}<span class="rail"></span>
-        </Button>)}
-      </div>
-      <div class="command-stage">
-        <Button
-          variant="ghost"
-          isIconOnly
-          className="playback"
-          aria-label={t(HOME_DICTATION.pause)}
-          data-play={t(HOME_DICTATION.play)}
-          data-pause={t(HOME_DICTATION.pause)}
-        >
-          <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
-            <path class="pause" d="M5 4h3v12H5zm7 0h3v12h-3z" />
-            <path class="play" d="M6 3.7L16 10 6 16.3Z" />
-          </svg>
-        </Button>
-        <article
-          class="feature-page"
-          id="command-edit"
-          data-command-page="edit"
-          aria-labelledby="edit-text-title"
-        >
-          <div class="command-copy">
-            <h3 id="edit-text-title">{t(HOME_COMMAND.editTitle)}</h3>
-            <p>{t(HOME_COMMAND.editBody)}</p>
-          </div>
-          <div class="command-scene edit-text-scene" data-static-scene data-scene="edit-text">
-            <SceneBackdrop />
-            <FeatureStack
-              label={t(HOME_DICTATION.spoken)}
-              instruction={t(HOME_COMMAND.editInstruction)}
-            ><div slot="source">
-                <p class="scene-original">
-                  <span class="selection-ink">{t(HOME_COMMAND.editRaw)}</span><SelectionPointer />
-                </p>
-              </div>
-              <div slot="result">
-                <div
-                  class="x-composer"
-                  data-x-composer
-                  role="group"
-                  aria-label={t(HOME_COMMAND.editLabel)}
-                >
-                  <div class="x-composer-header">
-                    <img
-                      src="/app-icons/x.webp"
-                      alt=""
-                      width="28"
-                      height="28"
-                      loading="lazy"
-                    /><span>X (Twitter)</span>
-                  </div>
-                  <div class="x-composer-body">
-                    <p class="scene-result">{t(HOME_COMMAND.editResult)}</p>
-                    <p class="x-composer-tags">{t(HOME_COMMAND.editTags)}</p>
-                  </div>
-                </div>
-              </div>
-            </FeatureStack>
-          </div>
-        </article>
-        <article class="feature-page" id="command-screen" data-command-page="screen">
-          <div class="command-copy">
-            <h3>{t(HOME_COMMAND.screenTitle)}</h3>
-            <p>{t(HOME_COMMAND.screenBody)}</p>
-          </div>
-          <div
-            class="command-scene translate-screen-scene"
-            data-static-scene
-            data-scene="translate-screen"
-          >
-            <SceneBackdrop />
-            <FeatureStack
-              label={t(HOME_DICTATION.spoken)}
-              instruction={t(HOME_COMMAND.screenInstruction)}
-            ><div slot="source">
-                <AppWindow
-                  app={HOME_COMMAND.screenApp}
-                  icon="chrome"
-                  label={t(HOME_COMMAND.articleLabel)}
-                  ><p class="scene-original">
-                    <span class="selection-ink">{t(HOME_COMMAND.selection)}</span
-                    ><SelectionPointer />
-                  </p></AppWindow
-                >
-              </div>
-              <div slot="result">
-                <NoticeCard
-                  label={t(HOME_COMMAND.resultLabel)}
-                  title={t(HOME_COMMAND.screenResultTitle)}
-                  body={t(HOME_COMMAND.translation)}
-                  copy={t(HOME_COMMAND.copy)}
-                  ><Brand size={19} class="text-accent"
-                /></NoticeCard>
-              </div>
-            </FeatureStack>
-          </div>
-        </article>
-        <article class="feature-page" id="command-create" data-command-page="create">
-          <div class="command-copy">
-            <h3>{t(HOME_COMMAND.createTitle)}</h3>
-            <p>{t(HOME_COMMAND.createBody)}</p>
-          </div>
-          <div class="command-scene" data-static-scene data-scene="create">
-            <SceneBackdrop />
-            <FeatureStack label={t(HOME_DICTATION.spoken)}>
-              <p slot="source" class="scene-instruction">{t(HOME_COMMAND.createInstruction)}</p>
-              <AppWindow slot="result" app="Gmail" icon="gmail" label={t(HOME_COMMAND.createLabel)}
-                ><!-- prettier-ignore -->
-                <p class="scene-result">{t(HOME_COMMAND.createResult)}<span class="draft-caret" aria-hidden="true"></span></p></AppWindow
-              >
-            </FeatureStack>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <HomePrivacy locale={locale} />
-  <HomeDevices locale={locale} download={download} />
-
-  <section id="download-cta" class="final-cta home-width" aria-labelledby="cta-title">
-    <SceneBackdrop />
-    <div class="home-width">
-      <div class="cta-wave" aria-hidden="true">
-        <svg
-          viewBox="0 0 354 80"
-          preserveAspectRatio="xMaxYMid slice"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="4"
-          stroke-linecap="round"
-        >
-          <path d={pulse} />
-        </svg>
-        <VoiceCapsule />
-        <svg
-          viewBox="0 0 354 80"
-          preserveAspectRatio="xMaxYMid slice"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="4"
-          stroke-linecap="round"
-        >
-          <path d={pulse} />
-        </svg>
-      </div>
-      <h2 id="cta-title">{t(HOME_CTA.title)}</h2>
-      <p>{t(HOME_CLAIMS.saved)}</p>
-      <LinkButton
+      </p>
+      <Link
         href={download}
         data-mac-download
-        variant="primary"
-        size="lg"
-        className="hero-download cta-download"
-        ><DownloadLabel locale={locale}
-      /></LinkButton>
+        data-platform-cta
+        className="site-ink-action hero-download"
+      >
+        <DownloadLabel locale={locale} />
+      </Link>
     </div>
+    <ReplyDemo locale={locale} />
   </section>
-  <section class="home-width assistant-section" id="ask" aria-labelledby="assistant-title">
-    <div class="assistant-copy">
-      <div class="assistant-chat" aria-hidden="true">
-        <span><Brand size={24} /></span>
-        <svg width="46" height="38" viewBox="0 0 46 38" fill="currentColor">
-          <path d="M16 0h14a16 16 0 0 1 13 25l1 10-10-4q-2 1-4 1H16a16 16 0 0 1 0-32Z" />
-          <g fill="var(--accent-foreground)">
-            <circle cx="15" cy="16" r="2" />
-            <circle cx="23" cy="16" r="2" />
-            <circle cx="31" cy="16" r="2" />
-          </g>
-        </svg>
-      </div>
-      <h2 id="assistant-title">{t(HOME_ASSISTANT.title)}</h2>
-      <p>{t(HOME_ASSISTANT.description)}</p>
-    </div>
-    <div class="assistant-links">
-      {assistants.map((assistant) => <Link
-        href={`${assistant.href}${encodeURIComponent(assistantQuestion)}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`${t(HOME_ASSISTANT.ask)} ${assistant.name}`}
-        >{assistant.name}<svg
-          class="assistant-external"
-          viewBox="0 0 16 16"
-          width="16"
-          height="16"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M3 13 13 3M4 3h9v9"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg></Link
-      >)}
-    </div>
-  </section>
+  <HomePrivacy locale={locale} />
+  <HomeModes locale={locale} />
+  <HomeDevices locale={locale} download={download} />
 </Base>
-
-<script>
-  for (const root of document.querySelectorAll<HTMLElement>('#dictation, #commands')) {
-    const scene = root.querySelector<HTMLElement>('.cleanup-scene, .command-stage')!;
-    const controls = root.querySelectorAll<HTMLButtonElement>('.choices button');
-    const panels = root.querySelectorAll<HTMLElement>('.cleanup-page, .feature-page');
-    const toggle = root.querySelector<HTMLButtonElement>('.playback')!;
-    const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    let playing = !motion.matches;
-    let active = 0;
-    function play(value: boolean) {
-      playing = value;
-      root.classList.toggle('paused', !value);
-      toggle.setAttribute('aria-label', toggle.getAttribute(value ? 'data-pause' : 'data-play')!);
-      scene.setAttribute('aria-live', value ? 'off' : 'polite');
-    }
-    function select(index: number) {
-      active = index;
-      controls.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
-      panels.forEach((panel, i) => panel.setAttribute('aria-hidden', String(i !== index)));
-    }
-    controls.forEach((button, i) => {
-      button.addEventListener('click', () => {
-        play(false);
-        select(i);
-      });
-      button.querySelector('.rail')!.addEventListener('animationend', () => {
-        if (playing && active === i) select((i + 1) % controls.length);
-      });
-    });
-    toggle.addEventListener('click', () => play(!playing));
-    motion.addEventListener('change', () => {
-      if (motion.matches) play(false);
-    });
-    new IntersectionObserver(
-      ([entry]) => root.classList.toggle('in-view', (entry?.intersectionRatio ?? 0) >= 0.45),
-      { threshold: 0.45 },
-    ).observe(scene);
-    document.addEventListener('visibilitychange', () =>
-      root.classList.toggle('background-tab', document.hidden),
-    );
-    play(playing);
-    select(0);
-    root.classList.add('interactive');
-  }
-</script>

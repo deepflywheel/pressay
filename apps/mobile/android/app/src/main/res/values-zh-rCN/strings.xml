@@ -43,7 +43,7 @@
     <string name="capsule_command_mode_listening">说出要求 · 再次点击以完成</string>
     <string name="capsule_translation_listening">译为 %1$s · 再次点击以完成</string>
     <string name="hint_add_translation_languages">先在 Pressay 里添加翻译语言</string>
-    <string name="status_microphone_truncated">麦克风中断，口述已结束</string>
+    <string name="status_microphone_truncated">录音中断，已写入中断前的内容</string>
     <string name="action_open_app">打开 Pressay</string>
     <string name="hint_manual_open_app">请从主屏幕打开 Pressay</string>
     <string name="delivery_copied">未写入，已复制</string>

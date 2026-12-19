@@ -110,6 +110,44 @@ beforeEach(() => {
 });
 
 describe('首页', () => {
+  it.each([
+    ['free', 0, '试试第一句口述'],
+    ['free', 12, '按下说话，不必打字'],
+    ['pro', 12, '按下说话，不必打字'],
+  ] as const)(
+    '首页按权益与累计次数展示提示、实时额度和模式 %s/%i',
+    async (source, totalRuns, title) => {
+      probes.stats = {
+        entitlement: { source },
+        speechFileCapabilities: { enabled: true },
+        quota: {
+          wordsUsedThisPeriod: 5120,
+          wordsLimitPerPeriod: 5000,
+          noticeLevel: 'exhausted',
+          periodEndsAt: '2026-12-21T00:00:00Z',
+        },
+        stats: {
+          totalRuns,
+          totalWords: totalRuns * 100,
+          averageWordsPerMinute: 186,
+          secondsSaved: 3600,
+          totalDurationMs: 90000,
+        },
+      };
+      const renderer = await render();
+      const shown = texts(renderer.root);
+      expect(shown).toContain(title);
+      expect(shown.indexOf('累计字数')).toBeLessThan(shown.indexOf('节省时间'));
+      expect(shown.indexOf('平均口述速度')).toBeLessThan(shown.indexOf('累计口述时长'));
+      expect(shown.includes('已用 5,000 / 5,000 字')).toBe(source === 'free');
+      expect(shown.includes('仍可继续口述，结果可能慢一些。')).toBe(source === 'free');
+      expect(shown.includes('点一下语音键')).toBe(source === 'pro');
+      expect(shown.includes('按住语音键上滑')).toBe(source === 'pro');
+      expect(shown.includes('点「帮我写」')).toBe(source === 'pro');
+      act(() => renderer.unmount());
+    },
+  );
+
   it('pressay-rf-2026-11-06-1 首页升级只向 Free 显示，权益更新立即收起，点击交给订阅导航', async () => {
     const account = (source: 'free' | 'pro') => ({
       entitlement: { source },
@@ -159,21 +197,23 @@ describe('首页', () => {
     act(() => renderer.unmount());
   });
 
-  it('页头照官方首页页头：居中的品牌组合标钉在滚动区之外', async () => {
+  it('首页使用单张完整 W1.6 字标，居中固定在滚动区之外', async () => {
     const renderer = await render();
     const header = renderer.root.findAll((node) => node.type === PageHeader);
 
     expect(header).toHaveLength(1);
     expect(header[0]!.props).toMatchObject({ brand: true });
     expect(header[0]!.props.onBack).toBeUndefined();
-    expect(
-      header[0]!.findAll(
-        (node) =>
-          String(node.type) === 'View' &&
-          node.props.accessibilityLabel === 'Pressay' &&
-          node.props.accessibilityRole === 'image',
-      ),
-    ).toHaveLength(1);
+    const logos = header[0]!.findAll(
+      (node) => String(node.type) === 'Image' && node.props.accessibilityLabel === 'Pressay',
+    );
+    expect(logos).toHaveLength(1);
+    expect(logos[0]!.props).toMatchObject({
+      accessible: true,
+      accessibilityRole: 'image',
+      resizeMode: 'contain',
+      style: { height: 24, width: 96 },
+    });
     let ancestor = header[0]!.parent;
     while (ancestor) {
       expect(String(ancestor.type)).not.toBe('ScrollView');
@@ -201,7 +241,7 @@ describe('首页', () => {
     const shown = texts(renderer.root);
 
     expect(shown).toEqual(
-      expect.arrayContaining(['总口述时间', '累计字数', '节省的时间', '平均口述速度']),
+      expect.arrayContaining(['累计口述时长', '累计字数', '节省时间', '平均口述速度']),
     );
     expect(shown).not.toContain('—');
     expect(shown).not.toContain('统计会在联网后更新');

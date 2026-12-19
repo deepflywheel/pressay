@@ -2,7 +2,11 @@ import React from 'react';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DEFAULT_MY_PREFERENCES, type GetSpeechProvidersResponse } from '@pressay/contracts';
+import {
+  DEFAULT_MY_PREFERENCES,
+  type DisplayLocale,
+  type GetSpeechProvidersResponse,
+} from '@pressay/contracts';
 
 const probes = vi.hoisted(() => ({
   updatePreferences: vi.fn(async () => undefined),
@@ -77,14 +81,14 @@ vi.mock('../AppProvider', () => ({
 }));
 
 import { LocaleProvider } from '../../ui/i18n';
-import { PageHeader, Row, Sheet, RadioList } from '../../ui/primitives';
+import { Card, PageHeader, Row, Sheet, RadioList } from '../../ui/primitives';
 import { SettingsScreen } from './SettingsScreen';
 
-function render(): ReactTestRenderer {
+function render(locale: DisplayLocale = 'en-US'): ReactTestRenderer {
   let renderer!: ReactTestRenderer;
   act(() => {
     renderer = create(
-      <LocaleProvider locale="en-US">
+      <LocaleProvider locale={locale}>
         <SettingsScreen onBack={() => undefined} onOpenHistory={probes.openHistory} />
       </LocaleProvider>,
     );
@@ -125,7 +129,8 @@ describe('设置页', () => {
     );
 
     expect(headings.flatMap(texts)).toEqual([
-      'Keyboard and languages',
+      'Keyboards',
+      'Languages',
       'Privacy',
       'Live speech recognition',
       'Full-recording recognition',
@@ -141,7 +146,7 @@ describe('设置页', () => {
     const row = root
       .findAllByType(Row)
       .find((item) => item.props.title === 'mobile.punctuation.title')!;
-    expect(row.props.value).toBe('Smart');
+    expect(row.props.description).toBe('Smart');
     act(() => row.props.onPress());
     const sheet = () =>
       root.findAllByType(Sheet).find((item) => item.props.title === 'mobile.punctuation.title')!;
@@ -214,6 +219,43 @@ describe('设置页', () => {
 
     expect(probes.openHistory).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    ['en-US', 'Alibaba Cloud Bailian'],
+    ['zh-CN', '阿里云百炼'],
+    ['zh-TW', '阿里雲百煉'],
+  ] as const)(
+    '%s 启用两家实时服务后，首选项、服务列表和隐私卡片只显示本地化服务商名，不附地区',
+    async (locale, bailian) => {
+      probes.getSpeechProviders.mockResolvedValueOnce({
+        providers: [
+          { ...DIRECTORY.providers[0], processingRegion: '美国' },
+          {
+            id: 'bailian',
+            displayName: '阿里云百炼',
+            processingRegion: '中国北京',
+            privacyPolicyUrl: 'https://www.alibabacloud.com/help/faq-detail/42425.htm',
+          },
+        ],
+      });
+      const { root } = render(locale);
+      await act(async () => {});
+      const priority = root
+        .findAllByType(Row)
+        .find((item) => item.props.title === 'mobile.settings.speech.priority')!;
+      expect(priority.props.description).toBe('Soniox');
+      const cardTitles = root.findAllByType(Card).map((card) => texts(card)[0]);
+      expect(cardTitles).toEqual(expect.arrayContaining(['Soniox', bailian]));
+      act(() => priority.props.onPress());
+      const sheet = root
+        .findAllByType(Sheet)
+        .find((item) => item.props.title === 'mobile.settings.speech.priority')!;
+      expect(sheet.findByType(RadioList).props.options).toEqual([
+        { value: 'soniox', label: 'Soniox' },
+        { value: 'bailian', label: bailian },
+      ]);
+    },
+  );
 
   it('实时目录失败时仍说明整段录音和本机留存', async () => {
     probes.getSpeechProviders.mockRejectedValueOnce(new Error('offline'));

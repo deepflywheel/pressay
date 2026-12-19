@@ -1,0 +1,85 @@
+.session-trigger {
+  height: 44px;
+  padding-inline: 7px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  transform: none;
+}
+.session-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  outline: 1px solid transparent;
+  outline-offset: 2px;
+}
+.session-avatar img {
+  object-fit: cover;
+}
+.session-avatar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  border-radius: inherit;
+}
+.session-avatar svg {
+  width: 20px;
+  height: 20px;
+}
+.session-trigger[aria-expanded='true'] .session-avatar {
+  outline-color: var(--foreground);
+}
+
+.session-popover {
+  width: 268px;
+  border: 1px solid var(--separator);
+  border-radius: 18px;
+  color: var(--overlay-foreground);
+  box-shadow:
+    0 3px 8px -4px color-mix(in srgb, var(--color-float-shadow) 10%, transparent),
+    0 16px 42px -12px color-mix(in srgb, var(--color-float-shadow) 20%, transparent);
+}
+.session-popover [data-slot='dropdown-menu'] {
+  padding: 0 6px 6px;
+}
+.session-identity {
+  position: relative;
+  isolation: isolate;
+  margin: 0 -6px 6px;
+  width: calc(100% + 12px);
+  padding: 16px 18px 17px;
+  border-bottom: 1px solid var(--separator);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.session-identity::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url('/images/ridge.webp') center bottom / cover;
+  mask-image: linear-gradient(140deg, transparent 36%, black);
+  opacity: 0.18;
+}
+.session-identity [data-session-email]:not(:empty) {
+  display: block;
+  margin-top: 4px;
+  color: var(--overlay-foreground);
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.session-popover [role='menuitem'] {
+  min-height: 44px;
+  padding-inline: 12px;
+  gap: 12px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-avatar {
+    transition: outline-color 160ms ease-out;
+  }
+}

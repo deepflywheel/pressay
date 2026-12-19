@@ -12,3 +12,7 @@ export function SafeAreaProvider({ children }: { children: React.ReactNode }): R
 export function useSafeAreaInsets(): { top: number; right: number; bottom: number; left: number } {
   return { top: 0, right: 0, bottom: 0, left: 0 };
 }
+
+export function SafeAreaView({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return <>{children}</>;
+}

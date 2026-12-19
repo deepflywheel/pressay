@@ -59,7 +59,8 @@ test('仅计算真实下载点击和手动重试，计数失败时仍可下载',
   const analyticsRequests = await captureCounts(context, 503);
   await page.goto('/en/');
   await expect.poll(() => analyticsRequests.counts).toEqual(['page_view']);
-  await page.locator('header a[href="/en/download/"]').first().click();
+  await page.locator('#modes').scrollIntoViewIfNeeded();
+  await page.locator('header a[href="/en/download/"]:visible').click();
 
   await expect(page).toHaveURL(/\/en\/download\/$/u);
   await expect.poll(() => analyticsRequests.counts).toEqual(['page_view', 'page_view']);

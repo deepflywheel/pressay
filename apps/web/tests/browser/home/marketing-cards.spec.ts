@@ -3,7 +3,7 @@ import { expect, test } from '../fixtures';
 for (const locale of ['zh-hans', 'en', 'zh-hant']) {
   for (const width of [1440, 390, 320]) {
     for (const colorScheme of ['light', 'dark'] as const) {
-      test(`pressay-rf-2026-11-05-3：${locale} ${width}px ${colorScheme} 营销卡片边界与正文完整`, async ({
+      test(`${locale} ${width}px ${colorScheme} 模式、隐私与下载区内容适配视口，不超出场景边界`, async ({
         page,
       }, testInfo) => {
         await page.setViewportSize({ width, height: width > 1000 ? 900 : 844 });
@@ -11,123 +11,67 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         await page.goto(`/${locale}/`);
         await page.evaluate(() => document.fonts.ready);
         if (width <= 360) {
-          await expect(page.locator('.header-lockup')).toBeHidden();
-          await expect(page.locator('.header-mark')).toBeVisible();
+          await expect(page.locator('.header-lockup')).toBeVisible();
         }
-        const canvases =
-          '.app-scene, .cleanup-scene, .language-grid article, .command-scene, .devices-scene, .final-cta, .assistant-section';
-        const surfaces = await page.locator(canvases).evaluateAll((elements) =>
-          elements.map((element) => {
-            const style = getComputedStyle(element);
-            return {
-              name: element.className,
-              border: style.borderTopWidth,
-              shadow: style.boxShadow,
-              background: style.backgroundColor,
-              gradient: style.backgroundImage,
-            };
-          }),
+        const canvases = page.locator(
+          '.home-hero, #privacy, #open-source, #modes, #devices, #download-cta',
         );
-
-        expect(surfaces).toHaveLength(11);
-        const pageBackground = await page
-          .locator('body')
-          .evaluate((element) => getComputedStyle(element).backgroundColor);
-        for (const surface of surfaces) {
-          expect(surface.border, surface.name).toBe('0px');
-          expect(surface.shadow, surface.name).toBe('none');
-          if (
-            surface.gradient !== 'none' &&
-            (surface.name === 'cleanup-scene' || surface.name === '')
-          ) {
-            expect(surface.gradient).toContain('linear-gradient');
-            continue;
-          }
-          expect(surface.background, surface.name).not.toBe(pageBackground);
-          expect(surface.background, surface.name).not.toBe('rgba(0, 0, 0, 0)');
+        await expect(canvases).toHaveCount(6);
+        await expect(page.locator('#ask')).toHaveCount(0);
+        await expect(page.locator('.app-marquee-window, .language-grid')).toHaveCount(0);
+        for (const section of await canvases.all()) {
+          const box = await section.boundingBox();
+          expect(box!.x).toBeGreaterThanOrEqual(0);
+          expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1);
         }
-
-        await expect(page.locator('#ask .scene-background')).toHaveCount(0);
-        const resting =
-          '.feature-result > .text-field, .app-window, .x-composer, .translate-field-scene .scene-speech';
-        for (const element of await page.locator(resting).all()) {
-          const style = await element.evaluate((node) => {
-            const css = getComputedStyle(node);
-            return {
-              border: css.borderTopWidth,
-              raised: node.matches('.text-field, .app-window, .x-composer'),
-              shadow: css.boxShadow,
-            };
-          });
-          expect(style.border).toBe('0px');
-          if (style.raised) {
-            expect(style.shadow).toContain('0px 20px 46px -20px');
-            continue;
-          }
-          // Tailwind shadow-none produces a zero-sized transparent shadow, with no visual projection at all.
-          expect(style.shadow).toMatch(/^(none|(?:rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(?:, )?)+)$/u);
-        }
-        const drafts = page.locator('.cleanup-scene .compose');
-        await expect(drafts).toHaveCount(4);
-        for (const draft of await drafts.all()) {
-          await expect(draft).toHaveCSS('border-top-width', '0px');
-          await expect(draft).not.toHaveCSS('box-shadow', 'none');
-          expect(await draft.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
-        }
-        await expect(page.locator('.cleanup-scene .raw').first()).toHaveCSS('box-shadow', 'none');
-        expect(
-          await page
-            .locator('.device-phone')
-            .evaluate((node) => parseFloat(getComputedStyle(node).borderLeftWidth)),
-        ).toBeGreaterThan(0);
-
-        const overflow = await page.evaluate(() => ({
-          width: innerWidth,
-          scroll: document.documentElement.scrollWidth,
-          offenders: [...document.querySelectorAll('main *, header *')]
-            .filter(
-              (node) =>
-                node.getBoundingClientRect().right > innerWidth + 1 &&
-                getComputedStyle(node).position !== 'absolute',
-            )
-            .slice(0, 12)
-            .map((node) => ({ name: node.className, right: node.getBoundingClientRect().right })),
-        }));
-
-        expect(overflow.scroll, JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.width);
-        // Neither the page nor the interior of each card should overflow horizontally.
-        for (const element of await page.locator(`${canvases}, .record`).all()) {
-          const dimensions = await element.evaluate((node) => ({
-            name: node.className,
-            scroll: node.scrollWidth,
-            width: node.clientWidth,
-          }));
-          expect(dimensions.scroll, JSON.stringify(dimensions)).toBeLessThanOrEqual(
-            dimensions.width + 1,
-          );
-        }
-        // The selection pointer can extend into the card's margin, but neither the text nor the pointer should cross the reading surface.
-        for (const element of await page
-          .locator('.scene-result, .scene-original, .scene-instruction')
-          .all()) {
-          const bounds = await element.evaluate((node) => {
-            const surface =
-              node.closest('.feature-source, .app-window, .x-composer, .translation-result') ??
-              node.parentElement!;
-            return {
-              right: node.getBoundingClientRect().right,
-              limit: surface.getBoundingClientRect().right,
-              scroll: node.scrollWidth,
-              width: node.clientWidth,
-            };
-          });
-          expect(bounds.right).toBeLessThanOrEqual(bounds.limit + 1);
-          expect(bounds.scroll).toBeLessThanOrEqual(bounds.width + 1);
-        }
-        await expect(page.locator('.cleanup-scene')).toHaveCSS(
+        const stage = page.locator('#modes.interactive');
+        await expect(stage.locator('.mode-stage:visible')).toHaveCSS(
           'background-image',
-          /^radial-gradient/,
+          /images\/shore\.webp/u,
         );
+        await expect(page.locator('#privacy a[href$="/trust/"]')).toHaveCount(1);
+        await expect(
+          page.locator('#open-source a[href="https://github.com/deepflywheel/pressay"]'),
+        ).toHaveCount(1);
+        await expect(stage.getByRole('tab')).toHaveCount(3);
+        for (const choice of await stage.locator('.mode-choices button').all()) {
+          await choice.click();
+          const panel = stage.locator('.mode-panel:visible');
+          await expect(panel).toHaveCount(1);
+          const details = await panel
+            .locator(
+              '[data-spoken-source], [data-feature-result], .scene-label, .scene-result p, .scene-instruction',
+            )
+            .evaluateAll((nodes) =>
+              nodes.map((node) => {
+                const box = node.getBoundingClientRect();
+                const parent = node.closest('.mode-panel')!.getBoundingClientRect();
+                const style = getComputedStyle(node);
+                return {
+                  name: node.className,
+                  inside:
+                    box.left >= parent.left &&
+                    box.right <= parent.right + 1 &&
+                    box.top >= parent.top &&
+                    box.bottom <= parent.bottom + 1,
+                  overflow:
+                    node.scrollWidth > node.clientWidth + 1 ||
+                    node.scrollHeight > node.clientHeight + 1,
+                  raised: node.matches('[data-spoken-source], [data-feature-result]'),
+                  shadow: style.boxShadow,
+                };
+              }),
+            );
+          expect(details.length).toBeGreaterThan(3);
+          for (const detail of details) {
+            expect(detail.inside, JSON.stringify(detail)).toBe(true);
+            expect(detail.overflow, JSON.stringify(detail)).toBe(false);
+            if (detail.raised) expect(detail.shadow).not.toBe('none');
+          }
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth),
+          ).toBeLessThanOrEqual(width);
+        }
         if (locale === 'en' && width === 320 && colorScheme === 'light') {
           await page
             .locator('.site-header')
@@ -135,13 +79,10 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         }
         if (locale === 'zh-hans' && width !== 320) {
           for (const [name, selector] of Object.entries({
-            cleanup: '.cleanup-pages',
-            language: '.language-grid',
-            translation: '#translation .feature-page',
-            commands: '#commands',
-            devices: '#devices',
+            modes: '#modes',
+            source: '#open-source',
+            privacy: '#privacy',
             cta: '.final-cta',
-            consultation: '#ask',
           })) {
             await page.locator(selector).screenshot({
               path: testInfo.outputPath(`${name}.png`),

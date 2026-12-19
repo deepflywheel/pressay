@@ -546,10 +546,10 @@ describe('窗口拖动区', () => {
 
     expect(source).toContain("const ownsTitleBar = bridge().app.getPlatform() === 'darwin';");
     expect(source).toContain('{ownsTitleBar ? <div data-drag className="absolute');
-    expect(source).toContain("${ownsTitleBar ? 'pt-[72px]' : 'pt-5'}");
-    // The main area scrolls from 52px on macOS, and from the upper edge of the window on Windows, without overlapping the blank space.
-    expect(source).toContain("${ownsTitleBar ? 'mt-[52px]' : ''}");
-    expect(source).toContain('h-[52px]');
+    expect(source).toContain("${ownsTitleBar ? 'pt-[52px]' : 'pt-6'}");
+    // Only the wordmark needs traffic light clearance. The main pane owns its top padding.
+    expect(source).toContain('absolute inset-x-0 top-0 z-30 h-8');
+    expect(source).not.toMatch(/data-testid="hub-main"[^>]*\bmt-/u);
   });
 
   it('拖动带压在页面之上、弹窗之下——弹窗开着时不该还能拖窗口', () => {

@@ -266,6 +266,7 @@ def bundlePressayKeyboard = tasks.register("bundlePressayKeyboard", Exec) {
     workingDir keyboardMobileRoot
     inputs.file(new File(keyboardMobileRoot, "index.keyboard.js"))
     inputs.dir(new File(keyboardMobileRoot, "src/keyboard"))
+    inputs.file(new File(keyboardMobileRoot, "src/assets/brand.ts"))
     inputs.file(new File(keyboardMobileRoot, "src/ui/theme.ts"))
     inputs.file(new File(keyboardMobileRoot, "src/ui/discord-colors.generated.json"))
     inputs.file(new File(keyboardMobileRoot, "scripts/bundle-keyboard.mjs"))

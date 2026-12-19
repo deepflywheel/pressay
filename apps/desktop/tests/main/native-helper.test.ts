@@ -30,6 +30,7 @@ class FakeChild extends EventEmitter {
 }
 
 let helper: InstanceType<typeof NativeHelper>;
+const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -37,7 +38,11 @@ beforeEach(() => {
   helper = new NativeHelper();
 });
 
-afterEach(() => helper.stop());
+afterEach(() => {
+  helper.stop();
+  Object.defineProperty(process, 'platform', originalPlatform);
+  vi.useRealTimers();
+});
 
 function queueChild(): FakeChild {
   const child = new FakeChild();
@@ -165,6 +170,74 @@ describe('NativeHelper lifecycle', () => {
       inserted: false,
       reason: 'target_changed',
     });
+  });
+
+  it('原生层拒绝覆盖剪贴板时，向交付层保留剪贴板保护原因', async () => {
+    const child = queueChild();
+    const inserting = helper.insertText('保留原剪贴板');
+    sayHello(child);
+    await Promise.resolve();
+    const request = JSON.parse(String(child.stdin.write.mock.calls[0]?.[0])) as { id: string };
+    reply(child, request.id, { inserted: false, reason: 'clipboard_protected' });
+
+    await expect(inserting).resolves.toEqual({ inserted: false, reason: 'clipboard_protected' });
+  });
+
+  it('macOS 原生层启动等待不占写入预算，发包后预留 250 毫秒，6 秒未回执则保护剪贴板', async () => {
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    vi.useFakeTimers();
+    const child = queueChild();
+    const inserting = helper.insertText('剪贴板不可覆盖');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(child.stdin.write).not.toHaveBeenCalled();
+    sayHello(child);
+    await vi.advanceTimersByTimeAsync(0);
+    const request = JSON.parse(String(child.stdin.write.mock.calls[0]?.[0])) as {
+      deadlineMs: number;
+    };
+    expect(request.deadlineMs).toBe(Date.now() + 5_750);
+
+    await vi.advanceTimersByTimeAsync(6_000);
+    await expect(inserting).resolves.toEqual({ inserted: false, reason: 'clipboard_protected' });
+  });
+
+  it('Windows 写入请求不带 macOS 截止时间，超时仍返回原生调用失败', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    vi.useFakeTimers();
+    const child = queueChild();
+    const inserting = helper.insertText('按原策略降级');
+    sayHello(child);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(JSON.parse(String(child.stdin.write.mock.calls[0]?.[0]))).not.toHaveProperty(
+      'deadlineMs',
+    );
+
+    await vi.advanceTimersByTimeAsync(6_000);
+    await expect(inserting).resolves.toEqual({ inserted: false, reason: 'helper_error' });
+  });
+
+  it('macOS 原生层在写入回执前退出，仍按原生调用失败处理', async () => {
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    const child = queueChild();
+    const inserting = helper.insertText('原生层退出');
+    sayHello(child);
+    await Promise.resolve();
+    child.emit('exit');
+
+    await expect(inserting).resolves.toEqual({ inserted: false, reason: 'helper_error' });
+  });
+
+  it('macOS 目标未取走正文时，保留原生层已复制到剪贴板的确认', async () => {
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    const child = queueChild();
+    const inserting = helper.insertText('已在本机剪贴板');
+    sayHello(child);
+    await Promise.resolve();
+    const request = JSON.parse(String(child.stdin.write.mock.calls[0]?.[0])) as { id: string };
+    const result = { inserted: false, reason: 'paste_not_consumed', clipboardCopied: true };
+    reply(child, request.id, result);
+
+    await expect(inserting).resolves.toEqual(result);
   });
 
   it('注入等目标读取正文：普通请求的 5 秒超时之后到达的结果仍被接收，未被读取如实回报', async () => {

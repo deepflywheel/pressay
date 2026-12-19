@@ -1,0 +1,16 @@
+@layer components {
+  .pressay-ridge,
+  .pressay-shore {
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+
+  .pressay-ridge {
+    background-image: url('@pressay/assets/backdrops/ridge.webp');
+  }
+
+  .pressay-shore {
+    background-image: url('@pressay/assets/backdrops/shore.webp');
+  }
+}

@@ -90,7 +90,10 @@ export function TranslationLanguagesEditor({
                 drag?.from === index && styles.entryDragging,
               ]}
             >
-              <Text style={{ color: theme.accent, fontWeight: '600', width: 24 }} localize={false}>
+              <Text
+                style={{ color: theme.foreground, fontWeight: '600', width: 24 }}
+                localize={false}
+              >
                 {index + 1}
               </Text>
               <ListGroup.ItemContent>
@@ -127,11 +130,16 @@ export function TranslationLanguagesEditor({
           {full ? (
             <Text style={styles.addDisabled}>mobile.translation.limit_reached</Text>
           ) : (
-            <TextLink
-              label="mobile.translation.add_language"
-              onPress={() => setAdding(true)}
-              role="button"
-            />
+            <>
+              {' '}
+              <Icon name="plus" size={18} color={theme.foreground} />
+              <TextLink
+                labelStyle={{ color: theme.foreground }}
+                label="mobile.translation.add_language"
+                onPress={() => setAdding(true)}
+                role="button"
+              />
+            </>
           )}
         </View>
       </Card>
@@ -232,10 +240,12 @@ const createStyles = (theme: Theme) =>
       elevation: 6,
     },
     addRow: {
+      flexDirection: 'row',
+      gap: 8,
       minHeight: 56,
       paddingHorizontal: 16,
       justifyContent: 'center',
-      alignItems: 'flex-start',
+      alignItems: 'center',
     },
     addDisabled: { fontSize: 14, lineHeight: 20, color: theme.muted },
     optionList: { marginTop: 8 },

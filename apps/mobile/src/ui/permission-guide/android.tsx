@@ -30,7 +30,7 @@ import {
  * The keyboard is activated from the system's keyboard management page (the page with the button opens this page); the microphone never asks for outdated demonstration system query boxes.
  * After refusal, demonstrate "Application Information → Permissions → Microphone".
  */
-const ART_HEIGHT = 230;
+const ART_HEIGHT = 256;
 const CARD_Y = 96;
 const START = { x: 180, y: 280 };
 

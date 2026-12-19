@@ -43,7 +43,7 @@
     <string name="capsule_command_mode_listening">Say what you want · tap again to finish</string>
     <string name="capsule_translation_listening">Translating to %1$s · tap again to finish</string>
     <string name="hint_add_translation_languages">Add translation languages in Pressay first</string>
-    <string name="status_microphone_truncated">Microphone interrupted; dictation ended</string>
+    <string name="status_microphone_truncated">Recording interrupted. Text captured so far was inserted.</string>
     <string name="action_open_app">Open Pressay</string>
     <string name="hint_manual_open_app">Open Pressay from your Home Screen</string>
     <string name="delivery_copied">Not inserted · Copied</string>

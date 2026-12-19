@@ -1,4 +1,5 @@
 import { lightColors } from './discord-colors.generated.js';
+import { OTP_WORDMARK_PNG } from './wordmark.generated.js';
 import type { DisplayLocale } from '@pressay/contracts';
 
 import { getServerEnv } from '../../config/env.js';
@@ -122,12 +123,17 @@ export function renderOtpEmailContent(
   const color = OTP_EMAIL_COLORS;
   // Form alignment: HeroUI default theme: a surface card (rounded corners 24px, same as Card) below the background.
   // The verification code is placed in the default neutral padding block, and the security prompt is separated from the main text by a thin border, set to muted.
+  // Embed the wordmark without a network request. Keep the product name readable when a client blocks images.
   const html = `<!doctype html>
 <html lang="${HTML_LANG[locale]}">
+  <head>
+    <meta name="color-scheme" content="light only">
+    <style>.pressay-wordmark:not([src])::before { content: attr(alt); display: block; }</style>
+  </head>
   <body style="margin:0;padding:32px 16px;background:${color.background};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;margin:0 auto;background:${color.surface};border-radius:24px;padding:36px 32px;">
       <tr><td>
-        <div style="font-size:20px;font-weight:600;color:${color.foreground};letter-spacing:-0.3px;">Pressay</div>
+        <img class="pressay-wordmark" src="${OTP_WORDMARK_PNG}" alt="Pressay" width="123" height="27" style="display:block;border:0;font-size:20px;line-height:27px;font-weight:600;color:${color.foreground};">
         <h1 style="margin:24px 0 8px;font-size:22px;font-weight:600;color:${color.foreground};letter-spacing:-0.4px;">${escapeHtml(copy.heading)}</h1>
         <p style="margin:0 0 24px;font-size:15px;line-height:22px;color:${color.foreground};">${escapeHtml(copy.body)}</p>
         <div style="font-size:34px;font-weight:600;letter-spacing:10px;color:${color.foreground};background:${color.default};border-radius:12px;padding:18px 0;text-align:center;">${safeCode}</div>

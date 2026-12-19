@@ -5,6 +5,7 @@ import { darkColors, lightColors } from '../styles/discord-colors.generated.ts';
 
 import Footer from '../components/footer.astro';
 import Header from '../components/header.astro';
+import LanguagePicker from '../components/language-picker.astro';
 import {
   SEO_ENTITY,
   SOFTWARE_ID,
@@ -87,6 +88,13 @@ const jsonLd = noIndex
 <html data-design-theme="discord" lang={localeTag(locale)} data-color-scheme="system">
   <head>
     <meta charset="UTF-8" />
+    <link
+      rel="preload"
+      href="/fonts/dm-sans/latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin="anonymous"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
@@ -134,16 +142,25 @@ const jsonLd = noIndex
     <slot name="head" />
   </head>
 
-  <body data-count-website-view={noIndex ? undefined : true}>
-    <Header hideCta={hideHeaderCta} locale={locale} pathname={Astro.url.pathname} />
+  <body
+    class:list={[{ 'compact-page flex min-h-svh flex-col': hideFooter }]}
+    data-count-website-view={noIndex ? undefined : true}
+  >
+    <Header home={home} hideCta={hideHeaderCta} locale={locale} />
     <script>
       import { mountWebsiteTraffic } from '../lib/website-traffic';
       mountWebsiteTraffic();
     </script>
-    <main class={mainClass}>
+    <main class:list={[mainClass, { 'grid flex-1': hideFooter }]}>
       <slot />
     </main>
-    {!hideFooter && <Footer locale={locale} />}
+    {hideFooter ? (
+      <div class="section flex justify-end py-3">
+        <LanguagePicker locale={locale} />
+      </div>
+    ) : (
+      <Footer locale={locale} home={home} />
+    )}
 
     <!--
       Prefer to write the preference file after reaching the language page, based on the page prefix:
@@ -176,7 +193,7 @@ const jsonLd = noIndex
         ${BROWSER_PLATFORM_RUNTIME_SOURCE}
         const system = detectBrowserPlatform(navigator);
         if (system === 'unknown') return;
-        for (const label of document.querySelectorAll('[data-download-label]')) {
+        for (const label of document.querySelectorAll('[data-download-label], [data-reply-hint]')) {
           const text = label.getAttribute('data-' + system + '-label');
           if (text) label.textContent = text;
         }

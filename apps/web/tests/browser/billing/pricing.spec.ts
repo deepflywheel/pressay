@@ -104,40 +104,72 @@ for (const width of [1728, 1280, 800, 390]) {
   }
 }
 
-test('Pro 牌价来自目录，读取失败不伪造金额或阻断周期页入口', async ({ page }) => {
+test.describe('定价页静态首屏', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('禁用脚本时，Pro 首屏仍显示年付折合月价、计费周期和月付价', async ({ page }) => {
+    await page.goto('/zh-hans/pricing/');
+    await expect(page.locator('[data-price-primary]')).toHaveText('$10.00');
+    await expect(page.locator('[data-price-yearly]')).toHaveText('/ 月，按年计费');
+    await expect(page.locator('[data-price-monthly]')).toContainText('$15.00');
+    await expect(page.locator('[data-price-primary]')).toBeVisible();
+  });
+});
+
+test('定价页不请求报价，进入购买确认页后按接口返回的新价格展示月价和实付总额', async ({ page }) => {
   await mockBilling(page);
-  await page.route('**/api/v1/billing/offers', (route) =>
-    route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({
+  let requests = 0;
+  await page.route('**/api/v1/billing/offers', (route) => {
+    requests++;
+    return route.fulfill({
+      json: {
         ...billingCatalog,
         offers: billingCatalog.offers.map((offer) => ({
           ...offer,
           amountMinor: offer.interval === 'year' ? 14400 : 2000,
         })),
-      }),
-    }),
-  );
+      },
+    });
+  });
   await page.goto('/en/pricing/');
+  const choose = page.locator('[data-plan-cta="pro"]');
+  await expect(choose).toBeEnabled();
+  await expect(page.locator('[data-price-primary]')).toHaveText('$10.00');
+  await expect(page.locator('[data-price-monthly]')).toContainText('$15.00');
+  expect(requests).toBe(0);
 
-  await expect(page.locator('[data-price-primary]')).toHaveText('$12.00');
-  await expect(page.locator('[data-price-yearly]')).toHaveText('/ month, billed yearly');
-  await expect(page.locator('[data-price-monthly]')).toContainText('$20.00');
-  await page.route('**/api/v1/billing/offers', (route) =>
-    route.fulfill({
-      status: 503,
-      contentType: 'application/json',
-      body: '{"code":"upstream_unavailable"}',
-    }),
-  );
-  await page.reload();
-
-  await expect(page.locator('[data-plan="pro"] [data-plan-price]')).toHaveText(
-    'Pricing is temporarily unavailable.',
-  );
-  await expect(page.locator('[data-plan-cta="pro"]')).toBeEnabled();
-  await expect(page.locator('[data-plan-cta="pro"]')).toHaveAttribute('href', '/en/subscribe/');
+  await choose.click();
+  await expect(page).toHaveURL(/\/en\/subscribe\/$/u);
+  await expect(page.locator('[data-subscribe-monthly]').first()).toContainText('$12.00 USD');
+  await expect(page.locator('[data-subscribe-total]').first()).toContainText('$144.00 USD');
+  await expect(page.locator('[data-subscribe-total]').last()).toContainText('$20.00 USD');
+  expect(requests).toBe(1);
 });
+
+for (const scenario of ['接口离线', '缺少年付', '缺少月付']) {
+  test(`实时报价${scenario}时仍可从定价页进入确认页，确认页报错且不沿用静态牌价`, async ({
+    page,
+  }) => {
+    await mockBilling(page);
+    await page.route('**/api/v1/billing/offers', (route) =>
+      scenario === '接口离线'
+        ? route.fulfill({ status: 503, json: { code: 'upstream_unavailable' } })
+        : route.fulfill({
+            json: {
+              ...billingCatalog,
+              offers: [billingCatalog.offers[scenario === '缺少年付' ? 0 : 1]],
+            },
+          }),
+    );
+    await page.goto('/en/pricing/');
+    await expect(page.locator('[data-price-primary]')).toHaveText('$10.00');
+    await page.locator('[data-plan-cta="pro"]').click();
+    const panel = page.locator('[data-billing-page="subscribe"]');
+    await expect(panel.getByRole('alert')).toBeVisible();
+    await expect(panel.getByRole('radio')).toHaveCount(0);
+    await expect(panel).not.toContainText('$');
+  });
+}
 
 test('定价页使用现有套餐接口直接显示新版权益和额度解释', async ({ page }) => {
   await mockBilling(page);

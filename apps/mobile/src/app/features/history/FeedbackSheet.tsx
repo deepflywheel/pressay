@@ -54,6 +54,10 @@ export function FeedbackSheet({
   onSent(): void;
 }): React.JSX.Element {
   const [locked, setLocked] = useState(false);
+  // Changing sheet size replaces its scroll container. Keep the accepted payload
+  // above that boundary so retries reuse the original feedback ID and contents.
+  const [failedUpload, setFailedUpload] = useState<CreateFeedbackBody | null>(null);
+  const retryBody = failedUpload?.feedbackId === target?.feedbackId ? failedUpload : null;
   /** Open attached content description: Choose one of the two copy texts based on whether there is an attached recording in that line. */
   const [info, setInfo] = useState<Localizable | null>(null);
   /** The input box will only focus and display the keyboard after the panel slides into place; focusing during the opening animation will push the panel content off the edge of the screen. */
@@ -63,6 +67,7 @@ export function FeedbackSheet({
     if (!target) {
       setLocked(false);
       setInfo(null);
+      setFailedUpload(null);
     }
   }, [target]);
   return (
@@ -71,6 +76,7 @@ export function FeedbackSheet({
         dismissible={!locked}
         onClose={onClose}
         onOpened={() => input.current?.focus?.()}
+        size={retryBody ? 'content' : 'full'}
         title="mobile.feedback.title"
         visible={Boolean(target)}
       >
@@ -79,6 +85,8 @@ export function FeedbackSheet({
             key={target.feedbackId}
             capabilities={capabilities}
             inputRef={input}
+            retryBody={retryBody}
+            onUploadFailure={setFailedUpload}
             onClose={onClose}
             onLockedChange={setLocked}
             onSent={onSent}
@@ -117,6 +125,8 @@ function FeedbackForm({
   target,
   capabilities,
   inputRef,
+  retryBody,
+  onUploadFailure,
   onClose,
   onSent,
   onLockedChange,
@@ -124,6 +134,8 @@ function FeedbackForm({
 }: {
   target: FeedbackTarget;
   inputRef: React.Ref<TextInput>;
+  retryBody: CreateFeedbackBody | null;
+  onUploadFailure(body: CreateFeedbackBody): void;
   capabilities: FeedbackCapabilities;
   onClose(): void;
   onSent(): void;
@@ -144,7 +156,7 @@ function FeedbackForm({
   );
   const pending = useRef(false);
   const { message: text, tooLong } = validateFeedbackMessage(message, FEEDBACK_MESSAGE_MAX_LENGTH);
-  const [phase, setPhase] = useState<Phase>('editing');
+  const [phase, setPhase] = useState<Phase>(retryBody ? 'audio_failed' : 'editing');
   const [error, setError] = useState<Localizable | null>(null);
   /**
    * Account review: Captures the owner level when the form is opened. It is false after account switching or logging out.
@@ -157,8 +169,6 @@ function FeedbackForm({
   } | null>(null);
   guard.current ??= { current: captureRunOwnerStage(), alive: true, abort: null };
   const current = () => guard.current!.alive && guard.current!.current();
-  /** Request body after text delivery: The recording is reused as before. Only with the same feedback ID can a new upload address be obtained. */
-  const delivered = useRef<CreateFeedbackBody | null>(null);
   const token = state.auth?.session.accessToken ?? null;
   const recording = target.row.recording ?? null;
   const busy = phase === 'sending' || phase === 'retrying';
@@ -166,13 +176,15 @@ function FeedbackForm({
   useEffect(() => {
     const scope = guard.current!;
     scope.alive = true;
-    preparation.current ??= target.refreshed.then(async (row) => ({
-      row,
-      bytes: current() ? await probeFeedbackAudio(row, capabilities) : null,
-    }));
-    void preparation.current.then(({ bytes }) => {
-      if (scope.alive && scope.current()) setAudioBytes(bytes);
-    });
+    if (!retryBody) {
+      preparation.current ??= target.refreshed.then(async (row) => ({
+        row,
+        bytes: current() ? await probeFeedbackAudio(row, capabilities) : null,
+      }));
+      void preparation.current.then(({ bytes }) => {
+        if (scope.alive && scope.current()) setAudioBytes(bytes);
+      });
+    }
     return () => {
       // Close the form, exit the history page, or replace the account: abort the in-progress request and discard the draft.
       scope.alive = false;
@@ -205,9 +217,11 @@ function FeedbackForm({
         recordingId: body.audioBytes !== null && recording ? recording.id : null,
       });
       if (result === 'aborted' || !current()) return;
-      delivered.current = body;
       if (result === 'sent') onSent();
-      else setPhase('audio_failed');
+      else {
+        onUploadFailure(body);
+        setPhase('audio_failed');
+      }
     } catch (failure) {
       if (!current() || adjudicateSessionError(failure)) return;
       if (failedPhase === 'editing')
@@ -257,12 +271,11 @@ function FeedbackForm({
   };
 
   const retry = async () => {
-    const body = delivered.current;
-    if (phase !== 'audio_failed' || pending.current || !body) return;
+    if (phase !== 'audio_failed' || pending.current || !retryBody) return;
     pending.current = true;
     try {
       setPhase('retrying');
-      await deliver(body, 'audio_failed');
+      await deliver(retryBody, 'audio_failed');
     } finally {
       pending.current = false;
     }
@@ -275,12 +288,18 @@ function FeedbackForm({
           mobile.feedback.audio_failed
         </Text>
         <View style={styles.actions}>
-          <Button disabled={busy} label="完成" onPress={onClose} size="sm" variant="ghost" />
+          <Button
+            disabled={busy}
+            label="完成"
+            onPress={onClose}
+            style={styles.action}
+            variant="tertiary"
+          />
           <Button
             label="mobile.feedback.retry"
             loading={busy}
             onPress={() => void retry()}
-            size="sm"
+            style={styles.action}
           />
         </View>
       </View>
@@ -316,7 +335,7 @@ function FeedbackForm({
               style={styles.infoButton}
               variant="ghost"
             >
-              <Icon color={theme.muted} name="info" size={16} />
+              <Icon color={theme.accent} name="info" size={16} />
             </HeroButton>
           </View>
           {/* Read-only citation text: The user content is displayed as is, with a maximum of two lines, and a vertical citation line on the left. */}
@@ -346,13 +365,19 @@ function FeedbackForm({
         </View>
       ) : null}
       <View style={styles.actions}>
-        <Button disabled={busy} label="取消" onPress={onClose} size="sm" variant="ghost" />
+        <Button
+          disabled={busy}
+          label="取消"
+          onPress={onClose}
+          style={styles.action}
+          variant="tertiary"
+        />
         <Button
           disabled={!text || tooLong}
           label="mobile.feedback.send"
           loading={busy}
           onPress={() => void send()}
-          size="sm"
+          style={styles.action}
         />
       </View>
     </View>
@@ -373,26 +398,26 @@ const createStyles = (theme: Theme) =>
     composerFocused: { borderColor: theme.accent },
     // The reference block is one level deeper than the container, containing a title line and the text with vertical lines.
     quote: {
-      borderRadius: 10,
+      borderRadius: 12,
       backgroundColor: withAlpha(theme.foreground, 0.07),
-      paddingHorizontal: 10,
-      paddingVertical: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
       gap: 6,
     },
     quoteHeader: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-    quoteTitle: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: theme.muted },
+    quoteTitle: {
+      flexShrink: 1,
+      fontSize: 14,
+      lineHeight: 20,
+      fontWeight: '600',
+      color: theme.foreground,
+    },
     infoButton: { width: 24, height: 24, minWidth: 24, minHeight: 24 },
     quoteBody: { borderLeftWidth: 2, borderLeftColor: theme.accent, paddingLeft: 8 },
-    quoteText: { fontSize: 15, lineHeight: 22, color: theme.muted },
+    quoteText: { fontSize: 14, lineHeight: 21, color: theme.muted },
     infoNote: { fontSize: 16, lineHeight: 24, color: theme.foreground, paddingBottom: 8 },
     notice: { fontSize: 16, lineHeight: 24, color: theme.foreground },
     error: { marginTop: 12 },
-    // Button row with input box: positioned to the right, with a spacing of 12. The "Cancel" button for `ghost` is on the left, and the confirmation button for `primary` is on the right.
-    actions: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-      alignItems: 'center',
-      gap: 12,
-      marginTop: 24,
-    },
+    actions: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16 },
+    action: { flex: 1, minHeight: 48 },
   });
