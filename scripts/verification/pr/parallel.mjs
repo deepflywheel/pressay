@@ -32,19 +32,25 @@ export function batches(commands) {
 // The parent owns the worktree and platform locks for the lifetime of the batch.
 // Preserve platform exclusions inside the batch as well as across invocations.
 export async function schedule(commands, run, limit) {
+  const paired = ['macos-host', 'ios-host'].every((id) =>
+    commands.some((step) => step.gateId === id),
+  );
   const pending = commands.map((step, index) => ({
     step,
     index,
     resources: [
       ...step.resources.filter((r) => r !== 'worktree'),
+      // Give the macOS guest a quiet boot and Swift compilation window. Keep the desktop lock
+      // for the entire macOS workload, then let iOS and desktop E2E overlap.
+      ...(paired && ['macos-host', 'ios-host'].includes(step.gateId) ? ['apple-host-compile'] : []),
       // Web coverage rebuilds the same Astro documentation output.
       ...(['docs:verify', 'web:verify'].includes(step.gateId) ? ['docs-build'] : []),
     ],
   }));
   // Start the native builds early, while the other lane drains shorter apps.
-  pending.sort(
-    (a, b) => Number(b.step.gateId === 'mobile:verify') - Number(a.step.gateId === 'mobile:verify'),
-  );
+  const priority = (id) =>
+    paired ? ({ 'macos-host': 3, 'ios-host': 2, e2e: 1 }[id] ?? 0) : Number(id === 'mobile:verify');
+  pending.sort((a, b) => priority(b.step.gateId) - priority(a.step.gateId));
   const active = new Set(),
     results = [];
   let failed = false;
@@ -63,6 +69,7 @@ export async function schedule(commands, run, limit) {
     results[index] = {
       name: '验证 pressay/' + step.gateId,
       ...result,
+      ...(paired ? { hostSchedule: 'macos-first' } : {}),
       startedAt,
       finishedAt: new Date().toISOString(),
       durationMs: Math.round(performance.now() - start),
@@ -73,14 +80,19 @@ export async function schedule(commands, run, limit) {
   // during simultaneous simulator builds and virtual machine startup.
   const windows = pending.findIndex((item) => item.step.gateId === 'windows-helper');
   if (windows >= 0) await execute(pending.splice(windows, 1)[0]);
-  async function lane() {
-    while (!failed) {
+  // A temporarily blocked lane must become available again after the first owner exits.
+  // Otherwise a slow web test can leave the iOS or E2E lane idle for the rest of the batch.
+  const running = new Set();
+  while (running.size || (!failed && pending.length)) {
+    while (!failed && running.size < limit) {
       const next = pending.findIndex((item) => item.resources.every((r) => !active.has(r)));
-      if (next < 0) return;
-      await execute(pending.splice(next, 1)[0]);
+      if (next < 0) break;
+      const task = execute(pending.splice(next, 1)[0]).finally(() => running.delete(task));
+      running.add(task);
     }
+    if (!running.size) break;
+    await Promise.race(running);
   }
-  await Promise.all(Array.from({ length: limit }, lane));
   return results.filter(Boolean);
 }
 

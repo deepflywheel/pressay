@@ -47,6 +47,17 @@ verified, and any checks you need a maintainer to run. Maintainers use the
 local verification tooling for full cross-platform and release checks,
 including desktop E2E, visual regression, packaging, and signing.
 
+### Preparing several pull requests
+
+Run independent focused tests in parallel in separate checkouts. After
+`git fetch origin main`, run
+`node scripts/verification/pr/rehearse.mjs first-ref second-ref` with local
+candidate refs in delivery order. This checks cumulative merges and patch
+whitespace in a temporary Git object directory. A stale first candidate or
+a moving baseline fails the rehearsal. The output identifies each candidate
+and the predicted tree. Recheck the next candidate against the updated main
+after each merge. Each pull request still needs its own current GitHub checks.
+
 ## Dependency updates
 
 For patch and minor updates, run `pnpm update -r` in a fresh checkout to resolve

@@ -1,10 +1,9 @@
-import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { desktopArtifacts, desktopRoot as appRoot } from '../../../scripts/desktop-artifacts.mjs';
 
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { prepareElectronShell } from '../../../scripts/dev/prepare-electron-shell.mjs';
 
 /**
@@ -32,9 +31,6 @@ const { panelActivationModuleRelativePath } =
 
 const modulePath = path.join(desktopArtifacts, ...panelActivationModuleRelativePath());
 const probe = path.join(appRoot, 'tests/host/macos/fixtures/panel-activation-probe.cjs');
-const clickSource = path.join(appRoot, 'tests/host/macos/fixtures/click.swift');
-let clickBinary = '';
-
 interface WindowFacts {
   preventsActivation: boolean | null;
   hasTitledStyle: boolean;
@@ -58,7 +54,7 @@ interface ProbeReport {
 function runProbe(args: readonly string[]): ProbeReport {
   const result = spawnSync(
     electronBinary,
-    [probe, ...args, `--module=${modulePath}`, `--click=${clickBinary}`],
+    [probe, ...args, `--module=${modulePath}`, `--click=${inject('hostSwiftProbes').click}`],
     { encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   if (result.error || result.status !== 0) {
@@ -83,9 +79,6 @@ describe('胶囊窗点击 · 真实 WindowServer', () => {
         `缺少 panel-activation 模块产物：${modulePath}；先运行 pnpm run build:native`,
       );
     }
-    // `xcrun swift` Explaining that cold start can take several seconds, which may cause the probe to time out; it should only be compiled into an executable file once.
-    clickBinary = path.join(mkdtempSync(path.join(tmpdir(), 'df-click-')), 'click');
-    execFileSync('xcrun', ['swiftc', '-O', clickSource, '-o', clickBinary], { stdio: 'ignore' });
   }, 120_000);
 
   it('校准：本环境点一扇普通窗必须观测到应用激活，否则后面的「未激活」不构成证据', () => {

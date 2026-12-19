@@ -30,6 +30,8 @@ export default defineConfig({
   resolve: { alias: testAliases },
   test: {
     allowOnly: false,
+    // Preflight enumerates cases on a cold checkout without requiring a Swift toolchain.
+    globalSetup: process.argv[2] === 'list' ? [] : ['./tests/host/macos/swift-probes.ts'],
     include: ['tests/host/macos/**/*.test.ts'],
     environment: 'node',
     fileParallelism: false,

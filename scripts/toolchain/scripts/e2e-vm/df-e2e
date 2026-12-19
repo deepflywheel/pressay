@@ -42,7 +42,7 @@ TART="$(command -v tart || echo /opt/homebrew/bin/tart)"
 HOST_RSYNC="$(command -v /opt/homebrew/bin/rsync || command -v rsync)"
 STATE_DIR="$STATE_HOME/state"
 OUT_DIR="$STATE_HOME/out"
-SEED_SCHEMA="12"  # 12: The product workspace root directly serves as the customer machine image root
+SEED_SCHEMA="14"  # Bind the installed executable to the verified release archive.
 CACHE_PREFIX="$NS-cache"
 CACHE_STATE_DIR="$STATE_DIR/caches"
 BASE_IDENTITY="$STATE_DIR/base.identity"
@@ -62,6 +62,12 @@ ACTIVE_SEED_NODE=""
 ACTIVE_SEED_PNPM=""
 ACTIVE_SEED_OS=""
 ACTIVE_SEED_LOCK=""
+ACTIVE_SEED_ELECTRON=""
+SEED_MODE="lookup"
+TIMING_FILE=""
+TIMING_PHASE=""
+TIMING_ZERO=0
+TIMING_START=0
 ACTIVE_BASE_INSTANCE=""
 
 SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
@@ -83,6 +89,24 @@ EXCLUDES=(node_modules .git AGENTS.md CLAUDE.md constitution .turbo .next .venv
 log()  { printf '\033[36m[df-e2e]\033[0m %s\n' "$*" >&2; }
 warn() { printf '\033[33m[df-e2e]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31m[df-e2e]\033[0m %s\n' "$*" >&2; exit 1; }
+
+# Keep timing data even when startup fails before a guest can return a receipt.
+# All elapsed times use one host clock. Guest wall clocks can differ.
+phase() {
+  [[ -n "$TIMING_FILE" ]] || return 0
+  local next="$1" status="${2:-0}" now duration
+  now="$(python3 -c 'import time; print(time.monotonic_ns() // 1000000)')" || return 1
+  if [[ -n "$TIMING_PHASE" ]]; then
+    duration=$((now - TIMING_START))
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$TIMING_PHASE" "$duration" "$((now - TIMING_ZERO))" \
+      "$status" "$SEED_MODE" "$ACTIVE_SEED_FULL" >> "$TIMING_FILE" || return 1
+    log "phase=$TIMING_PHASE duration_ms=$duration exit=$status seed=$SEED_MODE"
+  else
+    TIMING_ZERO="$now"
+  fi
+  TIMING_PHASE="$next"
+  TIMING_START="$now"
+}
 
 remote_quote() { printf '%q' "$1"; }
 
@@ -206,6 +230,7 @@ start_vm() {
 cleanup_on_exit() {
   local rc=$? cleanup_failed=0
   trap - EXIT INT TERM HUP
+  phase cleanup "$rc" || cleanup_failed=1
   if [[ -n "$ONE_SHOT_VM" ]] && ! delete_vm "$ONE_SHOT_VM"; then
     warn "一次性 runner 未销毁：$ONE_SHOT_VM"
     cleanup_failed=1
@@ -220,6 +245,7 @@ cleanup_on_exit() {
     fi
   done
   release_channel_lock
+  phase "" "$cleanup_failed" || cleanup_failed=1
   if ((cleanup_failed)) && ((rc == 0)); then rc=70; fi
   exit "$rc"
 }
@@ -281,12 +307,11 @@ workspace = root
 for name in ('pnpm-lock.yaml','pnpm-workspace.yaml','.npmrc','.nvmrc'):
     candidate = workspace / name
     if candidate.is_file(): selected.add(candidate)
-# The installation entry and its environment closure are also part of the seed input.
-for candidate in (workspace / 'scripts').glob('*.mjs'):
-    selected.add(candidate)
-release_directories = subprocess.check_output(
-    ['node', str(workspace / 'scripts/verification/e2e/desktop-mirror-inputs.mjs'), str(root), '--releases'], text=True).splitlines()
-for directory in release_directories:
+# Traverse install and provisioning inputs without running the product entry.
+seed = json.loads(subprocess.check_output(
+    ['node', str(root / 'scripts/verification/e2e/seed-inputs.mjs'), str(root)], text=True))
+selected.update(root / name for name in seed['files'])
+for directory in seed['releases']:
     for name in ('package.tgz', 'release.json', 'CHANGELOG.md'):
         candidate = root / directory / name
         if candidate.is_file(): selected.add(candidate)
@@ -330,6 +355,7 @@ def install_inputs(path):
             projected["scripts"] = lifecycle
     return json.dumps(projected, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
 digest = hashlib.sha256()
+digest.update(f"electron={seed['electron']}\n".encode())
 digest.update(f"df-e2e-seed-schema={schema}\nplatform=darwin\narch=arm64\n".encode())
 for path in sorted(selected, key=lambda item: item.relative_to(root).as_posix()):
     relative = path.relative_to(root).as_posix().encode()
@@ -533,12 +559,12 @@ validate_guest_seed() {
     \"lock_hash=\$(shasum -a 256 $(remote_quote "$GUEST_REPO/${REPO_IMPL_REL:-.}/pnpm-lock.yaml") 2>/dev/null | awk '{print \$1}')\" \
     \"modules=\$(test -f $(remote_quote "$GUEST_REPO/${REPO_IMPL_REL:-.}/node_modules/.modules.yaml") && echo yes || echo no)\" \
     \"turbo=\$(test -x $(remote_quote "$GUEST_REPO/${REPO_IMPL_REL:-.}/node_modules/.bin/turbo") && echo yes || echo no)\" \
-    \"electron=\$(cd $(remote_quote "$GUEST_REPO/apps/desktop") && test -x \"\$(node -p 'require(\"electron\")' 2>/dev/null)\" && echo yes || echo no)\"")"
+    \"electron=\$(cd $(remote_quote "$GUEST_REPO") && node --permission '--allow-fs-read=*' scripts/verification/e2e/electron-seed.mjs verify || echo no)\"")"
   expected="$(printf '%s\n' \
     "schema=$SEED_SCHEMA" "input_hash=$input_hash" "full_hash=$full_hash" \
     "base_instance=$base_instance" "node=v$node_version" "pnpm=$pnpm_version" \
     "os_build=$os_build" "arch=arm64" "lock_hash=$lock_hash" \
-    "modules=yes" "turbo=yes" "electron=yes")"
+    "modules=yes" "turbo=yes" "electron=$ACTIVE_SEED_ELECTRON")"
   if [[ "$report" != "$expected" ]]; then
     warn "seed attestation 不一致："
     printf '%s\n' "$report" >&2
@@ -587,13 +613,20 @@ cache_attestation_for() { printf '%s/%s.attestation' "$CACHE_STATE_DIR" "$1"; }
 cache_vm_for() { printf '%s-%s' "$CACHE_PREFIX" "${1:0:48}"; }
 
 write_cache_attestation() {
-  local file="$1"
+  local file="$1" mode="$2" now published
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  if [[ "$mode" == publish ]]; then
+    published="$now"
+  else
+    published="$(attestation_value published_at "$file")"
+    [[ -n "$published" ]] || die "缺少首次发布时间"
+  fi
   atomic_write "$file" \
     "schema=$SEED_SCHEMA" "input_hash=$ACTIVE_SEED_INPUT" "full_hash=$ACTIVE_SEED_FULL" \
     "node=$ACTIVE_SEED_NODE" "pnpm=$ACTIVE_SEED_PNPM" "os_build=$ACTIVE_SEED_OS" \
     "lock_hash=$ACTIVE_SEED_LOCK" "base_instance=$ACTIVE_BASE_INSTANCE" \
-    "cache_vm=$ACTIVE_CACHE_VM" "verified_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    "last_used_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    "electron=$ACTIVE_SEED_ELECTRON" "cache_vm=$ACTIVE_CACHE_VM" \
+    "published_at=$published" "verified_at=$published" "last_verified_at=$now" "last_used_at=$now"
 }
 
 validate_active_seed() {
@@ -643,9 +676,13 @@ build_seed_cache() {
     install_mode="incremental"
     source_vm="$warm"
   fi
+  SEED_MODE="$install_mode"
+  phase seed-clone
   log "准备不可变依赖 cache：${ACTIVE_CACHE_VM}（${install_mode} install，起点 ${source_vm}）"
   "$TART" clone "$source_vm" "$candidate"
+  phase seed-boot
   start_vm "$candidate"
+  phase toolchain
   # Refresh the disposable candidate before invoking the workspace's versioned tools.
   scp "${SSH_OPTS[@]}" "$SCRIPT_DIR/provision-base.sh" "$GUEST_USER@$ACTIVE_IP:/tmp/provision-base.sh" >/dev/null
   gssh "DF_NODE_VERSION=$(remote_quote "$ACTIVE_SEED_NODE") DF_PNPM_VERSION=$(remote_quote "$ACTIVE_SEED_PNPM") bash /tmp/provision-base.sh --toolchain-only"
@@ -658,21 +695,38 @@ build_seed_cache() {
   else
     gssh "mkdir -p $(remote_quote "$GUEST_REPO")"
   fi
+  phase seed-mirror
   sync_tree "$host_repo" "$repo_key"
+  phase pnpm-install
   if [[ "$install_mode" == offline ]]; then
     gssh "cd $(remote_quote "$GUEST_REPO") && node scripts/runtime/product-command.mjs install --offline"
   else
     gssh "cd $(remote_quote "$GUEST_REPO") && node scripts/runtime/product-command.mjs install"
   fi
-  # The new version of the Electron npm package requires an explicit installer to be run. The binary and dependencies are included in the candidate image and checked by proof.
-  gssh "cd $(remote_quote "$GUEST_REPO/apps/desktop") && pnpm exec install-electron --no"
+  # Only a verified ZIP crosses the host/guest boundary. The guest's own
+  # package metadata authenticates the transfer before the offline install.
+  phase electron-cache
+  local prepared archive staged="$GUEST_WORK/.df-e2e-electron-$txn.zip"
+  prepared="$(node "$host_repo/scripts/verification/e2e/electron-seed.mjs" prepare)"
+  ACTIVE_SEED_ELECTRON="${prepared%%$'\n'*}"
+  archive="${prepared#*$'\n'}"
+  [[ -f "$archive" ]] || die "Electron 归档不可用"
+  phase electron-transfer
+  scp "${SSH_OPTS[@]}" "$archive" "$GUEST_USER@$ACTIVE_IP:$staged"
+  phase electron-install
+  gssh "cd $(remote_quote "$GUEST_REPO") && node scripts/verification/e2e/electron-seed.mjs install $(remote_quote "$staged") && rm -f $(remote_quote "$staged")"
+  phase pnpm-offline
   log "离线复验依赖 seed"
   gssh "cd $(remote_quote "$GUEST_REPO") && node scripts/runtime/product-command.mjs install --offline --reporter=silent"
+  phase seed-verify
   gssh "rm -rf $(remote_quote "$GUEST_REPO/apps/desktop/.e2e-user-data") $(remote_quote "$GUEST_REPO/artifacts/desktop/runtime-shells")"
   write_guest_seed_manifest "$ACTIVE_SEED_INPUT" "$ACTIVE_SEED_FULL" "$ACTIVE_SEED_NODE" \
     "$ACTIVE_SEED_PNPM" "$ACTIVE_SEED_OS" "$ACTIVE_SEED_LOCK" "$ACTIVE_BASE_INSTANCE"
   validate_active_seed \
     || die "candidate seed 验证失败"
+  [[ "$(dependency_input_hash "$host_repo")" == "$ACTIVE_SEED_INPUT" ]] \
+    || die "构建 seed 期间安装输入发生变化；拒绝发布"
+  phase seed-stop
   gssh sync
   stop_vm "$candidate" || die "candidate seed 未能停止"
   ACTIVE_VM=""; ACTIVE_IP=""
@@ -681,14 +735,17 @@ build_seed_cache() {
     delete_vm "$ACTIVE_CACHE_VM" || die "无效 cache 无法删除"
   fi
   "$TART" rename "$candidate" "$ACTIVE_CACHE_VM"
+  phase proof-clone
   "$TART" clone "$ACTIVE_CACHE_VM" "$proof"
+  phase proof-boot
   start_vm "$proof"
+  phase proof-verify
   validate_active_seed \
     || die "新 seed 的 proof clone 验证失败"
   # Proof: Read-only probe, no workload executed; allows it to directly become the one-time executor for this round.
   # The immutable cache has been stopped and released. Testing can only contaminate this clone. The termination will still be terminated by the trap.
   PREPARED_RUNNER_VM="$proof"
-  write_cache_attestation "$attestation"
+  write_cache_attestation "$attestation" publish
   log "依赖 cache 已发布；base 从未删除或改写"
 }
 
@@ -710,13 +767,13 @@ ensure_seed_cache() {
     "$ACTIVE_SEED_PNPM" "$ACTIVE_SEED_OS" "$ACTIVE_SEED_LOCK" "$ACTIVE_BASE_INSTANCE")"
   ACTIVE_CACHE_VM="$(cache_vm_for "$ACTIVE_SEED_FULL")"
   attestation="$(cache_attestation_for "$ACTIVE_SEED_FULL")"
-  if ! vm_exists "$ACTIVE_CACHE_VM" || [[ "$(attestation_value full_hash "$attestation" || true)" != "$ACTIVE_SEED_FULL" ]]; then
+  ACTIVE_SEED_ELECTRON="$(attestation_value electron "$attestation" || true)"
+  if ! vm_exists "$ACTIVE_CACHE_VM" || [[ -z "$ACTIVE_SEED_ELECTRON" || "$(attestation_value full_hash "$attestation" || true)" != "$ACTIVE_SEED_FULL" ]]; then
     build_seed_cache "$host_repo" "$repo_key"
   else
-    write_cache_attestation "$attestation"
+    SEED_MODE=hit
     log "命中依赖 cache：${ACTIVE_CACHE_VM}（零安装）"
   fi
-  prune_seed_caches "${DF_E2E_CACHE_KEEP:-4}"
 }
 
 prune_seed_caches() {
@@ -811,7 +868,14 @@ cmd_run() {
   # Elimination rules are superior to detection rules. Refer to the Desktop operating Profile Control Plane for each product.
 
   # First verify that the channel and dependencies are ready, then pay for the host product build; after the build, the installation inputs must be re-verified.
+  run_token="$(date -u +%Y%m%dT%H%M%SZ)-$$-$(uuidgen | tr '[:upper:]' '[:lower:]')"
+  TIMING_FILE="$OUT_DIR/$repo_key/$run_token/timings.tsv"
+  mkdir -p "$(dirname "$TIMING_FILE")"
+  printf 'phase\tduration_ms\telapsed_ms\texit_code\tseed_mode\tseed_hash\n' > "$TIMING_FILE"
+  log "阶段耗时：$TIMING_FILE"
+  phase seed-lookup
   ensure_seed_cache "$host_repo" "$repo_key"
+  phase runner-start
 
   if [[ "$warm" == 1 ]]; then
     execution_vm="$LIVE_VM"
@@ -837,6 +901,7 @@ cmd_run() {
       die "proof ownership 已失效"
     fi
   fi
+  phase runner-verify
   if ! validate_active_seed; then
     if [[ "$warm" == 1 ]]; then
       warn "人工 live 不属于当前 cache；只重建可丢的 live"
@@ -866,31 +931,42 @@ cmd_run() {
 
   # Host compilation: The turbo cache is busy, filling the host completely, and the output is then sent to the VM via SSH one-way mirroring.
   if [[ -n "$build_cmd" ]]; then
+    phase host-build
     log "host 编译：$build_cmd"
     ( cd "$workdir" && eval "$build_cmd" ) || die "host 编译失败，没有进 VM"
   fi
 
+  phase runner-mirror
   sync_tree "$host_repo" "$repo_key"
+  phase final-verify
   post_build_hash="$(dependency_input_hash "$host_repo")"
   [[ "$post_build_hash" == "$ACTIVE_SEED_INPUT" ]] \
     || die "源码镜像期间安装输入发生变化；拒绝用旧依赖运行"
   validate_active_seed || die "最终源码镜像与依赖 cache 不一致"
+  if [[ "$warm" != 1 ]]; then
+    write_cache_attestation "$(cache_attestation_for "$ACTIVE_SEED_FULL")" verified
+  fi
+  prune_seed_caches "${DF_E2E_CACHE_KEEP:-4}"
 
   # Preheating: A single-process preparation run within the VM before testing (e.g., building the Electron shell).
   # Some preparatory work is triggered simultaneously by multiple processes during the testing framework collection phase. It is more stable to handle it in a single process first.
   if [[ -n "$prewarm_cmd" ]]; then
+    phase prewarm
     log "VM 内预热：$prewarm_cmd"
     gssh "cd $(remote_quote "$guest_dir") && $prewarm_cmd" \
       || die "VM 内预热失败；不在坏前置状态上继续测试"
   fi
 
+  phase tests
   log "在 VM 内执行：$guest_command"
-  local rc=0
-  run_token="$(date -u +%Y%m%dT%H%M%SZ)-$$-$(uuidgen | tr '[:upper:]' '[:lower:]')"
+  local rc=0 collect_rc=0
   gssh "cd $(remote_quote "$guest_dir") && $guest_command" || rc=$?
+  phase collect "$rc"
   if ! collect_artifacts "$host_repo" "$repo_key" "$run_token"; then
+    collect_rc=74
     ((rc == 0)) && rc=74
   fi
+  phase result "$collect_rc"
   if ((rc == 0)); then log "通过 ✅"; else warn "失败 ❌ (exit $rc)"; fi
   return $rc
 }

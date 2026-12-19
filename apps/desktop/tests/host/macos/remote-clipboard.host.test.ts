@@ -1,9 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, inject, it, vi } from 'vitest';
 import { desktopArtifacts, desktopRoot } from '../../../scripts/desktop-artifacts.mjs';
 
 vi.mock('electron', () => ({ app: { getAppPath: () => desktopRoot } }));
@@ -12,45 +10,12 @@ const { NativeHelper, helperBinaryRelativePath } =
 const binary = path.join(desktopArtifacts, ...helperBinaryRelativePath());
 
 it('剪贴板多项多格式和空内容均可还原，新复制不被覆盖，部分格式缺失时拒绝备份', () => {
-  const temporary = mkdtempSync(path.join(tmpdir(), 'pressay-archive-'));
-  try {
-    const probe = path.join(temporary, 'probe');
-    execFileSync(
-      'xcrun',
-      [
-        'swiftc',
-        path.join(desktopRoot, 'native/mac-helper/Sources/PasteboardArchive.swift'),
-        path.join(desktopRoot, 'tests/host/macos/fixtures/pasteboard-archive.swift'),
-        '-o',
-        probe,
-      ],
-      { timeout: 60_000 },
-    );
-    execFileSync(probe, [], { timeout: 10_000 });
-  } finally {
-    rmSync(temporary, { recursive: true, force: true });
-  }
+  execFileSync(inject('hostSwiftProbes').archive, [], { timeout: 10_000 });
 }, 90_000);
 
 // The host gate also supports a local fallback. This fixture takes over the guest clipboard.
 const inGuest = path.resolve(desktopRoot) === '/Users/admin/work/pressay-host/apps/desktop';
 describe('macOS 隔离客机中原生文本框遇到远端剪贴板', () => {
-  let directory: string;
-  let executable: string;
-  beforeAll(() => {
-    directory = mkdtempSync(path.join(tmpdir(), 'pressay-remote-clipboard-'));
-    executable = path.join(directory, 'target');
-    const source = path.join(
-      desktopRoot,
-      'tests/host/macos/fixtures/remote-clipboard-target.swift',
-    );
-    execFileSync('xcrun', ['swiftc', source, '-o', executable], { timeout: 60_000 });
-  }, 90_000);
-
-  afterAll(() => {
-    if (directory) rmSync(directory, { recursive: true, force: true });
-  });
-
   const text = '你好🌏\n第二行';
   it.for([
     { action: '在光标处插入一次且不触碰原剪贴板', mode: '' },
@@ -64,7 +29,9 @@ describe('macOS 隔离客机中原生文本框遇到远端剪贴板', () => {
     const helper = new NativeHelper({ command: binary, args: [], entry: binary });
     const selected = mode === '--replace' ? '旧🦉文' : '';
     const direct = !mode || mode === '--replace';
-    const target = spawn(executable, mode ? [mode] : [], { timeout: 25_000 });
+    const target = spawn(inject('hostSwiftProbes').clipboard, mode ? [mode] : [], {
+      timeout: 25_000,
+    });
     let output = '';
     let error = '';
     target.stdout.on('data', (chunk) => (output += chunk));

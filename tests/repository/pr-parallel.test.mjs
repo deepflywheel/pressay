@@ -146,9 +146,13 @@ test('跨进程重复检查命中成功记录，改变环境或强制刷新时�
   const { execFileSync } = await import('node:child_process');
   const cwd = mkdtempSync(join(tmpdir(), 'pressay-reuse-'));
   try {
-    const file = 'scripts/verification/pr/reuse.mjs';
-    mkdirSync(join(cwd, 'scripts/verification/pr'), { recursive: true });
-    copyFileSync(new URL('../../' + file, import.meta.url), join(cwd, file));
+    for (const file of [
+      'scripts/verification/pr/reuse.mjs',
+      'scripts/runtime/private-inputs.mjs',
+    ]) {
+      mkdirSync(join(cwd, file, '..'), { recursive: true });
+      copyFileSync(new URL('../../' + file, import.meta.url), join(cwd, file));
+    }
     writeFileSync(join(cwd, '.gitignore'), 'artifacts/\n');
     const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
     git('init', '-q');
@@ -329,4 +333,148 @@ test('完整应用计划含文档构建时移动端先启动，Web 覆盖率与�
     results.map((r) => r.status),
     ids.map(() => 'passed'),
   );
+});
+
+test('iOS 排在前面时仍先启动 macOS 客机，释放桌面锁后 iOS 与桌面端到端并发且保留原顺序', async () => {
+  const plan = [
+    command('ios-host', 'ios-host'),
+    command('web-e2e'),
+    command('e2e', 'macos-desktop'),
+    command('macos-host', 'macos-desktop', 'df-host'),
+  ];
+  const events = [];
+  const records = await schedule(
+    plan,
+    async ({ gateId }) => {
+      events.push('start ' + gateId);
+      await new Promise((resolve) => setImmediate(resolve));
+      events.push('stop ' + gateId);
+      return passed;
+    },
+    3,
+  );
+  assert.deepEqual(events.slice(0, 5), [
+    'start macos-host',
+    'start web-e2e',
+    'stop macos-host',
+    'start ios-host',
+    'start e2e',
+  ]);
+  assert.deepEqual(
+    records.map((record) => record.name),
+    plan.map((step) => '验证 pressay/' + step.gateId),
+  );
+  assert.ok(records.every((record) => record.hostSchedule === 'macos-first'));
+});
+
+test('macOS 冷编译失败后不再派发等待的 iOS 和桌面端到端，仍等待 Web 结束', async () => {
+  const plan = [
+    command('ios-host', 'ios-host'),
+    command('macos-host', 'macos-desktop'),
+    command('e2e', 'macos-desktop'),
+    command('web-e2e'),
+  ];
+  const finished = [];
+  const records = await schedule(
+    plan,
+    async ({ gateId }) => {
+      if (gateId === 'macos-host') throw new Error('compile failed');
+      await new Promise((resolve) => setImmediate(resolve));
+      finished.push(gateId);
+      return passed;
+    },
+    3,
+  );
+  assert.deepEqual(finished, ['web-e2e']);
+  assert.deepEqual(
+    records.map((record) => record.status),
+    ['failed', 'passed'],
+  );
+  assert.equal(records[0].error, 'compile failed');
+});
+
+test('按实测重叠与新调度分别统计成功耗时和失败率，缺失必跑步骤计为失败，未进入宿主阶段的样本排除', async () => {
+  const { hostMetrics } = await import('../../scripts/verification/pr/host-metrics.mjs');
+  const evidence = (id, start, end) => ({
+    ...passed,
+    name: '验证 pressay/' + id,
+    startedAt: new Date(start).toISOString(),
+    finishedAt: new Date(end).toISOString(),
+  });
+  const plannedSteps = ['macos-host', 'ios-host', 'e2e'];
+  const mac = { ...evidence('macos-host', 0, 20), hostSchedule: 'macos-first' };
+  const summaries = [
+    {
+      plannedSteps,
+      steps: [evidence('macos-host', 0, 30), evidence('ios-host', 0, 40), evidence('e2e', 30, 50)],
+    },
+    { plannedSteps, steps: [mac, evidence('ios-host', 20, 60), evidence('e2e', 20, 40)] },
+    { plannedSteps, steps: [{ ...mac, status: 'failed', exitCode: 1 }] },
+    { plannedSteps, steps: [mac] },
+    { plannedSteps, steps: [] },
+  ];
+  assert.deepEqual(hostMetrics(summaries), [
+    {
+      policy: 'overlap',
+      gates: ['ios-host', 'macos-host', 'e2e'],
+      attempts: 1,
+      failures: 0,
+      completeMs: [50],
+      iosE2eOverlapMs: [10],
+      failureRate: 0,
+    },
+    {
+      policy: 'macos-first',
+      gates: ['ios-host', 'macos-host', 'e2e'],
+      attempts: 3,
+      failures: 2,
+      completeMs: [60],
+      iosE2eOverlapMs: [20],
+      failureRate: 2 / 3,
+    },
+  ]);
+});
+
+test('同一提交重跑保留失败样本，汇总与最新记录一同读取也不重复计数', async (t) => {
+  const { default: archive } = await import('../../scripts/repository/ci-summary.mjs');
+  const { hostMetrics } = await import('../../scripts/verification/pr/host-metrics.mjs');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'host-history-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const plannedSteps = ['macos-host', 'ios-host'];
+  const summary = { head: 'a'.repeat(40), products: ['pressay'], plannedSteps };
+  const steps = plannedSteps.map((id, i) => ({
+    ...passed,
+    name: '验证 pressay/' + id,
+    hostSchedule: 'macos-first',
+    startedAt: new Date(i).toISOString(),
+    finishedAt: new Date(i + 1).toISOString(),
+    error: 'do not retain arbitrary output',
+  }));
+  archive({
+    root,
+    summary: {
+      ...summary,
+      status: 'failed',
+      startedAt: new Date(0).toISOString(),
+      steps: [{ ...steps[0], status: 'failed', exitCode: 1 }],
+    },
+  });
+  const latest = archive({
+    root,
+    summary: { ...summary, status: 'passed', startedAt: new Date(10).toISOString(), steps },
+  });
+  const dir = path.join(path.dirname(latest), 'host-attempts');
+  const records = fs
+    .readdirSync(dir)
+    .map((file) => JSON.parse(fs.readFileSync(path.join(dir, file))));
+  assert.equal(records.length, 2);
+  assert.ok(records.every((row) => row.steps.every((step) => !('error' in step))));
+  const verdict = JSON.parse(fs.readFileSync(latest));
+  assert.equal(verdict.status, 'passed');
+  const [metrics] = hostMetrics([...records, verdict]);
+  assert.equal(metrics.attempts, 2);
+  assert.equal(metrics.failureRate, 0.5);
 });
