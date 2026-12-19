@@ -104,6 +104,35 @@ class PressayStoreTest {
   }
 
   @Test
+  fun 账号或登录写入失败时保留旧文件但键盘不能继续使用旧许可直到重试成功() {
+    val store = temporaryStore()
+    val auth = """{"userId":"u1","session":{"accessToken":"token"}}"""
+    val account = store.accountFile("u1")
+    assertTrue(store.writeState(store.authFile, auth))
+    assertTrue(store.writeState(account, """{"preferences":{"historyRetention":"forever"}}"""))
+    for (file in listOf(account, store.authFile)) {
+      val previous = file.readText()
+      val blocker = File(file.parentFile, PressayStore.temporaryFileName(file.name))
+      blocker.mkdirs()
+      File(blocker, "block").writeText("retain")
+      assertFalse(store.writeState(file, "{}"))
+      assertEquals(previous, file.readText())
+      assertNull(store.authSnapshot().accessToken)
+      blocker.deleteRecursively()
+      assertTrue(store.writeState(file, previous))
+      assertEquals("token", store.authSnapshot().accessToken)
+    }
+  }
+
+  @Test
+  fun 原子替换目标是空目录时不可删除目标并伪装成成功() {
+    val store = temporaryStore()
+    assertTrue(store.authFile.mkdir())
+    assertFalse(store.writeAtomic(store.authFile, "new"))
+    assertTrue(store.authFile.isDirectory)
+  }
+
+  @Test
   fun 追加历史时报告实际持久化结果且不可写时不报成功() {
     val store = temporaryStore()
     val history = File(temporary.newFolder(), "history.jsonl")

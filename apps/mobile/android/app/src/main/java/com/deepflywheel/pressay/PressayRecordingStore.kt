@@ -43,7 +43,7 @@ class PressayRecordingStore private constructor(private val context: Context) {
     sweeper.scheduleAtFixedRate({ runCatching { sweep() } }, 0, 60, TimeUnit.SECONDS)
   }
   private fun auth(): String? {
-    val snapshot = PressayAuthSnapshot.of(store.readObject(store.authFile))
+    val snapshot = store.authSnapshot()
     return if (snapshot.ownerId != null && snapshot.accessToken != null) snapshot.ownerId + "\n" + snapshot.accessToken else null
   }
   private fun owner(): String = store.ownerId() ?: error("Recording owner unavailable")
@@ -88,7 +88,7 @@ class PressayRecordingStore private constructor(private val context: Context) {
    * [awaitManifest] For the native module thread of the host app: Wait for the manifest to be loaded into the database. If it fails, cancel the recording and throw an exception.
    */
   fun begin(id: String, mode: String, expected: PressayAuthSnapshot? = null, allowTransient: Boolean = false, awaitManifest: Boolean = false): Boolean {
-    val snapshot = PressayAuthSnapshot.of(store.readObject(store.authFile))
+    val snapshot = store.authSnapshot()
     check(expected == null || expected == snapshot)
     val owner = snapshot.ownerId ?: error("Recording owner unavailable")
     val binding = snapshot.accessToken?.let { owner + "\n" + it } ?: error("Recording owner unavailable")

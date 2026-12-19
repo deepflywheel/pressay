@@ -36,7 +36,7 @@ final class PressayRecordingStore {
     }
   }
   private func auth() -> String? {
-    guard let value = PressayStore.readObject(PressayStore.authURL()), let owner = value["userId"] as? String,
+    guard let value = PressayStore.auth(), let owner = value["userId"] as? String,
           let token = (value["session"] as? [String: Any])?["accessToken"] as? String else { return nil }
     return owner + "\n" + token
   }
@@ -79,7 +79,7 @@ final class PressayRecordingStore {
   }
   func begin(_ id: String, mode: String, expectedToken: String, allowTransient: Bool = false) throws -> Bool {
     try queue.sync {
-      guard let snapshot = PressayStore.readObject(PressayStore.authURL()), let owner = snapshot["userId"] as? String,
+      guard let snapshot = PressayStore.auth(), let owner = snapshot["userId"] as? String,
             let token = (snapshot["session"] as? [String: Any])?["accessToken"] as? String else { throw unavailable() }
       guard token == expectedToken else { throw unavailable() }
       let binding = owner + "\n" + token

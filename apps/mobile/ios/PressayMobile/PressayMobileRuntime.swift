@@ -414,7 +414,7 @@ final class PressayMobileRuntime: RCTEventEmitter {
     let owner = (ownerId?.isEmpty == false ? ownerId : nil) ?? PressayStore.storedOwnerId()
     var result: [String: Any] = [
       "device": nullable(PressayStore.readText(PressayStore.deviceURL())),
-      "auth": nullable(PressayStore.readText(PressayStore.authURL())),
+      "auth": nullable(PressayStore.statePending(PressayStore.authURL()) ? nil : PressayStore.readText(PressayStore.authURL())),
       "keyboard": nullable(PressayStore.readText(PressayStore.keyboardURL())),
       "account": NSNull(),
       "dictionary": NSNull(),
@@ -425,7 +425,8 @@ final class PressayMobileRuntime: RCTEventEmitter {
     if let owner, PressayStore.hasPendingDeletion(ownerId: owner) {
       result["confirmedDeletion"] = true
     } else if let owner {
-      result["account"] = nullable(PressayStore.readText(PressayStore.accountURL(ownerId: owner)))
+      let account = PressayStore.accountURL(ownerId: owner)
+      result["account"] = nullable(PressayStore.statePending(account) ? nil : PressayStore.readText(account))
       result["dictionary"] = nullable(PressayStore.readText(PressayStore.dictionaryURL(ownerId: owner)))
       do { result["historyApp"] = try PressayAccountDatabase.access(PressayStore.accountDirectory(ownerId: owner)) { try $0.history() } }
       catch { result["historyReadFailed"] = true }
@@ -457,10 +458,7 @@ final class PressayMobileRuntime: RCTEventEmitter {
       if binding(PressayStore.readObject(file)) != binding(next) {
         PressayRecordings.cancelUploads(); PressayRecordingStore.shared.invalidate()
       }
-      if let json, !json.isEmpty {
-        return PressayStore.writeAtomic(json, to: file, protect: true)
-      }
-      return unlink(file.path) == 0 || errno == ENOENT
+      return PressayStore.writeState(json?.isEmpty == true ? nil : json, to: file)
     }
     guard committed else {
       reject("state_write_failed", "state_write_failed", nil)
@@ -474,7 +472,13 @@ final class PressayMobileRuntime: RCTEventEmitter {
 
   @objc(writeAccount:json:resolver:rejecter:)
   func writeAccount(_ ownerId: String, json: String, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-    PressayStore.writeAtomic(json, to: PressayStore.accountURL(ownerId: ownerId), protect: true)
+    guard PressayStore.writeState(json, to: PressayStore.accountURL(ownerId: ownerId)) else {
+      if PressayStore.storedOwnerId() == ownerId {
+        PressayRecordings.cancelUploads(); PressayRecordingStore.shared.invalidate()
+      }
+      reject("state_write_failed", "state_write_failed", nil)
+      return
+    }
     if let data = json.data(using: .utf8), let value = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
        (value["preferences"] as? [String: Any])?["historyRetention"] as? String == "none" { PressayRecordings.cancelUploads() }
     PressayRecordingStore.shared.applyRetention(ownerId)

@@ -210,7 +210,9 @@ export class PressayMobileRuntimeModule extends TurboModule {
     const confirmedDeletion = owner !== null && this.store.hasPendingDeletion(owner);
     const result: Record<string, string | boolean | null> = {
       device: this.store.readText(this.store.deviceFile),
-      auth: this.store.readText(this.store.authFile),
+      auth: this.store.statePending(this.store.authFile)
+        ? null
+        : this.store.readText(this.store.authFile),
       keyboard: this.store.readText(this.store.keyboardFile),
       account: null,
       dictionary: null,
@@ -220,7 +222,8 @@ export class PressayMobileRuntimeModule extends TurboModule {
     };
     if (confirmedDeletion) result.confirmedDeletion = true;
     if (owner !== null && !confirmedDeletion) {
-      result.account = this.store.readText(this.store.accountFile(owner));
+      const account = this.store.accountFile(owner);
+      result.account = this.store.statePending(account) ? null : this.store.readText(account);
       result.dictionary = this.store.readText(this.store.dictionaryFile(owner));
       try {
         result.historyApp = this.store.history(owner);
@@ -244,13 +247,12 @@ export class PressayMobileRuntimeModule extends TurboModule {
 
   async writeAuth(json: string | null): Promise<void> {
     await this.ready;
-    if (!json) this.store.remove(this.store.authFile);
-    else this.mustWrite(this.store.authFile, json);
+    this.store.writeState(this.store.authFile, json || null);
   }
 
   async writeAccount(ownerId: string, json: string): Promise<void> {
     await this.ready;
-    this.mustWrite(this.store.accountFile(ownerId), json);
+    this.store.writeState(this.store.accountFile(ownerId), json);
   }
 
   async writeDictionary(ownerId: string, fileJson: string, vocabularyJson: string): Promise<void> {

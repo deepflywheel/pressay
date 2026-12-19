@@ -28,6 +28,23 @@ private func pictureInPictureContentType(of adapter: NSObject, selectorName: Str
 }
 
 final class PressayNativeSemanticsTests: XCTestCase {
+  func test写入失败保留原件并锁定旧设置直到重试成功() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let account = directory.appendingPathComponent("account.json")
+    XCTAssertTrue(PressayStore.writeState("original", to: account))
+    let marker = directory.appendingPathComponent(".account.json.tmp")
+    try FileManager.default.createDirectory(at: marker, withIntermediateDirectories: true)
+    try Data().write(to: marker.appendingPathComponent("block"))
+    XCTAssertFalse(PressayStore.writeState("result", to: account))
+    XCTAssertEqual(PressayStore.readText(account), "original")
+    XCTAssertTrue(PressayStore.statePending(account))
+    try FileManager.default.removeItem(at: marker)
+    XCTAssertTrue(PressayStore.writeState("result", to: account))
+    XCTAssertFalse(PressayStore.statePending(account))
+    XCTAssertEqual(PressayStore.readText(account), "result")
+  }
+
   func test_模拟器的字数计量核心逐条匹配共享夹具() throws {
     let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "cases", withExtension: "json"))
     XCTAssertEqual(try WordCountFixtures.mismatches(in: fixture), [])

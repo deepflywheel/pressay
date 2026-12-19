@@ -163,15 +163,28 @@ class PressayStore(private val root: File) {
         stream.write(text.toByteArray(Charsets.UTF_8))
         stream.fd.sync()
       }
-      if (!temporary.renameTo(file)) {
-        file.delete()
-        if (!temporary.renameTo(file)) return false
-      }
-      return true
+      if (temporary.renameTo(file)) return true
+      temporary.delete()
+      return false
     } catch (_: Throwable) {
       temporary.delete()
       return false
     }
+  }
+
+  // A failed replacement leaves the last committed bytes intact. Do not let either reader treat
+  // those bytes as a current authorization until the corresponding write has succeeded.
+  private fun pendingState(file: File) = File(file.parentFile, ".${file.name}.pending")
+  fun statePending(file: File) = pendingState(file).exists()
+
+  fun writeState(file: File, text: String?): Boolean {
+    val committed = if (text == null) file.delete() || !file.exists() else writeAtomic(file, text)
+    val pending = pendingState(file)
+    if (!committed) {
+      runCatching { pending.createNewFile() }
+      return false
+    }
+    return !pending.exists() || pending.delete()
   }
 
   fun remove(file: File) {
@@ -227,7 +240,10 @@ class PressayStore(private val root: File) {
 
   // MARK: Conversation (Host app writes, IME reads only; Shape `{session:{accessToken,expiresAt}, userId}`)
 
-  fun auth(): JSONObject? = readObject(authFile)?.takeUnless { hasPendingDeletion(it.optString("userId")) }
+  fun auth(): JSONObject? = readObject(authFile)?.takeUnless {
+    val owner = it.optString("userId")
+    statePending(authFile) || hasPendingDeletion(owner) || (owner.isNotEmpty() && statePending(accountFile(owner)))
+  }
 
   /** Restored from an interruption where the primary app has confirmed deregistration but not yet cleared credentials. */
   fun storedOwnerId(): String? = readObject(authFile)?.optString("userId")?.ifBlank { null }
