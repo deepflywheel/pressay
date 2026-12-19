@@ -1,5 +1,5 @@
 import { getServerEnv } from '../config/env.js';
-import { getPool } from '../platform/db/database.js';
+import { getPool, type DbClient } from '../platform/db/database.js';
 
 export interface PaidGrantProjection {
   grant_id: string;
@@ -62,10 +62,11 @@ export function projectPaidEntitlement(
 export async function readPaidEntitlement(
   userId: string,
   now = new Date(),
+  db?: DbClient,
 ): Promise<{ active: boolean; paidThrough: string | null }> {
   const { billing: scope, reviewAccounts, storeBilling } = getServerEnv();
   if (scope.realm !== 'global') return { active: false, paidThrough: null };
-  const result = await getPool().query<PaidGrantProjection>(
+  const result = await (db ?? getPool()).query<PaidGrantProjection>(
     `SELECT g.id AS grant_id, g.starts_at, g.ends_at, a.id AS adjustment_id,
             a.kind, a.effective_at, a.reverses_id
      FROM billing_accounts b
