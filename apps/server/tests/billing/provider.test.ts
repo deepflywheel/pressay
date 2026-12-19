@@ -463,25 +463,38 @@ describe('Pressay Stripe SDK 边界', () => {
     }
   });
 
-  it('获批 Alipay 月付成功可验证 Invoice、PaymentIntent 与 Charge', async () => {
-    const transport = new Transport([
-      invoiceFixture(),
-      { ...intentFixture(), payment_method_types: ['alipay'] },
-      { ...chargeFixture(), payment_method_details: { type: 'alipay' } },
-      balanceFixture(),
-    ]);
-    const provider = new PressayStripeProvider(
-      { ...config, alipayRecurringEnabled: true },
-      { httpClient: transport },
-    );
-
-    expect(await provider.payment(await provider.invoice('in_pressay'))).toMatchObject({
-      intent: { status: 'succeeded', paymentMethodTypes: ['alipay'] },
-      charge: { paymentMethodType: 'alipay', paid: true },
+  it('暂停收款时仍核验商户身份，拦截新购且拒绝错误商户的回调', async () => {
+    const suspended = { ...account, charges_enabled: false };
+    const { provider, transport } = setup(suspended, suspended, { ...suspended, id: 'acct_other' });
+    await expect(provider.assertAccount()).resolves.toBeUndefined();
+    await expect(provider.catalog(OFFERS[0]!)).rejects.toMatchObject({
+      code: 'upstream_unavailable',
     });
-
+    await expect(provider.assertAccount()).rejects.toMatchObject({ code: 'upstream_unavailable' });
     transport.expectConsumed();
   });
+  it.each([true, false])(
+    '新购 Alipay 开关为 %s 时仍核验月付实收 Invoice、PaymentIntent 与 Charge',
+    async (enabled) => {
+      const transport = new Transport([
+        invoiceFixture(),
+        { ...intentFixture(), payment_method_types: ['alipay'] },
+        { ...chargeFixture(), payment_method_details: { type: 'alipay' } },
+        balanceFixture(),
+      ]);
+      const provider = new PressayStripeProvider(
+        { ...config, alipayRecurringEnabled: enabled },
+        { httpClient: transport },
+      );
+
+      expect(await provider.payment(await provider.invoice('in_pressay'))).toMatchObject({
+        intent: { status: 'succeeded', paymentMethodTypes: ['alipay'] },
+        charge: { paymentMethodType: 'alipay', paid: true },
+      });
+
+      transport.expectConsumed();
+    },
+  );
 
   it.each(['requires_payment_method', 'requires_action', 'processing', 'canceled'])(
     'Alipay %s 不作为付款成功证明',
