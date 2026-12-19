@@ -349,13 +349,14 @@ export async function saveCheckout(
     const account = await accountById(order.billing_account_id, db, true);
     if (task) await assertLease(task, db);
     if (
+      (account.deleting && checkout.status === 'open') ||
       checkout.accountId !== account.id ||
       checkout.orderId !== order.id ||
       checkout.customerId !== account.provider_customer_id ||
       checkout.expiresAt > attempt.expires_at
     )
       throw new BillingError('upstream_unavailable');
-    await db.query(
+    const saved = await db.query(
       `UPDATE billing_checkout_attempts SET status=$2,provider_checkout_id=$3,provider_customer_id=$4,checkout_url=$5,expires_at=$6,updated_at=now() WHERE id=$1 AND (provider_checkout_id IS NULL OR provider_checkout_id=$3)`,
       [
         attempt.id,
@@ -366,6 +367,14 @@ export async function saveCheckout(
         checkout.expiresAt,
       ],
     );
+    if (!saved.rowCount) throw new BillingError('conflict');
+    if (account.deleting && checkout.status === 'expired' && !checkout.subscriptionId)
+      await db.query(
+        `UPDATE billing_orders SET status='expired',updated_at=now()
+         WHERE id=$1 AND status='pending' AND subscription_id IS NULL
+         AND NOT EXISTS (SELECT 1 FROM billing_transactions WHERE order_id=$1)`,
+        [order.id],
+      );
   });
 }
 // After the shrink version removes the old tables, the unknown Price is still processed according to the original conflicting path.
