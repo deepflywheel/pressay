@@ -475,15 +475,18 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
       PressayCaptureStopController.register(this) { stopAudioFromNotification() }
       audioThread = thread(name = "pressay-main-audio", isDaemon = true) {
         val frame = ByteArray(FRAME_BYTES)
+        val acceptanceMicrophone = if (BuildConfig.DEBUG) AcceptanceMicrophoneFile.open(context) else null
         while (capturing.get()) {
           val count = recorder.read(frame, 0, frame.size)
           if (PressayAudioInterruptionPolicy.isFatalReadResult(count)) {
             interruptCapture(PressayNativeCaptureTerminal.MICROPHONE_BUSY)
           } else if (count > 0) {
+            acceptanceMicrophone?.fill(frame, count)
             val keptCount = authorizedByteCount(count, SystemClock.elapsedRealtimeNanos(), audioStoppedAtNanos)
             if (keptCount > 0) emitAudio(frame, keptCount)
           }
         }
+        acceptanceMicrophone?.close()
       }
       promise.resolve(null)
     } catch (error: Throwable) {
