@@ -929,3 +929,62 @@ it('[billing.cumulative-refund-reversal] 反复一个部分退款可恢复被先
   expect((await readPaidEntitlement(purchase.user)).active).toBe(true);
   expect((await orderView(purchase.order.id)).refundedAmountMinor).toBe(750);
 });
+
+it.each(['retain', 'truncate'])(
+  '累计全退时重放先前的 %s 决策，第二笔退款逆转后只恢复被自动撤销的权益',
+  async (action) => {
+    const purchase = await prepareMonthlyStripePayment();
+    await settlePayment(purchase.subscription, purchase.payment);
+    const a = {
+      id: 're_first',
+      livemode: false,
+      amount: 750,
+      currency: 'usd',
+      status: 'succeeded',
+      chargeId: purchase.payment.charge.id,
+      paymentIntentId: purchase.payment.intent.id,
+      createdAt: purchase.start,
+      reason: null,
+      failureReason: null,
+      metadata,
+    };
+    const b = { ...a, id: 're_second' };
+    const first = await settleRefund(a, null);
+    const end = new Date(Date.now() + 3600000);
+    await database.pool.query(
+      "UPDATE billing_refunds SET entitlement_action=$2, effective_at=$3, decision_reference='legal:partial', revision=revision+1 WHERE id=$1",
+      [first.id, action, action === 'truncate' ? end : null],
+    );
+    await settleRefund(b, null);
+    await settleRefund(a, 1);
+    await settleRefund(a, 1);
+    expect((await readPaidEntitlement(purchase.user)).active).toBe(false);
+    const adjustments = await database.pool.query(
+      'SELECT kind,decision_reference,effective_at FROM billing_adjustments WHERE refund_id=$1 ORDER BY kind',
+      [first.id],
+    );
+    expect(adjustments.rows).toEqual(
+      expect.arrayContaining([
+        { kind: 'revoke', decision_reference: 'policy:full_refund', effective_at: null },
+        {
+          kind: action,
+          decision_reference: 'legal:partial',
+          effective_at: action === 'truncate' ? end : null,
+        },
+      ]),
+    );
+    expect(adjustments.rowCount).toBe(2);
+    // Model an old replay recorded with the manual reference before the fix.
+    await database.pool.query(
+      `INSERT INTO billing_adjustments(id,grant_id,refund_id,kind,decision_reference,source_key,created_at)
+       SELECT gen_random_uuid(),grant_id,refund_id,'revoke','legal:partial','legacy:policy',now()
+       FROM billing_adjustments WHERE refund_id=$1 AND kind='revoke'`,
+      [first.id],
+    );
+    await settleRefund({ ...b, status: 'failed' }, 0);
+    await settleRefund(a, 1);
+    expect((await readPaidEntitlement(purchase.user)).active).toBe(true);
+    expect((await readPaidEntitlement(purchase.user, end)).active).toBe(action === 'retain');
+    expect((await orderView(purchase.order.id)).refundedAmountMinor).toBe(750);
+  },
+);
