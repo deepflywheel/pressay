@@ -23,6 +23,20 @@ class PressayStoreTest {
   private fun temporaryStore(): PressayStore = PressayStore(temporary.newFolder())
 
   @Test
+  fun 取票预热及事件请求遇到401仅清除原凭据且不删除账户数据() {
+    val store = temporaryStore()
+    store.authFile.writeText("""{"userId":"u1","session":{"accessToken":"current"}}""")
+    store.accountDirectory("u1").mkdirs()
+    assertFalse(PressayVersionPolicy.rejectSession(store, 401, null))
+    assertFalse(PressayVersionPolicy.rejectSession(store, 401, "Bearer stale"))
+    assertFalse(PressayVersionPolicy.rejectSession(store, 503, "Bearer current"))
+    assertEquals("current", store.accessToken())
+    assertTrue(PressayVersionPolicy.rejectSession(store, 401, "Bearer current"))
+    assertNull(store.accessToken())
+    assertTrue(store.accountDirectory("u1").exists())
+  }
+
+  @Test
   fun 指令401只使发出请求的会话失效() {
     val store = temporaryStore()
     store.authFile.parentFile?.mkdirs()

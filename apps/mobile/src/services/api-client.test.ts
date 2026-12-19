@@ -9,7 +9,7 @@ vi.hoisted(() => {
 });
 
 import { mobileRuntime } from '../native/mobile-runtime';
-import { ApiError, NoResponseError, isSessionExpiredError } from './api-error';
+import { ApiError, NoResponseError, isSessionExpiredError, onSessionRejected } from './api-error';
 import { recentDevlog, resetDevlogForTests } from './devlog';
 import packageJson from '../../package.json';
 
@@ -455,6 +455,26 @@ describe('发送前契约 request schema 校验', () => {
     );
 
     await expect(getMe('token')).rejects.toSatisfy(isSessionExpiredError);
+  });
+
+  it('受保护请求只按 HTTP 401 通知原凭据，公开接口及错误标为 unauthorized 的 503 不通知', async () => {
+    const refusal = vi.fn();
+    const unsubscribe = onSessionRejected(refusal);
+    try {
+      fetchMock.mockResolvedValueOnce(new Response('{"code":"forbidden"}', { status: 401 }));
+      await expect(getMe('first')).rejects.toSatisfy(isSessionExpiredError);
+      expect(refusal).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'unauthorized' }),
+        'first',
+      );
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+      await expect(requestEmailOtp('user@example.com', 'zh-CN')).rejects.toThrow();
+      fetchMock.mockResolvedValueOnce(new Response('{"code":"unauthorized"}', { status: 503 }));
+      await expect(getMe('second')).rejects.toMatchObject({ status: 503, code: null });
+      expect(refusal).toHaveBeenCalledOnce();
+    } finally {
+      unsubscribe();
+    }
   });
 
   it('非 401 的无 code 错误不被误判为会话失效', async () => {

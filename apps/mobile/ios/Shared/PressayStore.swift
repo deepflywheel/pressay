@@ -338,7 +338,31 @@ enum PressayStore {
     }
   }
 
-  // MARK: - Session (host app writes, extension read-only)
+  // MARK: - Session (host app writes, extension may invalidate its own rejected session)
+
+  /** Serialize the app's replacement with the keyboard's compare-and-remove across both processes. */
+  static func updateAuth(_ change: (URL) -> Bool) -> Bool {
+    guard let file = authURL() else { return false }
+    let directory = file.deletingLastPathComponent()
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    } catch { return false }
+    let lock = directory.appendingPathComponent(".auth.lock")
+    let fd = open(lock.path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+    guard fd >= 0 else { return false }
+    defer { close(fd) }
+    guard flock(fd, LOCK_EX) == 0 else { return false }
+    defer { flock(fd, LOCK_UN) }
+    return change(file)
+  }
+
+  @discardableResult
+  static func invalidateSession(_ token: String) -> Bool {
+    updateAuth { file in
+      guard AuthSnapshot(readObject(file))?.accessToken == token else { return false }
+      return unlink(file.path) == 0
+    }
+  }
 
   /// `auth.json` = `{session: {accessToken, expiresAt}, userId}`。
   static func auth() -> [String: Any]? {

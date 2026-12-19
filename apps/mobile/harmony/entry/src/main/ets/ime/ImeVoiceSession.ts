@@ -878,6 +878,7 @@ export class ImeVoiceSession {
       .then(
         (response): TicketAttemptResult => {
           destroy();
+          if (response.responseCode === 401) this.store.invalidateSession(accessToken);
           return parseTicketResponse(response.responseCode, String(response.result));
         },
         (error: Error & { code?: number }): TicketAttemptResult => {
@@ -2106,6 +2107,7 @@ export class ImeVoiceSession {
         connectTimeout: 15_000,
         readTimeout: 30_000,
       });
+      if (response.responseCode === 401) this.store.invalidateSession(accessToken);
       if (response.responseCode < 200 || response.responseCode >= 300)
         throw new Error(`http_${response.responseCode}`);
       return JSON.parse(String(response.result)) as Record<string, unknown>;

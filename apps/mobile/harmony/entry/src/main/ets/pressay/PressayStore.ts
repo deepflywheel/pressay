@@ -263,6 +263,8 @@ export class PressayStore {
     return { ownerId, accessToken };
   }
 
+  onSessionInvalidated: (() => void) | null = null;
+
   /**
    * A protected request answered 401 for `accessToken`: invalidate exactly that session, the same way the main app
    * does on session expiry (it deletes `auth.json`; Android `PressayStore.invalidateSession`). The input method
@@ -281,6 +283,7 @@ export class PressayStore {
     const moved = this.readObject(aside)?.session as Record<string, unknown> | undefined;
     if (moved?.accessToken === accessToken) {
       this.remove(aside);
+      this.onSessionInvalidated?.();
       return true;
     }
     // A newer session landed between the check and the move: restore it unless the main app wrote yet another.

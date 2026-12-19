@@ -453,15 +453,18 @@ final class PressayMobileRuntime: RCTEventEmitter {
       return owner + "\n" + token
     }
     let next = json.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-    if binding(PressayStore.readObject(PressayStore.authURL())) != binding(next) {
-      PressayRecordings.cancelUploads(); PressayRecordingStore.shared.invalidate()
+    let committed = PressayStore.updateAuth { file in
+      if binding(PressayStore.readObject(file)) != binding(next) {
+        PressayRecordings.cancelUploads(); PressayRecordingStore.shared.invalidate()
+      }
+      if let json, !json.isEmpty {
+        return PressayStore.writeAtomic(json, to: file, protect: true)
+      }
+      return unlink(file.path) == 0 || errno == ENOENT
     }
-    if let json, !json.isEmpty {
-      // Token sharing with the keyboard is a structural fact; protection is provided by file protection classes and exclusion of backups.
-      PressayStore.writeAtomic(json, to: PressayStore.authURL(), protect: true)
-    } else {
-      // Log out and delete auth.json; runs/ is called clearTransient by JS to clear the transient data.
-      PressayStore.remove(PressayStore.authURL())
+    guard committed else {
+      reject("state_write_failed", "state_write_failed", nil)
+      return
     }
     performOnMain {
       self.emitPendingQuotaNoticeAck()

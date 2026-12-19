@@ -6,7 +6,6 @@ import {
 } from '@pressay/contracts';
 import {
   API_ERROR_CODES,
-  API_ERROR_CODE_SCHEMA,
   DF_CLIENT_HEADER,
   CLIENT_DOWNLOAD_URLS,
   ClientPolicySession,
@@ -76,7 +75,7 @@ import packageJson from '../../package.json';
 import { mobileRuntime } from '../native/mobile-runtime';
 import { IS_HARMONY } from '../native/platform';
 
-import { ApiError, NoResponseError } from './api-error';
+import { ApiError, NoResponseError, reportSessionRejection } from './api-error';
 import { devlog } from './devlog';
 import { recordTicketStats } from './ticket-stats';
 import { makeWebSocketUrl } from './websocket-url';
@@ -262,11 +261,9 @@ async function apiErrorFrom(response: Response, business: boolean): Promise<ApiE
   } catch {
     // Non-JSON error pages retain the status code to avoid parsing errors masking the real cause.
   }
-  // The contract action for 401 can only be reauth (API_ERROR_STATUS: 401 ↔ unauthorized). Gateway or reverse production output.
-  // Non-JSON 401: No code. If code is allowed to be set to null, report_defect will be triggered, and the session will never be resolved.
-  if (response.status === 401 && !API_ERROR_CODE_SCHEMA.safeParse(code).success) {
-    code = API_ERROR_CODES.unauthorized;
-  }
+  // A proxy can omit or mislabel the error code. Only HTTP 401 is a session refusal.
+  if (response.status === 401) code = API_ERROR_CODES.unauthorized;
+  else if (code === API_ERROR_CODES.unauthorized) code = null;
   if (business && response.status === 403 && code === API_ERROR_CODES.clientUnsupported) {
     pendingBusinessRejections++;
     void mobilePolicy
@@ -353,8 +350,14 @@ async function request<C extends AnyEndpointContract>(
     },
     options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
   );
-  if (!response.ok)
-    throw await apiErrorFrom(response, endpoint.key !== GET_CLIENT_POLICY_CONTRACT.meta.key);
+  if (!response.ok) {
+    const error = await apiErrorFrom(
+      response,
+      endpoint.key !== GET_CLIENT_POLICY_CONTRACT.meta.key,
+    );
+    reportSessionRejection(error, options.token);
+    throw error;
+  }
   const body: unknown =
     response.status === 204
       ? null

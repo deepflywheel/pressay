@@ -568,6 +568,19 @@ export class ImeController implements KeyboardActions {
       AppStorage.setOrCreate('RNOHCoreContext', core);
     }
     keyboardBridge.actions = this;
+    this.store.onSessionInvalidated = () => {
+      this.warmAccount = null;
+      this.clearDetachedStop();
+      this.detachedSession = null;
+      this.pendingCapture = null;
+      this.run = null;
+      this.session?.cancel();
+      this.detachRewrite(true);
+      this.resetPress();
+      this.dictationUndo.clear();
+      this.endObservation();
+      this.publishModel();
+    };
     this.colorMode = context.config.colorMode ?? ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
     this.watchColorMode();
     this.reloadKeyboardRoster();
@@ -636,6 +649,7 @@ export class ImeController implements KeyboardActions {
       this.reportCancelled(session);
     }
     this.detachRewrite(true);
+    this.store.onSessionInvalidated = null;
     if (keyboardBridge.actions === this) keyboardBridge.actions = null;
     this.delegate.off('selectionChange', this.handleSelectionChange);
     this.clearHold();
@@ -665,7 +679,7 @@ export class ImeController implements KeyboardActions {
     const previous = this.warmAccount;
     if (previous && previous.token === token && previous.owner === owner && previous.until > now)
       return;
-    const result = requestQuotaSnapshot(token, this.clientHeader);
+    const result = requestQuotaSnapshot(this.store, token, this.clientHeader);
     const slot = { token, owner, until: now + SPEECH_TICKET.accountWarmMs, result };
     this.warmAccount = slot;
     void result
@@ -688,6 +702,7 @@ export class ImeController implements KeyboardActions {
           return;
         const preference = this.store.preferences(owner).speechProvider;
         await prepareGrant(
+          this.store,
           token,
           this.clientHeader,
           typeof preference === 'string' ? preference : 'auto',
@@ -1310,7 +1325,7 @@ export class ImeController implements KeyboardActions {
     const token = this.store.authSnapshot().accessToken;
     if (!ownerId || !before || !token) return;
     const generation = this.hostGeneration;
-    void Promise.all([before, requestQuotaSnapshot(token, this.clientHeader)]).then(
+    void Promise.all([before, requestQuotaSnapshot(this.store, token, this.clientHeader)]).then(
       ([previous, current]) => {
         if (this.store.authSnapshot().ownerId !== ownerId) return;
         let acknowledgment: Record<string, unknown> | null = null;
@@ -2135,7 +2150,7 @@ export class ImeController implements KeyboardActions {
     run.quotaBefore =
       slot && token === slot.token && run.ownerId === slot.owner && Date.now() < slot.until
         ? slot.result
-        : requestQuotaSnapshot(token, this.clientHeader);
+        : requestQuotaSnapshot(this.store, token, this.clientHeader);
     // `T_confirm`: the microphone opens now. prepare() takes the account synchronously, before its first await, so
     // confirm() may follow at once; a failed prepare() has already ended the session and confirm() does nothing.
     let microphone: Promise<boolean> = Promise.resolve(true);

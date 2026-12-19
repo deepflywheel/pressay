@@ -110,6 +110,7 @@ import {
   ApiError,
   clientActionOf,
   isSessionExpiredError,
+  onSessionRejected,
   keyboardVoiceFailureMessage,
 } from '../services/api-error';
 import { devlog } from '../services/devlog';
@@ -882,6 +883,8 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     [expireSessionLocally],
   );
 
+  useEffect(() => onSessionRejected(adjudicateSessionError), [adjudicateSessionError]);
+
   // MARK: Account Preferences (Local Preemption → PATCH → Reply Cover; Failure recorded for resending patch)
 
   /** Issuing a pending patch and returning the result to memory and cache; an error was thrown when the server refused (rolled back locally according to the receipt). */
@@ -1045,7 +1048,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     )
       return;
     const preference = selectPreferences(current).speechProvider;
-    const key = `${current.ownerId}:${preference}`;
+    const key = `${current.auth.session.accessToken}:${preference}`;
     const now = Date.now();
     if (lastPreparation.current?.key === key && now < lastPreparation.current.until) return;
     lastPreparation.current = { key, until: now + SPEECH_TICKET.accountWarmMs };
@@ -1068,7 +1071,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     }
     void voiceTicketWarmSlot
       .configure(
-        `${current.ownerId}:${selectPreferences(current).speechProvider}`,
+        `${current.auth.session.accessToken}:${selectPreferences(current).speechProvider}`,
         loadWarmVoiceTicket,
         AppState.currentState === 'active',
       )
@@ -1078,7 +1081,13 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
   const voiceConsentGiven = consentGiven(state.device, state.ownerId);
   useEffect(() => {
     syncWarmVoiceSlot();
-  }, [syncWarmVoiceSlot, state.ownerId, speechProvider, voiceConsentGiven]);
+  }, [
+    syncWarmVoiceSlot,
+    state.ownerId,
+    state.auth?.session.accessToken,
+    speechProvider,
+    voiceConsentGiven,
+  ]);
 
   useEffect(() => () => voiceTicketWarmSlot.clear(), []);
 
