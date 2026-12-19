@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import {
   buildTartRunArgs,
   isolateGuestClipboard,
+  runHostSsh,
 } from '../../scripts/toolchain/scripts/host-vm/vm.mjs';
 
 test('AX runner 只启动无宿主 viewer 的客机', () => {
@@ -78,6 +79,7 @@ process.exit(status);
     execute(ip, command, options) {
       assert.equal(ip, 'guest-ip');
       assert.equal(options.gui, true);
+      assert.equal(options.retryHandshake, true);
       return spawnSync('/bin/sh', ['-c', command], {
         encoding: 'utf8',
         env: {
@@ -135,3 +137,69 @@ test('客机命令连接失败不能视为隔离成功', () => {
     /客机剪贴板隔离失败：SSH unavailable/u,
   );
 });
+
+const bannerTimeout =
+  'Connection timed out during banner exchange\r\nConnection to 192.0.2.1 port 22 timed out\r\n';
+
+function simulateSsh(responses) {
+  let count = 0;
+  let waits = 0;
+  let temporary;
+  try {
+    const result = runHostSsh(
+      ['-o', 'ConnectTimeout=5', 'guest', 'command'],
+      { stdio: 'pipe' },
+      {
+        run(executable, [option, log, ...args]) {
+          assert.equal(executable, 'ssh');
+          assert.equal(option, '-E');
+          assert.deepEqual(args, ['-o', 'ConnectTimeout=5', 'guest', 'command']);
+          temporary = path.dirname(log);
+          const { diagnostic, ...response } = responses[count++];
+          if (diagnostic) writeFileSync(log, diagnostic);
+          return response;
+        },
+        wait: () => waits++,
+      },
+    );
+    assert.equal(count, responses.length);
+    assert.equal(waits, count - 1);
+    return result;
+  } finally {
+    assert.equal(existsSync(temporary), false);
+  }
+}
+
+for (const [label, diagnostic] of [
+  ['建立连接', 'ssh: connect to host 192.0.2.1 port 22: Operation timed out\r\n'],
+  ['交换连接标识', bannerTimeout],
+  ['交换密钥', 'Connection timed out during key exchange\n'],
+]) {
+  test(`宿主 SSH 客户端仅在${label}阶段超时且未派发命令时重试，成功后返回第二次结果并回收诊断`, () => {
+    assert.equal(
+      simulateSsh([
+        { status: 255, diagnostic },
+        { status: 0, stdout: 'ok' },
+      ]).stdout,
+      'ok',
+    );
+  });
+}
+
+test('宿主 SSH 连续两次握手超时时保留错误并阻断，不再重试', () => {
+  const failure = { status: 255, diagnostic: bannerTimeout };
+  assert.deepEqual(simulateSsh([failure, failure]), { status: 255, stderr: bannerTimeout });
+});
+
+for (const [label, failure] of [
+  ['远端命令以 255 退出并输出握手超时字样', { status: 255, stderr: bannerTimeout }],
+  ['命令已经有输出', { status: 255, stdout: 'dispatched', diagnostic: bannerTimeout }],
+  ['握手后连接中断', { status: 255, diagnostic: 'Connection reset by peer' }],
+  ['超时阶段不明确', { status: 255, diagnostic: 'Connection to 192.0.2.1 port 22 timed out' }],
+  ['测试断言失败', { status: 1, stderr: 'assertion failed' }],
+  ['进程超时', { status: null, error: new Error('ETIMEDOUT'), diagnostic: bannerTimeout }],
+]) {
+  test(`宿主 SSH 在${label}时原样阻断且不重放命令`, () => {
+    assert.equal(simulateSsh([failure]).status, failure.status);
+  });
+}

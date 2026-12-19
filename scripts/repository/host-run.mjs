@@ -131,7 +131,7 @@ async function main() {
     prepareHost();
     prepareGuestWorkspace(ip);
     console.log('[host-vm] 执行宿主独占用例');
-    const result = guestExec(ip, command, { gui: true, stdio: 'inherit' });
+    const result = guestExec(ip, command, { gui: true, stdio: 'inherit', retryHandshake: true });
     exitCode = result.status ?? 1;
     const evidence = `${GUEST_REPO}/artifacts/commands/verify/host-vm/${process.pid}-${Date.now()}`;
     const copied = guestExec(
@@ -141,6 +141,7 @@ async function main() {
         `source=${shellQuote(`${GUEST_WORKSPACE}/artifacts/`)}"$directory"; ` +
         `if [ -d "$source" ]; then mkdir -p ${shellQuote(evidence)}/"$directory" && ` +
         `rsync -rlpt "$source/" ${shellQuote(evidence)}/"$directory/" || exit 1; fi; done`,
+      { retryHandshake: true },
     );
     if (copied.status !== 0) throw new Error('宿主客机证据回传失败');
     console.log(`[host-vm] 本轮证据：${evidence}`);
@@ -219,7 +220,7 @@ function prepareGuestWorkspace(ip) {
     const result = guestExec(
       ip,
       `mkdir -p ${shellQuote(target)} && tar -xf ${shellQuote(guestArchive)} -C ${shellQuote(target)} && node ${shellQuote(`${target}/apps/desktop/scripts/desktop-artifacts.mjs`)} prepare`,
-      { stdio: 'inherit' },
+      { stdio: 'inherit', retryHandshake: true },
     );
     if (result.status !== 0) throw new Error('宿主客机本地产品副本准备失败');
   } finally {

@@ -1,6 +1,15 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 /**
@@ -114,7 +123,11 @@ export function guestIp(name, timeoutSeconds = 180) {
  * Both event taps and front-end commands must be executed in this way; otherwise, they will fail with the message "No permission".
  * The real reason is that it simply wasn't in that session at all.
  */
-export function guestExec(ip, command, { gui = false, password = false, stdio = 'pipe' } = {}) {
+export function guestExec(
+  ip,
+  command,
+  { gui = false, password = false, stdio = 'pipe', retryHandshake = false } = {},
+) {
   const shell = `/bin/zsh -lc ${shellQuote(command)}`;
   const wrapped = gui
     ? `sudo launchctl asuser $(id -u ${GUEST_USER}) sudo -u ${GUEST_USER} ${shell}`
@@ -132,7 +145,62 @@ export function guestExec(ip, command, { gui = false, password = false, stdio = 
   }
   args.push(`${GUEST_USER}@${ip}`, wrapped);
 
-  return spawnSync('ssh', args, { encoding: 'utf8', stdio, env: environment });
+  const options = { encoding: 'utf8', stdio, env: environment };
+  return retryHandshake ? runHostSsh(args, options) : spawnSync('ssh', args, options);
+}
+
+// Match only OpenSSH client diagnostics emitted before it can open a command channel.
+// In particular, a remote test can itself exit 255 and print a timeout on stderr.
+function handshakeTimedOut(diagnostic) {
+  const lines = diagnostic.trim().split(/\r?\n/u);
+  if (
+    lines.length === 1 &&
+    /^ssh: connect to host \S+ port 22: (?:Operation|Connection) timed out$/u.test(lines[0])
+  )
+    return true;
+  return (
+    /^Connection timed out during (?:banner|key) exchange$/u.test(lines[0]) &&
+    (lines.length === 1 ||
+      (lines.length === 2 && /^Connection to \S+ port 22 timed out$/u.test(lines[1])))
+  );
+}
+
+export function runHostSsh(
+  args,
+  options,
+  {
+    run = spawnSync,
+    wait = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500),
+  } = {},
+) {
+  const directory = mkdtempSync(path.join(tmpdir(), 'df-host-ssh-'));
+  try {
+    for (let attempt = 1; ; attempt++) {
+      const log = path.join(directory, String(attempt));
+      const result = run('ssh', ['-E', log, ...args], options);
+      const diagnostic = existsSync(log) ? readFileSync(log, 'utf8') : '';
+      if (
+        attempt === 1 &&
+        result.status === 255 &&
+        !result.signal &&
+        !result.error &&
+        !result.stdout &&
+        !result.stderr &&
+        handshakeTimedOut(diagnostic)
+      ) {
+        console.warn('[host-vm] SSH handshake timeout before dispatch, retrying once');
+        wait();
+        continue;
+      }
+      if (diagnostic) {
+        if (options.stdio === 'inherit') process.stderr.write(diagnostic);
+        else result.stderr = diagnostic + (result.stderr ?? '');
+      }
+      return result;
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 function shellQuote(value) {
@@ -205,7 +273,7 @@ done
 echo '客机剪贴板同步服务或代理仍未退出' >&2
 exit 1
 `,
-    { gui: true },
+    { gui: true, retryHandshake: true },
   );
   if (result.status !== 0) {
     throw new Error(
