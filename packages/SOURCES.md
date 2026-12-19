@@ -12,7 +12,7 @@ dependencies.
 | `@deepflywheel/billing`     | `0.4.0` | `61d401da49bc9a52e5712a3a1b626e2a309c8549` | Pinned by the Pressay workspace |
 | `@deepflywheel/dev-account` | `0.2.0` | `26d75bd904ed69884f5dba81fae7f5fb0765ad26` | Pinned by the Pressay workspace |
 | `@deepflywheel/devlog`      | `0.2.0` | `933702b6d3519ea6cdadfffd1d06c17008a8847d` | Pinned by the Pressay workspace |
-| `@deepflywheel/diagnostics` | `0.2.0` | `88334c77f3fc2e6682570ff9441f87bef949dd6d` | Included in the devlog tarball  |
+| `@deepflywheel/diagnostics` | `0.2.0` | `88334c77f3fc2e6682570ff9441f87bef949dd6d` | Bundled and pinned by devlog    |
 | `@deepflywheel/llm`         | `0.6.0` | `8c60337f793a7bd54c746ba5462ef94ffbfc2d99` | Pinned by the Pressay workspace |
 | `@deepflywheel/mail`        | `0.4.0` | `f3192f04e20b9446972be1e20f40f9259df873b0` | Pinned by the Pressay workspace |
 | `@deepflywheel/oauth`       | `0.3.0` | `e6f78cf89e322ccf9ef6cd537ff0929b6f5e59de` | Pinned by the Pressay workspace |
