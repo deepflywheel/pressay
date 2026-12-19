@@ -64,8 +64,8 @@ export async function settlePayment(
     charge.paymentIntentId !== intent.id ||
     charge.customerId !== invoice.customerId ||
     intent.customerId !== invoice.customerId ||
-    !['card', 'alipay'].includes(charge.paymentMethodType ?? '') ||
-    (charge.paymentMethodType === 'alipay' && !config.alipayRecurringEnabled)
+    (charge.paymentMethodType !== 'card' && charge.paymentMethodType !== 'alipay') ||
+    !intent.paymentMethodTypes.includes(charge.paymentMethodType)
   )
     throw new BillingError('upstream_unavailable');
   await withTransaction(async (db) => {

@@ -784,3 +784,53 @@ it(
     expect((await readBillingMetrics()).yearlyProUsersTotal).toBe(0);
   },
 );
+
+it('关闭支付宝新购后复核已付月费、结算银行卡续费并在注销时停止订阅', async () => {
+  const purchase = await prepareMonthlyStripePayment();
+  const first = {
+    ...purchase.payment,
+    intent: { ...purchase.payment.intent, paymentMethodTypes: ['alipay'] },
+    charge: { ...purchase.payment.charge, paymentMethodType: 'alipay' },
+  };
+  configureBilling({ ...billingTestConfig, alipayRecurringEnabled: true });
+  await settlePayment(purchase.subscription, first);
+  const renewal = {
+    ...purchase.payment,
+    invoice: {
+      ...purchase.payment.invoice,
+      id: 'in_card_renewal',
+      billingReason: 'subscription_cycle',
+      paidAt: purchase.end,
+      lines: [
+        {
+          ...first.invoice.lines[0]!,
+          periodStart: purchase.end,
+          periodEnd: purchase.end + 30 * 86400,
+        },
+      ],
+    },
+    intent: {
+      ...purchase.payment.intent,
+      id: 'pi_card_renewal',
+      latestChargeId: 'ch_card_renewal',
+    },
+    charge: {
+      ...purchase.payment.charge,
+      id: 'ch_card_renewal',
+      paymentIntentId: 'pi_card_renewal',
+    },
+  };
+  const provider = fakeProvider({ remote: purchase.remote });
+  provider.invoices = vi.fn(async () => [renewal.invoice, first.invoice]);
+  provider.payment = vi.fn(async (invoice: typeof first.invoice) =>
+    invoice.id === first.invoice.id ? first : renewal,
+  );
+  configureBillingFixture(provider);
+  await processSubscription(purchase.remote.id);
+  expect((await database.pool.query('SELECT id FROM billing_transactions')).rowCount).toBe(2);
+  await withTransaction((db) =>
+    recordBillingDeletionIntent(purchase.user, 'verified-challenge', db),
+  );
+  expect(await prepareBillingAccountDeletion(purchase.user)).toBe(true);
+  expect(provider.cancel).toHaveBeenCalledWith(purchase.remote.id);
+});

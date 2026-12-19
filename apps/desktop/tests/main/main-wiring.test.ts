@@ -34,7 +34,7 @@ const preferences: MyPreferences = { ...DEFAULT_MY_PREFERENCES };
 let accountReadable = true;
 const accountStore = Object.assign(new EventEmitter(), {
   preferences: (): MyPreferences => preferences,
-  storedPreferences: (): MyPreferences | null => (accountReadable ? preferences : null),
+  historyRetention: () => (accountReadable ? preferences.historyRetention : null),
 });
 const settingsEvents = new EventEmitter();
 
@@ -886,7 +886,7 @@ describe('历史保留', () => {
 
   it('账户偏好读不出来就不压缩：启动那次和每一轮都给 null', async () => {
     // When account.json is missing or damaged, `preferences()` will use the default values specified in the contract `30d`.
-    // Compressing it is equivalent to permanently deleting the history of users. Therefore, this path is only recognized by `storedPreferences()`.
+    // Compressing it is equivalent to permanently deleting the history of users. Therefore, this path is only recognized by `historyRetention()`.
     accountReadable = false;
     preferences.historyRetention = 'forever';
     await loadMain();

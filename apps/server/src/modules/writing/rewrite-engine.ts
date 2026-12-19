@@ -31,6 +31,7 @@ export interface RewriteInput {
 }
 
 export interface RewriteLlmUsage {
+  readonly estimatedCallCount?: number;
   readonly model: string;
   readonly inputTokens?: number | undefined;
   readonly cacheReadInputTokens?: number | undefined;
@@ -303,7 +304,11 @@ export async function executeRewriteRace(
     llmUsage: settled.value.llmUsage ?? { model: model(settled.winner) },
     raceUsage: [
       ...settled.failed.map((index) => ({ model: model(index) })),
-      ...settled.cancelled.map((index) => ({ model: model(index), ...winnerUsage })),
+      ...settled.cancelled.map((index) => ({
+        model: model(index),
+        ...winnerUsage,
+        estimatedCallCount: 1,
+      })),
     ],
   };
 }

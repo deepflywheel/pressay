@@ -75,7 +75,7 @@ describe('指令三路优先级竞速（与口述分段同一逻辑）', () => {
 
     expect(result.text).toBe('sonnet result');
     expect(result.raceUsage).toEqual([
-      { model: 'terra', ...usage },
+      { model: 'terra', ...usage, estimatedCallCount: 1 },
       { model: 'qwen', ...usage },
     ]);
     expect(terra.requests[0]?.signal?.aborted).toBe(true);

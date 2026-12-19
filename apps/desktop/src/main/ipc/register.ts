@@ -236,9 +236,7 @@ export function wireStateBroadcasts(): void {
   settingsEvents.on('changed', (settings) => windowManager.broadcast('settings:changed', settings));
 
   // The same criteria as at startup: do not compress if account preferences cannot be read (null for history-store.applyRetention).
-  accountStore.on('changed', () =>
-    historyStore.applyRetention(accountStore.storedPreferences()?.historyRetention ?? null),
-  );
+  accountStore.on('changed', () => historyStore.applyRetention(accountStore.historyRetention()));
   permissionMonitor.on('changed', (state) => {
     if (state.accessibility) windowManager.close('accessibility-guide');
     windowManager.broadcast('permissions:changed', state);
