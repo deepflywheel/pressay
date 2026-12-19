@@ -282,13 +282,11 @@ workspace = root
 for name in ('pnpm-lock.yaml','pnpm-workspace.yaml','.npmrc','.nvmrc'):
     candidate = workspace / name
     if candidate.is_file(): selected.add(candidate)
-# The installation entry and its environment closure are also part of the seed input.
-selected.add(workspace / 'scripts/verification/e2e/electron-seed.mjs')
-for candidate in (workspace / 'scripts').glob('*.mjs'):
-    selected.add(candidate)
-release_directories = subprocess.check_output(
-    ['node', str(workspace / 'scripts/verification/e2e/desktop-mirror-inputs.mjs'), str(root), '--releases'], text=True).splitlines()
-for directory in release_directories:
+# Traverse install and provisioning inputs without running the product entry.
+seed = json.loads(subprocess.check_output(
+    ['node', str(root / 'scripts/verification/e2e/seed-inputs.mjs'), str(root)], text=True))
+selected.update(root / name for name in seed['files'])
+for directory in seed['releases']:
     for name in ('package.tgz', 'release.json', 'CHANGELOG.md'):
         candidate = root / directory / name
         if candidate.is_file(): selected.add(candidate)
@@ -332,6 +330,7 @@ def install_inputs(path):
             projected["scripts"] = lifecycle
     return json.dumps(projected, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
 digest = hashlib.sha256()
+digest.update(f"electron={seed['electron']}\n".encode())
 digest.update(f"df-e2e-seed-schema={schema}\nplatform=darwin\narch=arm64\n".encode())
 for path in sorted(selected, key=lambda item: item.relative_to(root).as_posix()):
     relative = path.relative_to(root).as_posix().encode()
@@ -682,6 +681,8 @@ build_seed_cache() {
     "$ACTIVE_SEED_PNPM" "$ACTIVE_SEED_OS" "$ACTIVE_SEED_LOCK" "$ACTIVE_BASE_INSTANCE"
   validate_active_seed \
     || die "candidate seed 验证失败"
+  [[ "$(dependency_input_hash "$host_repo")" == "$ACTIVE_SEED_INPUT" ]] \
+    || die "构建 seed 期间安装输入发生变化；拒绝发布"
   gssh sync
   stop_vm "$candidate" || die "candidate seed 未能停止"
   ACTIVE_VM=""; ACTIVE_IP=""
