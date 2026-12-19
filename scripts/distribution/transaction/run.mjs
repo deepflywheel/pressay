@@ -64,6 +64,7 @@ import {
 import { assertReleaseAcceptance } from './verify-acceptance-evidence.mjs';
 import { assertManualAttestations } from './attestation.mjs';
 import { assertStoreListing } from '../../../apps/mobile/scripts/store/check-store-listing.mjs';
+import { activateBackendSites, activateWebsite, rollbackSites } from './site-pointers.mjs';
 import { productionLineage } from './lineage.mjs';
 
 const serverArgs = ['--dir', productRoot, '--filter', '@pressay/server', 'run'];
@@ -717,16 +718,11 @@ async function deployCandidate(file, m, audio, commandAudio) {
       },
       afterSwitch: async (ctx) => {
         m.snapshot = ctx.record.snapshot;
-        const store = sites();
-        m.site = {
-          web: siteDeployment.activateSite('web', label, store),
-          admin: siteDeployment.activateSite('admin', label, store),
-        };
-        save(file, m);
+        activateBackendSites(m, siteDeployment, sites(), () => save(file, m));
       },
       afterRecovery: async (ctx) => {
         m.snapshot = ctx.record.snapshot;
-        rollbackSites(m);
+        rollbackSites(m, siteDeployment, sites());
       },
       canRollback: () =>
         ['artifacts_ready', 'backend_deployed', 'production_verified'].includes(m.state),
@@ -806,10 +802,7 @@ async function publishAndObserve(file, m) {
         );
       }
     }
-    const previous = siteDeployment.activateSite('web', m.web.releaseId, sites());
-    // The release before flipping is a manual rollback target, and the final cleanup should retain its routing collection.
-    m.web.previous = previous ?? null;
-    save(file, m);
+    const previous = activateWebsite(m, siteDeployment, sites(), () => save(file, m));
     await awaitAlignedDownloads(siteOrigin(m), m.web.versions);
     transition(file, m, 'web_published', {
       releaseId: m.web.releaseId,
@@ -854,12 +847,6 @@ function pruneRoutesAfterRelease(m) {
     );
   }
 }
-/** The release before switching back to the website and Admin pointers; the new stack is released without the old pointers, remaining a candidate. */
-function rollbackSites(m) {
-  const store = sites();
-  for (const site of ['web', 'admin'])
-    if (m.site?.[site]) siteDeployment.rollbackSite(site, m.site[site], store);
-}
 /**
  * Manual recovery after interruption is synchronized with transaction rollback: Old revisions roll back according to the original number of tasks → Website and Admin pointers are reset.
  * Database unchanged: Migration is backward compatible, and old revisions will continue to serve on the new schema. Restoring data using a snapshot is an incident process.
@@ -871,7 +858,7 @@ function recoverInterrupted(m) {
     taskDefinition: m.ecs.previous.taskDefinition,
     desiredCount: m.ecs.previous.desiredCount,
   });
-  rollbackSites(m);
+  rollbackSites(m, siteDeployment, sites());
 }
 export async function runRelease(args) {
   // The regression and production probe are started using tsx: The sub-processes of the entire transaction share a temporary directory that does not exceed the socket path limit.
