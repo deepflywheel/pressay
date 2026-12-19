@@ -187,6 +187,16 @@ func checkSwitchTutorialPolicy() {
   static func main() async throws {
     try! checkNotificationSchedulerScenarios(ProcessInfo.processInfo.environment["PRESSAY_NOTIFICATION_FIXTURES"]!)
     try checkWordCountFixtures()
+    let rewrite = PressayRewriteRange(head: "旧", selected: "", tail: "正文")
+    func atEnd(_ before: String, _ selected: String, _ after: String, scope: PressayRewriteScope = .all) -> Bool {
+      PressayRewriteRangePolicy.atMaterialEnd(range: rewrite, scope: scope, before: before, selected: selected, after: after)
+    }
+    require(atEnd("旧正文", "", ""), "光标停在原文末尾时允许替换")
+    require(!atEnd("旧正", "", "文"), "等待期间光标前移时必须保留原文")
+    require(!atEnd("新正文", "", ""), "等待期间原文被修改时禁止删除")
+    require(!atEnd("旧正文", "选区", ""), "等待期间产生选区时禁止删除")
+    require(!atEnd("", "", ""), "无法读取素材时禁止删除")
+    require(atEnd("旧正文", "", "\\n下一段", scope: .paragraph), "段落改写允许段落末尾保留下段")
     checkBrowserLoginSecrets()
     checkDefaultKeyboardFixtures()
     checkKeyboardRosterResolution()

@@ -647,6 +647,19 @@ struct PressayRewriteRange: Equatable {
  * A blank range is no material. Write-back recomputes the same scope and replaces only an identical text.
  */
 enum PressayRewriteRangePolicy {
+  /// A fresh proxy window must still end at the frozen material after cursor movement settles.
+  static func atMaterialEnd(
+    range: PressayRewriteRange, scope: PressayRewriteScope, before: String, selected: String, after: String
+  ) -> Bool {
+    guard selected.isEmpty, !before.isEmpty else { return false }
+    let material = range.text
+    let endsLikeMaterial = before.count >= material.count ? before.hasSuffix(material) : material.hasSuffix(before)
+    guard endsLikeMaterial else { return false }
+    if !range.gap.isEmpty { return after.hasPrefix(range.gap) || range.gap.hasPrefix(after) }
+    let rest = scope == .all ? Array(after.utf16) : Array(after.utf16.prefix(while: { !isLineBreak($0) }))
+    return rest.allSatisfy(isWhitespace)
+  }
+
   static func range(scope: PressayRewriteScope, before: String, selected: String, after: String) -> PressayRewriteRange? {
     // UTF-16 scanning keeps "\r\n" two separate breaks, like the other platforms (Swift treats it as one Character).
     let before16 = Array(before.utf16)
