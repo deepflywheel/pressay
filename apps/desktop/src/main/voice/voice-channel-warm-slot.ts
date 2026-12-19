@@ -21,6 +21,14 @@ type DirectProvider = SpeechProvider;
 type TicketResult = Awaited<ReturnType<typeof apiClient.createVoiceRun>>;
 export type VoiceTicketSource = 'warm_hit' | 'warm_in_flight' | 'online';
 
+const obsoleteTicket = {
+  ok: false,
+  status: 0,
+  action: 'network',
+  transportFailure: 'cancelled',
+  message: 'Voice ticket request superseded',
+} as const;
+
 interface WarmEntry {
   readonly response: CreateSpeechRunResponse & {
     providerGrant: NonNullable<CreateSpeechRunResponse['providerGrant']>;
@@ -113,6 +121,7 @@ class VoiceChannelWarmSlot {
   ): Promise<TicketResult> {
     const epoch = this.epoch;
     const result = await this.take(avoidProvider, traceContext, onSource);
+    if (this.epoch !== epoch) return obsoleteTicket;
     if (result.ok) this.claimEpoch.set(result.data, epoch);
     return result;
   }
@@ -266,15 +275,16 @@ class VoiceChannelWarmSlot {
     this.inFlight = request;
     try {
       const result = await request;
-      if (result.ok && this.started && !this.runActive && requestGeneration === this.generation) {
+      if (!this.started || this.runActive || requestGeneration !== this.generation) return null;
+      if (result.ok) {
         const entry = toWarmEntry(result.data);
         if (entry) {
           this.entry = entry;
           this.scheduleRefresh(entry);
           logger.log('voice-warm', `ready provider=${entry.response.providerGrant.provider}`);
         } else this.scheduleRetry();
-      } else if (!result.ok && result.action === 'reauth') {
-        authStore.invalidateSession();
+      } else if (result.action === 'reauth') {
+        return result;
       }
       if (!result.ok && previous && previous.usableUntil > Date.now()) this.entry = previous;
       if (!result.ok) this.scheduleRetry();
@@ -318,7 +328,9 @@ class VoiceChannelWarmSlot {
     prewarm = false,
     cooling?: DirectProvider,
   ): Promise<TicketResult> {
+    const epoch = this.epoch;
     const token = await authStore.accessToken();
+    if (epoch !== this.epoch) return obsoleteTicket;
     if (!token) return unauthenticatedFailure('登录已失效，请重新登录');
     // Timeout retries must use the same idempotent key; otherwise, the server will preheat for the same attempt and generate a new provider grant.
     // avoidProvider has changed the candidate set, which is another warm-up. The previous ticket cannot be recalled.
@@ -335,7 +347,9 @@ class VoiceChannelWarmSlot {
       authStore.snapshot().preferences?.speechProvider ?? 'auto',
       cooling,
     );
-    if (result.ok && !avoidProvider && !cooling) this.pendingRequestId = null;
+    if (epoch !== this.epoch) return obsoleteTicket;
+    if (!result.ok && result.action === 'reauth') authStore.invalidateSession(token);
+    if (result.ok && this.pendingRequestId === requestId) this.pendingRequestId = null;
     return result;
   }
 
