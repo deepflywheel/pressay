@@ -357,9 +357,10 @@ enum PressayStore {
   }
 
   @discardableResult
-  static func invalidateSession(_ token: String) -> Bool {
+  static func invalidateSession(_ token: String, deleted: Bool) -> Bool {
     updateAuth { file in
-      guard AuthSnapshot(readObject(file))?.accessToken == token else { return false }
+      guard let auth = AuthSnapshot(readObject(file)), auth.accessToken == token else { return false }
+      if deleted, !writeAtomic("{}", to: pendingDeletionURL(ownerId: auth.ownerId), protect: true) { return false }
       return unlink(file.path) == 0
     }
   }

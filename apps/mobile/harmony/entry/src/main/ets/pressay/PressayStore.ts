@@ -260,6 +260,7 @@ export class PressayStore {
     const ownerId = typeof auth?.userId === 'string' && auth.userId ? auth.userId : null;
     const accessToken =
       typeof session?.accessToken === 'string' && session.accessToken ? session.accessToken : null;
+    if (ownerId && this.hasPendingDeletion(ownerId)) return { ownerId: null, accessToken: null };
     return { ownerId, accessToken };
   }
 
@@ -272,8 +273,19 @@ export class PressayStore {
    * app wrote in the meantime (another account or a fresh sign-in) is put back untouched. Account data stays for
    * the same account to sign back in. Returns whether the session was removed.
    */
-  invalidateSession(accessToken: string): boolean {
-    if (this.authSnapshot().accessToken !== accessToken) return false;
+  invalidateSession(accessToken: string, headers?: object): boolean {
+    const rejected = this.authSnapshot();
+    if (rejected.accessToken !== accessToken || !rejected.ownerId) return false;
+    const values = (headers ?? {}) as Record<string, unknown>;
+    const receipt = Object.keys(values).find(
+      (key) => key.toLowerCase() === 'x-pressay-account-deleted',
+    );
+    if (
+      receipt &&
+      String(values[receipt]) === '1' &&
+      !this.writeAtomic(this.pendingDeletionFile(rejected.ownerId), '{}')
+    )
+      return false;
     const aside = `${this.authFile}.invalidated-${Date.now()}`;
     try {
       fs.renameSync(this.authFile, aside);

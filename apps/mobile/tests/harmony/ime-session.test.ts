@@ -63,3 +63,23 @@ describe('HarmonyOS IME session', () => {
     },
   );
 });
+
+it('键盘先收到删除回执时，旧会话不能登记，新会话按账号登记后才清理凭据', async () => {
+  files.clear();
+  const { PressayStore } = await import(storePath);
+  const store = new PressayStore('root');
+  store.writeAtomic = (name: string, value: string) => {
+    files.set(name, value);
+    return true;
+  };
+  const receipt = { 'X-Pressay-Account-Deleted': '1' };
+  files.set(
+    store.authFile,
+    JSON.stringify({ userId: 'owner', session: { accessToken: 'current' } }),
+  );
+  expect(store.invalidateSession('old', receipt)).toBe(false);
+  expect(store.hasPendingDeletion('owner')).toBe(false);
+  expect(store.invalidateSession('current', receipt)).toBe(true);
+  expect(store.hasPendingDeletion('owner')).toBe(true);
+  expect(files.has(store.authFile)).toBe(false);
+});

@@ -107,6 +107,7 @@ import {
   type LocalCleanupStatus,
 } from '../services/account-reclaim';
 import {
+  AccountDeletedError,
   ApiError,
   clientActionOf,
   isSessionExpiredError,
@@ -871,16 +872,61 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     clearOwnerScopedRuntime();
   }, [clearOwnerScopedRuntime, dispatch]);
 
+  const finishConfirmedDeletion = useCallback(
+    async (auth: AuthFile) => {
+      const current = stateRef.current.auth;
+      const clearsCurrentAccount = current?.userId === auth.userId;
+      if (clearsCurrentAccount && current.session.accessToken !== auth.session.accessToken) return;
+      if (clearsCurrentAccount) {
+        statsRef.current = null;
+        setStats(null);
+        setStatsSettled(false);
+        dispatch({ type: 'signed-out' });
+        clearOwnerScopedRuntime();
+      }
+      if (offlineQaFixture.current) return;
+      const signedOut = clearsCurrentAccount ? ownerEpoch.current.guard() : null;
+      await enqueueWrite('account-deletions', async () => {
+        confirmedLocalDeletions.current.add(auth.userId);
+        // Register first, and the credentials or directory cleanup can be restored from the disk after the interruption.
+        await mobileRuntime.markAccountPendingDeletion(auth.userId).catch(() => {
+          devlog('warn', 'account.remove.mark_failed', {});
+        });
+        if (signedOut?.valid()) {
+          await mobileRuntime.writeAuth(null).catch(() => {
+            devlog('warn', 'account.remove.clear_auth_failed', {});
+          });
+          if (signedOut.valid()) lastWritten.current.auth = '';
+        }
+        if (signedOut?.valid()) {
+          await mobileRuntime.clearTransient().catch(() => {
+            devlog('warn', 'account.remove.clear_transient_failed', {});
+          });
+        }
+        setLocalCleanupStatus(
+          await reclaimPendingAccountDeletions(
+            mobileRuntime,
+            () => stateRef.current.ownerId,
+            confirmedLocalDeletions.current,
+          ),
+        );
+      });
+    },
+    [clearOwnerScopedRuntime, dispatch, enqueueWrite],
+  );
+
   /** The server is responsible for sliding windows and expiration determination; a clear session is initiated upon reauth, and login status is retained in case of network errors. */
   const adjudicateSessionError = useCallback(
     (error: unknown, accessToken?: string): boolean => {
       if (!isSessionExpiredError(error)) return false;
       if (accessToken !== undefined && stateRef.current.auth?.session.accessToken !== accessToken)
         return false;
-      expireSessionLocally();
+      const auth = stateRef.current.auth;
+      if (error instanceof AccountDeletedError && auth) void finishConfirmedDeletion(auth);
+      else expireSessionLocally();
       return true;
     },
-    [expireSessionLocally],
+    [expireSessionLocally, finishConfirmedDeletion],
   );
 
   useEffect(() => onSessionRejected(adjudicateSessionError), [adjudicateSessionError]);
@@ -1897,7 +1943,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         pendingDeletionChallenge.current = null;
         throw new ApiError('no pending deletion challenge', 0, API_ERROR_CODES.otpExpired);
       }
-      // Only after a 2xx server confirmation will the local owner data be cleared; 401 is not a confirmation, the error is handled by the interface.
+      // The API adapter accepts 204 or the explicit receipt for a previously completed deletion.
       try {
         if (pending.proof && pending.proof !== emailOtpCode)
           throw new ApiError('stale deletion', 0, API_ERROR_CODES.otpExpired);
@@ -1914,50 +1960,14 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         ) {
           pendingDeletionChallenge.current = null;
         }
-        // 401: Credentials have expired. Logout will be performed based on session expiration. Data disposal will only be confirmed with the server; local directories will not be deleted.
+        // An ordinary 401 locks this session without deleting account data.
         if (pending.guard.valid() && isSessionExpiredError(error)) expireSessionLocally();
         throw error;
       }
-      // The successful confirmation indicates the cancellation of the requested account, and the current session is cleared only when the account is still logged in.
-      const clearsCurrentAccount = stateRef.current.auth?.userId === auth.userId;
-      if (clearsCurrentAccount) {
-        statsRef.current = null;
-        setStats(null);
-        setStatsSettled(false);
-        dispatch({ type: 'signed-out' });
-        clearOwnerScopedRuntime();
-      } else if (pendingDeletionChallenge.current === pending) {
-        pendingDeletionChallenge.current = null;
-      }
-      if (offlineQaFixture.current) return;
-      const signedOut = clearsCurrentAccount ? ownerEpoch.current.guard() : null;
-      await enqueueWrite('account-deletions', async () => {
-        confirmedLocalDeletions.current.add(auth.userId);
-        // Register first, and the credentials or directory cleanup can be restored from the disk after the interruption.
-        await mobileRuntime.markAccountPendingDeletion(auth.userId).catch(() => {
-          devlog('warn', 'account.remove.mark_failed', {});
-        });
-        if (signedOut?.valid()) {
-          await mobileRuntime.writeAuth(null).catch(() => {
-            devlog('warn', 'account.remove.clear_auth_failed', {});
-          });
-          if (signedOut.valid()) lastWritten.current.auth = '';
-        }
-        if (signedOut?.valid()) {
-          await mobileRuntime.clearTransient().catch(() => {
-            devlog('warn', 'account.remove.clear_transient_failed', {});
-          });
-        }
-        setLocalCleanupStatus(
-          await reclaimPendingAccountDeletions(
-            mobileRuntime,
-            () => stateRef.current.ownerId,
-            confirmedLocalDeletions.current,
-          ),
-        );
-      });
+      if (pendingDeletionChallenge.current === pending) pendingDeletionChallenge.current = null;
+      await finishConfirmedDeletion(auth);
     },
-    [clearOwnerScopedRuntime, dispatch, enqueueWrite, expireSessionLocally],
+    [finishConfirmedDeletion, expireSessionLocally],
   );
 
   const displayLocale = selectDisplayLocale(state);

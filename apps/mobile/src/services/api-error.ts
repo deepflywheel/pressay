@@ -33,6 +33,13 @@ export class ApiError extends Error {
   }
 }
 
+/** Only a protected request with an explicit server deletion receipt produces this refusal. */
+export class AccountDeletedError extends ApiError {
+  constructor() {
+    super('Account deleted', 401, 'unauthorized');
+  }
+}
+
 /**
  * In-process notification for update_client: When the server determines that this version is obsolete, the host app will switch to the blocking interface.
  * Use subscription instead of having each call point make its own judgment—a ruling can occur at any request.

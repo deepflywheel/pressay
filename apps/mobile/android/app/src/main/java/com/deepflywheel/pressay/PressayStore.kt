@@ -250,8 +250,10 @@ class PressayStore(private val root: File) {
    * or a fresh sign-in). Account directories stay on disk for the same account to sign back in.
    * Returns whether the session was removed.
    */
-  fun invalidateSession(accessToken: String): Boolean = synchronized(AUTH_LOCK) {
-    if (PressayAuthSnapshot.of(readObject(authFile)).accessToken != accessToken) return false
+  fun invalidateSession(accessToken: String, deleted: Boolean = false): Boolean = synchronized(AUTH_LOCK) {
+    val rejected = PressayAuthSnapshot.of(readObject(authFile))
+    if (rejected.accessToken != accessToken) return false
+    if (deleted && !writeAtomic(pendingDeletionFile(rejected.ownerId ?: return false), "{}")) return false
     remove(authFile)
     !authFile.exists()
   }
