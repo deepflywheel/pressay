@@ -120,13 +120,15 @@ function journal(entry) {
   }
 }
 
+const clockId = 'fake-helper-monotonic';
+
 function emitBoundKeys(pressed) {
   if (!state.keyMonitorRunning) return;
   const event = {
     type: 'keys',
     pressed,
     at: performance.now(),
-    clockId: 'fake-helper-monotonic',
+    clockId,
   };
   journal({ cmd: 'signal-keys', ...event });
   emit(event);
@@ -212,6 +214,10 @@ function dispatch(object) {
     case 'open-privacy-settings':
       // The real implementation opens Settings and takes the host out of the foreground. The test double only verifies that it received the call.
       emitResult(id, {});
+      return;
+
+    case 'capture-clock':
+      emitResult(id, { atTicks: performance.now(), clockId });
       return;
 
     case 'watch-keys':

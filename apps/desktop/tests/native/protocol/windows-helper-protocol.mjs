@@ -88,6 +88,7 @@ export function probeBusyTrace(trace, pid) {
 export function protocolSubject(request) {
   return {
     permissions: () => request('permissions'),
+    captureClock: () => request('capture-clock'),
     async startKeyMonitor() {
       const data = await request('watch-keys');
       return Boolean(data.running);
