@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test, expect, vi } from 'vitest';
@@ -245,4 +245,46 @@ test('发布验收第一步是环境前置检查，按发布平台决定是否�
   // Daily gates do not touch the release environment.
   expect(environment(verificationPlan({ gate: 'default' }))).toBeUndefined();
   expect(environment(verificationPlan({ gate: 'windows-helper' }))).toBeUndefined();
+});
+
+test('发布验收仅在外部契约可核验且未变时续跑，执行中变化使本轮证据失效', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'pressay-release-contracts-'));
+  const directory = path.join(root, 'contracts');
+  const file = path.join(directory, 'example.md');
+  const evidence = path.join(root, 'release.json');
+  vi.stubEnv('DF_PRESSAY_PRIVATE_ROOT', root);
+  vi.stubEnv('DF_PRESSAY_PRIVATE_PATHS', '{}');
+  const options = {
+    identity: () => ({ head: 'c'.repeat(40), dirty: false }),
+    evidencePath: () => evidence,
+    log: { write() {} },
+  };
+  const commands = [verificationStep('pressay', 'default', 'pnpm', ['verify'])];
+  const execute = vi.fn(() => ({ status: 'passed', exitCode: 0 }));
+  const verify = () => runRelease(commands, { profile: 'release' }, execute, options);
+  try {
+    mkdirSync(directory);
+    writeFileSync(file, 'alpha');
+    verify();
+    verify();
+    expect(execute).toHaveBeenCalledTimes(1);
+    writeFileSync(file, 'beta');
+    verify();
+    expect(execute).toHaveBeenCalledTimes(2);
+    rmSync(directory, { recursive: true });
+    verify();
+    verify();
+    expect(execute).toHaveBeenCalledTimes(4);
+    mkdirSync(directory);
+    execute.mockImplementationOnce(() => {
+      writeFileSync(file, 'gamma');
+      return { status: 'passed', exitCode: 0 };
+    });
+    expect(verify).toThrow(/验收期间/u);
+    expect(JSON.parse(readFileSync(evidence, 'utf8')).sourceUnchanged).toBe(false);
+    verify();
+    expect(execute).toHaveBeenCalledTimes(6);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

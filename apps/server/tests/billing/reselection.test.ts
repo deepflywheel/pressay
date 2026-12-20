@@ -337,7 +337,7 @@ it('重新选择相同区间使用新验证的 Stripe 价格，而非旧绑定',
   expect((await orderView(original.id)).checkoutUrl).toBeNull();
 });
 it('两个不同的年付请求同时替换月付订单时，只留下一个待付款订单和一个可支付 Checkout', async () => {
-  const { sessions } = fixtureProvider();
+  const { provider, sessions } = fixtureProvider();
   const user = await billingUser();
   const monthlyOrder = await createOrder(user, {
     requestId: randomUUID(),
@@ -349,30 +349,31 @@ it('两个不同的年付请求同时替换月付订单时，只留下一个待�
     expect.objectContaining({ orderId: monthlyOrder.id, status: 'open' }),
   ]);
 
-  const results = await Promise.allSettled([
+  const requestYearly = () =>
     createOrder(user, {
       requestId: randomUUID(),
       offerId: 'pressay_pro_yearly_usd_v2',
       acceptance,
-    }),
-    createOrder(user, {
-      requestId: randomUUID(),
-      offerId: 'pressay_pro_yearly_usd_v2',
-      acceptance,
-    }),
-  ]);
+    });
 
-  expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+  // Start the competing request while the first still holds the monthly order lease.
+  // After the lease is released, a later request can legitimately replace the new order.
+  const expire = vi.mocked(provider.expireCheckout);
+  const closeCheckout = expire.getMockImplementation()!;
+  expire.mockImplementationOnce(async (id) => {
+    await expect(requestYearly()).rejects.toMatchObject({ code: 'upstream_unavailable' });
+    return closeCheckout(id);
+  });
+
+  const winner = await requestYearly();
+  expect(expire).toHaveBeenCalledTimes(1);
   expect((await orderView(monthlyOrder.id)).status).toBe('expired');
   const pendingOrders = await db.pool.query<{ id: string }>(
     "SELECT id FROM billing_orders WHERE status = 'pending'",
   );
   expect(pendingOrders.rows).toHaveLength(1);
   const [yearlyOrder] = pendingOrders.rows;
-  expect(results).toContainEqual({
-    status: 'fulfilled',
-    value: expect.objectContaining({ id: yearlyOrder!.id }),
-  });
+  expect(winner.id).toBe(yearlyOrder!.id);
 
   await runCheckoutCreationTask(yearlyOrder!.id);
 

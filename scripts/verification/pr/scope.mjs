@@ -74,7 +74,11 @@ export function selectPullRequestScope(files, before, after) {
     const environment = /^env\/(admin|desktop|mobile|server|web)\//u.exec(file);
     if (environment) addApp(environment[1], file);
     else if (file.startsWith('env/')) full.add(file);
-    if (environment || /^(?:docs|artifacts)\//u.test(file)) continue;
+    if (file.startsWith('docs/')) {
+      addReason('repository', file);
+      continue;
+    }
+    if (environment || file.startsWith('artifacts/')) continue;
 
     const relative = file;
     const app = /^apps\/([^/]+)\/(.*)$/u.exec(relative);
@@ -113,7 +117,13 @@ export function selectPullRequestScope(files, before, after) {
   if (full.size) {
     for (const file of full) addReason('full', file);
   }
-  if (!full.size && !selectedApps.size && !productPackages.size && !attestation)
+  if (
+    !full.size &&
+    !selectedApps.size &&
+    !productPackages.size &&
+    !attestation &&
+    !reasons.repository
+  )
     throw new Error('PR 未命中 Pressay 验证范围');
   return {
     full: full.size > 0,

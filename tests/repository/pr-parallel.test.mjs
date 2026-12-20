@@ -30,13 +30,14 @@ test('预检和依赖构建隔开并发组，未知步骤独立执行', () => {
   );
   assert.deepEqual(batches(plan).flat(), plan);
 });
-test('桌面宿主和端到端测试互斥，独立平台并行且结果按计划归档', async () => {
+test('桌面宿主和端到端测试互斥，iOS 和 Web 并行且结果按计划归档', async () => {
   const active = new Set();
   let high = 0;
   const plan = [
     command('macos-host', 'macos-desktop'),
     command('e2e', 'macos-desktop'),
     command('ios-host', 'ios-host'),
+    command('web-e2e', 'browser'),
   ];
   const records = await schedule(
     plan,
@@ -54,7 +55,7 @@ test('桌面宿主和端到端测试互斥，独立平台并行且结果按计�
   assert.equal(high, 2);
   assert.deepEqual(
     records.map((r) => r.status),
-    ['passed', 'passed', 'passed'],
+    ['passed', 'passed', 'passed', 'passed'],
   );
   assert.deepEqual(
     records.map((r) => r.name),
@@ -192,7 +193,7 @@ test('跨进程重复检查命中成功记录，改变环境或强制刷新时�
   }
 });
 
-test('Windows 交互测试独占执行，结束后其余平台并发，归档保留计划顺序', async () => {
+test('Windows 独占后执行两项桌面验证，最后并发执行 iOS 与 Web，归档保留计划顺序', async () => {
   const steps = ['web-e2e', 'ios-host', 'macos-host', 'windows-helper', 'e2e'].map((id) =>
     command(id, ...(['e2e', 'macos-host'].includes(id) ? ['macos-desktop'] : [])),
   );
@@ -218,7 +219,8 @@ test('Windows 交互测试独占执行，结束后其余平台并发，归档保
     3,
   );
   assert.equal(seen[0], 'windows-helper');
-  assert.equal(peak, 3);
+  assert.deepEqual(seen, ['windows-helper', 'macos-host', 'e2e', 'ios-host', 'web-e2e']);
+  assert.equal(peak, 2);
   assert.deepEqual(
     results.map((r) => r.status),
     steps.map(() => 'passed'),
@@ -335,7 +337,7 @@ test('完整应用计划含文档构建时移动端先启动，Web 覆盖率与�
   );
 });
 
-test('iOS 排在前面时仍先启动 macOS 客机，释放桌面锁后 iOS 与桌面端到端并发且保留原顺序', async () => {
+test('iOS 排在前面时仍先运行两项桌面验证，iOS 与 Web 后续并行且归档保留原顺序', async () => {
   const plan = [
     command('ios-host', 'ios-host'),
     command('web-e2e'),
@@ -353,21 +355,24 @@ test('iOS 排在前面时仍先启动 macOS 客机，释放桌面锁后 iOS 与�
     },
     3,
   );
-  assert.deepEqual(events.slice(0, 5), [
+  assert.deepEqual(events.slice(0, 6), [
     'start macos-host',
-    'start web-e2e',
     'stop macos-host',
-    'start ios-host',
     'start e2e',
+    'stop e2e',
+    'start ios-host',
+    'start web-e2e',
   ]);
+  assert.ok(events.indexOf('start web-e2e') > events.indexOf('stop e2e'));
+  assert.ok(events.includes('stop web-e2e'));
   assert.deepEqual(
     records.map((record) => record.name),
     plan.map((step) => '验证 pressay/' + step.gateId),
   );
-  assert.ok(records.every((record) => record.hostSchedule === 'macos-first'));
+  assert.ok(records.every((record) => record.hostSchedule === 'desktop-guests-first'));
 });
 
-test('macOS 冷编译失败后不再派发等待的 iOS 和桌面端到端，仍等待 Web 结束', async () => {
+test('macOS 冷编译失败后不再派发等待的 iOS、桌面和 Web 端到端', async () => {
   const plan = [
     command('ios-host', 'ios-host'),
     command('macos-host', 'macos-desktop'),
@@ -385,10 +390,10 @@ test('macOS 冷编译失败后不再派发等待的 iOS 和桌面端到端，仍
     },
     3,
   );
-  assert.deepEqual(finished, ['web-e2e']);
+  assert.deepEqual(finished, []);
   assert.deepEqual(
     records.map((record) => record.status),
-    ['failed', 'passed'],
+    ['failed'],
   );
   assert.equal(records[0].error, 'compile failed');
 });
@@ -477,4 +482,82 @@ test('同一提交重跑保留失败样本，汇总与最新记录一同读取�
   const [metrics] = hostMetrics([...records, verdict]);
   assert.equal(metrics.attempts, 2);
   assert.equal(metrics.failureRate, 0.5);
+});
+
+test('缺少 iOS 或任一个客机门禁的局部计划也不能让浏览器和客机抢占资源', async () => {
+  for (const guest of ['macos-host', 'e2e']) {
+    const events = [];
+    const result = await schedule(
+      [command('web-e2e'), command(guest, 'macos-desktop')],
+      async ({ gateId }) => {
+        events.push('start ' + gateId);
+        await new Promise((resolve) => setImmediate(resolve));
+        events.push('stop ' + gateId);
+        return passed;
+      },
+      3,
+    );
+    assert.deepEqual(events, ['start ' + guest, 'stop ' + guest, 'start web-e2e', 'stop web-e2e']);
+    assert.deepEqual(
+      result.map((r) => r.name),
+      ['验证 pressay/web-e2e', '验证 pressay/' + guest],
+    );
+  }
+});
+
+test('桌面端到端结束后 iOS 与浏览器可同时执行', async () => {
+  const events = [];
+  const done = Promise.withResolvers();
+  const records = await schedule(
+    [
+      command('macos-host', 'macos-desktop'),
+      command('ios-host'),
+      command('web-e2e'),
+      command('e2e', 'macos-desktop'),
+    ],
+    async ({ gateId }) => {
+      events.push('start ' + gateId);
+      if (gateId === 'ios-host') await done.promise;
+      if (gateId === 'web-e2e') done.resolve();
+      events.push('stop ' + gateId);
+      return passed;
+    },
+    3,
+  );
+  assert.equal(records.length, 4);
+  assert.ok(events.indexOf('start ios-host') > events.indexOf('stop e2e'));
+  assert.ok(events.indexOf('start web-e2e') > events.indexOf('stop e2e'));
+  assert.ok(events.indexOf('stop ios-host') > events.indexOf('start web-e2e'));
+});
+
+test('局部计划中单个桌面客机也不与 iOS 重叠，失败即停止派发', async () => {
+  for (const guest of ['e2e', 'macos-host']) {
+    const plan = [command('ios-host'), command(guest, 'macos-desktop')];
+    const events = [];
+    const records = await schedule(
+      plan,
+      async ({ gateId }) => {
+        events.push('start ' + gateId);
+        await new Promise((resolve) => setImmediate(resolve));
+        events.push('stop ' + gateId);
+        return passed;
+      },
+      2,
+    );
+    assert.deepEqual(events, [
+      'start ' + guest,
+      'stop ' + guest,
+      'start ios-host',
+      'stop ios-host',
+    ]);
+    assert.deepEqual(
+      records.map((r) => r.name),
+      ['验证 pressay/ios-host', '验证 pressay/' + guest],
+    );
+    const stopped = await schedule(plan, async () => ({ status: 'failed', exitCode: 1 }), 2);
+    assert.deepEqual(
+      stopped.map((r) => r.name),
+      ['验证 pressay/' + guest],
+    );
+  }
 });

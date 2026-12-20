@@ -1,5 +1,5 @@
 import { batches, parallelBatch } from './pr/parallel.mjs';
-import { withReceipt } from './pr/reuse.mjs';
+import { contractDigest, withReceipt } from './pr/reuse.mjs';
 import { IOS_SIMULATOR_REQUIREMENTS } from '../../apps/mobile/scripts/ios-test-requirements.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -505,13 +505,23 @@ export function releaseStepDefinitionSha256(command) {
   );
 }
 
-/** The run environment a reused pass must share: toolchain, host, selected platforms, loader hooks and frozen candidate. */
+// Unreadable inputs must never turn two unrelated runs into a cache hit.
+function releaseContracts() {
+  try {
+    return contractDigest();
+  } catch {
+    return null;
+  }
+}
+
+/** A resumed run must also match the external inputs read by the product tests. */
 export function releaseRunEnvironment({ frozenCandidate = null } = {}) {
   return {
     node: process.version,
     host: `${process.platform}-${process.arch}`,
     pressayReleasePlatforms: selectedPressayReleasePlatforms(),
     nodeOptions: process.env.NODE_OPTIONS ?? '',
+    contractDigest: releaseContracts(),
     frozenCandidateSha256: frozenCandidate ? sha256(readFileSync(frozenCandidate)) : null,
   };
 }
@@ -524,7 +534,7 @@ export function releaseRunEnvironment({ frozenCandidate = null } = {}) {
  */
 export function reusableReleaseSteps(previous, { head, environment }, env = process.env) {
   const reusable = new Map();
-  if (env.DF_PRESSAY_RELEASE_FRESH === '1') return reusable;
+  if (env.DF_PRESSAY_RELEASE_FRESH === '1' || !environment?.contractDigest) return reusable;
   if (!previous || previous.head !== head || previous.sourceUnchanged !== true) return reusable;
   if (JSON.stringify(previous.environment) !== JSON.stringify(environment)) return reusable;
   for (const step of previous.steps ?? []) {
@@ -614,7 +624,10 @@ export function run(
   } finally {
     const after = identity();
     if (!source.dirty) {
-      sourceUnchanged = !after.dirty && after.head === source.head;
+      sourceUnchanged =
+        !after.dirty &&
+        after.head === source.head &&
+        releaseContracts() === environment.contractDigest;
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(
         file,

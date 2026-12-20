@@ -49,7 +49,7 @@ function directoryDigest(directory) {
   return digest(JSON.stringify(entries));
 }
 
-function contractDigest() {
+export function contractDigest() {
   const contracts = privateInput('contracts');
   if (!contracts) return 'standalone';
   const relative = path.relative(process.env.DF_PRESSAY_PRIVATE_ROOT, contracts);

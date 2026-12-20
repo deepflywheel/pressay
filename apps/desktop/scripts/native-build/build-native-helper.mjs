@@ -25,6 +25,14 @@ import {
 import { powerShellQuote } from '../../../../scripts/toolchain/scripts/windows-host/powershell.mjs';
 import { cacheNativeBuild } from './native-build-cache.mjs';
 
+const windowsTarget = process.platform === 'win32' || process.argv.includes('--windows');
+// The cache can probe dotnet before publish. First use of an isolated CLI
+// home must never append that home's tools directory to the user's PATH.
+if (windowsTarget) {
+  process.env.DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = '0';
+  process.env.DOTNET_CLI_HOME ||= path.join(desktopArtifacts, 'windows-helper/dotnet');
+}
+
 if (await cacheNativeBuild('helper')) process.exit(0);
 
 const builderPath = fileURLToPath(import.meta.url);
@@ -32,7 +40,7 @@ const appRoot = path.resolve(path.dirname(builderPath), '../..');
 /** Consistent with the minimumSystemVersion of electron-builder. */
 const MACOS_DEPLOYMENT_TARGET = '13.0';
 
-if (process.platform === 'win32' || process.argv.includes('--windows')) {
+if (windowsTarget) {
   const windowsArchitectures = process.argv.includes('--windows')
     ? ['x64', 'arm64']
     : [currentWindowsArchitecture()];
@@ -293,6 +301,7 @@ async function buildWindowsHelperOnHost(
       ')',
       '$dotnet = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1',
       "if (-not $dotnet) { throw '.NET 8 SDK 未安装' }",
+      "$env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = '0'",
       `$env:DOTNET_CLI_HOME = ${powerShellQuote(staging.guestPath('artifacts/dotnet'))}`,
       `$env:NUGET_PLUGINS_CACHE_PATH = ${powerShellQuote(staging.guestPath('artifacts/nuget-plugins'))}`,
       `& $dotnet @(${quotedArgs})`,
