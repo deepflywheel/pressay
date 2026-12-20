@@ -17,7 +17,10 @@ import { App, Audit, Login, Overview, Timing, TimingPage } from './main.js';
  * Accessable Name = Current Value + Description; Options only exist when the pop-up layer is open, and `data-key` is the value written back.
  */
 function selectTrigger(label: string): HTMLElement {
-  const dropdown = screen.queryByRole('button', { name: (name) => name.startsWith(`${label}:`) });
+  const scopes = document.querySelector<HTMLElement>('.lat-filters');
+  const dropdown = (scopes ? within(scopes) : screen).queryByRole('button', {
+    name: (name) => name.startsWith(`${label}:`),
+  });
   if (dropdown) return dropdown;
   const trigger = screen
     .getByText(label, { selector: '[data-slot="label"]' })
@@ -640,7 +643,9 @@ it.each(['en-US', 'zh-CN'])('耗时页 %s 的双分位图和诊断指标按固�
       />
     </LocaleProvider>,
   );
-  const bars = screen.getAllByRole('img');
+  const bars = within(
+    screen.getByRole('group', { name: locale === 'zh-CN' ? '耗时分布' : 'Latency percentiles' }),
+  ).getAllByRole('img');
   expect(bars).toHaveLength(8);
   expect(document.querySelectorAll('[data-metric-value]')).toHaveLength(19);
   for (const [index, key] of ['P50', 'P95', 'P99', 'Max'].entries()) {
@@ -1274,7 +1279,9 @@ it('耗时工具行：tab 在左、六个 sm 工具下拉在右；取数期间 t
   expect(selectTrigger('Client version').querySelector('.skeleton')).not.toBeNull();
   slow.resolve(ready);
 
-  expect(await screen.findAllByRole('img')).toHaveLength(8);
+  expect(
+    within(await screen.findByRole('group', { name: 'Latency percentiles' })).getAllByRole('img'),
+  ).toHaveLength(8);
   expect(document.querySelectorAll('[data-metric-value]')).toHaveLength(19);
   expect(selectedText('Client version')).toBe('1.10.0');
   expect(selectTrigger('Client version').hasAttribute('disabled')).toBe(false);
@@ -1325,7 +1332,9 @@ it('耗时首次取数失败：tab 与筛选仍在工具行，面板出 danger �
 
   await user.click(retry);
 
-  expect(await screen.findAllByRole('img')).toHaveLength(8);
+  expect(
+    within(await screen.findByRole('group', { name: 'Latency percentiles' })).getAllByRole('img'),
+  ).toHaveLength(8);
   expect(document.querySelectorAll('[data-metric-value]')).toHaveLength(19);
   expect(selectedText('Client version')).toBe('1.10.0');
 });
@@ -1547,7 +1556,12 @@ it.each(['en-US', 'zh-CN'])('%s 两个 tab 共用版本选项，新增版本同�
   expect(optionKeys(await openOptions(user, versionLabel))).toEqual(['1.11.0', '1.10.0', '1.9.0']);
 });
 
-it.each(['en-US', 'zh-CN'])('%s 结果菜单支持四类口述并跨 tab、刷新保留筛选', async (locale) => {
+it.each([
+  ['en-US', 'cancelled', 'Cancelled'],
+  ['en-US', 'empty', 'Silent audio'],
+  ['zh-CN', 'cancelled', '主动取消'],
+  ['zh-CN', 'empty', '音频无声'],
+] as const)('%s 结果菜单支持四类口述并跨 tab、刷新保留 %s 筛选', async (locale, value, title) => {
   sessionStorage.setItem(ADMIN_LOCALE_KEY, locale);
   const overview = vi.spyOn(adminApi, 'overview').mockResolvedValue(timingOverview);
   const user = userEvent.setup();
@@ -1568,26 +1582,21 @@ it.each(['en-US', 'zh-CN'])('%s 结果菜单支持四类口述并跨 tab、刷�
       : ['All results', 'Delivered', 'Failed', 'Cancelled', 'Silent audio'],
   );
   await user.keyboard('{Escape}');
-  for (const [value, title] of [
-    ['cancelled', chinese ? '主动取消' : 'Cancelled'],
-    ['empty', chinese ? '音频无声' : 'Silent audio'],
-  ]) {
-    await choose(user, label, title!);
-    await waitFor(() => expect(overview.mock.calls.at(-1)?.[1]?.timingOutcome).toBe(value));
-    await user.click(screen.getByRole('tab', { name: chinese ? '详情' : 'Details' }));
-    expect(selectedText(label)).toBe(title);
-    await screen.findByText(chinese ? '本周期暂无任务样本。' : 'No task samples in this period.');
-    await user.click(screen.getByRole('tab', { name: chinese ? '概览' : 'Overview' }));
-    expect(selectedText(label)).toBe(title);
-  }
+  await choose(user, label, title);
+  await waitFor(() => expect(overview.mock.calls.at(-1)?.[1]?.timingOutcome).toBe(value));
+  await user.click(screen.getByRole('tab', { name: chinese ? '详情' : 'Details' }));
+  expect(selectedText(label)).toBe(title);
+  await screen.findByText(chinese ? '本周期暂无任务样本。' : 'No task samples in this period.');
+  await user.click(screen.getByRole('tab', { name: chinese ? '概览' : 'Overview' }));
+  expect(selectedText(label)).toBe(title);
   rerender(
     <LocaleProvider>
       <TimingPage token="token" refreshKey={1} />
     </LocaleProvider>,
   );
-  await waitFor(() => expect(overview.mock.calls.at(-1)?.[1]?.timingOutcome).toBe('empty'));
+  await waitFor(() => expect(overview.mock.calls.at(-1)?.[1]?.timingOutcome).toBe(value));
 
-  expect(selectedText(label)).toBe(chinese ? '音频无声' : 'Silent audio');
+  expect(selectedText(label)).toBe(title);
 });
 
 it.each([undefined, null, 0] as const)(
@@ -1648,7 +1657,9 @@ it.each(['en-US', 'zh-CN'])('%s 终态分位图使用全部样本耗时，不借
     </LocaleProvider>,
   );
   expect(
-    screen
+    within(
+      screen.getByRole('group', { name: locale === 'zh-CN' ? '耗时分布' : 'Latency percentiles' }),
+    )
       .getAllByRole('img')
       .filter((_, i) => i % 2 === 0)
       .map((bar) => bar.textContent),

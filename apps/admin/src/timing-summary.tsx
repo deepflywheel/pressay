@@ -40,7 +40,7 @@ function Distribution({ data }: { data: Overview }) {
           {t('timing.stop_latency')}
         </span>
       </div>
-      <div className="lat-graph">
+      <div className="lat-graph" role="group" aria-label={t('timing.percentiles')}>
         {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} aria-hidden="true" className="lat-axis" style={{ bottom: i * 25 + '%' }}>
             <span>{formatter.format(step * i)}</span>
