@@ -20,9 +20,9 @@ export async function installDeterministicMicrophoneLevel(page: Page): Promise<v
 }
 
 /**
- * Tart's no-graphics aircraft does not output an audio clock, while Chromium's fake microphone can be activated.
- * `AudioWorkletNode` However, it does not receive samples naturally. No AudioChannel or IPC is replaced here: only held.
- * The real nodes it creates perform deterministic sampling and sealing of receipts at the message port; the processor itself has additional behavior tests.
+ * Drive the worklet port from a single timeline even when a guest starts
+ * producing microphone samples partway through a run. Keep the real capture
+ * channel, transport and clock observations.
  */
 export async function installDeterministicAudioClock(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -38,6 +38,15 @@ export async function installDeterministicAudioClock(page: Page): Promise<void> 
         super(context, name, options);
         if (name !== 'pressay-capture') return;
         state.__pressayE2eProcessor = this;
+        // A native worklet can continue advancing independently of our test
+        // clock. Never mix its frame positions with deterministic batches.
+        this.port.addEventListener('message', (event) => {
+          if (event.isTrusted && event.data.type === 'samples') event.stopImmediatePropagation();
+        });
+        Object.defineProperty(context, 'currentTime', {
+          configurable: true,
+          value: context.currentTime,
+        });
         const close = this.port.close.bind(this.port);
         this.port.close = () => {
           if (state.__pressayE2eProcessor === this) delete state.__pressayE2eProcessor;
