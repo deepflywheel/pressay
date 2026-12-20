@@ -272,3 +272,43 @@ it.each([
   expect(callbacks.onFailed).toHaveBeenCalledOnce();
   expect(session.running).toBe(false);
 });
+
+it('指令断流但允许恢复，停止后仅启动整段录音恢复', async () => {
+  const { session, callbacks } = await activeVoice();
+  const recover = vi.fn();
+  Object.assign(session, {
+    mode: 'command',
+    knownAudioGap: true,
+    canRecoverFile: () => true,
+    recoverFromFile: recover,
+  });
+  await session.stop();
+  expect(recover).toHaveBeenCalledOnce();
+  expect(callbacks.onDone).not.toHaveBeenCalled();
+  expect(callbacks.onFailed).not.toHaveBeenCalled();
+  session.cancel();
+});
+
+it('收到迟到的整理结果时即使已知指令存在缺口也不能完成改写', async () => {
+  const { session, callbacks } = await activeVoice();
+  Object.assign(session, { mode: 'command', knownAudioGap: true });
+  session.onPressayMessage({ type: 'refined', refinedText: '删除价格' });
+  expect(callbacks.onDone).not.toHaveBeenCalled();
+  expect(callbacks.onFailed).toHaveBeenCalledOnce();
+});
+
+it('进入安全输入时丢弃本地录音，不发取消消息也不封存音频', async () => {
+  const { session, store } = await activeVoice();
+  const { RecordingStore } = await import(rootPath + '/pressay/RecordingStore');
+  const { LocalRecorder } = await import(rootPath + '/pressay/LocalRecorder');
+  const recordings = new RecordingStore(store);
+  const recorder = LocalRecorder.start(recordings, 'a', id, 'dictation');
+  recorder.append(new Uint8Array(640));
+  const socket = session.pressaySocket;
+  Object.assign(session, { recorder, recording: { store: recordings, id } });
+  session.cancel(true);
+  expect(socket.send).not.toHaveBeenCalled();
+  expect(session.recordingId).toBe('');
+  expect(recordings.audioBytes('a', id)).toBe(0);
+  expect(recordings.list('a')).toEqual([]);
+});

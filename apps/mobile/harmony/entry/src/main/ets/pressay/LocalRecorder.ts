@@ -29,8 +29,14 @@ export class LocalRecorder {
     this.revoked = true;
     if (this.encoder !== null) codec.free(this.encoder);
     this.encoder = null;
-    if (this.file !== null) fs.closeSync(this.file);
-    this.file = null;
+    if (this.file !== null) {
+      try {
+        fs.closeSync(this.file);
+      } catch {
+        /* Removal must still run after a failed close. */
+      }
+      this.file = null;
+    }
     this.recordings.remove(this.ownerId, this.id);
   }
 

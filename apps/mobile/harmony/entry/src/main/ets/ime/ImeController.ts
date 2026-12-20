@@ -767,7 +767,7 @@ export class ImeController implements KeyboardActions {
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_NUMBER ||
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_SCREEN_LOCK ||
       this.inputPattern === inputMethodEngine.PATTERN_NEW_PASSWORD;
-    // Secure-input context (security.md): an in-flight run is sealed locally, with no requests and nothing
+    // Secure-input context (security.md): an in-flight run is discarded locally, with no requests and nothing
     // inserted into the host.
     if (this.secureInput) {
       if (this.session && this.session === this.pendingCapture) {
@@ -2577,9 +2577,9 @@ export class ImeController implements KeyboardActions {
     // Again whenever the account or its retention changes (e.g. switched to "do not save").
     const key = `${owner}\n${String(this.store.preferences(owner).historyRetention)}`;
     if (key === this.compactedOwner) return;
-    this.compactedOwner = key;
     try {
       this.store.compactKeyboardHistory(owner);
+      this.compactedOwner = key;
     } catch (error) {
       hilog.warn(0x5052, 'PressayIme', 'history compact failed: %{public}s', String(error));
     }

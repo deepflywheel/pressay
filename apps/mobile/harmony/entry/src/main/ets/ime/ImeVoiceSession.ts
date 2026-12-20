@@ -634,7 +634,7 @@ export class ImeVoiceSession {
     if (this.terminated) return;
     this.stopped = true;
     await this.closeMicrophone();
-    if (this.terminated) return;
+    if (!this.checkLogin()) return;
     this.callbacks.onPhase('refining');
     if (this.fileMode) {
       void this.recoverFromFile();
@@ -677,11 +677,10 @@ export class ImeVoiceSession {
     try {
       if (!discard && this.pressayReady && this.sameLogin())
         this.pressaySocket?.send(JSON.stringify({ type: 'cancel' }));
-      this.sealRecording(this.stopped, { cancelled: true });
-      if (discard && this.recorder && this.recording) {
-        this.recording.store.remove(this.recorder.ownerId, this.recorder.id);
+      if (discard && this.recorder) {
+        this.recorder.discard();
         this.recordingDiscarded = true;
-      }
+      } else this.sealRecording(this.stopped, { cancelled: true });
     } finally {
       this.close();
       this.callbacks.onPhase('idle');
@@ -958,7 +957,7 @@ export class ImeVoiceSession {
     this.pressaySocket = socket;
     const url = `${API_BASE_URL.replace(/^http/, 'ws')}${ticket.channelPath}?ticket=${encodeURIComponent(ticket.ticket)}`;
     socket.on('open', () => {
-      if (this.pressaySocket !== socket) return;
+      if (this.pressaySocket !== socket || !this.checkLogin()) return;
       // The run identity is already encoded in the channel path (issued by the server); start only declares
       // the configuration.
       socket.send(JSON.stringify({ type: 'start', config: this.config }));
@@ -1010,7 +1009,7 @@ export class ImeVoiceSession {
       );
     }
     socket.on('open', () => {
-      if (this.providerSocket !== socket) return;
+      if (this.providerSocket !== socket || !this.checkLogin()) return;
       for (const message of adapter.openMessages(input)) socket.send(message);
       if (adapter.readyOnOpen) this.onProviderReady();
     });
@@ -1062,6 +1061,8 @@ export class ImeVoiceSession {
         this.callbacks.onPhase('refining');
         break;
       case 'refined': {
+        if (this.mode === 'command' && this.knownAudioGap)
+          return this.fail(STREAM_LOST_MESSAGE, 'incomplete');
         const refined = typeof message.refinedText === 'string' ? message.refinedText : '';
         if (!refined.trim()) return this.fail('没有得到结果，请重试');
         const done = this.callbacks.onDone;
@@ -1116,7 +1117,7 @@ export class ImeVoiceSession {
   }
 
   private onProviderEvent(event: ProviderDecodeEvent): void {
-    if (this.terminated) return;
+    if (!this.checkLogin()) return;
     switch (event.kind) {
       case 'audioProgress':
         this.progress.update(
@@ -1480,7 +1481,7 @@ export class ImeVoiceSession {
 
   /** One attempt: a fresh ticket (a new requestId), then whatever is missing — the stream, the channel or both. */
   private async reconnect(): Promise<void> {
-    if (this.terminated || !this.reconnecting || this.reconnectInFlight) return;
+    if (!this.reconnecting || this.reconnectInFlight || !this.checkLogin()) return;
     const auth = this.auth;
     if (!auth) return;
     if (this.reconnectBudgetMs() <= 0) return this.giveUpReconnect();
@@ -1867,7 +1868,7 @@ export class ImeVoiceSession {
    * Its own timer bounds it; realtime timers keep running during a race.
    */
   private async recoverFromFile(): Promise<void> {
-    if (this.terminated || this.fileAttempt !== null) return;
+    if (this.fileAttempt !== null || !this.checkLogin()) return;
     const attempt: FileAttempt = { cancelled: false, session: null };
     this.fileAttempt = attempt;
     if (!this.fallbackAnnounced) {

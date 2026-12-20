@@ -5,8 +5,8 @@
  * process, so the manifest is the file the schema names.
  *
  * Writers: the input method creates and seals the recordings of its own runs; the main app patches recovery
- * fields (taskId, recoveredText, ...) and removes them. The two never write the same recording at the same time:
- * the app only touches a recording once the keyboard has sealed it (or it went stale).
+ * fields (taskId, recoveredText, ...) once sealed. Disabling retention also unlinks active captures. The
+ * writer checks the path on every append and before sealing.
  */
 import fs from '@ohos.file.fs';
 import cryptoFramework from '@ohos.security.cryptoFramework';

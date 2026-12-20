@@ -238,6 +238,7 @@ class PressayRecordingStore private constructor(private val context: Context) {
     val binding = auth()
     return synchronized(lock) { transient[id]?.takeIf { it.auth == binding }?.audio }
   }
+
   /** A secure-field transition discards both active and already sealed audio for the original run.
    * Unregister the capture immediately so a concurrent logout cannot turn it into an incomplete entry.
    * Queue deletion after any pending opening write, without waiting for the database on the IME thread.

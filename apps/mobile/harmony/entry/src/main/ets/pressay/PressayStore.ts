@@ -640,11 +640,12 @@ export class PressayStore {
    * there is no session, or the retention is "none" (do not save). Expired rows are dropped in the same rewrite.
    */
   appendKeyboardHistory(ownerId: string, entry: Record<string, unknown>): boolean {
-    const auth = this.authSnapshot();
-    if (auth.ownerId !== ownerId || !auth.accessToken || !isEntry(entry)) return false;
-    const retention = this.preferences(ownerId).historyRetention;
-    if (retention === 'none') return false;
+    if (!isEntry(entry)) return false;
     return this.withHistoryLock(() => {
+      const auth = this.authSnapshot();
+      if (auth.ownerId !== ownerId || !auth.accessToken) return false;
+      const retention = this.preferences(ownerId).historyRetention;
+      if (retention === 'none') return false;
       const deleted = this.historyRows(ownerId).deleted;
       if (deleted.has(String(entry.id))) return false;
       const kept = this.keptKeyboardHistory(ownerId, retention, deleted);

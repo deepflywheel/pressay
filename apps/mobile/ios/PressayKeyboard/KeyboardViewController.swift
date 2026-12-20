@@ -2565,7 +2565,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
             )
           )
         } else if !canInsert || (self.translationRun &&
-                  !PressayTranslationPolicy.writesHost(quality: metadata?["quality"] as? String)) {
+          !PressayTranslationPolicy.writesHost(quality: metadata?["quality"] as? String)) {
           // Do not automatically write to the host; only record in history and send a receipt for explicit recovery.
           self.liveText = ""
           self.partialText = ""

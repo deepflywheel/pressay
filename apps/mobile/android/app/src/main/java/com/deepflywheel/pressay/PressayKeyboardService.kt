@@ -173,6 +173,7 @@ class PressayKeyboardService :
 
   /** Undo / redo of the latest dictation; cleared on any key, a new run, and a new host session. */
   private val dictationUndo = PressayDictationUndo()
+
   /** Dictionary usage lines of delivered runs; holds the IDs already counted so a run counts once. */
   private val dictionaryUsage = PressayDictionaryUsage()
 
@@ -1234,8 +1235,9 @@ class PressayKeyboardService :
       writingContext = writingContext,
       instruction = instruction,
       onSuccess = { result, wordCount, delivery ->
+        if (!editApplying || runId != id) return@rewriteSelection
         activeRewrite = null
-        if (secureInput || runOwnerId != expectedOwner || store.ownerId() != expectedOwner) {
+        if (secureInput || runOwnerId != expectedOwner || runHistoryAuth != store.authSnapshot()) {
           finishEdit(null)
           return@rewriteSelection
         }
@@ -1251,11 +1253,12 @@ class PressayKeyboardService :
         writeBackCommandModeResult(id, selection, scope, instruction, result, delivery)
       },
       onFailure = { message, recovery ->
+        if (!editApplying || runId != id) return@rewriteSelection
         PressayDevLog.w(COMMAND_TAG) { "rewrite failed" }
         activeRewrite = null
         // Neither ineffective instructions nor service failures will change the selection; if the account has changed, it will be silently closed.
         runMetadata.remove(id)
-        if (!secureInput && runOwnerId == expectedOwner && store.ownerId() == expectedOwner) {
+        if (!secureInput && runOwnerId == expectedOwner && runHistoryAuth == store.authSnapshot()) {
           reportRunTerminal("run_failed", reason = "command_failed")
           finishEdit(null)
           showFailureNotice(

@@ -1,11 +1,26 @@
 package com.deepflywheel.pressay
 
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PressayVersionPolicyTest {
+  @Test fun 登录变更只通知仍在监听的键盘() {
+    var calls = 0
+    val listener: () -> Unit = { calls++ }
+    PressayVersionPolicy.observeInvalidations(listener)
+    try {
+      PressayVersionPolicy.notifySessionChanged()
+      assertEquals(1, calls)
+    } finally {
+      PressayVersionPolicy.removeInvalidations(listener)
+    }
+    PressayVersionPolicy.notifySessionChanged()
+    assertEquals(1, calls)
+  }
+
   private fun policy(minimum: String, recommended: String): JSONObject = JSONObject()
     .put("minimumVersion", minimum)
     .put("recommendedVersion", recommended)

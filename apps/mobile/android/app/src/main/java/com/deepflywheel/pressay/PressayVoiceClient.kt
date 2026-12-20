@@ -1815,10 +1815,16 @@ class PressayVoiceClient(
   /** An issued successor may no longer be replayable on this instance. Do not request another one. */
   private fun recoverRejectedContinuation(error: VoiceStartException?): Boolean {
     if (error == null || !PressaySpeechContinuityPolicy.recoverRejectedContinuation(
-        error.continuation, error.httpStatus, error.code, error.action, canRecoverFile()
+        error.continuation,
+        error.httpStatus,
+        error.code,
+        error.action,
+        canRecoverFile()
       ) || asrRace.winner != null || store.authSnapshot() != runAuthSnapshot ||
       !store.hasDataSendingConsent(runAuthSnapshot.ownerId)
-    ) return false
+    ) {
+      return false
+    }
     stopReconnecting()
     fail(serviceFailureMessage())
     return true

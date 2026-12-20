@@ -130,8 +130,7 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
 
   // Do not yield the JS queue between clearing the marker and invoking the SDK.
   @ReactMethod(isBlockingSynchronousMethod = true)
-  fun clearPlayCancellation(token: String, id: String): Boolean =
-    runCatching { playCancellation.clear(token, id) }.getOrDefault(false)
+  fun clearPlayCancellation(token: String, id: String): Boolean = runCatching { playCancellation.clear(token, id) }.getOrDefault(false)
 
   @ReactMethod
   fun getPurchaseInstallation(promise: Promise) {

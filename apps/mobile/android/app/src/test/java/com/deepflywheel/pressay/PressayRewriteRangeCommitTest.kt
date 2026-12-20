@@ -15,22 +15,27 @@ class PressayRewriteRangeCommitTest {
   private val writes = mutableListOf<String>()
 
   private fun connection(accept: () -> Boolean) = Proxy.newProxyInstance(
-    javaClass.classLoader, arrayOf(InputConnection::class.java)
+    javaClass.classLoader,
+    arrayOf(InputConnection::class.java)
   ) { _, method, args ->
     when (method.name) {
       "beginBatchEdit" -> true
+
       "setSelection" -> {
         selection = (args[0] as Int) to (args[1] as Int)
         true
       }
+
       "commitText" -> {
         writes.add(method.name)
         accept().also { if (it) text = text.replaceRange(selection.first, selection.second, args[0].toString()) }
       }
+
       "endBatchEdit" -> {
         ended = true
         false
       }
+
       else -> error("Unexpected editor call: ${method.name}")
     }
   } as InputConnection
