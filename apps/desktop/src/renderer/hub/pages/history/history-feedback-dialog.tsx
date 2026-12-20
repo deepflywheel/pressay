@@ -9,7 +9,7 @@ import { bridge } from '../../../shared/bridge.js';
 import { useDesktopLocalization } from '../../../shared/i18n.js';
 import { Modal, ModalBody, ModalFooter } from '../../../shared/modal.js';
 import { InfoIcon } from '../../../shared/icons.js';
-import type { HistoryRecord } from './history-records.js';
+import { recordingStatus, type HistoryRecord } from './history-records.js';
 import { useRecordingAvailable } from './recording-availability.js';
 
 /**
@@ -25,13 +25,6 @@ import { useRecordingAvailable } from './recording-availability.js';
  * If everything is successful, a pop-up will appear to indicate success immediately. The "Send" button will be locked, and all other pathways will be closed.
  */
 type Phase = 'editing' | 'sending' | 'sent' | 'audio_failed' | 'retrying';
-
-/** The lines without a text description are displayed in the card with the same status description as the historical lines; the lines pending restoration in the history are buttons rather than sentences, so here it reverts to a neutral description. */
-function emptyEntryNote(record: HistoryRecord): MessageKey {
-  if (record.recording?.noSpeech) return 'recordings.no_speech';
-  if (record.recording?.cancelled) return 'recordings.cancelled';
-  return 'feedback.entry_empty';
-}
 
 export function HistoryFeedbackDialog({
   record,
@@ -202,7 +195,13 @@ export function HistoryFeedbackDialog({
                     {record.text}
                   </p>
                 ) : (
-                  <p className="text-muted">{t(emptyEntryNote(record))}</p>
+                  <p className="text-muted">
+                    {t(
+                      record.recording
+                        ? `recordings.${recordingStatus(record.recording)}`
+                        : 'feedback.entry_empty',
+                    )}
+                  </p>
                 )}
               </div>
             </div>

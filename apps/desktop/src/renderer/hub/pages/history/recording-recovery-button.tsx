@@ -4,6 +4,7 @@ import type { RecordingManifest } from '@pressay/local-storage';
 import type { MessageKey } from '../../../../shared/i18n.js';
 import { bridge } from '../../../shared/bridge.js';
 import { InfoIcon, RetryIcon } from '../../../shared/icons.js';
+import { recordingStatus } from './history-records.js';
 
 type Translate = (key: MessageKey) => string;
 /** The results are read back through a unified list. Late recovery return values cannot insert old account text into the current page. */
@@ -97,11 +98,7 @@ export function RecordingStatusNote({
   ]
     .filter(Boolean)
     .join(' ');
-  const status = recording.noSpeech
-    ? 'no_speech'
-    : recording.cancelled
-      ? 'cancelled'
-      : 'unfinished';
+  const status = recordingStatus(recording);
   return (
     <>
       <span className="inline-flex items-center gap-1 text-muted">
