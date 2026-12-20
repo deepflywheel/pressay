@@ -36,7 +36,11 @@ export default defineConfig({
   server: {
     port: adminPort,
     proxy: {
-      '/api': process.env['PRESSAY_SERVER_ORIGIN'] ?? 'http://127.0.0.1:10040',
+      '/api': {
+        target: process.env['PRESSAY_SERVER_ORIGIN'] ?? 'http://127.0.0.1:10040',
+        // The Admin API compares the browser's Origin with the original Host, including its port.
+        changeOrigin: false,
+      },
     },
   },
   preview: { port: adminPort },
