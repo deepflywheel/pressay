@@ -51,7 +51,7 @@ class PressayVoiceClient(
     fun onLevel(level: Float)
     fun onLive(liveText: String, partialText: String)
     fun onWarning(remainingMs: Long, urgent: Boolean)
-    fun onTerminal(outcome: PressayVoiceOutcome)
+    fun onTerminal(requestId: String, outcome: PressayVoiceOutcome)
     fun onQuotaNotice(notice: PressayQuotaNotice)
     fun onSpeechFallback(quota: Boolean) {}
   }
@@ -82,7 +82,8 @@ class PressayVoiceClient(
     val action: PressayClientAction,
     val code: String? = null,
     /** HTTP status of the ticket rejection; null when no request was sent (no token / consent). */
-    val httpStatus: Int? = null
+    val httpStatus: Int? = null,
+    val continuation: Boolean = false
   ) : IllegalStateException(action.wireValue)
 
   private val store = PressayStore.forContext(context)
@@ -461,6 +462,7 @@ class PressayVoiceClient(
     if (recording.get() || pressaySocket != null || providerSocket != null) return
     if (store.authSnapshot() != auth || !store.hasDataSendingConsent(auth.ownerId)) {
       callback.onTerminal(
+        requestedRunId,
         PressayVoiceOutcome.Failed(
           PressayVoiceOutcome.FailureKind.SERVICE,
           nativeStrings.get(R.string.error_data_sending_consent_required),
@@ -478,7 +480,7 @@ class PressayVoiceClient(
           PressayVoiceOutcome.Recovery.MAIN_APP
         )
       }
-      callback.onTerminal(outcome)
+      callback.onTerminal(requestedRunId, outcome)
       return
     }
     startedAt = pressAtTicks
@@ -652,6 +654,7 @@ class PressayVoiceClient(
         )
         val capturedAuth = runAuthSnapshot
         if (store.authSnapshot() != capturedAuth) return@thread
+        if (recoverRejectedContinuation(rejection)) return@thread
         val quotaExhausted = error is VoiceStartException && error.code == "quota_exhausted"
         val canUseBackup = quotaExhausted && localRecording && quotaContinuationTicket == null &&
           (fileRecoveryEnabled || capturedAuth.accessToken?.let { requestQuotaSnapshot(it)?.realtime } == true)
@@ -749,7 +752,7 @@ class PressayVoiceClient(
     val ticket = PressayTicketHedge.execute(ticketHttp, request, abandoned, onSettled = onGrantSettled) { response ->
       if (!response.isSuccessful) {
         val failure = PressayTicketFailureReader.read(response)
-        throw VoiceStartException(failure.action, failure.code, response.code)
+        throw VoiceStartException(failure.action, failure.code, response.code, continuationTicket != null)
       }
       val payload = JSONObject(response.body?.string() ?: throw IllegalStateException(nativeStrings.get(R.string.error_voice_response_empty)))
       val rawGrant = payload.getJSONObject("providerGrant")
@@ -1144,7 +1147,7 @@ class PressayVoiceClient(
       audioEncodingFailed = true
       return@synchronized false
     }
-    bytes.isEmpty() || socket.send(bytes.toByteString())
+    bytes.isEmpty() || (store.authSnapshot() == runAuthSnapshot && socket.send(bytes.toByteString()))
   }
 
   private fun drainAudio(includeTail: Boolean): Boolean = synchronized(audioLock) {
@@ -1427,7 +1430,12 @@ class PressayVoiceClient(
       if (terminated.get()) return
       transitionTo(PressayRunPhase.REFINING)
     }
-    when (PressayFileRecoveryRoute.atStop(fileRecoveryRequired, knownAudioGap, canRecoverFile())) {
+    when (PressayFileRecoveryRoute.atStop(fileRecoveryRequired, knownAudioGap, canRecoverFile(), config.optString("mode") == "command")) {
+      PressayFileRecoveryRoute.AtStop.REJECT_INCOMPLETE_COMMAND -> {
+        asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.INCOMPLETE)
+        fail(serviceFailureMessage(), allowFile = false)
+      }
+
       // Realtime is already known to be over (e.g. the hedged ticket request definitively failed), or a dropped
       // stream left a gap the reconnected one cannot fill: no fallback delay.
       PressayFileRecoveryRoute.AtStop.RECOVER_FILE_NOW -> if (fileRecoveryRequired) {
@@ -1550,7 +1558,7 @@ class PressayVoiceClient(
     val encodingDrained = synchronized(audioLock) {
       try {
         val tail = (liveOpusEncoder ?: error("audio_encoding_failed")).finish()
-        tail.isEmpty() || socket?.send(tail.toByteString()) == true
+        tail.isEmpty() || (store.authSnapshot() == runAuthSnapshot && socket?.send(tail.toByteString()) == true)
       } catch (_: Throwable) {
         audioEncodingFailed = true
         false
@@ -1804,6 +1812,24 @@ class PressayVoiceClient(
     main.removeCallbacks(reconnectDeadline)
   }
 
+  /** An issued successor may no longer be replayable on this instance. Do not request another one. */
+  private fun recoverRejectedContinuation(error: VoiceStartException?): Boolean {
+    if (error == null || !PressaySpeechContinuityPolicy.recoverRejectedContinuation(
+        error.continuation,
+        error.httpStatus,
+        error.code,
+        error.action,
+        canRecoverFile()
+      ) || asrRace.winner != null || store.authSnapshot() != runAuthSnapshot ||
+      !store.hasDataSendingConsent(runAuthSnapshot.ownerId)
+    ) {
+      return false
+    }
+    stopReconnecting()
+    fail(serviceFailureMessage())
+    return true
+  }
+
   private fun reconnectAttemptFailed() {
     reconnectInFlight = false
     scheduleReconnect()
@@ -1890,7 +1916,9 @@ class PressayVoiceClient(
       } catch (error: Throwable) {
         synchronized(asrRace) {
           if (generation != connectionGeneration || !reconnecting || terminated.get()) return@thread
-          val action = (error as? VoiceStartException)?.action
+          val rejection = error as? VoiceStartException
+          if (recoverRejectedContinuation(rejection)) return@thread
+          val action = rejection?.action
           // Authentication, quota, and non-retry errors are not continued; immediate failure handling is performed according to the corresponding failure mode.
           if (action == null || PressaySpeechContinuityPolicy.retryable(action)) {
             reconnectAttemptFailed()
@@ -1935,7 +1963,7 @@ class PressayVoiceClient(
           )
         )
     }
-    if (!inputComplete) {
+    if (!inputComplete || (knownAudioGap && config.optString("mode") == "command" && !fileTextChannelActive)) {
       fail(serviceFailureMessage())
       return
     }
@@ -1959,8 +1987,10 @@ class PressayVoiceClient(
     // Stable transcription = The original text that has been submitted for the channel plus the tail section that has not been submitted; the instructions for the instruction mode run take it.
     val transcript = committedRaw + pendingSegment
     val rawTranscript = rawTranscript()
+    val completedId = runId
     main.post {
       callback.onTerminal(
+        completedId,
         PressayVoiceOutcome.Completed(
           refined,
           language,
@@ -1999,10 +2029,8 @@ class PressayVoiceClient(
     } else {
       PressayVoiceOutcome.Empty
     }
-    main.post {
-      callback.onPhase(PressayRunPhase.IDLE)
-      callback.onTerminal(outcome)
-    }
+    val completedId = runId
+    main.post { callback.onTerminal(completedId, outcome) }
     close()
   }
 
@@ -2174,7 +2202,11 @@ class PressayVoiceClient(
    * Do not send channel cancel messages; application layer network payload will not be generated again after the security context is established.
    */
   fun abortForSecureInput() {
-    if (!terminated.compareAndSet(false, true)) return
+    // Even an already queued terminal will be ignored by the service. Remove its disk copy too.
+    if (!terminated.compareAndSet(false, true)) {
+      if (localRecording) recordings.discardSecureRun(runId, runAuthSnapshot)
+      return
+    }
     asrDiagnostics.freeze()
     stopped = true
     inputSealed = true
@@ -2182,6 +2214,7 @@ class PressayVoiceClient(
     main.removeCallbacks(warningTick)
     main.removeCallbacks(connectionTimeout)
     stopRecording()
+    if (localRecording) recordings.discardSecureRun(runId, runAuthSnapshot)
     close()
   }
 
@@ -2238,7 +2271,8 @@ class PressayVoiceClient(
     stopRecording()
     if (localRecording) runCatching { recordings.finish(runId, false) }
     transitionTo(PressayRunPhase.FAILED)
-    main.post { callback.onTerminal(PressayVoiceOutcome.Failed(if (audioEncodingFailed && kind == PressayVoiceOutcome.FailureKind.SERVICE) PressayVoiceOutcome.FailureKind.AUDIO_ENCODING else kind, message, recovery)) }
+    val failedId = runId
+    main.post { callback.onTerminal(failedId, PressayVoiceOutcome.Failed(if (audioEncodingFailed && kind == PressayVoiceOutcome.FailureKind.SERVICE) PressayVoiceOutcome.FailureKind.AUDIO_ENCODING else kind, message, recovery)) }
     close()
   }
 

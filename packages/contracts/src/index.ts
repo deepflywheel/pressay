@@ -587,6 +587,8 @@ export type { LegalAcceptance, GoogleStartBody, AppleStartBody } from './http/v1
 export {
   DESKTOP_LOGIN_METHOD_SCHEMA,
   DESKTOP_LOGIN_CONTEXT_SCHEMA,
+  WEBSITE_LOGIN_RECEIPT_HEADER,
+  WEBSITE_LOGIN_RECEIPT_SCHEMA,
 } from './common/desktop-login.js';
 export type { DesktopLoginMethod, DesktopLoginContext } from './common/desktop-login.js';
 

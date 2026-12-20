@@ -181,6 +181,20 @@ describe('文本交付', () => {
     expect(insertion).toContain('deadline: min(limit, deadline ?? limit)');
   });
 
+  it('归档阻塞期间收到的取消在发出原生粘贴和超时复制之前都被核对', () => {
+    const main = readFileSync(path.join(appRoot, 'native/mac-helper/Sources/main.swift'), 'utf8');
+    const record = main.indexOf('InsertionCancellations.shared.record(id)');
+    expect(record).toBeGreaterThan(-1);
+    expect(record).toBeLessThan(main.indexOf('DispatchQueue.main.async { dispatch(command:'));
+    const insertion = functionBody('private static func insertViaPasteboard(');
+    const check = insertion.indexOf('!InsertionCancellations.shared.contains(requestId)');
+    expect(check).toBeGreaterThan(insertion.indexOf('takeUserArchive('));
+    expect(check).toBeLessThan(insertion.indexOf('pasteChord.postIfIdle()'));
+    expect(functionBody('private static func finishUnconsumed(')).toContain(
+      'InsertionCancellations.shared.contains(paste.requestId)',
+    );
+  });
+
   it('取消只影响同一在途请求，未发键时才安全还原旧剪贴板', () => {
     const cancel = functionBody('static func cancelInsertion(');
     expect(cancel).toContain('paste.requestId == requestId, paste.state == .waiting');

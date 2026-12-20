@@ -45,6 +45,11 @@ sealed interface PressayVoiceOutcome {
   enum class Recovery { NONE, MAIN_APP, UPGRADE_PRO }
 }
 
+/** A terminal callback belongs to the recording that produced it, including startup failures. */
+internal object PressayKeyboardTerminal {
+  fun accepts(requestId: String, activeId: String?, recording: Boolean) = recording && requestId == activeId
+}
+
 /** `refined` is a successful termination state; the blank can only be represented by an independent no-speech error and cannot be falsely represented as Empty. */
 object PressayRefinedTextPolicy {
   fun accepts(text: String): Boolean = text.isNotBlank()

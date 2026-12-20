@@ -23,6 +23,7 @@ import { uniformTypeDescriptor } from '@kit.ArkData';
 import { PressayStore } from './PressayStore';
 import { sealContext as sealContextEnvelope } from './ContextSeal';
 import { appRecorders } from './PressayRecordingStoreModule';
+import { RecordingStore } from './RecordingStore';
 import { CLIENT_KIND, CLIENT_VERSION, ClientPolicy } from './ClientPolicy';
 import { SPEECH_TIMING } from '../generated/PressayRunPhase.generated';
 import commonEventManager from '@ohos.commonEventManager';
@@ -253,6 +254,13 @@ export class PressayMobileRuntimeModule extends TurboModule {
   async writeAccount(ownerId: string, json: string): Promise<void> {
     await this.ready;
     this.store.writeState(this.store.accountFile(ownerId), json);
+    const recordings = new RecordingStore(this.store);
+    if (recordings.retention(ownerId) === 'none') {
+      for (const recorder of appRecorders.values()) {
+        if (recorder.ownerId === ownerId) recorder.discard();
+      }
+      recordings.list(ownerId);
+    }
   }
 
   async writeDictionary(ownerId: string, fileJson: string, vocabularyJson: string): Promise<void> {

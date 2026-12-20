@@ -91,6 +91,7 @@
     "cancelled",
     "createdAt",
     "id",
+    "inputMode",
     "mode",
     "noSpeech",
     "recoveredText",

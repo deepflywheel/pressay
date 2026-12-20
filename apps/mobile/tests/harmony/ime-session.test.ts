@@ -16,7 +16,7 @@ vi.mock('@ohos.file.fs', () => ({
     OpenMode: { CREATE: 1, WRITE_ONLY: 2 },
     openSync: (name: string) => {
       files.set(name, '');
-      return { fd: 1 };
+      return { fd: 1, tryLock: vi.fn() };
     },
     closeSync: vi.fn(),
     accessSync: (name: string) => name === 'root' || files.has(name),

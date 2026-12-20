@@ -175,9 +175,12 @@ export function stopRoute(input: {
   fileRecoveryRequired: boolean;
   knownAudioGap: boolean;
   canRecoverFile: boolean;
-}): 'recover_file' | 'finish_realtime' {
-  if (input.fileRecoveryRequired) return 'recover_file';
-  return input.knownAudioGap && input.canRecoverFile ? 'recover_file' : 'finish_realtime';
+  command?: boolean;
+}): 'recover_file' | 'finish_realtime' | 'reject_incomplete_command' {
+  if (input.fileRecoveryRequired || (input.knownAudioGap && input.canRecoverFile))
+    return 'recover_file';
+  if (input.knownAudioGap && input.command) return 'reject_incomplete_command';
+  return 'finish_realtime';
 }
 
 /** Wait before the [attempt]th (from 0) reconnect; the last step repeats (Android `PressaySpeechContinuityPolicy`). */
@@ -209,6 +212,12 @@ export function reconnectRetryable(outcome: GrantOutcome): boolean {
     case 'invalid':
       return true;
     case 'http':
+      if (
+        outcome.code === 'quota_exhausted' ||
+        outcome.code === 'client_unsupported' ||
+        outcome.code === 'unauthorized'
+      )
+        return false;
       return outcome.status === 429 || outcome.status >= 500;
     default:
       return false;

@@ -440,7 +440,7 @@ function HistoryRow({
   // Always showing "Retry": Lines without text (cancelled, audio silent, pending recovery), as well as unfinished or unknown fragments of ASR; all require the native recording to be available.
   const retry = (!hasText || entry.asrIncomplete) && available;
   // "Retry Transcription" does not provide instructions or translation records. Their text is model results rather than recognized words. Re-identification will simply replace the results with the recognized original text.
-  const modelResult = command || entry.history?.inputMode === 'translation';
+  const modelResult = entry.mode === 'command' || entry.mode === 'translation';
   const retryTranscript = hasText && !modelResult && available;
   // Fault recording actions often display: no text, ASR incomplete, delivery failed, or just recovered failed; a clear silence does not count as a fault, and it only appears when retrying is still possible.
   const needsAttention =

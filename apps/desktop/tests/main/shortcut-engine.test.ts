@@ -451,6 +451,18 @@ it('短组合过期后补齐指令，以新候选计时和预录', () => {
   ]);
 });
 
+it('组合停录手势只在全部松开时确定授权终点', () => {
+  const { engine, events } = setup(['Fn', 'Space']);
+  engine.handleKeys(['Fn', 'Space'], { atTicks: 100, clockId: 'native' });
+  engine.handleKeys(['Fn'], { atTicks: 180, clockId: 'native' });
+  expect(events).toHaveLength(1);
+  engine.handleKeys([], { atTicks: 300, clockId: 'native' });
+  expect(events.at(-1)).toMatchObject({
+    type: 'tap',
+    timing: { pressAtTicks: 100, eventAtTicks: 300, clockId: 'native' },
+  });
+});
+
 it('扩展组合按新命中的原生时间截止，重复状态和部分松开均不续时', () => {
   const { engine, events } = setup(['RightOption']);
   engine.setBindings({ dictation: ['RightOption'], command: ['RightOption', 'Space'] });

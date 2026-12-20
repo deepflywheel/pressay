@@ -478,6 +478,13 @@ export class NativeHelper extends EventEmitter {
     return { checked: Boolean(data['checked']), available: Boolean(data['available']) };
   }
 
+  async captureClock(): Promise<NativeKeyTiming> {
+    const { atTicks, clockId } = await this.request('capture-clock', {}, 1_000);
+    if (typeof atTicks !== 'number' || !Number.isFinite(atTicks) || typeof clockId !== 'string')
+      throw new Error('Missing capture clock');
+    return { atTicks, clockId };
+  }
+
   cancelInsertion(): void {
     this.insertionGeneration++;
     if (!this.child?.stdin.writable) return;

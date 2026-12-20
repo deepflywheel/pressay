@@ -474,6 +474,33 @@ describe('邮箱验证码', () => {
     expect(signIn.querySelector('.spinner')).toBeNull();
   });
 
+  it.each([false, true])(
+    '只有本标签成功创建会话且原交接流程未被替换才记录自动交接回执，替换流程=%s',
+    async (replaceFlow) => {
+      const key = 'pressay.desktop-login';
+      const context = {
+        flow: 'f'.repeat(43),
+        challenge: 'c'.repeat(43),
+        expires: Date.now() + 60000,
+      };
+      sessionStorage.setItem(key, JSON.stringify(context));
+      at('/en/login/', '?next=%2Fen%2Fdesktop-login%2F');
+      await toCodeStep();
+      expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual(context);
+      await type(codeInput(), '654321');
+      const receipt = 'a'.repeat(64);
+      const newer = { ...context, flow: 'g'.repeat(43) };
+      routes[props.websiteSessionEndpoint] = () => {
+        if (replaceFlow) sessionStorage.setItem(key, JSON.stringify(newer));
+        return new Response(null, { status: 204, headers: { 'X-Pressay-Login-Receipt': receipt } });
+      };
+      await submit('[data-code-form]');
+      expect(replace).toHaveBeenCalledWith('/en/desktop-login/');
+      expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual(
+        replaceFlow ? newer : { ...context, fresh: true, loginReceipt: receipt },
+      );
+    },
+  );
   it('登录成功广播登录态变化并回到当前语言首页', async () => {
     await toCodeStep();
     await type(codeInput(), '654321');

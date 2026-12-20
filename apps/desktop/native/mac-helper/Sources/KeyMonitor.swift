@@ -16,8 +16,8 @@ import Foundation
 /// Currently, tap runs on its own thread and runloop, and immediately returns after determining whether it is currently bound.
 /// The host pointer is observed by an independent listen-only tap, and does not enter this active filter that may swallow shortcut keys.
 ///
-/// **2. Swallow the complete combination only.** `defaultTap` Wait for each key to be pressed before allowing us to proceed, so only when the complete combination is formed
-/// Swallow the last event and its release; other events are passed through immediately to prevent further triggering of the target application.
+/// **2. Preserve the host selection.** Delay ordinary key-downs that could start a shortcut until
+/// the next input resolves the prefix. Pass inert modifiers through without changing their flags.
 ///
 /// **3. Only report the binding key.** The pending additional key is only set as an opaque sentry to prevent false triggering; only the user
 /// Report the key names that are allowed to be bound temporarily only when the shortcut recording is started, and retract them immediately after the recording ends.
@@ -53,6 +53,7 @@ final class KeyMonitor {
   private var heldSince: [Int64: TimeInterval] = [:]
   /// The last event swallowed up during the formation of the complete shortcut, and its release must also be swallowed up.
   private var swallowedKeyCodes: Set<Int64> = []
+  private var pendingPrefix: [(code: Int64, event: CGEvent)] = []
   /// After the just-swallowed Fn is released, macOS will send out a pair of 🌐 (179) keys; they are part of the same press and are waiting to be swallowed together.
   private var globeFollowUpPending = false
   private var lastBroadcast: Set<String> = []
@@ -202,8 +203,9 @@ final class KeyMonitor {
         // Passive listening is only returned when there are no bindings; the complete shortcut keys must be isolated for normal operation.
         options: needsSwallow ? .defaultTap : .listenOnly,
         eventsOfInterest: CGEventMask(mask),
-        callback: { _, type, event, _ in
-          if KeyMonitor.shared.handle(type: type, event: event) { return nil }
+        callback: { proxy, type, event, _ in
+          // Post directly downstream of this tap, before the event that disqualified the prefix.
+          if KeyMonitor.shared.handle(type: type, event: event, replay: { $0.tapPostEvent(proxy) }) { return nil }
           return Unmanaged.passUnretained(event)
         },
         userInfo: nil
@@ -242,6 +244,7 @@ final class KeyMonitor {
     otherPressedKeyCodes.removeAll()
     heldSince.removeAll()
     swallowedKeyCodes.removeAll()
+    pendingPrefix.removeAll()
     globeFollowUpPending = false
     lock.unlock()
     if hadKeys { broadcast() }
@@ -263,7 +266,7 @@ final class KeyMonitor {
   ///
   /// This function is executed on the critical path of the entire system keyboard: it only performs collection reading/writing, single judgment, or asynchronous delivery.
   /// Both serialization and IPC are handled by the asynchronous write queue of `HelperProtocol.emit`, and no other operations are allowed to wait here.
-  private func handle(type: CGEventType, event: CGEvent) -> Bool {
+  private func handle(type: CGEventType, event: CGEvent, replay: (CGEvent) -> Void) -> Bool {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
       if let tap = eventTap { CGEvent.tapEnable(tap: tap, enable: true) }
@@ -284,6 +287,7 @@ final class KeyMonitor {
       let wasSwallowed = removeSwallowedOnRelease(keyCode: keyCode, isDown: modifier.isDown)
       if keyCode == Self.fnKeyCode { noteFnTransition(isDown: modifier.isDown, releaseSwallowed: wasSwallowed) }
       recordKey(name: modifier.name, keyCode: keyCode, isDown: modifier.isDown)
+      _ = resolvePrefix(event, keyCode: keyCode, isDown: modifier.isDown, replay: replay)
       broadcast()
       let newlySwallowed = modifier.isDown && swallowIfComplete(keyCode: keyCode)
       return wasSwallowed || newlySwallowed
@@ -296,9 +300,10 @@ final class KeyMonitor {
       if isDown { dropStaleKeys(beforePressOf: keyCode) }
       let wasSwallowed = removeSwallowedOnRelease(keyCode: keyCode, isDown: isDown)
       recordKey(name: name, keyCode: keyCode, isDown: isDown)
+      let held = resolvePrefix(event, keyCode: keyCode, isDown: isDown, replay: replay)
       broadcast()
       let newlySwallowed = isDown && swallowIfComplete(keyCode: keyCode)
-      let swallowed = wasSwallowed || newlySwallowed
+      let swallowed = held || wasSwallowed || newlySwallowed
       if
         isDown,
         keyCode == 48,
@@ -345,7 +350,43 @@ final class KeyMonitor {
     return true
   }
 
-  /// The complete combination only triggers the current event; there are no system actions for the previous modifier keys, so no need to save or replay them temporarily.
+  /// A key such as Space can replace selected text before Fn arrives. Keep only the original
+  /// key-down for each live prefix key. Auto-repeat commits ordinary typing, never a later shortcut.
+  private func resolvePrefix(
+    _ event: CGEvent, keyCode: Int64, isDown: Bool, replay: (CGEvent) -> Void
+  ) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    if isDown && swallowedKeyCodes.contains(keyCode) { return true }
+    if !captureMode && otherPressedKeyCodes.isEmpty && isDown {
+      if capturedBindings.contains(pressedKeys) {
+        for item in pendingPrefix { swallowedKeyCodes.insert(item.code) }
+        pendingPrefix.removeAll()
+        return false
+      }
+      if capturedBindings.contains(where: { pressedKeys.isStrictSubset(of: $0) }) {
+        if event.type == .flagsChanged { return false }
+        if event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
+           !pendingPrefix.contains(where: { $0.code == keyCode }),
+           let saved = event.copy() {
+          pendingPrefix.append((keyCode, saved))
+          return true
+        }
+      }
+    }
+    // A replayed key that is still physically down must veto later shortcut matches until release.
+    for item in pendingPrefix {
+      if heldSince[item.code] != nil, let name = Self.physicalName(for: item.code) {
+        pressedKeys.remove(name)
+        otherPressedKeyCodes.insert(item.code)
+      }
+      replay(item.event)
+    }
+    pendingPrefix.removeAll()
+    return false
+  }
+
+  /// The prefix is already resolved. The final non-inert event belongs to Pressay.
   private func swallowIfComplete(keyCode: Int64) -> Bool {
     lock.lock()
     defer { lock.unlock() }
@@ -625,6 +666,7 @@ final class KeyMonitor {
       "keys:\(Self.otherKeySentinel)", "key-monitor:stale-keys-pruned", "keys:", "keys:RightOption", "keys:",
     ]
 
+    let reversePrefix = testReversePrefix()
     let stalePruning = staleOtherPruned && staleOtherNoLongerVetoes && heldOtherStillVetoes
       && staleNamedPruned && boundKeyKept && modifiersKept && releaseReportedAfterPrune
 
@@ -641,8 +683,9 @@ final class KeyMonitor {
       withEscape.contains("Escape") &&
       returnReleaseAcrossObservationChanges &&
       keypadEnterReleaseAcrossObservationChanges &&
-      stalePruning
+      stalePruning && reversePrefix
     return [
+      "reversePrefix": reversePrefix,
       "bareOptionPassedThrough": bareOptionPassedThrough,
       "rightOptionTranslationMatches": rightOptionTranslationMatches,
       "rightOptionSpaceSwallowed": rightOptionSpaceSwallowed,
@@ -666,6 +709,38 @@ final class KeyMonitor {
       "modifiersNeverPruned": modifiersKept,
       "releaseReportedAfterPrune": releaseReportedAfterPrune,
     ]
+  }
+
+  private func testReversePrefix() -> Bool {
+    emitMessage = { _ in }
+    defer { resetPressedKeys(); emitMessage = HelperProtocol.emit }
+    setBindings([["Fn"], ["Fn", "Space"]])
+    var replayed: [Int64] = []
+    func send(_ code: CGKeyCode, _ down: Bool, repeatKey: Bool = false) -> Bool {
+      guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { return false }
+      event.flags = code == 63 && down ? .maskSecondaryFn : []
+      event.type = code == 63 ? .flagsChanged : (down ? .keyDown : .keyUp)
+      event.setIntegerValueField(.keyboardEventAutorepeat, value: repeatKey ? 1 : 0)
+      return handle(type: event.type, event: event) {
+        replayed.append($0.getIntegerValueField(.keyboardEventKeycode))
+      }
+    }
+    guard send(49, true), send(63, true), send(63, false), send(49, false), replayed.isEmpty else { return false }
+    guard send(49, true), !send(49, false), replayed == [49] else { return false }
+    guard send(49, true), !send(0, true), !send(0, false), !send(49, false), replayed == [49, 49] else { return false }
+    guard send(49, true), !send(49, true, repeatKey: true), !send(63, true),
+          !send(63, false), !send(49, false), replayed == [49, 49, 49] else { return false }
+    return broadcastSnapshot().isEmpty
+  }
+
+  // Keep each sample boundary ordered with the key snapshots on the helper output queue.
+  func emitCaptureClock(id: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    HelperProtocol.emitResult(id: id, data: [
+      "atTicks": ProcessInfo.processInfo.systemUptime * 1000,
+      "clockId": "darwin-system-uptime",
+    ])
   }
 
   private func broadcastSnapshot() -> Set<String> {

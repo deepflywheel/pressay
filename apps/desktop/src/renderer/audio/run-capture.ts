@@ -1,11 +1,16 @@
 import { AUDIO_FORMAT } from '@pressay/contracts';
 
-import type { VoiceCaptureTiming } from '../../shared/ipc-contract.js';
+import type {
+  VoiceCaptureTiming,
+  VoiceCaptureClock,
+  VoiceStopRequest,
+} from '../../shared/ipc-contract.js';
 import { DeviceLiveGate } from './device-live-gate.js';
 import { MicrophoneCapture } from './microphone-capture.js';
 import { PcmFramer } from './pcm-framer.js';
 
 interface CaptureCallbacks {
+  readCaptureClock?: (() => Promise<VoiceCaptureClock | null>) | undefined;
   isClosed(): boolean;
   onError(): void;
   onLevel(level: number, activity?: number): void;
@@ -39,7 +44,7 @@ export class RunCapture {
     return this.pcm.hasPendingSamples;
   }
 
-  seal(onSealed: () => void): void {
+  seal(onSealed: () => void, request?: VoiceStopRequest): void {
     const complete = (): void => {
       this.isSealed = true;
       // Retain all temporary samples when stopping before judgment, without triggering an announcement for the speaker.
@@ -52,7 +57,7 @@ export class RunCapture {
     };
     const microphone = this.microphone;
     if (microphone) {
-      void microphone.seal().then(
+      void microphone.seal(request).then(
         () => {
           if (this.callbacks.isClosed() || this.microphone !== microphone) return;
           complete();
@@ -97,6 +102,7 @@ export class RunCapture {
         this.pushGated(liveGate.push(input, sampleRate), sampleRate);
       },
       () => this.callbacks.onError(),
+      this.callbacks.readCaptureClock,
     );
     this.microphone = microphone;
     try {

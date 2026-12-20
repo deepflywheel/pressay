@@ -2,7 +2,16 @@ import {
   contractDocumentPath,
   hasContractDocuments,
 } from '../../../../packages/contracts/testing/documentation.mjs';
-import { parseEntityDocument } from '../../../../scripts/toolchain/scripts/contracts/grammar.mjs';
+import {
+  parseApiDocument,
+  parseEntityDocument,
+} from '../../../../scripts/toolchain/scripts/contracts/grammar.mjs';
+import {
+  CREATE_WEBSITE_SESSION_ENDPOINT,
+  GET_WEBSITE_SESSION_ENDPOINT,
+  WEBSITE_LOGIN_RECEIPT_HEADER,
+  WEBSITE_LOGIN_RECEIPT_SCHEMA,
+} from '@pressay/contracts';
 import { expect, it } from 'vitest';
 import { readDesktopLogin } from '../../src/lib/desktop-login';
 function storage() {
@@ -57,6 +66,29 @@ it('非法新上下文清除旧流程，不恢复成旧账户交接', () => {
   expect(readDesktopLogin('', s, 1000)).toBeNull();
 });
 
+it('只有 64 位小写十六进制的登录回执能用于交接', () => {
+  expect(WEBSITE_LOGIN_RECEIPT_SCHEMA.safeParse('ab01'.repeat(16)).success).toBe(true);
+  for (const invalid of ['0'.repeat(63), '0'.repeat(65), 'A'.repeat(64), 'g'.repeat(64)]) {
+    expect(WEBSITE_LOGIN_RECEIPT_SCHEMA.safeParse(invalid).success).toBe(false);
+  }
+});
+it.skipIf(!hasContractDocuments)('官网创建和读取会话的登录回执响应头与契约匹配', async () => {
+  const { readFileSync } = await import('node:fs');
+  const file = 'auth-website-sessions.md';
+  const doc = parseApiDocument(readFileSync(contractDocumentPath('api', file), 'utf8'), file);
+  for (const meta of [CREATE_WEBSITE_SESSION_ENDPOINT, GET_WEBSITE_SESSION_ENDPOINT]) {
+    const endpoint = doc.endpoints.find(
+      (item) => item.method === meta.method && item.path === '/api' + meta.path,
+    );
+    const header = endpoint?.response.headers.find(
+      (field) => field.name.toLowerCase() === WEBSITE_LOGIN_RECEIPT_HEADER,
+    );
+    expect(header, meta.key).toMatchObject({
+      optional: meta.method === 'GET',
+      type: { kind: 'scalar', name: 'string', min: 64, max: 64 },
+    });
+  }
+});
 it.skipIf(!hasContractDocuments)('客户端实体字段与机器合同匹配', async () => {
   const { readFileSync } = await import('node:fs');
   const { DESKTOP_LOGIN_CONTEXT_SCHEMA } = await import('@pressay/contracts');

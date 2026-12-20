@@ -58,6 +58,8 @@ import type {
   OnboardingPracticeTarget,
   VoiceChannelReconnect,
   VoiceCaptureTiming,
+  VoiceCaptureClock,
+  VoiceStopRequest,
   VoiceChannelTicket,
   VoiceFileTicket,
   VoiceFailureKind,
@@ -345,6 +347,7 @@ class VoiceRunController {
    * The performance is that "the recording cannot be stopped", or when it stops, it reports "no content heard".
    */
   private pendingStop = false;
+  private stopBoundary: VoiceStopRequest | null = null;
   /** Authorization recording duration calculated from native button clock, used for the rendering layer to trim samples after removing loose keys. */
   private authorizedDurationMs: number | null = null;
   /**
@@ -756,6 +759,7 @@ class VoiceRunController {
     this.sentContext = null;
     this.contextSupplementRunId = null;
     this.gestureTiming = timing ?? null;
+    this.stopBoundary = null;
     this.setState({
       phase: 'preparing',
       mode: mode === 'command' ? 'command' : 'dictation',
@@ -1065,9 +1069,12 @@ class VoiceRunController {
     }
     this.armingPreflightPassed = true;
     try {
-      if (this.quotaAwareRun || !authStore.snapshot().quota)
-        recordingStore.begin(runId, this.state.mode, true);
-      else recordingStore.begin(runId, this.state.mode);
+      const storage = this.practice.ownsRun(runId)
+        ? 'memory-only'
+        : this.quotaAwareRun || !authStore.snapshot().quota
+          ? 'allow-transient'
+          : 'persistent';
+      recordingStore.begin(runId, this.inputMode, storage);
       windowManager.send('audio', 'voice:recording-confirmed', runId);
     } catch {
       this.fail({
@@ -1160,8 +1167,7 @@ class VoiceRunController {
             quotaBackup: true,
             reason: 'grant_failed',
           });
-          if (this.pendingStop || this.state.phase === 'refining')
-            windowManager.send('audio', 'voice:stop-requested');
+          if (this.pendingStop || this.state.phase === 'refining') this.sendStopBoundary();
           return;
         } else {
           this.fail(channel);
@@ -1192,7 +1198,7 @@ class VoiceRunController {
       // The user has already ended during the initialization phase, so this execution is carried out as a supplement.
       if (this.pendingStop || alreadyStopped) {
         this.pendingStop = false;
-        windowManager.send('audio', 'voice:stop-requested');
+        this.sendStopBoundary();
       }
     } catch (error) {
       logger.log('voice', `run=${runLabel(runId)} 初始化失败：${describeError(error)}`);
@@ -1626,6 +1632,27 @@ class VoiceRunController {
     this.announceReadyToSpeak(runId);
   }
 
+  /** A successful reply authorizes only audio that was already captured when the request left the
+   * renderer. Test the run again after the ordered helper response, in case a stop overtook it. */
+  async captureClock(runId: string): Promise<VoiceCaptureClock | null> {
+    if (this.state.runId !== runId) return null;
+    const mainAtTicks = performance.now();
+    // A run that starts from the translation setup UI can still stop via the keyboard.
+    const native = await nativeHelper.captureClock();
+    if (this.state.runId !== runId) return null;
+    if (this.gestureTiming && native.clockId !== this.gestureTiming.clockId) return null;
+    return {
+      mainAtTicks,
+      native,
+      capturing: this.isArming || this.isConfirmedPreparing || this.isCapturing,
+    };
+  }
+
+  private sendStopBoundary(): void {
+    if (this.stopBoundary?.runId === this.state.runId)
+      windowManager.send('audio', 'voice:stop-requested', this.stopBoundary);
+  }
+
   stop(timing?: ShortcutGestureTiming, fromShortcut = false): void {
     if (this.isArming) {
       this.discard(false);
@@ -1664,11 +1691,16 @@ class VoiceRunController {
       );
     }
     this.stoppedAt = performance.now();
+    if (!this.state.runId) return;
+    this.stopBoundary =
+      timing && (!this.gestureTiming || timing.clockId === this.gestureTiming.clockId)
+        ? { runId: this.state.runId, clockId: timing.clockId, stopAtTicks: timing.eventAtTicks }
+        : { runId: this.state.runId, clockId: 'main-monotonic', stopAtTicks: this.stoppedAt };
     // Normal stops will be closed and the complete ASR will be awaited; no text has been received yet, so it cannot be confirmed that this recording is empty.
     // Even if the ticket is still initializing, the mic should be stopped immediately and the feedback should be switched to organized; pendingStop is only responsible for allowing the later establishment
     // WebSocket adds a stop after caching the audio, but it cannot reverse the process to halt the local hard stop.
     if (this.isConfirmedPreparing) this.pendingStop = true;
-    windowManager.send('audio', 'voice:stop-requested');
+    this.sendStopBoundary();
     this.setState({ phase: 'refining' });
     this.armRefineTimer(this.state.runId);
   }
@@ -2298,6 +2330,7 @@ class VoiceRunController {
       {
         runId: snapshot.runId,
         serverRunId: snapshot.serverRunId,
+        inputMode: this.inputMode,
         text: snapshot.runText,
         transcript: snapshot.rawText,
         ...this.historyContextFor(snapshot.runId),
@@ -2510,6 +2543,14 @@ class VoiceRunController {
     const purpose = payload.purpose ?? 'dictation';
     // The rewritten final state indicates that the instruction is not the main text; the rewriting of the practice page also follows the same pipeline, but the result is returned to the practice box.
     if (this.inputMode === 'translation' && payload.quality === 'raw_recovery') {
+      if (this.practice.ownsRun(payload.runId)) {
+        this.fail({
+          message: 'practice translation unavailable',
+          retryable: true,
+          kind: 'upstream_unavailable',
+        });
+        return;
+      }
       this.preserveUnrefinedTranscript(payload);
       return;
     }
@@ -3158,6 +3199,7 @@ class VoiceRunController {
     status: HistoryEntry['status'],
     appName: string | null = this.session?.target?.appName ?? null,
   ): string | null {
+    if (outcome.practiceId || this.practice.ownsRun(outcome.runId)) return null;
     return recordVoiceHistory(outcome, status, {
       appName,
       asrComplete:

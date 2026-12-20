@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 const flow = 'f'.repeat(43);
 const challenge = 'c'.repeat(43);
 const hash = `#flow=${flow}&challenge=${challenge}`;
+const receipt = { 'X-Pressay-Login-Receipt': 'a'.repeat(64) };
 for (const [prefix, title] of [
   ['en', 'Continue in Pressay'],
   ['zh-hans', '返回 Pressay'],
@@ -21,6 +22,7 @@ for (const [prefix, title] of [
       }
       return route.fulfill({
         status: signedIn ? 200 : 401,
+        headers: signedIn ? receipt : {},
         contentType: 'application/json',
         body: signedIn
           ? JSON.stringify({
@@ -42,7 +44,7 @@ for (const [prefix, title] of [
     );
     await page.route('**/api/v1/auth/website-sessions', (route) => {
       signedIn = route.request().method() !== 'DELETE';
-      return route.fulfill({ status: 204 });
+      return route.fulfill({ status: 204, headers: receipt });
     });
     await page.route('**/api/v1/auth/handoff-tickets', (route) => {
       issues.push(route.request().postDataJSON());
@@ -96,6 +98,59 @@ for (const [prefix, title] of [
     await expect.poll(() => issues).toEqual([issued, issued, issued]);
   });
 }
+test('交接页未登录时发起跳转，其他标签页先登录后刷新原页仍需确认', async ({ page, context }) => {
+  const issues: unknown[] = [];
+  let otherLogin = false;
+  await context.route('**/api/v1/auth/website-sessions/current', (route) =>
+    route.fulfill(
+      otherLogin
+        ? {
+            status: 200,
+            headers: receipt,
+            json: {
+              user: {
+                id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+                email: 'other@example.com',
+                createdAt: '2026-01-01T00:00:00.000Z',
+              },
+            },
+          }
+        : { status: 401, json: {} },
+    ),
+  );
+  await context.route('**/api/v1/browser/auth/email-otp/challenges', (route) =>
+    route.fulfill({ json: { challengeToken: 'test', resendAfterSeconds: 0 } }),
+  );
+  await context.route('**/api/v1/auth/website-sessions', (route) => {
+    otherLogin = true;
+    return route.fulfill({ status: 204, headers: receipt });
+  });
+  await context.route('**/api/v1/auth/handoff-tickets', (route) => {
+    issues.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ticket: 't'.repeat(43) } });
+  });
+  await page.goto(`/en/desktop-login/${hash}`);
+  await expect(page.locator('[data-email]')).toBeVisible();
+  const other = await context.newPage();
+  await other.goto('/en/login/');
+  await other.locator('[data-email]').fill('other@example.com');
+  await other.locator('[data-email-form] button[type=submit]').click();
+  await other.locator('[data-code]').fill('123456');
+  await other.locator('[data-code-form] button[type=submit]').click();
+  await expect(other).toHaveURL(/\/en\/$/u);
+  await other.close();
+  await page.reload();
+  await expect(page.locator('[data-status]')).toContainText('other@example.com');
+  await expect(page.locator('[data-open]')).toBeEnabled();
+  expect(issues).toHaveLength(0);
+  await page.locator('[data-open]').click();
+  await expect
+    .poll(() => issues)
+    .toEqual([
+      { codeChallenge: challenge, expectedUserId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' },
+    ]);
+});
+
 for (const prefix of ['en', 'zh-hans', 'zh-hant']) {
   test(`${prefix}: 会话检查聚焦滚动即时完成，邮箱首次按压保持命中`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 360 });
@@ -156,6 +211,7 @@ test('Google 跨站往返保留 App 流程，回到交接页即签发票据', as
   await page.route('**/api/v1/auth/website-sessions/current', (route) =>
     route.fulfill({
       status: signedIn ? 200 : 401,
+      headers: signedIn ? receipt : {},
       json: signedIn
         ? {
             user: {
@@ -179,7 +235,7 @@ test('Google 跨站往返保留 App 流程，回到交接页即签发票据', as
   await page.route('**/api/v1/auth/website-sessions', (route) => {
     expect(route.request().postDataJSON()).toMatchObject({ grantType: 'google_oauth' });
     signedIn = true;
-    return route.fulfill({ status: 204 });
+    return route.fulfill({ status: 204, headers: receipt });
   });
   await page.route('**/api/v1/auth/handoff-tickets', (route) => {
     issues.push(route.request().postDataJSON());
@@ -300,6 +356,7 @@ test('Apple 跨站往返保留 App 流程，回到交接页即签发票据', asy
   await page.route('**/api/v1/auth/website-sessions/current', (route) =>
     route.fulfill({
       status: signedIn ? 200 : 401,
+      headers: signedIn ? receipt : {},
       json: signedIn
         ? {
             user: {
@@ -323,7 +380,7 @@ test('Apple 跨站往返保留 App 流程，回到交接页即签发票据', asy
   await page.route('**/api/v1/auth/website-sessions', (route) => {
     expect(route.request().postDataJSON()).toMatchObject({ grantType: 'apple_oauth' });
     signedIn = true;
-    return route.fulfill({ status: 204 });
+    return route.fulfill({ status: 204, headers: receipt });
   });
   await page.route('**/api/v1/auth/handoff-tickets', (route) => {
     issues.push(route.request().postDataJSON());

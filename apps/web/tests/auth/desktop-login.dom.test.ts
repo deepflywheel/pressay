@@ -20,8 +20,10 @@ let location: {
   replace: ReturnType<typeof vi.fn>;
 };
 let request: ReturnType<typeof vi.fn>;
-const response = (status: number, body: unknown) => ({
+const receipt = 'a'.repeat(64);
+const response = (status: number, body: unknown, loginReceipt = receipt) => ({
   status,
+  headers: new Headers({ 'X-Pressay-Login-Receipt': loginReceipt }),
   ok: status >= 200 && status < 300,
   json: async () => body,
 });
@@ -116,7 +118,6 @@ it.each([
       flow,
       challenge,
       expires: expect.any(Number),
-      fresh: true,
     });
   },
 );
@@ -140,14 +141,47 @@ it('直接发起失败退回登录页由用户自己选入口；首屏选了邮�
     flow,
     challenge,
     expires: expect.any(Number),
-    fresh: true,
   });
 });
+it('当前标签页只完成未登录跳转，另一个标签页登录后返回必须手动确认', async () => {
+  request.mockResolvedValueOnce(response(401, {}));
+  await mount();
+  location.hash = '';
+  await mount();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(element('[data-status]').textContent).toContain(user.email);
+  expect(element('[data-open]').hidden).toBe(false);
+  expect(location.assign).not.toHaveBeenCalled();
+  request.mockResolvedValueOnce(response(200, { ticket: 't'.repeat(43) }));
+  element<HTMLButtonElement>('[data-open]').click();
+  await vi.waitFor(() => expect(location.assign).toHaveBeenCalledOnce());
+});
+it.each([undefined, 'b'.repeat(64)])(
+  '旧版标记或登录回执不一致时只显示当前账号并等待确认（%s）',
+  async (loginReceipt) => {
+    location.hash = '';
+    sessionStorage.setItem(
+      'pressay.desktop-login',
+      JSON.stringify({ flow, challenge, expires: Date.now() + 60000, fresh: true, loginReceipt }),
+    );
+    await mount();
+    expect(request).toHaveBeenCalledOnce();
+    expect(location.assign).not.toHaveBeenCalled();
+    expect(element('[data-open]').hidden).toBe(false);
+    expect(JSON.parse(sessionStorage.getItem('pressay.desktop-login')!).fresh).toBeUndefined();
+  },
+);
 it('[desktop-login.fresh-handoff] 本次流程新建的会话回到交接页即签票回 App，只签一次且保留手动按钮', async () => {
   location.hash = '';
   sessionStorage.setItem(
     'pressay.desktop-login',
-    JSON.stringify({ flow, challenge, expires: Date.now() + 60000, fresh: true }),
+    JSON.stringify({
+      flow,
+      challenge,
+      expires: Date.now() + 60000,
+      fresh: true,
+      loginReceipt: receipt,
+    }),
   );
   request.mockImplementation(async (url: string) =>
     url.endsWith('/handoff-tickets')
@@ -169,6 +203,25 @@ it('[desktop-login.fresh-handoff] 本次流程新建的会话回到交接页即�
   await mount();
 
   expect(location.assign).not.toHaveBeenCalled();
+});
+it('无法消费一次性交接标记时只允许手动确认', async () => {
+  location.hash = '';
+  sessionStorage.setItem(
+    'pressay.desktop-login',
+    JSON.stringify({
+      flow,
+      challenge,
+      expires: Date.now() + 60000,
+      fresh: true,
+      loginReceipt: receipt,
+    }),
+  );
+  vi.spyOn(dom.window.Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('storage unavailable');
+  });
+  await mount();
+  expect(location.assign).not.toHaveBeenCalled();
+  expect(element('[data-open]').hidden).toBe(false);
 });
 it('已有会话时换号沿用首屏所选方式', async () => {
   location.hash = `#flow=${flow}&challenge=${challenge}&method=email`;

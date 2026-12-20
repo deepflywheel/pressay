@@ -18,7 +18,7 @@ import { apiClient, type ApiResult } from '../api/api-client.js';
 import { authStore } from '../account/auth-store.js';
 import { localData, ownerEpoch } from '../storage/local-data.js';
 import { recordingStore } from '../storage/recording-store.js';
-import { inspectRecordingAudio } from '../audio/recording-audio.js';
+import { inspectStoredRecording } from '../audio/recording-audio.js';
 import { historyStore } from '../storage/history-store.js';
 import { dictionaryStore } from '../dictionary/dictionary-store.js';
 import { refineFileTranscript, type FileRefineFailure } from './file-text-refine.js';
@@ -339,8 +339,7 @@ export class FileRecovery {
       throw new Error('Recording duration limit exceeded');
     const audio = recordingStore.readAudio(id);
     if (
-      inspectRecordingAudio(audio, manifest.state === 'incomplete').sampleCount !==
-        manifest.sampleCount ||
+      inspectStoredRecording(audio, manifest).sampleCount !== manifest.sampleCount ||
       createHash('sha256').update(audio).digest('hex') !== manifest.sha256
     )
       throw new FileRecoveryFailure('recording_invalid', 'Recording checksum mismatch');
@@ -471,12 +470,10 @@ export class FileRecovery {
       return '';
     }
     // Oral recording without historical lines (cancelled, silent, pending restoration): After successful organization, the completed text will be recorded as a historical line; the retention period is "never," so no new lines will be created, and no organization will be performed.
+    const dictation = (manifest.inputMode ?? manifest.mode) === 'dictation';
     const standalone =
-      force &&
-      manifest.mode === 'dictation' &&
-      !historyStore.hasRecordingRow(id) &&
-      historyStore.acceptsNewRows();
-    if (force && (standalone || historyStore.canRetranscribe(id))) {
+      force && dictation && !historyStore.hasRecordingRow(id) && historyStore.acceptsNewRows();
+    if (force && dictation && (standalone || historyStore.canRetranscribe(id))) {
       // Active retry is "re-identification followed by reorganization": Organize the entire identified text along the text channel of the file, with the lines still being the final version.
       // Without the old cursor, old selection, or old proofing options; the cleanup is a normal text run, and the usage is recorded as usual.
       const preferences = accountStore.preferences();

@@ -686,6 +686,40 @@ it('崩溃留下半页时只保留连续完整Ogg页，不把尚未编码的尾�
     manifest.sampleCount,
   );
   expect(restarted.readPlaybackAudio(id)).not.toBeNull();
+  for (const text of ['', '第二次转录']) {
+    restarted.recovered(id, text);
+    expect(restarted.get(id)).toMatchObject({ state: 'incomplete', recoveredText: text });
+    expect(restarted.readPlaybackAudio(id)).not.toBeNull();
+  }
+  // Older builds changed the marker even though recovery never wrote an end page.
+  metadata(id, JSON.stringify({ ...restarted.get(id), state: 'recovered' }));
+  expect(restarted.readPlaybackAudio(id)).not.toBeNull();
+  writeFileSync(audioPath(id), truncated);
+  expect(restarted.readPlaybackAudio(id)).toBeNull();
+});
+
+it('允许保留正式历史时，练习音频和文件恢复文字仍只存在于本轮内存', () => {
+  const id = randomUUID();
+  store.begin(id, 'translation', 'memory-only');
+  store.append(id, 0, new Uint8Array(640));
+  expect(store.seal(id, true)).toMatchObject({ state: 'sealed', inputMode: 'translation' });
+  store.recovered(id, '练习例句');
+  expect(store.get(id)?.recoveredText).toBe('练习例句');
+  expect(store.list()).toEqual([]);
+  expect(existsSync(audioPath(id))).toBe(false);
+  store.discardTransient(id);
+  expect(store.get(id)).toBeNull();
+});
+
+it('翻译录音中止后重启仍能区分翻译与普通口述', () => {
+  const id = randomUUID();
+  store.begin(id, 'translation');
+  store.append(id, 0, new Uint8Array(640));
+  store.markCancelled(id);
+  const restarted = new RecordingStore({ directory: root, guard: () => epoch.guard() }, () => now);
+  expect(restarted.list()).toMatchObject([
+    { id, mode: 'dictation', inputMode: 'translation', cancelled: true },
+  ]);
 });
 
 it.each(['stereo-16k', 'mono-24k'])(
@@ -828,7 +862,7 @@ it('通知恢复资格以真实音频、状态与当前期限为准，不承诺�
 it('关闭历史时内存录音可供本次备用识别，结束与换号后释放', () => {
   setRetention('none');
   const id = randomUUID();
-  store.begin(id, 'dictation', true);
+  store.begin(id, 'dictation', 'allow-transient');
   store.append(id, 0, new Uint8Array(640));
 
   expect(store.seal(id, true)).toMatchObject({ state: 'sealed', sampleCount: 320 });
@@ -840,7 +874,7 @@ it('关闭历史时内存录音可供本次备用识别，结束与换号后释�
 
   expect(store.get(id)).toBeNull();
   const second = randomUUID();
-  store.begin(second, 'dictation', true);
+  store.begin(second, 'dictation', 'allow-transient');
   store.append(second, 0, new Uint8Array(640));
   epoch.bind('another');
 

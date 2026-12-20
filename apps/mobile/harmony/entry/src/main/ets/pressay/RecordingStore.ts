@@ -5,8 +5,8 @@
  * process, so the manifest is the file the schema names.
  *
  * Writers: the input method creates and seals the recordings of its own runs; the main app patches recovery
- * fields (taskId, recoveredText, ...) and removes them. The two never write the same recording at the same time:
- * the app only touches a recording once the keyboard has sealed it (or it went stale).
+ * fields (taskId, recoveredText, ...) once sealed. Disabling retention also unlinks active captures. The
+ * writer checks the path on every append and before sealing.
  */
 import fs from '@ohos.file.fs';
 import cryptoFramework from '@ohos.security.cryptoFramework';
@@ -179,23 +179,26 @@ export class RecordingStore {
     for (const id of fs.listFileSync(root)) {
       if (!UUID.test(id)) continue;
       let manifest = this.read(ownerId, id);
-      if (!manifest) continue;
+      if (!manifest) {
+        if (retention === 'none') this.deleteDirectory(ownerId, id);
+        continue;
+      }
       const created = Date.parse(manifest.createdAt);
       const abandonStub = manifest.sampleCount === 0 && manifest.abandonRequested === true;
-      const lifetime =
-        hours === null
-          ? null
-          : abandonStub
-            ? Math.max(hours * 3600 * 1000, ABANDON_STUB_MS)
-            : hours * 3600 * 1000;
+      const lifetime = abandonStub ? ABANDON_STUB_MS : hours === null ? null : hours * 3600 * 1000;
+      // The host can revoke a writer in the IME process. Unlink its open file and manifest immediately.
       if (
-        retention !== null &&
-        lifetime !== null &&
-        manifest.state !== 'capturing' &&
-        !(now - created < lifetime)
+        (retention === 'none' && !abandonStub) ||
+        (lifetime !== null && manifest.state !== 'capturing' && !(now - created < lifetime))
       ) {
         this.deleteDirectory(ownerId, id);
         continue;
+      }
+      if (abandonStub && (manifest.recoveredText !== undefined || manifest.sha256 !== undefined)) {
+        this.remove(ownerId, id);
+        const cleaned = this.read(ownerId, id);
+        if (!cleaned) continue;
+        manifest = cleaned;
       }
       if (
         manifest.state === 'capturing' &&
@@ -220,9 +223,21 @@ export class RecordingStore {
     }
     if (manifest.abandonRequested === true) {
       this.store.remove(this.audioFile(ownerId, id));
-      const stub: RecordingManifest = { ...manifest, state: 'incomplete', sampleCount: 0 };
-      delete stub.sha256;
-      this.write(ownerId, stub);
+      const stub: RecordingManifest = {
+        version: 1,
+        id,
+        mode: manifest.mode,
+        createdAt: manifest.sampleCount === 0 ? manifest.createdAt : new Date().toISOString(),
+        state: 'incomplete',
+        sampleCount: 0,
+        abandonRequested: true,
+        attemptRequestId: manifest.attemptRequestId,
+        taskId: manifest.taskId,
+      };
+      if (!this.write(ownerId, stub)) {
+        this.deleteDirectory(ownerId, id);
+        if (this.read(ownerId, id)) throw new Error('recording_unavailable');
+      }
       return;
     }
     this.deleteDirectory(ownerId, id);

@@ -51,7 +51,7 @@ object PressaySpeechFallbackPolicy {
  * take over, and a stop then starts it immediately instead of waiting out the fallback delay.
  */
 object PressayFileRecoveryRoute {
-  enum class AtStop { RECOVER_FILE_NOW, WAIT_FOR_REALTIME }
+  enum class AtStop { RECOVER_FILE_NOW, WAIT_FOR_REALTIME, REJECT_INCOMPLETE_COMMAND }
 
   /** A realtime failure hands the run to file recovery (instead of failing it). */
   fun realtimeWithdrawsForFile(
@@ -66,8 +66,16 @@ object PressayFileRecoveryRoute {
    * [fileRecoveryRequired]: set by [realtimeWithdrawsForFile] (or a quota backup). A ticket merely pending is not enough.
    * [knownAudioGap]: a dropped stream lost audio (contracts `speechStopRoute`); the file covers it when allowed.
    */
-  fun atStop(fileRecoveryRequired: Boolean, knownAudioGap: Boolean = false, canRecoverFile: Boolean = false): AtStop =
-    if (fileRecoveryRequired || (knownAudioGap && canRecoverFile)) AtStop.RECOVER_FILE_NOW else AtStop.WAIT_FOR_REALTIME
+  fun atStop(
+    fileRecoveryRequired: Boolean,
+    knownAudioGap: Boolean = false,
+    canRecoverFile: Boolean = false,
+    command: Boolean = false
+  ): AtStop = when {
+    fileRecoveryRequired || (knownAudioGap && canRecoverFile) -> AtStop.RECOVER_FILE_NOW
+    command && knownAudioGap -> AtStop.REJECT_INCOMPLETE_COMMAND
+    else -> AtStop.WAIT_FOR_REALTIME
+  }
 }
 
 /** Each run is exclusive; cross-vendor callbacks and file threads allow only one claim and one file attempt at a time. */

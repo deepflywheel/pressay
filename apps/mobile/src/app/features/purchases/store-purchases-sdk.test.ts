@@ -129,6 +129,33 @@ describe('RevenueCat SDK adapter', () => {
     expect(sdk.purchaseSubscriptionOption).toHaveBeenCalledWith(option, null);
     expect(sdk.purchasePackage).not.toHaveBeenCalled();
   });
+  it('Play 持有检查结束前保留未启动凭据，清理失败时不发起支付', async () => {
+    const { storePurchasesSdk: adapter } = await import('./store-purchases-sdk');
+    await adapter.bind(context);
+    const [product] = await adapter.products(context);
+    let resolveOwnership!: (value: boolean) => void;
+    const owned = new Promise<boolean>((resolve) => {
+      resolveOwnership = resolve;
+    });
+    hasPlaySubscription.mockReturnValueOnce(owned);
+    const clear = vi.fn(() => {
+      throw new StorePurchaseError('unavailable', false);
+    });
+    const buying = adapter.purchase(product!, null, clear);
+    await vi.waitFor(() => expect(hasPlaySubscription).toHaveBeenCalledOnce());
+    expect(clear).not.toHaveBeenCalled();
+    resolveOwnership(false);
+    await expect(buying).rejects.toMatchObject({ purchaseStarted: false });
+    expect(clear).toHaveBeenCalledOnce();
+    expect(sdk.purchaseSubscriptionOption).not.toHaveBeenCalled();
+    const order: string[] = [];
+    sdk.purchaseSubscriptionOption.mockImplementationOnce(async () => {
+      order.push('purchase');
+      return {};
+    });
+    await adapter.purchase(product!, null, () => order.push('clear'));
+    expect(order).toEqual(['clear', 'purchase']);
+  });
   it('普通新购遇到同一 Play 身份已持有商品时，在打开收银台前结束意图', async () => {
     const { storePurchasesSdk: adapter } = await import('./store-purchases-sdk');
     await adapter.bind(context);

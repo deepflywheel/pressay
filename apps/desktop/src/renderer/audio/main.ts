@@ -73,9 +73,6 @@ function prepareChannel(request: VoicePrepareRequest): Promise<AudioChannel | nu
   const { runId, microphoneDeviceId } = request;
   if (active?.runId === runId) return active.preparation;
 
-  // The stop can arrive before the asynchronous focus check ends. It is necessary to retain this opportunity when establishing a delayed sampling channel.
-  // stopRequested, cannot be accidentally deleted by the regular cleanup of closeChannel.
-  const stopWasRequested = active?.stopPending ?? false;
   closeChannel();
   const api = bridge();
 
@@ -84,7 +81,7 @@ function prepareChannel(request: VoicePrepareRequest): Promise<AudioChannel | nu
     channel: null,
     preparation: Promise.resolve(null),
     view: emptyRunTextView(),
-    stopPending: stopWasRequested,
+    stopPending: false,
   };
   // Placeholder first, then initiate: The isCurrent in the callback is subject to `active === run`. Late events that occur during the pre-recording period will be handled accordingly.
   // Separate from the events of the next run.
@@ -93,6 +90,7 @@ function prepareChannel(request: VoicePrepareRequest): Promise<AudioChannel | nu
 
   const preparation = (async (): Promise<AudioChannel | null> => {
     const channel = new AudioChannel(null, {
+      readCaptureClock: () => api.voice.captureClock(runId),
       onRecordingFrame: (sequence, frame) => api.voice.appendRecording(runId, sequence, frame),
       onRecordingSeal: (complete, frames, samples) =>
         api.voice.sealRecording(runId, complete, frames, samples),
@@ -254,10 +252,10 @@ function main(): void {
     if (active?.runId === runId) active.channel?.confirmRecording();
   });
   api.voice.onStartRequested((ticket) => void startChannel(ticket));
-  api.voice.onStopRequested(() => {
-    if (!active) return;
+  api.voice.onStopRequested((request) => {
+    if (active?.runId !== request.runId || active.stopPending) return;
     active.stopPending = true;
-    active.channel?.stop();
+    active.channel?.stop(request);
   });
   api.voice.onCancelRequested(() => {
     active?.channel?.cancel();

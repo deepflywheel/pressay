@@ -20,7 +20,10 @@ vi.mock('@ohos.util', () => ({ default: { generateRandomUUID: () => 'local' } })
 vi.mock('../../harmony/entry/src/main/ets/pressay/ClientPolicy', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/pressay/RecordingStore', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/pressay/ContextSeal', () => ({}));
-vi.mock('../../harmony/entry/src/main/ets/ime/ImeRewriteClient', () => ({}));
+vi.mock(
+  '../../harmony/entry/src/main/ets/ime/ImeRewriteClient',
+  () => import('../../harmony/entry/src/main/ets/ime/CommandPolicy'),
+);
 vi.mock('../../harmony/entry/src/main/ets/ime/ImeRunEvents', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/ime/ImeQuota', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/ime/KeyboardBridge', () => ({}));
@@ -260,4 +263,19 @@ describe('HarmonyOS manual clipboard fallback', () => {
       }
     },
   );
+});
+
+it('全文改写等待期间用户从原光标处新建选区，不能扩大到整篇文档', async () => {
+  const { controller } = await prepared();
+  const selectByRangeSync = vi.fn();
+  Object.assign(controller, {
+    selectionBegin: 0,
+    selectionEnd: 3,
+    client: { selectByRangeSync, getForwardSync: () => '', getBackwardSync: () => '全部内容' },
+  });
+  expect(controller.selectRewriteRange('all', '全部内容', 'replace')).toBeNull();
+  expect(selectByRangeSync).not.toHaveBeenCalled();
+  controller.selectionEnd = 0;
+  expect(controller.selectRewriteRange('all', '全部内容', 'replace')?.text).toBe('全部内容');
+  expect(selectByRangeSync).toHaveBeenCalledWith({ start: 0, end: 4 });
 });

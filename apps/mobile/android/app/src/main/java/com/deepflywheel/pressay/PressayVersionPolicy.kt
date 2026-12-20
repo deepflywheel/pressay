@@ -118,8 +118,15 @@ object PressayVersionPolicy {
   }
 
   private val invalidations = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
-  fun observeInvalidations(listener: () -> Unit) { invalidations.add(listener) }
-  fun removeInvalidations(listener: () -> Unit) { invalidations.remove(listener) }
+  fun notifySessionChanged() {
+    invalidations.forEach { it() }
+  }
+  fun observeInvalidations(listener: () -> Unit) {
+    invalidations.add(listener)
+  }
+  fun removeInvalidations(listener: () -> Unit) {
+    invalidations.remove(listener)
+  }
 
   internal fun rejectSession(store: PressayStore, status: Int, authorization: String?, deletionReceipt: String? = null): Boolean {
     if (status != 401 || authorization == null || !authorization.startsWith("Bearer ")) return false
@@ -153,11 +160,14 @@ object PressayVersionPolicy {
     if (response.code == 401 && response.request.url == request.url) {
       synchronized(PressayStore.AUTH_LOCK) {
         if (rejectSession(
-            PressayStore.forContext(context), response.code, request.header("Authorization"),
+            PressayStore.forContext(context),
+            response.code,
+            request.header("Authorization"),
             response.header("X-Pressay-Account-Deleted")
-          )) {
+          )
+        ) {
           PressayMobileRuntimeModule.stopAccountTasks(context)
-          invalidations.forEach { it() }
+          notifySessionChanged()
         }
       }
     }

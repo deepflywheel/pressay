@@ -198,6 +198,7 @@ enum TextInjector {
       let matches = targetMatches()
       let refresh = remote || elapsedMs(since: precheckStart) >= 100
       let current = refresh ? FocusContext.focusedElement() : focused
+      if InsertionCancellations.shared.contains(requestId) { return "clipboard_protected" }
       if let deadline, DispatchTime.now() >= deadline { return "clipboard_protected" }
       guard pasteboard.changeCount == generation else { return "clipboard_protected" }
       guard matches else { return "target_changed" }
@@ -303,6 +304,7 @@ enum TextInjector {
     deferred = paste
 
     guard let pasteChord = CommandChord(key: CGKeyCode(kVK_ANSI_V)),
+          !InsertionCancellations.shared.contains(requestId),
           deadline.map({ DispatchTime.now() < $0 }) ?? true else {
       return abandon(paste)
     }
@@ -381,6 +383,7 @@ enum TextInjector {
 
   private static func finishUnconsumed(_ paste: DeferredPaste, deadline: DispatchTime?) {
     guard paste.state == .waiting else { return }
+    if InsertionCancellations.shared.contains(paste.requestId) { return abandon(paste) }
     if let deadline, DispatchTime.now() >= deadline { return abandon(paste) }
     // A user-facing fallback must be an ordinary copy, not a transient, local-only promise.
     materialize(paste, options: [])

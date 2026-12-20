@@ -139,6 +139,39 @@ it('清除失败启动并拒绝外部 Google 提供者 URL', async () => {
   await expect(startGoogleLogin(legal)).rejects.toThrow();
   expect(sessionStorage.getItem('pressay.google')).toBeNull();
 });
+it.each(['google', 'apple'])(
+  '%s 确认新建官网会话后仅将公开回执带回原交接流程',
+  async (provider) => {
+    const receipt = 'a'.repeat(64);
+    const context = {
+      flow: 'f'.repeat(43),
+      challenge: 'c'.repeat(43),
+      expires: Date.now() + 60000,
+    };
+    sessionStorage.setItem('pressay.desktop-login', JSON.stringify(context));
+    sessionStorage.setItem('pressay.login-next', '/en/desktop-login/');
+    sessionStorage.setItem(
+      'pressay.' + provider,
+      JSON.stringify({ flowId: 'f', verifier: 'v'.repeat(43), expires: Date.now() + 60000 }),
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(null, {
+            status: 204,
+            headers: { 'X-Pressay-Login-Receipt': receipt },
+          }),
+      ),
+    );
+    expect(await finishGoogleLogin(`#oauth_flow=f&oauth_ticket=${'t'.repeat(43)}`)).toBe(true);
+    expect(JSON.parse(sessionStorage.getItem('pressay.desktop-login')!)).toEqual({
+      ...context,
+      fresh: true,
+      loginReceipt: receipt,
+    });
+  },
+);
 it('完成同一源的 Cookie 端点而不存储响应', async () => {
   const request = vi.fn(async () => new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', request);
