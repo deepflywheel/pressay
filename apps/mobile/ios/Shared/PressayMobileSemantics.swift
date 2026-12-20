@@ -335,6 +335,17 @@ enum PressayKeyboardRunCompletionPolicy {
  * Using nil as the condition will cause the "voice input failed" message to be displayed for all empty final states.
  */
 enum PressayKeyboardRunResultPolicy {
+  /// The capture limit only applies while recording. Completed results have a separate cleanup policy.
+  static func expired(age: TimeInterval, unclaimed: Bool, completed: Bool) -> Bool {
+    guard !completed else { return false }
+    return age > TimeInterval(PressaySpeechTiming.maxRunMs) / 1_000 || (unclaimed && age > 60)
+  }
+
+  /// A terminal result that predates this attachment has no current editor as its destination.
+  static func canInsert(visible: Bool, completedBeforeAttachment: Bool, secure: Bool?) -> Bool {
+    visible && !completedBeforeAttachment && secure == false
+  }
+
   static func isEmptyTerminal(text: Any?, error: Any?) -> Bool {
     (text as? String)?.isEmpty == true && !(error is String)
   }

@@ -844,7 +844,8 @@ export class VoiceRun {
     } catch {
       // The audio capture was taken by the system during the mic grab termination. The stop capturing fails, but does not affect the completion of the sent content.
       if (!this.truncatedByMicrophone) {
-        this.fail(new Error(SERVICE_FAILURE_MESSAGE));
+        // The native sample count was not confirmed. No complete file can be sealed for recovery.
+        this.fail(new Error(SERVICE_FAILURE_MESSAGE), false);
         return;
       }
     }
@@ -876,6 +877,12 @@ export class VoiceRun {
       // The reconnected stream kept the preview going, but the dropped one lost audio: the file has it all.
       this.asr.failRealtime('incomplete');
       this.fail(new Error(SERVICE_FAILURE_MESSAGE));
+      return;
+    }
+    if (this.options.mode === 'command' && this.knownAudioGap) {
+      // A missing negation can reverse an instruction. Never execute a partial command.
+      this.asr.failRealtime('incomplete');
+      this.fail(new Error(SERVICE_FAILURE_MESSAGE), false);
       return;
     }
     this.flushAudioTail();
@@ -1295,6 +1302,21 @@ export class VoiceRun {
           this.options.preferredProviderId,
         );
       } catch (error) {
+        if (stale()) return;
+        // A lost continuation response cannot be replayed by another instance. Abandon the
+        // ticket and use the separately authorized file path, never retry a denied grant.
+        if (
+          this.quotaContinuationTicket &&
+          error instanceof ApiError &&
+          error.status === 403 &&
+          error.action === 'give_up' &&
+          this.canRecoverFile() &&
+          !this.asrWinner
+        ) {
+          this.stopReconnecting();
+          this.fail(new NetworkUnavailableError());
+          return;
+        }
         retryOrFail(error);
         return;
       }

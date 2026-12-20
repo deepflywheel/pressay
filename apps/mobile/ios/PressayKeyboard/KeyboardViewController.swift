@@ -113,6 +113,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private var keyboardHeightConstraint: NSLayoutConstraint?
 
   private var activeRequestId: String?
+  private var completedBeforeAttachment = false
   private var voicePressedAtTicks: UInt64 = 0
   private var voiceConfirmedAtTicks: UInt64 = 0
   private var voiceStoppedAtTicks: UInt64 = 0
@@ -359,9 +360,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     return false
   }
 
-  /// `isSecureTextEntry` is nil, indicating that the host has not provided the attribute yet, so it remains "unknown". It is only updated when a definite value is obtained.
+  /// A new editor must provide its own permission. Unknown cannot inherit a previous editor's value.
   private func refreshSecureInputState() {
-    if let secure = textDocumentProxy.isSecureTextEntry { secureInputState = secure }
+    secureInputState = textDocumentProxy.isSecureTextEntry
   }
 
   override func viewWillAppear(_ animated: Bool) {
@@ -371,6 +372,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // The keyboard shown again (maybe in another app): the latest dictation is not undoable here.
     dictationUndo.clear()
     hostSessionGeneration &+= 1
+    if let requestId = activeRequestId, PressayRunStore.exists(.result, requestId: requestId) {
+      completedBeforeAttachment = true
+    }
     keyboardVisible = true
     // New Host Session: Apparently, the old group characters were discarded at the surface level, and the current host starts again with uppercase and lowercase.
     inputGeneration &+= 1
@@ -2290,14 +2294,14 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // The starting time is derived from the startedAt in request.json (wall clock, suitable for cross-restarts); if it cannot be read, it is considered abandoned.
     guard let startedAt = PressayRunStore.startedAt(requestId: requestId) else { return true }
     let age = Date().timeIntervalSince(startedAt)
-    if age > Self.maxRunSeconds { return true }
     // Host app has never claimed: phase is missing or still in the connecting state, and the number of round-trip jumps has exceeded the limit.
     let phase = PressayRunStore.phase(requestId: requestId)
-    return age > 60 && (phase == nil || phase == PressayRunPhase.preparing.rawValue)
+    return PressayKeyboardRunResultPolicy.expired(
+      age: age,
+      unclaimed: phase == nil || phase == PressayRunPhase.preparing.rawValue,
+      completed: PressayRunStore.exists(.result, requestId: requestId)
+    )
   }
-
-  /** Single recording hard limit, in seconds. The fact source is `SPEECH_FLOW_MAX_RUN_MS` of `@pressay/contracts`. */
-  private static let maxRunSeconds: TimeInterval = TimeInterval(PressaySpeechTiming.maxRunMs) / 1_000
 
   /// Delete the entire run directory: The directory belongs to run and is not owned by any file writer.
   private func discardAbandonedRun(_ requestId: String) {
@@ -2319,7 +2323,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // Left for abandonment determination or host app cleanup.
     guard rebindOwnerIfNeeded() else { return }
     guard activeRequestId == nil, let requestId = pendingRequestId() else { return }
-    if isAbandonedRun(requestId) {
+    if isAbandonedRun(requestId), !PressayRunStore.exists(.result, requestId: requestId) {
       discardAbandonedRun(requestId)
       return
     }
@@ -2333,6 +2337,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     let stopping = PressayRunStore.exists(.stop, requestId: requestId)
     guard captureLifecycle.restore(requestId, committed: committed, stopping: stopping) else { return }
     activeRequestId = requestId
+    completedBeforeAttachment = PressayRunStore.exists(.result, requestId: requestId)
     historyRunAuth = (requestId, auth)
     writingContext = [:]
     commandOrigin = nil
@@ -2527,6 +2532,12 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       let metadata = result["metadata"] as? [String: Any]
       if let metadata { self.runMetadata[requestId] = metadata }
       if let text = resultText, !text.isEmpty {
+        if self.keyboardVisible { self.refreshSecureInputState() }
+        let canInsert = PressayKeyboardRunResultPolicy.canInsert(
+          visible: self.keyboardVisible,
+          completedBeforeAttachment: self.completedBeforeAttachment,
+          secure: self.secureInputState
+        )
         if self.secureInput {
           // The security switch usually stops polling; if the result arrives at the same time as the focus notification, it will still be processed once.
           // Neutral: discarded, not inserted, not retained in the main text, not vibrated.
@@ -2553,8 +2564,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
               frozenSelection: self.frozenSelection
             )
           )
-        } else if self.translationRun,
-                  !PressayTranslationPolicy.writesHost(quality: metadata?["quality"] as? String) {
+        } else if !canInsert || (self.translationRun &&
+                  !PressayTranslationPolicy.writesHost(quality: metadata?["quality"] as? String)) {
           // Do not automatically write to the host; only record in history and send a receipt for explicit recovery.
           self.liveText = ""
           self.partialText = ""
@@ -2761,6 +2772,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     if let requestId = activeRequestId { serverRunIds[requestId] = nil }
     activeRequestId = nil
+    completedBeforeAttachment = false
     historyRunAuth = nil
     speechFallbackShownFor = nil
     dropNotice(.quotaBackup)
@@ -2972,7 +2984,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       resetVoiceControls(feedback: .failure(localized("error_fix_input")), resetAfter: 3)
       return
     }
-    let sameOrigin = PressayCommandModePolicy.originConfirmed(
+    let sameOrigin = !completedBeforeAttachment && PressayCommandModePolicy.originConfirmed(
       recorded: commandOrigin,
       currentApp: hostAppBundleIdentifier(expiring: false),
       currentDocument: currentDocumentIdentifier,

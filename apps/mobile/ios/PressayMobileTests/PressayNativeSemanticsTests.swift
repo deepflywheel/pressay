@@ -435,6 +435,26 @@ final class PressayNativeSemanticsTests: XCTestCase {
     XCTAssertFalse(PressayKeyboardRunCompletionPolicy.clearsEmittedControls(.discardCancelled))
   }
 
+  func test_超过录音上限时保留已有成稿但丢弃无人接管的录音() {
+    let age = TimeInterval(PressaySpeechTiming.maxRunMs) / 1_000 + 2
+    XCTAssertTrue(PressayKeyboardRunResultPolicy.expired(age: age, unclaimed: false, completed: false))
+    XCTAssertFalse(PressayKeyboardRunResultPolicy.expired(age: age, unclaimed: true, completed: true))
+    XCTAssertFalse(PressayKeyboardRunResultPolicy.expired(age: age, unclaimed: false, completed: true))
+  }
+
+  func test_键盘离场或重建前已完成的结果只能降级而在途录音可继续() {
+    XCTAssertFalse(PressayKeyboardRunResultPolicy.canInsert(visible: false, completedBeforeAttachment: false, secure: false))
+    XCTAssertFalse(PressayKeyboardRunResultPolicy.canInsert(visible: true, completedBeforeAttachment: true, secure: false))
+    XCTAssertTrue(PressayKeyboardRunResultPolicy.canInsert(visible: true, completedBeforeAttachment: false, secure: false))
+  }
+
+  func test_从普通输入切换到属性尚未取得的输入框时禁止继续写入() {
+    let states: [Bool?] = [false, nil, true, nil, false]
+    XCTAssertEqual(states.map {
+      PressayKeyboardRunResultPolicy.canInsert(visible: true, completedBeforeAttachment: false, secure: $0)
+    }, [true, false, false, false, true])
+  }
+
   /// Empty outcome does not mean failure: The "no error" status in the host app is represented as a JSON null, which is equivalent to an NSNull when read back.
   func test_结果为空且错误为null时不判为失败() throws {
     let json = try JSONSerialization.data(withJSONObject: ["text": "", "error": NSNull(), "metadata": NSNull()])
