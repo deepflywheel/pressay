@@ -762,11 +762,12 @@ export class ImeController implements KeyboardActions {
     }
     this.compactHistoryOnce();
     this.secureInput =
+      typeof this.inputPattern !== 'number' ||
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD ||
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_NUMBER ||
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_SCREEN_LOCK ||
       this.inputPattern === inputMethodEngine.PATTERN_NEW_PASSWORD;
-    // Secure-input context (security.md): an in-flight run is sealed locally, with no requests and nothing
+    // Secure-input context (security.md): an in-flight run is discarded locally, with no requests and nothing
     // inserted into the host.
     if (this.secureInput) {
       if (this.session && this.session === this.pendingCapture) {
@@ -779,7 +780,7 @@ export class ImeController implements KeyboardActions {
       this.clearDetachedStop();
       this.detachedSession = null;
       this.run = null;
-      this.session?.cancel();
+      this.session?.cancel(true);
       this.detachRewrite(true);
     } else {
       this.reattachRun();
@@ -2576,9 +2577,9 @@ export class ImeController implements KeyboardActions {
     // Again whenever the account or its retention changes (e.g. switched to "do not save").
     const key = `${owner}\n${String(this.store.preferences(owner).historyRetention)}`;
     if (key === this.compactedOwner) return;
-    this.compactedOwner = key;
     try {
       this.store.compactKeyboardHistory(owner);
+      this.compactedOwner = key;
     } catch (error) {
       hilog.warn(0x5052, 'PressayIme', 'history compact failed: %{public}s', String(error));
     }
@@ -2806,7 +2807,14 @@ export class ImeController implements KeyboardActions {
     delivery: CommandDelivery,
   ): RewriteRange | null {
     const client = this.client;
-    if (!client || this.selectionBegin < 0 || this.selectionEnd < 0) return null;
+    // A new selection can have the same start and text as the old range. Never expand it.
+    if (
+      !client ||
+      this.selectionBegin < 0 ||
+      this.selectionEnd !== this.selectionBegin ||
+      this.readSelection() !== ''
+    )
+      return null;
     const range = this.readRewriteRange(scope);
     if (!canWriteBack(delivery, frozen, range?.text ?? null) || !range) return null;
     // Only the material: the whitespace around it (blank lines included) is never rewritten, since rich editors may

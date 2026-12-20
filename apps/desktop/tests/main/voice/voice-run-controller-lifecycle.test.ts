@@ -201,6 +201,39 @@ describe('run 生命周期', () => {
     );
   });
 
+  it('练习只开内存录音，翻译退回原文也不写入正式历史', async () => {
+    controller.state = idleState();
+    voiceRunController.setOnboardingPracticeActive(true, 'editable', 'practice-test');
+    voiceRunController.arm();
+    await voiceRunController.start();
+    const runId = voiceRunController.getState().runId!;
+    expect(recordingStore.begin).toHaveBeenCalledWith(runId, 'dictation', 'memory-only');
+    controller.inputMode = 'translation';
+    voiceRunController.reportResult({
+      runId,
+      serverRunId: 'wire-practice',
+      transcript: '例句',
+      refinedText: '例句',
+      durationMs: 500,
+      detectedLanguage: 'zh',
+      wordCount: 2,
+      quality: 'raw_recovery',
+    });
+    await flushPromises();
+    expect(historyStore.append).not.toHaveBeenCalled();
+    expect(recordingStore.discardTransient).toHaveBeenCalledWith(runId);
+  });
+
+  it('翻译取消时保留的残片仍按翻译处理', () => {
+    controller.state = activeState({ phase: 'sustained' });
+    controller.inputMode = 'translation';
+    voiceRunController.reportRecovery(recovery({ rawText: '翻译例句', runText: '翻译例句' }));
+    voiceRunController.handleGlobalEscape();
+    expect(historyStore.append).toHaveBeenCalledWith(
+      expect.objectContaining({ inputMode: 'translation', status: 'closed', text: '翻译例句' }),
+    );
+  });
+
   it('引导练习终态只回显结果，不注入目标应用或写历史', async () => {
     controller.state = activeState({ phase: 'refining' });
     voiceRunController.setOnboardingPracticeActive(true, 'editable', 'practice-test');
@@ -966,7 +999,11 @@ describe('run 生命周期', () => {
 
       vi.advanceTimersByTime(SPEECH_FLOW_MAX_RUN_MS - 1);
 
-      expect(windowManager.send).not.toHaveBeenCalledWith('audio', 'voice:stop-requested');
+      expect(windowManager.send).not.toHaveBeenCalledWith(
+        'audio',
+        'voice:stop-requested',
+        expect.any(Object),
+      );
       vi.advanceTimersByTime(1);
 
       expect(voiceRunController.getState().phase).toBe('refining');
@@ -1001,7 +1038,11 @@ describe('run 生命周期', () => {
     windowManager.send.mockClear();
     vi.advanceTimersByTime(SPEECH_FLOW_MAX_RUN_MS);
 
-    expect(windowManager.send).not.toHaveBeenCalledWith('audio', 'voice:stop-requested');
+    expect(windowManager.send).not.toHaveBeenCalledWith(
+      'audio',
+      'voice:stop-requested',
+      expect.any(Object),
+    );
   });
 
   it('确认后的安全预检异常走 Main 失败收口并撤销硬停', async () => {
@@ -1027,7 +1068,11 @@ describe('run 生命周期', () => {
 
     expect(voiceRunController.getState().phase).toBe('refining');
     expect(controller.pendingStop).toBe(true);
-    expect(windowManager.send).toHaveBeenCalledWith('audio', 'voice:stop-requested');
+    expect(windowManager.send).toHaveBeenCalledWith(
+      'audio',
+      'voice:stop-requested',
+      expect.any(Object),
+    );
   });
 
   it('确认后即使焦点检查仍未完成，松手仍是一次停止：暂时无文字也照常进整理', async () => {
@@ -1059,7 +1104,11 @@ describe('run 生命周期', () => {
       'voice:prepare-requested',
       expect.anything(),
     );
-    expect(windowManager.send).toHaveBeenCalledWith('audio', 'voice:stop-requested');
+    expect(windowManager.send).toHaveBeenCalledWith(
+      'audio',
+      'voice:stop-requested',
+      expect.any(Object),
+    );
     expect(voiceRunController.getState().phase).toBe('refining');
   });
 
@@ -1103,7 +1152,11 @@ describe('run 生命周期', () => {
     expect(voiceRunController.getState()).toMatchObject(idleState());
     expect(controller.suppressedRunId).toBe('run-current');
     // "stop-requested" will empty the rendering layer and add a "stop" marker, which is exactly the end wheel entrance that needs to be canceled.
-    expect(windowManager.send).not.toHaveBeenCalledWith('audio', 'voice:stop-requested');
+    expect(windowManager.send).not.toHaveBeenCalledWith(
+      'audio',
+      'voice:stop-requested',
+      expect.any(Object),
+    );
     expect(windowManager.send).toHaveBeenCalledWith('audio', 'voice:cancel-requested');
     // Only decide whether to send or not, never decide whether to keep or not: The finalized text is marked as closed and archived with a receipt for deletion.
     expect(historyStore.append).toHaveBeenCalledWith(
@@ -1261,7 +1314,11 @@ describe('run 生命周期', () => {
         phase: 'refining',
         runId: 'run-current',
       });
-      expect(windowManager.send).toHaveBeenCalledWith('audio', 'voice:stop-requested');
+      expect(windowManager.send).toHaveBeenCalledWith(
+        'audio',
+        'voice:stop-requested',
+        expect.any(Object),
+      );
       expect(windowManager.send).not.toHaveBeenCalledWith('audio', 'voice:cancel-requested');
       expect(recordingStore.interrupt).not.toHaveBeenCalled();
       expect(recordingStore.markNoSpeech).not.toHaveBeenCalled();
@@ -1345,7 +1402,11 @@ describe('run 生命周期', () => {
 
     expect(voiceRunController.getState().phase).toBe('refining');
     expect(controller.recoverySnapshot?.rawText).toBe('轻声说的一句');
-    expect(windowManager.send).toHaveBeenCalledWith('audio', 'voice:stop-requested');
+    expect(windowManager.send).toHaveBeenCalledWith(
+      'audio',
+      'voice:stop-requested',
+      expect.any(Object),
+    );
     expect(historyStore.append).not.toHaveBeenCalled();
   });
 
@@ -1400,16 +1461,35 @@ describe('run 生命周期', () => {
     expect(controller.suppressedRunId).toBeNull();
   });
 
-  it('待停窗口那次按压的时长不得冒充录音授权区间', () => {
+  it('从界面开始录音后，按键停止时间限制尾音但单次按压时长不替代整段时长', async () => {
     // The run starts when clicked and stops with another click; consider changing the duration from 8 seconds to 300ms.
     // And this value will be continuously recorded in usage_records.asr_duration_ms.
     controller.state = activeState();
     controller.startedAt = performance.now() - 8_000;
     controller.gestureTiming = null;
 
+    const native = { clockId: 'boot-1', atTicks: 5_200 };
+    nativeHelper.captureClock.mockResolvedValueOnce(native);
+    await expect(voiceRunController.captureClock('run-current')).resolves.toMatchObject({ native });
     voiceRunController.stop({ pressAtTicks: 5_000, eventAtTicks: 5_300, clockId: 'boot-1' });
+    expect(windowManager.send).toHaveBeenCalledWith('audio', 'voice:stop-requested', {
+      runId: 'run-current',
+      stopAtTicks: 5_300,
+      clockId: 'boot-1',
+    });
 
     expect(controller.authorizedDurationMs).toBeGreaterThan(7_000);
+  });
+
+  it('原生采样时钟查询期间若发生停录，迟到回执不得继续授权', async () => {
+    controller.state = activeState();
+    controller.gestureTiming = { pressAtTicks: 100, eventAtTicks: 150, clockId: 'boot' };
+    nativeHelper.captureClock.mockResolvedValueOnce({ atTicks: 700, clockId: 'boot' });
+    const pending = voiceRunController.captureClock('run-current');
+    voiceRunController.stop({ pressAtTicks: 300, eventAtTicks: 480, clockId: 'boot' });
+    await expect(pending).resolves.toMatchObject({ capturing: false });
+    await expect(voiceRunController.captureClock('other')).resolves.toBeNull();
+    expect(nativeHelper.captureClock).toHaveBeenCalledOnce();
   });
 
   it('同一次按压的 timing 仍然作为授权区间使用', () => {
@@ -1420,6 +1500,11 @@ describe('run 生命周期', () => {
     voiceRunController.stop({ pressAtTicks: 5_000, eventAtTicks: 6_200, clockId: 'boot-1' });
 
     expect(controller.authorizedDurationMs).toBe(1_200);
+    expect(windowManager.send).toHaveBeenCalledWith('audio', 'voice:stop-requested', {
+      runId: 'run-current',
+      stopAtTicks: 6_200,
+      clockId: 'boot-1',
+    });
   });
 
   it('全局 Esc 在空闲时不消费按键，也不打扰用户', () => {

@@ -1030,21 +1030,26 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     // Temporary storage of captured data at the moment: Recheck before storing in memory (stats, account projections and caching).
     // When logging out of the same account and logging in again, the in-progress receipts are invalidated—only a bare ownerId cannot prevent this situation.
     const guard = ownerEpoch.current.guard();
+    const receiptRevision = patchQueue.current.receiptRevision;
     try {
-      const response = await getMe(auth.session.accessToken);
+      const me = await getMe(auth.session.accessToken);
       if (!guard.valid()) return null;
+      const pending = patchQueue.current.peek(owner);
+      const preferences =
+        receiptRevision === patchQueue.current.receiptRevision
+          ? me.preferences
+          : (stateRef.current.account?.preferences ?? me.preferences);
+      const response = { ...me, preferences: { ...preferences, ...pending } };
       statsRef.current = response;
       setStats(response);
       setStatsSettled(true);
-      // The resource receipts are simply dropped into account.json; unconfirmed local patches still overwrite them.
-      const pending = patchQueue.current.peek(owner);
       const account: AccountFile = {
         ...stateRef.current.account,
         user: response.user,
         ...(response.encryptionPublicKey
           ? { encryptionPublicKey: response.encryptionPublicKey }
           : {}),
-        preferences: { ...response.preferences, ...pending },
+        preferences: response.preferences,
       };
       dispatch({ type: 'account-received', ownerId: owner, account });
       writeAccountCache(owner, account);

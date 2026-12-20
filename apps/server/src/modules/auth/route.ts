@@ -30,6 +30,7 @@ import {
   DELETE_AUTH_SESSION_ENDPOINT,
   DELETE_WEBSITE_SESSION_ENDPOINT,
   GET_WEBSITE_SESSION_ENDPOINT,
+  WEBSITE_LOGIN_RECEIPT_HEADER,
 } from '@pressay/contracts';
 import type { FastifyInstance } from 'fastify';
 
@@ -47,6 +48,7 @@ import {
   revokeWebsiteSession,
   serializeExpiredWebsiteSessionCookie,
   issueWebsiteCookies,
+  currentWebsiteLoginReceipt,
 } from '../../platform/http/website-session.js';
 import { parseBody } from '../../platform/http/validate.js';
 import {
@@ -260,17 +262,16 @@ export function registerAuthRoutes(
       if (!result.ok) return sendServiceResult(reply, result);
 
       const env = getServerEnv();
-      reply.header(
-        'Set-Cookie',
-        issueWebsiteCookies(
-          {
-            token: result.body.session.accessToken,
-            expiresAt: result.body.session.expiresAt,
-            isProduction: env.isProduction,
-          },
-          request.headers.cookie,
-        ),
+      const { cookies, receipt } = issueWebsiteCookies(
+        {
+          token: result.body.session.accessToken,
+          expiresAt: result.body.session.expiresAt,
+          isProduction: env.isProduction,
+        },
+        request.headers.cookie,
       );
+      reply.header('Set-Cookie', cookies);
+      reply.header(WEBSITE_LOGIN_RECEIPT_HEADER, receipt);
       return reply.status(204).send();
     },
   );
@@ -282,6 +283,11 @@ export function registerAuthRoutes(
       // The authentication hook has been atomically postponed and reissued with a Cookie. The handler only returns the account view and rights; the rights are the same as those found in /v1/me.
       const account = request.authUser!;
       const policy = await usageRecordRepository.quotaPolicy(account.id, account.plan);
+      const receipt = currentWebsiteLoginReceipt(
+        request.headers.cookie,
+        getServerEnv().isProduction,
+      );
+      if (receipt) reply.header(WEBSITE_LOGIN_RECEIPT_HEADER, receipt);
       return sendServiceResult(reply, {
         ok: true,
         body: { user: toAuthUser(account), entitlement: { source: policy.source } },

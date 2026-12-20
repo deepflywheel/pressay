@@ -89,6 +89,11 @@ export function registerVoiceHandlers(handle: RegisterInvokeHandler): void {
     if (!windowManager.isAudio(event.sender)) return null;
     return voiceRunController.recoverFile(z.guid().parse(id));
   });
+  handle('voice:capture-clock', (event, id: unknown) =>
+    windowManager.isAudio(event.sender) && typeof id === 'string'
+      ? voiceRunController.captureClock(id)
+      : null,
+  );
   handle('voice:recording-audio', (event, id: unknown, sequence: unknown, frame: unknown) => {
     const state = voiceRunController.getState();
     if (

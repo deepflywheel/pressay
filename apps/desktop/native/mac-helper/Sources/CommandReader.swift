@@ -28,3 +28,29 @@ enum CommandReader {
     }
   }
 }
+
+/// The main queue may be blocked reading a slow pasteboard provider. Make cancellation
+/// visible on receipt and retire it only once the ordered main-queue command runs.
+final class InsertionCancellations: @unchecked Sendable {
+  static let shared = InsertionCancellations()
+  private let lock = NSLock()
+  private var pending = Set<String>()
+
+  func record(_ id: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    pending.insert(id)
+  }
+
+  func contains(_ id: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return pending.contains(id)
+  }
+
+  func retire(_ id: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    pending.remove(id)
+  }
+}

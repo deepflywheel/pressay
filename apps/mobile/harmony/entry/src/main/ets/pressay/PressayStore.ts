@@ -77,8 +77,7 @@ export class PressayStore {
   /**
    * The root is `<group directory>/pressay`. If the signature lacks the data group, it falls back to
    * `<filesDir>/pressay`: the main app still works, but the input method cannot read the sign-in state.
-   * `migrateFrom` is for the main app: while the group directory is still empty, move the whole tree previously
-   * stored under filesDir into it (once only, never overwriting).
+   * Only the main app can see the legacy sandbox. The IME may already have initialized the shared root.
    */
   static async open(context: common.Context, migrateFrom?: string): Promise<PressayStore> {
     let groupDir: string | null = null;
@@ -93,20 +92,51 @@ export class PressayStore {
       );
     }
     if (!groupDir) return new PressayStore(`${context.filesDir}/pressay`);
-    const root = `${groupDir}/pressay`;
-    if (migrateFrom && !fs.accessSync(root) && fs.accessSync(`${migrateFrom}/pressay`)) {
-      try {
-        fs.moveDirSync(`${migrateFrom}/pressay`, groupDir, 0);
-      } catch (error) {
-        hilog.error(
-          0x5052,
-          'PressayStore',
-          'migrate failed: %{public}s',
-          String((error as Error)?.message ?? error),
-        );
+    const store = new PressayStore(`${groupDir}/pressay`);
+    if (migrateFrom && migrateFrom !== groupDir) {
+      const legacy = `${migrateFrom}/pressay`;
+      const marker = `${legacy}/.shared-imported`;
+      if (fs.accessSync(legacy) && !fs.accessSync(marker)) {
+        // A failed import must not let a new empty login overwrite the old one. Retry on the next open.
+        store.withHistoryLock(() => {
+          store.importDirectory(legacy, store.root);
+          if (!store.writeAtomic(marker, '1')) throw new Error('state_write_failed');
+        });
       }
     }
-    return new PressayStore(root);
+    return store;
+  }
+
+  /** Move missing entries only. Publish credentials last, after the account data is in place. */
+  private importDirectory(source: string, target: string): void {
+    const names = fs
+      .listFileSync(source)
+      .sort((a, b) => Number(a === FILE_AUTH) - Number(b === FILE_AUTH));
+    for (const name of names) {
+      const from = `${source}/${name}`;
+      const to = `${target}/${name}`;
+      if (fs.statSync(from).isDirectory()) {
+        if (!fs.accessSync(to)) fs.moveDirSync(from, target, 0);
+        else this.importDirectory(from, to);
+      } else if (!fs.accessSync(to)) {
+        fs.moveFileSync(from, to);
+      } else if (name === FILE_HISTORY_APP || name === FILE_HISTORY_KEYBOARD) {
+        // Retry-safe even if the process died between committing the merged file and unlinking its source.
+        // Both logs can contain tombstones and unrecognized rows. Keep the shared copy first on equal dates.
+        const current = fs.readTextSync(to);
+        const seen = new Set(current.split('\n'));
+        const missing = fs
+          .readTextSync(from)
+          .split('\n')
+          .filter((line) => line && !seen.has(line));
+        if (missing.length > 0) {
+          const prefix = !current || current.endsWith('\n') ? current : current + '\n';
+          if (!this.writeAtomic(to, prefix + missing.join('\n') + '\n'))
+            throw new Error('state_write_failed');
+        }
+        this.remove(from);
+      }
+    }
   }
 
   constructor(readonly root: string) {
@@ -164,7 +194,7 @@ export class PressayStore {
   historyFile(ownerId: string): string {
     return `${this.accountDirectory(ownerId)}/${FILE_HISTORY_APP}`;
   }
-  /** The input method's own history log (one writer per file); the main app only reads it and merges in JS. */
+  /** The IME appends here. The app shares the same lock for imports, erasure and retention. */
   keyboardHistoryFile(ownerId: string): string {
     return `${this.accountDirectory(ownerId)}/${FILE_HISTORY_KEYBOARD}`;
   }
@@ -504,6 +534,20 @@ export class PressayStore {
 
   // MARK: History
 
+  /** A stable file descriptor serializes both processes across atomic log replacements. */
+  private withHistoryLock<T>(action: () => T): T {
+    const lock = fs.openSync(
+      `${this.root}/history.lock`,
+      fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE,
+    );
+    try {
+      lock.tryLock(true);
+      return action();
+    } finally {
+      fs.closeSync(lock);
+    }
+  }
+
   history(ownerId: string): string | null {
     const rows = this.historyRows(ownerId);
     return rows.entries
@@ -532,7 +576,12 @@ export class PressayStore {
       if (index >= 0) rows.entries[index] = row;
       else rows.entries.push(row);
     }
-    this.saveHistory(ownerId, rows);
+    if (isTombstone(row)) {
+      this.withHistoryLock(() => {
+        this.saveHistory(ownerId, rows);
+        this.rewriteKeyboardHistory(ownerId, null, rows.deleted);
+      });
+    } else this.saveHistory(ownerId, rows);
   }
 
   pruneHistory(ownerId: string, retention: string): void {
@@ -546,32 +595,28 @@ export class PressayStore {
     const kept = (entry: Record<string, unknown>): boolean =>
       retention !== 'none' && Date.parse(String(entry.createdAt)) >= cutoff;
     rows.entries = rows.entries.filter(kept);
-    // The keyboard's own log has one writer, the input method, so expired keyboard rows are deleted the way a
-    // single delete is: a tombstone in the app's log, which `keyboardHistory()` applies (Android prunes both in one
-    // table). Without it they were only hidden, and came back once a longer retention was chosen.
-    const deletedAt = new Date().toISOString();
-    const retainedIds = new Set(rows.entries.map((entry) => String(entry.id)));
-    const keyboard = this.parseHistoryRows(this.readText(this.keyboardHistoryFile(ownerId)));
-    for (const entry of keyboard.entries) {
-      if (
-        typeof entry.id !== 'string' ||
-        rows.deleted.has(entry.id) ||
-        retainedIds.has(entry.id) ||
-        kept(entry)
-      )
-        continue;
-      rows.deleted.add(entry.id);
-      rows.tombstones.push({ id: entry.id, deletedAt });
-    }
-    this.saveHistory(ownerId, rows);
+    // Keep tombstones in addition to erasing content, so a late import cannot resurrect deleted rows.
+    this.withHistoryLock(() => {
+      const deletedAt = new Date().toISOString();
+      const retainedIds = new Set(rows.entries.map((entry) => String(entry.id)));
+      const keyboard = this.parseHistoryRows(this.readText(this.keyboardHistoryFile(ownerId)));
+      for (const entry of keyboard.entries) {
+        if (
+          typeof entry.id !== 'string' ||
+          rows.deleted.has(entry.id) ||
+          retainedIds.has(entry.id) ||
+          kept(entry)
+        )
+          continue;
+        rows.deleted.add(entry.id);
+        rows.tombstones.push({ id: entry.id, deletedAt });
+      }
+      this.saveHistory(ownerId, rows);
+      this.rewriteKeyboardHistory(ownerId, retention, rows.deleted);
+    });
   }
 
-  /**
-   * The keyboard log as the main app should see it: rows the user deleted are gone. Deleting writes a tombstone
-   * into the app's own log (one writer per file), and `history()` hands JS entries only, so without this the
-   * deleted keyboard row would come back on the next read. Android keeps both in one database and needs no
-   * such step.
-   */
+  /** Tombstones also cover a crash between saving the app log and erasing the keyboard copy. */
   keyboardHistory(ownerId: string): string | null {
     const text = this.readText(this.keyboardHistoryFile(ownerId));
     if (text === null) return null;
@@ -595,13 +640,18 @@ export class PressayStore {
    * there is no session, or the retention is "none" (do not save). Expired rows are dropped in the same rewrite.
    */
   appendKeyboardHistory(ownerId: string, entry: Record<string, unknown>): boolean {
-    const auth = this.authSnapshot();
-    if (auth.ownerId !== ownerId || !auth.accessToken || !isEntry(entry)) return false;
-    const retention = this.preferences(ownerId).historyRetention;
-    if (retention === 'none') return false;
-    const kept = this.keptKeyboardHistory(ownerId, retention);
-    kept.lines.push(JSON.stringify(entry));
-    return this.writeAtomic(this.keyboardHistoryFile(ownerId), `${kept.lines.join('\n')}\n`);
+    if (!isEntry(entry)) return false;
+    return this.withHistoryLock(() => {
+      const auth = this.authSnapshot();
+      if (auth.ownerId !== ownerId || !auth.accessToken) return false;
+      const retention = this.preferences(ownerId).historyRetention;
+      if (retention === 'none') return false;
+      const deleted = this.historyRows(ownerId).deleted;
+      if (deleted.has(String(entry.id))) return false;
+      const kept = this.keptKeyboardHistory(ownerId, retention, deleted);
+      kept.lines.push(JSON.stringify(entry));
+      return this.writeAtomic(this.keyboardHistoryFile(ownerId), `${kept.lines.join('\n')}\n`);
+    });
   }
 
   /** Apply the account's retention to the keyboard log; rewrites only when a row goes. */
@@ -612,16 +662,24 @@ export class PressayStore {
     // Unknown or unreadable retention: never delete (a wrong deletion cannot be undone).
     if (retention !== 'none' && !(typeof retention === 'string' && retention in RETENTION_DAYS))
       return;
-    const kept = this.keptKeyboardHistory(ownerId, retention);
+    this.withHistoryLock(() =>
+      this.rewriteKeyboardHistory(ownerId, retention, this.historyRows(ownerId).deleted),
+    );
+  }
+
+  private rewriteKeyboardHistory(ownerId: string, retention: unknown, deleted: Set<string>): void {
+    const kept = this.keptKeyboardHistory(ownerId, retention, deleted);
     if (!kept.changed) return;
     const path = this.keyboardHistoryFile(ownerId);
     if (kept.lines.length === 0) this.remove(path);
-    else this.writeAtomic(path, `${kept.lines.join('\n')}\n`);
+    else if (!this.writeAtomic(path, `${kept.lines.join('\n')}\n`))
+      throw new Error('state_write_failed');
   }
 
   private keptKeyboardHistory(
     ownerId: string,
     retention: unknown,
+    deleted: Set<string>,
   ): { lines: string[]; changed: boolean } {
     const text = this.readText(this.keyboardHistoryFile(ownerId)) ?? '';
     if (retention === 'none') return { lines: [], changed: text.length > 0 };
@@ -634,10 +692,14 @@ export class PressayStore {
     let changed = false;
     for (const line of text.split('\n')) {
       if (!line.trim()) continue;
-      if (cutoff !== null) {
+      if (cutoff !== null || deleted.size > 0) {
         try {
           const row = JSON.parse(line) as Record<string, unknown>;
-          if (isEntry(row) && Date.parse(String(row.createdAt)) < cutoff) {
+          if (
+            isEntry(row) &&
+            (deleted.has(String(row.id)) ||
+              (cutoff !== null && Date.parse(String(row.createdAt)) < cutoff))
+          ) {
             changed = true;
             continue;
           }

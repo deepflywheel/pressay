@@ -26,6 +26,9 @@ export type PatchFlushOutcome =
 
 export class PreferencesPatchQueue {
   private pending: { ownerId: string; patch: PendingPreferencesPatch } | null = null;
+  private inFlight: { ownerId: string; patch: PendingPreferencesPatch } | null = null;
+  private generation = 0;
+  private receipts = 0;
   private chain: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -38,21 +41,33 @@ export class PreferencesPatchQueue {
 
   /** Starts from `account.json`'s `pendingPatch` and loads back. */
   load(ownerId: string, patch: PendingPreferencesPatch): void {
+    this.reset();
     this.pending = Object.keys(patch).length > 0 ? { ownerId, patch: { ...patch } } : null;
   }
 
   reset(): void {
+    this.generation++;
+    this.inFlight = null;
     this.pending = null;
   }
 
   /** The field not yet confirmed by the server; other owners are empty. */
   peek(ownerId: string | null): PendingPreferencesPatch {
-    return this.pending && this.pending.ownerId === ownerId ? { ...this.pending.patch } : {};
+    return {
+      ...(this.inFlight?.ownerId === ownerId ? this.inFlight.patch : {}),
+      ...(this.pending?.ownerId === ownerId ? this.pending.patch : {}),
+    };
+  }
+
+  /** A GET started before a PATCH receipt may still contain the old destructive retention policy. */
+  get receiptRevision(): number {
+    return this.receipts;
   }
 
   /** Local modification: Incorporated into pending patches (patches for the previous account are invalidated when the owner changes). */
   apply(ownerId: string, patch: PendingPreferencesPatch): void {
-    this.pending = { ownerId, patch: { ...this.peek(ownerId), ...patch } };
+    if (this.pending && this.pending.ownerId !== ownerId) this.reset();
+    this.pending = { ownerId, patch: { ...this.pending?.patch, ...patch } };
   }
 
   /**
@@ -60,7 +75,10 @@ export class PreferencesPatchQueue {
    * Fields newly incorporated during transit will not be sent this time, and they will still be reflected on the `sent` receipt (=`stillPending`).
    */
   flush(ownerId: string): Promise<PatchFlushOutcome> {
-    const run = this.chain.then(() => this.sendOnce(ownerId));
+    const generation = this.generation;
+    const run = this.chain.then<PatchFlushOutcome>(() =>
+      generation === this.generation ? this.sendOnce(ownerId) : { status: 'idle' },
+    );
     this.chain = run.catch(() => undefined);
     return run;
   }
@@ -68,11 +86,18 @@ export class PreferencesPatchQueue {
   private async sendOnce(ownerId: string): Promise<PatchFlushOutcome> {
     const sent = this.peek(ownerId);
     if (Object.keys(sent).length === 0) return { status: 'idle' };
+    const flight = { ownerId, patch: sent };
+    this.inFlight = flight;
     this.pending = { ownerId, patch: {} };
     try {
       const preferences = await this.send(ownerId, sent);
+      if (this.inFlight !== flight) return { status: 'idle' };
+      this.inFlight = null;
+      this.receipts++;
       return { status: 'sent', preferences, stillPending: this.peek(ownerId) };
     } catch (error) {
+      if (this.inFlight !== flight) return { status: 'idle' };
+      this.inFlight = null;
       const disposition = this.classify(error);
       if (disposition === 'retry') {
         // During the sending process, fields were updated again, so they are marked as "sent".

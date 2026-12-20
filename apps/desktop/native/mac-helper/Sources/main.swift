@@ -48,7 +48,18 @@ if CommandLine.arguments.contains("--self-test-keyboard") {
 
 private func readCommands() {
   CommandReader.run(FileHandle.standardInput) { line in
-    DispatchQueue.main.async { dispatch(line: line) }
+    guard
+      let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+      let command = object["cmd"] as? String
+    else { return }
+    let id = object["id"] as? String ?? ""
+    // Clock samples must not queue behind slow accessibility or clipboard reads.
+    if command == "capture-clock" {
+      KeyMonitor.shared.emitCaptureClock(id: id)
+      return
+    }
+    if command == "cancel-insert" { InsertionCancellations.shared.record(id) }
+    DispatchQueue.main.async { dispatch(command: command, id: id, object: object) }
   }
   // Main process exits, and the helper follows to close down.
   DispatchQueue.main.async {
@@ -58,13 +69,7 @@ private func readCommands() {
   }
 }
 
-private func dispatch(line: Data) {
-  guard
-    let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-    let command = object["cmd"] as? String
-  else { return }
-  let id = object["id"] as? String ?? ""
-
+private func dispatch(command: String, id: String, object: [String: Any]) {
   switch command {
   case "permissions":
     HelperProtocol.emitResult(id: id, data: permissionSnapshot())
@@ -117,6 +122,7 @@ private func dispatch(line: Data) {
 
   case "cancel-insert":
     TextInjector.cancelInsertion(requestId: id)
+    InsertionCancellations.shared.retire(id)
 
   case "insert-text":
     let text = object["text"] as? String ?? ""

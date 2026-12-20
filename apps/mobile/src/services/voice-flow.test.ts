@@ -831,24 +831,30 @@ describe('VoiceRun Provider-Direct', () => {
     expect(stream.finish).toHaveBeenCalledOnce();
   });
 
-  it('[pressay-rf-2026-11-02] 在途尾块超时未到按采音失败收口，不当作完整输入收尾', async () => {
-    vi.useFakeTimers();
-    try {
-      const run = makeRun(() => undefined);
-      await run.start();
-      await readySocket();
-      mocks.audioListener?.({ base64: Buffer.alloc(640, 1).toString('base64') });
-      mocks.stopAudioCapture.mockResolvedValueOnce(640);
-      const stopped = run.stop();
-      await vi.advanceTimersByTimeAsync(1_000);
-      await stopped;
+  it.each([false, true])(
+    '[pressay-rf-2026-11-02] 在途尾块超时未到按采音失败收口，不当作完整输入收尾（文件恢复 %s）',
+    async (fileRecoveryEnabled) => {
+      vi.useFakeTimers();
+      try {
+        const recording = recordingForRun();
+        const run = makeRun(() => undefined, false, undefined, { recording, fileRecoveryEnabled });
+        await run.start();
+        await readySocket();
+        mocks.audioListener?.({ base64: Buffer.alloc(640, 1).toString('base64') });
+        mocks.stopAudioCapture.mockResolvedValueOnce(640);
+        const stopped = run.stop();
+        await vi.advanceTimersByTimeAsync(1_000);
+        await stopped;
 
-      await expect(run.result).rejects.toThrow('语音服务暂时不可用，请重试');
-      expect(mocks.streams[0]?.finish).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+        await expect(run.result).rejects.toThrow('语音服务暂时不可用，请重试');
+        expect(mocks.streams[0]?.finish).not.toHaveBeenCalled();
+        expect(recording.recover).not.toHaveBeenCalled();
+        expect(recording.seal).toHaveBeenCalledWith(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it('no_speech_detected 是静默空结果：refining 回 idle，不进入 failed，录音按无声收尾', async () => {
     const snapshots: VoiceRunSnapshot[] = [];
@@ -1555,6 +1561,79 @@ describe('移动端完整录音恢复', () => {
     expect(mocks.stopAudioCapture).toHaveBeenCalled();
     expect(mocks.createFileVoiceRun).not.toHaveBeenCalled();
   });
+  it('断流丢失指令否定词且不能文件恢复时，重连后禁止把剩余部分当作完整指令交付', async () => {
+    const run = makeRun(undefined, false, undefined, {
+      mode: 'command',
+      fileRecoveryEnabled: false,
+    });
+    await run.start();
+    const socket = await readySocket();
+    for (let i = 0; i < 50; ++i) mocks.audioListener?.({ base64: FRAME });
+    mocks.handlers[0]!.onPartial?.({ text: '不要' });
+    mocks.handlers[0]!.onError?.(new SpeechError('unavailable', 'closed', true));
+    for (let i = 0; i < 50; ++i) mocks.audioListener?.({ base64: FRAME });
+    await vi.waitFor(() => expect(mocks.streams[1]?.sendAudio).toHaveBeenCalled());
+    mocks.handlers[1]!.onFinal?.({ text: '删除价格' });
+    await run.stop();
+    await expect(run.result).rejects.toThrow();
+    expect(sentJson(socket).some((frame) => frame.type === 'stop')).toBe(false);
+    expect(mocks.streams[1]!.finish).not.toHaveBeenCalled();
+  });
+
+  it('接续回执丢失后换节点得到不可回放的 403，放弃接续并仅在封口后整段恢复', async () => {
+    const recording = recordingForRun();
+    mocks.createFileVoiceRun.mockResolvedValue({
+      runId: 'file-run',
+      channelPath: '/ws/speech/runs/file-run',
+      ticket: 'ticket',
+      providerGrant: null,
+    });
+    const run = makeRun(undefined, false, undefined, { recording, fileRecoveryEnabled: true });
+    await run.start();
+    const socket = await readySocket();
+    mocks.audioListener?.({ base64: FRAME });
+    mocks.createVoiceRun.mockRejectedValueOnce(new ApiError('no replay', 403, 'forbidden'));
+    socket.close();
+    socket.onclose?.();
+    await vi.waitFor(() => expect(mocks.createVoiceRun).toHaveBeenCalledTimes(2));
+    await flushPromises();
+    expect(recording.recover).not.toHaveBeenCalled();
+    await run.stop();
+    const file = await readySocket(1);
+    file.onmessage?.({
+      data: JSON.stringify({
+        type: 'refined',
+        refinedText: '完整文件原文',
+        wordCount: 3,
+        detectedLanguage: null,
+        quality: 'formatted',
+      }),
+    });
+    await expect(run.result).resolves.toMatchObject({
+      runId: 'file-run',
+      refinedText: '完整文件原文',
+    });
+    expect(vi.mocked(recording.recover).mock.calls.map(([deferred]) => deferred)).toEqual([
+      true,
+      undefined,
+    ]);
+    expect(mocks.createFileVoiceRun).toHaveBeenCalledOnce();
+    expect(mocks.createVoiceRun).toHaveBeenCalledTimes(2);
+  });
+
+  it('换票收到强制升级时立即失败，即使有录音也不进入文件恢复', async () => {
+    const recording = recordingForRun();
+    const run = makeRun(undefined, false, undefined, { recording, fileRecoveryEnabled: true });
+    await run.start();
+    const socket = await readySocket();
+    const denied = new ApiError('upgrade', 403, 'client_unsupported', false);
+    mocks.createVoiceRun.mockRejectedValueOnce(denied);
+    socket.close();
+    socket.onclose?.();
+    await expect(run.result).rejects.toBe(denied);
+    expect(recording.recover).not.toHaveBeenCalled();
+  });
+
   it('录音中供应商流断开且可文件恢复：先换票重连保住实时预览，停止后因已知缺口整段文件恢复', async () => {
     const recording = recordingForRun();
     mocks.createFileVoiceRun.mockResolvedValue({

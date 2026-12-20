@@ -102,6 +102,11 @@ internal static class Program
                     OpenPrivacySettings(root);
                     HelperProtocol.Result(id);
                     return;
+                case "capture-clock":
+                    // Take the timestamp on the hook thread, after any earlier key transitions.
+                    var ticks = OnHookThread(() => Environment.TickCount64);
+                    HelperProtocol.Result(id, new { atTicks = ticks, clockId = "windows-tick-count-64" });
+                    return;
                 case "watch-keys":
                     HelperProtocol.Result(id, new { running = OnHookThread(KeyboardMonitor.Shared.Start) });
                     return;

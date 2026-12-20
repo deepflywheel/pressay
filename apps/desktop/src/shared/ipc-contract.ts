@@ -417,6 +417,18 @@ export type SpeechHostEvent =
       readonly summary: VoiceRuntimeDiagnostic & { readonly event: 'speech_end' };
     };
 
+export interface VoiceCaptureClock {
+  readonly mainAtTicks: number;
+  readonly native?: { readonly clockId: string; readonly atTicks: number };
+  readonly capturing: boolean;
+}
+
+export interface VoiceStopRequest {
+  readonly runId: string;
+  readonly clockId: string;
+  readonly stopAtTicks: number;
+}
+
 export interface VoicePrepareRequest {
   readonly runId: string;
   readonly microphoneDeviceId: string | null;
@@ -682,6 +694,7 @@ export interface DesktopBridge {
     onChanged(listener: () => void): () => void;
   };
   readonly voice: {
+    captureClock(runId: string): Promise<VoiceCaptureClock | null>;
     appendRecording(runId: string, sequence: number, frame: Uint8Array): Promise<void>;
     sealRecording(runId: string, complete: boolean, frames: number, samples: number): Promise<void>;
     cancelFileRecovery(runId: string): Promise<void>;
@@ -759,7 +772,7 @@ export interface DesktopBridge {
     onStartRequested(
       listener: (ticket: VoiceChannelTicket | VoiceQuotaBackupStart) => void,
     ): () => void;
-    onStopRequested(listener: () => void): () => void;
+    onStopRequested(listener: (request: VoiceStopRequest) => void): () => void;
     onCancelRequested(listener: () => void): () => void;
   };
 

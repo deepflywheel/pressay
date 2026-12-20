@@ -45,6 +45,7 @@ export const INVOKE_CHANNELS = [
   'recordings:list-playable',
   'recordings:recover',
   'recordings:remove',
+  'voice:capture-clock',
   'voice:recording-audio',
   'voice:recording-seal',
   'voice:file-recover',

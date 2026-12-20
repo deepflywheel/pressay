@@ -16,6 +16,7 @@ import { finishGoogleLogin, startGoogleLogin, startOAuthLogin } from '../lib/goo
 import {
   LOGIN_ARRIVAL_ATTRIBUTE,
   RequestFailure,
+  captureDesktopLogin,
   countdownLabel,
   digitsOnly,
   legalAcceptance,
@@ -331,16 +332,21 @@ export default function LoginFlow({
     setSubmitting('verify');
     try {
       // The locale of the challenge only determines the language for verifying emails, without creating a profile; the website does not write the interface language into the account.
-      await loginRequest(websiteSessionEndpoint, errorCopy, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          grantType: 'email_otp',
-          challengeToken: tokenRef.current,
-          emailOtpCode: code,
-          legalAcceptance: legalRef.current,
-        }),
-      });
+      await loginRequest(
+        websiteSessionEndpoint,
+        errorCopy,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            grantType: 'email_otp',
+            challengeToken: tokenRef.current,
+            emailOtpCode: code,
+            legalAcceptance: legalRef.current,
+          }),
+        },
+        captureDesktopLogin(),
+      );
       window.dispatchEvent(new Event('pressay:auth-changed'));
       window.location.replace(destination());
     } catch (error) {

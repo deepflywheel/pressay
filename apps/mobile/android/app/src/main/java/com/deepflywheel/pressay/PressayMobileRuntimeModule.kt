@@ -130,8 +130,7 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
 
   // Do not yield the JS queue between clearing the marker and invoking the SDK.
   @ReactMethod(isBlockingSynchronousMethod = true)
-  fun clearPlayCancellation(token: String, id: String): Boolean =
-    runCatching { playCancellation.clear(token, id) }.getOrDefault(false)
+  fun clearPlayCancellation(token: String, id: String): Boolean = runCatching { playCancellation.clear(token, id) }.getOrDefault(false)
 
   @ReactMethod
   fun getPurchaseInstallation(promise: Promise) {
@@ -212,7 +211,9 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
       val before = PressayAuthSnapshot.of(store.readObject(store.authFile))
       val after = PressayAuthSnapshot.of(json?.takeIf { it.isNotBlank() }?.let { JSONObject(it) })
       if (before != after) stopAccountTasks(context)
-      if (!store.writeState(store.authFile, json?.takeIf { it.isNotBlank() })) {
+      val written = store.writeState(store.authFile, json?.takeIf { it.isNotBlank() })
+      if (before != after || !written) PressayVersionPolicy.notifySessionChanged()
+      if (!written) {
         promise.reject("state_write_failed", "state_write_failed")
         return
       }

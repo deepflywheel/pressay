@@ -140,6 +140,24 @@ test('客机探针仅重试明确的通信错误，重复失败三次或校验�
   assert.equal(calls, 1);
 });
 
+test('客机幂等探针等待通信失败后须重获真实结果，连续三次通信失败仍阻断', async () => {
+  const { probeGuest } = await import('../../scripts/toolchain/scripts/windows-host/channel.mjs');
+  const failure = new Error(
+    'exit=255\nPrlJob_Wait: Invalid argument. An invalid argument was passed.',
+  );
+  let attempts = 0;
+  const probe = () => {
+    if (++attempts !== 2) throw failure;
+    return 'observed';
+  };
+  assert.equal(await probeGuest(probe, () => {}), 'observed');
+  await assert.rejects(
+    probeGuest(probe, () => {}),
+    failure,
+  );
+  assert.equal(attempts, 5);
+});
+
 test('跨进程重复检查命中成功记录，改变环境或强制刷新时实际重跑', async () => {
   const { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');

@@ -75,6 +75,7 @@ function fixture(markers = new Map<string, string>()) {
     purchase: vi.fn().mockResolvedValue(undefined),
     restore: vi.fn().mockResolvedValue(true),
   };
+  const checkOwnership = vi.fn().mockResolvedValue(undefined);
   const api = {
     context: vi.fn().mockResolvedValue(context),
     prepare: vi.fn().mockResolvedValue(intent),
@@ -95,7 +96,14 @@ function fixture(markers = new Map<string, string>()) {
   };
   const flow = new StorePurchases({
     playCancellation,
-    sdk,
+    sdk: {
+      ...sdk,
+      async purchase(item, replacement, beforeLaunch) {
+        if (beforeLaunch) await checkOwnership();
+        beforeLaunch?.();
+        await sdk.purchase(item, replacement);
+      },
+    },
     api,
     installation,
     uuid: () => `64590fea-44f1-4c52-ac67-${String(++requests).padStart(12, '0')}`,
@@ -108,6 +116,7 @@ function fixture(markers = new Map<string, string>()) {
   return {
     playCancellation,
     flow,
+    checkOwnership,
     sdk,
     api,
     installation,
@@ -581,6 +590,24 @@ it('Google 已提交 started 但回执和取消均丢失时，重启补报原订
   next.api.prepare.mockResolvedValue({ ...intent, id: 'another' });
   await next.flow.buy(product.key, 'en-US');
   expect(next.sdk.purchase).toHaveBeenCalledOnce();
+  expect(markers.size).toBe(0);
+});
+it('Google 持有检查期间退出仍保留未启动标记，重登原账户后补报且不打开收银台', async () => {
+  const markers = new Map<string, string>();
+  const f = playFixture(markers);
+  let saved: string | undefined;
+  f.checkOwnership.mockImplementationOnce(async () => {
+    saved = markers.get('account-a');
+    f.flow.setOwner(null);
+  });
+  await f.flow.refresh();
+  await f.flow.buy(product.key, 'en-US');
+  expect(saved).toBe(intent.id);
+  expect(f.sdk.purchase).not.toHaveBeenCalled();
+  expect(markers.get('account-a')).toBe(intent.id);
+  const next = playFixture(markers);
+  await next.flow.refresh();
+  expect(next.api.outcome).toHaveBeenCalledWith('account-a', intent.id, 'cancelled');
   expect(markers.size).toBe(0);
 });
 it('Google started 回执前换号，只有原账号重新登录时补报未启动', async () => {

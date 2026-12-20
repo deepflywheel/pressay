@@ -33,7 +33,7 @@ export function mergeHistoryRecords(
     return {
       id: entry.id,
       createdAt: entry.createdAt,
-      mode: entry.inputMode ?? entry.mode,
+      mode: entry.inputMode ?? recording?.inputMode ?? entry.mode,
       text: historyRowText(entry, recording),
       asrIncomplete:
         replaceable && Boolean(recording && !recording.noSpeech && recovered === undefined),
@@ -45,7 +45,7 @@ export function mergeHistoryRecords(
     rows.push({
       id: `recording:${recording.id}`,
       createdAt: recording.createdAt,
-      mode: recording.mode,
+      mode: recording.inputMode ?? recording.mode,
       text: recording.recoveredText ?? '',
       asrIncomplete: false,
       recording,

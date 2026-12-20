@@ -15,25 +15,38 @@ class PressayRewriteRangeCommitTest {
   private val writes = mutableListOf<String>()
 
   private fun connection(accept: () -> Boolean) = Proxy.newProxyInstance(
-    javaClass.classLoader, arrayOf(InputConnection::class.java)
+    javaClass.classLoader,
+    arrayOf(InputConnection::class.java)
   ) { _, method, args ->
     when (method.name) {
       "beginBatchEdit" -> true
+
       "setSelection" -> {
         selection = (args[0] as Int) to (args[1] as Int)
         true
       }
+
       "commitText" -> {
         writes.add(method.name)
         accept().also { if (it) text = text.replaceRange(selection.first, selection.second, args[0].toString()) }
       }
+
       "endBatchEdit" -> {
         ended = true
         false
       }
+
       else -> error("Unexpected editor call: ${method.name}")
     }
   } as InputConnection
+
+  @Test fun 全文改写返回前首字被选中时不扩大选区也不提交() {
+    selection = 0 to 1
+    assertFalse(replaceRewriteRange(connection { true }, range.copy(before = 0), 0, 1, "新文") { true })
+    assertEquals(0 to 1, selection)
+    assertTrue(writes.isEmpty())
+    assertEquals("原文", text)
+  }
 
   @Test fun 无空白原文改写时宿主拒绝提交仍保留原文() {
     assertFalse(replaceRewriteRange(connection { false }, range, 1, 1, "新文") { true })

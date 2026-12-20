@@ -5,6 +5,7 @@ import {
   CREATE_WEBSITE_SESSION_ENDPOINT,
   DELETE_WEBSITE_SESSION_ENDPOINT,
   GET_WEBSITE_SESSION_ENDPOINT,
+  WEBSITE_LOGIN_RECEIPT_HEADER,
 } from '@pressay/contracts';
 
 import { resetServerEnvForTests } from '../../src/config/env.js';
@@ -70,7 +71,7 @@ describe('官网内测 Session', () => {
       };
       const header = () => [...jar].map(([key, value]) => key + '=' + value).join('; ');
       const a = { ...sessionA, isProduction: false };
-      apply(legacy ? serializeWebsiteSessionCookie(a) : issueWebsiteCookies(a, undefined));
+      apply(legacy ? serializeWebsiteSessionCookie(a) : issueWebsiteCookies(a, undefined).cookies);
       const cookie = header();
       const delayed = await app.inject({
         method: 'GET',
@@ -78,7 +79,8 @@ describe('官网内测 Session', () => {
         headers: { cookie },
       });
       expect(delayed.statusCode).toBe(200);
-      apply(issueWebsiteCookies({ ...sessionB, isProduction: false }, cookie));
+      const loginB = issueWebsiteCookies({ ...sessionB, isProduction: false }, cookie);
+      apply(loginB.cookies);
       apply(delayed.headers['set-cookie']);
       expect(readWebsiteSessionToken(header(), false)).toBe(sessionB.token);
       const signOut = await app.inject({
@@ -93,9 +95,15 @@ describe('官网内测 Session', () => {
         headers: { cookie: header() },
       });
       expect(current.json().user.email).toBe('b@example.com');
+      expect(current.headers[WEBSITE_LOGIN_RECEIPT_HEADER]).toBe(loginB.receipt);
+      expect(delayed.headers[WEBSITE_LOGIN_RECEIPT_HEADER]).not.toBe(loginB.receipt);
+      if (legacy) expect(delayed.headers[WEBSITE_LOGIN_RECEIPT_HEADER]).toBeUndefined();
       expect(hasWebsiteCredential(header(), false)).toBe(true);
       expect(readWebsiteSessionToken('pressay_session_active=broken; ' + cookie, false)).toBeNull();
-      const secure = issueWebsiteCookies({ ...sessionB, isProduction: true }, undefined);
+      const { cookies: secure } = issueWebsiteCookies(
+        { ...sessionB, isProduction: true },
+        undefined,
+      );
       expect(secure.every((value) => value.startsWith('__Host-') && value.includes('Secure'))).toBe(
         true,
       );
@@ -136,6 +144,10 @@ describe('官网内测 Session', () => {
     // GET must return: the website should obtain both "logged in" and "who is it" at once.
     // no-store is globally injected by installHttpSemantics, and is asserted by http-semantics.test.ts.
     expect(access.statusCode, access.body).toBe(200);
+    const receipt = created.headers[WEBSITE_LOGIN_RECEIPT_HEADER];
+    expect(receipt).toMatch(/^[a-f0-9]{64}$/u);
+    expect(cookie).not.toContain(receipt);
+    expect(access.headers[WEBSITE_LOGIN_RECEIPT_HEADER]).toBe(receipt);
     expect(access.json()).toEqual({
       entitlement: { source: 'free' },
       user: {

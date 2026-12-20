@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { getServerEnv } from '../../config/env.js';
@@ -53,10 +53,24 @@ export function readWebsiteSessionToken(
   return cookieValue(header, activeName(header, production));
 }
 
+// Only the public, random login selector participates. Neither the credential
+// nor the account identifier is exposed in this correlation value.
+function receiptFor(slot: string): string {
+  return createHash('sha256').update(slot).digest('hex');
+}
+
+export function currentWebsiteLoginReceipt(
+  header: string | undefined,
+  production: boolean,
+): string | null {
+  const slot = cookieValue(header, websiteSessionCookieName(production) + '_active');
+  return slot ? receiptFor(slot) : null;
+}
+
 export function issueWebsiteCookies(
   input: { token: string; expiresAt: string; isProduction: boolean },
   header: string | undefined,
-): string[] {
+): { cookies: string[]; receipt: string } {
   const slot = randomBytes(24).toString('base64url');
   const base = websiteSessionCookieName(input.isProduction);
   // Non-authenticating selector. Credentials still use the server's rolling expiry.
@@ -70,7 +84,7 @@ export function issueWebsiteCookies(
   const previous = activeName(header, input.isProduction);
   if (previous && hasName(header, previous))
     values.push(serializeExpiredWebsiteSessionCookie(input.isProduction, header));
-  return values;
+  return { cookies: values, receipt: receiptFor(slot) };
 }
 
 export function serializeWebsiteSessionCookie(input: {

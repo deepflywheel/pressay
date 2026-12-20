@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   LOGIN_NEXT_KEY,
+  DESKTOP_LOGIN_KEY,
+  captureDesktopLogin,
   RequestFailure,
   LOGIN_ARRIVAL_RUNTIME_SOURCE,
   countdownLabel,
@@ -46,6 +48,31 @@ afterEach(() => {
 });
 
 describe('登录回跳', () => {
+  it('无效、过期或不可写的交接上下文均不能自动接手官网会话', () => {
+    const store = memoryStorage({ [LOGIN_NEXT_KEY]: '/en/desktop-login/' });
+    vi.stubGlobal('sessionStorage', store);
+    expect(captureDesktopLogin()).toBeUndefined();
+    store.setItem(DESKTOP_LOGIN_KEY, '{');
+    expect(captureDesktopLogin()).toBeUndefined();
+    const session = new Response(null, {
+      status: 204,
+      headers: { 'X-Pressay-Login-Receipt': 'a'.repeat(64) },
+    });
+    const context = { flow: 'f'.repeat(43), challenge: 'c'.repeat(43), expires: Date.now() - 1 };
+    store.setItem(DESKTOP_LOGIN_KEY, JSON.stringify(context));
+    captureDesktopLogin()!(session);
+    expect(JSON.parse(store.getItem(DESKTOP_LOGIN_KEY)!)).toEqual(context);
+    context.expires = Date.now() + 60000;
+    store.setItem(DESKTOP_LOGIN_KEY, JSON.stringify(context));
+    const capture = captureDesktopLogin()!;
+    capture(new Response(null, { status: 204 }));
+    capture(new Response(null, { status: 200, headers: session.headers }));
+    store.setItem(LOGIN_NEXT_KEY, '/en/');
+    capture(session);
+    vi.stubGlobal('sessionStorage', broken);
+    expect(() => capture(session)).not.toThrow();
+    expect(JSON.parse(store.getItem(DESKTOP_LOGIN_KEY)!)).toEqual(context);
+  });
   it('回跳目标只接受站内语言前缀路径，拒绝外站、协议相对与非字符串', () => {
     expect(safeNext('/en/pricing/')).toBe('/en/pricing/');
     expect(safeNext('/zh-hant/desktop-login/')).toBe('/zh-hant/desktop-login/');
