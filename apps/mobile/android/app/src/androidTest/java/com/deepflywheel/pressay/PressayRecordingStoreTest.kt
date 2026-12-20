@@ -278,6 +278,36 @@ class PressayRecordingStoreTest : InstrumentationTestCase() {
     }
   }
 
+  fun test_安全输入丢弃录制中和已封口的音频后同账号重登均无记录() {
+    val context = instrumentation.targetContext
+    val store = PressayStore.forContext(context)
+    val recordings = PressayRecordingStore.forContext(context)
+    val previous = store.readText(store.authFile)
+    val owner = "secure-test-${UUID.randomUUID()}"
+    val auth = JSONObject().put("userId", owner).put("session", JSONObject().put("accessToken", "fixture"))
+    try {
+      assertTrue(store.writeAtomic(store.authFile, auth.toString()))
+      assertTrue(store.writeAtomic(store.accountFile(owner), """{"preferences":{"historyRetention":"forever"}}"""))
+      for (sealed in listOf(false, true)) {
+        val id = UUID.randomUUID().toString()
+        val snapshot = store.authSnapshot()
+        assertTrue(recordings.begin(id, "dictation", snapshot))
+        recordings.append(id, ByteArray(640), 640)
+        if (sealed) recordings.finish(id)
+        recordings.discardSecureRun(id, snapshot)
+        recordings.invalidate()
+        store.remove(store.authFile)
+        assertTrue(store.writeAtomic(store.authFile, auth.toString()))
+        assertFalse(recordings.list().any { it.getString("id") == id })
+        assertFalse(java.io.File(store.accountDirectory(owner), "recordings/$id/audio.ogg").exists())
+      }
+    } finally {
+      recordings.invalidate()
+      store.accountDirectory(owner).deleteRecursively()
+      if (previous == null) store.remove(store.authFile) else store.writeAtomic(store.authFile, previous)
+    }
+  }
+
   fun test_确认后的PCM以Ogg保存且关闭保留后删除文件() {
     val context = instrumentation.targetContext
     val store = PressayStore.forContext(context)

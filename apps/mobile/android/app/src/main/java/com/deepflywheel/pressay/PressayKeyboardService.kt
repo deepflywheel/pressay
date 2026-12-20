@@ -1085,7 +1085,14 @@ class PressayKeyboardService :
     else -> "run_editable_failed"
   }
 
-  override fun onTerminal(outcome: PressayVoiceOutcome) {
+  override fun onTerminal(requestId: String, outcome: PressayVoiceOutcome) {
+    // An explicit abort or a new press may have won while this result waited on the main queue.
+    if (!PressayKeyboardTerminal.accepts(requestId, runId, recording)) return
+    if (runHistoryAuth != store.authSnapshot()) {
+      rebindRunOwner()
+      publishModel()
+      return
+    }
     // The normal fields have been synchronized to cancelled/discarded after entering secure input; any queued terminals
     // Nothing shall be reinserted, stored on disk, vibrated, or overwritten in the secure field, nor shall it be discarded in a one-time manner.
     if (secureInput) return
@@ -1286,7 +1293,8 @@ class PressayKeyboardService :
     val matches = if (scope == null) {
       current.isSuccess && PressayCommandModePolicy.canWriteBack(delivery, frozen, current.getOrNull())
     } else {
-      PressayCommandModePolicy.canWriteBack(delivery, frozen, range?.getOrNull()?.text)
+      current.isSuccess && current.getOrNull().isNullOrEmpty() &&
+        PressayCommandModePolicy.canWriteBack(delivery, frozen, range?.getOrNull()?.text)
     }
     val sameCursor = commandCursor < 0 || commandCursor == hostSelectionStart
     val writable = sameApp && commandHost == hostSessionGeneration && sameCursor && matches &&
@@ -2405,7 +2413,7 @@ internal fun replaceRewriteRange(
   result: String,
   selectionMatches: () -> Boolean
 ): Boolean {
-  if (cursorStart < 0 || cursorEnd < cursorStart) return false
+  if (cursorStart < 0 || cursorEnd != cursorStart) return false
   val start = cursorStart - range.before + range.lead.length
   val end = cursorEnd + range.after - range.gap.length
   if (start < 0 || end <= start || end - start != range.text.length) return false

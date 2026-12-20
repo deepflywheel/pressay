@@ -16,6 +16,16 @@ object PressaySpeechContinuityPolicy {
   /** There is no upper limit for the duration of the recording; after it stops, only a fixed budget remains, starting from the moment it stops. */
   fun budgetRemainingMs(stopped: Boolean, stoppedAt: Long, now: Long): Long = if (!stopped) Long.MAX_VALUE else stoppedAt + PressaySpeechContinuity.RECONNECT_AFTER_STOP_BUDGET_MS - now
 
+  /** Only an actual continuation refusal can withdraw to the independently authorized recording. */
+  fun recoverRejectedContinuation(
+    continuation: Boolean,
+    status: Int?,
+    code: String?,
+    action: PressayClientAction,
+    canRecoverFile: Boolean
+  ): Boolean = continuation && status == 403 && code == "forbidden" &&
+    action == PressayClientAction.GIVE_UP && canRecoverFile
+
   /** Ticket exchange failure retries only in case of transmission failures (no action) and retry_later; authentication, quota, and other service-related failures are handled immediately. */
   fun retryable(action: PressayClientAction?): Boolean = action == null || action == PressayClientAction.RETRY_LATER
 }

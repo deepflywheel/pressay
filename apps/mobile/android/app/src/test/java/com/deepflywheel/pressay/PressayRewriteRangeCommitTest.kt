@@ -35,6 +35,14 @@ class PressayRewriteRangeCommitTest {
     }
   } as InputConnection
 
+  @Test fun 全文改写返回前首字被选中时不扩大选区也不提交() {
+    selection = 0 to 1
+    assertFalse(replaceRewriteRange(connection { true }, range.copy(before = 0), 0, 1, "新文") { true })
+    assertEquals(0 to 1, selection)
+    assertTrue(writes.isEmpty())
+    assertEquals("原文", text)
+  }
+
   @Test fun 无空白原文改写时宿主拒绝提交仍保留原文() {
     assertFalse(replaceRewriteRange(connection { false }, range, 1, 1, "新文") { true })
     assertEquals("原文", text)

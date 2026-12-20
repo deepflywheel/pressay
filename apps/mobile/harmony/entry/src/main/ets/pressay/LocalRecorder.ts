@@ -18,6 +18,34 @@ export class LocalRecorder {
   private file: fs.File | null;
   private samples = 0;
   private failed = false;
+  private revoked = false;
+
+  get discarded(): boolean {
+    return this.revoked;
+  }
+
+  discard(): void {
+    if (this.revoked) return;
+    this.revoked = true;
+    if (this.encoder !== null) codec.free(this.encoder);
+    this.encoder = null;
+    if (this.file !== null) fs.closeSync(this.file);
+    this.file = null;
+    this.recordings.remove(this.ownerId, this.id);
+  }
+
+  /** A removed path stays absent for this UUID even if retention was re-enabled between two frames. */
+  private writable(): boolean {
+    if (this.revoked) return false;
+    if (
+      !fs.accessSync(this.recordings.audioFile(this.ownerId, this.id)) ||
+      this.recordings.retention(this.ownerId) === 'none'
+    ) {
+      this.discard();
+      return false;
+    }
+    return true;
+  }
   private lastCheckpoint = Date.now();
 
   private constructor(
@@ -64,7 +92,7 @@ export class LocalRecorder {
   /** Append 16 kHz mono s16le PCM. A failure stops recording; the run itself goes on. */
   append(pcm: Uint8Array): void {
     if (this.failed || this.encoder === null || this.file === null || pcm.byteLength === 0) return;
-    if (this.samples + pcm.byteLength / 2 > MAX_SAMPLES) return;
+    if (!this.writable() || this.samples + pcm.byteLength / 2 > MAX_SAMPLES) return;
     const pages = codec.write(
       this.encoder,
       pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength),
@@ -87,7 +115,7 @@ export class LocalRecorder {
    * noSpeech / cancelled.
    */
   finish(complete: boolean, extra: Record<string, unknown> = {}): RecordingManifest | null {
-    if (this.encoder === null) return null;
+    if (this.encoder === null || !this.writable()) return null;
     if (!this.failed && this.file !== null) {
       const tail = codec.finish(this.encoder);
       if (tail === null || !this.writePages(tail)) this.failed = true;
@@ -122,8 +150,7 @@ export class LocalRecorder {
   private writePages(pages: ArrayBuffer): boolean {
     if (pages.byteLength === 0) return true;
     try {
-      fs.writeSync(this.file!.fd, pages);
-      return true;
+      return fs.writeSync(this.file!.fd, pages) === pages.byteLength;
     } catch {
       return false;
     }

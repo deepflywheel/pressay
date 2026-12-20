@@ -299,13 +299,19 @@ export class ImeVoiceSession {
     const recorder = this.recorder;
     if (!recorder) return;
     if (this.recorderSealed) {
-      if (Object.keys(extra).length > 0 && this.auth && this.recording)
+      if (
+        Object.keys(extra).length > 0 &&
+        this.auth &&
+        this.recording &&
+        this.recording.store.read(this.auth.ownerId, this.recording.id)
+      )
         this.recording.store.update(this.auth.ownerId, this.recording.id, extra);
       return;
     }
     this.recorderSealed = true;
-    this.recorderSealedComplete = complete;
-    recorder.finish(complete, extra);
+    const sealed = recorder.finish(complete, extra);
+    this.recorderSealedComplete = complete && sealed?.state === 'sealed';
+    if (!sealed) this.recordingDiscarded = true;
   }
   private recorderSealed = false;
 
@@ -558,6 +564,16 @@ export class ImeVoiceSession {
       // Out of free quota: the run goes on from the local recording (the server allows file recovery for a
       // quota-backup client), announced as the slower backup with an upgrade offer.
       if (this.failureCode === 'quota_exhausted') this.quotaBackup = true;
+      if (
+        outcome.kind === 'http' &&
+        (outcome.status === 401 || outcome.status === 403 || outcome.code === 'unauthorized')
+      )
+        return this.fail(
+          outcome.message,
+          'rejected',
+          this.needsApp ? 'authentication_failed' : 'service_unavailable',
+          false,
+        );
       // The client now knows there will be no ticket: an already-stopped run goes to the file right away
       // (fail → enterFileMode → recoverFromFile).
       this.fail(
@@ -611,6 +627,7 @@ export class ImeVoiceSession {
   async stop(): Promise<void> {
     if (this.stopped || this.stopping || this.terminated) return;
     if (!this.confirmed) return this.cancel();
+    if (!this.checkLogin()) return;
     this.stopping = true;
     this.stoppedAt = Date.now();
     await this.finishHostCapture();
@@ -623,13 +640,17 @@ export class ImeVoiceSession {
       void this.recoverFromFile();
       return;
     }
-    if (
-      stopRoute({
-        fileRecoveryRequired: false,
-        knownAudioGap: this.knownAudioGap,
-        canRecoverFile: this.canRecoverFile(),
-      }) === 'recover_file'
-    ) {
+    const route = stopRoute({
+      fileRecoveryRequired: false,
+      knownAudioGap: this.knownAudioGap,
+      canRecoverFile: this.canRecoverFile(),
+      command: this.mode === 'command',
+    });
+    if (route === 'reject_incomplete_command') {
+      this.fail(STREAM_LOST_MESSAGE, 'incomplete', 'service_unavailable', false);
+      return;
+    }
+    if (route === 'recover_file') {
       // A replacement stream kept the preview going, but the dropped one lost audio: the file has it all.
       hilog.info(0x5052, 'PressayIme', 'stop: known audio gap, transcribing the whole recording');
       this.diagnostics.failRealtime('incomplete');
@@ -651,13 +672,36 @@ export class ImeVoiceSession {
       );
   }
 
-  cancel(): void {
+  cancel(discard = false): void {
     if (this.terminated) return;
-    if (this.pressayReady) this.pressaySocket?.send(JSON.stringify({ type: 'cancel' }));
-    // Pending realtime step, provider finish, and file attempt all end as `cancelled` (freeze in close()).
-    this.sealRecording(this.stopped, { cancelled: true });
-    this.close();
-    this.callbacks.onPhase('idle');
+    try {
+      if (!discard && this.pressayReady && this.sameLogin())
+        this.pressaySocket?.send(JSON.stringify({ type: 'cancel' }));
+      this.sealRecording(this.stopped, { cancelled: true });
+      if (discard && this.recorder && this.recording) {
+        this.recording.store.remove(this.recorder.ownerId, this.recorder.id);
+        this.recordingDiscarded = true;
+      }
+    } finally {
+      this.close();
+      this.callbacks.onPhase('idle');
+    }
+  }
+
+  private sameLogin(): boolean {
+    const auth = this.auth;
+    if (!auth) return false;
+    const current = this.store.authSnapshot();
+    return current.ownerId === auth.ownerId && current.accessToken === auth.accessToken;
+  }
+
+  /** The app and IME are separate processes. A detached keyboard receives no UI event on sign-out. */
+  private checkLogin(): boolean {
+    if (this.terminated) return false;
+    if (this.sameLogin()) return true;
+    this.cancel();
+    this.store.onSessionInvalidated?.();
+    return false;
   }
 
   // MARK: Audio capture
@@ -710,7 +754,7 @@ export class ImeVoiceSession {
   }
 
   private onPcm(bytes: Uint8Array): void {
-    if (this.stopped || bytes.length === 0) return;
+    if (this.stopped || bytes.length === 0 || !this.checkLogin()) return;
     // A heartbeat every 10 s of audio: shows in hilog that capture keeps running (e.g. with the screen locked).
     const before = Math.floor(this.capturedBytes / CAPTURE_LOG_BYTES);
     if (this.capturedBytes === 0) this.localFirstSampleAt = firstSampleAt(Date.now(), bytes.length);
@@ -788,6 +832,7 @@ export class ImeVoiceSession {
   }
 
   private sendAudio(pcm: Uint8Array): boolean {
+    if (!this.checkLogin()) return false;
     const pages = codec.write(
       this.encoder!,
       pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength),
@@ -986,6 +1031,7 @@ export class ImeVoiceSession {
   }
 
   private onPressayMessage(message: Record<string, unknown>): void {
+    if (!this.checkLogin()) return;
     switch (message.type) {
       case 'ready':
         this.pressayReady = true;
@@ -1467,11 +1513,12 @@ export class ImeVoiceSession {
         this.failureCode = outcome.code;
         if (outcome.status === 401) this.needsApp = true;
       }
-      if (this.failureCode === 'quota_exhausted') this.quotaBackup = true;
+      // This IME requests a fresh ticket, not a continuation. No rejection can authorize file recovery.
       return this.fail(
         outcome.kind === 'http' ? outcome.message : STREAM_LOST_MESSAGE,
         'error',
         this.needsApp ? 'authentication_failed' : 'service_unavailable',
+        false,
       );
     }
     const latest = this.store.authSnapshot();
@@ -1603,7 +1650,7 @@ export class ImeVoiceSession {
       return;
     }
     // A blocked build gets nothing more from the server: a racing file attempt is cancelled, not finished.
-    if (this.failureCode === 'client_unsupported') this.cancelFileAttempt();
+    if (!allowFile || this.failureCode === 'client_unsupported') this.cancelFileAttempt();
     if (this.fileAttempt !== null && !this.fileMode) {
       if (!this.fileFailureMessage) this.fileFailureMessage = message;
       this.dropRealtime();
@@ -1699,7 +1746,7 @@ export class ImeVoiceSession {
     return (
       fileRecoveryAllowed({
         confirmed: this.confirmed,
-        localRecording: this.recorder !== null,
+        localRecording: this.recorder !== null && !this.recorder.discarded,
         serverFileCapability: this.serverFileCapability,
       }) &&
       !this.fileMode &&

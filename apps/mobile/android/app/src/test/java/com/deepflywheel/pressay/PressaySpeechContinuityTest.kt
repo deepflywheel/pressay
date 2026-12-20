@@ -7,6 +7,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PressaySpeechContinuityTest {
+  @Test fun 已发起接续但后继票据不可回放时仅获准的整段录音可接管() {
+    fun recover(status: Int, code: String, continuation: Boolean = true, file: Boolean = true): Boolean =
+      PressaySpeechContinuityPolicy.recoverRejectedContinuation(
+        continuation, status, code, PressayHttpFailurePolicy.action(status, """{"code":"$code"}"""), file
+      )
+    assertTrue(recover(403, "forbidden"))
+    assertFalse(recover(403, "forbidden", continuation = false))
+    assertFalse(recover(403, "forbidden", file = false))
+    assertFalse(recover(401, "forbidden"))
+    assertFalse(recover(401, "unauthorized"))
+    assertFalse(recover(403, "client_unsupported"))
+    assertFalse(recover(429, "quota_exhausted"))
+    assertFalse(recover(403, "quota_exhausted"))
+  }
+
+  @Test fun 指令断流且有缺口时只允许整段录音恢复而口述仍可整理剩余文本() {
+    fun route(command: Boolean, file: Boolean, gap: Boolean) =
+      PressayFileRecoveryRoute.atStop(false, knownAudioGap = gap, canRecoverFile = file, command = command)
+    assertEquals(PressayFileRecoveryRoute.AtStop.REJECT_INCOMPLETE_COMMAND, route(true, false, true))
+    assertEquals(PressayFileRecoveryRoute.AtStop.RECOVER_FILE_NOW, route(true, true, true))
+    assertEquals(PressayFileRecoveryRoute.AtStop.WAIT_FOR_REALTIME, route(true, false, false))
+    assertEquals(PressayFileRecoveryRoute.AtStop.WAIT_FOR_REALTIME, route(false, false, true))
+  }
+
+  @Test fun 指令终态在取消后或下一轮开始后到达时不能写入() {
+    var id: String? = "first"
+    var recording = true
+    val queued = { PressayKeyboardTerminal.accepts("first", id, recording) }
+    assertTrue(queued())
+    recording = false
+    assertFalse(queued())
+    id = null
+    assertFalse(queued())
+    id = "second"
+    recording = true
+    assertFalse(queued())
+    assertTrue(PressayKeyboardTerminal.accepts("second", id, recording))
+  }
+
   @Test fun 分段简历重播仅保留未接受的稳定文本() {
     val history = PressayRawHistory()
     history.add("前句。", "zh")

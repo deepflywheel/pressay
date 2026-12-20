@@ -118,6 +118,7 @@ object PressayVersionPolicy {
   }
 
   private val invalidations = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+  fun notifySessionChanged() { invalidations.forEach { it() } }
   fun observeInvalidations(listener: () -> Unit) { invalidations.add(listener) }
   fun removeInvalidations(listener: () -> Unit) { invalidations.remove(listener) }
 
@@ -157,7 +158,7 @@ object PressayVersionPolicy {
             response.header("X-Pressay-Account-Deleted")
           )) {
           PressayMobileRuntimeModule.stopAccountTasks(context)
-          invalidations.forEach { it() }
+          notifySessionChanged()
         }
       }
     }

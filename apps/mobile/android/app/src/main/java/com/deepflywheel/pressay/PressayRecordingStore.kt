@@ -238,6 +238,26 @@ class PressayRecordingStore private constructor(private val context: Context) {
     val binding = auth()
     return synchronized(lock) { transient[id]?.takeIf { it.auth == binding }?.audio }
   }
+  /** A secure-field transition discards both active and already sealed audio for the original run.
+   * Unregister the capture immediately so a concurrent logout cannot turn it into an incomplete entry.
+   * Queue deletion after any pending opening write, without waiting for the database on the IME thread.
+   */
+  fun discardSecureRun(id: String, auth: PressayAuthSnapshot) {
+    val owner = auth.ownerId ?: return
+    val capture = synchronized(lock) {
+      transient.remove(id)
+      captures[id]?.takeIf { it.owner == owner }?.also {
+        it.failed = true
+        captures.remove(id)
+      }
+    }
+    if (capture != null) queue.execute { RecordingCodec.close(capture.encoder) }
+    accounts.run {
+      runCatching { removeStored(owner, id) }
+        .onFailure { PressayDevLog.w(TAG) { "secure recording not removed: ${it.javaClass.simpleName}" } }
+    }
+  }
+
   fun discardTransient(id: String) {
     val capture = synchronized(lock) {
       transient.remove(id)
