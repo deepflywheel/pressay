@@ -19,10 +19,10 @@ import { LOCALES, pageHtml, read, readBuild, renders } from '../support/site';
 const loginComponent = [
   read('src/components/localized-login-page.astro'),
   read('src/react/login-flow.tsx'),
-  read('src/lib/login-flow.ts'),
 ].join('\n');
 const baseLayout = read('src/layouts/base.astro');
-const loginSource = [loginComponent, baseLayout].join('\n');
+const loginRules = read('src/lib/login-flow.ts');
+const loginSource = [loginComponent, baseLayout, loginRules].join('\n');
 const robotsSource = read('src/pages/robots.txt.ts');
 
 const REMOVED_LOGIN_NOTICE = {
@@ -54,11 +54,20 @@ describe('公开官网与账户鉴权', () => {
     // Conversations are only stored in HttpOnly Cookies; the only localStorage in the layout is for language preferences, and the key names are fixed and used for auditing purposes.
     expect(loginSource.match(/localStorage\.\w+\(/gu)).toEqual(['localStorage.setItem(']);
     expect(loginSource).toContain('storageKey: LOCALE_STORAGE_KEY');
-    // Store only two kinds of non-credential state in sessionStorage. Keep the Google and Apple callback verifier and flowId from lib/google-login.ts, plus the same-site return path, which is deleted on read.
-    // The page component only has read-only access to it, and it also clears any markers associated with the page. Writing to it involves only modifying the backlink path, which is then stored by the process module using the “rememberNext” function.
-    expect(new Set(loginSource.match(/sessionStorage\.\w+\(/gu))).toEqual(
+    // The page may read and clear tab state. Only the rules module may update
+    // the existing handoff context with the non-credential login receipt.
+    const pageSource = [loginComponent, baseLayout].join('\n');
+    expect(new Set(pageSource.match(/sessionStorage\.\w+\(/gu))).toEqual(
       new Set(['sessionStorage.getItem(', 'sessionStorage.removeItem(']),
     );
+    expect(loginRules).toContain("DESKTOP_LOGIN_KEY = 'pressay.desktop-login'");
+    const calls = [...loginRules.matchAll(/sessionStorage\.(\w+)\(\s*([^,)]*)/gu)];
+    expect(
+      calls.filter(([, method]) => method !== 'getItem').map(([, method, key]) => [method, key]),
+    ).toEqual([['setItem', 'DESKTOP_LOGIN_KEY']]);
+    expect(loginRules.match(/storage\.setItem\([^)]+\)/gu)).toEqual([
+      'storage.setItem(LOGIN_NEXT_KEY, next)',
+    ]);
     expect(loginSource).toContain('rememberNext(sessionStorage, nextFromQuery)');
     expect(loginSource).toContain("LOGIN_NEXT_KEY = 'pressay.login-next'");
     expect([...loginSource.matchAll(/forget\('([\w.-]+)'\)/gu)].map((match) => match[1])).toEqual([

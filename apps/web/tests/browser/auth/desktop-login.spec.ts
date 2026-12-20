@@ -130,7 +130,8 @@ test('交接页未登录时发起跳转，其他标签页先登录后刷新原�
     return route.fulfill({ json: { ticket: 't'.repeat(43) } });
   });
   await page.goto(`/en/desktop-login/${hash}`);
-  await expect(page.locator('[data-email]')).toBeVisible();
+  // Wait for the login page's own session check before signing in elsewhere.
+  await expect(page.locator('[data-email]')).toBeFocused();
   const other = await context.newPage();
   await other.goto('/en/login/');
   await other.locator('[data-email]').fill('other@example.com');
