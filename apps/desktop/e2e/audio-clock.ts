@@ -20,9 +20,9 @@ export async function installDeterministicMicrophoneLevel(page: Page): Promise<v
 }
 
 /**
- * Tart's no-graphics aircraft does not output an audio clock, while Chromium's fake microphone can be activated.
- * `AudioWorkletNode` However, it does not receive samples naturally. No AudioChannel or IPC is replaced here: only held.
- * The real nodes it creates perform deterministic sampling and sealing of receipts at the message port; the processor itself has additional behavior tests.
+ * Drive the worklet port from a single timeline even when a guest starts
+ * producing microphone samples partway through a run. Keep the real capture
+ * channel, transport and clock observations.
  */
 export async function installDeterministicAudioClock(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -38,6 +38,15 @@ export async function installDeterministicAudioClock(page: Page): Promise<void> 
         super(context, name, options);
         if (name !== 'pressay-capture') return;
         state.__pressayE2eProcessor = this;
+        // A native worklet can continue advancing independently of our test
+        // clock. Never mix its frame positions with deterministic batches.
+        this.port.addEventListener('message', (event) => {
+          if (event.isTrusted && event.data.type === 'samples') event.stopImmediatePropagation();
+        });
+        Object.defineProperty(context, 'currentTime', {
+          configurable: true,
+          value: context.currentTime,
+        });
         const close = this.port.close.bind(this.port);
         this.port.close = () => {
           if (state.__pressayE2eProcessor === this) delete state.__pressayE2eProcessor;
@@ -62,10 +71,8 @@ export interface DeterministicAudioClockAdvance {
 }
 
 /**
- * Input to the real processor is just enough to produce a 128-sample block of two 20ms PCM frames.
- *
- * Cannot stream dozens of frames before the ready connection: This would exceed the pre-ready bounded queue set by the product itself.
- * The detected value is only correct for fail-closed, not for the audio link.
+ * Simulate one completed batch of contiguous frames on a headless guest. The
+ * native clock requests on either side keep the real capture pipeline ordered.
  */
 export async function advanceDeterministicAudioClock(
   page: Page,
@@ -75,24 +82,34 @@ export async function advanceDeterministicAudioClock(
       (window as unknown as { __pressayE2eProcessor?: AudioWorkletNode }).__pressayE2eProcessor,
     ),
   );
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    const { runId } = await window.pressay.voice.getState();
+    if (!runId || !(await window.pressay.voice.captureClock(runId))?.capturing)
+      throw new Error('Expected an active capture before advancing the audio clock');
     const processor = (window as unknown as { __pressayE2eProcessor: AudioWorkletNode })
       .__pressayE2eProcessor;
     const samples = new Float32Array(128).fill(0.125);
     const sampleRate = processor.context.sampleRate;
-    // Two 16 kHz / 20ms output frames; an additional block covers the last sample retained by linear resampling.
-    const tickCount = Math.ceil(((sampleRate / 16_000) * 640) / samples.length) + 1;
+    // Cross both the 50 ms live-input threshold and the 40 ms clock refresh.
+    const tickCount = Math.ceil((sampleRate * 0.08) / samples.length);
+    const startFrame = Math.floor(processor.context.currentTime * sampleRate);
+    Object.defineProperty(processor.context, 'currentTime', {
+      configurable: true,
+      value: (startFrame + tickCount * samples.length) / sampleRate,
+    });
     for (let index = 0; index < tickCount; index += 1) {
       processor.port.dispatchEvent(
         new MessageEvent('message', {
           data: {
             type: 'samples',
             samples,
-            startFrame: Math.floor(processor.context.currentTime * sampleRate),
+            startFrame: startFrame + index * samples.length,
           },
         }),
       );
     }
+    if (!(await window.pressay.voice.captureClock(runId))?.capturing)
+      throw new Error('Capture ended while advancing the audio clock');
     return { sampleRate, tickCount };
   });
 }

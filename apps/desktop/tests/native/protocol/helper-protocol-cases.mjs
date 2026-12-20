@@ -21,6 +21,18 @@ export const IMPOSSIBLE_TARGET_ID = 'pressay-contract-no-such-target';
 
 export const HELPER_PROTOCOL_CASES = Object.freeze([
   {
+    name: '连续读取采音时钟时标识保持一致，时间有限且不倒退',
+    async run(helper) {
+      const first = await helper.captureClock();
+      const second = await helper.captureClock();
+      assert.equal(typeof first.clockId, 'string');
+      assert.ok(first.clockId.length > 0);
+      assert.equal(second.clockId, first.clockId);
+      assert.ok(Number.isFinite(first.atTicks) && Number.isFinite(second.atTicks));
+      assert.ok(second.atTicks >= first.atTicks);
+    },
+  },
+  {
     name: '新增正文的空选区保护仍绑定目标，失效目标不触发粘贴',
     async run(helper) {
       const result = await helper.insertText('不能写入的测试文字', {
