@@ -31,7 +31,8 @@ export const storePurchases = new StorePurchases({
       if (sdk) await (await sdk).unbind();
     },
     products: async (context) => (await loaded()).products(context),
-    purchase: async (product, replacement) => (await loaded()).purchase(product, replacement),
+    purchase: async (product, replacement, beforeLaunch) =>
+      (await loaded()).purchase(product, replacement, beforeLaunch),
     restore: async () => (await loaded()).restore(),
   },
 });

@@ -38,7 +38,11 @@ export interface StoreSdk {
   bind(context: BillingStoreContext): Promise<void>;
   unbind(): Promise<void>;
   products(context: BillingStoreContext): Promise<StoreProduct[]>;
-  purchase(product: StoreProduct, replacement: BillingStoreSubscriptionView | null): Promise<void>;
+  purchase(
+    product: StoreProduct,
+    replacement: BillingStoreSubscriptionView | null,
+    beforeLaunch?: () => void,
+  ): Promise<void>;
   restore(): Promise<boolean>;
 }
 export class StorePurchaseError extends Error {
@@ -377,14 +381,20 @@ export class StorePurchases {
         if (started.state === 'pending') {
           await this.serial(async () => {
             if (epoch !== this.epoch) return;
-            // Clearing must succeed before handing control to Play. An ambiguous
-            // SDK result must never be converted to an automatic cancellation.
-            if (journal && !journal.clear(token, intent.id))
-              throw new StorePurchaseError('unavailable');
-            notStarted = false;
-            this.sdkStarted = true;
-            awaitingSdk = true;
-            await this.ports.sdk.purchase(product, replacement);
+            // The Play ownership query may outlive this process or login. Keep
+            // the non-launch record until the synchronous handoff to the SDK.
+            const beforeLaunch = () => {
+              if (epoch !== this.epoch || (journal && !journal.clear(token, intent.id)))
+                throw new StorePurchaseError('unavailable', false);
+              notStarted = false;
+              this.sdkStarted = true;
+              awaitingSdk = true;
+            };
+            if (journal) await this.ports.sdk.purchase(product, replacement, beforeLaunch);
+            else {
+              beforeLaunch();
+              await this.ports.sdk.purchase(product, replacement);
+            }
           });
           awaitingSdk = false;
         } else if (journal) {

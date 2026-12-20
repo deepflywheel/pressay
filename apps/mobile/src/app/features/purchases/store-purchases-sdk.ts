@@ -124,7 +124,7 @@ export const storePurchasesSdk: StoreSdk = {
     if (rows.length !== context.products.length) throw new StorePurchaseError('unavailable');
     return rows;
   },
-  async purchase(product, replacement) {
+  async purchase(product, replacement, beforeLaunch) {
     const entry = packages.get(product.key);
     if (!identity || !entry) throw new StorePurchaseError('unavailable');
     if (boundStore === 'PLAY_STORE' && !replacement) {
@@ -161,6 +161,7 @@ export const storePurchasesSdk: StoreSdk = {
           }
         : null;
     const observeReturn = observeStorePurchaseReturn();
+    beforeLaunch?.();
     const result = await observeStoreSdkCall('purchase', () =>
       entry.option
         ? Purchases.purchaseSubscriptionOption(entry.option, change)
