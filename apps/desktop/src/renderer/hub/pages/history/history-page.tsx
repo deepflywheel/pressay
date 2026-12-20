@@ -369,12 +369,14 @@ function HistoryContent({ focusRecordingId }: { focusRecordingId?: string }): Re
 
       {/* Row-based mounting: Each opening creates a new instance. Draft and feedback IDs are not kept across rows or instances. */}
       {feedbackRecord ? (
-        <HistoryFeedbackDialog
-          key={feedbackRecord.id}
-          record={feedbackRecord}
-          audioAllowed={feedbackCapabilities?.audio === true}
-          onClose={() => setFeedbackRowId(null)}
-        />
+        // A file may have disappeared or returned without a store notification since the page loaded.
+        <RecordingAvailabilityProvider key={feedbackRecord.id}>
+          <HistoryFeedbackDialog
+            record={feedbackRecord}
+            audioAllowed={feedbackCapabilities?.audio === true}
+            onClose={() => setFeedbackRowId(null)}
+          />
+        </RecordingAvailabilityProvider>
       ) : null}
 
       <ConfirmDialog

@@ -7,8 +7,8 @@ const isAvailable = (row: PlayableRecording): boolean =>
   row.expiresAt === null || Date.parse(row.expiresAt) > Date.now();
 
 /**
- * One page per entry for the "Local Recording Still Available" status list: The history row determines whether to retry the entry based on this information, and the feedback window decides whether to record the audio based on this information.
- * Read-only identity and expiration time; no audio bytes are read. Deleted automatically at the expiration time. Late responses after switching accounts cannot restore recordings from the old account.
+ * History rows share one list. Each feedback dialog gets a fresh list for its disclosure.
+ * Only recording IDs and expiration times cross IPC. Expired and previous-account entries are dropped.
  */
 export function RecordingAvailabilityProvider({ children }: { children: ReactNode }): ReactNode {
   const [available, setAvailable] = useState<PlayableRecording[]>([]);
