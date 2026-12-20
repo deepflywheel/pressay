@@ -313,7 +313,7 @@ export async function probeGuest(
     } catch (error) {
       if (
         attempt >= 3 ||
-        !/exit=255\s+PrlJob_Get(?:RetCode|Result): Invalid argument/u.test(error.message)
+        !/exit=255\s+PrlJob_(?:Wait|GetRetCode|GetResult): Invalid argument/u.test(error.message)
       )
         throw error;
       console.warn('[windows-host] Guest transport unavailable, retrying', attempt);
