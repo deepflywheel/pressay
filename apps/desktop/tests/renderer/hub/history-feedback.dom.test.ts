@@ -107,7 +107,10 @@ const type = async (text: string) =>
 const feedbackButton = (row: number) =>
   rows()[row]!.querySelector<HTMLButtonElement>('button[aria-label="反馈"]')!;
 
-async function mount(history: HistoryEntry[] = [DICTATION, COMMAND]): Promise<void> {
+async function mount(
+  history: HistoryEntry[] = [DICTATION, COMMAND],
+  recording: RecordingManifest = SILENT,
+): Promise<void> {
   const settings = defaultSettingsView('darwin', 'zh-CN');
   const bridge = {
     app: { getPlatform: () => 'darwin' },
@@ -124,7 +127,7 @@ async function mount(history: HistoryEntry[] = [DICTATION, COMMAND]): Promise<vo
       },
     },
     recordings: {
-      list: async () => [SILENT],
+      list: async () => [recording],
       listPlayable: async () => playable,
       onChanged: () => () => undefined,
     },
@@ -330,27 +333,43 @@ it('必填校验：空白不能发送，超过上限就地说明；合法文字 
   });
 });
 
+const attachmentHint = async (): Promise<string | null | undefined> => {
+  const info = dialog()!.querySelector<HTMLButtonElement>('button[aria-label="随附内容说明"]')!;
+  await act(async () => {
+    await user.tab();
+    info.focus();
+  });
+  await flush();
+  return document.body.querySelector('[role="tooltip"]')?.textContent;
+};
+
+it('打开反馈时重读本机录音，即使历史列表未收到文件移除或恢复的通知', async () => {
+  await mount();
+  playable = [];
+  await click(feedbackButton(0));
+
+  expect(await attachmentHint()).toBe(
+    DESKTOP_CATALOGS['zh-CN']['feedback.attachments_hint_no_audio'],
+  );
+  await click(dialogButton('取消')!);
+
+  playable = [{ id: recordingId, expiresAt: null }];
+  await click(feedbackButton(0));
+  expect(await attachmentHint()).toBe(DESKTOP_CATALOGS['zh-CN']['feedback.attachments_hint']);
+});
+
 it('信息图标钮键盘聚焦即显示随附说明；没有可附的录音时说明里不提录音', async () => {
-  const hint = async (): Promise<string | null | undefined> => {
-    const info = dialog()!.querySelector<HTMLButtonElement>('button[aria-label="随附内容说明"]')!;
-    await act(async () => {
-      await user.tab();
-      info.focus();
-    });
-    await flush();
-    return document.body.querySelector('[role="tooltip"]')?.textContent;
-  };
   await mount();
   await click(feedbackButton(0));
 
-  expect(await hint()).toBe(
+  expect(await attachmentHint()).toBe(
     '这条转录及其对应的录音、口述时读取到的上下文（应用、窗口与屏幕上的文字），以及设备与版本信息，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
   );
   await click(dialogButton('取消')!);
   // No local recording on the command line: The description does not mention recording.
   await click(feedbackButton(1));
 
-  expect(await hint()).toBe(
+  expect(await attachmentHint()).toBe(
     '这条转录、口述时读取到的上下文（应用、窗口与屏幕上的文字），以及设备与版本信息，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
   );
 });
@@ -441,20 +460,29 @@ it('录音必传：有没有录音、服务端收不收录音，表单都没有�
   expect(Object.keys(sendFeedback.mock.calls[2]![0]).sort()).toEqual(KEYS);
 });
 
-it('无正文的行在卡片里显示历史的同一句状态说明，按录音身份提交', async () => {
-  await mount();
+it.each([
+  { recording: SILENT, note: '音频无声。' },
+  { recording: { ...SILENT, noSpeech: false, cancelled: true }, note: '转录已被取消。' },
+  { recording: { ...SILENT, noSpeech: false }, note: '转录尚未完成。' },
+])(
+  '无正文的录音在历史行和反馈引用中均显示「$note」，提交时使用所选录音身份',
+  async ({ recording, note }) => {
+    await mount([], recording);
+    expect(rows()[0]!.textContent).toContain(note);
+    await click(feedbackButton(0));
+    const entry = dialog()!.querySelector('[data-testid="history-feedback-entry"]')!;
+    // The reference block contains the same status description as the title in the history.
+    expect(entry.querySelector('.border-l-2')!.textContent).toBe(note);
+    expect(entry.querySelector('[data-user-content]')).toBeNull();
+    await type('明明说了话');
+    await click(dialogButton('发送')!);
 
-  expect(rows()[2]!.textContent).toContain('音频无声。');
-  await click(feedbackButton(2));
-  const entry = dialog()!.querySelector('[data-testid="history-feedback-entry"]')!;
-  // The reference block contains the same status description as the title in the history.
-  expect(entry.querySelector('.border-l-2')!.textContent).toBe('音频无声。');
-  expect(entry.querySelector('[data-user-content]')).toBeNull();
-  await type('明明说了话');
-  await click(dialogButton('发送')!);
-
-  expect(sendFeedback.mock.calls[0]![0]).toMatchObject({ historyId: null, recordingId: orphanId });
-});
+    expect(sendFeedback.mock.calls[0]![0]).toMatchObject({
+      historyId: null,
+      recordingId: orphanId,
+    });
+  },
+);
 
 it('发送中锁住发送与关闭；全部成功后弹窗就地换成成功态，完成后焦点回到触发按钮', async () => {
   await mount();

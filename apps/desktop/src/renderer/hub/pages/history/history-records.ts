@@ -12,6 +12,12 @@ export interface HistoryRecord {
   readonly recording?: RecordingManifest;
 }
 
+export function recordingStatus(recording: RecordingManifest) {
+  if (recording.noSpeech) return 'no_speech';
+  if (recording.cancelled) return 'cancelled';
+  return 'unfinished';
+}
+
 /** Full text delivery is preferred; retained text that has not been completed by ASR will be replaced by file recovery results. */
 export function mergeHistoryRecords(
   history: readonly HistoryEntry[],
