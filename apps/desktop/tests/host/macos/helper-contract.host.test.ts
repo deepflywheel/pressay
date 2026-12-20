@@ -80,6 +80,7 @@ describe('helper 契约 · 真实 helper', () => {
       bareOptionPassedThrough: true,
       rightOptionTranslationMatches: true,
       rightOptionSpaceSwallowed: true,
+      reversePrefix: true,
       rightOptionTypingPassedThrough: true,
       leftOptionNotBound: true,
       // Inertial modifier key binding released (⌘C not swallowed), Fn still exclusive (shortcuts listening).

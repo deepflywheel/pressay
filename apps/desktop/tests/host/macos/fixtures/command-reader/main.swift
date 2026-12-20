@@ -1,6 +1,26 @@
 import Foundation
 
 let pipe = Pipe()
+if CommandLine.arguments.contains("--cancel") {
+  let read = DispatchSemaphore(value: 0)
+  let cancellations = InsertionCancellations.shared
+  Thread.detachNewThread {
+    CommandReader.run(pipe.fileHandleForReading) { line in
+      cancellations.record(String(decoding: line, as: UTF8.self))
+      read.signal()
+    }
+  }
+  pipe.fileHandleForWriting.write(Data("slow\n".utf8))
+  try! pipe.fileHandleForWriting.close()
+  // Model an archive operation that returns before the main queue can drain.
+  precondition(read.wait(timeout: .now() + 5) == .success)
+  precondition(cancellations.contains("slow") && !cancellations.contains("next"))
+  cancellations.retire("slow")
+  precondition(!cancellations.contains("slow"))
+  print("cancelled-before-dispatch")
+  exit(0)
+}
+
 let warmup = 100
 let lines = 6000
 let payload = Data("{\"id\":\"1\",\"cmd\":\"ping\"}\n".utf8)

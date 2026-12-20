@@ -178,9 +178,13 @@ export class ShortcutEngine extends EventEmitter {
           if (this.pendingRelease !== null) {
             const conclusion = this.pendingRelease;
             this.pendingRelease = null;
+            // A partial release cannot authorize a stop. A later unrelated key can still veto it.
+            const pending = this.pendingReleaseTiming;
             this.emitEvent({
               type: conclusion,
-              ...(this.pendingReleaseTiming ? { timing: this.pendingReleaseTiming } : {}),
+              ...(pending && timing && pending.clockId === timing.clockId
+                ? { timing: { ...pending, eventAtTicks: timing.atTicks } }
+                : {}),
             });
             this.pendingReleaseTiming = undefined;
           }

@@ -16,6 +16,8 @@ export const RECORDING_MANIFEST_SCHEMA = z
     id: z.guid(),
     createdAt: z.string().datetime(),
     mode: z.enum(['dictation', 'command']),
+    // The wire mode groups translations with dictation. Preserve the user's choice for local retries.
+    inputMode: z.enum(['dictation', 'translation', 'command']).optional(),
     state: z.enum(['capturing', 'sealed', 'incomplete', 'recovered']),
     sampleCount: z.number().int().min(0).max(SPEECH_RECORDING_MAX_SAMPLES),
     sha256: z

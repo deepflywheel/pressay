@@ -128,6 +128,7 @@ const historyStore = {
   list: vi.fn(() => []),
 };
 const nativeHelper = {
+  captureClock: vi.fn<() => Promise<{ atTicks: number; clockId: string }>>(),
   cancelInsertion: vi.fn(),
   dictationContext: vi.fn(
     async (_phase?: string, _target?: string): Promise<DictationContext | null> => null,

@@ -175,7 +175,7 @@ export function buildFeedbackEntry({
       id: manifest.id,
       recordingId: manifest.id,
       mode: manifest.mode,
-      inputMode: null,
+      inputMode: manifest.inputMode ?? null,
       status: null,
       delivery: null,
       text: clip(manifest.recoveredText ?? '', FEEDBACK_ENTRY_TEXT_MAX_LENGTH),

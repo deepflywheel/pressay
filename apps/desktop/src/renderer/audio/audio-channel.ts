@@ -16,6 +16,7 @@ import {
   speechStreamLossLeavesGap,
   SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS,
   SPEECH_FLOW_AUDIO_FRAME_MS,
+  SPEECH_RECORDING_MAX_SAMPLES,
   awaitPrimarySpeechReady,
   SPEECH_FLOW_CONNECT_TIMEOUT_MS,
   SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS,
@@ -34,6 +35,8 @@ import type {
   VoiceFileTicket,
   VoiceFailureKind,
   VoiceCaptureTiming,
+  VoiceCaptureClock,
+  VoiceStopRequest,
   VoiceForcedStopReason,
   VoiceResultQuality,
   VoiceRuntimeDiagnostic,
@@ -138,6 +141,7 @@ type AudioChannelPhase =
   | 'settled';
 
 export interface AudioChannelCallbacks {
+  readCaptureClock?(): Promise<VoiceCaptureClock | null>;
   onRecordingFrame?(sequence: number, frame: Uint8Array): Promise<void>;
   onRecordingSeal?(complete: boolean, frames: number, samples: number): Promise<void>;
   onFileRecoverySelected?(): Promise<{ text: string; ticket: VoiceFileTicket | null } | null>;
@@ -268,6 +272,7 @@ export class AudioChannel {
   private terminalTimer: ReturnType<typeof setTimeout> | null = null;
   private queuedFrames: Uint8Array[] = [];
   private capturedFrameCount = 0;
+  private capturedSamples = 0;
   private sentFrameCount = 0;
   private submittedAudioBytes = 0;
   /** All previously delivered stable final versions have been issued in chronological order along with the original timestamps; the text channel replays them as they were originally transmitted. */
@@ -314,6 +319,7 @@ export class AudioChannel {
   ) {
     this.ticket = ticket;
     this.capture = new RunCapture({
+      readCaptureClock: callbacks.readCaptureClock,
       isClosed: () => this.closed,
       onError: () => this.finishWithError(SERVICE_FAILURE_MESSAGE, false, 'capture_failed'),
       onLevel: (level, activity) => this.callbacks.onLevel(level, activity),
@@ -1376,7 +1382,13 @@ export class AudioChannel {
 
   private handlePcmFrame(frame: Uint8Array, realSampleCount: number): void {
     if (this.closed || this.transcriptEnded) return;
-    this.recording.push(frame, realSampleCount);
+    // The main timer starts at confirmation, but the PCM budget includes pre-roll.
+    // Apply one boundary to recording and ASR even when the stop IPC arrives late.
+    const accepted = Math.min(realSampleCount, SPEECH_RECORDING_MAX_SAMPLES - this.capturedSamples);
+    if (accepted <= 0) return;
+    if (accepted < realSampleCount) frame.fill(0, accepted * 2);
+    this.capturedSamples += accepted;
+    this.recording.push(frame, accepted);
     if (this.closed) return;
     this.capturedFrameCount += 1;
     if (this.fileOnly) return;
@@ -1430,7 +1442,7 @@ export class AudioChannel {
   }
 
   /** The billing duration is calculated by the server based on the time from 'ready' to 'stop', and the client no longer reports the duration upon 'stop'. */
-  stop(): void {
+  stop(request?: VoiceStopRequest): void {
     if (this.stopRequested || this.closed) return;
     this.stopRequested = true;
     this.stopRequestedAt = Date.now();
@@ -1439,7 +1451,7 @@ export class AudioChannel {
     // Continued from the stop: The budget starts from this moment, and even during offline periods, it must be settled.
     this.armReconnectDeadline();
     this.phase = 'sealed';
-    this.capture.seal(() => this.completeInput());
+    this.capture.seal(() => this.completeInput(), request);
   }
 
   private completeInput(): void {

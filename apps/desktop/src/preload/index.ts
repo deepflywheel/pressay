@@ -118,6 +118,7 @@ const bridge: DesktopBridge = {
     onChanged: (listener) => subscribe('recordings:changed', listener),
   },
   voice: {
+    captureClock: (runId) => ipcRenderer.invoke('voice:capture-clock', runId),
     appendRecording: (runId, sequence, frame) =>
       ipcRenderer.invoke('voice:recording-audio', runId, sequence, frame),
     sealRecording: (runId, complete, frames, samples) =>

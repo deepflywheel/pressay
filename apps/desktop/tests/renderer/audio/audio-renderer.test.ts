@@ -117,6 +117,17 @@ function lastRecovery() {
 }
 
 describe('采音 renderer 的稳定文字恢复同步', () => {
+  it('停止只传给绑定的当前任务一次，保留原生时钟证据', async () => {
+    const channel = await start();
+    const stop = harness.voice.onStopRequested.mock.calls[0]![0];
+    const request = { runId: 'run-1', clockId: 'native', stopAtTicks: 123 };
+    stop({ ...request, runId: 'stale' });
+    expect(channel.stop).not.toHaveBeenCalled();
+    stop(request);
+    stop({ ...request, stopAtTicks: 456 });
+    expect(channel.stop).toHaveBeenCalledExactlyOnceWith(request);
+  });
+
   it('partial 只上报实时转录，尚无 stable final 时不冻结可恢复正文', async () => {
     const channel = await start();
 

@@ -540,6 +540,23 @@ describe('两个接口共用的文件恢复', () => {
     expect(appendedHistory).not.toHaveBeenCalled();
     expect(restoredHistory).toHaveBeenCalledExactlyOnceWith(id, '完整转录');
   });
+  it.each([false, true])(
+    '翻译录音重试只保存识别原文，不触发口述整理及计量，已有残片 %s',
+    async (hasRow) => {
+      state.manifest.cancelled = true;
+      state.manifest.inputMode = 'translation';
+      hasRecordingRow.mockReturnValue(hasRow);
+      canRetranscribe.mockReturnValue(hasRow);
+
+      await expect(new FileRecovery().recoverForHistory(id, true)).resolves.toEqual({ ok: true });
+      expect(store.recovered).toHaveBeenCalledWith(id, '完整转录');
+      expect(restoredHistory).toHaveBeenCalledExactlyOnceWith(id, '完整转录');
+      expect(refine).not.toHaveBeenCalled();
+      expect(appendedHistory).not.toHaveBeenCalled();
+      expect(retranscribedHistory).not.toHaveBeenCalled();
+    },
+  );
+
   it('没有历史行的口述录音主动重试：整理成功后成稿落成一条历史行，识别原文留在录音清单', async () => {
     state.manifest.cancelled = true;
     state.manifest.createdAt = '2026-11-16T08:00:00.000Z';

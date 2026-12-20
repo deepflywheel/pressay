@@ -5,7 +5,11 @@ import path from 'node:path';
 import { runtimeArtifacts } from '../runtime/desktop-artifacts.js';
 import koffi from 'koffi';
 import { inspectOggOpus } from '@deepflywheel/speech/file-client-node';
-import { RECORDING_MAX_AUDIO_BYTES, RECORDING_MAX_PCM_BYTES } from '@pressay/local-storage';
+import {
+  RECORDING_MAX_AUDIO_BYTES,
+  RECORDING_MAX_PCM_BYTES,
+  type RecordingManifest,
+} from '@pressay/local-storage';
 
 /** Xiph libopusenc is responsible for Ogg encapsulation, pre-skip, and end-frame trimming; the parameter alignment is Typeless macOS full-length encoding. */
 const RECORDING_CODEC = {
@@ -24,7 +28,7 @@ export function inspectRecordingAudio(audio: Uint8Array, allowPartial = false) {
     info.channels !== RECORDING_CODEC.channels ||
     info.inputSampleRate !== RECORDING_CODEC.sampleRate ||
     info.channelMappingFamily !== 0 ||
-    (!allowPartial && info.durationSamples48k % 3 !== 0)
+    (info.sealed && info.durationSamples48k % 3 !== 0)
   )
     throw new Error('Invalid Pressay recording format');
   const sampleCount = Math.floor(info.durationSamples48k / 3);
@@ -32,6 +36,18 @@ export function inspectRecordingAudio(audio: Uint8Array, allowPartial = false) {
     throw new Error('Recording duration limit exceeded');
   return { ...info, sampleCount };
 }
+
+/** Older versions could mark a page-aligned interrupted file recovered after transcription.
+ * Callers must still verify the persisted sample count and digest before using the bytes. */
+export function inspectStoredRecording(audio: Uint8Array, manifest: RecordingManifest) {
+  const partial =
+    manifest.state === 'incomplete' ||
+    (manifest.state === 'recovered' && manifest.recoveredText !== undefined);
+  const info = inspectRecordingAudio(audio, partial);
+  if (info.byteLength !== audio.byteLength) throw new Error('Incomplete final recording page');
+  return info;
+}
+
 function loadLibrary() {
   const file =
     process.platform === 'win32'

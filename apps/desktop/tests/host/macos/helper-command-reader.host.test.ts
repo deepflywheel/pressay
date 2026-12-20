@@ -16,3 +16,11 @@ it('macOS 原生命令读取线程逐行读取时堆不随行数增长', () => {
   });
   expect(report).toMatch(/^lines=6000 growth_bytes=-?\d+ limit_bytes=4194304$/m);
 }, 90_000);
+
+it('macOS 主线程仍在归档剪贴板时读取线程收到取消，只阻止该次粘贴', () => {
+  const report = execFileSync(inject('hostSwiftProbes').commandReader, ['--cancel'], {
+    encoding: 'utf8',
+    timeout: 30_000,
+  });
+  expect(report.trim()).toBe('cancelled-before-dispatch');
+});

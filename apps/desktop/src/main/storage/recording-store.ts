@@ -32,7 +32,11 @@ import { localData, ownerEpoch } from './local-data.js';
 import type { PlayableRecording, RecordingPlaybackAudio } from '../../shared/ipc-contract.js';
 import { logger } from '../diagnostics/logger.js';
 import { excludeRecordingDirectoryFromBackup } from '../system/native-helper.js';
-import { createRecordingEncoder, inspectRecordingAudio } from '../audio/recording-audio.js';
+import {
+  createRecordingEncoder,
+  inspectRecordingAudio,
+  inspectStoredRecording,
+} from '../audio/recording-audio.js';
 import { RUNTIME_PROFILE_DEFINITION } from '@runtime-profile-definition';
 import { withAccountDatabase } from './account-sqlite.js';
 import { accountStore } from '../account/account-store.js';
@@ -125,22 +129,29 @@ export class RecordingStore extends EventEmitter {
     if (id && this.discarded.get(id)?.valid()) return true;
     return this.scope.directory !== null && readRetention(this.scope.directory) === 'none';
   }
-  begin(id: string, mode: RecordingManifest['mode'], allowTransient = false): void {
+  begin(
+    id: string,
+    inputMode: NonNullable<RecordingManifest['inputMode']>,
+    storage: 'persistent' | 'allow-transient' | 'memory-only' = 'persistent',
+  ): void {
     if (this.writers.has(id) || this.transient.has(id)) return;
     const guard = this.scope.guard();
     if (!guard.ownerId || !guard.valid()) throw new Error('Recording owner unavailable');
-    this.list();
-    if (this.isRetentionDisabled()) {
-      if (allowTransient) {
+    const manifest: RecordingManifest = {
+      version: 1,
+      id,
+      mode: inputMode === 'translation' ? 'dictation' : inputMode,
+      inputMode,
+      state: 'capturing',
+      sampleCount: 0,
+      createdAt: new Date(this.now()).toISOString(),
+    };
+    // Practice uses the full recovery pipeline without creating an account file or a history row.
+    if (storage !== 'memory-only') this.list();
+    if (storage === 'memory-only' || this.isRetentionDisabled()) {
+      if (storage !== 'persistent') {
         this.transient.set(id, {
-          manifest: {
-            version: 1,
-            id,
-            mode,
-            state: 'capturing',
-            sampleCount: 0,
-            createdAt: new Date(this.now()).toISOString(),
-          },
+          manifest,
           guard,
           encoder: createRecordingEncoder(),
           sequence: 0,
@@ -179,14 +190,6 @@ export class RecordingStore extends EventEmitter {
     const directory = this.directory(id);
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     const fd = openSync(path.join(directory, RECORDING_FILE.audio), 'wx', 0o600);
-    const manifest: RecordingManifest = {
-      version: 1,
-      id,
-      mode,
-      state: 'capturing',
-      sampleCount: 0,
-      createdAt: new Date(this.now()).toISOString(),
-    };
     let encoder: ReturnType<typeof createRecordingEncoder> | undefined;
     try {
       encoder = createRecordingEncoder();
@@ -594,7 +597,7 @@ export class RecordingStore extends EventEmitter {
       const bytes = this.readAudio(id);
       const manifest = this.get(id);
       if (!manifest) return null;
-      const info = inspectRecordingAudio(bytes, manifest.state === 'incomplete');
+      const info = inspectStoredRecording(bytes, manifest);
       if (
         info.sampleCount !== manifest.sampleCount ||
         info.byteLength !== bytes.length ||
@@ -648,7 +651,9 @@ export class RecordingStore extends EventEmitter {
     return next;
   }
   recovered(id: string, text: string): void {
-    this.update(id, { recoveredText: text, state: 'recovered', noSpeech: false, cancelled: false });
+    // Transcription does not append an Ogg end page to an interrupted stream.
+    const state = this.get(id)?.state === 'incomplete' ? 'incomplete' : 'recovered';
+    this.update(id, { recoveredText: text, state, noSpeech: false, cancelled: false });
   }
   markCancelled(id: string): void {
     this.interrupt(id);

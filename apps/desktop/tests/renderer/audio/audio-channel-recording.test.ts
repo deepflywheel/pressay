@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { speechFallbackDelayMs, speechRealtimeDeadlineMs } from '@pressay/contracts';
+import {
+  SPEECH_RECORDING_MAX_SAMPLES,
+  speechFallbackDelayMs,
+  speechRealtimeDeadlineMs,
+} from '@pressay/contracts';
 import {
   AudioChannel,
   type AudioChannelCallbacks,
@@ -34,6 +38,35 @@ describe('桌面完整录音与文件恢复', () => {
       })),
     };
   }
+  it('预录占用样本额度，硬停送达前超出的帧不落盘也不上传，照常封口', async () => {
+    const events = recordingCallbacks();
+    const channel = new AudioChannel(null, events as AudioChannelCallbacks);
+    const samples = 320;
+    const frames = SPEECH_RECORDING_MAX_SAMPLES / samples;
+    for (let i = 0; i < 15; i++) frame(channel);
+    channel.confirmRecording();
+    const connecting = channel.connect(ticket());
+    await establish();
+    await connecting;
+    for (let i = 15; i < frames; i++) {
+      frame(channel);
+      if (i % 100 === 0) {
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+    }
+    const sent = speech.send.mock.calls.length;
+    expect(sent).toBeGreaterThanOrEqual(frames);
+    for (let i = 0; i < 16; i++) frame(channel);
+    expect(speech.send).toHaveBeenCalledTimes(sent);
+    channel.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events.onRecordingFrame).toHaveBeenCalledTimes(frames);
+    expect(events.onRecordingSeal).toHaveBeenCalledWith(true, frames, SPEECH_RECORDING_MAX_SAMPLES);
+    expect(events.onError).not.toHaveBeenCalled();
+    channel.dispose();
+  });
+
   async function failRealtimeBeforeRecording(channel: AudioChannel): Promise<void> {
     speech.open.mockRejectedValueOnce(new Error('provider unavailable'));
     const connecting = channel.connect(ticket());
