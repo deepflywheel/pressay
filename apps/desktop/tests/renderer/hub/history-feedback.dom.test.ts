@@ -333,27 +333,43 @@ it('必填校验：空白不能发送，超过上限就地说明；合法文字 
   });
 });
 
+const attachmentHint = async (): Promise<string | null | undefined> => {
+  const info = dialog()!.querySelector<HTMLButtonElement>('button[aria-label="随附内容说明"]')!;
+  await act(async () => {
+    await user.tab();
+    info.focus();
+  });
+  await flush();
+  return document.body.querySelector('[role="tooltip"]')?.textContent;
+};
+
+it('打开反馈时重读本机录音，即使历史列表未收到文件移除或恢复的通知', async () => {
+  await mount();
+  playable = [];
+  await click(feedbackButton(0));
+
+  expect(await attachmentHint()).toBe(
+    DESKTOP_CATALOGS['zh-CN']['feedback.attachments_hint_no_audio'],
+  );
+  await click(dialogButton('取消')!);
+
+  playable = [{ id: recordingId, expiresAt: null }];
+  await click(feedbackButton(0));
+  expect(await attachmentHint()).toBe(DESKTOP_CATALOGS['zh-CN']['feedback.attachments_hint']);
+});
+
 it('信息图标钮键盘聚焦即显示随附说明；没有可附的录音时说明里不提录音', async () => {
-  const hint = async (): Promise<string | null | undefined> => {
-    const info = dialog()!.querySelector<HTMLButtonElement>('button[aria-label="随附内容说明"]')!;
-    await act(async () => {
-      await user.tab();
-      info.focus();
-    });
-    await flush();
-    return document.body.querySelector('[role="tooltip"]')?.textContent;
-  };
   await mount();
   await click(feedbackButton(0));
 
-  expect(await hint()).toBe(
+  expect(await attachmentHint()).toBe(
     '这条转录及其对应的录音、口述时读取到的上下文（应用、窗口与屏幕上的文字），以及设备与版本信息，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
   );
   await click(dialogButton('取消')!);
   // No local recording on the command line: The description does not mention recording.
   await click(feedbackButton(1));
 
-  expect(await hint()).toBe(
+  expect(await attachmentHint()).toBe(
     '这条转录、口述时读取到的上下文（应用、窗口与屏幕上的文字），以及设备与版本信息，会随反馈一并提交。它们用于帮助我们提升转录质量，不会用于模型训练。',
   );
 });
