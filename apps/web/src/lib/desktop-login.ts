@@ -4,13 +4,13 @@ import {
   type DesktopLoginContext,
   CREATE_HANDOFF_TICKET_ENDPOINT,
   GET_WEBSITE_SESSION_ENDPOINT,
+  WEBSITE_LOGIN_RECEIPT_HEADER,
   DELETE_WEBSITE_SESSION_ENDPOINT,
 } from '@pressay/contracts';
 import { desktopSchemeForHost } from './desktop-app-link';
 import { startOAuthLogin } from './google-login';
-import { legalAcceptance, rememberNext } from './login-flow';
+import { DESKTOP_LOGIN_KEY as KEY, legalAcceptance, rememberNext } from './login-flow';
 
-const KEY = 'pressay.desktop-login';
 const SECRET = /^[A-Za-z0-9_-]{43}$/u;
 /**
  * App (desktop and mobile) transition context. fragment refers to the method selected for flow, challenge, and login homepage.
@@ -109,9 +109,9 @@ export async function mountDesktopLogin(view: DesktopLoginView): Promise<void> {
     fail();
     return;
   }
-  // If you are not logged in or have changed the number, you need to log in again. Note that "The session will be created during this process." Come back and sign the ticket. The method selected on the first screen is only used once.
-  // Return to this page without carrying it back, to avoid automatic initiation after a round trip.
-  const login = async (method?: DesktopLoginContext['method']) => {
+  // Consume the one-shot receipt before waiting for the browser session.
+  // A redirect to sign in alone is never evidence that this tab signed in.
+  const saveForManualHandoff = () => {
     try {
       sessionStorage.setItem(
         KEY,
@@ -119,12 +119,16 @@ export async function mountDesktopLogin(view: DesktopLoginView): Promise<void> {
           flow: context.flow,
           challenge: context.challenge,
           expires: context.expires,
-          fresh: true,
         }),
       );
+      return true;
     } catch {
-      /* storage unavailable */
+      return false;
     }
+  };
+  const autoReceipt = context.fresh && saveForManualHandoff() ? context.loginReceipt : undefined;
+  const login = async (method?: DesktopLoginContext['method']) => {
+    saveForManualHandoff();
     if (method === 'google' || method === 'apple') {
       // The first screen of the app is the entry point for clicks: this page directly initiates authorization, without showing a login page first. After authorization, the user is redirected back to the login page (the server recognizes it only as a login page).
       // Return to this tab page by temporarily jumping back to the target. If the initiation fails, return to the login page, and the user can choose an entrance by themselves.
@@ -215,19 +219,7 @@ export async function mountDesktopLogin(view: DesktopLoginView): Promise<void> {
   open.addEventListener('click', () => void handoff());
   // Session created in this process: The account is the one the user just logged in to, and the ticket is directly sent back to the App. Only this one ticket is signed, and after reloading, return to click to confirm.
   // "Open Pressay" is still visible: automatically triggers when blocked by the browser (external protocol jump without a gesture) and allows the user to click to proceed.
-  if (context.fresh) {
-    try {
-      sessionStorage.setItem(
-        KEY,
-        JSON.stringify({
-          flow: context.flow,
-          challenge: context.challenge,
-          expires: context.expires,
-        }),
-      );
-    } catch {
-      /* storage unavailable */
-    }
+  if (autoReceipt && session.headers.get(WEBSITE_LOGIN_RECEIPT_HEADER) === autoReceipt) {
     await handoff();
   }
 }

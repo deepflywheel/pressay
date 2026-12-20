@@ -1,4 +1,5 @@
 import { pkceChallenge, randomSecret } from '@deepflywheel/oauth/client';
+import { captureDesktopLogin } from './login-flow';
 import {
   GOOGLE_START_ENDPOINT,
   APPLE_START_ENDPOINT,
@@ -8,7 +9,11 @@ import {
 } from '@pressay/contracts';
 type Provider = 'google' | 'apple';
 const keyFor = (provider: Provider) => `pressay.${provider}`;
-async function jsonRequest(url: string, body: unknown): Promise<{ authorizationUrl: string }> {
+async function jsonRequest(
+  url: string,
+  body: unknown,
+  onSuccess?: (response: Response) => void,
+): Promise<{ authorizationUrl: string }> {
   const response = await fetch(url, {
     method: 'POST',
     credentials: 'same-origin',
@@ -16,6 +21,7 @@ async function jsonRequest(url: string, body: unknown): Promise<{ authorizationU
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error('OAuth login failed');
+  onSuccess?.(response);
   return response.status === 204 ? { authorizationUrl: '' } : response.json();
 }
 export async function startOAuthLogin(
@@ -70,7 +76,7 @@ export async function finishOAuthLogin(
       grantType: 'google_oauth' | 'apple_oauth';
       ticket: string;
       codeVerifier: string;
-    }) => jsonRequest(`/api${CREATE_WEBSITE_SESSION_ENDPOINT.path}`, body),
+    }) => jsonRequest(`/api${CREATE_WEBSITE_SESSION_ENDPOINT.path}`, body, captureDesktopLogin()),
   },
 ): Promise<boolean> {
   const params = new URLSearchParams(hash.slice(1));

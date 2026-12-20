@@ -1,8 +1,11 @@
 import {
   API_ERROR_ACTION,
+  DESKTOP_LOGIN_CONTEXT_SCHEMA,
   DISPLAY_LOCALE_SCHEMA,
   LEGAL_VERSION,
   PRIVACY_VERSION,
+  WEBSITE_LOGIN_RECEIPT_HEADER,
+  WEBSITE_LOGIN_RECEIPT_SCHEMA,
   type ApiErrorCode,
   type ClientAction,
   type LegalAcceptance,
@@ -15,6 +18,42 @@ import {
 
 /** Google / Apple: Key for temporarily storing the return target during the round-trip period, read and then deleted. */
 export const LOGIN_NEXT_KEY = 'pressay.login-next';
+export const DESKTOP_LOGIN_KEY = 'pressay.desktop-login';
+
+/** Capture the tab's intended handoff before the request. Only the successful
+ * session creation response can mark this exact flow for automatic return. */
+export function captureDesktopLogin(): ((response: Response) => void) | undefined {
+  try {
+    const next = safeNext(sessionStorage.getItem(LOGIN_NEXT_KEY));
+    if (!next?.endsWith('/desktop-login/')) return;
+    const saved = sessionStorage.getItem(DESKTOP_LOGIN_KEY);
+    if (!saved) return;
+    const context = DESKTOP_LOGIN_CONTEXT_SCHEMA.parse(JSON.parse(saved));
+    return (response) => {
+      try {
+        const receipt = WEBSITE_LOGIN_RECEIPT_SCHEMA.safeParse(
+          response.headers.get(WEBSITE_LOGIN_RECEIPT_HEADER),
+        );
+        if (
+          response.status !== 204 ||
+          !receipt.success ||
+          context.expires <= Date.now() ||
+          sessionStorage.getItem(LOGIN_NEXT_KEY) !== next ||
+          sessionStorage.getItem(DESKTOP_LOGIN_KEY) !== saved
+        )
+          return;
+        sessionStorage.setItem(
+          DESKTOP_LOGIN_KEY,
+          JSON.stringify({ ...context, fresh: true, loginReceipt: receipt.data }),
+        );
+      } catch {
+        // A browser without storage can still finish the website login.
+      }
+    };
+  } catch {
+    return;
+  }
+}
 
 /** The bounce target only accepts path with a domain-specific language prefix to prevent open redirection. */
 export function safeNext(value: unknown): string | null {
@@ -109,6 +148,7 @@ export async function loginRequest<T>(
   url: string,
   copy: LoginErrorCopy,
   options: RequestInit = {},
+  onSuccess?: (response: Response) => void,
 ): Promise<T | null> {
   const response = await fetch(url, { credentials: 'same-origin', ...options });
   if (!response.ok) {
@@ -125,6 +165,7 @@ export async function loginRequest<T>(
       copy.byCode[code as ApiErrorCode] ?? copy.failed,
     );
   }
+  onSuccess?.(response);
   if (response.status === 204) return null;
   return response.json() as Promise<T>;
 }
