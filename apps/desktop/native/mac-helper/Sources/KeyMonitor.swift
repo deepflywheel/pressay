@@ -271,6 +271,10 @@ final class KeyMonitor {
       HelperProtocol.emit(["type": "key-monitor", "state": "re-enabled"])
       return false
 
+    // Our own chord must reach the target without triggering or changing shortcut capture.
+    case _ where event.getIntegerValueField(.eventSourceUserData) == CommandChord.eventTag:
+      return false
+
     case .flagsChanged:
       let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
       guard let modifier = modifierState(keyCode: keyCode, flags: event.flags) else {

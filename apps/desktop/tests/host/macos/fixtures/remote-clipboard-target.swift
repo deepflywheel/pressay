@@ -28,7 +28,8 @@ let window = NSWindow(
   contentRect: NSRect(x: 100, y: 100, width: 500, height: 240),
   styleMask: [.titled, .closable], backing: .buffered, defer: false)
 let mode = CommandLine.arguments.dropFirst().first ?? ""
-let compatibility = ["--paste", "--copy-before", "--copy-after", "--unread"].contains(mode)
+let compatibility = ["--paste", "--copy-before", "--copy-after", "--unread", "--cancel"].contains(mode)
+let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 let editor = NSTextView(frame: window.contentView!.bounds)
 editor.isRichText = false
 editor.isEditable = true
@@ -39,6 +40,11 @@ final class PasteAction: NSObject {
   @objc func receive(_ sender: Any?) {
     let board = NSPasteboard.general
     generation = board.changeCount
+    precondition(board.types?.contains(transient) == true)
+    if mode == "--cancel" {
+      FileHandle.standardError.write(Data("cancel-pending-paste\n".utf8))
+      return
+    }
     if mode == "--unread" { return }
     if mode == "--copy-after" { editor.paste(sender) }
     // Simulate a user copying during the paste, before or after the text was consumed.
@@ -98,9 +104,18 @@ DispatchQueue.global().async {
     ]
     if mode == "--paste" {
       report["restored"] = board.types?.contains(marker) == true && board.string(forType: .string) == "旧剪贴板"
+    } else if mode == "--cancel" {
+      report["sameGeneration"] = handler.generation == board.changeCount
+      report["transient"] = board.types?.contains(transient)
     } else if compatibility {
+      if mode == "--unread" {
+        // The first read must be an actual paste, without a diagnostic read or a second copy.
+        report["newGeneration"] = handler.generation.map { board.changeCount > $0 }
+        report["transient"] = board.types?.contains(transient)
+        editor.paste(nil)
+        report["manualPaste"] = editor.string
+      }
       report["clipboard"] = board.string(forType: .string)
-      if mode == "--unread" { report["sameGeneration"] = handler.generation == board.changeCount }
     }
     if unchanged { board.clearContents() }
     FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: report))

@@ -4,7 +4,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { prepareSwiftProbes } from '../../apps/desktop/tests/host/macos/swift-probes.ts';
 
-test('宿主五个 Swift 探针在交付断言前逐一编译并计时，收尾删除本轮产物', () => {
+test('宿主 Swift 探针在交付断言前逐一编译并计时，收尾删除本轮产物', () => {
   const timings = [];
   const commands = [];
   let binaries;
@@ -12,7 +12,7 @@ test('宿主五个 Swift 探针在交付断言前逐一编译并计时，收尾�
     {
       provide(key, value) {
         assert.equal(key, 'hostSwiftProbes');
-        assert.equal(commands.length, 5);
+        assert.equal(commands.length, 6);
         binaries = value;
       },
     },
@@ -30,6 +30,7 @@ test('宿主五个 Swift 探针在交付断言前逐一编译并计时，收尾�
   try {
     assert.deepEqual(Object.keys(binaries).sort(), [
       'archive',
+      'chord',
       'click',
       'clipboard',
       'commandReader',

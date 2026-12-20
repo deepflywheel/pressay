@@ -20,6 +20,7 @@ const probes = {
     path.join(sources, 'PasteboardArchive.swift'),
     path.join(fixtures, 'pasteboard-archive.swift'),
   ],
+  chord: [path.join(sources, 'CommandChord.swift'), path.join(fixtures, 'command-chord.swift')],
   clipboard: [path.join(fixtures, 'remote-clipboard-target.swift')],
   click: ['-O', path.join(fixtures, 'click.swift')],
 };

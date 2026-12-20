@@ -480,7 +480,7 @@ export class NativeHelper extends EventEmitter {
 
   cancelInsertion(): void {
     this.insertionGeneration++;
-    if (process.platform !== 'win32' || !this.child?.stdin.writable) return;
+    if (!this.child?.stdin.writable) return;
     for (const [id, request] of this.pending) {
       if (request.inserting)
         this.child.stdin.write(`${JSON.stringify({ id, cmd: 'cancel-insert' })}\n`);
