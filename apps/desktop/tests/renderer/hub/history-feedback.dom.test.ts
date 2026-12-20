@@ -107,7 +107,10 @@ const type = async (text: string) =>
 const feedbackButton = (row: number) =>
   rows()[row]!.querySelector<HTMLButtonElement>('button[aria-label="反馈"]')!;
 
-async function mount(history: HistoryEntry[] = [DICTATION, COMMAND]): Promise<void> {
+async function mount(
+  history: HistoryEntry[] = [DICTATION, COMMAND],
+  recording: RecordingManifest = SILENT,
+): Promise<void> {
   const settings = defaultSettingsView('darwin', 'zh-CN');
   const bridge = {
     app: { getPlatform: () => 'darwin' },
@@ -124,7 +127,7 @@ async function mount(history: HistoryEntry[] = [DICTATION, COMMAND]): Promise<vo
       },
     },
     recordings: {
-      list: async () => [SILENT],
+      list: async () => [recording],
       listPlayable: async () => playable,
       onChanged: () => () => undefined,
     },
@@ -441,20 +444,29 @@ it('录音必传：有没有录音、服务端收不收录音，表单都没有�
   expect(Object.keys(sendFeedback.mock.calls[2]![0]).sort()).toEqual(KEYS);
 });
 
-it('无正文的行在卡片里显示历史的同一句状态说明，按录音身份提交', async () => {
-  await mount();
+it.each([
+  { recording: SILENT, note: '音频无声。' },
+  { recording: { ...SILENT, noSpeech: false, cancelled: true }, note: '转录已被取消。' },
+  { recording: { ...SILENT, noSpeech: false }, note: '转录尚未完成。' },
+])(
+  '无正文的录音在历史行和反馈引用中均显示「$note」，提交时使用所选录音身份',
+  async ({ recording, note }) => {
+    await mount([], recording);
+    expect(rows()[0]!.textContent).toContain(note);
+    await click(feedbackButton(0));
+    const entry = dialog()!.querySelector('[data-testid="history-feedback-entry"]')!;
+    // The reference block contains the same status description as the title in the history.
+    expect(entry.querySelector('.border-l-2')!.textContent).toBe(note);
+    expect(entry.querySelector('[data-user-content]')).toBeNull();
+    await type('明明说了话');
+    await click(dialogButton('发送')!);
 
-  expect(rows()[2]!.textContent).toContain('音频无声。');
-  await click(feedbackButton(2));
-  const entry = dialog()!.querySelector('[data-testid="history-feedback-entry"]')!;
-  // The reference block contains the same status description as the title in the history.
-  expect(entry.querySelector('.border-l-2')!.textContent).toBe('音频无声。');
-  expect(entry.querySelector('[data-user-content]')).toBeNull();
-  await type('明明说了话');
-  await click(dialogButton('发送')!);
-
-  expect(sendFeedback.mock.calls[0]![0]).toMatchObject({ historyId: null, recordingId: orphanId });
-});
+    expect(sendFeedback.mock.calls[0]![0]).toMatchObject({
+      historyId: null,
+      recordingId: orphanId,
+    });
+  },
+);
 
 it('发送中锁住发送与关闭；全部成功后弹窗就地换成成功态，完成后焦点回到触发按钮', async () => {
   await mount();
