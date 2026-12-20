@@ -4,8 +4,11 @@ import {
   Form,
   Input,
   Label,
+  Link,
   Modal,
+  Separator,
   Skeleton,
+  Tabs,
   TextField,
   Typography,
 } from '@heroui/react';
@@ -17,19 +20,28 @@ import phone from '@iconify-icons/gravity-ui/smartphone';
 import pencil from '@iconify-icons/gravity-ui/pencil';
 import info from '@iconify-icons/gravity-ui/circle-info';
 import calculator from '@iconify-icons/gravity-ui/calculator';
+import check from '@iconify-icons/gravity-ui/circle-check';
+import stop from '@iconify-icons/gravity-ui/circle-minus';
+import arrow from '@iconify-icons/gravity-ui/arrow-up-right-from-square';
 import {
+  CLIENT_DOWNLOAD_URLS,
   CLIENT_POLICY_LINE_SCHEMA,
   CLIENT_VERSION_SCHEMA,
   resolveClientPolicy,
   type ClientKind,
+  type ClientPolicy,
   type ClientPolicyLine,
 } from '@pressay/contracts';
 import { useEffect, useState } from 'react';
 import { adminApi, ApiError } from './api.js';
 import { useI18n, type MessageKey } from './i18n.js';
-import { OptionSelect, PendingButton } from './ui.js';
+import { ErrorAlert, OptionSelect, PendingButton, StatusChip } from './ui.js';
+import './services.css';
 
 type Policy = ClientPolicyLine & { kind: ClientKind };
+type Status = ClientPolicy['status'];
+const groups = ['all', 'desktop', 'mobile'] as const;
+type Group = (typeof groups)[number];
 const clients = {
   'pressay-macos': ['macOS', 'policy.web', apple, 'desktop'],
   'pressay-windows': ['Windows', 'policy.web', windows, 'desktop'],
@@ -37,9 +49,50 @@ const clients = {
   'pressay-android-play': ['Android', 'policy.play', android, 'mobile'],
   'pressay-android-direct': ['Android', 'policy.apk', android, 'mobile'],
   'pressay-harmony': ['HarmonyOS', 'policy.gallery', phone, 'mobile'],
-} as const satisfies Record<ClientKind, readonly [string, MessageKey, typeof phone, string]>;
+} as const satisfies Record<
+  ClientKind,
+  readonly [string, MessageKey, typeof phone, Exclude<Group, 'all'>]
+>;
 const states = ['unsupported', 'deprecated', 'supported'] as const;
-const colors = { unsupported: 'text-danger', deprecated: 'text-accent', supported: 'text-success' };
+const statusColors = { unsupported: 'danger', deprecated: 'accent', supported: 'success' } as const;
+const statusIcons = { unsupported: stop, deprecated: info, supported: check };
+
+function StatusLabel({ status }: { status: Status }) {
+  const { t } = useI18n();
+  return (
+    <span className="svc-state" data-state={statusColors[status]}>
+      <Icon icon={statusIcons[status]} width={16} aria-hidden="true" />
+      {t(`policy.${status}`)}
+    </span>
+  );
+}
+
+function VersionRanges({ policy, match }: { policy: ClientPolicyLine; match?: Status | null }) {
+  const { t } = useI18n();
+  const { minimumVersion: min, recommendedVersion: rec } = policy;
+  const ranges = {
+    unsupported: min !== '0.0.0' && `v < ${min}`,
+    deprecated: min !== rec && `${min} ≤ v < ${rec}`,
+    supported: `v ≥ ${rec}`,
+  };
+  return (
+    <div className="svc-ranges" role="group" aria-label={t('policy.ranges')}>
+      {states.map(
+        (status) =>
+          ranges[status] && (
+            <div
+              key={status}
+              data-match={status === match}
+              aria-current={status === match ? 'true' : undefined}
+            >
+              <StatusLabel status={status} />
+              <span className="font-mono svc-code">{ranges[status]}</span>
+            </div>
+          ),
+      )}
+    </div>
+  );
+}
 
 function PolicyEditor({
   policy,
@@ -57,11 +110,14 @@ function PolicyEditor({
   const [recommendedVersion, setRecommended] = useState(policy.recommendedVersion);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
+  const minimumValid = CLIENT_VERSION_SCHEMA.safeParse(minimumVersion).success;
+  const recommendedValid = CLIENT_VERSION_SCHEMA.safeParse(recommendedVersion).success;
   const parsed =
-    CLIENT_VERSION_SCHEMA.safeParse(minimumVersion).success &&
-    CLIENT_VERSION_SCHEMA.safeParse(recommendedVersion).success
+    minimumValid && recommendedValid
       ? CLIENT_POLICY_LINE_SCHEMA.safeParse({ minimumVersion, recommendedVersion })
       : null;
+  const unchanged =
+    minimumVersion === policy.minimumVersion && recommendedVersion === policy.recommendedVersion;
   const [name, channel] = clients[policy.kind];
   return (
     <Modal.Backdrop
@@ -72,20 +128,22 @@ function PolicyEditor({
         if (!open && !saving) close();
       }}
     >
-      <Modal.Container size="md">
+      <Modal.Container size="md" scroll="inside">
         <Modal.Dialog>
+          {!saving && <Modal.CloseTrigger aria-label={t('common.close')} />}
           <Modal.Header>
             <Modal.Heading>{t('policy.editTitle')}</Modal.Heading>
-            <Typography color="muted">
+            <span className="muted">
               {name} · {t(channel)}
-            </Typography>
+            </span>
           </Modal.Header>
           <Form
-            className="admin-form"
+            className="svc-form"
             onSubmit={async (event) => {
               event.preventDefault();
-              if (saving || !parsed?.success) return;
+              if (saving || unchanged || !parsed?.success) return;
               setSaving(true);
+              setError(null);
               try {
                 const updated = await adminApi.saveClientPolicy(token, policy.kind, parsed.data);
                 save({ ...updated, kind: policy.kind });
@@ -95,69 +153,60 @@ function PolicyEditor({
               }
             }}
           >
-            <Modal.Body className="flex flex-col gap-4">
-              <TextField
-                isRequired
-                isDisabled={saving}
-                value={minimumVersion}
-                onChange={(v) => {
-                  setMinimum(v);
-                  setError(null);
-                }}
-              >
-                <Label>{t('policy.minimum')}</Label>
-                <Input variant="secondary" />
-              </TextField>
-              <TextField
-                isRequired
-                isDisabled={saving}
-                value={recommendedVersion}
-                onChange={(v) => {
-                  setRecommended(v);
-                  setError(null);
-                }}
-              >
-                <Label>{t('policy.recommended')}</Label>
-                <Input variant="secondary" />
-              </TextField>
-              <div role="status" className="rounded-xl bg-background p-3 text-sm wrap-anywhere">
-                {!parsed?.success ? (
-                  <span className="text-danger">{t('policy.invalid')}</span>
+            <Modal.Body className="svc-modal-body">
+              <div className="svc-fields">
+                <TextField
+                  isRequired
+                  isDisabled={saving}
+                  isInvalid={!minimumValid || parsed?.success === false}
+                  value={minimumVersion}
+                  onChange={(value) => {
+                    setMinimum(value);
+                    setError(null);
+                  }}
+                >
+                  <Label>{t('policy.minimum')}</Label>
+                  <Input variant="secondary" className="font-mono svc-code" />
+                </TextField>
+                <TextField
+                  isRequired
+                  isDisabled={saving}
+                  isInvalid={!recommendedValid || parsed?.success === false}
+                  value={recommendedVersion}
+                  onChange={(value) => {
+                    setRecommended(value);
+                    setError(null);
+                  }}
+                >
+                  <Label>{t('policy.recommended')}</Label>
+                  <Input variant="secondary" className="font-mono svc-code" />
+                </TextField>
+              </div>
+              <div role="status">
+                {parsed?.success ? (
+                  <VersionRanges policy={parsed.data} />
                 ) : (
-                  <>
-                    {minimumVersion !== '0.0.0' && (
-                      <div>{t('policy.block', { min: minimumVersion })}</div>
-                    )}
-                    {minimumVersion !== recommendedVersion && (
-                      <div>
-                        {t('policy.warn', { min: minimumVersion, rec: recommendedVersion })}
-                      </div>
-                    )}
-                    <div>{t('policy.ok', { rec: recommendedVersion })}</div>
-                  </>
+                  <span className="text-danger">
+                    {t(parsed ? 'policy.order' : 'policy.invalid')}
+                  </span>
                 )}
               </div>
-              <Typography type="body-xs" color="muted">
+              <span className="muted">
+                {policy.kind === 'pressay-harmony' &&
+                  new URL(CLIENT_DOWNLOAD_URLS[policy.kind]).hostname === 'pressay.ai' &&
+                  t('policy.harmonyUpdate')}{' '}
                 {t('policy.check')}
-              </Typography>
-              {error && (
-                <div role="alert" className="text-danger">
-                  {t(error)}
-                </div>
-              )}
+              </span>
+              {error && <ErrorAlert role="alert">{t(error)}</ErrorAlert>}
             </Modal.Body>
             <Modal.Footer>
-              <Button variant="ghost" isDisabled={saving} onPress={close}>
+              <Button variant="secondary" isDisabled={saving} onPress={close}>
                 {t('common.cancel')}
               </Button>
               <PendingButton
                 type="submit"
                 isPending={saving}
-                isDisabled={
-                  !parsed?.success ||
-                  (minimumVersion === policy.minimumVersion &&
-                    recommendedVersion === policy.recommendedVersion)
-                }
+                isDisabled={!parsed?.success || unchanged}
               >
                 {t('policy.save')}
               </PendingButton>
@@ -171,74 +220,57 @@ function PolicyEditor({
 
 function Simulator({
   policies,
-  kind,
+  policy,
   setKind,
 }: {
   policies: Policy[];
-  kind: string;
+  policy: Policy;
   setKind(value: string): void;
 }) {
   const { t } = useI18n();
   const [version, setVersion] = useState('1.5.0');
-  const policy = policies.find((p) => p.kind === kind) ?? policies[0]!;
   const status = CLIENT_VERSION_SCHEMA.safeParse(version).success
     ? resolveClientPolicy({ version, kind: policy.kind }, policy).status
     : null;
+  const desktop = clients[policy.kind][3] === 'desktop';
   return (
-    <Card className="policy-simulator gap-4 p-5 sm:p-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <Icon icon={calculator} className="size-5 text-accent" />
-        <Card.Title>{t('policy.test')}</Card.Title>
-        <Typography color="muted" type="body-sm">
-          {t('policy.testHelp')}
-        </Typography>
+    <Card className="panel svc-simulator">
+      <div className="row">
+        <Icon icon={calculator} width={20} aria-hidden="true" />
+        <Typography.Heading level={2}>{t('policy.test')}</Typography.Heading>
       </div>
-      <div className="flex flex-wrap items-end gap-4">
-        <OptionSelect
-          variant="secondary"
-          className="min-w-0 flex-[2_1_230px]"
-          label={t('policy.channel')}
-          value={policy.kind}
-          onChange={setKind}
-          options={policies.map(({ kind: id }) => {
-            const [name, channel] = clients[id];
-            return { id, label: name + ' · ' + t(channel) };
-          })}
-        />
-        <TextField className="min-w-0 flex-[1_1_140px]" value={version} onChange={setVersion}>
-          <Label>{t('policy.version')}</Label>
-          <Input variant="secondary" className="font-mono" />
-        </TextField>
-        <div
-          role="status"
-          className="flex min-h-10 flex-[3_1_280px] flex-wrap items-center gap-x-3 text-sm text-muted"
-        >
-          {status ? (
-            <>
-              <span className={'font-semibold ' + colors[status]}>{t(`policy.${status}`)}</span>
-              {t(`policy.${status}Hint`)}
-            </>
-          ) : (
-            t('policy.format')
-          )}
-        </div>
-      </div>
-      <div className="policy-ranges">
-        <Typography className="policy-range-title" weight="semibold">
-          {t('policy.ranges')}
-        </Typography>
-        {states.map((st, i) => {
-          const lo = policy.minimumVersion,
-            hi = policy.recommendedVersion;
-          if ((!i && lo === '0.0.0') || (i === 1 && lo === hi)) return null;
-          return (
-            <div key={st} data-match={st === status}>
-              <code>{['< ' + lo, lo + ' ≤ v < ' + hi, '≥ ' + hi][i]}</code>
-              <span className={colors[st]}>{t(`policy.${st}`)}</span>
-            </div>
-          );
+      <OptionSelect
+        fullWidth
+        variant="secondary"
+        label={t('policy.channel')}
+        value={policy.kind}
+        onChange={setKind}
+        options={policies.map(({ kind: id }) => {
+          const [name, channel] = clients[id];
+          return { id, label: name + ' · ' + t(channel) };
         })}
-        <span className="policy-caption">{policy.kind}</span>
+      />
+      <TextField fullWidth value={version} isInvalid={!status} onChange={setVersion}>
+        <Label>{t('policy.version')}</Label>
+        <Input variant="secondary" className="font-mono svc-code" />
+      </TextField>
+      <div role="status" className="svc-result">
+        {status ? (
+          <>
+            <StatusChip color={statusColors[status]}>{t(`policy.${status}`)}</StatusChip>
+            <span className="muted">{t(`policy.${status}Hint`)}</span>
+          </>
+        ) : (
+          <span className="text-danger">{t('policy.format')}</span>
+        )}
+      </div>
+      <VersionRanges policy={policy} match={status} />
+      <div className="between">
+        <span className="muted svc-id">{policy.kind}</span>
+        <Link href={CLIENT_DOWNLOAD_URLS[policy.kind]} target="_blank" rel="noopener noreferrer">
+          {t(desktop ? 'policy.manualDownload' : 'policy.updateLink')}
+          <Icon icon={arrow} className="ms-1" width={13} aria-hidden="true" />
+        </Link>
       </div>
     </Card>
   );
@@ -249,7 +281,7 @@ export function ClientPolicies({ token, refreshKey }: { token: string; refreshKe
   const [policies, setPolicies] = useState<Policy[] | null>(null);
   const [kind, setKind] = useState('');
   const [failed, fail] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'desktop' | 'mobile'>('all');
+  const [filter, setFilter] = useState<Group>('all');
   const [editing, edit] = useState<Policy | null>(null);
   const [help, showHelp] = useState(false);
   const [saved, setSaved] = useState<ClientKind | null>(null);
@@ -269,101 +301,104 @@ export function ClientPolicies({ token, refreshKey }: { token: string; refreshKe
       });
     return () => controller.abort();
   }, [token, refreshKey]);
-  if (failed) return <Typography role="alert">{t('error.load')}</Typography>;
+  if (failed) return <ErrorAlert role="alert">{t('error.load')}</ErrorAlert>;
   if (!policies) return <Skeleton className="h-80 rounded-2xl" />;
-  const select = (group: typeof filter) =>
+  const select = (group: Group) =>
     policies.filter((p) => group === 'all' || clients[p.kind][3] === group);
   const visible = select(filter);
   const active = visible.find((p) => p.kind === kind) ?? visible[0];
   return (
-    <section className="policy-workspace">
-      <Card className="policy-list gap-0 overflow-hidden p-0">
-        <div className="flex flex-wrap items-center justify-between gap-2 p-3 sm:px-6 sm:py-5">
-          <div className="flex flex-wrap gap-1 rounded-xl bg-background p-1">
-            {(['all', 'desktop', 'mobile'] as const).map((group) => (
-              <Button
-                key={group}
-                size="sm"
-                variant="ghost"
-                aria-pressed={filter === group}
-                className={filter === group ? 'bg-surface shadow-sm' : 'text-muted'}
-                onPress={() => setFilter(group)}
-              >
-                {t(`policy.${group}`)}
-                <span className="text-xs">{select(group).length}</span>
-              </Button>
-            ))}
-          </div>
-          <Button variant="ghost" size="sm" className="text-accent" onPress={() => showHelp(true)}>
-            <Icon icon={info} />
-            {t('policy.help')}
-          </Button>
-        </div>
-        <div className="admin-policy-grid admin-policy-head" aria-hidden="true">
-          {(['client', 'minimum', 'recommended', 'actions'] as const).map((k) => (
-            <span key={k}>{t(`policy.${k}`)}</span>
-          ))}
-        </div>
-        {visible.map((policy) => {
-          const { kind } = policy;
-          const [name, channel, logo] = clients[kind];
-          return (
-            <div
-              className="admin-policy-grid admin-policy-row"
-              data-active={active === policy}
-              role="group"
-              aria-label={kind}
-              key={kind}
+    <section className="svc-main">
+      <div className="svc-policy-layout">
+        <Card className="panel">
+          <div className="between">
+            <Tabs
+              selectedKey={filter}
+              onSelectionChange={(key) => setFilter(key as Group)}
+              className="svc-tabs"
             >
-              <Button
-                variant="ghost"
-                className="policy-choose"
-                aria-pressed={active === policy}
-                onPress={() => setKind(kind)}
-              >
-                <Icon icon={logo} width={23} />
-                <span>
-                  {name}
-                  <span className="policy-caption">{t(channel)}</span>
-                </span>
-              </Button>
-              {(['minimum', 'recommended'] as const).map((field) => (
-                <div key={field}>
-                  <div className="admin-policy-label">{t(`policy.${field}`)}</div>
-                  <span className="font-mono text-[15px] wrap-anywhere">
-                    {policy[`${field}Version`]}
-                  </span>
-                </div>
+              <Tabs.ListContainer>
+                <Tabs.List aria-label={t('policy.filter')}>
+                  {groups.map((group) => (
+                    <Tabs.Tab key={group} id={group} className="svc-tab">
+                      {t(`policy.${group}`)}
+                      <span className="svc-count">{select(group).length}</span>
+                      <Tabs.Indicator />
+                    </Tabs.Tab>
+                  ))}
+                </Tabs.List>
+              </Tabs.ListContainer>
+            </Tabs>
+            <Button variant="ghost" size="sm" onPress={() => showHelp(true)}>
+              <Icon icon={info} aria-hidden="true" />
+              {t('policy.help')}
+            </Button>
+          </div>
+          <div>
+            <div className="svc-channel svc-caption muted" aria-hidden="true">
+              {(['client', 'minimumShort', 'recommendedShort', 'actions'] as const).map((k) => (
+                <span key={k}>{t(`policy.${k}`)}</span>
               ))}
-              <div className="admin-policy-action">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-accent"
-                  onPress={() => {
-                    edit(policy);
-                    setSaved(null);
-                  }}
-                >
-                  <Icon icon={pencil} />
-                  {t('policy.edit')}
-                </Button>
-                {saved === kind && (
-                  <div role="status" className="text-center text-xs text-success">
-                    {t('policy.saved')}
-                  </div>
-                )}
-              </div>
             </div>
-          );
-        })}
-        {!visible.length && (
-          <Typography className="p-6" color="muted">
-            {t('policy.empty')}
-          </Typography>
-        )}
-      </Card>
-      {visible.length > 0 && <Simulator policies={visible} kind={kind} setKind={setKind} />}
+            {visible.map((policy) => {
+              const { kind } = policy;
+              const [name, channel, logo] = clients[kind];
+              return (
+                <div
+                  className="svc-channel svc-channel-row"
+                  data-current={active === policy}
+                  role="group"
+                  aria-label={kind}
+                  key={kind}
+                >
+                  <Button
+                    variant="ghost"
+                    className="svc-select"
+                    aria-pressed={active === policy}
+                    onPress={() => setKind(kind)}
+                  >
+                    <Icon icon={logo} width={22} aria-hidden="true" />
+                    <span>
+                      {name}
+                      <span className="svc-source">{t(channel)}</span>
+                    </span>
+                  </Button>
+                  {(['minimum', 'recommended'] as const).map((field) => (
+                    <div className="svc-line" key={field}>
+                      <span className="muted">{t(`policy.${field}Short`)}</span>
+                      <span className="font-mono svc-code">{policy[`${field}Version`]}</span>
+                    </div>
+                  ))}
+                  <div className="svc-edit">
+                    <Button
+                      variant="tertiary"
+                      size="sm"
+                      onPress={() => {
+                        edit(policy);
+                        setSaved(null);
+                      }}
+                    >
+                      <Icon icon={pencil} width={14} aria-hidden="true" />
+                      {t('policy.edit')}
+                    </Button>
+                    {saved === kind && (
+                      <div role="status" className="text-center text-xs text-success">
+                        {t('policy.saved')}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {!visible.length && <Typography color="muted">{t('policy.empty')}</Typography>}
+          </div>
+          <div className="svc-foot muted">
+            <Icon icon={info} aria-hidden="true" />
+            {t('policy.selectHelp')}
+          </div>
+        </Card>
+        {active && <Simulator policies={visible} policy={active} setKind={setKind} />}
+      </div>
       {editing && (
         <PolicyEditor
           token={token}
@@ -378,20 +413,25 @@ export function ClientPolicies({ token, refreshKey }: { token: string; refreshKe
         />
       )}
       <Modal.Backdrop isOpen={help} onOpenChange={showHelp}>
-        <Modal.Container>
+        <Modal.Container scroll="inside">
           <Modal.Dialog>
             <Modal.CloseTrigger aria-label={t('common.close')} />
             <Modal.Header>
               <Modal.Heading>{t('policy.help')}</Modal.Heading>
             </Modal.Header>
-            <Modal.Body className="grid gap-4">
+            <Modal.Body className="svc-modal-body">
               {states.map((status) => (
-                <div key={status}>
-                  <div className={colors[status]}>{t(`policy.${status}`)}</div>
-                  <Typography type="body-sm">{t(`policy.${status}Rule`)}</Typography>
+                <div key={status} className="svc-note">
+                  <StatusLabel status={status} />
+                  <span className="muted">{t(`policy.${status}Rule`)}</span>
                 </div>
               ))}
+              <Separator />
+              <span className="muted">{t('policy.updateHelp')}</span>
             </Modal.Body>
+            <Modal.Footer>
+              <Button onPress={() => showHelp(false)}>{t('common.close')}</Button>
+            </Modal.Footer>
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>

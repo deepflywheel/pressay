@@ -37,7 +37,11 @@ describe('Admin 设计语言纪律', () => {
   });
 
   it('样式不写字面色值、渐变、衬线字体，也不用媒体查询改颜色', () => {
-    const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const css = readdirSync(sourceRoot)
+      .filter((name) => name.endsWith('.css'))
+      .map(read)
+      .join('\n')
+      .replace(/\/\*[\s\S]*?\*\//gu, '');
 
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/iu);
     expect(css).not.toMatch(/\b(?:rgba?|hsla?|oklch|oklab|lab|lch|color-mix)\s*\(/iu);
@@ -47,7 +51,11 @@ describe('Admin 设计语言纪律', () => {
   });
 
   it('不重定义 HeroUI 的块名，自定义类与 HeroUI 样式不叠加', () => {
-    const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const css = readdirSync(sourceRoot)
+      .filter((name) => name.endsWith('.css'))
+      .map(read)
+      .join('\n')
+      .replace(/\/\*[\s\S]*?\*\//gu, '');
     const heroBlocks =
       /\.(?:button|card|chip|link|kbd|label|description|surface|tabs|tag|badge|header|modal|menu|tooltip|input|avatar|toolbar|calendar|alert|alert-dialog|table|select|separator|textfield|textarea|spinner|switch|skeleton|drawer)(?![\w-])/u;
     const selectors = [...css.matchAll(/([^{}@;]+)\{/gu)].map((match) => match[1]!.trim());
@@ -142,7 +150,7 @@ describe('Admin 设计语言纪律', () => {
       [...text.matchAll(/<Link\b[^>]*>/gu)].map((match) => ({ name, tag: match[0] })),
     );
 
-    expect(links.map(({ name }) => name)).toContain('main.tsx');
+    expect(links.map(({ name }) => name)).toContain('speech.tsx');
     expect(
       links.filter(({ tag }) => /className=/u.test(tag)).map(({ name, tag }) => `${name}:${tag}`),
     ).toEqual([]);
@@ -162,10 +170,10 @@ describe('Admin 设计语言纪律', () => {
   });
 
   it('行内破坏性入口取 danger-soft，失败提示条的重试取同状态色 danger（Pro 订单表、HeroUI Alert）', () => {
-    const main = read('main.tsx');
+    const main = read('speech.tsx');
 
     expect(main).toContain("variant={provider.enabled ? 'danger-soft' : 'tertiary'}");
-    for (const name of ['main.tsx', 'timing-details.tsx']) {
+    for (const name of ['timing-page.tsx', 'timing-details.tsx']) {
       const retries = [
         ...read(name).matchAll(
           /<Button\b((?:=>|[^>])*?)>\s*\{t\('timing\.retry'\)\}\s*<\/Button>/gu,
@@ -179,7 +187,7 @@ describe('Admin 设计语言纪律', () => {
   it('供应商启用是成功状态而非 Pro 归属，停用为中性', () => {
     expect(PROVIDER_STATUS_CHIP_COLORS).toEqual({ enabled: 'success', disabled: 'default' });
     expect(Object.values(PROVIDER_STATUS_CHIP_COLORS)).not.toContain('accent');
-    const main = read('main.tsx');
+    const main = read('speech.tsx');
 
     expect(main).toContain(
       "PROVIDER_STATUS_CHIP_COLORS[provider.enabled ? 'enabled' : 'disabled']",
@@ -196,6 +204,7 @@ describe('Admin 设计语言纪律', () => {
     const main = read('main.tsx');
 
     expect(main.match(/<PendingButton\b/gu)?.length).toBe(2);
+    expect(read('speech.tsx')).toContain('<PendingButton');
     for (const button of main.matchAll(/<PendingButton\b[^>]*>/gu)) {
       expect(button[0]).not.toMatch(/isDisabled=\{busy(?: \|\||\})/u);
     }

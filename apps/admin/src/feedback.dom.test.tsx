@@ -157,7 +157,7 @@ it('列表默认只取未处理，加载出骨架与短状态，取回后按列�
   expect(container.querySelector('[inert] .skeleton')).not.toBeNull();
   expect(list).toHaveBeenCalledTimes(1);
   expect(list.mock.calls[0]?.slice(0, 2)).toEqual(['token-1', { status: 'open' }]);
-  expect(screen.getByRole('button', { name: 'Status: Open' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Open', selected: true })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Platform: All platforms' })).toBeTruthy();
 
   await act(async () =>
@@ -186,43 +186,33 @@ it('列表默认只取未处理，加载出骨架与短状态，取回后按列�
       .getAllByRole('columnheader')
       .map((header) => header.textContent),
   ).toEqual([
-    'Submitted',
-    'Account email',
-    'Feedback text',
-    'Platform & version',
-    'Mode',
-    'Outcome',
+    'Feedback / Account',
+    'Submitted · UTC',
+    'Client',
+    'Mode / Result',
     'Recording',
     'Status',
-    'Actions',
+    '',
   ]);
-  const cells = (row: HTMLElement) =>
-    [...row.querySelectorAll('[role="rowheader"], [role="gridcell"]')]
-      .slice(1, 8)
-      .map((cell) => cell.textContent);
-
-  expect(cells(rows()[0]!)).toEqual([
-    'user2@example.com',
-    'Feedback message 2',
-    'iOS 1.3.1',
-    'Command',
-    'Failed',
-    'Attached',
-    'Open',
-  ]);
-  expect(cells(rows()[1]!)).toEqual([
-    'user1@example.com',
-    'Feedback message 1',
-    'macOS 1.4.0',
-    '—',
-    '—',
-    'Recording upload not finished',
-    'Resolved',
-  ]);
+  const cells = (row: HTMLElement) => [
+    ...row.querySelectorAll('[role="rowheader"], [role="gridcell"]'),
+  ];
+  const [firstRow, secondRow] = rows().map(cells);
+  expect(firstRow[0].textContent).toContain('Feedback message 2user2@example.com');
+  expect(firstRow[1].textContent).toBe('08:002026-11-12');
+  expect(firstRow[2].textContent).toBe('iOS1.3.1');
+  expect(firstRow[3].textContent).toBe('CommandFailed');
+  expect(firstRow[4].textContent).toBe('Attached');
+  expect(firstRow[5].textContent).toContain('Open');
+  expect(secondRow[0].textContent).toContain('Feedback message 1user1@example.com');
+  expect(secondRow[2].textContent).toBe('macOS1.4.0');
+  expect(secondRow[3].textContent).toBe('——');
+  expect(secondRow[4].textContent).toBe('Pending');
+  expect(secondRow[5].textContent).toContain('Resolved');
   // Feedback text is presented as a single-line summary in the list.
   expect(within(rows()[0]!).getByText('Feedback message 2').className).toContain('truncate');
   expect(openCount()).toBe('7');
-  expect(screen.getByRole('heading', { level: 2, name: '7 open' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: '7 open', selected: true })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
 });
 
@@ -239,7 +229,7 @@ it('筛选处理状态与平台按接口取值重新查询并隐藏旧结果，�
   render(<Host />);
   await screen.findByText('user1@example.com');
 
-  await chooseFilter(user, 'Status', 'Resolved');
+  await user.click(screen.getByRole('tab', { name: 'Resolved' }));
 
   expect(list.mock.calls[1]?.[1]).toEqual({ status: 'resolved' });
   expect(screen.queryByText('user1@example.com')).toBeNull();
@@ -254,7 +244,7 @@ it('筛选处理状态与平台按接口取值重新查询并隐藏旧结果，�
 
   expect(screen.queryByText('user9@example.com')).toBeNull();
   expect(openCount()).toBe('4');
-  expect(screen.getByRole('button', { name: 'Status: Resolved' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Resolved', selected: true })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Platform: Windows' })).toBeTruthy();
 });
 
@@ -341,7 +331,7 @@ it('点击行打开抽屉：先用列表数据占位，详情取回后并排对�
 
   expect(message.textContent).toBe('Line one\nLine two <img src=x onerror=alert(1)>');
   expect(message.querySelector('img')).toBeNull();
-  expect(message.className).toContain('admin-feedback-text');
+  expect(message.className).toContain('pfb-text');
   expect(message.getAttribute('translate')).toBe('no');
   expect(within(dialog).getByRole('status').textContent).toBe('Loading feedback details…');
   expect(within(dialog).queryByRole('group', { name: 'Formatted result' })).toBeNull();
@@ -361,13 +351,15 @@ it('点击行打开抽屉：先用列表数据占位，详情取回后并排对�
   expect(result.textContent).toBe('Formatted result text');
   expect(transcript.textContent).toBe('Not recorded');
   expect(result.parentElement?.parentElement).toBe(transcript.parentElement?.parentElement);
-  expect(result.parentElement?.parentElement?.className).toContain('admin-feedback-compare');
+  expect(result.parentElement?.parentElement?.className).toContain('pfb-compare');
   // Non-command records do not originate from the original selection or command.
   expect(within(dialog).queryByRole('group', { name: 'Original selection' })).toBeNull();
 
   const field = (label: string) =>
     within(dialog).getByText(label, { selector: 'dt' }).nextElementSibling?.textContent;
 
+  await user.click(within(dialog).getByRole('button', { name: 'Environment' }));
+  await user.click(within(dialog).getByRole('button', { name: 'Handling' }));
   expect(field('Record ID')).toBe('entry-1');
   expect(field('Recording ID')).toBe('—');
   expect(field('App')).toBe('Notes');
@@ -409,6 +401,7 @@ it('口述上下文单列一区：逐项显示取得的字段，按用户内容�
   );
   render(<Host />);
   const dialog = await openDetail(user);
+  await user.click(await within(dialog).findByRole('button', { name: 'Dictation context' }));
   const section = await within(dialog).findByRole('region', { name: 'Dictation context' });
 
   expect(within(section).queryByText('Not recorded')).toBeNull();
@@ -457,7 +450,7 @@ it('口述上下文单列一区：逐项显示取得的字段，按用户内容�
   ]);
   expect(blocks[5]!.textContent).toBe(context.visibleText);
   for (const block of blocks) {
-    expect(block.className).toContain('admin-feedback-text');
+    expect(block.className).toContain('pfb-text');
     expect(block.getAttribute('translate')).toBe('no');
     expect(block.getAttribute('tabindex')).toBe('0');
     expect(block.querySelector('img, a')).toBeNull();
@@ -480,7 +473,9 @@ it('口述上下文只显示有值的项：键盘只取得应用标识与光标�
     }),
   );
   render(<Host />);
-  const section = await within(await openDetail(user)).findByRole('region', {
+  const dialog = await openDetail(user);
+  await user.click(await within(dialog).findByRole('button', { name: 'Dictation context' }));
+  const section = await within(dialog).findByRole('region', {
     name: 'Dictation context',
   });
 
@@ -509,7 +504,9 @@ it.each([
     detail(row, { entry: { ...detail(row).entry, context } }),
   );
   render(<Host />);
-  const section = await within(await openDetail(user)).findByRole('region', {
+  const dialog = await openDetail(user);
+  await user.click(await within(dialog).findByRole('button', { name: 'Dictation context' }));
+  const section = await within(dialog).findByRole('region', {
     name: 'Dictation context',
   });
 
@@ -543,6 +540,7 @@ it('口述上下文的区名与项名随界面语言切换，内容本身不变'
   );
   render(<Host />);
   await user.click(await screen.findByText('user1@example.com'));
+  await user.click(await screen.findByRole('button', { name: '口述上下文' }));
   const section = await screen.findByRole('region', { name: '口述上下文' });
 
   expect(
@@ -795,6 +793,7 @@ it('标记已处理无需原因：提交中 pending 且不重复提交，成功�
   expect(openCount()).toBe('1');
   const field = (label: string) =>
     within(dialog).getByText(label, { selector: 'dt' }).nextElementSibling?.textContent;
+  await user.click(within(dialog).getByRole('button', { name: 'Handling' }));
   await waitFor(() => expect(field('Resolved by')).toBe('admin@example.com'));
 
   expect(field('Resolved at')).not.toBe('—');

@@ -1,6 +1,31 @@
 import { Icon } from '@iconify/react';
-import eyeIcon from '@iconify-icons/gravity-ui/eye';
-import { Button, EmptyState, Skeleton, Table, Typography } from '@heroui/react';
+import chevron from '@iconify-icons/gravity-ui/chevron-down';
+import next from '@iconify-icons/gravity-ui/chevron-right';
+import playIcon from '@iconify-icons/gravity-ui/play';
+import removeIcon from '@iconify-icons/gravity-ui/trash-bin';
+import check from '@iconify-icons/gravity-ui/check';
+import reopen from '@iconify-icons/gravity-ui/arrow-rotate-left';
+import clock from '@iconify-icons/gravity-ui/clock';
+import filter from '@iconify-icons/gravity-ui/funnel';
+import desktop from '@iconify-icons/gravity-ui/display';
+import phone from '@iconify-icons/gravity-ui/smartphone';
+import record from '@iconify-icons/gravity-ui/file-text';
+import contextIcon from '@iconify-icons/gravity-ui/layout-side-content';
+import handlingIcon from '@iconify-icons/gravity-ui/list-check';
+import microphone from '@iconify-icons/gravity-ui/microphone';
+import volume from '@iconify-icons/gravity-ui/volume';
+import './feedback.css';
+import {
+  Accordion,
+  Button,
+  Card,
+  Drawer,
+  EmptyState,
+  Skeleton,
+  Table,
+  Tabs,
+  Typography,
+} from '@heroui/react';
 import type {
   AdminFeedback,
   AdminFeedbackQuery,
@@ -15,9 +40,7 @@ import { adminApi, ApiError } from './api.js';
 import { useI18n, type MessageKey } from './i18n.js';
 import {
   AdminDialog,
-  DetailDrawer,
   ErrorAlert,
-  formatTime,
   LoadingSkeleton,
   PendingButton,
   ReasonField,
@@ -93,6 +116,8 @@ export const FEEDBACK_AUDIO_STATE_LABELS = {
 } as const satisfies Record<FeedbackAudioState, MessageKey>;
 
 const DASH = '—';
+const dateTime = (value: string | null) =>
+  value ? new Date(value).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : DASH;
 
 interface FeedbackList {
   readonly items: readonly AdminFeedbackSummary[];
@@ -224,26 +249,37 @@ export function FeedbackPage({
   };
 
   return (
-    <section className="admin-section">
-      <div className="admin-section-title">
-        <Typography.Heading className="admin-section-heading" level={2}>
-          {t('feedback.open_count', {
-            count: openCount === null ? DASH : openCount.toLocaleString(locale),
-          })}
-        </Typography.Heading>
-        {/* Same set of SM tools dropdown as the time-consuming page: The filter name is a hidden tag, and the visible value is self-evident; switching will hide the old results. */}
-        <div className="admin-toolbar-tools">
-          <ToolDropdown
-            label={t('feedback.status')}
-            onChange={(value) => setStatus(value as StatusFilter)}
-            options={(['open', 'resolved', 'all'] as const).map((id) => ({
-              id,
-              label: t(STATUS_FILTER_LABELS[id]),
-            }))}
-            value={status}
-          />
+    <Card className="panel data-view pfb-inbox">
+      <Tabs
+        className="pfb-tabs"
+        selectedKey={status}
+        onSelectionChange={(key) => setStatus(key as StatusFilter)}
+      >
+        <div className="between">
+          <Tabs.ListContainer>
+            <Tabs.List aria-label={t('feedback.status')}>
+              {(['open', 'resolved', 'all'] as const).map((id) => (
+                <Tabs.Tab
+                  id={id}
+                  key={id}
+                  aria-label={
+                    id === 'open' && openCount !== null
+                      ? t('feedback.open_count', { count: openCount.toLocaleString(locale) })
+                      : undefined
+                  }
+                >
+                  {t(STATUS_FILTER_LABELS[id])}
+                  {id === 'open' && openCount !== null && (
+                    <span className="pfb-count">{openCount.toLocaleString(locale)}</span>
+                  )}
+                  <Tabs.Indicator />
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+          </Tabs.ListContainer>
           <ToolDropdown
             label={t('feedback.platform')}
+            icon={<Icon icon={filter} aria-hidden="true" width={15} />}
             onChange={(value) => setPlatform(value as PlatformFilter)}
             options={[
               { id: 'all', label: t('timing.all_platforms') },
@@ -252,63 +288,91 @@ export function FeedbackPage({
             value={platform}
           />
         </div>
-      </div>
-      {error ? (
-        <ErrorAlert
-          action={
-            <Button onPress={() => setRetryKey((key) => key + 1)} size="sm" variant="danger">
-              {t('timing.retry')}
-            </Button>
-          }
-          role="alert"
-        >
-          {t(error)}
-        </ErrorAlert>
-      ) : !list ? (
-        <LoadingSkeleton label={t('feedback.loading')}>
-          <TableSkeleton columns={9} label={t('feedback.table')} rows={5} />
-        </LoadingSkeleton>
-      ) : list.items.length === 0 ? (
-        <EmptyState>{t('feedback.empty')}</EmptyState>
-      ) : (
-        <>
-          <FeedbackTable items={list.items} onInspect={setSelectedId} />
-          {more.error ? (
-            <ErrorAlert className="admin-feedback-more-error" role="alert">
-              {t(more.error)}
+        <Tabs.Panel id={status} key={status} className="pfb-list">
+          {error ? (
+            <ErrorAlert
+              action={
+                <Button onPress={() => setRetryKey((key) => key + 1)} size="sm" variant="danger">
+                  {t('timing.retry')}
+                </Button>
+              }
+              role="alert"
+            >
+              {t(error)}
             </ErrorAlert>
-          ) : null}
-          {list.nextBefore ? (
-            <footer className="admin-feedback-more">
-              <PendingButton
-                isPending={more.busy}
-                onPress={() => void loadMore()}
-                size="sm"
-                variant="tertiary"
-              >
-                {t('feedback.load_more')}
-              </PendingButton>
-            </footer>
-          ) : null}
-        </>
-      )}
-      <DetailDrawer
-        title={t('feedback.detail_title')}
-        open={Boolean(selected)}
-        onClose={() => setSelectedId(null)}
+          ) : !list ? (
+            <LoadingSkeleton label={t('feedback.loading')}>
+              <TableSkeleton columns={7} label={t('feedback.table')} rows={5} />
+            </LoadingSkeleton>
+          ) : list.items.length === 0 ? (
+            <EmptyState>{t('feedback.empty')}</EmptyState>
+          ) : (
+            <>
+              <FeedbackTable items={list.items} onInspect={setSelectedId} />
+              {more.error ? (
+                <ErrorAlert className="mt-4" role="alert">
+                  {t(more.error)}
+                </ErrorAlert>
+              ) : null}
+              <footer className="between pfb-foot">
+                <span className="muted">
+                  {t('feedback.shown', { count: list.items.length.toLocaleString(locale) })}
+                </span>
+                {list.nextBefore ? (
+                  <PendingButton
+                    isPending={more.busy}
+                    onPress={() => void loadMore()}
+                    size="sm"
+                    variant="tertiary"
+                  >
+                    {t('feedback.load_more')}
+                    <Icon icon={chevron} width={14} aria-hidden="true" />
+                  </PendingButton>
+                ) : null}
+              </footer>
+            </>
+          )}
+        </Tabs.Panel>
+      </Tabs>
+      <Drawer.Backdrop
+        isOpen={!!selected}
+        onOpenChange={(open) => {
+          if (!open) setSelectedId(null);
+        }}
       >
-        {selected ? (
-          <FeedbackDetail
-            key={selected.id}
-            onDeleted={deleted}
-            onSessionExpired={onSessionExpired}
-            onStatusChanged={statusChanged}
-            summary={selected}
-            token={token}
-          />
-        ) : null}
-      </DetailDrawer>
-    </section>
+        <Drawer.Content placement="right">
+          <Drawer.Dialog className="pfb-drawer">
+            <Drawer.CloseTrigger aria-label={t('common.close')} />
+            <Drawer.Header className="sheetHead">
+              <div className="row">
+                <Drawer.Heading>{t('feedback.detail_title')}</Drawer.Heading>
+                {selected && (
+                  <StatusChip color={STATUS_CHIP_COLORS[selected.status]}>
+                    {t(STATUS_LABELS[selected.status])}
+                  </StatusChip>
+                )}
+              </div>
+              {selected && (
+                <div className="pfb-meta">
+                  <span translate="no">{selected.email}</span>
+                  <span>{dateTime(selected.createdAt)}</span>
+                </div>
+              )}
+            </Drawer.Header>
+            {selected ? (
+              <FeedbackDetail
+                key={selected.id}
+                onDeleted={deleted}
+                onSessionExpired={onSessionExpired}
+                onStatusChanged={statusChanged}
+                summary={selected}
+                token={token}
+              />
+            ) : null}
+          </Drawer.Dialog>
+        </Drawer.Content>
+      </Drawer.Backdrop>
+    </Card>
   );
 }
 
@@ -327,79 +391,113 @@ function FeedbackTable({
 }): React.JSX.Element {
   const { locale, t } = useI18n();
   return (
-    <Table className="admin-table timing-samples-table">
+    <Table variant="secondary" className="pfb-data">
       <Table.ScrollContainer>
-        {/* Click on the eye at the top or bottom of the line to open details; the actions are triggered by React Aria, with both click and tap options available. */}
         <Table.Content
           aria-label={t('feedback.table')}
           onRowAction={(key) => onInspect(String(key))}
         >
           <Table.Header>
-            <Table.Column isRowHeader>{t('feedback.col_time')}</Table.Column>
-            <Table.Column>{t('feedback.col_account')}</Table.Column>
-            <Table.Column>{t('feedback.col_message')}</Table.Column>
-            <Table.Column>{t('feedback.col_client')}</Table.Column>
-            <Table.Column>{t('timing.mode')}</Table.Column>
-            <Table.Column>{t('feedback.col_entry_status')}</Table.Column>
-            <Table.Column>{t('feedback.col_audio')}</Table.Column>
+            <Table.Column className="pfb-summary" isRowHeader>
+              {t('feedback.subject')}
+            </Table.Column>
+            <Table.Column className="pfb-extra">{t('feedback.col_time')} · UTC</Table.Column>
+            <Table.Column className="pfb-extra">{t('feedback.client')}</Table.Column>
+            <Table.Column className="pfb-extra">{t('feedback.outcome')}</Table.Column>
+            <Table.Column className="pfb-extra">{t('feedback.col_audio')}</Table.Column>
             <Table.Column>{t('feedback.status')}</Table.Column>
-            <Table.Column className="timing-sample-action">{t('timing.actions')}</Table.Column>
+            <Table.Column className="pfb-view" aria-label={t('timing.actions')}>
+              {''}
+            </Table.Column>
           </Table.Header>
           <Table.Body>
-            {items.map((item, index) => (
-              <Table.Row id={item.id} key={item.id}>
-                <Table.Cell>{formatTime(item.createdAt, locale)}</Table.Cell>
-                <Table.Cell>
-                  <Typography type="body-sm" weight="medium">
-                    {item.email}
-                  </Typography>
-                </Table.Cell>
-                <Table.Cell>
-                  <Typography
-                    className="admin-feedback-summary"
-                    translate="no"
-                    truncate
-                    type="body-sm"
-                  >
-                    {item.message}
-                  </Typography>
-                </Table.Cell>
-                <Table.Cell>{platformAndVersion(item)}</Table.Cell>
-                <Table.Cell>{item.mode ? t(MODE_LABELS[item.mode]) : DASH}</Table.Cell>
-                <Table.Cell>
-                  {item.entryStatus ? t(ENTRY_STATUS_LABELS[item.entryStatus]) : DASH}
-                </Table.Cell>
-                <Table.Cell>
-                  {item.audioState === 'attached' ? (
-                    <StatusChip color="default">{t('feedback.audio_attached')}</StatusChip>
-                  ) : item.audioState === 'pending' ? (
-                    <Typography color="muted" type="body-xs">
-                      {t('feedback.audio_pending')}
-                    </Typography>
-                  ) : (
-                    DASH
-                  )}
-                </Table.Cell>
-                <Table.Cell>
-                  <StatusChip color={STATUS_CHIP_COLORS[item.status]}>
-                    {t(STATUS_LABELS[item.status])}
-                  </StatusChip>
-                </Table.Cell>
-                <Table.Cell className="timing-sample-action">
-                  <Button
-                    aria-label={t('feedback.inspect', {
-                      position: (index + 1).toLocaleString(locale),
-                    })}
-                    isIconOnly
-                    onPress={() => onInspect(item.id)}
-                    size="sm"
-                    variant="tertiary"
-                  >
-                    <Icon aria-hidden="true" icon={eyeIcon} width={18} height={18} />
-                  </Button>
-                </Table.Cell>
-              </Table.Row>
-            ))}
+            {items.map((item, index) => {
+              const time = dateTime(item.createdAt);
+              const mode = item.mode ? t(MODE_LABELS[item.mode]) : DASH;
+              const outcome = item.entryStatus ? t(ENTRY_STATUS_LABELS[item.entryStatus]) : DASH;
+              const audio =
+                item.audioState === 'none' ? (
+                  <span className="pfb-note" aria-label={t('feedback.audio_none')}>
+                    {DASH}
+                  </span>
+                ) : item.audioState === 'attached' ? (
+                  <span className="pfb-inline pfb-audio-link">
+                    <Icon icon={volume} width={16} aria-hidden="true" />
+                    {t('feedback.audio_attached')}
+                  </span>
+                ) : (
+                  <span className="pfb-inline pfb-note">
+                    <Icon icon={clock} width={14} aria-hidden="true" />
+                    {t('feedback.pending')}
+                  </span>
+                );
+              return (
+                <Table.Row id={item.id} key={item.id}>
+                  <Table.Cell className="pfb-summary">
+                    <div translate="no" dir="auto" className="pfb-subject truncate">
+                      {item.message}
+                    </div>
+                    <div translate="no" className="pfb-note">
+                      {item.email}
+                    </div>
+                    <div className="pfb-compact pfb-note">
+                      {time.slice(5)} · {platformAndVersion(item)}
+                    </div>
+                    <div className="pfb-compact pfb-note">
+                      {mode} · {outcome}
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell className="pfb-extra">
+                    {time.slice(11, 16)}
+                    <div className="pfb-note">{time.slice(0, 10)}</div>
+                  </Table.Cell>
+                  <Table.Cell className="pfb-extra">
+                    <div className="pfb-inline">
+                      <Icon
+                        icon={
+                          item.platform === 'ios' || item.platform === 'android' ? phone : desktop
+                        }
+                        width={16}
+                        className="pfb-dim"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        {PLATFORM_LABELS[item.platform]}
+                        <div className="pfb-note">{item.clientVersion}</div>
+                      </div>
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell className="pfb-extra">
+                    {mode}
+                    <div
+                      className={item.entryStatus === 'failed' ? 'pfb-note pfb-failed' : 'pfb-note'}
+                    >
+                      {outcome}
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell className="pfb-extra">{audio}</Table.Cell>
+                  <Table.Cell>
+                    <StatusChip color={STATUS_CHIP_COLORS[item.status]}>
+                      {t(STATUS_LABELS[item.status])}
+                    </StatusChip>
+                    <div className="pfb-compact">{audio}</div>
+                  </Table.Cell>
+                  <Table.Cell className="pfb-view">
+                    <Button
+                      isIconOnly
+                      size="sm"
+                      variant="ghost"
+                      aria-label={t('feedback.inspect', {
+                        position: (index + 1).toLocaleString(locale),
+                      })}
+                      onPress={() => onInspect(item.id)}
+                    >
+                      <Icon icon={next} width={16} aria-hidden="true" />
+                    </Button>
+                  </Table.Cell>
+                </Table.Row>
+              );
+            })}
           </Table.Body>
         </Table.Content>
       </Table.ScrollContainer>
@@ -480,197 +578,235 @@ function FeedbackDetail({
     : false;
 
   return (
-    <section className="admin-feedback-detail">
-      <div className="admin-feedback-actions">
-        <StatusChip color={STATUS_CHIP_COLORS[summary.status]}>
-          {t(STATUS_LABELS[summary.status])}
-        </StatusChip>
-        <div className="admin-feedback-action-buttons">
-          <PendingButton
-            isPending={statusBusy}
-            onPress={() => void changeStatus()}
-            size="sm"
-            variant={summary.status === 'open' ? 'primary' : 'tertiary'}
-          >
-            {t(summary.status === 'open' ? 'feedback.resolve' : 'feedback.reopen')}
-          </PendingButton>
-          <Button
-            isDisabled={statusBusy}
-            onPress={() => setDeleting(true)}
-            size="sm"
-            variant="danger-soft"
-          >
-            {t('feedback.delete')}
-          </Button>
-        </div>
-      </div>
-      {statusError ? <ErrorAlert role="alert">{t(statusError)}</ErrorAlert> : null}
-
-      <TextBlock label={t('feedback.col_message')} value={summary.message} />
-
-      {loadError ? (
-        <ErrorAlert
-          action={
-            <Button onPress={() => setReloadKey((key) => key + 1)} size="sm" variant="danger">
-              {t('timing.retry')}
-            </Button>
-          }
-          role="alert"
-        >
-          {t(loadError)}
-        </ErrorAlert>
-      ) : null}
-      {!detail && !loadError ? (
-        <LoadingSkeleton label={t('feedback.detail_loading')}>
-          <div className="admin-feedback-compare">
-            <Skeleton className="h-24 rounded-2xl" />
-            <Skeleton className="h-24 rounded-2xl" />
-          </div>
-        </LoadingSkeleton>
-      ) : null}
-
-      {entry ? (
-        <DetailSection heading={t('feedback.compare')}>
-          <div className="admin-feedback-compare">
-            <TextBlock label={t('feedback.result')} value={entry.text} />
-            {/* Simply state "not recorded" without elaborating, and don't try to manipulate the results to appear like the original text. */}
-            <TextBlock
-              empty={t('feedback.transcript_missing')}
-              label={t('feedback.transcript')}
-              value={entry.transcript}
-            />
-          </div>
-          {isCommand ? (
-            <div className="admin-feedback-compare">
-              <TextBlock label={t('feedback.original')} value={entry.original} />
-              <TextBlock label={t('feedback.instruction')} value={entry.instruction} />
+    <>
+      <Drawer.Body>
+        <div className="pfb-detail">
+          <section>
+            <div className="pfb-note">{t('feedback.col_message')}</div>
+            <div
+              className="pfb-comment pfb-text"
+              role="group"
+              aria-label={t('feedback.col_message')}
+              tabIndex={0}
+              translate="no"
+              dir="auto"
+            >
+              {summary.message}
             </div>
+            <div className="pfb-note">
+              {platformAndVersion(summary)}
+              {summary.mode && <> · {t(MODE_LABELS[summary.mode])}</>}
+              {summary.entryStatus && <> · {t(ENTRY_STATUS_LABELS[summary.entryStatus])}</>}
+            </div>
+          </section>
+          <section aria-label={t('feedback.col_audio')}>
+            <div className="pfb-audio-heading">
+              <Typography.Heading level={3}>{t('feedback.col_audio')}</Typography.Heading>
+              {detail?.audioBytes != null && (
+                <dl className="pfb-note">
+                  <div className="pfb-inline">
+                    <dt>{t('feedback.audio_bytes')}</dt>
+                    <dd>{formatBytes(detail.audioBytes, locale)}</dd>
+                  </div>
+                </dl>
+              )}
+            </div>
+            <FeedbackAudio
+              audioState={summary.audioState}
+              feedbackId={summary.id}
+              onSessionExpired={onSessionExpired}
+              token={token}
+            />
+          </section>
+          {loadError ? (
+            <ErrorAlert
+              action={
+                <Button onPress={() => setReloadKey((key) => key + 1)} size="sm" variant="danger">
+                  {t('timing.retry')}
+                </Button>
+              }
+              role="alert"
+            >
+              {t(loadError)}
+            </ErrorAlert>
           ) : null}
-        </DetailSection>
-      ) : null}
+          {!detail && !loadError ? (
+            <LoadingSkeleton label={t('feedback.detail_loading')}>
+              <div className="pfb-compare">
+                <Skeleton className="h-24 rounded-2xl" />
+                <Skeleton className="h-24 rounded-2xl" />
+              </div>
+            </LoadingSkeleton>
+          ) : null}
 
-      {entry ? <FeedbackContextSection context={entry.context} /> : null}
+          {entry ? (
+            <section className="pfb-compare" aria-label={t('feedback.compare')}>
+              <TextBlock
+                empty={t('feedback.transcript_missing')}
+                label={t('feedback.transcript')}
+                value={entry.transcript}
+              />
+              <TextBlock label={t('feedback.result')} value={entry.text} />
+              {isCommand && (
+                <>
+                  <TextBlock label={t('feedback.original')} value={entry.original} />
+                  <TextBlock label={t('feedback.instruction')} value={entry.instruction} />
+                </>
+              )}
+            </section>
+          ) : null}
 
-      <DetailSection heading={t('feedback.col_audio')}>
-        <FeedbackAudio
-          audioState={summary.audioState}
-          feedbackId={summary.id}
-          onSessionExpired={onSessionExpired}
-          token={token}
-        />
-        {detail?.audioBytes != null ? (
-          <dl className="timing-identifiers">
-            <Field
-              label={t('feedback.audio_bytes')}
-              value={formatBytes(detail.audioBytes, locale)}
-            />
-          </dl>
-        ) : null}
-      </DetailSection>
+          <Accordion allowsMultipleExpanded defaultExpandedKeys={['entry']}>
+            {entry ? (
+              <Disclosure id="entry" icon={record} heading={t('feedback.entry')}>
+                <dl className="pfb-fields">
+                  <Field label={t('feedback.field_entry_id')} value={entry.id} />
+                  <Field label={t('feedback.field_recording_id')} value={text(entry.recordingId)} />
+                  <Field
+                    label={t('feedback.field_record_mode')}
+                    value={entry.mode ? t(MODE_LABELS[entry.mode]) : DASH}
+                  />
+                  <Field
+                    label={t('feedback.field_input_mode')}
+                    value={entry.inputMode ? t(MODE_LABELS[entry.inputMode]) : DASH}
+                  />
+                  <Field
+                    label={t('feedback.col_entry_status')}
+                    value={entry.status ? t(ENTRY_STATUS_LABELS[entry.status]) : DASH}
+                  />
+                  <Field
+                    label={t('timing.intent')}
+                    value={entry.delivery ? t(`intent.${entry.delivery}`) : DASH}
+                  />
+                  <Field
+                    label={t('feedback.field_app_name')}
+                    userContent
+                    value={text(entry.appName)}
+                  />
+                  <Field
+                    label={t('feedback.field_detected_language')}
+                    value={text(entry.detectedLanguage)}
+                  />
+                  <Field
+                    label={t('feedback.field_duration')}
+                    value={`${entry.durationMs.toLocaleString(locale)} ms`}
+                  />
+                  <Field
+                    label={t('feedback.field_word_count')}
+                    value={entry.wordCount.toLocaleString(locale)}
+                  />
+                  <Field
+                    label={t('feedback.field_entry_created_at')}
+                    value={dateTime(entry.createdAt)}
+                  />
+                  <Field
+                    label={t('feedback.field_asr_complete')}
+                    value={yesNo(entry.asrComplete)}
+                  />
+                  <Field
+                    label={t('feedback.field_recording_state')}
+                    value={text(entry.recording?.state)}
+                  />
+                  <Field
+                    label={t('feedback.field_no_speech')}
+                    value={yesNo(entry.recording?.noSpeech)}
+                  />
+                  <Field
+                    label={t('feedback.field_cancelled')}
+                    value={yesNo(entry.recording?.cancelled)}
+                  />
+                </dl>
+              </Disclosure>
+            ) : null}
 
-      {entry ? (
-        <DetailSection heading={t('feedback.entry')}>
-          <dl className="timing-identifiers">
-            <Field label={t('feedback.field_entry_id')} value={entry.id} />
-            <Field label={t('feedback.field_recording_id')} value={text(entry.recordingId)} />
-            <Field
-              label={t('feedback.field_record_mode')}
-              value={entry.mode ? t(MODE_LABELS[entry.mode]) : DASH}
-            />
-            <Field
-              label={t('feedback.field_input_mode')}
-              value={entry.inputMode ? t(MODE_LABELS[entry.inputMode]) : DASH}
-            />
-            <Field
-              label={t('feedback.col_entry_status')}
-              value={entry.status ? t(ENTRY_STATUS_LABELS[entry.status]) : DASH}
-            />
-            <Field
-              label={t('timing.intent')}
-              value={entry.delivery ? t(`intent.${entry.delivery}`) : DASH}
-            />
-            <Field label={t('feedback.field_app_name')} userContent value={text(entry.appName)} />
-            <Field
-              label={t('feedback.field_detected_language')}
-              value={text(entry.detectedLanguage)}
-            />
-            <Field
-              label={t('feedback.field_duration')}
-              value={`${entry.durationMs.toLocaleString(locale)} ms`}
-            />
-            <Field
-              label={t('feedback.field_word_count')}
-              value={entry.wordCount.toLocaleString(locale)}
-            />
-            <Field
-              label={t('feedback.field_entry_created_at')}
-              value={formatTime(entry.createdAt, locale)}
-            />
-            <Field label={t('feedback.field_asr_complete')} value={yesNo(entry.asrComplete)} />
-            <Field
-              label={t('feedback.field_recording_state')}
-              value={text(entry.recording?.state)}
-            />
-            <Field label={t('feedback.field_no_speech')} value={yesNo(entry.recording?.noSpeech)} />
-            <Field
-              label={t('feedback.field_cancelled')}
-              value={yesNo(entry.recording?.cancelled)}
-            />
-          </dl>
-        </DetailSection>
-      ) : null}
+            {entry && (
+              <Disclosure id="context" icon={contextIcon} heading={t('feedback.context')}>
+                <FeedbackContextSection context={entry.context} />
+              </Disclosure>
+            )}
+            {environment ? (
+              <Disclosure id="environment" icon={microphone} heading={t('feedback.environment')}>
+                <dl className="pfb-fields">
+                  <Field
+                    label={t('feedback.platform')}
+                    value={PLATFORM_LABELS[environment.platform]}
+                  />
+                  <Field label={t('timing.version')} value={environment.clientVersion} />
+                  <Field label={t('feedback.field_os_version')} value={environment.osVersion} />
+                  <Field
+                    label={t('feedback.field_device_model')}
+                    value={text(environment.deviceModel)}
+                  />
+                  <Field label={t('language.label')} value={environment.locale} />
+                  <Field
+                    label={t('feedback.field_microphone_name')}
+                    userContent
+                    value={text(environment.microphoneName)}
+                  />
+                  <Field
+                    label={t('feedback.field_microphone_permission')}
+                    value={text(environment.microphonePermission)}
+                  />
+                  <Field
+                    label={t('feedback.field_accessibility')}
+                    value={yesNo(environment.accessibilityPermission)}
+                  />
+                  <Field
+                    label={t('feedback.field_keyboard_enabled')}
+                    value={yesNo(environment.keyboardEnabled)}
+                  />
+                  <Field
+                    label={t('feedback.field_keyboard_full_access')}
+                    value={yesNo(environment.keyboardFullAccess)}
+                  />
+                </dl>
+              </Disclosure>
+            ) : null}
 
-      {environment ? (
-        <DetailSection heading={t('feedback.environment')}>
-          <dl className="timing-identifiers">
-            <Field label={t('feedback.platform')} value={PLATFORM_LABELS[environment.platform]} />
-            <Field label={t('timing.version')} value={environment.clientVersion} />
-            <Field label={t('feedback.field_os_version')} value={environment.osVersion} />
-            <Field label={t('feedback.field_device_model')} value={text(environment.deviceModel)} />
-            <Field label={t('language.label')} value={environment.locale} />
-            <Field
-              label={t('feedback.field_microphone_name')}
-              userContent
-              value={text(environment.microphoneName)}
-            />
-            <Field
-              label={t('feedback.field_microphone_permission')}
-              value={text(environment.microphonePermission)}
-            />
-            <Field
-              label={t('feedback.field_accessibility')}
-              value={yesNo(environment.accessibilityPermission)}
-            />
-            <Field
-              label={t('feedback.field_keyboard_enabled')}
-              value={yesNo(environment.keyboardEnabled)}
-            />
-            <Field
-              label={t('feedback.field_keyboard_full_access')}
-              value={yesNo(environment.keyboardFullAccess)}
-            />
-          </dl>
-        </DetailSection>
-      ) : null}
-
-      <DetailSection heading={t('feedback.handling')}>
-        <dl className="timing-identifiers">
-          <Field label={t('feedback.field_id')} value={summary.id} />
-          <Field label={t('feedback.col_account')} value={summary.email} />
-          <Field label={t('feedback.col_client')} value={platformAndVersion(summary)} />
-          <Field label={t('feedback.col_time')} value={formatTime(summary.createdAt, locale)} />
-          <Field
-            label={t('feedback.field_expires_at')}
-            value={detail ? formatTime(detail.expiresAt, locale) : DASH}
-          />
-          <Field label={t('feedback.status')} value={t(STATUS_LABELS[summary.status])} />
-          <Field
-            label={t('feedback.field_resolved_at')}
-            value={formatTime(handling?.resolvedAt ?? null, locale)}
-          />
-          <Field label={t('feedback.field_resolved_by')} value={text(handling?.resolvedByEmail)} />
-        </dl>
-      </DetailSection>
+            <Disclosure id="handling" icon={handlingIcon} heading={t('feedback.handling')}>
+              <dl className="pfb-fields">
+                <Field label={t('feedback.field_id')} value={summary.id} />
+                <Field label={t('feedback.col_account')} value={summary.email} />
+                <Field label={t('feedback.col_client')} value={platformAndVersion(summary)} />
+                <Field label={t('feedback.col_time')} value={dateTime(summary.createdAt)} />
+                <Field
+                  label={t('feedback.field_expires_at')}
+                  value={detail ? dateTime(detail.expiresAt) : DASH}
+                />
+                <Field label={t('feedback.status')} value={t(STATUS_LABELS[summary.status])} />
+                <Field
+                  label={t('feedback.field_resolved_at')}
+                  value={dateTime(handling?.resolvedAt ?? null)}
+                />
+                <Field
+                  label={t('feedback.field_resolved_by')}
+                  value={text(handling?.resolvedByEmail)}
+                />
+              </dl>
+            </Disclosure>
+          </Accordion>
+          {detail && (
+            <div className="pfb-note">
+              {t('feedback.expires')} · {dateTime(detail.expiresAt)}
+            </div>
+          )}
+        </div>
+      </Drawer.Body>
+      {statusError ? <ErrorAlert role="alert">{t(statusError)}</ErrorAlert> : null}
+      <Drawer.Footer className="pfb-actions">
+        <Button isDisabled={statusBusy} onPress={() => setDeleting(true)} variant="danger-soft">
+          <Icon icon={removeIcon} width={16} aria-hidden="true" />
+          {t('feedback.delete')}
+        </Button>
+        <PendingButton
+          isPending={statusBusy}
+          onPress={() => void changeStatus()}
+          variant={summary.status === 'open' ? 'primary' : 'secondary'}
+        >
+          <Icon icon={summary.status === 'open' ? check : reopen} width={16} aria-hidden="true" />
+          {t(summary.status === 'open' ? 'feedback.resolve' : 'feedback.reopen')}
+        </PendingButton>
+      </Drawer.Footer>
 
       {deleting ? (
         <FeedbackDeleteDialog
@@ -681,7 +817,7 @@ function FeedbackDetail({
           token={token}
         />
       ) : null}
-    </section>
+    </>
   );
 }
 
@@ -724,14 +860,14 @@ function FeedbackContextSection({
     ] as const satisfies readonly (readonly [MessageKey, string | undefined])[]
   ).flatMap(([label, value]) => (present(value) ? [{ label, value }] : []));
   return (
-    <DetailSection heading={t('feedback.context')}>
+    <section aria-label={t('feedback.context')} className="grid min-w-0 gap-3">
       {fields.length === 0 && blocks.length === 0 ? (
         <Typography color="muted" type="body-sm">
           {t('feedback.context_missing')}
         </Typography>
       ) : null}
       {fields.length > 0 ? (
-        <dl className="timing-identifiers">
+        <dl className="pfb-fields">
           {fields.map(({ label, value }) => (
             <Field key={label} label={t(label)} userContent value={value} />
           ))}
@@ -740,24 +876,36 @@ function FeedbackContextSection({
       {blocks.map(({ label, value }) => (
         <TextBlock key={label} label={t(label)} value={value} />
       ))}
-    </DetailSection>
+    </section>
   );
 }
 
-function DetailSection({
+function Disclosure({
+  id,
+  icon,
   heading,
   children,
 }: {
+  id: string;
+  icon: React.ComponentProps<typeof Icon>['icon'];
   heading: string;
   children: React.ReactNode;
-}): React.JSX.Element {
+}) {
   return (
-    <section aria-label={heading} className="admin-feedback-section">
-      <Typography.Heading className="admin-section-heading" level={2}>
-        {heading}
-      </Typography.Heading>
-      {children}
-    </section>
+    <Accordion.Item id={id}>
+      <Accordion.Heading>
+        <Accordion.Trigger className="pfb-disclosure">
+          <span className="pfb-inline">
+            <Icon icon={icon} width={17} className="pfb-dim" aria-hidden="true" />
+            {heading}
+          </span>
+          <Accordion.Indicator />
+        </Accordion.Trigger>
+      </Accordion.Heading>
+      <Accordion.Panel>
+        <Accordion.Body>{children}</Accordion.Body>
+      </Accordion.Panel>
+    </Accordion.Item>
   );
 }
 
@@ -793,14 +941,15 @@ function TextBlock({
 }): React.JSX.Element {
   const missing = value === null || value === '';
   return (
-    <div className="admin-feedback-block">
+    <div className="pfb-attachment">
       <Typography color="muted" type="body-xs" weight="medium">
         {label}
       </Typography>
       {/* Focusable scrolling area: Keyboard users can also scroll through long texts. */}
       <div
         aria-label={label}
-        className="admin-feedback-text"
+        className="pfb-text"
+        dir="auto"
         role="group"
         tabIndex={0}
         translate={missing ? undefined : 'no'}
@@ -889,29 +1038,33 @@ function FeedbackAudio({
   };
 
   return (
-    <div className="admin-feedback-audio">
-      {state.phase === 'ready' ? (
-        <audio
-          aria-label={t('feedback.audio_player')}
-          autoPlay
-          className="admin-feedback-player"
-          controls
-          controlsList="nodownload"
-          onContextMenu={(event) => event.preventDefault()}
-          // If the address expires or the object becomes unreadable, return to the entrance and let the operation restart playback (a new token will be issued and an audit record will be written).
-          onError={() => setState({ phase: 'error', message: 'feedback.audio_playback_error' })}
-          src={state.url}
-        />
-      ) : (
-        <PendingButton
-          isPending={state.phase === 'requesting'}
-          onPress={() => void play()}
-          size="sm"
-          variant="tertiary"
-        >
-          {t('feedback.audio_play')}
-        </PendingButton>
-      )}
+    <div className="grid min-w-0 gap-2">
+      <div className="pfb-player">
+        {state.phase === 'ready' ? (
+          <audio
+            aria-label={t('feedback.audio_player')}
+            autoPlay
+            className="w-full"
+            controls
+            controlsList="nodownload"
+            onContextMenu={(event) => event.preventDefault()}
+            // If the address expires or the object becomes unreadable, return to the entrance and let the operation restart playback (a new token will be issued and an audit record will be written).
+            onError={() => setState({ phase: 'error', message: 'feedback.audio_playback_error' })}
+            src={state.url}
+          />
+        ) : (
+          <PendingButton
+            isPending={state.phase === 'requesting'}
+            onPress={() => void play()}
+            size="sm"
+            variant="tertiary"
+          >
+            <Icon icon={playIcon} width={16} aria-hidden="true" />
+            {t('feedback.audio_play')}
+          </PendingButton>
+        )}
+        <div className="pfb-note">{t('feedback.audit_note')}</div>
+      </div>
       {state.phase === 'error' ? <ErrorAlert role="alert">{t(state.message)}</ErrorAlert> : null}
     </div>
   );

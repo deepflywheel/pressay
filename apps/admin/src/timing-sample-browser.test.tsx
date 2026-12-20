@@ -47,7 +47,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-it('样本表替代滑动条，乱序响应不改变行顺序，点击眼睛在抽屉展示 IDs 和 calls，Esc 恢复焦点', async () => {
+it('样本表替代滑动条，乱序响应不改变行顺序，点击查看在抽屉展示 IDs 和 calls，Esc 恢复焦点', async () => {
   let finishFirst!: (value: { sample: AdminTimingDetail }) => void;
   vi.spyOn(adminApi, 'timingSample')
     .mockImplementationOnce(
@@ -65,14 +65,14 @@ it('样本表替代滑动条，乱序响应不改变行顺序，点击眼睛在�
   expect(screen.queryByRole('slider')).toBeNull();
   const grid = screen.getByRole('grid', { name: 'Task samples' });
 
-  expect(within(grid).getAllByRole('columnheader')).toHaveLength(12);
-  expect(screen.getByRole('status').textContent).toBe('Loading sample timing…');
+  expect(within(grid).getAllByRole('columnheader')).toHaveLength(8);
+  expect(screen.getByText('Loading sample timing…').getAttribute('role')).toBe('status');
   expect(document.querySelector('.skeleton')).toBeTruthy();
   const inspect = screen.getByRole('button', { name: 'View sample 2' });
   await waitFor(() => expect(inspect.hasAttribute('disabled')).toBe(false));
   const rows = within(grid).getAllByRole('row').slice(1);
 
-  expect(rows.map((row) => within(row).getAllByRole('gridcell')[0]?.textContent)).toEqual([
+  expect(rows.map((row) => within(row).getAllByRole('gridcell')[2]?.textContent)).toEqual([
     '1,000',
     '2,000',
   ]);
@@ -80,7 +80,7 @@ it('样本表替代滑动条，乱序响应不改变行顺序，点击眼睛在�
   expect(screen.queryByText('No model calls recorded.')).toBeNull();
   await user.click(inspect);
   const dialog = screen.getByRole('dialog', { name: 'Sample details' });
-  expect(dialog.getAttribute('data-placement')).toBe('left');
+  expect(dialog.getAttribute('data-placement')).toBe('right');
 
   expect(within(dialog).getByText(ids[1]!)).toBeTruthy();
   expect(within(dialog).getByText(ids[0]!)).toBeTruthy();
@@ -91,7 +91,7 @@ it('样本表替代滑动条，乱序响应不改变行顺序，点击眼睛在�
   await waitFor(() => expect(document.activeElement).toBe(inspect.closest('[role="gridcell"]')));
   await act(async () => finishFirst({ sample: detail(ids[0]!) }));
 
-  expect(screen.queryByRole('status')).toBeNull();
+  expect(screen.queryByText('Loading sample timing…')).toBeNull();
 });
 
 it('每页 10 条且最多四个并发请求，未展示页面不预取，翻页取消旧请求', async () => {
@@ -106,7 +106,7 @@ it('每页 10 条且最多四个并发请求，未展示页面不预取，翻页
   render(view(samples(ids)));
 
   expect(query).toHaveBeenCalledTimes(4);
-  expect(screen.getByText('21 samples · Page 1 of 3')).toBeTruthy();
+  expect(screen.getByText('1–10 / 21 records')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Previous' }).hasAttribute('disabled')).toBe(true);
 
   await act(async () => pending[0]!({ sample: detail(ids[0]!) }));
@@ -118,7 +118,7 @@ it('每页 10 条且最多四个并发请求，未展示页面不预取，翻页
   expect(query.mock.calls.slice(0, 5).every((call) => call[2]?.aborted)).toBe(true);
   expect(query).toHaveBeenCalledTimes(9);
   expect(query.mock.calls[5]?.[1]).toBe(ids[10]);
-  expect(screen.getByText('21 samples · Page 2 of 3')).toBeTruthy();
+  expect(screen.getByText('11–20 / 21 records')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Next' }).hasAttribute('disabled')).toBe(false);
   expect(screen.getAllByRole('row')).toHaveLength(11);
 
@@ -126,7 +126,7 @@ it('每页 10 条且最多四个并发请求，未展示页面不预取，翻页
 
   expect(query).toHaveBeenCalledTimes(10);
   expect(query.mock.calls[9]?.[1]).toBe(ids[20]);
-  expect(screen.getByText('21 samples · Page 3 of 3')).toBeTruthy();
+  expect(screen.getByText('21–21 / 21 records')).toBeTruthy();
   expect(screen.getAllByRole('row')).toHaveLength(2);
   expect(screen.getByRole('button', { name: 'Next' }).hasAttribute('disabled')).toBe(true);
   expect(screen.queryByRole('button', { name: 'View sample 1' })).toBeNull();
@@ -165,7 +165,7 @@ it('刷新或重新登录时隐藏旧结果并关闭抽屉，迟到响应不回�
   await user.click(screen.getByRole('button', { name: 'View sample 1' }));
 
   expect(screen.getByRole('dialog')).toBeTruthy();
-  expect(screen.getByText('Windows')).toBeTruthy();
+  expect(within(screen.getByRole('dialog')).getByText('Windows')).toBeTruthy();
   expect(screen.queryByText('macOS')).toBeNull();
   rerender(view(samples([ids[1]!]), 'new-token'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -195,6 +195,7 @@ it('单行失败保留成功行并可重试，返回错误 event ID 也拒绝展
   query.mockImplementation(async (_token, id) => ({ sample: detail(id) }));
   await user.click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect(query.mock.calls.map(([, id]) => id)).toEqual([ids[0], ids[1], ids[0], ids[0]]);
 
   expect(screen.getByRole('button', { name: 'View sample 1' }).hasAttribute('disabled')).toBe(
     false,
@@ -213,7 +214,7 @@ it('会话过期只触发一次重新登录并取消当前页请求', async () =
   expect(query.mock.calls.every((call) => call[2]?.aborted)).toBe(true);
 });
 
-it('零样本不查询，单页翻页均禁用，关闭按钮收起详情', async () => {
+it('零样本不查询，单页不显示翻页工具，关闭按钮收起详情', async () => {
   const query = vi
     .spyOn(adminApi, 'timingSample')
     .mockImplementation(async (_token, id) => ({ sample: detail(id) }));
@@ -228,8 +229,8 @@ it('零样本不查询，单页翻页均禁用，关闭按钮收起详情', asyn
     ),
   );
 
-  expect(screen.getByRole('button', { name: 'Previous' }).hasAttribute('disabled')).toBe(true);
-  expect(screen.getByRole('button', { name: 'Next' }).hasAttribute('disabled')).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'View sample 1' }));
   await user.click(screen.getByRole('button', { name: 'Close' }));

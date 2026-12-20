@@ -1,9 +1,22 @@
-import { Button, Form, SearchField, Table, Typography } from '@heroui/react';
+import { Button, Card, Chip, EmptyState, Form, SearchField, Typography } from '@heroui/react';
+import copy from '@iconify-icons/gravity-ui/copy';
+import { Icon } from '@iconify/react';
 import { useEffect, useState } from 'react';
 import type { EnterpriseInquiry, EnterpriseInquiriesResponse } from '@pressay/contracts';
 import { adminApi, ApiError } from './api.js';
 import { useI18n, type MessageKey } from './i18n.js';
-import { DetailDrawer, ErrorAlert, TableSkeleton } from './ui.js';
+import {
+  AvatarText,
+  DataTable,
+  Drill,
+  formatUtc,
+  Facts,
+  SectionHeading,
+  Pages,
+  DetailDrawer,
+} from './parts.js';
+import { ErrorAlert, TableSkeleton } from './ui.js';
+import './enterprise-inquiries.css';
 
 export function EnterpriseInquiries({
   token,
@@ -39,28 +52,51 @@ export function EnterpriseInquiries({
       });
     return () => controller.abort();
   }, [token, page, query, refreshKey, retry, t, onSessionExpired]);
-  const date = (value: string) => new Date(value).toLocaleString(locale);
-  const fields: readonly [keyof EnterpriseInquiry, MessageKey][] = [
-    ['companyName', 'enterprise.company'],
-    ['workEmail', 'enterprise.email'],
-    ['companySize', 'enterprise.size'],
-    ['expectedUsers', 'enterprise.users'],
-    ['jobTitle', 'enterprise.job'],
-  ];
-  const submission: readonly [keyof EnterpriseInquiry, MessageKey][] = [
-    ['locale', 'enterprise.locale'],
-    ['createdAt', 'enterprise.created'],
-  ];
+
+  const rows = data?.items.map((item) => ({
+    id: item.id,
+    cells: [
+      <div className="inq-card">
+        <Company item={item} />
+        <div className="sub inq-small">
+          {item.workEmail} · {formatUtc(item.createdAt, locale, true)} UTC
+        </div>
+        <div className="inq-preview inq-small" lang={item.locale} translate="no" dir="auto">
+          {item.message || '—'}
+        </div>
+      </div>,
+      <div className="inq-contact" translate="no">
+        <div>{item.workEmail}</div>
+        <div className="sub" lang={item.locale} dir="auto">
+          {item.jobTitle}
+        </div>
+      </div>,
+      <Chip size="sm" variant="soft">
+        {range(item.expectedUsers)}
+      </Chip>,
+      <div className="inq-preview" lang={item.locale} translate="no" dir="auto">
+        {item.message || '—'}
+      </div>,
+      formatUtc(item.createdAt, locale, true),
+      <Drill
+        label={t('enterprise.open') + ' · ' + item.companyName}
+        go={() => setSelected(item)}
+      />,
+    ],
+  }));
   return (
-    <section className="flex min-w-0 flex-col gap-4">
-      <div className="admin-inquiry-toolbar">
-        {data && (
-          <Typography type="body-sm" className="text-muted tabular-nums" role="status">
-            {t('enterprise.count', { total: String(data.totalItems), page: String(data.page) })}
-          </Typography>
-        )}
+    <Card className="panel data-view inq-panel">
+      <div className="between">
+        <div className="row">
+          <SectionHeading>{t('enterprise.website')}</SectionHeading>
+          {data && (
+            <Chip size="sm" variant="soft">
+              {data.totalItems.toLocaleString(locale)}
+            </Chip>
+          )}
+        </div>
         <Form
-          className="admin-inquiry-search"
+          className="row inq-search"
           onSubmit={(event) => {
             event.preventDefault();
             setPage(1);
@@ -71,7 +107,12 @@ export function EnterpriseInquiries({
             aria-label={t('enterprise.search')}
             value={search}
             onChange={setSearch}
-            className="min-w-0 flex-1"
+            onClear={() => {
+              setPage(1);
+              setQuery('');
+            }}
+            variant="secondary"
+            className="data-search"
           >
             <SearchField.Group>
               <SearchField.SearchIcon />
@@ -79,7 +120,7 @@ export function EnterpriseInquiries({
               <SearchField.ClearButton aria-label={t('enterprise.clearSearch')} />
             </SearchField.Group>
           </SearchField>
-          <Button type="submit" size="sm" aria-label={t('enterprise.search')}>
+          <Button type="submit" size="sm" variant="tertiary" aria-label={t('enterprise.search')}>
             {t('enterprise.searchAction')}
           </Button>
         </Form>
@@ -88,122 +129,145 @@ export function EnterpriseInquiries({
         <ErrorAlert
           role="alert"
           action={
-            <Button onPress={() => setRetry((value) => value + 1)}>{t('common.refresh')}</Button>
+            <Button variant="danger" onPress={() => setRetry((value) => value + 1)}>
+              {t('common.refresh')}
+            </Button>
           }
         >
           {error}
         </ErrorAlert>
       ) : !data ? (
-        <TableSkeleton columns={5} rows={3} label={t('loading.production')} />
+        <TableSkeleton columns={6} rows={3} label={t('loading.production')} />
       ) : (
         <>
-          <Table className="admin-table">
-            <Table.ScrollContainer>
-              <Table.Content aria-label={t('nav.enterprise')} className="min-w-[720px]">
-                <Table.Header>
-                  <Table.Column isRowHeader>{t('enterprise.company')}</Table.Column>
-                  <Table.Column>{t('enterprise.email')}</Table.Column>
-                  <Table.Column>{t('enterprise.users')}</Table.Column>
-                  <Table.Column>{t('enterprise.created')}</Table.Column>
-                  <Table.Column className="admin-table-action">
-                    {t('enterprise.actions')}
-                  </Table.Column>
-                </Table.Header>
-                <Table.Body>
-                  {data.items.length ? (
-                    data.items.map((item) => (
-                      <Table.Row key={item.id}>
-                        <Table.Cell>
-                          <span className="inline-block max-w-64 break-words whitespace-normal">
-                            {item.companyName}
-                          </span>
-                        </Table.Cell>
-                        <Table.Cell>
-                          <span className="inline-block max-w-64 break-words whitespace-normal">
-                            {item.workEmail}
-                          </span>
-                        </Table.Cell>
-                        <Table.Cell>{item.expectedUsers}</Table.Cell>
-                        <Table.Cell>{date(item.createdAt)}</Table.Cell>
-                        <Table.Cell className="admin-table-action">
-                          <Button size="sm" variant="ghost" onPress={() => setSelected(item)}>
-                            {t('enterprise.open')}
-                          </Button>
-                        </Table.Cell>
-                      </Table.Row>
-                    ))
-                  ) : (
-                    <Table.Row>
-                      <Table.Cell colSpan={5}>{t('enterprise.empty')}</Table.Cell>
-                    </Table.Row>
-                  )}
-                </Table.Body>
-              </Table.Content>
-            </Table.ScrollContainer>
-          </Table>
-          {data.totalItems > data.pageSize && (
-            <div className="flex justify-end gap-2">
-              <Button
-                size="sm"
-                variant="tertiary"
-                isDisabled={page === 1}
-                onPress={() => setPage((value) => value - 1)}
-              >
-                {t('enterprise.previous')}
-              </Button>
-              <Button
-                size="sm"
-                variant="tertiary"
-                isDisabled={page * data.pageSize >= data.totalItems}
-                onPress={() => setPage((value) => value + 1)}
-              >
-                {t('enterprise.next')}
-              </Button>
-            </div>
+          {rows?.length ? (
+            <DataTable
+              name={t('nav.enterprise')}
+              min={0}
+              cols={[
+                t('enterprise.company'),
+                t('enterprise.contact'),
+                t('enterprise.users'),
+                t('enterprise.message'),
+                t('enterprise.created') + ' · UTC',
+                '',
+              ]}
+              rows={rows}
+              onRow={(id) => setSelected(data.items.find((item) => item.id === id) ?? null)}
+            />
+          ) : (
+            <EmptyState>{t('enterprise.empty')}</EmptyState>
           )}
+          <Pages page={page} size={data.pageSize} setPage={setPage} total={data.totalItems} />
         </>
       )}
       <DetailDrawer
         title={t('enterprise.detail')}
-        open={Boolean(selected)}
+        open={!!selected}
         onClose={() => setSelected(null)}
       >
-        {selected && (
-          <div className="inquiry-details">
-            <section>
-              <Typography.Heading level={3}>{t('enterprise.info')}</Typography.Heading>
-              <dl>
-                {fields.map(([key, label]) => (
-                  <div key={key}>
-                    <dt>{t(label)}</dt>
-                    <dd>{selected[key] || '—'}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-            <section>
-              <Typography.Heading level={3}>{t('enterprise.message')}</Typography.Heading>
-              <Typography
-                type="body-sm"
-                className="whitespace-pre-wrap rounded-xl bg-background p-4"
-              >
-                {selected.message || '—'}
-              </Typography>
-            </section>
-            <section>
-              <Typography.Heading level={3}>{t('enterprise.submission')}</Typography.Heading>
-              <dl>
-                {submission.map(([key, label]) => (
-                  <div key={key}>
-                    <dt>{t(label)}</dt>
-                    <dd>{key === 'createdAt' ? date(selected[key]) : selected[key] || '—'}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          </div>
-        )}
+        {selected && <Inquiry item={selected} />}
       </DetailDrawer>
-    </section>
+    </Card>
+  );
+}
+
+const range = (value: string) => value.replace('-', '–');
+
+function Company({ item }: { item: EnterpriseInquiry }) {
+  const { t } = useI18n();
+  return (
+    <div className="row">
+      <AvatarText name={item.companyName} index={item.companyName.codePointAt(0) ?? 0} />
+      <div className="min-w-0">
+        <div className="font-semibold text-foreground" lang={item.locale} dir="auto" translate="no">
+          {item.companyName}
+        </div>
+        <div className="sub">{t('enterprise.people', { range: range(item.companySize) })}</div>
+      </div>
+    </div>
+  );
+}
+
+function Inquiry({ item }: { item: EnterpriseInquiry }) {
+  const { t, locale } = useI18n();
+  const [feedback, setFeedback] = useState<MessageKey | null>(null);
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(item.workEmail);
+      setFeedback('enterprise.copied');
+    } catch {
+      setFeedback('enterprise.copy_failed');
+    }
+  };
+  return (
+    <>
+      <section className="between">
+        <Company item={item} />
+        <Chip variant="soft" color="accent" size="sm">
+          {t('enterprise.expected', { range: range(item.expectedUsers) })}
+        </Chip>
+      </section>
+      <section>
+        <Typography.Heading level={3}>{t('enterprise.message')}</Typography.Heading>
+        <div
+          className="well whitespace-pre-wrap text-foreground"
+          lang={item.locale}
+          dir="auto"
+          translate="no"
+        >
+          {item.message || '—'}
+        </div>
+      </section>
+      <section>
+        <Typography.Heading level={3}>{t('enterprise.info')}</Typography.Heading>
+        <Facts
+          rows={[
+            [
+              t('enterprise.email'),
+              <div>
+                <span className="inq-email">
+                  <span translate="no">{item.workEmail}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    isIconOnly
+                    aria-label={t('enterprise.copy')}
+                    onPress={() => void copyAddress()}
+                  >
+                    <Icon icon={copy} width={15} />
+                  </Button>
+                </span>
+                {feedback && (
+                  <div role="status" className="sub">
+                    {t(feedback)}
+                  </div>
+                )}
+              </div>,
+            ],
+            [
+              t('enterprise.job'),
+              <span lang={item.locale} translate="no" dir="auto">
+                {item.jobTitle || '—'}
+              </span>,
+            ],
+            [t('enterprise.size'), range(item.companySize)],
+            [t('enterprise.users'), range(item.expectedUsers)],
+          ]}
+        />
+      </section>
+      <section>
+        <Typography.Heading level={3}>{t('enterprise.submission')}</Typography.Heading>
+        <Facts
+          rows={[
+            [
+              t('enterprise.locale'),
+              new Intl.DisplayNames([locale], { type: 'language' }).of(item.locale) ?? item.locale,
+            ],
+            [t('enterprise.created'), formatUtc(item.createdAt, locale) + ' UTC'],
+          ]}
+        />
+      </section>
+    </>
   );
 }

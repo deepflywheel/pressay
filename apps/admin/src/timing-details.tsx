@@ -1,10 +1,17 @@
 import { Icon } from '@iconify/react';
-import eyeIcon from '@iconify-icons/gravity-ui/eye';
-import { Button, EmptyState, Skeleton, Table, Typography } from '@heroui/react';
+import next from '@iconify-icons/gravity-ui/chevron-right';
+import { Button, Chip, EmptyState, Skeleton, Table, Typography } from '@heroui/react';
 import React from 'react';
-import type { AdminTimingDetail, AdminDeliverySample, AdminTimingSort } from '@pressay/contracts';
+import type { AdminTimingDetail, AdminDeliverySample } from '@pressay/contracts';
 import { useI18n, type MessageKey } from './i18n.js';
-import { TIMING_COLUMNS, timingColumnLabel, type TimingSortDescriptor } from './timing-columns.js';
+import {
+  DEFAULT_TIMING_COLUMNS,
+  TIMING_SORTS,
+  type TimingColumn,
+  defaultTimingSort,
+  timingColumnLabel,
+  type TimingSortDescriptor,
+} from './timing-columns.js';
 import { TableSkeleton } from './ui.js';
 
 type Detail = AdminTimingDetail;
@@ -44,9 +51,14 @@ function TimingCallsTable({ calls }: { calls: NonNullable<Detail['calls']> }) {
     ...new Set(calls.flatMap((call) => Object.keys(call.diagnostics ?? {}))),
   ] as (keyof NonNullable<(typeof calls)[number]['diagnostics']>)[];
   const rows = [
-    ...callMetrics.map((metric) => ({ metric, values: calls.map((call) => call[metric]) })),
+    ...callMetrics.map((metric) => ({
+      metric,
+      label: t(`timing.call.${metric}`),
+      values: calls.map((call) => call[metric]),
+    })),
     ...diagnostics.map((key) => ({
       metric: `diagnostics.${key}`,
+      label: t(`timing.call.${key}`),
       values: calls.map((call) => call.diagnostics?.[key]),
     })),
   ];
@@ -55,7 +67,7 @@ function TimingCallsTable({ calls }: { calls: NonNullable<Detail['calls']> }) {
       <Table.ScrollContainer>
         <Table.Content
           aria-label={t('timing.calls')}
-          style={{ minWidth: 220 + calls.length * 160 }}
+          style={{ minWidth: calls.length > 1 ? 180 + calls.length * 136 : undefined }}
         >
           <Table.Header>
             <Table.Column id="metric" isRowHeader>
@@ -68,9 +80,11 @@ function TimingCallsTable({ calls }: { calls: NonNullable<Detail['calls']> }) {
             ))}
           </Table.Header>
           <Table.Body>
-            {rows.map(({ metric, values }) => (
+            {rows.map(({ metric, label, values }) => (
               <Table.Row id={metric} key={metric}>
-                <Table.Cell>{metric}</Table.Cell>
+                <Table.Cell>
+                  <span title={metric}>{label}</span>
+                </Table.Cell>
                 {values.map((value, index) => (
                   <Table.Cell key={index}>
                     {typeof value === 'number' ? value.toLocaleString(locale) : (value ?? '—')}
@@ -92,104 +106,161 @@ type SampleRow = {
   error: MessageKey | null;
 };
 
+function Outcome({ outcome }: { outcome: NonNullable<Detail['outcome']> }) {
+  const { t } = useI18n();
+  const colors = {
+    delivered: 'success',
+    failed: 'danger',
+    cancelled: 'default',
+    empty: 'accent',
+  } as const;
+  return (
+    <Chip color={colors[outcome]} size="sm" variant="soft">
+      {t(outcomeLabels[outcome])}
+    </Chip>
+  );
+}
+
+function timestamp(value: string) {
+  return new Date(value).toISOString().slice(0, 19).replace('T', ' ');
+}
+
+function network(data: Detail) {
+  const client = data.stopSentToFinalReceivedMs;
+  const server = data.stopReceivedToFinalSendMs;
+  return client == null || server == null ? null : client - server;
+}
+
+function timingCell(
+  id: TimingColumn,
+  { sample, detail, error }: SampleRow,
+  locale: string,
+  t: ReturnType<typeof useI18n>['t'],
+) {
+  if (id === 'startedAt')
+    return sample.startedAt ? (
+      <time dateTime={sample.startedAt}>{timestamp(sample.startedAt)}</time>
+    ) : (
+      '—'
+    );
+  if (id === 'stopKeyToDeliveryMs') {
+    const value = detail ? detail.stopKeyToDeliveryMs : sample.stopKeyToDeliveryMs;
+    return <b>{value?.toLocaleString(locale) ?? '—'}</b>;
+  }
+  if (id === 'outcome') {
+    const outcome = detail?.outcome ?? sample.outcome;
+    return outcome ? <Outcome outcome={outcome} /> : '—';
+  }
+  if (!detail) return error ? '—' : <Skeleton aria-hidden="true" className="h-4 w-16 rounded-lg" />;
+  if (id === 'fileAsrEnabled')
+    return detail.fileAsrEnabled == null
+      ? '—'
+      : t(detail.fileAsrEnabled ? 'timing.yes' : 'timing.no');
+  if (id === 'platform') return detail.platform ? platformLabels[detail.platform] : '—';
+  const value = id === 'networkTransferMs' ? network(detail) : detail[id];
+  return value?.toLocaleString(locale) ?? '—';
+}
+
 export function TimingSamplesTable({
   rows,
   onInspect,
   onRetry,
-  columns = TIMING_COLUMNS,
+  columns = DEFAULT_TIMING_COLUMNS,
   sort,
   onSortChange,
 }: {
-  columns?: readonly AdminTimingSort[];
+  columns?: readonly TimingColumn[];
   sort?: TimingSortDescriptor;
   onSortChange?(sort: TimingSortDescriptor): void;
   rows: readonly SampleRow[];
   onInspect(eventId: string): void;
-  onRetry(): void;
+  onRetry(eventId: string): void;
 }) {
   const { locale, t } = useI18n();
   return (
-    <Table className="admin-table timing-samples-table">
+    <Table variant="secondary" className="lat-table">
       <Table.ScrollContainer>
         <Table.Content
           aria-label={t('timing.samples')}
           sortDescriptor={sort}
           onSortChange={(descriptor) => {
-            const column = TIMING_COLUMNS.find((id) => id === descriptor.column);
+            const column = TIMING_SORTS.find((id) => id === descriptor.column);
             if (column)
-              onSortChange?.({
-                column,
-                direction: column === sort?.column ? descriptor.direction : 'descending',
-              });
+              onSortChange?.(
+                column === sort?.column
+                  ? { column, direction: descriptor.direction }
+                  : defaultTimingSort(column),
+              );
           }}
-          style={{ minWidth: columns.length * 180 + 180 }}
         >
           <Table.Header>
-            {columns.map((id, index) => (
+            {columns.map((id) => (
               <Table.Column
                 id={id}
-                isRowHeader={index === 0}
+                aria-label={timingColumnLabel(id, t)}
+                isRowHeader={id === 'startedAt'}
                 key={id}
-                allowsSorting={Boolean(onSortChange)}
+                allowsSorting={id !== 'outcome' && Boolean(onSortChange)}
               >
-                {({ sortDirection }) => (
-                  <Table.SortableColumnHeader sortDirection={sortDirection}>
-                    {timingColumnLabel(id, t)}
-                  </Table.SortableColumnHeader>
-                )}
+                {id === 'outcome'
+                  ? timingColumnLabel(id, t, true)
+                  : ({ sortDirection }) => (
+                      <Table.SortableColumnHeader sortDirection={sortDirection}>
+                        <span title={timingColumnLabel(id, t)}>
+                          {timingColumnLabel(id, t, true)}
+                        </span>
+                      </Table.SortableColumnHeader>
+                    )}
               </Table.Column>
             ))}
-            <Table.Column className="timing-sample-action">{t('timing.actions')}</Table.Column>
+            <Table.Column id="action" className="lat-action">
+              {t('timing.actions')}
+            </Table.Column>
           </Table.Header>
           <Table.Body>
-            {rows.map(({ sample, position, detail, error }) => (
-              <Table.Row id={sample.clientEventId} key={sample.clientEventId}>
-                {[
-                  sample.startedAt
-                    ? `${new Date(sample.startedAt).toISOString().slice(0, 19).replace('T', ' ')} UTC`
-                    : '—',
-                  ...(detail
-                    ? timingCells(detail, locale, t)
-                    : [
-                        sample.stopKeyToDeliveryMs === null
-                          ? '—'
-                          : sample.stopKeyToDeliveryMs.toLocaleString(locale),
-                        ...Array<string | null>(TIMING_COLUMNS.length - 2).fill(error ? '—' : null),
-                      ]),
-                ]
-                  .filter((_value, index) => columns.includes(TIMING_COLUMNS[index]!))
-                  .map((value, index) => (
-                    <Table.Cell key={columns[index]}>
-                      {value ?? <Skeleton aria-hidden="true" className="h-4 w-16 rounded-lg" />}
-                    </Table.Cell>
+            {rows.map((row) => {
+              const { sample, position, detail, error } = row;
+              const inspect = () => onInspect(sample.clientEventId);
+              return (
+                <Table.Row
+                  id={sample.clientEventId}
+                  key={sample.clientEventId}
+                  onAction={detail ? inspect : undefined}
+                >
+                  {columns.map((id) => (
+                    <Table.Cell key={id}>{timingCell(id, row, locale, t)}</Table.Cell>
                   ))}
-                <Table.Cell className="timing-sample-action">
-                  {error ? (
-                    <div className="timing-row-error" role="alert">
-                      <Typography className="text-danger" type="body-xs">
-                        {t(error)}
-                      </Typography>
-                      <Button onPress={onRetry} size="sm" variant="danger">
-                        {t('timing.retry')}
+                  <Table.Cell className="lat-action">
+                    {error ? (
+                      <div className="timing-row-error" role="alert">
+                        <Typography className="text-danger" type="body-xs">
+                          {t(error)}
+                        </Typography>
+                        <Button
+                          onPress={() => onRetry(sample.clientEventId)}
+                          size="sm"
+                          variant="danger"
+                        >
+                          {t('timing.retry')}
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        aria-label={t('timing.inspect', {
+                          position: position.toLocaleString(locale),
+                        })}
+                        isDisabled={!detail}
+                        onPress={inspect}
+                        size="sm"
+                        variant="ghost"
+                      >
+                        {t('timing.view')} <Icon aria-hidden="true" icon={next} width={13} />
                       </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      aria-label={t('timing.inspect', {
-                        position: position.toLocaleString(locale),
-                      })}
-                      isDisabled={!detail}
-                      isIconOnly
-                      onPress={() => onInspect(sample.clientEventId)}
-                      size="sm"
-                      variant="tertiary"
-                    >
-                      <Icon aria-hidden="true" icon={eyeIcon} width={18} height={18} />
-                    </Button>
-                  )}
-                </Table.Cell>
-              </Table.Row>
-            ))}
+                    )}
+                  </Table.Cell>
+                </Table.Row>
+              );
+            })}
           </Table.Body>
         </Table.Content>
       </Table.ScrollContainer>
@@ -197,187 +268,197 @@ export function TimingSamplesTable({
   );
 }
 
-function timingCells(data: Detail, locale: string, t: ReturnType<typeof useI18n>['t']): string[] {
-  const format = (value: number | null) => (value === null ? '—' : value.toLocaleString(locale));
-  const difference = (left: number | null, right: number | null) =>
-    left === null || right === null ? null : left - right;
-  const cells = [
-    data.stopKeyToDeliveryMs,
-    data.stopKeyToStopSentMs,
-    data.stopSentToFinalReceivedMs,
-    data.finalReceivedToDeliveryMs,
-    difference(data.stopSentToFinalReceivedMs, data.stopReceivedToFinalSendMs),
-    data.stopReceivedToFinalSendMs,
-    data.tailMs,
-    data.settlementMs,
-  ].map(format);
-  cells.splice(
-    2,
-    0,
-    data.fileAsrEnabled == null ? '—' : t(data.fileAsrEnabled ? 'timing.yes' : 'timing.no'),
+function Metadata({ items }: { items: [string, React.ReactNode][] }) {
+  return (
+    <dl className="lat-dl">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value ?? '—'}</dd>
+        </div>
+      ))}
+    </dl>
   );
-  cells.push(format(data.audioDurationMs ?? null));
-  return cells;
 }
 
-export function TimingDetails({ data }: { data: Detail | null }) {
+export function TimingDetails({
+  data,
+  sample,
+}: {
+  data: Detail | null;
+  sample?: AdminDeliverySample;
+}) {
   const { locale, t } = useI18n();
+  if (!data)
+    return (
+      <EmptyState className="lat-empty">
+        <Typography weight="semibold">{t('timing.empty')}</Typography>
+        <Typography color="muted" type="body-sm">
+          {t('groups.adjust')}
+        </Typography>
+      </EmptyState>
+    );
+  const ms = (value: number | null | undefined) =>
+    value == null ? '—' : value.toLocaleString(locale) + ' ms';
+  const command = data.mode === 'command';
+  const outcome = data.outcome ?? sample?.outcome;
+  const reason = data.reason ?? sample?.reason;
+  const timings: [string, number | null | undefined][] = [
+    [t('timing.stop_latency'), data.stopKeyToStopSentMs],
+    [t('timing.server'), data.stopReceivedToFinalSendMs],
+    [t('timing.network'), network(data)],
+    [t('timing.insertion'), data.finalReceivedToDeliveryMs],
+  ];
+  const fallback =
+    data.fileAsrEnabled == null ? '—' : t(data.fileAsrEnabled ? 'timing.yes' : 'timing.no');
   return (
-    <section className="timing-details">
-      {!data ? (
-        <EmptyState className="timing-empty">
-          <Typography weight="semibold">{t('timing.empty')}</Typography>
-          <Typography color="muted" type="body-sm">
-            {t('groups.adjust')}
+    <div className="lat-drawer-body">
+      <section>
+        <div className="between">
+          <div className="row">
+            {outcome && <Outcome outcome={outcome} />}
+            <b>{t(`mode.${data.productMode ?? data.mode}`)}</b>
+          </div>
+          {sample?.startedAt && (
+            <time dateTime={sample.startedAt} className="muted">
+              {timestamp(sample.startedAt)} UTC
+            </time>
+          )}
+        </div>
+        {outcome === 'failed' && (
+          <Typography type="body-sm" className="lat-failure">
+            <span className="sr-only">{t('timing.failure_reason')}</span>
+            <span>
+              {reason === 'audio_encoding_failed'
+                ? `${t('timing.audio_encoding_failed')} (${reason})`
+                : (reason ?? '—')}
+            </span>
           </Typography>
-        </EmptyState>
-      ) : (
-        <>
-          <dl className="timing-identifiers">
-            <div>
-              <dt>{t('timing.client_event_id')}</dt>
-              <dd>{data.clientEventId}</dd>
+        )}
+        <Metadata
+          items={[
+            [t('timing.email'), data.email],
+            [t('timing.client_os'), data.platform ? platformLabels[data.platform] : null],
+            ...(command
+              ? [
+                  [
+                    t('timing.intent'),
+                    data.deliveryIntent ? t(`intent.${data.deliveryIntent}`) : null,
+                  ] as [string, string | null],
+                ]
+              : []),
+            [t('timing.user_id'), data.userId],
+            [t('timing.client_event_id'), data.clientEventId],
+          ]}
+        />
+      </section>
+      <section>
+        <div className="between">
+          <Typography.Heading level={3}>{t('timing.outcome_latency')}</Typography.Heading>
+          <b className="lat-highlight">{ms(data.stopKeyToDeliveryMs)}</b>
+        </div>
+        {!command &&
+          data.stopKeyToDeliveryMs != null &&
+          timings.every(([, n]) => n != null && n >= 0) &&
+          timings.some(([, n]) => n) && (
+            <div className="lat-phase" aria-hidden="true">
+              {timings.map(([label, value], i) =>
+                value ? (
+                  <i
+                    key={label}
+                    title={label + ' · ' + ms(value)}
+                    style={{ flex: value, background: `var(--chart-${i + 2})` }}
+                  />
+                ) : null,
+              )}
             </div>
-            <div>
-              <dt>{t('timing.user_id')}</dt>
-              <dd>{data.userId}</dd>
-            </div>
-            <div>
-              <dt>{t('timing.email')}</dt>
-              <dd>{data.email ?? '—'}</dd>
-            </div>
-          </dl>
-          <dl className="timing-identifiers">
-            <div>
-              <dt>{t('timing.mode')}</dt>
-              <dd>{t(`mode.${data.productMode ?? data.mode}`)}</dd>
-            </div>
-            {data.mode === 'command' && (
-              <div>
-                <dt>{t('timing.intent')}</dt>
-                <dd>{data.deliveryIntent ? t(`intent.${data.deliveryIntent}`) : '—'}</dd>
-              </div>
-            )}
-            <div>
-              <dt>{t('timing.outcome')}</dt>
-              <dd>{t(outcomeLabels[data.outcome ?? 'delivered'])}</dd>
-            </div>
-            {data.outcome === 'failed' && (
-              <div>
-                <dt>{t('timing.failure_reason')}</dt>
-                <dd>
-                  {data.reason === 'audio_encoding_failed'
-                    ? `${t('timing.audio_encoding_failed')} (${data.reason})`
-                    : (data.reason ?? '—')}
-                </dd>
-              </div>
-            )}
-            <div>
-              <dt>{t('timing.client_os')}</dt>
-              <dd>{data.platform === null ? '—' : platformLabels[data.platform]}</dd>
-            </div>
-            {(['tailFullInputChars', 'tailFullOutputChars'] as const).map((field) => (
-              <div key={field}>
-                <dt>{timingColumnLabel(field, t)}</dt>
-                <dd>{data[field] === null ? '—' : data[field].toLocaleString(locale)}</dd>
-              </div>
-            ))}
-          </dl>
-          <section className="admin-section" aria-label={t('timing.asr_attempts')}>
-            <div className="admin-section-title">
-              <Typography.Heading className="admin-section-heading" level={2}>
-                {t('timing.asr_attempts')}
-              </Typography.Heading>
-            </div>
-            <dl className="timing-identifiers">
-              <div>
-                <dt>{t('timing.realtime_asr_result')}</dt>
-                <dd>{data.realtimeAsrResult ?? '—'}</dd>
-              </div>
-              <div>
-                <dt>{t('timing.realtime_asr_failure_step')}</dt>
-                <dd>{data.realtimeAsrFailureStep ?? '—'}</dd>
-              </div>
-              <div>
-                <dt>{t('timing.realtime_grant_wait_ms')}</dt>
-                <dd>
-                  {data.realtimeGrantWaitMs == null
-                    ? '—'
-                    : `${data.realtimeGrantWaitMs.toLocaleString(locale)} ms${
-                        // An unknown count stays unknown: never shown as a single request.
-                        data.realtimeGrantAttempts == null
-                          ? ''
-                          : ` · ${t('timing.realtime_grant_attempts', { count: data.realtimeGrantAttempts.toLocaleString(locale) })}`
-                      }`}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('timing.asr_finish_wait_ms')}</dt>
-                <dd>
-                  {data.asrFinishWaitMs == null
-                    ? '—'
-                    : `${data.asrFinishWaitMs.toLocaleString(locale)} ms`}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('timing.asr_finish_result')}</dt>
-                <dd>{data.asrFinishResult ?? '—'}</dd>
-              </div>
-              <div>
-                <dt>{t('timing.file_asr_wait_ms')}</dt>
-                <dd>
-                  {data.fileAsrWaitMs == null
-                    ? '—'
-                    : `${data.fileAsrWaitMs.toLocaleString(locale)} ms`}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('timing.file_asr_failure_step')}</dt>
-                <dd>{data.fileAsrFailureStep ?? '—'}</dd>
-              </div>
-              <div>
-                <dt>{t('timing.file_asr_result')}</dt>
-                <dd>{data.fileAsrResult ?? '—'}</dd>
-              </div>
-            </dl>
+          )}
+        <Metadata
+          items={[
+            [t('timing.audio_duration'), ms(data.audioDurationMs)],
+            [t('timing.stop_latency'), ms(data.stopKeyToStopSentMs)],
+          ]}
+        />
+        {!command && (
+          <Metadata
+            items={[
+              [t('timing.stop_to_final'), ms(data.stopSentToFinalReceivedMs)],
+              [t('timing.server'), ms(data.stopReceivedToFinalSendMs)],
+              [t('timing.network'), ms(network(data))],
+              [t('timing.insertion'), ms(data.finalReceivedToDeliveryMs)],
+              [t('timing.race'), ms(data.tailMs)],
+              [t('timing.settlement'), ms(data.settlementMs)],
+            ]}
+          />
+        )}
+      </section>
+      <section aria-label={t('timing.asr_attempts')}>
+        <Typography.Heading level={3}>{t('timing.asr_attempts')}</Typography.Heading>
+        <Metadata items={[[t('timing.file'), fallback]]} />
+        {!command && (
+          <>
+            <Metadata
+              items={[
+                [t('timing.realtime_asr_result'), data.realtimeAsrResult],
+                [t('timing.realtime_asr_failure_step'), data.realtimeAsrFailureStep],
+                [
+                  t('timing.realtime_grant_wait_ms'),
+                  ms(data.realtimeGrantWaitMs) +
+                    (data.realtimeGrantWaitMs == null || data.realtimeGrantAttempts == null
+                      ? ''
+                      : ' · ' +
+                        t('timing.realtime_grant_attempts', {
+                          count: data.realtimeGrantAttempts.toLocaleString(locale),
+                        })),
+                ],
+                [t('timing.asr_finish_wait_ms'), ms(data.asrFinishWaitMs)],
+                [t('timing.asr_finish_result'), data.asrFinishResult],
+                [t('timing.file_asr_wait_ms'), ms(data.fileAsrWaitMs)],
+                [t('timing.file_asr_failure_step'), data.fileAsrFailureStep],
+                [t('timing.file_asr_result'), data.fileAsrResult],
+              ]}
+            />
             <Typography color="muted" type="body-sm">
               {t('timing.asr_parallel_note')}
             </Typography>
-          </section>
-          <section className="admin-section">
-            <div className="admin-section-title">
-              <Typography.Heading className="admin-section-heading" level={2}>
-                {t('timing.calls')}
-              </Typography.Heading>
-            </div>
-            {data.mode === 'command' ? (
-              <Typography color="muted" type="body-sm">
-                {t('timing.command_scope')}
-              </Typography>
-            ) : data.calls === null ? (
-              <Typography color="muted" type="body-sm">
-                {t('timing.server_missing')}
-              </Typography>
-            ) : data.calls.length === 0 ? (
-              <Typography color="muted" type="body-sm">
-                {t('timing.calls_empty')}
-              </Typography>
-            ) : (
-              <TimingCallsTable calls={data.calls} />
+          </>
+        )}
+      </section>
+      <section>
+        <Typography.Heading level={3}>{t('timing.calls')}</Typography.Heading>
+        {!command && (
+          <Metadata
+            items={[
+              [t('timing.call.input'), data.tailFullInputChars?.toLocaleString(locale)],
+              [t('timing.call.output'), data.tailFullOutputChars?.toLocaleString(locale)],
+            ]}
+          />
+        )}
+        {command || !data.calls?.length ? (
+          <Typography color="muted" type="body-sm">
+            {t(
+              command
+                ? 'timing.command_scope'
+                : data.calls === null
+                  ? 'timing.server_missing'
+                  : 'timing.calls_empty',
             )}
-          </section>
-        </>
-      )}
-    </section>
+          </Typography>
+        ) : (
+          <div className="lat-call">
+            <TimingCallsTable calls={data.calls} />
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
 
-/** When the filter list has not been retrieved, it is placed in the placeholder according to the currently visible list. */
 export function TimingDetailSkeleton({
-  columns = TIMING_COLUMNS,
+  columns = DEFAULT_TIMING_COLUMNS,
 }: {
-  columns?: readonly AdminTimingSort[];
+  columns?: readonly TimingColumn[];
 }) {
   const { t } = useI18n();
-  return <TableSkeleton columns={columns.length + 2} label={t('timing.samples')} rows={5} />;
+  return <TableSkeleton columns={columns.length + 1} label={t('timing.samples')} rows={5} />;
 }

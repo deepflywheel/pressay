@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AdminTimingDetail } from '@pressay/contracts';
 import { ADMIN_LOCALE_KEY, LocaleProvider } from './i18n.js';
+import { TIMING_COLUMNS } from './timing-columns.js';
 import { TimingDetails, TimingSamplesTable } from './timing-details.js';
 
 afterEach(() => {
@@ -50,6 +51,7 @@ const detail: AdminTimingDetail = {
 
 const table = (data: AdminTimingDetail) => (
   <TimingSamplesTable
+    columns={TIMING_COLUMNS}
     rows={[
       {
         sample: {
@@ -70,14 +72,12 @@ const table = (data: AdminTimingDetail) => (
 const values = () => {
   const grid = screen.getByRole('grid', { name: /Task samples|任务样本/u });
   const row = within(grid).getAllByRole('row')[1]!;
-  return Array.from(
-    row.querySelectorAll('[role="rowheader"], [role="gridcell"]'),
-    (cell) => cell.textContent,
-  ).filter((_value, index) => index === 1 || index === 2 || (index >= 4 && index < 10));
+  const cells = within(row).getAllByRole('gridcell');
+  return [2, 3, 7, 8, 4, 9, 10, 11].map((index) => cells[index]?.textContent);
 };
 
 it.each(['en-US', 'zh-CN'])(
-  '样本表 %s 保留九项指标的列顺序、口径，ID 与 calls 只在详情展示',
+  '样本表 %s 全列保留所有指标和口径，ID 与 calls 只在详情展示',
   (locale) => {
     sessionStorage.setItem(ADMIN_LOCALE_KEY, locale);
     render(
@@ -95,49 +95,66 @@ it.each(['en-US', 'zh-CN'])(
         .getAllByRole('columnheader')
         .map((cell) => cell.textContent),
     ).toEqual([
-      locale === 'zh-CN' ? '按下开始快捷键时间' : 'Start shortcut pressed at',
-      locale === 'zh-CN' ? '按下结束快捷键到终态' : 'Stop-to-terminal time (ms)',
       ...(locale === 'zh-CN'
         ? [
-            '按下结束快捷键到客户端发出 stop',
-            '文本ASR是否启用',
-            '客户端发出 Stop 到收到最终文本',
-            '最终文本上屏',
-            '网络传输延时',
-            '服务端收到 Stop 到发出最终文本',
-            'LLM 竞速胜出耗时',
-            '数据库结算耗时',
+            '开始时间 · UTC',
+            '平台',
+            '结果',
+            '到终态',
+            '到 stop',
+            '网络传输',
+            '文件 ASR',
+            '语音时长',
+            'stop 到结果',
+            '最终上屏',
+            '服务端处理',
+            'LLM 竞速',
+            '数据库结算',
+            '操作',
           ]
         : [
-            'Stop shortcut press to client sending stop',
-            'File ASR fallback enabled',
-            'stop_sent_to_final_received_ms',
-            'final_received_to_delivery_ms',
-            'Network transfer time',
-            'stop_received_to_final_send_ms',
-            'tail_ms',
-            'settlement_ms',
+            'Start · UTC',
+            'Platform',
+            'Result',
+            'To outcome',
+            'To stop',
+            'Network',
+            'File ASR',
+            'Audio duration',
+            'Stop to result',
+            'Insertion',
+            'Server',
+            'LLM race',
+            'Settlement',
+            'Actions',
           ]),
-      locale === 'zh-CN' ? '语音时长' : 'Audio duration',
-      locale === 'zh-CN' ? '操作' : 'Actions',
     ]);
-    expect(within(grid).getByRole('rowheader').textContent).toBe('2026-10-22 02:03:04 UTC');
+    expect(within(grid).getByRole('rowheader').textContent).toBe('2026-10-22 02:03:04');
     expect(values()).toEqual(['1,500', '300', '1,100', '100', '300', '800', '750', '50']);
     expect(within(grid).queryByText(detail.clientEventId, { exact: false })).toBeNull();
     expect(within(grid).queryByText(detail.userId, { exact: false })).toBeNull();
     expect(within(grid).queryByText('test-model')).toBeNull();
-    expect(within(grid).queryByText('tail_full_input_chars')).toBeNull();
-    expect(screen.getByText('tail_full_input_chars').nextElementSibling?.textContent).toBe('1,200');
-    expect(screen.getByText('tail_full_output_chars').nextElementSibling?.textContent).toBe('0');
+    expect(
+      within(grid).queryByText(locale === 'zh-CN' ? '尾轮输入字符' : 'Final input characters'),
+    ).toBeNull();
+    expect(
+      screen.getByText(locale === 'zh-CN' ? '尾轮输入字符' : 'Final input characters')
+        .nextElementSibling?.textContent,
+    ).toBe('1,200');
+    expect(
+      screen.getByText(locale === 'zh-CN' ? '尾轮输出字符' : 'Final output characters')
+        .nextElementSibling?.textContent,
+    ).toBe('0');
     expect(screen.queryByRole('article')).toBeNull();
     expect(screen.queryByText('asr_finished_to_stop_sent_ms')).toBeNull();
     expect(screen.queryByText('stop_key_to_stop_sent_ms')).toBeNull();
     const identifiers = screen.getByText('Client event ID').closest('dl')!;
 
     expect(Array.from(identifiers.children).map((line) => line.textContent)).toEqual([
-      `Client event ID${detail.clientEventId}`,
-      `User ID${detail.userId}`,
       `Email${detail.email}`,
+      locale === 'zh-CN' ? '客户端操作系统Windows' : 'Client OSWindows',
+      `User ID${detail.userId}`,
+      `Client event ID${detail.clientEventId}`,
     ]);
     expect(screen.queryByText(/server_run_id:|user_id:/u)).toBeNull();
     const calls = screen.getByLabelText(locale === 'zh-CN' ? '模型调用详情' : 'Model call details');
@@ -246,7 +263,8 @@ it.each([
   );
 
   expect(screen.getByText('Client OS').nextElementSibling?.textContent).toBe(label);
-  expect(screen.queryByRole('columnheader', { name: 'Client OS' })).toBeNull();
+  expect(screen.getByRole('columnheader', { name: 'Platform' })).toBeTruthy();
+  expect(screen.getAllByRole('gridcell')[0]?.textContent).toBe(label);
   expect(screen.queryByText('dictation')).toBeNull();
 });
 
@@ -295,18 +313,16 @@ it.each([2, 3, 4, 5, 6])('%s 次竞速调用按列对照，每行一个指标且
       .getAllByRole('gridcell')
       .map((cell) => cell.textContent);
 
-  expect(cells('model')).toEqual(
+  expect(cells('Model')).toEqual(
     ['model-a', 'model-b', 'model-a', 'model-b', 'qwen3.8-flash', 'qwen3.8-flash'].slice(0, count),
   );
-  expect(cells('attempt')).toEqual(['1', '1', '2', '2', '1', '2'].slice(0, count));
-  expect(cells('outcome')).toEqual(
+  expect(cells('Attempt')).toEqual(['1', '1', '2', '2', '1', '2'].slice(0, count));
+  expect(cells('Outcome')).toEqual(
     ['completed', 'cancelled', 'completed', 'completed', 'completed', 'completed'].slice(0, count),
   );
-  expect(cells('diagnostics.durationMs')).toEqual(['600', '0', '—', '—', '—', '—'].slice(0, count));
-  expect(cells('diagnostics.requestId')).toEqual(
-    ['—', 'request-2', '—', '—', '—', '—'].slice(0, count),
-  );
-  expect(cells('rejection')).toEqual(
+  expect(cells('Duration · ms')).toEqual(['600', '0', '—', '—', '—', '—'].slice(0, count));
+  expect(cells('Request ID')).toEqual(['—', 'request-2', '—', '—', '—', '—'].slice(0, count));
+  expect(cells('Rejection')).toEqual(
     ['unsafe_patch', 'unsafe_patch', '—', '—', '—', '—'].slice(0, count),
   );
 });
@@ -325,7 +341,7 @@ it('无计时失败样本显示失败结果、缺失占位与失败原因', () =
     </LocaleProvider>,
   );
 
-  expect(screen.getAllByText('Failed')).toHaveLength(1);
+  expect(screen.getAllByText('Failed')).toHaveLength(2);
   expect(screen.getByText('input_blocked')).toBeTruthy();
   expect(values()[0]).toBe('—');
 });
@@ -345,7 +361,7 @@ it.each([
     </LocaleProvider>,
   );
 
-  expect(screen.getAllByText(label)).toHaveLength(1);
+  expect(screen.getAllByText(label)).toHaveLength(2);
   expect(values()[0]).toBe('—');
   expect(screen.queryByText(locale === 'zh-CN' ? '失败原因' : 'Failure reason')).toBeNull();
 });
@@ -369,25 +385,25 @@ it.each([
   ['en-US', true, 'Yes'],
   ['en-US', false, 'No'],
   ['zh-CN', null, '—'],
-] as const)('%s fallback=%s 显示 %s，表格不再显示结果', (locale, fileAsrEnabled, label) => {
+] as const)('%s fallback=%s 显示 %s，表格同时显示结果', (locale, fileAsrEnabled, label) => {
   sessionStorage.setItem(ADMIN_LOCALE_KEY, locale);
   render(<LocaleProvider>{table({ ...detail, fileAsrEnabled })}</LocaleProvider>);
   const grid = screen.getByRole('grid');
 
   expect(
     within(grid).queryByRole('columnheader', { name: locale === 'zh-CN' ? '结果' : 'Result' }),
-  ).toBeNull();
+  ).toBeTruthy();
   expect(
-    within(grid).getAllByRole('row')[1]!.querySelectorAll('[role=gridcell]')[2]?.textContent,
+    within(grid).getAllByRole('row')[1]!.querySelectorAll('[role=gridcell]')[5]?.textContent,
   ).toBe(label);
 });
 
-it.each([12345, 0, null, undefined])('音频时长 %s 在最后一个数据列展示，缺失不填零', (duration) => {
+it.each([12345, 0, null, undefined])('音频时长 %s 在语音时长列展示，缺失不填零', (duration) => {
   render(<LocaleProvider>{table({ ...detail, audioDurationMs: duration })}</LocaleProvider>);
   const rows = within(screen.getByRole('grid')).getAllByRole('row');
 
-  expect(within(rows[0]!).getAllByRole('columnheader').at(-2)?.textContent).toBe('Audio duration');
-  expect(within(rows[1]!).getAllByRole('gridcell').at(-2)?.textContent).toBe(
+  expect(within(rows[0]!).getAllByRole('columnheader')[7]?.textContent).toBe('Audio duration');
+  expect(within(rows[1]!).getAllByRole('gridcell')[6]?.textContent).toBe(
     duration == null ? '—' : duration.toLocaleString('en-US'),
   );
 });
@@ -468,6 +484,7 @@ it.each(['en-US', 'zh-CN'])(
     });
 
     expect(Array.from(section.querySelectorAll('dd'), (item) => item.textContent)).toEqual([
+      '—',
       'error',
       'grant',
       locale === 'zh-CN' ? '2,812 ms · 共 2 次请求' : '2,812 ms · 2 request(s)',
@@ -493,6 +510,7 @@ it.each(['en-US', 'zh-CN'])(
 
     // A known wait with an unknown request count shows the wait alone.
     expect(Array.from(section.querySelectorAll('dd'), (item) => item.textContent)).toEqual([
+      '—',
       'succeeded',
       '—',
       '640 ms',
@@ -509,6 +527,7 @@ it.each(['en-US', 'zh-CN'])(
     );
 
     expect(Array.from(section.querySelectorAll('dd'), (item) => item.textContent)).toEqual([
+      '—',
       '—',
       '—',
       '—',

@@ -1,3 +1,15 @@
+import './styles.css';
+import { Users } from './accounts.js';
+import { Overview } from './overview.js';
+import { AvatarText } from './parts.js';
+import moon from '@iconify-icons/gravity-ui/moon';
+import sun from '@iconify-icons/gravity-ui/sun';
+export { Overview } from './overview.js';
+import { Audit } from './audit.js';
+import { TimingPage } from './timing-page.js';
+import { Speech } from './speech.js';
+export { Audit } from './audit.js';
+export { Timing, TimingPage } from './timing-page.js';
 import layersIcon from '@iconify-icons/gravity-ui/layers';
 import refreshIcon from '@iconify-icons/gravity-ui/arrows-rotate-right';
 import sidebarIcon from '@iconify-icons/gravity-ui/layout-side-content-left';
@@ -15,50 +27,37 @@ import globeIcon from '@iconify-icons/gravity-ui/globe';
 import chevronDownIcon from '@iconify-icons/gravity-ui/chevron-down';
 import {
   Button,
-  Meter,
   Card,
   Chip,
   Drawer,
   Dropdown,
-  EmptyState,
   FieldError,
   Form,
   Input,
   InputOTP,
   Label,
-  Link,
   REGEXP_ONLY_DIGITS,
-  SearchField,
   Separator,
   Skeleton,
-  Table,
-  Tabs,
   TextField,
   Typography,
 } from '@heroui/react';
-import React, { Fragment, useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type {
   AdminAuditLog,
-  AdminTimingSort,
   AdminTimingQuery,
-  AdminSpeechProvider,
   AdminUser,
   ClientAction,
   GetAdminOverviewResponse,
   GetAdminSpeechProvidersResponse,
 } from '@pressay/contracts';
 
-import {
-  adminApi,
-  ApiError,
-  ENTITLEMENT_SOURCE_LABELS,
-  subscribeAdminSessionFailure,
-} from './api.js';
+import { adminApi, ApiError, subscribeAdminSessionFailure } from './api.js';
 
-import { installAdminColorScheme } from './color-scheme.js';
+import { applyAdminColorScheme, installAdminColorScheme } from './color-scheme.js';
 import { devError, devWarn } from './devlog.js';
-import { FEEDBACK_AUDIO_STATE_LABELS, FeedbackPage } from './feedback.js';
+import { FeedbackPage } from './feedback.js';
 import {
   LocaleProvider,
   normalizeAdminLocale,
@@ -68,70 +67,25 @@ import {
   type MessageKey,
 } from './i18n.js';
 import { EnterpriseInquiries } from './enterprise-inquiries.js';
-import { TimingDetailSkeleton } from './timing-details.js';
-import { TIMING_COLUMNS, type TimingSortDescriptor } from './timing-columns.js';
-import { TimingTableControls } from './timing-table-controls.js';
-import { TimingSampleBrowser } from './timing-sample-browser.js';
 import {
-  AdminDialog,
-  ENTITLEMENT_CHIP_COLORS,
   ErrorAlert,
-  formatTime,
   ListSkeleton,
   LoadingSkeleton,
   MenuIcon,
-  MetricCard,
   MetricSkeletons,
   PendingButton,
-  PROVIDER_STATUS_CHIP_COLORS,
-  ReasonField,
-  StatusChip,
   TableSkeleton,
-  ToolDropdown,
 } from './ui.js';
-import './styles.css';
 
 // The value of the dialog box status icon is moved to ui.tsx; the original export location is retained here.
 export { DIALOG_ICON_CLASSES } from './ui.js';
 
 installAdminColorScheme();
 
-/**
- * The interface uses the local copy based on the error code.
- *
- * The server-side `message` is a diagnostic string in a fixed language. The annotations shown will create simplified Chinese text on the English and Traditional Chinese interfaces.
- * It does not drop any channels on the client side, nor does it enter the development console (see request in api.ts).
- */
-function apiErrorText(t: (key: MessageKey) => string, error: ApiError): string {
-  return t(error.messageKey);
-}
-
 /** Non-ApiError (network disconnection, response not conforming to schema) has no contractual actions and is handled as a client-side defect. */
 function actionOf(reason: unknown): ClientAction {
   return reason instanceof ApiError ? reason.action : 'report_defect';
 }
-
-/** Audit action tag exhaustion mapping: When a new action is added to the contract, typecheck will display a red color here, and will no longer silently apply a default description. */
-const AUDIT_ACTION_LABELS = {
-  quota_override_set: 'audit.adjust',
-  quota_override_revoked: 'audit.revoke',
-  speech_policy_updated: 'audit.speech_policy',
-  billing_operation: 'audit.billing_operation',
-  feedback_audio_accessed: 'audit.feedback_audio',
-  feedback_deleted: 'audit.feedback_deleted',
-  feature_flag_updated: 'audit.feature_flag_updated',
-} as const satisfies Record<AdminAuditLog['action'], MessageKey>;
-
-/** Backup name when audit target lacks email: Similarly, exhaust all actions. New actions will not be silently applied to "Voice Service". */
-const AUDIT_TARGET_FALLBACKS = {
-  quota_override_set: 'audit.account_target',
-  quota_override_revoked: 'audit.account_target',
-  speech_policy_updated: 'audit.speech_target',
-  billing_operation: 'audit.billing_target',
-  feedback_audio_accessed: 'audit.feedback_target',
-  feedback_deleted: 'audit.feedback_target',
-  feature_flag_updated: 'audit.feature_flag_target',
-} as const satisfies Record<AdminAuditLog['action'], MessageKey>;
 
 const VIEW_TITLES = {
   overview: 'title.overview',
@@ -160,8 +114,8 @@ type View =
   | 'speech'
   | 'feedback'
   | 'audit';
-/** The width of the permanent sidebar appears to complement the narrow-screen breakpoint in styles.css (sidebar collapses at 768px and below). */
-const WIDE_LAYOUT_QUERY = '(min-width: 769px)';
+/** The width of the permanent sidebar appears to complement the narrow-screen breakpoint in styles.css (sidebar collapses at 930px and below). */
+const WIDE_LAYOUT_QUERY = '(min-width: 931px)';
 
 function readSession(): StoredSession | null {
   try {
@@ -237,7 +191,41 @@ function LocalePicker({
   );
 }
 
+function Appearance() {
+  const { t } = useI18n();
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
+  useEffect(() => {
+    const observer = new MutationObserver(() =>
+      setDark(document.documentElement.classList.contains('dark')),
+    );
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+  const label = t(dark ? 'shell.light' : 'shell.dark');
+  return (
+    <Button
+      isIconOnly
+      aria-label={label}
+      onPress={() => applyAdminColorScheme(!dark)}
+      size="sm"
+      className="rounded-xl"
+      variant="ghost"
+    >
+      <IconifyIcon width={17} icon={dark ? sun : moon} />
+    </Button>
+  );
+}
+function LoginTools() {
+  return (
+    <div className="login-tools row">
+      <LocalePicker className="rounded-xl" showLabel />
+      <Appearance />
+    </div>
+  );
+}
+
 export function App(): React.JSX.Element {
+  const [expired, setExpired] = useState(false);
   const [session, setSession] = useState<StoredSession | null>(readSession);
   useEffect(() => {
     sessionStorage.removeItem('pressay.admin.session');
@@ -259,8 +247,10 @@ export function App(): React.JSX.Element {
   if (!session)
     return (
       <Login
+        expired={expired}
         onSignedIn={(next) => {
           localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+          setExpired(false);
           setSession(next);
         }}
       />
@@ -269,7 +259,8 @@ export function App(): React.JSX.Element {
     <Dashboard
       key={session.token}
       session={session}
-      onSignedOut={() => {
+      onSignedOut={(expired = false) => {
+        setExpired(expired);
         if (readSession()?.token === session.token) localStorage.removeItem(SESSION_KEY);
         const next = readSession();
         setSession((current) => (current?.token === session.token ? next : current));
@@ -280,7 +271,9 @@ export function App(): React.JSX.Element {
 
 export function Login({
   onSignedIn,
+  expired = false,
 }: {
+  expired?: boolean;
   onSignedIn(session: StoredSession): void;
 }): React.JSX.Element {
   const { locale, t } = useI18n();
@@ -288,33 +281,45 @@ export function Login({
   const [code, setCode] = useState('');
   const [challenge, setChallenge] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [errorKey, setErrorKey] = useState<MessageKey | null>(null);
+  const error = errorKey ? t(errorKey) : null;
   const [codeInvalid, setCodeInvalid] = useState(false);
   const codeInputId = useId();
   const deliveryId = useId();
   const [deliveryBefore, deliveryAfter] = t('auth.sent').split('{email}');
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const [seconds, setSeconds] = useState(0);
+  const [resending, setResending] = useState(false);
+  useEffect(() => {
+    if (!challenge || !seconds) return;
+    const timer = window.setTimeout(() => setSeconds(seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [challenge, seconds]);
+  useEffect(() => {
+    document.title = t('auth.title') + ' · Pressay';
+  }, [t]);
+
+  const submit = async (resend = false) => {
     // The pending submission button no longer responds to presses; entering a carriage in a single-field form still implicitly submits the form, and this also prevents duplicate requests.
     if (busy) return;
     setBusy(true);
-    setError('');
+    setResending(resend);
+    setErrorKey(null);
     setCodeInvalid(false);
     try {
-      if (!challenge) {
+      if (!challenge || resend) {
         const address = email.trim().toLowerCase();
         const result = await adminApi.requestCode(address, locale);
         setEmail(address);
         setChallenge(result.challengeToken);
+        setCode('');
+        setSeconds(result.resendAfterSeconds);
       } else {
         const result = await adminApi.verifyCode(challenge, code);
         try {
           await adminApi.overview(result.session.accessToken);
         } catch (probeFailure) {
-          // Grant of permissions after session issuance: Only a token is lost on the client when the permissions are insufficient (`give_up`, i.e., forbidden)
-          // An unused session will be left on the server for non-Admin email addresses. First, try to revoke it, then proceed with the failed UI;
-          // Revocation failed without blocking (token discarded, just waiting for the server to expire naturally).
+          // Revoke a newly issued session if the admin permission check failed.
           if (actionOf(probeFailure) === 'give_up') {
             await adminApi.signOut(result.session.accessToken).catch((reason: unknown) => {
               devWarn('探权失败后未能吊销已签发的会话', reason);
@@ -335,22 +340,21 @@ export function Login({
         setCode('');
         setCodeInvalid(challenge !== null);
       }
-      setError(reason instanceof ApiError ? apiErrorText(t, reason) : t('error.sign_in'));
+      setErrorKey(reason instanceof ApiError ? reason.messageKey : 'error.sign_in');
     } finally {
       setBusy(false);
+      setResending(false);
     }
   };
 
   return (
-    <main className="admin-login">
-      <Card className="admin-login-card">
-        <Card.Header className="admin-login-header">
-          <div className="admin-login-heading">
-            {!challenge && <div role="img" aria-label="Pressay" className="admin-login-mark" />}
-            <Card.Title className="admin-login-title" render={(props) => <h1 {...props} />}>
-              {t(challenge ? 'auth.code_title' : 'auth.title')}
-            </Card.Title>
-          </div>
+    <main className="scene">
+      <Card className="login-card">
+        <Card.Header className="signHeading">
+          {!challenge && <div role="img" aria-label="Pressay" className="admin-login-mark" />}
+          <Card.Title render={(props) => <h1 {...props} />}>
+            {t(challenge ? 'auth.code_title' : 'auth.title')}
+          </Card.Title>
           {challenge && (
             <Card.Description data-user-content id={deliveryId}>
               {deliveryBefore}
@@ -361,11 +365,17 @@ export function Login({
             </Card.Description>
           )}
         </Card.Header>
-        <Form className="admin-form" onSubmit={(event) => void submit(event)}>
+        <Form
+          className="sign-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
           {challenge ? (
             // The six-digit verification code is provided by HeroUI InputOTP (official combination: three fields in a group, short hyphens between groups; retrieved from the card as secondary).
             // The outer TextField only provides required fields, indicating the actual input boxes associated with InputOTP through htmlFor.
-            <TextField fullWidth isInvalid={codeInvalid} isRequired>
+            <TextField key="code" fullWidth isInvalid={codeInvalid} isRequired>
               <Label className="sr-only" htmlFor={codeInputId}>
                 {t('auth.code')}
               </Label>
@@ -382,7 +392,7 @@ export function Login({
                   setCode(value.replace(/\D/g, '').slice(0, 6));
                   if (codeInvalid) {
                     setCodeInvalid(false);
-                    setError('');
+                    setErrorKey(null);
                   }
                 }}
                 pattern={REGEXP_ONLY_DIGITS}
@@ -406,6 +416,7 @@ export function Login({
             </TextField>
           ) : (
             <TextField
+              key="email"
               autoComplete="email"
               autoFocus
               fullWidth
@@ -423,27 +434,49 @@ export function Login({
             </TextField>
           )}
           {error && !codeInvalid ? <ErrorAlert role="alert">{error}</ErrorAlert> : null}
-          <PendingButton fullWidth isPending={busy} type="submit" variant="primary">
+          <PendingButton
+            fullWidth
+            isPending={busy && !resending}
+            isDisabled={resending}
+            type="submit"
+            variant="primary"
+          >
             {challenge ? t('auth.sign_in') : t('auth.send')}
           </PendingButton>
           {challenge ? (
-            <Button
-              fullWidth
-              isDisabled={busy}
-              onPress={() => {
-                setChallenge(null);
-                setCode('');
-                setCodeInvalid(false);
-                setError('');
-              }}
-              variant="ghost"
-            >
-              {t('auth.change_email')}
-            </Button>
+            <div className="sign-buttons">
+              <Button
+                size="sm"
+                type="button"
+                isDisabled={busy}
+                onPress={() => {
+                  setChallenge(null);
+                  setCode('');
+                  setCodeInvalid(false);
+                  setErrorKey(null);
+                }}
+                variant="ghost"
+              >
+                {t('auth.change_email')}
+              </Button>
+              <PendingButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                onPress={() => void submit(true)}
+                isPending={resending}
+                isDisabled={seconds > 0 || (busy && !resending)}
+              >
+                {seconds > 0 ? t('auth.countdown', { seconds }) : t('auth.resend')}
+              </PendingButton>
+            </div>
           ) : null}
         </Form>
+        {!challenge && (
+          <div className="sign-note">{t(expired ? 'auth.expired' : 'auth.restricted')}</div>
+        )}
       </Card>
-      <LocalePicker className="admin-login-locale" showLabel />
+      <LoginTools />
     </main>
   );
 }
@@ -453,21 +486,27 @@ function Dashboard({
   onSignedOut,
 }: {
   session: StoredSession;
-  onSignedOut(): void;
+  onSignedOut(expired?: boolean): void;
 }): React.JSX.Element {
-  const { t, setAccountLocale, registerAccountSync } = useI18n();
+  const { t, locale, setAccountLocale, registerAccountSync } = useI18n();
+  const onSessionExpired = useCallback(() => onSignedOut(true), [onSignedOut]);
   const [view, setView] = useState<View>('overview');
-  const [timingRefreshKey, setTimingRefreshKey] = useState(0);
-  const [feedbackRefreshKey, setFeedbackRefreshKey] = useState(0);
+  const [initialOutcome, setInitialOutcome] =
+    useState<NonNullable<AdminTimingQuery['timingOutcome']>>('all');
+  const [watch, setWatch] = useState(false);
+  const [updated, setUpdated] = useState<Date | null>(null);
+  const requestId = useRef(0);
+  const [pageRefreshKey, setPageRefreshKey] = useState(0);
+
   // In the “Feedback” section, the number of unprocessed comments is displayed as the value of openCount in the list response. If this value is not available, it will be represented as null, and no number will be displayed.
   const [feedbackOpenCount, setFeedbackOpenCount] = useState<number | null>(null);
   const [overview, setOverview] = useState<GetAdminOverviewResponse | null>(null);
   const [email, setEmail] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [speech, setSpeech] = useState<GetAdminSpeechProvidersResponse | null>(null);
-  const [logs, setLogs] = useState<AdminAuditLog[]>([]);
+
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<MessageKey | null>(null);
   const [accessDenied, setAccessDenied] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
@@ -476,17 +515,19 @@ function Dashboard({
     () =>
       subscribeAdminSessionFailure(session.token, (action) => {
         if (action === 'reauth') {
-          onSignedOut();
+          onSignedOut(true);
           return;
         }
+        requestId.current++;
         setAccessDenied(true);
-        setError(t('error.forbidden'));
+        setEmail('');
+        setFeedbackOpenCount(null);
         setOverview(null);
         setUsers([]);
-        setLogs([]);
+
         setSpeech(null);
       }),
-    [session.token, t, onSignedOut],
+    [session.token, onSignedOut],
   );
 
   // The drawer is only suitable for narrow screens: the window folds back when a permanent sidebar appears, preventing the same navigation from opening in two places at the same time.
@@ -512,51 +553,62 @@ function Dashboard({
   );
 
   const load = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
-    setError('');
-    setAccessDenied(false);
+    setError(null);
     try {
-      const [me, nextOverview, nextUsers, nextLogs, nextSpeech, nextFeedback] = await Promise.all([
+      const [me, nextOverview, nextUsers, nextSpeech, nextFeedback] = await Promise.all([
         adminApi.me(session.token),
         adminApi.overview(session.token),
         adminApi.users(session.token),
-        adminApi.auditLogs(session.token),
+
         // Voice strategy reading failure does not affect other panels: fail closed is displayed as unavailable separately.
         adminApi.speechProviders(session.token).catch(() => null),
         // Only the number of unprocessed items is counted for the sidebar here; if the reading fails, it does not affect other panels. The feedback page counts its own items and reports errors separately.
         adminApi.feedbackList(session.token).catch(() => null),
       ]);
+      if (id !== requestId.current) return;
       setEmail(me.user.email);
       // The account locale is the second level of the parsing chain: it is used when the local machine is not explicitly selected, and users do not need to select it again when switching computers.
       setAccountLocale(me.preferences.locale);
       setOverview(nextOverview);
       setUsers(nextUsers.users);
-      setLogs(nextLogs.logs);
+      setUpdated(new Date());
       setSpeech(nextSpeech);
       setFeedbackOpenCount(nextFeedback?.openCount ?? null);
     } catch (reason) {
+      if (id !== requestId.current) return;
       // Only `reauth` can end the session; `give_up` (account removed from the allowlist) and other actions are displayed on the panel.
       // Operators can see the root cause instead of being silently kicked back to the login page.
       if (actionOf(reason) === 'reauth') {
-        onSignedOut();
+        onSignedOut(true);
         return;
       }
       if (reason instanceof ApiError && reason.status === 403 && actionOf(reason) === 'give_up') {
         setAccessDenied(true);
         setOverview(null);
         setUsers([]);
-        setLogs([]);
+
         setSpeech(null);
       }
-      setError(reason instanceof ApiError ? apiErrorText(t, reason) : t('error.load'));
+      setError(reason instanceof ApiError ? reason.messageKey : 'error.load');
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, [onSignedOut, session.token, t]);
+  }, [onSignedOut, session.token, setAccountLocale]);
 
   useEffect(() => {
     void load();
+    return () => {
+      requestId.current++;
+    };
   }, [load]);
+  useEffect(() => {
+    document.title = t(accessDenied ? 'auth.title' : VIEW_TITLES[view]) + ' · Pressay Admin';
+  }, [view, accessDenied, t]);
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, [view]);
 
   const signOut = async () => {
     // Local clearance does not depend on server results, but failure cannot be silent: The token will remain valid on the server until it expires.
@@ -566,12 +618,30 @@ function Dashboard({
     onSignedOut();
   };
 
+  if (accessDenied)
+    return (
+      <main className="scene">
+        <Card className="login-card">
+          <div className="signHeading">
+            <div role="img" aria-label="Pressay" className="admin-login-mark" />
+            <Typography.Heading level={1}>{t('error.forbidden')}</Typography.Heading>
+            <span role="alert" className="muted">
+              {t('auth.admin_entry_help')}
+            </span>
+          </div>
+          <Button onPress={() => void signOut()}>{t('auth.admin_sign_in')}</Button>
+        </Card>
+        <LoginTools />
+      </main>
+    );
   const sidebar = (onNavigated?: () => void) => (
     <SidebarContent
       email={email}
       feedbackOpenCount={feedbackOpenCount}
       loading={loading}
       onNavigate={(next) => {
+        setWatch(false);
+        setInitialOutcome('all');
         setView(next);
         onNavigated?.();
       }}
@@ -581,30 +651,25 @@ function Dashboard({
   );
 
   return (
-    <div className={collapsed ? 'admin-shell admin-collapsed' : 'admin-shell'}>
-      <aside className="admin-sidebar">{sidebar()}</aside>
-      <main className="admin-content" data-view={view}>
-        <div className="admin-topbar">
-          <Button
-            variant="ghost"
-            size="sm"
-            isIconOnly
-            aria-label={t('policy.toggle')}
-            aria-expanded={!collapsed}
-            onPress={() => setCollapsed(!collapsed)}
-          >
-            <IconifyIcon icon={sidebarIcon} width={18} />
-          </Button>
-          <span className="text-muted">{t(groups[view])}</span>
-          <span aria-hidden="true">/</span>
-          {t(VIEW_TITLES[view])}
-        </div>
-        <header className="admin-header">
-          <div className="admin-header-title">
-            {/* Entry for narrow-screen sidebar collapse (Pro template mobile version): sm ghost icon button, hidden by style on wide-screen. */}
+    <div className={collapsed ? 'shell admin-collapsed' : 'shell'}>
+      <aside className="side">{sidebar()}</aside>
+      <main className="canvas" data-view={view}>
+        <header className="top">
+          <div className="row">
+            <Button
+              variant="ghost"
+              size="sm"
+              isIconOnly
+              className="navwide"
+              aria-label={t('policy.toggle')}
+              aria-expanded={!collapsed}
+              onPress={() => setCollapsed(!collapsed)}
+            >
+              <IconifyIcon icon={sidebarIcon} width={18} />
+            </Button>
             <Button
               aria-label={t('nav.open')}
-              className="admin-nav-toggle"
+              className="navmobile"
               isIconOnly
               onPress={() => setNavOpen(true)}
               size="sm"
@@ -612,90 +677,107 @@ function Dashboard({
             >
               <MenuIcon />
             </Button>
-            <div>
-              <Typography.Heading className="admin-page-title" level={1}>
-                {t(VIEW_TITLES[view])}
-              </Typography.Heading>
-              {view === 'policies' && (
-                <Typography color="muted" type="body-sm" className="mt-1">
-                  {t('policy.intro')}
-                </Typography>
-              )}
-            </div>
+            <Typography.Heading level={1}>{t(VIEW_TITLES[view])}</Typography.Heading>
           </div>
-          <Button
-            onPress={() =>
-              view === 'timing' || view === 'enterprise' || view === 'policies'
-                ? setTimingRefreshKey((key) => key + 1)
-                : view === 'feedback'
-                  ? setFeedbackRefreshKey((key) => key + 1)
+          <div className="top-tools row">
+            {updated && !loading && ['overview', 'users'].includes(view) && (
+              <span className="asof">
+                {t('shell.updated', {
+                  time: updated.toLocaleTimeString(locale, {
+                    hourCycle: 'h23',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  }),
+                })}
+              </span>
+            )}
+            <Appearance />
+            <Button
+              isDisabled={loading}
+              aria-label={t('common.refresh')}
+              onPress={() =>
+                !error &&
+                overview &&
+                (view === 'audit' ||
+                  view === 'timing' ||
+                  view === 'enterprise' ||
+                  view === 'policies' ||
+                  view === 'feedback')
+                  ? setPageRefreshKey((key) => key + 1)
                   : void load()
-            }
-            size="sm"
-            variant="outline"
-            className="shrink-0 bg-surface"
-          >
-            <IconifyIcon icon={refreshIcon} width={15} />
-            {t('common.refresh')}
-          </Button>
+              }
+              size="sm"
+              variant="outline"
+              className="top-button"
+            >
+              <IconifyIcon icon={refreshIcon} width={15} />
+              <span className="refresh-label">{t('common.refresh')}</span>
+            </Button>
+          </div>
         </header>
         <div className="admin-page-body">
-          {error ? (
-            <ErrorAlert
-              className="admin-banner grid grid-cols-[auto_minmax(0,1fr)] [&>button]:col-start-2 sm:flex"
-              role="alert"
-              action={
-                accessDenied ? (
-                  <Button onPress={() => void signOut()} variant="secondary">
-                    {t('auth.admin_sign_in')}
-                  </Button>
-                ) : undefined
-              }
-            >
-              {error}
-              {accessDenied ? ` ${t('auth.admin_entry_help')}` : ''}
+          {error && (
+            <ErrorAlert className="mb-4" role="alert">
+              {t(error)}
             </ErrorAlert>
-          ) : null}
+          )}
           {loading ? (
             <LoadingSkeleton label={t('loading.production')}>
               <ViewSkeleton view={view} />
             </LoadingSkeleton>
           ) : null}
-          {!loading && !accessDenied && overview && view === 'overview' ? (
-            <Overview data={overview} users={users} />
+          {!loading && overview && view === 'overview' ? (
+            <Overview
+              data={overview}
+              users={users}
+              onTiming={(outcome) => {
+                setInitialOutcome(outcome);
+                setView('timing');
+              }}
+              onWatch={() => {
+                setWatch(true);
+                setView('users');
+              }}
+            />
           ) : null}
-          {!loading && !accessDenied && overview && view === 'timing' ? (
+          {!loading && overview && view === 'timing' ? (
             <TimingPage
+              initialOutcome={initialOutcome}
               users={users}
               token={session.token}
-              refreshKey={timingRefreshKey}
-              onSessionExpired={onSignedOut}
+              refreshKey={pageRefreshKey}
+              onSessionExpired={onSessionExpired}
             />
           ) : null}
-          {!loading && !accessDenied && view === 'users' ? <Users users={users} /> : null}
-          {!loading && !accessDenied && view === 'policies' ? (
-            <ClientPolicies token={session.token} refreshKey={timingRefreshKey} />
+          {!loading && overview && view === 'users' ? (
+            <Users users={users} initial={watch ? 'watch' : 'all'} />
           ) : null}
-          {!loading && !accessDenied && view === 'speech' ? (
+          {!loading && overview && view === 'policies' ? (
+            <ClientPolicies token={session.token} refreshKey={pageRefreshKey} />
+          ) : null}
+          {!loading && overview && view === 'speech' ? (
             <Speech data={speech} token={session.token} onChanged={(next) => setSpeech(next)} />
           ) : null}
-          {!loading && !accessDenied && view === 'enterprise' ? (
+          {!loading && overview && view === 'enterprise' ? (
             <EnterpriseInquiries
               token={session.token}
-              refreshKey={timingRefreshKey}
-              onSessionExpired={onSignedOut}
+              refreshKey={pageRefreshKey}
+              onSessionExpired={onSessionExpired}
             />
           ) : null}
-          {!loading && !accessDenied && view === 'feedback' ? (
+          {!loading && overview && view === 'feedback' ? (
             <FeedbackPage
               onOpenCount={setFeedbackOpenCount}
-              onSessionExpired={onSignedOut}
+              onSessionExpired={onSessionExpired}
               openCount={feedbackOpenCount}
-              refreshKey={feedbackRefreshKey}
+              refreshKey={pageRefreshKey}
               token={session.token}
             />
           ) : null}
-          {!loading && !accessDenied && view === 'audit' ? <Audit logs={logs} /> : null}
+          {!loading && overview && view === 'audit' ? (
+            <AuditPage token={session.token} key={pageRefreshKey} />
+          ) : null}
         </div>
       </main>
       {/*
@@ -704,12 +786,41 @@ function Dashboard({
       */}
       <Drawer.Backdrop isOpen={navOpen} onOpenChange={setNavOpen} variant="blur">
         <Drawer.Content placement="left">
-          <Drawer.Dialog aria-label={t('nav.label')} className="gap-4 px-3 py-4">
+          <Drawer.Dialog aria-label={t('nav.label')} className="side-sheet">
             {sidebar(() => setNavOpen(false))}
           </Drawer.Dialog>
         </Drawer.Content>
       </Drawer.Backdrop>
     </div>
+  );
+}
+
+// Read a new audit snapshot on entry so recent mutations appear immediately.
+function AuditPage({ token }: { token: string }) {
+  const { t } = useI18n();
+  const [logs, setLogs] = useState<AdminAuditLog[] | null>(null);
+  const [error, setError] = useState<MessageKey | null>(null);
+  useEffect(() => {
+    let active = true;
+    void adminApi.auditLogs(token).then(
+      (result) => {
+        if (active) setLogs(result.logs);
+      },
+      (reason: unknown) => {
+        if (active) setError(reason instanceof ApiError ? reason.messageKey : 'error.load');
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [token]);
+  if (error) return <ErrorAlert role="alert">{t(error)}</ErrorAlert>;
+  return logs ? (
+    <Audit logs={logs} />
+  ) : (
+    <LoadingSkeleton label={t('loading.production')}>
+      <ListSkeleton rows={4} />
+    </LoadingSkeleton>
   );
 }
 
@@ -753,15 +864,15 @@ function SidebarContent({
 }): React.JSX.Element {
   const { t } = useI18n();
   return (
-    <>
-      <div className="flex items-center gap-2 px-2 py-1">
+    <div className="rail">
+      <div className="word">
         <span role="img" aria-label="Pressay" className="admin-wordmark" />
-        <span className="rounded-md bg-background px-2 py-1 text-xs text-muted">Admin</span>
+        <span className="admin-tag">Admin</span>
       </div>
       <nav aria-label={t('nav.label')} className="admin-nav">
         {(['policy.work', 'policy.services', 'policy.contact'] as const).map((group) => (
-          <div key={group} className="grid gap-1">
-            <div className="px-4 pb-1 text-xs text-muted">{t(group)}</div>
+          <div key={group} className="nav-list">
+            <div className="grouptitle">{t(group)}</div>
             {NAV_ITEMS.filter(([id]) => groups[id] === group).map(([id, label]) => (
               <Nav
                 active={view === id}
@@ -776,9 +887,10 @@ function SidebarContent({
           </div>
         ))}
       </nav>
-      <div className="admin-sidebar-footer">
+      <div className="sidebottom">
         <Separator />
-        <div className="admin-identity">
+        <div className="admin-identity row">
+          {email && <AvatarText name={email} />}
           <div className="min-w-0">
             {email || !loading ? (
               <Typography className="admin-identity-email" truncate type="body-sm" weight="medium">
@@ -792,7 +904,7 @@ function SidebarContent({
             </Typography>
           </div>
         </div>
-        <div className="admin-sidebar-actions">
+        <div className="admin-sidebar-actions between">
           <Button className="admin-nav-item" onPress={onSignOut} variant="ghost">
             <NavigationIcon name="logout" />
             {t('common.sign_out')}
@@ -800,7 +912,7 @@ function SidebarContent({
           <LocalePicker className="admin-sidebar-locale" />
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -810,11 +922,14 @@ function ViewSkeleton({ view }: { view: View }): React.JSX.Element {
   if (view === 'overview')
     return (
       <>
-        <MetricSkeletons count={10} />
-        <ListSkeleton rows={2} />
+        <MetricSkeletons count={4} />
+        <div className="pair mt-4">
+          <ListSkeleton rows={5} />
+          <ListSkeleton rows={5} />
+        </div>
       </>
     );
-  if (view === 'timing') return <MetricSkeletons count={19} />;
+  if (view === 'timing') return <MetricSkeletons count={4} />;
   if (view === 'audit') return <ListSkeleton rows={3} />;
   if (view === 'feedback')
     return <TableSkeleton columns={9} label={t('loading.production')} rows={5} />;
@@ -859,7 +974,7 @@ function Nav({
       <NavigationIcon name={icon} />
       {label}
       {count > 0 ? (
-        <Chip className="admin-nav-count" size="sm" variant="soft">
+        <Chip className="admin-nav-count num" size="sm" variant="soft">
           {formatted}
         </Chip>
       ) : null}
@@ -867,35 +982,6 @@ function Nav({
   );
 }
 
-/** The sidebar uses the default Gravity UI icon data of HeroUI, packaged locally. */
-function MetricGroup({ title, cards }: { title: string; cards: Array<[string, string]> }) {
-  return (
-    <section className="metric-group">
-      <Typography.Heading level={2}>{title}</Typography.Heading>
-      <div className="metric-row">
-        {cards.map(([label, value]) => (
-          <MetricCard key={label} label={label} value={value} />
-        ))}
-      </div>
-    </section>
-  );
-}
-function UsageMeter({ used, limit }: { used: number; limit: number | null }) {
-  const { t } = useI18n();
-  if (limit === null || limit <= 0) return null;
-  return (
-    <Meter
-      aria-label={t('users.quota')}
-      className="usage-meter"
-      size="sm"
-      value={Math.min(100, (100 * used) / limit)}
-    >
-      <Meter.Track>
-        <Meter.Fill />
-      </Meter.Track>
-    </Meter>
-  );
-}
 function NavigationIcon({ name }: { name: View | 'logout' }) {
   const icons = {
     overview: houseIcon,
@@ -909,857 +995,6 @@ function NavigationIcon({ name }: { name: View | 'logout' }) {
     logout: logoutIcon,
   };
   return <IconifyIcon aria-hidden="true" className="size-4 flex-none" icon={icons[name]} />;
-}
-
-export function Overview({ data, users }: { data: GetAdminOverviewResponse; users: AdminUser[] }) {
-  const { locale, t } = useI18n();
-  const number = (value: number) => value.toLocaleString(locale);
-  const cumulative = (value: number | undefined) => (value === undefined ? '—' : number(value));
-  const observation = data.dictationObservation;
-  const percent = (numerator: number, denominator: number) =>
-    denominator === 0
-      ? '—'
-      : new Intl.NumberFormat(locale, {
-          style: 'percent',
-          minimumFractionDigits: 1,
-          maximumFractionDigits: 1,
-        }).format(numerator / denominator);
-  const cards: Array<[string, string]> = [
-    [t('metric.users'), number(data.totalUsers)],
-    [t('metric.beta_pro_grants'), number(data.betaProGrantCount)],
-    [t('metric.monthly_pro_total'), cumulative(data.monthlyProUsersTotal)],
-    [t('metric.yearly_pro_total'), cumulative(data.yearlyProUsersTotal)],
-    [t('metric.active_7d'), number(data.activeUsersLast7Days)],
-    [t('metric.direct_delivery'), number(data.directDeliverySuccesses)],
-    [t('metric.weekly_words'), number(data.wordsThisPeriod)],
-    [t('metric.quota_exhausted'), number(data.quotaExhaustedUsers)],
-    [
-      t('metric.dictation_zero_edit'),
-      percent(observation.unmodified, observation.unmodified + observation.modified),
-    ],
-    [
-      t('metric.dictation_observation_failure'),
-      percent(observation.total - observation.unmodified - observation.modified, observation.total),
-    ],
-  ];
-  const nearLimit = users.filter(
-    (user) =>
-      user.wordsLimitPerPeriod !== null &&
-      user.wordsUsedThisPeriod / user.wordsLimitPerPeriod >= 0.8,
-  );
-  return (
-    <>
-      <div className="metrics metric-groups">
-        <MetricGroup title={t('groups.cumulative')} cards={cards.slice(0, 4)} />
-        <MetricGroup title={t('groups.recent')} cards={cards.slice(4, 6)} />
-        <MetricGroup title={t('groups.week')} cards={cards.slice(6)} />
-      </div>
-      <Typography color="muted" type="body-sm">
-        {t('metric.pro_total_help')}
-      </Typography>
-      <Card<'section'> className="rounded-2xl" render={(props) => <section {...props} />}>
-        <Card.Header className="admin-panel-title">
-          <Card.Title className="text-base" render={(props) => <h2 {...props} />}>
-            {t('attention.title')}
-          </Card.Title>
-          <Card.Description>
-            {number(data.runsThisPeriod)} {t('common.runs')}
-          </Card.Description>
-        </Card.Header>
-        <Card.Content className="admin-attention">
-          {nearLimit.map((user, index) => (
-            <Fragment key={user.id}>
-              {index > 0 ? <Separator /> : null}
-              <div className="admin-attention-row">
-                <Typography type="body-sm" weight="medium">
-                  {user.email}
-                </Typography>
-                <Typography className="tabular-nums" color="muted" type="body-sm">
-                  {number(user.wordsUsedThisPeriod)} /{' '}
-                  {user.wordsLimitPerPeriod === null
-                    ? t('common.unlimited')
-                    : number(user.wordsLimitPerPeriod)}{' '}
-                  {t('common.words')}
-                </Typography>
-                <UsageMeter used={user.wordsUsedThisPeriod} limit={user.wordsLimitPerPeriod} />
-              </div>
-            </Fragment>
-          ))}
-          {nearLimit.length === 0 ? <EmptyState>{t('attention.empty')}</EmptyState> : null}
-        </Card.Content>
-      </Card>
-    </>
-  );
-}
-
-export function TimingPage({
-  token,
-  refreshKey,
-  onSessionExpired,
-  users = [],
-}: {
-  token: string;
-  refreshKey: number;
-  onSessionExpired?: () => void;
-  users?: readonly Pick<AdminUser, 'id' | 'email'>[];
-}) {
-  const { t } = useI18n();
-  const [days, setDays] = useState(1);
-  const [version, setVersion] = useState<string | null>(null);
-  const [platform, setPlatform] = useState<'all' | 'macos' | 'windows' | 'ios' | 'android'>('all');
-  const [userId, setUserId] = useState('all');
-  const [productMode, setProductMode] =
-    useState<NonNullable<AdminTimingQuery['timingMode']>>('dictation');
-  const [outcome, setOutcome] = useState<NonNullable<AdminTimingQuery['timingOutcome']>>('all');
-  const [sort, setSort] = useState<TimingSortDescriptor>({
-    column: 'startedAt',
-    direction: 'descending',
-  });
-  const [columns, setColumns] = useState<AdminTimingSort[]>([...TIMING_COLUMNS]);
-  const [data, setData] = useState<GetAdminOverviewResponse | null>(null);
-  const [availableVersions, setAvailableVersions] = useState<string[]>([]);
-  const [availableUserIds, setAvailableUserIds] = useState<string[]>([]);
-  const [retryKey, setRetryKey] = useState(0);
-  const [activeTab, setActiveTab] = useState<'overview' | 'details'>('overview');
-  const [error, setError] = useState('');
-  // The version list is retrieved with the first response; the current value of the previous version dropdown is unknown.
-  const [filtersLoaded, setFiltersLoaded] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    setData(null);
-    setError('');
-    void adminApi
-      .overview(
-        token,
-        {
-          timingDays: days,
-          timingMode: productMode,
-          ...(version === null ? {} : { timingVersion: version }),
-          timingPlatform: platform,
-          timingUserId: userId,
-          timingOutcome: outcome,
-          timingSort: sort.column,
-          timingSortDirection: sort.direction === 'ascending' ? 'asc' : 'desc',
-        },
-        controller.signal,
-      )
-      .then((next) => {
-        if (active) {
-          setAvailableVersions(next.timingFilters?.versions ?? []);
-          setAvailableUserIds(next.timingFilters?.userIds ?? []);
-          setFiltersLoaded(true);
-          setData(next);
-        }
-      })
-      .catch((reason: unknown) => {
-        if (!active) return;
-        if (reason instanceof ApiError && actionOf(reason) === 'reauth') onSessionExpired?.();
-        else setError(t('timing.filter_error'));
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [
-    token,
-    days,
-    version,
-    platform,
-    userId,
-    productMode,
-    outcome,
-    sort,
-    refreshKey,
-    retryKey,
-    onSessionExpired,
-    t,
-  ]);
-  const emailsByUserId = new Map(users.map((user) => [user.id, user.email]));
-  const userOptions = availableUserIds.flatMap((id) => {
-    const email = emailsByUserId.get(id);
-    return email ? [{ id, label: email }] : [];
-  });
-  const selectedVersion =
-    version ?? data?.timingFilters?.version ?? availableVersions[0] ?? 'unrecorded';
-  const filters = (
-    <section className="admin-toolbar-tools" aria-label={t('title.timing')}>
-      {/*
-      Sm tool dropdown on the right side of the Pro Dashboard tool: The filter name is a hidden tag, and the visible value is self-explanatory; switching will hide the old results.
-    */}
-      <ToolDropdown
-        label={t('timing.mode')}
-        onChange={(value) => {
-          setData(null);
-          setProductMode(value as typeof productMode);
-          setVersion(null);
-          setUserId('all');
-          setAvailableVersions([]);
-          setAvailableUserIds([]);
-          setFiltersLoaded(false);
-        }}
-        options={(['dictation', 'translation', 'command'] as const).map((id) => ({
-          id,
-          label: t(`mode.${id}`),
-        }))}
-        value={productMode}
-      />
-      <ToolDropdown
-        label={t('timing.range')}
-        onChange={(value) => {
-          setData(null);
-          setDays(Number(value));
-        }}
-        options={([1, 2, 3, 7, 30, 365] as const).map((value) => ({
-          id: String(value),
-          label: t(`timing.day${value}`),
-        }))}
-        value={String(days)}
-      />
-      <ToolDropdown
-        unknown={filtersLoaded ? undefined : error ? 'failed' : 'loading'}
-        label={t('timing.version')}
-        onChange={(value) => {
-          setData(null);
-          setVersion(value);
-        }}
-        options={availableVersions.map((value) => ({ id: value, label: value }))}
-        value={selectedVersion}
-      />
-      <ToolDropdown
-        label={t('timing.platform')}
-        onChange={(value) => {
-          setData(null);
-          setPlatform(value as typeof platform);
-        }}
-        options={[
-          { id: 'all', label: t('timing.all_platforms') },
-          { id: 'macos', label: 'macOS' },
-          { id: 'windows', label: 'Windows' },
-          { id: 'ios', label: 'iOS' },
-          { id: 'android', label: 'Android' },
-        ]}
-        value={platform}
-      />
-      <ToolDropdown
-        label={t('timing.user_filter')}
-        onChange={(value) => {
-          setData(null);
-          setUserId(value);
-        }}
-        options={[{ id: 'all', label: t('timing.all_users') }, ...userOptions]}
-        value={userId}
-      />
-      <ToolDropdown
-        label={t('timing.outcome')}
-        onChange={(value) => {
-          setData(null);
-          setOutcome(value as typeof outcome);
-        }}
-        options={[
-          { id: 'all', label: t('timing.all_results') },
-          { id: 'delivered', label: t('timing.delivered') },
-          { id: 'failed', label: t('timing.failed') },
-          { id: 'cancelled', label: t('timing.cancelled') },
-          { id: 'empty', label: t('timing.empty_outcome') },
-        ]}
-        value={outcome}
-      />
-    </section>
-  );
-  return (
-    <Timing
-      activeTab={activeTab}
-      data={data}
-      productMode={productMode}
-      error={
-        error ? (
-          <ErrorAlert
-            action={
-              <Button
-                onPress={() => {
-                  setData(null);
-                  setRetryKey((key) => key + 1);
-                }}
-                size="sm"
-                variant="danger"
-              >
-                {t('timing.retry')}
-              </Button>
-            }
-            role="alert"
-          >
-            {error}
-          </ErrorAlert>
-        ) : null
-      }
-      onSessionExpired={onSessionExpired}
-      onTabChange={setActiveTab}
-      token={token}
-      toolbar={filters}
-      columns={columns}
-      sort={sort}
-      onSortChange={(value) => {
-        setData(null);
-        setSort(value);
-      }}
-      tableToolbar={
-        <TimingTableControls
-          columns={columns}
-          sort={sort.column}
-          onColumnsChange={setColumns}
-          onSortChange={(value) => {
-            if (value !== sort.column) {
-              setData(null);
-              setSort({ column: value, direction: 'descending' });
-            }
-          }}
-        />
-      }
-    />
-  );
-}
-
-/**
- * Time-consuming View: Pro Dashboard tool row (left tab, right tool) + tab panel.
- *
- * The tab also often resides in the tool row during data retrieval; when `data` is empty, the panel generates a skeleton according to the shape of the tab. If it fails, a retry prompt bar is displayed.
- */
-export function Timing({
-  data,
-  token,
-  onSessionExpired,
-  activeTab,
-  onTabChange,
-  toolbar,
-  error,
-  columns,
-  tableToolbar,
-  sort,
-  onSortChange,
-  productMode = 'dictation',
-}: {
-  data: GetAdminOverviewResponse | null;
-  productMode?: NonNullable<AdminTimingQuery['timingMode']>;
-  token: string;
-  onSessionExpired?: () => void;
-  activeTab?: 'overview' | 'details';
-  onTabChange?: (tab: 'overview' | 'details') => void;
-  /** Filter on the right side of the tool row. */
-  toolbar?: React.ReactNode;
-  tableToolbar?: React.ReactNode;
-  columns?: readonly AdminTimingSort[];
-  sort?: TimingSortDescriptor;
-  onSortChange?(sort: TimingSortDescriptor): void;
-  /** Prompt for data retrieval failure; when it occurs, the panel shows no skeleton. */
-  error?: React.ReactNode;
-}) {
-  const { locale, t } = useI18n();
-  const [localTab, setLocalTab] = useState<'overview' | 'details'>('overview');
-  const currentTab = activeTab ?? localTab;
-  const changeTab = onTabChange ?? setLocalTab;
-  const duration = (value: number | null) =>
-    value === null
-      ? '—'
-      : new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
-  const timing = data?.stopKeyToDeliveryMs;
-  const encodingFailedCount = new Set(
-    (data?.deliverySamples ?? [])
-      .filter((sample) => sample.outcome === 'failed' && sample.reason === 'audio_encoding_failed')
-      .map((sample) => sample.clientEventId),
-  ).size;
-  const cards: Array<[string, string]> =
-    data && timing
-      ? [
-          [
-            productMode === 'dictation'
-              ? t('latency.sample_count')
-              : t('timing.mode_delivered', { mode: t(`mode.${productMode}`) }),
-            timing.sampleCount.toLocaleString(locale),
-          ],
-          [
-            productMode === 'dictation'
-              ? t('failure_latency.sample_count')
-              : t('timing.mode_failed', { mode: t(`mode.${productMode}`) }),
-            data.stopKeyToFailedMs.sampleCount.toLocaleString(locale),
-          ],
-          [
-            productMode === 'dictation'
-              ? t('latency.dictation_cancelled_count')
-              : t('timing.mode_cancelled', { mode: t(`mode.${productMode}`) }),
-            data.dictationCancelledSampleCount?.toLocaleString(locale) ?? '—',
-          ],
-          [
-            productMode === 'dictation'
-              ? t('latency.dictation_empty_count')
-              : t('timing.mode_empty', { mode: t(`mode.${productMode}`) }),
-            data.dictationEmptySampleCount?.toLocaleString(locale) ?? '—',
-          ],
-          [t('latency.p50'), duration(data.stopKeyToTerminalMs?.p50Ms ?? null)],
-          [t('latency.p95'), duration(data.stopKeyToTerminalMs?.p95Ms ?? null)],
-          [t('latency.p99'), duration(data.stopKeyToTerminalMs?.p99Ms ?? null)],
-          [t('latency.maximum'), duration(data.stopKeyToTerminalMs?.maxMs ?? null)],
-          ...(['p50', 'p95', 'p99', 'max'] as const).map(
-            (key) =>
-              [
-                t(`latency.stop_sent_${key}`),
-                duration(data.stopKeyToStopSentMs?.[`${key}Ms`] ?? null),
-              ] as [string, string],
-          ),
-          [
-            t('latency.file_asr_count'),
-            data.fileAsrEnabledSampleCount?.toLocaleString(locale) ?? '—',
-          ],
-          [
-            t('latency.llm_failure_count'),
-            productMode === 'command'
-              ? '—'
-              : data.llmFailedDeliverySampleCount.toLocaleString(locale),
-          ],
-          [
-            t('latency.llm_timeout_count'),
-            productMode === 'command'
-              ? '—'
-              : data.llmTimeoutDeliverySampleCount.toLocaleString(locale),
-          ],
-          [
-            t('latency.llm_retry_count'),
-            productMode === 'command'
-              ? '—'
-              : data.llmRetryDeliverySampleCount.toLocaleString(locale),
-          ],
-          [
-            t('latency.delivery_over_100_count'),
-            productMode === 'command'
-              ? '—'
-              : data.finalReceivedToDeliveryOver100MsSampleCount.toLocaleString(locale),
-          ],
-          [
-            t('latency.network_transfer_over_400_count'),
-            productMode === 'command'
-              ? '—'
-              : data.networkTransferOver400MsSampleCount.toLocaleString(locale),
-          ],
-          [
-            productMode === 'dictation'
-              ? t('timing.audio_encoding_failed_count')
-              : t('timing.mode_encoding_failed', { mode: t(`mode.${productMode}`) }),
-            encodingFailedCount.toLocaleString(locale),
-          ],
-        ]
-      : [];
-  const pending = (shape: React.ReactNode) =>
-    error ?? <LoadingSkeleton label={t('timing.filter_loading')}>{shape}</LoadingSkeleton>;
-  return (
-    // HeroUI Tabs (react-aria) comes with arrow keys, Home, and End for switching focus; unselected panels are not mounted, so detailed requests are not sent in advance.
-    <Tabs
-      className="gap-4"
-      onSelectionChange={(key) => changeTab(key === 'details' ? 'details' : 'overview')}
-      selectedKey={currentTab}
-    >
-      <div className="admin-toolbar">
-        <Tabs.ListContainer className="admin-tab-list">
-          <Tabs.List aria-label={t('timing.tabs')}>
-            <Tabs.Tab id="overview">
-              {t('timing.tab_overview')}
-              <Tabs.Indicator />
-            </Tabs.Tab>
-            <Tabs.Tab id="details">
-              {t('timing.tab_details')}
-              <Tabs.Indicator />
-            </Tabs.Tab>
-          </Tabs.List>
-        </Tabs.ListContainer>
-        {toolbar}
-      </div>
-      <Typography color="muted" type="body-sm">
-        {t(productMode === 'command' ? 'timing.command_scope' : 'timing.mode_scope', {
-          mode: t(`mode.${productMode}`),
-        })}
-      </Typography>
-      <Tabs.Panel className="admin-tab-panel" id="overview">
-        {data ? (
-          <>
-            <div className="metrics metric-groups">
-              <MetricGroup title={t('groups.samples')} cards={cards.slice(0, 4)} />
-              <MetricGroup title={t('groups.terminal')} cards={cards.slice(4, 8)} />
-              <MetricGroup title={t('groups.stop')} cards={cards.slice(8, 12)} />
-              <MetricGroup title={t('groups.diagnostics')} cards={cards.slice(12)} />
-            </div>
-            <div className="timing-definition">
-              <Typography color="muted" type="body-sm">
-                {t('timing.notes')}
-              </Typography>
-              <ol className="mt-1 list-decimal space-y-1 pl-4 text-muted">
-                <li>{t('timing.sample_definition')}</li>
-                <li>{t('timing.delivery_definition')}</li>
-                <li>{t('timing.failure_definition')}</li>
-                <li>{t('timing.percentile_definition')}</li>
-              </ol>
-            </div>
-          </>
-        ) : (
-          pending(<MetricSkeletons count={19} />)
-        )}
-      </Tabs.Panel>
-      <Tabs.Panel className="admin-tab-panel" id="details">
-        {tableToolbar}
-        {data ? (
-          <TimingSampleBrowser
-            sort={sort}
-            onSortChange={onSortChange}
-            columns={columns}
-            samples={data.deliverySamples}
-            token={token}
-            onSessionExpired={onSessionExpired}
-          />
-        ) : (
-          pending(<TimingDetailSkeleton columns={columns} />)
-        )}
-      </Tabs.Panel>
-    </Tabs>
-  );
-}
-
-function Users({ users }: { users: AdminUser[] }) {
-  const { locale, t } = useI18n();
-  const [query, setQuery] = useState('');
-  const visible = useMemo(
-    () => users.filter((user) => user.email.toLowerCase().includes(query.toLowerCase())),
-    [query, users],
-  );
-  const number = (value: number) => value.toLocaleString(locale);
-  return (
-    <section className="admin-section">
-      <div className="admin-section-title">
-        <Typography.Heading className="admin-section-heading" level={2}>
-          {t('users.count', { count: number(visible.length) })}
-        </Typography.Heading>
-        <SearchField
-          aria-label={t('users.search')}
-          className="admin-search"
-          onChange={setQuery}
-          value={query}
-        >
-          <SearchField.Group>
-            <SearchField.SearchIcon />
-            <SearchField.Input placeholder={t('users.search')} />
-          </SearchField.Group>
-        </SearchField>
-      </div>
-      <Table className="admin-table">
-        <Table.ScrollContainer>
-          <Table.Content aria-label={t('title.users')}>
-            <Table.Header>
-              <Table.Column isRowHeader>{t('users.user')}</Table.Column>
-              <Table.Column>{t('users.weekly')}</Table.Column>
-              <Table.Column>{t('users.total')}</Table.Column>
-              <Table.Column>{t('users.quota')}</Table.Column>
-              <Table.Column>{t('users.source')}</Table.Column>
-              <Table.Column>{t('users.last_active')}</Table.Column>
-            </Table.Header>
-            <Table.Body>
-              {visible.map((user) => (
-                <Table.Row id={user.id} key={user.id}>
-                  <Table.Cell>
-                    <Typography type="body-sm" weight="medium">
-                      {user.email}
-                    </Typography>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <CellLines
-                      primary={`${number(user.wordsUsedThisPeriod)} ${t('common.words')}`}
-                      secondary={`${number(user.runsThisPeriod)} ${t('common.runs')}`}
-                    />
-                    <UsageMeter used={user.wordsUsedThisPeriod} limit={user.wordsLimitPerPeriod} />
-                  </Table.Cell>
-                  <Table.Cell>
-                    <CellLines
-                      primary={`${number(user.totalWords)} ${t('common.words')}`}
-                      secondary={`${number(user.totalRuns)} ${t('common.runs')}`}
-                    />
-                  </Table.Cell>
-                  <Table.Cell>
-                    {user.wordsLimitPerPeriod === null
-                      ? t('common.unlimited')
-                      : number(user.wordsLimitPerPeriod)}
-                  </Table.Cell>
-                  <Table.Cell>
-                    <StatusChip color={ENTITLEMENT_CHIP_COLORS[user.entitlementSource]}>
-                      {t(ENTITLEMENT_SOURCE_LABELS[user.entitlementSource])}
-                    </StatusChip>
-                  </Table.Cell>
-                  <Table.Cell>{formatTime(user.lastActiveAt, locale)}</Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Content>
-        </Table.ScrollContainer>
-      </Table>
-    </section>
-  );
-}
-
-/** Primary and secondary rows in table cells: the primary row text, with the secondary row in muted font. */
-function CellLines({
-  primary,
-  secondary,
-}: {
-  primary: React.ReactNode;
-  secondary: React.ReactNode;
-}): React.JSX.Element {
-  return (
-    <>
-      <Typography type="body-sm">{primary}</Typography>
-      <Typography color="muted" type="body-xs">
-        {secondary}
-      </Typography>
-    </>
-  );
-}
-
-export function Audit({ logs }: { logs: AdminAuditLog[] }) {
-  const { locale, t } = useI18n();
-  const actionLabel = (action: AdminAuditLog['action']) => t(AUDIT_ACTION_LABELS[action]);
-  return (
-    <Card<'section'> className="admin-audit rounded-2xl" render={(props) => <section {...props} />}>
-      {logs.length ? (
-        logs.map((log, index) => (
-          <Fragment key={log.id}>
-            {index > 0 ? <Separator /> : null}
-            <article className="admin-audit-entry">
-              <div className="admin-audit-target">
-                <Typography type="body-sm" weight="medium">
-                  {log.targetEmail ?? t(AUDIT_TARGET_FALLBACKS[log.action])}
-                </Typography>
-                <StatusChip color="default">{actionLabel(log.action)}</StatusChip>
-              </div>
-              {/* The reason for playing the recording is a fixed sentence written on the server side, which is synonymous with the action tag and does not change with the interface language, so it is not displayed repeatedly. */}
-              {log.action === 'feedback_audio_accessed' ? null : (
-                <Typography type="body-sm">{log.reason}</Typography>
-              )}
-              {/* The snapshot of the feedback audit only includes "which item, was there a recording at that time", without any text. */}
-              {log.before && 'feedbackId' in log.before ? (
-                <Typography color="muted" type="body-xs">
-                  {t('audit.feedback_snapshot', {
-                    id: log.before.feedbackId,
-                    audio: t(FEEDBACK_AUDIO_STATE_LABELS[log.before.audioState]),
-                  })}
-                </Typography>
-              ) : null}
-              <Typography color="muted" type="body-xs">
-                {log.actorEmail} · {formatTime(log.createdAt, locale)}
-              </Typography>
-            </article>
-          </Fragment>
-        ))
-      ) : (
-        <EmptyState>{t('audit.empty')}</EmptyState>
-      )}
-    </Card>
-  );
-}
-
-function Speech({
-  data,
-  token,
-  onChanged,
-}: {
-  data: GetAdminSpeechProvidersResponse | null;
-  token: string;
-  onChanged(next: GetAdminSpeechProvidersResponse): void;
-}) {
-  const { t } = useI18n();
-  const [pending, setPending] = useState<AdminSpeechProvider | null>(null);
-  if (!data) return <ErrorAlert role="alert">{t('error.load')}</ErrorAlert>;
-  return (
-    <>
-      <section className="admin-section">
-        <div className="admin-section-title">
-          <Typography.Heading className="admin-section-heading" level={2}>
-            {t('speech.revision', { revision: data.revision })}
-          </Typography.Heading>
-        </div>
-        <Table className="admin-table">
-          <Table.ScrollContainer>
-            <Table.Content aria-label={t('title.speech')}>
-              <Table.Header>
-                <Table.Column isRowHeader>{t('speech.provider')}</Table.Column>
-                <Table.Column>{t('speech.model')}</Table.Column>
-                <Table.Column>{t('speech.region')}</Table.Column>
-                <Table.Column>{t('speech.privacy')}</Table.Column>
-                <Table.Column>{t('speech.runtimes')}</Table.Column>
-                <Table.Column>{''}</Table.Column>
-                <Table.Column className="admin-table-action">{''}</Table.Column>
-              </Table.Header>
-              <Table.Body>
-                {data.providers.map((provider) => (
-                  <Table.Row id={provider.id} key={provider.id}>
-                    <Table.Cell>
-                      <Typography type="body-sm" weight="medium">
-                        {provider.displayName}
-                      </Typography>
-                      <Typography color="muted" type="body-xs">
-                        {provider.id} ·{' '}
-                        {provider.autoEligible
-                          ? t('speech.auto_eligible')
-                          : t('speech.manual_only')}
-                      </Typography>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Typography color="muted" type="body-xs">
-                        {provider.model}
-                      </Typography>
-                    </Table.Cell>
-                    <Table.Cell>{provider.processingRegion}</Table.Cell>
-                    {/* Link: HeroUI Link. Default: link color (foreground color), underline only when hovered. */}
-                    <Table.Cell>
-                      <Link href={provider.privacyPolicyUrl} rel="noreferrer" target="_blank">
-                        {t('speech.privacy')}
-                      </Link>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <CellLines
-                        primary={
-                          provider.requiredCapabilities.length > 0
-                            ? provider.requiredCapabilities.join(', ')
-                            : t('speech.capabilities_none')
-                        }
-                        secondary={t('speech.selected_accounts', {
-                          count: provider.selectedAccounts,
-                        })}
-                      />
-                    </Table.Cell>
-                    <Table.Cell>
-                      <StatusChip
-                        color={
-                          PROVIDER_STATUS_CHIP_COLORS[provider.enabled ? 'enabled' : 'disabled']
-                        }
-                      >
-                        {provider.enabled ? t('speech.enabled') : t('speech.disabled')}
-                      </StatusChip>
-                    </Table.Cell>
-                    {/* Inline entry based on Pro order table: View and edit classes are set to tertiary, destructive entries (disabled) are set to danger-soft. */}
-                    <Table.Cell className="admin-table-action">
-                      <Button
-                        onPress={() => setPending(provider)}
-                        size="sm"
-                        variant={provider.enabled ? 'danger-soft' : 'tertiary'}
-                      >
-                        {provider.enabled ? t('speech.disable') : t('speech.enable')}
-                      </Button>
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table.Content>
-          </Table.ScrollContainer>
-        </Table>
-      </section>
-      {pending ? (
-        <SpeechDialog
-          expectedRevision={data.revision}
-          enabledProviderIds={data.providers
-            .filter((provider) => provider.enabled)
-            .map((provider) => provider.id)}
-          provider={pending}
-          token={token}
-          onClose={() => setPending(null)}
-          onRefreshed={onChanged}
-          onSaved={(next) => {
-            setPending(null);
-            onChanged(next);
-          }}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function SpeechDialog({
-  expectedRevision,
-  enabledProviderIds,
-  provider,
-  token,
-  onClose,
-  onRefreshed,
-  onSaved,
-}: {
-  expectedRevision: number;
-  enabledProviderIds: readonly string[];
-  provider: AdminSpeechProvider;
-  token: string;
-  onClose(): void;
-  /** Concurrency conflict after rereading directory: Parent update revision and start-stop collection, dialog boxes remain in place allowing retries. */
-  onRefreshed(next: GetAdminSpeechProvidersResponse): void;
-  onSaved(next: GetAdminSpeechProvidersResponse): void;
-}) {
-  const { t } = useI18n();
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const enabling = !provider.enabled;
-  const confirmText = enabling
-    ? t('speech.confirm_enable', { name: provider.displayName })
-    : t('speech.confirm_disable', {
-        name: provider.displayName,
-        count: provider.selectedAccounts,
-        minutes: Math.ceil(provider.maxCredentialTtlSeconds / 60),
-      });
-  const save = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      // Strategy is the only verifiable fact: derive the target set from the current directory and replace the entire set.
-      await adminApi.replaceSpeechPolicy(token, {
-        enabledProviderIds: enabling
-          ? [...enabledProviderIds, provider.id]
-          : enabledProviderIds.filter((id) => id !== provider.id),
-        reason,
-        expectedRevision,
-      });
-      // Writing the response is just a snapshot of the strategy; re-reading the directory view (including selectedAccounts) once.
-      onSaved(await adminApi.speechProviders(token));
-    } catch (value) {
-      setError(value instanceof ApiError ? apiErrorText(t, value) : t('error.save'));
-      // `reread_then_retry`: The expectedRevision has expired. The directory will be re-pulled automatically to refresh the revision. Retrying is allowed only after the start/stop collection is completed.
-      // If the re-lifting itself fails, the old snapshot will be retained, and the error message has prompted operations to manually refresh.
-      if (actionOf(value) === 'reread_then_retry') {
-        await adminApi
-          .speechProviders(token)
-          .then(onRefreshed)
-          .catch(() => undefined);
-      }
-      setBusy(false);
-    }
-  };
-  // Disabling is a destructive action: the wording, danger status icon, and button, along with the two-step process of "open dialog box → fill in reasons → confirm", collectively convey the intention to terminate.
-  return (
-    <AdminDialog
-      action={
-        <PendingButton
-          isDisabled={reason.trim().length < 3}
-          isPending={busy}
-          onPress={() => void save()}
-          variant={enabling ? 'primary' : 'danger'}
-        >
-          {enabling ? t('speech.enable') : t('speech.disable')}
-        </PendingButton>
-      }
-      description={confirmText}
-      heading={provider.displayName}
-      onClose={onClose}
-      status={enabling ? 'accent' : 'danger'}
-    >
-      <ReasonField
-        hint={reason.trim().length < 3}
-        onChange={setReason}
-        placeholder={t('speech.reason_placeholder')}
-        value={reason}
-      />
-      {error ? <ErrorAlert role="alert">{error}</ErrorAlert> : null}
-    </AdminDialog>
-  );
 }
 
 const rootElement = document.getElementById('root');

@@ -1,4 +1,4 @@
-import { ADMIN_TIMING_SORT_SCHEMA, type AdminTimingSort } from '@pressay/contracts';
+import type { AdminTimingSort } from '@pressay/contracts';
 import type { MessageKey, useI18n } from './i18n.js';
 
 export type TimingSortDescriptor = {
@@ -6,34 +6,42 @@ export type TimingSortDescriptor = {
   direction: 'ascending' | 'descending';
 };
 
-export const TIMING_COLUMNS = ADMIN_TIMING_SORT_SCHEMA.options.filter(
-  (id) =>
-    id !== 'stopKeyToAsrFinishedMs' &&
-    id !== 'tailFullInputChars' &&
-    id !== 'tailFullOutputChars' &&
-    id !== 'platform',
-);
-const labels: Record<AdminTimingSort, { message: MessageKey } | { text: string }> = {
-  audioDurationMs: { message: 'timing.audio_duration' },
-  startedAt: { message: 'timing.started_at' },
-  stopKeyToDeliveryMs: { message: 'timing.sample_duration' },
-  fileAsrEnabled: { message: 'timing.file_asr_enabled' },
-  stopKeyToStopSentMs: { message: 'timing.stop_key_to_stop_sent' },
-  stopKeyToAsrFinishedMs: { text: 'stop_key_to_asr_finished_ms' },
-  stopSentToFinalReceivedMs: { message: 'timing.client_stop_to_final' },
-  finalReceivedToDeliveryMs: { message: 'timing.final_delivery' },
-  networkTransferMs: { message: 'timing.network' },
-  stopReceivedToFinalSendMs: { message: 'timing.server_stop_to_final' },
-  tailMs: { message: 'timing.llm_race_latency' },
-  settlementMs: { message: 'timing.settlement_latency' },
-  tailFullInputChars: { text: 'tail_full_input_chars' },
-  tailFullOutputChars: { text: 'tail_full_output_chars' },
-  platform: { message: 'timing.client_os' },
-};
+export function defaultTimingSort(column: AdminTimingSort): TimingSortDescriptor {
+  return { column, direction: column === 'platform' ? 'ascending' : 'descending' };
+}
+
+const labels = {
+  startedAt: ['timing.started_at', 'timing.start'],
+  platform: ['timing.client_os', 'timing.platform_name'],
+  outcome: ['timing.outcome', 'timing.outcome'],
+  stopKeyToDeliveryMs: ['timing.sample_duration', 'timing.terminal'],
+  stopKeyToStopSentMs: ['timing.stop_key_to_stop_sent', 'timing.stop'],
+  networkTransferMs: ['timing.network', 'timing.network_short'],
+  fileAsrEnabled: ['timing.file_asr_enabled', 'timing.file'],
+  audioDurationMs: ['timing.audio_duration', 'timing.audio_duration'],
+  stopSentToFinalReceivedMs: ['timing.client_stop_to_final', 'timing.stop_to_final'],
+  finalReceivedToDeliveryMs: ['timing.final_delivery', 'timing.insertion'],
+  stopReceivedToFinalSendMs: ['timing.server_stop_to_final', 'timing.server'],
+  tailMs: ['timing.llm_race_latency', 'timing.race'],
+  settlementMs: ['timing.settlement_latency', 'timing.settlement'],
+} satisfies Partial<Record<AdminTimingSort | 'outcome', [MessageKey, MessageKey]>>;
+export type TimingColumn = keyof typeof labels;
+export const TIMING_COLUMNS = Object.keys(labels) as TimingColumn[];
+export const TIMING_SORTS = TIMING_COLUMNS.filter((id) => id !== 'outcome');
+export const DEFAULT_TIMING_COLUMNS: TimingColumn[] = [
+  'startedAt',
+  'platform',
+  'outcome',
+  'stopKeyToDeliveryMs',
+  'stopKeyToStopSentMs',
+  'networkTransferMs',
+  'fileAsrEnabled',
+];
+
 export function timingColumnLabel(
-  column: AdminTimingSort,
+  column: TimingColumn,
   t: ReturnType<typeof useI18n>['t'],
+  compact = false,
 ): string {
-  const label = labels[column];
-  return 'message' in label ? t(label.message) : label.text;
+  return t(labels[column][compact ? 1 : 0]);
 }
