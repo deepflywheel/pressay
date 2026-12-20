@@ -6,7 +6,12 @@ import { Button, Dropdown, Label } from '@heroui/react';
 import type { AdminTimingSort } from '@pressay/contracts';
 import { useI18n } from './i18n.js';
 import { DropdownChevron } from './ui.js';
-import { TIMING_COLUMNS, timingColumnLabel } from './timing-columns.js';
+import {
+  TIMING_COLUMNS,
+  TIMING_SORTS,
+  timingColumnLabel,
+  type TimingColumn,
+} from './timing-columns.js';
 
 export function TimingTableControls({
   columns,
@@ -14,21 +19,21 @@ export function TimingTableControls({
   onColumnsChange,
   onSortChange,
 }: {
-  columns: readonly AdminTimingSort[];
+  columns: readonly TimingColumn[];
   sort: AdminTimingSort;
-  onColumnsChange(columns: AdminTimingSort[]): void;
+  onColumnsChange(columns: TimingColumn[]): void;
   onSortChange(sort: AdminTimingSort): void;
 }) {
   const { t } = useI18n();
   return (
-    <div className="timing-table-tools">
+    <div className="row">
       <Dropdown>
         <Button aria-label={t('timing.columns')} size="sm" variant="tertiary">
           <Icon aria-hidden="true" icon={columnsIcon} width={16} height={16} />
           {t('timing.columns')}
           <DropdownChevron />
         </Button>
-        <Dropdown.Popover className="admin-tool-menu" placement="bottom start">
+        <Dropdown.Popover className="admin-tool-menu" placement="bottom end">
           <Dropdown.Menu
             aria-label={t('timing.visible_columns')}
             selectionMode="multiple"
@@ -58,18 +63,18 @@ export function TimingTableControls({
           {t('timing.sort')}
           <DropdownChevron />
         </Button>
-        <Dropdown.Popover className="admin-tool-menu" placement="bottom start">
+        <Dropdown.Popover className="admin-tool-menu" placement="bottom end">
           <Dropdown.Menu
             aria-label={t('timing.sort_column')}
             selectionMode="single"
             disallowEmptySelection
             selectedKeys={[sort]}
             onAction={(key) => {
-              const column = TIMING_COLUMNS.find((id) => id === key);
+              const column = TIMING_SORTS.find((id) => id === key);
               if (column) onSortChange(column);
             }}
           >
-            {TIMING_COLUMNS.map((id) => (
+            {TIMING_SORTS.map((id) => (
               <Dropdown.Item id={id} key={id} textValue={timingColumnLabel(id, t)}>
                 <Dropdown.ItemIndicator />
                 <Label>{timingColumnLabel(id, t)}</Label>

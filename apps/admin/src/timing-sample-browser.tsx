@@ -1,10 +1,11 @@
 import { DetailDrawer } from './ui.js';
-import React, { useEffect, useMemo, useState } from 'react';
-import type { AdminTimingDetail, AdminDeliverySample, AdminTimingSort } from '@pressay/contracts';
-import { Button, EmptyState, Typography } from '@heroui/react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { AdminTimingDetail, AdminDeliverySample } from '@pressay/contracts';
+import { Pages } from './parts.js';
+import { EmptyState, Typography } from '@heroui/react';
 import { adminApi, ApiError } from './api.js';
 import { useI18n, type MessageKey } from './i18n.js';
-import type { TimingSortDescriptor } from './timing-columns.js';
+import type { TimingColumn, TimingSortDescriptor } from './timing-columns.js';
 import { TimingDetails, TimingSamplesTable } from './timing-details.js';
 
 const PAGE_SIZE = 10;
@@ -28,14 +29,14 @@ export function TimingSampleBrowser({
   samples: readonly AdminDeliverySample[];
   token: string;
   onSessionExpired?: () => void;
-  columns?: readonly AdminTimingSort[];
+  columns?: readonly TimingColumn[];
   sort?: TimingSortDescriptor;
   onSortChange?(sort: TimingSortDescriptor): void;
 }) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const [pagination, setPagination] = useState({ samples, token, page: 0 });
   const [selection, setSelection] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
+  const requeue = useRef<((eventId: string) => void) | null>(null);
   const [state, setState] = useState<PageState | null>(null);
   const page = pagination.samples === samples && pagination.token === token ? pagination.page : 0;
   const visible = useMemo(
@@ -52,10 +53,12 @@ export function TimingSampleBrowser({
   useEffect(() => {
     const controller = new AbortController();
     setState({ samples, token, page, details: {}, errors: {} });
-    let cursor = 0;
+    const queue = visible.map((sample) => sample.clientEventId);
+    let running = 0;
     const worker = async () => {
-      while (!controller.signal.aborted && cursor < visible.length) {
-        const eventId = visible[cursor++]!.clientEventId;
+      running++;
+      while (!controller.signal.aborted && queue.length > 0) {
+        const eventId = queue.shift()!;
         try {
           const { sample } = await adminApi.timingSample(token, eventId, controller.signal);
           if (controller.signal.aborted) return;
@@ -82,10 +85,25 @@ export function TimingSampleBrowser({
           );
         }
       }
+      running--;
+    };
+    // A retry shares the page queue and concurrency limit without evicting successful rows.
+    requeue.current = (eventId) => {
+      setState((previous) => {
+        if (!previous) return previous;
+        const errors = { ...previous.errors };
+        delete errors[eventId];
+        return { ...previous, errors };
+      });
+      queue.unshift(eventId);
+      if (running < CONCURRENCY) void worker();
     };
     void Promise.all(Array.from({ length: Math.min(CONCURRENCY, visible.length) }, worker));
-    return () => controller.abort();
-  }, [samples, visible, token, page, retry, onSessionExpired]);
+    return () => {
+      controller.abort();
+      requeue.current = null;
+    };
+  }, [samples, visible, token, page, onSessionExpired]);
 
   const notes = (
     <footer className="timing-notes">
@@ -105,7 +123,6 @@ export function TimingSampleBrowser({
         {notes}
       </>
     );
-  const pages = Math.ceil(samples.length / PAGE_SIZE);
   const goTo = (next: number) => {
     setSelection(null);
     setPagination({ samples, token, page: next });
@@ -131,30 +148,15 @@ export function TimingSampleBrowser({
           error: current?.errors[sample.clientEventId] ?? null,
         }))}
         onInspect={setSelection}
-        onRetry={() => {
-          setSelection(null);
-          setRetry((value) => value + 1);
-        }}
+        onRetry={(eventId) => requeue.current?.(eventId)}
       />
       <footer className="timing-pagination">
-        <Typography color="muted" type="body-sm">
-          {t('timing.page', {
-            count: samples.length.toLocaleString(locale),
-            page: (page + 1).toLocaleString(locale),
-            pages: pages.toLocaleString(locale),
-          })}
-        </Typography>
-        <Button isDisabled={page === 0} onPress={() => goTo(page - 1)} size="sm" variant="tertiary">
-          {t('timing.previous')}
-        </Button>
-        <Button
-          isDisabled={page + 1 === pages}
-          onPress={() => goTo(page + 1)}
-          size="sm"
-          variant="tertiary"
-        >
-          {t('timing.next')}
-        </Button>
+        <Pages
+          total={samples.length}
+          size={PAGE_SIZE}
+          page={page + 1}
+          setPage={(next) => goTo(next - 1)}
+        />
       </footer>
       {notes}
       <DetailDrawer
@@ -163,7 +165,12 @@ export function TimingSampleBrowser({
         onClose={() => setSelection(null)}
         wide
       >
-        {selected ? <TimingDetails data={selected} /> : null}
+        {selected ? (
+          <TimingDetails
+            data={selected}
+            sample={visible.find((sample) => sample.clientEventId === selection)}
+          />
+        ) : null}
       </DetailDrawer>
     </section>
   );

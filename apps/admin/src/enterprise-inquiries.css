@@ -1,0 +1,69 @@
+.inq-panel {
+  container: inquiry/inline-size;
+}
+.inq-panel td:first-child .row {
+  width: max-content;
+}
+.inq-panel .inq-preview {
+  width: clamp(138px, 20cqw, 275px);
+  white-space: normal;
+
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.inq-panel .inq-preview:not(.inq-small) {
+  display: -webkit-box;
+}
+.inq-panel .inq-search input {
+  text-overflow: ellipsis;
+}
+.inq-email {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.inq-email button {
+  flex: none;
+  color: var(--muted);
+}
+@container inquiry (max-width:620px) {
+  .inq-panel td,
+  .inq-panel th {
+    padding-inline: 10px;
+  }
+}
+.inq-panel .inq-search {
+  max-width: 100%;
+  flex-direction: row;
+}
+.inq-panel .inq-search .data-search {
+  min-width: 0;
+  width: min(360px, 58cqw);
+}
+.inq-panel .inq-contact,
+.inq-panel .inq-card .row {
+  max-width: clamp(160px, 20cqw, 300px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container inquiry (max-width: 580px) {
+  .inq-panel .inq-search {
+    width: 100%;
+  }
+  .inq-panel .inq-search .data-search {
+    flex: 1;
+    width: auto;
+  }
+  .inq-panel td .inq-card .row {
+    width: auto;
+    max-width: 100%;
+  }
+}

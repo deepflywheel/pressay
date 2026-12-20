@@ -23,7 +23,7 @@ import {
   TextField,
   Typography,
 } from '@heroui/react';
-import type { AdminUser, DisplayLocale } from '@pressay/contracts';
+import type { AdminUser } from '@pressay/contracts';
 import React from 'react';
 
 import { useI18n } from './i18n.js';
@@ -34,39 +34,6 @@ import { useI18n } from './i18n.js';
  * Appearance details are only available in the product behavior: colors, rounded corners, shadows, and styles are all taken from the HeroUI default theme.
  * Here, only decisions are made on "which information uses which HeroUI component and which semantic color", without drawing any approximations.
  */
-
-/**
- * One card per metric: The `article` format is easy to locate per card, and the HeroUI Card (`surface`) is used for the surface.
- * Tag is Card.Description, value is HeroUI Typography; `data-metric-value` is the test anchor point for the value.
- * The rounded corners are set to 16px according to the KPI cards in the Pro Dashboard.
- */
-export function MetricCard({
-  label,
-  value,
-  description,
-}: {
-  label: string;
-  value: string;
-  description?: string;
-}): React.JSX.Element {
-  return (
-    <Card<'article'>
-      className="admin-metric rounded-2xl"
-      render={(props) => <article {...props} />}
-    >
-      <Card.Description<'small'>
-        className="admin-metric-label"
-        render={(props) => <small {...props} />}
-      >
-        {label}
-      </Card.Description>
-      <Typography className="admin-metric-value" data-metric-value="" weight="semibold">
-        {value}
-      </Typography>
-      {description && <Card.Description>{description}</Card.Description>}
-    </Card>
-  );
-}
 
 export interface SelectOption {
   readonly id: string;
@@ -133,12 +100,14 @@ export function ToolDropdown({
   value,
   onChange,
   unknown,
+  icon,
 }: {
   label: string;
   options: readonly SelectOption[];
   value: string;
   onChange(value: string): void;
   unknown?: 'loading' | 'failed';
+  icon?: React.ReactNode;
 }): React.JSX.Element {
   const selected = options.find((option) => option.id === value)?.label ?? '—';
   return (
@@ -150,6 +119,7 @@ export function ToolDropdown({
         size="sm"
         variant="tertiary"
       >
+        {icon}
         <span className="admin-filter-value">
           {unknown === 'loading' ? (
             <Skeleton className="my-1 h-3 w-12 rounded-lg" />
@@ -242,7 +212,7 @@ export function LoadingSkeleton({
   );
 }
 
-/** Metric Card Skeleton: The same card, same grid and row height as MetricCard, with only the labels and values replaced by Skeleton bars. */
+/** Placeholders for the overview metrics. */
 export function MetricSkeletons({ count }: { count: number }): React.JSX.Element {
   return (
     <div className="metrics">
@@ -336,7 +306,7 @@ type ChipColor = NonNullable<ChipVariants['color']>;
 
 /**
  * The entitlement source badge for Pro represents Pressay itself and uses the soft accent-blue variant.
- * Separate coverage is a temporary state that requires operational attention, classified as warning soft; free is neutral. None of these three are successfully reused.
+ * Free accounts use the neutral chip.
  */
 export const ENTITLEMENT_CHIP_COLORS = {
   free: 'default',
@@ -464,14 +434,6 @@ export function ReasonField({
   );
 }
 
-export function formatTime(value: string | null, locale: DisplayLocale): string {
-  return value
-    ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-        new Date(value),
-      )
-    : '—';
-}
-
 export function DetailDrawer({
   title,
   open,
@@ -493,15 +455,17 @@ export function DetailDrawer({
         if (!next) onClose();
       }}
     >
-      <Drawer.Content placement="left">
+      <Drawer.Content placement="right">
         <Drawer.Dialog
-          className={wide ? 'admin-detail-drawer timing-detail-drawer' : 'admin-detail-drawer'}
+          className={
+            wide ? 'sheet admin-detail-drawer timing-detail-drawer' : 'sheet admin-detail-drawer'
+          }
         >
           <Drawer.CloseTrigger aria-label={t('common.close')} />
-          <Drawer.Header className="admin-detail-header">
+          <Drawer.Header className="sheetHead admin-detail-header">
             <Drawer.Heading>{title}</Drawer.Heading>
           </Drawer.Header>
-          <Drawer.Body className="admin-detail-body">{children}</Drawer.Body>
+          <Drawer.Body className="sheetBody admin-detail-body">{children}</Drawer.Body>
         </Drawer.Dialog>
       </Drawer.Content>
     </Drawer.Backdrop>

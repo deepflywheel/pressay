@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET_ADMIN_AUDIT_LOGS_RESPONSE_SCHEMA } from '@pressay/contracts';
 
 import { adminApi, ApiError } from './api.js';
+import { weeklyVolume } from './overview.js';
 import { ADMIN_LOCALE_KEY, LocaleProvider, useI18n } from './i18n.js';
 import { App, Audit, Login, Overview, Timing, TimingPage } from './main.js';
 
@@ -407,7 +408,7 @@ const timingOverview = {
   periodEndsAt: '2026-10-05T00:00:00.000Z',
 };
 
-it('管理侧栏只展示完整字标，概览显示十张运营卡片，切换耗时页可刷新指标', async () => {
+it('管理侧栏只展示完整字标，概览显示四项核心数字，切换耗时页可刷新指标', async () => {
   const user = userEvent.setup();
   localStorage.setItem('pressay.admin.binding', JSON.stringify({ token: 'browser.token-1' }));
   vi.spyOn(adminApi, 'me').mockResolvedValue({
@@ -423,9 +424,9 @@ it('管理侧栏只展示完整字标，概览显示十张运营卡片，切换�
       <App />
     </LocaleProvider>,
   );
-  await screen.findByText('Users (cumulative)');
+  await screen.findByText('Total users');
 
-  expect(await screen.findAllByRole('article')).toHaveLength(10);
+  expect(await screen.findAllByRole('article')).toHaveLength(4);
   expect(screen.getByRole('img', { name: 'Pressay' }).classList.contains('admin-wordmark')).toBe(
     true,
   );
@@ -437,37 +438,34 @@ it('管理侧栏只展示完整字标，概览显示十张运营卡片，切换�
   await user.click(screen.getByRole('button', { name: 'Timing' }));
 
   expect(screen.getByRole('heading', { name: 'Timing' })).toBeTruthy();
-  await screen.findByText('Time from stop to terminal in ms (P95)');
-  const cards = screen.getAllByRole('article');
-
-  expect(cards).toHaveLength(19);
-  expect(cards.map((card) => card.querySelector('small')?.textContent)).toEqual([
-    'Dictation delivery samples',
-    'Dictation failure samples',
-    'Dictation cancellation samples',
-    'Dictation silent-audio samples',
-    'Time from stop to terminal in ms (P50)',
-    'Time from stop to terminal in ms (P95)',
-    'Time from stop to terminal in ms (P99)',
-    'Time from stop to terminal in ms (Max)',
-    ...['P50', 'P95', 'P99', 'Max'].map(
-      (key) => `Time from stop shortcut press to client sending stop in ms (${key})`,
-    ),
-    'File ASR fallback samples',
-    'LLM failure samples',
-    'LLM timeout samples',
-    'LLM retry samples',
-    'final_received_to_delivery_ms > 100 samples',
-    'Network transfer time > 400ms samples',
-    'Dictations with Opus failure',
+  await screen.findByText('Dictation delivery samples');
+  const cards = Array.from(document.querySelectorAll('.lat-outcome'));
+  expect(cards.map((card) => card.querySelector('[data-metric-value]')?.textContent)).toEqual([
+    '4',
+    '2',
+    '3',
+    '5',
   ]);
-  expect(within(cards[0]!).getByText('4')).toBeTruthy();
-  expect(within(cards[4]!).getByText('1,000')).toBeTruthy();
-  expect(within(cards[1]!).getByText('2')).toBeTruthy();
-  expect(within(cards[2]!).getByText('3')).toBeTruthy();
+  const bars = screen.getAllByRole('img', { name: /Time from stop/ });
+  expect(bars).toHaveLength(8);
+  expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual(
+    ['P50', 'P95', 'P99', 'Max'].flatMap((key, i) => [
+      'Time from stop to terminal in ms (' + key + ') · ' + ['1,000', '2,300', '2,390', '2,400'][i],
+      'Time from stop shortcut press to client sending stop in ms (' + key + ') · —',
+    ]),
+  );
   expect(
-    screen.getByText(/failed task samples \+ cancelled task samples \+ silent-audio task samples/),
-  ).toBeTruthy();
+    Array.from(document.querySelectorAll('.lat-measures dt'), (node) => node.textContent),
+  ).toEqual([
+    'File ASR fallback',
+    'Opus encoding failures',
+    'LLM call failures',
+    'LLM timeouts',
+    'LLM retries',
+    'Insertion > 100 ms',
+    'Network > 400 ms',
+  ]);
+  expect(screen.getByRole('button', { name: 'Definitions' })).toBeTruthy();
   overview.mockResolvedValue({
     ...timingOverview,
     stopKeyToDeliveryMs: { ...timingOverview.stopKeyToDeliveryMs, sampleCount: 12345 },
@@ -478,15 +476,15 @@ it('管理侧栏只展示完整字标，概览显示十张运营卡片，切换�
 
   await user.click(screen.getByRole('button', { name: 'Overview' }));
 
-  expect(screen.getAllByRole('article')).toHaveLength(10);
+  expect(screen.getAllByRole('article')).toHaveLength(4);
   expect(screen.queryByText(/sample count/)).toBeNull();
 });
 
 it.each([
-  ['en-US', 'Dictations with Opus failure', 'Dictation failure samples'],
-  ['zh-CN', 'Opus 失败口述次数', '口述失败样本数'],
+  ['en-US', 'Opus encoding failures', 'Dictation failure samples'],
+  ['zh-CN', 'Opus 编码失败', '口述失败样本数'],
 ])(
-  'pressay-rf-2026-10-30-3：%s 的末尾 Opus 卡片按事件去重，失败总数包含全部失败',
+  'pressay-rf-2026-10-30-3：%s 的 Opus 指标按事件去重，失败总数包含全部失败',
   async (locale, title, failureTitle) => {
     sessionStorage.setItem(ADMIN_LOCALE_KEY, locale!);
     const rows = Array.from({ length: 15 }, (_, index) => ({
@@ -521,14 +519,12 @@ it.each([
         <TimingPage token="test-token" refreshKey={0} />
       </LocaleProvider>,
     );
-    const opusCard = (await screen.findByText(title!)).closest('article')!;
+    const opusCard = (await screen.findByText(title!)).parentElement!;
 
     expect(within(opusCard).getByText('15')).toBeTruthy();
-    expect(screen.getAllByRole('article').at(-1)).toBe(opusCard);
-    expect(
-      within(screen.getByText(failureTitle!).closest('article')!).getByText('17'),
-    ).toBeTruthy();
-    expect(screen.getAllByRole('article')).toHaveLength(19);
+    expect(screen.getAllByRole('term')[1]!.parentElement).toBe(opusCard);
+    expect(within(screen.getByText(failureTitle!).closest('button')!).getByText('17')).toBeTruthy();
+    expect(document.querySelectorAll('[data-metric-value]')).toHaveLength(19);
     overview.mockResolvedValue({ ...timingOverview, deliverySamples: [] });
     rerender(
       <LocaleProvider>
@@ -536,7 +532,7 @@ it.each([
       </LocaleProvider>,
     );
     await waitFor(() =>
-      expect(within(screen.getByText(title!).closest('article')!).getByText('0')).toBeTruthy(),
+      expect(within(screen.getByText(title!).parentElement!).getByText('0')).toBeTruthy(),
     );
   },
 );
@@ -593,7 +589,7 @@ it('耗时两个 tab 分隔概览与详情，筛选和刷新保留当前 tab', a
   expect(screen.queryByRole('heading', { name: 'Timing details' })).toBeNull();
 });
 
-it.each([0, 1, 1234])('LLM 超时样本数显示 %i', (count) => {
+it.each([0, 1, 1234])('LLM 超时显示 %i', (count) => {
   render(
     <LocaleProvider>
       <Timing
@@ -605,15 +601,15 @@ it.each([0, 1, 1234])('LLM 超时样本数显示 %i', (count) => {
       />
     </LocaleProvider>,
   );
-  const card = screen.getByText('LLM timeout samples').closest('article')!;
+  const card = screen.getByText('LLM timeouts').parentElement!;
 
   expect(within(card).getByText(new Intl.NumberFormat('en-US').format(count))).toBeTruthy();
-  expect(screen.getAllByRole('article')[14]).toBe(card);
+  expect(screen.getAllByRole('term')[3]!.parentElement).toBe(card);
 });
 
 it.each([
-  ['en-US', 'LLM timeout samples'],
-  ['zh-CN', 'LLM 超时样本数'],
+  ['en-US', 'LLM timeouts'],
+  ['zh-CN', 'LLM 超时'],
 ])('LLM 超时样本以 %s 显示准确标题', (locale, title) => {
   sessionStorage.setItem(ADMIN_LOCALE_KEY, locale!);
   render(
@@ -622,10 +618,10 @@ it.each([
     </LocaleProvider>,
   );
 
-  expect(within(screen.getByText(title!).closest('article')!).getByText('1')).toBeTruthy();
+  expect(within(screen.getByText(title!).parentElement!).getByText('1')).toBeTruthy();
 });
 
-it.each(['en-US', 'zh-CN'])('耗时页 %s 的新计数卡片展示整数与固定顺序', (locale) => {
+it.each(['en-US', 'zh-CN'])('耗时页 %s 的双分位图和诊断指标按固定顺序展示整数', (locale) => {
   sessionStorage.setItem(ADMIN_LOCALE_KEY, locale);
   render(
     <LocaleProvider>
@@ -644,59 +640,56 @@ it.each(['en-US', 'zh-CN'])('耗时页 %s 的新计数卡片展示整数与固�
       />
     </LocaleProvider>,
   );
-  const cards = screen.getAllByRole('article');
-
-  expect(cards).toHaveLength(19);
-  for (const [index, value] of [1000, 2300, 2390, 2400].entries()) {
-    expect(
-      within(cards[index + 4]!).getByText(
-        new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value),
-      ),
-    ).toBeTruthy();
-  }
+  const bars = screen.getAllByRole('img');
+  expect(bars).toHaveLength(8);
+  expect(document.querySelectorAll('[data-metric-value]')).toHaveLength(19);
   for (const [index, key] of ['P50', 'P95', 'P99', 'Max'].entries()) {
-    expect(cards[index + 8]!.querySelector('small')!.textContent).toBe(
+    const terminal =
+      locale === 'en-US'
+        ? `Time from stop to terminal in ms (${key})`
+        : `按下结束快捷键到终态(${key})`;
+    const stop =
       locale === 'en-US'
         ? `Time from stop shortcut press to client sending stop in ms (${key})`
-        : `按下结束快捷键到客户端发出 stop(${key})`,
-    );
-    expect(within(cards[index + 8]!).getByText(String([250, 450, 490, 500][index]))).toBeTruthy();
+        : `按下结束快捷键到客户端发出 stop(${key})`;
+    const endValue = ['1,000', '2,300', '2,390', '2,400'][index]!;
+    const stopValue = ['250', '450', '490', '500'][index]!;
+    expect(bars[index * 2]!.getAttribute('aria-label')).toBe(terminal + ' · ' + endValue);
+    expect(bars[index * 2 + 1]!.getAttribute('aria-label')).toBe(stop + ' · ' + stopValue);
+    expect(bars[index * 2]!.textContent).toBe(endValue);
+    expect(bars[index * 2 + 1]!.textContent).toBe(stopValue);
   }
-
   expect(screen.queryByText(/ASR.*600|asr_finished_ms > 600/)).toBeNull();
-  expect(cards[12]!.querySelector('small')!.textContent).toBe(
-    locale === 'en-US' ? 'File ASR fallback samples' : '文本ASR启用样本数',
-  );
-  expect(within(cards[12]!).getByText('1,234')).toBeTruthy();
-  expect(cards[15]!.querySelector('small')!.textContent).toBe(
-    locale === 'en-US' ? 'LLM retry samples' : 'LLM 重试样本数',
-  );
-  expect(within(cards[15]!).getByText('0')).toBeTruthy();
-  expect(cards[16]!.querySelector('small')!.textContent).toBe(
-    locale === 'en-US'
-      ? 'final_received_to_delivery_ms > 100 samples'
-      : '最终文本上屏 > 100 ms 样本数',
-  );
-  expect(within(cards[16]!).getByText('2,345')).toBeTruthy();
-  expect(within(cards[17]!).getByText('5,678')).toBeTruthy();
-  expect(cards[17]!.querySelector('small')!.textContent).toBe(
-    locale === 'en-US' ? 'Network transfer time > 400ms samples' : '网络传输延时 > 400 ms 样本数',
-  );
-  expect(cards.slice(4, 8).map((card) => card.querySelector('small')!.textContent)).toEqual(
+  expect(screen.getAllByRole('term').map((item) => item.textContent)).toEqual(
     locale === 'en-US'
       ? [
-          'Time from stop to terminal in ms (P50)',
-          'Time from stop to terminal in ms (P95)',
-          'Time from stop to terminal in ms (P99)',
-          'Time from stop to terminal in ms (Max)',
+          'File ASR fallback',
+          'Opus encoding failures',
+          'LLM call failures',
+          'LLM timeouts',
+          'LLM retries',
+          'Insertion > 100 ms',
+          'Network > 400 ms',
         ]
       : [
-          '按下结束快捷键到终态(P50)',
-          '按下结束快捷键到终态(P95)',
-          '按下结束快捷键到终态(P99)',
-          '按下结束快捷键到终态(Max)',
+          '文件 ASR 恢复启用',
+          'Opus 编码失败',
+          'LLM 调用失败',
+          'LLM 超时',
+          'LLM 重试',
+          '上屏耗时 > 100 ms',
+          '网络传输 > 400 ms',
         ],
   );
+  expect(screen.getAllByRole('definition').map((item) => item.textContent)).toEqual([
+    '1,234',
+    '0',
+    '0',
+    '0',
+    '0',
+    '2,345',
+    '5,678',
+  ]);
   expect(screen.queryByText(/Client local time > 600ms|Failure rate|失败率/)).toBeNull();
   expect(screen.queryByText(/sample count/)).toBeNull();
   expect(screen.queryByText(/stop to failure in ms|结束录音后失败毫秒数/)).toBeNull();
@@ -731,14 +724,13 @@ it('全部样本无有效计时时耗时显示破折号、计数显示零', () =
   );
   for (const suffix of ['P50', 'P95', 'P99', 'Max']) {
     expect(
-      within(
-        screen.getByText(`Time from stop to terminal in ms (${suffix})`).closest('article')!,
-      ).getByText('—'),
-    ).toBeTruthy();
+      screen.getByRole('img', { name: `Time from stop to terminal in ms (${suffix}) · —` })
+        .textContent,
+    ).toBe('—');
   }
 
   expect(
-    within(screen.getByText('Dictation delivery samples').closest('article')!).getByText('0'),
+    within(screen.getByText('Dictation delivery samples').closest('button')!).getByText('0'),
   ).toBeTruthy();
 });
 
@@ -762,19 +754,15 @@ it.each([
     );
 
     expect(
-      within(screen.getByText('Dictation zero-edit rate (UTC week)').closest('article')!).getByText(
-        zeroEdit,
-      ),
+      screen.getByRole('img', { name: 'Dictation zero-edit rate (UTC week) ' + zeroEdit }),
     ).toBeTruthy();
-    expect(
-      within(
-        screen.getByText('Dictation observation failure rate (UTC week)').closest('article')!,
-      ).getByText(failure),
-    ).toBeTruthy();
+    expect(document.querySelector('.hub .major')?.textContent).toBe(zeroEdit);
+    expect(document.querySelector('.legend .sub')?.textContent).toBe(failure);
+    expect(document.querySelector('.quality-circle')?.innerHTML).not.toMatch(/NaN|Infinity/u);
   },
 );
 
-it.each([['zh-CN', '口述零编辑率（UTC本周）', '口述观察失败率（UTC本周）']])(
+it.each([['zh-CN', '口述零编辑率（UTC本周）', '观察失败']])(
   '口述指标支持 %s',
   (locale, zeroEdit, failure) => {
     sessionStorage.setItem(ADMIN_LOCALE_KEY, locale!);
@@ -784,12 +772,12 @@ it.each([['zh-CN', '口述零编辑率（UTC本周）', '口述观察失败率�
       </LocaleProvider>,
     );
 
-    expect(screen.getByText(zeroEdit!)).toBeTruthy();
+    expect(screen.getByRole('img', { name: zeroEdit + ' —' })).toBeTruthy();
     expect(screen.getByText(failure!)).toBeTruthy();
   },
 );
 
-it.each(['en-US', 'zh-CN'])('四类口述计数与备注以 %s 展示且不再显示总数卡片', (locale) => {
+it.each(['en-US', 'zh-CN'])('四类口述计数、占比与统计口径以 %s 展示', async (locale) => {
   sessionStorage.setItem(ADMIN_LOCALE_KEY, locale);
   render(
     <LocaleProvider>
@@ -803,9 +791,8 @@ it.each(['en-US', 'zh-CN'])('四类口述计数与备注以 %s 展示且不再�
       />
     </LocaleProvider>,
   );
-  const cards = screen.getAllByRole('article');
-
-  expect(cards.slice(0, 4).map((card) => card.querySelector('small')?.textContent)).toEqual(
+  const cards = Array.from(document.querySelectorAll('.lat-outcome'));
+  expect(cards.map((card) => card.querySelector('.sr-only')?.textContent)).toEqual(
     locale === 'zh-CN'
       ? ['口述交付样本数', '口述失败样本数', '口述主动取消样本数', '口述音频无声样本数']
       : [
@@ -815,15 +802,23 @@ it.each(['en-US', 'zh-CN'])('四类口述计数与备注以 %s 展示且不再�
           'Dictation silent-audio samples',
         ],
   );
-  expect(
-    cards.slice(0, 4).map((card) => card.querySelector('[data-metric-value]')?.textContent),
-  ).toEqual(['4', '2', '1,234', '0']);
-  expect(
-    screen.queryByText(locale === 'zh-CN' ? '口述总样本数' : 'Dictation total samples', {
-      selector: 'small',
-    }),
-  ).toBeNull();
-  expect(document.querySelector('.timing-definition li')?.textContent).toBe(
+  expect(cards.map((card) => card.querySelector('[data-metric-value]')?.textContent)).toEqual([
+    '4',
+    '2',
+    '1,234',
+    '0',
+  ]);
+  expect(cards.map((card) => card.querySelector('.lat-stat span')?.textContent)).toEqual([
+    '0.3%',
+    '0.2%',
+    '99.5%',
+    '0.0%',
+  ]);
+  expect(screen.getByText('1,240')).toBeTruthy();
+  expect(cards[3]!.hasAttribute('disabled')).toBe(true);
+  const title = locale === 'zh-CN' ? '统计口径' : 'Definitions';
+  await userEvent.setup().click(screen.getByRole('button', { name: title }));
+  expect(screen.getByRole('dialog', { name: title }).textContent).toContain(
     locale === 'zh-CN'
       ? '任务总样本数 = 任务交付样本数 + 任务失败样本数 + 任务主动取消样本数 + 任务音频无声样本数。待补报事件收到后补入。'
       : 'Total task samples = delivered task samples + failed task samples + cancelled task samples + silent-audio task samples. Pending reports are included upon receipt.',
@@ -844,13 +839,14 @@ it('旧服务端缺失新增指标时显示未知，真实零值保留', () => {
       />
     </LocaleProvider>,
   );
-  for (const title of [
-    'Dictation cancellation samples',
-    'Dictation silent-audio samples',
-    'Time from stop to terminal in ms (P99)',
-  ]) {
-    expect(within(screen.getByText(title).closest('article')!).getByText('—')).toBeTruthy();
+  for (const title of ['Dictation cancellation samples', 'Dictation silent-audio samples']) {
+    expect(
+      screen.getByText(title).closest('button')!.querySelector('[data-metric-value]')?.textContent,
+    ).toBe('—');
   }
+  expect(
+    screen.getByRole('img', { name: 'Time from stop to terminal in ms (P99) · —' }).textContent,
+  ).toBe('—');
   rerender(
     <LocaleProvider>
       <Timing
@@ -864,58 +860,48 @@ it('旧服务端缺失新增指标时显示未知，真实零值保留', () => {
       />
     </LocaleProvider>,
   );
-  for (const title of [
-    'Dictation cancellation samples',
-    'Dictation silent-audio samples',
-    'Time from stop to terminal in ms (P99)',
-  ]) {
-    expect(within(screen.getByText(title).closest('article')!).getByText('0')).toBeTruthy();
+  for (const title of ['Dictation cancellation samples', 'Dictation silent-audio samples']) {
+    expect(
+      screen.getByText(title).closest('button')!.querySelector('[data-metric-value]')?.textContent,
+    ).toBe('0');
   }
+  expect(
+    screen.getByRole('img', { name: 'Time from stop to terminal in ms (P99) · 0' }).textContent,
+  ).toBe('0');
 });
 
 it.each([
   [
     'en-US',
-    [
-      'Users (cumulative)',
-      'Beta Pro claims (cumulative)',
-      'Monthly Pro users (all time)',
-      'Annual Pro users (all time)',
-      'Active users (rolling 7 days)',
-      'Direct inserts (rolling 7 days)',
-      'Words (UTC week)',
-      'Quota exhausted (UTC week)',
-      'Dictation zero-edit rate (UTC week)',
-      'Dictation observation failure rate (UTC week)',
-    ],
+    ['Total users', 'Active users', 'Direct insertions', 'Words processed'],
+    ['Beta Pro claims (cumulative)', 'Monthly Pro users (all time)', 'Annual Pro users (all time)'],
+    'Out of quota: 7',
   ],
   [
     'zh-CN',
-    [
-      '用户（累计）',
-      '公测 Pro 领取（累计）',
-      '月付Pro用户（累计）',
-      '年付Pro用户（累计）',
-      '活跃用户（近7天滚动）',
-      '直写成功（近7天滚动）',
-      '字数（UTC本周）',
-      '额度耗尽（UTC 本周）',
-      '口述零编辑率（UTC本周）',
-      '口述观察失败率（UTC本周）',
-    ],
+    ['累计用户', '活跃用户', '直写成功', '本周处理字数'],
+    ['公测 Pro 领取（累计）', '月付Pro用户（累计）', '年付Pro用户（累计）'],
+    '7 个账户已耗尽',
   ],
-])('概览 %s 的十张卡片按统计范围标注且保持顺序', (locale, labels) => {
-  sessionStorage.setItem(ADMIN_LOCALE_KEY, locale);
-  const { container } = render(
-    <LocaleProvider>
-      <Overview data={timingOverview} users={[]} />
-    </LocaleProvider>,
-  );
-
-  expect(
-    Array.from(container.querySelectorAll('.metrics article small'), (label) => label.textContent),
-  ).toEqual(labels);
-});
+] as const)(
+  '概览 %s 保留四项核心指标、三项 Pro 统计、额度与两项质量指标',
+  (locale, labels, pro, quota) => {
+    sessionStorage.setItem(ADMIN_LOCALE_KEY, locale);
+    const { container } = render(
+      <LocaleProvider>
+        <Overview data={{ ...timingOverview, quotaExhaustedUsers: 7 }} users={[]} />
+      </LocaleProvider>,
+    );
+    const text = (selector: string) =>
+      Array.from(container.querySelectorAll(selector), (item) => item.textContent);
+    expect(text('.kpi .between > span:first-child')).toEqual(labels);
+    expect(text('.kpi .major')).toEqual(['12', '8', '18', '2,000']);
+    expect(text('.pro-row .between span')).toEqual(pro);
+    expect(text('.pro-row b')).toEqual(['3', '—', '—']);
+    expect(container.querySelector('.attention .caption')?.textContent).toContain(quota);
+    expect(text('.hub .major, .legend .sub')).toEqual(['—', '—']);
+  },
+);
 
 it('耗时筛选默认最新版本与 UTC 今天，切换平台时旧响应不能回填', async () => {
   const user = userEvent.setup();
@@ -952,7 +938,7 @@ it('耗时筛选默认最新版本与 UTC 今天，切换平台时旧响应不�
   await choose(user, 'Operating system', 'Windows');
   await waitFor(() =>
     expect(
-      within(screen.getByText('Dictation delivery samples').closest('article')!).getByText('8'),
+      within(screen.getByText('Dictation delivery samples').closest('button')!).getByText('8'),
     ).toBeTruthy(),
   );
   slow.resolve({
@@ -1091,7 +1077,7 @@ it.each([
     '10-14 – 10-15',
     'UTC date range',
     [
-      'Last 1 UTC day',
+      'Today · UTC',
       'Last 2 UTC days',
       'Last 3 UTC days',
       'Last 7 UTC days',
@@ -1164,18 +1150,18 @@ it('整页加载取 HeroUI Skeleton 按指标卡形状占位，读屏只听到�
   const status = await screen.findByRole('status');
 
   expect(status.textContent).toBe('Loading production data…');
-  // Skeleton block inert: Not visible or focusable for screen readers; eight indicator cards and a list of items to be focused are each occupied, with old data not displayed.
+  // Skeleton block inert: Not visible or focusable for screen readers; four key metrics and two panels are each occupied, with old data not displayed.
   const skeleton = container.querySelector('[inert]')!;
 
   expect(skeleton.getAttribute('aria-hidden')).toBe('true');
-  expect(skeleton.querySelectorAll('.metrics > .rounded-2xl')).toHaveLength(10);
+  expect(skeleton.querySelectorAll('.metrics > .rounded-2xl')).toHaveLength(4);
   expect(skeleton.querySelectorAll('.skeleton').length).toBeGreaterThan(16);
   expect(screen.queryAllByRole('article')).toHaveLength(0);
   // The administrator email in the sidebar header is also filled with Skeleton placeholders, without any blank spaces.
   expect(container.querySelector('.admin-identity .skeleton')).not.toBeNull();
   me.resolve({ user: { email: 'admin@example.com' }, preferences: { locale: 'en-US' } });
 
-  expect(await screen.findAllByRole('article')).toHaveLength(10);
+  expect(await screen.findAllByRole('article')).toHaveLength(4);
   expect(container.querySelector('.skeleton')).toBeNull();
   expect(screen.queryByRole('status')).toBeNull();
 });
@@ -1234,7 +1220,7 @@ it('窄屏导航按钮以 HeroUI Drawer 自左滑出同一份侧栏，点选导�
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
-it('耗时工具行：tab 在左、四个 sm 工具下拉在右；取数期间 tab 常驻，面板出骨架与短状态', async () => {
+it('耗时工具行：tab 在左、六个 sm 工具下拉在右；取数期间 tab 常驻，面板出骨架与短状态', async () => {
   const user = userEvent.setup();
   const slow = deferred<typeof timingOverview>();
   const ready = {
@@ -1264,7 +1250,7 @@ it('耗时工具行：tab 在左、四个 sm 工具下拉在右；取数期间 t
   expect(filters.parentElement).toBe(toolbar);
   expect(toolbar.firstElementChild!.contains(tablist)).toBe(true);
   expect(screen.getByRole('status').textContent).toBe('Loading timing data…');
-  expect(container.querySelector('[inert] .metrics')!.children).toHaveLength(19);
+  expect(container.querySelectorAll('[inert] .lat-skeleton')).toHaveLength(2);
   expect(screen.queryAllByRole('article')).toHaveLength(0);
   // The tool dropdown is HeroUI Select secondary, and the filter name is Hidden Tag; the visible value is self-evident.
   for (const label of [
@@ -1288,7 +1274,8 @@ it('耗时工具行：tab 在左、四个 sm 工具下拉在右；取数期间 t
   expect(selectTrigger('Client version').querySelector('.skeleton')).not.toBeNull();
   slow.resolve(ready);
 
-  expect(await screen.findAllByRole('article')).toHaveLength(19);
+  expect(await screen.findAllByRole('img')).toHaveLength(8);
+  expect(document.querySelectorAll('[data-metric-value]')).toHaveLength(19);
   expect(selectedText('Client version')).toBe('1.10.0');
   expect(selectTrigger('Client version').hasAttribute('disabled')).toBe(false);
   expect(screen.queryByRole('status')).toBeNull();
@@ -1338,11 +1325,12 @@ it('耗时首次取数失败：tab 与筛选仍在工具行，面板出 danger �
 
   await user.click(retry);
 
-  expect(await screen.findAllByRole('article')).toHaveLength(19);
+  expect(await screen.findAllByRole('img')).toHaveLength(8);
+  expect(document.querySelectorAll('[data-metric-value]')).toHaveLength(19);
   expect(selectedText('Client version')).toBe('1.10.0');
 });
 
-it('详情四个筛选复用 sm tertiary 菜单与前置对号，版本只列实际版本，筛选仍按原值提交', async () => {
+it('详情六个筛选复用 sm tertiary 菜单与前置对号，版本只列实际版本，筛选仍按原值提交', async () => {
   const id = '00000000-0000-4000-8000-000000000001';
   const overview = vi.spyOn(adminApi, 'overview').mockResolvedValue({
     ...timingOverview,
@@ -1388,7 +1376,7 @@ it('详情四个筛选复用 sm tertiary 菜单与前置对号，版本只列实
     await user.keyboard('{Escape}');
   }
   const before = overview.mock.calls.length;
-  await choose(user, 'UTC date range', 'Last 1 UTC day');
+  await choose(user, 'UTC date range', 'Today · UTC');
 
   expect(overview).toHaveBeenCalledTimes(before);
   expect(screen.getByText('No task samples in this period.')).toBeTruthy();
@@ -1461,7 +1449,7 @@ it('侧栏底部退出与语言小地球共用一行，语言菜单仍可切换'
   expect(screen.getByRole('button', { name: '退出' })).toBeTruthy();
 });
 
-it('耗时概览与详情复用同一组四个菜单按钮，切换 tab 保留筛选和前置选中标记', async () => {
+it('耗时概览与详情复用同一组六个菜单按钮，切换 tab 保留筛选和前置选中标记', async () => {
   vi.spyOn(adminApi, 'overview').mockResolvedValue({
     ...timingOverview,
     timingFilters: {
@@ -1529,10 +1517,14 @@ it.each(['en-US', 'zh-CN'])('%s 两个 tab 共用版本选项，新增版本同�
   const versionLabel = chinese ? '客户端版本' : 'Client version';
   await waitFor(() => expect(selectedText(versionLabel)).toBe('1.10.0'));
   const row = screen.getByRole('region', { name: chinese ? '耗时' : 'Timing' });
-  const triggers = within(row).getAllByRole('button');
+  const filters = () =>
+    within(row)
+      .getAllByRole('button')
+      .filter((button) => button.hasAttribute('aria-haspopup'));
+  const triggers = filters();
   for (const tab of [chinese ? '概览' : 'Overview', chinese ? '详情' : 'Details']) {
     await user.click(screen.getByRole('tab', { name: tab }));
-    expect(within(row).getAllByRole('button')).toEqual(triggers);
+    expect(filters()).toEqual(triggers);
     expect(optionKeys(await openOptions(user, versionLabel))).toEqual(['1.10.0', '1.9.0']);
     await user.keyboard('{Escape}');
   }
@@ -1550,7 +1542,7 @@ it.each(['en-US', 'zh-CN'])('%s 两个 tab 共用版本选项，新增版本同�
   await waitFor(() => expect(overview.mock.calls.at(-1)?.[1]?.timingVersion).toBe('1.11.0'));
   await user.click(screen.getByRole('tab', { name: chinese ? '概览' : 'Overview' }));
 
-  expect(within(row).getAllByRole('button')).toEqual(triggers);
+  expect(filters()).toEqual(triggers);
   expect(selectedText(versionLabel)).toBe('1.11.0');
   expect(optionKeys(await openOptions(user, versionLabel))).toEqual(['1.11.0', '1.10.0', '1.9.0']);
 });
@@ -1629,15 +1621,14 @@ it.each([undefined, null, 0] as const)(
       </LocaleProvider>,
     );
     for (const key of ['P50', 'P95', 'P99', 'Max']) {
-      const card = screen
-        .getByText(`Time from stop shortcut press to client sending stop in ms (${key})`)
-        .closest('article')!;
-      expect(within(card).getByText(value === 0 ? '0' : '—')).toBeTruthy();
+      const expected = value === 0 ? '0' : '—';
+      const name = `Time from stop shortcut press to client sending stop in ms (${key}) · ${expected}`;
+      expect(screen.getByRole('img', { name }).textContent).toBe(expected);
     }
   },
 );
 
-it.each(['en-US', 'zh-CN'])('%s 第5至8张使用全部样本耗时，不借用交付样本聚合', (locale) => {
+it.each(['en-US', 'zh-CN'])('%s 终态分位图使用全部样本耗时，不借用交付样本聚合', async (locale) => {
   sessionStorage.setItem(ADMIN_LOCALE_KEY, locale);
   render(
     <LocaleProvider>
@@ -1656,13 +1647,17 @@ it.each(['en-US', 'zh-CN'])('%s 第5至8张使用全部样本耗时，不借用�
       />
     </LocaleProvider>,
   );
-  const cards = screen.getAllByRole('article');
-  for (const [index, value] of ['2,000', '5,000', '6,000', '7,000'].entries()) {
-    expect(within(cards[index + 4]!).getByText(value)).toBeTruthy();
-  }
-
-  expect(within(cards[0]!).getByText('4')).toBeTruthy();
-  expect(document.querySelector('.timing-definition')?.textContent).toContain(
+  expect(
+    screen
+      .getAllByRole('img')
+      .filter((_, i) => i % 2 === 0)
+      .map((bar) => bar.textContent),
+  ).toEqual(['2,000', '5,000', '6,000', '7,000']);
+  expect(document.querySelector('.lat-outcome [data-metric-value]')?.textContent).toBe('4');
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: locale === 'zh-CN' ? '统计口径' : 'Definitions' }));
+  expect(screen.getByRole('dialog').textContent).toContain(
     locale === 'zh-CN'
       ? '均统计当前筛选下的全部任务样本'
       : 'use all task outcomes in the current filters',
@@ -1675,7 +1670,7 @@ it('[admin.billing-metrics-unknown-ui] 付费累计人数缺失显示破折号�
       <Overview data={timingOverview} users={[]} />
     </LocaleProvider>,
   );
-  const card = (name: string) => screen.getByText(name).closest('article')!;
+  const card = (name: string) => screen.getByText(name).closest<HTMLElement>('.pro-row')!;
 
   expect(within(card('Monthly Pro users (all time)')).getByText('—')).toBeTruthy();
   rerender(
@@ -1692,7 +1687,7 @@ it('[admin.billing-metrics-unknown-ui] 付费累计人数缺失显示破折号�
   expect(screen.getByText(/A user can appear in both totals/u)).toBeTruthy();
 });
 
-it('Billing审计记录使用账务标签，不误标为语音服务或提供写入口', () => {
+it('Billing审计记录使用账务标签，不误标为语音服务或提供写入口', async () => {
   render(
     <LocaleProvider>
       <Audit
@@ -1723,7 +1718,13 @@ it('Billing审计记录使用账务标签，不误标为语音服务或提供写
   expect(screen.getByText('Billing operation')).toBeTruthy();
   expect(screen.getByText('Billing')).toBeTruthy();
   expect(screen.queryByText('Speech service')).toBeNull();
-  expect(screen.queryByRole('button')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: /View operation/ }));
+  const panel = await screen.findByRole('dialog', { name: 'Operation details' });
+  expect(within(panel).getByText('refund_decision')).toBeTruthy();
+  expect(within(panel).getByText('1,500')).toBeTruthy();
+  expect(within(panel).getAllByRole('button')).toEqual([
+    within(panel).getByRole('button', { name: 'Close' }),
+  ]);
 });
 
 it('切换三模式重置版本与用户，概览和详情复用筛选并拒绝迟到响应', async () => {
@@ -1772,7 +1773,7 @@ it('切换三模式重置版本与用户，概览和详情复用筛选并拒绝�
     stopKeyToDeliveryMs: { ...timingOverview.stopKeyToDeliveryMs, sampleCount: 999 },
   });
   await waitFor(() => expect(screen.queryByText('999')).toBeNull());
-  const modelCard = screen.getByText('LLM retry samples').closest('article')!;
+  const modelCard = screen.getByText('LLM retries').parentElement!;
 
   expect(within(modelCard).getByText('—')).toBeTruthy();
 
@@ -1826,6 +1827,8 @@ it('页面内任意 Admin 请求的权限拒绝均隐藏旧管理数据，不自
       await screen.findByRole('button', { name: 'Sign in through Admin' }, { timeout: 5_000 }),
     ).toBeTruthy();
     expect(container.querySelectorAll('article')).toHaveLength(0);
+    expect(screen.queryByText('admin@example.com')).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
     expect(signOut).not.toHaveBeenCalled();
     expect(localStorage.getItem('pressay.admin.binding')).toContain('browser.token-1');
   } finally {
@@ -1876,8 +1879,18 @@ it('用户页只读展示 Free / Pro 套餐和额度，不再提供调整或撤�
   expect(within(table).getByText('Free')).toBeTruthy();
   expect(within(table).getByText('Pro')).toBeTruthy();
   expect(within(table).getByText('50,000')).toBeTruthy();
-  expect(within(table).getByText('Unlimited')).toBeTruthy();
-  expect(within(table).queryByRole('button')).toBeNull();
+  expect(within(table).getAllByText('Unlimited')).toHaveLength(2);
+  expect(
+    within(table)
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label')),
+  ).toEqual(['View free@example.com', 'View pro@example.com']);
+  await user.click(within(table).getByRole('button', { name: 'View free@example.com' }));
+  const sheet = within(await screen.findByRole('dialog', { name: 'Account details' }));
+  expect(sheet.getByText('Remaining · 49,877 words')).toBeTruthy();
+  expect(sheet.queryByRole('textbox')).toBeNull();
+  expect(sheet.queryByRole('button', { name: /adjust|revoke/i })).toBeNull();
+  await user.keyboard('{Escape}');
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
@@ -1926,10 +1939,10 @@ it('退役额度调整与撤销的历史操作记录仍显示目标、原因和�
   expect(screen.getByText('历史支持')).toBeTruthy();
   expect(screen.getByText('历史撤销')).toBeTruthy();
   expect(screen.getAllByText('free@example.com')).toHaveLength(2);
-  expect(screen.getAllByText(/ops@example.com/u)).toHaveLength(2);
+  expect(screen.getAllByText('ops@example.com')).toHaveLength(2);
 });
 
-it('从概览切换到语音服务时完整呈现供应商与七列表格，操作可打开确认对话框', async () => {
+it('切换到语音服务时呈现供应商明细和选择分布，最后一个 Auto 候选不得停用', async () => {
   const user = userEvent.setup();
   signedInApp();
   vi.mocked(adminApi.speechProviders).mockResolvedValue({
@@ -1959,21 +1972,28 @@ it('从概览切换到语音服务时完整呈现供应商与七列表格，操�
   );
   await screen.findAllByRole('article');
   await user.click(screen.getByRole('button', { name: 'Speech providers' }));
-  const grid = await screen.findByRole('grid', { name: 'Speech providers' });
+  expect(await screen.findByRole('heading', { name: 'Provider preferences' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Soniox' })).toBeTruthy();
+  expect(screen.getByText('Policy revision 1')).toBeTruthy();
+  expect(screen.getByText('stt-rt-v4')).toBeTruthy();
+  expect(screen.getByText('US')).toBeTruthy();
+  expect(screen.getByText('Any client')).toBeTruthy();
+  expect(screen.getByText('Auto candidate')).toBeTruthy();
+  expect(screen.getByText('5 min')).toBeTruthy();
+  expect(screen.getByText('Enabled')).toBeTruthy();
+  expect(screen.getAllByText('none')).toHaveLength(2);
+  expect(screen.getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toBe(
+    'https://soniox.com/privacy',
+  );
 
-  expect(within(grid).getByText('Soniox')).toBeTruthy();
-  const rows = within(grid).getAllByRole('row');
-
-  expect(within(rows[0]!).getAllByRole('columnheader')).toHaveLength(7);
-  expect(within(rows[1]!).getAllByRole('gridcell')).toHaveLength(6);
-
-  await user.click(within(grid).getByRole('button', { name: 'Disable' }));
-
-  expect(await screen.findByRole('dialog')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Disable Soniox' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByRole('alert').textContent).toContain('Keep at least one Auto candidate');
+  expect(dialog.queryByRole('button', { name: 'Disable' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   await user.click(screen.getByRole('button', { name: 'Overview' }));
 
-  expect(await screen.findByText('Users (cumulative)')).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Dictation volume' })).toBeTruthy();
 });
 
 const feedbackRow = {
@@ -2082,7 +2102,7 @@ it('侧栏「反馈」在审计之前并显示未处理条数；进入反馈页�
 
   await user.click(screen.getByRole('button', { name: 'View feedback 1' }));
   const drawer = await screen.findByRole('dialog', { name: 'Feedback details' });
-  expect(drawer.getAttribute('data-placement')).toBe('left');
+  expect(drawer.getAttribute('data-placement')).toBe('right');
   await user.click(within(drawer).getByRole('button', { name: 'Mark resolved' }));
   await waitFor(() =>
     expect(setStatus).toHaveBeenCalledWith('browser.token-1', feedbackRow.id, 'resolved'),
@@ -2121,7 +2141,7 @@ it('侧栏计数读取失败不拖垮其他面板，也不显示数字', async (
     </LocaleProvider>,
   );
 
-  expect(await screen.findAllByRole('article')).toHaveLength(10);
+  expect(await screen.findAllByRole('article')).toHaveLength(4);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(
     within(screen.getByRole('complementary'))
@@ -2175,7 +2195,7 @@ it.each([
         <Audit logs={logs} />
       </LocaleProvider>,
     );
-    const entries = screen.getAllByRole('article');
+    const entries = screen.getAllByRole('row').slice(1);
 
     expect(within(entries[0]!).getByText(played)).toBeTruthy();
     expect(within(entries[0]!).getByText('reporter@example.com')).toBeTruthy();
@@ -2225,4 +2245,119 @@ it('其他标签页更换账号后旧请求迟到的 401 不清除新会话，�
   });
   expect(await screen.findByRole('button', { name: 'Send code' })).toBeTruthy();
   expect(screen.queryAllByRole('article')).toHaveLength(0);
+});
+
+it('概览趋势按 UTC 周切分四小时时段，排除周外和缺少时间的样本，保留历史未知结果', () => {
+  const periodEndsAt = '2026-10-05T00:00:00.000Z';
+  const data = {
+    ...timingOverview,
+    periodEndsAt,
+    deliverySamples: [
+      { startedAt: '2026-09-27T23:59:59Z', outcome: 'failed' as const },
+      { startedAt: null, outcome: 'delivered' as const },
+      { startedAt: '2026-09-28T00:00:00Z', outcome: 'delivered' as const },
+      { startedAt: '2026-09-28T03:59:59Z' },
+      { startedAt: '2026-09-28T04:00:00Z', outcome: 'cancelled' as const },
+      { startedAt: '2026-10-04T23:59:59Z', outcome: 'empty' as const },
+      { startedAt: periodEndsAt, outcome: 'failed' as const },
+    ].map((row, i) => ({ ...row, clientEventId: String(i), stopKeyToDeliveryMs: null })),
+  };
+  const first = weeklyVolume(data, Date.parse('2026-09-28T03:59:59Z'));
+  expect(first.groups.all).toEqual([2]);
+  const { groups } = weeklyVolume(data, Date.parse(periodEndsAt));
+  expect(groups.all).toHaveLength(42);
+  expect(groups.all.slice(0, 2)).toEqual([2, 1]);
+  expect(groups.all.reduce((a, b) => a + b, 0)).toEqual(4);
+  expect(groups.delivered[0]).toBe(1);
+  expect(groups.cancelled[1]).toBe(1);
+  expect(groups.empty.at(-1)).toBe(1);
+  expect(groups.failed.every((value) => value === 0)).toBe(true);
+});
+
+it('趋势图可用键盘逐点查阅，跳到耗时诊断保留结果条件', async () => {
+  signedInApp();
+  const user = userEvent.setup();
+  render(
+    <LocaleProvider>
+      <App />
+    </LocaleProvider>,
+  );
+  const plot = await screen.findByRole('img', { name: /Weekly volume/ });
+  act(() => plot.focus());
+  await user.keyboard('{ArrowLeft}');
+  expect(screen.getByRole('status').textContent).toContain('UTC');
+  await user.click(screen.getByRole('button', { name: /Result · All results/ }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Failed' }));
+  await user.click(screen.getByRole('button', { name: 'View latency' }));
+  await waitFor(() =>
+    expect(vi.mocked(adminApi.overview).mock.calls.at(-1)?.[1]).toMatchObject({
+      timingOutcome: 'failed',
+      timingDays: 1,
+    }),
+  );
+});
+
+it('有限额度满 80% 纳入预警，查看全部、翻页、邮箱搜索、切换套餐联动', async () => {
+  signedInApp();
+  const user = userEvent.setup();
+  const users = Array.from({ length: 13 }, (_, i) => ({
+    id: String(i),
+    email: 'test' + i + '@example.com',
+    createdAt: '2026-10-01T00:00:00Z',
+    lastActiveAt: null,
+    wordsUsedThisPeriod: i === 11 ? 799 : i === 12 ? 5200 : 800 + i,
+    runsThisPeriod: 2,
+    totalWords: 9000,
+    totalRuns: 22,
+    wordsLimitPerPeriod: i === 12 ? null : 1000,
+    wordsRemainingThisPeriod: i === 12 ? null : i === 11 ? 201 : 200 - i,
+    entitlementSource: i === 12 ? ('pro' as const) : ('free' as const),
+  }));
+  vi.mocked(adminApi.users).mockResolvedValue({ users });
+  const { container } = render(
+    <LocaleProvider>
+      <App />
+    </LocaleProvider>,
+  );
+  await screen.findByRole('heading', { name: 'Quota watch' });
+  expect(container.querySelectorAll('.watchrow')).toHaveLength(4);
+  expect(container.querySelector('.watchrow')?.textContent).toContain('test10@');
+  await user.click(screen.getByRole('button', { name: 'View all' }));
+  expect(screen.getByRole('button', { name: /Quota ≥ 80%/ })).toBeTruthy();
+  expect(screen.getByText('test0@example.com')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByText('test10@example.com')).toBeTruthy();
+  expect(screen.queryByText('test11@example.com')).toBeNull();
+  expect(screen.queryByText('test12@example.com')).toBeNull();
+  await user.type(screen.getByRole('searchbox'), 'TEST12');
+  expect(screen.getByText('No matching records')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: /Quota ≥ 80%/ }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Pro' }));
+  expect(screen.getByText('test12@example.com')).toBeTruthy();
+});
+
+it('验证码可按返回的等待时间重发并使用新挑战登录', async () => {
+  const user = userEvent.setup();
+  const request = vi
+    .spyOn(adminApi, 'requestCode')
+    .mockResolvedValueOnce({ challengeToken: 'old', resendAfterSeconds: 0 })
+    .mockResolvedValueOnce({ challengeToken: 'new', resendAfterSeconds: 60 });
+  const verify = vi
+    .spyOn(adminApi, 'verifyCode')
+    .mockRejectedValue(new ApiError('error.otp_invalid', 400, 'fix_input'));
+  render(
+    <LocaleProvider>
+      <Login onSignedIn={vi.fn()} />
+    </LocaleProvider>,
+  );
+  await user.type(screen.getByLabelText('Admin email'), 'test@df.test');
+  await user.click(screen.getByRole('button', { name: 'Send code' }));
+  await user.click(await screen.findByRole('button', { name: 'Resend code' }));
+  expect(request).toHaveBeenCalledTimes(2);
+  expect((await screen.findByRole('button', { name: /Resend in/ })).hasAttribute('disabled')).toBe(
+    true,
+  );
+  await user.type(screen.getByLabelText('6-digit verification code'), '123456');
+  await user.click(screen.getByRole('button', { name: 'Sign in to Admin' }));
+  expect(verify).toHaveBeenCalledWith('new', '123456');
 });

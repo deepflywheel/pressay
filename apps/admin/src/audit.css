@@ -1,0 +1,144 @@
+.audit-pane {
+  container: audit / inline-size;
+}
+.audit-event {
+  font-weight: 500;
+  white-space: normal;
+}
+.audit-art {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--background);
+}
+.audit-art[data-kind='speech_policy_updated'],
+.audit-art[data-kind='feature_flag_updated'] {
+  color: var(--accent-soft-foreground);
+  background: var(--accent-soft);
+}
+.audit-art[data-kind='feedback_deleted'] {
+  color: var(--danger-soft-foreground);
+  background: var(--danger-soft);
+}
+.audit-tools {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.audit-pane .data-search input {
+  text-overflow: ellipsis;
+}
+.audit-pane table {
+  table-layout: fixed;
+  width: 100%;
+}
+.audit-pane :is(td, th):first-child {
+  width: 23%;
+}
+.audit-pane :is(td, th):nth-child(3) {
+  width: 22%;
+}
+.audit-pane :is(td, th):nth-child(4) {
+  width: 17%;
+}
+.audit-pane :is(td, th):last-child {
+  width: 54px;
+}
+.audit-pane td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.audit-target > div {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.audit-target .sub {
+  margin-top: 2px;
+}
+.audit-compact {
+  display: none;
+}
+.audit-meta {
+  display: grid;
+  gap: 4px;
+}
+.audit-diff {
+  display: grid;
+  gap: 10px;
+  background: var(--background);
+  padding: 15px;
+  border-radius: 12px;
+}
+.audit-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.audit-compare.muted {
+  grid-template-columns: minmax(0, 1fr) 15px minmax(0, 1fr);
+  font-weight: 550;
+  color: var(--foreground);
+}
+.audit-delta {
+  display: grid;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+@container audit (max-width: 910px) {
+  .audit-pane :is(td, th):nth-child(3),
+  .audit-pane :is(td, th):nth-child(4) {
+    display: none;
+  }
+  .audit-pane :is(td, th):first-child {
+    width: 38%;
+  }
+  .audit-compact {
+    display: block;
+    margin-top: 4px;
+  }
+}
+@container audit (max-width: 560px) {
+  .audit-tools {
+    width: 100%;
+  }
+  .audit-tools .data-search {
+    width: 100%;
+  }
+  .audit-pane .audit-art {
+    display: none;
+  }
+  .audit-pane :is(td, th) {
+    padding-inline: 5px;
+    font-size: 13px;
+    white-space: normal;
+  }
+  .audit-pane :is(td, th):first-child {
+    padding-inline-start: 9px;
+  }
+  .audit-pane :is(td, th):last-child {
+    width: 30px;
+  }
+  .audit-pane .audit-compact,
+  .audit-target > div {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .audit-target > div.sub:not(.audit-compact) {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+
+@container audit (max-width: 390px) {
+  .audit-tools .data-search {
+    flex-basis: 100%;
+  }
+}
