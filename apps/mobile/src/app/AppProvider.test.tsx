@@ -2174,6 +2174,52 @@ describe('启动重发补丁不以 GET /v1/me 成功为前提', () => {
     };
   }
 
+  it.each(['先返回旧资料', '先确认补丁'])(
+    '离线延长为永久后启动补发，%s 也不能用旧的七天偏好清理历史',
+    async (order) => {
+      probes.runtime.readStore.mockResolvedValue({
+        ...storeWithPendingPatch(),
+        account: JSON.stringify({
+          ...JSON.parse(accountFileJson('forever')),
+          pendingPatch: { historyRetention: 'forever' },
+        }),
+      });
+      let resolveMe!: (value: unknown) => void;
+      let resolvePatch!: (value: unknown) => void;
+      probes.api.getMe.mockImplementationOnce(
+        (() =>
+          new Promise((resolve) => {
+            resolveMe = resolve;
+          })) as never,
+      );
+      probes.api.updatePreferences.mockImplementationOnce(
+        (() =>
+          new Promise((resolve) => {
+            resolvePatch = resolve;
+          })) as never,
+      );
+      const renderer = await mount();
+      const get = () =>
+        resolveMe({
+          user: { id: OWNER_ID, email: 'user@example.com', createdAt: '2026-01-01T00:00:00.000Z' },
+          preferences: { ...DEFAULT_MY_PREFERENCES, historyRetention: '7d' },
+          quota: null,
+        });
+      const patch = () => resolvePatch({ ...DEFAULT_MY_PREFERENCES, historyRetention: 'forever' });
+      const steps = order === '先返回旧资料' ? [get, patch] : [patch, get];
+      for (const step of steps) {
+        await act(async () => {
+          step();
+        });
+        await flush();
+        expect(contextRef.current!.state.account?.preferences?.historyRetention).toBe('forever');
+        expect(probes.runtime.pruneHistory).not.toHaveBeenCalled();
+      }
+      expect(probes.api.updatePreferences).toHaveBeenCalledTimes(1);
+      act(() => renderer.unmount());
+    },
+  );
+
   it('/me 网络失败也照样重发 pendingPatch：两个请求各自独立', async () => {
     probes.runtime.readStore.mockResolvedValue(storeWithPendingPatch());
     probes.api.updatePreferences.mockResolvedValue({
