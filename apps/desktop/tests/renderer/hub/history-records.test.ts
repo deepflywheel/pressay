@@ -43,6 +43,14 @@ it('明确关联去重，保留历史正文与时间，独立录音一起按时�
     recording: { id: 'local-run' },
   });
 });
+it('翻译录音在没有历史行或旧历史行缺少输入模式时仍归入翻译', () => {
+  const translation: RecordingManifest = { ...recording, inputMode: 'translation' };
+  for (const entries of [[], [history]]) {
+    expect(mergeHistoryRecords(entries, [translation])).toMatchObject([{ mode: 'translation' }]);
+  }
+  expect(mergeHistoryRecords([], [recording])).toMatchObject([{ mode: 'dictation' }]);
+});
+
 it.each([false, undefined])(
   '[pressay-rf-2026-10-23-6] ASR 完成事实 %s 的残片允许恢复，完整结果替换残片',
   (asrComplete) => {

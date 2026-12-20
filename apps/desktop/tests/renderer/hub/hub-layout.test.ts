@@ -308,7 +308,7 @@ describe('Hub 信息架构', () => {
     // The menu only includes retry transcription and delete transcription options; there are no playback items. Retry transcription is only available for lines with text, not instructions or translations, and where local recording is still available. The option is not selectable during processing.
     expectSourceToContain(
       row,
-      "const modelResult = command || entry.history?.inputMode === 'translation';",
+      "const modelResult = entry.mode === 'command' || entry.mode === 'translation';",
     );
     expectSourceToContain(row, 'const retryTranscript = hasText && !modelResult && available;');
     expectSourceToContain(
