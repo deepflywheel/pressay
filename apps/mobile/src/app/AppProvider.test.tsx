@@ -438,6 +438,26 @@ describe('服务端自动滑窗，本地 expiresAt 仅为签发时快照', () =>
 });
 
 describe('401 裁决的同一出口', () => {
+  it('邮箱验证或官网交接取得会话后，首轮 /me 返回 401 时清除凭据并回到未登录态，不保留账户或引导结果', async () => {
+    const renderer = await mount();
+    const step = contextRef.current!.state.device.onboardingStep;
+    probes.api.getMe.mockRejectedValueOnce(new ApiError('expired', 401, 'unauthorized'));
+    await signInSameOwner();
+
+    expect(probes.api.getMe).toHaveBeenCalledWith('b'.repeat(40));
+    expect(contextRef.current!.state).toMatchObject({
+      auth: null,
+      account: null,
+      ownerId: null,
+      preferencesKnown: false,
+      device: { onboardingStep: step },
+    });
+    expect(contextRef.current!.stats).toBeNull();
+    expect(probes.runtime.writeAuth).toHaveBeenLastCalledWith(null);
+    expect(probes.purchases.setOwner).toHaveBeenLastCalledWith(null);
+    act(() => renderer.unmount());
+  });
+
   it('旧会话迟到的 /me 401 不得清除同一账户重新登录后的会话', async () => {
     probes.runtime.readStore.mockResolvedValue(emptyStore(authFileJson(FAR_FUTURE)));
     const renderer = await mount();

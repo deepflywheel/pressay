@@ -185,7 +185,7 @@ describe('AuthScreen React Native 行为', () => {
     expect(probes.dispatch).toHaveBeenCalledWith({ type: 'signed-in', ...session });
   });
 
-  it('在 App 内完成邮箱验证码登录，签发时携带发码时的法律版本和语言', async () => {
+  it('在 App 内完成邮箱验证码登录，连按登录只签发一次并携带发码时的法律版本和语言', async () => {
     probes.requestEmailOtp.mockResolvedValue({
       challengeToken: 'challenge-1',
       resendAfterSeconds: 60,
@@ -209,9 +209,13 @@ describe('AuthScreen React Native 行为', () => {
     ).toHaveLength(0);
     act(() => input().props.onChangeText('123456'));
     await act(async () => {
-      button(renderer.root, 'Sign in').props.onPress();
+      const verify = button(renderer.root, 'Sign in').props.onPress;
+      verify();
+      verify();
     });
 
+    expect(probes.signInWithEmail).toHaveBeenCalledOnce();
+    expect(probes.dispatch).toHaveBeenCalledOnce();
     expect(probes.signInWithEmail).toHaveBeenCalledWith(
       'challenge-1',
       '123456',

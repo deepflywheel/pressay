@@ -205,7 +205,9 @@ class AuthStore extends EventEmitter {
       }
       this.emailLogin = null;
       this.acceptLogin(result.data);
-      await this.syncUser();
+      if (!(await this.syncLoginSession())) {
+        return { ok: false, message: { key: 'auth.browser_failed' }, action: 'restart_flow' };
+      }
       return { ok: true };
     } finally {
       current.verifying = false;
@@ -261,7 +263,7 @@ class AuthStore extends EventEmitter {
   }
 
   /** A rejection or account change during the initial refresh invalidates the login result. */
-  private async syncHandoff(): Promise<boolean> {
+  private async syncLoginSession(): Promise<boolean> {
     const guard = ownerEpoch.guard();
     await this.syncUser();
     return this.isSignedIn && guard.valid();
@@ -288,11 +290,11 @@ class AuthStore extends EventEmitter {
     if (!this.state) {
       this.cancelLogin();
       this.acceptLogin(data);
-      return { kind: (await this.syncHandoff()) ? 'signed-in' : 'invalid' };
+      return { kind: (await this.syncLoginSession()) ? 'signed-in' : 'invalid' };
     }
     if (this.state.userId === data.user.id) {
       void this.discardSession(data.session.accessToken);
-      return { kind: (await this.syncHandoff()) ? 'same-account' : 'invalid' };
+      return { kind: (await this.syncLoginSession()) ? 'same-account' : 'invalid' };
     }
     const handoffId = ++this.handoffSequence;
     this.pendingHandoff = { id: handoffId, data };
@@ -332,7 +334,7 @@ class AuthStore extends EventEmitter {
     }
     this.cancelLogin();
     this.acceptLogin(data);
-    return this.syncHandoff();
+    return this.syncLoginSession();
   }
 
   /**
