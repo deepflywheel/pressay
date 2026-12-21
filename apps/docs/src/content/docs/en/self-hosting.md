@@ -23,6 +23,8 @@ Set `PRESSAY_ASR_1_API_KEY` for speech recognition. For text processing, configu
 
 Use the [provider configuration reference](https://github.com/deepflywheel/pressay/blob/main/docs/deployment.md#text-model-providers) for workspace restrictions, additional models, and pricing requirements. Restart the API after changing settings.
 
+Review each configured provider’s data retention rules. Ordinary dictation may send text and context to multiple providers at the same time. For [automatic dictionary additions](https://pressay.ai/en/data-controls/#dictionary-learning), a provider can receive the inserted text, the available app name and snapshots from before and after a correction. These snapshots can include the entire text of a short field. Another configured provider may receive the same content only if the first does not return a usable result.
+
 ## Configure a server
 
 :::note[Verification scope]
@@ -30,7 +32,7 @@ The public checkout was tested with the development API. The production configur
 :::
 
 1. **Prepare PostgreSQL and runtime settings.** Start from the [production environment template](https://github.com/deepflywheel/pressay/blob/main/env/server/prod.env.example). Set `NODE_ENV=production`, `DATABASE_URL`, `PRESSAY_AUTH_SESSION_SIGNING_KEY` (at least 32 characters), and the speech and text providers. A remote PostgreSQL connection requires `sslmode=verify-full` and `sslrootcert`.
-2. **Configure email.** Set `PRESSAY_MAIL_PROVIDER`, `PRESSAY_MAIL_FROM`, and the provider credentials. See the [deployment reference](https://github.com/deepflywheel/pressay/blob/main/docs/deployment.md#production-configuration) for supported providers and the remaining settings.
+2. **Configure email.** Set `PRESSAY_MAIL_PROVIDER`, `PRESSAY_MAIL_FROM`, and the provider credentials. See the [deployment reference](https://github.com/deepflywheel/pressay/blob/main/docs/deployment.md#production-configuration) for supported providers and the remaining settings. The mail provider receives the recipient’s address and message content when you send sign-in or account deletion verification codes or necessary privacy policy notices.
 3. **Build, migrate, and start.** Load the production settings into the process environment and run these commands at the repository root.
 
    ```sh

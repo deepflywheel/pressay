@@ -196,6 +196,9 @@ export type { WritingRuntimeIdentity } from './http/health.contract.js';
 export {
   CREATE_EMAIL_OTP_CHALLENGE_ENDPOINT,
   CREATE_EMAIL_OTP_CHALLENGE_REQUEST_SCHEMA,
+  EMAIL_OTP_PURPOSE_HEADER,
+  EMAIL_OTP_PURPOSE_SCHEMA,
+  type EmailOtpPurpose,
   createEmailOtpChallengeContract,
   EMAIL_SESSION_GRANT_SCHEMA,
   GOOGLE_SESSION_GRANT_SCHEMA,

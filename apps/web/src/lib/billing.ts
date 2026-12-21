@@ -9,6 +9,8 @@ import {
   getBillingOrderContract,
   reconcileBillingOrderContract,
   createBrowserEmailOtpChallengeContract,
+  EMAIL_OTP_PURPOSE_HEADER,
+  type EmailOtpPurpose,
   deletionAuthContract,
   type DeletionAuthBody,
   type DeletionAuthResponse,
@@ -72,7 +74,15 @@ export async function billingRequest<T>(
     ...(body === undefined ? {} : { body }),
     ...(params ? { params } : {}),
   });
-  const request = toRequestInit(contract.meta, { body, params });
+  const request = toRequestInit(contract.meta, {
+    body,
+    params,
+    // Billing only sends codes to verify identity before account deletion.
+    headers:
+      contract.meta.key === createBrowserEmailOtpChallengeContract.meta.key
+        ? { [EMAIL_OTP_PURPOSE_HEADER]: 'delete_account' satisfies EmailOtpPurpose }
+        : undefined,
+  });
   const response = await fetch(externalApiPath(request.path), {
     method: request.method,
     headers: request.headers,

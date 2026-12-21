@@ -391,7 +391,7 @@ describe('发送前契约 request schema 校验', () => {
           init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
         }),
     );
-    const pending = expect(requestEmailOtp('dev@df.test', 'zh-CN')).rejects.toSatisfy(
+    const pending = expect(requestEmailOtp('dev@df.test', 'zh-CN', 'login')).rejects.toSatisfy(
       (error: unknown) =>
         error instanceof NoResponseError && error.message === '网络请求超时，请检查连接后重试',
     );
@@ -402,7 +402,7 @@ describe('发送前契约 request schema 校验', () => {
   it('请求被拦下（国行联网询问、断网）归为未得到回应，与服务端已回应的 ApiError 互斥', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
 
-    await expect(requestEmailOtp('dev@df.test', 'zh-CN')).rejects.toSatisfy(
+    await expect(requestEmailOtp('dev@df.test', 'zh-CN', 'login')).rejects.toSatisfy(
       (error: unknown) =>
         error instanceof NoResponseError &&
         !(error instanceof ApiError) &&
@@ -413,7 +413,7 @@ describe('发送前契约 request schema 校验', () => {
       new Response(JSON.stringify({ code: 'rate_limited' }), { status: 429 }),
     );
 
-    await expect(requestEmailOtp('dev@df.test', 'zh-CN')).rejects.toSatisfy(
+    await expect(requestEmailOtp('dev@df.test', 'zh-CN', 'login')).rejects.toSatisfy(
       (error: unknown) => error instanceof ApiError && !(error instanceof NoResponseError),
     );
   });
@@ -421,7 +421,7 @@ describe('发送前契约 request schema 校验', () => {
   it('非 JSON 错误保留 HTTP 状态，成功响应不合契约则显性拒绝', async () => {
     fetchMock.mockResolvedValueOnce(new Response('<html>down</html>', { status: 503 }));
 
-    await expect(requestEmailOtp('dev@df.test', 'zh-CN')).rejects.toSatisfy(
+    await expect(requestEmailOtp('dev@df.test', 'zh-CN', 'login')).rejects.toSatisfy(
       (error: unknown) => error instanceof ApiError && error.status === 503 && error.code === null,
     );
 
@@ -432,7 +432,7 @@ describe('发送前契约 request schema 校验', () => {
       }),
     );
 
-    await expect(requestEmailOtp('dev@df.test', 'zh-CN')).rejects.toThrow(
+    await expect(requestEmailOtp('dev@df.test', 'zh-CN', 'login')).rejects.toThrow(
       '服务返回了无法识别的数据',
     );
   });
@@ -474,7 +474,9 @@ describe('发送前契约 request schema 校验', () => {
         'first',
       );
       fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
-      await expect(requestEmailOtp('user@example.com', 'zh-CN')).rejects.toThrow();
+      await expect(
+        requestEmailOtp('user@example.com', 'zh-CN', 'delete_account'),
+      ).rejects.toThrow();
       fetchMock.mockResolvedValueOnce(new Response('{"code":"unauthorized"}', { status: 503 }));
       await expect(getMe('second')).rejects.toMatchObject({ status: 503, code: null });
       expect(refusal).toHaveBeenCalledOnce();
@@ -510,9 +512,9 @@ describe('注销双重确认的 wire', () => {
       await expect(getMe('token-1')).rejects.toBeInstanceOf(AccountDeletedError);
       expect(refusal).toHaveBeenCalledWith(expect.any(AccountDeletedError), 'token-1');
       fetchMock.mockResolvedValueOnce(receipt());
-      await expect(requestEmailOtp('user@example.com', 'zh-CN')).rejects.not.toBeInstanceOf(
-        AccountDeletedError,
-      );
+      await expect(
+        requestEmailOtp('user@example.com', 'zh-CN', 'delete_account'),
+      ).rejects.not.toBeInstanceOf(AccountDeletedError);
       expect(refusal).toHaveBeenCalledTimes(1);
     } finally {
       unsubscribe();

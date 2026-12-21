@@ -59,7 +59,7 @@ it('接受 Google 授权响应发行者，拒绝非官方发行者', () => {
 
 it('法律版本接受当前和已支持的遗留证据，但拒绝未知版本', () => {
   expect(LEGAL_VERSION).toBe('2026-11-05');
-  expect(PRIVACY_VERSION).toBe('2026-12-16');
+  expect(PRIVACY_VERSION).toBe('2026-12-22');
   for (const version of ['2026-11-05', '2026-11-02', '2026-09-17']) {
     const input = { termsVersion: version, privacyVersion: version, locale: 'en-US' };
     expect(LEGAL_ACCEPTANCE_SCHEMA.parse(input)).toEqual(input);
@@ -90,6 +90,15 @@ it('法律版本接受当前和已支持的遗留证据，但拒绝未知版本'
       }).success,
     ).toBe(false);
   }
+});
+
+it('更新写后学词披露后，旧客户端仍能提交原版同意记录且版本保持不变', () => {
+  const previous = {
+    termsVersion: LEGAL_VERSION,
+    privacyVersion: '2026-12-16',
+    locale: 'zh-TW',
+  };
+  expect(LEGAL_ACCEPTANCE_SCHEMA.parse(previous)).toEqual(previous);
 });
 
 it('保留已发布的 2026-11-09 隐私同意版本', () => {

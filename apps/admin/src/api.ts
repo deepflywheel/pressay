@@ -11,6 +11,8 @@ import {
   createAdminFeedbackAudioUrlContract,
   createAdminFeedbackDeletionContract,
   createBrowserEmailOtpChallengeContract,
+  EMAIL_OTP_PURPOSE_HEADER,
+  type EmailOtpPurpose,
   deleteAdminSessionContract,
   getAdminAuditLogsContract,
   getAdminFeedbackContract,
@@ -146,6 +148,7 @@ async function request<C extends AnyEndpointContract>(
   contract: C,
   options: {
     token?: string;
+    headers?: Record<typeof EMAIL_OTP_PURPOSE_HEADER, EmailOtpPurpose>;
     body?: unknown;
     params?: Record<string, string>;
     query?: Record<string, string | number | undefined>;
@@ -215,6 +218,7 @@ export const adminApi = {
     request(getAdminEnterpriseInquiriesContract, { token, query, signal }),
   requestCode(email: string, locale: DisplayLocale): Promise<CreateEmailOtpChallengeResponse> {
     return request(createBrowserEmailOtpChallengeContract, {
+      headers: { [EMAIL_OTP_PURPOSE_HEADER]: 'login' },
       body: { email, locale },
     });
   },

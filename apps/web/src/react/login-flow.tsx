@@ -9,7 +9,12 @@ import {
   TextField,
   fieldErrorVariants,
 } from '@heroui/react';
-import type { ApiErrorCode, LegalAcceptance } from '@pressay/contracts';
+import {
+  EMAIL_OTP_PURPOSE_HEADER,
+  type ApiErrorCode,
+  type EmailOtpPurpose,
+  type LegalAcceptance,
+} from '@pressay/contracts';
 import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
 
 import { finishGoogleLogin, startGoogleLogin, startOAuthLogin } from '../lib/google-login';
@@ -288,7 +293,10 @@ export default function LoginFlow({
       errorCopy,
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          [EMAIL_OTP_PURPOSE_HEADER]: 'login' satisfies EmailOtpPurpose,
+        },
         body: JSON.stringify({ email: address, locale }),
       },
     );

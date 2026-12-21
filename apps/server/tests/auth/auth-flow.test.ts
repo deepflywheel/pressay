@@ -416,10 +416,15 @@ describe('email OTP 登录', () => {
 
   it('[auth.otp-delivery-failure-retryable] 明确未接收会释放稳定 job，立即重试复用同 id 与验证码', async () => {
     const email = 'delivery-retry@pressay.ai';
-    const deliveries: Array<{ challengeId: string; code: string }> = [];
+    const deliveries: Array<{
+      challengeId: string;
+      code: string;
+      purpose?: string | undefined;
+      locale: string;
+    }> = [];
     const service = createAuthService({
-      deliverOtpEmail: async ({ challengeId, code }) => {
-        deliveries.push({ challengeId, code });
+      deliverOtpEmail: async ({ challengeId, code, locale, purpose }) => {
+        deliveries.push({ challengeId, code, locale, purpose });
         if (deliveries.length === 1) {
           throw new UserVisibleOutboundDeliveryError(
             'retryable',
@@ -429,7 +434,11 @@ describe('email OTP 登录', () => {
       },
     });
 
-    const failed = await service.createEmailOtpChallenge({ email, locale: 'zh-CN' });
+    const failed = await service.createEmailOtpChallenge({
+      email,
+      locale: 'zh-CN',
+      purpose: 'delete_account',
+    });
 
     expect(failed.ok).toBe(false);
     if (failed.ok) return;
@@ -445,10 +454,15 @@ describe('email OTP 登录', () => {
 
     expect(pending.rows).toEqual([{ id: deliveries[0]!.challengeId, delivery_state: 'pending' }]);
 
-    const retried = await service.createEmailOtpChallenge({ email, locale: 'zh-CN' });
+    const retried = await service.createEmailOtpChallenge({
+      email,
+      locale: 'en-US',
+      purpose: 'login',
+    });
 
     expect(retried.ok).toBe(true);
     expect(deliveries).toHaveLength(2);
+    expect(deliveries[0]).toMatchObject({ locale: 'zh-CN', purpose: 'delete_account' });
     expect(deliveries[1]).toEqual(deliveries[0]);
     expect(await otpRepository.secondsUntilResendAllowed(email)).toBeGreaterThan(0);
   });
@@ -500,4 +514,21 @@ describe('session 生命周期', () => {
 
     expect(await sessionRepository.resolve(token)).toBeNull();
   });
+});
+
+it('旧服务端在途任务不改成中性邮件，新申请未指定用途时保持中性', async () => {
+  const email = 'legacy-retry@example.com';
+  const claim = await otpRepository.claimIssuance(email, 'zh-TW');
+  if (claim.kind !== 'send') throw new Error('Expected a new job');
+  expect(claim.challenge.purpose).toBeUndefined();
+  await otpRepository.releaseDeliveryLease(email, claim.challenge.id);
+  const neutral = await otpRepository.claimIssuance(email, 'en-US', 'login');
+  expect(neutral).toEqual(claim);
+  await database.pool.query(
+    'UPDATE email_otp_challenges SET delivery_purpose = NULL WHERE id = $1',
+    [claim.challenge.id],
+  );
+  await otpRepository.releaseDeliveryLease(email, claim.challenge.id);
+  const legacy = await otpRepository.claimIssuance(email, 'en-US', 'delete_account');
+  expect(legacy).toEqual({ kind: 'send', challenge: { ...claim.challenge, purpose: 'legacy' } });
 });

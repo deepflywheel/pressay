@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { EMAIL_OTP_PURPOSE_HEADER } from '@pressay/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 let directory: string;
@@ -69,9 +70,52 @@ it('旧词典拉取返回 401 前已重登，同账号也不清除新会话', as
   expect(existsSync(authFile())).toBe(true);
 });
 
+it.each(['login', 'delete_account'] as const)(
+  '%s 仅在首次发码和重发时用请求头区分邮件用途，验证仍使用最新挑战',
+  async (purpose) => {
+    const email = 'dev@df.test';
+    if (purpose === 'login') authStore.invalidateSession(token);
+    else {
+      const { accountStore } = await import('../../src/main/account/account-store.js');
+      accountStore.seedIdentity({ id: userId, email, createdAt: new Date().toISOString() });
+    }
+    fetchMock.mockClear();
+    for (const challengeToken of ['initial', 'resent']) {
+      fetchMock.mockResolvedValueOnce(Response.json({ challengeToken, resendAfterSeconds: 60 }));
+      const result =
+        purpose === 'login'
+          ? await authStore.requestLoginCode(email, 'zh-CN')
+          : await authStore.requestDeletionCode('zh-CN');
+      expect(result.ok).toBe(true);
+      const [url, init] = fetchMock.mock.lastCall as [string, RequestInit];
+      expect(url).toMatch(/\/v1\/auth\/email-otp\/challenges$/u);
+      expect(new Headers(init.headers).get(EMAIL_OTP_PURPOSE_HEADER)).toBe(purpose);
+      expect(new Headers(init.headers).has('authorization')).toBe(false);
+      expect(JSON.parse(String(init.body))).toEqual({ email, locale: 'zh-CN' });
+    }
+    if (purpose === 'login') {
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 400 }));
+      await authStore.verifyLoginCode('123456');
+    } else {
+      fetchMock.mockResolvedValueOnce(Response.json({ kind: 'verified', proof: 'p'.repeat(43) }));
+      await expect(
+        authStore.deletionAuth('email_otp', '123456', 'zh-CN', 'pressay', vi.fn()),
+      ).resolves.toMatchObject({ kind: 'verified' });
+      expect(authStore.isSignedIn).toBe(true);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const [, verification] = fetchMock.mock.lastCall as [string, RequestInit];
+    expect(new Headers(verification.headers).has(EMAIL_OTP_PURPOSE_HEADER)).toBe(false);
+    expect(JSON.parse(String(verification.body))).toMatchObject({
+      challengeToken: 'resent',
+      emailOtpCode: '123456',
+    });
+  },
+);
+
 it('公开发码接口的 401 和预热的 503 均保留会话', async () => {
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
-  await apiClient.requestEmailCode('dev@df.test', 'zh-CN');
+  await apiClient.requestEmailCode('dev@df.test', 'zh-CN', 'login');
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
   await apiClient.prepareVoiceGrant(token);
   expect(authStore.isSignedIn).toBe(true);
@@ -125,7 +169,7 @@ it('旧请求的注销标记不得清除已重登账户或本地文件', async (
 
 it('公开接口、非 401 与非约定值的注销标记均不能删除账号目录', async () => {
   fetchMock.mockResolvedValueOnce(deletedResponse());
-  await apiClient.requestEmailCode('dev@df.test', 'zh-CN');
+  await apiClient.requestEmailCode('dev@df.test', 'zh-CN', 'login');
   fetchMock.mockResolvedValueOnce(deletedResponse(503));
   await apiClient.prepareVoiceGrant(token);
   fetchMock.mockResolvedValueOnce(deletedResponse(401, '0'));

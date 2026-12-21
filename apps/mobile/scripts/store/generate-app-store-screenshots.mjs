@@ -21,6 +21,8 @@ import { selectIOSSimulatorTarget } from '../ios-xctest-control.mjs';
 import { iosConsentBand } from './ios-consent.mjs';
 import { confirmPressayFullAccess } from './ios-full-access.mjs';
 import { iosHistoryTab } from './ios-history-tab.mjs';
+import { screenshotClipboard } from './ios-screenshot-clipboard.mjs';
+import { iosScreenshotHost, matchesDraft } from './ios-screenshot-host.mjs';
 import {
   appRoot,
   artifacts,
@@ -185,7 +187,7 @@ async function lookFor(udid, predicate, tries) {
 }
 
 /** If it fails, save the on-site screenshots and the accessibility tree in the local artifacts directory, and the simulator will be deleted later. */
-const failure = path.join(artifacts, 'app-store/screenshot-failure');
+const failure = path.join(path.dirname(rawRoot), 'screenshot-failure');
 function failWith(udid, message) {
   mkdirSync(path.dirname(failure), { recursive: true });
   simctl(['io', udid, 'screenshot', `${failure}.png`], { allowFailure: true });
@@ -300,30 +302,12 @@ function seed(store, locale, options) {
   }
 }
 
-async function launchFresh(udid, bundle) {
+async function launchFresh(udid, bundle, args = []) {
   // Directly launching from another app will leave a "◀ Return" marker in the status bar; return to the main screen first.
   run(idb, ['ui', 'button', '--udid', udid, 'HOME']);
   await sleep(1_500);
   // The system app may take several minutes to cold start on the new device.
-  simctl(['launch', udid, bundle], { timeout: 300_000 });
-}
-
-/**
- * The text must be written into the clipboard in UTF-8 format, otherwise it will be corrupted into garbled characters when passed through the shell pipeline using the C locale.
- * pbcopy also decodes according to its own locale. When there is no UTF-8 locale in the environment, it reads in MacRoman, and curved quotes will be converted to «,Äô».
- */
-async function writeClipboard(udid, text) {
-  const env = { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
-  for (let attempt = 0; ; attempt += 1) {
-    const copied = spawnSync('xcrun', ['simctl', 'pbcopy', udid], {
-      input: Buffer.from(text, 'utf8'),
-      env,
-      timeout: 60_000,
-    });
-    if (copied.status === 0) return;
-    if (attempt === 5) throw new Error('写不进 Simulator 剪贴板');
-    await sleep(5_000);
-  }
+  simctl(['launch', udid, bundle, ...args], { timeout: 300_000 });
 }
 
 /** The central part of the Pressay keyboard features a dark-colored microphone button; the same position on the system keyboard has a light-colored keycap. */
@@ -446,15 +430,28 @@ async function captureTranslateChoice(udid, shot, destination) {
   await sleep(1_500);
 }
 
-async function captureMessages(udid, text, destination, scratch, { choose = null } = {}) {
-  await writeClipboard(udid, text);
-  await launchFresh(udid, 'com.apple.MobileSMS');
+async function captureMessages(
+  { udid, host, writeClipboard, scratch },
+  text,
+  destination,
+  { choose = null } = {},
+) {
+  await writeClipboard(text);
+  await launchFresh(udid, 'com.apple.MobileSMS', host.args);
+  await find(
+    udid,
+    (element) => element.type === 'Application' && element.AXLabel === host.messages,
+    host.messages,
+  );
   // "Information" will restore the last session opened; when stopped in the list, the first session will be accessed (the list rows often do not include the accessibility tree, so press the first row when recognizing the list page).
-  const message = (element) => element.type === 'TextField' && element.frame.x > 60;
+  const message = (element) =>
+    element.type === 'TextField' &&
+    (element.AXUniqueId === 'messageBodyField' || element.frame.x > 60);
   const listRow = (element) =>
     element.type === 'StaticText' && element.AXLabel?.includes('555-1212');
   const listPage = (element) =>
-    (element.type === 'Heading' && element.AXLabel === 'Messages') || element.AXValue === 'Search';
+    (element.type === 'Heading' && element.AXLabel === host.messages) ||
+    element.AXValue === 'Search';
   for (let attempt = 0; ; attempt += 1) {
     const visible = elements(udid);
     if (visible.find(message)) break;
@@ -472,24 +469,24 @@ async function captureMessages(udid, text, destination, scratch, { choose = null
     scratch,
   );
   const field = await find(udid, message, '「信息」输入框');
-  await openEditMenu(udid, field, 'Paste');
+  await openEditMenu(udid, field, host.paste);
   // The previous draft is still available: Select all first, and paste to replace, not append.
-  const existing = elements(udid).find(labelled('Select All'));
+  const existing = elements(udid).find(labelled(host.selectAll));
   if (existing) {
     tap(udid, center(existing));
     await sleep(1_200);
   }
-  tap(udid, center(await find(udid, labelled('Paste'), '「粘贴」')));
+  tap(udid, center(await find(udid, labelled(host.paste), '「粘贴」')));
   await sleep(3_000);
   // After pasting, the input box grows in length by the number of lines, and the coordinates need to be re-allocated.
-  const filled = await find(
-    udid,
-    (element) => message(element) && `${element.AXValue}`.startsWith(text.slice(0, 8)),
-    '粘贴后的成稿',
-  );
+  const filled = await find(udid, matchesDraft(message, text), '粘贴后的成稿');
+  console.log(`${host.messages} · ${path.basename(destination)} 完整草稿核对通过`);
   // The number capsule in the conversation title should be replaced with a fictional contact when synthesized (see renameConversation).
   const header = elements(udid).find(
-    (element) => element.type === 'Button' && element.AXValue === 'Show Conversation Details',
+    (element) =>
+      element.type === 'Button' &&
+      (element.AXUniqueId === 'ConversationTitle' ||
+        element.AXValue === 'Show Conversation Details'),
   );
   if (!header) failWith(udid, '「信息」会话标题里找不到号码胶囊');
   if (choose) await captureTranslateChoice(udid, choose, destination);
@@ -508,15 +505,21 @@ async function captureMessages(udid, text, destination, scratch, { choose = null
 }
 
 /** "Reminders" - Create a new reminder with the title "Completed Draft"; unfinished edits will not be saved when exiting, ensuring no residual data in any of the three languages. */
-async function captureReminders(udid, text, destination, scratch) {
-  await writeClipboard(udid, text);
-  await launchFresh(udid, 'com.apple.reminders');
-  const title = (element) => element.type === 'TextField' && element.AXLabel === 'Title';
+async function captureReminders({ udid, host, writeClipboard, scratch }, text, destination) {
+  await writeClipboard(text);
+  await launchFresh(udid, 'com.apple.reminders', host.args);
+  await find(
+    udid,
+    (element) => element.type === 'Application' && element.AXLabel === host.reminders,
+    host.reminders,
+  );
+  const title = (element) => element.type === 'TextField' && element.AXLabel === host.title;
   // The first opening displays a welcome page and a prompt to sync with iCloud, which appears in the "Reminders" list; the second opening shows it in the overall list.
   // The new creation in the overview appears as a pop-up form, not as a line in the list. You need to click into the "Reminders" list first, and then click the new creation button in the lower right corner.
   const overviewList = (element) =>
-    element.type === 'Button' && element.AXLabel?.startsWith('Reminders,');
-  const insideList = (element) => element.AXLabel === 'Reminders List';
+    element.type === 'Button' &&
+    [',', '，'].some((separator) => element.AXLabel?.startsWith(host.reminders + separator));
+  const insideList = (element) => element.AXLabel === host.list;
   for (let attempt = 0; ; attempt += 1) {
     const visible = elements(udid);
     if (visible.find(title)) break;
@@ -524,7 +527,7 @@ async function captureReminders(udid, text, destination, scratch) {
       visible.find(labelled('Continue')) ??
       visible.find(labelled('Not Now')) ??
       visible.find(overviewList) ??
-      (visible.find(insideList) && visible.find(labelled('New Reminder')));
+      (visible.find(insideList) && visible.find(labelled(host.create)));
     if (next) tap(udid, center(next));
     if (attempt === 30) failWith(udid, '「提醒事项」进不了新建提醒');
     await sleep(1_500);
@@ -537,19 +540,14 @@ async function captureReminders(udid, text, destination, scratch) {
   );
   // The pop-up that appears while holding the reminder row is an entire menu, not an edit menu.
   const field = await find(udid, title, '提醒标题');
-  tap(udid, center(await openEditMenu(udid, field, 'Paste', 'tap')));
+  tap(udid, center(await openEditMenu(udid, field, host.paste, 'tap')));
   await sleep(3_000);
-  await find(
-    udid,
-    (element) => title(element) && `${element.AXValue}`.startsWith(text.slice(0, 8)),
-    '粘贴后的提醒',
-  );
+  await find(udid, matchesDraft(title, text), '粘贴后的提醒');
   simctl(['io', udid, 'screenshot', destination]);
   if (!(await showsPressayKeyboard(destination))) failWith(udid, '截图里不是 Pressay 键盘');
+  console.log(`${host.reminders} · ${path.basename(destination)} 完整草稿核对通过`);
   // A reminder is a white card, with the "Date/Location" button at the bottom row of the card; the card is placed between the gray background below it and the keyboard.
-  const actions = elements(udid).filter(
-    (element) => element.AXLabel === 'Date' || element.AXLabel === 'Location',
-  );
+  const actions = elements(udid).filter((element) => host.actions.includes(element.AXLabel));
   if (!actions.length) failWith(udid, '提醒卡片上找不到「日期 / 位置」按钮');
   const top = Math.max(...actions.map((element) => element.frame.y + element.frame.height)) + 48;
   simctl(['terminate', udid, 'com.apple.reminders'], { allowFailure: true });
@@ -705,7 +703,8 @@ async function renameConversation(file, header, contact, store) {
 }
 
 /** The blank area where screenshots and cards can be placed has been saved. When making changes to the layout, use PRESSAY_SCREENSHOT_COMPOSE_ONLY=1 to rearrange the elements without taking new screenshots. */
-async function capture(udid, group, store, locale, scratch) {
+async function capture(udid, group, store, locale, scratch, writeClipboard) {
+  const system = { udid, host: iosScreenshotHost(locale.app), scratch, writeClipboard };
   const shots = Object.fromEntries(locale.shots.map((shot) => [shot.scene, shot]));
   const directory = path.join(rawRoot, store);
   mkdirSync(directory, { recursive: true });
@@ -717,14 +716,14 @@ async function capture(udid, group, store, locale, scratch) {
   // The history page does not appear in the final product; it is only used to confirm that the demonstration account and history can be accessed on the homepage in this language.
   await captureHistory(udid, locale, path.join(scratch, 'history-check.png'));
   // It's really easy to get into trouble when you have to enter the translation target on the keyboard. So put it at the front: if it doesn't work, stop as soon as possible.
-  bands.translate = await captureMessages(udid, shots.translate.draft, file('translate'), scratch, {
+  bands.translate = await captureMessages(system, shots.translate.draft, file('translate'), {
     choose: shots.translate,
   });
-  bands.speed = await captureMessages(udid, locale.messageDraft, file('speed'), scratch);
-  bands.filler = await captureMessages(udid, keptText(shots.filler), file('filler'), scratch);
-  bands.format = await captureMessages(udid, shots.format.draft, file('format'), scratch);
-  bands.write = await captureMessages(udid, shots.write.draft, file('write'), scratch);
-  bands.anyApp = await captureReminders(udid, shots.anyApp.draft, file('anyApp'), scratch);
+  bands.speed = await captureMessages(system, locale.messageDraft, file('speed'));
+  bands.filler = await captureMessages(system, keptText(shots.filler), file('filler'));
+  bands.format = await captureMessages(system, shots.format.draft, file('format'));
+  bands.write = await captureMessages(system, shots.write.draft, file('write'));
+  bands.anyApp = await captureReminders(system, shots.anyApp.draft, file('anyApp'));
   writeFileSync(path.join(directory, 'bands.json'), JSON.stringify(bands, null, 1));
 }
 
@@ -799,7 +798,7 @@ async function captureAll() {
     const { app, group } = signedCopy(scratch);
     simctl(['boot', udid]);
     simctl(['bootstatus', udid, '-b'], { timeout: 300_000 });
-    // The system language is set to English (operations in the settings and editing menu are performed using English labels); Pressay is the first keyboard to be used, and the system recognizes this list only after a restart.
+    // The system language is set to English (Settings automation uses English labels. Each screenshot host uses its store locale); Pressay is the first keyboard to be used, and the system recognizes this list only after a restart.
     for (const args of [
       ['AppleLanguages', '-array', 'en-US'],
       ['AppleLocale', '-string', 'en_US'],
@@ -841,10 +840,11 @@ async function captureAll() {
     ]);
     const store = await groupDirectory(udid, group);
 
+    const writeClipboard = screenshotClipboard(udid, scratch);
     for (const [storeLocale, locale] of Object.entries(copy)) {
       // When the host app is still running in the background, it will use the account database in the previous language.
       simctl(['terminate', udid, bundleId], { allowFailure: true });
-      await capture(udid, store, storeLocale, locale, scratch);
+      await capture(udid, store, storeLocale, locale, scratch, writeClipboard);
     }
   } finally {
     removeDevice(udid);

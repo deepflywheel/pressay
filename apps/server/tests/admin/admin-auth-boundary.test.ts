@@ -169,50 +169,54 @@ describe('全部 Admin 入口的统一权限边界', () => {
     ]);
   });
 
-  it('[admin.client-policy-isolation] 管理员独立保存版本线，公开裁决立即生效，非法写入不改变原值', async () => {
-    const { token } = await session(ownerEmail, true);
-    const path = '/api/v1/admin/client-policies';
-    const headers = { authorization: 'Bearer ' + token, 'x-df-client': 'garbage' };
-    const list = async () => (await app.inject({ url: path, headers })).json().policies;
-    const original = await list();
+  it.each([
+    ['pressay-android-direct', 'pressay-android'],
+    ['pressay-harmony', 'pressay-harmony'],
+  ])(
+    '[admin.client-policy-isolation] 管理员独立保存 %s 版本线，公开裁决立即生效，非法写入不改变原值',
+    async (kind, client) => {
+      const { token } = await session(ownerEmail, true);
+      const path = '/api/v1/admin/client-policies';
+      const headers = { authorization: 'Bearer ' + token, 'x-df-client': 'garbage' };
+      const list = async () => (await app.inject({ url: path, headers })).json().policies;
+      const original = await list();
 
-    expect(original).toHaveLength(6);
-    expect(original).toContainEqual({
-      kind: 'pressay-harmony',
-      minimumVersion: '0.0.0',
-      recommendedVersion: '0.0.0',
-    });
-    const update = (payload: object) =>
-      app.inject({ method: 'PUT', url: path + '/pressay-android-direct', headers, payload });
-    const line = { minimumVersion: '1.1.0', recommendedVersion: '1.2.0' };
+      expect(original).toHaveLength(6);
+      expect(original).toContainEqual({
+        kind: 'pressay-harmony',
+        minimumVersion: '0.0.0',
+        recommendedVersion: '0.0.0',
+      });
+      const update = (payload: object) =>
+        app.inject({ method: 'PUT', url: path + '/' + kind, headers, payload });
+      const line = { minimumVersion: '1.1.0', recommendedVersion: '1.2.0' };
 
-    expect((await update(line)).statusCode).toBe(200);
-    for (const payload of [
-      {},
-      { ...line, minimumVersion: '3.0.0' },
-      { ...line, recommendedVersion: '1.2.0-beta' },
-      { ...line, downloadUrl: 'https://example.com/' },
-    ])
-      expect((await update(payload)).statusCode).toBe(400);
-    const changed = await list();
+      expect((await update(line)).statusCode).toBe(200);
+      for (const payload of [
+        {},
+        { ...line, minimumVersion: '3.0.0' },
+        { ...line, recommendedVersion: '1.2.0-beta' },
+        { ...line, downloadUrl: 'https://example.com/' },
+      ])
+        expect((await update(payload)).statusCode).toBe(400);
+      const changed = await list();
 
-    expect(changed).toEqual(
-      original.map((row: { kind: string }) =>
-        row.kind === 'pressay-android-direct' ? { ...row, ...line } : row,
-      ),
-    );
+      expect(changed).toEqual(
+        original.map((row: { kind: string }) => (row.kind === kind ? { ...row, ...line } : row)),
+      );
 
-    const policy = await app.inject({
-      url: '/api/client-policy',
-      headers: { 'x-df-client': 'pressay-android/1.0.0' },
-    });
+      const policy = await app.inject({
+        url: '/api/client-policy',
+        headers: { 'x-df-client': client + '/1.0.0' },
+      });
 
-    expect(policy.json()).toEqual({
-      ...line,
-      status: 'unsupported',
-      downloadUrl: 'https://pressay.ai/en/download/',
-    });
-  });
+      expect(policy.json()).toEqual({
+        ...line,
+        status: 'unsupported',
+        downloadUrl: 'https://pressay.ai/en/download/',
+      });
+    },
+  );
   it('[admin.customer-session-denied] 白名单账户的客户会话与普通账户都不能访问全部 Admin 端点，不写库、不吊销客户凭据', async () => {
     expect(endpoints).toHaveLength(19);
     const customer = await session();

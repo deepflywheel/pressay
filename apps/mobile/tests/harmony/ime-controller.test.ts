@@ -1,6 +1,10 @@
+import { CLIENT_DOWNLOAD_URLS } from '@pressay/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { copy } = vi.hoisted(() => ({ copy: vi.fn(async () => undefined) }));
+const { copy, startVibration } = vi.hoisted(() => ({
+  copy: vi.fn(async () => undefined),
+  startVibration: vi.fn(async () => undefined),
+}));
 vi.mock('@ohos.app.ability.ConfigurationConstant', () => ({ default: {} }));
 vi.mock('@ohos.commonEventManager', () => ({ default: {} }));
 vi.mock('@ohos.display', () => ({ default: {} }));
@@ -13,11 +17,13 @@ vi.mock('@ohos.pasteboard', () => ({
     getSystemPasteboard: () => ({ setData: copy }),
   },
 }));
-vi.mock('@ohos.vibrator', () => ({ default: {} }));
-vi.mock('@ohos.bundle.bundleManager', () => ({ default: {} }));
+vi.mock('@ohos.vibrator', () => ({ default: { startVibration } }));
+vi.mock('@ohos.bundle.bundleManager', () => ({
+  default: { BundleFlag: {}, getBundleInfoForSelfSync: () => ({ versionName: '1.0.0' }) },
+}));
+vi.mock('@ohos.net.http', () => ({ default: {} }));
 vi.mock('@ohos.abilityAccessCtrl', () => ({ default: {} }));
 vi.mock('@ohos.util', () => ({ default: { generateRandomUUID: () => 'local' } }));
-vi.mock('../../harmony/entry/src/main/ets/pressay/ClientPolicy', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/pressay/RecordingStore', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/pressay/ContextSeal', () => ({}));
 vi.mock(
@@ -50,7 +56,12 @@ async function prepared() {
   const insertText = vi.fn(async (_text: string) => false);
   const controller = Object.assign(Object.create(ImeController.prototype), {
     client: { insertText },
-    store: { authSnapshot: () => ({ ...auth }), hasDataSendingConsent: () => true },
+    store: {
+      authSnapshot: () => ({ ...auth }),
+      hasDataSendingConsent: () => true,
+      deviceFile: 'device.json',
+      readText: vi.fn(() => '{}'),
+    },
     dictationUndo: { clear: vi.fn() },
     policy: { blocked: () => false },
     microphoneGranted: () => true,
@@ -65,6 +76,7 @@ async function prepared() {
     tr: (id: string) => id,
     detachedStopTimer: null,
   });
+  controller.reloadKeyboardRoster();
   controller.prepareRun(false);
   controller.pendingCapture = null;
   const { session } = controller;
@@ -76,6 +88,97 @@ async function prepared() {
     done: () => session.callbacks.onDone({ text: 'private', quality: 'raw_recovery' }),
   };
 }
+
+it.each([
+  ['version-required', true],
+  ['version-recommended', false],
+] as const)('鸿蒙输入法的 %s 提示提供独立分组的更新入口', async (kind, blocked) => {
+  const { controller } = await prepared();
+  const startAbility = vi.fn(async () => undefined);
+  Object.assign(controller, {
+    keyboardVisible: true,
+    context: { startAbility },
+    policy: { blocked: () => blocked, recommended: () => !blocked },
+    runActive: () => false,
+  });
+
+  controller.reflectVersionPolicy();
+  const [, , notice, action] = controller.showNotice.mock.calls.at(-1)!;
+  expect(notice).toBe(kind);
+  expect(action.label).toBe('updateAction');
+  action.perform();
+  expect(startAbility).toHaveBeenCalledExactlyOnceWith({
+    action: 'ohos.want.action.viewData',
+    entities: ['entity.system.browsable'],
+    uri: CLIENT_DOWNLOAD_URLS['pressay-harmony'],
+  });
+});
+
+describe('鸿蒙键盘打字触觉', () => {
+  beforeEach(() => {
+    startVibration.mockClear();
+  });
+
+  it('旧设置默认开启，每次键盘重载后按最新开关仅震动一次', async () => {
+    const { controller } = await prepared();
+    controller.haptic();
+    expect(startVibration).toHaveBeenCalledOnce();
+    expect(startVibration).toHaveBeenCalledWith(
+      { type: 'time', duration: 8 },
+      { id: 0, usage: 'touch' },
+    );
+
+    const setHaptics = (keyboardHaptics: boolean) => {
+      controller.store.readText.mockImplementation((path: string) =>
+        path === 'device.json' ? JSON.stringify({ keyboardHaptics }) : '{}',
+      );
+      controller.reloadKeyboardRoster();
+    };
+    setHaptics(false);
+    controller.haptic();
+    expect(startVibration).toHaveBeenCalledOnce();
+    setHaptics(true);
+    controller.haptic();
+    expect(startVibration).toHaveBeenCalledTimes(2);
+  });
+
+  it('设备不支持或拒绝震动时不重试也不阻断后续输入', async () => {
+    const { controller, insertText } = await prepared();
+    startVibration.mockImplementationOnce(() => {
+      throw new Error('unsupported');
+    });
+    startVibration.mockRejectedValueOnce(new Error('denied'));
+    controller.haptic();
+    controller.haptic();
+    controller.insertText('a');
+    expect(insertText).toHaveBeenCalledWith('a');
+    expect(startVibration).toHaveBeenCalledTimes(2);
+  });
+
+  it('发起并取消口述不触发打字震动', async () => {
+    const { controller, session } = await prepared();
+    session.formedText = () => null;
+    controller.takeRunEventTarget = () => null;
+    controller.reportRunTerminal = vi.fn();
+    controller.abortRun();
+    expect(session.cancel).toHaveBeenCalledOnce();
+    expect(startVibration).not.toHaveBeenCalled();
+  });
+
+  it('口述自动写入成功不触发打字震动', async () => {
+    const { controller, insertText, done } = await prepared();
+    controller.dictationUndo.recorded = vi.fn();
+    controller.scheduleObservation = vi.fn();
+    controller.announceRunInserted = vi.fn();
+    insertText.mockResolvedValueOnce(true);
+    done();
+    await Promise.resolve();
+    clearTimeout(controller.succeededTimer);
+    expect(insertText).toHaveBeenCalledWith('private');
+    expect(controller.dictationUndo.recorded).toHaveBeenCalledOnce();
+    expect(startVibration).not.toHaveBeenCalled();
+  });
+});
 
 describe('HarmonyOS keyboard delivery', () => {
   beforeEach(() => {

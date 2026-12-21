@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EMAIL_OTP_PURPOSE_HEADER } from '@pressay/contracts';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -60,7 +61,7 @@ const props: LoginFlowProps = {
 type Route = (init: RequestInit | undefined) => Response | Promise<Response>;
 let mounted: Mounted | undefined;
 let routes: Record<string, Route>;
-let requests: Array<{ url: string; body: unknown }>;
+let requests: Array<{ url: string; body: unknown; purpose: string | null }>;
 let replace: ReturnType<typeof vi.fn>;
 
 const json = (status: number, body?: unknown) =>
@@ -91,7 +92,11 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
-      requests.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      requests.push({
+        url,
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        purpose: new Headers(init?.headers).get(EMAIL_OTP_PURPOSE_HEADER),
+      });
       const route = routes[url];
       if (!route) throw new Error(`unexpected ${url}`);
       return route(init);
@@ -358,6 +363,28 @@ describe('邮箱验证码', () => {
       await mounted.unmount();
       mounted = undefined;
     }
+  });
+
+  it.each([
+    ['官网', ''],
+    ['旧版应用交接', '?next=%2Fen%2Fdesktop-login%2F&method=email'],
+  ])('%s 登录仅在发码和重发时标明邮件用途，兑换会话沿用原协议', async (_, search) => {
+    at('/en/login/', search);
+    await toCodeStep();
+    await click($('[data-resend]'));
+    await settle();
+    const sent = requests.filter(({ url }) => url === props.challengeEndpoint);
+    expect(sent).toHaveLength(2);
+    for (const request of sent) {
+      expect(request.purpose).toBe('login');
+      expect(request.body).toEqual({ email: 'owner@example.com', locale: 'en-US' });
+    }
+
+    routes[props.websiteSessionEndpoint] = () => json(204);
+    await type(codeInput(), '123456');
+    await submit('[data-code-form]');
+    expect(requests.at(-1)).toMatchObject({ url: props.websiteSessionEndpoint, purpose: null });
+    expect(replace).toHaveBeenCalledWith(search ? '/en/desktop-login/' : '/en/');
   });
 
   it('邮箱规范化后发码，换邮箱回到邮箱优先的登录入口', async () => {

@@ -23,6 +23,8 @@ sidebar:
 
 工作空间限制、多模型和价格配置见[供应商配置参考](https://github.com/deepflywheel/pressay/blob/main/docs/deployment.md#text-model-providers)。修改设置后重启 API。
 
+请核对每家已配置供应商的数据留存规则。整理普通口述时，多家供应商可能同时收到文字和上下文。[自动添加词条](https://pressay.ai/zh-hans/data-controls/#dictionary-learning)时，供应商可能收到写入的文字、可获取的应用名称和修改前后的局部文字快照。快照可能包含短输入框内的全部文字。只有未能取得有效结果时，另一家已配置的供应商才可能收到相同内容。
+
 ## 配置服务器
 
 :::note[验证范围]
@@ -30,7 +32,7 @@ sidebar:
 :::
 
 1. **准备 PostgreSQL 和运行环境。** 以[生产环境模板](https://github.com/deepflywheel/pressay/blob/main/env/server/prod.env.example)为起点，设置 `NODE_ENV=production`、`DATABASE_URL`、`PRESSAY_AUTH_SESSION_SIGNING_KEY`（至少 32 个字符），以及语音和文本模型。远程 PostgreSQL 连接需要 `sslmode=verify-full` 和 `sslrootcert`。
-2. **配置邮件。** 设置 `PRESSAY_MAIL_PROVIDER`、`PRESSAY_MAIL_FROM` 和对应邮件供应商的凭据。支持的供应商和其余参数见[部署参考](https://github.com/deepflywheel/pressay/blob/main/docs/deployment.md#production-configuration)。
+2. **配置邮件。** 设置 `PRESSAY_MAIL_PROVIDER`、`PRESSAY_MAIL_FROM` 和对应邮件供应商的凭据。支持的供应商和其余参数见[部署参考](https://github.com/deepflywheel/pressay/blob/main/docs/deployment.md#production-configuration)。发送登录或删除账户时验证身份所需的验证码、必要的隐私政策更新通知时，邮件供应商会收到收件地址和相应的邮件内容。
 3. **构建、迁移并启动。** 把生产配置载入进程环境，然后在仓库根目录运行。
 
    ```sh

@@ -79,6 +79,17 @@ it('错误 Profile、旧 flow、超时均不能兑换', async () => {
   expect(await flow.receive(link())).toBe(false);
   expect(ports.redeem).not.toHaveBeenCalled();
 });
+it('旧版邮箱交接在兑换期间过期，吊销迟到会话且不接受登录', async () => {
+  const { flow, ports, link } = fixture();
+  await flow.start('https://pressay.ai', 'pressay-dev', 'zh-CN', 'email');
+  const receiving = flow.receive(link());
+  ports.now = () => 601001;
+
+  expect(await receiving).toBe('ignored');
+  expect(ports.redeem).toHaveBeenCalledOnce();
+  expect(ports.discard).toHaveBeenCalledWith(data);
+  expect(ports.accept).not.toHaveBeenCalled();
+});
 it('当前兑换失败结束等待，旧流程失败不干扰新流程', async () => {
   const { flow, ports, link } = fixture();
   await flow.start('https://pressay.ai', 'pressay-dev', 'en-US');

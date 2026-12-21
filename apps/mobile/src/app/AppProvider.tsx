@@ -1892,8 +1892,12 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     const guard = ownerEpoch.current.guard();
     let challenge: Awaited<ReturnType<typeof requestEmailOtp>>;
     try {
-      // Deleted and reused login verification code: The recipient email address only receives the account itself, with both cooling and login processes shared.
-      challenge = await requestEmailOtp(email, selectDisplayLocale(stateRef.current));
+      // The purpose selects the email copy. Verification and final confirmation still require the current session.
+      challenge = await requestEmailOtp(
+        email,
+        selectDisplayLocale(stateRef.current),
+        'delete_account',
+      );
     } catch (error) {
       // The response code is a public interface and does not carry Bearer credentials: its 401 (e.g., returned by the proxy) is unrelated to the current session.
       // Failure only occurs in the code generation step, without clearing the login state, and the interface does not display "Login invalid".
