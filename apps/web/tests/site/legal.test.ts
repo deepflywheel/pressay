@@ -115,6 +115,20 @@ describe('1.0 定位与行为守卫', () => {
     },
   );
 
+  it('三语隐私政策披露通知的去重、受理时间和账户删除，通知不视为同意', () => {
+    const account = LEGAL_PAGES.privacy.sections
+      .find(({ id }) => id === 'collect')!
+      .subsections!.find(({ id }) => id === 'account')!;
+    for (const { locale, prefix } of LOCALES) {
+      const paragraph = pick(locale, account.blocks[0]!.body)[1]!;
+      expect(paragraph).toMatch(/重复发送|重複寄送|duplicate emails/u);
+      expect(paragraph).toMatch(/邮件服务受理时间|郵件服務受理時間|email service accepted/u);
+      expect(paragraph).toMatch(/不代表你同意|does not indicate consent/u);
+      expect(paragraph).toMatch(/删除账户|刪除帳戶|delete your account/u);
+      expect(renders(pageHtml(prefix, 'privacy'), paragraph)).toBe(true);
+    }
+  });
+
   it('三语隐私政策和数据控制页同步披露词典自动添加及供应商留存', () => {
     const privacy = LEGAL_PAGES.privacy.sections
       .find(({ id }) => id === 'collect')!
