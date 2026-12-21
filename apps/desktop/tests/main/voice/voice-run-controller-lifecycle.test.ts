@@ -789,6 +789,31 @@ describe('run 生命周期', () => {
     },
   );
 
+  it('停录通知前已接收终稿，切换自动静音不会再次压低系统音量', async () => {
+    settings.muteBackgroundAudio = true;
+    controller.state = idleState();
+    controller.session = null;
+    voiceRunController.arm();
+    await voiceRunController.start();
+    const runId = voiceRunController.getState().runId!;
+    voiceRunController.reportCapturing(runId);
+    expect(outputMute.start).toHaveBeenCalledOnce();
+    outputMute.stop.mockClear();
+    voiceRunController.reportResult({
+      runId,
+      serverRunId: 'wire-run-current',
+      transcript: '测试',
+      refinedText: '测试。',
+      durationMs: 1_000,
+      detectedLanguage: 'zh',
+      wordCount: 2,
+    });
+    expect(outputMute.stop).toHaveBeenCalled();
+    voiceRunController.setDictationOutputMute(true);
+    expect(outputMute.start).toHaveBeenCalledOnce();
+    await flushPromises();
+  });
+
   it('录音开始时关闭自动静音不会改变输出，录音途中切换立即生效', async () => {
     settings.interactionSounds = false;
     controller.state = idleState();

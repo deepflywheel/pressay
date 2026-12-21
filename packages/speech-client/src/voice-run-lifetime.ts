@@ -3,6 +3,10 @@ export class VoiceRunLifetime {
   private claimed = false;
   private released = false;
 
+  get resultPending(): boolean {
+    return !this.claimed && !this.released;
+  }
+
   claim(
     state: { readonly runId: string | null; readonly confirmed: boolean },
     runId: string,

@@ -537,7 +537,7 @@ class VoiceRunController {
     } else if (
       this.isCapturing &&
       this.state.runId !== null &&
-      this.claimedResultRunId !== this.state.runId &&
+      this.lifetime.resultPending &&
       this.readyFeedbackRunId === this.state.runId
     ) {
       this.outputMute.start();

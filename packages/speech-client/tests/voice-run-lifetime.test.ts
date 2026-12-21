@@ -28,6 +28,7 @@ describe('语音录制与交付的跨端场景', () => {
     '按 $events 顺序收到语音回调，仅 $winner 可交付且只清理一次',
     ({ events, winner }) => {
       const lifetime = new VoiceRunLifetime();
+      expect(lifetime.resultPending).toBe(true);
       const cleanup = vi.fn();
       const state = { runId: 'run', confirmed: false };
       const delivered: string[] = [];
@@ -36,6 +37,7 @@ describe('语音录制与交付的跨端场景', () => {
         else if (event === 'cancel') lifetime.release(cleanup);
         else if (lifetime.claim(state, state.runId) === 'accepted') delivered.push(event);
       }
+      expect(lifetime.resultPending).toBe(false);
       lifetime.release(cleanup);
       lifetime.release(cleanup);
       expect(delivered).toEqual(winner === null ? [] : [winner]);
