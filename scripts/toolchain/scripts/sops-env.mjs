@@ -8,7 +8,7 @@ import {
   canonicalServerEnvironmentName,
   legacyServerEnvironmentName,
 } from '../../../apps/server/src/config/environment-names.ts';
-import { awsAccessKeyNames, resolvePersonalAwsAccess } from './aws-access.mjs';
+import { assertAwsAccess } from './aws-access.mjs';
 import {
   discoverProducts,
   productPaths,
@@ -31,7 +31,6 @@ const products = Object.fromEntries(
         impl: product.directory,
         environment: productPaths(product.id, repositoryRoot).environment,
         publicApps: product.config.environments?.public ?? [],
-        personalAws: product.config.environments?.personalAws,
       },
     ]),
   ),
@@ -102,23 +101,12 @@ if (appNames.length === 0) {
 const environments = appNames.map(resolveEnvironment);
 const [{ file: envFile, isPrivate }] = environments;
 
-// Inject an optional SOPS credential file only for development.
-// injected before the product ENV (POSIX is the outermost sops exec-env); the product Private ENV cannot hold keys with the same name, otherwise a rejection will occur instead of a silent overwrite.
-const personalAwsAccess =
-  (action === 'run' || action === 'run-set') &&
-  process.env.DF_PRESSAY_PRIVATE_ROOT &&
-  productConfig.personalAws !== false
-    ? resolvePersonalAwsAccess({ stage })
-    : null;
 for (const selected of environments) {
-  if (!selected.isPrivate) continue;
-  const held = awsAccessKeyNames(readFileSync(selected.file, 'utf8'));
-  if (held.length > 0) {
-    throw new Error(
-      `${path.relative(repositoryRoot, selected.file)} 不得持有长期 AWS Access Key（${held.join(', ')}）；` +
-        '请通过独立的开发凭据文件注入',
-    );
+  if (!selected.file) continue;
+  if (stage === 'dev' && selected.app === 'server' && selected.isPrivate && appNames.length > 1) {
+    throw new Error('Run the private development server separately from other apps');
   }
+  assertAwsAccess(readFileSync(selected.file, 'utf8'), { ...selected, stage });
 }
 
 function run(commandName, args, options = {}) {
@@ -141,7 +129,7 @@ function sanitizedPublicEnvironment() {
   const secretName =
     /(?:SECRET|TOKEN|PASSWORD|PRIVATE|DATABASE_URL|ACCESS_KEY|API_KEY|SIGNING_KEY|ORIGIN_VERIFY_KEY|CREDENTIAL)/iu;
   for (const key of Object.keys(environment)) {
-    if (publicPrefix.test(key) || secretName.test(key)) {
+    if (/^AWS_/iu.test(key) || publicPrefix.test(key) || secretName.test(key)) {
       delete environment[key];
     }
   }
@@ -232,14 +220,17 @@ if (action === 'edit') {
   if (separator !== '--' || command.length === 0) {
     throw new Error('run 用法：sops-env.mjs run <product> <app> <dev|prod> -- <command...>');
   }
-  const awsFiles = personalAwsAccess ? [personalAwsAccess] : [];
   if (isPrivate) {
-    launch([...awsFiles, envFile]);
+    const env = { ...process.env };
+    if (stage === 'dev') {
+      for (const key of Object.keys(env)) if (/^AWS_/iu.test(key)) delete env[key];
+    }
+    launch([envFile], { env, replaceEnv: true });
   } else {
     const env = environments[0].inheritEnvironment
       ? { ...environments[0].values, ...process.env }
       : mergedPublicEnvironment(environments);
-    launch(awsFiles, { env, replaceEnv: true });
+    launch([], { env, replaceEnv: true });
   }
 } else if (action === 'run-set') {
   if (separator !== '--' || command.length === 0) {
@@ -247,10 +238,7 @@ if (action === 'edit') {
       'run-set 用法：sops-env.mjs run-set <product> <app[,app...]> <dev|prod> -- <command...>',
     );
   }
-  const privateEnvironments = [
-    ...(personalAwsAccess ? [{ app: 'aws-access', file: personalAwsAccess, isPrivate: true }] : []),
-    ...environments.filter((environment) => environment.isPrivate),
-  ];
+  const privateEnvironments = environments.filter((environment) => environment.isPrivate);
   // Multiple Private ENVs are injected sequentially (POSIX: nested sops exec-envs; Windows: decrypted and merged individually).
   // The key name of the ciphertext file is readable. Reject keys with the same name to prevent silent overwriting by subsequent intruders.
   const privateKeyOwners = new Map();

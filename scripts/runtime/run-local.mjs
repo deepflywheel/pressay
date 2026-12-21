@@ -13,7 +13,11 @@ if (command === '--script') {
   command = manifest.dfLocalScripts?.[script];
   // Host checks for this machine's OS (toolchain, Docker, reserved ports...), before anything starts.
   if (!(await preflightDevScript(script))) process.exit(1);
-  if (['dev', 'dev:stream', 'dev:server'].includes(script)) {
+  // A local override could reintroduce an AWS profile or session token after SOPS injection.
+  if (
+    !process.env.DF_PRESSAY_PRIVATE_ROOT &&
+    ['dev', 'dev:stream', 'dev:server'].includes(script)
+  ) {
     try {
       process.loadEnvFile(path.join(codeRoot, '.env.local'));
     } catch (error) {

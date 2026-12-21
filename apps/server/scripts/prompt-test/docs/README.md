@@ -8,7 +8,7 @@ Run the following command from the repository root to evaluate onboarding text i
 pnpm run eval:prompts -- --rounds 3
 ```
 
-Run the repository setup first and ensure you can decrypt the Pressay Dev SOPS environment and call Bedrock. The entry point builds its dependencies and loads the Dev environment through the repository's SOPS tooling. It can run without starting the database, backend, or desktop client. A model override applies to the current process only.
+After setup, configure the development server environment and grant access to the selected Bedrock models. The entry point builds dependencies and loads the encrypted server environment when configured. For a standalone checkout, export the model settings and use your own AWS SDK credentials as described in the [deployment guide](../../../../../docs/deployment.md#optional-configuration). It can run without starting the database, backend, or desktop client. A model override applies to the current process only.
 
 ## Files and prompt sources
 
@@ -36,7 +36,7 @@ Check the fixed-prefix prewarming experiment plan from the repository root.
 pnpm --dir apps/server exec tsx scripts/prompt-test/cache-prewarm.mts
 ```
 
-After preparing the dependencies and local development database, start the live GPT and Grok experiment explicitly.
+After preparing the dependencies and local development database, start the live experiment with the configured primary and secondary models.
 
 ```sh
 node scripts/toolchain/scripts/sops-env.mjs run pressay server dev -- \

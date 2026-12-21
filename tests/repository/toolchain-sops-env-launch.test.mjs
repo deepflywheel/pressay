@@ -20,7 +20,7 @@ test('Web development and build filter inherited environment variables without a
   const probe = path.join(root, 'probe.mjs');
   writeFileSync(
     probe,
-    `const keys = ['PUBLIC_TEST_SETTING', 'TEST_API_KEY', 'SERVER_SETTING', 'DF_LLM_MODEL', 'PRESSAY_MAIL_PROVIDER', 'PRESSAY_AUTH_SESSION_SIGNING_KEY', 'PRESSAY_SITE_ORIGIN'];
+    `const keys = ['PUBLIC_TEST_SETTING', 'TEST_API_KEY', 'SERVER_SETTING', 'DF_LLM_MODEL', 'PRESSAY_MAIL_PROVIDER', 'PRESSAY_AUTH_SESSION_SIGNING_KEY', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_PROFILE', 'PRESSAY_SITE_ORIGIN'];
 console.log(JSON.stringify(keys.map((key) => process.env[key] ?? null)));`,
   );
   const launcher = fileURLToPath(
@@ -30,8 +30,10 @@ console.log(JSON.stringify(keys.map((key) => process.env[key] ?? null)));`,
     ...process.env,
     DF_PRESSAY_PRIVATE_ROOT: root,
     DF_PRESSAY_PRIVATE_PATHS: '{}',
-    DF_PRESSAY_AWS_ACCESS_DIRECTORY: '',
-    DF_PRESSAY_AWS_ACCESS_FILE: '',
+    AWS_ACCESS_KEY_ID: 'fixture',
+    AWS_SECRET_ACCESS_KEY: 'fixture',
+    AWS_SESSION_TOKEN: 'fixture',
+    AWS_PROFILE: 'fixture',
     PUBLIC_TEST_SETTING: 'fixture',
     TEST_API_KEY: 'fixture',
     SERVER_SETTING: 'fixture',
@@ -48,29 +50,21 @@ console.log(JSON.stringify(keys.map((key) => process.env[key] ?? null)));`,
     );
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), [
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      env.PRESSAY_SITE_ORIGIN,
-    ]);
+    assert.deepEqual(JSON.parse(result.stdout), [...Array(10).fill(null), env.PRESSAY_SITE_ORIGIN]);
   }
 });
 
-const aws = '/home/dev/.config/deepflywheel/aws-access/kang.he.env';
+const extra = '/repo/env/jobs/dev.private.env';
 const server = '/repo/env/server/dev.private.env';
 const command = ['pnpm', 'run', 'dev'];
 
-test('POSIX 逐层嵌套 sops exec-env，个人 AWS 密文在最外层，参数与此前逐字一致', () => {
-  assert.deepEqual(launchPlan({ privateFiles: [aws, server], command, platform: 'darwin' }), {
+test('POSIX preserves the requested order of private files', () => {
+  assert.deepEqual(launchPlan({ privateFiles: [extra, server], command, platform: 'darwin' }), {
     decrypt: [],
     program: 'sops',
     args: [
       'exec-env',
-      aws,
+      extra,
       `'sops' 'exec-env' '${server}' ''"'"'pnpm'"'"' '"'"'run'"'"' '"'"'dev'"'"''`,
     ],
     shell: false,
@@ -93,9 +87,9 @@ test('POSIX 没有 Private ENV 时直接起命令，不经 shell', () => {
 });
 
 test('Windows 不把命令交给 sops：逐份解密到内存，再经 cmd 起一次命令，不出现嵌套的 exec-env', () => {
-  const plan = launchPlan({ privateFiles: [aws, server], command, platform: 'win32' });
+  const plan = launchPlan({ privateFiles: [extra, server], command, platform: 'win32' });
   assert.deepEqual(plan, {
-    decrypt: [aws, server],
+    decrypt: [extra, server],
     program: 'pnpm run dev',
     args: [],
     shell: true,

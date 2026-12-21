@@ -52,8 +52,8 @@ export const sopsKeyCheck = {
     const file = environment.SOPS_AGE_KEY_FILE || defaultAgeKeyFile(environment, platform, exists);
     if (exists(file)) return ok();
     return warn(
-      `找不到 age 密钥：${file}，私有 ENV 将无法解密。`,
-      '把团队发给你的 age 私钥放到该路径，或用 SOPS_AGE_KEY_FILE 指向它。',
+      `SOPS cannot decrypt the private environment without an age key at ${file}.`,
+      'Generate an age key pair locally. Keep the private key on this machine at that path or set SOPS_AGE_KEY_FILE to its location. Share only the public key to request access.',
     );
   },
 };
