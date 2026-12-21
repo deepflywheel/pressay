@@ -103,8 +103,6 @@ const releaseTestsByApp = {
 function scopedRegressionSteps(apps, productPackages, attestation) {
   const tests = new Set();
   const releaseTests = new Set(apps.flatMap((app) => releaseTestsByApp[app] ?? []));
-  if (!process.env.DF_PRESSAY_PRIVATE_ROOT)
-    releaseTests.delete('scripts/distribution/transaction/acceptance-migration.test.mjs');
   if (apps.includes('server')) {
     for (const file of readdirSync(path.join(gitRoot, productTests, 'server')).sort()) {
       if (file.endsWith('.test.ts')) tests.add(`server/${file}`);

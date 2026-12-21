@@ -938,6 +938,13 @@ function documentedFieldInvariantUses(): Array<{
 
 /* ----------------------------------- Testing ----------------------------------- */
 
+it('契约包声明的每个错误码都恰有一个状态码和可识别的客户端动作', () => {
+  const codes = API_ERROR_CODE_SCHEMA.options.toSorted();
+  expect(Object.keys(API_ERROR_ACTION).sort()).toEqual(codes);
+  expect(Object.keys(API_ERROR_STATUS).sort()).toEqual(codes);
+  for (const action of Object.values(API_ERROR_ACTION)) expect(CLIENT_ACTIONS).toContain(action);
+});
+
 describe.skipIf(!hasContractDocuments)('契约文档 ↔ 机器契约包（字段级）', () => {
   beforeAll(() => {
     DOCS = loadApiDocs();
