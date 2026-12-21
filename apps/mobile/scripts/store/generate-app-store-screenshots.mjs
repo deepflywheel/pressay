@@ -18,6 +18,7 @@ import sharp from 'sharp';
 import { assertSimulatorRemoved, watchOwnedSimulator } from '../ios-simulator-recovery.mjs';
 import { ensureLibrime } from '../ensure-librime.mjs';
 import { selectIOSSimulatorTarget } from '../ios-xctest-control.mjs';
+import { iosConsentBand } from './ios-consent.mjs';
 import {
   appRoot,
   artifacts,
@@ -560,40 +561,24 @@ async function captureReminders(udid, text, destination, scratch) {
 }
 
 /**
- * Privacy consent page for data transmission: Three privacy commitments are displayed on the real package interface, with the banner card placed in the blank space between the commitments and the consent checkbox.
+ * Place the privacy banner between the actual commitments and the data disclosure.
  * The demo account this time does not include a consent record, and when entering the App, the screen stops on this page.
  */
-async function captureConsent(udid, destination) {
+async function captureConsent(udid, locale, destination) {
   await launchFresh(udid, bundleId);
-  // At the bottom of the page, there is a checkmark to agree with the main button; the checkmark is a full line of non-text elements, with the main button below it.
   const action = (element) =>
     element.type === 'Button' && element.frame.y > 600 && element.frame.width > 300;
-  const button = await find(udid, action, '同意页的主按钮');
+  await find(udid, action, '同意页的主按钮');
   await sleep(2_500);
-  const visible = elements(udid);
-  const consent = visible
-    .filter(
-      (element) =>
-        element.type !== 'StaticText' &&
-        element.type !== 'Button' &&
-        element.type !== 'Application' &&
-        element.frame.width > 300 &&
-        element.frame.height < 200 &&
-        element.frame.y > 400 &&
-        element.frame.y < button.frame.y,
-    )
-    .sort((left, right) => right.frame.y - left.frame.y)[0];
-  if (!consent) failWith(udid, '同意页上找不到同意勾选');
-  const promises = visible.filter(
-    (element) => element.type === 'StaticText' && element.frame.y < consent.frame.y,
-  );
-  if (promises.length < 6) failWith(udid, '同意页上三条隐私承诺没有全部出现');
+  let band;
+  try {
+    band = iosConsentBand(elements(udid), locale.app);
+  } catch (error) {
+    failWith(udid, error.message);
+  }
   simctl(['io', udid, 'screenshot', destination]);
   simctl(['terminate', udid, bundleId], { allowFailure: true });
-  return {
-    top: Math.max(...promises.map((element) => element.frame.y + element.frame.height)) + 16,
-    bottom: consent.frame.y - 16,
-  };
+  return band;
 }
 
 async function captureHistory(udid, locale, destination) {
@@ -733,7 +718,7 @@ async function capture(udid, group, store, locale, scratch) {
   const file = (name) => path.join(directory, `${name}.png`);
   const bands = {};
   seed(group, locale, { consent: false });
-  bands.privacy = await captureConsent(udid, file('privacy'));
+  bands.privacy = await captureConsent(udid, locale, file('privacy'));
   seed(group, locale);
   // The history page does not appear in the final product; it is only used to confirm that the demonstration account and history can be accessed on the homepage in this language.
   await captureHistory(udid, locale, path.join(scratch, 'history-check.png'));
