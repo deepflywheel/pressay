@@ -1162,7 +1162,7 @@ it('整页加载取 HeroUI Skeleton 按指标卡形状占位，读屏只听到�
   expect(skeleton.querySelectorAll('.metrics > .rounded-2xl')).toHaveLength(4);
   expect(skeleton.querySelectorAll('.skeleton').length).toBeGreaterThan(16);
   expect(screen.queryAllByRole('article')).toHaveLength(0);
-  // The administrator email in the sidebar header is also filled with Skeleton placeholders, without any blank spaces.
+  // Keep the account trigger's layout stable while the administrator email loads.
   expect(container.querySelector('.admin-identity .skeleton')).not.toBeNull();
   me.resolve({ user: { email: 'admin@example.com' }, preferences: { locale: 'en-US' } });
 
@@ -1171,7 +1171,7 @@ it('整页加载取 HeroUI Skeleton 按指标卡形状占位，读屏只听到�
   expect(screen.queryByRole('status')).toBeNull();
 });
 
-it('窄屏导航按钮以 HeroUI Drawer 自左滑出同一份侧栏，点选导航项后收起，Esc 同样关闭', async () => {
+it('窄屏抽屉复用账户菜单，Esc 先关闭菜单，点选导航项或再按 Esc 关闭抽屉', async () => {
   const user = userEvent.setup();
   signedInApp();
   render(
@@ -1190,8 +1190,8 @@ it('窄屏导航按钮以 HeroUI Drawer 自左滑出同一份侧栏，点选导�
   const drawer = await screen.findByRole('dialog', { name: 'Navigation' });
 
   expect(drawer.className).toContain('drawer__dialog--left');
-  // The drawer contains the same sidebar: current account, seven navigation items, interface language, and exit.
-  expect(within(drawer).getByText('admin@example.com')).toBeTruthy();
+  const account = within(drawer).getByRole('button', { name: /^Account menu/ });
+  expect(within(account).getByText('admin@example.com')).toBeTruthy();
   expect(
     within(within(drawer).getByRole('navigation', { name: 'Navigation' }))
       .getAllByRole('button')
@@ -1206,14 +1206,14 @@ it('窄屏导航按钮以 HeroUI Drawer 自左滑出同一份侧栏，点选导�
     'Operation history',
     'Enterprise inquiries',
   ]);
-  const logout = within(drawer).getByRole('button', { name: 'Sign out' });
-  const localeButton = within(drawer).getByRole('button', { name: 'Interface language' });
-
-  expect(logout.closest('.admin-sidebar-actions')).toBe(localeButton.parentElement);
-  const picker = within(drawer).getByRole('button', { name: 'Interface language' });
-
-  expect(picker.className).toContain('button--icon-only');
-  expect(picker.className).toContain('button--tertiary');
+  await user.click(account);
+  const menu = await screen.findByRole('menu', { name: /^Account menu/ });
+  expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(3);
+  expect(within(menu).getByRole('menuitem', { name: 'Sign out' })).toBeTruthy();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(document.activeElement).toBe(account));
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(screen.getByRole('dialog', { name: 'Navigation' })).toBe(drawer);
   expect(screen.queryByText(/GLOBAL REALM|CN REALM/u)).toBeNull();
   await user.click(within(drawer).getByRole('button', { name: 'Timing' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -1435,9 +1435,39 @@ it('两个 tab 版本加载时禁用并显示骨架，无已记录版本时保�
   expect(selectedText('Client version')).toBe('—');
 });
 
-it('侧栏底部退出与语言小地球共用一行，语言菜单仍可切换', async () => {
+it('侧栏仅显示账户按钮，键盘展开后按 Esc 收起并恢复焦点', async () => {
   signedInApp();
-  vi.spyOn(adminApi, 'setLocale').mockResolvedValue({} as never);
+  const user = userEvent.setup();
+  render(
+    <LocaleProvider>
+      <App />
+    </LocaleProvider>,
+  );
+  const sidebar = within(screen.getByRole('complementary'));
+  const account = sidebar.getByRole('button', { name: /^Account menu/ });
+  expect(await within(account).findByText('admin@example.com')).toBeTruthy();
+  expect(['menu', 'true']).toContain(account.getAttribute('aria-haspopup'));
+  expect(sidebar.queryByRole('button', { name: 'Sign out' })).toBeNull();
+  expect(sidebar.queryByRole('button', { name: 'Interface language' })).toBeNull();
+  expect(screen.queryByRole('menu')).toBeNull();
+
+  act(() => account.focus());
+  await user.keyboard('{Enter}');
+  const menu = await screen.findByRole('menu', { name: /^Account menu/ });
+  expect(account.getAttribute('aria-expanded')).toBe('true');
+  const summary = within(document.querySelector<HTMLElement>('.account-summary')!);
+  expect(summary.getByText('admin@example.com')).toBeTruthy();
+  expect(summary.getByText('Admin')).toBeTruthy();
+  expect(within(menu).getByRole('menuitem', { name: 'Sign out' })).toBeTruthy();
+  await user.keyboard('{ArrowDown}{Escape}');
+  await waitFor(() => expect(document.activeElement).toBe(account));
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(account.getAttribute('aria-expanded')).toBe('false');
+});
+
+it('账户菜单标记当前语言，选择简体中文和恢复跟随系统都会同步账户', async () => {
+  signedInApp();
+  const sync = vi.spyOn(adminApi, 'setLocale').mockResolvedValue({});
   const user = userEvent.setup();
   render(
     <LocaleProvider>
@@ -1445,17 +1475,45 @@ it('侧栏底部退出与语言小地球共用一行，语言菜单仍可切换'
     </LocaleProvider>,
   );
   await screen.findByText('admin@example.com');
-  const logout = screen.getByRole('button', { name: 'Sign out' });
-  const locale = screen.getByRole('button', { name: 'Interface language' });
-  const row = logout.closest('.admin-sidebar-actions');
+  await user.click(screen.getByRole('button', { name: /^Account menu/ }));
+  const menu = within(await screen.findByRole('menu'));
+  expect(optionKeys(menu.getAllByRole('menuitemradio'))).toEqual(['system', 'en-US', 'zh-CN']);
+  expect(menu.getByRole('menuitemradio', { name: 'English', checked: true })).toBeTruthy();
+  expect(sync).not.toHaveBeenCalled();
+  await user.click(menu.getByRole('menuitemradio', { name: '简体中文' }));
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(sessionStorage.getItem(ADMIN_LOCALE_KEY)).toBe('zh-CN');
+  expect(sync).toHaveBeenCalledWith('browser.token-1', 'zh-CN');
 
-  expect(row).not.toBeNull();
-  expect(locale.parentElement).toBe(row);
-  expect(row?.firstElementChild).toBe(logout);
-  await user.click(locale);
-  await user.click(screen.getByRole('menuitemradio', { name: '简体中文' }));
+  await user.click(screen.getByRole('button', { name: /^账户菜单/ }));
+  const chinese = within(await screen.findByRole('menu'));
+  expect(chinese.getByRole('menuitemradio', { name: '简体中文', checked: true })).toBeTruthy();
+  expect(chinese.getByRole('menuitem', { name: '退出' })).toBeTruthy();
+  await user.click(chinese.getByRole('menuitemradio', { name: /^跟随系统/ }));
+  expect(sessionStorage.getItem(ADMIN_LOCALE_KEY)).toBeNull();
+  expect(sync).toHaveBeenCalledTimes(2);
+  expect(sync).toHaveBeenLastCalledWith('browser.token-1', null);
+});
 
-  expect(screen.getByRole('button', { name: '退出' })).toBeTruthy();
+it('从账户菜单退出只撤销当前会话一次，并回到登录页', async () => {
+  signedInApp();
+  const signOut = vi.spyOn(adminApi, 'signOut').mockResolvedValue(null);
+  const user = userEvent.setup();
+  render(
+    <LocaleProvider>
+      <App />
+    </LocaleProvider>,
+  );
+  await screen.findByText('admin@example.com');
+  await user.click(screen.getByRole('button', { name: /^Account menu/ }));
+  expect(signOut).not.toHaveBeenCalled();
+  await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+
+  expect(await screen.findByRole('button', { name: 'Send code' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Interface language' })).toBeTruthy();
+  expect(signOut).toHaveBeenCalledTimes(1);
+  expect(signOut).toHaveBeenCalledWith('browser.token-1');
+  expect(localStorage.getItem('pressay.admin.binding')).toBeNull();
 });
 
 it('耗时概览与详情复用同一组六个菜单按钮，切换 tab 保留筛选和前置选中标记', async () => {
