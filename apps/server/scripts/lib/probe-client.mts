@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { CLIENT_VERSION_SCHEMA, DF_CLIENT_HEADER, formatClientHeader } from '@pressay/contracts';
 
-/** Release probes supply the activated version. Local simulations use the checked-out desktop. */
+/** Release probes must supply the activated client version explicitly. */
 export function desktopProbeHeaders(version: unknown) {
   const parsed = CLIENT_VERSION_SCHEMA.safeParse(version);
   if (!parsed.success)
@@ -11,6 +11,9 @@ export function desktopProbeHeaders(version: unknown) {
 }
 
 export function localDesktopHeaders() {
-  const manifest = new URL('../../../desktop/package.json', import.meta.url);
+  // Simulations default to the local server build, without requiring a desktop checkout.
+  const version = process.env['PROBE_CLIENT_VERSION'];
+  if (version !== undefined) return desktopProbeHeaders(version);
+  const manifest = new URL('../../package.json', import.meta.url);
   return desktopProbeHeaders(JSON.parse(readFileSync(manifest, 'utf8')).version);
 }
