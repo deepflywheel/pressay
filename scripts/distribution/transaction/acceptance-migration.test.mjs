@@ -46,46 +46,6 @@ const read = (file) =>
   existsSync(inputPath(file))
     ? readFileSync(inputPath(file), 'utf8')
     : (baselineDoc(file) ?? readFileSync(inputPath(file), 'utf8'));
-const migration = JSON.parse(read(MIGRATION_FILE));
-const registry = parseRegistry(
-  read(CASES_FILE),
-  privateInputRelativePath(CASES_FILE),
-  parseBundleScope(readFileSync(path.join(root, BUNDLE_SCOPE_FILE), 'utf8')),
-);
-const sourceRoot = privateInput('migration/acceptance-source');
-if (
-  sourceRoot &&
-  readFileSync(path.join(sourceRoot, 'commit.txt'), 'utf8').trim() !== migration.sourceCommit
-) {
-  throw new Error('验收迁移样本与登记的来源提交不一致');
-}
-const originalPath = (file) =>
-  historicalDocumentPath(file === CASES_FILE ? `code/${file}` : relativeDocument(file));
-const atSource = (file) =>
-  sourceRoot
-    ? readFileSync(path.join(sourceRoot, originalPath(file)), 'utf8')
-    : execFileSync('git', ['show', `${migration.sourceCommit}:${originalPath(file)}`], {
-        cwd: root,
-        encoding: 'utf8',
-      });
-const oldRegistry = parseRegistry(atSource(CASES_FILE), `code/${CASES_FILE}`);
-const target = (row) => {
-  const doc = registry.docs.find((doc) => doc.key === row.theme);
-  if (!doc) throw new Error(`未登记主题 ${row.theme}`);
-  return doc.doc;
-};
-const metadata = new Map(migration.cases.map((row) => [row.key, row]));
-// A move withdraws some platforms; the case stays active on the rest, under the same number.
-const remainingPlatforms = (row) =>
-  row.retired
-    ? []
-    : row.platforms.filter((platform) => !(movedPlatforms(row) ?? []).includes(platform));
-const activeCases = migration.cases
-  .map((row) => ({ ...row, platforms: remainingPlatforms(row) }))
-  .filter((row) => row.platforms.length);
-const migratedDocuments = registry.docs.filter((doc) =>
-  migration.cases.some((row) => !row.addedAfterMigration && row.theme === doc.key),
-);
 // Executors can be interchanged by default; only human perception and necessary personal verification register handoff actions.
 const handoffs = {
   F1: ['haptics'],
@@ -116,7 +76,7 @@ function validateDuplicateChecks(rows, sectionFor) {
 }
 
 // The reference only declares the attribution of the criterion, and does not automatically generate approval through credentials; the publication still registers the matching evidence with the original number.
-function validateReuse(rows, sectionFor) {
+function validateReuseLinks(registry, rows, sectionFor) {
   const byKey = new Map(rows.map((row) => [row.key, row]));
   const documentFor = (row) => {
     const theme = row.theme ?? row.key.split('/')[0];
@@ -185,6 +145,60 @@ function validateReuse(rows, sectionFor) {
 }
 
 describe('主题验收迁移的完整性与门禁登记', () => {
+  it('动作和预期相同的验收项在同一平台重复登记时拒绝，不同平台可分别执行', () => {
+    const first = { key: 'a/A1', platforms: ['macos'] };
+    const second = { key: 'b/B1', platforms: ['macos'] };
+    const section = (row) => `- [ ] **${row.key.split('/')[1]} Scenario** → Act → Verify。`;
+
+    expect(() => validateDuplicateChecks([first, second], section)).toThrow('重复验收');
+    expect(() =>
+      validateDuplicateChecks([first, { ...second, platforms: ['windows'] }], section),
+    ).not.toThrow();
+  });
+
+  // Registry checks need the supplied snapshot. The duplicate check also runs in standalone builds.
+  if (!process.env.DF_PRESSAY_PRIVATE_ROOT) return;
+  const migration = JSON.parse(read(MIGRATION_FILE));
+  const registry = parseRegistry(
+    read(CASES_FILE),
+    privateInputRelativePath(CASES_FILE),
+    parseBundleScope(readFileSync(path.join(root, BUNDLE_SCOPE_FILE), 'utf8')),
+  );
+  const sourceRoot = privateInput('migration/acceptance-source');
+  if (
+    sourceRoot &&
+    readFileSync(path.join(sourceRoot, 'commit.txt'), 'utf8').trim() !== migration.sourceCommit
+  ) {
+    throw new Error('验收迁移样本与登记的来源提交不一致');
+  }
+  const originalPath = (file) =>
+    historicalDocumentPath(file === CASES_FILE ? `code/${file}` : relativeDocument(file));
+  const atSource = (file) =>
+    sourceRoot
+      ? readFileSync(path.join(sourceRoot, originalPath(file)), 'utf8')
+      : execFileSync('git', ['show', `${migration.sourceCommit}:${originalPath(file)}`], {
+          cwd: root,
+          encoding: 'utf8',
+        });
+  const oldRegistry = parseRegistry(atSource(CASES_FILE), `code/${CASES_FILE}`);
+  const target = (row) => {
+    const doc = registry.docs.find((doc) => doc.key === row.theme);
+    if (!doc) throw new Error(`未登记主题 ${row.theme}`);
+    return doc.doc;
+  };
+  const metadata = new Map(migration.cases.map((row) => [row.key, row]));
+  // A move withdraws some platforms; the case stays active on the rest, under the same number.
+  const remainingPlatforms = (row) =>
+    row.retired
+      ? []
+      : row.platforms.filter((platform) => !(movedPlatforms(row) ?? []).includes(platform));
+  const activeCases = migration.cases
+    .map((row) => ({ ...row, platforms: remainingPlatforms(row) }))
+    .filter((row) => row.platforms.length);
+  const migratedDocuments = registry.docs.filter((doc) =>
+    migration.cases.some((row) => !row.addedAfterMigration && row.theme === doc.key),
+  );
+  const validateReuse = (rows, sectionFor) => validateReuseLinks(registry, rows, sectionFor);
   it('原登记的每个测试项恰好迁移一次，现行用例保留登记，退役用例保留历史', () => {
     const oldKeys = [];
     for (const doc of oldRegistry.docs) {
@@ -257,14 +271,6 @@ describe('主题验收迁移的完整性与门禁登记', () => {
 
   it('同平台相同 checkbox 只登记一次，不把跨平台检查误判为重复', () => {
     validateDuplicateChecks(activeCases, (row) => caseSection(read(target(row)), row.id));
-    const first = { key: 'a/A1', platforms: ['macos'] };
-    const second = { key: 'b/B1', platforms: ['macos'] };
-    const section = (row) => `- [ ] **${row.key.split('/')[1]} Scenario** → Act → Verify。`;
-
-    expect(() => validateDuplicateChecks([first, second], section)).toThrow('重复验收');
-    expect(() =>
-      validateDuplicateChecks([first, { ...second, platforms: ['windows'] }], section),
-    ).not.toThrow();
   });
 
   it('manual 子目录仅收纳原触觉编号，本人验证只作条件接力', () => {

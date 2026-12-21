@@ -153,6 +153,8 @@ export class PressayMobileRuntimeModule extends TurboModule {
     return {
       clientKind: CLIENT_KIND,
       clientVersion: CLIENT_VERSION,
+      versionName: info.versionName,
+      versionCode: String(info.versionCode),
       clientPolicyCache: '',
       // Debug HAPs are development builds (like Android developmentPlay): JS bundled into rawfile, such as the
       // input method's keyboard bundle, must still talk to the local development server, not production.

@@ -19,7 +19,7 @@ class PressayDictionaryObservation private constructor(
   var lastEditAtMs: Long = openedAtMs
     private set
 
-  enum class Outcome { NOT_MODIFIED, LARGE_MODIFY, UPLOAD }
+  enum class Outcome { DISCARDED, NOT_MODIFIED, LARGE_MODIFY, UPLOAD }
 
   data class Modification(val isLargeModify: Boolean, val addedCount: Int, val removedCount: Int, val changedCount: Int)
 
@@ -32,7 +32,8 @@ class PressayDictionaryObservation private constructor(
     return nowMs - lastEditAtMs >= IDLE_MS
   }
 
-  fun outcome(): Outcome {
+  fun outcome(secureInput: Boolean = false): Outcome {
+    if (secureInput) return Outcome.DISCARDED
     val after = lastContent
     if (after.isEmpty() || containsInserted(after, insertedText)) return Outcome.NOT_MODIFIED
     return if (analyze(fullFieldBefore, after).isLargeModify) Outcome.LARGE_MODIFY else Outcome.UPLOAD

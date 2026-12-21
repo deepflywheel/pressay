@@ -21,6 +21,9 @@ export function createPressayChannelRunArgs(gitRoot, runToken = randomUUID()) {
     '--formal',
     '--build',
     createPressayE2EBuildCommand(),
+    // Populate the guest's SDK cache before Playwright times the real HID drag.
+    '--prewarm',
+    "/usr/bin/swift -e 'import CoreGraphics; import Foundation'",
     '--',
     ...createPressayGuestRunCommand(runToken),
   ];

@@ -25,6 +25,8 @@ vi.mock('electron', () => ({
 vi.mock('../../src/main/api/api-client.js', () => ({
   apiClient: {
     signOut: vi.fn(),
+    requestEmailCode: vi.fn(),
+    signInWithEmail: vi.fn(),
     redeemHandoffTicket: vi.fn(),
     me: vi.fn(),
     updatePreferences: vi.fn(),
@@ -142,6 +144,27 @@ describe('官网唤起票据', () => {
     expect(authStore.isSignedIn).toBe(true);
     expect(authFile()).toEqual({ session: OLD_SESSION, userId: OLD_USER.id });
     expect(apiClient.signOut).not.toHaveBeenCalled();
+  });
+
+  it('官网交接后首次读取账号返回 401 时，不能报告登录成功或恢复业务窗口', async () => {
+    const { authStore, apiClient } = await loadStores();
+    const data = { session: NEW_SESSION, user: NEW_USER };
+    apiClient.redeemHandoffTicket.mockResolvedValueOnce({ ok: true, data } as never);
+    apiClient.me.mockResolvedValueOnce({ ok: false, status: 401, action: 'reauth' } as never);
+
+    await expect(authStore.receiveHandoff(TICKET)).resolves.toEqual({ kind: 'invalid' });
+    expect(authStore.isSignedIn).toBe(false);
+    expect(authFile()).toBeNull();
+  });
+
+  it('切号清场后首次读取新账号返回 401 时拒绝进入新账号并清除失效凭据', async () => {
+    const { authStore, apiClient } = await loadStores();
+    apiClient.me.mockResolvedValueOnce({ ok: false, status: 401, action: 'reauth' } as never);
+    await expect(authStore.adoptHandoff({ session: NEW_SESSION, user: NEW_USER })).resolves.toBe(
+      false,
+    );
+    expect(authStore.isSignedIn).toBe(false);
+    expect(authFile()).toBeNull();
   });
 
   it('同一账户：立即吊销新会话，只刷新 /v1/me，落盘不动', async () => {
@@ -287,6 +310,35 @@ describe('三个账户的两次交接：裁决只作用于确认框所示的交�
     expect(authFile()).toEqual({ session: OLD_SESSION, userId: OLD_USER.id });
     expect(apiClient.signOut).not.toHaveBeenCalledWith(OLD_SESSION.accessToken);
     expect(apiClient.signOut).not.toHaveBeenCalledWith(C_SESSION.accessToken);
+  });
+
+  it('A 等待切换到 B 时收到 401，重新登录 C 后旧确认不能登出 C 或接入 B', async () => {
+    const { authStore, apiClient } = await signedInAsOld();
+    apiClient.redeemHandoffTicket.mockResolvedValueOnce({
+      ok: true,
+      data: { session: B_SESSION, user: B_USER },
+    } as never);
+    const outcome = await authStore.receiveHandoff(TICKET);
+    if (outcome.kind !== 'conflict') throw new Error('Expected a pending handoff');
+
+    apiClient.me.mockResolvedValueOnce({ ok: false, status: 401, action: 'reauth' } as never);
+    await authStore.syncUser();
+    expect(authStore.isSignedIn).toBe(false);
+    apiClient.requestEmailCode.mockResolvedValueOnce({
+      ok: true,
+      data: { challengeToken: 'challenge' },
+    } as never);
+    apiClient.signInWithEmail.mockResolvedValueOnce({
+      ok: true,
+      data: { session: C_SESSION, user: C_USER },
+    } as never);
+    apiClient.me.mockResolvedValueOnce({ ok: false, action: 'network' } as never);
+    await authStore.requestLoginCode(C_USER.email, 'en-US');
+    await expect(authStore.verifyLoginCode('000000')).resolves.toEqual({ ok: true });
+
+    await expect(authStore.resolveHandoff('switch', outcome.handoffId)).resolves.toBeNull();
+    expect(apiClient.signOut).toHaveBeenCalledExactlyOnceWith(B_SESSION.accessToken);
+    expect(authFile()).toEqual({ session: C_SESSION, userId: C_USER.id });
   });
 
   it('已登录 A，B 到达后 C 到达：在 B 的确认框选继续用不会吊销 C，C 的确认框仍可切换到 C', async () => {

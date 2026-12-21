@@ -504,11 +504,13 @@ describe('store purchase boundaries', () => {
     },
   );
 
-  it('[billing.store-outcome-finality] 过期拒绝晚期的 SDK 启动；在重放停止停留之前不能降低等级', async () => {
+  it('[billing.store-outcome-finality] 旧订单过期后不能启动购买，新订单履约后重放客户端结果不改变权益', async () => {
     const user = await billingUser();
     const expired = await prepareStorePurchase(user, request());
+    // The first order expired before the retry was accepted, regardless of test speed.
     await database.pool.query(
-      "UPDATE billing_store_orders SET expires_at=now()-interval '1 minute' WHERE id=$1",
+      `UPDATE billing_store_orders SET accepted_at=now()-interval '17 minutes',
+        expires_at=now()-interval '2 minutes' WHERE id=$1`,
       [expired.id],
     );
     await expect(recordStorePurchaseOutcome(user, expired.id, 'started')).rejects.toMatchObject({
@@ -532,6 +534,8 @@ describe('store purchase boundaries', () => {
     const { account, task } = await accountTask(user);
     await processStoreAccount(account.id, task);
     await finishTask(task, false);
+    expect((await storePurchaseView(expired.id, user)).state).toBe('expired');
+    expect((await storePurchaseView(purchase.id, user)).state).toBe('fulfilled');
     for (const outcome of ['cancelled', 'unknown', 'pending', 'started'] as const) {
       expect((await recordStorePurchaseOutcome(user, purchase.id, outcome)).state).toBe(
         'fulfilled',

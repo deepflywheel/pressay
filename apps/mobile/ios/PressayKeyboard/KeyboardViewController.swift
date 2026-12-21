@@ -195,7 +195,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private var partialText = ""
   private var lastLivePayload = ""
   /** Owner when the memory account-level state is temporarily stored; does not equal the current read owner, resulting in a complete cleanup. */
-  private var stashedOwnerId: String? = PressayStore.ownerId()
+  private var stashedAuth = PressayStore.authSnapshot()
+  private var stashedOwnerId: String? { stashedAuth?.ownerId }
   /// Direct writing observation window: After the direct writing is completed, observe the user's modifications to the newly written text.
   private var observationRunId: String?
   private var observation: PressayDictionaryObservation?
@@ -289,11 +290,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    */
   @discardableResult
   func rebindOwnerIfNeeded() -> Bool {
-    let owner = PressayStore.ownerId()
-    guard PressayAccountOwnerPolicy.requiresRebind(
-      stashedOwnerId: stashedOwnerId,
-      currentOwnerId: owner
-    ) else { return true }
+    // A keyboard can sleep through logout and sign-in by the same account.
+    let auth = PressayStore.authSnapshot()
+    guard stashedAuth != auth else { return true }
+    let owner = auth?.ownerId
     // The ongoing run belongs to the old owner: write the cancel mark to hand over the host app to seal the microphone and channel, and end the keyboard side immediately.
     if let requestId = activeRequestId {
       resultTimer?.invalidate()
@@ -307,6 +307,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       serverRunIds[requestId] = nil
       activeRequestId = nil
     }
+    completedBeforeAttachment = false
     pendingPressAuth = nil
     holdHintWorkItem?.cancel()
     holdHintWorkItem = nil
@@ -325,6 +326,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     voiceMode = .dictation
     frozenSelection = nil
     frozenScope = nil
+    writingContext = [:]
+    commandOrigin = nil
+    commandRunRestored = false
     liveText = ""
     partialText = ""
     lastLivePayload = ""
@@ -351,10 +355,11 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     preferencesSnapshot = PressayPreferencesSnapshotPolicy.snapshotAtRendezvous(
       stashedOwnerId: stashedOwnerId,
       currentOwnerId: owner,
+      sessionChanged: stashedAuth?.accessToken != auth?.accessToken,
       stashedSnapshot: preferencesSnapshot,
       freshlyLoadedForCurrentOwner: { PressayStore.preferences(ownerId: owner) }
     )
-    stashedOwnerId = owner
+    stashedAuth = auth
     transitionVoicePanel(to: .idle)
     publishModel()
     return false
@@ -619,25 +624,30 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
   }
 
-  private func copyResult(_ text: String, owner: String?) -> Bool {
-    guard hasFullAccess, !secureInput,
-          PressayAccountOwnerPolicy.ownsResult(resultOwnerId: owner, stashedOwnerId: stashedOwnerId, currentOwnerId: ownerId()) else { return false }
+  private func ownsResult(_ auth: PressayStore.AuthSnapshot?) -> Bool {
+    guard let auth, rebindOwnerIfNeeded(), auth == stashedAuth else { return false }
+    return PressayAccountOwnerPolicy.ownsResult(
+      resultOwnerId: auth.ownerId, stashedOwnerId: stashedOwnerId, currentOwnerId: ownerId()
+    )
+  }
+
+  private func copyResult(_ text: String, auth: PressayStore.AuthSnapshot?) -> Bool {
+    guard hasFullAccess, !secureInput, ownsResult(auth) else { return false }
     UIPasteboard.general.string = text
     return UIPasteboard.general.string == text
   }
 
   /// Do not display the main text; copy and retry, but do not cross account boundaries, host levels, or security input boundaries.
-  private func showHistoryLandingReceipt(runId: String, text: String, copied: Bool, owner: String?) {
-    guard keyboardVisible, !secureInput, let owner,
-          PressayAccountOwnerPolicy.ownsResult(resultOwnerId: owner, stashedOwnerId: stashedOwnerId, currentOwnerId: ownerId()) else { return }
+  private func showHistoryLandingReceipt(runId: String, text: String, copied: Bool, auth: PressayStore.AuthSnapshot?) {
+    guard keyboardVisible, !secureInput, ownsResult(auth) else { return }
     let generation = hostSessionGeneration
     let didCopy = copied
     showNotice(.landing, text: localized(didCopy ? "delivery_copied" : "delivery_copy_failed"),
                action: localized("copy_result_action"), seconds: Self.historyLandingReceiptVisibleSeconds,
                tone: didCopy ? "info" : "warning", key: "landing:\(runId)") { [weak self] in
       guard let self, self.keyboardVisible, !self.secureInput,
-            self.hostSessionGeneration == generation, self.ownerId() == owner else { return }
-      self.showHistoryLandingReceipt(runId: runId, text: text, copied: self.copyResult(text, owner: owner), owner: owner)
+            self.hostSessionGeneration == generation, self.ownsResult(auth) else { return }
+      self.showHistoryLandingReceipt(runId: runId, text: text, copied: self.copyResult(text, auth: auth), auth: auth)
     }
   }
 
@@ -776,7 +786,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * No teaching is provided in secure inputs. The host app in other hosts will not hang markers, so there is no need (and it is also impossible to publicly determine) who the host is.
    */
   private var onboardingCoach: String? {
-    guard !secureInput, let mode = defaults.string(forKey: "onboarding_coach"),
+    // A readable practice marker must never replace the typing fallback without Full Access.
+    guard hasFullAccess, !secureInput, let mode = defaults.string(forKey: "onboarding_coach"),
           mode == "dictation" || mode == "translation" || mode == "command",
           Date().timeIntervalSince1970 - defaults.double(forKey: "onboarding_coach_at") < 5 else { return nil }
     return mode
@@ -2464,7 +2475,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     // First redirection to reconfirm the starting point: If the host app does not advance within 2.5 seconds, try bringing it back to the foreground again.
     stopWakeDeadline = Date().addingTimeInterval(2.5)
     let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] timer in
-      guard let self else { timer.invalidate(); return }
+      guard let self, self.activeRequestId == requestId, self.rebindOwnerIfNeeded() else { timer.invalidate(); return }
       self.updateStatusFromPhase(requestId)
       self.updateLiveComposition(requestId)
       // The host app has not been brought to the foreground (no phase advancement) and continues to emphasize the redirection: iOS only allows recording when the app is in the foreground.
@@ -2565,13 +2576,14 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
               frozenSelection: self.frozenSelection
             )
           )
-        } else if !canInsert || (self.translationRun &&
-          !PressayTranslationPolicy.writesHost(quality: metadata?["quality"] as? String)) {
+        } else if let mode = PressayKeyboardRunResultPolicy.spokenFallback(
+          canInsert: canInsert, mode: self.spokenHistoryMode, quality: metadata?["quality"] as? String
+        ) {
           // Do not automatically write to the host; only record in history and send a receipt for explicit recovery.
           self.liveText = ""
           self.partialText = ""
           self.lastLivePayload = ""
-          self.landResultInHistory(runId: requestId, text: text, mode: .translation)
+          self.landResultInHistory(runId: requestId, text: text, mode: mode)
         } else {
           // Oral and translation: The final state is automatically written to the keyboard host during delivery (delivery mobile direct writing).
           // Write only text, do not add carriage returns, and do not send messages to users.
@@ -2618,8 +2630,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         self.partialText = ""
         self.lastLivePayload = ""
         // Even if users close the history, the existing available text still attempts to be copied; the history cannot be saved as a prerequisite for copying.
-        let resultOwner = self.stashedOwnerId
-        let copied = !formed.isEmpty && self.copyResult(formed, owner: resultOwner)
+        let resultAuth = self.stashedAuth
+        let copied = !formed.isEmpty && self.copyResult(formed, auth: resultAuth)
         if !formed.isEmpty { self.landInHistory(runId: requestId, text: formed, mode: self.spokenHistoryMode) }
         self.reportRunTerminal(name: "run_failed", reason: (result["metadata"] as? [String: Any])?["failureReason"] as? String == "audio_encoding_failed" ? "audio_encoding_failed" : "unknown")
         self.resetVoiceControls(
@@ -2630,7 +2642,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           ),
           resetAfter: 3
         )
-        if !formed.isEmpty { self.showHistoryLandingReceipt(runId: requestId, text: formed, copied: copied, owner: resultOwner) }
+        if !formed.isEmpty { self.showHistoryLandingReceipt(runId: requestId, text: formed, copied: copied, auth: resultAuth) }
       }
     }
     resultTimer = timer
@@ -3133,8 +3145,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    *: First, copy the actual results, then record the saved results based on historical data.
    */
   private func landResultInHistory(runId: String, text: String, mode: PressayCommandModePolicy.HistoryMode) {
-    let resultOwner = stashedOwnerId
-    let copied = copyResult(text, owner: resultOwner)
+    let resultAuth = stashedAuth
+    let copied = copyResult(text, auth: resultAuth)
     // The drop point depends on the backend storage results; the required run status is gathered at this moment, and the results will be reported after they reach the main thread.
     let target = runTerminalTarget()
     landInHistory(runId: runId, text: text, mode: mode) { saved in
@@ -3142,7 +3154,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
                              reason: copied || saved ? nil : "clipboard_write_failed", target: target)
     }
     resetVoiceControls(feedback: .idle)
-    showHistoryLandingReceipt(runId: runId, text: text, copied: copied, owner: resultOwner)
+    showHistoryLandingReceipt(runId: runId, text: text, copied: copied, auth: resultAuth)
   }
 
   /// Two modes of treating spoken words as main text in the history line: translation noted separately in `inputMode`.
@@ -3344,7 +3356,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         else { return nil }
         return (word, heardAs)
       }
-      DispatchQueue.main.async { self?.learnCandidates(candidates, ownerId: owner) }
+      DispatchQueue.main.async {
+        guard PressayStore.authSnapshot() == auth else { return }
+        self?.learnCandidates(candidates, ownerId: owner)
+      }
     }.resume()
   }
 

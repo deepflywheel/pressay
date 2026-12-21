@@ -37,11 +37,24 @@ describe('移动端账户存储与历史', () => {
     expectAppearsBefore(
       rebind,
       'preferencesSnapshot = PressayPreferencesSnapshotPolicy.snapshotAtRendezvous(',
-      'stashedOwnerId = owner',
+      'stashedAuth = auth',
     );
 
     expect(rebind).toContain(
       'freshlyLoadedForCurrentOwner: { PressayStore.preferences(ownerId: owner) }',
+    );
+    expect(rebind).toContain('let auth = PressayStore.authSnapshot()');
+    expect(rebind).toContain('guard stashedAuth != auth else { return true }');
+    expect(rebind).toContain('sessionChanged: stashedAuth?.accessToken != auth?.accessToken');
+    expect(keyboard).toContain('guard let auth, rebindOwnerIfNeeded(), auth == stashedAuth');
+    expect(keyboard).toContain('self.copyResult(text, auth: auth)');
+    expect(keyboard).toContain('self.hostSessionGeneration == generation, self.ownsResult(auth)');
+    const polling = keyboard.split('private func startPolling(')[1]!.split('\n  }\n')[0]!;
+    expectAppearsBefore(polling, 'self.rebindOwnerIfNeeded()', 'self.updateLiveComposition(');
+    expectAppearsBefore(
+      polling,
+      'guard self.rebindOwnerIfNeeded()',
+      'self.textDocumentProxy.insertText(text)',
     );
 
     // The quota notice carries no action on iOS (App Review 4.4); it is shown only for the account and host

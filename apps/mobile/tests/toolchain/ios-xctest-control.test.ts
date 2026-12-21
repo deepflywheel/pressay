@@ -1,4 +1,12 @@
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -305,6 +313,23 @@ cp.spawnSync=function(command,args,...rest){
 require('node:module').syncBuiltinESMExports();`,
     );
     try {
+      // The simulator is a fixture. Keep real lockf and parent ownership checks, but
+      // resolve their artifact paths inside this fixture so a live XCTest cannot block it.
+      const mobile = path.join(temporary, 'apps/mobile');
+      for (const script of [
+        'scripts/build-ios-simulator-qa.mjs',
+        'scripts/ensure-librime.mjs',
+        'scripts/ios-simulator-recovery.mjs',
+        'scripts/ios-test-requirements.mjs',
+        'scripts/ios-xctest-control.mjs',
+        '../../scripts/toolchain/scripts/agent-delivery/resource-locks.mjs',
+        '../../scripts/toolchain/scripts/platform-testing/ios-simulator.mjs',
+      ]) {
+        const destination = path.resolve(mobile, script);
+        mkdirSync(path.dirname(destination), { recursive: true });
+        copyFileSync(path.resolve(script), destination);
+      }
+      const entry = path.join(mobile, 'scripts/build-ios-simulator-qa.mjs');
       const names = new Set<string>();
       for (const failure of [
         '',
@@ -324,20 +349,16 @@ require('node:module').syncBuiltinESMExports();`,
         'remaining',
       ]) {
         writeFileSync(log, '');
-        const result = spawnSync(
-          process.execPath,
-          [path.resolve('scripts/build-ios-simulator-qa.mjs')],
-          {
-            encoding: 'utf8',
-            timeout: 60_000,
-            env: {
-              ...process.env,
-              NODE_OPTIONS: `--require=${preload}`,
-              QA_FIXTURE_LOG: log,
-              QA_FIXTURE_FAIL: failure,
-            },
+        const result = spawnSync(process.execPath, [entry], {
+          encoding: 'utf8',
+          timeout: 60_000,
+          env: {
+            ...process.env,
+            NODE_OPTIONS: `--require=${preload}`,
+            QA_FIXTURE_LOG: log,
+            QA_FIXTURE_FAIL: failure,
           },
-        );
+        });
         const commands = readFileSync(log, 'utf8')
           .trim()
           .split('\n')
@@ -371,6 +392,9 @@ require('node:module').syncBuiltinESMExports();`,
           failure === 'create' ? [] : ownedSimulatorCleanupCommands(udid),
         );
         if (!failure) {
+          expect(
+            existsSync(path.join(temporary, 'artifacts/commands/verify/locks/ios-xctest.lock')),
+          ).toBe(true);
           expect(commands.filter((item) => item.command === 'verify-deletion')).toHaveLength(1);
           const build = commands.find((item) => item.command === 'xcodebuild')!;
           expect(build.args).toEqual(
@@ -389,15 +413,11 @@ require('node:module').syncBuiltinESMExports();`,
         }
       }
       writeFileSync(log, '');
-      const unowned = spawnSync(
-        process.execPath,
-        [path.resolve('scripts/build-ios-simulator-qa.mjs'), '--locked'],
-        {
-          encoding: 'utf8',
-          timeout: 30_000,
-          env: { ...process.env, NODE_OPTIONS: `--require=${preload}`, QA_FIXTURE_LOG: log },
-        },
-      );
+      const unowned = spawnSync(process.execPath, [entry, '--locked'], {
+        encoding: 'utf8',
+        timeout: 30_000,
+        env: { ...process.env, NODE_OPTIONS: `--require=${preload}`, QA_FIXTURE_LOG: log },
+      });
 
       expect(unowned.error).toBeUndefined();
       expect(unowned.status).not.toBe(0);

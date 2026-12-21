@@ -187,6 +187,9 @@ interface PressayNativeModule {
     bundledDevelopment?: boolean;
     clientKind?: 'pressay-android-play' | 'pressay-android-direct' | 'pressay-harmony';
     clientVersion?: string;
+    /** Installed package metadata for About, separate from the normalized version used for requests. */
+    versionName?: string;
+    versionCode?: string;
     clientPolicyCache?: string;
   };
   writeClientPolicy(json: string): void;

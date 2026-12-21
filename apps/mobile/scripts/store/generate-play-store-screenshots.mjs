@@ -8,6 +8,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { androidEnv } from '../android-toolchain.mjs';
 import { androidQaApk as apk } from '../mobile-artifacts.mjs';
+import { consentLabels } from './consent-labels.mjs';
+import { hasConsentLabel, playConsentBand } from './play-consent.mjs';
 import {
   appRoot,
   artifacts,
@@ -547,32 +549,20 @@ async function captureSentMessage(number, text, destination) {
 }
 
 /**
- * Privacy consent page for data transmission: Three privacy commitments are displayed on the real package interface, with the banner card placed in the blank space between the commitments and the consent checkbox.
+ * Keep the three commitments, disclosure, details link and consent button visible.
  * The demo account this time does not include a consent record, and when entering the App, the screen stops on this page.
  */
-async function captureConsent(destination) {
+async function captureConsent(locale, destination) {
   await ensureOffline();
   shell(`am start -W -n ${packageName}/com.deepflywheel.pressay.MainActivity >/dev/null`);
-  // Bottom of the page pinned with a checkbox to agree with the main button: Check the box with a line of authorization description below the main button.
-  const consent = await find(
-    (node) => node.top > SCREEN.height / 2 && /Soniox/u.test(`${node.text} ${node.desc}`),
-    '同意页的同意勾选',
-  );
+  const labels = consentLabels(locale.app);
+  await find((node) => hasConsentLabel(node, labels.disclosure), '同意页的数据处理披露');
   await sleep(2_500);
-  const visible = nodes();
-  const top = Math.min(
-    ...visible
-      .filter((node) => node.top > SCREEN.height / 2 && /Soniox/u.test(`${node.text} ${node.desc}`))
-      .map((node) => node.top),
-  );
-  const promises = visible.filter((node) => node.text && node.bottom < top);
-  if (promises.length < 6) failWith('同意页上三条隐私承诺没有全部出现');
+  const band = playConsentBand(nodes(), labels);
+  if (!band) failWith('同意页的三条承诺、披露、详情链接或同意按钮缺失，或卡片空间不足');
   await screencap(destination);
   shell(`am force-stop ${packageName}`);
-  return {
-    top: Math.max(...promises.map((node) => node.bottom)) + 48,
-    bottom: Math.min(top, consent.top) - 48,
-  };
+  return band;
 }
 
 async function captureHistory(locale, destination) {
@@ -614,7 +604,7 @@ async function capture(store, locale, scratch) {
   addContact(locale.contact.name, number);
   const bands = {};
   seed(locale, scratch, { consent: false });
-  bands.privacy = await captureConsent(file('privacy'));
+  bands.privacy = await captureConsent(locale, file('privacy'));
   seed(locale, scratch);
   // Historical pages do not appear in the final product: Confirm that the demo account can access the homepage, and assert that the demo session is still active after the capture (without requesting network access).
   await captureHistory(locale, path.join(scratch, 'history-check.png'));
