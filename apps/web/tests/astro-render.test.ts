@@ -104,8 +104,8 @@ const cases: Record<string, readonly RenderRun[]> = {
   ],
   '../src/components/download-page.astro': [
     ...localizedRuns('/download/', [
-      'Pressay-1.7.0.dmg',
-      'Pressay-1.7.0-windows.exe',
+      'Pressay-1.8.0.dmg',
+      'Pressay-1.8.0-windows.exe',
       '/download/ready/',
       '/download/windows/ready/',
       '/updates/',
@@ -290,11 +290,11 @@ const cases: Record<string, readonly RenderRun[]> = {
   ]),
   '../src/components/mac-download.astro': localizedRuns('/download/ready/', [
     'data-download-file',
-    'Pressay-1.7.0.dmg',
+    'Pressay-1.8.0.dmg',
   ]),
   '../src/components/windows-ready.astro': localizedRuns('/download/windows/ready/', [
     'data-download-file',
-    'Pressay-1.7.0-windows.exe',
+    'Pressay-1.8.0-windows.exe',
   ]),
   '../src/pages/[locale]/download/ready.astro': [
     {
@@ -522,14 +522,30 @@ const cases: Record<string, readonly RenderRun[]> = {
         PRESSAY_WINDOWS_RELEASE_VERSION: '1.4.0',
       },
     })),
-    ...localizedRuns('/updates/', ['v1.7<', 'data-release-version="1.6"']).map((run) => ({
+    ...localizedRuns('/updates/', ['v1.8<', 'data-release-version="1.7"']).map((run) => ({
       ...run,
-      firstRelease: '1.7',
+      firstRelease: '1.8',
       environment: {
-        PRESSAY_MACOS_RELEASE_VERSION: '1.7.0',
-        PRESSAY_WINDOWS_RELEASE_VERSION: '1.7.0',
+        PRESSAY_MACOS_RELEASE_VERSION: '1.8.0',
+        PRESSAY_WINDOWS_RELEASE_VERSION: '1.8.0',
       },
     })),
+    ...[
+      { mac: '1.7.0', windows: '1.7.0' },
+      { mac: '1.8.0', windows: '1.7.0' },
+      { mac: '1.7.0', windows: '1.8.0' },
+      { mac: '1.8.0', windows: '1.8.0-beta.1' },
+    ].flatMap(({ mac, windows }) =>
+      localizedRuns('/updates/', ['v1.7<', 'data-release-version="1.6"']).map((run) => ({
+        ...run,
+        firstRelease: '1.7',
+        excludes: ['data-release-version="1.8"'],
+        environment: {
+          PRESSAY_MACOS_RELEASE_VERSION: mac,
+          PRESSAY_WINDOWS_RELEASE_VERSION: windows,
+        },
+      })),
+    ),
     ...localizedRuns('/updates/', ['v1.6<', 'data-release-version="1.5"']).map((run) => ({
       ...run,
       firstRelease: '1.6',

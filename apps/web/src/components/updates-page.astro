@@ -34,7 +34,7 @@ function atLeastRelease(version: string, floor: string) {
 const bothAtLeast = (floor: string) =>
   atLeastRelease(macVersion, floor) && atLeastRelease(windowsVersion, floor);
 const currentVersion =
-  ['1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1'].find((version) =>
+  ['1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1'].find((version) =>
     bothAtLeast(`${version}.0`),
   ) ??
   (/^1\./u.test(macVersion)
@@ -74,6 +74,28 @@ const pageDescription = Astro.props.description ?? page.description;
 
 const releases: readonly ReleaseCopy[] = en
   ? [
+      {
+        version: '1.8',
+        date: '2026-12-21',
+        title: 'A fresh look for Pressay, from speech to text',
+        items: [
+          {
+            lead: 'A redesigned interface.',
+            detail:
+              ' New home screens, settings, and keyboard layouts make everyday tools easier to find on desktop and mobile.',
+          },
+          {
+            lead: 'Your voice, your choice.',
+            detail:
+              ' Choose your speech recognition provider during setup and see where your audio and text go.',
+          },
+          {
+            lead: 'More reliable writing and rewriting.',
+            detail:
+              ' Pressay checks where to insert text and which selection to replace, reducing failed pastes, misplaced text, and accidental deletions across apps.',
+          },
+        ],
+      },
       {
         version: '1.7',
         date: '2026-12-17',
@@ -260,6 +282,26 @@ const releases: readonly ReleaseCopy[] = en
   : hant
     ? [
         {
+          version: '1.8',
+          date: '2026-12-21',
+          title: '全新 Pressay，從開口到輸入更順手',
+          items: [
+            {
+              lead: '煥然一新的介面。',
+              detail: '從電腦到手機，重新設計首頁、設定和鍵盤，讓常用功能更容易找到。',
+            },
+            {
+              lead: '你的聲音，由你決定。',
+              detail: '首次使用時就能選擇語音辨識服務商，一眼看懂你的聲音和文字會傳到哪裡。',
+            },
+            {
+              lead: '輸入更穩，改寫更安心。',
+              detail:
+                '改善跨 App 輸入和取代所選文字的操作，減少貼上失敗、貼錯位置和誤刪原文的情況。',
+            },
+          ],
+        },
+        {
           version: '1.7',
           date: '2026-12-17',
           title: '說得更自然，寫得更貼切',
@@ -440,6 +482,25 @@ const releases: readonly ReleaseCopy[] = en
         },
       ]
     : [
+        {
+          version: '1.8',
+          date: '2026-12-21',
+          title: '全新 Pressay，从开口到写入更顺手',
+          items: [
+            {
+              lead: '焕然一新的界面。',
+              detail: '从桌面到手机，重新设计首页、设置和键盘，让常用功能更容易找到。',
+            },
+            {
+              lead: '你的声音，由你决定。',
+              detail: '首次使用时就能选择语音识别服务商，直观看到你的声音和文字发往哪里。',
+            },
+            {
+              lead: '写入更稳，改写更安心。',
+              detail: '改进跨应用写入和选区替换，减少粘贴失败、写错位置和误删原文的情况。',
+            },
+          ],
+        },
         {
           version: '1.7',
           date: '2026-12-17',

@@ -30,14 +30,14 @@ describe('官网下载版本', () => {
     expect(() => googlePlayDownloadUrl([])).toThrow('实体表缺少 Android Google Play 条目');
   });
 
-  it('uses local download defaults when no feed is provided', () => {
+  it('未注入更新源时，macOS、Windows 和 Android 官网下载版本均为 1.8.0', () => {
     vi.stubEnv('PRESSAY_MACOS_RELEASE_VERSION', undefined);
     vi.stubEnv('PRESSAY_WINDOWS_RELEASE_VERSION', undefined);
 
-    expect(desktopDownloads()).toMatchObject({ macVersion: '1.7.0', windowsVersion: '1.7.0' });
+    expect(desktopDownloads()).toMatchObject({ macVersion: '1.8.0', windowsVersion: '1.8.0' });
     vi.stubEnv('PRESSAY_ANDROID_RELEASE_VERSION', undefined);
 
-    expect(androidDownload()?.version).toBe('1.7.0');
+    expect(androidDownload()?.version).toBe('1.8.0');
     expect(iosListed).toBe(false);
   });
 
