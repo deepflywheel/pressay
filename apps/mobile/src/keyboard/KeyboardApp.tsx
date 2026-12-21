@@ -221,10 +221,11 @@ export function KeyboardApp({
   tutorialRef.current = tutorial;
 
   const selectKeyboard = useCallback(
-    (id: string) => {
+    (id: string, source: 'button' | 'swipe' = 'button') => {
       const current = latest.current;
       if (current.voice.runActive || id === current.selectedId) return;
-      host.haptic();
+      // A swipe can start on a key that already requested feedback on touch-down.
+      if (source === 'button') host.haptic();
       // Submit the group character buffer before switching.
       void composer.commitPending().then(() => host.selectKeyboard(id));
     },
@@ -235,7 +236,7 @@ export function KeyboardApp({
     (direction: -1 | 1) => {
       const current = latest.current;
       const next = adjacentKeyboard(current.keyboards, current.selectedId, direction);
-      if (next) selectKeyboard(next.id);
+      if (next) selectKeyboard(next.id, 'swipe');
     },
     [selectKeyboard],
   );
@@ -322,15 +323,15 @@ export function KeyboardApp({
     );
   }, []);
   const pickerMove = useCallback(
-    (x: number, y: number) => {
-      const next = pillAt(x, y);
-      setTranslateIndex((current) => {
-        if (current !== next && next >= 0) host.haptic();
-        return next;
-      });
-    },
-    [host, pillAt],
+    (x: number, y: number) => setTranslateIndex(pillAt(x, y)),
+    [pillAt],
   );
+  const selectCandidate = (index: number) => {
+    // Only a direct candidate tap requests feedback. Space already did so on key-down.
+    host.haptic();
+    setPanelOpen(false);
+    void composer.select(index);
+  };
   const commandPressOut = useCallback(
     (timestamp: number, cancelled: boolean, x: number, y: number) => {
       // Confirm the rewrite upon releasing on a range; the rest (cancel zone, system cancellation, not choosing) are normal releases, adjudicated natively.
@@ -381,10 +382,7 @@ export function KeyboardApp({
           strings={strings}
           onSelectKeyboard={selectKeyboard}
           onAddKeyboard={() => host.openKeyboardSettings()}
-          onCandidate={(index) => {
-            host.haptic();
-            void composer.select(index);
-          }}
+          onCandidate={selectCandidate}
           onTogglePanel={() => setPanelOpen(true)}
         />
       ) : null}
@@ -497,13 +495,12 @@ export function KeyboardApp({
           strings={strings}
           width={width}
           height={height}
-          onCandidate={(index) => {
-            host.haptic();
-            setPanelOpen(false);
-            void composer.select(index);
-          }}
+          onCandidate={selectCandidate}
           onPage={(backward) => void composer.page(backward)}
-          onBackspace={() => void composer.backspace()}
+          onBackspace={() => {
+            host.haptic();
+            void composer.backspace();
+          }}
           onClose={() => setPanelOpen(false)}
         />
       ) : null}

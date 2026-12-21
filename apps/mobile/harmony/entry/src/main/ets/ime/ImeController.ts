@@ -485,6 +485,7 @@ export class ImeController implements KeyboardActions {
   private typingKeyboards: TypingEntry[] = [];
   private selectedKeyboardId: string | null = null;
   private lastTypingKeyboardId: string | null = null;
+  private keyboardHaptics = true;
   private voiceKeyHintSeen = false;
 
   // Dictation
@@ -901,6 +902,7 @@ export class ImeController implements KeyboardActions {
     } catch {
       device = {};
     }
+    this.keyboardHaptics = device.keyboardHaptics !== false;
     const list = Array.isArray(device.keyboards)
       ? (device.keyboards as Record<string, unknown>[])
       : [];
@@ -1765,7 +1767,6 @@ export class ImeController implements KeyboardActions {
 
   /** Top bar ×: explicit abort (abort.md). */
   abortRun(): void {
-    this.haptic();
     // Text already formed is kept in history as "closed" (Android `abortActiveRun`): no host write, no
     // clipboard. A command's spoken instruction is not body text and is not kept.
     const run = this.run;
@@ -1834,6 +1835,7 @@ export class ImeController implements KeyboardActions {
   }
 
   haptic(): void {
+    if (!this.keyboardHaptics) return;
     try {
       void vibrator
         .startVibration({ type: 'time', duration: 8 }, { id: 0, usage: 'touch' })

@@ -1002,7 +1002,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       // The run cannot stop before it is committed: remember the tap and stop as soon as the range is frozen.
       if rewriteReadStopTicks == nil {
         rewriteReadStopTicks = ticks
-        haptic()
         publishModel()
       }
       return
@@ -1117,7 +1116,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       }
     }
     pendingPressAuth = auth
-    haptic()
     transitionVoicePanel(to: .arming)
     traceKeyPath("begin entry=\(entry) \(keyPathState())")
     // Hold down the cross to avoid entering any working state, pre-record maintained: The "Help Me Write" key enters the rewrite range selection;
@@ -1159,7 +1157,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         return
       }
       voiceLockActive = true
-      haptic()
       publishModel()
       return
     }
@@ -1207,7 +1204,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       return
     }
     voiceLockActive = true
-    haptic()
     publishModel()
   }
 
@@ -1255,12 +1251,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     rewriteReadStopTicks = nil
     // The capture runs from now on: unless the host app must be woken first, the capsule looks like listening.
     rewriteListeningRequestId = hostWakeOnCommit ? nil : requestId
-    if rewriteListeningRequestId != nil { haptic() }
     transitionVoicePanel(to: .connecting)
     walkRewriteContext(rewriteScope) { [weak self] context in
       guard let self, self.activeRequestId == requestId, self.voiceConfirmedAtTicks == 0, !self.stopRequested else { return }
       let stopTicks = self.rewriteReadStopTicks
-      let lookedListening = self.rewriteListeningRequestId == requestId
       self.rewriteReadRequestId = nil
       self.rewriteReadStopTicks = nil
       guard let context else {
@@ -1282,7 +1276,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
         return
       }
       self.voiceLockActive = true
-      if !lookedListening { self.haptic() }
       self.publishModel()
       if let stopTicks {
         self.voiceLockActive = false
@@ -1827,8 +1820,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     notice.perform()
   }
 
+  /// The typing surface requests one impact per press. UIKit ignores it on unsupported devices.
   func surfaceHaptic() {
-    haptic()
+    guard keyboardVisible, hasFullAccess, device()["keyboardHaptics"] as? Bool != false else { return }
+    UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.45)
   }
 
   /// RN reports the position of the Earth key in the root view; a width of 0 means the control is removed. Clicking to cut down an input method or long-pressing to display the system list is handled by the system.
@@ -1882,7 +1877,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    */
   @objc private func abortActiveRun() {
     guard let requestId = activeRequestId else { return }
-    haptic()
     resultTimer?.invalidate()
     resultTimer = nil
     if captureLifecycle.cancel(requestId) {
@@ -1993,8 +1987,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   /** Long-press threshold: a press held this long opens the translation target or rewrite range picker. */
   private static let holdHintSeconds: TimeInterval = 0.4
 
-  private func startRecording(auth: PressayStore.AuthSnapshot, haptics: Bool = true) {
-    if haptics { haptic() }
+  private func startRecording(auth: PressayStore.AuthSnapshot) {
     guard activeRequestId == nil, !secureInput, PressayStore.authSnapshot() == auth,
           PressayStore.hasDataSendingConsent(ownerId: auth.ownerId) else {
       frozenSelection = nil
@@ -2058,7 +2051,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private func startPendingPress() -> Bool {
     guard let auth = pendingPressAuth else { return false }
     pendingPressAuth = nil
-    startRecording(auth: auth, haptics: false)
+    startRecording(auth: auth)
     guard activeRequestId != nil else {
       writingContext = [:]
       commandOrigin = nil
@@ -2610,7 +2603,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
           if truncated {
             self.showNotice(.truncated, text: self.localized("microphone_truncated"), action: nil, seconds: Self.readVisibleSeconds)
           }
-          if self.keyboardVisible { self.haptic() }
         }
       } else if PressayKeyboardRunResultPolicy.isEmptyTerminal(text: result["text"], error: result["error"]) {
         self.reportRunTerminal(name: systemAborted ? "run_cancelled" : "run_empty")
@@ -3044,7 +3036,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       reportRunTerminal(name: "run_editable_inserted")
       appendHistoryLine(runId: runId, status: "inserted", text: text, mode: .command(selection: selection))
       resetVoiceControls(feedback: .success, resetAfter: 1.2)
-      if keyboardVisible { haptic() }
     case .landInHistory:
       landResultInHistory(runId: runId, text: text, mode: .command(selection: selection))
     }
@@ -3114,7 +3105,6 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       self.reportRunTerminal(name: "run_editable_inserted")
       self.appendHistoryLine(runId: runId, status: "inserted", text: text, mode: .command(selection: selection))
       self.resetVoiceControls(feedback: .success, resetAfter: 1.2)
-      if self.keyboardVisible { self.haptic() }
     }
     // The material's end relative to the cursor: before it by the gap, or after it by the tail.
     let offset = range.gap.isEmpty ? range.tail.utf16.count : -range.gap.utf16.count

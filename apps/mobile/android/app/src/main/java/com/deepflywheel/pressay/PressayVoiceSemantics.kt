@@ -473,12 +473,15 @@ object PressayAudioInterruptionPolicy {
 
 enum class PressayDurationCue { NONE, GENTLE, URGENT, STOP }
 
-object PressayTerminalFeedback {
-  fun shouldHaptic(
-    outcome: PressayVoiceOutcome,
-    surfaceVisible: Boolean,
-    resultUsable: Boolean
-  ): Boolean = outcome is PressayVoiceOutcome.Completed && surfaceVisible && resultUsable
+internal object PressayTypingFeedback {
+  fun pulse(enabled: Boolean, vibrate: () -> Unit) {
+    if (!enabled) return
+    try {
+      vibrate()
+    } catch (_: RuntimeException) {
+      // Missing or denied vibration support must not interrupt typing.
+    }
+  }
 }
 
 /**

@@ -43,6 +43,26 @@ describe('移动端语音键与宿主编辑', () => {
     expect(gestures).toContain('return keyboards[index + offset] ?? null;');
   });
 
+  it('Android 打字触觉从共享键盘桥接一次，语音生命周期和交付不追加震动', () => {
+    const base = 'android/app/src/main/java/com/deepflywheel/pressay';
+    const bridge = code(read(`${base}/PressayKeyboardModules.kt`));
+    const service = code(read(`${base}/PressayKeyboardService.kt`));
+    expectSourceToContain(bridge, '@ReactMethod fun haptic() = onMain(actions::haptic)');
+    expect(bridge.match(/actions::haptic/gu)).toHaveLength(1);
+    expect(service).toContain('override fun haptic()');
+    expect(service.match(/\bhaptic\s*\(/gu)).toHaveLength(1);
+  });
+
+  it('鸿蒙打字触觉从共享键盘桥接一次，语音生命周期和交付不追加震动', () => {
+    const base = 'harmony/entry/src/main/ets/ime';
+    const bridge = code(read(`${base}/KeyboardHostModule.ts`));
+    const service = code(read(`${base}/ImeController.ts`));
+    expectSourceToContain(bridge, 'haptic(): void { keyboardBridge.actions?.haptic(); }');
+    expect(bridge.match(/actions\?\.haptic\(/gu)).toHaveLength(1);
+    expect(service).toContain('haptic(): void');
+    expect(service.match(/\bhaptic\s*\(/gu)).toHaveLength(1);
+  });
+
   it('iOS 键盘单一点按语义：动作由点按当刻的选区冻结，长按只提示不起 run', () => {
     const keyboard = keyboardSources();
 
@@ -68,7 +88,7 @@ describe('移动端语音键与宿主编辑', () => {
     const confirm = keyboard.split('private func confirmPendingPress(')[1]!.split('\n  }\n')[0]!;
     expectAppearsBefore(confirm, 'startPendingPress()', 'commitRecording(atTicks: ticks)');
     expect(keyboard.split('private func startPendingPress()')[1]!.split('\n  }\n')[0]).toContain(
-      'startRecording(auth: auth, haptics: false)',
+      'startRecording(auth: auth)',
     );
     expect(keyboard).toContain('finishRecording(atTicks: ticks)');
     expect(keyboard).not.toContain('toggleRecording');
