@@ -378,6 +378,7 @@ describe('三端共用的 RN 键盘表面', () => {
     expect(Number(style.top) + Number(style.height)).toBeLessThanOrEqual(FACE_TOP);
     act(() => pressable(tree, '取消录音').props.onPress());
     expect(log).toContain('abort');
+    expect(log).not.toContain('haptic');
     publish(idle);
     await settle();
     expect(frame()).toBe(original);
@@ -1173,6 +1174,7 @@ describe('三端共用的 RN 键盘表面', () => {
     touch(capsule, 'onTouchEnd', 10, 10, 1300);
 
     expect(log).toEqual(expect.arrayContaining(['pressIn:1234', 'pressOut:1300,false']));
+    expect(log).not.toContain('haptic');
   });
 
   it('准备录音：点按确认即是大圆与静止的点，不先变灰；标题行不闪字（读屏仍念「准备录音」）', async () => {
@@ -1585,6 +1587,7 @@ describe('三端共用的 RN 键盘表面', () => {
     (pressable(tree, '取消录音').props.onPress as () => void)();
 
     expect(log).toContain('abort');
+    expect(log).not.toContain('haptic');
     // Return, ⌫, @ fade out completely without moving.
     const keys = tree.root.find(
       (node) =>

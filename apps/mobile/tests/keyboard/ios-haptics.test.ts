@@ -9,7 +9,7 @@ describe('iOS 打字触觉', () => {
     const action = keyboard.split('func surfaceHaptic() {')[1]!.split('\n  }')[0]!;
     expectAppearsBefore(
       action,
-      'guard keyboardVisible, hasFullAccess, device()["keyboardHaptics"] as? Bool != false else { return }',
+      'guard KeyboardHaptics.canPlay(visible: keyboardVisible, fullAccess: hasFullAccess, device: device()) else { return }',
       'UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.45)',
     );
     expect(action.match(/\.impactOccurred\(/gu)).toHaveLength(1);

@@ -1820,9 +1820,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     notice.perform()
   }
 
-  /// The typing surface requests one impact per press. UIKit ignores it on unsupported devices.
+  // Only explicit surface interactions can request feedback. Voice lifecycle events stay silent.
   func surfaceHaptic() {
-    guard keyboardVisible, hasFullAccess, device()["keyboardHaptics"] as? Bool != false else { return }
+    guard KeyboardHaptics.canPlay(visible: keyboardVisible, fullAccess: hasFullAccess, device: device()) else { return }
     UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.45)
   }
 

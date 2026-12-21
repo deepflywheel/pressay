@@ -1572,7 +1572,8 @@ class PressayKeyboardService :
   // MARK: Enter the implementation
 
   override fun haptic() {
-    PressayTypingFeedback.pulse(store.device().optBoolean("keyboardHaptics", true)) {
+    if (destroyed) return
+    PressayTypingFeedback.pulse(shouldVibrateForKeyPress(store, keyboardVisible)) {
       val vibrator = getSystemService(Vibrator::class.java) ?: return@pulse
       if (!vibrator.hasVibrator()) return@pulse
       if (Build.VERSION.SDK_INT >= 26) {
@@ -2400,6 +2401,10 @@ class PressayKeyboardService :
     private const val TOUCH_CLOCK_TOLERANCE_MS = 5_000L
   }
 }
+
+/** The bridge may deliver a key or candidate tap after the keyboard has closed or the setting changed. */
+internal fun shouldVibrateForKeyPress(store: PressayStore, keyboardVisible: Boolean): Boolean =
+  keyboardVisible && store.device().optBoolean("keyboardHaptics", true)
 
 /**
  * A batch groups edits but cannot roll them back. Select only the frozen material (excluding surrounding blank

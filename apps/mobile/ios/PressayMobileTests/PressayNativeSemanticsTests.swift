@@ -942,6 +942,15 @@ final class PressayNativeSemanticsTests: XCTestCase {
     XCTAssertFalse(KeyboardEntry.fallbackTyping.isVoice)
   }
 
+  func test_键盘可见且有完全访问时才按主应用触觉开关反馈() {
+    XCTAssertTrue(KeyboardHaptics.canPlay(visible: true, fullAccess: true, device: [:]))
+    XCTAssertTrue(KeyboardHaptics.canPlay(visible: true, fullAccess: true, device: ["keyboardHaptics": true]))
+    XCTAssertFalse(KeyboardHaptics.canPlay(visible: true, fullAccess: true, device: ["keyboardHaptics": false]))
+    XCTAssertFalse(KeyboardHaptics.canPlay(visible: true, fullAccess: false, device: [:]))
+    XCTAssertFalse(KeyboardHaptics.canPlay(visible: true, fullAccess: false, device: ["keyboardHaptics": true]))
+    XCTAssertFalse(KeyboardHaptics.canPlay(visible: false, fullAccess: true, device: ["keyboardHaptics": true]))
+  }
+
   func test_无全权访问时始终显示输入面() {
     // Without Full Access, use the list if readable. Choose the selected typing surface, then the last used in this process, then the first typing surface, then the built-in English fallback.
     let english = KeyboardEntry.catalogTyping(id: "ime:en-US:qwerty")!

@@ -48,13 +48,14 @@ vi.mock('../../harmony/entry/src/main/ets/ime/ImeVoiceSession', () => ({
   },
 }));
 
-async function prepared() {
+async function prepared({ keyboardVisible = false } = {}) {
   // Load the controller with the device imports replaced, without requiring the HarmonyOS SDK in RN.
   const controllerPath = '../../harmony/entry/src/main/ets/ime/ImeController';
   const { ImeController } = await import(controllerPath);
   const auth = { ownerId: 'a', accessToken: 'first' };
   const insertText = vi.fn(async (_text: string) => false);
   const controller = Object.assign(Object.create(ImeController.prototype), {
+    keyboardVisible,
     client: { insertText },
     store: {
       authSnapshot: () => ({ ...auth }),
@@ -120,7 +121,7 @@ describe('鸿蒙键盘打字触觉', () => {
   });
 
   it('旧设置默认开启，每次键盘重载后按最新开关仅震动一次', async () => {
-    const { controller } = await prepared();
+    const { controller } = await prepared({ keyboardVisible: true });
     controller.haptic();
     expect(startVibration).toHaveBeenCalledOnce();
     expect(startVibration).toHaveBeenCalledWith(
@@ -138,12 +139,24 @@ describe('鸿蒙键盘打字触觉', () => {
     controller.haptic();
     expect(startVibration).toHaveBeenCalledOnce();
     setHaptics(true);
+    controller.store.readText.mockClear();
     controller.haptic();
-    expect(startVibration).toHaveBeenCalledTimes(2);
+    controller.haptic();
+    expect(startVibration).toHaveBeenCalledTimes(3);
+    expect(controller.store.readText).not.toHaveBeenCalled();
+  });
+
+  it('键盘隐藏或销毁后忽略迟到的按键振动请求', async () => {
+    const { controller } = await prepared();
+    controller.haptic();
+    controller.keyboardVisible = true;
+    controller.destroyed = true;
+    controller.haptic();
+    expect(startVibration).not.toHaveBeenCalled();
   });
 
   it('设备不支持或拒绝震动时不重试也不阻断后续输入', async () => {
-    const { controller, insertText } = await prepared();
+    const { controller, insertText } = await prepared({ keyboardVisible: true });
     startVibration.mockImplementationOnce(() => {
       throw new Error('unsupported');
     });
@@ -156,7 +169,7 @@ describe('鸿蒙键盘打字触觉', () => {
   });
 
   it('发起并取消口述不触发打字震动', async () => {
-    const { controller, session } = await prepared();
+    const { controller, session } = await prepared({ keyboardVisible: true });
     session.formedText = () => null;
     controller.takeRunEventTarget = () => null;
     controller.reportRunTerminal = vi.fn();
@@ -165,16 +178,22 @@ describe('鸿蒙键盘打字触觉', () => {
     expect(startVibration).not.toHaveBeenCalled();
   });
 
-  it('口述自动写入成功不触发打字震动', async () => {
-    const { controller, insertText, done } = await prepared();
+  it('停止口述和成稿自动写入成功均不触发打字震动', async () => {
+    const { controller, session, insertText, done } = await prepared({ keyboardVisible: true });
     controller.dictationUndo.recorded = vi.fn();
     controller.scheduleObservation = vi.fn();
     controller.announceRunInserted = vi.fn();
+    controller.voicePhase = 'listening';
+    controller.voiceKeyHintSeen = true;
+    session.stop = vi.fn();
+    controller.voicePressOut(1, false);
+    expect(session.stop).toHaveBeenCalledOnce();
     insertText.mockResolvedValueOnce(true);
     done();
     await Promise.resolve();
     clearTimeout(controller.succeededTimer);
     expect(insertText).toHaveBeenCalledWith('private');
+    expect(controller.recordHistory).toHaveBeenCalledOnce();
     expect(controller.dictationUndo.recorded).toHaveBeenCalledOnce();
     expect(startVibration).not.toHaveBeenCalled();
   });

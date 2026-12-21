@@ -604,6 +604,8 @@ export class ImeController implements KeyboardActions {
   async create(): Promise<void> {
     this.delegate.on('selectionChange', this.handleSelectionChange);
     this.ability.on('keyboardShow', () => {
+      // Reopening the same field may skip inputStart after a settings change.
+      if (!this.keyboardVisible) this.reloadKeyboardRoster();
       this.keyboardVisible = true;
       this.reattachRun();
       void this.panel?.show();
@@ -1835,7 +1837,7 @@ export class ImeController implements KeyboardActions {
   }
 
   haptic(): void {
-    if (!this.keyboardHaptics) return;
+    if (!this.keyboardHaptics || !this.keyboardVisible || this.destroyed) return;
     try {
       void vibrator
         .startVibration({ type: 'time', duration: 8 }, { id: 0, usage: 'touch' })

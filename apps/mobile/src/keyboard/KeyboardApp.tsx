@@ -90,8 +90,8 @@ export interface KeyboardAppProps {
 }
 
 /**
- * Root of the keyboard surface: A unique interface at both ends. The native version only sends models and executes actions;
- * Key semantic, character routing, Shift, and layers are all here.
+ * Shared keyboard for iOS, Android and HarmonyOS. Native hosts publish models and execute actions.
+ * This component handles key behavior, character routing, Shift and layers.
  */
 export function KeyboardApp({
   initialModel,
@@ -220,6 +220,16 @@ export function KeyboardApp({
   const tutorialRef = useRef(tutorial);
   tutorialRef.current = tutorial;
 
+  // Only a direct candidate tap requests feedback. Space already did so on key-down.
+  const selectCandidate = useCallback(
+    (index: number) => {
+      host.haptic();
+      setPanelOpen(false);
+      void composer.select(index);
+    },
+    [composer, host],
+  );
+
   const selectKeyboard = useCallback(
     (id: string, source: 'button' | 'swipe' = 'button') => {
       const current = latest.current;
@@ -326,12 +336,6 @@ export function KeyboardApp({
     (x: number, y: number) => setTranslateIndex(pillAt(x, y)),
     [pillAt],
   );
-  const selectCandidate = (index: number) => {
-    // Only a direct candidate tap requests feedback. Space already did so on key-down.
-    host.haptic();
-    setPanelOpen(false);
-    void composer.select(index);
-  };
   const commandPressOut = useCallback(
     (timestamp: number, cancelled: boolean, x: number, y: number) => {
       // Confirm the rewrite upon releasing on a range; the rest (cancel zone, system cancellation, not choosing) are normal releases, adjudicated natively.

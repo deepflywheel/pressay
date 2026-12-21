@@ -187,11 +187,15 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     return doc.doc;
   };
   const metadata = new Map(migration.cases.map((row) => [row.key, row]));
-  // A move withdraws some platforms; the case stays active on the rest, under the same number.
-  const remainingPlatforms = (row) =>
-    row.retired
-      ? []
-      : row.platforms.filter((platform) => !(movedPlatforms(row) ?? []).includes(platform));
+  // Keep the original platform list intact when a case later gains coverage.
+  const remainingPlatforms = (row) => {
+    if (row.retired) return [];
+    const moved = movedPlatforms(row) ?? [];
+    return [
+      ...row.platforms.filter((platform) => !moved.includes(platform)),
+      ...(row.addedPlatforms ?? []),
+    ];
+  };
   const activeCases = migration.cases
     .map((row) => ({ ...row, platforms: remainingPlatforms(row) }))
     .filter((row) => row.platforms.length);
@@ -242,12 +246,26 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     ).toEqual(oldKeys.sort());
   });
 
+  it('迁移后只给在用条目新增已知平台，且不重复登记原有或新增平台', () => {
+    for (const row of migration.cases) {
+      const added = row.addedPlatforms;
+      if (added === undefined) continue;
+      expect(row.retired, row.key).toBeUndefined();
+      expect(Array.isArray(added) && added.length > 0, row.key).toBe(true);
+      expect(new Set(added).size, row.key).toBe(added.length);
+      for (const platform of added) {
+        expect(Object.values(PLATFORMS), row.key).toContain(platform);
+        expect(row.platforms, row.key).not.toContain(platform);
+      }
+    }
+  });
+
   it('validates every inline action, outcome, platform and handoff', () => {
     for (const doc of registry.docs) {
       expect(doc.inline).toBe(true);
       for (const c of parseCases(read(doc.doc), doc.doc, doc)) {
         const row = metadata.get(`${doc.key}/${c.id}`);
-        const ordered = ['macos', 'windows', 'ios', 'android', 'website'].filter((p) =>
+        const ordered = ['macos', 'windows', 'ios', 'android', 'harmony', 'website'].filter((p) =>
           c.platforms.includes(p),
         );
         expect(c.platforms).toEqual(ordered);
@@ -294,7 +312,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
   });
 
   it('活动执行手册不再沿用整个平台或旧工具的固定人工限制', () => {
-    const guides = ['README', 'ios', 'android', 'macos', 'windows', 'web', 'preparation']
+    const guides = ['README', 'ios', 'android', 'harmony', 'macos', 'windows', 'web', 'preparation']
       .map((name) => read(`acceptance-support/${name}.md`))
       .join('\n');
 
@@ -342,7 +360,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
 
   it('checks the two real delivery hosts per platform and the routing matrix', () => {
     const samples = read('acceptance-support/delivery-samples.md');
-    for (const platform of ['macOS', 'Windows', 'iOS', 'Android']) {
+    for (const platform of ['macOS', 'Windows', 'iOS', 'Android', '鸿蒙']) {
       const rows = samples.split('\n').filter((line) => line.startsWith(`| ${platform} |`));
       expect(rows, platform).toHaveLength(2);
       expect(new Set(rows.map((line) => line.split('|')[2].trim())).size).toBe(2);
@@ -463,7 +481,10 @@ describe('主题验收迁移的完整性与门禁登记', () => {
           expect(platforms, key).toEqual(remainingPlatforms(row));
           expect(doc.smoke.has(c.id), key).toBe(row.smoke);
         } else {
-          expect(doc.casePlatforms.get(c.id).toSorted()).toEqual(c.platforms.toSorted());
+          // A new ID can share a row with migrated IDs. Their disjoint scopes must cover the heading.
+          const assigned = c.ids.flatMap((id) => doc.casePlatforms.get(id));
+          expect(doc.casePlatforms.get(c.id)?.length, key).toBeGreaterThan(0);
+          expect(assigned.toSorted(), key).toEqual(c.platforms.toSorted());
           expect(caseSection(source, c.id), key).toMatch(/^- \[[ x]\] .+/mu);
         }
         current.push({ key, platforms, section: caseSection(source, c.id) });
