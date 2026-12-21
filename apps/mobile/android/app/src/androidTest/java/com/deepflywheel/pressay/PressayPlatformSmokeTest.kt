@@ -134,6 +134,24 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
   }
 
   fun test_键盘服务绑定后经真实InputConnection写入() {
+    checkTypingKey("a", expected = "A")
+  }
+
+  fun test_英文键盘点击一次退格只删除光标前的完整表情且不留下半个代理对() {
+    checkTypingKey("delete", initial = "A😀B", start = 3, expected = "AB")
+  }
+
+  fun test_英文键盘点击一次退格只删除选中文字且保留选区两侧正文() {
+    checkTypingKey("delete", initial = "ABCdefXYZ", start = 3, end = 6, expected = "ABCXYZ")
+  }
+
+  private fun checkTypingKey(
+    label: String,
+    initial: String = "",
+    start: Int = initial.length,
+    end: Int = start,
+    expected: String
+  ) {
     // The applicationId has the `.qa` suffix, while the Kotlin namespace remains in the formal `com.deepflywheel.pressay` format;
     // The InputMethodInfo ID must be specified as "installation package/absolute service class", and cannot be guessed based on the relative class name.
     val component = instrumentation.targetContext.packageName + "/" + PressayKeyboardService::class.java.name
@@ -145,7 +163,7 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
     val store = PressayStore.forContext(instrumentation.targetContext)
     store.writeAtomic(
       store.deviceFile,
-      JSONObject().put(
+      JSONObject().put("localeOverride", "en-US").put(
         "keyboards",
         JSONArray()
           .put(JSONObject().put("type", "voice").put("id", "voice"))
@@ -183,6 +201,12 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       val host = instrumentation.startActivitySync(intent) as PressayImeHostActivity
       activity = host
+      if (initial.isNotEmpty()) {
+        instrumentation.runOnMainSync {
+          host.editor.setText(initial)
+          host.editor.setSelection(start, end)
+        }
+      }
       val hostInput = host.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
       assertTrue(
         "宿主编辑器尚未获得窗口焦点或系统未接收键盘显示请求",
@@ -203,30 +227,20 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
       instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
         flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
       }
-      var letterNode: AccessibilityNodeInfo? = null
-      assertTrue(
-        "真实 Pressay IME 的字母键未显示",
-        eventually {
-          letterNode = instrumentation.uiAutomation.windows
-            .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-            ?.root
-            ?.takeIf { it.packageName?.toString() == instrumentation.targetContext.packageName }
-            ?.let { root -> visibleKeyNode(root, "a") }
-          letterNode != null
-        }
-      )
-      // The system may still be moving the IME when the first frame is visible; read the screen coordinates again after the window events stabilize.
-      instrumentation.uiAutomation.waitForIdle(500, 10_000)
-      letterNode = instrumentation.uiAutomation.windows
+      fun keyNode() = instrumentation.uiAutomation.windows
         .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
         ?.root
         ?.takeIf { it.packageName?.toString() == instrumentation.targetContext.packageName }
-        ?.let { root -> visibleKeyNode(root, "a") }
-      assertNotNull("窗口安定后 Pressay 字母键消失", letterNode)
+        ?.let { root -> visibleKeyNode(root, label) }
+      assertTrue("真实 Pressay IME 的 $label 键未显示", eventually { keyNode() != null })
+      // The system may still be moving the IME when the first frame is visible; read the screen coordinates again after the window events stabilize.
+      instrumentation.uiAutomation.waitForIdle(500, 10_000)
+      val key = keyNode()
+      assertNotNull("窗口安定后 Pressay 的 $label 键消失", key)
       // The keycap only displays responsibilities; actual touches are received by the transparent layer of TypingFace.
       // The system touch must go through the real RN key interface and the native bridge; it cannot directly call commitText.
-      val bounds = Rect().also { requireNotNull(letterNode).getBoundsInScreen(it) }
-      assertFalse("字母键没有屏幕命中区域", bounds.isEmpty)
+      val bounds = Rect().also { requireNotNull(key).getBoundsInScreen(it) }
+      assertFalse("$label 键没有屏幕命中区域", bounds.isEmpty)
       val downTime = SystemClock.uptimeMillis()
       for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
         val event = MotionEvent.obtain(
@@ -245,11 +259,11 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
         if (action == MotionEvent.ACTION_DOWN) SystemClock.sleep(50)
       }
       assertTrue(
-        "Pressay IME 没有通过宿主 InputConnection 写入",
+        "Pressay IME 点击 $label 键后宿主正文应为 $expected",
         eventually {
           var text = ""
           instrumentation.runOnMainSync { text = host.editor.text.toString() }
-          text.equals("a", ignoreCase = true)
+          text == expected
         }
       )
     } finally {

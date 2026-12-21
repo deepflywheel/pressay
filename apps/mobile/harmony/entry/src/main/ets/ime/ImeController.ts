@@ -728,8 +728,6 @@ export class ImeController implements KeyboardActions {
     keyboard: inputMethodEngine.KeyboardController,
     client: inputMethodEngine.InputClient,
   ): void {
-    // A new field ends the observation window of the previous one.
-    this.endObservation();
     this.keyboard = keyboard;
     this.client = client;
     this.selectionBegin = -1;
@@ -767,6 +765,8 @@ export class ImeController implements KeyboardActions {
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_NUMBER ||
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_SCREEN_LOCK ||
       this.inputPattern === inputMethodEngine.PATTERN_NEW_PASSWORD;
+    // Settle the previous field only after checking whether this editor permits learning.
+    this.endObservation();
     // Secure-input context (security.md): an in-flight run is discarded locally, with no requests and nothing
     // inserted into the host.
     if (this.secureInput) {
@@ -2518,12 +2518,12 @@ export class ImeController implements KeyboardActions {
     this.observation = null;
     const target = this.observationTarget;
     this.observationTarget = null;
+    if (this.secureInput) return;
     // A confirmed settlement adds whether the inserted dictation was edited (Android `endDictionaryObservation`):
     // the same event id as the run's run_editable_inserted, which the server fills in once.
     if (
       confirmed &&
       session.lastContent &&
-      !this.secureInput &&
       target &&
       this.observationOwnerId === this.store.authSnapshot().ownerId
     ) {

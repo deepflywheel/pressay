@@ -149,7 +149,7 @@ describe('HarmonyOS editor attributes', () => {
     ['缺失输入类型', () => ({})],
     ['密码框', () => ({ inputPattern: 2 })],
   ] as const)(
-    '读取编辑器属性时%s，取消挂起任务且禁止上下文读取，换回普通文本框后仍丢弃旧结果',
+    '读取编辑器属性时%s，丢弃学词窗口、取消挂起任务且禁止上下文读取，换回普通文本框后仍丢弃旧结果',
     async (_, getEditorAttributeSync) => {
       copy.mockClear();
       const { controller, session, done, insertText } = await prepared();
@@ -169,8 +169,18 @@ describe('HarmonyOS editor attributes', () => {
         reflectVersionPolicy: vi.fn(),
         runActive: () => false,
       });
+      // A secure transition must discard the previous field even if it contained a learnable edit.
+      const outcome = vi.fn(() => 'upload');
+      delete controller.endObservation;
+      controller.observation = { outcome };
+      controller.observationTimer = null;
+      controller.observationTarget = { eventId: 'previous' };
+      controller.secureInput = false;
       controller.onInputStart({}, client);
       expect(controller.secureInput).toBe(true);
+      expect(outcome).not.toHaveBeenCalled();
+      expect(controller.observation).toBeNull();
+      expect(controller.observationTarget).toBeNull();
       expect(session.cancel).toHaveBeenCalledOnce();
       expect(controller.detachedSession).toBeNull();
       session.running = false;

@@ -17,6 +17,7 @@ import android.os.Vibrator
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -712,7 +713,9 @@ class PressayKeyboardService :
   }
 
   private fun deleteAtTarget() {
-    currentInputConnection?.deleteSurroundingText(1, 0)
+    // Let the editor remove its selection or preceding grapheme. Deleting one UTF-16 unit
+    // would remove text outside a selection and could split a surrogate pair.
+    sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
   }
 
   // MARK: Panels
@@ -1368,6 +1371,7 @@ class PressayKeyboardService :
 
   /** Read the selected area and the local text on both sides; if the limit is exceeded or the text cannot be read, this window will be abandoned. */
   private fun readFieldSnapshot(): String? {
+    if (secureInput) return null
     val connection = currentInputConnection ?: return null
     return try {
       val before = connection.getTextBeforeCursor(5000, 0)?.toString() ?: return null
@@ -1475,7 +1479,7 @@ class PressayKeyboardService :
         expectedOwnerId = observationOwnerId
       )
     }
-    val outcome = session.outcome()
+    val outcome = session.outcome(secureInput)
     PressayDevLog.w(OBSERVATION_TAG) { "settled: $outcome" }
     if (outcome != PressayDictionaryObservation.Outcome.UPLOAD) return
     val owner = observationOwnerId
@@ -2170,6 +2174,8 @@ class PressayKeyboardService :
     PressayDevLog.w(COMMAND_TAG) { "start input: restarting=$restarting host=${attribute?.packageName} recording=$recording editing=$editApplying" }
     // Android can reuse the same IME for a new host/new field without calling onFinishInputView.
     // First, remove the old host receipt, then establish a new generation. The old asynchronous callback will silently fail due to asynchronous generation.
+    // A transition to a secure editor discards the preceding field's observation without learning.
+    secureInput = isSecureInput(attribute)
     endDictionaryObservation()
     clearNotices()
     // A new host session (another field or app, or the keyboard shown again): the latest dictation is not undoable here.
@@ -2180,7 +2186,6 @@ class PressayKeyboardService :
     keyboardVisible = true
     val currentPackage = attribute?.packageName ?: ""
     hostIsSelf = currentPackage == packageName
-    secureInput = isSecureInput(attribute)
     val secureTransitionOutcome = PressaySecureTransitionPolicy.outcome(
       recording = recording,
       confirmed = voiceConfirmed,
