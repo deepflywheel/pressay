@@ -3,14 +3,24 @@ import { describe, expect, it } from 'vitest';
 import { LOCALES, pageHtml, read } from '../support/site';
 
 describe('产品更新', () => {
-  it('shows 1.7 first with three changes per release in every locale', () => {
+  it('本地默认构建的三语更新页置顶 1.8、保留 1.7 且每个版本展示三条变化', () => {
     const footer = read('src/components/footer.astro');
 
     expect(footer).toContain("localizedPath('/updates/', locale)");
 
-    for (const { prefix } of LOCALES) {
+    const currentTitles = {
+      'zh-CN': '全新 Pressay，从开口到写入更顺手',
+      'zh-TW': '全新 Pressay，從開口到輸入更順手',
+      'en-US': 'A fresh look for Pressay, from speech to text',
+    };
+    const previousTitles = {
+      'zh-CN': '说得更自然，写得更贴切',
+      'zh-TW': '說得更自然，寫得更貼切',
+      'en-US': 'Speak naturally. Write in your own voice.',
+    };
+    for (const { prefix, locale } of LOCALES) {
       const html = pageHtml(prefix, 'updates');
-      expect(html, `${prefix} missing current release 1.7`).toContain('v1.7<');
+      expect(html, `${prefix} 缺 1.8 当前版本`).toContain('v1.8<');
       expect(html, `${prefix} 缺下载入口`).toContain(`href="/${prefix}/download/"`);
       const main = new JSDOM(html).window.document.querySelector('main')!;
       expect(main.querySelector('h1')?.textContent?.trim()).toBe(
@@ -19,10 +29,14 @@ describe('产品更新', () => {
       expect(main.querySelector('.scene-backdrop')).toBeNull();
       expect(main.querySelector('h1')?.classList.contains('sr-only')).toBe(false);
       const articles = [...main.querySelectorAll('section ol > li > article')];
-      expect(articles).toHaveLength(17);
+      expect(articles).toHaveLength(18);
       expect(main.querySelectorAll('.card')).toHaveLength(1);
-      expect(articles[0]?.querySelector('.card time')?.getAttribute('datetime')).toBe('2026-12-17');
-      expect(articles[0]?.getAttribute('data-release-version')).toBe('1.7');
+      expect(articles[0]?.querySelector('.card time')?.getAttribute('datetime')).toBe('2026-12-21');
+      expect(articles[0]?.getAttribute('data-release-version')).toBe('1.8');
+      expect(articles[0]?.querySelector('h3')?.textContent?.trim()).toBe(currentTitles[locale]);
+      expect(articles[1]?.getAttribute('data-release-version')).toBe('1.7');
+      expect(articles[1]?.querySelector('time')?.dateTime).toBe('2026-12-17');
+      expect(articles[1]?.querySelector('h3')?.textContent?.trim()).toBe(previousTitles[locale]);
       expect(main.querySelectorAll('article a')).toHaveLength(1);
       expect(articles[0]?.querySelector('a')?.getAttribute('href')).toBe(
         '/' + prefix + '/download/',

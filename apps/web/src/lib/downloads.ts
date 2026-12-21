@@ -9,9 +9,9 @@ const publishedVersions: {
   android: string | null;
   iosListed: boolean;
 } = {
-  macOS: '1.7.0',
-  windows: '1.7.0',
-  android: '1.7.0',
+  macOS: '1.8.0',
+  windows: '1.8.0',
+  android: '1.8.0',
   iosListed: false,
 };
 
