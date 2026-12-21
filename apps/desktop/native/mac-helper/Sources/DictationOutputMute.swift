@@ -1,24 +1,105 @@
 import AudioToolbox
 import CoreAudio
 import Darwin
+import Dispatch
 
-enum DictationOutputMute {
-  private struct Change<T: Equatable & ExpressibleByIntegerLiteral> {
-    let device: AudioDeviceID
-    let selector: AudioObjectPropertySelector
-    let previous: T
-    let muted: T
+final class DictationOutputMute {
+  // Core Audio delivers changes asynchronously, without identifying the writer.
+  // Serialize notifications, polling and EOF on the same queue.
+  struct Output {
+    private enum State { case pending, muting, muted, released }
 
-    func restore() -> Bool {
-      guard let current: T = read(device, selector) else { return false }
-      // A manual adjustment during recording takes precedence over restoration.
-      return current != muted || write(device, selector, previous)
+    let refresh: (_ isDefault: Bool) -> Void
+    let finish: () -> Bool
+
+    init() {
+      refresh = { _ in }
+      finish = { true }
+    }
+
+    init?<Value: Equatable>(
+      muted: Value, read: @escaping () -> Value?, write: @escaping (Value) -> Bool,
+      observe: (@escaping () -> Void) -> (() -> Void)?
+    ) {
+      guard let previous = read() else { return nil }
+      var state: State = previous == muted ? .released : .pending
+      var receivedEcho = false
+      let unsubscribe = state == .released ? nil : observe {
+        // Only one notification can belong to our write. Further notifications
+        // count even if the user already toggled back before we could read.
+        guard (state == .muting || state == .muted), !receivedEcho else {
+          state = .released
+          return
+        }
+        receivedEcho = true
+        guard let value = read() else { return }
+        if value == muted { state = .muted }
+        else if state == .muted || value != previous { state = .released }
+      }
+
+      refresh = { isDefault in
+        guard state != .released, let value = read() else { return }
+        switch state {
+        case .pending:
+          guard value == previous else { state = .released; return }
+          guard isDefault else { return }
+          state = .muting
+          if !write(muted) {
+            state = .pending
+          } else if state == .muting, read() == muted {
+            state = .muted
+          }
+        case .muting:
+          if value == muted { state = .muted }
+          else if value != previous { state = .released }
+        case .muted:
+          if value != muted { state = .released }
+        case .released:
+          break
+        }
+      }
+
+      // HAL writes can return before a device applies the change. Give an
+      // in-flight write a bounded chance to settle, including on immediate EOF.
+      func settled(after oldValue: Value?) -> Value? {
+        for _ in 0..<20 {
+          if let value = read(), value != oldValue { return value }
+          usleep(5_000)
+        }
+        return read()
+      }
+
+      finish = {
+        defer { unsubscribe?() }
+        guard state == .muting || state == .muted else { return true }
+        guard let value = settled(after: state == .muting ? previous : nil) else { return false }
+        guard value == muted else { return true }
+        guard write(previous), let restored = settled(after: muted) else { return false }
+        return restored != muted
+      }
     }
   }
 
+  private var outputs: [AudioDeviceID: Output] = [:]
+
+  func refresh(_ device: AudioDeviceID?, makeOutput: (AudioDeviceID) -> Output?) {
+    if let device, device != kAudioObjectUnknown, outputs[device] == nil {
+      outputs[device] = makeOutput(device)
+    }
+    // Keep checking inactive devices too. Never reclaim a manual change on a switch back.
+    for (id, output) in outputs { output.refresh(id == device) }
+  }
+
+  func finish() -> Int32 {
+    var failed = false
+    for output in outputs.values where !output.finish() { failed = true }
+    outputs.removeAll()
+    return failed ? 1 : 0
+  }
+
   static func run() -> Int32 {
-    var seen = Set<AudioDeviceID>()
-    var restore: [() -> Bool] = []
+    let queue = DispatchQueue(label: "pressay.output-mute")
+    let session = DictationOutputMute()
     var pipe = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
     var delay: Int32 = 0
     while true {
@@ -29,29 +110,50 @@ enum DictationOutputMute {
         break
       }
       delay = 250
-      guard let device: AudioDeviceID = read(
-        AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice,
-        scope: kAudioObjectPropertyScopeGlobal
-      ), device != kAudioObjectUnknown, seen.insert(device).inserted else { continue }
-
-      let mute = kAudioDevicePropertyMute
-      if let value: UInt32 = read(device, mute) {
-        if value != 0 { continue }
-        if write(device, mute, UInt32(1)) {
-          restore.append(Change(device: device, selector: mute, previous: value, muted: 1).restore)
-          continue
-        }
-      }
-
-      // Some output devices offer volume control but no mute control.
-      let volume = kAudioHardwareServiceDeviceProperty_VirtualMainVolume
-      if let value: Float32 = read(device, volume), value > 0, write(device, volume, Float32(0)) {
-        restore.append(Change(device: device, selector: volume, previous: value, muted: 0).restore)
+      queue.sync {
+        let device: AudioDeviceID? = read(
+          AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice,
+          scope: kAudioObjectPropertyScopeGlobal
+        )
+        session.refresh(device) { output($0, queue: queue) }
       }
     }
-    var failed = false
-    for change in restore.reversed() where !change() { failed = true }
-    return failed ? 1 : 0
+    return queue.sync { session.finish() }
+  }
+
+  private static func output(_ device: AudioDeviceID, queue: DispatchQueue) -> Output? {
+    let mute = kAudioDevicePropertyMute
+    var property = address(mute, kAudioDevicePropertyScopeOutput)
+    if AudioObjectHasProperty(device, &property) {
+      // A read-only mute still takes precedence over the volume fallback.
+      guard let value: UInt32 = read(device, mute) else { return nil }
+      if value != 0 { return Output() }
+      var writable = DarwinBoolean(false)
+      guard AudioObjectIsPropertySettable(device, &property, &writable) == noErr else { return nil }
+      if writable.boolValue {
+        return output(device, mute, muted: UInt32(1), queue: queue)
+      }
+    }
+    return output(
+      device, kAudioHardwareServiceDeviceProperty_VirtualMainVolume, muted: Float32(0), queue: queue)
+  }
+
+  private static func output<Value: Equatable & ExpressibleByIntegerLiteral>(
+    _ device: AudioDeviceID, _ selector: AudioObjectPropertySelector,
+    muted: Value, queue: DispatchQueue
+  ) -> Output? {
+    Output(
+      muted: muted,
+      read: { read(device, selector) },
+      write: { write(device, selector, $0) },
+      observe: { changed in
+        var property = address(selector, kAudioDevicePropertyScopeOutput)
+        let listener: AudioObjectPropertyListenerBlock = { _, _ in changed() }
+        guard AudioObjectAddPropertyListenerBlock(device, &property, queue, listener) == noErr
+        else { return nil }
+        return { _ = AudioObjectRemovePropertyListenerBlock(device, &property, queue, listener) }
+      }
+    )
   }
 
   private static func address(

@@ -3,10 +3,11 @@ using System.Runtime.InteropServices;
 
 namespace Pressay.WindowsHelper;
 
-internal static class DictationOutputMute
+internal sealed class DictationOutputMute
 {
     private static readonly Guid EndpointVolumeId = new("5CDF2C82-841E-4546-9722-0CF74078229A");
     private static readonly Guid DeviceEnumeratorId = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
+    private readonly Dictionary<string, OutputMuteObserver> outputs = new(StringComparer.Ordinal);
 
     internal static int Run()
     {
@@ -20,63 +21,67 @@ internal static class DictationOutputMute
             catch (IOException) { }
         });
 
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var changed = new List<IAudioEndpointVolume>();
+        // The main thread is STA and has no message pump in this mode. Keep Core Audio on the MTA.
+        return Task.Run(() => new DictationOutputMute().Watch(inputClosed)).GetAwaiter().GetResult();
+    }
+
+    private int Watch(Task inputClosed)
+    {
         IMMDeviceEnumerator? enumerator = null;
         var failed = false;
         try
         {
-            enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(
-                Type.GetTypeFromCLSID(DeviceEnumeratorId, throwOnError: true)!)!;
             while (!inputClosed.IsCompleted)
             {
-                MuteDefaultOutput(enumerator, seen, changed);
+                IMMDevice? device = null;
+                try
+                {
+                    enumerator ??= (IMMDeviceEnumerator)Activator.CreateInstance(
+                        Type.GetTypeFromCLSID(DeviceEnumeratorId, throwOnError: true)!)!;
+                    // eRender, eMultimedia: capture endpoints remain untouched.
+                    device = enumerator.GetDefaultAudioEndpoint(0, 1);
+                    Visit(device.GetId(), () =>
+                    {
+                        var iid = EndpointVolumeId;
+                        return (IAudioEndpointVolume)device.Activate(ref iid, 23, IntPtr.Zero);
+                    });
+                }
+                catch (COMException)
+                {
+                    // Endpoint discovery or activation can fail transiently during a device switch.
+                }
+                finally
+                {
+                    if (device is not null) Marshal.ReleaseComObject(device);
+                }
                 if (inputClosed.Wait(250)) break;
             }
         }
-        catch (COMException) { failed = true; }
         finally
         {
-            foreach (var volume in changed)
-            {
-                try
-                {
-                    if (volume.GetMute()) volume.SetMute(false, IntPtr.Zero);
-                }
-                catch (COMException) { failed = true; }
-                finally { Marshal.ReleaseComObject(volume); }
-            }
+            failed = !Restore();
             if (enumerator is not null) Marshal.ReleaseComObject(enumerator);
         }
         return failed ? 1 : 0;
     }
 
-    private static void MuteDefaultOutput(
-        IMMDeviceEnumerator enumerator, HashSet<string> seen, List<IAudioEndpointVolume> changed)
+    internal void Visit(string id, Func<IAudioEndpointVolume> activate)
     {
-        IMMDevice? device = null;
-        IAudioEndpointVolume? volume = null;
-        try
+        if (!outputs.TryGetValue(id, out var output))
+            outputs.Add(id, output = new OutputMuteObserver());
+        output.TryMute(activate);
+    }
+
+    internal bool Restore()
+    {
+        var restored = true;
+        foreach (var output in outputs.Values)
         {
-            // eRender, eMultimedia: capture endpoints remain untouched.
-            device = enumerator.GetDefaultAudioEndpoint(0, 1);
-            if (!seen.Add(device.GetId())) return;
-            var iid = EndpointVolumeId;
-            volume = (IAudioEndpointVolume)device.Activate(ref iid, 23, IntPtr.Zero);
-            if (volume.GetMute()) return;
-            volume.SetMute(true, IntPtr.Zero);
-            changed.Add(volume);
-            volume = null;
+            try { restored &= output.Restore(); }
+            catch (COMException) { restored = false; }
         }
-        catch (COMException)
-        {
-            // Some systems have no active rendering endpoint, for example during a device switch.
-        }
-        finally
-        {
-            if (volume is not null) Marshal.ReleaseComObject(volume);
-            if (device is not null) Marshal.ReleaseComObject(device);
-        }
+        outputs.Clear();
+        return restored;
     }
 
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -95,25 +100,114 @@ internal static class DictationOutputMute
         [return: MarshalAs(UnmanagedType.LPWStr)]
         string GetId();
     }
+}
 
-    [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IAudioEndpointVolume
+[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioEndpointVolume
+{
+    void RegisterControlChangeNotify(IAudioEndpointVolumeCallback callback);
+    void UnregisterControlChangeNotify(IAudioEndpointVolumeCallback callback);
+    // Unused vtable slots through GetChannelVolumeLevelScalar.
+    void GetChannelCount();
+    void SetMasterVolumeLevel();
+    void SetMasterVolumeLevelScalar();
+    void GetMasterVolumeLevel();
+    void GetMasterVolumeLevelScalar();
+    void SetChannelVolumeLevel();
+    void SetChannelVolumeLevelScalar();
+    void GetChannelVolumeLevel();
+    void GetChannelVolumeLevelScalar();
+
+    [PreserveSig]
+    int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, in Guid eventContext);
+    [return: MarshalAs(UnmanagedType.Bool)]
+    bool GetMute();
+}
+
+// Only the fixed prefix of AUDIO_VOLUME_NOTIFICATION_DATA is needed.
+[StructLayout(LayoutKind.Sequential)]
+public struct VolumeNotification
+{
+    public Guid Context;
+    public int Muted;
+}
+
+[ComVisible(true), Guid("657804FA-D6AD-4496-8A60-352752AF4F89"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioEndpointVolumeCallback
+{
+    [PreserveSig]
+    int OnNotify(in VolumeNotification notification);
+}
+
+[ComVisible(true), ClassInterface(ClassInterfaceType.None)]
+public sealed class OutputMuteObserver : IAudioEndpointVolumeCallback
+{
+    private readonly Guid context = Guid.NewGuid();
+    private IAudioEndpointVolume? volume;
+    private bool ownsMute;
+    private volatile bool alreadyMuted;
+    private volatile bool manuallyUnmuted;
+
+    public int OnNotify(in VolumeNotification notification)
     {
-        // Unused vtable slots through GetChannelVolumeLevelScalar.
-        void RegisterControlChangeNotify();
-        void UnregisterControlChangeNotify();
-        void GetChannelCount();
-        void SetMasterVolumeLevel();
-        void SetMasterVolumeLevelScalar();
-        void GetMasterVolumeLevel();
-        void GetMasterVolumeLevelScalar();
-        void SetChannelVolumeLevel();
-        void SetChannelVolumeLevelScalar();
-        void GetChannelVolumeLevel();
-        void GetChannelVolumeLevelScalar();
+        // Never call back into Core Audio from the notification thread. A volume-only change
+        // while muted must not cancel restoration; an unmute followed by a mute must.
+        if (notification.Context != context)
+        {
+            if (notification.Muted == 0) manuallyUnmuted = true;
+            else alreadyMuted = true;
+        }
+        return 0;
+    }
 
-        void SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, IntPtr eventContext);
-        [return: MarshalAs(UnmanagedType.Bool)]
-        bool GetMute();
+    internal void TryMute(Func<IAudioEndpointVolume> activate)
+    {
+        if (ownsMute || alreadyMuted) return;
+        // After a failed attempt, keep observing until the next poll, then obtain a fresh
+        // endpoint in case the previous handle was invalidated during a device switch.
+        Disconnect();
+        var next = activate();
+        try { next.RegisterControlChangeNotify(this); }
+        catch
+        {
+            Release(next);
+            throw;
+        }
+        volume = next;
+        if (volume.GetMute())
+        {
+            alreadyMuted = true;
+            return;
+        }
+        manuallyUnmuted = false;
+        if (alreadyMuted) return;
+        var result = volume.SetMute(true, context);
+        // S_FALSE means another client muted first. A failed HRESULT remains retryable.
+        if (result == 0) ownsMute = true;
+        else if (result > 0) alreadyMuted = true;
+    }
+
+    internal bool Restore()
+    {
+        try
+        {
+            if (!ownsMute || volume is null || !volume.GetMute() || manuallyUnmuted) return true;
+            return volume.SetMute(false, context) >= 0;
+        }
+        finally { Disconnect(); }
+    }
+
+    private void Disconnect()
+    {
+        if (volume is null) return;
+        var previous = volume;
+        volume = null;
+        try { previous.UnregisterControlChangeNotify(this); }
+        finally { Release(previous); }
+    }
+
+    private static void Release(IAudioEndpointVolume endpoint)
+    {
+        if (Marshal.IsComObject(endpoint)) Marshal.ReleaseComObject(endpoint);
     }
 }

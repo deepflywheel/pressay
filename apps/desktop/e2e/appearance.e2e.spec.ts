@@ -429,16 +429,65 @@ test('繁体中文词典输入提示跟随语言，且不会改写输入值', as
   await expect(input).toHaveValue('DeepFlywheel');
 });
 
+const audioLabels = {
+  'zh-CN': {
+    cues: '交互提示音',
+    mute: '录音时静音系统声音',
+    hint: '录音期间暂时关闭系统输出，结束后自动恢复。',
+  },
+  'zh-TW': {
+    cues: '互動提示音',
+    mute: '錄音時將系統設為靜音',
+    hint: '錄音期間暫時關閉系統音訊輸出，結束後自動恢復。',
+  },
+  'en-US': {
+    cues: 'Sound cues',
+    mute: 'Mute system audio while recording',
+    hint: 'Pressay mutes system audio during recording and restores it automatically when you stop.',
+  },
+};
+
+function audioSection(hub: Page, locale: TestLocale): Locator {
+  return hub
+    .getByTestId('settings-content-scroll')
+    .locator('section')
+    .filter({ has: hub.getByText(audioLabels[locale].cues, { exact: true }) });
+}
+
+async function verifyAudioSettings(hub: Page, locale: TestLocale): Promise<void> {
+  const audio = audioSection(hub, locale);
+  const { cues, mute, hint } = audioLabels[locale];
+  const sounds = audio.getByRole('switch', { name: cues, exact: true });
+  const autoMute = audio.getByRole('switch', { name: mute, exact: true });
+  await expect(audio.getByText(mute, { exact: true })).toBeVisible();
+  await expect(audio.getByText(hint, { exact: true })).toBeVisible();
+  await expect(autoMute).toHaveAccessibleDescription(hint);
+  await expect(sounds).toBeChecked();
+  await expect(autoMute).toBeChecked();
+
+  for (const [control, other] of [
+    [autoMute, sounds],
+    [sounds, autoMute],
+  ] as const) {
+    await control.press('Space');
+    await expect(control).not.toBeChecked();
+    await expect(other).toBeChecked();
+    await control.press('Space');
+    await expect(control).toBeChecked();
+  }
+}
+
 for (const { locale, title } of [
   { locale: 'zh-CN', title: '实时语音识别' },
   { locale: 'zh-TW', title: '即時語音辨識' },
   { locale: 'en-US', title: 'Live speech recognition' },
 ] as const) {
-  test(`${locale} 语音识别服务文案与布局`, async () => {
+  test(`${locale} 音频开关的名称和说明跟随语言，两个开关独立生效，语音识别服务布局稳定`, async () => {
     await launch({ signedIn: true, locale });
     const hub = await windowByUrl('hub');
     await fixVisualViewport(hub, { width: 1040, height: 720 });
     await openSettings(hub, locale);
+    await verifyAudioSettings(hub, locale);
     for (const viewport of [
       { width: 1040, height: 720 },
       { width: 900, height: 620 },
@@ -480,15 +529,13 @@ test('Hub 三页、设置弹窗与胶囊浅深两色', async () => {
 
     await openSettings(hub, 'zh-CN');
     await hub.waitForTimeout(350);
-    const scroll = hub.getByTestId('settings-content-scroll');
-    const audio = scroll
-      .locator('section')
-      .filter({ has: hub.getByText('交互声音', { exact: true }) });
-    const autoMute = audio.getByRole('switch', { name: '口述时自动静音' });
+    const audio = audioSection(hub, 'zh-CN');
+    const { mute } = audioLabels['zh-CN'];
+    const autoMute = audio.getByRole('switch', { name: mute, exact: true });
     const autoMuteControl = audio
       .locator('[data-slot="switch"]')
       // `has` searches inside each matched switch root, so a locator chained from `audio` can never match.
-      .filter({ has: hub.getByRole('switch', { name: '口述时自动静音' }) })
+      .filter({ has: hub.getByRole('switch', { name: mute, exact: true }) })
       .locator('[data-slot="switch-control"]');
     await expect(autoMute).toBeChecked();
     await autoMuteControl.click();

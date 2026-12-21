@@ -647,7 +647,7 @@ describe('run 生命周期', () => {
     expect((ticket['config'] as Record<string, unknown>)['context']).toBeUndefined();
   });
 
-  it('准备音等到确认、安全预检与首个合规样本，每个 run 只播一次', async () => {
+  it('关闭自动静音时，就绪音等到确认、安全预检与首个合规样本，每个 run 只播一次', async () => {
     controller.state = idleState();
     controller.session = null;
 
@@ -672,20 +672,31 @@ describe('run 生命周期', () => {
     ).toHaveLength(1);
   });
 
-  it.each(['stop', 'cancel', 'error'] as const)(
-    '开启自动静音后，仅确认且开麦时开始静音，%s 时立即恢复其他音频',
-    async (end) => {
+  it.each([
+    ['dictation', 'stop'],
+    ['translation', 'cancel'],
+    ['command', 'error'],
+  ] as const)(
+    '%s 预录不静音，确认且开麦时立即静音并跳过就绪音，%s 时请求恢复',
+    async (mode, end) => {
       settings.muteBackgroundAudio = true;
       controller.state = idleState();
       controller.session = null;
 
-      voiceRunController.arm();
+      settings.translationLanguages = ['en'];
+      voiceRunController.arm(undefined, mode);
       const runId = voiceRunController.getState().runId!;
       voiceRunController.reportCapturing(runId);
       expect(outputMute.start).not.toHaveBeenCalled();
 
       await voiceRunController.start();
-      expect(outputMute.start).toHaveBeenCalledExactlyOnceWith(250);
+      expect(outputMute.start).toHaveBeenCalledExactlyOnceWith();
+      expect(voiceRunController.getState().phase).toBe('sustained');
+      expect(windowManager.send).not.toHaveBeenCalledWith(
+        'audio',
+        'feedback:sound',
+        'ready-to-speak',
+      );
       voiceRunController.reportCapturing(runId);
       expect(outputMute.start).toHaveBeenCalledTimes(1);
 
@@ -699,7 +710,7 @@ describe('run 生命周期', () => {
     },
   );
 
-  it('关闭交互声音且开启自动静音时，麦克风就绪后无需等待准备音', async () => {
+  it('关闭交互提示音且开启自动静音时，麦克风就绪后立即静音', async () => {
     settings.interactionSounds = false;
     settings.muteBackgroundAudio = true;
     controller.state = idleState();
@@ -707,8 +718,76 @@ describe('run 生命周期', () => {
     voiceRunController.arm();
     await voiceRunController.start();
     voiceRunController.reportCapturing(voiceRunController.getState().runId!);
-    expect(outputMute.start).toHaveBeenCalledExactlyOnceWith(0);
+    expect(outputMute.start).toHaveBeenCalledExactlyOnceWith();
   });
+
+  it('上次静音尚未恢复，新录音已关闭自动静音且提前停止，不补播过期的就绪音', async () => {
+    controller.state = idleState();
+    controller.session = null;
+    voiceRunController.arm();
+    await voiceRunController.start();
+    outputMute.afterRestore.mockImplementationOnce(() => {});
+    voiceRunController.reportCapturing(voiceRunController.getState().runId!);
+    voiceRunController.stop();
+    outputMute.afterRestore.mock.calls[0]![0]();
+    expect(windowManager.send).not.toHaveBeenCalledWith(
+      'audio',
+      'feedback:sound',
+      'ready-to-speak',
+    );
+  });
+
+  it('系统声音恢复前终稿照常写入，恢复后才播放完成提示音', async () => {
+    settings.muteBackgroundAudio = true;
+    controller.state = activeState({ phase: 'sustained' });
+    voiceRunController.stop();
+    outputMute.afterRestore.mockImplementationOnce(() => {});
+    voiceRunController.reportResult({
+      runId: 'run-current',
+      serverRunId: 'wire-run-current',
+      transcript: '测试',
+      refinedText: '测试。',
+      durationMs: 1_000,
+      detectedLanguage: 'zh',
+      wordCount: 2,
+    });
+    await flushPromises();
+    await flushPromises();
+    expect(voiceRunController.getState().phase).toBe('succeeded');
+    expect(outputMute.stop).toHaveBeenCalledBefore(outputMute.afterRestore);
+    expect(windowManager.send).not.toHaveBeenCalledWith(
+      'audio',
+      'feedback:sound',
+      'refinement-complete',
+    );
+    outputMute.afterRestore.mock.calls[0]![0]();
+    expect(windowManager.send).toHaveBeenCalledWith(
+      'audio',
+      'feedback:sound',
+      'refinement-complete',
+    );
+  });
+
+  it.each(['正常恢复', '已开始新预录', '已关闭交互提示音'] as const)(
+    '录音失败立即显示通知，恢复时%s，只有正常恢复才播放错误提示音',
+    (scenario) => {
+      settings.muteBackgroundAudio = true;
+      controller.state = activeState({ phase: 'sustained' });
+      outputMute.afterRestore.mockImplementationOnce(() => {});
+      voiceRunController.fail({ message: 'busy', retryable: false, kind: 'microphone_busy' });
+      expect(desktopNotifications.showMicrophoneBusy).toHaveBeenCalledOnce();
+      expect(outputMute.stop).toHaveBeenCalledBefore(outputMute.afterRestore);
+      const attention = () =>
+        windowManager.send.mock.calls.filter(
+          ([, channel, sound]) => channel === 'feedback:sound' && sound === 'attention-required',
+        );
+      expect(attention()).toHaveLength(0);
+      if (scenario === '已开始新预录') voiceRunController.arm();
+      if (scenario === '已关闭交互提示音') settings.interactionSounds = false;
+      outputMute.afterRestore.mock.calls[0]![0]();
+      expect(attention()).toHaveLength(scenario === '正常恢复' ? 1 : 0);
+    },
+  );
 
   it('录音开始时关闭自动静音不会改变输出，录音途中切换立即生效', async () => {
     settings.interactionSounds = false;

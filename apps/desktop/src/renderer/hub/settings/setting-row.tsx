@@ -1,13 +1,16 @@
-import { Children, createContext, Fragment, useContext, type ReactNode } from 'react';
+import { Children, createContext, Fragment, useContext, useId, type ReactNode } from 'react';
 
 import { Separator, Switch as HeroSwitch } from '@heroui/react';
 
-const SettingRowLabelContext = createContext<string | undefined>(undefined);
+const SettingRowLabelContext = createContext<{
+  title: string;
+  descriptionId: string | undefined;
+} | null>(null);
 
 /** Ensure that the controls on the right side of the setting row reuse the visible title on the left side, so that no barrier names are omitted individually. */
 export function useSettingControlLabel(explicitLabel?: string): string | undefined {
-  const settingLabel = useContext(SettingRowLabelContext);
-  return explicitLabel ?? settingLabel;
+  const row = useContext(SettingRowLabelContext);
+  return explicitLabel ?? row?.title;
 }
 
 /** Set switch: HeroUI `Switch`. The accessible name is taken from the visible title in the corresponding setting row. */
@@ -20,13 +23,14 @@ export function Switch({
   onChange: (next: boolean) => void;
   label?: string;
 }): ReactNode {
-  const accessibleLabel = useSettingControlLabel(label);
+  const row = useContext(SettingRowLabelContext);
 
   return (
     <HeroSwitch
       isSelected={checked}
       onChange={onChange}
-      aria-label={accessibleLabel}
+      aria-label={label ?? row?.title}
+      aria-describedby={row?.descriptionId}
       className="shrink-0"
     >
       <HeroSwitch.Content>
@@ -54,14 +58,18 @@ export function SettingRow({
   description?: ReactNode;
   children?: ReactNode;
 }): ReactNode {
+  const id = useId();
+  const descriptionId = description ? id : undefined;
   return (
-    <SettingRowLabelContext.Provider value={title}>
+    <SettingRowLabelContext.Provider value={{ title, descriptionId }}>
       <div className="flex min-h-[56px] items-center justify-between gap-6 py-2.5">
         <div className="min-w-0 flex-1">
           <div className="text-sm font-medium text-foreground">{title}</div>
           {/* Value and description: 12px `muted`, with a spacing of 4px from the title. */}
           {description ? (
-            <div className="mt-1 max-w-[420px] text-xs leading-5 text-muted">{description}</div>
+            <div id={descriptionId} className="mt-1 max-w-[420px] text-xs leading-5 text-muted">
+              {description}
+            </div>
           ) : null}
         </div>
         {children ? (
