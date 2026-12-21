@@ -24,6 +24,8 @@ import {
   CREATE_AUTH_SESSION_REQUEST_SCHEMA,
   CREATE_EMAIL_OTP_CHALLENGE_ENDPOINT,
   CREATE_EMAIL_OTP_CHALLENGE_REQUEST_SCHEMA,
+  EMAIL_OTP_PURPOSE_HEADER,
+  EMAIL_OTP_PURPOSE_SCHEMA,
   CREATE_HANDOFF_TICKET_ENDPOINT,
   CREATE_HANDOFF_TICKET_REQUEST_SCHEMA,
   CREATE_WEBSITE_SESSION_ENDPOINT,
@@ -207,7 +209,18 @@ export function registerAuthRoutes(
     app.post(endpoint.path, routeOptions(endpoint), async (request, reply) => {
       const parsed = parseBody(CREATE_EMAIL_OTP_CHALLENGE_REQUEST_SCHEMA, request.body);
       if (!parsed.ok) return sendServiceResult(reply, parsed);
-      return sendServiceResult(reply, await authService.createEmailOtpChallenge(parsed.body));
+      const purpose = EMAIL_OTP_PURPOSE_SCHEMA.optional().safeParse(
+        request.headers[EMAIL_OTP_PURPOSE_HEADER],
+      );
+      if (!purpose.success)
+        return sendServiceResult(reply, failure('invalid_request', '验证码邮件用途无效'));
+      return sendServiceResult(
+        reply,
+        await authService.createEmailOtpChallenge({
+          ...parsed.body,
+          purpose: purpose.data,
+        }),
+      );
     });
   }
 

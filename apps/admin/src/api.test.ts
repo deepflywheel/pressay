@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { EMAIL_OTP_PURPOSE_HEADER } from '@pressay/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -223,6 +224,39 @@ describe('发送前契约校验', () => {
       action: 'update_client',
       messageKey: 'error.update_client',
     });
+  });
+
+  it('管理端登录发码和重发均标明登录用途，创建会话不携带用途头', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ challengeToken: 'first', resendAfterSeconds: 0 }))
+      .mockResolvedValueOnce(Response.json({ challengeToken: 'second', resendAfterSeconds: 60 }))
+      .mockResolvedValueOnce(Response.json({ code: 'otp_invalid' }, { status: 400 }));
+    vi.stubGlobal('fetch', fetcher);
+    await adminApi.requestCode('dev@df.test', 'en-US');
+    const { challengeToken } = await adminApi.requestCode('dev@df.test', 'en-US');
+    await expect(adminApi.verifyCode(challengeToken, '123456')).rejects.toMatchObject({
+      action: 'fix_input',
+    });
+    const sent = fetcher.mock.calls.map(([url, init]) => ({
+      url,
+      purpose: new Headers(init.headers).get(EMAIL_OTP_PURPOSE_HEADER),
+      body: JSON.parse(init.body),
+    }));
+    const challenge = {
+      url: '/api/v1/browser/auth/email-otp/challenges',
+      purpose: 'login',
+      body: { email: 'dev@df.test', locale: 'en-US' },
+    };
+    expect(sent).toEqual([
+      challenge,
+      challenge,
+      {
+        url: '/api/v1/admin/auth/sessions',
+        purpose: null,
+        body: { grantType: 'email_otp', challengeToken: 'second', emailOtpCode: '123456' },
+      },
+    ]);
   });
 
   it('网络失败原样传播，2xx 响应不合 schema 时拒绝', async () => {

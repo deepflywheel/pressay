@@ -466,8 +466,8 @@ describe('账户删除', () => {
       resendAfterSeconds: 60,
     });
     await expect(authStore.deleteAccount('123456')).resolves.toEqual({ ok: true });
-    // Deleted and reused login verification code, recipient email address is taken from the account itself; challenge token is only transferred in the main process, and the renderer only provides the verification code.
-    expect(apiClient.requestEmailCode).toHaveBeenCalledWith(USER.email, 'zh-CN');
+    // The main process chooses the signed-in address and holds the challenge token.
+    expect(apiClient.requestEmailCode).toHaveBeenCalledWith(USER.email, 'zh-CN', 'delete_account');
     expect(apiClient.deleteAccount).toHaveBeenCalledWith(
       SESSION.accessToken,
       DELETION_CHALLENGE.challengeToken,

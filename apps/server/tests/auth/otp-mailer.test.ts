@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { lightColors } from '../../src/integrations/email/discord-colors.generated.js';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -7,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   OTP_EMAIL_COLORS,
-  OTP_EMAIL_COPY,
+  otpEmailTemplate,
   renderOtpEmailContent,
 } from '../../src/integrations/email/otp-mailer.js';
 
@@ -31,42 +32,44 @@ const LOCALES = DISPLAY_LOCALE_SCHEMA.options;
 const FIELDS = ['subject', 'heading', 'body', 'security', 'help'] as const;
 
 describe('验证码邮件文案目录', () => {
-  it('三语目录 key、占位符与字形纯度对齐', () => {
-    // The table is composed of three identical forms, which are checked item by item: missing fields, empty text content, different forms for placeholders, mixed simplified and traditional Chinese characters.
-    // Fail explicitly if Traditional Chinese contains simplified characters or English contains Chinese characters.
-    expect(
-      chineseScript.auditCatalogs(
-        Object.fromEntries(LOCALES.map((locale) => [locale, OTP_EMAIL_COPY[locale]])),
-      ),
-    ).toEqual([]);
-  });
+  describe.each(['login', 'delete_account', undefined] as const)('邮件用途 %s', (purpose) => {
+    it('三语目录 key、占位符与字形纯度对齐', () => {
+      // The table is composed of three identical forms, which are checked item by item: missing fields, empty text content, different forms for placeholders, mixed simplified and traditional Chinese characters.
+      // Fail explicitly if Traditional Chinese contains simplified characters or English contains Chinese characters.
+      expect(
+        chineseScript.auditCatalogs(
+          Object.fromEntries(LOCALES.map((locale) => [locale, otpEmailTemplate(locale, purpose)])),
+        ),
+      ).toEqual([]);
+    });
 
-  it.each(LOCALES)('%s 渲染出的五个字段全非空且插值已落位', (locale) => {
-    const content = renderOtpEmailContent('123456', locale, 10);
-    const template = OTP_EMAIL_COPY[locale];
+    it.each(LOCALES)('%s 渲染出的五个字段全非空且插值已落位', (locale) => {
+      const content = renderOtpEmailContent('123456', locale, 10, purpose);
+      const template = otpEmailTemplate(locale, purpose);
 
-    for (const field of FIELDS) {
-      expect(template[field].trim(), field).not.toBe('');
-      // The placeholders declared in the template must be filled in completely; any omission will only result in the user receiving the literal {ttlMinutes}.
-      const filled = field === 'subject' ? content.subject : content.text;
-      for (const placeholder of chineseScript.placeholdersIn(template[field])) {
-        expect(filled, `${field}:${placeholder}`).not.toContain(`{${placeholder}}`);
+      for (const field of FIELDS) {
+        expect(template[field].trim(), field).not.toBe('');
+        // The placeholders declared in the template must be filled in completely; any omission will only result in the user receiving the literal {ttlMinutes}.
+        const filled = field === 'subject' ? content.subject : content.text;
+        for (const placeholder of chineseScript.placeholdersIn(template[field])) {
+          expect(filled, `${field}:${placeholder}`).not.toContain(`{${placeholder}}`);
+        }
       }
-    }
 
-    expect(content.subject).toContain('123456');
-    expect(content.text).toContain('123456');
-    expect(content.html).toContain('123456');
-    expect(content.text).toContain('10');
-    // All five fields must be included in both the text and HTML; missing one means "the copy was written but not rendered," which is harder to detect than a lack of copy.
-    for (const field of ['heading', 'body', 'security', 'help'] as const) {
-      const expected = renderedField(template[field]);
-      expect(content.text, field).toContain(expected);
-      expect(content.html, field).toContain(expected);
-    }
-    // Brand boundary: Product emails should not include the company name or support email address.
-    expect(content.text).not.toContain('DeepFlywheel');
-    expect(content.text).not.toMatch(/[\w.+-]+@deepflywheel\.com/iu);
+      expect(content.subject).toContain('123456');
+      expect(content.text).toContain('123456');
+      expect(content.html).toContain('123456');
+      expect(content.text).toContain('10');
+      // All five fields must be included in both the text and HTML; missing one means "the copy was written but not rendered," which is harder to detect than a lack of copy.
+      for (const field of ['heading', 'body', 'security', 'help'] as const) {
+        const expected = renderedField(template[field]);
+        expect(content.text, field).toContain(expected);
+        expect(content.html, field).toContain(expected);
+      }
+      // Brand boundary: Product emails should not include the company name or support email address.
+      expect(content.text).not.toContain('DeepFlywheel');
+      expect(content.text).not.toMatch(/[\w.+-]+@deepflywheel\.com/iu);
+    });
   });
 
   it.each([
@@ -124,4 +127,14 @@ describe('验证码邮件文案目录', () => {
   function renderedField(template: string): string {
     return template.replace('{code}', '123456').replace('{ttlMinutes}', '10');
   }
+});
+
+// Captured from the 1.6.0 renderer. The mail service compares the complete payload on retry.
+it.each([
+  ['en-US', '99cb3fb2bfa4203e7b70f9092b96546bb6252d112adeed7f3f4059931744e9dc'],
+  ['zh-CN', '4cf6e3453506c81717d18162513bd0940dfee09b9643f2f3327abe3220a60803'],
+  ['zh-TW', '0f2f8bae30dca839c54ac7732184ea7fd0405b046bc13a12960a7471f194dfd2'],
+] as const)('接管 1.6.0 在途验证码任务保持 %s 全部邮件内容不变', (locale, expected) => {
+  const content = renderOtpEmailContent('123456', locale, 10, 'legacy');
+  expect(createHash('sha256').update(JSON.stringify(content)).digest('hex')).toBe(expected);
 });

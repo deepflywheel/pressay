@@ -1,6 +1,6 @@
 import { lightColors } from './discord-colors.generated.js';
 import { OTP_WORDMARK_PNG } from './wordmark.generated.js';
-import type { DisplayLocale } from '@pressay/contracts';
+import type { DisplayLocale, EmailOtpPurpose } from '@pressay/contracts';
 
 import { getServerEnv } from '../../config/env.js';
 import { logServerEvent } from '../../platform/logger.js';
@@ -35,39 +35,103 @@ interface OtpEmailCopy {
   readonly help: string;
 }
 
-/**
- * Verification Code Email Three Language Text.
- *
- * Originally, there were three handwritten copies of the nested ternary Li text, with an additional field that needed to be written once at each of three locations. If one location was omitted, only the actual recipient would notice it.
- * Change to a table indexed by locale: `satisfies` Makes it red if a locale is missed during compilation.
- * Missing a field also results in red status—now the type issue is fully supported by three languages, not just the review.
- */
-export const OTP_EMAIL_COPY = {
+// Security and support guidance are identical for every delivery purpose.
+const guidance = {
   'en-US': {
-    subject: '{code} is your Pressay verification code',
-    heading: 'Sign in to Pressay',
-    body: 'Enter this code to finish signing in. It expires in {ttlMinutes} minutes.',
     security:
-      "If you didn't request this code, you can safely ignore this email. Never share this code with anyone; Pressay Support will never ask you for it.",
+      "If you didn't request this code, you can safely ignore this email. Never share this code with anyone. Pressay Support will never ask you for it.",
     help: 'Need help? Reply directly to this email.',
   },
   'zh-CN': {
-    subject: '{code} 是你的 Pressay 登录验证码',
-    heading: '登录 Pressay',
-    body: '输入以下验证码完成登录，{ttlMinutes} 分钟内有效。',
     security:
       '如果不是你本人发起，请忽略本邮件。请勿向任何人分享验证码，Pressay 支持团队也不会向你索取验证码。',
     help: '如需帮助，可直接回复本邮件。',
   },
   'zh-TW': {
-    subject: '{code} 是你的 Pressay 登入驗證碼',
-    heading: '登入 Pressay',
-    body: '輸入以下驗證碼完成登入，{ttlMinutes} 分鐘內有效。',
     security:
       '如果不是你本人發起，請忽略這封郵件。請勿向任何人分享驗證碼，Pressay 支援團隊也不會向你索取驗證碼。',
     help: '如需協助，可直接回覆這封郵件。',
   },
-} satisfies Record<DisplayLocale, OtpEmailCopy>;
+};
+
+type DeliveryTemplate = EmailOtpPurpose | 'legacy';
+
+const OTP_EMAIL_COPY = {
+  neutral: {
+    'en-US': {
+      subject: '{code} is your Pressay verification code',
+      heading: 'Verify your identity',
+      body: 'Enter this code in Pressay to verify your identity. It expires in {ttlMinutes} minutes.',
+    },
+    'zh-CN': {
+      subject: '{code} 是你的 Pressay 验证码',
+      heading: '验证身份',
+      body: '在 Pressay 输入以下验证码以验证身份，{ttlMinutes} 分钟内有效。',
+    },
+    'zh-TW': {
+      subject: '{code} 是你的 Pressay 驗證碼',
+      heading: '驗證身分',
+      body: '在 Pressay 輸入以下驗證碼以驗證身分，{ttlMinutes} 分鐘內有效。',
+    },
+  },
+  login: {
+    'en-US': {
+      subject: 'Use {code} to sign in to Pressay',
+      heading: 'Sign in to Pressay',
+      body: 'Enter this code to sign in. It expires in {ttlMinutes} minutes.',
+    },
+    'zh-CN': {
+      subject: '{code} 是你的 Pressay 登录验证码',
+      heading: '登录 Pressay',
+      body: '输入以下验证码完成登录，{ttlMinutes} 分钟内有效。',
+    },
+    'zh-TW': {
+      subject: '{code} 是你的 Pressay 登入驗證碼',
+      heading: '登入 Pressay',
+      body: '輸入以下驗證碼完成登入，{ttlMinutes} 分鐘內有效。',
+    },
+  },
+  delete_account: {
+    'en-US': {
+      subject: '{code} is your Pressay account deletion verification code',
+      heading: 'Verify your identity to delete your Pressay account',
+      body: 'This code expires in {ttlMinutes} minutes. Entering it verifies your identity. You still need to confirm deletion in Pressay.',
+    },
+    'zh-CN': {
+      subject: '{code} 是你删除 Pressay 账户的验证码',
+      heading: '删除 Pressay 账户前验证身份',
+      body: '验证码在 {ttlMinutes} 分钟内有效。输入验证码只会验证身份，仍需在 Pressay 中确认删除账户。',
+    },
+    'zh-TW': {
+      subject: '{code} 是你刪除 Pressay 帳戶的驗證碼',
+      heading: '刪除 Pressay 帳戶前驗證身分',
+      body: '驗證碼在 {ttlMinutes} 分鐘內有效。輸入驗證碼只會驗證身分，仍需在 Pressay 中確認刪除帳戶。',
+    },
+  },
+} satisfies Record<
+  EmailOtpPurpose | 'neutral',
+  Record<DisplayLocale, Pick<OtpEmailCopy, 'subject' | 'heading' | 'body'>>
+>;
+
+export function otpEmailTemplate(locale: DisplayLocale, purpose?: DeliveryTemplate) {
+  // An in-flight job created by the previous release must replay the exact same
+  // message under its original mail key, including the old English wording.
+  if (purpose === 'legacy') {
+    const copy = { ...OTP_EMAIL_COPY.login[locale], ...guidance[locale] };
+    if (locale !== 'en-US') return copy;
+    return {
+      ...copy,
+      subject: OTP_EMAIL_COPY.neutral['en-US'].subject,
+      body: 'Enter this code to finish signing in. It expires in {ttlMinutes} minutes.',
+      security:
+        "If you didn't request this code, you can safely ignore this email. Never share this code with anyone; Pressay Support will never ask you for it.",
+    };
+  }
+  return {
+    ...OTP_EMAIL_COPY[purpose ?? 'neutral'][locale],
+    ...guidance[locale],
+  } satisfies OtpEmailCopy;
+}
 
 /**
  * BCP-47 tag for `<html lang>`.
@@ -108,8 +172,9 @@ export function renderOtpEmailContent(
   code: string,
   locale: DisplayLocale,
   ttlMinutes: number,
+  purpose?: DeliveryTemplate,
 ): OtpEmailContent {
-  const template = OTP_EMAIL_COPY[locale];
+  const template = otpEmailTemplate(locale, purpose);
   const values = { code, ttlMinutes: String(ttlMinutes) };
   const copy: OtpEmailCopy = {
     subject: fillTemplate(template.subject, values),
@@ -124,16 +189,23 @@ export function renderOtpEmailContent(
   // Form alignment: HeroUI default theme: a surface card (rounded corners 24px, same as Card) below the background.
   // The verification code is placed in the default neutral padding block, and the security prompt is separated from the main text by a thin border, set to muted.
   // Embed the wordmark without a network request. Keep the product name readable when a client blocks images.
-  const html = `<!doctype html>
-<html lang="${HTML_LANG[locale]}">
-  <head>
+  const legacy = purpose === 'legacy';
+  const head = legacy
+    ? ''
+    : `  <head>
     <meta name="color-scheme" content="light only">
     <style>.pressay-wordmark:not([src])::before { content: attr(alt); display: block; }</style>
   </head>
-  <body style="margin:0;padding:32px 16px;background:${color.background};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+`;
+  const wordmark = legacy
+    ? `<div style="font-size:20px;font-weight:600;color:${color.foreground};letter-spacing:-0.3px;">Pressay</div>`
+    : `<img class="pressay-wordmark" src="${OTP_WORDMARK_PNG}" alt="Pressay" width="123" height="27" style="display:block;border:0;font-size:20px;line-height:27px;font-weight:600;color:${color.foreground};">`;
+  const html = `<!doctype html>
+<html lang="${HTML_LANG[locale]}">
+${head}  <body style="margin:0;padding:32px 16px;background:${color.background};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;margin:0 auto;background:${color.surface};border-radius:24px;padding:36px 32px;">
       <tr><td>
-        <img class="pressay-wordmark" src="${OTP_WORDMARK_PNG}" alt="Pressay" width="123" height="27" style="display:block;border:0;font-size:20px;line-height:27px;font-weight:600;color:${color.foreground};">
+        ${wordmark}
         <h1 style="margin:24px 0 8px;font-size:22px;font-weight:600;color:${color.foreground};letter-spacing:-0.4px;">${escapeHtml(copy.heading)}</h1>
         <p style="margin:0 0 24px;font-size:15px;line-height:22px;color:${color.foreground};">${escapeHtml(copy.body)}</p>
         <div style="font-size:34px;font-weight:600;letter-spacing:10px;color:${color.foreground};background:${color.default};border-radius:12px;padding:18px 0;text-align:center;">${safeCode}</div>
@@ -157,9 +229,10 @@ export async function sendOtpEmail(input: {
   code: string;
   locale: DisplayLocale;
   ttlMinutes: number;
+  purpose?: DeliveryTemplate | undefined;
 }): Promise<void> {
   const env = getServerEnv();
-  const content = renderOtpEmailContent(input.code, input.locale, input.ttlMinutes);
+  const content = renderOtpEmailContent(input.code, input.locale, input.ttlMinutes, input.purpose);
 
   const delivery = await sendUserVisibleMail(
     AUTH_EMAIL_OTP_OUTBOUND_CHANNEL.id,

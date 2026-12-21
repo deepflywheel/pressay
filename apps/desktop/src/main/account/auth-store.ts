@@ -169,7 +169,7 @@ class AuthStore extends EventEmitter {
     if (this.state) return { ok: false, message: { key: 'auth.browser_failed' } };
     this.cancelLogin();
     const generation = this.loginGeneration;
-    const result = await apiClient.requestEmailCode(email, locale);
+    const result = await apiClient.requestEmailCode(email, locale, 'login');
     if (generation !== this.loginGeneration || this.state)
       return { ok: false, message: { key: 'auth.browser_failed' } };
     if (!result.ok)
@@ -698,7 +698,7 @@ class AuthStore extends EventEmitter {
     if (!session || !guard.valid() || email === null)
       return { ok: false, message: { key: 'error.unauthorized' } };
 
-    const result = await apiClient.requestEmailCode(email, locale);
+    const result = await apiClient.requestEmailCode(email, locale, 'delete_account');
     if (!guard.valid()) return { ok: false, message: { key: 'error.otp_expired' } };
     if (!result.ok) {
       // The response code is a public interface, without Bearer credentials: its 401 (e.g., returned by the proxy) is unrelated to the current session.

@@ -71,10 +71,12 @@ const probes = vi.hoisted(() => {
       presentKeyboardQuotaNotice: vi.fn(async () => undefined),
     },
     api: {
-      requestEmailOtp: vi.fn(async (_email: string, _locale: string) => ({
-        challengeToken: 'deletion-challenge-1',
-        resendAfterSeconds: 60,
-      })),
+      requestEmailOtp: vi.fn(
+        async (_email: string, _locale: string, _purpose: EmailOtpPurpose) => ({
+          challengeToken: 'deletion-challenge-1',
+          resendAfterSeconds: 60,
+        }),
+      ),
       deletionAuth: vi.fn(),
       deleteAccount: vi.fn(
         async (_token: string, _challengeToken: string, _code: string) => undefined,
@@ -136,8 +138,7 @@ vi.mock('./features/purchases/store-purchases-runtime', () => ({
 vi.mock('../services/api-client', () => ({
   deletionAuth: probes.api.deletionAuth,
   mobilePolicy: { check: probes.api.checkPolicy },
-  requestEmailOtp: (...args: unknown[]) =>
-    probes.api.requestEmailOtp(...(args as [string, string])),
+  requestEmailOtp: probes.api.requestEmailOtp,
   deleteAccount: (...args: unknown[]) =>
     probes.api.deleteAccount(...(args as [string, string, string])),
   deleteSession: (...args: unknown[]) => probes.api.deleteSession(...(args as [])),
@@ -183,7 +184,7 @@ vi.mock('../services/voice-ticket-warm-slot', () => ({
   voiceTicketWarmSlot: { clear: vi.fn(), configure: vi.fn(async () => undefined), pause: vi.fn() },
 }));
 
-import { DEFAULT_MY_PREFERENCES } from '@pressay/contracts';
+import { DEFAULT_MY_PREFERENCES, type EmailOtpPurpose } from '@pressay/contracts';
 
 import { AccountDeletedError, ApiError, reportSessionRejection } from '../services/api-error';
 import { recentDevlog, resetDevlogForTests } from '../services/devlog';
@@ -822,17 +823,18 @@ describe('注销双重确认：验证码挑战只驻内存、绑定发码当刻�
     expect((caught as ApiError).action).toBe('restart_flow');
   }
 
-  it('删号复用登录验证码：只用账户邮箱与界面语言申请；界面只拿到重发倒计时，拿不到 challengeToken', async () => {
+  it('删号复验用账户邮箱与界面语言发删号邮件，界面只拿到重发倒计时，拿不到 challengeToken', async () => {
     probes.runtime.readStore.mockResolvedValue(signedInStore());
     const renderer = await mount();
     const result = await requestDeletionCodeViaContext();
 
     expect(result).toEqual({ resendAfterSeconds: 60 });
     expect(probes.api.requestEmailOtp).toHaveBeenCalledTimes(1);
-    const [email, locale] = probes.api.requestEmailOtp.mock.calls[0]!;
+    const [email, locale, purpose] = probes.api.requestEmailOtp.mock.calls[0]!;
 
     expect(email).toBe('user@example.com');
     expect(['en-US', 'zh-CN', 'zh-TW']).toContain(locale);
+    expect(purpose).toBe('delete_account');
     act(() => renderer.unmount());
   });
 
@@ -880,7 +882,7 @@ describe('注销双重确认：验证码挑战只驻内存、绑定发码当刻�
     act(() => renderer.unmount());
   });
 
-  it('otp_expired 作废挑战：再确认不打 API，重新发码后以新 token 删除', async () => {
+  it('otp_expired 作废挑战后再确认不打 API，重新发删号邮件后以新 token 删除', async () => {
     probes.runtime.readStore.mockResolvedValue(signedInStore());
     const renderer = await mount();
     await requestDeletionCodeViaContext();
@@ -897,6 +899,10 @@ describe('注销双重确认：验证码挑战只驻内存、绑定发码当刻�
       resendAfterSeconds: 60,
     });
     await requestDeletionCodeViaContext();
+    expect(probes.api.requestEmailOtp.mock.calls.map(([, , purpose]) => purpose)).toEqual([
+      'delete_account',
+      'delete_account',
+    ]);
     await act(async () => {
       await contextRef.current!.removeAccount('654321');
     });
