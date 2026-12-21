@@ -1,3 +1,4 @@
+import { CLIENT_DOWNLOAD_URLS } from '@pressay/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { copy, startVibration } = vi.hoisted(() => ({
@@ -17,10 +18,12 @@ vi.mock('@ohos.pasteboard', () => ({
   },
 }));
 vi.mock('@ohos.vibrator', () => ({ default: { startVibration } }));
-vi.mock('@ohos.bundle.bundleManager', () => ({ default: {} }));
+vi.mock('@ohos.bundle.bundleManager', () => ({
+  default: { BundleFlag: {}, getBundleInfoForSelfSync: () => ({ versionName: '1.0.0' }) },
+}));
+vi.mock('@ohos.net.http', () => ({ default: {} }));
 vi.mock('@ohos.abilityAccessCtrl', () => ({ default: {} }));
 vi.mock('@ohos.util', () => ({ default: { generateRandomUUID: () => 'local' } }));
-vi.mock('../../harmony/entry/src/main/ets/pressay/ClientPolicy', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/pressay/RecordingStore', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/pressay/ContextSeal', () => ({}));
 vi.mock(
@@ -85,6 +88,31 @@ async function prepared() {
     done: () => session.callbacks.onDone({ text: 'private', quality: 'raw_recovery' }),
   };
 }
+
+it.each([
+  ['version-required', true],
+  ['version-recommended', false],
+] as const)('鸿蒙输入法的 %s 提示提供独立分组的更新入口', async (kind, blocked) => {
+  const { controller } = await prepared();
+  const startAbility = vi.fn(async () => undefined);
+  Object.assign(controller, {
+    keyboardVisible: true,
+    context: { startAbility },
+    policy: { blocked: () => blocked, recommended: () => !blocked },
+    runActive: () => false,
+  });
+
+  controller.reflectVersionPolicy();
+  const [, , notice, action] = controller.showNotice.mock.calls.at(-1)!;
+  expect(notice).toBe(kind);
+  expect(action.label).toBe('updateAction');
+  action.perform();
+  expect(startAbility).toHaveBeenCalledExactlyOnceWith({
+    action: 'ohos.want.action.viewData',
+    entities: ['entity.system.browsable'],
+    uri: CLIENT_DOWNLOAD_URLS['pressay-harmony'],
+  });
+});
 
 describe('鸿蒙键盘打字触觉', () => {
   beforeEach(() => {
