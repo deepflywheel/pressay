@@ -49,7 +49,7 @@ const VISIBLE_TARGETS = 2;
  * The first four groups of seven lines, each line is immediately effective; the privacy group is placed at the end. The number of settings itself is a statement: every additional switch adds another option.
  * It's equivalent to admitting that "we didn't think this through, so let you make the decision"; setting an ineffective switch is even worse, as it's just lying.
  * Permissions are not available here, as the issue of missing permissions is a blocking problem that needs to be resolved immediately. It falls under the category of boot process and runtime notifications.
- * No additional explanations below: Each line of the text already specifies what it refers to. If there is any need for clarification, please include it in the selector after opening the text.
+ * Only the system mute switch needs a description to explain the temporary change to device output.
  */
 export function GeneralPane({ onOpenHistory }: { onOpenHistory(): void }): ReactNode {
   const { locale, t } = useDesktopLocalization();
@@ -175,13 +175,16 @@ export function GeneralPane({ onOpenHistory }: { onOpenHistory(): void }): React
         <SettingRow title="麦克风">
           <ValueBox value={microphone} onClick={() => setMicPickerOpen(true)} />
         </SettingRow>
-        <SettingRow title="交互声音">
+        <SettingRow title={t('settings.interaction_sounds')}>
           <Switch
             checked={device.interactionSounds}
             onChange={(next) => update({ device: { interactionSounds: next } })}
           />
         </SettingRow>
-        <SettingRow title={t('settings.mute_background_audio')}>
+        <SettingRow
+          title={t('settings.mute_background_audio')}
+          description={t('settings.mute_background_audio_hint')}
+        >
           <Switch
             checked={device.muteBackgroundAudio}
             onChange={(next) => update({ device: { muteBackgroundAudio: next } })}

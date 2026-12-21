@@ -388,7 +388,7 @@ describe('交付（deliver）', () => {
     expect(desktopNotifications.showDeliveryBlocked).not.toHaveBeenCalled();
   });
 
-  it('关闭交互声音后不播放，交付和可见回执仍正常完成', async () => {
+  it('关闭交互提示音后不播放，交付和可见回执仍正常完成', async () => {
     settings.interactionSounds = false;
 
     const result = await deliver('安静写入');

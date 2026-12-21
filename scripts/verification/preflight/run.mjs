@@ -210,6 +210,11 @@ export function pressayRepositoryTestPaths(repositoryPaths, manifest) {
  */
 export const PRESSAY_NATIVE_TEST_ENTRIES = Object.freeze([
   Object.freeze({
+    prefix: 'apps/desktop/tests/host/windows/OutputMuteTests.cs',
+    entry: 'pnpm run verify --gate windows-helper',
+    reason: 'The Windows helper gate runs the C# mute tests against simulated playback devices.',
+  }),
+  Object.freeze({
     prefix: 'apps/desktop/tests/host/windows/clipboard-guard.test.ps1',
     entry: 'pnpm run verify --gate windows-helper',
     reason: '剪贴板恢复测试征用 Windows 客机剪贴板，由 helper 门禁上传并显式调用',

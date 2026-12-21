@@ -648,8 +648,6 @@ describe('Hub 信息架构', () => {
       '<SignOutDialog open={signOutOpen} onClose={() => setSignOutOpen(false)} />',
     );
     expect(settingsControlsSource).toContain('<HeroSelect.Trigger\n');
-    // Set the line for partition not to display small text: The switch that takes effect once set does not need to be explained again.
-    expect(generalSettingsSource).not.toMatch(/<SettingRow[^>]*description=/u);
     // When automatic microphone selection is performed, the actual device is written into the selection box parentheses, but it cannot be fully included due to space constraints at the end of the box.
     expectSourceToContain(generalSettingsSource, "t('settings.auto_device', { value })");
     expect(localizationSource).toContain("'settings.auto_device': '自动选择（{value}）'");
@@ -683,16 +681,26 @@ describe('Hub 信息架构', () => {
   });
 
   it('设置控件复用可见标题作为无障碍名称，小型开关保留足够命中区域', () => {
-    expect(settingRowSource).toContain('<SettingRowLabelContext.Provider value={title}>');
-    expect(settingRowSource).toContain('aria-label={accessibleLabel}');
+    expect(settingRowSource).toContain(
+      '<SettingRowLabelContext.Provider value={{ title, descriptionId }}>',
+    );
+    expect(settingRowSource).toContain('aria-label={label ?? row?.title}');
+    expect(settingRowSource).toContain('aria-describedby={row?.descriptionId}');
     // The switch hit area is a dedicated section of tags provided by the HeroUI Switch, no longer with a custom 36×36 border.
     expect(settingRowSource).toContain('<HeroSwitch.Content>');
     expect(settingsControlsSource).toContain('useSettingControlLabel');
   });
 
-  it('音频分区只提供已兑现的语义回执开关', () => {
-    expect(generalSettingsSource).toContain('title="交互声音"');
+  it('音频分区分别控制交互提示音和录音时的系统静音，仅系统静音行解释自动恢复', () => {
+    expect(generalSettingsSource).toContain("title={t('settings.interaction_sounds')}");
     expect(generalSettingsSource).toContain('checked={device.interactionSounds}');
+    expect(generalSettingsSource).toContain('checked={device.muteBackgroundAudio}');
+    const describedRows = generalSettingsSource.match(/<SettingRow[^>]*description=[^>]*>/gu);
+    expect(describedRows).toHaveLength(1);
+    expectSourceToContain(
+      describedRows![0]!,
+      "<SettingRow title={t('settings.mute_background_audio')} description={t('settings.mute_background_audio_hint')}>",
+    );
     expect(generalSettingsSource).not.toContain('title="语音输入时静音"');
     expect(generalSettingsSource).toContain('title="麦克风"');
   });
@@ -705,7 +713,8 @@ describe('Hub 信息架构', () => {
       "title={t('punctuation.title')}",
       "title={t('modes.target')}",
       'title="麦克风"',
-      'title="交互声音"',
+      "title={t('settings.interaction_sounds')}",
+      "title={t('settings.mute_background_audio')}",
       'title="登录时启动应用"',
       'title="在 Dock 中显示应用"',
       '<PrivacySection',

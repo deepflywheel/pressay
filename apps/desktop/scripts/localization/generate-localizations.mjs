@@ -67,7 +67,6 @@ const curation = {
   界面语言: { en: 'Interface language' },
   常用口述语言: { en: 'Dictation languages', zhTW: '常用口述語言' },
   麦克风: { en: 'Microphone' },
-  交互声音: { en: 'Sound effects', zhTW: '互動聲音' },
   应用行为: { en: 'App behavior' },
   登录时启动应用: { en: 'Launch at login' },
   '在 Dock 中显示应用': { en: 'Show in Dock' },

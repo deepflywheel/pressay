@@ -308,12 +308,6 @@
       "provenance": "machine",
       "reviewed": true
     },
-    "legacy.renderer.hub.settings.general-pane.835a86545d": {
-      "source": "交互声音",
-      "en": "Sound effects",
-      "zhTW": "互動聲音",
-      "provenance": "curated"
-    },
     "legacy.renderer.hub.settings.general-pane.ee7a654b78": {
       "source": "应用行为",
       "en": "App behavior",

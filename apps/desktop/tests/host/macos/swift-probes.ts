@@ -16,6 +16,10 @@ const probes = {
     path.join(sources, 'FocusContext.swift'),
     path.join(fixtures, 'field-reader/main.swift'),
   ],
+  outputMute: [
+    path.join(sources, 'DictationOutputMute.swift'),
+    path.join(fixtures, 'dictation-output-mute/main.swift'),
+  ],
   archive: [
     path.join(sources, 'PasteboardArchive.swift'),
     path.join(fixtures, 'pasteboard-archive.swift'),
