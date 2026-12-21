@@ -227,11 +227,15 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
       instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
         flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
       }
-      fun keyNode() = instrumentation.uiAutomation.windows
-        .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-        ?.root
-        ?.takeIf { it.packageName?.toString() == instrumentation.targetContext.packageName }
-        ?.let { root -> visibleKeyNode(root, label) }
+      fun keyNode(): AccessibilityNodeInfo? {
+        // The same IME may have replaced its window since the last editor. Inspect the current tree.
+        if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.clearCache()
+        return instrumentation.uiAutomation.windows
+          .filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+          .mapNotNull { it.root }
+          .filter { it.packageName?.toString() == instrumentation.targetContext.packageName }
+          .firstNotNullOfOrNull { visibleKeyNode(it, label) }
+      }
       assertTrue("真实 Pressay IME 的 $label 键未显示", eventually { keyNode() != null })
       // The system may still be moving the IME when the first frame is visible; read the screen coordinates again after the window events stabilize.
       instrumentation.uiAutomation.waitForIdle(500, 10_000)
@@ -269,8 +273,19 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
     } finally {
       try {
         // Wait for the editor and IME teardown before the next case enables the same service.
-        instrumentation.runOnMainSync { activity?.finish() }
-        instrumentation.waitForIdleSync()
+        activity?.let { host ->
+          instrumentation.runOnMainSync { host.finish() }
+          // An idle main looper can precede the end of the system's close animation.
+          assertTrue(
+            "上一轮编辑器窗口尚未销毁",
+            eventually {
+              var destroyed = false
+              instrumentation.runOnMainSync { destroyed = host.isDestroyed && !host.editor.isAttachedToWindow }
+              destroyed
+            }
+          )
+          instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        }
         if (previousIme.isNotBlank() && previousIme != "null") {
           shell("ime set $previousIme")
           assertTrue("系统未恢复原输入法", eventually { selected() == previousIme })
