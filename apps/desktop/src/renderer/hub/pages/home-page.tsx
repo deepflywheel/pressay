@@ -142,7 +142,7 @@ export function HomePage({ onOpenPrivacy }: { onOpenPrivacy?: () => void }): Rea
               onPress={() => void bridge().windows.openOnboarding()}
             >
               <CirclePlayIcon size={16} />
-              {t('home.try')}
+              {t('help.setup_guide')}
             </Button>
           </header>
           <div data-testid="home-mode-grid">

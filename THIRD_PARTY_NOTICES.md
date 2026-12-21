@@ -11,6 +11,11 @@ The release manifests record the provenance and checksums of those archives.
 | Unicode and ICU data         | [Unicode terms](packages/word-count/LICENSE-Unicode.txt) and [ICU licenses](packages/word-count/LICENSE-ICU.txt) in the word-count package.                                                         |
 | Xiph.Org Opus and libopusenc | The desktop codec build fetches pinned source releases. See the [source manifest](apps/desktop/native/recording-codec/sources.json) and the COPYING files included in each upstream source archive. |
 
+App icons in the onboarding examples and website identify the referenced
+third-party products. The marks and icons belong to their respective owners
+and are excluded from the Pressay MIT license. Their use does not imply
+endorsement or affiliation.
+
 The [mobile protocol fixtures](packages/contracts/fixtures/recorded-samples)
 mirror the native serializers with illustrative text and fixture identifiers.
 The JSON contains no audio recordings. The desktop feedback sounds are

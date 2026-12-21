@@ -267,7 +267,7 @@ describe('pressay-rf-2026-09-15-3 Onboarding 价值体验', () => {
     expect(markup).not.toContain('示例文字');
     expect(markup).not.toContain('可以这样说');
     expect(markup).not.toContain(
-      'Rewrite this as a confident, engaging X post with emojis and hashtags.',
+      'Rewrite this as a confident, engaging X post in English with emojis and hashtags.',
     );
     expect(markup).not.toContain('翻译成英文');
     expect(markup).not.toContain('语气客气一点');
@@ -305,7 +305,7 @@ describe('pressay-rf-2026-09-15-3 Onboarding 价值体验', () => {
     expect(markup).not.toContain('Press ⌘Z to undo.');
     expect(markup).not.toContain(edited.transcript);
     expect(markup).toContain(
-      'Rewrite this as a confident, engaging X post with emojis and hashtags.',
+      'Rewrite this as a confident, engaging X post in English with emojis and hashtags.',
     );
     expect(markup).not.toContain('刚才你说的');
     expect(markup).not.toContain('可以这样说');

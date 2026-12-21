@@ -126,22 +126,24 @@ export async function enterExtensionTeaching(
     const languages = await page.evaluate(
       async () => (await window.pressay.settings.get()).preferences.translationLanguages,
     );
-    if (languages.length === 0) {
-      await expect(page.locator('.onboarding-footer .button--primary')).toBeDisabled();
-      await page
-        .getByRole('button', { name: /添加另一种语言|新增另一種語言|Add another language/u })
-        .click();
-      await page.getByText(findLanguage('en-US')!.native, { exact: true }).click();
-      await expect
-        .poll(() =>
-          page.evaluate(
-            async () => (await window.pressay.settings.get()).preferences.translationLanguages,
-          ),
-        )
-        .not.toEqual([]);
-    }
+    const locale = await page.evaluate(() => document.documentElement.lang);
+    const expected = languages.length ? languages : [locale === 'en-US' ? 'zh-CN' : 'en-US'];
+    const targets = page.getByTestId('onboarding-translation-targets');
+    await expect(targets.getByRole('row')).toHaveCount(expected.length);
+    await expect(targets.getByRole('row').first()).toContainText(
+      findLanguage(expected[0]!)!.native,
+    );
+    const next = page.locator('.onboarding-footer .button--primary');
+    await expect(next).toBeEnabled();
     await capture?.('translation-settings');
-    await page.locator('.onboarding-footer .button--primary').click();
+    await next.click();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          async () => (await window.pressay.settings.get()).preferences.translationLanguages,
+        ),
+      )
+      .toEqual(expected);
   }
 }
 

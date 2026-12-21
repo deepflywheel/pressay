@@ -185,11 +185,12 @@ const bridge: DesktopBridge = {
     getSurveyEnabled: () => ipcRenderer.invoke('onboarding:get-survey-enabled'),
     setShortcutDemoActive: (active) =>
       ipcRenderer.send('onboarding:set-shortcut-demo-active', active),
-    setPracticeActive: (active, target, practiceId) =>
-      ipcRenderer.send('onboarding:set-practice-active', active, target, practiceId),
+    setPracticeActive: (active, target, practiceId, expectedMode) =>
+      ipcRenderer.send('onboarding:set-practice-active', active, target, practiceId, expectedMode),
     reportPracticeDelivered: (runId, blocked) =>
       ipcRenderer.send('onboarding:practice-delivered', runId, blocked),
     onPracticeResult: (listener) => subscribe('onboarding:practice-result', listener),
+    onPracticeWrongMode: (listener) => subscribe('onboarding:practice-wrong-mode', listener),
     onPracticeHint: (listener) => subscribe('onboarding:practice-hint', listener),
     reportPracticeSelection: (selection) =>
       ipcRenderer.send('onboarding:report-practice-selection', selection),

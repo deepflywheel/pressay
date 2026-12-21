@@ -30,12 +30,14 @@ import {
   fakeHelperProcessId,
   helperDeliveries,
   speechStreamCalls,
+  trackServerConnections,
   writeDeviceState,
   writeHelperScenario,
+  writeSignedInState,
 } from './runtime.js';
 import { observeWebSocketJson } from './websocket-input.js';
 import { enterExtensionTeaching } from './onboarding-footer.js';
-import { ONBOARDING_STEP_KEYS } from '../src/shared/onboarding-flow.js';
+import { ONBOARDING_FLOW_VERSION, ONBOARDING_STEP_KEYS } from '../src/shared/onboarding-flow.js';
 import { onboardingExamples } from './onboarding-examples.js';
 
 const USER_ID = '6e2e0000-0000-4000-8000-000000000014';
@@ -526,6 +528,108 @@ test('浏览器交接登录完成引导后立即正常输入，后台练习不�
     await cleanupE2eResources({ app, userDataDirectory, servers: [server] });
   }
 });
+
+for (const { id, mode, shortcut } of [
+  { id: 'translate', mode: '翻译', shortcut: 'F18' },
+  { id: 'rewrite', mode: '指令', shortcut: 'F17' },
+] as const) {
+  test(`macOS 在${mode}练习选中文字后误按口述键，提示正确快捷键，保留正文和选区且不完成练习`, async () => {
+    const userDataDirectory = mkdtempSync(path.join(tmpdir(), 'pressay-practice-wrong-mode-'));
+    const example = onboardingExamples.find((entry) => entry.id === id)!;
+    const preferences: MyPreferences = {
+      ...DEFAULT_MY_PREFERENCES,
+      onboardingCompleted: false,
+      translationLanguages: ['en-US'],
+    };
+    const server = createServer((request, response) => {
+      if (request.url === '/api/v1/me') return json(response, 200, meResponse(preferences));
+      if (request.url === '/api/v1/feature-flags') return json(response, 200, { flags: {} });
+      if (request.url === '/api/v1/events') return response.writeHead(204).end();
+      return json(response, 404, { code: 'not_found', message: 'not found' });
+    });
+    const closeConnections = trackServerConnections(server);
+    let app: ElectronApplication | undefined;
+    try {
+      const onboardingStep = ONBOARDING_STEP_KEYS.indexOf(`practice-${id}`);
+      writeSignedInState(userDataDirectory, {
+        token: ACCESS_TOKEN,
+        user,
+        preferences,
+        device: {
+          onboardingOwnerId: USER_ID,
+          onboardingFlowVersion: ONBOARDING_FLOW_VERSION,
+          onboardingStep,
+          voiceShortcut: ['F19'],
+          translationShortcut: ['F18'],
+          commandShortcut: ['F17'],
+        },
+      });
+      writeHelperScenario(userDataDirectory, {
+        accessibility: true,
+        microphone: 'granted',
+        pressedKeys: ['F19'],
+        tapOnPressSignal: true,
+      });
+      const port = await listen(server);
+      app = await launch(
+        e2eEnvironment(userDataDirectory, {
+          PRESSAY_API_BASE_URL: `http://127.0.0.1:${port}`,
+        }),
+      );
+      const onboarding = await windowByUrl(app, 'onboarding');
+      await expect(onboarding.locator(`[data-onboarding-step="practice-${id}"]`)).toBeVisible();
+      await expect.poll(() => fakeHelperKeyMonitorReady(userDataDirectory)).toBe(true);
+      const helperPid = fakeHelperProcessId(userDataDirectory);
+      if (!helperPid) throw new Error('Missing fake helper PID');
+      await focusWindow(app, onboarding);
+      const field = onboarding.getByTestId('onboarding-practice-field');
+      const draft = example.original || '这段草稿需要保留。';
+      await expect(field).toHaveValue(example.original);
+      if (!example.original) await field.fill(draft);
+      await field.selectText();
+      await expect(onboarding.getByTestId('onboarding-practice-guide')).toContainText(
+        example.spoken,
+      );
+
+      await signalFakeHelper(app, helperPid, 'SIGUSR1');
+      const hint = onboarding.getByTestId('onboarding-practice-hint');
+      await expect(hint).toBeVisible();
+      await expect(hint).toContainText('刚才按的是口述键。');
+      await expect(hint).toContainText(`练习${mode}。`);
+      await expect(hint.getByRole('group', { name: shortcut, exact: true })).toBeVisible();
+      await expect(field).toHaveValue(draft);
+      expect(
+        await field.evaluate((node: HTMLTextAreaElement) => [
+          node.selectionStart,
+          node.selectionEnd,
+        ]),
+      ).toEqual([0, draft.length]);
+      await expect(onboarding.getByTestId('onboarding-skip-practice')).toBeVisible();
+      await expect(onboarding.getByTestId('onboarding-continue-practice')).toHaveCount(0);
+      expect(
+        await onboarding.evaluate(
+          async () => (await window.pressay.settings.get()).device.onboardingStep,
+        ),
+      ).toBe(onboardingStep);
+      expect(await onboarding.evaluate(() => window.pressay.voice.getState())).toMatchObject({
+        phase: 'idle',
+        confirmed: false,
+        runId: null,
+      });
+      expect(
+        speechStreamCalls(userDataDirectory).filter((entry) => entry['kind'] === 'audio'),
+      ).toHaveLength(0);
+      expect(helperDeliveries(userDataDirectory)).toEqual([]);
+    } finally {
+      await cleanupE2eResources({
+        app,
+        userDataDirectory,
+        servers: [server],
+        closeServerConnections: [closeConnections],
+      });
+    }
+  });
+}
 
 async function focusWindow(app: ElectronApplication, page: Page): Promise<void> {
   // E2E shell is a background application; when preparing for real foreground and background attribution, window focus cannot replace application activation.

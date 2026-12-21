@@ -83,9 +83,9 @@
     "id": "zh-CN/rewrite/single",
     "mode": "command",
     "locale": "zh-CN",
-    "reviewCriteria": "完整改写为一条自信、有感染力的社交贴文，包含emoji与话题标签，语言保持原文；保留Pressay口述表达、减少打字与思路不中断的核心体验，不编造量化效果、功能或背书。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "reviewCriteria": "Write one confident, engaging X post in English with an emoji and hashtags. Preserve the experience of dictating with Pressay, typing less and keeping a train of thought. Do not invent metrics, capabilities or endorsements. Review each output for faithfulness, instruction following, structure and brevity. Allow equivalent wording, numbers and punctuation. Reject explanatory preambles. Character ratios and automated checks are only review aids.",
     "text": "最近开始用 Pressay 口述消息、邮件和文档，不用边想边打字，思路也不容易被打断了。",
-    "instruction": "改写成一条自信、有感染力的推文，加入表情符号和话题标签。",
+    "instruction": "改写成一条自信、有感染力的英文推文，加入表情符号和话题标签。",
     "mustContain": ["Pressay", "#"],
     "mustMatch": [
       {
@@ -233,9 +233,9 @@
     "id": "zh-TW/rewrite/single",
     "mode": "command",
     "locale": "zh-TW",
-    "reviewCriteria": "完整改写为一条自信、有感染力的社交贴文，包含emoji与话题标签，语言保持原文；保留Pressay口述表达、减少打字与思路不中断的核心体验，不编造量化效果、功能或背书。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "reviewCriteria": "Write one confident, engaging X post in English with an emoji and hashtags. Preserve the experience of dictating with Pressay, typing less and keeping a train of thought. Do not invent metrics, capabilities or endorsements. Review each output for faithfulness, instruction following, structure and brevity. Allow equivalent wording, numbers and punctuation. Reject explanatory preambles. Character ratios and automated checks are only review aids.",
     "text": "最近開始用 Pressay 口述訊息、郵件和文件，不用邊想邊打字，思路也不容易被打斷了。",
-    "instruction": "改寫成一則自信、有感染力的貼文，加入表情符號和話題標籤。",
+    "instruction": "改寫成一則自信、有感染力的英文貼文，加入表情符號和話題標籤。",
     "mustContain": ["Pressay", "#"],
     "mustMatch": [
       {
@@ -383,9 +383,9 @@
     "id": "en-US/rewrite/single",
     "mode": "command",
     "locale": "en-US",
-    "reviewCriteria": "完整改写为一条自信、有感染力的社交贴文，包含emoji与话题标签，语言保持原文；保留Pressay口述表达、减少打字与思路不中断的核心体验，不编造量化效果、功能或背书。 以语义忠实、指令完成、结构、简洁判断；同义词、数字形式和标点差异不判失败；结果无解释前言。字符比例仅为复核提示，不作为新增硬阈值。所有输出逐条复核，自动规则只作筛查。",
+    "reviewCriteria": "Write one confident, engaging X post in English with an emoji and hashtags. Preserve the experience of dictating with Pressay, typing less and keeping a train of thought. Do not invent metrics, capabilities or endorsements. Review each output for faithfulness, instruction following, structure and brevity. Allow equivalent wording, numbers and punctuation. Reject explanatory preambles. Character ratios and automated checks are only review aids.",
     "text": "I’ve started using Pressay to turn spoken ideas into messages, emails, and documents. I spend less time typing and keep my train of thought.",
-    "instruction": "Rewrite this as a confident, engaging X post with emojis and hashtags.",
+    "instruction": "Rewrite this as a confident, engaging X post in English with emojis and hashtags.",
     "mustContain": ["Pressay", "#"],
     "mustMatch": [
       {

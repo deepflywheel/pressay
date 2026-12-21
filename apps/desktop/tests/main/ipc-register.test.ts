@@ -75,7 +75,7 @@ const voiceRunController = {
   rewrite: noop,
   reportComposerState: noop,
   setOnboardingShortcutDemoActive: vi.fn(),
-  setOnboardingPracticeActive: noop,
+  setOnboardingPracticeActive: vi.fn(),
   setOnboardingPracticeSelection: vi.fn(),
 };
 const recordingStore = Object.assign(new EventEmitter(), {
@@ -188,8 +188,10 @@ vi.mock('../../src/main/system/permission-monitor.js', () => ({
     repairAccessibility: noop,
   }),
 }));
+const observeHeldKeys = vi.fn();
 vi.mock('../../src/main/shortcuts/shortcut-runtime.js', () => ({
   shortcutEngine: Object.assign(new EventEmitter(), {
+    observeHeldKeys,
     startCapture: noop,
     stopCapture: noop,
     finishFromUi: noop,
@@ -587,6 +589,49 @@ describe('voice:report-recovery', () => {
     expect(voiceRunController.reportRecovery).toHaveBeenCalledExactlyOnceWith(snapshot);
   });
 });
+
+it('只有引导窗能接管按住的键，反复进入演示后销毁只清理一次', () => {
+  const channel = 'onboarding:set-shortcut-demo-active';
+  ipcMain.emit(channel, { sender: hubSender }, true);
+  ipcMain.emit(channel, { sender: onboardingSender }, 'true');
+  expect(observeHeldKeys).not.toHaveBeenCalled();
+  expect(voiceRunController.setOnboardingShortcutDemoActive).not.toHaveBeenCalled();
+  ipcMain.emit(channel, { sender: onboardingSender }, true);
+  ipcMain.emit(channel, { sender: onboardingSender }, false);
+  ipcMain.emit(channel, { sender: onboardingSender }, true);
+  expect(observeHeldKeys).toHaveBeenCalledTimes(2);
+  voiceRunController.setOnboardingShortcutDemoActive.mockClear();
+  onboardingSender.emit('destroyed');
+  expect(voiceRunController.setOnboardingShortcutDemoActive).toHaveBeenCalledExactlyOnceWith(false);
+});
+
+it.each(['dictation', 'translation', 'command'])(
+  '只有引导窗能注册练习目标模式 %s，拒绝无效模式值，退出后不重复清理',
+  (mode) => {
+    const channel = 'onboarding:set-practice-active';
+    const sender = { sender: onboardingSender };
+    ipcMain.emit(channel, { sender: hubSender }, true, 'editable', 'p1', mode);
+    ipcMain.emit(channel, sender, true, 'editable', 'p1', 'unknown');
+    ipcMain.emit(channel, sender, true, 'editable', 'p1', null);
+    expect(voiceRunController.setOnboardingPracticeActive).not.toHaveBeenCalled();
+    ipcMain.emit(channel, sender, true, 'editable', 'p1', mode);
+    expect(voiceRunController.setOnboardingPracticeActive).toHaveBeenCalledExactlyOnceWith(
+      true,
+      'editable',
+      'p1',
+      mode,
+    );
+    ipcMain.emit(channel, sender, false);
+    expect(voiceRunController.setOnboardingPracticeActive).toHaveBeenLastCalledWith(
+      false,
+      undefined,
+      null,
+      undefined,
+    );
+    onboardingSender.emit('destroyed');
+    expect(voiceRunController.setOnboardingPracticeActive).toHaveBeenCalledTimes(2);
+  },
+);
 
 describe('onboarding:report-practice-selection', () => {
   it('只接受引导窗自己上报的练习框选区，空串视为没有选区', () => {

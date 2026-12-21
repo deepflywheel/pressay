@@ -1,4 +1,4 @@
-/** Six examples demonstrate oral narration, translation, and instruction in sequence; the specific pattern is determined by actual shortcut keys. The specific text is only available in the three-language catalog. */
+/** Each exercise teaches one mode. Localized copy lives in the message catalog. */
 export const PRACTICE_EXAMPLES = [
   { id: 'fillers', mode: 'dictation', scene: 'message', app: 'Slack', icon: 'slack' },
   { id: 'correction', mode: 'dictation', scene: 'email', app: 'Gmail', icon: 'gmail' },

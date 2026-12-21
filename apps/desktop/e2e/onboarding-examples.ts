@@ -55,10 +55,10 @@ export const onboardingExamples = [
     icon: 'x',
     readOnly: false,
     title: '指令模式',
-    spoken: '改写成一条自信、有感染力的推文，加入表情符号和话题标签。',
+    spoken: '改写成一条自信、有感染力的英文推文，加入表情符号和话题标签。',
     original: '最近开始用 Pressay 口述消息、邮件和文档，不用边想边打字，思路也不容易被打断了。',
     result:
-      '💡 好想法，别让打字打断。\n\n开口说，Pressay 帮我把想法整理成消息、邮件和文档。✨\n\n少一点敲字，多一点表达。🎙️\n\n#Pressay #语音输入 #高效工作',
+      'My ideas move faster than I type. 🎙️ With Pressay, I dictate messages, emails, and docs without losing my train of thought. #Pressay #VoiceTyping',
   },
   {
     id: 'create',

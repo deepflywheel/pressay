@@ -1,8 +1,54 @@
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
 import { Alert, Card } from '@heroui/react';
 
+import type { DesktopInputMode } from '../../shared/ipc-contract.js';
+import type { ShortcutBinding } from '../../shared/shortcuts.js';
+import { bridge } from '../shared/bridge.js';
+import { useDesktopLocalization } from '../shared/i18n.js';
 import { MicIcon } from '../shared/icons.js';
+import { ShortcutInstruction } from './layout.js';
+
+// Use one slot so a delayed hold dismissal cannot erase a newer wrong-mode hint.
+export function usePracticeHint(
+  practiceId: string,
+  expectedMode: DesktopInputMode,
+  binding: ShortcutBinding,
+  selecting = false,
+) {
+  const { t } = useDesktopLocalization();
+  const [reason, setReason] = useState<'hold' | DesktopInputMode | null>(null);
+  const clearHint = useCallback(() => setReason(null), []);
+  useEffect(() => {
+    const { onboarding } = bridge();
+    const offHold = onboarding.onPracticeHint((visible) => {
+      if (visible) setReason('hold');
+      else setReason((current) => (current === 'hold' ? null : current));
+    });
+    const offWrongMode = onboarding.onPracticeWrongMode((id, mode) => {
+      if (id === practiceId && mode !== expectedMode) setReason(mode);
+    });
+    return () => {
+      offHold();
+      offWrongMode();
+    };
+  }, [practiceId, expectedMode]);
+
+  let hint: ReactNode = null;
+  if (reason === 'hold') hint = t('onboarding.tap_hint');
+  else if (reason) {
+    const actual = t(`mode.${reason}`);
+    hint = selecting ? (
+      t('onboarding.wrong_mode_select', { actual })
+    ) : (
+      <ShortcutInstruction
+        message={t('onboarding.wrong_mode', { actual, expected: t(`mode.${expectedMode}`) })}
+        binding={binding}
+      />
+    );
+  }
+  return { hint, clearHint };
+}
 
 /**
  * The action sentences remain static compared to the preset examples; the audio feedback is handled solely by a floating capsule at the bottom of the screen, with no additional indicators placed within the guidance.
@@ -16,7 +62,7 @@ export function PracticeGuide({
   hint,
 }: {
   message: ReactNode;
-  hint?: string;
+  hint?: ReactNode;
   /** Whether the action sentence teaches the user to speak: the word hint before selection is not selected, release the microphone. */
   speaking?: boolean;
   children?: ReactNode;
@@ -54,17 +100,19 @@ export function PracticeGuide({
         ) : null}
       </Card>
       {hint ? (
-        <Alert
-          role="status"
-          status="default"
-          className="mt-3"
-          data-testid="onboarding-practice-hint"
-        >
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>{hint}</Alert.Title>
-          </Alert.Content>
-        </Alert>
+        <div className="h-0">
+          <Alert
+            role="status"
+            status="default"
+            className="mt-3"
+            data-testid="onboarding-practice-hint"
+          >
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Title>{hint}</Alert.Title>
+            </Alert.Content>
+          </Alert>
+        </div>
       ) : null}
     </>
   );

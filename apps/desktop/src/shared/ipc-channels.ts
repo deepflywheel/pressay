@@ -155,6 +155,7 @@ export const EVENT_CHANNELS = [
   'keyboard:captured',
   'onboarding:practice-result',
   'onboarding:practice-hint',
+  'onboarding:practice-wrong-mode',
   'alerts:changed',
   'alerts:leave',
   'admission:changed',

@@ -21,10 +21,12 @@ import { voiceRunController } from '../voice/voice-run-controller.js';
 // Actually bound within the startShortcutRuntime boundary, read after the Profile has been applied.
 const bootstrapBinding =
   process.platform === 'win32' ? WINDOWS_DEFAULT_VOICE_SHORTCUT : DEFAULT_VOICE_SHORTCUT;
-export const shortcutEngine = new ShortcutEngine(bootstrapBinding);
+export const shortcutEngine = new ShortcutEngine(
+  bootstrapBinding,
+  () => voiceRunController.observingShortcutDemo,
+);
 
-let wired = false;
-let syncNativePolicy: (() => void) | null = null;
+let syncNativePolicy: ((force?: boolean) => void) | null = null;
 
 export function syncShortcutBindings(): void {
   const device = deviceStore.get();
@@ -38,12 +40,10 @@ export function syncShortcutBindings(): void {
 export function startShortcutRuntime(): void {
   // The module may be evaluated before it is ready, and the deviceStore can only read the correct file after the Profile application is launched.
   // Read the boundary again after actual wiring to avoid using the shortcut keys from the migration process.
-  syncShortcutBindings();
-  if (wired) {
-    syncNativePolicy?.();
+  if (syncNativePolicy) {
+    syncNativePolicy(true);
     return;
   }
-  wired = true;
 
   const routeKeys = createNativeKeyRouter({
     engine: shortcutEngine,
@@ -57,10 +57,15 @@ export function startShortcutRuntime(): void {
   });
   nativeHelper.on('keys', (keys: string[], timing: NativeKeyTiming) => routeKeys(keys, timing));
 
-  syncNativePolicy = (): void => {
-    syncShortcutBindings();
+  let bindingSignature: string | undefined;
+  syncNativePolicy = (force = false): void => {
     const device = deviceStore.get();
     const bindings = [device.voiceShortcut, device.translationShortcut, device.commandShortcut];
+    // Saving onboarding progress must not reset held keys in the helper or the engine.
+    const signature = JSON.stringify(bindings);
+    if (!force && signature === bindingSignature) return;
+    bindingSignature = signature;
+    syncShortcutBindings();
     void nativeHelper.configureKeyMonitor(
       bindings.flatMap((binding) => (binding ? expandShortcutBindingSides(binding) : [])),
     );
@@ -72,7 +77,7 @@ export function startShortcutRuntime(): void {
   // Otherwise, it may remain in a state of "thinking that it is still pressed" and never trigger again.
   nativeHelper.on('restarted', () => {
     shortcutEngine.invalidate();
-    syncNativePolicy?.();
+    syncNativePolicy?.(true);
   });
 
   shortcutEngine.on('intent', (event: ShortcutEngineEvent) => {

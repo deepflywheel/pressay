@@ -118,7 +118,6 @@ Object.assign(curation, {});
 // Privacy is placed at the end of Settings.
 Object.assign(curation, {
   隐私: { en: 'Privacy', zhTW: '隱私' },
-  使用引导: { en: 'Setup guide', zhTW: '使用引導' },
   电子邮件: { en: 'Email', zhTW: '電子郵件' },
   危险区域: { en: 'Danger zone', zhTW: '危險區域' },
 });

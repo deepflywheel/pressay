@@ -68,6 +68,7 @@ function fakeBridge(): DesktopBridge {
       reportPracticeSelection: () => undefined,
       onPracticeResult: noop,
       onPracticeHint: noop,
+      onPracticeWrongMode: noop,
       answerSurvey: (reply: OnboardingSurveyReply) => {
         answers.push(reply);
       },

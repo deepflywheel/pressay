@@ -7,6 +7,7 @@ import {
   readOnboardingSurveyEnabled,
   submitOnboardingSurveyAnswer,
 } from '../onboarding/onboarding-survey.js';
+import { shortcutEngine } from '../shortcuts/shortcut-runtime.js';
 import { deviceStore } from '../storage/device-store.js';
 import { voiceRunController } from '../voice/voice-run-controller.js';
 import { windowManager } from '../windows/window-manager.js';
@@ -18,14 +19,16 @@ export function registerOnboardingHandlers(handle: RegisterInvokeHandler): void 
     if (!onboarding || onboarding.webContents.id !== event.sender.id) return false;
     return readOnboardingSurveyEnabled();
   });
-  ipcMain.on('onboarding:set-shortcut-demo-active', (event, active: boolean) => {
+  const clearShortcutDemo = () => voiceRunController.setOnboardingShortcutDemoActive(false);
+  ipcMain.on('onboarding:set-shortcut-demo-active', (event, active: unknown) => {
     const onboarding = windowManager.get('onboarding');
-    if (!onboarding || onboarding.webContents.id !== event.sender.id) return;
+    if (!onboarding || onboarding.webContents.id !== event.sender.id || typeof active !== 'boolean')
+      return;
     voiceRunController.setOnboardingShortcutDemoActive(active);
+    event.sender.off('destroyed', clearShortcutDemo);
     if (active) {
-      event.sender.once('destroyed', () =>
-        voiceRunController.setOnboardingShortcutDemoActive(false),
-      );
+      shortcutEngine.observeHeldKeys();
+      event.sender.once('destroyed', clearShortcutDemo);
     }
   });
   ipcMain.on('onboarding:practice-delivered', (event, runId: unknown, blocked: unknown) => {
@@ -34,14 +37,19 @@ export function registerOnboardingHandlers(handle: RegisterInvokeHandler): void 
       return;
     voiceRunController.reportPracticeDelivered(runId, blocked === true);
   });
+  const clearPractice = () => voiceRunController.setOnboardingPracticeActive(false);
   ipcMain.on(
     'onboarding:set-practice-active',
-    (event, active: unknown, target: unknown, practiceId: unknown) => {
+    (event, active: unknown, target: unknown, practiceId: unknown, expectedMode: unknown) => {
       const onboarding = windowManager.get('onboarding');
       if (!onboarding || onboarding.webContents.id !== event.sender.id) return;
       if (
         typeof active !== 'boolean' ||
-        (target !== undefined && target !== 'editable' && target !== 'readonly')
+        (target !== undefined && target !== 'editable' && target !== 'readonly') ||
+        (expectedMode !== undefined &&
+          expectedMode !== 'dictation' &&
+          expectedMode !== 'translation' &&
+          expectedMode !== 'command')
       )
         return;
       if (
@@ -53,10 +61,10 @@ export function registerOnboardingHandlers(handle: RegisterInvokeHandler): void 
         active,
         target,
         typeof practiceId === 'string' ? practiceId : null,
+        expectedMode,
       );
-      if (active) {
-        event.sender.once('destroyed', () => voiceRunController.setOnboardingPracticeActive(false));
-      }
+      event.sender.off('destroyed', clearPractice);
+      if (active) event.sender.once('destroyed', clearPractice);
     },
   );
   // The selection for the practice box can only come from the guide window itself: it is in Pressay's window, and the accessibility feature does not read the own window.

@@ -30,7 +30,7 @@ export function HelpPane(): ReactNode {
         </p>
       </div>
       <SettingSection>
-        <SettingRow title="使用引导">
+        <SettingRow title={t('help.setup_guide')}>
           <PillButton label="开始" onClick={() => void bridge().windows.openOnboarding()} />
         </SettingRow>
         <LinkRow title="帮助中心" onOpen={open('/help')} />

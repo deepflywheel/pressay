@@ -95,6 +95,7 @@ function fakeBridge(): DesktopBridge {
         };
       },
       onPracticeHint: noop,
+      onPracticeWrongMode: noop,
     },
     windows: {
       closeSelf: () => Promise.resolve(),
