@@ -103,7 +103,7 @@ export function AuthScreen(): React.JSX.Element {
         return;
       }
       const address = request.data.body.email;
-      const result = await requestEmailOtp(address, locale);
+      const result = await requestEmailOtp(address, locale, 'login');
       if (isCurrent())
         setChallenge({
           address,

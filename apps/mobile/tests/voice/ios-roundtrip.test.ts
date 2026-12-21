@@ -94,7 +94,9 @@ describe('iOS 语音唤起与宿主回程', () => {
   it('冷启动的跳转在点按确认之后发出，候选未确认前不重申', () => {
     const keyboard = code(read('ios/PressayKeyboard/KeyboardViewController.swift'));
     // Press and only remember to jump, not jump immediately: Press and jump, the keyboard cannot be released after the system switches off, and the confirmation will never be saved.
-    const start = keyboard.split('private func startRecording(')[1]!.split('\n  }\n')[0]!;
+    const start = keyboard
+      .split('private func startRecording(auth: PressayStore.AuthSnapshot) {')[1]!
+      .split('\n  }\n')[0]!;
 
     expect(start).toContain('hostWakeOnCommit = true');
     expect(start).not.toContain('requestHostAppAttention(requestId)');

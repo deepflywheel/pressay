@@ -1,14 +1,15 @@
+import { CLIENT_DOWNLOAD_URLS } from '@pressay/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('@ohos.util', () => ({ default: { generateRandomUUID: () => randomUUID() } }));
 vi.mock('@ohos.bundle.bundleManager', () => ({
-  default: { BundleFlag: {}, getBundleInfoForSelfSync: () => ({ versionName: '1.0.0' }) },
+  default: { BundleFlag: {}, getBundleInfoForSelfSync: () => ({ versionName: '1.0.0-qa' }) },
 }));
 vi.mock('@ohos.net.http', () => ({
   default: {
-    RequestMethod: {},
+    RequestMethod: { GET: 'GET' },
     HttpDataType: {},
     createHttp: () => ({ request, destroy: vi.fn() }),
   },
@@ -56,7 +57,7 @@ async function processPolicy() {
   return new ClientPolicy(store);
 }
 
-function pending() {
+function pending(downloadUrl: string = CLIENT_DOWNLOAD_URLS['pressay-harmony']) {
   let respond!: (status: string) => void;
   request.mockReturnValueOnce(
     new Promise((resolve) => {
@@ -67,7 +68,7 @@ function pending() {
             status,
             minimumVersion: '1.0.0',
             recommendedVersion: '2.0.0',
-            downloadUrl: 'https://pressay.ai/en/download/',
+            downloadUrl,
           }),
         });
     }),
@@ -80,6 +81,32 @@ describe('HarmonyOS client policy', () => {
     request.mockReset();
     files.clear();
   });
+  it('鸿蒙主应用与输入法按独立分组查询，其他商店的策略不能解除阻断或替换官网更新入口', async () => {
+    const app = await processPolicy();
+    const ime = await processPolicy();
+    const respond = pending();
+    const check = app.check('manual');
+    respond('unsupported');
+    const blocked = await check;
+    expect(blocked).toMatchObject({
+      status: 'unsupported',
+      downloadUrl: CLIENT_DOWNLOAD_URLS['pressay-harmony'],
+    });
+    expect(ime.blocked()).toBe(true);
+
+    const wrongChannel = pending(CLIENT_DOWNLOAD_URLS['pressay-android-play']);
+    const refresh = ime.check('auto');
+    wrongChannel('supported');
+    expect(await refresh).toBeNull();
+    expect(app.cached()).toMatchObject({ blocked: true, policy: blocked });
+    expect(request).toHaveBeenCalledTimes(2);
+    for (const [url, options] of request.mock.calls) {
+      expect(new URL(url).pathname).toBe('/api/client-policy');
+      expect(options.method).toBe('GET');
+      expect(options.header).toEqual({ 'X-DF-Client': 'pressay-harmony/1.0.0' });
+    }
+  });
+
   it('业务拒绝的快照写盘失败时，重启仍阻断，直至新查询成功提交支持结果', async () => {
     const app = await processPolicy();
     const force = pending();

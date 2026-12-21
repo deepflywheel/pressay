@@ -97,7 +97,12 @@ describe('应用商店截图生成与上传', () => {
     expectSourceToContain(generator, "run(idb, ['disconnect', udid]");
     expectSourceToContain(generator, '`idb_companion --udid ${udid}`');
     // Translate the keyboard stoppage in the real package to the translation target selection. The commonly used translation targets are written into the demonstration account.
-    expectSourceToContain(generator, "file('translate'), scratch, {choose: shots.translate}");
+    expectSourceToContain(
+      generator,
+      "captureMessages(system, shots.translate.draft, file('translate'), {choose: shots.translate})",
+    );
+    expectSourceToContain(generator, 'matchesDraft(message, text)');
+    expectSourceToContain(generator, 'matchesDraft(title, text)');
     expectSourceToContain(
       read('scripts/store/store-screenshots.mjs'),
       "translationLanguages: locale.shots.find((shot) => shot.scene === 'translate').languages",

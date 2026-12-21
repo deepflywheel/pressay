@@ -473,6 +473,17 @@ object PressayAudioInterruptionPolicy {
 
 enum class PressayDurationCue { NONE, GENTLE, URGENT, STOP }
 
+internal object PressayTypingFeedback {
+  fun pulse(enabled: Boolean, vibrate: () -> Unit) {
+    if (!enabled) return
+    try {
+      vibrate()
+    } catch (_: RuntimeException) {
+      // Missing or denied vibration support must not interrupt typing.
+    }
+  }
+}
+
 /**
  * Keyboard List and Unique Voice Interface.
  *

@@ -51,6 +51,13 @@ export function PrivacySection({
             description={t('settings.privacy.elevenlabs')}
           />
         </section>
+        <section className="grid gap-2" aria-labelledby="privacy-learning">
+          <h3 id="privacy-learning" className="text-sm font-semibold">
+            {t('settings.privacy.learning')}
+          </h3>
+          <p className="text-sm text-muted">{t('settings.privacy.learning_body')}</p>
+          <p className="text-sm text-muted">{t('settings.privacy.learning_providers')}</p>
+        </section>
         <Separator />
         <section className="grid gap-2" aria-labelledby="privacy-local">
           <h3 id="privacy-local" className="text-sm font-semibold">

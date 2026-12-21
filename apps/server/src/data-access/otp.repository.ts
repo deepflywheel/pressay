@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import type { DisplayLocale } from '@pressay/contracts';
+import type { DisplayLocale, EmailOtpPurpose } from '@pressay/contracts';
 import { getServerEnv } from '../config/env.js';
 import { resolvePressayDevTestAccountOtp } from '../modules/auth/dev-account.js';
 import { getPool, withTransaction, type DbClient } from '../platform/db/database.js';
@@ -43,6 +43,7 @@ export interface OtpChallenge {
   readonly id: string;
   readonly code: string;
   readonly locale: DisplayLocale;
+  readonly purpose?: EmailOtpPurpose | 'legacy';
 }
 
 export type OtpIssuanceClaim =
@@ -100,12 +101,18 @@ function restoreChallenge(row: {
   email: string;
   code_hash: string;
   delivery_locale: DisplayLocale;
+  delivery_purpose: EmailOtpPurpose | 'neutral' | null;
 }): OtpChallenge {
   const code = deriveCode(row.email, row.id);
   if (!verifierMatches(row.code_hash, row.email, code)) {
     throw new Error(`OTP job 无法由当前 derivation secret 重建：${row.id}`);
   }
-  return { id: row.id, code, locale: row.delivery_locale };
+  return {
+    id: row.id,
+    code,
+    locale: row.delivery_locale,
+    ...(row.delivery_purpose === 'neutral' ? {} : { purpose: row.delivery_purpose ?? 'legacy' }),
+  };
 }
 
 async function withIssuanceTransaction<T>(
@@ -162,6 +169,7 @@ async function insertChallenge(
   client: PoolClient,
   deliveryState: 'pending' | 'delivered',
   locale: DisplayLocale,
+  purpose?: EmailOtpPurpose,
 ): Promise<OtpChallenge> {
   const id = randomUUID();
   const code = deriveCode(email, id);
@@ -173,20 +181,20 @@ async function insertChallenge(
   await client.query(
     `INSERT INTO email_otp_challenges
        (id, email, code_hash, attempts, expires_at, consumed_at, delivery_state,
-        delivery_locale, delivery_lease_expires_at, created_at)
+        delivery_locale, delivery_purpose, delivery_lease_expires_at, created_at)
      VALUES (
        $1, $2, $3, 0,
        clock_timestamp() + INTERVAL '${EMAIL_OTP_TTL_SECONDS} seconds',
-       NULL, $4, $5,
+       NULL, $4, $5, $6,
        CASE WHEN $4 = 'pending'
          THEN clock_timestamp() + INTERVAL '${leaseSeconds} seconds'
          ELSE NULL
        END,
        clock_timestamp()
      )`,
-    [id, email, codeVerifier(email, code), deliveryState, locale],
+    [id, email, codeVerifier(email, code), deliveryState, locale, purpose ?? 'neutral'],
   );
-  return { id, code, locale };
+  return { id, code, locale, ...(purpose ? { purpose } : {}) };
 }
 
 /**
@@ -199,6 +207,7 @@ async function insertChallenge(
 async function claimIssuance(
   email: string,
   requestedLocale: DisplayLocale,
+  requestedPurpose?: EmailOtpPurpose,
 ): Promise<OtpIssuanceClaim> {
   return withIssuanceTransaction(email, async (normalized, client) => {
     const cooldown = await resendCooldown(normalized, client);
@@ -216,9 +225,10 @@ async function claimIssuance(
       email: string;
       code_hash: string;
       delivery_locale: DisplayLocale;
+      delivery_purpose: EmailOtpPurpose | 'neutral' | null;
       lease_active: boolean;
     }>(
-      `SELECT id, email, code_hash, delivery_locale,
+      `SELECT id, email, code_hash, delivery_locale, delivery_purpose,
               delivery_lease_expires_at > clock_timestamp() AS lease_active
        FROM email_otp_challenges
        WHERE email = $1
@@ -251,7 +261,13 @@ async function claimIssuance(
     );
     return {
       kind: 'send',
-      challenge: await insertChallenge(normalized, client, 'pending', requestedLocale),
+      challenge: await insertChallenge(
+        normalized,
+        client,
+        'pending',
+        requestedLocale,
+        requestedPurpose,
+      ),
     };
   });
 }

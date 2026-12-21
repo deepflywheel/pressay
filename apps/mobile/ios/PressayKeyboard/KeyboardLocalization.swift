@@ -1,6 +1,6 @@
 import Foundation
 
-/// Resolve keyboard strings using the host app's display language.
+/// The keyboard shares the display language selected in the host app.
 extension KeyboardViewController {
   func localized(_ key: String) -> String {
     PressayLocalization.text(key, locale: displayLocale())

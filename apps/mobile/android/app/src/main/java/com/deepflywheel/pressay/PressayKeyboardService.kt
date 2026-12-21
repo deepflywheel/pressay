@@ -1572,13 +1572,16 @@ class PressayKeyboardService :
   // MARK: Enter the implementation
 
   override fun haptic() {
-    if (destroyed || !shouldVibrateForKeyPress(store, keyboardVisible)) return
-    val vibrator = getSystemService(Vibrator::class.java)
-    if (Build.VERSION.SDK_INT >= 26) {
-      vibrator.vibrate(VibrationEffect.createOneShot(12, 45))
-    } else {
-      @Suppress("DEPRECATION")
-      vibrator.vibrate(12)
+    if (destroyed) return
+    PressayTypingFeedback.pulse(shouldVibrateForKeyPress(store, keyboardVisible)) {
+      val vibrator = getSystemService(Vibrator::class.java) ?: return@pulse
+      if (!vibrator.hasVibrator()) return@pulse
+      if (Build.VERSION.SDK_INT >= 26) {
+        vibrator.vibrate(VibrationEffect.createOneShot(12, 45))
+      } else {
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(12)
+      }
     }
   }
 

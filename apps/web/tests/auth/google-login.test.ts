@@ -87,20 +87,26 @@ it('上一轮的取消回跳迟到：不结束本次 Apple 流程，本次证明
   ).rejects.toThrow();
   expect(JSON.parse(sessionStorage.getItem('pressay.apple')!)).toEqual(current);
 });
-it('消耗待处理浏览器证明仅一次', async () => {
-  const clear = vi.fn();
-  const complete = vi.fn(async () => {});
-  sessionStorage.setItem(
-    'pressay.google',
-    JSON.stringify({ flowId: 'f', verifier: 'v'.repeat(43), expires: Date.now() + 1000 }),
-  );
-  const hash = `#oauth_flow=f&oauth_ticket=${'t'.repeat(43)}`;
-  await finishGoogleLogin(hash, { clear, complete });
-
-  await expect(finishGoogleLogin(hash, { clear, complete })).rejects.toThrow();
-  expect(complete).toHaveBeenCalledTimes(1);
-  expect(sessionStorage.getItem('pressay.google')).toBeNull();
-});
+it.each(['google', 'apple'])(
+  '%s 回跳在兑换期间或成功后重复到达都只创建一次官网会话',
+  async (provider) => {
+    const clear = vi.fn();
+    const exchange = Promise.withResolvers<void>();
+    const complete = vi.fn(() => exchange.promise);
+    sessionStorage.setItem(
+      'pressay.' + provider,
+      JSON.stringify({ flowId: 'f', verifier: 'v'.repeat(43), expires: Date.now() + 60000 }),
+    );
+    const hash = `#oauth_flow=f&oauth_ticket=${'t'.repeat(43)}`;
+    const pending = finishGoogleLogin(hash, { clear, complete });
+    await expect(finishGoogleLogin(hash, { clear, complete })).rejects.toThrow();
+    exchange.resolve();
+    await expect(pending).resolves.toBe(true);
+    await expect(finishGoogleLogin(hash, { clear, complete })).rejects.toThrow();
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem('pressay.' + provider)).toBeNull();
+  },
+);
 it('切换至邮箱期间，导航不发生', async () => {
   vi.stubGlobal('crypto', webcrypto);
   let finish!: (r: { authorizationUrl: string }) => void;

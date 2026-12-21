@@ -25,6 +25,8 @@ import {
   type CreateFeedbackResponse,
   type FeedbackAudioUpload,
   createEmailOtpChallengeContract,
+  EMAIL_OTP_PURPOSE_HEADER,
+  type EmailOtpPurpose,
   createAuthSessionContract,
   type LegalAcceptance,
   listDictionaryEntriesContract,
@@ -310,6 +312,7 @@ async function call<TResponse>(
     timeoutMs?: number;
     traceContext?: DevlogTraceContext;
     segmentedSpeech?: boolean;
+    emailOtpPurpose?: EmailOtpPurpose;
     /** Query parameters, encoded according to the contract `toRequestInit`. */
     query?: Readonly<Record<string, string | number | boolean | undefined>>;
     /** Termination signal from the caller; the union of the termination signal and the timeout signal, whichever is triggered first will immediately end the request. */
@@ -332,6 +335,9 @@ async function call<TResponse>(
     [DF_CLIENT_HEADER]: CLIENT_HEADER_VALUE,
     [DF_CLIENT_CAPABILITIES_HEADER]: QUOTA_BACKUP_CAPABILITY,
   };
+  if (contract.meta.key === createEmailOtpChallengeContract.meta.key && options.emailOtpPurpose) {
+    traceHeaders[EMAIL_OTP_PURPOSE_HEADER] = options.emailOtpPurpose;
+  }
   if (options.segmentedSpeech) traceHeaders[SPEECH_RUN_FLOW_HEADER] = 'segmented';
   if (options.traceContext) injectTraceContext(options.traceContext, traceHeaders);
   const init = toRequestInit(contract.meta, {
@@ -447,9 +453,10 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
         body: { grantType: 'email_otp', challengeToken, emailOtpCode, legalAcceptance },
       });
     },
-    requestEmailCode(email: string, locale: string) {
+    requestEmailCode(email: string, locale: string, emailOtpPurpose: EmailOtpPurpose) {
       return request<CreateEmailOtpChallengeResponse>(createEmailOtpChallengeContract, {
         body: { email, locale },
+        emailOtpPurpose,
       });
     },
 
@@ -457,7 +464,7 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
       return request<null>(deleteAuthSessionContract, { token });
     },
 
-    /** Delete verification codes and send them only to the session account's email. No other recipients can be provided here. */
+    /** Verify the account holder before requesting deletion. */
     deletionAuth(token: string, body: DeletionAuthBody) {
       return request<DeletionAuthResponse>(deletionAuthContract, { token, body });
     },

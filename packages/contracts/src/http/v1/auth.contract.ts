@@ -22,6 +22,12 @@ import {
 /* POST /v1/auth/email-otp/challenges — Sending email verification codes                          */
 /* -------------------------------------------------------------------------- */
 
+// Optional presentation hint. Keep the request body compatible with strict older servers.
+// It cannot grant permissions or select the operation that redeems a code.
+export const EMAIL_OTP_PURPOSE_HEADER = 'x-df-otp-purpose';
+export const EMAIL_OTP_PURPOSE_SCHEMA = z.enum(['login', 'delete_account']);
+export type EmailOtpPurpose = z.infer<typeof EMAIL_OTP_PURPOSE_SCHEMA>;
+
 export const CREATE_EMAIL_OTP_CHALLENGE_ENDPOINT = {
   key: 'auth.emailOtpChallenges.create',
   method: 'POST',
@@ -29,7 +35,7 @@ export const CREATE_EMAIL_OTP_CHALLENGE_ENDPOINT = {
   auth: 'public',
   idempotent: false,
   maxBodyBytes: REQUEST_BODY_LIMIT.compact,
-  summary: '向邮箱发送一次性登录验证码，并返回用于兑换 session 的 challenge token。',
+  summary: '向邮箱发送一次性验证码，并返回用于兑换 session 的 challenge token。',
 } as const satisfies EndpointMeta;
 
 export const CREATE_EMAIL_OTP_CHALLENGE_REQUEST_SCHEMA = z

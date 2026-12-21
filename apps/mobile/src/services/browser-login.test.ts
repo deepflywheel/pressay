@@ -1,3 +1,4 @@
+import { HANDOFF_TICKET_TTL_SECONDS } from '@pressay/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const probes = vi.hoisted(() => {
@@ -208,6 +209,22 @@ describe('移动端经官网登录（handoff「App 发起登录」与「移动�
     expect(recentDevlog().map((entry) => [entry.event, entry.details])).toEqual([
       ['auth.browser_login.exchange_retry', { attempt: 1 }],
     ]);
+  });
+
+  it('旧版邮箱交接未收到回应，应用暂停至票据过期才回前台时不再兑换或报告登录成功', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    probes.openBrowserSignIn.mockResolvedValue(returned(`flow=${secrets.flowId}&ticket=${ticket}`));
+    const error = blocked();
+    probes.exchangeHandoffTicket.mockRejectedValueOnce(error);
+    const outcome = signInWithWebsite('email', 'en-US');
+    while (probes.appStateListeners.size === 0) await settle();
+
+    vi.setSystemTime(Date.now() + HANDOFF_TICKET_TTL_SECONDS * 1_000);
+    appBecomesActive();
+
+    await expect(outcome).rejects.toBe(error);
+    expect(probes.exchangeHandoffTicket).toHaveBeenCalledOnce();
+    expect(probes.appStateListeners.size).toBe(0);
   });
 
   it('一直没有回应：只在票据有效期内退避重试，过期前停下并照常失败', async () => {

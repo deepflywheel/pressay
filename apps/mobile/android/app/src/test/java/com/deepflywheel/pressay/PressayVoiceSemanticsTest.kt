@@ -107,6 +107,7 @@ class PressayVoiceSemanticsTest {
     assertFalse(PressayCommandModePolicy.canWriteBack(PressayCommandDelivery.REPLACE, frozen, edited))
     assertFalse(PressayCommandModePolicy.canWriteBack(PressayCommandDelivery.REPLACE, frozen, null))
   }
+
   @Test fun `恢复入口按契约行动提供，网络等待不得跳转主 App`() {
     for (action in PressayClientAction.entries) {
       val recovery = when (action) {
@@ -637,6 +638,24 @@ class PressayVoiceSemanticsTest {
       PressayDurationCue.NONE,
       PressayDurationPolicy.cueAt(PressayRunPhase.REFINING, PressaySpeechTiming.MAX_RUN_MS)
     )
+  }
+
+  @Test fun 打字触觉仅在开启时每次按键触发一次() {
+    var pulses = 0
+    PressayTypingFeedback.pulse(false) { pulses++ }
+    assertEquals(0, pulses)
+    PressayTypingFeedback.pulse(true) { pulses++ }
+    assertEquals(1, pulses)
+    PressayTypingFeedback.pulse(false) { pulses++ }
+    assertEquals(1, pulses)
+  }
+
+  @Test fun 震动权限被拒或设备不支持时静默跳过且允许后续按键() {
+    PressayTypingFeedback.pulse(true) { throw SecurityException() }
+    PressayTypingFeedback.pulse(true) { throw UnsupportedOperationException() }
+    var pulses = 0
+    PressayTypingFeedback.pulse(true) { pulses++ }
+    assertEquals(1, pulses)
   }
 
   @Test fun 通知仅限当前捕获所有者停止控制器() {

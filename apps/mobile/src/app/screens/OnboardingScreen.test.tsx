@@ -18,6 +18,7 @@ const probes = vi.hoisted(() => ({
   platformInfo: null as null | Record<string, unknown>,
   requestMicrophonePermission: vi.fn(async () => true),
   openKeyboardSettings: vi.fn(async () => undefined),
+  showAlert: vi.fn(),
   showKeyboardPicker: vi.fn(async () => undefined),
   currentKeyboard: 'pressay' as 'pressay' | 'other' | 'unknown',
   setOnboardingCoach: vi.fn(async (_mode: string | null) => undefined),
@@ -119,6 +120,7 @@ vi.mock('../../native/mobile-runtime', () => ({
 }));
 // The switch keyboard schematic is animated-driven, and it is not the subject of this set of test cases.
 vi.mock('../../ui/SwitchKeyboardArt', () => ({ SwitchKeyboardArt: () => null }));
+vi.mock('../../ui/AlertDialog', () => ({ showAlert: probes.showAlert }));
 // The demonstration animation for the permission page is driven by original animation, and it is not the focus of this set of test cases (the timeline is covered by the test cases in permission-guide/keyframes).
 vi.mock('../../ui/permission-guide', () => ({
   MicrophoneGuide: () => null,
@@ -906,6 +908,37 @@ describe('引导的权限阶段', () => {
     // The current input method only reads on the front end: Other test cases may leave the app in the background.
     probes.appState = 'active';
   });
+
+  it.each(['ios', 'android', 'harmony'] as const)(
+    '%s 用户授权键盘前打开说明可见选区、口述前后文和写入后学词范围，只有 iOS 说明临时文件',
+    async (os) => {
+      probes.os = os;
+      probes.showAlert.mockClear();
+      const ios = os === 'ios';
+      probes.progress = ios ? ONBOARDING_STEPS.fullAccess : ONBOARDING_STEPS.addKeyboard;
+      probes.platformInfo = {
+        ...granted,
+        keyboardEnabled: ios,
+        keyboardSelected: false,
+        keyboardFullAccess: false,
+      };
+      const renderer = render('zh-CN');
+      await flush();
+      press(button(renderer.root, ios ? '为什么需要完全访问？' : '键盘会读取哪些文字？'));
+      expect(probes.showAlert).toHaveBeenCalledOnce();
+      const body = probes.showAlert.mock.calls[0]![1] as string;
+      for (const fact of [
+        '当前输入框的前后文',
+        '选中文字',
+        '写回前再次核对',
+        '普通口述直接写入',
+        '修改前后的局部文字',
+        '短输入框',
+      ])
+        expect(body).toContain(fact);
+      expect(body.includes('受保护的临时文件')).toBe(ios);
+    },
+  );
 
   it('麦克风：点一次按钮弹系统授权，授权即自动进入下一项', async () => {
     probes.progress = ONBOARDING_STEPS.microphone;

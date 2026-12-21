@@ -1,3 +1,4 @@
+import { CLIENT_DOWNLOAD_URLS } from '@pressay/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { copy, startVibration } = vi.hoisted(() => ({
@@ -17,10 +18,12 @@ vi.mock('@ohos.pasteboard', () => ({
   },
 }));
 vi.mock('@ohos.vibrator', () => ({ default: { startVibration } }));
-vi.mock('@ohos.bundle.bundleManager', () => ({ default: {} }));
+vi.mock('@ohos.bundle.bundleManager', () => ({
+  default: { BundleFlag: {}, getBundleInfoForSelfSync: () => ({ versionName: '1.0.0' }) },
+}));
+vi.mock('@ohos.net.http', () => ({ default: {} }));
 vi.mock('@ohos.abilityAccessCtrl', () => ({ default: {} }));
 vi.mock('@ohos.util', () => ({ default: { generateRandomUUID: () => 'local' } }));
-vi.mock('../../harmony/entry/src/main/ets/pressay/ClientPolicy', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/pressay/RecordingStore', () => ({}));
 vi.mock('../../harmony/entry/src/main/ets/pressay/ContextSeal', () => ({}));
 vi.mock(
@@ -53,9 +56,13 @@ async function prepared({ keyboardVisible = false } = {}) {
   const insertText = vi.fn(async (_text: string) => false);
   const controller = Object.assign(Object.create(ImeController.prototype), {
     keyboardVisible,
-    keyboardHaptics: true,
     client: { insertText },
-    store: { authSnapshot: () => ({ ...auth }), hasDataSendingConsent: () => true },
+    store: {
+      authSnapshot: () => ({ ...auth }),
+      hasDataSendingConsent: () => true,
+      deviceFile: 'device.json',
+      readText: vi.fn(() => '{}'),
+    },
     dictationUndo: { clear: vi.fn() },
     policy: { blocked: () => false },
     microphoneGranted: () => true,
@@ -70,6 +77,7 @@ async function prepared({ keyboardVisible = false } = {}) {
     tr: (id: string) => id,
     detachedStopTimer: null,
   });
+  controller.reloadKeyboardRoster();
   controller.prepareRun(false);
   controller.pendingCapture = null;
   const { session } = controller;
@@ -82,61 +90,101 @@ async function prepared({ keyboardVisible = false } = {}) {
   };
 }
 
-describe('HarmonyOS keyboard haptics', () => {
+it.each([
+  ['version-required', true],
+  ['version-recommended', false],
+] as const)('鸿蒙输入法的 %s 提示提供独立分组的更新入口', async (kind, blocked) => {
+  const { controller } = await prepared();
+  const startAbility = vi.fn(async () => undefined);
+  Object.assign(controller, {
+    keyboardVisible: true,
+    context: { startAbility },
+    policy: { blocked: () => blocked, recommended: () => !blocked },
+    runActive: () => false,
+  });
+
+  controller.reflectVersionPolicy();
+  const [, , notice, action] = controller.showNotice.mock.calls.at(-1)!;
+  expect(notice).toBe(kind);
+  expect(action.label).toBe('updateAction');
+  action.perform();
+  expect(startAbility).toHaveBeenCalledExactlyOnceWith({
+    action: 'ohos.want.action.viewData',
+    entities: ['entity.system.browsable'],
+    uri: CLIENT_DOWNLOAD_URLS['pressay-harmony'],
+  });
+});
+
+describe('鸿蒙键盘打字触觉', () => {
   beforeEach(() => {
     startVibration.mockClear();
   });
 
-  it('键盘重显时同步主应用的触觉开关，连续打字不逐键读盘，隐藏或销毁后不再振动', async () => {
+  it('旧设置默认开启，每次键盘重载后按最新开关仅震动一次', async () => {
     const { controller } = await prepared({ keyboardVisible: true });
-    let device = '{}';
-    const readText = vi.fn((path: string) => (path === 'device.json' ? device : null));
-    Object.assign(controller.store, { readText, deviceFile: 'device.json' });
-    controller.reloadKeyboardRoster();
     controller.haptic();
-    expect(startVibration).toHaveBeenCalledTimes(1);
+    expect(startVibration).toHaveBeenCalledOnce();
+    expect(startVibration).toHaveBeenCalledWith(
+      { type: 'time', duration: 8 },
+      { id: 0, usage: 'touch' },
+    );
 
-    device = JSON.stringify({ keyboardHaptics: false });
-    controller.reloadKeyboardRoster();
-    readText.mockClear();
+    const setHaptics = (keyboardHaptics: boolean) => {
+      controller.store.readText.mockImplementation((path: string) =>
+        path === 'device.json' ? JSON.stringify({ keyboardHaptics }) : '{}',
+      );
+      controller.reloadKeyboardRoster();
+    };
+    setHaptics(false);
     controller.haptic();
-    controller.haptic();
-    expect(startVibration).toHaveBeenCalledTimes(1);
-    expect(readText).not.toHaveBeenCalled();
-
-    device = JSON.stringify({ keyboardHaptics: true });
-    controller.reloadKeyboardRoster();
-    readText.mockClear();
+    expect(startVibration).toHaveBeenCalledOnce();
+    setHaptics(true);
+    controller.store.readText.mockClear();
     controller.haptic();
     controller.haptic();
     expect(startVibration).toHaveBeenCalledTimes(3);
-    expect(readText).not.toHaveBeenCalled();
-    controller.keyboardVisible = false;
+    expect(controller.store.readText).not.toHaveBeenCalled();
+  });
+
+  it('键盘隐藏或销毁后忽略迟到的按键振动请求', async () => {
+    const { controller } = await prepared();
     controller.haptic();
     controller.keyboardVisible = true;
     controller.destroyed = true;
     controller.haptic();
-    expect(startVibration).toHaveBeenCalledTimes(3);
+    expect(startVibration).not.toHaveBeenCalled();
   });
 
-  it('触觉开启时主动取消口述不振动', async () => {
+  it('设备不支持或拒绝震动时不重试也不阻断后续输入', async () => {
+    const { controller, insertText } = await prepared({ keyboardVisible: true });
+    startVibration.mockImplementationOnce(() => {
+      throw new Error('unsupported');
+    });
+    startVibration.mockRejectedValueOnce(new Error('denied'));
+    controller.haptic();
+    controller.haptic();
+    controller.insertText('a');
+    expect(insertText).toHaveBeenCalledWith('a');
+    expect(startVibration).toHaveBeenCalledTimes(2);
+  });
+
+  it('发起并取消口述不触发打字震动', async () => {
     const { controller, session } = await prepared({ keyboardVisible: true });
+    session.formedText = () => null;
+    controller.takeRunEventTarget = () => null;
     controller.reportRunTerminal = vi.fn();
-    session.formedText = () => '';
     controller.abortRun();
     expect(session.cancel).toHaveBeenCalledOnce();
     expect(startVibration).not.toHaveBeenCalled();
   });
 
-  it('触觉开启时口述启停和成稿写入均不振动', async () => {
+  it('停止口述和成稿自动写入成功均不触发打字震动', async () => {
     const { controller, session, insertText, done } = await prepared({ keyboardVisible: true });
-    Object.assign(controller, {
-      voicePhase: 'listening',
-      voiceKeyHintSeen: true,
-      announceRunInserted: vi.fn(),
-      scheduleObservation: vi.fn(),
-    });
     controller.dictationUndo.recorded = vi.fn();
+    controller.scheduleObservation = vi.fn();
+    controller.announceRunInserted = vi.fn();
+    controller.voicePhase = 'listening';
+    controller.voiceKeyHintSeen = true;
     session.stop = vi.fn();
     controller.voicePressOut(1, false);
     expect(session.stop).toHaveBeenCalledOnce();
@@ -144,7 +192,9 @@ describe('HarmonyOS keyboard haptics', () => {
     done();
     await Promise.resolve();
     clearTimeout(controller.succeededTimer);
+    expect(insertText).toHaveBeenCalledWith('private');
     expect(controller.recordHistory).toHaveBeenCalledOnce();
+    expect(controller.dictationUndo.recorded).toHaveBeenCalledOnce();
     expect(startVibration).not.toHaveBeenCalled();
   });
 });

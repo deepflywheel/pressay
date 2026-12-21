@@ -204,6 +204,84 @@ it('[desktop-login.fresh-handoff] 本次流程新建的会话回到交接页即�
 
   expect(location.assign).not.toHaveBeenCalled();
 });
+it('本次登录回执返回后首次刷新为 401 时不签票、不显示已登录的账户', async () => {
+  location.hash = '';
+  sessionStorage.setItem(
+    'pressay.desktop-login',
+    JSON.stringify({
+      flow,
+      challenge,
+      expires: Date.now() + 60000,
+      fresh: true,
+      loginReceipt: receipt,
+    }),
+  );
+  request.mockResolvedValueOnce(response(401, {}));
+  await mount();
+
+  expect(request).toHaveBeenCalledOnce();
+  expect(element('[data-open]').hidden).toBe(true);
+  expect(element('[data-status]').textContent).not.toContain(user.email);
+  expect(location.assign).not.toHaveBeenCalled();
+  expect(location.replace).toHaveBeenCalledWith('/en/login/?next=%2Fen%2Fdesktop-login%2F');
+  expect(JSON.parse(sessionStorage.getItem('pressay.desktop-login')!)).not.toHaveProperty(
+    'loginReceipt',
+  );
+});
+
+it.each([
+  { phase: '查询会话', status: 401, checkSession: true },
+  { phase: '查询会话', status: 200, checkSession: true },
+  { phase: '签发票据', status: 401, checkSession: false },
+  { phase: '签发票据', status: 200, checkSession: false },
+])(
+  '$phase 期间同一标签页已更换流程，迟到的 $status 响应不能恢复或唤起旧流程',
+  async ({ status, checkSession }) => {
+    const next = JSON.stringify({
+      flow: 'n'.repeat(43),
+      challenge: 'd'.repeat(43),
+      expires: Date.now() + 60000,
+    });
+    if (!checkSession) await mount();
+    request.mockImplementationOnce(async () => {
+      sessionStorage.setItem('pressay.desktop-login', next);
+      return response(status, checkSession ? { user } : { ticket: 't'.repeat(43) });
+    });
+    if (checkSession) await mount();
+    else {
+      element<HTMLButtonElement>('[data-open]').click();
+      await vi.waitFor(() =>
+        expect(element<HTMLButtonElement>('[data-open]').disabled).toBe(false),
+      );
+    }
+    expect(sessionStorage.getItem('pressay.desktop-login')).toBe(next);
+    expect(location.replace).not.toHaveBeenCalled();
+    expect(location.assign).not.toHaveBeenCalled();
+    expect(element('[data-status]').textContent).toBe('failed');
+  },
+);
+
+it('授权发起失败时交接已过期，不再回到旧流程的登录页', async () => {
+  location.hash += '&method=apple';
+  request.mockResolvedValueOnce(response(401, {}));
+  vi.mocked(startOAuthLogin).mockImplementationOnce(async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 601000);
+    throw new Error('unavailable');
+  });
+  await mount();
+  expect(location.replace).not.toHaveBeenCalled();
+  expect(element('[data-status]').textContent).toBe('failed');
+});
+
+it('已过期的交接页点击换号不再删除官网会话', async () => {
+  await mount();
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 601000);
+  element<HTMLButtonElement>('[data-change-account]').click();
+  expect(request).toHaveBeenCalledOnce();
+  expect(location.replace).not.toHaveBeenCalled();
+  expect(element('[data-status]').textContent).toBe('failed');
+});
+
 it('无法消费一次性交接标记时只允许手动确认', async () => {
   location.hash = '';
   sessionStorage.setItem(

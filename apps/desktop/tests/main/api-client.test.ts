@@ -345,7 +345,7 @@ describe('网络 deadline 与响应契约', () => {
     [
       '普通 HTTP',
       10_000,
-      (client: typeof apiClient) => client.requestEmailCode('dev@df.test', 'zh-CN'),
+      (client: typeof apiClient) => client.requestEmailCode('dev@df.test', 'zh-CN', 'login'),
     ],
     ['指令', 30_000, (client: typeof apiClient) => client.command('token', commandRequest)],
   ])('%s 在精确 deadline 中止 transport，并统一收敛为 network', async (_name, deadline, invoke) => {
@@ -393,7 +393,7 @@ describe('网络 deadline 与响应契约', () => {
     [
       '认证',
       'auth.emailOtpChallenges.create',
-      (client: typeof apiClient) => client.requestEmailCode('dev@df.test', 'zh-CN'),
+      (client: typeof apiClient) => client.requestEmailCode('dev@df.test', 'zh-CN', 'login'),
     ],
     ['账户', 'me.get', (client: typeof apiClient) => client.me('token')],
     [

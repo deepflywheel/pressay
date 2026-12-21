@@ -220,6 +220,7 @@ export function KeyboardApp({
   const tutorialRef = useRef(tutorial);
   tutorialRef.current = tutorial;
 
+  // Only a direct candidate tap requests feedback. Space already did so on key-down.
   const selectCandidate = useCallback(
     (index: number) => {
       host.haptic();
@@ -230,10 +231,11 @@ export function KeyboardApp({
   );
 
   const selectKeyboard = useCallback(
-    (id: string) => {
+    (id: string, source: 'button' | 'swipe' = 'button') => {
       const current = latest.current;
       if (current.voice.runActive || id === current.selectedId) return;
-      host.haptic();
+      // A swipe can start on a key that already requested feedback on touch-down.
+      if (source === 'button') host.haptic();
       // Submit the group character buffer before switching.
       void composer.commitPending().then(() => host.selectKeyboard(id));
     },
@@ -244,7 +246,7 @@ export function KeyboardApp({
     (direction: -1 | 1) => {
       const current = latest.current;
       const next = adjacentKeyboard(current.keyboards, current.selectedId, direction);
-      if (next) selectKeyboard(next.id);
+      if (next) selectKeyboard(next.id, 'swipe');
     },
     [selectKeyboard],
   );
@@ -331,14 +333,8 @@ export function KeyboardApp({
     );
   }, []);
   const pickerMove = useCallback(
-    (x: number, y: number) => {
-      const next = pillAt(x, y);
-      setTranslateIndex((current) => {
-        if (current !== next && next >= 0) host.haptic();
-        return next;
-      });
-    },
-    [host, pillAt],
+    (x: number, y: number) => setTranslateIndex(pillAt(x, y)),
+    [pillAt],
   );
   const commandPressOut = useCallback(
     (timestamp: number, cancelled: boolean, x: number, y: number) => {
@@ -505,7 +501,10 @@ export function KeyboardApp({
           height={height}
           onCandidate={selectCandidate}
           onPage={(backward) => void composer.page(backward)}
-          onBackspace={() => void composer.backspace()}
+          onBackspace={() => {
+            host.haptic();
+            void composer.backspace();
+          }}
           onClose={() => setPanelOpen(false)}
         />
       ) : null}

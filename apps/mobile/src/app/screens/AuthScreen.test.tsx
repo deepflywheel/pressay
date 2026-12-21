@@ -185,7 +185,7 @@ describe('AuthScreen React Native 行为', () => {
     expect(probes.dispatch).toHaveBeenCalledWith({ type: 'signed-in', ...session });
   });
 
-  it('在 App 内完成邮箱验证码登录，签发时携带发码时的法律版本和语言', async () => {
+  it('在 App 内完成邮箱验证码登录，连按登录只签发一次并携带发码时的法律版本和语言', async () => {
     probes.requestEmailOtp.mockResolvedValue({
       challengeToken: 'challenge-1',
       resendAfterSeconds: 60,
@@ -198,7 +198,7 @@ describe('AuthScreen React Native 行为', () => {
       button(renderer.root, 'Send code').props.onPress();
     });
 
-    expect(probes.requestEmailOtp).toHaveBeenCalledWith('dev@df.test', 'en-US');
+    expect(probes.requestEmailOtp).toHaveBeenCalledWith('dev@df.test', 'en-US', 'login');
     expect(texts(renderer.root)).toContain('We sent a code to dev@df.test');
     expect(renderer.root.findAllByType(BrandMark)).toHaveLength(0);
     expect(
@@ -209,9 +209,13 @@ describe('AuthScreen React Native 行为', () => {
     ).toHaveLength(0);
     act(() => input().props.onChangeText('123456'));
     await act(async () => {
-      button(renderer.root, 'Sign in').props.onPress();
+      const verify = button(renderer.root, 'Sign in').props.onPress;
+      verify();
+      verify();
     });
 
+    expect(probes.signInWithEmail).toHaveBeenCalledOnce();
+    expect(probes.dispatch).toHaveBeenCalledOnce();
     expect(probes.signInWithEmail).toHaveBeenCalledWith(
       'challenge-1',
       '123456',
@@ -222,6 +226,29 @@ describe('AuthScreen React Native 行为', () => {
       }),
     );
     expect(probes.dispatch).toHaveBeenCalledWith({ type: 'signed-in', ...session });
+    expect(probes.signInWithWebsite).not.toHaveBeenCalled();
+  });
+
+  it('登录发码后更换邮箱再次发码，两次都使用登录邮件且不启动浏览器交接', async () => {
+    probes.requestEmailOtp.mockResolvedValue({
+      challengeToken: 'challenge',
+      resendAfterSeconds: 60,
+    });
+    const renderer = render();
+    const send = async (email: string) => {
+      const input = renderer.root.find((node) => String(node.type) === 'TextInput');
+      act(() => input.props.onChangeText(email));
+      await act(async () => {
+        button(renderer.root, 'Send code').props.onPress();
+      });
+    };
+    await send('first@example.com');
+    act(() => button(renderer.root, 'Change email').props.onPress());
+    await send('second@example.com');
+    expect(probes.requestEmailOtp.mock.calls).toEqual([
+      ['first@example.com', 'en-US', 'login'],
+      ['second@example.com', 'en-US', 'login'],
+    ]);
     expect(probes.signInWithWebsite).not.toHaveBeenCalled();
   });
 

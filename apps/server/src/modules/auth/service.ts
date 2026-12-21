@@ -18,6 +18,7 @@ import {
   type CreateAuthSessionResponse,
   type CreateEmailOtpChallengeResponse,
   type DisplayLocale,
+  type EmailOtpPurpose,
   type SessionGrantBody,
 } from '@pressay/contracts';
 import { getServerEnv } from '../../config/env.js';
@@ -149,6 +150,7 @@ export function createAuthService(
   const deliverOtpEmail = dependencies.deliverOtpEmail ?? sendOtpEmail;
   return {
     async createEmailOtpChallenge(input: {
+      purpose?: EmailOtpPurpose | undefined;
       email: string;
       locale?: DisplayLocale | undefined;
     }): Promise<ServiceResult<CreateEmailOtpChallengeResponse>> {
@@ -162,7 +164,7 @@ export function createAuthService(
       let pendingPollMilliseconds = 25;
       const pendingWaitDeadline = Date.now() + PENDING_WAIT_BUDGET_MS;
       for (;;) {
-        const issuance = await otpRepository.claimIssuance(email, locale);
+        const issuance = await otpRepository.claimIssuance(email, locale, input.purpose);
         if (issuance.kind === 'pending') {
           if (Date.now() >= pendingWaitDeadline) {
             return failure('email_undeliverable', '验证码正在发送，请稍后重试');
@@ -200,6 +202,7 @@ export function createAuthService(
               code: challenge.code,
               locale: challenge.locale,
               ttlMinutes: Math.round(EMAIL_OTP_TTL_SECONDS / 60),
+              purpose: challenge.purpose,
             });
           } catch (error) {
             logServerEvent('error', {

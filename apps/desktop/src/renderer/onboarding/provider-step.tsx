@@ -15,6 +15,11 @@ import { ActionRow, StepColumn, StepDescription, StepTitle } from './layout.js';
 const disclosureSections = [
   ['settings.privacy.live', 'onboarding.provider_intro'],
   ['onboarding.provider_text', 'home.text_privacy'],
+  [
+    'settings.privacy.learning',
+    'settings.privacy.learning_body',
+    'settings.privacy.learning_providers',
+  ],
   ['settings.privacy.file', 'onboarding.provider_file'],
   ['onboarding.provider_feedback_title', 'onboarding.provider_feedback'],
 ] as const;
@@ -99,10 +104,14 @@ export function ProviderStep({
       >
         <ModalBody>
           <dl className="grid gap-5 text-sm leading-relaxed">
-            {disclosureSections.map(([title, body]) => (
+            {disclosureSections.map(([title, ...paragraphs]) => (
               <div key={title}>
                 <dt className="font-semibold">{t(title)}</dt>
-                <dd className="mt-1 text-muted">{t(body)}</dd>
+                <dd className="mt-1 grid gap-2 text-muted">
+                  {paragraphs.map((key) => (
+                    <p key={key}>{t(key)}</p>
+                  ))}
+                </dd>
               </div>
             ))}
           </dl>

@@ -132,6 +132,65 @@ it('多家可选时首屏强调用户选择和音频直传，查看数据流向�
   expect(onNext).not.toHaveBeenCalled();
 });
 
+it.each([
+  {
+    locale: 'zh-CN',
+    fields: [
+      '普通口述直接写入',
+      '写入的文字',
+      '修改前后各一份局部快照',
+      '短输入框的全部文字',
+      '应用名称和标识符',
+    ],
+    route: /Amazon Bedrock.*未获得有效结果.*阿里云百炼.*都不会收到本次学词请求中的应用标识符/u,
+  },
+  {
+    locale: 'zh-TW',
+    fields: [
+      '一般口述直接寫入',
+      '寫入的文字',
+      '修改前後各一份局部快照',
+      '短輸入框的全部文字',
+      '應用程式名稱和識別碼',
+    ],
+    route: /Amazon Bedrock.*未取得有效結果.*阿里雲百煉.*都不會收到這次學詞請求中的應用程式識別碼/u,
+  },
+  {
+    locale: 'en-US',
+    fields: [
+      'regular dictation directly',
+      'inserted text',
+      'two snapshots taken before and after',
+      'all the text in a short field',
+      'app name and identifier',
+    ],
+    route:
+      /Amazon Bedrock.*no valid result.*Alibaba Cloud Model Studio.*Neither provider receives the app identifier/u,
+  },
+] as const)(
+  '$locale 引导详情和设置披露写后学词的两份快照、应用信息和服务商顺序，不触发保存',
+  async ({ locale, fields, route }) => {
+    vi.spyOn(window.pressay.settings, 'get').mockResolvedValue(
+      defaultSettingsView('darwin', locale),
+    );
+    await render();
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.click(),
+    );
+    const disclosure = document.querySelector('[role="dialog"]')?.textContent;
+    await act(async () =>
+      root.render(createElement(PrivacySection, { preferred: 'soniox', onOpenHistory: vi.fn() })),
+    );
+    const settings = host.querySelector('section[aria-labelledby="privacy-learning"]')?.textContent;
+    for (const copy of [disclosure, settings]) {
+      for (const field of fields) expect(copy).toContain(field);
+      expect(copy).toMatch(route);
+    }
+    expect(updateSpeechProvider).not.toHaveBeenCalled();
+    expect(onNext).not.toHaveBeenCalled();
+  },
+);
+
 it('选择首选服务商后等待保存成功才继续，查看隐私政策不会改变选择', async () => {
   let complete!: () => void;
   updateSpeechProvider.mockReturnValueOnce(

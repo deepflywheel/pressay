@@ -44,6 +44,7 @@ const DISCLOSURE: Record<string, Disclosure | { readonly none: string }> = {
   billing_metrics: { site: '月付和年付累计人数' },
   auth_identities: { site: '供应商账户标识' },
   legal_acceptances: { site: '隐私同意版本' },
+  privacy_notice_deliveries: { site: '隐私政策通知投递记录' },
   oauth_flows: { site: '临时授权流程' },
   users: { site: '账户' },
   user_preferences: { site: '账户与偏好' },

@@ -60,8 +60,7 @@ describe('桌面产品语义', () => {
     const copy = source('src/shared/i18n.ts')
       .match(/'onboarding\.(?:accessibility|microphone|permission)[^']*':\s*'[^']*'/gu)!
       .join('\n');
-    // Change "do not read other text" to "write and briefly read that box".
-    expect(copy).toContain('写入后短暂读取那一框');
+    expect(copy).toContain('普通口述直接写入后会短暂读取该输入框，可能从你的修改里学词');
     // Three methods of reading are indispensable: selection, oral testimony, and writing after learning words.
     expect(copy).toContain('口述时可读取当前窗口、网页与输入框文字辅助整理');
     expect(copy).toContain(
