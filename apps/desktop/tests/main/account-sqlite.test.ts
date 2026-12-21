@@ -452,24 +452,145 @@ it('有效删除标记覆盖同名历史，日期不完整的删除标记保留�
   expect(readFileSync(source, 'utf8')).toBe(bad);
 });
 
-it('恢复上次中断的清理时，旧摘要已登记但数据库行不可读，保留唯一有效的原始行', () => {
-  const source = file('history.jsonl');
-  const content = JSON.stringify(row('kept'));
+function interruptedImport(current: object, files: Record<string, object[]>) {
   withAccountDatabase(directory, () => {});
   const db = new DatabaseSync(file('account.sqlite'));
   try {
     db.prepare("INSERT INTO write_history(entry,policy) VALUES(?, 'append')").run(
-      JSON.stringify({ ...row('kept'), status: 'unknown' }),
+      JSON.stringify(current),
     );
-    db.prepare('INSERT INTO legacy_cleanup(path) VALUES(?)').run('history.jsonl');
-    db.prepare('INSERT INTO legacy_lines VALUES(?,?)').run(
-      'history.jsonl',
-      createHash('sha256').update(content).digest('hex'),
-    );
+    for (const [name, entries] of Object.entries(files)) {
+      db.prepare('INSERT INTO legacy_cleanup(path) VALUES(?)').run(name);
+      const lines = entries.map((entry) => JSON.stringify(entry));
+      for (const line of lines) {
+        db.prepare('INSERT INTO legacy_lines VALUES(?,?)').run(
+          name,
+          createHash('sha256').update(line).digest('hex'),
+        );
+      }
+      writeFileSync(file(name), lines.join('\n'));
+    }
   } finally {
     db.close();
   }
-  writeFileSync(source, content);
-  withAccountDatabase(directory, () => {});
-  expect(readFileSync(source, 'utf8')).toBe(content);
+}
+
+it('旧摘要对应不可读行时修复并提交，若清理前再次中断则仍保留唯一有效的原始行', () => {
+  const source = file('history.jsonl');
+  const entry = row('kept');
+  interruptedImport({ ...entry, status: 'unknown' }, { 'history.jsonl': [entry] });
+  expect(() =>
+    withAccountDatabase(directory, (store) => {
+      expect(store.entries()).toMatchObject([entry]);
+      throw Error('interrupted');
+    }),
+  ).toThrow('interrupted');
+  expect(readFileSync(source, 'utf8')).toBe(JSON.stringify(entry));
+  expect(withAccountDatabase(directory, (store) => store.entries())).toMatchObject([entry]);
+  expect(existsSync(source)).toBe(false);
+});
+
+const old = migration.original;
+const newer = { ...old, ...migration.newer };
+const rejected = { ...newer, status: 'unknown', createdAt: '2026-01-03T00:00:00.000Z' };
+
+it('恢复清理跨文件选择最新合法行，保留更晚的坏行原文及胜出行的待加密上下文', () => {
+  const winner = { ...newer, context: { visibleText: 'latest private context' } };
+  interruptedImport(rejected, {
+    'history.app.jsonl': [old],
+    'history.keyboard.jsonl': [winner],
+    'history.jsonl': [rejected],
+  });
+  expect(withAccountDatabase(directory, (store) => store.entries())).toMatchObject([winner]);
+  expect(existsSync(file('history.app.jsonl'))).toBe(false);
+  expect(readFileSync(file('history.keyboard.jsonl'), 'utf8')).toBe(JSON.stringify(winner));
+  expect(
+    readFileSync(file('account.sqlite')).includes(Buffer.from(winner.context.visibleText)),
+  ).toBe(false);
+  writeFileSync(file('account.json'), JSON.stringify({ encryptionPublicKey: publicKey }));
+  const entries = withAccountDatabase(directory, (store) => store.entries());
+  expect(entries).toMatchObject([newer]);
+  expect(readContext(entries[0]?.context)).toEqual(winner.context);
+  expect(existsSync(file('history.keyboard.jsonl'))).toBe(false);
+  expect(readFileSync(file('history.jsonl'), 'utf8')).toBe(JSON.stringify(rejected));
+});
+
+it('恢复清理回读出现同名但错误的正文时事务回滚并保留所有原件', () => {
+  interruptedImport(rejected, { 'history.jsonl': [old, newer, rejected] });
+  const db = new DatabaseSync(file('account.sqlite'));
+  try {
+    db.exec(`CREATE TRIGGER wrong_body AFTER UPDATE OF text ON history BEGIN
+      UPDATE history SET text='different' WHERE id=NEW.id;
+    END;`);
+    expect(() => withAccountDatabase(directory, () => {})).toThrow('历史迁移回读不一致');
+    expect(db.prepare('SELECT status FROM history').get()?.status).toBe('unknown');
+    expect(readFileSync(file('history.jsonl'), 'utf8')).toBe(
+      [old, newer, rejected].map((entry) => JSON.stringify(entry)).join('\n'),
+    );
+    db.exec('DROP TRIGGER wrong_body');
+  } finally {
+    db.close();
+  }
+  expect(withAccountDatabase(directory, (store) => store.entries())).toMatchObject([newer]);
+  expect(readFileSync(file('history.jsonl'), 'utf8')).toBe(JSON.stringify(rejected));
+});
+
+it('恢复清理不会用同一时刻的原文覆盖用户改写，也不会仅凭相同身份删除原文', () => {
+  const edited = { ...newer, text: 'user edit' };
+  interruptedImport(edited, { 'history.jsonl': [newer] });
+  expect(withAccountDatabase(directory, (store) => store.entries())).toMatchObject([edited]);
+  expect(readFileSync(file('history.jsonl'), 'utf8')).toBe(JSON.stringify(newer));
+});
+
+it('恢复清理时跨来源墓碑仍覆盖所有版本', () => {
+  interruptedImport(rejected, {
+    'history.app.jsonl': [old, newer],
+    'history.keyboard.jsonl': [migration.tombstone],
+  });
+  expect(withAccountDatabase(directory, (store) => store.entries())).toEqual([]);
+  expect(existsSync(file('history.app.jsonl'))).toBe(false);
+  expect(existsSync(file('history.keyboard.jsonl'))).toBe(false);
+});
+
+it.each([{ appName: 42 }, { durationMs: '1234' }, { wordCount: '1' }])(
+  '旧版把不合法的字段 %j 转成可读的值时仍由跨文件最新有效的原行胜出',
+  (invalid) => {
+    const coerced = { ...newer, createdAt: rejected.createdAt, text: 'rejected', ...invalid };
+    interruptedImport(coerced, {
+      'history.app.jsonl': [old],
+      'history.keyboard.jsonl': [newer],
+      'history.jsonl': [coerced],
+    });
+    for (let i = 0; i < 2; i++) {
+      expect(withAccountDatabase(directory, (store) => store.entries())).toMatchObject([newer]);
+      expect(readFileSync(file('history.jsonl'), 'utf8')).toBe(JSON.stringify(coerced));
+    }
+  },
+);
+
+it('旧版强制转换过的行已被用户改写时保留全部原件与数据库改写', () => {
+  const coerced = { ...newer, createdAt: rejected.createdAt, appName: 42 };
+  const edited = { ...coerced, text: 'user edit' };
+  interruptedImport(edited, { 'history.jsonl': [old, newer, coerced] });
+  expect(withAccountDatabase(directory, (store) => store.entries())).toMatchObject([
+    { text: edited.text },
+  ]);
+  expect(readFileSync(file('history.jsonl'), 'utf8')).toBe(
+    [old, newer, coerced].map((entry) => JSON.stringify(entry)).join('\n'),
+  );
+});
+
+it('坏行与有效行时间及正文完全相同时只修复一次并清理已验证的原行', () => {
+  const coerced = { ...newer, appName: 42 };
+  interruptedImport(coerced, { 'history.jsonl': [old, newer, coerced] });
+  const writer = vi.spyOn(AccountHistoryDatabase.prototype, 'writeEntry');
+  try {
+    for (let i = 0; i < 2; i++) {
+      expect(withAccountDatabase(directory, (store) => store.entries())).toMatchObject([newer]);
+      expect(readFileSync(file('history.jsonl'), 'utf8')).toBe(JSON.stringify(coerced));
+    }
+    expect(writer).toHaveBeenCalledTimes(1);
+  } finally {
+    writer.mockRestore();
+  }
 });

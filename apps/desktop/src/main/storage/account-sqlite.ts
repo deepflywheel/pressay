@@ -66,9 +66,31 @@ function readOptional(file: string): Buffer | undefined {
   }
 }
 type ReadableLine = Exclude<HistoryLogLine, { kind: 'unreadable' }>;
-function legacyRow(raw: string): ReadableLine | undefined {
-  const parsed = parseHistoryLog(raw)[0];
-  return parsed?.kind === 'unreadable' ? undefined : parsed;
+type LegacyRecord = { row: ReadableLine; source: string; hash: string };
+type LegacyLog = {
+  source: string;
+  content: Buffer;
+  lines: { original: Buffer; record?: LegacyRecord; rejected?: { entry: Entry; hash: string } }[];
+};
+function legacyLogs(directory: string, pending = sources): LegacyLog[] {
+  const logs: LegacyLog[] = [];
+  for (const source of sources) {
+    if (!pending.includes(source)) continue;
+    const content = readOptional(path.join(directory, source));
+    if (!content) continue;
+    const lines: LegacyLog['lines'] = [];
+    for (const { original, line } of legacyLines(content)) {
+      const row = line && parseHistoryLog(line)[0];
+      if (!row || row.kind === 'unreadable') {
+        const entry = line && object(line);
+        if (entry && typeof entry.id === 'string' && typeof entry.createdAt === 'string')
+          lines.push({ original, rejected: { entry, hash: digest(line) } });
+        else lines.push({ original });
+      } else lines.push({ original, record: { row, source, hash: digest(line) } });
+    }
+    logs.push({ source, content, lines });
+  }
+  return logs;
 }
 
 /** Older rows can gain a derived mode and a recording link when read from SQLite. */
@@ -191,21 +213,92 @@ export class AccountHistoryDatabase {
       });
   }
 
-  private importLine(line: ReadableLine, source: string, hash: string): void {
-    this.db.prepare('INSERT OR IGNORE INTO legacy_lines VALUES(?,?)').run(source, hash);
-    if (line.kind === 'tombstone') {
-      this.deleteEntry(line.tombstone.id);
-      return;
+  // Decide across all files before repairing an interrupted migration. An unreadable
+  // newer row can otherwise block every valid candidate via the SQL timestamp guard.
+  private reconcileLogs(logs: LegacyLog[], fresh: boolean): Set<string> | undefined {
+    const remember = this.db.prepare('INSERT OR IGNORE INTO legacy_lines VALUES(?,?)');
+    const deleted = this.db.prepare('SELECT 1 FROM history_deletions WHERE id=?');
+    const origins = new Map<HistoryEntry, LegacyRecord>();
+    const receipt = this.db.prepare('SELECT 1 FROM legacy_lines WHERE source=? AND digest=?');
+    const rejected = new Map<string, Entry[]>();
+    const lines: ReadableLine[] = [];
+    let changed = false;
+    for (const log of logs) {
+      for (const { record, rejected: invalid } of log.lines) {
+        if (invalid && !fresh && receipt.get(log.source, invalid.hash)) {
+          const id = String(invalid.entry.id);
+          if (!rejected.has(id)) rejected.set(id, []);
+          rejected.get(id)!.push(invalid.entry);
+        }
+        if (!record) continue;
+        const { row, source, hash } = record;
+        if (remember.run(source, hash).changes) changed = true;
+        lines.push(row);
+        if (row.kind === 'entry') origins.set(row.entry, record);
+        else if (!deleted.get(row.tombstone.id)) {
+          this.deleteEntry(row.tombstone.id);
+          changed = true;
+        }
+      }
     }
-    const row = line.entry;
-    const context = row.context;
-    if (
-      context &&
-      typeof context === 'object' &&
-      !ENCRYPTED_CONTEXT_SCHEMA.safeParse(context).success
-    ) {
-      this.writeEntry({ ...row, context: undefined }, 'import', source, hash);
-    } else this.writeEntry(row, 'import');
+    const winners = mergeHistoryLogs([lines], 'forever').filter((entry) => !deleted.get(entry.id));
+    const read = () =>
+      new Map(
+        this.entries(null, -1, !fresh && winners.length === 1 ? winners[0]!.id : undefined).map(
+          (entry) => [entry.id, entry],
+        ),
+      );
+    const previous = fresh || !winners.length ? new Map<string, HistoryEntry>() : read();
+    const verified = new Set<string>();
+    const written: HistoryEntry[] = [];
+    for (const entry of winners) {
+      const current = previous.get(entry.id);
+      if (current && Date.parse(current.createdAt) >= Date.parse(entry.createdAt)) {
+        // Sealing a pending context is an expected change. Prefer an exact match
+        // even if a rejected duplicate has the same timestamp and body.
+        const sealed =
+          entry.context &&
+          !ENCRYPTED_CONTEXT_SCHEMA.safeParse(entry.context).success &&
+          ENCRYPTED_CONTEXT_SCHEMA.safeParse(current.context).success;
+        if (sameHistory(sealed ? { ...entry, context: current.context } : entry, current)) {
+          verified.add(entry.id);
+          continue;
+        }
+        // SQLite column affinity can make an invalid original look readable, e.g.
+        // a numeric appName becomes text. Repair only a receipted version whose
+        // identity, time, body and status still match. Preserve later user edits.
+        const suspect = rejected
+          .get(entry.id)
+          ?.filter((raw) => raw.createdAt === current.createdAt);
+        if (!suspect?.length) {
+          if (Date.parse(current.createdAt) > Date.parse(entry.createdAt)) verified.add(entry.id);
+          continue;
+        }
+        if (
+          !suspect.some((raw) => raw.status === current.status && String(raw.text) === current.text)
+        )
+          continue;
+      }
+      // Reset pending pointers when replacing a rejected row. The normal update
+      // trigger preserves them for user edits and keeps independent audio intact.
+      if (!fresh) this.db.prepare('DELETE FROM history_details WHERE id=?').run(entry.id);
+      const { source, hash } = origins.get(entry)!;
+      const policy = fresh ? 'import' : 'update';
+      if (entry.context && !ENCRYPTED_CONTEXT_SCHEMA.safeParse(entry.context).success)
+        this.writeEntry({ ...entry, context: undefined }, policy, source, hash);
+      else this.writeEntry(entry, policy);
+      written.push(entry);
+    }
+    if (written.length || (fresh && lines.length)) {
+      const actual = read();
+      if (fresh && actual.size !== winners.length) throw Error('历史迁移回读不一致，已保留原文件');
+      for (const entry of written) {
+        const result = actual.get(entry.id);
+        if (!result || !sameHistory(entry, result)) throw Error('历史迁移回读不一致，已保留原文件');
+      }
+    }
+    // A new receipt, deletion or repair must commit before any file can be rewritten.
+    return changed || written.length ? undefined : verified;
   }
 
   importLegacy(): void {
@@ -233,43 +326,21 @@ export class AccountHistoryDatabase {
         .run(Math.floor(statSync(file).mtimeMs), audioPath(dir.name));
       remember.run(name, digest(bytes.toString('utf8')));
     }
-    const imported: ReadableLine[] = [];
-    for (const source of sources) {
-      const file = path.join(this.directory, source);
-      const bytes = readOptional(file);
-      if (!bytes) continue;
-      for (const { line: raw } of legacyLines(bytes)) {
-        if (!raw) continue;
-        const row = legacyRow(raw);
-        if (!row) continue;
-        imported.push(row);
-        this.importLine(row, source, digest(raw));
-      }
-      remember.run(source, null);
-    }
-    // Exercise the real reader before committing any deletion receipts. This also checks
-    // duplicate precedence, tombstones, pending context pointers and passthrough fields.
-    if (imported.length) {
-      const expected = mergeHistoryLogs([imported], 'forever');
-      const actual = new Map(this.entries().map((entry) => [entry.id, entry]));
-      if (
-        actual.size !== expected.length ||
-        expected.some((entry) => {
-          const read = actual.get(entry.id);
-          return !read || !sameHistory(entry, read);
-        })
-      )
-        throw Error('历史迁移回读不一致，已保留原文件');
-    }
+    const logs = legacyLogs(this.directory);
+    this.reconcileLogs(logs, true);
+    for (const { source } of logs) remember.run(source, null);
   }
 
-  // It must be run in another write transaction after the submission has been made. The import is persisted even if the source file is deleted and the process exits.
+  // Only remove source bytes in a separate transaction after a successful import.
   cleanSources(): void {
-    // An earlier binary may have committed a digest for a result the reader rejects.
-    // Such a receipt alone never authorizes dropping the only readable copy.
-    let readable: Set<string> | undefined;
+    const items = this.db.prepare('SELECT path,manifest_digest FROM legacy_cleanup').all();
+    const pendingSources = items.map((item) => String(item.path));
+    const purge = pendingSources.includes('purge-history');
+    const logs = purge ? [] : legacyLogs(this.directory, pendingSources);
+    const verified = this.reconcileLogs(logs, false);
+    if (!verified) return;
     const deleted = this.db.prepare('SELECT 1 FROM history_deletions WHERE id=?');
-    for (const item of this.db.prepare('SELECT path,manifest_digest FROM legacy_cleanup').all()) {
+    for (const item of items) {
       const name = String(item.path);
       if (name === 'purge-history') {
         for (const source of sources) rmSync(path.join(this.directory, source), { force: true });
@@ -280,8 +351,9 @@ export class AccountHistoryDatabase {
         throw Error('旧来源路径无效');
       const file = path.join(this.directory, name);
       if (sources.includes(name)) {
-        const content = readOptional(file);
-        if (content) {
+        const log = logs.find((item) => item.source === name);
+        if (log) {
+          const { content } = log;
           const keep: Buffer[] = [];
           let pending = false;
           const key = this.publicKey;
@@ -291,38 +363,21 @@ export class AccountHistoryDatabase {
               .all(name)
               .map((row) => [String(row.pending_digest), String(row.id)]),
           );
-          const imported = new Set(
-            this.db
-              .prepare('SELECT digest FROM legacy_lines WHERE source=?')
-              .all(name)
-              .map((row) => String(row.digest)),
-          );
-          for (const { original, line } of legacyLines(content)) {
-            const row = line && legacyRow(line);
-            if (!row) {
+          for (const { original, record } of log.lines) {
+            if (!record) {
               keep.push(original);
               continue;
             }
-            const hash = digest(line);
-            if (!imported.has(hash)) {
-              // The file changes between the first read and cleanup, with previously unsubmitted lines being imported first.
-              this.importLine(row, name, hash);
-              keep.push(original);
-              pending = true;
-              continue;
-            }
+            const { row, hash } = record;
+            const entryId = row.kind === 'entry' ? row.entry.id : row.tombstone.id;
+            if (deleted.get(entryId)) continue;
             const id = locators.get(hash);
-            if (!id) {
-              const entryId = row.kind === 'entry' ? row.entry.id : row.tombstone.id;
-              if (deleted.get(entryId)) continue;
-              if (row.kind === 'entry') {
-                readable ??= new Set(this.entries().map((entry) => entry.id));
-                if (readable.has(entryId)) continue;
-              }
+            if (!verified.has(entryId) || (id && id !== entryId)) {
               keep.push(original);
               pending = true;
               continue;
             }
+            if (!id) continue;
             const sealed =
               key &&
               row.kind === 'entry' &&
