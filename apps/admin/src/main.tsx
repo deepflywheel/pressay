@@ -1,7 +1,6 @@
 import './styles.css';
 import { Users } from './accounts.js';
 import { Overview } from './overview.js';
-import { AvatarText } from './parts.js';
 import moon from '@iconify-icons/gravity-ui/moon';
 import sun from '@iconify-icons/gravity-ui/sun';
 export { Overview } from './overview.js';
@@ -24,8 +23,10 @@ import enterpriseIcon from '@iconify-icons/gravity-ui/briefcase';
 import feedbackIcon from '@iconify-icons/gravity-ui/comment';
 import logoutIcon from '@iconify-icons/gravity-ui/arrow-right-from-square';
 import globeIcon from '@iconify-icons/gravity-ui/globe';
+import chevronUpIcon from '@iconify-icons/gravity-ui/chevron-up';
 import chevronDownIcon from '@iconify-icons/gravity-ui/chevron-down';
 import {
+  Avatar,
   Button,
   Card,
   Chip,
@@ -33,6 +34,7 @@ import {
   Dropdown,
   FieldError,
   Form,
+  Header,
   Input,
   InputOTP,
   Label,
@@ -130,64 +132,92 @@ function readSession(): StoredSession | null {
   }
 }
 
-function LocalePicker({
-  className,
-  showLabel = false,
-}: {
-  className: string;
-  showLabel?: boolean;
-}): React.JSX.Element {
+function LanguageSection({ showHeading = false }: { showHeading?: boolean }) {
   const { locale, followingSystem, setLocale, t } = useI18n();
   const options = [
     {
-      id: 'system',
+      id: 'system' as const,
       label: t('language.followSystem', {
         value: localeLabels[normalizeAdminLocale(navigator.language)],
       }),
     },
-    ...(Object.keys(localeLabels) as AdminLocale[]).map((value) => ({
-      id: value,
-      label: localeLabels[value],
-    })),
+    ...(Object.keys(localeLabels) as AdminLocale[]).map((id) => ({ id, label: localeLabels[id] })),
   ];
   return (
-    <Dropdown>
-      <Button
-        className={className}
-        isIconOnly={!showLabel}
-        size="sm"
-        variant={showLabel ? 'ghost' : 'tertiary'}
-        aria-label={t('language.label')}
-      >
-        {showLabel ? (
-          <>
-            {localeLabels[locale]}
-            <IconifyIcon aria-hidden="true" icon={chevronDownIcon} width={14} height={14} />
-          </>
-        ) : (
-          <IconifyIcon aria-hidden="true" icon={globeIcon} width={20} height={20} />
-        )}
-      </Button>
-      <Dropdown.Popover placement="bottom start">
-        <Dropdown.Menu
-          aria-label={t('language.label')}
-          selectionMode="single"
-          disallowEmptySelection
-          selectedKeys={[followingSystem ? 'system' : locale]}
-          onAction={(key) => {
-            if (options.some((option) => option.id === key))
-              setLocale(key as AdminLocale | 'system');
-          }}
+    <Dropdown.Section
+      aria-label={t('language.label')}
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={[followingSystem ? 'system' : locale]}
+    >
+      {showHeading && (
+        <Header className="account-language-heading">
+          <IconifyIcon icon={globeIcon} aria-hidden="true" width={15} />
+          {t('language.label')}
+        </Header>
+      )}
+      {options.map(({ id, label }) => (
+        <Dropdown.Item key={id} id={id} textValue={label} onAction={() => setLocale(id)}>
+          <Dropdown.ItemIndicator />
+          <Label>{label}</Label>
+        </Dropdown.Item>
+      ))}
+    </Dropdown.Section>
+  );
+}
+
+function AccountMenu({
+  email,
+  loading,
+  onSignOut,
+}: {
+  email: string;
+  loading: boolean;
+  onSignOut(): void;
+}) {
+  const { t } = useI18n();
+  const label = t('shell.accountMenu');
+  const avatar = (
+    <Avatar size="sm" className="account-avatar" aria-hidden="true">
+      <Avatar.Fallback>{(email[0] ?? 'A').toUpperCase()}</Avatar.Fallback>
+    </Avatar>
+  );
+  return (
+    <div className="sidebottom">
+      <Dropdown>
+        <Button
+          className="admin-identity"
+          variant="ghost"
+          aria-label={email ? `${label}, ${email}` : label}
         >
-          {options.map((option) => (
-            <Dropdown.Item id={option.id} key={option.id} textValue={option.label}>
-              <Dropdown.ItemIndicator />
-              <Label>{option.label}</Label>
+          {avatar}
+          {loading && !email ? (
+            <Skeleton className="h-4 min-w-0 flex-1 rounded-lg" />
+          ) : (
+            <span className="truncate">{email || 'Admin'}</span>
+          )}
+          <IconifyIcon aria-hidden="true" icon={chevronUpIcon} width={14} />
+        </Button>
+        <Dropdown.Popover placement="top start" offset={8} className="account-popover">
+          <div className="account-summary">
+            {avatar}
+            <div className="flex min-w-0 flex-col items-start gap-1">
+              {email && <span className="wrap-anywhere">{email}</span>}
+              <span className="admin-tag">Admin</span>
+            </div>
+          </div>
+          <Separator />
+          <Dropdown.Menu aria-label={label}>
+            <LanguageSection showHeading />
+            <Separator />
+            <Dropdown.Item id="sign-out" textValue={t('common.sign_out')} onAction={onSignOut}>
+              <IconifyIcon icon={logoutIcon} aria-hidden="true" width={16} />
+              <Label>{t('common.sign_out')}</Label>
             </Dropdown.Item>
-          ))}
-        </Dropdown.Menu>
-      </Dropdown.Popover>
-    </Dropdown>
+          </Dropdown.Menu>
+        </Dropdown.Popover>
+      </Dropdown>
+    </div>
   );
 }
 
@@ -216,9 +246,20 @@ function Appearance() {
   );
 }
 function LoginTools() {
+  const { locale, t } = useI18n();
   return (
     <div className="login-tools row">
-      <LocalePicker className="rounded-xl" showLabel />
+      <Dropdown>
+        <Button className="rounded-xl" size="sm" variant="ghost" aria-label={t('language.label')}>
+          {localeLabels[locale]}
+          <IconifyIcon aria-hidden="true" icon={chevronDownIcon} width={14} height={14} />
+        </Button>
+        <Dropdown.Popover placement="bottom start">
+          <Dropdown.Menu aria-label={t('language.label')}>
+            <LanguageSection />
+          </Dropdown.Menu>
+        </Dropdown.Popover>
+      </Dropdown>
       <Appearance />
     </div>
   );
@@ -887,31 +928,7 @@ function SidebarContent({
           </div>
         ))}
       </nav>
-      <div className="sidebottom">
-        <Separator />
-        <div className="admin-identity row">
-          {email && <AvatarText name={email} />}
-          <div className="min-w-0">
-            {email || !loading ? (
-              <Typography className="admin-identity-email" truncate type="body-sm" weight="medium">
-                {email}
-              </Typography>
-            ) : (
-              <Skeleton className="my-0.5 h-4 w-36 rounded-lg" />
-            )}
-            <Typography color="muted" type="body-xs" weight="medium">
-              Admin
-            </Typography>
-          </div>
-        </div>
-        <div className="admin-sidebar-actions between">
-          <Button className="admin-nav-item" onPress={onSignOut} variant="ghost">
-            <NavigationIcon name="logout" />
-            {t('common.sign_out')}
-          </Button>
-          <LocalePicker className="admin-sidebar-locale" />
-        </div>
-      </div>
+      <AccountMenu email={email} loading={loading} onSignOut={onSignOut} />
     </div>
   );
 }
@@ -982,7 +999,7 @@ function Nav({
   );
 }
 
-function NavigationIcon({ name }: { name: View | 'logout' }) {
+function NavigationIcon({ name }: { name: View }) {
   const icons = {
     overview: houseIcon,
     timing: stopwatchIcon,
@@ -992,7 +1009,6 @@ function NavigationIcon({ name }: { name: View | 'logout' }) {
     feedback: feedbackIcon,
     audit: auditIcon,
     enterprise: enterpriseIcon,
-    logout: logoutIcon,
   };
   return <IconifyIcon aria-hidden="true" className="size-4 flex-none" icon={icons[name]} />;
 }
