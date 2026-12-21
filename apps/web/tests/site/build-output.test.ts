@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
@@ -25,6 +26,8 @@ import {
 // Read build outputs only in beforeAll. Collection, including vitest list and the test-collection preflight,
 // Running on a cold checkout, the dist does not exist yet; the execution is first performed by the test script before the astro build.
 const docsDist = path.resolve(webRoot, '../../artifacts/docs/build/dist');
+const require = createRequire(import.meta.url);
+const sharp = createRequire(require.resolve('astro/package.json'))('sharp');
 let homeHtmlByPrefix: Record<string, string>;
 beforeAll(() => {
   homeHtmlByPrefix = Object.fromEntries(
@@ -148,9 +151,31 @@ describe('构建产物覆盖', () => {
     expect(missing).toEqual([]);
   });
 
+  it('官网发布的第三方应用图标可解码，不同应用不共用同一张占位图', async () => {
+    const iconFiles = (root: string) =>
+      readdirSync(path.join(root, 'app-icons'))
+        .filter((file) => file.endsWith('.webp'))
+        .sort();
+    const files = iconFiles(distDir);
+    expect(files).toEqual(iconFiles(path.join(webRoot, 'public')));
+    expect(files).toEqual(
+      expect.arrayContaining(['Slack.webp', 'WhatsApp.webp', 'gmail.webp', 'notion.webp']),
+    );
+    const icons = new Map<string, string>();
+    for (const file of files) {
+      const icon = sharp(path.join(distDir, 'app-icons', file));
+      const { format, width, height } = await icon.metadata();
+      expect(format, file).toBe('webp');
+      expect(width, file).toBe(height);
+      // Compare rendered pixels so that metadata changes cannot disguise a repeated icon.
+      const pixels = await icon.resize(64, 64).ensureAlpha().raw().toBuffer();
+      const id = createHash('sha256').update(pixels).digest('hex');
+      expect(icons.get(id), file).toBeUndefined();
+      icons.set(id, file);
+    }
+  });
+
   it('首页搜索标题说明用途，三语分享元信息对应真实的品牌图片', async () => {
-    const require = createRequire(import.meta.url);
-    const sharp = createRequire(require.resolve('astro/package.json'))('sharp');
     for (const { locale, prefix } of LOCALES) {
       const dom = new JSDOM(homeHtmlByPrefix[prefix]);
       const document = dom.window.document;

@@ -139,6 +139,7 @@ function fakeBridge(): DesktopBridge {
       reportPracticeSelection: () => undefined,
       onPracticeResult: noop,
       onPracticeHint: noop,
+      onPracticeWrongMode: noop,
     },
     windows: { closeSelf: () => Promise.resolve(), completeOnboarding: () => Promise.resolve() },
   } as unknown as DesktopBridge;
@@ -368,5 +369,80 @@ describe('引导进度跨窗口存活', () => {
     const closeLegacy = await openOnboardingWindow();
     expect(shownIndex()).toBe(languagesIndex);
     await closeLegacy();
+  });
+});
+
+describe('引导翻译目标', () => {
+  const index = ONBOARDING_STEPS.findIndex((step) => step.kind === 'translation-settings');
+  const preview = () => host.querySelector('h2[lang]')!;
+  const next = () => host.querySelector<HTMLButtonElement>('.onboarding-footer .button--primary')!;
+
+  beforeEach(() => {
+    view = { ...view, device: { ...view.device, onboardingStep: index } };
+  });
+
+  it.each([
+    ['zh-CN', 'en-US', '译为 ·'],
+    ['zh-TW', 'en-US', '譯為 ·'],
+    ['en-US', 'zh-CN', 'Translate to ·'],
+  ] as const)(
+    '%s 界面无已存目标时预选 %s，点击继续才保存并进入翻译练习',
+    async (locale, code, label) => {
+      view = { ...view, locale };
+      const close = await openOnboardingWindow();
+      expect(preview().getAttribute('lang')).toBe(code);
+      expect(preview().previousElementSibling?.textContent).toBe(label);
+      expect(host.querySelector('[role="row"]')?.getAttribute('data-key')).toBe(code);
+      expect(next().disabled).toBe(false);
+      expect(patches).toEqual([]);
+      await click(next());
+      expect(patches[0]).toEqual({ preferences: { translationLanguages: [code] } });
+      expect(shownIndex()).toBe(index + 1);
+      expect(host.textContent).toContain(label);
+      await close();
+    },
+  );
+
+  it('移除预选后保持空列表，不写入账户且禁止继续', async () => {
+    const close = await openOnboardingWindow();
+    await click(host.querySelector<HTMLButtonElement>('button[aria-label^="移除 "]')!);
+    expect(preview()).toBeNull();
+    expect(host.querySelector('[role="row"][data-key]')).toBeNull();
+    expect(next().disabled).toBe(true);
+    expect(patches).toEqual([]);
+    await close();
+  });
+
+  it('预选目标保存回执不匹配时留在原页，重新确认成功后进入翻译练习', async () => {
+    const close = await openOnboardingWindow();
+    const update = window.pressay.settings.update;
+    window.pressay.settings.update = async () => view;
+    await click(next());
+    expect(shownIndex()).toBe(index);
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(preview().getAttribute('lang')).toBe('en-US');
+    window.pressay.settings.update = update;
+    await click(next());
+    expect(shownIndex()).toBe(index + 1);
+    await close();
+  });
+
+  it('已有多个目标时设置预览和练习均沿用有效的最近目标且不改写偏好', async () => {
+    view = {
+      ...view,
+      preferences: {
+        ...view.preferences,
+        translationLanguages: ['ja', 'de'],
+        lastTranslationLanguage: 'de',
+      },
+    };
+    const close = await openOnboardingWindow();
+    expect(preview().getAttribute('lang')).toBe('de');
+    expect(preview().previousElementSibling?.textContent).toBe('默认译为 ·');
+    await click(next());
+    expect(shownIndex()).toBe(index + 1);
+    expect(host.textContent).toContain('默认译为 · Deutsch');
+    expect(patches.some((patch) => patch.preferences)).toBe(false);
+    await close();
   });
 });

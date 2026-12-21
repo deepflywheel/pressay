@@ -1,3 +1,4 @@
+import { defaultTranslationTarget } from '../../shared/translation-target.js';
 import {
   CLIENT_ASR_DIAGNOSTICS_SCHEMA,
   OUTPUT_LANGUAGE_SCHEMA,
@@ -227,6 +228,9 @@ class VoiceRunController {
     dismissNotice: (noticeId) => desktopNotifications.dismissInstance(noticeId),
     copyFallback: (outcome) => this.delivery.copyFallback(outcome, 'target-unwritable', null),
   });
+  // A translation press without a target has no audio candidate to carry its origin.
+  // undefined means no such press, null means it began outside a practice.
+  private setupPageId: string | null | undefined;
   readonly translationSetup = new TranslationSetup(() => {
     this.arm(undefined, 'translation');
     void this.start();
@@ -425,8 +429,9 @@ class VoiceRunController {
     active: boolean,
     target: OnboardingPracticeTarget = 'editable',
     practiceId: string | null = null,
+    expectedMode?: DesktopInputMode,
   ): void {
-    this.practice.setActive(active, target, practiceId);
+    this.practice.setActive(active, target, practiceId, expectedMode);
   }
 
   setOnboardingPracticeSelection(selection: string | null): void {
@@ -435,6 +440,13 @@ class VoiceRunController {
 
   setOnboardingShortcutDemoActive(active: boolean): void {
     this.practice.setShortcutDemoActive(active);
+    // A native key-down can race the renderer's registration. Never promote that candidate
+    // on release. A confirmed recording still accepts the normal stop and Escape gestures.
+    if (this.isArming && this.practice.shortcutDemoFocused) this.discard(false);
+  }
+
+  get observingShortcutDemo(): boolean {
+    return this.isRearmable && this.practice.shortcutDemoFocused;
   }
 
   private setState(patch: Partial<VoiceRunState>): void {
@@ -628,16 +640,27 @@ class VoiceRunController {
    * Stop recording, refuse on the spot during sorting, and issue a receipt without queuing.
    */
   tap(timing?: ShortcutGestureTiming, mode: DesktopInputMode = 'dictation'): void {
-    if (this.translationSetup.active) return;
-    if (this.isRearmable && this.practice.shortcutDemoFocused) return;
+    const setupPageId = this.setupPageId;
+    this.setupPageId = undefined;
+    if (this.translationSetup.active || this.observingShortcutDemo) return;
     if (
-      mode === 'translation' &&
-      (this.isArming || this.isRearmable) &&
-      !accountStore.preferences().translationLanguages[0]
-    ) {
-      this.discard(false);
-      void this.translationSetup.open();
+      this.isRearmable &&
+      (setupPageId === undefined || setupPageId !== this.practice.focusedPageId)
+    )
       return;
+    if (this.isArming || this.isRearmable) {
+      // Validate the final chord before authorizing audio or opening translation setup.
+      const practiceId = this.practice.wrongModePracticeId(mode, setupPageId);
+      if (practiceId) {
+        this.discard(false);
+        windowManager.send('onboarding', 'onboarding:practice-wrong-mode', practiceId, mode);
+        return;
+      }
+      if (mode === 'translation' && !accountStore.preferences().translationLanguages[0]) {
+        this.discard(false);
+        void this.translationSetup.open();
+        return;
+      }
     }
     if (this.isArming) this.setInputMode(mode);
     windowManager.ensureSurfaces();
@@ -698,13 +721,16 @@ class VoiceRunController {
       desktopNotifications.dismissHoldHint();
       if (this.practice.active) windowManager.send('onboarding', 'onboarding:practice-hint', false);
     }
+    this.setupPageId = undefined;
     if (this.translationSetup.active) return;
     if (
       mode === 'translation' &&
       this.isRearmable &&
       !accountStore.preferences().translationLanguages[0]
-    )
+    ) {
+      this.setupPageId = this.practice.focusedPageId;
       return;
+    }
     if (this.isConfirmedPreparing || this.isCapturing) {
       this.stopPressAt = performance.now();
       return;
@@ -863,13 +889,8 @@ class VoiceRunController {
   private setInputMode(mode: DesktopInputMode): void {
     this.inputMode = mode;
     const preferences = accountStore.preferences();
-    const last = preferences.lastTranslationLanguage;
     this.runOutputLanguage =
-      mode === 'translation'
-        ? last && preferences.translationLanguages.includes(last)
-          ? last
-          : (preferences.translationLanguages[0] ?? 'auto')
-        : 'auto';
+      mode === 'translation' ? (defaultTranslationTarget(preferences) ?? 'auto') : 'auto';
     this.setState({
       mode: mode === 'command' ? 'command' : 'dictation',
       inputMode: mode,
@@ -1817,6 +1838,7 @@ class VoiceRunController {
     this.clearCaptureDeadline();
     windowManager.send('audio', 'voice:cancel-requested');
     if (runId) speechStreamHost.abort(runId);
+    this.practice.clearRun(runId);
     this.armingChannel = null;
     this.preparedChannelTicket = null;
     voiceChannelWarmSlot.resumeAfterRun();

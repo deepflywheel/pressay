@@ -94,7 +94,10 @@ export class ShortcutEngine extends EventEmitter {
   private capturing = false;
   private captureKeys: string[] = [];
 
-  constructor(binding: ShortcutBinding) {
+  constructor(
+    binding: ShortcutBinding,
+    private readonly observeOnly: () => boolean = () => false,
+  ) {
     super();
     this.binding = binding;
     this.bindings = { dictation: binding };
@@ -127,6 +130,14 @@ export class ShortcutEngine extends EventEmitter {
   stopCapture(): void {
     this.capturing = false;
     this.captureKeys = [];
+  }
+
+  /** A newly mounted observer may arrive in the middle of a chord. Preserve the release
+   * barrier even if the window loses focus before the remaining keys arrive. */
+  observeHeldKeys(): void {
+    if (this.state.name === 'idle' || !this.observeOnly()) return;
+    this.reset();
+    this.state = { name: 'suppressed' };
   }
 
   /** Unique entrance: The native helper is called every time the button state changes. */
@@ -226,7 +237,9 @@ export class ShortcutEngine extends EventEmitter {
 
   private handleIdle(pressedKeys: readonly string[], timing?: NativeKeyTiming): void {
     if (pressedKeys.length === 0) return;
-    if (!this.isBindingPrefix(pressedKeys)) {
+    // The raw key stream still reaches the UI. Keep the entire chord here until all keys
+    // are up, even if the user changes focus or advances to a practice while holding a key.
+    if (!this.isBindingPrefix(pressedKeys) || this.observeOnly()) {
       this.state = { name: 'suppressed' };
       return;
     }

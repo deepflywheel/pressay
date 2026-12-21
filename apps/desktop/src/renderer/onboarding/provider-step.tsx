@@ -41,7 +41,8 @@ export function ProviderStep({
   const single = providers?.length === 1;
   const selected = single
     ? providers[0]
-    : providers?.find((item) => item.id === (choice ?? preferred));
+    : (providers?.find((item) => item.id === (choice ?? preferred)) ??
+      providers?.find((item) => item.id === 'soniox' && item.autoEligible));
 
   async function confirm() {
     if (!selected || saving) return;

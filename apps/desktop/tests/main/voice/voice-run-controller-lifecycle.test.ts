@@ -172,16 +172,43 @@ describe('run 生命周期', () => {
     expect(recordAppActivity).toHaveBeenCalledWith('formal_run');
   });
 
-  it('前台引导的按键演示继续只观察按键，不录音', () => {
-    controller.state = idleState();
-    voiceRunController.setOnboardingShortcutDemoActive(true);
-    voiceRunController.arm();
-    voiceRunController.tap();
-    voiceRunController.holdHint();
+  it.each(['dictation', 'translation', 'command'] as const)(
+    '前台引导确认 %s 快捷键时不预录、不建连、不打开翻译设置',
+    (mode) => {
+      controller.state = idleState();
+      voiceRunController.setOnboardingShortcutDemoActive(true);
+      expect(voiceRunController.observingShortcutDemo).toBe(true);
+      voiceRunController.arm(undefined, mode);
+      voiceRunController.tap(undefined, mode);
+      voiceRunController.holdHint();
 
+      expect(voiceRunController.getState()).toEqual(idleState());
+      expect(windowManager.send).not.toHaveBeenCalled();
+      expect(windowManager.openTranslationSetup).not.toHaveBeenCalled();
+      expect(apiClient.createVoiceRun).not.toHaveBeenCalled();
+    },
+  );
+
+  it('按下快捷键后才收到前台演示注册，立即销毁未确认预录，松开不启动录音', async () => {
+    controller.state = idleState();
+    voiceRunController.arm();
+    expect(voiceRunController.getState()).toMatchObject({ phase: 'preparing', confirmed: false });
+    voiceRunController.setOnboardingShortcutDemoActive(true);
+    expect(windowManager.send).toHaveBeenCalledWith('audio', 'voice:cancel-requested');
+    voiceRunController.tap();
+    await flushPromises();
     expect(voiceRunController.getState()).toEqual(idleState());
-    expect(windowManager.send).not.toHaveBeenCalled();
-    expect(apiClient.createVoiceRun).not.toHaveBeenCalled();
+    expect(recordingStore.begin).not.toHaveBeenCalled();
+  });
+
+  it('已开始的录音不会因前台演示注册而取消，仍可用任一模式键结束', () => {
+    controller.state = activeState({ phase: 'sustained' });
+    voiceRunController.setOnboardingShortcutDemoActive(true);
+    expect(voiceRunController.observingShortcutDemo).toBe(false);
+    expect(voiceRunController.getState().phase).toBe('sustained');
+    voiceRunController.arm(undefined, 'command');
+    voiceRunController.tap(undefined, 'command');
+    expect(voiceRunController.getState()).toMatchObject({ phase: 'refining', mode: 'dictation' });
   });
 
   it('引导练习复用正式采音，但不读取或绑定外部目标', async () => {

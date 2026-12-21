@@ -86,8 +86,6 @@ const previewResults = {
     structure: '1. 預訂機場停車位\n2. 線上報到\n3. 收拾登機箱，準備兩晚的行李',
     translate:
       'Here is the product information: the price is $9, the size is 30, and we offer free returns.',
-    rewrite:
-      '💡 好想法，別讓打字打斷。\n\n開口說，Pressay 幫我把想法整理成訊息、郵件和文件。✨\n\n少一點敲字，多一點表達。🎙️\n\n#Pressay #語音輸入 #高效工作',
   },
 };
 async function shoot(page, name) {

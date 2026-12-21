@@ -20,7 +20,9 @@ const required = new Set([
   'dmg/dmg-background.png',
   'backdrops/ridge.webp',
   'backdrops/shore.webp',
-  ...['gmail', 'notion', 'Slack', 'WhatsApp'].map((name) => `app-illustrations/${name}.webp`),
+  ...['applenotes', 'gmail', 'notion', 'Slack', 'WhatsApp', 'x'].map(
+    (name) => `app-illustrations/${name}.webp`,
+  ),
   ...BACKDROP_VARIANTS.map(({ file }) => `backdrops/${file}`),
 ]);
 

@@ -290,7 +290,7 @@ test('pressay-rf-2026-09-15-4 首页品牌主张、使用收益与简短用法�
   await expect(hub.getByTestId('home-mode-guide').getByTestId('home-shortcut-edit')).toBeVisible();
   await expect(hub.getByTestId('home-mode-grid').getByRole('button')).toHaveCount(3);
   await expect(hub.getByTestId('home-mode-guide').getByRole('button')).toHaveCount(4);
-  await expect(hub.getByRole('button', { name: '试一试', exact: true })).toBeInViewport({
+  await expect(hub.getByRole('button', { name: '使用引导', exact: true })).toBeInViewport({
     ratio: 1,
   });
   await expect(hub.getByRole('button', { name: '口述与隐私', exact: true })).toBeInViewport({

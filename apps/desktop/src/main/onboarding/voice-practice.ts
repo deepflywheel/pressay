@@ -16,6 +16,7 @@ import { canInsertWritingResult } from '../voice/writing-delivery.js';
 interface PracticePage {
   readonly id: string;
   readonly target: OnboardingPracticeTarget;
+  readonly expectedMode?: DesktopInputMode;
   selection: string | null;
 }
 
@@ -80,12 +81,18 @@ export class VoicePractice {
     this.shortcutDemoActive = active;
   }
 
-  setActive(active: boolean, target: OnboardingPracticeTarget, practiceId: string | null): void {
+  setActive(
+    active: boolean,
+    target: OnboardingPracticeTarget,
+    practiceId: string | null,
+    expectedMode?: DesktopInputMode,
+  ): void {
     if (active && !practiceId) return;
     if (
       this.active === active &&
       (this.page?.target ?? 'editable') === target &&
-      (this.page?.id ?? null) === practiceId
+      (this.page?.id ?? null) === practiceId &&
+      this.page?.expectedMode === expectedMode
     )
       return;
 
@@ -95,7 +102,8 @@ export class VoicePractice {
       this.noticeId = null;
     }
     // The pending confirmation task is determined whether it can still be delivered based on the updated page instance.
-    this.page = active && practiceId ? { id: practiceId, target, selection: null } : null;
+    this.page =
+      active && practiceId ? { id: practiceId, target, expectedMode, selection: null } : null;
     for (const finish of this.deliveryWaiters.values()) finish(null);
     this.run = null;
   }
@@ -112,6 +120,17 @@ export class VoicePractice {
 
   ownsRun(runId: string | null): boolean {
     return this.run !== null && this.run.runId === runId;
+  }
+
+  get focusedPageId(): string | null {
+    return this.page && this.effects.hasFocus() ? this.page.id : null;
+  }
+
+  wrongModePracticeId(mode: DesktopInputMode, setupPageId?: string | null): string | null {
+    const page = this.page;
+    if (!page?.expectedMode || page.expectedMode === mode) return null;
+    const id = setupPageId === undefined ? this.run?.practiceId : setupPageId;
+    return id === page.id ? id : null;
   }
 
   clearRun(runId: string | null): void {

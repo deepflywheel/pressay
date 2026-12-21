@@ -5,7 +5,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { findLanguage } from '@pressay/contracts';
 import type * as ReactAriaComponents from 'react-aria-components';
-import { TranslationTargetManager } from '../../../src/renderer/shared/translation-target-manager.js';
+import {
+  TranslationTargetManager,
+  useTranslationTargetEditor,
+} from '../../../src/renderer/shared/translation-target-manager.js';
 import { defaultSettingsView } from '../../../src/renderer/shared/settings-view.js';
 import type { DesktopBridge } from '../../../src/shared/ipc-contract.js';
 import { t } from '../../../src/shared/i18n.js';
@@ -68,8 +71,12 @@ afterEach(() => {
   host.remove();
   Reflect.deleteProperty(window, 'pressay');
 });
+function Harness() {
+  const editor = useTranslationTargetEditor(languages);
+  return createElement(TranslationTargetManager, { editor, onClose: inline ? undefined : close });
+}
 function render(): void {
-  root.render(createElement(TranslationTargetManager, { languages, onClose: close, inline }));
+  root.render(createElement(Harness));
 }
 const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')];
 it('[pressay-rf-2026-11-03-6] 先显示已选顺序，添加目录与返回保持同一个弹窗，关闭归还给父入口', async () => {

@@ -813,9 +813,11 @@ export interface DesktopBridge {
       active: boolean,
       target?: OnboardingPracticeTarget,
       practiceId?: string,
+      expectedMode?: DesktopInputMode,
     ): void;
     reportPracticeDelivered(runId: string, blocked?: boolean): void;
     onPracticeResult(listener: (result: OnboardingPracticeResult) => void): () => void;
+    onPracticeWrongMode(listener: (practiceId: string, mode: DesktopInputMode) => void): () => void;
     /** Press and hold to cross the threshold; the page will prompt "No long press required" and the run will not start. */
     onPracticeHint(listener: (visible: boolean) => void): () => void;
     /**

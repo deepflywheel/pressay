@@ -91,8 +91,18 @@ describe('下载入口', () => {
       expect(ios?.textContent?.trim()).toBe(
         pick(locale, iosListed ? DOWNLOAD_PAGE.iphoneButton : DOWNLOAD_PAGE.iphoneBetaButton),
       );
-      // The iPhone button carries the Apple mark; the Mac button keeps the generic monitor glyph.
-      expect(ios?.querySelector('img')?.getAttribute('src')).toBe('/platform-icons/apple-logo.svg');
+      for (const [id, icon] of Object.entries({
+        macos: 'apple',
+        windows: 'windows',
+        ios: 'apple-logo',
+        android: 'google-play',
+        apk: 'android',
+        harmonyos: 'harmonyos',
+      })) {
+        expect(doc.querySelector(`#${id} img`)?.getAttribute('src'), prefix).toBe(
+          `/platform-icons/${icon}.svg`,
+        );
+      }
       expect(doc.querySelector('.download-store-badge'), `${prefix} 按钮不带小字`).toBeNull();
       const mobile = doc.querySelector('[aria-labelledby="download-mobile"]')!;
       expect(

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 
 import { Button } from '@heroui/react';
 import { shortcutBindingMatchesPressed, type ShortcutBinding } from '../../shared/shortcuts.js';
@@ -33,6 +33,13 @@ interface ShortcutStepProps {
   onNext: () => void;
 }
 export function ShortcutStep(props: ShortcutStepProps): ReactNode {
+  // Register before the first paint and keep the whole page isolated across binding changes.
+  useLayoutEffect(() => {
+    const { onboarding } = bridge();
+    onboarding.setShortcutDemoActive(true);
+    return () => onboarding.setShortcutDemoActive(false);
+  }, []);
+
   const field =
     props.step.mode === 'translation'
       ? 'translationShortcut'
@@ -56,18 +63,13 @@ function ShortcutConfirmation({
         ? 'commandShortcut'
         : 'voiceShortcut';
   const binding = settings.device[field] ?? EMPTY_BINDING;
+  const showKeyboardMap = keyboardMapShows(binding, platform);
   const signature = JSON.stringify(binding);
   const [pressed, setPressed] = useState<string[]>([]);
   const [everPressed, setEverPressed] = useState(false);
   const [matchedBinding, setMatchedBinding] = useState<string | null>(null);
   const matchedOnce = matchedBinding === signature && binding.length > 0;
   const [recorderOpen, setRecorderOpen] = useState(false);
-
-  useEffect(() => {
-    const api = bridge();
-    api.onboarding.setShortcutDemoActive(true);
-    return () => api.onboarding.setShortcutDemoActive(false);
-  }, []);
 
   useEffect(() => {
     // When the recording mode is enabled, it takes over the button flow. Let's move aside for now to avoid monitoring the same events in two places simultaneously.
@@ -90,7 +92,7 @@ function ShortcutConfirmation({
       <OnboardingSplit
         shore={step.mode === 'translation'}
         visual={
-          binding.length === 0 ? null : keyboardMapShows(binding, platform) ? (
+          binding.length === 0 ? null : showKeyboardMap ? (
             <KeyboardMap binding={binding} pressedKeys={pressed} platform={platform} />
           ) : (
             <ShortcutKeyDisplay binding={binding} pressedKeys={pressed} />
@@ -115,12 +117,12 @@ function ShortcutConfirmation({
       >
         <StepTitle>{t(step.title)}</StepTitle>
         <StepDescription>{step.description ? t(step.description) : undefined}</StepDescription>
-        {/* Recommended key to start on a new line per platform: macOS uses Fn, Windows uses Right Alt; copywriting follows Typeless format. */}
+        {/* Never suggest a different shortcut from the one being tested. */}
         <p
           data-testid="onboarding-shortcut-recommendation"
           className="mt-1 text-base leading-[1.7] text-muted"
         >
-          {field === 'voiceShortcut'
+          {field === 'voiceShortcut' && showKeyboardMap
             ? t(
                 platform === 'win32'
                   ? 'onboarding.shortcut_recommend_windows'

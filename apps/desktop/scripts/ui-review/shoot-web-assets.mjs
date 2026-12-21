@@ -124,9 +124,12 @@ export function installBridge(defaults) {
 
   const settingsListeners = new Set();
   const resultListeners = new Set();
+  const wrongModeListeners = new Set();
   const practiceHintListeners = new Set();
   window.__pressayPreviewHint = () => practiceHintListeners.forEach((listener) => listener());
   let practiceId = null;
+  window.__pressayPreviewWrongMode = (mode) =>
+    wrongModeListeners.forEach((listener) => listener(practiceId, mode));
   window.__pressayPreviewResult = (result) =>
     resultListeners.forEach((listener) =>
       listener({ practiceId, destination: 'field', ...result }),
@@ -231,6 +234,10 @@ export function installBridge(defaults) {
       },
       reportPracticeSelection: noop,
       reportPracticeDelivered: noop,
+      onPracticeWrongMode: (listener) => {
+        wrongModeListeners.add(listener);
+        return () => wrongModeListeners.delete(listener);
+      },
       onPracticeHint: (listener) => {
         practiceHintListeners.add(listener);
         return () => practiceHintListeners.delete(listener);
