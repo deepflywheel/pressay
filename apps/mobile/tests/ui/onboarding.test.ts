@@ -22,6 +22,16 @@ describe('移动端首次引导与键盘权限', () => {
     expect(mobile.equals(shared)).toBe(true);
   });
 
+  it('iOS 未开启完全访问时即使读到练习标记也不得把打字面切成语音教学面', () => {
+    const keyboard = code(read('ios/PressayKeyboard/KeyboardViewController.swift'));
+    const coach = keyboard.split('private var onboardingCoach: String? {')[1]!.split('\n  }')[0]!;
+    expect(coach).toContain(
+      'guard hasFullAccess, !secureInput, let mode = defaults.string(forKey: "onboarding_coach")',
+    );
+    expect(keyboard).toContain('let coach = onboardingCoach');
+    expect(keyboard).toContain('if coach != nil, roster.selected.isTyping');
+  });
+
   it('引导教学与练习切回：两端主 App 导出检测与标记、键盘把 coach 写进模型且只认五秒内的标记', () => {
     const bridge = read('ios/PressayMobile/PressayMobileRuntimeBridge.m');
 

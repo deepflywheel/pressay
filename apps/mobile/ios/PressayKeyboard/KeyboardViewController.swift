@@ -786,7 +786,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * No teaching is provided in secure inputs. The host app in other hosts will not hang markers, so there is no need (and it is also impossible to publicly determine) who the host is.
    */
   private var onboardingCoach: String? {
-    guard !secureInput, let mode = defaults.string(forKey: "onboarding_coach"),
+    // A readable practice marker must never replace the typing fallback without Full Access.
+    guard hasFullAccess, !secureInput, let mode = defaults.string(forKey: "onboarding_coach"),
           mode == "dictation" || mode == "translation" || mode == "command",
           Date().timeIntervalSince1970 - defaults.double(forKey: "onboarding_coach_at") < 5 else { return nil }
     return mode
