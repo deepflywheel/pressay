@@ -213,7 +213,14 @@ async function bootstrap(): Promise<void> {
   // The compression asks for `historyRetention()` instead of `preferences()`: it returns null when the account preferences cannot be read.
   // History row not deleted (history-store.applyRetention); returning to the default contract configuration will automatically delete the history for users with a longer retention period.
   historyStore.applyRetention(accountStore.historyRetention());
-  historyStore.startRetentionSweep(() => accountStore.historyRetention());
+  historyStore.startRetentionSweep(
+    () => accountStore.historyRetention(),
+    () => {
+      if (voiceRunController.getState().phase !== 'idle') return;
+      recordingStore.sweepExpired();
+      recordingStore.reconcileCapacity();
+    },
+  );
 
   applyDockVisibility(device.showInDock);
   applyRuntimeDockIcon();

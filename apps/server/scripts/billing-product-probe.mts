@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import type Stripe from 'stripe';
 import type { GetMeResponse, CreateBillingOrderResponse } from '@pressay/contracts';
 
+import { localDesktopHeaders } from './lib/probe-client.mjs';
 import { startEmbeddedPostgres } from '../tests/helpers/embedded-postgres.js';
 import { __setPoolForTests } from '../src/platform/db/database.js';
 import { userRepository } from '../src/data-access/user.repository.js';
@@ -68,7 +69,7 @@ export async function runBillingProductProbe(
       `billing-probe-${randomUUID()}@example.test`,
     );
     const session = await sessionRepository.create(user.id, 3600);
-    const headers = { authorization: `Bearer ${session.token}` };
+    const headers = { ...localDesktopHeaders(), authorization: `Bearer ${session.token}` };
     async function me(): Promise<GetMeResponse> {
       const response = await app.inject({ method: 'GET', url: '/api/v1/me', headers });
       assert.equal(response.statusCode, 200, 'GET me 必须通过正式认证与权益解析');

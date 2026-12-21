@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, type Dispatch, type RefObject } from 'react';
+import { DICTIONARY_SYNC_BATCH_LIMIT, type DictionaryFile } from '@pressay/contracts';
 import {
-  applyDictionaryReceipt,
-  DICTIONARY_SYNC_BATCH_LIMIT,
   mergeDictionaryPull,
-  type DictionaryFile,
-} from '@pressay/contracts';
-import type { createOwnerEpoch } from '@pressay/local-storage';
+  applyDictionaryReceipt,
+  type createOwnerEpoch,
+} from '@pressay/local-storage';
 
 import type { MobileAction, MobileState } from '../../../domain/mobile-state';
 import { canLandAccountAsync } from '../../../domain/owner-scope';

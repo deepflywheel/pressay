@@ -74,7 +74,7 @@ function discoveredProjectionLocations(): Array<{ kind: string; location: string
     if (!app.isDirectory() || app.name === 'server' || app.name.startsWith('.')) continue;
     discovered.push({ kind: 'client', location: relative(REPO_ROOT, join(apps, app.name)) });
   }
-  for (const native of ['android', 'ios']) {
+  for (const native of ['android', 'harmony', 'ios']) {
     const location = join(apps, 'mobile', native);
     if (existsSync(location)) {
       discovered.push({ kind: 'recorded-sample', location: relative(REPO_ROOT, location) });

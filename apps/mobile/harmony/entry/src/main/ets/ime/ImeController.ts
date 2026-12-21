@@ -2007,7 +2007,11 @@ export class ImeController implements KeyboardActions {
   private canDeliver(run: DeliveryIdentity): boolean {
     if (this.destroyed || this.secureInput) return false;
     const auth = this.store.authSnapshot();
-    return auth.ownerId === run.ownerId && auth.accessToken === run.accessToken;
+    return (
+      auth.ownerId === run.ownerId &&
+      auth.accessToken === run.accessToken &&
+      this.store.hasDataSendingConsent(auth.ownerId)
+    );
   }
 
   /** The first unmet run precondition, as its notice key; null when a run may start. */

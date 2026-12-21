@@ -38,6 +38,7 @@ export {
   CLIENT_POLICY_STATUS_SCHEMA,
   CLIENT_POLICY_LINE_FIELDS_SCHEMA,
   CLIENT_POLICY_LINE_SCHEMA,
+  CLIENT_POLICY_LINE_RESPONSE_SCHEMA,
   CLIENT_POLICY_SCHEMA,
 } from './common/client-policy.js';
 export type {
@@ -120,8 +121,7 @@ export {
   pinDictionaryEntry,
   sameDictionaryContent,
   mergeDictionaryEntry,
-  mergeDictionaryPull,
-  applyDictionaryReceipt,
+  enforceDictionaryCapacity,
   selectVocabularyInjection,
   countDictionaryHits,
   noteDictionaryUsage,
@@ -533,7 +533,6 @@ export {
   SPEECH_FLOW_START_TIMEOUT_MS,
   SPEECH_FLOW_AUDIO_FRAME_MS,
   SPEECH_FLOW_TICKET_TIMEOUT_MS,
-  awaitPrimarySpeechReady,
   SPEECH_FLOW_CONNECT_TIMEOUT_MS,
   SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS,
   SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS,
@@ -628,13 +627,6 @@ export {
   speechStreamLossLeavesGap,
 } from './common/speech-continuity.js';
 export type { SpeechStopRoute, SpeechStreamLossAction } from './common/speech-continuity.js';
-export { hedgeTicketRequest } from './common/ticket-hedge.js';
-export type {
-  TicketAttemptVerdict,
-  TicketHedgeOptions,
-  TicketHedgeStats,
-} from './common/ticket-hedge.js';
-
 export {
   BILLING_OFFER_SCHEMA,
   BILLING_ACCEPTANCE_SCHEMA,
@@ -738,9 +730,3 @@ export type {
   EnterpriseInquiriesQuery,
   EnterpriseInquiriesResponse,
 } from './http/v1/enterprise.contract.js';
-
-export {
-  CLIENT_POLICY_SNAPSHOT_SCHEMA,
-  ClientPolicySession,
-} from './common/client-policy-session.js';
-export type { ClientPolicySnapshot } from './common/client-policy-session.js';

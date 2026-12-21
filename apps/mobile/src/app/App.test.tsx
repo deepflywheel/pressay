@@ -1,4 +1,4 @@
-import { ClientPolicySession } from '@pressay/contracts';
+import { ClientPolicySession } from '@pressay/local-storage';
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

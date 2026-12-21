@@ -389,7 +389,7 @@ class PressayKeyboardService :
   private fun rebindRunOwner() {
     val current = store.authSnapshot()
     val owner = current.ownerId
-    if (owner == runOwnerId && (runHistoryAuth == null || runHistoryAuth == current)) return
+    if (owner == runOwnerId && (runHistoryAuth == null || (runHistoryAuth == current && store.hasDataSendingConsent(owner)))) return
     // The voice client is invalidated along with the warm-up ticket and the ongoing run (credentials issued by the account)
     // Owner changes are invalid: Do not allow the narration of the new account to run on top of the run of the old account, and settle according to the old account.
     // The warm-up for the new account is handled by the ensureWarmVoiceClient slot at the end of onStartInputView.
@@ -1089,7 +1089,7 @@ class PressayKeyboardService :
   override fun onTerminal(requestId: String, outcome: PressayVoiceOutcome) {
     // An explicit abort or a new press may have won while this result waited on the main queue.
     if (!PressayKeyboardTerminal.accepts(requestId, runId, recording)) return
-    if (runHistoryAuth != store.authSnapshot()) {
+    if (runHistoryAuth != store.authSnapshot() || !store.hasDataSendingConsent(runOwnerId)) {
       rebindRunOwner()
       publishModel()
       return
@@ -1237,7 +1237,7 @@ class PressayKeyboardService :
       onSuccess = { result, wordCount, delivery ->
         if (!editApplying || runId != id) return@rewriteSelection
         activeRewrite = null
-        if (secureInput || runOwnerId != expectedOwner || runHistoryAuth != store.authSnapshot()) {
+        if (secureInput || runOwnerId != expectedOwner || runHistoryAuth != store.authSnapshot() || !store.hasDataSendingConsent(expectedOwner)) {
           finishEdit(null)
           return@rewriteSelection
         }
@@ -1258,7 +1258,7 @@ class PressayKeyboardService :
         activeRewrite = null
         // Neither ineffective instructions nor service failures will change the selection; if the account has changed, it will be silently closed.
         runMetadata.remove(id)
-        if (!secureInput && runOwnerId == expectedOwner && runHistoryAuth == store.authSnapshot()) {
+        if (!secureInput && runOwnerId == expectedOwner && runHistoryAuth == store.authSnapshot() && store.hasDataSendingConsent(expectedOwner)) {
           reportRunTerminal("run_failed", reason = "command_failed")
           finishEdit(null)
           showFailureNotice(

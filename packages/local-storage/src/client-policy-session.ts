@@ -3,7 +3,7 @@ import {
   CLIENT_POLICY_LINE_RESPONSE_SCHEMA,
   CLIENT_POLICY_SCHEMA,
   type ClientPolicy,
-} from './client-policy.js';
+} from '@pressay/contracts';
 
 export const CLIENT_POLICY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 export const CLIENT_POLICY_SNAPSHOT_SCHEMA = z.object({

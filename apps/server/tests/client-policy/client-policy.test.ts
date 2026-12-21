@@ -1,6 +1,11 @@
 import Fastify from 'fastify';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import type { ClientKind, ClientPolicyLine } from '@pressay/contracts';
+import {
+  GET_BILLING_ACCOUNT_ENDPOINT,
+  type ClientKind,
+  type ClientPolicyLine,
+} from '@pressay/contracts';
+import { routeOptions } from '../../src/platform/http/http-semantics.js';
 
 import {
   installClientAdmissionGate,
@@ -23,6 +28,10 @@ function createPolicyApp(versionLines: ClientPolicyLine) {
 const versionLines = { minimumVersion: '1.0.1', recommendedVersion: '1.1.0' };
 
 it.each([
+  {
+    reason: '身份头重复',
+    headers: { 'x-df-client': ['pressay-ios/1.1.0', 'pressay-ios/1.1.0'] as unknown as string },
+  },
   { reason: '渠道未知', headers: { 'x-df-client': 'pressay-other/1.0.0' } },
   { reason: '版本段有前导零', headers: { 'x-df-client': 'pressay-ios/01.0.0' } },
   { reason: '版本有预发布后缀', headers: { 'x-df-client': 'pressay-ios/1.0.1-beta' } },
@@ -54,22 +63,66 @@ it('缺少身份头时策略查询返回 400', async () => {
   expect(readPolicy).not.toHaveBeenCalled();
 });
 
-it('[client-policy.unreported-admitted] 业务请求完全未自报时按旧客户端放行，不读策略线', async () => {
+it('[client-policy.unreported-rejected] 业务请求缺少身份头时返回 400，不读取策略或执行业务', async () => {
   const { app, readPolicy, businessHandler } = createPolicyApp(versionLines);
 
   const response = await app.inject({ url: '/api/v1/probe' });
 
+  expect(response.statusCode).toBe(400);
+  expect(response.json()).toMatchObject({ code: 'invalid_client_header' });
+  expect(businessHandler).not.toHaveBeenCalled();
+  expect(readPolicy).not.toHaveBeenCalled();
+});
+
+it.each([
+  '/api/v1/browser/auth/email-otp/challenges',
+  '/api/v1/auth/oauth/google/start',
+  '/api/v1/auth/oauth/apple/start',
+  '/api/v1/auth/website-sessions',
+  '/api/v1/auth/handoff-tickets',
+  '/api/v1/admin/auth/sessions',
+])('浏览器入口 POST %s 缺少客户端身份头时仍进入自身处理流程', async (url) => {
+  const { app, readPolicy, businessHandler } = createPolicyApp(versionLines);
+  app.post(url, businessHandler);
+
+  const response = await app.inject({ method: 'POST', url });
+
   expect(response.statusCode).toBe(200);
   expect(businessHandler).toHaveBeenCalledOnce();
   expect(readPolicy).not.toHaveBeenCalled();
+});
 
-  // Duplicate header is not "unreported": invalid format, still rejected.
-  const repeated = await app.inject({
-    url: '/api/v1/probe',
-    headers: { 'x-df-client': ['pressay-ios/1.1.0', 'pressay-ios/1.1.0'] as unknown as string },
-  });
+it.each([
+  { scenario: '网页会话 Cookie 消失', headers: {}, status: 401, code: 'unauthorized' },
+  {
+    scenario: '网页会话 Cookie 损坏',
+    headers: { cookie: 'pressay_session=bad' },
+    status: 401,
+    code: 'unauthorized',
+  },
+  {
+    scenario: '混用 Cookie 和 Bearer',
+    headers: { cookie: 'pressay_session=bad', authorization: 'Bearer test' },
+    status: 400,
+    code: 'invalid_request',
+  },
+  {
+    scenario: '仅有 Bearer',
+    headers: { authorization: 'Bearer test' },
+    status: 400,
+    code: 'invalid_client_header',
+  },
+])('账单账户请求缺少身份头且$scenario时返回 $status $code', async ({ headers, status, code }) => {
+  const { app, readPolicy, businessHandler } = createPolicyApp(versionLines);
+  const url = '/api/v1/billing/account';
+  app.get(url, routeOptions(GET_BILLING_ACCOUNT_ENDPOINT), businessHandler);
 
-  expect(repeated.statusCode).toBe(400);
+  const response = await app.inject({ url, headers });
+
+  expect(response.statusCode).toBe(status);
+  expect(response.json()).toMatchObject({ code });
+  expect(businessHandler).not.toHaveBeenCalled();
+  expect(readPolicy).not.toHaveBeenCalled();
 });
 
 const desktopOrApkDownload = 'https://pressay.ai/en/download/';

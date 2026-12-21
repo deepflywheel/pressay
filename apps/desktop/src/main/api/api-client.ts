@@ -1,4 +1,9 @@
 import {
+  hedgeTicketRequest,
+  type TicketHedgeStats,
+  type TicketAttemptVerdict,
+} from '@pressay/speech-client';
+import {
   COMMAND_REQUEST_TIMEOUT_MS,
   SPEECH_RUN_DEV_CONFIG_HEADER,
   SPEECH_RUN_FLOW_HEADER,
@@ -48,9 +53,6 @@ import {
   commandContract,
   dictionaryCandidatesContract,
   SPEECH_FLOW_TICKET_TIMEOUT_MS,
-  hedgeTicketRequest,
-  type TicketAttemptVerdict,
-  type TicketHedgeStats,
   API_ERROR_CODES,
   API_ERROR_STATUS,
   DF_CLIENT_HEADER,

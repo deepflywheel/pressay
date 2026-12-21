@@ -23,6 +23,7 @@ import type {
   UsageQuota,
 } from '@pressay/contracts';
 import { encryptContext } from '../storage/encrypt-context.js';
+import { VoiceRunLifetime } from '@pressay/speech-client';
 import { trimContextSelection, writingContext } from './dictation-context.js';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
@@ -343,7 +344,7 @@ class VoiceRunController {
   /** Client receives the final draft at the local time; used exclusively for subsequent delivery breakdown. */
   private finalReceivedAt = 0;
   /** Claim the final state before asynchronous writing or instruction execution; late results of the same run cannot trigger a second delivery. */
-  private claimedResultRunId: string | null = null;
+  private lifetime = new VoiceRunLifetime();
   /**
    * Record this request when the end button is pressed at stage `starting`.
    *
@@ -455,7 +456,7 @@ class VoiceRunController {
     this.state = { ...this.state, ...patch };
     if (!this.isCapturing) this.outputMute.stop();
     if (previousRunId && (this.state.phase === 'idle' || isTerminalRunPhase(this.state.phase))) {
-      recordingStore.discardTransient(previousRunId);
+      this.releaseRun(previousRunId);
     }
     if (isTerminalRunPhase(this.state.phase)) {
       this.context = null;
@@ -485,8 +486,22 @@ class VoiceRunController {
     }
   }
 
+  private releaseRun(runId: string): void {
+    this.lifetime.release(() => {
+      this.clearCaptureDeadline();
+      this.clearRefineTimer();
+      this.clearSpeechReconnectNotice();
+      this.armingChannel = null;
+      this.preparedChannelTicket = null;
+      this.quotaContinuationTicket = undefined;
+      recordingStore.discardTransient(runId);
+      fileRecovery.cancel(runId);
+      speechStreamHost.abort(runId);
+    });
+  }
+
   private resetVoiceState(): void {
-    if (this.state.runId) recordingStore.discardTransient(this.state.runId);
+    if (this.state.runId) this.releaseRun(this.state.runId);
     this.outputMute.stop();
     this.state = IDLE_STATE;
     windowManager.broadcast('voice:state-changed', this.state);
@@ -494,7 +509,6 @@ class VoiceRunController {
 
   /** Return to the standby state: The status, network requirements, and activity markers are reattached. */
   private settleIdle(): void {
-    if (this.state.runId) fileRecovery.cancel(this.state.runId);
     this.sentContext = null;
     this.clearSpeechReconnectNotice();
     this.resetVoiceState();
@@ -535,7 +549,7 @@ class VoiceRunController {
     } else if (
       this.isCapturing &&
       this.state.runId !== null &&
-      this.claimedResultRunId !== this.state.runId &&
+      this.lifetime.resultPending &&
       this.readyFeedbackRunId === this.state.runId
     ) {
       this.outputMute.start();
@@ -587,7 +601,7 @@ class VoiceRunController {
     this.ownerGuard = ownerEpoch.guard();
     const raw = initialRaw ?? (await nativeHelper.focusContext());
     const observation = parseFocusObservation(raw, process.pid);
-    if (!this.session || this.session.boundAt !== boundAt) return;
+    if (this.session?.runId !== runId || !this.ownerGuard.valid()) return;
 
     let target = observation.target;
     if (
@@ -780,7 +794,7 @@ class VoiceRunController {
     this.refiningReported = false;
     this.recoverySnapshot = null;
     this.finalReceivedAt = 0;
-    this.claimedResultRunId = null;
+    this.lifetime = new VoiceRunLifetime();
     this.suppressedRunId = null;
     this.selection = null;
     this.commandContext = undefined;
@@ -936,7 +950,6 @@ class VoiceRunController {
       void this.recordRunTerminal('run_failed', runId, this.state.mode, 'input_blocked');
       this.clearCaptureDeadline();
       windowManager.send('audio', 'voice:cancel-requested');
-      speechStreamHost.abort(runId);
       voiceChannelWarmSlot.resumeAfterRun();
       this.resetVoiceState();
       desktopNotifications.noteVoiceActivity(true);
@@ -1792,11 +1805,9 @@ class VoiceRunController {
     this.clearRefineTimer();
     if (this.state.phase === 'idle') return;
     const runId = this.state.runId;
-    if (runId) fileRecovery.cancel(runId);
     windowManager.send('audio', 'voice:cancel-requested');
     if (runId) {
       recordingStore.interrupt(runId);
-      speechStreamHost.abort(runId);
     }
     this.settleIdle();
     logger.event('info', {
@@ -1837,17 +1848,15 @@ class VoiceRunController {
     this.recoverySnapshot = null;
     this.clearCaptureDeadline();
     windowManager.send('audio', 'voice:cancel-requested');
-    if (runId) speechStreamHost.abort(runId);
     this.practice.clearRun(runId);
     this.armingChannel = null;
     this.preparedChannelTicket = null;
     voiceChannelWarmSlot.resumeAfterRun();
-    this.state = IDLE_STATE;
+    this.resetVoiceState();
     // The candidate has been bound to the target in `T_press`. It must be cleared when destroyed: `bindSessionTarget` will not bind again if a session already exists.
     // A candidate that is pressed and released on the Pressay own window will be retained as `target: null`. The next actual oral statement will use it.
     // The delivery was marked as target-lost, and it could only be copied to the clipboard—the user saw that the "input field was flashing but nothing was entered."
     this.clearSession();
-    windowManager.broadcast('voice:state-changed', this.state);
     desktopNotifications.noteVoiceActivity(true);
     logger.event('info', {
       eventName: 'voice.run.discarded',
@@ -2217,7 +2226,6 @@ class VoiceRunController {
    */
   fail({ message, retryable = true, kind, action }: VoiceFailure): void {
     this.clearCaptureDeadline();
-    if (this.state.runId) fileRecovery.cancel(this.state.runId);
     /*
      * The settled runs no longer have any visible or audible traces (speech session recovery's reverse obligation).
      *
@@ -2276,7 +2284,6 @@ class VoiceRunController {
     windowManager.send('audio', 'voice:cancel-requested');
     if (terminalRunId) {
       recordingStore.interrupt(terminalRunId);
-      speechStreamHost.abort(terminalRunId);
     }
     desktopNotifications.dismissFinishing();
     desktopNotifications.noteNetworkDemand(false);
@@ -2309,7 +2316,7 @@ class VoiceRunController {
       void this.waitForQuota();
     } else if (action === 'reauth') {
       // reauth only shows the login prompt derived from the state; run failed is mentioned twice for the same reason.
-      authStore.invalidateSession();
+      if (this.ownerGuard) authStore.invalidateSession(this.ownerGuard);
       this.playFeedbackSound('attention-required');
     } else {
       // Completed ASR instruction errors no longer trigger recompilation recognition; only actually incomplete audio is candidate for recovery.
@@ -2512,9 +2519,15 @@ class VoiceRunController {
       ...incoming,
       wordCount: incoming.wordCount ?? countWords(incoming.refinedText),
     };
-    if (this.state.runId !== payload.runId) return;
-    if (this.state.phase === 'idle' || isTerminalRunPhase(this.state.phase)) return;
-    if (this.claimedResultRunId === payload.runId) {
+    if (
+      !this.ownerGuard?.valid() ||
+      this.state.phase === 'idle' ||
+      isTerminalRunPhase(this.state.phase)
+    )
+      return;
+    const claim = this.lifetime.claim(this.state, payload.runId);
+    if (claim === 'inactive') return;
+    if (claim === 'duplicate') {
       logger.event('warn', {
         eventName: 'voice.run.result_ignored',
         operationId: payload.runId,
@@ -2524,7 +2537,6 @@ class VoiceRunController {
       });
       return;
     }
-    this.claimedResultRunId = payload.runId;
     // A final result may arrive before the forced-stop event.
     this.outputMute.stop();
     // The timeOrigin of the Renderer and the Main may differ by several minutes after hibernation/calibration.

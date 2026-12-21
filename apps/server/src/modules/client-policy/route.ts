@@ -84,30 +84,23 @@ function isClientBusiness(request: FastifyRequest): boolean {
   if (!route || route.startsWith('/api/v1/admin/') || browserRoutes.has(route)) return false;
   const auth = endpointAuthFor(request);
   if (auth === 'website-session' || auth === 'optional-website-session') return false;
-  if (
-    auth === 'billing-session' &&
-    !request.headers.authorization &&
-    hasBillingCookie(request.headers.cookie)
-  )
-    return false;
+  if (auth === 'billing-session') {
+    // The website can lose its cookie between requests. Preserve its 401 and
+    // let requireBillingSession reject a mixed Cookie and Bearer request.
+    if (hasBillingCookie(request.headers.cookie)) return false;
+    return (
+      request.headers.authorization !== undefined || request.headers[DF_CLIENT_HEADER] !== undefined
+    );
+  }
   return request.method !== 'GET' || route !== GET_CLIENT_POLICY_ENDPOINT.path;
 }
 
-/**
- * Unreported requests are allowed under the transitional client-version policy.
- *
- * Released version still required in compatible ledger—macOS/Windows 1.3.1 for oral WebSocket handshake.
- * Android 1.1.0 Keyboard's oral handshake and several native requests—never carried `X-DF-Client`;
- * Treating omissions as illegal will cause all these versions of the oral statements to fail at the moment of backend switching.
- * Those who take the lead must comply with legal requirements and undergo tri-state adjudication; those who do not take any part will be allowed to proceed according to the old client rules.
- */
 export function installClientAdmissionGate(
   app: FastifyInstance,
   read: ReadPolicy = readClientPolicy,
 ): void {
   app.addHook('onRequest', async (request, reply) => {
     if (!isClientBusiness(request)) return;
-    if (request.headers[DF_CLIENT_HEADER] === undefined) return;
     const identity = clientIdentityOf(request);
     if (!identity) return sendServiceResult(reply, invalidHeader());
     if (resolveClientPolicy(identity, await read(identity.kind)).status === 'unsupported') {

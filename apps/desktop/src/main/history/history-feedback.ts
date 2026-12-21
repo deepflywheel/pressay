@@ -354,7 +354,7 @@ export class HistoryFeedback {
           if (!created.ok) {
             if (current()) {
               logFailure('create', created);
-              if (created.action === 'reauth') authStore.invalidateSession();
+              if (created.action === 'reauth') authStore.invalidateSession(session.token);
             }
             throw created;
           }
@@ -374,7 +374,7 @@ export class HistoryFeedback {
           );
           if (!confirmed.ok && current()) {
             logFailure('confirm', confirmed);
-            if (confirmed.action === 'reauth') authStore.invalidateSession();
+            if (confirmed.action === 'reauth') authStore.invalidateSession(session.token);
           }
           return confirmed.ok;
         },

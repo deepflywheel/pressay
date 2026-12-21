@@ -101,6 +101,8 @@ export class RecordingStore extends EventEmitter {
   private readonly writers = new Map<string, Writer>();
   private readonly transient = new Map<string, TransientRecording>();
   private readonly discarded = new Map<string, OwnerGuard>();
+  // Sealed files consume their on-disk size. Active writers reserve one complete recording.
+  private reservedBytes: number | null = null;
   private readonly protectedDirectories = new Map<string, string>();
   constructor(
     private readonly scope: RecordingScope = defaultScope,
@@ -129,6 +131,46 @@ export class RecordingStore extends EventEmitter {
     if (id && this.discarded.get(id)?.valid()) return true;
     return this.scope.directory !== null && readRetention(this.scope.directory) === 'none';
   }
+  private measureCapacity(): number {
+    const roots = new Set(
+      (this.scope.directories?.() ?? []).map((owner) =>
+        path.join(owner, LOCAL_DIRECTORY.recordings),
+      ),
+    );
+    const root = this.root();
+    if (root) roots.add(root);
+    let bytes = this.writers.size * RECORDING_MAX_AUDIO_BYTES;
+    for (const directory of roots) {
+      if (!existsSync(directory)) continue;
+      for (const id of readdirSync(directory)) {
+        const folder = path.join(directory, id);
+        if (this.writers.get(id)?.directory === folder) continue;
+        const audio = path.join(folder, RECORDING_FILE.audio);
+        if (existsSync(audio)) bytes += statSync(audio).size;
+      }
+    }
+    this.reservedBytes = bytes;
+    return bytes;
+  }
+
+  /** Prime on owner binding and reconcile during idle maintenance. A failed scan must not admit a writer. */
+  reconcileCapacity(): void {
+    if (this.writers.size || !this.scope.directory) return;
+    try {
+      this.measureCapacity();
+    } catch {
+      this.reservedBytes = null;
+    }
+  }
+
+  private checkCapacity(): void {
+    const used = this.reservedBytes ?? this.measureCapacity();
+    if (used + RECORDING_MAX_AUDIO_BYTES <= RECORDING_CAPACITY_BYTES) return;
+    this.sweepExpired();
+    if (this.measureCapacity() + RECORDING_MAX_AUDIO_BYTES > RECORDING_CAPACITY_BYTES)
+      throw new Error('Recording capacity exhausted');
+  }
+
   begin(
     id: string,
     inputMode: NonNullable<RecordingManifest['inputMode']>,
@@ -147,7 +189,6 @@ export class RecordingStore extends EventEmitter {
       createdAt: new Date(this.now()).toISOString(),
     };
     // Practice uses the full recovery pipeline without creating an account file or a history row.
-    if (storage !== 'memory-only') this.list();
     if (storage === 'memory-only' || this.isRetentionDisabled()) {
       if (storage !== 'persistent') {
         this.transient.set(id, {
@@ -162,22 +203,7 @@ export class RecordingStore extends EventEmitter {
       return;
     }
     const root = this.root()!;
-    let used = 0;
-    const roots = new Set([
-      root,
-      ...(this.scope.directories?.() ?? []).map((directory) =>
-        path.join(directory, LOCAL_DIRECTORY.recordings),
-      ),
-    ]);
-    for (const recordingRoot of roots)
-      if (existsSync(recordingRoot))
-        for (const entry of readdirSync(recordingRoot)) {
-          const audio = path.join(recordingRoot, entry, RECORDING_FILE.audio);
-          if (existsSync(audio)) used += statSync(audio).size;
-        }
-    // Leave space for maximum length to avoid discovering insufficient budget after opening; do not evict unexpired recordings.
-    if (used + RECORDING_MAX_AUDIO_BYTES > RECORDING_CAPACITY_BYTES)
-      throw new Error('Recording capacity exhausted');
+    this.checkCapacity();
     mkdirSync(root, { recursive: true, mode: 0o700 });
     if (this.scope.protectDirectory) {
       const stats = statSync(root);
@@ -199,6 +225,7 @@ export class RecordingStore extends EventEmitter {
       closeSync(fd);
       throw error;
     }
+    if (this.reservedBytes !== null) this.reservedBytes += RECORDING_MAX_AUDIO_BYTES;
     this.writers.set(id, { fd, manifest, directory, guard, sequence: 0, syncedBytes: 0, encoder });
   }
   append(id: string, sequence: number, pcm: Uint8Array): void {
@@ -336,6 +363,7 @@ export class RecordingStore extends EventEmitter {
       closeSync(writer.fd);
     }
     const audio = readFileSync(path.join(writer.directory, RECORDING_FILE.audio));
+    if (this.reservedBytes !== null) this.reservedBytes += audio.length - RECORDING_MAX_AUDIO_BYTES;
     if (
       writer.manifest.sampleCount > 0 &&
       inspectRecordingAudio(audio).sampleCount !== writer.manifest.sampleCount
@@ -362,6 +390,7 @@ export class RecordingStore extends EventEmitter {
     for (const id of this.writers.keys()) this.interrupt(id);
     for (const id of this.transient.keys()) this.discardTransient(id);
     this.discarded.clear();
+    this.reservedBytes = null;
     this.emit('changed');
   }
   /** Do not switch accounts, do not play audio, clean up based on the historical retention options of each account. */
@@ -372,55 +401,76 @@ export class RecordingStore extends EventEmitter {
     for (const ownerDirectory of directories) {
       const retention = readRetention(ownerDirectory);
       if (retention === null || retention === 'forever') continue;
-      const root = path.join(ownerDirectory, LOCAL_DIRECTORY.recordings);
-      let metadata: Map<string, RecordingManifest | null>;
-      let ids: Set<string>;
       try {
-        metadata = withAccountDatabase(ownerDirectory, (store) => store.recordings());
-        ids = new Set([...metadata.keys(), ...(existsSync(root) ? readdirSync(root) : [])]);
+        const metadata = withAccountDatabase(ownerDirectory, (store) => store.recordings());
+        if (this.pruneOwner(ownerDirectory, metadata, retention)) removed = true;
       } catch {
-        continue;
-      }
-      for (const id of ids) {
-        if (!RECORDING_MANIFEST_SCHEMA.shape.id.safeParse(id).success) continue;
-        const directory = path.join(root, id);
-        const writer = this.writers.get(id);
-        const active = writer?.directory === directory ? writer : undefined;
-        if (active && retention !== 'none') continue;
-        try {
-          const date = RECORDING_MANIFEST_SCHEMA.shape.createdAt.safeParse(
-            metadata.get(id)?.createdAt,
-          );
-          const createdAt = date.success
-            ? Date.parse(date.data)
-            : Math.max(
-                0,
-                ...[
-                  directory,
-                  path.join(directory, RECORDING_FILE.audio),
-                  path.join(directory, RECORDING_FILE.manifest),
-                ]
-                  .filter((file) => existsSync(file))
-                  .map((file) => statSync(file).mtimeMs),
-              );
-          if (!createdAt && retention !== 'none') continue;
-          if (retention === 'none' || expired(expiry(createdAt, retention), this.now())) {
-            if (active) {
-              this.discarded.set(id, active.guard);
-              this.writers.delete(id);
-              active.encoder.free();
-              closeSync(active.fd);
-            }
-            withAccountDatabase(ownerDirectory, (store) => store.deleteRecording(id));
-            rmSync(directory, { recursive: true, force: true });
-            removed = true;
-          }
-        } catch {
-          /* Retain the unreadable item without affecting the expiration cleaning of other accounts. */
-        }
+        // One unreadable account must not block cleanup for the rest of the device.
       }
     }
     if (removed) this.emit('changed');
+  }
+
+  /** Delete metadata in one transaction per owner. Only remove files after it commits. */
+  private pruneOwner(
+    ownerDirectory: string,
+    metadata: Map<string, RecordingManifest | null>,
+    retention: HistoryRetention | null,
+  ): boolean {
+    if (retention === null || retention === 'forever') return false;
+    const root = path.join(ownerDirectory, LOCAL_DIRECTORY.recordings);
+    const ids = new Set([...metadata.keys(), ...(existsSync(root) ? readdirSync(root) : [])]);
+    const expiredIds: string[] = [];
+    for (const id of ids) {
+      if (!RECORDING_MANIFEST_SCHEMA.shape.id.safeParse(id).success) continue;
+      const directory = path.join(root, id);
+      const writer = this.writers.get(id);
+      const active = writer?.directory === directory ? writer : undefined;
+      if (active && retention !== 'none') continue;
+      try {
+        const date = RECORDING_MANIFEST_SCHEMA.shape.createdAt.safeParse(
+          metadata.get(id)?.createdAt,
+        );
+        const createdAt = date.success
+          ? Date.parse(date.data)
+          : Math.max(
+              0,
+              ...[
+                directory,
+                path.join(directory, RECORDING_FILE.audio),
+                path.join(directory, RECORDING_FILE.manifest),
+              ]
+                .filter((file) => existsSync(file))
+                .map((file) => statSync(file).mtimeMs),
+            );
+        if (!createdAt && retention !== 'none') continue;
+        if (retention === 'none' || expired(expiry(createdAt, retention), this.now())) {
+          if (active) {
+            this.discarded.set(id, active.guard);
+            this.writers.delete(id);
+            active.encoder.free();
+            closeSync(active.fd);
+          }
+          expiredIds.push(id);
+        }
+      } catch {
+        // Leave unreadable files for a later sweep.
+      }
+    }
+    if (!expiredIds.length) return false;
+    withAccountDatabase(ownerDirectory, (store) => {
+      for (const id of expiredIds) store.deleteRecording(id);
+    });
+    this.reservedBytes = null;
+    for (const id of expiredIds) {
+      metadata.delete(id);
+      try {
+        rmSync(path.join(root, id), { recursive: true, force: true });
+      } catch {
+        // Unlinked files are still counted against capacity and retried by the next sweep.
+      }
+    }
+    return true;
   }
   get(id: string): RecordingManifest | null {
     const memory = this.transient.get(id);
@@ -455,11 +505,13 @@ export class RecordingStore extends EventEmitter {
     }
   }
   list(): RecordingManifest[] {
-    this.sweepExpired();
     const root = this.root();
-    if (!root || !this.scope.directory) return [];
+    const owner = this.scope.directory;
+    if (!root || !owner) return [];
     const result: RecordingManifest[] = [];
-    const recordings = withAccountDatabase(this.scope.directory, (store) => store.recordings());
+    const recordings = withAccountDatabase(owner, (store) => store.recordings());
+    if (this.pruneOwner(owner, recordings, readRetention(owner))) this.emit('changed');
+    if (owner !== this.scope.directory) return [];
     for (const [id, raw] of recordings) {
       if (this.writers.has(id)) continue;
       const parsed = RECORDING_MANIFEST_SCHEMA.safeParse(raw);
@@ -531,6 +583,7 @@ export class RecordingStore extends EventEmitter {
     if (info.sampleCount !== (bytes.length - 44) / 2)
       throw new Error('Development conversion lost samples');
     renameSync(temporary, path.join(directory, RECORDING_FILE.audio));
+    this.reservedBytes = null;
     const next = {
       ...manifest,
       state: manifest.state === 'capturing' ? ('incomplete' as const) : manifest.state,
@@ -544,16 +597,19 @@ export class RecordingStore extends EventEmitter {
     rmSync(legacy);
     return next;
   }
-  private playable(id: string): PlayableRecording | null {
+  private playable(
+    id: string,
+    known?: RecordingManifest,
+    retention?: HistoryRetention | null,
+  ): PlayableRecording | null {
     const guard = this.scope.guard();
     if (!guard.ownerId || !guard.valid() || !this.root() || this.writers.has(id)) return null;
     try {
-      const manifest = this.get(id);
+      const manifest = known ?? this.get(id);
       if (!manifest || manifest.id !== id || manifest.state === 'capturing') return null;
-      const expiresAt = expiry(
-        Date.parse(manifest.createdAt),
-        readRetention(this.scope.directory!),
-      );
+      const policy = retention === undefined ? readRetention(this.scope.directory!) : retention;
+      if (policy === 'none') return null;
+      const expiresAt = expiry(Date.parse(manifest.createdAt), policy);
       if (expired(expiresAt, this.now())) {
         this.remove(id);
         return null;
@@ -584,8 +640,14 @@ export class RecordingStore extends EventEmitter {
     }
   }
   listPlayable(): PlayableRecording[] {
-    return this.list().flatMap((manifest) => {
-      const playable = this.playable(manifest.id);
+    const guard = this.scope.guard();
+    const owner = this.scope.directory;
+    if (!owner || !guard.valid()) return [];
+    const manifests = this.list();
+    if (!guard.valid() || owner !== this.scope.directory) return [];
+    const retention = readRetention(owner);
+    return manifests.flatMap((manifest) => {
+      const playable = this.playable(manifest.id, manifest, retention);
       return playable ? [playable] : [];
     });
   }
@@ -680,6 +742,7 @@ export class RecordingStore extends EventEmitter {
       writer.encoder.free();
       closeSync(writer.fd);
     }
+    this.reservedBytes = null;
     const directory = writer?.directory ?? this.directory(id);
     withAccountDatabase(path.dirname(path.dirname(directory)), (store) =>
       store.deleteRecording(id),
@@ -689,7 +752,10 @@ export class RecordingStore extends EventEmitter {
   }
 }
 export const recordingStore = new RecordingStore();
-localData.on('changed', () => recordingStore.closeAll());
+localData.on('changed', () => {
+  recordingStore.closeAll();
+  recordingStore.reconcileCapacity();
+});
 accountStore.on('changed', () => {
   recordingStore.sweepExpired();
   recordingStore.emit('changed');

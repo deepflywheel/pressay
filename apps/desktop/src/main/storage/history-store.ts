@@ -249,10 +249,11 @@ class HistoryStore extends EventEmitter {
    * Periodic cleanup. Retain the current reading for each retention period, so changing the setting does not require restarting the timer.
    * Idempotence: Repeated calls do not stack timers.
    */
-  startRetentionSweep(readRetention: () => HistoryRetention | null): void {
+  startRetentionSweep(readRetention: () => HistoryRetention | null, afterSweep?: () => void): void {
     if (this.sweepTimer) return;
     this.sweepTimer = setInterval(() => {
       this.applyRetention(readRetention());
+      afterSweep?.();
     }, RETENTION_SWEEP_INTERVAL_MS);
   }
 

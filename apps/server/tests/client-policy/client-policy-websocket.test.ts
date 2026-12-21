@@ -42,6 +42,12 @@ const speechPath = '/ws/speech/runs/run-missing?ticket=invalid';
 
 it.each([
   {
+    scenario: '缺少身份头',
+    headers: {},
+    status: 400,
+    code: 'invalid_client_header',
+  },
+  {
     scenario: '身份头格式错误',
     headers: { 'X-DF-Client': 'broken' },
     status: 400,
@@ -63,12 +69,9 @@ it.each([
   expect(response.body).toMatchObject({ code });
 });
 
-// The supported versions, as well as the previously released versions that did not include the full handshake (macOS/Windows 1.3.1, Android 1.1.0), have been included in the ticket verification.
-it.each([
-  { scenario: 'iOS 版本达到最低线', headers: { 'X-DF-Client': 'pressay-ios/1.1.0' } },
-  { scenario: '客户端未自报版本', headers: {} },
-])('$scenario时语音 WebSocket 完成握手，再拒绝无效票据', async ({ headers }) => {
+it('iOS 版本达到最低线时语音 WebSocket 完成握手，再拒绝无效票据', async () => {
   const address = await startSpeechServer(versionLines);
+  const headers = { 'X-DF-Client': 'pressay-ios/1.1.0' };
 
   const socket = new WebSocket(address + speechPath, { headers });
   try {

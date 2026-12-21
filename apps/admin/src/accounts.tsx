@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button, Chip, Card, Meter, EmptyState, Typography } from '@heroui/react';
 import { Icon } from '@iconify/react';
 import copy from '@iconify-icons/gravity-ui/copy';
@@ -18,7 +18,7 @@ import {
   Pages,
 } from './parts.js';
 
-import { useI18n } from './i18n.js';
+import { useI18n, type MessageKey } from './i18n.js';
 import { ENTITLEMENT_CHIP_COLORS, StatusChip } from './ui.js';
 import { ENTITLEMENT_SOURCE_LABELS } from './api.js';
 import type { AdminUser } from '@pressay/contracts';
@@ -167,24 +167,46 @@ function UserSheet({ user, close }: { user: AdminUser | null; close(): void }) {
 }
 export function Attention({
   users,
+  usersError,
   exhausted,
   onWatch,
+  onPreviewVisible,
 }: {
-  users: AdminUser[];
+  users: AdminUser[] | null;
+  usersError?: MessageKey | null;
   exhausted: number;
   onWatch?: () => void;
+  onPreviewVisible?: (visible: boolean) => void;
 }) {
+  const preview = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!onPreviewVisible || !preview.current || users || usersError) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      onPreviewVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        onPreviewVisible(true);
+      }
+    });
+    observer.observe(preview.current);
+    return () => observer.disconnect();
+  }, [onPreviewVisible, users, usersError]);
   const [user, pick] = useState<AdminUser | null>(null);
   const { t } = useI18n();
-  const focusUsers = users.filter(watch).sort((a, b) => quota(b)! - quota(a)!);
+  const focusUsers = users?.filter(watch).sort((a, b) => quota(b)! - quota(a)!);
   return (
     <Card className="panel attention">
       <div className="between">
         <div className="row">
           <SectionHeading>{t('attention.watch')}</SectionHeading>
-          <Chip size="sm" variant="soft">
-            {focusUsers.length}
-          </Chip>
+          {focusUsers && (
+            <Chip size="sm" variant="soft">
+              {focusUsers.length}
+            </Chip>
+          )}
         </div>
         {onWatch && (
           <Button size="sm" variant="ghost" onPress={onWatch}>
@@ -194,9 +216,11 @@ export function Attention({
         )}
       </div>
       <div className="muted caption">{t('attention.note', { count: formatCount(exhausted) })}</div>
-      <div className="watchlist">
-        {!focusUsers.length && <EmptyState>{t('attention.empty')}</EmptyState>}
-        {focusUsers.slice(0, 4).map((a) => (
+      <div className="watchlist" ref={preview}>
+        {usersError && <span role="alert">{t(usersError)}</span>}
+        {!usersError && !focusUsers && <span className="muted">{t('loading.production')}</span>}
+        {focusUsers?.length === 0 && <EmptyState>{t('attention.empty')}</EmptyState>}
+        {focusUsers?.slice(0, 4).map((a) => (
           <Button key={a.id} fullWidth className="watchrow" onPress={() => pick(a)} variant="ghost">
             <Identity user={a} />
             <span className="sub quotawords">

@@ -86,10 +86,15 @@ export async function ensureStoreAccount(userId: string, db: DbClient): Promise<
   }
   return account;
 }
+export const STORE_ACCOUNT_TASK_CONFLICT = `ON CONFLICT (business_key) DO UPDATE SET
+    state=CASE WHEN billing_tasks.state IN ('complete','attention') THEN 'pending' ELSE billing_tasks.state END,
+    rerun_requested=billing_tasks.state='running',
+    next_attempt_at=now(),
+    updated_at=now()`;
 export async function enqueueStoreAccount(id: string, db: DbClient = getPool()): Promise<void> {
   const key = `store:${storeBillingConfig().projectId}:account:${id}`;
   await db.query(
-    `INSERT INTO billing_tasks(id,kind,target_id,business_key,state,next_attempt_at,created_at,updated_at) VALUES($1,'store_account',$2,$3,'pending',now(),now(),now()) ON CONFLICT(business_key) DO UPDATE SET state=CASE WHEN billing_tasks.state IN ('complete','attention') THEN 'pending' ELSE billing_tasks.state END,rerun_requested=billing_tasks.state='running',next_attempt_at=now(),updated_at=now()`,
+    `INSERT INTO billing_tasks(id,kind,target_id,business_key,state,next_attempt_at,created_at,updated_at) VALUES($1,'store_account',$2,$3,'pending',now(),now(),now()) ${STORE_ACCOUNT_TASK_CONFLICT}`,
     [randomUUID(), id, key],
   );
 }

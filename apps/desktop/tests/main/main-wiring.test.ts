@@ -211,8 +211,9 @@ vi.mock('../../src/main/storage/local-data.js', () => ({
 }));
 vi.mock('../../src/main/storage/history-store.js', () => ({ historyStore }));
 const sweepRecordings = vi.hoisted(() => vi.fn());
+const reconcileCapacity = vi.hoisted(() => vi.fn());
 vi.mock('../../src/main/storage/recording-store.js', () => ({
-  recordingStore: { sweepExpired: sweepRecordings },
+  recordingStore: { sweepExpired: sweepRecordings, reconcileCapacity },
 }));
 vi.mock('../../src/main/telemetry/client-event-outbox/index.js', () => ({
   startClientEventOutbox: vi.fn(),
@@ -882,6 +883,19 @@ describe('历史保留', () => {
     expect(historyStore.applyRetention).toHaveBeenCalled();
     expect(sweepRecordings).toHaveBeenCalledOnce();
     expect(historyStore.startRetentionSweep).toHaveBeenCalled();
+  });
+
+  it('周期维护遇到录音中跳过容量扫描，回到空闲后同一维护回调重新核对', async () => {
+    await loadMain();
+    const maintain = historyStore.startRetentionSweep.mock.calls[0]?.[1] as () => void;
+    voiceRunController.getState.mockReturnValueOnce({ phase: 'sustained' });
+    maintain();
+    expect(reconcileCapacity).not.toHaveBeenCalled();
+    expect(sweepRecordings).toHaveBeenCalledOnce();
+    voiceRunController.getState.mockReturnValueOnce({ phase: 'idle' });
+    maintain();
+    expect(reconcileCapacity).toHaveBeenCalledOnce();
+    expect(sweepRecordings).toHaveBeenCalledTimes(2);
   });
 
   it('周期清理每轮现读账户偏好里的保留期', async () => {

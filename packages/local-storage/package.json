@@ -10,10 +10,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    }
+    },
+    "./account.sql": "./sqlite/account.sql"
   },
   "files": [
-    "dist"
+    "dist",
+    "sqlite/account.sql"
   ],
   "scripts": {
     "build": "pnpm run build:library",

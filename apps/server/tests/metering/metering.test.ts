@@ -1428,7 +1428,7 @@ it('[usage-record.realtime-period] 跨周结算回到开录周，接续不重复
   expect((await usageRecordRepository.stats(user.id)).totalWords).toBe(6_950);
 });
 
-it('四端会话读取同一份实时用量，旧协议和未启用备用的环境保持兼容', async () => {
+it('四端共享实时用量，身份缺失返回 400，未启用备用时保持旧额度口径', async () => {
   const { sessionRepository } = await import('../../src/data-access/session.repository.js');
   const { speechFileService } = await import('../../src/modules/speech-files/service.js');
   const { createApp } = await import('../../src/app.js');
@@ -1473,9 +1473,8 @@ it('四端会话读取同一份实时用量，旧协议和未启用备用的环�
       url: '/api/v1/me',
       headers: { authorization: `Bearer ${session.token}` },
     });
-    // Not reported by the client, released according to the old client (some requests for the released version are not started with a header), but no backup quota for the dependent identity can be obtained.
-    expect(missingIdentity.statusCode).toBe(200);
-    expect(missingIdentity.json().quota.wordsLimitPerPeriod).not.toBe(5_000);
+    expect(missingIdentity.statusCode).toBe(400);
+    expect(missingIdentity.json()).toMatchObject({ code: 'invalid_client_header' });
     expect((await read('ios', false)).quota.wordsLimitPerPeriod).not.toBe(5_000);
     readCapability.mockReturnValue({ ...capability, enabled: false, provider: null });
 

@@ -349,7 +349,7 @@ final class PressayAccountDatabase {
   }
   func history() throws -> String {
     var pending: [String: [String: Any]] = [:]
-    return try run("SELECT entry,pending_source,pending_digest FROM history_entries ORDER BY julianday(createdAt) DESC").map { result in
+    return try run("SELECT entry,pending_source,pending_digest FROM history_entries").map { result in
       guard let raw = result[0] else { throw Self.failure() }
       guard let source = result[1], let hash = result[2] else { return raw }
       if pending[source] == nil {
@@ -386,13 +386,13 @@ final class PressayAccountDatabase {
     if start < bytes.endIndex { lines.append(bytes[start...]) }
     return lines
   }
-  private func importLine(_ row: Object, _ source: String, _ hash: String) throws {
+  private func importLine(_ row: Object, _ source: String, _ hash: String, policy: String = "import") throws {
     try run("INSERT OR IGNORE INTO legacy_lines VALUES(?,?)", [source, hash])
     if let context = row["context"] as? Object, !encrypted(context) {
       var entry = row
       entry.removeValue(forKey: "context")
-      try write(entry, policy: "import", source: source, digest: hash)
-    } else { try write(row, policy: "import") }
+      try write(entry, policy: policy, source: source, digest: hash)
+    } else { try write(row, policy: policy) }
   }
   private func importLegacy() throws {
     let root = directory.appendingPathComponent("recordings")
@@ -420,8 +420,49 @@ final class PressayAccountDatabase {
       try run("INSERT INTO legacy_cleanup(path) VALUES(?)", [name])
     }
   }
+  private func signature(_ row: Object) -> [String] {
+    ["id", "createdAt", "text"].map { row[$0] as? String ?? "" }
+  }
+
+  // An older importer may have stored a coerced value. Check every source before discarding any
+  // receipts. Replay in the original import order so the normal trigger resolves later candidates.
+  private func repairLegacyWinners(_ pendingLogs: [String]) throws -> Bool {
+    var damaged = Set<[String]>()
+    var readable = Set<[String]>()
+    for name in pendingLogs {
+      let imported = Set(try run("SELECT digest FROM legacy_lines WHERE source=?", [name]).compactMap { $0[0] })
+      for bytes in try lines(name) {
+        guard let line = String(data: bytes, encoding: .utf8), let row = object(line) else { continue }
+        if entry(row) { readable.insert(signature(row)) }
+        else if !tombstone(row), imported.contains(Self.lineHash(line)) { damaged.insert(signature(row)) }
+      }
+    }
+    var ids = Set<String>()
+    for id in Set(damaged.map { $0[0] }) {
+      guard let text = try run("SELECT entry FROM history_entries WHERE id=?", [id]).first?[0],
+            let saved = object(text), damaged.contains(signature(saved)),
+            !entry(saved) || !readable.contains(signature(saved)) else { continue }
+      ids.insert(id)
+    }
+    if ids.isEmpty { return false }
+    var repaired = Set<String>()
+    for name in pendingLogs {
+      for bytes in try lines(name) {
+        guard let line = String(data: bytes, encoding: .utf8), let row = object(line),
+              let id = row["id"] as? String, ids.contains(id), entry(row) || tombstone(row) else { continue }
+        try importLine(row, name, Self.lineHash(line), policy: repaired.insert(id).inserted ? "repair" : "import")
+      }
+    }
+    return !repaired.isEmpty
+  }
+
   private func cleanSources() throws {
-    for receipt in try run("SELECT path,manifest_digest FROM legacy_cleanup") {
+    let receipts = try run("SELECT path,manifest_digest FROM legacy_cleanup")
+    let pendingLogs = logs.filter { name in
+      receipts.contains { $0[0] == name } && fs.fileExists(atPath: directory.appendingPathComponent(name).path)
+    }
+    if !receipts.contains(where: { $0[0] == "purge-history" }), try repairLegacyWinners(pendingLogs) { return }
+    for receipt in receipts {
       guard let name = receipt[0] else { throw Self.failure() }
       if name == "purge-history" {
         for log in logs {
@@ -447,8 +488,23 @@ final class PressayAccountDatabase {
             try importLine(row, name, hash)
             keep.append(bytes); pending = true; continue
           }
-          let match = try run("SELECT id FROM history_details WHERE pending_source=? AND pending_digest=?", [name, hash])
-          guard let id = match.first?[0] else { continue }
+          // A pre-upgrade digest can point at an unreadable winner. Repair it without replacing
+          // a valid winner, then keep the original until a later transaction verifies the result.
+          guard let id = row["id"] as? String,
+                let proof = try run(PressayHistoryFormat.verifyImport, [id, line]).first else { throw Self.failure() }
+          if proof[0] == "1" { continue }
+          guard !tombstone(row), let saved = proof[1], let stored = object(saved), entry(stored),
+                proof[4] != "older" else {
+            try importLine(row, name, hash, policy: proof[4] == "older" ? "import" : "repair")
+            keep.append(bytes); pending = true; continue
+          }
+          if proof[4] == "newer" { continue }
+          if proof[2] != name || proof[3] != hash {
+            let plain = (row["context"] as? Object).map { !encrypted($0) } ?? false
+            let sealed = (stored["context"] as? Object).map(encrypted) ?? false
+            if proof[4] != "match" || (plain && !sealed) { keep.append(bytes) }
+            continue
+          }
           if let key, let context = row["context"] as? Object,
              let sealed = PressaySealContext(try JSONSerialization.data(withJSONObject: context), key) {
             try run("UPDATE history SET audio_context=? WHERE id=? AND status IS NOT NULL", [sealed, id])

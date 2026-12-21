@@ -135,7 +135,7 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
   }
   fun history(): String {
     val pending = mutableMapOf<String, Map<String, Any?>>()
-    return run("SELECT entry,pending_source,pending_digest FROM history_entries ORDER BY julianday(createdAt) DESC").joinToString("\n") { row ->
+    return run("SELECT entry,pending_source,pending_digest FROM history_entries").joinToString("\n") { row ->
       val value = row[0]!!
       val source = row[1]
       if (source == null) {
@@ -159,14 +159,14 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
       }
     }
   }
-  private fun importLine(row: JSONObject, source: String, hash: String) {
+  private fun importLine(row: JSONObject, source: String, hash: String, policy: String = "import") {
     run("INSERT OR IGNORE INTO legacy_lines VALUES(?,?)", source, hash)
     val plain = row.optJSONObject("context")
     if (plain != null && !encrypted(plain)) {
       row.remove("context")
-      write(row, "import", source, hash)
+      write(row, policy, source, hash)
     } else {
-      write(row, "import")
+      write(row, policy)
     }
   }
   private fun importLegacy() {
@@ -200,8 +200,46 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
       run("INSERT INTO legacy_cleanup(path) VALUES(?)", name)
     }
   }
+  private fun signature(row: JSONObject) = listOf(row.optString("id"), row.optString("createdAt"), row.optString("text"))
+
+  // SQLite affinity can hide a malformed winner. Inspect all receipted sources before any file or
+  // digest is removed, then replay the affected IDs in the original import order. Only the first
+  // readable row bypasses the old winner. The regular trigger resolves later rows and tombstones.
+  private fun repairLegacyWinners(pendingLogs: List<String>): Boolean {
+    val damaged = mutableSetOf<List<String>>()
+    val readable = mutableSetOf<List<String>>()
+    for (name in pendingLogs) {
+      val imported = run("SELECT digest FROM legacy_lines WHERE source=?", name).map { it[0] }.toSet()
+      for (raw in rawLines(File(dir, name))) {
+        val line = decode(raw) ?: continue
+        val row = obj(line) ?: continue
+        if (entry(row)) readable.add(signature(row))
+        else if (!tombstone(row) && sha(line) in imported) damaged.add(signature(row))
+      }
+    }
+    val ids = damaged.map { it.first() }.toSet().filterTo(mutableSetOf()) { id ->
+      val saved = run("SELECT entry FROM history_entries WHERE id=?", id).firstOrNull()?.get(0)?.let(::obj)
+      saved != null && signature(saved) in damaged && (!entry(saved) || signature(saved) !in readable)
+    }
+    if (ids.isEmpty()) return false
+    val repaired = mutableSetOf<String>()
+    for (name in pendingLogs) {
+      for (raw in rawLines(File(dir, name))) {
+        val line = decode(raw) ?: continue
+        val row = obj(line) ?: continue
+        val id = row.optString("id")
+        if (id !in ids || (!entry(row) && !tombstone(row))) continue
+        importLine(row, name, sha(line), if (repaired.add(id)) "repair" else "import")
+      }
+    }
+    return repaired.isNotEmpty()
+  }
+
   private fun cleanSources() {
-    for (receipt in run("SELECT path,manifest_digest FROM legacy_cleanup")) {
+    val receipts = run("SELECT path,manifest_digest FROM legacy_cleanup")
+    val pendingLogs = logs.filter { name -> receipts.any { it[0] == name } && File(dir, name).exists() }
+    if (receipts.none { it[0] == "purge-history" } && repairLegacyWinners(pendingLogs)) return
+    for (receipt in receipts) {
       val name = receipt[0]!!
       if (name == "purge-history") {
         for (log in logs) {
@@ -241,7 +279,24 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
             pending = true
             continue
           }
-          val id = run("SELECT id FROM history_details WHERE pending_source=? AND pending_digest=?", name, hash).firstOrNull()?.get(0) ?: continue
+          // Old builds recorded a digest even when an unreadable winner displaced this row.
+          // Only repair missing or unreadable winners, then recheck after a committed transaction.
+          val id = row.getString("id")
+          val proof = run(PressayHistoryFormat.verifyImport, id, line).single()
+          if (proof[0] == "1") continue
+          val stored = proof[1]?.let(::obj)
+          if (tombstone(row) || stored == null || !entry(stored) || proof[4] == "older") {
+            importLine(row, name, hash, if (proof[4] == "older") "import" else "repair")
+            keep.add(raw)
+            pending = true
+            continue
+          }
+          if (proof[4] == "newer") continue
+          if (proof[2] != name || proof[3] != hash) {
+            val plain = row.optJSONObject("context")?.let { !encrypted(it) } == true
+            if (proof[4] != "match" || (plain && stored.optJSONObject("context")?.let(::encrypted) != true)) keep.add(raw)
+            continue
+          }
           val sealed = row.optJSONObject("context")?.let { PressayContextEnvelope.encrypt(it, key) }
           if (sealed != null) {
             run("UPDATE history SET audio_context=? WHERE id=? AND status IS NOT NULL", sealed.toString(), id)

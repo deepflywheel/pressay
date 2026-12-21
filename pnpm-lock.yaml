@@ -803,6 +803,9 @@ importers:
       '@deepflywheel/speech':
         specifier: file:../speech/releases/0.7.0/package.tgz
         version: file:packages/speech/releases/0.7.0/package.tgz
+      '@pressay/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@types/node':
         specifier: ^24.19.4

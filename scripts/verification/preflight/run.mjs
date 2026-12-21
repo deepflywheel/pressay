@@ -5,9 +5,8 @@ import { assertDesktopTestCollection } from '../../../apps/desktop/scripts/verif
 
 import { promisify } from 'node:util';
 import { spawnSync, execFile } from 'node:child_process';
-import { randomUUID, createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
@@ -83,7 +82,7 @@ const preflightStages = new Map([
   ['windows-host', checkWindowsHost],
 ]);
 
-const allApps = ['admin', 'desktop', 'mobile', 'server', 'web'];
+const allApps = ['admin', 'desktop', 'docs', 'mobile', 'server', 'web'];
 let scopedApps = null;
 let scopedPackages = [];
 let workspaceDirectories = new Set();

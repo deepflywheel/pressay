@@ -17,6 +17,7 @@ import {
   speechStreamLossLeavesGap,
 } from '@pressay/contracts';
 import { describe, expect, it } from 'vitest';
+import decisions from '../../../../packages/speech-client/src/fixtures/run-decisions.json';
 
 import {
   ASR_FINISH_RESULTS,
@@ -54,6 +55,23 @@ import {
  * hedge, and the ASR diagnostics. These checks keep the mirror equal to the contracts.
  */
 describe('HarmonyOS voice run policy mirrors the contracts', () => {
+  it.each(decisions.loss)(
+    '已停录 $stopped、可恢复文件 $canRecoverFile、已发送 $submittedBytes 字节时，RN 和键盘均选择 $action 并在停止后执行 $stopRoute',
+    (sample) => {
+      expect(streamLossAction(sample)).toBe(sample.action);
+      expect(speechStreamLossAction(sample)).toBe(sample.action);
+      expect(streamLossLeavesGap(sample)).toBe(sample.gap);
+      expect(speechStreamLossLeavesGap(sample)).toBe(sample.gap);
+      const stopping = {
+        fileRecoveryRequired: sample.action === 'recover_file',
+        knownAudioGap: sample.gap,
+        canRecoverFile: sample.canRecoverFile,
+      };
+      expect(stopRoute(stopping)).toBe(sample.stopRoute);
+      expect(speechStopRoute(stopping)).toBe(sample.stopRoute);
+    },
+  );
+
   it('keeps the ticket and fallback budgets equal', () => {
     expect(SPEECH_TICKET).toEqual(CONTRACT_SPEECH_TICKET);
     for (const key of Object.keys(SPEECH_FALLBACK) as (keyof typeof SPEECH_FALLBACK)[])

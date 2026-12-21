@@ -62,7 +62,12 @@ import {
   verifyFullRegression,
   verifySegmentedNameRegression,
 } from './prompt-regression.mjs';
-import { devSmokePorts, ensureSocketSafeTemporaryDirectory, runDevSmoke } from './dev-smoke.mjs';
+import {
+  desktopProbeHeaders,
+  devSmokePorts,
+  ensureSocketSafeTemporaryDirectory,
+  runDevSmoke,
+} from './dev-smoke.mjs';
 import {
   assertPreflight,
   exec,
@@ -700,7 +705,11 @@ async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
 }
 function smoke(m) {
   run('pnpm', [...serverArgs, 'smoke:prod'], {
-    env: { PROBE_BASE_URL: siteOrigin(m), PROBE_SOCKET_URL: apiOrigin(m) },
+    env: {
+      PROBE_CLIENT_VERSION: liveDesktopVersion(),
+      PROBE_BASE_URL: siteOrigin(m),
+      PROBE_SOCKET_URL: apiOrigin(m),
+    },
     timeout: 90_000,
   });
 }
@@ -728,7 +737,10 @@ async function verifyLogin(m) {
     path.join(process.env.HOME, 'Library/Application Support/Pressay/auth.json'),
   );
   const response = await fetch(`${apiOrigin(m)}/api/v1/me`, {
-    headers: { authorization: `Bearer ${auth.session.accessToken}` },
+    headers: {
+      ...desktopProbeHeaders(liveDesktopVersion()),
+      authorization: `Bearer ${auth.session.accessToken}`,
+    },
     signal: AbortSignal.timeout(15_000),
   });
   if (response.status !== 200) throw new Error(`生产登录会话不可用：HTTP ${response.status}`);

@@ -99,6 +99,17 @@ describe('HarmonyOS keyboard delivery', () => {
       expect(controller.recordHistory).not.toHaveBeenCalled();
     },
   );
+  it('口述重挂后撤回数据发送同意，原会话的迟到成稿不得写入、复制或保存', async () => {
+    const { controller, session, done, insertText } = await prepared();
+    controller.detachedSession = session;
+    controller.reattachRun();
+    controller.store.hasDataSendingConsent = () => false;
+    done();
+    expect(insertText).not.toHaveBeenCalled();
+    expect(copy).not.toHaveBeenCalled();
+    expect(controller.recordHistory).not.toHaveBeenCalled();
+  });
+
   it('口述重挂后换号，断线返回的原文不得写入或复制', async () => {
     const { controller, auth, insertText, session, done } = await prepared();
     controller.detachedSession = session;

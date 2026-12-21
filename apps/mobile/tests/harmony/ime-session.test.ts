@@ -90,6 +90,26 @@ it('键盘先收到删除回执时，旧会话不能登记，新会话按账号�
   expect(files.has(store.authFile)).toBe(false);
 });
 
+it('删除凭据失败时旧登录对重启后的键盘不可用，重试完成后才能使用新会话', async () => {
+  files.clear();
+  const { PressayStore } = await import(storePath);
+  const store = new PressayStore('root');
+  const auth = JSON.stringify({ userId: 'owner', session: { accessToken: 'old' } });
+  files.set(store.authFile, auth);
+  vi.spyOn(store, 'remove').mockImplementationOnce(() => {
+    throw new Error('unlink failed');
+  });
+  expect(() => store.writeState(store.authFile, null)).toThrow('state_write_failed');
+  expect(files.get(store.authFile)).toBe(auth);
+  const restarted = new PressayStore('root');
+  expect(restarted.authSnapshot().accessToken).toBeNull();
+  restarted.writeState(store.authFile, null);
+  expect(files.has(store.authFile)).toBe(false);
+  expect(restarted.statePending(store.authFile)).toBe(false);
+  files.set(store.authFile, JSON.stringify({ userId: 'owner', session: { accessToken: 'new' } }));
+  expect(restarted.authSnapshot().accessToken).toBe('new');
+});
+
 it('偏好写盘失败后保留原件并锁定旧许可，成功重试后键盘才能恢复工作', async () => {
   files.clear();
   const { PressayStore } = await import(storePath);

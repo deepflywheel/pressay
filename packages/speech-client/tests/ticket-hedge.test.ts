@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SPEECH_TICKET } from './run-phase.generated.js';
-import { hedgeTicketRequest } from './ticket-hedge.js';
+import { SPEECH_TICKET } from '@pressay/contracts';
+import { hedgeTicketRequest } from '../src/ticket-hedge.js';
 
 type Result = { ok: true; attempt: number } | { ok: false; transport: boolean; attempt: number };
 

@@ -21,6 +21,7 @@ import {
 } from '@pressay/contracts';
 import WebSocket from 'ws';
 
+import { desktopProbeHeaders } from './lib/probe-client.mjs';
 import { dictationOutputViolations } from './lib/dictation-output-quality.mjs';
 import { assertProbeEncoderAvailable, createProbeEncoder } from './lib/opus-probe.mjs';
 
@@ -34,13 +35,7 @@ import { assertProbeEncoderAvailable, createProbeEncoder } from './lib/opus-prob
  * The local Pressay session is read by default; you can also explicitly pass PROBE_ACCESS_TOKEN. The script will not output anything.
  * Access token, grant credential, or the original response from the provider.
  */
-const desktopVersion = process.env['PROBE_CLIENT_VERSION'];
-if (!desktopVersion || !/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/u.test(desktopVersion)) {
-  throw new Error('请用 PROBE_CLIENT_VERSION 指定要模拟的桌面客户端版本（MAJOR.MINOR.PATCH）');
-}
-const clientHeaders = {
-  'X-DF-Client': `pressay-${process.platform === 'win32' ? 'windows' : 'macos'}/${desktopVersion}`,
-};
+const clientHeaders = desktopProbeHeaders(process.env['PROBE_CLIENT_VERSION']);
 const baseUrl = process.env['PROBE_BASE_URL'] ?? 'https://pressay.ai';
 const audioPath =
   process.argv[2] ??

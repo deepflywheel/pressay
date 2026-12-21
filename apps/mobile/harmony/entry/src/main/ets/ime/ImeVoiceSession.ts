@@ -584,11 +584,7 @@ export class ImeVoiceSession {
       return;
     }
     // Re-check before going out: if the account changed during the round trip, drop this ticket.
-    const latest = this.store.authSnapshot();
-    if (latest.ownerId !== auth.ownerId || latest.accessToken !== auth.accessToken) {
-      this.diagnostics.reportRealtime('prepare', 'cancelled');
-      return this.fail('账户已变化，请重试');
-    }
+    if (!this.checkLogin()) return;
     this.diagnostics.reportRealtime('prepare');
     this.openConnections(outcome.ticket);
   }
@@ -691,7 +687,11 @@ export class ImeVoiceSession {
     const auth = this.auth;
     if (!auth) return false;
     const current = this.store.authSnapshot();
-    return current.ownerId === auth.ownerId && current.accessToken === auth.accessToken;
+    return (
+      current.ownerId === auth.ownerId &&
+      current.accessToken === auth.accessToken &&
+      this.store.hasDataSendingConsent(auth.ownerId)
+    );
   }
 
   /** The app and IME are separate processes. A detached keyboard receives no UI event on sign-out. */
@@ -1522,9 +1522,7 @@ export class ImeVoiceSession {
         false,
       );
     }
-    const latest = this.store.authSnapshot();
-    if (latest.ownerId !== auth.ownerId || latest.accessToken !== auth.accessToken)
-      return this.fail('账户已变化，请重试');
+    if (!this.checkLogin()) return;
     const ticket = outcome.ticket;
     if (this.streamLost) {
       const adapter = createProviderAdapter(ticket.grant.provider);
@@ -1940,15 +1938,7 @@ export class ImeVoiceSession {
     const auth = this.auth!;
     const recordings = this.recording!.store;
     const id = this.recording!.id;
-    const stillCurrent = (): boolean => {
-      const now = this.store.authSnapshot();
-      return (
-        !this.terminated &&
-        !attempt.cancelled &&
-        now.ownerId === auth.ownerId &&
-        now.accessToken === auth.accessToken
-      );
-    };
+    const stillCurrent = (): boolean => !this.terminated && !attempt.cancelled && this.sameLogin();
     const manifest = recordings.read(auth.ownerId, id);
     if (!manifest || manifest.state !== 'sealed' || manifest.cancelled)
       throw new FileAttemptError('recording_invalid');

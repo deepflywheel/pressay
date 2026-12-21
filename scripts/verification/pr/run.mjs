@@ -36,6 +36,17 @@ export function pressayPullRequestPlan(scope, packages = workspacePackages()) {
       ]),
     );
   }
+  if (scope.full || scope.reasons?.harmony) {
+    verification.push(
+      verificationStep(
+        'pressay',
+        'harmony',
+        'node',
+        ['apps/mobile/scripts/verification/test-harmony.mjs'],
+        { resources: ['worktree'] },
+      ),
+    );
+  }
   const prepare = (id, script, args, resources) =>
     verificationStep('pressay', id, 'node', [`${code}/scripts/${script}.mjs`, ...args], {
       resources,

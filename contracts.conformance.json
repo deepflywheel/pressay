@@ -61,6 +61,11 @@
     },
     {
       "kind": "recorded-sample",
+      "location": "apps/mobile/harmony",
+      "test": "apps/mobile/tests/contracts/recorded-samples.test.ts"
+    },
+    {
+      "kind": "recorded-sample",
       "location": "apps/mobile/ios",
       "test": "apps/mobile/tests/contracts/recorded-samples.test.ts"
     }

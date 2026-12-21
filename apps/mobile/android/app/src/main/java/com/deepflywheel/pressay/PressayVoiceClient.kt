@@ -168,6 +168,8 @@ class PressayVoiceClient(
   private val recordings = PressayRecordingStore.forContext(context)
   private val fileRecovery = PressayFileRecovery(context)
   private var runAuthSnapshot = PressayAuthSnapshot(null, null)
+
+  private fun runAuthorized() = store.authSnapshot() == runAuthSnapshot && store.hasDataSendingConsent(runAuthSnapshot.ownerId)
   private var localRecording = false
 
   @Volatile private var fileRecoveryEnabled = false
@@ -792,7 +794,7 @@ class PressayVoiceClient(
 
   private fun openConnections(ticket: Ticket, generation: Int) {
     if (generation != connectionGeneration || connectionState != ConnectionState.CONNECTING) return
-    if (ticket.issuedAuth != runAuthSnapshot || store.authSnapshot() != runAuthSnapshot || !store.hasDataSendingConsent(runAuthSnapshot.ownerId)) return
+    if (ticket.issuedAuth != runAuthSnapshot || !runAuthorized()) return
     serverRunId = ticket.runId
     // The ticket arrived: the realtime branch moves on to connecting the provider.
     asrDiagnostics.reportRealtime(PressayAsrDiagnostics.RealtimeStep.CONNECT)
@@ -1147,7 +1149,7 @@ class PressayVoiceClient(
       audioEncodingFailed = true
       return@synchronized false
     }
-    bytes.isEmpty() || (store.authSnapshot() == runAuthSnapshot && socket.send(bytes.toByteString()))
+    bytes.isEmpty() || (runAuthorized() && socket.send(bytes.toByteString()))
   }
 
   private fun drainAudio(includeTail: Boolean): Boolean = synchronized(audioLock) {
@@ -1558,7 +1560,7 @@ class PressayVoiceClient(
     val encodingDrained = synchronized(audioLock) {
       try {
         val tail = (liveOpusEncoder ?: error("audio_encoding_failed")).finish()
-        tail.isEmpty() || (store.authSnapshot() == runAuthSnapshot && socket?.send(tail.toByteString()) == true)
+        tail.isEmpty() || (runAuthorized() && socket?.send(tail.toByteString()) == true)
       } catch (_: Throwable) {
         audioEncodingFailed = true
         false
@@ -1930,7 +1932,7 @@ class PressayVoiceClient(
       }
       synchronized(asrRace) {
         if (generation != connectionGeneration || !reconnecting || terminated.get()) return@thread
-        if (ticket.issuedAuth != runAuthSnapshot || store.authSnapshot() != runAuthSnapshot) return@thread
+        if (ticket.issuedAuth != runAuthSnapshot || !runAuthorized()) return@thread
         if (ticket.quotaAware) quotaContinuationTicket = ticket.value
         if (streamLost) {
           currentProvider = ticket.grant.provider

@@ -358,3 +358,36 @@ test('仅改公开文档也执行仓库检查，契约与混合变更保留原�
   assert.throws(() => scope(), /未命中/u);
   assert.throws(() => scope('artifacts/ci/example.json'), /未命中/u);
 });
+
+test('文档站改动验证站点及官网链接，不触发原生平台构建', () => {
+  const file = 'apps/docs/src/content/docs/en/overview.md';
+  assert.deepEqual(scope(file).apps, ['docs', 'web']);
+  assert.deepEqual(scope(file).platforms, []);
+  const gates = ids(plan(file));
+  assert.ok(gates.includes('docs:verify') && gates.includes('web:verify'));
+  assert.ok(!gates.includes('default'));
+});
+
+test('鸿蒙专属改动只构建鸿蒙，共享改动保留跨端验证', () => {
+  const file = 'apps/mobile/harmony/entry/src/main/ets/ime/ImeController.ts';
+  for (const path of [file, 'apps/mobile/metro.harmony.config.js']) {
+    assert.deepEqual(scope(path).apps, ['mobile']);
+    assert.deepEqual(scope(path).platforms, []);
+    const gates = ids(plan(path));
+    assert.ok(gates.includes('harmony') && gates.includes('mobile:verify'));
+    assert.ok(!gates.includes('prepare-android') && !gates.includes('ios-host'));
+  }
+  assert.deepEqual(scope(file, 'apps/mobile/android/Foo.kt').platforms, ['android']);
+  assert.ok(ids(plan('apps/mobile/src/shared.ts')).includes('harmony'));
+  assert.ok(ids(plan('pnpm-lock.yaml')).includes('harmony'));
+  assert.ok(!ids(plan('apps/mobile/ios/Foo.swift')).includes('harmony'));
+});
+
+test('客户端版本状态、词典同步及领票调度变化只验证桌面和移动应用', () => {
+  for (const file of [
+    'packages/local-storage/src/client-policy-session.ts',
+    'packages/local-storage/src/dictionary-sync.ts',
+    'packages/speech-client/src/ticket-hedge.ts',
+  ])
+    assert.deepEqual(scope(file).apps, ['desktop', 'mobile']);
+});

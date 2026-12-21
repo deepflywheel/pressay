@@ -33,8 +33,8 @@ import { claimTasks, finishTask, prepareOrder, one } from '../../src/modules/bil
 import {
   processStoreAccount,
   exportStripeSubscription,
-  scheduleStoreMaintenance,
 } from '../../src/modules/billing/store-service.js';
+import { scheduleStoreMaintenance } from '../../src/modules/billing/maintenance.js';
 import { executeBillingOperation } from '../../src/modules/billing/operations.js';
 import { processBillingTask, installBillingWorker } from '../../src/modules/billing/worker.js';
 import { settlePayment } from '../../src/modules/billing/settlement.js';

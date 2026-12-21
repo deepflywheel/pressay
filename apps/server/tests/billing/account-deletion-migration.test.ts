@@ -14,6 +14,8 @@ import {
   recordBillingDeletionIntent,
   saveSubscription,
 } from '../../src/modules/billing/repository.js';
+import { prepareBillingAccountDeletionByAccount } from '../../src/modules/billing/service.js';
+import { sessionRepository } from '../../src/data-access/session.repository.js';
 import { createAuthService } from '../../src/modules/auth/service.js';
 import { userRepository } from '../../src/data-access/user.repository.js';
 import { issueDeliveredChallengeToken } from '../helpers/issue-otp.js';
@@ -41,6 +43,9 @@ it('[billing.deletion-rolling-compatibility] 两版共用同一条清理任务�
     await pool.query('INSERT INTO users(id,email,created_at) VALUES ($1,$2,now())', [
       user,
       user + '@example.com',
+    ]);
+    await pool.query('INSERT INTO user_preferences(user_id, updated_at) VALUES ($1, now())', [
+      user,
     ]);
     await pool.query(
       `INSERT INTO billing_accounts(id,user_id,realm,provider,environment,provider_account_id,
@@ -126,9 +131,20 @@ it('[billing.deletion-rolling-compatibility] 两版共用同一条清理任务�
       attempts: 3,
     });
 
+    // At schema 0111 the worker only confirmed provider cleanup. The current
+    // worker also deletes the user and writes receipts introduced in 0119.
+    expect(
+      (await pool.query("SELECT to_regclass('account_deletion_receipts') AS receipts")).rows[0]
+        .receipts,
+    ).toBeNull();
     for (const task of claims) {
-      expect(await processBillingTask(task)).toBe(true);
+      expect(task.kind).toBe('delete_account');
+      expect(await prepareBillingAccountDeletionByAccount(task.target_id!, task)).toBe(true);
       await finishTask(task, false);
+      expect(await readAccount(task.target_id!)).toMatchObject({
+        user_id: task.target_id === pending.account ? pending.user : duringRollout.user,
+        deletion_cleanup_confirmed_at: expect.any(Date),
+      });
     }
 
     expect(
@@ -165,6 +181,7 @@ it('[billing.deletion-rolling-compatibility] 两版共用同一条清理任务�
 
     // Phase 2: Keep the pending tasks and leases, only change the type of physical tasks and objectives; re-implement the actual collection and cleanup on the deleted tables.
     const remaining = await owner();
+    const session = await sessionRepository.create(remaining.user, 3600);
     await oldWriter(remaining.account);
     const leased = (await claim()).find((t) => t.target_id === remaining.account)!;
 
@@ -191,7 +208,16 @@ it('[billing.deletion-rolling-compatibility] 两版共用同一条清理任务�
       lease_token: leased.lease_token,
       attempts: leased.attempts,
     });
+    expect(await sessionRepository.deletedWithAccount(session.token)).toBe(false);
     expect(await processBillingTask(leased)).toBe(true);
+    expect(await readAccount(remaining.account)).toMatchObject({
+      user_id: null,
+      deletion_cleanup_confirmed_at: expect.any(Date),
+    });
+    expect((await pool.query('SELECT id FROM users WHERE id=$1', [remaining.user])).rowCount).toBe(
+      0,
+    );
+    expect(await sessionRepository.deletedWithAccount(session.token)).toBe(true);
 
     await finishTask(leased, false);
     const fresh = await owner();

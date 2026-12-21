@@ -10,7 +10,7 @@ import okhttp3.Request
 import okhttp3.Response
 
 /**
- * Hedged realtime ticket request; the Kotlin mirror of contracts `common/ticket-hedge.ts`.
+ * Hedged realtime ticket request; the Kotlin mirror of `speech-client/src/ticket-hedge.ts`.
  *
  * Every attempt MUST carry the same `requestId`: the server joins a concurrent duplicate onto the issuance already in
  * flight (or replays the finished one), so a hedge never mints a second provider credential.

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { ClientPolicySession, CLIENT_POLICY_COOLDOWN_MS } from './client-policy-session.js';
-import { type ClientPolicy } from './client-policy.js';
+import { type ClientPolicy } from '@pressay/contracts';
 
 const deprecated: ClientPolicy = {
   status: 'deprecated',

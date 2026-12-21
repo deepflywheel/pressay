@@ -206,6 +206,50 @@ final class PressayNativeSemanticsTests: XCTestCase {
     }
   }
 
+  func test_旧迁移中断后只修复损坏的胜出行并保留原始坏行() throws {
+    try replayInterruptedHistory(multiple: false, split: false)
+  }
+
+  func test_旧迁移同编号两条合法行之后出现坏行时恢复较新的合法行() throws {
+    try replayInterruptedHistory(multiple: true, split: false)
+  }
+
+  func test_键盘日志的坏行被旧版强制转型时仍保留主应用的合法行() throws {
+    try replayInterruptedHistory(multiple: false, split: true)
+  }
+
+  private func replayInterruptedHistory(multiple: Bool, split: Bool) throws {
+    let dir = try XCTUnwrap(temporaryDirectory)
+    try PressayAccountDatabase.access(dir) { _ in }
+    let app = "history.app.jsonl"
+    let damaged = split ? "history.keyboard.jsonl" : app
+    let valid = historyFixture("same", "原文", "2026-01-01T00:00:00Z").merging(["future": 17]) { _, new in new }
+    let newer = historyFixture("same", "较新正文", "2026-01-02T00:00:00Z").merging(["future": 18]) { _, new in new }
+    let bad = historyFixture("same", "无效", "2026-02-01T00:00:00Z").merging(["appName": 42]) { _, new in new }
+    let rows = try [valid, newer, bad].map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) }
+    let readable = multiple ? [rows[0], rows[1]] : [rows[0]]
+    let logs = split ? [(app, readable), (damaged, [rows[2]])] : [(app, readable + [rows[2]])]
+    var seed = ""
+    for (name, lines) in logs {
+      try Data(lines.joined(separator: "\n").utf8).write(to: dir.appendingPathComponent(name))
+      seed += "INSERT INTO legacy_cleanup(path) VALUES('\(name)');"
+      for line in lines {
+        let hash = SHA256.hash(data: Data(line.utf8)).map { String(format: "%02x", $0) }.joined()
+        seed += "INSERT INTO legacy_lines VALUES('\(name)','\(hash)');"
+        seed += "INSERT INTO write_history(entry,policy) VALUES('\(line)','import');"
+      }
+    }
+    _ = try migrationRows(dir, execute: seed)
+    for _ in 0 ..< 2 {
+      let history = try PressayAccountDatabase.access(dir) { try $0.history() }
+      let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(history.utf8)) as? [String: Any])
+      XCTAssertEqual(saved["text"] as? String, multiple ? "较新正文" : "原文")
+      XCTAssertEqual(saved["future"] as? Int, multiple ? 18 : 17)
+      XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(damaged)), Data(rows[2].utf8))
+      if split { XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent(app).path)) }
+    }
+  }
+
   func test_并发历史迁移() throws {
     let dir = try XCTUnwrap(temporaryDirectory)
     let date = "2026-03-01T00:00:00.000Z"

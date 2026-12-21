@@ -1,7 +1,6 @@
 import {
   processStoreAccount,
   exportStripeSubscription,
-  scheduleStoreMaintenance,
   processStoreReconciliation,
 } from './store-service.js';
 import { userRepository } from '../../data-access/user.repository.js';
@@ -13,9 +12,9 @@ import {
   type ReconciliationRunner,
 } from '@deepflywheel/billing';
 import type { FastifyInstance } from 'fastify';
-import { randomUUID } from 'node:crypto';
+import { scheduleMaintenance } from './maintenance.js';
 import { logServerEvent } from '../../platform/logger.js';
-import { getPool, withTransaction } from '../../platform/db/database.js';
+import { withTransaction } from '../../platform/db/database.js';
 import { BillingError, type TaskRow, type SubscriptionRow } from './model.js';
 import { billingConfigured, billingProvider, billingConfig } from './runtime.js';
 import { one, claimTasks, finishTask, enqueue, assertLease, ingestEvent } from './repository.js';
@@ -181,46 +180,6 @@ export async function runBillingOnce(): Promise<void> {
       }
     }),
   );
-}
-async function scheduleMaintenance(): Promise<void> {
-  await getPool().query(
-    "DELETE FROM billing_http_rate_limits WHERE minute < now() - interval '1 hour'",
-  );
-  if (!billingConfigured() && !storeBillingConfigured()) return;
-  const config = billingConfig();
-  if (storeBillingConfigured()) await scheduleStoreMaintenance();
-  await getPool().query(
-    `DELETE FROM billing_events e WHERE e.received_at<now()-interval '90 days' AND e.status IN ('processed','ignored') AND NOT EXISTS(SELECT 1 FROM billing_tasks t WHERE t.target_id=e.id AND t.state<>'complete')`,
-  );
-  await getPool().query(
-    `DELETE FROM billing_tasks WHERE state='complete' AND updated_at<now()-interval '90 days'`,
-  );
-  if (!billingConfigured()) return;
-  await getPool().query(
-    `INSERT INTO billing_tasks (id,kind,business_key,state,next_attempt_at,created_at,updated_at) VALUES ($1,'daily_reconciliation',$2,'pending',now(),now(),now()) ON CONFLICT (business_key) DO NOTHING`,
-    [
-      randomUUID(),
-      `${config.environment}:${config.accountId}:daily:${new Date().toISOString().slice(0, 10)}`,
-    ],
-  );
-  // Local direction also recovers objects whose notifications were never delivered.
-  const orders = await getPool().query<{ id: string }>(
-    `SELECT o.id FROM billing_orders o JOIN billing_accounts a ON a.id=o.billing_account_id WHERE o.status='pending' AND a.environment=$1 AND a.provider_account_id=$2`,
-    [config.environment, config.accountId],
-  );
-  for (const row of orders.rows) await enqueue('order', row.id);
-  const subscriptions = await getPool().query<{ id: string }>(
-    `SELECT s.id FROM billing_subscriptions s JOIN billing_accounts a ON a.id=s.billing_account_id WHERE a.environment=$1 AND a.provider_account_id=$2`,
-    [config.environment, config.accountId],
-  );
-  for (const row of subscriptions.rows) await enqueue('subscription', row.id);
-  for (const kind of ['refund', 'dispute'] as const) {
-    const rows = await getPool().query<{ id: string }>(
-      `SELECT id FROM billing_${kind === 'refund' ? 'refunds' : 'disputes'} WHERE environment=$1 AND provider_account_id=$2`,
-      [config.environment, config.accountId],
-    );
-    for (const row of rows.rows) await enqueue(kind, row.id);
-  }
 }
 export function installBillingWorker(app: FastifyInstance): void {
   let runner: ReconciliationRunner | null = null;

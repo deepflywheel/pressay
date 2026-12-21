@@ -1,4 +1,4 @@
-import type { TicketHedgeStats } from '@pressay/contracts';
+import type { TicketHedgeStats } from '@pressay/speech-client';
 
 /**
  * Requests sent and wait to the settled answer, per ticket result object `createVoiceRun` returned; read by the run

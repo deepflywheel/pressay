@@ -61,7 +61,7 @@ export async function refineFileTranscript(request: FileRefineRequest): Promise<
   const issued = await apiClient.createFileVoiceRun(token, requestId, taskId, transcript);
   if (signal.aborted) return FAILED;
   if (!issued.ok) {
-    if (issued.action === 'reauth') authStore.invalidateSession();
+    if (issued.action === 'reauth') authStore.invalidateSession(token);
     // Wait quota for the limit has been exhausted, returned as it was; failure to claim the remaining tickets is the same for all users.
     return { ok: false, reason: issued.action === 'wait_quota' ? 'quota_exhausted' : 'failed' };
   }

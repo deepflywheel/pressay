@@ -8,7 +8,7 @@
  * - SPEECH_TICKET / SPEECH_FALLBACK: packages/contracts/scripts/generate-run-phase.mjs (re-exported, generated)
  * - speechFallbackDelayMs: packages/contracts/src/common/speech-fallback.ts
  * - streamLossAction / streamLossLeavesGap / stopRoute: packages/contracts/src/common/speech-continuity.ts
- * - hedgeTicketRequest: packages/contracts/src/common/ticket-hedge.ts
+ * - hedgeTicketRequest: packages/speech-client/src/ticket-hedge.ts
  * - diagnostics enums: packages/contracts/src/http/v1/events.contract.ts (CLIENT_ASR_DIAGNOSTIC_FIELDS)
  * - diagnostics semantics: apps/desktop/src/main/voice/voice-asr-diagnostics.ts
  * apps/mobile/tests/harmony/voice-run-policy.test.ts keeps the mirrors equal to the contracts.

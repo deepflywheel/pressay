@@ -11,6 +11,7 @@ import {
 } from '@pressay/contracts';
 import WebSocket from 'ws';
 
+import { localDesktopHeaders } from './lib/probe-client.mjs';
 import { makeTimeline, type SimFinal } from './dictation-flow-timeline.mjs';
 
 /**
@@ -30,6 +31,7 @@ import { makeTimeline, type SimFinal } from './dictation-flow-timeline.mjs';
  * SIM_CASES refers to the JSON array of scenarios; STOP_HOLD_MS controls how long to hold the stop button after completion; ASR_LAG_MS defaults to 300.
  * Provide a timeline and snapshots for manual evaluation; keyword checks are only for screening purposes and do not indicate semantic compliance.
  */
+const clientHeaders = localDesktopHeaders();
 const baseUrl = process.env['PROBE_BASE_URL'] ?? 'http://127.0.0.1:10040';
 const pace = Number(process.env['PACE'] ?? '1');
 const stopHoldMs = Number(process.env['STOP_HOLD_MS'] ?? '0');
@@ -120,7 +122,7 @@ async function signIn(): Promise<string> {
     `${baseUrl}/api${CREATE_EMAIL_OTP_CHALLENGE_ENDPOINT.path}`,
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { ...clientHeaders, 'content-type': 'application/json' },
       body: JSON.stringify({ email: DF_DEV_TEST_ACCOUNT_EMAIL }),
     },
   );
@@ -130,7 +132,7 @@ async function signIn(): Promise<string> {
   const { challengeToken } = (await challengeResponse.json()) as { challengeToken: string };
   const response = await fetch(`${baseUrl}/api${CREATE_AUTH_SESSION_ENDPOINT.path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { ...clientHeaders, 'content-type': 'application/json' },
     body: JSON.stringify({
       grantType: 'email_otp',
       challengeToken,
@@ -149,7 +151,11 @@ async function fetchTicket(
 ): Promise<{ runId: string; ticket: string; channelPath: string }> {
   const response = await fetch(`${baseUrl}/api${CREATE_SPEECH_RUN_ENDPOINT.path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    headers: {
+      ...clientHeaders,
+      'content-type': 'application/json',
+      authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify({ requestId: `sim-${Date.now().toString(36)}` }),
   });
   if (!response.ok) {
@@ -168,7 +174,7 @@ interface SnapshotRecord {
 async function runScenario(token: string, scenario: SimScenario): Promise<Record<string, unknown>> {
   const ticket = await fetchTicket(token);
   const wsUrl = `${baseUrl.replace('http', 'ws')}${ticket.channelPath}?ticket=${encodeURIComponent(ticket.ticket)}`;
-  const socket = new WebSocket(wsUrl);
+  const socket = new WebSocket(wsUrl, { headers: clientHeaders });
   const snapshots: SnapshotRecord[] = [];
   let readyAt = 0;
   let stoppedAt = 0;

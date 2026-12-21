@@ -252,7 +252,7 @@ describe('0.4 产品与商业闭环', () => {
     await instance.close();
   });
 
-  it('[preferences.onboarding-unidentified-account-level] 未自报平台的请求读写账户级兼容值', async () => {
+  it('[preferences.onboarding-unidentified-account-level] 独立于版本准入的偏好处理器在无平台时使用账户级兼容值', async () => {
     const instance = app();
 
     expect(await onboardingSeenBy(instance, null)).toBe(false);

@@ -13,6 +13,7 @@ import {
   type ListAdminFeedbackResponse,
 } from '@pressay/contracts';
 
+import { runExclusiveMaintenance } from '../../platform/db/database.js';
 import { getServerEnv } from '../../config/env.js';
 import {
   FEEDBACK_DAILY_LIMIT,
@@ -92,7 +93,7 @@ export const feedbackService = {
         audio !== null && body.audioBytes !== null,
         now,
       );
-      if (row.userId !== userId) return failure('conflict', '反馈标识已被占用');
+      if (!row || row.userId !== userId) return failure('conflict', '反馈标识已被占用');
     }
     if (!audio || row.audioState !== 'pending' || row.audioBytes === null)
       return { ok: true, body: { audioUpload: null } };
@@ -124,7 +125,11 @@ export const feedbackService = {
       return failure('conflict', '该反馈没有待确认的录音');
     const size = await audio.size(feedbackAudioKey(feedbackId));
     if (size === null || size !== row.audioBytes) return failure('conflict', '录音尚未上传完成');
-    await feedbackRepository.markAudioAttached(feedbackId, userId);
+    if (!(await feedbackRepository.markAudioAttached(feedbackId, userId, size))) {
+      const current = await feedbackRepository.find(feedbackId);
+      if (!current || current.userId !== userId) return failure('not_found', '反馈不存在');
+      if (current.audioState !== 'attached') return failure('conflict', '该反馈没有待确认的录音');
+    }
     return { ok: true, body: null };
   },
 
@@ -183,9 +188,13 @@ export const feedbackService = {
     await feedbackRepository.expire(now);
     const audio = audioStore();
     if (!audio) return;
-    for (const key of await feedbackRepository.pendingPurges(now)) {
-      await audio.delete(key);
-      await feedbackRepository.completePurge(key, now, FEEDBACK_UPLOAD_TTL_SECONDS);
-    }
+    // A second sweeper must not replay a stale list after the first one has
+    // removed the purge registration and the key becomes available again.
+    await runExclusiveMaintenance('feedback', async (client) => {
+      for (const key of await feedbackRepository.pendingPurges(client, now)) {
+        await audio.delete(key);
+        await feedbackRepository.completePurge(client, key, now, FEEDBACK_UPLOAD_TTL_SECONDS);
+      }
+    });
   },
 };

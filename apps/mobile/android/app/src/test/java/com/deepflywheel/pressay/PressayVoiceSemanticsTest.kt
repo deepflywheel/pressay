@@ -9,6 +9,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PressayVoiceSemanticsTest {
+  @Test fun `断流和停止交错时按共享样本判定重连、音频缺口和最终识别路径`() {
+    val cases = JSONObject(File(requireNotNull(System.getProperty("pressay.runDecisions"))).readText()).getJSONArray("loss")
+    for (index in 0 until cases.length()) {
+      val sample = cases.getJSONObject(index)
+      val canRecover = sample.getBoolean("canRecoverFile")
+      val action = PressaySpeechContinuityRoute.onStreamLoss(sample.getBoolean("stopped"), canRecover)
+      val gap = PressaySpeechContinuityRoute.lossLeavesGap(sample.getLong("submittedBytes"), sample.getInt("leadingBoundaryBytes"))
+      assertEquals(sample.getString("action"), action.name.lowercase())
+      assertEquals(sample.getBoolean("gap"), gap)
+      val route = PressayFileRecoveryRoute.atStop(action == PressaySpeechContinuityRoute.OnStreamLoss.RECOVER_FILE, gap, canRecover)
+      val expected = if (sample.getString("stopRoute") == "recover_file") PressayFileRecoveryRoute.AtStop.RECOVER_FILE_NOW else PressayFileRecoveryRoute.AtStop.WAIT_FOR_REALTIME
+      assertEquals(expected, route)
+    }
+  }
+
+  @Test fun `按共享样本确认和取消交错时只允许一个识别分支赢得交付`() {
+    val cases = JSONObject(File(requireNotNull(System.getProperty("pressay.runDecisions"))).readText()).getJSONArray("delivery")
+    for (index in 0 until cases.length()) {
+      val sample = cases.getJSONObject(index)
+      val race = PressayAsrRace()
+      val events = sample.getJSONArray("events")
+      var confirmed = false
+      for (step in 0 until events.length()) {
+        when (val event = events.getString(step)) {
+          "confirm" -> confirmed = !race.cancelled
+          "cancel" -> race.cancel()
+          else -> if (confirmed) race.claim(PressayAsrRace.Winner.valueOf(event.uppercase()))
+        }
+      }
+      assertEquals(if (sample.isNull("winner")) null else sample.getString("winner"), race.winner?.name?.lowercase())
+    }
+  }
+
   @Test fun `改写范围：所有文本取光标两侧全部，这一段取光标所在行，换行留在原处`() {
     val before = "第一行\n第二行前"
     val after = "后\r\n第三行"

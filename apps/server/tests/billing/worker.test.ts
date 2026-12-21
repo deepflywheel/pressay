@@ -157,6 +157,46 @@ it('[billing.http-limit-retention] 维护任务只删除超过一小时的计数
     { used: 1 },
   ]);
 });
+it('双实例同时就绪时仅持锁实例调度，退出后新实例可继续维护', async () => {
+  const blocker = await db.pool.connect();
+  const first = Fastify();
+  const second = Fastify();
+  installBillingWorker(first);
+  installBillingWorker(second);
+  await blocker.query('BEGIN');
+  try {
+    await blocker.query('LOCK TABLE billing_http_rate_limits IN ACCESS EXCLUSIVE MODE');
+    await first.ready();
+    await vi.waitFor(async () => {
+      const locks = await db.pool.query(
+        `SELECT pid FROM pg_locks WHERE locktype='advisory' AND classid=740004 AND objid=3
+        AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND granted`,
+      );
+      expect(locks.rowCount).toBe(1);
+    });
+    await second.ready();
+    await second.close();
+    expect((await db.pool.query('SELECT id FROM billing_tasks')).rowCount).toBe(0);
+  } finally {
+    await blocker.query('ROLLBACK');
+    blocker.release();
+    await first.close();
+    await second.close();
+  }
+  expect((await db.pool.query('SELECT kind FROM billing_tasks')).rows).toEqual([
+    { kind: 'daily_reconciliation' },
+  ]);
+
+  const { order } = await prepareMonthlyStripeOrder();
+  await db.pool.query('DELETE FROM billing_tasks WHERE target_id=$1', [order.id]);
+  const restarted = Fastify();
+  installBillingWorker(restarted);
+  await restarted.ready();
+  await restarted.close();
+  expect(
+    (await db.pool.query('SELECT kind FROM billing_tasks WHERE target_id=$1', [order.id])).rows,
+  ).toEqual([{ kind: 'order' }]);
+});
 it('未配置的账单启动和停止无提供者工作创建或声明', async () => {
   configureBilling({ ...billingTestConfig, enabled: false, secretKey: '', accountId: '' });
   const app = Fastify();

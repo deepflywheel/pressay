@@ -222,16 +222,15 @@ class VoiceChannelWarmSlot {
       return;
     }
     const generation = this.generation;
-    const request = authStore
-      .accessToken()
-      .then((token) =>
-        token
-          ? apiClient.prepareVoiceGrant(
-              token,
-              authStore.snapshot().preferences?.speechProvider ?? 'auto',
-            )
-          : unauthenticatedFailure('登录已失效，请重新登录'),
-      );
+    const request = authStore.accessToken().then((token) => {
+      if (generation !== this.generation) return obsoleteTicket;
+      return token
+        ? apiClient.prepareVoiceGrant(
+            token,
+            authStore.snapshot().preferences?.speechProvider ?? 'auto',
+          )
+        : unauthenticatedFailure('登录已失效，请重新登录');
+    });
     this.prepareInFlight = request;
     try {
       const result = await request;

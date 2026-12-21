@@ -1,16 +1,11 @@
-import {
-  COMMAND_REQUEST_TIMEOUT_MS,
-  SPEECH_RUN_FLOW_HEADER,
-  hedgeTicketRequest,
-  type TicketHedgeStats,
-} from '@pressay/contracts';
+import { hedgeTicketRequest, type TicketHedgeStats } from '@pressay/speech-client';
+import { ClientPolicySession, CLIENT_POLICY_SNAPSHOT_SCHEMA } from '@pressay/local-storage';
+import { COMMAND_REQUEST_TIMEOUT_MS, SPEECH_RUN_FLOW_HEADER } from '@pressay/contracts';
 import {
   API_ERROR_CODES,
   DF_CLIENT_HEADER,
   CLIENT_DOWNLOAD_URLS,
-  ClientPolicySession,
   CLIENT_POLICY_SCHEMA,
-  CLIENT_POLICY_SNAPSHOT_SCHEMA,
   DF_CLIENT_CAPABILITIES_HEADER,
   QUOTA_BACKUP_CAPABILITY,
   GET_CLIENT_POLICY_CONTRACT,

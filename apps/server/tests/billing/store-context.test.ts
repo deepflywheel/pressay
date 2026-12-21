@@ -4,7 +4,7 @@ import { withTransaction, __setPoolForTests } from '../../src/platform/db/databa
 import { prepareStorePurchase, storeContext } from '../../src/modules/billing/store-repository.js';
 import { configureStoreBilling } from '../../src/modules/billing/store-runtime.js';
 import type { StoreProvider } from '../../src/modules/billing/store-model.js';
-import { scheduleStoreMaintenance } from '../../src/modules/billing/store-service.js';
+import { scheduleStoreMaintenance } from '../../src/modules/billing/maintenance.js';
 import { executeBillingOperation } from '../../src/modules/billing/operations.js';
 import { sessionRepository } from '../../src/data-access/session.repository.js';
 import { userRepository } from '../../src/data-access/user.repository.js';
@@ -246,6 +246,41 @@ it('pressay-rf-2026-11-06-5 说明待处理购买，同时保留购买保护且�
   expect(
     (await database.pool.query('SELECT state FROM billing_store_orders WHERE id=$1', [id])).rows,
   ).toEqual([{ state: 'attention' }]);
+});
+
+it('商店账户跨多页按项目完整排队，重复调度只唤醒已完成的任务并保留运行中租约', async () => {
+  await database.pool.query(
+    `INSERT INTO billing_accounts(id,realm,provider,environment,revenuecat_project_id,revenuecat_app_user_id,detached_at,created_at,updated_at)
+     SELECT gen_random_uuid(),'global','stripe','sandbox',CASE WHEN n=502 THEN 'other' ELSE $1 END,
+            gen_random_uuid(),now(),now(),now() FROM generate_series(1,502) n`,
+    [config.projectId],
+  );
+  await scheduleStoreMaintenance();
+  const tasks = await database.pool.query(
+    `SELECT t.target_id FROM billing_tasks t JOIN billing_accounts a ON a.id=t.target_id
+     WHERE t.kind='store_account' AND t.state='pending' AND a.revenuecat_project_id=$1
+     AND t.business_key='store:' || a.revenuecat_project_id || ':account:' || t.target_id::text`,
+    [config.projectId],
+  );
+  expect(tasks.rowCount).toBe(501);
+  const active = tasks.rows[0].target_id;
+  const token = randomUUID();
+  await database.pool.query("UPDATE billing_tasks SET state='complete'");
+  await database.pool.query(
+    "UPDATE billing_tasks SET state='running',lease_token=$2,lease_expires_at=now()+interval '5 minutes' WHERE target_id=$1",
+    [active, token],
+  );
+  await scheduleStoreMaintenance();
+  expect(
+    (await database.pool.query("SELECT id FROM billing_tasks WHERE state='pending'")).rowCount,
+  ).toBe(500);
+  expect(
+    (
+      await database.pool.query(
+        "SELECT target_id,lease_token,rerun_requested FROM billing_tasks WHERE state='running'",
+      )
+    ).rows,
+  ).toEqual([{ target_id: active, lease_token: token, rerun_requested: true }]);
 });
 
 it('[billing.store-intent-retention] 90 天只清无成交终态，保留法律同意、在途结果和法律保全', async () => {

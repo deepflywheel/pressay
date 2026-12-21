@@ -1,4 +1,5 @@
 import WebSocket from 'ws';
+import { desktopProbeHeaders } from './lib/probe-client.mjs';
 import { DF_DEV_TEST_ACCOUNT_EMAIL, DF_DEV_TEST_ACCOUNT_OTP } from '@deepflywheel/dev-account';
 
 import {
@@ -18,7 +19,7 @@ import {
  * This script only verifies the connectivity of the links, without relying on any dedicated test channels.
  * It runs along the path that real users will take.
  *
- * Usage:
+ * Usage (set PROBE_CLIENT_VERSION to the activated desktop feed version):
  *   npx tsx scripts/prod-smoke.mts
  *   PROBE_BASE_URL=https://pressay.ai npx tsx scripts/prod-smoke.mts --send-email
  *
@@ -48,6 +49,7 @@ const adminUrl = dev ? devOrigin('PROBE_ADMIN_URL') : baseUrl;
 const socketUrl = dev
   ? devOrigin('PROBE_SOCKET_URL')
   : (process.env['PROBE_SOCKET_URL'] ?? 'https://api.pressay.ai');
+const clientHeaders = desktopProbeHeaders(process.env['PROBE_CLIENT_VERSION']);
 const email = process.env['PROBE_EMAIL'];
 const sendEmail = process.argv.includes('--send-email');
 
@@ -71,7 +73,7 @@ function expect(condition: boolean, message: string): void {
 }
 
 await check('未带凭据访问受保护接口应被拒', async () => {
-  const response = await fetch(`${baseUrl}/api${GET_ME_ENDPOINT.path}`);
+  const response = await fetch(`${baseUrl}/api${GET_ME_ENDPOINT.path}`, { headers: clientHeaders });
   expect(response.status === 401, `期望 401，实际 ${String(response.status)}`);
   return `401 ${(await response.text()).slice(0, 60)}`;
 });
@@ -132,7 +134,7 @@ await check(
       `${baseUrl}/api${CREATE_EMAIL_OTP_CHALLENGE_ENDPOINT.path}`,
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...clientHeaders, 'content-type': 'application/json' },
         body: JSON.stringify({ email: DF_DEV_TEST_ACCOUNT_EMAIL }),
       },
     );
@@ -145,7 +147,7 @@ await check(
 
     const response = await fetch(`${baseUrl}/api${CREATE_AUTH_SESSION_ENDPOINT.path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { ...clientHeaders, 'content-type': 'application/json' },
       body: JSON.stringify({
         grantType: 'email_otp',
         challengeToken: challenge.challengeToken,
@@ -174,7 +176,7 @@ await check(
     url.search = '?ticket=smoke-invalid';
 
     return await new Promise<string>((resolve, reject) => {
-      const socket = new WebSocket(url);
+      const socket = new WebSocket(url, { headers: clientHeaders });
       const finish = (fn: () => void): void => {
         clearTimeout(timer);
         socket.close();
@@ -205,7 +207,7 @@ if (sendEmail) {
   await check(`向 ${email} 投递一封真实验证码`, async () => {
     const response = await fetch(`${baseUrl}/api${CREATE_EMAIL_OTP_CHALLENGE_ENDPOINT.path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { ...clientHeaders, 'content-type': 'application/json' },
       body: JSON.stringify({ email }),
     });
     expect(response.status === 200, `状态码 ${String(response.status)}`);

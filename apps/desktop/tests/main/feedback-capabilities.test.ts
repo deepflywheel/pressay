@@ -104,7 +104,7 @@ it('GET /v1/me 的 feedbackCapabilities 随账户快照到达 Hub：缺席为 nu
   await authStore.syncUser();
 
   expect(authStore.feedbackCapabilities).toEqual(capabilities);
-  authStore.invalidateSession();
+  authStore.invalidateSession(session.accessToken);
 
   expect(authStore.isSignedIn).toBe(false);
   expect(authStore.snapshot().feedbackCapabilities).toBeNull();

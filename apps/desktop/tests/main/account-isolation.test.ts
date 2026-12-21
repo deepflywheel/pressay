@@ -114,7 +114,7 @@ beforeEach(() => {
 
 afterEach(() => {
   // authStore is a singleton: if the session is not cleared, the login state from the previous case will be leaked to the next case.
-  authStore.invalidateSession();
+  authStore.invalidateSession(SESSION.accessToken);
   localData.unbind();
   rmSync(userDataDir, { recursive: true, force: true });
 });
@@ -302,7 +302,7 @@ function writeAuth(userId: string): void {
 
 /** Re-login with the same account: Log out (increment by 1), then log back in with the same credentials (increment by another 1). */
 function reloginSameAccount(userId: string): void {
-  authStore.invalidateSession();
+  authStore.invalidateSession(SESSION.accessToken);
   writeAuth(userId);
   authStore.restore();
 }

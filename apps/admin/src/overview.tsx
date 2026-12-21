@@ -10,7 +10,7 @@ import info from '@iconify-icons/gravity-ui/circle-info';
 import { SectionHeading, Help, formatCount, Choice } from './parts.js';
 
 import { Attention } from './accounts.js';
-import type { AdminUser, GetAdminOverviewResponse, AdminTimingQuery } from '@pressay/contracts';
+import type { GetAdminOverviewResponse, AdminTimingQuery } from '@pressay/contracts';
 import { useI18n } from './i18n.js';
 import './overview.css';
 
@@ -331,10 +331,9 @@ function Pro({ data }: { data: GetAdminOverviewResponse }) {
 }
 export function Overview({
   data,
-  users,
   onTiming,
-  onWatch,
-}: TrendProps & { users: AdminUser[]; onWatch?: () => void }) {
+  ...attention
+}: TrendProps & Omit<React.ComponentProps<typeof Attention>, 'exhausted'>) {
   const { t } = useI18n();
   const metrics = [
     [people, t('overview.total'), data.totalUsers, t('overview.registered')],
@@ -372,7 +371,7 @@ export function Overview({
         <Observation observation={data.dictationObservation} />
       </div>
       <div className="pair lower">
-        <Attention users={users} exhausted={data.quotaExhaustedUsers} onWatch={onWatch} />
+        <Attention {...attention} exhausted={data.quotaExhaustedUsers} />
         <Pro data={data} />
       </div>
     </div>
