@@ -19,6 +19,8 @@ import { assertSimulatorRemoved, watchOwnedSimulator } from '../ios-simulator-re
 import { ensureLibrime } from '../ensure-librime.mjs';
 import { selectIOSSimulatorTarget } from '../ios-xctest-control.mjs';
 import { iosConsentBand } from './ios-consent.mjs';
+import { confirmPressayFullAccess } from './ios-full-access.mjs';
+import { iosHistoryTab } from './ios-history-tab.mjs';
 import {
   appRoot,
   artifacts,
@@ -243,21 +245,15 @@ async function allowFullAccess(udid) {
   if (`${toggle.AXValue}` !== '1') {
     // The switch is at the end of the line; a regular click will be treated as a line click. You need to hold down the button for a short time to flip it and pop up a confirmation box.
     tap(udid, [toggle.frame.x + toggle.frame.width - 30, center(toggle)[1]], 0.15);
-    tap(
-      udid,
-      center(
-        await find(
-          udid,
-          (element) => element.AXLabel === 'Allow' && element.type === 'Button',
-          '完全访问确认',
-        ),
-      ),
-    );
-    await find(
-      udid,
-      (element) => element.AXLabel === 'Allow Full Access' && `${element.AXValue}` === '1',
-      '已开启的完全访问',
-    );
+    try {
+      await confirmPressayFullAccess(
+        () => elements(udid),
+        (button) => tap(udid, center(button), 0.15),
+        sleep,
+      );
+    } catch (error) {
+      failWith(udid, error.message);
+    }
   }
   simctl(['terminate', udid, 'com.apple.Preferences'], { allowFailure: true });
 }
@@ -584,19 +580,17 @@ async function captureConsent(udid, locale, destination) {
 async function captureHistory(udid, locale, destination) {
   await launchFresh(udid, bundleId);
   // All four tabs in the bottom bar are present on the homepage; the login page, guidance page, or permission page do not have a bottom bar.
-  const tabs = async () => {
+  const historyTab = async () => {
     for (let attempt = 0; attempt < 30; attempt += 1) {
-      const found = elements(udid)
-        .filter((element) => element.AXLabel && element.frame.y > 840 && element.frame.height > 40)
-        .sort((left, right) => left.frame.x - right.frame.x);
-      if (found.length >= 4) return found;
+      const found = iosHistoryTab(elements(udid), locale.app);
+      if (found) return found;
       await sleep(700);
     }
-    failWith(udid, 'Pressay 没有进入首页（仍停在登录、引导或权限页）');
+    failWith(udid, `未识别 Pressay 首页完整的四个底部标签（${locale.app}）`);
   };
-  const bar = await tabs();
+  const history = await historyTab();
   await sleep(3_000);
-  tap(udid, center(bar[1]));
+  tap(udid, center(history));
   await find(
     udid,
     (element) => element.AXLabel?.includes(locale.history[0].text.slice(0, 12)),
