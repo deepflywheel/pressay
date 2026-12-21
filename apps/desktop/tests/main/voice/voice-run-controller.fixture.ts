@@ -293,11 +293,16 @@ vi.mock('../../../src/main/account/auth-store.js', () => ({ authStore }));
 vi.mock('../../../src/main/voice/voice-channel-warm-slot.js', () => ({ voiceChannelWarmSlot }));
 vi.mock('../../../src/main/storage/history-store.js', () => ({ historyStore }));
 vi.mock('../../../src/main/diagnostics/logger.js', () => ({ logger }));
-const outputMute = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
+const outputMute = vi.hoisted(() => ({
+  start: vi.fn(),
+  stop: vi.fn(),
+  afterRestore: vi.fn((play: () => void) => play()),
+}));
 vi.mock('../../../src/main/system/dictation-output-mute.js', () => ({
   DictationOutputMute: class {
     start = outputMute.start;
     stop = outputMute.stop;
+    afterRestore = outputMute.afterRestore;
   },
 }));
 vi.mock('../../../src/main/system/native-helper.js', () => ({ nativeHelper }));

@@ -6,7 +6,7 @@ import { resolveHelperBinaryPath } from './native-helper.js';
 
 export class DictationOutputMute {
   private child: ChildProcess | null = null;
-  private startTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingFeedback: (() => void) | null = null;
   private requested = false;
 
   constructor(
@@ -21,31 +21,35 @@ export class DictationOutputMute {
     private readonly report = (message: string): void => logger.log('audio', message),
   ) {}
 
-  start(delayMs = 0): void {
+  start(): void {
     if (this.requested) return;
     this.requested = true;
-    if (delayMs > 0) {
-      this.startTimer = setTimeout(() => {
-        this.startTimer = null;
-        this.startHelper();
-      }, delayMs);
-    } else {
-      this.startHelper();
-    }
+    this.pendingFeedback = null;
+    this.startHelper();
+  }
+
+  /** A newer receipt supersedes a pending one, just as it would during playback. */
+  afterRestore(play: () => void): void {
+    if (this.child) this.pendingFeedback = play;
+    else play();
   }
 
   stop(): void {
     this.requested = false;
-    if (this.startTimer) clearTimeout(this.startTimer);
-    this.startTimer = null;
     // EOF makes the helper restore its own changes, including when Electron exits unexpectedly.
     const input = this.child?.stdin;
     if (input && !input.writableEnded) input.end();
   }
 
   private startHelper(): void {
-    if (!this.requested || this.child || this.startTimer) return;
-    const child = this.launch();
+    if (!this.requested || this.child) return;
+    let child: ChildProcess | null;
+    try {
+      child = this.launch();
+    } catch (error) {
+      this.report(String(error));
+      return;
+    }
     if (!child) return;
     this.child = child;
     child.stdin?.on('error', (error) => this.report(error.message));
@@ -53,9 +57,12 @@ export class DictationOutputMute {
     child.once('close', (code) => {
       const restoreRequested = child.stdin?.writableEnded === true;
       this.child = null;
+      const play = this.pendingFeedback;
+      this.pendingFeedback = null;
       if (code !== 0) this.report(`Output mute helper exited with status ${String(code)}`);
       // A rapid restart must wait for the previous helper to finish restoring the endpoint.
-      if (restoreRequested) this.startHelper();
+      if (restoreRequested && this.requested) this.startHelper();
+      else if (!this.requested) play?.();
     });
   }
 }

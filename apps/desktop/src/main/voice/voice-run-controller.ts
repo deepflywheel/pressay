@@ -208,6 +208,7 @@ interface RunSession {
 /** Results and local command details upon completion of a single run. */
 class VoiceRunController {
   private readonly outputMute = new DictationOutputMute();
+  private feedbackGeneration = 0;
   private readonly delivery: VoiceDelivery = new VoiceDelivery({
     recordHistory: (outcome, status, appName) => this.recordHistory(outcome, status, appName),
     markDeliveryTime: (runId, at) => this.markDeliveryTime(runId, at),
@@ -506,7 +507,12 @@ class VoiceRunController {
   /** The auditory receipt is enabled by default but can be turned off; the main process is the only owner of semantic timing. */
   private playFeedbackSound(sound: FeedbackSound): void {
     if (!deviceStore.get().interactionSounds) return;
-    windowManager.send('audio', 'feedback:sound', sound);
+    const generation = this.feedbackGeneration;
+    this.outputMute.afterRestore(() => {
+      if (generation !== this.feedbackGeneration || !deviceStore.get().interactionSounds) return;
+      if (sound === 'ready-to-speak' && !this.isCapturing) return;
+      windowManager.send('audio', 'feedback:sound', sound);
+    });
   }
 
   /** `T_confirm` and secure pre-checking along with `T_speak` (the first retained sample with real audio from the device) will be implemented. Each run will only be acknowledged once. */
@@ -520,12 +526,9 @@ class VoiceRunController {
     )
       return;
     this.readyFeedbackRunId = runId;
-    this.playFeedbackSound('ready-to-speak');
-    const { muteBackgroundAudio, interactionSounds } = deviceStore.get();
-    if (muteBackgroundAudio) {
-      // Leave room for the 180 ms ready cue and output buffering before muting the endpoint.
-      this.outputMute.start(interactionSounds ? 250 : 0);
-    }
+    // With automatic mute, the capsule is the ready signal. Never hold the output open for a cue.
+    if (deviceStore.get().muteBackgroundAudio) this.outputMute.start();
+    else this.playFeedbackSound('ready-to-speak');
   }
 
   setDictationOutputMute(enabled: boolean): void {
@@ -534,6 +537,7 @@ class VoiceRunController {
     } else if (
       this.isCapturing &&
       this.state.runId !== null &&
+      this.claimedResultRunId !== this.state.runId &&
       this.readyFeedbackRunId === this.state.runId
     ) {
       this.outputMute.start();
@@ -730,6 +734,8 @@ class VoiceRunController {
     // Do not turn on the microphone for a gesture that may just be a tap unless you are officially confirmed to log in.
     if (!authStore.isSignedIn) return;
 
+    // A receipt pending restoration must not leak into the next pre-recording.
+    this.feedbackGeneration++;
     const runId = randomUUID();
     this.ownerGuard = ownerEpoch.guard();
     this.runTrace = logger.rootTrace();
@@ -1751,6 +1757,7 @@ class VoiceRunController {
     this.activeRewriteAbort = null;
     const hadRun = this.isConfirmedPreparing || this.isCapturing || this.state.phase === 'refining';
     if (hadRun) {
+      this.feedbackGeneration++;
       this.suppressedRunId = this.state.runId;
       // Immediate settlement: No stop() function called. The process will proceed to organize and initiate the final step, which is the termination of the newly canceled work.
       if (this.state.confirmed && this.state.runId) recordingStore.markCancelled(this.state.runId);
@@ -1762,6 +1769,7 @@ class VoiceRunController {
   }
 
   cancel(): void {
+    this.feedbackGeneration++;
     if (this.isArming) {
       this.discard(false);
       return;
@@ -2507,6 +2515,8 @@ class VoiceRunController {
       });
       return;
     }
+    // A final result may arrive before the forced-stop event.
+    this.outputMute.stop();
     // The timeOrigin of the Renderer and the Main may differ by several minutes after hibernation/calibration.
     // Only the monotonous duration within the renderer is transferred across processes, with the anchor point being the moment Main receives the IPC message.
     const receivedAt = performance.now();

@@ -12,7 +12,7 @@ test('宿主 Swift 探针在交付断言前逐一编译并计时，收尾删除�
     {
       provide(key, value) {
         assert.equal(key, 'hostSwiftProbes');
-        assert.equal(commands.length, 6);
+        assert.equal(commands.length, 7);
         binaries = value;
       },
     },
@@ -35,6 +35,7 @@ test('宿主 Swift 探针在交付断言前逐一编译并计时，收尾删除�
       'clipboard',
       'commandReader',
       'fieldReader',
+      'outputMute',
     ]);
     assert.ok(Object.values(binaries).every((file) => existsSync(file)));
     assert.deepEqual(
@@ -74,6 +75,7 @@ test('宿主 Swift 编译超时立即阻断，记录失败阶段且不重试或�
     [
       ['commandReader', 'passed'],
       ['fieldReader', 'passed'],
+      ['outputMute', 'passed'],
       ['archive', 'failed'],
     ],
   );

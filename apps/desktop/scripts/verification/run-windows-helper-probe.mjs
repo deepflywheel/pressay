@@ -54,6 +54,9 @@ try {
       'tests/native/protocol/helper-protocol-cases.mjs',
       'tests/native/protocol/windows-helper-protocol.mjs',
       'tests/host/windows/clipboard-guard.test.ps1',
+      'tests/host/windows/OutputMute.Tests.csproj',
+      'tests/host/windows/OutputMuteTests.cs',
+      'native/windows-helper/DictationOutputMute.cs',
     ]) {
       const destination = path.join(stagedApp, file);
       mkdirSync(path.dirname(destination), { recursive: true });
@@ -64,11 +67,22 @@ try {
       path.join(stagedApp, 'native/windows-helper'),
       { recursive: true },
     );
+    copyFileSync(
+      path.join(appRoot, '../../scripts/development/cache/NuGet.Config'),
+      path.join(stagedApp, 'NuGet.Config'),
+    );
     await staging.push();
 
     const script = [
       "$ErrorActionPreference = 'Stop'",
       `$root = ${powerShellQuote(staging.guestPath('desktop'))}`,
+      // Exercise the production mute state machine with fake endpoints only.
+      "$dotnet = Join-Path $env:ProgramFiles 'dotnet\\dotnet.exe'",
+      "if (!(Test-Path $dotnet)) { $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\\dotnet\\dotnet.exe' }",
+      "$env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = '0'",
+      "$env:DOTNET_CLI_HOME = Join-Path $root 'dotnet'",
+      "& $dotnet run --disable-build-servers --project (Join-Path $root 'tests\\host\\windows\\OutputMute.Tests.csproj')",
+      'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }',
       "& powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\\verification\\windows-helper-supervisor.ps1') -Root $root",
       'exit $LASTEXITCODE',
     ].join('\n');
