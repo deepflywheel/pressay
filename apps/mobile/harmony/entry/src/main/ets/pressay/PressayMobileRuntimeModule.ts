@@ -20,6 +20,7 @@ import util from '@ohos.util';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
+import { AcceptanceMicrophoneFile } from './AcceptanceMicrophoneFile';
 import { PressayStore } from './PressayStore';
 import { sealContext as sealContextEnvelope } from './ContextSeal';
 import { appRecorders } from './PressayRecordingStoreModule';
@@ -55,6 +56,7 @@ export class PressayMobileRuntimeModule extends TurboModule {
   private store!: PressayStore;
   private readonly ready: Promise<void>;
   private capturer: audio.AudioCapturer | null = null;
+  private acceptanceMicrophone: AcceptanceMicrophoneFile | null = null;
   private emittedCaptureBytes = 0;
   private hardStop: number | null = null;
   private pendingSignIn: { scheme: string; resolve: (value: string | null) => void } | null = null;
@@ -419,8 +421,12 @@ export class PressayMobileRuntimeModule extends TurboModule {
       capturerInfo: { source: audio.SourceType.SOURCE_TYPE_VOICE_RECOGNITION, capturerFlags: 0 },
     });
     this.emittedCaptureBytes = 0;
+    this.acceptanceMicrophone?.close();
+    const acceptanceMicrophone = AcceptanceMicrophoneFile.open(this.ctx.uiAbilityContext.filesDir);
+    this.acceptanceMicrophone = acceptanceMicrophone;
     capturer.on('readData', (buffer: ArrayBuffer) => {
       if (this.capturer !== capturer || buffer.byteLength === 0) return;
+      acceptanceMicrophone?.fill(buffer);
       const bytes = new Uint8Array(buffer, 0, buffer.byteLength - (buffer.byteLength % 2));
       this.emittedCaptureBytes += bytes.byteLength;
       // The safety recording of the app's own run (begun by JS through PressayRecordingStore) gets the same audio.
@@ -477,6 +483,8 @@ export class PressayMobileRuntimeModule extends TurboModule {
     }
     const capturer = this.capturer;
     this.capturer = null;
+    this.acceptanceMicrophone?.close();
+    this.acceptanceMicrophone = null;
     if (!capturer) return;
     try {
       await capturer.stop();
