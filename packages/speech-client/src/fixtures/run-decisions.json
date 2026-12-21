@@ -1,0 +1,14 @@
+{
+  "loss": [
+    { "stopped": false, "canRecoverFile": true, "submittedBytes": 6401, "leadingBoundaryBytes": 6400, "action": "reconnect", "gap": true, "stopRoute": "recover_file" },
+    { "stopped": false, "canRecoverFile": true, "submittedBytes": 6400, "leadingBoundaryBytes": 6400, "action": "reconnect", "gap": false, "stopRoute": "finish_realtime" },
+    { "stopped": true, "canRecoverFile": true, "submittedBytes": 0, "leadingBoundaryBytes": 6400, "action": "recover_file", "gap": false, "stopRoute": "recover_file" },
+    { "stopped": true, "canRecoverFile": false, "submittedBytes": 6401, "leadingBoundaryBytes": 6400, "action": "truncate", "gap": true, "stopRoute": "finish_realtime" }
+  ],
+  "delivery": [
+    { "events": ["cancel", "confirm", "realtime"], "winner": null },
+    { "events": ["confirm", "file", "realtime"], "winner": "file" },
+    { "events": ["confirm", "realtime", "file"], "winner": "realtime" },
+    { "events": ["confirm", "cancel", "file"], "winner": null }
+  ]
+}

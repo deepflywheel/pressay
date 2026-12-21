@@ -1984,7 +1984,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
 
   private func startRecording(auth: PressayStore.AuthSnapshot, haptics: Bool = true) {
     if haptics { haptic() }
-    guard activeRequestId == nil, !secureInput, PressayStore.authSnapshot() == auth else {
+    guard activeRequestId == nil, !secureInput, PressayStore.authSnapshot() == auth,
+          PressayStore.hasDataSendingConsent(ownerId: auth.ownerId) else {
       frozenSelection = nil
       frozenScope = nil
       writingContext = [:]
@@ -3041,7 +3042,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private func acceptsRewriteResult(_ runId: String) -> Bool {
     guard activeRequestId == runId else { return false }
     guard !secureInput, let current = historyRunAuth, current.runId == runId,
-          PressayStore.authSnapshot() == current.auth else {
+          PressayStore.authSnapshot() == current.auth,
+          PressayStore.hasDataSendingConsent(ownerId: current.auth.ownerId) else {
       runMetadata[runId] = nil
       resetVoiceControls(feedback: .idle)
       return false

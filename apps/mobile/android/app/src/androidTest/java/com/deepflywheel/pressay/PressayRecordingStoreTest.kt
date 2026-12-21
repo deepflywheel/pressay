@@ -99,6 +99,39 @@ class PressayRecordingStoreTest : InstrumentationTestCase() {
     }
   }
 
+  fun test_旧迁移中断后只修复损坏的胜出行并保留原始坏行() {
+    val context = instrumentation.targetContext
+    val dir = java.io.File(context.cacheDir, "recovery-${UUID.randomUUID()}").apply { mkdirs() }
+    try {
+      val source = java.io.File(dir, "history.app.jsonl")
+      val valid = JSONObject().withHistoryMetadata().put("id", "same").put("status", "closed")
+        .put("text", "原文").put("createdAt", "2026-01-01T12:34:56Z").put("future", 17)
+      val bad = JSONObject(valid.toString()).put("text", "无效").put("createdAt", "2026-02-01T00:00:00Z")
+        .put("appName", 42)
+      PressayAccountDatabase.access(context, dir) {}
+      source.writeText("$valid\n$bad")
+      val db = BundledSQLiteDriver().open(java.io.File(dir, "account.sqlite").absolutePath)
+      try {
+        db.prepare("INSERT INTO legacy_cleanup(path) VALUES('history.app.jsonl')").use { it.step() }
+        for (row in listOf(valid, bad)) {
+          val hash = MessageDigest.getInstance("SHA-256").digest(row.toString().toByteArray()).joinToString("") { "%02x".format(it) }
+          db.prepare("INSERT INTO legacy_lines VALUES('history.app.jsonl',?)").use { it.bindText(1, hash); it.step() }
+          db.prepare("INSERT INTO write_history(entry,policy) VALUES(?,'import')").use { it.bindText(1, row.toString()); it.step() }
+        }
+      } finally {
+        db.close()
+      }
+      repeat(2) {
+        val history = JSONObject(PressayAccountDatabase.access(context, dir) { it.history() })
+        assertEquals("原文", history.getString("text"))
+        assertEquals(17, history.getInt("future"))
+        assertEquals(bad.toString(), source.readText())
+      }
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
   fun test_历史导入和键盘追加并发完成时均保留记录() {
     val context = instrumentation.targetContext
     val dir = java.io.File(context.cacheDir, "migration-${UUID.randomUUID()}").apply { mkdirs() }

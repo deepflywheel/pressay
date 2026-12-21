@@ -135,7 +135,7 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
   }
   fun history(): String {
     val pending = mutableMapOf<String, Map<String, Any?>>()
-    return run("SELECT entry,pending_source,pending_digest FROM history_entries ORDER BY julianday(createdAt) DESC").joinToString("\n") { row ->
+    return run("SELECT entry,pending_source,pending_digest FROM history_entries").joinToString("\n") { row ->
       val value = row[0]!!
       val source = row[1]
       if (source == null) {
@@ -159,14 +159,14 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
       }
     }
   }
-  private fun importLine(row: JSONObject, source: String, hash: String) {
+  private fun importLine(row: JSONObject, source: String, hash: String, policy: String = "import") {
     run("INSERT OR IGNORE INTO legacy_lines VALUES(?,?)", source, hash)
     val plain = row.optJSONObject("context")
     if (plain != null && !encrypted(plain)) {
       row.remove("context")
-      write(row, "import", source, hash)
+      write(row, policy, source, hash)
     } else {
-      write(row, "import")
+      write(row, policy)
     }
   }
   private fun importLegacy() {
@@ -223,6 +223,20 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
         val account = File(dir, "account.json")
         val key = if (account.exists()) obj(account.readText())?.optString("encryptionPublicKey") else null
         val imported = run("SELECT digest FROM legacy_lines WHERE source=?", name).map { it[0] }.toSet()
+        // SQLite TEXT/INTEGER affinity can make an invalid value look valid in the view.
+        // Only a receipted, unreadable source with no equivalent valid copy permits repair.
+        fun signature(row: JSONObject) = listOf(row.optString("id"), row.optString("createdAt"), row.optString("text"))
+        val damaged by lazy {
+          val bad = mutableSetOf<List<String>>()
+          val good = mutableSetOf<List<String>>()
+          for (raw in source) {
+            val line = decode(raw) ?: continue
+            val row = obj(line) ?: continue
+            if (entry(row)) good.add(signature(row))
+            else if (sha(line) in imported && !tombstone(row)) bad.add(signature(row))
+          }
+          bad - good
+        }
         for (raw in source) {
           val line = decode(raw)
           if (line == null) {
@@ -241,7 +255,25 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
             pending = true
             continue
           }
-          val id = run("SELECT id FROM history_details WHERE pending_source=? AND pending_digest=?", name, hash).firstOrNull()?.get(0) ?: continue
+          // Old builds recorded a digest even when an unreadable winner displaced this row.
+          // Only repair missing or unreadable winners, then recheck after a committed transaction.
+          val id = row.getString("id")
+          val proof = run(PressayHistoryFormat.verifyImport, id, line).single()
+          if (proof[0] == "1") continue
+          val stored = proof[1]?.let(::obj)
+          if (tombstone(row) || stored == null || !entry(stored) ||
+            (proof[4] != "match" && signature(stored) in damaged)) {
+            importLine(row, name, hash, "repair")
+            keep.add(raw)
+            pending = true
+            continue
+          }
+          if (proof[4] == "newer") continue
+          if (proof[2] != name || proof[3] != hash) {
+            val plain = row.optJSONObject("context")?.let { !encrypted(it) } == true
+            if (proof[4] != "match" || (plain && stored.optJSONObject("context")?.let(::encrypted) != true)) keep.add(raw)
+            continue
+          }
           val sealed = row.optJSONObject("context")?.let { PressayContextEnvelope.encrypt(it, key) }
           if (sealed != null) {
             run("UPDATE history SET audio_context=? WHERE id=? AND status IS NOT NULL", sealed.toString(), id)

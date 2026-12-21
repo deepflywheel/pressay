@@ -15,7 +15,7 @@ import {
 } from '@pressay/contracts';
 import type { PoolClient } from 'pg';
 
-import { getPool, withTransaction } from '../platform/db/database.js';
+import { getPool, withTransaction, type DbClient } from '../platform/db/database.js';
 
 /** Retention period for feedback and recordings. */
 export const FEEDBACK_RETENTION_MS = 90 * 24 * 60 * 60 * 1_000;
@@ -126,8 +126,8 @@ async function insertAudit(
 }
 
 export const feedbackRepository = {
-  async find(id: string): Promise<FeedbackRow | null> {
-    const result = await getPool().query<{
+  async find(id: string, db: DbClient = getPool()): Promise<FeedbackRow | null> {
+    const result = await db.query<{
       id: string;
       user_id: string;
       audio_state: FeedbackAudioState;
@@ -162,38 +162,51 @@ export const feedbackRepository = {
     body: CreateFeedbackBody,
     withAudio: boolean,
     now: Date,
-  ): Promise<FeedbackRow> {
-    await getPool().query(
-      `INSERT INTO feedback
+  ): Promise<FeedbackRow | null> {
+    return withTransaction(async (client) => {
+      if (withAudio) {
+        // A concurrent deletion may still own this row. Wait for its purge
+        // registration to commit before deciding whether the key is reusable.
+        await client.query('SELECT id FROM feedback WHERE id=$1 FOR UPDATE', [body.feedbackId]);
+        const pending = await client.query(
+          'SELECT 1 FROM feedback_audio_purges WHERE object_key=$1',
+          [feedbackAudioKey(body.feedbackId)],
+        );
+        if (pending.rowCount) return null;
+      }
+      await client.query(
+        `INSERT INTO feedback
          (id, user_id, message, entry_json, environment_json, platform, client_version, mode, entry_status,
           audio_state, audio_bytes, status, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'open', $12)
        ON CONFLICT (id) DO NOTHING`,
-      [
-        body.feedbackId,
-        userId,
-        body.message,
-        JSON.stringify(body.entry),
-        JSON.stringify(body.environment),
-        body.environment.platform,
-        body.environment.clientVersion,
-        body.entry.inputMode ?? body.entry.mode,
-        body.entry.status,
-        withAudio ? 'pending' : 'none',
-        withAudio ? body.audioBytes : null,
-        now,
-      ],
-    );
-    const row = await this.find(body.feedbackId);
-    if (!row) throw new Error('反馈写入后读不到该行');
-    return row;
+        [
+          body.feedbackId,
+          userId,
+          body.message,
+          JSON.stringify(body.entry),
+          JSON.stringify(body.environment),
+          body.environment.platform,
+          body.environment.clientVersion,
+          body.entry.inputMode ?? body.entry.mode,
+          body.entry.status,
+          withAudio ? 'pending' : 'none',
+          withAudio ? body.audioBytes : null,
+          now,
+        ],
+      );
+      return this.find(body.feedbackId, client);
+    });
   },
 
-  async markAudioAttached(id: string, userId: string): Promise<void> {
-    await getPool().query(
-      "UPDATE feedback SET audio_state = 'attached' WHERE id = $1 AND user_id = $2 AND audio_state = 'pending'",
-      [id, userId],
+  async markAudioAttached(id: string, userId: string, bytes: number): Promise<boolean> {
+    const updated = await getPool().query(
+      `UPDATE feedback SET audio_state = 'attached'
+       WHERE id=$1 AND user_id=$2 AND audio_state='pending' AND audio_bytes=$3
+       AND NOT EXISTS (SELECT 1 FROM feedback_audio_purges WHERE object_key=$4)`,
+      [id, userId, bytes, feedbackAudioKey(id)],
     );
+    return updated.rowCount === 1;
   },
 
   async list(
@@ -362,17 +375,22 @@ export const feedbackRepository = {
     return found.rows.length > 0;
   },
 
-  async pendingPurges(now: Date, limit = 100): Promise<string[]> {
-    const result = await getPool().query<{ object_key: string }>(
+  async pendingPurges(db: DbClient, now: Date, limit = 100): Promise<string[]> {
+    const result = await db.query<{ object_key: string }>(
       'SELECT object_key FROM feedback_audio_purges WHERE recheck_at IS NULL OR recheck_at <= $2 ORDER BY created_at ASC LIMIT $1',
       [limit, now],
     );
     return result.rows.map((row) => row.object_key);
   },
 
-  async completePurge(objectKey: string, now: Date, grantSeconds: number): Promise<void> {
+  async completePurge(
+    db: DbClient,
+    objectKey: string,
+    now: Date,
+    grantSeconds: number,
+  ): Promise<void> {
     // Every exposed grant predates deletion. Leave one orphan window for in-flight PUTs.
-    await getPool().query(
+    await db.query(
       `WITH finalized AS (
         DELETE FROM feedback_audio_purges WHERE object_key = $1 AND recheck_at <= $2
       )

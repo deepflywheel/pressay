@@ -211,6 +211,7 @@ it('迁移时共享目录已有另一登录与同名日志，保留当前账号�
 
 async function activeVoice() {
   const { store } = await fixture();
+  store.writeState(store.deviceFile, JSON.stringify({ consentOwnerIds: [first.ownerId] }));
   const { ImeVoiceSession } = await import(rootPath + '/ime/ImeVoiceSession');
   const callbacks = { onLevel: vi.fn(), onDone: vi.fn(), onFailed: vi.fn(), onPhase: vi.fn() };
   const send = vi.fn();
@@ -240,6 +241,18 @@ it.each([
   expect(send).toHaveBeenCalledOnce();
   expect(close).toHaveBeenCalledTimes(2);
   expect(session.running).toBe(false);
+});
+
+it('同一登录撤回数据发送许可后，下一帧不再上传且不误删登录', async () => {
+  const { session, store, send, close } = await activeVoice();
+  session.onPcm(new Uint8Array(640));
+  expect(send).toHaveBeenCalledOnce();
+  store.writeState(store.deviceFile, JSON.stringify({ consentOwnerIds: [] }));
+  session.onPcm(new Uint8Array(640));
+  expect(send).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(session.running).toBe(false);
+  expect(store.authSnapshot()).toEqual(first);
 });
 
 it('指令断流后只能识别后半句且无法整段恢复，停止时拒绝改写并关闭连接', async () => {

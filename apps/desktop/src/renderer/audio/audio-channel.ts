@@ -4,7 +4,7 @@ import {
   unacceptedTranscript,
 } from '@pressay/contracts';
 import type { ClientAsrDiagnostics, EncryptedContext } from '@pressay/contracts';
-import { recoverTranscript } from '@pressay/speech-client';
+import { recoverTranscript, awaitPrimarySpeechReady } from '@pressay/speech-client';
 import type { SpeechErrorCode } from '@deepflywheel/speech/client';
 import {
   AUDIO_FORMAT,
@@ -13,11 +13,11 @@ import {
   speechFallbackDelayMs,
   speechRealtimeDeadlineMs,
   speechStreamLossAction,
+  speechStopRoute,
   speechStreamLossLeavesGap,
   SPEECH_FLOW_ASR_FINISH_TIMEOUT_MS,
   SPEECH_FLOW_AUDIO_FRAME_MS,
   SPEECH_RECORDING_MAX_SAMPLES,
-  awaitPrimarySpeechReady,
   SPEECH_FLOW_CONNECT_TIMEOUT_MS,
   SPEECH_FLOW_PRE_READY_AUDIO_MAX_MS,
   SPEECH_FLOW_RECONNECT_AFTER_STOP_BUDGET_MS,
@@ -221,6 +221,16 @@ export class AudioChannel {
       this.recording.confirmed &&
       Boolean(this.callbacks.onFileRecovery) &&
       this.ticket?.fileRecoveryEnabled !== false
+    );
+  }
+  private get recoverAtStop(): boolean {
+    return (
+      this.recording.confirmed &&
+      speechStopRoute({
+        fileRecoveryRequired: this.fileOnly,
+        knownAudioGap: this.knownAudioGap,
+        canRecoverFile: this.canRecoverFile,
+      }) === 'recover_file'
     );
   }
   private cancelFileAttempt(): void {
@@ -816,7 +826,7 @@ export class AudioChannel {
    * The text channel is not also delivered locally in its original form; both only apply when there is a stable final version, otherwise, it fails.
    */
   private giveUpReconnect(): void {
-    if (this.recording.confirmed && this.knownAudioGap && this.callbacks.onFileRecovery) {
+    if (this.recoverAtStop) {
       this.useFileOnly();
       return;
     }
@@ -1457,7 +1467,7 @@ export class AudioChannel {
   private completeInput(): void {
     void this.recording.seal(true);
     // Not having the invoice yet indicates that preparations are still in progress; the queue is retained, and the file processing will start according to the existing delay budget.
-    if (this.recording.confirmed && (this.fileOnly || this.knownAudioGap)) {
+    if (this.recoverAtStop) {
       void this.recoverCompleteFile();
       return;
     }
@@ -1599,7 +1609,7 @@ export class AudioChannel {
       return;
     }
     if (this.knownAudioGap) this.reportRealtimeAsr('stream', 'incomplete');
-    if (this.recording.confirmed && this.callbacks.onFileRecovery && this.knownAudioGap) {
+    if (this.recoverAtStop) {
       this.useFileOnly();
       return;
     }

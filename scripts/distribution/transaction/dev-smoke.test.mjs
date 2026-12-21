@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
@@ -10,8 +10,9 @@ import {
   devSmokePorts,
   ensureSocketSafeTemporaryDirectory,
   socketFits,
+  waitReady,
 } from './dev-smoke.mjs';
-import { productRoot } from './state.mjs';
+import { productRoot, readJSON } from './state.mjs';
 
 const listen = () =>
   new Promise((resolve) => {
@@ -23,6 +24,7 @@ test('dev 冒烟对 dev 栈的规范端口跑，官网、Admin 与服务端各�
   assert.deepEqual(devSmokePorts, { server: 10040, web: 10041, admin: 10042 });
   assert.deepEqual(devSmokeEnvironment(), {
     PROBE_TARGET: 'dev',
+    PROBE_CLIENT_VERSION: readJSON(path.join(productRoot, 'apps/desktop/package.json')).version,
     PROBE_BASE_URL: 'http://127.0.0.1:10041',
     PROBE_ADMIN_URL: 'http://127.0.0.1:10042',
     PROBE_SOCKET_URL: 'http://127.0.0.1:10040',
@@ -110,4 +112,23 @@ test('临时目录超过 unix socket 路径上限时换成短路径，未超限�
     () => ensureSocketSafeTemporaryDirectory({ TMPDIR: deep }, () => deep),
     /仍超过 unix socket 路径上限/u,
   );
+});
+
+test('开发冒烟只给服务端发送候选版请求头，匿名请求须返回 401，400 不算就绪', async () => {
+  const version = devSmokeEnvironment().PROBE_CLIENT_VERSION;
+  const fetch = vi.fn(async (url) => ({ status: url.endsWith('/me') ? 401 : 200 }));
+  vi.stubGlobal('fetch', fetch);
+  try {
+    await waitReady([], devSmokePorts, 0, version);
+    const kind = process.platform === 'win32' ? 'windows' : 'macos';
+    assert.deepEqual(
+      fetch.mock.calls.map(([, options]) => options.headers),
+      [{ 'X-DF-Client': `pressay-${kind}/${version}` }, undefined, undefined],
+    );
+    fetch.mockResolvedValueOnce({ status: 400 });
+    await assert.rejects(waitReady([], devSmokePorts, -1, version), /server/);
+    await assert.rejects(waitReady([], devSmokePorts, -1, '1.0.01'), /MAJOR.MINOR.PATCH/);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

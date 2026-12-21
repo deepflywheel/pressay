@@ -382,3 +382,46 @@ it('领票已开始但换号后才收到旧票，领取方只得到已取消结�
   finish({ ok: true, data: ticket('stale') });
   await expect(pending).resolves.toMatchObject({ ok: false, transportFailure: 'cancelled' });
 });
+
+it('取预热凭据期间退出再登录同一账户，只向服务端提交新凭据', async () => {
+  const snapshot = { ...authStore.snapshot(), quotaBackupEnabled: true };
+  authStore.snapshot.mockReturnValueOnce(snapshot);
+  let reply!: (value: string) => void;
+  authStore.accessToken
+    .mockImplementationOnce(
+      () =>
+        new Promise<string>((resolve) => {
+          reply = resolve;
+        }),
+    )
+    .mockResolvedValueOnce('new-session');
+  apiClient.prepareVoiceGrant.mockResolvedValue({
+    ok: true,
+    data: { expiresAt: ticket('prepared').expiresAt },
+  });
+  voiceChannelWarmSlot.start();
+  authStore.emit('changed', { ...snapshot, user: null, quota: null });
+  authStore.emit('changed', snapshot);
+  await flush();
+  reply('old-session');
+  await flush();
+  expect(apiClient.prepareVoiceGrant).toHaveBeenCalledExactlyOnceWith('new-session', 'soniox');
+});
+
+it('已取票后退出再登录同一账户，迟到的退票不能恢复旧会话凭据', async () => {
+  apiClient.createVoiceRun
+    .mockResolvedValueOnce({ ok: true, data: ticket('old') })
+    .mockResolvedValueOnce({ ok: true, data: ticket('fresh') });
+  voiceChannelWarmSlot.start();
+  await flush();
+  const old = await voiceChannelWarmSlot.claim();
+  expect(old.ok).toBe(true);
+  authStore.emit('changed', { ...authStore.snapshot(), user: null, quota: null });
+  authStore.emit('changed', authStore.snapshot());
+  if (old.ok) voiceChannelWarmSlot.returnUnused(old.data);
+  await flush();
+  await expect(voiceChannelWarmSlot.claim()).resolves.toMatchObject({
+    ok: true,
+    data: { ticket: 'fresh' },
+  });
+});

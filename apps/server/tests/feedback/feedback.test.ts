@@ -8,7 +8,7 @@ import {
 import { accountPublicKey } from '../../src/data-access/context-key.repository.js';
 
 import Fastify from 'fastify';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 process.env['NODE_ENV'] = 'development';
 process.env['AUTH_ADMIN_EMAIL_ALLOWLIST'] = 'owner@pressay.ai';
@@ -794,6 +794,59 @@ describe('留存与清除', () => {
     expect(await count('feedback_audio_purges')).toBe(0);
   });
 
+  it('登记复查期间不得复用原录音路径，完成后新反馈可以正常确认', async () => {
+    const payload = submission({ audioBytes: 4096 });
+    await submit(payload);
+    await userRepository.deleteAccount(userId);
+    await feedbackService.sweep();
+    const key = feedbackAudioKey(payload.feedbackId);
+    objects.set(key, 4096);
+    expect((await submit(payload, otherToken)).statusCode).toBe(409);
+    expect(await count('feedback')).toBe(0);
+    expect((await confirm(payload.feedbackId, otherToken)).statusCode).toBe(404);
+    await feedbackService.sweep(new Date(Date.now() + 2 * FEEDBACK_AUDIO_ORPHAN_MS));
+    expect(objects.has(key)).toBe(false);
+    expect((await submit(payload, otherToken)).statusCode).toBe(200);
+    objects.set(key, 4096);
+    expect((await confirm(payload.feedbackId, otherToken)).statusCode).toBe(204);
+  });
+
+  it('两个实例同时复查同一录音，只执行一次对象删除', async () => {
+    const id = await attachedFeedback();
+    await userRepository.deleteAccount(userId);
+    await feedbackService.sweep();
+    const key = feedbackAudioKey(id);
+    objects.set(key, 4096);
+    let countDeletes = 0;
+    const now = new Date(Date.now() + 2 * FEEDBACK_AUDIO_ORPHAN_MS);
+    __setFeedbackAudioStoreForTests({
+      ...memoryStore(),
+      delete: async (objectKey) => {
+        countDeletes++;
+        if (countDeletes === 1) await feedbackService.sweep(now);
+        objects.delete(objectKey);
+      },
+    });
+    await feedbackService.sweep(now);
+    expect(countDeletes).toBe(1);
+    expect(objects.has(key)).toBe(false);
+    expect(await count('feedback_audio_purges')).toBe(0);
+  });
+
+  it('确认录音读取对象期间反馈被删，不能回报已附录音', async () => {
+    const payload = submission({ audioBytes: 4096 });
+    await submit(payload);
+    __setFeedbackAudioStoreForTests({
+      ...memoryStore(),
+      size: async () => {
+        await userRepository.deleteAccount(userId);
+        return 4096;
+      },
+    });
+    expect((await confirm(payload.feedbackId)).statusCode).toBe(404);
+    expect(await count('feedback_audio_purges')).toBe(1);
+  });
+
   it('签发过程中账户删除时不再向调用方返回上传授权', async () => {
     __setFeedbackAudioStoreForTests({
       ...memoryStore(),
@@ -805,6 +858,41 @@ describe('留存与清除', () => {
     const response = await submit(submission({ audioBytes: 4096 }));
     expect(response.statusCode).toBe(409);
     expect(response.json()).toMatchObject({ code: 'conflict' });
+  });
+
+  it('销户与反馈提交重叠时，先等新反馈提交，再登记其录音路径', async () => {
+    const writer = await pool.connect();
+    const id = randomUUID();
+    let deletion: Promise<void> | undefined;
+    try {
+      await writer.query('BEGIN');
+      await writer.query(
+        `INSERT INTO feedback (id,user_id,message,entry_json,environment_json,platform,client_version,audio_state,audio_bytes,status,created_at)
+         VALUES ($1,$2,'message','{}','{}','macos','1.4.0','pending',4096,'open',now())`,
+        [id, userId],
+      );
+      const pid = (await writer.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+      deletion = userRepository.deleteAccount(userId);
+      await vi.waitFor(
+        async () => {
+          const waiting = await pool.query(
+            'SELECT pid FROM pg_locks WHERE NOT granted AND $1=ANY(pg_blocking_pids(pid))',
+            [pid],
+          );
+          expect(waiting.rowCount).toBeGreaterThan(0);
+        },
+        { timeout: 3000 },
+      );
+      await writer.query('COMMIT');
+      await deletion;
+      expect(await count('feedback')).toBe(0);
+      const purges = await pool.query('SELECT object_key FROM feedback_audio_purges');
+      expect(purges.rows).toEqual([{ object_key: feedbackAudioKey(id) }]);
+    } finally {
+      await writer.query('ROLLBACK');
+      writer.release();
+      await deletion;
+    }
   });
 
   it('[feedback.account-deletion-purges-audio] 销户级联删除反馈并登记录音清除', async () => {

@@ -116,6 +116,24 @@ describe('storage 历史合并', () => {
     expect(compactHistoryLog(text, 'none', now)).toEqual({ changed: true, text: '' });
   });
 
+  it('同编号的损坏行即使带删除时间也不会抹去原记录，压缩仍保留原始坏行', () => {
+    const date = '2026-08-22T00:00:00Z';
+    for (const extra of [{ status: 'future' }, { createdAt: date }]) {
+      const bad = JSON.stringify({ id: 'a', deletedAt: date, ...extra });
+      const source = [entry('a', date), entry('expired', '2020-01-01T00:00:00Z'), bad].join('\n');
+      const parsed = parseHistoryLog(source);
+      expect(parsed.at(-1)).toEqual({ kind: 'unreadable', raw: bad });
+      const now = Date.parse(date);
+      expect(mergeHistoryLogs([parsed], '1d', now).map((row) => row.id)).toEqual(['a']);
+      expect(compactHistoryLog(source, '1d', now).text).toContain(bad);
+      expect(
+        mergeHistoryLogs([parsed, JSON.stringify({ id: 'a', deletedAt: date })], 'forever').map(
+          (row) => row.id,
+        ),
+      ).toEqual(['expired']);
+    }
+  });
+
   it('未知字段不让整行判为损坏', () => {
     const lines = parseHistoryLog(
       `${entry('a', '2026-08-22T00:00:00Z').replace('}', ',"future":1}')}\n`,

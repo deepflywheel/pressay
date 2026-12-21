@@ -62,10 +62,7 @@ export function formatClientHeader(identity: ClientIdentity): string {
   return `${identity.kind}/${identity.version}`;
 }
 
-/**
- * Parsing header values; invalid shape, treated as unreported (return null), released by the adjudication side according to product registration.
- * The 'kind' is a closed enumeration: Unknown 'kind' is also treated as unreported, rather than guessing the closest one.
- */
+/** Missing, malformed and unknown identities are rejected on client routes. */
 export function parseClientHeader(value: string | null | undefined): ClientIdentity | null {
   if (!value) return null;
   const separator = value.indexOf('/');

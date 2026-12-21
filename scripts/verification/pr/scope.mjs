@@ -6,12 +6,15 @@ import { isAttestationInput } from '../../../scripts/toolchain/scripts/agent-del
 const appPlatforms = {
   admin: [],
   desktop: ['macos', 'windows'],
-  mobile: ['android', 'ios'],
+  docs: [],
+  mobile: ['android', 'harmony', 'ios'],
   server: [],
   web: [],
 };
 function nativePlatforms(app, relative) {
   if (app === 'mobile') {
+    if (relative.startsWith('harmony/') || relative === 'metro.harmony.config.js')
+      return ['harmony'];
     if (relative.startsWith('android/')) return ['android'];
     if (relative.startsWith('ios/')) return ['ios'];
     // These files are only read by the public Vitest entry point; they are not read during native compilation and packaging.
@@ -36,7 +39,8 @@ export function selectPullRequestScope(files, before, after) {
     selectedApps.add(app);
     addReason(app, file);
     for (const platform of affectedPlatforms) {
-      platforms.add(platform);
+      // HAP verification has a dedicated step outside release-platform selection.
+      if (platform !== 'harmony') platforms.add(platform);
       addReason(platform, file);
     }
   };
@@ -71,7 +75,7 @@ export function selectPullRequestScope(files, before, after) {
       addApp('web', file);
       continue;
     }
-    const environment = /^env\/(admin|desktop|mobile|server|web)\//u.exec(file);
+    const environment = /^env\/(admin|desktop|docs|mobile|server|web)\//u.exec(file);
     if (environment) addApp(environment[1], file);
     else if (file.startsWith('env/')) full.add(file);
     if (file.startsWith('docs/')) {
@@ -84,6 +88,8 @@ export function selectPullRequestScope(files, before, after) {
     const app = /^apps\/([^/]+)\/(.*)$/u.exec(relative);
     if (app && Object.hasOwn(appPlatforms, app[1]) && byDirectory.has('apps/' + app[1])) {
       addApp(app[1], file, nativePlatforms(app[1], app[2]));
+      // Web output tests check documentation links against the built documentation site.
+      if (app[1] === 'docs') addApp('web', file);
       continue;
     }
 

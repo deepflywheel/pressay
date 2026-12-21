@@ -16,10 +16,35 @@ vi.mock('@ohos.net.http', () => ({
 
 const modulePath = '../../harmony/entry/src/main/ets/pressay/ClientPolicy';
 const files = new Map<string, string>();
+let locked = false;
+function withLock<T>(_: string, operation: () => T): T {
+  expect(locked).toBe(false);
+  locked = true;
+  try {
+    return operation();
+  } finally {
+    locked = false;
+  }
+}
 const store = {
   root: 'test',
-  readText: (name: string) => files.get(name) ?? null,
+  withLock,
+  withPolicyLock: async <T>(operation: () => T) => withLock('client-policy.lock', operation),
+  remove: (name: string) => files.delete(name),
+  statePending: (name: string) => files.has(name + '.pending'),
+  writeState: (name: string, text: string) => {
+    if (!store.writeAtomic(name, text)) {
+      files.set(name + '.pending', '');
+      throw new Error('state_write_failed');
+    }
+    files.delete(name + '.pending');
+  },
+  readText: (name: string) => {
+    if (name.endsWith('.turn')) expect(locked).toBe(true);
+    return files.get(name) ?? null;
+  },
   writeAtomic: (name: string, text: string) => {
+    expect(locked).toBe(true);
     files.set(name, text);
     return true;
   },
@@ -55,6 +80,60 @@ describe('HarmonyOS client policy', () => {
     request.mockReset();
     files.clear();
   });
+  it('业务拒绝的快照写盘失败时，重启仍阻断，直至新查询成功提交支持结果', async () => {
+    const app = await processPolicy();
+    const force = pending();
+    const publish = store.writeAtomic;
+    const write = vi
+      .spyOn(store, 'writeAtomic')
+      .mockImplementationOnce(publish)
+      .mockReturnValueOnce(false);
+    try {
+      const rejected = app.check('rejected');
+      force('error');
+      await rejected;
+      const restarted = await processPolicy();
+      expect(restarted.blocked()).toBe(true);
+      const fresh = pending();
+      const recovering = restarted.check('manual');
+      fresh('supported');
+      await recovering;
+      expect(restarted.blocked()).toBe(false);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('键盘发布拒绝代次时写盘失败，主应用在途支持结果也不能解除阻断', async () => {
+    const app = await processPolicy();
+    const ime = await processPolicy();
+    const respond = pending();
+    const old = app.check('auto');
+    const write = vi.spyOn(store, 'writeAtomic').mockReturnValueOnce(false);
+    try {
+      expect(await ime.check('rejected')).toBeNull();
+      respond('supported');
+      expect(await old).toBeNull();
+      expect(app.blocked()).toBe(true);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('查询明确支持但提交失败时不向主应用报告已解锁', async () => {
+    const policy = await processPolicy();
+    const respond = pending();
+    const check = policy.check('rejected');
+    const write = vi.spyOn(store, 'writeAtomic').mockReturnValueOnce(false);
+    try {
+      respond('supported');
+      expect(await check).toBeNull();
+      expect(policy.blocked()).toBe(true);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it.each(['unsupported', 'error'])(
     '自动查询先发，业务拒绝后强制刷新返回 %s，迟到的受支持结果不能解除阻断，重启仍保留',
     async (status) => {

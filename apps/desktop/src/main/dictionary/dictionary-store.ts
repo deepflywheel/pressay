@@ -3,10 +3,8 @@ import { EventEmitter } from 'node:events';
 import {
   DICTIONARY_FILE_SCHEMA,
   EMPTY_DICTIONARY_FILE,
-  applyDictionaryReceipt,
   deleteDictionaryEntries,
   liveDictionaryEntries,
-  mergeDictionaryPull,
   pinDictionaryEntry,
   noteDictionaryUsage,
   renameDictionaryEntry,
@@ -20,7 +18,12 @@ import {
   type DictionaryWriteResult,
   type VocabularyTerm,
 } from '@pressay/contracts';
-import { LOCAL_FILE, type OwnerGuard } from '@pressay/local-storage';
+import {
+  LOCAL_FILE,
+  mergeDictionaryPull,
+  applyDictionaryReceipt,
+  type OwnerGuard,
+} from '@pressay/local-storage';
 
 import { localData, ownerEpoch, readJsonFile, writeJsonFileAtomic } from '../storage/local-data.js';
 

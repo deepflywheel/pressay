@@ -294,7 +294,7 @@ describe('凭据落盘', () => {
     authStore.restore();
     seedAccountFile('history.jsonl');
 
-    authStore.invalidateSession();
+    authStore.invalidateSession(SESSION.accessToken);
 
     expect(authStore.snapshot()).toEqual(SIGNED_OUT);
     expect(authStore.signOutReason).toBe('invalidated');

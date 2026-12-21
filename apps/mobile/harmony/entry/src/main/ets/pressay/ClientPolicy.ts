@@ -68,6 +68,8 @@ export class ClientPolicy {
 
   /** The persisted snapshot. A policy for another download channel is not trusted, but a known block stays. */
   cached(): ClientPolicySnapshot {
+    // A failed rejection write must not make the previous supported snapshot authoritative.
+    if (this.store.statePending(this.file)) return { ...empty(), blocked: true };
     const raw = this.store.readText(this.file);
     if (!raw) return empty();
     try {
@@ -101,18 +103,32 @@ export class ClientPolicy {
     );
   }
 
-  private save(next: ClientPolicySnapshot): void {
-    this.store.writeAtomic(this.file, JSON.stringify(next));
+  private save(next: ClientPolicySnapshot): boolean {
+    const json = JSON.stringify(next);
+    if (!next.blocked && !this.store.statePending(this.file))
+      return this.store.writeAtomic(this.file, json);
+    try {
+      this.store.writeState(this.file, json);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** "Remind me later": only a recommended update can be silenced, never a block. */
   dismiss(): ClientPolicySnapshot {
-    const snapshot = this.cached();
-    if (!snapshot.blocked && snapshot.policy?.status === 'deprecated') {
-      snapshot.dismissedAt = Date.now();
-      this.save(snapshot);
+    try {
+      return this.store.withLock('client-policy.lock', () => {
+        const snapshot = this.cached();
+        if (!snapshot.blocked && snapshot.policy?.status === 'deprecated') {
+          snapshot.dismissedAt = Date.now();
+          if (!this.save(snapshot)) return this.cached();
+        }
+        return snapshot;
+      });
+    } catch {
+      return this.cached();
     }
-    return snapshot;
   }
 
   /**
@@ -134,20 +150,26 @@ export class ClientPolicy {
     // Persist the turn before fetching, including when a rejection merely reasserts an existing block.
     const turnFile = `${this.file}.turn`;
     const turn = util.generateRandomUUID(false);
-    const published = this.store.writeAtomic(turnFile, turn);
-    if (reason === 'rejected') {
-      snapshot.blocked = true;
-      snapshot.dismissedAt = null;
-      this.save(snapshot);
-    }
-    if (!published) {
-      ClientPolicy.current = null;
-      return Promise.resolve(null);
-    }
-    const request: Promise<Record<string, unknown> | null> = this.fetch().then((candidate) => {
-      if (ClientPolicy.current !== request || this.store.readText(turnFile) !== turn) return null;
-      return this.finish(candidate);
-    });
+    const request: Promise<Record<string, unknown> | null> = this.store
+      .withPolicyLock(() => {
+        // Publication and rejection are one critical section across the app and the IME.
+        const published = this.store.writeAtomic(turnFile, turn);
+        if (reason === 'rejected') {
+          this.save({ ...this.cached(), blocked: true, dismissedAt: null });
+          if (!published) this.store.remove(turnFile);
+        }
+        return published;
+      })
+      .then(async (published) => {
+        if (!published) return null;
+        const candidate = await this.fetch();
+        return this.store.withPolicyLock(() => {
+          if (ClientPolicy.current !== request || this.store.readText(turnFile) !== turn)
+            return null;
+          return this.finish(candidate);
+        });
+      })
+      .catch(() => null);
     ClientPolicy.current = request;
     void request.finally(() => {
       if (ClientPolicy.current === request) ClientPolicy.current = null;
@@ -199,7 +221,7 @@ export class ClientPolicy {
         (next.dismissedAt !== null && Date.now() - next.dismissedAt >= DISMISS_MS)
       )
         next.dismissedAt = null;
-      this.save(next);
+      if (!this.save(next)) return null;
     }
     return policy;
   }

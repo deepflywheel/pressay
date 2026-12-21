@@ -3,6 +3,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
+import { runTerminalBody } from '../../harmony/entry/src/main/ets/ime/RunEvents';
 import type { z } from 'zod';
 
 import { hasContractDocuments } from '../../../../packages/contracts/testing/documentation.mjs';
@@ -81,6 +82,7 @@ function recordedSourceExcerpt(sample: Sample): string {
   const nativeRoots = [
     resolve(PRESSAY_IMPL_ROOT, 'apps/mobile/android'),
     resolve(PRESSAY_IMPL_ROOT, 'apps/mobile/ios'),
+    resolve(PRESSAY_IMPL_ROOT, 'apps/mobile/harmony'),
   ];
   if (!nativeRoots.some((root) => absolute.startsWith(`${root}${sep}`))) {
     throw new Error(`recordedFrom 必须指向 mobile 原生源码：${relativePath}`);
@@ -209,7 +211,7 @@ describe('录制样本对账：原生客户端 → 契约包严格 schema', () =
   it('样本集合非空，且每个原生客户端至少有一份', () => {
     const clients = new Set(fixtures.map((fixture) => fixture.sample.client));
 
-    expect(sorted(clients)).toEqual(['android-ime', 'ios-keyboard']);
+    expect(sorted(clients)).toEqual(['android-ime', 'harmony-ime', 'ios-keyboard']);
   });
 
   it('两端都有执行生产 serializer 并穷尽 fixture 集合的原生门禁', () => {
@@ -234,8 +236,44 @@ describe('录制样本对账：原生客户端 → 契约包严格 schema', () =
     expect(ios).toContain('PressayWirePayloads.');
   });
 
+  it('每个鸿蒙键盘录制样本均与实际生产编码器输出逐字段相等', () => {
+    const cases = new Map([
+      [
+        'harmony-ime/events-translation.json',
+        runTerminalBody({
+          eventId: '7d2f4b8a-1c3e-4a5f-9b6d-0e1f2a3b4c5d',
+          mode: 'translation',
+          name: 'run_editable_inserted',
+          clientVersion: '1.6.0',
+        }),
+      ],
+      [
+        'harmony-ime/events-failed.json',
+        runTerminalBody({
+          eventId: '3f1c8a52-6d0b-4e7a-9c1d-2b5e7f9a0c34',
+          mode: 'command',
+          name: 'run_failed',
+          reason: 'capture_failed',
+          clientVersion: '1.6.0',
+        }),
+      ],
+    ]);
+    const actual = fixtures.filter(({ sample }) => sample.client === 'harmony-ime');
+    expect(actual.map(({ file }) => file)).toEqual([...cases.keys()].sort());
+    for (const { file, sample } of actual) {
+      expect(sample).toMatchObject({ endpoint: 'POST /v1/events', body: cases.get(file) });
+      if (isChannelSample(sample)) throw new Error(file);
+      expect(sample.body).toStrictEqual(cases.get(file));
+      expect(recordedSourceExcerpt(sample)).toContain('function runTerminalBody(');
+    }
+  });
+
   it.each(fixtures)('$file：生产 serializer 样本符合契约', ({ file, sample }) => {
-    expect(sample.recordedFrom, `${file} 必须指向唯一 serializer`).toContain('PressayWirePayloads');
+    const serializer =
+      sample.client === 'harmony-ime'
+        ? '/harmony/entry/src/main/ets/ime/RunEvents.ts:'
+        : 'PressayWirePayloads';
+    expect(sample.recordedFrom, `${file} 必须指向唯一 serializer`).toContain(serializer);
     expect(recordedSourceExcerpt(sample).trim(), `${file} 的 serializer 切片为空`).not.toBe('');
 
     const documented = hasContractDocuments ? surface() : undefined;

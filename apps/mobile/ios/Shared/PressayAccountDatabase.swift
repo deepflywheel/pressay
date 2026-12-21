@@ -349,7 +349,7 @@ final class PressayAccountDatabase {
   }
   func history() throws -> String {
     var pending: [String: [String: Any]] = [:]
-    return try run("SELECT entry,pending_source,pending_digest FROM history_entries ORDER BY julianday(createdAt) DESC").map { result in
+    return try run("SELECT entry,pending_source,pending_digest FROM history_entries").map { result in
       guard let raw = result[0] else { throw Self.failure() }
       guard let source = result[1], let hash = result[2] else { return raw }
       if pending[source] == nil {
@@ -386,13 +386,13 @@ final class PressayAccountDatabase {
     if start < bytes.endIndex { lines.append(bytes[start...]) }
     return lines
   }
-  private func importLine(_ row: Object, _ source: String, _ hash: String) throws {
+  private func importLine(_ row: Object, _ source: String, _ hash: String, policy: String = "import") throws {
     try run("INSERT OR IGNORE INTO legacy_lines VALUES(?,?)", [source, hash])
     if let context = row["context"] as? Object, !encrypted(context) {
       var entry = row
       entry.removeValue(forKey: "context")
-      try write(entry, policy: "import", source: source, digest: hash)
-    } else { try write(row, policy: "import") }
+      try write(entry, policy: policy, source: source, digest: hash)
+    } else { try write(row, policy: policy) }
   }
   private func importLegacy() throws {
     let root = directory.appendingPathComponent("recordings")
@@ -440,6 +440,21 @@ final class PressayAccountDatabase {
         var pending = false
         let key = PressayStore.readObject(directory.appendingPathComponent("account.json"))?["encryptionPublicKey"] as? String
         let imported = Set(try run("SELECT digest FROM legacy_lines WHERE source=?", [name]).compactMap { $0[0] })
+        // A previous SQLite write may have coerced a bad value into the expected type.
+        // Only a receipted, unreadable source with no equivalent valid copy permits repair.
+        func signature(_ row: Object) -> [String] {
+          ["id", "createdAt", "text"].map { row[$0] as? String ?? "" }
+        }
+        lazy var damaged: Set<[String]> = {
+          var bad = Set<[String]>()
+          var good = Set<[String]>()
+          for bytes in source {
+            guard let line = String(data: bytes, encoding: .utf8), let row = self.object(line) else { continue }
+            if self.entry(row) { good.insert(signature(row)) }
+            else if imported.contains(Self.lineHash(line)), !self.tombstone(row) { bad.insert(signature(row)) }
+          }
+          return bad.subtracting(good)
+        }()
         for bytes in source {
           guard let line = String(data: bytes, encoding: .utf8), let row = object(line), entry(row) || tombstone(row) else { keep.append(bytes); continue }
           let hash = Self.lineHash(line)
@@ -447,8 +462,23 @@ final class PressayAccountDatabase {
             try importLine(row, name, hash)
             keep.append(bytes); pending = true; continue
           }
-          let match = try run("SELECT id FROM history_details WHERE pending_source=? AND pending_digest=?", [name, hash])
-          guard let id = match.first?[0] else { continue }
+          // A pre-upgrade digest can point at an unreadable winner. Repair it without replacing
+          // a valid winner, then keep the original until a later transaction verifies the result.
+          guard let id = row["id"] as? String,
+                let proof = try run(PressayHistoryFormat.verifyImport, [id, line]).first else { throw Self.failure() }
+          if proof[0] == "1" { continue }
+          guard !tombstone(row), let saved = proof[1], let stored = object(saved), entry(stored),
+                proof[4] == "match" || !damaged.contains(signature(stored)) else {
+            try importLine(row, name, hash, policy: "repair")
+            keep.append(bytes); pending = true; continue
+          }
+          if proof[4] == "newer" { continue }
+          if proof[2] != name || proof[3] != hash {
+            let plain = (row["context"] as? Object).map { !encrypted($0) } ?? false
+            let sealed = (stored["context"] as? Object).map(encrypted) ?? false
+            if proof[4] != "match" || (plain && !sealed) { keep.append(bytes) }
+            continue
+          }
           if let key, let context = row["context"] as? Object,
              let sealed = PressaySealContext(try JSONSerialization.data(withJSONObject: context), key) {
             try run("UPDATE history SET audio_context=? WHERE id=? AND status IS NOT NULL", [sealed, id])

@@ -2,10 +2,24 @@ import { DatabaseSync } from 'node:sqlite';
 import { SPEECH_FLOW_MAX_RUN_MS, SPEECH_RECORDING_MAX_SAMPLES } from '@pressay/contracts';
 import { inspectRecordingAudio } from '../../src/main/audio/recording-audio.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  truncateSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createOwnerEpoch, RECORDING_MAX_PCM_BYTES } from '@pressay/local-storage';
+import {
+  createOwnerEpoch,
+  RECORDING_CAPACITY_BYTES,
+  RECORDING_MAX_AUDIO_BYTES,
+  RECORDING_MAX_PCM_BYTES,
+} from '@pressay/local-storage';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { getPath: () => '/unused', getVersion: () => '0.0.0-test' } }));
 vi.mock('../../src/main/diagnostics/logger.js', () => ({
@@ -880,4 +894,121 @@ it('关闭历史时内存录音可供本次备用识别，结束与换号后释�
 
   expect(store.seal(second, true)).toBeNull();
   expect(store.get(second)).toBeNull();
+});
+
+it.each([0, 1_000, 10_000])(
+  '永久保留的 %i 条清单，回听列表只开一个事务且不逐条查库',
+  async (size) => {
+    const { withAccountDatabase } = await import('../../src/main/storage/account-sqlite.js');
+    setRetention('forever');
+    withAccountDatabase(root, (store) => {
+      const insert = store.db.prepare(
+        'INSERT INTO history(id,audio_local_path,audio_metadata) VALUES(?,?,?)',
+      );
+      for (let index = 0; index < size; index++) {
+        const id = randomUUID();
+        insert.run(
+          id,
+          `recordings/${id}/audio.ogg`,
+          JSON.stringify({
+            version: 1,
+            id,
+            state: 'sealed',
+            createdAt: new Date(now).toISOString(),
+            mode: 'dictation',
+            sampleCount: 320,
+          }),
+        );
+      }
+    });
+    const operations = vi.spyOn(DatabaseSync.prototype, 'exec');
+    const get = vi.spyOn(store, 'get');
+    try {
+      expect(store.listPlayable()).toEqual([]);
+      expect(get).not.toHaveBeenCalled();
+      expect(operations.mock.calls.filter(([sql]) => sql === 'BEGIN IMMEDIATE')).toHaveLength(1);
+    } finally {
+      operations.mockRestore();
+      get.mockRestore();
+    }
+  },
+);
+
+it('连续两次开录不遍历历史，首次统计容量后不再扫描全部账户', () => {
+  const directories = vi.fn(() => [root]);
+  const warmed = new RecordingStore(
+    { directory: root, directories, guard: () => epoch.guard() },
+    () => now,
+  );
+  const list = vi.spyOn(warmed, 'list');
+  try {
+    for (let i = 0; i < 2; i++) {
+      const id = randomUUID();
+      warmed.begin(id, 'dictation');
+      warmed.seal(id, true);
+    }
+    expect(list).not.toHaveBeenCalled();
+    expect(directories).toHaveBeenCalledOnce();
+  } finally {
+    warmed.closeAll();
+    list.mockRestore();
+  }
+});
+
+it('全设备容量仅余一段时，为在录任务预留上限，封口后按实际文件大小释放', () => {
+  setRetention('forever');
+  const existing = randomUUID();
+  mkdirSync(path.dirname(audioPath(existing)), { recursive: true });
+  writeFileSync(audioPath(existing), '');
+  truncateSync(audioPath(existing), RECORDING_CAPACITY_BYTES - RECORDING_MAX_AUDIO_BYTES - 4096);
+  const first = randomUUID();
+  const second = randomUUID();
+  store.begin(first, 'dictation');
+  expect(() => store.begin(second, 'dictation')).toThrow('Recording capacity exhausted');
+  expect(existsSync(audioPath(second))).toBe(false);
+  store.append(first, 0, new Uint8Array(640));
+  store.seal(first, true);
+  store.begin(second, 'dictation');
+  expect(existsSync(audioPath(second))).toBe(true);
+  expect(existsSync(audioPath(existing))).toBe(true);
+});
+
+it('多段音频同时过期时，列表只执行一次清单查询和一次批量删除事务', () => {
+  const ids = Array.from({ length: 6 }, () => randomUUID());
+  for (const id of ids) {
+    store.begin(id, 'dictation');
+    store.seal(id, true);
+  }
+  now += RECORDING_RETENTION_MS + 1;
+  const operations = vi.spyOn(DatabaseSync.prototype, 'exec');
+  try {
+    expect(store.listPlayable()).toEqual([]);
+    expect(operations.mock.calls.filter(([sql]) => sql === 'BEGIN IMMEDIATE')).toHaveLength(2);
+    for (const id of ids) expect(existsSync(audioPath(id))).toBe(false);
+  } finally {
+    operations.mockRestore();
+  }
+});
+
+it('预热超过十分钟后开录仍不触发周期扫描，维护重查发现外部新增音频后拒绝超额开录', () => {
+  const directories = vi.fn(() => [root]);
+  const warmed = new RecordingStore(
+    { directory: root, directories, guard: () => epoch.guard() },
+    () => now,
+  );
+  setRetention('forever');
+  try {
+    warmed.reconcileCapacity();
+    now += 11 * 60_000;
+    const id = randomUUID();
+    warmed.begin(id, 'dictation');
+    expect(directories).toHaveBeenCalledOnce();
+    warmed.seal(id, true);
+    truncateSync(audioPath(id), RECORDING_CAPACITY_BYTES);
+    warmed.reconcileCapacity();
+    expect(directories).toHaveBeenCalledTimes(2);
+    expect(() => warmed.begin(randomUUID(), 'dictation')).toThrow('Recording capacity exhausted');
+  } finally {
+    warmed.closeAll();
+  }
 });

@@ -6,12 +6,12 @@ import {
 } from '@pressay/contracts';
 import {
   compactHistoryLog,
+  historyRetentionCutoff,
   LOCAL_FILE,
   makeHistoryTombstone,
   mergeHistoryLogs,
   parseHistoryLog,
   protectHistoryContext,
-  serializeHistoryLine,
   type createOwnerEpoch,
   type HistoryLogLine,
 } from '@pressay/local-storage';
@@ -31,20 +31,10 @@ import { refineFileTranscript } from '../../../services/refine-file-transcript';
 
 interface HistoryLogs {
   ownerId: string;
-  /** My log is based on memory: The appended lines are synchronously accumulated here, and there is no need to overwrite the disk when returning to the foreground. */
-  app: string | null;
-  keyboard: string | null;
-  /**
-   * Recorded row ID in the own log (Only added once for the same runId).
-   * Load from disk at startup, synchronize accumulation during appending; allow superset after compressed lines are lost—runId is not reused.
-   * Remembering too many IDs will only prevent the recognition of true duplicates.
-   */
+  /** A single parsed snapshot serves both duplicate detection and the visible projection. */
+  app: HistoryLogLine[];
+  keyboard: HistoryLogLine[];
   appIds: Set<string>;
-}
-
-function appendLine(text: string | null, line: string): string {
-  const base = text ?? '';
-  return `${base}${base.length > 0 && !base.endsWith('\n') ? '\n' : ''}${line}\n`;
 }
 
 interface RetriedHistory {
@@ -57,16 +47,22 @@ interface RetriedHistory {
 type HistoryRead = Pick<PersistedStore, 'historyApp' | 'historyKeyboard' | 'historyReadFailed'>;
 
 function readHistoryLogs(ownerId: string, store: HistoryRead): HistoryLogs {
-  return {
-    ownerId,
-    app: store.historyApp,
-    keyboard: store.historyKeyboard,
-    appIds: new Set(
-      parseHistoryLog(store.historyApp).flatMap((line) =>
-        line.kind === 'entry' ? [line.entry.id] : [],
-      ),
-    ),
-  };
+  const app = parseHistoryLog(store.historyApp);
+  const appIds = new Set<string>();
+  for (const line of app) {
+    if (line.kind === 'entry') appIds.add(line.entry.id);
+  }
+  return { ownerId, app, keyboard: parseHistoryLog(store.historyKeyboard), appIds };
+}
+
+/** The native store also prunes rows appended after this snapshot when retention is disabled. */
+function needsPrune(logs: HistoryLogs, retention: HistoryRetention): boolean {
+  if (retention === 'none') return true;
+  const cutoff = historyRetentionCutoff(retention, Date.now());
+  if (cutoff === null) return false;
+  const expired = (line: HistoryLogLine) =>
+    line.kind === 'entry' && Date.parse(line.entry.createdAt) < cutoff;
+  return logs.app.some(expired) || logs.keyboard.some(expired);
 }
 
 export function useAccountHistory({
@@ -104,9 +100,8 @@ export function useAccountHistory({
     (owner: string, store: HistoryRead, storedRetention: HistoryRetention) => {
       historyLogs.current = store.historyReadFailed ? null : readHistoryLogs(owner, store);
       setHistoryUnavailableOwner(store.historyReadFailed ? owner : null);
-      return store.historyReadFailed
-        ? []
-        : mergeHistoryLogs([store.historyApp, store.historyKeyboard], storedRetention);
+      const logs = historyLogs.current;
+      return logs ? mergeHistoryLogs([logs.app, logs.keyboard], storedRetention) : [];
     },
     [],
   );
@@ -146,6 +141,8 @@ export function useAccountHistory({
       ownerId,
       history: mergeHistoryLogs([logs.app, logs.keyboard], retention),
     });
+    // A fresh snapshot with no expired rows does not need a second trip across the bridge.
+    if (!needsPrune(logs, retention)) return;
     // Compression is destructive and irreversible: capture the level at the time of enqueue, perform three conditional checks at the time of execution – only compare with the bare ownerId
     // Unable to prevent relogin with the same account, the closure will use the old retention period before logging out to delete the history for the new session.
     const guard = ownerEpoch.current.guard();
@@ -166,17 +163,17 @@ export function useAccountHistory({
       if (effectiveRetention === null) return;
       const compacted = compactHistoryLog(store.historyApp, effectiveRetention);
       // Expired keyboard rows count too: the native prune deletes them along with the app's own rows.
-      const keyboardExpired = compactHistoryLog(store.historyKeyboard, effectiveRetention).changed;
-      if (!compacted.changed && !keyboardExpired && effectiveRetention !== 'none') return;
+      const keyboard = compactHistoryLog(store.historyKeyboard, effectiveRetention);
+      if (!compacted.changed && !keyboard.changed && effectiveRetention !== 'none') return;
       // The native transaction deletes the existing row on time, also covering records submitted after the read snapshot.
       await mobileRuntime.pruneHistory(ownerId, effectiveRetention);
-      if (historyLogs.current?.ownerId !== ownerId) return;
+      if (!guard.valid() || historyLogs.current?.ownerId !== ownerId) return;
       // Reread both logs: the prune also removed keyboard rows, which the in-memory copy still holds. Projecting
       // from it after a longer retention is chosen would bring deleted rows back.
       const pruned = await mobileRuntime.readStore(ownerId);
-      if (historyLogs.current?.ownerId !== ownerId) return;
+      if (!guard.valid() || historyLogs.current?.ownerId !== ownerId) return;
       historyLogs.current = pruned.historyReadFailed
-        ? { ...historyLogs.current, app: compacted.text === '' ? null : compacted.text }
+        ? readHistoryLogs(ownerId, { historyApp: compacted.text, historyKeyboard: keyboard.text })
         : readHistoryLogs(ownerId, pruned);
     });
   }, [
@@ -203,15 +200,10 @@ export function useAccountHistory({
         });
       }
       if (!guard.valid()) return false;
-      if (historyLogs.current?.ownerId === owner) {
-        historyLogs.current = {
-          ...historyLogs.current,
-          app: appendLine(historyLogs.current.app, serializeHistoryLine(line)),
-          appIds:
-            line.kind === 'entry'
-              ? new Set(historyLogs.current.appIds).add(line.entry.id)
-              : historyLogs.current.appIds,
-        };
+      const logs = historyLogs.current;
+      if (logs?.ownerId === owner) {
+        logs.app.push(line);
+        if (line.kind === 'entry') logs.appIds.add(line.entry.id);
       }
       return true;
     },
@@ -289,11 +281,10 @@ export function useAccountHistory({
         });
       const latest = historyLogs.current;
       if (!guard.valid() || latest?.ownerId !== owner) return;
-      const kept = parseHistoryLog(latest.app).filter(
-        (line) => !(line.kind === 'entry' && line.entry.id === id),
-      );
-      const app = `${[...kept, { kind: 'entry' as const, entry }].map(serializeHistoryLine).join('\n')}\n`;
-      historyLogs.current = { ...latest, app, appIds: new Set(latest.appIds).add(id) };
+      const app = latest.app.filter((line) => !(line.kind === 'entry' && line.entry.id === id));
+      app.push({ kind: 'entry', entry });
+      latest.app = app;
+      latest.appIds.add(id);
       dispatch({
         type: 'history-replace',
         ownerId: owner,

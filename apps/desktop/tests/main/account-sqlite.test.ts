@@ -4,14 +4,17 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { withAccountDatabase } from '../../src/main/storage/account-sqlite.js';
+import {
+  AccountHistoryDatabase,
+  withAccountDatabase,
+} from '../../src/main/storage/account-sqlite.js';
 import { encryptContext } from '../../src/main/storage/encrypt-context.js';
 import { historyStore } from '../../src/main/storage/history-store.js';
 import { localData } from '../../src/main/storage/local-data.js';
 import { publicKey, readContext } from '../support/context-keys.js';
 
 const versions = vi.hoisted(() => ({ suffix: '' }));
-vi.mock('../../../../packages/local-storage/sqlite/account.sql?raw', async (importOriginal) => {
+vi.mock('@pressay/local-storage/account.sql?raw', async (importOriginal) => {
   const schema = await importOriginal<{ default: string }>();
   return {
     get default() {
@@ -254,7 +257,7 @@ it('全新数据库为所有迁移记录 UTC 时间，重复打开保留原时�
 
 it('已有 v1 升级失败时保留原表，成功升级保全历史且不伪造旧迁移时间', () => {
   const schema = readFileSync(
-    new URL('../../../../packages/local-storage/sqlite/account.sql', import.meta.url),
+    new URL(import.meta.resolve('@pressay/local-storage/account.sql')),
     'utf8',
   ).replaceAll('\r\n', '\n');
   const v1 = schema.split('-- migration ')[1]!.split('\n').slice(1).join('\n').trim();
@@ -380,15 +383,30 @@ it.each(['3_marker', '0004_gap', '0003_', '0003_BAD'])('拒绝格式错误或断
   expect(() => withAccountDatabase(directory, () => {})).toThrow('迁移 ID 格式错误或序号不连续');
 });
 
-it.each([{ status: 'unknown' }, { durationMs: -1 }, { wordCount: null }, { appName: 42 }])(
+const migration = JSON.parse(
+  readFileSync(
+    new URL(
+      '../../../../packages/local-storage/src/fixtures/history-migration.json',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+) as {
+  original: ReturnType<typeof row>;
+  newer: Partial<ReturnType<typeof row>>;
+  invalid: Record<string, unknown>[];
+  tombstone: { id: string; deletedAt: string };
+};
+
+it.each(migration.invalid)(
   '新行与有效旧行同名但含无效字段 %j，重开后旧行仍可读且异常原文逐字节保留',
   (invalid) => {
-    const original = row('duplicate');
+    const original = migration.original;
     const malformed =
       JSON.stringify({
         ...original,
+        ...migration.newer,
         ...invalid,
-        createdAt: '2026-01-03T12:00:00.000Z',
         deletedAt: original.createdAt,
       }) + '\r\n';
     const source = file('history.jsonl');
@@ -399,3 +417,59 @@ it.each([{ status: 'unknown' }, { durationMs: -1 }, { wordCount: null }, { appNa
     }
   },
 );
+
+it('提交前回读正文不符即回滚并原样保留来源，下次重试成功才清理', () => {
+  const source = file('history.jsonl');
+  const newer = { ...migration.original, ...migration.newer };
+  const bytes = Buffer.from(
+    [migration.original, newer].map((value) => JSON.stringify(value)).join('\r\n'),
+  );
+  writeFileSync(source, bytes);
+  const reader = vi.spyOn(AccountHistoryDatabase.prototype, 'entries');
+  try {
+    reader.mockReturnValueOnce([{ ...newer, status: 'closed', mode: 'dictation', text: 'wrong' }]);
+    expect(() => withAccountDatabase(directory, () => {})).toThrow('历史迁移回读不一致');
+    expect(readFileSync(source)).toEqual(bytes);
+  } finally {
+    reader.mockRestore();
+  }
+  expect(withAccountDatabase(directory, (store) => store.entries())).toMatchObject([newer]);
+  expect(existsSync(source)).toBe(false);
+});
+
+it('有效删除标记覆盖同名历史，日期不完整的删除标记保留原字节且旧行仍可读', () => {
+  const source = file('history.jsonl');
+  const bad = JSON.stringify({ id: 'other', deletedAt: '2026-01-02' });
+  writeFileSync(
+    source,
+    [migration.original, migration.tombstone, row('other')]
+      .map((value) => JSON.stringify(value))
+      .join('\n') +
+      '\n' +
+      bad,
+  );
+  expect(withAccountDatabase(directory, (store) => store.entries())).toMatchObject([row('other')]);
+  expect(readFileSync(source, 'utf8')).toBe(bad);
+});
+
+it('恢复上次中断的清理时，旧摘要已登记但数据库行不可读，保留唯一有效的原始行', () => {
+  const source = file('history.jsonl');
+  const content = JSON.stringify(row('kept'));
+  withAccountDatabase(directory, () => {});
+  const db = new DatabaseSync(file('account.sqlite'));
+  try {
+    db.prepare("INSERT INTO write_history(entry,policy) VALUES(?, 'append')").run(
+      JSON.stringify({ ...row('kept'), status: 'unknown' }),
+    );
+    db.prepare('INSERT INTO legacy_cleanup(path) VALUES(?)').run('history.jsonl');
+    db.prepare('INSERT INTO legacy_lines VALUES(?,?)').run(
+      'history.jsonl',
+      createHash('sha256').update(content).digest('hex'),
+    );
+  } finally {
+    db.close();
+  }
+  writeFileSync(source, content);
+  withAccountDatabase(directory, () => {});
+  expect(readFileSync(source, 'utf8')).toBe(content);
+});

@@ -32,7 +32,7 @@ beforeEach(() => {
   restore();
 });
 afterEach(() => {
-  authStore.invalidateSession();
+  authStore.invalidateSession(token);
   vi.unstubAllGlobals();
   rmSync(directory, { recursive: true, force: true });
 });
@@ -62,7 +62,7 @@ it.each([
 it('旧词典拉取返回 401 前已重登，同账号也不清除新会话', async () => {
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
   const result = apiClient.listDictionaryEntries(token, 0);
-  authStore.invalidateSession();
+  authStore.invalidateSession(token);
   restore();
   expect(await result).toMatchObject({ status: 401 });
   expect(authStore.isSignedIn).toBe(true);
@@ -116,7 +116,7 @@ it.each(['刷新账户', '重试注销'])(
 it('旧请求的注销标记不得清除已重登账户或本地文件', async () => {
   fetchMock.mockResolvedValueOnce(deletedResponse());
   const pending = apiClient.me(token);
-  authStore.invalidateSession();
+  authStore.invalidateSession(token);
   restore();
   expect(await pending).not.toHaveProperty('accountDeleted');
   expect(authStore.isSignedIn).toBe(true);

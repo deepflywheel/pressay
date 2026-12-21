@@ -294,7 +294,7 @@ export class FileRecovery {
     const result = <T>(response: ApiResult<T>): T => {
       current();
       if (!response.ok) {
-        if (response.action === 'reauth') authStore.invalidateSession();
+        if (response.action === 'reauth') authStore.invalidateSession(token);
         if (response.speechFileLimit) throw new FileRecoveryLimited(response.speechFileLimit);
         throw new FileRecoveryFailure(
           response.transportFailure ?? 'unavailable',

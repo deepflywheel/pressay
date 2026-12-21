@@ -456,6 +456,67 @@ describe('VoiceRun Provider-Direct', () => {
     },
   );
 
+  it('确认采音在途时取消，迟到的成功回执不能重启计时器、界面或领票', async () => {
+    const changed = vi.fn();
+    const run = makeRun(changed);
+    const cancelled = expect(run.result).rejects.toBeInstanceOf(VoiceRunCancelledError);
+    await run.prepare();
+    let confirm!: () => void;
+    mocks.confirmAudioCapture.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        confirm = resolve;
+      }),
+    );
+    const confirming = run.confirm();
+    await vi.waitFor(() => expect(mocks.confirmAudioCapture).toHaveBeenCalledOnce());
+    await run.cancel();
+    await cancelled;
+    changed.mockClear();
+    vi.useFakeTimers();
+    try {
+      confirm();
+      await confirming;
+      expect(changed).not.toHaveBeenCalled();
+      expect(mocks.createVoiceRun).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(mocks.finishAudioCapture).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('发送取消失败且本机仍在停录时收到成稿，取消仍是唯一结果并且只释放一次', async () => {
+    const run = makeRun();
+    const cancelled = expect(run.result).rejects.toBeInstanceOf(VoiceRunCancelledError);
+    await run.start();
+    const socket = await readySocket();
+    let finishStop!: () => void;
+    mocks.stopAudioCapture.mockReturnValueOnce(
+      new Promise<number>((resolve) => {
+        finishStop = () => resolve(0);
+      }),
+    );
+    socket.send = () => {
+      throw new Error('closed');
+    };
+    const cancelling = run.cancel();
+    socket.onmessage?.({
+      data: JSON.stringify({
+        type: 'refined',
+        refinedText: '取消后的旧结果',
+        wordCount: 4,
+        detectedLanguage: 'zh',
+        quality: 'formatted',
+      }),
+    });
+    finishStop();
+    await cancelling;
+    await cancelled;
+    await run.cancel();
+    expect(mocks.finishAudioCapture).toHaveBeenCalledOnce();
+    expect(socket.readyState).toBe(FakeWebSocket.CLOSED);
+  });
+
   it('按下只在内存预采音，确认后建立两个独立连接', async () => {
     const run = makeRun();
     await run.prepare();

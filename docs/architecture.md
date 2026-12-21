@@ -13,7 +13,8 @@ release tooling. See [Brand assets](brand.md) for the shared A2 symbol, W1.6 wor
 | [Admin](../apps/admin)                     | Operator console backed by the server API.                                                                            |
 | [Runtime contracts](../packages/contracts) | API schemas, endpoint definitions, and protocol fixtures shared by clients and server.                                |
 | [Pro offers](../packages/billing-catalog)  | Current public Pro offers shared by the static pricing page and the billing API.                                      |
-| [Local storage](../packages/local-storage) | Shared client-side file schemas and account SQLite migrations.                                                        |
+| [Speech client](../packages/speech-client) | Ticket hedging, connection deadlines, run ownership and fallback across clients.                                      |
+| [Local storage](../packages/local-storage) | Client-side files, SQLite migrations, persisted version decisions and dictionary synchronization.                     |
 
 ## Mobile platforms
 

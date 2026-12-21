@@ -113,6 +113,10 @@ export async function ensureAccount(userId: string, db: DbClient): Promise<Accou
   if (row.environment !== config.environment) throw new BillingError('forbidden');
   return row;
 }
+export const TASK_CONFLICT = `ON CONFLICT (business_key) DO UPDATE SET
+    state=CASE WHEN billing_tasks.state='complete' THEN 'pending' ELSE billing_tasks.state END,
+    next_attempt_at=CASE WHEN billing_tasks.state='complete' THEN now() ELSE billing_tasks.next_attempt_at END,
+    updated_at=now()`;
 export async function enqueue(
   kind: TaskRow['kind'],
   id: string | null,
@@ -122,7 +126,7 @@ export async function enqueue(
   const config = billingConfig();
   const key = `${config.environment}:${config.accountId}:${customKey ?? `${kind}:${id}`}`;
   await db.query(
-    `INSERT INTO billing_tasks (id,kind,target_id,business_key,state,next_attempt_at,created_at,updated_at) VALUES ($1,$2,$3,$4,'pending',now(),now(),now()) ON CONFLICT (business_key) DO UPDATE SET state=CASE WHEN billing_tasks.state='complete' THEN 'pending' ELSE billing_tasks.state END,next_attempt_at=CASE WHEN billing_tasks.state='complete' THEN now() ELSE billing_tasks.next_attempt_at END,updated_at=now()`,
+    `INSERT INTO billing_tasks (id,kind,target_id,business_key,state,next_attempt_at,created_at,updated_at) VALUES ($1,$2,$3,$4,'pending',now(),now(),now()) ${TASK_CONFLICT}`,
     [randomUUID(), kind, id, key],
   );
 }

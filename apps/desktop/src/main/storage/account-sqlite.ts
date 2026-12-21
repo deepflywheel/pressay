@@ -10,14 +10,18 @@ import {
   statSync,
 } from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import {
   HISTORY_ENTRY_SCHEMA,
+  mergeHistoryLogs,
+  parseHistoryLog,
   LOCAL_FILE,
   type HistoryEntry,
+  type HistoryLogLine,
   type RecordingManifest,
 } from '@pressay/local-storage';
-import schema from '../../../../../packages/local-storage/sqlite/account.sql?raw';
+import schema from '@pressay/local-storage/account.sql?raw';
 import { ENCRYPTED_CONTEXT_SCHEMA } from '@pressay/contracts';
 import { encryptContext } from './encrypt-context.js';
 import { writeBytesAtomic } from './local-data.js';
@@ -61,18 +65,20 @@ function readOptional(file: string): Buffer | undefined {
     throw error;
   }
 }
-function isEntry(row: Entry): boolean {
-  // A newer duplicate must pass the same checks as a normal read before it can win.
-  return HISTORY_ENTRY_SCHEMA.safeParse(row).success;
+type ReadableLine = Exclude<HistoryLogLine, { kind: 'unreadable' }>;
+function legacyRow(raw: string): ReadableLine | undefined {
+  const parsed = parseHistoryLog(raw)[0];
+  return parsed?.kind === 'unreadable' ? undefined : parsed;
 }
-function tombstone(row: Entry): boolean {
-  return (
-    typeof row.deletedAt === 'string' &&
-    !('status' in row) &&
-    typeof row.id === 'string' &&
-    row.id.length > 0 &&
-    Number.isFinite(Date.parse(row.deletedAt))
-  );
+
+/** Older rows can gain a derived mode and a recording link when read from SQLite. */
+function sameHistory(before: HistoryEntry, after: HistoryEntry): boolean {
+  const expected = { ...before };
+  if (before.mode && !before.inputMode) expected.inputMode = before.mode;
+  if (!before.mode && before.inputMode)
+    expected.mode = before.inputMode === 'command' ? 'command' : 'dictation';
+  if (!before.recordingId && after.recordingId === before.id) expected.recordingId = before.id;
+  return isDeepStrictEqual(JSON.parse(JSON.stringify(expected)), JSON.parse(JSON.stringify(after)));
 }
 function transaction<T>(db: DatabaseSync, fn: () => T): T {
   db.exec('BEGIN IMMEDIATE');
@@ -185,20 +191,20 @@ export class AccountHistoryDatabase {
       });
   }
 
-  private importLine(row: Entry, source: string, hash: string): void {
+  private importLine(line: ReadableLine, source: string, hash: string): void {
     this.db.prepare('INSERT OR IGNORE INTO legacy_lines VALUES(?,?)').run(source, hash);
-    if (tombstone(row)) {
-      this.deleteEntry(String(row.id));
+    if (line.kind === 'tombstone') {
+      this.deleteEntry(line.tombstone.id);
       return;
     }
+    const row = line.entry;
     const context = row.context;
     if (
       context &&
       typeof context === 'object' &&
       !ENCRYPTED_CONTEXT_SCHEMA.safeParse(context).success
     ) {
-      delete row.context;
-      this.writeEntry(row, 'import', source, hash);
+      this.writeEntry({ ...row, context: undefined }, 'import', source, hash);
     } else this.writeEntry(row, 'import');
   }
 
@@ -227,22 +233,42 @@ export class AccountHistoryDatabase {
         .run(Math.floor(statSync(file).mtimeMs), audioPath(dir.name));
       remember.run(name, digest(bytes.toString('utf8')));
     }
+    const imported: ReadableLine[] = [];
     for (const source of sources) {
       const file = path.join(this.directory, source);
       const bytes = readOptional(file);
       if (!bytes) continue;
       for (const { line: raw } of legacyLines(bytes)) {
         if (!raw) continue;
-        const row = object(raw);
+        const row = legacyRow(raw);
         if (!row) continue;
-        if (tombstone(row) || isEntry(row)) this.importLine(row, source, digest(raw));
+        imported.push(row);
+        this.importLine(row, source, digest(raw));
       }
       remember.run(source, null);
+    }
+    // Exercise the real reader before committing any deletion receipts. This also checks
+    // duplicate precedence, tombstones, pending context pointers and passthrough fields.
+    if (imported.length) {
+      const expected = mergeHistoryLogs([imported], 'forever');
+      const actual = new Map(this.entries().map((entry) => [entry.id, entry]));
+      if (
+        actual.size !== expected.length ||
+        expected.some((entry) => {
+          const read = actual.get(entry.id);
+          return !read || !sameHistory(entry, read);
+        })
+      )
+        throw Error('历史迁移回读不一致，已保留原文件');
     }
   }
 
   // It must be run in another write transaction after the submission has been made. The import is persisted even if the source file is deleted and the process exits.
   cleanSources(): void {
+    // An earlier binary may have committed a digest for a result the reader rejects.
+    // Such a receipt alone never authorizes dropping the only readable copy.
+    let readable: Set<string> | undefined;
+    const deleted = this.db.prepare('SELECT 1 FROM history_deletions WHERE id=?');
     for (const item of this.db.prepare('SELECT path,manifest_digest FROM legacy_cleanup').all()) {
       const name = String(item.path);
       if (name === 'purge-history') {
@@ -272,8 +298,8 @@ export class AccountHistoryDatabase {
               .map((row) => String(row.digest)),
           );
           for (const { original, line } of legacyLines(content)) {
-            const row = line && object(line);
-            if (!row || (!isEntry(row) && !tombstone(row))) {
+            const row = line && legacyRow(line);
+            if (!row) {
               keep.push(original);
               continue;
             }
@@ -286,8 +312,21 @@ export class AccountHistoryDatabase {
               continue;
             }
             const id = locators.get(hash);
-            if (!id) continue;
-            const sealed = key && encryptContext(row.context as Record<string, string>, key);
+            if (!id) {
+              const entryId = row.kind === 'entry' ? row.entry.id : row.tombstone.id;
+              if (deleted.get(entryId)) continue;
+              if (row.kind === 'entry') {
+                readable ??= new Set(this.entries().map((entry) => entry.id));
+                if (readable.has(entryId)) continue;
+              }
+              keep.push(original);
+              pending = true;
+              continue;
+            }
+            const sealed =
+              key &&
+              row.kind === 'entry' &&
+              encryptContext(row.entry.context as Record<string, string>, key);
             if (sealed) {
               this.db
                 .prepare('UPDATE history SET audio_context=? WHERE id=? AND status IS NOT NULL')
@@ -302,6 +341,8 @@ export class AccountHistoryDatabase {
             keep.push(original);
             pending = true;
           }
+          // A concurrent append must be imported on the next pass before any rewrite.
+          if (!content.equals(readFileSync(file))) continue;
           if (!keep.length) unlinkSync(file);
           else {
             const remaining = Buffer.concat(keep);
@@ -322,6 +363,26 @@ export class AccountHistoryDatabase {
       this.db.prepare('DELETE FROM legacy_cleanup WHERE path=?').run(name);
     }
   }
+}
+
+function parseMigrations(source: string) {
+  const blocks = source.replaceAll('\r\n', '\n').split('-- migration ').slice(1);
+  if (!blocks.length) throw Error('本机数据库版本较新');
+  const migrations = blocks.map((block, index) => {
+    const version = index + 1;
+    const start = block.indexOf('\n');
+    const id = block.slice(0, start);
+    if (!/^\d{4}_[a-z][a-z0-9_]*$/.test(id) || Number(id.slice(0, 4)) !== version)
+      throw Error('迁移 ID 格式错误或序号不连续');
+    const sql = block.slice(start + 1).trim();
+    return { version, id, sql, checksum: digest(sql) };
+  });
+  return migrations;
+}
+let plan: { source: string; migrations: ReturnType<typeof parseMigrations> } | undefined;
+function migrationPlan(source: string) {
+  if (plan?.source !== source) plan = { source, migrations: parseMigrations(source) };
+  return plan.migrations;
 }
 
 // macOS loads the existing Time Machine exclusion operations when the main process starts, overwriting the database and SQLite temporary logs.
@@ -350,14 +411,11 @@ export function withAccountDatabase<T>(
     chmodSync(file, 0o600);
     db.exec('PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON;');
     const store = new AccountHistoryDatabase(db, directory);
-    transaction(db, () => {
-      db.exec(
-        'CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL)',
-      );
-      const legacy = db
-        .prepare('PRAGMA table_info(schema_migrations)')
-        .all()
-        .some((column) => column.name === 'version');
+    const migrations = migrationPlan(schema);
+    function appliedCount(): number {
+      const columns = db.prepare('PRAGMA table_info(schema_migrations)').all();
+      if (!columns.length) return 0;
+      const legacy = columns.some((column) => column.name === 'version');
       const applied = db
         .prepare(
           legacy
@@ -365,44 +423,45 @@ export function withAccountDatabase<T>(
             : 'SELECT id,checksum FROM schema_migrations ORDER BY id',
         )
         .all();
-      const blocks = schema.replaceAll('\r\n', '\n').split('-- migration ').slice(1);
-      if (!blocks.length || applied.length > blocks.length || (legacy && applied.length > 1))
+      if (applied.length > migrations.length || (legacy && applied.length > 1))
         throw Error('本机数据库版本较新');
-      for (const [i, block] of blocks.entries()) {
-        const version = i + 1;
-        const start = block.indexOf('\n');
-        const id = block.slice(0, start);
-        if (!/^\d{4}_[a-z][a-z0-9_]*$/.test(id) || Number(id.slice(0, 4)) !== version)
-          throw Error('迁移 ID 格式错误或序号不连续');
-        const sql = block.slice(start + 1).trim();
-        const checksum = digest(sql);
-        if (i < applied.length) {
-          if (
-            (legacy ? applied[i]?.version !== version : applied[i]?.id !== id) ||
-            applied[i]?.checksum !== checksum
-          )
-            throw Error('本机迁移记录不一致');
-          continue;
-        }
-        db.exec(sql);
-        if (version === 1) {
-          store.importLegacy();
-          db.prepare('INSERT INTO schema_migrations(version,checksum) VALUES(?,?)').run(
-            version,
-            checksum,
-          );
-        } else
-          db.prepare('INSERT INTO schema_migrations(id,checksum) VALUES(?,?)').run(id, checksum);
+      for (const [index, row] of applied.entries()) {
+        const { version, id, checksum } = migrations[index]!;
+        if ((legacy ? row.version !== version : row.id !== id) || row.checksum !== checksum)
+          throw Error('本机迁移记录不一致');
       }
-      // Only the migration performed this time is recorded; times not recorded in the old v1 remain NULL.
-      const previousId = applied.length ? blocks[applied.length - 1]!.split('\n')[0]! : '';
-      db.prepare(
-        "UPDATE schema_migrations SET applied_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id>?",
-      ).run(previousId);
-    });
-    transaction(db, () => store.cleanSources());
+      return applied.length;
+    }
+    // Verify the ledger on every open, but only acquire a migration write lock for an upgrade.
+    if (appliedCount() < migrations.length)
+      transaction(db, () => {
+        db.exec(
+          'CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL)',
+        );
+        const count = appliedCount();
+        for (const { version, id, sql, checksum } of migrations.slice(count)) {
+          db.exec(sql);
+          if (version === 1) {
+            store.importLegacy();
+            db.prepare('INSERT INTO schema_migrations(version,checksum) VALUES(?,?)').run(
+              version,
+              checksum,
+            );
+          } else
+            db.prepare('INSERT INTO schema_migrations(id,checksum) VALUES(?,?)').run(id, checksum);
+        }
+        const previousId = migrations[count - 1]?.id ?? '';
+        db.prepare(
+          "UPDATE schema_migrations SET applied_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id>?",
+        ).run(previousId);
+      });
+    const cleanup = () => {
+      if (db.prepare('SELECT 1 FROM legacy_cleanup LIMIT 1').get())
+        transaction(db, () => store.cleanSources());
+    };
+    cleanup();
     const result = transaction(db, () => fn(store));
-    transaction(db, () => store.cleanSources());
+    cleanup();
     return result;
   } finally {
     db.close();

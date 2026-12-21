@@ -131,6 +131,12 @@ export function parseHistoryLog(text: string | null | undefined): HistoryLogLine
       lines.push({ kind: 'entry', entry: entry.data });
       continue;
     }
+    // A damaged entry can also carry a deletedAt extension. All native importers require
+    // deletion markers to have neither entry discriminator before discarding the original.
+    if (json && typeof json === 'object' && ('status' in json || 'createdAt' in json)) {
+      lines.push({ kind: 'unreadable', raw });
+      continue;
+    }
     const tombstone = HISTORY_TOMBSTONE_SCHEMA.safeParse(json);
     if (tombstone.success) lines.push({ kind: 'tombstone', tombstone: tombstone.data });
     else lines.push({ kind: 'unreadable', raw });
@@ -163,35 +169,36 @@ export function historyRetentionCutoff(
 }
 
 /**
- * Merge several logs: Remove duplicates by id. The line with the oldest `createdAt` value will take precedence over any other lines with the same id.
- * Sort in descending order by `createdAt`, filter by retention period. Retention period `none` means no history displayed: nothing is shown after that point.
+ * Merge raw logs or reuse parsed snapshots. The newest readable entry wins, retaining the first
+ * occurrence on ties. A tombstone in any log hides all entries with the same id.
  */
 export function mergeHistoryLogs(
-  logs: readonly (string | null | undefined)[],
+  logs: readonly (string | null | undefined | readonly HistoryLogLine[])[],
   retention: HistoryRetention,
   nowMs: number = Date.now(),
 ): HistoryEntry[] {
   if (retention === 'none') return [];
   const deleted = new Set<string>();
-  const byId = new Map<string, HistoryEntry>();
-  for (const line of logs.flatMap((log) => parseHistoryLog(log))) {
-    if (line.kind === 'unreadable') continue;
-    if (line.kind === 'tombstone') {
-      deleted.add(line.tombstone.id);
-      continue;
-    }
-    const current = byId.get(line.entry.id);
-    if (!current || Date.parse(line.entry.createdAt) > Date.parse(current.createdAt)) {
-      byId.set(line.entry.id, line.entry);
+  const byId = new Map<string, { entry: HistoryEntry; time: number }>();
+  for (const log of logs) {
+    const lines = typeof log === 'string' || log == null ? parseHistoryLog(log) : log;
+    for (const line of lines) {
+      if (line.kind === 'unreadable') continue;
+      if (line.kind === 'tombstone') {
+        deleted.add(line.tombstone.id);
+        continue;
+      }
+      const { entry } = line;
+      const time = Date.parse(entry.createdAt);
+      const current = byId.get(entry.id);
+      if (!current || time > current.time) byId.set(entry.id, { entry, time });
     }
   }
   const cutoff = historyRetentionCutoff(retention, nowMs);
   return [...byId.values()]
-    .filter(
-      (entry) =>
-        !deleted.has(entry.id) && (cutoff === null || Date.parse(entry.createdAt) >= cutoff),
-    )
-    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
+    .filter(({ entry, time }) => !deleted.has(entry.id) && (cutoff === null || time >= cutoff))
+    .sort((left, right) => right.time - left.time)
+    .map(({ entry }) => entry);
 }
 
 export interface HistoryCompaction {

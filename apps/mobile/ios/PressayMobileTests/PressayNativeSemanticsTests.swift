@@ -206,6 +206,30 @@ final class PressayNativeSemanticsTests: XCTestCase {
     }
   }
 
+  func test_旧迁移中断后只修复损坏的胜出行并保留原始坏行() throws {
+    let dir = try XCTUnwrap(temporaryDirectory)
+    try PressayAccountDatabase.access(dir) { _ in }
+    let source = dir.appendingPathComponent("history.app.jsonl")
+    let valid = historyFixture("same", "原文", "2026-01-01T00:00:00Z").merging(["future": 17]) { _, new in new }
+    let bad = historyFixture("same", "无效", "2026-02-01T00:00:00Z").merging(["appName": 42]) { _, new in new }
+    let rows = try [valid, bad].map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) }
+    try Data(rows.joined(separator: "\n").utf8).write(to: source)
+    var seed = "INSERT INTO legacy_cleanup(path) VALUES('history.app.jsonl');"
+    for line in rows {
+      let hash = SHA256.hash(data: Data(line.utf8)).map { String(format: "%02x", $0) }.joined()
+      seed += "INSERT INTO legacy_lines VALUES('history.app.jsonl','\(hash)');"
+      seed += "INSERT INTO write_history(entry,policy) VALUES('\(line)','import');"
+    }
+    _ = try migrationRows(dir, execute: seed)
+    for _ in 0 ..< 2 {
+      let history = try PressayAccountDatabase.access(dir) { try $0.history() }
+      let saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(history.utf8)) as? [String: Any])
+      XCTAssertEqual(saved["text"] as? String, "原文")
+      XCTAssertEqual(saved["future"] as? Int, 17)
+      XCTAssertEqual(try Data(contentsOf: source), Data(rows[1].utf8))
+    }
+  }
+
   func test_并发历史迁移() throws {
     let dir = try XCTUnwrap(temporaryDirectory)
     let date = "2026-03-01T00:00:00.000Z"

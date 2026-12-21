@@ -1,12 +1,9 @@
+import { ClientPolicySession, type ClientPolicySnapshot } from '@pressay/local-storage';
 import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app } from 'electron';
-import {
-  ClientPolicySession,
-  CLIENT_DOWNLOAD_URLS,
-  type ClientPolicySnapshot,
-} from '@pressay/contracts';
+import { CLIENT_DOWNLOAD_URLS } from '@pressay/contracts';
 import type { AdmissionState } from '../../shared/ipc-contract.js';
 import { windowManager } from '../windows/window-manager.js';
 import { apiClient, observeApiFailures, setBusinessAdmission } from '../api/api-client.js';

@@ -1,9 +1,8 @@
-import { billingConfig } from './runtime.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { getPool, withTransaction, type DbClient } from '../../platform/db/database.js';
 import { BillingError, type AccountRow, type TaskRow } from './model.js';
-import { one, assertLease, enqueue, finishTask } from './repository.js';
+import { one, assertLease, finishTask } from './repository.js';
 import {
   storeAccountForTask,
   enqueueStoreAccount,
@@ -630,29 +629,6 @@ export async function processStoreAccount(accountId: string, task: TaskRow): Pro
       );
   });
   return true;
-}
-export async function scheduleStoreMaintenance(): Promise<void> {
-  const config = storeBillingConfig();
-  await getPool().query(
-    `DELETE FROM billing_store_orders p USING billing_accounts a
-    WHERE p.billing_account_id=a.id AND p.project_id=$1 AND a.retention_hold_reference IS NULL
-    AND p.transaction_id IS NULL AND p.state IN ('expired','fulfilled')
-    AND p.updated_at<now()-CASE WHEN p.provider='google_play' AND p.subscription_id IS NOT NULL AND p.state='fulfilled' THEN interval '7 years' ELSE interval '90 days' END
-    AND NOT EXISTS(SELECT 1 FROM billing_tasks t WHERE t.target_id=p.id AND t.state<>'complete')`,
-    [config.projectId],
-  );
-  const accounts = await getPool().query<{ id: string }>(
-    'SELECT id FROM billing_accounts WHERE revenuecat_project_id=$1',
-    [config.projectId],
-  );
-  for (const account of accounts.rows) await enqueueStoreAccount(account.id);
-  if (config.stripePublicKey) {
-    const subscriptions = await getPool().query<{ id: string }>(
-      'SELECT s.id FROM billing_subscriptions s JOIN billing_accounts a ON a.id=s.billing_account_id WHERE a.environment=$1 AND a.provider_account_id=$2',
-      [billingConfig().environment, billingConfig().accountId],
-    );
-    for (const sub of subscriptions.rows) await enqueue('stripe_export', sub.id);
-  }
 }
 export async function exportStripeSubscription(id: string, task: TaskRow): Promise<boolean> {
   const row = await one<{ billing_account_id: string; provider_subscription_id: string }>(

@@ -260,16 +260,16 @@ export const adminApi = {
     });
   },
 
-  users(token: string): Promise<GetAdminUsersResponse> {
-    return request(getAdminUsersContract, { token });
+  users(token: string, signal?: AbortSignal): Promise<GetAdminUsersResponse> {
+    return request(getAdminUsersContract, { token, ...(signal ? { signal } : {}) });
   },
 
   auditLogs(token: string): Promise<GetAdminAuditLogsResponse> {
     return request(getAdminAuditLogsContract, { token });
   },
 
-  speechProviders(token: string): Promise<GetAdminSpeechProvidersResponse> {
-    return request(getAdminSpeechProvidersContract, { token });
+  speechProviders(token: string, signal?: AbortSignal): Promise<GetAdminSpeechProvidersResponse> {
+    return request(getAdminSpeechProvidersContract, { token, ...(signal ? { signal } : {}) });
   },
 
   speechPolicy(token: string): Promise<GetAdminSpeechPolicyResponse> {

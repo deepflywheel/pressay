@@ -82,8 +82,12 @@ Verification:
 
 ## Building a HarmonyOS debug HAP
 
-There is no build script yet. This sequence was verified on Windows with
-DevEco Studio installed:
+The PR check runs `node apps/mobile/scripts/verification/test-harmony.mjs` from the workspace
+root after building workspace dependencies. It always bundles both entry points. On DevEco hosts
+with `DEVECO_SDK_HOME` set, prepare the local profile, Rime data and tools below to also build
+the native HAP. Without the SDK, the check reports the HAP as not executed.
+
+For a manual build on Windows with DevEco Studio installed:
 
 1. Build the workspace packages the bundle resolves through `dist`:
    `pnpm --filter "@pressay/mobile^..." run build`.

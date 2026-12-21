@@ -12,7 +12,7 @@ export async function readOnboardingSurveyEnabled(): Promise<boolean> {
   const current = await authStore.accessTokenSnapshot();
   if (current?.token !== session.token || current.userId !== session.userId) return false;
   if (!result.ok) {
-    if (result.action === 'reauth') authStore.invalidateSession();
+    if (result.action === 'reauth') authStore.invalidateSession(session.token);
     return false;
   }
   return result.data.flags.desktopOnboardingSurvey === true;

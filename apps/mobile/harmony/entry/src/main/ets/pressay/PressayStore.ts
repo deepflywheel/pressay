@@ -536,12 +536,32 @@ export class PressayStore {
 
   /** A stable file descriptor serializes both processes across atomic log replacements. */
   private withHistoryLock<T>(action: () => T): T {
+    return this.withLock('history.lock', action);
+  }
+
+  /** Synchronous operations (including dismissal) must never wait on a different process. */
+  withLock<T>(name: 'history.lock' | 'client-policy.lock', action: () => T): T {
+    const lock = fs.openSync(`${this.root}/${name}`, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE);
+    try {
+      lock.tryLock(true);
+      return action();
+    } finally {
+      fs.closeSync(lock);
+    }
+  }
+
+  /** A busy peer may be committing a rejection. Queue the comparison, never the HTTP request. */
+  async withPolicyLock<T>(action: () => T): Promise<T> {
     const lock = fs.openSync(
-      `${this.root}/history.lock`,
+      `${this.root}/client-policy.lock`,
       fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE,
     );
     try {
-      lock.tryLock(true);
+      try {
+        lock.tryLock(true);
+      } catch {
+        await lock.lock(true);
+      }
       return action();
     } finally {
       fs.closeSync(lock);

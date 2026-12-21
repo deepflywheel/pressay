@@ -222,6 +222,9 @@ android {
             def notificationFixture = file("../../../../packages/notifications/fixtures/scenarios.json")
             systemProperty "pressay.notificationFixtures", notificationFixture.absolutePath
             inputs.file(notificationFixture).withPropertyName("pressayNotificationFixtures")
+            def runDecisions = file("../../../../packages/speech-client/src/fixtures/run-decisions.json")
+            systemProperty "pressay.runDecisions", runDecisions.absolutePath
+            inputs.file(runDecisions).withPropertyName("pressayRunDecisions")
             systemProperty "pressay.wordCountFixtures", wordCountFixture.absolutePath
             systemProperty "pressay.spokenLanguagesFixture", spokenLanguagesFixture.absolutePath
             inputs.file(spokenLanguagesFixture)

@@ -328,7 +328,13 @@ export const userRepository = {
       return;
     }
     const client = transaction;
-    const user = await this.findById(id, client);
+    // The billing request may resume in a new transaction. Wait for pending
+    // child inserts before collecting recording keys and session receipts.
+    const account = await client.query<{ email: string }>(
+      'SELECT email FROM users WHERE id=$1 FOR UPDATE',
+      [id],
+    );
+    const user = account.rows[0];
     if (!user) return;
     // user_preferences、sessions、usage_records、cost_records、command_requests、
     // dictionary_entries and client_events are deleted cascadally at the foreign key level; with the email as the key

@@ -3,6 +3,7 @@ import { publicKey } from '../../support/context-keys.js';
 import { performance } from 'node:perf_hooks';
 import { afterEach, beforeEach, expect, onTestFinished, vi } from 'vitest';
 import { SPEECH_FLOW_PROVIDER_SESSION_MAX_MS, type DictationContext } from '@pressay/contracts';
+import { VoiceRunLifetime } from '@pressay/speech-client';
 import { VoiceAsrDiagnostics } from '../../../src/main/voice/voice-asr-diagnostics.js';
 import type { DeliveryResult, VoiceRunState } from '../../../src/shared/ipc-contract.js';
 
@@ -358,7 +359,7 @@ interface ControllerInternals {
   asrDiagnostics: VoiceAsrDiagnostics;
   finalTiming: { runId: string; asrFinishedAt: number | null } | null;
   finalReceivedAt: number;
-  claimedResultRunId: string | null;
+  lifetime: VoiceRunLifetime;
   draftReceivedCount: number;
   lastDraftReceivedAt: number;
   lastDraftKey: string | null;
@@ -541,7 +542,7 @@ export function setupVoiceRunControllerTest(): void {
     controller.finalTiming = null;
     controller.asrDiagnostics = new VoiceAsrDiagnostics();
     controller.finalReceivedAt = 0;
-    controller.claimedResultRunId = null;
+    controller.lifetime = new VoiceRunLifetime();
     controller.draftReceivedCount = 0;
     controller.lastDraftReceivedAt = 0;
     controller.lastDraftKey = null;

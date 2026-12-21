@@ -46,3 +46,9 @@ export {
   RECORDING_MAX_PCM_BYTES,
 } from './recordings.js';
 export type { RecordingManifest } from './recordings.js';
+
+export { CLIENT_POLICY_SNAPSHOT_SCHEMA, ClientPolicySession } from './client-policy-session.js';
+export type { ClientPolicySnapshot } from './client-policy-session.js';
+
+export { applyDictionaryReceipt, mergeDictionaryPull } from './dictionary-sync.js';
+export type { DictionaryMergeResult } from './dictionary-sync.js';

@@ -2632,6 +2632,7 @@ describe('历史日志同一 runId 只追加一次', () => {
     const renderer = await mount();
 
     expect(contextRef.current!.state.history).toHaveLength(1_001);
+    expect(probes.runtime.readStore).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       await contextRef.current!.addHistory(historyEntry('new-after-load'));

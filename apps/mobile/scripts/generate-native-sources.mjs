@@ -32,6 +32,15 @@ export async function generateNativeSources({ check = false, scope = 'all' } = {
     const date = HISTORY_ENTRY_SCHEMA.shape.createdAt.toJSONSchema().pattern;
     if (typeof date !== 'string') throw new Error('Missing history timestamp pattern');
     const pattern = JSON.stringify(date.replaceAll('\\d', '[0-9]'));
+    // Verify the read view (including future fields) before either mobile importer unlinks a source.
+    const verifyImport = (
+      await readFile(new URL('history-import-check.sql', import.meta.url), 'utf8')
+    )
+      .trim()
+      .replaceAll('\r\n', '\n')
+      .split('\n')
+      .map((line) => '    ' + line)
+      .join('\n');
     const header =
       '// Generated from @pressay/local-storage by scripts/generate-native-sources.mjs.';
     targets.push(
@@ -43,6 +52,9 @@ import Foundation
 enum PressayHistoryFormat {
   static let statuses: Set<String> = [${statuses}]
   static let date = try? NSRegularExpression(pattern: ${pattern})
+  static let verifyImport = """
+${verifyImport}
+    """
 }
 `,
       ],
@@ -54,6 +66,9 @@ package com.deepflywheel.pressay
 internal object PressayHistoryFormat {
   val statuses = setOf(${statuses})
   val date = Regex(${pattern})
+  const val verifyImport = """
+${verifyImport}
+    """
 }
 `,
       ],

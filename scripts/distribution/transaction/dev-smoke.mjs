@@ -5,7 +5,8 @@ import { closeSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync } fro
 import { createConnection } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { gitRoot, productRoot } from './state.mjs';
+import { assertDistributionVersion } from '../distribution-version.mjs';
+import { gitRoot, productRoot, readJSON } from './state.mjs';
 
 /**
  * Pre-upload dev smoke test: Start the server, website, and Admin in dev mode using the candidate source code on local machine.
@@ -15,9 +16,16 @@ import { gitRoot, productRoot } from './state.mjs';
 export const devSmokePorts = Object.freeze({ server: 10040, web: 10041, admin: 10042 });
 const container = `pressay-dev-smoke-${process.pid}`;
 
+export function desktopProbeHeaders(version) {
+  return {
+    'X-DF-Client': `pressay-${process.platform === 'win32' ? 'windows' : 'macos'}/${assertDistributionVersion(version)}`,
+  };
+}
+
 export function devSmokeEnvironment(ports = devSmokePorts) {
   return {
     PROBE_TARGET: 'dev',
+    PROBE_CLIENT_VERSION: readJSON(path.join(productRoot, 'apps/desktop/package.json')).version,
     PROBE_BASE_URL: `http://127.0.0.1:${ports.web}`,
     PROBE_ADMIN_URL: `http://127.0.0.1:${ports.admin}`,
     PROBE_SOCKET_URL: `http://127.0.0.1:${ports.server}`,
@@ -119,13 +127,14 @@ function startService(name, command, args, logDirectory) {
   return { name, child };
 }
 
-async function waitReady(services, ports, timeoutMs) {
+export async function waitReady(services, ports, timeoutMs, version) {
   const deadline = Date.now() + timeoutMs;
   const probes = [
     {
       name: 'server',
       url: `http://127.0.0.1:${ports.server}/api/v1/me`,
-      ok: (status) => status > 0,
+      headers: desktopProbeHeaders(version),
+      ok: (status) => status === 401,
     },
     { name: 'web', url: `http://127.0.0.1:${ports.web}/`, ok: (status) => status === 200 },
     {
@@ -142,7 +151,7 @@ async function waitReady(services, ports, timeoutMs) {
         `dev 冒烟的 ${exited.name} 在就绪前退出（exit=${exited.child.exitCode}），见日志`,
       );
     for (const probe of probes.filter((item) => pending.has(item.name))) {
-      const status = await fetch(probe.url, { redirect: 'manual' }).then(
+      const status = await fetch(probe.url, { redirect: 'manual', headers: probe.headers }).then(
         (response) => response.status,
         () => 0,
       );
@@ -213,7 +222,8 @@ export async function runDevSmoke({
     services.push(
       startService('admin', 'pnpm', ['--dir', app('admin'), 'run', 'dev'], logDirectory),
     );
-    await waitReady(services, ports, readyTimeoutMs);
+    const smokeEnvironment = devSmokeEnvironment(ports);
+    await waitReady(services, ports, readyTimeoutMs, smokeEnvironment.PROBE_CLIENT_VERSION);
     const smoke = spawnSync(
       'pnpm',
       ['--dir', productRoot, '--filter', '@pressay/server', 'run', 'smoke:prod'],
@@ -221,7 +231,7 @@ export async function runDevSmoke({
         cwd: gitRoot,
         encoding: 'utf8',
         timeout: 120_000,
-        env: { ...process.env, ...devSmokeEnvironment(ports) },
+        env: { ...process.env, ...smokeEnvironment },
       },
     );
     process.stdout.write(smoke.stdout ?? '');

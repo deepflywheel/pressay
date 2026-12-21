@@ -7,6 +7,7 @@ import Fastify from 'fastify';
 import type Stripe from 'stripe';
 import type { GetMeResponse } from '@pressay/contracts';
 
+import { localDesktopHeaders } from './lib/probe-client.mjs';
 import { startEmbeddedPostgres } from '../tests/helpers/embedded-postgres.js';
 import { __setPoolForTests } from '../src/platform/db/database.js';
 import { userRepository } from '../src/data-access/user.repository.js';
@@ -98,7 +99,7 @@ export async function runBillingCheckoutProbe(sdk: Stripe, base: BillingConfig):
         const response = await app.inject({
           method: 'GET',
           url: '/api/v1/me',
-          headers: { authorization: `Bearer ${session.token}` },
+          headers: { ...localDesktopHeaders(), authorization: `Bearer ${session.token}` },
         });
         assert.equal(response.statusCode, 200);
         const me = response.json<GetMeResponse>();

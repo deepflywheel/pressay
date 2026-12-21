@@ -1,0 +1,23 @@
+{
+  "original": {
+    "id": "03632f76-60ec-46fd-9b57-4115f8e85213",
+    "status": "closed",
+    "text": "Original",
+    "transcript": "Original transcript",
+    "mode": "dictation",
+    "appName": null,
+    "detectedLanguage": null,
+    "durationMs": 1230,
+    "wordCount": 1,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "future": { "revision": 9 }
+  },
+  "newer": { "text": "Newer", "createdAt": "2026-01-02T00:00:00.000Z" },
+  "invalid": [
+    { "status": "unknown" },
+    { "durationMs": -1 },
+    { "wordCount": null },
+    { "appName": 42 }
+  ],
+  "tombstone": { "id": "03632f76-60ec-46fd-9b57-4115f8e85213", "deletedAt": "2026-01-03T00:00:00.000Z" }
+}

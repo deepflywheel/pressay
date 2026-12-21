@@ -10,13 +10,18 @@ import {
   SpeechError,
   type SpeechStream,
 } from '@deepflywheel/speech/client';
-import { ProviderCooldown, createPcmSpeechStream, recoverTranscript } from '@pressay/speech-client';
+import {
+  VoiceRunLifetime,
+  ProviderCooldown,
+  createPcmSpeechStream,
+  recoverTranscript,
+  awaitPrimarySpeechReady,
+} from '@pressay/speech-client';
 import {
   AUDIO_FORMAT,
   resolveSpokenLanguages,
   SPEECH_FALLBACK,
   SPEECH_TICKET,
-  awaitPrimarySpeechReady,
   SPEECH_FLOW_TICKET_TIMEOUT_MS,
   speechPendingAudioMs,
   speechFallbackDelayMs,
@@ -255,6 +260,7 @@ export class VoiceRun {
   private segmentedTimedOut = false;
   private stopRequested = false;
   private stopStarted = false;
+  private readonly lifetime = new VoiceRunLifetime();
   private settled = false;
   private prepared = false;
   private confirmed = false;
@@ -324,6 +330,7 @@ export class VoiceRun {
     });
     try {
       await mobileRuntime.startAudioCapture();
+      if (this.settled) return;
       this.prepared = true;
       this.emit('preparing');
     } catch (error) {
@@ -362,6 +369,8 @@ export class VoiceRun {
       return;
     }
     await mobileRuntime.confirmAudioCapture(confirmedAtTicks);
+    // Native confirmation may complete after cancellation has already released the run.
+    if (this.settled) return;
     this.confirmed = true;
     this.emit('preparing');
     this.armConnectTimer();
@@ -488,7 +497,12 @@ export class VoiceRun {
     this.emit(this.currentPhase);
     try {
       const generation = ++this.connectionGeneration;
-      const serverReady = this.openPressaySocket(ticket.channelPath, ticket.ticket, generation);
+      const serverReady = this.openPressaySocket(
+        ticket.channelPath,
+        ticket.ticket,
+        ticket.runId,
+        generation,
+      );
       const ready = this.openSpeechStream(ticket.providerGrant, generation);
       const speechReady = this.fallbackAttempted
         ? ready
@@ -533,6 +547,7 @@ export class VoiceRun {
   private openPressaySocket(
     path: string,
     ticket: string,
+    runId: string,
     generation: number,
     replay = false,
   ): Promise<void> {
@@ -545,7 +560,7 @@ export class VoiceRun {
       let ready = false;
       // Only recognize this current socket: late closure, errors, and messages of old connections shall not be applied to subsequent new connections.
       const current = () =>
-        generation === this.connectionGeneration && this.pressaySocket === socket;
+        !this.settled && generation === this.connectionGeneration && this.pressaySocket === socket;
       socket.onopen = () => {
         if (!current()) return;
         // The "run" identity has been incorporated into the path (issued by the server), while "start" only declares the configuration. The protocol does not include a version number.
@@ -576,6 +591,7 @@ export class VoiceRun {
         const message = this.parseServerMessage(String(event.data));
         if (!message) return;
         if (message.type === 'ready') {
+          this.currentRunId = runId;
           ready = true;
           // Replay and marking are completed in the same frame: The subsequent final will be directly forwarded without crossing the replay.
           this.channelReady = true;
@@ -588,7 +604,7 @@ export class VoiceRun {
         } else if (message.type === 'error' && message.reason !== 'no_speech_detected' && !ready) {
           reject(speechFlowFailure(message.reason));
         } else {
-          this.handleServerMessage(message);
+          this.handleServerMessage(message, runId);
         }
       };
       socket.onerror = () => {
@@ -749,7 +765,8 @@ export class VoiceRun {
     }
   }
 
-  private handleServerMessage(message: SpeechFlowServerMessage): void {
+  private handleServerMessage(message: SpeechFlowServerMessage, runId: string): void {
+    if (this.settled) return;
     if (message.type === 'transcript') {
       this.bestTranscript = message.committedText || this.bestTranscript;
       this.liveView = withTranscript(this.liveView, message.committedText, message.pendingText);
@@ -784,6 +801,11 @@ export class VoiceRun {
       return;
     }
     if (message.type === 'refined') {
+      const claim = this.lifetime.claim(
+        { runId: this.currentRunId, confirmed: this.confirmed },
+        runId,
+      );
+      if (claim !== 'accepted') return;
       const transcript = this.rawTranscript();
       const result: SuccessfulVoiceRunResult = {
         outcome: 'succeeded',
@@ -1350,7 +1372,13 @@ export class VoiceRun {
       }
       if (!this.channelReady) {
         try {
-          await this.openPressaySocket(ticket.channelPath, ticket.ticket, generation, true);
+          await this.openPressaySocket(
+            ticket.channelPath,
+            ticket.ticket,
+            ticket.runId,
+            generation,
+            true,
+          );
         } catch (error) {
           retryOrFail(error);
           return;
@@ -1372,7 +1400,11 @@ export class VoiceRun {
     if (this.settled) return;
     this.settled = true;
     if (this.pressaySocket?.readyState === WebSocket.OPEN) {
-      this.pressaySocket.send(JSON.stringify({ type: 'cancel' }));
+      try {
+        this.pressaySocket.send(JSON.stringify({ type: 'cancel' }));
+      } catch {
+        // The channel can close between the state check and send. Local teardown still owns the run.
+      }
     }
     await mobileRuntime.stopAudioCapture().catch(() => undefined);
     await this.options.recording?.cancel().catch(() => undefined);
@@ -1666,7 +1698,7 @@ export class VoiceRun {
       if (this.settled) return;
       this.currentRunId = ticket.runId;
       const generation = ++this.connectionGeneration;
-      await this.openPressaySocket(ticket.channelPath, ticket.ticket, generation);
+      await this.openPressaySocket(ticket.channelPath, ticket.ticket, ticket.runId, generation);
       if (this.settled || generation !== this.connectionGeneration) return;
       this.asrFinalized = true;
       this.pressaySocket?.send(JSON.stringify({ type: 'stop' }));
@@ -1728,16 +1760,20 @@ export class VoiceRun {
     // Final draft: The existing organized snapshot no longer corresponds to it.
     this.liveView = emptyLiveView();
     try {
+      const runId = this.currentRunId;
       const wordCount = await mobileRuntime.countWords(text);
       if (this.settled) return;
       // Local history can use recording identity; serverRunId only retains the identity actually issued by the server.
-      this.handleServerMessage({
-        type: 'refined',
-        refinedText: text,
-        quality: 'raw_recovery',
-        detectedLanguage,
-        wordCount,
-      });
+      this.handleServerMessage(
+        {
+          type: 'refined',
+          refinedText: text,
+          quality: 'raw_recovery',
+          detectedLanguage,
+          wordCount,
+        },
+        runId,
+      );
     } catch (error) {
       this.fail(normalizeServiceFailure(error), false);
     }
@@ -1867,6 +1903,10 @@ export class VoiceRun {
   }
 
   private cleanup(): void {
+    this.lifetime.release(() => this.releaseResources());
+  }
+
+  private releaseResources(): void {
     // The run settled: whatever realtime / finish / file step is still pending ends as cancelled.
     this.asr.freeze();
     this.clearFallbackTimer();

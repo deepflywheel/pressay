@@ -8,7 +8,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, describe, expect, it } from 'vitest';
 
 process.env['NODE_ENV'] = 'development';
-// The hard probe requires a policy line; the other probes do not carry a version header and are not affected.
+// Only the unsupported-client probe uses a version below this minimum.
 process.env['DF_CLIENT_POLICY'] = JSON.stringify({ 'pressay-macos': { minimumVersion: '0.5.0' } });
 
 import {
@@ -72,7 +72,11 @@ interface Probe {
 }
 
 const PROBES: readonly Probe[] = [
-  // Fully unreported and allowed through old clients (shared "Version Reporting" transition registration); rejected at the routing pre-stage due to illegal identity header.
+  {
+    name: '缺少客户端身份头',
+    layer: '路由前置',
+    run: (app) => app.inject({ url: '/api/v1/me' }),
+  },
   {
     name: '非法客户端身份',
     layer: '路由前置',

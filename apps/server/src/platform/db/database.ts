@@ -80,6 +80,39 @@ export async function withTransaction<T>(run: (client: PoolClient) => Promise<T>
   }
 }
 
+// Keys 1 and 2 in this namespace belong to migrations and analytics.
+const maintenanceKeys = { billing: 3, feedback: 4 } as const;
+
+/** Skip a concurrent sweep without holding a transaction across pages or object-store calls. */
+export async function runExclusiveMaintenance(
+  name: keyof typeof maintenanceKeys,
+  run: (client: PoolClient) => Promise<void>,
+): Promise<void> {
+  const client = await getPool().connect();
+  const key = maintenanceKeys[name];
+  let discard = true;
+  // A disconnect between queries also releases the session lock. The next
+  // database operation must fail on this client, never continue on a new one.
+  const disconnected = (error: Error) => {
+    logServerEvent('error', { eventName: 'database.maintenance.disconnected', error });
+  };
+  client.on('error', disconnected);
+  try {
+    const lock = await client.query<{ acquired: boolean }>(
+      'SELECT pg_try_advisory_lock(740004, $1) AS acquired',
+      [key],
+    );
+    if (lock.rows[0]?.acquired) {
+      await run(client);
+      await client.query('SELECT pg_advisory_unlock(740004, $1)', [key]);
+    }
+    discard = false;
+  } finally {
+    client.off('error', disconnected);
+    client.release(discard);
+  }
+}
+
 /** For testing the connection pool of Postgres (pg-mem) in memory. */
 export function __setPoolForTests(next: Pool | null): void {
   pool = next;

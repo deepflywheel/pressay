@@ -1,4 +1,4 @@
-import { SPEECH_TICKET } from './run-phase.generated.js';
+import { SPEECH_TICKET } from '@pressay/contracts';
 
 /** How one ticket attempt ended, as the hedge needs to know it. */
 export type TicketAttemptVerdict =

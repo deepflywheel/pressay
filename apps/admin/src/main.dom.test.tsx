@@ -1144,6 +1144,74 @@ function signedInApp(overrides: { me?: Promise<never> | Promise<unknown> } = {})
   });
 }
 
+it('总览只在预警区进入视口后读取用户，慢列表和侧栏不阻塞指标与导航', async () => {
+  signedInApp();
+  const user = userEvent.setup();
+  const slow = deferred<{ users: [] }>();
+  vi.mocked(adminApi.users).mockReturnValue(slow.promise);
+  vi.mocked(adminApi.feedbackList).mockImplementation(() => new Promise(() => {}));
+  let enter: () => void;
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(private callback: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        if (target.classList.contains('watchlist'))
+          enter = () =>
+            this.callback(
+              [{ isIntersecting: true, target } as IntersectionObserverEntry],
+              this as unknown as IntersectionObserver,
+            );
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  try {
+    render(
+      <LocaleProvider>
+        <App />
+      </LocaleProvider>,
+    );
+    await screen.findByText('Total users');
+    expect(adminApi.users).not.toHaveBeenCalled();
+    expect(adminApi.speechProviders).not.toHaveBeenCalled();
+    expect(screen.queryByText('No users are close to their quota.')).toBeNull();
+    act(() => enter());
+    await waitFor(() => expect(adminApi.users).toHaveBeenCalledTimes(1));
+    expect(screen.getAllByRole('article')).toHaveLength(4);
+    await user.click(screen.getByRole('button', { name: 'Timing' }));
+    expect(await screen.findByText('Dictation delivery samples')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Operation history' }));
+    await waitFor(() => expect(adminApi.auditLogs).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(adminApi.users).mock.calls[0]?.[1]?.aborted).toBe(true);
+    await act(async () => slow.resolve({ users: [] }));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Operation history');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('总览读取失败后仍能单独打开用户页，刷新只重取用户', async () => {
+  signedInApp();
+  vi.mocked(adminApi.overview).mockRejectedValue(new Error('offline'));
+  const user = userEvent.setup();
+  render(
+    <LocaleProvider>
+      <App />
+    </LocaleProvider>,
+  );
+  expect((await screen.findByRole('alert')).textContent).toContain('Could not load data');
+  await user.click(screen.getByRole('button', { name: 'Users' }));
+  expect(await screen.findByRole('searchbox')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Refresh' }));
+  await waitFor(() => expect(adminApi.users).toHaveBeenCalledTimes(2));
+  expect(adminApi.overview).toHaveBeenCalledTimes(1);
+  expect(adminApi.me).toHaveBeenCalledTimes(1);
+  expect(adminApi.speechProviders).not.toHaveBeenCalled();
+});
+
 it('整页加载取 HeroUI Skeleton 按指标卡形状占位，读屏只听到一句短状态，取回后骨架退场', async () => {
   const me = deferred<unknown>();
   signedInApp({ me: me.promise });
@@ -2331,7 +2399,7 @@ it('有限额度满 80% 纳入预警，查看全部、翻页、邮箱搜索、�
     </LocaleProvider>,
   );
   await screen.findByRole('heading', { name: 'Quota watch' });
-  expect(container.querySelectorAll('.watchrow')).toHaveLength(4);
+  await waitFor(() => expect(container.querySelectorAll('.watchrow')).toHaveLength(4));
   expect(container.querySelector('.watchrow')?.textContent).toContain('test10@');
   await user.click(screen.getByRole('button', { name: 'View all' }));
   expect(screen.getByRole('button', { name: /Quota ≥ 80%/ })).toBeTruthy();

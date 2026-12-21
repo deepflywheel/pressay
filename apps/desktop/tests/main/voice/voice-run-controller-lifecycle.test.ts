@@ -2439,3 +2439,23 @@ it('安全预检未返回时已经取票建连，但确认上传必须等预检�
   );
   expect(apiClient.createVoiceRun).toHaveBeenCalledOnce();
 });
+
+it('确认前收到旧终稿，取消后再收到同一终稿，均不交付且临时录音只释放一次', () => {
+  controller.state = activeState({ phase: 'preparing', confirmed: false });
+  const result = {
+    runId: 'run-current',
+    serverRunId: 'wire-run-current',
+    transcript: 'test',
+    refinedText: 'test',
+    durationMs: 1000,
+    detectedLanguage: 'en',
+    wordCount: 1,
+  };
+  voiceRunController.reportResult(result);
+  voiceRunController.cancel();
+  voiceRunController.reportResult(result);
+  voiceRunController.cancel();
+  expect(nativeHelper.focusContext).not.toHaveBeenCalled();
+  expect(historyStore.append).not.toHaveBeenCalled();
+  expect(recordingStore.discardTransient).toHaveBeenCalledExactlyOnceWith('run-current');
+});

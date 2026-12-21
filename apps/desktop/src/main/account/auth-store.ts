@@ -22,7 +22,12 @@ import {
   type DesktopLoginMethod,
   type DisplayLocale,
 } from '@pressay/contracts';
-import { AUTH_FILE_SCHEMA, LOCAL_FILE, type AuthFile } from '@pressay/local-storage';
+import {
+  AUTH_FILE_SCHEMA,
+  LOCAL_FILE,
+  type AuthFile,
+  type OwnerGuard,
+} from '@pressay/local-storage';
 
 import type { AlertMessage } from '../../shared/alerts.js';
 
@@ -429,7 +434,7 @@ class AuthStore extends EventEmitter {
    * Action distribution when the session maintenance request fails: `reauth` is the only action that will change the local login state;
    * Defects are logged as errors in the devlog; faults only leave warning traces, and nothing is done when the network is disconnected.
    */
-  private act(eventName: string, failure: ApiFailure, token?: string): void {
+  private act(eventName: string, failure: ApiFailure, token: string): void {
     switch (failure.action) {
       case 'reauth':
         this.invalidateSession(token);
@@ -455,7 +460,7 @@ class AuthStore extends EventEmitter {
     // The old /v1/me will be overwritten with the newly loaded account.json. Session renewal will not be advanced, and will not be affected.
     const guard = ownerEpoch.guard();
     const token = await this.accessToken();
-    if (!token || !this.state) return;
+    if (!token || !guard.valid() || this.state?.session.accessToken !== token) return;
     const revision = this.preferenceRevision;
     const read = ++this.nextMeRead;
     const result = await apiClient.me(token);
@@ -497,7 +502,7 @@ class AuthStore extends EventEmitter {
       void this.pushPendingPreferences();
       return;
     }
-    this.act('auth.me.sync.failed', result);
+    this.act('auth.me.sync.failed', result, token);
     // Restart re-sending does not assume success with GET /v1/me: Both requests are independent of each other.
     // Pull failed (network, 5xx) should not deduct the already queued preference patches. Exceptions include session expiration.
     // The act has been logged out due to reauth, and there are no sessions available for patches.
@@ -544,13 +549,13 @@ class AuthStore extends EventEmitter {
     // The newly loaded account.json has applied patchReceipt to override preferences and cleared patches. It's a tough challenge.
     const guard = ownerEpoch.guard();
     const token = await this.accessToken();
-    if (!token || !this.state) {
+    if (!token || !guard.valid() || this.state?.session.accessToken !== token) {
       return { ok: false, message: { key: 'error.unauthorized' }, action: 'reauth' };
     }
     const result = await apiClient.updatePreferences(token, patch);
     if (!guard.valid()) return { ok: true };
     if (!result.ok) {
-      this.act('auth.preferences.update.failed', result);
+      this.act('auth.preferences.update.failed', result, token);
       // No network connection, session invalidated, try again later: Save the patch for use when a valid session is available next time.
       // Rest of cases (server rejects this patch, if the provider is not enabled, 409): discard the patch and re-pull /v1/me, revert to the server-side view locally.
       // The rendering layer re-fetchs the provider directory with the same action, and the user retries only after obtaining new facts on both sides.
@@ -580,7 +585,7 @@ class AuthStore extends EventEmitter {
       const result = await apiClient.signOut(token);
       if (!guard.valid() || this.state?.session.accessToken !== token) return;
       if (!result.ok && result.action !== 'reauth')
-        this.act('auth.session.sign_out.failed', result);
+        this.act('auth.session.sign_out.failed', result, token);
     }
     this.signOutLocally('sign-out');
   }
@@ -691,7 +696,7 @@ class AuthStore extends EventEmitter {
         logSessionFailure('auth.me.deletion_challenge.failed', result);
         return { ok: false, message: { key: 'error.email_undeliverable' } };
       }
-      this.act('auth.me.deletion_challenge.failed', result);
+      this.act('auth.me.deletion_challenge.failed', result, session.token);
       return { ok: false, message: { key: apiErrorMessageKey(result) } };
     }
     this.pendingDeletionChallenge = {
@@ -829,9 +834,15 @@ class AuthStore extends EventEmitter {
     };
   }
 
-  invalidateSession(token?: string): void {
+  /** HTTP rejections identify their token. Voice callbacks without a token must present their captured owner. */
+  invalidateSession(origin: string | OwnerGuard): void {
     if (!this.state) return;
-    if (token !== undefined && this.state.session.accessToken !== token) return;
+    if (
+      typeof origin === 'string'
+        ? this.state.session.accessToken !== origin
+        : !origin.valid() || this.state.userId !== origin.ownerId
+    )
+      return;
     this.signOutLocally('invalidated');
   }
 

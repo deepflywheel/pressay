@@ -1,5 +1,6 @@
 import './styles.css';
 import { Users } from './accounts.js';
+import { useDashboardRead } from './use-dashboard-read.js';
 import { Overview } from './overview.js';
 import { AvatarText } from './parts.js';
 import moon from '@iconify-icons/gravity-ui/moon';
@@ -42,16 +43,9 @@ import {
   TextField,
   Typography,
 } from '@heroui/react';
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type {
-  AdminAuditLog,
-  AdminTimingQuery,
-  AdminUser,
-  ClientAction,
-  GetAdminOverviewResponse,
-  GetAdminSpeechProvidersResponse,
-} from '@pressay/contracts';
+import type { AdminAuditLog, AdminTimingQuery, ClientAction } from '@pressay/contracts';
 
 import { adminApi, ApiError, subscribeAdminSessionFailure } from './api.js';
 
@@ -494,19 +488,10 @@ function Dashboard({
   const [initialOutcome, setInitialOutcome] =
     useState<NonNullable<AdminTimingQuery['timingOutcome']>>('all');
   const [watch, setWatch] = useState(false);
-  const [updated, setUpdated] = useState<Date | null>(null);
-  const requestId = useRef(0);
   const [pageRefreshKey, setPageRefreshKey] = useState(0);
-
-  // In the “Feedback” section, the number of unprocessed comments is displayed as the value of openCount in the list response. If this value is not available, it will be represented as null, and no number will be displayed.
+  const [identityRefreshKey, setIdentityRefreshKey] = useState(0);
   const [feedbackOpenCount, setFeedbackOpenCount] = useState<number | null>(null);
-  const [overview, setOverview] = useState<GetAdminOverviewResponse | null>(null);
-  const [email, setEmail] = useState('');
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [speech, setSpeech] = useState<GetAdminSpeechProvidersResponse | null>(null);
-
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<MessageKey | null>(null);
+  const [previewVisible, setPreviewVisible] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
@@ -518,14 +503,8 @@ function Dashboard({
           onSignedOut(true);
           return;
         }
-        requestId.current++;
         setAccessDenied(true);
-        setEmail('');
         setFeedbackOpenCount(null);
-        setOverview(null);
-        setUsers([]);
-
-        setSpeech(null);
       }),
     [session.token, onSignedOut],
   );
@@ -552,62 +531,81 @@ function Dashboard({
     [registerAccountSync, session.token],
   );
 
-  const load = useCallback(async () => {
-    const id = ++requestId.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const [me, nextOverview, nextUsers, nextSpeech, nextFeedback] = await Promise.all([
-        adminApi.me(session.token),
-        adminApi.overview(session.token),
-        adminApi.users(session.token),
-
-        // Voice strategy reading failure does not affect other panels: fail closed is displayed as unavailable separately.
-        adminApi.speechProviders(session.token).catch(() => null),
-        // Only the number of unprocessed items is counted for the sidebar here; if the reading fails, it does not affect other panels. The feedback page counts its own items and reports errors separately.
-        adminApi.feedbackList(session.token).catch(() => null),
-      ]);
-      if (id !== requestId.current) return;
-      setEmail(me.user.email);
-      // The account locale is the second level of the parsing chain: it is used when the local machine is not explicitly selected, and users do not need to select it again when switching computers.
-      setAccountLocale(me.preferences.locale);
-      setOverview(nextOverview);
-      setUsers(nextUsers.users);
-      setUpdated(new Date());
-      setSpeech(nextSpeech);
-      setFeedbackOpenCount(nextFeedback?.openCount ?? null);
-    } catch (reason) {
-      if (id !== requestId.current) return;
-      // Only `reauth` can end the session; `give_up` (account removed from the allowlist) and other actions are displayed on the panel.
-      // Operators can see the root cause instead of being silently kicked back to the login page.
-      if (actionOf(reason) === 'reauth') {
-        onSignedOut(true);
-        return;
-      }
-      if (reason instanceof ApiError && reason.status === 403 && actionOf(reason) === 'give_up') {
+  const onReadFailure = useCallback(
+    (reason: unknown) => {
+      if (actionOf(reason) === 'reauth') onSessionExpired();
+      else if (reason instanceof ApiError && reason.status === 403 && reason.action === 'give_up')
         setAccessDenied(true);
-        setOverview(null);
-        setUsers([]);
+    },
+    [onSessionExpired],
+  );
+  const readIdentity = useCallback(() => adminApi.me(session.token), [session.token]);
+  const readOverview = useCallback(
+    (signal: AbortSignal) => adminApi.overview(session.token, undefined, signal),
+    [session.token],
+  );
+  const readUsers = useCallback(
+    (signal: AbortSignal) => adminApi.users(session.token, signal),
+    [session.token],
+  );
+  const readSpeech = useCallback(
+    (signal: AbortSignal) => adminApi.speechProviders(session.token, signal),
+    [session.token],
+  );
 
-        setSpeech(null);
-      }
-      setError(reason instanceof ApiError ? reason.messageKey : 'error.load');
-    } finally {
-      if (id === requestId.current) setLoading(false);
-    }
-  }, [onSignedOut, session.token, setAccountLocale]);
-
+  const identity = useDashboardRead(!accessDenied, identityRefreshKey, readIdentity, onReadFailure);
+  const email = identity.data?.user.email ?? '';
   useEffect(() => {
-    void load();
+    if (identity.data) setAccountLocale(identity.data.preferences.locale);
+  }, [identity.data, setAccountLocale]);
+
+  // A delayed badge must neither block navigation nor overwrite newer page counts.
+  useEffect(() => {
+    if (accessDenied) return;
+    let active = true;
+    void adminApi.feedbackList(session.token).then(
+      (result) => {
+        if (active) setFeedbackOpenCount((current) => current ?? result.openCount);
+      },
+      () => {},
+    );
     return () => {
-      requestId.current++;
+      active = false;
     };
-  }, [load]);
+  }, [session.token, accessDenied]);
+
+  const overview = useDashboardRead(
+    !accessDenied && view === 'overview',
+    pageRefreshKey,
+    readOverview,
+    onReadFailure,
+  );
+  const speech = useDashboardRead(
+    !accessDenied && view === 'speech',
+    pageRefreshKey,
+    readSpeech,
+    onReadFailure,
+  );
+  const users = useDashboardRead(
+    !accessDenied &&
+      (view === 'users' || view === 'timing' || (view === 'overview' && previewVisible)),
+    pageRefreshKey,
+    readUsers,
+    onReadFailure,
+  );
+  const primary =
+    view === 'overview' ? overview : view === 'users' ? users : view === 'speech' ? speech : null;
+  const updated = primary?.updated;
+  const error = identity.error ?? primary?.error;
+  const loading = identity.loading || primary?.loading === true;
+  const ready = !loading && !error;
+
   useEffect(() => {
     document.title = t(accessDenied ? 'auth.title' : VIEW_TITLES[view]) + ' · Pressay Admin';
   }, [view, accessDenied, t]);
   useEffect(() => {
     document.documentElement.scrollTop = 0;
+    if (view !== 'overview') setPreviewVisible(false);
   }, [view]);
 
   const signOut = async () => {
@@ -696,17 +694,10 @@ function Dashboard({
             <Button
               isDisabled={loading}
               aria-label={t('common.refresh')}
-              onPress={() =>
-                !error &&
-                overview &&
-                (view === 'audit' ||
-                  view === 'timing' ||
-                  view === 'enterprise' ||
-                  view === 'policies' ||
-                  view === 'feedback')
-                  ? setPageRefreshKey((key) => key + 1)
-                  : void load()
-              }
+              onPress={() => {
+                if (identity.error) setIdentityRefreshKey((key) => key + 1);
+                setPageRefreshKey((key) => key + 1);
+              }}
               size="sm"
               variant="outline"
               className="top-button"
@@ -722,15 +713,20 @@ function Dashboard({
               {t(error)}
             </ErrorAlert>
           )}
+          {view === 'timing' && users.error && (
+            <ErrorAlert role="alert">{t(users.error)}</ErrorAlert>
+          )}
           {loading ? (
             <LoadingSkeleton label={t('loading.production')}>
               <ViewSkeleton view={view} />
             </LoadingSkeleton>
           ) : null}
-          {!loading && overview && view === 'overview' ? (
+          {ready && view === 'overview' && overview.data ? (
             <Overview
-              data={overview}
-              users={users}
+              data={overview.data}
+              users={users.data?.users ?? null}
+              usersError={users.error}
+              onPreviewVisible={setPreviewVisible}
               onTiming={(outcome) => {
                 setInitialOutcome(outcome);
                 setView('timing');
@@ -741,32 +737,32 @@ function Dashboard({
               }}
             />
           ) : null}
-          {!loading && overview && view === 'timing' ? (
+          {ready && view === 'timing' ? (
             <TimingPage
               initialOutcome={initialOutcome}
-              users={users}
+              users={users.data?.users ?? []}
               token={session.token}
               refreshKey={pageRefreshKey}
               onSessionExpired={onSessionExpired}
             />
           ) : null}
-          {!loading && overview && view === 'users' ? (
-            <Users users={users} initial={watch ? 'watch' : 'all'} />
+          {ready && view === 'users' && users.data ? (
+            <Users users={users.data.users} initial={watch ? 'watch' : 'all'} />
           ) : null}
-          {!loading && overview && view === 'policies' ? (
+          {ready && view === 'policies' ? (
             <ClientPolicies token={session.token} refreshKey={pageRefreshKey} />
           ) : null}
-          {!loading && overview && view === 'speech' ? (
-            <Speech data={speech} token={session.token} onChanged={(next) => setSpeech(next)} />
+          {ready && view === 'speech' ? (
+            <Speech data={speech.data} token={session.token} onChanged={speech.replace} />
           ) : null}
-          {!loading && overview && view === 'enterprise' ? (
+          {ready && view === 'enterprise' ? (
             <EnterpriseInquiries
               token={session.token}
               refreshKey={pageRefreshKey}
               onSessionExpired={onSessionExpired}
             />
           ) : null}
-          {!loading && overview && view === 'feedback' ? (
+          {ready && view === 'feedback' ? (
             <FeedbackPage
               onOpenCount={setFeedbackOpenCount}
               onSessionExpired={onSessionExpired}
@@ -775,7 +771,7 @@ function Dashboard({
               token={session.token}
             />
           ) : null}
-          {!loading && overview && view === 'audit' ? (
+          {ready && view === 'audit' ? (
             <AuditPage token={session.token} key={pageRefreshKey} />
           ) : null}
         </div>
