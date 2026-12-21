@@ -1,4 +1,4 @@
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { Text } from '../../ui/i18n';
 import { Landscape } from '../../ui/Landscape';
 import { useTheme } from '../../ui/theme';
@@ -7,11 +7,12 @@ import React from 'react';
 import storeConfig from '../../../store/app-store/config.json';
 import { checkForMobileUpdate } from '../../ui/check-for-mobile-update';
 import { mobileRuntime } from '../../native/mobile-runtime';
+import { KEYBOARD_PLATFORM } from '../../native/platform';
 import { Card, PageHeader, Row, Screen, Wordmark } from '../../ui/primitives';
 import { localizedWebUrl, useLocale } from '../../ui/i18n';
 
 function appVersion(): string {
-  if (Platform.OS === 'ios') return `v${storeConfig.version} (${storeConfig.build})`;
+  if (KEYBOARD_PLATFORM === 'ios') return `v${storeConfig.version} (${storeConfig.build})`;
   const identity = mobileRuntime.clientIdentity;
   const version = identity?.versionName ?? identity?.clientVersion ?? storeConfig.version;
   return identity?.versionCode ? `v${version} (${identity.versionCode})` : `v${version}`;

@@ -8,13 +8,11 @@ const runtime = vi.hoisted(() => ({
   os: 'android',
   identity: { clientVersion: '1.7.0' } as Record<string, string>,
 }));
-vi.mock('react-native', () => ({
-  Platform: {
-    get OS() {
-      return runtime.os;
-    },
+vi.mock('react-native', () => ({ View: 'View' }));
+vi.mock('../../native/platform', () => ({
+  get KEYBOARD_PLATFORM() {
+    return runtime.os === 'ios' ? 'ios' : 'android';
   },
-  View: 'View',
 }));
 vi.mock('../../native/mobile-runtime', () => ({
   mobileRuntime: {
