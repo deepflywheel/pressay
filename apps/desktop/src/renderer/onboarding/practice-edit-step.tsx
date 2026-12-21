@@ -10,7 +10,7 @@ import { useDesktopLocalization } from '../shared/i18n.js';
 
 import { PracticeNavigation, ShortcutInstruction, StepDescription, StepTitle } from './layout.js';
 import { applyPracticeEdit, insertAtCaret, PracticeHost } from './practice-host.js';
-import { PracticeGuide } from './practice-guide.js';
+import { PracticeGuide, usePracticeHint } from './practice-guide.js';
 import { PracticeValue } from './practice-value.js';
 import { practiceExample } from './practice-examples.js';
 import type { OnboardingStep } from './steps.js';
@@ -62,11 +62,12 @@ export function PracticeEditStep({
 }): ReactNode {
   const { locale, t } = useDesktopLocalization();
   const example = practiceExample(step.exercise);
-  const [showHoldHint, setShowHoldHint] = useState(false);
   const [practiceId] = useState(() => crypto.randomUUID());
   const [instructionStarted, setInstructionStarted] = useState(result?.mode === 'command');
   const [selectionText, setSelectionText] = useState('');
   const hasSelection = selectionText.length > 0;
+  const showInstruction = hasSelection || instructionStarted;
+  const { hint, clearHint } = usePracticeHint(practiceId, example.mode, binding, !showInstruction);
   const [text, setText] = useState(memo);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const selectionRef = useRef<SelectionHint | null>(null);
@@ -93,22 +94,22 @@ export function PracticeEditStep({
   useEffect(() => {
     const api = bridge();
     let active = true;
-    api.onboarding.setPracticeActive(true, 'editable', practiceId);
+    api.onboarding.setPracticeActive(true, 'editable', practiceId, example.mode);
     api.onboarding.reportPracticeSelection(null);
     const receiveRunState = (state: VoiceRunState) => {
       // After the command starts, even if the result is written back and the selection is collapsed, the original operation statements and examples on the left side will continue to be retained.
-      if (state.mode === 'command' && state.phase !== 'idle') setInstructionStarted(true);
+      if (state.confirmed && state.mode === 'command' && state.phase !== 'idle')
+        setInstructionStarted(true);
     };
     void api.voice.getState().then((state) => {
       if (active) receiveRunState(state);
     });
 
     const unsubscribers = [
-      api.onboarding.onPracticeHint(setShowHoldHint),
       api.voice.onStateChanged((state) => {
         // Start a new oral confirmation only after closing the previous receipt (value sentence); candidates who are immediately rejected, long presses, and Esc do not count as opening.
         if (state.confirmed && (state.phase === 'preparing' || state.phase === 'sustained')) {
-          setShowHoldHint(false);
+          clearHint();
           onResult(null);
         }
         receiveRunState(state);
@@ -156,10 +157,9 @@ export function PracticeEditStep({
       api.onboarding.setPracticeActive(false);
       unsubscribers.forEach((unsubscribe) => unsubscribe());
     };
-  }, [onResult, onMemoChange, reportSelection, practiceId]);
+  }, [clearHint, onResult, onMemoChange, reportSelection, practiceId, example.mode]);
 
   const edited = result?.inputMode === 'command' ? result : null;
-  const showInstruction = hasSelection || instructionStarted;
   // Select only the character to be taught, and then give the command key and read the requirements after selection.
   const status = t(showInstruction ? 'onboarding.selection_ready' : 'onboarding.select_hint');
   const instruction = t(`onboarding.${example.id}_prompt`);
@@ -177,7 +177,7 @@ export function PracticeEditStep({
         </StepTitle>
         {step.description ? <StepDescription>{t(step.description)}</StepDescription> : null}
         <PracticeGuide
-          hint={showHoldHint ? t('onboarding.tap_hint') : undefined}
+          hint={hint}
           message={
             <ShortcutInstruction
               message={status}

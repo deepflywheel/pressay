@@ -216,7 +216,7 @@ const en = {
   'onboarding.translate_sample':
     'Here is the product information: the price is $9, the size is 30, and we offer free returns.',
   'onboarding.rewrite_prompt':
-    'Rewrite this as a confident, engaging X post with emojis and hashtags.',
+    'Rewrite this as a confident, engaging X post in English with emojis and hashtags.',
   'onboarding.rewrite_sample':
     'I’ve started using Pressay to turn spoken ideas into messages, emails, and documents. I spend less time typing and keep my train of thought.',
   'onboarding.fillers_value_1': 'Your dictated text is in the practice field',
@@ -238,7 +238,7 @@ const en = {
   'dictionary.edit_hint': 'Changes sync to your other devices.',
   'dictionary.done': 'Done',
   'home.privacy': 'Dictation and privacy',
-  'home.try': 'Try it',
+  'help.setup_guide': 'Setup guide',
   'home.device': 'Your device',
   'home.provider': 'Speech provider',
   'home.text_privacy':
@@ -845,7 +845,8 @@ const en = {
   'onboarding.command_shortcut_title': 'Test your command shortcut',
   'onboarding.translation_intro_title': 'Next, try Translation Mode',
   'onboarding.translation_settings_title': 'Choose translation languages',
-  'onboarding.translation_settings_body': 'Add up to 3 languages; the first is your default.',
+  'onboarding.translation_settings_body':
+    'Choose up to 3 languages. Your last choice is the default.',
   'onboarding.translation_body':
     'Say the message in a familiar language. Pressay translates into your saved target.',
   'onboarding.command_idle':
@@ -865,7 +866,12 @@ const en = {
   'onboarding.translation_idle':
     'Press {shortcut}, read the text below aloud, then press {stopShortcut} to finish. Your translation appears in the field on the right.',
   'onboarding.tap_hint': 'Tap once to start. There is no need to hold the shortcut.',
+  'onboarding.wrong_mode':
+    'You pressed the {actual} shortcut. Press {shortcut} to practice {expected}.',
+  'onboarding.wrong_mode_select':
+    'You pressed the {actual} shortcut. First select all the text on the right.',
   'onboarding.translation_target_label': 'Translate to ·',
+  'onboarding.translation_default_target_label': 'Default target ·',
   'onboarding.fillers_body': 'Try changing your mind as you speak.',
   'onboarding.correction_body': 'Try spelling out a correction as you speak.',
   'onboarding.structure_body': 'Try rearranging a list as you think aloud.',
@@ -1065,7 +1071,7 @@ const zhCN: Catalog = {
     '周五出门前还有几件事，先提前网上值个机，然后收拾个大的托运行李箱，再把机场停车位订了。哦对，停车位得先订，那个便宜的车位老是一下就没了。哎，行李箱不用那么大，就去两晚，带个登机箱就够了。',
   'onboarding.translate_prompt': '这是产品信息，价格是 9 美元，尺寸是 30，我们提供免费退货。',
   'onboarding.translate_sample': '这是产品信息，价格是 9 美元，尺寸是 30，我们提供免费退货。',
-  'onboarding.rewrite_prompt': '改写成一条自信、有感染力的推文，加入表情符号和话题标签。',
+  'onboarding.rewrite_prompt': '改写成一条自信、有感染力的英文推文，加入表情符号和话题标签。',
   'onboarding.rewrite_sample':
     '最近开始用 Pressay 口述消息、邮件和文档，不用边想边打字，思路也不容易被打断了。',
   'onboarding.fillers_value_1': '口述文字已写入练习框',
@@ -1086,7 +1092,7 @@ const zhCN: Catalog = {
   'dictionary.edit_hint': '修改会同步到你的其他设备。',
   'dictionary.done': '完成',
   'home.privacy': '口述与隐私',
-  'home.try': '试一试',
+  'help.setup_guide': '使用引导',
   'home.device': '你的设备',
   'home.provider': '语音识别服务商',
   'home.text_privacy': 'Pressay 和文字处理服务商会收到转写文字及必要上下文，例如光标附近的文字。',
@@ -1617,7 +1623,7 @@ const zhCN: Catalog = {
   'onboarding.command_shortcut_title': '测试指令快捷键',
   'onboarding.translation_intro_title': '接下来，试试翻译模式',
   'onboarding.translation_settings_title': '选择翻译目标语言',
-  'onboarding.translation_settings_body': '最多添加 3 种常用语言，默认使用第一种。',
+  'onboarding.translation_settings_body': '最多添加 3 种常用语言，默认沿用上次选择。',
   'onboarding.translation_body': '用熟悉的语言说出正文，Pressay 翻译成你设置的目标语言。',
   'onboarding.command_idle':
     '点按一下 {shortcut}，说出下方要求；说完点按 {stopShortcut}，草稿会写入右侧文本框。',
@@ -1634,7 +1640,10 @@ const zhCN: Catalog = {
   'onboarding.translation_idle':
     '点按一下 {shortcut}，读出下方内容；说完点按 {stopShortcut}，译文会写入右侧文本框。',
   'onboarding.tap_hint': '点按一下即可开始，无需长按。',
+  'onboarding.wrong_mode': '刚才按的是{actual}键。请按 {shortcut} 练习{expected}。',
+  'onboarding.wrong_mode_select': '刚才按的是{actual}键。请先选中右侧的全部文字。',
   'onboarding.translation_target_label': '译为 ·',
+  'onboarding.translation_default_target_label': '默认译为 ·',
   'onboarding.fillers_body': '试试边说边改口。',
   'onboarding.correction_body': '试试口述拼写纠正。',
   'onboarding.structure_body': '试试边想边调整清单。',
@@ -1831,7 +1840,7 @@ const zhTW: Catalog = {
     '週五出門前還有幾件事，先提前線上報到，然後收拾個大的托運行李箱，再把機場停車位訂了。喔對，停車位得先訂，那個便宜的車位老是一下就沒了。哎，行李箱不用那麼大，就去兩晚，帶個登機箱就夠了。',
   'onboarding.translate_prompt': '這是產品資訊，價格是 9 美元，尺寸是 30，我們提供免費退貨。',
   'onboarding.translate_sample': '這是產品資訊，價格是 9 美元，尺寸是 30，我們提供免費退貨。',
-  'onboarding.rewrite_prompt': '改寫成一則自信、有感染力的貼文，加入表情符號和話題標籤。',
+  'onboarding.rewrite_prompt': '改寫成一則自信、有感染力的英文貼文，加入表情符號和話題標籤。',
   'onboarding.rewrite_sample':
     '最近開始用 Pressay 口述訊息、郵件和文件，不用邊想邊打字，思路也不容易被打斷了。',
   'onboarding.fillers_value_1': '口述文字已寫入練習框',
@@ -1852,7 +1861,7 @@ const zhTW: Catalog = {
   'dictionary.edit_hint': '修改會同步到你的其他裝置。',
   'dictionary.done': '完成',
   'home.privacy': '口述與隱私',
-  'home.try': '試一試',
+  'help.setup_guide': '使用引導',
   'home.device': '你的裝置',
   'home.provider': '語音辨識服務商',
   'home.text_privacy': 'Pressay 和文字處理服務商會收到轉寫文字及必要的上下文，例如游標附近的文字。',
@@ -2383,7 +2392,7 @@ const zhTW: Catalog = {
   'onboarding.command_shortcut_title': '測試指令快捷鍵',
   'onboarding.translation_intro_title': '接下來，試試翻譯模式',
   'onboarding.translation_settings_title': '選擇翻譯目標語言',
-  'onboarding.translation_settings_body': '最多新增 3 種常用語言，預設使用第一種。',
+  'onboarding.translation_settings_body': '最多新增 3 種常用語言，預設沿用上次選擇。',
   'onboarding.translation_body': '用熟悉的語言說出正文，Pressay 翻譯成你設定的目標語言。',
   'onboarding.command_idle':
     '點按一下 {shortcut}，說出下方要求；說完點按 {stopShortcut}，草稿會寫入右側文字框。',
@@ -2400,7 +2409,10 @@ const zhTW: Catalog = {
   'onboarding.translation_idle':
     '點按一下 {shortcut}，讀出下方內容；說完點按 {stopShortcut}，譯文會寫入右側文字框。',
   'onboarding.tap_hint': '點按一下即可開始，無需長按。',
+  'onboarding.wrong_mode': '剛才按的是{actual}鍵。請按 {shortcut} 練習{expected}。',
+  'onboarding.wrong_mode_select': '剛才按的是{actual}鍵。請先選取右側的全部文字。',
   'onboarding.translation_target_label': '譯為 ·',
+  'onboarding.translation_default_target_label': '預設譯為 ·',
   'onboarding.fillers_body': '試試邊說邊改口。',
   'onboarding.correction_body': '試試口述拼寫更正。',
   'onboarding.structure_body': '試試邊想邊調整清單。',

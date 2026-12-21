@@ -11,7 +11,7 @@ import { useDesktopLocalization } from '../shared/i18n.js';
 
 import { PracticeNavigation, ShortcutInstruction, StepDescription, StepTitle } from './layout.js';
 import { insertAtCaret, applyPracticeEdit, PracticeHost } from './practice-host.js';
-import { PracticeGuide } from './practice-guide.js';
+import { PracticeGuide, usePracticeHint } from './practice-guide.js';
 import { PracticeValue } from './practice-value.js';
 import { practiceExample } from './practice-examples.js';
 import type { OnboardingStep } from './steps.js';
@@ -34,6 +34,7 @@ export function PracticeStep({
   keyPressed,
   stopKeyPressed = false,
   targetLanguage,
+  multipleTargets,
   memo,
   result,
   completed,
@@ -49,6 +50,7 @@ export function PracticeStep({
   stopKeyPressed?: boolean;
   keyPressed: boolean;
   targetLanguage?: string;
+  multipleTargets?: boolean;
   memo?: string;
   result: OnboardingPracticeResult | null;
   /** Completed or reached steps thereafter: Continued without being taken back. */
@@ -63,8 +65,8 @@ export function PracticeStep({
 }): ReactNode {
   const { locale, t } = useDesktopLocalization();
   const example = practiceExample(step.exercise);
-  const [showHoldHint, setShowHoldHint] = useState(false);
   const [practiceId] = useState(() => crypto.randomUUID());
+  const { hint, clearHint } = usePracticeHint(practiceId, example.mode, binding);
   const [text, setText] = useState(() => memo ?? (result ? practiceText(result) : ''));
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const pendingDelivery = useRef<string | null>(null);
@@ -83,14 +85,13 @@ export function PracticeStep({
 
   useEffect(() => {
     const api = bridge();
-    api.onboarding.setPracticeActive(true, 'editable', practiceId);
+    api.onboarding.setPracticeActive(true, 'editable', practiceId, example.mode);
     api.onboarding.reportPracticeSelection(null);
     const unsubscribers = [
-      api.onboarding.onPracticeHint(setShowHoldHint),
       api.voice.onStateChanged((state) => {
         // Start a new oral confirmation only after closing the previous receipt (value sentence); candidates who are immediately rejected, long presses, and Esc do not count as opening.
         if (state.confirmed && (state.phase === 'preparing' || state.phase === 'sustained')) {
-          setShowHoldHint(false);
+          clearHint();
           onResult(null);
         }
       }),
@@ -135,7 +136,7 @@ export function PracticeStep({
       api.onboarding.setPracticeActive(false);
       unsubscribers.forEach((unsubscribe) => unsubscribe());
     };
-  }, [onMemoChange, onResult, practiceId, example.mode]);
+  }, [clearHint, onMemoChange, onResult, practiceId, example.mode]);
 
   return (
     <div className="onboarding-split onboarding-practice-split" data-practice-id={practiceId}>
@@ -148,7 +149,13 @@ export function PracticeStep({
           <StepDescription>
             {example.mode === 'translation' && targetLanguage ? (
               <>
-                <span>{t('onboarding.translation_target_label')}</span>{' '}
+                <span>
+                  {t(
+                    multipleTargets
+                      ? 'onboarding.translation_default_target_label'
+                      : 'onboarding.translation_target_label',
+                  )}
+                </span>{' '}
                 <span data-user-content lang={targetLanguage}>
                   {findLanguage(targetLanguage)?.native ?? targetLanguage}
                 </span>
@@ -159,7 +166,7 @@ export function PracticeStep({
           </StepDescription>
         ) : null}
         <PracticeGuide
-          hint={showHoldHint ? t('onboarding.tap_hint') : undefined}
+          hint={hint}
           message={
             <ShortcutInstruction
               message={t(

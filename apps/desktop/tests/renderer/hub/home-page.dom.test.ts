@@ -194,7 +194,7 @@ it.each([
   },
 );
 
-it('试一试打开原生引导，隐私示意图可直接进入隐私设置', async () => {
+it('使用引导打开原生引导，隐私示意图可直接进入隐私设置', async () => {
   await render();
   const click = async (label: string) => {
     const button = Array.from(document.body.querySelectorAll('button')).find(
@@ -205,7 +205,7 @@ it('试一试打开原生引导，隐私示意图可直接进入隐私设置', a
       await userEvent.click(button!);
     });
   };
-  await click('试一试');
+  await click('使用引导');
   expect(openOnboarding).toHaveBeenCalledOnce();
   await click('口述与隐私');
   const privacy = document.querySelector('[data-testid="home-privacy"]');

@@ -43,6 +43,7 @@ beforeEach(() => {
       reportPracticeSelection: vi.fn(),
       onPracticeResult: () => () => undefined,
       onPracticeHint: () => () => undefined,
+      onPracticeWrongMode: () => () => undefined,
     },
     voice: {
       getState: async () => ({
@@ -123,7 +124,7 @@ it('说明句下另起一行按平台写推荐键：macOS 推荐 Fn 在左下角
       root.render(
         createElement(ShortcutStep, {
           step: stepOf('shortcut'),
-          settings,
+          settings: defaultSettingsView(platform, 'zh-CN'),
           platform,
           onBack: () => undefined,
           onNext: () => undefined,
@@ -137,6 +138,30 @@ it('说明句下另起一行按平台写推荐键：macOS 推荐 Fn 在左下角
     expect(recommendation.previousElementSibling?.textContent).toBe('点按一下当前快捷键。');
     expect(host.textContent).not.toContain(other);
   }
+});
+
+it('演示时重绑口述键只显示当前键，保留演示直到退出页面', async () => {
+  const setDemo = window.pressay.onboarding.setShortcutDemoActive;
+  for (const key of ['RightOption', 'F19'] as const) {
+    await act(async () => {
+      root.render(
+        createElement(ShortcutStep, {
+          step: stepOf('shortcut'),
+          settings: { ...settings, device: { ...settings.device, voiceShortcut: [key] } },
+          platform: 'darwin',
+          onBack: () => undefined,
+          onNext: () => undefined,
+        }),
+      );
+    });
+    expect(host.textContent).not.toContain('Fn');
+    await emitKeys([key]);
+    await emitKeys([]);
+    expect(button('是的，继续')?.disabled).toBe(false);
+  }
+  expect(setDemo).toHaveBeenCalledExactlyOnceWith(true);
+  act(() => root.render(null));
+  expect(setDemo).toHaveBeenLastCalledWith(false);
 });
 
 it('两个回答都是有底色的 HeroUI 中号按钮并排在右侧，左侧不再放低强调文字动作', async () => {

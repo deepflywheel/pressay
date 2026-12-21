@@ -3,7 +3,11 @@ import { act, createElement, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShortcutBinding } from '../../../src/shared/shortcuts.js';
-import type { OnboardingPracticeResult, VoiceRunState } from '../../../src/shared/ipc-contract.js';
+import type {
+  DesktopInputMode,
+  OnboardingPracticeResult,
+  VoiceRunState,
+} from '../../../src/shared/ipc-contract.js';
 import { defaultSettingsView } from '../../../src/renderer/shared/settings-view.js';
 import { PracticeEditStep } from '../../../src/renderer/onboarding/practice-edit-step.js';
 import { PracticeStep } from '../../../src/renderer/onboarding/practice-step.js';
@@ -71,6 +75,7 @@ describe('pressay-rf-2026-09-15-3 静态引导与两步指令练习', () => {
   let root: ReturnType<typeof createRoot>;
   let resultListener: ((result: OnboardingPracticeResult) => void) | null;
   let hintListener: ((visible: boolean) => void) | null;
+  let wrongModeListener: ((id: string, mode: DesktopInputMode) => void) | null;
   let runListener: ((state: VoiceRunState) => void) | null;
 
   function receive(
@@ -161,6 +166,7 @@ describe('pressay-rf-2026-09-15-3 静态引导与两步指令练习', () => {
     resultListener = null;
     runListener = null;
     hintListener = null;
+    wrongModeListener = null;
     Object.defineProperty(window, 'pressay', {
       configurable: true,
       value: {
@@ -174,6 +180,12 @@ describe('pressay-rf-2026-09-15-3 静态引导与两步指令练习', () => {
             resultListener = listener;
             return () => {
               resultListener = null;
+            };
+          },
+          onPracticeWrongMode: (listener: (id: string, mode: DesktopInputMode) => void) => {
+            wrongModeListener = listener;
+            return () => {
+              wrongModeListener = null;
             };
           },
           onPracticeHint: (listener: (visible: boolean) => void) => {
@@ -212,6 +224,7 @@ describe('pressay-rf-2026-09-15-3 静态引导与两步指令练习', () => {
     expect(setPracticeActive).toHaveBeenLastCalledWith(false);
     expect(resultListener).toBeNull();
     expect(hintListener).toBeNull();
+    expect(wrongModeListener).toBeNull();
   });
 
   it('选中与录音提示直接展示当前按键，改成组合键后同步更新', async () => {
@@ -337,7 +350,12 @@ describe('pressay-rf-2026-09-15-3 静态引导与两步指令练习', () => {
       expect(field.readOnly).toBe(false);
       expect(instruction()).toBeNull();
       expect(host.querySelector('[data-testid="practice-selection"]')).toBeNull();
-      expect(setPracticeActive).toHaveBeenCalledWith(true, 'editable', expect.any(String));
+      expect(setPracticeActive).toHaveBeenCalledWith(
+        true,
+        'editable',
+        expect.any(String),
+        'command',
+      );
       expect(continueButton()).toBeNull();
 
       await act(async () => {
@@ -512,6 +530,103 @@ describe('pressay-rf-2026-09-15-3 静态引导与两步指令练习', () => {
     expect(onComplete).toHaveBeenCalledOnce();
   });
 
+  const practiceId = () =>
+    host.querySelector<HTMLElement>('[data-practice-id]')!.dataset['practiceId']!;
+  const hint = () => host.querySelector('[data-testid="onboarding-practice-hint"]');
+  it.each([
+    ['fillers', 'dictation', 'translation', '翻译', '口述'],
+    ['translate', 'translation', 'dictation', '口述', '翻译'],
+    ['create', 'command', 'translation', '翻译', '指令'],
+    ['rewrite', 'command', 'dictation', '口述', '指令'],
+  ] as const)(
+    '%s 练习误按其他模式时只提示当前绑定，保留正文、焦点、选区和进度，正确启动后收起',
+    async (exercise, expected, actual, pressed, target) => {
+      await act(async () => root.render(createElement(Harness, { exercise, binding: ['F17'] })));
+      expect(setPracticeActive).toHaveBeenLastCalledWith(true, 'editable', practiceId(), expected);
+      const field = host.querySelector('textarea')!;
+      if (exercise !== 'rewrite') await typeInto(field, source);
+      await act(async () => {
+        field.setSelectionRange(0, source.length);
+        document.dispatchEvent(new Event('selectionchange'));
+      });
+      const original = guide().innerHTML;
+      const memoUpdates = onMemoChange.mock.calls.length;
+      await act(async () => wrongModeListener!('previous-page', actual));
+      expect(hint()).toBeNull();
+      await act(async () => wrongModeListener!(practiceId(), actual));
+      expect(hint()?.getAttribute('role')).toBe('status');
+      expect(hint()?.textContent).toBe(`刚才按的是${pressed}键。请按 F17 练习${target}。`);
+      expect(hint()?.querySelector('.kbd')?.textContent).toBe('F17');
+      expect(guide().innerHTML).toBe(original);
+      expect(document.activeElement).toBe(field);
+      expect(field.value).toBe(source);
+      expect([field.selectionStart, field.selectionEnd]).toEqual([0, source.length]);
+      expect(onMemoChange).toHaveBeenCalledTimes(memoUpdates);
+      expect(reportPracticeDelivered).not.toHaveBeenCalled();
+      expect(onComplete).not.toHaveBeenCalled();
+      expect(continueButton()).toBeNull();
+
+      await act(async () =>
+        runListener!({
+          phase: 'preparing',
+          confirmed: true,
+          runId: 'correct',
+          inputMode: expected,
+          mode: expected === 'command' ? 'command' : 'dictation',
+          failureKind: null,
+        }),
+      );
+      expect(hint()).toBeNull();
+    },
+  );
+
+  it('改写未选字时，未确认的指令预录和错按口述键不跳过选字提示，选中后再显示指令键', async () => {
+    await act(async () => root.render(createElement(Harness, { binding: ['F18'] })));
+    await act(async () =>
+      runListener!({
+        phase: 'preparing',
+        confirmed: false,
+        runId: 'candidate',
+        mode: 'command',
+        failureKind: null,
+      }),
+    );
+    await act(async () => wrongModeListener!(practiceId(), 'dictation'));
+    expect(guide().textContent).toContain('选中右侧文本框中的全部文字');
+    expect(hint()?.textContent).toBe('刚才按的是口述键。请先选中右侧的全部文字。');
+    expect(instruction()).toBeNull();
+    expect(host.querySelector('.kbd')).toBeNull();
+    await act(async () => {
+      host.querySelector('textarea')!.setSelectionRange(0, source.length);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    expect(hint()?.textContent).toBe('刚才按的是口述键。请按 F18 练习指令。');
+  });
+
+  it.each([
+    ['en-US', 'You pressed the Command shortcut. Press F18 to practice Translation.'],
+    ['zh-TW', '剛才按的是指令鍵。請按 F18 練習翻譯。'],
+  ] as const)(
+    '%s 错按提示按当前语言与新绑定更新，长按撤销不清除后到的错按提示',
+    async (locale, text) => {
+      window.pressay.settings.get = async () => defaultSettingsView('darwin', locale);
+      const render = (key: 'F17' | 'F18') =>
+        act(async () =>
+          root.render(createElement(Harness, { exercise: 'translate', binding: [key] })),
+        );
+      await render('F17');
+      await act(async () => hintListener!(true));
+      await act(async () => wrongModeListener!(practiceId(), 'command'));
+      await act(async () => hintListener!(false));
+      expect(hint()?.querySelector('.kbd')?.textContent).toBe('F17');
+      await render('F18');
+      expect(hint()?.textContent).toBe(text);
+      await act(async () => hintListener!(true));
+      expect(hint()?.textContent).toBe(t(locale, 'onboarding.tap_hint'));
+      expect(host.querySelectorAll('[data-testid="onboarding-practice-hint"]')).toHaveLength(1);
+    },
+  );
+
   it.each(['fillers', 'translate', 'create', 'rewrite'] as const)(
     '%s 长按提示走已有事件，不改变示例或继续条件；补齐长组合或确认新录音时收起',
     async (exercise) => {
@@ -630,7 +745,7 @@ describe('pressay-rf-2026-09-15-3 静态引导与两步指令练习', () => {
   }
 
   it.each(['fillers', 'rewrite'] as const)(
-    '%s 完成后被否决的按键（组合键、长按、Esc）不收回继续，也不收起价值句',
+    '%s 完成后按键作废或错按翻译键，保留正文、继续按钮和价值句',
     async (exercise) => {
       await act(async () => root.render(createElement(Harness, { exercise })));
       const command = exercise === 'rewrite';
@@ -658,6 +773,13 @@ describe('pressay-rf-2026-09-15-3 静态引导与两步指令练习', () => {
       expect(host.querySelector('textarea')!.value).toBe('整理好的句子。');
       expect(continueButton()?.disabled).toBe(false);
       expect(valueLines()).toBe(shownLines);
+
+      await act(async () => wrongModeListener!(practiceId(), 'translation'));
+      expect(hint()?.textContent).toContain('刚才按的是翻译键');
+      expect(host.querySelector('textarea')!.value).toBe('整理好的句子。');
+      expect(continueButton()?.disabled).toBe(false);
+      expect(valueLines()).toBe(shownLines);
+      expect(onComplete).toHaveBeenCalledOnce();
     },
   );
 

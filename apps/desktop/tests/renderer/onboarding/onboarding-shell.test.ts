@@ -11,10 +11,6 @@ const desktopIcons = new URL('../../../public/app-icons/', import.meta.url);
 const sharedIcons = new URL('../../../../../packages/assets/app-illustrations/', import.meta.url);
 const practiceIconFiles = [...new Set(PRACTICE_EXAMPLES.map(({ icon }) => `${icon}.webp`))];
 const sharedIconFiles = new Map(readdirSync(sharedIcons).map((file) => [file.toLowerCase(), file]));
-const sharedPracticeIcons = practiceIconFiles.flatMap((desktopFile) => {
-  const sharedFile = sharedIconFiles.get(desktopFile.toLowerCase());
-  return sharedFile ? [{ desktopFile, sharedFile }] : [];
-});
 
 describe('首次设置共用窗口骨架', () => {
   it('登录窗口为辅助技术保留三阶段进度，不能跳过登录进入设置或体验', () => {
@@ -168,12 +164,17 @@ describe('首次设置共用窗口骨架', () => {
     expect(readFileSync(new URL(file, desktopIcons)).length).toBeGreaterThan(0);
   });
 
-  it.each(sharedPracticeIcons)(
-    '练习场景的 $desktopFile 图标与同名共享素材字节一致',
-    ({ desktopFile, sharedFile }) => {
-      const desktop = readFileSync(new URL(desktopFile, desktopIcons));
-      const shared = readFileSync(new URL(sharedFile, sharedIcons));
-      expect(desktop.equals(shared)).toBe(true);
-    },
-  );
+  it.each(practiceIconFiles)('练习场景的 %s 图标与同名共享素材字节一致', (file) => {
+    const sharedFile = sharedIconFiles.get(file.toLowerCase());
+    if (!sharedFile) throw new Error(`Missing shared icon for ${file}`);
+    const desktop = readFileSync(new URL(file, desktopIcons));
+    expect(desktop.equals(readFileSync(new URL(sharedFile, sharedIcons)))).toBe(true);
+  });
+
+  it('不同应用使用各自的图标', () => {
+    const icons = practiceIconFiles.map((file) =>
+      readFileSync(new URL(file, desktopIcons), 'base64'),
+    );
+    expect(new Set(icons).size).toBe(icons.length);
+  });
 });

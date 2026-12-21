@@ -4,9 +4,9 @@ test.use({ viewport: { width: 320, height: 568 }, locale: 'zh-CN' });
 
 for (const [device, icon, caption, store] of [
   ['iPhone', 'apple-logo', '加入测试版', 'TestFlight'],
-  ['Android', 'android', 'GET IT ON', 'Google Play'],
+  ['Android', 'google-play', 'GET IT ON', 'Google Play'],
 ] as const) {
-  test(`${device} 扫码跳转受阻后只保留对应商店入口，设备图标正确，说明和商店名分行显示`, async ({
+  test(`${device} 扫码跳转受阻后只保留对应商店入口，图标准确，说明和商店名分行显示`, async ({
     page,
   }) => {
     await page.addInitScript((platform) => {
@@ -22,6 +22,9 @@ for (const [device, icon, caption, store] of [
     await expect(link).toHaveCount(1);
     await expect(link).toBeInViewport({ ratio: 1 });
     await expect(link.locator('img')).toHaveAttribute('src', `/platform-icons/${icon}.svg`);
+    await expect
+      .poll(() => link.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
     const href = await link.getAttribute('href');
     await expect.poll(() => redirects).toEqual([href]);
     const top = (await link.getByText(caption, { exact: true }).boundingBox())!;

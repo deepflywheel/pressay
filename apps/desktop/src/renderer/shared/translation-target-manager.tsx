@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Card, Tooltip, createListActions } from '@heroui/react';
 import { DropIndicator, GridList, GridListItem, useDragAndDrop } from 'react-aria-components';
 import { ArrowLeftIcon, ChevronDownIcon, GripIcon, PlusIcon, TrashIcon } from './icons.js';
@@ -12,32 +12,23 @@ import './overlay.css';
 
 type TargetItem = { id: string; name: string };
 
-export function TranslationTargetManager({
-  languages,
-  onClose,
-  inline = false,
-  onBusyChange,
-}: {
-  languages: readonly string[];
-  onClose: () => void;
-  inline?: boolean;
-  onBusyChange?: (busy: boolean) => void;
-}): ReactNode {
-  const { t } = useDesktopLocalization();
-  const [catalog, setCatalog] = useState(false);
+export function useTranslationTargetEditor(stored: readonly string[], suggestion?: string) {
+  // A suggestion is local until accepted. Clearing the list must leave it empty.
+  const [offerSuggestion, setOfferSuggestion] = useState(stored.length === 0);
+  const suggested = offerSuggestion && stored.length === 0 ? suggestion : undefined;
+  const languages = suggested ? [suggested] : stored;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const saving = useRef(false);
-  const order = JSON.stringify(languages);
-  const currentOrder = useRef(order);
-  currentOrder.current = order;
-  const dragOrder = useRef<string | null>(null);
-  const items = languages.map((id) => ({ id, name: findLanguage(id)?.native ?? id }));
   const save = async (next: string[]): Promise<boolean> => {
     if (saving.current) return false;
+    if (suggested && !next.length) {
+      setOfferSuggestion(false);
+      setFailed(false);
+      return true;
+    }
     saving.current = true;
     setBusy(true);
-    onBusyChange?.(true);
     setFailed(false);
     try {
       const receipt = await bridge().settings.update({
@@ -45,6 +36,7 @@ export function TranslationTargetManager({
       });
       if (JSON.stringify(receipt.preferences.translationLanguages) !== JSON.stringify(next))
         throw new Error('翻译目标未保存');
+      setOfferSuggestion(false);
       return true;
     } catch {
       setFailed(true);
@@ -52,9 +44,29 @@ export function TranslationTargetManager({
     } finally {
       saving.current = false;
       setBusy(false);
-      onBusyChange?.(false);
     }
   };
+  return { languages, busy, failed, save, suggested };
+}
+
+export function TranslationTargetManager({
+  editor,
+  onClose,
+}: {
+  editor: ReturnType<typeof useTranslationTargetEditor>;
+  onClose?: () => void;
+}): ReactNode {
+  const { t } = useDesktopLocalization();
+  const { languages, busy, failed, save } = editor;
+  const inline = !onClose;
+  const [catalog, setCatalog] = useState(false);
+  const order = JSON.stringify(languages);
+  const currentOrder = useRef(order);
+  useLayoutEffect(() => {
+    currentOrder.current = order;
+  }, [order]);
+  const dragOrder = useRef<string | null>(null);
+  const items = languages.map((id) => ({ id, name: findLanguage(id)?.native ?? id }));
   const { dragAndDropHooks } = useDragAndDrop<TargetItem>({
     isDisabled: busy || items.length < 2,
     getItems: (_keys, dragged) => dragged.map((item) => ({ 'text/plain': item.name })),
@@ -71,7 +83,7 @@ export function TranslationTargetManager({
       dragOrder.current = currentOrder.current;
     },
     onReorder: (event) => {
-      if (dragOrder.current !== currentOrder.current || saving.current) return;
+      if (dragOrder.current !== currentOrder.current || busy) return;
       const actions = createListActions<TargetItem, never>(
         { getKey: (item) => item.id },
         (update) => {

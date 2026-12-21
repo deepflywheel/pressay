@@ -186,7 +186,7 @@ describe('Hub 信息架构', () => {
   it('输入方式逐行排列，编辑与试用入口使用轻量动作', () => {
     expect(homeSource).toContain('className="home-mode"');
     expect(homeSource).toContain("t('home.mode_title')");
-    expect(homeSource).toContain("t('home.try')");
+    expect(homeSource).toContain("t('help.setup_guide')");
     expect(homeSource).toContain('bridge().windows.openOnboarding()');
     expect(homeStyles).toContain('min-height: 65px;');
     expect(homeSource).toMatch(/size="sm"\s+variant="ghost"/u);
@@ -783,9 +783,11 @@ describe('Hub 信息架构', () => {
   });
 
   it('帮助分区依次提供使用引导、帮助中心与联系我们，版本说明仅在关于展示', () => {
-    const order = ['title="使用引导"', 'title="帮助中心"', "title={t('help.contact_us')}"].map(
-      (token) => helpSource.indexOf(token),
-    );
+    const order = [
+      "title={t('help.setup_guide')}",
+      'title="帮助中心"',
+      "title={t('help.contact_us')}",
+    ].map((token) => helpSource.indexOf(token));
 
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((left, right) => left - right)).toEqual(order);

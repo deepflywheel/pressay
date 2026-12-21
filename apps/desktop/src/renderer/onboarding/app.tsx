@@ -1,3 +1,4 @@
+import { defaultTranslationTarget } from '../../shared/translation-target.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { PermissionState } from '../../shared/desktop-status.js';
@@ -277,6 +278,7 @@ export function OnboardingApp(): ReactNode {
           ) : null}
           {step.kind === 'translation-settings' ? (
             <TranslationSettingsStep
+              key={accountKey}
               step={step}
               settings={settings}
               onBack={goBack}
@@ -294,14 +296,8 @@ export function OnboardingApp(): ReactNode {
                 pressedKeys,
               )}
               keyPressed={keyPressed}
-              targetLanguage={
-                settings.preferences.lastTranslationLanguage &&
-                settings.preferences.translationLanguages.includes(
-                  settings.preferences.lastTranslationLanguage,
-                )
-                  ? settings.preferences.lastTranslationLanguage
-                  : settings.preferences.translationLanguages[0]
-              }
+              multipleTargets={settings.preferences.translationLanguages.length > 1}
+              targetLanguage={defaultTranslationTarget(settings.preferences)}
               memo={memos[step.key]}
               result={result}
               completed={completedPractices.has(step.key)}

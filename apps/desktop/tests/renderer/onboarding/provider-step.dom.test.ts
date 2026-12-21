@@ -77,6 +77,27 @@ it('服务商选择页有焦点时拦截口述快捷键，离开后恢复', asyn
   expect(setShortcutDemoActive).toHaveBeenLastCalledWith(false);
 });
 
+it('未设置首选时即使 Soniox 排在第二位也默认选中，直接继续时才保存', async () => {
+  getProviders.mockResolvedValueOnce({ providers: [bailian, soniox] });
+  await render();
+  expect(radios()[1]!.checked).toBe(true);
+  expect(host.querySelector('[aria-live="polite"]')?.textContent).toBe('Soniox');
+  expect(proceed().disabled).toBe(false);
+  expect(updateSpeechProvider).not.toHaveBeenCalled();
+  await act(async () => proceed().click());
+  expect(updateSpeechProvider).toHaveBeenCalledExactlyOnceWith('soniox');
+  expect(onNext).toHaveBeenCalledOnce();
+});
+
+it('Soniox 要求手动选择时不代选，明确选择后可继续', async () => {
+  getProviders.mockResolvedValueOnce({ providers: [{ ...soniox, autoEligible: false }, bailian] });
+  await render();
+  expect(radios().some((input) => input.checked)).toBe(false);
+  expect(proceed().disabled).toBe(true);
+  await act(async () => radios()[0]!.click());
+  expect(proceed().disabled).toBe(false);
+});
+
 it('多家可选时首屏强调用户选择和音频直传，查看数据流向后保留选择且不触发保存', async () => {
   await render();
   expect(host.querySelector('h1')?.textContent).toBe('你的声音，比文字更私人。');
@@ -120,10 +141,11 @@ it('选择首选服务商后等待保存成功才继续，查看隐私政策不�
   );
   await render();
   expect(radios().map((input) => input.value)).toEqual(['soniox', 'bailian']);
-  expect(proceed().disabled).toBe(true);
+  expect(radios()[0]!.checked).toBe(true);
   await act(async () => host.querySelectorAll<HTMLElement>('[role="link"]')[1]!.click());
   expect(openExternal).toHaveBeenCalledWith(bailian.privacyPolicyUrl);
-  expect(proceed().disabled).toBe(true);
+  expect(radios()[0]!.checked).toBe(true);
+  expect(proceed().disabled).toBe(false);
   await act(async () => radios()[1]!.click());
   expect(radios()[1]!.checked).toBe(true);
   expect(proceed().disabled).toBe(false);
