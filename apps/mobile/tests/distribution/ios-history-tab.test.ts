@@ -13,7 +13,7 @@ describe('App Store 截图演示历史入口', () => {
       frame: { x: i * 107, width: 107, y: 837.33, height: 47.67 },
     }));
     it(`${app} 识别实际底栏布局，不依赖固定屏幕坐标与节点顺序`, () => {
-      expect(iosHistoryTab([screen, ...tabs.toReversed()], app)).toBe(tabs[1]);
+      expect(iosHistoryTab([screen, ...tabs.slice().reverse()], app)).toBe(tabs[1]);
       const shorter = tabs.map((tab) => ({ ...tab, frame: { ...tab.frame, y: 730 } }));
       const compact = { ...screen, frame: { ...screen.frame, height: 812 } };
       expect(iosHistoryTab([compact, ...shorter], app)).toBe(shorter[1]);
