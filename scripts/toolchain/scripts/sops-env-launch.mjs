@@ -14,13 +14,13 @@ export function shellCommand(parts, platform = process.platform) {
 }
 
 /**
- * Inject `privateFiles` in sequence (with the personal AWS ciphertext first) and then run `command`.
+ * Inject `privateFiles` in sequence and then run `command`.
  *
  * POSIX is nested layer by layer `sops exec-env`, and plaintext only exists in sops processes.
  * On Windows, sops commands via `cmd.exe /C`, while Go converts inner quotes to `\"` according to MSVCRT rules; cmd does not recognize it.
  * The nested second layer is broken, reporting `missing file to decrypt`. Therefore, Windows does not pass the command to sops.
  * The caller decodes the ciphertext in `decrypt` one by one into memory, merges it into the sub-process environment, and then executes the command again via cmd.
- * Plain text is only passed to the child process's environment variables, not displayed or saved to disk (the developer credential rules "AWS Dev Personal Credentials").
+ * Plain text is only passed to the child process's environment variables, not displayed or saved to disk.
  * Windows systems cannot be found through commands like `cmd:pnpm` or `astro` using the `.cmd` script format; they cannot be accessed through the shell.
  */
 export function launchPlan({ privateFiles, command, platform = process.platform }) {
