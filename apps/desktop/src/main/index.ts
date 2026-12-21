@@ -373,6 +373,7 @@ function wireLogging(): void {
 function wireAuthNavigation(): void {
   authStore.on('changed', (snapshot: { signedIn: boolean }) => {
     if (snapshot.signedIn) return;
+    handoffDialog?.abort();
     voiceRunController.voidActiveWorkForAuthChange();
     // The payload in the receipt type prompt contains the full text of the previous account; the run field is cleared, and the account field is controlled by each owner.
     desktopNotifications.clearRunScoped();
@@ -462,14 +463,16 @@ async function completeHandoff(ticket: string): Promise<void> {
         return;
       }
       handoffSwitchInProgress = true;
+      let pending;
       try {
-        const pending = await authStore.resolveHandoff('switch', outcome.handoffId);
+        pending = await authStore.resolveHandoff('switch', outcome.handoffId);
         if (!pending) return;
         await accountTeardown;
-        if (!(await authStore.adoptHandoff(pending))) return;
       } finally {
         handoffSwitchInProgress = false;
       }
+      // A rejection of the new session must be able to reopen the login window.
+      if (!(await authStore.adoptHandoff(pending))) return;
       routeAfterSignIn();
       receipt();
       return;

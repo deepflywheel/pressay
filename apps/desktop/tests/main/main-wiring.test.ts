@@ -563,6 +563,61 @@ describe('深链', () => {
       expect(windowManager.openHub).toHaveBeenCalledWith('/home');
     });
 
+    it('等待切号时原会话失效，关闭包含两位用户邮箱的确认框', async () => {
+      authStore.receiveHandoff.mockResolvedValueOnce({
+        kind: 'conflict',
+        current: 'old@pressay.ai',
+        incoming: 'new@pressay.ai',
+        handoffId: 7,
+      });
+      let cancel!: () => void;
+      dialog.showMessageBox.mockReturnValueOnce(
+        new Promise((resolve) => {
+          cancel = () => resolve({ response: 1 });
+        }),
+      );
+      await loadMain();
+      app.emit('open-url', { preventDefault: vi.fn() }, link);
+      await flush();
+      const { signal } = dialog.showMessageBox.mock.calls[0]![0] as { signal: AbortSignal };
+      expect(signal.aborted).toBe(false);
+      authStore.isSignedIn = false;
+      authStore.emit('changed', { user: null, signedIn: false });
+      cancel();
+      await flush();
+      expect(signal.aborted).toBe(true);
+      expect(windowManager.openLogin).toHaveBeenCalled();
+      expect(authStore.adoptHandoff).not.toHaveBeenCalled();
+    });
+
+    it('切换中收到新会话失效回执，清场后回到登录窗并保持业务窗口关闭', async () => {
+      authStore.receiveHandoff.mockResolvedValueOnce({
+        kind: 'conflict',
+        current: 'old@pressay.ai',
+        incoming: 'new@pressay.ai',
+        handoffId: 7,
+      });
+      authStore.resolveHandoff.mockImplementationOnce(async () => {
+        authStore.isSignedIn = false;
+        authStore.emit('changed', { user: null, signedIn: false });
+        return {
+          session: { accessToken: 'n'.repeat(48), expiresAt: 'x' },
+          user: { id: 'new', email: 'new@pressay.ai', createdAt: 'x' },
+        };
+      });
+      authStore.adoptHandoff.mockImplementationOnce(async () => {
+        authStore.emit('changed', { user: null, signedIn: false });
+        return false;
+      });
+      await loadMain();
+      windowManager.openOnboarding.mockClear();
+      windowManager.openHub.mockClear();
+      app.emit('open-url', { preventDefault: vi.fn() }, link);
+      await vi.waitFor(() => expect(windowManager.openLogin).toHaveBeenCalledOnce());
+      expect(windowManager.openOnboarding).not.toHaveBeenCalled();
+      expect(windowManager.openHub).not.toHaveBeenCalled();
+    });
+
     it('另一账户选继续用：只吊销唤起会话，不路由、不发回执', async () => {
       authStore.receiveHandoff.mockResolvedValueOnce({
         kind: 'conflict',

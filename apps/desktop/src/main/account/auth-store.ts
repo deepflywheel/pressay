@@ -254,6 +254,19 @@ class AuthStore extends EventEmitter {
       logSessionFailure('auth.handoff.discard_failed', result);
   }
 
+  private discardPendingHandoff(): void {
+    const pending = this.pendingHandoff;
+    this.pendingHandoff = null;
+    if (pending) void this.discardSession(pending.data.session.accessToken);
+  }
+
+  /** A rejection or account change during the initial refresh invalidates the login result. */
+  private async syncHandoff(): Promise<boolean> {
+    const guard = ownerEpoch.guard();
+    await this.syncUser();
+    return this.isSignedIn && guard.valid();
+  }
+
   /**
    * Website ticket activation: Exchange first, then distribute.
    * Log in without authentication; only new sessions of the same account are revoked and refreshed /v1/me; another account is sent to a confirmation box, without silently switching.
@@ -271,18 +284,15 @@ class AuthStore extends EventEmitter {
       return { kind: 'invalid' };
     }
     const data = result.data;
-    if (this.pendingHandoff) void this.discardSession(this.pendingHandoff.data.session.accessToken);
-    this.pendingHandoff = null;
+    this.discardPendingHandoff();
     if (!this.state) {
       this.cancelLogin();
       this.acceptLogin(data);
-      await this.syncUser();
-      return { kind: 'signed-in' };
+      return { kind: (await this.syncHandoff()) ? 'signed-in' : 'invalid' };
     }
     if (this.state.userId === data.user.id) {
       void this.discardSession(data.session.accessToken);
-      await this.syncUser();
-      return { kind: 'same-account' };
+      return { kind: (await this.syncHandoff()) ? 'same-account' : 'invalid' };
     }
     const handoffId = ++this.handoffSequence;
     this.pendingHandoff = { id: handoffId, data };
@@ -322,8 +332,7 @@ class AuthStore extends EventEmitter {
     }
     this.cancelLogin();
     this.acceptLogin(data);
-    await this.syncUser();
-    return true;
+    return this.syncHandoff();
   }
 
   /**
@@ -577,6 +586,7 @@ class AuthStore extends EventEmitter {
 
   async signOut(): Promise<void> {
     this.cancelLogin();
+    this.discardPendingHandoff();
     const guard = ownerEpoch.guard();
     const token = this.state?.session.accessToken;
     if (token) {
@@ -848,6 +858,7 @@ class AuthStore extends EventEmitter {
 
   private signOutLocally(reason: SignOutReason): void {
     this.cancelLogin();
+    this.discardPendingHandoff();
     this.state = null;
     this.avatar = null;
     this.lastSignOutReason = reason;
