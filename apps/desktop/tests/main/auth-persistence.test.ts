@@ -11,7 +11,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_MY_PREFERENCES, type MyPreferences } from '@pressay/contracts';
+import {
+  DEFAULT_MY_PREFERENCES,
+  LEGAL_VERSION,
+  PRIVACY_VERSION,
+  type MyPreferences,
+} from '@pressay/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { publicKey } from '../support/context-keys.js';
@@ -148,11 +153,13 @@ afterEach(() => {
 });
 
 describe('凭据落盘', () => {
-  it('恢复上次的登录状态，并绑定该账户的目录', async () => {
+  it('升级时恢复未存法律版本的既有会话，绑定原目录且不重新发码或登录', async () => {
     writeCredentials();
-    const { authStore, localData } = await loadStores();
+    const { authStore, localData, apiClient } = await loadStores();
     authStore.restore();
 
+    expect(apiClient.requestEmailCode).not.toHaveBeenCalled();
+    expect(apiClient.signInWithEmail).not.toHaveBeenCalled();
     expect(authStore.snapshot()).toEqual(SIGNED_IN);
     expect(localData.directory).toBe(accountDirectory());
   });
@@ -180,8 +187,8 @@ describe('凭据落盘', () => {
       '123456',
       expect.objectContaining({
         locale: 'zh-CN',
-        termsVersion: expect.any(String),
-        privacyVersion: expect.any(String),
+        termsVersion: LEGAL_VERSION,
+        privacyVersion: PRIVACY_VERSION,
       }),
     );
     expect(localData.directory).toBe(accountDirectory());

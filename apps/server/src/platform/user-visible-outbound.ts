@@ -21,9 +21,17 @@ export const USER_VISIBLE_OUTBOUND_CHANNELS = [
     module: 'src/integrations/email/otp-mailer.ts',
     locales: DISPLAY_LOCALE_SCHEMA.options,
   },
+  {
+    id: 'legal.privacy-notice',
+    kind: 'email',
+    primitive: '@deepflywheel/mail',
+    module: 'src/integrations/email/privacy-notice.ts',
+    locales: DISPLAY_LOCALE_SCHEMA.options,
+  },
 ] as const;
 
 export const AUTH_EMAIL_OTP_OUTBOUND_CHANNEL = USER_VISIBLE_OUTBOUND_CHANNELS[0];
+export const PRIVACY_NOTICE_CHANNEL = USER_VISIBLE_OUTBOUND_CHANNELS[1];
 
 /**
  * Structural roles of each production dependency in the server; new dependencies in package.json must be categorized first.

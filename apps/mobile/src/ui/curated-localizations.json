@@ -36,9 +36,9 @@
     "provenance": "curated"
   },
   "mobile.consent.disclosure": {
-    "zhCN": "Pressay 会将录音和相关文字交给第三方 AI 服务，用于转写和整理。",
-    "en": "Pressay shares recordings and related text with third-party AI services for transcription and text editing.",
-    "zhHant": "Pressay 會將錄音和相關文字交給第三方 AI 服務，用於轉寫和整理。",
+    "zhCN": "Pressay 会将录音和相关文字交给第三方 AI 服务，用于转写、整理和从修改中学习用词。",
+    "en": "Pressay shares recordings and text with third-party AI services to transcribe speech, edit text and learn words from corrections.",
+    "zhHant": "Pressay 會將錄音和相關文字交給第三方 AI 服務，用於轉寫、整理和從修改中學習用詞。",
     "provenance": "curated"
   },
   "mobile.consent.details_link": {
@@ -84,9 +84,57 @@
     "provenance": "curated"
   },
   "mobile.consent.text_body": {
-    "zhCN": "AWS 和阿里云百炼会处理相关文字，用于文字整理、按指令改写和词汇学习。",
-    "en": "AWS and Alibaba Cloud Model Studio process the relevant text for editing, rewriting based on your instructions, and vocabulary learning.",
-    "zhHant": "AWS 和阿里雲百煉會處理相關文字，用於文字整理、依指示改寫和詞彙學習。",
+    "zhCN": "口述时，AWS 和阿里云百炼可同时收到转写结果、词典拼写提示和当前输入框可读取的前后文，帮你整理文字。使用「帮我写」时，服务商会收到指令和你选中的文字。",
+    "en": "To edit your dictation, AWS and Alibaba Cloud Model Studio may receive the transcript, dictionary hints and surrounding text from the current field at the same time. For Write for me, the services receive your instructions and any text you select.",
+    "zhHant": "口述時，AWS 和阿里雲百煉可同時收到轉寫結果、詞典拼寫提示和目前輸入框可讀取的前後文，幫你整理文字。使用「幫我寫」時，服務商會收到指示和你選取的文字。",
+    "provenance": "curated"
+  },
+  "mobile.consent.learning_observation": {
+    "zhCN": "只有普通口述成功直接写入后，键盘才会短暂观察同一输入框里的修改，并可能把你纠正的名字和词语自动添加到你的词典。你可以随时删除这些词条。翻译、指令、复制到剪贴板和安全输入框不会触发观察。",
+    "en": "The keyboard briefly checks the same field for edits only after inserting regular dictation directly. It may automatically add corrected names and words to your dictionary. You can delete them anytime. This check never runs for translations, commands, clipboard copies or secure fields.",
+    "zhHant": "只有普通口述成功直接寫入後，鍵盤才會短暫觀察同一輸入框裡的修改，並可能把你更正的名字和詞語自動新增到你的詞典。你可以隨時刪除這些詞條。翻譯、指令、複製到剪貼簿和安全輸入框不會觸發觀察。",
+    "provenance": "curated"
+  },
+  "mobile.consent.learning_snapshots": {
+    "zhCN": "连续 15 秒没有修改、切换应用或输入框、按回车或再次直接写入时，观察就会结束。清空输入框或无法可靠读取也会结束观察，此时可能使用最后一份有效快照。\n\n只有你小幅修改了写入的文字，键盘才可能向 Pressay 发送写入文字和修改前后的两份局部文字快照。每份快照包含选区和光标附近的文字，短输入框的全部内容都可能在内。选区及前后两侧各最多 5,000 个 UTF-16 码元。",
+    "en": "Checks stop after 15 seconds without edits or when you switch apps or fields, press Enter or insert another dictation. Clearing the field or losing reliable access to it also ends the check. Pressay may then use the last valid snapshot.\n\nIf you make a small correction, the keyboard may send Pressay the inserted text and two text snapshots, one before and one after your edits. Each covers the selection and text near the cursor and may include the entire contents of a short field. The selection and the text on either side are each limited to 5,000 UTF-16 code units.",
+    "zhHant": "連續 15 秒沒有修改、切換 App 或輸入框、按 Return 或再次直接寫入時，觀察就會結束。清空輸入框或無法可靠讀取也會結束觀察，此時可能使用最後一份有效快照。\n\n只有你小幅修改了寫入的文字，鍵盤才可能向 Pressay 傳送寫入文字和修改前後的兩份局部文字快照。每份快照包含選取範圍和游標附近的文字，短輸入框的全部內容都可能在內。選取範圍及前後兩側各最多 5,000 個 UTF-16 碼元。",
+    "provenance": "curated"
+  },
+  "mobile.consent.learning_snapshots_harmony": {
+    "zhCN": "连续 15 秒没有修改、切换应用或输入框、按回车或再次直接写入时，观察就会结束。检测到选区、清空输入框或无法可靠读取时，观察也会结束，键盘可能使用最后一份有效快照。键盘不会为学词读取选中的文字。\n\n只有你小幅修改了写入的文字，键盘才可能向 Pressay 发送写入文字和修改前后的两份局部文字快照。每份快照包含光标前后各最多 5,000 个 UTF-16 码元，短输入框的全部内容都可能在内。",
+    "en": "Checks stop after 15 seconds without edits or when you switch apps or fields, press Enter or insert another dictation. If the keyboard detects a selection, the field is cleared or the text becomes unreadable, the check also ends. The keyboard may then use the last valid snapshot. It does not read selected text for word learning.\n\nIf you make a small correction, the keyboard may send Pressay the inserted text and two text snapshots, one before and one after your edits. Each snapshot covers up to 5,000 UTF-16 code units on each side of the cursor and may include the entire contents of a short field.",
+    "zhHant": "連續 15 秒沒有修改、切換 App 或輸入框、按 Return 或再次直接寫入時，觀察就會結束。偵測到選取範圍、清空輸入框或無法可靠讀取時，觀察也會結束，鍵盤可能使用最後一份有效快照。鍵盤不會為了學習用詞而讀取選取的文字。\n\n只有你小幅修改了寫入的文字，鍵盤才可能向 Pressay 傳送寫入文字和修改前後的兩份局部文字快照。每份快照包含游標前後各最多 5,000 個 UTF-16 碼元，短輸入框的全部內容都可能在內。",
+    "provenance": "curated"
+  },
+  "mobile.consent.learning_ios": {
+    "zhCN": "iOS 键盘不会随这些文字发送当前应用的名称或标识。",
+    "en": "The iOS keyboard sends no app name or identifier with this text.",
+    "zhHant": "iOS 鍵盤不會隨這些文字傳送目前 App 的名稱或識別碼。",
+    "provenance": "curated"
+  },
+  "mobile.consent.learning_android": {
+    "zhCN": "Android 键盘还会把能取得的应用名和标识发给 Pressay。其中只有应用名会交给模型。",
+    "en": "The Android keyboard also sends Pressay the app name and identifier when available. Of these, only the name goes to the model.",
+    "zhHant": "Android 鍵盤還會把能取得的 App 名稱和識別碼傳給 Pressay。其中只有名稱會交給模型。",
+    "provenance": "curated"
+  },
+  "mobile.consent.learning_harmony": {
+    "zhCN": "鸿蒙键盘还会把能取得的应用标识发给 Pressay。模型不会收到应用标识或名称。",
+    "en": "The HarmonyOS keyboard also sends Pressay the app identifier when available. The model receives no app identifier or name.",
+    "zhHant": "鴻蒙鍵盤還會把能取得的 App 識別碼傳給 Pressay。模型不會收到 App 識別碼或名稱。",
+    "provenance": "curated"
+  },
+  "mobile.consent.learning_routing": {
+    "zhCN": "学词时，Pressay 先将写入文字、两份快照和可取得的应用名交给 AWS。只有未得到有效结果时，才可能再交给阿里云百炼。",
+    "en": "To learn words, Pressay first sends AWS the inserted text, both snapshots and the app name if available. Pressay may send the same data to Alibaba Cloud Model Studio only if AWS returns no valid result.",
+    "zhHant": "學習用詞時，Pressay 先將寫入文字、兩份快照和可取得的 App 名稱交給 AWS。只有未得到有效結果時，才可能再交給阿里雲百煉。",
+    "provenance": "curated"
+  },
+  "mobile.consent.learning_retention": {
+    "zhCN": "Pressay 服务器返回结果后即丢弃这次请求的内容，不写入数据库或日志。只有学到的词条和管理信息会同步。\n\n为检测滥用，AWS 可能保留部分被标记的请求和结果，最长 30 天。阿里云百炼的标准推理默认最多保留请求内容和结果 30 天，法律要求或服务安全需要时可能更久。因违规被拦截的内容可能保留最长 2 年。",
+    "en": "Pressay servers discard this content after returning the result and never save it in databases or logs. Only dictionary entries and their metadata sync.\n\nAWS may keep some flagged requests and results for up to 30 days to detect abuse. For standard inference, Alibaba Cloud Model Studio normally keeps requests and results for up to 30 days, or longer if required by law or needed to protect the service. Content blocked for policy violations may be kept for up to two years.",
+    "zhHant": "Pressay 伺服器回傳結果後即丟棄這次請求的內容，不寫入資料庫或記錄檔。只有學到的詞條和管理資訊會同步。\n\n為偵測濫用，AWS 可能保留部分遭標記的請求和結果，最長 30 天。阿里雲百煉的標準推論預設最多保留請求內容和結果 30 天，法律要求或服務安全需要時可能更久。因違規遭攔截的內容可能保留最長 2 年。",
     "provenance": "curated"
   },
   "mobile.billing.monthly_plan": {
@@ -437,10 +485,22 @@
     "zhHant": "編輯詞彙",
     "provenance": "curated"
   },
+  "mobile.permission.context.title": {
+    "zhCN": "键盘会读取哪些文字？",
+    "en": "What text can the keyboard read?",
+    "zhHant": "鍵盤會讀取哪些文字？",
+    "provenance": "curated"
+  },
   "mobile.permission.context.body": {
-    "zhCN": "口述时，键盘会把当前输入框可取得的前后文交给云端整理；不读取输入框外的页面或消息。iOS 通过受保护的临时会话文件交接，随会话清理。",
-    "en": "During dictation, the keyboard passes available surrounding text from the current field to cloud refinement. It does not read pages or messages outside that field. iOS uses a protected temporary run file, removed through run cleanup.",
-    "zhHant": "口述時，鍵盤會把目前輸入框可取得的前後文交給雲端整理；不讀取輸入框外的頁面或訊息。iOS 透過受保護的暫時會話檔案交接，隨會話清理。",
+    "zhCN": "口述时，键盘会把当前输入框的前后文交给云端整理，不读取框外的页面或消息。「帮我写」会读取选中文字，写回前再次核对。普通口述直接写入后，键盘会短暂观察同一输入框。若你修改了写入文字，键盘可能发送原文和修改前后的局部文字来学习用词。短输入框的全部内容都可能在内。",
+    "en": "For dictation, the keyboard sends nearby text in the current field for cloud editing. It reads no text outside the field. Write for me rechecks your selection before replacing it. After inserting regular dictation, the keyboard briefly checks for edits. To learn words, it may send the inserted text and nearby text before and after corrections, including all of a short field.",
+    "zhHant": "口述時，鍵盤會把目前輸入框的前後文交給雲端整理，不讀取框外的頁面或訊息。「幫我寫」會讀取選取的文字，寫回前再次核對。普通口述直接寫入後，鍵盤會短暫觀察同一輸入框。若你修改了寫入文字，鍵盤可能傳送原文和修改前後的局部文字來學習用詞。短輸入框的全部內容都可能在內。",
+    "provenance": "curated"
+  },
+  "mobile.permission.context.ios": {
+    "zhCN": "完全访问让键盘与主 App 共享口述时的前后文。受保护的临时文件会随会话清理。",
+    "en": "Full Access shares dictation context with the app in a protected temporary file removed at session cleanup.",
+    "zhHant": "完全取用權讓鍵盤與主 App 分享口述時的前後文。受保護的暫存檔會隨工作階段清理。",
     "provenance": "curated"
   },
   "mobile.language.follow_system": {
@@ -474,9 +534,9 @@
     "provenance": "curated"
   },
   "mobile.dictionary.empty.learned.body": {
-    "zhCN": "Pressay 会从你的修改中自动学习你独特的名称和词汇，并添加到你的个人词典里。",
-    "en": "Pressay automatically learns your unique names and words from your edits and adds them to your personal dictionary.",
-    "zhHant": "Pressay 會從你的修改中自動學習你獨特的名稱和詞彙，並新增到你的個人詞典裡。",
+    "zhCN": "普通口述直接写入后，Pressay 可以从你的修改中识别纠正的名字和词语，自动添加到你的词典。",
+    "en": "When you correct names or words that Pressay writes directly into a field during regular dictation, it can automatically add them to your dictionary.",
+    "zhHant": "普通口述直接寫入後，Pressay 可以從你的修改中辨識更正的名字和詞語，自動新增到你的詞典。",
     "provenance": "curated"
   },
   "mobile.dictionary.empty.manual.body": {

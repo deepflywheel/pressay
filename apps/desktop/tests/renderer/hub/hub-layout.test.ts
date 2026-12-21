@@ -751,8 +751,8 @@ describe('Hub 信息架构', () => {
     expect(privacySource).not.toContain('updateSpeechProvider');
   });
 
-  it('隐私先说明直传，再分别披露实时识别、文件识别和本机录音', () => {
-    const order = ['overview', 'live', 'file', 'local'].map((key) =>
+  it('隐私先说明直传，再分别披露实时识别、文件识别、写后学词和本机录音', () => {
+    const order = ['overview', 'live', 'file', 'learning', 'local'].map((key) =>
       privacySource.indexOf(`t('settings.privacy.${key}')`),
     );
 
@@ -798,7 +798,7 @@ describe('Hub 信息架构', () => {
     expect(helpSource).toContain('window.open(localizedWebUrl(locale, path))');
   });
 
-  it('隐私组只有语音识别服务，不摆事件与本地诊断开关', () => {
+  it('隐私组说明数据处理，不摆事件与本地诊断开关', () => {
     for (const token of [
       'diagnosticsEnabled',
       'diagnostics.',

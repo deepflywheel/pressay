@@ -6,6 +6,16 @@ import type { DisplayLocale } from '@pressay/contracts';
 const probes = vi.hoisted(() => ({
   dispatch: vi.fn(),
   consentOwnerIds: [] as string[],
+  os: 'ios' as 'ios' | 'android' | 'harmony',
+}));
+
+vi.mock('../../native/platform', () => ({
+  get IS_HARMONY() {
+    return probes.os === 'harmony';
+  },
+  get KEYBOARD_PLATFORM() {
+    return probes.os === 'ios' ? 'ios' : 'android';
+  },
 }));
 
 vi.mock('react-native', async () => {
@@ -57,6 +67,7 @@ const mounted: ReactTestRenderer[] = [];
 beforeEach(() => {
   probes.dispatch.mockClear();
   probes.consentOwnerIds = [];
+  probes.os = 'ios';
 });
 afterEach(() => {
   act(() => {
@@ -90,6 +101,108 @@ describe('数据发送同意页', () => {
     mounted.push(renderer);
     return renderer;
   }
+
+  function openDetails(locale: DisplayLocale): string {
+    const { root } = renderConsent(locale);
+    const details = root.find(
+      (node) => String(node.type) === 'Text' && node.props.accessibilityRole === 'button',
+    );
+    act(() => details.props.onPress());
+    const dialog = root.find((node) => String(node.type) === 'Modal');
+    expect(dialog.props.visible).toBe(true);
+    return texts(dialog).join(' ');
+  }
+
+  it.each([
+    [
+      'en-US',
+      'regular dictation',
+      'two text snapshots',
+      'entire contents of a short field',
+      'first sends AWS',
+      'only if AWS returns no valid result',
+    ],
+    [
+      'zh-CN',
+      '普通口述成功直接写入',
+      '修改前后的两份局部文字快照',
+      '短输入框的全部内容',
+      '先将写入文字、两份快照和可取得的应用名交给 AWS',
+      '只有未得到有效结果时，才可能再交给阿里云百炼',
+    ],
+    [
+      'zh-TW',
+      '普通口述成功直接寫入',
+      '修改前後的兩份局部文字快照',
+      '短輸入框的全部內容',
+      '先將寫入文字、兩份快照和可取得的 App 名稱交給 AWS',
+      '只有未得到有效結果時，才可能再交給阿里雲百煉',
+    ],
+  ] as const)(
+    '%s 用户同意前打开详情可见普通口述修改、短输入框范围和学词服务商依次处理的条件',
+    (locale, direct, snapshots, shortField, first, fallback) => {
+      const shown = openDetails(locale);
+      for (const fact of [direct, '15', snapshots, shortField, '5,000', first, fallback])
+        expect(shown).toContain(fact);
+      expect(shown.indexOf(first)).toBeLessThan(shown.indexOf(fallback));
+      expect(shown.match(/30 (?:天|days)/gu)).toHaveLength(2);
+      expect(shown).toContain(locale === 'en-US' ? 'two years' : '2 年');
+      expect(probes.dispatch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [
+      'zh-CN',
+      '检测到选区',
+      '不会为学词读取选中的文字',
+      '最后一份有效快照',
+      '光标前后各最多 5,000 个 UTF-16 码元',
+      '每份快照包含选区',
+    ],
+    [
+      'en-US',
+      'detects a selection',
+      'does not read selected text for word learning',
+      'last valid snapshot',
+      '5,000 UTF-16 code units on each side of the cursor',
+      'Each covers the selection',
+    ],
+    [
+      'zh-TW',
+      '偵測到選取範圍',
+      '不會為了學習用詞而讀取選取的文字',
+      '最後一份有效快照',
+      '游標前後各最多 5,000 個 UTF-16 碼元',
+      '每份快照包含選取範圍',
+    ],
+  ] as const)(
+    '%s 鸿蒙检测到选区时结束观察，只有 iOS 和 Android 快照可包含选区',
+    (locale, selection, skip, lastValid, limit, includesSelection) => {
+      probes.os = 'harmony';
+      const harmony = openDetails(locale);
+      for (const fact of [selection, skip, lastValid, limit]) expect(harmony).toContain(fact);
+      expect(harmony).not.toContain(includesSelection);
+      for (const os of ['ios', 'android'] as const) {
+        probes.os = os;
+        const shown = openDetails(locale);
+        expect(shown).toContain(includesSelection);
+        expect(shown).not.toContain(skip);
+      }
+      expect(probes.dispatch).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['ios', 'iOS 键盘不会随这些文字发送当前应用的名称或标识'],
+    ['android', 'Android 键盘还会把能取得的应用名和标识发给 Pressay。其中只有应用名会交给模型'],
+    ['harmony', '鸿蒙键盘还会把能取得的应用标识发给 Pressay。模型不会收到应用标识或名称'],
+  ] as const)('%s 用户打开详情时可见该平台学词请求中应用名和标识各自的接收方', (os, disclosure) => {
+    probes.os = os;
+    const shown = openDetails('zh-CN');
+    expect(shown).toContain(disclosure);
+    expect(shown.match(/(?:iOS |Android |鸿蒙)键盘/gu)).toHaveLength(1);
+  });
 
   it.each([
     ['en-US', 'See details', 'Agree and continue', 'Close', 'Alibaba Cloud Model Studio'],

@@ -251,7 +251,7 @@ describe('观察窗', () => {
     expect(mocks.recordClientEvent).not.toHaveBeenCalled();
   });
 
-  it.each(['cleared', 'unreadable', 'rejected', 'focus_changed', 'app_changed', 'secure'])(
+  it.each(['cleared', 'unreadable', 'rejected', 'focus_changed', 'app_changed', 'other_secure'])(
     'Enter 后 %s 不丢失已观察到的纠错确认',
     async (state) => {
       const after = '今天中国人民共和国成立了';
@@ -273,7 +273,9 @@ describe('观察窗', () => {
             : field(state === 'cleared' ? '' : after, {
                 ...(state === 'focus_changed' ? { focusTargetId: 'field-2' } : {}),
                 ...(state === 'app_changed' ? { appBundleId: 'com.other' } : {}),
-                ...(state === 'secure' ? { secure: true } : {}),
+                ...(state === 'other_secure'
+                  ? { secure: true, readable: false, focusTargetId: 'field-2' }
+                  : {}),
               }),
         );
       mocks.helper.emit('keys', ['Return']);
@@ -290,6 +292,24 @@ describe('观察窗', () => {
       expect(mocks.learn).toHaveBeenCalled();
     },
   );
+
+  it('Enter 收尾时原输入框变为安全输入，已采集的修改也不再确认或提交学词', async () => {
+    mocks.dictionaryCandidates.mockResolvedValue({ ok: true, data: { candidates: [] } });
+    mocks.helper.fieldContext.mockResolvedValue(field(INSERTED));
+    await openWindow(observation, { insertedText: INSERTED, targetId: TARGET, runId: 'run' });
+    mocks.helper.fieldContext.mockResolvedValue(field('今天中国人民共和国成立了'));
+    await tick(OBSERVATION_POLL_MS);
+    mocks.helper.fieldContext.mockResolvedValue(
+      field('', { secure: true, readable: false, reason: 'secure' }),
+    );
+    mocks.helper.emit('keys', ['Return']);
+    await flush();
+
+    expect(observation.observing).toBe(false);
+    expect(mocks.recordClientEvent).not.toHaveBeenCalled();
+    expect(mocks.dictionaryCandidates).not.toHaveBeenCalled();
+    expect(mocks.learn).not.toHaveBeenCalled();
+  });
 
   it('Enter 捕获轮询间的纠错，学词与确认共用最终快照', async () => {
     mocks.helper.fieldContext.mockResolvedValue(field(INSERTED));

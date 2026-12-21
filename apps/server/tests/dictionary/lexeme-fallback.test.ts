@@ -54,6 +54,32 @@ describe('写后学词按编号依次回退', () => {
     expect(onUsage.mock.calls).toEqual([[usage, 'terra']]);
   });
 
+  it('首路失败后，后备模型收到相同的写入文字、前后快照和应用名，均不含应用标识符', async () => {
+    const first = failing('terra');
+    const backup = answering('qwen', '[]');
+    const application = { name: 'Example Notes', identifier: 'com.example.private-window' };
+    const input = {
+      ...observation,
+      application,
+      before: { fullFieldContent: '前文：' + observation.before.fullFieldContent },
+      after: { fullFieldContent: '新前文：' + observation.after.fullFieldContent },
+    };
+    await extractLexemes(input, [first, backup]);
+    for (const runtime of [first, backup]) {
+      expect(runtime.requests).toHaveLength(1);
+      const request = JSON.stringify(runtime.requests[0]);
+      for (const value of [
+        input.insertedText,
+        input.before.fullFieldContent,
+        input.after.fullFieldContent,
+        application.name,
+      ]) {
+        expect(request).toContain(value);
+      }
+      expect(request).not.toContain(application.identifier);
+    }
+  });
+
   it('合规的空数组算成功，不再调用后续模型', async () => {
     const second = answering('sonnet', LEARNED);
 

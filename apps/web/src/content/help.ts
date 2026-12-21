@@ -1,4 +1,10 @@
 import { CONTACT_EMAIL } from './contact';
+import {
+  DICTATION_PROCESSING,
+  DICTIONARY_RECIPIENTS,
+  DICTIONARY_REQUEST,
+  SERVICE_EMAILS,
+} from './data-processing';
 import { FREE_ALLOWANCE } from './free-allowance';
 import type { Copy } from './locale-copy';
 import { REFUND_TITLE } from './refund';
@@ -485,6 +491,16 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         link: { label: REFUND_TITLE, path: '/refund/' },
       },
       {
+        id: 'service-emails',
+        question: {
+          'zh-CN': '谁会处理我的验证码和隐私政策更新邮件？',
+          'en-US': 'Who sends verification codes and privacy policy notices?',
+          'zh-TW': '誰會處理我的驗證碼和隱私權政策更新郵件？',
+        },
+        answer: SERVICE_EMAILS,
+        link: { label: TRUST_COPY.providersLink, path: '/privacy/#third-party-services' },
+      },
+      {
         id: 'delete-account',
         question: {
           'zh-CN': '怎么删除账户？',
@@ -493,11 +509,11 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         },
         answer: {
           'zh-CN':
-            '在官网「账单与订阅」或 Pressay 的「账户设置」中选择「删除账户」。只有服务端确认成功后，应用才会清理本地登录状态、历史和个人词典。如果应用无法确认本机数据已清除，可在此设备上选择「重试清理」。',
+            '在官网「账单与订阅」或 Pressay 的「账户设置」中选择「删除账户」。按提示重新验证身份，使用邮箱复验时输入发到当前账户邮箱的验证码，再确认永久删除。只有服务端确认成功后，应用才会清理本地登录状态、历史和个人词典。如果应用无法确认本机数据已清除，可在此设备上选择「重试清理」。',
           'en-US':
-            'Choose Delete account in Billing & subscription on the website or under Account Settings in Pressay. Only after the server confirms success does the app clear the local sign-in state, history, and personal dictionary. If the app cannot confirm that local data was cleared, choose Retry cleanup on that device.',
+            'Choose Delete account in Billing & subscription on the website or under Account Settings in Pressay. Verify your identity and confirm permanent deletion. For email verification, enter the code sent to your current account email. Only after the server confirms success does the app clear the local sign-in state, history, and personal dictionary. If the app cannot confirm that local data was cleared, choose Retry cleanup on that device.',
           'zh-TW':
-            '在官網「帳單與訂閱」或 Pressay 的「帳戶設定」中選擇「刪除帳戶」。只有伺服器確認成功後，App 才會清理本機登入狀態、歷史和個人詞典。如果 App 無法確認本機資料已清除，可以在此裝置上選擇「重試清理」。',
+            '在官網「帳單與訂閱」或 Pressay 的「帳戶設定」中選擇「刪除帳戶」。依提示重新驗證身分，使用信箱驗證時輸入寄到目前帳戶信箱的驗證碼，再確認永久刪除。只有伺服器確認成功後，App 才會清理本機登入狀態、歷史和個人詞典。如果 App 無法確認本機資料已清除，可以在此裝置上選擇「重試清理」。',
         },
       },
     ],
@@ -557,11 +573,32 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
         },
         answer: {
           'zh-CN':
-            '把人名、产品名或术语手动加入「个人词典」，识别和整理会优先采用这些写法。Pressay 也会从你对写入文字的修改里自动学习用词。词条随账户同步，你可以随时编辑或删除。',
+            '把人名、产品名或术语手动加入「个人词典」，识别和整理会优先采用这些写法。普通口述直接写入后，Pressay 也可能把你纠正的词语自动添加到你的词典。词条随账户同步，你可以随时编辑或删除。',
           'en-US':
-            'Add names, products, or terms to your personal dictionary so recognition and refinement can use those spellings. Pressay also learns words from your corrections to inserted text. Your dictionary syncs across devices, and you can edit or delete any term.',
+            'Add names, products, or terms to your personal dictionary so recognition and refinement can use those spellings. Pressay can also add words automatically when you correct a dictation after direct insertion. Your dictionary syncs across devices, and you can edit or delete any term.',
           'zh-TW':
-            '把人名、產品名或術語手動加入「個人詞典」，辨識和整理會優先採用這些寫法。Pressay 也會從你對寫入文字的修改裡自動學習用詞。詞條隨帳戶同步，你可以隨時編輯或刪除。',
+            '把人名、產品名或術語手動加入「個人詞典」，辨識和整理會優先採用這些寫法。一般口述直接寫入後，Pressay 也可能將你更正的詞語自動加入你的詞典。詞條隨帳戶同步，你可以隨時編輯或刪除。',
+        },
+      },
+      {
+        id: 'automatic-dictionary',
+        question: {
+          'zh-CN': '自动添加词条时会发送哪些文字？',
+          'en-US': 'What text is sent when Pressay learns a word?',
+          'zh-TW': '自動新增詞條時會傳送哪些文字？',
+        },
+        answer: {
+          'zh-CN': DICTIONARY_REQUEST['zh-CN'] + DICTIONARY_RECIPIENTS['zh-CN'],
+          'en-US': DICTIONARY_REQUEST['en-US'] + ' ' + DICTIONARY_RECIPIENTS['en-US'],
+          'zh-TW': DICTIONARY_REQUEST['zh-TW'] + DICTIONARY_RECIPIENTS['zh-TW'],
+        },
+        link: {
+          label: {
+            'zh-CN': '查看观察时机和数据留存说明',
+            'en-US': 'See when Pressay checks for edits and how long data is kept',
+            'zh-TW': '查看觀察時機和資料保留說明',
+          },
+          path: '/data-controls/#dictionary-learning',
         },
       },
       {
@@ -572,12 +609,9 @@ export const HELP_CATEGORIES: readonly HelpCategory[] = [
           'zh-TW': '語音辨識時，音訊會經過 Pressay 伺服器嗎？',
         },
         answer: {
-          'zh-CN':
-            '不会。你的设备直接把音频发送给语音识别服务商。Pressay 和文字处理服务商在云端整理转写后的文字，会使用本次任务所需的上下文。',
-          'en-US':
-            'No. Your device sends audio directly to the speech recognition provider. Pressay and its text processing providers refine the transcript in the cloud using the context needed for your request.',
-          'zh-TW':
-            '不會。你的裝置直接將音訊傳給語音辨識服務商。Pressay 和文字處理服務商在雲端整理轉錄文字，會使用這次任務所需的上下文。',
+          'zh-CN': `不会。你的设备直接把音频发送给语音识别服务商。${DICTATION_PROCESSING['zh-CN']}`,
+          'en-US': `No. Your device sends audio directly to the speech recognition provider. ${DICTATION_PROCESSING['en-US']}`,
+          'zh-TW': `不會。你的裝置直接將音訊傳給語音辨識服務商。${DICTATION_PROCESSING['zh-TW']}`,
         },
       },
       {

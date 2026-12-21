@@ -23,6 +23,8 @@ sidebar:
 
 工作區限制、多模型與價格設定見[供應商設定參考](https://github.com/deepflywheel/pressay/blob/main/docs/deployment.md#text-model-providers)。修改設定後重新啟動 API。
 
+請確認每家已設定供應商的資料保留規則。整理一般口述時，多家供應商可能同時收到文字和上下文。[自動新增詞條](https://pressay.ai/zh-hant/data-controls/#dictionary-learning)時，供應商可能收到寫入的文字、可取得的 App 名稱和修改前後的局部文字快照。快照可能包含短欄位內的全部文字。只有未能取得有效結果時，另一家已設定的供應商才可能收到相同內容。
+
 ## 設定伺服器
 
 :::note[驗證範圍]
@@ -30,7 +32,7 @@ sidebar:
 :::
 
 1. **準備 PostgreSQL 與執行環境。** 以[正式環境範本](https://github.com/deepflywheel/pressay/blob/main/env/server/prod.env.example)為起點，設定 `NODE_ENV=production`、`DATABASE_URL`、`PRESSAY_AUTH_SESSION_SIGNING_KEY`（至少 32 個字元），以及語音與文字模型。遠端 PostgreSQL 連線需要 `sslmode=verify-full` 與 `sslrootcert`。
-2. **設定郵件。** 設定 `PRESSAY_MAIL_PROVIDER`、`PRESSAY_MAIL_FROM` 與對應郵件服務供應商的憑證。支援的供應商與其餘參數見[部署參考](https://github.com/deepflywheel/pressay/blob/main/docs/deployment.md#production-configuration)。
+2. **設定郵件。** 設定 `PRESSAY_MAIL_PROVIDER`、`PRESSAY_MAIL_FROM` 與對應郵件服務供應商的憑證。支援的供應商與其餘參數見[部署參考](https://github.com/deepflywheel/pressay/blob/main/docs/deployment.md#production-configuration)。傳送登入或刪除帳戶時驗證身分所需的驗證碼、必要的隱私權政策更新通知時，郵件供應商會收到收件地址和相應的郵件內容。
 3. **建置、遷移並啟動。** 把正式環境設定載入程序環境，然後在儲存庫根目錄執行。
 
    ```sh

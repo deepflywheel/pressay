@@ -96,7 +96,7 @@ const en = {
   'onboarding.accessibility_primary': 'Allow Pressay to write text into text fields',
   'onboarding.accessibility_secondary': 'Used to read dictation context and insert text.',
   'onboarding.accessibility_help':
-    'Used for three things: listening for the voice shortcut; reading the selection once when you select and tap; inserting the finished text into the field. During dictation it may read the current window, page and field text to assist refinement; after inserting, it briefly reads that field to learn words from your edits. No screenshots, no logging of other keys.',
+    'Used for three things: listening for the voice shortcut; reading the selection once when you select and tap; inserting the finished text into the field. During dictation it may read the current window, page and field text to assist refinement; after regular dictation inserts text directly, it briefly reads that field and may learn words from your edits. No screenshots, no logging of other keys.',
   'onboarding.accessibility_repair_hint':
     'If Pressay is already enabled in System Settings, repair its accessibility entry and turn it on again.',
   'onboarding.microphone_primary': 'Allow Pressay to use your microphone',
@@ -320,6 +320,11 @@ const en = {
     'If live transcription is incomplete, Pressay may use the full recording to recover your text. You can also recover text from History.',
   'settings.privacy.elevenlabs':
     'Your device sends the full recording directly to ElevenLabs for transcription. The service retains audio and transcripts by default.',
+  'settings.privacy.learning': 'Learning from corrections',
+  'settings.privacy.learning_body':
+    'After Pressay inserts regular dictation directly, it briefly checks for edits in the same field. If you make a small correction, your device may send Pressay the inserted text, two snapshots taken before and after your edit, and the app name and identifier when available. Each snapshot includes the selection and nearby text, which may be all the text in a short field.',
+  'settings.privacy.learning_providers':
+    'To learn words, Pressay first sends Amazon Bedrock the inserted text, both snapshots and the app name if available. If it gets no valid result, Pressay may send the same data to Alibaba Cloud Model Studio. Neither provider receives the app identifier for word learning.',
   'settings.privacy.local': 'Recordings on this device',
   'settings.privacy.local_body':
     'Recordings are saved on this device for text recovery and follow your history retention setting. Turning off history retention deletes existing recordings on this device and stops saving new ones.',
@@ -476,7 +481,7 @@ const en = {
     'Enable these two permissions to write with your voice in your apps.',
   'onboarding.accessibility': 'Accessibility',
   'onboarding.accessibility_body':
-    'Used for three things: listening for the voice shortcut; reading the selection once when you select text and tap; inserting the polished text into the field. During dictation it may read the current window, page and field text to assist refinement; after inserting, it briefly reads that field to learn words from your edits. No screenshots, no logging of other keys.',
+    'Used for three things: listening for the voice shortcut; reading the selection once when you select text and tap; inserting the polished text into the field. During dictation it may read the current window, page and field text to assist refinement; after regular dictation inserts text directly, it briefly reads that field and may learn words from your edits. No screenshots, no logging of other keys.',
   'onboarding.allow_accessibility': 'Allow Accessibility',
   'onboarding.microphone_body':
     'Tap to start recording, tap again to finish. The microphone stays off while idle.',
@@ -960,7 +965,7 @@ const zhCN: Catalog = {
   'onboarding.accessibility_primary': '允许 Pressay 将文字写进输入框',
   'onboarding.accessibility_secondary': '用于读取口述上下文并输入文字。',
   'onboarding.accessibility_help':
-    '用于三件事：监听语音快捷键；你选中再点按时读一次选区；把整理好的文字写进输入框。口述时可读取当前窗口、网页与输入框文字辅助整理；写入后短暂读取那一框，从你的修改里学词。不截图，不记录其它按键。',
+    '用于三件事：监听语音快捷键；你选中再点按时读一次选区；把整理好的文字写进输入框。口述时可读取当前窗口、网页与输入框文字辅助整理；普通口述直接写入后会短暂读取该输入框，可能从你的修改里学词。不截图，不记录其它按键。',
   'onboarding.accessibility_repair_hint':
     '如果系统设置里已经打开了 Pressay 的辅助功能开关，可以修复这条授权记录，然后重新打开开关。',
   'onboarding.microphone_primary': '允许 Pressay 使用麦克风',
@@ -1164,6 +1169,11 @@ const zhCN: Catalog = {
   'settings.privacy.file_intro':
     '实时识别未完成时，Pressay 可能自动用整段录音恢复文字。你也可以从历史记录手动恢复。',
   'settings.privacy.elevenlabs': '设备将整段录音直传 ElevenLabs 转写。该服务默认保留音频和转录。',
+  'settings.privacy.learning': '从修改中学词',
+  'settings.privacy.learning_body':
+    '普通口述直接写入后，Pressay 会短暂查看你在同一输入框中的修改。如果你小幅修改了写入的文字，设备可能向 Pressay 发送该段文字、修改前后各一份局部快照，以及可获取的应用名称和标识符。快照包含选区和附近文字，可能涵盖短输入框的全部文字。',
+  'settings.privacy.learning_providers':
+    '为学习你纠正的词，Pressay 先将写入的文字、两份快照和可获取的应用名称交给 Amazon Bedrock。只有未获得有效结果时，才可能将相同内容交给阿里云百炼。两家服务商都不会收到本次学词请求中的应用标识符。',
   'settings.privacy.local': '本机录音',
   'settings.privacy.local_body':
     '录音保存在这台设备上供恢复文字，保存期限由你设置。关闭保存会删除本机已有录音，并停止保存新录音。',
@@ -1308,7 +1318,7 @@ const zhCN: Catalog = {
   'onboarding.permissions_body': '开启这两项权限，就能在常用应用里开口写。',
   'onboarding.accessibility': '辅助功能',
   'onboarding.accessibility_body':
-    '用于三件事：监听语音快捷键；你选中再点按时读一次选区；把整理好的文字写进输入框。口述时可读取当前窗口、网页与输入框文字辅助整理；写入后短暂读取那一框，从你的修改里学词。不截图，不记录其它按键。',
+    '用于三件事：监听语音快捷键；你选中再点按时读一次选区；把整理好的文字写进输入框。口述时可读取当前窗口、网页与输入框文字辅助整理；普通口述直接写入后会短暂读取该输入框，可能从你的修改里学词。不截图，不记录其它按键。',
   'onboarding.allow_accessibility': '允许使用辅助功能',
   'onboarding.microphone_body': '点按开始录音，再点按结束。待命时不开麦。',
   'onboarding.allow_microphone': '允许使用麦克风',
@@ -1729,7 +1739,7 @@ const zhTW: Catalog = {
   'onboarding.accessibility_primary': '允許 Pressay 將文字寫進輸入框',
   'onboarding.accessibility_secondary': '用於讀取口述上下文並輸入文字。',
   'onboarding.accessibility_help':
-    '用於三件事：監聽語音快速鍵；你選取再點按時讀一次選取範圍；把整理好的文字寫進輸入框。口述時可讀取目前視窗、網頁與輸入框文字輔助整理；寫入後短暫讀取那一框，從你的修改裡學詞。不截圖，不記錄其它按鍵。',
+    '用於三件事：監聽語音快速鍵；你選取再點按時讀一次選取範圍；把整理好的文字寫進輸入框。口述時可讀取目前視窗、網頁與輸入框文字輔助整理；一般口述直接寫入後會短暫讀取該輸入框，可能從你的修改裡學詞。不截圖，不記錄其它按鍵。',
   'onboarding.accessibility_repair_hint':
     '如果系統設定裡已經打開了 Pressay 的輔助使用開關，可以修復這筆授權記錄，然後重新打開開關。',
   'onboarding.microphone_primary': '允許 Pressay 使用麥克風',
@@ -1933,6 +1943,11 @@ const zhTW: Catalog = {
   'settings.privacy.file_intro':
     '即時辨識未完成時，Pressay 可能自動用整段錄音復原文字。你也可以從歷史紀錄手動復原。',
   'settings.privacy.elevenlabs': '裝置將整段錄音直傳 ElevenLabs 轉錄。該服務預設保留音訊和轉錄。',
+  'settings.privacy.learning': '從修改中學詞',
+  'settings.privacy.learning_body':
+    '一般口述直接寫入後，Pressay 會短暫查看你在同一輸入框中的修改。如果你小幅修改了寫入的文字，裝置可能向 Pressay 傳送該段文字、修改前後各一份局部快照，以及可取得的應用程式名稱和識別碼。快照包含選取範圍和附近文字，可能涵蓋短輸入框的全部文字。',
+  'settings.privacy.learning_providers':
+    '為了學習你更正的詞，Pressay 先將寫入的文字、兩份快照和可取得的應用程式名稱交給 Amazon Bedrock。只有未取得有效結果時，才可能將相同內容交給阿里雲百煉。兩家服務商都不會收到這次學詞請求中的應用程式識別碼。',
   'settings.privacy.local': '本機錄音',
   'settings.privacy.local_body':
     '錄音儲存在這台裝置上供復原文字，保存期限由你設定。關閉保存會刪除本機已有錄音，並停止保存新錄音。',
@@ -2077,7 +2092,7 @@ const zhTW: Catalog = {
   'onboarding.permissions_body': '開啟這兩項權限，就能在常用 App 裡開口寫。',
   'onboarding.accessibility': '輔助使用',
   'onboarding.accessibility_body':
-    '用於三件事：監聽語音快速鍵；你選取後點按時讀取一次選取範圍；把整理好的文字寫進輸入框。口述時可讀取目前視窗、網頁與輸入框文字輔助整理；寫入後短暫讀取那一框，從你的修改裡學詞。不擷取畫面，不記錄其他按鍵。',
+    '用於三件事：監聽語音快速鍵；你選取後點按時讀取一次選取範圍；把整理好的文字寫進輸入框。口述時可讀取目前視窗、網頁與輸入框文字輔助整理；一般口述直接寫入後會短暫讀取該輸入框，可能從你的修改裡學詞。不擷取畫面，不記錄其他按鍵。',
   'onboarding.allow_accessibility': '允許使用輔助使用',
   'onboarding.microphone_body': '點按開始錄音，再點按結束。待命時不開麥克風。',
   'onboarding.allow_microphone': '允許使用麥克風',

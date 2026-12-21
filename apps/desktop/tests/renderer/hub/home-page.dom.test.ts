@@ -211,6 +211,9 @@ it('使用引导打开原生引导，隐私示意图可直接进入隐私设置'
   const privacy = document.querySelector('[data-testid="home-privacy"]');
   expect(privacy?.textContent).toContain('语音识别服务商');
   expect(privacy?.textContent).toContain('历史记录');
+  expect(privacy?.textContent).toMatch(
+    /普通口述.*局部快照.*Amazon Bedrock.*未获得有效结果.*阿里云百炼/u,
+  );
   await click('查看隐私设置');
   expect(onOpenPrivacy).toHaveBeenCalledOnce();
 });
