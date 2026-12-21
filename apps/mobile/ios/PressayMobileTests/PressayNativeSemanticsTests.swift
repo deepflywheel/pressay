@@ -492,6 +492,18 @@ final class PressayNativeSemanticsTests: XCTestCase {
     XCTAssertTrue(PressayKeyboardRunResultPolicy.canInsert(visible: true, completedBeforeAttachment: false, secure: false))
   }
 
+  func test_键盘离场后口述降级不标为翻译且翻译原话恢复仍按翻译保留() throws {
+    let fallback = PressayKeyboardRunResultPolicy.spokenFallback
+    let detached = PressayKeyboardRunResultPolicy.canInsert(visible: false, completedBeforeAttachment: false, secure: false)
+    let dictation = try XCTUnwrap(fallback(detached, .dictation, nil))
+    XCTAssertEqual(dictation, .dictation)
+    XCTAssertNil(PressayCommandModePolicy.historyFields(dictation, instruction: nil)["inputMode"])
+    XCTAssertEqual(fallback(detached, .translation, nil), .translation)
+    XCTAssertEqual(fallback(true, .translation, "raw_recovery"), .translation)
+    XCTAssertNil(fallback(true, .dictation, "raw_recovery"))
+    XCTAssertNil(fallback(true, .translation, nil))
+  }
+
   func test_从普通输入切换到属性尚未取得的输入框时禁止继续写入() {
     let states: [Bool?] = [false, nil, true, nil, false]
     XCTAssertEqual(states.map {
@@ -518,6 +530,32 @@ final class PressayNativeSemanticsTests: XCTestCase {
     XCTAssertFalse(PressayKeyboardStopWakePolicy.mainAppAcknowledgedStop(lastPhase: .sustained))
     XCTAssertFalse(PressayKeyboardStopWakePolicy.mainAppAcknowledgedStop(lastPhase: .preparing))
     XCTAssertFalse(PressayKeyboardStopWakePolicy.mainAppAcknowledgedStop(lastPhase: nil))
+  }
+
+  func test_同账号续期保留任务而重新登录在写入新会话前作废旧任务和偏好() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let file = directory.appendingPathComponent("auth.json")
+    let original = #"{"userId":"owner-a","session":{"accessToken":"first"}}"#
+    let renewed = #"{"userId":"owner-a","session":{"accessToken":"first","expiresAt":"2099-01-01T00:00:00Z"}}"#
+    let replacement = #"{"userId":"owner-a","session":{"accessToken":"second"}}"#
+    XCTAssertTrue(PressayStore.writeState(original, to: file))
+    let captured = try XCTUnwrap(PressayStore.AuthSnapshot(PressayStore.readObject(file)))
+    XCTAssertTrue(PressayStore.replaceAuth(renewed, at: file) { XCTFail("同一会话续期不应取消任务") })
+    var discarded = false
+    XCTAssertTrue(PressayStore.replaceAuth(replacement, at: file) {
+      XCTAssertEqual(PressayStore.readText(file), renewed)
+      discarded = true
+    })
+    XCTAssertTrue(discarded)
+    let latest = try XCTUnwrap(PressayStore.AuthSnapshot(PressayStore.readObject(file)))
+    XCTAssertNotEqual(captured, latest)
+    let snapshot = PressayPreferencesSnapshotPolicy.snapshotAtRendezvous(
+      stashedOwnerId: captured.ownerId, currentOwnerId: latest.ownerId,
+      sessionChanged: captured.accessToken != latest.accessToken,
+      stashedSnapshot: ["historyRetention": "forever"], freshlyLoadedForCurrentOwner: { [:] }
+    )
+    XCTAssertTrue(snapshot.isEmpty)
   }
 
   func test_登录退出和换号统一重新绑定账号归属() {

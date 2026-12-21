@@ -76,10 +76,11 @@ enum PressayPreferencesSnapshotPolicy {
   static func snapshotAtRendezvous(
     stashedOwnerId: String?,
     currentOwnerId: String?,
+    sessionChanged: Bool = false,
     stashedSnapshot: [String: Any],
     freshlyLoadedForCurrentOwner: () -> [String: Any]
   ) -> [String: Any] {
-    guard PressayAccountOwnerPolicy.requiresRebind(
+    guard sessionChanged || PressayAccountOwnerPolicy.requiresRebind(
       stashedOwnerId: stashedOwnerId,
       currentOwnerId: currentOwnerId
     ) else { return stashedSnapshot }
@@ -344,6 +345,15 @@ enum PressayKeyboardRunResultPolicy {
   /// A terminal result that predates this attachment has no current editor as its destination.
   static func canInsert(visible: Bool, completedBeforeAttachment: Bool, secure: Bool?) -> Bool {
     visible && !completedBeforeAttachment && secure == false
+  }
+
+  /// Losing the editor changes the delivery status, never the original mode.
+  static func spokenFallback(canInsert: Bool, mode: PressayCommandModePolicy.HistoryMode,
+                             quality: String?) -> PressayCommandModePolicy.HistoryMode? {
+    if !canInsert || (mode == .translation && !PressayTranslationPolicy.writesHost(quality: quality)) {
+      return mode
+    }
+    return nil
   }
 
   static func isEmptyTerminal(text: Any?, error: Any?) -> Bool {

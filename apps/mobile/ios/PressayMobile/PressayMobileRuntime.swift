@@ -449,16 +449,12 @@ final class PressayMobileRuntime: RCTEventEmitter {
 
   @objc(writeAuth:resolver:rejecter:)
   func writeAuth(_ json: String?, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {
-    func binding(_ value: [String: Any]?) -> String? {
-      guard let owner = value?["userId"] as? String, let token = (value?["session"] as? [String: Any])?["accessToken"] as? String else { return nil }
-      return owner + "\n" + token
-    }
-    let next = json.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     let committed = PressayStore.updateAuth { file in
-      if binding(PressayStore.readObject(file)) != binding(next) {
-        PressayRecordings.cancelUploads(); PressayRecordingStore.shared.invalidate()
+      PressayStore.replaceAuth(json, at: file) {
+        PressayRunStore.removeAll()
+        PressayRecordings.cancelUploads()
+        PressayRecordingStore.shared.invalidate()
       }
-      return PressayStore.writeState(json?.isEmpty == true ? nil : json, to: file)
     }
     guard committed else {
       reject("state_write_failed", "state_write_failed", nil)
