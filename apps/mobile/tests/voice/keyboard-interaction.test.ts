@@ -25,6 +25,19 @@ describe('iOS 键盘 run 终态事件携带宿主 App 的 ASR 诊断', () => {
 });
 
 describe('移动端语音键与宿主编辑', () => {
+  it.each([
+    ['iOS', 'ios/PressayKeyboard/KeyboardViewController.swift', 'surfaceHaptic()'],
+    [
+      'Android',
+      'android/app/src/main/java/com/deepflywheel/pressay/PressayKeyboardService.kt',
+      'haptic()',
+    ],
+    ['鸿蒙', 'harmony/entry/src/main/ets/ime/ImeController.ts', 'haptic()'],
+  ])('%s 原生键盘只保留触觉桥入口，口述启停、取消和写入均不请求振动', (_platform, file, entry) => {
+    const source = code(read(file));
+    expect(source.match(/\b(?:haptic|surfaceHaptic)\(\)/gu)).toEqual([entry]);
+  });
+
   it('滑动切换不改写语音门槛', () => {
     const voice = code(read('src/keyboard/VoiceFace.tsx'));
     const app = code(read('src/keyboard/KeyboardApp.tsx'));
@@ -68,7 +81,7 @@ describe('移动端语音键与宿主编辑', () => {
     const confirm = keyboard.split('private func confirmPendingPress(')[1]!.split('\n  }\n')[0]!;
     expectAppearsBefore(confirm, 'startPendingPress()', 'commitRecording(atTicks: ticks)');
     expect(keyboard.split('private func startPendingPress()')[1]!.split('\n  }\n')[0]).toContain(
-      'startRecording(auth: auth, haptics: false)',
+      'startRecording(auth: auth)',
     );
     expect(keyboard).toContain('finishRecording(atTicks: ticks)');
     expect(keyboard).not.toContain('toggleRecording');

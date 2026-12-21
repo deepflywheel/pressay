@@ -1,5 +1,11 @@
 import Foundation
 
+enum KeyboardHaptics {
+  static func canPlay(visible: Bool, fullAccess: Bool, device: [String: Any]) -> Bool {
+    visible && fullAccess && (device["keyboardHaptics"] as? Bool ?? true)
+  }
+}
+
 /**
  * One item in the keyboard list.
  *

@@ -56,7 +56,7 @@ export interface KeyboardHost {
   /** Actions on the read hint; `id` is discarded directly if it does not match the hint ID in the model. */
   dismissVersionNotice?(id: number): void;
   noticeAction(id: number): void;
-  /** Button press and candidate display once each; whether to vibrate is determined by the haptic switch in the host app, native judgment. */
+  /** One request per key or candidate tap. Native code checks the device setting and access. */
   haptic(): void;
   /**
    * The list of system input methods for the Earth key can only be received by native controls (iOS `handleInputModeList`): RN draws the Earth key.

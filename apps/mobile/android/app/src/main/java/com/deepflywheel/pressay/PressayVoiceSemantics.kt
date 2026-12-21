@@ -473,14 +473,6 @@ object PressayAudioInterruptionPolicy {
 
 enum class PressayDurationCue { NONE, GENTLE, URGENT, STOP }
 
-object PressayTerminalFeedback {
-  fun shouldHaptic(
-    outcome: PressayVoiceOutcome,
-    surfaceVisible: Boolean,
-    resultUsable: Boolean
-  ): Boolean = outcome is PressayVoiceOutcome.Completed && surfaceVisible && resultUsable
-}
-
 /**
  * Keyboard List and Unique Voice Interface.
  *

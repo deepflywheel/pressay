@@ -248,7 +248,9 @@ function touch(
 
 function keyCenter(value: string): { x: number; y: number } {
   const keys = placeKeys(rowsFor('alpha', PINYIN), 390, MODEL.height - FACE_TOP);
-  const key = keys.find((candidate) => candidate.spec.value === value)!;
+  const key = keys.find(({ spec }) =>
+    value === ' ' ? spec.kind === 'space' : spec.value === value,
+  )!;
   return { x: key.frame.x + key.frame.width / 2, y: key.frame.y + key.frame.height / 2 };
 }
 
@@ -274,7 +276,7 @@ function publish(model: Record<string, unknown>): void {
   act(() => native.listeners.get('PressayKeyboardModel')?.({ json: JSON.stringify(model) }));
 }
 
-describe('两端唯一的 RN 键盘表面', () => {
+describe('iOS、Android 和鸿蒙共用的 RN 键盘', () => {
   let log: string[];
   let ime: ReturnType<typeof fakeIme>;
   let tree: ReactTestRenderer;
@@ -378,6 +380,7 @@ describe('两端唯一的 RN 键盘表面', () => {
     expect(Number(style.top) + Number(style.height)).toBeLessThanOrEqual(FACE_TOP);
     act(() => pressable(tree, '取消录音').props.onPress());
     expect(log).toContain('abort');
+    expect(log).not.toContain('haptic');
     publish(idle);
     await settle();
     expect(frame()).toBe(original);
@@ -494,8 +497,10 @@ describe('两端唯一的 RN 键盘表面', () => {
     for (const word of words) expect(pressable(tree, word)).toBeDefined();
     toggle('收起候选');
     toggle('展开候选');
+    log.length = 0;
     toggle('西门');
     await settle();
+    expect(log.filter((line) => line === 'haptic')).toHaveLength(1);
     expect(ime.calls).toContain('select:0');
     expect(pressable(tree, '拼').props.accessibilityState.selected).toBe(true);
   });
@@ -604,14 +609,20 @@ describe('两端唯一的 RN 键盘表面', () => {
     expect(log).not.toContain('mark:n');
   });
 
-  it('组字时顶栏换成候选栏；点候选按本页序号交引擎并上屏', async () => {
+  it.each([
+    ['点选顶栏候选', 'select:0'],
+    ['按空格确认首选', 'confirm'],
+  ])('拼音组字时%s，提交候选并且只请求一次触觉反馈', async (_action, command) => {
     tapKey(tree, 'n');
     tapKey(tree, 'i');
     await settle();
-    (pressable(tree, '你').props.onPress as () => void)();
+    log.length = 0;
+    if (command === 'confirm') tapKey(tree, ' ');
+    else (pressable(tree, '你').props.onPress as () => void)();
     await settle();
 
-    expect(ime.calls).toContain('select:0');
+    expect(ime.calls).toContain(command);
+    expect(log.filter((line) => line === 'haptic')).toHaveLength(1);
     expect(log.slice(-2)).toEqual(['mark:', 'insert:你']);
   });
 
@@ -1094,6 +1105,7 @@ describe('两端唯一的 RN 键盘表面', () => {
     touch(capsule, 'onTouchEnd', 10, 10, 1300);
 
     expect(log).toEqual(expect.arrayContaining(['pressIn:1234', 'pressOut:1300,false']));
+    expect(log).not.toContain('haptic');
   });
 
   it('准备录音：点按确认即是大圆与静止的点，不先变灰；标题行不闪字（读屏仍念「准备录音」）', async () => {
@@ -1506,6 +1518,7 @@ describe('两端唯一的 RN 键盘表面', () => {
     (pressable(tree, '取消录音').props.onPress as () => void)();
 
     expect(log).toContain('abort');
+    expect(log).not.toContain('haptic');
     // Return, ⌫, @ fade out completely without moving.
     const keys = tree.root.find(
       (node) =>

@@ -639,22 +639,6 @@ class PressayVoiceSemanticsTest {
     )
   }
 
-  @Test fun 仅可见可用成功产生终态触感() {
-    val success = PressayVoiceOutcome.Completed("hello", "en", 1, 500)
-    assertTrue(PressayTerminalFeedback.shouldHaptic(success, surfaceVisible = true, resultUsable = true))
-    assertFalse(PressayTerminalFeedback.shouldHaptic(success, surfaceVisible = false, resultUsable = true))
-    assertFalse(PressayTerminalFeedback.shouldHaptic(success, surfaceVisible = true, resultUsable = false))
-    assertFalse(PressayTerminalFeedback.shouldHaptic(PressayVoiceOutcome.Empty, true, true))
-    assertFalse(PressayTerminalFeedback.shouldHaptic(PressayVoiceOutcome.Cancelled, true, true))
-    assertFalse(
-      PressayTerminalFeedback.shouldHaptic(
-        PressayVoiceOutcome.Failed(PressayVoiceOutcome.FailureKind.MICROPHONE_BUSY, "busy"),
-        true,
-        true
-      )
-    )
-  }
-
   @Test fun 通知仅限当前捕获所有者停止控制器() {
     val first = Any()
     val second = Any()

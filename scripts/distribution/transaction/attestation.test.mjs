@@ -144,13 +144,15 @@ if (privateRoot)
       }
     });
 
-    it('两端共用的文件计入同应用的两个平台，专属文件只计入本平台，不影响产物的都不计入', () => {
+    it('共用文件计入同应用的所有平台，专属文件只计入本平台，不影响产物的都不计入', () => {
       const expected = {
-        [`${P}/mobile/src/app/AppProvider.tsx`]: ['ios', 'android'],
-        [`${P}/mobile/index.js`]: ['ios', 'android'],
-        [`${P}/mobile/index.keyboard.js`]: ['ios', 'android'],
-        [`${P}/mobile/metro.config.js`]: ['ios', 'android'],
-        [`${P}/mobile/ime/cpp/PressayRime.cpp`]: ['ios', 'android'],
+        [`${P}/mobile/src/app/AppProvider.tsx`]: ['ios', 'android', 'harmony'],
+        [`${P}/mobile/index.js`]: ['ios', 'android', 'harmony'],
+        [`${P}/mobile/index.keyboard.js`]: ['ios', 'android', 'harmony'],
+        [`${P}/mobile/metro.config.js`]: ['ios', 'android', 'harmony'],
+        [`${P}/mobile/ime/cpp/PressayRime.cpp`]: ['ios', 'android', 'harmony'],
+        [`${P}/mobile/harmony/entry/src/main/ets/ime/ImeController.ts`]: ['harmony'],
+        [`${P}/mobile/metro.harmony.config.js`]: ['harmony'],
         [`${P}/mobile/ios/.xcode.env`]: ['ios'],
         [`${P}/mobile/ios/PressayKeyboard/KeyboardViewController.swift`]: ['ios'],
         // Only signature and upload parameters are determined; the app is not included (manual cases registered to ensure no impact on the product).
@@ -159,7 +161,7 @@ if (privateRoot)
         [`${P}/mobile/scripts/verification/ios-ticket-lifecycle-fixture.mjs`]: [],
         [`${P}/mobile/android/app/src/main/AndroidManifest.xml`]: ['android'],
         // Regarding the page import, it displays the version number and injects JS packages at both ends (the package is checked for errors to eliminate false positives).
-        [`${P}/mobile/store/app-store/config.json`]: ['ios', 'android'],
+        [`${P}/mobile/store/app-store/config.json`]: ['ios', 'android', 'harmony'],
         [`${P}/mobile/store/app-store/en-US.json`]: [],
         [`${P}/mobile/store/play-store/en-US.json`]: [],
         [`${P}/mobile/README.md`]: [],
@@ -170,7 +172,7 @@ if (privateRoot)
         [`${P}/desktop/native/windows-helper/Program.cs`]: ['windows'],
         [`${P}/desktop/native/fake-helper/main.mjs`]: [],
         'scripts/distribution/packaging/finalize-dmg.mjs': ['macos'],
-        'pnpm-lock.yaml': ['ios', 'android', 'macos', 'windows', 'website'],
+        'pnpm-lock.yaml': ['ios', 'android', 'harmony', 'macos', 'windows', 'website'],
       };
       for (const [file, platforms] of Object.entries(expected)) {
         expect(tracked, file).toContain(file);
@@ -554,6 +556,27 @@ const allPassedAfter = (files, platforms = ['ios']) => {
 };
 
 describe('平台范围', () => {
+  it('旧候选仍可使用原平台清单，只有登记鸿蒙的候选才能核对鸿蒙用例', () => {
+    const expanded = REGISTRY.replaceAll('iOS、Android。', 'iOS、Android、鸿蒙。');
+    expect(() => parseRegistry(expanded, CASES_FILE, parseBundleScope(REGISTRY))).toThrow(
+      /候选未登记的平台：鸿蒙/u,
+    );
+    const f = fixture({ registry: expanded });
+    try {
+      const key = 'mobile-common/2.1';
+      const android = f.attest(record(f.cut, { platform: 'android', cases: [key] }));
+      const pending = judge(f, android, ['harmony']);
+      expect(status(pending, key, 'harmony')).toBe('pending');
+      const harmony = f.attest(record(f.cut, { platform: 'harmony', cases: [key] }));
+      const result = judge(f, harmony, ['ios', 'android', 'harmony']);
+      expect(status(result, key, 'harmony')).toBe('passed');
+      expect(status(result, key, 'android')).toBe('passed');
+      expect(status(result, key, 'ios')).toBe('pending');
+    } finally {
+      f.cleanup();
+    }
+  });
+
   it('首轮全量：所有用例首轮未测，跨平台文档在每个平台各算一次，单条平台只在限定平台出现', () => {
     const releaseEvidence = fixture();
     try {
@@ -1134,6 +1157,32 @@ describe('发布分支基线与失效判定', () => {
       );
     } finally {
       releaseEvidence.cleanup();
+    }
+  });
+
+  it('iOS 用例新增 Android 后，两端分别验收，Android 只接受现行编号', () => {
+    const oldKey = 'legacy-ios/I3';
+    const key = 'mobile-common/2.1';
+    const registry = REGISTRY.replace(
+      '### 桌面写入',
+      `- 历史编号：\n  - \`${oldKey}\`：\`2.1\`。\n\n### 桌面写入`,
+    );
+    const f = fixture({ registry });
+    try {
+      const head = f.attest(record(f.cut, { cases: [oldKey] }), {
+        [MIGRATION_FILE]: JSON.stringify({
+          cases: [{ oldKey, key, platforms: ['ios'], addedPlatforms: ['android'] }],
+        }),
+      });
+      const both = judge(f, head, ['ios', 'android']);
+      expect(status(both, key, 'ios')).toBe('pending');
+      expect(status(both, key, 'android')).toBe('pending');
+      const current = f.attest(record(f.cut, { platform: 'android', cases: [key] }));
+      expect(status(judge(f, current, ['android']), key, 'android')).toBe('passed');
+      const invalid = f.attest(record(f.cut, { platform: 'android', cases: [oldKey] }));
+      expect(() => judge(f, invalid, ['android'])).toThrow(/Android .*legacy-ios\/I3/u);
+    } finally {
+      f.cleanup();
     }
   });
 

@@ -90,8 +90,8 @@ export interface KeyboardAppProps {
 }
 
 /**
- * Root of the keyboard surface: A unique interface at both ends. The native version only sends models and executes actions;
- * Key semantic, character routing, Shift, and layers are all here.
+ * Shared keyboard for iOS, Android and HarmonyOS. Native hosts publish models and execute actions.
+ * This component handles key behavior, character routing, Shift and layers.
  */
 export function KeyboardApp({
   initialModel,
@@ -219,6 +219,15 @@ export function KeyboardApp({
   const tutorial = !tutorialDone && wantsSwitchTutorial(model);
   const tutorialRef = useRef(tutorial);
   tutorialRef.current = tutorial;
+
+  const selectCandidate = useCallback(
+    (index: number) => {
+      host.haptic();
+      setPanelOpen(false);
+      void composer.select(index);
+    },
+    [composer, host],
+  );
 
   const selectKeyboard = useCallback(
     (id: string) => {
@@ -381,10 +390,7 @@ export function KeyboardApp({
           strings={strings}
           onSelectKeyboard={selectKeyboard}
           onAddKeyboard={() => host.openKeyboardSettings()}
-          onCandidate={(index) => {
-            host.haptic();
-            void composer.select(index);
-          }}
+          onCandidate={selectCandidate}
           onTogglePanel={() => setPanelOpen(true)}
         />
       ) : null}
@@ -497,11 +503,7 @@ export function KeyboardApp({
           strings={strings}
           width={width}
           height={height}
-          onCandidate={(index) => {
-            host.haptic();
-            setPanelOpen(false);
-            void composer.select(index);
-          }}
+          onCandidate={selectCandidate}
           onPage={(backward) => void composer.page(backward)}
           onBackspace={() => void composer.backspace()}
           onClose={() => setPanelOpen(false)}

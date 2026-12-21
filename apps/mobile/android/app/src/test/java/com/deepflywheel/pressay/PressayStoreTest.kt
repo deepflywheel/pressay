@@ -23,6 +23,17 @@ class PressayStoreTest {
   private fun temporaryStore(): PressayStore = PressayStore(temporary.newFolder())
 
   @Test
+  fun 按键和候选触觉默认开启并跟随主应用开关且键盘隐藏后不再振动() {
+    val store = temporaryStore()
+    assertTrue(shouldVibrateForKeyPress(store, keyboardVisible = true))
+    assertTrue(store.writeAtomic(store.deviceFile, """{"keyboardHaptics":false}"""))
+    assertFalse(shouldVibrateForKeyPress(store, keyboardVisible = true))
+    assertTrue(store.writeAtomic(store.deviceFile, """{"keyboardHaptics":true}"""))
+    assertTrue(shouldVibrateForKeyPress(store, keyboardVisible = true))
+    assertFalse(shouldVibrateForKeyPress(store, keyboardVisible = false))
+  }
+
+  @Test
   fun 迁移只接受共享历史格式可读的条目和独立墓碑() {
     fun entry() = JSONObject().put("id", "same").put("status", "closed").put("text", "原文")
       .put("appName", JSONObject.NULL).put("detectedLanguage", JSONObject.NULL)

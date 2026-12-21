@@ -482,6 +482,7 @@ export class ImeController implements KeyboardActions {
   // Keyboard roster (the main app writes device.json, read-only here; the selection goes to our own
   // keyboard.json)
   private enabledKeyboardIds: string[] = [VOICE];
+  private keyboardHaptics = true;
   private typingKeyboards: TypingEntry[] = [];
   private selectedKeyboardId: string | null = null;
   private lastTypingKeyboardId: string | null = null;
@@ -603,6 +604,8 @@ export class ImeController implements KeyboardActions {
   async create(): Promise<void> {
     this.delegate.on('selectionChange', this.handleSelectionChange);
     this.ability.on('keyboardShow', () => {
+      // Reopening the same field may skip inputStart after a settings change.
+      if (!this.keyboardVisible) this.reloadKeyboardRoster();
       this.keyboardVisible = true;
       this.reattachRun();
       void this.panel?.show();
@@ -901,6 +904,8 @@ export class ImeController implements KeyboardActions {
     } catch {
       device = {};
     }
+    // Cache the main app's switch with the roster so typing never reads device.json per key.
+    this.keyboardHaptics = device.keyboardHaptics !== false;
     const list = Array.isArray(device.keyboards)
       ? (device.keyboards as Record<string, unknown>[])
       : [];
@@ -1765,7 +1770,6 @@ export class ImeController implements KeyboardActions {
 
   /** Top bar ×: explicit abort (abort.md). */
   abortRun(): void {
-    this.haptic();
     // Text already formed is kept in history as "closed" (Android `abortActiveRun`): no host write, no
     // clipboard. A command's spoken instruction is not body text and is not kept.
     const run = this.run;
@@ -1834,6 +1838,7 @@ export class ImeController implements KeyboardActions {
   }
 
   haptic(): void {
+    if (!this.keyboardHaptics || !this.keyboardVisible || this.destroyed) return;
     try {
       void vibrator
         .startVibration({ type: 'time', duration: 8 }, { id: 0, usage: 'touch' })

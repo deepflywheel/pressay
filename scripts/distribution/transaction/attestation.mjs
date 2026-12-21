@@ -4,7 +4,7 @@
  * After fixing or integrating into the main branch, only the test cases and smoke tests affected by the changes need to be rechecked. The registration, documentation, and records of these test cases are all read from the candidate HEAD tree.
  *
  * Usage:
- *   node attestation.mjs check --platforms ios,android,macos,windows,website [--head <ref>] [--base <ref>] [--report] [--offline]
+ *   node attestation.mjs check --platforms ios,android,harmony,macos,windows,website [--head <ref>] [--base <ref>] [--report] [--offline]
  *   node attestation.mjs record --platform <platform> (--cases <document key/number, …> | --pending [--doc <document key>])
  *     --commit <ref> --executor <Executor> --build <Built Version> --evidence <Evidence> [--result Pass|Fail] [--offline]
  *   node attestation.mjs bundle-scope --platforms <platforms,…> --inputs <list or directory,…>
@@ -31,6 +31,7 @@ export const DEFAULT_BASE = 'refs/remotes/origin/main';
 export const PLATFORMS = {
   iOS: 'ios',
   Android: 'android',
+  鸿蒙: 'harmony',
   macOS: 'macos',
   Windows: 'windows',
   官网: 'website',
@@ -38,6 +39,7 @@ export const PLATFORMS = {
 const PLATFORM_NAMES = Object.fromEntries(
   Object.entries(PLATFORMS).map(([name, id]) => [id, name]),
 );
+const BUNDLE_LABELS = { Website: '官网', HarmonyOS: '鸿蒙' };
 const RESULTS = new Set(['通过', '未通过']);
 // Launch method: initially only reporting, then switching from reporting to interception.
 const BLOCKING_STATES = new Set(['只报告', '拦截']);
@@ -166,14 +168,11 @@ export function parseBundleScope(text) {
     const where = `应用「${section.title}」`;
     const directory = code(f.get(english ? 'Directory' : '目录')?.value);
     if (!directory) throw new Error(`${where}缺少目录`);
-    const names = sentence(f.get(english ? 'Platforms' : '平台')?.value);
+    const names = sentence(f.get(english ? 'Platforms' : '平台')?.value)?.split(
+      english ? /,\s*/u : '、',
+    );
     const platforms = platformList(
-      english
-        ? names
-            ?.split(/,\s*/u)
-            .map((name) => (name === 'Website' ? '官网' : name))
-            .join('、')
-        : names,
+      names?.map((name) => (english ? (BUNDLE_LABELS[name] ?? name) : name)).join('、'),
       where,
     );
     apps.push({
@@ -189,9 +188,9 @@ export function parseBundleScope(text) {
         separator,
       ).map((entry) => entry.glob),
       only: Object.fromEntries(
-        platforms.map((platform) => {
-          const name = PLATFORM_NAMES[platform];
-          const key = english ? `${platform === 'website' ? 'Website' : name} only` : `仅 ${name}`;
+        platforms.map((platform, index) => {
+          const name = names[index];
+          const key = english ? `${name} only` : `仅 ${name}`;
           return [
             platform,
             codes(f.get(key)?.items ?? [], `${where}的${key}`, { required: false }),
@@ -200,11 +199,11 @@ export function parseBundleScope(text) {
       ),
     });
   }
-  // Compatible with only registering four app platforms in the historical candidate list; registration on the current website is verified separately by migration reconciliation.
-  for (const platform of Object.values(PLATFORMS).filter(
-    (p) => p !== 'website' || apps.some((app) => app.platforms.includes(p)),
-  )) {
-    if (apps.filter((app) => app.platforms.includes(platform)).length !== 1) {
+  // Older candidates predate the website and HarmonyOS acceptance scopes.
+  for (const platform of Object.values(PLATFORMS)) {
+    const owners = apps.filter((app) => app.platforms.includes(platform));
+    if (!owners.length && (platform === 'website' || platform === 'harmony')) continue;
+    if (owners.length !== 1) {
       throw new Error(`平台范围里 ${PLATFORM_NAMES[platform]} 必须恰好属于一个应用`);
     }
   }
@@ -249,6 +248,10 @@ export function parseRegistry(
     if (!KEY.test(key ?? '') || !link) throw new Error(`${where}缺少合法的键或文档链接`);
     if (docs.some((doc) => doc.key === key)) throw new Error(`文档键重复：${key}`);
     const platforms = platformList(sentence(f.get('平台')?.value), where);
+    for (const platform of platforms) {
+      if (!bundleScope.apps.some((app) => app.platforms.includes(platform)))
+        throw new Error(`${where}引用了候选未登记的平台：${PLATFORM_NAMES[platform]}`);
+    }
     const smoke = new Set(
       (f.get('冒烟')?.value ?? '')
         .split('、')
@@ -708,13 +711,19 @@ export function judgeManualAttestations({
       }
     }
   }
-  // Historical numbers are used only for verification and traceability; they do not automatically convert old records into new numbers as a confirmation of approval.
+  // New platforms use the current ID only. Historical IDs retain their original scope.
+  const migrations = JSON.parse(read(MIGRATION_FILE)).cases ?? [];
+  const sourcePlatforms = new Map(
+    migrations.filter((row) => row.oldKey).map((row) => [row.oldKey, row.platforms]),
+  );
   const historical = new Map();
   for (const doc of registry.docs) {
     for (const [oldKey, id] of doc.historical) {
+      const original = sourcePlatforms.get(oldKey);
       for (const platform of doc.casePlatforms.get(id) ?? doc.platforms) {
         if (known.has(`${platform} ${oldKey}`))
           throw new Error(`历史编号与当前用例冲突：${oldKey}`);
+        if (original && !original.includes(platform)) continue;
         historical.set(`${platform} ${oldKey}`, `${doc.key}/${id}`);
       }
     }
@@ -723,7 +732,7 @@ export function judgeManualAttestations({
   // A moved row withdraws only the listed platforms: its criteria now run on another case or platform,
   // so old records on those platforms are kept but no longer count, exactly like a retirement.
   const retired = new Set();
-  for (const row of JSON.parse(read(MIGRATION_FILE)).cases ?? []) {
+  for (const row of migrations) {
     const moved = movedPlatforms(row);
     if (
       moved &&

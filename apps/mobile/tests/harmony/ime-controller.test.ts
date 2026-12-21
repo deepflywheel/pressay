@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { copy } = vi.hoisted(() => ({ copy: vi.fn(async () => undefined) }));
+const { copy, startVibration } = vi.hoisted(() => ({
+  copy: vi.fn(async () => undefined),
+  startVibration: vi.fn(async () => undefined),
+}));
 vi.mock('@ohos.app.ability.ConfigurationConstant', () => ({ default: {} }));
 vi.mock('@ohos.commonEventManager', () => ({ default: {} }));
 vi.mock('@ohos.display', () => ({ default: {} }));
@@ -13,7 +16,7 @@ vi.mock('@ohos.pasteboard', () => ({
     getSystemPasteboard: () => ({ setData: copy }),
   },
 }));
-vi.mock('@ohos.vibrator', () => ({ default: {} }));
+vi.mock('@ohos.vibrator', () => ({ default: { startVibration } }));
 vi.mock('@ohos.bundle.bundleManager', () => ({ default: {} }));
 vi.mock('@ohos.abilityAccessCtrl', () => ({ default: {} }));
 vi.mock('@ohos.util', () => ({ default: { generateRandomUUID: () => 'local' } }));
@@ -42,13 +45,15 @@ vi.mock('../../harmony/entry/src/main/ets/ime/ImeVoiceSession', () => ({
   },
 }));
 
-async function prepared() {
+async function prepared({ keyboardVisible = false } = {}) {
   // Load the controller with the device imports replaced, without requiring the HarmonyOS SDK in RN.
   const controllerPath = '../../harmony/entry/src/main/ets/ime/ImeController';
   const { ImeController } = await import(controllerPath);
   const auth = { ownerId: 'a', accessToken: 'first' };
   const insertText = vi.fn(async (_text: string) => false);
   const controller = Object.assign(Object.create(ImeController.prototype), {
+    keyboardVisible,
+    keyboardHaptics: true,
     client: { insertText },
     store: { authSnapshot: () => ({ ...auth }), hasDataSendingConsent: () => true },
     dictationUndo: { clear: vi.fn() },
@@ -76,6 +81,73 @@ async function prepared() {
     done: () => session.callbacks.onDone({ text: 'private', quality: 'raw_recovery' }),
   };
 }
+
+describe('HarmonyOS keyboard haptics', () => {
+  beforeEach(() => {
+    startVibration.mockClear();
+  });
+
+  it('键盘重显时同步主应用的触觉开关，连续打字不逐键读盘，隐藏或销毁后不再振动', async () => {
+    const { controller } = await prepared({ keyboardVisible: true });
+    let device = '{}';
+    const readText = vi.fn((path: string) => (path === 'device.json' ? device : null));
+    Object.assign(controller.store, { readText, deviceFile: 'device.json' });
+    controller.reloadKeyboardRoster();
+    controller.haptic();
+    expect(startVibration).toHaveBeenCalledTimes(1);
+
+    device = JSON.stringify({ keyboardHaptics: false });
+    controller.reloadKeyboardRoster();
+    readText.mockClear();
+    controller.haptic();
+    controller.haptic();
+    expect(startVibration).toHaveBeenCalledTimes(1);
+    expect(readText).not.toHaveBeenCalled();
+
+    device = JSON.stringify({ keyboardHaptics: true });
+    controller.reloadKeyboardRoster();
+    readText.mockClear();
+    controller.haptic();
+    controller.haptic();
+    expect(startVibration).toHaveBeenCalledTimes(3);
+    expect(readText).not.toHaveBeenCalled();
+    controller.keyboardVisible = false;
+    controller.haptic();
+    controller.keyboardVisible = true;
+    controller.destroyed = true;
+    controller.haptic();
+    expect(startVibration).toHaveBeenCalledTimes(3);
+  });
+
+  it('触觉开启时主动取消口述不振动', async () => {
+    const { controller, session } = await prepared({ keyboardVisible: true });
+    controller.reportRunTerminal = vi.fn();
+    session.formedText = () => '';
+    controller.abortRun();
+    expect(session.cancel).toHaveBeenCalledOnce();
+    expect(startVibration).not.toHaveBeenCalled();
+  });
+
+  it('触觉开启时口述启停和成稿写入均不振动', async () => {
+    const { controller, session, insertText, done } = await prepared({ keyboardVisible: true });
+    Object.assign(controller, {
+      voicePhase: 'listening',
+      voiceKeyHintSeen: true,
+      announceRunInserted: vi.fn(),
+      scheduleObservation: vi.fn(),
+    });
+    controller.dictationUndo.recorded = vi.fn();
+    session.stop = vi.fn();
+    controller.voicePressOut(1, false);
+    expect(session.stop).toHaveBeenCalledOnce();
+    insertText.mockResolvedValueOnce(true);
+    done();
+    await Promise.resolve();
+    clearTimeout(controller.succeededTimer);
+    expect(controller.recordHistory).toHaveBeenCalledOnce();
+    expect(startVibration).not.toHaveBeenCalled();
+  });
+});
 
 describe('HarmonyOS keyboard delivery', () => {
   beforeEach(() => {
