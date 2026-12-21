@@ -87,6 +87,7 @@ __pycache__/
 
 # Product build outputs and local runtime data
 /artifacts/
+/_artifacts/platform/ports/
 
 # The shared package release tool is source code and cannot be ignored by the general release product rules.
 !/packages/*/code/tools/release/
