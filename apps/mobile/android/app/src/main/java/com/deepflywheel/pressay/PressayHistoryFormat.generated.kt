@@ -10,6 +10,7 @@ internal object PressayHistoryFormat {
            saved.entry, saved.pending_source, saved.pending_digest,
            CASE
              WHEN julianday(saved.createdAt) > julianday(json_extract(original, '$.createdAt')) THEN 'newer'
+             WHEN julianday(saved.createdAt) < julianday(json_extract(original, '$.createdAt')) THEN 'older'
              WHEN saved.createdAt = json_extract(original, '$.createdAt') AND NOT EXISTS (
                SELECT fullkey, type, atom
                FROM json_tree(CASE WHEN json_extract(original, '$.context._encrypted') = 1

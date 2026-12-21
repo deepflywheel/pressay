@@ -44,3 +44,22 @@ it('仅将桌面与官网 APK 最低版本升至 1.4.0，旧版保留升级出�
   }
   expect(await Promise.all(unaffected.map(readClientPolicy))).toEqual(initial);
 });
+
+it('客户端偏好和文件恢复在鉴权前拒绝缺失或无效的版本头，Admin 保留独立鉴权', async () => {
+  const app = await createApp();
+  onTestFinished(() => app.close());
+  for (const [method, url] of [
+    ['PATCH', '/api/v1/me/preferences'],
+    ['POST', '/api/v1/speech/files/grant'],
+    ['POST', '/api/v1/speech/files/complete'],
+  ] as const) {
+    for (const headers of [{}, { 'x-df-client': 'not-a-client' }]) {
+      const response = await app.inject({ method, url, headers, payload: {} });
+      expect(response.statusCode).toBe(400);
+      expect(response.json().code).toBe('invalid_client_header');
+    }
+  }
+  const admin = await app.inject({ url: '/api/v1/admin/me' });
+  expect(admin.statusCode).toBe(401);
+  expect(admin.json().code).toBe('unauthorized');
+});

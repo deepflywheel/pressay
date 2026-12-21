@@ -420,8 +420,49 @@ final class PressayAccountDatabase {
       try run("INSERT INTO legacy_cleanup(path) VALUES(?)", [name])
     }
   }
+  private func signature(_ row: Object) -> [String] {
+    ["id", "createdAt", "text"].map { row[$0] as? String ?? "" }
+  }
+
+  // An older importer may have stored a coerced value. Check every source before discarding any
+  // receipts. Replay in the original import order so the normal trigger resolves later candidates.
+  private func repairLegacyWinners(_ pendingLogs: [String]) throws -> Bool {
+    var damaged = Set<[String]>()
+    var readable = Set<[String]>()
+    for name in pendingLogs {
+      let imported = Set(try run("SELECT digest FROM legacy_lines WHERE source=?", [name]).compactMap { $0[0] })
+      for bytes in try lines(name) {
+        guard let line = String(data: bytes, encoding: .utf8), let row = object(line) else { continue }
+        if entry(row) { readable.insert(signature(row)) }
+        else if !tombstone(row), imported.contains(Self.lineHash(line)) { damaged.insert(signature(row)) }
+      }
+    }
+    var ids = Set<String>()
+    for id in Set(damaged.map { $0[0] }) {
+      guard let text = try run("SELECT entry FROM history_entries WHERE id=?", [id]).first?[0],
+            let saved = object(text), damaged.contains(signature(saved)),
+            !entry(saved) || !readable.contains(signature(saved)) else { continue }
+      ids.insert(id)
+    }
+    if ids.isEmpty { return false }
+    var repaired = Set<String>()
+    for name in pendingLogs {
+      for bytes in try lines(name) {
+        guard let line = String(data: bytes, encoding: .utf8), let row = object(line),
+              let id = row["id"] as? String, ids.contains(id), entry(row) || tombstone(row) else { continue }
+        try importLine(row, name, Self.lineHash(line), policy: repaired.insert(id).inserted ? "repair" : "import")
+      }
+    }
+    return !repaired.isEmpty
+  }
+
   private func cleanSources() throws {
-    for receipt in try run("SELECT path,manifest_digest FROM legacy_cleanup") {
+    let receipts = try run("SELECT path,manifest_digest FROM legacy_cleanup")
+    let pendingLogs = logs.filter { name in
+      receipts.contains { $0[0] == name } && fs.fileExists(atPath: directory.appendingPathComponent(name).path)
+    }
+    if !receipts.contains(where: { $0[0] == "purge-history" }), try repairLegacyWinners(pendingLogs) { return }
+    for receipt in receipts {
       guard let name = receipt[0] else { throw Self.failure() }
       if name == "purge-history" {
         for log in logs {
@@ -440,21 +481,6 @@ final class PressayAccountDatabase {
         var pending = false
         let key = PressayStore.readObject(directory.appendingPathComponent("account.json"))?["encryptionPublicKey"] as? String
         let imported = Set(try run("SELECT digest FROM legacy_lines WHERE source=?", [name]).compactMap { $0[0] })
-        // A previous SQLite write may have coerced a bad value into the expected type.
-        // Only a receipted, unreadable source with no equivalent valid copy permits repair.
-        func signature(_ row: Object) -> [String] {
-          ["id", "createdAt", "text"].map { row[$0] as? String ?? "" }
-        }
-        lazy var damaged: Set<[String]> = {
-          var bad = Set<[String]>()
-          var good = Set<[String]>()
-          for bytes in source {
-            guard let line = String(data: bytes, encoding: .utf8), let row = self.object(line) else { continue }
-            if self.entry(row) { good.insert(signature(row)) }
-            else if imported.contains(Self.lineHash(line)), !self.tombstone(row) { bad.insert(signature(row)) }
-          }
-          return bad.subtracting(good)
-        }()
         for bytes in source {
           guard let line = String(data: bytes, encoding: .utf8), let row = object(line), entry(row) || tombstone(row) else { keep.append(bytes); continue }
           let hash = Self.lineHash(line)
@@ -468,8 +494,8 @@ final class PressayAccountDatabase {
                 let proof = try run(PressayHistoryFormat.verifyImport, [id, line]).first else { throw Self.failure() }
           if proof[0] == "1" { continue }
           guard !tombstone(row), let saved = proof[1], let stored = object(saved), entry(stored),
-                proof[4] == "match" || !damaged.contains(signature(stored)) else {
-            try importLine(row, name, hash, policy: "repair")
+                proof[4] != "older" else {
+            try importLine(row, name, hash, policy: proof[4] == "older" ? "import" : "repair")
             keep.append(bytes); pending = true; continue
           }
           if proof[4] == "newer" { continue }

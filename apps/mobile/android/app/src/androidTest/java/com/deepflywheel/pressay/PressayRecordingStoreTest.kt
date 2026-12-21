@@ -99,33 +99,47 @@ class PressayRecordingStoreTest : InstrumentationTestCase() {
     }
   }
 
-  fun test_旧迁移中断后只修复损坏的胜出行并保留原始坏行() {
+  fun test_旧迁移中断后只修复损坏的胜出行并保留原始坏行() = replayInterruptedHistory(false, false)
+
+  fun test_旧迁移同编号两条合法行之后出现坏行时恢复较新的合法行() = replayInterruptedHistory(true, false)
+
+  fun test_键盘日志的坏行被旧版强制转型时仍保留主应用的合法行() = replayInterruptedHistory(false, true)
+
+  private fun replayInterruptedHistory(multiple: Boolean, split: Boolean) {
     val context = instrumentation.targetContext
     val dir = java.io.File(context.cacheDir, "recovery-${UUID.randomUUID()}").apply { mkdirs() }
     try {
-      val source = java.io.File(dir, "history.app.jsonl")
       val valid = JSONObject().withHistoryMetadata().put("id", "same").put("status", "closed")
         .put("text", "原文").put("createdAt", "2026-01-01T12:34:56Z").put("future", 17)
+      val newer = JSONObject(valid.toString()).put("text", "较新正文").put("createdAt", "2026-01-02T00:00:00Z").put("future", 18)
       val bad = JSONObject(valid.toString()).put("text", "无效").put("createdAt", "2026-02-01T00:00:00Z")
         .put("appName", 42)
       PressayAccountDatabase.access(context, dir) {}
-      source.writeText("$valid\n$bad")
+      val app = "history.app.jsonl"
+      val damaged = if (split) "history.keyboard.jsonl" else app
+      val logs = linkedMapOf(app to mutableListOf(valid))
+      if (multiple) logs.getValue(app).add(newer)
+      logs.getOrPut(damaged) { mutableListOf() }.add(bad)
       val db = BundledSQLiteDriver().open(java.io.File(dir, "account.sqlite").absolutePath)
       try {
-        db.prepare("INSERT INTO legacy_cleanup(path) VALUES('history.app.jsonl')").use { it.step() }
-        for (row in listOf(valid, bad)) {
-          val hash = MessageDigest.getInstance("SHA-256").digest(row.toString().toByteArray()).joinToString("") { "%02x".format(it) }
-          db.prepare("INSERT INTO legacy_lines VALUES('history.app.jsonl',?)").use { it.bindText(1, hash); it.step() }
-          db.prepare("INSERT INTO write_history(entry,policy) VALUES(?,'import')").use { it.bindText(1, row.toString()); it.step() }
+        for ((name, rows) in logs) {
+          java.io.File(dir, name).writeText(rows.joinToString("\n"))
+          db.prepare("INSERT INTO legacy_cleanup(path) VALUES(?)").use { it.bindText(1, name); it.step() }
+          for (row in rows) {
+            val hash = MessageDigest.getInstance("SHA-256").digest(row.toString().toByteArray()).joinToString("") { "%02x".format(it) }
+            db.prepare("INSERT INTO legacy_lines VALUES(?,?)").use { it.bindText(1, name); it.bindText(2, hash); it.step() }
+            db.prepare("INSERT INTO write_history(entry,policy) VALUES(?,'import')").use { it.bindText(1, row.toString()); it.step() }
+          }
         }
       } finally {
         db.close()
       }
       repeat(2) {
         val history = JSONObject(PressayAccountDatabase.access(context, dir) { it.history() })
-        assertEquals("原文", history.getString("text"))
-        assertEquals(17, history.getInt("future"))
-        assertEquals(bad.toString(), source.readText())
+        assertEquals(if (multiple) "较新正文" else "原文", history.getString("text"))
+        assertEquals(if (multiple) 18 else 17, history.getInt("future"))
+        assertEquals(bad.toString(), java.io.File(dir, damaged).readText())
+        if (split) assertFalse(java.io.File(dir, app).exists())
       }
     } finally {
       dir.deleteRecursively()

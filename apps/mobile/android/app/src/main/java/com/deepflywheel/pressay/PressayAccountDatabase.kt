@@ -200,8 +200,46 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
       run("INSERT INTO legacy_cleanup(path) VALUES(?)", name)
     }
   }
+  private fun signature(row: JSONObject) = listOf(row.optString("id"), row.optString("createdAt"), row.optString("text"))
+
+  // SQLite affinity can hide a malformed winner. Inspect all receipted sources before any file or
+  // digest is removed, then replay the affected IDs in the original import order. Only the first
+  // readable row bypasses the old winner. The regular trigger resolves later rows and tombstones.
+  private fun repairLegacyWinners(pendingLogs: List<String>): Boolean {
+    val damaged = mutableSetOf<List<String>>()
+    val readable = mutableSetOf<List<String>>()
+    for (name in pendingLogs) {
+      val imported = run("SELECT digest FROM legacy_lines WHERE source=?", name).map { it[0] }.toSet()
+      for (raw in rawLines(File(dir, name))) {
+        val line = decode(raw) ?: continue
+        val row = obj(line) ?: continue
+        if (entry(row)) readable.add(signature(row))
+        else if (!tombstone(row) && sha(line) in imported) damaged.add(signature(row))
+      }
+    }
+    val ids = damaged.map { it.first() }.toSet().filterTo(mutableSetOf()) { id ->
+      val saved = run("SELECT entry FROM history_entries WHERE id=?", id).firstOrNull()?.get(0)?.let(::obj)
+      saved != null && signature(saved) in damaged && (!entry(saved) || signature(saved) !in readable)
+    }
+    if (ids.isEmpty()) return false
+    val repaired = mutableSetOf<String>()
+    for (name in pendingLogs) {
+      for (raw in rawLines(File(dir, name))) {
+        val line = decode(raw) ?: continue
+        val row = obj(line) ?: continue
+        val id = row.optString("id")
+        if (id !in ids || (!entry(row) && !tombstone(row))) continue
+        importLine(row, name, sha(line), if (repaired.add(id)) "repair" else "import")
+      }
+    }
+    return repaired.isNotEmpty()
+  }
+
   private fun cleanSources() {
-    for (receipt in run("SELECT path,manifest_digest FROM legacy_cleanup")) {
+    val receipts = run("SELECT path,manifest_digest FROM legacy_cleanup")
+    val pendingLogs = logs.filter { name -> receipts.any { it[0] == name } && File(dir, name).exists() }
+    if (receipts.none { it[0] == "purge-history" } && repairLegacyWinners(pendingLogs)) return
+    for (receipt in receipts) {
       val name = receipt[0]!!
       if (name == "purge-history") {
         for (log in logs) {
@@ -223,20 +261,6 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
         val account = File(dir, "account.json")
         val key = if (account.exists()) obj(account.readText())?.optString("encryptionPublicKey") else null
         val imported = run("SELECT digest FROM legacy_lines WHERE source=?", name).map { it[0] }.toSet()
-        // SQLite TEXT/INTEGER affinity can make an invalid value look valid in the view.
-        // Only a receipted, unreadable source with no equivalent valid copy permits repair.
-        fun signature(row: JSONObject) = listOf(row.optString("id"), row.optString("createdAt"), row.optString("text"))
-        val damaged by lazy {
-          val bad = mutableSetOf<List<String>>()
-          val good = mutableSetOf<List<String>>()
-          for (raw in source) {
-            val line = decode(raw) ?: continue
-            val row = obj(line) ?: continue
-            if (entry(row)) good.add(signature(row))
-            else if (sha(line) in imported && !tombstone(row)) bad.add(signature(row))
-          }
-          bad - good
-        }
         for (raw in source) {
           val line = decode(raw)
           if (line == null) {
@@ -261,9 +285,8 @@ internal class PressayAccountDatabase private constructor(private val dir: File,
           val proof = run(PressayHistoryFormat.verifyImport, id, line).single()
           if (proof[0] == "1") continue
           val stored = proof[1]?.let(::obj)
-          if (tombstone(row) || stored == null || !entry(stored) ||
-            (proof[4] != "match" && signature(stored) in damaged)) {
-            importLine(row, name, hash, "repair")
+          if (tombstone(row) || stored == null || !entry(stored) || proof[4] == "older") {
+            importLine(row, name, hash, if (proof[4] == "older") "import" else "repair")
             keep.add(raw)
             pending = true
             continue
