@@ -155,7 +155,12 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
     // The applicationId has the `.qa` suffix, while the Kotlin namespace remains in the formal `com.deepflywheel.pressay` format;
     // The InputMethodInfo ID must be specified as "installation package/absolute service class", and cannot be guessed based on the relative class name.
     val component = instrumentation.targetContext.packageName + "/" + PressayKeyboardService::class.java.name
-    val previousIme = shell("settings get secure default_input_method")
+    val inputMethodManager = instrumentation.targetContext
+      .getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+    fun selected() = shell("settings get secure default_input_method")
+    fun enabled() = inputMethodManager.enabledInputMethodList.any { it.id == component }
+    val previousIme = selected()
+    val previouslyEnabled = enabled()
     var activity: PressayImeHostActivity? = null
     // The newly installed default enabled list only includes the voice interface. The selected items are located on it—that is, the interface without alphanumeric keys.
     // This test case demonstrates that the typed text is written to the host through a real InputConnection, so it follows the writer format of the host app first.
@@ -181,22 +186,17 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
     try {
       // After a fresh installation, InputMethodManagerService asynchronously refreshes the service directory; first observe the components actually registered by the system.
       // Do not allow the error output from `ime enable` to be ignored, and continue to use the system keyboard to create fake green status or cause random failures.
-      val inputMethodManager = instrumentation.targetContext
-        .getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
       assertTrue(
         "系统没有登记 productionQa 的 Pressay IME",
         eventually {
           inputMethodManager.inputMethodList.any { it.id == component }
         }
       )
-      shell("ime enable $component")
+      // The service registry, enabled list and selected IME become visible independently.
+      if (!previouslyEnabled) shell("ime enable $component")
+      assertTrue("系统未启用本轮 Pressay IME", eventually { enabled() })
       shell("ime set $component")
-      assertTrue(
-        "系统未选中本轮 Pressay IME",
-        eventually {
-          shell("settings get secure default_input_method") == component
-        }
-      )
+      assertTrue("系统未选中本轮 Pressay IME", eventually { selected() == component })
       val intent = Intent(instrumentation.targetContext, PressayImeHostActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       val host = instrumentation.startActivitySync(intent) as PressayImeHostActivity
@@ -267,11 +267,22 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
         }
       )
     } finally {
-      activity?.finish()
-      if (previousIme.isNotBlank() && previousIme != "null") shell("ime set $previousIme")
-      shell("ime disable $component")
-      store.remove(store.deviceFile)
-      store.remove(store.keyboardFile)
+      try {
+        // Wait for the editor and IME teardown before the next case enables the same service.
+        instrumentation.runOnMainSync { activity?.finish() }
+        instrumentation.waitForIdleSync()
+        if (previousIme.isNotBlank() && previousIme != "null") {
+          shell("ime set $previousIme")
+          assertTrue("系统未恢复原输入法", eventually { selected() == previousIme })
+        }
+        if (!previouslyEnabled) {
+          shell("ime disable $component")
+          assertTrue("测试输入法未停用", eventually { !enabled() && selected() != component })
+        }
+      } finally {
+        store.remove(store.deviceFile)
+        store.remove(store.keyboardFile)
+      }
     }
   }
 
