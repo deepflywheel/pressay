@@ -453,18 +453,19 @@ NODE
 
 sync_tree() {
   local host_repo="$1" repo_key="$2" drift e
-  # The build directory may point to artifacts through symlinks within the product; the actual products are brought in only when the directory links are expanded.
+  # Mirror real build outputs. Following directory links with openrsync materializes
+  # excluded node_modules bridges as directories and breaks guest dependency links.
   # The node_modules are still excluded/protected from being included in the seed, and do not follow the dependency links.
   # Image semantics: Host tree = Current host source code + Host's own dependencies and build cache.
   # The official runner uses verified clean cache in each round; the regular drift is cleaned up using --delete.
   # The excluded dependencies and build cache are part of the seed, and cannot be forcibly deleted using --delete-excluded.
   # This option will bypass the receiver protect and fail with exit 23 in the pnpm symbolic link tree.
-  local base=(-rlpt --copy-dirlinks --delete --delete-delay
+  local base=(-rlpt --delete --delete-delay
     --filter='protect **/node_modules/***' --filter='protect **/.turbo/***')
   # Recheck content, permissions, and tree structure; the built dist in the cache may only have mtime
   # Unlike the host, timestamps are not considered part of the source code drift and cannot cause false rechecksum checks.
-  local verify=(-n -rlpc --copy-dirlinks --delete --delete-delay --itemize-changes)
-  local repair=(-rlptc --copy-dirlinks --delete --delete-delay)
+  local verify=(-n -rlpc --delete --delete-delay --itemize-changes)
+  local repair=(-rlptc --delete --delete-delay)
   for e in "${EXCLUDES[@]}"; do
     base+=(--exclude="$e")
     verify+=(--exclude="$e")
