@@ -11,7 +11,7 @@ test('Harmony commands pin the target, reject failed installs and collect only f
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const cli = path.join(dir, 'apps/mobile/scripts/harmony.mjs');
   fs.mkdirSync(path.dirname(cli), { recursive: true });
-  fs.copyFileSync(path.resolve(import.meta.dirname, '../harmony.mjs'), cli);
+  fs.copyFileSync(path.resolve(import.meta.dirname, '../../apps/mobile/scripts/harmony.mjs'), cli);
   const hdc = path.join(dir, 'sdk/default/openharmony/toolchains/hdc');
   fs.mkdirSync(path.dirname(hdc), { recursive: true });
   fs.writeFileSync(
@@ -54,7 +54,7 @@ esac
         PRESSAY_EXPECT_TEXT: 'Pressay',
         ICON: path.resolve(
           import.meta.dirname,
-          '../../harmony/entry/src/main/resources/base/media/startIcon.png',
+          '../../apps/mobile/harmony/entry/src/main/resources/base/media/startIcon.png',
         ),
       },
     });
