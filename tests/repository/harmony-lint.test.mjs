@@ -11,6 +11,14 @@ test('鸿蒙依赖目录不参与应用检查，输入法源码和兼容层仍�
       true,
     );
   }
+  for (const bundle of ['bundle', 'keyboard']) {
+    assert.equal(
+      await lint.isPathIgnored(
+        'apps/mobile/harmony/entry/src/main/resources/rawfile/' + bundle + '.harmony.js',
+      ),
+      true,
+    );
+  }
   for (const file of ['entry/src/main/ets/ime/ImeController.ts', 'js-polyfills/intl.js']) {
     assert.equal(await lint.isPathIgnored('apps/mobile/harmony/' + file), false);
   }
