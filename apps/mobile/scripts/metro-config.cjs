@@ -18,6 +18,9 @@ function createMobileMetroConfig(projectRoot, layer = (config) => config) {
   const workspaceRoot = path.resolve(projectRoot, '../..');
   const libraryArtifacts = path.resolve(workspaceRoot, 'artifacts/shared/packages');
   const config = {
+    // Metro embeds absolute asyncRequire paths in transformed dynamic imports.
+    // Do not read another checkout's transforms from the shared temporary cache.
+    cacheVersion: workspaceRoot,
     watchFolders: [workspaceRoot, ...[libraryArtifacts].filter((folder) => existsSync(folder))],
     resolver: {
       // The third-party peer directory of pnpm may contain another instance of RN; the event registry and renderer must belong to the same instance.

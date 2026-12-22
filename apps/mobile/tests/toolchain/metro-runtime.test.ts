@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import runtime from '../../scripts/metro-runtime.cjs';
 
@@ -5,6 +7,11 @@ const appEntry = '/repo/mobile/index.js';
 const required = ['/repo/node_modules/react/index.js', '/repo/node_modules/react-native/index.js'];
 
 describe('Metro native runtime identity', () => {
+  it.each(['metro.config.js', 'metro.harmony.config.js'])('%s 按工作区隔离动态导入缓存', (file) => {
+    const config = createRequire(import.meta.url)('../../' + file);
+    expect(config.cacheVersion).toBe(path.resolve(import.meta.dirname, '../../../..'));
+  });
+
   it.each([
     'react',
     'react/jsx-runtime',
