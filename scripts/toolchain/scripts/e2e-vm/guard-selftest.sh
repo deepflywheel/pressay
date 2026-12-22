@@ -42,8 +42,8 @@ check 2 'npx wdio run wdio.conf.js'
 check 2 'flutter test integration_test'
 check 2 'node scripts/verification/e2e/run-desktop-e2e.mjs --guest desktop'
 # Direct SSH access to the E2E client involves bypassing the routing mechanism
-check 2 'IP=$(tart ip df-e2e-live); ssh admin@$IP "npx playwright test"'
-check 2 'ssh admin@df-e2e-live.local "npx playwright test"'
+check 2 'IP=$(tart ip df-macos-e2e-live); ssh admin@$IP "npx playwright test"'
+check 2 'ssh admin@df-macos-e2e-live.local "npx playwright test"'
 # Script-driven login manual testing identity
 check 2 'DF_DEV_TEST_ACCOUNT_EMAIL=dev@df.test npx playwright test --project chromium'
 
@@ -77,7 +77,7 @@ check 0 'pnpm run build:e2e'
 check 0 'pnpm run typecheck'
 check 0 'ls apps/desktop/e2e'
 # Enter the passenger plane through the passage or access door
-check 0 "./scripts/toolchain/scripts/e2e-vm/df-e2e run x --build 'pnpm run build:e2e' -- npx playwright test"
+check 0 "./scripts/toolchain/scripts/e2e-vm/df-macos-e2e run x --build 'pnpm run build:e2e' -- npx playwright test"
 check 0 "pnpm run pressay:ops:e2e-vm run apps/desktop --build 'pnpm run build:e2e' -- npx playwright test"
 check 0 'pnpm run verify --gate e2e'
 check 0 'pnpm run verify --gate macos-update'

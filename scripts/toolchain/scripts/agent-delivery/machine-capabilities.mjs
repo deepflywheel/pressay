@@ -14,8 +14,8 @@ import { privateInput } from '../../../runtime/private-inputs.mjs';
  * Do not accept environment variable substitutions—identities that can be replaced by environment variables are not identities.
  */
 export const PLATFORM_CAPABILITIES = Object.freeze([
-  'df-e2e',
-  'df-host',
+  'df-macos-e2e',
+  'df-macos-host',
   'ios-host',
   'android',
   'windows-host',

@@ -14,7 +14,7 @@ if (process.platform !== 'darwin') {
 }
 
 if (process.argv[2] !== 'list')
-  assertPressayDesktopExecution('df-host', fileURLToPath(new URL('../../', import.meta.url)));
+  assertPressayDesktopExecution('df-macos-host', fileURLToPath(new URL('../../', import.meta.url)));
 
 /**
  * Tier 3: Cases of requisitioning host-exclusive resources.
@@ -26,7 +26,7 @@ if (process.argv[2] !== 'list')
 export default defineConfig({
   // This layer may run in an isolated host, and the repository is mounted to the client in read-only mode—writing the cache back to the repository will directly fail.
   // Read-only mounting is deliberate: The passenger plane must not alter the human workspace.
-  cacheDir: path.join(tmpdir(), 'df-host-vitest'),
+  cacheDir: path.join(tmpdir(), 'df-macos-host-vitest'),
   resolve: { alias: testAliases },
   test: {
     allowOnly: false,

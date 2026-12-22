@@ -2,7 +2,7 @@
 /**
  * Create a base image for the isolated host runner.
  *
- * Run it only once. The output is a aircraft called `df-host-base`, which already contains:
+ * Run it only once. The output is a aircraft called `df-macos-host-base`, which already contains:
  * Never sleep, never lock screen, install Node properly, install local public key, and grant accessibility permissions.
  * Every time Tier 3 is run, a one-time copy is cloned from it (Tart's clone uses write-once copying).
  * Seconds to completion, but destroyed upon completion—“clean TCC state reproducibility” is precisely the trump card of virtual machines over physical machines.
@@ -14,7 +14,7 @@ import { createInterface } from 'node:readline/promises';
 
 import {
   BASE_IMAGE,
-  BASE_VM,
+  BASE_VM as PUBLISHED_VM,
   GUEST_REPO,
   GUEST_USER,
   ensureKey,
@@ -31,6 +31,7 @@ import {
 } from '../../scripts/toolchain/scripts/host-vm/vm.mjs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { homedir } from 'node:os';
 
 /**
  * The runtime version of the passenger aircraft is derived from existing facts in the repository, and no additional description is provided here.
@@ -38,6 +39,8 @@ import path from 'node:path';
  * Writing a dead code is like providing a second version for the client. After the host upgrades Node or pnpm, the client will receive the new version in a few weeks.
  * A bunch of unrelated errors failed, and no one thought to modify this script.
  */
+// A partially configured guest must never be selected by verification.
+const BASE_VM = 'df-macos-host-scratch-setup';
 const NODE_VERSION = readFileSync(path.join(repoRootPath(), '.nvmrc'), 'utf8').trim();
 const PNPM_SPEC = JSON.parse(
   readFileSync(path.join(repoRootPath(), 'package.json'), 'utf8'),
@@ -52,14 +55,18 @@ const PNPM_SPEC = JSON.parse(
  * Without `--stage`, run interactively at the terminal and press Enter between steps.
  */
 async function main() {
+  // Publish outside disposable worktrees. Verification only boots local clones.
+  process.env.TART_HOME = path.join(homedir(), '.tart');
   const stage = (process.argv.find((a) => a.startsWith('--stage=')) ?? '').split('=')[1] ?? 'all';
   if (stage === 'finish') return finishStage();
 
   const recreate = process.argv.includes('--recreate');
-  if (vmExists(BASE_VM) && !recreate) {
-    console.log(`[host-vm] ${BASE_VM} 已存在。要重建请加 --recreate。`);
+  if (vmExists(PUBLISHED_VM) && !recreate) {
+    console.log(`[host-vm] ${PUBLISHED_VM} 已存在。要重建请加 --recreate。`);
     return;
   }
+  if (vmExists(BASE_VM) && !recreate)
+    throw new Error('Unfinished setup. Use --stage=finish or explicitly recreate the staging VM.');
   if (vmExists(BASE_VM)) {
     console.log(`[host-vm] 删除旧的 ${BASE_VM}`);
     tart(['delete', BASE_VM], { stdio: 'inherit' });
@@ -78,9 +85,12 @@ async function main() {
   console.log(`[host-vm] 从 ${BASE_IMAGE} 克隆 ${BASE_VM}`);
   expectOk(tart(['clone', BASE_IMAGE, BASE_VM], { stdio: 'inherit' }), '克隆基础镜像失败');
   // Contract testing runs only one helper process. Providing sufficient resources is to ensure quick startup, not for computational power.
-  expectOk(tart(['set', BASE_VM, '--cpu', '4', '--memory', '8192']), '设置资源失败');
+  expectOk(
+    tart(['set', BASE_VM, '--cpu', '4', '--memory', '8192', '--disk-size', '64']),
+    '设置资源失败',
+  );
 
-  startVm(BASE_VM, repoRootPath());
+  startVm(BASE_VM, repoRootPath(), { writable: false });
   const ip = guestIp(BASE_VM);
   console.log(`[host-vm] 客机 IP ${ip}，等待 SSH`);
   await waitForFirstBoot(ip);
@@ -88,7 +98,7 @@ async function main() {
   installKey(ip);
   await waitForSsh(ip, { name: BASE_VM });
 
-  enablePasswordlessSudo(ip);
+  if (guestExec(ip, 'sudo -n true').status !== 0) enablePasswordlessSudo(ip);
   configureGuest(ip);
   installNode(ip);
 
@@ -149,7 +159,12 @@ function verifyGrant(ip) {
 function sealBaseImage() {
   console.log('[host-vm] 关闭客机，基础镜像定型');
   stopVm(BASE_VM);
-  console.log(`[host-vm] 基础镜像就绪：${BASE_VM}`);
+  if (vmExists(PUBLISHED_VM)) {
+    if (!process.argv.includes('--recreate')) throw new Error('Refusing to replace existing base');
+    expectOk(tart(['delete', PUBLISHED_VM]), 'Failed to replace old host base');
+  }
+  expectOk(tart(['rename', BASE_VM, PUBLISHED_VM]), 'Failed to publish host base');
+  console.log(`[host-vm] 基础镜像就绪：${PUBLISHED_VM}`);
   console.log('[host-vm] 之后用 `pnpm run verify --gate macos-host` 跑宿主独占用例。');
 }
 
@@ -190,7 +205,7 @@ function enablePasswordlessSudo(ip) {
     guestExec(
       ip,
       `printf '%s\\n' admin | sudo -S -p '' /bin/sh -c ` +
-        `"echo '${rule}' > /etc/sudoers.d/df-host-vm && chmod 440 /etc/sudoers.d/df-host-vm" && ` +
+        `"echo '${rule}' > /etc/sudoers.d/df-macos-host-vm && chmod 440 /etc/sudoers.d/df-macos-host-vm" && ` +
         `sudo -n true`,
     ),
     '启用免密 sudo 失败',
@@ -206,6 +221,8 @@ function enablePasswordlessSudo(ip) {
 function configureGuest(ip) {
   console.log('[host-vm] 配置客机：永不休眠、永不锁屏');
   const steps = [
+    'sudo diskutil apfs resizeContainer disk0s2 0 || df -k /',
+    'sudo scutil --set LocalHostName df-macos-host-base',
     'sudo pmset -a sleep 0 displaysleep 0 disksleep 0',
     'sudo systemsetup -setcomputersleep Off',
     'defaults -currentHost write com.apple.screensaver idleTime -int 0',

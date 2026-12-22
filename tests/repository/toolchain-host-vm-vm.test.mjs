@@ -6,17 +6,21 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import {
+  BASE_VM,
+  RUNNER_VM,
   buildTartRunArgs,
   isolateGuestClipboard,
   runHostSsh,
 } from '../../scripts/toolchain/scripts/host-vm/vm.mjs';
 
 test('AX runner 只启动无宿主 viewer 的客机', () => {
-  const args = buildTartRunArgs('df-host-runner', '/tmp/repo');
+  assert.equal(BASE_VM, 'df-macos-host-base');
+  assert.match(RUNNER_VM, /^df-macos-host-run-\d+-\d+$/u);
+  const args = buildTartRunArgs(RUNNER_VM, '/tmp/repo');
 
   assert.deepEqual(args, [
     'run',
-    'df-host-runner',
+    RUNNER_VM,
     '--no-graphics',
     '--no-clipboard',
     '--dir=repo:/tmp/repo',
@@ -28,9 +32,9 @@ test('AX runner 只启动无宿主 viewer 的客机', () => {
 });
 
 test('只读共享不改变无 viewer 启动模式', () => {
-  assert.deepEqual(buildTartRunArgs('df-host-base', '/tmp/repo', { writable: false }), [
+  assert.deepEqual(buildTartRunArgs('df-macos-host-base', '/tmp/repo', { writable: false }), [
     'run',
-    'df-host-base',
+    'df-macos-host-base',
     '--no-graphics',
     '--no-clipboard',
     '--dir=repo:/tmp/repo:ro',
@@ -38,7 +42,7 @@ test('只读共享不改变无 viewer 启动模式', () => {
 });
 
 function clipboardFixture(t, initial) {
-  const directory = mkdtempSync(path.join(tmpdir(), 'df-host-clipboard-'));
+  const directory = mkdtempSync(path.join(tmpdir(), 'df-macos-host-clipboard-'));
   writeFileSync(path.join(directory, 'package.json'), '{"type":"commonjs"}');
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const stateFile = path.join(directory, 'state.json');

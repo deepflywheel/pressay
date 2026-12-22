@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import { desktopArtifacts } from '../desktop-artifacts.mjs';
 import { assertPressayDesktopExecution } from '../../../../scripts/verification/e2e/desktop-execution.mjs';
-assertPressayDesktopExecution('df-host', fileURLToPath(new URL('../../../../', import.meta.url)));
+assertPressayDesktopExecution(
+  'df-macos-host',
+  fileURLToPath(new URL('../../../../', import.meta.url)),
+);
 /**
  * Straight-written real host probe (Electron target successfully injected).
  *

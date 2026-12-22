@@ -15,7 +15,7 @@ test('依赖镜像校验范围包含安装入口、间接缓存配置和工具�
     'development/cache/NuGet.Config',
     'verification/e2e/electron-seed.mjs',
     'verification/e2e/desktop-mirror-inputs.mjs',
-    'toolchain/scripts/e2e-vm/df-e2e',
+    'toolchain/scripts/e2e-vm/df-macos-e2e',
     'toolchain/scripts/e2e-vm/provision-base.sh',
   ])
     assert.ok(inputs.includes('scripts/' + source), source);

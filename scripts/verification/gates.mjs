@@ -43,7 +43,7 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
   }),
   gate({
     // The website's browser E2E is achieved using a headless browser to perform local previewing, without affecting the user session, and without requiring a host that doesn't have it.
-    // runtime; the three questions routed by the machine are always executed in the current host, and do not accept df-e2e.
+    // runtime; the three questions routed by the machine are always executed in the current host, and do not accept df-macos-e2e.
     id: 'web-e2e',
     app: 'web',
     script: 'verify:web-e2e',
@@ -94,7 +94,7 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     releasePlatform: 'macos',
     app: 'desktop',
     script: 'verify:macos-host',
-    resources: ['df-host', 'macos-desktop', 'worktree'],
+    resources: ['df-macos-host', 'macos-desktop', 'worktree'],
     requiresPreflight: true,
     localCi: true,
     humanVisible: true,
@@ -138,7 +138,7 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     releasePlatform: 'macos',
     app: 'desktop',
     script: 'verify:macos-update',
-    resources: ['df-e2e', 'macos-desktop', 'worktree'],
+    resources: ['df-macos-e2e', 'macos-desktop', 'worktree'],
     requiresPreflight: true,
     localCi: false,
     humanVisible: true,
@@ -152,7 +152,7 @@ export const PRESSAY_GATE_DEFINITIONS = Object.freeze([
     releasePlatform: 'macos',
     app: 'desktop',
     script: 'verify:e2e',
-    resources: ['df-e2e', 'macos-desktop', 'worktree'],
+    resources: ['df-macos-e2e', 'macos-desktop', 'worktree'],
     requiresPreflight: true,
     localCi: true,
     humanVisible: true,

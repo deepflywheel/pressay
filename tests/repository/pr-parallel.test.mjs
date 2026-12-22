@@ -360,7 +360,7 @@ test('iOS 排在前面时仍先运行两项桌面验证，iOS 与 Web 后续并�
     command('ios-host', 'ios-host'),
     command('web-e2e'),
     command('e2e', 'macos-desktop'),
-    command('macos-host', 'macos-desktop', 'df-host'),
+    command('macos-host', 'macos-desktop', 'df-macos-host'),
   ];
   const events = [];
   const records = await schedule(

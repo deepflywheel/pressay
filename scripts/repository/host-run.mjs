@@ -2,7 +2,7 @@
 /**
  * Run a command in an isolated host, and destroy it after completion.
  *
- * Default runs the Tier 3 contract test with Pressay. Always clones one copy from `df-host-base`.
+ * Default runs the Tier 3 contract test with Pressay. Always clones one copy from `df-macos-host-base`.
  * Copy: Tart's clone uses write-once replication, which completes in seconds. Additionally, the auxiliary function authorization and clean environment in the client are provided.
  * userData and the frontend that has never been used by humans are reproduced along with the snapshot. Any state left from the last run is also preserved.
  * ——Authorization drift, residual event taps, dirty clipboard——none of these can be transmitted to the next instance.
@@ -29,7 +29,6 @@ import {
   startVm,
   stopVm,
   tart,
-  vmExists,
   waitForSsh,
 } from '../../scripts/toolchain/scripts/host-vm/vm.mjs';
 
@@ -60,7 +59,7 @@ export const DEFAULT_COMMAND =
   );
 
 async function main() {
-  assertResourceLockContext(['df-host', 'macos-desktop', 'worktree'], repoRootPath());
+  assertResourceLockContext(['df-macos-host', 'macos-desktop', 'worktree'], repoRootPath());
   const keep = process.argv.includes('--keep');
   const custom = process.argv.slice(2).find((argument) => !argument.startsWith('--'));
   const command = custom ?? DEFAULT_COMMAND;
@@ -68,7 +67,7 @@ async function main() {
 
   if (route.route === 'host') {
     if (keep || custom) {
-      throw new Error('没有 df-host 客机时不支持 --keep 或自定义客机命令');
+      throw new Error('没有 df-macos-host 客机时不支持 --keep 或自定义客机命令');
     }
     console.warn(
       `[host-vm] ${route.localHostName} 没有 ${BASE_VM}，回退当前宿主；` +
@@ -80,7 +79,6 @@ async function main() {
   }
   console.log(`[host-vm] ${route.localHostName} 使用 ${BASE_VM} 客机`);
 
-  if (vmExists(RUNNER_VM)) tart(['delete', RUNNER_VM], { stdio: 'ignore' });
   console.log(`[host-vm] 从 ${BASE_VM} clone 一次性副本`);
   if (tart(['clone', BASE_VM, RUNNER_VM]).status !== 0) throw new Error('clone 失败');
 

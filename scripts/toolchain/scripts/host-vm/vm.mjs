@@ -9,7 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
 /**
@@ -33,15 +33,15 @@ import path from 'node:path';
  *    Unable to connect to WindowServer; logging out via `launchctl asuser`.
  */
 
-export const BASE_VM = 'df-host-base';
-export const RUNNER_VM = 'df-host-runner';
+export const BASE_VM = 'df-macos-host-base';
+export const RUNNER_VM = `df-macos-host-run-${process.pid}-${Date.now()}`;
 export const BASE_IMAGE = 'ghcr.io/cirruslabs/macos-sequoia-base:latest';
 
 /** The established credentials of the cirruslabs base image; the guest machine is disposable and does not carry any confidential information. */
 export const GUEST_USER = 'admin';
 const GUEST_PASSWORD = 'admin';
 
-const keyDirectory = path.resolve(import.meta.dirname, '../../../../artifacts/host-vm/keys');
+const keyDirectory = path.join(homedir(), '.config/deepflywheel/host-vm');
 export const keyPath = process.env.DF_HOST_VM_SSH_KEY || path.join(keyDirectory, 'id_ed25519');
 
 /** Replicable local states such as aircraft logs; not stored in the warehouse, and not a factual source. */
@@ -76,7 +76,7 @@ export function vmExists(name) {
  */
 export function ensureKey() {
   if (existsSync(keyPath)) return;
-  mkdirSync(keyDirectory, { recursive: true });
+  mkdirSync(path.dirname(keyPath), { recursive: true, mode: 0o700 });
   const generated = spawnSync(
     'ssh-keygen',
     ['-t', 'ed25519', '-N', '', '-C', 'deepflywheel-host-vm', '-f', keyPath],
@@ -89,7 +89,7 @@ export function ensureKey() {
 /** One-time askpass: Used only once before loading the public key into the passenger aircraft. */
 function askpassScript() {
   const script = path.join(keyDirectory, 'askpass.sh');
-  mkdirSync(keyDirectory, { recursive: true });
+  mkdirSync(keyDirectory, { recursive: true, mode: 0o700 });
   writeFileSync(script, `#!/bin/sh\necho '${GUEST_PASSWORD}'\n`);
   chmodSync(script, 0o700);
   return script;
@@ -173,7 +173,7 @@ export function runHostSsh(
     wait = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500),
   } = {},
 ) {
-  const directory = mkdtempSync(path.join(tmpdir(), 'df-host-ssh-'));
+  const directory = mkdtempSync(path.join(tmpdir(), 'df-macos-host-ssh-'));
   try {
     for (let attempt = 1; ; attempt++) {
       const log = path.join(directory, String(attempt));

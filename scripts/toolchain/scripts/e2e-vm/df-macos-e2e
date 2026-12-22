@@ -1,17 +1,17 @@
 #!/bin/bash
-# df-e2e — macOS desktop E2E test runner (implemented in the repository, manual entry: pnpm run pressay:ops:e2e-vm).
+# df-macos-e2e — macOS desktop E2E test runner (implemented in the repository, manual entry: pnpm run pressay:ops:e2e-vm).
 #
 # Scope: E2E macOS desktop, global shortcut testing, and system input injection testing run in the Tart guest machine.
 # Web and browser extensions' end-to-end testing is conducted on the host; platform-specific routing follows the unified repository the verification rules.
 # The access points are used in pnpm run verify --gate e2e and verify --gate macos-update; they are entered into the guest machine through this script.
 #
-#   df-e2e run <host-dir> [--build '<host compilation>'] [--warm] -- <commands within VM>
+#   df-macos-e2e run <host-dir> [--build '<host compilation>'] [--warm] -- <commands within VM>
 #       For official operation, use a clean, one-time runner; channel detection → host compilation → SSH image → run inside the VM → recycling → termination
 #       --warm is only for manual iteration, reusable live versions can be discarded; it is not used at the official gate.
-#   df-e2e up | down | status | reset | shell | cache-gc | init-base | selftest | doctor
+#   df-macos-e2e up | down | status | reset | shell | cache-gc | init-base | selftest | doctor
 #
 # Local status (lock, base identity, cache attestation, per-round product receipt) is down
-# ${XDG_STATE_HOME:-~/.local/state}/df-e2e-vm, can be regenerated, not a factual source.
+# ${XDG_STATE_HOME:-~/.local/state}/df-macos-e2e-vm, can be regenerated, not a factual source.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -19,25 +19,27 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd -P)"
 DF_TEST_PRODUCT=pressay
 export DF_TEST_PRODUCT
 STATE_HOME="$REPO_ROOT/artifacts/e2e-vm"
+# Only the explicit bootstrap may publish a machine-wide, stopped base.
 export TART_HOME="$REPO_ROOT/artifacts/tart"
+if [[ "${1:-}" == init-base ]]; then export TART_HOME="$HOME/.tart"; fi
 
-# Local VM Naming Convention: df-<channel>-<role>[-<n>]
-#   channel = The name of the channel that owns it (The channel for df-e2e is e2e).
-#   role ∈ base|cache|live|runner|scratch
+# Local VM Naming Convention: df-macos-<channel>-<role>[-<n>]
+#   channel = The name of the channel that owns it (The channel for df-macos-e2e is e2e).
+#   role ∈ base|cache|live|run|scratch
 #   "Live" refers to persistent live objects, while "runner" refers to one-time copies that are destroyed after execution—they have different life cycles, so the names must be distinguished.
 #   Seeing the runner, one knows it will disappear at any moment, and nothing should be stored within it.
 #   The role suffix is always explicitly specified; bare names are not allowed. Bare names sound like "master," while the live entity is precisely the one that can be discarded at any time.
 #   The name must point the danger gradient in the correct direction (reset destroys live, not base).
 # The name is derived from NS rather than being fixed in various places; therefore, the specification is structured, rather than consisting of scattered literal quantities.
-NS="df-e2e"
+NS="df-macos-e2e"
 BASE_VM="$NS-base"                   # Immutable OS/toolchain seed, never executed
-RUNNER_VM="$NS-runner"               # Formal Gate: Each round of cloning will be terminated after completion.
+RUNNER_VM="$NS-run-$$"               # Formal Gate: Each round of cloning will be terminated after completion.
 LIVE_VM="$NS-live"                   # Manual --warm iteration; no formal delivery evidence generated
 GUEST_USER="admin"
 GUEST_WORK="/Users/$GUEST_USER/work"
 GUEST_REPO="$GUEST_WORK/run"
 GUEST_STATE="$GUEST_REPO/artifacts/e2e-vm/state"
-GUEST_SEED_MANIFEST="$GUEST_REPO/node_modules/.df-e2e-seed.manifest"
+GUEST_SEED_MANIFEST="$GUEST_REPO/node_modules/.df-macos-e2e-seed.manifest"
 TART="$(command -v tart || echo /opt/homebrew/bin/tart)"
 HOST_RSYNC="$(command -v /opt/homebrew/bin/rsync || command -v rsync)"
 STATE_DIR="$STATE_HOME/state"
@@ -70,9 +72,11 @@ TIMING_ZERO=0
 TIMING_START=0
 ACTIVE_BASE_INSTANCE=""
 
-SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
+# This dedicated identity is never copied into the checkout or guest.
+SSH_KEY="$HOME/.config/deepflywheel/df-macos-e2e/id_ed25519"
+SSH_OPTS=(-i "$SSH_KEY" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
           -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=8)
-RSYNC_SSH="ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=8"
+RSYNC_SSH="ssh -i '$SSH_KEY' -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=8"
 
 # Excluded during synchronization, there are only three categories:
 #   - node_modules: The pnpm symbolic link points to the host's absolute path and host store. This needs to be disconnected. The guest has its own copy that is mirrored.
@@ -86,9 +90,9 @@ EXCLUDES=(node_modules .git AGENTS.md CLAUDE.md constitution .turbo .next .venv
           '**/android/**/build/***' '**/android/**/.cxx/***'
           '**/ios/build/***' '**/mobile/audio/build/***')
 
-log()  { printf '\033[36m[df-e2e]\033[0m %s\n' "$*" >&2; }
-warn() { printf '\033[33m[df-e2e]\033[0m %s\n' "$*" >&2; }
-die()  { printf '\033[31m[df-e2e]\033[0m %s\n' "$*" >&2; exit 1; }
+log()  { printf '\033[36m[df-macos-e2e]\033[0m %s\n' "$*" >&2; }
+warn() { printf '\033[33m[df-macos-e2e]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[31m[df-macos-e2e]\033[0m %s\n' "$*" >&2; exit 1; }
 
 # Keep timing data even when startup fails before a guest can return a receipt.
 # All elapsed times use one host clock. Guest wall clocks can differ.
@@ -130,7 +134,7 @@ try: vms = json.load(sys.stdin)
 except Exception: sys.exit(3)
 for v in vms:
     if v.get('Name') == '$name':
-        print('yes' if ('$want' == 'exists' or v.get('Running')) else 'no'); break
+        print('yes' if ('$want' == 'exists' or v.get('Running') or str(v.get('State','')).lower() == 'running') else 'no'); break
 else: print('no')
 " 2>/dev/null)" && [[ -n "$out" ]] && { [[ "$out" == yes ]]; return; }
     sleep 1
@@ -151,8 +155,10 @@ gssh() {
 acquire_channel_lock() {
   mkdir -p "$STATE_DIR"
   exec 9>"$CHANNEL_LOCK"
-  /usr/bin/lockf -t 0 9 || die "df-e2e 通道正在使用；run/up/down/reset/shell/cache-gc 不得并行"
-  printf '%s\n' "$$" 1>&9
+  /usr/bin/lockf -t 0 9 || die "df-macos-e2e 通道正在使用；run/up/down/reset/shell/cache-gc 不得并行"
+  if [[ "${1:-}" == run ]]; then
+    printf '%s\n' "$$" > "$STATE_DIR/runner.pid"
+  fi
   LOCK_HELD=1
 }
 
@@ -213,6 +219,28 @@ wait_ssh() {
   return 1
 }
 
+# The initial image contains the Tart guest agent, but no host SSH keys.
+# Use the VM name to install only the public key before the first SSH check.
+bootstrap_ssh() {
+  local name="$1" deadline=$((SECONDS + 180))
+  if [[ ! -f "$SSH_KEY" ]]; then
+    (umask 077; mkdir -p "$(dirname "$SSH_KEY")")
+    ssh-keygen -q -t ed25519 -N '' -C "$NS" -f "$SSH_KEY"
+  fi
+  local public_key
+  public_key="$(ssh-keygen -y -f "$SSH_KEY")"
+  until "$TART" exec "$name" /usr/bin/sudo -n -H -u "$GUEST_USER" /bin/sh -c '
+    set -eu
+    umask 077
+    mkdir -p "$HOME/.ssh"
+    file="$HOME/.ssh/authorized_keys"
+    grep -qxF "$1" "$file" 2>/dev/null || printf "%s\n" "$1" >> "$file"
+  ' sh "$public_key" 2>>"$STATE_DIR/$name.log"; do
+    ((SECONDS < deadline)) || die "Tart guest agent failed to initialize $name"
+    sleep 2
+  done
+}
+
 start_vm() {
   local name="$1" started nonce returned
   vm_exists "$name" || die "客机不存在：$name"
@@ -220,7 +248,8 @@ start_vm() {
   "$TART" set "$name" --random-mac >/dev/null
   started="$(date +%s)"
   mkdir -p "$STATE_DIR"
-  nohup "$TART" run "$name" --no-graphics >"$STATE_DIR/$name.log" 2>&1 &
+  nohup "$TART" run "$name" --no-graphics --no-clipboard >"$STATE_DIR/$name.log" 2>&1 &
+  if [[ "${2:-}" == bootstrap ]]; then bootstrap_ssh "$name"; fi
   wait_ssh "$name" 180 "$started" || die "客机 $name SSH 未就绪；见 $STATE_DIR/$name.log"
   nonce="$(uuidgen)"
   gssh "sudo scutil --set LocalHostName $(remote_quote "$name") >/dev/null && mkdir -p $(remote_quote "$GUEST_STATE") && printf '%s' $(remote_quote "$nonce") > $(remote_quote "$GUEST_STATE/run-nonce")"
@@ -357,7 +386,7 @@ def install_inputs(path):
     return json.dumps(projected, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
 digest = hashlib.sha256()
 digest.update(f"electron={seed['electron']}\n".encode())
-digest.update(f"df-e2e-seed-schema={schema}\nplatform=darwin\narch=arm64\n".encode())
+digest.update(f"df-macos-e2e-seed-schema={schema}\nplatform=darwin\narch=arm64\n".encode())
 for path in sorted(selected, key=lambda item: item.relative_to(root).as_posix()):
     relative = path.relative_to(root).as_posix().encode()
     content = install_inputs(path)
@@ -598,7 +627,7 @@ resolve_base_os_build() {
     return 0
   fi
   txn="$(date +%s)-$$"
-  probe="df-scratch-e2e-os-$txn"
+  probe="df-macos-e2e-scratch-os-$txn"
   SEED_SCRATCH_VMS+=("$probe")
   "$TART" clone "$BASE_VM" "$probe"
   start_vm "$probe"
@@ -611,7 +640,7 @@ resolve_base_os_build() {
 }
 
 cache_attestation_for() { printf '%s/%s.attestation' "$CACHE_STATE_DIR" "$1"; }
-cache_vm_for() { printf '%s-%s' "$CACHE_PREFIX" "${1:0:48}"; }
+cache_vm_for() { printf '%s-%s' "$CACHE_PREFIX" "${1:0:40}"; }
 
 write_cache_attestation() {
   local file="$1" mode="$2" now published
@@ -662,8 +691,8 @@ build_seed_cache() {
   local host_repo="$1" repo_key="$2"
   local txn candidate proof attestation legacy_input legacy_full install_mode="online" source_vm="$BASE_VM" warm
   txn="$(date +%s)-$$"
-  candidate="df-scratch-e2e-seed-$txn"
-  proof="df-scratch-e2e-proof-$txn"
+  candidate="df-macos-e2e-scratch-seed-$txn"
+  proof="$RUNNER_VM"
   SEED_SCRATCH_VMS+=("$candidate" "$proof")
   attestation="$(cache_attestation_for "$ACTIVE_SEED_FULL")"
   stop_vm "$LIVE_VM"
@@ -707,7 +736,7 @@ build_seed_cache() {
   # Only a verified ZIP crosses the host/guest boundary. The guest's own
   # package metadata authenticates the transfer before the offline install.
   phase electron-cache
-  local prepared archive staged="$GUEST_WORK/.df-e2e-electron-$txn.zip"
+  local prepared archive staged="$GUEST_WORK/.df-macos-e2e-electron-$txn.zip"
   prepared="$(node "$host_repo/scripts/verification/e2e/electron-seed.mjs" prepare)"
   ACTIVE_SEED_ELECTRON="${prepared%%$'\n'*}"
   archive="${prepared#*$'\n'}"
@@ -752,10 +781,10 @@ build_seed_cache() {
 
 ensure_seed_cache() {
   local host_repo="$1" repo_key="$2" attestation instance os_build
-  vm_exists "$BASE_VM" || die "黄金 OS seed $BASE_VM 不存在；运行 df-e2e doctor 查看安全重建入口"
+  vm_exists "$BASE_VM" || die "黄金 OS seed $BASE_VM 不存在；运行 df-macos-e2e doctor 查看安全重建入口"
   mkdir -p "$CACHE_STATE_DIR"
   REPO_IMPL_REL="$(impl_rel_for "$host_repo")"
-  GUEST_SEED_MANIFEST="$GUEST_REPO/$REPO_IMPL_REL/node_modules/.df-e2e-seed.manifest"
+  GUEST_SEED_MANIFEST="$GUEST_REPO/$REPO_IMPL_REL/node_modules/.df-macos-e2e-seed.manifest"
   ACTIVE_SEED_INPUT="$(dependency_input_hash "$host_repo")"
   ACTIVE_SEED_NODE="$(expected_node_version "$host_repo")"
   ACTIVE_SEED_PNPM="$(expected_pnpm_version "$host_repo")"
@@ -847,7 +876,7 @@ cmd_run() {
       *) break ;;
     esac
   done
-  (( $# )) || die "用法：df-e2e run <host-dir> [--build '<host 编译命令>'] -- <VM 内命令...>"
+  (( $# )) || die "用法：df-macos-e2e run <host-dir> [--build '<host 编译命令>'] -- <VM 内命令...>"
   [[ "$formal" == 1 && "$warm" == 1 ]] && die "正式门禁禁止 warm 会话；清除 DF_E2E_WARM 或 --warm"
   [[ "$warm" == 1 && "$cold" == 1 ]] && die "--warm 与 --cold 不能同时使用"
 
@@ -859,7 +888,7 @@ cmd_run() {
   repo_key="$(repo_key_for "$host_repo")"
   guest_command="$(quote_argv "$@")"
 
-  acquire_channel_lock
+  acquire_channel_lock run
   trap cleanup_on_exit EXIT
   trap 'exit 130' INT TERM HUP
 
@@ -979,7 +1008,7 @@ ensure_live() {
       | xargs -0 ls -1t 2>/dev/null | head -n 1 | xargs -I{} sed -n 's/^cache_vm=//p' {} | head -n 1)"
   fi
   if [[ -z "$cache_vm" ]] || ! vm_exists "$cache_vm"; then
-    die "没有已证明的依赖 cache；先执行一次 df-e2e run"
+    die "没有已证明的依赖 cache；先执行一次 df-macos-e2e run"
   fi
   if ! vm_exists "$LIVE_VM"; then "$TART" clone "$cache_vm" "$LIVE_VM"; fi
   start_vm "$LIVE_VM"
@@ -1034,7 +1063,7 @@ cmd_shell() {
   ssh "${SSH_OPTS[@]}" "$GUEST_USER@$ACTIVE_IP"
 }
 cmd_rebase() {
-  die "禁止把跑过测试的 live 反向固化为 seed；依赖变化由 df-e2e run 自动在 clean candidate 中刷新"
+  die "禁止把跑过测试的 live 反向固化为 seed；依赖变化由 df-macos-e2e run 自动在 clean candidate 中刷新"
 }
 
 cmd_cache_gc() {
@@ -1068,7 +1097,7 @@ cmd_selftest() {
 }
 
 cmd_init_base() {
-  [[ "${1:-}" == --yes ]] || die "仅在 base 缺失时运行：df-e2e init-base --yes"
+  [[ "${1:-}" == --yes ]] || die "仅在 base 缺失时运行：df-macos-e2e init-base --yes"
   acquire_channel_lock
   trap cleanup_on_exit EXIT
   vm_exists "$BASE_VM" && die "$BASE_VM 已存在；不可覆盖不可变 base"
@@ -1077,22 +1106,22 @@ cmd_init_base() {
   node_version="$(expected_node_version "$REPO_ROOT")"
   pnpm_version="$(expected_pnpm_version "$REPO_ROOT")"
   txn="$(date +%s)-$$"
-  candidate="df-scratch-e2e-os-seed-$txn"
-  proof="df-scratch-e2e-os-proof-$txn"
+  candidate="df-macos-e2e-scratch-os-seed-$txn"
+  proof="df-macos-e2e-scratch-os-proof-$txn"
   SEED_SCRATCH_VMS+=("$candidate" "$proof")
   vm_exists "$source" || "$TART" pull "$source"
   "$TART" clone "$source" "$candidate"
-  "$TART" set "$candidate" --cpu 8 --memory 32768 --disk-size 140
-  start_vm "$candidate"
+  "$TART" set "$candidate" --cpu 6 --memory 16384 --disk-size 100
+  start_vm "$candidate" bootstrap
   scp "${SSH_OPTS[@]}" "$SCRIPT_DIR/provision-base.sh" "$GUEST_USER@$ACTIVE_IP:/tmp/provision-base.sh" >/dev/null
-  gssh "DF_VM_NAME=$(remote_quote "$candidate") DF_NODE_VERSION=$(remote_quote "$node_version") DF_PNPM_VERSION=$(remote_quote "$pnpm_version") bash /tmp/provision-base.sh"
+  gssh "DF_VM_NAME=$(remote_quote "$BASE_VM") DF_NODE_VERSION=$(remote_quote "$node_version") DF_PNPM_VERSION=$(remote_quote "$pnpm_version") bash /tmp/provision-base.sh"
   os_build="$(gssh 'sw_vers -buildVersion' | tr -d '[:space:]')"
-  gssh 'rm -rf ~/work/run ~/work/.df-e2e-sync; sync'
+  gssh 'rm -rf ~/work/run ~/work/.df-macos-e2e-sync; sync'
   stop_vm "$candidate" || die "OS candidate 未能停止"
   ACTIVE_VM=""; ACTIVE_IP=""
   "$TART" clone "$candidate" "$proof"
   start_vm "$proof"
-  gssh "test \"\$(node --version)\" = $(remote_quote "v$node_version") && test \"\$(pnpm --version)\" = $(remote_quote "$pnpm_version") && test -f ~/.df-e2e-provisioned" \
+  gssh "test \"\$(node --version)\" = $(remote_quote "v$node_version") && test \"\$(pnpm --version)\" = $(remote_quote "$pnpm_version") && test -f ~/.df-macos-e2e-provisioned" \
     || die "OS base proof 失败"
   if ! stop_vm "$proof" || ! delete_vm "$proof"; then die "OS proof 清理失败"; fi
   ACTIVE_VM=""; ACTIVE_IP=""
@@ -1105,13 +1134,13 @@ cmd_init_base() {
 # When adding a new channel, register a line here; otherwise, the user will be considered unregistered and subject to audit.
 channel_owner() {
   case "$1" in
-    e2e)  echo "scripts/toolchain/scripts/e2e-vm/df-e2e（macOS 桌面 E2E 客机通道，入口 pnpm run verify --gate e2e）" ;;
+    e2e)  echo "scripts/toolchain/scripts/e2e-vm/df-macos-e2e（macOS 桌面 E2E 客机通道，入口 pnpm run verify --gate e2e）" ;;
     host) echo "scripts/toolchain/scripts/host-vm/（AX 契约通道，入口 pnpm run verify --gate macos-host）" ;;
     *)    return 1 ;;
   esac
 }
 
-# Orphan VM's cannot be prevented by naming conventions—there have been instances in history where VMs without a host, like df-host-base, have existed.
+# Orphan VM's cannot be prevented by naming conventions—there have been instances in history where VMs without a host, like df-macos-host-base, have existed.
 # Holding a mirror without any script references. Prose specifications cannot stop them; this check can.
 # Only audit df-prefix: The repository only has its own channel host; other Tart VMs on other machines are not under the jurisdiction of this channel.
 audit_names() {
@@ -1126,17 +1155,17 @@ for v in vms:
   while IFS= read -r n; do
     [[ -z "$n" ]] && continue
     case "$n" in
-      df-scratch-*)
+      df-macos-e2e-scratch-*|df-macos-host-scratch-*)
         echo "  $n — 手工试验 VM，允许存在；确认无用即可 tart delete" ;;
-      df-*-base|df-*-live|df-*-live-[0-9]*|df-*-runner|df-e2e-cache-[0-9a-f]*)
-        ch="${n#df-}"; ch="${ch%%-*}"
+      df-macos-*-base|df-macos-*-live|df-macos-*-run-[0-9]*|df-macos-e2e-cache-[0-9a-f]*)
+        ch="${n#df-macos-}"; ch="${ch%%-*}"
         if owner="$(channel_owner "$ch")"; then
           echo "  $n — OK（owner: ${owner}）"
         else
-          echo "  $n — ⚠ channel「${ch}」未登记；在 df-e2e 的 channel_owner() 里登记，确无用途再删"; bad=1
+          echo "  $n — ⚠ channel「${ch}」未登记；在 df-macos-e2e 的 channel_owner() 里登记，确无用途再删"; bad=1
         fi ;;
-      df-*)
-        echo "  $n — ⚠ 不符合 df-<channel>-<role> 规范；确无用途请删除"; bad=1 ;;
+      df-macos-*)
+        echo "  $n — ⚠ 不符合 df-macos-<channel>-<role> 规范；确无用途请删除"; bad=1 ;;
       *)
         echo "  $n — 非本通道客机，忽略" ;;
     esac
@@ -1156,16 +1185,16 @@ audit_hostname() {
     echo "  guest LocalHostName = $hn ✅  → ssh $GUEST_USER@$name.local"
   else
     echo "  ⚠ guest LocalHostName = ${hn:-?}，应为 $name"
-    echo "    修：df-e2e shell 后 sudo scutil --set LocalHostName $name"
+    echo "    修：df-macos-e2e shell 后 sudo scutil --set LocalHostName $name"
   fi
 }
 
 cmd_doctor() {
   cmd_status
   echo
-  echo "VM 命名审计（规范 df-<channel>-<role>[-<n>]）："
-  echo "  role：base=黄金镜像不运行  live=常驻活体  runner=一次性副本  scratch=手工试验"
-  echo "  不得手工建 VM；确需试验用 df-scratch-<日期> 并自行删除。新增通道在 channel_owner() 登记。"
+  echo "VM 命名审计（规范 df-macos-<channel>-<role>[-<n>]）："
+  echo "  role：base=黄金镜像不运行  live=常驻活体  run-<id>=一次性副本  scratch=手工试验"
+  echo "  不得手工建 VM；确需试验用 df-macos-e2e-scratch-<日期> 并自行删除。新增通道在 channel_owner() 登记。"
   audit_names || true
   echo
   echo "名字即地址："
@@ -1178,6 +1207,11 @@ cmd_doctor() {
   echo "VM 日志：$STATE_DIR/<vm-name>.log"
 }
 
+# Read-only status and manual cleanup must address the last formal run.
+if [[ "${1:-}" != run && -f "$STATE_DIR/runner.pid" ]]; then
+  last_pid="$(cat "$STATE_DIR/runner.pid")"
+  if [[ "$last_pid" =~ ^[0-9]+$ ]]; then RUNNER_VM="$NS-run-$last_pid"; fi
+fi
 case "${1:-}" in
   run)    shift; cmd_run "$@" ;;
   up)     cmd_up ;;

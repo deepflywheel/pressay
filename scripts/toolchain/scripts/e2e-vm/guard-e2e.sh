@@ -9,7 +9,7 @@
 # E2E elegant session of Web and browser plugins (headless or with a single browser window, using DevTools protocol for button interactions).
 #   Always running on the host, this hook is released.
 # Desktop App (focus grabbing, event tapping, cursor injection) and Mobile Toolchain (xcodebuild/detox/maestro/appium)
-#   Any attempt to initiate conversations or exploit host resources will be intercepted, and only routing channels such as df-e2e are allowed.
+#   Any attempt to initiate conversations or exploit host resources will be intercepted, and only routing channels such as df-macos-e2e are allowed.
 # It's unclear which target the recursive execution is targeting (pnpm -r, turbo run without --filter). It should be blocked under the worst-case scenario.
 set -uo pipefail
 
@@ -62,9 +62,9 @@ for key in ("cwd", "working_directory", "workdir"):
 # The rejection message is a repair guide for the agent. Writing down the bypass method is equivalent to having no guard.
 [[ "${DF_E2E_ALLOW_HOST:-}" == "1" ]] && exit 0
 
-# Those that have already passed through the df-e2e channel, proceed (the channel command line will include words like playwright):
+# Those that have already passed through the df-macos-e2e channel, proceed (the channel command line will include words like playwright):
 # Script path in the warehouse, or root command pressay:ops:e2e-vm.
-if printf '%s' "$CMD" | grep -Eq '(^|[;&|]|\s)([[:alnum:]/._~-]*/)?df-e2e(\s|$)|(^|\s)pressay:ops:e2e-vm(\s|$)'; then
+if grep -Eq <<< "$CMD" '(^|[;&|]|\s)([[:alnum:]/._~-]*/)?df-macos-e2e(\s|$)|(^|\s)pressay:ops:e2e-vm(\s|$)'; then
   exit 0
 fi
 
@@ -91,30 +91,30 @@ AMBIGUOUS_RE='(^|[;&|(]|\s)pnpm(\s[^;&|]*)?\s(-r|--recursive)(\s|$)'
 
 # Always blocked, regardless of E2E: Directly SSHing to the E2E host is a route bypass.
 always_blocked() {
-  if printf '%s' "$1" | grep -Eq '\bssh\b' \
-     && printf '%s' "$1" | grep -Eq 'admin@' \
-     && printf '%s' "$1" | grep -Eq 'df-e2e-(live|runner)|tart ip df-e2e|192\.168\.64\.'; then
+  if grep -Eq <<< "$1" '\bssh\b' \
+     && grep -Eq <<< "$1" 'admin@' \
+     && grep -Eq <<< "$1" 'df-macos-e2e-(live|run-[0-9]+)|tart ip df-macos-e2e|192\.168\.64\.'; then
     return 0
   fi
   # Mobile toolchain, the guest internal entry itself is an execution action; there is no need for an E2E designation either.
-  printf '%s' "$1" | grep -Eq "$SESSION_RE" \
-    && printf '%s' "$1" | grep -Eq '(detox|maestro)\s+test|(cypress|wdio)\s+run|appium|integration_test|xcodebuild|run-desktop-e2e\.mjs\s+--guest'
+  grep -Eq <<< "$1" "$SESSION_RE" \
+    && grep -Eq <<< "$1" '(detox|maestro)\s+test|(cypress|wdio)\s+run|appium|integration_test|xcodebuild|run-desktop-e2e\.mjs\s+--guest'
 }
 
 turbo_without_filter() {
-  printf '%s' "$1" | grep -Eq '(^|[;&|(]|\s)(turbo|node\s+[^;&|]*turbo\.mjs[^[:space:]]*)\s+run\s' \
-    && ! printf '%s' "$1" | grep -Eq -- '--filter'
+  grep -Eq <<< "$1" '(^|[;&|(]|\s)(turbo|node\s+[^;&|]*turbo\.mjs[^[:space:]]*)\s+run\s' \
+    && ! grep -Eq <<< "$1" -- '--filter'
 }
 
 matches() {
   local text="$1"
   always_blocked "$text" && return 0
-  printf '%s' "$text" | grep -Eq "$E2E_RE" || return 1
+  grep -Eq <<< "$text" "$E2E_RE" || return 1
   # Yes, E2E execution: target active session, target unclear, or cwd itself is in the desktop/mobile directory, all are blocked.
-  printf '%s' "$text" | grep -Eq "$SESSION_RE" && return 0
-  printf '%s' "$text" | grep -Eq "$AMBIGUOUS_RE" && return 0
+  grep -Eq <<< "$text" "$SESSION_RE" && return 0
+  grep -Eq <<< "$text" "$AMBIGUOUS_RE" && return 0
   turbo_without_filter "$text" && return 0
-  printf '%s' "$CWD" | grep -Eq 'apps/(desktop|mobile)(/|$)' && return 0
+  grep -Eq <<< "$CWD" 'apps/(desktop|mobile)(/|$)' && return 0
   return 1
 }
 
@@ -125,9 +125,9 @@ matches() {
 HUMAN_IDENTITY_RE='dev@df\.test|DF_DEV_TEST_ACCOUNT_EMAIL'
 AUTOMATION_RE='playwright|puppeteer|chromium|launchPersistentContext|webdriver|selenium|cypress|detox|maestro|appium|xcrun\s+simctl|adb\s+shell'
 human_identity_in_automation() {
-  printf '%s' "$1" | grep -Eqi "$HUMAN_IDENTITY_RE" \
-    && printf '%s' "$1" | grep -Eqi "$AUTOMATION_RE" \
-    && ! printf '%s' "$1" | grep -Eq '(^|[;&|(]|\s)(grep|rg|cat|sed|head|tail|less|git)\s'
+  grep -Eqi <<< "$1" "$HUMAN_IDENTITY_RE" \
+    && grep -Eqi <<< "$1" "$AUTOMATION_RE" \
+    && ! grep -Eq <<< "$1" '(^|[;&|(]|\s)(grep|rg|cat|sed|head|tail|less|git)\s'
 }
 
 human_identity_hit=0

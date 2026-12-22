@@ -116,7 +116,7 @@ if (locked) {
           '--candidate-root',
           path.dirname(manifestFile),
         ],
-        { cwd: root, resources: ['df-e2e', 'macos-desktop', 'worktree'], stdio: 'inherit' },
+        { cwd: root, resources: ['df-macos-e2e', 'macos-desktop', 'worktree'], stdio: 'inherit' },
       );
       if (result.error || result.status !== 0) throw new Error('macOS 实际候选安装升级失败');
       actualGates.push('macos-update');

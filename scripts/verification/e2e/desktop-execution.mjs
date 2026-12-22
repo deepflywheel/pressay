@@ -42,7 +42,7 @@ export function assertPressayRunToken(runToken) {
 export function assertPressayGuestContext({ gitMetadataPresent }) {
   if (gitMetadataPresent) {
     throw new Error(
-      'Pressay guest runner 拒绝在带 .git 的宿主工作树执行；必须通过 df-e2e 进入客机镜像',
+      'Pressay guest runner 拒绝在带 .git 的宿主工作树执行；必须通过 df-macos-e2e 进入客机镜像',
     );
   }
 }
@@ -53,24 +53,24 @@ export function assertPressayDesktopExecution(
   repositoryRoot,
   { run = spawnSync, platform = process.platform } = {},
 ) {
-  if (!['df-host', 'df-e2e'].includes(channel) || platform !== 'darwin')
+  if (!['df-macos-host', 'df-macos-e2e'].includes(channel) || platform !== 'darwin')
     throw new Error('macOS workload 执行上下文无效');
   const hypervisor = run('/usr/sbin/sysctl', ['-n', 'kern.hv_vmm_present'], { encoding: 'utf8' });
   const guestRoot =
-    channel === 'df-host' ? '/Users/admin/work/pressay-host' : '/Users/admin/work/run';
+    channel === 'df-macos-host' ? '/Users/admin/work/pressay-host' : '/Users/admin/work/run';
   if (
     hypervisor.status === 0 &&
     hypervisor.stdout.trim() === '1' &&
     path.resolve(repositoryRoot) === guestRoot
   ) {
-    if (channel === 'df-e2e')
+    if (channel === 'df-macos-e2e')
       assertPressayGuestContext({
         gitMetadataPresent: existsSync(path.join(repositoryRoot, '.git')),
       });
     return;
   }
   // The development work tree cannot impersonate the host machine; the host rollback must be carried out by a still-running locked runner.
-  const route = channel === 'df-host' ? resolveHostVmRoute(run) : resolveE2ERoute(run);
+  const route = channel === 'df-macos-host' ? resolveHostVmRoute(run) : resolveE2ERoute(run);
   if (route.route !== 'host')
     throw new Error('已配置客机，禁止在宿主直接运行 workload；请使用产品 verify --gate');
   assertResourceLockContext([channel, 'macos-desktop', 'worktree'], repositoryRoot, { run });

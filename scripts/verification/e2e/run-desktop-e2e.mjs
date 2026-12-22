@@ -30,7 +30,7 @@ import {
  * The user is currently positioned at (the verification rules). Therefore, this script only performs operations related to that location.
  * Three things, all following the hard rules of machine routing:
  *
- * The channel entry is fixed within the repository (scripts/toolchain/scripts/e2e-vm/df-e2e); Tart and its base image jointly determine whether the local machine has an E2E client.
+ * The channel entry is fixed within the repository (scripts/toolchain/scripts/e2e-vm/df-macos-e2e); Tart and its base image jointly determine whether the local machine has an E2E client.
  * If there are passenger aircraft, they must be entered; if there are no passenger aircraft, the same build and test process will be executed on the host.
  * Named Machine (machine-capabilities.mjs) declares the passenger aircraft as a mandatory capability; no backtracking from the host is allowed in case of missing or failed capabilities.
  * Once the passenger aircraft is selected, any doctor, synchronization, or workload failures will result in a direct failure, without any possibility of reverting.
@@ -67,7 +67,7 @@ if (process.argv[2] === '--guest') {
 const runToken = randomUUID();
 const route = resolveE2ERoute();
 if (route.route === 'guest') {
-  console.log(`[pressay-e2e] ${route.localHostName} 使用 df-e2e 客机`);
+  console.log(`[pressay-e2e] ${route.localHostName} 使用 df-macos-e2e 客机`);
   const result = spawnSync(channelBinary, createPressayChannelRunArgs(gitRoot, runToken), {
     cwd: gitRoot,
     stdio: 'inherit',
@@ -75,7 +75,7 @@ if (route.route === 'guest') {
   if (result.status !== 0) process.exit(result.status ?? 1);
 } else {
   console.warn(
-    `[pressay-e2e] ${route.localHostName} 没有 df-e2e 客机，回退宿主；` +
+    `[pressay-e2e] ${route.localHostName} 没有 df-macos-e2e 客机，回退宿主；` +
       '测试可能征用前台窗口与全局输入资源',
   );
   const built = spawnSync('/bin/sh', ['-c', createPressayE2EBuildCommand()], {
