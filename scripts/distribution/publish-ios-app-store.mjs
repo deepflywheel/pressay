@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { checkIosAttestation } from './ios-attestation.mjs';
 import { fileURLToPath } from 'node:url';
 
 const appRoot = fileURLToPath(new URL('../../apps/mobile', import.meta.url));
@@ -31,6 +32,8 @@ run(path.resolve(appRoot, '../../scripts/toolchain/scripts/verification.mjs'), [
   'ios-ticket-lifecycle',
 ]);
 run('verify-ios-physical-device.mjs');
+// Check before changing store metadata. Direct submission repeats the check at the final gate.
+checkIosAttestation();
 // Review and reuse the same Archive and build verified in TestFlight; rebuilding will render the binary evidence invalid.
 for (const command of ['sync', 'age-rating', 'commercial', 'screenshots']) {
   run('app-store-connect.mjs', [command]);

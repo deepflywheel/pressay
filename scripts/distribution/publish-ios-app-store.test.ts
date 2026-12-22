@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -27,6 +28,13 @@ it('正式 App Store 发布先核对完整条款再运行生命周期和真机�
     'ios-ticket-lifecycle',
   ]);
   expect(calls[2][1][0]).toMatch(/verify-ios-physical-device\.mjs$/u);
+  expect(calls[3][1]).toEqual([
+    fileURLToPath(new URL('./transaction/attestation.mjs', import.meta.url)),
+    'check',
+    '--platforms',
+    'ios',
+  ]);
+  expect(calls[4][1][1]).toBe('sync');
   expect(calls.some((call) => call[1][0].endsWith('/release-ios.mjs'))).toBe(false);
   expect(calls.some((call) => call[1].includes('submit-review'))).toBe(true);
 });
@@ -66,4 +74,18 @@ it('产品提审入口只复用已验证的候选', () => {
   expect(publisher).toContain('APPLE_APP_STORE_RELEASE_APPROVED');
   expect(publisher).not.toContain('retarget-candidate');
   expect(publisher).not.toContain('rename-version');
+});
+
+it.each([
+  { status: 1, signal: null },
+  { status: null, signal: 'SIGTERM' },
+  { status: null, error: new Error('spawn failed') },
+])('人工确认进程失败或中断时禁止同步商店资料和提交审核（%j）', async (failure) => {
+  spawn.mockImplementation((_node, [script]) =>
+    script.endsWith('/attestation.mjs') ? failure : { status: 0 },
+  );
+  await expect(import('./publish-ios-app-store.mjs')).rejects.toThrow(/attestation|spawn failed/u);
+  expect(spawn.mock.calls.some(([, [script]]) => script.endsWith('/app-store-connect.mjs'))).toBe(
+    false,
+  );
 });
