@@ -21,6 +21,7 @@ export default tseslint.config(
       '**/build/**',
       '**/.astro/**',
       '**/node_modules/**',
+      'apps/mobile/harmony/**/oh_modules/**',
       '**/native/mac-helper/build/**',
     ],
   },

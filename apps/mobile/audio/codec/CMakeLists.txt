@@ -63,4 +63,8 @@ if(NOT ANDROID AND NOT OHOS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
  add_executable(recording-test recording.test.c)
  target_link_libraries(recording-test PRIVATE pressay-recording)
  add_test(NAME recording-roundtrip COMMAND recording-test "${CMAKE_BINARY_DIR}/roundtrip.ogg")
+ add_custom_target(check-recording
+  COMMAND "${CMAKE_CTEST_COMMAND}" --output-on-failure --no-tests=error
+  DEPENDS recording-test
+  VERBATIM)
 endif()

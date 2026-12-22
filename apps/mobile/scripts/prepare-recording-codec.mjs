@@ -108,8 +108,7 @@ if (platform === 'test') {
     ],
     { stdio: 'inherit' },
   );
-  execFileSync('cmake', ['--build', build, '--target', 'recording-test', '--parallel', '4'], {
+  execFileSync('cmake', ['--build', build, '--target', 'check-recording', '--parallel', '4'], {
     stdio: 'inherit',
   });
-  execFileSync('ctest', ['--test-dir', build, '--output-on-failure'], { stdio: 'inherit' });
 }
