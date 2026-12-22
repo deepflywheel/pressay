@@ -95,7 +95,8 @@ die()  { printf '\033[31m[df-e2e]\033[0m %s\n' "$*" >&2; exit 1; }
 phase() {
   [[ -n "$TIMING_FILE" ]] || return 0
   local next="$1" status="${2:-0}" now duration
-  now="$(python3 -c 'import time; print(time.monotonic_ns() // 1000000)')" || return 1
+  # macOS Python 3.9 gives monotonic_ns() a different origin in every process.
+  now="$(python3 -c 'import time; print(time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000000)')" || return 1
   if [[ -n "$TIMING_PHASE" ]]; then
     duration=$((now - TIMING_START))
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$TIMING_PHASE" "$duration" "$((now - TIMING_ZERO))" \

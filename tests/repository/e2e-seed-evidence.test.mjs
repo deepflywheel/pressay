@@ -19,7 +19,7 @@ const simulate = String.raw`
   acquire_channel_lock() { :; }
   release_channel_lock() { :; }
   vm_exists() { [[ "$1" == "$BASE_VM" || -f "$CACHE_STATE_DIR/abcd.attestation" ]]; }
-  start_vm() { ACTIVE_VM="$1"; ACTIVE_IP=mock; }
+  start_vm() { sleep 0.05; ACTIVE_VM="$1"; ACTIVE_IP=mock; }
   vm_running() { :; }
   stop_vm() { :; }
   delete_vm() { :; }
@@ -62,7 +62,8 @@ function fixture(t) {
     let total = 0;
     for (const row of rows) {
       const [phase, duration, elapsed, exitCode, mode, hash] = row.split('\t');
-      assert.ok(Number(duration) >= 0);
+      assert.ok(Number(duration) >= 0, row);
+      if (phase === 'seed-boot') assert.ok(Number(duration) >= 45, row);
       total += Number(duration);
       assert.equal(Number(elapsed), total);
       assert.equal(hash, 'abcd');
