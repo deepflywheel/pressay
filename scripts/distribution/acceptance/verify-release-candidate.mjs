@@ -12,7 +12,11 @@ import { openWindowsHost } from '../../../scripts/toolchain/scripts/windows-host
 import { runWindowsPackageProbe } from '../../../apps/desktop/scripts/windows-package/run-windows-package-probe.mjs';
 import { clientTargets } from '../publish-release.mjs';
 import { verifyAndroidReleaseArtifacts } from '../../../apps/mobile/scripts/store/release-android.mjs';
-import { assertPressayReleaseSupport, verifyReleaseArchives } from './release-inputs.mjs';
+import {
+  assertPressayReleaseSupport,
+  candidateClients,
+  verifyReleaseArchives,
+} from './release-inputs.mjs';
 import { artifactSnapshot } from '../../../scripts/toolchain/scripts/acceptance/run.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -50,13 +54,13 @@ if (locked) {
   }
 } else {
   await verifyReleaseArchives(candidate, owned);
-  const platforms = candidate.platforms.filter((p) => ['macos', 'windows'].includes(p));
+  const platforms = candidateClients(candidate);
   const commands = plan({ profile: 'release', platforms }).filter(
     (step) => !['windows-package', 'macos-update'].includes(step.gateId),
   );
   run(commands, { profile: 'release', platforms, frozenCandidate: file });
   const actualGates = [];
-  for (const p of [...platforms, ...candidate.platforms.filter((p) => p === 'android')]) {
+  for (const p of platforms) {
     if (p === 'windows') {
       const input = candidate.platformInputs.windows;
       const formal = clientTargets.windows.collect(candidate.version, candidate.head);

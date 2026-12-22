@@ -203,3 +203,37 @@ it('原生验收链的本地脚本均有入口，且保留录音编解码行为�
     "['ipc', 'podfile', path.join(mobileRoot, 'tests/fixtures/pod-paths.rb')]",
   );
 });
+
+const iosAttestation = fileURLToPath(
+  new URL('../../../../scripts/distribution/transaction/attestation.mjs', import.meta.url),
+);
+
+it('直接提审通过条款检查后仍须执行真实路径的 iOS 人工确认，失败不访问商店', async () => {
+  process.argv[2] = 'submit-review';
+  vi.stubEnv(
+    'PRESSAY_APP_STORE_REVIEW_FILE',
+    fileURLToPath(new URL('./fixtures/app-store-review.json', import.meta.url)),
+  );
+  const network = vi.fn();
+  vi.stubGlobal('fetch', network);
+  probes.review.mockResolvedValue({});
+  probes.spawn.mockReturnValue({ status: 1 });
+  await expect(import('../../scripts/store/app-store-connect.mjs')).rejects.toThrow(/attestation/u);
+  expect(probes.review).toHaveBeenCalledWith('submit');
+  expect(probes.spawn).toHaveBeenCalledExactlyOnceWith(
+    process.execPath,
+    [iosAttestation, 'check', '--platforms', 'ios'],
+    { stdio: 'inherit' },
+  );
+  expect(network).not.toHaveBeenCalled();
+});
+
+it('内部 TestFlight 分发完成后只报告 iOS 待测用例，不进入正式提审', async () => {
+  vi.stubEnv('APPLE_TESTFLIGHT_RELEASE_APPROVED', '1');
+  await import('../../scripts/store/publish-ios-testflight.mjs');
+  const calls = probes.spawn.mock.calls.map(([, args]) => args);
+  expect(calls.at(-1)).toEqual([iosAttestation, 'check', '--platforms', 'ios', '--report']);
+  expect(calls.filter(([script]) => script === iosAttestation)).toHaveLength(1);
+  expect(calls.some((args) => args.includes('testflight'))).toBe(true);
+  expect(calls.some((args) => args.includes('submit-review'))).toBe(false);
+});

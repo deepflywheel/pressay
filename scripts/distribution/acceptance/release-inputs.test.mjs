@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   assertPressayReleaseSupport,
+  candidateClients,
   verifyWebsiteArchive,
   verifyReleaseArchives,
 } from './release-inputs.mjs';
@@ -119,4 +120,13 @@ test('每个平台声明真实输入，iOS 在重型验收前明确失败，Andr
       /android 实际候选输入/u,
     );
   }
+});
+
+test('实际候选的发布预检保留 Android 移动端范围，每个客户端仅执行一次', () => {
+  assert.deepEqual(candidateClients({ platforms: ['web', 'android'] }), ['android']);
+  assert.deepEqual(candidateClients({ platforms: ['backend', 'web', 'windows', 'android'] }), [
+    'windows',
+    'android',
+  ]);
+  assert.deepEqual(candidateClients({ platforms: ['backend', 'web'] }), []);
 });

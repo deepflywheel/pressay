@@ -202,6 +202,9 @@ export function ephemeralAvdLayout(avdName, root, api) {
  * Own data, SD card, cache, encryption key, and snapshot storage.
  */
 export function validatedEphemeralAvdConfig(source) {
+  // Android Studio writes this placeholder even when no disk path was selected.
+  // Drop the entire entry before checking paths so a duplicate real path still fails.
+  source = source.replace(/^disk\.dataPartition\.path=<temp>\r?$/gmu, '');
   const pathKeys = Object.keys(parseIni(source)).filter((key) =>
     /(?:^|\.)path(?:\.|$)/iu.test(key),
   );

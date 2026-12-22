@@ -362,33 +362,36 @@ function buildMacOldLane(productRoot, outputRoot, version) {
   );
 }
 
+export function acceptanceCandidatePath(root, manifestPath, m) {
+  const directory =
+    m.scope.macos || m.scope.windows
+      ? path.join(root, 'artifacts/releases', m.version)
+      : path.dirname(path.dirname(path.resolve(manifestPath)));
+  const suffix = m.refreshFrom ? '-' + m.web.sha256.slice(0, 12) : '';
+  return path.join(directory, 'acceptance-' + m.head.slice(0, 9) + suffix, 'candidate.json');
+}
+
 async function main(manifestArg) {
   if (!manifestArg) throw new Error('用法：pnpm run pressay:acceptance:candidate <manifest.json>');
   const { gitRoot, productRoot, readJSON } = await import('./state.mjs');
   const { clientTargets } = await import('../publish-release.mjs');
   const m = readJSON(path.resolve(manifestArg));
-  const acceptanceDirectory = `acceptance-${m.head.slice(0, 9)}${m.refreshFrom ? '-' + m.web.sha256.slice(0, 12) : ''}`;
+  const out = acceptanceCandidatePath(gitRoot, manifestArg, m);
+  const acceptanceRoot = path.dirname(out);
   assertAcceptanceSigningInputs(m.scope);
   const next = (out) => `下一步：pnpm run pressay:verify:release -- --candidate ${out}\n`;
   if (!m.scope?.macos && !m.scope?.windows) {
-    // No desktop version released, manifest is not in the version directory: acceptance input and manifest candidate directory are side by side.
-    const acceptanceRoot = path.join(
-      path.dirname(path.dirname(path.resolve(manifestArg))),
-      acceptanceDirectory,
-    );
     const candidate = assembleServiceCandidate({
       root: gitRoot,
       manifest: m,
       acceptanceRoot,
       androidPackageDir: clientTargets.android.packageDir,
     });
-    const out = path.join(acceptanceRoot, 'candidate.json');
     process.stdout.write(
       `冻结候选：${path.relative(gitRoot, out)}（${candidate.platforms.join('、')}，${candidate.artifacts.length} 个产物）\n${next(out)}`,
     );
     return;
   }
-  const acceptanceRoot = path.join(gitRoot, 'artifacts/releases', m.version, acceptanceDirectory);
   let previousWindowsInstaller, macOldDir, macInputDigest;
   if (m.scope.windows) {
     const previousVersion = m.windows?.previousVersion;
@@ -430,7 +433,6 @@ async function main(manifestArg) {
     macInputDigest,
     androidPackageDir: clientTargets.android.packageDir,
   });
-  const out = path.join(acceptanceRoot, 'candidate.json');
   process.stdout.write(
     `冻结候选：${path.relative(gitRoot, out)}（${candidate.artifacts.length} 个产物）\n${next(out)}`,
   );

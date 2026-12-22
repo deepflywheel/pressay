@@ -299,22 +299,51 @@ export function repinReleaseGates(m, { digest = fileDigest, read = readJSON } = 
   m.releaseGates = { path: m.releaseGates.path, sha256: actual };
   return true;
 }
+export function checkRegressions(
+  m,
+  complete = !['candidate_committed', 'local_verified'].includes(m.state),
+) {
+  for (const name of [
+    'fullRegression',
+    'contentRegression',
+    'onboardingRegression',
+    'segmentedNameRegression',
+  ]) {
+    const receipt = m[name];
+    if (!receipt) {
+      if (
+        complete &&
+        (name !== 'segmentedNameRegression' ||
+          (m.scope.backend && process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true'))
+      )
+        throw new Error('缺少回归回执 ' + name);
+      continue;
+    }
+    if (
+      receipt.head !== m.head ||
+      fileDigest(receipt.path) !== receipt.sha256 ||
+      !(receipt.passedAt || (name === 'fullRegression' && receipt.waived?.authorization?.trim()))
+    )
+      throw new Error(name + ' 回执已改变或不属于候选 HEAD');
+    if (name === 'contentRegression' || name === 'onboardingRegression') {
+      const review = receipt.review;
+      if (
+        !review ||
+        fileDigest(review.path) !== review.sha256 ||
+        fileDigest(path.join(path.dirname(review.path), 'results.ndjson')) !==
+          readJSON(review.path).resultsSha256
+      )
+        throw new Error(name + ' 逐例复核或结果已变化');
+    }
+  }
+}
 function checkEvidence(m) {
   if (!['candidate_committed', 'local_verified'].includes(m.state)) {
     const actual = releaseAcceptance(m);
     if (!m.releaseAcceptance || m.releaseAcceptance.sha256 !== actual.sha256)
       throw new Error('实际发布验收证据已变化');
   }
-  if (
-    m.fullRegression &&
-    (m.fullRegression.head !== m.head ||
-      fileDigest(m.fullRegression.path) !== m.fullRegression.sha256)
-  ) {
-    throw new Error('完整上下文回归回执已改变或不属于候选 HEAD');
-  }
-  if (!['candidate_committed', 'local_verified'].includes(m.state) && !m.fullRegression) {
-    throw new Error('缺少正式发版完整上下文回归回执');
-  }
+  checkRegressions(m);
   if (!['candidate_committed', 'local_verified'].includes(m.state) && m.devSmoke?.head !== m.head) {
     throw new Error('缺少同 HEAD 的上传前 dev 冒烟');
   }
@@ -604,7 +633,7 @@ async function preflight(stage, facts) {
 }
 const candidateVersion = () =>
   readJSON(path.join(productRoot, 'apps/desktop/package.json')).version;
-async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
+async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegression = null } = {}) {
   if (m.state !== 'local_verified') throw new Error('prepare 需要 local_verified');
   // When the actual product acceptance is rewritten with complete access evidence from HEAD, the modification is immediately saved, and subsequent interruptions do not need to be judged again.
   if (checkEvidence(m)) save(file, m);
@@ -654,6 +683,7 @@ async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
     );
   }
   save(file, m);
+  checkRegressions(m, true);
   const clients = prepareOrder.filter((p) => m.scope[p]);
   // Credentials precede any build: if signature or notarization on any platform is unavailable, the rest of the build will not be wasted.
   for (const platform of clients.filter((p) => !m[p]?.preparedAt))
@@ -690,6 +720,9 @@ async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
   }
   if (m.scope.web) prepareWebsite(file, m);
   validateCandidate(m);
+  // Staging never grants activation. The normal prepare pass still verifies the frozen artifacts.
+  if (stageOnly) return;
+  checkRegressions(m, true);
   m.releaseAcceptance = releaseAcceptance(m);
   const gates = releaseGateEvidencePath(m.head);
   m.releaseGates = { path: gates, sha256: fileDigest(gates) };
@@ -929,9 +962,12 @@ export async function runRelease(args) {
       'rehearse-api': { type: 'string' },
       'waive-full-regression': { type: 'string' },
       'refresh-from': { type: 'string' },
+      'stage-only': { type: 'boolean' },
     },
   });
   const [action, filename] = positionals;
+  if (values['stage-only'] && action !== 'prepare')
+    throw new Error('--stage-only requires prepare');
   if (values['refresh-from'] !== undefined && (action !== 'init' || !values['refresh-from']))
     throw new Error('--refresh-from 仅用于 init 且需要旧清单路径');
   if (action === 'preflight' && (values.scope || filename) && positionals.length <= 2) {
@@ -1004,6 +1040,7 @@ export async function runRelease(args) {
       throw new Error('--waive-full-regression 只用于 prepare');
     if (action === 'prepare')
       await prepareArtifacts(file, m, {
+        stageOnly: values['stage-only'],
         waiveFullRegression: values['waive-full-regression'] ?? null,
       });
     if (action === 'run') {

@@ -1,5 +1,5 @@
 import { resolveAppleApiCredentials } from '../../../../scripts/toolchain/scripts/store-release/apple-credentials.mjs';
-import { spawnSync } from 'node:child_process';
+import { checkIosAttestation } from '../../../../scripts/distribution/ios-attestation.mjs';
 import { createHash, createSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
@@ -792,18 +792,8 @@ async function retireSelectedBuilds() {
   }
 }
 
-/** Manual confirmation: If there is no valid confirmation in the iOS critical path, the submission will be rejected for review. Only the current HEAD ledger will be considered. */
-function assertIosManualAttestation() {
-  const cli = fileURLToPath(new URL('../distribution/transaction/attestation.mjs', root));
-  const result = spawnSync(process.execPath, [cli, 'check', '--platforms', 'ios'], {
-    stdio: 'inherit',
-  });
-  if (result.status !== 0)
-    throw new Error('iOS 关键路径缺少有效的人工确认，拒绝提交 App Store 审核');
-}
-
 async function submitReview() {
-  assertIosManualAttestation();
+  checkIosAttestation();
   assertStoreListing({
     appStoreScreenshots: screenshotRoot,
     reviewFile: process.env.PRESSAY_APP_STORE_REVIEW_FILE,

@@ -80,6 +80,134 @@ Verification:
 - `contracts.conformance.json` registers `apps/mobile/harmony` as a client
   projection; `tests/server/contract-registry.test.ts` requires the entry.
 
+## HarmonyOS on Apple silicon
+
+Use the [official DevEco Studio download](https://developer.huawei.com/consumer/cn/download/)
+for Mac ARM. DevEco Studio 26.0.1.450 includes the native SDK, HDC, OHPM,
+Hvigor and Emulator. Keep the project's API target at 26.0.0. Use the full
+DevEco path below to avoid picking up Android's emulator on macOS.
+
+Create the phone once in Device Manager or run these commands from a terminal.
+Review the SDK and software license prompts at first use. Wait for the phone
+to boot and stop it with `pnpm harmony:stop` before a cold start test.
+
+```sh
+EMU=/Applications/DevEco-Studio.app/Contents/tools/emulator/Emulator
+"$EMU" -install -deviceType phone -osVersion 'HarmonyOS 7.0.0(26.0.0)'
+"$EMU" -create PressayPhone -deviceType phone -osVersion 'HarmonyOS 7.0.0(26.0.0)' -screenProfile 'Mate 80' -memory 8 -storage 16
+"$EMU" -start PressayPhone -hdcPort 14540
+```
+
+Run from the workspace root after installing dependencies. Initialize the local
+profile once, without overwriting existing signing settings.
+
+```sh
+cp -n apps/mobile/harmony/build-profile.template.json5 apps/mobile/harmony/build-profile.json5
+```
+
+The template profile supports unsigned UI smoke tests on the emulator.
+For keyboard integration or physical devices, open `apps/mobile/harmony` in DevEco Studio, sign in to
+Huawei and generate a debug signature in Project Structure > Signing Configs.
+Keep signing files out of Git. The CLI uses
+`/Applications/DevEco-Studio.app/Contents` by default. Override `DEVECO_HOME`
+with the Contents directory or `DEVECO_SDK_HOME` with the SDK directory for
+custom installs. Java and native tool settings stay local to the command.
+The word-count build requires Python 3.10 or later. Set `EMSDK_PYTHON` to an
+absolute interpreter path if neither `python3` nor `python` meets this requirement.
+If Hvigor reports 00303137 for a missing user npm configuration, create an
+empty `~/.npmrc` without overwriting any existing settings.
+
+```sh
+pnpm harmony:doctor
+pnpm harmony:dev
+```
+
+The second command builds workspace dependencies, ARM64 librime, the pinyin
+schema, both JS bundles and a debug HAP. It boots the emulator if needed,
+installs with replacement, starts EntryAbility and runs the smoke check.
+Use a dedicated development instance. Installation replaces the installed
+build with the same bundle ID. No uninstall or data reset is performed.
+
+| Command suffix after `pnpm harmony:` | Purpose                                                          |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| `start`, `stop`                      | Boot the named instance and wait for readiness, or stop it       |
+| `build`, `install`                   | Build the HAP or install the existing debug output               |
+| `test`                               | Launch the installed app and collect evidence without rebuilding |
+| `debug`                              | Launch Pressay and enter app debug mode with `aa attach`         |
+| `detach`                             | Exit app debug mode with `aa detach`                             |
+| `logs`                               | Dump HiLog for the running app PID                               |
+| `inspect`, `screenshot`              | Capture the current UI tree or screen separately                 |
+
+The default HDC endpoint is `127.0.0.1:14540`. For concurrent worktrees assign
+each a distinct `PRESSAY_HVD` and `PRESSAY_HDC_PORT` (10000–16555). Reserve
+the port for that emulator. Commands lock the worktree and port. If interrupted,
+check the PID in the reported lock directory before removing a stale lock.
+See [Emulator CLI](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-emulator-command-line/)
+and [UITest](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/uitest-guidelines/).
+
+### Testing the keyboard in another app
+
+Start the local development API on port 10040. The start command verifies
+the emulator's reverse mapping to that port and refuses to replace a conflicting
+mapping. An unsigned HAP can show the app UI but cannot establish shared
+login state. In DevEco Studio, open Project Structure → Signing Configs and
+enable automatic signing and **Associate registered application** for
+the Pressay bundle. The default profile can omit the registered data group.
+DevEco Studio 26 stores the local override in `harmony/.sign/sign-config.json5`.
+Keep that directory private. Rebuild and install before signing in. If HDC
+reports 9568332, the installed package has a different signing identity.
+Use a fresh emulator or reinstall only on a disposable test device, since
+uninstalling erases local data.
+
+On a dedicated test emulator, enable full experience mode only with consent.
+
+```sh
+device=127.0.0.1:${PRESSAY_HDC_PORT:-14540}
+hdc -t "$device" shell ime -e com.deepflywheel.pressay -f
+hdc -t "$device" shell ime -s com.deepflywheel.pressay
+hdc -t "$device" shell ime -g
+```
+
+Sign in with a development account and use an empty Contacts draft. Capture
+the empty field, the recording state and the final text in the host field.
+Check the host field via `hdc -t "$device" shell uitest dumpLayout -b com.ohos.contacts`
+and compare its text with the expected transcript. Check the PressayIme ASR
+diagnostics for a successful result. Use a multiline notes field to capture
+the complete sentence. A synthetic PCM feed at the capture callback tests
+transcription and insertion only. Label this evidence separately, rebuild
+without the fixture and reinstall the normal signed HAP after the test.
+Discard the draft without saving it. If the keyboard reports an expired login
+immediately after sign-in, check the profile's data-group-ids and the system
+log for group directory errors before retrying authentication.
+
+### Reviewing a run
+
+For a signed-out emulator using Simplified Chinese, assert an exact UI text
+match in the Pressay window. Use the first command after changes or the
+second for a quick check of an existing install.
+
+```sh
+PRESSAY_EXPECT_TEXT='登录 Pressay' pnpm harmony:dev
+PRESSAY_EXPECT_TEXT='获取验证码' pnpm harmony:test
+```
+
+The test checks EntryAbility foreground state, the optional text, a PNG and
+a running app PID. The debug package embeds both JS bundles. To set ArkTS
+breakpoints, attach DevEco Studio to the app process after `pnpm harmony:debug`.
+Use `pnpm harmony:detach` when finished. Editing JS requires a rebuild.
+
+Open the printed `artifacts/mobile/harmony/capture-*` directory. Check
+`screen.png` against the expected screen and compare `layout.json` with the
+intended controls. Reject blank pages, loading screens, error overlays or
+unexpected dialogs. Check `hilog.txt` for crashes and JS errors. Keep evidence
+local because it can include user data. The smoke check alone cannot approve
+a visual change. For a slow first launch, inspect logs and repeat the capture.
+For a boot timeout inspect `artifacts/mobile/harmony/emulator.log`.
+Verify microphone handoff, background capture and cross-app insertion on hardware.
+
+Run `node --test apps/mobile/scripts/verification/harmony-cli.test.mjs`
+to check the CLI against a temporary HDC fixture without starting a device.
+
 ## Building a HarmonyOS debug HAP
 
 The PR check runs `node apps/mobile/scripts/verification/test-harmony.mjs` from the workspace
@@ -184,6 +312,13 @@ changes behavior, so screens that depend on them must be checked on HarmonyOS.
 | `Intl` (global)                    | `js-polyfills/intl.js`                   | Only `DateTimeFormat`, `NumberFormat` and `getCanonicalLocales`. `Segmenter` and `ListFormat` are absent.   |
 
 ## HarmonyOS parity
+
+On a debug HAP with product model `emulator`, the IME keeps its own microphone
+while visible. DevEco 26 with the HarmonyOS 7 image stops the shared virtual
+microphone when the IME closes its capturer during handoff. A host loopback
+device can exercise foreground dictation and insertion without replacing PCM.
+Use hardware for standby, handoff and lock-screen checks. Release builds and
+physical devices keep the normal handoff path.
 
 The Google Play host keeps a per-account `play-cancellation.json` containing
 only the order ID before acknowledging a purchase start. It removes the marker

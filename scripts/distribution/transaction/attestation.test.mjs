@@ -1616,14 +1616,14 @@ describe('阻断点接线', () => {
     const connect = read('apps/mobile/scripts/store/app-store-connect.mjs');
     const submit = connect.slice(connect.indexOf('async function submitReview'));
 
-    expect(submit.indexOf('assertIosManualAttestation()')).toBeGreaterThan(-1);
-    expect(submit.indexOf('assertIosManualAttestation()')).toBeLessThan(
-      submit.indexOf("method: 'POST'"),
-    );
-    expectSourceToContain(connect, "'check', '--platforms', 'ios']");
+    expect(submit.indexOf('checkIosAttestation()')).toBeGreaterThan(-1);
+    expect(submit.indexOf('checkIosAttestation()')).toBeLessThan(submit.indexOf("method: 'POST'"));
+    const gate = read('scripts/distribution/ios-attestation.mjs');
+    expectSourceToContain(gate, "'check', '--platforms', 'ios']");
+    expectSourceToContain(gate, "if (reportOnly) args.push('--report')");
     const testflight = read('apps/mobile/scripts/store/publish-ios-testflight.mjs');
 
-    expectSourceToContain(testflight, "'check', '--platforms', 'ios', '--report']");
+    expectSourceToContain(testflight, 'checkIosAttestation({ reportOnly: true })');
   });
 });
 

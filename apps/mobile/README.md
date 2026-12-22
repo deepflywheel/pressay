@@ -3,6 +3,8 @@
 The React Native host app handles the account and voice workflow. The iOS
 Keyboard Extension and Android IME deliver the result to the active app.
 
+For HarmonyOS, follow the [Apple silicon emulator and agent workflow](../../docs/mobile-platforms.md#harmonyos-on-apple-silicon).
+
 ## Development setup
 
 Install the [workspace prerequisites](../../README.md#build-and-run-locally) and

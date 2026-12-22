@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { checkIosAttestation } from '../../../../scripts/distribution/ios-attestation.mjs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,17 +49,5 @@ runNode('app-store-connect.mjs', ['testflight']);
 runNode('app-store-connect.mjs', ['build-status']);
 process.stdout.write('Pressay iOS 已发布到内部 TestFlight；未提交 App Store 审核。\n');
 
-// Manual Verification: Internal TestFlight is not blocked; only the key iOS paths that need retesting on this package are listed.
-// They must all be validly confirmed before submission for review.
-const report = spawnSync(
-  process.execPath,
-  [
-    path.resolve(appRoot, '../../scripts/distribution/transaction/attestation.mjs'),
-    'check',
-    '--platforms',
-    'ios',
-    '--report',
-  ],
-  { cwd: appRoot, stdio: 'inherit' },
-);
-if (report.status !== 0) throw new Error('人工确认台账无法判定，请检查验收用例配置与确认台账');
+// Physical-device evidence is collected on this build after internal distribution.
+checkIosAttestation({ reportOnly: true });

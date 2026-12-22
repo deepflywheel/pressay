@@ -18,6 +18,7 @@ import {
   KEYBOARD_HISTORY_CHANGED_EVENT,
   KEYBOARD_RUN_INSERTED_EVENT,
 } from '../pressay/KeyboardEvents';
+import deviceInfo from '@ohos.deviceInfo';
 import display from '@ohos.display';
 import hilog from '@ohos.hilog';
 import i18n from '@ohos.i18n';
@@ -2186,7 +2187,14 @@ export class ImeController implements KeyboardActions {
     // A run that may outlive the keyboard (see detachOrCancelRun) records through the main app, which holds the
     // continuous task the input method cannot get. It must be asked while the keyboard is still visible, once the
     // IME's own microphone is open (the main app's audio continues from it; useHostCapture needs the capturer).
-    if (mode !== 'command')
+    // DevEco's emulator stops its shared input when the first capturer closes during handoff.
+    // Keep the real IME capturer alive for foreground testing on debug emulators only.
+    const foregroundOnly =
+      deviceInfo.productModel === 'emulator' &&
+      bundleManager.getBundleInfoForSelfSync(
+        bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION,
+      ).appInfo?.debug === true;
+    if (mode !== 'command' && !foregroundOnly)
       void microphone.then((opened) => {
         if (opened && this.run === run && this.canDeliver(run))
           session.useHostCapture(this.context, this.store.root, run.localId);
