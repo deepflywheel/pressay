@@ -2191,8 +2191,9 @@ export class ImeController implements KeyboardActions {
     // Keep the real IME capturer alive for foreground testing on debug emulators only.
     const foregroundOnly =
       deviceInfo.productModel === 'emulator' &&
-      bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION)
-        .appInfo?.debug === true;
+      bundleManager.getBundleInfoForSelfSync(
+        bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION,
+      ).appInfo?.debug === true;
     if (mode !== 'command' && !foregroundOnly)
       void microphone.then((opened) => {
         if (opened && this.run === run && this.canDeliver(run))
