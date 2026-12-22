@@ -59,7 +59,7 @@ dependencies { implementation 'io.github.ronickg:openssl-static:3.6.2-3' }
 
 def buildLibrime = tasks.register("buildLibrime", Exec) {
     workingDir mobileRoot
-    commandLine nodeBinary, "scripts/build-librime.mjs", "android"
+    commandLine nodeBinary, "scripts/build-librime.mjs", "android", architectures.join(",")
 }
 
 def buildRimeSchema = tasks.register("buildRimeSchema", Exec) {

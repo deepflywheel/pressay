@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
 import { pressayCoverage } from '../../scripts/toolchain/scripts/vitest-coverage.mjs';
 
@@ -10,6 +11,9 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     environment: 'node',
+    // Each file may start multiple real PostgreSQL clusters. Leave room for
+    // initdb and other applications under macOS's shared memory segment limit.
+    ...(process.platform === 'darwin' ? { maxWorkers: Math.min(8, availableParallelism()) } : {}),
     // `.only` Also fails locally, preventing the focused test from being submitted quietly.
     allowOnly: false,
     coverage: pressayCoverage('server', ['src/**/*.ts'], {

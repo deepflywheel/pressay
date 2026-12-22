@@ -496,10 +496,21 @@ function assertRimeApiDefined(llvmNm, library) {
     throw new Error(`${library} 里没有定义 rime_get_api。`);
 }
 
-function buildAndroid(artifacts, sources, ninja) {
+export function androidBuildAbis(value) {
+  if (value === undefined) return [...ANDROID_ABIS];
+  const selected = value.split(',');
+  if (
+    selected.some((abi) => !ANDROID_ABIS.includes(abi)) ||
+    new Set(selected).size !== selected.length
+  )
+    throw new Error('Invalid Android ABI selection');
+  return selected;
+}
+
+function buildAndroid(artifacts, sources, ninja, abis) {
   const toolchain = androidToolchain();
   const androidRoot = join(artifacts, 'android');
-  for (const abi of ANDROID_ABIS) {
+  for (const abi of abis) {
     const prefix = join(androidRoot, abi);
     const steps = planSteps({
       sources,
@@ -551,7 +562,7 @@ function buildAndroid(artifacts, sources, ninja) {
   writeFileSync(join(androidRoot, 'link-order.txt'), `${ANDROID_LINK_ORDER.join('\n')}\n`);
   console.log(`[librime] Android 产物：${androidRoot}/<abi>/{lib,include}`);
   console.log(`[librime] Android 链接顺序：${ANDROID_LINK_ORDER.join(' ')} 之后链 ${ANDROID_STL}`);
-  for (const abi of ANDROID_ABIS) {
+  for (const abi of abis) {
     const libDir = join(androidRoot, abi, 'lib');
     const sizes = ANDROID_LINK_ORDER.map(
       (name) => `${name} ${(statSync(join(libDir, name)).size / 1024).toFixed(0)}K`,
@@ -668,7 +679,16 @@ async function main() {
   const artifacts = artifactsRoot();
   const sources = await fetchSources(artifacts);
   const ninja = ownsToolchain ? undefined : resolveNinja();
-  for (const build of builders) build(artifacts, sources, ninja);
+  for (const build of builders) {
+    if (build === buildAndroid)
+      build(
+        artifacts,
+        sources,
+        ninja,
+        androidBuildAbis(command === 'android' ? process.argv[3] : undefined),
+      );
+    else build(artifacts, sources, ninja);
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)

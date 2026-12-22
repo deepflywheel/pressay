@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build --force",
-    "verify": "pnpm run build"
+    "verify": "node ../../scripts/verification/site-build.mjs docs"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.7",

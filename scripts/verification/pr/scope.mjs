@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { loadWorkspacePackagesAtRef } from '../../../scripts/toolchain/scripts/agent-delivery/config.mjs';
 import { dependencyClosure } from '../../../scripts/toolchain/scripts/verification.mjs';
@@ -13,6 +14,9 @@ const appPlatforms = {
 };
 function nativePlatforms(app, relative) {
   if (app === 'mobile') {
+    if (['scripts/harmony.mjs', 'scripts/verification/harmony-cli.test.mjs'].includes(relative))
+      return ['harmony'];
+    if (relative === 'README.md') return [];
     if (relative.startsWith('harmony/') || relative === 'metro.harmony.config.js')
       return ['harmony'];
     if (relative.startsWith('android/')) return ['android'];
@@ -21,6 +25,7 @@ function nativePlatforms(app, relative) {
     if (relative.startsWith('tests/') || /^src\/.*\.test\.tsx?$/u.test(relative)) return [];
   }
   if (app === 'desktop') {
+    if (relative === 'tests/guards/macos-text-injector.test.ts') return ['macos'];
     if (relative.startsWith('native/windows-helper/')) return ['windows'];
     if (/^native\/mac-(?:helper|panel)\//u.test(relative)) return ['macos'];
   }
@@ -28,7 +33,23 @@ function nativePlatforms(app, relative) {
   return appPlatforms[app];
 }
 
-export function selectPullRequestScope(files, before, after) {
+// Only exact CLI aliases qualify. Dependency, lifecycle and toolchain changes stay global.
+export function harmonyAliasesOnly(previous, current) {
+  const strip = (manifest) => {
+    const copy = structuredClone(manifest);
+    for (const [key, value] of Object.entries(copy.scripts ?? {})) {
+      const match = /^harmony:([a-z-]+)$/u.exec(key);
+      if (match && value === 'node apps/mobile/scripts/harmony.mjs ' + match[1])
+        delete copy.scripts[key];
+    }
+    return copy;
+  };
+  return (
+    !isDeepStrictEqual(previous, current) && isDeepStrictEqual(strip(previous), strip(current))
+  );
+}
+
+export function selectPullRequestScope(files, before, after, aliasesOnly = false) {
   const selectedApps = new Set(),
     platforms = new Set(),
     productPackages = new Set();
@@ -57,6 +78,59 @@ export function selectPullRequestScope(files, before, after) {
     'tests/repository/e2e-mirror-inputs.test.mjs',
   ]);
   for (const file of files) {
+    if (file === 'package.json' && aliasesOnly) {
+      addApp('mobile', file, ['harmony']);
+      addReason('repository', file);
+      continue;
+    }
+    if (
+      /^(?:README|CONTRIBUTING|CODE_OF_CONDUCT|SECURITY|THIRD_PARTY_NOTICES)\.md$/u.test(file) ||
+      (/^tests\/repository\/[^/]+\.test\.mjs$/u.test(file) && !desktopInfrastructure.has(file))
+    ) {
+      addReason('repository', file);
+      continue;
+    }
+    if (/^tests\/server\/[^/]+\.test\.ts$/u.test(file)) {
+      addApp('server', file);
+      addReason('productTests', file);
+      continue;
+    }
+    if (file === 'scripts/toolchain/scripts/windows-host/channel.mjs') {
+      addApp('desktop', file, ['windows']);
+      addReason('repository', file);
+      addReason('releaseTests', file);
+      continue;
+    }
+    if (
+      [
+        'scripts/distribution/transaction/attestation.mjs',
+        'scripts/distribution/transaction/attestation.test.mjs',
+        'scripts/distribution/transaction/acceptance-migration.test.mjs',
+      ].includes(file)
+    ) {
+      // Attestation runs all release tests and reverse-checks every desktop
+      // and mobile bundle, regardless of any narrower app selections.
+      attestation = true;
+      addReason('attestation', file);
+      addReason('repository', file);
+      continue;
+    }
+    // Release orchestration is exercised by release regressions, repository and
+    // desktop packaging tests. No client binary consumes these scripts.
+    if (
+      [
+        'scripts/toolchain/scripts/deployment/registrations.mjs',
+        'scripts/toolchain/scripts/deployment/release.mjs',
+      ].includes(file) ||
+      /^scripts\/distribution\/(?:publish-release|transaction\/(?:run|state|site-pointers|acceptance-candidate|website-projection)(?:\.test)?)\.mjs$/u.test(
+        file,
+      )
+    ) {
+      addApp('desktop', file, []);
+      addReason('releaseTests', file);
+      addReason('repository', file);
+      continue;
+    }
     if (desktopInfrastructure.has(file)) {
       addApp('desktop', file, ['macos']);
       addReason('repository', file);
@@ -152,5 +226,16 @@ export function pullRequestScope(base, head, packages, gitRoot) {
   const files = git(['diff', '--no-renames', '--name-only', '-z', base, head])
     .split('\0')
     .filter(Boolean);
-  return selectPullRequestScope(files, loadWorkspacePackagesAtRef(git, base), packages);
+  const aliasesOnly =
+    files.includes('package.json') &&
+    harmonyAliasesOnly(
+      JSON.parse(git(['show', base + ':package.json'])),
+      JSON.parse(git(['show', head + ':package.json'])),
+    );
+  return selectPullRequestScope(
+    files,
+    loadWorkspacePackagesAtRef(git, base),
+    packages,
+    aliasesOnly,
+  );
 }

@@ -245,6 +245,7 @@ describe('iOS host XCTest ownership', () => {
     const args = iosXCTestBuildArguments(path.resolve('fixture/mobile'), udid);
 
     expect(args[args.indexOf('-configuration') + 1]).toBe('Release');
+    expect(args).toContain('ONLY_ACTIVE_ARCH=YES');
     expect(args).not.toContain('Debug');
     expect(worker).not.toContain("'-configuration', 'Debug'");
     expect(scheme).toContain('buildConfiguration="Release"');

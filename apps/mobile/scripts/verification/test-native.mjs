@@ -1,3 +1,4 @@
+import { mobileExecution } from './execution.mjs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,9 +17,9 @@ export function mobileNativeChecks(platforms) {
       : []),
   ];
 }
-export async function runNativeChecks(scripts, pr, run) {
-  // On PRs the instrumentation Gradle invocation also executes the unit tasks.
-  const combined = pr && scripts.includes('test:android:instrumentation');
+export async function runNativeChecks(scripts, parallel, run) {
+  // In parallel mode the instrumentation Gradle invocation also executes the unit tasks.
+  const combined = parallel && scripts.includes('test:android:instrumentation');
   const tasks = scripts.filter((name) => !combined || name !== 'test:android');
   if (combined && tasks.includes('test:ios')) {
     for (const name of tasks.filter(
@@ -40,7 +41,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     selectedPressayReleasePlatforms();
   const mobileRoot = fileURLToPath(new URL('../../', import.meta.url));
   const scripts = mobileNativeChecks(platforms);
-  await runNativeChecks(scripts, Boolean(process.env.DF_PR_HEAD), async (script) => {
+  await runNativeChecks(scripts, mobileExecution().parallel, async (script) => {
     const started = performance.now();
     const status = await new Promise((resolve, reject) => {
       const child = spawn('pnpm', ['run', script], { cwd: mobileRoot, stdio: 'inherit' });

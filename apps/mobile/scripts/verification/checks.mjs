@@ -1,3 +1,4 @@
+import { mobileExecution } from './execution.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { withReceipt } from '../../../../scripts/verification/pr/reuse.mjs';
 
@@ -15,7 +16,7 @@ function check(script) {
 }
 check('locales:check');
 const javascript = () => ['lint', 'typecheck', 'test:coverage'].forEach(check);
-if (process.env.DF_PR_HEAD) {
+if (mobileExecution().parallel) {
   const start = performance.now();
   const native = new Promise((resolve, reject) => {
     const child = spawn('pnpm', ['run', 'test:native'], {

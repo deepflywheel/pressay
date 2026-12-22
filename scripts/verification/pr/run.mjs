@@ -6,12 +6,12 @@ import {
   verificationStep,
 } from '../../../scripts/toolchain/scripts/verification.mjs';
 import { pullRequestScope } from './scope.mjs';
-import { runPullRequest } from '../verify.mjs';
+import { harmonyStep, runPullRequest } from '../verify.mjs';
 
 const gitRoot = path.resolve(import.meta.dirname, '../../..');
 const code = '.';
 
-export function pressayPullRequestPlan(scope, packages = workspacePackages()) {
+export function pressayPullRequestPlan(scope, packages = workspacePackages(), base) {
   const verification = productVerificationPlan('pressay', {
     purpose: 'pr',
     profile: 'default',
@@ -24,8 +24,15 @@ export function pressayPullRequestPlan(scope, packages = workspacePackages()) {
           apps: scope.apps,
           productPackages: scope.productPackages,
           prPlatforms: scope.platforms,
+          allProductTests: Boolean(scope.reasons?.productTests),
+          allReleaseTests: Boolean(scope.reasons?.releaseTests),
         }),
   });
+  if (!scope.full && base) {
+    // The caller supplied the verified ancestor from the complete PR interval.
+    const format = verification.find((step) => step.gateId === 'format:check');
+    format.rawCommand.args.push('--base', base);
+  }
   if (!scope.full && scope.reasons?.repository) {
     verification.push(
       verificationStep('pressay', 'repository-tests', 'pnpm', [
@@ -37,15 +44,7 @@ export function pressayPullRequestPlan(scope, packages = workspacePackages()) {
     );
   }
   if (scope.full || scope.reasons?.harmony) {
-    verification.push(
-      verificationStep(
-        'pressay',
-        'harmony',
-        'node',
-        ['apps/mobile/scripts/verification/test-harmony.mjs'],
-        { resources: ['worktree'] },
-      ),
-    );
+    verification.push(harmonyStep());
   }
   const prepare = (id, script, args, resources) =>
     verificationStep('pressay', id, 'node', [`${code}/scripts/${script}.mjs`, ...args], {
@@ -83,7 +82,7 @@ if (import.meta.main) {
       assertToolchain();
       const packages = workspacePackages();
       const scope = pullRequestScope(base, head, packages, gitRoot);
-      const commands = pressayPullRequestPlan(scope, packages);
+      const commands = pressayPullRequestPlan(scope, packages, base);
       console.log(
         `[pressay-pr] ${JSON.stringify({ scope, steps: commands.map((step) => step.gateId) })}`,
       );

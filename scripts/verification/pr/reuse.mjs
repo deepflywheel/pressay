@@ -33,7 +33,7 @@ export function taskKey(command, tree, environment) {
 }
 // The product tests read contract files outside this Git tree. Hash names and
 // bytes, including additions and removals. Never persist the names or contents.
-function directoryDigest(directory) {
+export function directoryDigest(directory) {
   const entries = [];
   function visit(relative) {
     const file = path.join(directory, relative);
@@ -120,6 +120,7 @@ function collectInputs(command) {
         ![
           'DF_PR_HEAD',
           'DF_PR_BASE',
+          'DF_PRESSAY_SITE_RUN',
           'CODEX_TOOL_CALL_ID',
           'TERM_SESSION_ID',
           'SHELL_SESSION_ID',

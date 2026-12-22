@@ -132,14 +132,22 @@ test('普通验证只复用纯检查，依赖构建仍在产品测试之前，�
   ]);
   expect(daily[0]).toEqual(pr[0]);
   expect(daily[2]).toEqual(pr[1]);
-  const local = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
-    .dfLocalScripts['test:product'];
-  expect(
-    'pnpm ' +
-      daily[1].rawCommand.args.slice(2).join(' ') +
-      ' && ' +
-      daily[2].rawCommand.args.slice(3).join(' '),
-  ).toEqual(local);
+  expect(daily[1].rawCommand.args.slice(2)).toEqual([
+    '--filter',
+    './packages/*',
+    '--sort',
+    '--if-present',
+    'run',
+    'build',
+  ]);
+  expect(daily[2].rawCommand.args.slice(2)).toEqual([
+    'exec',
+    'vitest',
+    'run',
+    '--config',
+    'config/vitest.product.config.mjs',
+    '--reporter=dot',
+  ]);
   for (const options of [
     { profile: 'release', platforms: null },
     { gate: 'default' },
