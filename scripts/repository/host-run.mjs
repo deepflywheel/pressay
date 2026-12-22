@@ -116,7 +116,9 @@ async function main() {
   };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, cancel);
   try {
-    vm = startVm(RUNNER_VM, repoRootPath());
+    const exchange = path.join(repoRootPath(), 'artifacts/commands/verify/host-vm', RUNNER_VM);
+    mkdirSync(exchange, { recursive: true });
+    vm = startVm(RUNNER_VM, exchange);
     const ip = guestIp(RUNNER_VM);
     console.log(`[host-vm] 客机 ${ip}（需要肉眼观察时连 vnc://${ip}）`);
     await waitForSsh(ip, { name: RUNNER_VM });
@@ -128,11 +130,11 @@ async function main() {
     isolateGuestClipboard(ip);
     console.log('[host-vm] 剪贴板隔离已确认：共享关闭，客机同步代理已停用');
     prepareHost();
-    prepareGuestWorkspace(ip);
+    prepareGuestWorkspace(ip, exchange);
     console.log('[host-vm] 执行宿主独占用例');
     const result = guestExec(ip, command, { gui: true, stdio: 'inherit', retryHandshake: true });
     exitCode = result.status ?? 1;
-    const evidence = `${GUEST_REPO}/artifacts/commands/verify/host-vm/${process.pid}-${Date.now()}`;
+    const evidence = `${GUEST_REPO}/results`;
     const copied = guestExec(
       ip,
       `mkdir -p ${shellQuote(evidence)} && ` +
@@ -143,7 +145,7 @@ async function main() {
       { retryHandshake: true },
     );
     if (copied.status !== 0) throw new Error('宿主客机证据回传失败');
-    console.log(`[host-vm] 本轮证据：${evidence}`);
+    console.log(`[host-vm] 本轮证据：${path.join(exchange, 'results')}`);
   } catch (error) {
     failure = error;
   } finally {
@@ -175,17 +177,15 @@ function prepareHost() {
 }
 
 /** The shared mount is only used as an input and evidence channel; real-time file read/write operations must occur on the client's local disk. */
-function prepareGuestWorkspace(ip) {
+function prepareGuestWorkspace(ip, inputs) {
   const product = repoRootPath();
-  const inputs = path.join(product, 'artifacts/commands/verify/host-vm-inputs');
-  mkdirSync(inputs, { recursive: true });
   const snapshot = mkdtempSync(path.join(inputs, 'run-'));
   const target = GUEST_WORKSPACE;
   try {
     const archive = path.join(snapshot, 'workspace.tar');
     const metrics = packHostWorkspace(product, archive);
     console.log('[host-vm:archive]', JSON.stringify(metrics));
-    const guestArchive = `${GUEST_REPO}/${path.relative(repoRootPath(), archive)}`;
+    const guestArchive = `${GUEST_REPO}/${path.relative(inputs, archive)}`;
     const result = guestExec(
       ip,
       `mkdir -p ${shellQuote(target)} && tar -xf ${shellQuote(guestArchive)} -C ${shellQuote(target)} && ` +

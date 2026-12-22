@@ -207,3 +207,45 @@ for (const [label, failure] of [
     assert.equal(simulateSsh([failure]).status, failure.status);
   });
 }
+
+test('声明两个 macOS 通道的机器缺少镜像时均禁止回退个人桌面', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'pressay-routing-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(
+    path.join(root, 'machines.json'),
+    JSON.stringify({
+      'test-mac': ['df-macos-host', 'df-macos-e2e'],
+    }),
+  );
+  const routing = new URL(
+    '../../scripts/toolchain/scripts/agent-delivery/macos-routing.mjs',
+    import.meta.url,
+  );
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+    import assert from 'node:assert/strict';
+    import { selectMacosRoute } from ${JSON.stringify(routing.href)};
+    for (const channel of ['df-macos-host', 'df-macos-e2e']) {
+      const options = { channel, localHostName: 'test-mac' };
+      assert.throws(() => selectMacosRoute({ ...options, guestAvailable: false }), /禁止回退宿主/u);
+      assert.equal(selectMacosRoute({ ...options, guestAvailable: true }), 'guest');
+    }
+  `,
+    ],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        DF_PRESSAY_PRIVATE_ROOT: root,
+        DF_PRESSAY_PRIVATE_PATHS: JSON.stringify({
+          'config/verification-machines.json': 'machines.json',
+        }),
+      },
+    },
+  );
+  assert.equal(result.status, 0, result.stderr);
+});

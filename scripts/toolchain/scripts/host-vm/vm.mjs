@@ -1,14 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  openSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -39,7 +30,6 @@ export const BASE_IMAGE = 'ghcr.io/cirruslabs/macos-sequoia-base:latest';
 
 /** The established credentials of the cirruslabs base image; the guest machine is disposable and does not carry any confidential information. */
 export const GUEST_USER = 'admin';
-const GUEST_PASSWORD = 'admin';
 
 const keyDirectory = path.join(homedir(), '.config/deepflywheel/host-vm');
 export const keyPath = process.env.DF_HOST_VM_SSH_KEY || path.join(keyDirectory, 'id_ed25519');
@@ -66,33 +56,6 @@ export function vmExists(name) {
   } catch {
     return false;
   }
-}
-
-/**
- * Generate unique keys for use on mobile devices.
- *
- * First connection requires the default password of the mirror; thereafter, always use a key: password for login. Every login must go through this process.
- * The fragile path askpass should not be relied upon in an unattended execution.
- */
-export function ensureKey() {
-  if (existsSync(keyPath)) return;
-  mkdirSync(path.dirname(keyPath), { recursive: true, mode: 0o700 });
-  const generated = spawnSync(
-    'ssh-keygen',
-    ['-t', 'ed25519', '-N', '', '-C', 'deepflywheel-host-vm', '-f', keyPath],
-    { encoding: 'utf8' },
-  );
-  if (generated.status !== 0) throw new Error(`生成密钥失败：${generated.stderr}`);
-  chmodSync(keyPath, 0o600);
-}
-
-/** One-time askpass: Used only once before loading the public key into the passenger aircraft. */
-function askpassScript() {
-  const script = path.join(keyDirectory, 'askpass.sh');
-  mkdirSync(keyDirectory, { recursive: true, mode: 0o700 });
-  writeFileSync(script, `#!/bin/sh\necho '${GUEST_PASSWORD}'\n`);
-  chmodSync(script, 0o700);
-  return script;
 }
 
 const SSH_BASE = [
@@ -126,7 +89,7 @@ export function guestIp(name, timeoutSeconds = 180) {
 export function guestExec(
   ip,
   command,
-  { gui = false, password = false, stdio = 'pipe', retryHandshake = false } = {},
+  { gui = false, stdio = 'pipe', input, retryHandshake = false } = {},
 ) {
   const shell = `/bin/zsh -lc ${shellQuote(command)}`;
   const wrapped = gui
@@ -135,17 +98,10 @@ export function guestExec(
 
   const args = [...SSH_BASE];
   const environment = { ...process.env };
-  if (password) {
-    args.push('-o', 'PreferredAuthentications=password', '-o', 'PubkeyAuthentication=no');
-    environment['SSH_ASKPASS'] = askpassScript();
-    environment['SSH_ASKPASS_REQUIRE'] = 'force';
-    environment['DISPLAY'] = ':0';
-  } else {
-    args.push('-i', keyPath, '-o', 'IdentitiesOnly=yes');
-  }
+  args.push('-i', keyPath, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes');
   args.push(`${GUEST_USER}@${ip}`, wrapped);
 
-  const options = { encoding: 'utf8', stdio, env: environment };
+  const options = { encoding: 'utf8', stdio, input, env: environment };
   return retryHandshake ? runHostSsh(args, options) : spawnSync('ssh', args, options);
 }
 
@@ -207,24 +163,8 @@ function shellQuote(value) {
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-/**
- * Background launch of passenger aircraft.
- *
- * `--no-graphics` Only prohibits Tart from running in the host with a viewer attached; the passenger aircraft still has full functionality after automatic login.
- * Aqua/WindowServer session. When it’s necessary to access the remote machine visually, manually enter the VNC address of the remote machine.
- */
-/**
- * The shared directory is writable, which is a trade-off made after consideration.
- *
- * The real danger lies in the `pnpm run` running in the passenger plane: its dependency state check will determine that reinstallation will result in the deletion of it.
- * The modules directory, which is shared and mounted to the human workspace. This path is at the command level.
- * Elimination - All calls within the passenger aircraft directly invoke the installed executable files, without using the package manager.
- *
- * The read-only mount could have added an extra layer of protection, but when Vite loads configurations, it always packs it into the configuration file at the same level.
- * `node_modules/.vite-temp/`, and this path cannot be configured (`cacheDir` does not cover it). To bypass it
- * The configuration needs to be moved to the client's local machine, and the `import.meta.url` within the configuration will be rewritten as an entry point after packaging.
- * The configuration location allows the alias to silently resolve to the root directory—it's not worth sacrificing silence for a layer of protection.
- */
+// Provisioning shares only the helper. Test runs share a per-run archive
+// and evidence directory, never the checkout, credentials or VM disks.
 export function startVm(name, repoRoot, { writable = true } = {}) {
   // Output directly to a file, not stored in a pipeline: If a pipeline filled with unread content, tart would block it.
   // The aircraft shows "starting but then stopping midway," but the real reason is that no one is reviewing its logs.

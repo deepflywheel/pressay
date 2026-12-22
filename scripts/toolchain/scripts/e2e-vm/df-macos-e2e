@@ -10,8 +10,7 @@
 #       --warm is only for manual iteration, reusable live versions can be discarded; it is not used at the official gate.
 #   df-macos-e2e up | down | status | reset | shell | cache-gc | init-base | selftest | doctor
 #
-# Local status (lock, base identity, cache attestation, per-round product receipt) is down
-# ${XDG_STATE_HOME:-~/.local/state}/df-macos-e2e-vm, can be regenerated, not a factual source.
+# Worktree-local locks and receipts live under artifacts/e2e-vm.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -219,28 +218,6 @@ wait_ssh() {
   return 1
 }
 
-# The initial image contains the Tart guest agent, but no host SSH keys.
-# Use the VM name to install only the public key before the first SSH check.
-bootstrap_ssh() {
-  local name="$1" deadline=$((SECONDS + 180))
-  if [[ ! -f "$SSH_KEY" ]]; then
-    (umask 077; mkdir -p "$(dirname "$SSH_KEY")")
-    ssh-keygen -q -t ed25519 -N '' -C "$NS" -f "$SSH_KEY"
-  fi
-  local public_key
-  public_key="$(ssh-keygen -y -f "$SSH_KEY")"
-  until "$TART" exec "$name" /usr/bin/sudo -n -H -u "$GUEST_USER" /bin/sh -c '
-    set -eu
-    umask 077
-    mkdir -p "$HOME/.ssh"
-    file="$HOME/.ssh/authorized_keys"
-    grep -qxF "$1" "$file" 2>/dev/null || printf "%s\n" "$1" >> "$file"
-  ' sh "$public_key" 2>>"$STATE_DIR/$name.log"; do
-    ((SECONDS < deadline)) || die "Tart guest agent failed to initialize $name"
-    sleep 2
-  done
-}
-
 start_vm() {
   local name="$1" started nonce returned
   vm_exists "$name" || die "客机不存在：$name"
@@ -249,7 +226,9 @@ start_vm() {
   started="$(date +%s)"
   mkdir -p "$STATE_DIR"
   nohup "$TART" run "$name" --no-graphics --no-clipboard >"$STATE_DIR/$name.log" 2>&1 &
-  if [[ "${2:-}" == bootstrap ]]; then bootstrap_ssh "$name"; fi
+  if [[ "${2:-}" == bootstrap ]]; then
+    bash "$SCRIPT_DIR/../host-vm/bootstrap-ssh.sh" "$name" "$SSH_KEY"
+  fi
   wait_ssh "$name" 180 "$started" || die "客机 $name SSH 未就绪；见 $STATE_DIR/$name.log"
   nonce="$(uuidgen)"
   gssh "sudo scutil --set LocalHostName $(remote_quote "$name") >/dev/null && mkdir -p $(remote_quote "$GUEST_STATE") && printf '%s' $(remote_quote "$nonce") > $(remote_quote "$GUEST_STATE/run-nonce")"
