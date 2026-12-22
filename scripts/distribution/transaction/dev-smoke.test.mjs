@@ -60,6 +60,9 @@ test('prepare 先跑 dev 冒烟，再做付费回归、构建与上传；之后�
     'prepareClient(',
     "prepare('pressay', {skipVerify",
     'prepareWebsite(',
+    'if (stageOnly) return;',
+    'm.releaseAcceptance = releaseAcceptance(m)',
+    "transition(file, m, 'artifacts_ready',",
   ];
   const positions = order.map((marker) => prepare.search(sourcePattern(marker)));
   assert.ok(
@@ -79,7 +82,7 @@ test('prepare 先跑 dev 冒烟，再做付费回归、构建与上传；之后�
   assert.match(
     source,
     sourcePattern(
-      "if (action === 'prepare') await prepareArtifacts(file, m, { waiveFullRegression: values['waive-full-regression'] ?? null });",
+      "if (action === 'prepare') await prepareArtifacts(file, m, { stageOnly: values['stage-only'], waiveFullRegression: values['waive-full-regression'] ?? null });",
     ),
   );
 });

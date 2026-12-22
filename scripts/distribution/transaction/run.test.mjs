@@ -6,6 +6,7 @@ import {
   defaultGateReusable,
   rehearseOrigins,
   repinReleaseGates,
+  runRelease,
   withoutReleasePlatforms,
 } from './run.mjs';
 import { releaseGateRan } from './state.mjs';
@@ -206,4 +207,13 @@ test('local_verified 接受实际产物验收对同 HEAD 完整门禁证据的�
     /完整门禁证据已改变/u,
     'artifacts_ready 之后任何变化都拒绝',
   );
+});
+
+test('暂存参数只允许用于准备，不能跳过部署或恢复的门禁', async () => {
+  for (const action of ['init', 'run', 'resume', 'recover', 'status']) {
+    await assert.rejects(
+      runRelease([action, 'manifest.json', '--stage-only']),
+      /--stage-only requires prepare/u,
+    );
+  }
 });

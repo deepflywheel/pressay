@@ -604,7 +604,7 @@ async function preflight(stage, facts) {
 }
 const candidateVersion = () =>
   readJSON(path.join(productRoot, 'apps/desktop/package.json')).version;
-async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
+async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegression = null } = {}) {
   if (m.state !== 'local_verified') throw new Error('prepare 需要 local_verified');
   // When the actual product acceptance is rewritten with complete access evidence from HEAD, the modification is immediately saved, and subsequent interruptions do not need to be judged again.
   if (checkEvidence(m)) save(file, m);
@@ -690,6 +690,8 @@ async function prepareArtifacts(file, m, { waiveFullRegression = null } = {}) {
   }
   if (m.scope.web) prepareWebsite(file, m);
   validateCandidate(m);
+  // Staging never grants activation. The normal prepare pass still verifies the frozen artifacts.
+  if (stageOnly) return;
   m.releaseAcceptance = releaseAcceptance(m);
   const gates = releaseGateEvidencePath(m.head);
   m.releaseGates = { path: gates, sha256: fileDigest(gates) };
@@ -929,9 +931,12 @@ export async function runRelease(args) {
       'rehearse-api': { type: 'string' },
       'waive-full-regression': { type: 'string' },
       'refresh-from': { type: 'string' },
+      'stage-only': { type: 'boolean' },
     },
   });
   const [action, filename] = positionals;
+  if (values['stage-only'] && action !== 'prepare')
+    throw new Error('--stage-only requires prepare');
   if (values['refresh-from'] !== undefined && (action !== 'init' || !values['refresh-from']))
     throw new Error('--refresh-from 仅用于 init 且需要旧清单路径');
   if (action === 'preflight' && (values.scope || filename) && positionals.length <= 2) {
@@ -1004,6 +1009,7 @@ export async function runRelease(args) {
       throw new Error('--waive-full-regression 只用于 prepare');
     if (action === 'prepare')
       await prepareArtifacts(file, m, {
+        stageOnly: values['stage-only'],
         waiveFullRegression: values['waive-full-regression'] ?? null,
       });
     if (action === 'run') {

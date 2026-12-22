@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, test, vi } from 'vitest';
 import {
   ACCEPTANCE_SIGNING_INPUTS,
+  acceptanceCandidatePath,
   assembleAcceptanceCandidate,
   assembleServiceCandidate,
   assertAcceptanceSigningInputs,
@@ -400,4 +401,23 @@ test('单桌面签名检查不依赖未选平台的凭据', () => {
     ),
   );
   assert.throws(() => assertAcceptanceSigningInputs({ windows: true }, {}), /WINDOWS_SIGNER/);
+});
+
+test('服务与桌面按各自目录定位冻结清单，刷新官网时隔离旧证据', () => {
+  const root = path.resolve('sample');
+  const file = path.join(root, 'web', 'run', 'manifest.json');
+  const manifest = { head: '123456789abc', version: '1.0.0', scope: { web: true } };
+  assert.equal(
+    acceptanceCandidatePath(root, file, manifest),
+    path.join(root, 'web', 'acceptance-123456789', 'candidate.json'),
+  );
+  assert.equal(
+    acceptanceCandidatePath(root, file, {
+      ...manifest,
+      scope: { macos: true },
+      refreshFrom: {},
+      web: { sha256: 'abcdef12345678' },
+    }),
+    path.join(root, 'artifacts/releases/1.0.0/acceptance-123456789-abcdef123456/candidate.json'),
+  );
 });
