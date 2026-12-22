@@ -1,12 +1,15 @@
 import { CLIENT_DOWNLOAD_URLS } from '@pressay/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { copy, startVibration } = vi.hoisted(() => ({
+const { copy, startVibration, device, appInfo } = vi.hoisted(() => ({
+  device: { productModel: 'phone' },
+  appInfo: { debug: false },
   copy: vi.fn(async () => undefined),
   startVibration: vi.fn(async () => undefined),
 }));
 vi.mock('@ohos.app.ability.ConfigurationConstant', () => ({ default: {} }));
 vi.mock('@ohos.commonEventManager', () => ({ default: {} }));
+vi.mock('@ohos.deviceInfo', () => ({ default: device }));
 vi.mock('@ohos.display', () => ({ default: {} }));
 vi.mock('@ohos.hilog', () => ({ default: { info: vi.fn() } }));
 vi.mock('@ohos.i18n', () => ({ default: { System: { getSystemLocale: () => 'en-US' } } }));
@@ -19,7 +22,7 @@ vi.mock('@ohos.pasteboard', () => ({
 }));
 vi.mock('@ohos.vibrator', () => ({ default: { startVibration } }));
 vi.mock('@ohos.bundle.bundleManager', () => ({
-  default: { BundleFlag: {}, getBundleInfoForSelfSync: () => ({ versionName: '1.0.0' }) },
+  default: { BundleFlag: {}, getBundleInfoForSelfSync: () => ({ versionName: '1.0.0', appInfo }) },
 }));
 vi.mock('@ohos.net.http', () => ({ default: {} }));
 vi.mock('@ohos.abilityAccessCtrl', () => ({ default: {} }));
@@ -113,6 +116,39 @@ it.each([
     entities: ['entity.system.browsable'],
     uri: CLIENT_DOWNLOAD_URLS['pressay-harmony'],
   });
+});
+
+it.each([
+  ['phone', true, 1],
+  ['phone', false, 1],
+  ['emulator', false, 1],
+  ['emulator', true, 0],
+] as const)('鸿蒙录音交接 %s debug=%s，仅调试模拟器保留前台录音', async (model, debug, calls) => {
+  const { controller, session, auth } = await prepared({ keyboardVisible: true });
+  device.productModel = model;
+  appInfo.debug = debug;
+  try {
+    Object.assign(session, { isConfirmed: false, confirm: vi.fn(), useHostCapture: vi.fn() });
+    Object.assign(controller, {
+      canDeliver: () => true,
+      clearNotice: vi.fn(),
+      clearFrozenMaterial: vi.fn(),
+      checkVersionPolicy: vi.fn(),
+      warmAccount: {
+        token: auth.accessToken,
+        owner: auth.ownerId,
+        until: Infinity,
+        result: Promise.resolve(null),
+      },
+    });
+    controller.confirmRun('dictation');
+    await Promise.resolve();
+    expect(session.confirm).toHaveBeenCalledOnce();
+    expect(session.useHostCapture).toHaveBeenCalledTimes(calls);
+  } finally {
+    device.productModel = 'phone';
+    appInfo.debug = false;
+  }
 });
 
 describe('鸿蒙键盘打字触觉', () => {
