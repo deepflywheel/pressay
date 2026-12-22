@@ -190,13 +190,15 @@ enum TextInjector {
     }
     let pasteboard = NSPasteboard.general
     let generation = pasteboard.changeCount
-    let remote = pasteboard.types?.contains(RemoteClipboardInsertion.marker) == true
+    // Per-app accessibility can allow native edits without permission to post a global Cmd+V.
+    let preferDirect = pasteboard.types?.contains(RemoteClipboardInsertion.marker) == true
+      || !CGPreflightPostEventAccess()
     let deadline = deadlineMs.map { DispatchTime.now() + max(0, $0 / 1000 - Date().timeIntervalSince1970) }
     // Local data providers can block too. Revalidate command selections after
     // archiving and refresh secure-field evidence after a slow or remote read.
     func validate(_ directTarget: AXUIElement? = nil) -> String? {
       let matches = targetMatches()
-      let refresh = remote || elapsedMs(since: precheckStart) >= 100
+      let refresh = preferDirect || elapsedMs(since: precheckStart) >= 100
       let current = refresh ? FocusContext.focusedElement() : focused
       if InsertionCancellations.shared.contains(requestId) { return "clipboard_protected" }
       if let deadline, DispatchTime.now() >= deadline { return "clipboard_protected" }
@@ -208,7 +210,7 @@ enum TextInjector {
       }
       return nil
     }
-    if remote {
+    if preferDirect {
       switch RemoteClipboardInsertion.insertIfSupported(
         text, into: focused, captureObservationTarget: captureObservationTarget, validate: { validate($0) })
       {

@@ -94,7 +94,7 @@ describe('文本交付', () => {
     expect(remoteSource).not.toContain('.data(forType:');
     expect(remoteSource).not.toContain('kAXValueAttribute');
     expect(insert).toMatch(
-      /pasteboard\.types\?\.contains\(RemoteClipboardInsertion\.marker\)[\s\S]*if remote \{\s*switch RemoteClipboardInsertion/,
+      /pasteboard\.types\?\.contains\(RemoteClipboardInsertion\.marker\)[\s\S]*!CGPreflightPostEventAccess\(\)[\s\S]*if preferDirect \{\s*switch RemoteClipboardInsertion/,
     );
     expect(remoteSource).toMatch(
       /isNativeTextView\(element\)[\s\S]*AXUIElementSetAttributeValue[\s\S]*before\.matchesReplacement/,
