@@ -1,6 +1,12 @@
 import { COOKIES } from './cookies';
 import { FREE_ALLOWANCE } from './free-allowance';
 import type { Copy, CopyOf } from './locale-copy';
+import {
+  DICTATION_PROCESSING,
+  DICTIONARY_RECIPIENTS,
+  DICTIONARY_REQUEST,
+  SERVICE_EMAILS,
+} from './data-processing';
 
 /**
  * Complete visible content for three legal documents: privacy / terms / data-controls.
@@ -22,9 +28,9 @@ export type LegalKind = (typeof LEGAL_KINDS)[number];
  * Only save ISO, do not save the version with language information like "August 11, 2026".
  */
 export const LEGAL_UPDATED: Record<LegalKind, string> = {
-  privacy: '2026-12-16',
+  privacy: '2026-12-22',
   terms: '2026-11-05',
-  'data-controls': '2026-11-26',
+  'data-controls': '2026-12-22',
   cookies: '2026-11-26',
 };
 
@@ -90,23 +96,41 @@ export interface LegalPage {
   readonly sections: readonly LegalSection[];
 }
 
+const DICTATION_CONTEXT: Copy = {
+  'zh-CN':
+    '发起口述时，桌面可读取当前应用、窗口、网页信息与可取得的文字，手机只读取键盘当前输入框的前后文和你正在使用的应用标识。读取范围受系统与应用限制，不截图、不记录击键。口述上下文用于本次云端整理，不会作为词条加入词典。保存在本机历史中的上下文副本会在你主动提交该条反馈时一并上传。iOS 通过受保护的临时会话文件交接，随会话目录消费与清扫。',
+  'en-US':
+    'When you start dictation, the desktop app can read information about the active app, window and web page, and the text available there. On mobile, it reads surrounding text in the current field and the identifier of the app you are using. Access depends on the system and app. Pressay takes no screenshots or keystroke logs. This context helps refine your dictation in the cloud and is not added to your dictionary. If you submit feedback about a history entry, the copy of the context saved with that entry is uploaded with it. On iOS, the context passes through a protected temporary session file that is removed during session cleanup.',
+  'zh-TW':
+    '發起口述時，桌面可讀取目前 App、視窗、網頁資訊與可取得的文字，手機只讀取鍵盤目前輸入框的前後文和你正在使用的 App 識別碼。讀取範圍受系統與 App 限制，不擷取畫面、不記錄按鍵。口述上下文用於這次雲端整理，不會作為詞條加入詞典。儲存在本機歷史紀錄中的上下文副本會在你主動提交該筆意見回饋時一併上傳。iOS 透過受保護的暫時會話檔案交接，隨會話目錄取用與清理。',
+};
+
 const DICTIONARY_ADDITIONS: LegalBlock = {
   kind: 'p',
   body: {
     'zh-CN': [
-      '文字写入你的应用后，Pressay 会短暂观察你对刚写入文字的修改，识别你改正的名字和词语，并自动添加到你的词典，方便下次语音输入时使用。你停止修改满 15 秒、切换到别处、清空输入框或按下回车时，观察就会结束。你可以随时在词典中删除这些词条。',
-      '为了判断哪些词适合添加到你的词典，Pressay 会将刚写入的文字和判断所需的上下文，同时发送给 Amazon Bedrock 和阿里云百炼。上下文包括该输入框修改前后的完整内容，以及能获取到的应用名称。<strong>Pressay 自有服务器只在本次请求期间处理这些内容，绝不存储、不写入日志，也不用于模型训练。结果返回后立即丢弃。</strong>',
-      '按阿里云百炼的默认政策，请求内容和处理结果通常最多保留 30 天，法律要求或服务安全需要时可能保留更久。Amazon Bedrock 可能为检测滥用而保留部分被标记的请求和结果，最长 30 天。<a href="https://www.alibabacloud.com/help/en/model-studio/data-retention-policy">阿里云百炼留存政策</a> · <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html">Amazon Bedrock 滥用检测说明</a>',
+      '普通口述成功写入可编辑的输入框后，Pressay 会短暂留意你在同一输入框里的修改，把你纠正的人名和术语自动添加到你的词典。密码框等安全输入框除外。你可以随时编辑或删除这些词条。',
+      '翻译、指令和复制到剪贴板不会触发这项观察。连续 15 秒没有修改、切换输入框或应用、清空输入框、按回车、再次直接写入或无法继续读取时，观察结束。清空或读取失败时，Pressay 可能使用最后一次有效的文字快照。',
+      DICTIONARY_REQUEST['zh-CN'],
+      DICTIONARY_RECIPIENTS['zh-CN'],
+      'Pressay 服务器在返回结果后丢弃这次判断的请求内容，不把这些内容写入数据库或日志，也不用来训练模型。词典同步会保存词条和管理信息，不包含这两份快照。',
+      '根据阿里云百炼的标准推理默认政策，请求内容和结果通常最多保留 30 天。法律要求或服务安全需要时可能延长，其中因内容安全审核被拦截的违规内容可能保留最长 2 年。Amazon Bedrock 为检测滥用，可能将部分被标记的请求和结果保留最长 30 天。<a href="https://www.alibabacloud.com/help/en/model-studio/data-retention-policy">阿里云百炼留存政策</a> · <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html">Amazon Bedrock 滥用检测说明</a>',
     ],
     'en-US': [
-      'After Pressay inserts text into your app, it briefly observes your edits to identify corrected names and words and automatically add them to your dictionary for future voice input. It stops observing when you go 15 seconds without making another edit, move elsewhere, clear the field, or press Enter. You can delete these entries from your dictionary at any time.',
-      'To decide which words to add to your dictionary, Pressay sends the inserted text and the context needed for this check to both Amazon Bedrock and Alibaba Cloud Model Studio at the same time. This context includes the full contents of the field before and after your edits and the name of the app when available. <strong>Pressay’s own servers process this content only for the current request. They never store it, write it to logs, or use it for model training. They discard it as soon as the result is returned.</strong>',
-      'Under Alibaba Cloud Model Studio’s default policy, request content and results are normally retained for up to 30 days. They may be kept longer when required by law or needed to protect the service. Amazon Bedrock may retain certain flagged requests and results for up to 30 days to detect abuse. <a href="https://www.alibabacloud.com/help/en/model-studio/data-retention-policy">Alibaba Cloud Model Studio data retention policy</a> · <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html">Amazon Bedrock abuse detection</a>',
+      'After inserting dictated text directly into an editable field, Pressay may briefly check for edits in that same field. Password fields and other secure fields are excluded. It can automatically add names and terms you correct to your dictionary. You can edit or delete these entries at any time.',
+      'Translation, commands and copying to the clipboard do not trigger this check. It ends after 15 seconds without edits, or when you switch fields or apps, clear the field, press Enter, insert another dictation or the field becomes unreadable. If the field is cleared or becomes unreadable, Pressay may use the last available text snapshot.',
+      DICTIONARY_REQUEST['en-US'],
+      DICTIONARY_RECIPIENTS['en-US'],
+      'Pressay’s servers discard the request content after returning the result. Pressay does not write that content to a database or logs, or use it to train models. Dictionary sync saves entries and their management information without the snapshots.',
+      'Under Alibaba Cloud Model Studio’s default policy for standard inference, requests and results are normally kept for up to 30 days. Legal or service security requirements may extend this period. Content blocked for policy violations may be kept for up to two years. Amazon Bedrock may keep certain flagged requests and results for up to 30 days to detect abuse. <a href="https://www.alibabacloud.com/help/en/model-studio/data-retention-policy">Alibaba Cloud Model Studio data retention policy</a> · <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html">Amazon Bedrock abuse detection</a>',
     ],
     'zh-TW': [
-      '文字寫入你的 App 後，Pressay 會短暫觀察你對剛寫入文字的修改，辨識你改正的名字和詞語，並自動加入你的詞典，方便下次語音輸入時使用。你停止修改滿 15 秒、切換到別處、清空輸入框或按下 Return 時，觀察就會結束。你可以隨時在詞典中刪除這些詞條。',
-      '為了判斷哪些詞適合加入你的詞典，Pressay 會將剛寫入的文字和判斷所需的上下文，同時傳送給 Amazon Bedrock 和阿里雲百煉。上下文包括該輸入框修改前後的完整內容，以及能取得的 App 名稱。<strong>Pressay 自有伺服器只在本次請求期間處理這些內容，絕不儲存、不寫入日誌，也不用於模型訓練。結果回傳後立即丟棄。</strong>',
-      '依阿里雲百煉的預設政策，請求內容及處理結果通常最多保留 30 天，法律要求或服務安全需要時可能保留更久。Amazon Bedrock 可能為偵測濫用而保留部分遭標記的請求及結果，最長 30 天。<a href="https://www.alibabacloud.com/help/en/model-studio/data-retention-policy">阿里雲百煉留存政策</a> · <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html">Amazon Bedrock 濫用偵測說明</a>',
+      '一般口述成功寫入可編輯的欄位後，Pressay 會短暫留意你在同一欄位裡的修改，將你更正的人名和術語自動加入你的詞典。密碼欄位等安全輸入欄位除外。你可以隨時編輯或刪除這些詞條。',
+      '翻譯、指令和拷貝到剪貼簿不會觸發這項觀察。連續 15 秒沒有修改、切換欄位或 App、清空欄位、按下 Return、再次直接寫入或無法繼續讀取時，觀察結束。清空或讀取失敗時，Pressay 可能使用最後一次有效的文字快照。',
+      DICTIONARY_REQUEST['zh-TW'],
+      DICTIONARY_RECIPIENTS['zh-TW'],
+      'Pressay 伺服器在傳回結果後丟棄這次判斷的請求內容，不會將這些內容寫入資料庫或記錄檔，也不會用於訓練模型。詞典同步會儲存詞條和管理資訊，不包含這兩份快照。',
+      '依阿里雲百煉的標準推論預設政策，請求內容和結果通常最多保留 30 天。法律要求或服務安全需要時可能延長，其中因內容安全審查遭攔截的違規內容可能保留最長 2 年。Amazon Bedrock 為了偵測濫用，可能將部分遭標記的請求和結果保留最長 30 天。<a href="https://www.alibabacloud.com/help/en/model-studio/data-retention-policy">阿里雲百煉留存政策</a> · <a href="https://docs.aws.amazon.com/bedrock/latest/userguide/abuse-detection.html">Amazon Bedrock 濫用偵測說明</a>',
     ],
   },
 };
@@ -125,23 +149,26 @@ export const THIRD_PARTY_SERVICES = {
         'zh-CN': [
           '语音识别：设备优先连接你在设置中选择的服务，默认是 Soniox。首选连接失败时会尝试另一家。成功连接的 Soniox 或阿里云百炼直接接收语音和识别词条。',
           '整段录音识别：自动恢复（包括额度用尽后的备用识别）或从历史记录手动恢复文字时，ElevenLabs 接收从设备直接发送的整段录音（最长 9 分钟）与词典词条并转写。该服务默认保留音频和转录。',
-          '文字整理：Amazon Web Services（Amazon Bedrock）和阿里云百炼接收完成请求所需的识别文字、词典词条、口述时读取的上下文，以及你选中要改写的文字。桌面上下文为当前应用与窗口中可取得的文字，手机上下文为当前输入框中光标前后的文字和你正在使用的应用标识。供应商的数据处理遵循其服务条款，我们要求它们对这些数据提供与本政策同等的保护。',
-          '登录验证码邮件：Resend 接收你的邮箱地址与验证码。Resend 暂时无法发送时，由阿里云邮件推送接收相同数据并发送。',
-          '处理地域：Soniox 在美国、阿里云百炼在中国北京进行实时语音识别。ElevenLabs 在美国转写整段录音。Amazon Bedrock 和阿里云百炼在美国整理文字。启用备用邮件服务时，阿里云邮件推送在新加坡处理登录验证码邮件。旧版官网曾使用 PostHog 的美国云服务进行访问统计。',
+          `${DICTATION_PROCESSING['zh-CN']}桌面上下文可包含当前应用和窗口中可读取的文字，手机上下文可包含当前输入框中光标前后的文字和应用标识。指令处理还可使用你选中的文字。供应商按其服务条款处理数据。`,
+          DICTIONARY_RECIPIENTS['zh-CN'],
+          SERVICE_EMAILS['zh-CN'],
+          '处理地域：Soniox 在美国、阿里云百炼在中国北京进行实时语音识别。ElevenLabs 在美国转写整段录音。Amazon Bedrock 和阿里云百炼在美国处理文字整理和词典自动添加请求。启用备用邮件服务时，阿里云邮件推送在新加坡处理验证码和隐私政策更新邮件。旧版官网曾使用 PostHog 的美国云服务进行访问统计。',
         ],
         'en-US': [
           'Speech recognition: Your device first connects to your preferred service in Settings, which defaults to Soniox. If that connection fails, it tries the other service. The connected service, Soniox or Alibaba Cloud Model Studio, receives your voice and recognition hints directly.',
           'Full-recording transcription: when text is recovered automatically (including fallback recognition after your quota is used up) or manually from History, ElevenLabs receives the full recording (up to 9 minutes) and dictionary words directly from your device and transcribes it. The service retains audio and transcripts by default.',
-          'Text refinement: Amazon Web Services (Amazon Bedrock) and Alibaba Cloud Model Studio receive the recognized text, dictionary words, context read when you dictate, and text you select to rewrite as needed to complete your request. Desktop context is the text available in the current app and window; mobile context is the text before and after the cursor in the current field and the identifier of the app you are using. Provider data processing is governed by its service terms, and we require providers to protect this data at a level equal to this policy.',
-          'Login code emails: Resend receives your email address and the code. If Resend is temporarily unable to send, Alibaba Cloud DirectMail receives the same data and sends the email instead.',
-          'Processing locations: For live speech recognition, Soniox processes audio in the United States and Alibaba Cloud Model Studio processes it in Beijing, China. ElevenLabs transcribes full recordings in the United States. Amazon Bedrock and Alibaba Cloud Model Studio refine text in the United States. As the backup email service, Alibaba Cloud DirectMail processes login code emails in Singapore. An earlier version of the website used PostHog’s US cloud service for analytics.',
+          `${DICTATION_PROCESSING['en-US']} Desktop context may include text from the current app and window. Mobile context may include text around the cursor and the app identifier. Commands may also use text you select. Each provider processes data under its terms of service.`,
+          DICTIONARY_RECIPIENTS['en-US'],
+          SERVICE_EMAILS['en-US'],
+          'Processing locations: For live speech recognition, Soniox processes audio in the United States and Alibaba Cloud Model Studio processes it in Beijing, China. ElevenLabs transcribes full recordings in the United States. Amazon Bedrock and Alibaba Cloud Model Studio process text refinement and dictionary requests in the United States. As the backup email service, Alibaba Cloud DirectMail processes verification codes and privacy policy notices in Singapore. An earlier version of the website used PostHog’s US cloud service for analytics.',
         ],
         'zh-TW': [
           '語音辨識：裝置優先連線至你在設定中選擇的服務，預設為 Soniox。首選連線失敗時會嘗試另一家。成功連線的 Soniox 或阿里雲百煉直接接收語音與辨識詞條。',
           '整段錄音辨識：自動復原（包括額度用盡後的備用辨識）或從歷史紀錄手動復原文字時，ElevenLabs 接收從裝置直接傳送的整段錄音（最長 9 分鐘）與詞典詞條並轉錄。該服務預設保留音訊和轉錄。',
-          '文字整理：Amazon Web Services（Amazon Bedrock）與阿里雲百煉接收完成請求所需的辨識文字、詞典詞條、口述時讀取的上下文，以及你選取要改寫的文字。桌面上下文為目前 App 與視窗中可取得的文字，手機上下文為目前輸入框中游標前後的文字和你正在使用的 App 識別碼。供應商的資料處理遵循其服務條款，我們要求它們對這些資料提供與本政策同等的保護。',
-          '登入驗證碼郵件：Resend 接收你的電子郵件地址與驗證碼。Resend 暫時無法傳送時，由阿里雲郵件推送接收相同資料並傳送。',
-          '處理地區：Soniox 在美國、阿里雲百煉在中國北京進行即時語音辨識。ElevenLabs 在美國轉錄整段錄音。Amazon Bedrock 與阿里雲百煉在美國整理文字。啟用備援郵件服務時，阿里雲郵件推送在新加坡處理登入驗證碼郵件。舊版官網曾使用 PostHog 的美國雲端服務進行造訪統計。',
+          `${DICTATION_PROCESSING['zh-TW']}桌面上下文可包含目前 App 和視窗中可讀取的文字，手機上下文可包含目前欄位中游標前後的文字和 App 識別碼。指令處理還可使用你選取的文字。供應商依服務條款處理資料。`,
+          DICTIONARY_RECIPIENTS['zh-TW'],
+          SERVICE_EMAILS['zh-TW'],
+          '處理地區：Soniox 在美國、阿里雲百煉在中國北京進行即時語音辨識。ElevenLabs 在美國轉錄整段錄音。Amazon Bedrock 與阿里雲百煉在美國處理文字整理和詞典自動新增請求。啟用備援郵件服務時，阿里雲郵件推送在新加坡處理驗證碼和隱私權政策更新郵件。舊版官網曾使用 PostHog 的美國雲端服務進行造訪統計。',
         ],
       },
     },
@@ -166,13 +193,13 @@ const PRIVACY: LegalPage = {
   },
   intro: {
     'zh-CN': [
-      '本政策说明 Pressay（下称「我们」）在你使用 Pressay 应用与 {host} 网站时，如何收集、使用和保护你的信息。总原则是：只有你发起，Pressay 才处理你主动交给它的声音和文字；发起口述时，桌面可读取当前应用、窗口、网页信息与可取得的文字，手机只读取键盘当前输入框的前后文和你正在使用的应用标识，用于本次云端文字整理。取材受系统和应用限制，不截图、不记录击键；旁证随这条口述的历史记录保存在你的设备上，只在你主动发送反馈时上传；不进入词典。iOS 通过受保护的临时会话文件交接，随会话目录消费与清扫。新版桌面指令支持无选区生成正文；有选区时将原文作为本次写作素材，改写前再次比对。移动端仍按有无选区选择口述或指令；以及文字写入后短暂留意你对刚写入那段文字的修改，用来学到你独有的用词，学到的词都在词典页里，可以随时删除。逐条数据处理的技术细节见 <a href="{dataControlsHref}">数据控制</a>。',
+      '本政策说明你使用 Pressay 应用和 {host} 网站时，我们如何收集、使用和保护你的信息。口述时，Pressay 会在云端结合上下文整理转写文字。普通口述直接写入后，如果你修改了文字，Pressay 还可能将修改前后的局部文字快照发到云端，识别你纠正的名字和术语。你可以在词典页编辑或删除自动添加的词条。详见<a href="{dataControlsHref}">数据控制</a>。',
     ],
     'en-US': [
-      'This policy explains how Pressay (“we”) collects, uses, and protects your information when you use the Pressay apps and the {host} website. The governing rule is simple: Pressay processes only the audio and text you deliberately hand to it. When you start dictation, desktop can read the current app, window, available page information and text; mobile reads only the current keyboard field, its surrounding text and the identifier of the app you are using, for this dictation’s cloud text refinement. Availability depends on the system and app. No screenshots or keystroke logs are taken, and context is not added to the dictionary. It is saved on your device with that dictation’s history record and is uploaded only when you choose to send feedback. iOS hands it over in a protected temporary run file, removed through run consumption and cleanup. On the new desktop app, commands can create text without a selection; selected text supplies material for the current writing task and is checked again before replacement. Mobile still uses a selection to choose between dictation and commands. After insertion Pressay briefly watches the edits you make to the text it just wrote, to learn your own words, all of which you can delete on the dictionary page. For the technical detail of each processing step, see <a href="{dataControlsHref}">Data controls</a>.',
+      'This policy explains how we collect, use and protect information when you use the Pressay apps and {host}. Pressay uses context to refine your transcript in the cloud. If you edit a dictation after direct insertion, Pressay may also send text snapshots from before and after your edit to the cloud to identify names and terms you corrected. You can edit or delete automatically added entries in your dictionary. See <a href="{dataControlsHref}">Data controls</a> for details.',
     ],
     'zh-TW': [
-      '本政策說明 Pressay（以下稱「我們」）在你使用 Pressay App 與 {host} 網站時，如何蒐集、使用與保護你的資訊。總原則是：只有你發起，Pressay 才會處理你主動交給它的語音與文字；發起口述時，桌面可讀取目前 App、視窗、網頁資訊與可取得的文字，手機只讀取鍵盤目前輸入框的前後文和你正在使用的 App 識別碼，用於本次雲端文字整理。取材受系統和 App 限制，不擷取畫面、不記錄按鍵；旁證隨這則口述的歷史紀錄儲存在你的裝置上，只在你主動傳送意見回饋時上傳；不進入詞典。iOS 透過受保護的暫時會話檔案交接，隨會話目錄取用與清理。新版桌面指令支援無選取文字產生正文；有選取文字時將原文作為本次寫作素材，改寫前再次比對。行動端仍依有無選取文字選擇口述或指令；以及文字寫入後短暫留意你對剛寫入那段文字的修改，用來學到你獨有的用詞，學到的詞都在詞典頁裡，可以隨時刪除。逐條資料處理的技術細節請見 <a href="{dataControlsHref}">資料控制</a>。',
+      '本政策說明你使用 Pressay App 和 {host} 網站時，我們如何蒐集、使用和保護你的資訊。口述時，Pressay 會在雲端結合上下文整理轉錄文字。一般口述直接寫入後，如果你修改了文字，Pressay 還可能將修改前後的局部文字快照傳到雲端，辨識你更正的名字和術語。你可以在詞典頁編輯或刪除自動新增的詞條。詳見<a href="{dataControlsHref}">資料控制</a>。',
     ],
   },
   sections: [
@@ -190,12 +217,15 @@ const PRIVACY: LegalPage = {
               body: {
                 'zh-CN': [
                   'Pressay 支持邮箱验证码登录，官网、桌面端与移动端也支持 Google 与 Apple 登录。选择这些方式时，相应供应商处理托管登录，Pressay 接收已验证邮箱与供应商账户标识，保存账户关联和条款、隐私同意版本，不保存 Google 或 Apple 令牌或密码。如果 Google 提供头像，Pressay 服务器会保存头像地址并缓存图片，用于在你的设备上显示，销户时一并删除。临时授权流程最多有效 10 分钟，领取票据与官网唤起票据最多有效 60 秒，到期清理；身份关联和同意记录随账户删除。',
+                  '为核对投递状态并避免重复发送，Pressay 会保存隐私政策通知投递记录，包括账户标识、政策版本、邮件语言、开始处理时间和邮件服务受理时间。这些记录不代表你同意了新政策，删除账户时一并清除。',
                 ],
                 'en-US': [
                   'Pressay supports one-time email codes, with Google and Apple sign-in also available on the website, desktop, and mobile apps. The selected provider handles its hosted sign-in; Pressay receives your verified email and provider account identifier and stores the account link and accepted terms and privacy versions, never Google or Apple tokens or passwords. If Google provides a profile picture, Pressay stores its address and caches the image on our servers for display across your devices. We delete both when you delete your account. Temporary authorization flows expire within 10 minutes; sign-in tickets and website handoff tickets expire within 60 seconds and are cleaned up after expiry. Account links and consent records are deleted with your account.',
+                  'To avoid duplicate emails and check delivery status, Pressay keeps a record of privacy policy notices. It includes your account ID, the policy version, email language, when processing began and when the email service accepted the message. This record does not indicate consent to the new policy. We remove it when you delete your account.',
                 ],
                 'zh-TW': [
                   'Pressay 支援信箱驗證碼登入，官網、桌面端與行動端也支援 Google 與 Apple 登入。選擇這些方式時，相應供應商處理託管登入，Pressay 接收已驗證信箱與供應商帳戶識別碼，儲存帳戶關聯及條款、隱私同意版本，不儲存 Google 或 Apple 權杖或密碼。如果 Google 提供頭像，Pressay 伺服器會儲存頭像網址並快取圖片，供你的裝置顯示，刪除帳戶時一併移除。臨時授權流程最多有效 10 分鐘，領取票據與官網喚起票據最多有效 60 秒，到期清理；帳戶關聯和同意記錄隨帳戶刪除。',
+                  '為避免重複寄送並核對投遞狀態，Pressay 會儲存隱私權政策通知的投遞記錄，包括帳戶識別碼、政策版本、郵件語言、開始處理時間和郵件服務受理時間。這些記錄不代表你同意了新政策，刪除帳戶時會一併清除。',
                 ],
               },
             },
@@ -252,13 +282,25 @@ const PRIVACY: LegalPage = {
               kind: 'p',
               body: {
                 'zh-CN': [
-                  '你点按语音快捷键后明确录制的音频；你主动交出的选区素材（如有），以及你说出的写作指令。新版桌面指令不要求选区。发起口述时，桌面可读取当前应用、窗口、网页信息与可取得的文字，手机只读取键盘当前输入框的前后文和你正在使用的应用标识，用于本次云端文字整理。取材受系统和应用限制，不截图、不记录击键；旁证随这条口述的历史记录保存在你的设备上，只在你主动发送反馈时上传；不进入词典。iOS 通过受保护的临时会话文件交接，随会话目录消费与清扫。选区用于本次指令处理；历史可在本机保存原选区、指令和结果，受历史保存时长与删除控制，云端不留存。请求会附带你词典里排序靠前的词条，用于让识别与整理采用你指定的写法。这些词条会随请求一并发送给所选的语音识别服务与文本处理服务；词条只含词形本身，不含你学到它的那段文字。实时音频凭短期、限会话授权直达语音识别服务，不经过 Pressay 应用服务器。macOS、Windows、iOS 与 Android 会在本机保存你确认录制的完整音频，供恢复文字；写入、复制或恢复文字成功后仍保存，按“保存历史”的选项保存，选择“永久”不会自动到期，选择“从不”会立即删除已有录音并停止保存新录音，可提前主动删除；应用关闭时，到期录音在下次启动清理。需要备用语音识别时，包括额度用尽，最长 9 分钟的整段录音会直接发送给音频处理供应商，音频不经过 Pressay 应用服务器。关闭历史时，本次任务录制的音频只在设备内存临时保留。移动端进程中断后不自动接续，可从本机录音手动重试。Pressay 服务端仅在完成本次整理或改写所需的时间内处理转录、选区与指令，不把它们写入 Pressay 内容数据库。',
+                  'Pressay 处理你录制的音频、说出的写作指令和你选中的素材（如有）。新版桌面指令支持无选区生成。移动端可按有无选区选择口述或指令。改写前会再次比对原选区。历史可在本机保存原选区、指令和结果，受历史保存时长与删除控制。',
+                  DICTATION_CONTEXT['zh-CN'],
+                  DICTATION_PROCESSING['zh-CN'],
+                  '请求会附带你词典里排序靠前的词条，用于让识别与整理采用你指定的写法。这些词条会随请求一并发送给所选的语音识别服务与文本处理服务；拼写提示可能包括词形和误听写法，不包含用于学词的快照。',
+                  '实时音频凭短期、限会话授权直达语音识别服务，不经过 Pressay 应用服务器。macOS、Windows、iOS 与 Android 会在本机保存你确认录制的完整音频，供恢复文字；写入、复制或恢复文字成功后仍保存，按“保存历史”的选项保存，选择“永久”不会自动到期，选择“从不”会立即删除已有录音并停止保存新录音，可提前主动删除；应用关闭时，到期录音在下次启动清理。需要备用语音识别时，包括额度用尽，最长 9 分钟的整段录音会直接发送给音频处理供应商，音频不经过 Pressay 应用服务器。关闭历史时，本次任务录制的音频只在设备内存临时保留。移动端进程中断后不自动接续，可从本机录音手动重试。Pressay 服务端仅在完成本次整理或改写所需的时间内处理转录、选区与指令，不把它们写入 Pressay 内容数据库。',
                 ],
                 'en-US': [
-                  'The audio you deliberately record by tapping the shortcut; the selected material you deliberately hand over, if any; and the writing instruction you speak. Commands on the new desktop app do not require a selection. When you start dictation, desktop can read the current app, window, available page information and text; mobile reads only the current keyboard field, its surrounding text and the identifier of the app you are using, for this dictation’s cloud text refinement. Availability depends on the system and app. No screenshots or keystroke logs are taken, and context is not added to the dictionary. It is saved on your device with that dictation’s history record and is uploaded only when you choose to send feedback. iOS hands it over in a protected temporary run file, removed through run consumption and cleanup. The selection is used for the current command. History can keep the original selection, instruction, and result on this device, subject to how long you choose to keep history and your deletion settings; the cloud does not keep them. A request carries the highest-ranked entries from your dictionary so that recognition and refinement use the spellings you specified; those entries are sent with the request to the selected speech-recognition and text-processing services; an entry carries only the word form itself, never the text you learned it from. Live audio goes directly to the speech-recognition provider under a short-lived, session-scoped grant, without passing through Pressay application servers. On macOS, Windows, iOS and Android, confirmed recordings are saved locally for recovery, including after text is successfully inserted, copied, or recovered. Recordings follow your Keep history setting: Forever keeps them without automatic expiry, and Never immediately deletes existing recordings and stops saving new ones. You can also delete them earlier. If the app is closed when they expire, they are removed when it next opens. When backup recognition is needed, including after your quota is used up, the complete recording of up to 9 minutes goes directly to the audio-processing provider without passing through Pressay application servers. With history off, the recorded audio stays in device memory only for the current task. Mobile does not automatically resume after its process is interrupted; you can retry from the local recording. Pressay’s servers process the transcript only for as long as the current refinement requires and never write it to Pressay’s content database.',
+                  'Pressay processes the audio you record, any spoken writing instruction and any text you select as source material. Desktop commands can create text without a selection. On mobile, a selection can determine whether you dictate or issue a command. Pressay checks the original selection again before replacement. History can keep the selection, instruction and result on this device, subject to your retention and deletion settings.',
+                  DICTATION_CONTEXT['en-US'],
+                  DICTATION_PROCESSING['en-US'],
+                  'A request carries the highest-ranked entries from your dictionary so that recognition and refinement use the spellings you specified; those entries are sent with the request to the selected speech-recognition and text-processing services; spelling hints can include words and their misheard forms without the snapshots used to learn them.',
+                  'Live audio goes directly to the speech-recognition provider under a short-lived, session-scoped grant, without passing through Pressay application servers. On macOS, Windows, iOS and Android, confirmed recordings are saved locally for recovery, including after text is successfully inserted, copied, or recovered. Recordings follow your Keep history setting: Forever keeps them without automatic expiry, and Never immediately deletes existing recordings and stops saving new ones. You can also delete them earlier. If the app is closed when they expire, they are removed when it next opens. When backup recognition is needed, including after your quota is used up, the complete recording of up to 9 minutes goes directly to the audio-processing provider without passing through Pressay application servers. With history off, the recorded audio stays in device memory only for the current task. Mobile does not automatically resume after its process is interrupted; you can retry from the local recording. Pressay’s servers process transcripts, selections and instructions for the duration of the refinement or rewrite request, without writing them to Pressay’s content database.',
                 ],
                 'zh-TW': [
-                  '你點按快速鍵後明確錄製的音訊；你主動交出的選取素材（如有），以及你說出的寫作指令。新版桌面指令不要求選取文字。發起口述時，桌面可讀取目前 App、視窗、網頁資訊與可取得的文字，手機只讀取鍵盤目前輸入框的前後文和你正在使用的 App 識別碼，用於本次雲端文字整理。取材受系統和 App 限制，不擷取畫面、不記錄按鍵；旁證隨這則口述的歷史紀錄儲存在你的裝置上，只在你主動傳送意見回饋時上傳；不進入詞典。iOS 透過受保護的暫時會話檔案交接，隨會話目錄取用與清理。選取範圍用於本次指令處理；歷史可在本機儲存原選取範圍、指令和結果，受歷史保存時間限與刪除控制，雲端不留存。請求會附帶你詞典裡排序靠前的詞條，讓辨識與整理採用你指定的寫法；這些詞條會隨請求一併傳送給所選的語音辨識服務與文字處理服務；詞條只含詞形本身，不含你學到它的那段文字。即時音訊憑短期、限 Session 的授權直達語音辨識服務，不經過 Pressay 應用伺服器。macOS、Windows、iOS 與 Android 會在本機儲存你確認錄製的完整音訊，供復原文字；寫入、複製或復原文字成功後仍保存，依「保存歷史紀錄」的選項保存，選擇「永久」不會自動到期，選擇「從不」會立即刪除既有錄音並停止儲存新錄音，可提前主動刪除；App 關閉時，到期錄音在下次啟動清理。需要備用語音辨識時，包括額度用完，最長 9 分鐘的整段錄音會直接傳送給音訊處理供應商，音訊不經過 Pressay 應用伺服器。關閉歷史紀錄時，本次任務錄製的音訊只在裝置記憶體暫時保留。行動端程式中斷後不自動接續，可從本機錄音手動重試。Pressay 伺服器僅在完成本次整理或改寫所需的時間內處理轉錄、選取範圍與指令，不會將它們寫入 Pressay 內容資料庫。',
+                  'Pressay 處理你錄製的音訊、說出的寫作指令和你選取的素材（如有）。新版桌面指令支援無選取文字產生正文。行動端可依有無選取文字選擇口述或指令。改寫前會再次比對原選取範圍。歷史紀錄可在本機儲存原選取範圍、指令和結果，受歷史保存期限與刪除設定控制。',
+                  DICTATION_CONTEXT['zh-TW'],
+                  DICTATION_PROCESSING['zh-TW'],
+                  '請求會附帶你詞典裡排序靠前的詞條，讓辨識與整理採用你指定的寫法；這些詞條會隨請求一併傳送給所選的語音辨識服務與文字處理服務；拼寫提示可能包括詞形和誤聽寫法，不包含用於學詞的快照。',
+                  '即時音訊憑短期、限 Session 的授權直達語音辨識服務，不經過 Pressay 應用伺服器。macOS、Windows、iOS 與 Android 會在本機儲存你確認錄製的完整音訊，供復原文字；寫入、複製或復原文字成功後仍保存，依「保存歷史紀錄」的選項保存，選擇「永久」不會自動到期，選擇「從不」會立即刪除既有錄音並停止儲存新錄音，可提前主動刪除；App 關閉時，到期錄音在下次啟動清理。需要備用語音辨識時，包括額度用完，最長 9 分鐘的整段錄音會直接傳送給音訊處理供應商，音訊不經過 Pressay 應用伺服器。關閉歷史紀錄時，本次任務錄製的音訊只在裝置記憶體暫時保留。行動端程式中斷後不自動接續，可從本機錄音手動重試。Pressay 伺服器僅在完成本次整理或改寫所需的時間內處理轉錄、選取範圍與指令，不會將它們寫入 Pressay 內容資料庫。',
                 ],
               },
             },
@@ -383,23 +425,23 @@ const PRIVACY: LegalPage = {
           kind: 'ul',
           body: {
             'zh-CN': [
-              '提供识别、整理与翻译服务',
+              '提供识别、整理与翻译服务，并从口述后的修改中识别可自动添加到词典的词条',
               '计算与执行你所在档位的用量额度',
-              '发送登录验证码与必要的服务通知',
+              '发送登录或删除账户时验证身份所需的验证码，以及必要的服务通知，包括隐私政策更新通知',
               '诊断故障与改进产品稳定性',
               '了解你是如何得知 Pressay 的、你的角色与所在行业，用于改进与推广产品',
             ],
             'en-US': [
-              'Providing recognition, refinement, and translation',
+              'Providing recognition, refinement and translation, and identifying dictionary entries from corrections to dictated text',
               'Calculating and enforcing the usage quota of your plan',
-              'Sending login codes and essential service messages',
+              'Sending verification codes for sign-in and account deletion, and essential service notices including privacy policy updates',
               'Diagnosing failures and improving product reliability',
               'Understanding how you heard about Pressay, your role, and your industry, to improve and promote the product',
             ],
             'zh-TW': [
-              '提供辨識、整理與翻譯服務',
+              '提供辨識、整理與翻譯服務，並從口述後的修改中辨識可自動新增至詞典的詞條',
               '計算並執行你所屬方案的用量額度',
-              '傳送登入驗證碼與必要的服務訊息',
+              '傳送登入和刪除帳戶時再次驗證身分的驗證碼，以及必要的服務通知，包括隱私權政策更新通知',
               '診斷故障並改善產品穩定性',
               '了解你是如何得知 Pressay 的、你的角色與所屬產業，用於改進與推廣產品',
             ],
@@ -451,16 +493,16 @@ const PRIVACY: LegalPage = {
           kind: 'p',
           body: {
             'zh-CN': [
-              '为提供语音识别和文字整理服务，我们会将完成请求所需的数据交由第三方 AI 服务商处理。具体信息见<a href="#third-party-services">《第三方服务清单》</a>。',
-              '这些服务只获得完成对应请求所需的数据。移动端会在你首次使用语音前列出相关发送对象，并在你同意后才发送。',
+              '为提供语音识别、文字整理和词典自动添加服务，我们会将完成请求所需的数据交由第三方 AI 服务商处理。具体信息见<a href="#third-party-services">《第三方服务清单》</a>。',
+              '移动端会在你首次使用语音前列出相关 AI 服务商，并在你同意后才向它们发送数据。',
             ],
             'en-US': [
-              'To provide speech recognition and text refinement, we share the data needed to complete your request with third-party AI service providers. See the <a href="#third-party-services">Third-party service list</a> for details.',
-              'Each service receives only the data needed for the corresponding request. On mobile, Pressay lists the relevant recipients before you first use voice and sends nothing until you agree.',
+              'To provide speech recognition, text refinement and automatic dictionary additions, we share the data needed to complete your request with third-party AI service providers. See the <a href="#third-party-services">Third-party service list</a> for details.',
+              'On mobile, Pressay lists the relevant AI providers before you first use voice and sends them data only after you agree.',
             ],
             'zh-TW': [
-              '為提供語音辨識與文字整理服務，我們會將完成請求所需的資料交由第三方 AI 服務商處理。具體資訊見<a href="#third-party-services">《第三方服務清單》</a>。',
-              '這些服務只取得完成對應請求所需的資料。行動版會在你首次使用語音前列出相關傳送對象，並在你同意後才傳送。',
+              '為提供語音辨識、文字整理和詞典自動新增服務，我們會將完成請求所需的資料交由第三方 AI 服務商處理。具體資訊見<a href="#third-party-services">《第三方服務清單》</a>。',
+              '行動版會在你首次使用語音前列出相關 AI 服務商，並在你同意後才向這些服務商傳送資料。',
             ],
           },
         },
@@ -549,13 +591,13 @@ const DATA_CONTROLS: LegalPage = {
   },
   intro: {
     'zh-CN': [
-      'Pressay 会用到麦克风，并在你确认上屏时把文字写入你正在用的应用。这一页把边界写清楚：Pressay 看得见什么、看不见什么、数据在哪一步被用到、之后去了哪里。一句话概括：<strong>你发起，Pressay 才看；你确认，Pressay 才做。</strong>',
+      'Pressay 使用麦克风接收语音，在你确认后将文字写入当前应用。普通口述直接写入后，Pressay 还可能根据你的修改自动添加词条。本页说明各项功能会读取和发送哪些数据，以及你可以如何管理这些数据。',
     ],
     'en-US': [
-      'Pressay uses your microphone, and when you confirm delivery it writes text into the app you are working in. This page states the boundary precisely: what Pressay can see, what it cannot, where your data is used, and where it goes afterwards. In one line: <strong>Pressay sees nothing until you start it, and does nothing until you confirm.</strong>',
+      'Pressay uses your microphone for voice input and inserts text into the current app when you confirm. After inserting a dictation, it may automatically add words to your dictionary based on your edits. This page explains what each feature reads and sends and how you can manage your data.',
     ],
     'zh-TW': [
-      'Pressay 會用到麥克風，並在你確認寫入時把文字送進你正在使用的 App。本頁把邊界寫清楚：Pressay 看得見什麼、看不見什麼、資料在哪一步被用到、之後去了哪裡。一句話概括：<strong>你發起，Pressay 才看；你確認，Pressay 才做。</strong>',
+      'Pressay 使用麥克風接收語音，在你確認後將文字寫入目前的 App。一般口述直接寫入後，Pressay 還可能根據你的修改自動新增詞條。本頁說明各項功能會讀取和傳送哪些資料，以及你可以如何管理這些資料。',
     ],
   },
   sections: [
@@ -570,32 +612,26 @@ const DATA_CONTROLS: LegalPage = {
         {
           kind: 'p',
           body: {
-            'zh-CN': [
-              'Pressay 默认只在你确认时写入文字；对目标应用的读取只有下面三条，其余一概不读：',
-            ],
-            'en-US': [
-              'By default Pressay writes text only when you confirm; it reads from the target app in exactly the three ways below and in no other:',
-            ],
-            'zh-TW': [
-              'Pressay 預設只在你確認時寫入文字；對目標 App 的讀取只有下面三條，其餘一概不讀：',
-            ],
+            'zh-CN': ['Pressay 读取当前应用中的文字有以下三种用途。'],
+            'en-US': ['Pressay reads text in the current app for the following three purposes.'],
+            'zh-TW': ['Pressay 讀取目前 App 中的文字有以下三種用途。'],
           },
         },
         {
           kind: 'ul',
           body: {
             'zh-CN': [
-              '<strong>口述旁证。</strong>发起口述时，桌面可读取当前应用、窗口、网页信息与可取得的文字，手机只读取键盘当前输入框的前后文和你正在使用的应用标识，用于本次云端文字整理。取材受系统和应用限制，不截图、不记录击键；旁证随这条口述的历史记录保存在你的设备上，只在你主动发送反馈时上传；不进入词典。iOS 通过受保护的临时会话文件交接，随会话目录消费与清扫。',
+              `<strong>口述旁证。</strong>${DICTATION_CONTEXT['zh-CN']}${DICTATION_PROCESSING['zh-CN']}`,
               '<strong>选区用于这次指令。</strong>点按时读取原选区作为素材，写入前再次比对。Pressay 可将原选区、口述指令与结果保存在本机历史，保存与删除设置同样适用。',
               `<strong>写入后短暂留意修改。</strong>${DICTIONARY_ADDITIONS.body['zh-CN'][0]} <a href="#dictionary-learning">查看词典自动添加与云端处理</a>`,
             ],
             'en-US': [
-              '<strong>Dictation context.</strong>When you start dictation, desktop can read the current app, window, available page information and text; mobile reads only the current keyboard field, its surrounding text and the identifier of the app you are using, for this dictation’s cloud text refinement. Availability depends on the system and app. No screenshots or keystroke logs are taken, and context is not added to the dictionary. It is saved on your device with that dictation’s history record and is uploaded only when you choose to send feedback. iOS hands it over in a protected temporary run file, removed through run consumption and cleanup.',
+              `<strong>Dictation context.</strong> ${DICTATION_CONTEXT['en-US']} ${DICTATION_PROCESSING['en-US']}`,
               '<strong>The selection is used for this command.</strong> Pressay reads the original selection when you tap and checks it again before insertion. History can keep the original selection, spoken instruction, and result on this device, subject to how long you choose to keep history and your deletion settings.',
               `<strong>Brief observation after insertion.</strong> ${DICTIONARY_ADDITIONS.body['en-US'][0]} <a href="#dictionary-learning">See automatic dictionary additions and cloud processing</a>`,
             ],
             'zh-TW': [
-              '<strong>口述旁證。</strong>發起口述時，桌面可讀取目前 App、視窗、網頁資訊與可取得的文字，手機只讀取鍵盤目前輸入框的前後文和你正在使用的 App 識別碼，用於本次雲端文字整理。取材受系統和 App 限制，不擷取畫面、不記錄按鍵；旁證隨這則口述的歷史紀錄儲存在你的裝置上，只在你主動傳送意見回饋時上傳；不進入詞典。iOS 透過受保護的暫時會話檔案交接，隨會話目錄取用與清理。',
+              `<strong>口述旁證。</strong>${DICTATION_CONTEXT['zh-TW']}${DICTATION_PROCESSING['zh-TW']}`,
               '<strong>選取範圍用於這次指令。</strong>點按時讀取原選取範圍作為素材，寫入前再次比對。Pressay 可將原選取範圍、口述指令與結果儲存在本機歷史，保存與刪除設定同樣適用。',
               `<strong>寫入後短暫留意修改。</strong>${DICTIONARY_ADDITIONS.body['zh-TW'][0]} <a href="#dictionary-learning">查看詞典自動新增與雲端處理</a>`,
             ],
@@ -605,13 +641,13 @@ const DATA_CONTROLS: LegalPage = {
           kind: 'p',
           body: {
             'zh-CN': [
-              '写入侧只有一条显式路径：<strong>再次点按快捷键即确认直接写入</strong>。口述、翻译与指令模式都只写文字，不替你发送；改写只替换点按时冻结的那段选区，写回前会重读一次选区并逐字比对，不一致就不写，结果改进剪贴板与历史。新版桌面指令无选区也能生成；拟回复与创作保留素材，无法安全新增时完整展示供复制。Esc 只中止当前任务，不写入任何东西。本次云端处理会使用你交给 Pressay 的音频、可选的选区素材与指令，以及上文说明的口述旁证。桌面端使用系统辅助功能接口（AX/UIA）完成写入时，只读取交付所需的元数据——焦点是否存在、是否可编辑、是否为密码框等安全属性——以及点按那一刻的选中文字；写入之后的观察窗内另读取那一个输入框的正文与光标前后文，窗口结束即释放，不落盘、不进日志。',
+              '写入侧只有一条显式路径：<strong>再次点按快捷键即确认直接写入</strong>。口述、翻译与指令模式都只写文字，不替你发送；改写只替换点按时冻结的那段选区，写回前会重读一次选区并逐字比对，不一致就不写，结果改进剪贴板与历史。新版桌面指令无选区也能生成；拟回复与创作保留素材，无法安全新增时完整展示供复制。Esc 只中止当前任务，不写入任何东西。本次云端处理会使用你交给 Pressay 的音频、可选的选区素材与指令，以及上文说明的口述旁证。桌面端使用系统辅助功能接口（AX/UIA）完成写入时，只读取交付所需的元数据——焦点是否存在、是否可编辑、是否为密码框等安全属性——以及点按那一刻的选中文字。普通口述直接写入后，Pressay 还可能读取同一输入框的局部文字快照，用于上文说明的词典自动添加。',
             ],
             'en-US': [
-              'There is exactly one explicit path on the write side: <strong>tapping the shortcut again confirms direct insert</strong>. Dictation, Translation, and Command modes only write text and never send it for you; a rewrite replaces only the selection frozen when you tapped, re-reads the selection before writing and compares it word for word, and if it no longer matches it writes nothing and the result goes to the clipboard and history instead. On the new desktop app, commands also create text without a selection. Replies and new writing preserve source material; if safe insertion is unavailable, the full result is offered for copying. Esc only aborts the current task and writes nothing. Cloud processing for this request uses the audio, optional selected material, and instruction you give Pressay, together with the dictation context described above. When the desktop app uses the system accessibility APIs (AX/UIA) to insert, it reads only the metadata delivery requires — whether a focused target exists, whether it is editable, whether it is a secure field — plus the selected text at the moment you tapped; during the observation window after insertion it additionally reads that one field’s text and the context around the cursor, released as soon as the window ends and never written to disk or logs.',
+              'There is exactly one explicit path on the write side: <strong>tapping the shortcut again confirms direct insert</strong>. Dictation, Translation, and Command modes only write text and never send it for you; a rewrite replaces only the selection frozen when you tapped, re-reads the selection before writing and compares it word for word, and if it no longer matches it writes nothing and the result goes to the clipboard and history instead. On the new desktop app, commands also create text without a selection. Replies and new writing preserve source material; if safe insertion is unavailable, the full result is offered for copying. Esc only aborts the current task and writes nothing. Cloud processing for this request uses the audio, optional selected material, and instruction you give Pressay, together with the dictation context described above. When the desktop app uses the system accessibility APIs (AX/UIA) to insert, it reads only the metadata delivery requires — whether a focused target exists, whether it is editable, whether it is a secure field — plus the selected text at the moment you tapped. After inserting a dictation directly, Pressay may also read text snapshots from that same field for automatic dictionary additions as described above.',
             ],
             'zh-TW': [
-              '寫入側只有一條明確路徑：<strong>再次點按快速鍵即確認直寫</strong>。口述、翻譯與指令模式都只寫文字，不替你傳送；改寫只取代點按時凍結的那段選取範圍，寫回前會重讀一次選取範圍並逐字比對，不一致就不寫，結果改進剪貼簿與歷史。新版桌面指令無選取文字也能產生正文；擬回覆與創作保留素材，無法安全新增時完整顯示供複製。Esc 只中止目前任務，不寫入任何東西。本次雲端處理會使用你交給 Pressay 的音訊、可選的選取素材與指令，以及上文說明的口述旁證。桌面端使用系統輔助使用介面（AX/UIA）完成寫入時，只讀取交付所需的中繼資料——焦點是否存在、是否可編輯、是否為密碼欄位等安全屬性——以及點按那一刻的選取文字；寫入之後的觀察視窗內另讀取那一個輸入框的正文與游標前後文，視窗結束即釋放，不落盤、不進記錄。',
+              '寫入側只有一條明確路徑：<strong>再次點按快速鍵即確認直寫</strong>。口述、翻譯與指令模式都只寫文字，不替你傳送；改寫只取代點按時凍結的那段選取範圍，寫回前會重讀一次選取範圍並逐字比對，不一致就不寫，結果改進剪貼簿與歷史。新版桌面指令無選取文字也能產生正文；擬回覆與創作保留素材，無法安全新增時完整顯示供複製。Esc 只中止目前任務，不寫入任何東西。本次雲端處理會使用你交給 Pressay 的音訊、可選的選取素材與指令，以及上文說明的口述旁證。桌面端使用系統輔助使用介面（AX/UIA）完成寫入時，只讀取交付所需的中繼資料——焦點是否存在、是否可編輯、是否為密碼欄位等安全屬性——以及點按那一刻的選取文字。一般口述直接寫入後，Pressay 還可能讀取同一欄位的局部文字快照，用於上文說明的詞典自動新增。',
             ],
           },
         },
@@ -688,13 +724,13 @@ const DATA_CONTROLS: LegalPage = {
               kind: 'p',
               body: {
                 'zh-CN': [
-                  '实时音频直达语音识别服务；桌面确认录制的完整音频在本机保存，供恢复文字；写入、复制或恢复文字成功后仍保存，按“保存历史”的选项保存，选择“永久”不会自动到期，选择“从不”会立即删除已有录音并停止保存新录音，可提前主动删除；应用关闭时，到期录音在下次启动清理。需要备用语音识别时，包括额度用尽，最长 9 分钟的整段录音会直接发送给音频处理供应商，音频不经过 Pressay 应用服务器。关闭历史时，本次任务录制的音频只在设备内存临时保留。识别结果先保存在本机；供应商的数据处理遵循其服务条款。除你主动发送的反馈外，转录文本与整理结果不写入 Pressay 内容数据库，只在当前请求所需时间内存在。云端还保存必要的付款与订阅记录，并持久化邮箱、账户与偏好、登录会话与邮箱验证记录、不含内容的用量与额度、有限产品事件、文件恢复任务元数据、停止延迟诊断、引导问卷答案、你主动发送的反馈及所附录音、用户每日活跃及匿名月活与注册周留存汇总、词典条目、口述通道票据的摘要、账户归属、兑换与有效期信息、管理操作的审计记录，以及用于防止重复处理的请求摘要——摘要只含请求编号、请求哈希与处理状态，不含任何音频或文字。生产日志不记录音频、转录正文、验证码、登录会话或模型 prompt；服务器访问日志会记录 IP 地址与浏览器标识等访问元数据，用于安全与故障排查。',
+                  '实时音频直达语音识别服务；桌面确认录制的完整音频在本机保存，供恢复文字；写入、复制或恢复文字成功后仍保存，按“保存历史”的选项保存，选择“永久”不会自动到期，选择“从不”会立即删除已有录音并停止保存新录音，可提前主动删除；应用关闭时，到期录音在下次启动清理。需要备用语音识别时，包括额度用尽，最长 9 分钟的整段录音会直接发送给音频处理供应商，音频不经过 Pressay 应用服务器。关闭历史时，本次任务录制的音频只在设备内存临时保留。识别结果先保存在本机；供应商的数据处理遵循其服务条款。除你主动发送的反馈外，转录文本与整理结果不写入 Pressay 内容数据库，只在当前请求所需时间内存在。云端还保存必要的付款与订阅记录，并持久化邮箱、账户与偏好、登录会话与邮箱验证记录、隐私政策通知投递记录、不含内容的用量与额度、有限产品事件、文件恢复任务元数据、停止延迟诊断、引导问卷答案、你主动发送的反馈及所附录音、用户每日活跃及匿名月活与注册周留存汇总、词典条目、口述通道票据的摘要、账户归属、兑换与有效期信息、管理操作的审计记录，以及用于防止重复处理的请求摘要——摘要只含请求编号、请求哈希与处理状态，不含任何音频或文字。生产日志不记录音频、转录正文、验证码、登录会话或模型 prompt；服务器访问日志会记录 IP 地址与浏览器标识等访问元数据，用于安全与故障排查。',
                 ],
                 'en-US': [
-                  'Live audio goes directly to the speech-recognition provider. Confirmed local recordings remain available locally for recovery after text is inserted, copied, or recovered. Recordings follow your Keep history setting: Forever keeps them without automatic expiry, and Never immediately deletes existing recordings and stops saving new ones. You can also delete them earlier. Expired recordings are removed while the app is running, or when it next opens. When backup recognition is needed, including after your quota is used up, the complete recording of up to 9 minutes goes directly to the audio-processing provider without passing through Pressay application servers. With history off, the recorded audio stays in device memory only for the current task. Recognition results are saved locally first; provider data processing is governed by its service terms. Except for feedback you choose to send, transcripts and refined results are never written to Pressay’s content database and exist only for as long as the current request requires. The cloud persists necessary billing and subscription records, your email address, account and preferences, login sessions and email-verification records, content-free usage, limited product events, file-recovery task metadata, stop latency diagnostics, onboarding survey answers, feedback you choose to send and any attached recording, daily user activity and anonymous monthly activity and registration-week retention counts, dictionary entries, metadata for dictation channel tickets, including hashes, account ownership, redemption and expiry, administrative audit records, and a request digest used to prevent duplicate processing — that digest holds only a request id, a request hash, and a processing state, and no audio or text. Production logs record no audio, no transcripts, no verification codes, no sessions, and no model prompts; server access logs do record access metadata such as IP address and browser identification, for security and troubleshooting.',
+                  'Live audio goes directly to the speech-recognition provider. Confirmed local recordings remain available locally for recovery after text is inserted, copied, or recovered. Recordings follow your Keep history setting: Forever keeps them without automatic expiry, and Never immediately deletes existing recordings and stops saving new ones. You can also delete them earlier. Expired recordings are removed while the app is running, or when it next opens. When backup recognition is needed, including after your quota is used up, the complete recording of up to 9 minutes goes directly to the audio-processing provider without passing through Pressay application servers. With history off, the recorded audio stays in device memory only for the current task. Recognition results are saved locally first; provider data processing is governed by its service terms. Except for feedback you choose to send, transcripts and refined results are never written to Pressay’s content database and exist only for as long as the current request requires. The cloud persists necessary billing and subscription records, your email address, account and preferences, login sessions and email-verification records, privacy policy notice delivery records, content-free usage, limited product events, file-recovery task metadata, stop latency diagnostics, onboarding survey answers, feedback you choose to send and any attached recording, daily user activity and anonymous monthly activity and registration-week retention counts, dictionary entries, metadata for dictation channel tickets, including hashes, account ownership, redemption and expiry, administrative audit records, and a request digest used to prevent duplicate processing — that digest holds only a request id, a request hash, and a processing state, and no audio or text. Production logs record no audio, no transcripts, no verification codes, no sessions, and no model prompts; server access logs do record access metadata such as IP address and browser identification, for security and troubleshooting.',
                 ],
                 'zh-TW': [
-                  '即時音訊直達語音辨識服務；桌面確認錄製的完整音訊在本機儲存，供復原文字；寫入、複製或復原文字成功後仍保存，依「保存歷史紀錄」的選項保存，選擇「永久」不會自動到期，選擇「從不」會立即刪除既有錄音並停止儲存新錄音，可提前主動刪除；App 關閉時，到期錄音在下次啟動清理。需要備用語音辨識時，包括額度用完，最長 9 分鐘的整段錄音會直接傳送給音訊處理供應商，音訊不經過 Pressay 應用伺服器。關閉歷史紀錄時，本次任務錄製的音訊只在裝置記憶體暫時保留。辨識結果先儲存在本機；供應商的資料處理遵循其服務條款。除你主動傳送的意見回饋外，轉錄文字與整理結果不寫入 Pressay 內容資料庫，只在當次請求所需的時間內存在。雲端還儲存必要的付款與訂閱記錄，並持久儲存信箱、帳戶與偏好、登入 Session 與信箱驗證記錄、不含內容的用量與額度、有限產品事件、檔案恢復任務中繼資料、停止延遲診斷、引導問卷答案、你主動傳送的意見回饋及所附錄音、使用者每日活躍及匿名月活躍與註冊週留存彙總、詞典條目、口述通道票據的雜湊、帳戶歸屬、兌換與有效期資訊、管理操作的稽核記錄，以及用於防止重複處理的請求摘要——摘要只含請求編號、請求雜湊與處理狀態，不含任何音訊或文字。正式環境記錄不會儲存音訊、轉錄正文、驗證碼、登入 Session 或模型 Prompt；伺服器存取記錄會記錄 IP 位址與瀏覽器識別等存取中繼資料，用於安全與故障排查。',
+                  '即時音訊直達語音辨識服務；桌面確認錄製的完整音訊在本機儲存，供復原文字；寫入、複製或復原文字成功後仍保存，依「保存歷史紀錄」的選項保存，選擇「永久」不會自動到期，選擇「從不」會立即刪除既有錄音並停止儲存新錄音，可提前主動刪除；App 關閉時，到期錄音在下次啟動清理。需要備用語音辨識時，包括額度用完，最長 9 分鐘的整段錄音會直接傳送給音訊處理供應商，音訊不經過 Pressay 應用伺服器。關閉歷史紀錄時，本次任務錄製的音訊只在裝置記憶體暫時保留。辨識結果先儲存在本機；供應商的資料處理遵循其服務條款。除你主動傳送的意見回饋外，轉錄文字與整理結果不寫入 Pressay 內容資料庫，只在當次請求所需的時間內存在。雲端還儲存必要的付款與訂閱記錄，並持久儲存信箱、帳戶與偏好、登入 Session 與信箱驗證記錄、隱私權政策通知的投遞記錄、不含內容的用量與額度、有限產品事件、檔案恢復任務中繼資料、停止延遲診斷、引導問卷答案、你主動傳送的意見回饋及所附錄音、使用者每日活躍及匿名月活躍與註冊週留存彙總、詞典條目、口述通道票據的雜湊、帳戶歸屬、兌換與有效期資訊、管理操作的稽核記錄，以及用於防止重複處理的請求摘要——摘要只含請求編號、請求雜湊與處理狀態，不含任何音訊或文字。正式環境記錄不會儲存音訊、轉錄正文、驗證碼、登入 Session 或模型 Prompt；伺服器存取記錄會記錄 IP 位址與瀏覽器識別等存取中繼資料，用於安全與故障排查。',
                 ],
               },
             },
@@ -762,13 +798,13 @@ const DATA_CONTROLS: LegalPage = {
           kind: 'p',
           body: {
             'zh-CN': [
-              '当前版本的语音识别与文本整理都在云端进行，因此需要联网。这是当前产品实现的一部分，不是本地处理能力的比较结论；我们把发送时机、临时处理和删除边界公开，并让输入与上屏始终由你触发。',
+              '语音识别、文字整理和自动添加词条时的判断都需要联网。设备先在本机检查你对口述文字的修改，符合条件时才提交词典判断请求。',
             ],
             'en-US': [
-              'In the current version both speech recognition and text refinement run in the cloud, so a network connection is required. That is a property of the current implementation, not a comparative claim about on-device processing; we publish when data is sent, how it is processed temporarily, and where it is deleted, and both input and insertion remain triggered by you.',
+              'Speech recognition, text refinement and checks for automatic dictionary additions require a network connection. Your device first checks for edits locally. It submits a dictionary request only if the changes qualify.',
             ],
             'zh-TW': [
-              '目前版本的語音辨識與文字整理都在雲端進行，因此需要連線。這是目前產品實作的一部分，不是本機處理能力的比較結論；我們公開傳送時機、暫時處理與刪除邊界，並讓輸入與寫入始終由你觸發。',
+              '語音辨識、文字整理和自動新增詞條時的判斷都需要連線。裝置先在本機檢查你對口述文字的修改，符合條件時才提交詞典判斷請求。',
             ],
           },
         },
@@ -795,13 +831,13 @@ const DATA_CONTROLS: LegalPage = {
               kind: 'p',
               body: {
                 'zh-CN': [
-                  '历史记录只留在你自己的设备上，不上传，也不会同步到你的其它设备。历史列表展示最终结果；指令详情另保存原选区与口述指令，和结果一同删除或过期。历史不另存口述中间版本；各端另有待恢复录音，失败或取消时可单独恢复或删除；录音与恢复文字按“保存历史”的选项保存，应用关闭时在下次启动清理。恢复得到的原文会先保存在本机以防再次丢失。整理失败时，会保住已经得到的文字，供你取回。词典条目会随账户同步到你的每台设备：云端只保有词形、误听形、来源、使用统计与删除标记，不保有任何正文。历史保存多久由你决定，设为「从不」会立刻永久删除已有记录、录音与恢复文字，并停止保存新录音；卸载是否同时删除本地数据取决于操作系统，不能把卸载当作可靠的数据删除方式。',
+                  '历史记录保存在本机，不会同步到你的其他设备。主动发送反馈时，你选择的记录及相关内容会随反馈上传。历史列表展示最终结果；指令详情另保存原选区与口述指令，和结果一同删除或过期。历史不另存口述中间版本；各端另有待恢复录音，失败或取消时可单独恢复或删除；录音与恢复文字按“保存历史”的选项保存，应用关闭时在下次启动清理。恢复得到的原文会先保存在本机以防再次丢失。整理失败时，会保住已经得到的文字，供你取回。词典条目会随账户同步到你的每台设备：同步内容为词形、误听形、来源、使用统计与删除标记等词条信息，不包含用于学词的快照。历史保存多久由你决定，设为「从不」会立刻永久删除已有记录、录音与恢复文字，并停止保存新录音；卸载是否同时删除本地数据取决于操作系统，不能把卸载当作可靠的数据删除方式。',
                 ],
                 'en-US': [
-                  'History stays on your own device. It is not uploaded, and it is not synced to your other devices. The history list shows the final result. Command details also keep the original selection and spoken instruction; all expire or are deleted together. History does not keep intermediate dictation versions. Desktop also keeps failed or cancelled recordings for recovery, for as long as you choose to keep history and separate recovery and deletion controls. Expired recordings are removed while the app is running, or when it next opens. Recovered raw text is saved locally first to prevent another loss. If refinement fails, any recoverable text is kept so you can retrieve it. Dictionary entries do sync across your devices: the cloud holds only the word form, the misheard forms, the source, usage counts, and deletion markers — never any text. You decide how long history is kept; setting Keep history to Never deletes existing entries, recordings, and recovered text permanently and immediately, and stops saving new recordings. Whether uninstalling also removes local data depends on the operating system, so uninstalling is not a reliable way to delete data.',
+                  'History stays on your device and does not sync across devices. If you send feedback, the entry you select and its associated content are uploaded with it. The history list shows the final result. Command details also keep the original selection and spoken instruction; all expire or are deleted together. History does not keep intermediate dictation versions. Desktop also keeps failed or cancelled recordings for recovery, for as long as you choose to keep history and separate recovery and deletion controls. Expired recordings are removed while the app is running, or when it next opens. Recovered raw text is saved locally first to prevent another loss. If refinement fails, any recoverable text is kept so you can retrieve it. Dictionary entries sync across your devices. This includes word forms, misheard forms, sources, usage counts and deletion markers. The snapshots used to learn words are excluded. You decide how long history is kept; setting Keep history to Never deletes existing entries, recordings, and recovered text permanently and immediately, and stops saving new recordings. Whether uninstalling also removes local data depends on the operating system, so uninstalling is not a reliable way to delete data.',
                 ],
                 'zh-TW': [
-                  '歷史記錄只留在你自己的裝置上，不會上傳，也不會同步到你的其他裝置。歷史列表顯示最終結果；指令詳情另儲存原選取範圍與口述指令，和結果一同刪除或到期。歷史不另存口述中間版本；各端另有待恢復錄音，失敗或取消時可單獨恢復或刪除；錄音與恢復文字依「保存歷史紀錄」的選項保存，App 關閉時在下次啟動清理。恢復取得的原文會先儲存在本機以防再次遺失。整理失敗時，會保存已取得的文字，方便你取回。詞典條目會隨帳戶同步到你的每一台裝置：雲端只保有詞形、誤聽形、來源、使用統計與刪除標記，不保有任何正文。歷史保存多久由你決定，設為「從不」會立即永久刪除既有記錄、錄音與恢復文字，並停止儲存新錄音；解除安裝是否同時刪除本機資料取決於作業系統，因此不能把解除安裝當成可靠的資料刪除方式。',
+                  '歷史紀錄儲存在本機，不會同步到你的其他裝置。主動傳送意見回饋時，你選擇的紀錄和相關內容會隨回饋上傳。歷史列表顯示最終結果；指令詳情另儲存原選取範圍與口述指令，和結果一同刪除或到期。歷史不另存口述中間版本；各端另有待恢復錄音，失敗或取消時可單獨恢復或刪除；錄音與恢復文字依「保存歷史紀錄」的選項保存，App 關閉時在下次啟動清理。恢復取得的原文會先儲存在本機以防再次遺失。整理失敗時，會保存已取得的文字，方便你取回。詞典條目會隨帳戶同步到你的每一台裝置：同步內容為詞形、誤聽形、來源、使用統計與刪除標記等詞條資訊，不包含用於學詞的快照。歷史保存多久由你決定，設為「從不」會立即永久刪除既有記錄、錄音與恢復文字，並停止儲存新錄音；解除安裝是否同時刪除本機資料取決於作業系統，因此不能把解除安裝當成可靠的資料刪除方式。',
                 ],
               },
             },
@@ -890,13 +926,13 @@ const DATA_CONTROLS: LegalPage = {
           kind: 'p',
           body: {
             'zh-CN': [
-              'Pressay 使用第三方的语音识别与大语言模型服务来完成识别和整理。发送的数据取决于你使用的功能。词典自动添加所发送的内容和供应商留存期限见本页的词典说明。供应商会随服务调整而变化，重大变更会在本页更新。',
+              'Pressay 使用第三方的语音识别与大语言模型服务来完成识别和整理。发送的数据取决于你使用的功能。自动添加词条时发送的内容和供应商留存期限见<a href="#dictionary-learning">词典说明</a>。供应商会随服务调整而变化，重大变更会在本页更新。',
             ],
             'en-US': [
-              'Pressay uses third-party speech-recognition and large-language-model services to perform recognition and refinement. The data we send depends on the feature you use. See the dictionary section on this page for what automatic additions send and how long providers may keep it. Providers change as the service evolves; material changes are published on this page.',
+              'Pressay uses third-party speech-recognition and large-language-model services to perform recognition and refinement. The data we send depends on the feature you use. See <a href="#dictionary-learning">automatic dictionary additions</a> for what is sent and how long providers may keep it. Providers change as the service evolves; material changes are published on this page.',
             ],
             'zh-TW': [
-              'Pressay 使用第三方的語音辨識與大型語言模型服務來完成辨識與整理。傳送的資料取決於你使用的功能。詞典自動新增所傳送的內容和供應商保留期限，請參閱本頁的詞典說明。供應商會隨服務調整而變動，重大變更會在本頁更新。',
+              'Pressay 使用第三方的語音辨識與大型語言模型服務來完成辨識與整理。傳送的資料取決於你使用的功能。自動新增詞條時傳送的內容和供應商保留期限，請參閱<a href="#dictionary-learning">詞典說明</a>。供應商會隨服務調整而變動，重大變更會在本頁更新。',
             ],
           },
         },

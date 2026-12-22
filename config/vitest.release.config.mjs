@@ -10,9 +10,6 @@ export default {
       'scripts/verification/verify.test.mjs',
       'scripts/verification/preflight/*.test.mjs',
     ],
-    exclude: process.env.DF_PRESSAY_PRIVATE_ROOT
-      ? undefined
-      : ['scripts/distribution/transaction/acceptance-migration.test.mjs'],
     environment: 'node',
     // Manually confirm regression scanning across the entire Git tree and create isolated repositories, using the same I/O budget as desktop source code reconciliation.
     testTimeout: 30_000,

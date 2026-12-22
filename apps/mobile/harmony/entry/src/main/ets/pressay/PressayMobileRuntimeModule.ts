@@ -45,6 +45,13 @@ export const APP_FOREGROUND_EVENT_ID = 0x5052_4554;
  * normally arrives (onNewWant) before or right after the app is shown again, so wait a moment first. */
 const SIGN_IN_RETURN_GRACE_MS = 800;
 
+/** Match a redirect to a live browser request. The shared login service still validates the entire callback. */
+function browserFlow(url: string): string | undefined {
+  const hash = url.indexOf('#');
+  if (hash < 0) return undefined;
+  return /(?:^|&)flow=([A-Za-z0-9_-]+)(?:&|$)/.exec(url.slice(hash + 1))?.[1];
+}
+
 export class PressayMobileRuntimeModule extends TurboModule {
   static readonly NAME = 'PressayMobileRuntime';
 
@@ -57,7 +64,11 @@ export class PressayMobileRuntimeModule extends TurboModule {
   private capturer: audio.AudioCapturer | null = null;
   private emittedCaptureBytes = 0;
   private hardStop: number | null = null;
-  private pendingSignIn: { scheme: string; resolve: (value: string | null) => void } | null = null;
+  private pendingSignIn: {
+    returnUrl: string;
+    flow: string | undefined;
+    resolve: (value: string | null) => void;
+  } | null = null;
 
   constructor(ctx: TurboModuleContext) {
     super(ctx);
@@ -110,23 +121,28 @@ export class PressayMobileRuntimeModule extends TurboModule {
   private signInReturnTimer: number | null = null;
 
   private onAppForeground(foreground: boolean): void {
-    if (!this.pendingSignIn) return;
+    const pending = this.pendingSignIn;
+    if (!pending) return;
     if (!foreground) {
+      this.resetSignInReturn();
       this.signInLeftApp = true;
       return;
     }
     if (!this.signInLeftApp) return;
     if (this.signInReturnTimer !== null) clearTimeout(this.signInReturnTimer);
     this.signInReturnTimer = setTimeout(() => {
-      this.signInReturnTimer = null;
-      this.settleSignIn(null);
+      if (this.pendingSignIn === pending) this.settleSignIn(null);
     }, SIGN_IN_RETURN_GRACE_MS);
   }
 
-  private settleSignIn(uri: string | null): void {
+  private resetSignInReturn(): void {
     if (this.signInReturnTimer !== null) clearTimeout(this.signInReturnTimer);
     this.signInReturnTimer = null;
     this.signInLeftApp = false;
+  }
+
+  private settleSignIn(uri: string | null): void {
+    this.resetSignInReturn();
     const pending = this.pendingSignIn;
     this.pendingSignIn = null;
     pending?.resolve(uri);
@@ -153,6 +169,8 @@ export class PressayMobileRuntimeModule extends TurboModule {
     return {
       clientKind: CLIENT_KIND,
       clientVersion: CLIENT_VERSION,
+      versionName: info.versionName,
+      versionCode: String(info.versionCode),
       clientPolicyCache: '',
       // Debug HAPs are development builds (like Android developmentPlay): JS bundled into rawfile, such as the
       // input method's keyboard bundle, must still talk to the local development server, not production.
@@ -599,17 +617,35 @@ export class PressayMobileRuntimeModule extends TurboModule {
     // Only one session at a time: opening a new one resolves the old one with null.
     this.settleSignIn(null);
     return new Promise<string | null>((resolve, reject) => {
-      this.pendingSignIn = { scheme: callbackScheme, resolve };
-      this.ctx.uiAbilityContext.openLink(url, { appLinkingOnly: false }).catch((error: Error) => {
+      const pending = {
+        returnUrl: `${callbackScheme}://auth/browser`,
+        flow: browserFlow(url),
+        resolve,
+      };
+      this.pendingSignIn = pending;
+      const fail = (error: Error): void => {
+        if (this.pendingSignIn !== pending) return;
+        this.resetSignInReturn();
         this.pendingSignIn = null;
         reject(error);
-      });
+      };
+      try {
+        this.ctx.uiAbilityContext.openLink(url, { appLinkingOnly: false }).catch(fail);
+      } catch (error) {
+        fail(error as Error);
+      }
     });
   }
 
   private onBrowserCallback(uri: string): void {
     const pending = this.pendingSignIn;
-    if (!pending || !uri.startsWith(`${pending.scheme}:`)) return;
+    if (!pending) return;
+    // EntryAbility delivers every deep link. A late redirect can foreground us before or after
+    // onNewWant, so it must also disarm the close-without-redirect timer.
+    this.resetSignInReturn();
+    if (uri.split(/[?#]/, 1)[0] !== pending.returnUrl) return;
+    const flow = browserFlow(uri);
+    if (flow && pending.flow && flow !== pending.flow) return;
     this.settleSignIn(uri);
   }
 

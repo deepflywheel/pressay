@@ -213,6 +213,8 @@ export function HomePage({ onOpenPrivacy }: { onOpenPrivacy?: () => void }): Rea
               </span>
             </div>
             <p className="text-muted">{t('home.text_privacy')}</p>
+            <p className="text-muted">{t('settings.privacy.learning_body')}</p>
+            <p className="text-muted">{t('settings.privacy.learning_providers')}</p>
             <p className="text-muted">{t('home.local_privacy')}</p>
           </ModalBody>
           {onOpenPrivacy ? (

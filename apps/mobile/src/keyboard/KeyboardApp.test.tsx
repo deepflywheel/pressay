@@ -274,7 +274,7 @@ function publish(model: Record<string, unknown>): void {
   act(() => native.listeners.get('PressayKeyboardModel')?.({ json: JSON.stringify(model) }));
 }
 
-describe('两端唯一的 RN 键盘表面', () => {
+describe('三端共用的 RN 键盘表面', () => {
   let log: string[];
   let ime: ReturnType<typeof fakeIme>;
   let tree: ReactTestRenderer;
@@ -378,6 +378,7 @@ describe('两端唯一的 RN 键盘表面', () => {
     expect(Number(style.top) + Number(style.height)).toBeLessThanOrEqual(FACE_TOP);
     act(() => pressable(tree, '取消录音').props.onPress());
     expect(log).toContain('abort');
+    expect(log).not.toContain('haptic');
     publish(idle);
     await settle();
     expect(frame()).toBe(original);
@@ -494,7 +495,9 @@ describe('两端唯一的 RN 键盘表面', () => {
     for (const word of words) expect(pressable(tree, word)).toBeDefined();
     toggle('收起候选');
     toggle('展开候选');
+    const feedback = log.filter((line) => line === 'haptic').length;
     toggle('西门');
+    expect(log.filter((line) => line === 'haptic')).toHaveLength(feedback + 1);
     await settle();
     expect(ime.calls).toContain('select:0');
     expect(pressable(tree, '拼').props.accessibilityState.selected).toBe(true);
@@ -543,6 +546,7 @@ describe('两端唯一的 RN 键盘表面', () => {
     }
     await settle();
     expect(log).toContain('insert:，');
+    expect(log.filter((line) => line === 'haptic')).toHaveLength(1);
     expect(log.some((line) => line.startsWith('select:'))).toBe(false);
   });
 
@@ -604,6 +608,78 @@ describe('两端唯一的 RN 键盘表面', () => {
     expect(log).not.toContain('mark:n');
   });
 
+  it('切换大小写、输入数字和符号、删除及回车时，每次按压只请求一次轻震', async () => {
+    for (const [layer, target] of [
+      ['alpha', 'shift'],
+      ['alpha', 'numeric'],
+      ['numeric', '1'],
+      ['numeric', 'symbol'],
+      ['symbol', '#'],
+      ['symbol', 'backspace'],
+      ['symbol', 'return'],
+    ] as const) {
+      const { x, y, width, height } = placeKeys(
+        rowsFor(layer, PINYIN),
+        390,
+        MODEL.height - FACE_TOP,
+      ).find(({ spec }) => (spec.value ?? spec.target ?? spec.kind) === target)!.frame;
+      const start = log.length;
+      touch(overlay(tree), 'onTouchStart', x + width / 2, y + height / 2);
+      touch(overlay(tree), 'onTouchEnd', x + width / 2, y + height / 2);
+      await settle();
+      expect(
+        log.slice(start).filter((entry) => entry === 'haptic'),
+        target,
+      ).toHaveLength(1);
+    }
+    expect(log).toEqual(expect.arrayContaining(['insert:1', 'insert:#', 'delete', 'return']));
+  });
+
+  // HarmonyOS uses the Android model on the shared RN keyboard surface.
+  it.each(['ios', 'android'])(
+    '%s 输入拼音后按一次空格确认，候选上屏不会追加第二次触觉',
+    async (platform) => {
+      publish({ ...MODEL, platform });
+      await settle();
+      tapKey(tree, 'n');
+      tapKey(tree, 'i');
+      await settle();
+      const space = placeKeys(rowsFor('alpha', PINYIN), 390, MODEL.height - FACE_TOP).find(
+        (key) => key.spec.kind === 'space',
+      )!;
+      const { x, y, width, height } = space.frame;
+      log.length = 0;
+      touch(overlay(tree), 'onTouchStart', x + width / 2, y + height / 2);
+      touch(overlay(tree), 'onTouchEnd', x + width / 2, y + height / 2);
+      await settle();
+      expect(ime.calls.filter((call) => call === 'confirm')).toHaveLength(1);
+      expect(log.filter((line) => line === 'haptic' || line.startsWith('insert:'))).toEqual([
+        'haptic',
+        'insert:你',
+      ]);
+    },
+  );
+
+  it('候选展开面板的删除键退一个拼音字母且只请求一次触觉', async () => {
+    tapKey(tree, 'n');
+    await settle();
+    const type = ime.type;
+    vi.spyOn(ime, 'type').mockImplementationOnce(async (letter) => ({
+      ...(await type(letter)),
+      isLastPage: false,
+    }));
+    tapKey(tree, 'i');
+    await settle();
+    act(() => pressable(tree, '展开候选').props.onPress());
+    log.length = 0;
+    act(() => pressable(tree, '删除').props.onPress());
+    await settle();
+    expect(log.filter((line) => line === 'haptic' || line.startsWith('mark:'))).toEqual([
+      'haptic',
+      'mark:n',
+    ]);
+  });
+
   it('组字时顶栏换成候选栏；点候选按本页序号交引擎并上屏', async () => {
     tapKey(tree, 'n');
     tapKey(tree, 'i');
@@ -613,6 +689,7 @@ describe('两端唯一的 RN 键盘表面', () => {
 
     expect(ime.calls).toContain('select:0');
     expect(log.slice(-2)).toEqual(['mark:', 'insert:你']);
+    expect(log.filter((line) => line === 'haptic')).toHaveLength(3);
   });
 
   it('组字中横滑切换键盘：先提交组字缓冲再交给原生，滑动本身不打字', async () => {
@@ -629,6 +706,7 @@ describe('两端唯一的 RN 键盘表面', () => {
     await settle();
 
     expect(ime.calls).not.toContain('type:g');
+    expect(log.filter((line) => line === 'haptic')).toHaveLength(3);
     expect(ime.calls).toContain('confirm');
     expect(log.indexOf('insert:你')).toBeLessThan(log.indexOf('select:ime:en-US:qwerty'));
   });
@@ -858,6 +936,7 @@ describe('两端唯一的 RN 键盘表面', () => {
     await act(async () => touch(key(), 'onTouchEnd', paragraph.x, paragraph.y, 950));
 
     expect(log).toContain('commandRange:950,paragraph');
+    expect(log).not.toContain('haptic');
     expect(log.some((entry) => entry.startsWith('commandOut'))).toBe(false);
     // Releasing in the cancel zone (the key's own corner): no range, native cancels the held candidate.
     touch(key(), 'onTouchStart', 40, 250, 1000);
@@ -998,6 +1077,7 @@ describe('两端唯一的 RN 键盘表面', () => {
     );
 
     expect(log).toContain('translate:950,zh-CN');
+    expect(log).not.toContain('haptic');
     expect(log.some((entry) => entry.startsWith('pressOut'))).toBe(false);
     // Cancel release: No confirmation, hand over to native silent destruction of pre-recorded content.
     await act(async () =>
@@ -1094,6 +1174,7 @@ describe('两端唯一的 RN 键盘表面', () => {
     touch(capsule, 'onTouchEnd', 10, 10, 1300);
 
     expect(log).toEqual(expect.arrayContaining(['pressIn:1234', 'pressOut:1300,false']));
+    expect(log).not.toContain('haptic');
   });
 
   it('准备录音：点按确认即是大圆与静止的点，不先变灰；标题行不闪字（读屏仍念「准备录音」）', async () => {
@@ -1506,6 +1587,7 @@ describe('两端唯一的 RN 键盘表面', () => {
     (pressable(tree, '取消录音').props.onPress as () => void)();
 
     expect(log).toContain('abort');
+    expect(log).not.toContain('haptic');
     // Return, ⌫, @ fade out completely without moving.
     const keys = tree.root.find(
       (node) =>

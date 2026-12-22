@@ -17,6 +17,7 @@ import android.os.Vibrator
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -712,7 +713,9 @@ class PressayKeyboardService :
   }
 
   private fun deleteAtTarget() {
-    currentInputConnection?.deleteSurroundingText(1, 0)
+    // Let the editor remove its selection or preceding grapheme. Deleting one UTF-16 unit
+    // would remove text outside a selection and could split a surrogate pair.
+    sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
   }
 
   // MARK: Panels
@@ -842,7 +845,6 @@ class PressayKeyboardService :
       PressayVersionPolicy.check(this)
       return
     }
-    haptic()
     if (recording || editApplying) return
     // The capsule only exists on the voice interface; in case a touch is received on the typing interface, it will never run.
     if (activeVoicePaneId() == null) return
@@ -1171,14 +1173,7 @@ class PressayKeyboardService :
         endDictionaryObservation()
       }
       val surfaceVisible = !voiceDetachedFromUi
-      resetVoice(
-        tr(R.string.status_inserted),
-        hapticOnSuccess = PressayTerminalFeedback.shouldHaptic(
-          outcome,
-          surfaceVisible = surfaceVisible,
-          resultUsable = true
-        )
-      )
+      resetVoice(tr(R.string.status_inserted))
       // The interrupted session will be recorded as usual, and the receipt description will be spoken out here.
       // The text has been written in, not a failure. The same position shows a warning receipt.
       if (outcome.microphoneTruncated && surfaceVisible) {
@@ -1330,7 +1325,7 @@ class PressayKeyboardService :
       recordDictionaryUsage(id, result)
       appendHistory(id, "inserted", result, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND, frozen, instruction)
       PressayKeyboardRunBroker.inserted(packageName, currentInputEditorInfo?.packageName, PressayRunMode.COMMAND)
-      finishEdit(tr(R.string.status_inserted), hapticOnSuccess = !voiceDetachedFromUi)
+      finishEdit(tr(R.string.status_inserted))
       return
     }
     val target = runTerminalTarget()
@@ -1338,9 +1333,9 @@ class PressayKeyboardService :
     finishEdit(null)
   }
 
-  private fun finishEdit(message: String?, hapticOnSuccess: Boolean = false) {
+  private fun finishEdit(message: String?) {
     editApplying = false
-    resetVoice(message, hapticOnSuccess)
+    resetVoice(message)
   }
 
   private fun failVoice(outcome: PressayVoiceOutcome.Failed) {
@@ -1368,6 +1363,7 @@ class PressayKeyboardService :
 
   /** Read the selected area and the local text on both sides; if the limit is exceeded or the text cannot be read, this window will be abandoned. */
   private fun readFieldSnapshot(): String? {
+    if (secureInput) return null
     val connection = currentInputConnection ?: return null
     return try {
       val before = connection.getTextBeforeCursor(5000, 0)?.toString() ?: return null
@@ -1475,7 +1471,7 @@ class PressayKeyboardService :
         expectedOwnerId = observationOwnerId
       )
     }
-    val outcome = session.outcome()
+    val outcome = session.outcome(secureInput)
     PressayDevLog.w(OBSERVATION_TAG) { "settled: $outcome" }
     if (outcome != PressayDictionaryObservation.Outcome.UPLOAD) return
     val owner = observationOwnerId
@@ -1536,7 +1532,7 @@ class PressayKeyboardService :
     store.appendLine(store.keyboardDictionaryLogFile(owner), line)
   }
 
-  private fun resetVoice(message: String?, hapticOnSuccess: Boolean = false) {
+  private fun resetVoice(message: String?) {
     dropNotice(NoticeKind.QUOTA_BACKUP)
     val detached = voiceDetachedFromUi
     activationHandler.removeCallbacks(showHoldHint)
@@ -1570,20 +1566,22 @@ class PressayKeyboardService :
     publishModel()
     // Success goes without words, failures are marked in the top bar.
     if (!detached) setStatus(message, positive = message == tr(R.string.status_inserted)) else publishModel()
-    if (!detached && hapticOnSuccess) haptic()
     ensureWarmVoiceClient()
   }
 
   // MARK: Enter the implementation
 
   override fun haptic() {
-    if (!store.device().optBoolean("keyboardHaptics", true)) return
-    val vibrator = getSystemService(Vibrator::class.java)
-    if (Build.VERSION.SDK_INT >= 26) {
-      vibrator.vibrate(VibrationEffect.createOneShot(12, 45))
-    } else {
-      @Suppress("DEPRECATION")
-      vibrator.vibrate(12)
+    if (destroyed) return
+    PressayTypingFeedback.pulse(shouldVibrateForKeyPress(store, keyboardVisible)) {
+      val vibrator = getSystemService(Vibrator::class.java) ?: return@pulse
+      if (!vibrator.hasVibrator()) return@pulse
+      if (Build.VERSION.SDK_INT >= 26) {
+        vibrator.vibrate(VibrationEffect.createOneShot(12, 45))
+      } else {
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(12)
+      }
     }
   }
 
@@ -2139,7 +2137,6 @@ class PressayKeyboardService :
 
   /** Top bar ×: Explicit termination. */
   override fun abortRun() {
-    haptic()
     abortActiveRun()
   }
 
@@ -2170,6 +2167,8 @@ class PressayKeyboardService :
     PressayDevLog.w(COMMAND_TAG) { "start input: restarting=$restarting host=${attribute?.packageName} recording=$recording editing=$editApplying" }
     // Android can reuse the same IME for a new host/new field without calling onFinishInputView.
     // First, remove the old host receipt, then establish a new generation. The old asynchronous callback will silently fail due to asynchronous generation.
+    // A transition to a secure editor discards the preceding field's observation without learning.
+    secureInput = isSecureInput(attribute)
     endDictionaryObservation()
     clearNotices()
     // A new host session (another field or app, or the keyboard shown again): the latest dictation is not undoable here.
@@ -2180,7 +2179,6 @@ class PressayKeyboardService :
     keyboardVisible = true
     val currentPackage = attribute?.packageName ?: ""
     hostIsSelf = currentPackage == packageName
-    secureInput = isSecureInput(attribute)
     val secureTransitionOutcome = PressaySecureTransitionPolicy.outcome(
       recording = recording,
       confirmed = voiceConfirmed,
@@ -2403,6 +2401,10 @@ class PressayKeyboardService :
     private const val TOUCH_CLOCK_TOLERANCE_MS = 5_000L
   }
 }
+
+/** The bridge may deliver a key or candidate tap after the keyboard has closed or the setting changed. */
+internal fun shouldVibrateForKeyPress(store: PressayStore, keyboardVisible: Boolean): Boolean =
+  keyboardVisible && store.device().optBoolean("keyboardHaptics", true)
 
 /**
  * A batch groups edits but cannot roll them back. Select only the frozen material (excluding surrounding blank

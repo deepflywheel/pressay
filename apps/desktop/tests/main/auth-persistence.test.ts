@@ -11,7 +11,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DEFAULT_MY_PREFERENCES, type MyPreferences } from '@pressay/contracts';
+import {
+  DEFAULT_MY_PREFERENCES,
+  LEGAL_VERSION,
+  PRIVACY_VERSION,
+  type MyPreferences,
+} from '@pressay/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { publicKey } from '../support/context-keys.js';
@@ -148,11 +153,13 @@ afterEach(() => {
 });
 
 describe('凭据落盘', () => {
-  it('恢复上次的登录状态，并绑定该账户的目录', async () => {
+  it('升级时恢复未存法律版本的既有会话，绑定原目录且不重新发码或登录', async () => {
     writeCredentials();
-    const { authStore, localData } = await loadStores();
+    const { authStore, localData, apiClient } = await loadStores();
     authStore.restore();
 
+    expect(apiClient.requestEmailCode).not.toHaveBeenCalled();
+    expect(apiClient.signInWithEmail).not.toHaveBeenCalled();
     expect(authStore.snapshot()).toEqual(SIGNED_IN);
     expect(localData.directory).toBe(accountDirectory());
   });
@@ -175,13 +182,15 @@ describe('凭据落盘', () => {
     await expect(authStore.requestLoginCode(USER.email, 'zh-CN')).resolves.toEqual({ ok: true });
     expect(existsSync(path.join(userDataDir, 'auth.json'))).toBe(false);
     await expect(authStore.verifyLoginCode('123456')).resolves.toEqual({ ok: true });
+    await expect(authStore.verifyLoginCode('123456')).resolves.toMatchObject({ ok: false });
+    expect(apiClient.signInWithEmail).toHaveBeenCalledOnce();
     expect(apiClient.signInWithEmail).toHaveBeenCalledWith(
       'challenge',
       '123456',
       expect.objectContaining({
         locale: 'zh-CN',
-        termsVersion: expect.any(String),
-        privacyVersion: expect.any(String),
+        termsVersion: LEGAL_VERSION,
+        privacyVersion: PRIVACY_VERSION,
       }),
     );
     expect(localData.directory).toBe(accountDirectory());
@@ -189,6 +198,28 @@ describe('凭据落盘', () => {
       session: SESSION,
       userId: USER.id,
     });
+  });
+
+  it('App 内验证码登录后首次刷新返回 401，清除凭据并回到发码步骤', async () => {
+    const { authStore, apiClient } = await loadStores();
+    apiClient.requestEmailCode.mockResolvedValueOnce({
+      ok: true,
+      data: { challengeToken: 'challenge', resendAfterSeconds: 60 },
+    } as never);
+    apiClient.signInWithEmail.mockResolvedValueOnce({
+      ok: true,
+      data: { session: SESSION, user: USER },
+    } as never);
+    apiClient.me.mockResolvedValueOnce({ ok: false, status: 401, action: 'reauth' } as never);
+    await authStore.requestLoginCode(USER.email, 'zh-CN');
+
+    await expect(authStore.verifyLoginCode('123456')).resolves.toMatchObject({
+      ok: false,
+      action: 'restart_flow',
+    });
+    expect(apiClient.me).toHaveBeenCalledWith(SESSION.accessToken);
+    expect(authStore.isSignedIn).toBe(false);
+    expect(existsSync(path.join(userDataDir, 'auth.json'))).toBe(false);
   });
 
   it('App 内验证码签发期间登录窗关闭，迟到的会话吊销且不落盘', async () => {
@@ -435,8 +466,8 @@ describe('账户删除', () => {
       resendAfterSeconds: 60,
     });
     await expect(authStore.deleteAccount('123456')).resolves.toEqual({ ok: true });
-    // Deleted and reused login verification code, recipient email address is taken from the account itself; challenge token is only transferred in the main process, and the renderer only provides the verification code.
-    expect(apiClient.requestEmailCode).toHaveBeenCalledWith(USER.email, 'zh-CN');
+    // The main process chooses the signed-in address and holds the challenge token.
+    expect(apiClient.requestEmailCode).toHaveBeenCalledWith(USER.email, 'zh-CN', 'delete_account');
     expect(apiClient.deleteAccount).toHaveBeenCalledWith(
       SESSION.accessToken,
       DELETION_CHALLENGE.challengeToken,
@@ -1001,6 +1032,23 @@ it('浏览器交接兑换在途取消，不落盘迟到账户', async () => {
   expect(existsSync(path.join(userDataDir, 'auth.json'))).toBe(false);
   expect(apiClient.signOut).toHaveBeenCalledWith(SESSION.accessToken);
 });
+it('浏览器交接后首次刷新返回 401，不能报告登录成功或重复兑换', async () => {
+  const { authStore, apiClient } = await loadStores();
+  apiClient.redeemHandoffTicket.mockResolvedValueOnce({
+    ok: true,
+    data: { user: USER, session: SESSION },
+  } as never);
+  apiClient.me.mockResolvedValueOnce({ ok: false, status: 401, action: 'reauth' } as never);
+  const callback = await startBrowser(authStore);
+
+  await expect(authStore.receiveBrowserLogin(callback)).resolves.toBe(false);
+  expect(apiClient.me).toHaveBeenCalledWith(SESSION.accessToken);
+  expect(authStore.isSignedIn).toBe(false);
+  expect(existsSync(path.join(userDataDir, 'auth.json'))).toBe(false);
+  await expect(authStore.receiveBrowserLogin(callback)).resolves.toBe('ignored');
+  expect(apiClient.redeemHandoffTicket).toHaveBeenCalledOnce();
+});
+
 it('浏览器交接绑定目录并落盘会话，快照不含 token，重复回跳不兑换', async () => {
   const { authStore, apiClient, localData } = await loadStores();
   apiClient.redeemHandoffTicket.mockResolvedValue({

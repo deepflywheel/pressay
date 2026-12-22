@@ -2005,6 +2005,26 @@ export const POSTGRES_MIGRATIONS: readonly Migration[] = [
 )`,
     ],
   },
+  {
+    id: '0120_privacy_notice_deliveries',
+    statements: [
+      `CREATE TABLE privacy_notice_deliveries (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        policy_version text NOT NULL,
+        locale text NOT NULL CHECK (locale IN ('en-US', 'zh-CN', 'zh-TW')),
+        claimed_at timestamptz NOT NULL DEFAULT now(),
+        provider_accepted_at timestamptz,
+        PRIMARY KEY (user_id, policy_version)
+      )`,
+    ],
+  },
+  {
+    id: '0121_otp_delivery_purpose',
+    statements: [
+      `ALTER TABLE email_otp_challenges ADD COLUMN delivery_purpose text
+        CHECK (delivery_purpose IN ('login', 'delete_account', 'neutral'))`,
+    ],
+  },
 ];
 
 // Advisory Lock ensures that only one process performs migration when multiple instances start concurrently; namespace is derived from product number A0004.

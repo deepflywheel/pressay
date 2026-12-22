@@ -47,6 +47,14 @@ class PressayDictionaryObservationTest {
   }
 
   @Test
+  fun 口述后纠正一字再切入密码框时丢弃整个学词窗口而普通换框仍提交纠正() {
+    val session = PressayDictionaryObservation.open(inserted, "记录：$inserted", 0L)!!
+    session.observe("记录：今天中华人民共和国成立了", 1_000L)
+    assertEquals(PressayDictionaryObservation.Outcome.DISCARDED, session.outcome(secureInput = true))
+    assertEquals(PressayDictionaryObservation.Outcome.UPLOAD, session.outcome(secureInput = false))
+  }
+
+  @Test
   fun 大修改从未上传() {
     val original = "记录：今天中国人民共和过成立了，我们讨论了定位。"
     assertTrue(PressayDictionaryObservation.analyze(original, "记录：").isLargeModify)

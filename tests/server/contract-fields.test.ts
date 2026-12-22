@@ -938,6 +938,13 @@ function documentedFieldInvariantUses(): Array<{
 
 /* ----------------------------------- Testing ----------------------------------- */
 
+it('契约包声明的每个错误码都恰有一个状态码和可识别的客户端动作', () => {
+  const codes = API_ERROR_CODE_SCHEMA.options.toSorted();
+  expect(Object.keys(API_ERROR_ACTION).sort()).toEqual(codes);
+  expect(Object.keys(API_ERROR_STATUS).sort()).toEqual(codes);
+  for (const action of Object.values(API_ERROR_ACTION)) expect(CLIENT_ACTIONS).toContain(action);
+});
+
 describe.skipIf(!hasContractDocuments)('契约文档 ↔ 机器契约包（字段级）', () => {
   beforeAll(() => {
     DOCS = loadApiDocs();
@@ -1220,6 +1227,29 @@ describe.skipIf(!hasContractDocuments)('契约文档 ↔ 机器契约包（字�
     }
 
     expect(problems, problems.join('\n')).toEqual([]);
+  });
+
+  it('邮箱验证邮件的用途头只在两个申请端点可选，枚举与契约包一致', () => {
+    const paths: string[] = [];
+    for (const { endpoint } of allEndpoints()) {
+      for (const field of endpoint.request.headers) {
+        if (field.name.toLowerCase() !== contracts.EMAIL_OTP_PURPOSE_HEADER) continue;
+        paths.push(surfaceOf(endpoint));
+        expect(field.optional).toBe(true);
+        expect(field.type).toEqual({
+          kind: 'enum',
+          values: contracts.EMAIL_OTP_PURPOSE_SCHEMA.options,
+        });
+      }
+    }
+    expect(paths.sort()).toEqual(
+      [
+        contracts.createEmailOtpChallengeContract.meta,
+        contracts.createBrowserEmailOtpChallengeContract.meta,
+      ]
+        .map(({ method, path }) => `${method} ${API_PREFIX}${path}`)
+        .sort(),
+    );
   });
 
   it('bearer-session 端点的 Headers 列出 Authorization', () => {

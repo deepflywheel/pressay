@@ -4,6 +4,7 @@ import { Dialog, Separator } from 'heroui-native';
 
 import { useApp } from '../AppProvider';
 import { recordConsent } from '../../domain/consent';
+import { IS_HARMONY, KEYBOARD_PLATFORM } from '../../native/platform';
 import { Icon, type IconName } from '../../ui/Icon';
 import { StepHeading } from '../../ui/StepHeading';
 import { Text, translate, useLocale } from '../../ui/i18n';
@@ -109,6 +110,21 @@ function PrivacyStep({ onContinue }: { onContinue(): void }): React.JSX.Element 
                   {3}. <Text>mobile.consent.text_title</Text>
                 </Text>
                 <Text style={styles.featureDescription}>mobile.consent.text_body</Text>
+                <Text style={styles.featureDescription}>mobile.consent.learning_observation</Text>
+                <Text style={styles.featureDescription}>
+                  {IS_HARMONY
+                    ? 'mobile.consent.learning_snapshots_harmony'
+                    : 'mobile.consent.learning_snapshots'}
+                </Text>
+                <Text style={styles.featureDescription}>
+                  {KEYBOARD_PLATFORM === 'ios'
+                    ? 'mobile.consent.learning_ios'
+                    : IS_HARMONY
+                      ? 'mobile.consent.learning_harmony'
+                      : 'mobile.consent.learning_android'}
+                </Text>
+                <Text style={styles.featureDescription}>mobile.consent.learning_routing</Text>
+                <Text style={styles.featureDescription}>mobile.consent.learning_retention</Text>
               </View>
             </ScrollView>
             <Button label="关闭" onPress={() => setDetailsOpen(false)} />

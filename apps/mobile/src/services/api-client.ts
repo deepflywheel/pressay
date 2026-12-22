@@ -12,6 +12,8 @@ import {
   createAuthSessionContract,
   type LegalAcceptance,
   createEmailOtpChallengeContract,
+  EMAIL_OTP_PURPOSE_HEADER,
+  type EmailOtpPurpose,
   createClientEventContract,
   createSpeechRunContract,
   prepareSpeechGrantContract,
@@ -311,6 +313,7 @@ async function request<C extends AnyEndpointContract>(
   options: {
     token?: string;
     body?: unknown;
+    emailOtpPurpose?: EmailOtpPurpose;
     segmentedSpeech?: boolean;
     timeoutMs?: number;
     signal?: AbortSignal;
@@ -337,6 +340,9 @@ async function request<C extends AnyEndpointContract>(
       accept: endpoint.key === getAvatarContract.meta.key ? 'image/*' : 'application/json',
       [DF_CLIENT_HEADER]: CLIENT_HEADER_VALUE,
       [DF_CLIENT_CAPABILITIES_HEADER]: QUOTA_BACKUP_CAPABILITY,
+      ...(endpoint.key === createEmailOtpChallengeContract.meta.key && options.emailOtpPurpose
+        ? { [EMAIL_OTP_PURPOSE_HEADER]: options.emailOtpPurpose }
+        : {}),
       ...(options.segmentedSpeech ? { [SPEECH_RUN_FLOW_HEADER]: 'segmented' } : {}),
     },
   });
@@ -391,9 +397,14 @@ export async function probeNetworkAccess(): Promise<void> {
   );
 }
 
-export async function requestEmailOtp(email: string, locale: DisplayLocale) {
+export async function requestEmailOtp(
+  email: string,
+  locale: DisplayLocale,
+  purpose: EmailOtpPurpose,
+) {
   return request(createEmailOtpChallengeContract, {
     body: { email, locale },
+    emailOtpPurpose: purpose,
   });
 }
 

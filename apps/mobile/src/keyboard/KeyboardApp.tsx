@@ -90,8 +90,8 @@ export interface KeyboardAppProps {
 }
 
 /**
- * Root of the keyboard surface: A unique interface at both ends. The native version only sends models and executes actions;
- * Key semantic, character routing, Shift, and layers are all here.
+ * Shared keyboard for iOS, Android and HarmonyOS. Native hosts publish models and execute actions.
+ * This component handles key behavior, character routing, Shift and layers.
  */
 export function KeyboardApp({
   initialModel,
@@ -220,11 +220,22 @@ export function KeyboardApp({
   const tutorialRef = useRef(tutorial);
   tutorialRef.current = tutorial;
 
+  // Only a direct candidate tap requests feedback. Space already did so on key-down.
+  const selectCandidate = useCallback(
+    (index: number) => {
+      host.haptic();
+      setPanelOpen(false);
+      void composer.select(index);
+    },
+    [composer, host],
+  );
+
   const selectKeyboard = useCallback(
-    (id: string) => {
+    (id: string, source: 'button' | 'swipe' = 'button') => {
       const current = latest.current;
       if (current.voice.runActive || id === current.selectedId) return;
-      host.haptic();
+      // A swipe can start on a key that already requested feedback on touch-down.
+      if (source === 'button') host.haptic();
       // Submit the group character buffer before switching.
       void composer.commitPending().then(() => host.selectKeyboard(id));
     },
@@ -235,7 +246,7 @@ export function KeyboardApp({
     (direction: -1 | 1) => {
       const current = latest.current;
       const next = adjacentKeyboard(current.keyboards, current.selectedId, direction);
-      if (next) selectKeyboard(next.id);
+      if (next) selectKeyboard(next.id, 'swipe');
     },
     [selectKeyboard],
   );
@@ -322,14 +333,8 @@ export function KeyboardApp({
     );
   }, []);
   const pickerMove = useCallback(
-    (x: number, y: number) => {
-      const next = pillAt(x, y);
-      setTranslateIndex((current) => {
-        if (current !== next && next >= 0) host.haptic();
-        return next;
-      });
-    },
-    [host, pillAt],
+    (x: number, y: number) => setTranslateIndex(pillAt(x, y)),
+    [pillAt],
   );
   const commandPressOut = useCallback(
     (timestamp: number, cancelled: boolean, x: number, y: number) => {
@@ -381,10 +386,7 @@ export function KeyboardApp({
           strings={strings}
           onSelectKeyboard={selectKeyboard}
           onAddKeyboard={() => host.openKeyboardSettings()}
-          onCandidate={(index) => {
-            host.haptic();
-            void composer.select(index);
-          }}
+          onCandidate={selectCandidate}
           onTogglePanel={() => setPanelOpen(true)}
         />
       ) : null}
@@ -497,13 +499,12 @@ export function KeyboardApp({
           strings={strings}
           width={width}
           height={height}
-          onCandidate={(index) => {
-            host.haptic();
-            setPanelOpen(false);
-            void composer.select(index);
-          }}
+          onCandidate={selectCandidate}
           onPage={(backward) => void composer.page(backward)}
-          onBackspace={() => void composer.backspace()}
+          onBackspace={() => {
+            host.haptic();
+            void composer.backspace();
+          }}
           onClose={() => setPanelOpen(false)}
         />
       ) : null}

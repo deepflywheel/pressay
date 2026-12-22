@@ -99,13 +99,25 @@ describe.each(LOCALES)('隐私与数据安全页（$prefix）', ({ prefix }) => 
       row.textContent.trim(),
     );
     const locations = services.pop();
-    expect(services).toHaveLength(4);
+    expect(services).toHaveLength(5);
     expect(services[0]).toContain('Soniox');
     expect(services[0]).toMatch(alternateProvider);
     expect(services[1]).toContain('ElevenLabs');
     expect(services[2]).toContain('Amazon Bedrock');
     expect(services[2]).toMatch(alternateProvider);
+    expect(services[2]).toMatch(/同时|同時|at the same time/u);
+    expect(services[3]).toContain('Amazon Bedrock');
+    expect(services[3]).toMatch(alternateProvider);
     expect(services[3]).toMatch(
+      /只有未能取得有效结果|只有未能取得有效結果|only if.*cannot obtain a valid result/u,
+    );
+    expect(services[4]).toMatch(
+      /邮箱地址.*邮件内容|電子郵件地址.*郵件內容|email address.*message content/u,
+    );
+    expect(services[4]).toMatch(
+      /登录.*删除账户.*隐私政策更新|登入.*刪除帳戶.*隱私權政策更新|sign-in.*account deletion.*privacy policy updates/u,
+    );
+    expect(services[4]).toMatch(
       /Resend.*(?:阿里云邮件推送|阿里雲郵件推送|Alibaba Cloud DirectMail)/u,
     );
     expect(services.join(' ')).not.toMatch(

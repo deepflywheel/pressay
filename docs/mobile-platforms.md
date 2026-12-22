@@ -331,6 +331,9 @@ ArkTS port.
 
 Native behavior not yet ported from the Android Kotlin layer:
 
+- [ ] Android delegates backspace to the editor's Delete key handling to preserve
+      selections and grapheme boundaries. HarmonyOS uses `InputClient.deleteForward(1)`;
+      verify selected text and emoji deletion on a device before changing this path.
 - [ ] Segmented speech flow (`X-DF-Speech-Flow: segmented`). The ArkTS voice
       session runs the non-segmented flow only.
 - [ ] Quota continuation after a run is rejected for quota.

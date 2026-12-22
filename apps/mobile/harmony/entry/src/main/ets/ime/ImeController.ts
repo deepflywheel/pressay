@@ -486,6 +486,7 @@ export class ImeController implements KeyboardActions {
   private typingKeyboards: TypingEntry[] = [];
   private selectedKeyboardId: string | null = null;
   private lastTypingKeyboardId: string | null = null;
+  private keyboardHaptics = true;
   private voiceKeyHintSeen = false;
 
   // Dictation
@@ -604,6 +605,8 @@ export class ImeController implements KeyboardActions {
   async create(): Promise<void> {
     this.delegate.on('selectionChange', this.handleSelectionChange);
     this.ability.on('keyboardShow', () => {
+      // Reopening the same field may skip inputStart after a settings change.
+      if (!this.keyboardVisible) this.reloadKeyboardRoster();
       this.keyboardVisible = true;
       this.reattachRun();
       void this.panel?.show();
@@ -729,8 +732,6 @@ export class ImeController implements KeyboardActions {
     keyboard: inputMethodEngine.KeyboardController,
     client: inputMethodEngine.InputClient,
   ): void {
-    // A new field ends the observation window of the previous one.
-    this.endObservation();
     this.keyboard = keyboard;
     this.client = client;
     this.selectionBegin = -1;
@@ -768,6 +769,8 @@ export class ImeController implements KeyboardActions {
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_NUMBER ||
       this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_SCREEN_LOCK ||
       this.inputPattern === inputMethodEngine.PATTERN_NEW_PASSWORD;
+    // Settle the previous field only after checking whether this editor permits learning.
+    this.endObservation();
     // Secure-input context (security.md): an in-flight run is discarded locally, with no requests and nothing
     // inserted into the host.
     if (this.secureInput) {
@@ -902,6 +905,7 @@ export class ImeController implements KeyboardActions {
     } catch {
       device = {};
     }
+    this.keyboardHaptics = device.keyboardHaptics !== false;
     const list = Array.isArray(device.keyboards)
       ? (device.keyboards as Record<string, unknown>[])
       : [];
@@ -1766,7 +1770,6 @@ export class ImeController implements KeyboardActions {
 
   /** Top bar ×: explicit abort (abort.md). */
   abortRun(): void {
-    this.haptic();
     // Text already formed is kept in history as "closed" (Android `abortActiveRun`): no host write, no
     // clipboard. A command's spoken instruction is not body text and is not kept.
     const run = this.run;
@@ -1835,6 +1838,7 @@ export class ImeController implements KeyboardActions {
   }
 
   haptic(): void {
+    if (!this.keyboardHaptics || !this.keyboardVisible || this.destroyed) return;
     try {
       void vibrator
         .startVibration({ type: 'time', duration: 8 }, { id: 0, usage: 'touch' })
@@ -2525,12 +2529,12 @@ export class ImeController implements KeyboardActions {
     this.observation = null;
     const target = this.observationTarget;
     this.observationTarget = null;
+    if (this.secureInput) return;
     // A confirmed settlement adds whether the inserted dictation was edited (Android `endDictionaryObservation`):
     // the same event id as the run's run_editable_inserted, which the server fills in once.
     if (
       confirmed &&
       session.lastContent &&
-      !this.secureInput &&
       target &&
       this.observationOwnerId === this.store.authSnapshot().ownerId
     ) {

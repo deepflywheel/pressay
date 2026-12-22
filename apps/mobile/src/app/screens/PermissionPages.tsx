@@ -30,7 +30,7 @@ export function PermissionPage({
   description?: string;
   children: React.ReactNode;
   /** A line of text at the bottom of the page contains a link, clicking on which opens the HeroUI dialog box. */
-  help?: { label: string; title: string; body: string };
+  help?: { label: string; title: string; body: readonly string[] };
   buttonLabel: string;
   onPress(): void | Promise<void>;
 }): React.JSX.Element {
@@ -48,9 +48,11 @@ export function PermissionPage({
           <TextLink
             label={help.label}
             onPress={() =>
-              showAlert(translate(locale, help.title), translate(locale, help.body), [
-                { text: translate(locale, '确定') },
-              ])
+              showAlert(
+                translate(locale, help.title),
+                help.body.map((paragraph) => translate(locale, paragraph)).join('\n\n'),
+                [{ text: translate(locale, '确定') }],
+              )
             }
             role="button"
             size="sm"
@@ -140,6 +142,11 @@ export function KeyboardPage({
               ? '需要在系统设置里启用 Pressay，才能在任何 App 里使用。这是所有 Android 键盘都要经过的标准步骤。'
               : '启用 Pressay，并在系统警告里点「确定」。这是所有 Android 键盘都要经过的标准步骤。'
         }
+        help={{
+          label: 'mobile.permission.context.title',
+          title: 'mobile.permission.context.title',
+          body: ['mobile.permission.context.body'],
+        }}
         onPress={onPress}
         title={incomplete ? '设置未完成' : '设置 Pressay 键盘'}
       >
@@ -154,7 +161,7 @@ export function KeyboardPage({
       help={{
         label: '在设置里找不到「键盘」？',
         title: '在设置里找不到「键盘」？',
-        body: 'mobile.permission.keyboard_missing.body',
+        body: ['mobile.permission.keyboard_missing.body'],
       }}
       onPress={onPress}
       title="设置 Pressay 键盘"
@@ -172,7 +179,7 @@ export function FullAccessPage({ onPress }: { onPress(): void }): React.JSX.Elem
       help={{
         label: '为什么需要完全访问？',
         title: '为什么需要完全访问？',
-        body: 'mobile.permission.context.body',
+        body: ['mobile.permission.context.body', 'mobile.permission.context.ios'],
       }}
       onPress={onPress}
       title="允许完全访问"

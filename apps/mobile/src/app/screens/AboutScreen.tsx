@@ -7,10 +7,16 @@ import React from 'react';
 import storeConfig from '../../../store/app-store/config.json';
 import { checkForMobileUpdate } from '../../ui/check-for-mobile-update';
 import { mobileRuntime } from '../../native/mobile-runtime';
+import { KEYBOARD_PLATFORM } from '../../native/platform';
 import { Card, PageHeader, Row, Screen, Wordmark } from '../../ui/primitives';
 import { localizedWebUrl, useLocale } from '../../ui/i18n';
 
-const APP_VERSION = `v${storeConfig.version} (${storeConfig.build})`;
+function appVersion(): string {
+  if (KEYBOARD_PLATFORM === 'ios') return `v${storeConfig.version} (${storeConfig.build})`;
+  const identity = mobileRuntime.clientIdentity;
+  const version = identity?.versionName ?? identity?.clientVersion ?? storeConfig.version;
+  return identity?.versionCode ? `v${version} (${identity.versionCode})` : `v${version}`;
+}
 
 export function AboutScreen({ onBack }: { onBack(): void }): React.JSX.Element {
   const locale = useLocale();
@@ -51,7 +57,7 @@ export function AboutScreen({ onBack }: { onBack(): void }): React.JSX.Element {
           title="服务条款"
           external
         />
-        <Row icon="info" title="mobile.account.version" value={APP_VERSION} valueIsUserContent />
+        <Row icon="info" title="mobile.account.version" value={appVersion()} valueIsUserContent />
       </Card>
     </Screen>
   );

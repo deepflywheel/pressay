@@ -13,7 +13,7 @@
 ### Mobile
 
 - Directory: `apps/mobile`
-- Platforms: iOS, Android
+- Platforms: iOS, Android, HarmonyOS
 - Additional inputs:
   - `theme/discord.css`
   - `scripts/theme/generate.mjs`
@@ -38,6 +38,9 @@
   - `apps/mobile/android/**`
   - `apps/mobile/scripts/*android*`
   - `apps/mobile/scripts/store/*android*`
+- HarmonyOS only:
+  - `apps/mobile/harmony/**`
+  - `apps/mobile/metro.harmony.config.js`
 
 ### Desktop
 

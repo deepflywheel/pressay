@@ -13,6 +13,8 @@ process.env['DF_CLIENT_POLICY'] = JSON.stringify({ 'pressay-macos': { minimumVer
 
 import {
   API_ERROR_RESPONSE_SCHEMA,
+  API_ERROR_STATUS,
+  type ApiErrorCode,
   CREATE_EMAIL_OTP_CHALLENGE_ENDPOINT,
   DF_CLIENT_HEADER,
   GET_ME_ENDPOINT,
@@ -178,7 +180,7 @@ interface Observed {
   readonly probe: string;
   readonly layer: string;
   readonly status: number;
-  readonly code: string;
+  readonly code: ApiErrorCode;
 }
 
 let app: FastifyInstance;
@@ -206,6 +208,13 @@ useIsolatedDatabase(async () => {
 
 afterAll(async () => {
   await app?.close();
+});
+
+it('错误出口探针逐一返回契约错误体、禁止缓存且状态码与错误码一致', () => {
+  expect(observed).toHaveLength(PROBES.length);
+  for (const item of observed) {
+    expect(item.status, item.probe).toBe(API_ERROR_STATUS[item.code]);
+  }
 });
 
 describe.skipIf(!hasContractDocuments)('出口层错误对账', () => {

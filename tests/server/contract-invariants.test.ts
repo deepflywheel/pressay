@@ -69,6 +69,11 @@ function collectTitleIds(): Map<string, string[]> {
   return occurrences;
 }
 
+let titles: ReturnType<typeof collectTitleIds>;
+beforeAll(() => {
+  titles = collectTitleIds();
+});
+
 function loadInvariants() {
   const apiDocs = loadContractDocuments('api', parseApiDocument);
   const entityDocs = loadContractDocuments('entities', parseEntityDocument);
@@ -78,8 +83,13 @@ function loadInvariants() {
     bound: { file: string; lineNumber: number; testId: string; text: string }[];
     undecided: { file: string; lineNumber: number; text: string }[];
   };
-  return { apiDocs, entityDocs, api, entities, invariants, titles: collectTitleIds() };
+  return { apiDocs, entityDocs, api, entities, invariants, titles };
 }
+
+it('扫描可执行测试标题时每个契约不变量只能由一条用例声明', () => {
+  expect(titles.size).toBeGreaterThan(0);
+  for (const [id, files] of titles) expect(files, id).toHaveLength(1);
+});
 
 describe.skipIf(!hasContractDocuments)('不变量对账', () => {
   let context: ReturnType<typeof loadInvariants>;

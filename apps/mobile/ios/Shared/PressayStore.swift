@@ -388,8 +388,17 @@ enum PressayStore {
     updateAuth { file in
       guard let auth = AuthSnapshot(readObject(file)), auth.accessToken == token else { return false }
       if deleted, !writeAtomic("{}", to: pendingDeletionURL(ownerId: auth.ownerId), protect: true) { return false }
-      return unlink(file.path) == 0
+      guard unlink(file.path) == 0 else { return false }
+      PressayRunStore.removeAll()
+      return true
     }
+  }
+
+  /// Call under updateAuth's lock. A rebuilt keyboard cannot distinguish two logins from the owner ID in request.json.
+  static func replaceAuth(_ json: String?, at file: URL, invalidate: () -> Void) -> Bool {
+    let next = json.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    if AuthSnapshot(readObject(file)) != AuthSnapshot(next) { invalidate() }
+    return writeState(json?.isEmpty == true ? nil : json, to: file)
   }
 
   /// `auth.json` = `{session: {accessToken, expiresAt}, userId}`。

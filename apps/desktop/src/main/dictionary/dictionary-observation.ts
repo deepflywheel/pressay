@@ -271,13 +271,12 @@ export class DictionaryObservation {
     if (reason === 'press_enter' && active.ownerGuard.valid()) {
       // Enter may be immediately followed by modifications, or may trigger clearing after sending; word learning and statistics only judge the same snapshot.
       const snapshot = await nativeHelper.fieldContext(active.focusTargetId).catch(() => null);
-      if (
-        snapshot?.readable &&
-        !snapshot.secure &&
-        snapshot.fullFieldContent &&
-        snapshot.focusTargetId === active.focusTargetId &&
-        snapshot.appBundleId === active.appBundleId
-      ) {
+      const sameField =
+        snapshot?.focusTargetId === active.focusTargetId &&
+        snapshot.appBundleId === active.appBundleId;
+      // As in polling, discard the whole observation if this field became secure.
+      if (sameField && snapshot.secure) return;
+      if (sameField && snapshot.readable && snapshot.fullFieldContent) {
         after = snapshot.fullFieldContent;
       } else if (containsInsertedText(after, active.insertedText)) {
         // The old snapshot does not guarantee that no modifications were made in the end; the captured corrections will not be lost due to a failure to read after Entering.

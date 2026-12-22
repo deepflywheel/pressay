@@ -12,6 +12,7 @@ import {
   mobileRoot,
   pngInfo,
 } from '../../scripts/store/check-store-listing.mjs';
+import { storeLabel } from '../../scripts/store/store-label.mjs';
 
 const FILES = [
   'package.json',
@@ -107,6 +108,27 @@ function writeScreenshots(root: string) {
 }
 
 describe('商店与上架检查', () => {
+  it.each(Object.values(STORE_LOCALES))(
+    'App Store $appStore 与 Play $play 均按应用内对应语言说明写后学词的接收方与条件',
+    ({ appStore, play }) => {
+      const ios = JSON.parse(
+        readFileSync(path.join(mobileRoot, `store/app-store/${appStore}.json`), 'utf8'),
+      );
+      const android = JSON.parse(
+        readFileSync(path.join(mobileRoot, `store/play-store/${play}.json`), 'utf8'),
+      );
+      for (const description of [ios.description, android.fullDescription]) {
+        expect(description).toContain(storeLabel(play, 'mobile.consent.learning_routing'));
+        expect(description).toMatch(
+          /短输入框的全部内容|短輸入框的全部內容|entire contents of a short field/u,
+        );
+        expect(description).toMatch(
+          /应用标识不会交给模型|App 識別碼不會交給模型|model never receives the app identifier/u,
+        );
+      }
+    },
+  );
+
   it('仓库里的商店资料全部通过', () => {
     expect(checkStoreListing()).toEqual([]);
   });

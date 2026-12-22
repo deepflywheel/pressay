@@ -290,6 +290,15 @@ function appleToolchain(sdks) {
   };
 }
 
+// Xcode exports an iPhone SDKROOT to every build phase. OpenCC and rime_deployer
+// execute on the build Mac even when the keyboard itself targets a simulator.
+export function hostCmakePlatform(platform = process.platform) {
+  return [
+    '-DCMAKE_POSITION_INDEPENDENT_CODE=ON',
+    ...(platform === 'darwin' ? ['-DCMAKE_OSX_SYSROOT=macosx'] : []),
+  ];
+}
+
 function hostToolchain() {
   if (process.platform === 'darwin') return appleToolchain(['macosx']);
   return { compiler: capture('c++', ['--version']).split('\n')[0] };
@@ -353,7 +362,7 @@ function buildHost(artifacts, sources, ninja) {
     sources,
     prefix,
     // Host build does not cross-compile: It only produces rime_deployer, runs on this machine, and does not go into the delivery package.
-    platform: ['-DCMAKE_POSITION_INDEPENDENT_CODE=ON'],
+    platform: hostCmakePlatform(),
     suffix: 'host',
     cross: false,
     shared: true,

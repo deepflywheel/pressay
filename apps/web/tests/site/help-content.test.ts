@@ -99,6 +99,7 @@ describe('帮助中心', () => {
       const routing = document.querySelector('#speech-routing + p')?.textContent;
       expect(routing).toMatch(/语音识别服务商|語音辨識服務商|speech recognition provider/u);
       expect(routing).toMatch(/上下文|context/u);
+      expect(routing).toMatch(/同时|同時|at the same time/u);
       const storage = document.querySelector('#stored-speech')?.closest('.answer');
       expect(storage?.textContent).toMatch(
         /默认保留|預設保留|keeps full recordings and transcripts by default/u,
@@ -107,6 +108,29 @@ describe('帮助中心', () => {
       expect(storage?.textContent).not.toMatch(/不留存|not retained/u);
       expect(storage?.querySelector('a[href$="/trust/"]')?.getAttribute('href')).toBe(
         `/${prefix}/trust/`,
+      );
+    }
+  });
+
+  it('三语帮助说明短输入框的学词范围、处理条件和服务邮件，并链接具体章节', () => {
+    for (const { prefix } of LOCALES) {
+      const document = new JSDOM(pageHtml(prefix, 'help')).window.document;
+      const dictionary = document.querySelector('#automatic-dictionary + p')?.textContent;
+      expect(dictionary).toMatch(
+        /输入框较短.*全部文字|欄位較短.*全部文字|short field.*entire text/u,
+      );
+      expect(dictionary).toMatch(
+        /Amazon Bedrock.*(?:只有未能取得有效结果时，阿里云百炼|只有未能取得有效結果時，阿里雲百煉|Alibaba Cloud Model Studio.*only if)/u,
+      );
+      expect(
+        document.querySelector('#automatic-dictionary ~ .answer-action')?.getAttribute('href'),
+      ).toBe(`/${prefix}/data-controls/#dictionary-learning`);
+      const mail = document.querySelector('#service-emails + p')?.textContent;
+      expect(mail).toMatch(
+        /Resend.*(?:删除账户.*隐私政策更新|刪除帳戶.*隱私權政策更新|account deletion.*privacy policy updates)/u,
+      );
+      expect(document.querySelector('#service-emails ~ .answer-action')?.getAttribute('href')).toBe(
+        `/${prefix}/privacy/#third-party-services`,
       );
     }
   });

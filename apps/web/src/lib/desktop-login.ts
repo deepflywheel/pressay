@@ -109,6 +109,15 @@ export async function mountDesktopLogin(view: DesktopLoginView): Promise<void> {
     fail();
     return;
   }
+  // A restored page or a late response must not resume an older handoff in this tab.
+  const isCurrent = () => {
+    const saved = readDesktopLogin('', sessionStorage, Date.now());
+    return (
+      saved?.flow === context.flow &&
+      saved.challenge === context.challenge &&
+      saved.expires === context.expires
+    );
+  };
   // Consume the one-shot receipt before waiting for the browser session.
   // A redirect to sign in alone is never evidence that this tab signed in.
   const saveForManualHandoff = () => {
@@ -128,6 +137,7 @@ export async function mountDesktopLogin(view: DesktopLoginView): Promise<void> {
   };
   const autoReceipt = context.fresh && saveForManualHandoff() ? context.loginReceipt : undefined;
   const login = async (method?: DesktopLoginContext['method']) => {
+    if (!isCurrent()) return fail();
     saveForManualHandoff();
     if (method === 'google' || method === 'apple') {
       // The first screen of the app is the entry point for clicks: this page directly initiates authorization, without showing a login page first. After authorization, the user is redirected back to the login page (the server recognizes it only as a login page).
@@ -141,7 +151,7 @@ export async function mountDesktopLogin(view: DesktopLoginView): Promise<void> {
         await startOAuthLogin(method, legalAcceptance(view.locale), undefined, view.loginHref);
         return;
       } catch {
-        /* Return to Login Page */
+        if (!isCurrent()) return fail();
       }
     }
     location.replace(
@@ -162,7 +172,7 @@ export async function mountDesktopLogin(view: DesktopLoginView): Promise<void> {
   }
   const body = await session.json().catch(() => null);
   const user = AUTH_USER_SCHEMA.safeParse(body?.user);
-  if (!user.success) {
+  if (!user.success || !isCurrent()) {
     fail();
     return;
   }
@@ -170,6 +180,7 @@ export async function mountDesktopLogin(view: DesktopLoginView): Promise<void> {
   open.hidden = false;
   change.hidden = false;
   change.addEventListener('click', async () => {
+    if (!isCurrent()) return fail();
     change.disabled = open.disabled = true;
     change.pending = true;
     try {
@@ -192,8 +203,7 @@ export async function mountDesktopLogin(view: DesktopLoginView): Promise<void> {
     open.disabled = change.disabled = true;
     open.pending = true;
     try {
-      if (context.expires <= Date.now()) throw new Error();
-      // Bounded waiting for identity merge; SDK or network failure cannot interrupt authentication transfer.
+      if (!isCurrent()) return fail();
       const response = await fetch(`/api${CREATE_HANDOFF_TICKET_ENDPOINT.path}`, {
         method: 'POST',
         credentials: 'same-origin',
@@ -206,8 +216,7 @@ export async function mountDesktopLogin(view: DesktopLoginView): Promise<void> {
         return;
       }
       const issued = await response.json();
-      if (!response.ok || !SECRET.test(issued.ticket) || context.expires <= Date.now())
-        throw new Error();
+      if (!response.ok || !SECRET.test(issued.ticket) || !isCurrent()) throw new Error();
       location.assign(`${scheme}://auth/browser#flow=${context.flow}&ticket=${issued.ticket}`);
     } catch {
       fail();

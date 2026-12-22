@@ -134,10 +134,33 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
   }
 
   fun test_键盘服务绑定后经真实InputConnection写入() {
+    checkTypingKey("a", expected = "A")
+  }
+
+  fun test_英文键盘点击一次退格只删除光标前的完整表情且不留下半个代理对() {
+    checkTypingKey("delete", initial = "A😀B", start = 3, expected = "AB")
+  }
+
+  fun test_英文键盘点击一次退格只删除选中文字且保留选区两侧正文() {
+    checkTypingKey("delete", initial = "ABCdefXYZ", start = 3, end = 6, expected = "ABCXYZ")
+  }
+
+  private fun checkTypingKey(
+    label: String,
+    initial: String = "",
+    start: Int = initial.length,
+    end: Int = start,
+    expected: String
+  ) {
     // The applicationId has the `.qa` suffix, while the Kotlin namespace remains in the formal `com.deepflywheel.pressay` format;
     // The InputMethodInfo ID must be specified as "installation package/absolute service class", and cannot be guessed based on the relative class name.
     val component = instrumentation.targetContext.packageName + "/" + PressayKeyboardService::class.java.name
-    val previousIme = shell("settings get secure default_input_method")
+    val inputMethodManager = instrumentation.targetContext
+      .getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+    fun selected() = shell("settings get secure default_input_method")
+    fun enabled() = inputMethodManager.enabledInputMethodList.any { it.id == component }
+    val previousIme = selected()
+    val previouslyEnabled = enabled()
     var activity: PressayImeHostActivity? = null
     // The newly installed default enabled list only includes the voice interface. The selected items are located on it—that is, the interface without alphanumeric keys.
     // This test case demonstrates that the typed text is written to the host through a real InputConnection, so it follows the writer format of the host app first.
@@ -145,7 +168,7 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
     val store = PressayStore.forContext(instrumentation.targetContext)
     store.writeAtomic(
       store.deviceFile,
-      JSONObject().put(
+      JSONObject().put("localeOverride", "en-US").put(
         "keyboards",
         JSONArray()
           .put(JSONObject().put("type", "voice").put("id", "voice"))
@@ -163,26 +186,27 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
     try {
       // After a fresh installation, InputMethodManagerService asynchronously refreshes the service directory; first observe the components actually registered by the system.
       // Do not allow the error output from `ime enable` to be ignored, and continue to use the system keyboard to create fake green status or cause random failures.
-      val inputMethodManager = instrumentation.targetContext
-        .getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
       assertTrue(
         "系统没有登记 productionQa 的 Pressay IME",
         eventually {
           inputMethodManager.inputMethodList.any { it.id == component }
         }
       )
-      shell("ime enable $component")
+      // The service registry, enabled list and selected IME become visible independently.
+      if (!previouslyEnabled) shell("ime enable $component")
+      assertTrue("系统未启用本轮 Pressay IME", eventually { enabled() })
       shell("ime set $component")
-      assertTrue(
-        "系统未选中本轮 Pressay IME",
-        eventually {
-          shell("settings get secure default_input_method") == component
-        }
-      )
+      assertTrue("系统未选中本轮 Pressay IME", eventually { selected() == component })
       val intent = Intent(instrumentation.targetContext, PressayImeHostActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       val host = instrumentation.startActivitySync(intent) as PressayImeHostActivity
       activity = host
+      if (initial.isNotEmpty()) {
+        instrumentation.runOnMainSync {
+          host.editor.setText(initial)
+          host.editor.setSelection(start, end)
+        }
+      }
       val hostInput = host.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
       assertTrue(
         "宿主编辑器尚未获得窗口焦点或系统未接收键盘显示请求",
@@ -203,30 +227,24 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
       instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
         flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
       }
-      var letterNode: AccessibilityNodeInfo? = null
-      assertTrue(
-        "真实 Pressay IME 的字母键未显示",
-        eventually {
-          letterNode = instrumentation.uiAutomation.windows
-            .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-            ?.root
-            ?.takeIf { it.packageName?.toString() == instrumentation.targetContext.packageName }
-            ?.let { root -> visibleKeyNode(root, "a") }
-          letterNode != null
-        }
-      )
+      fun keyNode(): AccessibilityNodeInfo? {
+        // The same IME may have replaced its window since the last editor. Inspect the current tree.
+        if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.clearCache()
+        return instrumentation.uiAutomation.windows
+          .filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+          .mapNotNull { it.root }
+          .filter { it.packageName?.toString() == instrumentation.targetContext.packageName }
+          .firstNotNullOfOrNull { visibleKeyNode(it, label) }
+      }
+      assertTrue("真实 Pressay IME 的 $label 键未显示", eventually { keyNode() != null })
       // The system may still be moving the IME when the first frame is visible; read the screen coordinates again after the window events stabilize.
       instrumentation.uiAutomation.waitForIdle(500, 10_000)
-      letterNode = instrumentation.uiAutomation.windows
-        .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-        ?.root
-        ?.takeIf { it.packageName?.toString() == instrumentation.targetContext.packageName }
-        ?.let { root -> visibleKeyNode(root, "a") }
-      assertNotNull("窗口安定后 Pressay 字母键消失", letterNode)
+      val key = keyNode()
+      assertNotNull("窗口安定后 Pressay 的 $label 键消失", key)
       // The keycap only displays responsibilities; actual touches are received by the transparent layer of TypingFace.
       // The system touch must go through the real RN key interface and the native bridge; it cannot directly call commitText.
-      val bounds = Rect().also { requireNotNull(letterNode).getBoundsInScreen(it) }
-      assertFalse("字母键没有屏幕命中区域", bounds.isEmpty)
+      val bounds = Rect().also { requireNotNull(key).getBoundsInScreen(it) }
+      assertFalse("$label 键没有屏幕命中区域", bounds.isEmpty)
       val downTime = SystemClock.uptimeMillis()
       for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
         val event = MotionEvent.obtain(
@@ -245,19 +263,41 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
         if (action == MotionEvent.ACTION_DOWN) SystemClock.sleep(50)
       }
       assertTrue(
-        "Pressay IME 没有通过宿主 InputConnection 写入",
+        "Pressay IME 点击 $label 键后宿主正文应为 $expected",
         eventually {
           var text = ""
           instrumentation.runOnMainSync { text = host.editor.text.toString() }
-          text.equals("a", ignoreCase = true)
+          text == expected
         }
       )
     } finally {
-      activity?.finish()
-      if (previousIme.isNotBlank() && previousIme != "null") shell("ime set $previousIme")
-      shell("ime disable $component")
-      store.remove(store.deviceFile)
-      store.remove(store.keyboardFile)
+      try {
+        // Wait for the editor and IME teardown before the next case enables the same service.
+        activity?.let { host ->
+          instrumentation.runOnMainSync { host.finish() }
+          // An idle main looper can precede the end of the system's close animation.
+          assertTrue(
+            "上一轮编辑器窗口尚未销毁",
+            eventually {
+              var destroyed = false
+              instrumentation.runOnMainSync { destroyed = host.isDestroyed && !host.editor.isAttachedToWindow }
+              destroyed
+            }
+          )
+          instrumentation.uiAutomation.waitForIdle(500, 10_000)
+        }
+        if (previousIme.isNotBlank() && previousIme != "null") {
+          shell("ime set $previousIme")
+          assertTrue("系统未恢复原输入法", eventually { selected() == previousIme })
+        }
+        if (!previouslyEnabled) {
+          shell("ime disable $component")
+          assertTrue("测试输入法未停用", eventually { !enabled() && selected() != component })
+        }
+      } finally {
+        store.remove(store.deviceFile)
+        store.remove(store.keyboardFile)
+      }
     }
   }
 

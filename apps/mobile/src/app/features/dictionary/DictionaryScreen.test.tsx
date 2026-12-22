@@ -220,7 +220,7 @@ describe('空词典', () => {
 
     expect(shown()).toContain('No words yet');
     expect(shown()).toContain(
-      'Pressay automatically learns your unique names and words from your edits and adds them to your personal dictionary.',
+      'When you correct names or words that Pressay writes directly into a field during regular dictation, it can automatically add them to your dictionary.',
     );
     expect(shown()).not.toContain(all);
 

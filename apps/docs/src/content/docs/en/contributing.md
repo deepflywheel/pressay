@@ -17,7 +17,9 @@ sidebar:
 
 ## Voice and data flow
 
-The client captures audio and opens a speech session with the API. Depending on the configured route, the client can then send audio directly to the speech provider using scoped authorization from the server. Text processing uses the configured text provider. The client inserts the result and manages local history, while the server keeps account and service records in PostgreSQL.
+The client captures audio and opens a speech session with the API. Depending on the configured route, the client can then send audio directly to the speech provider using scoped authorization from the server. More than one configured text provider may receive the transcript, spelling hints and context at the same time to refine dictation. The client inserts the result and manages local history, while the server keeps account and service records in PostgreSQL.
+
+After direct insertion of dictated text, a small correction in the same field can trigger a separate [dictionary request](https://pressay.ai/en/data-controls/#dictionary-learning). The API may receive the inserted text, snapshots of nearby text before and after the edit, and the app name and identifier when available. The snapshots can include the entire text of a short field. Text providers receive the inserted text, snapshots and available app name. The API does not forward the app identifier for this request.
 
 See the [architecture guide](https://github.com/deepflywheel/pressay/blob/main/docs/architecture.md) for the audio, transcript, and storage flow. See [Data controls](https://pressay.ai/en/data-controls/) for the user-facing explanation.
 

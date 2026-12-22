@@ -9,6 +9,7 @@
     "src/**/*.ts",
     "tests/**/*.ts",
     "scripts/prod-smoke.mts",
+    "scripts/privacy-notice.mts",
     "scripts/billing-sandbox.mts",
     "scripts/billing-product-probe.mts",
     "scripts/billing-checkout-probe.mts",

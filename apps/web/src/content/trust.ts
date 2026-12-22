@@ -1,4 +1,5 @@
 import type { Copy } from './locale-copy';
+import { DICTATION_PROCESSING, DICTIONARY_RECIPIENTS, DICTIONARY_REQUEST } from './data-processing';
 
 export const TRUST_TITLE: Copy = {
   'zh-CN': '隐私与数据安全',
@@ -194,11 +195,7 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
       'zh-TW':
         '轉錄文字、詞典條目和必要的上下文。電腦上可能包含目前 App 和視窗中可讀取的文字，手機上可能包含目前輸入欄位中游標前後的文字和 App 識別碼。使用指令時，也可能包含你選取的文字。',
     },
-    recipient: {
-      'zh-CN': 'Pressay 与用于完成请求的文字处理服务。',
-      'en-US': 'Pressay and the text processing services used for the request.',
-      'zh-TW': 'Pressay 與用於完成請求的文字處理服務。',
-    },
+    recipient: DICTATION_PROCESSING,
     retention: {
       'zh-CN': 'Pressay 在请求期间处理正文。供应商的留存见其服务政策。',
       'en-US':
@@ -213,25 +210,20 @@ export const TRUST_SCENARIOS: readonly Scenario[] = [
       'zh-TW': '自動新增至你的詞典',
     },
     summary: {
-      'zh-CN': '可能处理输入框修改前后的文字和应用名称。',
-      'en-US': 'This may use text from before and after your edit, along with the app name.',
-      'zh-TW': '可能處理輸入框修改前後的文字和 App 名稱。',
-    },
-    sent: {
-      'zh-CN': '刚写入的文字、修改前后光标附近的文字（包括选中的内容），以及可获取的应用名称。',
+      'zh-CN':
+        '普通口述直接写入后，改正的词语可能自动加入词典。短输入框的全部文字都可能包含在快照中。',
       'en-US':
-        'The inserted text, nearby text before and after your edit (including any selection), and the app name when available.',
-      'zh-TW': '剛寫入的文字、修改前後游標附近的文字（包括選取的內容），以及可取得的 App 名稱。',
+        'After direct dictation, words you correct may be added automatically. Text snapshots can include everything in a short field.',
+      'zh-TW':
+        '一般口述直接寫入後，更正的詞語可能自動加入詞典。短欄位的全部文字都可能包含在快照中。',
     },
-    recipient: {
-      'zh-CN': 'Pressay 与用于筛选词条的文字处理服务。',
-      'en-US': 'Pressay and the text processing services used to identify dictionary entries.',
-      'zh-TW': 'Pressay 與用於篩選詞條的文字處理服務。',
-    },
+    sent: DICTIONARY_REQUEST,
+    recipient: DICTIONARY_RECIPIENTS,
     retention: {
-      'zh-CN': 'Pressay 返回结果后丢弃请求内容。',
-      'en-US': 'Pressay discards the request content after returning the result.',
-      'zh-TW': 'Pressay 傳回結果後即丟棄請求內容。',
+      'zh-CN': 'Pressay 返回结果后丢弃请求内容。词典同步不包含快照。服务商按各自的政策保留数据。',
+      'en-US':
+        'Pressay discards the request content after returning the result. Dictionary sync excludes the snapshots. Providers follow their own retention policies.',
+      'zh-TW': 'Pressay 傳回結果後即丟棄請求內容。詞典同步不包含快照。服務商依各自政策保留資料。',
     },
     link: {
       label: {

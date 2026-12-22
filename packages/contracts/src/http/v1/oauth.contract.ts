@@ -9,13 +9,14 @@ import {
 
 /** Current clause version; the privacy policy can be revised separately. Please refer to PRIVACY_VERSION for the current version. */
 export const LEGAL_VERSION = '2026-11-05' as const;
-/** This version discloses server-side storage of Google profile pictures. */
-export const PRIVACY_VERSION = '2026-12-16' as const;
+/** This revision clarifies the scope and recipients of dictionary corrections. */
+export const PRIVACY_VERSION = '2026-12-22' as const;
 export const LEGAL_ACCEPTANCE_SCHEMA = z
   .object({
     termsVersion: z.enum([LEGAL_VERSION, '2026-11-02', '2026-09-17']),
     privacyVersion: z.enum([
       PRIVACY_VERSION,
+      '2026-12-16',
       '2026-12-08',
       '2026-11-25',
       '2026-11-17',

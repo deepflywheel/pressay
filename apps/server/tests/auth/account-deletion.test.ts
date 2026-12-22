@@ -30,6 +30,7 @@ const USER_ACCOUNT_CASCADE_FOREIGN_KEYS = [
   { table: 'onboarding_surveys', column: 'user_id' },
   { table: 'feedback', column: 'user_id' },
   { table: 'legal_acceptances', column: 'user_id' },
+  { table: 'privacy_notice_deliveries', column: 'user_id' },
   { table: 'user_preferences', column: 'user_id' },
   { table: 'dictionary_sync_states', column: 'user_id' },
   { table: 'dictionary_entries', column: 'user_id' },
@@ -153,6 +154,10 @@ describe('账户删除', () => {
     await pool.query(
       'INSERT INTO legal_acceptances (id, user_id, terms_version, privacy_version, locale, accepted_at) VALUES ($1,$2,$3,$3,$4,$5)',
       [randomUUID(), user.id, '2026-09-17', 'en-US', now],
+    );
+    await pool.query(
+      "INSERT INTO privacy_notice_deliveries(user_id, policy_version, locale) VALUES ($1, '2026-12-22', 'en-US')",
+      [user.id],
     );
     await pool.query(
       `INSERT INTO command_requests (user_id, request_id, request_digest, created_at)

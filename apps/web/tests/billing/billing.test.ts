@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  EMAIL_OTP_PURPOSE_HEADER,
   getBillingOffersContract,
   type BillingOrderView,
   type GetBillingAccountResponse,
@@ -165,6 +166,42 @@ it('即使只读请求悬挂，30秒仍结束轮询并中止该网络请求', as
   expect(read).toHaveBeenCalledOnce();
   expect(read.mock.calls[0]![0].aborted).toBe(true);
   expect(receive).not.toHaveBeenCalled();
+});
+
+it('删号复验仅在发码和重发时标明邮件用途，复验与永久删除不携带用途头', async () => {
+  const signal = new AbortController().signal;
+  const proof = 'p'.repeat(43);
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ challengeToken: 'first', resendAfterSeconds: 0 }))
+    .mockResolvedValueOnce(Response.json({ challengeToken: 'second', resendAfterSeconds: 60 }))
+    .mockResolvedValueOnce(Response.json({ kind: 'verified', proof }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetcher);
+
+  await billingApi.challenge('owner@example.com', 'zh-CN', signal);
+  const { challengeToken } = await billingApi.challenge('owner@example.com', 'zh-CN', signal);
+  const verification = { action: 'email' as const, challengeToken, emailOtpCode: '123456' };
+  await expect(billingApi.deletionAuth(verification, signal)).resolves.toEqual({
+    kind: 'verified',
+    proof,
+  });
+  await billingApi.deleteAccount({ proof }, signal);
+
+  const sent = fetcher.mock.calls.map(([, init]) => ({
+    purpose: new Headers(init.headers).get(EMAIL_OTP_PURPOSE_HEADER),
+    body: JSON.parse(init.body),
+  }));
+  const challenge = {
+    purpose: 'delete_account',
+    body: { email: 'owner@example.com', locale: 'zh-CN' },
+  };
+  expect(sent).toEqual([
+    challenge,
+    challenge,
+    { purpose: null, body: verification },
+    { purpose: null, body: { proof } },
+  ]);
 });
 
 it('每个Billing调用只使用契约规定的路径、方法与正文，不接受Stripe对象路由', async () => {

@@ -144,9 +144,11 @@ async function exchangeUntilAnswered(
     } catch (error) {
       if (!(error instanceof NoResponseError) || Date.now() + delay >= deadline) throw error;
       devlog('warn', 'auth.browser_login.exchange_retry', { attempt });
+      await backoffUntilActive(delay);
+      if (current !== generation) return null;
+      // A suspended app may resume long after the scheduled retry.
+      if (Date.now() >= deadline) throw error;
     }
-    await backoffUntilActive(delay);
-    if (current !== generation) return null;
   }
 }
 

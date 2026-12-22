@@ -108,6 +108,8 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
   override fun getConstants(): Map<String, Any> = mapOf(
     "clientKind" to PressayVersionPolicy.kind,
     "clientVersion" to PressayVersionPolicy.version,
+    "versionName" to BuildConfig.VERSION_NAME,
+    "versionCode" to BuildConfig.VERSION_CODE.toString(),
     "clientPolicyCache" to PressayVersionPolicy.cached(context),
     "bundledDevelopment" to (BuildConfig.BUILD_TYPE == "developmentPlay")
   )

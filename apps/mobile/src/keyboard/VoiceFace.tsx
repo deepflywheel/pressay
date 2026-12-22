@@ -1126,7 +1126,6 @@ function AtKey({
             // The slide now belongs to the punctuation menu, never to the keyboard switcher.
             onHold(id);
             setSelected(punctuation.length - 1);
-            onKeyDown();
           }, PUNCTUATION_HOLD_MS);
         }}
         onTouchMove={(event) => {
