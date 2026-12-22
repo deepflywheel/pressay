@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { test } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { test, vi } from 'vitest';
 import {
   awaitAlignedDownloads,
+  checkRegressions,
   defaultGateReusable,
   rehearseOrigins,
   repinReleaseGates,
   runRelease,
   withoutReleasePlatforms,
 } from './run.mjs';
-import { releaseGateRan } from './state.mjs';
+import { fileDigest, releaseGateRan } from './state.mjs';
 
 test('演练入口不得是正式域名，且必须同时给出 site 与 api 的 https origin', () => {
   assert.equal(rehearseOrigins({}), null);
@@ -215,5 +218,54 @@ test('暂存参数只允许用于准备，不能跳过部署或恢复的门禁',
       runRelease([action, 'manifest.json', '--stage-only']),
       /--stage-only requires prepare/u,
     );
+  }
+});
+
+test('重入逐项核对回归及逐例复核原始结果，进入发布前必须齐全', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'regression-'));
+  try {
+    const pin = (name, body) => {
+      const file = path.join(dir, name);
+      writeFileSync(file, body);
+      return { path: file, sha256: fileDigest(file) };
+    };
+    const raw = pin('results.ndjson', 'original');
+    const review = pin('assessment-summary.json', JSON.stringify({ resultsSha256: raw.sha256 }));
+    const receipt = { ...pin('receipt', 'passed'), head: 'candidate', passedAt: 'now' };
+    const m = {
+      head: receipt.head,
+      state: 'local_verified',
+      scope: { backend: true },
+      fullRegression: receipt,
+    };
+    checkRegressions(m);
+    assert.throws(() => checkRegressions(m, true), /contentRegression/u);
+    m.contentRegression = { ...receipt, review };
+    m.onboardingRegression = { ...receipt, review };
+    vi.stubEnv('DF_PRESSAY_SEGMENTED_SPEECH', 'true');
+    m.state = 'artifacts_ready';
+    assert.throws(() => checkRegressions(m), /segmentedNameRegression/u);
+    m.segmentedNameRegression = receipt;
+    checkRegressions(m);
+    for (const name of [
+      'fullRegression',
+      'contentRegression',
+      'onboardingRegression',
+      'segmentedNameRegression',
+    ]) {
+      assert.throws(
+        () => checkRegressions({ ...m, [name]: { ...m[name], head: 'other' } }),
+        /HEAD/u,
+      );
+    }
+    assert.throws(() => checkRegressions({ ...m, onboardingRegression: receipt }), /逐例复核/u);
+    writeFileSync(raw.path, 'changed');
+    assert.throws(() => checkRegressions({ ...m, state: 'local_verified' }), /逐例复核/u);
+    writeFileSync(raw.path, 'original');
+    writeFileSync(review.path, 'changed');
+    assert.throws(() => checkRegressions(m), /逐例复核/u);
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
   }
 });

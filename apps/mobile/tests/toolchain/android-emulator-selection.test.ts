@@ -109,6 +109,19 @@ describe('Android instrumentation emulator 选择', () => {
     ].join('\n');
 
     expect(validatedEphemeralAvdConfig(safe)).toBe(`${safe}\n`);
+    const placeholder = 'disk.dataPartition.path=<temp>';
+    expect(ephemeralAvdConfig(safe + '\n' + placeholder, ownedAvd)).not.toContain(
+      'disk.dataPartition.path',
+    );
+    for (const extra of [
+      'disk.dataPartition.path=/data.img',
+      'disk.dataPartition.path=<temp>/disk',
+      'skin.path=<temp>',
+    ]) {
+      expect(() => validatedEphemeralAvdConfig([safe, extra, placeholder].join('\n'))).toThrow(
+        /host path/u,
+      );
+    }
     const rewritten = ephemeralAvdConfig(
       `${safe}\nAvdId=Pressay_API_35\navd.ini.displayname=Pressay API 35\n`,
       ownedAvd,

@@ -1,6 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
+export function candidateClients(candidate) {
+  return candidate.platforms.filter((p) => ['macos', 'windows', 'android'].includes(p));
+}
+
 export function assertPressayReleaseSupport(candidate) {
   if (candidate.platforms.includes('ios'))
     throw new Error('iOS 尚未接入独立发布候选，不授予发布资格');
@@ -50,7 +54,7 @@ export function verifyWebsiteArchive(archive) {
     execFileSync('tar', ['-xOzf', archive, files.get(name)], { maxBuffer: 128 * 1024 * 1024 });
   const expected = new Map();
   for (const line of read('checksums.sha256').toString().trim().split('\n')) {
-    const match = /^([a-f0-9]{64})  (.+)$/u.exec(line);
+    const match = /^([a-f0-9]{64}) {2}(.+)$/u.exec(line);
     if (!match || expected.has(match[2])) throw new Error('官网校验清单格式无效或重复');
     expected.set(match[2], match[1]);
   }
