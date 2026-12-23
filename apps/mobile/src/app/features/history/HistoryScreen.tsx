@@ -36,6 +36,7 @@ import { userFacingErrorKey } from '../../../services/api-error';
 import { FeedbackSheet, type FeedbackTarget } from './FeedbackSheet';
 import { SwipeRow, type SwipeAction } from '../../../ui/SwipeRow';
 import { useTheme, type Theme } from '../../../ui/theme';
+import { IS_HARMONY } from '../../../native/platform';
 import { localeTag, Text, translate, useLocale, type Localizable } from '../../../ui/i18n';
 
 /** The set of options and their order come from the contract (the same group for all five ends); here is only the text description. */
@@ -629,6 +630,9 @@ export function HistoryScreen(): React.JSX.Element {
                         })}
                       </Text>
                       <View style={styles.entryBody}>
+                        {IS_HARMONY && entry.text ? (
+                          <Text style={styles.disclosure}>mobile.history.ai_generated</Text>
+                        ) : null}
                         {/* The delivery text is user content and is displayed on the screen as is. Lines without text will be displayed in a lighter color at the text position. */}
                         <Text
                           localize={false}
@@ -854,6 +858,9 @@ function DetailSection({
       </View>
       {/* The text block on the panel takes the secondary card, and no additional white card is stacked on top of it on the panel. */}
       <Card style={styles.detailCard} variant="secondary">
+        {IS_HARMONY && label === 'mobile.history.result' && text ? (
+          <Text style={styles.disclosure}>mobile.history.ai_generated</Text>
+        ) : null}
         <Text localize={false} selectable style={styles.detailText}>
           {text}
         </Text>
@@ -916,6 +923,7 @@ const createStyles = (theme: Theme) =>
       fontVariant: ['tabular-nums'],
       color: theme.muted,
     },
+    disclosure: { fontSize: 13, lineHeight: 20, fontWeight: '500', color: theme.foreground },
     entryText: { fontSize: 16, lineHeight: 24, color: theme.foreground },
     entryStatus: { fontSize: 16, lineHeight: 24, color: theme.muted },
     detailButton: { alignSelf: 'center', marginHorizontal: -8, marginVertical: -6 },

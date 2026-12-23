@@ -19,6 +19,7 @@ export interface KeyboardStrings {
   readonly voice: string;
   readonly addKeyboard: string;
   readonly abort: string;
+  readonly aiGenerated: string;
   readonly voiceHint: string;
   readonly secureLocalOnly: string;
   readonly previousPage: string;
@@ -84,6 +85,7 @@ const ZH_CN: KeyboardStrings = {
   voice: '语音',
   addKeyboard: '添加键盘',
   abort: '取消录音',
+  aiGenerated: 'AI 生成',
   voiceHint: '点一下说 · 再点一下结束',
   secureLocalOnly: '安全输入 · 仅本地打字',
   previousPage: '上一页',
@@ -136,6 +138,7 @@ const ZH_TW: KeyboardStrings = {
   voice: '語音',
   addKeyboard: '新增鍵盤',
   abort: '取消錄音',
+  aiGenerated: 'AI 生成',
   voiceHint: '點一下說 · 再點一下結束',
   secureLocalOnly: '安全輸入 · 僅本機打字',
   previousPage: '上一頁',
@@ -188,6 +191,7 @@ const EN: KeyboardStrings = {
   voice: 'Voice',
   addKeyboard: 'Add keyboard',
   abort: 'Cancel recording',
+  aiGenerated: 'AI-generated',
   voiceHint: 'Tap to speak · tap again to finish',
   secureLocalOnly: 'Secure field · local typing only',
   previousPage: 'Previous page',

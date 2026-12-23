@@ -7,6 +7,7 @@ import {
   View,
   type LayoutChangeEvent,
 } from 'react-native';
+import { IS_HARMONY } from '../native/platform';
 import { wantsAddEntry, wantsSwitcher } from './gestures';
 import {
   CANDIDATE_DIVIDER_HEIGHT,
@@ -19,6 +20,7 @@ import {
   HEADER_ICON,
   HEADER_PADDING_HORIZONTAL,
   HEADER_TOP,
+  WORDMARK_WIDTH,
   SWITCHER_ADD_WIDTH,
   SWITCHER_HEIGHT,
   SWITCHER_ITEM_HEIGHT,
@@ -53,7 +55,7 @@ export interface HeaderProps {
 export function Header(props: HeaderProps): React.JSX.Element {
   const { model } = props;
   let content: React.JSX.Element;
-  if (model.voice.runActive) content = <RecordingHeader {...props} />;
+  if (model.voice.runActive) content = <HeaderBrand {...props} />;
   else if (props.composing) content = <CandidateBar {...props} />;
   else content = <IdleHeader {...props} />;
   return (
@@ -74,7 +76,7 @@ function IdleHeader(props: HeaderProps): React.JSX.Element {
   return (
     <>
       <View style={styles.leading}>
-        <Wordmark color={palette.foreground} />
+        <HeaderBrand {...props} />
         {model.needsGlobe ? (
           // Earth Key Only Shows Appearance: The system input method list can only be received by native controls. The native controls overlay a transparent control at the same position.
           <View pointerEvents="none" style={styles.globe} accessibilityLabel={strings.globe}>
@@ -107,8 +109,21 @@ function IdleHeader(props: HeaderProps): React.JSX.Element {
   );
 }
 
-function RecordingHeader({ palette }: HeaderProps): React.JSX.Element {
-  return <Wordmark color={palette.foreground} />;
+function HeaderBrand({ palette, strings, model }: HeaderProps): React.JSX.Element {
+  const logo = <Wordmark color={palette.foreground} />;
+  if (!IS_HARMONY || model.secureInput) return logo;
+  return (
+    <View style={styles.brand}>
+      {logo}
+      <KText
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={[styles.disclosure, { color: palette.foreground }]}
+      >
+        {strings.aiGenerated}
+      </KText>
+    </View>
+  );
 }
 
 /**
@@ -297,6 +312,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   candidateHeader: { paddingHorizontal: CANDIDATE_PADDING_HORIZONTAL },
+  brand: { width: WORDMARK_WIDTH, alignItems: 'center' },
+  disclosure: { fontSize: 12, lineHeight: 16, fontWeight: '500', marginTop: 2 },
   leading: { flexDirection: 'row', alignItems: 'center' },
   globe: {
     width: HEADER_BUTTON,
