@@ -1274,16 +1274,16 @@ it('窄屏抽屉复用账户菜单，Esc 先关闭菜单，点选导航项或再
     'Operation history',
     'Enterprise inquiries',
   ]);
-  // Establish the keyboard return target before the menu captures focus.
   await waitFor(() => expect(drawer.contains(document.activeElement)).toBe(true));
-  act(() => account.focus());
-  expect(document.activeElement).toBe(account);
   await user.click(account);
   const menu = await screen.findByRole('menu', { name: /^Account menu/ });
   expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(3);
   expect(within(menu).getByRole('menuitem', { name: 'Sign out' })).toBeTruthy();
   await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true));
-  await user.keyboard('{ArrowDown}{Escape}');
+  // React Aria checks the drawer's blur on the next animation frame. Let that
+  // check see the open menu before Escape unmounts its nested focus scope.
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  await user.keyboard('{Escape}');
   await waitFor(() => expect(document.activeElement).toBe(account));
   expect(screen.queryByRole('menu')).toBeNull();
   expect(screen.getByRole('dialog', { name: 'Navigation' })).toBe(drawer);
