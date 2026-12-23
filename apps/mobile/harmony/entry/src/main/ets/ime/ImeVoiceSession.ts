@@ -1105,7 +1105,7 @@ export class ImeVoiceSession {
     switch (message.type) {
       case 'ready':
         this.pressayReady = true;
-        // A replacement channel is a new server run: it gets every final of this run, in order.
+        // Replay only the finals not covered by a resumed snapshot.
         if (this.everActive) this.replayFinals();
         this.notifyStopped();
         this.maybeActivate();
@@ -1136,7 +1136,10 @@ export class ImeVoiceSession {
         if (this.mode === 'command' && this.knownAudioGap)
           return this.fail(STREAM_LOST_MESSAGE, 'incomplete');
         const refined = typeof message.refinedText === 'string' ? message.refinedText : '';
-        if (!refined.trim()) return this.fail('没有得到结果，请重试');
+        if (!refined.trim()) {
+          if (this.hasRecoveryText()) return this.deliverLocalTranscript();
+          return this.fail('没有得到结果，请重试');
+        }
         const done = this.callbacks.onDone;
         this.sealRecording(true);
         this.abandonFileTask();
@@ -1166,6 +1169,7 @@ export class ImeVoiceSession {
         // No speech heard (same meaning as Android PressayChannelOutcomePolicy.isSilentEmpty): end quietly,
         // not a failure.
         if (reason === 'no_speech_detected') {
+          if (this.hasRecoveryText()) return this.deliverLocalTranscript();
           this.diagnostics.reportRealtime(this.diagnostics.realtimeStep, 'empty');
           this.discardSilentRecording();
           this.abandonFileTask();
@@ -1740,8 +1744,13 @@ export class ImeVoiceSession {
     else void this.stop().then(deliver);
   }
 
-  /** No text channel could be had: the stable finals are delivered as they are (`raw_recovery`). */
+  private hasRecoveryText(): boolean {
+    return this.segmented && this.stopped && this.mode !== 'command' && !!this.formedText();
+  }
+
+  /** Preserve the local transcript when the channel or the file path cannot deliver it. */
   private deliverLocalTranscript(): void {
+    if (!this.checkLogin()) return;
     const transcript =
       this.finals.map((final) => final.text).join('') + (this.segmented ? this.pendingSegment : '');
     // A translated prefix must never be spliced into a recovery in the source language.
@@ -1788,6 +1797,7 @@ export class ImeVoiceSession {
     if (result === 'timeout') this.diagnostics.endFinish('timeout');
     // The racing file attempt already found no speech: with realtime gone too, end quietly like a no-speech run.
     if (this.fileEmpty && this.fileAttempt === null) {
+      if (allowFile && this.hasRecoveryText()) return this.deliverLocalTranscript();
       this.discardSilentRecording();
       this.close();
       this.callbacks.onPhase('idle');
@@ -2066,6 +2076,16 @@ export class ImeVoiceSession {
         return;
       }
     }
+    if (
+      this.hasRecoveryText() &&
+      (outcome === 'no_speech' ||
+        (outcome === null &&
+          (failure === 'timeout' ||
+            failure === 'error' ||
+            failure === 'unavailable' ||
+            failure === 'empty')))
+    )
+      return this.deliverLocalTranscript();
     const done = this.callbacks.onDone;
     if (outcome === 'no_speech') this.discardSilentRecording();
     this.close();

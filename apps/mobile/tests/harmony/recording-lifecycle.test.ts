@@ -366,3 +366,35 @@ it.each([
     }),
   );
 });
+
+it.each(['空终稿', '错误静音', '文件超时', '文件拒绝'])(
+  '鸿蒙分段任务只剩临时尾部时收到%s，保全可交付内容但不绕过拒绝',
+  async (kind) => {
+    const { session, callbacks } = await activeVoice();
+    Object.assign(session, {
+      segmented: true,
+      stopped: true,
+      pendingSegment: '尾部',
+      mode: 'dictation',
+    });
+    if (kind.startsWith('文件')) {
+      const attempt = { cancelled: false, session: null };
+      Object.assign(session, { fileAttempt: attempt, realtimeDropped: true });
+      session.endFileAttempt(attempt, null, kind === '文件拒绝' ? 'rejected' : 'timeout');
+    } else {
+      session.onPressayMessage(
+        kind === '空终稿'
+          ? { type: 'refined', refinedText: '' }
+          : { type: 'error', reason: 'no_speech_detected' },
+      );
+    }
+    if (kind === '文件拒绝') {
+      expect(callbacks.onFailed).toHaveBeenCalledOnce();
+      expect(callbacks.onDone).not.toHaveBeenCalled();
+    } else {
+      expect(callbacks.onDone).toHaveBeenCalledWith(
+        expect.objectContaining({ text: '尾部', quality: 'raw_recovery' }),
+      );
+    }
+  },
+);
