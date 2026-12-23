@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import {
   acquireLock,
+  resumeLock,
   nextTaskDefinition,
   rollService,
   runOneOff,
@@ -48,14 +49,19 @@ test('栈输出缺键或栈回滚时失败，不猜测资源', () => {
 });
 
 test('部署锁用条件写入，锁已存在即失败', () => {
-  const free = fakeAws({ 's3api put-object': () => ({}), 's3api delete-object': () => ({}) });
+  const free = fakeAws({
+    's3api put-object': () => ({ ETag: 'v1' }),
+    's3api delete-object': () => ({}),
+  });
   const release = acquireLock(
     free.aws,
     { bucket: 'b', key: 'locks/pressay', region: 'us-west-2' },
-    { ref: 'x' },
+    { ref: 'x', lockId: 'a' },
   );
   assert.ok(free.calls[0].args.includes('--if-none-match'));
+  assert.ok(free.calls[0].args.includes('attempt=a,ref=x'));
   release();
+  assert.deepEqual(free.calls[1].args.slice(-2), ['--if-match', 'v1']);
   assert.equal(free.calls[1].args[1], 'delete-object');
   const held = fakeAws({
     's3api put-object': () => {
@@ -273,7 +279,7 @@ function fixture({
       case 's3api put-object':
         if (state.locked) throw new Error('PreconditionFailed');
         state.locked = true;
-        return {};
+        return { ETag: 'v1' };
       case 's3api delete-object':
         state.locked = false;
         return {};
@@ -876,4 +882,17 @@ test('凭证与仓库摘要或本次 package 不一致：在加锁之前失败�
       deployment.cleanup();
     }
   }
+});
+
+test('recovery rejects another attempt at the same commit and pins deletion to the read version', () => {
+  const target = { bucket: 'b', key: 'k', region: 'us-west-2' };
+  const remote = fakeAws({
+    's3api head-object': () => ({ Metadata: { attempt: 'new', ref: 'sha' }, ETag: 'v2' }),
+    's3api delete-object': () => ({}),
+  });
+  for (const lockId of [undefined, 'old'])
+    assert.throws(() => resumeLock(remote.aws, target, { head: 'sha', lockId }));
+  assert.equal(remote.calls.length, 1);
+  resumeLock(remote.aws, target, { head: 'sha', lockId: 'new' })();
+  assert.deepEqual(remote.calls.at(-1).args.slice(-2), ['--if-match', 'v2']);
 });

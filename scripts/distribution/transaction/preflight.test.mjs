@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { test } from 'vitest';
-import { assertPreflight, formatPreflight, releaseChecks, runPreflight } from './preflight.mjs';
+import {
+  checkProbeAudio,
+  assertPreflight,
+  formatPreflight,
+  releaseChecks,
+  runPreflight,
+} from './preflight.mjs';
 
 const full = {
   backend: true,
@@ -236,4 +244,47 @@ test('发布事务在 init、prepare、run 的长任务之前先跑前置检查'
   assert.ok(
     runRelease.indexOf('await preflight(action') < runRelease.indexOf('await deployCandidate('),
   );
+});
+
+test('probe files are decoded before deployment, including the separate command input', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'probe-wav-'));
+  try {
+    const file = path.join(dir, 'dictation.wav');
+    const command = path.join(dir, 'command.wav');
+    const wav = Buffer.alloc(32044);
+    wav.write('RIFF');
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(16000, 24);
+    wav.writeUInt32LE(32000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(32000, 40);
+    writeFileSync(file, wav);
+    writeFileSync(command, wav);
+    checkProbeAudio(file, command);
+    wav.writeUInt16LE(2, 22);
+    writeFileSync(command, wav);
+    assert.throws(() => checkProbeAudio(file, command), /mono/);
+    writeFileSync(file, wav.subarray(0, 80));
+    assert.throws(() => checkProbeAudio(file, command), /越界/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('web-only switches check the shared lock and retries request exact capacity accounting', () => {
+  const facts = { scope: { web: true }, version: '1.3.1', head, dirty: '' };
+  assert.ok(names(releaseChecks({ ...facts, stage: 'run' }, okDeps())).includes('部署锁空闲'));
+  for (const manifest of [undefined, { web: { releaseId: 'r' } }]) {
+    const checks = releaseChecks(
+      { ...facts, stage: 'prepare', manifest },
+      { ...okDeps(), kvsCapacity: (retry) => retry },
+    );
+    assert.equal(checks.find((c) => c.name === 'KVS 容量').run(), Boolean(manifest));
+  }
 });
