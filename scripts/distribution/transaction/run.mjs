@@ -8,6 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -51,6 +52,7 @@ import { registration, run } from './io.mjs';
 import { releaseStoreConfig, siteStoreFor } from './release-store.mjs';
 import {
   acquireLock,
+  resumeLock,
   createAwsRunner,
   resolveEcsTarget,
   rollService,
@@ -221,23 +223,6 @@ const lockTarget = () => ({
   key: registration.target.lockKey,
   region: ecs().resolved.primary.region,
 });
-/** Continue running and resume only recognizing locks held by this transaction: The lock object records the candidate HEAD. */
-function assertLockOwner(m) {
-  const { bucket, key, region } = lockTarget();
-  const body = ecs().aws(['s3', 'cp', `s3://${bucket}/${key}`, '-', '--only-show-errors'], {
-    region,
-    json: false,
-  });
-  if (JSON.parse(body).ref !== m.head) throw new Error('部署锁不属于本事务');
-}
-function releaseLock() {
-  const { bucket, key, region } = lockTarget();
-  try {
-    ecs().aws(['s3api', 'delete-object', '--bucket', bucket, '--key', key], { region });
-  } catch {
-    process.stderr.write(`部署锁清理失败：s3://${bucket}/${key}\n`);
-  }
-}
 /** Observation period and continuation criteria for the live environment: The service has only one deployment and is running under the expected revision. At least one health target in the target group is healthy. */
 function assertRuntime(taskDefinition) {
   const {
@@ -362,7 +347,7 @@ function checkEvidence(m) {
     fileDigest(m.databaseRehearsal.path) !== m.databaseRehearsal.sha256 ||
     rehearsal.head !== m.head ||
     rehearsal.status !== 'passed' ||
-    !rehearsal.previousCompatible
+    rehearsal.previousCompatible !== true
   )
     throw new Error('缺少同 HEAD 数据库升级与旧版本兼容演练');
   return repinned;
@@ -613,10 +598,11 @@ function preflightDeps({ rehearse } = {}) {
         if (!response.ok) throw new Error(`${url} 返回 ${response.status}`);
       }
     },
-    kvsCapacity: () => {
+    kvsCapacity: (restaging) => {
       const warning = siteDeployment.assertKvsCapacity(
         sites().kvs.usage(),
-        siteDeployment.KVS_RELEASE_ESTIMATE_BYTES,
+        // stageSite checks the exact missing routes before writing.
+        restaging ? 0 : siteDeployment.KVS_RELEASE_ESTIMATE_BYTES,
       );
       if (warning) process.stderr.write(`[前置检查] 提示：${warning}\n`);
     },
@@ -796,6 +782,7 @@ async function deployCandidate(file, m, audio, commandAudio) {
     prepared: m.backend,
     ecs: { aws: ecs().aws },
     transaction: {
+      lockId: m.lockId,
       assertPrevious: async (ctx) => {
         if (ctx.record.previous.taskDefinition !== m.rollbackTaskDefinition)
           throw new Error('现网修订与 manifest 记录的回滚目标不一致');
@@ -854,7 +841,8 @@ async function releaseClients(file, m, audio, commandAudio) {
   if (m.scope.web && fileDigest(m.web.archive) !== m.web.sha256)
     throw new Error('已准备官网摘要改变');
   await verifyLogin(m);
-  acquireLock(ecs().aws, lockTarget(), {
+  const releaseLock = acquireLock(ecs().aws, lockTarget(), {
+    lockId: m.lockId,
     ref: m.head,
     releaseId: m.production.releaseId,
     startedAt: new Date().toISOString(),
@@ -1044,6 +1032,10 @@ export async function runRelease(args) {
         waiveFullRegression: values['waive-full-regression'] ?? null,
       });
     if (action === 'run') {
+      if (m.state !== 'artifacts_ready' || m.ecs)
+        throw new Error('Check the existing deployment before retrying');
+      m.lockId = randomUUID();
+      save(file, m);
       if (m.scope.backend) await deployCandidate(file, m, values.audio, values['command-audio']);
       else await releaseClients(file, m, values.audio, values['command-audio']);
     }
@@ -1053,7 +1045,7 @@ export async function runRelease(args) {
       if (!['artifacts_ready', 'backend_deployed', 'production_verified'].includes(m.state))
         throw new Error('激活开始后禁止自动退库');
       assertPreviousFeeds(m);
-      assertLockOwner(m);
+      const releaseLock = resumeLock(ecs().aws, lockTarget(), m);
       recoverInterrupted(m);
       smoke(m);
       transition(file, m, 'rolled_back', {
@@ -1075,7 +1067,7 @@ export async function runRelease(args) {
         throw new Error('只能恢复已经通过生产验证的同一事务');
       checkEvidence(m);
       assertRuntime(m.scope.backend ? m.ecs.candidate : m.production.taskDefinition);
-      assertLockOwner(m);
+      const releaseLock = resumeLock(ecs().aws, lockTarget(), m);
       await publishAndObserve(file, m);
       releaseLock();
     }

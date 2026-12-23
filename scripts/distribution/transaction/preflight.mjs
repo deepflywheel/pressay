@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { readPcmWav } from '../../../apps/server/scripts/lib/probe-wav.mts';
 import { createServer } from 'node:net';
 import { cpus, loadavg } from 'node:os';
 
@@ -7,6 +7,12 @@ import { cpus, loadavg } from 'node:os';
  * Release Pre-check: A check performed before a long task starts to identify conditions that may cause interruptions or force a rerun during the process.
  * Each task is parallel and time-limited; failure does not cause a short circuit. List all issues and solutions at once, and complete them before proceeding to the next task.
  */
+export function checkProbeAudio(audio, commandAudio) {
+  if (!audio || !commandAudio) throw new Error('缺少录音');
+  if (readPcmWav(audio).pcm.length < 32000) throw new Error('探针音频不足 1 秒');
+  readPcmWav(commandAudio);
+}
+
 export const PREFLIGHT_TIMEOUT_MS = 60_000;
 
 /** Asynchronous child process: When checking items in parallel, the event loop does not block; if a timeout occurs, the process is terminated and counted as a failure. */
@@ -172,7 +178,7 @@ export function releaseChecks(
       run: () => deps.clientVersions(version, head, scope),
     });
   }
-  if (scope.backend) {
+  if (scope.backend || stage === 'run') {
     checks.push(
       {
         name: '部署锁空闲',
@@ -195,7 +201,7 @@ export function releaseChecks(
         name: 'KVS 容量',
         blocking: true,
         fix: '按 Runbook「KVS 容量」删掉旧官网 release 的路由键后重跑。',
-        run: () => deps.kvsCapacity(),
+        run: () => deps.kvsCapacity(Boolean(manifest?.web?.releaseId)),
       });
     }
     for (const platform of unsigned) {
@@ -246,10 +252,7 @@ export function releaseChecks(
     checks.push({
       name: '生产探针录音',
       fix: 'run 需要 --audio 与 --command-audio 两段 16 kHz 单声道 PCM16 WAV。',
-      run: () => {
-        for (const file of [audio, commandAudio])
-          if (!file || !existsSync(file)) throw new Error(`缺少录音：${file ?? '未指定'}`);
-      },
+      run: () => checkProbeAudio(audio, commandAudio),
     });
   }
   return checks;

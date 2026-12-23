@@ -552,17 +552,9 @@ export function activateClients(file, m, only = null) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const [action, platform, file, ...extra] = process.argv.slice(2);
-  if (
-    !['prepare', 'activate'].includes(action) ||
-    !clientPlatforms.includes(platform) ||
-    !file ||
-    extra.length
-  ) {
-    throw new Error(
-      '用法：publish-release.mjs prepare|activate <macos|windows|android> <manifest.json>',
-    );
+  if (action !== 'prepare' || !clientPlatforms.includes(platform) || !file || extra.length) {
+    throw new Error('用法：publish-release.mjs prepare <macos|windows|android> <manifest.json>');
   }
   const m = loadManifest(path.resolve(file));
-  if (action === 'prepare') prepareClient(path.resolve(file), m, platform);
-  else activateClients(path.resolve(file), m, platform);
+  prepareClient(path.resolve(file), m, platform);
 }

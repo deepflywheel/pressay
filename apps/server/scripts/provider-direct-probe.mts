@@ -1,3 +1,4 @@
+import { readPcmWav as parseProbeWav } from './lib/probe-wav.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -187,51 +188,7 @@ async function sendLikeMicrophone(
   }
 }
 
-function readPcmWav(filePath: string): { pcm: Uint8Array; durationMs: number } {
-  const wav = readFileSync(filePath);
-  if (
-    wav.length < 12 ||
-    wav.toString('ascii', 0, 4) !== 'RIFF' ||
-    wav.toString('ascii', 8, 12) !== 'WAVE'
-  ) {
-    throw new Error('探针只接受 PCM WAV 文件');
-  }
-  let offset = 12;
-  let format:
-    | { audioFormat: number; channels: number; sampleRate: number; bitsPerSample: number }
-    | undefined;
-  let pcm: Uint8Array | undefined;
-  while (offset + 8 <= wav.length) {
-    const id = wav.toString('ascii', offset, offset + 4);
-    const size = wav.readUInt32LE(offset + 4);
-    const body = offset + 8;
-    if (body + size > wav.length) throw new Error(`WAV chunk ${id} 越界`);
-    if (id === 'fmt ' && size >= 16) {
-      format = {
-        audioFormat: wav.readUInt16LE(body),
-        channels: wav.readUInt16LE(body + 2),
-        sampleRate: wav.readUInt32LE(body + 4),
-        bitsPerSample: wav.readUInt16LE(body + 14),
-      };
-    } else if (id === 'data') {
-      pcm = new Uint8Array(wav.subarray(body, body + size));
-    }
-    offset = body + size + (size % 2);
-  }
-  if (!format || !pcm) throw new Error('WAV 缺少 fmt 或 data chunk');
-  if (
-    format.audioFormat !== 1 ||
-    format.channels !== 1 ||
-    format.sampleRate !== AUDIO_FORMAT.sampleRateHz ||
-    format.bitsPerSample !== 16
-  ) {
-    throw new Error(`WAV 必须是 ${AUDIO_FORMAT.sampleRateHz}Hz mono PCM16`);
-  }
-  return {
-    pcm,
-    durationMs: Math.round((pcm.byteLength / 2 / AUDIO_FORMAT.sampleRateHz) * 1_000),
-  };
-}
+const readPcmWav = (file: string) => parseProbeWav(file, AUDIO_FORMAT.sampleRateHz);
 
 async function runDestination(
   issued: Awaited<ReturnType<typeof issueTicket>>,

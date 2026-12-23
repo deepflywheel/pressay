@@ -55,13 +55,31 @@ export function stackOutputs(aws, { name: given, stack: registered, region }, re
   return outputs;
 }
 
+function conditionalUnlock(aws, { bucket, key, region }, etag) {
+  if (!etag || etag === '*') throw new Error('Missing deployment lock ETag');
+  return () =>
+    aws(['s3api', 'delete-object', '--bucket', bucket, '--key', key, '--if-match', etag], {
+      region,
+    });
+}
+
+export function resumeLock(aws, target, { head, lockId }) {
+  if (!lockId || !head) throw new Error('Missing deployment lock identity');
+  const lock = aws(['s3api', 'head-object', '--bucket', target.bucket, '--key', target.key], {
+    region: target.region,
+  });
+  if (lock.Metadata?.attempt !== lockId || lock.Metadata?.ref !== head)
+    throw new Error('Deployment lock belongs to another attempt');
+  return conditionalUnlock(aws, target, lock.ETag);
+}
+
 /** S3 Conditional Write Lock: Fails if the same lock object already exists, and never overwrites another's lock. */
 export function acquireLock(aws, { bucket, key, region }, owner) {
   const dir = mkdtempSync(path.join(tmpdir(), 'df-ecs-lock-'));
   try {
     const body = path.join(dir, 'lock.json');
     writeFileSync(body, `${JSON.stringify(owner)}\n`);
-    aws(
+    const result = aws(
       [
         's3api',
         'put-object',
@@ -71,17 +89,18 @@ export function acquireLock(aws, { bucket, key, region }, owner) {
         key,
         '--body',
         body,
+        ...(owner.lockId ? ['--metadata', `attempt=${owner.lockId},ref=${owner.ref}`] : []),
         '--if-none-match',
         '*',
       ],
       { region },
     );
+    return conditionalUnlock(aws, { bucket, key, region }, result.ETag);
   } catch (error) {
     throw new Error(`部署锁已被占用或无法写入：s3://${bucket}/${key}`, { cause: error });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  return () => aws(['s3api', 'delete-object', '--bucket', bucket, '--key', key], { region });
 }
 
 const readOnlyTaskDefinitionFields = [
@@ -677,6 +696,7 @@ export async function deployEcs(
       { bucket: resolved.deployBucket, key: target.lockKey, region: primary.region },
       {
         ref: gitRef,
+        lockId: transaction?.lockId,
         releaseId,
         startedAt,
       },
