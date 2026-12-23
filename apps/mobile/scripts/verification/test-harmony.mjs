@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const mobile = path.resolve(import.meta.dirname, '../..');
@@ -60,6 +60,13 @@ if (native) {
     ],
     harmony,
   );
+  // Check the packaged target, including any profile overrides. AppGallery rejects "default".
+  const info = JSON.parse(
+    readFileSync(path.join(harmony, 'entry/build/default/outputs/default/pack.info'), 'utf8'),
+  );
+  const entry = info.packages.find((item) => item.moduleType === 'entry');
+  if (entry?.deviceType?.length !== 1 || entry.deviceType[0] !== 'phone')
+    throw new Error('The HarmonyOS entry HAP must explicitly target phone');
 } else {
   console.log(
     '[harmony] Both JS bundles built. Native HAP not executed: DEVECO_SDK_HOME is unset.',
