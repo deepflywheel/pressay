@@ -15,7 +15,7 @@
  * 4. A dropped connection is replaced on a fresh ticket (contracts `speech-continuity.ts`, Android
  *    `startReconnect`): the provider stream gets the audio buffered during the gap, the text channel gets the finals
  *    replayed in order. A gap the old stream left sends the stop to the file transcription when it is allowed.
- * Scope: non-segmented flow only (no X-DF-Speech-Flow: segmented header); no quota continuation.
+ * Dictation and translation negotiate segmented speech. Commands always use the legacy channel.
  * Network gating matches Android: nothing goes out when signed out, without data-sending consent, or while
  * the account is switching mid-flight.
  */
@@ -43,6 +43,8 @@ import {
   reconnectBackoffMs,
   reconnectBudgetRemainingMs,
   reconnectRetryable,
+  ticketAction,
+  ticketAllowsFile,
   speechFallbackDelayMs,
   shortRecordingDiscarded,
   stopRoute,
@@ -60,7 +62,11 @@ import type {
   RealtimeAsrResult,
 } from './VoiceRunPolicy';
 import type { RunFailureReason } from './RunEvents';
-import { SPEECH_TICKET, SPEECH_TIMING } from '../generated/PressayRunPhase.generated';
+import {
+  SEGMENTED_SPEECH_TIMING,
+  SPEECH_TICKET,
+  SPEECH_TIMING,
+} from '../generated/PressayRunPhase.generated';
 import {
   CAPTURE_BYTES_PER_MS,
   firstSampleAt,
@@ -160,6 +166,7 @@ export interface VoiceSessionCallbacks {
 export type KeyboardRecovery = 'quota_exhausted' | 'client_unsupported' | 'open_app';
 
 interface Ticket {
+  segmented: boolean;
   runId: string;
   channelPath: string;
   ticket: string;
@@ -235,6 +242,14 @@ export class ImeVoiceSession {
   private readonly diagnostics = new AsrDiagnostics();
   /** One ticket requestId per run, generated at confirm: every hedged attempt carries it. */
   private ticketRequestId = '';
+  private lastTicket = '';
+  private continuationTicket = '';
+  private continuationRequestId = '';
+  private segmented = false;
+  private deadline = false;
+  private recordingStoppedSent = false;
+  private textQueue = Promise.resolve();
+  private streamOffsetMs = 0;
   private ticketHedge: Hedge<TicketAttemptResult> | null = null;
   /** The realtime branch was torn down (failed into file mode, or superseded by the file path). */
   private realtimeDropped = false;
@@ -266,7 +281,8 @@ export class ImeVoiceSession {
   /** Bumped by every attempt and by stopReconnecting(): late results of an older attempt are ignored. */
   private reconnectSerial = 0;
   /** Every final of the run in order; a replacement text channel (a new server run) gets them replayed. */
-  private finals: { text: string; language: string | null }[] = [];
+  private finals: { text: string; language: string | null; startMs?: number; endMs?: number }[] =
+    [];
 
   constructor(
     private readonly store: PressayStore,
@@ -491,7 +507,11 @@ export class ImeVoiceSession {
     this.fileCapabilityKnown = (account ?? Promise.resolve(null)).then(
       (snapshot) => {
         // Android `requestQuotaSnapshot` updates fileRecoveryEnabled only from a successful `/me`.
-        if (snapshot) this.serverFileCapability = snapshot.realtime;
+        if (snapshot) {
+          this.serverFileCapability = snapshot.realtime;
+          if (snapshot.realtime && this.lastTicket && !this.continuationTicket)
+            this.continuationTicket = this.lastTicket;
+        }
       },
       () => undefined,
     );
@@ -547,7 +567,14 @@ export class ImeVoiceSession {
       );
       if (outcome.kind === 'http') {
         this.failureCode = outcome.code;
-        if (outcome.status === 401) this.needsApp = true;
+        this.needsApp = ticketAction(outcome.status, outcome.code) === 'reauth';
+        if (!ticketAllowsFile(outcome.status, outcome.code, false))
+          return this.fail(
+            outcome.message,
+            'rejected',
+            this.needsApp ? 'authentication_failed' : 'service_unavailable',
+            false,
+          );
       }
       // The device is offline (the server's name did not even resolve): a network failure, never the file path.
       // The IME sandbox cannot ask the network manager (getDefaultNet answers 201 inside an input method), so the
@@ -564,16 +591,6 @@ export class ImeVoiceSession {
       // Out of free quota: the run goes on from the local recording (the server allows file recovery for a
       // quota-backup client), announced as the slower backup with an upgrade offer.
       if (this.failureCode === 'quota_exhausted') this.quotaBackup = true;
-      if (
-        outcome.kind === 'http' &&
-        (outcome.status === 401 || outcome.status === 403 || outcome.code === 'unauthorized')
-      )
-        return this.fail(
-          outcome.message,
-          'rejected',
-          this.needsApp ? 'authentication_failed' : 'service_unavailable',
-          false,
-        );
       // The client now knows there will be no ticket: an already-stopped run goes to the file right away
       // (fail → enterFileMode → recoverFromFile).
       this.fail(
@@ -599,8 +616,8 @@ export class ImeVoiceSession {
 
   /** Text formed so far (refined draft plus the not-yet-refined tail), for an explicit abort (Android). */
   formedText(): string {
-    const live = this.draftRevision > 0 ? this.formatted : '';
-    const frozen = this.draftRevision > 0 ? this.acceptedRawChars : 0;
+    const live = this.segmented || this.draftRevision > 0 ? this.formatted : '';
+    const frozen = this.segmented || this.draftRevision > 0 ? this.acceptedRawChars : 0;
     return (live + this.committedRaw.slice(frozen) + this.pendingSegment).trim();
   }
 
@@ -629,6 +646,7 @@ export class ImeVoiceSession {
     await this.finishHostCapture();
     if (this.terminated) return;
     this.stopped = true;
+    this.notifyStopped();
     await this.closeMicrophone();
     if (!this.checkLogin()) return;
     this.callbacks.onPhase('refining');
@@ -822,7 +840,7 @@ export class ImeVoiceSession {
       if (!this.sendAudio(frame)) return false;
       if (!this.sentAnyAudio && sourceBytes > 0) {
         this.sentAnyAudio = true;
-        if (this.pressayReady) this.pressaySocket?.send(JSON.stringify({ type: 'asr_started' }));
+        this.sendText({ type: 'asr_started' });
       }
       offset += sourceBytes;
     }
@@ -856,8 +874,11 @@ export class ImeVoiceSession {
     fallbackFromProviderId?: string,
     avoidProviderId?: string,
   ): Promise<TicketAttemptResult> {
+    if (this.continuationTicket) this.continuationRequestId ||= requestId;
     const body = JSON.stringify({
-      requestId,
+      ...(this.continuationTicket
+        ? { continuationTicket: this.continuationTicket, requestId: this.continuationRequestId }
+        : { requestId }),
       preferredProviderId: this.preferredProviderId,
       supportedProviderIds: SUPPORTED_PROVIDER_IDS,
       ...(fallbackFromProviderId
@@ -913,6 +934,7 @@ export class ImeVoiceSession {
           Authorization: `Bearer ${accessToken}`,
           'X-DF-Client': this.clientHeader,
           'X-DF-Client-Capabilities': 'quota-backup',
+          ...(this.mode === 'command' ? {} : { 'X-DF-Speech-Flow': 'segmented' }),
         },
         extraData: body,
         expectDataType: http.HttpDataType.STRING,
@@ -939,7 +961,16 @@ export class ImeVoiceSession {
     return { promise, cancel: destroy };
   }
 
+  private rememberTicket(ticket: Ticket): void {
+    this.lastTicket = ticket.ticket;
+    if (ticket.segmented || this.serverFileCapability || this.continuationTicket) {
+      if (this.continuationTicket !== ticket.ticket) this.continuationRequestId = '';
+      this.continuationTicket = ticket.ticket;
+    }
+  }
+
   private openConnections(ticket: Ticket): void {
+    this.rememberTicket(ticket);
     const adapter = createProviderAdapter(ticket.grant.provider);
     if (!adapter) return this.fail('语音服务暂不可用');
     const host = hostOf(ticket.grant.websocketUrl);
@@ -952,7 +983,33 @@ export class ImeVoiceSession {
     this.openProviderSocket(ticket, adapter);
   }
 
+  /** Segmented channels do not echo finals. Serialize writes so stop cannot overtake the tail. */
+  private sendText(message: Record<string, unknown>): void {
+    const socket = this.pressaySocket;
+    if (!socket || !this.pressayReady) return;
+    this.textQueue = this.textQueue
+      .then(async () => {
+        if (socket !== this.pressaySocket || !this.checkLogin()) return;
+        if (!(await socket.send(JSON.stringify(message)))) this.onChannelLost(socket, 'error');
+      })
+      .catch(() => this.onChannelLost(socket, 'error'));
+  }
+
+  private notifyStopped(): void {
+    if (!this.segmented || !this.stopped || !this.pressayReady || this.recordingStoppedSent) return;
+    this.recordingStoppedSent = true;
+    this.sendText({ type: 'recording_stopped' });
+  }
+
   private openPressaySocket(ticket: Ticket): void {
+    this.textQueue = Promise.resolve();
+    this.recordingStoppedSent = false;
+    this.segmented = ticket.segmented && this.mode !== 'command';
+    this.draftRevision = 0;
+    if (!this.segmented) {
+      this.formatted = '';
+      this.acceptedRawChars = 0;
+    }
     const socket = webSocket.createWebSocket();
     this.pressaySocket = socket;
     const url = `${API_BASE_URL.replace(/^http/, 'ws')}${ticket.channelPath}?ticket=${encodeURIComponent(ticket.ticket)}`;
@@ -960,7 +1017,21 @@ export class ImeVoiceSession {
       if (this.pressaySocket !== socket || !this.checkLogin()) return;
       // The run identity is already encoded in the channel path (issued by the server); start only declares
       // the configuration.
-      socket.send(JSON.stringify({ type: 'start', config: this.config }));
+      const config = this.segmented
+        ? {
+            ...this.config,
+            flow: 'segmented',
+            ...(this.acceptedRawChars > 0
+              ? {
+                  resume: {
+                    formattedText: this.formatted,
+                    acceptedRawChars: this.acceptedRawChars,
+                  },
+                }
+              : {}),
+          }
+        : this.config;
+      socket.send(JSON.stringify({ type: 'start', config }));
     });
     socket.on('message', (_error, data) => {
       if (this.pressaySocket !== socket || typeof data !== 'string') return;
@@ -1034,8 +1105,9 @@ export class ImeVoiceSession {
     switch (message.type) {
       case 'ready':
         this.pressayReady = true;
-        // A replacement channel is a new server run: it gets every final of this run, in order.
+        // Replay only the finals not covered by a resumed snapshot.
         if (this.everActive) this.replayFinals();
+        this.notifyStopped();
         this.maybeActivate();
         this.maybeEndReconnect();
         if (this.providerFinalized) this.sendStop();
@@ -1064,7 +1136,10 @@ export class ImeVoiceSession {
         if (this.mode === 'command' && this.knownAudioGap)
           return this.fail(STREAM_LOST_MESSAGE, 'incomplete');
         const refined = typeof message.refinedText === 'string' ? message.refinedText : '';
-        if (!refined.trim()) return this.fail('没有得到结果，请重试');
+        if (!refined.trim()) {
+          if (this.hasRecoveryText()) return this.deliverLocalTranscript();
+          return this.fail('没有得到结果，请重试');
+        }
         const done = this.callbacks.onDone;
         this.sealRecording(true);
         this.abandonFileTask();
@@ -1094,6 +1169,7 @@ export class ImeVoiceSession {
         // No speech heard (same meaning as Android PressayChannelOutcomePolicy.isSilentEmpty): end quietly,
         // not a failure.
         if (reason === 'no_speech_detected') {
+          if (this.hasRecoveryText()) return this.deliverLocalTranscript();
           this.diagnostics.reportRealtime(this.diagnostics.realtimeStep, 'empty');
           this.discardSilentRecording();
           this.abandonFileTask();
@@ -1117,6 +1193,7 @@ export class ImeVoiceSession {
   }
 
   private onProviderEvent(event: ProviderDecodeEvent): void {
+    if (this.providerFinalized || this.terminated || this.realtimeDropped) return;
     if (!this.checkLogin()) return;
     switch (event.kind) {
       case 'audioProgress':
@@ -1129,24 +1206,37 @@ export class ImeVoiceSession {
         this.onProviderReady();
         break;
       case 'transcript': {
-        // Finals are kept even while the text channel is being replaced: the new one gets them replayed.
-        if (event.isFinal) {
-          this.finals.push({ text: event.text, language: event.language });
-          this.sentFinalLength += event.text.length;
+        if (!event.isFinal) {
+          if (this.segmented) {
+            this.pendingSegment = event.text;
+            this.emitLive();
+          } else this.sendText({ type: 'transcript_partial', text: event.text });
+          break;
         }
-        if (!this.pressayReady) return;
-        const message: Record<string, unknown> = {
-          type: event.isFinal ? 'transcript_final' : 'transcript_partial',
+        const final = {
           text: event.text,
+          language: event.language,
+          ...(this.segmented && event.startMs !== undefined
+            ? { startMs: event.startMs + this.streamOffsetMs }
+            : {}),
+          ...(this.segmented && event.endMs !== undefined
+            ? { endMs: event.endMs + this.streamOffsetMs }
+            : {}),
         };
-        // The contract defines language only on transcript_final.
-        if (event.isFinal && event.language) message.language = event.language;
-        this.pressaySocket?.send(JSON.stringify(message));
+        this.finals.push(final);
+        this.sentFinalLength += final.text.length;
+        if (this.segmented) {
+          this.committedRaw += final.text;
+          this.pendingSegment = '';
+          this.emitLive();
+        }
+        this.sendFinal(final);
         break;
       }
       case 'finalized':
         if (!this.finishRequested) return this.fail('语音识别提前结束，请重试');
         this.providerFinalized = true;
+        this.clearTimer('asrDeadline');
         this.diagnostics.endFinish('finalized');
         // A complete final covering the whole recording (every frame plus the tail went out before finish).
         this.diagnostics.reportRealtime('finish', this.sentFinalLength > 0 ? 'succeeded' : 'empty');
@@ -1214,6 +1304,27 @@ export class ImeVoiceSession {
     for (const message of this.adapter!.finishMessages()) this.providerSocket?.send(message);
     // asrFinishWaitMs counts from the provider finish until this attempt ends.
     this.diagnostics.beginFinish();
+    if (this.segmented) {
+      const timing = SEGMENTED_SPEECH_TIMING;
+      const budget =
+        this.stoppedAt - this.startedAt < timing.SHORT_RECORDING_MS
+          ? timing.SHORT_ASR_MS
+          : timing.LONG_ASR_MS;
+      this.schedule(
+        () => {
+          if (this.providerFinalized || this.terminated || this.realtimeDropped) return;
+          this.diagnostics.endFinish('timeout');
+          this.diagnostics.reportRealtime('finish', 'timeout');
+          if (!this.formedText()) return this.fail(STREAM_LOST_MESSAGE, 'timeout');
+          this.deadline = true;
+          this.providerFinalized = true;
+          this.claimRealtimeWin();
+          this.sendStop();
+        },
+        Math.max(0, this.stoppedAt + budget - Date.now()),
+        'asrDeadline',
+      );
+    }
   }
 
   /**
@@ -1225,7 +1336,7 @@ export class ImeVoiceSession {
    */
   private sendStop(force = false): void {
     if (!this.pressayReady || this.stopSent) return;
-    if (!force && this.committedRaw.length < this.sentFinalLength) {
+    if (!this.segmented && !force && this.committedRaw.length < this.sentFinalLength) {
       if (!this.stopWaiting) {
         this.stopWaiting = true;
         this.schedule(() => this.sendStop(true), FINAL_ECHO_WAIT_MS, 'finalEcho');
@@ -1234,12 +1345,28 @@ export class ImeVoiceSession {
     }
     this.stopWaiting = false;
     this.stopSent = true;
-    this.pressaySocket?.send(JSON.stringify({ type: 'stop' }));
+    this.notifyStopped();
+    if (!this.segmented) return this.sendText({ type: 'stop' });
+    this.sendText(
+      this.deadline
+        ? { type: 'stop', completion: 'deadline', pendingText: this.pendingSegment.slice(0, 20000) }
+        : { type: 'stop', completion: 'finalized' },
+    );
+    this.clearTimer('terminal');
+    this.schedule(
+      () => {
+        if (!this.checkLogin()) return;
+        if (this.formedText()) this.deliverLocalTranscript();
+        else this.fail('整理超时，请重试', 'timeout');
+      },
+      SEGMENTED_SPEECH_TIMING.REFINE_TIMEOUT_MS,
+      'terminal',
+    );
   }
 
   private emitLive(): void {
-    const live = this.draftRevision > 0 ? this.formatted : '';
-    const frozen = this.draftRevision > 0 ? this.acceptedRawChars : 0;
+    const live = this.segmented || this.draftRevision > 0 ? this.formatted : '';
+    const frozen = this.segmented || this.draftRevision > 0 ? this.acceptedRawChars : 0;
     this.callbacks.onLive(live, this.committedRaw.slice(frozen) + this.pendingSegment);
   }
 
@@ -1247,7 +1374,7 @@ export class ImeVoiceSession {
 
   /** The provider stream failed or closed before it finalized. */
   private onProviderLost(socket: webSocket.WebSocket, result: 'error' | 'closed'): void {
-    if (this.terminated || this.providerSocket !== socket) return;
+    if (this.terminated || this.providerFinalized || this.providerSocket !== socket) return;
     // A replacement stream that never became ready: this attempt failed, the next one follows.
     if (this.streamLost && this.reconnecting) {
       this.reconnectAttemptFailed();
@@ -1350,9 +1477,24 @@ export class ImeVoiceSession {
     );
     if (this.terminated || this.realtimeDropped) return;
     if (!ownerIsCurrent()) return this.fail('账户已变化，请重试');
+    if (outcome.kind === 'http') return this.rejectReplacement(outcome);
     if (outcome.kind !== 'ok' || outcome.ticket.grant.provider === failed)
       return this.fail('语音识别连接失败，请重试');
     this.openConnections(outcome.ticket);
+  }
+
+  private rejectReplacement(outcome: Extract<TicketAttemptResult, { kind: 'http' }>): void {
+    this.failureCode = outcome.code;
+    this.needsApp = ticketAction(outcome.status, outcome.code) === 'reauth';
+    this.stopReconnecting();
+    this.fail(
+      outcome.message,
+      'rejected',
+      this.needsApp ? 'authentication_failed' : 'service_unavailable',
+      (ticketAction(outcome.status, outcome.code) === 'retry_later' ||
+        (!!this.continuationTicket && ticketAllowsFile(outcome.status, outcome.code, true))) &&
+        this.asrWinner === null,
+    );
   }
 
   private dropProviderSocket(): void {
@@ -1360,6 +1502,7 @@ export class ImeVoiceSession {
     this.providerSocket = null;
     this.providerReady = false;
     this.active = false;
+    this.streamOffsetMs += (this.streamSubmittedBytes * 1000) / (SAMPLE_RATE * 2);
     this.streamSubmittedBytes = 0;
     this.progress = new StreamProgress();
     socket?.close().catch(() => undefined);
@@ -1387,16 +1530,24 @@ export class ImeVoiceSession {
     this.startReconnect();
   }
 
-  /** A new server run starts from scratch: every final in order, and its draft revisions count from 1 again. */
+  private sendFinal(final: {
+    text: string;
+    language: string | null;
+    startMs?: number;
+    endMs?: number;
+  }): void {
+    const { language, ...fields } = final;
+    this.sendText({ type: 'transcript_final', ...fields, ...(language ? { language } : {}) });
+  }
+
+  /** The resume cursor counts UTF-16 units and can split a provider final. */
   private replayFinals(): void {
-    this.committedRaw = '';
-    this.draftRevision = 0;
-    this.formatted = '';
-    this.acceptedRawChars = 0;
+    if (!this.segmented) this.committedRaw = '';
+    let skip = this.segmented ? this.acceptedRawChars : 0;
     for (const final of this.finals) {
-      const message: Record<string, unknown> = { type: 'transcript_final', text: final.text };
-      if (final.language) message.language = final.language;
-      this.pressaySocket?.send(JSON.stringify(message));
+      const text = final.text.slice(skip);
+      skip = Math.max(0, skip - final.text.length);
+      if (text) this.sendFinal({ ...final, text });
     }
   }
 
@@ -1473,6 +1624,7 @@ export class ImeVoiceSession {
   }
 
   private reconnectAttemptFailed(): void {
+    this.reconnectSerial += 1;
     this.clearTimer('reconnectAttempt');
     this.abandonPendingReplacements();
     this.reconnectInFlight = false;
@@ -1509,21 +1661,12 @@ export class ImeVoiceSession {
     if (stale()) return;
     if (outcome.kind !== 'ok') {
       if (reconnectRetryable(grantOutcomeOf(outcome))) return this.reconnectAttemptFailed();
-      // Authentication, quota and other refusals end the realtime path here, like the first ticket.
-      if (outcome.kind === 'http') {
-        this.failureCode = outcome.code;
-        if (outcome.status === 401) this.needsApp = true;
-      }
-      // This IME requests a fresh ticket, not a continuation. No rejection can authorize file recovery.
-      return this.fail(
-        outcome.kind === 'http' ? outcome.message : STREAM_LOST_MESSAGE,
-        'error',
-        this.needsApp ? 'authentication_failed' : 'service_unavailable',
-        false,
-      );
+      if (outcome.kind === 'http') return this.rejectReplacement(outcome);
+      return this.fail(STREAM_LOST_MESSAGE, 'error', 'service_unavailable', false);
     }
     if (!this.checkLogin()) return;
     const ticket = outcome.ticket;
+    this.rememberTicket(ticket);
     if (this.streamLost) {
       const adapter = createProviderAdapter(ticket.grant.provider);
       const host = hostOf(ticket.grant.websocketUrl);
@@ -1573,7 +1716,10 @@ export class ImeVoiceSession {
    */
   private truncate(): void {
     if (this.terminated) return;
-    if (this.sentFinalLength === 0 || this.mode === 'command')
+    if (
+      (this.segmented ? !this.formedText() : this.sentFinalLength === 0) ||
+      this.mode === 'command'
+    )
       return this.fail(STREAM_LOST_MESSAGE);
     hilog.warn(0x5052, 'PressayIme', 'truncating: delivering what was recognised');
     this.diagnostics.failRealtime('incomplete');
@@ -1583,6 +1729,7 @@ export class ImeVoiceSession {
     this.preReadyBytes = 0;
     this.pending = new Uint8Array(0);
     this.finishRequested = true;
+    this.deadline = this.segmented;
     this.providerFinalized = true;
     this.claimRealtimeWin();
     const deliver = (): void => {
@@ -1597,9 +1744,17 @@ export class ImeVoiceSession {
     else void this.stop().then(deliver);
   }
 
-  /** No text channel could be had: the stable finals are delivered as they are (`raw_recovery`). */
+  private hasRecoveryText(): boolean {
+    return this.segmented && this.stopped && this.mode !== 'command' && !!this.formedText();
+  }
+
+  /** Preserve the local transcript when the channel or the file path cannot deliver it. */
   private deliverLocalTranscript(): void {
-    const text = this.finals.map((final) => final.text).join('');
+    if (!this.checkLogin()) return;
+    const transcript =
+      this.finals.map((final) => final.text).join('') + (this.segmented ? this.pendingSegment : '');
+    // A translated prefix must never be spliced into a recovery in the source language.
+    const text = this.segmented && this.mode === 'dictation' ? this.formedText() : transcript;
     if (!text.trim() || this.mode === 'command')
       return this.fail(CHANNEL_LOST_MESSAGE, 'error', 'service_unavailable', false);
     this.claimRealtimeWin();
@@ -1608,7 +1763,7 @@ export class ImeVoiceSession {
     const done = this.callbacks.onDone;
     const result: RunResult = {
       text,
-      transcript: text,
+      transcript,
       quality: 'raw_recovery',
       runId: this.runId,
       wordCount: countWords(text),
@@ -1642,6 +1797,7 @@ export class ImeVoiceSession {
     if (result === 'timeout') this.diagnostics.endFinish('timeout');
     // The racing file attempt already found no speech: with realtime gone too, end quietly like a no-speech run.
     if (this.fileEmpty && this.fileAttempt === null) {
+      if (allowFile && this.hasRecoveryText()) return this.deliverLocalTranscript();
       this.discardSilentRecording();
       this.close();
       this.callbacks.onPhase('idle');
@@ -1709,7 +1865,8 @@ export class ImeVoiceSession {
     this.streamLost = false;
     this.ticketHedge?.cancel();
     this.ticketHedge = null;
-    for (const name of ['connect', 'terminal', 'fallback', 'finalEcho']) this.clearTimer(name);
+    for (const name of ['connect', 'terminal', 'fallback', 'finalEcho', 'asrDeadline'])
+      this.clearTimer(name);
     this.diagnostics.endFinish('cancelled');
     this.active = false;
     this.preReady = [];
@@ -1919,6 +2076,16 @@ export class ImeVoiceSession {
         return;
       }
     }
+    if (
+      this.hasRecoveryText() &&
+      (outcome === 'no_speech' ||
+        (outcome === null &&
+          (failure === 'timeout' ||
+            failure === 'error' ||
+            failure === 'unavailable' ||
+            failure === 'empty')))
+    )
+      return this.deliverLocalTranscript();
     const done = this.callbacks.onDone;
     if (outcome === 'no_speech') this.discardSilentRecording();
     this.close();
@@ -2229,6 +2396,7 @@ function level(bytes: Uint8Array): number {
 function ticketFailureMessage(body: string): string {
   try {
     const payload = JSON.parse(body) as { code?: string; message?: string };
+    if (payload.code === 'unauthorized') return '登录已过期，请打开 Pressay 重新登录';
     if (payload.code === 'quota_exhausted') return '本期额度已用完，请打开 Pressay 查看';
     if (payload.code === 'client_unsupported') return '当前版本已不受支持，请更新 Pressay';
   } catch {
@@ -2261,6 +2429,7 @@ function parseTicketResponse(status: number, body: string): TicketAttemptResult 
     const payload = JSON.parse(body) as Record<string, unknown>;
     const grant = payload.providerGrant as Record<string, unknown>;
     const ticket: Ticket = {
+      segmented: payload.flow === 'segmented',
       runId: String(payload.runId),
       channelPath: String(payload.channelPath),
       ticket: String(payload.ticket),

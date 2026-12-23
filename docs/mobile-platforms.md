@@ -325,37 +325,23 @@ only the order ID before acknowledging a purchase start. It removes the marker
 before entering Play, or after reporting an explicit cancellation. HarmonyOS
 and iOS do not use Google Play and have no such bridge or marker.
 
-Known places where HarmonyOS behaves differently from Android. Remove an item
-when it is fixed; add one whenever a change ships on Android without its
-ArkTS port.
+The keyboard negotiates segmented dictation and translation per ticket.
+Commands and servers that omit the flow use the original protocol. Reconnects
+reuse one request ID per continuation ticket. The generated action table
+governs ticket rejection and command failures. Duration notices and the
+countdown use the generated run budgets. See the voice-channel, voice-run-policy
+and recording-lifecycle tests under `apps/mobile/tests/harmony`.
 
-Native behavior not yet ported from the Android Kotlin layer:
-
-- [ ] Android delegates backspace to the editor's Delete key handling to preserve
-      selections and grapheme boundaries. HarmonyOS uses `InputClient.deleteForward(1)`;
-      verify selected text and emoji deletion on a device before changing this path.
-- [ ] Segmented speech flow (`X-DF-Speech-Flow: segmented`). The ArkTS voice
-      session runs the non-segmented flow only.
-- [ ] Quota continuation after a run is rejected for quota.
-- [ ] Recording duration cues (gentle notice and final countdown,
-      `PressayDurationPolicy`).
-- [ ] Error handling through the client action table. The ArkTS layer branches
-      on error code literals; Android uses `PressayClientAction.forCode`. The
-      generated `clientActionForCode` is available.
-- [ ] Recorded wire samples. Android and iOS serialize requests through
-      `PressayWirePayloads` and golden fixtures in
-      `packages/contracts/fixtures/recorded-samples`; ArkTS builds payloads
-      inline, so only the path, message type and error code sets are
-      reconciled.
-
-Places where HarmonyOS reuses the Android shape instead of its own:
-
-- [ ] The IME keyboard model reports `platform: 'android'`
-      (`ImeController.buildModel`), so the RN keyboard UI renders Android
-      layouts and behavior on HarmonyOS.
-- [ ] Onboarding and the permission guide follow the Android input method
-      flow and animations (`OnboardingScreen`, `PermissionPages`,
-      `ui/permission-guide`).
-
-Library substitutes with reduced behavior are listed in
+The keyboard model's `android` value selects the shared input-method surface,
+distinct from the iOS extension. It does not select the update channel.
+Permission guides and keyboard switching use HarmonyOS-specific illustrations
+and steps. Library substitutes are listed in
 [HarmonyOS JS substitutes](#harmonyos-js-substitutes).
+
+Remaining verification:
+
+- [ ] Check selected text and emoji deletion in real editors before changing
+      `InputClient.deleteForward(1)`. Android delegates to the editor's Delete key.
+- [ ] Extend recorded wire fixtures beyond the existing HarmonyOS terminal
+      events. Voice-channel tests exercise serialized ticket requests and
+      WebSocket messages against the shared schemas.

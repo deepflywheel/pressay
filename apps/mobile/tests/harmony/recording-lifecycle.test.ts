@@ -325,3 +325,76 @@ it('进入安全输入时丢弃本地录音，不发取消消息也不封存音�
   expect(recordings.audioBytes('a', id)).toBe(0);
   expect(recordings.list('a')).toEqual([]);
 });
+
+it('鸿蒙键盘已携带接续票据，接续被明确拒绝且允许文件恢复时只恢复一次', async () => {
+  const { session, callbacks } = await activeVoice();
+  const recover = vi.fn();
+  Object.assign(session, {
+    reconnecting: true,
+    continuationTicket: 'continuation-0001',
+    canRecoverFile: () => true,
+    enterFileMode: recover,
+    requestTicket: async () => ({ kind: 'http', status: 403, code: 'forbidden', message: '拒绝' }),
+  });
+  await session.reconnect();
+  expect(recover).toHaveBeenCalledOnce();
+  expect(callbacks.onFailed).not.toHaveBeenCalled();
+  session.cancel();
+});
+
+it.each([
+  ['translation', '你好世界'],
+  ['dictation', '你好，世界'],
+])('鸿蒙 %s 整理超时保留原始转录，翻译不混入已翻译前缀', async (mode, expected) => {
+  const { session, callbacks } = await activeVoice();
+  Object.assign(session, {
+    mode,
+    segmented: true,
+    stopped: true,
+    committedRaw: '你好世',
+    pendingSegment: '界',
+    formatted: mode === 'translation' ? 'Hello' : '你好，',
+    acceptedRawChars: 2,
+    finals: [{ text: '你好世', language: 'zh' }],
+  });
+  session.deliverLocalTranscript();
+  expect(callbacks.onDone).toHaveBeenCalledWith(
+    expect.objectContaining({
+      text: expected,
+      transcript: '你好世界',
+      quality: 'raw_recovery',
+    }),
+  );
+});
+
+it.each(['空终稿', '错误静音', '文件超时', '文件拒绝'])(
+  '鸿蒙分段任务只剩临时尾部时收到%s，保全可交付内容但不绕过拒绝',
+  async (kind) => {
+    const { session, callbacks } = await activeVoice();
+    Object.assign(session, {
+      segmented: true,
+      stopped: true,
+      pendingSegment: '尾部',
+      mode: 'dictation',
+    });
+    if (kind.startsWith('文件')) {
+      const attempt = { cancelled: false, session: null };
+      Object.assign(session, { fileAttempt: attempt, realtimeDropped: true });
+      session.endFileAttempt(attempt, null, kind === '文件拒绝' ? 'rejected' : 'timeout');
+    } else {
+      session.onPressayMessage(
+        kind === '空终稿'
+          ? { type: 'refined', refinedText: '' }
+          : { type: 'error', reason: 'no_speech_detected' },
+      );
+    }
+    if (kind === '文件拒绝') {
+      expect(callbacks.onFailed).toHaveBeenCalledOnce();
+      expect(callbacks.onDone).not.toHaveBeenCalled();
+    } else {
+      expect(callbacks.onDone).toHaveBeenCalledWith(
+        expect.objectContaining({ text: '尾部', quality: 'raw_recovery' }),
+      );
+    }
+  },
+);

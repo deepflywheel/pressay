@@ -15,6 +15,7 @@
  *
  * No `@ohos` imports here: this file is also loaded by the mobile vitest suite.
  */
+import { clientActionForCode, type ClientAction } from '../generated/PressayClientAction.generated';
 import {
   SPEECH_CONTINUITY,
   SPEECH_FALLBACK,
@@ -199,10 +200,19 @@ export function reconnectBudgetRemainingMs(input: {
   return input.stoppedAt + SPEECH_CONTINUITY.reconnectAfterStopBudgetMs - input.now;
 }
 
-/**
- * A reconnect ticket that the server refused: only a transport failure, a timeout or a retry-later answer
- * (429 / 5xx) is tried again; authentication, quota and other refusals end the run at once.
- */
+export function ticketAction(status: number, code: string): ClientAction {
+  return status === 401 ? 'reauth' : clientActionForCode(code);
+}
+
+/** Only a refused continuation can fall back on a forbidden response. */
+export function ticketAllowsFile(status: number, code: string, continuation: boolean): boolean {
+  const action = ticketAction(status, code);
+  return (
+    action === 'retry_later' ||
+    (continuation ? status === 403 && code === 'forbidden' : action === 'wait_quota')
+  );
+}
+
 export function reconnectRetryable(outcome: GrantOutcome): boolean {
   // `invalid` is a grant this build cannot use (e.g. an unsupported provider): the next ticket may carry another.
   switch (outcome.kind) {
@@ -212,13 +222,7 @@ export function reconnectRetryable(outcome: GrantOutcome): boolean {
     case 'invalid':
       return true;
     case 'http':
-      if (
-        outcome.code === 'quota_exhausted' ||
-        outcome.code === 'client_unsupported' ||
-        outcome.code === 'unauthorized'
-      )
-        return false;
-      return outcome.status === 429 || outcome.status >= 500;
+      return ticketAction(outcome.status, outcome.code) === 'retry_later';
     default:
       return false;
   }
@@ -562,8 +566,9 @@ export function grantFailureResult(outcome: GrantOutcome): RealtimeAsrResult | n
       return outcome.status === 401 ||
         outcome.status === 403 ||
         outcome.status === 429 ||
-        outcome.code === 'quota_exhausted' ||
-        outcome.code === 'client_unsupported'
+        ['reauth', 'wait_quota', 'update_client'].includes(
+          ticketAction(outcome.status, outcome.code),
+        )
         ? 'rejected'
         : 'error';
     default:
