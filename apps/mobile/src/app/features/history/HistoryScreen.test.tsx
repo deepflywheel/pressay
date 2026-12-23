@@ -41,6 +41,17 @@ const probes = vi.hoisted(() => ({
   speechFileEnabled: true,
 }));
 
+const platform = vi.hoisted(() => ({ harmony: false }));
+vi.mock(import('../../../native/platform'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  get IS_HARMONY() {
+    return platform.harmony;
+  },
+}));
+beforeEach(() => {
+  platform.harmony = false;
+});
+
 vi.mock('react-native', async () => {
   const ReactModule = await import('react');
   const host = (name: string) =>
@@ -323,6 +334,18 @@ afterEach(() => {
 });
 
 describe('历史页行交互', () => {
+  it('labels HarmonyOS results separately from copied text and command inputs', async () => {
+    platform.harmony = true;
+    const renderer = render([DICTATION, COMMAND]);
+    expect(texts(renderer.root).filter((text) => text === 'AI-generated')).toHaveLength(2);
+    await press(rows(renderer.root)[0]);
+    expect(probes.copyText).toHaveBeenCalledWith(DICTATION.text);
+    await press(rows(renderer.root)[1]);
+    const detail = texts(sheet(renderer.root, 'Details'));
+    expect(detail.filter((text) => text === 'AI-generated')).toHaveLength(1);
+    expect(detail[detail.indexOf('AI-generated') + 1]).toBe(COMMAND.text);
+  });
+
   it('按页显示历史，可以继续加载更早的记录', async () => {
     const history = Array.from({ length: 101 }, (_, index) => ({
       ...DICTATION,

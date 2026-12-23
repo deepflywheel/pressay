@@ -28,6 +28,17 @@ const native = vi.hoisted(() => ({
   loops: 0,
 }));
 
+const platform = vi.hoisted(() => ({ harmony: false }));
+vi.mock(import('../native/platform'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  get IS_HARMONY() {
+    return platform.harmony;
+  },
+}));
+beforeEach(() => {
+  platform.harmony = false;
+});
+
 vi.mock('react-native', async () => {
   const ReactModule = await import('react');
   const host = (name: string) => (props: Record<string, unknown>) =>
@@ -289,6 +300,23 @@ describe('三端共用的 RN 键盘表面', () => {
       );
     });
     await settle();
+  });
+
+  it('discloses AI output on HarmonyOS before and during voice input except in secure fields', async () => {
+    const labels = () =>
+      tree.root.findAll((node) => isHost(node, 'Text')).map((node) => node.props.children);
+    expect(labels()).not.toContain('AI 生成');
+    platform.harmony = true;
+    const voice = { ...MODEL, face: 'voice', selectedId: 'voice' };
+    publish(voice);
+    await settle();
+    expect(labels()).toContain('AI 生成');
+    publish({ ...voice, voice: { ...IDLE_VOICE, runActive: true, state: 'listening' } });
+    await settle();
+    expect(labels()).toContain('AI 生成');
+    publish({ ...MODEL, secureInput: true });
+    await settle();
+    expect(labels()).not.toContain('AI 生成');
   });
 
   it('挂载即订阅模型并告知原生就绪，绑定引擎的打字面打开对应会话', () => {

@@ -635,6 +635,12 @@
     "zhHant": "指令",
     "provenance": "curated"
   },
+  "mobile.history.ai_generated": {
+    "zhCN": "AI 生成",
+    "en": "AI-generated",
+    "zhHant": "AI 生成",
+    "provenance": "curated"
+  },
   "mobile.history.result": {
     "zhCN": "结果",
     "en": "Result",
