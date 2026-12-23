@@ -431,7 +431,10 @@ describe('stream continuity mirrors contracts speech-continuity.ts', () => {
     expect(reconnectRetryable({ kind: 'network' })).toBe(true);
     expect(reconnectRetryable({ kind: 'timeout' })).toBe(true);
     expect(reconnectRetryable({ kind: 'http', status: 429, code: 'rate_limited' })).toBe(true);
-    expect(reconnectRetryable({ kind: 'http', status: 503, code: '' })).toBe(true);
+    expect(reconnectRetryable({ kind: 'http', status: 503, code: 'upstream_unavailable' })).toBe(
+      true,
+    );
+    expect(reconnectRetryable({ kind: 'http', status: 503, code: '' })).toBe(false);
     expect(reconnectRetryable({ kind: 'http', status: 401, code: '' })).toBe(false);
     expect(reconnectRetryable({ kind: 'http', status: 402, code: 'quota_exhausted' })).toBe(false);
     expect(reconnectRetryable({ kind: 'http', status: 426, code: 'client_unsupported' })).toBe(

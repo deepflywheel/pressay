@@ -325,3 +325,44 @@ it('进入安全输入时丢弃本地录音，不发取消消息也不封存音�
   expect(recordings.audioBytes('a', id)).toBe(0);
   expect(recordings.list('a')).toEqual([]);
 });
+
+it('鸿蒙键盘已携带接续票据，接续被明确拒绝且允许文件恢复时只恢复一次', async () => {
+  const { session, callbacks } = await activeVoice();
+  const recover = vi.fn();
+  Object.assign(session, {
+    reconnecting: true,
+    continuationTicket: 'continuation-0001',
+    canRecoverFile: () => true,
+    enterFileMode: recover,
+    requestTicket: async () => ({ kind: 'http', status: 403, code: 'forbidden', message: '拒绝' }),
+  });
+  await session.reconnect();
+  expect(recover).toHaveBeenCalledOnce();
+  expect(callbacks.onFailed).not.toHaveBeenCalled();
+  session.cancel();
+});
+
+it.each([
+  ['translation', '你好世界'],
+  ['dictation', '你好，世界'],
+])('鸿蒙 %s 整理超时保留原始转录，翻译不混入已翻译前缀', async (mode, expected) => {
+  const { session, callbacks } = await activeVoice();
+  Object.assign(session, {
+    mode,
+    segmented: true,
+    stopped: true,
+    committedRaw: '你好世',
+    pendingSegment: '界',
+    formatted: mode === 'translation' ? 'Hello' : '你好，',
+    acceptedRawChars: 2,
+    finals: [{ text: '你好世', language: 'zh' }],
+  });
+  session.deliverLocalTranscript();
+  expect(callbacks.onDone).toHaveBeenCalledWith(
+    expect.objectContaining({
+      text: expected,
+      transcript: '你好世界',
+      quality: 'raw_recovery',
+    }),
+  );
+});
