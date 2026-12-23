@@ -3,12 +3,11 @@
  *
  * HarmonyOS suspends a hidden input method and kills it if it is still capturing, and only a UIAbility can hold an
  * AUDIO_RECORDING continuous task. So once a keyboard dictation is confirmed, the input method starts the main
- * app's EntryAbility, which captures under that task and appends raw PCM to a file in the shared data group
- * directory. The input method reads the file and feeds the same voice session it always ran (Android records
+ * app's EntryAbility, which captures under that task. The input method reads a run-scoped local socket
+ * and feeds the same voice session it always ran (Android records
  * through `PressayAudioForegroundService`; this is the HarmonyOS counterpart).
  *
  * Files, all in `<data group>/pressay/keyboard-capture/`:
- * - `<runId>.pcm`: 16 kHz mono S16LE, appended by the main app only.
  * - `<runId>.host.json`: the main app's state (`HostCaptureStatus`).
  * - `<runId>.ime.json`: the input method's control and heartbeat (`ImeCaptureControl`).
  */
@@ -26,7 +25,7 @@ export const CAPTURE_BYTES_PER_MS = 32;
 export const IME_HEARTBEAT_MS = 2000;
 /** The main app stops capturing when the input method's heartbeat is older than this (it was killed). */
 export const IME_HEARTBEAT_STALE_MS = 20_000;
-/** How often the input method reads new audio from the file. */
+/** How often the input method reads new audio from the socket. */
 export const HOST_READ_INTERVAL_MS = 100;
 /** The input method keeps its own microphone if the main app has not started capturing by then. */
 export const HOST_START_TIMEOUT_MS = 4000;
@@ -35,12 +34,9 @@ export const HOST_FINISH_WAIT_MS = 1000;
 /** Leftover files (a crash on either side) older than this are removed by the main app. */
 export const CAPTURE_FILE_MAX_AGE_MS = 60 * 60 * 1000;
 
-/**
- * Standby: after its first capture the main app stays in the background with the continuous task and the
- * microphone open, and writes `standby.json` every STANDBY_BEAT_MS. While that heartbeat is fresh the input method
- * only writes its control file and the main app picks the run up, so the Pressay window does not show. The main
- * app leaves standby after STANDBY_IDLE_MS without a run.
- */
+/** A recently scheduled host may accept a request without a window. This
+ * heartbeat never keeps a microphone or a continuous task alive. */
+export const WARM_START_WAIT_MS = 350;
 export const STANDBY_FILE_NAME = 'standby.json';
 export const STANDBY_BEAT_MS = 1000;
 /** A heartbeat older than this means the main app is gone (killed, suspended or out of standby). */
@@ -76,7 +72,7 @@ export const STANDBY_REQUEST_FRESH_MS = 5000;
 
 /** True when a standby main app should start capturing for this control file. */
 export function standbyServes(control: ImeCaptureControl | null, now: number): boolean {
-  return control?.state === 'running' && now - control.at <= STANDBY_REQUEST_FRESH_MS;
+  return control?.state === 'running' && Math.abs(now - control.at) <= STANDBY_REQUEST_FRESH_MS;
 }
 
 /** Run id named by a control file (`<runId>.ime.json`), or null for any other file. */
@@ -94,7 +90,7 @@ export interface HostCaptureStatus {
   state: HostCaptureState;
   /** Wall-clock estimate (ms) of the first captured sample: the first buffer's arrival minus its duration. */
   firstSampleAt: number;
-  /** Bytes written to the PCM file; final once `state` is `ended`. */
+  /** Bytes submitted to the stream; final once `state` is `ended`. */
   bytes: number;
   /** Why capture ended or failed (`interrupted`, `heartbeat`, `limit`, `stopped`, an error message). */
   reason?: string;
@@ -107,9 +103,6 @@ export interface ImeCaptureControl {
   at: number;
 }
 
-export function pcmFileName(runId: string): string {
-  return `${runId}.pcm`;
-}
 export function hostStatusFileName(runId: string): string {
   return `${runId}.host.json`;
 }
@@ -174,7 +167,7 @@ export function hostStopReason(
 
 /**
  * Where in the main app's PCM the input method continues once it closed its own microphone. Its own audio ran
- * from `localFirstSampleAt` for `localBytes`; the main app's file starts at `hostFirstSampleAt`. Both are
+ * from `localFirstSampleAt` for `localBytes`; the main app's stream starts at `hostFirstSampleAt`. Both are
  * estimated the same way on the same clock, so the offset lands within a buffer of the cut. A negative result
  * (the main app started after the input method's last sample) means a short gap: continue from the start.
  */

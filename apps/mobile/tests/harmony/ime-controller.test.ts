@@ -460,3 +460,28 @@ it('全文改写等待期间用户从原光标处新建选区，不能扩大到�
   expect(controller.selectRewriteRange('all', '全部内容', 'replace')?.text).toBe('全部内容');
   expect(selectByRangeSync).toHaveBeenCalledWith({ start: 0, end: 4 });
 });
+
+it.each(['dictation', 'translation'])(
+  '鸿蒙 %s 隐藏键盘后完成交接不受本地采音五秒上限影响',
+  async (mode) => {
+    const { controller, session } = await prepared();
+    vi.useFakeTimers();
+    try {
+      session.stop = vi.fn();
+      controller.run.mode = mode;
+      session.hostCaptureActive = false;
+      controller.detachOrCancelRun();
+      await vi.advanceTimersByTimeAsync(1200);
+      session.hostCaptureActive = true;
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(controller.detachedSession).toBe(session);
+      expect(session.stop).not.toHaveBeenCalled();
+      expect(session.cancel).not.toHaveBeenCalled();
+      controller.reattachRun();
+      expect(controller.detachedSession).toBeNull();
+      expect(session.cancel).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

@@ -1,12 +1,13 @@
 /**
  * Input-method side of keyboard capture (see KeyboardCapturePolicy): asks the main app to own the microphone for
- * one run, then reads the PCM it writes into the shared data group directory.
+ * one run, then reads PCM from a same-UID socket. Only control metadata is shared on disk.
  *
  * The voice session keeps its own microphone until the main app reports `capturing` (`onLive`); it then closes it
  * and calls `begin(offset)` with the point where its own audio ended. Audio then arrives through `onPcm` exactly as
  * from a local capturer. If the main app cannot start in time, `onUnavailable` fires and the session keeps its own
  * microphone (the input method then cannot record far past a hidden keyboard).
  */
+import * as stream from 'libpressay_codec.so';
 import fs from '@ohos.file.fs';
 import hilog from '@ohos.hilog';
 import type { InputMethodExtensionContext } from '@kit.IMEKit';
@@ -24,7 +25,7 @@ import {
   hostStatusFileName,
   imeControlFileName,
   parseHostStatus,
-  pcmFileName,
+  WARM_START_WAIT_MS,
   standbyAlive,
 } from '../pressay/KeyboardCapturePolicy';
 
@@ -45,7 +46,8 @@ export interface HostCaptureListener {
 
 export class HostCaptureLink {
   private readonly directory: string;
-  private readonly pcmPath: string;
+  private warmTimer = -1;
+  private first: ArrayBuffer | null = null;
   private readonly statusPath: string;
   private readonly controlPath: string;
   private heartbeat = -1;
@@ -66,7 +68,6 @@ export class HostCaptureLink {
     private readonly listener: HostCaptureListener,
   ) {
     this.directory = `${storeRoot}/${KEYBOARD_CAPTURE_DIRECTORY}`;
-    this.pcmPath = `${this.directory}/${pcmFileName(runId)}`;
     this.statusPath = `${this.directory}/${hostStatusFileName(runId)}`;
     this.controlPath = `${this.directory}/${imeControlFileName(runId)}`;
   }
@@ -83,6 +84,9 @@ export class HostCaptureLink {
     } catch (error) {
       return this.unavailable(`directory:${String(error)}`);
     }
+    const channel = stream.streamOpen(this.runId, true);
+    if (channel === null) return this.unavailable('channel');
+    this.fd = channel;
     this.writeControl('running');
     this.heartbeat = setInterval(() => this.writeControl('running'), IME_HEARTBEAT_MS);
     this.statusPoll = setInterval(() => this.checkStatus(), HOST_READ_INTERVAL_MS);
@@ -99,9 +103,14 @@ export class HostCaptureLink {
       beat = null;
     }
     if (standbyAlive(beat, Date.now())) {
-      hilog.info(0x5052, TAG, 'host capture: standby main app, no start');
+      this.warmTimer = setTimeout(() => this.launch(), WARM_START_WAIT_MS);
       return;
     }
+    this.launch();
+  }
+
+  private launch(): void {
+    if (this.closed || this.live || this.finishing) return;
     hilog.info(0x5052, TAG, 'host capture: starting the main app');
     const parameters: Record<string, string> = {};
     parameters[KEYBOARD_CAPTURE_RUN_PARAM] = this.runId;
@@ -119,28 +128,13 @@ export class HostCaptureLink {
     }
   }
 
-  /** Bytes the main app has written so far (0 when unknown). */
-  writtenBytes(): number {
-    try {
-      return fs.statSync(this.pcmPath).size;
-    } catch {
-      return 0;
-    }
-  }
-
-  /** Continue from `offset` bytes into the main app's audio (see `handoffOffset`). */
+  /** Skip the overlap even when it spans multiple reads. */
   begin(offset: number): void {
     if (this.closed || this.reading) return;
-    try {
-      this.fd = fs.openSync(this.pcmPath, fs.OpenMode.READ_ONLY).fd;
-    } catch (error) {
-      this.listener.onLost(`open:${String(error)}`);
-      return;
-    }
     this.offset = offset;
     this.reading = true;
     this.reader = setInterval(() => this.read(), HOST_READ_INTERVAL_MS);
-    hilog.info(0x5052, TAG, 'host capture: reading from %{public}d', offset);
+    this.read();
   }
 
   /**
@@ -150,10 +144,14 @@ export class HostCaptureLink {
   async finish(): Promise<void> {
     if (this.closed) return;
     this.finishing = true;
+    if (this.heartbeat >= 0) clearInterval(this.heartbeat);
+    this.heartbeat = -1;
     this.writeControl('stop');
     const deadline = Date.now() + HOST_FINISH_WAIT_MS;
-    while (Date.now() < deadline && this.status()?.state === 'capturing')
-      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    while (!this.closed && Date.now() < deadline && this.status()?.state === 'capturing') {
+      if (this.reading) this.read(Number.MAX_SAFE_INTEGER);
+      await new Promise<void>((resolve) => setTimeout(resolve, 25));
+    }
     if (this.reading) this.read(Number.MAX_SAFE_INTEGER);
     this.close('stop');
   }
@@ -167,15 +165,10 @@ export class HostCaptureLink {
       if (timer >= 0) clearInterval(timer);
     if (this.startTimer >= 0) clearTimeout(this.startTimer);
     this.heartbeat = this.statusPoll = this.reader = this.startTimer = -1;
-    if (this.fd >= 0) {
-      try {
-        fs.closeSync(this.fd);
-      } catch {
-        /* already closed */
-      }
-      this.fd = -1;
-    }
-    this.removeQuietly(this.pcmPath);
+    if (this.warmTimer >= 0) clearTimeout(this.warmTimer);
+    if (this.fd >= 0) stream.streamClose(this.fd);
+    this.fd = -1;
+    this.first = null;
     this.removeQuietly(this.statusPath);
     // The control file goes last, after a short delay: the main app reads it to learn that capture should end.
     setTimeout(() => this.removeQuietly(this.controlPath), 3000);
@@ -188,6 +181,10 @@ export class HostCaptureLink {
     if (!status) return;
     if (!this.live) {
       if (status.state === 'capturing' && status.firstSampleAt > 0) {
+        const first = stream.streamPull(this.fd);
+        if (first === null) return this.unavailable('channel');
+        if (!first.byteLength) return;
+        this.first = first;
         this.live = true;
         if (this.startTimer >= 0) clearTimeout(this.startTimer);
         this.startTimer = -1;
@@ -201,6 +198,7 @@ export class HostCaptureLink {
     if (status.state !== 'capturing') {
       // Drain what was written, then end the run like an interrupted microphone.
       if (this.reading) this.read(Number.MAX_SAFE_INTEGER);
+      if (this.closed) return;
       const reason = status.reason ?? status.state;
       hilog.info(0x5052, TAG, 'host capture: ended by the app (%{public}s)', reason);
       this.close('stop');
@@ -209,30 +207,22 @@ export class HostCaptureLink {
   }
 
   private read(limit: number = READ_CHUNK_BYTES): void {
-    if (this.fd < 0) return;
-    let size = 0;
-    try {
-      size = fs.statSync(this.pcmPath).size;
-    } catch {
-      return;
-    }
-    let available = Math.min(size - this.offset, limit);
-    available -= available % 2;
-    while (available > 0) {
-      const length = Math.min(available, READ_CHUNK_BYTES);
-      const buffer = new ArrayBuffer(length);
-      let read = 0;
-      try {
-        read = fs.readSync(this.fd, buffer, { offset: this.offset, length });
-      } catch (error) {
-        hilog.warn(0x5052, TAG, 'host capture read failed: %{public}s', String(error));
+    while (!this.closed && limit > 0) {
+      const buffer = this.first ?? stream.streamPull(this.fd);
+      this.first = null;
+      if (buffer === null) {
+        if (!this.finishing) {
+          const reason = this.status()?.reason ?? 'channel';
+          this.close('stop');
+          this.listener.onLost(reason);
+        }
         return;
       }
-      read -= read % 2;
-      if (read <= 0) return;
-      this.offset += read;
-      available -= read;
-      this.listener.onPcm(new Uint8Array(buffer, 0, read));
+      if (!buffer.byteLength) return;
+      const skip = Math.min(this.offset, buffer.byteLength);
+      this.offset -= skip;
+      limit -= buffer.byteLength;
+      if (skip < buffer.byteLength) this.listener.onPcm(new Uint8Array(buffer, skip));
     }
   }
 
