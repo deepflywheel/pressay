@@ -421,12 +421,10 @@ export class ImeVoiceSession {
     hilog.info(
       0x5052,
       'PressayIme',
-      'host capture: handover after %{public}d bytes, host offset %{public}d, overlap %{public}d ms, host %{public}d of %{public}d ms',
+      'host capture: handover after %{public}d bytes, host offset %{public}d, overlap %{public}d ms',
       this.capturedBytes,
       offset,
       overlapMs,
-      Math.round(link.writtenBytes() / CAPTURE_BYTES_PER_MS),
-      Math.round(Date.now() - hostFirstSampleAt),
     );
     link.begin(offset);
   }

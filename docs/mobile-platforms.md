@@ -245,49 +245,39 @@ AUDIO_RECORDING continuous task, so the input method cannot keep recording
 through a screen lock by itself. Android's equivalent is
 `PressayAudioForegroundService`.
 
-The flow, verified on HarmonyOS 6.1:
+The input method captures locally from press-in. For a confirmed dictation
+or translation it opens a run-specific local socket, writes a control record
+and asks the main app to take over. If a recent heartbeat indicates a warm
+process, the keyboard allows 350 ms for audio before asking EntryAbility to
+start. The system may display the app during startup. EntryAbility returns
+to the previous app once the request completes.
 
-1. The keyboard opens its own microphone when the press is confirmed.
-2. Once that microphone is open, while the keyboard is still visible, the IME writes
-   `<runId>.ime.json` and asks the main app to capture
-   (`HostCaptureLink.request`):
-   - If the main app is in standby (`standby.json` was written in the last
-     3 s), the control file is the whole request. Nothing is started and no
-     window shows.
-   - Otherwise the IME starts `EntryAbility` with
-     `pressay.action.KEYBOARD_CAPTURE`. `EntryAbility` moves itself to the
-     background, so the user's app and keyboard return in under a second. If
-     Pressay itself was in front, it stays.
-3. `KeyboardCaptureHost` appends PCM to
-   `<data group>/pressay/keyboard-capture/<runId>.pcm`. A started main app
-   first enters standby: it requests the continuous task, opens one
-   capturer, writes `standby.json` every second, and checks every 100 ms for a
-   new running control file. Audio between runs is dropped.
-4. The IME closes its own microphone and continues from the matching point of
-   the file (`handoffOffset`). From there the voice session runs unchanged:
-   safety recording, realtime ASR, refinement and file recovery.
-5. The continuous task also keeps the input method process from being
-   suspended (suspension is per uid), so a detached run streams and refines
-   while the screen is locked. When the keyboard returns, the result goes into
-   the field.
-6. The IME writes a heartbeat file. The main app ends a run on `stop` or
-   `cancel`, when the heartbeat is older than 20 s, or past the run limit;
-   standby stays. It leaves standby 5 minutes after the last run, or on a
-   microphone interruption, which also ends the run.
+KeyboardCaptureHost starts a continuous task and microphone for that run.
+The first PCM buffer connects to the keyboard. Both peers check the OS user
+identity. The HarmonyOS endpoint is an abstract Unix socket, with no audio
+file or pathname. Only run IDs, timestamps, state, byte counts and reasons
+are exchanged in the data group. History and recovery follow the separate
+recording policy. Practice and history-disabled audio stay in memory.
 
-User-visible effects and limits:
+The keyboard waits for actual samples before closing its microphone and
+skips the overlap with handoffOffset. A bounded send queue absorbs temporary
+reader stalls. On stop, capture stops before the final buffered samples are
+drained. Cancellation, interruption, heartbeat expiry and the duration limit
+also release the microphone and continuous task. For up to five minutes a
+scheduled process may check for new requests without holding either resource.
 
-- Only a dictation that has to start the main app shows the Pressay window,
-  for about 0.5 to 0.7 s: the first one, one more than 5 minutes after the
-  last, and one after the main app was swiped away or killed.
-  `StartOptions.startupVisibility` and `hideStartWindow` only apply on tablets
-  and 2-in-1 devices.
-- While in standby, up to 5 minutes after the last dictation, the system
-  shows the microphone indicator and a silent continuous-task notification,
-  even when nothing is being dictated.
-- Verified on HarmonyOS 6.1: a standby run picks up in about 0.1 s with no
-  audio gap, and it keeps recording through Home, a switch to another app and
-  a screen lock.
+Hardware checks for this transport:
+
+- Repeat dictation, cancellation and interruption. Check the microphone
+  indicator and continuous task disappear between runs, including on error.
+- With history disabled and in practice, confirm no PCM files appear during
+  handoff. Check the first and last words, lock the screen after takeover,
+  change apps, then return to the keyboard and check delivery.
+- Verify warm and cold launches independently. A suspended process may need
+  the foreground request even shortly after a previous run.
+
+Existing platform limits:
+
 - The main app cannot be started once the screen is locked: the process is
   reclaimed right after launch. A run locked before the handover completes
   (about 1 s after confirm), or one where the main app could not take over

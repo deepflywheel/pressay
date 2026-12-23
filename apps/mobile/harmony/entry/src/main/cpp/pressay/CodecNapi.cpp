@@ -3,6 +3,7 @@
 // are integer IDs; every failure returns null and never throws native exception text.
 #include <napi/native_api.h>
 
+#include "CaptureStream.h"
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -126,8 +127,67 @@ napi_value Free(napi_env env, napi_callback_info info) {
   return result;
 }
 
+std::map<int64_t, CaptureStream> streams;
+
+napi_value StreamOpen(napi_env env, napi_callback_info info) {
+  size_t argc = 2, length = 0;
+  napi_value args[2], result;
+  char id[66];
+  bool reader;
+  if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok || argc != 2 ||
+      napi_get_value_string_utf8(env, args[0], id, sizeof(id), &length) != napi_ok ||
+      napi_get_value_bool(env, args[1], &reader) != napi_ok)
+    return nullValue(env);
+  std::lock_guard<std::mutex> lock(gMutex);
+  auto key = gNextHandle++;
+  if (!streams[key].openRun(std::string(id, length), reader)) {
+    streams.erase(key);
+    return nullValue(env);
+  }
+  napi_create_int64(env, key, &result);
+  return result;
+}
+
+template <int operation> napi_value StreamCall(napi_env env, napi_callback_info info) {
+  size_t argc = 2;
+  napi_value args[2], result;
+  int64_t key;
+  if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok || argc < 1 ||
+      napi_get_value_int64(env, args[0], &key) != napi_ok)
+    return nullValue(env);
+  std::lock_guard<std::mutex> lock(gMutex);
+  auto it = streams.find(key);
+  if (it == streams.end())
+    return nullValue(env);
+  if (operation == 0) {
+    streams.erase(it);
+    return nullValue(env);
+  }
+  if (operation == 1) {
+    void *data = nullptr;
+    size_t length = 0;
+    if (argc < 2 || napi_get_arraybuffer_info(env, args[1], &data, &length) != napi_ok)
+      return nullValue(env);
+    int queued = it->second.push(static_cast<unsigned char *>(data), length);
+    if (queued < 0)
+      return nullValue(env);
+    napi_create_int32(env, queued, &result);
+    return result;
+  }
+  std::vector<uint8_t> bytes(32000);
+  int size = it->second.pull(bytes.data(), bytes.size());
+  if (size < 0)
+    return nullValue(env);
+  bytes.resize(size);
+  return toArrayBuffer(env, bytes);
+}
+
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor descriptors[] = {
+      {"streamOpen", nullptr, StreamOpen, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"streamClose", nullptr, StreamCall<0>, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"streamPush", nullptr, StreamCall<1>, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"streamPull", nullptr, StreamCall<2>, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"open", nullptr, Open, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"write", nullptr, Write, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"finish", nullptr, Finish, nullptr, nullptr, nullptr, napi_default, nullptr},
