@@ -2,7 +2,7 @@
 /**
  * Run a command in an isolated host, and destroy it after completion.
  *
- * Default runs the Tier 3 contract test with Pressay. Always clones one copy from `df-host-base`.
+ * Default runs the Tier 3 contract test with Pressay. Always clones one copy from `df-macos-host-base`.
  * Copy: Tart's clone uses write-once replication, which completes in seconds. Additionally, the auxiliary function authorization and clean environment in the client are provided.
  * userData and the frontend that has never been used by humans are reproduced along with the snapshot. Any state left from the last run is also preserved.
  * ——Authorization drift, residual event taps, dirty clipboard——none of these can be transmitted to the next instance.
@@ -29,7 +29,6 @@ import {
   startVm,
   stopVm,
   tart,
-  vmExists,
   waitForSsh,
 } from '../../scripts/toolchain/scripts/host-vm/vm.mjs';
 
@@ -60,7 +59,7 @@ export const DEFAULT_COMMAND =
   );
 
 async function main() {
-  assertResourceLockContext(['df-host', 'macos-desktop', 'worktree'], repoRootPath());
+  assertResourceLockContext(['df-macos-host', 'macos-desktop', 'worktree'], repoRootPath());
   const keep = process.argv.includes('--keep');
   const custom = process.argv.slice(2).find((argument) => !argument.startsWith('--'));
   const command = custom ?? DEFAULT_COMMAND;
@@ -68,7 +67,7 @@ async function main() {
 
   if (route.route === 'host') {
     if (keep || custom) {
-      throw new Error('没有 df-host 客机时不支持 --keep 或自定义客机命令');
+      throw new Error('没有 df-macos-host 客机时不支持 --keep 或自定义客机命令');
     }
     console.warn(
       `[host-vm] ${route.localHostName} 没有 ${BASE_VM}，回退当前宿主；` +
@@ -80,7 +79,6 @@ async function main() {
   }
   console.log(`[host-vm] ${route.localHostName} 使用 ${BASE_VM} 客机`);
 
-  if (vmExists(RUNNER_VM)) tart(['delete', RUNNER_VM], { stdio: 'ignore' });
   console.log(`[host-vm] 从 ${BASE_VM} clone 一次性副本`);
   if (tart(['clone', BASE_VM, RUNNER_VM]).status !== 0) throw new Error('clone 失败');
 
@@ -118,7 +116,9 @@ async function main() {
   };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, cancel);
   try {
-    vm = startVm(RUNNER_VM, repoRootPath());
+    const exchange = path.join(repoRootPath(), 'artifacts/commands/verify/host-vm', RUNNER_VM);
+    mkdirSync(exchange, { recursive: true });
+    vm = startVm(RUNNER_VM, exchange);
     const ip = guestIp(RUNNER_VM);
     console.log(`[host-vm] 客机 ${ip}（需要肉眼观察时连 vnc://${ip}）`);
     await waitForSsh(ip, { name: RUNNER_VM });
@@ -130,11 +130,11 @@ async function main() {
     isolateGuestClipboard(ip);
     console.log('[host-vm] 剪贴板隔离已确认：共享关闭，客机同步代理已停用');
     prepareHost();
-    prepareGuestWorkspace(ip);
+    prepareGuestWorkspace(ip, exchange);
     console.log('[host-vm] 执行宿主独占用例');
     const result = guestExec(ip, command, { gui: true, stdio: 'inherit', retryHandshake: true });
     exitCode = result.status ?? 1;
-    const evidence = `${GUEST_REPO}/artifacts/commands/verify/host-vm/${process.pid}-${Date.now()}`;
+    const evidence = `${GUEST_REPO}/results`;
     const copied = guestExec(
       ip,
       `mkdir -p ${shellQuote(evidence)} && ` +
@@ -145,7 +145,7 @@ async function main() {
       { retryHandshake: true },
     );
     if (copied.status !== 0) throw new Error('宿主客机证据回传失败');
-    console.log(`[host-vm] 本轮证据：${evidence}`);
+    console.log(`[host-vm] 本轮证据：${path.join(exchange, 'results')}`);
   } catch (error) {
     failure = error;
   } finally {
@@ -177,17 +177,15 @@ function prepareHost() {
 }
 
 /** The shared mount is only used as an input and evidence channel; real-time file read/write operations must occur on the client's local disk. */
-function prepareGuestWorkspace(ip) {
+function prepareGuestWorkspace(ip, inputs) {
   const product = repoRootPath();
-  const inputs = path.join(product, 'artifacts/commands/verify/host-vm-inputs');
-  mkdirSync(inputs, { recursive: true });
   const snapshot = mkdtempSync(path.join(inputs, 'run-'));
   const target = GUEST_WORKSPACE;
   try {
     const archive = path.join(snapshot, 'workspace.tar');
     const metrics = packHostWorkspace(product, archive);
     console.log('[host-vm:archive]', JSON.stringify(metrics));
-    const guestArchive = `${GUEST_REPO}/${path.relative(repoRootPath(), archive)}`;
+    const guestArchive = `${GUEST_REPO}/${path.relative(inputs, archive)}`;
     const result = guestExec(
       ip,
       `mkdir -p ${shellQuote(target)} && tar -xf ${shellQuote(guestArchive)} -C ${shellQuote(target)} && ` +

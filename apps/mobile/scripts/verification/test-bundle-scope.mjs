@@ -4,6 +4,7 @@
  * (The official JS package for index*.js, the host app, and the keyboard surface. The sourcemap is handed over to a human for verification.)
  * Verify that each source file in the package is within the scope of influence of the platform. Failure to generate the package also results in failure.
  */
+import { mobileExecution } from './execution.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -24,7 +25,7 @@ const platforms = parsePressayReleasePlatforms(process.env.DF_PRESSAY_PR_MOBILE_
 const selected = ['ios', 'android'].filter(
   (name) => platforms === null || platforms.includes(name),
 );
-const parallel = process.env.DF_PR_HEAD && selected.length > 1;
+const parallel = mobileExecution().parallel && selected.length > 1;
 
 // Each platform owns its bundles, maps and assets. Keep entries in the same
 // platform serial and bound Metro workers when both platforms run together.

@@ -70,7 +70,7 @@ async function fetchArchive(url, destination, request, wait) {
         1000 * 2 ** (attempt - 1) + Math.floor(Math.random() * 500),
       );
       console.error(
-        `[df-e2e] Electron 下载暂时失败 reason=${error.status ?? code ?? error.message} attempt=${attempt} retry_ms=${delay}`,
+        `[df-macos-e2e] Electron 下载暂时失败 reason=${error.status ?? code ?? error.message} attempt=${attempt} retry_ms=${delay}`,
       );
       await wait(delay);
     }
@@ -118,7 +118,7 @@ export async function cacheArchive(
     });
     if (path.basename(archive) !== filename) throw new Error('Electron 缓存版本不一致');
     console.error(
-      `[df-e2e] Electron ${filename} cache=${origin} bytes=${fs.statSync(archive).size} sha256=${checksum}`,
+      `[df-macos-e2e] Electron ${filename} cache=${origin} bytes=${fs.statSync(archive).size} sha256=${checksum}`,
     );
     return archive;
   } finally {

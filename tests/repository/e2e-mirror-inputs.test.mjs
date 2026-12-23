@@ -163,3 +163,53 @@ test('E2E 镜像拒绝跨目录源码依赖', (t) => {
   );
   assert.throws(() => mirrorFilters(mirrorSources.source), /不是锁定发布包/);
 });
+
+test(
+  '正式同步参数不展开共享包依赖链接，保留客机依赖',
+  { skip: process.platform !== 'darwin' },
+  (t) => {
+    const { source, target, write } = fixture(t);
+    const bridge = 'artifacts/shared/packages/contracts/node_modules';
+    write('packages/contracts/node_modules/host-only.js');
+    fs.symlinkSync('../../../../packages/contracts/node_modules', path.join(source, bridge), 'dir');
+    const installed = path.join(target, 'packages/contracts/node_modules/guest-only.js');
+    fs.mkdirSync(path.dirname(installed), { recursive: true });
+    fs.writeFileSync(installed, 'guest');
+    const runner = path.resolve(
+      import.meta.dirname,
+      '../../scripts/toolchain/scripts/e2e-vm/df-macos-e2e',
+    );
+    fs.mkdirSync(path.join(source, 'scripts/verification/e2e'), { recursive: true });
+    fs.copyFileSync(
+      new URL('../../scripts/verification/e2e/desktop-mirror-inputs.mjs', import.meta.url),
+      path.join(source, 'scripts/verification/e2e/desktop-mirror-inputs.mjs'),
+    );
+    // Run the production filters locally, replacing only the SSH transport.
+    execFileSync('bash', [
+      '-c',
+      `
+    source "$0" --help >/dev/null
+    STATE_DIR="$(dirname "$1")"
+    ACTIVE_VM=fixture
+    ACTIVE_IP=fixture
+    GUEST_REPO="$2"
+    gssh() { :; }
+    write_sync_sentinel() { :; }
+    transport() {
+      local args=()
+      while [[ "$1" != -e ]]; do args+=("$1"); shift; done
+      "$real_rsync" "\${args[@]}" "$3" "$GUEST_REPO/"
+    }
+    real_rsync="$HOST_RSYNC"
+    HOST_RSYNC=transport
+    sync_tree "$1" fixture
+  `,
+      runner,
+      source,
+      target,
+    ]);
+    assert.equal(fs.lstatSync(path.join(target, bridge), { throwIfNoEntry: false }), undefined);
+    assert.equal(fs.readFileSync(installed, 'utf8'), 'guest');
+    assert.ok(fs.existsSync(path.join(target, sharedDist)));
+  },
+);

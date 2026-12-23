@@ -1513,8 +1513,14 @@ describe('写作指令与翻译 run', () => {
     act(() => renderer.unmount());
   });
 
-  it('回执没带交付意图时向键盘报告失败', async () => {
-    probes.runtime.readStore.mockResolvedValue(signedInStore());
+  it.each([
+    ['en-US', 'Service temporarily unavailable. Try again later.'],
+    ['zh-CN', '服务暂时不可用，请稍后重试'],
+  ] as const)('回执没带交付意图时向键盘报告失败（%s）', async (locale, message) => {
+    probes.runtime.readStore.mockResolvedValue({
+      ...signedInStore(),
+      device: JSON.stringify({ consentOwnerIds: [OWNER_ID], localeOverride: locale }),
+    });
     const renderer = await mount();
     const run = await startKeyboardRun('kb-write-2', {
       runMode: 'command',
@@ -1537,7 +1543,7 @@ describe('写作指令与翻译 run', () => {
       probes.runtime.completeKeyboardVoiceRequest.mock.calls as unknown as unknown[][]
     ).find(([id]) => id === 'kb-write-2');
 
-    expect(call?.slice(1, 3)).toEqual(['', 'Service temporarily unavailable. Try again later.']);
+    expect(call?.slice(1, 3)).toEqual(['', message]);
     act(() => renderer.unmount());
   });
 

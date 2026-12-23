@@ -3,6 +3,7 @@ import { IOS_SIMULATOR_REQUIREMENTS } from '../../../apps/mobile/scripts/ios-tes
 import { androidRequirements } from '../../../apps/mobile/scripts/android-toolchain.mjs';
 import { assertDesktopTestCollection } from '../../../apps/desktop/scripts/verification/verify-test-collection.mjs';
 
+import { availableParallelism, totalmem } from 'node:os';
 import { promisify } from 'node:util';
 import { spawnSync, execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -330,6 +331,11 @@ function checkDistPrerequisites() {
 }
 
 function checkProductInputsAndAssets() {
+  // Fail before collection and coverage if the actual probes cannot run.
+  if (selectedApp('server')) {
+    const encoders = runChecked('ffmpeg', ['-hide_banner', '-encoders'], { capture: true });
+    if (!/\blibopus\b/u.test(encoders)) throw new Error('FFmpeg requires the libopus encoder');
+  }
   if (scopedApps === null || prPlatforms === null) {
     runNode('scripts/verification/preflight/check-product-inputs.mjs');
   } else {
@@ -390,7 +396,7 @@ function checkLocalization() {
 const execAsync = promisify(execFile);
 
 // Configurations in one package may share Vite caches. Keep them in one lane.
-export async function collectPackages(packages, collect) {
+export async function collectPackages(packages, collect, concurrency = 2) {
   let next = 0;
   let failure;
   async function lane() {
@@ -402,7 +408,7 @@ export async function collectPackages(packages, collect) {
       }
     }
   }
-  await Promise.all([lane(), lane()]);
+  await Promise.all(Array.from({ length: concurrency }, lane));
   if (failure) throw failure;
 }
 
@@ -422,52 +428,65 @@ export async function checkTestCollection() {
   const packageJsonPaths = pressayVitestManifestPaths(paths.filter(inScope));
   let configurations = 0;
   let tests = 0;
-  await collectPackages(packageJsonPaths, async (packageJsonPath) => {
-    const packageRoot = path.dirname(path.join(gitRoot, packageJsonPath));
-    const packageJson = JSON.parse(readFileSync(path.join(gitRoot, packageJsonPath), 'utf8'));
-    if (
-      !Object.values({ ...packageJson.scripts, ...packageJson.dfLocalScripts }).some((script) =>
-        /\bvitest\b/u.test(script),
+  // Start the largest suites first. Vitest itself uses workers, so leave
+  // headroom for their pools on machines with limited CPU or memory.
+  const lanes = availableParallelism() >= 12 && totalmem() >= 32 * 1024 ** 3 ? 4 : 2;
+  const heavy = [
+    'apps/desktop/package.json',
+    'apps/mobile/package.json',
+    'apps/server/package.json',
+  ];
+  packageJsonPaths.sort((a, b) => Number(heavy.includes(b)) - Number(heavy.includes(a)));
+  await collectPackages(
+    packageJsonPaths,
+    async (packageJsonPath) => {
+      const packageRoot = path.dirname(path.join(gitRoot, packageJsonPath));
+      const packageJson = JSON.parse(readFileSync(path.join(gitRoot, packageJsonPath), 'utf8'));
+      if (
+        !Object.values({ ...packageJson.scripts, ...packageJson.dfLocalScripts }).some((script) =>
+          /\bvitest\b/u.test(script),
+        )
       )
-    )
-      return;
-    const configDirectories = packageRoot === pressayRoot ? ['', 'config'] : [''];
-    const configs = configDirectories.flatMap((directory) =>
-      readdirSync(path.join(packageRoot, directory))
-        .filter((name) => /^vitest.*\.config\.(?:cjs|js|mjs|mts|ts)$/u.test(name))
-        .sort()
-        .map((name) => path.join(directory, name)),
-    );
-    const targets = configs.length > 0 ? configs : [undefined];
-    for (const config of targets) {
-      const files = new Set();
-      const vitest = path.join(packageRoot, 'node_modules', 'vitest', 'vitest.mjs');
-      const { stdout: output } = await execAsync(
-        process.execPath,
-        [vitest, 'list', ...(config ? ['--config', config] : [])],
-        { cwd: packageRoot, maxBuffer: 16 * 1024 * 1024 },
+        return;
+      const configDirectories = packageRoot === pressayRoot ? ['', 'config'] : [''];
+      const configs = configDirectories.flatMap((directory) =>
+        readdirSync(path.join(packageRoot, directory))
+          .filter((name) => /^vitest.*\.config\.(?:cjs|js|mjs|mts|ts)$/u.test(name))
+          .sort()
+          .map((name) => path.join(directory, name)),
       );
-      let count = 0;
-      for (const line of output.split(/\r?\n/u)) {
-        const file = line.split(' > ', 1)[0]?.trim();
-        if (!file || !PRESSAY_TEST_FILE_PATTERN.test(file)) continue;
-        const resolved = path.resolve(packageRoot, file);
-        collected.add(path.relative(gitRoot, resolved).replaceAll(path.sep, '/'));
-        if (packageRoot === desktopRoot && file.endsWith('.test.ts')) {
-          files.add(path.relative(desktopRoot, resolved).replaceAll(path.sep, '/'));
-        }
-        count += 1;
-      }
-      if (count === 0) {
-        throw new Error(
-          `Vitest 没有收集到测试：${path.relative(gitRoot, packageRoot)}${config ? `/${config}` : ''}`,
+      const targets = configs.length > 0 ? configs : [undefined];
+      for (const config of targets) {
+        const files = new Set();
+        const vitest = path.join(packageRoot, 'node_modules', 'vitest', 'vitest.mjs');
+        const { stdout: output } = await execAsync(
+          process.execPath,
+          [vitest, 'list', ...(config ? ['--config', config] : [])],
+          { cwd: packageRoot, maxBuffer: 16 * 1024 * 1024 },
         );
+        let count = 0;
+        for (const line of output.split(/\r?\n/u)) {
+          const file = line.split(' > ', 1)[0]?.trim();
+          if (!file || !PRESSAY_TEST_FILE_PATTERN.test(file)) continue;
+          const resolved = path.resolve(packageRoot, file);
+          collected.add(path.relative(gitRoot, resolved).replaceAll(path.sep, '/'));
+          if (packageRoot === desktopRoot && file.endsWith('.test.ts')) {
+            files.add(path.relative(desktopRoot, resolved).replaceAll(path.sep, '/'));
+          }
+          count += 1;
+        }
+        if (count === 0) {
+          throw new Error(
+            `Vitest 没有收集到测试：${path.relative(gitRoot, packageRoot)}${config ? `/${config}` : ''}`,
+          );
+        }
+        configurations += 1;
+        tests += count;
+        if (packageRoot === desktopRoot) desktopSuites.set(config, files);
       }
-      configurations += 1;
-      tests += count;
-      if (packageRoot === desktopRoot) desktopSuites.set(config, files);
-    }
-  });
+    },
+    lanes,
+  );
   if (selectedApp('desktop')) {
     assertDesktopTestCollection(
       desktopSuites.get('vitest.config.ts') ?? new Set(),

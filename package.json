@@ -172,7 +172,7 @@
     "verify:attestation:prepared": "node scripts/runtime/run-local.mjs --script test:release && node scripts/runtime/run-local.mjs --script verify:attestation:bundles",
     "verify:repository": "node --test tests/repository/*.test.mjs",
     "ops:host-vm:provision": "node scripts/toolchain/scripts/host-vm/provision.mjs",
-    "ops:e2e-vm": "bash scripts/toolchain/scripts/e2e-vm/df-e2e",
+    "ops:e2e-vm": "bash scripts/toolchain/scripts/e2e-vm/df-macos-e2e",
     "ops:windows-host": "node scripts/toolchain/scripts/windows-host/cli.mjs",
     "ops:attest": "node scripts/distribution/transaction/attestation.mjs"
   }

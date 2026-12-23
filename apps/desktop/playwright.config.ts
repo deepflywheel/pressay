@@ -3,7 +3,7 @@ import { assertPressayDesktopExecution } from '../../scripts/verification/e2e/de
 import { defineConfig } from '@playwright/test';
 
 if (!process.argv.includes('--list'))
-  assertPressayDesktopExecution('df-e2e', fileURLToPath(new URL('../../', import.meta.url)));
+  assertPressayDesktopExecution('df-macos-e2e', fileURLToPath(new URL('../../', import.meta.url)));
 
 /**
  * Electron e2e。

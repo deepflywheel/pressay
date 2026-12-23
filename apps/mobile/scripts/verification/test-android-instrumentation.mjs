@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-import { unitTasks } from './android-tasks.mjs';
+import { mobileExecution } from './execution.mjs';
+import { fileURLToPath } from 'node:url';
+import { unitTasks, instrumentationArchitectures } from './android-tasks.mjs';
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,10 +30,20 @@ import {
 
 // Machine Routing (the verification rules): The host is "not executed" if it does not have the Android SDK or if the source AVD is not configured.
 // The named machine fails to correctly handle the Android declaration as a mandatory capability at the adjudication point.
+const { mandatory, parallel: combined } = mobileExecution();
 const androidRoute = resolveAndroidRoute(androidRequirements());
 if (androidRoute.route === 'not-executed') {
-  if (process.env.DF_PR_HEAD)
-    throw new Error(`PR 必跑 Android 插桩测试未执行：${androidRoute.reason}`);
+  if (mandatory) throw new Error(`必跑 Android 插桩测试未执行：${androidRoute.reason}`);
+  // Daily checks must still run unit tests when there is no emulator.
+  if (combined) {
+    const result = spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL('./test-android.mjs', import.meta.url))],
+      { stdio: 'inherit' },
+    );
+    if (result.error) throw result.error;
+    if (result.status !== 0) process.exit(result.status ?? 1);
+  }
   console.warn(
     `[android-instrumentation] ${androidRoute.localHostName} 未执行：${androidRoute.reason}`,
   );
@@ -203,7 +215,8 @@ try {
     [
       '--project-dir',
       androidDir,
-      ...(process.env.DF_PR_HEAD ? unitTasks : []),
+      ...(combined ? unitTasks : []),
+      ...instrumentationArchitectures(expectation.abi, process.env),
       ':app:assembleProductionQa',
       ':app:assembleProductionQaAndroidTest',
       '--console=plain',
@@ -212,7 +225,7 @@ try {
       cwd: androidDir,
       env,
       stdio: 'inherit',
-      timeout: process.env.DF_PR_HEAD ? 1_800_000 : 600_000,
+      timeout: combined ? 1_800_000 : 600_000,
     },
   );
   if (build.error) throw build.error;

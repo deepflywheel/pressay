@@ -5,7 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-const script = path.resolve(import.meta.dirname, '../../scripts/toolchain/scripts/e2e-vm/df-e2e');
+const script = path.resolve(
+  import.meta.dirname,
+  '../../scripts/toolchain/scripts/e2e-vm/df-macos-e2e',
+);
 // Exercise the real orchestration and evidence writer with no VM, SSH,
 // dependency installer or product workload. All state belongs to the fixture.
 const simulate = String.raw`
@@ -48,7 +51,7 @@ function fixture(t) {
   const run = (stamp, fail = '', status = 0) => {
     const result = spawnSync('bash', ['-c', simulate, script], {
       cwd: root,
-      env: { PATH: process.env.PATH, STAMP: stamp, FAIL: fail },
+      env: { HOME: root, PATH: process.env.PATH, STAMP: stamp, FAIL: fail },
       encoding: 'utf8',
     });
     assert.equal(result.status, status, result.stderr);

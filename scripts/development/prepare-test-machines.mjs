@@ -24,7 +24,7 @@ export function prepareTestMachines({
     );
   }
   if (process.platform !== 'darwin' || !platforms.includes('macos')) return;
-  for (const name of ['df-e2e-base', 'df-host-base']) {
+  for (const name of ['df-macos-e2e-base', 'df-macos-host-base']) {
     const source = path.join(sourceHome, 'vms', name),
       target = path.join(targetHome, 'vms', name);
     if (fs.existsSync(target) || !fs.existsSync(source)) continue;

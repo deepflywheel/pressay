@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { lstatSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { lstatSync, realpathSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -108,9 +109,26 @@ function format(name, names) {
       const prettier = fileURLToPath(
         new URL('bin/prettier.cjs', import.meta.resolve('prettier/package.json')),
       );
+      // Prettier does not account for plugin versions in its cache key.
+      const key = createHash('sha256')
+        .update(readFileSync(path.join(root, 'pnpm-lock.yaml')))
+        .update(readFileSync(path.join(root, '.prettierrc.json')))
+        .digest('hex');
+      const cache =
+        write ||
+        process.env.DF_PRESSAY_PR_FRESH === '1' ||
+        process.env.DF_PRESSAY_RELEASE_FRESH === '1'
+          ? []
+          : [
+              '--cache',
+              '--cache-strategy',
+              'content',
+              '--cache-location',
+              path.join(root, 'node_modules/.cache/pressay', 'prettier-' + key),
+            ];
       runBatches(
         process.execPath,
-        [prettier, mode, '--log-level', 'warn', '--ignore-path', '.prettierignore'],
+        [prettier, mode, ...cache, '--log-level', 'warn', '--ignore-path', '.prettierignore'],
         names,
       );
       break;

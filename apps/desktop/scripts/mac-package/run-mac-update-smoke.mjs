@@ -19,7 +19,7 @@ if (process.platform !== 'darwin') {
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const gitRoot = path.resolve(appRoot, '../..');
-assertResourceLockContext(['df-e2e', 'macos-desktop', 'worktree'], gitRoot);
+assertResourceLockContext(['df-macos-e2e', 'macos-desktop', 'worktree'], gitRoot);
 const stagedArtifacts = path.join(appRoot, 'dist-update-smoke-input');
 const guestArtifacts = path.posix.join(
   '/Users/admin/work/run',
@@ -37,7 +37,7 @@ if (!args.length) run('pnpm', ['--dir', appRoot, 'run', 'package:mac:update-smok
 let gateStatus = 1;
 if (route.route === 'host') {
   console.warn(
-    `[pressay-update] ${route.localHostName} 没有 df-e2e 客机，回退宿主；` +
+    `[pressay-update] ${route.localHostName} 没有 df-macos-e2e 客机，回退宿主；` +
       '测试会安装并启动临时 Pressay.app',
   );
   gateStatus = run(
@@ -53,7 +53,7 @@ if (route.route === 'host') {
     false,
   );
 } else {
-  console.log(`[pressay-update] ${route.localHostName} 使用 df-e2e 客机`);
+  console.log(`[pressay-update] ${route.localHostName} 使用 df-macos-e2e 客机`);
   rmSync(stagedArtifacts, { recursive: true, force: true });
   if (args.length) stageFrozenMacUpdateInput(inputRoot, stagedArtifacts);
   else renameSync(inputRoot, stagedArtifacts);

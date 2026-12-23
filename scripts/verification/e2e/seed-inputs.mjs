@@ -7,7 +7,7 @@ import { lockedElectron } from './electron-seed.mjs';
 const entries = [
   'scripts/runtime/product-command.mjs',
   'scripts/development/cache/NuGet.Config',
-  'scripts/toolchain/scripts/e2e-vm/df-e2e',
+  'scripts/toolchain/scripts/e2e-vm/df-macos-e2e',
   'scripts/toolchain/scripts/e2e-vm/provision-base.sh',
   'scripts/verification/e2e/seed-inputs.mjs',
 ];

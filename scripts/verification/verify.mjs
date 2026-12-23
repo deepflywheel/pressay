@@ -2,7 +2,7 @@ import { batches, parallelBatch } from './pr/parallel.mjs';
 import { contractDigest, withReceipt } from './pr/reuse.mjs';
 import { IOS_SIMULATOR_REQUIREMENTS } from '../../apps/mobile/scripts/ios-test-requirements.mjs';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,7 +66,7 @@ export function productChecks(dependenciesPrepared, daily = false) {
     // The normal local script builds dependencies before running Vitest.
     // Keep that build unconditional, even on a test receipt hit.
     ...(daily && !dependenciesPrepared
-      ? [step('product-test-deps', ['--filter', '@pressay/server^...', 'run', 'build'])]
+      ? [step('product-test-deps', workspaceDependencyBuildArguments(null))]
       : []),
     dependenciesPrepared || daily
       ? step('test:product', [
@@ -100,7 +100,13 @@ const releaseTestsByApp = {
   ],
 };
 
-function scopedRegressionSteps(apps, productPackages, attestation) {
+function scopedRegressionSteps(
+  apps,
+  productPackages,
+  attestation,
+  allProductTests,
+  allReleaseTests,
+) {
   const tests = new Set();
   const releaseTests = new Set(apps.flatMap((app) => releaseTestsByApp[app] ?? []));
   if (apps.includes('server')) {
@@ -135,17 +141,23 @@ function scopedRegressionSteps(apps, productPackages, attestation) {
       { resources: ['worktree'] },
     );
   return [
-    ...(tests.size
+    ...(allProductTests || tests.size
       ? [
           vitest(
             'test:product',
             'config/vitest.product.config.mjs',
-            [...tests].map((file) => `tests/${file}`),
+            allProductTests ? [] : [...tests].map((file) => `tests/${file}`),
           ),
         ]
       : []),
-    ...(!attestation && releaseTests.size
-      ? [vitest('test:release', 'config/vitest.release.config.mjs', [...releaseTests])]
+    ...(!attestation && (allReleaseTests || releaseTests.size)
+      ? [
+          vitest(
+            'test:release',
+            'config/vitest.release.config.mjs',
+            allReleaseTests ? [] : [...releaseTests],
+          ),
+        ]
       : []),
   ];
 }
@@ -160,6 +172,8 @@ export function plan({
   platforms = selectedPressayReleasePlatforms(),
   prPlatforms = null,
   attestation = false,
+  allProductTests = false,
+  allReleaseTests = false,
 } = {}) {
   platforms = Array.isArray(platforms)
     ? parsePressayReleasePlatforms(platforms.join(',') || 'none')
@@ -177,6 +191,7 @@ export function plan({
     profile === 'release' || (gate && gate !== 'preflight' && !pressayGateById(gate).localCi);
   const preflightPurpose = release ? 'release' : 'pr';
   const dailyGates = PRESSAY_LOCAL_CI_GATE_DEFINITIONS;
+  const full = profile === 'full';
   const pr = purpose === 'pr';
   const desktopCollectionPrepared = { DF_PRESSAY_DESKTOP_COLLECTION_PREPARED: '1' };
   const preflight = (selected = null, selectedPackages = [], dependenciesPrepared = false) =>
@@ -189,14 +204,14 @@ export function plan({
         ...(selected ? ['--apps', selected.join(',') || 'none'] : []),
         ...(selectedPackages.length ? ['--packages', selectedPackages.join(',')] : []),
         ...(prPlatforms === null ? [] : ['--pr-platforms', prPlatforms.join(',') || 'none']),
-        ...(pr ? ['--resource-locked'] : []),
+        ...(pr || full ? ['--resource-locked'] : []),
         ...(dependenciesPrepared ? ['--dependencies-prepared'] : []),
         '--purpose',
         preflightPurpose,
       ],
       {
         preflight: true,
-        ...(pr
+        ...(pr || full
           ? {
               resources:
                 selected && !selected.includes('desktop')
@@ -334,7 +349,16 @@ export function plan({
       }
       commands.push(...workspace);
     }
-    if (pr) commands.push(...scopedRegressionSteps(selected, productPackages, runAttestation));
+    if (pr)
+      commands.push(
+        ...scopedRegressionSteps(
+          selected,
+          productPackages,
+          runAttestation,
+          allProductTests,
+          allReleaseTests,
+        ),
+      );
     if (runAttestation)
       commands.push(attestationStep(pr ? 'verify:attestation:prepared' : 'verify:attestation'));
     for (const definition of dailyGates) {
@@ -366,17 +390,38 @@ export function plan({
   const selected = pressayReleaseVerificationApps(platforms);
   const defaultEnvironment = {
     ...(selected === null || selected.includes('desktop') ? desktopCollectionPrepared : {}),
-    ...(pr ? { DF_PRESSAY_DEPENDENCIES_PREPARED: '1' } : {}),
+    ...(pr || full ? { DF_PRESSAY_DEPENDENCIES_PREPARED: '1' } : {}),
+    ...(full ? { DF_PRESSAY_FULL_CHECKS: '1' } : {}),
   };
   return [
     ...(profile === 'release' ? [environmentStep(platforms)] : []),
-    ...(pr ? prepareDependencies(null) : []),
-    preflight(selected, [], pr),
+    ...(pr || full ? prepareDependencies(null) : []),
+    preflight(selected, [], pr || full),
     ...gates.map((definition) =>
       fromGate(definition, definition.id === 'default' ? defaultEnvironment : null),
     ),
+    ...(full ? [harmonyStep()] : []),
     ...(attestation ? [attestationStep('verify:attestation:bundles')] : []),
   ];
+}
+
+export const harmonyStep = () =>
+  verificationStep(
+    'pressay',
+    'harmony',
+    'node',
+    ['apps/mobile/scripts/verification/test-harmony.mjs'],
+    { resources: ['worktree'] },
+  );
+
+// Site outputs may only be shared by steps from this invocation.
+function siteRun(commands) {
+  const id = randomUUID();
+  return commands.map((step) =>
+    ['default', 'docs:verify', 'web:verify', 'web-e2e'].includes(step.gateId)
+      ? { ...step, environment: { ...step.environment, DF_PRESSAY_SITE_RUN: id } }
+      : step,
+  );
 }
 
 export const releaseGateEvidencePath = (head) =>
@@ -420,6 +465,7 @@ export function runPullRequest(
       planningMs = Math.round(performance.now() - started);
     }
     const real = execute === executeVerificationStep;
+    if (real) commands = siteRun(commands);
     for (const batch of real ? batches(commands) : commands.map((command) => [command])) {
       if (batch.length > 1) {
         const records = parallelBatch(batch);
@@ -570,6 +616,29 @@ export function run(
     );
     process.env.DF_PRESSAY_RELEASE_PLATFORMS = platforms.join(',') || 'none';
   }
+  if (options.profile === 'full' && execute === executeVerificationStep) {
+    const results = [];
+    for (const batch of batches(siteRun(commands))) {
+      const start = performance.now();
+      const records =
+        batch.length === 1 ? runVerificationPlan(batch, execute) : parallelBatch(batch);
+      if (batch.length > 1) assertBatch(batch, records);
+      for (const [index, record] of records.entries()) {
+        console.log(
+          '[full-step]',
+          JSON.stringify({
+            gateId: batch[index].gateId,
+            durationMs: Math.round(performance.now() - start),
+            ...record,
+          }),
+        );
+        if (record.status !== 'passed' || record.exitCode !== 0)
+          throw new Error('Incomplete Full CI: ' + batch[index].gateId);
+      }
+      results.push(...records);
+    }
+    return results;
+  }
   if (options.profile !== 'release') {
     return runVerificationPlan(commands, execute);
   }
@@ -677,36 +746,42 @@ if (import.meta.main) {
     : [];
   const planSteps = [
     ...checks,
-    ...verificationCommands(selectedPressayReleasePlatforms(), workspacePackages(), depsPrepared),
+    ...verificationCommands(
+      selectedPressayReleasePlatforms(),
+      workspacePackages(),
+      depsPrepared || daily,
+    ),
   ];
-  if (depsPrepared && process.env.DF_PR_HEAD) {
-    for (const batch of batches(planSteps)) {
+  const prepared =
+    depsPrepared && (process.env.DF_PR_HEAD || process.env.DF_PRESSAY_FULL_CHECKS === '1');
+  if (daily || prepared) {
+    let dailyHead;
+    if (daily) {
+      const mobile = planSteps.find((step) => step.gateId === 'mobile:verify');
+      if (mobile) mobile.environment = { DF_PRESSAY_DAILY_MOBILE: '1' };
+    }
+    if (daily && existsSync(path.join(gitRoot, '.git'))) {
+      try {
+        const source = sourceIdentity();
+        if (!source.dirty) dailyHead = source.head;
+      } catch {
+        // Standalone source archives run all checks.
+      }
+    }
+    for (const batch of batches(daily ? siteRun(planSteps) : planSteps)) {
       if (batch.length === 1) {
         const [command] = batch;
-        withReceipt(command, () => runVerificationPlan(batch)[0]);
+        const execute = () => runVerificationPlan(batch)[0];
+        if (daily && !dailyHead) execute();
+        else withReceipt(command, execute, { dailyHead });
       } else {
         const records = parallelBatch(batch);
         assertBatch(batch, records);
         for (const record of records) {
-          console.log('[pr-step]', JSON.stringify(record));
+          console.log(daily ? '[daily-step]' : '[pr-step]', JSON.stringify(record));
           if (record.status !== 'passed') throw new Error(record.name + ' missing');
         }
       }
     }
-  } else if (daily) {
-    let dailyHead;
-    try {
-      if (existsSync(path.join(gitRoot, '.git'))) {
-        const source = sourceIdentity();
-        if (!source.dirty) dailyHead = source.head;
-      }
-    } catch {
-      // A standalone source archive has no Git identity and must run every check.
-    }
-    runVerificationPlan(planSteps, (command) =>
-      dailyHead
-        ? withReceipt(command, () => executeVerificationStep(command), { dailyHead })
-        : executeVerificationStep(command),
-    );
   } else runVerificationPlan(planSteps);
 }

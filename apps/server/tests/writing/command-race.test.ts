@@ -1,5 +1,5 @@
 import { LlmError, type LlmRequest } from '@deepflywheel/llm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { executeCommandPriorityRace } from '../../src/modules/writing/command-race.js';
 import {
   RewriteInstructionUnclearError,
@@ -65,13 +65,28 @@ describe('指令三路优先级竞速（与口述分段同一逻辑）', () => {
     ]);
   });
 
-  it('优先等待到期后取已有最高优先级结果，在途的一路按胜方用量估算', async () => {
+  it('优先等待到期后取已有最高优先级结果，在途的一路按胜方用量估算', async ({ onTestFinished }) => {
+    // Node's native AbortSignal.timeout runs outside Vitest's virtual clock.
+    vi.useFakeTimers();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), ms);
+      return controller.signal;
+    });
+    onTestFinished(() => {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    });
     const terra = hanging('terra');
-    const result = await executeCommandPriorityRace(
+    const pending = executeCommandPriorityRace(
       input,
       [terra, after('sonnet', 5), after('qwen', 1)],
       { priorityWaitMs: 30, hardTimeoutMs: 2_000 },
     );
+    await vi.advanceTimersByTimeAsync(29);
+    expect(terra.requests[0]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const result = await pending;
 
     expect(result.text).toBe('sonnet result');
     expect(result.raceUsage).toEqual([

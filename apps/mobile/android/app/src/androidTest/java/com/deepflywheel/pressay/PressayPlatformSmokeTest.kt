@@ -46,8 +46,8 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
   }
 
   private fun eventually(timeoutMs: Long = 10_000, predicate: () -> Boolean): Boolean {
-    val deadline = System.currentTimeMillis() + timeoutMs
-    while (System.currentTimeMillis() < deadline) {
+    val deadline = SystemClock.elapsedRealtime() + timeoutMs
+    while (SystemClock.elapsedRealtime() < deadline) {
       if (predicate()) return true
       Thread.sleep(100)
     }
@@ -239,12 +239,26 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
       assertTrue("真实 Pressay IME 的 $label 键未显示", eventually { keyNode() != null })
       // The system may still be moving the IME when the first frame is visible; read the screen coordinates again after the window events stabilize.
       instrumentation.uiAutomation.waitForIdle(500, 10_000)
-      val key = keyNode()
-      assertNotNull("窗口安定后 Pressay 的 $label 键消失", key)
-      // The keycap only displays responsibilities; actual touches are received by the transparent layer of TypingFace.
-      // The system touch must go through the real RN key interface and the native bridge; it cannot directly call commitText.
-      val bounds = Rect().also { requireNotNull(key).getBoundsInScreen(it) }
-      assertFalse("$label 键没有屏幕命中区域", bounds.isEmpty)
+      // A visible key may precede the editor connection or the final IME layout.
+      // Sample the target twice before injecting a single down/up pair.
+      val bounds = Rect()
+      assertTrue(
+        "真实 $label 键位置或宿主选区未稳定",
+        eventually {
+          var ready = false
+          instrumentation.runOnMainSync {
+            val editor = host.editor
+            ready = editor.hasWindowFocus() && hostInput.isActive(editor) &&
+              editor.selectionStart == start && editor.selectionEnd == end &&
+              editor.text.toString() == initial
+          }
+          val current = Rect()
+          if (ready) keyNode()?.getBoundsInScreen(current)
+          val stable = !current.isEmpty && current == bounds
+          bounds.set(current)
+          stable
+        }
+      )
       val downTime = SystemClock.uptimeMillis()
       for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
         val event = MotionEvent.obtain(
@@ -262,14 +276,12 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
         }
         if (action == MotionEvent.ACTION_DOWN) SystemClock.sleep(50)
       }
-      assertTrue(
-        "Pressay IME 点击 $label 键后宿主正文应为 $expected",
-        eventually {
-          var text = ""
-          instrumentation.runOnMainSync { text = host.editor.text.toString() }
-          text == expected
-        }
-      )
+      var observed = ""
+      val matched = eventually {
+        instrumentation.runOnMainSync { observed = host.editor.text.toString() }
+        observed == expected
+      }
+      assertTrue("Pressay IME 点击 $label 键后宿主正文应为 $expected，实际为 $observed", matched)
     } finally {
       try {
         // Wait for the editor and IME teardown before the next case enables the same service.

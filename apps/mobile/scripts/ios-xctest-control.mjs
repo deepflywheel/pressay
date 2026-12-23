@@ -78,6 +78,8 @@ export function iosXCTestBuildArguments(mobileRoot, ownedUdid) {
     `platform=iOS Simulator,id=${assertOwnedSimulatorUdid(ownedUdid)}`,
     '-derivedDataPath',
     path.resolve(mobileRoot, '../../artifacts/mobile/tests/native/DerivedData'),
+    // Both build and execution target the same owned simulator, in Release.
+    'ONLY_ACTIVE_ARCH=YES',
     'CODE_SIGNING_ALLOWED=NO',
   ];
 }

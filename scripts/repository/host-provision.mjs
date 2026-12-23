@@ -1,23 +1,13 @@
 #!/usr/bin/env node
-/**
- * Create a base image for the isolated host runner.
- *
- * Run it only once. The output is a aircraft called `df-host-base`, which already contains:
- * Never sleep, never lock screen, install Node properly, install local public key, and grant accessibility permissions.
- * Every time Tier 3 is run, a one-time copy is cloned from it (Tart's clone uses write-once copying).
- * Seconds to completion, but destroyed upon completion—“clean TCC state reproducibility” is precisely the trump card of virtual machines over physical machines.
- *
- * Only one step in the entire process requires human intervention: activating accessibility features in the passenger aircraft. See printGrantInstructions for details.
- */
+// Publish a stopped host base only after the real helper can observe desktop events.
 import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 
 import {
   BASE_IMAGE,
-  BASE_VM,
+  BASE_VM as PUBLISHED_VM,
   GUEST_REPO,
   GUEST_USER,
-  ensureKey,
   guestExec,
   guestIp,
   keyPath,
@@ -31,13 +21,10 @@ import {
 } from '../../scripts/toolchain/scripts/host-vm/vm.mjs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { homedir } from 'node:os';
 
-/**
- * The runtime version of the passenger aircraft is derived from existing facts in the repository, and no additional description is provided here.
- *
- * Writing a dead code is like providing a second version for the client. After the host upgrades Node or pnpm, the client will receive the new version in a few weeks.
- * A bunch of unrelated errors failed, and no one thought to modify this script.
- */
+// A partially configured guest must never be selected by verification.
+const BASE_VM = 'df-macos-host-scratch-setup';
 const NODE_VERSION = readFileSync(path.join(repoRootPath(), '.nvmrc'), 'utf8').trim();
 const PNPM_SPEC = JSON.parse(
   readFileSync(path.join(repoRootPath(), 'package.json'), 'utf8'),
@@ -52,20 +39,22 @@ const PNPM_SPEC = JSON.parse(
  * Without `--stage`, run interactively at the terminal and press Enter between steps.
  */
 async function main() {
+  // Publish outside disposable worktrees. Verification only boots local clones.
+  process.env.TART_HOME = path.join(homedir(), '.tart');
   const stage = (process.argv.find((a) => a.startsWith('--stage=')) ?? '').split('=')[1] ?? 'all';
   if (stage === 'finish') return finishStage();
 
   const recreate = process.argv.includes('--recreate');
-  if (vmExists(BASE_VM) && !recreate) {
-    console.log(`[host-vm] ${BASE_VM} 已存在。要重建请加 --recreate。`);
+  if (vmExists(PUBLISHED_VM) && !recreate) {
+    console.log(`[host-vm] ${PUBLISHED_VM} 已存在。要重建请加 --recreate。`);
     return;
   }
+  if (vmExists(BASE_VM) && !recreate)
+    throw new Error('Unfinished setup. Use --stage=finish or explicitly recreate the staging VM.');
   if (vmExists(BASE_VM)) {
     console.log(`[host-vm] 删除旧的 ${BASE_VM}`);
     tart(['delete', BASE_VM], { stdio: 'inherit' });
   }
-
-  ensureKey();
 
   // Both authorization and verification are performed using real helper functions, so the product must exist on the host side first.
   console.log('[host-vm] 宿主侧编译原生 helper');
@@ -78,17 +67,29 @@ async function main() {
   console.log(`[host-vm] 从 ${BASE_IMAGE} 克隆 ${BASE_VM}`);
   expectOk(tart(['clone', BASE_IMAGE, BASE_VM], { stdio: 'inherit' }), '克隆基础镜像失败');
   // Contract testing runs only one helper process. Providing sufficient resources is to ensure quick startup, not for computational power.
-  expectOk(tart(['set', BASE_VM, '--cpu', '4', '--memory', '8192']), '设置资源失败');
+  expectOk(
+    tart(['set', BASE_VM, '--cpu', '4', '--memory', '8192', '--disk-size', '64']),
+    '设置资源失败',
+  );
 
-  startVm(BASE_VM, repoRootPath());
+  startVm(BASE_VM, path.join(repoRootPath(), 'artifacts/desktop/native/mac-helper'), {
+    writable: false,
+  });
+  expectOk(
+    spawnSync(
+      'bash',
+      [
+        path.join(repoRootPath(), 'scripts/toolchain/scripts/host-vm/bootstrap-ssh.sh'),
+        BASE_VM,
+        keyPath,
+      ],
+      { encoding: 'utf8' },
+    ),
+    'Failed to initialize the host guest',
+  );
   const ip = guestIp(BASE_VM);
-  console.log(`[host-vm] 客机 IP ${ip}，等待 SSH`);
-  await waitForFirstBoot(ip);
-
-  installKey(ip);
   await waitForSsh(ip, { name: BASE_VM });
-
-  enablePasswordlessSudo(ip);
+  expectOk(guestExec(ip, 'sudo -n true'), 'The CI image needs noninteractive sudo');
   configureGuest(ip);
   installNode(ip);
 
@@ -149,52 +150,13 @@ function verifyGrant(ip) {
 function sealBaseImage() {
   console.log('[host-vm] 关闭客机，基础镜像定型');
   stopVm(BASE_VM);
-  console.log(`[host-vm] 基础镜像就绪：${BASE_VM}`);
-  console.log('[host-vm] 之后用 `pnpm run verify --gate macos-host` 跑宿主独占用例。');
-}
-
-/** First connection requires the default password for mirroring; after a successful connection, it switches to the key. */
-async function waitForFirstBoot(ip, timeoutMs = 300_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (guestExec(ip, 'true', { password: true }).status === 0) return;
-    await new Promise((resolve) => setTimeout(resolve, 5_000));
+  if (vmExists(PUBLISHED_VM)) {
+    if (!process.argv.includes('--recreate')) throw new Error('Refusing to replace existing base');
+    expectOk(tart(['delete', PUBLISHED_VM]), 'Failed to replace old host base');
   }
-  throw new Error('客机首次启动后 SSH 没有就绪');
-}
-
-function installKey(ip) {
-  const publicKey = readFileSync(`${keyPath}.pub`, 'utf8').trim();
-  console.log('[host-vm] 安装本机公钥');
-  expectOk(
-    guestExec(
-      ip,
-      `mkdir -p ~/.ssh && chmod 700 ~/.ssh && printf '%s\\n' ${JSON.stringify(publicKey)} >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys`,
-      { password: true },
-    ),
-    '安装公钥失败',
-  );
-}
-
-/**
- * Enable all subsequent sudo commands without password.
- *
- * In unattended execution, a sudo that prompts for a password will not report an error; it will simply hang quietly until it times out.
- * The phenomenon observed during troubleshooting is "stuck", not "permission denied". Let's resolve this uncertainty first.
- * Every subsequent step has only two possible outcomes: success or failure. The passenger aircraft is one-time use, and does not carry any confidential information.
- */
-function enablePasswordlessSudo(ip) {
-  console.log('[host-vm] 客机内启用免密 sudo');
-  const rule = `${GUEST_USER} ALL=(ALL) NOPASSWD: ALL`;
-  expectOk(
-    guestExec(
-      ip,
-      `printf '%s\\n' admin | sudo -S -p '' /bin/sh -c ` +
-        `"echo '${rule}' > /etc/sudoers.d/df-host-vm && chmod 440 /etc/sudoers.d/df-host-vm" && ` +
-        `sudo -n true`,
-    ),
-    '启用免密 sudo 失败',
-  );
+  expectOk(tart(['rename', BASE_VM, PUBLISHED_VM]), 'Failed to publish host base');
+  console.log(`[host-vm] 基础镜像就绪：${PUBLISHED_VM}`);
+  console.log('[host-vm] 之后用 `pnpm run verify --gate macos-host` 跑宿主独占用例。');
 }
 
 /**
@@ -206,6 +168,8 @@ function enablePasswordlessSudo(ip) {
 function configureGuest(ip) {
   console.log('[host-vm] 配置客机：永不休眠、永不锁屏');
   const steps = [
+    'sudo diskutil apfs resizeContainer disk0s2 0 || df -k /',
+    'sudo scutil --set LocalHostName df-macos-host-base',
     'sudo pmset -a sleep 0 displaysleep 0 disksleep 0',
     'sudo systemsetup -setcomputersleep Off',
     'defaults -currentHost write com.apple.screensaver idleTime -int 0',
@@ -219,46 +183,20 @@ function configureGuest(ip) {
   }
 }
 
-/**
- * The passenger aircraft only requires runtime, no toolchain is needed.
- *
- * The Swift helper is compiled by the host's `build:native` and then brought in through the shared directory, so on the client side
- * Don't install Xcode—skip the 2GB download and a whole set of configurations unrelated to the behavior being tested.
- */
+// Both guests use the same checksum-verified Node archive and pinned pnpm.
 function installNode(ip) {
-  const pnpmSpec = PNPM_SPEC.split('+')[0];
-  const pnpmVersion = pnpmSpec.slice('pnpm@'.length);
-  // The base image comes with Node, but does not include pnpm. Checking for Node will cause the entire section to be skipped.
-  // The missing issues will only be exposed as "pnpm: command not found" when running tests in the passenger aircraft.
-  const hasNode = guestExec(ip, `node --version | grep -Fxq "v${NODE_VERSION}"`).status === 0;
-  const hasPnpm = guestExec(ip, `pnpm --version | grep -Fxq "${pnpmVersion}"`).status === 0;
-  if (hasNode && hasPnpm) {
-    console.log('[host-vm] 客机已有可用的 Node 与 pnpm');
-    return;
-  }
-  if (hasNode) {
-    console.log(`[host-vm] 客机已有 Node，补装 ${pnpmVersion}`);
-    expectOk(
-      guestExec(ip, `sudo npm install -g --force ${pnpmSpec} && pnpm --version`, {
-        stdio: 'inherit',
-      }),
-      '安装 pnpm 失败',
-    );
-    return;
-  }
-  console.log(`[host-vm] 安装 Node ${NODE_VERSION} 与 ${pnpmVersion}`);
-  const tarball = `node-v${NODE_VERSION}-darwin-arm64`;
+  const pnpmVersion = PNPM_SPEC.split('+')[0].slice('pnpm@'.length);
+  const installer = readFileSync(
+    path.join(repoRootPath(), 'scripts/toolchain/scripts/e2e-vm/provision-base.sh'),
+    'utf8',
+  );
   expectOk(
     guestExec(
       ip,
-      `curl -fsSL https://nodejs.org/dist/v${NODE_VERSION}/${tarball}.tar.gz -o /tmp/node.tar.gz && ` +
-        `sudo mkdir -p /usr/local && ` +
-        `sudo tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 && ` +
-        `sudo /usr/local/bin/npm install -g --force ${pnpmSpec} && ` +
-        `/usr/local/bin/node --version && /usr/local/bin/pnpm --version`,
-      { stdio: 'inherit' },
+      `DF_NODE_VERSION=${NODE_VERSION} DF_PNPM_VERSION=${pnpmVersion} /bin/bash -s -- --toolchain-only`,
+      { input: installer, stdio: ['pipe', 'inherit', 'inherit'] },
     ),
-    '安装 Node 失败',
+    '安装 Node 与 pnpm 失败',
   );
 }
 
@@ -293,7 +231,7 @@ function printGrantInstructions(ip) {
 
 /** Let macOS decide who to include in the accessibility list. */
 function triggerAccessibilityPrompt(ip) {
-  const helper = `${GUEST_REPO}/artifacts/desktop/native/mac-helper/pressay-mac-helper`;
+  const helper = `${GUEST_REPO}/pressay-mac-helper`;
   guestExec(
     ip,
     `printf '%s\\n' '{"id":"1","cmd":"request-accessibility"}' | ${shellQuote(helper)}`,
@@ -312,7 +250,7 @@ function shellQuote(value) {
  * Consistent results observed in contract testing—writing additional probes would only create a gap where the probe passes but the test fails.
  */
 export function probeAccessibility(ip) {
-  const helper = `${GUEST_REPO}/artifacts/desktop/native/mac-helper/pressay-mac-helper`;
+  const helper = `${GUEST_REPO}/pressay-mac-helper`;
   const command =
     `printf '%s\\n%s\\n' '{"id":"1","cmd":"permissions"}' '{"id":"2","cmd":"watch-keys"}' ` +
     `| ${shellQuote(helper)}`;

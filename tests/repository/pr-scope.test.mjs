@@ -391,3 +391,133 @@ test('客户端版本状态、词典同步及领票调度变化只验证桌面�
   ])
     assert.deepEqual(scope(file).apps, ['desktop', 'mobile']);
 });
+
+test('根说明与仓库用例只触发仓库检查，混合修改保留所有应用和平台门禁', () => {
+  for (const file of [
+    'README.md',
+    'CONTRIBUTING.md',
+    'tests/repository/host-swift-probes.test.mjs',
+  ]) {
+    assert.deepEqual(ids(plan(file)), ['install', 'format:check', 'repository-tests']);
+    assert.deepEqual(ids(plan(file, 'apps/server/src/a.ts')), [
+      ...ids(plan('apps/server/src/a.ts')),
+      'repository-tests',
+    ]);
+  }
+  assert.equal(scope('tests/repository/unrecognized.mjs').full, true);
+  assert.equal(scope('scripts/verification/pr/run.mjs').full, true);
+  assert.equal(scope('README.md', 'pnpm-lock.yaml').full, true);
+});
+
+test('HarmonyOS 命令别名仅选择本端，依赖、其他脚本及无法识别的根配置回退全量', async () => {
+  const { harmonyAliasesOnly } = await import('../../scripts/verification/pr/scope.mjs');
+  const a = { scripts: { test: 'test' } },
+    b = { scripts: { ...a.scripts, 'harmony:dev': 'node apps/mobile/scripts/harmony.mjs dev' } };
+  assert.ok(harmonyAliasesOnly(a, b) && harmonyAliasesOnly(b, a));
+  assert.ok(!harmonyAliasesOnly(a, { ...b, dependencies: { x: '1' } }));
+  assert.ok(!harmonyAliasesOnly(a, { scripts: { ...b.scripts, test: 'other' } }));
+  assert.ok(!harmonyAliasesOnly(a, { scripts: { ...b.scripts, 'harmony:dev': 'something else' } }));
+  assert.ok(scope('package.json').full);
+  const selected = selectPullRequestScope(
+    [
+      'package.json',
+      'apps/mobile/scripts/harmony.mjs',
+      'apps/mobile/README.md',
+      'apps/desktop/tests/guards/macos-text-injector.test.ts',
+    ],
+    packages,
+    packages,
+    true,
+  );
+  assert.deepEqual(selected.apps, ['desktop', 'mobile']);
+  assert.deepEqual(selected.platforms, ['macos']);
+  const gates = ids(pressayPullRequestPlan(selected, packages));
+  for (const id of [
+    'harmony',
+    'macos-host',
+    'e2e',
+    'repository-tests',
+    'desktop:verify',
+    'mobile:verify',
+  ])
+    assert.ok(gates.includes(id));
+});
+
+test('产品测试与发布编排运行完整所属套件，真实客户端变更仍追加平台检查', () => {
+  for (const [file, gate] of [
+    ['tests/server/contract-fields.test.ts', 'test:product'],
+    ['scripts/distribution/transaction/run.mjs', 'test:release'],
+  ]) {
+    const steps = plan(file);
+    assert.equal(steps.find((s) => s.gateId === gate).rawCommand.args.at(-1), '--reporter=dot');
+    assert.ok(!ids(steps).includes('ios-host'));
+    assert.ok(ids(plan(file, 'apps/mobile/ios/Foo.swift')).includes('ios-host'));
+  }
+  assert.ok(scope('scripts/distribution/transaction/unknown.mjs').full);
+});
+
+test('Full 与全量 PR 都保留六应用、全部宿主、仓库测试和 HarmonyOS，构建只准备一次', () => {
+  const full = productVerificationPlan('pressay', { profile: 'full', packages });
+  const pr = plan('pnpm-lock.yaml');
+  for (const steps of [full, pr]) {
+    const gates = ids(steps);
+    for (const id of [
+      'app-deps-build',
+      'preflight',
+      'default',
+      'web-e2e',
+      'macos-host',
+      'ios-host',
+      'windows-helper',
+      'e2e',
+      'harmony',
+      'repository-tests',
+    ])
+      assert.equal(gates.filter((g) => g === id).length, 1, id);
+    assert.ok(gates.indexOf('app-deps-build') < gates.indexOf('preflight'));
+    assert.ok(
+      steps
+        .find((s) => s.gateId === 'preflight')
+        .rawCommand.args.includes('--dependencies-prepared'),
+    );
+    assert.equal(
+      steps.find((s) => s.gateId === 'default').environment.DF_PRESSAY_DEPENDENCIES_PREPARED,
+      '1',
+    );
+  }
+});
+
+test('Windows 通道、部署编排和证明规则分别执行宿主、完整发布回归和跨端包反查', () => {
+  const windows = ids(plan('scripts/toolchain/scripts/windows-host/channel.mjs'));
+  assert.ok(windows.includes('windows-helper') && windows.includes('repository-tests'));
+  assert.ok(!windows.includes('macos-host'));
+  const release = plan('scripts/toolchain/scripts/deployment/release.mjs');
+  assert.ok(ids(release).includes('desktop:verify') && ids(release).includes('repository-tests'));
+  assert.equal(
+    release.find((step) => step.gateId === 'test:release').rawCommand.args.at(-1),
+    '--reporter=dot',
+  );
+  const attestation = plan(
+    'scripts/distribution/transaction/attestation.mjs',
+    'apps/mobile/ios/Keyboard.swift',
+  );
+  assert.ok(ids(attestation).includes('ios-host'));
+  assert.equal(
+    attestation.find((step) => step.gateId === 'attestation').rawCommand.args.at(-1),
+    'verify:attestation:prepared',
+  );
+});
+
+test('局部格式检查使用整段 PR 基线，锁文件和全局格式配置变更仍检查全部文件', () => {
+  const base = 'a'.repeat(40);
+  const local = pressayPullRequestPlan(scope('apps/server/src/main.ts'), packages, base);
+  assert.deepEqual(local.find((step) => step.gateId === 'format:check').rawCommand.args.slice(-2), [
+    '--base',
+    base,
+  ]);
+  for (const path of ['pnpm-lock.yaml', '.prettierrc.json', '.prettierignore']) {
+    const full = pressayPullRequestPlan(scope(path), packages, base);
+    assert.ok(ids(full).includes('default'));
+    assert.ok(!full.some((step) => step.rawCommand.args.includes('--base')));
+  }
+});

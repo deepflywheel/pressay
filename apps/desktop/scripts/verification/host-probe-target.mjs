@@ -13,7 +13,10 @@ const fixture = fileURLToPath(
 
 /** The actual input target is managed by its own fixed IPC command, preventing the second debugging session from having control over the page lifecycle. */
 export async function launchInjectionTarget(directory) {
-  assertPressayDesktopExecution('df-host', fileURLToPath(new URL('../../../../', import.meta.url)));
+  assertPressayDesktopExecution(
+    'df-macos-host',
+    fileURLToPath(new URL('../../../../', import.meta.url)),
+  );
   const profile = path.join(directory, 'profile');
   mkdirSync(profile, { recursive: true });
   const child = spawn(

@@ -26,7 +26,7 @@ import { selectIOSSimulatorTarget } from '../platform-testing/ios-simulator.mjs'
  * Machine Routing (the verification rules): The host is marked as "not executed" if there is no corresponding runtime or execution environment.
  * Also indicate which loop determines that there is no issue; the execution environment exists but the probe fails, and this should not be disguised as no issue.
  * The named machine fails if a certain platform is declared as a mandatory capability and then missing (machine-capabilities.mjs).
- * The macOS desktop channel (df-e2e / df-host) has a host fallback, located in macos-routing.mjs.
+ * The macOS desktop channel (df-macos-e2e / df-macos-host) has a host fallback, located in macos-routing.mjs.
  */
 
 function probeFailure(reason, error) {

@@ -35,7 +35,6 @@ const publicPressayGatePlan = (target, platforms = null) =>
     }),
   );
 import { workspacePackages } from '../../scripts/toolchain/scripts/verification.mjs';
-import { execFileSync } from 'node:child_process';
 
 const directory = path.dirname(
   fileURLToPath(new URL('./pressay-gates.test.mjs', import.meta.url).href),
@@ -68,16 +67,16 @@ test('Pressay gate registry 唯一拥有完整 release 顺序和资源层级', (
   assert.deepEqual(pressayGateById('windows-helper').resources, ['windows-host', 'worktree']);
   assert.deepEqual(pressayGateById('windows-package').resources, ['windows-host', 'worktree']);
   assert.deepEqual(pressayGateById('macos-host').resources, [
-    'df-host',
+    'df-macos-host',
     'macos-desktop',
     'worktree',
   ]);
   assert.deepEqual(pressayGateById('macos-update').resources, [
-    'df-e2e',
+    'df-macos-e2e',
     'macos-desktop',
     'worktree',
   ]);
-  assert.deepEqual(pressayGateById('e2e').resources, ['df-e2e', 'macos-desktop', 'worktree']);
+  assert.deepEqual(pressayGateById('e2e').resources, ['df-macos-e2e', 'macos-desktop', 'worktree']);
   assert.deepEqual(PRESSAY_PREFLIGHT_RESOURCES, ['windows-host', 'worktree']);
   // Platform binding: iOS host and two Windows gateways were tested on machines without an execution environment;
   // The macOS desktop channel has host fallback, default acceptance, and website E2E execution, all of which are not bound.

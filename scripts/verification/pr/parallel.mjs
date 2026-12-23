@@ -1,3 +1,4 @@
+import { availableParallelism, totalmem } from 'node:os';
 import { Worker, workerData, isMainThread, parentPort } from 'node:worker_threads';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -45,7 +46,7 @@ export async function schedule(commands, run, limit) {
       // checks finish, the simulator and browser suite can run together.
       ...(['ios-host', 'macos-host', 'e2e'].includes(step.gateId) ? ['apple-host-compile'] : []),
       ...(['web-e2e', 'macos-host', 'e2e'].includes(step.gateId) ? ['browser-or-guest'] : []),
-      // Web coverage rebuilds the same Astro documentation output.
+      // Web coverage reads the same Astro documentation output.
       ...(['docs:verify', 'web:verify'].includes(step.gateId) ? ['docs-build'] : []),
     ],
   }));
@@ -123,7 +124,8 @@ if (!isMainThread && workerData?.prStep) {
 } else if (import.meta.main) {
   const [file, json] = process.argv.slice(2);
   const commands = JSON.parse(json);
-  schedule(commands, worker, hosts.has(commands[0].gateId) ? 3 : 2).then((results) => {
+  const capacity = availableParallelism() >= 12 && totalmem() >= 32 * 1024 ** 3 ? 3 : 2;
+  schedule(commands, worker, hosts.has(commands[0].gateId) ? 3 : capacity).then((results) => {
     writeFileSync(file, JSON.stringify(results), { flag: 'wx' });
   });
 }

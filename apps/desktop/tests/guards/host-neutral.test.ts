@@ -64,7 +64,7 @@ describe('分层的执行范围', () => {
     }
     const config = readFileSync(path.join(appRoot, 'vitest.host.config.ts'), 'utf8');
 
-    expect(config).toContain("assertPressayDesktopExecution('df-host'");
+    expect(config).toContain("assertPressayDesktopExecution('df-macos-host'");
   });
 
   it('verify 执行真实 collection 对账，而不是只检查脚本文本', () => {
@@ -83,7 +83,7 @@ describe('分层的执行范围', () => {
       'missing desktop context',
     );
     expect(desktopContext).toHaveBeenCalledWith(
-      'df-host',
+      'df-macos-host',
       path.resolve(appRoot, '../..') + path.sep,
     );
   });
@@ -99,7 +99,7 @@ describe('分层的执行范围', () => {
         'missing desktop context',
       );
       expect(desktopContext).toHaveBeenCalledWith(
-        'df-e2e',
+        'df-macos-e2e',
         path.resolve(appRoot, '../..') + path.sep,
       );
       vi.resetModules();
