@@ -398,3 +398,54 @@ it.each(['空终稿', '错误静音', '文件超时', '文件拒绝'])(
     }
   },
 );
+
+it.each(['none', 'forever'])(
+  '鸿蒙临时录音在保留期为 %s 时封口后可恢复，更新、列举与清理均不写入磁盘',
+  async (retention) => {
+    const { recordings, setRetention } = await fixture();
+    const { LocalRecorder } = await import(rootPath + '/pressay/LocalRecorder');
+    setRetention(retention);
+    const recorder = LocalRecorder.start(recordings, 'a', id, 'dictation', true);
+    recorder.append(Uint8Array.of(1, 2));
+    recorder.append(Uint8Array.of(3, 4));
+    expect(() => recordings.transcriptionSource('a', id)).toThrow();
+    expect(recorder.finish(true)).toMatchObject({ state: 'sealed', sampleCount: 2 });
+    expect(recordings.update('a', id, { taskId: id })).toMatchObject({ taskId: id });
+    expect(new Uint8Array(recordings.transcriptionSource('a', id))).toEqual(
+      Uint8Array.of(1, 2, 3, 4),
+    );
+    expect(recordings.list('a')).toEqual([]);
+    expect(recordings.audioBytes('a', id)).toBe(0);
+    expect(nodeFs.existsSync(recordings.directory('a', id))).toBe(false);
+    recorder.discard();
+    expect(recordings.read('a', id)).toBeNull();
+  },
+);
+
+it('鸿蒙同一账户重新登录后旧临时音频不能上传或转为持久历史', async () => {
+  const { recordings, store, setRetention } = await fixture();
+  const { LocalRecorder } = await import(rootPath + '/pressay/LocalRecorder');
+  setRetention('none');
+  const recorder = LocalRecorder.start(recordings, 'a', id, 'dictation', true);
+  recorder.append(new Uint8Array(640));
+  recorder.finish(true);
+  setRetention('forever');
+  store.writeState(store.authFile, JSON.stringify({ ...login, session: { accessToken: 'new' } }));
+  expect(() => recordings.transcriptionSource('a', id)).toThrow();
+  expect(recordings.read('a', id)).toBeNull();
+  expect(nodeFs.existsSync(recordings.directory('a', id))).toBe(false);
+});
+
+it('鸿蒙键盘取消任务会释放内存录音且不向历史报告录音标识', async () => {
+  const { session, store } = await activeVoice();
+  const { RecordingStore } = await import(rootPath + '/pressay/RecordingStore');
+  const { LocalRecorder } = await import(rootPath + '/pressay/LocalRecorder');
+  const recordings = new RecordingStore(store);
+  const recorder = LocalRecorder.start(recordings, 'a', id, 'command', true);
+  recorder.append(new Uint8Array(640));
+  Object.assign(session, { recorder, recording: { store: recordings, id } });
+  expect(session.recordingId).toBe('');
+  session.cancel();
+  expect(recordings.read('a', id)).toBeNull();
+  expect(nodeFs.existsSync(recordings.directory('a', id))).toBe(false);
+});

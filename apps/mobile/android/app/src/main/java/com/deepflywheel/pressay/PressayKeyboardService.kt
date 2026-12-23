@@ -939,7 +939,7 @@ class PressayKeyboardService :
     voiceConfirmed = true
     publishModel()
     // The translation process occurs during the T_confirm phase, when the start configuration is determined. No networking is allowed before confirmation, and the start signal is sent only after confirmation has been received.
-    voiceClient?.confirm(translationLanguage)
+    voiceClient?.confirm(translationLanguage, practice = hostIsSelf && PressayOnboardingCoach.current() != null)
   }
 
   private fun finishRecording(stopAtTicks: Long = android.os.SystemClock.uptimeMillis()) {

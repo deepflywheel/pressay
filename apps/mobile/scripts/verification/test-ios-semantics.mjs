@@ -198,6 +198,17 @@ func checkSwitchTutorialPolicy() {
     require(!atEnd("", "", ""), "无法读取素材时禁止删除")
     require(atEnd("旧正文", "", "\\n下一段", scope: .paragraph), "段落改写允许段落末尾保留下段")
     checkBrowserLoginSecrets()
+    let suite = "practice-" + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(100.0, forKey: "onboarding_coach_at")
+    for mode in ["dictation", "translation", "command"] {
+      defaults.set(mode, forKey: "onboarding_coach")
+      require(PressayPractice.current(defaults, now: 104.9) == mode, "引导练习标记有效时只用临时录音")
+      require(PressayPractice.current(defaults, now: 105) == nil, "引导练习标记过期后恢复历史偏好")
+    }
+    defaults.removeObject(forKey: "onboarding_coach")
+    require(PressayPractice.current(defaults, now: 101) == nil, "退出练习后立即停止使用练习标记")
     checkDefaultKeyboardFixtures()
     checkKeyboardRosterResolution()
     checkSwitchTutorialPolicy()

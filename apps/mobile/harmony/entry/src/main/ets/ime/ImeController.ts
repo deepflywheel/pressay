@@ -1991,7 +1991,13 @@ export class ImeController implements KeyboardActions {
         },
       },
       context ?? null,
-      { store: this.recordings, id: localId },
+      {
+        store: this.recordings,
+        id: localId,
+        practice:
+          this.hostBundle === this.context.applicationInfo.name &&
+          this.store.onboardingCoach() !== null,
+      },
     );
     this.session = session;
     this.run = {

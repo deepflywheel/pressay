@@ -25,9 +25,7 @@ describe('移动端首次引导与键盘权限', () => {
   it('iOS 未开启完全访问时即使读到练习标记也不得把打字面切成语音教学面', () => {
     const keyboard = code(read('ios/PressayKeyboard/KeyboardViewController.swift'));
     const coach = keyboard.split('private var onboardingCoach: String? {')[1]!.split('\n  }')[0]!;
-    expect(coach).toContain(
-      'guard hasFullAccess, !secureInput, let mode = defaults.string(forKey: "onboarding_coach")',
-    );
+    expect(coach).toContain('guard hasFullAccess, !secureInput else { return nil }');
     expect(keyboard).toContain('let coach = onboardingCoach');
     expect(keyboard).toContain('if coach != nil, roster.selected.isTyping');
   });
@@ -43,8 +41,9 @@ describe('移动端首次引导与键盘权限', () => {
     expect(runtime).toContain('PressayFirstResponder.current()?.textInputMode');
     const keyboard = code(read('ios/PressayKeyboard/KeyboardViewController.swift'));
 
-    expect(keyboard).toContain(
-      'Date().timeIntervalSince1970 - defaults.double(forKey: "onboarding_coach_at") < 5',
+    expect(keyboard).toContain('return PressayPractice.current(defaults)');
+    expect(code(read('ios/PressayMobile/PressayRecordingStore.swift'))).toContain(
+      'PressayPractice.current(PressayAppGroup.defaults) != nil || retention == "none"',
     );
     expect(keyboard).toContain('"coach": lastRenderedCoach.map { $0 as Any } ?? NSNull()');
     const module = code(

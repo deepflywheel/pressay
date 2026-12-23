@@ -21,7 +21,7 @@ export function fileFailure(code: string): Error {
  * sending and after the response (the account must not have changed).
  */
 export async function transcribeRecordingFile(
-  audioPath: string,
+  source: string | ArrayBuffer,
   grant: Record<string, unknown>,
   terms: unknown[],
   hints: unknown[],
@@ -31,8 +31,9 @@ export async function transcribeRecordingFile(
   if (grant.provider !== 'elevenlabs' || grant.model !== 'scribe_v2' || grant.region !== 'us')
     throw fileFailure('file_unknown');
   const secret = typeof grant.credentialSecret === 'string' ? grant.credentialSecret : '';
-  if (!secret || !fs.accessSync(audioPath)) throw fileFailure('file_unknown');
-  const audio = readFileBytes(audioPath);
+  if (!secret || (typeof source === 'string' && !fs.accessSync(source)))
+    throw fileFailure('file_unknown');
+  const audio = typeof source === 'string' ? readFileBytes(source) : source;
   const keyterms = [
     ...new Set(
       terms

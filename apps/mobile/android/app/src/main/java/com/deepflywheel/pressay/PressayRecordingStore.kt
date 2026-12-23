@@ -87,7 +87,7 @@ class PressayRecordingStore private constructor(private val context: Context) {
    * The keyboard main thread does not wait for this write operation: If it cannot write, mark the capture as a failure, which will be reported by the subsequent [append] operation.
    * [awaitManifest] For the native module thread of the host app: Wait for the manifest to be loaded into the database. If it fails, cancel the recording and throw an exception.
    */
-  fun begin(id: String, mode: String, expected: PressayAuthSnapshot? = null, allowTransient: Boolean = false, awaitManifest: Boolean = false): Boolean {
+  fun begin(id: String, mode: String, expected: PressayAuthSnapshot? = null, allowTransient: Boolean = false, awaitManifest: Boolean = false, practice: Boolean = false): Boolean {
     val snapshot = store.authSnapshot()
     check(expected == null || expected == snapshot)
     val owner = snapshot.ownerId ?: error("Recording owner unavailable")
@@ -96,7 +96,7 @@ class PressayRecordingStore private constructor(private val context: Context) {
     check(mode == "dictation" || mode == "command")
     require(UUID.fromString(id).toString() == id.lowercase())
     val manifest = JSONObject().put("version", 1).put("id", id).put("createdAt", Instant.now().toString()).put("mode", mode).put("state", "capturing").put("sampleCount", 0)
-    if (retention == "none") {
+    if (practice || retention == "none") {
       if (!allowTransient) return false
       check(synchronized(lock) { !captures.containsKey(id) && !transient.containsKey(id) })
       val encoder = RecordingCodec.open(null)

@@ -295,7 +295,11 @@ export class ImeVoiceSession {
      */
     private readonly context: Record<string, unknown> | null = null,
     /** Local safety recording of this run (id = the run's local id); null when recording is not possible. */
-    private readonly recording: { store: RecordingStore; id: string } | null = null,
+    private readonly recording: {
+      store: RecordingStore;
+      id: string;
+      practice?: boolean;
+    } | null = null,
   ) {}
 
   private recorder: LocalRecorder | null = null;
@@ -303,7 +307,7 @@ export class ImeVoiceSession {
 
   /** Id of the local recording kept for this run, or '' when none. */
   get recordingId(): string {
-    return this.recordingDiscarded ? '' : (this.recorder?.id ?? '');
+    return this.recordingDiscarded || this.recorder?.memoryOnly ? '' : (this.recorder?.id ?? '');
   }
   private recordingDiscarded = false;
 
@@ -536,6 +540,7 @@ export class ImeVoiceSession {
         auth.ownerId,
         this.recording.id,
         mode === 'command' ? 'command' : 'dictation',
+        this.recording.practice === true || this.recording.store.retention(auth.ownerId) === 'none',
       );
       for (const chunk of this.preReady) this.recorder?.append(chunk);
     }
@@ -2130,7 +2135,7 @@ export class ImeVoiceSession {
     const terms = Array.isArray(granted.terms) ? (granted.terms as unknown[]) : [];
     this.diagnostics.reportFile('request');
     const text = await transcribeRecordingFile(
-      recordings.audioFile(auth.ownerId, id),
+      recordings.transcriptionSource(auth.ownerId, id),
       grant,
       terms,
       spoken,
@@ -2192,7 +2197,7 @@ export class ImeVoiceSession {
         wordCount: refined.wordCount,
         detectedLanguage: refined.detectedLanguage,
         durationMs,
-        recordingId: id,
+        recordingId: this.recordingId,
       };
     } catch {
       // The model could not refine it: hand over the recognised text itself, marked as such.
@@ -2204,7 +2209,7 @@ export class ImeVoiceSession {
         wordCount: countWords(text),
         detectedLanguage: null,
         durationMs,
-        recordingId: id,
+        recordingId: this.recordingId,
       };
     }
   }
@@ -2338,6 +2343,7 @@ export class ImeVoiceSession {
     this.ticketHedge = null;
     // The losing (or orphaned) file attempt is dropped: its result can never reach the keyboard.
     this.cancelFileAttempt();
+    if (this.recorder?.memoryOnly) this.recorder.discard();
     // Terminal snapshot: what asrDiagnostics() reports on the run-terminal product events.
     const diagnostics = this.diagnostics.freeze();
     hilog.info(0x5052, 'PressayIme', 'asr diagnostics: %{public}s', JSON.stringify(diagnostics));

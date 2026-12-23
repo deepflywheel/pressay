@@ -37,12 +37,18 @@ export class LocalRecorder {
       }
       this.file = null;
     }
-    this.recordings.remove(this.ownerId, this.id);
+    if (this.memoryOnly) this.recordings.discardTransient(this.id);
+    else this.recordings.remove(this.ownerId, this.id);
   }
 
   /** A removed path stays absent for this UUID even if retention was re-enabled between two frames. */
   private writable(): boolean {
     if (this.revoked) return false;
+    if (this.memoryOnly) {
+      if (this.recordings.read(this.ownerId, this.id)) return true;
+      this.discard();
+      return false;
+    }
     if (
       !fs.accessSync(this.recordings.audioFile(this.ownerId, this.id)) ||
       this.recordings.retention(this.ownerId) === 'none'
@@ -59,7 +65,8 @@ export class LocalRecorder {
     readonly ownerId: string,
     readonly id: string,
     encoder: number,
-    file: fs.File,
+    file: fs.File | null,
+    readonly memoryOnly = false,
   ) {
     this.encoder = encoder;
     this.file = file;
@@ -71,7 +78,15 @@ export class LocalRecorder {
     ownerId: string,
     id: string,
     mode: RecordingMode,
+    memoryOnly = false,
   ): LocalRecorder | null {
+    if (memoryOnly) {
+      if (!recordings.beginTransient(ownerId, id, mode)) return null;
+      const encoder = codec.open();
+      if (encoder !== null) return new LocalRecorder(recordings, ownerId, id, encoder, null, true);
+      recordings.discardTransient(id);
+      return null;
+    }
     if (!recordings.begin(ownerId, id, mode)) return null;
     const encoder = codec.open();
     if (encoder === null) {
@@ -97,7 +112,7 @@ export class LocalRecorder {
 
   /** Append 16 kHz mono s16le PCM. A failure stops recording; the run itself goes on. */
   append(pcm: Uint8Array): void {
-    if (this.failed || this.encoder === null || this.file === null || pcm.byteLength === 0) return;
+    if (this.failed || this.encoder === null || pcm.byteLength === 0) return;
     if (!this.writable() || this.samples + pcm.byteLength / 2 > MAX_SAMPLES) return;
     const pages = codec.write(
       this.encoder,
@@ -122,7 +137,7 @@ export class LocalRecorder {
    */
   finish(complete: boolean, extra: Record<string, unknown> = {}): RecordingManifest | null {
     if (this.encoder === null || !this.writable()) return null;
-    if (!this.failed && this.file !== null) {
+    if (!this.failed && (this.memoryOnly || this.file !== null)) {
       const tail = codec.finish(this.encoder);
       if (tail === null || !this.writePages(tail)) this.failed = true;
     }
@@ -155,6 +170,7 @@ export class LocalRecorder {
 
   private writePages(pages: ArrayBuffer): boolean {
     if (pages.byteLength === 0) return true;
+    if (this.memoryOnly) return this.recordings.appendTransient(this.ownerId, this.id, pages);
     try {
       return fs.writeSync(this.file!.fd, pages) === pages.byteLength;
     } catch {
