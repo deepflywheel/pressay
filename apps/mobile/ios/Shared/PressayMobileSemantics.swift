@@ -1,5 +1,15 @@
 import Foundation
 
+/// Both the keyboard and the recording writer use the same short-lived practice marker.
+enum PressayPractice {
+  static func current(_ defaults: UserDefaults, now: TimeInterval = Date().timeIntervalSince1970) -> String? {
+    let age = now - defaults.double(forKey: "onboarding_coach_at")
+    guard age >= 0, age < 5, let mode = defaults.string(forKey: "onboarding_coach"),
+          mode == "dictation" || mode == "translation" || mode == "command" else { return nil }
+    return mode
+  }
+}
+
 /** The asynchronous result is only visible to the host level that initiated it. */
 enum PressayHostSessionPolicy {
   static func accepts(expectedGeneration: Int, currentGeneration: Int, visible: Bool) -> Bool {

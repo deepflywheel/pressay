@@ -787,10 +787,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    */
   private var onboardingCoach: String? {
     // A readable practice marker must never replace the typing fallback without Full Access.
-    guard hasFullAccess, !secureInput, let mode = defaults.string(forKey: "onboarding_coach"),
-          mode == "dictation" || mode == "translation" || mode == "command",
-          Date().timeIntervalSince1970 - defaults.double(forKey: "onboarding_coach_at") < 5 else { return nil }
-    return mode
+    guard hasFullAccess, !secureInput else { return nil }
+    return PressayPractice.current(defaults)
   }
 
   /// The marker appears, causing a switch to the voice interface (the selection is remembered as if the user has swiped over it), and the model is pushed back. Removing or expiring the marker also triggers a re-push, and the mask disappears accordingly.

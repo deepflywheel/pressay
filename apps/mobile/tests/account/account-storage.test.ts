@@ -255,7 +255,7 @@ describe('移动端账户存储与历史', () => {
     // Entry point for the keyboard main thread: Account library access only occurs in tasks assigned to the account queue.
     const begin = body(
       store,
-      'fun begin(id: String, mode: String, expected: PressayAuthSnapshot? = null, allowTransient: Boolean = false, awaitManifest: Boolean = false): Boolean',
+      'fun begin(id: String, mode: String, expected: PressayAuthSnapshot? = null, allowTransient: Boolean = false, awaitManifest: Boolean = false, practice: Boolean = false): Boolean',
     );
     let beginOnCaller = begin;
     for (const queued of [...blocks(begin, 'accounts.await {'), ...blocks(begin, 'accounts.run {')])
@@ -305,7 +305,7 @@ describe('移动端账户存储与历史', () => {
       'accounts.run { runCatching { removeStored(owner, id) }',
     );
     expect(voice).toContain(
-      'localRecording = recordings.begin(runId, config.optString("mode", "dictation"), runAuthSnapshot, allowTransient = true)',
+      'localRecording = recordings.begin(runId, config.optString("mode", "dictation"), runAuthSnapshot, allowTransient = true, practice = practice)',
     );
 
     // Scheduled cleanup is queued in the account queue; accounts not migrated to the current version of the account database will be skipped this round. The host app will migrate them during the read list process.

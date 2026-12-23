@@ -586,7 +586,11 @@ class PressayRecordingStoreTest : InstrumentationTestCase() {
     }
   }
 
-  fun test_关闭历史保留时允许临时录音且不创建文件() {
+  fun test_关闭历史保留时允许临时录音且不创建文件() = verifyTransientRecording("none", false)
+
+  fun test_永久保存时引导练习录音只供本次恢复且不创建文件() = verifyTransientRecording("forever", true)
+
+  private fun verifyTransientRecording(retention: String, practice: Boolean) {
     val context = instrumentation.targetContext
     val store = PressayStore.forContext(context)
     val recordings = PressayRecordingStore.forContext(context)
@@ -596,8 +600,8 @@ class PressayRecordingStoreTest : InstrumentationTestCase() {
     val auth = JSONObject().put("userId", owner).put("session", JSONObject().put("accessToken", "memory-token"))
     try {
       assertTrue(store.writeAtomic(store.authFile, auth.toString()))
-      assertTrue(store.writeAtomic(store.accountFile(owner), JSONObject().put("preferences", JSONObject().put("historyRetention", "none")).toString()))
-      assertTrue(recordings.begin(id, "command", PressayAuthSnapshot.of(auth), allowTransient = true))
+      assertTrue(store.writeAtomic(store.accountFile(owner), JSONObject().put("preferences", JSONObject().put("historyRetention", retention)).toString()))
+      assertTrue(recordings.begin(id, "command", PressayAuthSnapshot.of(auth), allowTransient = true, practice = practice))
       repeat(10) { recordings.append(id, ByteArray(640), 640) }
       assertEquals(3200L, recordings.seal(id)?.getLong("sampleCount"))
       val bytes = recordings.transcriptionBytes(id)!!

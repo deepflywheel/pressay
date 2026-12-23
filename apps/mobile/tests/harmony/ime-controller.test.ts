@@ -59,6 +59,8 @@ async function prepared({ keyboardVisible = false } = {}) {
   const insertText = vi.fn(async (_text: string) => false);
   const controller = Object.assign(Object.create(ImeController.prototype), {
     keyboardVisible,
+    context: { applicationInfo: { name: 'pressay' } },
+    hostBundle: 'external',
     client: { insertText },
     store: {
       authSnapshot: () => ({ ...auth }),

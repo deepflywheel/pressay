@@ -275,7 +275,7 @@ export class PressayMobileRuntimeModule extends TurboModule {
     const recordings = new RecordingStore(this.store);
     if (recordings.retention(ownerId) === 'none') {
       for (const recorder of appRecorders.values()) {
-        if (recorder.ownerId === ownerId) recorder.discard();
+        if (recorder.ownerId === ownerId && !recorder.memoryOnly) recorder.discard();
       }
       recordings.list(ownerId);
     }

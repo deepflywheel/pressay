@@ -65,15 +65,27 @@ export class PressayRecordingStoreModule extends TurboModule {
     return true;
   }
 
-  /** Retention "none" keeps no file; a memory-only recording is not supported here, so there is no fallback. */
+  /** When history is off, the current run can still use automatic recovery without a file. */
   async beginTransient(id: string, mode: string, token: string): Promise<boolean> {
     await this.ready;
     const owner = this.owner(token);
-    if (this.recordings.retention(owner) === 'none') return false;
-    return this.begin(id, mode, token);
+    if (this.recordings.retention(owner) !== 'none') return this.begin(id, mode, token);
+    if (mode !== 'dictation' && mode !== 'command') return false;
+    const recorder = LocalRecorder.start(this.recordings, owner, id, mode, true);
+    if (!recorder) return false;
+    appRecorders.set(id, recorder);
+    return true;
   }
 
-  async discardTransient(_id: string): Promise<void> {}
+  async discardTransient(id: string): Promise<void> {
+    await this.ready;
+    const recorder = appRecorders.get(id);
+    if (recorder?.memoryOnly) {
+      appRecorders.delete(id);
+      recorder.discard();
+    }
+    this.recordings.discardTransient(id);
+  }
 
   async seal(id: string, complete: boolean): Promise<string | null> {
     await this.ready;
@@ -123,7 +135,7 @@ export class PressayRecordingStoreModule extends TurboModule {
     const owner = this.owner(token);
     if (this.uploads.has(id)) throw failure('file_unknown');
     return transcribeRecordingFile(
-      this.recordings.audioFile(owner, id),
+      this.recordings.transcriptionSource(owner, id),
       JSON.parse(grantJson) as Record<string, unknown>,
       JSON.parse(termsJson) as unknown[],
       JSON.parse(hintsJson) as unknown[],

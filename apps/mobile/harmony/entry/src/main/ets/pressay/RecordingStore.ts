@@ -67,6 +67,75 @@ export const PATCHABLE_KEYS = [
 export class RecordingStore {
   constructor(private readonly store: PressayStore) {}
 
+  // One run owns its transient pages. They never participate in directory enumeration or feedback.
+  private readonly transient = new Map<
+    string,
+    {
+      owner: string;
+      token: string;
+      manifest: RecordingManifest;
+      pages: ArrayBuffer[];
+      bytes: number;
+    }
+  >();
+
+  beginTransient(owner: string, id: string, mode: RecordingMode): boolean {
+    const auth = this.store.authSnapshot();
+    if (auth.ownerId !== owner || !auth.accessToken || !UUID.test(id) || this.transient.has(id))
+      return false;
+    this.transient.set(id, {
+      owner,
+      token: auth.accessToken,
+      manifest: {
+        version: 1,
+        id,
+        mode,
+        createdAt: new Date().toISOString(),
+        state: 'capturing',
+        sampleCount: 0,
+      },
+      pages: [],
+      bytes: 0,
+    });
+    return true;
+  }
+
+  private current(owner: string, id: string) {
+    const run = this.transient.get(id);
+    if (!run || run.owner !== owner) return null;
+    const auth = this.store.authSnapshot();
+    if (auth.ownerId === owner && auth.accessToken === run.token) return run;
+    this.discardTransient(id);
+    return null;
+  }
+
+  discardTransient(id: string): void {
+    this.transient.delete(id);
+  }
+
+  appendTransient(owner: string, id: string, page: ArrayBuffer): boolean {
+    const run = this.current(owner, id);
+    if (!run || run.manifest.state !== 'capturing' || run.bytes + page.byteLength > MAX_AUDIO_BYTES)
+      return false;
+    run.pages.push(page);
+    run.bytes += page.byteLength;
+    return true;
+  }
+
+  transcriptionSource(owner: string, id: string): string | ArrayBuffer {
+    if (!this.transient.has(id)) return this.audioFile(owner, id);
+    const run = this.current(owner, id);
+    if (!run || run.manifest.state !== 'sealed' || run.manifest.cancelled || !run.bytes)
+      throw new Error('recording_unavailable');
+    const audio = new Uint8Array(run.bytes);
+    let offset = 0;
+    for (const page of run.pages) {
+      audio.set(new Uint8Array(page), offset);
+      offset += page.byteLength;
+    }
+    return audio.buffer;
+  }
+
   directory(ownerId: string, id: string): string {
     return `${this.root(ownerId)}/${id}`;
   }
@@ -110,6 +179,7 @@ export class RecordingStore {
   }
 
   read(ownerId: string, id: string): RecordingManifest | null {
+    if (this.transient.has(id)) return this.current(ownerId, id)?.manifest ?? null;
     if (!UUID.test(id)) return null;
     try {
       const value = JSON.parse(
@@ -122,6 +192,12 @@ export class RecordingStore {
   }
 
   write(ownerId: string, manifest: RecordingManifest): boolean {
+    if (this.transient.has(manifest.id)) {
+      const run = this.current(ownerId, manifest.id);
+      if (!run) return false;
+      run.manifest = manifest;
+      return true;
+    }
     return this.store.writeAtomic(
       this.manifestFile(ownerId, manifest.id),
       JSON.stringify(manifest),
@@ -159,6 +235,7 @@ export class RecordingStore {
       state: complete ? 'sealed' : 'incomplete',
       sampleCount: Math.max(0, Math.round(sampleCount)),
     };
+    if (this.transient.has(id)) return this.write(ownerId, next) ? next : null;
     const hash = sha256File(this.audioFile(ownerId, id));
     if (hash) next.sha256 = hash;
     else delete next.sha256;
@@ -216,6 +293,10 @@ export class RecordingStore {
    * abandon can still be reported later (Android `remove`).
    */
   remove(ownerId: string, id: string): void {
+    if (this.transient.has(id)) {
+      if (this.transient.get(id)?.owner === ownerId) this.discardTransient(id);
+      return;
+    }
     const manifest = this.read(ownerId, id);
     if (!manifest) {
       this.deleteDirectory(ownerId, id);

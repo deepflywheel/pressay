@@ -139,7 +139,7 @@ describe('移动端语音键与宿主编辑', () => {
     );
     const prepareFunction = voiceClient
       .split('fun prepare(')[1]
-      .split('fun confirm(outputLanguage: String? = null) {')[0];
+      .split('fun confirm(outputLanguage: String? = null, practice: Boolean = false) {')[0];
 
     expect(gradle).toContain('applicationId "com.deepflywheel.pressay"');
     expect(gradle).not.toContain('signingConfig signingConfigs.debug\n            minifyEnabled');
@@ -177,7 +177,11 @@ describe('移动端语音键与宿主编辑', () => {
     const confirmAndroid = keyboard
       .split('private fun confirmRecording()')[1]!
       .split('\n  }\n')[0]!;
-    expectAppearsBefore(confirmAndroid, 'start()', 'voiceClient?.confirm(translationLanguage)');
+    expectAppearsBefore(
+      confirmAndroid,
+      'start()',
+      'voiceClient?.confirm(translationLanguage, practice = hostIsSelf && PressayOnboardingCoach.current() != null)',
+    );
     expect(keyboard).not.toContain('VOICE_COMMIT_DELAY_MS');
     expect(keyboard).not.toContain('VOICE_LOCK_TAP_MS');
     // Unique Voice Surface: Actions and freeze selection are frozen in one T_press; the final state automatically commits commitText
@@ -212,7 +216,9 @@ describe('移动端语音键与宿主编辑', () => {
       /hasDataSendingConsent[\s\S]*PressayCapturePrerequisites[\s\S]*readSelectionOnce\(\)[\s\S]*pendingCapture = \{[\s\S]*client\.prepare/,
     );
     // T_confirm is frozen and handed over to the voice task upon confirmation; normal clicks will pass null.
-    expect(keyboard).toContain('voiceClient?.confirm(translationLanguage)');
+    expect(keyboard).toContain(
+      'voiceClient?.confirm(translationLanguage, practice = hostIsSelf && PressayOnboardingCoach.current() != null)',
+    );
     expect(prepareFunction).not.toContain('createTicket(');
     expect(prepareFunction).not.toContain('openWebSocket(');
     // Host writing is only performed during oral narration and when instructions are properly delivered; the fallback is only a copy.

@@ -580,11 +580,11 @@ class PressayVoiceClient(
    * The target language for running in `T_confirm` is `start`, and it is not released until confirmed.
    * The server only recognizes the output language specified in `start`, so it should be written into the configuration before networking. Oral instructions and commands are not transmitted, so `auto` should be maintained.
    */
-  fun confirm(outputLanguage: String? = null) {
+  fun confirm(outputLanguage: String? = null, practice: Boolean = false) {
     if (!recording.get() || confirmed || stopped) return
     if (outputLanguage != null) config.put("outputLanguage", outputLanguage)
     try {
-      localRecording = recordings.begin(runId, config.optString("mode", "dictation"), runAuthSnapshot, allowTransient = true)
+      localRecording = recordings.begin(runId, config.optString("mode", "dictation"), runAuthSnapshot, allowTransient = true, practice = practice)
       synchronized(audioLock) {
         val candidate = preReadyAudio.toByteArray()
         if (localRecording && candidate.isNotEmpty()) recordings.append(runId, candidate, candidate.size)
