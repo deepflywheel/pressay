@@ -146,27 +146,48 @@ export function releaseChecks(
     },
     {
       name: 'Git 远端',
-      fix: '确认能从 origin 取到 main（SSH 被拒时可临时让 git 走 HTTPS + gh 凭据）。',
-      run: () => deps.gitRemote(),
+      fix: '先推送候选，确认 origin 有直接指向该 HEAD 的分支或标签。',
+      run: () => deps.gitRemote(head),
     },
     {
       name: 'AWS 凭据（JS SDK）',
       fix: '执行 aws sso login --profile $AWS_PROFILE；CLI 有角色缓存，CLI 能用不代表 SDK 能用。',
       run: () => deps.awsSdkCredentials(),
     },
-    {
-      name: '现网提交是候选祖先',
-      blocking: true,
-      fix: '把现网提交并入候选（git merge -s ours <现网提交>），内容不变；发布收尾合回 main 时不得丢掉它。现网提交只在拆仓前的仓库里时，由父仓库声明拆分基线（DF_PRESSAY_BASELINE_ROOT 与 DF_PRESSAY_HISTORICAL_PATHS 的 splitRef／splitRoot），不得把那段历史并入本仓库。',
-      run: async () => {
-        const previous = await deps.productionHead();
-        if (!(await deps.isAncestor(previous, head)))
-          throw new Error(`现网 ${previous.slice(0, 9)} 不是候选 ${head.slice(0, 9)} 的祖先`);
-      },
-    },
+    scope.backend
+      ? {
+          name: '现网回滚镜像',
+          blocking: true,
+          fix: '核对 ECS 任务修订和 ECR 镜像摘要，现网改变后重新演练。',
+          run: async () => {
+            const runtime = await deps.productionRuntime();
+            if (
+              !/^sha256:[a-f0-9]{64}$/u.test(runtime.digest) ||
+              !runtime.taskDefinition ||
+              !/^[a-f0-9]{40}$/u.test(runtime.gitRef) ||
+              !runtime.releaseId ||
+              (manifest &&
+                (manifest.rollbackTaskDefinition !== runtime.taskDefinition ||
+                  manifest.rollbackRelease !== runtime.releaseId ||
+                  manifest.previousHead !== runtime.gitRef ||
+                  manifest.rollbackDigest !== runtime.digest))
+            )
+              throw new Error('回滚镜像信息缺失或已变化');
+          },
+        }
+      : {
+          name: '现网提交是候选祖先',
+          blocking: true,
+          fix: '把现网提交并入候选（git merge -s ours <现网提交>），内容不变；发布收尾合回 main 时不得丢掉它。现网提交只在拆仓前的仓库里时，由父仓库声明拆分基线（DF_PRESSAY_BASELINE_ROOT 与 DF_PRESSAY_HISTORICAL_PATHS 的 splitRef／splitRoot），不得把那段历史并入本仓库。',
+          run: async () => {
+            const previous = await deps.productionHead();
+            if (!(await deps.isAncestor(previous, head)))
+              throw new Error(`现网 ${previous.slice(0, 9)} 不是候选 ${head.slice(0, 9)} 的祖先`);
+          },
+        },
     {
       name: '生产登录会话',
-      fix: '在本机正式版 Pressay 登录（auth.json 的 /me 必须 200）。',
+      fix: '检查发布探针专用会话和 /me 响应，不读取桌面登录状态。',
       run: () => deps.productionLogin(),
     },
   ];
