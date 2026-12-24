@@ -207,17 +207,21 @@ describe('Hub 信息架构', () => {
     }
   });
 
-  it('空状态使用灰色图标加标题与说明，不放品牌符号；确认框保留右上角关闭', () => {
+  it('空状态使用圆形底图标加标题与说明，不放品牌符号；确认框保留右上角关闭', () => {
     const empty = pageLayoutSource.slice(
       pageLayoutSource.indexOf('export function EmptyState'),
       pageLayoutSource.indexOf('export function SegmentedTabs'),
     );
 
-    expect(empty).toContain('className="mb-2 flex items-center justify-center text-muted"');
+    expect(empty).toContain(
+      'className="mb-2 flex size-14 shrink-0 items-center justify-center rounded-full bg-default text-foreground"',
+    );
     expect(empty).toContain(
       '<div className="text-base font-semibold text-foreground">{title}</div>',
     );
-    expect(empty).toContain('<p className="max-w-[320px] text-sm text-muted">{description}</p>');
+    expect(empty).toContain(
+      'className="max-w-[320px] text-pretty text-sm leading-relaxed text-muted"',
+    );
     expect(empty).not.toContain('PressayMark');
     expect(
       historySource.match(/<EmptyState\s+icon=\{<HistoryIcon size=\{20\} \/>\}/gu),

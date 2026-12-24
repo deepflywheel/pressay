@@ -490,10 +490,10 @@ describe('iOS 语音唤起与宿主回程', () => {
     expect(provider).toContain('keyboardVoiceSession');
     expect(router).toContain('<KeyboardReturnScreen session={keyboardVoiceSession}');
     expect(guide).toContain('滑回原 App 继续');
-    expect(guide).toContain('点按开始连续口述，再次点按停止');
+    expect(guide).toContain('mobile.keyboard_return.more');
     // System gesture slides right along the bottom bar: the arrow is drawn in shape, pointing right, no longer using character form (once pointed left and out of alignment with the bar).
     expect(guide).not.toMatch(/[‹←]/u);
-    // The arrow represents the gesture that the user will perform, highlighted in blue; the status is only described in text, and if not indicated, it may be misinterpreted as a colored dot indicating a recording instruction.
+    // The gesture uses the foreground in both appearances and stays separate from recording status.
     expect(guide).toContain('borderLeftColor: theme.foreground');
     expect(guide).not.toMatch(/statusDot|theme\.success/u);
   });
@@ -505,6 +505,6 @@ describe('iOS 语音唤起与宿主回程', () => {
     expect(guide).not.toContain('mobile.keyboard_return.refining_direct_body');
     expect(guide).toContain('mobile.keyboard_return.refining_direct_status');
     expect(guide).not.toContain('编辑区');
-    expect(guide).toContain('点按开始连续口述，再次点按停止。');
+    expect(guide).not.toContain('点按开始连续口述，再次点按停止。');
   });
 });

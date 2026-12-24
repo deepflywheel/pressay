@@ -16,12 +16,19 @@ export function EmptyState({
 }): ReactNode {
   return (
     <HeroEmptyState className="flex flex-col items-center justify-center min-h-full gap-2 px-6 py-6 text-center">
-      <span aria-hidden className="mb-2 flex items-center justify-center text-muted">
+      <span
+        aria-hidden
+        className="mb-2 flex size-14 shrink-0 items-center justify-center rounded-full bg-default text-foreground"
+      >
         {icon}
       </span>
       <div className="flex flex-col gap-1">
         <div className="text-base font-semibold text-foreground">{title}</div>
-        {description ? <p className="max-w-[320px] text-sm text-muted">{description}</p> : null}
+        {description ? (
+          <p className="max-w-[320px] text-pretty text-sm leading-relaxed text-muted">
+            {description}
+          </p>
+        ) : null}
       </div>
       {children}
     </HeroEmptyState>
