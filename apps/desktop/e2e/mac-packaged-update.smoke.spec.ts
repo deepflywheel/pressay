@@ -46,6 +46,11 @@ test('当前源码的 Developer ID 签名旧版经 Squirrel/ShipIt 升级并由�
   test.setTimeout(300_000);
   const sourceRoot = process.env['PRESSAY_UPDATE_SMOKE_ROOT'];
   if (!sourceRoot) throw new Error('必须由专用打包态门禁传入 PRESSAY_UPDATE_SMOKE_ROOT');
+  const production = process.env['PRESSAY_UPDATE_TARGET'] === 'production';
+  const profile = path.join(homedir(), 'Library/Application Support/Pressay');
+  if (production && lstatSync(profile, { throwIfNoEntry: false })) {
+    throw new Error('正式 ZIP 必须在没有现有 Pressay 数据的全新客机中启动');
+  }
   const manifest = JSON.parse(
     readFileSync(path.join(sourceRoot, 'build-manifest.json'), 'utf8'),
   ) as SmokeManifest;
@@ -195,9 +200,34 @@ test('当前源码的 Developer ID 签名旧版经 Squirrel/ShipIt 升级并由�
     await expect
       .poll(() => runningBundlePids(executable).some((pid) => pid !== oldPid), { timeout: 60_000 })
       .toBe(true);
-    await expect
-      .poll(() => requested.has(`pressay-macos/${newArtifact.version}`), { timeout: 60_000 })
-      .toBe(true);
+    if (production) {
+      // The unmodified production ZIP uses its own profile and never calls the loopback feed.
+      // Require a renderer parented by the relaunched executable in this disposable guest.
+      await expect
+        .poll(
+          () => {
+            if (!existsSync(profile)) return false;
+            const pids = runningBundlePids(executable).filter((pid) => pid !== oldPid);
+            return execFileSync('ps', ['-axo', 'ppid=,command='], { encoding: 'utf8' })
+              .split('\n')
+              .some((line) => {
+                const match = /^\s*(\d+)\s+(.+)$/u.exec(line);
+                return (
+                  match &&
+                  pids.includes(Number(match[1])) &&
+                  match[2]?.startsWith(bundle + '/') &&
+                  match[2].includes('--type=renderer')
+                );
+              });
+          },
+          { timeout: 60_000 },
+        )
+        .toBe(true);
+    } else {
+      await expect
+        .poll(() => requested.has(`pressay-macos/${newArtifact.version}`), { timeout: 60_000 })
+        .toBe(true);
+    }
     assertBundle(bundle, newArtifact.version);
     expect(readFileSync(credentialsPath, 'utf8')).toBe(credentials);
     await expect

@@ -36,6 +36,7 @@ if (!args.length) run('pnpm', ['--dir', appRoot, 'run', 'package:mac:update-smok
 
 let gateStatus = 1;
 if (route.route === 'host') {
+  if (args.length) throw new Error('正式 ZIP 重启验收需要隔离的 macOS 客机');
   console.warn(
     `[pressay-update] ${route.localHostName} 没有 df-macos-e2e 客机，回退宿主；` +
       '测试会安装并启动临时 Pressay.app',
@@ -67,6 +68,7 @@ if (route.route === 'host') {
         '--',
         'env',
         `PRESSAY_UPDATE_SMOKE_ROOT=${guestArtifacts}`,
+        `PRESSAY_UPDATE_TARGET=${args.length ? 'production' : 'smoke'}`,
         `DF_PRESSAY_MAC_SIGNING_IDENTITY=${signingIdentity}`,
         './node_modules/.bin/playwright',
         'test',
