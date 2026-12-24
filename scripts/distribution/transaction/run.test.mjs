@@ -7,6 +7,7 @@ import {
   awaitAlignedDownloads,
   checkRegressions,
   defaultGateReusable,
+  releaseProbeToken,
   rehearseOrigins,
   repinReleaseGates,
   runRelease,
@@ -267,5 +268,27 @@ test('重入逐项核对回归及逐例复核原始结果，进入发布前必�
   } finally {
     vi.unstubAllEnvs();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('probe sessions must be private, pinned to one origin and separate from drills', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'probe-'));
+  try {
+    const file = path.join(dir, 'session');
+    const env = { DF_PRESSAY_PROBE_AUTH_PATH: file };
+    const accessToken = 'x'.repeat(32);
+    const m = { rehearse: { api: 'https://staging.example.org' } };
+    assert.throws(() => releaseProbeToken({}, {}));
+    writeFileSync(file, JSON.stringify({ origin: 'https://api.pressay.ai', accessToken }), {
+      mode: 0o600,
+    });
+    assert.equal(releaseProbeToken({}, env), accessToken);
+    assert.throws(() => releaseProbeToken(m, env));
+    assert.throws(() => releaseProbeToken(m, { DF_PRESSAY_DRILL_AUTH_PATH: file }));
+    rmSync(file);
+    writeFileSync(file, '{}', { mode: 0o600 });
+    assert.throws(() => releaseProbeToken({}, env));
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
   }
 });

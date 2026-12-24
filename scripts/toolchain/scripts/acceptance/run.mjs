@@ -110,7 +110,8 @@ export async function runAcceptance(
     cancelled = true;
     if (child?.pid) {
       try {
-        process.platform === 'win32' ? child.kill(signal) : process.kill(-child.pid, signal);
+        if (process.platform === 'win32') child.kill(signal);
+        else process.kill(-child.pid, signal);
       } catch {}
     }
   };
@@ -197,18 +198,24 @@ export async function runAcceptance(
         candidate.platforms.some((p) => typeof p !== 'string' || !/^[a-z][a-z0-9-]*$/u.test(p))
       )
         throw new Error('发布候选 HEAD、版本、上一版本或平台范围无效');
-      // Releases still running a commit from before the repository split reach the candidate through the split lineage.
-      const lineage = productionLineage(candidate.previousHead, initial.head, { cwd: root });
-      if (!lineage) throw new Error('上一发布 HEAD 不是候选的祖先（含拆仓谱系）');
-      report.changedFiles = git([
-        'diff',
-        '--no-renames',
-        '--name-only',
-        lineage.kind === 'split' ? lineage.splitRoot : candidate.previousHead,
-        initial.head,
-      ])
-        .split('\n')
-        .filter(Boolean);
+      // Backend releases cover the entire candidate, even when the old Git object is gone.
+      if (candidate.platforms.includes('backend')) {
+        report.changedFiles = git(['ls-tree', '-r', '--name-only', initial.head])
+          .split('\n')
+          .filter(Boolean);
+      } else {
+        const lineage = productionLineage(candidate.previousHead, initial.head, { cwd: root });
+        if (!lineage) throw new Error('上一发布 HEAD 不是候选的祖先（含拆仓谱系）');
+        report.changedFiles = git([
+          'diff',
+          '--no-renames',
+          '--name-only',
+          lineage.kind === 'split' ? lineage.splitRoot : candidate.previousHead,
+          initial.head,
+        ])
+          .split('\n')
+          .filter(Boolean);
+      }
       report.artifacts = artifactSnapshot(root, product, candidate.artifacts);
       report.candidate = {
         version: candidate.version,
