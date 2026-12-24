@@ -298,6 +298,27 @@ describe('HarmonyOS keyboard delivery', () => {
   });
 });
 
+it('opens on voice without forgetting the typing layout or restoring a removed pane', async () => {
+  const { controller } = await prepared();
+  const english = { type: 'ime', id: 'ime:en-US:qwerty', layout: 'qwerty', locale: 'en-US' };
+  const voice = { type: 'voice', id: 'voice' };
+  const keyboards = [english, voice];
+  controller.store.readText = () => JSON.stringify({ keyboards });
+  controller.readKeyboardFile = () => ({ selectedKeyboardId: english.id });
+  controller.writeKeyboardFile = vi.fn();
+  controller.reloadKeyboardRoster();
+  expect(controller.activeKeyboardId()).toBe('voice');
+  controller.selectKeyboard(english.id);
+  expect(controller.activeKeyboardId()).toBe(english.id);
+  controller.reloadKeyboardRoster();
+  expect(controller.activeKeyboardId()).toBe('voice');
+  expect(controller.selectedTypingKeyboard()?.id).toBe(english.id);
+  expect(controller.writeKeyboardFile).toHaveBeenCalledTimes(1);
+  keyboards.pop();
+  controller.reloadKeyboardRoster();
+  expect(controller.activeKeyboardId()).toBe(english.id);
+});
+
 describe('HarmonyOS editor attributes', () => {
   it.each([
     [
