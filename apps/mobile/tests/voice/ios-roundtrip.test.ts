@@ -494,7 +494,7 @@ describe('iOS 语音唤起与宿主回程', () => {
     // System gesture slides right along the bottom bar: the arrow is drawn in shape, pointing right, no longer using character form (once pointed left and out of alignment with the bar).
     expect(guide).not.toMatch(/[‹←]/u);
     // The arrow represents the gesture that the user will perform, highlighted in blue; the status is only described in text, and if not indicated, it may be misinterpreted as a colored dot indicating a recording instruction.
-    expect(guide).toContain('borderLeftColor: theme.accent');
+    expect(guide).toContain('borderLeftColor: theme.foreground');
     expect(guide).not.toMatch(/statusDot|theme\.success/u);
   });
 

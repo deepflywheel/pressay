@@ -14,6 +14,17 @@
  * (shared/color-scheme.ts) does not include any `prefers-color-scheme` media queries, nor does it specify any text color values.
  */
 @layer base {
+  /* Apply to both appearances after the preset, including dialogs and onboarding. */
+  [data-design-theme='discord']:not(.dark):not([data-theme='dark']),
+  [data-design-theme='discord'].dark,
+  [data-design-theme='discord'][data-theme='dark'] {
+    --accent: var(--foreground);
+    --accent-foreground: var(--surface);
+    --focus: var(--foreground);
+    accent-color: var(--accent);
+    caret-color: currentColor;
+  }
+
   body {
     color: var(--foreground);
     background: var(--background);

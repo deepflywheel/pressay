@@ -708,10 +708,10 @@ function Capsule({
                 >
                   <Animated.View
                     style={[
-                      styles.band,
+                      styles.progressFill,
                       {
-                        backgroundColor: palette.refiningBand,
-                        // Keep the native translation inside the bottom edge, clear of the label.
+                        backgroundColor: palette.refiningFill,
+                        // Slide beneath the stationary label. The capsule clips both ends.
                         transform: [
                           {
                             translateX: progress.interpolate({
@@ -1290,12 +1290,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: VOICE_CAPSULE_LABEL_INSET,
   },
   refining: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  band: {
+  progressFill: {
     position: 'absolute',
     left: -VOICE_CAPSULE_WIDTH,
-    bottom: 2,
-    height: 5,
-    borderRadius: 3,
+    top: 0,
+    bottom: 0,
     width: VOICE_CAPSULE_WIDTH,
   },
   bars: {

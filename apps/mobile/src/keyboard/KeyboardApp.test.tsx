@@ -326,7 +326,7 @@ describe('三端共用的 RN 键盘表面', () => {
   });
 
   it.each(['light', 'dark'] as const)(
-    '%s 模式下切换条和功能键使用系统材质，仅打字回车键填蓝',
+    '%s uses a borderless segment and a monochrome return key',
     async (appearance) => {
       publish({ ...MODEL, appearance });
       await settle();
@@ -334,9 +334,9 @@ describe('三端共用的 RN 键盘表面', () => {
       const selected = pressable(tree, '拼');
       expect(hostStyle(selected)).toMatchObject({
         backgroundColor: palette.key,
-        borderColor: palette.focus,
-        borderWidth: 1.5,
       });
+      expect(hostStyle(selected).borderWidth).toBeUndefined();
+      expect(palette.returnFill).toBe(palette.foreground);
       expect(hostStyle(selected.find((node) => isHost(node, 'Text'))).color).toBe(
         palette.foreground,
       );
@@ -398,10 +398,12 @@ describe('三端共用的 RN 键盘表面', () => {
     const row = tree.root.find(
       (node) =>
         isHost(node, 'View') &&
-        hostStyle(node).alignItems === 'flex-start' &&
+        hostStyle(node).alignItems === 'center' &&
+        Number(hostStyle(node).right) > VOICE_ABORT_SIZE + VOICE_ABORT_INSET &&
         node.props.pointerEvents === 'box-none',
     );
     const style = hostStyle(row);
+    expect(style.left).toBe(style.right);
     expect(style.right).toBeGreaterThan(VOICE_ABORT_SIZE + VOICE_ABORT_INSET);
     expect(Number(style.top) + Number(style.height)).toBeLessThanOrEqual(FACE_TOP);
     act(() => pressable(tree, '取消录音').props.onPress());
@@ -1268,14 +1270,14 @@ describe('三端共用的 RN 键盘表面', () => {
         (node) =>
           isHost(node, 'AnimatedView') &&
           (Object.assign({}, ...[node.props.style].flat()) as { backgroundColor?: string })
-            .backgroundColor === keyboardPalette('light', 'ios').refiningBand,
+            .backgroundColor === keyboardPalette('light', 'ios').refiningFill,
       )[0];
 
     expect(band()).toBeDefined();
     expect(hostStyle(band()!)).toMatchObject({
-      bottom: 2,
-      height: 5,
-      backgroundColor: keyboardPalette('light', 'ios').floatForeground,
+      top: 0,
+      bottom: 0,
+      backgroundColor: keyboardPalette('light', 'ios').refiningFill,
     });
     publish({
       ...MODEL,

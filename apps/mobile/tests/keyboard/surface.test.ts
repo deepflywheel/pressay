@@ -167,17 +167,14 @@ describe('跨端键盘表面与原生桥接', () => {
     }
   });
 
-  it('切换条使用中性选中材质和强调蓝内边线，只有打字面的回车键以强调蓝填充', () => {
+  it('uses a neutral segment and limits the primary fill to Return', () => {
     const header = code(read('src/keyboard/Header.tsx'));
     const theme = code(read('src/keyboard/theme.ts'));
     const typing = code(read('src/keyboard/TypingFace.tsx'));
-    expectSourceToContain(
-      header,
-      'selected ? {backgroundColor: palette.key, borderColor: palette.focus, borderWidth: 1.5} : null',
-    );
+    expectSourceToContain(header, 'selected ? {backgroundColor: palette.key} : null');
     expect(header).toContain('selected ? palette.foreground : palette.muted');
     expect(theme).toContain('returnFill: theme.accent,');
-    expect(theme).toContain('focus: theme.accent,');
+    expect(header).not.toContain('palette.focus');
     expect(typing).toContain("const prominent = spec.kind === 'return'");
     expect(typing).toContain('prominent ? palette.returnFill');
     expect(typing.match(/palette\.returnFill/gu)).toHaveLength(1);

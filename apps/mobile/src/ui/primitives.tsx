@@ -45,7 +45,7 @@ import { IS_HARMONY } from '../native/platform';
 import { devlog } from '../services/devlog';
 import { Icon, type IconName } from './Icon';
 import { KeyboardInsetView, useKeyboardOverlap, useRevealEndOnKeyboard } from './KeyboardInsetView';
-import { useTheme, type Theme } from './theme';
+import { textSelection, useTheme, type Theme } from './theme';
 import { Text, translate, useLocale } from './i18n';
 
 /**
@@ -388,6 +388,7 @@ export function Field({
   const inSheet = useContext(InSheet);
   return (
     <Input
+      {...textSelection(theme)}
       autoCapitalize={prose ? 'sentences' : 'none'}
       autoCorrect={prose}
       autoFocus={autoFocus}

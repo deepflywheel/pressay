@@ -18,13 +18,12 @@ export interface KeyboardPalette {
   readonly returnFill: string;
   readonly returnInk: string;
   readonly switcherTrack: string;
-  readonly focus: string;
   readonly float: string;
   readonly floatForeground: string;
   /** Light halo outside the recording circle: 5% of the foreground color (same as Typeless). */
   readonly glow: string;
-  /** Thin progress strip beneath the refining label. */
-  readonly refiningBand: string;
+  /** Full-height progress behind the label, matching the desktop overlay. */
+  readonly refiningFill: string;
   /** Edit layout: the material preview is marked like a text selection, and two hairlines frame it (same as Typeless). */
   readonly selection: string;
   readonly divider: string;
@@ -69,15 +68,13 @@ function build(
     foreground: theme.foreground,
     muted: theme.muted,
     faint: withAlpha(theme.muted, KEYBOARD_DISABLED_OPACITY),
-    // The Enter key is the only active key on the keyboard: HeroUI primary (highlighted with a blue background and snow-white text).
     returnFill: theme.accent,
     returnInk: theme.accentForeground,
     switcherTrack: material.track,
-    focus: theme.accent,
     float: theme.float,
     floatForeground: theme.floatForeground,
     glow: withAlpha(theme.foreground, 0.05),
-    refiningBand: theme.floatForeground,
+    refiningFill: withAlpha(theme.floatForeground, 0.18),
     selection: withAlpha(theme.accent, appearance === 'dark' ? 0.32 : 0.16),
     divider: withAlpha(theme.foreground, 0.08),
     // The state color on the floating surface has the same value in brightness.

@@ -5,7 +5,6 @@ import {
   KEY_COLUMN_GAP,
   KEY_RADIUS,
   FACE_TOP,
-  HEADER_PADDING_HORIZONTAL,
   NOTICE_BUTTON_HEIGHT,
   NOTICE_HEIGHT,
   NOTICE_ICON,
@@ -299,9 +298,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   runningNotice: {
-    left: HEADER_PADDING_HORIZONTAL,
+    left: VOICE_ABORT_INSET + VOICE_ABORT_SIZE + NOTICE_INSET,
     right: VOICE_ABORT_INSET + VOICE_ABORT_SIZE + NOTICE_INSET,
-    alignItems: 'flex-start',
   },
   notice: {
     maxWidth: '100%',

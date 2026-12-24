@@ -19,7 +19,7 @@ import { checkForMobileUpdate } from '../../ui/check-for-mobile-update';
 import { Icon } from '../../ui/Icon';
 import { OTP_INPUT_PLATFORM_PROPS } from '../../ui/otp-input';
 import { BrandMark, Button, ErrorText, Heading, Screen, TextLink } from '../../ui/primitives';
-import { useTheme, type Theme } from '../../ui/theme';
+import { textSelection, useTheme, type Theme } from '../../ui/theme';
 import { localizedWebUrl, Text, translate, useLocale } from '../../ui/i18n';
 
 type Pending = 'google' | 'apple' | 'send' | 'verify';
@@ -199,6 +199,7 @@ export function AuthScreen(): React.JSX.Element {
           <View style={styles.form}>
             <View style={styles.field}>
               <Input
+                {...textSelection(theme)}
                 accessibilityLabel={translate(locale, 'mobile.auth.email')}
                 accessibilityHint={emailError}
                 isInvalid={emailInvalid}

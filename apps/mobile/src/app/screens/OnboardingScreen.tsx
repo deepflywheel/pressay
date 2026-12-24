@@ -71,7 +71,7 @@ import { StepHeading } from '../../ui/StepHeading';
 import { useOpenSettingsWithGuide } from '../../ui/permission-guide/open-settings';
 import { GlobeMenuArt } from '../../ui/GlobeMenuArt';
 import { SwitchKeyboardArt } from '../../ui/SwitchKeyboardArt';
-import { useTheme, type Theme } from '../../ui/theme';
+import { textSelection, useTheme, type Theme } from '../../ui/theme';
 import { Text, translate, useLocale } from '../../ui/i18n';
 import { localizedLanguageName } from '../../ui/language-display';
 
@@ -471,6 +471,7 @@ export function SwitchKeyboardStep({
       {missingFullAccess ? <Button label="前往设置" onPress={onOpenSettings} /> : null}
       {/* Keyboard Anchor: Not visible, not accessible to screen readers, captures focus when out of focus (same as Typeless). */}
       <Input
+        {...textSelection(theme)}
         accessibilityElementsHidden
         autoCorrect={false}
         autoFocus
@@ -891,6 +892,7 @@ function DictationPracticeStep({
       card={
         <PracticeAppCard grow={done} icon={gmailIcon} name="Gmail">
           <TextArea
+            {...textSelection(theme)}
             accessibilityLabel={translate(locale, 'mobile.onboarding.practice.input')}
             autoFocus
             background={null}
@@ -938,6 +940,7 @@ function TranslationPracticeStep({
       card={
         <PracticeAppCard grow={done} icon={whatsappIcon} name="WhatsApp">
           <TextArea
+            {...textSelection(theme)}
             accessibilityLabel={translate(locale, 'mobile.onboarding.translation_practice.input')}
             autoFocus
             background={null}
@@ -986,6 +989,7 @@ function CommandPracticeStep({
       card={
         <PracticeAppCard grow={done} icon={whatsappIcon} name="WhatsApp">
           <TextArea
+            {...textSelection(theme)}
             accessibilityLabel={translate(locale, '指令练习文本')}
             autoFocus
             background={null}
