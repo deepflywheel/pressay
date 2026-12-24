@@ -468,6 +468,18 @@ it.each(['en-US', 'zh-CN'])(
             outcome: 'failed',
             realtimeAsrResult: 'error',
             realtimeAsrFailureStep: 'grant',
+            speechTrace: [
+              {
+                kind: 'realtime',
+                provider: 'soniox',
+                stage: 'tls',
+                error: 'timeout',
+                startMs: 2,
+                durationMs: 2000,
+                lookupMs: 0,
+                connectMs: 75,
+              },
+            ],
             realtimeGrantWaitMs: 2812,
             realtimeGrantAttempts: 2,
             asrFinishWaitMs: 0,
@@ -483,6 +495,8 @@ it.each(['en-US', 'zh-CN'])(
       name: locale === 'zh-CN' ? 'ASR 尝试诊断' : 'ASR attempt diagnostics',
     });
 
+    expect(screen.getByText(/realtime · soniox · tls · timeout/u)).toBeTruthy();
+    expect(screen.getByText(locale === 'zh-CN' ? 'DNS 解析完成' : 'DNS lookup')).toBeTruthy();
     expect(Array.from(section.querySelectorAll('dd'), (item) => item.textContent)).toEqual([
       '—',
       'error',

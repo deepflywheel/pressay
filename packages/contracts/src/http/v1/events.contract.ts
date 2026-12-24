@@ -91,6 +91,100 @@ export const FILE_ASR_RESULT_SCHEMA = z.enum([
   'unavailable',
   'error',
 ]);
+export const SPEECH_ATTEMPT_SCHEMA = z
+  .object({
+    kind: z.enum([
+      'ticket',
+      'alternate',
+      'reconnect',
+      'warm',
+      'warm_in_flight',
+      'offline',
+      'online',
+      'file_prepare',
+      'file_grant',
+      'file_request',
+      'file_complete',
+      'file_ticket',
+      'realtime',
+      'text',
+    ]),
+    startMs: z.number().int().min(0).max(2147483647),
+    durationMs: z.number().int().min(0).max(2147483647),
+    stage: z.enum([
+      'start',
+      'dns',
+      'tcp',
+      'tls',
+      'upgrade',
+      'ready',
+      'send',
+      'response',
+      'body',
+      'stream',
+      'finish',
+      'done',
+    ]),
+    provider: z.enum(['soniox', 'bailian', 'elevenlabs']).optional(),
+    error: z
+      .enum([
+        'ENOTFOUND',
+        'EAI_AGAIN',
+        'ECONNREFUSED',
+        'ECONNRESET',
+        'ENETUNREACH',
+        'EHOSTUNREACH',
+        'ETIMEDOUT',
+        'EPIPE',
+        'UND_ERR_CONNECT_TIMEOUT',
+        'UND_ERR_HEADERS_TIMEOUT',
+        'UND_ERR_BODY_TIMEOUT',
+        'UND_ERR_SOCKET',
+        'tls_error',
+        'timeout',
+        'cancelled',
+        'http_error',
+        'closed',
+        'invalid_response',
+        'unauthorized',
+        'rate_limited',
+        'unavailable',
+        'audio_encoding_failed',
+        'queue_overflow',
+        'invalid_grant',
+        'invalid_input',
+        'create_unknown',
+        'rejected',
+        'unknown',
+      ])
+      .optional(),
+    status: z.number().int().min(100).max(599).optional(),
+    socketMs: z.number().int().min(0).max(2147483647).optional(),
+    lookupMs: z.number().int().min(0).max(2147483647).optional(),
+    connectMs: z.number().int().min(0).max(2147483647).optional(),
+    secureMs: z.number().int().min(0).max(2147483647).optional(),
+    sentMs: z.number().int().min(0).max(2147483647).optional(),
+    headersMs: z.number().int().min(0).max(2147483647).optional(),
+    readyMs: z.number().int().min(0).max(2147483647).optional(),
+    firstAudioMs: z.number().int().min(0).max(2147483647).optional(),
+    firstResponseMs: z.number().int().min(0).max(2147483647).optional(),
+    lastProgressMs: z.number().int().min(0).max(2147483647).optional(),
+    processedMs: z.number().int().min(0).max(2147483647).optional(),
+    finishMs: z.number().int().min(0).max(2147483647).optional(),
+    trigger: z
+      .enum(['quota', 'grant', 'connect', 'gap', 'lag', 'stream', 'finish', 'race', 'deadline'])
+      .optional(),
+    pendingMs: z.number().int().min(0).max(2147483647).optional(),
+    reused: z.boolean().optional(),
+    truncated: z.boolean().optional(),
+  })
+  .strict();
+
+// Desktop transport milestones travel on terminal events, outside the cross-platform
+// ASR summary copied between mobile keyboards and their host applications.
+export const SPEECH_TRACE_SCHEMA = z.array(SPEECH_ATTEMPT_SCHEMA).min(1).max(16);
+export type SpeechAttemptTiming = z.infer<typeof SPEECH_ATTEMPT_SCHEMA>;
+
 export const CLIENT_ASR_DIAGNOSTIC_FIELDS = {
   realtimeAsrResult: REALTIME_ASR_RESULT_SCHEMA.nullable().optional(),
   realtimeAsrFailureStep: REALTIME_ASR_FAILURE_STEP_SCHEMA.nullable().optional(),
@@ -118,6 +212,7 @@ export const CLIENT_ASR_DIAGNOSTICS_SCHEMA = z.object(CLIENT_ASR_DIAGNOSTIC_FIEL
 export type ClientAsrDiagnostics = z.infer<typeof CLIENT_ASR_DIAGNOSTICS_SCHEMA>;
 
 const CLIENT_EVENT_RUN_ENVELOPE = {
+  speechTrace: SPEECH_TRACE_SCHEMA.nullable().optional(),
   ...CLIENT_ASR_DIAGNOSTIC_FIELDS,
   productMode: PRODUCT_MODE_SCHEMA.optional(),
   deliveryIntent: z.enum(['insert', 'replace']).optional(),

@@ -577,7 +577,14 @@ describe('桌面完整录音与文件恢复', () => {
       events.onRuntime.mock.calls.filter(([event]) => event.event === 'file_asr_started'),
     ).toHaveLength(gap >= 2 ? 1 : 0);
     expect(speech.finish).toHaveBeenCalledTimes(gap >= 2 ? 0 : 1);
-    if (gap >= 2) expect(speech.abort).toHaveBeenCalled();
+    if (gap >= 2) {
+      expect(speech.abort).toHaveBeenCalled();
+      expect(events.onRuntime).toHaveBeenCalledWith({
+        event: 'file_asr_started',
+        trigger: 'lag',
+        pendingMs: gap * 3000,
+      });
+    }
     channel.dispose();
   });
   it.each([

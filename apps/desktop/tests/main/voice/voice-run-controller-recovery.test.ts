@@ -1046,6 +1046,43 @@ describe('失败识别尝试的生产诊断', () => {
     },
   );
 
+  it('文字连接已升级但尚未就绪时超时，失败终态保留该阶段和文件切换原因', async () => {
+    controller.state = idleState();
+    voiceRunController.arm();
+    const runId = voiceRunController.getState().runId!;
+    await flushPromises();
+    controller.state = activeState({ runId, phase: 'refining' });
+    for (const state of ['starting', 'opened', 'sent', 'timeout'] as const)
+      voiceRunController.reportRuntime(runId, { event: 'text_socket', state });
+    voiceRunController.reportRuntime(runId, {
+      event: 'file_asr_started',
+      trigger: 'lag',
+      pendingMs: 6500,
+    });
+    voiceRunController.reportRuntime(runId, { event: 'file_asr_prepare_failed' });
+    voiceRunController.reportFailure(runId, '失败', true, 'upstream_unavailable');
+    await flushPromises();
+    expect(apiClient.recordClientEvent).toHaveBeenCalledWith(
+      'access-token',
+      expect.objectContaining({
+        name: 'run_failed',
+        speechTrace: expect.arrayContaining([
+          expect.objectContaining({
+            kind: 'text',
+            stage: 'ready',
+            error: 'timeout',
+            headersMs: expect.any(Number),
+          }),
+          expect.objectContaining({
+            kind: 'file_prepare',
+            trigger: 'lag',
+            pendingMs: 6500,
+            error: 'invalid_input',
+          }),
+        ]),
+      }),
+    );
+  });
   it('实时故障被文件恢复成功后仍保留，终态后的迟到成功不改写快照', async () => {
     controller.state = idleState();
     voiceRunController.arm();

@@ -38,6 +38,40 @@ async function active(id: string, ...days: string[]) {
     await database.pool.query('INSERT INTO product_active_days VALUES ($1, $2)', [id, day]);
 }
 describe('产品分析真实 PostgreSQL 行为', () => {
+  it('口述观察先到时补入链路诊断，重复上报不改写，失败任务也可按事件查询', async () => {
+    const userId = await user('trace@example.test', '2026-09-25T00:00:00Z');
+    const event = {
+      eventId: randomUUID(),
+      name: 'run_editable_inserted',
+      mode: 'dictation',
+      platform: 'macos',
+      clientVersion: '1.8.0',
+    } as const;
+    const row = {
+      kind: 'realtime',
+      provider: 'soniox',
+      startMs: 1,
+      durationMs: 2000,
+      stage: 'tls',
+      error: 'timeout',
+    } as const;
+    await productRepository.recordEvent(userId, { ...event, dictationObservation: 'unmodified' });
+    await productRepository.recordEvent(userId, { ...event, speechTrace: [row] });
+    await productRepository.recordEvent(userId, {
+      ...event,
+      speechTrace: [{ ...row, durationMs: 9 }],
+    });
+    expect((await productRepository.timingSample(event.eventId))?.speechTrace).toEqual([row]);
+    const failed = {
+      ...event,
+      eventId: randomUUID(),
+      name: 'run_failed',
+      reason: 'service_unavailable',
+      speechTrace: [row],
+    } as const;
+    await productRepository.recordEvent(userId, { ...failed, speechTrace: [row] });
+    expect((await productRepository.timingSample(failed.eventId))?.speechTrace).toEqual([row]);
+  });
   it('[analytics.daily-idempotent] 原始事件幂等、跨设备首次使用唯一、同日活动压缩且账户隔离', async () => {
     const a = await user('a@test.ai', '2025-01-06Z');
     const b = await user('b@test.ai', '2025-01-06Z');
@@ -384,6 +418,7 @@ it('[admin.timing-sample-detail] 样本清单与聚合同源且按 event ID 读�
     asrFinishWaitMs: null,
     realtimeGrantWaitMs: null,
     realtimeGrantAttempts: null,
+    speechTrace: null,
     asrFinishResult: null,
     fileAsrWaitMs: null,
     fileAsrFailureStep: null,

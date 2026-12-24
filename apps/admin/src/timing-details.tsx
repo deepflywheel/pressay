@@ -424,6 +424,54 @@ export function TimingDetails({
           </>
         )}
       </section>
+      {data.speechTrace?.length ? (
+        <section aria-label={t('timing.trace')}>
+          <Typography.Heading level={3}>{t('timing.trace')}</Typography.Heading>
+          <Typography color="muted" type="body-sm">
+            {t('timing.trace_note')}
+          </Typography>
+          {data.speechTrace.map((row, index) => {
+            const items: [string, React.ReactNode][] = [[t('timing.trace_start'), ms(row.startMs)]];
+            if (row.trigger) items.push([t('timing.trace_trigger'), row.trigger]);
+            if (row.reused) items.push([t('timing.reused'), t('timing.yes')]);
+            if (row.status) items.push(['HTTP', row.status]);
+            for (const key of [
+              'socketMs',
+              'lookupMs',
+              'connectMs',
+              'secureMs',
+              'sentMs',
+              'headersMs',
+              'readyMs',
+              'firstAudioMs',
+              'firstResponseMs',
+              'lastProgressMs',
+              'processedMs',
+              'finishMs',
+              'pendingMs',
+            ] as const) {
+              if (row[key] != null) items.push([t(`timing.${key}`), ms(row[key])]);
+            }
+            return (
+              <React.Fragment key={index}>
+                <details open={Boolean(row.error && row.error !== 'cancelled')}>
+                  <summary>
+                    {[row.kind, row.provider, row.stage, row.error, ms(row.durationMs)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </summary>
+                  <Metadata items={items} />
+                </details>
+                {row.truncated && (
+                  <Typography color="muted" type="body-sm">
+                    {t('timing.trace_cut')}
+                  </Typography>
+                )}
+              </React.Fragment>
+            );
+          })}
+        </section>
+      ) : null}
       <section>
         <Typography.Heading level={3}>{t('timing.calls')}</Typography.Heading>
         {!command && (
