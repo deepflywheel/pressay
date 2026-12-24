@@ -180,8 +180,12 @@ export const SPEECH_ATTEMPT_SCHEMA = z
   })
   .strict();
 
+// Desktop transport milestones travel on terminal events, outside the cross-platform
+// ASR summary copied between mobile keyboards and their host applications.
+export const SPEECH_TRACE_SCHEMA = z.array(SPEECH_ATTEMPT_SCHEMA).min(1).max(16);
+export type SpeechAttemptTiming = z.infer<typeof SPEECH_ATTEMPT_SCHEMA>;
+
 export const CLIENT_ASR_DIAGNOSTIC_FIELDS = {
-  speechTrace: z.array(SPEECH_ATTEMPT_SCHEMA).min(1).max(16).nullable().optional(),
   realtimeAsrResult: REALTIME_ASR_RESULT_SCHEMA.nullable().optional(),
   realtimeAsrFailureStep: REALTIME_ASR_FAILURE_STEP_SCHEMA.nullable().optional(),
   asrFinishWaitMs: z.number().int().min(0).max(2147483647).nullable().optional(),
@@ -208,6 +212,7 @@ export const CLIENT_ASR_DIAGNOSTICS_SCHEMA = z.object(CLIENT_ASR_DIAGNOSTIC_FIEL
 export type ClientAsrDiagnostics = z.infer<typeof CLIENT_ASR_DIAGNOSTICS_SCHEMA>;
 
 const CLIENT_EVENT_RUN_ENVELOPE = {
+  speechTrace: SPEECH_TRACE_SCHEMA.nullable().optional(),
   ...CLIENT_ASR_DIAGNOSTIC_FIELDS,
   productMode: PRODUCT_MODE_SCHEMA.optional(),
   deliveryIntent: z.enum(['insert', 'replace']).optional(),

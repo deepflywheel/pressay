@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   CLIENT_ASR_DIAGNOSTICS_SCHEMA,
+  SPEECH_TRACE_SCHEMA,
   CREATE_CLIENT_EVENT_REQUEST_SCHEMA,
   REALTIME_ASR_RESULT_SCHEMA,
   REALTIME_ASR_FAILURE_STEP_SCHEMA,
@@ -79,7 +80,18 @@ it('链路诊断拒绝任意正文、未知阶段、超量尝试和非法时间'
     [{ ...row, lookupMs: -1 }],
     [{ ...row, error: 'private' }],
   ]) {
-    expect(CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse({ speechTrace }).success).toBe(false);
+    expect(SPEECH_TRACE_SCHEMA.safeParse(speechTrace).success).toBe(false);
   }
-  expect(CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse({ speechTrace: [row] }).success).toBe(true);
+  expect(SPEECH_TRACE_SCHEMA.safeParse([row]).success).toBe(true);
+  expect(CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse({ speechTrace: [row] }).success).toBe(false);
+  const event = {
+    eventId: '00000000-0000-4000-8000-000000000001',
+    name: 'run_failed',
+    mode: 'dictation',
+    platform: 'macos',
+    clientVersion: '1.8.0',
+    reason: 'service_unavailable',
+    speechTrace: [row],
+  };
+  expect(CREATE_CLIENT_EVENT_REQUEST_SCHEMA.parse({ body: event })).toMatchObject({ body: event });
 });

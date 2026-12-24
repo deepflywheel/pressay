@@ -3,7 +3,11 @@ import {
   speechTerminalTimeoutMs,
   unacceptedTranscript,
 } from '@pressay/contracts';
-import type { ClientAsrDiagnostics, EncryptedContext } from '@pressay/contracts';
+import type {
+  ClientAsrDiagnostics,
+  SpeechAttemptTiming,
+  EncryptedContext,
+} from '@pressay/contracts';
 import { recoverTranscript, awaitPrimarySpeechReady } from '@pressay/speech-client';
 import type { SpeechErrorCode } from '@deepflywheel/speech/client';
 import {
@@ -207,7 +211,7 @@ export class AudioChannel {
   private readonly recording: RunRecording;
   private knownAudioGap = false;
   private fileOnly = false;
-  private fileTrigger?: NonNullable<ClientAsrDiagnostics['speechTrace']>[number]['trigger'];
+  private fileTrigger?: SpeechAttemptTiming['trigger'];
   private filePendingAudioMs?: number;
   private fileAttempted = false;
   private filePending = false;

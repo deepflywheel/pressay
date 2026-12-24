@@ -6,11 +6,10 @@ import type { Socket } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import {
   SPEECH_ATTEMPT_SCHEMA,
-  CLIENT_ASR_DIAGNOSTICS_SCHEMA,
-  type ClientAsrDiagnostics,
+  SPEECH_TRACE_SCHEMA,
+  type SpeechAttemptTiming as Row,
 } from '@pressay/contracts';
 
-type Row = NonNullable<ClientAsrDiagnostics['speechTrace']>[number];
 type Failure = NonNullable<Row['error']>;
 type Kind = Row['kind'];
 const elapsed = (start: number) =>
@@ -90,7 +89,7 @@ export function startAttempt(id: string, kind: Kind, provider?: Row['provider'])
 export function latestAttempt(id: string, kind: Kind) {
   return active?.id === id ? active.attempts.findLast((a) => a.row.kind === kind) : undefined;
 }
-export function freezeSpeechTrace(id: string): ClientAsrDiagnostics {
+export function freezeSpeechTrace(id: string): { speechTrace?: Row[] } {
   if (active?.id !== id) return {};
   const { attempts } = active;
   active = undefined;
@@ -99,8 +98,8 @@ export function freezeSpeechTrace(id: string): ClientAsrDiagnostics {
     return { ...a.row };
   });
   if (!rows.length) return {};
-  const parsed = CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse({ speechTrace: rows });
-  return parsed.success ? parsed.data : {};
+  const parsed = SPEECH_TRACE_SCHEMA.safeParse(rows);
+  return parsed.success ? { speechTrace: parsed.data } : {};
 }
 
 export function withTicketTrace<T>(runId: string | null, kind: Kind, fn: () => T) {
