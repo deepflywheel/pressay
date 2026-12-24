@@ -280,7 +280,7 @@ interface RecordingNativeModule {
     headers: Record<string, string>,
     body: string,
     timeoutMs: number,
-  ): Promise<NativeHttpResponse>;
+  ): Promise<NativeHttpResponse | { timedOut: true }>;
   openOpus(): string | null;
   writeOpus(id: string, base64: string): string | null;
   finishOpus(id: string): string | null;

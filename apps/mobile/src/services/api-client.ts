@@ -233,13 +233,17 @@ async function fetchWithTimeout(
       try {
         const body = options.body;
         return await nativeFetch(
-          (headers) => transport.send(id, url, headers, body, timeoutMs),
+          async (headers) => {
+            const response = await transport.send(id, url, headers, body, timeoutMs);
+            if ('timedOut' in response) {
+              timedOut = true;
+              throw new Error('Grant transport timeout');
+            }
+            return response;
+          },
           options,
           controller.signal,
         );
-      } catch (error) {
-        if ((error as { code?: string } | null)?.code === 'grant_timeout') timedOut = true;
-        throw error;
       } finally {
         controller.signal.removeEventListener('abort', cancel);
       }

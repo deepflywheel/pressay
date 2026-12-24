@@ -98,10 +98,13 @@ final class PressayRecordings: NSObject {
       self.lock.lock()
       self.uploads.removeValue(forKey: id)
       self.lock.unlock()
+      if (error as? URLError)?.code == .timedOut {
+        resolve(["timedOut": true])
+        return
+      }
       guard error == nil, let http = response as? HTTPURLResponse,
             let fields = try? self.json(http.allHeaderFields) else {
-        reject((error as? URLError)?.code == .timedOut ? "grant_timeout" : "grant_transport",
-               "Grant request unavailable", nil)
+        reject("grant_transport", "Grant request unavailable", nil)
         return
       }
       resolve(["status": http.statusCode, "headers": fields,

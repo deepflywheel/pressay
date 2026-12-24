@@ -636,6 +636,22 @@ describe('实时票据对冲（hedgeTicketRequest）', () => {
     }
   });
 
+  it('iOS 原生文件授权先于 JS 定时器超时，保留传输超时分类且不重复申请', async () => {
+    const send = vi.fn().mockResolvedValue({ timedOut: true });
+    const spy = vi
+      .spyOn(mobileRuntime, 'isolatedGrantTransport', 'get')
+      .mockReturnValue({ send, cancel: vi.fn() });
+    try {
+      await expect(grantSpeechFile('token', { requestId: EVENT_ID })).rejects.toMatchObject({
+        timedOut: true,
+      });
+      expect(send).toHaveBeenCalledOnce();
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('iOS 文件授权仅发一次独立请求，取消时中止对应原生任务', async () => {
     const send = vi.fn().mockImplementation(() => new Promise(() => undefined));
     const cancel = vi.fn().mockResolvedValue(undefined);
