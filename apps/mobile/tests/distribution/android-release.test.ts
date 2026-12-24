@@ -280,8 +280,13 @@ describe('Android 官网 APK', () => {
         .versionCode,
     ).toBe(7);
     expect(calls).toEqual([
-      ['/sdk/build-tools/36.0.0/apksigner', 'verify', '--print-certs', path.join(dir, apk)],
-      ['/sdk/build-tools/36.0.0/aapt2', 'dump', 'badging', path.join(dir, apk)],
+      [
+        path.join('/sdk/build-tools/36.0.0', 'apksigner'),
+        'verify',
+        '--print-certs',
+        path.join(dir, apk),
+      ],
+      [path.join('/sdk/build-tools/36.0.0', 'aapt2'), 'dump', 'badging', path.join(dir, apk)],
     ]);
     expect(() => verifyAndroidReleaseArtifacts(dir, '1.0.4', tools('a'.repeat(64)))).toThrow(
       /release key/u,

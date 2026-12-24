@@ -170,9 +170,10 @@ describe('商店与上架检查', () => {
       playScreenshots: dirs.play,
     });
     expect(issues).toHaveLength(3);
-    expect(issues.join('\n')).toMatch(/缺少截图.*zh-Hant\/08-privacy\.png/u);
-    expect(issues.join('\n')).toMatch(/1440×2560.*zh-CN\/02-speed\.png/u);
-    expect(issues.join('\n')).toMatch(/alpha.*en-US\/feature-graphic\.png/u);
+    const report = issues.join('\n').split(path.sep).join('/');
+    expect(report).toMatch(/缺少截图.*zh-Hant\/08-privacy\.png/u);
+    expect(report).toMatch(/1440×2560.*zh-CN\/02-speed\.png/u);
+    expect(report).toMatch(/alpha.*en-US\/feature-graphic\.png/u);
   });
 
   it('S1 截图计划缺场景、顺序错或文件名不按顺序时拦截', () => {

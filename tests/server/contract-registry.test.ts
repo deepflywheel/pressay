@@ -3,7 +3,7 @@ import {
   hasContractDocuments,
 } from '../../packages/contracts/testing/documentation.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -85,9 +85,11 @@ function discoveredProjectionLocations(): Array<{ kind: string; location: string
   const harmony = join(apps, 'mobile', 'harmony');
   if (existsSync(harmony))
     discovered.push({ kind: 'client', location: relative(REPO_ROOT, harmony) });
-  return discovered.sort((left, right) =>
-    `${left.kind}:${left.location}`.localeCompare(`${right.kind}:${right.location}`),
-  );
+  return discovered
+    .map(({ kind, location }) => ({ kind, location: location.split(sep).join('/') }))
+    .sort((left, right) =>
+      `${left.kind}:${left.location}`.localeCompare(`${right.kind}:${right.location}`),
+    );
 }
 
 function testFilesOf(projection: Projection): readonly string[] {
