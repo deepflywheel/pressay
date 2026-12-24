@@ -7,8 +7,10 @@ const probes = vi.hoisted(() => ({
   showAlert: vi.fn(),
   showToast: vi.fn(),
 }));
-vi.mock('../services/api-client', () => ({ mobilePolicy: { check: probes.check } }));
-vi.mock('../native/mobile-runtime', () => ({ mobileRuntime: { openUrl: probes.openUrl } }));
+vi.mock('../services/api-client', () => ({
+  mobilePolicy: { check: probes.check },
+  openMobileUpdate: probes.openUrl,
+}));
 vi.mock('./AlertDialog', () => ({ showAlert: probes.showAlert }));
 vi.mock('./Toast', () => ({ showToast: probes.showToast }));
 

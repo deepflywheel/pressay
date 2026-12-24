@@ -4,11 +4,13 @@ import { Button } from '@heroui/react';
 
 export function NavButton({
   label,
+  badge,
   current,
   onPress,
   children,
 }: {
   label: string;
+  badge?: ReactNode;
   current: boolean;
   onPress: () => void;
   children: ReactNode;
@@ -25,6 +27,7 @@ export function NavButton({
     >
       <span className="flex size-4 shrink-0 items-center justify-center">{children}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {badge}
     </Button>
   );
 }

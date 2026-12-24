@@ -25,7 +25,7 @@ import { DictionaryPage } from './pages/dictionary/dictionary-page.js';
 import { HistoryPage } from './pages/history/history-page.js';
 import { HomePage } from './pages/home-page.js';
 import { AdmissionBlockedOverlay, useAdmission } from '../shared/admission-gate.js';
-import { ManualUpdateDialog } from '../shared/update-dialog.js';
+import { ManualUpdateDialog, useUpdateState } from '../shared/update-dialog.js';
 import { ProductUpdateDialog } from './product-update-dialog.js';
 import { isSettingsSection, SettingsDialog, type SettingsSection } from './settings/dialog.js';
 import { NavButton } from './nav-button.js';
@@ -48,6 +48,7 @@ type Route = (typeof NAV_ITEMS)[number]['route'];
 
 function App(): ReactNode {
   useDesktopLocalization();
+  const updates = useUpdateState();
   const auth = useBridgeState<AuthState>(
     (api) => api.auth.getState(),
     (api, listener) => api.auth.onStateChanged(listener),
@@ -154,7 +155,12 @@ function App(): ReactNode {
         {/* The quota card and the low-frequency entrance both appear at the bottom: when there is no quota snapshot, the card does not appear at all, and the entrance still sticks to the bottom. */}
         <div className="mt-auto">
           <SidebarQuota auth={auth} />
-          <AccountMenu key={auth.user?.id} auth={auth} onOpen={setSettingsSection} />
+          <AccountMenu
+            updateReady={updates.status === 'downloaded'}
+            key={auth.user?.id}
+            auth={auth}
+            onOpen={setSettingsSection}
+          />
         </div>
         <span className={`absolute right-3 flex ${ownsTitleBar ? 'top-3' : 'bottom-16'}`}>
           <RuntimeProfileBadge />
@@ -181,6 +187,7 @@ function App(): ReactNode {
       </main>
 
       <SettingsDialog
+        updates={updates}
         section={settingsSection}
         showPrivacy={privacyOpen}
         onSectionChange={(section) => {

@@ -35,3 +35,8 @@
 .settings-poster .kbd {
   margin-inline: 3px;
 }
+
+.button--primary[data-tone='update'] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
