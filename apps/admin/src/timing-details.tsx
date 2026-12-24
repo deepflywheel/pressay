@@ -26,6 +26,7 @@ const platformLabels: Record<NonNullable<Detail['platform']>, string> = {
   windows: 'Windows',
   ios: 'iOS',
   android: 'Android',
+  harmony: 'HarmonyOS',
   web: 'Web',
 };
 const callMetrics = [

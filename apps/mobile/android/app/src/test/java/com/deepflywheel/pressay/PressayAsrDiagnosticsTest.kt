@@ -16,6 +16,35 @@ class PressayAsrDiagnosticsTest {
   private var clock = 0L
   private fun diagnostics() = PressayAsrDiagnostics { clock }
 
+  @Test fun 首选建连超时后备用完整收尾只记录整段成功() {
+    val d = diagnostics()
+    d.reportRealtime(RealtimeStep.CONNECT)
+    d.connectionAttemptEnded(PressayProviderConnectFailure.Timeout, retry = true)
+    d.reportRealtime(RealtimeStep.GRANT)
+    d.reportRealtime(RealtimeStep.CONNECT)
+    d.reportRealtime(RealtimeStep.STREAM)
+    d.reportRealtime(RealtimeStep.FINISH, RealtimeResult.SUCCEEDED)
+    assertEquals(RealtimeResult.SUCCEEDED, d.freeze().realtimeAsrResult)
+    assertNull(d.freeze().realtimeAsrFailureStep)
+  }
+
+  @Test fun 备用也超时后保留建连失败且不被迟到的成功覆盖() {
+    val d = diagnostics()
+    d.reportRealtime(RealtimeStep.CONNECT)
+    d.connectionAttemptEnded(PressayProviderConnectFailure.Timeout, retry = true)
+    d.connectionAttemptEnded(PressayProviderConnectFailure.Timeout, retry = false)
+    d.reportRealtime(RealtimeStep.FINISH, RealtimeResult.SUCCEEDED)
+    assertEquals(RealtimeResult.TIMEOUT, d.freeze().realtimeAsrResult)
+    assertEquals(RealtimeStep.CONNECT, d.freeze().realtimeAsrFailureStep)
+  }
+
+  @Test fun 仅联网时供应商自身连接失败才触发冷却() {
+    val policy = PressayConnectionFailurePolicy
+    assertNull(policy.cooldownProvider(true, null, "soniox"))
+    assertNull(policy.cooldownProvider(false, PressayProviderConnectFailure.Timeout, "soniox"))
+    assertEquals("soniox", policy.cooldownProvider(true, PressayProviderConnectFailure.Timeout, "soniox"))
+  }
+
   @Test fun 未确认的运行记为未尝试() {
     val snapshot = diagnostics().freeze()
     assertEquals(RealtimeResult.NOT_ATTEMPTED, snapshot.realtimeAsrResult)

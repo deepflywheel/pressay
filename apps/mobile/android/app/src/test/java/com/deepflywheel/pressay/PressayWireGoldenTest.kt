@@ -8,6 +8,13 @@ import org.junit.Test
 
 /** Generate a bidirectional collection of serializer and server-side contract fixtures. */
 class PressayWireGoldenTest {
+  @Test fun 终态携带本次按键时间而补报不虚构时间() {
+    val at = "2026-12-24T04:00:00Z"
+    val body = PressayWirePayloads.runTerminal("id", "run_empty", "1", "dictation", startKeyPressedAt = at)
+    assertEquals(at, body.getString("startKeyPressedAt"))
+    assertEquals(false, PressayWirePayloads.runTerminal("id", "run_editable_inserted", "1", "dictation").has("startKeyPressedAt"))
+  }
+
   @Test
   fun 空语言使用产品默认值而不更改保存的偏好() {
     val cases = JSONArray(File(System.getProperty("pressay.spokenLanguagesFixture")).readText())

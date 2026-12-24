@@ -51,6 +51,12 @@ function build(overrides: Partial<RunTerminalInput> = {}): Record<string, unknow
 }
 
 describe('HarmonyOS IME run-terminal events', () => {
+  it('终态按首次按键时间上报，未开始时不会伪造时间', () => {
+    const body = build({ pressedAt: 1700000000123 });
+    expect(body.startKeyPressedAt).toBe('2023-11-14T22:13:20.123Z');
+    expect(parse(body).success).toBe(true);
+    expect(build()).not.toHaveProperty('startKeyPressedAt');
+  });
   it('mirrors the contract failure reasons and reports as the android platform', () => {
     expect([...RUN_FAILURE_REASONS]).toEqual(CLIENT_EVENT_FAILURE_REASON_SCHEMA.options);
     expect(CLIENT_PLATFORM_SCHEMA.options).toContain(RUN_EVENT_PLATFORM);

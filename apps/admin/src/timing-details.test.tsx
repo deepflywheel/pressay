@@ -253,6 +253,7 @@ it.each([
   ['windows', 'Windows'],
   ['ios', 'iOS'],
   ['android', 'Android'],
+  ['harmony', 'HarmonyOS'],
   ['web', 'Web'],
 ] as const)('显示样本平台 %s，不使用管理员浏览器平台', (platform, label) => {
   render(

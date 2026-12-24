@@ -303,6 +303,32 @@ describe('0.4 产品与商业闭环', () => {
     await instance.close();
   });
 
+  it.each([
+    ['pressay-harmony/1.8.0', 'harmony'],
+    ['pressay-android-direct/1.8.0', 'android'],
+  ])('%s 上报键盘终态时按版本组区分平台并保留首次按键时间', async (client, platform) => {
+    const instance = app();
+    const response = await instance.inject({
+      method: 'POST',
+      url: '/v1/events',
+      headers: { authorization: `Bearer ${token}`, 'x-df-client': client },
+      payload: {
+        eventId: '5b2e7f00-0000-4000-8000-000000000007',
+        name: 'run_editable_inserted',
+        mode: 'dictation',
+        platform: 'android',
+        clientVersion: '1.8.0',
+        startKeyPressedAt: '2026-12-24T12:00:00+08:00',
+      },
+    });
+    expect(response.statusCode).toBe(204);
+    const result = await pool.query('SELECT platform, start_key_pressed_at FROM client_events');
+    expect(result.rows).toEqual([
+      { platform, start_key_pressed_at: new Date('2026-12-24T04:00:00Z') },
+    ]);
+    await instance.close();
+  });
+
   it('[events.rejects-body-content] 产品事件必须登录，且契约拒绝正文或任意上下文', async () => {
     const instance = app();
     const unauthorized = await instance.inject({

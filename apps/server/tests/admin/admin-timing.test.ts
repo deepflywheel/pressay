@@ -949,7 +949,7 @@ it('[admin.timing-sort] 全量样本按展示值排序，缺失排末尾，同�
       [
         eventId,
         user.id,
-        ['macos', 'windows', 'ios', 'android', 'web', null][index % 6],
+        ['macos', 'windows', 'ios', 'android', 'harmony', 'web', null][index % 7],
         2000 + index,
         index === 0 ? 99999 : value,
         index === 1 ? null : 400 - value,
@@ -972,7 +972,14 @@ it('[admin.timing-sort] 全量样本按展示值排序，缺失排末尾，同�
   const details = await Promise.all(
     baseline.deliverySamples.map((sample) => productRepository.timingSample(sample.clientEventId)),
   );
-  const names = { macos: 'macOS', windows: 'Windows', ios: 'iOS', android: 'Android', web: 'Web' };
+  const names = {
+    macos: 'macOS',
+    windows: 'Windows',
+    ios: 'iOS',
+    android: 'Android',
+    harmony: 'HarmonyOS',
+    web: 'Web',
+  };
   for (const sort of ADMIN_TIMING_SORT_SCHEMA.options) {
     const value = (sample: NonNullable<(typeof details)[number]>): number | string | null => {
       if (sort === 'startedAt') {

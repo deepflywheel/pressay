@@ -1080,8 +1080,7 @@ class PressayVoiceClient(
       }
 
       !connectionsReady -> {
-        asrDiagnostics.failRealtime(PressayAsrDiagnostics.connectFailure(failure))
-        handleConnectionFailure(generation, providerFailed = !providerReady)
+        handleConnectionFailure(generation, failure)
       }
 
       else -> onStreamFailure(closed = failure == PressayProviderConnectFailure.Closed)
@@ -2142,26 +2141,26 @@ class PressayVoiceClient(
     }
   }
 
-  private fun handleConnectionFailure(generation: Int, providerFailed: Boolean = false) = synchronized(asrRace) {
+  private fun handleConnectionFailure(generation: Int, providerFailure: PressayProviderConnectFailure? = null) = synchronized(asrRace) {
     if (generation != connectionGeneration || connectionState == ConnectionState.CLOSED) return
-    if (PressayConnectionFailurePolicy.classify(networkState.isValidatedOnline()) == PressayConnectionFailureKind.NETWORK) {
+    val online = networkState.isValidatedOnline()
+    val failedProvider = PressayConnectionFailurePolicy.cooldownProvider(online, providerFailure, currentProvider)
+    val retry = failedProvider != null && !providerReady && !sentAnyAudio && !fallbackAttempted &&
+      SystemClock.uptimeMillis() < connectionDeadlineAt
+    asrDiagnostics.connectionAttemptEnded(providerFailure, retry)
+    if (!online) {
       failConnection()
       return
     }
-    val failedProvider = currentProvider
-    if (providerFailed && !sentAnyAudio && !fallbackAttempted &&
-      failedProvider != null &&
-      SystemClock.uptimeMillis() < connectionDeadlineAt
-    ) {
+    failedProvider?.let(::noteProviderFailure)
+    if (retry) {
       fallbackAttempted = true
-      noteProviderFailure(failedProvider)
       closeConnectionsForReplacement()
       connectionState = ConnectionState.CONNECTING
       armConnectionDeadline()
       beginConnectionAttempt(failedProvider)
       return
     }
-    failedProvider?.let(::noteProviderFailure)
     fail(serviceFailureMessage())
   }
 

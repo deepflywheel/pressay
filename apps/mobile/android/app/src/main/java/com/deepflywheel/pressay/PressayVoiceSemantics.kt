@@ -253,6 +253,10 @@ object PressayChannelOutcomePolicy {
 enum class PressayConnectionFailureKind { NETWORK, SERVICE }
 
 object PressayConnectionFailurePolicy {
+  fun cooldownProvider(online: Boolean, failure: PressayProviderConnectFailure?, provider: String?): String? =
+    provider.takeIf { online && failure != null }
+
+
   fun classify(validatedNetworkAvailable: Boolean): PressayConnectionFailureKind = if (validatedNetworkAvailable) PressayConnectionFailureKind.SERVICE else PressayConnectionFailureKind.NETWORK
 }
 

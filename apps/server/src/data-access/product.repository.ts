@@ -59,7 +59,7 @@ const TIMING_SORT_SQL: Record<AdminTimingSort, string> = {
   tailFullInputChars: 'timing.tail_full_input_chars',
   tailFullOutputChars: 'timing.tail_full_output_chars',
   platform: `(CASE e.platform WHEN 'macos' THEN 'macOS' WHEN 'windows' THEN 'Windows'
-    WHEN 'ios' THEN 'iOS' WHEN 'android' THEN 'Android' WHEN 'web' THEN 'Web' END) COLLATE "C"`,
+    WHEN 'ios' THEN 'iOS' WHEN 'android' THEN 'Android' WHEN 'harmony' THEN 'HarmonyOS' WHEN 'web' THEN 'Web' END) COLLATE "C"`,
 };
 
 export const productRepository = {
@@ -70,6 +70,7 @@ export const productRepository = {
   async recordEvent(
     userId: string,
     input: CreateClientEventBody,
+    harmonyRun = false,
   ): Promise<{ readonly inserted: boolean }> {
     let firstSeen = false;
     await withTransaction(async (client) => {
@@ -88,7 +89,7 @@ export const productRepository = {
           userId,
           input.name,
           'mode' in input ? input.mode : null,
-          input.platform,
+          harmonyRun ? 'harmony' : input.platform,
           input.clientVersion,
           'reason' in input ? input.reason : null,
           'stopKeyToDeliveryMs' in input ? (input.stopKeyToDeliveryMs ?? null) : null,

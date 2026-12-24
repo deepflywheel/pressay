@@ -1169,6 +1169,18 @@ final class PressayNativeSemanticsTests: XCTestCase {
     XCTAssertNotEqual(first, second)
   }
 
+  func test_终态保留首次按键时间且缺失时不补造() {
+    let at = "2026-12-24T04:00:00Z"
+    let body = PressayWirePayloads.runTerminal(
+      eventId: "run-id", name: "run_empty", clientVersion: "1.8.0", mode: "dictation", startKeyPressedAt: at
+    )
+    XCTAssertEqual(body["startKeyPressedAt"] as? String, at)
+    let legacy = PressayWirePayloads.runTerminal(
+      eventId: "run-id", name: "run_empty", clientVersion: "1.8.0", mode: "dictation"
+    )
+    XCTAssertNil(legacy["startKeyPressedAt"])
+  }
+
   func test_失败时上报原因而成功时省略该字段() {
     let failed = PressayWirePayloads.runTerminal(
       eventId: "run-id", name: "run_failed", clientVersion: "1.0",

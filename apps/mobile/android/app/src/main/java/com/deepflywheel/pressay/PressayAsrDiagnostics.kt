@@ -124,6 +124,11 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
     }
   }
 
+  /** Individual socket failures have their own event. A replacement can still cover the full recording. */
+  fun connectionAttemptEnded(failure: PressayProviderConnectFailure?, retry: Boolean) {
+    if (failure != null && !retry) failRealtime(connectFailure(failure))
+  }
+
   /** A failure at whatever step the realtime branch has reached. */
   @Synchronized fun failRealtime(result: RealtimeResult) = reportRealtime(realtimeStep, result)
 

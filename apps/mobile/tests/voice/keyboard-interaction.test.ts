@@ -261,7 +261,13 @@ describe('移动端语音键与宿主编辑', () => {
     expect(providerAdapters).toContain('if (input.languageHints.length() > 0)');
     expect(providerAdapters).toContain('put("language_hints_strict", false)');
     expect(providerAdapters).toContain('provider-conformance.json');
-    expect(voiceClient).toContain('if (providerFailed && !sentAnyAudio && !fallbackAttempted');
+    expect(voiceClient).toContain(
+      'failedProvider != null && !providerReady && !sentAnyAudio && !fallbackAttempted',
+    );
+    expect(voiceClient).toContain('asrDiagnostics.connectionAttemptEnded(providerFailure, retry)');
+    expect(voiceClient).toContain(
+      'PressayConnectionFailurePolicy.cooldownProvider(online, providerFailure, currentProvider)',
+    );
     expect(voiceClient).not.toContain('MultipartBody');
     expect(voiceClient).not.toContain('createPersistentCapture');
     expect(voiceClient).not.toContain('.put("audioPath"');
