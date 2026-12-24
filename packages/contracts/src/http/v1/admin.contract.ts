@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { FEATURE_FLAG_SNAPSHOT_SCHEMA } from './feature-flags.contract.js';
-import { CLIENT_ASR_DIAGNOSTIC_FIELDS, PRODUCT_MODE_SCHEMA } from './events.contract.js';
+import {
+  CLIENT_ASR_DIAGNOSTIC_FIELDS,
+  PRODUCT_MODE_SCHEMA,
+  SPEECH_ATTEMPT_SCHEMA,
+} from './events.contract.js';
 
 import { CLIENT_PLATFORM_SCHEMA, ENTITLEMENT_SOURCE_SCHEMA } from '../../common/commerce.js';
 import {
@@ -82,6 +86,8 @@ export const ADMIN_TIMING_CALL_SCHEMA = z.object({
 
 export const ADMIN_TIMING_DETAIL_SCHEMA = z.object({
   ...CLIENT_ASR_DIAGNOSTIC_FIELDS,
+  // Event ingestion rejects unexpected fields. Older admin clients ignore added milestones.
+  speechTrace: z.array(SPEECH_ATTEMPT_SCHEMA.strip()).min(1).max(16).nullable().optional(),
   clientEventId: z.guid(),
   platform: CLIENT_PLATFORM_SCHEMA.nullable(),
   userId: z.guid(),
