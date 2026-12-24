@@ -2545,3 +2545,39 @@ describe('实时 / 文件 ASR 诊断（run 终态事件信封）', () => {
     });
   });
 });
+
+it.each(['尾部未决', '前段提前稳定', '分段截止空尾'] as const)(
+  '移动端%s时放弃不完整的实时结果，仅请求一次完整文件',
+  async (kind) => {
+    if (kind === '分段截止空尾')
+      mocks.createVoiceRun.mockResolvedValueOnce({
+        runId: 'segmented-run',
+        ticket: 'new-ticket',
+        channelPath: '/ws/speech/runs/segmented-run',
+        providerGrant: grant(),
+        flow: 'segmented',
+      });
+    const recording = recordingForRun();
+    const run = makeRun(() => undefined, false, undefined, {
+      recording,
+      fileRecoveryEnabled: true,
+    });
+    void run.result.catch(() => undefined);
+    await run.start();
+    const socket = await readySocket();
+    await vi.waitFor(() => expect(mocks.streams).toHaveLength(1));
+    mocks.audioListener?.({ base64: Buffer.alloc(32000).toString('base64') });
+    if (kind === '分段截止空尾')
+      vi.mocked(mocks.streams[0]!.finish).mockResolvedValueOnce('timeout');
+    if (kind === '前段提前稳定')
+      mocks.handlers[0]?.onPartial?.({ text: 'Mac mini 的时候', endMs: 1200 });
+    mocks.handlers[0]?.onFinal?.({ text: 'Mac', endMs: 500 });
+    if (kind === '尾部未决') mocks.handlers[0]?.onPartial?.({ text: 'mini 的时候', endMs: 1200 });
+    await run.stop();
+    await vi.waitFor(() => expect(recording.recover).toHaveBeenLastCalledWith());
+    expect(recording.recover).toHaveBeenCalledTimes(2);
+    expect(recording.recover).toHaveBeenNthCalledWith(1, true, expect.any(Function));
+    expect(socket.sent.map((m) => JSON.parse(String(m)).type)).not.toContain('stop');
+    await run.cancel();
+  },
+);

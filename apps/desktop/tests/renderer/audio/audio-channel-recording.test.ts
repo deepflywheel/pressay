@@ -39,6 +39,105 @@ describe('桌面完整录音与文件恢复', () => {
       })),
     };
   }
+  it.each([
+    '缺尾',
+    '静音',
+    '补齐',
+    '未决',
+    '竞速',
+    '截止',
+    '漏事件',
+    '字节不符',
+    '回执完整',
+  ] as const)('8.102 秒录音在%s场景核对实时胜出、文件恢复与唯一停止', async (kind) => {
+    const events = recordingCallbacks();
+    events.onFileRecovery.mockImplementation(() => new Promise(() => {}));
+    const channel = new AudioChannel(null, events as AudioChannelCallbacks);
+    channel.confirmRecording();
+    const t = ticket();
+    if (kind === '截止') t.config.flow = 'segmented';
+    speech.open.mockResolvedValueOnce({ supportsAudioProgress: true });
+    const connected = channel.connect(t);
+    const socket = await establish();
+    await connected;
+    for (let i = 0; i < 406; i++) {
+      const count = i === 405 ? 32 : 320;
+      const level =
+        (kind === '静音' || ['漏事件', '字节不符', '回执完整'].includes(kind)) && i > 154
+          ? 0
+          : i % 2
+            ? 0.2
+            : 0.03;
+      pushPcmSamples(
+        channel,
+        Float32Array.from({ length: count }, (_, j) => (j % 2 ? level : -level)),
+        16000,
+      );
+      await events.onRecordingFrame.mock.results.at(-1)?.value;
+    }
+    speech.emit({ runId: 'run-1', type: 'audio_progress', processedAudioMs: 8302 });
+    speech.emit({ runId: 'run-1', type: 'final', text: '就是这个同事他去设置 Mac', endMs: 3302 });
+    if (kind === '未决' || kind === '竞速' || kind === '补齐')
+      speech.emit({
+        runId: 'run-1',
+        type: 'partial',
+        text: 'mini 的时候有什么重要准备工作',
+        endMs: 8302,
+      });
+    const delay = kind === '竞速' ? 6600 : kind === '截止' ? 500 : 816;
+    speech.finish.mockImplementationOnce(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => {
+            if (kind === '补齐' || kind === '漏事件')
+              speech.emit({
+                runId: 'run-1',
+                type: 'final',
+                text: 'mini 的时候有什么重要准备工作没有完成吗？',
+                endMs: 8302,
+              });
+            resolve(kind === '截止' ? 'timeout' : 'finalized');
+          }, delay),
+        ),
+    );
+    if (['漏事件', '字节不符', '回执完整'].includes(kind))
+      window.pressay.voice.finishSpeech = async () => ({
+        audioBytes: 406 * 640 + 12800 - (kind === '字节不符' ? 640 : 0),
+        finalCount: kind === '漏事件' ? 2 : 1,
+        partialCount: 0,
+      });
+    channel.stop();
+    await vi.advanceTimersByTimeAsync(delay);
+    const safe = kind === '回执完整' || kind === '静音' || kind === '补齐';
+    expect(events.onRecordingFrame).toHaveBeenCalledTimes(406);
+    expect(events.onFileRecovery).toHaveBeenCalledTimes(safe ? 0 : 1);
+    expect(socket.sent.filter((v) => JSON.parse(String(v)).type === 'stop')).toHaveLength(
+      safe ? 1 : 0,
+    );
+    expect(events.onResult).not.toHaveBeenCalled();
+    if (!safe)
+      expect(events.onRuntime).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'realtime_asr_attempt', result: 'incomplete' }),
+      );
+    channel.dispose();
+  });
+  it('实时尾部未确认且文件恢复失败，不回退为截断成功', async () => {
+    const events = recordingCallbacks();
+    events.onFileRecovery.mockRejectedValueOnce(new Error('offline'));
+    const channel = new AudioChannel(null, events as AudioChannelCallbacks);
+    channel.confirmRecording();
+    const connected = channel.connect(ticket());
+    await establish();
+    await connected;
+    frame(channel);
+    speech.emit({ runId: 'run-1', type: 'final', text: '前半段' });
+    speech.emit({ runId: 'run-1', type: 'partial', text: '后半段' });
+    channel.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
+    channel.dispose();
+  });
   it('预录占用样本额度，硬停送达前超出的帧不落盘也不上传，照常封口', async () => {
     const events = recordingCallbacks();
     const channel = new AudioChannel(null, events as AudioChannelCallbacks);

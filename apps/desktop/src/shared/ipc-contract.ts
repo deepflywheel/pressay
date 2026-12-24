@@ -724,7 +724,12 @@ export interface DesktopBridge {
       terms: readonly string[];
     }): Promise<{ supportsAudioProgress: boolean } | { errorCode: SpeechErrorCode }>;
     sendSpeechAudio(runId: string, frame: Uint8Array): void;
-    finishSpeech(runId: string, timeoutMs: number): Promise<'finalized' | 'closed' | 'timeout'>;
+    finishSpeech(
+      runId: string,
+      timeoutMs: number,
+    ): Promise<
+      'closed' | 'timeout' | { audioBytes: number; finalCount: number; partialCount: number }
+    >;
     abortSpeech(runId: string): void;
     onSpeechEvent(listener: (event: SpeechHostEvent) => void): () => void;
     requestContextSupplement(runId: string): void;

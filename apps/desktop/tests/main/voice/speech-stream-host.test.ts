@@ -88,6 +88,30 @@ describe('SpeechStreamHost', () => {
     );
   });
 
+  it('结束回调先移除流，收尾回执仍带原流实际字节和事件计数', async () => {
+    const host = new SpeechStreamHost();
+    const owner = new FakeWebContents();
+    host.stageGrant('seal', grant);
+    await host.open(owner as unknown as WebContents, request('seal'));
+    host.sendAudio(owner.id, 'seal', new Uint8Array([1, 2]));
+    mocks.handlers[0]?.onPartial?.({ text: '临时' });
+    vi.mocked(mocks.streams[0]!.finish).mockImplementationOnce(async () => {
+      mocks.handlers[0]?.onFinal?.({ text: '稳定' });
+      mocks.handlers[0]?.onEnd?.({
+        reason: 'finalized',
+        audioBytes: 2,
+        durationMs: 10,
+        finalCount: 1,
+      });
+      return 'finalized';
+    });
+    await expect(host.finishWithReceipt(owner.id, 'seal', 4000)).resolves.toEqual({
+      audioBytes: 2,
+      partialCount: 1,
+      finalCount: 1,
+    });
+    await expect(host.finishWithReceipt(owner.id, 'seal', 4000)).resolves.toBe('closed');
+  });
   it('实时识别记录就绪、首帧、进度与收尾时刻，不记录识别正文', async () => {
     beginSpeechTrace('stream');
     const host = new SpeechStreamHost();

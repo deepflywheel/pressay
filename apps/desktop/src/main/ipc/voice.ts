@@ -156,7 +156,7 @@ export function registerVoiceHandlers(handle: RegisterInvokeHandler): void {
       .positive()
       .max(SPEECH_FALLBACK_MAX_REALTIME_WAIT_MS)
       .parse(rawTimeoutMs);
-    return speechStreamHost.finish(event.sender.id, runId, timeoutMs);
+    return speechStreamHost.finishWithReceipt(event.sender.id, runId, timeoutMs);
   });
   handle('voice:select-translation-language', (event, runId: unknown, language: unknown) => {
     if (!windowManager.isCapsule(event.sender) || typeof runId !== 'string') return false;
