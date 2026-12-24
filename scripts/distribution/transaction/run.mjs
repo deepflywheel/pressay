@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {
   cpSync,
+  lstatSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -419,6 +420,15 @@ function initialize(file, options) {
     assertClientVersions(m.version, m.head, readClientClaims(m.version), scope);
   if (scope.backend) {
     const production = productionRuntime();
+    const previous = readJSON(m.databaseRehearsal.path).previous;
+    if (
+      !previous ||
+      previous.digest !== production.digest ||
+      previous.gitRef !== production.gitRef ||
+      previous.releaseId !== production.releaseId
+    )
+      throw new Error('现网镜像与演练回执不匹配');
+    m.rollbackDigest = production.digest;
     m.rollbackRelease = production.releaseId;
     m.rollbackTaskDefinition = production.taskDefinition;
     m.previousHead = production.gitRef;
@@ -547,11 +557,15 @@ export function defaultGateReusable(
 /** Pre-check the actual implementation of dependencies; the criteria are located in preflight.mjs. Here, we only handle the live network, storage, and executor. */
 function preflightDeps({ rehearse } = {}) {
   return {
-    gitRemote: () =>
-      mustExec('git', ['ls-remote', '--exit-code', 'origin', 'refs/heads/main'], {
+    gitRemote: async (head) => {
+      const refs = await mustExec('git', ['ls-remote', '--heads', '--tags', 'origin'], {
         cwd: gitRoot,
         timeoutMs: 30_000,
-      }),
+      });
+      if (!refs.split('\n').some((line) => line.startsWith(head + '\trefs/')))
+        throw new Error('候选 HEAD 尚未发布到远端引用');
+    },
+    productionRuntime,
     // Regaining the same SDK for parsing credentials with the full context: The CLI's role caching can mask the expiration of SSO sessions.
     awsSdkCredentials: () =>
       mustExec(
@@ -738,6 +752,7 @@ function verifyProduct(m, audio, commandAudio) {
     env: {
       PROBE_CLIENT_VERSION: liveDesktopVersion(),
       PROBE_BASE_URL: apiOrigin(m),
+      PROBE_ACCESS_TOKEN: releaseProbeToken(m),
       PROBE_MATRIX: 'dictation,command',
       PROBE_COMMAND_AUDIO: path.resolve(commandAudio),
       PROBE_RECOVERY: '1',
@@ -751,14 +766,28 @@ function assertAudio(audio, commandAudio) {
   if (!commandAudio || !existsSync(commandAudio))
     throw new Error('生产验证需要 --command-audio 指令模式录音');
 }
+export function releaseProbeToken(m, env = process.env) {
+  const file = m.rehearse ? env.DF_PRESSAY_DRILL_AUTH_PATH : env.DF_PRESSAY_PROBE_AUTH_PATH;
+  if (!file || !path.isAbsolute(file)) throw new Error('未设置专用探针会话绝对路径');
+  const info = lstatSync(file);
+  if (!info.isFile() || info.mode & 0o077 || info.uid !== process.getuid())
+    throw new Error('探针会话必须是当前用户独占的普通文件');
+  const auth = readJSON(file);
+  if (
+    auth.origin !== apiOrigin(m) ||
+    typeof auth.accessToken !== 'string' ||
+    !/^[!-~]{20,}$/u.test(auth.accessToken)
+  )
+    throw new Error('探针会话无效或目标不匹配');
+  return auth.accessToken;
+}
 async function verifyLogin(m) {
-  const auth = readJSON(
-    path.join(process.env.HOME, 'Library/Application Support/Pressay/auth.json'),
-  );
+  const accessToken = releaseProbeToken(m);
   const response = await fetch(`${apiOrigin(m)}/api/v1/me`, {
+    redirect: 'error',
     headers: {
       ...desktopProbeHeaders(liveDesktopVersion()),
-      authorization: `Bearer ${auth.session.accessToken}`,
+      authorization: `Bearer ${accessToken}`,
     },
     signal: AbortSignal.timeout(15_000),
   });

@@ -24,6 +24,12 @@ const head = 'a'.repeat(40);
 const okDeps = () => ({
   gitRemote: async () => {},
   awsSdkCredentials: async () => {},
+  productionRuntime: async () => ({
+    gitRef: 'b'.repeat(40),
+    digest: 'sha256:' + '1'.repeat(64),
+    releaseId: 'live',
+    taskDefinition: 'task:1',
+  }),
   productionHead: async () => 'b'.repeat(40),
   isAncestor: async () => true,
   productionLogin: async () => {},
@@ -110,7 +116,7 @@ test('init 与 prepare 查全部会中途拦停的前提，run 只查上线还�
     '源码干净',
     'Git 远端',
     'AWS 凭据（JS SDK）',
-    '现网提交是候选祖先',
+    '现网回滚镜像',
     '生产登录会话',
     '客户端版本号可用',
     '部署锁空闲',
@@ -135,9 +141,7 @@ test('init 与 prepare 查全部会中途拦停的前提，run 只查上线还�
     releaseChecks({ stage: 'run', scope: full, version: '1.3.1', head, dirty: '' }, okDeps()),
   );
   assert.ok(
-    run.includes('生产探针录音') &&
-      run.includes('现网提交是候选祖先') &&
-      run.includes('部署锁空闲'),
+    run.includes('生产探针录音') && run.includes('现网回滚镜像') && run.includes('部署锁空闲'),
   );
   assert.ok(
     !run.some((name) => /签名|CocoaPods|Docker|端口|KVS/u.test(name)),
@@ -186,6 +190,10 @@ test('重入 prepare 只为未准备完成的平台查签名，已准备平台�
     },
   };
   const prepared = {
+    rollbackTaskDefinition: 'task:1',
+    rollbackRelease: 'live',
+    previousHead: 'b'.repeat(40),
+    rollbackDigest: 'sha256:' + '1'.repeat(64),
     windows: { preparedAt: '2026-11-05T00:00:00.000Z' },
     macos: { preparedAt: '2026-11-05T00:00:00.000Z' },
   };
@@ -221,7 +229,16 @@ test('现网提交不是候选祖先、源码不干净、签名不可用都在�
     },
   };
   const report = await runPreflight(
-    releaseChecks({ stage: 'prepare', scope: full, version: '1.3.1', head, dirty: ' M x' }, deps),
+    releaseChecks(
+      {
+        stage: 'prepare',
+        scope: { ...full, backend: false },
+        version: '1.3.1',
+        head,
+        dirty: ' M x',
+      },
+      deps,
+    ),
   );
   const failed = Object.fromEntries(report.failures.map((f) => [f.name, f]));
   assert.match(failed['现网提交是候选祖先'].problem, /bbbbbbbbb 不是候选 aaaaaaaaa 的祖先/u);
@@ -287,4 +304,28 @@ test('web-only switches check the shared lock and retries request exact capacity
     );
     assert.equal(checks.find((c) => c.name === 'KVS 容量').run(), Boolean(manifest));
   }
+});
+
+test('backend checks pinned runtime without depending on old Git objects', async () => {
+  const deps = {
+    ...okDeps(),
+    isAncestor: () => {
+      throw Error('must not call');
+    },
+  };
+  const checks = (manifest) =>
+    releaseChecks({ stage: 'init', scope: { backend: true }, head, manifest }, deps).find(
+      (c) => c.name === '现网回滚镜像',
+    );
+  await checks().run();
+  const runtime = await deps.productionRuntime();
+  const manifest = {
+    rollbackTaskDefinition: runtime.taskDefinition,
+    rollbackRelease: runtime.releaseId,
+    previousHead: runtime.gitRef,
+    rollbackDigest: runtime.digest,
+  };
+  await checks(manifest).run();
+  for (const key of Object.keys(manifest))
+    await assert.rejects(checks({ ...manifest, [key]: 'changed' }).run());
 });
