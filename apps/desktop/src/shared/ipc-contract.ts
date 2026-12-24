@@ -469,7 +469,15 @@ export type VoiceRuntimeDiagnostic =
       readonly waitMs: number;
       readonly result: NonNullable<ClientAsrDiagnostics['asrFinishResult']>;
     }
-  | { readonly event: 'file_asr_started' }
+  | {
+      readonly event: 'file_asr_started';
+      readonly trigger?: NonNullable<ClientAsrDiagnostics['speechTrace']>[number]['trigger'];
+      readonly pendingMs?: number;
+    }
+  | {
+      readonly event: 'text_socket';
+      readonly state: 'starting' | 'opened' | 'sent' | 'ready' | 'closed' | 'rejected' | 'timeout';
+    }
   | { readonly event: 'file_asr_prepare_failed' }
   | {
       readonly event: 'recovery_decision';

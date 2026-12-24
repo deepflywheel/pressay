@@ -207,6 +207,8 @@ export class AudioChannel {
   private readonly recording: RunRecording;
   private knownAudioGap = false;
   private fileOnly = false;
+  private fileTrigger?: NonNullable<ClientAsrDiagnostics['speechTrace']>[number]['trigger'];
+  private filePendingAudioMs?: number;
   private fileAttempted = false;
   private filePending = false;
   private fileCancellationSent = false;
@@ -358,6 +360,7 @@ export class AudioChannel {
   }
 
   startQuotaBackup(): void {
+    this.fileTrigger = 'grant';
     this.useFileOnly();
   }
 
@@ -366,6 +369,11 @@ export class AudioChannel {
     this.reportRealtimeAsr(this.realtimeAsrStep, 'superseded');
     this.clearFallbackTimer();
     this.clearRealtimeDeadline();
+    this.fileTrigger ??= this.knownAudioGap
+      ? 'gap'
+      : this.realtimeAsrStep === 'finish'
+        ? 'finish'
+        : 'stream';
     this.knownAudioGap = true;
     this.fileOnly = true;
     this.clearConnectTimer();
@@ -409,7 +417,11 @@ export class AudioChannel {
     )
       return;
     this.fileAttempted = true;
-    this.reportDiagnostic({ event: 'file_asr_started' });
+    this.reportDiagnostic({
+      event: 'file_asr_started',
+      trigger: racing ? 'race' : (this.fileTrigger ?? (this.knownAudioGap ? 'gap' : 'stream')),
+      pendingMs: this.filePendingAudioMs,
+    });
     this.filePending = true;
     this.clearFallbackTimer();
     this.notifyRefining();
@@ -582,6 +594,7 @@ export class AudioChannel {
           error.retryable ||
           error.kind === 'audio_encoding_failed')
       ) {
+        this.fileTrigger = 'connect';
         this.useFileOnly();
         return;
       }
@@ -644,6 +657,7 @@ export class AudioChannel {
     replay: boolean,
   ): Promise<void> {
     return new Promise((resolve, reject) => {
+      this.reportDiagnostic({ event: 'text_socket', state: 'starting' });
       const socket = new WebSocket(ticket.url);
       this.pressaySocket = socket;
       this.channelReady = false;
@@ -655,6 +669,7 @@ export class AudioChannel {
         !this.closed && this.pressaySocket === socket && generation === this.connectionGeneration;
       socket.onopen = () => {
         if (!current()) return;
+        this.reportDiagnostic({ event: 'text_socket', state: 'opened' });
         let started = false;
         this.startPressay = () => {
           if (started || !current() || !this.uploadConfirmed) return;
@@ -681,6 +696,7 @@ export class AudioChannel {
               },
             }),
           );
+          this.reportDiagnostic({ event: 'text_socket', state: 'sent' });
           if (!replay) this.callbacks.onContextReady?.();
         };
         this.startPressay();
@@ -690,6 +706,7 @@ export class AudioChannel {
         const message = this.parseServerMessage(event.data);
         if (!message) return;
         if (message.type === 'ready') {
+          this.reportDiagnostic({ event: 'text_socket', state: 'ready' });
           ready = true;
           this.channelReady = true;
           if (!replay) this.sendRecordingStopped();
@@ -698,6 +715,7 @@ export class AudioChannel {
           return;
         }
         if (message.type === 'error' && !ready) {
+          this.reportDiagnostic({ event: 'text_socket', state: 'rejected' });
           reject(
             new PressayChannelConnectionError(
               channelErrorCopy(CHANNEL_ERROR_KEYS[message.reason]),
@@ -711,6 +729,7 @@ export class AudioChannel {
       };
       socket.onerror = () => {
         if (!current()) return;
+        this.reportDiagnostic({ event: 'text_socket', state: 'closed' });
         // Failure to establish connection and premature closure are the same for users; the distinction between the two is handled by `kind` and devlog.
         // Do not require users to guess the difference between two sentences with the same meaning in Chinese.
         if (!ready)
@@ -719,6 +738,7 @@ export class AudioChannel {
       };
       socket.onclose = () => {
         if (!current() || this.closed) return;
+        this.reportDiagnostic({ event: 'text_socket', state: 'closed' });
         if (!ready)
           reject(new PressayChannelConnectionError(channelErrorCopy('error.speech_unavailable')));
         else this.loseChannel('closed');
@@ -1514,19 +1534,19 @@ export class AudioChannel {
       capturedFrames: this.capturedFrameCount,
       acceptedFrames: this.sentFrameCount,
     });
-    if (
-      this.canRecoverFile &&
-      this.supportsAudioProgress &&
-      speechPendingAudioMs({
+    if (this.canRecoverFile && this.supportsAudioProgress) {
+      const pending = speechPendingAudioMs({
         submittedSamples: this.recording.samples,
         processedAudioMs: this.processedAudioMs,
         leadingSilenceSamples: this.sentLeadingBoundary ? BOUNDARY_SILENCE.byteLength / 2 : 0,
         sampleRateHz: AUDIO_FORMAT.sampleRateHz,
-      }) >=
-        SPEECH_FALLBACK.maxPendingChunks * SPEECH_FALLBACK.chunkMs
-    ) {
-      this.useFileOnly();
-      return;
+      });
+      this.filePendingAudioMs = Math.round(pending);
+      if (pending >= SPEECH_FALLBACK.maxPendingChunks * SPEECH_FALLBACK.chunkMs) {
+        this.fileTrigger = 'lag';
+        this.useFileOnly();
+        return;
+      }
     }
     this.stopStarted = true;
     this.phase = 'finishing';
@@ -1858,6 +1878,7 @@ export class AudioChannel {
     return new Promise((_, reject) => {
       this.connectTimer = setTimeout(
         () => {
+          this.reportDiagnostic({ event: 'text_socket', state: 'timeout' });
           reject(new DOMException(SERVICE_FAILURE_MESSAGE, 'TimeoutError'));
         },
         Math.max(0, this.connectDeadlineAt - Date.now()),
@@ -1893,8 +1914,10 @@ export class AudioChannel {
         if (this.closed || this.asrWinner || this.transcriptEnded) return;
         this.reportRealtimeAsr(this.realtimeAsrStep, 'timeout');
         this.finishAsrDiagnostic('timeout');
-        if (this.canRecoverFile) this.useFileOnly();
-        else this.truncate('speech_finish_failed');
+        if (this.canRecoverFile) {
+          this.fileTrigger = 'deadline';
+          this.useFileOnly();
+        } else this.truncate('speech_finish_failed');
       },
       Math.max(0, budgetMs - (performance.now() - this.stoppedAtMonotonic!)),
     );

@@ -5,6 +5,8 @@ import type * as SpeechPackage from '@deepflywheel/speech/client-node';
 import type { WebContents } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { beginSpeechTrace, freezeSpeechTrace } from '../../../src/main/diagnostics/speech-trace.js';
+
 const mocks = vi.hoisted(() => ({
   connect: vi.fn(),
   handlers: [] as SpeechPackage.SpeechStreamHandlers[],
@@ -84,6 +86,39 @@ describe('SpeechStreamHost', () => {
         return connected;
       },
     );
+  });
+
+  it('实时识别记录就绪、首帧、进度与收尾时刻，不记录识别正文', async () => {
+    beginSpeechTrace('stream');
+    const host = new SpeechStreamHost();
+    const owner = new FakeWebContents();
+    host.stageGrant('stream', grant);
+    await host.open(owner as unknown as WebContents, request('stream'));
+    host.sendAudio(owner.id, 'stream', new Uint8Array([1, 2]));
+    mocks.handlers[0]?.onPartial?.({ text: 'private transcript' });
+    mocks.handlers[0]?.onAudioProgress?.({ processedAudioMs: 25 });
+    await host.finish(owner.id, 'stream', 4000);
+    mocks.handlers[0]?.onEnd?.({
+      reason: 'finalized',
+      audioBytes: 2,
+      durationMs: 100,
+      finalCount: 1,
+    });
+    const frozen = freezeSpeechTrace('stream');
+    expect(frozen.speechTrace).toMatchObject([
+      {
+        kind: 'realtime',
+        provider: grant.provider,
+        readyMs: expect.any(Number),
+        firstAudioMs: expect.any(Number),
+        firstResponseMs: expect.any(Number),
+        lastProgressMs: expect.any(Number),
+        processedMs: 25,
+        finishMs: expect.any(Number),
+        stage: 'done',
+      },
+    ]);
+    expect(JSON.stringify(frozen)).not.toContain('private transcript');
   });
 
   it('只在 Main Process 消费 grant，并把三家共用事件归一后送回 owning renderer', async () => {

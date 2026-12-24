@@ -1,3 +1,4 @@
+import { startAttempt, traceRequest, withTicketTrace } from '../diagnostics/speech-trace.js';
 import type { ClientAsrDiagnostics } from '@pressay/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -233,7 +234,9 @@ export class FileRecovery {
     };
     emit('prepare');
     try {
-      const text = await this.run(id, automatic, controller, deferComplete, emit, retry, options);
+      const text = await withTicketTrace(automatic ? id : null, 'file_complete', () =>
+        this.run(id, automatic, controller, deferComplete, emit, retry, options),
+      );
       emit(step, text.trim() ? 'succeeded' : 'empty');
       return text;
     } catch (error) {
@@ -364,12 +367,14 @@ export class FileRecovery {
               ]);
         try {
           const response = result(
-            await apiClient.grantSpeechFile(
-              token,
-              {
-                requestId: attemptRequestId,
-              },
-              grantSignal,
+            await withTicketTrace(automatic ? id : null, 'file_grant', () =>
+              apiClient.grantSpeechFile(
+                token,
+                {
+                  requestId: attemptRequestId,
+                },
+                grantSignal,
+              ),
             ),
           );
           if (response.task.requestId !== attemptRequestId)
@@ -416,13 +421,22 @@ export class FileRecovery {
       AbortSignal.timeout(SPEECH_FILE_REQUEST_TIMEOUT_MS),
     ]);
     try {
-      transcript = await transcribeFileWithGrant({
-        grant: issued.grant,
-        audio,
-        languageHints,
-        context: { terms: issued.terms },
-        signal: requestSignal,
-      });
+      const attempt = automatic
+        ? startAttempt(id, 'file_request', issued.grant.provider)
+        : undefined;
+      const grantForRequest = issued.grant;
+      transcript = await traceRequest(
+        attempt,
+        () =>
+          transcribeFileWithGrant({
+            grant: grantForRequest,
+            audio,
+            languageHints,
+            context: { terms: issued.terms },
+            signal: requestSignal,
+          }),
+        requestSignal,
+      );
       requestSignal.throwIfAborted();
     } catch (error) {
       if (requestSignal.aborted && !signal.aborted) step('request', 'timeout');

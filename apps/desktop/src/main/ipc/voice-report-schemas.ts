@@ -5,6 +5,7 @@ import {
   REALTIME_ASR_RESULT_SCHEMA,
   SPEECH_FLOW_ERROR_REASON_SCHEMA,
   SPEECH_PROVIDER_SCHEMA,
+  SPEECH_ATTEMPT_SCHEMA,
 } from '@pressay/contracts';
 import { z } from 'zod';
 
@@ -81,7 +82,15 @@ export const VOICE_RUNTIME_DIAGNOSTIC_SCHEMA = z.discriminatedUnion('event', [
     waitMs: duration,
     result: ASR_FINISH_RESULT_SCHEMA,
   }),
-  z.object({ event: z.literal('file_asr_started') }),
+  z.object({
+    event: z.literal('file_asr_started'),
+    trigger: SPEECH_ATTEMPT_SCHEMA.shape.trigger,
+    pendingMs: SPEECH_ATTEMPT_SCHEMA.shape.pendingMs,
+  }),
+  z.object({
+    event: z.literal('text_socket'),
+    state: z.enum(['starting', 'opened', 'sent', 'ready', 'closed', 'rejected', 'timeout']),
+  }),
   z.object({ event: z.literal('file_asr_prepare_failed') }),
   z.object({
     event: z.literal('recovery_decision'),

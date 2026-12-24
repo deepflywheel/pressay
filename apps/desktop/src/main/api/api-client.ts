@@ -1,3 +1,4 @@
+import { ticketAttemptFactory } from '../diagnostics/speech-trace.js';
 import {
   hedgeTicketRequest,
   type TicketHedgeStats,
@@ -419,7 +420,33 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
   const request = <TResponse>(
     contract: AnyEndpointContract,
     options?: Parameters<typeof call<TResponse>>[1],
-  ) => call<TResponse>(contract, options, transport);
+    nextAttempt?: ReturnType<typeof ticketAttemptFactory>,
+  ) => {
+    const send = () => call<TResponse>(contract, options, transport);
+    const attempt =
+      contract === createSpeechRunContract ||
+      contract === grantSpeechFileContract ||
+      contract === completeSpeechFileContract
+        ? (nextAttempt ?? ticketAttemptFactory())()
+        : undefined;
+    if (!attempt) return send();
+    return attempt.run(send).then(
+      (result) => {
+        if (!result.ok && result.status) attempt.mark({ status: result.status });
+        attempt.end(
+          result.ok
+            ? undefined
+            : (result.transportFailure ?? (result.status ? 'http_error' : 'unknown')),
+        );
+        return result;
+      },
+      (error: unknown) => {
+        attempt.failed(error);
+        attempt.end('unknown');
+        throw error;
+      },
+    );
+  };
 
   return {
     grantSpeechFile(token: string, body: GrantSpeechFileBody, signal?: AbortSignal) {
@@ -505,8 +532,14 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
       return request<UpdateMyPreferencesResponse>(updateMyPreferencesContract, { token, body });
     },
 
-    recordClientEvent(token: string, body: CreateClientEventBody) {
-      return request<null>(createClientEventContract, { token, body });
+    async recordClientEvent(token: string, body: CreateClientEventBody) {
+      const result = await request<null>(createClientEventContract, { token, body });
+      // A rollback to a strict older server must not block the durable event queue.
+      if (!result.ok && result.status === 400 && 'speechTrace' in body && body.speechTrace) {
+        const { speechTrace: _trace, ...legacy } = body;
+        return request<null>(createClientEventContract, { token, body: legacy });
+      }
+      return result;
     },
 
     getFeatureFlags(token: string) {
@@ -595,28 +628,33 @@ export function createApiClient(transport: ApiTransport = defaultApiTransport) {
       // One stuck request must not cost the run its realtime path: resend the same body (same requestId, so the
       // server joins or replays the one issuance) when nothing has answered yet, and take the first answer.
       let stats: TicketHedgeStats | undefined;
+      const nextAttempt = ticketAttemptFactory();
       const result = await hedgeTicketRequest(
         (_attempt, timeoutMs, signal) =>
-          request<CreateSpeechRunResponse>(createSpeechRunContract, {
-            token,
-            body: {
-              requestId,
-              ...(warmHolder ? { warmHolder } : {}),
-              ...(continuationTicket ? { continuationTicket } : {}),
-              ...(preferredProviderId ? { preferredProviderId } : {}),
-              ...(avoidProviderId
-                ? { fallbackFromProviderId: avoidProviderId }
-                : coolingProvider
-                  ? { avoidProviderId: coolingProvider }
-                  : {}),
-              // Declared fully supported vendors (including handshake authentication); only server-side candidates can be narrowed down.
-              supportedProviderIds: SPEECH_PROVIDER_SCHEMA.options,
+          request<CreateSpeechRunResponse>(
+            createSpeechRunContract,
+            {
+              token,
+              body: {
+                requestId,
+                ...(warmHolder ? { warmHolder } : {}),
+                ...(continuationTicket ? { continuationTicket } : {}),
+                ...(preferredProviderId ? { preferredProviderId } : {}),
+                ...(avoidProviderId
+                  ? { fallbackFromProviderId: avoidProviderId }
+                  : coolingProvider
+                    ? { avoidProviderId: coolingProvider }
+                    : {}),
+                // Declared fully supported vendors (including handshake authentication); only server-side candidates can be narrowed down.
+                supportedProviderIds: SPEECH_PROVIDER_SCHEMA.options,
+              },
+              timeoutMs,
+              signal,
+              traceContext,
+              segmentedSpeech,
             },
-            timeoutMs,
-            signal,
-            traceContext,
-            segmentedSpeech,
-          }),
+            nextAttempt,
+          ),
         {
           classify: ticketAttemptVerdict,
           timeoutMs: SPEECH_FLOW_TICKET_TIMEOUT_MS,

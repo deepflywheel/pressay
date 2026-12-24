@@ -1,3 +1,10 @@
+import {
+  beginSpeechTrace,
+  freezeSpeechTrace,
+  latestAttempt,
+  startAttempt,
+  withTicketTrace,
+} from '../diagnostics/speech-trace.js';
 import { defaultTranslationTarget } from '../../shared/translation-target.js';
 import {
   CLIENT_ASR_DIAGNOSTICS_SCHEMA,
@@ -295,6 +302,10 @@ class VoiceRunController {
       )
         return;
       this.asrDiagnostics.reportFile(...args);
+      if (args[0] === 'prepare' && args[1])
+        latestAttempt(runId, 'file_prepare')?.end(
+          args[1] === 'cancelled' ? 'cancelled' : 'invalid_input',
+        );
       // Timing includes local preparation. Only a validated recording reaching the grant
       // stage starts a remote attempt, and realtime can still win before that point.
       if (args[0] === 'grant' && args[1] === undefined && this.state.confirmed)
@@ -766,6 +777,7 @@ class VoiceRunController {
     // A receipt pending restoration must not leak into the next pre-recording.
     this.feedbackGeneration++;
     const runId = randomUUID();
+    beginSpeechTrace(runId);
     this.ownerGuard = ownerEpoch.guard();
     this.runTrace = logger.rootTrace();
     this.practice.bindRun(runId);
@@ -1346,22 +1358,30 @@ class VoiceRunController {
         action: 'reauth',
       };
     }
-    const result =
-      formalRunId && session
-        ? await apiClient.createVoiceRun(
-            session.token,
-            formalRunId,
-            avoidProvider,
-            trace,
-            undefined,
-            this.quotaContinuationTicket,
-            this.state.mode !== 'command',
-            accountStore.preferences().speechProvider,
-            avoidProvider ? undefined : voiceChannelWarmSlot.coolingProvider(),
-          )
-        : await voiceChannelWarmSlot.claim(avoidProvider, trace, (source) => {
-            ticketSource = source;
-          });
+    let warm: ReturnType<typeof startAttempt>;
+    const result = await withTicketTrace(
+      operationId,
+      avoidProvider ? 'alternate' : this.activeProvider ? 'reconnect' : 'ticket',
+      () =>
+        formalRunId && session
+          ? apiClient.createVoiceRun(
+              session.token,
+              formalRunId,
+              avoidProvider,
+              trace,
+              undefined,
+              this.quotaContinuationTicket,
+              this.state.mode !== 'command',
+              accountStore.preferences().speechProvider,
+              avoidProvider ? undefined : voiceChannelWarmSlot.coolingProvider(),
+            )
+          : voiceChannelWarmSlot.claim(avoidProvider, trace, (source) => {
+              ticketSource = source;
+              if (operationId && source !== 'online')
+                warm = startAttempt(operationId, source === 'warm_hit' ? 'warm' : 'warm_in_flight');
+            }),
+    );
+    warm?.end(result.ok ? undefined : 'unavailable');
     // Only a request this run sent itself measures the ticket wait; a warm hit or a joined prewarm does not.
     const stats = ticketSource === 'online' ? ticketStatsOf(result) : undefined;
     if (stats) diagnostics.reportGrantWait(stats);
@@ -1602,12 +1622,14 @@ class VoiceRunController {
       const session = await authStore.accessTokenSnapshot();
       if (!live() || !session || session.userId !== this.ownerGuard?.ownerId || !taskId)
         return null;
-      const response = await apiClient.createFileVoiceRun(
-        session.token,
-        `${runId}:file`,
-        taskId,
-        text,
-        this.runTrace ?? undefined,
+      const response = await withTicketTrace(runId, 'file_ticket', () =>
+        apiClient.createFileVoiceRun(
+          session.token,
+          `${runId}:file`,
+          taskId,
+          text,
+          this.runTrace ?? undefined,
+        ),
       );
       if (!live()) return null;
       if (!response.ok || response.data.providerGrant !== null) return { text, ticket: null };
@@ -2032,8 +2054,53 @@ class VoiceRunController {
       (this.asrDiagnostics.frozen || isTerminalRunPhase(this.state.phase))
     )
       return;
+    if (
+      diagnostic.event === 'network_changed' &&
+      this.ownerGuard?.valid() &&
+      !this.asrDiagnostics.frozen
+    )
+      startAttempt(runId, diagnostic.online ? 'online' : 'offline')?.end();
+    if (diagnostic.event === 'text_socket') {
+      if (
+        !this.ownerGuard?.valid() ||
+        this.asrDiagnostics.frozen ||
+        isTerminalRunPhase(this.state.phase)
+      )
+        return;
+      const previous = latestAttempt(runId, 'text');
+      switch (diagnostic.state) {
+        case 'starting':
+          previous?.end('cancelled');
+          startAttempt(runId, 'text')?.mark({ stage: 'upgrade' });
+          break;
+        case 'opened':
+          previous?.mark({ headersMs: previous.ms(), stage: 'send' });
+          break;
+        case 'sent':
+          previous?.mark({ sentMs: previous.ms(), stage: 'ready' });
+          break;
+        case 'ready':
+          previous?.mark({ readyMs: previous.ms(), stage: 'stream' });
+          break;
+        case 'timeout':
+          if (previous?.row.readyMs === undefined) previous?.end('timeout');
+          break;
+        default:
+          previous?.end(diagnostic.state);
+      }
+      return;
+    }
     if (diagnostic.event === 'realtime_asr_attempt') {
       if (!this.ownerGuard?.valid()) return;
+      if (diagnostic.result === 'timeout' && diagnostic.step === 'connect') {
+        const attempt = latestAttempt(runId, 'realtime');
+        if (
+          attempt &&
+          attempt.row.readyMs === undefined &&
+          (!attempt.row.error || attempt.row.error === 'cancelled')
+        )
+          attempt.row.error = 'timeout';
+      }
       const parsed = CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse({
         realtimeAsrResult: diagnostic.result,
         realtimeAsrFailureStep: diagnostic.step,
@@ -2061,10 +2128,17 @@ class VoiceRunController {
       return;
     }
     if (diagnostic.event === 'file_asr_started') {
-      if (this.state.confirmed) this.beginFileAsr();
+      if (this.state.confirmed) {
+        this.beginFileAsr();
+        startAttempt(runId, 'file_prepare')?.mark({
+          trigger: this.quotaBackupRun ? 'quota' : diagnostic.trigger,
+          pendingMs: diagnostic.pendingMs,
+        });
+      }
       return;
     }
     if (diagnostic.event === 'file_asr_prepare_failed') {
+      latestAttempt(runId, 'file_prepare')?.end('invalid_input');
       this.fileAsrReporter(runId)('prepare', 'recording_invalid');
       return;
     }
@@ -3027,7 +3101,10 @@ class VoiceRunController {
     const completedAt = timing?.completedAt ?? performance.now();
     const ownerGuard = this.ownerGuard;
     if (!ownerGuard?.valid()) return;
-    const asrDiagnostics = this.asrDiagnostics.freeze();
+    const textAttempt = latestAttempt(runId, 'text');
+    if (textAttempt?.row.readyMs !== undefined)
+      textAttempt.end(name === 'run_cancelled' ? 'cancelled' : undefined);
+    const asrDiagnostics = { ...this.asrDiagnostics.freeze(), ...freezeSpeechTrace(runId) };
     const audioDurationMs = recordingStore.audioDurationMs(runId);
     const delivery = pendingDelivery ? await pendingDelivery : null;
     if (delivery?.outcome === 'aborted') return;
