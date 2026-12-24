@@ -41,7 +41,7 @@ export function AboutPane({ updates }: { updates: UpdateState }): ReactNode {
       ? t('update.version_ready', { latest: updates.latestVersion })
       : t('alert.update_ready')
     : updates.status === 'up-to-date'
-      ? t('update.current')
+      ? t('about.up_to_date')
       : updates.status === 'error'
         ? t('update.failed')
         : null;

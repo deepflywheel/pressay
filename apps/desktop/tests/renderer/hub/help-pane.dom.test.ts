@@ -161,3 +161,18 @@ it('installs a prepared update directly without starting another check', async (
   await act(async () => userEvent.click(button));
   expect(install).toHaveBeenCalledOnce();
 });
+
+it.each([
+  ['zh-CN', '已是最新版本', '检查更新'],
+  ['zh-TW', '已是最新版本', '檢查更新'],
+  ['en-US', 'Up to date', 'Check for updates'],
+] as const)('keeps the manual check available when current in %s', async (locale, hint, label) => {
+  const container = await mount(
+    () => createElement(AboutPane, { updates: { ...idle, status: 'up-to-date' } }),
+    locale,
+  );
+  expect(container.textContent).toContain(hint);
+  const button = container.querySelector('button')!;
+  expect(button.textContent).toBe(label);
+  expect(button.disabled).toBe(false);
+});
