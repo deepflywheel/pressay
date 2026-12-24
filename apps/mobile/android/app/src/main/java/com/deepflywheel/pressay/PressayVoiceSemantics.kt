@@ -505,6 +505,13 @@ object PressayKeyboardRoster {
 
   fun isVoicePane(id: String?): Boolean = id == VOICE
 
+  fun initialPane(enabled: List<String>, saved: String?, continuing: String?): String =
+    continuing?.takeIf { it in enabled }
+      ?: VOICE.takeIf { it in enabled }
+      ?: saved?.takeIf { it in enabled }
+      ?: enabled.firstOrNull()
+      ?: VOICE
+
   /**
    * Enabled list read-side normalization: Historical two voice surfaces converge into a single voice surface (second occurrence does not repeat).
    * Remove duplicates and discard IDs that are neither part of the voice aspect nor included in the typing catalog; also, switch the order of the segmenting bars.

@@ -213,15 +213,26 @@ final class KeyboardRoster {
   /// After the host app updates the list, returning to the host will definitely trigger viewWillAppear. You can re-read the data there.
   /// No Darwin channel in the App→keyboard direction required (suspending the transmission will only add an additional source of distortion).
   func reload(fullAccess: Bool, systemLocale: String) {
+    let saved = storage.readSelectedId()
     let resolution = Self.resolve(
       keyboards: storage.readKeyboards(),
-      savedSelectedId: storage.readSelectedId(),
+      savedSelectedId: saved,
       rememberedTypingId: rememberedTypingId,
       fullAccess: fullAccess,
       systemLocale: systemLocale
     )
     entries = resolution.entries
     selected = resolution.selected
+    if let typing = entries.first(where: { $0.isTyping && $0.id == saved }) {
+      rememberedTypingId = typing.id
+    }
+  }
+
+  var typingEntry: KeyboardEntry {
+    if selected.isTyping { return selected }
+    return entries.first(where: { $0.id == rememberedTypingId && $0.isTyping })
+      ?? entries.first(where: { $0.isTyping })
+      ?? .fallbackTyping
   }
 
   /// Switch to immediate in-memory effect before attempting to write to disk: Shared containers may not be writable if full access is not enabled, and no rollback occurs in case of write failure.
@@ -246,7 +257,7 @@ final class KeyboardRoster {
    * Unique ruling for lists and selected items; pure reading: Fallback, migration, and derivation do not record, only written when the user makes a real switch next time (read path has no side effects).
    *
    * Full access: The host app has been verified by the directory (Only the bad lines are removed), whatever is read is used, the only read-side compatibility is...
-   * Two historical voice surfaces converge in their original positions; the selected item takes the existing (historical voice surface ID migration) → the first item of the list, and the removed selected item falls back to the first item.
+   * A new editor starts on voice without changing the saved typing preference or reordering the roster.
    *
    * Not fully accessible: The front side is always the typing side. The list can be read and used; if not, it can be inferred locally.
    * "Voice + English + System Language Corresponding Keyboard"; Select the typing surface used most recently → First item in the list → Built-in English keyboard.
@@ -263,7 +274,7 @@ final class KeyboardRoster {
     if fullAccess {
       let entries = read ?? []
       guard let first = entries.first else { return Resolution(entries: [], selected: .voice) }
-      return Resolution(entries: entries, selected: entries.first(where: { $0.id == saved }) ?? first)
+      return Resolution(entries: entries, selected: entries.first(where: { $0.isVoice }) ?? entries.first(where: { $0.id == saved }) ?? first)
     }
     let entries = read
       ?? [.voice] + KeyboardEntry.recommendedTypingIds(systemLocale: systemLocale).compactMap(KeyboardEntry.catalogTyping(id:))
