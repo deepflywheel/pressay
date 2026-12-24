@@ -133,7 +133,7 @@ describe('键盘回程示意图', () => {
     const renderer = render('sustained');
     const root = renderer.root;
     expect(root.findByType(BrandMark).props.size).toBe(49);
-    expect(root.findByType(Wordmark).props.height).toBe(22);
+    expect(root.findAllByType(Wordmark)).toHaveLength(0);
     expect(texts(root)).toContain('沿屏幕底边向右滑动');
     const button = root.find(
       (node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'button',

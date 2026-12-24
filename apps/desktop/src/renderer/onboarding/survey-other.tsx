@@ -16,7 +16,6 @@ export const SURVEY_OTHER_MAX_LENGTH = 28;
 /**
  * Questionnaire Option Card: Following the official 「Delivery & Payment」example of HeroUI RadioGroup——
  * `surface` With a white background, transparent borders, `rounded-xl`. A single-choice dot remains within the card; when selected, take the `accent` border, and use the HeroUI semantic derived `accent-soft` for the background.
- * (The example is in light blue background, like in 'color' with 'light blue' emphasized), the keyboard focus is also highlighted with `accent` borders.)
  * Selected, hovered, and focus-related data-* state written on the label in React Aria.
  */
 export const SURVEY_CHOICE_CLASS = [

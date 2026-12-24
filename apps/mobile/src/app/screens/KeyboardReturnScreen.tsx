@@ -4,7 +4,7 @@ import { Spinner } from 'heroui-native';
 
 import type { KeyboardVoiceSession } from '../AppProvider';
 import { Icon } from '../../ui/Icon';
-import { BrandMark, Heading, Screen, Wordmark } from '../../ui/primitives';
+import { BrandMark, Heading, Screen } from '../../ui/primitives';
 import { useTheme, type Theme } from '../../ui/theme';
 import { Text, translate, useLocale } from '../../ui/i18n';
 
@@ -27,7 +27,7 @@ export function KeyboardReturnScreen({
     let active = true;
     const animation = Animated.loop(
       Animated.sequence([
-        Animated.timing(position, { toValue: 29, duration: 850, useNativeDriver: true }),
+        Animated.timing(position, { toValue: 104, duration: 850, useNativeDriver: true }),
         Animated.delay(250),
         Animated.timing(position, { toValue: 0, duration: 0, useNativeDriver: true }),
       ]),
@@ -75,13 +75,17 @@ export function KeyboardReturnScreen({
           importantForAccessibility="no-hide-descendants"
           style={styles.phone}
         >
-          <Wordmark height={22} />
-          <View style={styles.gesture}>
-            <Animated.View style={[styles.arrow, { transform: [{ translateX: position }] }]}>
-              <View style={styles.gestureHead} />
-            </Animated.View>
-            <View style={styles.homeIndicator} />
+          <View style={styles.conversation}>
+            <View style={[styles.message, { width: '58%' }]} />
+            <View style={[styles.message, { width: '40%', alignSelf: 'flex-end' }]} />
           </View>
+          <View style={styles.gesture}>
+            <View style={styles.gestureHead} />
+            <Animated.View style={[styles.touch, { transform: [{ translateX: position }] }]}>
+              <View style={styles.point} />
+            </Animated.View>
+          </View>
+          <View style={styles.homeIndicator} />
         </View>
         <Text style={styles.guideTitle}>mobile.keyboard_return.swipe</Text>
         <Pressable
@@ -95,7 +99,7 @@ export function KeyboardReturnScreen({
             name="chevron-right"
             style={{ transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}
             size={14}
-            color={theme.accent}
+            color={theme.muted}
           />
         </Pressable>
         {expanded ? (
@@ -128,35 +132,47 @@ const createStyles = (theme: Theme) =>
       paddingVertical: 28,
     },
     phone: {
-      width: 166,
-      height: 300,
+      width: 246,
+      height: 180,
       backgroundColor: theme.surface,
-      borderWidth: 5,
-      borderColor: theme.foreground,
-      borderRadius: 28,
+      borderWidth: 1,
+      borderColor: theme.border,
+      borderRadius: 32,
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      paddingBottom: 10,
+    },
+    conversation: { width: '78%', gap: 10, marginBottom: 40 },
+    message: { height: 24, borderRadius: 12, backgroundColor: theme.background },
+    gesture: {
+      width: 136,
+      height: 2,
+      backgroundColor: theme.foreground,
+      justifyContent: 'center',
+      marginBottom: 32,
+    },
+    touch: {
+      position: 'absolute',
+      left: -16,
+      width: 32,
+      height: 32,
+      borderRadius: 16,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: theme.background,
     },
-    gesture: { position: 'absolute', bottom: 6, alignItems: 'center' },
-    homeIndicator: { width: 72, height: 4, borderRadius: 2, backgroundColor: theme.foreground },
-    arrow: {
-      width: 34,
-      height: 4,
-      borderRadius: 2,
-      marginBottom: 21,
-      backgroundColor: theme.accent,
-      justifyContent: 'center',
-    },
+    point: { width: 18, height: 18, borderRadius: 9, backgroundColor: theme.foreground },
+    homeIndicator: { width: 92, height: 4, borderRadius: 2, backgroundColor: theme.foreground },
     gestureHead: {
-      width: 20,
-      height: 20,
-      borderTopWidth: 4,
-      borderLeftWidth: 4,
-      borderTopColor: theme.accent,
-      borderLeftColor: theme.accent,
+      width: 12,
+      height: 12,
+      borderTopWidth: 2,
+      borderLeftWidth: 2,
+      borderTopColor: theme.foreground,
+      borderLeftColor: theme.foreground,
       transform: [{ rotate: '135deg' }],
       alignSelf: 'flex-end',
-      marginRight: 3,
+      marginRight: 1,
     },
     guideTitle: {
       marginTop: 29,
@@ -173,6 +189,6 @@ const createStyles = (theme: Theme) =>
       minHeight: 44,
       paddingHorizontal: 14,
     },
-    link: { color: theme.accent, fontWeight: '500', fontSize: 15 },
+    link: { color: theme.muted, fontWeight: '500', fontSize: 15 },
     help: { color: theme.muted, fontSize: 14, textAlign: 'center', lineHeight: 22 },
   });

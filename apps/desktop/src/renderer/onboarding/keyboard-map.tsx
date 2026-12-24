@@ -95,7 +95,7 @@ export function keyboardMapShows(binding: ShortcutBinding, platform: string): bo
   );
 }
 
-/** Enlarge and display each keycap currently bound; when pressed physically, emphasize the blue color, similar to the physical keyboard image. */
+/** Enlarge and display each keycap currently bound; when pressed physically, invert the keycap, similar to the physical keyboard image. */
 export function ShortcutKeyDisplay({
   binding,
   pressedKeys,
@@ -175,7 +175,7 @@ function Keycap({
 }): ReactNode {
   const width = cap.u * UNIT + (cap.u - 1) * GAP;
 
-  // Three states: Normal keycap (single upright shape), Bound key (with label, outlined with accent), Pressed (highlighted in blue solid with an accent-soft outer ring).
+  // Three states: Normal keycap (single upright shape), Bound key (with label, outlined with accent), Pressed (solid foreground with an accent-soft outer ring).
   const tone = pressed
     ? 'border-accent bg-accent text-accent-foreground shadow-[0_0_0_4px_var(--accent-soft)]'
     : highlighted

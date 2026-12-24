@@ -6,7 +6,7 @@ const { darkColors, lightColors } = colors;
  * List of native projection tokens.
  *
  * The group of floating surfaces are dark objects provided by Pressay; the system's Chrome does not support them.
- * `accent` is a prominent blue color that emphasizes the inner border of the items selected by the keyboard focus ring and the switch bar, and is projected together with them.
+ * The primary action follows the foreground in both appearances.
  * `background` Provides a background area for the system bar and input method under the full-screen Android interface, integrating with the interface background color.
  */
 const NATIVE_TOKENS = [

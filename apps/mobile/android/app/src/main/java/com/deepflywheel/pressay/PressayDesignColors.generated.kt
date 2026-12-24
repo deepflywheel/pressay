@@ -9,5 +9,6 @@ object PressayDesignColors {
   val floatSuccess: Int = 0xff57f287.toInt()
   val floatWarning: Int = 0xfffee75c.toInt()
   val floatDanger: Int = 0xffed4245.toInt()
-  val accent: Int = 0xff5865f2.toInt()
+  fun accent(dark: Boolean): Int =
+    if (dark) 0xfffafcff.toInt() else 0xff17181d.toInt()
 }

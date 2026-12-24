@@ -46,14 +46,10 @@ export interface SwitchTutorialProps {
   onSwipe(direction: -1 | 1): void;
 }
 
-/** Key position placeholders in the schematic diagram: three rows, with the number of blocks per row matching the number of letter layers on a real keyboard. */
-const KEY_ROWS = [10, 9, 7] as const;
-const KEY_GAP = 5;
-const MINI_SWITCHER_HEIGHT = 22;
-const MINI_SEGMENT_WIDTH = 30;
-const HAND = 44;
-const TOUCH = 30;
-const STAGE_PADDING = 8;
+const KEY_ROWS = [7, 6, 5] as const;
+const KEY_GAP = 3;
+const HAND = 32;
+const TOUCH = 24;
 
 /**
  * Switch Teaching: A rounded card covering the current one, two pages - swipe left/right to switch the keyboard, press the voice button once to start, and press again to stop.
@@ -157,7 +153,10 @@ export function SwitchTutorial({
               key={name}
               style={[
                 styles.dot,
-                { backgroundColor: position === index ? palette.foreground : palette.faint },
+                {
+                  width: position === index ? TUTORIAL_DOT * 2.5 : TUTORIAL_DOT,
+                  backgroundColor: position === index ? palette.foreground : palette.faint,
+                },
               ]}
             />
           ))}
@@ -256,12 +255,7 @@ function useSwipeCycle(): Animated.Value {
   return cycle;
 }
 
-/**
- * Page 1: A small keypad is shown, with two sides arranged side by side—the voice side (one voice key) and the typing side (three row key positions).
- * A hand (hand-shaped icon) is placed on the keyboard and dragged to the left, causing the entire surface to slide along with the finger as it types; when dragged to the right, the voice input surface slides back.
- * The toggle bar in the upper right corner indicates the selected item for synchronization—swiping left moves to the next keyboard, in the same direction as the actual gesture.
- * Static image (with reduced dynamic effects) stops at the audio interface, with a finger hovering on the right side.
- */
+/** Keep both destinations in frame, including when motion is reduced. */
 function SwipeArt({
   width,
   height,
@@ -272,18 +266,10 @@ function SwipeArt({
   palette: KeyboardPalette;
 }): React.JSX.Element {
   const cycle = useSwipeCycle();
-  const stageHeight = Math.max(0, height - MINI_SWITCHER_HEIGHT - KEY_GAP * 2);
-  const inner = Math.max(0, width - STAGE_PADDING * 2);
-  const rowsHeight = Math.max(0, stageHeight - STAGE_PADDING * 2);
-  const blockHeight = Math.max(
-    0,
-    Math.min(24, (rowsHeight - KEY_GAP * (KEY_ROWS.length - 1)) / KEY_ROWS.length),
-  );
-  const blockWidth = Math.max(0, (inner - KEY_GAP * (KEY_ROWS[0] - 1)) / KEY_ROWS[0]);
-  const travel = width * 0.3;
-  // One cycle: 0.10 press → 0.35 slide to left → lift hand → 0.60 press → 0.85 slide back to right → lift hand. The face follows only during the two segments when the hand is pressed.
+  const travel = Math.min(65, width * 0.22);
+  const keyWidth = Math.min(11, Math.max(1, (width / 2 - 48) / KEY_ROWS[0]));
+  const keyHeight = Math.max(1, Math.min(10, (height - HAND - 22) / 3));
   const beats = [0, 0.1, 0.35, 0.6, 0.85, 1];
-  const paneX = cycle.interpolate({ inputRange: beats, outputRange: [0, 0, -width, -width, 0, 0] });
   const fingerX = cycle.interpolate({
     inputRange: beats,
     outputRange: [travel, travel, -travel, -travel, travel, travel],
@@ -304,58 +290,41 @@ function SwipeArt({
     outputRange: [0, 0, 0.3, 0.3, 0, 0, 0.3, 0.3, 0, 0],
   });
   const select = [0, 0.2, 0.3, 0.7, 0.8, 1];
-  const voiceSelected = cycle.interpolate({ inputRange: select, outputRange: [1, 1, 0, 0, 1, 1] });
-  const typingSelected = cycle.interpolate({ inputRange: select, outputRange: [0, 0, 1, 1, 0, 0] });
+  const voice = cycle.interpolate({ inputRange: select, outputRange: [1, 1, 0.42, 0.42, 1, 1] });
+  const typing = cycle.interpolate({
+    inputRange: select,
+    outputRange: [0.42, 0.42, 1, 1, 0.42, 0.42],
+  });
   return (
-    <View style={styles.art}>
-      <View style={[styles.miniTrack, { backgroundColor: palette.switcherTrack }]}>
-        <View style={styles.miniSegment}>
-          <Animated.View
-            style={[
-              styles.miniSelected,
-              { backgroundColor: palette.key, borderColor: palette.focus, opacity: voiceSelected },
-            ]}
-          />
-          <Icon name="waveform" color={palette.foreground} size={12} />
-        </View>
-        <View style={styles.miniSegment}>
-          <Animated.View
-            style={[
-              styles.miniSelected,
-              { backgroundColor: palette.key, borderColor: palette.focus, opacity: typingSelected },
-            ]}
-          />
-          <KText style={[styles.miniGlyph, { color: palette.foreground }]}>A</KText>
-        </View>
-      </View>
-      <View style={[styles.stage, { height: stageHeight, backgroundColor: palette.panel }]}>
-        <Animated.View
-          style={[styles.panes, { width: width * 2, transform: [{ translateX: paneX }] }]}
-        >
-          <View style={[styles.pane, { width }]}>
-            <View style={[styles.stageVoiceKey, { backgroundColor: palette.float }]}>
-              <Icon name="mic" color={palette.floatForeground} size={22} />
-            </View>
-          </View>
-          <View style={[styles.pane, { width, gap: KEY_GAP }]}>
-            {KEY_ROWS.map((count, row) => (
-              <View key={row} style={styles.keyRow}>
-                {Array.from({ length: count }, (_, column) => (
-                  <View
-                    key={column}
-                    style={{
-                      width: blockWidth,
-                      height: blockHeight,
-                      borderRadius: 5,
-                      backgroundColor: palette.key,
-                    }}
-                  />
-                ))}
-              </View>
-            ))}
+    <View style={[styles.art, styles.stage, { backgroundColor: palette.divider }]}>
+      <View style={styles.panes}>
+        <Animated.View style={[styles.pane, { opacity: voice }]}>
+          <View style={[styles.stageVoiceKey, { backgroundColor: palette.foreground }]}>
+            <Icon name="mic" color={palette.key} size={21} />
           </View>
         </Animated.View>
-        {/* Finger at the center of the hand-shaped icon, slightly to the left: the contact pad under the finger, the entire hand moved downward, allowing the finger to rest on the middle line of the keyboard. */}
+        <Animated.View style={[styles.pane, { opacity: typing }]}>
+          {KEY_ROWS.map((count, row) => (
+            <View key={row} style={styles.keyRow}>
+              {Array.from({ length: count }, (_, column) => (
+                <View
+                  key={column}
+                  style={{
+                    width: keyWidth,
+                    height: keyHeight,
+                    borderRadius: 2,
+                    backgroundColor: palette.foreground,
+                  }}
+                />
+              ))}
+            </View>
+          ))}
+        </Animated.View>
+      </View>
+      <View style={{ height: HAND + 4, alignItems: 'center' }}>
+        <View
+          style={{ marginTop: 8, width: travel * 2, height: 2, backgroundColor: palette.faint }}
+        />
         <Animated.View style={[styles.hand, { transform: [{ translateX: fingerX }] }]}>
           <Animated.View
             style={[styles.touch, { backgroundColor: palette.foreground, opacity: touchOpacity }]}
@@ -422,36 +391,19 @@ const styles = StyleSheet.create({
   },
   dot: { width: TUTORIAL_DOT, height: TUTORIAL_DOT, borderRadius: TUTORIAL_DOT / 2 },
   art: { flex: 1 },
-  miniTrack: {
-    alignSelf: 'flex-end',
-    height: MINI_SWITCHER_HEIGHT,
-    borderRadius: MINI_SWITCHER_HEIGHT / 2,
-    padding: 2,
-    flexDirection: 'row',
-  },
-  miniSegment: {
-    width: MINI_SEGMENT_WIDTH,
-    height: MINI_SWITCHER_HEIGHT - 4,
+  stage: { borderRadius: 12 },
+  panes: { flex: 1, flexDirection: 'row', justifyContent: 'center' },
+  pane: {
+    width: '45%',
+    maxWidth: 140,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: KEY_GAP,
   },
-  miniSelected: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    borderRadius: (MINI_SWITCHER_HEIGHT - 4) / 2,
-    borderWidth: 1,
-  },
-  miniGlyph: { fontSize: 11, fontWeight: '600' },
-  stage: { marginTop: KEY_GAP * 2, borderRadius: 12, overflow: 'hidden', justifyContent: 'center' },
-  panes: { flex: 1, flexDirection: 'row' },
-  pane: { alignItems: 'center', justifyContent: 'center', padding: STAGE_PADDING },
   stageVoiceKey: {
-    width: 120,
-    height: 44,
-    borderRadius: 22,
+    width: 86,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -459,8 +411,7 @@ const styles = StyleSheet.create({
   hand: {
     position: 'absolute',
     alignSelf: 'center',
-    top: '50%',
-    marginTop: -HAND * 0.25,
+    top: 0,
     width: HAND,
     height: HAND,
   },

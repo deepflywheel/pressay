@@ -12,5 +12,9 @@ enum PressayDesignColors {
   static let floatSuccess = UIColor(red: 87/255, green: 242/255, blue: 135/255, alpha: 1)
   static let floatWarning = UIColor(red: 254/255, green: 231/255, blue: 92/255, alpha: 1)
   static let floatDanger = UIColor(red: 237/255, green: 66/255, blue: 69/255, alpha: 1)
-  static let accent = UIColor(red: 88/255, green: 101/255, blue: 242/255, alpha: 1)
+  static let accent = UIColor { traits in
+    traits.userInterfaceStyle == .dark
+      ? UIColor(red: 250/255, green: 252/255, blue: 255/255, alpha: 1)
+      : UIColor(red: 23/255, green: 24/255, blue: 29/255, alpha: 1)
+  }
 }

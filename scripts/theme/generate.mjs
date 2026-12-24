@@ -69,6 +69,15 @@ const overlayCss =
     .join('') +
   '}\n';
 
+// Keep the upstream preset intact for web and admin. Client actions invert with appearance.
+const clientPalette = (colors) => ({
+  ...colors,
+  accent: colors.foreground,
+  'accent-foreground': colors.surface,
+  focus: colors.foreground,
+});
+const client = { light: clientPalette(light), dark: clientPalette(dark) };
+
 const targets = {
   'apps/admin/src/discord-colors.generated.ts': colorModule(
     select(lightHex, background),
@@ -82,8 +91,8 @@ const targets = {
   'apps/mobile/src/ui/discord-colors.generated.json':
     JSON.stringify(
       {
-        lightColors: { ...lightHex, ...overlayHex },
-        darkColors: { ...darkHex, ...overlayHex },
+        lightColors: { ...hexColors(client.light), ...overlayHex },
+        darkColors: { ...hexColors(client.dark), ...overlayHex },
       },
       null,
       2,
@@ -111,7 +120,7 @@ const targets = {
   'apps/mobile/src/discord.generated.css':
     header +
     '@layer theme {\n  :root {\n' +
-    Object.entries({ light, dark })
+    Object.entries(client)
       .map(
         ([scheme, values]) =>
           `    @variant ${scheme} {\n` +

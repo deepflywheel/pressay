@@ -50,7 +50,7 @@ export function Capsule({
   onAbort: () => void;
 }): ReactNode {
   /*
-   * Confirm that shot: Press the right button to toggle the emphasis color to blue.
+   * Confirm that shot: Press the right button to invert the confirmation key.
    * Fade out with the right button and reset after its completion; the next run does not inherit the old confirmation color.
    */
   const [sealed, setSealed] = useState(false);

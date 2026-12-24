@@ -34,11 +34,11 @@
     },
     {
       "name": "kb_accent",
-      "value": "#5865f2"
+      "value": "#17181d"
     },
     {
       "name": "kb_accent_foreground",
-      "value": "#fcfcfc"
+      "value": "#feffff"
     },
     {
       "name": "kb_float",

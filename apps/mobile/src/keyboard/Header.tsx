@@ -127,7 +127,7 @@ function HeaderBrand({ palette, strings, model }: HeaderProps): React.JSX.Elemen
 }
 
 /**
- * The selected segment has a neutral keycap and a single accent outline.
+ * The selected segment has a raised keycap against the recessed track.
  * The screen capacity is divided into three levels by width; if it exceeds, the content scrolls horizontally within the bar.
  */
 function Switcher({
@@ -209,17 +209,14 @@ function SwitcherItem({
       accessibilityRole="tab"
       accessibilityState={{ selected }}
       accessibilityLabel={label}
-      style={[
-        styles.item,
-        selected
-          ? { backgroundColor: palette.key, borderColor: palette.focus, borderWidth: 1.5 }
-          : null,
-      ]}
+      style={[styles.item, selected ? { backgroundColor: palette.key } : null]}
     >
       {entry.kind === 'voice' ? (
         <Icon name="waveform" color={tint} size={20} />
       ) : (
-        <KText style={[styles.glyph, { color: tint }]}>{entry.glyph}</KText>
+        <KText style={[styles.glyph, { color: tint, fontWeight: selected ? '600' : '500' }]}>
+          {entry.glyph}
+        </KText>
       )}
     </Pressable>
   );

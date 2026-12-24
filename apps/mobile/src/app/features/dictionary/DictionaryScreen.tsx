@@ -22,7 +22,7 @@ import { Icon } from '../../../ui/Icon';
 import { Button, Card, ErrorText, PageHeader, Screen, SegmentedTabs } from '../../../ui/primitives';
 import { showAlert } from '../../../ui/AlertDialog';
 import { SwipeRow, type SwipeAction } from '../../../ui/SwipeRow';
-import { useTheme, type Theme } from '../../../ui/theme';
+import { textSelection, useTheme, type Theme } from '../../../ui/theme';
 import { Text, translate, useLocale } from '../../../ui/i18n';
 
 /**
@@ -198,6 +198,7 @@ export function DictionaryScreen(): React.JSX.Element {
             <Icon color={theme.muted} name="search" size={18} />
           </SearchField.SearchIcon>
           <SearchField.Input
+            {...textSelection(theme)}
             autoCapitalize="none"
             autoCorrect={false}
             autoFocus
@@ -349,6 +350,7 @@ export function DictionaryScreen(): React.JSX.Element {
               </View>
               <TextField isInvalid={notice !== null}>
                 <Input
+                  {...textSelection(theme)}
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoFocus

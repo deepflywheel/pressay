@@ -31,15 +31,20 @@ const overlay = source('src/renderer/shared/overlay.css');
 const alertBubble = source('src/renderer/shared/alert-bubble.tsx');
 
 /**
- * HeroUI Semantic Color Policy: The theme itself does not override.
+ * Only interactive colors may be remapped to the client foreground and surface.
  * Use foreground and surface for primary actions. Reserve accent for focus, selection and transient confirmations.
  * The floating surface only accepts the `float-*` family.
  */
 describe('HeroUI 语义色纪律', () => {
-  it('主题不覆盖 HeroUI 变量，深浅只靠 dark 类切换，不留衬线与自定义字体栈', () => {
+  it('maps only interactive tokens to neutral colors and follows the host appearance', () => {
     expect(theme).not.toContain('@theme');
+    expect(theme.match(/--(?:accent(?:-foreground)?|focus)\s*:[^;]+;/gu)).toEqual([
+      '--accent: var(--foreground);',
+      '--accent-foreground: var(--surface);',
+      '--focus: var(--foreground);',
+    ]);
     expect(theme).not.toMatch(
-      /--(?:background|foreground|accent|surface|default|muted|border|focus|font-sans|font-serif)\s*:/u,
+      /--(?:background|foreground|surface|default|muted|border|font-sans|font-serif)\s*:/u,
     );
     for (const css of [theme, onboardingShellCss, overlay]) {
       expect(css).not.toMatch(/@media\s*\(prefers-color-scheme/u);
@@ -202,7 +207,7 @@ describe('HeroUI 语义色纪律', () => {
     expect(practiceGuide).not.toContain('bg-accent');
     expect(practiceGuide).not.toContain('Waveform');
 
-    // The physical keyboard diagram shows that the key that is pressed is emphasized with a solid blue circle and a border; the keycaps within the row only use the accent-soft style.
+    // The physical keyboard diagram shows that the key that is pressed is emphasized with a solid fill and a border; the keycaps within the row only use the accent-soft style.
     expect(keyboardMap).toContain(
       'border-accent bg-accent text-accent-foreground shadow-[0_0_0_4px_var(--accent-soft)]',
     );
@@ -238,7 +243,7 @@ describe('HeroUI 语义色纪律', () => {
     expect(homeStyles).not.toContain('var(--accent');
   });
 
-  it('浮层局部色阶只消费生成透明度变量与 float 一族，右钮按下那一拍取 accent', () => {
+  it('keeps the pressed confirmation legible on the fixed dark surface', () => {
     expect(overlay).toContain('--cmp-text-secondary: var(--muted)');
     for (const token of [
       'shadow-near',
@@ -258,7 +263,8 @@ describe('HeroUI 语义色纪律', () => {
       overlay.indexOf(".cmp-capsule-button[data-edge='trailing']:active"),
     );
 
-    expect(pressed.slice(0, pressed.indexOf('}'))).toContain('background: var(--accent)');
+    expect(pressed.slice(0, pressed.indexOf('}'))).toContain('background: var(--color-float)');
+    expect(overlay).not.toContain('var(--accent');
   });
 
   it('通知窗保持悬浮材质，以四档状态图标表达语义，不借品牌强调蓝', () => {
