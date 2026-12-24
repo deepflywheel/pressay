@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { COMMAND_TEXT_MAX_LENGTH, SPEECH_RUN_DEV_CONFIG_HEADER } from '@pressay/contracts';
 
+import {
+  beginSpeechTrace,
+  withTicketTrace,
+  freezeSpeechTrace,
+} from '../../src/main/diagnostics/speech-trace.js';
 const logger = { event: vi.fn(), log: vi.fn() };
 let runtimeKind = 'production';
 vi.mock('../../src/main/diagnostics/logger.js', () => ({ logger }));
@@ -453,7 +458,10 @@ describe('语音票据对冲重发', () => {
     );
     const { transportFetch, timeoutSignal } = hangingTransport([null, rejection]);
     const client = createApiClient({ fetch: transportFetch, timeoutSignal });
-    const pending = client.createVoiceRun('token', 'request-1');
+    beginSpeechTrace('hedge');
+    const pending = withTicketTrace('hedge', 'ticket', () =>
+      client.createVoiceRun('token', 'request-1'),
+    );
 
     await vi.advanceTimersByTimeAsync(2_499);
     expect(transportFetch).toHaveBeenCalledOnce();
@@ -462,6 +470,10 @@ describe('语音票据对冲重发', () => {
     const result = await pending;
     expect(result).toMatchObject({ ok: false, status: 503 });
     expect(ticketStatsOf(result)).toEqual({ attempts: 2, elapsedMs: 2_500 });
+    expect(freezeSpeechTrace('hedge').speechTrace).toMatchObject([
+      { kind: 'ticket', error: 'cancelled' },
+      { kind: 'ticket', status: 503, error: 'http_error' },
+    ]);
     expect(transportFetch).toHaveBeenCalledTimes(2);
     expect(transportFetch.mock.calls.map(requestIdOf)).toEqual(['request-1', 'request-1']);
     expect(timeoutSignal.mock.calls.map(([ms]) => ms)).toEqual([10_000, 7_500]);
@@ -538,4 +550,24 @@ it('头像请求仅携带当前账户凭据访问 Pressay 并读取二进制图�
   const [url, options] = fetchMock.mock.calls[0]!;
   expect(new URL(url).pathname).toBe('/api/v1/me/avatar');
   expect(new Headers(options.headers).get('authorization')).toBe('Bearer token');
+});
+
+it('旧服务拒绝链路字段时保留原事件标识且仅去除诊断重发一次', async () => {
+  const body = {
+    name: 'run_failed',
+    mode: 'dictation',
+    eventId: '00000000-0000-4000-8000-000000000001',
+    platform: 'macos',
+    clientVersion: '1.8.0',
+    reason: 'timeout',
+  } as const;
+  fetchMock
+    .mockResolvedValueOnce(Response.json({ code: 'bad_request' }, { status: 400 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await apiClient.recordClientEvent('token', {
+    ...body,
+    speechTrace: [{ kind: 'ticket', stage: 'dns', durationMs: 900, startMs: 0, error: 'timeout' }],
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual(body);
 });

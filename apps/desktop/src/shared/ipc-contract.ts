@@ -2,6 +2,7 @@ import type { DeletionAuthResponse } from '@pressay/contracts';
 import type { SpeechErrorCode } from '@deepflywheel/speech/client';
 import type {
   ClientAsrDiagnostics,
+  SpeechAttemptTiming,
   EncryptedContext,
   FeedbackCapabilities,
   AuthUser,
@@ -469,7 +470,15 @@ export type VoiceRuntimeDiagnostic =
       readonly waitMs: number;
       readonly result: NonNullable<ClientAsrDiagnostics['asrFinishResult']>;
     }
-  | { readonly event: 'file_asr_started' }
+  | {
+      readonly event: 'file_asr_started';
+      readonly trigger?: SpeechAttemptTiming['trigger'];
+      readonly pendingMs?: number;
+    }
+  | {
+      readonly event: 'text_socket';
+      readonly state: 'starting' | 'opened' | 'sent' | 'ready' | 'closed' | 'rejected' | 'timeout';
+    }
   | { readonly event: 'file_asr_prepare_failed' }
   | {
       readonly event: 'recovery_decision';

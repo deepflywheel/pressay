@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type * as ApiClientModule from '../../../src/main/api/api-client.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beginSpeechTrace, freezeSpeechTrace } from '../../../src/main/diagnostics/speech-trace.js';
 const state = vi.hoisted(() => ({
   epoch: 1,
   manifest: {} as Record<string, unknown>,
@@ -376,6 +377,19 @@ describe('两个接口共用的文件恢复', () => {
     expect(api.grantSpeechFile.mock.calls.map((call) => call[1].requestId)).toEqual([id, id]);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(api.completeSpeechFile).not.toHaveBeenCalled();
+  });
+  it('自动文件请求结果未知时记录供应商与固定错误，不上传第二次', async () => {
+    beginSpeechTrace(id);
+    fetchMock.mockRejectedValueOnce(new Error('private network detail'));
+    await expect(new FileRecovery().recover(id, true)).rejects.toMatchObject({
+      code: 'create_unknown',
+    });
+    const rows = freezeSpeechTrace(id).speechTrace;
+    expect(rows).toMatchObject([
+      { kind: 'file_request', provider: 'elevenlabs', error: 'create_unknown' },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain('private');
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
   it('[speech.files-unknown-create] 供应商响应丢失后只用 Grant 找回状态，不重复上传或伪造失败', async () => {
     fetchMock.mockRejectedValueOnce(new Error('network'));

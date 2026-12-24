@@ -15,7 +15,10 @@ import {
   type SpeechStreamConnector,
 } from './speech-stream-connector.js';
 
+import { startAttempt, type SpeechAttempt } from '../diagnostics/speech-trace.js';
+
 interface ActiveStream {
+  readonly attempt?: SpeechAttempt;
   readonly ownerId: number;
   readonly owner: WebContents;
   readonly onOwnerDestroyed: () => void;
@@ -74,6 +77,7 @@ export class SpeechStreamHost {
     this.stagedGrants.delete(request.runId);
     clearTimeout(staged.expiryTimer);
     const grant = staged.grant;
+    const attempt = startAttempt(request.runId, 'realtime', grant.provider);
     this.abort(request.runId);
 
     const onOwnerDestroyed = (): void => this.abort(request.runId, owner.id);
@@ -87,6 +91,12 @@ export class SpeechStreamHost {
     // Has the connection attempt received any identification or progress messages from the provider? Subsequent failures are due to disconnection, not inability to connect.
     let providerResponded = false;
     const emitFromProvider = (event: SpeechHostEvent): void => {
+      if (attempt && !providerResponded) attempt.mark({ firstResponseMs: attempt.ms() });
+      if (attempt && event.type === 'audio_progress')
+        attempt.mark({
+          lastProgressMs: attempt.ms(),
+          processedMs: Math.max(0, Math.round(event.processedAudioMs)),
+        });
       providerResponded = true;
       emit(event);
     };
@@ -111,6 +121,16 @@ export class SpeechStreamHost {
               retryable: error.retryable,
             }),
           onEnd: (summary) => {
+            if (summary.errorCode) attempt?.failed({ code: summary.errorCode });
+            attempt?.end(
+              summary.reason === 'finalized'
+                ? undefined
+                : summary.reason === 'finish_timeout'
+                  ? 'timeout'
+                  : summary.reason === 'aborted'
+                    ? 'cancelled'
+                    : 'closed',
+            );
             emit({
               runId: request.runId,
               type: 'end',
@@ -133,11 +153,12 @@ export class SpeechStreamHost {
           },
         },
       },
-      this.connect,
+      (options) => (attempt ? attempt.run(() => this.connect(options)) : this.connect(options)),
       () => createRecordingEncoder({ realtime: true }),
     );
     owner.once('destroyed', onOwnerDestroyed);
     this.activeStreams.set(request.runId, {
+      attempt,
       ownerId: owner.id,
       owner,
       onOwnerDestroyed,
@@ -145,8 +166,11 @@ export class SpeechStreamHost {
     });
     try {
       await stream.ready;
+      attempt?.mark({ readyMs: attempt.ms(), stage: 'stream' });
       return { supportsAudioProgress: stream.supportsAudioProgress };
     } catch (error) {
+      attempt?.failed(error);
+      attempt?.end('unknown');
       if (this.activeStreams.get(request.runId)?.stream === stream) {
         owner.removeListener('destroyed', onOwnerDestroyed);
         this.activeStreams.delete(request.runId);
@@ -158,12 +182,17 @@ export class SpeechStreamHost {
 
   sendAudio(ownerId: number, runId: string, frame: Uint8Array): boolean {
     const active = this.activeStreams.get(runId);
-    return active?.ownerId === ownerId && active.stream.sendAudio(frame);
+    if (active?.ownerId !== ownerId) return false;
+    const sent = active.stream.sendAudio(frame);
+    if (sent && active.attempt && active.attempt.row.firstAudioMs === undefined)
+      active.attempt.mark({ firstAudioMs: active.attempt.ms() });
+    return sent;
   }
 
   finish(ownerId: number, runId: string, timeoutMs: number) {
     const active = this.activeStreams.get(runId);
     if (!active || active.ownerId !== ownerId) return Promise.resolve('closed' as const);
+    active.attempt?.mark({ finishMs: active.attempt.ms(), stage: 'finish' });
     return active.stream.finish(timeoutMs);
   }
 
@@ -190,6 +219,7 @@ export class SpeechStreamHost {
     if (!active || (ownerId !== undefined && active.ownerId !== ownerId)) return;
     this.activeStreams.delete(runId);
     active.owner.removeListener('destroyed', active.onOwnerDestroyed);
+    active.attempt?.end('cancelled');
     active.stream.abort();
   }
 }
