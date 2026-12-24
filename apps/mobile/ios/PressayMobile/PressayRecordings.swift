@@ -71,6 +71,51 @@ final class PressayRecordings: NSObject {
     configuration.timeoutIntervalForResource = configuration.timeoutIntervalForRequest
     return URLSession(configuration: configuration, delegate: noRedirect, delegateQueue: nil)
   }()
+  // A retry on the shared React Native session can queue behind the very same stalled connection.
+  // Each fallback gets its own session, with no cookies, cached responses or redirects.
+  @objc(isolatedGrant:url:headers:body:timeoutMs:resolver:rejecter:)
+  func isolatedGrant(_ id: String, url: String, headers: [String: String], body: String,
+                     timeoutMs: NSNumber, resolve: @escaping RCTPromiseResolveBlock,
+                     rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard id.hasPrefix("grant:"), let endpoint = URL(string: url),
+          ["/api/v1/speech/runs", "/api/v1/speech/files/grant"].contains(endpoint.path),
+          timeoutMs.doubleValue > 0 else {
+      reject("invalid_grant_request", "Invalid grant request", nil)
+      return
+    }
+    let config = URLSessionConfiguration.ephemeral
+    config.urlCache = nil
+    config.httpCookieStorage = nil
+    config.urlCredentialStorage = nil
+    config.timeoutIntervalForResource = timeoutMs.doubleValue / 1000
+    let isolated = URLSession(configuration: config, delegate: noRedirect, delegateQueue: nil)
+    var request = URLRequest(url: endpoint)
+    request.httpMethod = "POST"
+    request.allHTTPHeaderFields = headers
+    request.httpBody = Data(body.utf8)
+    let task = isolated.dataTask(with: request) { data, response, error in
+      defer { isolated.finishTasksAndInvalidate() }
+      self.lock.lock()
+      self.uploads.removeValue(forKey: id)
+      self.lock.unlock()
+      if (error as? URLError)?.code == .timedOut {
+        resolve(["timedOut": true])
+        return
+      }
+      guard error == nil, let http = response as? HTTPURLResponse,
+            let fields = try? self.json(http.allHeaderFields) else {
+        reject("grant_transport", "Grant request unavailable", nil)
+        return
+      }
+      resolve(["status": http.statusCode, "headers": fields,
+               "body": String(decoding: data ?? Data(), as: UTF8.self)])
+    }
+    lock.lock()
+    uploads[id] = task
+    lock.unlock()
+    task.resume()
+  }
+
   @objc static func requiresMainQueueSetup() -> Bool { false }
   private func binding() -> String? {
     guard let auth = PressayStore.auth(), let owner = auth["userId"] as? String,
