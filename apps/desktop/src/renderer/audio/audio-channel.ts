@@ -590,6 +590,16 @@ export class AudioChannel {
         !this.fallbackAttempted &&
         Date.now() < this.connectDeadlineAt
       ) {
+        if (
+          this.connectFailure === 'timeout' ||
+          (error instanceof Error && error.name === 'TimeoutError')
+        )
+          this.reportDiagnostic({
+            event: 'realtime_asr_attempt',
+            step: 'connect',
+            result: 'timeout',
+            attemptOnly: true,
+          });
         this.fallbackAttempted = true;
         this.closeConnectionsForReplacement();
         const alternate = await Promise.race([

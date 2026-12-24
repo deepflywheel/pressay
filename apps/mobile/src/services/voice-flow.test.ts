@@ -1372,6 +1372,26 @@ const reportedBodies = () =>
   mocks.reportClientEvent.mock.calls.map(([, body]) => body as Record<string, unknown>);
 
 describe('实时连接失败回报', () => {
+  it('首选建连超时后备用完整识别，单次超时独立上报且整段成功', async () => {
+    const rejectFirst = controlledStream();
+    const run = makeRun();
+    await run.start();
+    await readySocket();
+    rejectFirst(new SpeechError('connect_timeout', '语音供应商连接超时', true));
+    const socket = await readySocket(1);
+    mocks.handlers[1]!.onFinal?.({ text: '你好' });
+    await run.stop();
+    await vi.waitFor(() =>
+      expect(socket.sent.map((value) => JSON.parse(String(value)).type)).toContain('stop'),
+    );
+    socket.onmessage?.({ data: refined('你好') });
+    await run.result;
+    expect(reportedBodies()).toContainEqual(expect.objectContaining({ reason: 'timeout' }));
+    expect(run.asrDiagnostics).toMatchObject({
+      realtimeAsrResult: 'succeeded',
+      realtimeAsrFailureStep: null,
+    });
+  });
   it('首条结果前每次建连失败各报一条：供应商取自 grant，原因从错误码映射，幂等键逐次新生成', async () => {
     const rejectFirst = controlledStream();
     const rejectSecond = controlledStream();

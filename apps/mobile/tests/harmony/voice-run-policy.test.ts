@@ -131,6 +131,19 @@ describe('AsrDiagnostics', () => {
     expect(CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse(frozen).success).toBe(true);
   });
 
+  it('首选连接切换至备用授权后，完整收尾保留成功且没有失败阶段', () => {
+    const d = new AsrDiagnostics(clock().now);
+    d.reportRealtime('connect');
+    d.reportRealtime('grant');
+    d.reportRealtime('connect');
+    d.reportRealtime('stream');
+    d.reportRealtime('finish', 'succeeded');
+    expect(d.freeze()).toMatchObject({
+      realtimeAsrResult: 'succeeded',
+      realtimeAsrFailureStep: null,
+    });
+  });
+
   it('records a file win while the grant is pending as a grant timeout, not superseded', () => {
     const c = clock();
     const d = new AsrDiagnostics(c.now);

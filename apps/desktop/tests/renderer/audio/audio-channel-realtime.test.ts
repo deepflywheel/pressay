@@ -374,13 +374,12 @@ describe('AudioChannel Provider-Direct', () => {
       expect(events.onAlternateGrant).toHaveBeenCalledExactlyOnceWith(primary);
       await establish(1);
       await connecting;
-      expect(events.onRuntime).not.toHaveBeenCalledWith(
-        expect.objectContaining({
-          event: 'realtime_asr_attempt',
-          step: 'connect',
-          result: 'timeout',
-        }),
-      );
+      expect(events.onRuntime).toHaveBeenCalledWith({
+        event: 'realtime_asr_attempt',
+        step: 'connect',
+        result: 'timeout',
+        attemptOnly: true,
+      });
       expect(events.onRuntime).toHaveBeenCalledWith({
         event: 'realtime_asr_attempt',
         step: 'stream',

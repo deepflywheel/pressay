@@ -1025,6 +1025,12 @@ describe('失败识别尝试的生产诊断', () => {
       });
       voiceRunController.reportRuntime(runId, {
         event: 'realtime_asr_attempt',
+        step: 'connect',
+        result: 'timeout',
+        attemptOnly: true,
+      });
+      voiceRunController.reportRuntime(runId, {
+        event: 'realtime_asr_attempt',
         step: 'finish',
         result,
       });
