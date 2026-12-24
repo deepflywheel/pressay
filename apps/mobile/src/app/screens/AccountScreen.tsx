@@ -1,5 +1,7 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { useMobileUpdate } from '../../ui/use-mobile-update';
+import { useTheme } from '../../ui/theme';
+import { StyleSheet, View } from 'react-native';
 
 import { useApp } from '../AppProvider';
 import { mobileRuntime } from '../../native/mobile-runtime';
@@ -18,6 +20,8 @@ export type DetailPage = 'settings' | 'about' | 'account-settings';
 export function AccountScreen({ open }: { open(page: DetailPage): void }): React.JSX.Element {
   const { state, stats, avatarUri } = useApp();
   const locale = useLocale();
+  const { offer } = useMobileUpdate();
+  const theme = useTheme();
   const user = state.account?.user;
   const pro = stats?.entitlement.source === 'pro';
 
@@ -38,7 +42,22 @@ export function AccountScreen({ open }: { open(page: DetailPage): void }): React
 
       <Card style={styles.group}>
         <Row icon="gear" onPress={() => open('settings')} title="设置" />
-        <Row icon="info" onPress={() => open('about')} title="关于" />
+        <Row
+          icon="info"
+          onPress={() => open('about')}
+          title="关于"
+          badge={
+            offer ? (
+              <View
+                accessible
+                accessibilityLabel={translate(locale, 'mobile.update.available', {
+                  version: offer.recommendedVersion,
+                })}
+                style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.accent }}
+              />
+            ) : null
+          }
+        />
       </Card>
 
       <Card style={styles.group}>

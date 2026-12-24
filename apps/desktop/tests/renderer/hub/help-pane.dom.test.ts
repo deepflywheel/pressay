@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import type { DisplayLocale } from '@pressay/contracts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import type { UpdateState } from '../../../src/shared/desktop-status.js';
 import { AboutPane } from '../../../src/renderer/hub/settings/about-pane.js';
 import { HelpPane } from '../../../src/renderer/hub/settings/help-pane.js';
 import { __resetDocumentLocalizationForTests } from '../../../src/renderer/shared/i18n.js';
@@ -14,6 +15,14 @@ import { defaultSettingsView } from '../../../src/renderer/shared/settings-view.
 
 let root: Root | undefined;
 let host: HTMLDivElement | undefined;
+const idle: UpdateState = {
+  status: 'idle',
+  currentVersion: '1.0.0',
+  latestVersion: null,
+  percent: 0,
+  message: null,
+};
+const install = vi.fn();
 const openOnboarding = vi.fn();
 const flush = async () =>
   act(async () => {
@@ -26,6 +35,7 @@ async function mount(Pane: ComponentType, locale: DisplayLocale): Promise<HTMLDi
     app: { getPlatform: () => 'darwin' },
     settings: { get: async () => settings, onChanged: () => () => undefined },
     updates: {
+      install,
       get: async () => ({
         status: 'idle',
         currentVersion: '1.0.0',
@@ -107,7 +117,7 @@ it.each([
   '%s：关于页的版本说明紧随检查更新，打开当前界面语言的版本说明页',
   async (locale, label, url) => {
     const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
-    const container = await mount(AboutPane, locale);
+    const container = await mount(() => createElement(AboutPane, { updates: idle }), locale);
     const buttons = [...container.querySelectorAll('button')];
     expect(buttons).toHaveLength(4);
     const releaseNotes = buttons[1]!;
@@ -123,3 +133,31 @@ it.each([
     expect(openOnboarding).not.toHaveBeenCalled();
   },
 );
+
+it.each(['checking', 'available', 'downloading', 'installing'] as const)(
+  'disables the About action while %s',
+  async (status) => {
+    const container = await mount(
+      () => createElement(AboutPane, { updates: { ...idle, status, percent: 68 } }),
+      'zh-CN',
+    );
+    const button = container.querySelector('button')!;
+    expect(button.disabled).toBe(true);
+    if (status === 'downloading') expect(button.textContent).toContain('68%');
+  },
+);
+
+it('installs a prepared update directly without starting another check', async () => {
+  const container = await mount(
+    () =>
+      createElement(AboutPane, {
+        updates: { ...idle, status: 'downloaded', latestVersion: '1.8.0' },
+      }),
+    'zh-CN',
+  );
+  expect(container.textContent).toContain('v1.0.0 · 新版本 v1.8.0 已准备好');
+  const button = container.querySelector('button')!;
+  expect(button.textContent).toBe('重启并更新');
+  await act(async () => userEvent.click(button));
+  expect(install).toHaveBeenCalledOnce();
+});

@@ -109,12 +109,16 @@ function updateIcon(status: UpdateState['status']) {
   }
 }
 
-export function ManualUpdateDialog({ onClose }: { onClose(): void }): ReactNode {
-  const updates = useBridgeState<UpdateState>(
+export function useUpdateState(): UpdateState {
+  return useBridgeState<UpdateState>(
     (api) => api.updates.get(),
     (api, listener) => api.updates.onChanged(listener),
     { status: 'idle', currentVersion: '', latestVersion: null, percent: 0, message: null },
   );
+}
+
+export function ManualUpdateDialog({ onClose }: { onClose(): void }): ReactNode {
+  const updates = useUpdateState();
   return <UpdateDialog open state={updates} onClose={onClose} />;
 }
 

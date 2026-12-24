@@ -229,6 +229,7 @@ export function Button({
   accessibilityLabel,
   onPress,
   variant = 'primary',
+  accent = false,
   size,
   disabled = false,
   loading = false,
@@ -240,6 +241,7 @@ export function Button({
   label: string;
   accessibilityLabel?: string;
   onPress(): void;
+  accent?: boolean;
   variant?: 'primary' | 'secondary' | 'tertiary' | 'ghost' | 'outline' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   disabled?: boolean;
@@ -271,7 +273,7 @@ export function Button({
       onPress={onPress}
       size={size ?? 'md'}
       style={[
-        variant === 'primary' && { backgroundColor: theme.foreground },
+        variant === 'primary' && { backgroundColor: accent ? theme.accent : theme.foreground },
         variant === 'outline' && { backgroundColor: theme.surface, borderColor: theme.border },
         { minHeight: size === 'sm' ? 36 : 48, borderRadius: 999 },
         style,
@@ -289,7 +291,13 @@ export function Button({
       ) : (
         icon
       )}
-      <HeroButton.Label style={variant === 'primary' ? { color: theme.surface } : undefined}>
+      <HeroButton.Label
+        style={
+          variant === 'primary'
+            ? { color: accent ? theme.accentForeground : theme.surface }
+            : undefined
+        }
+      >
         {text}
       </HeroButton.Label>
       {!loading && trailingIcon}

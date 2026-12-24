@@ -6,6 +6,8 @@ import { MODAL_BACKDROP_PROPS, modalViewportPadding } from '../../shared/modal.j
 import { NavButton } from '../nav-button.js';
 import { GearIcon, HelpIcon, InfoIcon, UserIcon } from '../../shared/icons.js';
 
+import type { UpdateState } from '../../../shared/desktop-status.js';
+import { useDesktopLocalization } from '../../shared/i18n.js';
 import { AboutPane } from './about-pane.js';
 import { AccountPane } from './account-pane.js';
 import { GeneralPane } from './general-pane.js';
@@ -32,6 +34,7 @@ const SECTIONS: readonly {
 
 export function SettingsDialog({
   section,
+  updates,
   showPrivacy = false,
   onSectionChange,
   onOpenHistory,
@@ -39,11 +42,13 @@ export function SettingsDialog({
 }: {
   /** null indicates closure. */
   section: SettingsSection | null;
+  updates: UpdateState;
   showPrivacy?: boolean;
   onSectionChange: (section: SettingsSection) => void;
   onOpenHistory: () => void;
   onClose: () => void;
 }): ReactNode {
+  const { t } = useDesktopLocalization();
   const scrollRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const wasOpen = useRef(false);
@@ -103,6 +108,15 @@ export function SettingsDialog({
               <NavButton
                 key={item.key}
                 label={item.label}
+                badge={
+                  item.key === 'about' && updates.status === 'downloaded' ? (
+                    <span
+                      role="img"
+                      aria-label={t('alert.update_ready')}
+                      className="size-2 rounded-full bg-accent"
+                    />
+                  ) : null
+                }
                 current={item.key === shown}
                 onPress={() => onSectionChange(item.key)}
               >
@@ -128,7 +142,7 @@ export function SettingsDialog({
               {shown === 'account' ? <AccountPane /> : null}
               {shown === 'general' ? <GeneralPane onOpenHistory={onOpenHistory} /> : null}
               {shown === 'help' ? <HelpPane /> : null}
-              {shown === 'about' ? <AboutPane /> : null}
+              {shown === 'about' ? <AboutPane updates={updates} /> : null}
             </div>
           </div>
         </Modal.Dialog>

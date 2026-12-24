@@ -1,6 +1,5 @@
-import type { DisplayLocale } from '@pressay/contracts';
-import { mobilePolicy } from '../services/api-client';
-import { mobileRuntime } from '../native/mobile-runtime';
+import type { ClientPolicy, DisplayLocale } from '@pressay/contracts';
+import { mobilePolicy, openMobileUpdate } from '../services/api-client';
 import { showAlert } from './AlertDialog';
 import { translate } from './i18n-core';
 import { showToast } from './Toast';
@@ -16,13 +15,16 @@ export function showUpdateCheckFailure(locale: DisplayLocale, retry: () => Promi
   );
 }
 
-export async function checkForMobileUpdate(locale: DisplayLocale): Promise<void> {
-  const retry = () => checkForMobileUpdate(locale);
+export async function checkForMobileUpdate(
+  locale: DisplayLocale,
+  offer: ClientPolicy | null = null,
+): Promise<void> {
+  const retry = () => checkForMobileUpdate(locale, offer);
   try {
-    const policy = await mobilePolicy.check('manual');
+    const policy = offer ?? (await mobilePolicy.check('manual'));
     if (!policy) showUpdateCheckFailure(locale, retry);
     else if (policy.status === 'supported') showToast('mobile.update.latest');
-    else await mobileRuntime.openUrl(policy.downloadUrl);
+    else await openMobileUpdate(policy.downloadUrl);
   } catch {
     showUpdateCheckFailure(locale, retry);
   }
