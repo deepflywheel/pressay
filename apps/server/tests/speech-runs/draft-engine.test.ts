@@ -1551,3 +1551,58 @@ it('[speech.model-diagnostics] 成功与失败均传递共享 LLM 诊断，旧�
   ).rejects.toThrow();
   expect(calls.at(-1)).toMatchObject({ outcome: 'failed', diagnostics });
 });
+
+describe('口述尾句完整性', () => {
+  const source = '就是这个同事他去设置 Mac mini 的时候有什么重要的准备工作没有，呃，没有完成吗？';
+  const short = '就是这个同事，他去设置 Mac。';
+  const complete = '这个同事设置 Mac mini 的时候，有什么重要的准备工作没有完成吗？';
+  const first = {
+    ...common,
+    baseRevision: 0,
+    rawHistory: '',
+    formattedSnapshot: '',
+    newRaw: source,
+    tier: 'full' as const,
+  };
+  const patch = (text: string) => JSON.stringify(['insert_after', '<EOF>', text]);
+  it.each([
+    [source, short, complete],
+    [
+      'Send the report, but do not include prices.',
+      'Send the report.',
+      'Send the report without prices.',
+    ],
+    ['成本目标是降低百分比，至少降低 20%。', '成本目标是降低百分比。', '成本目标是至少降低 20%。'],
+    ['把报告发给客户，不要附上报价明细。', '把报告发给客户。', '把报告发给客户，不附报价明细。'],
+  ])('只保留前缀时拒绝遗漏问题或约束的响应，并接受修复稿 %s', async (newRaw, bad, good) => {
+    const calls: LlmRequest[] = [];
+    const model = runtime([patch(bad), patch(good)], calls);
+    const result = await formatDraftRevision({ ...first, newRaw }, model, model, null);
+    expect(result.formattedText).toBe(good);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.messages.at(-1)?.content).toContain('unconsumed_raw');
+  });
+  it('分段末轮拒绝以空 rest 冒充消费完整问题', async () => {
+    const model = runtime([JSON.stringify({ rest: '', edits: [], text: short })], []);
+    await expect(
+      formatDraftRevision(
+        { ...first, segmented: { priorityExpired: new AbortController().signal }, finalTail: true },
+        model,
+        model,
+        null,
+      ),
+    ).rejects.toThrow();
+  });
+  it.each([
+    ['明天开会，明天开会。', '明天开会。'],
+    ['明天开会，不对，改成周五开会。', '周五开会。'],
+    ['这个同事设置 Mac mini 吗？', '这个同事设置 Mac mini 吗'],
+  ])('去重复、改口和去标点保留含义无需复核 %s', async (newRaw, out) => {
+    const requests: LlmRequest[] = [];
+    const model = runtime([patch(out)], requests);
+    expect(
+      (await formatDraftRevision({ ...first, newRaw }, model, model, null)).formattedText,
+    ).toBe(out);
+    expect(requests).toHaveLength(1);
+  });
+});

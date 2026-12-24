@@ -625,13 +625,15 @@ async function executeSegment(
       if (result.finishReason !== 'stop' || result.toolCalls.length > 0) {
         throw new PatchRejectedError('invalid_shape', '段输出未完整结束');
       }
+      const segment = parseSegment(
+        result.text,
+        input.formattedSnapshot,
+        input.newRaw,
+        Boolean(input.finalTail),
+      );
+      assertTailPreserved(input, segment.formattedText, segment.rest);
       return {
-        ...parseSegment(
-          result.text,
-          input.formattedSnapshot,
-          input.newRaw,
-          Boolean(input.finalTail),
-        ),
+        ...segment,
         fullOutputChars: result.text.length,
         system: '',
         metrics: { ...metrics(startedAt, attempt, usage), tier: 'full' },
@@ -680,6 +682,7 @@ function validateAndApplyPatch(
     applied.text,
     input.outputLanguage !== 'auto' && attempt > 0,
   );
+  assertTailPreserved(input, applied.text);
   assertSubstantiveConsumption(input.formattedSnapshot, input.newRaw, applied.text);
   assertBoundedGrowth(input.formattedSnapshot, input.newRaw, applied.text, input.outputLanguage);
   assertCatastrophicShrinkConfirmed(input.formattedSnapshot, applied.text, attempt);
@@ -855,6 +858,52 @@ function informationUnits(text: string): number {
   const syllabic = count(/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu);
   const other = Math.max(0, count(/[\p{L}\p{M}\p{N}]/gu) - han - digits - syllabic);
   return han + digits + syllabic * 0.6 + other * 0.3;
+}
+
+// Restrict this check to a recognisable prefix followed by a lost obligation.
+// A shorter paraphrase, punctuation preference or revision alone is not a failure.
+function assertTailPreserved(input: DraftRevisionInput, result: string, rest = ''): void {
+  if (input.outputLanguage !== 'auto') return;
+  const consumed = input.newRaw.slice(0, input.newRaw.length - rest.length);
+  if (!consumed.trim()) return;
+  const delta = result.startsWith(input.formattedSnapshot)
+    ? result.slice(input.formattedSnapshot.length)
+    : result;
+  const normalize = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]/gu, '')
+      .replace(/^(?:嗯|呃|就是|那个|然后)+/u, '');
+  const raw = normalize(consumed);
+  const kept = normalize(delta);
+  if (kept === raw || !raw.startsWith(kept)) return;
+  const tail = raw.slice(kept.length);
+  if (
+    tail.length < 4 ||
+    kept.includes(tail) ||
+    /改成|更正|说错|算了|取消|不对|我是说|scratch that|i mean/iu.test(consumed)
+  )
+    return;
+  const question =
+    /[?？]\s*$/u.test(consumed) ||
+    /(?:吗|么|呢|如何|什么|哪[里个些]|是否|能否|怎么|多少)/u.test(tail);
+  const lastQualifier = Array.from(
+    consumed.matchAll(
+      /\b(?:must|never|do not|don't|also|at least|no more than)\b|\d{1,12}(?:[.,]\d{1,6})?\s*[%％]/giu,
+    ),
+  ).at(-1);
+  const constraint =
+    (lastQualifier && normalize(consumed.slice(0, lastQualifier.index)).length >= kept.length) ||
+    /(?:不要|不能|禁止|不得|务必|至少|最多|必须|另外|还要|同时|\d{1,12}(?:天|次|元|秒|小时|分钟|个))/u.test(
+      tail,
+    );
+  if (!question && !constraint) return;
+  // A fully retained earlier question can be repeated or restated by the speaker.
+  if (normalize(input.formattedSnapshot).includes(raw)) return;
+  throw new PatchRejectedError(
+    'unconsumed_raw',
+    'A question or constraint after the retained prefix was omitted',
+  );
 }
 
 /** Reject false success of "Patch is non-empty but only processed a small portion of the long input start." */
