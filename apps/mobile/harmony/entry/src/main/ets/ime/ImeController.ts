@@ -935,7 +935,8 @@ export class ImeController implements KeyboardActions {
         ? keyboardFile.selectedKeyboardId
         : null;
     const migrated = stored !== null && LEGACY_VOICE_IDS.includes(stored) ? VOICE : stored;
-    this.selectedKeyboardId = migrated;
+    // inputStart and a fresh keyboardShow begin on voice. Keep the typing preference for secure fields.
+    this.selectedKeyboardId = this.enabledKeyboardIds.includes(VOICE) ? VOICE : migrated;
     if (migrated !== null && migrated !== VOICE) this.lastTypingKeyboardId = migrated;
   }
 

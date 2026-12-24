@@ -269,6 +269,11 @@ class PressayVoiceSemanticsTest {
       PressayKeyboardRoster.normalizeEnabledIds(listOf("voice", "voice-legacy-x", "ime:xx-XX:unknown"), typing)
     )
     // The default list is always set to one item: Voice interface.
+    val english = "ime:en-US:qwerty"
+    val enabled = listOf(english, "voice")
+    assertEquals("voice", PressayKeyboardRoster.initialPane(enabled, english, null))
+    assertEquals(english, PressayKeyboardRoster.initialPane(enabled, english, english))
+    assertEquals(english, PressayKeyboardRoster.initialPane(listOf(english), "voice", null))
     assertEquals(listOf("voice"), PressayKeyboardRoster.defaultEnabledIds())
   }
 

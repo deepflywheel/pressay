@@ -654,7 +654,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   /// Currently active typing surface: The selected item is not a typing surface (safe input), and an embedded English back surface is present.
   /// When the selected item is selected before full access, the typing starts immediately, as determined by `KeyboardRoster.resolve`.
   private var typingEntry: KeyboardEntry {
-    roster.selected.isTyping ? roster.selected : KeyboardEntry.fallbackTyping
+    roster.typingEntry
   }
 
   /// There are only eight possible values for `return`; it reads keyboard features, not the host text.
@@ -3387,6 +3387,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       dictationUndo.clear()
       hostSessionGeneration &+= 1
       defaults.set(hostSessionGeneration, forKey: "keyboard_host_session_generation")
+      // UIKit can briefly report nil while changing editors. Wait for an attached document.
+      if document != nil, keyboardVisible {
+        roster.reload(fullAccess: hasFullAccess, systemLocale: Self.systemLocale)
+      }
       lastDocument = document
       inputGeneration &+= 1
     }

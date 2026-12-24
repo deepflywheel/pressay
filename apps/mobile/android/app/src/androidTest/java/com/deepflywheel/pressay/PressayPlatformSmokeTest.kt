@@ -164,7 +164,7 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
     var activity: PressayImeHostActivity? = null
     // The newly installed default enabled list only includes the voice interface. The selected items are located on it—that is, the interface without alphanumeric keys.
     // This test case demonstrates that the typed text is written to the host through a real InputConnection, so it follows the writer format of the host app first.
-    // Enable and select the English typing surface, then activate the IME.
+    // Seed a previous English selection to exercise voice-first entry.
     val store = PressayStore.forContext(instrumentation.targetContext)
     store.writeAtomic(
       store.deviceFile,
@@ -227,15 +227,18 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
       instrumentation.uiAutomation.serviceInfo = instrumentation.uiAutomation.serviceInfo.apply {
         flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
       }
-      fun keyNode(): AccessibilityNodeInfo? {
+      fun keyNode(target: String = label): AccessibilityNodeInfo? {
         // The same IME may have replaced its window since the last editor. Inspect the current tree.
         if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.clearCache()
         return instrumentation.uiAutomation.windows
           .filter { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
           .mapNotNull { it.root }
           .filter { it.packageName?.toString() == instrumentation.targetContext.packageName }
-          .firstNotNullOfOrNull { visibleKeyNode(it, label) }
+          .firstNotNullOfOrNull { visibleKeyNode(it, target) }
       }
+      assertTrue("English tab did not appear", eventually { keyNode("EN") != null })
+      assertFalse("A previous typing selection leaked into the editor", keyNode("EN")!!.isSelected)
+      assertTrue("Could not select English", keyNode("EN")!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
       assertTrue("真实 Pressay IME 的 $label 键未显示", eventually { keyNode() != null })
       // The system may still be moving the IME when the first frame is visible; read the screen coordinates again after the window events stabilize.
       instrumentation.uiAutomation.waitForIdle(500, 10_000)
