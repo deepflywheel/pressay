@@ -710,8 +710,14 @@ describe('完整录音的Main生命周期', () => {
       event: 'file_asr_started',
     });
 
+    expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
+    controller.state = { ...controller.state, phase: 'refining' };
+    fileRecovery.recover.mockImplementationOnce(async (...args) => {
+      args[3]('grant');
+      return '';
+    });
+    await voiceRunController.recoverFile(controller.state.runId!);
     expect(desktopNotifications.noteSpeechFallback).toHaveBeenCalledExactlyOnceWith(true);
-    expect(fileRecovery.recover).not.toHaveBeenCalled();
 
     voiceRunController.cancel();
 
@@ -1081,19 +1087,37 @@ describe('失败识别尝试的生产诊断', () => {
     expect(body).toMatchObject({ realtimeAsrResult: 'error', realtimeAsrFailureStep: 'connect' });
   });
 
-  it('fallback 通知只接受当前已确认且未结束的任务事件', () => {
-    controller.state = idleState();
-    voiceRunController.arm();
+  it('文件准备失败时保留尝试记录，不显示慢提示', () => {
     controller.state = activeState({ phase: 'refining' });
-    voiceRunController.reportRuntime('old-run', { event: 'file_asr_started' });
+    voiceRunController.reportRuntime('run-current', { event: 'file_asr_started' });
+    voiceRunController.reportRuntime('run-current', { event: 'file_asr_prepare_failed' });
+
+    expect(controller.asrDiagnostics.usedFileAsr('run-current')).toBe(true);
+    expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
+  });
+
+  it('文件准备期间实时识别胜出，取消文件恢复时不显示慢提示', async () => {
+    controller.state = activeState({ phase: 'refining' });
+    voiceRunController.reportRuntime('run-current', { event: 'file_asr_started' });
+    await voiceRunController.cancelFileRecovery('run-current');
 
     expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
-    voiceRunController.reportRuntime('run-current', { event: 'file_asr_started' });
+  });
 
-    expect(desktopNotifications.noteSpeechFallback).toHaveBeenCalledOnce();
+  it('文件识别开始取票时只提示当前任务，忽略终态和旧任务的迟到回报', async () => {
+    controller.state = activeState({ phase: 'refining' });
+    const pending = voiceRunController.recoverFile('run-current');
+    const report = fileRecovery.recover.mock.calls[0]![3];
+    report('prepare');
+    expect(desktopNotifications.noteSpeechFallback).not.toHaveBeenCalled();
+    report('grant');
+    report('request');
+    await pending;
+    expect(desktopNotifications.noteSpeechFallback).toHaveBeenCalledExactlyOnceWith(false);
     controller.state = activeState({ phase: 'failed' });
-    voiceRunController.reportRuntime('run-current', { event: 'file_asr_started' });
-
+    report('grant');
+    controller.state = activeState({ phase: 'refining', runId: 'next-run' });
+    report('grant');
     expect(desktopNotifications.noteSpeechFallback).toHaveBeenCalledOnce();
   });
 
