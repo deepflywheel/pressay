@@ -34,7 +34,7 @@ export function TimingPage({
   const { t } = useI18n();
   const [days, setDays] = useState(1);
   const [version, setVersion] = useState<string | null>(null);
-  const [platform, setPlatform] = useState<'all' | 'macos' | 'windows' | 'ios' | 'android'>('all');
+  const [platform, setPlatform] = useState<NonNullable<AdminTimingQuery['timingPlatform']>>('all');
   const [userId, setUserId] = useState('all');
   const [productMode, setProductMode] =
     useState<NonNullable<AdminTimingQuery['timingMode']>>('dictation');
@@ -187,6 +187,7 @@ export function TimingPage({
           { id: 'windows', label: 'Windows' },
           { id: 'ios', label: 'iOS' },
           { id: 'android', label: 'Android' },
+          { id: 'harmony', label: 'HarmonyOS' },
         ]}
         value={platform}
       />

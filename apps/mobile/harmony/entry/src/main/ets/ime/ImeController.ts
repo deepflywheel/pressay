@@ -419,6 +419,7 @@ interface ActiveRun extends DeliveryIdentity {
  * the ASR diagnostics are the frozen terminal snapshot.
  */
 interface RunEventTarget {
+  pressedAt: number;
   eventId: string;
   mode: RunMode;
   ownerId: string;
@@ -2087,6 +2088,7 @@ export class ImeController implements KeyboardActions {
       mode: run.mode,
       ownerId: run.ownerId,
       serverRunId: session.serverRunId,
+      pressedAt: session.pressedAt,
       diagnostics: session.asrDiagnostics(),
       sent: false,
     };
@@ -2111,6 +2113,7 @@ export class ImeController implements KeyboardActions {
         clientVersion: CLIENT_VERSION,
         reason,
         serverRunId: target.serverRunId,
+        pressedAt: target.pressedAt,
         diagnostics: target.diagnostics,
       }),
     );
@@ -2556,6 +2559,7 @@ export class ImeController implements KeyboardActions {
           mode: 'dictation',
           clientVersion: CLIENT_VERSION,
           serverRunId: target.serverRunId,
+          pressedAt: target.pressedAt,
           diagnostics: target.diagnostics,
           dictationObservation: containsInserted(session.lastContent, session.insertedText)
             ? 'unmodified'

@@ -114,7 +114,18 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
 
   private var activeRequestId: String?
   private var completedBeforeAttachment = false
-  private var voicePressedAtTicks: UInt64 = 0
+  private var voicePressedAtTicks: UInt64 = 0 {
+    didSet {
+      guard voicePressedAtTicks > 0 else { voicePressedAt = nil; return }
+      let now = mach_absolute_time()
+      let elapsed = now - min(now, voicePressedAtTicks)
+      var scale = mach_timebase_info_data_t()
+      mach_timebase_info(&scale)
+      let seconds = Double(elapsed) * Double(scale.numer) / Double(max(1, scale.denom)) / 1e9
+      voicePressedAt = PressayRunStore.isoNow(Date(timeIntervalSinceNow: -seconds))
+    }
+  }
+  private var voicePressedAt: String?
   private var voiceConfirmedAtTicks: UInt64 = 0
   private var voiceStoppedAtTicks: UInt64 = 0
   private var resultTimer: Timer?
@@ -2869,6 +2880,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
 
   /// The run and credentials for the final state events are gathered at this moment.
   struct RunTerminalTarget {
+    let pressedAt: String?
     let runId: String
     let accessToken: String
     let clientVersion: String
@@ -2887,6 +2899,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     let clientVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "unknown"
     guard let runId = observedRunId ?? activeRequestId, observedRunId != nil || voiceConfirmedAtTicks != 0 else { return nil }
     return RunTerminalTarget(
+      pressedAt: observedRunId == nil ? voicePressedAt : nil,
       runId: runId,
       accessToken: accessToken,
       clientVersion: clientVersion,
@@ -2909,7 +2922,8 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       serverRunId: target.serverRunId,
       dictationObservation: target.dictationObservation,
       productMode: target.productMode,
-      asrDiagnostics: target.asrDiagnostics
+      asrDiagnostics: target.asrDiagnostics,
+      startKeyPressedAt: target.pressedAt
     )
     guard let apiBaseURL = Self.apiBaseURL, let url = URL(string: "\(apiBaseURL)/api/v1/events"),
           let payload = try? JSONSerialization.data(withJSONObject: body) else { return }

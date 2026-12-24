@@ -115,6 +115,7 @@ export interface RunTerminalInput {
   /** Inserted dictation only: whether the user edited the text afterwards (observation window). */
   dictationObservation?: 'unmodified' | 'modified';
   /** Frozen ASR diagnostics of the run (ImeVoiceSession.asrDiagnostics()). */
+  pressedAt?: number;
   diagnostics?: ClientAsrDiagnostics | null;
 }
 
@@ -135,6 +136,8 @@ export function runTerminalBody(input: RunTerminalInput): Record<string, unknown
     productMode: input.mode,
     ...diagnosticFields(input.diagnostics),
   };
+  if (input.pressedAt && input.pressedAt > 0)
+    body.startKeyPressedAt = new Date(input.pressedAt).toISOString();
   if (failed) body.reason = input.reason ?? 'unknown';
   if (
     input.dictationObservation &&

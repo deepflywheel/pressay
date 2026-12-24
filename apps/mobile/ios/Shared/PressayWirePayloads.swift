@@ -15,7 +15,8 @@ enum PressayWirePayloads {
     serverRunId: String? = nil,
     dictationObservation: String? = nil,
     productMode: String? = nil,
-    asrDiagnostics: [String: Any]? = nil
+    asrDiagnostics: [String: Any]? = nil,
+    startKeyPressedAt: String? = nil
   ) -> [String: Any] {
     var body: [String: Any] = [
       "eventId": eventId,
@@ -25,6 +26,7 @@ enum PressayWirePayloads {
       "platform": "ios",
       "clientVersion": clientVersion,
     ]
+    if let startKeyPressedAt { body["startKeyPressedAt"] = startKeyPressedAt }
     if let reason { body["reason"] = reason }
     if let dictationObservation { body["dictationObservation"] = dictationObservation }
     // The translation of “run the wire `mode`” remains a dictation. For product mode, additional parameters are required: events API and `productMode`.

@@ -2,6 +2,7 @@ package com.deepflywheel.pressay
 
 import java.io.IOException
 import java.io.InterruptedIOException
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -65,6 +66,51 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
     ERROR("error")
   }
 
+  /** Transport only. No URLs, credentials, provider messages or user content. */
+  data class Connection(
+    val provider: String,
+    val startMs: Long,
+    val durationMs: Long,
+    val openedMs: Long?,
+    val error: String?,
+    val truncated: Boolean = false
+  ) {
+    fun json(): JSONObject = JSONObject()
+      .put("kind", "realtime")
+      .put("provider", provider)
+      .put("startMs", startMs)
+      .put("durationMs", durationMs)
+      .put("stage", if (error == null) "ready" else if (openedMs != null) "upgrade" else "start")
+      .put("headersMs", openedMs)
+      .put("readyMs", if (error == null) durationMs else null)
+      .put("error", error)
+      .apply { if (truncated) put("truncated", true) }
+  }
+
+  private val origin = now()
+  private val connections = mutableListOf<Connection>()
+  private var pendingConnection: Connection? = null
+
+  @Synchronized fun connecting(provider: String) {
+    if (frozen != null || provider !in ProviderAdapters.supportedProviderIds) return
+    pendingConnection = Connection(provider, clampMs(now() - origin), 0, null, null)
+  }
+
+  @Synchronized fun socketOpened() {
+    val pending = pendingConnection ?: return
+    pendingConnection = pending.copy(openedMs = clampMs(now() - origin - pending.startMs))
+  }
+
+  @Synchronized fun endConnection(error: String? = null) {
+    val pending = pendingConnection ?: return
+    pendingConnection = null
+    if (connections.size == 16) {
+      connections[0] = connections[0].copy(truncated = true)
+      connections.removeAt(1)
+    }
+    connections.add(pending.copy(durationMs = clampMs(now() - origin - pending.startMs), error = error))
+  }
+
   data class Snapshot(
     val realtimeAsrResult: RealtimeResult?,
     val realtimeAsrFailureStep: RealtimeStep?,
@@ -74,10 +120,12 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
     val fileAsrFailureStep: FileStep?,
     val fileAsrResult: FileResult?,
     val realtimeGrantWaitMs: Long? = null,
-    val realtimeGrantAttempts: Int? = null
+    val realtimeGrantAttempts: Int? = null,
+    val connections: List<Connection> = emptyList()
   ) {
     /** Writes all nine contract fields; an unknown value is sent as JSON null. */
     fun putInto(body: JSONObject): JSONObject = body
+      .apply { if (connections.isNotEmpty()) put("speechTrace", JSONArray(connections.map { it.json() })) }
       .put("realtimeAsrResult", realtimeAsrResult?.wireValue ?: JSONObject.NULL)
       .put("realtimeAsrFailureStep", realtimeAsrFailureStep?.wireValue ?: JSONObject.NULL)
       .put("asrFinishWaitMs", asrFinishWaitMs?.let(::clampMs) ?: JSONObject.NULL)
@@ -122,6 +170,18 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
       null, RealtimeResult.SUCCEEDED, RealtimeResult.EMPTY, RealtimeResult.NOT_ATTEMPTED -> null
       else -> realtimeStep
     }
+  }
+
+  /** Individual socket failures have their own event. A replacement can still cover the full recording. */
+  fun connectionAttemptEnded(failure: PressayProviderConnectFailure?, retry: Boolean) {
+    if (failure == null) return
+    val result = connectFailure(failure)
+    endConnection(when (result) {
+      RealtimeResult.TIMEOUT -> "timeout"
+      RealtimeResult.REJECTED -> "rejected"
+      else -> if (failure == PressayProviderConnectFailure.Closed) "closed" else "unknown"
+    })
+    if (!retry) failRealtime(result)
   }
 
   /** A failure at whatever step the realtime branch has reached. */
@@ -198,6 +258,7 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
     if (realtimeStep != null && realtimeResult == null) reportRealtime(realtimeStep, RealtimeResult.CANCELLED)
     if (finishStartedAt != null) reportFinish(FinishResult.CANCELLED)
     if (filePending) reportFile(FileResult.CANCELLED)
+    endConnection("cancelled")
     return Snapshot(
       realtimeResult,
       realtimeFailureStep,
@@ -207,7 +268,8 @@ class PressayAsrDiagnostics(private val now: () -> Long = { System.nanoTime() / 
       fileFailureStep,
       fileResult,
       grantWaitMs,
-      grantAttempts
+      grantAttempts,
+      connections.toList()
     ).also { frozen = it }
   }
 

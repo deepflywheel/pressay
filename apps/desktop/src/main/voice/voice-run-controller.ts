@@ -2101,6 +2101,7 @@ class VoiceRunController {
         )
           attempt.row.error = 'timeout';
       }
+      if (diagnostic.attemptOnly) return;
       const parsed = CLIENT_ASR_DIAGNOSTICS_SCHEMA.safeParse({
         realtimeAsrResult: diagnostic.result,
         realtimeAsrFailureStep: diagnostic.step,

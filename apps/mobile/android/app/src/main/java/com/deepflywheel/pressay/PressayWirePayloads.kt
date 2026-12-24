@@ -21,7 +21,8 @@ internal object PressayWirePayloads {
     serverRunId: String? = null,
     dictationObservation: String? = null,
     productMode: String? = null,
-    asrDiagnostics: PressayAsrDiagnostics.Snapshot? = null
+    asrDiagnostics: PressayAsrDiagnostics.Snapshot? = null,
+    startKeyPressedAt: String? = null
   ): JSONObject = JSONObject()
     .put("eventId", eventId)
     .put("serverRunId", serverRunId ?: JSONObject.NULL)
@@ -30,6 +31,7 @@ internal object PressayWirePayloads {
     .put("platform", "android")
     .put("clientVersion", clientVersion)
     .apply {
+      startKeyPressedAt?.let { put("startKeyPressedAt", it) }
       // Product Mode: The translation of "mode" remains in dictation, and only it can state that this is a translation.
       if (productMode != null) put("productMode", productMode)
       if (reason != null) put("reason", reason)

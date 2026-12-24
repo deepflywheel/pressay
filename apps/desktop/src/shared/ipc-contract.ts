@@ -463,6 +463,7 @@ export type VoiceRecoveryReason =
 export type VoiceRuntimeDiagnostic =
   | {
       readonly event: 'realtime_asr_attempt';
+      readonly attemptOnly?: true;
       readonly step?: ClientAsrDiagnostics['realtimeAsrFailureStep'];
       readonly result?: NonNullable<ClientAsrDiagnostics['realtimeAsrResult']>;
     }

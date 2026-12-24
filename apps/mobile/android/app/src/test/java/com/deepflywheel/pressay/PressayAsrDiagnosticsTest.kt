@@ -16,6 +16,71 @@ class PressayAsrDiagnosticsTest {
   private var clock = 0L
   private fun diagnostics() = PressayAsrDiagnostics { clock }
 
+  @Test fun 多次重连超过上限时保留首次及最近十五次并标明截断() {
+    val d = diagnostics()
+    repeat(20) {
+      clock = it.toLong()
+      d.connecting("soniox")
+      d.endConnection()
+    }
+    val attempts = d.freeze().connections
+    assertEquals(16, attempts.size)
+    assertTrue(attempts.first().truncated)
+    assertEquals(listOf(0L) + (5L..19L), attempts.map { it.startMs })
+  }
+
+  @Test fun 首选超时后备用成功的两次握手独立计时且终态冻结() {
+    val d = diagnostics()
+    clock = 500
+    d.connecting("soniox")
+    clock += PressaySpeechTicket.SONIOX_PRIMARY_CONNECT_TIMEOUT_MS
+    d.connectionAttemptEnded(PressayProviderConnectFailure.Timeout, retry = true)
+    clock += 300
+    d.connecting("bailian")
+    clock += 260
+    d.socketOpened()
+    clock += 90
+    d.endConnection()
+    val trace = d.freeze().putInto(JSONObject()).getJSONArray("speechTrace")
+    assertEquals(2, trace.length())
+    assertEquals("timeout", trace.getJSONObject(0).getString("error"))
+    assertEquals(500L, trace.getJSONObject(0).getLong("startMs"))
+    assertEquals(PressaySpeechTicket.SONIOX_PRIMARY_CONNECT_TIMEOUT_MS, trace.getJSONObject(0).getLong("durationMs"))
+    assertEquals("bailian", trace.getJSONObject(1).getString("provider"))
+    assertEquals(260L, trace.getJSONObject(1).getLong("headersMs"))
+    assertEquals(350L, trace.getJSONObject(1).getLong("readyMs"))
+    assertFalse(trace.getJSONObject(1).has("error"))
+  }
+
+  @Test fun 首选建连超时后备用完整收尾只记录整段成功() {
+    val d = diagnostics()
+    d.reportRealtime(RealtimeStep.CONNECT)
+    d.connectionAttemptEnded(PressayProviderConnectFailure.Timeout, retry = true)
+    d.reportRealtime(RealtimeStep.GRANT)
+    d.reportRealtime(RealtimeStep.CONNECT)
+    d.reportRealtime(RealtimeStep.STREAM)
+    d.reportRealtime(RealtimeStep.FINISH, RealtimeResult.SUCCEEDED)
+    assertEquals(RealtimeResult.SUCCEEDED, d.freeze().realtimeAsrResult)
+    assertNull(d.freeze().realtimeAsrFailureStep)
+  }
+
+  @Test fun 备用也超时后保留建连失败且不被迟到的成功覆盖() {
+    val d = diagnostics()
+    d.reportRealtime(RealtimeStep.CONNECT)
+    d.connectionAttemptEnded(PressayProviderConnectFailure.Timeout, retry = true)
+    d.connectionAttemptEnded(PressayProviderConnectFailure.Timeout, retry = false)
+    d.reportRealtime(RealtimeStep.FINISH, RealtimeResult.SUCCEEDED)
+    assertEquals(RealtimeResult.TIMEOUT, d.freeze().realtimeAsrResult)
+    assertEquals(RealtimeStep.CONNECT, d.freeze().realtimeAsrFailureStep)
+  }
+
+  @Test fun 仅联网时供应商自身连接失败才触发冷却() {
+    val policy = PressayConnectionFailurePolicy
+    assertNull(policy.cooldownProvider(true, null, "soniox"))
+    assertNull(policy.cooldownProvider(false, PressayProviderConnectFailure.Timeout, "soniox"))
+    assertEquals("soniox", policy.cooldownProvider(true, PressayProviderConnectFailure.Timeout, "soniox"))
+  }
+
   @Test fun 未确认的运行记为未尝试() {
     val snapshot = diagnostics().freeze()
     assertEquals(RealtimeResult.NOT_ATTEMPTED, snapshot.realtimeAsrResult)

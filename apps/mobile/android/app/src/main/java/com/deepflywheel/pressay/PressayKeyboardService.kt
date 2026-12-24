@@ -180,6 +180,7 @@ class PressayKeyboardService :
 
   /** Local history key: The "voice run" refers to the "voice client" used for temporary storage of history, with the identity "run". */
   private var runId: String? = null
+  private var runPressedAt: String? = null
 
   /**
    * Which account does the run body in memory belong to (account-level status carries ownerId).
@@ -430,6 +431,7 @@ class PressayKeyboardService :
     observationRunId = null
     observationHostPackage = null
     runId = null
+    runPressedAt = null
     runMetadata.clear()
     runContext = null
     // The text to be returned after confirmation belongs to an old account: Copy operations shall not be provided on the key of a new account.
@@ -884,6 +886,7 @@ class PressayKeyboardService :
     dropNotice(NoticeKind.TRUNCATED)
     dropNotice(NoticeKind.QUOTA)
     dropNotice(NoticeKind.QUOTA_BACKUP)
+    runPressedAt = java.time.Instant.now().toString()
     runId = UUID.randomUUID().toString()
     runHistoryAuth = auth
     runOwnerId = auth.ownerId
@@ -1061,19 +1064,20 @@ class PressayKeyboardService :
     val mode: PressayRunMode,
     val serverRunId: String?,
     /** Realtime/file ASR diagnostics, frozen by the voice client at the run's terminal state. */
-    val asrDiagnostics: PressayAsrDiagnostics.Snapshot?
+    val asrDiagnostics: PressayAsrDiagnostics.Snapshot?,
+    val pressedAt: String?
   )
 
   private fun runTerminalTarget(): RunTerminalTarget? {
     val id = runId ?: return null
     if (!voiceConfirmed || secureInput || store.ownerId() != runOwnerId) return null
     val client = voiceClient
-    return RunTerminalTarget(id, voiceRunMode, client?.serverRunId, client?.asrDiagnosticsSnapshot())
+    return RunTerminalTarget(id, voiceRunMode, client?.serverRunId, client?.asrDiagnosticsSnapshot(), runPressedAt)
   }
 
   private fun reportRunTerminal(name: String, reason: String? = null, target: RunTerminalTarget? = runTerminalTarget()) {
     target ?: return
-    clientEvents.reportRunTerminal(name, target.id, target.mode, reason, target.serverRunId, asrDiagnostics = target.asrDiagnostics)
+    clientEvents.reportRunTerminal(name, target.id, target.mode, reason, target.serverRunId, asrDiagnostics = target.asrDiagnostics, startKeyPressedAt = target.pressedAt)
   }
 
   /** Report the final state of historical data based on the actual drop point: first based on the copy result, then based on the historical storage result. */
@@ -1555,6 +1559,7 @@ class PressayKeyboardService :
     rewriteChoosing = false
     voicePhase = PressayRunPhase.IDLE
     runId = null
+    runPressedAt = null
     // This run ends here (deliverables, obsolescence, failure, cancellation all pass through here): The context from the initiation is not carried over to the next round.
     runContext = null
     liveText = ""
@@ -2222,6 +2227,7 @@ class PressayKeyboardService :
       liveText = ""
       partialText = ""
       runId = null
+      runPressedAt = null
       runMetadata.clear()
       runContext = null
       // Secure input automatically switches to the most recently used typing surface; if there is no typing surface, the default English typing surface is used.

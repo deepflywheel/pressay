@@ -180,7 +180,7 @@ export const SPEECH_ATTEMPT_SCHEMA = z
   })
   .strict();
 
-// Desktop transport milestones travel on terminal events, outside the cross-platform
+// Transport milestones travel on terminal events, outside the cross-platform
 // ASR summary copied between mobile keyboards and their host applications.
 export const SPEECH_TRACE_SCHEMA = z.array(SPEECH_ATTEMPT_SCHEMA).min(1).max(16);
 export type SpeechAttemptTiming = z.infer<typeof SPEECH_ATTEMPT_SCHEMA>;

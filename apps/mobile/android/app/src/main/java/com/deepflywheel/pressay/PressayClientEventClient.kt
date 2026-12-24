@@ -38,7 +38,8 @@ class PressayClientEventClient(private val context: Context) {
     serverRunId: String? = null,
     dictationObservation: String? = null,
     expectedOwnerId: String? = store.ownerId(),
-    asrDiagnostics: PressayAsrDiagnostics.Snapshot? = null
+    asrDiagnostics: PressayAsrDiagnostics.Snapshot? = null,
+    startKeyPressedAt: String? = null
   ) {
     val body = PressayWirePayloads.runTerminal(
       eventId = runId,
@@ -49,7 +50,8 @@ class PressayClientEventClient(private val context: Context) {
       serverRunId = serverRunId,
       dictationObservation = dictationObservation,
       productMode = mode.productMode,
-      asrDiagnostics = asrDiagnostics
+      asrDiagnostics = asrDiagnostics,
+      startKeyPressedAt = startKeyPressedAt
     )
     send(body, expectedOwnerId)
   }

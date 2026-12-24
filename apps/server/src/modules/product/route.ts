@@ -9,7 +9,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 
 import { readFeatureFlag } from '../../data-access/feature-flags.repository.js';
-import { clientPlatformOf } from '../client-policy/identity.js';
+import { clientIdentityOf, clientPlatformOf } from '../client-policy/identity.js';
 import { getServerEnv } from '../../config/env.js';
 import { betaProRepository } from '../../data-access/beta-pro.repository.js';
 import {
@@ -70,7 +70,16 @@ export function registerProductRoutes(app: FastifyInstance): void {
       const parsed = parseBody(CREATE_CLIENT_EVENT_REQUEST_SCHEMA, request.body);
       if (!parsed.ok) return sendServiceResult(reply, parsed);
       const event = parsed.body;
-      const { inserted } = await productRepository.recordEvent(request.authUser!.id, event);
+      // Older Harmony keyboards share the Android event envelope. Only the version header distinguishes them.
+      const harmonyRun =
+        event.name.startsWith('run_') &&
+        event.platform === 'android' &&
+        clientIdentityOf(request)?.kind === 'pressay-harmony';
+      const { inserted } = await productRepository.recordEvent(
+        request.authUser!.id,
+        event,
+        harmonyRun,
+      );
       // Retries for the same eventId are counted only during the first storage; the alarm count does not affect the event semantics or response.
       if (inserted && event.name === 'speech_connect_failed') {
         countSpeechConnectFailure(request.authUser!.id, event.speechProvider, event.reason);

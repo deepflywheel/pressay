@@ -73,6 +73,7 @@ const frameCounts = { capturedFrames: count, acceptedFrames: count };
 export const VOICE_RUNTIME_DIAGNOSTIC_SCHEMA = z.discriminatedUnion('event', [
   z.object({
     event: z.literal('realtime_asr_attempt'),
+    attemptOnly: z.literal(true).optional(),
     step: REALTIME_ASR_FAILURE_STEP_SCHEMA.nullish(),
     result: REALTIME_ASR_RESULT_SCHEMA.optional(),
   }),

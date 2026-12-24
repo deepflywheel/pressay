@@ -141,6 +141,7 @@ class PressayAccountIsolationTest {
     "liveText" to "rebindRunOwner",
     "partialText" to "rebindRunOwner",
     "runId" to "rebindRunOwner",
+    "runPressedAt" to "rebindRunOwner",
     "runOwnerId" to "rebindRunOwner",
     "runHistoryAuth" to "rebindRunOwner",
     "runMetadata" to "rebindRunOwner",

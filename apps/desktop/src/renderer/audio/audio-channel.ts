@@ -580,16 +580,6 @@ export class AudioChannel {
     } catch (error) {
       this.clearConnectTimer();
       if (this.closed) throw new Error(SERVICE_FAILURE_MESSAGE);
-      // Dual connection sharing deadline; the deadline can only be assigned to ASR when the provider is still in the process of connecting.
-      if (
-        !(error instanceof PressayChannelConnectionError) &&
-        (this.realtimeAsrStep === 'connect' || this.realtimeAsrStep === 'prepare')
-      ) {
-        this.reportRealtimeAsr(
-          this.realtimeAsrStep,
-          error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'error',
-        );
-      }
       if (
         !this.audioEncodingFailed &&
         !(error instanceof PressayChannelConnectionError) &&
@@ -600,6 +590,16 @@ export class AudioChannel {
         !this.fallbackAttempted &&
         Date.now() < this.connectDeadlineAt
       ) {
+        if (
+          this.connectFailure === 'timeout' ||
+          (error instanceof Error && error.name === 'TimeoutError')
+        )
+          this.reportDiagnostic({
+            event: 'realtime_asr_attempt',
+            step: 'connect',
+            result: 'timeout',
+            attemptOnly: true,
+          });
         this.fallbackAttempted = true;
         this.closeConnectionsForReplacement();
         const alternate = await Promise.race([
@@ -613,6 +613,17 @@ export class AudioChannel {
           await this.connect(alternate);
           return;
         }
+      }
+      // Dual connection sharing deadline; the deadline can only be assigned to ASR when the provider is still in the process of connecting.
+      if (
+        !(error instanceof PressayChannelConnectionError) &&
+        (this.realtimeAsrStep === 'connect' || this.realtimeAsrStep === 'prepare')
+      ) {
+        this.reportRealtimeAsr(
+          this.realtimeAsrStep,
+          this.connectFailure ??
+            (error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'error'),
+        );
       }
       if (
         this.canRecoverFile &&
@@ -1008,9 +1019,12 @@ export class AudioChannel {
     this.reconnectTimer = null;
   }
 
+  // Keep per-socket details until connect() knows whether another provider can take over.
+  private connectFailure: ClientAsrDiagnostics['realtimeAsrResult'] = null;
   private audioEncodingFailed = false;
 
   private openSpeechStream(ticket: VoiceChannelTicket): Promise<void> {
+    this.connectFailure = null;
     this.reportRealtimeAsr('prepare');
     let ready = false;
     this.supportsAudioProgress = false;
@@ -1095,7 +1109,7 @@ export class AudioChannel {
               false,
             );
           }
-          this.reportRealtimeAsr('connect', realtimeAsrErrorResult(capabilities.errorCode));
+          this.connectFailure ??= realtimeAsrErrorResult(capabilities.errorCode);
           throw new Error(SERVICE_FAILURE_MESSAGE);
         }
         ready = true;
@@ -1106,10 +1120,8 @@ export class AudioChannel {
       })
       .catch((error: unknown) => {
         if (generation === this.streamGeneration && connection === this.connectionGeneration) {
-          this.reportRealtimeAsr(
-            'connect',
-            error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'error',
-          );
+          this.connectFailure ??=
+            error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'error';
         }
         throw error;
       });
@@ -1132,10 +1144,13 @@ export class AudioChannel {
     }
     if (event.type === 'error') {
       if (event.code === 'audio_encoding_failed') this.audioEncodingFailed = true;
-      this.reportRealtimeAsr(
-        this.audioEncodingFailed && !ready ? 'prepare' : this.realtimeAsrStep,
-        realtimeAsrErrorResult(event.code),
-      );
+      if (!ready && !this.audioEncodingFailed)
+        this.connectFailure ??= realtimeAsrErrorResult(event.code);
+      else
+        this.reportRealtimeAsr(
+          ready ? this.realtimeAsrStep : 'prepare',
+          realtimeAsrErrorResult(event.code),
+        );
       // The failure before "ready" is handled by the alternate grant path of connect(), so only the already ready streams are concerned.
       if (ready) this.onStreamFailure('stream_lost', event.code === 'closed' ? 'closed' : 'error');
       return;
@@ -1148,10 +1163,8 @@ export class AudioChannel {
       return;
     }
     if (!ready && event.summary.reason !== 'aborted') {
-      this.reportRealtimeAsr(
-        this.audioEncodingFailed ? 'prepare' : 'connect',
-        realtimeAsrErrorResult(event.summary.errorCode),
-      );
+      if (this.audioEncodingFailed) this.reportRealtimeAsr('prepare', 'error');
+      else this.connectFailure ??= realtimeAsrErrorResult(event.summary.errorCode);
     }
     if (ready && event.summary.reason !== 'aborted')
       this.onStreamFailure(

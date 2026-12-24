@@ -255,7 +255,7 @@ class PressayVoiceClient(
       // When the provider is ready and only the text channel remains, the Pressay channel timeout is not counted as a failure in the provider's connection establishment.
       val report = if (providerReady) null else claimConnectFailureReport(PressayProviderConnectFailure.Timeout)
       // Only the realtime ASR side counts: still waiting for the ticket (grant) or the provider (connect).
-      if (!providerReady) asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.TIMEOUT)
+      if (!providerReady) asrDiagnostics.connectionAttemptEnded(PressayProviderConnectFailure.Timeout, retry = false)
       failConnection()
       report?.invoke()
     }
@@ -1012,12 +1012,15 @@ class PressayVoiceClient(
         }
       }, timeoutMs)
     }
+    val diagnostics = asrDiagnostics
+    diagnostics.connecting(grant.provider)
     connectAttempts.open(serial, grant.provider)
     providerSocket = http.newWebSocket(
       request,
       object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
           if (!current()) return
+          diagnostics.socketOpened()
           adapter.openMessages(input).forEach { webSocket.send(it) }
           if (adapter.readyOnOpen) onProviderReady(generation, serial)
         }
@@ -1047,6 +1050,7 @@ class PressayVoiceClient(
   /** First establish the double connection activation along the edge; for the newly opened stream, fill the 200ms boundary first, then empty and disconnect the audio queued during the disconnection period. */
   private fun onProviderReady(generation: Int, serial: Int): Unit = synchronized(asrRace) {
     if (generation != connectionGeneration || serial != providerSocketSerial) return
+    asrDiagnostics.endConnection()
     providerReady = true
     if (!streamLost) {
       maybeActivate(generation)
@@ -1075,13 +1079,13 @@ class PressayVoiceClient(
     val report = claimConnectFailureReport(failure, serial)
     when {
       streamLost -> {
+        asrDiagnostics.connectionAttemptEnded(failure, retry = true)
         currentProvider?.let(::noteProviderFailure)
         reconnectAttemptFailed()
       }
 
       !connectionsReady -> {
-        asrDiagnostics.failRealtime(PressayAsrDiagnostics.connectFailure(failure))
-        handleConnectionFailure(generation, providerFailed = !providerReady)
+        handleConnectionFailure(generation, failure)
       }
 
       else -> onStreamFailure(closed = failure == PressayProviderConnectFailure.Closed)
@@ -2142,26 +2146,26 @@ class PressayVoiceClient(
     }
   }
 
-  private fun handleConnectionFailure(generation: Int, providerFailed: Boolean = false) = synchronized(asrRace) {
+  private fun handleConnectionFailure(generation: Int, providerFailure: PressayProviderConnectFailure? = null) = synchronized(asrRace) {
     if (generation != connectionGeneration || connectionState == ConnectionState.CLOSED) return
-    if (PressayConnectionFailurePolicy.classify(networkState.isValidatedOnline()) == PressayConnectionFailureKind.NETWORK) {
+    val online = networkState.isValidatedOnline()
+    val failedProvider = PressayConnectionFailurePolicy.cooldownProvider(online, providerFailure, currentProvider)
+    val retry = failedProvider != null && !providerReady && !sentAnyAudio && !fallbackAttempted &&
+      SystemClock.uptimeMillis() < connectionDeadlineAt
+    asrDiagnostics.connectionAttemptEnded(providerFailure, retry)
+    if (!online) {
       failConnection()
       return
     }
-    val failedProvider = currentProvider
-    if (providerFailed && !sentAnyAudio && !fallbackAttempted &&
-      failedProvider != null &&
-      SystemClock.uptimeMillis() < connectionDeadlineAt
-    ) {
+    failedProvider?.let(::noteProviderFailure)
+    if (retry) {
       fallbackAttempted = true
-      noteProviderFailure(failedProvider)
       closeConnectionsForReplacement()
       connectionState = ConnectionState.CONNECTING
       armConnectionDeadline()
       beginConnectionAttempt(failedProvider)
       return
     }
-    failedProvider?.let(::noteProviderFailure)
     fail(serviceFailureMessage())
   }
 

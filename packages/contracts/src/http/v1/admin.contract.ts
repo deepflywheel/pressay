@@ -89,7 +89,7 @@ export const ADMIN_TIMING_DETAIL_SCHEMA = z.object({
   // Event ingestion rejects unexpected fields. Older admin clients ignore added milestones.
   speechTrace: z.array(SPEECH_ATTEMPT_SCHEMA.strip()).min(1).max(16).nullable().optional(),
   clientEventId: z.guid(),
-  platform: CLIENT_PLATFORM_SCHEMA.nullable(),
+  platform: z.enum([...CLIENT_PLATFORM_SCHEMA.options, 'harmony']).nullable(),
   userId: z.guid(),
   email: z.string().email().nullable().optional(),
   mode: z.enum(['dictation', 'command']),
@@ -170,7 +170,7 @@ export const ADMIN_TIMING_QUERY_SCHEMA = z
     timingDays: z.coerce.number().int().min(1).max(365).optional(),
     timingVersion: z.string().min(1).max(32).optional(),
     timingOutcome: z.enum(['all', 'delivered', 'failed', 'cancelled', 'empty']).optional(),
-    timingPlatform: z.enum(['all', 'macos', 'windows', 'ios', 'android']).optional(),
+    timingPlatform: z.enum(['all', 'macos', 'windows', 'ios', 'android', 'harmony']).optional(),
     timingUserId: z.union([z.literal('all'), z.guid()]).optional(),
   })
   .strict();

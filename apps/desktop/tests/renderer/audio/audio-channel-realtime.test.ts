@@ -374,6 +374,16 @@ describe('AudioChannel Provider-Direct', () => {
       expect(events.onAlternateGrant).toHaveBeenCalledExactlyOnceWith(primary);
       await establish(1);
       await connecting;
+      expect(events.onRuntime).toHaveBeenCalledWith({
+        event: 'realtime_asr_attempt',
+        step: 'connect',
+        result: 'timeout',
+        attemptOnly: true,
+      });
+      expect(events.onRuntime).toHaveBeenCalledWith({
+        event: 'realtime_asr_attempt',
+        step: 'stream',
+      });
       lateReady();
       await vi.advanceTimersByTimeAsync(0);
       expect(speech.send.mock.calls.map(([id]) => id)).toEqual(['run-alternate', 'run-alternate']);
@@ -382,6 +392,14 @@ describe('AudioChannel Provider-Direct', () => {
         Math.trunc(0.25 * 32767),
       );
       expect(speech.open).toHaveBeenCalledTimes(2);
+      speech.emit({ runId: 'run-alternate', type: 'final', text: '完整原文' });
+      channel.stop();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(events.onRuntime).toHaveBeenCalledWith({
+        event: 'realtime_asr_attempt',
+        step: 'finish',
+        result: 'succeeded',
+      });
       channel.dispose();
     },
   );
