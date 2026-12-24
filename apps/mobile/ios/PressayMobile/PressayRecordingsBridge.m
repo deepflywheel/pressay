@@ -1,5 +1,9 @@
 #import <React/RCTBridgeModule.h>
 @interface RCT_EXTERN_MODULE (PressayRecordings, NSObject)
+RCT_EXTERN_METHOD(isolatedGrant : (NSString *)id url : (NSString *)url headers : (NSDictionary *)
+                      headers body : (NSString *)body timeoutMs : (nonnull NSNumber *)
+                          timeoutMs resolver : (RCTPromiseResolveBlock)
+                              resolve rejecter : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(begin : (NSString *)id mode : (NSString *)mode token : (NSString *)
                       token resolver : (RCTPromiseResolveBlock)
                           resolve rejecter : (RCTPromiseRejectBlock)reject)
