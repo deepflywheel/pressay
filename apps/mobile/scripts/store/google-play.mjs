@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createHash, sign } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { isPrivatePath } from '../../../../scripts/distribution/private-path.mjs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,7 +38,7 @@ export function readGooglePlayCredentials({ env = process.env, file } = {}) {
   const credentialFile = file ?? env.DF_GOOGLE_PLAY_SERVICE_ACCOUNT ?? googlePlayCredentialFile;
   if (!existsSync(credentialFile))
     throw new Error(`缺少 Google Play 服务账号密钥：${credentialFile}`);
-  if ((statSync(credentialFile).mode & 0o077) !== 0)
+  if (!isPrivatePath(credentialFile))
     throw new Error(`Google Play 服务账号密钥权限必须为 0600：${credentialFile}`);
   const credentials = JSON.parse(readFileSync(credentialFile, 'utf8'));
   if (

@@ -1,4 +1,5 @@
 import { generateKeyPairSync, verify } from 'node:crypto';
+import { protectNewPath } from '../../../../scripts/distribution/private-path.mjs';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -61,14 +62,19 @@ describe('Google Play service account', () => {
     writeFileSync(file, JSON.stringify(credentials));
     chmodSync(file, 0o644);
     expect(() => readGooglePlayCredentials({ file })).toThrow('0600');
+    writeFileSync(file, '');
     chmodSync(file, 0o600);
+    protectNewPath(file);
+    writeFileSync(file, JSON.stringify(credentials));
     expect(readGooglePlayCredentials({ file }).client_email).toBe(credentials.client_email);
   });
 
   it('rejects JSON that is not a service account', () => {
     const file = path.join(tempDir(), 'service-account.json');
-    writeFileSync(file, JSON.stringify({ type: 'authorized_user' }));
+    writeFileSync(file, '');
     chmodSync(file, 0o600);
+    protectNewPath(file);
+    writeFileSync(file, JSON.stringify({ type: 'authorized_user' }));
     expect(() => readGooglePlayCredentials({ file })).toThrow('服务账号');
   });
 });

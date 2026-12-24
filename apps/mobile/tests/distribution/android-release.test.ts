@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { protectNewPath } from '../../../../scripts/distribution/private-path.mjs';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -311,12 +312,16 @@ describe('Android 官网 APK', () => {
 
     const dir = temp();
     chmodSync(dir, 0o700);
+    protectNewPath(dir);
     for (const [name, content] of [
       ['pressay-release.p12', 'key'],
       ['keystore-password', 'secret\n'],
       ['key-alias', 'pressay\n'],
     ]) {
-      writeFileSync(path.join(dir, name), content, { mode: 0o600 });
+      const file = path.join(dir, name);
+      writeFileSync(file, '', { mode: 0o600 });
+      protectNewPath(file);
+      writeFileSync(file, content);
     }
 
     expect(resolveAndroidSigning({ env: {}, directory: dir })).toEqual({
@@ -325,7 +330,12 @@ describe('Android 官网 APK', () => {
       DF_ANDROID_KEY_ALIAS: 'pressay',
       DF_ANDROID_KEY_PASSWORD: 'secret',
     });
-    chmodSync(path.join(dir, 'keystore-password'), 0o644);
+    const password = path.join(dir, 'keystore-password');
+    if (process.platform === 'win32') {
+      execFileSync('icacls.exe', [password, '/grant', '*S-1-1-0:R']);
+    } else {
+      chmodSync(password, 0o644);
+    }
 
     expect(() => resolveAndroidSigning({ env: {}, directory: dir })).toThrow(/0600/u);
     expect(() => resolveAndroidSigning({ env: {}, directory: path.join(dir, 'missing') })).toThrow(
