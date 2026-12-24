@@ -171,13 +171,13 @@ test('当前源码的 Developer ID 签名旧版经 Squirrel/ShipIt 升级并由�
     );
     const launchLog = captureProcessOutput(application);
     browser = await connectToPackagedApp(application, debugPort, launchLog);
-    const page = await firstUsablePage(browser, application, launchLog);
+    const page = await firstUpdateDialogPage(browser, application, launchLog);
     const oldPid = application.pid;
     if (!oldPid) throw new Error('旧版打包应用没有进程 PID');
     const initial = await page.evaluate(() => window.pressay.updates.get());
     expect(initial.currentVersion).toBe(oldArtifact.version);
     const closed = waitForProcessExit(application);
-    await page.evaluate(() => window.pressay.updates.setDialogOpen(true)).catch(() => undefined);
+    await page.evaluate(() => window.pressay.updates.setDialogOpen(true));
     await Promise.race([
       closed,
       new Promise((_, reject) =>
@@ -318,7 +318,7 @@ function contentType(file: string): string {
   return file.endsWith('.yml') ? 'text/yaml; charset=utf-8' : 'application/octet-stream';
 }
 
-async function firstUsablePage(
+async function firstUpdateDialogPage(
   browser: Browser,
   application: ChildProcess,
   launchLog: () => string,
@@ -327,7 +327,12 @@ async function firstUsablePage(
     const page = browser
       .contexts()
       .flatMap((context) => context.pages())
-      .find((candidate) => !candidate.url().startsWith('devtools://'));
+      // Floating windows can read the version but cannot open the update dialog.
+      .find(
+        (candidate) =>
+          !candidate.isClosed() &&
+          /\/(?:hub|login|onboarding)\.html$/u.test(new URL(candidate.url()).pathname),
+      );
     if (page) {
       await page.waitForLoadState('domcontentloaded');
       return page;
@@ -340,7 +345,7 @@ async function firstUsablePage(
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  throw new Error(`打包版没有创建可用窗口\n${launchLog()}`);
+  throw new Error(`打包版没有创建可打开更新弹窗的窗口\n${launchLog()}`);
 }
 
 async function connectToPackagedApp(
