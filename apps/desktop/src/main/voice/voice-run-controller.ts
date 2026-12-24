@@ -281,7 +281,6 @@ class VoiceRunController {
 
   private beginFileAsr(): void {
     this.fileNetworkFailureRunId = null;
-    desktopNotifications.noteSpeechFallback(this.quotaBackupRun);
     this.asrDiagnostics.beginFile(this.state.runId);
   }
 
@@ -296,6 +295,10 @@ class VoiceRunController {
       )
         return;
       this.asrDiagnostics.reportFile(...args);
+      // Timing includes local preparation. Only a validated recording reaching the grant
+      // stage starts a remote attempt, and realtime can still win before that point.
+      if (args[0] === 'grant' && args[1] === undefined && this.state.confirmed)
+        desktopNotifications.noteSpeechFallback(this.quotaBackupRun);
     };
   }
 

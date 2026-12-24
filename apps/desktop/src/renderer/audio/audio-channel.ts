@@ -577,8 +577,7 @@ export class AudioChannel {
         }
       }
       if (
-        this.recording.confirmed &&
-        this.callbacks.onFileRecovery &&
+        this.canRecoverFile &&
         (!(error instanceof PressayChannelConnectionError) ||
           error.retryable ||
           error.kind === 'audio_encoding_failed')

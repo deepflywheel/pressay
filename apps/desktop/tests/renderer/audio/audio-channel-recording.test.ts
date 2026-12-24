@@ -121,6 +121,20 @@ describe('桌面完整录音与文件恢复', () => {
     channel.dispose();
   });
 
+  it('票据禁用文件恢复且实时建连失败时直接失败，不启动文件识别', async () => {
+    const events = recordingCallbacks();
+    const channel = new AudioChannel(null, events as AudioChannelCallbacks);
+    channel.confirmRecording();
+    speech.open.mockRejectedValueOnce(new Error('unavailable'));
+    const connecting = channel.connect({ ...ticket(), fileRecoveryEnabled: false });
+    await establish();
+    await expect(connecting).rejects.toThrow();
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onFileRecovery).not.toHaveBeenCalled();
+    expect(events.onRuntime).not.toHaveBeenCalledWith({ event: 'file_asr_started' });
+    channel.dispose();
+  });
+
   it('[pressay-rf-2026-11-02] 票据尚未返回就按停，保留短句等待建连，不立即上传文件', async () => {
     const events = recordingCallbacks();
     const channel = new AudioChannel(null, events as AudioChannelCallbacks);
