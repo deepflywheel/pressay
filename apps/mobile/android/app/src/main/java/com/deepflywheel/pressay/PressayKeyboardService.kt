@@ -431,6 +431,7 @@ class PressayKeyboardService :
     observationRunId = null
     observationHostPackage = null
     runId = null
+    runPressedAt = null
     runMetadata.clear()
     runContext = null
     // The text to be returned after confirmation belongs to an old account: Copy operations shall not be provided on the key of a new account.
@@ -1558,6 +1559,7 @@ class PressayKeyboardService :
     rewriteChoosing = false
     voicePhase = PressayRunPhase.IDLE
     runId = null
+    runPressedAt = null
     // This run ends here (deliverables, obsolescence, failure, cancellation all pass through here): The context from the initiation is not carried over to the next round.
     runContext = null
     liveText = ""
@@ -2223,6 +2225,7 @@ class PressayKeyboardService :
       liveText = ""
       partialText = ""
       runId = null
+      runPressedAt = null
       runMetadata.clear()
       runContext = null
       // Secure input automatically switches to the most recently used typing surface; if there is no typing surface, the default English typing surface is used.
