@@ -274,6 +274,13 @@ interface PressayNativeModule {
 }
 
 interface RecordingNativeModule {
+  isolatedGrant?(
+    id: string,
+    url: string,
+    headers: Record<string, string>,
+    body: string,
+    timeoutMs: number,
+  ): Promise<NativeHttpResponse | { timedOut: true }>;
   openOpus(): string | null;
   writeOpus(id: string, base64: string): string | null;
   finishOpus(id: string): string | null;
@@ -659,6 +666,15 @@ export const mobileRuntime = {
    */
   openBrowserSignIn(url: string, callbackScheme: string): Promise<string | null | undefined> {
     return requireNative().openBrowserSignIn(url, callbackScheme);
+  },
+  /** Only iOS provides an independent URLSession for speech grants. */
+  get isolatedGrantTransport() {
+    const module = NativeModules.PressayRecordings as RecordingNativeModule | undefined;
+    if (!module?.isolatedGrant) return null;
+    return {
+      send: module.isolatedGrant.bind(module),
+      cancel: module.cancel.bind(module),
+    };
   },
   /** HarmonyOS native HTTP (see `httpRequest`); null where the native module does not provide it. */
   get nativeHttpRequest(): NonNullable<PressayNativeModule['httpRequest']> | null {

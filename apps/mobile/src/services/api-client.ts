@@ -69,7 +69,7 @@ import { Platform } from 'react-native';
 import type { z } from 'zod';
 
 import packageJson from '../../package.json';
-import { mobileRuntime } from '../native/mobile-runtime';
+import { mobileRuntime, type NativeHttpResponse } from '../native/mobile-runtime';
 import { IS_HARMONY } from '../native/platform';
 
 import {
@@ -202,10 +202,8 @@ function nativeHttpFor(options: RequestInit) {
 }
 
 async function nativeFetch(
-  send: NonNullable<ReturnType<typeof nativeHttpFor>>,
-  url: string,
+  send: (headers: Record<string, string>) => Promise<NativeHttpResponse>,
   options: RequestInit,
-  timeoutMs: number,
   signal: AbortSignal,
 ): Promise<Response> {
   const headers: Record<string, string> = {};
@@ -217,16 +215,7 @@ async function nativeFetch(
     if (signal.aborted) fail();
     else signal.addEventListener('abort', fail, { once: true });
   });
-  const result = await Promise.race([
-    send(
-      options.method?.toUpperCase() ?? 'PATCH',
-      url,
-      JSON.stringify(headers),
-      typeof options.body === 'string' ? options.body : null,
-      timeoutMs,
-    ),
-    aborted,
-  ]);
+  const result = await Promise.race([send(headers), aborted]);
   const noBody = result.status === 204 || result.status === 205 || result.status === 304;
   return new Response(noBody ? null : result.body, {
     status: result.status,
@@ -238,6 +227,7 @@ async function fetchWithTimeout(
   url: string,
   options: RequestInit,
   timeoutMs: number,
+  isolateGrant = false,
 ): Promise<Response> {
   const controller = new AbortController();
   let timedOut = false;
@@ -249,12 +239,47 @@ async function fetchWithTimeout(
   options.signal?.addEventListener('abort', abort, { once: true });
   if (options.signal?.aborted) controller.abort();
   try {
+    const transport = isolateGrant && mobileRuntime.isolatedGrantTransport;
+    if (transport && options.method === 'POST' && typeof options.body === 'string') {
+      const id = 'grant:' + makeVoiceRunRequestId();
+      const cancel = () => void transport.cancel(id).catch(() => undefined);
+      if (controller.signal.aborted) throw new Error('Aborted');
+      controller.signal.addEventListener('abort', cancel, { once: true });
+      try {
+        const body = options.body;
+        return await nativeFetch(
+          async (headers) => {
+            const response = await transport.send(id, url, headers, body, timeoutMs);
+            if ('timedOut' in response) {
+              timedOut = true;
+              throw new Error('Grant transport timeout');
+            }
+            return response;
+          },
+          options,
+          controller.signal,
+        );
+      } finally {
+        controller.signal.removeEventListener('abort', cancel);
+      }
+    }
     const nativeHttp = nativeHttpFor(options);
     if (nativeHttp)
-      return await nativeFetch(nativeHttp, url, options, timeoutMs, controller.signal);
+      return await nativeFetch(
+        (headers) =>
+          nativeHttp(
+            options.method?.toUpperCase() ?? 'PATCH',
+            url,
+            JSON.stringify(headers),
+            typeof options.body === 'string' ? options.body : null,
+            timeoutMs,
+          ),
+        options,
+        controller.signal,
+      );
     return await fetch(url, { ...options, signal: controller.signal });
   } catch (error) {
-    if (controller.signal.aborted) {
+    if (timedOut || controller.signal.aborted) {
       throw new NoResponseError('网络请求超时，请检查连接后重试', timedOut);
     }
     throw new NoResponseError(error instanceof Error ? error.message : String(error));
@@ -331,6 +356,7 @@ async function request<C extends AnyEndpointContract>(
     emailOtpPurpose?: EmailOtpPurpose;
     segmentedSpeech?: boolean;
     timeoutMs?: number;
+    isolateGrant?: boolean;
     signal?: AbortSignal;
     params?: Readonly<Record<string, string>>;
     query?: Readonly<Record<string, string | number | boolean | undefined>>;
@@ -370,6 +396,7 @@ async function request<C extends AnyEndpointContract>(
       ...(init.body === undefined ? {} : { body: init.body }),
     },
     options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+    options.isolateGrant,
   );
   if (!response.ok) {
     const confirmed =
@@ -615,10 +642,11 @@ export async function createVoiceRun(
     // The support set includes the handshake authentication capabilities required by the adapter.
     supportedProviderIds: MOBILE_SUPPORTED_PROVIDER_IDS,
   };
-  const requestSpeechRun = (timeoutMs: number, signal: AbortSignal) =>
+  const requestSpeechRun = (attempt: number, timeoutMs: number, signal: AbortSignal) =>
     request(createSpeechRunContract, {
       token: accessToken,
       segmentedSpeech,
+      isolateGrant: attempt > 0,
       body,
       timeoutMs,
       signal,
@@ -631,8 +659,8 @@ export async function createVoiceRun(
     | { readonly ok: false; readonly error: unknown };
   let stats: TicketHedgeStats | undefined;
   const outcome = await hedgeTicketRequest<Attempt>(
-    (_attempt, timeoutMs, signal) =>
-      requestSpeechRun(timeoutMs, signal).then(
+    (attempt, timeoutMs, signal) =>
+      requestSpeechRun(attempt, timeoutMs, signal).then(
         (value): Attempt => ({ ok: true, value }),
         (error: unknown): Attempt => ({ ok: false, error }),
       ),
@@ -692,6 +720,8 @@ export function grantSpeechFile(token: string, body: GrantSpeechFileBody, signal
     token,
     body,
     signal,
+    // Only one caller can receive the file credential. Isolate it without duplicating the POST.
+    isolateGrant: true,
     timeoutMs: SPEECH_FALLBACK.fileGrantTimeoutMs,
   });
 }
