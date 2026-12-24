@@ -1,3 +1,4 @@
+import { EmptyState } from '../../../ui/EmptyState';
 import React, { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import {
@@ -266,32 +267,19 @@ export function DictionaryScreen(): React.JSX.Element {
       />
 
       {visible.length === 0 ? (
-        <View style={styles.empty}>
-          <Icon
-            color={theme.muted}
-            name={query.trim() ? 'search' : 'dictionary'}
-            size={34}
-            style={{ marginBottom: 6 }}
-          />
-          <Text localize={false} style={styles.emptyTitle}>
-            {translate(
-              locale,
-              query.trim() ? 'mobile.dictionary.search.empty' : 'mobile.dictionary.empty.title',
-            )}
-          </Text>
-          <Text localize={false} style={styles.emptyText}>
-            {translate(
-              locale,
-              query.trim()
-                ? 'mobile.dictionary.search.hint'
-                : filter === 'learned'
-                  ? 'mobile.dictionary.empty.learned.body'
-                  : filter === 'manual'
-                    ? 'mobile.dictionary.empty.manual.body'
-                    : 'mobile.dictionary.empty.all.body',
-            )}
-          </Text>
-        </View>
+        <EmptyState
+          icon={query.trim() ? 'search' : 'dictionary'}
+          title={query.trim() ? 'mobile.dictionary.search.empty' : 'mobile.dictionary.empty.title'}
+          description={
+            query.trim()
+              ? 'mobile.dictionary.search.hint'
+              : filter === 'learned'
+                ? 'mobile.dictionary.empty.learned.body'
+                : filter === 'manual'
+                  ? 'mobile.dictionary.empty.manual.body'
+                  : 'mobile.dictionary.empty.all.body'
+          }
+        />
       ) : (
         <Card style={styles.list}>
           {visible.map((entry, index) => (
@@ -396,21 +384,6 @@ const createStyles = (theme: Theme) =>
     },
     searchField: { flex: 1 },
     searchInput: { fontSize: 16 },
-    empty: { alignItems: 'center', paddingTop: 105, paddingHorizontal: 12, gap: 9 },
-    emptyTitle: {
-      fontSize: 17,
-      lineHeight: 24,
-      fontWeight: '600',
-      color: theme.foreground,
-      textAlign: 'center',
-    },
-    emptyText: {
-      fontSize: 14,
-      lineHeight: 21,
-      textAlign: 'center',
-      color: theme.muted,
-      marginBottom: 10,
-    },
     list: { marginTop: 18, marginBottom: 54 },
     // The line height and padding are set according to the HeroUI ListGroup standards (16 for all sides, 56 for the single line).
     entry: {

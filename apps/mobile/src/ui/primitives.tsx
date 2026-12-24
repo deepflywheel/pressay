@@ -68,6 +68,7 @@ const InSheet = createContext(false);
 export function Screen({
   children,
   style,
+  surface = false,
   scrollEnabled = true,
   onScrollBeginDrag,
   backdrop = false,
@@ -87,6 +88,7 @@ export function Screen({
    */
   floating?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  surface?: boolean;
   scrollEnabled?: boolean;
   onScrollBeginDrag?: () => void;
   backdrop?: boolean | number;
@@ -113,7 +115,7 @@ export function Screen({
   const uncountedOverlap = useKeyboardOverlap(scrollFrame, { missedBySystemOnly: true });
   useRevealEndOnKeyboard(scroll, revealEndOnKeyboard && !fixed);
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={[styles.safe, surface && { backgroundColor: theme.surface }]}>
       {backdrop ? (
         <Landscape
           scene="footer"
