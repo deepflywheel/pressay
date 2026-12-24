@@ -696,6 +696,36 @@ describe('VoiceRun Provider-Direct', () => {
     expect(mocks.connectSpeech).toHaveBeenCalledOnce();
   });
 
+  it.each(['disconnect', 'reject'])(
+    '仅 Pressay 通道在就绪前失败（%s），同账号下次领票不避开健康的识别供应商',
+    async (reason) => {
+      const options = { cooldownOwner: 'owner' };
+      const run = makeRun(undefined, false, undefined, options);
+      await run.start();
+      await flushPromises();
+      const socket = FakeWebSocket.instances[0]!;
+      socket.open();
+      if (reason === 'disconnect') socket.onerror?.();
+      else
+        socket.onmessage?.({
+          data: JSON.stringify({
+            type: 'error',
+            reason: 'upstream_unavailable',
+            message: 'unavailable',
+            retryable: true,
+          }),
+        });
+      await expect(run.result).rejects.toBeInstanceOf(
+        reason === 'disconnect' ? NetworkUnavailableError : ApiError,
+      );
+      const next = makeRun(undefined, false, undefined, options);
+      await next.start();
+      await readySocket(1);
+      expect(mocks.createVoiceRun.mock.calls[1]?.[1]).toBeUndefined();
+      await next.cancel();
+    },
+  );
+
   it('网络断开保留独立语义且不误切 ASR 供应商', async () => {
     const snapshots: VoiceRunSnapshot[] = [];
     const run = makeRun((snapshot) => snapshots.push(snapshot));
@@ -866,6 +896,44 @@ describe('VoiceRun Provider-Direct', () => {
 
     expect(snapshots.some((snapshot) => snapshot.phase === 'failed')).toBe(false);
   });
+
+  it.each([false, true])(
+    '停录后连接在封存期间就绪，等待封存后补齐尾帧并只结束一次，不触发文件恢复（允许恢复 %s）',
+    async (fileRecoveryEnabled) => {
+      const recording = recordingForRun();
+      let releaseSeal!: () => void;
+      vi.mocked(recording.seal).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseSeal = () => resolve(null);
+          }),
+      );
+      const run = makeRun(() => undefined, false, undefined, { recording, fileRecoveryEnabled });
+      await run.start();
+      mocks.audioListener?.({ base64: Buffer.alloc(960, 1).toString('base64') });
+      mocks.stopAudioCapture.mockResolvedValueOnce(480);
+      const stopped = run.stop();
+      await flushPromises();
+      expect(recording.seal).toHaveBeenCalledOnce();
+      await readySocket();
+      const stream = mocks.streams[0]!;
+      expect(stream.finish).not.toHaveBeenCalled();
+      expect(stream.abort).not.toHaveBeenCalled();
+      expect(recording.recover).not.toHaveBeenCalled();
+      releaseSeal();
+      await stopped;
+      await flushPromises();
+      const frames = vi
+        .mocked(stream.sendAudio)
+        .mock.calls.filter(([frame]) => frame.byteLength === 640);
+      expect(frames).toHaveLength(2);
+      const tail = frames[1]?.[0];
+      expect(tail).toEqual(new Uint8Array(640).fill(1, 0, 320));
+      expect(stream.finish).toHaveBeenCalledOnce();
+      expect(recording.recover).not.toHaveBeenCalled();
+      await run.cancel();
+    },
+  );
 
   it('[pressay-rf-2026-11-02] 停采回执后才到的在途尾块仍进入实时识别，到齐后才收尾', async () => {
     const run = makeRun(() => undefined);
