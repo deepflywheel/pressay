@@ -1,3 +1,4 @@
+import { EmptyState } from '../../../ui/EmptyState';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Dimensions, StyleSheet, View } from 'react-native';
 import { Button as HeroButton, Separator, Spinner } from 'heroui-native';
@@ -540,17 +541,15 @@ export function HistoryScreen(): React.JSX.Element {
         </Text>
       ) : null}
       {entries.length === 0 && !historyUnavailable ? (
-        <View style={styles.empty}>
-          <Icon color={theme.muted} name="history" size={34} style={styles.emptyIcon} />
-          <Text accessibilityRole="header" style={styles.emptyTitle}>
-            {retention === 'none' ? '历史已关闭' : '还没有口述记录'}
-          </Text>
-          <Text style={styles.emptyText}>
-            {retention === 'none'
+        <EmptyState
+          icon="history"
+          title={retention === 'none' ? '历史已关闭' : '还没有口述记录'}
+          description={
+            retention === 'none'
               ? 'mobile.history.keep_disabled_body'
-              : 'mobile.history.keep_enabled_body'}
-          </Text>
-        </View>
+              : 'mobile.history.keep_enabled_body'
+          }
+        />
       ) : null}
 
       {entries.length > 0 ? (
@@ -564,12 +563,11 @@ export function HistoryScreen(): React.JSX.Element {
       ) : null}
 
       {entries.length > 0 && Object.keys(sections).length === 0 ? (
-        <View style={styles.empty}>
-          <Icon color={theme.muted} name="history" size={34} style={styles.emptyIcon} />
-          <Text accessibilityRole="header" style={styles.emptyTitle}>
-            mobile.history.filter_empty.title
-          </Text>
-          <Text style={styles.emptyText}>mobile.history.filter_empty.body</Text>
+        <EmptyState
+          icon="history"
+          title="mobile.history.filter_empty.title"
+          description="mobile.history.filter_empty.body"
+        >
           <Button
             label="mobile.history.show_all"
             size="sm"
@@ -577,7 +575,7 @@ export function HistoryScreen(): React.JSX.Element {
             onPress={() => changeFilter('all')}
             style={{ marginTop: 12 }}
           />
-        </View>
+        </EmptyState>
       ) : (
         Object.entries(sections).map(([title, entries]) => (
           <View key={title}>
@@ -882,22 +880,6 @@ const createStyles = (theme: Theme) =>
       fontSize: 14,
       lineHeight: 21,
       marginTop: 24,
-    },
-    empty: { alignItems: 'center', paddingHorizontal: 12, paddingTop: 105, gap: 9 },
-    emptyIcon: { marginBottom: 6 },
-    emptyTitle: {
-      fontSize: 17,
-      lineHeight: 24,
-      color: theme.foreground,
-      textAlign: 'center',
-      fontWeight: '600',
-    },
-    emptyText: {
-      maxWidth: 262,
-      fontSize: 14,
-      lineHeight: 21,
-      textAlign: 'center',
-      color: theme.muted,
     },
     section: {
       fontSize: 14,

@@ -1800,9 +1800,9 @@
     "provenance": "curated"
   },
   "mobile.keyboard_return.more": {
-    "zhCN": "点左上角，或打开 App 切换器回到刚才的 App。",
-    "en": "Tap the top-left corner or open the App Switcher to go back to the previous app.",
-    "zhHant": "點左上角，或打開 App 切換器回到剛才的 App。",
+    "zhCN": "点左上角返回，或使用 App 切换器。",
+    "en": "Tap Back at the top left or use the App Switcher.",
+    "zhHant": "點左上角返回，或使用 App 切換器。",
     "provenance": "curated"
   },
   "mobile.history.show_all": {
