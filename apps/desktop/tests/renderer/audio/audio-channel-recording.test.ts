@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  SPEECH_FLOW_RECONNECT_AFTER_STOP_BUDGET_MS,
   SPEECH_RECORDING_MAX_SAMPLES,
   speechFallbackDelayMs,
   speechRealtimeDeadlineMs,
@@ -619,6 +620,58 @@ describe('桌面完整录音与文件恢复', () => {
       channel.dispose();
     },
   );
+  it.each(['文件', '实时'] as const)(
+    '文件竞速期间文字通道断开且接续超时，仍等待%s识别成功并只交付一次',
+    async (winner) => {
+      let recover!: (value: { text: string; ticket: null }) => void;
+      let finish!: (value: 'finalized') => void;
+      const recovery = new Promise<{ text: string; ticket: null }>((resolve) => {
+        recover = resolve;
+      });
+      const events = {
+        ...recordingCallbacks(),
+        onFileRecovery: vi.fn(() => recovery),
+        onFileRecoveryCancelled: vi.fn(),
+      };
+      speech.finish.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const channel = new AudioChannel(null, events as AudioChannelCallbacks);
+      channel.confirmRecording();
+      const connecting = channel.connect(ticket());
+      const socket = await establish();
+      await connecting;
+      frame(channel);
+      channel.stop();
+      const delay = speechFallbackDelayMs(20);
+      await vi.advanceTimersByTimeAsync(delay);
+      expect(events.onFileRecovery).toHaveBeenCalledOnce();
+      socket.close();
+      socket.onclose?.();
+      await vi.advanceTimersByTimeAsync(SPEECH_FLOW_RECONNECT_AFTER_STOP_BUDGET_MS - delay + 1);
+      expect(events.onError).not.toHaveBeenCalled();
+      expect(events.onResult).not.toHaveBeenCalled();
+      expect(events.onFileRecoveryCancelled).not.toHaveBeenCalled();
+      if (winner === '实时') {
+        speech.emit({ runId: 'run-1', type: 'final', text: '实时全文' });
+        finish('finalized');
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      recover({ text: '文件全文', ticket: null });
+      await vi.advanceTimersByTimeAsync(0);
+      finish('finalized');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(events.onResult).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ refinedText: winner + '全文', quality: 'raw_recovery' }),
+      );
+      expect(events.onError).not.toHaveBeenCalled();
+      expect(events.onFileRecoveryCancelled).toHaveBeenCalledTimes(winner === '实时' ? 1 : 0);
+      channel.dispose();
+    },
+  );
+
   it.each(['realtime', 'file', 'file-failure', 'realtime-failure', 'empty-file'] as const)(
     '延迟竞速 %s，只认领完整 ASR 且取消败者',
     async (scenario) => {

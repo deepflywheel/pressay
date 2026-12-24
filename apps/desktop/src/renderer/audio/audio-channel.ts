@@ -775,7 +775,7 @@ export class AudioChannel {
    */
   private loseChannel(reason: 'closed' | 'error' | 'retryable_error' | 'offline'): void {
     if (this.closed) return;
-    if (this.fileAttempted) {
+    if (this.fileAttempted && this.asrWinner) {
       this.publishLocalRaw('reconnect_exhausted');
       return;
     }
@@ -832,6 +832,17 @@ export class AudioChannel {
     if (this.channelReady) {
       this.streamLost = false;
       this.truncate('speech_stream_lost', 'reconnect_exhausted');
+      return;
+    }
+    // The text socket's retry window is shorter than both recognition budgets.
+    // Retire only that socket. The winner can still deliver locally or open a file ticket.
+    if (this.fileAttempted && !this.asrWinner) {
+      this.reconnecting = false;
+      this.clearReconnectTimer();
+      this.clearReconnectDeadline();
+      const socket = this.pressaySocket;
+      this.pressaySocket = null;
+      releasePressaySocket(socket);
       return;
     }
     this.publishLocalRaw('reconnect_exhausted');
@@ -1598,7 +1609,7 @@ export class AudioChannel {
       this.streamGeneration += 1;
       void this.recording.seal(true);
       stream.abort();
-      this.sendStop();
+      this.completeRealtimeTranscript();
       return;
     }
     if (result !== 'finalized') {
@@ -1622,8 +1633,12 @@ export class AudioChannel {
     await this.recording.seal(true);
     if (this.closed) return;
     this.transcriptEnded = true;
-    // While the text channel is being continued, the final state request is sent after replaying the Raw History.
+    this.completeRealtimeTranscript();
+  }
+
+  private completeRealtimeTranscript(): void {
     if (this.channelReady) this.sendStop();
+    else if (!this.reconnecting) this.publishLocalRaw('reconnect_exhausted');
   }
 
   /** The final state request is sent only on a single ready connection; each new connection rearms the final state timeout. There is only one `stop` at the end. */
