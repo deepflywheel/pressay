@@ -46,6 +46,7 @@ describe('桌面完整录音与文件恢复', () => {
     '未决',
     '竞速',
     '截止',
+    '事件乱序',
     '漏事件',
     '字节不符',
     '回执完整',
@@ -63,7 +64,8 @@ describe('桌面完整录音与文件恢复', () => {
     for (let i = 0; i < 406; i++) {
       const count = i === 405 ? 32 : 320;
       const level =
-        (kind === '静音' || ['漏事件', '字节不符', '回执完整'].includes(kind)) && i > 154
+        (kind === '静音' || ['事件乱序', '漏事件', '字节不符', '回执完整'].includes(kind)) &&
+        i > 154
           ? 0
           : i % 2
             ? 0.2
@@ -76,7 +78,13 @@ describe('桌面完整录音与文件恢复', () => {
       await events.onRecordingFrame.mock.results.at(-1)?.value;
     }
     speech.emit({ runId: 'run-1', type: 'audio_progress', processedAudioMs: 8302 });
-    speech.emit({ runId: 'run-1', type: 'final', text: '就是这个同事他去设置 Mac', endMs: 3302 });
+    speech.emit({
+      runId: 'run-1',
+      type: 'final',
+      sequence: kind === '事件乱序' ? 2 : 1,
+      text: '就是这个同事他去设置 Mac',
+      endMs: 3302,
+    });
     if (kind === '未决' || kind === '竞速' || kind === '补齐')
       speech.emit({
         runId: 'run-1',
@@ -100,7 +108,7 @@ describe('桌面完整录音与文件恢复', () => {
           }, delay),
         ),
     );
-    if (['漏事件', '字节不符', '回执完整'].includes(kind))
+    if (['事件乱序', '漏事件', '字节不符', '回执完整'].includes(kind))
       window.pressay.voice.finishSpeech = async () => ({
         audioBytes: 406 * 640 + 12800 - (kind === '字节不符' ? 640 : 0),
         finalCount: kind === '漏事件' ? 2 : 1,

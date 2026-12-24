@@ -860,7 +860,6 @@ function informationUnits(text: string): number {
   return han + digits + syllabic * 0.6 + other * 0.3;
 }
 
-/** Reject false success of "Patch is non-empty but only processed a small portion of the long input start." */
 // Restrict this check to a recognisable prefix followed by a lost obligation.
 // A shorter paraphrase, punctuation preference or revision alone is not a failure.
 function assertTailPreserved(input: DraftRevisionInput, result: string, rest = ''): void {
@@ -878,7 +877,6 @@ function assertTailPreserved(input: DraftRevisionInput, result: string, rest = '
   const raw = normalize(consumed);
   const kept = normalize(delta);
   if (kept === raw || !raw.startsWith(kept)) return;
-  if (!kept && !input.formattedSnapshot) return;
   const tail = raw.slice(kept.length);
   if (
     tail.length < 4 ||
@@ -889,10 +887,16 @@ function assertTailPreserved(input: DraftRevisionInput, result: string, rest = '
   const question =
     /[?？]\s*$/u.test(consumed) ||
     /(?:吗|么|呢|如何|什么|哪[里个些]|是否|能否|怎么|多少)/u.test(tail);
+  const lastQualifier = Array.from(
+    consumed.matchAll(
+      /\b(?:must|never|do not|don't|also|at least|no more than)\b|\d{1,12}(?:[.,]\d{1,6})?\s*[%％]/giu,
+    ),
+  ).at(-1);
   const constraint =
-    /(?:不要|不能|禁止|不得|务必|至少|最多|必须|另外|还要|同时|\d+(?:天|次|元|秒|小时|分钟|个|%))/u.test(
+    (lastQualifier && normalize(consumed.slice(0, lastQualifier.index)).length >= kept.length) ||
+    /(?:不要|不能|禁止|不得|务必|至少|最多|必须|另外|还要|同时|\d{1,12}(?:天|次|元|秒|小时|分钟|个))/u.test(
       tail,
-    ) || /\b(?:must|never|do not|don't|also|at least|no more than)\b/iu.test(consumed);
+    );
   if (!question && !constraint) return;
   // A fully retained earlier question can be repeated or restated by the speaker.
   if (normalize(input.formattedSnapshot).includes(raw)) return;
@@ -902,6 +906,7 @@ function assertTailPreserved(input: DraftRevisionInput, result: string, rest = '
   );
 }
 
+/** Reject false success of "Patch is non-empty but only processed a small portion of the long input start." */
 function assertSubstantiveConsumption(base: string, newRaw: string, result: string): void {
   const rawChars = newRaw.trim().length;
   if (rawChars < 24 || isPureSpeechNoise(newRaw)) return;

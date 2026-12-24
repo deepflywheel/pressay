@@ -1022,6 +1022,7 @@ export class AudioChannel {
     this.unsubscribeSpeechEvent?.();
     let finalCount = 0;
     let partialCount = 0;
+    let sequenceGap = false;
     this.unsubscribeSpeechEvent = bridge().voice.onSpeechEvent((event) => {
       if (
         this.closed ||
@@ -1033,6 +1034,11 @@ export class AudioChannel {
         return;
       if (event.type === 'final') finalCount++;
       if (event.type === 'partial') partialCount++;
+      if (
+        (event.type === 'final' || event.type === 'partial') &&
+        event.sequence !== finalCount + partialCount
+      )
+        sequenceGap = true;
       this.handleSpeechEvent(event, ready);
     });
     let sealed = false;
@@ -1040,7 +1046,7 @@ export class AudioChannel {
       sendAudio: (frame) => {
         if (sealed) return false;
         try {
-          bridge().voice.sendSpeechAudio(runId, frame);
+          bridge().voice.sendSpeechAudio(runId, frame, this.submittedAudioBytes);
           return true;
         } catch {
           return false;
@@ -1050,7 +1056,8 @@ export class AudioChannel {
         sealed = true;
         const receipt = await bridge().voice.finishSpeech(runId, timeoutMs);
         if (typeof receipt === 'string') return receipt;
-        return receipt.audioBytes === this.submittedAudioBytes &&
+        return !sequenceGap &&
+          receipt.audioBytes === this.submittedAudioBytes &&
           receipt.finalCount === finalCount &&
           receipt.partialCount === partialCount
           ? 'finalized'

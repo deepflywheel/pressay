@@ -88,6 +88,26 @@ describe('SpeechStreamHost', () => {
     );
   });
 
+  it.each([0, 4])('帧偏移 %i 重复或跳跃后即使总字节追平也拒绝回执', async (offset) => {
+    const host = new SpeechStreamHost();
+    const owner = new FakeWebContents();
+    host.stageGrant('gap', grant);
+    await host.open(owner as unknown as WebContents, request('gap'));
+    const frame = new Uint8Array([1, 2]);
+    expect(host.sendAudio(owner.id, 'gap', frame, 0)).toBe(true);
+    expect(host.sendAudio(owner.id, 'gap', frame, offset)).toBe(false);
+    expect(host.sendAudio(owner.id, 'gap', frame, 2)).toBe(true);
+    vi.mocked(mocks.streams[0]!.finish).mockImplementationOnce(async () => {
+      mocks.handlers[0]?.onEnd?.({
+        reason: 'finalized',
+        audioBytes: 4,
+        durationMs: 10,
+        finalCount: 1,
+      });
+      return 'finalized';
+    });
+    await expect(host.finishWithReceipt(owner.id, 'gap', 4000)).resolves.toBe('incomplete');
+  });
   it('结束回调先移除流，收尾回执仍带原流实际字节和事件计数', async () => {
     const host = new SpeechStreamHost();
     const owner = new FakeWebContents();
@@ -169,6 +189,7 @@ describe('SpeechStreamHost', () => {
     expect(owner.send).toHaveBeenCalledWith('voice:speech-event', {
       runId: 'run-1',
       type: 'partial',
+      sequence: 1,
       text: '你好 Pressay',
     });
 

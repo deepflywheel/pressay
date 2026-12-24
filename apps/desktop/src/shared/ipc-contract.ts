@@ -394,6 +394,7 @@ export type SpeechHostEvent =
   | {
       readonly runId: string;
       readonly type: 'partial';
+      readonly sequence?: number;
       readonly text: string;
       readonly startMs?: number;
       readonly endMs?: number;
@@ -401,6 +402,7 @@ export type SpeechHostEvent =
   | {
       readonly runId: string;
       readonly type: 'final';
+      readonly sequence?: number;
       readonly text: string;
       readonly language?: string;
       readonly startMs?: number;
@@ -723,12 +725,15 @@ export interface DesktopBridge {
       languageHints: readonly string[];
       terms: readonly string[];
     }): Promise<{ supportsAudioProgress: boolean } | { errorCode: SpeechErrorCode }>;
-    sendSpeechAudio(runId: string, frame: Uint8Array): void;
+    sendSpeechAudio(runId: string, frame: Uint8Array, offset: number): void;
     finishSpeech(
       runId: string,
       timeoutMs: number,
     ): Promise<
-      'closed' | 'timeout' | { audioBytes: number; finalCount: number; partialCount: number }
+      | 'closed'
+      | 'timeout'
+      | 'incomplete'
+      | { audioBytes: number; finalCount: number; partialCount: number }
     >;
     abortSpeech(runId: string): void;
     onSpeechEvent(listener: (event: SpeechHostEvent) => void): () => void;

@@ -1567,6 +1567,12 @@ describe('口述尾句完整性', () => {
   const patch = (text: string) => JSON.stringify(['insert_after', '<EOF>', text]);
   it.each([
     [source, short, complete],
+    [
+      'Send the report, but do not include prices.',
+      'Send the report.',
+      'Send the report without prices.',
+    ],
+    ['成本目标是降低百分比，至少降低 20%。', '成本目标是降低百分比。', '成本目标是至少降低 20%。'],
     ['把报告发给客户，不要附上报价明细。', '把报告发给客户。', '把报告发给客户，不附报价明细。'],
   ])('只保留前缀时拒绝遗漏问题或约束的响应，并接受修复稿 %s', async (newRaw, bad, good) => {
     const calls: LlmRequest[] = [];
