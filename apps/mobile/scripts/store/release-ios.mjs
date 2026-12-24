@@ -42,7 +42,7 @@ function xcodebuild(args) {
   });
 }
 
-function archive() {
+async function archive() {
   const started = beginIosArchive();
   ensureLibrime('ios');
   mkdirSync(artifacts, { recursive: true });
@@ -73,7 +73,7 @@ function archive() {
     `CODE_SIGN_IDENTITY=${signing.identity}`,
     'archive',
   ]);
-  completeIosArchive(started);
+  await completeIosArchive(started);
 }
 
 async function upload() {
@@ -105,9 +105,9 @@ if (!['archive', 'upload', 'all'].includes(command)) {
   throw new Error('用法：release-ios.mjs archive|upload|all');
 }
 runLocalizationReleaseGate(appRoot);
-if (command === 'archive') archive();
+if (command === 'archive') await archive();
 else if (command === 'upload') await upload();
 else {
-  archive();
+  await archive();
   await upload();
 }

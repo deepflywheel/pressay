@@ -48,6 +48,21 @@ target 'PressayMobile' do
       value: File.join('${PODS_ROOT}', '..', '..', 'node_modules', 'react-native'),
     )
 
+    # The pinned Hermes VM ships no manifest. It does not track or collect data, and the
+    # device binary imports no required-reason APIs. Review the new slice before adding a
+    # version directory. Only modify the build copy, before CocoaPods embeds and signs it.
+    hermes = installer.pods_project.targets.find { |target| target.name == 'hermes-engine' }
+    version = installer.pod_targets.find { |target| target.pod_name == 'hermes-engine' }.root_spec.version
+    phase = hermes.new_shell_script_build_phase('Stage Hermes privacy manifest')
+    phase.input_paths = [
+      '${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermesvm.framework',
+      "${PODS_ROOT}/../Hermes/#{version}/PrivacyInfo.xcprivacy",
+    ]
+    phase.always_out_of_date = '1'
+    phase.shell_script = <<~'SH'
+      /usr/bin/install -C -m 0644 "$SCRIPT_INPUT_FILE_1" "$SCRIPT_INPUT_FILE_0/PrivacyInfo.xcprivacy"
+    SH
+
     # RN makes extensive use of non-extension-safe APIs such as UIApplication: When extended, CocoaPods will handle the pod accordingly.
     # Set APPLICATION_EXTENSION_API_ONLY to YES, and the compilation will fail immediately; setting it back to NO is a prerequisite for installing the RN into the keyboard extension.
     # Some third-party pods (such as react-native-svg's filter pod) still declare iOS 12.4, while Xcode 27 only supports versions 15.0 and above.
