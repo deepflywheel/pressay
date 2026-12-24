@@ -30,6 +30,8 @@ import {
   getClientPolicy,
   probeNetworkAccess,
   mobilePolicy,
+  openMobileUpdate,
+  checkMobileActivation,
   getAvatar,
   getMe,
   listDictionaryEntries,
@@ -773,4 +775,18 @@ it('头像请求仅携带当前账户凭据访问 Pressay 并读取二进制图�
   const [url, options] = fetchMock.mock.calls[0]!;
   expect(new URL(url).pathname).toBe('/api/v1/me/avatar');
   expect(new Headers(options.headers).get('authorization')).toBe('Bearer token');
+});
+
+it('rechecks once after an explicit store visit and resumes automatic checks', async () => {
+  const check = vi.spyOn(mobilePolicy, 'check').mockResolvedValue(null);
+  const open = vi.spyOn(mobileRuntime, 'openUrl').mockResolvedValue(undefined);
+  try {
+    await openMobileUpdate('https://apps.apple.com/app/id6793432219');
+    checkMobileActivation();
+    checkMobileActivation();
+    expect(check.mock.calls).toEqual([['manual'], ['auto']]);
+  } finally {
+    open.mockRestore();
+    check.mockRestore();
+  }
 });

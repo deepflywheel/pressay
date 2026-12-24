@@ -765,7 +765,7 @@ describe('Hub 信息架构', () => {
   it('关于是只读页，版本与检查更新之后依次是版本说明、隐私政策、服务条款', () => {
     const order = [
       'title="版本"',
-      'label="检查更新"',
+      'label={label()}',
       "open('/updates')",
       "open('/privacy')",
       "open('/terms')",
@@ -825,7 +825,10 @@ describe('Hub 信息架构', () => {
     expect(accountSource).toContain("label={t('quota.upgrade')}");
     // Keep the account upgrade primary while the sidebar uses a compact text link.
     expect(accountSource.match(/tone="upsell"/gu)).toHaveLength(1);
-    expect(settingsControlsSource).toContain("tone === 'upsell' ? 'primary'");
+    expect(settingsControlsSource).toMatch(
+      /tone === 'upsell' \|\| tone === 'update'\s*\? 'primary'/u,
+    );
+    expect(aboutSource).toContain("tone={ready ? 'update' : 'default'}");
     expect(accountSource).toContain("localizedBillingUrl(locale, 'pricing')");
     expect(accountSource).toContain('upgradable && pricingUrl');
     expect(accountSource).toContain('window.open(pricingUrl)');

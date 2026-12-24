@@ -143,13 +143,28 @@ function createMobilePolicy(): Pick<
 export const mobilePolicy = createMobilePolicy();
 let pendingBusinessRejections = 0;
 
+let returningFromUpdate = false;
+
+export async function openMobileUpdate(url: string): Promise<void> {
+  returningFromUpdate = true;
+  try {
+    await mobileRuntime.openUrl(url);
+  } catch (error) {
+    returningFromUpdate = false;
+    throw error;
+  }
+}
+
 export function checkMobileActivation(): void {
+  // Returning from an explicit update is a continuation of that user action.
+  const reason = returningFromUpdate ? 'manual' : 'auto';
+  returningFromUpdate = false;
   const rejection = mobileRuntime.keyboardVersionRejection?.();
   if (rejection) {
     void mobilePolicy.businessRejected().then((policy) => {
       if (policy) mobileRuntime.acknowledgeKeyboardVersionRejection(rejection);
     });
-  } else void mobilePolicy.check('auto');
+  } else void mobilePolicy.check(reason);
 }
 
 /** Source field of the product event envelope: Same origin as the version self-head. */

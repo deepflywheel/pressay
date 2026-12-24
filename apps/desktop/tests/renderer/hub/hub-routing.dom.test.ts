@@ -75,7 +75,11 @@ beforeEach(async () => {
     value: {
       app: { getPlatform: () => 'darwin', getVersion: async () => '1.2.1' },
       settings: { get: async () => ({ preferences: { onboardingCompleted: false } }) },
-      updates: { checkSilently },
+      updates: {
+        checkSilently,
+        get: async () => ({ status: 'idle' }),
+        onChanged: () => () => undefined,
+      },
       auth: {
         getState: async () => ({ signedIn: false, user: null }),
         onStateChanged: () => () => undefined,

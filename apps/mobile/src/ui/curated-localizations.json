@@ -377,10 +377,28 @@
     "zhHant": "目前版本的 Pressay 已停止支援。",
     "provenance": "curated"
   },
+  "mobile.update.available": {
+    "zhCN": "发现新版本 v{version}",
+    "en": "v{version} available",
+    "zhHant": "發現新版本 v{version}",
+    "provenance": "curated"
+  },
+  "mobile.update.open_failed": {
+    "zhCN": "无法打开更新页面",
+    "en": "Couldn’t open the update page",
+    "zhHant": "無法開啟更新頁面",
+    "provenance": "curated"
+  },
+  "mobile.update.checking": {
+    "zhCN": "检查中…",
+    "en": "Checking…",
+    "zhHant": "檢查中…",
+    "provenance": "curated"
+  },
   "mobile.update.action": {
-    "zhCN": "前往更新",
-    "en": "Update now",
-    "zhHant": "前往更新",
+    "zhCN": "去更新",
+    "en": "Update",
+    "zhHant": "去更新",
     "provenance": "curated"
   },
   "mobile.update.blocked_body": {

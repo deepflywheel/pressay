@@ -24,10 +24,12 @@ export const PICKER_WIDTH = 228;
 export function PillButton({
   label,
   tone = 'default',
+  disabled = false,
   onClick,
 }: {
   label: string;
-  tone?: 'default' | 'upsell' | 'danger';
+  tone?: 'default' | 'upsell' | 'danger' | 'update';
+  disabled?: boolean;
   onClick: () => void;
 }): ReactNode {
   const settingLabel = useSettingControlLabel();
@@ -35,7 +37,14 @@ export function PillButton({
   return (
     <Button
       data-tone={tone}
-      variant={tone === 'upsell' ? 'primary' : tone === 'danger' ? 'danger-soft' : 'tertiary'}
+      isDisabled={disabled}
+      variant={
+        tone === 'upsell' || tone === 'update'
+          ? 'primary'
+          : tone === 'danger'
+            ? 'danger-soft'
+            : 'tertiary'
+      }
       size="sm"
       aria-label={settingLabel && settingLabel !== label ? `${settingLabel}：${label}` : label}
       onPress={onClick}
