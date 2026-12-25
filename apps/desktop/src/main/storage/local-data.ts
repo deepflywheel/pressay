@@ -135,7 +135,21 @@ export function writeBytesAtomic(
   } finally {
     closeSync(descriptor);
   }
-  renameSync(temporaryPath, filePath);
+  // Windows 上扫描程序可能短暂占用刚关闭的文件。只重试原子替换，始终保留原文件直到替换成功。
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(temporaryPath, filePath);
+      return;
+    } catch (error) {
+      if (
+        process.platform !== 'win32' ||
+        attempt >= 5 ||
+        !['EPERM', 'EBUSY', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')
+      )
+        throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 * 2 ** attempt);
+    }
+  }
 }
 
 /** Log appending: Write to memory in lines, then fsync; the process must not interrupt to avoid damaging previous records. */

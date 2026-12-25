@@ -1,8 +1,10 @@
+import type * as NodeFs from 'node:fs';
 import {
   existsSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -23,6 +25,11 @@ import { z } from 'zod';
  * Field errors are corrected by schema to default values, unknown fields are passed through unchanged, and none of them indicate damage.
  */
 let userDataDir: string;
+
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof NodeFs>();
+  return { ...fs, renameSync: vi.fn(fs.renameSync) };
+});
 
 vi.mock('electron', () => ({
   app: { getPath: (): string => userDataDir },
@@ -52,6 +59,28 @@ beforeEach(() => {
 afterEach(() => {
   localData.unbind();
   rmSync(userDataDir, { recursive: true, force: true });
+});
+
+describe.runIf(process.platform === 'win32')('Windows 原子替换', () => {
+  afterEach(() => {
+    vi.mocked(renameSync).mockReset();
+  });
+
+  it('短暂占用时原子替换，持续占用时保留原文件并抛出错误', () => {
+    const file = path.join(userDataDir, 'dictionary.json');
+    writeFileSync(file, 'old');
+    const busy = () => {
+      throw Object.assign(new Error('locked'), { code: 'EPERM' });
+    };
+    const rename = vi.mocked(renameSync).mockClear().mockImplementationOnce(busy);
+    writeBytesAtomic(file, 'new');
+    expect(rename).toHaveBeenCalledTimes(2);
+    expect(readFileSync(file, 'utf8')).toBe('new');
+    rename.mockClear().mockImplementation(busy);
+    expect(() => writeBytesAtomic(file, 'lost')).toThrow('locked');
+    expect(rename).toHaveBeenCalledTimes(6);
+    expect(readFileSync(file, 'utf8')).toBe('new');
+  });
 });
 
 describe('读取', () => {
