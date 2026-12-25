@@ -1035,7 +1035,7 @@ describe('Windows 分发包', () => {
   });
 
   it('执行机上跑的 PowerShell 脚本只用 ASCII：Windows PowerShell 5.1 按 ANSI 代码页读无 BOM 脚本', () => {
-    // Test results: The target script fails to be parsed on RORORO after adding Chinese comments. The injected target is never ready.
+    // Test results: The target script fails to be parsed on a Windows executor after adding Chinese comments. The injected target is never ready.
     const scriptsDirectory = path.join(appRoot, 'scripts', 'verification');
     const scripts = readdirSync(scriptsDirectory).filter((name) => name.endsWith('.ps1'));
 
