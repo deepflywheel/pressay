@@ -415,9 +415,14 @@ const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'));
 if (!Array.isArray(fixture.cases) || fixture.cases.length === 0)
   note('display-locale fixture 为空即等于没有判据');
 else {
+  const compiler = process.platform === 'win32' && process.env.DF_PRESSAY_WSL_SWIFTC;
+  const distro = process.env.DF_PRESSAY_WSL_DISTRO;
+  const wsl = distro ? ['-d', distro] : [];
   let swiftc = true;
   try {
-    execFileSync('swiftc', ['--version'], { stdio: 'ignore' });
+    if (compiler)
+      execFileSync('wsl.exe', [...wsl, '--exec', compiler, '--version'], { stdio: 'ignore' });
+    else execFileSync('swiftc', ['--version'], { stdio: 'ignore' });
   } catch {
     swiftc = false;
   }
@@ -436,19 +441,42 @@ for entry in cases {
 }
 `,
       );
-      const binary = join(workspace, 'locale-check');
-      execFileSync(
-        'swiftc',
-        [
-          '-O',
-          '-o',
-          binary,
-          join(APP, 'ios/Shared/PressayDisplayLocale.swift'),
-          join(workspace, 'main.swift'),
-        ],
-        { stdio: 'pipe' },
-      );
-      const output = execFileSync(binary, [fixturePath], { encoding: 'utf8' }).trim();
+      let output;
+      if (compiler) {
+        writeFileSync(
+          join(workspace, 'PressayDisplayLocale.swift'),
+          readFileSync(join(APP, 'ios/Shared/PressayDisplayLocale.swift')),
+        );
+        writeFileSync(join(workspace, 'display-locale.json'), readFileSync(fixturePath));
+        // Keep the executable on the Linux filesystem so Windows can clean up the workspace.
+        const script = [
+          'set -eu',
+          'export PATH="$(dirname "$1"):/usr/bin:/bin"',
+          'bin=$(mktemp)',
+          'trap \'rm -f -- "$bin"\' EXIT',
+          '"$1" -O -o "$bin" PressayDisplayLocale.swift main.swift',
+          '"$bin" display-locale.json',
+        ].join('\n');
+        output = execFileSync(
+          'wsl.exe',
+          [...wsl, '--cd', workspace, '--exec', 'bash', '-c', script, 'pressay-locale', compiler],
+          { encoding: 'utf8', stdio: 'pipe' },
+        ).trim();
+      } else {
+        const binary = join(workspace, 'locale-check');
+        execFileSync(
+          'swiftc',
+          [
+            '-O',
+            '-o',
+            binary,
+            join(APP, 'ios/Shared/PressayDisplayLocale.swift'),
+            join(workspace, 'main.swift'),
+          ],
+          { stdio: 'pipe' },
+        );
+        output = execFileSync(binary, [fixturePath], { encoding: 'utf8' }).trim();
+      }
       for (const line of output ? output.split('\n') : []) {
         const [input, actual, expected] = line.split('|');
         note(`Swift 归一化：「${input}」→ ${actual}，应为 ${expected}`);
@@ -456,7 +484,7 @@ for entry in cases {
     } catch (error) {
       note(`Swift 归一化判据跑不起来：${error.stderr?.toString() || error.message}`);
     } finally {
-      rmSync(workspace, { recursive: true, force: true });
+      rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 });
     }
   }
 }
