@@ -47,3 +47,9 @@ test('AVD 只消费显式镜像事实与名称前缀，不依赖产品命名', (
   assert.match(ephemeralAvdName(id, 'OtherProduct'), /^OtherProduct_/u);
   assert.throws(() => ephemeralAvdName(id, '../outside'));
 });
+
+test('Windows AVD 镜像路径反斜杠能解析版本与架构，声明冲突时拒绝', () => {
+  const image = 'image.sysdir.1=system-images\\android-35\\google_apis\\x86_64\\';
+  assert.deepEqual(parseAvdExpectation(image), { api: 35, abi: 'x86_64' });
+  assert.throws(() => parseAvdExpectation(image + '\nabi.type=arm64-v8a'));
+});

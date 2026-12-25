@@ -18,6 +18,7 @@
  *   node scripts/build-rime-schema.mjs --copy-to <dir> # After compilation, copy the entire build/ directory to <dir>/build
  */
 import { createHash } from 'node:crypto';
+import { runRimeHost } from './rime-wsl.mjs';
 import { execFileSync } from 'node:child_process';
 import {
   cpSync,
@@ -104,6 +105,12 @@ export function buildRimeSchema() {
   const compiled = join(output, 'build');
   if (COMPILED_FILES.every((name) => existsSync(join(compiled, name)))) return output;
 
+  if (process.platform === 'win32') {
+    runRimeHost('schema', inputs());
+    if (!COMPILED_FILES.every((name) => existsSync(join(compiled, name))))
+      throw new Error('Incomplete WSL Rime output');
+    return output;
+  }
   const stage = join(artifacts, 'rime', 'stage');
   rmSync(stage, { recursive: true, force: true });
   mkdirSync(stage, { recursive: true });

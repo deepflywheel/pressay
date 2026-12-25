@@ -211,10 +211,10 @@ const packagesInstalledByRun = [];
 let boundIdentity;
 try {
   const build = spawnSync(
-    path.join(androidDir, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew'),
+    process.platform === 'win32' ? 'gradlew.bat' : path.join(androidDir, 'gradlew'),
     [
       '--project-dir',
-      androidDir,
+      '.',
       ...(combined ? unitTasks : []),
       ...instrumentationArchitectures(expectation.abi, process.env),
       ':app:assembleProductionQa',
@@ -225,6 +225,7 @@ try {
       cwd: androidDir,
       env,
       stdio: 'inherit',
+      shell: process.platform === 'win32',
       timeout: combined ? 1_800_000 : 600_000,
     },
   );

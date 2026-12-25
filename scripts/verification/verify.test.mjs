@@ -17,6 +17,7 @@ import { mobileNativeChecks } from '../../apps/mobile/scripts/verification/test-
 // The plans below state their platforms explicitly, so the inherited value must not leak into them.
 beforeEach(() => {
   vi.stubEnv('DF_PRESSAY_RELEASE_PLATFORMS', undefined);
+  vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', undefined);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -321,4 +322,19 @@ test('Windows 和 macOS 均可调度安装验收，拒绝未知宿主及未证�
     expect.stringContaining('guest_precondition_contains_pressay_installation'),
     expect.objectContaining({ interactive: true }),
   );
+});
+
+test('发布计划的平台限制仅传给产品检查，普通验证与 PR 不继承该限制', () => {
+  expect(
+    verificationPlan({ platforms: null })[0].environment?.DF_PRESSAY_RELEASE_PLATFORMS,
+  ).toBeUndefined();
+  vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', 'windows,android');
+  expect(verificationPlan({ platforms: null })[0].environment.DF_PRESSAY_RELEASE_PLATFORMS).toBe(
+    'android,windows',
+  );
+  expect(
+    verificationPlan({ purpose: 'pr', platforms: null, packages }).some(
+      (s) => s.environment?.DF_PRESSAY_RELEASE_PLATFORMS,
+    ),
+  ).toBe(false);
 });

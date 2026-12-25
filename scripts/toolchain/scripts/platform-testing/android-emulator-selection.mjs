@@ -26,7 +26,7 @@ function singleValue(label, values) {
 /** Parse API and ABI from the target AVD config.ini simultaneously, and reject target/image drift. */
 export function parseAvdExpectation(source) {
   const config = parseIni(source);
-  const image = config['image.sysdir.1'] ?? '';
+  const image = (config['image.sysdir.1'] ?? '').replaceAll('\\', '/');
   const api = singleValue('API', [
     /(?:^|\/)android-(\d+)(?:\/|$)/u.exec(config.target ?? '')?.[1],
     /(?:^|\/)android-(\d+)(?:\/|$)/u.exec(image)?.[1],
