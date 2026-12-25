@@ -96,6 +96,10 @@ def reauthSignalFixture = file("${rootDir}/../../../packages/contracts/fixtures/
 def wordCountFixture = file("${rootDir}/../../../packages/word-count/fixtures/cases.json")
 def spokenLanguagesFixture = file("${rootDir}/../../../packages/contracts/fixtures/spoken-languages.json")
 def requiresReleaseSigning = { taskName ->
+    // 编译、单测和 lint 共用这三个中间任务，只生成资源或类库，不产生 APK/AAB。
+    if (taskName in ["packageReleaseResources", "bundleReleaseClassesToCompileJar", "bundleReleaseClassesToRuntimeJar"]) {
+        return false
+    }
     def lower = taskName.toLowerCase()
     (lower.contains("release") || lower.contains("developmentplay")) && ["assemble", "bundle", "package", "sign", "publish", "upload"].any { lower.startsWith(it) }
 }
@@ -307,6 +311,12 @@ tasks.register("verifyReleaseSigningGuard") {
         assert !requiresReleaseSigning("clean")
         assert !requiresReleaseSigning("cleanRelease")
         assert !requiresReleaseSigning("testReleaseUnitTest")
+        assert !requiresReleaseSigning("packageReleaseResources")
+        assert !requiresReleaseSigning("bundleReleaseClassesToCompileJar")
+        assert !requiresReleaseSigning("bundleReleaseClassesToRuntimeJar")
+        assert requiresReleaseSigning("packageRelease")
+        assert requiresReleaseSigning("signReleaseBundle")
+        assert requiresReleaseSigning("publishRelease")
         assert requiresReleaseSigning("assembleRelease")
         assert requiresReleaseSigning("bundleRelease")
         assert requiresReleaseSigning("packageReleaseBundle")
