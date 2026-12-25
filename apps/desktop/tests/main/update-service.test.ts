@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const app = vi.hoisted(() => ({
@@ -367,7 +368,7 @@ describe('下载缓存', () => {
         home: '/Users/u',
         resourcesPath: '/nonexistent',
       }),
-    ).toBe('/Users/u/Library/Caches/@pressaydesktop-updater');
+    ).toBe(path.join('/Users/u', 'Library', 'Caches', '@pressaydesktop-updater'));
     expect(
       updaterCacheDirectory({
         platform: 'win32',

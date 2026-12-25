@@ -140,7 +140,7 @@ describe('桌面 Runtime Profile', () => {
     const smokeRoot = path.join(appDataDirectory, 'Pressay Update Smoke');
     const smokeDirectory = path.join(smokeRoot, 'run-456');
     mkdirSync(smokeDirectory, { recursive: true });
-    const bundle = '/Applications/Pressay Update Smoke 4242.app';
+    const bundle = path.resolve('/Applications/Pressay Update Smoke 4242.app');
     const executable = path.join(bundle, 'Contents/MacOS/Pressay');
     const binding = path.join(smokeRoot, updateSmokeRelaunchBindingName(bundle));
 

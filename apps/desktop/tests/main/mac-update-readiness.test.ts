@@ -11,7 +11,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/Users/ignored' } }));
 
 const { prewarmPreparedMacUpdate } = await import('../../src/main/updates/mac-update-readiness.js');
 
-const HOME = '/Users/update-test';
+const HOME = path.resolve('/Users/update-test');
 const IDENTIFIER = 'ai.pressay.desktop';
 const SHIPIT = path.join(HOME, 'Library', 'Caches', `${IDENTIFIER}.ShipIt`);
 const BUNDLE = path.join(SHIPIT, 'Pressay.app');

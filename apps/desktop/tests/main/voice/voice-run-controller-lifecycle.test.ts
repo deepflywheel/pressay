@@ -1,3 +1,4 @@
+import { onPlatform } from '../../support/test-platform.js';
 import { performance } from 'node:perf_hooks';
 import { describe, expect, it, vi } from 'vitest';
 import { SPEECH_FLOW_MAX_RUN_MS } from '@pressay/contracts';
@@ -19,7 +20,6 @@ import {
   idleState,
   logger,
   nativeHelper,
-  onPlatform,
   outputMute,
   ownerEpoch,
   recordAppActivity,
@@ -1847,6 +1847,9 @@ describe('run 生命周期', () => {
     await flushPromises();
 
     expect(nativeHelper.insertText).toHaveBeenCalledExactlyOnceWith('明天下午三点开会。', {
+      ...(process.platform === 'win32'
+        ? { expectedWindowId: 'window-start', expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(historyStore.append).toHaveBeenCalledExactlyOnceWith(
@@ -1915,6 +1918,9 @@ describe('run 生命周期', () => {
     await flushPromises();
 
     expect(nativeHelper.insertText).toHaveBeenCalledExactlyOnceWith('已经保住的原话', {
+      ...(process.platform === 'win32'
+        ? { expectedWindowId: 'window-start', expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(historyStore.append).toHaveBeenCalledExactlyOnceWith(
@@ -2397,6 +2403,9 @@ describe('owner 代次纵深', () => {
     await deliver('陈旧尾巴');
 
     expect(nativeHelper.insertText).toHaveBeenCalledWith('陈旧尾巴', {
+      ...(process.platform === 'win32'
+        ? { expectedWindowId: 'window-start', expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(historyStore.append).not.toHaveBeenCalled();

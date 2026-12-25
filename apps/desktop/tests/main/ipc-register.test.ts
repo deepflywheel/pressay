@@ -1,3 +1,4 @@
+import { onPlatform } from '../support/test-platform.js';
 import { EventEmitter } from 'node:events';
 
 import { DEFAULT_MY_PREFERENCES, type MyPreferences } from '@pressay/contracts';
@@ -433,6 +434,7 @@ describe('settings:update', () => {
   });
 
   it('schema 已经收编的键不再被拒', () => {
+    onPlatform('darwin');
     // After the value fields are aligned, the keys such as the direction key and keypad must be able to be stored.
     updateSettings({ device: { voiceShortcut: ['Fn', 'Left'] } });
 
@@ -458,6 +460,7 @@ describe('settings:update', () => {
 
 describe('[pressay-rf-2026-11-03] keyboard:validate-binding', () => {
   it('只读校验返回具体原因与冲突模式，不写入设备或账户；保存仍拒绝同一冲突', async () => {
+    onPlatform('darwin');
     const validate = handlers.get('keyboard:validate-binding') as (
       event: unknown,
       field: string,

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { lookup } from 'node:dns/promises';
 import { isIP, Socket } from 'node:net';
 import path from 'node:path';
@@ -212,6 +214,72 @@ export function localPortCheck({
   };
 }
 
+// A local, plan-bound approval can only cover the explicitly named Huorong
+// processes for this Windows + Android release. Keep the full diagnostic.
+export function authorizedHuorongException(plan, approval, identity) {
+  return Boolean(
+    plan &&
+    approval &&
+    identity.platform === 'win32' &&
+    identity.host === identity.node + '.local' &&
+    approval.node === identity.node &&
+    approval.rule === 'huorong-running' &&
+    approval.approved === true &&
+    plan.version === '1.8.1' &&
+    approval.version === plan.version &&
+    plan.selection === 'windows,android' &&
+    identity.platforms === 'android,windows' &&
+    approval.plan === plan.id &&
+    /^[a-f0-9]{12}-[a-f0-9]{12}$/u.test(plan.id) &&
+    approval.head === plan.head &&
+    identity.head === plan.head &&
+    plan.id.startsWith(plan.head.slice(0, 12)) &&
+    approval.approvedAt === '2026-12-25T02:39:22Z' &&
+    identity.now >= Date.parse(approval.approvedAt) &&
+    identity.now - Date.parse(approval.approvedAt) < 86400000,
+  );
+}
+
+function localApproval(declaration) {
+  const root = path.join(gitRoot, 'artifacts/releases');
+  const file = path.join(root, 'huorong-approval.json');
+  if (process.platform !== 'win32' || !existsSync(file) || declaration?.kind !== 'ssh')
+    return false;
+  const plan = JSON.parse(readFileSync(path.join(root, 'workflow.json'), 'utf8'));
+  const approval = JSON.parse(readFileSync(file, 'utf8'));
+  return authorizedHuorongException(plan, approval, {
+    platform: process.platform,
+    node: hostname().toLowerCase(),
+    host: declaration.host,
+    head: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: gitRoot, encoding: 'utf8' }).trim(),
+    platforms: selectedPressayReleasePlatforms()?.join(','),
+    now: Date.now(),
+  });
+}
+
+export function judgeApprovedEnvironment(proof, approved, log = console.warn) {
+  const all = judgeWindowsReleaseEnvironment(proof);
+  if (!approved || !all.length) return all;
+  const rest = {
+    ...proof,
+    processes: proof.processes?.filter(
+      (p) => !['hipsdaemon', 'hipstray', 'wsctrlsvc', 'usysdiag'].includes(p.name.toLowerCase()),
+    ),
+    securityServices: proof.securityServices?.filter(
+      (s) => !['hipsdaemon', 'hrwscctrl', 'sysdiag'].includes(s.toLowerCase()),
+    ),
+  };
+  if (
+    rest.processes?.length !== proof.processes?.length ||
+    rest.securityServices?.length !== proof.securityServices?.length
+  )
+    log(
+      '[Pressay 1.8.1] 已授权本轮火绒运行例外，其他检查仍执行。原始诊断 ' +
+        all.map((x) => x.problem).join(' / '),
+    );
+  return judgeWindowsReleaseEnvironment(rest);
+}
+
 export function windowsHostChecks({
   resolve = async () => {
     const { resolveWindowsHost } =
@@ -289,7 +357,10 @@ export function windowsHostChecks({
             })
           ).stdout,
         );
-        const problems = judgeWindowsReleaseEnvironment({ ...processes, clipboard });
+        const problems = judgeApprovedEnvironment(
+          { ...processes, clipboard },
+          localApproval((await host()).declaration),
+        );
         if (problems.length)
           throw new Error(
             problems.map((item) => `${item.problem}（修法：${item.fix}）`).join('；'),

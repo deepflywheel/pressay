@@ -1,3 +1,4 @@
+import { onPlatform } from '../../support/test-platform.js';
 import { EventEmitter } from 'node:events';
 import { readContext } from '../../support/context-keys.js';
 import { performance } from 'node:perf_hooks';
@@ -24,7 +25,6 @@ import {
   idleState,
   logger,
   nativeHelper,
-  onPlatform,
   recordingStore,
   recovery,
   setHubWindow,
@@ -110,6 +110,9 @@ describe('交付（deliver）', () => {
 
     await expect(previous).resolves.toEqual({ outcome: 'aborted' });
     expect(nativeHelper.insertText).toHaveBeenCalledExactlyOnceWith('下一条', {
+      ...(process.platform === 'win32'
+        ? { expectedWindowId: 'window-start', expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
   });
@@ -168,6 +171,9 @@ describe('交付（deliver）', () => {
 
     expect(result).toEqual({ outcome: 'inserted' });
     expect(nativeHelper.insertText).toHaveBeenCalledWith('顺稿文本。', {
+      ...(process.platform === 'win32'
+        ? { expectedWindowId: 'window-start', expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(historyStore.append).toHaveBeenCalledWith(
@@ -214,6 +220,9 @@ describe('交付（deliver）', () => {
     expect(result).toEqual({ outcome: 'inserted' });
     expect(nativeHelper.focusContext).toHaveBeenCalledOnce();
     expect(nativeHelper.insertText).toHaveBeenCalledWith('顺稿文本。', {
+      ...(process.platform === 'win32'
+        ? { expectedWindowId: 'sublime-window', expectedTargetId: 'sublime-editor' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(historyStore.append).toHaveBeenCalledWith(
@@ -232,6 +241,9 @@ describe('交付（deliver）', () => {
 
     await expect(deliver('没有冻结目标')).resolves.toEqual({ outcome: 'inserted' });
     expect(nativeHelper.insertText).toHaveBeenCalledWith('没有冻结目标', {
+      ...(process.platform === 'win32'
+        ? { expectedWindowId: 'window-start', expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(dictionaryObservation.open).not.toHaveBeenCalled();
@@ -395,6 +407,9 @@ describe('交付（deliver）', () => {
 
     expect(result).toEqual({ outcome: 'inserted' });
     expect(nativeHelper.insertText).toHaveBeenCalledWith('安静写入', {
+      ...(process.platform === 'win32'
+        ? { expectedWindowId: 'window-start', expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(windowManager.send.mock.calls.some(([, channel]) => channel === 'feedback:sound')).toBe(
@@ -415,6 +430,9 @@ describe('交付（deliver）', () => {
     });
     expect(nativeHelper.insertText).toHaveBeenCalledOnce();
     expect(nativeHelper.insertText).toHaveBeenCalledWith('只交付一次', {
+      ...(process.platform === 'win32'
+        ? { expectedWindowId: 'window-start', expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     // The second main text has no editing area to return to: only the failure history can be recorded, and replication is provided by a permanent notification system.

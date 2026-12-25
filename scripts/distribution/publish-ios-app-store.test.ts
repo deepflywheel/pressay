@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -18,11 +19,11 @@ it('正式 App Store 发布先核对完整条款再运行生命周期和真机�
   const calls = spawn.mock.calls;
 
   expect(calls[0][1].slice(0, 2)).toEqual([
-    expect.stringMatching(/ios-review\/index\.mjs$/u),
+    fileURLToPath(new URL('../../apps/mobile/scripts/store/ios-review/index.mjs', import.meta.url)),
     'submit',
   ]);
   expect(calls[1][1]).toEqual([
-    expect.stringMatching(/scripts\/verification\.mjs$/u),
+    fileURLToPath(new URL('../toolchain/scripts/verification.mjs', import.meta.url)),
     'pressay',
     '--gate',
     'ios-ticket-lifecycle',
@@ -35,7 +36,7 @@ it('正式 App Store 发布先核对完整条款再运行生命周期和真机�
     'ios',
   ]);
   expect(calls[4][1][1]).toBe('sync');
-  expect(calls.some((call) => call[1][0].endsWith('/release-ios.mjs'))).toBe(false);
+  expect(calls.some((call) => path.basename(call[1][0]) === 'release-ios.mjs')).toBe(false);
   expect(calls.some((call) => call[1].includes('submit-review'))).toBe(true);
 });
 
@@ -82,10 +83,12 @@ it.each([
   { status: null, error: new Error('spawn failed') },
 ])('人工确认进程失败或中断时禁止同步商店资料和提交审核（%j）', async (failure) => {
   spawn.mockImplementation((_node, [script]) =>
-    script.endsWith('/attestation.mjs') ? failure : { status: 0 },
+    script === fileURLToPath(new URL('./transaction/attestation.mjs', import.meta.url))
+      ? failure
+      : { status: 0 },
   );
   await expect(import('./publish-ios-app-store.mjs')).rejects.toThrow(/attestation|spawn failed/u);
-  expect(spawn.mock.calls.some(([, [script]]) => script.endsWith('/app-store-connect.mjs'))).toBe(
-    false,
-  );
+  expect(
+    spawn.mock.calls.some(([, [script]]) => path.basename(script) === 'app-store-connect.mjs'),
+  ).toBe(false);
 });

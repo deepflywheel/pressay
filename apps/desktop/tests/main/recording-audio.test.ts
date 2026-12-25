@@ -1,3 +1,4 @@
+import koffi from 'koffi';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -29,10 +30,17 @@ const nativeSource = fileURLToPath(
     import.meta.url,
   ),
 );
+const loaded = new Set<ReturnType<typeof koffi.load>>();
 let resources: string;
 let resourcesDescriptor: PropertyDescriptor | undefined;
 beforeEach(() => {
   vi.resetModules();
+  const load = koffi.load.bind(koffi);
+  vi.spyOn(koffi, 'load').mockImplementation((...args) => {
+    const library = load(...args);
+    loaded.add(library);
+    return library;
+  });
   state.app.isPackaged = true;
   resources = mkdtempSync(path.join(tmpdir(), 'pressay-codec-resources-'));
   resourcesDescriptor = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
@@ -41,6 +49,9 @@ beforeEach(() => {
 afterEach(() => {
   if (resourcesDescriptor) Object.defineProperty(process, 'resourcesPath', resourcesDescriptor);
   else Reflect.deleteProperty(process, 'resourcesPath');
+  vi.restoreAllMocks();
+  for (const library of loaded) library.unload();
+  loaded.clear();
   rmSync(resources, { recursive: true, force: true });
 });
 async function encodeRecording() {

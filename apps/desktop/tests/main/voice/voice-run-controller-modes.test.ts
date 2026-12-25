@@ -139,6 +139,7 @@ describe('指令模式', () => {
     );
 
     expect(nativeHelper.insertText).toHaveBeenCalledWith('改写后的文字。', {
+      ...(process.platform === 'win32' ? { expectedWindowId: 'window-start' } : {}),
       expectedTargetId: startFocusRaw.focusTargetId,
       expectedSelection: '原来的句子',
     });
@@ -928,6 +929,7 @@ describe('正式桌面显式三模式', () => {
       if (reason === 'empty') {
         expect(result.outcome).toBe('inserted');
         expect(nativeHelper.insertText).toHaveBeenCalledWith('新回复', {
+          ...(process.platform === 'win32' ? { expectedWindowId: 'window-start' } : {}),
           expectedTargetId: startFocusRaw.focusTargetId,
           requireEmptySelection: true,
         });

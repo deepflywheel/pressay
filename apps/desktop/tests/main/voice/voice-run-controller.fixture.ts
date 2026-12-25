@@ -1,7 +1,7 @@
 import type { EventEmitter } from 'node:events';
 import { publicKey } from '../../support/context-keys.js';
 import { performance } from 'node:perf_hooks';
-import { afterEach, beforeEach, expect, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { SPEECH_FLOW_PROVIDER_SESSION_MAX_MS, type DictationContext } from '@pressay/contracts';
 import { VoiceRunLifetime } from '@pressay/speech-client';
 import { VoiceAsrDiagnostics } from '../../../src/main/voice/voice-asr-diagnostics.js';
@@ -13,15 +13,6 @@ vi.mock('../../../src/main/telemetry/client-event-outbox/index.js', () => ({
       apiClient.recordClientEvent(await authStore.accessToken(), body as { name: string }),
   },
 }));
-
-/** The editable semantics of the two-end helper differ (Windows ternary, macOS's false cannot be determined): Cases involving it explicitly fix the platform. */
-function onPlatform(platform: NodeJS.Platform): void {
-  const original = process.platform;
-  Object.defineProperty(process, 'platform', { value: platform, configurable: true });
-  onTestFinished(() => {
-    Object.defineProperty(process, 'platform', { value: original, configurable: true });
-  });
-}
 
 const recordingStore = vi.hoisted(() => ({
   audioDurationMs: vi.fn(() => null as number | null),
@@ -617,7 +608,6 @@ export {
   idleState,
   logger,
   nativeHelper,
-  onPlatform,
   outputMute,
   ownerEpoch,
   recordAppActivity,

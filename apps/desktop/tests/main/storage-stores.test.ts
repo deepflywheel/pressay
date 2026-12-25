@@ -1,3 +1,4 @@
+import { onPlatform } from '../support/test-platform.js';
 import { DatabaseSync } from 'node:sqlite';
 import { publicKey, readContext } from '../support/context-keys.js';
 import {
@@ -707,6 +708,7 @@ describe('history.jsonl 压缩', () => {
 });
 
 it('升级保留自定义口述键，冲突的新入口禁用，旧历史仍可读取', () => {
+  onPlatform('darwin');
   writeFileSync(
     deviceFile(),
     JSON.stringify({ voiceShortcut: ['Fn', 'Shift'], commandShortcut: ['F17'] }),
@@ -731,6 +733,7 @@ it('升级保留自定义口述键，冲突的新入口禁用，旧历史仍可�
 });
 
 it('macOS Dev 逐项迁移旧默认，原子保存后重复读取不再变化', () => {
+  onPlatform('darwin');
   profile.kind = 'development';
   writeFileSync(
     deviceFile(),
@@ -775,6 +778,7 @@ it('macOS Dev 逐项迁移旧默认，原子保存后重复读取不再变化', 
   rmSync(otherDirectory, { recursive: true, force: true });
 });
 it('Dev 迁移保留自定义和禁用值，扩展默认不得挤掉自定义指令键', () => {
+  onPlatform('darwin');
   profile.kind = 'development';
   writeFileSync(
     deviceFile(),
@@ -805,6 +809,7 @@ it('Dev 已禁用的扩展不被新默认重新启用', () => {
   });
 });
 it('Dev 新口述默认冲突时保留旧口述键，不能覆盖自定义翻译绑定', () => {
+  onPlatform('darwin');
   profile.kind = 'development';
   writeFileSync(
     deviceFile(),
@@ -818,6 +823,7 @@ it('Dev 新口述默认冲突时保留旧口述键，不能覆盖自定义翻译
   });
 });
 it('全新 Dev 使用右 Option 三模式；正式版原默认仍为 Fn', () => {
+  onPlatform('darwin');
   profile.kind = 'development';
 
   expect(deviceStore.get()).toMatchObject({
@@ -832,6 +838,7 @@ it('全新 Dev 使用右 Option 三模式；正式版原默认仍为 Fn', () => 
 });
 
 it('production 默认仍为 Fn 三模式，不执行 Dev 迁移', () => {
+  onPlatform('darwin');
   expect(deviceStore.get()).toMatchObject({
     voiceShortcut: ['Fn'],
     translationShortcut: ['Fn', 'LeftShift'],

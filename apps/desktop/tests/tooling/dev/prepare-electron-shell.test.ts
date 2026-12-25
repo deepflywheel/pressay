@@ -71,7 +71,9 @@ describe('Electron 运行壳复制', () => {
     const copiedFramework = path.join(target, 'Contents', 'Frameworks', 'Electron.framework');
 
     expect(readlinkSync(path.join(copiedFramework, 'Versions', 'Current'))).toBe('A');
-    expect(readlinkSync(path.join(copiedFramework, 'Electron'))).toBe('Versions/Current/Electron');
+    expect(readlinkSync(path.join(copiedFramework, 'Electron'))).toBe(
+      path.join('Versions', 'Current', 'Electron'),
+    );
     expect(readFileSync(path.join(copiedFramework, 'Electron'), 'utf8')).toBe('binary');
   });
 });

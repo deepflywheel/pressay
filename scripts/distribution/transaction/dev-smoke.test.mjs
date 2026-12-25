@@ -9,6 +9,7 @@ import {
   devSmokeEnvironment,
   devSmokePorts,
   ensureSocketSafeTemporaryDirectory,
+  resolveSocketDirectory,
   socketFits,
   waitReady,
 } from './dev-smoke.mjs';
@@ -97,22 +98,33 @@ test('生产冒烟的无前缀路径只接受 404 或 noindex 同页网关：回
 test('临时目录超过 unix socket 路径上限时换成短路径，未超限时保持原样', () => {
   const deep = `/Users/someone/checkout-worktrees/a-deliberately-long-branch-name-for-socket-path-test/artifacts/commands/verify/tmp`;
   assert.equal(socketFits(deep), false);
+  const windows = { TMPDIR: deep };
+  const unexpected = () => assert.fail('Windows 不应创建 Unix 目录');
+  assert.equal(resolveSocketDirectory(windows, unexpected, 'win32'), deep);
+  assert.deepEqual(windows, { TMPDIR: deep });
+  if (process.platform === 'win32') {
+    assert.equal(ensureSocketSafeTemporaryDirectory(windows, unexpected), deep);
+  }
   const env = { TMPDIR: deep, TMP: deep, TEMP: deep };
   assert.equal(
-    ensureSocketSafeTemporaryDirectory(env, () => '/private/tmp/pressay-release-abc123'),
+    resolveSocketDirectory(env, () => '/private/tmp/pressay-release-abc123', 'darwin'),
     '/private/tmp/pressay-release-abc123',
   );
   for (const key of ['TMPDIR', 'TMP', 'TEMP', 'PRESSAY_SOCKET_SAFE_TMPDIR'])
     assert.equal(env[key], '/private/tmp/pressay-release-abc123');
   const short = { TMPDIR: '/private/tmp/short' };
   assert.equal(
-    ensureSocketSafeTemporaryDirectory(short, () => {
-      throw new Error('不应新建');
-    }),
+    resolveSocketDirectory(
+      short,
+      () => {
+        throw new Error('不应新建');
+      },
+      'darwin',
+    ),
     '/private/tmp/short',
   );
   assert.throws(
-    () => ensureSocketSafeTemporaryDirectory({ TMPDIR: deep }, () => deep),
+    () => resolveSocketDirectory({ TMPDIR: deep }, () => deep, 'darwin'),
     /仍超过 unix socket 路径上限/u,
   );
 });

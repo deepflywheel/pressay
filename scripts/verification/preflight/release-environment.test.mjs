@@ -2,6 +2,8 @@ import { expect, test } from 'vitest';
 import { runPreflight } from '../../distribution/transaction/preflight.mjs';
 import {
   assertWindowsHostAddress,
+  authorizedHuorongException,
+  judgeApprovedEnvironment,
   judgeWindowsReleaseEnvironment,
   localPortCheck,
   releaseEnvironmentChecks,
@@ -157,4 +159,59 @@ test('只在发布范围含 Windows 时检查执行机，本机端口始终检�
   expect(names(['macos'])).toEqual(['本机开发栈端口空闲']);
   expect(names(['windows'])).toHaveLength(3);
   expect(names(null)).toHaveLength(3);
+});
+
+test('本轮火绒运行例外必须精确匹配本机、产品、范围、计划和时限，换提交立即失效', () => {
+  const head = 'a'.repeat(40);
+  const plan = {
+    id: 'aaaaaaaaaaaa-bbbbbbbbbbbb',
+    head,
+    version: '1.8.1',
+    selection: 'windows,android',
+  };
+  const approval = {
+    approved: true,
+    rule: 'huorong-running',
+    node: 'test',
+    head,
+    plan: plan.id,
+    version: plan.version,
+    approvedAt: '2026-12-25T02:39:22Z',
+  };
+  const identity = {
+    platform: 'win32',
+    host: 'test.local',
+    node: 'test',
+    head,
+    platforms: 'android,windows',
+    now: Date.parse(approval.approvedAt),
+  };
+  expect(authorizedHuorongException(plan, approval, identity)).toBe(true);
+  for (const change of [
+    { head: 'b'.repeat(40) },
+    { node: 'other' },
+    { host: 'other.local' },
+    { platforms: 'windows' },
+    { now: identity.now + 86400000 },
+  ])
+    expect(authorizedHuorongException(plan, approval, { ...identity, ...change })).toBe(false);
+  for (const change of [{ plan: 'other' }, { approved: false }, { version: '1.8.2' }])
+    expect(authorizedHuorongException(plan, { ...approval, ...change }, identity)).toBe(false);
+});
+test('火绒例外保留原始报告，仍拒绝其他防护程序、WSL 与剪贴板占用', () => {
+  const proof = {
+    processes: [
+      { name: 'HipsTray', id: 1 },
+      { name: '360Tray', id: 2 },
+      { name: 'msrdc', id: 3 },
+    ],
+    securityServices: ['sysdiag'],
+    clipboard: { openBy: 'busy' },
+  };
+  const log = [];
+  const errors = judgeApprovedEnvironment(proof, true, (line) => log.push(line));
+  expect(log.join('')).toContain('HipsTray');
+  expect(errors).toHaveLength(3);
+  for (const token of ['360Tray', 'msrdc', 'busy']) expect(JSON.stringify(errors)).toContain(token);
+  expect(judgeApprovedEnvironment(proof, false)).toEqual(judgeWindowsReleaseEnvironment(proof));
 });

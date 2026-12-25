@@ -290,7 +290,11 @@ describe('Windows 分发包', () => {
     );
 
     // 1.0.1 Incident: The electron-builder on the host cannot obtain the execution machine certificate store, resulting in the first PE being unable to sign.
-    expect(hostSource).toContain("process.platform !== 'darwin'");
+    expect(hostSource).toContain('assertWindowsCoordinator();');
+    expect(hostSource).toContain('await assertCleanInstallTarget(session);');
+    expect(hostSource.indexOf('await assertCleanInstallTarget(session);')).toBeLessThan(
+      hostSource.indexOf('cleanWindowsPackageOutput({'),
+    );
     expect(hostSource).not.toContain('electron-builder');
     expect(hostSource).toContain('syncWindowsBuildCheckout(session, {');
     expect(hostSource).toContain(
