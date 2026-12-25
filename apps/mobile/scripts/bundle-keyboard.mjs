@@ -50,8 +50,9 @@ try {
   mkdirSync(dirname(resolve(bundleOut)), { recursive: true });
   mkdirSync(resolve(assetsOut), { recursive: true });
   execFileSync(
-    join(mobileRoot, 'node_modules/.bin/react-native'),
+    process.execPath,
     [
+      join(mobileRoot, 'node_modules/react-native/cli.js'),
       'bundle',
       '--platform',
       platform,
