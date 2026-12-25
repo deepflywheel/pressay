@@ -111,9 +111,11 @@ func checkKeyboardRosterResolution() {
     KeyboardRoster.resolve(keyboards: keyboards, savedSelectedId: saved, rememberedTypingId: remembered, fullAccess: fullAccess, systemLocale: locale)
   }
 
-  // Full access: Behavior invariant—Existing selected items (including voice surfaces) → First item of the list; List is not accessible or empty, and voice surfaces are not available; Never locally derived.
+  // Full access starts on voice if enabled, without changing the order or adding a removed pane.
   require(resolve(full, saved: "voice", fullAccess: true) == .init(entries: [.voice, english, pinyin], selected: .voice), "full access lost the saved voice selection")
-  require(resolve(full, saved: pinyin.id, fullAccess: true).selected == pinyin, "full access lost the saved typing selection")
+  require(resolve(full, saved: pinyin.id, fullAccess: true).selected == .voice, "typing leaked across editors")
+  require(resolve([json(english), json(.voice)], saved: english.id, fullAccess: true).selected == .voice, "voice must be found by identity")
+  require(resolve([json(english), json(pinyin)], saved: pinyin.id, fullAccess: true).selected == pinyin, "removed voice must stay removed")
   require(resolve(full, saved: "ime:fr-FR:azerty", fullAccess: true).selected == .voice, "removed selection must fall back to the first entry")
   require(resolve(full, saved: "voice-composer", fullAccess: true).selected == .voice, "legacy voice selection was not migrated")
   require(resolve(full, remembered: pinyin.id, fullAccess: true).selected == .voice, "in-process memory leaked into full access resolution")
@@ -165,6 +167,10 @@ func checkKeyboardRosterResolution() {
   roster.reload(fullAccess: true, systemLocale: "zh-Hans-CN")
   require(roster.entries.isEmpty && roster.selected == .voice, "local default list survived full access")
   keyboards = full
+  roster.reload(fullAccess: true, systemLocale: "zh-Hans-CN")
+  require(roster.select(id: pinyin.id) && roster.selected == pinyin, "manual selection must stick while open")
+  roster.reload(fullAccess: true, systemLocale: "zh-Hans-CN")
+  require(roster.typingEntry == pinyin && writes.count == 3, "reopening must retain secure typing without a write")
   roster.reload(fullAccess: true, systemLocale: "zh-Hans-CN")
   require(roster.entries == [.voice, english, pinyin] && roster.selected == .voice, "full access roster drifted")
 }

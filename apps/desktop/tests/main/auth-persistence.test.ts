@@ -1,3 +1,4 @@
+import { persistedAuth } from '../support/auth-storage.js';
 import {
   existsSync,
   mkdirSync,
@@ -37,13 +38,13 @@ import { executableSource, sourceFiles } from '../support/source-files.js';
 
 let userDataDir: string;
 
-vi.mock('electron', () => ({
+vi.mock('electron', async () => ({
+  ...(await import('../support/auth-storage.js')).mockStorage,
   app: {
     getPath: () => userDataDir,
     getLocale: () => 'en-US',
     getPreferredSystemLanguages: () => ['en-US'],
   },
-  // Intentionally not exporting safeStorage: Any changes made to the path on macOS that touch it will cause a direct crash here.
 }));
 
 vi.mock('../../src/main/api/api-client.js', () => ({
@@ -194,7 +195,7 @@ describe('凭据落盘', () => {
       }),
     );
     expect(localData.directory).toBe(accountDirectory());
-    expect(JSON.parse(readFileSync(path.join(userDataDir, 'auth.json'), 'utf8'))).toEqual({
+    expect(persistedAuth(readFileSync(path.join(userDataDir, 'auth.json'), 'utf8'))).toEqual({
       session: SESSION,
       userId: USER.id,
     });
@@ -267,7 +268,7 @@ describe('凭据落盘', () => {
     await expect(authStore.receiveHandoff('t'.repeat(43))).resolves.toEqual({ kind: 'signed-in' });
 
     const file = path.join(userDataDir, 'auth.json');
-    const persisted = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    const persisted = persistedAuth(readFileSync(file, 'utf8')) as Record<string, unknown>;
 
     expect(persisted).toEqual({ session: SESSION, userId: USER.id });
     if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
@@ -552,7 +553,7 @@ describe('账户删除', () => {
       expect(existsSync(accountDirectory())).toBe(outcome !== 'success');
       expect(authStore.snapshot()).toMatchObject({ user: nextUser, signedIn: true });
       expect(localData.directory).toBe(nextDirectory);
-      expect(JSON.parse(readFileSync(path.join(userDataDir, 'auth.json'), 'utf8'))).toEqual({
+      expect(persistedAuth(readFileSync(path.join(userDataDir, 'auth.json'), 'utf8'))).toEqual({
         session: nextSession,
         userId: nextUser.id,
       });
@@ -1063,7 +1064,7 @@ it('浏览器交接绑定目录并落盘会话，快照不含 token，重复回�
 
   expect(await authStore.receiveBrowserLogin(callback)).toBe(true);
   expect(localData.directory).toBe(accountDirectory());
-  expect(JSON.parse(readFileSync(path.join(userDataDir, 'auth.json'), 'utf8'))).toEqual({
+  expect(persistedAuth(readFileSync(path.join(userDataDir, 'auth.json'), 'utf8'))).toEqual({
     session: SESSION,
     userId: USER.id,
   });
@@ -1203,7 +1204,7 @@ describe('受保护接口 401 只作废发出请求的当前会话', () => {
 
     expect(authStore.isSignedIn).toBe(true);
     expect(authStore.signOutReason).toBeNull();
-    expect(JSON.parse(readFileSync(path.join(userDataDir, 'auth.json'), 'utf8'))).toEqual({
+    expect(persistedAuth(readFileSync(path.join(userDataDir, 'auth.json'), 'utf8'))).toEqual({
       session: nextSession,
       userId: nextUser.id,
     });

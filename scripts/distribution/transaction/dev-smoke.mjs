@@ -64,7 +64,11 @@ export function ensureSocketSafeTemporaryDirectory(
   env = process.env,
   create = () => mkdtempSync(path.join(realpathSync('/tmp'), 'pressay-release-')),
 ) {
-  if (process.platform === 'win32' || (env.TMPDIR && socketFits(env.TMPDIR))) return env.TMPDIR;
+  return resolveSocketDirectory(env, create, process.platform);
+}
+
+export function resolveSocketDirectory(env, create, platform) {
+  if (platform === 'win32' || (env.TMPDIR && socketFits(env.TMPDIR))) return env.TMPDIR;
   const directory = create();
   if (!socketFits(directory))
     throw new Error(`发布事务的临时目录仍超过 unix socket 路径上限：${directory}`);

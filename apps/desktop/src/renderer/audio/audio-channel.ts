@@ -4,7 +4,11 @@ import {
   unacceptedTranscript,
 } from '@pressay/contracts';
 import type { ClientAsrDiagnostics, EncryptedContext } from '@pressay/contracts';
-import { recoverTranscript, awaitPrimarySpeechReady } from '@pressay/speech-client';
+import {
+  TranscriptCoverage,
+  recoverTranscript,
+  awaitPrimarySpeechReady,
+} from '@pressay/speech-client';
 import type { SpeechErrorCode } from '@deepflywheel/speech/client';
 import {
   AUDIO_FORMAT,
@@ -128,7 +132,7 @@ export interface ChannelResult {
 }
 interface MainSpeechStream {
   sendAudio(frame: Uint8Array): boolean;
-  finish(timeoutMs: number): Promise<'finalized' | 'closed' | 'timeout'>;
+  finish(timeoutMs: number): Promise<'finalized' | 'incomplete' | 'closed' | 'timeout'>;
   abort(): void;
 }
 type AudioChannelPhase =
@@ -206,6 +210,10 @@ export class AudioChannel {
 
   private readonly recording: RunRecording;
   private knownAudioGap = false;
+  private readonly coverage = new TranscriptCoverage(
+    (BOUNDARY_SILENCE.length * 500) / AUDIO_FORMAT.sampleRateHz,
+  );
+  private unsafeRealtime = false;
   private fileOnly = false;
   private fileAttempted = false;
   private filePending = false;
@@ -381,9 +389,23 @@ export class AudioChannel {
     }
   }
 
+  private rejectIncomplete(): void {
+    if (this.closed || this.asrWinner) return;
+    this.unsafeRealtime = true;
+    this.knownAudioGap = true;
+    this.reportRealtimeAsr(this.realtimeAsrStep, 'incomplete');
+    if (this.canRecoverFile) this.useFileOnly();
+    else {
+      this.reportRecoveryDecision('asr_finish', 'audio_mismatch', 'fail');
+      this.finishWithError(SERVICE_FAILURE_MESSAGE, true, 'upstream_unavailable');
+    }
+  }
+
   private finishFileFailure(): void {
     if (this.closed || this.asrWinner) return;
-    if (this.ticket?.config.flow && this.localTranscript().trim()) {
+    if (this.unsafeRealtime) {
+      this.finishWithError(SERVICE_FAILURE_MESSAGE, true, 'upstream_unavailable');
+    } else if (this.ticket?.config.flow && this.localTranscript().trim()) {
       this.publishLocalRaw();
     } else if (this.fileEmpty) {
       this.asrWinner = 'file';
@@ -974,6 +996,9 @@ export class AudioChannel {
     const generation = ++this.streamGeneration;
     const connection = this.connectionGeneration;
     this.unsubscribeSpeechEvent?.();
+    let finalCount = 0;
+    let partialCount = 0;
+    let sequenceGap = false;
     this.unsubscribeSpeechEvent = bridge().voice.onSpeechEvent((event) => {
       if (
         this.closed ||
@@ -983,6 +1008,13 @@ export class AudioChannel {
         connection !== this.connectionGeneration
       )
         return;
+      if (event.type === 'final') finalCount++;
+      if (event.type === 'partial') partialCount++;
+      if (
+        (event.type === 'final' || event.type === 'partial') &&
+        event.sequence !== finalCount + partialCount
+      )
+        sequenceGap = true;
       this.handleSpeechEvent(event, ready);
     });
     let sealed = false;
@@ -990,15 +1022,22 @@ export class AudioChannel {
       sendAudio: (frame) => {
         if (sealed) return false;
         try {
-          bridge().voice.sendSpeechAudio(runId, frame);
+          bridge().voice.sendSpeechAudio(runId, frame, this.submittedAudioBytes);
           return true;
         } catch {
           return false;
         }
       },
-      finish: (timeoutMs) => {
+      finish: async (timeoutMs) => {
         sealed = true;
-        return bridge().voice.finishSpeech(runId, timeoutMs);
+        const receipt = await bridge().voice.finishSpeech(runId, timeoutMs);
+        if (typeof receipt === 'string') return receipt;
+        return !sequenceGap &&
+          receipt.audioBytes === this.submittedAudioBytes &&
+          receipt.finalCount === finalCount &&
+          receipt.partialCount === partialCount
+          ? 'finalized'
+          : 'incomplete';
       },
       abort: () => {
         sealed = true;
@@ -1080,8 +1119,8 @@ export class AudioChannel {
     if (event.summary.errorCode === 'audio_encoding_failed') this.audioEncodingFailed = true;
     this.reportDiagnostic(event.summary);
     if (event.summary.reason === 'finalized') {
-      if (event.summary.audioBytes !== this.submittedAudioBytes)
-        this.truncate('speech_finish_failed', 'audio_mismatch');
+      if (this.asrFinishStartedAt === null || event.summary.audioBytes !== this.submittedAudioBytes)
+        this.rejectIncomplete();
       return;
     }
     if (!ready && event.summary.reason !== 'aborted') {
@@ -1294,6 +1333,12 @@ export class AudioChannel {
   }
 
   private sendTranscript(message: TranscriptMessage): void {
+    if (message.type !== 'asr_started')
+      this.coverage.transcript(
+        message.type === 'transcript_final',
+        message.text ?? '',
+        message.endMs,
+      );
     if (this.ticket?.config.flow && message.type === 'transcript_partial') {
       this.segmentedPendingText = message.text ?? '';
       return;
@@ -1407,6 +1452,7 @@ export class AudioChannel {
     const accepted = Math.min(realSampleCount, SPEECH_RECORDING_MAX_SAMPLES - this.capturedSamples);
     if (accepted <= 0) return;
     if (accepted < realSampleCount) frame.fill(0, accepted * 2);
+    this.coverage.audio(frame, accepted);
     this.capturedSamples += accepted;
     this.recording.push(frame, accepted);
     if (this.closed) return;
@@ -1582,7 +1628,7 @@ export class AudioChannel {
       this.finishAsrDiagnostic('error');
       result = 'closed';
     }
-    this.finishAsrDiagnostic(result);
+    this.finishAsrDiagnostic(result === 'incomplete' ? 'error' : result);
     if (
       this.closed ||
       this.transcriptEnded ||
@@ -1590,6 +1636,15 @@ export class AudioChannel {
       this.streamGeneration !== generation
     )
       return;
+    const deadline = result === 'timeout' && !!this.ticket?.config.flow;
+    if (
+      result === 'incomplete' ||
+      ((result === 'finalized' || deadline) &&
+        this.coverage.unsafe(deadline, this.segmentedPendingText))
+    ) {
+      this.rejectIncomplete();
+      return;
+    }
     // By the deadline, there are no deliverables available on this machine (stable transcription, temporary tail, confirmed snapshot): No real-time winner is recognized.
     // Abrupt termination due to completion failure, to be handed over to file recognition for recovery, to avoid direct failure and loss of recording.
     if (

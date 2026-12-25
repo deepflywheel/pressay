@@ -38,6 +38,7 @@ vi.mock('../../ui/Icon', async () => {
   const ReactModule = await import('react');
   return { Icon: (props: Record<string, unknown>) => ReactModule.createElement('Icon', props) };
 });
+vi.mock('../../ui/use-mobile-update', () => ({ useMobileUpdate: () => ({ offer: null }) }));
 vi.mock('../../native/mobile-runtime', () => ({ mobileRuntime: { openUrl: probes.openUrl } }));
 vi.mock('../AppProvider', () => ({
   useApp: () => ({

@@ -585,7 +585,7 @@ class PressayKeyboardService :
 
   // MARK: Keyboard List: The list corresponds to the device.json of the host app, and the selected items correspond to the keyboard.json of the IME.
 
-  private fun reloadKeyboardRoster() {
+  private fun reloadKeyboardRoster(continuing: String? = null) {
     val list = store.device().optJSONArray("keyboards") ?: JSONArray()
     val rawIds = mutableListOf<String>()
     val typing = mutableListOf<JSONObject>()
@@ -612,7 +612,7 @@ class PressayKeyboardService :
     val migrated = PressayKeyboardRoster.migrateSelectedId(stored)
     // Two historically selected voice surfaces have been migrated to a unique voice surface; the writer of the keyboard.json file is the IME, which writes back the changes in place.
     if (migrated != stored) writeKeyboardFile { it.put("selectedKeyboardId", migrated ?: JSONObject.NULL) }
-    selectedKeyboardId = migrated
+    selectedKeyboardId = PressayKeyboardRoster.initialPane(enabledKeyboardIds, migrated, continuing)
     if (migrated != null && !PressayKeyboardRoster.isVoicePane(migrated)) lastTypingKeyboardId = migrated
   }
 
@@ -2168,6 +2168,8 @@ class PressayKeyboardService :
     // Android can reuse the same IME for a new host/new field without calling onFinishInputView.
     // First, remove the old host receipt, then establish a new generation. The old asynchronous callback will silently fail due to asynchronous generation.
     // A transition to a secure editor discards the preceding field's observation without learning.
+    // restartInput can refresh the same visible editor after a text update.
+    val continuing = selectedKeyboardId.takeIf { restarting && keyboardVisible && !secureInput }
     secureInput = isSecureInput(attribute)
     endDictionaryObservation()
     clearNotices()
@@ -2240,7 +2242,7 @@ class PressayKeyboardService :
       }
     }
     // Read the files written in the host app whenever they appear, and compress your own historical logs (the writer only compresses their own files, and only does this here).
-    reloadKeyboardRoster()
+    reloadKeyboardRoster(continuing)
     compactKeyboardHistory()
     ensureWarmVoiceClient()
     // The new generation is sent along with the initial case determined by the current host; the host discards the old group characters.

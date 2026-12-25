@@ -131,6 +131,7 @@ class SonioxAdapter : ProviderAdapter {
     val partials = StringBuilder()
     var finalStartMs = 0.0
     var finalEndMs = 0.0
+    var partialEndMs: Double? = null
     var finalized = message.optBoolean("finished")
     val nextPreviewWeights = mutableMapOf<String, Int>()
     for (index in 0 until tokens.length()) {
@@ -146,6 +147,7 @@ class SonioxAdapter : ProviderAdapter {
         finals.append(text)
         addLanguageWeight(finalLanguageWeights, language, text)
       } else {
+        partialEndMs = token.audioTime("end_ms") ?: partialEndMs
         partials.append(text)
         addLanguageWeight(nextPreviewWeights, language, text)
       }
@@ -164,7 +166,7 @@ class SonioxAdapter : ProviderAdapter {
       )
     }
     if (partials.isNotEmpty()) {
-      events.add(ProviderDecodeEvent.Transcript(partials.toString(), null, isFinal = false))
+      events.add(ProviderDecodeEvent.Transcript(partials.toString(), null, isFinal = false, endMs = partialEndMs))
     }
     val progress = message.opt("total_audio_proc_ms")
     if (progress is Number && progress.toDouble().isFinite() && progress.toDouble() >= 0) {

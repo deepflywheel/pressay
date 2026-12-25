@@ -1,4 +1,4 @@
-import { useColorScheme } from 'react-native';
+import { Platform, useColorScheme } from 'react-native';
 import colors from './discord-colors.generated.json';
 
 const { darkColors, lightColors } = colors;
@@ -86,4 +86,14 @@ export const darkTheme: Theme = buildTheme(darkColors);
 /** Return to the current semantic palette when following the system appearance; revert to light colors if the system does not respond. */
 export function useTheme(): Theme {
   return useColorScheme() === 'dark' ? darkTheme : lightTheme;
+}
+
+// UIKit shares one tint for the caret and selection handles. Android paints the
+// selection background directly, so give it a translucent fill and a solid caret.
+export function textSelection(theme: Theme) {
+  return {
+    cursorColor: theme.foreground,
+    selectionHandleColor: theme.foreground,
+    selectionColor: Platform.OS === 'android' ? withAlpha(theme.foreground, 0.2) : theme.foreground,
+  };
 }

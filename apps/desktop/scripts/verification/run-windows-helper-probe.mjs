@@ -11,12 +11,12 @@ import { assertResourceLockContext } from '../../../../scripts/toolchain/scripts
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-if (process.platform !== 'darwin')
-  throw new Error('Windows helper 验收须由 macOS 产品 verify 编排');
+if (!['darwin', 'win32'].includes(process.platform))
+  throw new Error('Windows helper 验收须由 Windows 或 macOS 调度');
 assertResourceLockContext(['windows-host', 'worktree'], path.resolve(appRoot, '../..'));
 
 /**
- * Executing in the Windows execution environment declared by the native host, not on a Windows host (the verification rules):
+ * Use the declared Windows execution environment on both supported coordinators:
  * Remote SSH machine or Parallels guest machine. The entry, staging, and interactive sessions are all handled by the channel. This description focuses on the workload.
  * The probe will create a foreground window, install a keyboard hook, and perform real injection. It must run within the interactive session.
  */

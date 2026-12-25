@@ -130,7 +130,8 @@ const bridge: DesktopBridge = {
     openChannel: (avoidProvider) => ipcRenderer.invoke('voice:open-channel', avoidProvider),
     reconnectChannel: (runId) => ipcRenderer.invoke('voice:reconnect-channel', runId),
     openSpeech: (request) => ipcRenderer.invoke('voice:speech-open', request),
-    sendSpeechAudio: (runId, frame) => ipcRenderer.send('voice:speech-audio', runId, frame),
+    sendSpeechAudio: (runId, frame, offset) =>
+      ipcRenderer.send('voice:speech-audio', runId, frame, offset),
     finishSpeech: (runId, timeoutMs) => ipcRenderer.invoke('voice:speech-finish', runId, timeoutMs),
     abortSpeech: (runId) => ipcRenderer.send('voice:speech-abort', runId),
     onSpeechEvent: (listener) => subscribe('voice:speech-event', listener),

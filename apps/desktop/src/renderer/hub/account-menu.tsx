@@ -19,9 +19,11 @@ import './account-menu.css';
 
 export function AccountMenu({
   auth,
+  updateReady,
   onOpen,
 }: {
   auth: AuthState;
+  updateReady: boolean;
   onOpen(section: SettingsSection): void;
 }): ReactNode {
   const { t } = useDesktopLocalization();
@@ -86,11 +88,20 @@ export function AccountMenu({
                 key={id}
                 id={id}
                 textValue={label}
-                aria-label={label}
+                aria-label={
+                  id === 'about' && updateReady ? `${label} · ${t('alert.update_ready')}` : label
+                }
                 className="profile-link"
               >
                 <Icon />
                 <Label>{label}</Label>
+                {id === 'about' && updateReady && (
+                  <span
+                    role="img"
+                    aria-label={t('alert.update_ready')}
+                    className="size-2 rounded-full bg-accent"
+                  />
+                )}
                 {shortcut ? (
                   <Kbd
                     variant="light"

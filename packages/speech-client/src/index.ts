@@ -11,3 +11,4 @@ export { hedgeTicketRequest } from './ticket-hedge.js';
 export type { TicketAttemptVerdict, TicketHedgeOptions, TicketHedgeStats } from './ticket-hedge.js';
 export { VoiceRunLifetime } from './voice-run-lifetime.js';
 export { awaitPrimarySpeechReady } from './primary-ready.js';
+export { TranscriptCoverage } from './transcript-coverage.js';

@@ -51,6 +51,7 @@ import {
 import {
   mobilePolicy,
   mobileDownloadUrl,
+  openMobileUpdate,
   checkMobileActivation,
   probeNetworkAccess,
 } from '../services/api-client';
@@ -242,7 +243,7 @@ function AppRouter(): React.JSX.Element {
     }
   };
   const openUpdate = () => {
-    void Linking.openURL(updateUrl).catch(() => showAlert(translate(locale, '请稍后重试')));
+    void openMobileUpdate(updateUrl).catch(() => showAlert(translate(locale, '请稍后重试')));
   };
   useEffect(() => {
     checkMobileActivation();

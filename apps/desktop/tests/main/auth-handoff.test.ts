@@ -1,3 +1,4 @@
+import { persistedAuth } from '../support/auth-storage.js';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -14,7 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let userDataDir = '';
 
-vi.mock('electron', () => ({
+vi.mock('electron', async () => ({
+  ...(await import('../support/auth-storage.js')).mockStorage,
   app: {
     getPath: () => userDataDir,
     getLocale: () => 'en-US',
@@ -57,7 +59,7 @@ const PREFERENCES: MyPreferences = { ...DEFAULT_MY_PREFERENCES };
 function authFile(): { session: unknown; userId: string } | null {
   const file = path.join(userDataDir, 'auth.json');
   return existsSync(file)
-    ? (JSON.parse(readFileSync(file, 'utf8')) as { session: unknown; userId: string })
+    ? (persistedAuth(readFileSync(file, 'utf8')) as { session: unknown; userId: string })
     : null;
 }
 

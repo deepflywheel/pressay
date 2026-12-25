@@ -44,7 +44,7 @@ afterEach(() => {
   ).IS_REACT_ACT_ENVIRONMENT = false;
 });
 
-async function render(plan: 'free' | 'pro' | null = 'free'): Promise<void> {
+async function render(plan: 'free' | 'pro' | null = 'free', updateReady = false): Promise<void> {
   const auth: AuthState = {
     user: { id: '6e2e0000-0000-4000-8000-000000000003', email, createdAt: '2026-01-01T00:00:00Z' },
     signedIn: true,
@@ -61,7 +61,7 @@ async function render(plan: 'free' | 'pro' | null = 'free'): Promise<void> {
       : null,
   };
   await act(async () => {
-    root.render(createElement(AccountMenu, { auth, onOpen }));
+    root.render(createElement(AccountMenu, { auth, onOpen, updateReady }));
   });
 }
 
@@ -180,4 +180,13 @@ it('从账户菜单退出须二次确认，取消不退出，确认才通知主�
   expect(dialog()).toBeNull();
   expect(signOut).toHaveBeenCalledTimes(1);
   expect(onOpen).not.toHaveBeenCalled();
+});
+
+it('marks About only when the update can be installed', async () => {
+  await render('free', true);
+  await click(trigger());
+  const about = findAction(menu()!, '关于 Pressay · 更新已准备好');
+  expect(about.querySelector('[role="img"]')).not.toBeNull();
+  await click(about);
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith('about');
 });

@@ -81,9 +81,9 @@ describe('胶囊窗阻止激活', () => {
       'pressay-panel-activation.node',
     ]);
     expect(
-      resolvePanelActivationModulePath().endsWith(
-        '/native/mac-panel/pressay-panel-activation.node',
-      ),
+      resolvePanelActivationModulePath()
+        .replaceAll('\\', '/')
+        .endsWith('/native/mac-panel/pressay-panel-activation.node'),
     ).toBe(true);
   });
 });

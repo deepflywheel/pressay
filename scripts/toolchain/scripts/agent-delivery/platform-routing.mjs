@@ -99,9 +99,17 @@ export function probeAndroidToolchain({
     return probeFailure('宿主没有 Android SDK 或 JDK', error);
   }
   for (const executable of [
-    path.join(toolchain.androidSdk, 'platform-tools', 'adb'),
-    path.join(toolchain.androidSdk, 'emulator', 'emulator'),
-    path.join(toolchain.javaHome, 'bin', 'java'),
+    path.join(
+      toolchain.androidSdk,
+      'platform-tools',
+      process.platform === 'win32' ? 'adb.exe' : 'adb',
+    ),
+    path.join(
+      toolchain.androidSdk,
+      'emulator',
+      process.platform === 'win32' ? 'emulator.exe' : 'emulator',
+    ),
+    path.join(toolchain.javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java'),
   ]) {
     if (!existsSync(executable)) {
       return { available: false, reason: `Android 工具链缺少可执行文件：${executable}` };

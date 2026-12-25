@@ -377,10 +377,28 @@
     "zhHant": "目前版本的 Pressay 已停止支援。",
     "provenance": "curated"
   },
+  "mobile.update.available": {
+    "zhCN": "发现新版本 v{version}",
+    "en": "v{version} available",
+    "zhHant": "發現新版本 v{version}",
+    "provenance": "curated"
+  },
+  "mobile.update.open_failed": {
+    "zhCN": "无法打开更新页面",
+    "en": "Couldn’t open the update page",
+    "zhHant": "無法開啟更新頁面",
+    "provenance": "curated"
+  },
+  "mobile.update.checking": {
+    "zhCN": "检查中…",
+    "en": "Checking…",
+    "zhHant": "檢查中…",
+    "provenance": "curated"
+  },
   "mobile.update.action": {
-    "zhCN": "前往更新",
-    "en": "Update now",
-    "zhHant": "前往更新",
+    "zhCN": "去更新",
+    "en": "Update",
+    "zhHant": "去更新",
     "provenance": "curated"
   },
   "mobile.update.blocked_body": {
@@ -1782,9 +1800,9 @@
     "provenance": "curated"
   },
   "mobile.keyboard_return.more": {
-    "zhCN": "点左上角，或打开 App 切换器回到刚才的 App。",
-    "en": "Tap the top-left corner or open the App Switcher to go back to the previous app.",
-    "zhHant": "點左上角，或打開 App 切換器回到剛才的 App。",
+    "zhCN": "点左上角返回，或使用 App 切换器。",
+    "en": "Tap Back at the top left or use the App Switcher.",
+    "zhHant": "點左上角返回，或使用 App 切換器。",
     "provenance": "curated"
   },
   "mobile.history.show_all": {

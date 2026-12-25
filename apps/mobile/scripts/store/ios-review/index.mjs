@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installFrameworkSymbols, verifyFrameworks } from './frameworks.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.resolve(directory, '../../..');
@@ -331,6 +332,7 @@ export function checkArchive(config, head) {
   if (provenance.head !== head || provenance.digest !== archiveDigest) {
     throw new Error('Archive 不属于当前干净 HEAD 或内容已变更，重新归档');
   }
+  verifyFrameworks(archiveRoot(config), application);
   const identity = readFileSync(path.join(appRoot, 'ios/Config/Pressay.xcconfig'), 'utf8').match(
     /^DF_BUNDLE_PREFIX\s*=\s*(\S+)/mu,
   )?.[1];
@@ -386,12 +388,16 @@ function candidate() {
 export const beginIosArchive = candidate;
 
 /** Only archives are recorded when the build is successful and the HEAD remains unchanged throughout; uploading does not support older packages that do not conform to the version requirements. */
-export function completeIosArchive(started) {
+export async function completeIosArchive(started) {
+  const archive = archiveRoot(started.config);
+  const application = applicationInArchive(started.config);
+  await installFrameworkSymbols(archive);
+  verifyFrameworks(archive, application);
   const current = candidate();
   if (current.head !== started.head) throw new Error('归档期间候选 HEAD 变化');
   writeFileSync(
-    path.join(archiveRoot(current.config), 'ios-review-provenance.json'),
-    `${JSON.stringify({ head: current.head, digest: digestArchive(applicationInArchive(current.config)) })}\n`,
+    path.join(archive, 'ios-review-provenance.json'),
+    `${JSON.stringify({ head: current.head, digest: digestArchive(application) })}\n`,
   );
 }
 

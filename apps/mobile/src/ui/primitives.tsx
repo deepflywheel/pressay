@@ -45,7 +45,7 @@ import { IS_HARMONY } from '../native/platform';
 import { devlog } from '../services/devlog';
 import { Icon, type IconName } from './Icon';
 import { KeyboardInsetView, useKeyboardOverlap, useRevealEndOnKeyboard } from './KeyboardInsetView';
-import { useTheme, type Theme } from './theme';
+import { textSelection, useTheme, type Theme } from './theme';
 import { Text, translate, useLocale } from './i18n';
 
 /**
@@ -68,6 +68,7 @@ const InSheet = createContext(false);
 export function Screen({
   children,
   style,
+  surface = false,
   scrollEnabled = true,
   onScrollBeginDrag,
   backdrop = false,
@@ -87,6 +88,7 @@ export function Screen({
    */
   floating?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  surface?: boolean;
   scrollEnabled?: boolean;
   onScrollBeginDrag?: () => void;
   backdrop?: boolean | number;
@@ -113,7 +115,7 @@ export function Screen({
   const uncountedOverlap = useKeyboardOverlap(scrollFrame, { missedBySystemOnly: true });
   useRevealEndOnKeyboard(scroll, revealEndOnKeyboard && !fixed);
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={[styles.safe, surface && { backgroundColor: theme.surface }]}>
       {backdrop ? (
         <Landscape
           scene="footer"
@@ -229,6 +231,7 @@ export function Button({
   accessibilityLabel,
   onPress,
   variant = 'primary',
+  accent = false,
   size,
   disabled = false,
   loading = false,
@@ -240,6 +243,7 @@ export function Button({
   label: string;
   accessibilityLabel?: string;
   onPress(): void;
+  accent?: boolean;
   variant?: 'primary' | 'secondary' | 'tertiary' | 'ghost' | 'outline' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   disabled?: boolean;
@@ -271,7 +275,7 @@ export function Button({
       onPress={onPress}
       size={size ?? 'md'}
       style={[
-        variant === 'primary' && { backgroundColor: theme.foreground },
+        variant === 'primary' && { backgroundColor: accent ? theme.accent : theme.foreground },
         variant === 'outline' && { backgroundColor: theme.surface, borderColor: theme.border },
         { minHeight: size === 'sm' ? 36 : 48, borderRadius: 999 },
         style,
@@ -289,7 +293,13 @@ export function Button({
       ) : (
         icon
       )}
-      <HeroButton.Label style={variant === 'primary' ? { color: theme.surface } : undefined}>
+      <HeroButton.Label
+        style={
+          variant === 'primary'
+            ? { color: accent ? theme.accentForeground : theme.surface }
+            : undefined
+        }
+      >
         {text}
       </HeroButton.Label>
       {!loading && trailingIcon}
@@ -380,6 +390,7 @@ export function Field({
   const inSheet = useContext(InSheet);
   return (
     <Input
+      {...textSelection(theme)}
       autoCapitalize={prose ? 'sentences' : 'none'}
       autoCorrect={prose}
       autoFocus={autoFocus}

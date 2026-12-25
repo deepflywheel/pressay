@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test, expect, vi } from 'vitest';
+import { releaseTestFiles } from '../../config/vitest.release.config.mjs';
 import { verificationStep } from '../toolchain/scripts/verification.mjs';
 import {
   plan as verificationPlan,
@@ -16,6 +17,7 @@ import { mobileNativeChecks } from '../../apps/mobile/scripts/verification/test-
 // The plans below state their platforms explicitly, so the inherited value must not leak into them.
 beforeEach(() => {
   vi.stubEnv('DF_PRESSAY_RELEASE_PLATFORMS', undefined);
+  vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', undefined);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -295,4 +297,44 @@ test('发布验收仅在外部契约可核验且未变时续跑，执行中变�
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('完整回归和含 macOS 的发布校验背景图，Windows 与安卓联合发布只移除该图像测试', () => {
+  const dmg = 'scripts/artwork/generate-dmg-artwork.test.ts';
+  const full = releaseTestFiles(null);
+  expect(full).toContain(dmg);
+  expect(releaseTestFiles(['windows', 'macos'])).toEqual(full);
+  expect(releaseTestFiles(['windows', 'android'])).toEqual(full.filter((file) => file !== dmg));
+});
+
+test('Windows 和 macOS 均可调度安装验收，拒绝未知宿主及未证明安全的安装目标', async () => {
+  const { assertWindowsCoordinator, assertCleanInstallTarget } =
+    await import('../../apps/desktop/scripts/windows-package/run-windows-package-probe.mjs');
+  for (const host of ['win32', 'darwin'])
+    expect(() => assertWindowsCoordinator(host)).not.toThrow();
+  expect(() => assertWindowsCoordinator('linux')).toThrow(/调度节点/u);
+  await expect(assertCleanInstallTarget({ run: async () => ({ stdout: '' }) })).rejects.toThrow(
+    /未确认/u,
+  );
+  const run = vi.fn(async () => ({ stdout: 'DF_PRESSAY_TARGET_CLEAN\r\n' }));
+  await assertCleanInstallTarget({ run });
+  expect(run).toHaveBeenCalledWith(
+    expect.stringContaining('guest_precondition_contains_pressay_installation'),
+    expect.objectContaining({ interactive: true }),
+  );
+});
+
+test('发布计划的平台限制仅传给产品检查，普通验证与 PR 不继承该限制', () => {
+  expect(
+    verificationPlan({ platforms: null })[0].environment?.DF_PRESSAY_RELEASE_PLATFORMS,
+  ).toBeUndefined();
+  vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', 'windows,android');
+  expect(verificationPlan({ platforms: null })[0].environment.DF_PRESSAY_RELEASE_PLATFORMS).toBe(
+    'android,windows',
+  );
+  expect(
+    verificationPlan({ purpose: 'pr', platforms: null, packages }).some(
+      (s) => s.environment?.DF_PRESSAY_RELEASE_PLATFORMS,
+    ),
+  ).toBe(false);
 });

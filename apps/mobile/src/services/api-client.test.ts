@@ -23,12 +23,15 @@ import {
   CLIENT_EVENT_ORIGIN,
   executeCommand,
   createVoiceRun,
+  grantSpeechFile,
   resetPendingVoiceRunRequestId,
   deleteAccount,
   deleteSession,
   getClientPolicy,
   probeNetworkAccess,
   mobilePolicy,
+  openMobileUpdate,
+  checkMobileActivation,
   getAvatar,
   getMe,
   listDictionaryEntries,
@@ -598,6 +601,79 @@ describe('实时票据对冲（hedgeTicketRequest）', () => {
       ([, init]) => (JSON.parse(init.body as string) as { requestId: string }).requestId,
     );
 
+  it('iOS 共享连接无响应时第二次领票改用独立会话，沿用身份和剩余预算并取消首发', async () => {
+    vi.useFakeTimers();
+    resetPendingVoiceRunRequestId();
+    fetchMock.mockImplementation(hangUntilAborted);
+    const ticket = {
+      runId: EVENT_ID,
+      ticket: 't'.repeat(32),
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      channelPath: '/ws/speech/runs/' + EVENT_ID,
+      providerGrant: null,
+    };
+    const send = vi
+      .fn()
+      .mockResolvedValue({ status: 200, headers: '{}', body: JSON.stringify(ticket) });
+    const spy = vi
+      .spyOn(mobileRuntime, 'isolatedGrantTransport', 'get')
+      .mockReturnValue({ send, cancel: vi.fn() });
+    try {
+      const result = createVoiceRun('token', undefined, false, undefined, true);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(send).toHaveBeenCalledOnce();
+      await expect(result).resolves.toEqual(ticket);
+      const [url, first] = fetchMock.mock.calls[0]!;
+      expect(send).toHaveBeenCalledWith(
+        expect.stringMatching(/^grant:/),
+        url,
+        expect.objectContaining({ authorization: 'Bearer token', 'x-df-speech-flow': 'segmented' }),
+        first.body,
+        7500,
+      );
+      expect(first.signal?.aborted).toBe(true);
+      expect(fetchMock).toHaveBeenCalledOnce();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('iOS 原生文件授权先于 JS 定时器超时，保留传输超时分类且不重复申请', async () => {
+    const send = vi.fn().mockResolvedValue({ timedOut: true });
+    const spy = vi
+      .spyOn(mobileRuntime, 'isolatedGrantTransport', 'get')
+      .mockReturnValue({ send, cancel: vi.fn() });
+    try {
+      await expect(grantSpeechFile('token', { requestId: EVENT_ID })).rejects.toMatchObject({
+        timedOut: true,
+      });
+      expect(send).toHaveBeenCalledOnce();
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('iOS 文件授权仅发一次独立请求，取消时中止对应原生任务', async () => {
+    const send = vi.fn().mockImplementation(() => new Promise(() => undefined));
+    const cancel = vi.fn().mockResolvedValue(undefined);
+    const spy = vi
+      .spyOn(mobileRuntime, 'isolatedGrantTransport', 'get')
+      .mockReturnValue({ send, cancel });
+    try {
+      const controller = new AbortController();
+      const result = grantSpeechFile('token', { requestId: EVENT_ID }, controller.signal);
+      controller.abort();
+      await expect(result).rejects.toBeInstanceOf(NoResponseError);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledOnce();
+      expect(send.mock.calls[0]?.[1]).toMatch(/\/speech\/files\/grant$/);
+      expect(cancel).toHaveBeenCalledWith(send.mock.calls[0]?.[0]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('2.5 秒无回应即并发第二次，同一 requestId；服务端回应即收口并中止落后的尝试', async () => {
     vi.useFakeTimers();
     resetPendingVoiceRunRequestId();
@@ -699,4 +775,18 @@ it('头像请求仅携带当前账户凭据访问 Pressay 并读取二进制图�
   const [url, options] = fetchMock.mock.calls[0]!;
   expect(new URL(url).pathname).toBe('/api/v1/me/avatar');
   expect(new Headers(options.headers).get('authorization')).toBe('Bearer token');
+});
+
+it('rechecks once after an explicit store visit and resumes automatic checks', async () => {
+  const check = vi.spyOn(mobilePolicy, 'check').mockResolvedValue(null);
+  const open = vi.spyOn(mobileRuntime, 'openUrl').mockResolvedValue(undefined);
+  try {
+    await openMobileUpdate('https://apps.apple.com/app/id6793432219');
+    checkMobileActivation();
+    checkMobileActivation();
+    expect(check.mock.calls).toEqual([['manual'], ['auto']]);
+  } finally {
+    open.mockRestore();
+    check.mockRestore();
+  }
 });

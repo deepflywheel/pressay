@@ -170,7 +170,7 @@
     "verify:attestation": "pnpm --filter \"@pressay/mobile^...\" --filter \"@pressay/desktop^...\" --sort --if-present run build && node scripts/runtime/run-local.mjs --script test:release && node scripts/runtime/run-local.mjs --script verify:attestation:bundles",
     "verify:attestation:bundles": "pnpm --filter @pressay/mobile run test:bundle-scope && pnpm --filter @pressay/desktop run test:bundle-scope",
     "verify:attestation:prepared": "node scripts/runtime/run-local.mjs --script test:release && node scripts/runtime/run-local.mjs --script verify:attestation:bundles",
-    "verify:repository": "node --test tests/repository/*.test.mjs",
+    "verify:repository": "node scripts/verification/repository.mjs",
     "ops:host-vm:provision": "node scripts/toolchain/scripts/host-vm/provision.mjs",
     "ops:e2e-vm": "bash scripts/toolchain/scripts/e2e-vm/df-macos-e2e",
     "ops:windows-host": "node scripts/toolchain/scripts/windows-host/cli.mjs",

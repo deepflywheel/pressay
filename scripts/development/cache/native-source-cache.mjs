@@ -282,7 +282,11 @@ export async function prepareGitSource(
     privateDirectory(path.dirname(directory), root);
     const exists = fs.existsSync(path.join(directory, '.git'));
     const cache = await gitObjects(source, root, exists ? directory : legacyDirectory);
-    const working = exists ? directory : `${directory}.${randomUUID()}.tmp`;
+    // Nested submodules append a working directory at each depth. Allocate
+    // a short sibling atomically so Git for Windows can still enter the path.
+    const working = exists
+      ? directory
+      : fs.mkdtempSync(path.join(path.dirname(directory), '.git-src-'));
     try {
       if (exists) {
         const commit = await git(['-C', directory, 'rev-parse', 'HEAD']);

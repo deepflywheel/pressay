@@ -1,9 +1,9 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import {
@@ -26,7 +26,7 @@ test('资源锁子进程继承调用方给出的产品环境', (t) => {
     ['-e', 'process.stdout.write(process.env.DF_TEST_PRODUCT_STATE)'],
     {
       cwd: root,
-      resources: process.platform === 'darwin' ? ['worktree'] : [],
+      resources: ['darwin', 'win32'].includes(process.platform) ? ['worktree'] : [],
       env: { ...process.env, DF_TEST_PRODUCT_STATE: '/product/local-state' },
       stdio: 'pipe',
       encoding: 'utf8',
@@ -124,8 +124,8 @@ test('workload 拒绝缺少、无关、已退出的父进程资源归属', () =>
   );
 });
 
-test('真实 lockf 父进程可核验，本机其他进程持锁不能替代父 runner', (t) => {
-  if (process.platform !== 'darwin') return;
+test('真实持锁父进程可核验，本机其他进程持锁不能替代父 runner', (t) => {
+  if (!['darwin', 'win32'].includes(process.platform)) return;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'df-lock-context-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   assert.notEqual(
@@ -168,6 +168,47 @@ test('通用命名保留既有全机锁和 worktree 锁文件身份', () => {
   );
   assert.equal(
     path.basename(resourceLockPath('worktree', '/work/a')),
-    'deepflywheel-pressay-worktree-d7f9747246691548.lock',
+    process.platform === 'win32'
+      ? 'deepflywheel-pressay-worktree-' +
+          createHash('sha256')
+            .update(path.resolve('/work/a').toLowerCase())
+            .digest('hex')
+            .slice(0, 16) +
+          '.lock'
+      : 'deepflywheel-pressay-worktree-d7f9747246691548.lock',
+  );
+});
+
+test('两个 Windows 调度器以相反顺序申请相同资源时串行运行且保留退出码', async (t) => {
+  if (process.platform !== 'win32') return;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'df-lock-race-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const token = path.basename(root).toLowerCase();
+  const url = new URL(
+    '../../scripts/toolchain/scripts/agent-delivery/resource-locks.mjs',
+    import.meta.url,
+  );
+  const launch = (resources) =>
+    new Promise((resolve, reject) => {
+      const work =
+        "const fs = require('fs'); fs.writeFileSync('active','1',{flag:'wx'});setTimeout(()=>{fs.unlinkSync('active');process.exit(17)},650)";
+      const source =
+        'import {spawnWithResourceLocks as run} from ' +
+        JSON.stringify(url.href) +
+        ";process.exit(run(process.execPath,['-e'," +
+        JSON.stringify(work) +
+        '],{cwd:process.cwd(),resources:' +
+        JSON.stringify(resources) +
+        '}).status ?? 1)';
+      const child = spawn(process.execPath, ['--input-type=module', '-e', source], {
+        cwd: root,
+        windowsHide: true,
+      });
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+  assert.deepEqual(
+    await Promise.all([launch([token, 'worktree']), launch(['worktree', token])]),
+    [17, 17],
   );
 });

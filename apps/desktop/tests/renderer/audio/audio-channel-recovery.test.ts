@@ -149,7 +149,7 @@ describe('pressay-rf-2026-10-22-2 稳定文字恢复与终态裁决', () => {
   const stable = () =>
     speech.emit({ runId: 'run-1', type: 'final', text: '完整原话。', language: 'zh' });
 
-  it('整理超时恢复稳定原话，partial 与迟到终稿均不能追加或再次交付', async () => {
+  it('临时文字已被稳定稿替代，整理超时恢复稳定原话且迟到终稿不再交付', async () => {
     const events = callbacks();
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
     const connecting = channel.connect(ticket());
@@ -163,8 +163,8 @@ describe('pressay-rf-2026-10-22-2 稳定文字恢复与终态裁决', () => {
       });
     }
     sendFrame(channel);
-    stable();
     speech.emit({ runId: 'run-1', type: 'partial', text: '未确认尾巴' });
+    stable();
 
     expect(events.onStableTranscript).toHaveBeenCalledExactlyOnceWith('完整原话。');
     channel.stop();
@@ -237,7 +237,7 @@ describe('pressay-rf-2026-10-22-2 稳定文字恢复与终态裁决', () => {
       expect(events.onRuntime).toHaveBeenCalledWith(
         expect.objectContaining({
           event: 'recovery_decision',
-          stage: 'refine',
+          stage: kind === 'command' ? 'refine' : 'asr_finish',
           action: 'fail',
         }),
       );
@@ -359,7 +359,7 @@ describe('pressay-rf-2026-10-22-2 稳定文字恢复与终态裁决', () => {
     );
   });
 
-  it('供应商认收字节不一致时仍保全 stable final，并忽略随后正常 finish', async () => {
+  it('供应商认收字节不一致且无文件恢复时，保留稳定历史但禁止直写并忽略迟到结束', async () => {
     let finish!: (result: 'finalized') => void;
     speech.finish.mockImplementationOnce(
       () =>
@@ -389,13 +389,15 @@ describe('pressay-rf-2026-10-22-2 稳定文字恢复与终态裁决', () => {
     finish('finalized');
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(events.onError).not.toHaveBeenCalled();
-    expect(stops(socket)).toHaveLength(1);
+    expect(events.onStableTranscript).toHaveBeenCalledWith('完整原话。');
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
+    expect(stops(socket)).toHaveLength(0);
     expect(events.onRuntime).toHaveBeenCalledWith(
       expect.objectContaining({
         event: 'recovery_decision',
         reason: 'audio_mismatch',
-        action: 'truncate',
+        action: 'fail',
       }),
     );
   });

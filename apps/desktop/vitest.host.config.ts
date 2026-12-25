@@ -7,7 +7,8 @@ import { defineConfig } from 'vitest/config';
 
 import { testAliases } from './vitest.aliases.js';
 
-if (process.platform !== 'darwin') {
+// Listing the file inventory is cross-platform. Running the helper still requires macOS.
+if (process.argv[2] !== 'list' && process.platform !== 'darwin') {
   throw new Error(
     'vitest.host.config.ts 只验证 macOS helper；Windows 必须运行 test:windows-host，禁止静默计绿',
   );

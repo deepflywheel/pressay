@@ -14,7 +14,11 @@ import {
   powerShellQuote,
   windowsHostDependencyPowerShell,
 } from '../../../scripts/toolchain/scripts/windows-host/powershell.mjs';
-import { runWindowsPackageProbe } from '../../../apps/desktop/scripts/windows-package/run-windows-package-probe.mjs';
+import {
+  assertWindowsCoordinator,
+  assertCleanInstallTarget,
+  runWindowsPackageProbe,
+} from '../../../apps/desktop/scripts/windows-package/run-windows-package-probe.mjs';
 import {
   appRoot,
   packageVersion,
@@ -42,11 +46,7 @@ import {
  * Run the probe in the interactive session. The installation, building, packaging, and signing are all completed locally on the execution machine (scripts/windows-package/windows-native-build.mjs).
  * Host no longer packs for Windows, nor signs each PE individually.
  */
-if (process.platform !== 'darwin') {
-  throw new Error(
-    '离线 Windows 安装器门禁由 macOS 宿主编排，并在本机声明的 Windows 执行环境本机构建',
-  );
-}
+assertWindowsCoordinator();
 
 const NATIVE_BUILD_MARKER = 'PRESSAY_WINDOWS_NATIVE_BUILD:';
 const gitRoot = path.resolve(appRoot, '../..');
@@ -75,6 +75,8 @@ if (phase === 'all' || phase === 'check' || phase === 'verify') {
     )
       throw new Error('Windows 准备环境已失效');
     if (phase !== 'check') {
+      await session.assertInteractiveSession();
+      await assertCleanInstallTarget(session);
       sentinel = await prepareLegacySubjectSentinel();
       await runWindowsPackageProbe(session, {
         manifest: prepared.manifest,
@@ -176,23 +178,11 @@ Write-Output ('PRESSAY_WINDOWS_SIGNTOOLS:' + ($tools | ConvertTo-Json -Compress)
 }
 
 async function prepare() {
-  // No Windows artifacts are generated on the host anymore, but the old installer and manifest left over from the early host build must be disabled first.
-  // Any pre-condition failure shall not be considered a current candidate.
-  cleanWindowsPackageOutput({
-    packageRoot: windowsTestPackageRoot,
-    installer: windowsTestInstaller,
-    manifest: windowsTestPackageManifest,
-    extraArtifacts: [windowsTestX64PayloadArchive, windowsTestUpdateRoot],
-  });
-
   certificateIdentity = createWindowsTestCertificateIdentity();
   // The entry and restoration of the execution environment are uniquely managed by the windows-host channel. Having one instance means having one set of power state assumptions.
   session = await openWindowsHost();
   let environment;
   const pending = `${preparationRoot}.pending-${process.pid}`;
-  fs.rmSync(preparationRoot, { recursive: true, force: true });
-  fs.rmSync(pending, { recursive: true, force: true });
-  fs.mkdirSync(pending, { recursive: true });
   let preparation = null;
   certificateThumbprint = null;
   let legacySubjectSentinelThumbprint = null;
@@ -201,6 +191,19 @@ async function prepare() {
   try {
     environment = await preparationEnvironment(session);
     await session.assertInteractiveSession();
+    await assertCleanInstallTarget(session);
+    // No Windows artifacts are generated on the host anymore, but the old installer and manifest left over from the early host build must be disabled first.
+    // Any pre-condition failure shall not be considered a current candidate.
+    cleanWindowsPackageOutput({
+      packageRoot: windowsTestPackageRoot,
+      installer: windowsTestInstaller,
+      manifest: windowsTestPackageManifest,
+      extraArtifacts: [windowsTestX64PayloadArchive, windowsTestUpdateRoot],
+    });
+
+    fs.rmSync(preparationRoot, { recursive: true, force: true });
+    fs.rmSync(pending, { recursive: true, force: true });
+    fs.mkdirSync(pending, { recursive: true });
     execFileSync(
       process.execPath,
       ['./scripts/windows-package/run-windows-package-probe.mjs', '--validate-script'],

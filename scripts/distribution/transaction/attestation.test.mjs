@@ -488,6 +488,7 @@ function fixture({ registry = REGISTRY, internal = false, files = {} } = {}) {
     return git('rev-parse', 'HEAD');
   };
   git('init', '-q', '-b', 'main');
+  git('config', 'core.autocrlf', 'false');
   const cut = commit('base', {
     [BUNDLE_SCOPE_FILE]: registry,
     [CASES_FILE]: registry,

@@ -60,7 +60,7 @@ it('内部 TestFlight 也在任何构建和上传之前阻断条款失败', asyn
   );
   expect(probes.spawn).toHaveBeenCalledOnce();
   expect(probes.spawn.mock.calls[0][1].slice(0, 2)).toEqual([
-    expect.stringMatching(/ios-review\/index\.mjs$/u),
+    expect.stringMatching(/ios-review[\\/]index\.mjs$/u),
     'source',
   ]);
 });
@@ -120,7 +120,7 @@ it('iOS 归档将产品内钥匙串交给 Xcode，描述文件经 App Store Conn
     );
     expect(args.some((arg) => arg.includes('TemporaryStateManager'))).toBe(false);
     const archive = args[args.indexOf('-archivePath') + 1];
-    expect(archive).toMatch(/artifacts\/mobile\/ios\/Pressay-/u);
+    expect(archive).toMatch(/artifacts[\\/]mobile[\\/]ios[\\/]Pressay-/u);
     expect(archive).not.toContain('/products/products/');
   } finally {
     vi.doUnmock('../../../../scripts/toolchain/scripts/store-release/apple-credentials.mjs');

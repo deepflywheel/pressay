@@ -1,3 +1,4 @@
+import { protectNewPath } from '../../scripts/distribution/private-path.mjs';
 import assert from 'node:assert/strict';
 import {
   chmodSync,
@@ -345,7 +346,9 @@ test('SSH 驱动的暂存区落在 stagingRoot 下，push 建远程目录后 scp
   const keys = mkdtempSync(path.join(tmpdir(), 'df-ssh-keys-'));
   try {
     const identityFile = path.join(keys, 'id_ed25519');
-    writeFileSync(identityFile, 'key', { mode: 0o600 });
+    writeFileSync(identityFile, '', { mode: 0o600 });
+    protectNewPath(identityFile);
+    writeFileSync(identityFile, 'key');
     const commands = [];
     const driver = createSshDriver(
       { ...sshDeclaration, identityFile },

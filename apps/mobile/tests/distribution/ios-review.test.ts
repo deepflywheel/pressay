@@ -212,7 +212,7 @@ it('HEAD、版本、build、条款正文、新增编号或 Archive 变化使旧�
 
 it('不存在、空文件、越界和符号链接逃逸不能充当检查证据', () => {
   writeFileSync(path.join(base, 'empty.txt'), '');
-  symlinkSync('/etc/hosts', path.join(base, 'outside.txt'));
+  symlinkSync(path.resolve('package.json'), path.join(base, 'outside.txt'));
   for (const evidence of [
     [],
     ['missing'],
@@ -314,7 +314,7 @@ it('实际包内容、路径或符号链接目标变化均改变 Archive 摘要'
   symlinkSync('proof.txt', path.join(base, 'link'));
 
   expect(digestArchive(base)).not.toBe(second);
-  symlinkSync('/etc/hosts', path.join(base, 'escape'));
+  symlinkSync(path.resolve('package.json'), path.join(base, 'escape'));
 
   expect(() => digestArchive(base)).toThrow(/越出/u);
 });

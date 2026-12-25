@@ -132,17 +132,18 @@ describe('键盘回程示意图', () => {
   it('用手机底边提示滑动方向，展开返回帮助不改变麦克风状态', () => {
     const renderer = render('sustained');
     const root = renderer.root;
-    expect(root.findByType(BrandMark).props.size).toBe(49);
-    expect(root.findByType(Wordmark).props.height).toBe(22);
+    expect(root.findByType(BrandMark).props.size).toBe(58);
+    expect(root.findAllByType(Wordmark)).toHaveLength(0);
     expect(texts(root)).toContain('沿屏幕底边向右滑动');
     const button = root.find(
       (node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'button',
     );
-    const hint = '点左上角，或打开 App 切换器回到刚才的 App。';
+    const hint = '点左上角返回，或使用 App 切换器。';
     expect(texts(root)).not.toContain(hint);
     act(() => button.props.onPress());
     expect(button.props.accessibilityState.expanded).toBe(true);
     expect(texts(root)).toContain(hint);
+    expect(texts(root)).not.toContain('点按开始连续口述，再次点按停止。');
     expect(texts(statusRow(root))).toEqual(['麦克风已开启，回去后开始说话']);
     act(() => button.props.onPress());
     expect(button.props.accessibilityState.expanded).toBe(false);

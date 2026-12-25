@@ -374,7 +374,15 @@ export function plan({
     return commands;
   }
   if (profile === 'default' && purpose === 'development') {
-    const check = fromGate(pressayGateById('default'));
+    // The outer development entry never accepts release flags. Forward the
+    // plan only to the product checks, without changing PR or gate selection.
+    const requested = parsePressayReleasePlatforms(process.env.DF_PRESSAY_RELEASE_CHECKS);
+    const check = fromGate(
+      pressayGateById('default'),
+      requested === null
+        ? undefined
+        : { DF_PRESSAY_RELEASE_PLATFORMS: requested.join(',') || 'none' },
+    );
     // Only an ordinary full verification opts in. A release, explicit gate or
     // host-specific plan never consumes the PR receipts through this path.
     return [

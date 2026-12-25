@@ -96,6 +96,10 @@ def reauthSignalFixture = file("${rootDir}/../../../packages/contracts/fixtures/
 def wordCountFixture = file("${rootDir}/../../../packages/word-count/fixtures/cases.json")
 def spokenLanguagesFixture = file("${rootDir}/../../../packages/contracts/fixtures/spoken-languages.json")
 def requiresReleaseSigning = { taskName ->
+    // 编译、单测和 lint 共用这三个中间任务，只生成资源或类库，不产生 APK/AAB。
+    if (taskName in ["packageReleaseResources", "bundleReleaseClassesToCompileJar", "bundleReleaseClassesToRuntimeJar"]) {
+        return false
+    }
     def lower = taskName.toLowerCase()
     (lower.contains("release") || lower.contains("developmentplay")) && ["assemble", "bundle", "package", "sign", "publish", "upload"].any { lower.startsWith(it) }
 }
@@ -127,6 +131,10 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+    }
+
     namespace "com.deepflywheel.pressay"
     // The official APK is a universal package for all four ABI formats and can be directly downloaded by users: The native libraries are not compressed by default.
     // The download size is approximately 160 MB; after compression, it is about 70 MB. During installation, only the libraries for the current ABI are extracted, and the installation size (approximately 108 MB) is smaller than the uncompressed package.
@@ -141,8 +149,8 @@ android {
         applicationId "com.deepflywheel.pressay"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 18
-        versionName "1.8.0"
+        versionCode 19
+        versionName "1.8.1"
         // Official Login Re-entry Protocol: Debug connect to 127.0.0.1 development site at pressay-dev.
         // When installing with Release, the system will not present a two-choice option; the rollback will only affect the installation initiated in the process.
         manifestPlaceholders = [usesCleartextTraffic: "false", authCallbackScheme: "pressay"]
@@ -307,6 +315,12 @@ tasks.register("verifyReleaseSigningGuard") {
         assert !requiresReleaseSigning("clean")
         assert !requiresReleaseSigning("cleanRelease")
         assert !requiresReleaseSigning("testReleaseUnitTest")
+        assert !requiresReleaseSigning("packageReleaseResources")
+        assert !requiresReleaseSigning("bundleReleaseClassesToCompileJar")
+        assert !requiresReleaseSigning("bundleReleaseClassesToRuntimeJar")
+        assert requiresReleaseSigning("packageRelease")
+        assert requiresReleaseSigning("signReleaseBundle")
+        assert requiresReleaseSigning("publishRelease")
         assert requiresReleaseSigning("assembleRelease")
         assert requiresReleaseSigning("bundleRelease")
         assert requiresReleaseSigning("packageReleaseBundle")
@@ -322,6 +336,7 @@ tasks.register("verifyReleaseSigningGuard") {
 }
 
 dependencies {
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"
     implementation "androidx.sqlite:sqlite-bundled:2.6.2"
     implementation "com.android.billingclient:billing:8.3.0"
     implementation project(':audio')

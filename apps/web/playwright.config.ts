@@ -19,7 +19,7 @@ export default defineConfig({
       // Playwright owns the preview process, so prevent Astro from detaching it in agent sessions.
       ASTRO_PREVIEW_BACKGROUND: '1',
       DF_PLAYWRIGHT_SERVER_OWNER: String(process.pid),
-      DF_PLAYWRIGHT_SERVER_COMMAND: `./node_modules/.bin/astro preview --host 127.0.0.1 --port ${port}`,
+      DF_PLAYWRIGHT_SERVER_COMMAND: `node node_modules/astro/bin/astro.mjs preview --host 127.0.0.1 --port ${port}`,
     },
     url: `http://127.0.0.1:${port}/en/`,
     reuseExistingServer: false,

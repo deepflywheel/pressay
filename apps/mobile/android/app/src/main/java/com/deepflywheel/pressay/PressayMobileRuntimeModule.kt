@@ -471,7 +471,7 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
       return
     }
     val blocker = PressayCapturePrerequisites.inspect(context).blocker()
-    if (blocker != null) {
+    if (blocker != null || context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
       promise.reject("permission_required", nativeStrings.get(R.string.error_permission_required))
       return
     }

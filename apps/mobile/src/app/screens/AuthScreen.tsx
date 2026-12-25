@@ -14,11 +14,12 @@ import { mobileRuntime } from '../../native/mobile-runtime';
 import { deleteSession, requestEmailOtp, signInWithEmail } from '../../services/api-client';
 import { NoResponseError, clientActionOf, userFacingErrorKey } from '../../services/api-error';
 import { abandonBrowserLogin, signInWithWebsite } from '../../services/browser-login';
+import { useMobileUpdate } from '../../ui/use-mobile-update';
 import { checkForMobileUpdate } from '../../ui/check-for-mobile-update';
 import { Icon } from '../../ui/Icon';
 import { OTP_INPUT_PLATFORM_PROPS } from '../../ui/otp-input';
 import { BrandMark, Button, ErrorText, Heading, Screen, TextLink } from '../../ui/primitives';
-import { useTheme, type Theme } from '../../ui/theme';
+import { textSelection, useTheme, type Theme } from '../../ui/theme';
 import { localizedWebUrl, Text, translate, useLocale } from '../../ui/i18n';
 
 type Pending = 'google' | 'apple' | 'send' | 'verify';
@@ -27,6 +28,7 @@ const digits = (value: string) => value.replace(/\D/gu, '');
 export function AuthScreen(): React.JSX.Element {
   const { dispatch } = useApp();
   const locale = useLocale();
+  const { offer } = useMobileUpdate();
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [busy, setBusy] = useState<Pending | null>(null);
@@ -197,6 +199,7 @@ export function AuthScreen(): React.JSX.Element {
           <View style={styles.form}>
             <View style={styles.field}>
               <Input
+                {...textSelection(theme)}
                 accessibilityLabel={translate(locale, 'mobile.auth.email')}
                 accessibilityHint={emailError}
                 isInvalid={emailInvalid}
@@ -268,10 +271,10 @@ export function AuthScreen(): React.JSX.Element {
       {!challenge && (
         <View style={styles.footer}>
           <TextLink
-            label="mobile.update.check"
-            onPress={() => void checkForMobileUpdate(locale)}
+            label={offer ? 'mobile.update.action' : 'mobile.update.check'}
+            onPress={() => void checkForMobileUpdate(locale, offer)}
             size="sm"
-            labelStyle={styles.updateLabel}
+            labelStyle={[styles.updateLabel, offer && { color: theme.accent }]}
           />
           <View style={styles.terms}>
             <Text

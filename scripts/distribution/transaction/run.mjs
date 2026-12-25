@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import {
   cpSync,
-  lstatSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -10,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { isPrivatePath } from '../private-path.mjs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -769,9 +769,7 @@ function assertAudio(audio, commandAudio) {
 export function releaseProbeToken(m, env = process.env) {
   const file = m.rehearse ? env.DF_PRESSAY_DRILL_AUTH_PATH : env.DF_PRESSAY_PROBE_AUTH_PATH;
   if (!file || !path.isAbsolute(file)) throw new Error('未设置专用探针会话绝对路径');
-  const info = lstatSync(file);
-  if (!info.isFile() || info.mode & 0o077 || info.uid !== process.getuid())
-    throw new Error('探针会话必须是当前用户独占的普通文件');
+  if (!isPrivatePath(file)) throw new Error('探针会话必须是当前用户独占的普通文件');
   const auth = readJSON(file);
   if (
     auth.origin !== apiOrigin(m) ||

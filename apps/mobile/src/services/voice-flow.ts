@@ -11,6 +11,7 @@ import {
   type SpeechStream,
 } from '@deepflywheel/speech/client';
 import {
+  TranscriptCoverage,
   VoiceRunLifetime,
   ProviderCooldown,
   createPcmSpeechStream,
@@ -223,6 +224,8 @@ export class VoiceRun {
   private asrWinner: 'realtime' | 'file' | null = null;
   private processedAudioMs = 0;
   private capturedSamples = 0;
+  private readonly coverage = new TranscriptCoverage(BOUNDARY_SILENCE.length / PCM_BYTES_PER_MS);
+  private unsafeRealtime = false;
   private recordedSamples = 0;
   private stoppedAt: number | null = null;
   private filePending = false;
@@ -267,6 +270,8 @@ export class VoiceRun {
   private preparePromise: Promise<void> | null = null;
   private confirmPromise: Promise<void> | null = null;
   private captureStopped = false;
+  // Capture stops before the native seal resolves. Only stop() may route the tail until then.
+  private captureSealed = false;
   private captureDrain: { samples: number; settle: (drained: boolean) => void } | null = null;
   private pendingAudio = new Uint8Array(0);
   private capturedFrameCount = 0;
@@ -471,7 +476,7 @@ export class VoiceRun {
       this.clearConnectTimer();
       this.clearFallbackTimer();
       this.prebuffer.clear();
-      if (this.stopRequested && this.captureStopped) void this.recoverFile();
+      if (this.captureSealed) void this.recoverFile();
       return;
     }
     if (this.settled) {
@@ -518,18 +523,17 @@ export class VoiceRun {
       this.asr.reportRealtime('stream');
       this.prebuffer.flush((chunk) => this.sendSpeechAudio(new Uint8Array(chunk)));
       if (this.settled) return;
-      if (this.stopRequested && this.captureStopped) void this.finishSpeechAndStop();
+      if (this.captureSealed) void this.finishSpeechAndStop();
       else this.emit(this.currentPhase);
     } catch (error) {
       if (this.settled || this.fileRecoveryRequired || this.asrWinner) return;
-      if (
+      // The business socket and recognizer open in parallel. Only provider failures affect future grants.
+      const providerFailed =
         !(error instanceof PressayChannelConnectionError) &&
         !(error instanceof AudioEncodingError) &&
         !(error instanceof ApiError) &&
-        !this.sentAnyAudio &&
-        !this.fallbackAttempted &&
-        this.currentProvider
-      ) {
+        !this.audioEncodingFailed;
+      if (providerFailed && !this.sentAnyAudio && !this.fallbackAttempted && this.currentProvider) {
         this.noteProviderFailure();
         this.fallbackAttempted = true;
         this.emit(this.currentPhase);
@@ -538,7 +542,7 @@ export class VoiceRun {
         await this.connect(failedProvider);
         return;
       }
-      if (!this.audioEncodingFailed) this.noteProviderFailure();
+      if (providerFailed) this.noteProviderFailure();
       this.asr.reportRealtime('connect', realtimeConnectFailureResult(error));
       throw error;
     }
@@ -682,8 +686,8 @@ export class VoiceRun {
             onEnd: (summary) => {
               if (!current()) return;
               if (summary.reason === 'finalized') {
-                if (summary.audioBytes !== this.submittedAudioBytes) {
-                  this.fail(new Error(SERVICE_FAILURE_MESSAGE));
+                if (!this.stopStarted || summary.audioBytes !== this.submittedAudioBytes) {
+                  this.rejectIncomplete();
                 }
                 return;
               }
@@ -721,6 +725,8 @@ export class VoiceRun {
       | { type: 'asr_started' }
       | ({ type: 'transcript_partial' | 'transcript_final' } & RawFinal),
   ): void {
+    if (message.type !== 'asr_started')
+      this.coverage.transcript(message.type === 'transcript_final', message.text, message.endMs);
     if (this.segmentedFlow && message.type === 'transcript_partial') {
       this.segmentedPendingText = message.text;
       return;
@@ -885,6 +891,7 @@ export class VoiceRun {
       return;
     }
     if (this.settled) return;
+    this.captureSealed = true;
     if (
       speechStopRoute({
         fileRecoveryRequired: this.fileRecoveryRequired,
@@ -981,6 +988,14 @@ export class VoiceRun {
       this.speechStream !== stream
     )
       return;
+    const deadline = result === 'timeout' && this.segmentedFlow;
+    if (
+      (result === 'finalized' || deadline) &&
+      this.coverage.unsafe(deadline, this.segmentedPendingText)
+    ) {
+      this.rejectIncomplete();
+      return;
+    }
     // By the deadline, there is no deliverable text on this machine: no real-time victory is recognized, and if it fails to complete, it will be terminated. If it can be recovered, it will be handed over to the file recognition system.
     if (result === 'timeout' && this.segmentedFlow && this.localTranscript().trim()) {
       this.asr.reportRealtime('finish', 'timeout');
@@ -1273,7 +1288,14 @@ export class VoiceRun {
     return recoverTranscript(stable, this.segmentedFlow ? this.segmentedPendingText : '', snapshot);
   }
 
+  private rejectIncomplete(): void {
+    this.unsafeRealtime = true;
+    this.asr.failRealtime('incomplete');
+    this.fail(new Error(SERVICE_FAILURE_MESSAGE));
+  }
+
   private hasLocalSegmentedTranscript(): boolean {
+    if (this.unsafeRealtime) return false;
     return (
       this.segmentedFlow &&
       this.options.mode !== 'command' &&
@@ -1388,8 +1410,7 @@ export class VoiceRun {
       }
       this.stopReconnecting();
       if (this.transcriptEnded) this.sendStop();
-      else if (this.stopRequested && this.captureStopped && this.connectionsReady)
-        void this.finishSpeechAndStop();
+      else if (this.captureSealed && this.connectionsReady) void this.finishSpeechAndStop();
       else this.emit(this.currentPhase);
     } finally {
       this.reconnectInFlight = false;
@@ -1429,6 +1450,7 @@ export class VoiceRun {
 
   private appendAudio(chunkBuffer: ArrayBuffer): void {
     const chunk = new Uint8Array(chunkBuffer);
+    this.coverage.audio(chunk);
     this.capturedSamples += chunk.byteLength / 2;
     if (this.captureDrain && this.capturedSamples >= this.captureDrain.samples)
       this.captureDrain.settle(true);
@@ -1553,7 +1575,7 @@ export class VoiceRun {
       this.clearConnectTimer();
       this.prebuffer.clear();
       this.pendingAudio = new Uint8Array(0);
-      if (!this.stopRequested || !this.captureStopped || this.filePending) return;
+      if (!this.captureSealed || this.filePending) return;
       if (!this.fileRecoveryAttempted) {
         void this.recoverFile();
         return;
@@ -1823,6 +1845,10 @@ export class VoiceRun {
 
   private settleNoSpeech(): void {
     if (this.settled) return;
+    if (this.unsafeRealtime && !this.asrWinner) {
+      this.fail(new Error(SERVICE_FAILURE_MESSAGE), false);
+      return;
+    }
     // After the mic was cut off, no word was recognized: it was stated that "the microphone was occupied," not that the user did not speak.
     if (this.truncatedByMicrophone) {
       this.fail(new MicrophoneBusyError());

@@ -46,6 +46,7 @@ vi.mock('heroui-native', () => import('../../test-support/heroui-native'));
 vi.mock('react-native-safe-area-context', () => import('../../test-support/safe-area-context'));
 vi.mock('../../ui/KeyboardInsetView', () => import('../../test-support/keyboard-inset'));
 vi.mock('../AppProvider', () => ({ useApp: () => ({ dispatch: probes.dispatch }) }));
+vi.mock('../../ui/use-mobile-update', () => ({ useMobileUpdate: () => ({ offer: null }) }));
 vi.mock('../../ui/check-for-mobile-update', () => ({
   checkForMobileUpdate: probes.checkForUpdate,
 }));

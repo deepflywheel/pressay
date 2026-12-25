@@ -163,6 +163,12 @@ class PressayStore(private val root: File) {
         stream.write(text.toByteArray(Charsets.UTF_8))
         stream.fd.sync()
       }
+      // Windows JVMs cannot replace an existing file with File.renameTo.
+      // Android uses POSIX rename, including on API 24 and 25.
+      if (File.separatorChar == '\\') {
+        replaceOnWindows(temporary, file)
+        return true
+      }
       if (temporary.renameTo(file)) return true
       temporary.delete()
       return false
@@ -170,6 +176,15 @@ class PressayStore(private val root: File) {
       temporary.delete()
       return false
     }
+  }
+
+  @android.annotation.TargetApi(26)
+  private fun replaceOnWindows(source: File, target: File) {
+    java.nio.file.Files.move(
+      source.toPath(), target.toPath(),
+      java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+      java.nio.file.StandardCopyOption.REPLACE_EXISTING
+    )
   }
 
   // A failed replacement leaves the last committed bytes intact. Do not let either reader treat

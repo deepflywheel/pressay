@@ -16,6 +16,12 @@ import {
 } from './speech-stream-connector.js';
 
 interface ActiveStream {
+  readonly receipt: {
+    summary?: SpeechStreamSummary;
+    partialCount: number;
+    acceptedBytes: number;
+    gap: boolean;
+  };
   readonly ownerId: number;
   readonly owner: WebContents;
   readonly onOwnerDestroyed: () => void;
@@ -86,7 +92,10 @@ export class SpeechStreamHost {
     };
     // Has the connection attempt received any identification or progress messages from the provider? Subsequent failures are due to disconnection, not inability to connect.
     let providerResponded = false;
+    const receipt: ActiveStream['receipt'] = { partialCount: 0, acceptedBytes: 0, gap: false };
+    let sequence = 0;
     const emitFromProvider = (event: SpeechHostEvent): void => {
+      if (event.type === 'partial') receipt.partialCount++;
       providerResponded = true;
       emit(event);
     };
@@ -101,8 +110,19 @@ export class SpeechStreamHost {
           onAudioProgress: (event) =>
             emitFromProvider({ runId: request.runId, type: 'audio_progress', ...event }),
           onPartial: (event) =>
-            emitFromProvider({ runId: request.runId, type: 'partial', ...event }),
-          onFinal: (event) => emitFromProvider({ runId: request.runId, type: 'final', ...event }),
+            emitFromProvider({
+              runId: request.runId,
+              type: 'partial',
+              ...event,
+              sequence: ++sequence,
+            }),
+          onFinal: (event) =>
+            emitFromProvider({
+              runId: request.runId,
+              type: 'final',
+              ...event,
+              sequence: ++sequence,
+            }),
           onError: (error) =>
             emit({
               runId: request.runId,
@@ -111,6 +131,7 @@ export class SpeechStreamHost {
               retryable: error.retryable,
             }),
           onEnd: (summary) => {
+            receipt.summary = summary;
             emit({
               runId: request.runId,
               type: 'end',
@@ -138,6 +159,7 @@ export class SpeechStreamHost {
     );
     owner.once('destroyed', onOwnerDestroyed);
     this.activeStreams.set(request.runId, {
+      receipt,
       ownerId: owner.id,
       owner,
       onOwnerDestroyed,
@@ -156,9 +178,30 @@ export class SpeechStreamHost {
     }
   }
 
-  sendAudio(ownerId: number, runId: string, frame: Uint8Array): boolean {
+  sendAudio(ownerId: number, runId: string, frame: Uint8Array, offset?: number): boolean {
     const active = this.activeStreams.get(runId);
-    return active?.ownerId === ownerId && active.stream.sendAudio(frame);
+    if (active?.ownerId !== ownerId) return false;
+    if (offset !== undefined && offset !== active.receipt.acceptedBytes) {
+      active.receipt.gap = true;
+      return false;
+    }
+    const sent = active.stream.sendAudio(frame);
+    if (sent) active.receipt.acceptedBytes += frame.byteLength;
+    else active.receipt.gap = true;
+    return sent;
+  }
+
+  // onEnd removes the active stream before finish resolves. Keep its per-stream
+  // receipt across that boundary, including the actual accepted PCM byte count.
+  async finishWithReceipt(ownerId: number, runId: string, timeoutMs: number) {
+    const active = this.activeStreams.get(runId);
+    if (!active || active.ownerId !== ownerId) return 'closed' as const;
+    const result = await this.finish(ownerId, runId, timeoutMs);
+    if (result !== 'finalized') return result;
+    if (active.receipt.gap) return 'incomplete' as const;
+    const { summary, partialCount } = active.receipt;
+    if (summary?.reason !== 'finalized') return 'closed' as const;
+    return { audioBytes: summary.audioBytes, finalCount: summary.finalCount, partialCount };
   }
 
   finish(ownerId: number, runId: string, timeoutMs: number) {
