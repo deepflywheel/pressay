@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { isPrivatePath } from '../../../../scripts/distribution/private-path.mjs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -19,7 +20,7 @@ export const androidSigningDirectory = path.join(homedir(), '.config/deepflywhee
 
 function privateFile(file) {
   if (!existsSync(file)) throw new Error(`缺少 Android 签名材料：${file}`);
-  if ((statSync(file).mode & 0o077) !== 0)
+  if (process.platform === 'win32' ? !isPrivatePath(file) : (statSync(file).mode & 0o077) !== 0)
     throw new Error(`Android 签名材料权限必须为 0600：${file}`);
   return file;
 }
@@ -38,7 +39,11 @@ export function resolveAndroidSigning({
   if (injected.length) throw new Error(`Android 签名变量只注入了一部分：${injected.join('、')}`);
   if (!existsSync(directory))
     throw new Error(`本机没有 Android release key 工作副本：${directory}`);
-  if ((statSync(directory).mode & 0o077) !== 0)
+  if (
+    process.platform === 'win32'
+      ? !isPrivatePath(directory, true)
+      : (statSync(directory).mode & 0o077) !== 0
+  )
     throw new Error(`Android 签名目录权限必须为 0700：${directory}`);
   const password = readFileSync(
     privateFile(path.join(directory, 'keystore-password')),

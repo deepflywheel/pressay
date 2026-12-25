@@ -1,3 +1,4 @@
+import { isPrivatePath } from '../../../distribution/private-path.mjs';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
@@ -142,7 +143,7 @@ export function createSshDriver(
     run = spawnSync,
     exec = runCommand,
     temporaryRoot = tmpdir(),
-    which = '/usr/bin/which',
+    which = process.platform === 'win32' ? 'where.exe' : '/usr/bin/which',
     sleep = realSleep,
   } = {},
 ) {
@@ -455,11 +456,12 @@ export function createSshDriver(
       if (!existsSync(declaration.identityFile)) {
         throw new Error(`远程 Windows 机器的 SSH 密钥不存在：${declaration.identityFile}`);
       }
-      const mode = statSync(declaration.identityFile).mode & 0o777;
-      if ((mode & 0o077) !== 0) {
-        throw new Error(
-          `远程 Windows 机器的 SSH 密钥权限过宽（${mode.toString(8)}），必须是 0600：${declaration.identityFile}`,
-        );
+      if (
+        process.platform === 'win32'
+          ? !isPrivatePath(declaration.identityFile)
+          : (statSync(declaration.identityFile).mode & 0o077) !== 0
+      ) {
+        throw new Error('远程 Windows 机器的 SSH 密钥权限过宽或文件不安全，须由当前用户独占');
       }
       return { identityFile: declaration.identityFile, target: sshTarget(declaration) };
     },

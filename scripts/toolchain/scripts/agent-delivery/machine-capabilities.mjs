@@ -1,3 +1,4 @@
+import { hostname } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { privateInput } from '../../../runtime/private-inputs.mjs';
@@ -10,7 +11,7 @@ import { privateInput } from '../../../runtime/private-inputs.mjs';
  * For this machine, the term "missing" can only refer to environmental drift, not a situation where the component was not installed originally.
  * The facts of each named machine are documented in their own execution environment documents (the machine declarations). This table only records the names and capabilities.
  *
- * The machine identity is only taken as `scutil --get LocalHostName`: It is constrained by ASCII and hyphens, and it is also the mDNS name.
+ * Use the system hostname on Windows and scutil LocalHostName on macOS.
  * Do not accept environment variable substitutions—identities that can be replaced by environment variables are not identities.
  */
 export const PLATFORM_CAPABILITIES = Object.freeze([
@@ -50,6 +51,11 @@ export function isMandatoryCapability(localHostName, capability) {
 }
 
 export function readLocalHostName(run = spawnSync) {
+  if (process.platform === 'win32' && run === spawnSync) {
+    const name = hostname().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{0,62}$/u.test(name)) throw new Error('Windows DNSHostName 无效');
+    return name;
+  }
   const result = run('/usr/sbin/scutil', ['--get', 'LocalHostName'], {
     encoding: 'utf8',
   });

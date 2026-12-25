@@ -26,8 +26,14 @@ const { env } = androidEnv();
 const androidDir = path.join(androidProjectRoot, 'android');
 
 const result = spawnSync(
-  path.join(androidDir, 'gradlew'),
-  ['--project-dir', androidDir, ...unitTasks, '--console=plain'],
+  process.platform === 'win32' ? 'cmd.exe' : path.join(androidDir, 'gradlew'),
+  [
+    ...(process.platform === 'win32'
+      ? ['/d', '/c', 'gradlew.bat', '--project-dir', '.']
+      : ['--project-dir', androidDir]),
+    ...unitTasks,
+    '--console=plain',
+  ],
   { cwd: androidDir, env, stdio: 'inherit' },
 );
 

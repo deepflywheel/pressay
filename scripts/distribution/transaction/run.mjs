@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import {
-  cpSync,
   lstatSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -10,10 +10,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { isPrivatePath } from '../private-path.mjs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { releaseCiPath, assertReleaseCiScope } from '../../repository/ci-summary.mjs';
 import { releaseGateEvidencePath } from '../../verification/verify.mjs';
 import { prepare, deploy } from '../../../scripts/toolchain/scripts/deployment/release.mjs';
 import {
@@ -299,6 +301,7 @@ export function checkRegressions(
     if (!receipt) {
       if (
         complete &&
+        (process.platform !== 'win32' || m.scope.backend !== false) &&
         (name !== 'segmentedNameRegression' ||
           (m.scope.backend && process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true'))
       )
@@ -334,8 +337,19 @@ function checkEvidence(m) {
     throw new Error('缺少同 HEAD 的上传前 dev 冒烟');
   }
   const ci = readJSON(m.localCI.path);
+  if (process.platform === 'win32')
+    assertReleaseCiScope(
+      ci,
+      clientPlatforms.filter((p) => m.scope[p]),
+    );
   if (fileDigest(m.localCI.path) !== m.localCI.sha256) throw new Error('Local CI 证据已改变');
   const repinned = repinReleaseGates(m);
+  if (
+    m.scope.backend &&
+    m.releaseGates &&
+    readJSON(m.releaseGates.path).environment?.backendChecks === false
+  )
+    throw new Error('仅客户端的验收记录不能用于后端发布');
   validateLocalCI(
     ci,
     m.head,
@@ -400,7 +414,16 @@ function initialize(file, options) {
             },
           }
         : {}),
-      localCI: { path: path.join(productRoot, 'artifacts/ci', head, 'summary.json') },
+      localCI: {
+        path:
+          process.platform !== 'win32'
+            ? path.join(productRoot, 'artifacts/ci', head, 'summary.json')
+            : releaseCiPath(
+                productRoot,
+                head,
+                clientPlatforms.filter((p) => scope[p]),
+              ),
+      },
     },
     { head, dirty },
   );
@@ -475,7 +498,7 @@ function walk(dir, prefix = '') {
   return readdirSync(path.join(dir, prefix), { withFileTypes: true })
     .sort((a, b) => a.name.localeCompare(b.name))
     .flatMap((entry) => {
-      const name = path.join(prefix, entry.name);
+      const name = path.posix.join(prefix, entry.name);
       return entry.isDirectory() ? walk(dir, name) : [name];
     });
 }
@@ -636,6 +659,8 @@ const candidateVersion = () =>
 async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegression = null } = {}) {
   if (m.state !== 'local_verified') throw new Error('prepare 需要 local_verified');
   // When the actual product acceptance is rewritten with complete access evidence from HEAD, the modification is immediately saved, and subsequent interruptions do not need to be judged again.
+  if (process.platform === 'win32' && !m.scope.backend && waiveFullRegression !== null)
+    throw new Error('不含后端不能申请模型回归豁免');
   if (checkEvidence(m)) save(file, m);
   // Before going live, run the candidate in the dev mode on the local machine first: the drift of the script and candidate behavior should be exposed before the paid regression, version number assignment, and switch to production.
   if (m.devSmoke?.head !== m.head) {
@@ -643,46 +668,45 @@ async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegressio
     m.devSmoke = { head: m.head, target: 'dev', passedAt: new Date().toISOString() };
     save(file, m);
   }
-  // The paid real model regression will only be executed during the official release preparation phase, while the MR and daily access control will only undergo offline self-tests.
-  // The upstream system is unavailable, and this round of authorization grants an exemption from the original requirements. The receipt and exemption should be attached to the manifest.
-  if (!m.fullRegression)
-    m.fullRegression = verifyFullRegression(
-      m.head,
-      path.join(path.dirname(file), 'full-regression-receipt.json'),
-      undefined,
-      { waiver: waiveFullRegression },
-    );
-  save(file, m);
-  // Content criteria that acceptance cases no longer judge per client; every release needs it, reviewed case by case.
-  if (!m.contentRegression) {
-    m.contentRegression = verifyContentRegression(
-      m.head,
-      path.join(path.dirname(file), 'content-regression-receipt.json'),
-    );
+  if (process.platform !== 'win32' || m.scope.backend) {
+    if (!m.fullRegression)
+      m.fullRegression = verifyFullRegression(
+        m.head,
+        path.join(path.dirname(file), 'full-regression-receipt.json'),
+        undefined,
+        { waiver: waiveFullRegression },
+      );
+    save(file, m);
+    if (!m.contentRegression) {
+      m.contentRegression = verifyContentRegression(
+        m.head,
+        path.join(path.dirname(file), 'content-regression-receipt.json'),
+      );
+      save(file, m);
+    }
+    // Onboarding practice quality (three locales) is decided by the server; it replaces the per-client
+    // onboarding-quality acceptance cases and is reviewed case by case like the content regression.
+    if (!m.onboardingRegression) {
+      m.onboardingRegression = verifyContentRegression(
+        m.head,
+        path.join(path.dirname(file), 'onboarding-regression-receipt.json'),
+        undefined,
+        { suite: 'onboarding' },
+      );
+      save(file, m);
+    }
+    if (
+      m.scope.backend &&
+      process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true' &&
+      !m.segmentedNameRegression
+    ) {
+      m.segmentedNameRegression = verifySegmentedNameRegression(
+        m.head,
+        path.join(path.dirname(file), 'segmented-name-regression.json'),
+      );
+    }
     save(file, m);
   }
-  // Onboarding practice quality (three locales) is decided by the server; it replaces the per-client
-  // onboarding-quality acceptance cases and is reviewed case by case like the content regression.
-  if (!m.onboardingRegression) {
-    m.onboardingRegression = verifyContentRegression(
-      m.head,
-      path.join(path.dirname(file), 'onboarding-regression-receipt.json'),
-      undefined,
-      { suite: 'onboarding' },
-    );
-    save(file, m);
-  }
-  if (
-    m.scope.backend &&
-    process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true' &&
-    !m.segmentedNameRegression
-  ) {
-    m.segmentedNameRegression = verifySegmentedNameRegression(
-      m.head,
-      path.join(path.dirname(file), 'segmented-name-regression.json'),
-    );
-  }
-  save(file, m);
   checkRegressions(m, true);
   const clients = prepareOrder.filter((p) => m.scope[p]);
   // Credentials precede any build: if signature or notarization on any platform is unavailable, the rest of the build will not be wasted.
@@ -769,9 +793,13 @@ function assertAudio(audio, commandAudio) {
 export function releaseProbeToken(m, env = process.env) {
   const file = m.rehearse ? env.DF_PRESSAY_DRILL_AUTH_PATH : env.DF_PRESSAY_PROBE_AUTH_PATH;
   if (!file || !path.isAbsolute(file)) throw new Error('未设置专用探针会话绝对路径');
-  const info = lstatSync(file);
-  if (!info.isFile() || info.mode & 0o077 || info.uid !== process.getuid())
-    throw new Error('探针会话必须是当前用户独占的普通文件');
+  if (process.platform === 'win32') {
+    if (!isPrivatePath(file)) throw new Error('探针会话必须是当前用户独占的普通文件');
+  } else {
+    const info = lstatSync(file);
+    if (!info.isFile() || info.mode & 0o077 || info.uid !== process.getuid())
+      throw new Error('探针会话必须是当前用户独占的普通文件');
+  }
   const auth = readJSON(file);
   if (
     auth.origin !== apiOrigin(m) ||
@@ -1051,6 +1079,8 @@ export async function runRelease(args) {
     }
     // The public network verification of drill transactions (including installation package feed and download page) is conducted through the drill entry point, which is uniformly read by the storage side.
     if (m.rehearse) process.env.DF_PRESSAY_PUBLIC_ORIGIN = m.rehearse.site;
+    if (process.platform === 'win32')
+      process.env.DF_PRESSAY_RELEASE_BACKEND = m.scope.backend ? '1' : '0';
     process.env.DF_PRESSAY_RELEASE_PLATFORMS =
       [...clientPlatforms, 'ios'].filter((platform) => m.scope[platform]).join(',') || 'none';
     if (values['waive-full-regression'] !== undefined && action !== 'prepare')

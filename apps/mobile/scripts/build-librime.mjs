@@ -133,6 +133,11 @@ function capture(command, args) {
 
 function which(command) {
   try {
+    if (process.platform === 'win32')
+      return capture('where.exe', [command + '.exe'])
+        .trim()
+        .split(/\r?\n/u)[0]
+        .replaceAll('\\', '/');
     return capture('which', [command]).trim() || undefined;
   } catch {
     return undefined;
@@ -230,7 +235,7 @@ function runStep(step, ninja, cmake = 'cmake') {
     'Ninja',
     `-DCMAKE_MAKE_PROGRAM=${ninja}`,
     '-Wno-deprecated',
-    ...step.args,
+    ...step.args.map((arg) => (process.platform === 'win32' ? arg.replaceAll('\\', '/') : arg)),
   ]);
   run(cmake, ['--build', step.buildDir, '--target', step.target]);
   step.place?.();
@@ -484,8 +489,13 @@ function androidToolchain() {
       `找不到 NDK ${ndkVersion}（${ndk}）；请用 sdkmanager "ndk;${ndkVersion}" 安装。`,
     );
   }
-  const hostTag = `${process.platform === 'darwin' ? 'darwin' : 'linux'}-x86_64`;
-  const llvmNm = join(ndk, 'toolchains/llvm/prebuilt', hostTag, 'bin/llvm-nm');
+  const hostTag = `${process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'darwin' : 'linux'}-x86_64`;
+  const llvmNm = join(
+    ndk,
+    'toolchains/llvm/prebuilt',
+    hostTag,
+    process.platform === 'win32' ? 'bin/llvm-nm.exe' : 'bin/llvm-nm',
+  );
   return { ndk, ndkVersion, toolchainFile, platform: `android-${minSdk}`, llvmNm };
 }
 

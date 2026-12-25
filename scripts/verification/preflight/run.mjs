@@ -96,6 +96,12 @@ const selectedPlatform = (platform) => {
   return platforms === null || platforms.includes(platform);
 };
 export function pressayPreflightPathSelected(file, directories, platforms = null) {
+  if (
+    file === 'scripts/artwork/generate-dmg-artwork.test.ts' &&
+    platforms !== null &&
+    !platforms.includes('macos')
+  )
+    return false;
   const match = /^((?:apps|packages)\/[^/]+)\/(.*)$/u.exec(file);
   if (!match) return true;
   if (directories !== null && !directories.has(match[1])) return false;
@@ -109,7 +115,7 @@ const scopedPath = (file) =>
   pressayPreflightPathSelected(
     file,
     scopedApps === null ? null : workspaceDirectories,
-    prPlatforms,
+    process.platform === 'win32' ? executionPlatforms() : prPlatforms,
   );
 export function pressayPreflightStages({
   apps = null,
@@ -619,7 +625,7 @@ export function gitFiles(root = gitRoot) {
  * Platform dependencies are judged on a per-platform basis according to machine routing. No machine's specific configuration is taken as a hard prerequisite for the entire company:
  * For macOS desktop channels, there are passenger-to-passenger connections without a back-to-host mechanism; for iOS/Android/Windows, there is no execution environment, marked as "not executed".
  * The subsequent access control will be skipped according to the same ruling; the named machines are registered as platforms with mandatory capabilities, resulting in a direct failure at the ruling stage.
- * The only host-specific requirements are macOS and the command-line tools (swift/xcrun are included with the Command Line Tools).
+ * Only require the host tools used by the selected desktop targets.
  */
 function checkPlatformDependencies() {
   const full = scopedApps === null && executionPlatforms() === null;
@@ -636,9 +642,17 @@ function checkPlatformDependencies() {
           `上游支持至 ${electron.supportEndsOn}。\n`,
       );
     }
-    const commands = ['codesign', 'ditto', 'security', 'swift', 'xcrun', 'zipinfo'];
+    const commands =
+      process.platform !== 'win32' || macos
+        ? ['codesign', 'ditto', 'security', 'swift', 'xcrun', 'zipinfo']
+        : [];
+    if (selectedPlatform('windows') && process.platform === 'win32')
+      commands.push('pwsh.exe', 'pnpm', 'ssh.exe', 'scp.exe', 'git.exe');
     if (full) commands.push('git', 'node', 'pnpm');
-    for (const command of commands) runChecked('/usr/bin/which', [command], { capture: true });
+    for (const command of commands)
+      runChecked(process.platform === 'win32' ? 'where.exe' : '/usr/bin/which', [command], {
+        capture: true,
+      });
   }
 
   const ios =
@@ -673,9 +687,13 @@ function checkCertificateAndProvenance() {
     'tests/tooling/windows-package/windows-package-provenance.test.ts',
     'tests/tooling/windows-package/windows-package-timeout-recovery.test.ts',
     'tests/tooling/windows-package/windows-installer-checksum.test.ts',
-    'tests/tooling/mac-package/macos-package.test.ts',
+    ...(process.platform !== 'win32' || selectedPlatform('macos')
+      ? ['tests/tooling/mac-package/macos-package.test.ts']
+      : []),
     'tests/tooling/build-timing.test.ts',
-    'tests/tooling/mac-package/mac-update-builds.test.ts',
+    ...(process.platform !== 'win32' || selectedPlatform('macos')
+      ? ['tests/tooling/mac-package/mac-update-builds.test.ts']
+      : []),
     '--silent=passed-only',
     '--reporter=dot',
   ]);
@@ -685,7 +703,7 @@ function checkCertificateAndProvenance() {
     windowsTestPackageManifest,
     windowsTestX64PayloadArchive,
   ]);
-  reportMacUpdateCandidate();
+  if (selectedPlatform('macos')) reportMacUpdateCandidate();
 }
 
 function reportWindowsCandidate(mode, files) {

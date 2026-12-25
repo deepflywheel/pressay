@@ -14,7 +14,11 @@ import {
   powerShellQuote,
   windowsHostDependencyPowerShell,
 } from '../../../scripts/toolchain/scripts/windows-host/powershell.mjs';
-import { runWindowsPackageProbe } from '../../../apps/desktop/scripts/windows-package/run-windows-package-probe.mjs';
+import {
+  assertWindowsCoordinator,
+  assertCleanInstallTarget,
+  runWindowsPackageProbe,
+} from '../../../apps/desktop/scripts/windows-package/run-windows-package-probe.mjs';
 import {
   appRoot,
   packageVersion,
@@ -42,11 +46,7 @@ import {
  * Run the probe in the interactive session. The installation, building, packaging, and signing are all completed locally on the execution machine (scripts/windows-package/windows-native-build.mjs).
  * Host no longer packs for Windows, nor signs each PE individually.
  */
-if (process.platform !== 'darwin') {
-  throw new Error(
-    '离线 Windows 安装器门禁由 macOS 宿主编排，并在本机声明的 Windows 执行环境本机构建',
-  );
-}
+assertWindowsCoordinator();
 
 const NATIVE_BUILD_MARKER = 'PRESSAY_WINDOWS_NATIVE_BUILD:';
 const gitRoot = path.resolve(appRoot, '../..');
@@ -201,6 +201,7 @@ async function prepare() {
   try {
     environment = await preparationEnvironment(session);
     await session.assertInteractiveSession();
+    if (process.platform === 'win32') await assertCleanInstallTarget(session);
     execFileSync(
       process.execPath,
       ['./scripts/windows-package/run-windows-package-probe.mjs', '--validate-script'],

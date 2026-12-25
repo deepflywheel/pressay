@@ -251,10 +251,10 @@ export function plan({
     );
   // Release environment check runs first and fails within seconds: local dev-stack ports and,
   // when Windows is in scope, the Windows host (address, interfering processes, clipboard).
-  const environmentStep = (selectedPlatforms) =>
+  const environmentStep = (selectedPlatforms, id = 'environment') =>
     verificationStep(
       'pressay',
-      'environment',
+      id,
       'node',
       [
         'scripts/verification/preflight/release-environment.mjs',
@@ -374,7 +374,18 @@ export function plan({
     return commands;
   }
   if (profile === 'default' && purpose === 'development') {
-    const check = fromGate(pressayGateById('default'));
+    // The outer development entry never accepts release flags. Forward the
+    // plan only to the product checks, without changing PR or gate selection.
+    const requested =
+      process.platform === 'win32'
+        ? parsePressayReleasePlatforms(process.env.DF_PRESSAY_RELEASE_CHECKS)
+        : null;
+    const check = fromGate(
+      pressayGateById('default'),
+      requested === null
+        ? undefined
+        : { DF_PRESSAY_RELEASE_PLATFORMS: requested.join(',') || 'none' },
+    );
     // Only an ordinary full verification opts in. A release, explicit gate or
     // host-specific plan never consumes the PR receipts through this path.
     return [
@@ -388,18 +399,31 @@ export function plan({
   const gates =
     profile === 'release' ? pressayGateDefinitionsForTarget('release', platforms) : dailyGates;
   const selected = pressayReleaseVerificationApps(platforms);
+  // On a shared Windows host the Android build uses WSL. Check ports first,
+  // then require the full clean desktop immediately before interactive gates.
+  const sharedHost =
+    profile === 'release' &&
+    process.platform === 'win32' &&
+    process.env.DF_PRESSAY_WSL_NODE &&
+    platforms?.includes('windows') &&
+    platforms.includes('android');
   const defaultEnvironment = {
     ...(selected === null || selected.includes('desktop') ? desktopCollectionPrepared : {}),
     ...(pr || full ? { DF_PRESSAY_DEPENDENCIES_PREPARED: '1' } : {}),
     ...(full ? { DF_PRESSAY_FULL_CHECKS: '1' } : {}),
   };
   return [
-    ...(profile === 'release' ? [environmentStep(platforms)] : []),
+    ...(profile === 'release'
+      ? [environmentStep(sharedHost ? platforms.filter((p) => p !== 'windows') : platforms)]
+      : []),
     ...(pr || full ? prepareDependencies(null) : []),
     preflight(selected, [], pr || full),
-    ...gates.map((definition) =>
+    ...gates.flatMap((definition) => [
+      ...(sharedHost && definition.id === 'windows-helper'
+        ? [environmentStep(platforms, 'windows-environment')]
+        : []),
       fromGate(definition, definition.id === 'default' ? defaultEnvironment : null),
-    ),
+    ]),
     ...(full ? [harmonyStep()] : []),
     ...(attestation ? [attestationStep('verify:attestation:bundles')] : []),
   ];
@@ -564,6 +588,9 @@ export function releaseRunEnvironment({ frozenCandidate = null } = {}) {
     node: process.version,
     host: `${process.platform}-${process.arch}`,
     pressayReleasePlatforms: selectedPressayReleasePlatforms(),
+    ...(process.platform === 'win32'
+      ? { backendChecks: process.env.DF_PRESSAY_RELEASE_BACKEND !== '0' }
+      : {}),
     nodeOptions: process.env.NODE_OPTIONS ?? '',
     contractDigest: releaseContracts(),
     frozenCandidateSha256: frozenCandidate ? sha256(readFileSync(frozenCandidate)) : null,

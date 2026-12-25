@@ -1,3 +1,4 @@
+import { windowsPnpm } from '../../../../scripts/runtime/windows-pnpm.mjs';
 import { mobileExecution } from './execution.mjs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -44,7 +45,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   await runNativeChecks(scripts, mobileExecution().parallel, async (script) => {
     const started = performance.now();
     const status = await new Promise((resolve, reject) => {
-      const child = spawn('pnpm', ['run', script], { cwd: mobileRoot, stdio: 'inherit' });
+      const [command, args] =
+        process.platform === 'win32' ? windowsPnpm(['run', script]) : ['pnpm', ['run', script]];
+      const child = spawn(command, args, { cwd: mobileRoot, stdio: 'inherit' });
       child.once('error', reject);
       child.once('close', resolve);
     });

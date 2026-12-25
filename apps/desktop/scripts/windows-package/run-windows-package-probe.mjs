@@ -105,13 +105,40 @@ export async function runWindowsPackageProbe(
   }
 }
 
+export function assertWindowsCoordinator(platform = process.platform) {
+  if (!['darwin', 'win32'].includes(platform))
+    throw new Error('Windows 验收需要 Windows 或 macOS 调度节点');
+}
+
+// Read-only preflight. The probe repeats its full checks inside the interactive session.
+export async function assertCleanInstallTarget(session) {
+  const result = await session.run(
+    String.raw`
+$ErrorActionPreference = 'Stop'
+$roots = @(
+  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+  'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+  'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+)
+$installed = Get-ItemProperty -Path $roots -ErrorAction SilentlyContinue |
+  Where-Object { $_.DisplayName -match '^Pressay( [0-9]|$)' }
+if ($installed -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\Pressay')) -or
+    (Get-Process Pressay,pressay-windows-helper -ErrorAction SilentlyContinue)) {
+  throw 'guest_precondition_contains_pressay_installation'
+}
+Write-Output 'DF_PRESSAY_TARGET_CLEAN'
+`,
+    { label: 'Windows 安装目标只读检查', interactive: true, timeoutMs: 60000 },
+  );
+  if (!result.stdout.split(/\r?\n/u).includes('DF_PRESSAY_TARGET_CLEAN'))
+    throw new Error('Windows 安装目标未确认可用');
+}
+
 const invokedDirectly =
   process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
 
 if (invokedDirectly) {
-  if (process.platform === 'win32') {
-    throw new Error('Windows 安装器行为门禁从非 Windows 宿主经本机声明的 Windows 执行环境执行');
-  }
+  assertWindowsCoordinator();
   if (process.argv.includes('--validate-script')) {
     await validateProbeScript();
     process.stdout.write('[pressay] Windows 安装器执行机脚本语法通过。\n');
