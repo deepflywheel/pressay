@@ -20,6 +20,7 @@ import { mobileNativeChecks } from '../../apps/mobile/scripts/verification/test-
 beforeEach(() => {
   vi.stubEnv('DF_PRESSAY_RELEASE_PLATFORMS', undefined);
   vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', undefined);
+  vi.stubEnv('DF_PRESSAY_RELEASE_BACKEND', undefined);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -40,6 +41,16 @@ test('macOS 发布默认验收只执行四个上线 App，平台独占门禁由�
     'web:verify',
   ]);
   expect(plan.some((s) => s.preflight || /windows|ios|mobile/u.test(s.gateId))).toBe(false);
+});
+test('客户端发布保留官网和所选客户端，含后端时同时验收管理端', () => {
+  vi.stubEnv('DF_PRESSAY_RELEASE_BACKEND', '0');
+  const checks = () =>
+    verificationCommands(['windows', 'android'], packages)
+      .map((s) => s.gateId)
+      .sort();
+  expect(checks()).toEqual(['desktop:verify', 'mobile:verify', 'web:verify']);
+  vi.stubEnv('DF_PRESSAY_RELEASE_BACKEND', '1');
+  expect(checks()).toEqual(packages.map((p) => p.directory.slice(5) + ':verify').sort());
 });
 test('移动端原生检查按平台拆分，离线编码与输入法检查保留', () => {
   expect(mobileNativeChecks(['macos'])).toEqual(['test:recording-codec', 'test:ime']);

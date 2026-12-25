@@ -203,6 +203,16 @@ function buildToolsVersion() {
   return version;
 }
 
+function runAndroidTool(file, args, env) {
+  if (process.platform === 'win32' && path.basename(file) === 'apksigner')
+    return execFileSync(
+      path.join(env.JAVA_HOME, 'bin/java.exe'),
+      ['-jar', path.join(path.dirname(file), 'lib/apksigner.jar'), ...args],
+      { encoding: 'utf8', env },
+    );
+  return execFileSync(file, args, { encoding: 'utf8', env });
+}
+
 /**
  * Actual-artifact acceptance of a prepared website APK: the feed, checksum file and APK agree, and
  * the APK itself carries the registered release signer, package name and the feed's version. Reads
@@ -214,10 +224,7 @@ function buildToolsVersion() {
 export function verifyAndroidReleaseArtifacts(
   dir,
   version,
-  {
-    tools = null,
-    exec = (file, args, env) => execFileSync(file, args, { encoding: 'utf8', env }),
-  } = {},
+  { tools = null, exec = runAndroidTool } = {},
 ) {
   const artifacts = validateAndroidFeed(dir, version);
   let env = process.env;
@@ -252,19 +259,28 @@ export function buildAndroidRelease({ outputDir = androidReleaseDir } = {}) {
   // First, invalidate the old components of the same version: If the build fails during the process, no APK or manifest that can be used as the current iteration of the product will be left behind.
   for (const name of [apk, `${apk}.sha256`, androidFeed])
     rmSync(path.join(outputDir, name), { force: true });
-  execFileSync('./gradlew', ['assembleRelease', '-PpressayDistributionChannel=website'], {
-    cwd: path.join(appRoot, 'android'),
-    env: { ...env, ...signing },
-    stdio: 'inherit',
-  });
+  const windows = process.platform === 'win32';
+  execFileSync(
+    windows ? 'cmd.exe' : './gradlew',
+    [
+      ...(windows ? ['/d', '/c', 'gradlew.bat'] : []),
+      'assembleRelease',
+      '-PpressayDistributionChannel=website',
+    ],
+    {
+      cwd: path.join(appRoot, 'android'),
+      env: { ...env, ...signing },
+      stdio: 'inherit',
+    },
+  );
   const built = path.join(androidGradleOutputs, 'apk/release/app-release.apk');
   const tools = path.join(androidSdk, 'build-tools', buildToolsVersion());
   assertAndroidApk(
     {
-      certificates: execFileSync(
+      certificates: runAndroidTool(
         path.join(tools, 'apksigner'),
         ['verify', '--print-certs', built],
-        { encoding: 'utf8', env },
+        env,
       ),
       badging: execFileSync(path.join(tools, 'aapt2'), ['dump', 'badging', built], {
         encoding: 'utf8',

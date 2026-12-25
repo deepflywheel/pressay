@@ -187,8 +187,7 @@ export const pressayPreflightResources = (platforms = null) =>
 export function pressayReleaseVerificationApps(platforms = null) {
   if (platforms === null) return null;
   return [
-    'admin',
-    'server',
+    ...(process.env.DF_PRESSAY_RELEASE_BACKEND === '0' ? [] : ['admin', 'server']),
     'web',
     ...(platforms.some((p) => ['macos', 'windows'].includes(p)) ? ['desktop'] : []),
     ...(platforms.some((p) => ['ios', 'android'].includes(p)) ? ['mobile'] : []),

@@ -341,6 +341,12 @@ function checkEvidence(m) {
   );
   if (fileDigest(m.localCI.path) !== m.localCI.sha256) throw new Error('Local CI 证据已改变');
   const repinned = repinReleaseGates(m);
+  if (
+    m.scope.backend &&
+    m.releaseGates &&
+    readJSON(m.releaseGates.path).environment?.backendChecks === false
+  )
+    throw new Error('仅客户端的验收记录不能用于后端发布');
   validateLocalCI(
     ci,
     m.head,
@@ -1060,6 +1066,7 @@ export async function runRelease(args) {
     }
     // The public network verification of drill transactions (including installation package feed and download page) is conducted through the drill entry point, which is uniformly read by the storage side.
     if (m.rehearse) process.env.DF_PRESSAY_PUBLIC_ORIGIN = m.rehearse.site;
+    process.env.DF_PRESSAY_RELEASE_BACKEND = m.scope.backend ? '1' : '0';
     process.env.DF_PRESSAY_RELEASE_PLATFORMS =
       [...clientPlatforms, 'ios'].filter((platform) => m.scope[platform]).join(',') || 'none';
     if (values['waive-full-regression'] !== undefined && action !== 'prepare')

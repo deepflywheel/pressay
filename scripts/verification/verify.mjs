@@ -585,6 +585,7 @@ export function releaseRunEnvironment({ frozenCandidate = null } = {}) {
     node: process.version,
     host: `${process.platform}-${process.arch}`,
     pressayReleasePlatforms: selectedPressayReleasePlatforms(),
+    backendChecks: process.env.DF_PRESSAY_RELEASE_BACKEND !== '0',
     nodeOptions: process.env.NODE_OPTIONS ?? '',
     contractDigest: releaseContracts(),
     frozenCandidateSha256: frozenCandidate ? sha256(readFileSync(frozenCandidate)) : null,
