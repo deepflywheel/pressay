@@ -10,6 +10,7 @@
  *   node attestation.mjs bundle-scope --platforms <platforms,…> --inputs <list or directory,…>
  */
 import { ATTESTATION_LEDGER } from '../../toolchain/scripts/agent-delivery/app-scope.mjs';
+import { privateInputLogicalPath } from '../../runtime/private-inputs.mjs';
 import { canonicalHistoricalCodePath } from '../../runtime/historical-paths.mjs';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
@@ -322,9 +323,8 @@ export function parseRegistry(
     );
     if (historical.size !== (f.get('历史编号')?.items.length ?? 0))
       throw new Error(`${where}的历史编号重复`);
-    const doc = path.posix
-      .normalize(path.posix.join(path.posix.dirname(registryPath), link))
-      .replace(/^docs\/acceptance\//u, 'acceptance/');
+    const physical = path.posix.join(path.posix.dirname(registryPath), link);
+    const doc = privateInputLogicalPath(physical).replace(/^docs\/acceptance\//u, 'acceptance/');
     docs.push({
       key,
       historical,
