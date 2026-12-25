@@ -1,12 +1,29 @@
+import { windowsPnpm } from '../../../runtime/windows-pnpm.mjs';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import process from 'node:process';
 
+import { homedir } from 'node:os';
+
+const windowsLockScript = path.join(import.meta.dirname, 'windows-lock.ps1');
+function windowsArgs(mode, data) {
+  return [
+    '-NoProfile',
+    '-NonInteractive',
+    '-File',
+    windowsLockScript,
+    mode,
+    Buffer.from(JSON.stringify(data)).toString('base64'),
+  ];
+}
 const LOCKF = '/usr/bin/lockf';
 // Both company scheduling and product independent execution use the same set of product-specific locks through the product's public capabilities.
-const lockRoot = path.resolve(import.meta.dirname, '../../../../artifacts/commands/verify/locks');
+const lockRoot =
+  process.platform === 'win32'
+    ? path.join(homedir(), '.config', 'deepflywheel', 'pressay-locks')
+    : path.resolve(import.meta.dirname, '../../../../artifacts/commands/verify/locks');
 mkdirSync(lockRoot, { recursive: true });
 
 export function resourceLockPath(resource, gitRoot) {
@@ -15,7 +32,14 @@ export function resourceLockPath(resource, gitRoot) {
   }
   const token =
     resource === 'worktree'
-      ? `worktree-${createHash('sha256').update(path.resolve(gitRoot)).digest('hex').slice(0, 16)}`
+      ? `worktree-${createHash('sha256')
+          .update(
+            process.platform === 'win32'
+              ? path.resolve(gitRoot).toLowerCase()
+              : path.resolve(gitRoot),
+          )
+          .digest('hex')
+          .slice(0, 16)}`
       : `global-${resource}`;
   return path.join(lockRoot, `deepflywheel-pressay-${token}.lock`);
 }
@@ -35,13 +59,26 @@ export function lockedCommand(command, args, resources, gitRoot) {
   });
 }
 
+function windowsPlan(command, args, resources, cwd, timingFile) {
+  const ordered = [...new Set(resources)].sort();
+  const paths = ordered.map((item) => resourceLockPath(item, cwd));
+  return {
+    executable: 'pwsh.exe',
+    args: windowsArgs('hold', { paths, command, args, timingFile }),
+    resources: ordered,
+  };
+}
+
 export function spawnWithResourceLocks(
   command,
   args,
   { cwd, resources = [], stdio = 'inherit', encoding, timeout, env, measureLock = false } = {},
 ) {
-  if (resources.length > 0 && process.platform !== 'darwin') {
-    throw new Error('公司平台资源锁当前要求 macOS lockf');
+  if (resources.length > 0 && !['darwin', 'win32'].includes(process.platform)) {
+    throw new Error('公司平台资源锁要求 macOS lockf 或 Windows PowerShell 7');
+  }
+  if (process.platform === 'win32' && ['pnpm', 'pnpm.cmd'].includes(command)) {
+    [command, args] = windowsPnpm(args);
   }
   const timingDir =
     measureLock && resources.length && env?.TMPDIR
@@ -50,33 +87,37 @@ export function spawnWithResourceLocks(
   const timingFile = timingDir && path.join(timingDir, 'acquired');
   try {
     // Recorded time after being started by lockf, with the original workload still located in the same locked process tree.
-    const plan = timingFile
-      ? lockedCommand(
-          process.execPath,
-          [
-            '-e',
-            `
+    const plan =
+      process.platform === 'win32' && resources.length
+        ? windowsPlan(command, args, resources, cwd, timingFile)
+        : timingFile
+          ? lockedCommand(
+              process.execPath,
+              [
+                '-e',
+                `
         const [file, command, ...args] = process.argv.slice(1);
         require('node:fs').writeFileSync(file, String(Date.now()));
         const result = require('node:child_process').spawnSync(command, args, {stdio: 'inherit'});
         if (result.error) console.error(result.error.message);
         process.exitCode = result.status ?? 1;
       `,
-            '--',
-            timingFile,
-            command,
-            ...args,
-          ],
-          resources,
-          cwd,
-        )
-      : lockedCommand(command, args, resources, cwd);
+                '--',
+                timingFile,
+                command,
+                ...args,
+              ],
+              resources,
+              cwd,
+            )
+          : lockedCommand(command, args, resources, cwd);
     if (plan.resources.length > 0) {
       process.stdout.write(`[resource-lock] 等待资源：${plan.resources.join(', ')}\n`);
     }
     const started = Date.now();
     const result = spawnSync(plan.executable, plan.args, {
       cwd,
+      windowsHide: true,
       stdio,
       ...(encoding ? { encoding } : {}),
       ...(timeout ? { timeout } : {}),
@@ -95,7 +136,7 @@ export function spawnWithResourceLocks(
   }
 }
 
-/** The workload can only inherit the real lockf held by the still alive parent runner, and cannot declare a lock using environment variables. */
+/** Only a live parent runner holding the actual resource locks can authorize the workload. */
 export function assertResourceLockContext(
   resources,
   gitRoot,
@@ -112,6 +153,18 @@ export function assertParentLockContext(
   lockPaths,
   { parentPid = process.ppid, run = spawnSync } = {},
 ) {
+  if (process.platform === 'win32' && run === spawnSync) {
+    const result = run('pwsh.exe', windowsArgs('verify', { paths: lockPaths, parentPid }), {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 30000,
+    });
+    if (result.error || result.status !== 0)
+      throw new Error(
+        '平台 workload 缺少资源锁或父进程无法核验：' + (result.error?.message ?? result.stderr),
+      );
+    return;
+  }
   const result = run('/bin/ps', ['-A', '-o', 'pid=,ppid=,command='], { encoding: 'utf8' });
   if (result.error || result.status !== 0) throw new Error('无法核验平台 runner 与资源归属');
   const processes = new Map(

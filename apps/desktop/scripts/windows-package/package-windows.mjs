@@ -14,7 +14,11 @@ import {
 } from '../../../../scripts/toolchain/scripts/windows-host/build-checkout.mjs';
 import { openWindowsHost } from '../../../../scripts/toolchain/scripts/windows-host/channel.mjs';
 import { powerShellQuote } from '../../../../scripts/toolchain/scripts/windows-host/powershell.mjs';
-import { runWindowsPackageProbe } from './run-windows-package-probe.mjs';
+import {
+  assertWindowsCoordinator,
+  assertCleanInstallTarget,
+  runWindowsPackageProbe,
+} from './run-windows-package-probe.mjs';
 import {
   appRoot,
   assertWindowsReleaseReceipt,
@@ -35,11 +39,7 @@ import { cleanWindowsPackageOutput } from './windows-package-output.mjs';
  * The host does only three things: synchronize the current HEAD to the execution mechanism repository, run the installation probe in the interactive session, and retrieve the output and record the transaction.
  * Dependency installation, building, SimplySign signature, verification, and source determination are all performed locally on the executor (scripts/windows-package/windows-release-build.mjs).
  */
-if (process.platform !== 'darwin') {
-  throw new Error(
-    '正式 Windows 安装器由 macOS 发布节点编排，并在本机声明的 Windows 执行机本机构建',
-  );
-}
+assertWindowsCoordinator();
 
 const RELEASE_BUILD_MARKER = 'PRESSAY_WINDOWS_RELEASE_BUILD:';
 const gitRoot = path.resolve(appRoot, '../..');
@@ -70,6 +70,7 @@ const session = await openWindowsHost();
 let head;
 try {
   await session.assertInteractiveSession();
+  if (process.platform === 'win32') await assertCleanInstallTarget(session);
   execFileSync(
     process.execPath,
     ['./scripts/windows-package/run-windows-package-probe.mjs', '--validate-script'],

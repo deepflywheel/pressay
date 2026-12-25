@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { protectNewPath } from '../private-path.mjs';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { test, vi } from 'vitest';
@@ -158,7 +161,7 @@ test('default 证据只认本 HEAD 实际通过的步骤，携带来的与别的
 });
 
 test('prepare 只在源码干净、证据未改动且本 HEAD 通过 default 时复用，否则照常重跑', () => {
-  const m = { head, releaseGates: { path: new URL(import.meta.url).pathname, sha256: 'digest' } };
+  const m = { head, releaseGates: { path: fileURLToPath(import.meta.url), sha256: 'digest' } };
   const io = { digest: () => 'digest', read: () => gates() };
   assert.equal(defaultGateReusable(m, { dirty: '', ...io }), true);
   assert.equal(defaultGateReusable(m, { dirty: ' M x', ...io }), false);
@@ -240,6 +243,25 @@ test('重入逐项核对回归及逐例复核原始结果，进入发布前必�
       fullRegression: receipt,
     };
     checkRegressions(m);
+    for (const scope of [
+      { backend: false, web: true },
+      { backend: false, windows: true, android: true, web: true },
+    ]) {
+      if (process.platform === 'win32') checkRegressions({ scope, state: 'artifacts_ready' });
+      else
+        assert.throws(
+          () => checkRegressions({ scope, state: 'artifacts_ready' }),
+          /fullRegression/u,
+        );
+      assert.throws(
+        () => checkRegressions({ ...m, scope, fullRegression: { ...receipt, head: 'other' } }),
+        /回执已改变/u,
+      );
+      assert.throws(
+        () => checkRegressions({ scope: { ...scope, backend: true }, state: 'artifacts_ready' }),
+        /fullRegression/u,
+      );
+    }
     assert.throws(() => checkRegressions(m, true), /contentRegression/u);
     m.contentRegression = { ...receipt, review };
     m.onboardingRegression = { ...receipt, review };
@@ -279,13 +301,26 @@ test('probe sessions must be private, pinned to one origin and separate from dri
     const accessToken = 'x'.repeat(32);
     const m = { rehearse: { api: 'https://staging.example.org' } };
     assert.throws(() => releaseProbeToken({}, {}));
+    writeFileSync(file, '', { mode: 0o600 });
+    protectNewPath(file);
     writeFileSync(file, JSON.stringify({ origin: 'https://api.pressay.ai', accessToken }), {
       mode: 0o600,
     });
     assert.equal(releaseProbeToken({}, env), accessToken);
     assert.throws(() => releaseProbeToken(m, env));
     assert.throws(() => releaseProbeToken(m, { DF_PRESSAY_DRILL_AUTH_PATH: file }));
-    rmSync(file);
+    if (process.platform === 'win32') {
+      execFileSync('icacls.exe', [file, '/grant', '*S-1-1-0:R']);
+    } else {
+      chmodSync(file, 0o644);
+    }
+    assert.throws(() => releaseProbeToken({}, env));
+    if (process.platform === 'win32') {
+      execFileSync('icacls.exe', [file, '/remove:g', '*S-1-1-0']);
+    } else {
+      chmodSync(file, 0o600);
+    }
+    assert.equal(releaseProbeToken({}, env), accessToken);
     writeFileSync(file, '{}', { mode: 0o600 });
     assert.throws(() => releaseProbeToken({}, env));
   } finally {

@@ -195,6 +195,8 @@ export function checkProductInputs(components = null) {
             local[1] !== 'file' ||
             !path
               .relative(path.join(repositoryRoot, 'packages'), target)
+              .split(path.sep)
+              .join('/')
               .match(/^[^/]+\/releases\/[^/]+\/package\.tgz$/u))
         ) {
           errors.push(`${path.relative(codeRoot, file)}：${name} 须锁定公司级发布件`);

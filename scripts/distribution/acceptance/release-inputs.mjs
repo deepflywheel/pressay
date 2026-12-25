@@ -31,14 +31,10 @@ export function assertPressayReleaseSupport(candidate) {
 // Read-only tar content, does not unpack the website to the file system, and does not execute the code within the archive.
 export function verifyWebsiteArchive(archive) {
   const tar = (args) => execFileSync('tar', [...args, archive], { maxBuffer: 128 * 1024 * 1024 });
-  const entries = tar(['-tzf']).toString().trim().split('\n');
-  if (
-    tar(['-tvzf'])
-      .toString()
-      .trim()
-      .split('\n')
-      .some((line) => !['-', 'd'].includes(line[0]))
-  ) {
+  // Windows bsdtar writes CRLF for listings. Keep archive contents byte-exact.
+  const listing = (flag) => tar([flag]).toString().trim().split(/\r?\n/u);
+  const entries = listing('-tzf');
+  if (listing('-tvzf').some((line) => !['-', 'd'].includes(line[0]))) {
     throw new Error('官网归档不能包含链接或特殊文件');
   }
   const files = new Map();

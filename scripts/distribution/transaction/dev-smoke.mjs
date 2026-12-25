@@ -64,7 +64,11 @@ export function ensureSocketSafeTemporaryDirectory(
   env = process.env,
   create = () => mkdtempSync(path.join(realpathSync('/tmp'), 'pressay-release-')),
 ) {
-  if (process.platform === 'win32' || (env.TMPDIR && socketFits(env.TMPDIR))) return env.TMPDIR;
+  return resolveSocketDirectory(env, create, process.platform);
+}
+
+export function resolveSocketDirectory(env, create, platform) {
+  if (platform === 'win32' || (env.TMPDIR && socketFits(env.TMPDIR))) return env.TMPDIR;
   const directory = create();
   if (!socketFits(directory))
     throw new Error(`发布事务的临时目录仍超过 unix socket 路径上限：${directory}`);
@@ -120,8 +124,12 @@ function startService(name, command, args, logDirectory) {
   const child = spawn(command, args, {
     cwd: gitRoot,
     detached: true,
+    windowsHide: true,
     stdio: ['ignore', log, log],
-    env: process.env,
+    env:
+      process.platform === 'win32' && name === 'web'
+        ? { ...process.env, ASTRO_DEV_BACKGROUND: '1' }
+        : process.env,
   });
   closeSync(log);
   return { name, child };
@@ -164,6 +172,17 @@ export async function waitReady(services, ports, timeoutMs, version) {
 }
 
 async function stopServices(services) {
+  if (process.platform === 'win32') {
+    for (const { child } of services) {
+      if (child.pid && child.exitCode === null)
+        spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {
+          windowsHide: true,
+          timeout: 30000,
+          stdio: 'ignore',
+        });
+    }
+    return;
+  }
   for (const { child } of services) {
     try {
       process.kill(-child.pid, 'SIGTERM');

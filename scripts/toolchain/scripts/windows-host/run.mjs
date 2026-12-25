@@ -11,7 +11,8 @@ export function runCommand(command, args, { echo = false, timeoutMs = 0, cwd, en
     const child = spawn(command, args, {
       cwd,
       env,
-      detached: true,
+      detached: process.platform !== 'win32',
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -32,7 +33,8 @@ export function runCommand(command, args, { echo = false, timeoutMs = 0, cwd, en
         ? setTimeout(() => {
             timedOut = true;
             try {
-              process.kill(-child.pid, 'SIGKILL');
+              if (process.platform === 'win32') child.kill('SIGKILL');
+              else process.kill(-child.pid, 'SIGKILL');
             } catch {
               child.kill('SIGKILL');
             }

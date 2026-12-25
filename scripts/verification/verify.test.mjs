@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test, expect, vi } from 'vitest';
+import { releaseTestFiles } from '../../config/vitest.release.config.mjs';
 import { verificationStep } from '../toolchain/scripts/verification.mjs';
 import {
   plan as verificationPlan,
@@ -11,11 +12,15 @@ import {
   run as runRelease,
   verificationCommands,
 } from './verify.mjs';
+import { releaseCiPlan } from './release-ci.mjs';
+import { releaseCiPath, assertReleaseCiScope } from '../repository/ci-summary.mjs';
 import { mobileNativeChecks } from '../../apps/mobile/scripts/verification/test-native.mjs';
 // Release acceptance exports DF_PRESSAY_RELEASE_PLATFORMS to every gate it runs, including this suite.
 // The plans below state their platforms explicitly, so the inherited value must not leak into them.
 beforeEach(() => {
   vi.stubEnv('DF_PRESSAY_RELEASE_PLATFORMS', undefined);
+  vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', undefined);
+  vi.stubEnv('DF_PRESSAY_RELEASE_BACKEND', undefined);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -36,6 +41,20 @@ test('macOS 发布默认验收只执行四个上线 App，平台独占门禁由�
     'web:verify',
   ]);
   expect(plan.some((s) => s.preflight || /windows|ios|mobile/u.test(s.gateId))).toBe(false);
+});
+test('客户端发布保留官网和所选客户端，含后端时同时验收管理端', () => {
+  vi.stubEnv('DF_PRESSAY_RELEASE_BACKEND', '0');
+  const checks = () =>
+    verificationCommands(['windows', 'android'], packages)
+      .map((s) => s.gateId)
+      .sort();
+  expect(checks()).toEqual(
+    process.platform === 'win32'
+      ? ['desktop:verify', 'mobile:verify', 'web:verify']
+      : packages.map((p) => p.directory.slice(5) + ':verify').sort(),
+  );
+  vi.stubEnv('DF_PRESSAY_RELEASE_BACKEND', '1');
+  expect(checks()).toEqual(packages.map((p) => p.directory.slice(5) + ':verify').sort());
 });
 test('移动端原生检查按平台拆分，离线编码与输入法检查保留', () => {
   expect(mobileNativeChecks(['macos'])).toEqual(['test:recording-codec', 'test:ime']);
@@ -295,4 +314,86 @@ test('发布验收仅在外部契约可核验且未变时续跑，执行中变�
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('完整回归和含 macOS 的发布校验背景图，Windows 与安卓联合发布只移除该图像测试', async () => {
+  const dmg = 'scripts/artwork/generate-dmg-artwork.test.ts';
+  const { pressayPreflightPathSelected } = await import('./preflight/run.mjs');
+  for (const platforms of [null, ['windows', 'macos'], ['windows', 'android'], ['android']]) {
+    expect(pressayPreflightPathSelected(dmg, null, platforms)).toBe(
+      releaseTestFiles(platforms).includes(dmg),
+    );
+    expect(
+      pressayPreflightPathSelected('scripts/verification/verify.test.mjs', null, platforms),
+    ).toBe(true);
+  }
+  const full = releaseTestFiles(null);
+  expect(full).toContain(dmg);
+  expect(releaseTestFiles(['windows', 'macos'])).toEqual(full);
+  expect(releaseTestFiles(['windows', 'android'])).toEqual(full.filter((file) => file !== dmg));
+});
+
+test('Windows 和 macOS 均可调度安装验收，拒绝未知宿主及未证明安全的安装目标', async () => {
+  const { assertWindowsCoordinator, assertCleanInstallTarget } =
+    await import('../../apps/desktop/scripts/windows-package/run-windows-package-probe.mjs');
+  for (const host of ['win32', 'darwin'])
+    expect(() => assertWindowsCoordinator(host)).not.toThrow();
+  expect(() => assertWindowsCoordinator('linux')).toThrow(/调度节点/u);
+  await expect(assertCleanInstallTarget({ run: async () => ({ stdout: '' }) })).rejects.toThrow(
+    /未确认/u,
+  );
+  const run = vi.fn(async () => ({ stdout: 'DF_PRESSAY_TARGET_CLEAN\r\n' }));
+  await assertCleanInstallTarget({ run });
+  expect(run).toHaveBeenCalledWith(
+    expect.stringContaining('guest_precondition_contains_pressay_installation'),
+    expect.objectContaining({ interactive: true }),
+  );
+});
+
+test('发布计划的平台限制仅传给产品检查，普通验证与 PR 不继承该限制', () => {
+  expect(
+    verificationPlan({ platforms: null })[0].environment?.DF_PRESSAY_RELEASE_PLATFORMS,
+  ).toBeUndefined();
+  vi.stubEnv('DF_PRESSAY_RELEASE_CHECKS', 'windows,android');
+  expect(verificationPlan({ platforms: null })[0].environment?.DF_PRESSAY_RELEASE_PLATFORMS).toBe(
+    process.platform === 'win32' ? 'android,windows' : undefined,
+  );
+  expect(
+    verificationPlan({ purpose: 'pr', platforms: null, packages }).some(
+      (s) => s.environment?.DF_PRESSAY_RELEASE_PLATFORMS,
+    ),
+  ).toBe(false);
+});
+
+test('release CI binds the exact platforms and never replaces a PR result', () => {
+  const platforms = ['android', 'windows'];
+  const { scope, commands } = releaseCiPlan(platforms);
+  const plannedSteps = commands.map((x) => x.gateId);
+  expect(plannedSteps).toEqual(['install', 'prepare-android', 'repository-tests']);
+  const steps = plannedSteps.map((id) => ({
+    name: '验证 pressay/' + id,
+    status: 'passed',
+    exitCode: 0,
+  }));
+  const report = { scope, plannedSteps, steps };
+  expect(() => assertReleaseCiScope(report, platforms)).not.toThrow();
+  expect(() => assertReleaseCiScope(report, ['windows'])).toThrow();
+  expect(() => assertReleaseCiScope({ ...report, steps: steps.slice(1) }, platforms)).toThrow();
+  expect(() =>
+    assertReleaseCiScope({ ...report, scope: { kind: 'pr', platforms } }, platforms),
+  ).toThrow();
+  expect(releaseCiPath('root', 'a'.repeat(40), platforms)).toBe(
+    path.join('root', 'artifacts/ci', 'a'.repeat(40), 'release-android-windows.json'),
+  );
+  const ids = verificationPlan({ profile: 'release', platforms }).map((x) => x.gateId);
+  for (const id of ['default', 'web-e2e', 'windows-helper', 'windows-package'])
+    expect(ids).toContain(id);
+  for (const id of ['ios-host', 'macos-host', 'macos-update', 'e2e', 'harmony'])
+    expect(ids).not.toContain(id);
+  expect(
+    verificationPlan({ profile: 'release', platforms: ['ios'] }).map((x) => x.gateId),
+  ).toContain('ios-host');
+  expect(verificationPlan({ purpose: 'pr', platforms: null }).map((x) => x.gateId)).toContain(
+    'ios-host',
+  );
 });
