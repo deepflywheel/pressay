@@ -980,7 +980,7 @@
 				CODE_SIGN_ENTITLEMENTS = "$(DF_ENTITLEMENTS_MAIN)";
 				CODE_SIGN_STYLE = "$(DF_CODE_SIGN_STYLE)";
 				COMPILATION_CACHE_ENABLE_CACHING = YES;
-				CURRENT_PROJECT_VERSION = 67;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = "$(DF_DEVELOPMENT_TEAM)";
 				ENABLE_BITCODE = NO;
 				HEADER_SEARCH_PATHS = "$(inherited)";
@@ -990,7 +990,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.8.1;
 				OTHER_LDFLAGS = (
 					"$(DERIVED_FILE_DIR)/word-count/libpressay_word_count_core.a",
 					"$(inherited)",
@@ -1019,7 +1019,7 @@
 				CODE_SIGN_ENTITLEMENTS = "$(DF_ENTITLEMENTS_MAIN)";
 				CODE_SIGN_STYLE = "$(DF_CODE_SIGN_STYLE)";
 				COMPILATION_CACHE_ENABLE_CACHING = YES;
-				CURRENT_PROJECT_VERSION = 67;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = "$(DF_DEVELOPMENT_TEAM)";
 				HEADER_SEARCH_PATHS = "$(inherited)";
 				INFOPLIST_FILE = PressayMobile/Info.plist;
@@ -1028,7 +1028,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.8.1;
 				OTHER_LDFLAGS = (
 					"$(DERIVED_FILE_DIR)/word-count/libpressay_word_count_core.a",
 					"$(inherited)",
@@ -1057,7 +1057,7 @@
 				CODE_SIGN_ENTITLEMENTS = "$(DF_ENTITLEMENTS_KEYBOARD)";
 				CODE_SIGN_STYLE = "$(DF_CODE_SIGN_STYLE)";
 				COMPILATION_CACHE_ENABLE_CACHING = YES;
-				CURRENT_PROJECT_VERSION = 67;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = "$(DF_DEVELOPMENT_TEAM)";
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1065,7 +1065,7 @@
 				);
 				INFOPLIST_FILE = PressayKeyboard/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.8.1;
 				OTHER_LDFLAGS = (
 					"$(DERIVED_FILE_DIR)/word-count/libpressay_word_count_core.a",
 					"-lc++",
@@ -1264,7 +1264,7 @@
 				CODE_SIGN_ENTITLEMENTS = "$(DF_ENTITLEMENTS_KEYBOARD)";
 				CODE_SIGN_STYLE = "$(DF_CODE_SIGN_STYLE)";
 				COMPILATION_CACHE_ENABLE_CACHING = YES;
-				CURRENT_PROJECT_VERSION = 67;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = "$(DF_DEVELOPMENT_TEAM)";
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1272,7 +1272,7 @@
 				);
 				INFOPLIST_FILE = PressayKeyboard/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.8.1;
 				OTHER_LDFLAGS = (
 					"$(DERIVED_FILE_DIR)/word-count/libpressay_word_count_core.a",
 					"-lc++",
