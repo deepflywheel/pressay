@@ -131,6 +131,10 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+    }
+
     namespace "com.deepflywheel.pressay"
     // The official APK is a universal package for all four ABI formats and can be directly downloaded by users: The native libraries are not compressed by default.
     // The download size is approximately 160 MB; after compression, it is about 70 MB. During installation, only the libraries for the current ABI are extracted, and the installation size (approximately 108 MB) is smaller than the uncompressed package.
@@ -332,6 +336,7 @@ tasks.register("verifyReleaseSigningGuard") {
 }
 
 dependencies {
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"
     implementation "androidx.sqlite:sqlite-bundled:2.6.2"
     implementation "com.android.billingclient:billing:8.3.0"
     implementation project(':audio')

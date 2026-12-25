@@ -1,6 +1,8 @@
 package com.deepflywheel.pressay
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
@@ -1258,6 +1260,15 @@ class PressayVoiceClient(
   private fun startRecording() {
     if (recording.getAndSet(true)) return
     try {
+      if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        fail(
+          nativeStrings.get(R.string.error_microphone_permission),
+          PressayVoiceOutcome.FailureKind.MICROPHONE_PERMISSION,
+          PressayVoiceOutcome.Recovery.MAIN_APP,
+          allowFile = false
+        )
+        return
+      }
       if (!requestAudioFocus()) {
         failMicrophoneBusy()
         return
