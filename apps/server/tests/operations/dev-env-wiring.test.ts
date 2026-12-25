@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { privateEnvironmentFile } from '../../../../scripts/runtime/private-inputs.mjs';
 
 const turboConfigPath = new URL('../../turbo.json', import.meta.url);
 const guide = readFileSync(new URL('../../../../docs/deployment.md', import.meta.url), 'utf8');
@@ -10,8 +11,11 @@ const publicEnvironment = (stage: string) =>
     readFileSync(new URL(`../../../../env/server/${stage}.env.example`, import.meta.url), 'utf8'),
   );
 const privateRoot = process.env.DF_PRESSAY_PRIVATE_ROOT;
-const privateEnvironment = (root: string, stage: string) =>
-  parseEnv(readFileSync(path.join(root, 'env', 'server', `${stage}.private.env`), 'utf8'));
+const privateEnvironment = (stage: string) => {
+  const file = privateEnvironmentFile('server', stage);
+  if (!file) throw new Error('Missing server environment input');
+  return parseEnv(readFileSync(file, 'utf8'));
+};
 
 const officialModelKeys = [
   'PRESSAY_LLM_1_PROVIDER',
@@ -97,7 +101,7 @@ describe('Pressay Server environment wiring', () => {
     it.each(['dev', 'prod'])(
       '%s private configuration retains the official model settings',
       (stage) => {
-        const keys = Object.keys(privateEnvironment(privateRoot, stage));
+        const keys = Object.keys(privateEnvironment(stage));
         expect(keys).toEqual(expect.arrayContaining(officialModelKeys));
         if (stage === 'dev') {
           expect(keys).toEqual(
@@ -122,9 +126,7 @@ describe('Pressay Server environment wiring', () => {
     expect(optionalKeys.has('PRESSAY_SPEECH_FILE_API_KEY')).toBe(true);
 
     const privateKeys = privateRoot
-      ? Object.keys(privateEnvironment(privateRoot, 'dev')).filter(
-          (key) => !key.startsWith('sops_'),
-        )
+      ? Object.keys(privateEnvironment('dev')).filter((key) => !key.startsWith('sops_'))
       : [];
     const patterns = task?.passThroughEnv ?? [];
     const matches = (key: string, negative: boolean) =>
