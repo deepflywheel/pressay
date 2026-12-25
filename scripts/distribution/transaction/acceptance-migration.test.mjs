@@ -394,6 +394,12 @@ describe('主题验收迁移的完整性与门禁登记', () => {
         .trim()
         .split('\n');
     const acceptancePrefix = `${privateInputRelativePath('acceptance')}/`;
+    const supportPrefix = privateInputRelativePath('acceptance-support');
+    const samples = new Set(
+      ['onboarding', 'delivery', 'website-routing'].map((name) =>
+        path.posix.join(supportPrefix, name + '-samples.md'),
+      ),
+    );
     const files = [
       ...new Set([
         ...['apps', 'packages', 'config', 'deploy', 'scripts', 'tests', 'docs'].flatMap((prefix) =>
@@ -402,6 +408,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
         ...(process.env.DF_PRESSAY_PRIVATE_ROOT
           ? [
               ...list(process.env.DF_PRESSAY_PRIVATE_ROOT, acceptancePrefix),
+              ...list(process.env.DF_PRESSAY_PRIVATE_ROOT, supportPrefix),
               ...list(process.env.DF_PRESSAY_PRIVATE_ROOT, 'docs'),
             ]
           : []),
@@ -424,9 +431,7 @@ describe('主题验收迁移的完整性与门禁登记', () => {
         if (
           !fromAcceptance &&
           !destination.startsWith(acceptancePrefix) &&
-          !/\/docs\/operations\/acceptance\/(?:onboarding-samples|delivery-samples|website-routing-samples)\.md$/u.test(
-            destination,
-          )
+          !samples.has(destination)
         )
           continue;
         expect(
@@ -509,10 +514,13 @@ describe('主题验收迁移的完整性与门禁登记', () => {
     for (const platform of Object.values(PLATFORMS)) {
       const guide = read(`acceptance-support/${platform === 'website' ? 'web' : platform}.md`);
       for (const doc of registry.docs) {
-        const relative = path.posix.relative('acceptance', doc.doc);
+        const relative = path.posix.relative(
+          privateInputRelativePath('acceptance-support'),
+          privateInputRelativePath(doc.doc),
+        );
         for (const c of parseCases(read(doc.doc), doc.doc, doc)) {
           if (!(doc.casePlatforms.get(c.id) ?? doc.platforms).includes(platform)) continue;
-          const destination = `../../../acceptance/${relative}#${slug(c.heading)}`;
+          const destination = `${relative}#${slug(c.heading)}`;
           expect(guide, `${platform} 未列出 ${doc.key}/${c.id}`).toContain(
             `[${c.id}](${destination})`,
           );
@@ -530,7 +538,9 @@ describe('主题验收迁移的完整性与门禁登记', () => {
 
     expect(cases.map((c) => c.id)).toEqual(ids);
     expect([...doc.casePlatforms.keys()]).toEqual(ids);
-    expect(read('acceptance-support/README.md')).toContain('/acceptance/billing.md)');
+    expect(read('acceptance-support/README.md')).toContain(
+      `(${path.posix.relative(privateInputRelativePath('acceptance-support'), privateInputRelativePath(doc.doc))})`,
+    );
     for (const c of cases) {
       const section = caseSection(read(doc.doc), c.id);
       expect(doc.casePlatforms.get(c.id).toSorted()).toEqual(c.platforms.toSorted());
