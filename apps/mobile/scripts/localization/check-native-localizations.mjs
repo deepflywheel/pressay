@@ -161,6 +161,23 @@ for (const target of IOS_TARGETS) {
 /** `format` Use raw for scalars and json for arrays: plutil refuses to serialize raw string sequences into JSON. */
 function plistValue(file, key, format = 'raw') {
   try {
+    if (process.platform === 'win32') {
+      // Preserve the plist types on hosts without Apple's plutil.
+      const value = JSON.parse(
+        execFileSync(
+          'python',
+          [
+            '-I',
+            '-c',
+            'import json, plistlib, sys; print(json.dumps(plistlib.loads(open(sys.argv[1], "rb").read())[sys.argv[2]]))',
+            file,
+            key,
+          ],
+          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+        ),
+      );
+      return format === 'json' ? JSON.stringify(value) : typeof value === 'string' ? value : null;
+    }
     return execFileSync('plutil', ['-extract', key, format, '-o', '-', file], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
