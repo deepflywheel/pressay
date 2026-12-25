@@ -15,7 +15,7 @@ describe('本地化 Prompt', () => {
       })
       .sort();
 
-    expect(callSites).toEqual(['localization/generate-localizations.mjs']);
+    expect(callSites).toEqual([join('localization', 'generate-localizations.mjs')]);
   });
 
   it('本地化实际发送消息与本地化固定回归基线逐字一致', () => {

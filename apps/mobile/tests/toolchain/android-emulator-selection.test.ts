@@ -67,10 +67,10 @@ describe('Android instrumentation emulator 选择', () => {
     expect(
       avdDirectoryCandidates(
         'Pressay_API_35',
-        '/Users/test/.android/avd',
+        path.resolve('/Users/test/.android/avd'),
         'path.rel=avd/Pressay_API_35.avd',
       ),
-    ).toEqual(['/Users/test/.android/avd/Pressay_API_35.avd']);
+    ).toEqual([path.resolve('/Users/test/.android/avd/Pressay_API_35.avd')]);
   });
 
   it('自启 AVD 只 wipe 临时 clone 并禁用快照写回', () => {
@@ -86,14 +86,17 @@ describe('Android instrumentation emulator 选择', () => {
       'swiftshader_indirect',
     ]);
     expect(() => ephemeralAvdLaunchArgs('')).toThrow(/非空名称/u);
-    expect(ephemeralAvdLayout(ownedAvd, '/private/tmp/pressay-android-qa-run', 35)).toEqual({
-      avdHome: '/private/tmp/pressay-android-qa-run/avd',
-      avdDirectory: `/private/tmp/pressay-android-qa-run/avd/${ownedAvd}.avd`,
-      configPath: `/private/tmp/pressay-android-qa-run/avd/${ownedAvd}.avd/config.ini`,
-      pointerPath: `/private/tmp/pressay-android-qa-run/avd/${ownedAvd}.ini`,
+    const root = path.resolve('/private/tmp/pressay-android-qa-run');
+    const avdHome = path.join(root, 'avd');
+    const avdDirectory = path.join(avdHome, `${ownedAvd}.avd`);
+    expect(ephemeralAvdLayout(ownedAvd, root, 35)).toEqual({
+      avdHome,
+      avdDirectory,
+      configPath: path.join(avdDirectory, 'config.ini'),
+      pointerPath: path.join(avdHome, `${ownedAvd}.ini`),
       pointerSource: [
         'avd.ini.encoding=UTF-8',
-        `path=/private/tmp/pressay-android-qa-run/avd/${ownedAvd}.avd`,
+        `path=${avdDirectory}`,
         'target=android-35',
         '',
       ].join('\n'),

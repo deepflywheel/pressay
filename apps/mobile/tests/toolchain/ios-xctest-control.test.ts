@@ -31,7 +31,7 @@ describe('iOS host XCTest ownership', () => {
     const run = vi.fn((command: string, args: string[], options: { cwd: string }) => {
       calls.push(command);
       expect(args).toEqual(['install', '--deployment']);
-      expect(options.cwd).toBe('/mobile/ios');
+      expect(options.cwd).toBe(path.join('/mobile', 'ios'));
       return { status: 0 };
     });
     prepareIOSSimulatorBuild({

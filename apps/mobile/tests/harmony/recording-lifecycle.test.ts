@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import nodeFs from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { posix, sep } from 'node:path';
+
+const { join } = posix;
 
 const { failMove, encoded } = vi.hoisted(() => ({
   failMove: vi.fn(),
@@ -89,7 +91,7 @@ const row = {
 };
 let directory: string;
 beforeEach(() => {
-  directory = nodeFs.mkdtempSync(join(tmpdir(), 'pressay-harmony-'));
+  directory = nodeFs.mkdtempSync(join(tmpdir().split(sep).join('/'), 'pressay-harmony-'));
   failMove.mockReset();
   encoded.mockClear();
 });
