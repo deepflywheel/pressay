@@ -142,7 +142,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 18
-        versionName "1.8.0"
+        versionName "1.8.1"
         // Official Login Re-entry Protocol: Debug connect to 127.0.0.1 development site at pressay-dev.
         // When installing with Release, the system will not present a two-choice option; the rollback will only affect the installation initiated in the process.
         manifestPlaceholders = [usesCleartextTraffic: "false", authCallbackScheme: "pressay"]
