@@ -191,9 +191,12 @@ export function pressayTestFilePaths(repositoryPaths) {
 
 /** Node tests are conducted against the actual acceptance script's single-layer glob, and are not included in the native test exemptions. */
 export function pressayRepositoryTestPaths(repositoryPaths, manifest) {
+  const runner = readFileSync(new URL('../repository.mjs', import.meta.url), 'utf8');
   if (
     (manifest.dfLocalScripts ?? manifest.scripts)?.['verify:repository'] !==
-    'node --test tests/repository/*.test.mjs'
+      'node scripts/verification/repository.mjs' ||
+    !runner.includes("execute(process.execPath, ['--test', 'tests/repository/*.test.mjs']);") ||
+    !/^node --test tests\/repository\/\*\.test\.mjs$/mu.test(runner)
   ) {
     throw new Error('Pressay 仓库测试入口与收集规则不一致');
   }

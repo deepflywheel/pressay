@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -10,6 +11,22 @@ const directories: string[] = [];
 afterEach(() => {
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
+});
+
+it('reuses the launcher for the matching source and CPU architecture only', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'pressay-dev-cache-'));
+  directories.push(directory);
+  const source = new URL('../../../scripts/dev/dev-mac-launcher.c', import.meta.url);
+  const digest = createHash('sha256')
+    .update(readFileSync(source))
+    .update(process.arch)
+    .digest('hex')
+    .slice(0, 16);
+  const expected = path.join(directory, 'dev-launcher-' + digest);
+  writeFileSync(path.join(directory, 'dev-launcher-previous'), 'old');
+  writeFileSync(expected, 'cached');
+  expect(prepareDevMacLauncher(directory)).toBe(expected);
+  expect(readFileSync(expected, 'utf8')).toBe('cached');
 });
 
 describe.runIf(process.platform === 'darwin')('macOS Dev 权限归属启动器', () => {
