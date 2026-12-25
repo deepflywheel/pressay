@@ -125,7 +125,6 @@ test('init 与 prepare 查全部会中途拦停的前提，run 只查上线还�
     'macos 签名凭据',
     'windows 签名凭据',
     'Windows 上一正式版可下载',
-    'CocoaPods',
     'Docker',
     'dev 冒烟端口空闲',
   ]) {
@@ -159,6 +158,15 @@ test('init 与 prepare 查全部会中途拦停的前提，run 只查上线还�
       !webOnly.some((n) => /签名/u.test(n)),
   );
   assert.ok(webOnly.includes('KVS 容量'));
+  assert.ok(!webOnly.includes('CocoaPods') && !init.includes('CocoaPods'));
+  const mobile = names(
+    releaseChecks(
+      { stage: 'prepare', scope: { windows: true, android: true, web: true }, head },
+      okDeps(),
+    ),
+  );
+  assert.ok(!mobile.includes('CocoaPods'));
+  assert.ok(mobile.includes('android 签名凭据') && mobile.includes('windows 签名凭据'));
   const clientOnly = names(
     releaseChecks(
       { stage: 'prepare', scope: { macos: true }, version: '1.3.1', head, dirty: '' },

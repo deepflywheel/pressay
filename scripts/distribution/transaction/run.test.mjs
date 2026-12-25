@@ -243,6 +243,20 @@ test('重入逐项核对回归及逐例复核原始结果，进入发布前必�
       fullRegression: receipt,
     };
     checkRegressions(m);
+    for (const scope of [
+      { backend: false, web: true },
+      { backend: false, windows: true, android: true, web: true },
+    ]) {
+      checkRegressions({ scope, state: 'artifacts_ready' });
+      assert.throws(
+        () => checkRegressions({ ...m, scope, fullRegression: { ...receipt, head: 'other' } }),
+        /回执已改变/u,
+      );
+      assert.throws(
+        () => checkRegressions({ scope: { ...scope, backend: true }, state: 'artifacts_ready' }),
+        /fullRegression/u,
+      );
+    }
     assert.throws(() => checkRegressions(m, true), /contentRegression/u);
     m.contentRegression = { ...receipt, review };
     m.onboardingRegression = { ...receipt, review };

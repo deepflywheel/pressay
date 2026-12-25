@@ -54,6 +54,7 @@ if (locked) {
   }
 } else {
   await verifyReleaseArchives(candidate, owned);
+  process.env.DF_PRESSAY_RELEASE_BACKEND = candidate.platforms.includes('backend') ? '1' : '0';
   const platforms = candidateClients(candidate);
   const commands = plan({ profile: 'release', platforms }).filter(
     (step) => !['windows-package', 'macos-update'].includes(step.gateId),

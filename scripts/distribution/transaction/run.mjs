@@ -300,6 +300,7 @@ export function checkRegressions(
     if (!receipt) {
       if (
         complete &&
+        m.scope.backend !== false &&
         (name !== 'segmentedNameRegression' ||
           (m.scope.backend && process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true'))
       )
@@ -492,7 +493,7 @@ function walk(dir, prefix = '') {
   return readdirSync(path.join(dir, prefix), { withFileTypes: true })
     .sort((a, b) => a.name.localeCompare(b.name))
     .flatMap((entry) => {
-      const name = path.join(prefix, entry.name);
+      const name = path.posix.join(prefix, entry.name);
       return entry.isDirectory() ? walk(dir, name) : [name];
     });
 }
@@ -653,6 +654,8 @@ const candidateVersion = () =>
 async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegression = null } = {}) {
   if (m.state !== 'local_verified') throw new Error('prepare 需要 local_verified');
   // When the actual product acceptance is rewritten with complete access evidence from HEAD, the modification is immediately saved, and subsequent interruptions do not need to be judged again.
+  if (!m.scope.backend && waiveFullRegression !== null)
+    throw new Error('不含后端不能申请模型回归豁免');
   if (checkEvidence(m)) save(file, m);
   // Before going live, run the candidate in the dev mode on the local machine first: the drift of the script and candidate behavior should be exposed before the paid regression, version number assignment, and switch to production.
   if (m.devSmoke?.head !== m.head) {
@@ -660,46 +663,41 @@ async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegressio
     m.devSmoke = { head: m.head, target: 'dev', passedAt: new Date().toISOString() };
     save(file, m);
   }
-  // The paid real model regression will only be executed during the official release preparation phase, while the MR and daily access control will only undergo offline self-tests.
-  // The upstream system is unavailable, and this round of authorization grants an exemption from the original requirements. The receipt and exemption should be attached to the manifest.
-  if (!m.fullRegression)
-    m.fullRegression = verifyFullRegression(
-      m.head,
-      path.join(path.dirname(file), 'full-regression-receipt.json'),
-      undefined,
-      { waiver: waiveFullRegression },
-    );
-  save(file, m);
-  // Content criteria that acceptance cases no longer judge per client; every release needs it, reviewed case by case.
-  if (!m.contentRegression) {
-    m.contentRegression = verifyContentRegression(
-      m.head,
-      path.join(path.dirname(file), 'content-regression-receipt.json'),
-    );
+  if (m.scope.backend) {
+    if (!m.fullRegression)
+      m.fullRegression = verifyFullRegression(
+        m.head,
+        path.join(path.dirname(file), 'full-regression-receipt.json'),
+        undefined,
+        { waiver: waiveFullRegression },
+      );
+    save(file, m);
+    if (!m.contentRegression) {
+      m.contentRegression = verifyContentRegression(
+        m.head,
+        path.join(path.dirname(file), 'content-regression-receipt.json'),
+      );
+      save(file, m);
+    }
+    // Onboarding practice quality (three locales) is decided by the server; it replaces the per-client
+    // onboarding-quality acceptance cases and is reviewed case by case like the content regression.
+    if (!m.onboardingRegression) {
+      m.onboardingRegression = verifyContentRegression(
+        m.head,
+        path.join(path.dirname(file), 'onboarding-regression-receipt.json'),
+        undefined,
+        { suite: 'onboarding' },
+      );
+      save(file, m);
+    }
+    if (process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true' && !m.segmentedNameRegression) {
+      m.segmentedNameRegression = verifySegmentedNameRegression(
+        m.head,
+        path.join(path.dirname(file), 'segmented-name-regression.json'),
+      );
+    }
     save(file, m);
   }
-  // Onboarding practice quality (three locales) is decided by the server; it replaces the per-client
-  // onboarding-quality acceptance cases and is reviewed case by case like the content regression.
-  if (!m.onboardingRegression) {
-    m.onboardingRegression = verifyContentRegression(
-      m.head,
-      path.join(path.dirname(file), 'onboarding-regression-receipt.json'),
-      undefined,
-      { suite: 'onboarding' },
-    );
-    save(file, m);
-  }
-  if (
-    m.scope.backend &&
-    process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true' &&
-    !m.segmentedNameRegression
-  ) {
-    m.segmentedNameRegression = verifySegmentedNameRegression(
-      m.head,
-      path.join(path.dirname(file), 'segmented-name-regression.json'),
-    );
-  }
-  save(file, m);
   checkRegressions(m, true);
   const clients = prepareOrder.filter((p) => m.scope[p]);
   // Credentials precede any build: if signature or notarization on any platform is unavailable, the rest of the build will not be wasted.

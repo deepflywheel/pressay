@@ -124,8 +124,9 @@ function startService(name, command, args, logDirectory) {
   const child = spawn(command, args, {
     cwd: gitRoot,
     detached: true,
+    windowsHide: true,
     stdio: ['ignore', log, log],
-    env: process.env,
+    env: name === 'web' ? { ...process.env, ASTRO_DEV_BACKGROUND: '1' } : process.env,
   });
   closeSync(log);
   return { name, child };
@@ -168,6 +169,17 @@ export async function waitReady(services, ports, timeoutMs, version) {
 }
 
 async function stopServices(services) {
+  if (process.platform === 'win32') {
+    for (const { child } of services) {
+      if (child.pid && child.exitCode === null)
+        spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {
+          windowsHide: true,
+          timeout: 30000,
+          stdio: 'ignore',
+        });
+    }
+    return;
+  }
   for (const { child } of services) {
     try {
       process.kill(-child.pid, 'SIGTERM');

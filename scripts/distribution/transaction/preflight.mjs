@@ -247,12 +247,18 @@ export function releaseChecks(
       });
     }
     checks.push(
-      {
-        name: 'CocoaPods',
-        fix: '让 PATH 里第一个 pod 可执行（去掉失效的 gems/*/bin），默认门禁的移动端验证要用。',
-        run: () =>
-          mustExec('pod', ['--version'], { env: { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' } }),
-      },
+      ...(scope.ios
+        ? [
+            {
+              name: 'CocoaPods',
+              fix: '让 PATH 里第一个 pod 可执行（去掉失效的 gems/*/bin），默认门禁的移动端验证要用。',
+              run: () =>
+                mustExec('pod', ['--version'], {
+                  env: { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' },
+                }),
+            },
+          ]
+        : []),
       {
         name: 'Docker',
         fix: '启动 Docker Desktop；数据库集成测试与 dev 冒烟要用。',
