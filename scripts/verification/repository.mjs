@@ -25,7 +25,8 @@ if (process.platform !== 'win32' || !process.env.DF_PRESSAY_WSL_NODE) {
     const script = `set -euo pipefail
 export PATH="$(dirname "$1"):$2:/usr/local/bin:/usr/bin:/bin"
 test "$(node -v)" = "$3"
-work=$(mktemp -d)
+mkdir -p "$HOME/.cache/pressay"
+work=$(mktemp -d "$HOME/.cache/pressay/repository.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 git clone --quiet "$PWD/source.bundle" "$work/repo"
 cd "$work/repo"
