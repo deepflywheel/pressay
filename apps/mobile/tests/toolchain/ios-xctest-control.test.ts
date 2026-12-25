@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { selectedPressayReleasePlatforms } from '../../../../scripts/distribution/release-platforms.mjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -267,13 +268,17 @@ describe('iOS host XCTest ownership', () => {
   });
 
   // A test case initiates multiple independent processes; each sub-process retains its own upper limit.
-  it('Release QA 的真实编排保留全部判据，成功与各阶段失败只清理本轮设备', () => {
-    const temporary = mkdtempSync(path.join(tmpdir(), 'df-ios-qa-'));
-    const preload = path.join(temporary, 'qa-fixture.cjs');
-    const log = path.join(temporary, 'commands.jsonl');
-    writeFileSync(
-      preload,
-      `
+  // The integration fixture uses real macOS lockf and parent-process ownership.
+  const iosQA = it.runIf(selectedPressayReleasePlatforms()?.includes('ios') ?? true);
+  iosQA(
+    'Release QA 的真实编排保留全部判据，成功与各阶段失败只清理本轮设备',
+    () => {
+      const temporary = mkdtempSync(path.join(tmpdir(), 'df-ios-qa-'));
+      const preload = path.join(temporary, 'qa-fixture.cjs');
+      const log = path.join(temporary, 'commands.jsonl');
+      writeFileSync(
+        preload,
+        `
 const cp=require('node:child_process'),fs=require('node:fs'),original=cp.spawnSync,exists=fs.existsSync;
 const log=process.env.QA_FIXTURE_LOG,fail=process.env.QA_FIXTURE_FAIL;
 const udid=${JSON.stringify(udid)},runtime=${JSON.stringify(runtime)};
@@ -312,120 +317,122 @@ cp.spawnSync=function(command,args,...rest){
  return {status:0,stdout,stderr:''};
 };
 require('node:module').syncBuiltinESMExports();`,
-    );
-    try {
-      // The simulator is a fixture. Keep real lockf and parent ownership checks, but
-      // resolve their artifact paths inside this fixture so a live XCTest cannot block it.
-      const mobile = path.join(temporary, 'apps/mobile');
-      for (const script of [
-        'scripts/build-ios-simulator-qa.mjs',
-        'scripts/ensure-librime.mjs',
-        'scripts/ios-simulator-recovery.mjs',
-        'scripts/ios-test-requirements.mjs',
-        'scripts/ios-xctest-control.mjs',
-        '../../scripts/toolchain/scripts/agent-delivery/resource-locks.mjs',
-        '../../scripts/toolchain/scripts/platform-testing/ios-simulator.mjs',
-      ]) {
-        const destination = path.resolve(mobile, script);
-        mkdirSync(path.dirname(destination), { recursive: true });
-        copyFileSync(path.resolve(script), destination);
-      }
-      const entry = path.join(mobile, 'scripts/build-ios-simulator-qa.mjs');
-      const names = new Set<string>();
-      for (const failure of [
-        '',
-        'pods',
-        'create',
-        'boot',
-        'build',
-        'missing-bundle',
-        'group',
-        'entitlement',
-        'signature',
-        'identity',
-        'install',
-        'launch',
-        'shutdown-error',
-        'delete',
-        'remaining',
-      ]) {
-        writeFileSync(log, '');
-        const result = spawnSync(process.execPath, [entry], {
-          encoding: 'utf8',
-          timeout: 60_000,
-          env: {
-            ...process.env,
-            NODE_OPTIONS: `--require=${preload}`,
-            QA_FIXTURE_LOG: log,
-            QA_FIXTURE_FAIL: failure,
-          },
-        });
-        const commands = readFileSync(log, 'utf8')
-          .trim()
-          .split('\n')
-          .filter(Boolean)
-          .map((line) => JSON.parse(line) as { command: string; args: string[] });
-        expect(result.error, failure).toBeUndefined();
-        expect(result.status, result.stdout + result.stderr).toBe(failure ? 1 : 0);
-        const simulator = commands.filter((item) => item.command === 'xcrun');
-        expect(commands.find((item) => item.command === 'pod')?.args).toEqual([
+      );
+      try {
+        // The simulator is a fixture. Keep real lockf and parent ownership checks, but
+        // resolve their artifact paths inside this fixture so a live XCTest cannot block it.
+        const mobile = path.join(temporary, 'apps/mobile');
+        for (const script of [
+          'scripts/build-ios-simulator-qa.mjs',
+          'scripts/ensure-librime.mjs',
+          'scripts/ios-simulator-recovery.mjs',
+          'scripts/ios-test-requirements.mjs',
+          'scripts/ios-xctest-control.mjs',
+          '../../scripts/toolchain/scripts/agent-delivery/resource-locks.mjs',
+          '../../scripts/toolchain/scripts/platform-testing/ios-simulator.mjs',
+        ]) {
+          const destination = path.resolve(mobile, script);
+          mkdirSync(path.dirname(destination), { recursive: true });
+          copyFileSync(path.resolve(script), destination);
+        }
+        const entry = path.join(mobile, 'scripts/build-ios-simulator-qa.mjs');
+        const names = new Set<string>();
+        for (const failure of [
+          '',
+          'pods',
+          'create',
+          'boot',
+          'build',
+          'missing-bundle',
+          'group',
+          'entitlement',
+          'signature',
+          'identity',
           'install',
-          '--deployment',
-        ]);
-        if (failure === 'pods') {
-          expect(simulator).toHaveLength(0);
-          continue;
-        }
-        const created = simulator.find((item) => item.args[1] === 'create');
-        expect(created?.args[2]).toMatch(/^Pressay-Native-Tests-[0-9a-f]{32}$/u);
-        expect(created?.args[3]).toBe(deviceType.identifier);
-        expect(names.has(created!.args[2])).toBe(false);
-        names.add(created!.args[2]);
-        expect(
-          simulator.some((item) => item.args.includes('devices') || item.args.includes('all')),
-        ).toBe(false);
-        const recovery = commands.filter((item) => item.command === 'recover-owned-device');
-        expect(recovery.map((item) => item.args.at(-3))).toEqual(
-          ['shutdown-error', 'delete', 'remaining'].includes(failure) ? [udid] : [],
-        );
-        const cleaned = simulator.filter((item) => ['shutdown', 'delete'].includes(item.args[1]));
-        expect(cleaned.map((item) => item.args)).toEqual(
-          failure === 'create' ? [] : ownedSimulatorCleanupCommands(udid),
-        );
-        if (!failure) {
+          'launch',
+          'shutdown-error',
+          'delete',
+          'remaining',
+        ]) {
+          writeFileSync(log, '');
+          const result = spawnSync(process.execPath, [entry], {
+            encoding: 'utf8',
+            timeout: 60_000,
+            env: {
+              ...process.env,
+              NODE_OPTIONS: `--require=${preload}`,
+              QA_FIXTURE_LOG: log,
+              QA_FIXTURE_FAIL: failure,
+            },
+          });
+          const commands = readFileSync(log, 'utf8')
+            .trim()
+            .split('\n')
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as { command: string; args: string[] });
+          expect(result.error, failure).toBeUndefined();
+          expect(result.status, result.stdout + result.stderr).toBe(failure ? 1 : 0);
+          const simulator = commands.filter((item) => item.command === 'xcrun');
+          expect(commands.find((item) => item.command === 'pod')?.args).toEqual([
+            'install',
+            '--deployment',
+          ]);
+          if (failure === 'pods') {
+            expect(simulator).toHaveLength(0);
+            continue;
+          }
+          const created = simulator.find((item) => item.args[1] === 'create');
+          expect(created?.args[2]).toMatch(/^Pressay-Native-Tests-[0-9a-f]{32}$/u);
+          expect(created?.args[3]).toBe(deviceType.identifier);
+          expect(names.has(created!.args[2])).toBe(false);
+          names.add(created!.args[2]);
           expect(
-            existsSync(path.join(temporary, 'artifacts/commands/verify/locks/ios-xctest.lock')),
-          ).toBe(true);
-          expect(commands.filter((item) => item.command === 'verify-deletion')).toHaveLength(1);
-          const build = commands.find((item) => item.command === 'xcodebuild')!;
-          expect(build.args).toEqual(
-            expect.arrayContaining([
-              'Release',
-              'CODE_SIGN_STYLE=Automatic',
-              `platform=iOS Simulator,id=${udid}`,
-            ]),
+            simulator.some((item) => item.args.includes('devices') || item.args.includes('all')),
+          ).toBe(false);
+          const recovery = commands.filter((item) => item.command === 'recover-owned-device');
+          expect(recovery.map((item) => item.args.at(-3))).toEqual(
+            ['shutdown-error', 'delete', 'remaining'].includes(failure) ? [udid] : [],
           );
-          expect(
-            commands.filter((item) => item.command === 'plutil' && item.args.includes('-p')),
-          ).toHaveLength(2);
-          expect(commands.filter((item) => item.command === 'codesign')).toHaveLength(3);
-          expect(simulator.some((item) => item.args[1] === 'install')).toBe(true);
-          expect(simulator.some((item) => item.args[1] === 'launch')).toBe(true);
+          const cleaned = simulator.filter((item) => ['shutdown', 'delete'].includes(item.args[1]));
+          expect(cleaned.map((item) => item.args)).toEqual(
+            failure === 'create' ? [] : ownedSimulatorCleanupCommands(udid),
+          );
+          if (!failure) {
+            expect(
+              existsSync(path.join(temporary, 'artifacts/commands/verify/locks/ios-xctest.lock')),
+            ).toBe(true);
+            expect(commands.filter((item) => item.command === 'verify-deletion')).toHaveLength(1);
+            const build = commands.find((item) => item.command === 'xcodebuild')!;
+            expect(build.args).toEqual(
+              expect.arrayContaining([
+                'Release',
+                'CODE_SIGN_STYLE=Automatic',
+                `platform=iOS Simulator,id=${udid}`,
+              ]),
+            );
+            expect(
+              commands.filter((item) => item.command === 'plutil' && item.args.includes('-p')),
+            ).toHaveLength(2);
+            expect(commands.filter((item) => item.command === 'codesign')).toHaveLength(3);
+            expect(simulator.some((item) => item.args[1] === 'install')).toBe(true);
+            expect(simulator.some((item) => item.args[1] === 'launch')).toBe(true);
+          }
         }
-      }
-      writeFileSync(log, '');
-      const unowned = spawnSync(process.execPath, [entry, '--locked'], {
-        encoding: 'utf8',
-        timeout: 30_000,
-        env: { ...process.env, NODE_OPTIONS: `--require=${preload}`, QA_FIXTURE_LOG: log },
-      });
+        writeFileSync(log, '');
+        const unowned = spawnSync(process.execPath, [entry, '--locked'], {
+          encoding: 'utf8',
+          timeout: 30_000,
+          env: { ...process.env, NODE_OPTIONS: `--require=${preload}`, QA_FIXTURE_LOG: log },
+        });
 
-      expect(unowned.error).toBeUndefined();
-      expect(unowned.status).not.toBe(0);
-      expect(unowned.stderr).toMatch(/缺少资源锁/u);
-      expect(readFileSync(log, 'utf8')).toBe('');
-    } finally {
-      rmSync(temporary, { recursive: true, force: true });
-    }
-  }, 120_000);
+        expect(unowned.error).toBeUndefined();
+        expect(unowned.status).not.toBe(0);
+        expect(unowned.stderr).toMatch(/缺少资源锁/u);
+        expect(readFileSync(log, 'utf8')).toBe('');
+      } finally {
+        rmSync(temporary, { recursive: true, force: true });
+      }
+    },
+    120_000,
+  );
 });

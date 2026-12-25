@@ -251,10 +251,10 @@ export function plan({
     );
   // Release environment check runs first and fails within seconds: local dev-stack ports and,
   // when Windows is in scope, the Windows host (address, interfering processes, clipboard).
-  const environmentStep = (selectedPlatforms) =>
+  const environmentStep = (selectedPlatforms, id = 'environment') =>
     verificationStep(
       'pressay',
-      'environment',
+      id,
       'node',
       [
         'scripts/verification/preflight/release-environment.mjs',
@@ -396,18 +396,31 @@ export function plan({
   const gates =
     profile === 'release' ? pressayGateDefinitionsForTarget('release', platforms) : dailyGates;
   const selected = pressayReleaseVerificationApps(platforms);
+  // On a shared Windows host the Android build uses WSL. Check ports first,
+  // then require the full clean desktop immediately before interactive gates.
+  const sharedHost =
+    profile === 'release' &&
+    process.platform === 'win32' &&
+    process.env.DF_PRESSAY_WSL_NODE &&
+    platforms?.includes('windows') &&
+    platforms.includes('android');
   const defaultEnvironment = {
     ...(selected === null || selected.includes('desktop') ? desktopCollectionPrepared : {}),
     ...(pr || full ? { DF_PRESSAY_DEPENDENCIES_PREPARED: '1' } : {}),
     ...(full ? { DF_PRESSAY_FULL_CHECKS: '1' } : {}),
   };
   return [
-    ...(profile === 'release' ? [environmentStep(platforms)] : []),
+    ...(profile === 'release'
+      ? [environmentStep(sharedHost ? platforms.filter((p) => p !== 'windows') : platforms)]
+      : []),
     ...(pr || full ? prepareDependencies(null) : []),
     preflight(selected, [], pr || full),
-    ...gates.map((definition) =>
+    ...gates.flatMap((definition) => [
+      ...(sharedHost && definition.id === 'windows-helper'
+        ? [environmentStep(platforms, 'windows-environment')]
+        : []),
       fromGate(definition, definition.id === 'default' ? defaultEnvironment : null),
-    ),
+    ]),
     ...(full ? [harmonyStep()] : []),
     ...(attestation ? [attestationStep('verify:attestation:bundles')] : []),
   ];

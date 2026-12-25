@@ -37,14 +37,17 @@ export async function runNativeChecks(scripts, parallel, run) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const platforms =
-    parsePressayReleasePlatforms(process.env.DF_PRESSAY_PR_MOBILE_PLATFORMS) ??
-    selectedPressayReleasePlatforms();
+    selectedPressayReleasePlatforms() ??
+    parsePressayReleasePlatforms(process.env.DF_PRESSAY_PR_MOBILE_PLATFORMS);
   const mobileRoot = fileURLToPath(new URL('../../', import.meta.url));
   const scripts = mobileNativeChecks(platforms);
   await runNativeChecks(scripts, mobileExecution().parallel, async (script) => {
     const started = performance.now();
     const status = await new Promise((resolve, reject) => {
-      const child = spawn('pnpm', ['run', script], { cwd: mobileRoot, stdio: 'inherit' });
+      const child = spawn(process.platform === 'win32' ? 'pnpm.exe' : 'pnpm', ['run', script], {
+        cwd: mobileRoot,
+        stdio: 'inherit',
+      });
       child.once('error', reject);
       child.once('close', resolve);
     });

@@ -109,7 +109,7 @@ const scopedPath = (file) =>
   pressayPreflightPathSelected(
     file,
     scopedApps === null ? null : workspaceDirectories,
-    prPlatforms,
+    executionPlatforms(),
   );
 export function pressayPreflightStages({
   apps = null,
@@ -681,9 +681,9 @@ function checkCertificateAndProvenance() {
     'tests/tooling/windows-package/windows-package-provenance.test.ts',
     'tests/tooling/windows-package/windows-package-timeout-recovery.test.ts',
     'tests/tooling/windows-package/windows-installer-checksum.test.ts',
-    'tests/tooling/mac-package/macos-package.test.ts',
+    ...(selectedPlatform('macos') ? ['tests/tooling/mac-package/macos-package.test.ts'] : []),
     'tests/tooling/build-timing.test.ts',
-    'tests/tooling/mac-package/mac-update-builds.test.ts',
+    ...(selectedPlatform('macos') ? ['tests/tooling/mac-package/mac-update-builds.test.ts'] : []),
     '--silent=passed-only',
     '--reporter=dot',
   ]);
@@ -693,7 +693,7 @@ function checkCertificateAndProvenance() {
     windowsTestPackageManifest,
     windowsTestX64PayloadArchive,
   ]);
-  reportMacUpdateCandidate();
+  if (selectedPlatform('macos')) reportMacUpdateCandidate();
 }
 
 function reportWindowsCandidate(mode, files) {

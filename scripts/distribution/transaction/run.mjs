@@ -14,6 +14,7 @@ import { hostname } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { releaseCiPath, assertReleaseCiScope } from '../../repository/ci-summary.mjs';
 import { releaseGateEvidencePath } from '../../verification/verify.mjs';
 import { prepare, deploy } from '../../../scripts/toolchain/scripts/deployment/release.mjs';
 import {
@@ -334,6 +335,10 @@ function checkEvidence(m) {
     throw new Error('缺少同 HEAD 的上传前 dev 冒烟');
   }
   const ci = readJSON(m.localCI.path);
+  assertReleaseCiScope(
+    ci,
+    clientPlatforms.filter((p) => m.scope[p]),
+  );
   if (fileDigest(m.localCI.path) !== m.localCI.sha256) throw new Error('Local CI 证据已改变');
   const repinned = repinReleaseGates(m);
   validateLocalCI(
@@ -400,7 +405,13 @@ function initialize(file, options) {
             },
           }
         : {}),
-      localCI: { path: path.join(productRoot, 'artifacts/ci', head, 'summary.json') },
+      localCI: {
+        path: releaseCiPath(
+          productRoot,
+          head,
+          clientPlatforms.filter((p) => scope[p]),
+        ),
+      },
     },
     { head, dirty },
   );

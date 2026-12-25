@@ -10,7 +10,10 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertBundleScope } from '../../../../scripts/distribution/transaction/attestation.mjs';
-import { parsePressayReleasePlatforms } from '../../../../scripts/distribution/release-platforms.mjs';
+import {
+  parsePressayReleasePlatforms,
+  selectedPressayReleasePlatforms,
+} from '../../../../scripts/distribution/release-platforms.mjs';
 import runtime from '../metro-runtime.cjs';
 
 const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -21,7 +24,9 @@ const entries = readdirSync(mobileRoot)
 if (!entries.includes('index.js')) throw new Error('移动端根目录缺少主入口 index.js');
 mkdirSync(out, { recursive: true });
 
-const platforms = parsePressayReleasePlatforms(process.env.DF_PRESSAY_PR_MOBILE_PLATFORMS);
+const platforms =
+  selectedPressayReleasePlatforms() ??
+  parsePressayReleasePlatforms(process.env.DF_PRESSAY_PR_MOBILE_PLATFORMS);
 const selected = ['ios', 'android'].filter(
   (name) => platforms === null || platforms.includes(name),
 );
@@ -36,8 +41,9 @@ async function checkPlatform(platform) {
     const map = path.join(out, `${name}.map`);
     await new Promise((resolve, reject) => {
       const child = spawn(
-        path.join(mobileRoot, 'node_modules/.bin/react-native'),
+        process.execPath,
         [
+          path.join(mobileRoot, 'node_modules/react-native/cli.js'),
           'bundle',
           ...(parallel ? ['--max-workers', '4'] : []),
           '--platform',

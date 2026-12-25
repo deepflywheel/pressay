@@ -12,6 +12,8 @@ import {
   run as runRelease,
   verificationCommands,
 } from './verify.mjs';
+import { releaseCiPlan } from './release-ci.mjs';
+import { releaseCiPath, assertReleaseCiScope } from '../repository/ci-summary.mjs';
 import { mobileNativeChecks } from '../../apps/mobile/scripts/verification/test-native.mjs';
 // Release acceptance exports DF_PRESSAY_RELEASE_PLATFORMS to every gate it runs, including this suite.
 // The plans below state their platforms explicitly, so the inherited value must not leak into them.
@@ -337,4 +339,37 @@ test('发布计划的平台限制仅传给产品检查，普通验证与 PR 不�
       (s) => s.environment?.DF_PRESSAY_RELEASE_PLATFORMS,
     ),
   ).toBe(false);
+});
+
+test('release CI binds the exact platforms and never replaces a PR result', () => {
+  const platforms = ['android', 'windows'];
+  const { scope, commands } = releaseCiPlan(platforms);
+  const plannedSteps = commands.map((x) => x.gateId);
+  expect(plannedSteps).toEqual(['install', 'prepare-android', 'repository-tests']);
+  const steps = plannedSteps.map((id) => ({
+    name: '验证 pressay/' + id,
+    status: 'passed',
+    exitCode: 0,
+  }));
+  const report = { scope, plannedSteps, steps };
+  expect(() => assertReleaseCiScope(report, platforms)).not.toThrow();
+  expect(() => assertReleaseCiScope(report, ['windows'])).toThrow();
+  expect(() => assertReleaseCiScope({ ...report, steps: steps.slice(1) }, platforms)).toThrow();
+  expect(() =>
+    assertReleaseCiScope({ ...report, scope: { kind: 'pr', platforms } }, platforms),
+  ).toThrow();
+  expect(releaseCiPath('root', 'a'.repeat(40), platforms)).toBe(
+    path.join('root', 'artifacts/ci', 'a'.repeat(40), 'release-android-windows.json'),
+  );
+  const ids = verificationPlan({ profile: 'release', platforms }).map((x) => x.gateId);
+  for (const id of ['default', 'web-e2e', 'windows-helper', 'windows-package'])
+    expect(ids).toContain(id);
+  for (const id of ['ios-host', 'macos-host', 'macos-update', 'e2e', 'harmony'])
+    expect(ids).not.toContain(id);
+  expect(
+    verificationPlan({ profile: 'release', platforms: ['ios'] }).map((x) => x.gateId),
+  ).toContain('ios-host');
+  expect(verificationPlan({ purpose: 'pr', platforms: null }).map((x) => x.gateId)).toContain(
+    'ios-host',
+  );
 });
