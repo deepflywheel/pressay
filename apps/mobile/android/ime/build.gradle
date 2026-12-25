@@ -29,8 +29,8 @@ android {
                 // The same libc++ as React Native, aligned by 16 KB pages (consistent with RN plugins' settings for appmodules).
                 arguments "-DANDROID_STL=c++_shared",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
-                    "-DPRESSAY_LIBRIME_DIR=${librimeAndroid}",
-                    "-DPRESSAY_IME_CPP_DIR=${mobileRoot}/ime/cpp"
+                    "-DPRESSAY_LIBRIME_DIR:PATH=${librimeAndroid}",
+                    "-DPRESSAY_IME_CPP_DIR:PATH=${mobileRoot}/ime/cpp"
             }
         }
     }

@@ -385,7 +385,26 @@ try {
   if (startedHere && emulatorProcess) {
     // Console commands cannot bind transport_id. Stop only the owned child,
     // never a different instance which happens to reuse its serial.
-    emulatorProcess.kill('SIGTERM');
+    // On Windows emulator.exe owns a separate QEMU process that keeps the
+    // temporary AVD locked after the launcher exits. Terminate only this tree.
+    if (
+      process.platform === 'win32' &&
+      emulatorProcess.pid &&
+      emulatorProcess.exitCode === null &&
+      emulatorProcess.signalCode === null
+    ) {
+      const killed = spawnSync(
+        path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'),
+        ['/PID', String(emulatorProcess.pid), '/T', '/F'],
+        { windowsHide: true, timeout: 15000 },
+      );
+      if (killed.status !== 0) {
+        status = 1;
+        process.stderr.write('[pressay] Failed to close the owned Android emulator process tree\n');
+      }
+    } else {
+      emulatorProcess.kill('SIGTERM');
+    }
   }
   if (startedHere && emulatorProcess && !(await waitForProcessExit(emulatorProcess, 15_000))) {
     emulatorProcess.kill('SIGKILL');

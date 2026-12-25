@@ -17,7 +17,7 @@ function collect(config) {
   return new Set(
     result.stdout
       .split('\n')
-      .map((line) => line.split(' > ', 1)[0]?.trim())
+      .map((line) => line.split(' > ', 1)[0]?.trim().replaceAll('\\', '/'))
       .filter((file) => file?.endsWith('.test.ts')),
   );
 }

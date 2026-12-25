@@ -55,7 +55,11 @@ class PressayRecordingStoreTest : InstrumentationTestCase() {
           } else {
             val text = checkNotNull(row[1])
             assertTrue(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z").matches(text))
-            val time = java.time.Instant.parse(text).toEpochMilli()
+            // Use the platform parser so the test APK does not shadow the app's
+            // java.time implementation with a separately shrunk desugared copy.
+            val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", java.util.Locale.US)
+            parser.isLenient = false
+            val time = checkNotNull(parser.parse(text)).time
             assertTrue(time in before..System.currentTimeMillis())
           }
         }
