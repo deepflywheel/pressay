@@ -15,6 +15,12 @@ foreach ($empty in @($false, $true)) {
       $fixture.SetData('Bitmap', $false, $image)
       $fixture.SetData('PressayProbeBytes', $false, [IO.MemoryStream]::new([byte[]]@(1, 2, 3, 255)))
       [System.Windows.Forms.Clipboard]::SetDataObject($fixture, $true)
+      # Allow OLE to publish the custom stream before the worker snapshots it.
+      Start-Sleep -Milliseconds 200
+      $published = [System.Windows.Forms.Clipboard]::GetDataObject().GetData('PressayProbeBytes', $false)
+      if ($null -eq $published -or [Convert]::ToBase64String($published.ToArray()) -cne 'AQID/w==') {
+        throw 'Clipboard binary fixture was not published intact.'
+      }
     }
     $readyPath = Join-Path $env:TEMP ('pressay-clipboard-guard-' + [Guid]::NewGuid().ToString('N'))
     $script = '$ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue";' + "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::SetText('pressay-windows-probe-clipboard');"
@@ -53,6 +59,7 @@ foreach ($empty in @($false, $true)) {
     if (($outcome -eq 'timeout') -ne $timedOut) { throw 'Timeout outcome mismatch.' }
     if ($outcome -eq 'success' -and $code -ne 0) { throw 'Success outcome mismatch.' }
     if ($outcome -eq 'failure' -and $code -ne 7) { throw 'Failure exit code lost.' }
+    Start-Sleep -Milliseconds 200
     $restored = [System.Windows.Forms.Clipboard]::GetDataObject()
     if ($empty) {
       if ($null -ne $restored -and $restored.GetFormats($false).Length -ne 0) { throw 'Empty clipboard not restored.' }
