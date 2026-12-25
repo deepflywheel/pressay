@@ -96,6 +96,12 @@ const selectedPlatform = (platform) => {
   return platforms === null || platforms.includes(platform);
 };
 export function pressayPreflightPathSelected(file, directories, platforms = null) {
+  if (
+    file === 'scripts/artwork/generate-dmg-artwork.test.ts' &&
+    platforms !== null &&
+    !platforms.includes('macos')
+  )
+    return false;
   const match = /^((?:apps|packages)\/[^/]+)\/(.*)$/u.exec(file);
   if (!match) return true;
   if (directories !== null && !directories.has(match[1])) return false;

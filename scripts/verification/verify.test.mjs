@@ -312,8 +312,17 @@ test('发布验收仅在外部契约可核验且未变时续跑，执行中变�
   }
 });
 
-test('完整回归和含 macOS 的发布校验背景图，Windows 与安卓联合发布只移除该图像测试', () => {
+test('完整回归和含 macOS 的发布校验背景图，Windows 与安卓联合发布只移除该图像测试', async () => {
   const dmg = 'scripts/artwork/generate-dmg-artwork.test.ts';
+  const { pressayPreflightPathSelected } = await import('./preflight/run.mjs');
+  for (const platforms of [null, ['windows', 'macos'], ['windows', 'android'], ['android']]) {
+    expect(pressayPreflightPathSelected(dmg, null, platforms)).toBe(
+      releaseTestFiles(platforms).includes(dmg),
+    );
+    expect(
+      pressayPreflightPathSelected('scripts/verification/verify.test.mjs', null, platforms),
+    ).toBe(true);
+  }
   const full = releaseTestFiles(null);
   expect(full).toContain(dmg);
   expect(releaseTestFiles(['windows', 'macos'])).toEqual(full);
