@@ -224,9 +224,16 @@ describe('Prompt 渲染与安全回归', () => {
   });
 
   it('共用成稿规则定义排版，两级旧版 Prompt 不重复规则', () => {
-    expect(dictationPrompt).toContain('根据话题和交际功能分段，短消息保持一段');
+    expect(dictationPrompt).toContain('用最少必要的排版呈现口述的语义结构');
+    expect(dictationPrompt).toContain('即使围绕同一话题，也根据不同的观点、层次和交际功能自然分段');
+    expect(dictationPrompt).toContain('紧密相关的连续叙述和短消息保持一段');
     expect(dictationPrompt).toContain('段与段之间用一个空行分隔');
-    expect(dictationPrompt).toContain('同级且可以独立执行或核对的事项用列表');
+    expect(dictationPrompt).toContain(
+      '同级并列的事项、要点、步骤和对应关系，适合逐项阅读时用列表呈现',
+    );
+    expect(dictationPrompt).toContain('简短的词语枚举保留在句内');
+    expect(dictationPrompt).toContain('存在明确的上下级关系且子项适合逐项阅读时，使用嵌套列表');
+    expect(dictationPrompt).toContain('即使分批说完，也要根据完整的语义结构统一排版');
     for (const spec of [BOUNDED_PROMPT_SPEC, FULL_PROMPT_SPEC]) {
       const text = JSON.stringify(spec);
       expect(text).not.toContain('〔书面规范〕修复语法');
