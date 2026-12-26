@@ -863,6 +863,8 @@ function informationUnits(text: string): number {
 // Restrict this check to a recognisable prefix followed by a lost obligation.
 // A shorter paraphrase, punctuation preference or revision alone is not a failure.
 function assertTailPreserved(input: DraftRevisionInput, result: string, rest = ''): void {
+  // Clearing an existing draft retains no prefix. Large deletions still require confirmation.
+  if (input.formattedSnapshot && result === '') return;
   if (input.outputLanguage !== 'auto') return;
   const consumed = input.newRaw.slice(0, input.newRaw.length - rest.length);
   if (!consumed.trim()) return;

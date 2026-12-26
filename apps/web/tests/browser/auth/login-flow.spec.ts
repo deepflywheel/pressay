@@ -11,6 +11,7 @@ test('邮箱验证码在宽屏和窄屏都分成两组，六个输入格与登�
   await page.goto('/zh-hans/login/');
   await page.locator('[data-email]').fill('owner@example.com');
   await page.locator('[data-send]').click();
+  await expect(page.locator('[data-code-form]')).toBeVisible();
   const slots = page.locator('[data-code-form] [data-slot="input-otp-slot"]');
   await expect(slots).toHaveCount(6);
   await expect(page.locator('[data-code-form] [data-slot="input-otp-group"]')).toHaveCount(2);
