@@ -777,6 +777,58 @@ describe('0.4 产品与商业闭环', () => {
     ]);
   });
 
+  it('stores delivered quota fallback without a realtime alarm and keeps ambiguous grant rejections visible', async () => {
+    const instance = app();
+    const event = {
+      name: 'run_editable_inserted',
+      mode: 'dictation',
+      platform: 'macos',
+      clientVersion: '1.8.1',
+      realtimeAsrResult: 'rejected',
+      realtimeAsrFailureStep: 'grant',
+      fileAsrEnabled: true,
+      fileAsrResult: 'succeeded',
+    };
+    const post = (extra: object) =>
+      instance.inject({
+        method: 'POST',
+        url: '/v1/events',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { ...event, eventId: randomUUID(), ...extra },
+      });
+    const attempt = { kind: 'file_prepare', startMs: 0, durationMs: 1, stage: 'done' };
+    expect((await post({ speechTrace: [{ ...attempt, trigger: 'quota' }] })).statusCode).toBe(204);
+    expect(metrics.counts()).toEqual([]);
+    expect((await pool.query('SELECT speech_trace FROM client_events')).rows).toEqual([
+      { speech_trace: [{ ...attempt, trigger: 'quota' }] },
+    ]);
+
+    expect((await post({})).statusCode).toBe(204);
+    expect((await post({ speechTrace: [{ ...attempt, trigger: 'grant' }] })).statusCode).toBe(204);
+    expect(metrics.counts()).toEqual([
+      ['RealtimeAsrFailed', { Outcome: 'recovered' }],
+      ['RealtimeAsrFailed', { Outcome: 'recovered' }],
+    ]);
+  });
+
+  it('keeps failed runs and explicit realtime errors visible even with a quota trace', () => {
+    const signal = {
+      realtimeAsrResult: 'rejected',
+      realtimeAsrFailureStep: 'grant',
+      fileAsrEnabled: true,
+      fileAsrResult: 'succeeded',
+      speechTrace: [
+        { kind: 'file_prepare', trigger: 'quota', startMs: 0, durationMs: 1, stage: 'done' },
+      ],
+    } as const;
+    countRealtimeAsrFailure({ ...signal, name: 'run_failed', fileAsrResult: 'timeout' });
+    countRealtimeAsrFailure({ ...signal, name: 'run_editable_inserted', asrFinishResult: 'error' });
+    expect(metrics.counts()).toEqual([
+      ['RealtimeAsrFailed', { Outcome: 'failed' }],
+      ['RealtimeAsrFailed', { Outcome: 'recovered' }],
+    ]);
+  });
+
   it('run_failed 事件入库时计入口述最终失败告警，同一 eventId 重试不重复计', async () => {
     resetRunFailureAlarmForTesting();
     const instance = app();

@@ -1,4 +1,4 @@
-import type { ClientEventFailureReason } from '@pressay/contracts';
+import type { ClientEventFailureReason, SpeechAttemptTiming } from '@pressay/contracts';
 
 import { createAlarmAccountDedupe } from '../../platform/alarm-account-dedupe.js';
 import { recordAlarmMetric, type AlarmMetricDimensions } from '../../platform/alarm-metrics.js';
@@ -46,30 +46,36 @@ export function countRunFailure(
   recordAlarmMetric('RunFailed', { Stage: runFailureStage(signal) });
 }
 
-/**
- * Real-time recognition counts as a failure if it fails during a single oral narration, regardless of whether the final transcription attempts to catch it (`RealtimeAsrFailed`).
- *
- * The criterion is derived from the diagnostic fields at the end of the run: automatic file recovery has actually occurred, or the process ends with closed, timeout, or error.
- * This is a count of observations of provider stability, calculated on a per-occurrence basis without deduplication by account. Updates for the same eventId are filtered by the caller based on the first time they were recorded.
- */
+// Count terminal events once on insert, including recovery after real failures.
+// A rejected grant alone cannot distinguish quota from other rejections.
 const DELIVERED = /^run_(?:non_)?editable_(?:inserted|clipboard|history)$/u;
 
 export interface RunTerminalSignal {
   readonly name: string;
   readonly fileAsrEnabled?: boolean | undefined;
+  readonly fileAsrResult?: string | null | undefined;
+  readonly realtimeAsrResult?: string | null | undefined;
+  readonly realtimeAsrFailureStep?: string | null | undefined;
+  readonly speechTrace?: readonly SpeechAttemptTiming[] | null | undefined;
   readonly asrFinishResult?: string | null | undefined;
 }
 
 export function countRealtimeAsrFailure(signal: RunTerminalSignal): void {
-  const failed =
-    signal.fileAsrEnabled === true ||
-    (typeof signal.asrFinishResult === 'string' && REALTIME_ASR_FAILED.has(signal.asrFinishResult));
-  if (!failed) return;
-  const outcome = DELIVERED.test(signal.name)
-    ? 'recovered'
-    : signal.name === 'run_failed'
-      ? 'failed'
-      : 'other';
+  const finishFailed = REALTIME_ASR_FAILED.has(signal.asrFinishResult ?? '');
+  if (!signal.fileAsrEnabled && !finishFailed) return;
+  const delivered = DELIVERED.test(signal.name);
+  if (
+    !finishFailed &&
+    delivered &&
+    signal.fileAsrResult === 'succeeded' &&
+    signal.realtimeAsrResult === 'rejected' &&
+    signal.realtimeAsrFailureStep === 'grant' &&
+    signal.speechTrace?.some(
+      (attempt) => attempt.kind === 'file_prepare' && attempt.trigger === 'quota',
+    )
+  )
+    return;
+  const outcome = delivered ? 'recovered' : signal.name === 'run_failed' ? 'failed' : 'other';
   recordAlarmMetric('RealtimeAsrFailed', { Outcome: outcome });
 }
 
