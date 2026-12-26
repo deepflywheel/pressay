@@ -324,6 +324,7 @@ require('node:module').syncBuiltinESMExports();`,
         'scripts/ios-test-requirements.mjs',
         'scripts/ios-xctest-control.mjs',
         '../../scripts/toolchain/scripts/agent-delivery/resource-locks.mjs',
+        '../../scripts/runtime/windows-pnpm.mjs',
         '../../scripts/toolchain/scripts/platform-testing/ios-simulator.mjs',
       ]) {
         const destination = path.resolve(mobile, script);
