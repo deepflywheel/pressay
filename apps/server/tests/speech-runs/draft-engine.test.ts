@@ -1582,6 +1582,24 @@ describe('口述尾句完整性', () => {
     expect(calls).toHaveLength(2);
     expect(calls[1]?.messages.at(-1)?.content).toContain('unconsumed_raw');
   });
+  it.each([
+    ['明天给小周寄资料。', '哎，不寄了，刚才这句话全部撤回，什么也不用留下。'],
+    [
+      'Buy milk and bread.',
+      'Um, I do not need either. Erase that entire shopping note and leave no text.',
+    ],
+  ])('清空已有草稿时不把撤回指令误判为遗漏的尾句 %s', async (base, newRaw) => {
+    const calls: LlmRequest[] = [];
+    const model = runtime([JSON.stringify(['delete', base, ''])], calls);
+    const result = await formatDraftRevision(
+      { ...first, baseRevision: 1, rawHistory: base, formattedSnapshot: base, newRaw },
+      model,
+      model,
+      null,
+    );
+    expect(result.formattedText).toBe('');
+    expect(calls).toHaveLength(1);
+  });
   it('分段末轮拒绝以空 rest 冒充消费完整问题', async () => {
     const model = runtime([JSON.stringify({ rest: '', edits: [], text: short })], []);
     await expect(
