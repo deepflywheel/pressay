@@ -110,6 +110,7 @@
     "eslint": "9.39.1",
     "eslint-config-prettier": "10.1.8",
     "eslint-plugin-react-hooks": "7.0.1",
+    "fast-wrap-ansi": "0.2.2",
     "globals": "^17.15.0",
     "jsdom": "30.0.1",
     "prettier": "3.8.3",
@@ -126,7 +127,7 @@
   "dfAcceptance": "./scripts/distribution/acceptance/acceptance.mjs",
   "dfVerificationEntry": "scripts/toolchain/scripts/verification.mjs",
   "dfLocalScripts": {
-    "dev": "cross-env CI=1 PNPM_CONFIG_REPORTER=append-only DEV_LOG_ENABLED=1 PRESSAY_CAPTURE=1 node ./scripts/toolchain/scripts/turbo.mjs run dev --ui=tui --filter=@pressay/server --filter=@pressay/desktop --filter=@pressay/web --filter=@pressay/admin",
+    "dev": "cross-env CI=1 PNPM_CONFIG_REPORTER=append-only DEV_LOG_ENABLED=1 PRESSAY_CAPTURE=1 node ./scripts/development/dev-console.mjs run dev --ui=stream --log-order=stream --log-prefix=task --filter=@pressay/server --filter=@pressay/desktop --filter=@pressay/web --filter=@pressay/admin",
     "dev:stream": "cross-env CI=1 PNPM_CONFIG_REPORTER=append-only DEV_LOG_ENABLED=1 PRESSAY_CAPTURE=1 node ./scripts/toolchain/scripts/turbo.mjs run dev --ui=stream --log-order=stream --log-prefix=task --filter=@pressay/server --filter=@pressay/desktop --filter=@pressay/web --filter=@pressay/admin",
     "dev:admin": "cross-env CI=1 PNPM_CONFIG_REPORTER=append-only node ./scripts/toolchain/scripts/turbo.mjs run dev --ui=stream --log-order=stream --log-prefix=task --filter=@pressay/admin",
     "dev:server": "node scripts/toolchain/scripts/sops-env.mjs run pressay server dev -- node scripts/runtime/run-local.mjs \"cross-env CI=1 PNPM_CONFIG_REPORTER=append-only DEV_LOG_ENABLED=1 PRESSAY_CAPTURE=1 node ./scripts/toolchain/scripts/turbo.mjs run dev --ui=stream --log-order=stream --log-prefix=task --filter=@pressay/server\"",

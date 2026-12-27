@@ -104,6 +104,9 @@ importers:
       eslint-plugin-react-hooks:
         specifier: 7.0.1
         version: 7.0.1(eslint@9.39.1(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)
+      fast-wrap-ansi:
+        specifier: 0.2.2
+        version: 0.2.2
       globals:
         specifier: ^17.15.0
         version: 17.15.0
