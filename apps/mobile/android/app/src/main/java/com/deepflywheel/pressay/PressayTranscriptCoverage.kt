@@ -19,9 +19,10 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
   private var lastActive = 0.0
   private var voicedWindows = 0
   private var stableUnits = 0
-  private var internalGap = false
+  private val recent = ArrayDeque<Int>()
+  private var localActive = false
+  private val spans = mutableListOf<Pair<Double, Double>>()
   private val voicedEnds = mutableListOf<Double>()
-  private var lastVoicedEnd = Double.NEGATIVE_INFINITY
   private var stableEnd = 0.0
   private var partialEnd = 0.0
   private var preview = ""
@@ -40,9 +41,19 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
       val power = squares / Policy.frameSamples - mean * mean
       sum = 0.0
       squares = 0.0
-      if (power >= Policy.minRms * Policy.minRms) {
+      val loud = power >= Policy.minRms * Policy.minRms
+      recent.addLast(if (loud) crossings else -1)
+      if (recent.size > Policy.localFrames) recent.removeFirst()
+      if (loud) {
         active++
-        lastActive = samples / 16.0
+        val local = recent.filter { it >= 0 }
+        val peak = local.max()
+        if (local.size >= Policy.minLocalActive &&
+          (peak - local.min() > Policy.crossingSpread || peak >= Policy.frameSamples - 1)
+        ) {
+          lastActive = samples / 16.0
+          localActive = true
+        }
         minCrossings = minOf(minCrossings, crossings)
         maxCrossings = maxOf(maxCrossings, crossings)
       }
@@ -55,11 +66,11 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
       minCrossings = Int.MAX_VALUE
       maxCrossings = 0
       val voiced = varied && active >= Policy.minActiveFrames && high > low * Policy.energyRatio
-      if (voiced) voicedWindows++
-      if (voiced && previousActive) {
-        lastVoicedEnd = lastActive
+      if (voiced && localActive) voicedWindows++
+      if (voiced && previousActive && localActive) {
         voicedEnds.add(lastActive + leadingMs)
       }
+      localActive = false
       previousActive = voiced
       active = 0
       frames = 0
@@ -76,26 +87,36 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
       partialEnd = end
       return
     }
-    if (startMs != null && end >= startMs && startMs > stableEnd + 2 * Policy.timestampSlackMs &&
-      voicedEnds.any { it > stableEnd + Policy.timestampSlackMs && it < startMs - Policy.timestampSlackMs }
-    ) internalGap = true
+    if (end > 0) {
+      val start = startMs?.takeIf { it >= 0 && it <= end } ?: stableEnd
+      if (end > start) spans.add(start to end)
+    }
     stableUnits += text.trim().length
     stableEnd = maxOf(stableEnd, end)
     val prefix = text.trim()
-    unresolved = (partialEnd > 0 && end > 0 && partialEnd > stableEnd + Policy.timestampSlackMs) ||
+    val punctuation = Regex("[.!?。！？,，]+$")
+    val sameWords = preview.replace(punctuation, "") == prefix.replace(punctuation, "")
+    unresolved = (!sameWords && partialEnd > 0 && end > 0 && partialEnd > stableEnd + Policy.timestampSlackMs) ||
       (preview.startsWith(prefix) && preview.drop(prefix.length).any { it.isLetterOrDigit() })
     if (!unresolved) partialEnd = 0.0
     preview = ""
   }
 
   fun unsafe(deadline: Boolean, pending: String = ""): Boolean {
-    if (internalGap || unresolved || pending.length > Policy.pendingLimit) return true
+    var through = 0.0
+    for ((start, end) in spans.sortedBy { it.first }) {
+      if (start > through + 2 * Policy.timestampSlackMs &&
+        voicedEnds.any { it > through + Policy.timestampSlackMs && it < start - Policy.timestampSlackMs }
+      ) return true
+      through = maxOf(through, end)
+    }
+    if (unresolved || pending.length > Policy.pendingLimit) return true
     val includesPreview = deadline && pending.isNotBlank()
     if (preview.isNotEmpty() && !includesPreview) return true
     val covered = maxOf(stableEnd, if (includesPreview) partialEnd else 0.0)
     if (covered == 0.0 && !includesPreview && stableUnits > 0 && voicedWindows >= Policy.sparseWindows &&
       stableUnits <= voicedWindows) return true
-    if (covered > 0 && lastVoicedEnd + leadingMs > covered + Policy.timestampSlackMs) return true
+    if (covered > 0 && voicedEnds.any { it > covered + Policy.timestampSlackMs }) return true
     return deadline && !includesPreview && samples > 0 &&
       (covered == 0.0 || samples / 16.0 + leadingMs > covered + Policy.timestampSlackMs)
   }

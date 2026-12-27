@@ -1874,6 +1874,7 @@ export class AudioChannel {
     const provider = this.streamProvider ?? this.ticket?.speechProvider;
     this.reportDiagnostic({
       event: 'recovery_decision',
+      ...(reason === 'internal_gap' || reason === 'voiced_tail' ? this.coverage.gapEvidence : {}),
       stage,
       reason,
       action,
