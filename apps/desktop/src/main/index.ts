@@ -418,8 +418,7 @@ async function completeHandoff(ticket: string): Promise<void> {
   const outcome = await authStore.receiveHandoff(ticket);
   if (!isHostNeutralRuntime()) app.focus({ steal: true });
   const receipt = (): void => {
-    if (authStore.snapshot().entitlement?.source === 'pro')
-      desktopNotifications.showBetaProActivated();
+    if (authStore.snapshot().entitlement?.source === 'pro') desktopNotifications.showProActivated();
   };
   switch (outcome.kind) {
     case 'invalid':

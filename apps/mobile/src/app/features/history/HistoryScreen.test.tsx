@@ -471,29 +471,29 @@ describe('历史页行交互', () => {
   it('缺模式的旧记录按口述行处理', async () => {
     const renderer = render([LEGACY]);
 
-    expect(labelsOf(rows(renderer.root)[0])).toEqual(['Copy', 'More']);
+    expect(labelsOf(rows(renderer.root)[0])).toEqual(['Copy', 'Feedback', 'More']);
 
     await press(rows(renderer.root)[0]);
 
     expect(probes.copyText).toHaveBeenCalledWith(LEGACY.text);
   });
 
-  it('反馈能力未开放时左滑只有复制与更多：口述是复制，指令是复制结果；删除不在左滑里', () => {
+  it('能力缺席时左滑仍有反馈：口述是复制，指令是复制结果；删除不在左滑里', () => {
     const renderer = render([DICTATION, COMMAND]);
     const [dictation, command] = rows(renderer.root);
 
-    expect(labelsOf(dictation)).toEqual(['Copy', 'More']);
-    expect(labelsOf(command)).toEqual(['Copy result', 'More']);
+    expect(labelsOf(dictation)).toEqual(['Copy', 'Feedback', 'More']);
+    expect(labelsOf(command)).toEqual(['Copy result', 'Feedback', 'More']);
     // The buttons in the left-sliding tray and the screen-reading actions are in the same group, with consistent order; copying is the primary action, while more actions are tertiary.
     expect(tray(renderer.root).map(({ label, variant }) => [label, variant])).toEqual([
       ['Copy', 'primary'],
+      ['Feedback', 'tertiary'],
       ['More', 'tertiary'],
       ['Copy result', 'primary'],
+      ['Feedback', 'tertiary'],
       ['More', 'tertiary'],
     ]);
-    expect(tray(renderer.root).some((action) => /Delete|Feedback|Play/u.test(action.label))).toBe(
-      false,
-    );
+    expect(tray(renderer.root).some((action) => /Delete|Play/u.test(action.label))).toBe(false);
     // In-line no pattern: The pattern name only appears in the page header filter.
     for (const row of rows(renderer.root)) {
       expect(texts(row)).not.toContain('Dictation');
@@ -707,9 +707,9 @@ describe('历史页行交互', () => {
     expect(swipeRows().map((row) => row.props.open)).toEqual([true, false]);
     expect(
       tray(renderer.root)
-        .slice(0, 2)
+        .slice(0, 3)
         .map((action) => action.label),
-    ).toEqual(['Copy', 'More']);
+    ).toEqual(['Copy', 'Feedback', 'More']);
     const opened = openMenu(renderer.root);
 
     expect(opened.props.isOpen).toBe(true);
@@ -745,7 +745,7 @@ describe('历史页行交互', () => {
     expect(swipeRows().map((row) => row.props.open)).toEqual([false, false]);
   });
 
-  it('行已拉开时动作数量变了（反馈能力稍后到达，两枚变三枚），拉开宽度更新到新值，「复制」不被行盖住', async () => {
+  it('反馈录音能力稍后到达不改变已展开宽度', async () => {
     const renderer = render([DICTATION]);
     const pan = renderer.root.findAll((node) => String(node.type) === 'AnimatedView')[0].props
       .panConfig as PanConfig;
@@ -755,7 +755,7 @@ describe('历史页行交互', () => {
       pan.onPanResponderRelease(null, { dx: -200, vx: -1 });
     });
 
-    expect(probes.spring).toHaveBeenLastCalledWith(-165);
+    expect(probes.spring).toHaveBeenLastCalledWith(-246);
 
     probes.feedbackCapabilities = { enabled: true, audio: true, maxAudioBytes: 1_000_000 };
     act(() =>
@@ -923,9 +923,10 @@ describe('录音历史操作', () => {
 
   it('没有文字的录音行：行内常显「重试」，左滑不提供复制，「更多」只有删除记录；点按不播放也不复制', async () => {
     const renderer = await renderRecordings();
-    // Feedback capability not enabled: Only "More" is available when swiping left; the "Retry" within the row fails to synchronize, making it an inaccessible action.
-    expect(labelsOf(rows(renderer.root)[0])).toEqual(['More', 'Retry']);
+
+    expect(labelsOf(rows(renderer.root)[0])).toEqual(['Feedback', 'More', 'Retry']);
     expect(tray(renderer.root).map(({ label, variant }) => [label, variant])).toEqual([
+      ['Feedback', 'tertiary'],
       ['More', 'tertiary'],
     ]);
     expect(texts(rows(renderer.root)[0]!)).toContain('Transcription isn’t finished yet.');
@@ -1029,7 +1030,7 @@ describe('录音历史操作', () => {
     ]);
     const row = rows(renderer.root)[0]!;
 
-    expect(labelsOf(row)).toEqual(['Copy', 'More']);
+    expect(labelsOf(row)).toEqual(['Copy', 'Feedback', 'More']);
     expect(labelled(renderer.root, 'Play recording')).toHaveLength(0);
     // The completed lines contain no buttons (nor details icons in the spoken lines).
     expect(row.findAll((node) => String(node.type) === 'Pressable' && node !== row)).toHaveLength(
@@ -1051,7 +1052,7 @@ describe('录音历史操作', () => {
       { ...DICTATION, inputMode: 'translation', recordingId: recording.id, asrComplete: true },
     ]);
 
-    expect(labelsOf(rows(renderer.root)[0])).toEqual(['Copy', 'More']);
+    expect(labelsOf(rows(renderer.root)[0])).toEqual(['Copy', 'Feedback', 'More']);
 
     await press(button(renderer.root, 'More'));
 
@@ -1079,7 +1080,7 @@ describe('录音历史操作', () => {
     const silent = await renderRecordings();
 
     expect(labelled(silent.root, 'Retry')[0]!.props.disabled).toBe(true);
-    expect(labelsOf(rows(silent.root)[0])).toEqual(['More']);
+    expect(labelsOf(rows(silent.root)[0])).toEqual(['Feedback', 'More']);
     act(() => silent.unmount());
 
     const renderer = await renderRecordings([{ ...DICTATION, recordingId: recording.id }]);
@@ -1273,7 +1274,7 @@ describe('录音历史操作', () => {
 
     expect(pending().props.disabled).toBe(true);
     expect(spinnersIn(pending())).toHaveLength(1);
-    expect(labelsOf(rows(renderer.root)[0])).toEqual(['More']);
+    expect(labelsOf(rows(renderer.root)[0])).toEqual(['Feedback', 'More']);
 
     await press(pending());
 
@@ -1640,13 +1641,13 @@ describe('历史记录反馈', () => {
     return renderer;
   }
 
-  it('能力缺席或未开放时左滑与「更多」菜单都不含「反馈」', async () => {
+  it('能力缺席时反馈仍在左滑操作中，更多菜单不重复', async () => {
     for (const capabilities of [undefined, { ...CAPABILITIES, enabled: false }]) {
       probes.feedbackCapabilities = capabilities;
       const renderer = render([DICTATION, COMMAND]);
       expect(rows(renderer.root).map(labelsOf)).toEqual([
-        ['Copy', 'More'],
-        ['Copy result', 'More'],
+        ['Copy', 'Feedback', 'More'],
+        ['Copy result', 'Feedback', 'More'],
       ]);
       await press(button(renderer.root, 'More', 0));
       expect(texts(menuContent(renderer.root))).toEqual(['Delete entry']);
@@ -1655,11 +1656,7 @@ describe('历史记录反馈', () => {
       });
       await press(button(renderer.root, 'More', 1));
       expect(texts(menuContent(renderer.root))).toEqual(['Details', 'Delete entry']);
-      expect(
-        renderer.root.findAll(
-          (node) => String(node.type) === 'BottomSheet' && texts(node).includes('Feedback'),
-        ),
-      ).toHaveLength(0);
+      expect(sheet(renderer.root, 'Feedback').props.isOpen).toBe(false);
       act(() => renderer.unmount());
     }
   });

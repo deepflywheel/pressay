@@ -240,7 +240,7 @@ export async function createApp(): Promise<FastifyInstance> {
   });
   installBillingWorker(app);
   installSpeechFileWorker(app);
-  if (process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true') {
+  {
     const sweepSegmentedRuns = () => {
       void segmentedSpeechRunRepository.clearExpired().catch((error) => {
         logServerEvent('warn', { eventName: 'voice.segmented.cleanup_failed', error });

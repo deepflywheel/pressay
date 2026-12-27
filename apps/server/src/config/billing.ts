@@ -10,7 +10,6 @@ export interface BillingEnvironment {
   monthlyPaymentMethodConfigurationId: string;
   portalConfigurationId: string;
   alipayRecurringEnabled: boolean;
-  automaticTaxEnabled: boolean;
   websiteOrigin: string;
 }
 
@@ -67,8 +66,6 @@ export function parseBillingEnvironment(input: NodeJS.ProcessEnv): BillingEnviro
       throw new Error('PRESSAY_STRIPE_WEBHOOK_SECRET 缺失或非法');
   }
   if (enabled) {
-    if (booleanSetting(input, 'PRESSAY_BETA_PRO_ENABLED', true))
-      throw new Error('Billing 与公测 Pro 不得同时启用');
     if (!paymentMethodConfigurationId.startsWith('pmc_'))
       throw new Error('PRESSAY_STRIPE_PAYMENT_METHOD_CONFIGURATION_ID 缺失或非法');
     if (
@@ -115,7 +112,6 @@ export function parseBillingEnvironment(input: NodeJS.ProcessEnv): BillingEnviro
     monthlyPaymentMethodConfigurationId,
     portalConfigurationId,
     alipayRecurringEnabled,
-    automaticTaxEnabled: booleanSetting(input, 'PRESSAY_STRIPE_AUTOMATIC_TAX_ENABLED'),
     websiteOrigin: url.origin,
   };
 }

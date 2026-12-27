@@ -18,7 +18,6 @@ async function run(): Promise<void> {
   assert.equal((await sdk.accounts.retrieveCurrent()).id, config.accountId);
   assert.equal((await sdk.balance.retrieve()).livemode, false);
   process.env.NODE_ENV = 'development';
-  process.env.PRESSAY_BETA_PRO_ENABLED = 'false';
   const provider = new PressayStripeProvider(config);
   const bindings = await Promise.all(OFFERS.map((offer) => provider.catalog(offer)));
   await runBillingProductProbe(

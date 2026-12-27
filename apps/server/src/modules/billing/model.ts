@@ -18,7 +18,6 @@ export interface BillingConfig {
   monthlyPaymentMethodConfigurationId: string;
   portalConfigurationId: string;
   alipayRecurringEnabled: boolean;
-  automaticTaxEnabled: boolean;
   websiteOrigin: string;
 }
 /** For historical command restoration and reconciliation purposes, the Stripe subscription change API has been removed from the user side. */

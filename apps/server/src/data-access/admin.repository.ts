@@ -11,7 +11,6 @@ import {
 import type { z } from 'zod';
 
 import { getPool } from '../platform/db/database.js';
-import { getServerEnv } from '../config/env.js';
 import {
   currentGrantCandidates,
   projectPaidEntitlement,
@@ -87,7 +86,6 @@ export const adminRepository = {
     const result = await getPool().query<{
       id: string;
       email: string;
-      beta: boolean;
       grants: PaidGrantProjection[] | null;
       created_at: Date;
       last_active_at: Date | null;
@@ -107,7 +105,6 @@ export const adminRepository = {
          FROM usage_records GROUP BY user_id
        )
        SELECT u.id, u.email, u.created_at, v.last_active_at, p.grants,
-              b.user_id IS NOT NULL AS beta,
               COALESCE(v.runs_this_period, 0) AS runs_this_period,
               COALESCE(v.realtime_words_this_period, 0) AS realtime_words_this_period,
               COALESCE(v.total_runs, 0) AS total_runs,
@@ -115,14 +112,13 @@ export const adminRepository = {
        FROM users u
        LEFT JOIN usage_by_user v ON v.user_id = u.id
        LEFT JOIN paid p ON p.user_id = u.id
-       LEFT JOIN beta_pro_grants b ON $8 AND b.user_id = u.id
        ORDER BY realtime_words_this_period DESC, u.created_at DESC`,
-      [...grants.values, periodStart, getServerEnv().PRESSAY_BETA_PRO_ENABLED],
+      [...grants.values, periodStart],
     );
     return result.rows.map((row) => ({
       id: row.id,
       email: row.email,
-      pro: row.beta || (row.grants !== null && projectPaidEntitlement(row.grants, now).active),
+      pro: row.grants !== null && projectPaidEntitlement(row.grants, now).active,
       createdAt: row.created_at.toISOString(),
       lastActiveAt: row.last_active_at ? row.last_active_at.toISOString() : null,
       runsThisPeriod: Number(row.runs_this_period),
@@ -152,30 +148,23 @@ export const adminRepository = {
                 SUM(word_count) FILTER (WHERE created_at >= $7) AS words,
                 SUM(word_count) FILTER (WHERE realtime_period_start = $7) AS realtime_words
          FROM usage_records
-         WHERE created_at >= $9 OR realtime_period_start = $7
+         WHERE created_at >= $8 OR realtime_period_start = $7
          GROUP BY user_id
        ), reached AS (
          SELECT v.user_id FROM usage_by_user v
-         LEFT JOIN beta_pro_grants b ON $8 AND b.user_id = v.user_id
-         WHERE v.realtime_words >= $10 AND b.user_id IS NULL
+         WHERE v.realtime_words >= $9
        ), paid AS (
          SELECT json_agg(c) AS grants FROM candidates c JOIN reached USING (user_id)
          GROUP BY c.user_id
        )
        SELECT (SELECT COUNT(*) FROM users) AS total_users,
-              COUNT(*) FILTER (WHERE last_active_at >= $9) AS active_users,
+              COUNT(*) FILTER (WHERE last_active_at >= $8) AS active_users,
               COALESCE(SUM(runs), 0) AS runs_this_period,
               COALESCE(SUM(words), 0) AS words_this_period,
               (SELECT COUNT(*) FROM reached) AS reached_limit,
               (SELECT json_agg(grants) FROM paid) AS grants
        FROM usage_by_user`,
-      [
-        ...grants.values,
-        periodStart,
-        getServerEnv().PRESSAY_BETA_PRO_ENABLED,
-        activeCutoff,
-        freeLimit,
-      ],
+      [...grants.values, periodStart, activeCutoff, freeLimit],
     );
     const row = result.rows[0]!;
     const paid = (row.grants ?? []).filter((group) => projectPaidEntitlement(group, now).active);

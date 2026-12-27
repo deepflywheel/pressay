@@ -1,4 +1,3 @@
-import { betaProRepository } from '../../src/data-access/beta-pro.repository.js';
 import { randomUUID } from 'node:crypto';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -682,9 +681,11 @@ describe('旧版额度兼容', () => {
     expect(await hasQuotaRemaining(gated)).toBe(false);
   });
 
-  it('有效公测 Pro 不限量策略不受 Free 字数上限影响', async () => {
+  it('历史公测记录不再豁免 Free 额度', async () => {
     const user = await userRepository.findOrCreateByEmail('pro-quota@pressay.ai');
-    await betaProRepository.claim(user.id);
+    await getPool().query('INSERT INTO beta_pro_grants (user_id, granted_at) VALUES ($1,now())', [
+      user.id,
+    ]);
     const pro = await userRepository.findById(user.id);
 
     expect(pro?.plan).toBe('free'); // Original compatibility columns are not a source of rights.
@@ -698,8 +699,8 @@ describe('旧版额度兼容', () => {
       requestId: 'speech:pro-fill',
     });
 
-    expect(await hasQuotaRemaining(pro!)).toBe(true);
-    expect((await usageRecordRepository.quota(user.id, 'pro')).wordsLimitPerPeriod).toBeNull();
+    expect(await hasQuotaRemaining(pro!)).toBe(false);
+    expect((await usageRecordRepository.quota(user.id, 'pro')).wordsLimitPerPeriod).toBe(20);
   });
 
   it('指令同模型并发完成并取消两路时合并各类用量和估算次数，重放不增加成本', async () => {

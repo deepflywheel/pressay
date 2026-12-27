@@ -111,13 +111,12 @@ function HistoryContent({ focusRecordingId }: { focusRecordingId?: string }): Re
     (api, listener) => api.settings.onChanged(listener),
     defaultSettingsView(bridge().app.getPlatform()),
   );
-  // Feedback capability delivered with `GET /v1/me`: No "feedback" appears on the page when unavailable or not enabled. Feedback received during recording will not be accompanied by the recording.
+  // Only recording attachments depend on the server capability.
   const { feedbackCapabilities } = useBridgeState<AuthState>(
     (api) => api.auth.getState(),
     (api, listener) => api.auth.onStateChanged(listener),
     SIGNED_OUT,
   );
-  const feedbackEnabled = feedbackCapabilities?.enabled === true;
   const [entries, setEntries] = useState<HistoryRecord[]>([]);
   /** The list position before the first read completion is Skeleton. Do not flash "No records yet". */
   const [loaded, setLoaded] = useState(false);
@@ -208,10 +207,7 @@ function HistoryContent({ focusRecordingId }: { focusRecordingId?: string }): Re
   const hasMore = filtered.length > visibleLimit;
   const detail = entries.find((entry) => entry.id === detailId)?.history;
   const detailCommand = commandDetail(detail);
-  // The pop-up disappears when a row is deleted, expires, or its capabilities are revoked: No records are available for attachment, and no feedback can be provided.
-  const feedbackRecord = feedbackEnabled
-    ? entries.find((entry) => entry.id === feedbackRowId)
-    : undefined;
+  const feedbackRecord = entries.find((entry) => entry.id === feedbackRowId);
   const selectMode = (next: HistoryMode): void => {
     setMode(next);
     setVisibleLimit(HISTORY_PAGE_SIZE);
@@ -304,7 +300,7 @@ function HistoryContent({ focusRecordingId }: { focusRecordingId?: string }): Re
                         setPendingRemoveId(entry.id);
                       }}
                       onDetails={() => setDetailId(entry.id)}
-                      onFeedback={feedbackEnabled ? () => setFeedbackRowId(entry.id) : undefined}
+                      onFeedback={() => setFeedbackRowId(entry.id)}
                       locale={locale}
                       t={t}
                     />

@@ -11,7 +11,6 @@ let configuration: BillingConfig = {
   monthlyPaymentMethodConfigurationId: '',
   portalConfigurationId: '',
   alipayRecurringEnabled: false,
-  automaticTaxEnabled: false,
   websiteOrigin: 'https://pressay.ai',
 };
 let provider: BillingProvider | null = null;

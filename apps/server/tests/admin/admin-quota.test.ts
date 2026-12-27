@@ -1,4 +1,3 @@
-import { betaProRepository } from '../../src/data-access/beta-pro.repository.js';
 import { productRepository } from '../../src/data-access/product.repository.js';
 import { randomUUID } from 'node:crypto';
 
@@ -19,7 +18,6 @@ import {
 } from '../../src/data-access/usage-record.repository.js';
 import type { UserAccount } from '../../src/data-access/user.repository.js';
 import { userRepository } from '../../src/data-access/user.repository.js';
-import { resetServerEnvForTests } from '../../src/config/env.js';
 import { adminService } from '../../src/modules/admin/service.js';
 import { withTransaction, getPool } from '../../src/platform/db/database.js';
 import { useIsolatedDatabase } from '../helpers/postgres-test-db.js';
@@ -106,11 +104,13 @@ describe('Free / Pro 额度', () => {
     expect(await measure(503)).toEqual(small);
   });
 
-  it('总览区分七天活跃、本周使用和实时扣量，Beta 开关不影响用量或领取人数', async () => {
+  it('总览区分七天活跃、本周使用和实时扣量，历史公测记录不影响用量或领取人数', async () => {
     const now = new Date('2026-11-04T02:00:00Z');
     const start = currentUsagePeriod(now).start;
     const cutoff = new Date(now.getTime() - 7 * 86_400_000);
-    await betaProRepository.claim(member.id, now);
+    await getPool().query('INSERT INTO beta_pro_grants (user_id, granted_at) VALUES ($1,now())', [
+      member.id,
+    ]);
     await getPool().query(
       `INSERT INTO usage_records
          (id,user_id,feature,word_count,created_at,request_id,realtime_period_start,realtime_run_id)
@@ -127,33 +127,16 @@ describe('Free / Pro 额度', () => {
       wordsThisPeriod: 11250,
       betaProGrantCount: 1,
     };
-    expect(await adminService.overview(now)).toMatchObject({ ...counters, quotaExhaustedUsers: 1 });
+    expect(await adminService.overview(now)).toMatchObject({ ...counters, quotaExhaustedUsers: 2 });
     const before = (await adminService.users(now)).users;
     expect(before.map((user) => user.id)).toEqual([member.id, owner.id, devAccount.id]);
     expect(before[0]).toMatchObject({
-      entitlementSource: 'pro',
+      entitlementSource: 'free',
       totalWords: 6250,
       wordsUsedThisPeriod: 6000,
     });
     expect(before[1]).toMatchObject({ entitlementSource: 'free', wordsRemainingThisPeriod: 0 });
-    try {
-      vi.stubEnv('PRESSAY_BETA_PRO_ENABLED', 'false');
-      resetServerEnvForTests();
-      expect(await adminService.overview(now)).toMatchObject({
-        ...counters,
-        quotaExhaustedUsers: 2,
-      });
-      expect((await adminService.users(now)).users[0]).toMatchObject({
-        entitlementSource: 'free',
-        wordsRemainingThisPeriod: 0,
-      });
-      expect((await adminService.overview(new Date(now.getTime() + 1))).activeUsersLast7Days).toBe(
-        2,
-      );
-    } finally {
-      vi.unstubAllEnvs();
-      resetServerEnvForTests();
-    }
+    expect((await adminService.overview(new Date(now.getTime() + 1))).activeUsersLast7Days).toBe(2);
   });
 
   it('Free 用户默认使用Free 周额度，套餐仍保持 free', async () => {
@@ -197,8 +180,10 @@ describe('Free / Pro 额度', () => {
     }
   });
 
-  it('Pro 管理视图显示不限量，活跃统计仍按实际用量计算', async () => {
-    await betaProRepository.claim(member.id);
+  it('历史公测账户按 Free 统计，活跃统计仍按实际用量计算', async () => {
+    await getPool().query('INSERT INTO beta_pro_grants (user_id, granted_at) VALUES ($1,now())', [
+      member.id,
+    ]);
     await usageRecordRepository.record({
       userId: member.id,
       feature: 'dictate',
@@ -211,9 +196,9 @@ describe('Free / Pro 额度', () => {
     const users = await adminService.users();
 
     expect(users.users.find((user) => user.id === member.id)).toMatchObject({
-      wordsLimitPerPeriod: null,
-      wordsRemainingThisPeriod: null,
-      entitlementSource: 'pro',
+      wordsLimitPerPeriod: 5_000,
+      wordsRemainingThisPeriod: 5_000,
+      entitlementSource: 'free',
     });
     // pg-mem does not support ordered-set aggregates; only non-time-consuming fields are verified here. Time-consuming fields are verified using real PostgreSQL in admin-timing.test.ts.
     const timing = vi.spyOn(productRepository, 'timingOverview').mockResolvedValueOnce({

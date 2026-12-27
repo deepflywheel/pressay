@@ -139,8 +139,8 @@ export class PressayStripeProvider implements BillingProvider {
         paymentKind: 'unused_one_time',
         billingAddressCollection: 'required',
         automaticTaxEnabled: {
-          test: config.automaticTaxEnabled,
-          live: config.automaticTaxEnabled,
+          test: true,
+          live: true,
         },
         adaptivePricingEnabled: false,
         allowPromotionCodes: false,
@@ -277,7 +277,7 @@ export class PressayStripeProvider implements BillingProvider {
     this.checkMode(taxSettings.livemode);
     if (
       taxSettings.defaultTaxBehavior !== 'inferred_by_currency' ||
-      (this.config.automaticTaxEnabled && taxSettings.status !== 'active')
+      taxSettings.status !== 'active'
     )
       throw new BillingError('upstream_unavailable');
     return {
@@ -373,7 +373,7 @@ export class PressayStripeProvider implements BillingProvider {
         wallet_options: { link: { display: 'never' } },
         billing_address_collection: 'required',
         customer_update: { address: 'auto' },
-        automatic_tax: { enabled: this.config.automaticTaxEnabled },
+        automatic_tax: { enabled: true },
         adaptive_pricing: { enabled: false },
         allow_promotion_codes: false,
         expires_at: Math.floor(attempt.expires_at.getTime() / 1000),

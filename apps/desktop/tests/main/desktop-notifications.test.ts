@@ -493,10 +493,10 @@ describe('DesktopNotifications 模型', () => {
 
   it('回执按 FIFO 展示，后来者不抢占当前回执', () => {
     const center = createCenter();
-    center.showBetaProActivated();
+    center.showProActivated();
     center.showRunFailed('error.request', false);
 
-    expect(center.current()?.id).toBe(ALERT_IDS.betaProActivated);
+    expect(center.current()?.id).toBe(ALERT_IDS.proActivated);
     vi.advanceTimersByTime(5_000);
 
     expect(center.current()?.id).toBe(ALERT_IDS.failed);
@@ -1185,7 +1185,7 @@ describe('DesktopNotifications 模型', () => {
   it('纯重构保持现状：常驻交付回执会无限阻塞随后到达的权益回执', () => {
     const center = createCenter();
     center.showDeliveryCopied('正文', 'h1');
-    center.showBetaProActivated();
+    center.showProActivated();
     vi.advanceTimersByTime(60_000);
 
     expect(center.current()?.id).toBe(ALERT_IDS.injectFallback);

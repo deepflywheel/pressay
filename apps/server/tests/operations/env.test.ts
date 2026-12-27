@@ -94,17 +94,9 @@ describe('服务端法域配置', () => {
     expect(env).not.toHaveProperty('DF_SPEECH_SONIOX_API_KEY');
   });
 
-  it('文件恢复可独立启用', () => {
-    expect(loadServerEnv({ NODE_ENV: 'development' }).DF_SPEECH_FILE_ENABLED).toBe(false);
-    const env = loadServerEnv({ NODE_ENV: 'development', DF_SPEECH_FILE_ENABLED: 'true' });
-
-    expect(env.DF_SPEECH_FILE_ENABLED).toBe(true);
-  });
-
-  it('反馈默认关闭，录音桶缺席或留空都按未配置处理', () => {
+  it('录音桶缺席或留空都按未配置处理', () => {
     const defaults = loadServerEnv({ NODE_ENV: 'development' });
 
-    expect(defaults.DF_FEEDBACK_ENABLED).toBe(false);
     expect(defaults.DF_FEEDBACK_AUDIO_BUCKET).toBeUndefined();
     expect(
       loadServerEnv({ NODE_ENV: 'development', DF_FEEDBACK_AUDIO_BUCKET: '' })
@@ -112,11 +104,9 @@ describe('服务端法域配置', () => {
     ).toBeUndefined();
     const env = loadServerEnv({
       NODE_ENV: 'development',
-      DF_FEEDBACK_ENABLED: 'true',
       DF_FEEDBACK_AUDIO_BUCKET: 'df-feedback-audio',
     });
 
-    expect(env.DF_FEEDBACK_ENABLED).toBe(true);
     expect(env.DF_FEEDBACK_AUDIO_BUCKET).toBe('df-feedback-audio');
     expect(env.DF_FEEDBACK_AUDIO_REGION).toBe('us-west-2');
   });

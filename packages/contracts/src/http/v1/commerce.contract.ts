@@ -9,14 +9,7 @@ import {
   type InferEndpointResponse,
 } from '../../common/endpoint.js';
 
-/* -------------------------------------------------------------------------- */
-/* POST /v1/commerce/beta-pro/claims — Free access for beta testing                      */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Create a public beta Pro record for the account corresponding to the website cookie session.
- * Do not modify `plan`, do not create an order: It is an equity system, not a payment system; separate Billing for payment functionality.
- */
+/** Retired endpoint. Authenticated requests always receive 403. */
 export const CLAIM_BETA_PRO_ENDPOINT = {
   key: 'commerce.betaProClaims.create',
   method: 'POST',
@@ -24,9 +17,10 @@ export const CLAIM_BETA_PRO_ENDPOINT = {
   auth: 'website-session',
   idempotent: true,
   maxBodyBytes: REQUEST_BODY_LIMIT.none,
-  summary: '为当前官网账户领取公测 Pro；已领取时返回首次领取的时刻。',
+  summary: '公测 Pro 领取已结束，已认证请求固定返回 403。',
 } as const satisfies EndpointMeta;
 
+/** Historical payload retained for older clients only. */
 export const CLAIM_BETA_PRO_RESPONSE_SCHEMA = z.object({
   grantedAt: z.string().datetime(),
   entitlement: COMMERCE_ENTITLEMENT_SCHEMA,

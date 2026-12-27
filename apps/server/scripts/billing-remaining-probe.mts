@@ -23,7 +23,6 @@ const idOf = (value: string | { id: string } | null | undefined) =>
 async function run(): Promise<void> {
   const { config } = sandboxOptions(process.env, ['--verify']);
   process.env.NODE_ENV = 'development';
-  process.env.PRESSAY_BETA_PRO_ENABLED = 'false';
   const sdk = new Stripe(config.secretKey, {
     apiVersion: STRIPE_API_VERSION,
     timeout: 20_000,

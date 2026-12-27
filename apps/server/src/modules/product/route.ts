@@ -10,14 +10,11 @@ import type { FastifyInstance } from 'fastify';
 
 import { readFeatureFlag } from '../../data-access/feature-flags.repository.js';
 import { clientIdentityOf, clientPlatformOf } from '../client-policy/identity.js';
-import { getServerEnv } from '../../config/env.js';
-import { betaProRepository } from '../../data-access/beta-pro.repository.js';
 import {
   onboardingSurveyRepository,
   otherTextMatchesAnswer,
 } from '../../data-access/onboarding-survey.repository.js';
 import { productRepository } from '../../data-access/product.repository.js';
-import { usageRecordRepository } from '../../data-access/usage-record.repository.js';
 import {
   failure,
   sendNoContentResult,
@@ -44,23 +41,12 @@ export function registerProductRoutes(app: FastifyInstance): void {
     },
   );
 
-  // Beta Pro Signup: Write a record for the account with a cookie session on the website. No changes to the plan, no orders created.
-  // Switch off results in 403: After the beta test ends, old pages and bookmarks will no longer be available for new benefits. Those already received will also become invalid at the adjudication point.
+  // Preserve the authenticated endpoint for old bookmarks and clients.
   app.post(
     CLAIM_BETA_PRO_ENDPOINT.path,
     routeOptions(CLAIM_BETA_PRO_ENDPOINT),
-    async (request, reply) => {
-      if (!getServerEnv().PRESSAY_BETA_PRO_ENABLED) {
-        return sendServiceResult(reply, failure('forbidden', '公测 Pro 领取已结束'));
-      }
-      const account = request.authUser!;
-      const { grantedAt } = await betaProRepository.claim(account.id);
-      const policy = await usageRecordRepository.quotaPolicy(account.id, account.plan);
-      return sendServiceResult(reply, {
-        ok: true,
-        body: { grantedAt, entitlement: { source: policy.source } },
-      });
-    },
+    async (_request, reply) =>
+      sendServiceResult(reply, failure('forbidden', '公测 Pro 领取已结束')),
   );
 
   app.post(
