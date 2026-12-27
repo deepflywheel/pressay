@@ -1,3 +1,4 @@
+import { HUB_SHORTCUTS } from '../../shared/hub-shortcuts.js';
 import { Menu } from 'electron';
 
 import { getRuntimeProfile } from '../runtime/runtime-profile.js';
@@ -31,7 +32,7 @@ export function setupApplicationMenu(): void {
           { type: 'separator' },
           {
             label: t(locale, 'menu.settings'),
-            accelerator: 'Command+,',
+            accelerator: `Command+${HUB_SHORTCUTS['/settings']}`,
             click: () => windowManager.openHub('/settings'),
           },
           { label: t(locale, 'menu.onboarding'), click: () => windowManager.openOnboarding() },
@@ -79,17 +80,17 @@ export function setupApplicationMenu(): void {
           { type: 'separator' },
           {
             label: t(locale, 'menu.home'),
-            accelerator: 'Command+1',
+            accelerator: `Command+${HUB_SHORTCUTS['/home']}`,
             click: () => windowManager.openHub('/home'),
           },
           {
             label: t(locale, 'menu.history'),
-            accelerator: 'Command+2',
+            accelerator: `Command+${HUB_SHORTCUTS['/history']}`,
             click: () => windowManager.openHub('/history'),
           },
           {
             label: t(locale, 'menu.dictionary'),
-            accelerator: 'Command+3',
+            accelerator: `Command+${HUB_SHORTCUTS['/dictionary']}`,
             click: () => windowManager.openHub('/dictionary'),
           },
           { type: 'separator' },

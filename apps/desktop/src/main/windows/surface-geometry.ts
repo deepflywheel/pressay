@@ -36,27 +36,26 @@ function clamp(value: number, minimum: number, maximum: number): number {
  * The reason why changing only the boolean version has no effect at all. `workArea` Only acts as a backup when geometry cannot be measured at the native layer.
  * Determined by the caller.
  *
- * Horizontal centering reference based on platform branch: macOS uses the physical screen, with the Dock positioned sideways so that the standard center is not pushed off the screen's center.
- * Windows selects `workArea`.
+ * Side bars constrain the final clickable area, never the horizontal center.
  */
 export function surfaceAnchorFrame(
   display: { readonly bounds: WindowRectangle; readonly workArea: WindowRectangle },
   platform: NodeJS.Platform,
   systemBarTop: number | null,
 ): WindowRectangle {
-  const lane = platform === 'darwin' ? display.bounds : display.workArea;
+  const y = platform === 'darwin' ? display.bounds.y : display.workArea.y;
   const physicalBottom = display.bounds.y + display.bounds.height;
   // If it goes beyond this screen border, consider it as if it's not there: the incorrect landing point must be brought back within the screen, and the surface must not be thrown out of the visible area.
   const bottom =
     systemBarTop === null
       ? physicalBottom
       : clamp(systemBarTop, display.workArea.y, physicalBottom);
-  return { x: lane.x, y: lane.y, width: lane.width, height: bottom - lane.y };
+  return { x: display.bounds.x, y, width: display.bounds.width, height: bottom - y };
 }
 
 /**
  * First, find the standard center by framing the anchor points, then clip the final window into the clickable area; the three Runtime Profiles land at the same point.
- * The two boxes on macOS can be different: the physical screen has a center, and workArea is responsible for avoiding the side-mounted Dock.
+ * The two boxes can be different on either platform: the physical screen has a center, and workArea is responsible for avoiding the side-mounted Dock.
  */
 export function anchoredSurfaceX(
   anchorFrame: WindowRectangle,

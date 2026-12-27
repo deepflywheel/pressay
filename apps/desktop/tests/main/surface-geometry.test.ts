@@ -72,17 +72,21 @@ describe('胶囊落位框', () => {
     expect(bottomOf(frame)).toBe(bottomOf(SIDE_DOCK_DISPLAY.bounds));
   });
 
-  it('负坐标副屏与侧置 Dock 不得让 macOS 标准中心偏离物理屏幕中心', () => {
-    const macFrame = surfaceAnchorFrame(SIDE_DOCK_DISPLAY, 'darwin', null);
-    const windowsFrame = surfaceAnchorFrame(SIDE_DOCK_DISPLAY, 'win32', null);
-
-    expect(macFrame.x).toBe(SIDE_DOCK_DISPLAY.bounds.x);
-    expect(macFrame.width).toBe(SIDE_DOCK_DISPLAY.bounds.width);
-    expect(macFrame.x + macFrame.width / 2).toBe(-960);
-    expect(windowsFrame.x).toBe(SIDE_DOCK_DISPLAY.workArea.x);
-    expect(windowsFrame.width).toBe(SIDE_DOCK_DISPLAY.workArea.width);
-    expect(windowsFrame.x + windowsFrame.width / 2).toBe(-920);
-  });
+  it.each(['darwin', 'win32'] as const)(
+    'centers the capsule and notice on a negative-coordinate display with a side bar on %s',
+    (platform) => {
+      for (const x of [-1920, -1840]) {
+        const workArea = { ...SIDE_DOCK_DISPLAY.workArea, x };
+        const frame = surfaceAnchorFrame({ ...SIDE_DOCK_DISPLAY, workArea }, platform, null);
+        expect(frame.x).toBe(SIDE_DOCK_DISPLAY.bounds.x);
+        expect(frame.width).toBe(SIDE_DOCK_DISPLAY.bounds.width);
+        const width = CAPSULE_HIT_SIZE.width;
+        expect(anchoredSurfaceX(frame, workArea, width) + width / 2).toBe(-960);
+        const notice = desktopNoticeBounds(frame, { width: 444, height: 100 }, workArea, 12);
+        expect(notice.x + notice.width / 2).toBe(-960);
+      }
+    },
+  );
 
   it('落点从物理中心起算，但重摆仍夹在侧置 Dock 之外', () => {
     const width = 116;

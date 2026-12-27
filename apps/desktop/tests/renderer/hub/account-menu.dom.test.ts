@@ -113,8 +113,11 @@ it('Windows 展开账户菜单后，设置项不提示 macOS 快捷键', async (
   await render();
   await click(trigger());
   const settings = findAction(menu()!, '设置');
-  expect(settings.querySelector('kbd')).toBeNull();
-  expect(settings.hasAttribute('aria-describedby')).toBe(false);
+  const shortcut = settings.querySelector('kbd')!;
+  expect(shortcut.textContent).toBe('Ctrl+,');
+  expect(shortcut.id).toBeTruthy();
+  expect(settings.getAttribute('aria-describedby')?.split(' ')).toContain(shortcut.id);
+  expect(settings.getAttribute('aria-label')).toBe('设置');
 });
 
 it('展开账户菜单时侧栏入口保留箭头，菜单内账户行不显示行尾箭头', async () => {

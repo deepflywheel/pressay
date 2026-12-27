@@ -386,3 +386,19 @@ it('关闭再打开后，旧弹窗的校验不得改变新弹窗候选', async (
   expect(button('保存').disabled).toBe(false);
   expect(document.body.textContent).not.toContain('占用');
 });
+
+it.each(['en-US', 'zh-CN', 'zh-TW'] as const)(
+  'Windows excludes Fn from the %s guidance for unmodified letters',
+  async (locale) => {
+    vi.spyOn(window.pressay.app, 'getPlatform').mockReturnValue('win32');
+    vi.spyOn(window.pressay.settings, 'get').mockResolvedValue(
+      defaultSettingsView('win32', locale),
+    );
+    validateBinding.mockResolvedValueOnce({ valid: false, reason: 'anchor' });
+    await renderRecorder();
+    await emitCaptured(['A']);
+    const message = document.body.querySelector('#shortcut-status')?.textContent;
+    expect(message).toMatch(/modifier|修饰键|修飾鍵/u);
+    expect(message).not.toContain('Fn');
+  },
+);
