@@ -177,6 +177,7 @@ it('录音与历史同日同卡片，每行三栏；未完成的行中间是状�
   // Lines without text are not copied: Always show "Retry", delete in "More".
   expect(buttons.map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual([
     '重试',
+    '反馈',
     '更多',
   ]);
   expect(buttons.every((item) => item.querySelector('svg'))).toBe(true);
@@ -226,7 +227,7 @@ it('完整的口述录音尚未完成时说明里没有附加限制', async () =
   expect(await tooltipOf(button(row, '如何完成此转录？'))).toBe(
     '此转录尚未完成。点击右侧重试，可从录音得到文字。',
   );
-  expect(actionLabels(row)).toEqual(['重试', '更多']);
+  expect(actionLabels(row)).toEqual(['重试', '反馈', '更多']);
 });
 
 it('关联历史与录音去重，统一模式筛选；只有恢复录音时不显示空列表', async () => {
@@ -274,7 +275,7 @@ it('无单词结果原位显示音频无声和可聚焦说明，不复制空文�
     'pressay 没有检测到口述中的任何单词，因此此转录为空。',
   );
   // No word conclusions, only automatic recovery constraints: if the user actively selects "Retry", the entire recording will be reconsidered as usual. If it fails, it can be explained on the spot, and the user can try again.
-  expect(actionLabels(row)).toEqual(['重试', '更多']);
+  expect(actionLabels(row)).toEqual(['重试', '反馈', '更多']);
   // The retry entry is always displayed as "Retry", and the menu does not repeat the entry for "Retry Transcription".
   expect(await menuLabels(row)).toEqual(['删除转录']);
   recover.mockClear();
@@ -299,7 +300,7 @@ it('无单词结果原位显示音频无声和可聚焦说明，不复制空文�
 
   expect(row.querySelector('[data-user-content]')?.textContent).toBe('其实说了话');
   expect(row.textContent).not.toContain('音频无声。');
-  expect(actionLabels(row)).toEqual(['复制', '更多']);
+  expect(actionLabels(row)).toEqual(['复制', '反馈', '更多']);
   data = data.map((item) => ({
     ...item,
     noSpeech: true,
@@ -377,7 +378,7 @@ it('主动取消显示说明，右侧动作常显、重试为图标加文字中�
     [...actions.querySelectorAll('button')].map(
       (item) => item.getAttribute('aria-label') ?? item.textContent,
     ),
-  ).toEqual(['重试', '更多']);
+  ).toEqual(['重试', '反馈', '更多']);
   expect(button(row, '如何恢复此转录？')).toBeUndefined();
 
   const hint = await tooltipOf(button(row, '如何找回此转录？'));
@@ -491,7 +492,7 @@ it.each([false, undefined])(
       [...row.querySelector('[data-testid="history-actions"]')!.querySelectorAll('button')].map(
         (item) => item.getAttribute('aria-label') ?? item.textContent,
       ),
-    ).toEqual(['重试', '复制', '更多']);
+    ).toEqual(['重试', '复制', '反馈', '更多']);
     recover.mockRejectedValueOnce(new Error('rate limited'));
     await click(button(row, '重试'));
 
@@ -571,7 +572,7 @@ it('已完成 ASR 的行不常显重试，也不提示未完成；主动重试�
   expect(rows()[0]!.querySelector('[data-testid="history-actions"]')!.className).not.toContain(
     'opacity-100',
   );
-  expect(actionLabels(rows()[0]!)).toEqual(['复制', '更多']);
+  expect(actionLabels(rows()[0]!)).toEqual(['复制', '反馈', '更多']);
   expect(await menuLabels(rows()[0]!)).toEqual(['重试转录', '删除转录']);
 });
 
@@ -627,7 +628,7 @@ it('已完成口述行「重试转录」：处理中禁用并就地说明，成�
   expect(row.textContent).not.toContain('嗯重新识别出来的原话');
   expect(row.querySelector('[role="status"]')).toBeNull();
   expect(copy).not.toHaveBeenCalled();
-  expect(actionLabels(row)).toEqual(['复制', '更多']);
+  expect(actionLabels(row)).toEqual(['复制', '反馈', '更多']);
 });
 
 it.each([
@@ -674,7 +675,7 @@ it('翻译记录的「更多」里没有重试转录：正文是译文，重新�
   const row = rows()[0]!;
 
   expect(button(row, '重试')).toBeUndefined();
-  expect(actionLabels(row)).toEqual(['复制', '更多']);
+  expect(actionLabels(row)).toEqual(['复制', '反馈', '更多']);
   expect(await menuLabels(row)).toEqual(['删除转录']);
   expect(recover).not.toHaveBeenCalled();
 });
@@ -693,7 +694,7 @@ it('指令记录的「更多」里没有重试转录：正文是模型结果，�
   await act(async () => changed());
   const row = rows()[0]!;
 
-  expect(actionLabels(row)).toEqual(['详情', '复制结果', '更多']);
+  expect(actionLabels(row)).toEqual(['详情', '复制结果', '反馈', '更多']);
   expect(await menuLabels(row)).toEqual(['删除转录']);
 
   await choose(row, '删除转录');

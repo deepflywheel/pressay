@@ -7,6 +7,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { test, vi } from 'vitest';
 import {
+  assertHistoryFeedback,
   awaitAlignedDownloads,
   checkRegressions,
   defaultGateReusable,
@@ -325,4 +326,16 @@ test('probe sessions must be private, pinned to one origin and separate from dri
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test('production requires feedback for legacy clients and working attachment metadata', () => {
+  const ok = { enabled: true, audio: true, maxAudioBytes: 4096 };
+  assertHistoryFeedback({ feedbackCapabilities: ok });
+  for (const feedbackCapabilities of [
+    undefined,
+    { ...ok, enabled: false },
+    { ...ok, audio: false },
+    { ...ok, maxAudioBytes: 0 },
+  ])
+    assert.throws(() => assertHistoryFeedback({ feedbackCapabilities }), /history feedback/);
 });

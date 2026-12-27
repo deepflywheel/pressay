@@ -24,7 +24,7 @@ import { useRecordingAvailable } from './recording-availability.js';
  * Three possible outcomes: The message fails to deliver and an error is reported, with the draft retained; the message is delivered, but the recording is not transmitted, resulting in "Retry" and "Completed".
  * If everything is successful, a pop-up will appear to indicate success immediately. The "Send" button will be locked, and all other pathways will be closed.
  */
-type Phase = 'editing' | 'sending' | 'sent' | 'audio_failed' | 'retrying';
+type Phase = 'editing' | 'sending' | 'sent' | 'unavailable' | 'audio_failed' | 'retrying';
 
 export function HistoryFeedbackDialog({
   record,
@@ -84,6 +84,7 @@ export function HistoryFeedbackDialog({
       });
       if (!active.current) return;
       if (result.status === 'failed') failed(result.reason);
+      else if (result.audio === 'unavailable') setPhase('unavailable');
       else setPhase(result.audio === 'failed' ? 'audio_failed' : 'sent');
     } catch {
       if (active.current) failed('failed');
@@ -92,8 +93,13 @@ export function HistoryFeedbackDialog({
     }
   };
 
-  if (phase === 'sent' || phase === 'audio_failed' || phase === 'retrying') {
-    const delivered = phase === 'sent';
+  if (
+    phase === 'unavailable' ||
+    phase === 'sent' ||
+    phase === 'audio_failed' ||
+    phase === 'retrying'
+  ) {
+    const delivered = phase === 'sent' || phase === 'unavailable';
     return (
       <Modal
         open
@@ -108,7 +114,13 @@ export function HistoryFeedbackDialog({
             data-testid="history-feedback-result"
             className="text-sm leading-relaxed text-foreground"
           >
-            {t(delivered ? 'feedback.sent' : 'feedback.audio_failed')}
+            {t(
+              phase === 'unavailable'
+                ? 'feedback.audio_unavailable'
+                : delivered
+                  ? 'feedback.sent'
+                  : 'feedback.audio_failed',
+            )}
           </p>
         </ModalBody>
         <ModalFooter render={(props) => <footer {...props} />}>

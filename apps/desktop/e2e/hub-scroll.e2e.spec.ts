@@ -476,4 +476,19 @@ test('悬停浮出的行内动作不压住正文', async () => {
     geometry.actionsLeft,
     `动作左边缘 ${String(geometry.actionsLeft)} 必须落在正文右边缘 ${String(geometry.textRight)} 之后`,
   ).toBeGreaterThanOrEqual(geometry.textRight);
+
+  // This fixture has no feedback capability grant. Every row must still expose the action.
+  await expect(rows).toHaveCount(8);
+  for (const item of await rows.all()) {
+    await expect(item.getByRole('button', { name: '反馈', exact: true })).toHaveCount(1);
+  }
+  const quote = await row.locator('[data-user-content]').first().innerText();
+  await row.getByRole('button', { name: '反馈', exact: true }).click();
+  const composer = hub.getByTestId('history-feedback-composer');
+  await expect(composer).toBeVisible();
+  await expect(hub.getByTestId('history-feedback-entry').locator('[data-user-content]')).toHaveText(
+    quote,
+  );
+  await hub.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(composer).toBeHidden();
 });

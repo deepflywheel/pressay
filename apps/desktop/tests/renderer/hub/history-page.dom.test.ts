@@ -177,7 +177,7 @@ afterEach(() => {
   ).IS_REACT_ACT_ENVIRONMENT = false;
 });
 
-it('每行是时间、正文、动作三列；关闭后留存的记录只显示正文，动作是两枚带名称的图标按钮', () => {
+it('retained rows include accessible copy, feedback and more actions alongside time and content', () => {
   expect(rows()).toHaveLength(3);
   const closed = rows()[1]!;
 
@@ -187,7 +187,7 @@ it('每行是时间、正文、动作三列；关闭后留存的记录只显示�
 
   expect(paragraph.textContent).toBe('今天先到这里。');
   expect(paragraph.querySelector('[data-user-content]')?.textContent).toBe('今天先到这里。');
-  expect(actionLabels(closed)).toEqual(['复制', '更多']);
+  expect(actionLabels(closed)).toEqual(['复制', '反馈', '更多']);
   // Hover to appear: The action column is displayed `.row-actions`. It is not always visible. Copying and “More” options have low emphasis, and there is no delete button within the row.
   const buttons = [
     ...closed.querySelectorAll<HTMLButtonElement>('[data-testid="history-actions"] button'),
@@ -304,8 +304,8 @@ it('pressay-rf-2026-09-15 默认全部，模式筛选不误归类旧记录，详
 
 it('指令行保留详情与复制结果，播放删除收入更多菜单，删除转录仍先确认', async () => {
   // The text of the command line is the result, and the button is called "Copy Result". There is no button called "Copy" that doesn't specify what to copy.
-  expect(actionLabels(rows()[2]!)).toEqual(['详情', '复制结果', '更多']);
-  expect(actionLabels(rows()[0]!)).toEqual(['复制', '更多']);
+  expect(actionLabels(rows()[2]!)).toEqual(['详情', '复制结果', '反馈', '更多']);
+  expect(actionLabels(rows()[0]!)).toEqual(['复制', '反馈', '更多']);
   // Each line ends with "more menu".
   for (const row of rows()) expect(row.querySelector('button[aria-label="更多"]')).not.toBeNull();
   // When there is no available recording, the menu on any line only contains "Delete Transcription".
@@ -558,9 +558,9 @@ const retryItem = (row = 0) => menuItem(rows()[row]!, '重试转录');
 it('更多菜单只有重试转录与删除转录，不提供播放录音；录音可用性读取本地关联而非服务端ID', async () => {
   await showAudio();
 
-  expect(actionLabels(rows()[0]!)).toEqual(['复制', '更多']);
-  expect(actionLabels(rows()[1]!)).toEqual(['详情', '复制结果', '更多']);
-  expect(actionLabels(rows()[2]!)).toEqual(['复制', '更多']);
+  expect(actionLabels(rows()[0]!)).toEqual(['复制', '反馈', '更多']);
+  expect(actionLabels(rows()[1]!)).toEqual(['详情', '复制结果', '反馈', '更多']);
+  expect(actionLabels(rows()[2]!)).toEqual(['复制', '反馈', '更多']);
   // "Retry Transcription" only retains the spoken lines that are still available for recording on this machine; the text of the command lines is the model result and is not provided; lines without recording on this machine are only deleted.
   expect(await menuLabels(rows()[0]!)).toEqual(['重试转录', '删除转录']);
   expect(await menuLabels(rows()[1]!)).toEqual(['删除转录']);

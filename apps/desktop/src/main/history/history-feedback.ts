@@ -378,6 +378,8 @@ export class HistoryFeedback {
           return confirmed.ok;
         },
       });
+      if (delivered && wantsAudio && audioBytes === null)
+        return { status: 'sent', audio: 'unavailable' };
       if (result !== 'sent') return delivered ? AUDIO_FAILED : TEXT_FAILED;
       return { status: 'sent', audio: wantsAudio ? 'attached' : 'none' };
     } catch (error) {

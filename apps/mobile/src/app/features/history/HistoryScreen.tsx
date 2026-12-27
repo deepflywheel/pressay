@@ -161,10 +161,7 @@ export function HistoryScreen(): React.JSX.Element {
     () => mergeRecordingHistory(state.history, keptRecordings(recordings, retention, Date.now())),
     [state.history, recordings, retention],
   );
-  /**
-   * The feedback entry is controlled by the capability switch sent from the server:
-   * When absent or not open, the left-swipe action does not trigger a "feedback" event.
-   */
+  // Only attachment metadata can arrive late. The feedback action is permanent.
   const feedbackCapabilities = stats?.feedbackCapabilities ?? {
     enabled: true,
     audio: false,
@@ -429,7 +426,7 @@ export function HistoryScreen(): React.JSX.Element {
 
   /**
    * Left swipe action can trigger up to three times: The transcribed completed lines are sequentially "copy" (instruction behavior "copy result") -
-   * Button names clearly indicate what is being copied: "Copy Result", "Feedback" (when capabilities are unlocked), and "More"; lines without text do not provide a copy.
+   * Button names clearly indicate what is being copied: "Copy Result", "Feedback", and "More"; lines without text do not provide a copy.
    * Copying involves taking the value from `primary`, while the rest of the values are taken from `tertiary`. The host app does not support playing recorded audio.
    */
   const actionsOf = (entry: RecordingHistoryEntry): SwipeAction[] => [

@@ -661,6 +661,7 @@ export class RecordingStore extends EventEmitter {
       if (!manifest) return null;
       const info = inspectStoredRecording(bytes, manifest);
       if (
+        !info.sealed ||
         info.sampleCount !== manifest.sampleCount ||
         info.byteLength !== bytes.length ||
         createHash('sha256').update(bytes).digest('hex') !== manifest.sha256

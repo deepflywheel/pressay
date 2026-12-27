@@ -501,7 +501,7 @@ describe('历史页行交互', () => {
     }
   });
 
-  it('反馈能力开放时左滑三枚：复制 primary、反馈（旗帜）与更多 tertiary，单枚宽度不变；读屏动作同组同序', () => {
+  it('左滑三枚：复制 primary、反馈（旗帜）与更多 tertiary，单枚宽度不变；读屏动作同组同序', () => {
     probes.feedbackCapabilities = { enabled: true, audio: true, maxAudioBytes: 1_000_000 };
     const renderer = render([DICTATION, COMMAND]);
     const [dictation, command] = rows(renderer.root);
@@ -989,7 +989,7 @@ describe('录音历史操作', () => {
       'Transcription isn’t finished yet.',
     ],
   ] as const)(
-    '%s的录音行：状态说明各说各的，同样常显「重试」，反馈能力开放时左滑是反馈与更多，均为 tertiary',
+    '%s的录音行：状态说明各说各的，同样常显「重试」，左滑是反馈与更多，均为 tertiary',
     async (_name, patch, status) => {
       probes.feedbackCapabilities = { enabled: true, audio: true, maxAudioBytes: 1_000_000 };
       probes.authenticated = true;
@@ -1657,11 +1657,16 @@ describe('历史记录反馈', () => {
       await press(button(renderer.root, 'More', 1));
       expect(texts(menuContent(renderer.root))).toEqual(['Details', 'Delete entry']);
       expect(sheet(renderer.root, 'Feedback').props.isOpen).toBe(false);
+      await act(async () => {
+        menu(renderer.root).props.onOpenChange(false);
+      });
+      await press(button(renderer.root, 'Feedback', 0));
+      expect(sheet(renderer.root, 'Feedback').props.isOpen).toBe(true);
       act(() => renderer.unmount());
     }
   });
 
-  it('能力开放时「反馈」在左滑里；菜单依次是详情（仅有文字的指令行）、重试转录（有录音的口述行）、删除记录，每项图标在前，不含反馈', async () => {
+  it('「反馈」在左滑里；菜单依次是详情（仅有文字的指令行）、重试转录（有录音的口述行）、删除记录，每项图标在前，不含反馈', async () => {
     probes.feedbackCapabilities = CAPABILITIES;
     probes.authenticated = true;
     probes.recordings = [

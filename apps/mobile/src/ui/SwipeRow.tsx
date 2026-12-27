@@ -120,7 +120,7 @@ export function SwipeRow({
   };
 
   useEffect(() => {
-    // Settle: Read-only reference. The number of actions performed when the width is expanded has changed (e.g., the feedback capability arrives later, two become three), and the expanded width is updated to the new value.
+    // Settle: Read-only reference. The number of actions performed when the width is expanded has changed, and the expanded width is updated to the new value.
     // Otherwise, only the last few items on the tray are visible, and the actions in the front row are covered by a cover.
     settle(open);
   }, [open, openOffset]);

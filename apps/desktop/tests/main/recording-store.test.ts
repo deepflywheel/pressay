@@ -699,15 +699,15 @@ it('崩溃留下半页时只保留连续完整Ogg页，不把尚未编码的尾�
   expect(inspectRecordingAudio(restarted.readAudio(id), true).sampleCount).toBe(
     manifest.sampleCount,
   );
-  expect(restarted.readPlaybackAudio(id)).not.toBeNull();
+  expect(restarted.readPlaybackAudio(id)).toBeNull();
   for (const text of ['', '第二次转录']) {
     restarted.recovered(id, text);
     expect(restarted.get(id)).toMatchObject({ state: 'incomplete', recoveredText: text });
-    expect(restarted.readPlaybackAudio(id)).not.toBeNull();
+    expect(restarted.readPlaybackAudio(id)).toBeNull();
   }
   // Older builds changed the marker even though recovery never wrote an end page.
   metadata(id, JSON.stringify({ ...restarted.get(id), state: 'recovered' }));
-  expect(restarted.readPlaybackAudio(id)).not.toBeNull();
+  expect(restarted.readPlaybackAudio(id)).toBeNull();
   writeFileSync(audioPath(id), truncated);
   expect(restarted.readPlaybackAudio(id)).toBeNull();
 });

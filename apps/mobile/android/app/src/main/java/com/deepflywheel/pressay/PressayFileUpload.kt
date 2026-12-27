@@ -70,9 +70,9 @@ class PressayFileUpload(private val context: Context) {
     val store = PressayStore.forContext(context)
     val auth = PressayAuthSnapshot.of(store.readObject(store.authFile))
     check(auth.ownerId != null && auth.accessToken == expectedToken)
-    val file = PressayRecordingStore.forContext(context).audio(id)
-    check(file.length() == bytes)
-    val call = http.newCall(Request.Builder().url(target).put(file.asRequestBody("audio/ogg".toMediaType())).build())
+    val data = PressayRecordingStore.forContext(context).feedbackAudio(id)
+    check(data.size.toLong() == bytes && PressayAuthSnapshot.of(store.readObject(store.authFile)) == auth)
+    val call = http.newCall(Request.Builder().url(target).put(data.toRequestBody("audio/ogg".toMediaType())).build())
     val key = feedbackKey(id)
     check(calls.putIfAbsent(key, call) == null)
     try {

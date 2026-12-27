@@ -355,6 +355,32 @@ class PressayRecordingStore private constructor(private val context: Context) {
   }
 
   /** Account database; for use only by background threads. */
+  /** Read once so the uploaded bytes are exactly those verified against the account manifest. */
+  fun feedbackAudio(id: String): ByteArray {
+    val owner = owner()
+    val manifest = accounts.await { load(owner, id) }
+    check(manifest.optString("state") != "capturing" && !manifest.optBoolean("abandonRequested"))
+    val file = File(directory(owner, id), "audio.ogg")
+    check(file.length() in 1..PressayRecordingLimits.MAX_AUDIO_BYTES)
+    val data = file.readBytes()
+    check(digest(data) == manifest.optString("sha256"))
+    var offset = 0
+    while (data.size - offset >= 27) {
+      check(String(data, offset, 4, Charsets.US_ASCII) == "OggS" && data[offset + 4].toInt() == 0)
+      val count = data[offset + 26].toInt() and 255
+      var next = offset + 27 + count
+      check(next <= data.size)
+      for (index in 0 until count) next += data[offset + 27 + index].toInt() and 255
+      check(next <= data.size)
+      if ((data[offset + 5].toInt() and 4) != 0) {
+        check(next == data.size && this.owner() == owner)
+        return data
+      }
+      offset = next
+    }
+    error("Unsealed recording")
+  }
+
   fun audio(id: String): File {
     val owner = owner()
     val value = accounts.await { load(owner, id) }
