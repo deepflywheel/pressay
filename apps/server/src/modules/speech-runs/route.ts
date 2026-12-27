@@ -84,13 +84,6 @@ type DirectProvider = SpeechProvider | SpeechFileTask['provider'];
  * The account is rechecked during the handshake; the ticket appears again in the request address of the access log, without including personal data such as email addresses.
  * During parsing, unknown fields are discarded: new fields in the new version are ignored, and missing fields are treated as invalid tickets.
  */
-function allowsSegmentedSpeech(userId: string): boolean {
-  if (process.env.DF_PRESSAY_SEGMENTED_SPEECH !== 'true') return false;
-  const percent = Number(process.env.DF_PRESSAY_SEGMENTED_PERCENT ?? 100);
-  if (!Number.isInteger(percent) || percent < 0 || percent > 100) return false;
-  const bucket = createHash('sha256').update(userId).digest().readUInt32BE(0) % 100;
-  return bucket < percent;
-}
 
 const TICKET_CLAIMS_SCHEMA = z.object({
   /** Server-sent run identity; settlement primary key, cannot be created by the client. */
@@ -533,8 +526,7 @@ export function registerSpeechRunRoutes(app: FastifyInstance): void {
       if (justIssued) return sendServiceResult(reply, { ok: true, body: justIssued.body });
       const warming = warmKey ? inflightByWarmHolder.get(warmKey) : undefined;
       if (warming) return sendServiceResult(reply, await warming);
-      const segmented =
-        request.headers[SPEECH_RUN_FLOW_HEADER] === 'segmented' && allowsSegmentedSpeech(user.id);
+      const segmented = request.headers[SPEECH_RUN_FLOW_HEADER] === 'segmented';
       const creation = createRun(
         user,
         request.authToken!,

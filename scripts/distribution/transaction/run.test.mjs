@@ -266,7 +266,6 @@ test('重入逐项核对回归及逐例复核原始结果，进入发布前必�
     assert.throws(() => checkRegressions(m, true), /contentRegression/u);
     m.contentRegression = { ...receipt, review };
     m.onboardingRegression = { ...receipt, review };
-    vi.stubEnv('DF_PRESSAY_SEGMENTED_SPEECH', 'true');
     m.state = 'artifacts_ready';
     assert.throws(() => checkRegressions(m), /segmentedNameRegression/u);
     m.segmentedNameRegression = receipt;

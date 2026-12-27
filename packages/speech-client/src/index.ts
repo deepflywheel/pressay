@@ -12,3 +12,4 @@ export type { TicketAttemptVerdict, TicketHedgeOptions, TicketHedgeStats } from 
 export { VoiceRunLifetime } from './voice-run-lifetime.js';
 export { awaitPrimarySpeechReady } from './primary-ready.js';
 export { TranscriptCoverage } from './transcript-coverage.js';
+export { transcriptMessage } from './transcript-message.js';

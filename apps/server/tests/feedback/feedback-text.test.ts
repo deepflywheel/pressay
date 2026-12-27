@@ -4,7 +4,6 @@ import Fastify from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
 process.env['NODE_ENV'] = 'development';
-process.env['DF_FEEDBACK_ENABLED'] = 'false';
 delete process.env['DF_FEEDBACK_AUDIO_BUCKET'];
 
 import { CREATE_FEEDBACK_ENDPOINT } from '@pressay/contracts';
@@ -32,8 +31,8 @@ useIsolatedDatabase(async (database) => {
   token = (await sessionRepository.create(user.id, 3_600)).token;
 });
 
-describe('Permanent feedback', () => {
-  it('[feedback.always-available] ignores obsolete flags and persists feedback without a bucket', async () => {
+describe('无录音桶反馈', () => {
+  it('[feedback.text-without-storage] 文字反馈正常保存，录音不可用', async () => {
     const instance = Fastify();
     apps.add(instance);
     registerFeedbackRoutes(instance);
@@ -43,7 +42,7 @@ describe('Permanent feedback', () => {
       headers: { authorization: `Bearer ${token}` },
       payload: {
         feedbackId: randomUUID(),
-        message: '无法提交',
+        message: '正常提交',
         entry: {
           id: 'run-1',
           recordingId: null,
@@ -81,7 +80,7 @@ describe('Permanent feedback', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json().audioUpload).toBeNull();
+    expect(response.json()).toEqual({ audioUpload: null });
     expect(
       Number(
         (await pool.query<{ total: string }>('SELECT count(*) AS total FROM feedback')).rows[0]

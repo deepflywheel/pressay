@@ -12,9 +12,7 @@ it('[quota.retired-overrides-preserve-audits] 从真实旧库升级清除全部�
   const pool = database.pool;
   __setPoolForTests(pool);
   const previousLimit = process.env['PRESSAY_FREE_WEEKLY_WORD_LIMIT'];
-  const previousBeta = process.env['PRESSAY_BETA_PRO_ENABLED'];
   process.env['PRESSAY_FREE_WEEKLY_WORD_LIMIT'] = '50000';
-  process.env['PRESSAY_BETA_PRO_ENABLED'] = 'true';
   resetServerEnvForTests();
   try {
     const boundary = POSTGRES_MIGRATIONS.findIndex(
@@ -109,8 +107,8 @@ it('[quota.retired-overrides-preserve-audits] 从真实旧库升级清除全部�
     }
 
     expect(await usageRecordRepository.quotaPolicy(targets[2]!, 'free')).toEqual({
-      source: 'pro',
-      limit: null,
+      source: 'free',
+      limit: 50000,
     });
 
     const logs = await adminRepository.listAuditLogs();
@@ -125,8 +123,6 @@ it('[quota.retired-overrides-preserve-audits] 从真实旧库升级清除全部�
   } finally {
     if (previousLimit === undefined) delete process.env['PRESSAY_FREE_WEEKLY_WORD_LIMIT'];
     else process.env['PRESSAY_FREE_WEEKLY_WORD_LIMIT'] = previousLimit;
-    if (previousBeta === undefined) delete process.env['PRESSAY_BETA_PRO_ENABLED'];
-    else process.env['PRESSAY_BETA_PRO_ENABLED'] = previousBeta;
     resetServerEnvForTests();
     __setPoolForTests(null);
     await database.stop();

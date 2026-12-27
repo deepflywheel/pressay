@@ -91,7 +91,7 @@ export interface AuthSnapshot {
   readonly quotaBackupEnabled: boolean;
   readonly stats: AccountStats | null;
   readonly entitlement: CommerceEntitlement | null;
-  /** Feedback capability is updated only upon successful `GET /v1/me` update; null if not obtained, historical rows do not display entry. */
+  /** Feedback capability is updated only upon successful `GET /v1/me` update; null permits only text feedback. */
   readonly feedbackCapabilities: FeedbackCapabilities | null;
 }
 

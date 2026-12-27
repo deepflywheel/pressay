@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  SPEECH_FLOW_CLIENT_MESSAGE_SCHEMA,
   SPEECH_FLOW_CONNECT_TIMEOUT_MS,
   SPEECH_FLOW_SEGMENTED_REFINE_TIMEOUT_MS,
   speechFallbackDelayMs,
@@ -33,12 +34,13 @@ describe('AudioChannel Provider-Direct', () => {
     const connecting = channel.connect(segmented);
     const socket = await establish();
     await connecting;
-    speech.emit({ runId: 'run-1', type: 'final', text: '稳定原文' });
-    speech.emit({ runId: 'run-1', type: 'partial', text: '临时尾部' });
+    speech.emit({ runId: 'run-1', type: 'final', sequence: 1, text: '稳定原文' });
+    speech.emit({ runId: 'run-1', type: 'partial', sequence: 2, text: '临时尾部' });
     channel.stop();
     await vi.advanceTimersByTimeAsync(0);
     const eventsSent = socket.sent.map((value) => JSON.parse(String(value)));
 
+    for (const message of eventsSent) SPEECH_FLOW_CLIENT_MESSAGE_SCHEMA.parse(message);
     expect(eventsSent.map((event) => event.type)).not.toContain('transcript_partial');
     expect(eventsSent.slice(-2)).toEqual([
       { type: 'recording_stopped' },
@@ -305,10 +307,18 @@ describe('AudioChannel Provider-Direct', () => {
       }),
     );
 
-    speech.emit({ runId: 'run-1', type: 'partial', text: '你好 Pressay' });
-    speech.emit({ runId: 'run-1', type: 'final', text: '你好 Pressay。', language: 'zh' });
+    speech.emit({ runId: 'run-1', type: 'partial', sequence: 1, text: '你好 Pressay' });
+    speech.emit({
+      runId: 'run-1',
+      type: 'final',
+      sequence: 2,
+      text: '你好 Pressay。',
+      language: 'zh',
+    });
 
-    expect(socket.sent.slice(1).map((value) => JSON.parse(String(value)))).toEqual([
+    const wire = socket.sent.slice(1).map((value) => JSON.parse(String(value)));
+    for (const message of wire) SPEECH_FLOW_CLIENT_MESSAGE_SCHEMA.parse(message);
+    expect(wire).toEqual([
       { type: 'transcript_partial', text: '你好 Pressay' },
       { type: 'transcript_final', text: '你好 Pressay。', language: 'zh' },
     ]);

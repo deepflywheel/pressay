@@ -103,7 +103,7 @@ it.each(['dictation', 'translation'])(
       acceptedRawChars: 3,
       formatted: '甲😀。',
       committedRaw: '甲😀乙',
-      finals: [{ text: '甲😀乙', language: 'zh' }],
+      finals: [{ text: '甲😀乙', language: 'zh', sequence: 1, localOnly: true }],
     });
     voice.openPressaySocket({ segmented: true, ticket: 'test', channelPath: '/test' });
     socket.on.mock.calls.find(([event]) => event === 'open')![1]();

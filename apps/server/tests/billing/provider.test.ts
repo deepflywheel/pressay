@@ -65,7 +65,6 @@ const config: BillingConfig = {
   monthlyPaymentMethodConfigurationId: 'pmc_pressaymonthly',
   portalConfigurationId: 'bpc_pressay',
   alipayRecurringEnabled: false,
-  automaticTaxEnabled: false,
   websiteOrigin: 'http://127.0.0.1:10041',
 };
 const account = {
@@ -535,10 +534,7 @@ describe('Pressay Stripe SDK 边界', () => {
       product,
       { ...taxSettings, status: 'pending' },
     ]);
-    const provider = new PressayStripeProvider(
-      { ...config, automaticTaxEnabled: true },
-      { httpClient: transport },
-    );
+    const provider = new PressayStripeProvider(config, { httpClient: transport });
 
     await expect(provider.catalog(OFFERS[0]!)).rejects.toThrow();
   });
@@ -953,7 +949,7 @@ describe('Pressay Stripe SDK 边界', () => {
       'line_items[0][quantity]': '1',
       payment_method_configuration: 'pmc_pressay',
       'wallet_options[link][display]': 'never',
-      'automatic_tax[enabled]': 'false',
+      'automatic_tax[enabled]': 'true',
       'adaptive_pricing[enabled]': 'false',
       allow_promotion_codes: 'false',
       success_url: 'http://127.0.0.1:10041/en/billing/return/?orderId=order_local',

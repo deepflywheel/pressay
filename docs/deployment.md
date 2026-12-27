@@ -132,7 +132,7 @@ Omit both OAuth groups to use email sign-in alone. For an enabled integration, r
 
 ### File speech recovery
 
-File speech is disabled by default. To enable it in the global realm, set `PRESSAY_SPEECH_FILE_ENABLED=true` and supply an independent ElevenLabs `PRESSAY_SPEECH_FILE_API_KEY`. Pressay fixes the provider, model, and region to ElevenLabs, `scribe_v2`, and `us`.
+File speech is available in the global realm with an independent ElevenLabs `PRESSAY_SPEECH_FILE_API_KEY`. Pressay fixes the provider, model, and region to ElevenLabs, `scribe_v2`, and `us`.
 
 ### Mail delivery options
 
@@ -140,13 +140,13 @@ File speech is disabled by default. To enable it in the global realm, set `PRESS
 
 ### Stripe billing
 
-Stripe billing is disabled by default and is available in the global realm. To enable it, set `PRESSAY_BILLING_ENABLED=true` and `PRESSAY_BETA_PRO_ENABLED=false`. Supply `PRESSAY_STRIPE_ACCOUNT_ID`, `PRESSAY_STRIPE_SECRET_KEY`, `PRESSAY_STRIPE_WEBHOOK_SECRET`, `PRESSAY_STRIPE_PAYMENT_METHOD_CONFIGURATION_ID`, and `PRESSAY_STRIPE_PORTAL_CONFIGURATION_ID`.
+Stripe billing is disabled by default and is available in the global realm. To enable it, set `PRESSAY_BILLING_ENABLED=true`. Supply `PRESSAY_STRIPE_ACCOUNT_ID`, `PRESSAY_STRIPE_SECRET_KEY`, `PRESSAY_STRIPE_WEBHOOK_SECRET`, `PRESSAY_STRIPE_PAYMENT_METHOD_CONFIGURATION_ID`, and `PRESSAY_STRIPE_PORTAL_CONFIGURATION_ID`.
 
-`PRESSAY_STRIPE_ENVIRONMENT` defaults to `live` in production and `sandbox` otherwise. When configuring Stripe in staging, set `sandbox` explicitly. Use matching account credentials and webhook secrets. Automatic tax is optional through `PRESSAY_STRIPE_AUTOMATIC_TAX_ENABLED`. To enable recurring Alipay, set `PRESSAY_STRIPE_ALIPAY_RECURRING_ENABLED=true` and supply a separate `PRESSAY_STRIPE_MONTHLY_PAYMENT_METHOD_CONFIGURATION_ID`.
+`PRESSAY_STRIPE_ENVIRONMENT` defaults to `live` in production and `sandbox` otherwise. When configuring Stripe in staging, set `sandbox` explicitly. Use matching account credentials and webhook secrets. Checkout always uses automatic tax. Inactive tax settings prevent new purchases. To enable recurring Alipay, set `PRESSAY_STRIPE_ALIPAY_RECURRING_ENABLED=true` and supply a separate `PRESSAY_STRIPE_MONTHLY_PAYMENT_METHOD_CONFIGURATION_ID`.
 
 ### Store billing
 
-Store billing is disabled by default and is available in the global realm. Set `PRESSAY_STORE_BILLING_APPLE_ENABLED=true` or `PRESSAY_STORE_BILLING_GOOGLE_PLAY_ENABLED=true` for the desired store, and set `PRESSAY_BETA_PRO_ENABLED=false`.
+Store billing is disabled by default and is available in the global realm. Set `PRESSAY_STORE_BILLING_APPLE_ENABLED=true` or `PRESSAY_STORE_BILLING_GOOGLE_PLAY_ENABLED=true` for the desired store.
 
 - Shared credentials use `PRESSAY_REVENUECAT_PROJECT_ID`, `PRESSAY_REVENUECAT_SECRET_KEY`, `PRESSAY_REVENUECAT_WEBHOOK_AUTHORIZATION`, and `PRESSAY_REVENUECAT_WEBHOOK_SIGNING_SECRET`.
 - Apple binds `PRESSAY_REVENUECAT_APPLE_APP_ID` with `PRESSAY_REVENUECAT_APPLE_PUBLIC_KEY`.

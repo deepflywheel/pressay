@@ -617,17 +617,11 @@ describe('录音随附', () => {
     const feedback = new HistoryFeedback();
     state.audio = null;
 
-    await expect(feedback.submit(request())).resolves.toEqual({
-      status: 'sent',
-      audio: 'unavailable',
-    });
+    await expect(feedback.submit(request())).resolves.toEqual({ status: 'sent', audio: 'unavailable' });
     state.audio = new Uint8Array(4_096);
     state.capabilities = { enabled: true, audio: true, maxAudioBytes: 1_024 };
 
-    await expect(feedback.submit(request())).resolves.toEqual({
-      status: 'sent',
-      audio: 'unavailable',
-    });
+    await expect(feedback.submit(request())).resolves.toEqual({ status: 'sent', audio: 'unavailable' });
     expect(sentBody(0).audioBytes).toBeNull();
     expect(sentBody(1).audioBytes).toBeNull();
     expect(api.uploadFeedbackAudio).not.toHaveBeenCalled();
@@ -728,19 +722,19 @@ describe('失败与中止', () => {
     expect(api.uploadFeedbackAudio).not.toHaveBeenCalled();
   });
 
-  it.each([null, { enabled: false, audio: false, maxAudioBytes: 1 }])(
-    'sends feedback regardless of legacy metadata %j',
-    async (metadata) => {
-      state.capabilities = metadata;
-      await expect(new HistoryFeedback().submit(request())).resolves.toEqual({
-        status: 'sent',
-        audio: 'none',
-      });
-      expect(api.createFeedback).toHaveBeenCalledOnce();
-    },
-  );
+  it('未收到能力或收到旧开关时仍可提交文字，不附带录音', async () => {
+    const feedback = new HistoryFeedback();
+    api.createFeedback.mockImplementation(async () => ({ ok: true, data: { audioUpload: null } }));
+    for (const capabilities of [null, { enabled: false, audio: false, maxAudioBytes: 1 }]) {
+      state.capabilities = capabilities;
+      await expect(feedback.submit(request())).resolves.toEqual({ status: 'sent', audio: 'none' });
+    }
+    expect(api.createFeedback).toHaveBeenCalledTimes(2);
+    for (const call of [0, 1]) expect(sentBody(call).audioBytes).toBeNull();
+    expect(api.uploadFeedbackAudio).not.toHaveBeenCalled();
+  });
 
-  it('requires an existing record and matching signed-in owner', async () => {
+  it('未登录、记录已不存在或会话不属于发起账户时不出网', async () => {
     const feedback = new HistoryFeedback();
     state.ownerId = null;
 

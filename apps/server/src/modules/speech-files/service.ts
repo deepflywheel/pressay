@@ -33,7 +33,7 @@ export function createSpeechFileService(
   }> = {},
 ) {
   const d = {
-    enabled: () => getServerEnv().DF_SPEECH_FILE_ENABLED && getServerEnv().DF_REALM === 'global',
+    enabled: () => getServerEnv().DF_REALM === 'global',
     now: () => new Date(),
     allowed: async (userId: string) => Boolean(await userRepository.findById(userId)),
     priced: async () =>

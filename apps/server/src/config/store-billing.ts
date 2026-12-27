@@ -69,8 +69,6 @@ export function parseStoreBillingEnvironment(
       (value.googlePublicKey && !value.googlePublicKey.startsWith('goog_'))
     )
       throw new Error('Google RevenueCat 配置不完整');
-    if ((appleEnabled || googleEnabled) && input.PRESSAY_BETA_PRO_ENABLED !== 'false')
-      throw new Error('商店支付与公测 Pro 不得同时启用');
   }
   return value;
 }

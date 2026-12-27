@@ -9,6 +9,7 @@ export const URGENT_ALARM_SUFFIXES = Object.freeze([
   'task-stops-repeated',
   'error-rate-high',
   'response-time-high',
+  'transcript-rejected',
   'voice-flow-failure-high',
   'speech-grant-failing',
   'speech-file-grant-failing',

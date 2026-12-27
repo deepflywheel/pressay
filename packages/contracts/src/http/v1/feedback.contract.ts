@@ -92,7 +92,7 @@ export const FEEDBACK_AUDIO_UPLOAD_SCHEMA = z.object({
 });
 export type FeedbackAudioUpload = z.infer<typeof FEEDBACK_AUDIO_UPLOAD_SCHEMA>;
 
-/** Attachment metadata from `GET /v1/me`. Servers always send enabled=true for older clients. Readers tolerate historical false values without gating feedback. */
+/** Feedback capabilities provided with `GET /v1/me`; enabled stays true for older clients. Only attachments depend on storage. */
 export const FEEDBACK_CAPABILITIES_SCHEMA = z.object({
   enabled: z.boolean(),
   audio: z.boolean(),

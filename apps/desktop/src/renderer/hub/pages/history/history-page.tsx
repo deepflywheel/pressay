@@ -84,7 +84,7 @@ function commandDetail(entry: HistoryEntry | undefined): CommandDetail | null {
 const HISTORY_MODES = ['all', 'dictation', 'translation', 'command'] as const;
 type HistoryMode = (typeof HISTORY_MODES)[number];
 const HISTORY_PAGE_SIZE = 100;
-/** The account snapshot is treated as unlogged in before reading: The feedback capability is unknown, so the entry is not displayed. */
+/** Do not offer audio attachments until the account snapshot arrives. */
 const SIGNED_OUT: AuthState = {
   user: null,
   preferences: null,
@@ -111,7 +111,7 @@ function HistoryContent({ focusRecordingId }: { focusRecordingId?: string }): Re
     (api, listener) => api.settings.onChanged(listener),
     defaultSettingsView(bridge().app.getPlatform()),
   );
-  // Feedback capability delivered with `GET /v1/me`: No "feedback" appears on the page when unavailable or not enabled. Feedback received during recording will not be accompanied by the recording.
+  // Only recording attachments depend on the server capability.
   const { feedbackCapabilities } = useBridgeState<AuthState>(
     (api) => api.auth.getState(),
     (api, listener) => api.auth.onStateChanged(listener),
@@ -533,8 +533,6 @@ function HistoryRow({
             {copied ? <CheckIcon /> : <CopyIcon />}
           </IconButton>
         ) : null}
-        {/* Every line is included, including lines without text; the entrance is controlled only by the server-side capability switch. */}
-
         <IconButton variant="ghost" label={t('feedback.title')} onPress={onFeedback}>
           <FlagIcon />
         </IconButton>

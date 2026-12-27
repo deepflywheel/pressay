@@ -62,7 +62,6 @@ const expiresAt = (now: Date, seconds: number): string =>
 export const feedbackService = {
   capabilities(): FeedbackCapabilities {
     return {
-      // Required by released clients. Feedback is always available.
       enabled: true,
       audio: audioStore() !== null,
       maxAudioBytes: FEEDBACK_AUDIO_MAX_BYTES,

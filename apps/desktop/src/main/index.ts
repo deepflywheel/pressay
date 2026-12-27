@@ -58,6 +58,7 @@ guardStdio();
 
 // Must occur before the first use of single-instance locks, as well as any store/helper/window/IPC.
 const runtimeProfile = configureRuntimeProfile(app);
+if (runtimeProfile.kind === 'e2e') app.commandLine.appendSwitch('mute-audio');
 
 // Crash dump disabled: No crashReporter is initiated, resulting in no production diagnostics on the user device.
 
@@ -418,8 +419,7 @@ async function completeHandoff(ticket: string): Promise<void> {
   const outcome = await authStore.receiveHandoff(ticket);
   if (!isHostNeutralRuntime()) app.focus({ steal: true });
   const receipt = (): void => {
-    if (authStore.snapshot().entitlement?.source === 'pro')
-      desktopNotifications.showBetaProActivated();
+    if (authStore.snapshot().entitlement?.source === 'pro') desktopNotifications.showProActivated();
   };
   switch (outcome.kind) {
     case 'invalid':

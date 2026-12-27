@@ -184,14 +184,14 @@ afterEach(() => {
   ).IS_REACT_ACT_ENVIRONMENT = false;
 });
 
-it('Every row offers feedback even with missing or disabled legacy metadata', async () => {
+it('反馈入口不依赖能力下发，包括无正文的行', async () => {
   capabilities = undefined;
   await mount();
 
   expect(rows()).toHaveLength(3);
   for (const row of rows()) expect(actionLabels(row)).toContain('反馈');
 
-  // Legacy flags cannot remove the action.
+  // A cached legacy response cannot hide text feedback.
   await act(async () => {
     authListener!({
       ...authState(),

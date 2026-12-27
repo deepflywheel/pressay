@@ -155,7 +155,7 @@ const desktopNotifications = {
   stopWatching: vi.fn(),
   showIdleTip: vi.fn(),
   clearRunScoped: vi.fn(),
-  showBetaProActivated: vi.fn(),
+  showProActivated: vi.fn(),
   showHandoffExpired: vi.fn(),
 };
 let productionDesktopRunning = false;
@@ -465,7 +465,7 @@ describe('深链', () => {
       expect(authStore.receiveHandoff).toHaveBeenCalledWith(ticket);
       expect(windowManager.close).toHaveBeenCalledWith('login');
       expect(windowManager.openHub).toHaveBeenCalledWith('/home');
-      expect(desktopNotifications.showBetaProActivated).toHaveBeenCalledOnce();
+      expect(desktopNotifications.showProActivated).toHaveBeenCalledOnce();
       expect(app.focus).toHaveBeenCalledWith({ steal: true });
     });
 
@@ -479,7 +479,7 @@ describe('深链', () => {
       await flush();
 
       expect(windowManager.openHub).toHaveBeenCalledWith();
-      expect(desktopNotifications.showBetaProActivated).not.toHaveBeenCalled();
+      expect(desktopNotifications.showProActivated).not.toHaveBeenCalled();
       expect(dialog.showMessageBox).not.toHaveBeenCalled();
     });
 
@@ -635,7 +635,7 @@ describe('深链', () => {
       expect(authStore.resolveHandoff).toHaveBeenCalledWith('keep', 7);
       expect(authStore.adoptHandoff).not.toHaveBeenCalled();
       expect(windowManager.openHub).not.toHaveBeenCalled();
-      expect(desktopNotifications.showBetaProActivated).not.toHaveBeenCalled();
+      expect(desktopNotifications.showProActivated).not.toHaveBeenCalled();
     });
 
     it('B 的确认框未作答时 C 的交接到达：关掉 B 的框，B 框的结果只带 B 的交接编号，不会切到 C', async () => {

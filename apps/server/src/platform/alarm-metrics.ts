@@ -17,6 +17,7 @@ export const ALARM_METRICS = {
   },
   SpeechGrant: { Outcome: ['issued', 'failed'] },
   SpeechFileGrant: { Outcome: ['failed'] },
+  TranscriptRejected: {},
   VoiceFlow: { Outcome: ['completed', 'degraded', 'failed'] },
   SpeechConnectFailed: { Provider: ['soniox', 'bailian', 'other'] },
   RunFailed: { Stage: ['file_asr', 'realtime_asr', 'other'] },

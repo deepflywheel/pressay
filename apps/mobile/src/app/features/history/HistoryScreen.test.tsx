@@ -478,7 +478,7 @@ describe('历史页行交互', () => {
     expect(probes.copyText).toHaveBeenCalledWith(LEGACY.text);
   });
 
-  it('Feedback is always between copy and more for both modes', () => {
+  it('能力缺席时左滑仍有反馈：口述是复制，指令是复制结果；删除不在左滑里', () => {
     const renderer = render([DICTATION, COMMAND]);
     const [dictation, command] = rows(renderer.root);
 
@@ -745,7 +745,7 @@ describe('历史页行交互', () => {
     expect(swipeRows().map((row) => row.props.open)).toEqual([false, false]);
   });
 
-  it('Late account metadata never shifts an open feedback tray', async () => {
+  it('反馈录音能力稍后到达不改变已展开宽度', async () => {
     const renderer = render([DICTATION]);
     const pan = renderer.root.findAll((node) => String(node.type) === 'AnimatedView')[0].props
       .panConfig as PanConfig;
@@ -923,6 +923,7 @@ describe('录音历史操作', () => {
 
   it('没有文字的录音行：行内常显「重试」，左滑不提供复制，「更多」只有删除记录；点按不播放也不复制', async () => {
     const renderer = await renderRecordings();
+
     expect(labelsOf(rows(renderer.root)[0])).toEqual(['Feedback', 'More', 'Retry']);
     expect(tray(renderer.root).map(({ label, variant }) => [label, variant])).toEqual([
       ['Feedback', 'tertiary'],
@@ -1640,7 +1641,7 @@ describe('历史记录反馈', () => {
     return renderer;
   }
 
-  it('keeps feedback available on swipe without legacy enablement', async () => {
+  it('能力缺席时反馈仍在左滑操作中，更多菜单不重复', async () => {
     for (const capabilities of [undefined, { ...CAPABILITIES, enabled: false }]) {
       probes.feedbackCapabilities = capabilities;
       const renderer = render([DICTATION, COMMAND]);
@@ -1648,6 +1649,17 @@ describe('历史记录反馈', () => {
         ['Copy', 'Feedback', 'More'],
         ['Copy result', 'Feedback', 'More'],
       ]);
+      await press(button(renderer.root, 'More', 0));
+      expect(texts(menuContent(renderer.root))).toEqual(['Delete entry']);
+      await act(async () => {
+        menu(renderer.root).props.onOpenChange(false);
+      });
+      await press(button(renderer.root, 'More', 1));
+      expect(texts(menuContent(renderer.root))).toEqual(['Details', 'Delete entry']);
+      expect(sheet(renderer.root, 'Feedback').props.isOpen).toBe(false);
+      await act(async () => {
+        menu(renderer.root).props.onOpenChange(false);
+      });
       await press(button(renderer.root, 'Feedback', 0));
       expect(sheet(renderer.root, 'Feedback').props.isOpen).toBe(true);
       act(() => renderer.unmount());
