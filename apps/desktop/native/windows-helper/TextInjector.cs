@@ -107,6 +107,7 @@ internal static class TextInjector
         internal DataObject? Archived { get; } = archived;
         internal System.Windows.Forms.Timer Timer { get; } = timer;
         internal long HandoffUntil { get; set; }
+        internal TaskCompletionSource<uint>? AnonymousRead { get; set; }
     }
 
     private static IntPtr owner;
@@ -115,6 +116,12 @@ internal static class TextInjector
     private static DeferredPaste? deferred;
 
     private static PendingRestore? pendingRestore;
+
+    // Only query on the clipboard STA. Wait on the MTA so rendering, restore,
+    // cancellation and the keyboard hook keep running during the grace period.
+    internal static Task<uint>? PendingAnonymousRead() =>
+        pendingRestore?.AnonymousRead is { } handoff && Win32.GetClipboardOwner() == owner
+            ? handoff.Task : null;
 
     internal sealed record ClipboardArchive(uint Sequence, DataObject? Contents);
 
@@ -302,6 +309,7 @@ internal static class TextInjector
             if (pendingRestore is { } inherited)
             {
                 pendingRestore = null;
+                inherited.AnonymousRead?.TrySetResult(0);
                 inherited.Timer.Stop();
                 inherited.Timer.Dispose();
             }
@@ -354,6 +362,10 @@ internal static class TextInjector
         paste.State = PasteState.Read;
         if (deferred == paste) deferred = null;
         ScheduleRestore(paste.Archived);
+        // An anonymous read cannot identify the target. Do not let the next
+        // delivery overwrite this text before a slow editor finishes its paste.
+        if (paste.ReaderApp is "none" or "unknown" && pendingRestore is { } pending)
+            pending.AnonymousRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
         paste.Settle(true, null);
     }
 
@@ -419,8 +431,9 @@ internal static class TextInjector
         var timer = new System.Windows.Forms.Timer { Interval = 100 };
         var pending = new PendingRestore(archived, timer);
         pendingRestore = pending;
-        void Finish()
+        void Finish(uint restoredSequence = 0)
         {
+            pending.AnonymousRead?.TrySetResult(restoredSequence);
             timer.Stop();
             timer.Dispose();
             if (pendingRestore == pending) pendingRestore = null;
@@ -439,7 +452,7 @@ internal static class TextInjector
             // Diagnose clearly after a maximum of two seconds, without allowing instantaneous lock competition to lead to permanent leakage of transferred data.
             if (TryRestoreClipboard(archived))
             {
-                Finish();
+                Finish(Win32.GetClipboardSequenceNumber());
                 return;
             }
             if (DateTime.UtcNow < restoreDeadline) return;

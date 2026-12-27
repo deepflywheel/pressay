@@ -261,7 +261,15 @@ internal static class Program
             HelperProtocol.Result(id, new { inserted = false, reason = "target_changed" });
             return;
         }
-        var originalSequence = Win32.GetClipboardSequenceNumber();
+        var priorRead = OnHookThread(TextInjector.PendingAnonymousRead);
+        if (priorRead is not null &&
+            (!priorRead.Wait(800) || priorRead.Result == 0 || !Active() || !ValidWindow() ||
+                priorRead.Result != Win32.GetClipboardSequenceNumber()))
+        {
+            HelperProtocol.Result(id, new { inserted = false, reason = "clipboard_protected", stage = "prior_restore", waited = true });
+            return;
+        }
+        var originalSequence = priorRead?.Result ?? Win32.GetClipboardSequenceNumber();
         var archive = OnHookThread(() => TextInjector.Prepare(host!.Handle));
         if (archive is null && originalSequence != 0 && expectedTargetId is not null && expectedWindow is not null &&
             !requireEmptySelection && expectedSelection is null && Active() && ValidWindow() &&
@@ -279,6 +287,11 @@ internal static class Program
             });
             return;
         }
+        if (priorRead is not null && archive?.Sequence != originalSequence)
+        {
+            HelperProtocol.Result(id, new { inserted = false, reason = "clipboard_protected", stage = "clipboard_changed", waited = true });
+            return;
+        }
         if (archive is null || !Active() || !ValidWindow())
         {
             var refusal = archive is null || !Active() ? "clipboard_protected" : "target_changed";
@@ -288,7 +301,7 @@ internal static class Program
 
         // Never sleep on the STA or after dispatch. A held key can be the tail of
         // the dictation shortcut. Preserve the original window, UIA identity and backup.
-        var waited = false;
+        var waited = priorRead is not null;
         if (!Win32.IsClassicEdit(target!.Value.Focus) && Win32.PasteModifierHeld())
         {
             if (expectedTargetId is not null)

@@ -17,6 +17,7 @@ const stages = new Set([
   'editable_changed',
   'direct',
   'archive',
+  'prior_restore',
   'provider',
   'clipboard_write',
   'before_post',

@@ -1279,3 +1279,16 @@ it('keeps clipboard restoration alive but avoids invalidating a backup during a 
   );
   expect(source).toContain('Win32.GetClipboardSequenceNumber() != backup.Sequence');
 });
+
+it('keeps an anonymous read available until restoration and revalidates the restored sequence on the worker', () => {
+  const program = readFileSync(path.join(appRoot, 'native/windows-helper/Program.cs'), 'utf8');
+  const source = readFileSync(path.join(appRoot, 'native/windows-helper/TextInjector.cs'), 'utf8');
+  expect(source).toMatch(
+    /paste.ReaderApp is "none" or "unknown"[\s\S]*pending.AnonymousRead = new\(TaskCreationOptions.RunContinuationsAsynchronously\)/,
+  );
+  expect(source).toContain('pending.AnonymousRead?.TrySetResult(restoredSequence)');
+  expect(source).toContain('Finish(Win32.GetClipboardSequenceNumber())');
+  expect(program).toMatch(
+    /OnHookThread\(TextInjector.PendingAnonymousRead\);[\s\S]*!priorRead.Wait\(800\)[\s\S]*!Active\(\) \|\| !ValidWindow\(\)[\s\S]*priorRead.Result != Win32.GetClipboardSequenceNumber\(\)[\s\S]*TextInjector.Prepare\([\s\S]*archive\?\.Sequence != originalSequence[\s\S]*TextInjector.Insert\(/,
+  );
+});
