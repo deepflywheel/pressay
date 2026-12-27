@@ -68,6 +68,10 @@ class PressayTranscriptCoverageTest {
     for (missing in listOf(false, true)) {
       val c = PressayTranscriptCoverage(200.0)
       repeat(150) { frame ->
+        if (frame == 100) {
+          c.transcript(true, "first", 880.0, 200.0)
+          if (missing) assertTrue(c.unsafe(false)) else assertFalse(c.unsafe(false))
+        }
         val samples = ByteArray(640) { byte ->
           val level = if (frame % 2 == 0) 3000 else 500
           val value = when {
@@ -79,8 +83,6 @@ class PressayTranscriptCoverageTest {
         }
         c.audio(samples, samples.size)
       }
-      c.transcript(true, "first", 880.0, 200.0)
-      if (missing) assertTrue(c.unsafe(false)) else assertFalse(c.unsafe(false))
       c.transcript(true, "last", 3200.0, 2200.0)
       if (missing) assertTrue(c.unsafe(false)) else assertFalse(c.unsafe(false))
       c.transcript(true, "middle", 2200.0, 880.0)
