@@ -173,6 +173,33 @@ describe('SpeechFlowSession 终态发送', () => {
 });
 
 describe('SpeechFlowSession Provider-Direct 边界', () => {
+  it.each(['transcript_partial', 'transcript_final'])(
+    'counts rejected %s once without exposing content',
+    async (type) => {
+      const socket = new FakeSocket();
+      const session = new SpeechFlowSession(
+        socket as unknown as WebSocket,
+        'run-test',
+        user,
+        'soniox',
+      );
+      const invalid = Buffer.from(
+        JSON.stringify({ type, text: 'private transcript', sequence: 1 }),
+      );
+      session['handleMessage'](invalid, false);
+      session['handleMessage'](invalid, false);
+      await Promise.resolve();
+      expect(JSON.parse(socket.messages[0] ?? '{}')).toMatchObject({
+        type: 'error',
+        reason: 'invalid_message',
+        retryable: false,
+      });
+      expect(metrics.counts()).toEqual([['TranscriptRejected', {}]]);
+      expect(JSON.stringify(metrics.lines())).not.toContain('private transcript');
+      socket.flush();
+    },
+  );
+
   it('[speech.rejects-binary-frames] Pressay 实时通道拒绝任何二进制音频', async () => {
     const socket = new FakeSocket();
     const session = new SpeechFlowSession(

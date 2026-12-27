@@ -385,6 +385,21 @@ export class SpeechFlowSession {
     }
     const parsed = SPEECH_FLOW_CLIENT_MESSAGE_SCHEMA.safeParse(parsedJson);
     if (!parsed.success) {
+      // Count once per session, independently of service failures. Never log the payload.
+      if (
+        !this.settled &&
+        typeof parsedJson === 'object' &&
+        parsedJson !== null &&
+        'type' in parsedJson &&
+        (parsedJson.type === 'transcript_partial' || parsedJson.type === 'transcript_final')
+      ) {
+        recordAlarmMetric('TranscriptRejected', {});
+        logServerEvent('warn', {
+          eventName: 'voice.flow.transcript_rejected',
+          operationId: this.runId,
+          attrs: { message_type: parsedJson.type },
+        });
+      }
       void this.fail('invalid_message', '控制消息不符合协议', false);
       return;
     }

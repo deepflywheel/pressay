@@ -12,6 +12,7 @@ import {
 } from '@deepflywheel/speech/client';
 import {
   TranscriptCoverage,
+  transcriptMessage,
   VoiceRunLifetime,
   ProviderCooldown,
   createPcmSpeechStream,
@@ -668,13 +669,15 @@ export class VoiceRun {
             },
             onPartial: (event) => {
               providerResponded = true;
-              if (current())
-                this.sendTranscript({ type: 'transcript_partial', ...this.shiftTimeline(event) });
+              if (!current()) return;
+              this.sendTranscript(
+                transcriptMessage('transcript_partial', this.shiftTimeline(event)),
+              );
             },
             onFinal: (event) => {
               providerResponded = true;
-              if (current())
-                this.sendTranscript({ type: 'transcript_final', ...this.shiftTimeline(event) });
+              if (!current()) return;
+              this.sendTranscript(transcriptMessage('transcript_final', this.shiftTimeline(event)));
             },
             onError: (error) => {
               if (!current()) return;

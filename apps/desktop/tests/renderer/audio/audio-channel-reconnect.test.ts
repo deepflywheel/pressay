@@ -39,7 +39,7 @@ describe('AudioChannel 文本通道接续', () => {
     const connecting = channel.connect(ticket());
     const first = await establish();
     await connecting;
-    speech.emit({ runId: 'run-1', type: 'final', ...firstFinal });
+    speech.emit({ runId: 'run-1', type: 'final', sequence: 1, ...firstFinal });
 
     first.onclose?.();
 
@@ -55,7 +55,7 @@ describe('AudioChannel 文本通道接续', () => {
     expect(speech.send.mock.calls.map(([, frame]) => (frame as Uint8Array).byteLength)).toEqual([
       6_400, 640,
     ]);
-    speech.emit({ runId: 'run-1', type: 'final', ...secondFinal });
+    speech.emit({ runId: 'run-1', type: 'final', sequence: 2, ...secondFinal });
     speech.emit({ runId: 'run-1', type: 'partial', text: '第三' });
 
     await vi.advanceTimersByTimeAsync(500);
