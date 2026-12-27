@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { RecordingManifest } from '@pressay/local-storage';
 const mocks = vi.hoisted(() => ({
+  begin: vi.fn(),
   list: vi.fn(),
   update: vi.fn(),
   upload: vi.fn(),
@@ -377,4 +378,18 @@ it('自动流程不变：已判无声与已有文字的录音不重复识别', a
   await recoverRecording(id, options, true);
 
   expect(mocks.upload).not.toHaveBeenCalled();
+});
+
+it('starts a translated recording with the confirmed input mode before the history row exists', async () => {
+  mocks.begin.mockResolvedValue(true);
+  await sessionFor().begin(true);
+  expect(mocks.begin).toHaveBeenCalledWith(id, 'translation', 'token');
+  const command = new RecordingSession(
+    { token: 'token', current: () => true, hints: [] },
+    'command',
+    id,
+    true,
+  );
+  await command.begin(true);
+  expect(mocks.begin).toHaveBeenLastCalledWith(id, 'command', 'token', true);
 });

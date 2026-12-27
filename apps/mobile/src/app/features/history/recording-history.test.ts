@@ -58,3 +58,15 @@ it('改保留期后立即按新保留期隐藏过期录音，不等原生层读�
   // 「不保存」时，已删的历史不会以「转录尚未完成」的录音行留在列表里。
   expect(mergeRecordingHistory([], keptRecordings(rows, 'none', now))).toEqual([]);
 });
+
+it('keeps translation on audio-only and legacy rows without overriding explicit history modes', () => {
+  const translated = { ...recording, inputMode: 'translation' as const };
+  const row = mergeRecordingHistory([], [translated])[0]!;
+  expect(row).toMatchObject({ mode: 'dictation', inputMode: 'translation' });
+  expect(
+    mergeRecordingHistory([{ ...row, inputMode: undefined }], [translated])[0]?.inputMode,
+  ).toBe('translation');
+  expect(
+    mergeRecordingHistory([{ ...row, inputMode: 'command' }], [translated])[0]?.inputMode,
+  ).toBe('command');
+});

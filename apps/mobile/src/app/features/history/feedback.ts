@@ -112,7 +112,7 @@ export function buildFeedbackEntry(
     id: row.id,
     recordingId: row.recordingId ?? null,
     mode: stored ? (stored.mode ?? null) : (row.recording?.mode ?? null),
-    inputMode: stored?.inputMode ?? null,
+    inputMode: stored?.inputMode ?? row.recording?.inputMode ?? null,
     status: stored?.status ?? null,
     delivery: stored?.delivery ?? null,
     // Take the version displayed in the history, including the original text manually restored, which is consistent with the form card.

@@ -369,7 +369,7 @@ export class VoiceRun {
     if (this.settled || this.confirmed) return;
     this.asr.reportRealtime('prepare');
     // The native audio capture boundary uses a separate monotonic clock to enforce the upper limit on recording duration; the JS timer must also be truly suspended when the mic is off.
-    await this.options.recording?.begin();
+    await this.options.recording?.begin(this.outputLanguage !== 'auto');
     if (this.settled) {
       await this.options.recording?.cancel();
       return;

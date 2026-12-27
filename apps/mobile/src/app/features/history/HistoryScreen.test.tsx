@@ -532,7 +532,7 @@ describe('历史页行交互', () => {
     ).toEqual(['copy', 'feedback', 'more']);
   });
 
-  it('「全部 / 口述 / 翻译 / 指令」筛选：翻译记录单独归翻译，缺模式的旧记录算作口述，筛空时说明并提示切回全部', async () => {
+  it('filters translation separately, keeps unknown legacy modes in All and offers to clear empty filters', async () => {
     // The recording of the notes is also kept outside the oral field, under the inputMode (storage history line).
     const TRANSLATION: HistoryEntry = {
       ...DICTATION,
@@ -562,9 +562,10 @@ describe('历史页行交互', () => {
 
     await press(tab('Dictation'));
 
-    expect(rowTexts()).toEqual(expect.arrayContaining([DICTATION.text, LEGACY.text]));
+    expect(rowTexts()).toContain(DICTATION.text);
+    expect(rowTexts()).not.toContain(LEGACY.text);
     expect(rowTexts()).not.toContain(TRANSLATION.text);
-    expect(rows(renderer.root)).toHaveLength(2);
+    expect(rows(renderer.root)).toHaveLength(1);
 
     await press(tab('Translation'));
 

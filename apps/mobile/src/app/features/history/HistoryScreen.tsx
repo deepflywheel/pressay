@@ -52,19 +52,9 @@ const retentionLabels: Record<HistoryRetention, string> = {
 /** Contract options are arranged from longest to shortest, with larger subscripts indicating a shorter retention period. */
 const retentionRank = (retention: HistoryRetention) => HISTORY_RETENTION_OPTIONS.indexOf(retention);
 
-/** The duration of the successful copy receipt is the same as the historical row on the desktop. */
+// Unknown legacy modes stay visible in All without guessing how the text was created.
+const isCommand = (entry: HistoryEntry) => (entry.inputMode ?? entry.mode) === 'command';
 
-/**
- * Only records explicitly marked with `command` are executed via the command line; old records without a mode are processed as if they were entered orally.
- * But no mode specified, no category guessed.
- */
-const isCommand = (entry: HistoryEntry) => entry.mode === 'command';
-
-/**
- * Filter by "All / Oral / Translation / Instructions": In-line unmarked mode, view separately by filter.
- * The translation is recorded separately in the oral field, marked as `inputMode: 'translation'`, and is considered as a separate "translation" rather than being mixed with the oral narration.
- * Old records without a pattern are treated as spoken text—its tap and swipe actions are already processed as spoken text, and filtering and actions use the same criteria.
- */
 const HISTORY_FILTERS = [
   { key: 'all', label: 'mobile.history.mode.all' },
   { key: 'dictation', label: 'mobile.history.mode.dictation' },
@@ -74,8 +64,7 @@ const HISTORY_FILTERS = [
 const HISTORY_PAGE_SIZE = 100;
 
 type HistoryFilter = (typeof HISTORY_FILTERS)[number]['key'];
-const filterOf = (entry: HistoryEntry): Exclude<HistoryFilter, 'all'> =>
-  isCommand(entry) ? 'command' : entry.inputMode === 'translation' ? 'translation' : 'dictation';
+const filterOf = (entry: HistoryEntry) => entry.inputMode ?? entry.mode;
 
 export function HistoryScreen(): React.JSX.Element {
   const {
@@ -459,7 +448,7 @@ export function HistoryScreen(): React.JSX.Element {
 
   /** Canceled, silent audio, and recordings without text: "Retry" is often displayed within the line. */
   const showsInlineRetry = (entry: RecordingHistoryEntry) =>
-    !entry.text && Boolean(entry.recording);
+    (!entry.text || entry.asrIncomplete === true) && Boolean(entry.recording?.sampleCount);
   /**
    * Completed oral narration and the local recording are still available: The menu provides an option to "Retry transcription". The text translated and recorded is the model result.
    * Re-identification will replace the translated/result with the original text, without providing a translation.

@@ -57,7 +57,7 @@ export class PressayRecordingStoreModule extends TurboModule {
   async begin(id: string, mode: string, token: string): Promise<boolean> {
     await this.ready;
     const owner = this.owner(token);
-    if (mode !== 'dictation' && mode !== 'command') return false;
+    if (mode !== 'dictation' && mode !== 'command' && mode !== 'translation') return false;
     const recorder = LocalRecorder.start(this.recordings, owner, id, mode);
     if (!recorder) return false;
     appRecorders.set(id, recorder);
@@ -69,7 +69,7 @@ export class PressayRecordingStoreModule extends TurboModule {
     await this.ready;
     const owner = this.owner(token);
     if (this.recordings.retention(owner) !== 'none') return this.begin(id, mode, token);
-    if (mode !== 'dictation' && mode !== 'command') return false;
+    if (mode !== 'dictation' && mode !== 'command' && mode !== 'translation') return false;
     const recorder = LocalRecorder.start(this.recordings, owner, id, mode, true);
     if (!recorder) return false;
     appRecorders.set(id, recorder);

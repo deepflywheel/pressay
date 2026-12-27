@@ -194,11 +194,12 @@ export class RecordingSession {
   ) {
     this.id = id;
   }
-  async begin(): Promise<void> {
+  async begin(translating = false): Promise<void> {
+    const inputMode = translating && this.mode === 'dictation' ? 'translation' : this.mode;
     if (!this.options.current()) throw unavailable();
     this.enabled = this.allowTransient
-      ? await mobileRecordings.begin(this.id, this.mode, this.options.token, true)
-      : await mobileRecordings.begin(this.id, this.mode, this.options.token);
+      ? await mobileRecordings.begin(this.id, inputMode, this.options.token, true)
+      : await mobileRecordings.begin(this.id, inputMode, this.options.token);
     if (!this.options.current()) {
       await mobileRecordings.cancel(this.id);
       await this.discardTransient();

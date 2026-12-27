@@ -587,7 +587,8 @@ class PressayVoiceClient(
     if (!recording.get() || confirmed || stopped) return
     if (outputLanguage != null) config.put("outputLanguage", outputLanguage)
     try {
-      localRecording = recordings.begin(runId, config.optString("mode", "dictation"), runAuthSnapshot, allowTransient = true, practice = practice)
+      val inputMode = if (config.optString("mode") == "command") "command" else if (config.optString("outputLanguage", "auto") != "auto") "translation" else "dictation"
+      localRecording = recordings.begin(runId, inputMode, runAuthSnapshot, allowTransient = true, practice = practice)
       synchronized(audioLock) {
         val candidate = preReadyAudio.toByteArray()
         if (localRecording && candidate.isNotEmpty()) recordings.append(runId, candidate, candidate.size)

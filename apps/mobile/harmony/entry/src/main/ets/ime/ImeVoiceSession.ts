@@ -539,7 +539,7 @@ export class ImeVoiceSession {
         this.recording.store,
         auth.ownerId,
         this.recording.id,
-        mode === 'command' ? 'command' : 'dictation',
+        mode,
         this.recording.practice === true || this.recording.store.retention(auth.ownerId) === 'none',
       );
       for (const chunk of this.preReady) this.recorder?.append(chunk);

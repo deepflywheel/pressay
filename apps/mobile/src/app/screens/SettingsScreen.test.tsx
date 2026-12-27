@@ -279,3 +279,19 @@ describe('设置页', () => {
     expect(probes.adjudicateSessionError).toHaveBeenCalledWith(unauthorized, 'token');
   });
 });
+
+it('retries an unavailable speech directory in place and shows the supported provider', async () => {
+  probes.getSpeechProviders
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(DIRECTORY);
+  const { root } = render();
+  expect(texts(root)).toContain('Loading live recognition providers…');
+  await act(async () => {});
+  const retry = root.findAll(
+    (node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'Retry',
+  )[0]!;
+  await act(async () => retry.props.onPress());
+  expect(probes.getSpeechProviders).toHaveBeenCalledTimes(2);
+  expect(texts(root)).toContain('Soniox');
+  expect(texts(root)).not.toContain('Available live recognition providers could not be loaded.');
+});

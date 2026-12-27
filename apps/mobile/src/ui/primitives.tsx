@@ -244,7 +244,7 @@ export function Button({
   accessibilityLabel?: string;
   onPress(): void;
   accent?: boolean;
-  variant?: 'primary' | 'secondary' | 'tertiary' | 'ghost' | 'outline' | 'danger';
+  variant?: 'primary' | 'secondary' | 'tertiary' | 'ghost' | 'outline' | 'danger' | 'danger-soft';
   size?: 'sm' | 'md' | 'lg';
   disabled?: boolean;
   loading?: boolean;
