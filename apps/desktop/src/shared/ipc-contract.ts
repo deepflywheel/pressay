@@ -317,8 +317,7 @@ export interface AuthState {
   readonly stats: AccountStats | null;
   readonly entitlement: CommerceEntitlement | null;
   /**
-   * `GET /v1/me` Feedback capability; absent, null, or `enabled=false`
-   * The history row does not display "feedback", and feedback is not included with the recording when `audio=false`.
+   * Text feedback is always available. Recording attachments require explicit audio support.
    */
   readonly feedbackCapabilities?: FeedbackCapabilities | null;
 }

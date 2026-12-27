@@ -84,7 +84,7 @@ function commandDetail(entry: HistoryEntry | undefined): CommandDetail | null {
 const HISTORY_MODES = ['all', 'dictation', 'translation', 'command'] as const;
 type HistoryMode = (typeof HISTORY_MODES)[number];
 const HISTORY_PAGE_SIZE = 100;
-/** The account snapshot is treated as unlogged in before reading: The feedback capability is unknown, so the entry is not displayed. */
+/** Do not offer audio attachments until the account snapshot arrives. */
 const SIGNED_OUT: AuthState = {
   user: null,
   preferences: null,
@@ -422,8 +422,7 @@ function HistoryRow({
   onRemove: () => void;
   locale: string;
   onDetails: () => void;
-  /** When feedback is not available, it is defined as undefined, and the line does not display "feedback". */
-  onFeedback?: () => void;
+  onFeedback: () => void;
   /** From the page: Each subscription setting on a line will cause 100 rows on one page to send IPC 100 times. */
   t: (key: MessageKey) => string;
 }): ReactNode {
@@ -534,12 +533,9 @@ function HistoryRow({
             {copied ? <CheckIcon /> : <CopyIcon />}
           </IconButton>
         ) : null}
-        {/* Every line is included, including lines without text; the entrance is controlled only by the server-side capability switch. */}
-        {onFeedback ? (
-          <IconButton variant="ghost" label={t('feedback.title')} onPress={onFeedback}>
-            <FlagIcon />
-          </IconButton>
-        ) : null}
+        <IconButton variant="ghost" label={t('feedback.title')} onPress={onFeedback}>
+          <FlagIcon />
+        </IconButton>
         {/*
           "More" includes only retrying transcription (with text, not instructions or translations, and local recording still available) and deleting transcripts.
           The retry entry is always displayed as "Retry", and the menu items are not repeated.
