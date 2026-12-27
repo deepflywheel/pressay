@@ -496,7 +496,7 @@ describe('连续口述成稿引擎', () => {
     expect(requests[0]?.messages.at(-1)?.content).toContain('只能输出一项');
   });
 
-  it('非空草稿的增量消费不再设机械增长下限', async () => {
+  it('非空草稿不能只保留标题而漏掉后续独立要求', async () => {
     const result = await formatDraftRevision(
       {
         ...common,
@@ -504,11 +504,19 @@ describe('连续口述成稿引擎', () => {
         formattedSnapshot: '已有正文。',
         newRaw: '第二部分包含完整背景、明确风险、执行步骤和明天下午三点的截止时间。',
       },
-      runtime(['["insert_after","<EOF>","第二部分。"]'], []),
+      runtime(
+        [
+          '["insert_after","<EOF>","第二部分。"]',
+          '["insert_after","<EOF>","第二部分包含完整背景、明确风险、执行步骤和明天下午三点的截止时间。"]',
+        ],
+        [],
+      ),
     );
 
-    expect(result.formattedText).toBe('已有正文。第二部分。');
-    expect(result.metrics.attempts).toBe(1);
+    expect(result.formattedText).toBe(
+      '已有正文。第二部分包含完整背景、明确风险、执行步骤和明天下午三点的截止时间。',
+    );
+    expect(result.metrics.attempts).toBe(2);
   });
 
   it('普通新增不能用合法 EOF Patch 重复插入整份旧稿', async () => {
@@ -1623,4 +1631,75 @@ describe('口述尾句完整性', () => {
     ).toBe(out);
     expect(requests).toHaveLength(1);
   });
+});
+
+describe('Final dictation integrity and latency', () => {
+  const base = {
+    ...common,
+    baseRevision: 0,
+    rawHistory: '',
+    formattedSnapshot: '',
+    finalTail: true,
+    segmented: { priorityExpired: new AbortController().signal },
+  };
+  const answer = (text: string) => JSON.stringify({ rest: '', edits: [], text });
+  it.each([
+    ['今天上午开完团队例会下午去上海见客户', '今天上午开完团队例会。'],
+    [
+      '周五下午三点开会，先看预算，再确认名单，不要发给客户',
+      '周五下午三点开会，再确认名单，不要发给客户。',
+    ],
+    ['今天去看展明天再开会', '明天再开会。'],
+    ['周五下午三点开会不要迟到', '周五下午三点开会。'],
+    ['周五下午三点开会不要迟到', '周五下午三点开会迟到。'],
+    ['We meet at noon and then visit the client', 'We meet at noon.'],
+  ])('rejects a final candidate missing a distinct span in %s', async (newRaw, out) => {
+    const m = runtime([answer(out)], []);
+    await expect(formatDraftRevision({ ...base, newRaw }, [m], null, null, null)).rejects.toThrow();
+  });
+  it('does not wait for a stalled primary after a verified punctuation-only final', async () => {
+    const slow = createFakeLlmRuntime({
+      respond: (req) =>
+        new Promise((_, reject) =>
+          req.signal?.addEventListener('abort', () => reject(req.signal?.reason), { once: true }),
+        ),
+    });
+    const newRaw = '周五下午三点开会';
+    const fast = runtime([answer(newRaw + '。')], []);
+    const result = await formatDraftRevision({ ...base, newRaw }, [slow, fast], null, null, null);
+    expect(result.formattedText).toBe(newRaw + '。');
+    expect(slow.requests[0]?.signal?.aborted).toBe(true);
+  }, 1000);
+  it('waits for corroboration when the dictionary could change spelling', async () => {
+    const newRaw = '下周开会';
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const slow = createFakeLlmRuntime({
+      respond: (req) =>
+        new Promise((_, reject) =>
+          req.signal?.addEventListener('abort', () => reject(req.signal?.reason), { once: true }),
+        ),
+    });
+    const second = createFakeLlmRuntime({
+      respond: async () => {
+        await gate;
+        return { text: answer(newRaw) };
+      },
+    });
+    const winner = vi.fn();
+    const pending = formatDraftRevision(
+      { ...base, newRaw, vocabulary: [{ word: 'Pressay', heardAs: [] }], onFullRaceWinner: winner },
+      [slow, runtime([answer(newRaw)], []), second],
+      null,
+      null,
+      null,
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(winner).not.toHaveBeenCalled();
+    release();
+    expect((await pending).formattedText).toBe(newRaw);
+    expect(slow.requests[0]?.signal?.aborted).toBe(true);
+  }, 2000);
 });

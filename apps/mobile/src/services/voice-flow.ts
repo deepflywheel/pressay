@@ -729,7 +729,12 @@ export class VoiceRun {
       | ({ type: 'transcript_partial' | 'transcript_final' } & RawFinal),
   ): void {
     if (message.type !== 'asr_started')
-      this.coverage.transcript(message.type === 'transcript_final', message.text, message.endMs);
+      this.coverage.transcript(
+        message.type === 'transcript_final',
+        message.text,
+        message.endMs,
+        message.startMs,
+      );
     if (this.segmentedFlow && message.type === 'transcript_partial') {
       this.segmentedPendingText = message.text;
       return;
@@ -810,6 +815,10 @@ export class VoiceRun {
       return;
     }
     if (message.type === 'refined') {
+      if ((this.knownAudioGap || this.unsafeRealtime) && this.asrWinner !== 'file') {
+        this.rejectIncomplete();
+        return;
+      }
       const claim = this.lifetime.claim(
         { runId: this.currentRunId, confirmed: this.confirmed },
         runId,
@@ -911,8 +920,8 @@ export class VoiceRun {
       this.fail(new Error(SERVICE_FAILURE_MESSAGE));
       return;
     }
-    if (this.options.mode === 'command' && this.knownAudioGap) {
-      // A missing negation can reverse an instruction. Never execute a partial command.
+    if (this.knownAudioGap) {
+      this.unsafeRealtime = true;
       this.asr.failRealtime('incomplete');
       this.fail(new Error(SERVICE_FAILURE_MESSAGE), false);
       return;
@@ -1158,51 +1167,9 @@ export class VoiceRun {
     return this.rawHistory.some((final) => final.text.trim().length > 0);
   }
 
-  /**
-   * Truncation: The provider stream has disappeared, but there is already a stable final version on this machine.
-   *
-   * After forcing `T_stop`, continue delivering the received transcription. The segmentation process uses the still valid temporary tail as a downgrade input.
-   */
   private truncate(): void {
     if (this.settled || this.transcriptEnded) return;
-    if (
-      this.canRecoverFile() ||
-      !(this.segmentedFlow ? this.localTranscript().trim() : this.hasStableText()) ||
-      this.options.mode === 'command'
-    ) {
-      this.fail(new Error(SERVICE_FAILURE_MESSAGE));
-      return;
-    }
-    // Delivering what was recognised without the rest of the audio: a known gap unless a failure was recorded first.
-    this.asr.failRealtime('incomplete');
-    if (this.segmentedFlow) this.segmentedTimedOut = true;
-    if (!this.stopRequested) {
-      this.stopRequested = true;
-      this.stopRequestedAt = Date.now();
-      this.stoppedAt ??= performance.now();
-      void mobileRuntime
-        .stopAudioCapture()
-        .then(() => this.options.recording?.seal())
-        .catch(() => undefined);
-    }
-    this.captureStopped = true;
-    this.stopStarted = true;
-    this.streamLost = false;
-    const stream = this.speechStream;
-    this.speechStream = null;
-    stream?.abort();
-    this.connectionsReady = false;
-    this.prebuffer.clear();
-    this.pendingAudio = new Uint8Array(0);
-    this.endTranscript();
-    this.emit('refining');
-    if (this.channelReady) {
-      this.stopReconnecting();
-      this.sendStop();
-    } else {
-      // Truncation means stop: The text channel has not been connected yet. The budget starts from this moment, and upon expiration, the product will be delivered on the original terms.
-      this.startReconnect();
-    }
+    this.rejectIncomplete();
   }
 
   /** The text channel and provider flow share the same continuation loop: a ticket carries both channel tickets and new grants. */
@@ -1298,7 +1265,7 @@ export class VoiceRun {
   }
 
   private hasLocalSegmentedTranscript(): boolean {
-    if (this.unsafeRealtime) return false;
+    if (this.unsafeRealtime || this.asrWinner !== 'realtime') return false;
     return (
       this.segmentedFlow &&
       this.options.mode !== 'command' &&
@@ -1307,6 +1274,10 @@ export class VoiceRun {
   }
 
   private deliverLocalTranscript(): Promise<void> {
+    if (this.asrWinner !== 'realtime' || this.knownAudioGap) {
+      this.rejectIncomplete();
+      return Promise.resolve();
+    }
     return this.deliverRaw(
       this.localTranscript(),
       [...this.rawHistory].reverse().find((final) => final.language)?.language ?? null,
@@ -1495,7 +1466,7 @@ export class VoiceRun {
     try {
       this.prebuffer.append(frame.buffer);
     } catch {
-      // During the provider flow continuation, no audio was sent beyond the queue limit: The data is truncated, but the identified content will be delivered as usual.
+      // A full queue means a gap that the replacement stream cannot fill.
       if (this.streamLost) this.truncate();
       else this.fail(new Error(SERVICE_FAILURE_MESSAGE));
     }

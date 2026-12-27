@@ -5,7 +5,9 @@ internal object PressayTailPolicy {
   const val frameSamples = 320
   const val framesPerWindow = 25
   const val minActiveFrames = 10
-  const val minRms = 250
+  const val minRms = 64
+  const val crossingSpread = 2
+  const val sparseWindows = 8
   const val energyRatio = 4
   const val timestampSlackMs = 300
   const val pendingLimit = 20000

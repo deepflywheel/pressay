@@ -416,10 +416,8 @@ export class AudioChannel {
 
   private finishFileFailure(): void {
     if (this.closed || this.asrWinner) return;
-    if (this.unsafeRealtime) {
+    if (this.unsafeRealtime || this.localTranscript().trim()) {
       this.finishWithError(SERVICE_FAILURE_MESSAGE, true, 'upstream_unavailable');
-    } else if (this.ticket?.config.flow && this.localTranscript().trim()) {
-      this.publishLocalRaw();
     } else if (this.fileEmpty) {
       this.asrWinner = 'file';
       this.clearRealtimeDeadline();
@@ -429,8 +427,7 @@ export class AudioChannel {
         .then(() => {
           if (!this.closed) this.finishWithError('No speech detected', false, 'no_speech_detected');
         });
-    } else if (this.hasStableText()) this.publishLocalRaw();
-    else this.finishWithError(SERVICE_FAILURE_MESSAGE, true, 'upstream_unavailable');
+    } else this.finishWithError(SERVICE_FAILURE_MESSAGE, true, 'upstream_unavailable');
   }
 
   private async recoverCompleteFile(racing = false): Promise<void> {
@@ -1259,11 +1256,7 @@ export class AudioChannel {
     return this.rawHistory.some((final) => final.text.trim().length > 0);
   }
 
-  /**
-   * Truncation: The provider stream has disappeared, but there is already a stable final version on this machine.
-   *
-   * After forcing `T_stop`, continue delivering the received transcription. The segmentation process uses the still valid temporary tail as a downgrade input.
-   */
+  // Keep fragments in the recovery history, never commit them to the input.
   private truncate(
     reason: VoiceForcedStopReason,
     trigger: VoiceRecoveryReason = reason === 'speech_finish_failed'
@@ -1275,51 +1268,16 @@ export class AudioChannel {
       this.realtimeAsrStep,
       trigger === 'audio_mismatch' || trigger === 'buffer_overflow' ? 'incomplete' : 'error',
     );
+    this.knownAudioGap = true;
+    this.unsafeRealtime = true;
     if (this.canRecoverFile) {
       this.useFileOnly();
       return;
     }
-    this.knownAudioGap = true;
-    const stage = this.stopRequested ? 'asr_finish' : 'asr_stream';
-    const segmented = this.ticket?.config.flow === 'segmented';
-    if (
-      !(segmented ? this.localTranscript().trim() : this.hasStableText()) ||
-      this.ticket?.config.mode === 'command'
-    ) {
-      this.reportRecoveryDecision(stage, trigger, 'fail');
-      this.finishWithError();
-      return;
-    }
-    this.reportRecoveryDecision(stage, trigger, 'truncate');
-    if (segmented) this.segmentedTimedOut = true;
-    if (!this.stopRequested) {
-      this.stopRequested = true;
-      this.stopRequestedAt = Date.now();
-      this.stoppedAtMonotonic = performance.now();
-    }
-    this.stopStarted = true;
-    this.phase = 'finishing';
-    // The continuation of the provider flow ends here; if the text channel is also interrupted, the final state request will be continued and sent after replay.
-    this.streamLost = false;
-    if (this.channelReady) {
-      this.reconnecting = false;
-      this.clearReconnectTimer();
-      this.clearReconnectDeadline();
-    } else {
-      // Truncation means stop: Once the text channel is not connected, the 8-second budget starts from this moment. If it expires, the local device delivers the original message without waiting for the network to return.
-      this.armReconnectDeadline();
-    }
+    this.reportRecoveryDecision(this.stopRequested ? 'asr_finish' : 'asr_stream', trigger, 'fail');
     this.queuedFrames = [];
-    this.unsubscribeSpeechEvent?.();
-    this.unsubscribeSpeechEvent = null;
-    this.speechStream?.abort();
-    this.speechStream = null;
-    this.capture.discard();
-    this.transcriptEnded = true;
-    this.callbacks.onForcedStop(reason);
-    this.notifyRefining();
-    // While the text channel is being continued, the final state request is sent after replaying the Raw History.
-    if (this.channelReady) this.sendStop();
+    if (this.hasStableText()) this.callbacks.onForcedStop(reason);
+    this.finishWithError();
   }
 
   private localTranscript(): string {
@@ -1336,7 +1294,12 @@ export class AudioChannel {
     if (this.closed) return;
     const stage = reason === 'refine_timeout' ? 'refine' : 'reconnect';
     const refinedText = this.localTranscript();
-    if (!refinedText.trim() || this.ticket?.config.mode === 'command') {
+    if (
+      !this.asrWinner ||
+      this.knownAudioGap ||
+      !refinedText.trim() ||
+      this.ticket?.config.mode === 'command'
+    ) {
       this.reportRecoveryDecision(stage, reason, 'fail');
       this.finishWithError(
         SERVICE_FAILURE_MESSAGE,
@@ -1371,6 +1334,7 @@ export class AudioChannel {
         message.type === 'transcript_final',
         message.text ?? '',
         message.endMs,
+        message.startMs,
       );
     if (this.ticket?.config.flow && message.type === 'transcript_partial') {
       this.segmentedPendingText = message.text ?? '';
@@ -1431,7 +1395,7 @@ export class AudioChannel {
         this.callbacks.onRefining();
         return;
       case 'refined': {
-        if (this.ticket?.config.mode === 'command' && this.knownAudioGap) {
+        if (this.knownAudioGap) {
           this.reportRecoveryDecision('asr_stream', 'stream_lost', 'fail');
           this.finishWithError(SERVICE_FAILURE_MESSAGE, true, 'upstream_unavailable');
           return;
@@ -1556,6 +1520,10 @@ export class AudioChannel {
   private completeInput(): void {
     void this.recording.seal(true);
     // Not having the invoice yet indicates that preparations are still in progress; the queue is retained, and the file processing will start according to the existing delay budget.
+    if (this.knownAudioGap && !this.fileOnly) {
+      this.rejectIncomplete();
+      return;
+    }
     if (this.recoverAtStop) {
       void this.recoverCompleteFile();
       return;
@@ -1702,11 +1670,15 @@ export class AudioChannel {
     }
     if (result !== 'finalized') {
       this.reportRealtimeAsr('finish', result === 'timeout' ? 'timeout' : 'error');
-      // Finalized not obtained: The "final" part may have been lost. The received parts will still be delivered as usual (truncated).
+      // Without a terminal receipt there may still be missing final words.
       this.truncate('speech_finish_failed');
       return;
     }
-    if (this.knownAudioGap) this.reportRealtimeAsr('stream', 'incomplete');
+    if (this.knownAudioGap) {
+      this.reportRealtimeAsr('stream', 'incomplete');
+      this.rejectIncomplete();
+      return;
+    }
     if (this.recoverAtStop) {
       this.useFileOnly();
       return;

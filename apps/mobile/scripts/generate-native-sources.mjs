@@ -26,6 +26,23 @@ export async function generateNativeSources({ check = false, scope = 'all' } = {
   if (scope !== 'colors') {
     // Legacy rows compete for an id before the RN reader runs. Project its accepted statuses
     // and exact UTC calendar grammar to all native readers, including leap years.
+    const detector = await readFile(
+      new URL('../../../packages/speech-client/src/transcript-coverage.ts', import.meta.url),
+      'utf8',
+    );
+    const policy = Object.entries(tailPolicy)
+      .map(([key, value]) => '  static readonly ' + key + ': number = ' + value + ';')
+      .join('\n');
+    targets.push([
+      `${arkts}/TranscriptCoverage.generated.ts`,
+      '// Generated from the shared speech client.\n' +
+        detector
+          .replace(
+            "import { tailPolicy as p } from './tail-policy.js';",
+            'class Policy {\n' + policy + '\n}',
+          )
+          .replace(/\bp\./gu, 'Policy.'),
+    ]);
     const { HISTORY_ENTRY_SCHEMA } = await import('@pressay/local-storage');
     const statuses = HISTORY_ENTRY_SCHEMA.shape.status.options
       .map((status) => JSON.stringify(status))

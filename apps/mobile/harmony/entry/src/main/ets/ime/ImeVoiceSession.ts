@@ -19,6 +19,7 @@
  * Network gating matches Android: nothing goes out when signed out, without data-sending consent, or while
  * the account is switching mid-flight.
  */
+import { TranscriptCoverage } from '../generated/TranscriptCoverage.generated';
 import audio from '@ohos.multimedia.audio';
 import bundleManager from '@ohos.bundle.bundleManager';
 import http from '@ohos.net.http';
@@ -275,6 +276,7 @@ export class ImeVoiceSession {
   private streamLost = false;
   /** A dropped stream took audio it may never have finalized: with file recovery allowed, the stop goes to the file. */
   private knownAudioGap = false;
+  private coverage = new TranscriptCoverage((BOUNDARY_SILENCE_BYTES * 1000) / (SAMPLE_RATE * 2));
   private reconnecting = false;
   private reconnectInFlight = false;
   private reconnectAttempt = 0;
@@ -663,7 +665,7 @@ export class ImeVoiceSession {
       canRecoverFile: this.canRecoverFile(),
       command: this.mode === 'command',
     });
-    if (route === 'reject_incomplete_command') {
+    if (route === 'reject_incomplete_command' || (this.knownAudioGap && route !== 'recover_file')) {
       this.fail(STREAM_LOST_MESSAGE, 'incomplete', 'service_unavailable', false);
       return;
     }
@@ -778,6 +780,7 @@ export class ImeVoiceSession {
     // A heartbeat every 10 s of audio: shows in hilog that capture keeps running (e.g. with the screen locked).
     const before = Math.floor(this.capturedBytes / CAPTURE_LOG_BYTES);
     if (this.capturedBytes === 0) this.localFirstSampleAt = firstSampleAt(Date.now(), bytes.length);
+    this.coverage.audio(bytes);
     this.capturedBytes += bytes.length;
     if (Math.floor(this.capturedBytes / CAPTURE_LOG_BYTES) !== before)
       hilog.info(
@@ -1136,7 +1139,7 @@ export class ImeVoiceSession {
         this.callbacks.onPhase('refining');
         break;
       case 'refined': {
-        if (this.mode === 'command' && this.knownAudioGap)
+        if (this.knownAudioGap && this.asrWinner !== 'file')
           return this.fail(STREAM_LOST_MESSAGE, 'incomplete');
         const refined = typeof message.refinedText === 'string' ? message.refinedText : '';
         if (!refined.trim()) {
@@ -1209,6 +1212,12 @@ export class ImeVoiceSession {
         this.onProviderReady();
         break;
       case 'transcript': {
+        this.coverage.transcript(
+          event.isFinal,
+          event.text,
+          event.endMs === undefined ? undefined : event.endMs + this.streamOffsetMs,
+          event.startMs === undefined ? undefined : event.startMs + this.streamOffsetMs,
+        );
         if (!event.isFinal) {
           if (this.segmented) {
             this.pendingSegment = event.text;
@@ -1238,6 +1247,7 @@ export class ImeVoiceSession {
       }
       case 'finalized':
         if (!this.finishRequested) return this.fail('语音识别提前结束，请重试');
+        if (this.knownAudioGap || this.coverage.unsafe(false)) return this.truncate();
         this.providerFinalized = true;
         this.clearTimer('asrDeadline');
         this.diagnostics.endFinish('finalized');
@@ -1319,6 +1329,8 @@ export class ImeVoiceSession {
           this.diagnostics.endFinish('timeout');
           this.diagnostics.reportRealtime('finish', 'timeout');
           if (!this.formedText()) return this.fail(STREAM_LOST_MESSAGE, 'timeout');
+          if (this.knownAudioGap || this.coverage.unsafe(true, this.pendingSegment))
+            return this.truncate();
           this.deadline = true;
           this.providerFinalized = true;
           this.claimRealtimeWin();
@@ -1719,46 +1731,27 @@ export class ImeVoiceSession {
     this.truncate();
   }
 
-  /**
-   * The stream is gone for good and there is no file to fall back on (Android `truncate`): the recording stops and
-   * the text channel refines the finals it already has.
-   */
   private truncate(): void {
-    if (this.terminated) return;
-    if (
-      (this.segmented ? !this.formedText() : this.sentFinalLength === 0) ||
-      this.mode === 'command'
-    )
-      return this.fail(STREAM_LOST_MESSAGE);
-    hilog.warn(0x5052, 'PressayIme', 'truncating: delivering what was recognised');
-    this.diagnostics.failRealtime('incomplete');
-    this.dropProviderSocket();
-    this.streamLost = false;
-    this.preReady = [];
-    this.preReadyBytes = 0;
-    this.pending = new Uint8Array(0);
-    this.finishRequested = true;
-    this.deadline = this.segmented;
-    this.providerFinalized = true;
-    this.claimRealtimeWin();
-    const deliver = (): void => {
-      if (this.terminated) return;
-      if (this.pressayReady) {
-        this.stopReconnecting();
-        this.sendStop();
-      } else if (this.reconnectBudgetMs() > 0) this.startReconnect();
-      else this.deliverLocalTranscript();
-    };
-    if (this.stopped) deliver();
-    else void this.stop().then(deliver);
+    if (this.terminated || this.asrWinner !== null) return;
+    this.knownAudioGap = true;
+    this.fail(STREAM_LOST_MESSAGE, 'incomplete');
   }
 
   private hasRecoveryText(): boolean {
-    return this.segmented && this.stopped && this.mode !== 'command' && !!this.formedText();
+    return (
+      this.asrWinner === 'realtime' &&
+      !this.knownAudioGap &&
+      this.segmented &&
+      this.stopped &&
+      this.mode !== 'command' &&
+      !!this.formedText()
+    );
   }
 
   /** Preserve the local transcript when the channel or the file path cannot deliver it. */
   private deliverLocalTranscript(): void {
+    if (this.knownAudioGap || this.asrWinner !== 'realtime')
+      return this.fail(STREAM_LOST_MESSAGE, 'incomplete', 'service_unavailable', false);
     if (!this.checkLogin()) return;
     const transcript =
       this.finals.map((final) => final.text).join('') + (this.segmented ? this.pendingSegment : '');
@@ -1805,7 +1798,7 @@ export class ImeVoiceSession {
     this.diagnostics.failRealtime(result);
     if (result === 'timeout') this.diagnostics.endFinish('timeout');
     // The racing file attempt already found no speech: with realtime gone too, end quietly like a no-speech run.
-    if (this.fileEmpty && this.fileAttempt === null) {
+    if (this.fileEmpty && this.fileAttempt === null && !this.knownAudioGap) {
       if (allowFile && this.hasRecoveryText()) return this.deliverLocalTranscript();
       this.discardSilentRecording();
       this.close();

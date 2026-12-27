@@ -295,7 +295,16 @@ describe('移动端账户存储与历史', () => {
 
     // The voice client for the keyboard only uses the entrance of the unequal account library.
     expect(voice).not.toMatch(/recordings\.(?:seal|update|manifest|list|audio|remove)\(/u);
-    expect(voice.match(/recordings\.finish\(/gu)).toHaveLength(6);
+    // Stop, completion and silence seal normally. Cancellation and failure retain incomplete audio.
+    expect(voice.match(/recordings\.finish\(runId\)/gu)).toHaveLength(3);
+    expect(voice.match(/recordings\.finish\(runId, false\)/gu)).toHaveLength(2);
+    expect(voice.match(/recordings\.finish\(/gu)).toHaveLength(5);
+    expect(body(voice, 'private fun truncate(): Unit = synchronized(asrRace)')).toContain(
+      'rejectIncomplete()',
+    );
+    expect(body(voice, 'private fun rejectIncomplete()')).toContain(
+      'fail(serviceFailureMessage())',
+    );
     expect(voice.match(/recordings\.updateLater\(/gu)).toHaveLength(1);
     // A run confirmed silent leaves no history: its recording is removed through the queued entrance.
     expect(body(voice, 'private fun discardSilentRecording()')).toContain(

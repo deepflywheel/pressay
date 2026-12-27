@@ -590,7 +590,7 @@ describe('AudioChannel Provider-Direct', () => {
     expect(speech.finish).not.toHaveBeenCalled();
   });
 
-  it('Main Process 报告任一帧后的供应商错误：录音继续排队等新流，新流就绪前禁止残缺 finish', async () => {
+  it('Main Process 报告任一帧后的供应商错误：录音继续排队等新流，已知缺口且无文件时禁止残缺 finish', async () => {
     const events = callbacks();
     events.onReconnectTicket.mockResolvedValue({
       ticket: { ...ticket(), serverRunId: 'wire-run-2' },
@@ -604,13 +604,11 @@ describe('AudioChannel Provider-Direct', () => {
 
     channel.stop();
 
-    expect(events.onError).not.toHaveBeenCalled();
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
     expect(speech.finish).not.toHaveBeenCalled();
-
     await vi.advanceTimersByTimeAsync(500);
-    await vi.waitFor(() => expect(speech.finish).toHaveBeenCalledOnce());
-
-    expect(speech.open).toHaveBeenCalledTimes(2);
+    expect(speech.open).toHaveBeenCalledOnce();
   });
 });
 
