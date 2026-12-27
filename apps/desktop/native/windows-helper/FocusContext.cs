@@ -30,10 +30,10 @@ internal static class FocusContext
     private const int UiaLegacyIAccessibleStatePropertyId = 30096;
     private const string ChromiumFrameworkId = "Chrome";
 
-    internal static Dictionary<string, object> Snapshot()
+    internal static Dictionary<string, object> Snapshot(bool settleChromium = false)
     {
         var payload = ForegroundSnapshot();
-        AddFocusedElement(payload);
+        AddFocusedElement(payload, settleChromium);
         return payload;
     }
 
@@ -67,29 +67,6 @@ internal static class FocusContext
         }
 
         return payload;
-    }
-
-    private static void AddFocusedElement(Dictionary<string, object> payload)
-    {
-        EditableFocusEvidence evidence = EditableFocusEvidence.Unknown;
-        try
-        {
-            var element = AutomationElement.FocusedElement;
-            if (element is not null)
-            {
-                if (TargetIdentity(element) is { } targetId)
-                    payload["focusTargetId"] = targetId;
-                evidence = EvidenceForElement(element);
-            }
-        }
-        catch (Exception error)
-        {
-            HelperProtocol.Log($"uia_context_failed:{error.GetType().Name}");
-        }
-
-        if (evidence == EditableFocusEvidence.Unknown)
-            evidence = Win32.FocusedTextEvidence();
-        ApplyEvidence(payload, evidence);
     }
 
     internal static EditableFocusEvidence EvidenceForElement(AutomationElement element)
@@ -184,6 +161,53 @@ internal static class FocusContext
         controlType == ControlType.TabItem ||
         controlType == ControlType.Text ||
         controlType == ControlType.TreeItem;
+
+    private static void AddFocusedElement(Dictionary<string, object> payload, bool settleChromium)
+    {
+        EditableFocusEvidence evidence = EditableFocusEvidence.Unknown;
+        try
+        {
+            var target = settleChromium ? Win32.CurrentPasteTarget() : null;
+            var element = AutomationElement.FocusedElement;
+            if (element is not null)
+            {
+                if (TargetIdentity(element) is { } targetId)
+                    payload["focusTargetId"] = targetId;
+                evidence = EvidenceForElement(element);
+                // On first UIA contact Chromium can expose the host before its
+                // editable descendant. Only resolve this during preflight, never
+                // retarget an insertion or relax an explicit read-only field.
+                if (target is { } original && evidence == EditableFocusEvidence.NonEditable &&
+                    element.Current.FrameworkId == ChromiumFrameworkId && element.Current.IsEnabled &&
+                    element.Current.ControlType != ControlType.Edit &&
+                    !element.TryGetCurrentPattern(ValuePattern.Pattern, out _) &&
+                    !element.TryGetCurrentPattern(TextPattern.Pattern, out _) &&
+                    Equals(payload.GetValueOrDefault("windowId"), original.Foreground.ToInt64().ToString()) &&
+                    Win32.LastInputTick() is uint tick)
+                {
+                    Thread.Sleep(80);
+                    var refreshed = AutomationElement.FocusedElement;
+                    if (refreshed is not null && refreshed.Current.ProcessId == element.Current.ProcessId &&
+                        refreshed.Current.FrameworkId == ChromiumFrameworkId &&
+                        TargetIdentity(refreshed) is { } identity &&
+                        EvidenceForElement(refreshed) == EditableFocusEvidence.Editable &&
+                        Win32.CurrentPasteTarget() == original && Win32.LastInputTick() == tick)
+                    {
+                        payload["focusTargetId"] = identity;
+                        evidence = EditableFocusEvidence.Editable;
+                    }
+                }
+            }
+        }
+        catch (Exception error)
+        {
+            HelperProtocol.Log($"uia_context_failed:{error.GetType().Name}");
+        }
+
+        if (evidence == EditableFocusEvidence.Unknown)
+            evidence = Win32.FocusedTextEvidence();
+        ApplyEvidence(payload, evidence);
+    }
 
     internal static void ApplyEvidence(
         Dictionary<string, object> payload,

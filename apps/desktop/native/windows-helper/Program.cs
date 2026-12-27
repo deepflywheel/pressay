@@ -157,7 +157,7 @@ internal static class Program
                         return;
                     }
                 case "context":
-                    HelperProtocol.Result(id, FocusContext.Snapshot());
+                    HelperProtocol.Result(id, FocusContext.Snapshot(settleChromium: true));
                     return;
                 case "selection":
                     // Called only once in `T_press`; not readable for empty objects.

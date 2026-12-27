@@ -1256,3 +1256,15 @@ it('RichEdit recovery requires a stable plain dictation caret and verifies the u
   );
   expect(direct).not.toMatch(/GetWindowText|GetClipboardData|SendChord|EmptyClipboard/);
 });
+
+it('only the initial context can wait for a Chromium host to expose its writable descendant', () => {
+  const program = readFileSync(path.join(appRoot, 'native/windows-helper/Program.cs'), 'utf8');
+  const focus = readFileSync(path.join(appRoot, 'native/windows-helper/FocusContext.cs'), 'utf8');
+  expect(program.match(/settleChromium: true/g)).toHaveLength(1);
+  expect(program).toMatch(
+    /case "context":\s+HelperProtocol.Result\(id, FocusContext.Snapshot\(settleChromium: true\)/,
+  );
+  expect(focus).toMatch(
+    /!element.TryGetCurrentPattern\(ValuePattern.Pattern[\s\S]*!element.TryGetCurrentPattern\(TextPattern.Pattern[\s\S]*Thread.Sleep\(80\)[\s\S]*refreshed.Current.ProcessId == element.Current.ProcessId[\s\S]*EvidenceForElement\(refreshed\) == EditableFocusEvidence.Editable[\s\S]*Win32.CurrentPasteTarget\(\) == original && Win32.LastInputTick\(\) == tick/,
+  );
+});
