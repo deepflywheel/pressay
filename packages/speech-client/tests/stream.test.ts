@@ -70,6 +70,20 @@ function harness(stage?: 'create' | 'encode' | 'finish', abortOnError = false) {
 }
 
 describe('产品侧编码生命周期', () => {
+  it('rejects a timeout summary that omits accepted encoded bytes', () => {
+    const h = harness();
+    const stream = h.create();
+    stream.sendAudio(new Uint8Array(640));
+    h.connect.mock.calls[0]![0].handlers.onEnd?.({
+      reason: 'finish_timeout',
+      audioBytes: 1,
+      durationMs: 500,
+      finalCount: 1,
+    });
+    expect(h.onEnd).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ reason: 'error', errorCode: 'closed' }),
+    );
+  });
   it('编码结果与累计时长送往包，尾页先于结束且重复 finish 不重排空', async () => {
     const h = harness(),
       stream = h.create();

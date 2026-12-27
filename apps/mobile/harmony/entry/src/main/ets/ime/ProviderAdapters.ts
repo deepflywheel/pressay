@@ -135,7 +135,9 @@ class SonioxAdapter implements ProviderAdapter {
       : [];
     let finals = '';
     let partials = '';
-    let finalStartMs = 0;
+    let finalStartMs: number | undefined;
+    let partialStartMs: number | undefined;
+    let partialEndMs = 0;
     let finalEndMs = 0;
     let finalized = message.finished === true;
     const nextPreviewWeights = new Map<string, number>();
@@ -147,12 +149,19 @@ class SonioxAdapter implements ProviderAdapter {
       if (isControlToken(text)) continue;
       const language =
         typeof token.language === 'string' && token.language.trim() ? token.language : null;
+      const spoken = /[\p{L}\p{N}]/u.test(text);
       if (isFinal) {
-        if (!finals) finalStartMs = audioTime(token, 'start_ms') ?? 0;
-        finalEndMs = Math.max(finalStartMs, audioTime(token, 'end_ms') ?? 0);
+        if (spoken) {
+          finalStartMs ??= audioTime(token, 'start_ms') ?? 0;
+          finalEndMs = Math.max(finalStartMs, audioTime(token, 'end_ms') ?? 0);
+        }
         finals += text;
         addLanguageWeight(this.finalLanguageWeights, language, text);
       } else {
+        if (spoken) {
+          partialStartMs ??= audioTime(token, 'start_ms') ?? 0;
+          partialEndMs = Math.max(partialStartMs, audioTime(token, 'end_ms') ?? 0);
+        }
         partials += text;
         addLanguageWeight(nextPreviewWeights, language, text);
       }
@@ -165,12 +174,19 @@ class SonioxAdapter implements ProviderAdapter {
         text: finals,
         language: dominantLanguage(this.finalLanguageWeights, this.previewLanguageWeights),
         isFinal: true,
-        startMs: finalStartMs,
+        startMs: finalStartMs ?? 0,
         endMs: finalEndMs,
       });
     }
     if (partials)
-      events.push({ kind: 'transcript', text: partials, language: null, isFinal: false });
+      events.push({
+        kind: 'transcript',
+        text: partials,
+        language: null,
+        isFinal: false,
+        startMs: partialStartMs ?? 0,
+        endMs: partialEndMs,
+      });
     const progress = message.total_audio_proc_ms;
     if (typeof progress === 'number' && Number.isFinite(progress) && progress >= 0)
       events.push({ kind: 'audioProgress', processedAudioMs: progress });

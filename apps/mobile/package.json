@@ -67,7 +67,7 @@
   },
   "dependencies": {
     "@babel/runtime": "^7.29.17",
-    "@deepflywheel/speech": "file:../../packages/speech/releases/0.7.0/package.tgz",
+    "@deepflywheel/speech": "file:../../packages/speech/releases/0.8.0/package.tgz",
     "@lodev09/react-native-true-sheet": "4.1.2",
     "@pressay/contracts": "workspace:*",
     "@pressay/insights": "workspace:*",

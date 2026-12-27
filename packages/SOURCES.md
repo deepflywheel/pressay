@@ -18,7 +18,8 @@ dependencies.
 | `@deepflywheel/oauth`       | `0.3.0` | `e6f78cf89e322ccf9ef6cd537ff0929b6f5e59de` | Pinned by the Pressay workspace |
 | `@deepflywheel/ports`       | `0.1.0` | `bfc870d97ff4222f5489a08e7b59d1b06c776058` | Pinned by the Pressay workspace |
 | `@deepflywheel/speech`      | `0.6.0` | `121e295fa0c5d265429fdb6eabbc1ffe511a0e47` | Previous release archive        |
-| `@deepflywheel/speech`      | `0.7.0` | `6fcfcc1b3006570ba9f52a197765dd9936b462d1` | Pinned by the Pressay workspace |
+| `@deepflywheel/speech`      | `0.7.0` | `6fcfcc1b3006570ba9f52a197765dd9936b462d1` | Previous release archive        |
+| `@deepflywheel/speech`      | `0.8.0` | `8bec909c0dd829d77e72efd087f0ddd6495ab75f` | Pinned by the Pressay workspace |
 
 The original dev-account source commit is absent from the available history.
 The included source at `e1935797711256a8cef0f3da62d9f71b0aff40ea` matches the
