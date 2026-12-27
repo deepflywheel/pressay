@@ -47,3 +47,65 @@ describe('口述尾部覆盖', () => {
     expect(c.unsafe(false)).toBe(true);
   });
 });
+
+describe('Speech coverage before selecting a winner', () => {
+  function signal(c: TranscriptCoverage, n: number, kind: 'weak' | 'tone' | 'speech') {
+    for (let i = 0; i < n; i++) {
+      const level = (kind === 'weak' ? 100 : 1500) * (i % 3 ? 1 : 0.2);
+      const a = Int16Array.from({ length: 320 }, (_, j) =>
+        Math.round(level * Math.sin((2 * Math.PI * (kind === 'tone' ? 8 : 3 + (i % 5)) * j) / 320)),
+      );
+      c.audio(new Uint8Array(a.buffer));
+    }
+  }
+  it.each(['weak', 'speech'] as const)(
+    'detects an uncovered second of %s after the last stable word',
+    (kind) => {
+      const c = new TranscriptCoverage(200);
+      signal(c, 350, 'speech');
+      signal(c, 50, kind);
+      c.transcript(true, 'first', 7200);
+      expect(c.unsafe(false)).toBe(true);
+      c.transcript(true, 'last', 8200);
+      expect(c.unsafe(false)).toBe(false);
+    },
+  );
+  it('does not restart recognition for a modulated steady tone after a complete sentence', () => {
+    const c = new TranscriptCoverage(200);
+    signal(c, 150, 'speech');
+    signal(c, 250, 'tone');
+    c.transcript(true, 'done', 3200);
+    expect(c.unsafe(false)).toBe(false);
+  });
+  it('does not let a shorter final with matching times clear an unfinished word', () => {
+    const c = new TranscriptCoverage(200);
+    c.transcript(false, '先去开会再回家', 2000);
+    c.transcript(true, '先去开会', 2000);
+    expect(c.unsafe(false)).toBe(true);
+    c.transcript(true, '再回家', 2400);
+    expect(c.unsafe(false)).toBe(false);
+  });
+});
+
+describe('Coverage across a whole utterance', () => {
+  it.each(['start', 'middle', 'missing-time', 'continuous'] as const)(
+    'checks %s even when the last provider event is final',
+    (kind) => {
+      const c = new TranscriptCoverage(200);
+      feed(c, 400, 'varying');
+      if (kind === 'middle') c.transcript(true, 'opening', 2000, 200);
+      if (kind === 'missing-time') c.transcript(true, 'only', 0, 0);
+      else c.transcript(true, 'closing', 8200, kind === 'continuous' ? 200 : 6000);
+      expect(c.unsafe(false)).toBe(kind !== 'continuous');
+    },
+  );
+  it('does not classify a long quiet pause between final segments as omitted speech', () => {
+    const c = new TranscriptCoverage(200);
+    feed(c, 100, 'varying');
+    feed(c, 200, 'silent');
+    feed(c, 100, 'varying');
+    c.transcript(true, 'first', 2200, 200);
+    c.transcript(true, 'second', 8200, 6200);
+    expect(c.unsafe(false)).toBe(false);
+  });
+});

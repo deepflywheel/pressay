@@ -37,4 +37,30 @@ class PressayTranscriptCoverageTest {
     coverage.transcript(true, "mini", 5200.0)
     assertFalse(coverage.unsafe(false))
   }
+
+  @Test fun laterFinalCannotConcealMissingMiddleOrWeakTail() {
+    for (middle in listOf(false, true)) {
+      val c = PressayTranscriptCoverage(200.0)
+      repeat(400) { i ->
+        val level = if (i % 3 == 0) 20 else 100
+        val bytes = ByteArray(640) { j ->
+          val value = (level * kotlin.math.sin(2 * Math.PI * (3 + i % 5) * (j / 2) / 320)).toInt()
+          (if (j % 2 == 0) value else value shr 8).toByte()
+        }
+        c.audio(bytes, bytes.size)
+      }
+      c.transcript(true, "first", if (middle) 2200.0 else 7200.0, 200.0)
+      if (middle) c.transcript(true, "last", 8200.0, 6200.0)
+      assertTrue(c.unsafe(false))
+    }
+  }
+
+  @Test fun matchingTimesCannotEraseUnresolvedWords() {
+    val c = PressayTranscriptCoverage(200.0)
+    c.transcript(false, "first last", 2000.0)
+    c.transcript(true, "first", 2000.0)
+    assertTrue(c.unsafe(false))
+    c.transcript(true, "last", 2100.0)
+    assertFalse(c.unsafe(false))
+  }
 }

@@ -26,7 +26,7 @@ describe('AudioChannel 截断', () => {
   const parse = (value: unknown): unknown => JSON.parse(String(value));
   const firstFinal = { text: '第一句。', language: 'zh', startMs: 0, endMs: 900 } as const;
 
-  it('截断后到达的音频与迟到事件都不再进入：终稿照常从文本通道到达', async () => {
+  it('截断后到达的音频与迟到事件都不再进入：拒绝迟到的终稿', async () => {
     speech.finish.mockResolvedValueOnce('closed');
     const events = callbacks();
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
@@ -41,8 +41,7 @@ describe('AudioChannel 截断', () => {
       expect(events.onForcedStop).toHaveBeenCalledExactlyOnceWith('speech_finish_failed'),
     );
 
-    expect(events.onError).not.toHaveBeenCalled();
-    expect(events.onRefining).toHaveBeenCalledOnce();
+    expect(events.onError).toHaveBeenCalledOnce();
     expect(speech.abort).toHaveBeenCalledOnce();
     // Truncated and non-viable stream: Delayed audio and recognition events are no longer processed.
     emitPcmFrame(channel);
@@ -51,7 +50,6 @@ describe('AudioChannel 截断', () => {
     expect(socket.sent.slice(1).map(parse)).toEqual([
       { type: 'asr_started' },
       { type: 'transcript_final', ...firstFinal },
-      { type: 'stop' },
     ]);
 
     socket.onmessage?.({
@@ -64,19 +62,10 @@ describe('AudioChannel 截断', () => {
       }),
     });
 
-    expect(events.onResult).toHaveBeenCalledExactlyOnceWith({
-      stopSentToFinalReceivedMs: expect.any(Number),
-      stopSentAt: expect.any(Number),
-      asrFinishedAt: null,
-      finalReceivedAt: expect.any(Number),
-      refinedText: '第一句。',
-      detectedLanguage: 'zh',
-      wordCount: 3,
-      quality: 'formatted',
-    });
+    expect(events.onResult).not.toHaveBeenCalled();
   });
 
-  it('停止后 finish 未交付 finalized 且已有 final：按截断补发终态，尾部可能丢失由回执说明', async () => {
+  it('停止后 finish 未交付 finalized 且已有 final：失败并禁止写入残句', async () => {
     speech.finish.mockResolvedValueOnce('timeout');
     const events = callbacks();
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
@@ -86,12 +75,13 @@ describe('AudioChannel 截断', () => {
     speech.emit({ runId: 'run-1', type: 'final', ...firstFinal });
 
     channel.stop();
-    await vi.waitFor(() => expect(socket.sent).toHaveLength(3));
+    await vi.waitFor(() => expect(events.onError).toHaveBeenCalledOnce());
 
     expect(events.onAsrFinished).not.toHaveBeenCalled();
     expect(events.onForcedStop).toHaveBeenCalledExactlyOnceWith('speech_finish_failed');
-    expect(events.onError).not.toHaveBeenCalled();
-    expect(socket.sent.slice(2).map(parse)).toEqual([{ type: 'stop' }]);
+    expect(socket.sent.slice(2).map(parse)).toEqual([]);
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
   });
 
   it('停止后 finish 失败且没有任何 final：仍按失败收口', async () => {
@@ -114,7 +104,7 @@ describe('AudioChannel 截断', () => {
     );
   });
 
-  it('两条通道都接不上：停止后预算耗尽，本机以 raw_recovery 交付原话', async () => {
+  it('两条通道都接不上：停止后预算耗尽，本机不得交付未确认的原话', async () => {
     const events = callbacks();
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
     const connecting = channel.connect(ticket());
@@ -128,14 +118,9 @@ describe('AudioChannel 截断', () => {
 
     await vi.advanceTimersByTimeAsync(13_000);
 
-    expect(events.onResult).toHaveBeenCalledExactlyOnceWith({
-      refinedText: '第一句。',
-      detectedLanguage: 'zh',
-      wordCount: null,
-      quality: 'raw_recovery',
-    });
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
     expect(events.onForcedStop).not.toHaveBeenCalled();
-    expect(events.onError).not.toHaveBeenCalled();
     expect(speech.finish).not.toHaveBeenCalled();
   });
 });
@@ -290,7 +275,7 @@ describe('pressay-rf-2026-10-22-2 稳定文字恢复与终态裁决', () => {
     );
   });
 
-  it('尾边界发送被拒绝时截断保留文字，不走通用连接失败', async () => {
+  it('尾边界发送被拒绝时保留历史且不上屏', async () => {
     const events = callbacks();
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
     const connecting = channel.connect(ticket());
@@ -304,8 +289,9 @@ describe('pressay-rf-2026-10-22-2 稳定文字恢复与终态裁决', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(events.onForcedStop).toHaveBeenCalledExactlyOnceWith('speech_finish_failed');
-    expect(events.onError).not.toHaveBeenCalled();
-    expect(stops(socket)).toHaveLength(1);
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
+    expect(stops(socket)).toHaveLength(0);
     expect(speech.finish).not.toHaveBeenCalled();
   });
 
@@ -323,9 +309,10 @@ describe('pressay-rf-2026-10-22-2 稳定文字恢复与终态裁决', () => {
     await connecting;
 
     expect(events.onForcedStop).toHaveBeenCalledOnce();
-    expect(events.onError).not.toHaveBeenCalled();
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
     expect(channel.hasAudio).toBe(false);
-    expect(stops(socket)).toHaveLength(1);
+    expect(stops(socket)).toHaveLength(0);
     expect(speech.finish).not.toHaveBeenCalled();
   });
 
@@ -346,15 +333,16 @@ describe('pressay-rf-2026-10-22-2 稳定文字恢复与终态裁决', () => {
     channel.stop();
     speech.emit({ runId: 'run-1', type: 'error', code: 'closed', retryable: true });
 
-    expect(stops(socket)).toHaveLength(1);
+    expect(stops(socket)).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(10_000);
     finish('finalized');
     await vi.advanceTimersByTimeAsync(10_000);
 
-    expect(stops(socket)).toHaveLength(1);
-    expect(events.onResult).toHaveBeenCalledOnce();
+    expect(stops(socket)).toHaveLength(0);
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
     expect(events.onAsrFinished).not.toHaveBeenCalled();
-    expect(events.onRuntime).toHaveBeenCalledWith(
+    expect(events.onRuntime).not.toHaveBeenCalledWith(
       expect.objectContaining({ event: 'result_ready', coverage: 'partial' }),
     );
   });

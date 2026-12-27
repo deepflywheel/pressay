@@ -245,7 +245,7 @@ describe('AudioChannel 文本通道接续', () => {
     expect(events.onError).not.toHaveBeenCalled();
   });
 
-  it('停止后接续超出 8 秒预算且已有 final：本机以 raw_recovery 交付原话，不再无限等', async () => {
+  it('停止后接续超出 8 秒预算且已有 final：本机不得交付未确认的原话，不再无限等', async () => {
     const events = callbacks();
     events.onReconnectTicket.mockResolvedValue({ ticket: null, retryable: true });
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
@@ -362,12 +362,12 @@ describe('AudioChannel 供应商流接续', () => {
     });
 
     channel.stop();
-    await vi.waitFor(() => expect(speech.finish).toHaveBeenCalledOnce());
-
-    expect(events.onError).not.toHaveBeenCalled();
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
+    expect(speech.finish).not.toHaveBeenCalled();
   });
 
-  it('断流后队列超过缓冲上限仍没接上：按截断交付已识别内容', async () => {
+  it('断流后队列超过缓冲上限仍没接上：保全已识别内容但禁止写入', async () => {
     const events = callbacks();
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
     const connecting = channel.connect(ticket());
@@ -380,11 +380,11 @@ describe('AudioChannel 供应商流接续', () => {
     for (let index = 0; index < 20_000 / 20 + 1; index += 1) frame(channel);
 
     expect(events.onForcedStop).toHaveBeenCalledExactlyOnceWith('speech_stream_lost');
-    expect(events.onError).not.toHaveBeenCalled();
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
     expect(socket.sent.slice(1).map(parse)).toEqual([
       { type: 'asr_started' },
       { type: 'transcript_final', ...firstFinal },
-      { type: 'stop' },
     ]);
   });
 
@@ -403,7 +403,9 @@ describe('AudioChannel 供应商流接续', () => {
 
     expect(events.onForcedStop).toHaveBeenCalledExactlyOnceWith('speech_stream_lost');
     expect(events.onReconnectTicket).not.toHaveBeenCalled();
-    expect(socket.sent.slice(2).map(parse)).toEqual([{ type: 'stop' }]);
+    expect(socket.sent.slice(2).map(parse)).toEqual([]);
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
   });
 
   it('文本通道与供应商流同时断开：一枚票据同时接续两者，先开新流再重放', async () => {
@@ -441,7 +443,7 @@ describe('AudioChannel 供应商流接续', () => {
     expect(events.onError).not.toHaveBeenCalled();
   });
 
-  it('停止后新流仍接不上而文本通道正常：预算耗尽按截断补发终态', async () => {
+  it('已知断流缺口且无文件恢复：停止后立即失败，禁止提交残句', async () => {
     const events = callbacks();
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
     const connecting = channel.connect(ticket());
@@ -458,12 +460,12 @@ describe('AudioChannel 供应商流接续', () => {
 
     await vi.advanceTimersByTimeAsync(5_100);
 
-    expect(events.onForcedStop).toHaveBeenCalledExactlyOnceWith('speech_stream_lost');
-    expect(events.onError).not.toHaveBeenCalled();
+    expect(events.onForcedStop).not.toHaveBeenCalled();
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
     expect(socket.sent.slice(1).map(parse)).toEqual([
       { type: 'asr_started' },
       { type: 'transcript_final', ...firstFinal },
-      { type: 'stop' },
     ]);
   });
 });
@@ -564,7 +566,7 @@ describe('AudioChannel 系统离线', () => {
     expect(network.count('offline')).toBe(0);
   });
 
-  it('离线期间停止：预算照常计时，到期按原话交付收口', async () => {
+  it('离线期间停止：预算照常计时，到期拒绝未完成转录', async () => {
     const events = callbacks();
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
     const connecting = channel.connect(ticket());
@@ -581,12 +583,8 @@ describe('AudioChannel 系统离线', () => {
     await vi.advanceTimersByTimeAsync(200);
 
     expect(events.onReconnectTicket).not.toHaveBeenCalled();
-    expect(events.onResult).toHaveBeenCalledExactlyOnceWith({
-      refinedText: '第一句。',
-      detectedLanguage: 'zh',
-      wordCount: null,
-      quality: 'raw_recovery',
-    });
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
   });
 
   it('离线期间停止、第 6 秒恢复：预算内接续完成正常整理，只交付一次，不切换为原话兜底', async () => {
@@ -636,7 +634,7 @@ describe('AudioChannel 系统离线', () => {
   it.each([
     { scenario: '有快照', hasSnapshot: true },
     { scenario: '无快照', hasSnapshot: false },
-  ])('分段离线且$scenario时保全临时尾部', async ({ hasSnapshot }) => {
+  ])('分段离线且$scenario时禁止将临时尾部当成完整转录', async ({ hasSnapshot }) => {
     const events = callbacks();
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
     const original = ticket();
@@ -664,15 +662,11 @@ describe('AudioChannel 系统离线', () => {
     channel.stop();
     await vi.advanceTimersByTimeAsync(8_100);
 
-    expect(events.onResult).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        refinedText: hasSnapshot ? '整理稿。剩余临时尾部' : '临时尾部',
-        quality: 'raw_recovery',
-      }),
-    );
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
   });
 
-  it('离线中队列满而截断：8 秒预算从截断起算，网络没回来也按原话交付，不等主进程 20 秒超时', async () => {
+  it('离线中队列满而截断：禁止交付未完成原话和迟到结果', async () => {
     const events = callbacks();
     const channel = new AudioChannel(null, events as unknown as AudioChannelCallbacks);
     const connecting = channel.connect(ticket());
@@ -691,13 +685,8 @@ describe('AudioChannel 系统离线', () => {
 
     await vi.advanceTimersByTimeAsync(200);
 
-    expect(events.onResult).toHaveBeenCalledExactlyOnceWith({
-      refinedText: '第一句。',
-      detectedLanguage: 'zh',
-      wordCount: null,
-      quality: 'raw_recovery',
-    });
-    expect(events.onError).not.toHaveBeenCalled();
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
   });
 
   it('停止后收尾期间离线：立即截断，不等 finish 超时', async () => {
@@ -714,7 +703,8 @@ describe('AudioChannel 系统离线', () => {
     network.dispatch('offline');
 
     expect(events.onForcedStop).toHaveBeenCalledExactlyOnceWith('speech_finish_failed');
-    // The text channel will not be disconnected when connected locally: the final state request has been sent, waiting for the server to be connected and organized.
-    expect(socket.sent.slice(2).map(parse)).toEqual([{ type: 'stop' }]);
+    expect(socket.sent.slice(2).map(parse)).toEqual([]);
+    expect(events.onError).toHaveBeenCalledOnce();
+    expect(events.onResult).not.toHaveBeenCalled();
   });
 });

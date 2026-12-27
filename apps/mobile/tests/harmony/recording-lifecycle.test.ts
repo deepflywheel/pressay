@@ -351,6 +351,7 @@ it.each([
     mode,
     segmented: true,
     stopped: true,
+    asrWinner: 'realtime',
     committedRaw: '你好世',
     pendingSegment: '界',
     formatted: mode === 'translation' ? 'Hello' : '你好，',
@@ -368,12 +369,13 @@ it.each([
 });
 
 it.each(['空终稿', '错误静音', '文件超时', '文件拒绝'])(
-  '鸿蒙分段任务只剩临时尾部时收到%s，保全可交付内容但不绕过拒绝',
+  '鸿蒙分段任务只剩临时尾部时收到%s，仅在已通过实时完整性检查时交付',
   async (kind) => {
     const { session, callbacks } = await activeVoice();
     Object.assign(session, {
       segmented: true,
       stopped: true,
+      asrWinner: kind.startsWith('文件') ? null : 'realtime',
       pendingSegment: '尾部',
       mode: 'dictation',
     });
@@ -388,7 +390,7 @@ it.each(['空终稿', '错误静音', '文件超时', '文件拒绝'])(
           : { type: 'error', reason: 'no_speech_detected' },
       );
     }
-    if (kind === '文件拒绝') {
+    if (kind.startsWith('文件')) {
       expect(callbacks.onFailed).toHaveBeenCalledOnce();
       expect(callbacks.onDone).not.toHaveBeenCalled();
     } else {

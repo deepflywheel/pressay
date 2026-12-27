@@ -238,7 +238,6 @@ class PressayVoiceClient(
   @Volatile private var knownAudioGap = false
 
   /** Truncated forcibly `T_stop`: Audio was not sent, and partial results were abandoned. Only text channel re-delivery remains `stop`. */
-  @Volatile private var truncated = false
   private var reconnecting = false
   private var reconnectInFlight = false
   private var reconnectAttempt = 0
@@ -536,7 +535,6 @@ class PressayVoiceClient(
     recordingStoppedSent = false
     stopSent = false
     streamLost = false
-    truncated = false
     connectionState = ConnectionState.NOT_STARTED
     connectionDeadlineAt = 0L
     connectAttempts.clear()
@@ -1200,7 +1198,7 @@ class PressayVoiceClient(
     val offsetMs = kotlin.math.round(previousStreamsAudioBytes * 1000.0 / PCM_BYTES_PER_SECOND)
     val startMs = if (segmentedFlow) event.startMs?.plus(offsetMs) else null
     val endMs = if (segmentedFlow) event.endMs?.plus(offsetMs) else null
-    coverage.transcript(event.isFinal, event.text, event.endMs?.plus(offsetMs))
+    synchronized(audioLock) { coverage.transcript(event.isFinal, event.text, event.endMs?.plus(offsetMs), event.startMs?.plus(offsetMs)) }
     if (event.isFinal) rawHistory.add(event.text, event.language, startMs, endMs)
     if (segmentedFlow) {
       segmentedAsrPartial = if (event.isFinal) "" else event.text
@@ -1324,7 +1322,7 @@ class PressayVoiceClient(
             fail(serviceFailureMessage(), allowFile = false)
             break
           }
-          // During the provider flow continuation, no audio was sent beyond the queue limit: The data is truncated, but the identified content will be delivered as usual.
+          // A replacement stream cannot fill a gap caused by a full queue.
           if (overflow) {
             if (streamLost) truncate() else fail(serviceFailureMessage())
           } else if (drain && !drainAudio(includeTail = false)) {
@@ -1443,6 +1441,10 @@ class PressayVoiceClient(
       if (terminated.get()) return
       transitionTo(PressayRunPhase.REFINING)
     }
+    if (knownAudioGap && !fileRecoveryRequired && !canRecoverFile()) {
+      rejectIncomplete()
+      return
+    }
     when (PressayFileRecoveryRoute.atStop(fileRecoveryRequired, knownAudioGap, canRecoverFile(), config.optString("mode") == "command")) {
       PressayFileRecoveryRoute.AtStop.REJECT_INCOMPLETE_COMMAND -> {
         asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.INCOMPLETE)
@@ -1489,7 +1491,7 @@ class PressayVoiceClient(
     if (fileRecoveryRequired || terminated.get() || asrRace.winner != null) return
     val missing = synchronized(audioLock) {
       !inputSealed || preReadyAudio.size() != 0 || capturedAudioBytes != sentAudioBytes ||
-        coverage.unsafe(true, segmentedAsrPartial)
+        knownAudioGap || coverage.unsafe(true, segmentedAsrPartial)
     }
     if (missing) {
       asrDiagnostics.reportFinish(PressayAsrDiagnostics.FinishResult.TIMEOUT)
@@ -1631,7 +1633,7 @@ class PressayVoiceClient(
     val inputComplete = synchronized(audioLock) {
       inputSealed && preReadyAudio.size() == 0 && capturedAudioBytes == sentAudioBytes
     }
-    if (!finishRequested || !inputComplete || coverage.unsafe(false)) {
+    if (!finishRequested || !inputComplete || knownAudioGap || synchronized(audioLock) { coverage.unsafe(false) }) {
       if (!finishRequested || !inputComplete) currentProvider?.let(::noteProviderFailure)
       rejectIncomplete()
       return
@@ -1745,62 +1747,10 @@ class PressayVoiceClient(
     startReconnect()
   }
 
-  /**
-   * Truncation: The provider stream has disappeared, but there is already a stable final version on this machine.
-   *
-   * Even after forcing `T_stop`, the process continues as usual: the audio was not sent, and the partial result was abandoned. `stop` was sent to the text channel as a replacement.
-   * Final version is delivered in a normal path; if the text channel is not available, it will be continued and then issued later. Failure occurs only when there is no stable final version.
-   */
+  // A stable prefix is recoverable evidence, never a complete result.
   private fun truncate(): Unit = synchronized(asrRace) {
-    if (terminated.get() || providerFinalized || truncated) return
-    if (segmentedFlow && !canRecoverFile() && localSegmentedText().isNotBlank()) {
-      // Known audio gap: what was recognised is delivered, but it does not cover the whole recording.
-      if (asrRace.winner == null) asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.INCOMPLETE)
-      if (!stopped) forceStop()
-      finishSegmentedAtDeadline()
-      return
-    }
-    if (canRecoverFile() || !rawHistory.hasStableText() || config.optString("mode") == "command") {
-      fail(serviceFailureMessage())
-      return
-    }
-    if (!asrRace.claim(PressayAsrRace.Winner.REALTIME)) return
-    asrDiagnostics.failRealtime(PressayAsrDiagnostics.RealtimeResult.INCOMPLETE)
-    truncated = true
-    clearFallbackTimer()
-    streamLost = false
-    val socket = providerSocket
-    providerSocket = null
-    providerSocketSerial += 1
-    providerReady = false
-    synchronized(audioLock) {
-      connectionsReady = false
-      preReadyAudio.reset()
-      liveOpusEncoder?.close()
-      liveOpusEncoder = null
-    }
-    socket?.cancel()
-    if (!stopped) forceStop()
-    if (pressayReady) {
-      stopReconnecting()
-      sendStop()
-    } else {
-      // Truncation means stop: The text channel has not been connected yet. The budget starts from this moment, and upon expiration, the product will be delivered on the original terms.
-      startReconnect()
-    }
-  }
-
-  /** System-mandated `T_stop`: Speaker is disconnected, recording is sealed and enters the organizing phase, no longer waiting for user interaction. */
-  private fun forceStop() {
-    stoppedAt = SystemClock.uptimeMillis()
-    stoppedAtNanos = SystemClock.elapsedRealtimeNanos()
-    stopped = true
-    main.removeCallbacks(maxStop)
-    main.removeCallbacks(warningTick)
-    stopRecording()
-    inputSealed = true
-    if (localRecording) runCatching { recordings.finish(runId)?.let { recordedSamples = it.optLong("sampleCount") } }
-    transitionTo(PressayRunPhase.REFINING)
+    if (terminated.get() || providerFinalized || asrRace.winner != null) return
+    rejectIncomplete()
   }
 
   /** The text channel and provider flow share the same continuation loop: a cold-issued document carries both channel tickets and a new grant. */
@@ -1868,7 +1818,7 @@ class PressayVoiceClient(
   private fun reconnectProgress() {
     if (!reconnecting || streamLost || !pressayReady) return
     stopReconnecting()
-    if (providerFinalized || truncated || segmentedDeadlineReached) sendStop()
+    if (providerFinalized || segmentedDeadlineReached) sendStop()
   }
 
   /**
@@ -1904,7 +1854,7 @@ class PressayVoiceClient(
   }
 
   private fun deliverLocalRaw() {
-    if (unsafeRealtime) {
+    if (unsafeRealtime || knownAudioGap || (!providerFinalized && !segmentedDeadlineReached)) {
       fail(serviceFailureMessage())
       return
     }
@@ -1986,17 +1936,17 @@ class PressayVoiceClient(
     }
   }
 
-  /** [local] Local delivery of original text: Input has been truncated or forced to close due to budget exhaustion, no longer requiring real-time ASR completeness. */
+  /** Local raw delivery requires a verified realtime winner. */
   private fun complete(message: JSONObject, local: Boolean = false) {
     val inputComplete = synchronized(audioLock) {
       local || fileTextChannelActive || (
         inputSealed && (
-          truncated || segmentedDeadlineReached ||
+          segmentedDeadlineReached ||
             (providerFinalized && preReadyAudio.size() == 0 && capturedAudioBytes == sentAudioBytes)
           )
         )
     }
-    if (!inputComplete || (knownAudioGap && config.optString("mode") == "command" && !fileTextChannelActive)) {
+    if (!inputComplete || (knownAudioGap && !fileTextChannelActive)) {
       fail(serviceFailureMessage())
       return
     }

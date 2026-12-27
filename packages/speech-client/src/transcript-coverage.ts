@@ -14,7 +14,16 @@ export class TranscriptCoverage {
   private low = Infinity;
   private high = 0;
   private previousActive = false;
-  private uncoveredFrom = -Infinity;
+  private previousSample = 0;
+  private crossings = 0;
+  private minCrossings = Infinity;
+  private maxCrossings = 0;
+  private lastActive = 0;
+  private voicedWindows = 0;
+  private stableUnits = 0;
+  private internalGap = false;
+  private lastVoicedEnd = -Infinity;
+  private readonly voicedEnds: number[] = [];
   private stableEnd = 0;
   private partialEnd = 0;
   private preview = '';
@@ -26,25 +35,44 @@ export class TranscriptCoverage {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     for (let i = 0; i < count; i++) {
       const value = view.getInt16(i * 2, true);
+      if (this.previousSample < 0 !== value < 0) this.crossings++;
+      this.previousSample = value;
       this.sum += value;
       this.squares += value * value;
       if (++this.samples % p.frameSamples !== 0) continue;
       const power = this.squares / p.frameSamples - (this.sum / p.frameSamples) ** 2;
       this.sum = this.squares = 0;
-      if (power >= p.minRms ** 2) this.active++;
       this.low = Math.min(this.low, power);
       this.high = Math.max(this.high, power);
+      if (power >= p.minRms ** 2) {
+        this.active++;
+        this.lastActive = this.samples / 16;
+        this.minCrossings = Math.min(this.minCrossings, this.crossings);
+        this.maxCrossings = Math.max(this.maxCrossings, this.crossings);
+      }
+      this.crossings = 0;
       if (++this.frames !== p.framesPerWindow) continue;
-      const voiced = this.active >= p.minActiveFrames && this.high > this.low * p.energyRatio;
-      if (voiced && this.previousActive)
-        this.uncoveredFrom = (this.samples - 2 * p.framesPerWindow * p.frameSamples) / 16;
+      // A steady tone can vary in level. Require changing zero-crossing
+      // rates, except when the counter saturates at the Nyquist limit.
+      const varied =
+        this.maxCrossings - this.minCrossings > p.crossingSpread ||
+        this.maxCrossings >= p.frameSamples - 1;
+      const voiced =
+        varied && this.active >= p.minActiveFrames && this.high > this.low * p.energyRatio;
+      if (voiced) this.voicedWindows++;
+      if (voiced && this.previousActive) {
+        this.lastVoicedEnd = this.lastActive;
+        this.voicedEnds.push(this.lastActive + this.leadingMs);
+      }
+      this.minCrossings = Infinity;
+      this.maxCrossings = 0;
       this.previousActive = voiced;
       this.frames = this.active = this.high = 0;
       this.low = Infinity;
     }
   }
 
-  transcript(final: boolean, text: string, endMs?: number): void {
+  transcript(final: boolean, text: string, endMs?: number, startMs?: number): void {
     // A punctuation-only timestamp cannot prove that intervening speech was transcribed.
     if (!/[\p{L}\p{N}]/u.test(text)) return;
     const end = endMs && Number.isFinite(endMs) ? endMs : 0;
@@ -53,24 +81,43 @@ export class TranscriptCoverage {
       this.partialEnd = end;
       return;
     }
+    // A later final cannot cover an earlier gap between timestamped spans.
+    if (
+      startMs &&
+      end >= startMs &&
+      startMs > this.stableEnd + 2 * p.timestampSlackMs &&
+      this.voicedEnds.some(
+        (ms) => ms > this.stableEnd + p.timestampSlackMs && ms < startMs - p.timestampSlackMs,
+      )
+    )
+      this.internalGap = true;
+    this.stableUnits += text.trim().length;
     this.stableEnd = Math.max(this.stableEnd, end);
     // Preserve evidence even when the UI clears a whole preview for a shorter final.
     const prefix = text.trim();
     this.unresolved =
-      this.partialEnd && end
-        ? this.partialEnd > this.stableEnd + p.timestampSlackMs
-        : this.preview.startsWith(prefix) &&
-          /[\p{L}\p{N}]/u.test(this.preview.slice(prefix.length));
+      Boolean(this.partialEnd && end && this.partialEnd > this.stableEnd + p.timestampSlackMs) ||
+      (this.preview.startsWith(prefix) && /[\p{L}\p{N}]/u.test(this.preview.slice(prefix.length)));
     if (!this.unresolved) this.partialEnd = 0;
     this.preview = '';
   }
 
   unsafe(deadline: boolean, pending = ''): boolean {
-    if (this.unresolved || pending.length > p.pendingLimit) return true;
+    if (this.internalGap || this.unresolved || pending.length > p.pendingLimit) return true;
     const includesPreview = deadline && !!pending.trim();
     if (this.preview && !includesPreview) return true;
     const covered = Math.max(this.stableEnd, includesPreview ? this.partialEnd : 0);
-    if (covered && this.uncoveredFrom + this.leadingMs > covered + p.timestampSlackMs) return true;
+    // Missing timestamps alone are inconclusive. A tiny stable prefix
+    // after several seconds of modulated input warrants file recovery.
+    if (
+      !covered &&
+      !includesPreview &&
+      this.stableUnits > 0 &&
+      this.voicedWindows >= p.sparseWindows &&
+      this.stableUnits <= this.voicedWindows
+    )
+      return true;
+    if (covered && this.lastVoicedEnd + this.leadingMs > covered + p.timestampSlackMs) return true;
     // Without a terminal acknowledgement an empty pending string is not proof of coverage.
     return (
       deadline &&

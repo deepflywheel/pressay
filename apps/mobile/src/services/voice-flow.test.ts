@@ -1288,7 +1288,7 @@ describe('口述接续', () => {
     await run.cancel();
   });
 
-  it('供应商流接续期间未发送音频超过队列上限：截断并照常整理已识别内容', async () => {
+  it('供应商流接续期间未发送音频超过队列上限：禁止提交残句', async () => {
     const snapshots: VoiceRunSnapshot[] = [];
     mocks.createVoiceRun.mockImplementation(async () => {
       if (mocks.createVoiceRun.mock.calls.length > 1) return new Promise(() => undefined);
@@ -1310,8 +1310,8 @@ describe('口述接续', () => {
     });
 
     expect(mocks.stopAudioCapture).toHaveBeenCalled();
-    expect(sentJson(socket).at(-1)).toEqual({ type: 'stop' });
-    expect(snapshots.at(-1)).toMatchObject({ phase: 'refining' });
+    expect(sentJson(socket).at(-1)).not.toEqual({ type: 'stop' });
+    expect(snapshots.at(-1)).toMatchObject({ phase: 'failed' });
     socket.onmessage?.({
       data: JSON.stringify({
         type: 'refined',
@@ -1322,10 +1322,10 @@ describe('口述接续', () => {
       }),
     });
 
-    await expect(run.result).resolves.toMatchObject({ refinedText: '已经识别。' });
+    await expect(run.result).rejects.toThrow();
   });
 
-  it('停止后供应商收尾失败：有稳定文字截断交付，没有才失败', async () => {
+  it('停止后供应商收尾失败：有无稳定文字都不能提交残句', async () => {
     const run = makeRun();
     await run.start();
     const socket = await readySocket();
@@ -1333,7 +1333,7 @@ describe('口述接续', () => {
     mocks.audioListener?.({ base64: FRAME });
     mocks.handlers[0]!.onFinal?.({ text: '收尾前。' });
     await run.stop();
-    await vi.waitFor(() => expect(sentJson(socket).at(-1)).toEqual({ type: 'stop' }));
+    await vi.waitFor(() => expect(sentJson(socket).at(-1)).not.toEqual({ type: 'stop' }));
     socket.onmessage?.({
       data: JSON.stringify({
         type: 'refined',
@@ -1344,7 +1344,7 @@ describe('口述接续', () => {
       }),
     });
 
-    await expect(run.result).resolves.toMatchObject({ refinedText: '收尾前。' });
+    await expect(run.result).rejects.toThrow();
 
     const empty = makeRun();
     await empty.start();
@@ -2062,7 +2062,7 @@ async function flushPromises() {
 }
 
 describe('移动端网络降级竞速', () => {
-  it('分段文件恢复失败时保全已收到的转录与有效临时尾部', async () => {
+  it('分段文件恢复失败时未确认的临时尾部不得自动交付', async () => {
     const recording = recordingForRun();
     vi.mocked(recording.recover).mockRejectedValue(new Error('network lost'));
     mocks.createVoiceRun.mockResolvedValueOnce({
@@ -2076,10 +2076,7 @@ describe('移动端网络降级竞速', () => {
       recording,
       fileRecoveryEnabled: true,
     });
-    const outcome = expect(run.result).resolves.toMatchObject({
-      refinedText: '稳定原文临时尾部',
-      rawRecovery: true,
-    });
+    const outcome = expect(run.result).rejects.toThrow();
     await run.start();
     await readySocket();
     await vi.waitFor(() => expect(mocks.streams).toHaveLength(1));

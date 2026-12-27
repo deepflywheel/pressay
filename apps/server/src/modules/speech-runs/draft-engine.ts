@@ -251,7 +251,13 @@ export async function formatDraftRevision(
       input.segmented?.priorityExpired ??
       (numbered && branches.length > 1 ? AbortSignal.timeout(FULL_RACE_PRIORITY_WAIT_MS) : null);
     const winner = priorityExpired
-      ? await selectPriorityResult(work, priorityExpired, timeoutSignal, input.signal)
+      ? await selectPriorityResult(
+          work,
+          priorityExpired,
+          timeoutSignal,
+          input.signal,
+          (result, candidates) => faithfulFinal(input, result, candidates),
+        )
       : await Promise.any(
           work.map((pending, index) => pending.then((result) => ({ result, index }))),
         );
@@ -860,8 +866,51 @@ function informationUnits(text: string): number {
   return han + digits + syllabic * 0.6 + other * 0.3;
 }
 
-// Restrict this check to a recognisable prefix followed by a lost obligation.
-// A shorter paraphrase, punctuation preference or revision alone is not a failure.
+// Only skip priority waiting for a simple, complete final. Never promote a
+// partial, a rewrite, a translation or an edit of a previous revision.
+function faithfulFinal(
+  input: DraftRevisionInput,
+  result: DraftRevisionResult,
+  candidates: ReadonlyMap<number, DraftRevisionResult>,
+): boolean {
+  if (
+    !input.finalTail ||
+    input.outputLanguage !== 'auto' ||
+    input.formattedSnapshot ||
+    input.rawHistory ||
+    result.rest
+  )
+    return false;
+  const raw = input.newRaw.trim();
+  if (
+    !raw ||
+    raw.length > 96 ||
+    /改成|更正|说错|取消|不对|我是说|换行|分段|删除|撤回|scratch that|i mean|new (line|paragraph)/iu.test(
+      raw,
+    )
+  )
+    return false;
+  const text = result.formattedText.trim();
+  if (text !== raw && !(text.slice(0, -1) === raw && /[。.]$/u.test(text))) return false;
+  // Context or vocabulary can require a spelling correction. Require
+  // agreement from a second validated branch before waiving the wait.
+  if (!input.context && !input.vocabulary.length) return true;
+  return [...candidates.values()].some(
+    (other) => other !== result && !other.rest && other.formattedText === result.formattedText,
+  );
+}
+
+// A single contiguous deletion has exact anchors on either side. Avoid
+// applying word-count ratios to paraphrases, translations or self-corrections.
+function omittedSpan(raw: string, kept: string): string {
+  if (!kept || kept.length >= raw.length) return '';
+  let left = 0;
+  while (left < kept.length && raw[left] === kept[left]) left++;
+  const end = left + raw.length - kept.length;
+  if (raw.slice(end) !== kept.slice(left)) return '';
+  return raw.slice(left, end);
+}
+
 function assertTailPreserved(input: DraftRevisionInput, result: string, rest = ''): void {
   // Clearing an existing draft retains no prefix. Large deletions still require confirmation.
   if (input.formattedSnapshot && result === '') return;
@@ -878,7 +927,28 @@ function assertTailPreserved(input: DraftRevisionInput, result: string, rest = '
       .replace(/^(?:嗯|呃|就是|那个|然后)+/u, '');
   const raw = normalize(consumed);
   const kept = normalize(delta);
-  if (kept === raw || !raw.startsWith(kept)) return;
+  if (kept === raw) return;
+  const missing = omittedSpan(raw, kept);
+  if (
+    missing &&
+    !/不要写进|不要保留|无需保留|不写入|旁白/u.test(missing) &&
+    !(missing.includes('百分比') && /[%％]/u.test(delta)) &&
+    !kept.includes(missing) &&
+    !normalize(input.formattedSnapshot).includes(raw) &&
+    !/改成|更正|说错|算了|取消|不对|我是说|撤回|删掉|删除|换行|分段|加粗|scratch that|i mean|new (line|paragraph)/iu.test(
+      consumed,
+    ) &&
+    !/^(?:嗯|呃|啊|就是|那个|然后|这个|um|uh)+$/iu.test(missing) &&
+    (/^(?:不|没|无|未|不要|不能|不得|禁止|必须|never|not|no|donot)$/iu.test(missing) ||
+      (kept.length >= 4 &&
+        (/[\p{Script=Han}]/u.test(missing) ? missing.length >= 4 : missing.length >= 10)))
+  ) {
+    throw new PatchRejectedError(
+      'unconsumed_raw',
+      'A distinct span of the dictated text was omitted',
+    );
+  }
+  if (!raw.startsWith(kept)) return;
   const tail = raw.slice(kept.length);
   if (
     tail.length < 4 ||

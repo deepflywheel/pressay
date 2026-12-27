@@ -4,6 +4,7 @@ export function selectPriorityResult<T>(
   priorityExpired: AbortSignal,
   hardTimeout: AbortSignal,
   cancelled?: AbortSignal,
+  ready?: (result: T, candidates: ReadonlyMap<number, T>) => boolean,
 ): Promise<{ result: T; index: number }> {
   return new Promise((resolve, reject) => {
     const candidates = new Map<number, T>();
@@ -23,10 +24,17 @@ export function selectPriorityResult<T>(
         reject(cancelled.reason);
         return;
       }
-      const best = work.findIndex((_, index) => candidates.has(index));
+      const immediate = ready
+        ? work.findIndex(
+            (_, index) => candidates.has(index) && ready(candidates.get(index)!, candidates),
+          )
+        : -1;
+      const best =
+        immediate === -1 ? work.findIndex((_, index) => candidates.has(index)) : immediate;
       if (
         best !== -1 &&
-        (priorityExpired.aborted ||
+        (immediate !== -1 ||
+          priorityExpired.aborted ||
           hardTimeout.aborted ||
           ![...pending].some((index) => index < best))
       ) {
