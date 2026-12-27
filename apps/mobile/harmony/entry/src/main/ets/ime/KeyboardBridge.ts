@@ -15,6 +15,7 @@ export interface KeyboardActions {
   performReturn(): void;
   selectKeyboard(id: string): void;
   openKeyboardSettings(): void;
+  openTranslationSettings(): void;
   voicePressIn(timestampMs: number): void;
   voicePressOut(timestampMs: number, cancelled: boolean): void;
   voiceTranslate(timestampMs: number, language: string): void;

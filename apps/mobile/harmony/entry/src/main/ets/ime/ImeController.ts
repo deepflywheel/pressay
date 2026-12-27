@@ -1524,10 +1524,18 @@ export class ImeController implements KeyboardActions {
   /** Add entry on the switcher bar when the list has no typing pane: opens the main app's keyboards page
    * (manage.md). */
   openKeyboardSettings(): void {
+    this.openSettingsPage('pressay://keyboards');
+  }
+
+  openTranslationSettings(): void {
+    this.openSettingsPage('pressay://translation');
+  }
+
+  private openSettingsPage(uri: string): void {
     const want = {
       bundleName: this.context.applicationInfo.name,
       abilityName: 'EntryAbility',
-      uri: 'pressay://keyboards',
+      uri,
     };
     try {
       this.context

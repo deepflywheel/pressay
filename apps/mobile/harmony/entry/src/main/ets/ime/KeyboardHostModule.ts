@@ -42,6 +42,9 @@ export class KeyboardHostModule extends TurboModule {
   /** Like Android, HarmonyOS switches through the system entry point and the keyboard draws no globe key; the
    * method is kept only so the same JS works. */
   advanceInputMode(): void {}
+  openTranslationSettings(): void {
+    keyboardBridge.actions?.openTranslationSettings();
+  }
   openKeyboardSettings(): void {
     keyboardBridge.actions?.openKeyboardSettings();
   }

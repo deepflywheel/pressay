@@ -1978,8 +1978,11 @@ class PressayKeyboardService :
   }
 
   /** When there are no typing surfaces in the list, click on "Add Entry": Open the keyboard page of the host app. */
-  override fun openKeyboardSettings() {
-    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("pressay://keyboards"))
+  override fun openKeyboardSettings() = openSettingsPage("pressay://keyboards")
+  override fun openTranslationSettings() = openSettingsPage("pressay://translation")
+
+  private fun openSettingsPage(uri: String) {
+    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri))
       .setPackage(packageName)
       .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     try {

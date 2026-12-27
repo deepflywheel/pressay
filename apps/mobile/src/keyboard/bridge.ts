@@ -31,6 +31,7 @@ export interface KeyboardHost {
   advanceInputMode(): void;
   /** Add entry when there is no typing surface in the list: Open the keyboard page of the host app. */
   openKeyboardSettings(): void;
+  openTranslationSettings(): void;
   /** The capsule is pressed and released; the timestamp is determined by the startup monotonic clock provided by the touch event itself (in milliseconds). The values `T_press` and `T_stop` represent the states of the capsule at different moments. */
   voicePressIn(timestampMs: number): void;
   voicePressOut(timestampMs: number, cancelled: boolean): void;

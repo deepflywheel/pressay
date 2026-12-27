@@ -205,6 +205,7 @@ function fakeHost(log: string[]): KeyboardHost {
     performReturn: record('return'),
     selectKeyboard: record('select'),
     advanceInputMode: record('advance'),
+    openTranslationSettings: record('translationSettings'),
     openKeyboardSettings: record('settings'),
     voicePressIn: record('pressIn'),
     voicePressOut: record('pressOut'),
@@ -1166,6 +1167,27 @@ describe('三端共用的 RN 键盘表面', () => {
     );
 
     expect(log).toContain('translate:1950,en-US');
+  });
+
+  it('cancels the candidate and opens settings only on release over the setup pill', async () => {
+    publish({
+      ...MODEL,
+      face: 'voice',
+      selectedId: 'voice',
+      translationLanguages: [],
+      voice: { ...IDLE_VOICE, state: 'hinting' },
+    });
+    await settle();
+    const capsule = tree.root.find(
+      (node) => isHost(node, 'AnimatedView') && typeof node.props.onTouchStart === 'function',
+    );
+    const [pill] = translatePills(390, 1);
+    touch(capsule, 'onTouchStart', 195, 180, 10);
+    touch(capsule, 'onTouchEnd', 195, 180, 600);
+    expect(log.join()).not.toContain('translationSettings');
+    touch(capsule, 'onTouchStart', 195, 180, 1000);
+    touch(capsule, 'onTouchEnd', pill.left + 10, pill.top + 10, 1600);
+    expect(log.slice(-2)).toEqual(['pressOut:1600,true', 'translationSettings']);
   });
 
   it('不在选择态时，胶囊上的抬起落在哪都只是普通抬起；账户没有翻译目标时不画选择面', async () => {

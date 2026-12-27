@@ -164,7 +164,13 @@ export function KeyboardApp({
   // The capsule picks a translation target; the held "Write for me" key picks a rewrite range.
   const rewriteChoosing =
     model.face === 'voice' && model.voice.state === 'choosing' && model.voice.picker === 'rewrite';
+  const setup =
+    model.face === 'voice' &&
+    model.voice.state === 'hinting' &&
+    !model.secureInput &&
+    !model.translationLanguages.length;
   const choosing =
+    setup ||
     rewriteChoosing ||
     (model.face === 'voice' &&
       model.voice.state === 'choosing' &&
@@ -327,7 +333,7 @@ export function KeyboardApp({
     if (rewriteChoosingRef.current)
       return rewriteBlockAt(widthRef.current, heightRef.current, x, y);
     return translatePillAt(
-      translatePills(widthRef.current, latest.current.translationLanguages.length),
+      translatePills(widthRef.current, latest.current.translationLanguages.length || 1),
       x,
       y,
     );
@@ -348,7 +354,14 @@ export function KeyboardApp({
   );
   const voicePressOut = useCallback(
     (timestamp: number, cancelled: boolean, x: number, y: number) => {
-      const language = cancelled ? undefined : latest.current.translationLanguages[pillAt(x, y)];
+      const index = cancelled ? -1 : pillAt(x, y);
+      if (index === 0 && latest.current.voice.state === 'hinting') {
+        // End the unconfirmed press before leaving the keyboard. Returning never starts a run.
+        host.voicePressOut(timestamp, true);
+        host.openTranslationSettings();
+        return;
+      }
+      const language = latest.current.translationLanguages[index];
       if (
         !cancelled &&
         coachRef.current === 'translation' &&
@@ -526,10 +539,14 @@ export function KeyboardApp({
         />
       ) : choosing ? (
         <TranslatePicker
-          labels={model.translationLanguages.map((code) =>
-            translationPillLabel(code, model.translationLanguages.length),
-          )}
-          title={strings.swipeToTranslate}
+          labels={
+            setup
+              ? [strings.addTarget]
+              : model.translationLanguages.map((code) =>
+                  translationPillLabel(code, model.translationLanguages.length),
+                )
+          }
+          title={setup ? strings.translationSetup : strings.swipeToTranslate}
           selected={translateIndex}
           width={width}
           height={height}
