@@ -63,4 +63,28 @@ class PressayTranscriptCoverageTest {
     c.transcript(true, "last", 2100.0)
     assertFalse(c.unsafe(false))
   }
+
+  @Test fun clickDoesNotInvalidateCompleteSpeechAndLateFinalRepairsGap() {
+    for (missing in listOf(false, true)) {
+      val c = PressayTranscriptCoverage(200.0)
+      repeat(150) { frame ->
+        val samples = ByteArray(640) { byte ->
+          val level = if (frame % 2 == 0) 3000 else 500
+          val value = when {
+            missing || frame < 34 || frame >= 100 -> if (byte % 4 < 2) level else -level
+            frame == 49 && byte / 2 == 100 -> 5000
+            else -> 0
+          }
+          (if (byte % 2 == 0) value else value shr 8).toByte()
+        }
+        c.audio(samples, samples.size)
+      }
+      c.transcript(true, "first", 880.0, 200.0)
+      if (missing) assertTrue(c.unsafe(false)) else assertFalse(c.unsafe(false))
+      c.transcript(true, "last", 3200.0, 2200.0)
+      if (missing) assertTrue(c.unsafe(false)) else assertFalse(c.unsafe(false))
+      c.transcript(true, "middle", 2200.0, 880.0)
+      assertFalse(c.unsafe(false))
+    }
+  }
 }

@@ -109,3 +109,56 @@ describe('Coverage across a whole utterance', () => {
     expect(c.unsafe(false)).toBe(false);
   });
 });
+
+describe('Local evidence inside a timestamp gap', () => {
+  it.each(['start', 'middle', 'tail'])('ignores an isolated click at the %s', (position) => {
+    const c = new TranscriptCoverage(200);
+    if (position === 'start') {
+      feed(c, 34, 'silent');
+    } else {
+      feed(c, 34, 'varying');
+      c.transcript(true, 'one', 880, 200);
+    }
+    feed(c, 15, 'silent');
+    const click = new Int16Array(320);
+    click[100] = 5000;
+    c.audio(new Uint8Array(click.buffer));
+    feed(c, 50, 'silent');
+    if (position !== 'tail') {
+      feed(c, 50, 'varying');
+      c.transcript(true, 'two', 3200, 2200);
+    }
+    expect(c.rejectionReason(false)).toBeNull();
+    expect(c.gapEvidence).toBeUndefined();
+  });
+
+  it('rechecks a gap after late timestamped finals and reports only durations', () => {
+    const c = new TranscriptCoverage(200);
+    feed(c, 200, 'varying');
+    c.transcript(true, 'one', 1200, 200);
+    c.transcript(true, 'three', 4200, 3200);
+    expect(c.rejectionReason(false)).toBe('internal_gap');
+    expect(c.gapEvidence).toEqual({ gapMs: 2000, activeMs: 200 });
+    c.transcript(true, 'two', 3200, 1200);
+    expect(c.rejectionReason(false)).toBeNull();
+    expect(c.gapEvidence).toBeUndefined();
+  });
+
+  it('keeps weak tail evidence even with an isolated click after speech', () => {
+    const c = new TranscriptCoverage(200);
+    feed(c, 85, 'varying');
+    feed(c, 14, 'silent');
+    const click = new Int16Array(320);
+    click[100] = 5000;
+    c.audio(new Uint8Array(click.buffer));
+    c.transcript(true, 'one', 1200, 200);
+    expect(c.rejectionReason(false)).toBe('voiced_tail');
+  });
+
+  it('allows a punctuation revision with an adjusted preview timestamp', () => {
+    const c = new TranscriptCoverage(200);
+    c.transcript(false, 'Good morning!', 2000);
+    c.transcript(true, 'Good morning.', 1500);
+    expect(c.rejectionReason(false)).toBeNull();
+  });
+});

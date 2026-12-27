@@ -621,6 +621,45 @@ describe('文字恢复诊断', () => {
     expect(sanitizeDevlogAttributes(event?.attrs)).toEqual(event?.attrs);
   });
 
+  it('Gap diagnostics retain only scalar evidence through sanitization', () => {
+    voiceRunController.reportRuntime('run-current', {
+      event: 'recovery_decision',
+      stage: 'asr_finish',
+      reason: 'internal_gap',
+      action: 'file_recovery',
+      provider: 'soniox',
+      elapsedMs: 20_000,
+      afterStop: true,
+      stableChars: 12,
+      capturedFrames: 300,
+      acceptedFrames: 300,
+      gapMs: 1500,
+      activeMs: 160,
+    });
+
+    const event = logger.event.mock.calls.find(
+      ([, entry]) => entry.eventName === 'voice.runtime.recovery_decision',
+    )?.[1];
+
+    expect(event).toMatchObject({
+      operationId: 'run-current',
+      durationMs: 20_000,
+      attrs: {
+        'voice.recovery_phase': 'asr_finish',
+        'voice.failure_reason': 'internal_gap',
+        'voice.recovery_outcome': 'file_recovery',
+        'voice.provider': 'soniox',
+        'voice.is_after_stop': true,
+        'voice.stable_chars': 12,
+        'voice.captured_count': 300,
+        'voice.accepted_count': 300,
+        'voice.gap_ms': 1500,
+        'voice.local_active_ms': 160,
+      },
+    });
+    expect(sanitizeDevlogAttributes(event?.attrs)).toEqual(event?.attrs);
+  });
+
   it.each(['complete', 'partial', 'unknown'] as const)(
     '结果诊断明确记录 %s 覆盖，恢复成功不冒充完整识别',
     (coverage) => {

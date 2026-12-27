@@ -95,6 +95,8 @@ export const VOICE_RUNTIME_DIAGNOSTIC_SCHEMA = z.discriminatedUnion('event', [
   z.object({ event: z.literal('file_asr_prepare_failed') }),
   z.object({
     event: z.literal('recovery_decision'),
+    gapMs: count.optional(),
+    activeMs: count.optional(),
     stage: z.enum(['capture', 'connect', 'asr_stream', 'asr_finish', 'refine', 'reconnect']),
     reason: z.enum([
       'connect_failed',

@@ -7,6 +7,8 @@ internal object PressayTailPolicy {
   const val minActiveFrames = 10
   const val minRms = 64
   const val crossingSpread = 2
+  const val localFrames = 10
+  const val minLocalActive = 5
   const val sparseWindows = 8
   const val energyRatio = 4
   const val timestampSlackMs = 300
