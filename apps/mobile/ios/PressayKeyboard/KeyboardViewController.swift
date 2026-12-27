@@ -830,6 +830,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       "needsGlobe": needsInputModeSwitchKey,
       "returnKey": returnKeyType(),
       "autoShift": autoShift(for: typing),
+      "numericField": [UIKeyboardType.numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad].contains(textDocumentProxy.keyboardType ?? .default),
       "voiceHintPending": !secureInput && keyboardLocal()["voiceKeyHintSeen"] as? Bool != true,
       "voice": voicePresentation(),
       "voiceEdit": dictationUndo.edit.map { $0 as Any } ?? NSNull(),

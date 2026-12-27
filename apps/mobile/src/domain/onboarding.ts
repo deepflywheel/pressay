@@ -163,6 +163,16 @@ export function typingKeyboardChanges(
 
 export type OnboardingPlatform = 'ios' | 'android';
 
+/** HarmonyOS basic mode permits typing but denies the network access required for speech.
+ * iOS handles full access on its own separate permission page.
+ */
+export function voiceKeyboardEnabled(
+  info: Pick<OnboardingPermissionInfo, 'keyboardEnabled' | 'keyboardFullAccess'>,
+  harmony: boolean,
+): boolean {
+  return info.keyboardEnabled && (!harmony || info.keyboardFullAccess);
+}
+
 /** Device facts read from the permission page; if `loaded` is false, no judgment is made to prevent the default value from sending the user back to the permission page. */
 export interface OnboardingPermissionInfo {
   loaded: boolean;

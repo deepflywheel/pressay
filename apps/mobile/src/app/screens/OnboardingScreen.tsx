@@ -32,6 +32,7 @@ import {
   ONBOARDING_STEP_COUNT as STEP_COUNT,
   ONBOARDING_STEPS,
   onboardingGatePassed,
+  voiceKeyboardEnabled,
   onboardingMissingGate,
   onboardingProgressFor,
   onboardingSpokenLanguages,
@@ -120,7 +121,7 @@ export function OnboardingScreen({ onExit }: { onExit?: () => void }): React.JSX
       const next: OnboardingPermissionInfo = {
         loaded: true,
         microphone: info.microphone,
-        keyboardEnabled: info.keyboardEnabled,
+        keyboardEnabled: voiceKeyboardEnabled(info, IS_HARMONY),
         keyboardSelected: info.keyboardSelected,
         keyboardFullAccess: info.keyboardFullAccess,
         keyboardLastSeenAt: info.keyboardLastSeenAt,

@@ -122,12 +122,9 @@ export function transportFailureKind(code: number | undefined): 'network' | 'ser
   return code !== undefined && OFFLINE_TRANSPORT_CODES.includes(code) ? 'network' : 'service';
 }
 
-/** Shortest failed recording worth keeping for a retry from History. */
-export const MIN_KEPT_RECORDING_MS = 1_000;
-
-/** A failed run's recording shorter than MIN_KEPT_RECORDING_MS holds no dictation: it is removed, not kept. */
-export function shortRecordingDiscarded(sampleCount: number, sampleRate: number): boolean {
-  return sampleCount * 1_000 < MIN_KEPT_RECORDING_MS * sampleRate;
+/** Retain failed audio for manual recovery even when the utterance is shorter than one second. */
+export function emptyRecordingDiscarded(sampleCount: number): boolean {
+  return sampleCount === 0;
 }
 
 /**

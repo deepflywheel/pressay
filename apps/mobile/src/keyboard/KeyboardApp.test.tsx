@@ -639,6 +639,17 @@ describe('三端共用的 RN 键盘表面', () => {
     expect(log).not.toContain('mark:n');
   });
 
+  it('进入数字输入框打开数字层，返回普通输入框恢复字母层', async () => {
+    const labels = () =>
+      tree.root.findAll((node) => isHost(node, 'Text')).map((node) => node.props.children);
+    publish({ ...MODEL, numericField: true, hostGeneration: 2 });
+    await settle();
+    expect(labels()).toContain('1');
+    publish({ ...MODEL, numericField: false, hostGeneration: 3 });
+    await settle();
+    expect(labels()).toContain('123');
+  });
+
   it('切换大小写、输入数字和符号、删除及回车时，每次按压只请求一次轻震', async () => {
     for (const [layer, target] of [
       ['alpha', 'shift'],
