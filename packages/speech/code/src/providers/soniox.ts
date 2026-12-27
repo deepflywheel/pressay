@@ -186,8 +186,12 @@ export class SonioxSession implements ProviderSession {
     startMs: number;
     endMs: number;
   } {
-    const first = tokens[0];
-    const last = tokens[tokens.length - 1] ?? first;
+    // Boundary punctuation can be untimed or timed well past the last spoken word.
+    // Keep standalone punctuation events intact for consumers that display them.
+    const words = tokens.filter((token) => /[\p{L}\p{N}]/u.test(tokenText(token)));
+    const span = words.length ? words : tokens;
+    const first = span[0];
+    const last = span[span.length - 1];
     const startMs = tokenTime(first?.start_ms);
     return {
       text: tokens.map(tokenText).join(''),

@@ -217,8 +217,8 @@ importers:
         specifier: file:../../packages/oauth/releases/0.3.0/package.tgz
         version: file:packages/oauth/releases/0.3.0/package.tgz
       '@deepflywheel/speech':
-        specifier: file:../../packages/speech/releases/0.7.0/package.tgz
-        version: file:packages/speech/releases/0.7.0/package.tgz
+        specifier: file:../../packages/speech/releases/0.8.0/package.tgz
+        version: file:packages/speech/releases/0.8.0/package.tgz
       '@pressay/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -362,8 +362,8 @@ importers:
         specifier: ^7.29.17
         version: 7.29.17
       '@deepflywheel/speech':
-        specifier: file:../../packages/speech/releases/0.7.0/package.tgz
-        version: file:packages/speech/releases/0.7.0/package.tgz
+        specifier: file:../../packages/speech/releases/0.8.0/package.tgz
+        version: file:packages/speech/releases/0.8.0/package.tgz
       '@lodev09/react-native-true-sheet':
         specifier: 4.1.2
         version: 4.1.2(1f329c390e0cd63e36890225696894c4)
@@ -552,8 +552,8 @@ importers:
         specifier: file:../../packages/oauth/releases/0.3.0/package.tgz
         version: file:packages/oauth/releases/0.3.0/package.tgz
       '@deepflywheel/speech':
-        specifier: file:../../packages/speech/releases/0.7.0/package.tgz
-        version: file:packages/speech/releases/0.7.0/package.tgz
+        specifier: file:../../packages/speech/releases/0.8.0/package.tgz
+        version: file:packages/speech/releases/0.8.0/package.tgz
       '@fastify/cors':
         specifier: ^11.4.3
         version: 11.4.3
@@ -729,8 +729,8 @@ importers:
   packages/contracts:
     dependencies:
       '@deepflywheel/speech':
-        specifier: file:../speech/releases/0.7.0/package.tgz
-        version: file:packages/speech/releases/0.7.0/package.tgz
+        specifier: file:../speech/releases/0.8.0/package.tgz
+        version: file:packages/speech/releases/0.8.0/package.tgz
       semver:
         specifier: ^7.8.6
         version: 7.8.6
@@ -801,8 +801,8 @@ importers:
   packages/speech-client:
     dependencies:
       '@deepflywheel/speech':
-        specifier: file:../speech/releases/0.7.0/package.tgz
-        version: file:packages/speech/releases/0.7.0/package.tgz
+        specifier: file:../speech/releases/0.8.0/package.tgz
+        version: file:packages/speech/releases/0.8.0/package.tgz
       '@pressay/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -2161,10 +2161,10 @@ packages:
     version: 0.1.0
     engines: {node: '>=24.15.0'}
 
-  '@deepflywheel/speech@file:packages/speech/releases/0.7.0/package.tgz':
-    resolution: {integrity: sha512-M/GSy1c3M50yXYcYCedY2lGq3ZlCOztAc1awStUWrpzbJJ4O8EDMh6BRQ8eEFrUbyjiNhdbIN9G1K4BswNpkOw==, tarball: file:packages/speech/releases/0.7.0/package.tgz}
-    version: 0.7.0
-    engines: {node: '>=24.15.0'}
+  '@deepflywheel/speech@file:packages/speech/releases/0.8.0/package.tgz':
+    resolution: {integrity: sha512-IgMpfsVqp50zu3E6MqanbBT9Q9wdNoXJldOymF6Y+O+87ftxFmzsL65MP+993D9GW6FYZhfETlCtQxgwzF6+gA==, tarball: file:packages/speech/releases/0.8.0/package.tgz}
+    version: 0.8.0
+    engines: {node: '>=26.14.0'}
 
   '@egjs/hammerjs@2.0.17':
     resolution: {integrity: sha512-XQsZgjm2EcVUiZQf11UBJQfmZeEmOW8DpI1gsFeln6w0ae0ii4dMQEQ0kjl6DspdWX1aGY1/loyXnP0JS06e/A==}
@@ -12578,7 +12578,7 @@ snapshots:
 
   '@deepflywheel/ports@file:packages/ports/releases/0.1.0/package.tgz': {}
 
-  '@deepflywheel/speech@file:packages/speech/releases/0.7.0/package.tgz':
+  '@deepflywheel/speech@file:packages/speech/releases/0.8.0/package.tgz':
     dependencies:
       codec-parser: 2.5.0
       ws: 8.23.0

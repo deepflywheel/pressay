@@ -54,7 +54,9 @@ export function createPcmSpeechStream(
     if (ended) return;
     ended = true;
     free();
-    const incomplete = summary.reason === 'finalized' && summary.audioBytes !== encodedBytes;
+    const incomplete =
+      (summary.reason === 'finalized' || summary.reason === 'finish_timeout') &&
+      summary.audioBytes !== encodedBytes;
     options.handlers.onEnd?.({
       ...summary,
       audioBytes: pcmBytes,

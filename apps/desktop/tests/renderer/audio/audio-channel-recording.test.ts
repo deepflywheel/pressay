@@ -39,6 +39,73 @@ describe('桌面完整录音与文件恢复', () => {
       })),
     };
   }
+  it.each(['covered', 'missing tail', 'missing event', 'empty', 'late end'] as const)(
+    'segmented timeout with %s checks the receipt before choosing one path',
+    async (kind) => {
+      const events = recordingCallbacks();
+      events.onFileRecovery.mockImplementation(() => new Promise(() => {}));
+      const channel = new AudioChannel(null, events as AudioChannelCallbacks);
+      channel.confirmRecording();
+      const t = ticket('bailian');
+      t.config.flow = 'segmented';
+      const connected = channel.connect(t);
+      const socket = await establish();
+      await connected;
+      for (let i = 0; i < 50; i++) frame(channel);
+      const finalCount = kind === 'empty' ? 0 : 1;
+      if (finalCount)
+        speech.emit({
+          runId: 'run-1',
+          type: 'final',
+          sequence: 1,
+          text: '完整',
+          startMs: 200,
+          endMs: kind === 'missing tail' ? 500 : 1200,
+        });
+      const audioBytes = 50 * 640 + 12800;
+      const end = () =>
+        speech.emit({
+          runId: 'run-1',
+          type: 'end',
+          summary: {
+            event: 'speech_end',
+            reason: 'finish_timeout',
+            durationMs: 1500,
+            audioBytes,
+            finalCount,
+          },
+        });
+      let finishBudget = 0;
+      window.pressay.voice.finishSpeech = async (_, budget) => {
+        finishBudget = budget;
+        if (kind !== 'late end') end();
+        return {
+          result: 'timeout' as const,
+          audioBytes,
+          finalCount,
+          partialCount: kind === 'missing event' ? 1 : 0,
+        };
+      };
+      channel.stop();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(finishBudget).toBe(500);
+      if (kind === 'late end') end();
+      if (kind === 'missing event' || kind === 'missing tail')
+        expect(events.onRuntime).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: 'recovery_decision',
+            action: 'file_recovery',
+            reason: kind === 'missing event' ? 'receipt_mismatch' : 'deadline_tail',
+          }),
+        );
+      const safe = kind === 'covered' || kind === 'late end';
+      expect(events.onFileRecovery).toHaveBeenCalledTimes(safe ? 0 : 1);
+      const stops = socket.sent.map((v) => JSON.parse(String(v))).filter((v) => v.type === 'stop');
+      expect(stops).toHaveLength(safe ? 1 : 0);
+      if (safe) expect(stops[0].completion).toBe('deadline');
+      channel.dispose();
+    },
+  );
   it.each([
     '缺尾',
     '静音',
@@ -110,6 +177,7 @@ describe('桌面完整录音与文件恢复', () => {
     );
     if (['事件乱序', '漏事件', '字节不符', '回执完整'].includes(kind))
       window.pressay.voice.finishSpeech = async () => ({
+        result: 'finalized',
         audioBytes: 406 * 640 + 12800 - (kind === '字节不符' ? 640 : 0),
         finalCount: kind === '漏事件' ? 2 : 1,
         partialCount: 0,

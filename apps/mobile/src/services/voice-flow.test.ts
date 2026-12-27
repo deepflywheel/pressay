@@ -245,7 +245,18 @@ describe('VoiceRun Provider-Direct', () => {
     await run.start();
     const socket = await readySocket();
     await vi.waitFor(() => expect(mocks.streams).toHaveLength(1));
-    vi.mocked(mocks.streams[0]!.finish).mockResolvedValueOnce('timeout');
+    vi.mocked(mocks.streams[0]!.finish).mockImplementationOnce(async () => {
+      const audioBytes = vi
+        .mocked(mocks.streams[0]!.sendAudio)
+        .mock.calls.reduce((total, [bytes]) => total + bytes.byteLength, 0);
+      mocks.handlers[0]?.onEnd?.({
+        reason: 'finish_timeout',
+        audioBytes,
+        durationMs: 500,
+        finalCount: 1,
+      });
+      return 'timeout';
+    });
     mocks.handlers[0]?.onFinal?.({ text: '稳定原文' });
     mocks.handlers[0]?.onPartial?.({ text: '临时尾部' });
     await run.stop();
