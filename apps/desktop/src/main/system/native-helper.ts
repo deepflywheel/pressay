@@ -112,6 +112,8 @@ export interface TextInsertionResult {
   readonly reason: TextInsertionReason | null;
   /** The native helper has already put the fallback text on the clipboard. */
   readonly clipboardCopied?: boolean;
+  readonly stage?: string;
+  readonly waited?: boolean;
   /** Identity of the input box frozen by the native helper before successful pasting; for local learning only. */
   readonly observationTargetId?: string;
   /** Time taken for security input box validation before pressing the button. */
@@ -499,12 +501,14 @@ export class NativeHelper extends EventEmitter {
     {
       expectedTargetId,
       expectedWindowId,
+      expectedAppPid,
       requireEmptySelection,
       expectedSelection,
       captureObservationTarget,
     }: {
       expectedTargetId?: string;
       expectedWindowId?: string;
+      expectedAppPid?: number;
       requireEmptySelection?: boolean;
       expectedSelection?: string;
       captureObservationTarget?: boolean;
@@ -516,6 +520,7 @@ export class NativeHelper extends EventEmitter {
         {
           text,
           ...(expectedTargetId ? { expectedTargetId } : {}),
+          ...(expectedAppPid ? { expectedAppPid } : {}),
           ...(expectedWindowId ? { expectedWindowId } : {}),
           ...(requireEmptySelection ? { requireEmptySelection: true } : {}),
           ...(expectedSelection === undefined ? {} : { expectedSelection }),
@@ -535,6 +540,8 @@ export class NativeHelper extends EventEmitter {
       return {
         inserted,
         reason,
+        ...(typeof data['stage'] === 'string' ? { stage: data['stage'] } : {}),
+        ...(data['waited'] === true ? { waited: true } : {}),
         ...(reason === 'paste_not_consumed' && data['clipboardCopied'] === true
           ? { clipboardCopied: true }
           : {}),

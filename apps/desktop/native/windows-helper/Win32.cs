@@ -138,13 +138,25 @@ internal static class Win32
     [DllImport("user32.dll", SetLastError = true)]
     private static extern int CountClipboardFormats();
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsClipboardFormatAvailable(uint format);
+
     internal static bool IsClipboardEmpty(IntPtr owner)
     {
         if (!OpenClipboardWithRetry(owner)) return false;
         try
         {
             Marshal.SetLastPInvokeError(0);
-            return CountClipboardFormats() == 0 && Marshal.GetLastPInvokeError() == 0;
+            var count = CountClipboardFormats();
+            if (count == 0) return Marshal.GetLastPInvokeError() == 0;
+            // An empty OLE clipboard can retain just its two bookkeeping formats.
+            // Never discard a third representation or a live owner's promise.
+            if (count != 2 || GetClipboardOwner() != IntPtr.Zero) return false;
+            var dataObject = RegisterClipboardFormat("DataObject");
+            var privateData = RegisterClipboardFormat("Ole Private Data");
+            return dataObject != 0 && privateData != 0 && dataObject != privateData &&
+                IsClipboardFormatAvailable(dataObject) && IsClipboardFormatAvailable(privateData);
         }
         finally { CloseClipboard(); }
     }
@@ -350,6 +362,50 @@ internal static class Win32
         return new PasteTarget(foreground, info.Focus);
     }
 
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern IntPtr EditMessage(
+        IntPtr window, uint message, UIntPtr parameter, string? text, uint flags, uint timeout, out UIntPtr result);
+
+    // A RichEdit copy can advertise an unreadable enterprise data marker. Never
+    // drop that marker or replace the clipboard. Use only a native, undoable
+    // insertion at a verified empty caret, never an unverified second attempt.
+    internal static bool HasProtectionMarker()
+    {
+        var format = RegisterClipboardFormat("EnterpriseDataProtectionId");
+        return format != 0 && IsClipboardFormatAvailable(format);
+    }
+
+    internal static bool InsertAtRichEditCaret(PasteTarget target, string text, Func<bool> active)
+    {
+        const uint getSelection = 0xB0, replaceSelection = 0xC2, getLimit = 0xD5, getLength = 0x0E;
+        const uint abortIfHung = 2;
+        const long passwordOrReadOnlyOrDisabled = 0x20 | 0x800 | 0x08000000;
+        var name = new StringBuilder(256);
+        if (GetClassName(target.Focus, name, name.Capacity) == 0 ||
+            name.ToString() is not ("RichEditD2DPT" or "RichEditD2D" or "RICHEDIT50W") ||
+            text.Length is 0 or >= 65535 || text.IndexOfAny(['\r', '\n', '\0']) >= 0) return false;
+
+        long Read(uint message) =>
+            EditMessage(target.Focus, message, UIntPtr.Zero, null, abortIfHung, 100, out var value) != IntPtr.Zero
+                ? (long)value.ToUInt64() : -1;
+        bool Writable()
+        {
+            var style = GetWindowLongPtr(target.Focus, -16).ToInt64();
+            return style != 0 && (style & passwordOrReadOnlyOrDisabled) == 0;
+        }
+        var length = Read(getLength);
+        var limit = Read(getLimit);
+        var selection = Read(getSelection);
+        var caret = selection & 0xFFFF;
+        if (length < 0 || caret > length || selection >> 16 != caret ||
+            length + text.Length > limit || caret + text.Length >= 65535 ||
+            !Writable() || Read(getSelection) != selection || CurrentPasteTarget() != target || !active()) return false;
+        if (EditMessage(target.Focus, replaceSelection, (UIntPtr)1, text, abortIfHung, 500, out _) == IntPtr.Zero)
+            return false;
+        var end = caret + text.Length;
+        return Read(getLength) == length + text.Length && Read(getSelection) == (end | (end << 16));
+    }
+
     internal static bool TrySendClipboardMessage(uint message, PasteTarget target, Func<bool> active)
     {
         const uint abortIfHung = 0x0002;
@@ -365,8 +421,30 @@ internal static class Win32
         return true;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo { public uint Size; public uint Tick; }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
+
+    internal static uint? LastInputTick()
+    {
+        var info = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        return GetLastInputInfo(ref info) ? info.Tick : null;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
+
+    // Sample both sides via the aggregate Shift/Ctrl/Alt keys and both Windows keys.
+    // Never synthesize a release of a key the user is physically holding.
+    internal static bool PasteModifierHeld() =>
+        GetAsyncKeyState(0x10) < 0 || GetAsyncKeyState(0x11) < 0 || GetAsyncKeyState(0x12) < 0 ||
+        GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0;
+
     internal static bool SendChord(ushort modifier, ushort key)
     {
+        if (PasteModifierHeld()) return false;
         var inputs = new[]
         {
             KeyInput(new KeyboardReplayEvent(modifier, 0, false, false)),

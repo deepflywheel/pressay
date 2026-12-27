@@ -27,12 +27,21 @@ struct CommandChord {
     self.commandUp = commandUp
   }
 
+  private static let blocking: CGEventFlags = [
+    .maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn,
+  ]
+
+  // Only a trailing Fn release is eligible. Never wait out a user's shortcut.
+  static func hasOnlyFn(_ flags: CGEventFlags = CGEventSource.flagsState(.hidSystemState)) -> Bool {
+    flags.intersection(blocking) == .maskSecondaryFn
+  }
+
   func postIfIdle(
     modifiers: CGEventFlags = CGEventSource.flagsState(.hidSystemState),
     post: (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }
   ) -> Bool {
     // Never release a user's modifier or turn a paste into a different shortcut.
-    guard modifiers.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn]).isEmpty
+    guard modifiers.intersection(Self.blocking).isEmpty
     else { return false }
     let baseline = modifiers.intersection(.maskAlphaShift)
     let leftCommand = CGEventFlags(rawValue: UInt64(NX_DEVICELCMDKEYMASK))

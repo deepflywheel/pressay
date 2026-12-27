@@ -4,6 +4,15 @@ import CoreGraphics
 @main
 enum CommandChordProbe {
   static func main() {
+    // Only Fn on its own (optionally with Caps Lock) can defer delivery.
+    precondition(CommandChord.hasOnlyFn(.maskSecondaryFn))
+    precondition(CommandChord.hasOnlyFn([.maskSecondaryFn, .maskAlphaShift]))
+    precondition(!CommandChord.hasOnlyFn([]))
+    for other: CGEventFlags in [.maskCommand, .maskShift, .maskAlternate, .maskControl] {
+      precondition(!CommandChord.hasOnlyFn(other))
+      precondition(!CommandChord.hasOnlyFn([.maskSecondaryFn, other]))
+    }
+
     // A stateful receiver relies on flagsChanged and the physical side bit.
     for baseline: CGEventFlags in [[], .maskAlphaShift] {
       let chord = CommandChord(key: CGKeyCode(kVK_ANSI_V))!

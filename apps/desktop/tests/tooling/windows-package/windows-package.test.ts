@@ -1205,3 +1205,90 @@ it('Windows 备份后在 MTA 重验控件与选区，STA 交付前再次检查�
     /Win32.IsClassicEdit\(target.Focus\)\s*\? !Win32.TrySendClipboardMessage[\s\S]*?: !CanCommit\(\) \|\| !Win32.SendChord/,
   );
 });
+
+it('Windows accepts only an ownerless OLE metadata pair as empty when native formats remain', () => {
+  const win32 = readFileSync(path.join(appRoot, 'native/windows-helper/Win32.cs'), 'utf8');
+  expect(win32).toContain('count != 2 || GetClipboardOwner() != IntPtr.Zero');
+  expect(win32).toContain('RegisterClipboardFormat("DataObject")');
+  expect(win32).toContain('RegisterClipboardFormat("Ole Private Data")');
+  expect(win32).toContain(
+    'IsClipboardFormatAvailable(dataObject) && IsClipboardFormatAvailable(privateData)',
+  );
+});
+
+it('Windows rechecks held modifiers before posting and requires stable focus for unattributed reads', () => {
+  const program = readFileSync(path.join(appRoot, 'native/windows-helper/Program.cs'), 'utf8');
+  const injector = readFileSync(
+    path.join(appRoot, 'native/windows-helper/TextInjector.cs'),
+    'utf8',
+  );
+  const win32 = readFileSync(path.join(appRoot, 'native/windows-helper/Win32.cs'), 'utf8');
+  expect(program).toMatch(
+    /Win32\.PasteModifierHeld\(\)[\s\S]*Thread\.Sleep\(60\)[\s\S]*FocusContext\.Snapshot\(\)[\s\S]*TextInjector\.Insert\(/,
+  );
+  expect(win32).toMatch(
+    /bool SendChord\([\s\S]*if \(PasteModifierHeld\(\)\) return false;[\s\S]*return SendKeyboardInputs/,
+  );
+  expect(injector).toMatch(
+    /reader\.ProcessId is null[\s\S]*Win32\.CurrentPasteTarget\(\) != paste\.Target[\s\S]*Win32\.SetClipboardText/,
+  );
+});
+
+it('Chromium group editors need a single explicitly writable selection, after protected and read-only checks', () => {
+  const focus = readFileSync(path.join(appRoot, 'native/windows-helper/FocusContext.cs'), 'utf8');
+  expect(focus).toMatch(
+    /current\.IsPassword[\s\S]*Current\.IsReadOnly[\s\S]*current\.ControlType == ControlType\.Group[\s\S]*ranges\.Length == 1 && Equals\(ranges\[0\]\.GetAttributeValue\(TextPattern\.IsReadOnlyAttribute\), false\)/,
+  );
+});
+
+it('RichEdit recovery requires a stable plain dictation caret and verifies the undoable edit without reading text', () => {
+  const program = readFileSync(path.join(appRoot, 'native/windows-helper/Program.cs'), 'utf8');
+  const win32 = readFileSync(path.join(appRoot, 'native/windows-helper/Win32.cs'), 'utf8');
+  expect(program).toMatch(
+    /archive is null && originalSequence != 0[\s\S]*!requireEmptySelection && expectedSelection is null[\s\S]*Win32.HasProtectionMarker\(\)[\s\S]*Win32.GetClipboardSequenceNumber\(\) == originalSequence[\s\S]*Win32.InsertAtRichEditCaret[\s\S]*return;/,
+  );
+  const direct = win32.slice(
+    win32.indexOf('internal static bool InsertAtRichEditCaret'),
+    win32.indexOf('internal static bool TrySendClipboardMessage'),
+  );
+  expect(direct).toMatch(
+    /selection >> 16 != caret[\s\S]*!Writable\(\)[\s\S]*CurrentPasteTarget\(\) != target \|\| !active\(\)[\s\S]*replaceSelection, \(UIntPtr\)1, text[\s\S]*Read\(getLength\) == length \+ text.Length && Read\(getSelection\)/,
+  );
+  expect(direct).not.toMatch(/GetWindowText|GetClipboardData|SendChord|EmptyClipboard/);
+});
+
+it('only the initial context can wait for a Chromium host to expose its writable descendant', () => {
+  const program = readFileSync(path.join(appRoot, 'native/windows-helper/Program.cs'), 'utf8');
+  const focus = readFileSync(path.join(appRoot, 'native/windows-helper/FocusContext.cs'), 'utf8');
+  expect(program.match(/settleChromium: true/g)).toHaveLength(1);
+  expect(program).toMatch(
+    /case "context":\s+HelperProtocol.Result\(id, FocusContext.Snapshot\(settleChromium: true\)/,
+  );
+  expect(focus).toMatch(
+    /!element.TryGetCurrentPattern\(ValuePattern.Pattern[\s\S]*!element.TryGetCurrentPattern\(TextPattern.Pattern[\s\S]*Thread.Sleep\(80\)[\s\S]*refreshed.Current.ProcessId == element.Current.ProcessId[\s\S]*EvidenceForElement\(refreshed\) == EditableFocusEvidence.Editable[\s\S]*Win32.CurrentPasteTarget\(\) == original && Win32.LastInputTick\(\) == tick/,
+  );
+});
+
+it('keeps clipboard restoration alive but avoids invalidating a backup during a bounded handoff', () => {
+  const source = readFileSync(path.join(appRoot, 'native/windows-helper/TextInjector.cs'), 'utf8');
+  expect(source).toMatch(
+    /Win32.GetClipboardOwner\(\) == owner\)\s*\{[\s\S]*inherited.HandoffUntil = Environment.TickCount64 \+ 200;\s*return inherited.Archived/,
+  );
+  expect(source).toContain(
+    'Environment.TickCount64 < pending.HandoffUntil && DateTime.UtcNow < restoreDeadline',
+  );
+  expect(source).toContain('Win32.GetClipboardSequenceNumber() != backup.Sequence');
+});
+
+it('keeps an anonymous read available until restoration and revalidates the restored sequence on the worker', () => {
+  const program = readFileSync(path.join(appRoot, 'native/windows-helper/Program.cs'), 'utf8');
+  const source = readFileSync(path.join(appRoot, 'native/windows-helper/TextInjector.cs'), 'utf8');
+  expect(source).toMatch(
+    /paste.ReaderApp is "none" or "unknown"[\s\S]*pending.AnonymousRead = new\(TaskCreationOptions.RunContinuationsAsynchronously\)/,
+  );
+  expect(source).toContain('pending.AnonymousRead?.TrySetResult(restoredSequence)');
+  expect(source).toContain('Finish(Win32.GetClipboardSequenceNumber())');
+  expect(program).toMatch(
+    /OnHookThread\(TextInjector.PendingAnonymousRead\);[\s\S]*!priorRead.Wait\(800\)[\s\S]*!Active\(\) \|\| !ValidWindow\(\)[\s\S]*priorRead.Result != Win32.GetClipboardSequenceNumber\(\)[\s\S]*TextInjector.Prepare\([\s\S]*archive\?\.Sequence != originalSequence[\s\S]*TextInjector.Insert\(/,
+  );
+});

@@ -16,6 +16,7 @@ import {
   type FocusTargetSnapshot,
 } from './focus-target.js';
 import { hostGateway } from '../system/host-gateway.js';
+import { recordDeliveryIssue } from '../diagnostics/delivery-diagnostics.js';
 import { logger } from '../diagnostics/logger.js';
 import { nativeHelper, type TextInsertionResult } from '../system/native-helper.js';
 import {
@@ -66,7 +67,11 @@ type DeliveryAbortCause = 'aborted' | 'voided' | 'superseded' | 'run-ended';
 export interface DeliveryAttempt {
   readonly initialSelectionEmpty: boolean;
   commandTargetId?: string;
-  windowsTarget?: { expectedWindowId?: string; expectedTargetId?: string };
+  dispatchTarget?: {
+    expectedAppPid?: number;
+    expectedWindowId?: string;
+    expectedTargetId?: string;
+  };
   commandContext?: ReturnType<typeof writingContext>;
   readonly outcome: RunOutcome;
   readonly target: FocusTargetSnapshot | null;
@@ -198,7 +203,7 @@ export class VoiceDelivery {
     if (result.inserted) {
       this.effects.markDeliveryTime(outcome.runId);
       this.effects.recordHistory(outcome, 'inserted', preflight.appName);
-      // Only oral direct writing of window opening: The command mode change refers to the content, not mishearing.
+      // Observe only a successful dictation, never command-mode edits.
       if (captureObservationTarget && result.observationTargetId) {
         void dictionaryObservation.open({
           insertedText: text,
@@ -210,7 +215,7 @@ export class VoiceDelivery {
       return { outcome: 'inserted' };
     }
     // The native clipboard guard rejected the write. Retrying via Electron would overwrite user data.
-    if (result.reason === 'clipboard_protected') {
+    if (result.reason === 'clipboard_protected' || result.reason === 'helper_error') {
       return this.blockedDelivery(outcome, preflight.appName, preflight.explicitlyNonEditable);
     }
     return this.copyFallback(
@@ -284,6 +289,7 @@ export class VoiceDelivery {
     appName: string | null,
     nonEditable: boolean,
   ): DeliveryResult {
+    recordDeliveryIssue('clipboard-write-failed');
     this.effects.markDeliveryTime(outcome.runId);
     const practice = this.isPractice(outcome);
     const historyId = practice ? undefined : this.effects.recordHistory(outcome, 'failed', appName);
@@ -312,6 +318,7 @@ export class VoiceDelivery {
     clipboardCopied = false,
   ): DeliveryResult {
     try {
+      if (reason !== 'injection-failed') recordDeliveryIssue(reason);
       if (!clipboardCopied) hostGateway.writeClipboard(outcome.text);
       if (!nonEditable) this.effects.markDeliveryTime(outcome.runId);
     } catch (error) {
@@ -362,7 +369,7 @@ export class VoiceDelivery {
         ok: true;
         /** Helper reported editable=false: Windows is clearly read-only, while macOS does not have a clear status. */
         explicitlyNonEditable: boolean;
-        /** Clearly read-only under three-state reporting (currently only for Windows helper, no editable option available). */
+        /** Only explicit read-only evidence blocks dictation. Opaque macOS editors remain eligible. */
         readOnlyFocus: boolean;
         target: FocusTargetSnapshot | null;
         appName: string | null;
@@ -396,19 +403,26 @@ export class VoiceDelivery {
       return { ok: false, reason: block, appName };
     if (block === 'pressay') return { ok: false, reason: 'pressay-surface', appName };
     if (block === 'no-external-app') return { ok: false, reason: 'target-lost', appName };
+    if (process.platform === 'darwin' && observation.appPid) {
+      attempt.dispatchTarget = {
+        expectedAppPid: observation.appPid,
+        ...(observation.target ? { expectedTargetId: observation.target.id } : {}),
+      };
+    }
     if (process.platform === 'win32') {
-      attempt.windowsTarget = {
+      attempt.dispatchTarget = {
         ...(typeof raw['windowId'] === 'string' ? { expectedWindowId: raw['windowId'] } : {}),
         ...(typeof raw['focusTargetId'] === 'string'
           ? { expectedTargetId: raw['focusTargetId'] }
           : {}),
       };
     }
-    const explicitlyNonEditable = raw['editable'] === false;
+    const explicitlyNonEditable = raw['editable'] === false || raw['readOnly'] === true;
     return {
       ok: true,
       explicitlyNonEditable,
-      readOnlyFocus: explicitlyNonEditable && process.platform === 'win32',
+      readOnlyFocus:
+        raw['readOnly'] === true || (explicitlyNonEditable && process.platform === 'win32'),
       target: observation.target,
       appName,
     };
@@ -423,14 +437,22 @@ export class VoiceDelivery {
       text,
       attempt.commandTargetId
         ? {
-            ...attempt.windowsTarget,
+            ...attempt.dispatchTarget,
             expectedTargetId: attempt.commandTargetId,
             ...(attempt.outcome.delivery === 'replace'
               ? { expectedSelection: attempt.outcome.selection ?? '' }
               : { requireEmptySelection: true }),
           }
-        : { ...attempt.windowsTarget, captureObservationTarget },
+        : { ...attempt.dispatchTarget, captureObservationTarget },
     );
+    if (
+      !result.inserted ||
+      result.waited ||
+      result.stage === 'reader_unknown' ||
+      result.renderFailures
+    ) {
+      recordDeliveryIssue(result);
+    }
     logger.event(result.inserted ? 'info' : 'warn', {
       eventName: 'voice.delivery.injection',
       ...(attempt.outcome.runId ? { operationId: attempt.outcome.runId } : {}),

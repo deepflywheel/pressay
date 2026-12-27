@@ -60,6 +60,7 @@ enum FocusContext {
     }
     payload["secure"] = isSecure(element)
     payload["editable"] = isEditable(element)
+    if isReadOnlyWebInput(element) { payload["readOnly"] = true }
     return payload
   }
 
@@ -179,6 +180,25 @@ enum FocusContext {
     // Contenteditable and custom rich text may use roles like Group, but this exposes the set selection range.
     // This question only checks whether the property can be set, without reading the selection or text.
     return isAttributeSettable(element, kAXSelectedTextRangeAttribute)
+  }
+
+  // WebKit leaves the selection writable even for a readonly HTML input.
+  // Check only capability metadata. AXValue is never fetched, and an absent
+  // attribute or an opaque/native editor is not proof of read-only focus.
+  static func isReadOnlyWebInput(_ element: AXUIElement) -> Bool {
+    guard let role = stringAttribute(element, kAXRoleAttribute),
+          role == kAXTextFieldRole || role == kAXTextAreaRole,
+          boolAttribute(element, "AXRequired") != nil else { return false }
+    var writable = DarwinBoolean(false)
+    guard AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &writable) == .success,
+          !writable.boolValue else { return false }
+    var node = parent(of: element)
+    for _ in 0 ..< maxTraversalDepth {
+      guard let ancestor = node else { break }
+      if stringAttribute(ancestor, kAXRoleAttribute) == "AXWebArea" { return true }
+      node = parent(of: ancestor)
+    }
+    return false
   }
 
   /// The last checkpoint before delivery: The security input fields must never be filled with.
