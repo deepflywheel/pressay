@@ -402,14 +402,18 @@ export class AudioChannel {
     }
   }
 
-  private rejectIncomplete(): void {
+  private rejectIncomplete(reason: VoiceRecoveryReason = 'known_gap'): void {
     if (this.closed || this.asrWinner) return;
     this.unsafeRealtime = true;
     this.knownAudioGap = true;
     this.reportRealtimeAsr(this.realtimeAsrStep, 'incomplete');
+    this.reportRecoveryDecision(
+      'asr_finish',
+      reason,
+      this.canRecoverFile ? 'file_recovery' : 'fail',
+    );
     if (this.canRecoverFile) this.useFileOnly();
     else {
-      this.reportRecoveryDecision('asr_finish', 'audio_mismatch', 'fail');
       this.finishWithError(SERVICE_FAILURE_MESSAGE, true, 'upstream_unavailable');
     }
   }
@@ -1072,7 +1076,7 @@ export class AudioChannel {
           receipt.audioBytes === this.submittedAudioBytes &&
           receipt.finalCount === finalCount &&
           receipt.partialCount === partialCount
-          ? 'finalized'
+          ? receipt.result
           : 'incomplete';
       },
       abort: () => {
@@ -1150,9 +1154,13 @@ export class AudioChannel {
     }
     if (event.summary.errorCode === 'audio_encoding_failed') this.audioEncodingFailed = true;
     this.reportDiagnostic(event.summary);
-    if (event.summary.reason === 'finalized') {
+    // The end event can precede the IPC reply. Only the receipt verifies event delivery.
+    if (
+      event.summary.reason === 'finalized' ||
+      (event.summary.reason === 'finish_timeout' && this.ticket?.config.flow)
+    ) {
       if (this.asrFinishStartedAt === null || event.summary.audioBytes !== this.submittedAudioBytes)
-        this.rejectIncomplete();
+        this.rejectIncomplete('audio_mismatch');
       return;
     }
     if (!ready && event.summary.reason !== 'aborted') {
@@ -1638,13 +1646,16 @@ export class AudioChannel {
     )
       return;
     const deadline = result === 'timeout' && !!this.ticket?.config.flow;
-    if (
-      result === 'incomplete' ||
-      ((result === 'finalized' || deadline) &&
-        this.coverage.unsafe(deadline, this.segmentedPendingText))
-    ) {
-      this.rejectIncomplete();
+    if (result === 'incomplete') {
+      this.rejectIncomplete('receipt_mismatch');
       return;
+    }
+    if (result === 'finalized' || deadline) {
+      const reason = this.coverage.rejectionReason(deadline, this.segmentedPendingText);
+      if (reason) {
+        this.rejectIncomplete(reason);
+        return;
+      }
     }
     // By the deadline, there are no deliverables available on this machine (stable transcription, temporary tail, confirmed snapshot): No real-time winner is recognized.
     // Abrupt termination due to completion failure, to be handed over to file recognition for recovery, to avoid direct failure and loss of recording.

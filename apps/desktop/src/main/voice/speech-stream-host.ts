@@ -223,11 +223,12 @@ export class SpeechStreamHost {
     const active = this.activeStreams.get(runId);
     if (!active || active.ownerId !== ownerId) return 'closed' as const;
     const result = await this.finish(ownerId, runId, timeoutMs);
-    if (result !== 'finalized') return result;
+    if (result === 'closed') return result;
     if (active.receipt.gap) return 'incomplete' as const;
     const { summary, partialCount } = active.receipt;
-    if (summary?.reason !== 'finalized') return 'closed' as const;
-    return { audioBytes: summary.audioBytes, finalCount: summary.finalCount, partialCount };
+    if (summary?.reason !== (result === 'timeout' ? 'finish_timeout' : 'finalized'))
+      return 'incomplete' as const;
+    return { result, audioBytes: summary.audioBytes, finalCount: summary.finalCount, partialCount };
   }
 
   finish(ownerId: number, runId: string, timeoutMs: number) {

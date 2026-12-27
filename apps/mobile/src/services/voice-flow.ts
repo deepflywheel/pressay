@@ -688,7 +688,11 @@ export class VoiceRun {
             },
             onEnd: (summary) => {
               if (!current()) return;
-              if (summary.reason === 'finalized') {
+              // finish() owns the segmented deadline decision after this synchronous callback.
+              if (
+                summary.reason === 'finalized' ||
+                (summary.reason === 'finish_timeout' && this.segmentedFlow)
+              ) {
                 if (!this.stopStarted || summary.audioBytes !== this.submittedAudioBytes) {
                   this.rejectIncomplete();
                 }

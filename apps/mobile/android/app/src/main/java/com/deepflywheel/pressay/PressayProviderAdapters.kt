@@ -93,6 +93,7 @@ class SonioxAdapter : ProviderAdapter {
   override val supportsAudioProgress = true
   override val readyOnOpen = true
   override val networkFrameBytes = ProviderAdapters.DEFAULT_FRAME_BYTES
+  private val spoken = Regex("[\\p{L}\\p{N}]")
   private val finalLanguageWeights = mutableMapOf<String, Int>()
   private var previewLanguageWeights = mapOf<String, Int>()
 
@@ -129,8 +130,9 @@ class SonioxAdapter : ProviderAdapter {
     val tokens = message.optJSONArray("tokens") ?: JSONArray()
     val finals = StringBuilder()
     val partials = StringBuilder()
-    var finalStartMs = 0.0
+    var finalStartMs: Double? = null
     var finalEndMs = 0.0
+    var partialStartMs: Double? = null
     var partialEndMs: Double? = null
     var finalized = message.optBoolean("finished")
     val nextPreviewWeights = mutableMapOf<String, Int>()
@@ -142,12 +144,17 @@ class SonioxAdapter : ProviderAdapter {
       if (isControlToken(text)) continue
       val language = token.optString("language").takeIf { it.isNotBlank() }
       if (isFinal) {
-        if (finals.isEmpty()) finalStartMs = token.audioTime("start_ms") ?: 0.0
-        finalEndMs = maxOf(finalStartMs, token.audioTime("end_ms") ?: 0.0)
+        if (spoken.containsMatchIn(text)) {
+          if (finalStartMs == null) finalStartMs = token.audioTime("start_ms") ?: 0.0
+          finalEndMs = maxOf(finalStartMs, token.audioTime("end_ms") ?: 0.0)
+        }
         finals.append(text)
         addLanguageWeight(finalLanguageWeights, language, text)
       } else {
-        partialEndMs = token.audioTime("end_ms") ?: partialEndMs
+        if (spoken.containsMatchIn(text)) {
+          if (partialStartMs == null) partialStartMs = token.audioTime("start_ms") ?: 0.0
+          partialEndMs = maxOf(partialStartMs, token.audioTime("end_ms") ?: 0.0)
+        }
         partials.append(text)
         addLanguageWeight(nextPreviewWeights, language, text)
       }
@@ -166,7 +173,7 @@ class SonioxAdapter : ProviderAdapter {
       )
     }
     if (partials.isNotEmpty()) {
-      events.add(ProviderDecodeEvent.Transcript(partials.toString(), null, isFinal = false, endMs = partialEndMs))
+      events.add(ProviderDecodeEvent.Transcript(partials.toString(), null, isFinal = false, startMs = partialStartMs, endMs = partialEndMs))
     }
     val progress = message.opt("total_audio_proc_ms")
     if (progress is Number && progress.toDouble().isFinite() && progress.toDouble() >= 0) {

@@ -30,6 +30,20 @@ class ProviderConformanceTest {
     assertEquals(false, config.has("num_channels"))
   }
 
+  @Test
+  fun punctuationDoesNotShiftFinalOrPartialSpeech() {
+    for (isFinal in listOf(true, false)) {
+      val tokens = JSONArray("""[
+        {"text":" “","is_final":$isFinal},
+        {"text":"word","start_ms":200,"end_ms":1100,"is_final":$isFinal},
+        {"text":"!”","end_ms":5200,"is_final":$isFinal},
+        {"text":" ","is_final":$isFinal}
+      ]""")
+      val event = SonioxAdapter().decode(JSONObject().put("tokens", tokens)).single()
+      assertEquals(ProviderDecodeEvent.Transcript(" “word!” ", null, isFinal, 200.0, 1100.0), event)
+    }
+  }
+
   private fun input(providerSpec: JSONObject): ProviderSessionInput {
     val shared = fixture.getJSONObject("input")
     return ProviderSessionInput(

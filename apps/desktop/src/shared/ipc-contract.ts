@@ -451,6 +451,13 @@ export type VoiceRecoveryReason =
   | 'connect_failed'
   | 'send_rejected'
   | 'audio_mismatch'
+  | 'internal_gap'
+  | 'pending_preview'
+  | 'missing_timing'
+  | 'voiced_tail'
+  | 'deadline_tail'
+  | 'receipt_mismatch'
+  | 'known_gap'
   | 'stream_lost'
   | 'finish_failed'
   | 'buffer_overflow'
@@ -486,7 +493,7 @@ export type VoiceRuntimeDiagnostic =
       readonly event: 'recovery_decision';
       readonly stage: 'capture' | 'connect' | 'asr_stream' | 'asr_finish' | 'refine' | 'reconnect';
       readonly reason: VoiceRecoveryReason;
-      readonly action: 'reconnect' | 'truncate' | 'raw_recovery' | 'fail';
+      readonly action: 'reconnect' | 'truncate' | 'raw_recovery' | 'file_recovery' | 'fail';
       readonly provider?: SpeechProvider;
       readonly elapsedMs: number;
       readonly afterStop: boolean;
@@ -731,9 +738,13 @@ export interface DesktopBridge {
       timeoutMs: number,
     ): Promise<
       | 'closed'
-      | 'timeout'
       | 'incomplete'
-      | { audioBytes: number; finalCount: number; partialCount: number }
+      | {
+          result: 'finalized' | 'timeout';
+          audioBytes: number;
+          finalCount: number;
+          partialCount: number;
+        }
     >;
     abortSpeech(runId: string): void;
     onSpeechEvent(listener: (event: SpeechHostEvent) => void): () => void;
