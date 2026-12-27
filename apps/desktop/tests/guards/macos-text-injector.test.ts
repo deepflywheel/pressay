@@ -224,7 +224,7 @@ describe('文本交付', () => {
       'if let cancel = waitingForFn.removeValue(forKey: requestId) { return cancel() }',
     );
     expect(functionBody('static func insert(')).toMatch(
-      /asyncAfter\(deadline: resume\)[\s\S]*guard waitingForFn.removeValue\(forKey: requestId\) != nil else \{ return \}\s+deliver\(\)/,
+      /next <= waitLimit && CommandChord\.hasOnlyFn\(\)[\s\S]*asyncAfter\(deadline: next\)[\s\S]*guard waitingForFn.removeValue\(forKey: requestId\) != nil else \{ return \}\s+deliver\(\)/,
     );
   });
 

@@ -261,7 +261,24 @@ internal static class Program
             HelperProtocol.Result(id, new { inserted = false, reason = "target_changed" });
             return;
         }
+        var originalSequence = Win32.GetClipboardSequenceNumber();
         var archive = OnHookThread(() => TextInjector.Prepare(host!.Handle));
+        if (archive is null && originalSequence != 0 && expectedTargetId is not null && expectedWindow is not null &&
+            !requireEmptySelection && expectedSelection is null && Active() && ValidWindow() &&
+            Win32.IsClassicEdit(target!.Value.Focus) && Win32.HasProtectionMarker())
+        {
+            var current = FocusContext.Snapshot();
+            bool StillActive() => Active() && ValidWindow() && Win32.GetClipboardSequenceNumber() == originalSequence;
+            var inserted = Equals(current.GetValueOrDefault("focusTargetId"), expectedTargetId) &&
+                Equals(current.GetValueOrDefault("editable"), true) && Equals(current.GetValueOrDefault("secure"), false) &&
+                StillActive() && Win32.InsertAtRichEditCaret(target.Value, text, StillActive);
+            HelperProtocol.Result(id, new
+            {
+                inserted, stage = "direct", reason = inserted ? null : "clipboard_protected",
+                observationTargetId = inserted && observe ? expectedTargetId : null,
+            });
+            return;
+        }
         if (archive is null || !Active() || !ValidWindow())
         {
             var refusal = archive is null || !Active() ? "clipboard_protected" : "target_changed";

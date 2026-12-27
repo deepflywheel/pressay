@@ -311,8 +311,9 @@ enum TextInjector {
         deadline: deadline, frontPid: frontPid, validate: { validate() }, mark: { stage = $0 }, completion: completion)
     }
 
-    // Yield once before touching clipboard data. Never retry a posted chord or a direct edit.
-    let resume = DispatchTime.now() + .milliseconds(60)
+    // Wait briefly for a trailing release before touching clipboard data. Never retry a posted chord or a direct edit.
+    let resume = DispatchTime.now() + .milliseconds(20)
+    let waitLimit = min(resume + .milliseconds(160), deadline ?? .distantFuture)
     let canWait = !preferDirect && CommandChord.hasOnlyFn() && !IsSecureEventInputEnabled()
       && (deadline.map { resume < $0 } ?? true)
     if canWait && focused == nil { windowGuard = WindowGuard() }
@@ -322,10 +323,17 @@ enum TextInjector {
         stage = "cancelled"
         completion(.failed("clipboard_protected"), Timing(precheckMs: elapsedMs(since: precheckStart)))
       }
-      DispatchQueue.main.asyncAfter(deadline: resume) {
+      func checkRelease() {
+        guard waitingForFn[requestId] != nil else { return }
+        let next = DispatchTime.now() + .milliseconds(20)
+        if next <= waitLimit && CommandChord.hasOnlyFn() {
+          DispatchQueue.main.asyncAfter(deadline: next) { checkRelease() }
+          return
+        }
         guard waitingForFn.removeValue(forKey: requestId) != nil else { return }
         deliver()
       }
+      DispatchQueue.main.asyncAfter(deadline: resume) { checkRelease() }
     } else {
       deliver()
     }

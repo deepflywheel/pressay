@@ -1240,3 +1240,19 @@ it('Chromium group editors need a single explicitly writable selection, after pr
     /current\.IsPassword[\s\S]*Current\.IsReadOnly[\s\S]*current\.ControlType == ControlType\.Group[\s\S]*ranges\.Length == 1 && Equals\(ranges\[0\]\.GetAttributeValue\(TextPattern\.IsReadOnlyAttribute\), false\)/,
   );
 });
+
+it('RichEdit recovery requires a stable plain dictation caret and verifies the undoable edit without reading text', () => {
+  const program = readFileSync(path.join(appRoot, 'native/windows-helper/Program.cs'), 'utf8');
+  const win32 = readFileSync(path.join(appRoot, 'native/windows-helper/Win32.cs'), 'utf8');
+  expect(program).toMatch(
+    /archive is null && originalSequence != 0[\s\S]*!requireEmptySelection && expectedSelection is null[\s\S]*Win32.HasProtectionMarker\(\)[\s\S]*Win32.GetClipboardSequenceNumber\(\) == originalSequence[\s\S]*Win32.InsertAtRichEditCaret[\s\S]*return;/,
+  );
+  const direct = win32.slice(
+    win32.indexOf('internal static bool InsertAtRichEditCaret'),
+    win32.indexOf('internal static bool TrySendClipboardMessage'),
+  );
+  expect(direct).toMatch(
+    /selection >> 16 != caret[\s\S]*!Writable\(\)[\s\S]*CurrentPasteTarget\(\) != target \|\| !active\(\)[\s\S]*replaceSelection, \(UIntPtr\)1, text[\s\S]*Read\(getLength\) == length \+ text.Length && Read\(getSelection\)/,
+  );
+  expect(direct).not.toMatch(/GetWindowText|GetClipboardData|SendChord|EmptyClipboard/);
+});
