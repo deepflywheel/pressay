@@ -1539,8 +1539,14 @@ export class ImeVoiceSession {
     startMs?: number;
     endMs?: number;
   }): void {
-    const { language, ...fields } = final;
-    this.sendText({ type: 'transcript_final', ...fields, ...(language ? { language } : {}) });
+    const { text, language, startMs, endMs } = final;
+    this.sendText({
+      type: 'transcript_final',
+      text,
+      startMs,
+      endMs,
+      ...(language ? { language } : {}),
+    });
   }
 
   /** The resume cursor counts UTF-16 units and can split a provider final. */

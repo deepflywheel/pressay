@@ -58,6 +58,7 @@ guardStdio();
 
 // Must occur before the first use of single-instance locks, as well as any store/helper/window/IPC.
 const runtimeProfile = configureRuntimeProfile(app);
+if (runtimeProfile.kind === 'e2e') app.commandLine.appendSwitch('mute-audio');
 
 // Crash dump disabled: No crashReporter is initiated, resulting in no production diagnostics on the user device.
 
