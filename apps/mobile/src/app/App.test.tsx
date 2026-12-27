@@ -145,6 +145,7 @@ vi.mock('./features/history/HistoryScreen', makeScreenMock('HistoryScreen'));
 vi.mock('./screens/HomeScreen', makeScreenMock('HomeScreen'));
 vi.mock('./screens/KeyboardHandoffScreen', makeScreenMock('KeyboardHandoffScreen'));
 vi.mock('./screens/KeyboardReturnScreen', makeScreenMock('KeyboardReturnScreen'));
+vi.mock('./screens/TranslationLanguagesScreen', makeScreenMock('TranslationLanguagesScreen'));
 vi.mock('./screens/KeyboardsScreen', makeScreenMock('KeyboardsScreen'));
 vi.mock('./screens/OnboardingScreen', makeScreenMock('OnboardingScreen'));
 vi.mock('./screens/PrivacyConsentScreen', makeScreenMock('PrivacyConsentScreen'));
@@ -506,6 +507,10 @@ describe('Mobile App 路由真实 mount', () => {
 
     expect(screens(renderer)).toEqual(['OnboardingScreen']);
 
+    act(() => probes.linkListener?.({ url: 'pressay://translation' }));
+    expect(screens(renderer)).toEqual(['TranslationLanguagesScreen']);
+    act(() => renderer.root.findByType('Screen' as never).props.onBack());
+    expect(screens(renderer)).toEqual(['OnboardingScreen']);
     probes.initialUrl = 'pressay://keyboards';
     act(() => renderer.unmount());
     await act(async () => {
@@ -613,6 +618,8 @@ describe('Mobile App 路由真实 mount', () => {
 
     expect(screens(renderer)).toEqual(['SettingsScreen']);
     expect(renderer.root.findByType('Screen' as never).props.initialPage).toBe('keyboards');
+    act(() => probes.linkListener?.({ url: 'pressay://translation' }));
+    expect(renderer.root.findByType('Screen' as never).props.initialPage).toBe('translation');
 
     act(() => renderer.root.findByType('Screen' as never).props.onBack());
 

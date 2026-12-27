@@ -114,6 +114,7 @@ RCT_EXPORT_METHOD(selectKeyboard : (NSString *)identifier) {
 
 RCT_EXPORT_METHOD(advanceInputMode) { [PressayDelegate surfaceAdvanceInputMode]; }
 
+RCT_EXPORT_METHOD(openTranslationSettings) { [PressayDelegate surfaceOpenTranslationSettings]; }
 RCT_EXPORT_METHOD(openKeyboardSettings) { [PressayDelegate surfaceOpenKeyboardSettings]; }
 
 RCT_EXPORT_METHOD(voicePressIn : (double)timestampMs) {

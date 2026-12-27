@@ -83,6 +83,7 @@ public:
         ARK_SCHEDULE_METHOD_METADATA(selectKeyboard, 1),
         ARK_SCHEDULE_METHOD_METADATA(advanceInputMode, 0),
         ARK_SCHEDULE_METHOD_METADATA(openKeyboardSettings, 0),
+        ARK_SCHEDULE_METHOD_METADATA(openTranslationSettings, 0),
         ARK_SCHEDULE_METHOD_METADATA(voicePressIn, 1),
         ARK_SCHEDULE_METHOD_METADATA(voicePressOut, 2),
         ARK_SCHEDULE_METHOD_METADATA(voiceTranslate, 2),

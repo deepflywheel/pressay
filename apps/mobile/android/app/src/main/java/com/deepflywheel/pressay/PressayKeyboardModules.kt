@@ -23,6 +23,7 @@ internal interface PressayKeyboardActions {
   fun deleteBackward()
   fun performReturn()
   fun selectKeyboard(id: String)
+  fun openTranslationSettings()
   fun openKeyboardSettings()
 
   /** The touch event comes with a `MotionEvent.eventTime` (boot monotonic clock, in milliseconds), which is the clock of `T_press` / `T_stop`. */
@@ -83,6 +84,7 @@ internal class PressayKeyboardHostModule(
   /** For Android, use the system switch entry. Do not include the Earth key on the keyboard. Keep the method with the same name only for the same JS on both ends. */
   @ReactMethod fun advanceInputMode() = Unit
 
+  @ReactMethod fun openTranslationSettings() = onMain(actions::openTranslationSettings)
   @ReactMethod fun openKeyboardSettings() = onMain(actions::openKeyboardSettings)
 
   @ReactMethod fun voicePressIn(timestampMs: Double) = onMain { actions.voicePressIn(timestampMs.toLong()) }

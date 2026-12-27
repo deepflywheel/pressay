@@ -42,17 +42,59 @@ const INTERFACE_LOCALES = ['en-US', 'zh-CN', 'zh-TW'] as const;
 const MOBILE_SUPPORTED = new Set<string>(MOBILE_SUPPORTED_PROVIDER_IDS);
 /** In the interface language radio button, the value of "Follow System" is selected. This is not a language code; selecting it will clear the local overrides. */
 const FOLLOW_SYSTEM = 'system';
+function useSavePreference() {
+  const { updatePreferences } = useApp();
+  const locale = useLocale();
+  /** PATCH Preference Failure: Action branch follows the contract, not the code branch. */
+  const handlePreferenceFailure = (error: unknown) => {
+    const title = translate(locale, '设置未保存');
+    switch (clientActionOf(error)) {
+      case 'reread_then_retry':
+        showAlert(title, translate(locale, '可选的服务已更新，请重新选择'));
+        return;
+      case 'reauth':
+      case 'fix_input':
+      case 'give_up':
+      case 'report_defect':
+      case 'restart_flow':
+      case 'wait_quota':
+        showAlert(title, translate(locale, userFacingErrorKey(error, '请稍后重试')));
+        return;
+      case 'retry_later':
+      case null:
+        showAlert(title, translate(locale, '请稍后重试'));
+        return;
+    }
+  };
+
+  // Account preferences will take effect locally first. PATCH failures will be left as pending patches for resending. Only when the server explicitly rejects them will a prompt be displayed.
+  const savePreference = (patch: Parameters<typeof updatePreferences>[0]) => {
+    updatePreferences(patch).catch((error) => {
+      if (
+        clientActionOf(error) === 'retry_later' ||
+        clientActionOf(error) === null ||
+        clientActionOf(error) === 'reauth'
+      )
+        return;
+      handlePreferenceFailure(error);
+    });
+  };
+
+  return savePreference;
+}
+
 export function SettingsScreen({
   initialPage = 'root',
   onBack,
   onOpenHistory,
 }: {
   /** The deep link (pressay://keyboards) directly leads to the keyboard page, which is transmitted by the route. */
-  initialPage?: 'root' | 'keyboards';
+  initialPage?: 'root' | 'keyboards' | 'translation';
   onBack(): void;
   onOpenHistory(): void;
 }): React.JSX.Element {
-  const { state, updatePreferences, setDisplayLocale } = useApp();
+  const { state, setDisplayLocale } = useApp();
+  const savePreference = useSavePreference();
   const locale = useLocale();
   const preferences = selectPreferences(state);
   const theme = useTheme();
@@ -77,28 +119,6 @@ export function SettingsScreen({
       ? (accountLocale as keyof typeof INTERFACE_LANGUAGE_NAMES)
       : null);
 
-  /** PATCH Preference Failure: Action branch follows the contract, not the code branch. */
-  const handlePreferenceFailure = (error: unknown) => {
-    const title = translate(locale, '设置未保存');
-    switch (clientActionOf(error)) {
-      case 'reread_then_retry':
-        showAlert(title, translate(locale, '可选的服务已更新，请重新选择'));
-        return;
-      case 'reauth':
-      case 'fix_input':
-      case 'give_up':
-      case 'report_defect':
-      case 'restart_flow':
-      case 'wait_quota':
-        showAlert(title, translate(locale, userFacingErrorKey(error, '请稍后重试')));
-        return;
-      case 'retry_later':
-      case null:
-        showAlert(title, translate(locale, '请稍后重试'));
-        return;
-    }
-  };
-
   const languages = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return TRANSCRIPTION_LANGUAGES.filter(
@@ -109,19 +129,6 @@ export function SettingsScreen({
         localizedLanguageName(locale, item.code).toLocaleLowerCase().includes(needle),
     );
   }, [locale, query]);
-
-  // Account preferences will take effect locally first. PATCH failures will be left as pending patches for resending. Only when the server explicitly rejects them will a prompt be displayed.
-  const savePreference = (patch: Parameters<typeof updatePreferences>[0]) => {
-    updatePreferences(patch).catch((error) => {
-      if (
-        clientActionOf(error) === 'retry_later' ||
-        clientActionOf(error) === null ||
-        clientActionOf(error) === 'reauth'
-      )
-        return;
-      handlePreferenceFailure(error);
-    });
-  };
 
   const toggleSpokenLanguage = (code: string) => {
     // Empty list: Save using the product's default settings; select and save to make a clear choice, without adding default items.
@@ -226,12 +233,7 @@ export function SettingsScreen({
         />
       </Card>
 
-      <PrivacySection
-        preferred={preferences.speechProvider}
-        onSelect={(speechProvider) => savePreference({ speechProvider })}
-        accessToken={state.auth?.session.accessToken}
-        onOpenHistory={onOpenHistory}
-      />
+      <PrivacySection onOpenHistory={onOpenHistory} />
 
       <Sheet
         description="选择用户界面中使用的语言。"
@@ -340,17 +342,11 @@ function SectionHeader({
   );
 }
 
-function PrivacySection({
-  preferred,
-  onSelect,
-  accessToken,
-  onOpenHistory,
-}: {
-  preferred: string;
-  onSelect(value: string): void;
-  accessToken: string | undefined;
-  onOpenHistory(): void;
-}): React.JSX.Element {
+export function LiveSpeechSection(): React.JSX.Element {
+  const { state } = useApp();
+  const savePreference = useSavePreference();
+  const accessToken = state.auth?.session.accessToken;
+  const preferred = selectPreferences(state).speechProvider;
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [attempt, setAttempt] = useState(0);
@@ -395,77 +391,85 @@ function PrivacySection({
   }, [accessToken, attempt]);
 
   return (
+    <View style={styles.disclosure}>
+      <Text accessibilityRole="header" style={styles.disclosureTitle}>
+        mobile.settings.privacy.live
+      </Text>
+      <Text style={styles.caption}>mobile.settings.privacy.live_intro</Text>
+      {selected && providers && providers.length > 1 ? (
+        <>
+          <Card>
+            <Row
+              icon="mic"
+              title="mobile.settings.speech.priority"
+              description={providerLabel(selected.id)}
+              descriptionIsUserContent
+              onPress={() => setPickerOpen(true)}
+            />
+          </Card>
+          <Sheet
+            description="mobile.settings.speech.fallback"
+            title="mobile.settings.speech.priority"
+            visible={pickerOpen}
+            onClose={() => setPickerOpen(false)}
+            size="content"
+          >
+            <RadioList
+              value={selected.id}
+              options={providers.map((provider) => ({
+                value: provider.id,
+                label: providerLabel(provider.id),
+              }))}
+              onChange={(value) => {
+                savePreference({ speechProvider: value });
+                setPickerOpen(false);
+              }}
+            />
+          </Sheet>
+        </>
+      ) : null}
+      {!providers && accessToken ? (
+        <Text style={styles.caption}>mobile.settings.privacy.loading</Text>
+      ) : null}
+      {providers?.length === 0 ? (
+        <>
+          <Text style={styles.caption}>mobile.settings.privacy.unavailable</Text>
+          <Button
+            label="mobile.history.retry"
+            size="sm"
+            variant="tertiary"
+            onPress={() => {
+              setDirectory(null);
+              setAttempt((value) => value + 1);
+            }}
+          />
+        </>
+      ) : null}
+      {providers?.map((provider) => (
+        <ProviderCard
+          key={provider.id}
+          name={providerLabel(provider.id)}
+          url={provider.privacyPolicyUrl}
+          description={
+            provider.id === 'soniox'
+              ? 'mobile.settings.privacy.soniox'
+              : 'mobile.settings.privacy.other'
+          }
+        />
+      ))}
+    </View>
+  );
+}
+
+function PrivacySection({ onOpenHistory }: { onOpenHistory(): void }): React.JSX.Element {
+  const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  return (
     <>
       <SectionHeader title="mobile.settings.section.privacy" />
       <View style={styles.privacy}>
         <Text style={styles.caption}>mobile.settings.privacy.overview</Text>
-        <View style={styles.disclosure}>
-          <Text accessibilityRole="header" style={styles.disclosureTitle}>
-            mobile.settings.privacy.live
-          </Text>
-          <Text style={styles.caption}>mobile.settings.privacy.live_intro</Text>
-          {selected && providers && providers.length > 1 ? (
-            <>
-              <Card>
-                <Row
-                  icon="mic"
-                  title="mobile.settings.speech.priority"
-                  description={providerLabel(selected.id)}
-                  descriptionIsUserContent
-                  onPress={() => setPickerOpen(true)}
-                />
-              </Card>
-              <Sheet
-                description="mobile.settings.speech.fallback"
-                title="mobile.settings.speech.priority"
-                visible={pickerOpen}
-                onClose={() => setPickerOpen(false)}
-                size="content"
-              >
-                <RadioList
-                  value={selected.id}
-                  options={providers.map((provider) => ({
-                    value: provider.id,
-                    label: providerLabel(provider.id),
-                  }))}
-                  onChange={(value) => {
-                    onSelect(value);
-                    setPickerOpen(false);
-                  }}
-                />
-              </Sheet>
-            </>
-          ) : null}
-          {!providers && accessToken ? (
-            <Text style={styles.caption}>mobile.settings.privacy.loading</Text>
-          ) : null}
-          {providers?.length === 0 ? (
-            <>
-              <Text style={styles.caption}>mobile.settings.privacy.unavailable</Text>
-              <Button
-                label="mobile.history.retry"
-                size="sm"
-                variant="tertiary"
-                onPress={() => {
-                  setDirectory(null);
-                  setAttempt((value) => value + 1);
-                }}
-              />
-            </>
-          ) : null}
-          {providers?.map((provider) => (
-            <ProviderCard
-              key={provider.id}
-              name={providerLabel(provider.id)}
-              url={provider.privacyPolicyUrl}
-              description={
-                provider.id === 'soniox'
-                  ? 'mobile.settings.privacy.soniox'
-                  : 'mobile.settings.privacy.other'
-              }
-            />
-          ))}
-        </View>
+        <LiveSpeechSection />
         <View style={styles.disclosure}>
           <Text accessibilityRole="header" style={styles.disclosureTitle}>
             mobile.settings.privacy.file

@@ -991,6 +991,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     advanceToNextInputMode()
   }
 
+  func surfaceOpenTranslationSettings() {
+    openMainApp("pressay://translation")
+  }
+
   func surfaceOpenKeyboardSettings() {
     openMainAppKeyboards()
   }

@@ -2284,5 +2284,17 @@
     "en": "Retry",
     "zhHant": "重試",
     "provenance": "curated"
+  },
+  "mobile.account.practice": {
+    "zhCN": "重新练习语音输入",
+    "en": "Practice voice input again",
+    "zhHant": "重新練習語音輸入",
+    "provenance": "curated"
+  },
+  "mobile.practice.exit": {
+    "zhCN": "退出练习",
+    "en": "Exit practice",
+    "zhHant": "退出練習",
+    "provenance": "curated"
   }
 }

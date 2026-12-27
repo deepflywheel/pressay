@@ -7,6 +7,12 @@ import type { KeyboardEntry } from '../../domain/keyboard-catalog';
 import type * as MobileStore from '../../domain/mobile-store';
 
 const probes = vi.hoisted(() => ({
+  getSpeechProviders: vi.fn(async () => ({
+    providers: [
+      { id: 'soniox', privacyPolicyUrl: 'https://soniox.com/privacy' },
+      { id: 'bailian', privacyPolicyUrl: 'https://example.org/privacy' },
+    ],
+  })),
   dispatch: vi.fn(),
   updatePreferences: vi.fn(async () => undefined),
   keyboards: [] as KeyboardEntry[],
@@ -73,9 +79,14 @@ vi.mock('react-native', async () => {
 vi.mock('heroui-native', () => import('../../test-support/heroui-native'));
 vi.mock('react-native-safe-area-context', () => import('../../test-support/safe-area-context'));
 vi.mock('../../ui/KeyboardInsetView', () => import('../../test-support/keyboard-inset'));
+vi.mock('../../services/api-client', () => ({
+  getSpeechProviders: probes.getSpeechProviders,
+  MOBILE_SUPPORTED_PROVIDER_IDS: ['soniox', 'bailian'],
+}));
 vi.mock('../AppProvider', () => ({
   useApp: () => ({
     state: {
+      auth: { session: { accessToken: 'session' } },
       ownerId: 'u1',
       device: {
         onboardingStep: probes.progress,
@@ -138,7 +149,7 @@ import { ONBOARDING_STEP_COUNT, ONBOARDING_STEPS } from '../../domain/onboarding
 import { LocaleProvider } from '../../ui/i18n';
 import { Icon } from '../../ui/Icon';
 import { GlobeMenuArt } from '../../ui/GlobeMenuArt';
-import { BrandMark, Button, Progress, Wordmark } from '../../ui/primitives';
+import { BrandMark, Button, Progress, Wordmark, Row, RadioList } from '../../ui/primitives';
 import { OnboardingScreen } from './OnboardingScreen';
 
 const ENGLISH = 'ime:en-US:qwerty';
@@ -155,12 +166,12 @@ afterEach(() => {
   });
 });
 
-function render(locale: DisplayLocale = 'en-US'): ReactTestRenderer {
+function render(locale: DisplayLocale = 'en-US', onExit?: () => void): ReactTestRenderer {
   let renderer!: ReactTestRenderer;
   act(() => {
     renderer = create(
       <LocaleProvider locale={locale}>
-        <OnboardingScreen />
+        <OnboardingScreen onExit={onExit} />
       </LocaleProvider>,
     );
   });
@@ -526,6 +537,22 @@ function keyboardRun(mode: 'dictation' | 'translation' | 'command'): void {
   });
 }
 
+it('allows provider selection before the first practice without advancing progress', async () => {
+  resetPractice(ONBOARDING_STEPS.spokenLanguage);
+  const renderer = render();
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(probes.getSpeechProviders).toHaveBeenCalledWith('session');
+  const row = renderer.root
+    .findAllByType(Row)
+    .find((item) => item.props.title === 'mobile.settings.speech.priority')!;
+  act(() => row.props.onPress());
+  act(() => renderer.root.findByType(RadioList).props.onChange('bailian'));
+  expect(probes.updatePreferences).toHaveBeenCalledWith({ speechProvider: 'bailian' });
+  expect(probes.dispatch).not.toHaveBeenCalled();
+});
+
 function resetPractice(step: number): void {
   probes.dispatch.mockClear();
   probes.dismissKeyboard.mockClear();
@@ -544,6 +571,20 @@ function resetPractice(step: number): void {
 /** Practice Page: Identical to Typeless, no voice keys on this page. Use the voice keys on the keyboard to operate. */
 describe('引导的口述练习页', () => {
   beforeEach(() => resetPractice(ONBOARDING_STEPS.practice));
+
+  it('replays without changing completed onboarding or saving a default language', () => {
+    probes.progress = ONBOARDING_STEPS.finish;
+    probes.updatePreferences.mockClear();
+    const exit = vi.fn();
+    const renderer = render('en-US', exit);
+    keyboardRun('dictation');
+    press(button(renderer.root, 'Continue'));
+    press(button(renderer.root, 'Continue'));
+    press(button(renderer.root, 'Skip'));
+    expect(exit).toHaveBeenCalledOnce();
+    expect(probes.dispatch).not.toHaveBeenCalled();
+    expect(probes.updatePreferences).not.toHaveBeenCalled();
+  });
 
   it.each([
     [ONBOARDING_STEPS.practice, 'Tap the voice key,'],
