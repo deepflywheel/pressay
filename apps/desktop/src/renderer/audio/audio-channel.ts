@@ -10,6 +10,7 @@ import type {
 } from '@pressay/contracts';
 import {
   TranscriptCoverage,
+  transcriptMessage,
   recoverTranscript,
   awaitPrimarySpeechReady,
 } from '@pressay/speech-client';
@@ -1132,14 +1133,9 @@ export class AudioChannel {
       this.processedAudioMs = Math.max(this.processedAudioMs, event.processedAudioMs);
       return;
     }
-    if (event.type === 'partial') {
-      const { runId: _runId, type: _type, ...payload } = event;
-      this.sendTranscript({ type: 'transcript_partial', ...this.shiftTimeline(payload) });
-      return;
-    }
-    if (event.type === 'final') {
-      const { runId: _runId, type: _type, ...payload } = event;
-      this.sendTranscript({ type: 'transcript_final', ...this.shiftTimeline(payload) });
+    if (event.type === 'partial' || event.type === 'final') {
+      const type = event.type === 'partial' ? 'transcript_partial' : 'transcript_final';
+      this.sendTranscript(transcriptMessage(type, this.shiftTimeline(event)));
       return;
     }
     if (event.type === 'error') {

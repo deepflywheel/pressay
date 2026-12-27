@@ -1100,7 +1100,15 @@ describe('口述接续', () => {
     await run.start();
     const first = await readySocket();
     mocks.audioListener?.({ base64: FRAME });
-    mocks.handlers[0]!.onFinal?.({ text: '第一句。', language: 'zh', startMs: 0, endMs: 900 });
+    const annotated = { text: '第一句。', language: 'zh', startMs: 0, endMs: 900, sequence: 1 };
+    mocks.handlers[0]!.onFinal?.(annotated);
+    expect(sentJson(first).at(-1)).toEqual({
+      type: 'transcript_final',
+      text: '第一句。',
+      language: 'zh',
+      startMs: 0,
+      endMs: 900,
+    });
     mocks.handlers[0]!.onPartial?.({ text: '第二' });
     first.close();
     first.onclose?.();
@@ -1122,7 +1130,8 @@ describe('口述接续', () => {
       { type: 'transcript_final', text: '第一句。', language: 'zh', startMs: 0, endMs: 900 },
       { type: 'transcript_final', text: '第二句。', startMs: 1_000, endMs: 1_800 },
     ]);
-    mocks.handlers[0]!.onPartial?.({ text: '第三' });
+    const partial = { text: '第三', sequence: 5, language: 'zh' };
+    mocks.handlers[0]!.onPartial?.(partial);
 
     expect(sentJson(second).at(-1)).toEqual({ type: 'transcript_partial', text: '第三' });
     await run.cancel();

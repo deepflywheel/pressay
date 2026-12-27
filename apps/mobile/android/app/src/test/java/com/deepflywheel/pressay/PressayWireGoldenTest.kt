@@ -8,6 +8,14 @@ import org.junit.Test
 
 /** Generate a bidirectional collection of serializer and server-side contract fixtures. */
 class PressayWireGoldenTest {
+  @Test fun transcriptFieldsAreRestrictedByKind() {
+    val partial = PressayWirePayloads.transcript("transcript_partial", "hello", "en", 0.0, 10.0)
+    val final = PressayWirePayloads.transcript("transcript_final", "hello", "en", 0.0, 10.0)
+    val common = setOf("type", "text", "startMs", "endMs")
+    assertEquals(common, partial.keys().asSequence().toSet())
+    assertEquals(common + "language", final.keys().asSequence().toSet())
+  }
+
   @Test fun 终态携带本次按键时间而补报不虚构时间() {
     val at = "2026-12-24T04:00:00Z"
     val body = PressayWirePayloads.runTerminal("id", "run_empty", "1", "dictation", startKeyPressedAt = at)
