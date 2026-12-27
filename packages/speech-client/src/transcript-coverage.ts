@@ -106,11 +106,20 @@ export class TranscriptCoverage {
     return this.rejectionReason(deadline, pending) !== null;
   }
 
-  rejectionReason(deadline: boolean, pending = '') {
-    if (this.internalGap) return 'internal_gap' as const;
-    if (this.unresolved || pending.length > p.pendingLimit) return 'pending_preview' as const;
+  rejectionReason(
+    deadline: boolean,
+    pending = '',
+  ):
+    | 'internal_gap'
+    | 'pending_preview'
+    | 'missing_timing'
+    | 'voiced_tail'
+    | 'deadline_tail'
+    | null {
+    if (this.internalGap) return 'internal_gap';
+    if (this.unresolved || pending.length > p.pendingLimit) return 'pending_preview';
     const includesPreview = deadline && !!pending.trim();
-    if (this.preview && !includesPreview) return 'pending_preview' as const;
+    if (this.preview && !includesPreview) return 'pending_preview';
     const covered = Math.max(this.stableEnd, includesPreview ? this.partialEnd : 0);
     // Missing timestamps alone are inconclusive. A tiny stable prefix
     // after several seconds of modulated input warrants file recovery.
@@ -121,9 +130,9 @@ export class TranscriptCoverage {
       this.voicedWindows >= p.sparseWindows &&
       this.stableUnits <= this.voicedWindows
     )
-      return 'missing_timing' as const;
+      return 'missing_timing';
     if (covered && this.lastVoicedEnd + this.leadingMs > covered + p.timestampSlackMs)
-      return 'voiced_tail' as const;
+      return 'voiced_tail';
     // Without a terminal acknowledgement an empty pending string is not proof of coverage.
     if (
       deadline &&
@@ -131,7 +140,7 @@ export class TranscriptCoverage {
       this.samples > 0 &&
       (!covered || this.samples / 16 + this.leadingMs > covered + p.timestampSlackMs)
     )
-      return covered ? ('deadline_tail' as const) : ('missing_timing' as const);
+      return covered ? 'deadline_tail' : 'missing_timing';
     return null;
   }
 }
