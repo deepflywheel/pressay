@@ -285,8 +285,16 @@ interface RecordingNativeModule {
   writeOpus(id: string, base64: string): string | null;
   finishOpus(id: string): string | null;
   freeOpus(id: string): boolean;
-  begin(id: string, mode: 'dictation' | 'command', token: string): Promise<boolean>;
-  beginTransient(id: string, mode: 'dictation' | 'command', token: string): Promise<boolean>;
+  begin(
+    id: string,
+    mode: NonNullable<RecordingManifest['inputMode']>,
+    token: string,
+  ): Promise<boolean>;
+  beginTransient(
+    id: string,
+    mode: NonNullable<RecordingManifest['inputMode']>,
+    token: string,
+  ): Promise<boolean>;
   discardTransient(id: string): Promise<void>;
   seal(id: string, complete: boolean): Promise<string | null>;
   list(): Promise<string>;
@@ -334,7 +342,12 @@ const NATIVE_FILE_OUTCOMES: Record<string, 'rejected' | 'unknown'> = {
   file_unknown: 'unknown',
 };
 export const mobileRecordings = {
-  begin: (id: string, mode: 'dictation' | 'command', token: string, allowTransient = false) =>
+  begin: (
+    id: string,
+    mode: NonNullable<RecordingManifest['inputMode']>,
+    token: string,
+    allowTransient = false,
+  ) =>
     allowTransient
       ? recordingNative().beginTransient(id, mode, token)
       : recordingNative().begin(id, mode, token),

@@ -13,6 +13,7 @@ import cryptoFramework from '@ohos.security.cryptoFramework';
 import type { PressayStore } from './PressayStore';
 
 export type RecordingMode = 'dictation' | 'command';
+export type RecordingInputMode = RecordingMode | 'translation';
 export type RecordingState = 'capturing' | 'sealed' | 'incomplete' | 'recovered';
 
 export interface RecordingManifest {
@@ -20,6 +21,7 @@ export interface RecordingManifest {
   id: string;
   createdAt: string;
   mode: RecordingMode;
+  inputMode?: RecordingInputMode;
   state: RecordingState;
   sampleCount: number;
   sha256?: string;
@@ -79,7 +81,7 @@ export class RecordingStore {
     }
   >();
 
-  beginTransient(owner: string, id: string, mode: RecordingMode): boolean {
+  beginTransient(owner: string, id: string, mode: RecordingInputMode): boolean {
     const auth = this.store.authSnapshot();
     if (auth.ownerId !== owner || !auth.accessToken || !UUID.test(id) || this.transient.has(id))
       return false;
@@ -89,7 +91,8 @@ export class RecordingStore {
       manifest: {
         version: 1,
         id,
-        mode,
+        mode: mode === 'translation' ? 'dictation' : mode,
+        inputMode: mode,
         createdAt: new Date().toISOString(),
         state: 'capturing',
         sampleCount: 0,
@@ -159,7 +162,7 @@ export class RecordingStore {
    * Start a recording on disk for a confirmed run. False when there should be none: unreadable or "none"
    * retention (nothing on disk), a bad id, or no room left.
    */
-  begin(ownerId: string, id: string, mode: RecordingMode): boolean {
+  begin(ownerId: string, id: string, mode: RecordingInputMode): boolean {
     const retention = this.retention(ownerId);
     if (retention === null || retention === 'none' || !UUID.test(id)) return false;
     if (this.totalAudioBytes(ownerId) + MAX_AUDIO_BYTES > CAPACITY_BYTES) return false;
@@ -172,7 +175,8 @@ export class RecordingStore {
       version: 1,
       id,
       createdAt: new Date().toISOString(),
-      mode,
+      mode: mode === 'translation' ? 'dictation' : mode,
+      inputMode: mode,
       state: 'capturing',
       sampleCount: 0,
     });

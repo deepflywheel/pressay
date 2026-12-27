@@ -60,7 +60,10 @@ vi.mock('../../../ui/Icon', async () => {
   return { Icon: (props: Record<string, unknown>) => ReactModule.createElement('Icon', props) };
 });
 vi.mock('../../AppProvider', () => ({
-  useApp: () => ({ state: { dictionary: probes.dictionary }, dispatch: probes.dispatch }),
+  useApp: () => ({
+    state: { ownerId: 'account', dictionary: probes.dictionary },
+    dispatch: probes.dispatch,
+  }),
 }));
 
 import { LocaleProvider } from '../../../ui/i18n';
@@ -233,7 +236,7 @@ describe('空词典', () => {
 });
 
 describe('词典页行交互', () => {
-  it('一行只有来源记号与词，左滑动作是「编辑」与「删除」', () => {
+  it('exposes pin, edit and delete actions to assistive technology', () => {
     const renderer = render([PRESSAY]);
 
     expect(rows(renderer.root)).toHaveLength(1);
@@ -241,7 +244,7 @@ describe('词典页行交互', () => {
       (rows(renderer.root)[0].props.accessibilityActions as { label: string }[]).map(
         (action) => action.label,
       ),
-    ).toEqual(['Edit', 'Delete']);
+    ).toEqual(['Pin', 'Edit', 'Delete']);
   });
 
   it('点按一行打开编辑弹窗：只有预填的词形、不显示误听形，词形没变保存时不写入', async () => {
@@ -430,7 +433,7 @@ describe('词典页行交互', () => {
     const front = renderer.root.findAll((node) => String(node.type) === 'AnimatedView')[0]!;
     const pan = front.props.panConfig as PanConfig;
     expect(front.props.style[1]).toMatchObject({
-      marginRight: { inputRange: [-165, 0], outputRange: [165, 0], extrapolate: 'clamp' },
+      marginRight: { inputRange: [-246, 0], outputRange: [246, 0], extrapolate: 'clamp' },
     });
 
     act(() => {
@@ -445,5 +448,45 @@ describe('词典页行交互', () => {
     await press(rows(renderer.root)[1]);
 
     expect(dialog(renderer.root).props.visible).toBe(true);
+  });
+});
+
+it('sorts pins first, exposes usage and lets the user unpin', async () => {
+  const root = render([PRESSAY, { ...LEARNED, pinned: true, frequencyUsed: 7 }]).root;
+  expect(rows(root)[0]?.props.accessibilityLabel).toBe(LEARNED.word);
+  await press(button(root, 'Unpin'));
+  expect(probes.dispatch).toHaveBeenCalledWith({
+    type: 'dictionary-pin',
+    id: LEARNED.id,
+    pinned: false,
+  });
+  await press(rows(root)[0]!);
+  expect(texts(root)).toContain('Used 7 times');
+});
+
+it('normalizes search and keeps hidden selections through bulk confirmation', async () => {
+  const root = render([PRESSAY, LEARNED]).root;
+  await press(button(root, 'Select multiple'));
+  await press(button(root, LEARNED.word));
+  await press(button(root, 'Search'));
+  const search = root.findAll(
+    (node) => String(node.type) === 'TextInput' && node.props.accessibilityRole === 'search',
+  )[0]!;
+  act(() => search.props.onChangeText(' ＰＲＥ '));
+  expect(texts(root)).toContain('1 selected outside these results');
+  await press(button(root, 'Select all results'));
+  await press(button(root, 'Delete 2'));
+  expect(probes.dispatch).not.toHaveBeenCalled();
+  const [title, , actions] = probes.alert.mock.calls[0] as [
+    string,
+    string,
+    { style: string; onPress?: () => void }[],
+  ];
+  expect(title).toContain('2');
+  act(() => actions.find((action) => action.style === 'destructive')?.onPress?.());
+  expect(probes.dispatch).toHaveBeenCalledExactlyOnceWith({
+    type: 'dictionary-delete-many',
+    ownerId: 'account',
+    ids: [PRESSAY.id, LEARNED.id],
   });
 });

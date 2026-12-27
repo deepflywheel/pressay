@@ -573,3 +573,27 @@ describe('提交状态机', () => {
     await expect(submitFeedback(input({ current: () => owner }))).resolves.toBe('aborted');
   });
 });
+
+it('reports the translation mode of an audio-only run and replaces only closed partial text', () => {
+  const audio = {
+    ...recording,
+    mode: 'dictation' as const,
+    inputMode: 'translation' as const,
+    recoveredText: 'complete',
+  };
+  const [audioOnly] = mergeRecordingHistory([], [audio]);
+  expect(buildFeedbackEntry(audioOnly!, null).inputMode).toBe('translation');
+  const fragment = {
+    ...stored,
+    recordingId: audio.id,
+    status: 'closed' as const,
+    asrComplete: false,
+  };
+  const [row] = mergeRecordingHistory([fragment], [audio]);
+  expect(buildFeedbackEntry(row!, fragment)).toMatchObject({
+    text: 'complete',
+    transcript: 'complete',
+  });
+  const [complete] = mergeRecordingHistory([{ ...fragment, asrComplete: true }], [audio]);
+  expect(complete?.text).toBe(stored.text);
+});

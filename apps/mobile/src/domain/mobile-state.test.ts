@@ -694,3 +694,26 @@ describe('键盘列表', () => {
     expect(hasTypingKeyboard(withKeyboards([VOICE_KEYBOARD, english]))).toBe(true);
   });
 });
+
+it('pins through the shared contract and soft-deletes a selection only for the originating account', () => {
+  const dictionary = ['first', 'second', 'third'].map((id) =>
+    dictionaryRow({ id, word: id, source: 'manual', createdAt: '2026-10-01T00:00:00Z' }),
+  );
+  const pinned = mobileStateReducer(
+    { ...DEFAULT_MOBILE_STATE, ownerId: 'account', dictionary },
+    { type: 'dictionary-pin', id: 'first', pinned: true },
+  );
+  expect(pinned.dictionary[0]).toMatchObject({ pinned: true, revision: null });
+  const remove = {
+    type: 'dictionary-delete-many' as const,
+    ownerId: 'account',
+    ids: ['first', 'second'],
+  };
+  expect(mobileStateReducer({ ...pinned, ownerId: 'other' }, remove).dictionary).toBe(
+    pinned.dictionary,
+  );
+  const deleted = mobileStateReducer(pinned, remove).dictionary;
+  expect(liveDictionaryEntries(deleted).map((entry) => entry.id)).toEqual(['third']);
+  expect(deleted[0]?.deletedAt).toBeTruthy();
+  expect(deleted[0]?.deletedAt).toBe(deleted[1]?.deletedAt);
+});

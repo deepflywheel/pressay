@@ -6,7 +6,7 @@
 import fs from '@ohos.file.fs';
 import hilog from '@ohos.hilog';
 import * as codec from 'libpressay_codec.so';
-import { RecordingManifest, RecordingMode, RecordingStore } from './RecordingStore';
+import type { RecordingManifest, RecordingInputMode, RecordingStore } from './RecordingStore';
 
 /** SPEECH_RECORDING_MAX_SAMPLES headroom: 10 minutes at 16 kHz. */
 const MAX_SAMPLES = 16_000 * 60 * 10;
@@ -77,7 +77,7 @@ export class LocalRecorder {
     recordings: RecordingStore,
     ownerId: string,
     id: string,
-    mode: RecordingMode,
+    mode: RecordingInputMode,
     memoryOnly = false,
   ): LocalRecorder | null {
     if (memoryOnly) {

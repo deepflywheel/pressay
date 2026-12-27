@@ -84,8 +84,8 @@ final class PressayRecordingStore {
       guard token == expectedToken else { throw unavailable() }
       let binding = owner + "\n" + token
       guard let retention = retention(owner) else { return false }
-      guard mode == "dictation" || mode == "command", binding == auth(), UUID(uuidString: id) != nil else { throw unavailable() }
-      let manifest: [String: Any] = ["version": 1, "id": id, "createdAt": ISO8601DateFormatter().string(from: Date()), "mode": mode, "state": "capturing", "sampleCount": 0]
+      guard mode == "dictation" || mode == "command" || mode == "translation", binding == auth(), UUID(uuidString: id) != nil else { throw unavailable() }
+      let manifest: [String: Any] = ["version": 1, "id": id, "createdAt": ISO8601DateFormatter().string(from: Date()), "mode": mode == "translation" ? "dictation" : mode, "inputMode": mode, "state": "capturing", "sampleCount": 0]
       if PressayPractice.current(PressayAppGroup.defaults) != nil || retention == "none" {
         guard allowTransient else { return false }
         lock.lock()

@@ -533,6 +533,78 @@
     "zhHant": "選擇你常說的語言，Pressay 會將它們作為軟提示；留空時使用預設語言。",
     "provenance": "curated"
   },
+  "mobile.dictionary.pin": {
+    "zhCN": "置顶",
+    "en": "Pin",
+    "zhHant": "置頂",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.unpin": {
+    "zhCN": "取消置顶",
+    "en": "Unpin",
+    "zhHant": "取消置頂",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.bulk": {
+    "zhCN": "批量选择",
+    "en": "Select multiple",
+    "zhHant": "批次選取",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.done": {
+    "zhCN": "完成",
+    "en": "Done",
+    "zhHant": "完成",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.select": {
+    "zhCN": "全选当前结果",
+    "en": "Select all results",
+    "zhHant": "全選目前結果",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.clear": {
+    "zhCN": "取消全选当前结果",
+    "en": "Deselect all results",
+    "zhHant": "取消全選目前結果",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.hidden": {
+    "zhCN": "其中 {count} 个不在当前结果中",
+    "en": "{count} selected outside these results",
+    "zhHant": "其中 {count} 個不在目前的結果中",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.usage": {
+    "zhCN": "已使用 {count} 次",
+    "en": "Used {count} times",
+    "zhHant": "已使用 {count} 次",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.remove": {
+    "zhCN": "删除 {count} 条",
+    "en": "Delete {count}",
+    "zhHant": "刪除 {count} 條",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.confirm": {
+    "zhCN": "删除选中的 {count} 个词条？",
+    "en": "Delete {count} selected words?",
+    "zhHant": "刪除選取的 {count} 個詞條？",
+    "provenance": "curated"
+  },
+  "mobile.dictionary.note": {
+    "zhCN": "这些词条将从你的所有设备中删除。",
+    "en": "These words will be deleted from all your devices.",
+    "zhHant": "這些詞條將從你所有的裝置中刪除。",
+    "provenance": "curated"
+  },
+  "mobile.settings.privacy.loading": {
+    "zhCN": "正在读取实时识别服务…",
+    "en": "Loading live recognition providers…",
+    "zhHant": "正在讀取即時辨識服務…",
+    "provenance": "curated"
+  },
   "mobile.dictionary.tab.all": {
     "zhCN": "全部",
     "en": "All",

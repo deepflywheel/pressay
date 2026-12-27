@@ -20,7 +20,15 @@ import {
 
 import type { DictionaryEntry } from '../../../domain/mobile-state';
 import { Icon } from '../../../ui/Icon';
-import { Button, Card, ErrorText, PageHeader, Screen, SegmentedTabs } from '../../../ui/primitives';
+import {
+  Button,
+  Card,
+  CheckList,
+  ErrorText,
+  PageHeader,
+  Screen,
+  SegmentedTabs,
+} from '../../../ui/primitives';
 import { showAlert } from '../../../ui/AlertDialog';
 import { SwipeRow, type SwipeAction } from '../../../ui/SwipeRow';
 import { textSelection, useTheme, type Theme } from '../../../ui/theme';
@@ -67,6 +75,7 @@ export function DictionaryScreen(): React.JSX.Element {
   const [dialog, setDialog] = useState<WordDialog | null>(null);
   const [typed, setWord] = useState('');
   const [openRow, setOpenRow] = useState<string | null>(null);
+  const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
   const [swiping, setSwiping] = useState(false);
   // Rejected entries must be addressed: both morphological red lines and duplicate names will keep the list unchanged. Silencing the dialog box is equivalent to...
   // "No response after clicking." The criterion is not here; it is only mentioned here (the owner of the word form verification is the contract).
@@ -74,12 +83,48 @@ export function DictionaryScreen(): React.JSX.Element {
 
   const live = useMemo(() => liveDictionaryEntries(state.dictionary), [state.dictionary]);
   const visible = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
+    const needle = normalizeDictionaryWord(query);
     const source = SOURCE_FILTERS.find((item) => item.key === filter);
     return live
       .filter((entry) => !source || source.matches(entry))
-      .filter((entry) => entry.word.toLocaleLowerCase().includes(needle));
+      .filter((entry) => normalizeDictionaryWord(entry.word).includes(needle))
+      .sort(
+        (a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt),
+      );
   }, [filter, live, query]);
+
+  const selected = selection ? live.filter((entry) => selection.has(entry.id)) : [];
+  const visibleCount = selection ? visible.filter((entry) => selection.has(entry.id)).length : 0;
+  const allVisible = visible.length > 0 && visibleCount === visible.length;
+  const toggle = (ids: string[], remove: boolean) => {
+    const next = new Set(selection);
+    for (const id of ids) {
+      if (remove) next.delete(id);
+      else next.add(id);
+    }
+    setSelection(next);
+  };
+  const removeSelected = () => {
+    const ownerId = state.ownerId;
+    if (!ownerId || !selected.length) return;
+    const ids = selected.map((entry) => entry.id);
+    showAlert(
+      translate(locale, 'mobile.dictionary.confirm', { count: ids.length }),
+      translate(locale, 'mobile.dictionary.note'),
+      [
+        { text: translate(locale, '取消'), style: 'cancel' },
+        {
+          text: translate(locale, '删除'),
+          style: 'destructive',
+          onPress: () => {
+            dispatch({ type: 'dictionary-delete-many', ownerId, ids });
+            setSelection(null);
+          },
+        },
+      ],
+      { icon: 'trash' },
+    );
+  };
 
   /** Ask the contract before writing: state the reasons if it's illegal or has duplicate names, and leave the input field for the user to continue modifying. */
   const rejectionOf = (value: string, selfId?: string): string | null => {
@@ -157,8 +202,13 @@ export function DictionaryScreen(): React.JSX.Element {
     );
   };
 
-  /** Swiping left always reveals two actions, Edit and Delete. Use HeroUI danger-soft for the delete action and danger for its confirmation. */
   const actionsOf = (entry: DictionaryEntry): SwipeAction[] => [
+    {
+      key: 'pin',
+      label: entry.pinned ? 'mobile.dictionary.unpin' : 'mobile.dictionary.pin',
+      icon: 'pin',
+      onPress: () => dispatch({ type: 'dictionary-pin', id: entry.id, pinned: !entry.pinned }),
+    },
     {
       key: 'edit',
       label: '编辑',
@@ -236,7 +286,7 @@ export function DictionaryScreen(): React.JSX.Element {
     <Screen
       header={header}
       floating={
-        !searching ? (
+        !searching && !selection ? (
           <HeroButton
             accessibilityLabel={translate(locale, 'mobile.dictionary.add')}
             isIconOnly
@@ -266,6 +316,47 @@ export function DictionaryScreen(): React.JSX.Element {
         value={filter}
       />
 
+      {live.length || selection ? (
+        <View style={styles.bulk}>
+          <Button
+            size="sm"
+            variant="ghost"
+            label={selection ? 'mobile.dictionary.done' : 'mobile.dictionary.bulk'}
+            onPress={() => {
+              setOpenRow(null);
+              setSelection(selection ? null : new Set());
+            }}
+          />
+          {selection ? (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                label={allVisible ? 'mobile.dictionary.clear' : 'mobile.dictionary.select'}
+                disabled={!visible.length}
+                onPress={() =>
+                  toggle(
+                    visible.map((entry) => entry.id),
+                    allVisible,
+                  )
+                }
+              />
+              <Button
+                size="sm"
+                variant="danger-soft"
+                label={translate(locale, 'mobile.dictionary.remove', { count: selected.length })}
+                disabled={!selected.length}
+                onPress={removeSelected}
+              />
+            </>
+          ) : null}
+        </View>
+      ) : null}
+      {selected.length > visibleCount ? (
+        <Text accessibilityLiveRegion="polite" style={styles.meta}>
+          {translate(locale, 'mobile.dictionary.hidden', { count: selected.length - visibleCount })}
+        </Text>
+      ) : null}
       {visible.length === 0 ? (
         <EmptyState
           icon={query.trim() ? 'search' : 'dictionary'}
@@ -279,6 +370,15 @@ export function DictionaryScreen(): React.JSX.Element {
                   ? 'mobile.dictionary.empty.manual.body'
                   : 'mobile.dictionary.empty.all.body'
           }
+        />
+      ) : selection ? (
+        <CheckList
+          options={visible.map((entry) => ({
+            key: entry.id,
+            label: entry.word,
+            checked: selection.has(entry.id),
+          }))}
+          onToggle={(id) => toggle([id], selection.has(id))}
         />
       ) : (
         <Card style={styles.list}>
@@ -336,6 +436,11 @@ export function DictionaryScreen(): React.JSX.Element {
                   )}
                 </Dialog.Title>
               </View>
+              {editing ? (
+                <Text style={styles.meta}>
+                  {translate(locale, 'mobile.dictionary.usage', { count: editing.frequencyUsed })}
+                </Text>
+              ) : null}
               <TextField isInvalid={notice !== null}>
                 <Input
                   {...textSelection(theme)}
@@ -386,6 +491,14 @@ const createStyles = (theme: Theme) =>
     searchInput: { fontSize: 16 },
     list: { marginTop: 18, marginBottom: 54 },
     // The line height and padding are set according to the HeroUI ListGroup standards (16 for all sides, 56 for the single line).
+    bulk: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 4,
+    },
+    meta: { color: theme.muted, fontSize: 13, marginBottom: 8 },
     entry: {
       minHeight: 57,
       paddingVertical: 12,

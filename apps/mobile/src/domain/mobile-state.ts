@@ -1,6 +1,7 @@
 import {
   deleteDictionaryEntries,
   noteDictionaryUsage,
+  pinDictionaryEntry,
   renameDictionaryEntry,
   upsertDictionaryWord,
   type AuthSession,
@@ -135,6 +136,8 @@ export type MobileAction =
   | { type: 'history-add'; entry: HistoryEntry }
   | { type: 'history-delete'; id: string }
   | { type: 'dictionary-save'; id?: string; word: string; source?: DictionarySource }
+  | { type: 'dictionary-pin'; id: string; pinned: boolean }
+  | { type: 'dictionary-delete-many'; ownerId: string; ids: string[] }
   | { type: 'dictionary-delete'; id: string }
   | { type: 'dictionary-merged'; ownerId: string; file: DictionaryFile }
   /** Isomorphic merge of keyboard learning logs (storage dictionary.keyboard.jsonl); the owner must be included during log reading. */
@@ -262,6 +265,14 @@ export function mobileStateReducer(state: MobileState, action: MobileAction): Mo
         ? state
         : { ...state, dictionary: upsert.rows };
     }
+    case 'dictionary-pin':
+      return {
+        ...state,
+        dictionary: pinDictionaryEntry(state.dictionary, action.id, action.pinned),
+      };
+    case 'dictionary-delete-many':
+      if (state.ownerId !== action.ownerId || !action.ids.length) return state;
+      return { ...state, dictionary: deleteDictionaryEntries(state.dictionary, action.ids) };
     case 'dictionary-delete':
       // Soft delete, with the same semantics as desktop: Retaining lines is to allow deletion to propagate synchronously, not to permanently exclude the word.
       return { ...state, dictionary: deleteDictionaryEntries(state.dictionary, [action.id]) };

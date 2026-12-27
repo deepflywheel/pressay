@@ -313,8 +313,12 @@ describe('移动端账户存储与历史', () => {
     expect(body(store, 'fun removeLater(id: String)')).toContain(
       'accounts.run { runCatching { removeStored(owner, id) }',
     );
+    expect(voice).toContain('config.optString("outputLanguage", "auto") != "auto"');
+    expect(store).toContain(
+      '.put("mode", if (mode == "translation") "dictation" else mode).put("inputMode", mode)',
+    );
     expect(voice).toContain(
-      'localRecording = recordings.begin(runId, config.optString("mode", "dictation"), runAuthSnapshot, allowTransient = true, practice = practice)',
+      'localRecording = recordings.begin(runId, inputMode, runAuthSnapshot, allowTransient = true, practice = practice)',
     );
 
     // Scheduled cleanup is queued in the account queue; accounts not migrated to the current version of the account database will be skipped this round. The host app will migrate them during the read list process.

@@ -16,6 +16,7 @@ import { mobileRuntime } from '../../native/mobile-runtime';
 import { KeyboardsScreen } from './KeyboardsScreen';
 import { TranslationLanguagesScreen } from './TranslationLanguagesScreen';
 import {
+  Button,
   Card,
   CheckList,
   Field,
@@ -352,6 +353,7 @@ function PrivacySection({
 }): React.JSX.Element {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const [attempt, setAttempt] = useState(0);
   const [directory, setDirectory] = useState<{
     token: string;
     providers: GetSpeechProvidersResponse['providers'];
@@ -390,7 +392,7 @@ function PrivacySection({
     return () => {
       mounted = false;
     };
-  }, [accessToken]);
+  }, [accessToken, attempt]);
 
   return (
     <>
@@ -434,8 +436,22 @@ function PrivacySection({
               </Sheet>
             </>
           ) : null}
+          {!providers && accessToken ? (
+            <Text style={styles.caption}>mobile.settings.privacy.loading</Text>
+          ) : null}
           {providers?.length === 0 ? (
-            <Text style={styles.caption}>mobile.settings.privacy.unavailable</Text>
+            <>
+              <Text style={styles.caption}>mobile.settings.privacy.unavailable</Text>
+              <Button
+                label="mobile.history.retry"
+                size="sm"
+                variant="tertiary"
+                onPress={() => {
+                  setDirectory(null);
+                  setAttempt((value) => value + 1);
+                }}
+              />
+            </>
           ) : null}
           {providers?.map((provider) => (
             <ProviderCard

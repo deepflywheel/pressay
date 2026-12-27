@@ -7,6 +7,7 @@ import {
 
 export interface RecordingHistoryEntry extends HistoryEntry {
   recording?: RecordingManifest;
+  asrIncomplete?: boolean;
 }
 
 /**
@@ -36,15 +37,19 @@ export function mergeRecordingHistory(
   const entries: RecordingHistoryEntry[] = history.map((entry) => {
     const recordingId = entry.recordingId ?? (byId.has(entry.id) ? entry.id : undefined);
     const recording = recordingId ? byId.get(recordingId) : undefined;
-    const recoveredText = recording?.recoveredText;
+    const recoveredText = recording?.recoveredText?.trim() ? recording.recoveredText : undefined;
+    const incomplete = entry.status === 'closed' && entry.asrComplete !== true;
+    const recovered = recoveredText && (incomplete || !entry.text.trim());
     return {
       ...entry,
+      inputMode: entry.inputMode ?? recording?.inputMode,
       ...(recordingId ? { recordingId, recording } : {}),
       // Manual recovery / Retry to identify the entire text itself, which is the original ASR text: When taking it, the spoken original is also taken (sent only with feedback).
-      ...(recoveredText && !entry.text
-        ? { text: recoveredText, transcript: entry.transcript ?? recoveredText }
-        : {}),
-      asrComplete: entry.asrComplete ?? Boolean(entry.text || recoveredText || recording?.noSpeech),
+      ...(recovered ? { text: recoveredText, transcript: recoveredText } : {}),
+      asrComplete: recovered
+        ? true
+        : (entry.asrComplete ?? Boolean(entry.text || recording?.noSpeech)),
+      asrIncomplete: incomplete && Boolean(recording && !recording.noSpeech && !recoveredText),
     };
   });
   const attached = new Set(
@@ -64,6 +69,7 @@ export function mergeRecordingHistory(
       text: recording.recoveredText ?? '',
       ...(recording.recoveredText ? { transcript: recording.recoveredText } : {}),
       mode: recording.mode,
+      inputMode: recording.inputMode,
       status: 'closed',
       asrComplete: recording.state === 'recovered',
       appName: null,

@@ -93,9 +93,9 @@ class PressayRecordingStore private constructor(private val context: Context) {
     val owner = snapshot.ownerId ?: error("Recording owner unavailable")
     val binding = snapshot.accessToken?.let { owner + "\n" + it } ?: error("Recording owner unavailable")
     val retention = retention(owner) ?: return false
-    check(mode == "dictation" || mode == "command")
+    check(mode == "dictation" || mode == "command" || mode == "translation")
     require(UUID.fromString(id).toString() == id.lowercase())
-    val manifest = JSONObject().put("version", 1).put("id", id).put("createdAt", Instant.now().toString()).put("mode", mode).put("state", "capturing").put("sampleCount", 0)
+    val manifest = JSONObject().put("version", 1).put("id", id).put("createdAt", Instant.now().toString()).put("mode", if (mode == "translation") "dictation" else mode).put("inputMode", mode).put("state", "capturing").put("sampleCount", 0)
     if (practice || retention == "none") {
       if (!allowTransient) return false
       check(synchronized(lock) { !captures.containsKey(id) && !transient.containsKey(id) })
