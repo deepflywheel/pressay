@@ -208,8 +208,7 @@ final class PressayRecordings: NSObject {
   /// Number of bytes of feedback attached with recording; file path must not exceed the native boundary.
   @objc(audioBytes:resolver:rejecter:)
   func audioBytes(_ id: String, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) { perform(resolve, reject) {
-    guard let size = try self.store.audio(id).resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else { throw NSError(domain: "RecordingAudio", code: 1) }
-    return size
+    return try self.store.feedbackAudio(id).count
   } }
   /// Put `audio.ogg` to the one-time address issued by the server: Only accepts https, `Content-Type` fixed audio/ogg.
   /// `Content-Length` The byte count must be equal to what is stated based on the file size; no Authorization, no redirection, and the address and response body are not logged.
@@ -221,12 +220,12 @@ final class PressayRecordings: NSObject {
       do {
         guard captured?.hasSuffix("\n" + token) == true, captured == self.binding(),
               let target = URL(string: url), target.scheme == "https", target.host?.isEmpty == false else { throw NSError(domain: "RecordingFeedback", code: 1) }
-        let file = try self.store.audio(id)
-        guard let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size == bytes.intValue else { throw NSError(domain: "RecordingFeedback", code: 2) }
+        let data = try self.store.feedbackAudio(id)
+        guard data.count == bytes.intValue else { throw NSError(domain: "RecordingFeedback", code: 2) }
         var request = URLRequest(url: target); request.httpMethod = "PUT"
         request.setValue("audio/ogg", forHTTPHeaderField: "Content-Type")
         guard captured == self.binding() else { throw NSError(domain: "RecordingOwner", code: 1) }
-        let task = self.session.uploadTask(with: request, fromFile: file) { _, response, error in
+        let task = self.session.uploadTask(with: request, from: data) { _, response, error in
           self.lock.lock(); self.uploads.removeValue(forKey: key); self.lock.unlock()
           guard captured == self.binding(), error == nil, let response = response as? HTTPURLResponse, (200 ..< 300).contains(response.statusCode) else {
             reject("recording_unavailable", "Recording unavailable", nil); return

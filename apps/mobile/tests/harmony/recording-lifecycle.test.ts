@@ -54,7 +54,20 @@ vi.mock('@ohos.util', () => ({
     },
   },
 }));
-vi.mock('@ohos.security.cryptoFramework', () => ({ default: {} }));
+vi.mock('@ohos.security.cryptoFramework', async () => {
+  const { createHash } = await import('node:crypto');
+  return {
+    default: {
+      createMd: () => {
+        const hash = createHash('sha256');
+        return {
+          updateSync: ({ data }: { data: Uint8Array }) => hash.update(data),
+          digestSync: () => ({ data: hash.digest() }),
+        };
+      },
+    },
+  };
+});
 vi.mock('libpressay_codec.so', () => ({
   open: () => 1,
   free: vi.fn(),
@@ -450,4 +463,37 @@ it('鸿蒙键盘取消任务会释放内存录音且不向历史报告录音标�
   session.cancel();
   expect(recordings.read('a', id)).toBeNull();
   expect(nodeFs.existsSync(recordings.directory('a', id))).toBe(false);
+});
+
+it('requires the original digest and an exact final Ogg end page even after recovery', async () => {
+  const { createHash } = await import('node:crypto');
+  const { recordings, setRetention } = await fixture();
+  expect(recordings.begin('a', id, 'dictation')).toBe(true);
+  const bytes = new Uint8Array(29);
+  bytes.set([79, 103, 103, 83, 0, 4]);
+  bytes.set([1, 1, 42], 26);
+  const save = () => {
+    nodeFs.writeFileSync(recordings.audioFile('a', id), bytes);
+    recordings.write('a', {
+      ...recordings.read('a', id),
+      state: 'recovered',
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    });
+  };
+  const read = () => recordings.feedbackAudio('a', id, () => bytes.slice().buffer);
+  save();
+  expect(read().byteLength).toBe(bytes.length);
+  bytes[28] = 43;
+  expect(read).toThrow();
+  bytes[5] = 0;
+  save();
+  expect(read).toThrow();
+  bytes[5] = 4;
+  bytes[27] = 2;
+  save();
+  expect(read).toThrow();
+  bytes[27] = 1;
+  save();
+  setRetention('none');
+  expect(read).toThrow();
 });

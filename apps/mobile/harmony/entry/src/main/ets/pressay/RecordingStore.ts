@@ -10,7 +10,7 @@
  */
 import fs from '@ohos.file.fs';
 import cryptoFramework from '@ohos.security.cryptoFramework';
-import { PressayStore } from './PressayStore';
+import type { PressayStore } from './PressayStore';
 
 export type RecordingMode = 'dictation' | 'command';
 export type RecordingState = 'capturing' | 'sealed' | 'incomplete' | 'recovered';
@@ -322,6 +322,52 @@ export class RecordingStore {
       return;
     }
     this.deleteDirectory(ownerId, id);
+  }
+
+  feedbackAudio(ownerId: string, id: string, read: (path: string) => ArrayBuffer): ArrayBuffer {
+    const manifest = this.read(ownerId, id);
+    const retention = this.retention(ownerId);
+    const hours = retention === null ? null : RETENTION_HOURS[retention];
+    if (
+      !manifest?.sha256 ||
+      manifest.state === 'capturing' ||
+      manifest.abandonRequested ||
+      retention === 'none' ||
+      (hours !== null && !(Date.parse(manifest.createdAt) + hours * 3600000 > Date.now()))
+    )
+      throw new Error('recording_unavailable');
+    const size = this.audioBytes(ownerId, id);
+    if (size < 1 || size > MAX_AUDIO_BYTES) throw new Error('recording_unavailable');
+    const buffer = read(this.audioFile(ownerId, id));
+    const data = new Uint8Array(buffer);
+    const md = cryptoFramework.createMd('SHA256');
+    md.updateSync({ data });
+    const digest = Array.from(md.digestSync().data)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    if (digest !== manifest.sha256) throw new Error('recording_unavailable');
+    let offset = 0;
+    while (data.length - offset >= 27) {
+      if (
+        data[offset] !== 79 ||
+        data[offset + 1] !== 103 ||
+        data[offset + 2] !== 103 ||
+        data[offset + 3] !== 83 ||
+        data[offset + 4] !== 0
+      )
+        break;
+      const table = offset + 27;
+      const end = table + data[offset + 26]!;
+      if (end > data.length) break;
+      let next = end;
+      for (let pos = table; pos < end; pos++) next += data[pos]!;
+      if ((data[offset + 5]! & 4) !== 0) {
+        if (next === data.length) return buffer;
+        break;
+      }
+      offset = next;
+    }
+    throw new Error('recording_unavailable');
   }
 
   audioBytes(ownerId: string, id: string): number {

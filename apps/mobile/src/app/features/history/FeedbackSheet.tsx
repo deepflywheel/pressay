@@ -285,7 +285,9 @@ function FeedbackForm({
     return (
       <View>
         <Text accessibilityRole="alert" style={styles.notice}>
-          mobile.feedback.audio_failed
+          {retryBody?.audioBytes == null
+            ? 'mobile.feedback.audio_unavailable'
+            : 'mobile.feedback.audio_failed'}
         </Text>
         <View style={styles.actions}>
           <Button
@@ -295,12 +297,14 @@ function FeedbackForm({
             style={styles.action}
             variant="tertiary"
           />
-          <Button
-            label="mobile.feedback.retry"
-            loading={busy}
-            onPress={() => void retry()}
-            style={styles.action}
-          />
+          {retryBody?.audioBytes != null && (
+            <Button
+              label="mobile.feedback.retry"
+              loading={busy}
+              onPress={() => void retry()}
+              style={styles.action}
+            />
+          )}
         </View>
       </View>
     );

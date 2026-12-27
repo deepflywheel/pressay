@@ -380,6 +380,9 @@ describe('截断与原话交付', () => {
 
     expect(desktopNotifications.showRawDelivered).toHaveBeenCalledOnce();
     expect(nativeHelper.insertText).toHaveBeenCalledWith('这是原话。', {
+      ...(process.platform === 'darwin'
+        ? { expectedAppPid: 42_424_242, expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(historyStore.append).toHaveBeenCalledWith(

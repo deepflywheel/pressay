@@ -157,7 +157,7 @@ internal static class Program
                         return;
                     }
                 case "context":
-                    HelperProtocol.Result(id, FocusContext.Snapshot());
+                    HelperProtocol.Result(id, FocusContext.Snapshot(settleChromium: true));
                     return;
                 case "selection":
                     // Called only once in `T_press`; not readable for empty objects.
@@ -261,16 +261,74 @@ internal static class Program
             HelperProtocol.Result(id, new { inserted = false, reason = "target_changed" });
             return;
         }
+        var priorRead = OnHookThread(TextInjector.PendingAnonymousRead);
+        if (priorRead is not null &&
+            (!priorRead.Wait(800) || priorRead.Result == 0 || !Active() || !ValidWindow() ||
+                priorRead.Result != Win32.GetClipboardSequenceNumber()))
+        {
+            HelperProtocol.Result(id, new { inserted = false, reason = "clipboard_protected", stage = "prior_restore", waited = true });
+            return;
+        }
+        var originalSequence = priorRead?.Result ?? Win32.GetClipboardSequenceNumber();
         var archive = OnHookThread(() => TextInjector.Prepare(host!.Handle));
+        if (archive is null && originalSequence != 0 && expectedTargetId is not null && expectedWindow is not null &&
+            !requireEmptySelection && expectedSelection is null && Active() && ValidWindow() &&
+            Win32.IsClassicEdit(target!.Value.Focus) && Win32.HasProtectionMarker())
+        {
+            var current = FocusContext.Snapshot();
+            bool StillActive() => Active() && ValidWindow() && Win32.GetClipboardSequenceNumber() == originalSequence;
+            var inserted = Equals(current.GetValueOrDefault("focusTargetId"), expectedTargetId) &&
+                Equals(current.GetValueOrDefault("editable"), true) && Equals(current.GetValueOrDefault("secure"), false) &&
+                StillActive() && Win32.InsertAtRichEditCaret(target.Value, text, StillActive);
+            HelperProtocol.Result(id, new
+            {
+                inserted, stage = "direct", reason = inserted ? null : "clipboard_protected",
+                observationTargetId = inserted && observe ? expectedTargetId : null,
+            });
+            return;
+        }
+        if (priorRead is not null && archive?.Sequence != originalSequence)
+        {
+            HelperProtocol.Result(id, new { inserted = false, reason = "clipboard_protected", stage = "clipboard_changed", waited = true });
+            return;
+        }
         if (archive is null || !Active() || !ValidWindow())
         {
             var refusal = archive is null || !Active() ? "clipboard_protected" : "target_changed";
-            HelperProtocol.Result(id, new { inserted = false, reason = refusal });
+            HelperProtocol.Result(id, new { inserted = false, reason = refusal, stage = archive is null ? "archive" : "revalidation" });
             return;
         }
 
+        // Never sleep on the STA or after dispatch. A held key can be the tail of
+        // the dictation shortcut. Preserve the original window, UIA identity and backup.
+        var waited = priorRead is not null;
+        if (!Win32.IsClassicEdit(target!.Value.Focus) && Win32.PasteModifierHeld())
+        {
+            if (expectedTargetId is not null)
+            {
+                waited = true;
+                Thread.Sleep(60);
+            }
+            if (!Active() || !ValidWindow() || Win32.GetClipboardSequenceNumber() != archive.Sequence ||
+                Win32.PasteModifierHeld())
+            {
+                HelperProtocol.Result(id, new { inserted = false, reason = "clipboard_protected", stage = "modifier_held", waited });
+                return;
+            }
+        }
+
         // UI Automation runs on the MTA worker only, after potentially slow clipboard reads.
-        var currentTargetId = expectedTargetId is not null || observe ? FocusContext.FocusedTargetIdentity() : null;
+        // A bare host request may target a busy custom editor. Avoid blocking
+        // on UIA when there was no identity, observation or wait to validate.
+        var evidence = expectedTargetId is not null || observe || waited || expectedWindow is not null
+            ? FocusContext.Snapshot() : new Dictionary<string, object>();
+        if (evidence.TryGetValue("secure", out var secure) && Equals(secure, true) ||
+            evidence.TryGetValue("editable", out var editable) && Equals(editable, false))
+        {
+            HelperProtocol.Result(id, new { inserted = false, reason = "injection_failed", stage = "unsafe_focus", waited });
+            return;
+        }
+        var currentTargetId = evidence.GetValueOrDefault("focusTargetId") as string;
         var matches = expectedTargetId is null || expectedTargetId == currentTargetId;
         if (matches && (requireEmptySelection || expectedSelection is not null))
         {
@@ -292,6 +350,12 @@ internal static class Program
                 outcome => HelperProtocol.Result(id, new
                 {
                     inserted = outcome.Inserted,
+                    waited,
+                    stage = outcome.Stage ?? (outcome.ReadWaitMs is null ? "clipboard_write" :
+                        outcome.RenderFailures > 0 && !outcome.Inserted ? "render_failed" :
+                        outcome.ReaderApp is "none" or "unknown" ? "reader_unknown" :
+                        outcome.Inserted ? "target_read" :
+                        outcome.Reason == "paste_not_consumed" ? "read_timeout" : "dispatch_interrupted"),
                     reason = outcome.Reason,
                     clipboardCopied = outcome.Reason == "paste_not_consumed",
                     readWaitMs = outcome.ReadWaitMs,

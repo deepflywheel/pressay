@@ -631,3 +631,15 @@ it('英文与繁中界面的入口和结果文案同义', () => {
   for (const locale of ['en-US', 'zh-CN', 'zh-TW'] as const)
     expect(DESKTOP_CATALOGS[locale]).not.toHaveProperty('feedback.attach_audio');
 });
+
+it('never offers upload retry when the initial submission had no file', async () => {
+  await mount();
+  await click(feedbackButton(0));
+  await type('Unavailable file');
+  sendFeedback.mockResolvedValueOnce({ status: 'sent', audio: 'unavailable' });
+  await click(dialogButton('发送')!);
+  expect(dialog()!.textContent).toContain('录音不可用');
+  expect(dialog()!.textContent).not.toContain('重试');
+  await click(dialogButton('完成')!);
+  expect(sendFeedback).toHaveBeenCalledOnce();
+});

@@ -602,7 +602,7 @@ function preflightDeps({ rehearse } = {}) {
     productionHead: async () => productionRuntime().gitRef,
     isAncestor: async (ancestor, head) =>
       productionLineage(ancestor, head, { cwd: gitRoot }) !== null,
-    productionLogin: () => verifyLogin({ rehearse }),
+    productionLogin: () => verifyLogin({ rehearse }, false),
     clientVersions: async (version, head, scope) =>
       assertClientVersions(version, head, readClientClaims(version), scope),
     deployLockFree: async () => {
@@ -804,7 +804,17 @@ export function releaseProbeToken(m, env = process.env) {
     throw new Error('探针会话无效或目标不匹配');
   return auth.accessToken;
 }
-async function verifyLogin(m) {
+export function assertHistoryFeedback(me) {
+  const metadata = me?.feedbackCapabilities;
+  if (
+    metadata?.enabled !== true ||
+    metadata.audio !== true ||
+    !Number.isSafeInteger(metadata.maxAudioBytes) ||
+    metadata.maxAudioBytes < 1
+  )
+    throw new Error('Production history feedback or recording storage is unavailable');
+}
+async function verifyLogin(m, checkFeedback = true) {
   const accessToken = releaseProbeToken(m);
   const response = await fetch(`${apiOrigin(m)}/api/v1/me`, {
     redirect: 'error',
@@ -815,7 +825,8 @@ async function verifyLogin(m) {
     signal: AbortSignal.timeout(15_000),
   });
   if (response.status !== 200) throw new Error(`生产登录会话不可用：HTTP ${response.status}`);
-  await response.body?.cancel();
+  if (checkFeedback) assertHistoryFeedback(await response.json());
+  else await response.body?.cancel();
 }
 async function deployCandidate(file, m, audio, commandAudio) {
   if (m.state !== 'artifacts_ready') throw new Error('部署需要 artifacts_ready');
@@ -826,7 +837,8 @@ async function deployCandidate(file, m, audio, commandAudio) {
     fileDigest(m.web.archive) !== m.web.sha256
   )
     throw new Error('已准备产物摘要改变');
-  await verifyLogin(m);
+  // Allow the candidate to repair an unavailable service. Validate after switching.
+  await verifyLogin(m, false);
   const label = m.backend.manifest.releaseId;
   // Zero-interruption deployment: No maintenance required, no scale-down needed, no need for continuous writing of data.
   // The migration only performs expansion; failures are only reported to the code and website pointers. The database is not automatically restored.
@@ -866,6 +878,7 @@ async function deployCandidate(file, m, audio, commandAudio) {
       },
       verify: async (ctx) => {
         assertRuntime(ctx.record.candidate);
+        await verifyLogin(m);
         transition(file, m, 'backend_deployed', {
           releaseId: label,
           taskDefinition: ctx.record.candidate,

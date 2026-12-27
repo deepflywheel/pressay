@@ -1847,6 +1847,9 @@ describe('run 生命周期', () => {
     await flushPromises();
 
     expect(nativeHelper.insertText).toHaveBeenCalledExactlyOnceWith('明天下午三点开会。', {
+      ...(process.platform === 'darwin'
+        ? { expectedAppPid: 42_424_242, expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(historyStore.append).toHaveBeenCalledExactlyOnceWith(
@@ -1915,6 +1918,9 @@ describe('run 生命周期', () => {
     await flushPromises();
 
     expect(nativeHelper.insertText).toHaveBeenCalledExactlyOnceWith('已经保住的原话', {
+      ...(process.platform === 'darwin'
+        ? { expectedAppPid: 42_424_242, expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(historyStore.append).toHaveBeenCalledExactlyOnceWith(
@@ -2328,6 +2334,7 @@ describe('点按与终态', () => {
     await flushPromises();
 
     expect(nativeHelper.insertText).toHaveBeenCalledWith('结果。', {
+      ...(process.platform === 'darwin' ? { expectedAppPid: 42_424_242 } : {}),
       captureObservationTarget: true,
     });
     expect(clipboard.writeText).toHaveBeenCalledWith('结果。');
@@ -2397,6 +2404,9 @@ describe('owner 代次纵深', () => {
     await deliver('陈旧尾巴');
 
     expect(nativeHelper.insertText).toHaveBeenCalledWith('陈旧尾巴', {
+      ...(process.platform === 'darwin'
+        ? { expectedAppPid: 42_424_242, expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(historyStore.append).not.toHaveBeenCalled();

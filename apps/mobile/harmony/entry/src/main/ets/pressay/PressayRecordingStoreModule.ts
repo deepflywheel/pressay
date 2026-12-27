@@ -6,7 +6,6 @@
  */
 import { TurboModule } from '@rnoh/react-native-openharmony/ts';
 import type { TurboModuleContext } from '@rnoh/react-native-openharmony/ts';
-import fs from '@ohos.file.fs';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { PressayStore } from './PressayStore';
 import { RecordingStore } from './RecordingStore';
@@ -166,7 +165,7 @@ export class PressayRecordingStoreModule extends TurboModule {
     const owner = this.owner();
     const manifest = this.recordings.read(owner, id);
     if (!manifest || manifest.state === 'capturing') throw failure('recording_unavailable');
-    return this.recordings.audioBytes(owner, id);
+    return this.recordings.feedbackAudio(owner, id, readFileBytes).byteLength;
   }
 
   /** Feedback with the recording: HTTPS PUT of `audio.ogg` to a one-time address, no Authorization, no redirect. */
@@ -174,9 +173,8 @@ export class PressayRecordingStoreModule extends TurboModule {
     await this.ready;
     const owner = this.owner(token);
     if (!url.startsWith('https://')) throw failure('recording_unavailable');
-    const path = this.recordings.audioFile(owner, id);
-    if (!fs.accessSync(path) || fs.statSync(path).size !== bytes)
-      throw failure('recording_unavailable');
+    const data = this.recordings.feedbackAudio(owner, id, readFileBytes);
+    if (data.byteLength !== bytes) throw failure('recording_unavailable');
     const key = `feedback:${id}`;
     if (this.uploads.has(key)) throw failure('recording_unavailable');
     const session = rcp.createSession({
@@ -190,7 +188,7 @@ export class PressayRecordingStoreModule extends TurboModule {
     this.uploads.set(key, session);
     try {
       const response = await session.fetch(
-        new rcp.Request(url, 'PUT', { 'Content-Type': 'audio/ogg' }, readFileBytes(path)),
+        new rcp.Request(url, 'PUT', { 'Content-Type': 'audio/ogg' }, data),
       );
       this.sameAuth(owner, token);
       if (response.statusCode < 200 || response.statusCode >= 300)
