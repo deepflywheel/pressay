@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Foundation
+import os
 
 /// Write into the currently focused input box. Multiple lines of content are written together, without splitting or injecting each sentence individually.
 ///
@@ -28,6 +29,8 @@ import Foundation
 /// When the application rotates, it reads the clipboard later than the delay, and what is read is the restored original content—sticking out the user's old clipboard.
 /// And on this side, the success has already been reported. In the performance testing, the "page lag" occurred 10 out of 12 rounds, with a duration of 0.35 seconds.
 enum TextInjector {
+  private static let log = Logger(subsystem: "ai.pressay.desktop", category: "insertion")
+
   enum Outcome {
     case inserted
     /// The target did not consume the paste. The helper already saved the fallback locally.
@@ -45,9 +48,13 @@ enum TextInjector {
     var precheckMs: Int?
     var readWaitMs: Int?
     var observationTargetId: String?
+    var stage: String?
+    var waited = false
 
     var wireFields: [String: Any] {
       var fields: [String: Any] = [:]
+      if let stage { fields["stage"] = stage }
+      if waited { fields["waited"] = true }
       if let precheckMs { fields["precheckMs"] = precheckMs }
       if let readWaitMs { fields["readWaitMs"] = readWaitMs }
       if let observationTargetId { fields["observationTargetId"] = observationTargetId }
@@ -88,6 +95,9 @@ enum TextInjector {
 
   /// Keep the provider alive while a posted paste could still be read.
   private static var deferred: DeferredPaste?
+
+  // Main queue only. A cancel command retires its reader-thread flag immediately.
+  private static var waitingForFn: [String: () -> Void] = [:]
 
   /**
    * Waiting for the target to pick up the transfer text. Currently, the target is often stuck trying to obtain clipboard data from this process, and there is a callback to hand over the data.
@@ -171,11 +181,56 @@ enum TextInjector {
     }
   }
 
+  // Some Electron editors expose no focused AX element. For a brief Fn release
+  // only, pin the front window and reject any intervening click or ordinary key.
+  // The snapshot contains no window titles or key codes.
+  private struct WindowGuard: Equatable {
+    let pid: pid_t
+    let window: CGWindowID
+    let events: [UInt32]
+
+    init?() {
+      guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+            let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+              as? [[String: Any]],
+            let first = windows.first(where: { $0[kCGWindowLayer as String] as? Int == 0 }),
+            first[kCGWindowOwnerPID as String] as? pid_t == front,
+            let id = first[kCGWindowNumber as String] as? CGWindowID else { return nil }
+      pid = front
+      window = id
+      events = [CGEventType.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].map {
+        CGEventSource.counterForEventType(.hidSystemState, eventType: $0)
+      }
+    }
+  }
+
   /// The result is only returned after the target has read the text or waited for a timeout; both calls and callbacks occur on the main thread.
   static func insert(
-    requestId: String, text: String, captureObservationTarget: Bool, deadlineMs: Double?, targetMatches: () -> Bool,
+    requestId: String, text: String, captureObservationTarget: Bool, deadlineMs: Double?, targetMatches: @escaping () -> Bool,
     completion: @escaping (Outcome, Timing) -> Void
   ) {
+    // Local, bounded metadata only. Do not log the payload, AX identifiers or clipboard types.
+    let started = ProcessInfo.processInfo.systemUptime
+    var stage = "accessibility"
+    var waited = false
+    let finish = completion
+    let completion: (Outcome, Timing) -> Void = { outcome, timing in
+      var timing = timing
+      timing.stage = stage
+      timing.waited = waited
+      if case .inserted = outcome, !waited { return finish(outcome, timing) }
+      let result: String
+      switch outcome {
+      case .inserted: result = "inserted"
+      case .copied: result = "copied"
+      case .failed(let reason): result = reason
+      }
+      let elapsed = elapsedMs(since: started)
+      let precheck = timing.precheckMs ?? -1
+      let read = timing.readWaitMs ?? -1
+      log.notice("stage=\(stage, privacy: .public) result=\(result, privacy: .public) fnWait=\(waited) precheckMs=\(precheck) elapsedMs=\(elapsed) readMs=\(read)")
+      finish(outcome, timing)
+    }
     guard AXIsProcessTrusted() else { return completion(.failed("injection_failed"), Timing()) }
     guard !text.isEmpty else { return completion(.inserted, Timing()) }
     let precheckStart = ProcessInfo.processInfo.systemUptime
@@ -185,9 +240,12 @@ enum TextInjector {
     // Exactly the same. The secure input fields in macOS must pass the AX test to expose the AXSecureTextField.
     // So, "not being able to see" does not constitute a risk signal; treating it as a blocking condition would only result in the rejection of a whole category of target applications.
     let focused = FocusContext.focusedElement()
+    stage = "secure_field"
     if let element = focused, FocusContext.isSecureField(element) {
       return completion(.failed("injection_failed"), Timing(precheckMs: elapsedMs(since: precheckStart)))
     }
+    let frontPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    var windowGuard: WindowGuard?
     let pasteboard = NSPasteboard.general
     let generation = pasteboard.changeCount
     // Per-app accessibility can allow native edits without permission to post a global Cmd+V.
@@ -198,16 +256,36 @@ enum TextInjector {
     // archiving and refresh secure-field evidence after a slow or remote read.
     func validate(_ directTarget: AXUIElement? = nil) -> String? {
       let matches = targetMatches()
-      let refresh = preferDirect || elapsedMs(since: precheckStart) >= 100
+      let refresh = waited || preferDirect || elapsedMs(since: precheckStart) >= 100
       let current = refresh ? FocusContext.focusedElement() : focused
+      stage = "cancelled"
       if InsertionCancellations.shared.contains(requestId) { return "clipboard_protected" }
+      stage = "deadline"
       if let deadline, DispatchTime.now() >= deadline { return "clipboard_protected" }
+      stage = "clipboard_changed"
       guard pasteboard.changeCount == generation else { return "clipboard_protected" }
-      guard matches else { return "target_changed" }
+      stage = "target_changed"
+      guard matches, let frontPid, NSWorkspace.shared.frontmostApplication?.processIdentifier == frontPid else {
+        return "target_changed"
+      }
+      if let windowGuard, windowGuard != WindowGuard() || current != nil { return "target_changed" }
       if let directTarget, current.map({ CFEqual(directTarget, $0) }) != true { return "target_changed" }
-      if IsSecureEventInputEnabled() || (refresh && current.map(FocusContext.isSecureField) == true) {
+      if waited, let focused, current.map({ CFEqual(focused, $0) }) != true { return "target_changed" }
+      stage = "secure_input"
+      if IsSecureEventInputEnabled() { return "injection_failed" }
+      stage = "secure_field"
+      if refresh && current.map(FocusContext.isSecureField) == true {
         return "injection_failed"
       }
+      if let current, FocusContext.isReadOnlyWebInput(current) {
+        stage = "read_only"
+        return "injection_failed"
+      }
+      if waited, let current, !FocusContext.isEditableTextElement(current) {
+        stage = "editable_changed"
+        return "target_changed"
+      }
+      stage = "direct"
       return nil
     }
     if preferDirect {
@@ -222,12 +300,47 @@ enum TextInjector {
         break
       }
     }
-    insertViaPasteboard(
-      requestId: requestId, text: text, pasteboard: pasteboard, generation: generation, precheckMs: elapsedMs(since: precheckStart),
-      captureObservationTarget: captureObservationTarget, deadline: deadline, validate: { validate() }, completion: completion)
+    func deliver() {
+      if waited, let reason = validate() {
+        return completion(.failed(reason), Timing(precheckMs: elapsedMs(since: precheckStart)))
+      }
+      stage = "archive"
+      insertViaPasteboard(
+        requestId: requestId, text: text, pasteboard: pasteboard, generation: generation,
+        precheckMs: elapsedMs(since: precheckStart), captureObservationTarget: captureObservationTarget,
+        deadline: deadline, frontPid: frontPid, validate: { validate() }, mark: { stage = $0 }, completion: completion)
+    }
+
+    // Wait briefly for a trailing release before touching clipboard data. Never retry a posted chord or a direct edit.
+    let resume = DispatchTime.now() + .milliseconds(20)
+    let waitLimit = min(resume + .milliseconds(160), deadline ?? .distantFuture)
+    let canWait = !preferDirect && CommandChord.hasOnlyFn() && !IsSecureEventInputEnabled()
+      && (deadline.map { resume < $0 } ?? true)
+    if canWait && focused == nil { windowGuard = WindowGuard() }
+    if canWait && (focused.map(FocusContext.isEditableTextElement) == true || windowGuard != nil) {
+      waited = true
+      waitingForFn[requestId] = {
+        stage = "cancelled"
+        completion(.failed("clipboard_protected"), Timing(precheckMs: elapsedMs(since: precheckStart)))
+      }
+      func checkRelease() {
+        guard waitingForFn[requestId] != nil else { return }
+        let next = DispatchTime.now() + .milliseconds(20)
+        if next <= waitLimit && CommandChord.hasOnlyFn() {
+          DispatchQueue.main.asyncAfter(deadline: next) { checkRelease() }
+          return
+        }
+        guard waitingForFn.removeValue(forKey: requestId) != nil else { return }
+        deliver()
+      }
+      DispatchQueue.main.asyncAfter(deadline: resume) { checkRelease() }
+    } else {
+      deliver()
+    }
   }
 
   static func cancelInsertion(requestId: String) {
+    if let cancel = waitingForFn.removeValue(forKey: requestId) { return cancel() }
     guard let paste = deferred, paste.requestId == requestId, paste.state == .waiting else { return }
     abandon(paste)
   }
@@ -274,7 +387,7 @@ enum TextInjector {
 
   private static func insertViaPasteboard(
     requestId: String, text: String, pasteboard: NSPasteboard, generation: Int, precheckMs: Int, captureObservationTarget: Bool,
-    deadline: DispatchTime?, validate: () -> String?, completion: @escaping (Outcome, Timing) -> Void
+    deadline: DispatchTime?, frontPid: pid_t?, validate: () -> String?, mark: (String) -> Void, completion: @escaping (Outcome, Timing) -> Void
   ) {
     guard pasteboard.changeCount == generation, let archived = takeUserArchive(pasteboard) else {
       return completion(.failed("clipboard_protected"), Timing(precheckMs: precheckMs))
@@ -286,10 +399,12 @@ enum TextInjector {
       requestId: requestId, text: text, archived: archived, precheckMs: precheckMs,
       observationTargetId: observationTargetId, completion: completion)
     let item = NSPasteboardItem()
+    mark("provider")
     guard item.setDataProvider(paste, forTypes: [.string]), item.setData(Data(), forType: transientType) else {
       return paste.settle(.failed("injection_failed"))
     }
     if let reason = validate() { return paste.settle(.failed(reason)) }
+    mark("clipboard_changed")
     guard pasteboard.changeCount == generation else {
       return paste.settle(.failed("clipboard_protected"))
     }
@@ -298,6 +413,7 @@ enum TextInjector {
       return paste.settle(.failed("clipboard_protected"))
     }
     cancelPendingRestore()
+    mark("clipboard_write")
     guard pasteboard.writeObjects([item]), pasteboard.changeCount == prepared else {
       archived.restore(pasteboard, ifUnchanged: prepared)
       return paste.settle(.failed("clipboard_protected"))
@@ -305,12 +421,24 @@ enum TextInjector {
     paste.changeCount = prepared
     deferred = paste
 
+    mark("before_post")
     guard let pasteChord = CommandChord(key: CGKeyCode(kVK_ANSI_V)),
           !InsertionCancellations.shared.contains(requestId),
           deadline.map({ DispatchTime.now() < $0 }) ?? true else {
       return abandon(paste)
     }
+    guard pasteboard.changeCount == prepared, paste.state == .waiting else {
+      mark("clipboard_changed")
+      return abandon(paste)
+    }
+    guard let frontPid, NSWorkspace.shared.frontmostApplication?.processIdentifier == frontPid,
+          !IsSecureEventInputEnabled(), !InsertionCancellations.shared.contains(requestId),
+          deadline.map({ DispatchTime.now() < $0 }) ?? true else {
+      mark("dispatch_interrupted")
+      return abandon(paste)
+    }
     let posted = pasteChord.postIfIdle()
+    mark(posted ? "await_read" : "modifier_held")
     if posted { paste.keyPostedAt = ProcessInfo.processInfo.systemUptime }
     // Even without a key, let cancellations queued during archiving run before copying.
     let timeout = DispatchWorkItem { finishUnconsumed(paste, deadline: deadline) }

@@ -49,7 +49,7 @@ internal static class TextInjector
     /// </summary>
     internal sealed record InsertOutcome(
         bool Inserted, string? Reason, long? ReadWaitMs, string? ReaderApp, string? SkippedReaderApp,
-        int RenderFailures = 0, int? RenderError = null, string? ObservationTargetId = null);
+        int RenderFailures = 0, int? RenderError = null, string? ObservationTargetId = null, string? Stage = null);
 
     /// <summary>Pending delivery advertised on the clipboard and awaiting the target read. Access it only on the hidden form’s STA thread.</summary>
     private sealed class DeferredPaste
@@ -72,6 +72,7 @@ internal static class TextInjector
         internal System.Diagnostics.Stopwatch? KeyPosted { get; set; }
         internal string? ReaderApp { get; set; }
         /// <summary>Target processes at paste dispatch. An empty set means no target could be identified.</summary>
+        internal Win32.PasteTarget Target { get; set; }
         internal HashSet<uint> TargetProcessIds { get; set; } = [];
         /// <summary>First blocked non-target reader, for diagnostics.</summary>
         internal string? SkippedReaderApp { get; set; }
@@ -83,7 +84,7 @@ internal static class TextInjector
         internal string? ObservationTargetId { get; }
 
         /// <summary>Return one result per delivery. A clear triggered by restoration or a late read cannot change it.</summary>
-        internal void Settle(bool inserted, string? reason)
+        internal void Settle(bool inserted, string? reason, string? stage = null)
         {
             Timeout?.Stop();
             Timeout?.Dispose();
@@ -93,7 +94,7 @@ internal static class TextInjector
             completion = null;
             pending(new InsertOutcome(
                 inserted, reason, KeyPosted?.ElapsedMilliseconds, ReaderApp, SkippedReaderApp, RenderFailures, RenderError,
-                inserted ? ObservationTargetId : null));
+                inserted ? ObservationTargetId : null, stage));
         }
     }
 
@@ -105,6 +106,8 @@ internal static class TextInjector
     {
         internal DataObject? Archived { get; } = archived;
         internal System.Windows.Forms.Timer Timer { get; } = timer;
+        internal long HandoffUntil { get; set; }
+        internal TaskCompletionSource<uint>? AnonymousRead { get; set; }
     }
 
     private static IntPtr owner;
@@ -113,6 +116,12 @@ internal static class TextInjector
     private static DeferredPaste? deferred;
 
     private static PendingRestore? pendingRestore;
+
+    // Only query on the clipboard STA. Wait on the MTA so rendering, restore,
+    // cancellation and the keyboard hook keep running during the grace period.
+    internal static Task<uint>? PendingAnonymousRead() =>
+        pendingRestore?.AnonymousRead is { } handoff && Win32.GetClipboardOwner() == owner
+            ? handoff.Task : null;
 
     internal sealed record ClipboardArchive(uint Sequence, DataObject? Contents);
 
@@ -147,7 +156,12 @@ internal static class TextInjector
         bool CanCommit() => active() && Win32.CurrentPasteTarget() == target;
         if (backup is null || !CanCommit())
         {
-            completion(new InsertOutcome(false, "clipboard_protected", null, null, null));
+            completion(new InsertOutcome(false, "clipboard_protected", null, null, null, Stage: "revalidation"));
+            return;
+        }
+        if (!Win32.IsClassicEdit(target.Focus) && Win32.PasteModifierHeld())
+        {
+            completion(new InsertOutcome(false, "clipboard_protected", null, null, null, Stage: "modifier_held"));
             return;
         }
         var archived = backup.Contents;
@@ -156,11 +170,14 @@ internal static class TextInjector
         {
             if (!WriteDeferred(backup.Sequence, CanCommit, out var replaced))
             {
-                paste.Settle(false, "clipboard_protected");
+                paste.Settle(false, "clipboard_protected", replaced ? "provider" :
+                    !CanCommit() ? "revalidation" :
+                    Win32.GetClipboardSequenceNumber() != backup.Sequence ? "clipboard_changed" : "clipboard_write");
                 if (replaced) RestoreClipboard(archived);
                 return;
             }
             deferred = paste;
+            paste.Target = target;
             paste.TargetProcessIds = Win32.ForegroundProcessIds();
             // Timing must start before sending: The WM_PASTE for the classic edit box is synchronous, meaning the reading occurs during the sending process.
             paste.KeyPosted = System.Diagnostics.Stopwatch.StartNew();
@@ -206,6 +223,15 @@ internal static class TextInjector
                 var allowedReaders = paste.State == PasteState.Waiting
                     ? paste.TargetProcessIds
                     : Win32.ForegroundProcessIds();
+                // OpenClipboard(NULL) is legal. No window means no reader PID, so
+                // require the original foreground process and control to still match.
+                if (reader.ProcessId is null && paste.State == PasteState.Waiting &&
+                    (Win32.CurrentPasteTarget() != paste.Target || !allowedReaders.Overlaps(Win32.ForegroundProcessIds())))
+                {
+                    paste.SkippedReaderApp ??= "unknown";
+                    message.Result = IntPtr.Zero;
+                    return true;
+                }
                 if (reader.ProcessId is uint readerProcess && !allowedReaders.Contains(readerProcess))
                 {
                     paste.SkippedReaderApp ??= reader.Name;
@@ -283,6 +309,7 @@ internal static class TextInjector
             if (pendingRestore is { } inherited)
             {
                 pendingRestore = null;
+                inherited.AnonymousRead?.TrySetResult(0);
                 inherited.Timer.Stop();
                 inherited.Timer.Dispose();
             }
@@ -306,7 +333,14 @@ internal static class TextInjector
         if (pendingRestore is { } inherited)
         {
             // The grace period clipboard has been replaced by someone else: That's the user's current content, no old archives will be taken over.
-            if (Win32.GetClipboardOwner() == owner) return inherited.Archived;
+            if (Win32.GetClipboardOwner() == owner)
+            {
+                // The MTA revalidates between Prepare and Insert. Do not let our
+                // own timer invalidate that backup mid-check. Keep the timer
+                // alive so rejected requests still restore without a new paste.
+                inherited.HandoffUntil = Environment.TickCount64 + 200;
+                return inherited.Archived;
+            }
         }
         if (deferred is { } previous && Win32.GetClipboardOwner() == owner)
         {
@@ -328,6 +362,10 @@ internal static class TextInjector
         paste.State = PasteState.Read;
         if (deferred == paste) deferred = null;
         ScheduleRestore(paste.Archived);
+        // An anonymous read cannot identify the target. Do not let the next
+        // delivery overwrite this text before a slow editor finishes its paste.
+        if (paste.ReaderApp is "none" or "unknown" && pendingRestore is { } pending)
+            pending.AnonymousRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
         paste.Settle(true, null);
     }
 
@@ -393,8 +431,9 @@ internal static class TextInjector
         var timer = new System.Windows.Forms.Timer { Interval = 100 };
         var pending = new PendingRestore(archived, timer);
         pendingRestore = pending;
-        void Finish()
+        void Finish(uint restoredSequence = 0)
         {
+            pending.AnonymousRead?.TrySetResult(restoredSequence);
             timer.Stop();
             timer.Dispose();
             if (pendingRestore == pending) pendingRestore = null;
@@ -402,6 +441,7 @@ internal static class TextInjector
         timer.Tick += (_, _) =>
         {
             if (DateTime.UtcNow < restoreAfter) return;
+            if (Environment.TickCount64 < pending.HandoffUntil && DateTime.UtcNow < restoreDeadline) return;
             // The grace period clipboard was replaced by a third party: the owner is no longer this form, and the user's new content takes precedence.
             if (Win32.GetClipboardOwner() != owner)
             {
@@ -412,7 +452,7 @@ internal static class TextInjector
             // Diagnose clearly after a maximum of two seconds, without allowing instantaneous lock competition to lead to permanent leakage of transferred data.
             if (TryRestoreClipboard(archived))
             {
-                Finish();
+                Finish(Win32.GetClipboardSequenceNumber());
                 return;
             }
             if (DateTime.UtcNow < restoreDeadline) return;
