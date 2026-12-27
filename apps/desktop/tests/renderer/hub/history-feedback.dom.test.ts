@@ -184,21 +184,21 @@ afterEach(() => {
   ).IS_REACT_ACT_ENVIRONMENT = false;
 });
 
-it('能力缺席或未开放时任何行都没有「反馈」；开放后每一行都有，包括无正文的行', async () => {
+it('反馈入口不依赖能力下发，包括无正文的行', async () => {
   capabilities = undefined;
   await mount();
 
   expect(rows()).toHaveLength(3);
-  for (const row of rows()) expect(actionLabels(row)).not.toContain('反馈');
+  for (const row of rows()) expect(actionLabels(row)).toContain('反馈');
 
-  // The server distributes capabilities with restrictions, equivalent to absence.
+  // A cached legacy response cannot hide text feedback.
   await act(async () => {
     authListener!({
       ...authState(),
       feedbackCapabilities: { enabled: false, audio: true, maxAudioBytes: 1 },
     });
   });
-  for (const row of rows()) expect(actionLabels(row)).not.toContain('反馈');
+  for (const row of rows()) expect(actionLabels(row)).toContain('反馈');
 
   await act(async () => {
     authListener!({

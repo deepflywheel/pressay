@@ -36,7 +36,6 @@ export const billingTestConfig: BillingConfig = {
   monthlyPaymentMethodConfigurationId: 'pmc_pressaymonthlytest',
   portalConfigurationId: 'bpc_pressaytest',
   alipayRecurringEnabled: false,
-  automaticTaxEnabled: true,
   websiteOrigin: 'http://127.0.0.1:10041',
 };
 export const acceptance = {
@@ -55,7 +54,6 @@ export function configureBillingFixture(provider?: BillingProvider): void {
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('DF_REALM', 'global');
   vi.stubEnv('PRESSAY_BILLING_ENABLED', 'true');
-  vi.stubEnv('PRESSAY_BETA_PRO_ENABLED', 'false');
   vi.stubEnv('PRESSAY_STRIPE_ENVIRONMENT', 'sandbox');
   vi.stubEnv('PRESSAY_STRIPE_ACCOUNT_ID', billingTestConfig.accountId);
   vi.stubEnv('PRESSAY_STRIPE_SECRET_KEY', billingTestConfig.secretKey);

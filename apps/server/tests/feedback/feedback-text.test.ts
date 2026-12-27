@@ -4,7 +4,6 @@ import Fastify from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 
 process.env['NODE_ENV'] = 'development';
-delete process.env['DF_FEEDBACK_ENABLED'];
 delete process.env['DF_FEEDBACK_AUDIO_BUCKET'];
 
 import { CREATE_FEEDBACK_ENDPOINT } from '@pressay/contracts';
@@ -16,8 +15,6 @@ import { registerFeedbackRoutes } from '../../src/modules/feedback/route.js';
 import { feedbackService } from '../../src/modules/feedback/service.js';
 import { createObjectStore } from '../../src/platform/object-store.js';
 import { useIsolatedDatabase } from '../helpers/postgres-test-db.js';
-
-/** Power switch is defaulted to off: Before external disclosure, no client can write feedback to the server. */
 
 let pool: Pool;
 let token: string;
@@ -34,8 +31,8 @@ useIsolatedDatabase(async (database) => {
   token = (await sessionRepository.create(user.id, 3_600)).token;
 });
 
-describe('反馈未开放', () => {
-  it('[feedback.disabled-is-forbidden] 未开放时拒绝提交且不落库，能力如实下发', async () => {
+describe('无录音桶反馈', () => {
+  it('[feedback.text-without-storage] 文字反馈正常保存，录音不可用', async () => {
     const instance = Fastify();
     apps.add(instance);
     registerFeedbackRoutes(instance);
@@ -45,7 +42,7 @@ describe('反馈未开放', () => {
       headers: { authorization: `Bearer ${token}` },
       payload: {
         feedbackId: randomUUID(),
-        message: '无法提交',
+        message: '正常提交',
         entry: {
           id: 'run-1',
           recordingId: null,
@@ -82,15 +79,15 @@ describe('反馈未开放', () => {
       },
     });
 
-    expect(response.statusCode).toBe(403);
-    expect(response.json().code).toBe('forbidden');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ audioUpload: null });
     expect(
       Number(
         (await pool.query<{ total: string }>('SELECT count(*) AS total FROM feedback')).rows[0]
           ?.total,
       ),
-    ).toBe(0);
-    expect(feedbackService.capabilities()).toMatchObject({ enabled: false, audio: false });
+    ).toBe(1);
+    expect(feedbackService.capabilities()).toMatchObject({ enabled: true, audio: false });
   });
 });
 

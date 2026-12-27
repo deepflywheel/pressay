@@ -1,8 +1,11 @@
+import { resetServerEnvForTests } from '../../src/config/env.js';
+import { speechFileService } from '../../src/modules/speech-files/service.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getFileSpeechRuntime } from '../../src/modules/speech-files/configuration.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  resetServerEnvForTests();
   vi.unstubAllGlobals();
 });
 it('[speech.files-fixed-binding] issues the fixed ElevenLabs grant with only a dedicated key', async () => {
@@ -51,4 +54,15 @@ it('ignores retired provider, model, and region settings', () => {
     model: 'scribe_v2',
     region: 'us',
   });
+});
+
+it('enables file recovery in global with a dedicated key and keeps realm restrictions', () => {
+  vi.stubEnv('NODE_ENV', 'test');
+  vi.stubEnv('PRESSAY_SPEECH_FILE_API_KEY', 'fixture');
+  vi.stubEnv('DF_REALM', 'global');
+  resetServerEnvForTests();
+  expect(speechFileService.capabilities().enabled).toBe(true);
+  vi.stubEnv('DF_REALM', 'cn');
+  resetServerEnvForTests();
+  expect(speechFileService.capabilities().enabled).toBe(false);
 });

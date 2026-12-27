@@ -302,8 +302,7 @@ export function checkRegressions(
       if (
         complete &&
         (process.platform !== 'win32' || m.scope.backend !== false) &&
-        (name !== 'segmentedNameRegression' ||
-          (m.scope.backend && process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true'))
+        (name !== 'segmentedNameRegression' || m.scope.backend)
       )
         throw new Error('缺少回归回执 ' + name);
       continue;
@@ -695,11 +694,7 @@ async function prepareArtifacts(file, m, { stageOnly = false, waiveFullRegressio
       );
       save(file, m);
     }
-    if (
-      m.scope.backend &&
-      process.env.DF_PRESSAY_SEGMENTED_SPEECH === 'true' &&
-      !m.segmentedNameRegression
-    ) {
+    if (m.scope.backend && !m.segmentedNameRegression) {
       m.segmentedNameRegression = verifySegmentedNameRegression(
         m.head,
         path.join(path.dirname(file), 'segmented-name-regression.json'),

@@ -861,8 +861,6 @@ it('[speech.continuation-lost-response-replays] 接续响应丢失后换 request
 
 it('分段能力取决于首张票据，关闭灰度后接续保留原能力', async () => {
   const app = await buildApp();
-  vi.stubEnv('DF_PRESSAY_SEGMENTED_SPEECH', 'true');
-  vi.stubEnv('DF_PRESSAY_SEGMENTED_PERCENT', '100');
   try {
     policyMock.mockResolvedValue({ source: 'free' });
     quotaForVoiceMock.mockResolvedValue({ noticeLevel: 'none' });
@@ -888,12 +886,11 @@ it('分段能力取决于首张票据，关闭灰度后接续保留原能力', a
     const segmented = await issue('segmented-prompt-flow', true);
 
     expect(segmented.flow).toBe('segmented');
-    vi.stubEnv('DF_PRESSAY_SEGMENTED_SPEECH', 'false');
 
     expect((await issue('segmented-flow-continuation', true, segmented.ticket)).flow).toBe(
       'segmented',
     );
-    expect(await issue('rollout-disabled-prompt-flow', true)).not.toHaveProperty('flow');
+    expect((await issue('next-prompt-flow', true)).flow).toBe('segmented');
   } finally {
     vi.unstubAllEnvs();
     await app.close();

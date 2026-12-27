@@ -130,7 +130,7 @@ export const ALERT_IDS = {
   updateReady: 'update.ready',
 
   // Website reminder: A confirmation receipt indicating successful redemption and the account is in the Pro tier, along with a receipt for the ticket expiration.
-  betaProActivated: 'account.beta-pro-activated',
+  proActivated: 'account.pro-activated',
   handoffExpired: 'account.handoff-expired',
 
   // teaching
@@ -276,7 +276,7 @@ export const ALERT_SPECS = {
     level: 'warning',
   },
   // Two receipts summoned from the website: One for reading, no actions.
-  [ALERT_IDS.betaProActivated]: {
+  [ALERT_IDS.proActivated]: {
     tier: 'receipt',
     scope: 'run',
     duration: 'read',

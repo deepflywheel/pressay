@@ -165,8 +165,11 @@ export function HistoryScreen(): React.JSX.Element {
    * The feedback entry is controlled by the capability switch sent from the server:
    * When absent or not open, the left-swipe action does not trigger a "feedback" event.
    */
-  const feedbackCapabilities =
-    stats?.feedbackCapabilities?.enabled === true ? stats.feedbackCapabilities : null;
+  const feedbackCapabilities = stats?.feedbackCapabilities ?? {
+    enabled: true,
+    audio: false,
+    maxAudioBytes: 0,
+  };
   const sessionToken = state.auth?.session.accessToken ?? null;
   // When the session is changed (logout, relogin, account switch), the open feedback form is discarded, along with the draft and feedback ID.
   useEffect(() => {
@@ -441,16 +444,12 @@ export function HistoryScreen(): React.JSX.Element {
           },
         ]
       : []),
-    ...(feedbackCapabilities
-      ? [
-          {
-            key: 'feedback',
-            label: 'mobile.feedback.title',
-            icon: 'flag' as const,
-            onPress: () => openFeedback(entry),
-          },
-        ]
-      : []),
+    {
+      key: 'feedback',
+      label: 'mobile.feedback.title',
+      icon: 'flag' as const,
+      onPress: () => openFeedback(entry),
+    },
     // The line remains expanded when "More" is selected, and does not automatically close after the menu is closed; screen-reader users can perform the same accessible action for "More" by pressing the onPress button.
     {
       key: 'more',
@@ -749,17 +748,15 @@ export function HistoryScreen(): React.JSX.Element {
       />
 
       {/* Feedback Panel: Closes after all deliveries are completed and displays "Feedback Sent"; closing also discards the draft and feedback ID. */}
-      {feedbackCapabilities ? (
-        <FeedbackSheet
-          capabilities={feedbackCapabilities}
-          onClose={closeFeedback}
-          onSent={() => {
-            closeFeedback();
-            showToast('mobile.feedback.sent');
-          }}
-          target={feedbackFor}
-        />
-      ) : null}
+      <FeedbackSheet
+        capabilities={feedbackCapabilities}
+        onClose={closeFeedback}
+        onSent={() => {
+          closeFeedback();
+          showToast('mobile.feedback.sent');
+        }}
+        target={feedbackFor}
+      />
 
       {/* Keep long originals and results scrollable, with an independent copy action for each. */}
       <Sheet

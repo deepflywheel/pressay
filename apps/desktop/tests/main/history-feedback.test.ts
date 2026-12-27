@@ -722,21 +722,20 @@ describe('失败与中止', () => {
     expect(api.uploadFeedbackAudio).not.toHaveBeenCalled();
   });
 
-  it('反馈未开放、未登录、记录已不存在或会话不属于发起账户时不出网', async () => {
+  it('未收到能力或收到旧开关时仍可提交文字，不附带录音', async () => {
     const feedback = new HistoryFeedback();
-    state.capabilities = null;
+    api.createFeedback.mockImplementation(async () => ({ ok: true, data: { audioUpload: null } }));
+    for (const capabilities of [null, { enabled: false, audio: false, maxAudioBytes: 1 }]) {
+      state.capabilities = capabilities;
+      await expect(feedback.submit(request())).resolves.toEqual({ status: 'sent', audio: 'none' });
+    }
+    expect(api.createFeedback).toHaveBeenCalledTimes(2);
+    for (const call of [0, 1]) expect(sentBody(call).audioBytes).toBeNull();
+    expect(api.uploadFeedbackAudio).not.toHaveBeenCalled();
+  });
 
-    await expect(feedback.submit(request())).resolves.toEqual({
-      status: 'failed',
-      reason: 'failed',
-    });
-    state.capabilities = { enabled: false, audio: false, maxAudioBytes: 1 };
-
-    await expect(feedback.submit(request())).resolves.toEqual({
-      status: 'failed',
-      reason: 'failed',
-    });
-    state.capabilities = { enabled: true, audio: true, maxAudioBytes: 17_280_044 };
+  it('未登录、记录已不存在或会话不属于发起账户时不出网', async () => {
+    const feedback = new HistoryFeedback();
     state.ownerId = null;
 
     await expect(feedback.submit(request())).resolves.toEqual({

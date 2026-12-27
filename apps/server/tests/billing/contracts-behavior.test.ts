@@ -8,7 +8,6 @@ import { getPool, withTransaction } from '../../src/platform/db/database.js';
 import { registerBillingRoutes } from '../../src/modules/billing/routes.js';
 import { sessionRepository } from '../../src/data-access/session.repository.js';
 import { userRepository } from '../../src/data-access/user.repository.js';
-import { betaProRepository } from '../../src/data-access/beta-pro.repository.js';
 import { quotaPolicyRepository } from '../../src/data-access/quota-policy.repository.js';
 import { readPaidEntitlement } from '../../src/data-access/paid-entitlement.repository.js';
 import { configureBilling } from '../../src/modules/billing/runtime.js';
@@ -667,7 +666,9 @@ it('[billing.metrics-environment-first-payment] 同一环境指标唯一，第�
 });
 it('[billing.beta-commercial-cutover] 收费关闭公测权益但保留领取事实，不转换为付费授权', async () => {
   const user = await billingUser();
-  await betaProRepository.claim(user);
+  await getPool().query('INSERT INTO beta_pro_grants (user_id, granted_at) VALUES ($1,now())', [
+    user,
+  ]);
   expect(
     (await getPool().query('SELECT user_id FROM beta_pro_grants WHERE user_id=$1', [user])).rows,
   ).toHaveLength(1);

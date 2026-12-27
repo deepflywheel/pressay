@@ -684,10 +684,10 @@ export class DesktopNotifications extends EventEmitter {
   }
 
   /** Website activation completed with account privileges as Pro: Activate a receipt, read without taking any actions. */
-  showBetaProActivated(): void {
-    this.post(ALERT_IDS.betaProActivated, {
-      title: { key: 'alert.beta_pro_activated_title' },
-      description: { key: 'alert.beta_pro_activated_body' },
+  showProActivated(): void {
+    this.post(ALERT_IDS.proActivated, {
+      title: { key: 'alert.pro_activated_title' },
+      description: { key: 'alert.pro_activated_body' },
     });
   }
 

@@ -98,16 +98,6 @@ const envSchema = z.object({
    * It's about stuffing the semantics of two levels into a single number—if one bit is written wrong, the payment wall will collapse completely, and there's no error message.
    */
   PRESSAY_FREE_WEEKLY_WORD_LIMIT: z.coerce.number().int().positive().default(50_000),
-  /**
-   * Public Beta Pro toggle switch. Available for collection on the website at `true`. No limit on the number of items available for accounts that have already collected them.
-   * `false` time, receive a 403 response. The received records are retained but no longer effective. Everything reverts to the original state or becomes Free—this is the switch that determines the end of the public beta.
-   * Only recognize the literal `true` / `false`: `z.coerce.boolean()` will convert the string "false" to true, which is exactly the pit to avoid.
-   */
-  PRESSAY_BETA_PRO_ENABLED: z
-    .enum(['true', 'false'])
-    .default('true')
-    .transform((value) => value === 'true'),
-
   /** The jurisdiction is selected by the deployment configuration, not determined by the request. */
   DF_REALM: z.enum(['global', 'cn']).default('global'),
 
@@ -123,16 +113,6 @@ const envSchema = z.object({
   /** Provider has a single timeout; Pressay uses it to calculate the crash handling for OTP delivery and claim. */
   DF_MAIL_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(10_000),
   DF_SPEECH_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
-  /** File recovery independent switch; audio is directly transmitted from the client to ElevenLabs. */
-  DF_SPEECH_FILE_ENABLED: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((value) => value === 'true'),
-  /** The master switch for historical record feedback; kept off before public disclosure, so the client does not display the entry. */
-  DF_FEEDBACK_ENABLED: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((value) => value === 'true'),
   /** Private storage bucket for feedback recordings; feedback is still available when absent, but recordings are not accepted. */
   DF_FEEDBACK_AUDIO_BUCKET: z.preprocess(
     (value) => (value === '' ? undefined : value),

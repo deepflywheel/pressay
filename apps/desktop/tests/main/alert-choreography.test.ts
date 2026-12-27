@@ -68,7 +68,7 @@ describe('终态通知呈现时机（不参与定位）', () => {
     ALERT_IDS.speechReconnecting,
     ALERT_IDS.speechFallback,
     ALERT_IDS.updateReady,
-    ALERT_IDS.betaProActivated,
+    ALERT_IDS.proActivated,
     ALERT_IDS.handoffExpired,
     ALERT_IDS.idleTip,
     ALERT_IDS.holdHint,

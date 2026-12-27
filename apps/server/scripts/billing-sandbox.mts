@@ -93,7 +93,6 @@ export function sandboxOptions(
         input.PRESSAY_STRIPE_MONTHLY_PAYMENT_METHOD_CONFIGURATION_ID ?? '',
       portalConfigurationId: input.PRESSAY_STRIPE_PORTAL_CONFIGURATION_ID ?? '',
       alipayRecurringEnabled: input.PRESSAY_STRIPE_ALIPAY_RECURRING_ENABLED === 'true',
-      automaticTaxEnabled: input.PRESSAY_STRIPE_AUTOMATIC_TAX_ENABLED === 'true',
       websiteOrigin: input.PRESSAY_BILLING_WEBSITE_ORIGIN ?? 'http://127.0.0.1:10041',
     },
   };
@@ -551,13 +550,11 @@ export async function runSandbox(input: NodeJS.ProcessEnv, args: readonly string
   if (options.mode === 'probe') await probe(sdk, options.config, provider, priceIds);
   if (options.mode === 'checkout-probe') {
     process.env.NODE_ENV = 'development';
-    process.env.PRESSAY_BETA_PRO_ENABLED = 'false';
     const { runBillingCheckoutProbe } = await import('./billing-checkout-probe.mjs');
     await runBillingCheckoutProbe(sdk, options.config);
   }
   if (options.mode === 'product-probe') {
     process.env.NODE_ENV = 'development';
-    process.env.PRESSAY_BETA_PRO_ENABLED = 'false';
     const { runBillingProductProbe } = await import('./billing-product-probe.mjs');
     await runBillingProductProbe(sdk, options.config, provider, priceIds);
   }

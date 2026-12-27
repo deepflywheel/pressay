@@ -3,7 +3,6 @@ import { parseBillingEnvironment } from '../../src/config/billing.js';
 const sandbox = {
   NODE_ENV: 'development',
   PRESSAY_BILLING_ENABLED: 'true',
-  PRESSAY_BETA_PRO_ENABLED: 'false',
   PRESSAY_STRIPE_ENVIRONMENT: 'sandbox',
   PRESSAY_STRIPE_ACCOUNT_ID: 'acct_test',
   PRESSAY_STRIPE_SECRET_KEY: 'sk_test_fixture',
@@ -82,7 +81,6 @@ describe('Billing 部署边界', () => {
     expect(() => parseBillingEnvironment(environment)).toThrow();
   });
   it.each([
-    { PRESSAY_BETA_PRO_ENABLED: 'true' },
     { DF_REALM: 'cn' },
     { PRESSAY_STRIPE_ENVIRONMENT: 'live' },
     { NODE_ENV: 'production' },
@@ -93,7 +91,6 @@ describe('Billing 部署边界', () => {
     { PRESSAY_STRIPE_PORTAL_CONFIGURATION_ID: '' },
     { PRESSAY_BILLING_ENABLED: '1' },
     { PRESSAY_STRIPE_ALIPAY_RECURRING_ENABLED: 'yes' },
-    { PRESSAY_STRIPE_AUTOMATIC_TAX_ENABLED: '0' },
   ])('拒绝不完整或越界配置 %j', (patch) => {
     expect(() => parseBillingEnvironment({ ...sandbox, ...patch })).toThrow();
   });
