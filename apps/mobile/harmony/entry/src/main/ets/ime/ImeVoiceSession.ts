@@ -47,12 +47,13 @@ import {
   ticketAction,
   ticketAllowsFile,
   speechFallbackDelayMs,
-  shortRecordingDiscarded,
+  emptyRecordingDiscarded,
   stopRoute,
   streamLossAction,
   streamLossLeavesGap,
   transportFailureKind,
 } from './VoiceRunPolicy';
+import type { VoiceFailureKey } from './VoiceFailure';
 import type { QuotaSnapshot } from './ImeQuota';
 import type {
   ClientAsrDiagnostics,
@@ -102,12 +103,12 @@ const CAPTURE_LOG_BYTES = SAMPLE_RATE * 2 * 10;
 const CONNECT_TIMEOUT_MS = 20_000;
 /** One reconnect attempt (ticket, then both sockets ready) before the next one is scheduled. */
 const RECONNECT_ATTEMPT_TIMEOUT_MS = 10_000;
-const STREAM_LOST_MESSAGE = '语音识别连接中断，请重试';
-const CHANNEL_LOST_MESSAGE = '与 Pressay 的连接中断，请重试';
+const STREAM_LOST_MESSAGE = 'streamLost';
+const CHANNEL_LOST_MESSAGE = 'channelLost';
 const TERMINAL_TIMEOUT_MS = 30_000;
 /** Longest wait, after a ticket failure, for this run's `/me` to say whether file recovery is allowed. */
 const FILE_CAPABILITY_WAIT_MS = 2_000;
-const NETWORK_UNAVAILABLE_MESSAGE = '网络不可用，请检查网络后重试';
+const NETWORK_UNAVAILABLE_MESSAGE = 'offline';
 /** Whole file recovery (grant, upload, complete, refine) before the run gives up. */
 const FILE_RECOVERY_TIMEOUT_MS = 180_000;
 /** Text-only refinement of a file transcript. */
@@ -151,7 +152,7 @@ export interface VoiceSessionCallbacks {
    * (this build is blocked: update) or `open_app` (sign in, consent or grant the microphone in Pressay). The
    * first two follow the server's error code; `open_app` is the keyboard's own action, not a wire code.
    */
-  onFailed(message: string, recovery?: KeyboardRecovery, reason?: RunFailureReason): void;
+  onFailed(message: VoiceFailureKey, recovery?: KeyboardRecovery, reason?: RunFailureReason): void;
   /**
    * Recording time is running out (Android `onWarning`): a gentle notice from the warning threshold, then a
    * per-second countdown (`urgent`). At the limit the run stops and refines normally.
@@ -177,9 +178,9 @@ interface Ticket {
 /** One hedged ticket attempt's outcome (only `transport` lets the other attempts carry on). */
 type TicketAttemptResult =
   | { kind: 'ok'; ticket: Ticket }
-  | { kind: 'http'; status: number; code: string; message: string }
-  | { kind: 'invalid'; message: string }
-  | { kind: 'transport'; timeout: boolean; message: string; code?: number }
+  | { kind: 'http'; status: number; code: string; message: VoiceFailureKey }
+  | { kind: 'invalid'; message: VoiceFailureKey }
+  | { kind: 'transport'; timeout: boolean; message: VoiceFailureKey; code?: number }
   | { kind: 'cancelled' };
 
 /** @ohos.net.http BusinessError code for an operation timeout (curl CURLE_OPERATION_TIMEDOUT). */
@@ -452,18 +453,18 @@ export class ImeVoiceSession {
     // The keyboard checks these before it creates a session; these are the last line, with the same way out.
     if (!auth.accessToken || !auth.ownerId) {
       this.needsApp = true;
-      this.fail('请先打开 Pressay 登录', 'error', 'authentication_failed');
+      this.fail('signIn', 'error', 'authentication_failed');
       return false;
     }
     if (!this.store.hasDataSendingConsent(auth.ownerId)) {
       this.needsApp = true;
-      this.fail('请先打开 Pressay 完成数据发送同意');
+      this.fail('consent');
       return false;
     }
     this.auth = { ownerId: auth.ownerId, accessToken: auth.accessToken };
     const encoder = codec.open();
     if (encoder === null) {
-      this.fail('音频编码不可用');
+      this.fail('encodingUnavailable');
       return false;
     }
     this.encoder = encoder;
@@ -472,11 +473,7 @@ export class ImeVoiceSession {
       await this.openMicrophone();
     } catch {
       this.needsApp = true;
-      this.fail(
-        '无法使用麦克风：请在 Pressay 里允许麦克风权限',
-        'error',
-        'microphone_permission_denied',
-      );
+      this.fail('microphone', 'error', 'microphone_permission_denied');
       return false;
     }
     if (this.terminated) {
@@ -500,12 +497,11 @@ export class ImeVoiceSession {
   ): Promise<void> {
     if (this.confirmed || this.terminated) return;
     const auth = this.auth;
-    if (!auth) return this.fail('请先打开 Pressay 登录');
+    if (!auth) return this.fail('signIn');
     const now = this.store.authSnapshot();
     if (now.ownerId !== auth.ownerId || now.accessToken !== auth.accessToken)
-      return this.fail('账户已变化，请重试');
-    if (!this.store.hasDataSendingConsent(auth.ownerId))
-      return this.fail('请先打开 Pressay 完成数据发送同意');
+      return this.fail('accountChanged');
+    if (!this.store.hasDataSendingConsent(auth.ownerId)) return this.fail('consent');
     this.confirmed = true;
     this.mode = mode;
     this.fileCapabilityKnown = (account ?? Promise.resolve(null)).then(
@@ -547,7 +543,7 @@ export class ImeVoiceSession {
     this.callbacks.onPhase('listening');
     // The 20 s pre-buffer budget counts from the press (Android connectionDeadlineAt).
     this.schedule(
-      () => this.fail('连接超时，请重试', 'timeout'),
+      () => this.fail('connectTimeout', 'timeout'),
       Math.max(1000, CONNECT_TIMEOUT_MS - (Date.now() - this.startedAt)),
       'connect',
     );
@@ -599,7 +595,7 @@ export class ImeVoiceSession {
       // The client now knows there will be no ticket: an already-stopped run goes to the file right away
       // (fail → enterFileMode → recoverFromFile).
       this.fail(
-        outcome.kind === 'cancelled' ? '无法连接 Pressay，请稍后重试' : outcome.message,
+        outcome.kind === 'cancelled' ? 'connection' : outcome.message,
         'error',
         this.needsApp ? 'authentication_failed' : 'service_unavailable',
       );
@@ -678,7 +674,7 @@ export class ImeVoiceSession {
     }
     // Only the budget after the stop is left for a connection still being replaced.
     this.armReconnectDeadline();
-    this.schedule(() => this.fail('整理超时，请重试', 'timeout'), TERMINAL_TIMEOUT_MS, 'terminal');
+    this.schedule(() => this.fail('refineTimeout', 'timeout'), TERMINAL_TIMEOUT_MS, 'terminal');
     if (this.active) this.finishProvider();
     // Fallback race (all clients' armFallbackTimer): counted from stop, whether the ticket has arrived or not
     // (a stop before the ticket keeps the utterance and waits for the connection). When it fires, the file
@@ -798,7 +794,7 @@ export class ImeVoiceSession {
     if (this.fileMode) return;
     if (this.active) {
       this.appendPending(bytes);
-      if (!this.drain(false)) this.fail('发送音频失败，请重试');
+      if (!this.drain(false)) this.fail('send');
       return;
     }
     // Buffer audio until the connections are ready (up to 20 seconds), then drain in order so the start is
@@ -806,7 +802,7 @@ export class ImeVoiceSession {
     if (this.preReadyBytes + bytes.length > PRE_READY_MAX_BYTES) {
       // A replacement stream that has not come within the buffer: the file (or what was recognised) takes over.
       if (this.streamLost) this.giveUpStream();
-      else if (this.confirmed) this.fail('连接超时，请重试', 'timeout');
+      else if (this.confirmed) this.fail('connectTimeout', 'timeout');
       else this.cancel();
       return;
     }
@@ -901,7 +897,7 @@ export class ImeVoiceSession {
         timedOut: () => ({
           kind: 'transport',
           timeout: true,
-          message: '无法连接 Pressay（timeout）',
+          message: 'connectTimeout',
         }),
         cancelled: () => ({ kind: 'cancelled' }),
         // The run's own ticket wait and request count: the samples that tune the hedge delay.
@@ -960,7 +956,7 @@ export class ImeVoiceSession {
             kind: 'transport',
             code: error?.code,
             timeout: error?.code === HTTP_TIMEOUT_CODE,
-            message: `无法连接 Pressay（${error?.message || 'network'}）`,
+            message: error?.code === HTTP_TIMEOUT_CODE ? 'connectTimeout' : 'connection',
           };
         },
       );
@@ -978,10 +974,10 @@ export class ImeVoiceSession {
   private openConnections(ticket: Ticket): void {
     this.rememberTicket(ticket);
     const adapter = createProviderAdapter(ticket.grant.provider);
-    if (!adapter) return this.fail('语音服务暂不可用');
+    if (!adapter) return this.fail('service');
     const host = hostOf(ticket.grant.websocketUrl);
     if (!ticket.grant.websocketUrl.startsWith('wss://') || !adapter.isTrustedHost(host))
-      return this.fail('语音服务地址不可信');
+      return this.fail('untrusted');
     this.adapter = adapter;
     this.runId = ticket.runId;
     this.diagnostics.reportRealtime('connect');
@@ -1044,7 +1040,7 @@ export class ImeVoiceSession {
       try {
         this.onPressayMessage(JSON.parse(data) as Record<string, unknown>);
       } catch {
-        this.fail('服务响应异常，请重试');
+        this.fail('response');
       }
     });
     socket.on('error', () => this.onChannelLost(socket, 'error'));
@@ -1096,7 +1092,7 @@ export class ImeVoiceSession {
         for (const event of adapter.decode(JSON.parse(data) as Record<string, unknown>))
           this.onProviderEvent(event);
       } catch {
-        this.fail('语音识别异常，请重试');
+        this.fail('recognition');
       }
     });
     socket.on('error', () => this.onProviderLost(socket, 'error'));
@@ -1144,7 +1140,7 @@ export class ImeVoiceSession {
         const refined = typeof message.refinedText === 'string' ? message.refinedText : '';
         if (!refined.trim()) {
           if (this.hasRecoveryText()) return this.deliverLocalTranscript();
-          return this.fail('没有得到结果，请重试');
+          return this.fail('empty');
         }
         const done = this.callbacks.onDone;
         this.sealRecording(true);
@@ -1246,7 +1242,7 @@ export class ImeVoiceSession {
         break;
       }
       case 'finalized':
-        if (!this.finishRequested) return this.fail('语音识别提前结束，请重试');
+        if (!this.finishRequested) return this.fail('earlyEnd');
         if (this.knownAudioGap || this.coverage.unsafe(false)) return this.truncate();
         this.providerFinalized = true;
         this.clearTimer('asrDeadline');
@@ -1286,11 +1282,11 @@ export class ImeVoiceSession {
         this.preReadyBytes,
       );
     if (!this.sendAudio(new Uint8Array(BOUNDARY_SILENCE_BYTES)))
-      return this.fail('音频编码失败', 'error', 'audio_encoding_failed');
+      return this.fail('encode', 'error', 'audio_encoding_failed');
     for (const chunk of this.preReady) this.appendPending(chunk);
     this.preReady = [];
     this.preReadyBytes = 0;
-    if (!this.drain(false)) return this.fail('发送音频失败，请重试');
+    if (!this.drain(false)) return this.fail('send');
     this.maybeEndReconnect();
     if (this.stopped) this.finishProvider();
   }
@@ -1299,7 +1295,7 @@ export class ImeVoiceSession {
     if (this.finishRequested || this.providerFinalized || !this.active) return;
     this.finishRequested = true;
     this.diagnostics.reportRealtime('finish');
-    if (!this.drain(true)) return this.fail('发送音频失败，请重试');
+    if (!this.drain(true)) return this.fail('send');
     if (
       this.canRecoverFile() &&
       this.progress.behind(
@@ -1312,7 +1308,7 @@ export class ImeVoiceSession {
       return this.fail(STREAM_LOST_MESSAGE);
     }
     const tail = codec.finish(this.encoder!);
-    if (tail === null) return this.fail('音频编码失败', 'error', 'audio_encoding_failed');
+    if (tail === null) return this.fail('encode', 'error', 'audio_encoding_failed');
     if (tail.byteLength > 0) this.providerSocket?.send(tail);
     for (const message of this.adapter!.finishMessages()) this.providerSocket?.send(message);
     // asrFinishWaitMs counts from the provider finish until this attempt ends.
@@ -1372,7 +1368,7 @@ export class ImeVoiceSession {
       () => {
         if (!this.checkLogin()) return;
         if (this.formedText()) this.deliverLocalTranscript();
-        else this.fail('整理超时，请重试', 'timeout');
+        else this.fail('refineTimeout', 'timeout');
       },
       SEGMENTED_SPEECH_TIMING.REFINE_TIMEOUT_MS,
       'terminal',
@@ -1411,8 +1407,7 @@ export class ImeVoiceSession {
     }
     this.diagnostics.endFinish(result);
     // The first connection never carried audio: nothing to resume yet (the 20 s connect budget applies).
-    if (!this.active)
-      return this.fail(result === 'error' ? '语音识别连接失败，请重试' : STREAM_LOST_MESSAGE);
+    if (!this.active) return this.fail(result === 'error' ? 'streamConnect' : STREAM_LOST_MESSAGE);
     hilog.warn(
       0x5052,
       'PressayIme',
@@ -1483,7 +1478,7 @@ export class ImeVoiceSession {
         this.store.hasDataSendingConsent(auth.ownerId)
       );
     };
-    if (!ownerIsCurrent()) return this.fail('账户已变化，请重试');
+    if (!ownerIsCurrent()) return this.fail('accountChanged');
     this.diagnostics.reportRealtime('grant');
     const outcome = await this.requestTicket(
       auth.accessToken,
@@ -1491,10 +1486,10 @@ export class ImeVoiceSession {
       failed,
     );
     if (this.terminated || this.realtimeDropped) return;
-    if (!ownerIsCurrent()) return this.fail('账户已变化，请重试');
+    if (!ownerIsCurrent()) return this.fail('accountChanged');
     if (outcome.kind === 'http') return this.rejectReplacement(outcome);
     if (outcome.kind !== 'ok' || outcome.ticket.grant.provider === failed)
-      return this.fail('语音识别连接失败，请重试');
+      return this.fail('streamConnect');
     this.openConnections(outcome.ticket);
   }
 
@@ -1701,7 +1696,7 @@ export class ImeVoiceSession {
       if (this.encoder !== null) codec.free(this.encoder);
       this.encoder = codec.open();
       if (this.encoder === null)
-        return this.fail('音频编码不可用', 'error', 'audio_encoding_failed');
+        return this.fail('encodingUnavailable', 'error', 'audio_encoding_failed');
       this.adapter = adapter;
       this.openProviderSocket(ticket, adapter);
     }
@@ -1786,7 +1781,7 @@ export class ImeVoiceSession {
    * local recording when it can, or fails.
    */
   private fail(
-    message: string,
+    message: VoiceFailureKey,
     result: RealtimeAsrResult = 'error',
     reason: RunFailureReason = 'service_unavailable',
     /** false: the run ends here even if the local recording could still be transcribed (offline). */
@@ -1821,15 +1816,9 @@ export class ImeVoiceSession {
     }
     // The audio stays for file transcription from History; it is complete only if the user had stopped.
     this.sealRecording(this.stopped);
-    // A run that failed within a moment of the tap (e.g. the server could not be reached) holds no dictation
-    // worth retrying: keeping it would only leave an unfinished row in History.
+    // Short utterances can still be meaningful. Only drop a failed capture with no samples.
     const recorder = this.recorder;
-    if (
-      recorder &&
-      this.auth &&
-      this.recording &&
-      shortRecordingDiscarded(recorder.sampleCount, SAMPLE_RATE)
-    ) {
+    if (recorder && this.auth && this.recording && emptyRecordingDiscarded(recorder.sampleCount)) {
       this.recording.store.remove(this.auth.ownerId, this.recording.id);
       this.recordingDiscarded = true;
     }
@@ -1894,7 +1883,7 @@ export class ImeVoiceSession {
 
   /** Realtime failed; the run continues on the local recording. */
   private fileMode = false;
-  private fileFailureMessage = '';
+  private fileFailureMessage: VoiceFailureKey | null = null;
 
   /** `/me` `speechFileCapabilities.enabled` for this run's account; null until (unless) the server answered. */
   private serverFileCapability: boolean | null = null;
@@ -1982,7 +1971,7 @@ export class ImeVoiceSession {
    * Drop the realtime connections but keep the mic and the recorder. Still listening: the user goes on talking
    * and stop() starts the recovery; already stopped: recover now (the client knows no realtime result is coming).
    */
-  private enterFileMode(message: string): void {
+  private enterFileMode(message: VoiceFailureKey): void {
     hilog.warn(0x5052, 'PressayIme', 'realtime failed, continuing from the local recording');
     this.fileMode = true;
     this.fileFailureMessage = message;
@@ -2094,7 +2083,7 @@ export class ImeVoiceSession {
     this.callbacks.onPhase('idle');
     if (outcome === null)
       this.callbacks.onFailed(
-        this.fileFailureMessage || '口述没有完成，请重试',
+        this.fileFailureMessage || 'incomplete',
         this.recoveryForKeyboard(),
         this.failureReason,
       );
@@ -2396,16 +2385,16 @@ function level(bytes: Uint8Array): number {
   return count > 0 ? Math.min(1, Math.sqrt(sum / count) * 6) : 0;
 }
 
-function ticketFailureMessage(body: string): string {
+function ticketFailureMessage(body: string): VoiceFailureKey {
   try {
     const payload = JSON.parse(body) as { code?: string; message?: string };
-    if (payload.code === 'unauthorized') return '登录已过期，请打开 Pressay 重新登录';
-    if (payload.code === 'quota_exhausted') return '本期额度已用完，请打开 Pressay 查看';
-    if (payload.code === 'client_unsupported') return '当前版本已不受支持，请更新 Pressay';
+    if (payload.code === 'unauthorized') return 'expired';
+    if (payload.code === 'quota_exhausted') return 'quota';
+    if (payload.code === 'client_unsupported') return 'update';
   } catch {
     /* non-JSON response */
   }
-  return '语音服务暂不可用，请稍后重试';
+  return 'service';
 }
 
 function ticketFailureCode(body: string): string {
@@ -2419,8 +2408,7 @@ function ticketFailureCode(body: string): string {
 
 /** A ticket answer from the server (any HTTP status): it settles the hedge. */
 function parseTicketResponse(status: number, body: string): TicketAttemptResult {
-  if (status === 401)
-    return { kind: 'http', status, code: '', message: '登录已过期，请打开 Pressay 重新登录' };
+  if (status === 401) return { kind: 'http', status, code: '', message: 'expired' };
   if (status < 200 || status >= 300)
     return {
       kind: 'http',
@@ -2447,10 +2435,10 @@ function parseTicketResponse(status: number, body: string): TicketAttemptResult 
       !SUPPORTED_PROVIDER_IDS.includes(ticket.grant.provider) ||
       ticket.grant.credentialSecret.length < 16
     )
-      return { kind: 'invalid', message: '语音服务暂不可用' };
+      return { kind: 'invalid', message: 'service' };
     return { kind: 'ok', ticket };
   } catch {
-    return { kind: 'invalid', message: '语音服务暂不可用' };
+    return { kind: 'invalid', message: 'service' };
   }
 }
 
@@ -2482,8 +2470,8 @@ function fileFailureResult(error: unknown, cancelled: boolean): FileAsrResult {
   return 'error';
 }
 
-function voiceErrorMessage(reason: string): string {
-  if (reason === 'quota_exhausted') return '本期额度已用完，请打开 Pressay 查看';
-  if (reason === 'upstream_unavailable') return '语音服务暂时不可用，请稍后重试';
-  return '口述没有完成，请重试';
+function voiceErrorMessage(reason: string): VoiceFailureKey {
+  if (reason === 'quota_exhausted') return 'quota';
+  if (reason === 'upstream_unavailable') return 'service';
+  return 'incomplete';
 }

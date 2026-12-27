@@ -323,6 +323,23 @@ it('收到迟到的整理结果时即使已知指令存在缺口也不能完成�
   expect(callbacks.onFailed).toHaveBeenCalledOnce();
 });
 
+it('保留网络失败时不足一秒的有效录音', async () => {
+  const { session, store } = await activeVoice();
+  const { RecordingStore } = await import(rootPath + '/pressay/RecordingStore');
+  const { LocalRecorder } = await import(rootPath + '/pressay/LocalRecorder');
+  const recordings = new RecordingStore(store);
+  const recorder = LocalRecorder.start(recordings, 'a', id, 'translation');
+  recorder.append(new Uint8Array(640));
+  Object.assign(session, { recorder, recording: { store: recordings, id } });
+  session.fail('offline', 'error', 'network_unavailable', false);
+  expect(recordings.read('a', id)).toMatchObject({
+    sampleCount: 320,
+    inputMode: 'translation',
+    state: 'incomplete',
+  });
+  expect(session.recordingId).toBe(id);
+});
+
 it('进入安全输入时丢弃本地录音，不发取消消息也不封存音频', async () => {
   const { session, store } = await activeVoice();
   const { RecordingStore } = await import(rootPath + '/pressay/RecordingStore');

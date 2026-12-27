@@ -170,6 +170,8 @@ class PressayAccountIsolationTest {
    * No new fields on either side, indicating a test failure, to prevent "new fields being missed".
    */
   private val deviceOrUiScoped = setOf(
+    // Switching guidance is completed once per installation, independently of account changes.
+    "tutorialPreferences",
     // RN Keyboard Surface Hosting: Both the interface and character group buffering are located on the surface, following the host session rather than the account.
     "surface",
     // The version strategy is shared by installation instances, and listeners only read the current device's ruling.

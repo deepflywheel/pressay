@@ -23,6 +23,7 @@ internal interface PressayKeyboardActions {
   fun deleteBackward()
   fun performReturn()
   fun selectKeyboard(id: String)
+  fun markSwitchTutorialSeen()
   fun openTranslationSettings()
   fun openKeyboardSettings()
 
@@ -113,8 +114,7 @@ internal class PressayKeyboardHostModule(
 
   @ReactMethod fun setGlobeFrame(@Suppress("UNUSED_PARAMETER") x: Double, @Suppress("UNUSED_PARAMETER") y: Double, @Suppress("UNUSED_PARAMETER") width: Double, @Suppress("UNUSED_PARAMETER") height: Double) = Unit
 
-  /** The toggle teaching feature is currently only triggered on iOS. It does not appear on Android. The method with the same name is reserved for both ends to ensure consistency in the JS code. */
-  @ReactMethod fun markSwitchTutorialSeen() = Unit
+  @ReactMethod fun markSwitchTutorialSeen() = onMain(actions::markSwitchTutorialSeen)
 
   @ReactMethod fun log(message: String) = onMain { actions.log(message) }
 

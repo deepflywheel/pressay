@@ -14,6 +14,7 @@ export interface KeyboardActions {
   deleteBackward(): void;
   performReturn(): void;
   selectKeyboard(id: string): void;
+  markSwitchTutorialSeen(): void;
   openKeyboardSettings(): void;
   openTranslationSettings(): void;
   voicePressIn(timestampMs: number): void;

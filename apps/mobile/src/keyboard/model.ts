@@ -119,8 +119,7 @@ export interface KeyboardModel {
   readonly returnKey: ReturnKeyType;
   readonly autoShift: AutoShift;
   /**
-   * The host field takes digits (number / phone): the typing face opens on the 123 layer. Only the HarmonyOS input
-   * method reports it; absent means false (and the key stays absent, so the iOS / Android wire format is unchanged).
+   * Number and phone fields start on the digit layer. Older host models omit the flag.
    */
   readonly numericField?: true;
   /** The first-time voice prompt has not been viewed yet: No prompt has been given to the right side of the idle top bar for switching time and space. */
@@ -131,7 +130,7 @@ export interface KeyboardModel {
   readonly coach: 'dictation' | 'translation' | 'command' | null;
   /** Language codes for common translation targets of accounts (up to 3 items, with a fixed order); empty if not readable, not logged in, or safe input is used. */
   readonly translationLanguages: readonly string[];
-  /** Should switching teaching be implemented: Native five-item criteria and "Already Seen", Android always false. */
+  /** Whether this keyboard should show the one-time switching tutorial. */
   readonly switchTutorial: boolean;
   /**
    * Undo / redo of the latest dictation (voice keyboard): `undo` while the text that run wrote can be taken back,

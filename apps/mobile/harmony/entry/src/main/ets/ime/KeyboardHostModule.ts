@@ -85,8 +85,9 @@ export class KeyboardHostModule extends TurboModule {
     keyboardBridge.actions?.haptic();
   }
   setGlobeFrame(_x: number, _y: number, _width: number, _height: number): void {}
-  /** The switching tutorial is currently triggered only on iOS (switching.md, "switching tutorial" section). */
-  markSwitchTutorialSeen(): void {}
+  markSwitchTutorialSeen(): void {
+    keyboardBridge.actions?.markSwitchTutorialSeen();
+  }
   log(message: string): void {
     keyboardBridge.actions?.log(message);
   }

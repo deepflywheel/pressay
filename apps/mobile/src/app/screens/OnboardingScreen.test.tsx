@@ -1075,6 +1075,20 @@ describe('引导的权限阶段', () => {
     renderer.unmount();
   });
 
+  it('requires full experience mode on HarmonyOS even when the keyboard is already selected', async () => {
+    probes.os = 'harmony';
+    probes.progress = ONBOARDING_STEPS.addKeyboard;
+    probes.platformInfo = { ...granted, keyboardFullAccess: false };
+    const renderer = render('zh-CN');
+    await flush();
+    expect(advancedTo(ONBOARDING_STEPS.fullAccess)).toBe(false);
+    expect(texts(renderer.root).join('')).toContain('完整体验模式');
+    probes.platformInfo = { ...granted };
+    act(() => probes.appStateListener?.('active'));
+    await flush();
+    expect(advancedTo(ONBOARDING_STEPS.fullAccess)).toBe(true);
+  });
+
   it('HarmonyOS shows the checked Pressay input method above the globe until selected', async () => {
     probes.os = 'harmony';
     probes.progress = ONBOARDING_STEPS.switchKeyboard;
