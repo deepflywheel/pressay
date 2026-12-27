@@ -1268,3 +1268,14 @@ it('only the initial context can wait for a Chromium host to expose its writable
     /!element.TryGetCurrentPattern\(ValuePattern.Pattern[\s\S]*!element.TryGetCurrentPattern\(TextPattern.Pattern[\s\S]*Thread.Sleep\(80\)[\s\S]*refreshed.Current.ProcessId == element.Current.ProcessId[\s\S]*EvidenceForElement\(refreshed\) == EditableFocusEvidence.Editable[\s\S]*Win32.CurrentPasteTarget\(\) == original && Win32.LastInputTick\(\) == tick/,
   );
 });
+
+it('keeps clipboard restoration alive but avoids invalidating a backup during a bounded handoff', () => {
+  const source = readFileSync(path.join(appRoot, 'native/windows-helper/TextInjector.cs'), 'utf8');
+  expect(source).toMatch(
+    /Win32.GetClipboardOwner\(\) == owner\)\s*\{[\s\S]*inherited.HandoffUntil = Environment.TickCount64 \+ 200;\s*return inherited.Archived/,
+  );
+  expect(source).toContain(
+    'Environment.TickCount64 < pending.HandoffUntil && DateTime.UtcNow < restoreDeadline',
+  );
+  expect(source).toContain('Win32.GetClipboardSequenceNumber() != backup.Sequence');
+});

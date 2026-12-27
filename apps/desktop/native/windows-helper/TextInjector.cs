@@ -49,7 +49,7 @@ internal static class TextInjector
     /// </summary>
     internal sealed record InsertOutcome(
         bool Inserted, string? Reason, long? ReadWaitMs, string? ReaderApp, string? SkippedReaderApp,
-        int RenderFailures = 0, int? RenderError = null, string? ObservationTargetId = null);
+        int RenderFailures = 0, int? RenderError = null, string? ObservationTargetId = null, string? Stage = null);
 
     /// <summary>Pending delivery advertised on the clipboard and awaiting the target read. Access it only on the hidden form’s STA thread.</summary>
     private sealed class DeferredPaste
@@ -84,7 +84,7 @@ internal static class TextInjector
         internal string? ObservationTargetId { get; }
 
         /// <summary>Return one result per delivery. A clear triggered by restoration or a late read cannot change it.</summary>
-        internal void Settle(bool inserted, string? reason)
+        internal void Settle(bool inserted, string? reason, string? stage = null)
         {
             Timeout?.Stop();
             Timeout?.Dispose();
@@ -94,7 +94,7 @@ internal static class TextInjector
             completion = null;
             pending(new InsertOutcome(
                 inserted, reason, KeyPosted?.ElapsedMilliseconds, ReaderApp, SkippedReaderApp, RenderFailures, RenderError,
-                inserted ? ObservationTargetId : null));
+                inserted ? ObservationTargetId : null, stage));
         }
     }
 
@@ -106,6 +106,7 @@ internal static class TextInjector
     {
         internal DataObject? Archived { get; } = archived;
         internal System.Windows.Forms.Timer Timer { get; } = timer;
+        internal long HandoffUntil { get; set; }
     }
 
     private static IntPtr owner;
@@ -148,12 +149,12 @@ internal static class TextInjector
         bool CanCommit() => active() && Win32.CurrentPasteTarget() == target;
         if (backup is null || !CanCommit())
         {
-            completion(new InsertOutcome(false, "clipboard_protected", null, null, null));
+            completion(new InsertOutcome(false, "clipboard_protected", null, null, null, Stage: "revalidation"));
             return;
         }
         if (!Win32.IsClassicEdit(target.Focus) && Win32.PasteModifierHeld())
         {
-            completion(new InsertOutcome(false, "clipboard_protected", null, null, null));
+            completion(new InsertOutcome(false, "clipboard_protected", null, null, null, Stage: "modifier_held"));
             return;
         }
         var archived = backup.Contents;
@@ -162,7 +163,9 @@ internal static class TextInjector
         {
             if (!WriteDeferred(backup.Sequence, CanCommit, out var replaced))
             {
-                paste.Settle(false, "clipboard_protected");
+                paste.Settle(false, "clipboard_protected", replaced ? "provider" :
+                    !CanCommit() ? "revalidation" :
+                    Win32.GetClipboardSequenceNumber() != backup.Sequence ? "clipboard_changed" : "clipboard_write");
                 if (replaced) RestoreClipboard(archived);
                 return;
             }
@@ -322,7 +325,14 @@ internal static class TextInjector
         if (pendingRestore is { } inherited)
         {
             // The grace period clipboard has been replaced by someone else: That's the user's current content, no old archives will be taken over.
-            if (Win32.GetClipboardOwner() == owner) return inherited.Archived;
+            if (Win32.GetClipboardOwner() == owner)
+            {
+                // The MTA revalidates between Prepare and Insert. Do not let our
+                // own timer invalidate that backup mid-check. Keep the timer
+                // alive so rejected requests still restore without a new paste.
+                inherited.HandoffUntil = Environment.TickCount64 + 200;
+                return inherited.Archived;
+            }
         }
         if (deferred is { } previous && Win32.GetClipboardOwner() == owner)
         {
@@ -418,6 +428,7 @@ internal static class TextInjector
         timer.Tick += (_, _) =>
         {
             if (DateTime.UtcNow < restoreAfter) return;
+            if (Environment.TickCount64 < pending.HandoffUntil && DateTime.UtcNow < restoreDeadline) return;
             // The grace period clipboard was replaced by a third party: the owner is no longer this form, and the user's new content takes precedence.
             if (Win32.GetClipboardOwner() != owner)
             {

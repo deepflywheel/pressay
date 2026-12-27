@@ -338,11 +338,11 @@ internal static class Program
                 {
                     inserted = outcome.Inserted,
                     waited,
-                    stage = outcome.ReadWaitMs is null ? "clipboard_write" :
+                    stage = outcome.Stage ?? (outcome.ReadWaitMs is null ? "clipboard_write" :
                         outcome.RenderFailures > 0 && !outcome.Inserted ? "render_failed" :
                         outcome.ReaderApp is "none" or "unknown" ? "reader_unknown" :
                         outcome.Inserted ? "target_read" :
-                        outcome.Reason == "paste_not_consumed" ? "read_timeout" : "dispatch_interrupted",
+                        outcome.Reason == "paste_not_consumed" ? "read_timeout" : "dispatch_interrupted"),
                     reason = outcome.Reason,
                     clipboardCopied = outcome.Reason == "paste_not_consumed",
                     readWaitMs = outcome.ReadWaitMs,
