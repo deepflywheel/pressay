@@ -38,7 +38,7 @@ export function AccountMenu({
       </Avatar.Fallback>
     </Avatar>
   );
-  const settingsShortcut = bridge().app.getPlatform() === 'darwin' ? '⌘,' : undefined;
+  const settingsShortcut = bridge().app.getPlatform() === 'darwin' ? '⌘,' : 'Ctrl+,';
   const items = [
     ['general', GearIcon, t('sidebar.settings'), settingsShortcut],
     ['help', HelpIcon, t('menu.help')],

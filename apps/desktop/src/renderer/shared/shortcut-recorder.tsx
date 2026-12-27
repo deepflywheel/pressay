@@ -76,7 +76,10 @@ export function ShortcutRecorder({
     } else {
       setPhase('invalid');
       setError({
-        key: errorKeys[result.reason],
+        key:
+          result.reason === 'anchor' && bridge().app.getPlatform() === 'win32'
+            ? 'shortcut.error_anchor_windows'
+            : errorKeys[result.reason],
         ...(result.conflictField ? { conflictField: result.conflictField } : {}),
       });
     }

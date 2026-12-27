@@ -1,3 +1,4 @@
+import { listenForHubShortcuts } from './navigation-shortcuts.js';
 import { AccountCleanupNotice } from '../shared/account-cleanup-notice.js';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -91,33 +92,37 @@ function App(): ReactNode {
     });
   };
 
-  useEffect(
-    () =>
-      bridge().windows.onHubRouteRequested((next) => {
-        // The menu bar and tray still follow the old routing `/settings`. Here, it is translated as “Open settings window”.
-        // Instead of disabling the navigation—after pressing ⌘ and closing it, the user remains on the same page as before.
-        if (next === '/check-update') {
-          setManualOpen(true);
-          return;
-        }
-        if (next === '/settings' || next.startsWith('/settings/')) {
-          setPrivacyOpen(false);
-          const sub = next.slice('/settings/'.length);
-          setSettingsSection(isSettingsSection(sub) ? sub : 'general');
-          return;
-        }
-        const [path, query] = next.split('?');
-        const requestedRecording =
-          path === '/history' ? new URLSearchParams(query).get('recording') : null;
-        setHistoryRecordingId(
-          requestedRecording && /^[0-9a-f-]{36}$/i.test(requestedRecording)
-            ? requestedRecording
-            : undefined,
-        );
-        setRoute(NAV_ITEMS.find((item) => item.route === path)?.route ?? '/home');
-      }),
-    [],
-  );
+  useEffect(() => {
+    const navigate = (next: string): void => {
+      // The menu bar and tray still follow the old routing `/settings`. Here, it is translated as “Open settings window”.
+      // Instead of disabling the navigation—after pressing ⌘ and closing it, the user remains on the same page as before.
+      if (next === '/check-update') {
+        setManualOpen(true);
+        return;
+      }
+      if (next === '/settings' || next.startsWith('/settings/')) {
+        setPrivacyOpen(false);
+        const sub = next.slice('/settings/'.length);
+        setSettingsSection(isSettingsSection(sub) ? sub : 'general');
+        return;
+      }
+      const [path, query] = next.split('?');
+      const requestedRecording =
+        path === '/history' ? new URLSearchParams(query).get('recording') : null;
+      setHistoryRecordingId(
+        requestedRecording && /^[0-9a-f-]{36}$/i.test(requestedRecording)
+          ? requestedRecording
+          : undefined,
+      );
+      setRoute(NAV_ITEMS.find((item) => item.route === path)?.route ?? '/home');
+    };
+    const unsubscribe = bridge().windows.onHubRouteRequested(navigate);
+    const stopShortcuts = listenForHubShortcuts(bridge().app.getPlatform(), navigate);
+    return () => {
+      unsubscribe();
+      stopShortcuts();
+    };
+  }, []);
 
   const admission = useAdmission();
   if (admission?.policy.status === 'unsupported')
