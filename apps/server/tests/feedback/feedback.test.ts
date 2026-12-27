@@ -12,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 process.env['NODE_ENV'] = 'development';
 process.env['AUTH_ADMIN_EMAIL_ALLOWLIST'] = 'owner@pressay.ai';
-process.env['DF_FEEDBACK_ENABLED'] = 'true';
 
 import {
   CONFIRM_FEEDBACK_AUDIO_ENDPOINT,

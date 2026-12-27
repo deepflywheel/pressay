@@ -184,21 +184,21 @@ afterEach(() => {
   ).IS_REACT_ACT_ENVIRONMENT = false;
 });
 
-it('能力缺席或未开放时任何行都没有「反馈」；开放后每一行都有，包括无正文的行', async () => {
+it('Every row offers feedback even with missing or disabled legacy metadata', async () => {
   capabilities = undefined;
   await mount();
 
   expect(rows()).toHaveLength(3);
-  for (const row of rows()) expect(actionLabels(row)).not.toContain('反馈');
+  for (const row of rows()) expect(actionLabels(row)).toContain('反馈');
 
-  // The server distributes capabilities with restrictions, equivalent to absence.
+  // Legacy flags cannot remove the action.
   await act(async () => {
     authListener!({
       ...authState(),
       feedbackCapabilities: { enabled: false, audio: true, maxAudioBytes: 1 },
     });
   });
-  for (const row of rows()) expect(actionLabels(row)).not.toContain('反馈');
+  for (const row of rows()) expect(actionLabels(row)).toContain('反馈');
 
   await act(async () => {
     authListener!({
@@ -630,4 +630,16 @@ it('英文与繁中界面的入口和结果文案同义', () => {
   // The text "Please attach this recording after submitting the recording" has been removed entirely.
   for (const locale of ['en-US', 'zh-CN', 'zh-TW'] as const)
     expect(DESKTOP_CATALOGS[locale]).not.toHaveProperty('feedback.attach_audio');
+});
+
+it('never offers upload retry when the initial submission had no file', async () => {
+  await mount();
+  await click(feedbackButton(0));
+  await type('Unavailable file');
+  sendFeedback.mockResolvedValueOnce({ status: 'sent', audio: 'unavailable' });
+  await click(dialogButton('发送')!);
+  expect(dialog()!.textContent).toContain('录音不可用');
+  expect(dialog()!.textContent).not.toContain('重试');
+  await click(dialogButton('完成')!);
+  expect(sendFeedback).toHaveBeenCalledOnce();
 });

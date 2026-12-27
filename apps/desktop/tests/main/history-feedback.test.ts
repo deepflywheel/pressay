@@ -617,11 +617,17 @@ describe('录音随附', () => {
     const feedback = new HistoryFeedback();
     state.audio = null;
 
-    await expect(feedback.submit(request())).resolves.toEqual({ status: 'sent', audio: 'failed' });
+    await expect(feedback.submit(request())).resolves.toEqual({
+      status: 'sent',
+      audio: 'unavailable',
+    });
     state.audio = new Uint8Array(4_096);
     state.capabilities = { enabled: true, audio: true, maxAudioBytes: 1_024 };
 
-    await expect(feedback.submit(request())).resolves.toEqual({ status: 'sent', audio: 'failed' });
+    await expect(feedback.submit(request())).resolves.toEqual({
+      status: 'sent',
+      audio: 'unavailable',
+    });
     expect(sentBody(0).audioBytes).toBeNull();
     expect(sentBody(1).audioBytes).toBeNull();
     expect(api.uploadFeedbackAudio).not.toHaveBeenCalled();
@@ -722,21 +728,20 @@ describe('失败与中止', () => {
     expect(api.uploadFeedbackAudio).not.toHaveBeenCalled();
   });
 
-  it('反馈未开放、未登录、记录已不存在或会话不属于发起账户时不出网', async () => {
+  it.each([null, { enabled: false, audio: false, maxAudioBytes: 1 }])(
+    'sends feedback regardless of legacy metadata %j',
+    async (metadata) => {
+      state.capabilities = metadata;
+      await expect(new HistoryFeedback().submit(request())).resolves.toEqual({
+        status: 'sent',
+        audio: 'none',
+      });
+      expect(api.createFeedback).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('requires an existing record and matching signed-in owner', async () => {
     const feedback = new HistoryFeedback();
-    state.capabilities = null;
-
-    await expect(feedback.submit(request())).resolves.toEqual({
-      status: 'failed',
-      reason: 'failed',
-    });
-    state.capabilities = { enabled: false, audio: false, maxAudioBytes: 1 };
-
-    await expect(feedback.submit(request())).resolves.toEqual({
-      status: 'failed',
-      reason: 'failed',
-    });
-    state.capabilities = { enabled: true, audio: true, maxAudioBytes: 17_280_044 };
     state.ownerId = null;
 
     await expect(feedback.submit(request())).resolves.toEqual({

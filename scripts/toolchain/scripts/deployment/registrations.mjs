@@ -91,6 +91,8 @@ export const registrations = {
           'PRESSAY_LLM_REGION',
           'PRESSAY_LLM_BASE_URL',
           'PRESSAY_LLM_FALLBACK_REGION',
+          'PRESSAY_FEEDBACK_AUDIO_BUCKET',
+          'PRESSAY_FEEDBACK_AUDIO_REGION',
         ],
         runtimeEnvAliases: {
           PRESSAY_LLM_REGION: 'DF_LLM_REGION',

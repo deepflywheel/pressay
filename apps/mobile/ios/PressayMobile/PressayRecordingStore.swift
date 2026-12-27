@@ -252,6 +252,34 @@ final class PressayRecordingStore {
       transient.removeValue(forKey: id)
     }
   }
+  /// Only complete, unchanged bytes may leave the device as feedback.
+  func feedbackAudio(_ id: String) throws -> Data {
+    let owner = try self.owner()
+    let manifest = try load(owner, id)
+    guard manifest["state"] as? String != "capturing", manifest["abandonRequested"] as? Bool != true,
+          let expected = manifest["sha256"] as? String else { throw unavailable() }
+    let url = try directory(owner, id).appendingPathComponent("audio.ogg")
+    let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+    guard size > 0, size <= PressayRecordingLimits.maxAudioBytes else { throw unavailable() }
+    let data = try Data(contentsOf: url)
+    let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    guard hash == expected, try self.owner() == owner else { throw unavailable() }
+    var offset = 0
+    while data.count - offset >= 27 {
+      guard data[offset..<(offset + 4)].elementsEqual("OggS".utf8), data[offset + 4] == 0 else { throw unavailable() }
+      let table = offset + 27
+      let end = table + Int(data[offset + 26])
+      guard end <= data.count else { throw unavailable() }
+      let next = data[table..<end].reduce(end) { $0 + Int($1) }
+      guard next <= data.count else { throw unavailable() }
+      if data[offset + 5] & 4 != 0 {
+        guard next == data.count else { throw unavailable() }
+        return data
+      }
+      offset = next
+    }
+    throw unavailable()
+  }
   func audio(_ id: String) throws -> URL {
     let owner = try self.owner(); let value = try load(owner, id)
     guard value["state"] as? String != "capturing" else { throw unavailable() }

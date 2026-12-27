@@ -1619,6 +1619,12 @@
     "zhHant": "回饋已傳送",
     "provenance": "curated"
   },
+  "mobile.feedback.audio_unavailable": {
+    "zhCN": "反馈已发送，录音不可用，未随附。",
+    "en": "Feedback sent without a recording. The file was unavailable.",
+    "zhHant": "回饋已傳送，錄音無法使用，未附上。",
+    "provenance": "curated"
+  },
   "mobile.feedback.audio_failed": {
     "zhCN": "反馈已发送，录音未能上传",
     "en": "Feedback sent, but the recording could not be uploaded.",

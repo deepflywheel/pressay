@@ -117,7 +117,6 @@ function HistoryContent({ focusRecordingId }: { focusRecordingId?: string }): Re
     (api, listener) => api.auth.onStateChanged(listener),
     SIGNED_OUT,
   );
-  const feedbackEnabled = feedbackCapabilities?.enabled === true;
   const [entries, setEntries] = useState<HistoryRecord[]>([]);
   /** The list position before the first read completion is Skeleton. Do not flash "No records yet". */
   const [loaded, setLoaded] = useState(false);
@@ -208,10 +207,7 @@ function HistoryContent({ focusRecordingId }: { focusRecordingId?: string }): Re
   const hasMore = filtered.length > visibleLimit;
   const detail = entries.find((entry) => entry.id === detailId)?.history;
   const detailCommand = commandDetail(detail);
-  // The pop-up disappears when a row is deleted, expires, or its capabilities are revoked: No records are available for attachment, and no feedback can be provided.
-  const feedbackRecord = feedbackEnabled
-    ? entries.find((entry) => entry.id === feedbackRowId)
-    : undefined;
+  const feedbackRecord = entries.find((entry) => entry.id === feedbackRowId);
   const selectMode = (next: HistoryMode): void => {
     setMode(next);
     setVisibleLimit(HISTORY_PAGE_SIZE);
@@ -304,7 +300,7 @@ function HistoryContent({ focusRecordingId }: { focusRecordingId?: string }): Re
                         setPendingRemoveId(entry.id);
                       }}
                       onDetails={() => setDetailId(entry.id)}
-                      onFeedback={feedbackEnabled ? () => setFeedbackRowId(entry.id) : undefined}
+                      onFeedback={() => setFeedbackRowId(entry.id)}
                       locale={locale}
                       t={t}
                     />
@@ -426,8 +422,7 @@ function HistoryRow({
   onRemove: () => void;
   locale: string;
   onDetails: () => void;
-  /** When feedback is not available, it is defined as undefined, and the line does not display "feedback". */
-  onFeedback?: () => void;
+  onFeedback: () => void;
   /** From the page: Each subscription setting on a line will cause 100 rows on one page to send IPC 100 times. */
   t: (key: MessageKey) => string;
 }): ReactNode {
@@ -539,11 +534,10 @@ function HistoryRow({
           </IconButton>
         ) : null}
         {/* Every line is included, including lines without text; the entrance is controlled only by the server-side capability switch. */}
-        {onFeedback ? (
-          <IconButton variant="ghost" label={t('feedback.title')} onPress={onFeedback}>
-            <FlagIcon />
-          </IconButton>
-        ) : null}
+
+        <IconButton variant="ghost" label={t('feedback.title')} onPress={onFeedback}>
+          <FlagIcon />
+        </IconButton>
         {/*
           "More" includes only retrying transcription (with text, not instructions or translations, and local recording still available) and deleting transcripts.
           The retry entry is always displayed as "Retry", and the menu items are not repeated.

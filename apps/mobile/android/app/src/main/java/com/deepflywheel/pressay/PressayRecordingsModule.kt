@@ -114,7 +114,7 @@ class PressayRecordingsModule(private val context: ReactApplicationContext) : Re
   }
 
   /** Number of bytes of feedback with attached audio; file path within native boundaries. */
-  @ReactMethod fun audioBytes(id: String, promise: Promise) = run(promise) { recordings.audio(id).length().toDouble() }
+  @ReactMethod fun audioBytes(id: String, promise: Promise) = run(promise) { recordings.feedbackAudio(id).size.toDouble() }
 
   @ReactMethod fun uploadFeedback(id: String, url: String, bytes: Double, token: String, promise: Promise) = run(promise) {
     uploads.putFeedbackAudio(id, url, bytes.toLong(), token)

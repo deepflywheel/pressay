@@ -61,10 +61,10 @@ const expiresAt = (now: Date, seconds: number): string =>
 
 export const feedbackService = {
   capabilities(): FeedbackCapabilities {
-    const enabled = getServerEnv().DF_FEEDBACK_ENABLED;
     return {
-      enabled,
-      audio: enabled && audioStore() !== null,
+      // Required by released clients. Feedback is always available.
+      enabled: true,
+      audio: audioStore() !== null,
       maxAudioBytes: FEEDBACK_AUDIO_MAX_BYTES,
     };
   },
@@ -74,7 +74,6 @@ export const feedbackService = {
     body: CreateFeedbackBody,
     now: Date = new Date(),
   ): Promise<ServiceResult<CreateFeedbackResponse>> {
-    if (!getServerEnv().DF_FEEDBACK_ENABLED) return failure('forbidden', '反馈尚未开放');
     const audio = audioStore();
     let row = await feedbackRepository.find(body.feedbackId);
     if (row && row.userId !== userId) return failure('conflict', '反馈标识已被占用');

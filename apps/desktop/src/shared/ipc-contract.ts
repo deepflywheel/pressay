@@ -344,7 +344,7 @@ export interface HistoryFeedbackRequest {
  * `audio` Please also report whether the recording was included successfully; `failed` indicates that the text was not delivered, and the page remains in draft.
  */
 export type HistoryFeedbackResult =
-  | { readonly status: 'sent'; readonly audio: 'none' | 'attached' | 'failed' }
+  | { readonly status: 'sent'; readonly audio: 'none' | 'attached' | 'failed' | 'unavailable' }
   | { readonly status: 'failed'; readonly reason: 'rate_limited' | 'failed' };
 
 /** Audio channel request initiated by the rendering layer, with the main process returning a response and address. Does not carry any target application context. */

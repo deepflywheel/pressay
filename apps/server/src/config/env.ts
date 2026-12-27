@@ -128,11 +128,6 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
-  /** The master switch for historical record feedback; kept off before public disclosure, so the client does not display the entry. */
-  DF_FEEDBACK_ENABLED: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((value) => value === 'true'),
   /** Private storage bucket for feedback recordings; feedback is still available when absent, but recordings are not accepted. */
   DF_FEEDBACK_AUDIO_BUCKET: z.preprocess(
     (value) => (value === '' ? undefined : value),

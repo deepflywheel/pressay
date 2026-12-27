@@ -319,19 +319,18 @@ export class HistoryFeedback {
     const current = (): boolean => !signal.aborted && guard.ownerId !== null && guard.valid();
     if (!current()) return TEXT_FAILED;
     const capabilities = authStore.feedbackCapabilities;
-    if (!capabilities?.enabled) return TEXT_FAILED;
     const source = resolveSource(request.historyId, request.recordingId);
     if (!source) return TEXT_FAILED;
 
     // The recording is only allowed if it is "available for use" according to the criteria: current account, not expired, sealed, and verification is consistent.
     // The bytes are read once before submission. The declared number of bytes is the same as the one uploaded later, ensuring that it matches the signature.
     // Recording is mandatory and not determined by the page: The server accepts recordings, and if the record includes a recording, it will be attached.
-    const wantsAudio = capabilities.audio && source.recording !== null;
+    const wantsAudio = capabilities?.audio === true && source.recording !== null;
     const playback = wantsAudio ? recordingStore.readPlaybackAudio(source.recording!.id) : null;
     const audio = playback?.bytes;
     const audioBytes = feedbackAudioSize(
       audio?.byteLength ?? 0,
-      Math.min(capabilities.maxAudioBytes, FEEDBACK_AUDIO_MAX_BYTES),
+      Math.min(capabilities?.maxAudioBytes ?? 0, FEEDBACK_AUDIO_MAX_BYTES),
     );
 
     const session = await authStore.accessTokenSnapshot();
@@ -379,6 +378,8 @@ export class HistoryFeedback {
           return confirmed.ok;
         },
       });
+      if (delivered && wantsAudio && audioBytes === null)
+        return { status: 'sent', audio: 'unavailable' };
       if (result !== 'sent') return delivered ? AUDIO_FAILED : TEXT_FAILED;
       return { status: 'sent', audio: wantsAudio ? 'attached' : 'none' };
     } catch (error) {
