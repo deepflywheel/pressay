@@ -4,7 +4,11 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { DEFAULT_MY_PREFERENCES, findLanguage } from '@pressay/contracts';
+import {
+  DEFAULT_MY_PREFERENCES,
+  findLanguage,
+  SPEECH_FLOW_CLIENT_MESSAGE_SCHEMA,
+} from '@pressay/contracts';
 import {
   _electron as electron,
   expect,
@@ -108,6 +112,7 @@ test('[pressay-rf-2026-11-03-2] 桌面三个键明确选择模式，无选区创
     editable: true,
     secure: false,
   };
+  const transcriptFrames: Record<string, unknown>[] = [];
   const configMessages: Record<string, unknown>[] = [];
   const commands: Record<string, unknown>[] = [];
   type Conversation = { scenario: (typeof scenarios)[number]; started?: boolean };
@@ -218,6 +223,8 @@ test('[pressay-rf-2026-11-03-2] 桌面三个键明确选择模式，无选区创
         conversation.started = true;
         send({ type: 'ready' });
       }
+      if (message.type === 'transcript_partial' || message.type === 'transcript_final')
+        transcriptFrames.push(message);
       if (message.type === 'transcript_final')
         send({ type: 'transcript', committedText: scenario.spoken, pendingText: '' });
       if (message.type === 'stop') {
@@ -392,6 +399,8 @@ test('[pressay-rf-2026-11-03-2] 桌面三个键明确选择模式，无选区创
     expect(commands[2]).toMatchObject({ text: '邀请你周五参加活动', semantics: 'writing' });
     expect(commands[3]).toMatchObject({ text: '旧应用中的草稿', semantics: 'writing' });
     expect(resumed).toBe(true);
+    expect(transcriptFrames.some((frame) => frame.type === 'transcript_final')).toBe(true);
+    for (const frame of transcriptFrames) SPEECH_FLOW_CLIENT_MESSAGE_SCHEMA.parse(frame);
   } finally {
     await cleanupE2eResources({
       app,
