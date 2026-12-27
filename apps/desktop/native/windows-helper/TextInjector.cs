@@ -72,6 +72,7 @@ internal static class TextInjector
         internal System.Diagnostics.Stopwatch? KeyPosted { get; set; }
         internal string? ReaderApp { get; set; }
         /// <summary>Target processes at paste dispatch. An empty set means no target could be identified.</summary>
+        internal Win32.PasteTarget Target { get; set; }
         internal HashSet<uint> TargetProcessIds { get; set; } = [];
         /// <summary>First blocked non-target reader, for diagnostics.</summary>
         internal string? SkippedReaderApp { get; set; }
@@ -150,6 +151,11 @@ internal static class TextInjector
             completion(new InsertOutcome(false, "clipboard_protected", null, null, null));
             return;
         }
+        if (!Win32.IsClassicEdit(target.Focus) && Win32.PasteModifierHeld())
+        {
+            completion(new InsertOutcome(false, "clipboard_protected", null, null, null));
+            return;
+        }
         var archived = backup.Contents;
         var paste = new DeferredPaste(text, archived, observationTargetId, completion);
         try
@@ -161,6 +167,7 @@ internal static class TextInjector
                 return;
             }
             deferred = paste;
+            paste.Target = target;
             paste.TargetProcessIds = Win32.ForegroundProcessIds();
             // Timing must start before sending: The WM_PASTE for the classic edit box is synchronous, meaning the reading occurs during the sending process.
             paste.KeyPosted = System.Diagnostics.Stopwatch.StartNew();
@@ -206,6 +213,15 @@ internal static class TextInjector
                 var allowedReaders = paste.State == PasteState.Waiting
                     ? paste.TargetProcessIds
                     : Win32.ForegroundProcessIds();
+                // OpenClipboard(NULL) is legal. No window means no reader PID, so
+                // require the original foreground process and control to still match.
+                if (reader.ProcessId is null && paste.State == PasteState.Waiting &&
+                    (Win32.CurrentPasteTarget() != paste.Target || !allowedReaders.Overlaps(Win32.ForegroundProcessIds())))
+                {
+                    paste.SkippedReaderApp ??= "unknown";
+                    message.Result = IntPtr.Zero;
+                    return true;
+                }
                 if (reader.ProcessId is uint readerProcess && !allowedReaders.Contains(readerProcess))
                 {
                     paste.SkippedReaderApp ??= reader.Name;

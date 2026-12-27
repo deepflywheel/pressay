@@ -1205,3 +1205,38 @@ it('Windows 备份后在 MTA 重验控件与选区，STA 交付前再次检查�
     /Win32.IsClassicEdit\(target.Focus\)\s*\? !Win32.TrySendClipboardMessage[\s\S]*?: !CanCommit\(\) \|\| !Win32.SendChord/,
   );
 });
+
+it('Windows accepts only an ownerless OLE metadata pair as empty when native formats remain', () => {
+  const win32 = readFileSync(path.join(appRoot, 'native/windows-helper/Win32.cs'), 'utf8');
+  expect(win32).toContain('count != 2 || GetClipboardOwner() != IntPtr.Zero');
+  expect(win32).toContain('RegisterClipboardFormat("DataObject")');
+  expect(win32).toContain('RegisterClipboardFormat("Ole Private Data")');
+  expect(win32).toContain(
+    'IsClipboardFormatAvailable(dataObject) && IsClipboardFormatAvailable(privateData)',
+  );
+});
+
+it('Windows rechecks held modifiers before posting and requires stable focus for unattributed reads', () => {
+  const program = readFileSync(path.join(appRoot, 'native/windows-helper/Program.cs'), 'utf8');
+  const injector = readFileSync(
+    path.join(appRoot, 'native/windows-helper/TextInjector.cs'),
+    'utf8',
+  );
+  const win32 = readFileSync(path.join(appRoot, 'native/windows-helper/Win32.cs'), 'utf8');
+  expect(program).toMatch(
+    /Win32\.PasteModifierHeld\(\)[\s\S]*Thread\.Sleep\(60\)[\s\S]*FocusContext\.Snapshot\(\)[\s\S]*TextInjector\.Insert\(/,
+  );
+  expect(win32).toMatch(
+    /bool SendChord\([\s\S]*if \(PasteModifierHeld\(\)\) return false;[\s\S]*return SendKeyboardInputs/,
+  );
+  expect(injector).toMatch(
+    /reader\.ProcessId is null[\s\S]*Win32\.CurrentPasteTarget\(\) != paste\.Target[\s\S]*Win32\.SetClipboardText/,
+  );
+});
+
+it('Chromium group editors need a single explicitly writable selection, after protected and read-only checks', () => {
+  const focus = readFileSync(path.join(appRoot, 'native/windows-helper/FocusContext.cs'), 'utf8');
+  expect(focus).toMatch(
+    /current\.IsPassword[\s\S]*Current\.IsReadOnly[\s\S]*current\.ControlType == ControlType\.Group[\s\S]*ranges\.Length == 1 && Equals\(ranges\[0\]\.GetAttributeValue\(TextPattern\.IsReadOnlyAttribute\), false\)/,
+  );
+});

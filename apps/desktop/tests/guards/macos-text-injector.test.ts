@@ -195,6 +195,39 @@ describe('文本交付', () => {
     );
   });
 
+  it('defers only bare Fn before clipboard ownership and rechecks the editable target after waiting', () => {
+    const insert = functionBody('static func insert(');
+    expect(insert).toContain(
+      '!preferDirect && CommandChord.hasOnlyFn() && !IsSecureEventInputEnabled()',
+    );
+    expect(insert).toContain(
+      'focused.map(FocusContext.isEditableTextElement) == true || windowGuard != nil',
+    );
+    expect(insert).toContain(
+      'if waited, let focused, current.map({ CFEqual(focused, $0) }) != true',
+    );
+    expect(insert).toContain(
+      'if waited, let current, !FocusContext.isEditableTextElement(current)',
+    );
+    expect(insert).toContain('if let windowGuard, windowGuard != WindowGuard() || current != nil');
+    expect(injectorSource).toContain('CGEventSource.counterForEventType');
+    expect(insert).toMatch(/if waited, let reason = validate\(\)[\s\S]*insertViaPasteboard\(/);
+    const paste = functionBody('private static func insertViaPasteboard(');
+    expect(paste.match(/pasteChord\.postIfIdle\(\)/g)).toHaveLength(1);
+    expect(paste).toMatch(
+      /pasteboard.changeCount == prepared, paste.state == \.waiting[\s\S]*postIfIdle/,
+    );
+  });
+
+  it('cancelling during Fn release removes the scheduled delivery before the reader retires cancellation', () => {
+    expect(functionBody('static func cancelInsertion(')).toContain(
+      'if let cancel = waitingForFn.removeValue(forKey: requestId) { return cancel() }',
+    );
+    expect(functionBody('static func insert(')).toMatch(
+      /asyncAfter\(deadline: resume\)[\s\S]*guard waitingForFn.removeValue\(forKey: requestId\) != nil else \{ return \}\s+deliver\(\)/,
+    );
+  });
+
   it('取消只影响同一在途请求，未发键时才安全还原旧剪贴板', () => {
     const cancel = functionBody('static func cancelInsertion(');
     expect(cancel).toContain('paste.requestId == requestId, paste.state == .waiting');

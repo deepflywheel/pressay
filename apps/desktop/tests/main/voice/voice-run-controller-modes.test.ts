@@ -139,6 +139,7 @@ describe('指令模式', () => {
     );
 
     expect(nativeHelper.insertText).toHaveBeenCalledWith('改写后的文字。', {
+      ...(process.platform === 'darwin' ? { expectedAppPid: 42_424_242 } : {}),
       expectedTargetId: startFocusRaw.focusTargetId,
       expectedSelection: '原来的句子',
     });
@@ -803,6 +804,9 @@ describe('正式桌面显式三模式', () => {
 
       expect(apiClient.command).not.toHaveBeenCalled();
       expect(nativeHelper.insertText).toHaveBeenCalledExactlyOnceWith(spoken + '。', {
+        ...(process.platform === 'darwin'
+          ? { expectedAppPid: 42_424_242, expectedTargetId: 'target-start' }
+          : {}),
         captureObservationTarget: true,
       });
       expect(historyStore.append).toHaveBeenCalledWith(
@@ -928,6 +932,7 @@ describe('正式桌面显式三模式', () => {
       if (reason === 'empty') {
         expect(result.outcome).toBe('inserted');
         expect(nativeHelper.insertText).toHaveBeenCalledWith('新回复', {
+          ...(process.platform === 'darwin' ? { expectedAppPid: 42_424_242 } : {}),
           expectedTargetId: startFocusRaw.focusTargetId,
           requireEmptySelection: true,
         });

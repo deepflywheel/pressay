@@ -138,13 +138,25 @@ internal static class Win32
     [DllImport("user32.dll", SetLastError = true)]
     private static extern int CountClipboardFormats();
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsClipboardFormatAvailable(uint format);
+
     internal static bool IsClipboardEmpty(IntPtr owner)
     {
         if (!OpenClipboardWithRetry(owner)) return false;
         try
         {
             Marshal.SetLastPInvokeError(0);
-            return CountClipboardFormats() == 0 && Marshal.GetLastPInvokeError() == 0;
+            var count = CountClipboardFormats();
+            if (count == 0) return Marshal.GetLastPInvokeError() == 0;
+            // An empty OLE clipboard can retain just its two bookkeeping formats.
+            // Never discard a third representation or a live owner's promise.
+            if (count != 2 || GetClipboardOwner() != IntPtr.Zero) return false;
+            var dataObject = RegisterClipboardFormat("DataObject");
+            var privateData = RegisterClipboardFormat("Ole Private Data");
+            return dataObject != 0 && privateData != 0 && dataObject != privateData &&
+                IsClipboardFormatAvailable(dataObject) && IsClipboardFormatAvailable(privateData);
         }
         finally { CloseClipboard(); }
     }
@@ -365,8 +377,18 @@ internal static class Win32
         return true;
     }
 
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
+
+    // Sample both sides via the aggregate Shift/Ctrl/Alt keys and both Windows keys.
+    // Never synthesize a release of a key the user is physically holding.
+    internal static bool PasteModifierHeld() =>
+        GetAsyncKeyState(0x10) < 0 || GetAsyncKeyState(0x11) < 0 || GetAsyncKeyState(0x12) < 0 ||
+        GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0;
+
     internal static bool SendChord(ushort modifier, ushort key)
     {
+        if (PasteModifierHeld()) return false;
         var inputs = new[]
         {
             KeyInput(new KeyboardReplayEvent(modifier, 0, false, false)),

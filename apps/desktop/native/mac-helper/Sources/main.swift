@@ -135,7 +135,11 @@ private func dispatch(command: String, id: String, object: [String: Any]) {
     let deadlineMs = object["deadlineMs"] as? Double
     let requiresEmptySelection = object["requireEmptySelection"] as? Bool == true
     let expectedSelection = object["expectedSelection"] as? String
+    let expectedAppPid = object["expectedAppPid"] as? Int32
     func targetMatches() -> Bool {
+      if let expectedAppPid, NSWorkspace.shared.frontmostApplication?.processIdentifier != expectedAppPid {
+        return false
+      }
       guard expectedTargetId == nil || expectedTargetId == FocusContext.focusedTargetIdentity() else {
         return false
       }

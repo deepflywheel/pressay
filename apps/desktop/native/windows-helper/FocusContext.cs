@@ -125,7 +125,19 @@ internal static class FocusContext
                 return EditableFocusEvidence.Editable;
         }
 
-        // Chromium-based applications (Chrome, Edge, Electron) expose editable elements as the aforementioned Value / TextEdit evidence.
+        // Chromium exposes a bare contenteditable as a Group with TextPattern
+        // but no ValuePattern. Inspect only the caret attribute, never range text.
+        // A selectable document or mixed read-only range is not editable evidence.
+        if (current.FrameworkId == ChromiumFrameworkId && current.IsKeyboardFocusable &&
+            current.ControlType == ControlType.Group &&
+            element.TryGetCurrentPattern(TextPattern.Pattern, out var textRaw))
+        {
+            var ranges = ((TextPattern)textRaw).GetSelection();
+            return ranges.Length == 1 && Equals(ranges[0].GetAttributeValue(TextPattern.IsReadOnlyAttribute), false)
+                ? EditableFocusEvidence.Editable : EditableFocusEvidence.NonEditable;
+        }
+
+        // Other Chromium targets must expose positive editable evidence.
         // The focus here is on read-only text or focusable containers, which are treated as read-only (see delivery "Write Position").
         if (current.FrameworkId == ChromiumFrameworkId) return EditableFocusEvidence.NonEditable;
 

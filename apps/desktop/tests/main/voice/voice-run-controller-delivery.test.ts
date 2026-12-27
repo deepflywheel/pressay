@@ -40,6 +40,24 @@ import {
 setupVoiceRunControllerTest();
 
 describe('交付（deliver）', () => {
+  it('macOS explicitly read-only web inputs copy without posting, even when selection is editable', async () => {
+    onPlatform('darwin');
+    nativeHelper.focusContext.mockResolvedValueOnce({ ...startFocusRaw, readOnly: true });
+    await expect(deliver('只读')).resolves.toMatchObject({
+      outcome: 'clipboard',
+      reason: 'target-unwritable',
+    });
+    expect(nativeHelper.insertText).not.toHaveBeenCalled();
+    expect(clipboard.writeText).toHaveBeenCalledExactlyOnceWith('只读');
+  });
+
+  it('losing the helper after a possible dispatch does not overwrite the clipboard or issue a second paste', async () => {
+    nativeHelper.insertText.mockResolvedValueOnce({ inserted: false, reason: 'helper_error' });
+    await expect(deliver('未知回执')).resolves.toMatchObject({ outcome: 'blocked' });
+    expect(nativeHelper.insertText).toHaveBeenCalledOnce();
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+    expect(desktopNotifications.showDeliveryBlocked).toHaveBeenCalledOnce();
+  });
   it('Windows 口述将成稿时的前台窗口和控件身份交给原生层再次核对', async () => {
     onPlatform('win32');
     await deliver('新正文');
@@ -110,6 +128,9 @@ describe('交付（deliver）', () => {
 
     await expect(previous).resolves.toEqual({ outcome: 'aborted' });
     expect(nativeHelper.insertText).toHaveBeenCalledExactlyOnceWith('下一条', {
+      ...(process.platform === 'darwin'
+        ? { expectedAppPid: 42_424_242, expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
   });
@@ -168,6 +189,9 @@ describe('交付（deliver）', () => {
 
     expect(result).toEqual({ outcome: 'inserted' });
     expect(nativeHelper.insertText).toHaveBeenCalledWith('顺稿文本。', {
+      ...(process.platform === 'darwin'
+        ? { expectedAppPid: 42_424_242, expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(historyStore.append).toHaveBeenCalledWith(
@@ -214,6 +238,9 @@ describe('交付（deliver）', () => {
     expect(result).toEqual({ outcome: 'inserted' });
     expect(nativeHelper.focusContext).toHaveBeenCalledOnce();
     expect(nativeHelper.insertText).toHaveBeenCalledWith('顺稿文本。', {
+      ...(process.platform === 'darwin'
+        ? { expectedAppPid: 9_999, expectedTargetId: 'sublime-editor' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(historyStore.append).toHaveBeenCalledWith(
@@ -232,6 +259,9 @@ describe('交付（deliver）', () => {
 
     await expect(deliver('没有冻结目标')).resolves.toEqual({ outcome: 'inserted' });
     expect(nativeHelper.insertText).toHaveBeenCalledWith('没有冻结目标', {
+      ...(process.platform === 'darwin'
+        ? { expectedAppPid: 42_424_242, expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(dictionaryObservation.open).not.toHaveBeenCalled();
@@ -395,6 +425,9 @@ describe('交付（deliver）', () => {
 
     expect(result).toEqual({ outcome: 'inserted' });
     expect(nativeHelper.insertText).toHaveBeenCalledWith('安静写入', {
+      ...(process.platform === 'darwin'
+        ? { expectedAppPid: 42_424_242, expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     expect(windowManager.send.mock.calls.some(([, channel]) => channel === 'feedback:sound')).toBe(
@@ -415,6 +448,9 @@ describe('交付（deliver）', () => {
     });
     expect(nativeHelper.insertText).toHaveBeenCalledOnce();
     expect(nativeHelper.insertText).toHaveBeenCalledWith('只交付一次', {
+      ...(process.platform === 'darwin'
+        ? { expectedAppPid: 42_424_242, expectedTargetId: 'target-start' }
+        : {}),
       captureObservationTarget: true,
     });
     // The second main text has no editing area to return to: only the failure history can be recorded, and replication is provided by a permanent notification system.
