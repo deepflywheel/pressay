@@ -617,11 +617,17 @@ describe('录音随附', () => {
     const feedback = new HistoryFeedback();
     state.audio = null;
 
-    await expect(feedback.submit(request())).resolves.toEqual({ status: 'sent', audio: 'unavailable' });
+    await expect(feedback.submit(request())).resolves.toEqual({
+      status: 'sent',
+      audio: 'unavailable',
+    });
     state.audio = new Uint8Array(4_096);
     state.capabilities = { enabled: true, audio: true, maxAudioBytes: 1_024 };
 
-    await expect(feedback.submit(request())).resolves.toEqual({ status: 'sent', audio: 'unavailable' });
+    await expect(feedback.submit(request())).resolves.toEqual({
+      status: 'sent',
+      audio: 'unavailable',
+    });
     expect(sentBody(0).audioBytes).toBeNull();
     expect(sentBody(1).audioBytes).toBeNull();
     expect(api.uploadFeedbackAudio).not.toHaveBeenCalled();
