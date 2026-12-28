@@ -19,6 +19,7 @@
  * Network gating matches Android: nothing goes out when signed out, without data-sending consent, or while
  * the account is switching mid-flight.
  */
+import { DICTIONARY_INJECTION_LIMIT } from '../generated/PressayDictionary.generated';
 import { TranscriptCoverage } from '../generated/TranscriptCoverage.generated';
 import audio from '@ohos.multimedia.audio';
 import bundleManager from '@ohos.bundle.bundleManager';
@@ -1049,6 +1050,14 @@ export class ImeVoiceSession {
   }
 
   private openProviderSocket(ticket: Ticket, adapter: ProviderAdapter): void {
+    const terms = (this.config.vocabulary as { word: string }[]).map((entry) => entry.word);
+    if (
+      ticket.grant.provider === 'soniox' &&
+      terms.length < DICTIONARY_INJECTION_LIMIT &&
+      !terms.some((word: string) => word.trim().toLowerCase() === 'pressay')
+    ) {
+      terms.push('Pressay');
+    }
     const input: ProviderSessionInput = {
       model: ticket.grant.model,
       credentialSecret: ticket.grant.credentialSecret,
@@ -1056,7 +1065,7 @@ export class ImeVoiceSession {
       sampleRateHz: SAMPLE_RATE,
       // Injected vocabulary → provider bias terms: surface forms only; misheard forms go only to cloud
       // refinement and are never fed to ASR.
-      terms: (this.config.vocabulary as { word: string }[]).map((entry) => entry.word),
+      terms: terms,
       languageHints: this.config.spokenLanguages as string[],
     };
     const socket = webSocket.createWebSocket();

@@ -126,6 +126,25 @@ export const VOICE_RUNTIME_DIAGNOSTIC_SCHEMA = z.discriminatedUnion('event', [
   }),
   z.object({
     event: z.literal('result_ready'),
+    comparison: z
+      .object({
+        previousGap: z.boolean(),
+        previousTail: z.boolean(),
+        rejected: z.boolean(),
+        gapStartMs: count,
+        gapEndMs: count,
+      })
+      .optional(),
+    recoveryDiff: z
+      .object({
+        digitsChanged: z.boolean(),
+        negationChanged: z.boolean(),
+        timeChanged: z.boolean(),
+        inserted: count,
+        deleted: count,
+        replaced: count,
+      })
+      .optional(),
     source: z.enum(['server', 'local_raw']),
     quality,
     coverage: z.enum(['complete', 'partial', 'unknown']),

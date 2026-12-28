@@ -162,3 +162,37 @@ describe('Local evidence inside a timestamp gap', () => {
     expect(c.rejectionReason(false)).toBeNull();
   });
 });
+
+describe('Provider omission evidence', () => {
+  it('keeps a skipped negation until its timed final arrives', () => {
+    const c = new TranscriptCoverage(200);
+    c.transcript(true, 'please', 1100, 200);
+    c.transcript(false, 'do not', 1340, 1100);
+    c.transcript(true, 'send', 2000, 1340);
+    expect(c.rejectionReason(false)).toBe('internal_gap');
+    c.transcript(true, 'do not', 1340, 1100);
+    expect(c.rejectionReason(false)).toBeNull();
+  });
+
+  it('keeps a single edge cluster diagnostic even in a long session', () => {
+    const c = new TranscriptCoverage(200);
+    feed(c, 1500, 'varying');
+    c.transcript(true, 'first', 30200, 200);
+    feed(c, 20, 'varying');
+    feed(c, 40, 'silent');
+    feed(c, 50, 'varying');
+    c.transcript(true, 'second', 32400, 31400);
+    expect(c.rejectionReason(false)).toBeNull();
+    expect(c.comparison).toMatchObject({ previousGap: true, gapStartMs: 30000, gapEndMs: 31200 });
+  });
+});
+
+it('does not count microphone lead-in as transcribed speech for a truncated prefix', () => {
+  const c = new TranscriptCoverage(200);
+  feed(c, 25, 'silent');
+  feed(c, 60, 'varying');
+  c.transcript(true, 'first', 1300, 700);
+  expect(c.rejectionReason(false)).toBe('voiced_tail');
+  c.transcript(true, 'last', 1900, 1300);
+  expect(c.rejectionReason(false)).toBeNull();
+});

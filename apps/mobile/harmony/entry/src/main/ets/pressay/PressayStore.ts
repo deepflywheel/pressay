@@ -7,6 +7,7 @@
  * semantics: overwrite by id, delete via tombstones, prune by retention period, and hand rows to JS sorted by
  * createdAt descending (same shape as Android `history()` output).
  */
+import { DICTIONARY_INJECTION_LIMIT } from '../generated/PressayDictionary.generated';
 import fs from '@ohos.file.fs';
 import hilog from '@ohos.hilog';
 import util from '@ohos.util';
@@ -36,7 +37,6 @@ const RETENTION_DAYS: Record<string, number | null> = {
   '1d': 1,
 };
 
-const DICTIONARY_INJECTION_LIMIT = 200;
 const DICTIONARY_LOG_LINE_LIMIT = 200;
 const DISPLAY_LOCALES = ['zh-CN', 'zh-TW', 'en-US'];
 const TRADITIONAL_REGIONS = ['tw', 'hk', 'mo'];

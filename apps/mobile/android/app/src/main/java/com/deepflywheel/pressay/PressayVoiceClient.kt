@@ -953,7 +953,12 @@ class PressayVoiceClient(
     credentialSecret = grant.credentialSecret,
     websocketUrl = grant.websocketUrl,
     sampleRateHz = SAMPLE_RATE,
-    terms = providerTerms(config.optJSONArray("vocabulary")),
+    terms = providerTerms(config.optJSONArray("vocabulary")).also { terms ->
+      if (grant.provider == "soniox" && terms.length() < PressayStore.DICTIONARY_INJECTION_LIMIT &&
+        (0 until terms.length()).none { terms.optString(it).equals("Pressay", ignoreCase = true) }) {
+        terms.put("Pressay")
+      }
+    },
     languageHints = config.optJSONArray("spokenLanguages") ?: JSONArray()
   )
 

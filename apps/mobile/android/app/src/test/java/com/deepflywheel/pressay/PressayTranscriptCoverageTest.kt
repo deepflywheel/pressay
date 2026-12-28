@@ -89,4 +89,14 @@ class PressayTranscriptCoverageTest {
       assertFalse(c.unsafe(false))
     }
   }
+
+  @Test fun skippedPreviewCanBeRepaired() {
+    val c = PressayTranscriptCoverage(200.0)
+    c.transcript(true, "please", 1100.0, 200.0)
+    c.transcript(false, "do not", 1340.0, 1100.0)
+    c.transcript(true, "send", 2000.0, 1340.0)
+    assertTrue(c.unsafe(false))
+    c.transcript(true, "do not", 1340.0, 1100.0)
+    assertFalse(c.unsafe(false))
+  }
 }
