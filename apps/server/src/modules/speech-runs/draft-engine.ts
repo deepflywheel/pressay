@@ -927,6 +927,12 @@ function dictatedBody(consumed: string, delta: string): string {
     (phrase: string, word: string, rejected: string, letter: string) =>
       (word + letter).toLowerCase() === rejected.toLowerCase() ? word : phrase,
   );
+  // A repeated preposition marks the same slot on both sides of a repair.
+  // Limit the retracted value to one token and preserve the entire replacement.
+  body = body.replace(
+    /\b(at|on|in|to|from|by|for)\s+[\p{L}\p{N}-]+[,\s]+sorry[,\s]+\1\s+(?=[\p{L}\p{N}])/iu,
+    '$1 ',
+  );
   // Require the added letter and the entire spoken spelling to agree.
   return body.replace(
     /\b([a-z]+)[,\s]+sorry[,\s]+([a-z]+)\s+with\s+an?\s+([a-z])[,\s]+((?:[a-z][\s.-]+)+[a-z])\b/iu,
