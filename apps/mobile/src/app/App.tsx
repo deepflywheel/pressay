@@ -28,6 +28,7 @@ import { OnboardingScreen } from './screens/OnboardingScreen';
 import { PrivacyConsentScreen } from './screens/PrivacyConsentScreen';
 import { NetworkPage } from './screens/PermissionPages';
 import { PurchasesScreen } from './features/purchases/PurchasesScreen';
+import { TranslationLanguagesScreen } from './screens/TranslationLanguagesScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { Icon } from '../ui/Icon';
 import { AlertHost, showAlert } from '../ui/AlertDialog';
@@ -271,7 +272,7 @@ function AppRouter(): React.JSX.Element {
   const openSettingsWithGuide = useOpenSettingsWithGuide();
   const [tab, setTab] = useState<Tab>('home');
   const [detail, setDetail] = useState<DetailPage | 'purchases' | null>(null);
-  const [settingsPage, setSettingsPage] = useState<'root' | 'keyboards'>('root');
+  const [settingsPage, setSettingsPage] = useState<'root' | 'keyboards' | 'translation'>('root');
 
   // The keyboard extension does not support adding or removing sorting. The addition of the switch bar is directly accessible through this deep link to the keyboard page.
   // Cold start occurs only in getInitialURL, while hot start occurs only in the url event. Both need to be processed.
@@ -281,8 +282,9 @@ function AppRouter(): React.JSX.Element {
         setDetail('purchases');
         return;
       }
-      if (!url?.startsWith('pressay://keyboards')) return;
-      setSettingsPage('keyboards');
+      if (url === 'pressay://translation') setSettingsPage('translation');
+      else if (url?.startsWith('pressay://keyboards')) setSettingsPage('keyboards');
+      else return;
       setDetail('settings');
     };
     void Linking.getInitialURL().then(route);
@@ -384,6 +386,8 @@ function AppRouter(): React.JSX.Element {
     // The completion of the guidance is recorded on the account by platform (for servers, it is returned by the requesting platform; for the same platform across devices, it is only recorded once); the guidance progress is retained on the device.
     if (!selectPreferences(state).onboardingCompleted) {
       // Adding an entry for switching the guide midpoint keyboard strip: The keyboard cover is placed over the guide, and returning to the guide will take you back to the guide.
+      if (detail === 'settings' && settingsPage === 'translation')
+        return <TranslationLanguagesScreen onBack={closeDetail} />;
       if (detail === 'settings' && settingsPage === 'keyboards')
         return <KeyboardsScreen onBack={closeDetail} />;
       return <OnboardingScreen />;
@@ -397,6 +401,7 @@ function AppRouter(): React.JSX.Element {
       );
     }
 
+    if (detail === 'practice') return <OnboardingScreen key={state.ownerId} onExit={closeDetail} />;
     if (detail === 'settings')
       return (
         <SettingsScreen

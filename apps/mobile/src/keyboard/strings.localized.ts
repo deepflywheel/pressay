@@ -42,6 +42,8 @@ export interface KeyboardStrings {
   readonly undo: string;
   readonly redo: string;
   /** Translation Target Selection. */
+  readonly translationSetup: string;
+  readonly addTarget: string;
   readonly swipeToTranslate: string;
   readonly releaseToCancel: string;
   /** Cancel zone label of the rewrite range picker while the finger is on a range. */
@@ -102,6 +104,8 @@ const ZH_CN: KeyboardStrings = {
   writeForMe: '帮我写',
   undo: '撤销',
   redo: '重做',
+  translationSetup: '上滑到 Pressay 添加翻译语言',
+  addTarget: '添加语言',
   swipeToTranslate: '上滑翻译',
   releaseToCancel: '松开取消',
   cancel: '取消',
@@ -155,6 +159,8 @@ const ZH_TW: KeyboardStrings = {
   writeForMe: '幫我寫',
   undo: '還原',
   redo: '重做',
+  translationSetup: '上滑到 Pressay 新增翻譯語言',
+  addTarget: '新增語言',
   swipeToTranslate: '上滑翻譯',
   releaseToCancel: '放開取消',
   cancel: '取消',
@@ -208,6 +214,8 @@ const EN: KeyboardStrings = {
   writeForMe: 'Write for me',
   undo: 'Undo',
   redo: 'Redo',
+  translationSetup: 'Slide up to add a language in Pressay',
+  addTarget: 'Add language',
   swipeToTranslate: 'Swipe up to translate',
   releaseToCancel: 'Release to cancel',
   cancel: 'Cancel',

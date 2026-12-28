@@ -58,6 +58,7 @@
     "markSwitchTutorialSeen",
     "noticeAction",
     "openKeyboardSettings",
+    "openTranslationSettings",
     "performReturn",
     "ready",
     "redoDictation",

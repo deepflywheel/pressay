@@ -2155,6 +2155,9 @@ class VoiceRunController {
         durationMs: diagnostic.elapsedMs,
         attrs: {
           'voice.recovery_phase': diagnostic.stage,
+          ...(diagnostic.gapMs !== undefined
+            ? { 'voice.gap_ms': diagnostic.gapMs, 'voice.local_active_ms': diagnostic.activeMs }
+            : {}),
           'voice.failure_reason': diagnostic.reason,
           'voice.recovery_outcome': diagnostic.action,
           ...(diagnostic.provider ? { 'voice.provider': diagnostic.provider } : {}),

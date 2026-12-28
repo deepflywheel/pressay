@@ -13,7 +13,7 @@ import { formatInsightCount, insightDurationParts, summarizeInsights } from '@pr
 
 import { useApp } from '../AppProvider';
 import { permissionRecoveryAction } from '../../domain/device-readiness';
-import { missingPermissionGate } from '../../domain/onboarding';
+import { missingPermissionGate, voiceKeyboardEnabled } from '../../domain/onboarding';
 import { acknowledgeQuotaNotice, activeQuotaNotice } from '../../domain/quota-notice';
 import { mobileRuntime } from '../../native/mobile-runtime';
 import type { PlatformInfo } from '../../native/mobile-runtime';
@@ -67,7 +67,7 @@ export function HomeScreen({ onUpgrade }: { onUpgrade(): void }): React.JSX.Elem
         .getPlatformInfo()
         .then((info) => {
           if (!mounted) return;
-          setKeyboardEnabled(info.keyboardEnabled);
+          setKeyboardEnabled(voiceKeyboardEnabled(info, IS_HARMONY));
           setKeyboardSelected(info.keyboardSelected);
           setKeyboardFullAccess(info.keyboardFullAccess);
           setKeyboardLastSeenAt(info.keyboardLastSeenAt);

@@ -1,4 +1,8 @@
 import {
+  VOICE_FAILURES,
+  voiceFailureText,
+} from '../../harmony/entry/src/main/ets/ime/VoiceFailure';
+import {
   ASR_FINISH_RESULT_SCHEMA,
   CLIENT_ASR_DIAGNOSTICS_SCHEMA,
   REALTIME_ASR_FAILURE_STEP_SCHEMA,
@@ -38,7 +42,7 @@ import {
   REALTIME_ASR_STEPS,
   SPEECH_FALLBACK,
   remainingSeconds,
-  shortRecordingDiscarded,
+  emptyRecordingDiscarded,
   stopRoute,
   streamLossAction,
   streamLossLeavesGap,
@@ -376,10 +380,10 @@ describe('offline and file recovery gates', () => {
     expect(transportFailureKind(undefined)).toBe('service');
   });
 
-  it('drops a failed recording shorter than a second and keeps longer ones', () => {
-    expect(shortRecordingDiscarded(0, 16_000)).toBe(true);
-    expect(shortRecordingDiscarded(15_999, 16_000)).toBe(true);
-    expect(shortRecordingDiscarded(16_000, 16_000)).toBe(false);
+  it('keeps short failed utterances and drops only empty captures', () => {
+    expect(emptyRecordingDiscarded(0)).toBe(true);
+    expect(emptyRecordingDiscarded(15_999)).toBe(false);
+    expect(emptyRecordingDiscarded(16_000)).toBe(false);
   });
 
   it('allows file recovery only when the server enabled it for the account', () => {
@@ -482,4 +486,16 @@ it('停录积压与共享判据一致，扣除首静音，忽略无效进度和�
       expect(progress.behind('bailian', submitted, 200)).toBe(false);
     }
   }
+});
+
+it('localizes every voice failure and never displays a raw network error', () => {
+  for (const copy of Object.values(VOICE_FAILURES)) {
+    expect(copy['en-US']).not.toMatch(/\p{Script=Han}/u);
+    expect(copy['zh-CN']).toMatch(/\p{Script=Han}/u);
+    expect(copy['zh-TW']).toMatch(/\p{Script=Han}/u);
+  }
+  expect(voiceFailureText('offline', 'zh-TW')).toContain('網路');
+  expect(voiceFailureText('expired', 'zh-CN')).toContain('登录');
+  expect(voiceFailureText('connection', 'en-US')).toContain('connect');
+  expect(voiceFailureText('connection', 'de-DE')).toBe(voiceFailureText('connection', 'en-US'));
 });

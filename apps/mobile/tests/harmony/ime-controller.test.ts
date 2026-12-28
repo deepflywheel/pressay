@@ -13,7 +13,9 @@ vi.mock('@ohos.deviceInfo', () => ({ default: device }));
 vi.mock('@ohos.display', () => ({ default: {} }));
 vi.mock('@ohos.hilog', () => ({ default: { info: vi.fn() } }));
 vi.mock('@ohos.i18n', () => ({ default: { System: { getSystemLocale: () => 'en-US' } } }));
-vi.mock('@ohos.inputMethodEngine', () => ({ default: { PATTERN_TEXT: 1, PATTERN_PASSWORD: 2 } }));
+vi.mock('@ohos.inputMethodEngine', () => ({
+  default: { PATTERN_TEXT: 1, PATTERN_PASSWORD: 2, SecurityMode: { FULL: 1, BASIC: 0 } },
+}));
 vi.mock('@ohos.pasteboard', () => ({
   default: {
     createData: (_: string, text: string) => text,
@@ -59,6 +61,8 @@ async function prepared({ keyboardVisible = false } = {}) {
   const insertText = vi.fn(async (_text: string) => false);
   const controller = Object.assign(Object.create(ImeController.prototype), {
     keyboardVisible,
+    fullExperience: true,
+    ability: { getSecurityMode: () => 1 },
     context: { applicationInfo: { name: 'pressay' } },
     hostBundle: 'external',
     client: { insertText },
@@ -95,6 +99,28 @@ async function prepared({ keyboardVisible = false } = {}) {
   };
 }
 
+it('shows switch guidance only with full access and remembers completion in the keyboard sandbox', async () => {
+  const { controller } = await prepared({ keyboardVisible: true });
+  const writeAtomic = vi.fn(() => true);
+  Object.assign(controller, {
+    context: { filesDir: '/local', applicationInfo: { name: 'pressay' } },
+    store: { readText: () => null, writeAtomic },
+  });
+  controller.typingKeyboards = [];
+  controller.enabledKeyboardIds = ['voice'];
+  controller.applyKeyboardAccess(false);
+  expect(controller.tutorialEligible).toBe(false);
+  expect(controller.activeVoicePaneId()).toBeNull();
+  controller.applyKeyboardAccess(true);
+  expect(controller.tutorialEligible).toBe(true);
+  controller.markSwitchTutorialSeen();
+  expect(writeAtomic).toHaveBeenCalledWith('/local/keyboard-switch-tutorial-seen', '1');
+  expect(controller.tutorialEligible).toBe(false);
+  controller.store.readText = () => '1';
+  controller.applyKeyboardAccess(true);
+  expect(controller.tutorialEligible).toBe(false);
+});
+
 it.each([
   ['version-required', true],
   ['version-recommended', false],
@@ -118,6 +144,16 @@ it.each([
     entities: ['entity.system.browsable'],
     uri: CLIENT_DOWNLOAD_URLS['pressay-harmony'],
   });
+});
+
+it('确认前切回基础模式时不得开始采集', async () => {
+  const { controller, session } = await prepared({ keyboardVisible: true });
+  controller.fullExperience = false;
+  Object.assign(session, { isConfirmed: false, confirm: vi.fn() });
+  Object.assign(controller, { canDeliver: () => true, discardPrepared: vi.fn() });
+  controller.confirmRun('dictation');
+  expect(session.confirm).not.toHaveBeenCalled();
+  expect(controller.discardPrepared).toHaveBeenCalledOnce();
 });
 
 it.each([

@@ -5,6 +5,8 @@ class Policy {
   static readonly minActiveFrames: number = 10;
   static readonly minRms: number = 64;
   static readonly crossingSpread: number = 2;
+  static readonly localFrames: number = 10;
+  static readonly minLocalActive: number = 5;
   static readonly sparseWindows: number = 8;
   static readonly energyRatio: number = 4;
   static readonly timestampSlackMs: number = 300;
@@ -32,9 +34,11 @@ export class TranscriptCoverage {
   private lastActive = 0;
   private voicedWindows = 0;
   private stableUnits = 0;
-  private internalGap = false;
-  private lastVoicedEnd = -Infinity;
-  private readonly voicedEnds: number[] = [];
+  private readonly recent: number[] = [];
+  private localActive = 0;
+  private readonly spans: { start: number; end: number }[] = [];
+  gapEvidence: { gapMs: number; activeMs: number } | undefined;
+  private readonly voicedEnds: { ms: number; count: number }[] = [];
   private stableEnd = 0;
   private partialEnd = 0;
   private preview = '';
@@ -55,9 +59,20 @@ export class TranscriptCoverage {
       this.sum = this.squares = 0;
       this.low = Math.min(this.low, power);
       this.high = Math.max(this.high, power);
-      if (power >= Policy.minRms ** 2) {
+      const active = power >= Policy.minRms ** 2;
+      this.recent.push(active ? this.crossings : -1);
+      if (this.recent.length > Policy.localFrames) this.recent.shift();
+      if (active) {
         this.active++;
-        this.lastActive = this.samples / 16;
+        const local = this.recent.filter((n) => n >= 0);
+        const peak = Math.max(...local);
+        if (
+          local.length >= Policy.minLocalActive &&
+          (peak - Math.min(...local) > Policy.crossingSpread || peak >= Policy.frameSamples - 1)
+        ) {
+          this.lastActive = this.samples / 16;
+          this.localActive = local.length;
+        }
         this.minCrossings = Math.min(this.minCrossings, this.crossings);
         this.maxCrossings = Math.max(this.maxCrossings, this.crossings);
       }
@@ -70,13 +85,13 @@ export class TranscriptCoverage {
         this.maxCrossings >= Policy.frameSamples - 1;
       const voiced =
         varied && this.active >= Policy.minActiveFrames && this.high > this.low * Policy.energyRatio;
-      if (voiced) this.voicedWindows++;
-      if (voiced && this.previousActive) {
-        this.lastVoicedEnd = this.lastActive;
-        this.voicedEnds.push(this.lastActive + this.leadingMs);
+      if (voiced && this.localActive) this.voicedWindows++;
+      if (voiced && this.previousActive && this.localActive) {
+        this.voicedEnds.push({ ms: this.lastActive + this.leadingMs, count: this.localActive });
       }
       this.minCrossings = Infinity;
       this.maxCrossings = 0;
+      this.localActive = 0;
       this.previousActive = voiced;
       this.frames = this.active = this.high = 0;
       this.low = Infinity;
@@ -92,25 +107,59 @@ export class TranscriptCoverage {
       this.partialEnd = end;
       return;
     }
-    // A later final cannot cover an earlier gap between timestamped spans.
-    if (
-      startMs &&
-      end >= startMs &&
-      startMs > this.stableEnd + 2 * Policy.timestampSlackMs &&
-      this.voicedEnds.some(
-        (ms) => ms > this.stableEnd + Policy.timestampSlackMs && ms < startMs - Policy.timestampSlackMs,
-      )
-    )
-      this.internalGap = true;
+    // Reconcile timestamped repairs at finish, including out-of-order finals.
+    if (end > 0) {
+      const start =
+        startMs !== undefined && startMs >= 0 && startMs <= end ? startMs : this.stableEnd;
+      if (end > start) this.spans.push({ start, end });
+    }
     this.stableUnits += text.trim().length;
     this.stableEnd = Math.max(this.stableEnd, end);
     // Preserve evidence even when the UI clears a whole preview for a shorter final.
     const prefix = text.trim();
+    const sameWords =
+      this.preview.replace(/[.!?。！？,，]+$/u, '') === prefix.replace(/[.!?。！？,，]+$/u, '');
     this.unresolved =
-      Boolean(this.partialEnd && end && this.partialEnd > this.stableEnd + Policy.timestampSlackMs) ||
+      Boolean(
+        !sameWords &&
+        this.partialEnd &&
+        end &&
+        this.partialEnd > this.stableEnd + Policy.timestampSlackMs,
+      ) ||
       (this.preview.startsWith(prefix) && /[\p{L}\p{N}]/u.test(this.preview.slice(prefix.length)));
     if (!this.unresolved) this.partialEnd = 0;
     this.preview = '';
+  }
+
+  // A window can borrow most of its activity from the preceding word. Require
+  // a cluster inside the gap itself, near the candidate, not just a final click.
+  private supportedGap(from: number, to: number, tail: boolean): boolean {
+    // localFrames spans less than timestampSlackMs, so no counted frame
+    // overlaps the previous word. Keep only scalar counts per candidate.
+    for (const candidate of this.voicedEnds) {
+      if (candidate.ms <= from + Policy.timestampSlackMs) continue;
+      if (!tail && candidate.ms >= to - Policy.timestampSlackMs) break;
+
+      this.gapEvidence = {
+        gapMs: Math.round(to - from),
+        activeMs: (candidate.count * Policy.frameSamples) / 16,
+      };
+      return true;
+    }
+    return false;
+  }
+
+  private missingSpan(): boolean {
+    let covered = 0;
+    for (const span of this.spans.sort((a, b) => a.start - b.start)) {
+      if (
+        span.start > covered + 2 * Policy.timestampSlackMs &&
+        this.supportedGap(covered, span.start, false)
+      )
+        return true;
+      covered = Math.max(covered, span.end);
+    }
+    return false;
   }
 
   unsafe(deadline: boolean, pending = ''): boolean {
@@ -127,7 +176,8 @@ export class TranscriptCoverage {
     | 'voiced_tail'
     | 'deadline_tail'
     | null {
-    if (this.internalGap) return 'internal_gap';
+    this.gapEvidence = undefined;
+    if (this.missingSpan()) return 'internal_gap';
     if (this.unresolved || pending.length > Policy.pendingLimit) return 'pending_preview';
     const includesPreview = deadline && !!pending.trim();
     if (this.preview && !includesPreview) return 'pending_preview';
@@ -142,7 +192,7 @@ export class TranscriptCoverage {
       this.stableUnits <= this.voicedWindows
     )
       return 'missing_timing';
-    if (covered && this.lastVoicedEnd + this.leadingMs > covered + Policy.timestampSlackMs)
+    if (covered && this.supportedGap(covered, this.samples / 16 + this.leadingMs, true))
       return 'voiced_tail';
     // Without a terminal acknowledgement an empty pending string is not proof of coverage.
     if (

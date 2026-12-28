@@ -236,6 +236,16 @@ class PressayPlatformSmokeTest : InstrumentationTestCase() {
           .filter { it.packageName?.toString() == instrumentation.targetContext.packageName }
           .firstNotNullOfOrNull { visibleKeyNode(it, target) }
       }
+      // A new installation with both panes enabled shows the animated tutorial before typing.
+      val tutorial = instrumentation.targetContext.getSharedPreferences("keyboard-tutorial", Context.MODE_PRIVATE)
+      if (!tutorial.getBoolean("seen", false)) {
+        for (button in listOf("Next", "Got it")) {
+          assertTrue("Could not advance keyboard tutorial: $button", eventually {
+            keyNode(button)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+          })
+        }
+        assertTrue("Keyboard tutorial completion was not saved", eventually { tutorial.getBoolean("seen", false) })
+      }
       assertTrue("English tab did not appear", eventually { keyNode("EN") != null })
       assertFalse("A previous typing selection leaked into the editor", keyNode("EN")!!.isSelected)
       assertTrue("Could not select English", keyNode("EN")!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))

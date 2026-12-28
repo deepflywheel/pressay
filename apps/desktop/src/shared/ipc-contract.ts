@@ -493,6 +493,8 @@ export type VoiceRuntimeDiagnostic =
       readonly event: 'recovery_decision';
       readonly stage: 'capture' | 'connect' | 'asr_stream' | 'asr_finish' | 'refine' | 'reconnect';
       readonly reason: VoiceRecoveryReason;
+      readonly gapMs?: number;
+      readonly activeMs?: number;
       readonly action: 'reconnect' | 'truncate' | 'raw_recovery' | 'file_recovery' | 'fail';
       readonly provider?: SpeechProvider;
       readonly elapsedMs: number;

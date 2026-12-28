@@ -10,8 +10,8 @@
  * sealed dictation context, the dictionary observation window, the onboarding coach, the account's last
  * translation language, local safety recordings with file recovery, quota notices (with Upgrade Pro, which
  * opens the website's pricing page on HarmonyOS) and version notices from the shared client policy.
- * Not ported: the switch tutorial (Android has none either).
  */
+import { voiceFailureText } from './VoiceFailure';
 import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
 import commonEventManager from '@ohos.commonEventManager';
 import {
@@ -301,6 +301,11 @@ const TEXT: Record<string, Record<string, string>> = {
   updateAction: { 'en-US': 'Update', 'zh-CN': '前往更新', 'zh-TW': '前往更新' },
   remindLater: { 'en-US': 'Remind me later', 'zh-CN': '稍后提醒', 'zh-TW': '稍後提醒' },
   // Run preconditions with a way out (Android error_* plus action_open_app / hint_manual_open_app).
+  fullExperience: {
+    'en-US': 'Enable Full Experience Mode for Pressay to use voice input',
+    'zh-CN': '请为 Pressay 开启完整体验模式以使用语音输入',
+    'zh-TW': '請為 Pressay 開啟完整體驗模式以使用語音輸入',
+  },
   microphonePermission: {
     'en-US': 'Microphone permission required',
     'zh-CN': '请先允许麦克风权限',
@@ -605,6 +610,10 @@ export class ImeController implements KeyboardActions {
    * first inputStart right after binding, before the async data group lookup finishes) and forwarded here. */
   async create(): Promise<void> {
     this.delegate.on('selectionChange', this.handleSelectionChange);
+    this.ability.on('securityModeChange', (mode) => {
+      this.applyKeyboardAccess(mode === inputMethodEngine.SecurityMode.FULL);
+      if (this.keyboardVisible) this.publishModel();
+    });
     this.ability.on('keyboardShow', () => {
       // Reopening the same field may skip inputStart after a settings change.
       if (!this.keyboardVisible) this.reloadKeyboardRoster();
@@ -671,6 +680,7 @@ export class ImeController implements KeyboardActions {
     if (keyboardBridge.actions === this) keyboardBridge.actions = null;
     this.delegate.off('selectionChange', this.handleSelectionChange);
     this.clearHold();
+    this.ability.off('securityModeChange');
     this.ability.off('keyboardShow');
     this.ability.off('keyboardHide');
     if (this.panel) void this.ability.destroyPanel(this.panel);
@@ -939,6 +949,13 @@ export class ImeController implements KeyboardActions {
     // inputStart and a fresh keyboardShow begin on voice. Keep the typing preference for secure fields.
     this.selectedKeyboardId = this.enabledKeyboardIds.includes(VOICE) ? VOICE : migrated;
     if (migrated !== null && migrated !== VOICE) this.lastTypingKeyboardId = migrated;
+    let full = false;
+    try {
+      full = this.ability.getSecurityMode() === inputMethodEngine.SecurityMode.FULL;
+    } catch {
+      // Unknown access leaves the typing surface usable.
+    }
+    this.applyKeyboardAccess(full);
   }
 
   private activeKeyboardId(): string {
@@ -951,7 +968,8 @@ export class ImeController implements KeyboardActions {
   /** The voice pane is unavailable in a secure-input context: fall back to the typing pane without rewriting
    * the persisted selection. */
   private activeVoicePaneId(): string | null {
-    if (this.secureInput) return null;
+    if (this.secureInput || (!this.fullExperience && this.typingKeyboards.length === 0))
+      return null;
     const active = this.activeKeyboardId();
     return active === VOICE ? active : null;
   }
@@ -1150,6 +1168,29 @@ export class ImeController implements KeyboardActions {
     return presentation;
   }
 
+  private fullExperience = false;
+  private tutorialEligible = false;
+
+  private get tutorialFile(): string {
+    return `${this.context.filesDir}/keyboard-switch-tutorial-seen`;
+  }
+
+  private applyKeyboardAccess(full: boolean): void {
+    this.fullExperience = full;
+    this.tutorialEligible = full && this.store.readText(this.tutorialFile) !== '1';
+    if (!full) {
+      this.warmAccount = null;
+      // Leave the user's persisted selection intact while speech is unavailable.
+      this.selectedKeyboardId = this.selectedTypingKeyboard()?.id ?? null;
+    }
+  }
+
+  markSwitchTutorialSeen(): void {
+    this.tutorialEligible = false;
+    this.store.writeAtomic(this.tutorialFile, '1');
+    this.publishModel();
+  }
+
   private buildModel(): Record<string, unknown> {
     const typing = this.selectedTypingKeyboard();
     const layout = typing?.layout.startsWith('pinyin') ? LAYOUT_PINYIN : LAYOUT_QWERTY;
@@ -1188,7 +1229,12 @@ export class ImeController implements KeyboardActions {
         this.inputPattern === inputMethodEngine.PATTERN_PASSWORD_NUMBER ||
         this.inputPattern === inputMethodEngine.PATTERN_ONE_TIME_CODE,
       coach: this.coach,
-      switchTutorial: false,
+      switchTutorial:
+        this.tutorialEligible &&
+        !this.secureInput &&
+        !this.runActive() &&
+        !this.coach &&
+        this.enabledKeyboardIds.length >= 2,
       voiceHintPending: !this.secureInput && !this.voiceKeyHintSeen,
       voice: this.voicePresentation(),
       voiceEdit: this.dictationUndo.edit,
@@ -1524,10 +1570,18 @@ export class ImeController implements KeyboardActions {
   /** Add entry on the switcher bar when the list has no typing pane: opens the main app's keyboards page
    * (manage.md). */
   openKeyboardSettings(): void {
+    this.openSettingsPage('pressay://keyboards');
+  }
+
+  openTranslationSettings(): void {
+    this.openSettingsPage('pressay://translation');
+  }
+
+  private openSettingsPage(uri: string): void {
     const want = {
       bundleName: this.context.applicationInfo.name,
       abilityName: 'EntryAbility',
-      uri: 'pressay://keyboards',
+      uri,
     };
     try {
       this.context
@@ -1944,7 +1998,7 @@ export class ImeController implements KeyboardActions {
           // No speech heard: not a failure, nothing delivered (Android `PressayVoiceOutcome.Empty`).
           this.reportRunTerminal(this.takeRunEventTarget(this.run, session), 'run_empty');
         },
-        onFailed: (message, recovery, reason) => {
+        onFailed: (key, recovery, reason) => {
           if (this.detachedSession === session) this.detachedSession = null;
           if (this.session !== session) return;
           // Android `failVoice`: every failure without a deliverable result is a run_failed.
@@ -1962,7 +2016,7 @@ export class ImeController implements KeyboardActions {
             this.showVersionNotice(true);
             return;
           }
-          // The audio was kept: say where to get the text back.
+          const message = voiceFailureText(key, this.locale());
           this.showNotice(
             session.recordingId ? `${message}${this.tr('recordingKept')}` : message,
             'error',
@@ -2031,6 +2085,7 @@ export class ImeController implements KeyboardActions {
   private runBlocker(auth = this.store.authSnapshot()): string | null {
     if (!auth.accessToken || !auth.ownerId) return 'sessionExpired';
     if (!this.store.hasDataSendingConsent(auth.ownerId)) return 'consentRequired';
+    if (!this.fullExperience) return 'fullExperience';
     if (!this.microphoneGranted()) return 'microphonePermission';
     return null;
   }
@@ -2163,7 +2218,13 @@ export class ImeController implements KeyboardActions {
   private confirmRun(mode: RunMode, language: string | null = null): void {
     const session = this.preparedSession();
     const run = this.run;
-    if (!session || !run || run.session !== session || !this.canDeliver(run)) {
+    if (
+      !this.fullExperience ||
+      !session ||
+      !run ||
+      run.session !== session ||
+      !this.canDeliver(run)
+    ) {
       this.discardPrepared();
       this.publishModel();
       return;

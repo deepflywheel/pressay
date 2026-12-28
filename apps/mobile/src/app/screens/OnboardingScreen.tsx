@@ -32,6 +32,7 @@ import {
   ONBOARDING_STEP_COUNT as STEP_COUNT,
   ONBOARDING_STEPS,
   onboardingGatePassed,
+  voiceKeyboardEnabled,
   onboardingMissingGate,
   onboardingProgressFor,
   onboardingSpokenLanguages,
@@ -43,6 +44,7 @@ import {
   type OnboardingPermissionInfo,
   type OnboardingPlatform,
 } from '../../domain/onboarding';
+import { LiveSpeechSection } from './SettingsScreen';
 import { selectPreferences } from '../../domain/mobile-state';
 import {
   onboardingTranslationLanguages,
@@ -85,7 +87,7 @@ const KEYBOARD_PRACTICE_STEPS: ReadonlySet<number> = new Set([
   ONBOARDING_STEPS.commandPractice,
 ]);
 
-export function OnboardingScreen(): React.JSX.Element {
+export function OnboardingScreen({ onExit }: { onExit?: () => void }): React.JSX.Element {
   const { state, dispatch, updatePreferences } = useApp();
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -98,7 +100,7 @@ export function OnboardingScreen(): React.JSX.Element {
   const progress = onboardingProgressFor(state.device, state.ownerId);
   const writeProgress = (onboardingStep: number) =>
     dispatch({ type: 'patch-device', patch: { onboardingStep, onboardingOwnerId: state.ownerId } });
-  const [cursor, setCursor] = useState<number | null>(null);
+  const [cursor, setCursor] = useState<number | null>(onExit ? ONBOARDING_STEPS.practice : null);
   // Serial number 0 is a reserved space left by the agreement page, not included in the guidance: The progress is still halted on the device above it, starting from the first step.
   const step = Math.min(Math.max(cursor ?? progress, ONBOARDING_FIRST_STEP), STEP_COUNT - 1);
   const [permissions, setPermissions] = useState<OnboardingPermissionInfo>({
@@ -119,7 +121,7 @@ export function OnboardingScreen(): React.JSX.Element {
       const next: OnboardingPermissionInfo = {
         loaded: true,
         microphone: info.microphone,
-        keyboardEnabled: info.keyboardEnabled,
+        keyboardEnabled: voiceKeyboardEnabled(info, IS_HARMONY),
         keyboardSelected: info.keyboardSelected,
         keyboardFullAccess: info.keyboardFullAccess,
         keyboardLastSeenAt: info.keyboardLastSeenAt,
@@ -160,6 +162,16 @@ export function OnboardingScreen(): React.JSX.Element {
   };
   // `skip` is skipped along with the next step: It's impossible to practice translation exercises without selecting the target language for translation.
   const next = (skip = 0) => {
+    if (onExit) {
+      if (step === ONBOARDING_STEPS.commandPractice) return onExit();
+      const hasTargets = selectPreferences(state).translationLanguages.length > 0;
+      moveTo(
+        step === ONBOARDING_STEPS.practice && hasTargets
+          ? ONBOARDING_STEPS.translationPractice
+          : step + 1 + skip,
+      );
+      return;
+    }
     writeProgress(advanceOnboarding(progress, step + skip));
     moveTo(Math.min(step + 1 + skip, STEP_COUNT - 1));
     if (step === STEP_COUNT - 1)
@@ -168,6 +180,7 @@ export function OnboardingScreen(): React.JSX.Element {
   // If the actual result is obtained, this step is considered completed (onboarding「Practice」，aligned with Typeless mobile devices）：
   // Progress should be written on the spot, without waiting for the next point; the browsing position should be fixed on this page first. Otherwise, as the progress increases, the page will automatically jump to the next step.
   const completeStep = () => {
+    if (onExit) return;
     setCursor(step);
     if (onboardingStepConfirmed(progress, step)) return;
     writeProgress(advanceOnboarding(progress, step));
@@ -178,7 +191,10 @@ export function OnboardingScreen(): React.JSX.Element {
   const shown = missingGate ?? step;
   const visibleSteps = onboardingVisibleSteps(platform);
   const position = Math.max(0, visibleSteps.indexOf(shown));
-  const progressValue = (position + 1) / visibleSteps.length;
+  const progressValue = onExit
+    ? (step === ONBOARDING_STEPS.practice ? 1 : step === ONBOARDING_STEPS.commandPractice ? 3 : 2) /
+      3
+    : (position + 1) / visibleSteps.length;
   // When the current input method is not Pressay, switch to another page and return to the practice mode automatically, same as with Typeless).
   // There is no fixed step to switch between options in iOS; this is the only place where a switch page appears in iOS.
   const currentKeyboard = useCurrentKeyboard(KEYBOARD_PRACTICE_STEPS.has(shown));
@@ -246,6 +262,7 @@ export function OnboardingScreen(): React.JSX.Element {
       fixed={practicing || interrupted}
       style={[styles.screen, practicing && styles.screenPractice]}
     >
+      {onExit && <Button label="mobile.practice.exit" variant="ghost" size="sm" onPress={onExit} />}
       {!practicing && (
         <View style={styles.progress}>
           <Progress value={progressValue} />
@@ -335,7 +352,11 @@ export function OnboardingScreen(): React.JSX.Element {
     if (shown === ONBOARDING_STEPS.translationLanguage) {
       return (
         <TranslationLanguageStep
-          confirmed={onboardingStepConfirmed(progress, ONBOARDING_STEPS.translationLanguage)}
+          confirmed={
+            Boolean(onExit) ||
+            onboardingStepConfirmed(progress, ONBOARDING_STEPS.translationLanguage)
+          }
+          replay={Boolean(onExit)}
           // None selected, so skipping both translation practice and translation.
           onContinue={(count) => next(count > 0 ? 0 : 1)}
         />
@@ -1099,6 +1120,7 @@ function SpokenLanguageStep({
           style={styles.languagePickerButton}
           variant="tertiary"
         />
+        <LiveSpeechSection />
         {/* Keep the sheet with the list so that the footer remains pinned below it. */}
         <Sheet
           onClose={() => {
@@ -1151,10 +1173,12 @@ function SpokenLanguageStep({
  * The addition and deletion sorting within the page remains local first, then click "Continue" to write it into the account.
  */
 function TranslationLanguageStep({
+  replay,
   confirmed,
   onContinue,
 }: {
   confirmed: boolean;
+  replay: boolean;
   onContinue(count: number): void;
 }): React.JSX.Element {
   const { state, updatePreferences } = useApp();
@@ -1180,9 +1204,10 @@ function TranslationLanguageStep({
       <Button
         label="继续"
         onPress={() => {
-          void updatePreferences(
-            translationLanguagesPatch(shown, preferences.lastTranslationLanguage),
-          ).catch(() => undefined);
+          if (!replay || draft !== null)
+            void updatePreferences(
+              translationLanguagesPatch(shown, preferences.lastTranslationLanguage),
+            ).catch(() => undefined);
           onContinue(shown.length);
         }}
       />

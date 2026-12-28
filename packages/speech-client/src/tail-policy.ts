@@ -5,6 +5,9 @@ export const tailPolicy = {
   minActiveFrames: 10,
   minRms: 64,
   crossingSpread: 2,
+  // Require local activity within the uncovered interval, independent of the window boundary.
+  localFrames: 10,
+  minLocalActive: 5,
   sparseWindows: 8,
   energyRatio: 4,
   timestampSlackMs: 300,

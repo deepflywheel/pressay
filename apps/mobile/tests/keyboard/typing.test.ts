@@ -377,10 +377,20 @@ describe('打字键盘与输入法引擎', () => {
     // The schematic diagram is drawn with code, without adding any additional package icons: only the existing icons from the keyboard are reused.
     expect(card).not.toMatch(/require\(|<Image/u);
     expect(card).toContain('if (reduce !== false) return undefined;');
-    // Android currently not triggered: model remains false, action names are placeholder.
-    expect(
-      code(read('android/app/src/main/java/com/deepflywheel/pressay/PressayKeyboardService.kt')),
-    ).toContain('.put("switchTutorial", false)');
+    const android = code(
+      read('android/app/src/main/java/com/deepflywheel/pressay/PressayKeyboardService.kt'),
+    );
+    expect(android).toContain('.put("switchTutorial", showSwitchTutorial())');
+    expect(android).toContain(
+      '!secureInput && !runActive() && renderedCoach == null && enabledKeyboardIds.size >= 2',
+    );
+    expect(android).toContain('putBoolean("seen", true)');
+    expect(android).toContain(
+      'InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE',
+    );
+    expect(keyboardSources()).toContain(
+      '"numericField": [UIKeyboardType.numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad]',
+    );
   });
 
   it('系统键盘选择器只显示简洁的 Pressay 名称', () => {

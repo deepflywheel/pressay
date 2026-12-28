@@ -1817,6 +1817,19 @@ class PressayKeyboardService :
       }
   }
 
+  private val tutorialPreferences by lazy {
+    getSharedPreferences("keyboard-tutorial", android.content.Context.MODE_PRIVATE)
+  }
+
+  override fun markSwitchTutorialSeen() {
+    tutorialPreferences.edit().putBoolean("seen", true).apply()
+    publishModel()
+  }
+
+  private fun showSwitchTutorial(): Boolean =
+    !secureInput && !runActive() && renderedCoach == null && enabledKeyboardIds.size >= 2 &&
+      !tutorialPreferences.getBoolean("seen", false)
+
   /** Unique line format for RN (src/keyboard/model.ts `KeyboardModel`); fields with the same name but different meanings are at both ends. */
   private fun buildModel(): JSONObject {
     val typing = selectedTypingKeyboard()
@@ -1832,6 +1845,7 @@ class PressayKeyboardService :
       )
     }
     val current = notice
+    val inputClass = (currentInputEditorInfo?.inputType ?: 0) and InputType.TYPE_MASK_CLASS
     return JSONObject()
       .put("platform", "android")
       .put("height", keyboardHeightDp())
@@ -1853,9 +1867,9 @@ class PressayKeyboardService :
       .put("needsGlobe", false)
       .put("returnKey", returnKey().label)
       .put("autoShift", autoShift(layout))
+      .put("numericField", inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE)
       .put("coach", renderedCoach ?: JSONObject.NULL)
-      // The switching of teaching is currently only triggered on iOS; the fields have the same name on both ends, and it is always false on Android.
-      .put("switchTutorial", false)
+      .put("switchTutorial", showSwitchTutorial())
       .put("voiceHintPending", !secureInput && !voiceKeyHintSeen)
       .put("voice", voicePresentation())
       .put("voiceEdit", dictationUndo.edit ?: JSONObject.NULL)
@@ -1978,8 +1992,11 @@ class PressayKeyboardService :
   }
 
   /** When there are no typing surfaces in the list, click on "Add Entry": Open the keyboard page of the host app. */
-  override fun openKeyboardSettings() {
-    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("pressay://keyboards"))
+  override fun openKeyboardSettings() = openSettingsPage("pressay://keyboards")
+  override fun openTranslationSettings() = openSettingsPage("pressay://translation")
+
+  private fun openSettingsPage(uri: String) {
+    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri))
       .setPackage(packageName)
       .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     try {

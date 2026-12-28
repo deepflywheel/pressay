@@ -205,6 +205,7 @@ function fakeHost(log: string[]): KeyboardHost {
     performReturn: record('return'),
     selectKeyboard: record('select'),
     advanceInputMode: record('advance'),
+    openTranslationSettings: record('translationSettings'),
     openKeyboardSettings: record('settings'),
     voicePressIn: record('pressIn'),
     voicePressOut: record('pressOut'),
@@ -636,6 +637,17 @@ describe('三端共用的 RN 键盘表面', () => {
     expect(ime.calls).not.toContain('type:n');
     expect(log).not.toContain('insert:n');
     expect(log).not.toContain('mark:n');
+  });
+
+  it('进入数字输入框打开数字层，返回普通输入框恢复字母层', async () => {
+    const labels = () =>
+      tree.root.findAll((node) => isHost(node, 'Text')).map((node) => node.props.children);
+    publish({ ...MODEL, numericField: true, hostGeneration: 2 });
+    await settle();
+    expect(labels()).toContain('1');
+    publish({ ...MODEL, numericField: false, hostGeneration: 3 });
+    await settle();
+    expect(labels()).toContain('123');
   });
 
   it('切换大小写、输入数字和符号、删除及回车时，每次按压只请求一次轻震', async () => {
@@ -1166,6 +1178,27 @@ describe('三端共用的 RN 键盘表面', () => {
     );
 
     expect(log).toContain('translate:1950,en-US');
+  });
+
+  it('cancels the candidate and opens settings only on release over the setup pill', async () => {
+    publish({
+      ...MODEL,
+      face: 'voice',
+      selectedId: 'voice',
+      translationLanguages: [],
+      voice: { ...IDLE_VOICE, state: 'hinting' },
+    });
+    await settle();
+    const capsule = tree.root.find(
+      (node) => isHost(node, 'AnimatedView') && typeof node.props.onTouchStart === 'function',
+    );
+    const [pill] = translatePills(390, 1);
+    touch(capsule, 'onTouchStart', 195, 180, 10);
+    touch(capsule, 'onTouchEnd', 195, 180, 600);
+    expect(log.join()).not.toContain('translationSettings');
+    touch(capsule, 'onTouchStart', 195, 180, 1000);
+    touch(capsule, 'onTouchEnd', pill.left + 10, pill.top + 10, 1600);
+    expect(log.slice(-2)).toEqual(['pressOut:1600,true', 'translationSettings']);
   });
 
   it('不在选择态时，胶囊上的抬起落在哪都只是普通抬起；账户没有翻译目标时不画选择面', async () => {

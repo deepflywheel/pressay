@@ -15,7 +15,7 @@ import {
 } from '../../ui/primitives';
 import { localizedWebUrl, translate, useLocale } from '../../ui/i18n';
 
-export type DetailPage = 'settings' | 'about' | 'account-settings';
+export type DetailPage = 'settings' | 'about' | 'account-settings' | 'practice';
 
 export function AccountScreen({ open }: { open(page: DetailPage): void }): React.JSX.Element {
   const { state, stats, avatarUri } = useApp();
@@ -67,6 +67,7 @@ export function AccountScreen({ open }: { open(page: DetailPage): void }): React
           onPress={() => void openUrl(localizedWebUrl(locale, '/help'))}
           title="帮助中心"
         />
+        <Row icon="mic" title="mobile.account.practice" onPress={() => open('practice')} />
         <Row
           external
           icon="changelog"

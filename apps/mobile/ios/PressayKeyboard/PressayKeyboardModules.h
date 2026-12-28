@@ -18,6 +18,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)surfaceSelectKeyboard:(NSString *)identifier;
 - (void)surfaceAdvanceInputMode;
 - (void)surfaceOpenKeyboardSettings;
+- (void)surfaceOpenTranslationSettings;
 /// The timestamp associated with touch events (power-on monotonic clock, in milliseconds), i.e.,
 /// `T_press` / `T_stop` clock.
 - (void)surfaceVoicePressIn:(double)timestampMs NS_SWIFT_NAME(surfaceVoicePressIn(_:));
