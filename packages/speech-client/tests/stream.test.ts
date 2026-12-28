@@ -5,7 +5,11 @@ import type {
 } from '@deepflywheel/speech/client';
 import { createPcmSpeechStream } from '../src/index.js';
 
-function harness(stage?: 'create' | 'encode' | 'finish', abortOnError = false) {
+function harness(
+  stage?: 'create' | 'encode' | 'finish',
+  abortOnError = false,
+  terms: string[] = [],
+) {
   const calls: unknown[] = [];
   let handlers: SpeechStreamHandlers = {};
   let bytes = 0;
@@ -59,6 +63,7 @@ function harness(stage?: 'create' | 'encode' | 'finish', abortOnError = false) {
     provider: 'soniox' as const,
     model: 'stt-rt-v5',
     sampleRateHz: 16000,
+    context: { terms },
     handlers: { onEnd, onError },
   };
   const create = () =>
@@ -70,6 +75,23 @@ function harness(stage?: 'create' | 'encode' | 'finish', abortOnError = false) {
 }
 
 describe('产品侧编码生命周期', () => {
+  it('adds the product spelling only when there is room after user terms', () => {
+    for (const terms of [
+      [],
+      ['Custom'],
+      ['PRESSAY'],
+      Array.from({ length: 200 }, (_, i) => String(i)),
+    ]) {
+      const before = [...terms];
+      const h = harness(undefined, false, terms);
+      h.create().abort();
+      expect(h.connect.mock.calls[0]?.[0].context?.terms).toEqual(
+        before.length === 200 || before.includes('PRESSAY') ? before : [...before, 'Pressay'],
+      );
+      expect(terms).toEqual(before);
+    }
+  });
+
   it('rejects a timeout summary that omits accepted encoded bytes', () => {
     const h = harness();
     const stream = h.create();

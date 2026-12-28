@@ -431,7 +431,7 @@ describe('VoiceRun Provider-Direct', () => {
     expect(socket.sent).toEqual([]);
   });
 
-  it('键盘旁证仅随当前文本 start 交接，ASR 仍只收词典', async () => {
+  it('键盘旁证仅随当前文本 start 交接，ASR 只收词形和产品拼写', async () => {
     const context = { appId: 'test.host', input: { before: '星澜项目' } };
     const run = makeRun(undefined, false, context);
     await run.start();
@@ -439,7 +439,7 @@ describe('VoiceRun Provider-Direct', () => {
 
     expect(JSON.parse(String(socket.sent[0])).config.context).toBeUndefined();
     expect(mocks.connectSpeech).toHaveBeenCalledWith(
-      expect.objectContaining({ context: { terms: ['DeepFlywheel'] } }),
+      expect.objectContaining({ context: { terms: ['DeepFlywheel', 'Pressay'] } }),
     );
 
     await run.cancel();
@@ -546,7 +546,7 @@ describe('VoiceRun Provider-Direct', () => {
         grant: expect.objectContaining({ provider: 'soniox' }),
         languageHints: ['zh', 'en'],
         languageHintsStrict: false,
-        context: { terms: ['DeepFlywheel'] },
+        context: { terms: ['DeepFlywheel', 'Pressay'] },
       }),
     );
     const startMessage = JSON.parse(String(socket.sent[0])) as Record<string, unknown>;

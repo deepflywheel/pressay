@@ -43,6 +43,11 @@ export async function generateNativeSources({ check = false, scope = 'all' } = {
           )
           .replace(/\bp\./gu, 'Policy.'),
     ]);
+    const { DICTIONARY_INJECTION_LIMIT } = await import('@pressay/contracts');
+    targets.push([
+      `${arkts}/PressayDictionary.generated.ts`,
+      `// Generated from the dictionary contract.\nexport const DICTIONARY_INJECTION_LIMIT = ${DICTIONARY_INJECTION_LIMIT};\n`,
+    ]);
     const { HISTORY_ENTRY_SCHEMA } = await import('@pressay/local-storage');
     const statuses = HISTORY_ENTRY_SCHEMA.shape.status.options
       .map((status) => JSON.stringify(status))

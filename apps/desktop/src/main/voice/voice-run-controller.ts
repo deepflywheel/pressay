@@ -2176,6 +2176,25 @@ class VoiceRunController {
           'voice.result_source': diagnostic.source,
           'voice.result_quality': diagnostic.quality,
           'voice.coverage_state': diagnostic.coverage,
+          ...(diagnostic.comparison
+            ? {
+                'voice.is_previous_gap': diagnostic.comparison.previousGap,
+                'voice.is_previous_tail': diagnostic.comparison.previousTail,
+                'voice.is_rejected': diagnostic.comparison.rejected,
+                'voice.gap_start_ms': diagnostic.comparison.gapStartMs,
+                'voice.gap_end_ms': diagnostic.comparison.gapEndMs,
+              }
+            : {}),
+          ...(diagnostic.recoveryDiff
+            ? {
+                'voice.is_digits_changed': diagnostic.recoveryDiff.digitsChanged,
+                'voice.is_negation_changed': diagnostic.recoveryDiff.negationChanged,
+                'voice.is_time_changed': diagnostic.recoveryDiff.timeChanged,
+                'voice.inserted_count': diagnostic.recoveryDiff.inserted,
+                'voice.deleted_count': diagnostic.recoveryDiff.deleted,
+                'voice.replaced_count': diagnostic.recoveryDiff.replaced,
+              }
+            : {}),
           ...(diagnostic.provider ? { 'voice.provider': diagnostic.provider } : {}),
           'voice.stable_chars': diagnostic.stableChars,
           'voice.captured_count': diagnostic.capturedFrames,

@@ -505,7 +505,7 @@ class PressayStore(private val root: File) {
     private const val TAG = "PressayStore"
 
     // Maximum number of common vocabulary entries between the Voice Start and Commands API.
-    private const val DICTIONARY_INJECTION_LIMIT = 200
+    internal const val DICTIONARY_INJECTION_LIMIT = 200
 
     // Align with the contract LOCAL_FILE / LOCAL_DIRECTORY word-for-word (paths.ts).
     const val FILE_AUTH = "auth.json"

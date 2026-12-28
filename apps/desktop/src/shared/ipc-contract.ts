@@ -505,6 +505,21 @@ export type VoiceRuntimeDiagnostic =
     }
   | {
       readonly event: 'result_ready';
+      readonly comparison?: {
+        readonly previousGap: boolean;
+        readonly previousTail: boolean;
+        readonly rejected: boolean;
+        readonly gapStartMs: number;
+        readonly gapEndMs: number;
+      };
+      readonly recoveryDiff?: {
+        readonly digitsChanged: boolean;
+        readonly negationChanged: boolean;
+        readonly timeChanged: boolean;
+        readonly inserted: number;
+        readonly deleted: number;
+        readonly replaced: number;
+      };
       readonly source: 'server' | 'local_raw';
       readonly quality: VoiceResultQuality;
       readonly coverage: 'complete' | 'partial' | 'unknown';

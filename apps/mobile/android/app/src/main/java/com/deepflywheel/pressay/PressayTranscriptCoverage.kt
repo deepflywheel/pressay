@@ -4,6 +4,13 @@ import com.deepflywheel.pressay.PressayTailPolicy as Policy
 
 /** Native IME counterpart of TranscriptCoverage. Only scalar frame statistics survive capture. */
 internal class PressayTranscriptCoverage(private val leadingMs: Double) {
+  private val powerByFrame = mutableListOf<Double>()
+  private val shapeByFrame = mutableListOf<Int>()
+  private var referencePower: Double? = null
+  private var adjacent = 0.0
+  private var firstSample = 0.0
+  private var previewStart = -1.0
+  private val skipped = mutableListOf<Pair<Double, Double>>()
   private var samples = 0
   private var sum = 0.0
   private var squares = 0.0
@@ -11,18 +18,18 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
   private var active = 0
   private var low = Double.POSITIVE_INFINITY
   private var high = 0.0
-  private var previousActive = false
   private var previousSample = 0.0
   private var crossings = 0
   private var minCrossings = Int.MAX_VALUE
   private var maxCrossings = 0
+  private var previousActive = false
   private var lastActive = 0.0
+  private val voicedEnds = mutableListOf<Double>()
   private var voicedWindows = 0
   private var stableUnits = 0
   private val recent = ArrayDeque<Int>()
   private var localActive = false
   private val spans = mutableListOf<Pair<Double, Double>>()
-  private val voicedEnds = mutableListOf<Double>()
   private var stableEnd = 0.0
   private var partialEnd = 0.0
   private var preview = ""
@@ -32,6 +39,7 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
     for (i in 0 until length - 1 step 2) {
       val value = ((bytes[i].toInt() and 255) or (bytes[i + 1].toInt() shl 8)).toDouble()
       if ((previousSample < 0) != (value < 0)) crossings++
+      if (samples % Policy.frameSamples == 0) firstSample = value else adjacent += previousSample * value
       previousSample = value
       sum += value
       squares += value * value
@@ -39,6 +47,12 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
       if (samples % Policy.frameSamples != 0) continue
       val mean = sum / Policy.frameSamples
       val power = squares / Policy.frameSamples - mean * mean
+      val covariance = (adjacent - mean * (2 * sum - firstSample - value)) /
+        (Policy.frameSamples - 1) + mean * mean
+      powerByFrame.add(power)
+      referencePower = null
+      shapeByFrame.add(if (kotlin.math.abs(covariance) * 2 > power) crossings else -1)
+      adjacent = 0.0
       sum = 0.0
       squares = 0.0
       val loud = power >= Policy.minRms * Policy.minRms
@@ -67,11 +81,9 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
       maxCrossings = 0
       val voiced = varied && active >= Policy.minActiveFrames && high > low * Policy.energyRatio
       if (voiced && localActive) voicedWindows++
-      if (voiced && previousActive && localActive) {
-        voicedEnds.add(lastActive + leadingMs)
-      }
-      localActive = false
+      if (voiced && previousActive && localActive) voicedEnds.add(lastActive + leadingMs)
       previousActive = voiced
+      localActive = false
       active = 0
       frames = 0
       low = Double.POSITIVE_INFINITY
@@ -83,6 +95,7 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
     if (!text.any { it.isLetterOrDigit() }) return
     val end = endMs ?: 0.0
     if (!final) {
+      previewStart = startMs?.takeIf { it >= 0 && it < end } ?: -1.0
       preview = text.trim()
       partialEnd = end
       return
@@ -96,18 +109,65 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
     val prefix = text.trim()
     val punctuation = Regex("[.!?。！？,，]+$")
     val sameWords = preview.replace(punctuation, "") == prefix.replace(punctuation, "")
+    if (preview.isNotEmpty() && !sameWords && previewStart >= 0 && startMs != null &&
+      startMs >= partialEnd && partialEnd > previewStart) skipped.add(previewStart to partialEnd)
     unresolved = (!sameWords && partialEnd > 0 && end > 0 && partialEnd > stableEnd + Policy.timestampSlackMs) ||
       (preview.startsWith(prefix) && preview.drop(prefix.length).any { it.isLetterOrDigit() })
     if (!unresolved) partialEnd = 0.0
     preview = ""
   }
 
+  // Mirror the shared detector. Never draw support from a neighboring word.
+  private fun missing(from: Double, to: Double, tail: Boolean): Boolean {
+    if (skipped.any { it.first >= from && it.second <= to }) return true
+    if (to - from <= Policy.timestampSlackMs * (if (tail) 1 else 2)) return false
+    val frameMs = Policy.frameSamples / 16.0
+    val first = maxOf(0, kotlin.math.ceil((from - leadingMs) / frameMs).toInt())
+    val last = minOf(powerByFrame.size, kotlin.math.floor((to - leadingMs) / frameMs).toInt())
+    val slack = kotlin.math.ceil(Policy.timestampSlackMs / frameMs).toInt()
+    val limit = if (tail) last else last - slack
+    val onset = maxOf(0, kotlin.math.floor(((spans.minOfOrNull { it.first } ?: 0.0) - leadingMs) / frameMs).toInt())
+    val prefixOnly = tail && last - first + 1 >= first - onset
+    val begin = if (prefixOnly) first else first + slack
+    val legacy = prefixOnly && voicedEnds.any { it > from + Policy.timestampSlackMs }
+    val width = Policy.localFrames
+    if (limit - begin < 2 * width) return false
+    val powers = powerByFrame.subList(first, last).sorted()
+    val floor = powers[powers.size / 4] * Policy.energyRatio
+    val reference = referencePower ?: powerByFrame.filter { it > 0 }.sorted().let {
+      it.getOrNull(it.size / 2) ?: 0.0
+    }.also { referencePower = it }
+    val foreground = minOf(floor, reference)
+    val peakFloor = if (powers.last() >= reference) reference else foreground
+    val votes = BooleanArray(width)
+    for (i in begin..limit - width) {
+      var count = 0
+      var low = Double.POSITIVE_INFINITY
+      var high = 0.0
+      var min = Int.MAX_VALUE
+      var max = 0
+      for (j in i until i + width) {
+        val power = powerByFrame[j]
+        val shape = shapeByFrame[j]
+        low = minOf(low, power)
+        high = maxOf(high, power)
+        if (shape < 0 || power == 0.0 || power < foreground) continue
+        min = minOf(min, shape)
+        max = maxOf(max, shape)
+        count++
+      }
+      val speech = count >= Policy.minLocalActive && high >= peakFloor && high > low * Policy.energyRatio &&
+        (max - min > Policy.crossingSpread || max >= Policy.frameSamples - 1)
+      if (speech && (votes[i % width] || (legacy && i + width >= first + slack))) return true
+      votes[i % width] = speech
+    }
+    return false
+  }
+
   fun unsafe(deadline: Boolean, pending: String = ""): Boolean {
     var through = 0.0
     for ((start, end) in spans.sortedBy { it.first }) {
-      if (start > through + 2 * Policy.timestampSlackMs &&
-        voicedEnds.any { it > through + Policy.timestampSlackMs && it < start - Policy.timestampSlackMs }
-      ) return true
+      if (start > through && missing(through, start, false)) return true
       through = maxOf(through, end)
     }
     if (unresolved || pending.length > Policy.pendingLimit) return true
@@ -116,7 +176,7 @@ internal class PressayTranscriptCoverage(private val leadingMs: Double) {
     val covered = maxOf(stableEnd, if (includesPreview) partialEnd else 0.0)
     if (covered == 0.0 && !includesPreview && stableUnits > 0 && voicedWindows >= Policy.sparseWindows &&
       stableUnits <= voicedWindows) return true
-    if (covered > 0 && voicedEnds.any { it > covered + Policy.timestampSlackMs }) return true
+    if (covered > 0 && missing(covered, samples / 16.0 + leadingMs, true)) return true
     return deadline && !includesPreview && samples > 0 &&
       (covered == 0.0 || samples / 16.0 + leadingMs > covered + Policy.timestampSlackMs)
   }

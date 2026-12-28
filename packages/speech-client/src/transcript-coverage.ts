@@ -1,12 +1,28 @@
 import { tailPolicy as p } from './tail-policy.js';
 
-/**
- * Conservative evidence of missing speech. Never retain audio, promote a preview to
- * a final, or infer a gap just from elapsed time. Track two adjacent modulated
- * half-seconds so a trailing click, DC offset or sustained hum cannot force upload.
- */
+/** Keep scalar frame summaries only. The legacy fixed-window vote is diagnostic;
+ * delivery is decided against the actual uncovered intervals after finalization. */
 export class TranscriptCoverage {
+  private referencePower: number | undefined;
   private samples = 0;
+  private adjacent = 0;
+  private first = 0;
+  private readonly powerByFrame: number[] = [];
+  private readonly shapeByFrame: number[] = [];
+  private readonly previews: { start: number; end: number }[] = [];
+  private previewStart = 0;
+  private legacyGap = false;
+  private legacyTail = false;
+  private gapStart = 0;
+  private gapEnd = 0;
+  get comparison() {
+    return {
+      previousGap: this.legacyGap,
+      previousTail: this.legacyTail,
+      gapStartMs: this.gapStart,
+      gapEndMs: this.gapEnd,
+    };
+  }
   private sum = 0;
   private squares = 0;
   private frames = 0;
@@ -34,15 +50,27 @@ export class TranscriptCoverage {
   constructor(private readonly leadingMs: number) {}
 
   audio(bytes: Uint8Array, count = bytes.byteLength / 2): void {
+    this.referencePower = undefined;
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     for (let i = 0; i < count; i++) {
       const value = view.getInt16(i * 2, true);
       if (this.previousSample < 0 !== value < 0) this.crossings++;
+      if (this.samples % p.frameSamples === 0) this.first = value;
+      else this.adjacent += this.previousSample * value;
       this.previousSample = value;
       this.sum += value;
       this.squares += value * value;
       if (++this.samples % p.frameSamples !== 0) continue;
       const power = this.squares / p.frameSamples - (this.sum / p.frameSamples) ** 2;
+      // Center lag-one covariance within this frame. Uncorrelated impulses and
+      // broadband hiss should not count as a sequence of voiced frames.
+      const mean = this.sum / p.frameSamples;
+      const covariance =
+        (this.adjacent - mean * (2 * this.sum - this.first - value)) / (p.frameSamples - 1) +
+        mean * mean;
+      this.powerByFrame.push(power);
+      this.shapeByFrame.push(Math.abs(covariance) * 2 > power ? this.crossings : -1);
+      this.adjacent = 0;
       this.sum = this.squares = 0;
       this.low = Math.min(this.low, power);
       this.high = Math.max(this.high, power);
@@ -90,6 +118,7 @@ export class TranscriptCoverage {
     if (!/[\p{L}\p{N}]/u.test(text)) return;
     const end = endMs && Number.isFinite(endMs) ? endMs : 0;
     if (!final) {
+      this.previewStart = startMs !== undefined && startMs >= 0 && end > startMs ? startMs : -1;
       this.preview = text.trim();
       this.partialEnd = end;
       return;
@@ -106,6 +135,18 @@ export class TranscriptCoverage {
     const prefix = text.trim();
     const sameWords =
       this.preview.replace(/[.!?。！？,，]+$/u, '') === prefix.replace(/[.!?。！？,，]+$/u, '');
+    // An incremental final can jump over a pending word. Remember only
+    // its interval, not the preview text. A late final can still cover it.
+    if (
+      this.preview &&
+      !sameWords &&
+      this.previewStart >= 0 &&
+      startMs !== undefined &&
+      startMs >= this.partialEnd &&
+      this.partialEnd > this.previewStart
+    ) {
+      this.previews.push({ start: this.previewStart, end: this.partialEnd });
+    }
     this.unresolved =
       Boolean(
         !sameWords &&
@@ -118,32 +159,103 @@ export class TranscriptCoverage {
     this.preview = '';
   }
 
-  // A window can borrow most of its activity from the preceding word. Require
-  // a cluster inside the gap itself, near the candidate, not just a final click.
   private supportedGap(from: number, to: number, tail: boolean): boolean {
-    // localFrames spans less than timestampSlackMs, so no counted frame
-    // overlaps the previous word. Keep only scalar counts per candidate.
-    for (const candidate of this.voicedEnds) {
-      if (candidate.ms <= from + p.timestampSlackMs) continue;
-      if (!tail && candidate.ms >= to - p.timestampSlackMs) break;
-
-      this.gapEvidence = {
-        gapMs: Math.round(to - from),
-        activeMs: (candidate.count * p.frameSamples) / 16,
-      };
-      return true;
+    const innerStart = from + p.timestampSlackMs;
+    const innerEnd = tail ? to : to - p.timestampSlackMs;
+    const lostPreview = this.previews.some((span) => span.start >= from && span.end <= to);
+    if (innerEnd <= innerStart && !lostPreview) return false;
+    const candidate = this.voicedEnds.find(
+      (candidate) => candidate.ms > innerStart && (tail || candidate.ms < innerEnd),
+    );
+    const legacy = candidate !== undefined;
+    if (legacy && !this.legacyGap && !this.legacyTail) {
+      this.gapStart = Math.max(0, Math.round(from - this.leadingMs));
+      this.gapEnd = Math.max(0, Math.round(to - this.leadingMs));
     }
-    return false;
+    if (tail) this.legacyTail = legacy;
+    else this.legacyGap ||= legacy;
+
+    // Bound the analysis to whole captured frames in the uncovered interval.
+    // Never borrow an adjacent word or count protocol padding as a pause.
+    const frameMs = p.frameSamples / 16;
+    const first = Math.max(0, Math.ceil((from - this.leadingMs) / frameMs));
+    const last = Math.min(this.powerByFrame.length, Math.floor((to - this.leadingMs) / frameMs));
+    const support = lostPreview ? 0 : this.sustainedSpeech(first, last, tail, legacy);
+    if (!lostPreview && !support) return false;
+    const activeMs = support * frameMs;
+    this.gapStart = Math.max(0, Math.round(from - this.leadingMs));
+    this.gapEnd = Math.max(0, Math.round(to - this.leadingMs));
+    this.gapEvidence = { gapMs: Math.round(to - from), activeMs };
+    return true;
+  }
+
+  // Only independent, adjacent groups of speech frames *inside* a hole can
+  // indicate a provider omission. A timestamp edge cannot vote on its own.
+  private sustainedSpeech(first: number, last: number, tail: boolean, legacy: boolean): number {
+    const slack = Math.ceil((p.timestampSlackMs * 16) / p.frameSamples);
+    const limit = tail ? last : last - slack;
+    // If most of the capture is unaccounted for, preserve short prefix
+    // failures even when the timestamp allowance consumes the last word.
+    // Measure from the first timed word, not from microphone activation.
+    // Leading silence cannot make the recognized prefix look longer.
+    const onset = Math.max(
+      0,
+      Math.floor((((this.spans[0]?.start ?? 0) - this.leadingMs) * 16) / p.frameSamples),
+    );
+    const prefixOnly = tail && last - first + 1 >= first - onset;
+    const begin = prefixOnly ? first : first + slack;
+    if (limit - begin < 2 * p.localFrames) return 0;
+    const powers = this.powerByFrame.slice(first, last).sort((a, b) => a - b);
+    const floor = powers[Math.floor(powers.length / 4)]! * p.energyRatio;
+    if (this.referencePower === undefined) {
+      const reference = this.powerByFrame.filter((power) => power > 0).sort((a, b) => a - b);
+      this.referencePower = reference[Math.floor(reference.length / 2)] ?? 0;
+    }
+    // Use the recording median only where the gap contains normal-level
+    // speech. A genuinely quiet phrase must be evaluated at its own level.
+    const foreground = Math.min(floor, this.referencePower);
+    const peakFloor =
+      powers[powers.length - 1]! >= this.referencePower ? this.referencePower : foreground;
+
+    const votes: boolean[] = [];
+
+    for (let i = begin; i <= limit - p.localFrames; i++) {
+      let count = 0;
+      let low = Infinity;
+      let high = 0;
+      let min = Infinity;
+      let max = 0;
+      for (let j = i; j < i + p.localFrames; j++) {
+        const power = this.powerByFrame[j]!;
+        const shape = this.shapeByFrame[j]!;
+        low = Math.min(low, power);
+        high = Math.max(high, power);
+        if (shape < 0 || !power || power < foreground) continue;
+        min = Math.min(min, shape);
+        max = Math.max(max, shape);
+        count++;
+      }
+      const speech =
+        count >= p.minLocalActive &&
+        high >= peakFloor &&
+        high > low * p.energyRatio &&
+        (max - min > p.crossingSpread || max >= p.frameSamples - 1);
+      if (
+        speech &&
+        (votes[i % p.localFrames] || (prefixOnly && legacy && i + p.localFrames >= first + slack))
+      )
+        return this.powerByFrame
+          .slice(i, i + p.localFrames)
+          .filter((power) => power > 0 && power >= Math.min(foreground, p.minRms ** 2)).length;
+      votes[i % p.localFrames] = speech;
+    }
+    return 0;
   }
 
   private missingSpan(): boolean {
     let covered = 0;
     for (const span of this.spans.sort((a, b) => a.start - b.start)) {
-      if (
-        span.start > covered + 2 * p.timestampSlackMs &&
-        this.supportedGap(covered, span.start, false)
-      )
-        return true;
+      if (span.start > covered && this.supportedGap(covered, span.start, false)) return true;
       covered = Math.max(covered, span.end);
     }
     return false;
@@ -164,6 +276,8 @@ export class TranscriptCoverage {
     | 'deadline_tail'
     | null {
     this.gapEvidence = undefined;
+    this.gapStart = this.gapEnd = 0;
+    this.legacyGap = this.legacyTail = false;
     if (this.missingSpan()) return 'internal_gap';
     if (this.unresolved || pending.length > p.pendingLimit) return 'pending_preview';
     const includesPreview = deadline && !!pending.trim();

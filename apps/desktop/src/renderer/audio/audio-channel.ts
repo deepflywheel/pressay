@@ -1,3 +1,5 @@
+import { runtimeProfileLabel } from '../../shared/runtime-profile.js';
+import { compareRecovery } from './recovery-comparison.js';
 import {
   segmentedAsrRemainingMs,
   speechTerminalTimeoutMs,
@@ -214,6 +216,8 @@ export class AudioChannel {
   }
 
   private readonly recording: RunRecording;
+  private recoveryDiff: ReturnType<typeof compareRecovery>;
+  private checkedCoverage = false;
   private knownAudioGap = false;
   private readonly coverage = new TranscriptCoverage(
     (BOUNDARY_SILENCE.length * 500) / AUDIO_FORMAT.sampleRateHz,
@@ -488,6 +492,12 @@ export class AudioChannel {
       this.clearTerminalTimer();
       this.closeConnectionsForReplacement();
       this.markAsrFinished();
+      if (runtimeProfileLabel() === 'DEV') {
+        this.recoveryDiff = compareRecovery(
+          this.rawHistory.map((part) => part.text).join(''),
+          recovered.text,
+        );
+      }
       this.rawHistory = [{ text: recovered.text }];
       this.callbacks.onChannelReconnected();
       this.callbacks.onStableTranscript(recovered.text);
@@ -1651,6 +1661,7 @@ export class AudioChannel {
       return;
     }
     if (result === 'finalized' || deadline) {
+      this.checkedCoverage = true;
       const reason = this.coverage.rejectionReason(deadline, this.segmentedPendingText);
       if (reason) {
         this.rejectIncomplete(reason);
@@ -1894,6 +1905,14 @@ export class AudioChannel {
     const provider = this.streamProvider ?? this.ticket?.speechProvider;
     this.reportDiagnostic({
       event: 'result_ready',
+      ...(runtimeProfileLabel() === 'DEV'
+        ? {
+            ...(this.checkedCoverage
+              ? { comparison: { ...this.coverage.comparison, rejected: this.unsafeRealtime } }
+              : {}),
+            ...(this.recoveryDiff ? { recoveryDiff: this.recoveryDiff } : {}),
+          }
+        : {}),
       source,
       quality,
       coverage: this.knownAudioGap

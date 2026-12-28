@@ -5,6 +5,8 @@ import {
   type SpeechStreamSummary,
 } from '@deepflywheel/speech/client';
 
+import { DICTIONARY_INJECTION_LIMIT } from '@pressay/contracts';
+
 interface AudioEncoder {
   encode(pcm: Uint8Array): Uint8Array;
   finish(): Uint8Array;
@@ -69,7 +71,17 @@ export function createPcmSpeechStream(
   };
   let stream: SpeechStream;
   try {
-    stream = connect({ ...options, handlers: { ...options.handlers, onEnd: end } });
+    // Keep user terms first. Never send screen text or mistaken spellings to ASR.
+    const terms = options.context?.terms ?? [];
+    const hint =
+      (options.provider ?? options.grant.provider) === 'soniox' &&
+      terms.length < DICTIONARY_INJECTION_LIMIT &&
+      !terms.some((word) => word.trim().toLowerCase() === 'pressay');
+    stream = connect({
+      ...options,
+      ...(hint ? { context: { ...options.context, terms: [...terms, 'Pressay'] } } : {}),
+      handlers: { ...options.handlers, onEnd: end },
+    });
   } catch (error) {
     free();
     throw error;
