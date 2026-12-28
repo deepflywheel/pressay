@@ -911,6 +911,39 @@ function omittedSpan(raw: string, kept: string): string {
   return raw.slice(left, end);
 }
 
+// Compare the dictated body after accounting for instructions demonstrably
+// applied in the output. Keep all surrounding content in the omission check.
+function dictatedBody(consumed: string, delta: string): string {
+  let body = consumed;
+  if ((delta.match(/^[ \t]*[-*•][ \t]+\S/gmu)?.length ?? 0) >= 2) {
+    body = body.replace(
+      /(?:[，,。.]\s*)(?:[呃嗯]|uh|um)?[，,\s]*(?:(?:每[项样条个]单独一行[，,\s]*)?用项目符号|each on its own bullet|use bullets)[。.!！\s]*$/iu,
+      '',
+    );
+  }
+  // Resolve an explicitly removed final letter only if both forms agree.
+  body = body.replace(
+    /([a-z]+)[，,\s]+(?:[呃嗯][，,\s]*)?不是\s*([a-z]+)[，,\s]+没有(?:最后|末尾)(?:那个|的)?\s*([a-z])\b/iu,
+    (phrase: string, word: string, rejected: string, letter: string) =>
+      (word + letter).toLowerCase() === rejected.toLowerCase() ? word : phrase,
+  );
+  // Require the added letter and the entire spoken spelling to agree.
+  return body.replace(
+    /\b([a-z]+)[,\s]+sorry[,\s]+([a-z]+)\s+with\s+an?\s+([a-z])[,\s]+((?:[a-z][\s.-]+)+[a-z])\b/iu,
+    (phrase: string, old: string, word: string, letter: string, spelling: string) => {
+      const corrected = word.toLowerCase();
+      if (spelling.replace(/[^a-z]/giu, '').toLowerCase() !== corrected) return phrase;
+      return [...corrected].some(
+        (c, i) =>
+          c === letter.toLowerCase() &&
+          corrected.slice(0, i) + corrected.slice(i + 1) === old.toLowerCase(),
+      )
+        ? word
+        : phrase;
+    },
+  );
+}
+
 function assertTailPreserved(input: DraftRevisionInput, result: string, rest = ''): void {
   // Clearing an existing draft retains no prefix. Large deletions still require confirmation.
   if (input.formattedSnapshot && result === '') return;
@@ -928,6 +961,14 @@ function assertTailPreserved(input: DraftRevisionInput, result: string, rest = '
   const raw = normalize(consumed);
   const kept = normalize(delta);
   if (kept === raw) return;
+  const body = normalize(dictatedBody(consumed, delta));
+  if (body === kept) return;
+  if (body !== raw && kept && body.startsWith(kept)) {
+    throw new PatchRejectedError(
+      'unconsumed_raw',
+      'The draft stops before the end of the corrected text',
+    );
+  }
   const missing = omittedSpan(raw, kept);
   if (
     missing &&
