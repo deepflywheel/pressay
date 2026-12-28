@@ -19,6 +19,16 @@ For live dictation, supply `PRESSAY_ASR_1_API_KEY` for realtime speech. The deve
 
 For Bedrock, you can use an existing AWS SDK credential source or set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` together in `.env.local`. Use temporary credentials from your own AWS account with permission to invoke the selected model in the configured region. Replace the three values when the session expires.
 
+### Local development console
+
+Run `pnpm run dev` in an interactive terminal. Desktop opens first. Use arrow keys or Tab to switch views. Keys `1`–`4` select Desktop, Server, Web and Admin. Use `5` for all output, `6` for likely errors and `7` for build and infrastructure tasks. An asterisk indicates that a service has emitted output. Error counts are based on matching log lines and do not indicate service health.
+
+Use `/` to filter the current view, Enter to keep the filter, Esc to clear it, Page Up and Page Down to review output, and End to resume live output. Narrow terminals keep the selected view and restore the sidebar when enlarged. Ctrl+C stops the session. The console leaves mouse selection to your terminal.
+
+Desktop and All show the known macOS SetApplicationIsDaemon parameter error (−50) as a yellow warning with the original message. This exact diagnostic is excluded from Errors and its count.
+
+Each view retains up to 1,500 lines. Lines longer than 4,096 characters are shortened for display. Use `pnpm run dev:stream` for full plain logs or redirect output to a file.
+
 ## Clean-checkout verification
 
 Verified on December 3, 2026 from public commit `755f6fa` on Apple silicon with Node.js 24.15.0, pnpm 11.7.0, Xcode 27.2, and CocoaPods 1.17.0.

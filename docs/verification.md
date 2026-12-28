@@ -13,6 +13,12 @@ The PR runner computes the union of all changes between its base and candidate, 
 
 A documentation-only root README change runs formatting and repository tests. A change to a product-level server test runs the entire product regression suite. Selected release orchestration scripts run the release suite, repository tests and desktop packaging checks. Attestation changes always include mobile and desktop bundle analysis. These rules combine with application and dependency changes.
 
+## Development startup
+
+The workspace dev commands check the installed pnpm lockfile and direct dependency versions before starting the apps. This includes each consumer of a local release archive. A mismatch triggers a frozen install and a second check. Startup stops if either fails. Resolve manifest and lockfile conflicts together. The launcher never updates the lockfile.
+
+Restart the dev session after changing dependencies. A running process can retain an earlier bundle. The doctor and stop commands do not install dependencies.
+
 ## Host requirements
 
 - Server tests use FFmpeg with libopus and real temporary PostgreSQL databases. Mobile tests need CMake, CTest and the platform tools. Check that Python on PATH can run the installed Emscripten compiler.
