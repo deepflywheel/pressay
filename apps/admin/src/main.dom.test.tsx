@@ -1174,6 +1174,7 @@ it('总览只在预警区进入视口后读取用户，慢列表和侧栏不阻�
       </LocaleProvider>,
     );
     await screen.findByText('Total users');
+    await waitFor(() => expect(enter).toBeTypeOf('function'));
     expect(adminApi.users).not.toHaveBeenCalled();
     expect(adminApi.speechProviders).not.toHaveBeenCalled();
     expect(screen.queryByText('No users are close to their quota.')).toBeNull();
