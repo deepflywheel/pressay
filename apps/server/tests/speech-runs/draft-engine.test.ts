@@ -1620,6 +1620,17 @@ describe('口述尾句完整性', () => {
     ).rejects.toThrow();
   });
   it.each([
+    [
+      '露营要带水壶，防晒霜，充电宝，呃，每样单独一行，用项目符号。',
+      '露营要带：\n- 水壶\n- 防晒霜\n- 充电宝',
+    ],
+    ['收件人写 Sara，呃，不是 Sarah，没有最后那个 h。', '收件人写 Sara。'],
+    [
+      "Let's meet at the cafe on Fifth, sorry, on Sixth Avenue at two.",
+      "Let's meet at the cafe on Sixth Avenue at two.",
+    ],
+    ['Send this to Sam, sorry, to Lee before Friday.', 'Send this to Lee before Friday.'],
+    ['Address it to Jon, sorry, John with an h, J O H N.', 'Address it to John.'],
     ['明天开会，明天开会。', '明天开会。'],
     ['明天开会，不对，改成周五开会。', '周五开会。'],
     ['这个同事设置 Mac mini 吗？', '这个同事设置 Mac mini 吗'],
@@ -1644,6 +1655,10 @@ describe('Final dictation integrity and latency', () => {
   };
   const answer = (text: string) => JSON.stringify({ rest: '', edits: [], text });
   it.each([
+    ['买苹果，草莓，香蕉，每样单独一行，用项目符号。', '- 买苹果\n- 草莓'],
+    ['收件人写 Sara，不是 Sarah，没有最后那个 h。明天寄出。', '收件人写 Sara。'],
+    ['Send this to Sam, sorry, to Lee before Friday.', 'Send this to Lee.'],
+    ['Address it to Jon, sorry, John with an h, J O H N. Call today.', 'Address it to John.'],
     ['今天上午开完团队例会下午去上海见客户', '今天上午开完团队例会。'],
     [
       '周五下午三点开会，先看预算，再确认名单，不要发给客户',
