@@ -7,6 +7,7 @@ import {
 
 import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { ensureDevDependencies } from '../../development/dev-dependencies.mjs';
 
 import {
   claimDevMatrixLock,
@@ -107,6 +108,8 @@ parentMonitor = setInterval(() => {
 parentMonitor.unref();
 
 try {
+  // Synchronize before loading service credentials or starting any setup commands.
+  ensureDevDependencies(codeRoot);
   const sessionEnvironment = productProcessEnvironment(
     product,
     { ...process.env, DF_DEV_SESSION_PID: String(process.pid) },

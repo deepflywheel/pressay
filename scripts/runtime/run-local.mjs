@@ -3,6 +3,11 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { codeRoot, localEnvironment } from './local-environment.mjs';
 import { preflightDevScript } from '../development/dev-host/index.mjs';
+import {
+  assertDevDependencies,
+  ensureDevDependencies,
+  isDevLaunch,
+} from '../development/dev-dependencies.mjs';
 const args = process.argv.slice(2);
 const stripArgSeparator = args[0] === '--strip-arg-separator';
 if (stripArgSeparator) args.shift();
@@ -11,6 +16,12 @@ if (command === '--script') {
   const script = args.shift();
   const manifest = JSON.parse(fs.readFileSync(path.join(codeRoot, 'package.json'), 'utf8'));
   command = manifest.dfLocalScripts?.[script];
+  if (isDevLaunch(script)) {
+    // The matrix already synchronized before injecting service credentials.
+    // Never run install hooks with those credentials if the checkout changed mid-launch.
+    if (process.env.DF_DEV_SESSION_PID) assertDevDependencies(codeRoot);
+    else ensureDevDependencies(codeRoot);
+  }
   // Host checks for this machine's OS (toolchain, Docker, reserved ports...), before anything starts.
   if (!(await preflightDevScript(script))) process.exit(1);
   // A local override could reintroduce an AWS profile or session token after SOPS injection.
