@@ -7,6 +7,9 @@ import { turboCacheDirectory } from '../toolchain/scripts/turbo.mjs';
 
 const apps = ['Desktop', 'Server', 'Web', 'Admin'];
 const views = [...apps, 'All', 'Errors', 'Build'];
+// Match the entire Chromium diagnostic so a second error on the same line stays visible.
+const macDaemonWarning =
+  /^\[\d+:\d{4}\/\d{6}\.\d{6}:ERROR:sandbox\/mac\/system_services\.cc:35\] SetApplicationIsDaemon: Error Domain=NSOSStatusErrorDomain Code=-50 "paramErr: error in user parameter list" \(-50\)$/;
 const colors = [36, 35, 32, 33, 37, 31, 90];
 const paint = (color, text) => `\x1b[${color}m${text}\x1b[0m`;
 const wrap = (text, width) =>
@@ -23,14 +26,18 @@ export function parseLine(raw) {
   const source = app || 'Build';
   const text = app ? match[3] : line;
   if (!text.trim()) return;
+  const warning = source === 'Desktop' && macDaemonWarning.test(text);
   const error =
+    !warning &&
     /\b(?:fatal|panic|uncaught|unhandledrejection|[a-z]*error|elifecycle|eaddrinuse)\b|\bfailed to\b|exited \([1-9]\d*\)|"level"\s*:\s*(?:50|60)\b/i.test(
       text,
-    ) && !/\b(?:no|0) errors?\b/i.test(text);
+    ) &&
+    !/\b(?:no|0) errors?\b/i.test(text);
   return {
     source,
     text: text.slice(0, 4096) + (text.length > 4096 ? ' ... [truncated]' : ''),
     error,
+    warning,
   };
 }
 
@@ -105,12 +112,17 @@ export class ConsoleModel {
     this.page = height - 1;
     for (let i = log.length - 1; i >= 0 && body.length < height + this.offset; i--) {
       if (!this.matches(log[i])) continue;
-      const { source, text, error } = log[i];
+      const { source, text, error, warning } = log[i];
       const label = view === 'All' || view === 'Errors' ? '[' + source + '] ' : '';
-      for (const part of wrap(label + text, pane).reverse()) {
-        body.push(
-          error ? paint('1;31', part) : label ? paint(colors[views.indexOf(source)], part) : part,
-        );
+      const color = error
+        ? '1;31'
+        : warning
+          ? '1;33'
+          : label
+            ? colors[views.indexOf(source)]
+            : null;
+      for (const part of wrap(label + (warning ? '[Warning] ' : '') + text, pane).reverse()) {
+        body.push(color ? paint(color, part) : part);
       }
     }
     this.offset = Math.min(this.offset, Math.max(0, body.length - height));

@@ -25,6 +25,8 @@ Run `pnpm run dev` in an interactive terminal. Desktop opens first. Use arrow ke
 
 Use `/` to filter the current view, Enter to keep the filter, Esc to clear it, Page Up and Page Down to review output, and End to resume live output. Narrow terminals keep the selected view and restore the sidebar when enlarged. Ctrl+C stops the session. The console leaves mouse selection to your terminal.
 
+Desktop and All show the known macOS SetApplicationIsDaemon parameter error (−50) as a yellow warning with the original message. This exact diagnostic is excluded from Errors and its count.
+
 Each view retains up to 1,500 lines. Lines longer than 4,096 characters are shortened for display. Use `pnpm run dev:stream` for full plain logs or redirect output to a file.
 
 ## Clean-checkout verification

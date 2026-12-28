@@ -30,6 +30,44 @@ test('Desktop stays focused while server errors and build progress arrive', () =
   assert.match(plain(model.frame(100, 10)), /ready[\s\S]*building[\s\S]*bad request/);
 });
 
+const daemonMessage =
+  '[7350:1228/092750.162047:ERROR:sandbox/mac/system_services.cc:35] SetApplicationIsDaemon: Error Domain=NSOSStatusErrorDomain Code=-50 "paramErr: error in user parameter list" (-50)';
+
+test('Desktop and All show the original macOS daemon diagnostic as a warning without error badges', () => {
+  const model = new ConsoleModel();
+  model.add('@pressay/desktop:dev: ' + daemonMessage);
+  for (const key of ['1', '5']) {
+    model.key(key, {});
+    const screen = plain(model.frame(250, 12));
+    assert.ok(screen.includes('[Warning] ' + daemonMessage));
+    assert.match(screen, /Errors 0/);
+    assert.doesNotMatch(screen, /Desktop +!1/);
+  }
+  assert.equal(model.logs.get('Desktop')[0].text, daemonMessage);
+  assert.equal(model.logs.get('Errors').length, 0);
+  model.add('@pressay/desktop:dev: Error: audio capture failed');
+  assert.deepEqual(
+    model.logs.get('Errors').map((entry) => entry.text),
+    ['Error: audio capture failed'],
+  );
+});
+
+test('Other sources, statuses, locations and additional errors keep their error classification', () => {
+  for (const line of [
+    '@pressay/server:dev: ' + daemonMessage,
+    '@pressay/desktop:build: ' + daemonMessage,
+    ...[
+      daemonMessage.replaceAll('-50', '-51'),
+      daemonMessage.replace('cc:35', 'cc:36'),
+      daemonMessage.replace('SetApplicationIsDaemon', 'OtherOperation'),
+      daemonMessage.replace('ERROR:', 'FATAL:'),
+      daemonMessage + ' Uncaught Error: audio service crashed',
+    ].map((message) => '@pressay/desktop:dev: ' + message),
+  ]) {
+    assert.equal(parseLine(line).error, true, line);
+  }
+});
+
 test('Compact navigation and search survive resize without replaying terminal control sequences', () => {
   const model = new ConsoleModel();
   model.key(undefined, { name: 'down' });
