@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreTelephony
 import Darwin
+import Photos
 import React
 import StoreKit
 import UIKit
@@ -1456,6 +1457,29 @@ final class PressayMobileRuntime: RCTEventEmitter {
 
   @objc(countWords:resolver:rejecter:)
   func countWords(_ text: String, resolve: RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) { resolve(PressayWordCount.count(text)) }
+
+  @objc(saveCommunityCode:resolver:rejecter:)
+  func saveCommunityCode(_ png: String, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+    guard let data = Data(base64Encoded: png) else {
+      reject("invalid_image", "Invalid QR code", nil)
+      return
+    }
+    PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+      guard status == .authorized else {
+        reject("photos_denied", "Cannot add photos", nil)
+        return
+      }
+      PHPhotoLibrary.shared().performChanges({
+        PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+      }) { success, error in
+        if success {
+          resolve(nil)
+        } else {
+          reject("save_failed", "Could not save QR code", error)
+        }
+      }
+    }
+  }
 
   @objc(copyText:resolver:rejecter:)
   func copyText(_ text: String, resolve: @escaping RCTPromiseResolveBlock, reject: RCTPromiseRejectBlock) {

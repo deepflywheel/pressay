@@ -13,9 +13,9 @@ export const CONTACT = {
   },
   about: { 'zh-CN': '关于 Pressay', 'en-US': 'About Pressay', 'zh-TW': '關於 Pressay' },
   intro: {
-    'zh-CN': '欢迎来信，也可以在微信群里和我们聊聊。',
-    'en-US': 'Email our team or join the conversation on WeChat.',
-    'zh-TW': '歡迎來信，也可以在微信群裡和我們聊聊。',
+    'zh-CN': '欢迎来信，也可以在微信群或 Discord 里和我们聊聊。',
+    'en-US': 'Email our team or join the conversation on Discord or WeChat.',
+    'zh-TW': '歡迎來信，也可以在微信群或 Discord 裡和我們聊聊。',
   },
   body: {
     'zh-CN': 'Pressay 是一款注重隐私的 AI 语音输入法，帮你把说出的话整理成文字。',
@@ -30,6 +30,23 @@ export const CONTACT = {
     'zh-CN': '遇到问题、有建议或想洽谈合作，请发邮件。',
     'en-US': 'Ask a question, send feedback, or discuss a partnership.',
     'zh-TW': '遇到問題、有建議或想洽談合作，請寄信給我們。',
+  },
+  discord: { 'zh-CN': 'Discord 社区', 'en-US': 'Discord community', 'zh-TW': 'Discord 社群' },
+  join: { 'zh-CN': '加入 Discord', 'en-US': 'Join Discord', 'zh-TW': '加入 Discord' },
+  copy: { 'zh-CN': '复制二维码', 'en-US': 'Copy QR code', 'zh-TW': '複製 QR Code' },
+  copied: { 'zh-CN': '已复制', 'en-US': 'Copied', 'zh-TW': '已複製' },
+  failed: {
+    'zh-CN': '复制失败，请右键保存图片',
+    'en-US': 'Right-click to save instead',
+    'zh-TW': '複製失敗，請按右鍵儲存圖片',
+  },
+  save: { 'zh-CN': '下载二维码', 'en-US': 'Download QR code', 'zh-TW': '下載 QR Code' },
+  show: { 'zh-CN': '查看入群二维码', 'en-US': 'Show QR code', 'zh-TW': '查看入群 QR Code' },
+  guide: {
+    'zh-CN': '长按保存图片，再打开微信「扫一扫」，从相册选择二维码。',
+    'en-US':
+      'Touch and hold to save the image. In WeChat, open Scan and select it from your photos.',
+    'zh-TW': '長按儲存圖片，再開啟微信「掃一掃」，從相簿選取 QR Code。',
   },
   community: {
     'zh-CN': '微信交流群',

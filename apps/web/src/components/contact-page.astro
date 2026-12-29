@@ -26,6 +26,60 @@ const publisher = SEO_PUBLISHER.names[entityLocale(locale)].name;
   <div class="contact-page" data-contact-page>
     <InteriorHead title={heading} description={pick(locale, CONTACT.intro)} landscape="none" />
     <Card className="contact-postcard">
+      <section class="community" aria-labelledby="contact-community">
+        <div>
+          <h2 id="contact-community">{pick(locale, CONTACT.community)}</h2>
+          <p class="desktop-only">{pick(locale, CONTACT.communityHint)}</p>
+          <button
+            type="button"
+            data-copy-code
+            class="desktop-only"
+            aria-live="polite"
+            data-success={pick(locale, CONTACT.copied)}
+            data-failure={pick(locale, CONTACT.failed)}
+          >
+            {pick(locale, CONTACT.copy)}
+          </button>
+        </div>
+        <img
+          class="desktop-only"
+          src={WECHAT_COMMUNITY_QR}
+          width="396"
+          height="396"
+          alt={pick(locale, CONTACT.communityQrAlt)}
+        />
+        <details>
+          <summary>{pick(locale, CONTACT.show)}</summary>
+          <img
+            src={WECHAT_COMMUNITY_QR}
+            width="396"
+            height="396"
+            alt={pick(locale, CONTACT.communityQrAlt)}
+          />
+          <p>{pick(locale, CONTACT.guide)}</p>
+          <a href={WECHAT_COMMUNITY_QR} download="Pressay-WeChat.png"
+            >{pick(locale, CONTACT.save)}</a
+          >
+        </details>
+      </section>
+      <section
+        class:list={['community', 'discord', { first: locale === 'en-US' }]}
+        aria-labelledby="contact-discord"
+      >
+        <div>
+          <h2 id="contact-discord">{pick(locale, CONTACT.discord)}</h2>
+          <Link href="https://discord.gg/XN75wjqueK" target="_blank" rel="noreferrer"
+            >{pick(locale, CONTACT.join)} ↗</Link
+          >
+        </div>
+        <img
+          class="desktop-only"
+          src="/community/pressay-discord-qr.png"
+          width="396"
+          height="396"
+          alt={pick(locale, CONTACT.discord)}
+        />
+      </section>
       <section class="mail" aria-labelledby="contact-email">
         <div class="postmark" aria-hidden="true">
           <svg
@@ -60,18 +114,6 @@ const publisher = SEO_PUBLISHER.names[entityLocale(locale)].name;
           </svg>
         </Link>
       </section>
-      <section class="community" aria-labelledby="contact-community">
-        <div>
-          <h2 id="contact-community">{pick(locale, CONTACT.community)}</h2>
-          <p>{pick(locale, CONTACT.communityHint)}</p>
-        </div>
-        <img
-          src={WECHAT_COMMUNITY_QR}
-          width="396"
-          height="396"
-          alt={pick(locale, CONTACT.communityQrAlt)}
-        />
-      </section>
     </Card>
     <section class="about" aria-labelledby="contact-about">
       <h2 id="contact-about">
@@ -94,6 +136,22 @@ const publisher = SEO_PUBLISHER.names[entityLocale(locale)].name;
   </div>
 </Base>
 
+<script>
+  const copy = document.querySelector<HTMLButtonElement>('[data-copy-code]');
+  copy?.addEventListener('click', async () => {
+    try {
+      const image = document.querySelector<HTMLImageElement>('.community img')!;
+      const png = fetch(image.src).then((response) => {
+        if (!response.ok) throw new Error('QR image unavailable');
+        return response.blob();
+      });
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      copy.textContent = copy.dataset['success']!;
+    } catch {
+      copy.textContent = copy.dataset['failure']!;
+    }
+  });
+</script>
 <style>
   .contact-page {
     overflow-wrap: anywhere;
@@ -186,7 +244,53 @@ const publisher = SEO_PUBLISHER.names[entityLocale(locale)].name;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 168px;
     gap: 22px;
-    border-left: 1px solid var(--separator);
+    align-items: start;
+  }
+  .mail {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--separator);
+    margin-top: 24px;
+    padding-top: 32px;
+  }
+  .first {
+    order: -1;
+  }
+  .community details {
+    display: none;
+  }
+  .community :is(button, summary),
+  .community :global(a) {
+    cursor: pointer;
+    font-weight: 550;
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    padding-block: 12px;
+    min-height: 44px;
+  }
+  .community details img {
+    margin: 12px auto;
+  }
+  .community details a {
+    display: inline-block;
+  }
+  @media (max-width: 960px), (pointer: coarse) {
+    .community .desktop-only {
+      display: none;
+    }
+    .community details {
+      display: block;
+    }
+    .community.community {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+    .community h2 {
+      margin: 0;
+    }
+    .mail {
+      margin-top: 0;
+    }
   }
   .community img {
     width: 168px;

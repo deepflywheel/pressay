@@ -85,6 +85,8 @@ RCT_EXTERN_METHOD(openBrowserSignIn : (NSString *)url callbackScheme : (NSString
                           resolve rejecter : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(countWords : (NSString *)text resolver : (RCTPromiseResolveBlock)
                       resolve rejecter : (RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(saveCommunityCode : (NSString *)png resolver : (RCTPromiseResolveBlock)
+                      resolve rejecter : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(copyText : (NSString *)text resolver : (RCTPromiseResolveBlock)
                       resolve rejecter : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(shareText : (NSString *)title text : (NSString *)text resolver : (

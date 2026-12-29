@@ -13,6 +13,9 @@ import { __resetDocumentLocalizationForTests } from '../../../src/renderer/share
 import type { DesktopBridge } from '../../../src/shared/ipc-contract.js';
 import { defaultSettingsView } from '../../../src/renderer/shared/settings-view.js';
 
+vi.mock('../../../src/renderer/hub/community/wechat.png?inline', () => ({
+  default: 'data:image/png;base64,iVBORw0KGgo=',
+}));
 let root: Root | undefined;
 let host: HTMLDivElement | undefined;
 const idle: UpdateState = {
@@ -115,6 +118,36 @@ it.each([
     await act(async () => userEvent.click(find('Join on your phone')));
   }
   expect(dialog.querySelectorAll('img')).toHaveLength(2);
+  const copy = find(
+    locale === 'en-US' ? 'Copy QR code' : locale === 'zh-CN' ? '复制二维码' : '複製 QR Code',
+  );
+  expect(copy).toBeDefined();
+  await act(async () => userEvent.click(copy));
+  expect(copy.textContent).toBe(
+    locale === 'en-US'
+      ? 'Couldn’t copy. Try again.'
+      : locale === 'zh-CN'
+        ? '未能复制，请重试。'
+        : '未能複製，請重試。',
+  );
+  const write = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal(
+    'ClipboardItem',
+    class {
+      constructor(public data: Record<string, Blob>) {}
+    },
+  );
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } });
+  try {
+    await act(async () => userEvent.click(copy));
+    expect(write).toHaveBeenCalledOnce();
+    expect(write.mock.calls[0]![0][0].data['image/png'].size).toBe(8);
+  } finally {
+    if (previous) Object.defineProperty(navigator, 'clipboard', previous);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+    vi.unstubAllGlobals();
+  }
   await act(async () => userEvent.click(dialog.querySelector('button img')!));
   expect(openExternal).toHaveBeenLastCalledWith('https://discord.gg/XN75wjqueK');
   await act(async () => userEvent.click(find(email)));

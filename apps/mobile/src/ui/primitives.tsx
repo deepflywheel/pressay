@@ -563,6 +563,7 @@ export function Row({
   badge,
   value,
   onPress,
+  onLongPress,
   icon,
   leading,
   avatar,
@@ -578,6 +579,7 @@ export function Row({
   badge?: React.ReactNode;
   value?: string;
   onPress?: () => void;
+  onLongPress?: () => void;
   /** Linehead linear icon (present on each row of the account page, aligned with Typeless). */
   icon?: IconName;
   /** Short texts at the beginning of lines (steps to enable the keyboard page), completed as neutral `Chip` for HeroUI; icons should be set to `icon`. */
@@ -642,6 +644,7 @@ export function Row({
     <ListGroup.Item
       accessibilityRole="button"
       onPress={onPress}
+      onLongPress={onLongPress}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
       {body}

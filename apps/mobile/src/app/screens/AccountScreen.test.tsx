@@ -2,7 +2,12 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const probes = vi.hoisted(() => ({ openUrl: vi.fn(), avatarUri: '' }));
+const probes = vi.hoisted(() => ({
+  saveCommunityCode: vi.fn(),
+  copyText: vi.fn(),
+  openUrl: vi.fn(),
+  avatarUri: '',
+}));
 
 vi.mock('react-native', async () => {
   const ReactModule = await import('react');
@@ -39,7 +44,7 @@ vi.mock('../../ui/Icon', async () => {
   return { Icon: (props: Record<string, unknown>) => ReactModule.createElement('Icon', props) };
 });
 vi.mock('../../ui/use-mobile-update', () => ({ useMobileUpdate: () => ({ offer: null }) }));
-vi.mock('../../native/mobile-runtime', () => ({ mobileRuntime: { openUrl: probes.openUrl } }));
+vi.mock('../../native/mobile-runtime', () => ({ mobileRuntime: probes }));
 vi.mock('../AppProvider', () => ({
   useApp: () => ({
     state: {
@@ -55,7 +60,7 @@ vi.mock('../AppProvider', () => ({
 import type { DisplayLocale } from '@pressay/contracts';
 
 import { LocaleProvider } from '../../ui/i18n';
-import { Row } from '../../ui/primitives';
+import { Button, Row } from '../../ui/primitives';
 import { AccountScreen } from './AccountScreen';
 
 function render(locale: DisplayLocale): ReactTestRenderer {
@@ -77,54 +82,43 @@ beforeEach(() => {
 });
 
 describe('账户页的帮助分区', () => {
-  it.each([
-    ['en-US', 'Contact us', 'https://pressay.ai/en/contact/'],
-    ['zh-CN', '联系我们', 'https://pressay.ai/zh-hans/contact/'],
-    ['zh-TW', '聯絡我們', 'https://pressay.ai/zh-hant/contact/'],
-  ] as const)(
-    '「联系我们」在浏览器打开当前界面语言的官网联系页，不拉起邮件：%s',
-    async (locale, label, url) => {
+  it.each(['en-US', 'zh-CN', 'zh-TW'] as const)(
+    'opens local contact options in %s',
+    async (locale) => {
       const renderer = render(locale);
-      const texts = renderer.root
-        .findAll((node) => String(node.type) === 'Text')
-        .flatMap((node) => React.Children.toArray(node.props.children as React.ReactNode))
-        .filter((child): child is string => typeof child === 'string');
-
-      expect(texts).toContain(label);
-      expect(texts.join(' ')).not.toMatch(/发送反馈|發送回饋|Send feedback/iu);
-
-      const row = renderer.root.findAll(
-        (node) => node.type === Row && node.props.title === 'mobile.account.contact',
+      const row = (title: string) =>
+        renderer.root.findAllByType(Row).find((item) => item.props.title === title)!;
+      const button = (label: string) =>
+        renderer.root.findAllByType(Button).find((item) => item.props.label === label)!;
+      act(() => row('mobile.account.contact').props.onPress());
+      expect(probes.openUrl).not.toHaveBeenCalled();
+      const options = renderer.root
+        .findAllByType(Row)
+        .map((item) => item.props.title)
+        .filter((title) => title.startsWith('mobile.contact.'));
+      expect(options[0]).toBe(
+        locale === 'en-US' ? 'mobile.contact.discord' : 'mobile.contact.wechat',
       );
-
-      expect(row).toHaveLength(1);
-      // Similar to the external link row in "Help Center" and "Version Description" of the same card, with an icon resembling an envelope.
-      expect(row[0]!.props).toMatchObject({ external: true, icon: 'mail' });
-
-      await act(async () => {
-        row[0]!.props.onPress();
-      });
-
-      expect(probes.openUrl).toHaveBeenCalledExactlyOnceWith(url);
-
-      // No mailto entry on the entire page.
-      for (const item of renderer.root.findAll(
-        (node) =>
-          node.type === Row &&
-          typeof node.props.onPress === 'function' &&
-          node.props.external === true,
-      )) {
-        await act(async () => {
-          item.props.onPress();
-        });
-      }
-
-      expect(probes.openUrl.mock.calls.flat().join(' ')).not.toContain('mailto:');
+      await act(async () => row('mobile.contact.discord').props.onPress());
+      expect(probes.openUrl).toHaveBeenCalledWith('https://discord.gg/XN75wjqueK');
+      await act(async () => row('mobile.contact.mail').props.onPress());
+      expect(probes.openUrl).toHaveBeenCalledWith('mailto:pressay@deepflywheel.com');
+      await act(async () => button('mobile.contact.copy').props.onPress());
+      expect(probes.copyText).toHaveBeenCalledWith('pressay@deepflywheel.com');
+      act(() => row('mobile.contact.wechat').props.onPress());
+      probes.saveCommunityCode.mockRejectedValueOnce(new Error('denied'));
+      await act(async () => button('mobile.contact.save').props.onPress());
       expect(
-        probes.openUrl.mock.calls
-          .flat()
-          .every((value) => String(value).startsWith('https://pressay.ai/')),
-      ).toBe(true);
+        renderer.root
+          .findAllByType(Button)
+          .some((item) => item.props.label === 'mobile.contact.open'),
+      ).toBe(false);
+      await act(async () => button('mobile.contact.save').props.onPress());
+      expect(probes.saveCommunityCode).toHaveBeenCalledWith(expect.stringMatching(/^iVBOR/));
+      await act(async () => button('mobile.contact.open').props.onPress());
+      expect(probes.openUrl).toHaveBeenLastCalledWith('weixin://');
+      act(() => button('mobile.contact.back').props.onPress());
+      expect(row('mobile.contact.mail')).toBeDefined();
       act(() => renderer.unmount());
     },
   );

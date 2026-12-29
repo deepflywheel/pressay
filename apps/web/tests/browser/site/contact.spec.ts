@@ -25,6 +25,18 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         const community = main.getByRole('region', {
           name: pick(localeFromPath(`/${locale}/`), CONTACT.community),
         });
+        await expect(main.locator('a[href="https://discord.gg/XN75wjqueK"]')).toBeVisible();
+        if (width <= 960) {
+          await expect(main.locator('.community img:visible')).toHaveCount(0);
+          await community.locator('summary').click();
+          await expect(community.locator('a[download]')).toHaveAttribute(
+            'href',
+            WECHAT_COMMUNITY_QR,
+          );
+        } else {
+          await expect(main.locator('.community img:visible')).toHaveCount(2);
+          await expect(community.locator('[data-copy-code]')).toBeVisible();
+        }
         const qr = community.getByRole('img', {
           name: pick(localeFromPath(`/${locale}/`), CONTACT.communityQrAlt),
         });
@@ -41,12 +53,12 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         await expect(main.locator('#contact-about svg')).toBeVisible();
         const mailTitle = (await main.locator('#contact-email').boundingBox())!;
         const groupTitle = (await main.locator('#contact-community').boundingBox())!;
-        if (width > 960) {
-          expect(groupTitle.x).toBeGreaterThan(mailTitle.x + mailTitle.width);
-          expect(groupTitle.y).toBeCloseTo(mailTitle.y, 0);
-        } else {
-          expect(groupTitle.y).toBeGreaterThan((await email.boundingBox())!.y);
-        }
+        const discordTitle = (await main.locator('#contact-discord').boundingBox())!;
+        expect(mailTitle.y).toBeGreaterThan(Math.max(groupTitle.y, discordTitle.y));
+        if (width > 960) expect(groupTitle.y).toBeCloseTo(discordTitle.y, 0);
+        const first = locale === 'en' ? discordTitle : groupTitle;
+        const second = locale === 'en' ? groupTitle : discordTitle;
+        expect(width > 960 ? first.x < second.x : first.y < second.y).toBe(true);
         expect(await email.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
         const code = (await qr.boundingBox())!;
         expect(code.width).toBeGreaterThanOrEqual(160);
