@@ -150,7 +150,11 @@ const permissionMonitor = Object.assign(new EventEmitter(), {
   refreshAccessibility: vi.fn(async () => undefined),
 });
 const powerMonitor = new EventEmitter();
+const dictionaryStore = new EventEmitter();
+vi.mock('../../src/main/dictionary/dictionary-store.js', () => ({ dictionaryStore }));
 const desktopNotifications = {
+  showLearning: vi.fn(),
+  clearLearning: vi.fn(),
   startWatching: vi.fn(),
   stopWatching: vi.fn(),
   showIdleTip: vi.fn(),
@@ -290,6 +294,7 @@ beforeEach(() => {
     deviceStore,
     accountStore,
     settingsEvents,
+    dictionaryStore,
     authStore,
     nativeHelper,
     permissionMonitor,
@@ -334,6 +339,7 @@ afterEach(() => {
     deviceStore,
     accountStore,
     settingsEvents,
+    dictionaryStore,
     authStore,
     nativeHelper,
     permissionMonitor,
@@ -1133,4 +1139,16 @@ it('完成教学后历史为空也不重复弹启动教学', async () => {
   await loadMain();
 
   expect(desktopNotifications.showIdleTip).not.toHaveBeenCalled();
+});
+
+it('routes committed learning to the overlay and clears it only on owner changes', async () => {
+  await loadMain();
+  const changes = [{ word: 'Pressay' }];
+  const undo = vi.fn(() => true);
+  dictionaryStore.emit('learned', changes, undo);
+  expect(desktopNotifications.showLearning).toHaveBeenCalledWith(changes, undo);
+  dictionaryStore.emit('changed', 'sync');
+  expect(desktopNotifications.clearLearning).not.toHaveBeenCalled();
+  dictionaryStore.emit('changed', 'owner');
+  expect(desktopNotifications.clearLearning).toHaveBeenCalledOnce();
 });
