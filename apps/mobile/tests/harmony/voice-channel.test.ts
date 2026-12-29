@@ -121,7 +121,9 @@ it.each(['dictation', 'translation'])(
     });
     await voice.stop();
     await vi.advanceTimersByTimeAsync(14999);
-    expect(messages().some((message) => message.type === 'stop')).toBe(false);
+    expect(messages().some((message) => (message as { type?: string }).type === 'stop')).toBe(
+      false,
+    );
     await vi.advanceTimersByTimeAsync(1);
     voice.onProviderEvent({ kind: 'transcript', isFinal: true, text: '迟到' });
     await voice.textQueue;
