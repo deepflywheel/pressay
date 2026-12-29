@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 
-import { clipboard, screen, shell } from 'electron';
+import { nativeImage, clipboard, screen, shell } from 'electron';
 
 import { isHostNeutralRuntime } from '../runtime/runtime-profile.js';
 
@@ -71,6 +71,19 @@ export const hostGateway = {
       return;
     }
     await shell.openExternal(url);
+  },
+
+  copyCommunityCode(png: string): void {
+    if (typeof png !== 'string' || png.length > 65536 || !png.startsWith('data:image/png;base64,'))
+      throw new Error('Invalid community image');
+    if (isHostNeutralRuntime()) {
+      record('clipboard-write', { format: 'image/png' });
+      if (clipboardWriteFails()) throw new Error('clipboard write failed by host scenario');
+      return;
+    }
+    const image = nativeImage.createFromDataURL(png);
+    if (image.isEmpty()) throw new Error('Cannot decode community image');
+    clipboard.writeImage(image);
   },
 
   /** Write system clipboard. The clipboard has only one copy, and when you write something, it overwrites the content that the user is currently holding. */

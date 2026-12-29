@@ -52,6 +52,7 @@ export function registerIpcHandlers(onSignedIn?: () => void): void {
     app.relaunch();
     app.exit(0);
   });
+  handle('app:copy-community-code', (_event, png: string) => hostGateway.copyCommunityCode(png));
   handle('app:open-external', (_event, url: string) => {
     if (url === SUPPORT_MAILTO || url.startsWith('https://') || url.startsWith('http://'))
       return hostGateway.openExternal(url);

@@ -25,6 +25,7 @@ const idle: UpdateState = {
   percent: 0,
   message: null,
 };
+const copyCommunityCode = vi.fn();
 const openExternal = vi.fn();
 const install = vi.fn();
 const openOnboarding = vi.fn();
@@ -36,7 +37,7 @@ const flush = async () =>
 async function mount(Pane: ComponentType, locale: DisplayLocale): Promise<HTMLDivElement> {
   const settings = defaultSettingsView('darwin', locale);
   const bridge = {
-    app: { openExternal, getPlatform: () => 'darwin' },
+    app: { copyCommunityCode, openExternal, getPlatform: () => 'darwin' },
     settings: { get: async () => settings, onChanged: () => () => undefined },
     updates: {
       install,
@@ -122,6 +123,7 @@ it.each([
     locale === 'en-US' ? 'Copy QR code' : locale === 'zh-CN' ? '复制二维码' : '複製 QR Code',
   );
   expect(copy).toBeDefined();
+  copyCommunityCode.mockRejectedValueOnce(new Error('clipboard denied'));
   await act(async () => userEvent.click(copy));
   expect(copy.textContent).toBe(
     locale === 'en-US'
@@ -130,24 +132,11 @@ it.each([
         ? '未能复制，请重试。'
         : '未能複製，請重試。',
   );
-  const write = vi.fn().mockResolvedValue(undefined);
-  vi.stubGlobal(
-    'ClipboardItem',
-    class {
-      constructor(public data: Record<string, Blob>) {}
-    },
+  await act(async () => userEvent.click(copy));
+  expect(copyCommunityCode).toHaveBeenLastCalledWith('data:image/png;base64,iVBORw0KGgo=');
+  expect(copy.textContent).toBe(
+    locale === 'en-US' ? 'Copied' : locale === 'zh-CN' ? '已复制' : '已複製',
   );
-  const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
-  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write } });
-  try {
-    await act(async () => userEvent.click(copy));
-    expect(write).toHaveBeenCalledOnce();
-    expect(write.mock.calls[0]![0][0].data['image/png'].size).toBe(8);
-  } finally {
-    if (previous) Object.defineProperty(navigator, 'clipboard', previous);
-    else Reflect.deleteProperty(navigator, 'clipboard');
-    vi.unstubAllGlobals();
-  }
   await act(async () => userEvent.click(dialog.querySelector('button img')!));
   expect(openExternal).toHaveBeenLastCalledWith('https://discord.gg/XN75wjqueK');
   await act(async () => userEvent.click(find(email)));

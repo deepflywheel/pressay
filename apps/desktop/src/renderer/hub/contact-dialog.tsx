@@ -19,10 +19,7 @@ function CommunityCodes(): ReactNode {
   >('contact.copy_qr');
   async function copyCode() {
     try {
-      const bytes = Uint8Array.from(atob(wechat.split(',')[1]!), (c) => c.charCodeAt(0));
-      await navigator.clipboard.write([
-        new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) }),
-      ]);
+      await bridge().app.copyCommunityCode(wechat);
       setCopyLabel('action.copied');
     } catch {
       setCopyLabel('alert.copy_failed');
