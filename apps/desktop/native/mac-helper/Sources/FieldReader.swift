@@ -16,6 +16,13 @@ enum FieldReader {
   /// Maximum number of UTF-16 code units in a snapshot.
   static let segmentLimit = 5_000
 
+  private static func hasMarkedText(_ element: AXUIElement) -> Bool {
+    var marked: CFTypeRef?
+    let result = AXUIElementCopyAttributeValue(element, "AXTextInputMarkedTextMarkerRange" as CFString, &marked)
+    // Providers without this attribute use the observation layer's fallback.
+    return result == .cannotComplete || (result == .success && marked != nil)
+  }
+
   static func snapshot(expectedTargetId: String) -> [String: Any] {
     var payload: [String: Any] = ["readable": false]
     guard !expectedTargetId.isEmpty else { return ["readable": false, "reason": "target_unavailable"] }
@@ -63,10 +70,18 @@ enum FieldReader {
       payload["reason"] = "selection_too_long"
       return payload
     }
+    if hasMarkedText(element) {
+      payload["reason"] = "composing"
+      return payload
+    }
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value) == .success,
           let content = value as? String else {
       payload["reason"] = "value_unavailable"
+      return payload
+    }
+    if hasMarkedText(element) {
+      payload["reason"] = "composing"
       return payload
     }
     guard let local = localContent(content, range: range) else {

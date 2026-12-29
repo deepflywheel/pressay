@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { APP_VERSION } from '../app-version.js';
 
 import { diffChars } from 'diff';
-import { type DictionaryCandidatesRequestBody } from '@pressay/contracts';
+import { hasNewDictionaryPreedit, type DictionaryCandidatesRequestBody } from '@pressay/contracts';
 
 import { apiClient } from '../api/api-client.js';
 import { authStore } from '../account/auth-store.js';
@@ -230,6 +230,17 @@ export class DictionaryObservation {
       this.close('switch_input_box');
       return;
     }
+    // Never fall back to a stale correction after seeing a provisional edit.
+    // Keep polling for a commit, bounded by the existing idle deadline.
+    if (
+      snapshot.reason === 'composing' ||
+      hasNewDictionaryPreedit(active.before.fullFieldContent, snapshot.fullFieldContent)
+    ) {
+      active.lastContent = '';
+      if (Date.now() - active.lastEditAt >= OBSERVATION_IDLE_MS) this.close('track_timeout');
+      else active.pollTimer = setTimeout(() => void this.poll(active), OBSERVATION_POLL_MS);
+      return;
+    }
     if (!snapshot.readable) {
       this.close('switch_input_box');
       return;
@@ -275,7 +286,13 @@ export class DictionaryObservation {
         snapshot?.focusTargetId === active.focusTargetId &&
         snapshot.appBundleId === active.appBundleId;
       // As in polling, discard the whole observation if this field became secure.
-      if (sameField && snapshot.secure) return;
+      if (
+        sameField &&
+        (snapshot.secure ||
+          snapshot.reason === 'composing' ||
+          hasNewDictionaryPreedit(active.before.fullFieldContent, snapshot.fullFieldContent))
+      )
+        return;
       if (sameField && snapshot.readable && snapshot.fullFieldContent) {
         after = snapshot.fullFieldContent;
       } else if (containsInsertedText(after, active.insertedText)) {

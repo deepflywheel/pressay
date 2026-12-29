@@ -3,6 +3,7 @@ import {
   CANDIDATE_LIMIT,
   DICTIONARY_AUTO_TERM_MAX_LENGTH,
   checkDictionaryWord,
+  hasNewDictionaryPreedit,
   normalizeDictionaryWord,
   type DictionaryCandidate,
   type DictionaryCandidatesRequestBody,
@@ -149,6 +150,9 @@ export async function extractLexemes(
 ): Promise<DictionaryCandidate[]> {
   // At the end, the entire box remains as written, indicating "no changes": no model adjustment.
   if (input.after.fullFieldContent.includes(input.insertedText)) return [];
+  // Older clients may submit a provisional edit. Never propose its fragments.
+  if (hasNewDictionaryPreedit(input.before.fullFieldContent, input.after.fullFieldContent))
+    return [];
   const runtimes = configured ?? getFullRefineRuntimes();
   if (runtimes.length === 0)
     throw new LexemeUnavailableError('当前 Realm 未配置文本模型（DF_LLM_*）');
