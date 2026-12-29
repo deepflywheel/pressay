@@ -1,3 +1,4 @@
+export { hasNewDictionaryPreedit } from './common/dictionary-composition.js';
 export {
   normalizeDisplayLocaleOrDefault,
   SPEECH_PROVIDER_SCHEMA,

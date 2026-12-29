@@ -311,6 +311,50 @@ describe('观察窗', () => {
     expect(mocks.learn).not.toHaveBeenCalled();
   });
 
+  it.each([
+    field('', { readable: false, reason: 'composing' }),
+    field("今天中国人民he'kang成立了"),
+  ])('waits for committed text after a provisional sample %#', async (preedit) => {
+    mocks.helper.fieldContext.mockResolvedValue(field(INSERTED));
+    await openWindow(observation, { insertedText: INSERTED, targetId: TARGET, runId: 'run' });
+    mocks.helper.fieldContext.mockResolvedValue(preedit);
+    await tick(OBSERVATION_POLL_MS);
+    expect(observation.observing).toBe(true);
+    const after = '今天中国人民共和国成立了';
+    mocks.helper.fieldContext.mockResolvedValue(field(after));
+    mocks.dictionaryCandidates.mockResolvedValue({ ok: true, data: { candidates: [] } });
+    await tick(OBSERVATION_POLL_MS);
+    mocks.helper.fieldContext.mockResolvedValue(field(''));
+    await tick(OBSERVATION_POLL_MS);
+    expect(mocks.dictionaryCandidates).toHaveBeenCalledTimes(1);
+    expect(mocks.dictionaryCandidates).toHaveBeenCalledWith(
+      'token',
+      expect.objectContaining({ after: { fullFieldContent: after } }),
+    );
+  });
+
+  it.each(['enter', 'timeout', 'switch', 'clear'])(
+    'drops provisional and stale edits on %s',
+    async (end) => {
+      mocks.helper.fieldContext.mockResolvedValue(field(INSERTED));
+      await openWindow(observation, { insertedText: INSERTED, targetId: TARGET, runId: 'run' });
+      mocks.helper.fieldContext.mockResolvedValue(field('今天中国人民共和国成立了'));
+      await tick(OBSERVATION_POLL_MS);
+      mocks.helper.fieldContext.mockResolvedValue(field("今天中国人民he'kang成立了"));
+      if (end === 'enter') mocks.helper.emit('keys', ['Return']);
+      else {
+        await tick(OBSERVATION_POLL_MS);
+        if (end === 'switch') observation.close('switch_input_box');
+        if (end === 'clear') mocks.helper.fieldContext.mockResolvedValue(field(''));
+        await tick(OBSERVATION_IDLE_MS + OBSERVATION_POLL_MS);
+      }
+      await flush();
+      expect(observation.observing).toBe(false);
+      expect(mocks.dictionaryCandidates).not.toHaveBeenCalled();
+      expect(mocks.recordClientEvent).not.toHaveBeenCalled();
+    },
+  );
+
   it('Enter 捕获轮询间的纠错，学词与确认共用最终快照', async () => {
     mocks.helper.fieldContext.mockResolvedValue(field(INSERTED));
     await openWindow(observation, { insertedText: INSERTED, targetId: TARGET, runId: 'run' });

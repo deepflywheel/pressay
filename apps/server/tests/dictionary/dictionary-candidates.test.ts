@@ -140,6 +140,21 @@ describe('词条不变式', () => {
     ).toHaveLength(3);
   });
 
+  it.each(["he'kang", 'zhong’guo', 'xi＇an', 'niʼhao'])(
+    '[dictionary.preedit-short-circuits] skips a new provisional spelling %s before inference',
+    async (token) => {
+      completeMock.mockReset();
+      await expect(
+        extractLexemes({
+          insertedText: INSERTED,
+          before: { fullFieldContent: INSERTED },
+          after: { fullFieldContent: AFTER + token },
+        }),
+      ).resolves.toEqual([]);
+      expect(completeMock).not.toHaveBeenCalled();
+    },
+  );
+
   it('[dictionary.unchanged-field-short-circuits] 结束正文仍原样包含写入文字即没改，不调用模型', async () => {
     completeMock.mockReset();
 
