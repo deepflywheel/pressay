@@ -28,7 +28,7 @@ for (const locale of ['zh-hans', 'en', 'zh-hant']) {
         await expect(main.locator('a[href="https://discord.gg/XN75wjqueK"]')).toBeVisible();
         if (width <= 960) {
           await expect(main.locator('.community img:visible')).toHaveCount(0);
-          await community.locator('summary').click();
+          await community.locator('[data-show-code]').click();
           await expect(community.locator('a[download]')).toHaveAttribute(
             'href',
             WECHAT_COMMUNITY_QR,

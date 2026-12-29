@@ -61,6 +61,8 @@ describe('品牌与版权', () => {
         if (
           (entry.name === 'content/chrome.ts' &&
             match[0] === 'https://github.com/deepflywheel/pressay') ||
+          (entry.name === 'components/contact-page.astro' &&
+            match[0] === 'https://discord.gg/XN75wjqueK') ||
           host.endsWith('schema.org') ||
           host.endsWith('w3.org') ||
           host === 'apps.apple.com' ||

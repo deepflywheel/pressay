@@ -1,5 +1,5 @@
 ---
-import { Link, Card } from '@heroui/react';
+import { Button, Link, Card } from '@heroui/react';
 import InteriorHead from './interior-head.astro';
 import { FOOTER } from '../content/chrome';
 import Brand from './brand.astro';
@@ -30,16 +30,17 @@ const publisher = SEO_PUBLISHER.names[entityLocale(locale)].name;
         <div>
           <h2 id="contact-community">{pick(locale, CONTACT.community)}</h2>
           <p class="desktop-only">{pick(locale, CONTACT.communityHint)}</p>
-          <button
-            type="button"
-            data-copy-code
-            class="desktop-only"
-            aria-live="polite"
-            data-success={pick(locale, CONTACT.copied)}
-            data-failure={pick(locale, CONTACT.failed)}
-          >
-            {pick(locale, CONTACT.copy)}
-          </button>
+          <div class="desktop-only">
+            <Button
+              variant="ghost"
+              data-copy-code
+              aria-live="polite"
+              data-success={pick(locale, CONTACT.copied)}
+              data-failure={pick(locale, CONTACT.failed)}
+            >
+              {pick(locale, CONTACT.copy)}
+            </Button>
+          </div>
         </div>
         <img
           class="desktop-only"
@@ -48,19 +49,23 @@ const publisher = SEO_PUBLISHER.names[entityLocale(locale)].name;
           height="396"
           alt={pick(locale, CONTACT.communityQrAlt)}
         />
-        <details>
-          <summary>{pick(locale, CONTACT.show)}</summary>
-          <img
-            src={WECHAT_COMMUNITY_QR}
-            width="396"
-            height="396"
-            alt={pick(locale, CONTACT.communityQrAlt)}
-          />
-          <p>{pick(locale, CONTACT.guide)}</p>
-          <a href={WECHAT_COMMUNITY_QR} download="Pressay-WeChat.png"
-            >{pick(locale, CONTACT.save)}</a
+        <div class="mobile-code">
+          <Button variant="ghost" data-show-code aria-controls="wechat-code" aria-expanded="false"
+            >{pick(locale, CONTACT.show)}</Button
           >
-        </details>
+          <div id="wechat-code" hidden>
+            <img
+              src={WECHAT_COMMUNITY_QR}
+              width="396"
+              height="396"
+              alt={pick(locale, CONTACT.communityQrAlt)}
+            />
+            <p>{pick(locale, CONTACT.guide)}</p>
+            <Link href={WECHAT_COMMUNITY_QR} download="Pressay-WeChat.png"
+              >{pick(locale, CONTACT.save)}</Link
+            >
+          </div>
+        </div>
       </section>
       <section
         class:list={['community', 'discord', { first: locale === 'en-US' }]}
@@ -137,6 +142,13 @@ const publisher = SEO_PUBLISHER.names[entityLocale(locale)].name;
 </Base>
 
 <script>
+  const toggle = document.querySelector<HTMLButtonElement>('[data-show-code]');
+  const code = document.getElementById('wechat-code');
+  if (toggle && code)
+    toggle.addEventListener('click', () => {
+      code.hidden = !code.hidden;
+      toggle.setAttribute('aria-expanded', String(!code.hidden));
+    });
   const copy = document.querySelector<HTMLButtonElement>('[data-copy-code]');
   copy?.addEventListener('click', async () => {
     try {
@@ -255,10 +267,10 @@ const publisher = SEO_PUBLISHER.names[entityLocale(locale)].name;
   .first {
     order: -1;
   }
-  .community details {
+  .community .mobile-code {
     display: none;
   }
-  .community :is(button, summary),
+  .community :global(button),
   .community :global(a) {
     cursor: pointer;
     font-weight: 550;
@@ -268,17 +280,17 @@ const publisher = SEO_PUBLISHER.names[entityLocale(locale)].name;
     padding-block: 12px;
     min-height: 44px;
   }
-  .community details img {
+  .community .mobile-code img {
     margin: 12px auto;
   }
-  .community details a {
+  .community .mobile-code :global(a) {
     display: inline-block;
   }
   @media (max-width: 960px), (pointer: coarse) {
     .community .desktop-only {
       display: none;
     }
-    .community details {
+    .community .mobile-code {
       display: block;
     }
     .community.community {
