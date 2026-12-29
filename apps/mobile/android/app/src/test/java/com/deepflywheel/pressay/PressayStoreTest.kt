@@ -17,6 +17,19 @@ import org.junit.rules.TemporaryFolder
  * Pure JVM: `PressayStore` relies only on `java.io.File` and `org.json`, no Robolectric is required.
  */
 class PressayStoreTest {
+  @Test fun learningUndoFiltersPendingTermsAndPreservesExistingReadings() {
+    val entries = PressayLearning.entries(null, null)
+    val first = PressayLearning.prepare(entries, "Pressay", "Press say")!!
+    assertNull(PressayLearning.prepare(entries, "PRESSAY", "press SAY"))
+    val second = PressayLearning.prepare(entries, "Pressay", "Press way")!!
+    assertEquals("Press say", second.getJSONArray("previous").getString(0))
+    assertFalse(PressayLearning.matches(entries, first))
+    assertTrue(PressayLearning.matches(entries, second))
+    val undo = JSONObject().put("op", "undo").put("targets", JSONArray().put(first.getString("id")))
+    assertTrue(PressayLearning.entries(null, "$first\n$undo").isEmpty())
+    assertEquals("DeepFly…rkspace", PressayLearning.short("DeepFlywheelWorkspace"))
+  }
+
   @get:Rule
   val temporary = TemporaryFolder()
 

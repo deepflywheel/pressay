@@ -42,3 +42,12 @@
 
 "error_sign_in_required" = "请先打开 Pressay 登录";
 "error_data_sending_consent_required" = "使用语音前，请在 Pressay 确认数据发送";
+
+"learn_one" = "「{word}」已添加到词典";
+"learn_reading" = "已为「{word}」记住新读法";
+"learn_many" = "已添加 {count} 个词到词典";
+"learn_changes" = "已更新 {count} 个词条";
+"learn_undo" = "撤销";
+"learn_all" = "全部撤销";
+"learn_done" = "已撤销词典更改";
+"learn_failed" = "未能撤销，请到词典查看";

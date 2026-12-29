@@ -88,6 +88,7 @@ export const INVOKE_CHANNELS = [
   'updates:install',
 
   'alerts:get',
+  'alerts:hold',
   'alerts:run-action',
   'alerts:dismiss',
 ] as const;

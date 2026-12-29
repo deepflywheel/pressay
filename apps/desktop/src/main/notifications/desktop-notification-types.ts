@@ -29,13 +29,15 @@ interface DeliveryPayload {
  * Therefore, the `never` at the end of runAction immediately causes an error, and it is necessary to add the correct handler to compile successfully.
  */
 type AlertActionPayloads = {
-  readonly [A in AlertAction]: A extends 'copy-again' | 'copy-to-clipboard'
-    ? DeliveryPayload
-    : A extends 'view-recording'
-      ? { readonly recordingId: string }
-      : A extends 'delete-run'
-        ? { readonly historyId: string }
-        : never;
+  readonly [A in AlertAction]: A extends 'undo-learning'
+    ? { undo: () => boolean }
+    : A extends 'copy-again' | 'copy-to-clipboard'
+      ? DeliveryPayload
+      : A extends 'view-recording'
+        ? { readonly recordingId: string }
+        : A extends 'delete-run'
+          ? { readonly historyId: string }
+          : never;
 };
 
 type AlertActionBinding = {

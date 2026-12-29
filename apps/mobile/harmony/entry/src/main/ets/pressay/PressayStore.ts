@@ -14,6 +14,44 @@ import util from '@ohos.util';
 import type common from '@ohos.app.ability.common';
 import { HISTORY_DATE, HISTORY_STATUSES } from '../generated/PressayHistoryFormat.generated';
 
+interface LearningRow {
+  id: string;
+  word: string;
+  heardAs: string[];
+  deletedAt?: string | null;
+}
+interface LearningChange {
+  op: 'learn';
+  id: string;
+  word: string;
+  heardAs: string;
+  createdAt: string;
+  entryId?: string;
+  previous?: string[];
+}
+function readLearningLines(text: string): Record<string, unknown>[] {
+  const result: Record<string, unknown>[] = [];
+  for (const line of text.split('\n')) {
+    try {
+      const row = JSON.parse(line);
+      if (row && typeof row === 'object') result.push(row);
+    } catch {
+      continue;
+    }
+  }
+  return result;
+}
+function cancelledIds(lines: Record<string, unknown>[]): Set<string> {
+  const result = new Set<string>();
+  for (const line of lines)
+    if (line.op === 'undo' && Array.isArray(line.targets))
+      for (const id of line.targets) if (typeof id === 'string') result.add(id);
+  return result;
+}
+function learningKey(word: string): string {
+  return word.normalize('NFKC').trim().toLowerCase();
+}
+
 const FILE_DEVICE = 'device.json';
 const FILE_AUTH = 'auth.json';
 const FILE_KEYBOARD = 'keyboard.json';
@@ -412,6 +450,7 @@ export class PressayStore {
     }
     const key = (word: string): string => word.normalize('NFKC').toLowerCase();
     const seen = new Set(terms.map((term) => key(term.word)));
+    const cancelled = cancelledIds(readLearningLines(text));
     for (const line of text.split('\n')) {
       if (terms.length >= DICTIONARY_INJECTION_LIMIT) break;
       if (!line.trim()) continue;
@@ -421,7 +460,13 @@ export class PressayStore {
       } catch {
         continue;
       }
-      if (row.op !== 'learn' || typeof row.word !== 'string' || typeof row.createdAt !== 'string')
+      if (
+        !row ||
+        cancelled.has(String(row.id)) ||
+        row.op !== 'learn' ||
+        typeof row.word !== 'string' ||
+        typeof row.createdAt !== 'string'
+      )
         continue;
       if (!(Date.parse(row.createdAt) > since)) continue;
       const word = row.word.trim();
@@ -438,22 +483,117 @@ export class PressayStore {
    * line per candidate; the main app merges them into the dictionary idempotently by line id. Keeps the last
    * 200 lines (Android DICTIONARY_LOG_LINE_LIMIT).
    */
-  appendLearned(ownerId: string, candidates: { word: string; heardAs: string }[]): boolean {
-    if (candidates.length === 0 || this.authSnapshot().ownerId !== ownerId) return false;
+  private learningEntries(owner: string): Map<string, LearningRow> {
+    const file = this.readObject(this.dictionaryFile(owner));
+    const result = new Map<string, LearningRow>();
+    const entries = Array.isArray(file?.entries) ? (file.entries as LearningRow[]) : [];
+    for (const row of entries)
+      if (row && typeof row.word === 'string' && Array.isArray(row.heardAs))
+        result.set(learningKey(row.word), row);
+    const consumed = new Set(
+      Array.isArray(file?.keyboardLogConsumed) ? (file.keyboardLogConsumed as string[]) : [],
+    );
+    const lines = readLearningLines(this.readText(this.keyboardDictionaryLogFile(owner)) ?? '');
+    const cancelled = cancelledIds(lines);
+    for (const line of lines) {
+      if (
+        line.op !== 'learn' ||
+        typeof line.id !== 'string' ||
+        typeof line.word !== 'string' ||
+        typeof line.heardAs !== 'string'
+      )
+        continue;
+      const key = learningKey(line.word);
+      const old = result.get(key);
+      if (consumed.has(line.id)) {
+        if (
+          cancelled.has(line.id) &&
+          old &&
+          old.id === (line.entryId ?? line.id) &&
+          old.heardAs[old.heardAs.length - 1] === line.heardAs
+        ) {
+          if (Array.isArray(line.previous)) old.heardAs = line.previous as string[];
+          else old.deletedAt = String(line.createdAt);
+        }
+      } else if (!cancelled.has(line.id)) {
+        result.set(key, {
+          id: old?.id ?? line.id,
+          word: old?.word ?? line.word,
+          heardAs: [...(old?.heardAs ?? []), line.heardAs].slice(-3),
+        });
+      }
+    }
+    return result;
+  }
+
+  appendLearned(
+    ownerId: string,
+    candidates: { word: string; heardAs: string }[],
+  ): LearningChange[] {
+    if (!candidates.length || this.authSnapshot().ownerId !== ownerId) return [];
+    const entries = this.learningEntries(ownerId);
+    const changes: LearningChange[] = [];
+    for (const candidate of candidates) {
+      const key = learningKey(candidate.word);
+      const old = entries.get(key);
+      const form = candidate.heardAs.normalize('NFKC').trim();
+      if (
+        key === learningKey(form) ||
+        (old &&
+          !old.deletedAt &&
+          old.heardAs.some((value) => learningKey(value) === learningKey(form)))
+      )
+        continue;
+      const line: LearningChange = {
+        op: 'learn',
+        id: util.generateRandomUUID(false),
+        word: old?.word ?? candidate.word,
+        heardAs: form,
+        createdAt: new Date().toISOString(),
+      };
+      if (old) {
+        line.entryId = old.id;
+        if (!old.deletedAt) line.previous = old.heardAs;
+      }
+      changes.push(line);
+      entries.set(key, {
+        id: old?.id ?? line.id,
+        word: line.word,
+        heardAs: [...(old?.heardAs ?? []), form].slice(-3),
+      });
+    }
+    if (!changes.length) return [];
     const path = this.keyboardDictionaryLogFile(ownerId);
     const lines = (this.readText(path) ?? '').split('\n').filter((line) => line.trim());
-    for (const candidate of candidates) {
-      lines.push(
-        JSON.stringify({
-          op: 'learn',
-          id: util.generateRandomUUID(false),
-          word: candidate.word.slice(0, 80),
-          heardAs: candidate.heardAs.slice(0, 80),
-          createdAt: new Date().toISOString(),
-        }),
-      );
+    for (const change of changes) lines.push(JSON.stringify(change));
+    return this.writeAtomic(path, lines.slice(-DICTIONARY_LOG_LINE_LIMIT).join('\n') + '\n')
+      ? changes
+      : [];
+  }
+
+  undoLearning(owner: string, changes: LearningChange[]): boolean {
+    if (this.authSnapshot().ownerId !== owner) return false;
+    const entries = this.learningEntries(owner);
+    for (const line of changes) {
+      const row = entries.get(learningKey(line.word));
+      if (
+        !row ||
+        row.deletedAt ||
+        row.word !== line.word ||
+        row.id !== (line.entryId ?? line.id) ||
+        row.heardAs[row.heardAs.length - 1] !== line.heardAs
+      )
+        return false;
     }
-    return this.writeAtomic(path, `${lines.slice(-DICTIONARY_LOG_LINE_LIMIT).join('\n')}\n`);
+    return this.appendDictionaryUsage(
+      owner,
+      JSON.stringify({
+        op: 'undo',
+        id: util.generateRandomUUID(false),
+        targets: changes.map((line) => line.id),
+        createdAt: new Date().toISOString(),
+      }),
+    );
   }
 
   /**

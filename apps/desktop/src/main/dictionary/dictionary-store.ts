@@ -269,16 +269,16 @@ class DictionaryStore extends EventEmitter {
       : { entries: this.list(), status: 'unchanged' };
   }
 
-  /**
-   * Directly learned words from observation window entered the dictionary: Source `learned`
-   * Misheard form refers to the form of a word that is replaced, with the number of uses starting from 0. Words that already exist after normalization are not duplicated in the dictionary, nor are they reissued.
-   * Silently complete the misheard form. Return to the truly newly learned entries (including those revived), and the caller will reply to each entry individually.
-   */
+  /** Notify only after the local write. The inverse stays in the main process. */
   learn(
     candidates: readonly { readonly word: string; readonly heardAs: string }[],
     nowIso: string = new Date().toISOString(),
   ): { readonly id: string; readonly word: string }[] {
     let rows = this.rows();
+    const guard = ownerEpoch.guard();
+    const before = new Map(
+      rows.filter((row) => row.deletedAt === null).map((row) => [row.id, row]),
+    );
     const learned: { id: string; word: string }[] = [];
     let changed = false;
     for (const candidate of candidates) {
@@ -300,7 +300,63 @@ class DictionaryStore extends EventEmitter {
         changed = true;
       }
     }
-    if (changed) this.commit(rows);
+    if (changed && guard.valid() && this.filePath !== null) {
+      this.commit(rows);
+      if (!guard.valid()) return [];
+      const changes = rows.flatMap((row) => {
+        if (row.deletedAt !== null) return [];
+        const prior = before.get(row.id);
+        if (prior && prior.heardAs === row.heardAs) return [];
+        return [
+          {
+            id: row.id,
+            word: row.word,
+            prior: prior?.heardAs,
+            after: row.heardAs,
+            source: row.source,
+            createdAt: row.createdAt,
+            pinned: row.pinned,
+          },
+        ];
+      });
+      if (changes.length)
+        this.emit(
+          'learned',
+          changes.map((change) => ({
+            word: change.word,
+            reading: change.prior ? change.after.at(-1) : undefined,
+          })),
+          () => {
+            if (!guard.valid()) return false;
+            let next = this.rows();
+            for (const change of changes) {
+              const row = next.find((item) => item.id === change.id);
+              if (
+                !row ||
+                row.deletedAt !== null ||
+                row.word !== change.word ||
+                row.pinned !== change.pinned ||
+                row.createdAt !== change.createdAt ||
+                row.source !== change.source ||
+                JSON.stringify(row.heardAs) !== JSON.stringify(change.after)
+              )
+                return false;
+              const modifiedAt = new Date(
+                Math.max(Date.now(), Date.parse(row.modifiedAt) + 1),
+              ).toISOString();
+              next = change.prior
+                ? next.map((item) =>
+                    item === row
+                      ? { ...row, heardAs: change.prior!, modifiedAt, revision: null }
+                      : item,
+                  )
+                : deleteDictionaryEntries(next, [row.id], modifiedAt);
+            }
+            this.commit(next);
+            return true;
+          },
+        );
+    }
     return learned;
   }
 

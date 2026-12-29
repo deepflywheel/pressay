@@ -69,13 +69,17 @@ export class NotificationScheduler<Id extends string, Content> {
     return difference !== 0 ? difference < 0 : a.seq > b.seq;
   }
 
-  current(): NotificationEntry<Id, Content> | null {
-    if (this.fifo[0]) return this.fifo[0];
+  current(
+    defer?: (entry: NotificationEntry<Id, Content>) => boolean,
+    interrupts?: (entry: NotificationEntry<Id, Content>) => boolean,
+  ): NotificationEntry<Id, Content> | null {
+    const first = defer ? this.fifo.find((entry) => !defer(entry)) : this.fifo[0];
+    if (first) return first;
     let best: NotificationEntry<Id, Content> | null = null;
     for (const entry of this.states.values()) {
       if (!best || this.outranks(entry, best)) best = entry;
     }
-    return best;
+    return best && interrupts?.(best) ? best : (this.fifo[0] ?? best);
   }
 
   find(instanceId: string): NotificationEntry<Id, Content> | null {

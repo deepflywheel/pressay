@@ -860,3 +860,79 @@ enum PressayRunStore {
     }
   }
 }
+
+/// Read-only projection of the host snapshot and outstanding keyboard changes.
+enum KeyboardLearning {
+  struct Entry {
+    let id: String
+    let word: String
+    let forms: [String]
+    let deleted: Bool
+  }
+
+  struct Change {
+    let id: String
+    let word: String
+    let form: String
+    let old: Entry?
+    var previous: [String]? { old?.deleted == false ? old?.forms : nil }
+    var label: String { (previous == nil ? "" : short(form) + " → ") + short(word) }
+    var line: [String: Any] {
+      var row: [String: Any] = ["op": "learn", "id": id, "word": word, "heardAs": form,
+                                "createdAt": PressayRunStore.isoNow()]
+      row["entryId"] = old?.id
+      row["previous"] = previous
+      return row
+    }
+    func matches(_ entries: [String: Entry]) -> Bool {
+      guard let row = entries[key(word)] else { return false }
+      return !row.deleted && row.id == (old?.id ?? id) && row.word == word && row.forms.last == form
+    }
+  }
+
+  static func key(_ text: String) -> String {
+    text.precomposedStringWithCompatibilityMapping.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+  }
+
+  static func short(_ word: String) -> String {
+    word.count > 14 ? String(word.prefix(7)) + "…" + String(word.suffix(7)) : word
+  }
+
+  static func prepare(_ word: String, _ heardAs: String, entries: inout [String: Entry]) -> Change? {
+    let old = entries[key(word)]
+    let form = heardAs.precomposedStringWithCompatibilityMapping.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard key(word) != key(form), old?.deleted != false || old?.forms.contains(where: { key($0) == key(form) }) != true else { return nil }
+    let change = Change(id: UUID().uuidString.lowercased(), word: old?.word ?? word, form: form, old: old)
+    entries[key(word)] = Entry(id: old?.id ?? change.id, word: change.word,
+                               forms: Array(((old?.forms ?? []) + [form]).suffix(3)), deleted: false)
+    return change
+  }
+
+  static func snapshot(_ owner: String) -> [String: Entry] {
+    let file = PressayStore.readObject(PressayStore.dictionaryURL(ownerId: owner))
+    let consumed = Set(file?["keyboardLogConsumed"] as? [String] ?? [])
+    var result: [String: Entry] = [:]
+    for row in file?["entries"] as? [[String: Any]] ?? [] {
+      guard let word = row["word"] as? String, let id = row["id"] as? String else { continue }
+      result[key(word)] = Entry(id: id, word: word, forms: row["heardAs"] as? [String] ?? [], deleted: row["deletedAt"] is String)
+    }
+    let log = PressayStore.readText(PressayStore.keyboardDictionaryLogURL(ownerId: owner)) ?? ""
+    let lines = log.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+    let cancelled = Set(lines.filter { $0["op"] as? String == "undo" }.flatMap { $0["targets"] as? [String] ?? [] })
+    for line in lines {
+      guard line["op"] as? String == "learn", let id = line["id"] as? String,
+            let word = line["word"] as? String, let form = line["heardAs"] as? String else { continue }
+      let old = result[key(word)]
+      if consumed.contains(id) {
+        if cancelled.contains(id), let old, old.id == (line["entryId"] as? String ?? id), old.forms.last == form {
+          let previous = line["previous"] as? [String]
+          result[key(word)] = Entry(id: old.id, word: word, forms: previous ?? [], deleted: previous == nil)
+        }
+      } else if !cancelled.contains(id) {
+        result[key(word)] = Entry(id: old?.id ?? id, word: old?.word ?? word,
+                                  forms: Array(((old?.forms ?? []) + [form]).suffix(3)), deleted: false)
+      }
+    }
+    return result
+  }
+}

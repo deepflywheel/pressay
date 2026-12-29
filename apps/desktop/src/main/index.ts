@@ -10,6 +10,7 @@ import { profileInputCoordinator } from '@runtime-profile-input-coordinator';
 import { registerIpcHandlers, wireStateBroadcasts } from './ipc/register.js';
 import { configureRuntimeProfile, isHostNeutralRuntime } from './runtime/runtime-profile.js';
 import { recordAppActivity } from './telemetry/activity-events.js';
+import { dictionaryStore } from './dictionary/dictionary-store.js';
 import { desktopNotifications } from './notifications/desktop-notifications.js';
 import { setupApplicationMenu } from './shell/app-menu.js';
 import { authStore } from './account/auth-store.js';
@@ -79,6 +80,10 @@ let pendingDeepLink: string | null = deepLinkProtocol
   : null;
 let globalInputWaitTimer: NodeJS.Timeout | null = null;
 let globalInputRuntimeStarted = false;
+dictionaryStore.on('learned', (changes, undo) => desktopNotifications.showLearning(changes, undo));
+dictionaryStore.on('changed', (origin) => {
+  if (origin === 'owner') desktopNotifications.clearLearning();
+});
 let desktopNotificationsWatching = false;
 let shuttingDown = false;
 /** Last time the wireAuthNavigation cleanup was completed; the website requires waiting for it to finish before saving the new session. */

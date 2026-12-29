@@ -28,6 +28,17 @@ private func pictureInPictureContentType(of adapter: NSObject, selectorName: Str
 }
 
 final class PressayNativeSemanticsTests: XCTestCase {
+  func testLearningUndoGuardsAndDuplicateReadings() throws {
+    var entries: [String: KeyboardLearning.Entry] = [:]
+    let first = try XCTUnwrap(KeyboardLearning.prepare("Pressay", "Press say", entries: &entries))
+    XCTAssertNil(KeyboardLearning.prepare("PRESSAY", "press SAY", entries: &entries))
+    let second = try XCTUnwrap(KeyboardLearning.prepare("Pressay", "Press way", entries: &entries))
+    XCTAssertEqual(second.previous, ["Press say"])
+    XCTAssertFalse(first.matches(entries))
+    XCTAssertTrue(second.matches(entries))
+    XCTAssertEqual(KeyboardLearning.short("DeepFlywheelWorkspace"), "DeepFly…rkspace")
+  }
+
   func test写入失败保留原件并锁定旧设置直到重试成功() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }

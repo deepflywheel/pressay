@@ -370,10 +370,7 @@ export class DictionaryObservation {
     if (!guard.valid()) return 'signed_out';
     const learned = dictionaryStore.learn(result.data.candidates);
     this.lastLearnedCount = learned.length;
-    // Learned words and silent misheard-form additions are local commits; they reach the account through
-    // the debounced sync entry. Nothing changed means nothing to sync.
     if (learned.length === 0) return 'nothing_learned';
-    // Learn and enter the dictionary immediately, no receipt required: Users see and delete it on the dictionary page.
     return 'learned';
   }
 }

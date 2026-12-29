@@ -27,6 +27,7 @@ describe('独立通知窗的键盘与读屏上下文', () => {
         onChanged: () => () => undefined,
       },
       alerts: {
+        hold: vi.fn(async () => {}),
         runAction: () => Promise.resolve(),
         dismiss: () => Promise.resolve(),
       },
@@ -48,6 +49,31 @@ describe('独立通知窗的键盘与读屏上下文', () => {
     (
       globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
     ).IS_REACT_ACT_ENVIRONMENT = false;
+  });
+
+  it('renders one localized learning action without a close button and pauses on focus', async () => {
+    const user = userEvent.setup();
+    const run = vi.spyOn(window.pressay.alerts, 'runAction');
+    await act(async () => {
+      root.render(
+        createElement(AlertBubble, {
+          alert: {
+            id: ALERT_IDS.learning,
+            instanceId: 'learning-1',
+            title: { key: 'alert.learn_one', values: { word: 'Pressay' } },
+            actions: [{ labelKey: 'action.learn_undo', action: 'undo-learning' }],
+          },
+        }),
+      );
+    });
+    expect(host.textContent).toContain('“Pressay” added to dictionary');
+    expect(host.querySelectorAll('button')).toHaveLength(1);
+    const button = host.querySelector('button')!;
+    expect(button.textContent).toBe('Undo');
+    await act(async () => button.focus());
+    expect(window.pressay.alerts.hold).toHaveBeenCalledWith('learning-1', true);
+    await act(async () => user.keyboard('{Enter}'));
+    expect(run).toHaveBeenCalledWith('undo-learning', ALERT_IDS.learning, 'learning-1');
   });
 
   it('fallback 为独立中性非模态通知，只显示等待文案且不抢焦点', async () => {

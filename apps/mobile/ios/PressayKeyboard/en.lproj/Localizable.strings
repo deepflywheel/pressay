@@ -42,3 +42,12 @@
 
 "error_sign_in_required" = "Open Pressay and sign in first";
 "error_data_sending_consent_required" = "Confirm data sharing in Pressay to use voice";
+
+"learn_one" = "“{word}” added to dictionary";
+"learn_reading" = "New pronunciation for “{word}”";
+"learn_many" = "Added {count} words to dictionary";
+"learn_changes" = "Updated {count} dictionary entries";
+"learn_undo" = "Undo";
+"learn_all" = "Undo all";
+"learn_done" = "Dictionary change undone";
+"learn_failed" = "Could not undo. Check dictionary.";

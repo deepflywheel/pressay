@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  deleteDictionaryEntries,
   normalizeDictionaryWord,
   noteDictionaryWordUsage,
   observeDictionaryHeardAs,
@@ -25,6 +26,8 @@ export const DICTIONARY_LEARNED_LINE_SCHEMA = z
     /** The misheard form observed this time (the writing that was replaced in the text). */
     heardAs: z.string().min(1).max(80),
     createdAt: z.string().datetime(),
+    previous: z.array(z.string().max(80)).max(3).optional(),
+    entryId: z.string().min(1).max(64).optional(),
   })
   .passthrough();
 export type DictionaryLearnedLine = z.infer<typeof DICTIONARY_LEARNED_LINE_SCHEMA>;
@@ -52,7 +55,15 @@ export const DICTIONARY_USED_LINE_SCHEMA = z
   .passthrough();
 export type DictionaryUsedLine = z.infer<typeof DICTIONARY_USED_LINE_SCHEMA>;
 
+const undoSchema = z.object({
+  op: z.literal('undo'),
+  id: z.string().min(1).max(64),
+  targets: z.array(z.string().min(1).max(64)).min(1).max(3),
+  createdAt: z.string().datetime(),
+});
+
 export type DictionaryLogLine =
+  | { readonly kind: 'undo'; readonly line: z.infer<typeof undoSchema> }
   | { readonly kind: 'learn'; readonly line: DictionaryLearnedLine }
   | { readonly kind: 'use'; readonly line: DictionaryUsedLine }
   /** Unreadable lines: Retained as is, written back as it was when the keyboard was compressed. */
@@ -77,6 +88,11 @@ export function parseDictionaryLog(text: string | null | undefined): DictionaryL
     const learned = DICTIONARY_LEARNED_LINE_SCHEMA.safeParse(json);
     if (learned.success) {
       lines.push({ kind: 'learn', line: learned.data });
+      continue;
+    }
+    const undo = undoSchema.safeParse(json);
+    if (undo.success) {
+      lines.push({ kind: 'undo', line: undo.data });
       continue;
     }
     const used = DICTIONARY_USED_LINE_SCHEMA.safeParse(json);
@@ -158,12 +174,44 @@ export function applyDictionaryLog(
   let changed = false;
   const seen = new Set(consumed);
   const present: string[] = [];
-  for (const item of parseDictionaryLog(log)) {
+  const items = parseDictionaryLog(log);
+  // An unmerged pair cancels before insertion (and before any capacity eviction).
+  const cancelled = new Set(
+    items.flatMap((item) => (item.kind === 'undo' ? item.line.targets : [])),
+  );
+  const learns = new Map<string, DictionaryLearnedLine>();
+  for (const item of items) {
+    if (item.kind === 'learn') learns.set(item.line.id, item.line);
     if (item.kind === 'unreadable') continue;
     const lineId = item.line.id;
     if (!present.includes(lineId)) present.push(lineId);
     if (seen.has(lineId)) continue;
     seen.add(lineId);
+    if (item.kind === 'undo') {
+      for (const id of [...item.line.targets].reverse()) {
+        const learned = learns.get(id);
+        if (!learned || !consumed.includes(id)) continue;
+        const row = next.find((r) => r.id === (learned.entryId ?? id));
+        if (!row || row.deletedAt !== null || row.word !== learned.word) continue;
+        const modifiedAt = new Date(
+          Math.max(Date.parse(item.line.createdAt), Date.parse(row.modifiedAt) + 1),
+        ).toISOString();
+        if (learned.previous) {
+          const after = [...learned.previous, learned.heardAs].slice(-3);
+          if (JSON.stringify(row.heardAs) !== JSON.stringify(after)) continue;
+          next = next.map((r) =>
+            r.id === row.id ? { ...r, heardAs: learned.previous!, modifiedAt, revision: null } : r,
+          );
+        } else {
+          if (row.source !== 'learned' || row.createdAt !== learned.createdAt || row.pinned)
+            continue;
+          next = deleteDictionaryEntries(next, [row.id], modifiedAt);
+        }
+        changed = true;
+      }
+      continue;
+    }
+    if (item.kind === 'learn' && cancelled.has(lineId)) continue;
     if (item.kind === 'use') {
       const used = noteDictionaryWordUsage(next, item.line.words, item.line.usedAt);
       if (used) {

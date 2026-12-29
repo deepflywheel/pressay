@@ -180,6 +180,9 @@ export function registerIpcHandlers(onSignedIn?: () => void): void {
 
   /* ------------------------------ alerts ------------------------------ */
   handle('alerts:get', () => desktopNotifications.current());
+  handle('alerts:hold', (_event, id: string, held: boolean) =>
+    desktopNotifications.holdLearning(id, held),
+  );
   handle('alerts:run-action', (_event, action: never, alertId: AlertId, instanceId: string) =>
     desktopNotifications.runAction(action, alertId, instanceId),
   );

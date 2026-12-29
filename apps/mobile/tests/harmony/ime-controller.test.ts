@@ -429,6 +429,7 @@ describe('HarmonyOS manual clipboard fallback', () => {
     Object.assign(fixture.controller, {
       keyboardVisible: true,
       notice: null,
+      waitingLearning: [],
       noticeTimer: null,
       versionNotice: null,
       noticeSeq: 0,
@@ -436,6 +437,31 @@ describe('HarmonyOS manual clipboard fallback', () => {
     });
     return fixture;
   }
+
+  it('resumes a learning receipt after delivery and rejects stale actions', async () => {
+    const { controller } = await visible();
+    vi.useFakeTimers();
+    try {
+      const perform = vi.fn();
+      controller.showNotice('Pressay', 'info', 'learning', { label: 'Undo', perform });
+      const id = controller.notice.id;
+      vi.advanceTimersByTime(2000);
+      controller.showNotice('Copy', 'info', 'delivery');
+      controller.noticeAction(id);
+      expect(perform).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(5000);
+      expect(controller.notice.id).toBe(id);
+      vi.advanceTimersByTime(2999);
+      expect(controller.notice.id).toBe(id);
+      vi.advanceTimersByTime(1);
+      expect(controller.notice).toBeNull();
+      controller.noticeAction(id);
+      expect(perform).not.toHaveBeenCalled();
+    } finally {
+      controller.clearAllNotices();
+      vi.useRealTimers();
+    }
+  });
 
   it('宿主同步拒绝写入时也给出复制操作', async () => {
     const { controller, done, insertText } = await visible();

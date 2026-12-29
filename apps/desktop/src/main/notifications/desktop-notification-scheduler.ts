@@ -1,4 +1,5 @@
 import {
+  ALERT_IDS,
   alertDurationMs,
   alertSpec,
   ALERT_TIER_ORDER,
@@ -19,6 +20,7 @@ export class DesktopNotificationScheduler {
       presentation: FloatingBarAlert | null,
       entry: ActiveAlert | null,
     ) => void,
+    private readonly eligible: (entry: ActiveAlert) => boolean = () => true,
   ) {
     this.queue = new NotificationScheduler(
       (id) => ({
@@ -31,9 +33,26 @@ export class DesktopNotificationScheduler {
     );
   }
 
+  private held: string | null = null;
+  holdLearning(id: string, held: boolean): void {
+    const entry = this.selectedEntry();
+    if (entry?.id !== ALERT_IDS.learning || entry.instanceId !== id || !entry.content.action)
+      return;
+    this.held = held ? id : null;
+    this.queue.reconcileTimer(held ? null : entry);
+  }
+  finishLearning(id: string, ok: boolean): void {
+    this.queue.pause();
+    this.held = null;
+    this.queue.update(id, { title: { key: ok ? 'alert.learn_done' : 'alert.learn_conflict' } });
+    const entry = this.queue.find(id);
+    if (entry) entry.remainingMs = ok ? 2400 : 5000;
+    this.broadcast();
+  }
   broadcast(): void {
     const current = this.selectedEntry();
-    if (this.queue.reconcileTimer(current)) return;
+    if (current?.instanceId !== this.held) this.held = null;
+    if (this.queue.reconcileTimer(this.held ? null : current)) return;
     this.publish(current ? this.render(current) : null, current);
   }
 
@@ -94,7 +113,10 @@ export class DesktopNotificationScheduler {
   }
 
   selectedEntry(): ActiveAlert | null {
-    return this.queue.current();
+    return this.queue.current(
+      (entry) => entry.id === ALERT_IDS.learning,
+      (entry) => alertSpec(entry.id).tier === 'blocking' && this.eligible(entry),
+    );
   }
 
   post(id: AlertId, content: AlertContent): string | null {

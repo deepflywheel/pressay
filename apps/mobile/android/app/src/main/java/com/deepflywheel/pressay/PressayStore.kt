@@ -345,17 +345,18 @@ class PressayStore(private val root: File) {
     return terms
   }
 
+  internal fun learningEntries(owner: String) = PressayLearning.entries(
+    readObject(dictionaryFile(owner)), readLog(keyboardDictionaryLogFile(owner))
+  )
+
   /** Words learned from the word log (word form → misheard form); only rows with `createdAt` later than [learnedAfterMs] are included, and rows with unreadable times are retained. */
   fun learnedTerms(ownerId: String, learnedAfterMs: Long = 0L): List<Pair<String, String>> {
     val text = readLog(keyboardDictionaryLogFile(ownerId)) ?: return emptyList()
     val learned = LinkedHashMap<String, Triple<String, String, String>>()
-    for (raw in text.split('\n')) {
-      if (raw.isBlank()) continue
-      val line = try {
-        JSONObject(raw)
-      } catch (_: Throwable) {
-        continue
-      }
+    val lines = PressayLearning.lines(text)
+    val cancelled = PressayLearning.cancelled(lines)
+    for (line in lines) {
+      if (line.optString("id") in cancelled) continue
       val word = line.optString("word").trim()
       if (word.isEmpty()) continue
       val learnedAtMs = parseIsoMillis(line.optString("createdAt"))

@@ -62,8 +62,9 @@ export function networkSettingsUriForPlatform(platform: NodeJS.Platform): string
  * Queuing, instance identity, and timing are managed by DesktopNotificationScheduler and its shared kernel.
  */
 export class DesktopNotifications extends EventEmitter {
-  private readonly scheduler = new DesktopNotificationScheduler((presentation, current) =>
-    this.publish(presentation, current),
+  private readonly scheduler = new DesktopNotificationScheduler(
+    (presentation, current) => this.publish(presentation, current),
+    (entry) => this.alertOnScreen(entry),
   );
   private networkTimer: NodeJS.Timeout | null = null;
   private networkDemand = false;
@@ -885,6 +886,58 @@ export class DesktopNotifications extends EventEmitter {
 
   /* ----------------------------- Action Execution ----------------------------- */
 
+  clearLearning(): void {
+    this.dismiss(ALERT_IDS.learning);
+  }
+  holdLearning(id: string, held: boolean): void {
+    this.scheduler.holdLearning(id, held);
+  }
+  showLearning(changes: { word: string; reading?: string }[], undo: () => boolean): void {
+    const short = (word: string) => {
+      const chars = Array.from(word);
+      return chars.length > 14 ? chars.slice(0, 7).join('') + '…' + chars.slice(-7).join('') : word;
+    };
+    const first = changes[0];
+    if (!first) return;
+    const many = changes.length > 1;
+    const title: AlertContent['title'] = many
+      ? {
+          key: changes.some((c) => c.reading) ? 'alert.learn_changes' : 'alert.learn_many',
+          values: { count: changes.length },
+        }
+      : {
+          key: first.reading ? 'alert.learn_reading' : 'alert.learn_one',
+          values: { word: short(first.word) },
+        };
+    const description: AlertContent['description'] = many
+      ? {
+          key: 'alert.learn_list',
+          values: {
+            words: {
+              kind: 'list',
+              items: changes.map((c) =>
+                c.reading ? short(c.reading) + ' → ' + short(c.word) : short(c.word),
+              ),
+            },
+          },
+        }
+      : first.reading
+        ? {
+            key: 'alert.learn_pair',
+            values: { reading: short(first.reading), word: short(first.word) },
+          }
+        : undefined;
+    this.post(ALERT_IDS.learning, {
+      title,
+      description,
+      action: {
+        action: 'undo-learning',
+        labelKey: many ? 'action.learn_all' : 'action.learn_undo',
+        payload: { undo },
+      },
+    });
+  }
+
   async runAction(action: AlertAction, alertId: AlertId, instanceId: string): Promise<void> {
     const entry = this.selectedEntry();
     const binding = entry?.content.action;
@@ -964,6 +1017,11 @@ export class DesktopNotifications extends EventEmitter {
           );
           if (this.scheduler.removeInstance(instanceId)) this.broadcast();
           return;
+        case 'undo-learning': {
+          const ok = binding.payload.undo();
+          this.scheduler.finishLearning(instanceId, ok);
+          return;
+        }
         case 'delete-run':
           await removeHistoryEntry(binding.payload.historyId);
           if (this.scheduler.removeInstance(instanceId)) this.broadcast();
@@ -974,6 +1032,10 @@ export class DesktopNotifications extends EventEmitter {
         }
       }
     } catch {
+      if (binding.action === 'undo-learning') {
+        this.scheduler.finishLearning(instanceId, false);
+        return;
+      }
       this.scheduler.markActionFailed(instanceId, {
         key: binding.action === 'delete-run' ? 'alert.delete_failed' : 'alert.action_failed',
       });
