@@ -305,7 +305,14 @@ describe('移动端账户存储与历史', () => {
     expect(body(voice, 'private fun rejectIncomplete()')).toContain(
       'fail(serviceFailureMessage())',
     );
-    expect(voice.match(/recordings\.updateLater\(/gu)).toHaveLength(1);
+    // A cancellation marker and a bounded diagnostic snapshot both use the nonblocking queue.
+    expect(voice.match(/recordings\.updateLater\(/gu)).toHaveLength(2);
+    expect(voice).toContain('recordings.updateLater(runId, JSONObject().put("cancelled", true))');
+    expect(voice).toContain('recordings.updateLater(runId, JSONObject().put("diagnostics",');
+    expect(voice).toContain(
+      'localRecording && snapshot.runDiagnostics != null && runAuthSnapshot == store.authSnapshot()',
+    );
+    expect(store).toMatch(/private val patchable = setOf\([^)]*"diagnostics"/u);
     // A run confirmed silent leaves no history: its recording is removed through the queued entrance.
     expect(body(voice, 'private fun discardSilentRecording()')).toContain(
       'recordings.removeLater(id)',

@@ -2178,7 +2178,7 @@ class PressayVoiceClient(
   fun historyDiagnostics() = asrDiagnostics.snapshot()
 
   fun asrDiagnosticsSnapshot(): PressayAsrDiagnostics.Snapshot = asrDiagnostics.freeze().also { snapshot ->
-    if (snapshot.runDiagnostics != null && runAuthSnapshot == store.authSnapshot()) runCatching {
+    if (localRecording && snapshot.runDiagnostics != null && runAuthSnapshot == store.authSnapshot()) runCatching {
       recordings.updateLater(runId, JSONObject().put("diagnostics", snapshot.putInto(JSONObject().put("schemaVersion", 1))))
     }
   }
