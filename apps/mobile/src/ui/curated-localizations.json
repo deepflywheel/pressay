@@ -2296,5 +2296,77 @@
     "en": "Exit practice",
     "zhHant": "退出練習",
     "provenance": "curated"
+  },
+  "mobile.contact.wechat": {
+    "zhCN": "微信交流群",
+    "en": "WeChat community",
+    "zhHant": "微信交流群",
+    "provenance": "curated"
+  },
+  "mobile.contact.discord": {
+    "zhCN": "加入 Discord",
+    "en": "Join Discord",
+    "zhHant": "加入 Discord",
+    "provenance": "curated"
+  },
+  "mobile.contact.mail": {
+    "zhCN": "邮件联系",
+    "en": "Email us",
+    "zhHant": "郵件聯絡",
+    "provenance": "curated"
+  },
+  "mobile.contact.copy": {
+    "zhCN": "复制邮箱",
+    "en": "Copy email address",
+    "zhHant": "複製電子郵件地址",
+    "provenance": "curated"
+  },
+  "mobile.contact.copied": {
+    "zhCN": "已复制邮箱",
+    "en": "Email address copied",
+    "zhHant": "已複製電子郵件地址",
+    "provenance": "curated"
+  },
+  "mobile.contact.save": {
+    "zhCN": "保存二维码到相册",
+    "en": "Save QR code to photos",
+    "zhHant": "儲存 QR Code 到相簿",
+    "provenance": "curated"
+  },
+  "mobile.contact.open": {
+    "zhCN": "打开微信",
+    "en": "Open WeChat",
+    "zhHant": "開啟微信",
+    "provenance": "curated"
+  },
+  "mobile.contact.legacy": {
+    "zhCN": "请截屏后打开微信「扫一扫」，从相册选择截图。",
+    "zhHant": "請截圖後開啟微信「掃一掃」，從相簿選取截圖。",
+    "en": "Take a screenshot, open Scan in WeChat and select the screenshot from your photos.",
+    "provenance": "curated"
+  },
+  "mobile.contact.guide": {
+    "zhCN": "保存二维码后，打开微信「扫一扫」，从相册选择这张图片。",
+    "en": "Save the code, then open Scan in WeChat and select the image from your photos.",
+    "zhHant": "儲存 QR Code 後，開啟微信「掃一掃」，從相簿選取這張圖片。",
+    "provenance": "curated"
+  },
+  "mobile.contact.failed": {
+    "zhCN": "未能完成操作，请重试。",
+    "en": "Couldn’t complete this action. Try again.",
+    "zhHant": "無法完成操作，請重試。",
+    "provenance": "curated"
+  },
+  "mobile.contact.screenshot": {
+    "zhCN": "未能保存，请截屏后在微信「扫一扫」中选择截图。",
+    "en": "Couldn’t save. Take a screenshot and select it in WeChat Scan.",
+    "zhHant": "無法儲存，請截圖後在微信「掃一掃」中選取截圖。",
+    "provenance": "curated"
+  },
+  "mobile.contact.back": {
+    "zhCN": "返回联系方式",
+    "en": "Back to contact options",
+    "zhHant": "返回聯絡方式",
+    "provenance": "curated"
   }
 }

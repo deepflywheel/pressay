@@ -58,6 +58,7 @@ public:
         ARK_ASYNC_METHOD_METADATA(updateKeyboardVoiceTiming, 2),
         ARK_ASYNC_METHOD_METADATA(updateKeyboardVoiceLive, 2),
         ARK_ASYNC_METHOD_METADATA(countWords, 1),
+        ARK_ASYNC_METHOD_METADATA(saveCommunityCode, 1),
         ARK_ASYNC_METHOD_METADATA(copyText, 1),
         ARK_ASYNC_METHOD_METADATA(shareText, 2),
         ARK_ASYNC_METHOD_METADATA(createOAuthSecrets, 0),

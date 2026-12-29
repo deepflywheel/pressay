@@ -24,7 +24,34 @@ vi.mock('@ohos.security.cryptoFramework', () => ({}));
 vi.mock('@ohos.i18n', () => ({}));
 vi.mock('@ohos.inputMethod', () => ({}));
 vi.mock('@ohos.pasteboard', () => ({}));
-vi.mock('@ohos.util', () => ({}));
+const photo = vi.hoisted(() => ({
+  showAssetsCreationDialog: vi.fn(),
+  release: vi.fn(),
+  unlinkSync: vi.fn(),
+  writeSync: vi.fn(),
+}));
+vi.mock('@ohos.util', () => ({
+  default: {
+    Base64Helper: class {
+      decodeSync(value: string) {
+        return Uint8Array.from(Buffer.from(value, 'base64'));
+      }
+    },
+  },
+}));
+vi.mock('@kit.CoreFileKit', () => ({
+  fileUri: { getUriFromPath: (path: string) => 'file://' + path },
+  fileIo: {
+    OpenMode: { CREATE: 1, WRITE_ONLY: 2, TRUNC: 4 },
+    openSync: (path: string) => ({ fd: path }),
+    closeSync: vi.fn(),
+    writeSync: photo.writeSync,
+    unlinkSync: photo.unlinkSync,
+  },
+}));
+vi.mock('@kit.MediaLibraryKit', () => ({
+  photoAccessHelper: { getPhotoAccessHelper: () => photo, PhotoType: { IMAGE: 1 } },
+}));
 vi.mock('@kit.RemoteCommunicationKit', () => ({}));
 vi.mock('@kit.ShareKit', () => ({}));
 vi.mock('@kit.ArkData', () => ({}));
@@ -42,10 +69,11 @@ async function browser() {
     await import(modulePath);
   const openLink = vi.fn(async () => undefined);
   const runtime = new PressayMobileRuntimeModule({
-    uiAbilityContext: { openLink, abilityInfo: { bundleName: 'test' } },
+    uiAbilityContext: { cacheDir: '/cache', openLink, abilityInfo: { bundleName: 'test' } },
     rnInstance: { emitDeviceEvent: vi.fn() },
   });
   return {
+    save: () => runtime.saveCommunityCode('iVBORw=='),
     openLink,
     start: (flow: string): Promise<string | null> =>
       runtime.openBrowserSignIn(
@@ -144,4 +172,21 @@ describe('鸿蒙系统浏览器登录回跳', () => {
       await expect(result).resolves.toBe(uri);
     },
   );
+});
+
+it('writes the PNG only to an approved photo URI and cleans up on cancellation', async () => {
+  const app = await browser();
+  photo.showAssetsCreationDialog
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce(['photo://approved']);
+  await expect(app.save()).rejects.toThrow('cancelled');
+  expect(photo.writeSync).toHaveBeenCalledTimes(1);
+  await app.save();
+  expect(photo.writeSync).toHaveBeenLastCalledWith(
+    'photo://approved',
+    new Uint8Array([137, 80, 78, 71]).buffer,
+  );
+  expect(photo.release).toHaveBeenCalledTimes(2);
+  expect(photo.unlinkSync).toHaveBeenCalledTimes(2);
+  listeners.clear();
 });

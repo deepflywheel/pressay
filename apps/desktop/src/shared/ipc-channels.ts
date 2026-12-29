@@ -9,6 +9,7 @@
 export const INVOKE_CHANNELS = [
   'app:get-version',
   'app:restart',
+  'app:copy-community-code',
   'app:open-external',
   'app:quit',
 

@@ -1,2 +1,3 @@
 "CFBundleDisplayName" = "Pressay";
+"NSPhotoLibraryAddUsageDescription" = "Save the WeChat community QR code to your photos so you can scan it in WeChat.";
 "NSMicrophoneUsageDescription" = "Pressay uses the microphone only for voice input you start. While idle, Pressay does not read, save, transcribe, or send audio.";

@@ -13,6 +13,8 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
+import android.content.ContentValues
+import android.provider.MediaStore
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -753,6 +755,35 @@ class PressayMobileRuntimeModule(private val context: ReactApplicationContext) :
   @ReactMethod
   fun countWords(text: String, promise: Promise) {
     promise.resolve(PressayWordCount.count(text))
+  }
+
+  @ReactMethod
+  fun saveCommunityCode(png: String, promise: Promise) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      promise.reject("legacy_storage", "Use a screenshot on older Android versions")
+      return
+    }
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+      put(MediaStore.Images.Media.DISPLAY_NAME, "Pressay-WeChat.png")
+      put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+      put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    try {
+      val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+      try {
+        checkNotNull(resolver.openOutputStream(uri)).use { it.write(Base64.decode(png, Base64.DEFAULT)) }
+        values.clear()
+        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+        check(resolver.update(uri, values, null, null) == 1)
+        promise.resolve(null)
+      } catch (error: Exception) {
+        resolver.delete(uri, null, null)
+        throw error
+      }
+    } catch (error: Exception) {
+      promise.reject("save_failed", error)
+    }
   }
 
   @ReactMethod

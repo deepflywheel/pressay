@@ -14,6 +14,17 @@ function joinDiscord(): void {
 
 function CommunityCodes(): ReactNode {
   const { locale, t } = useDesktopLocalization();
+  const [copyLabel, setCopyLabel] = useState<
+    'contact.copy_qr' | 'action.copied' | 'alert.copy_failed'
+  >('contact.copy_qr');
+  async function copyCode() {
+    try {
+      await bridge().app.copyCommunityCode(wechat);
+      setCopyLabel('action.copied');
+    } catch {
+      setCopyLabel('alert.copy_failed');
+    }
+  }
   const english = locale === 'en-US';
   const image = 'aspect-square w-full max-w-40 rounded-xl border border-separator bg-white';
   return (
@@ -22,11 +33,14 @@ function CommunityCodes(): ReactNode {
         <img className={image + ' p-2'} src={wechat} alt={t('contact.wechat')} />
         <span className="mt-1 text-sm font-medium">{t('contact.wechat')}</span>
         <span className="text-xs text-muted">{t('contact.scan_wechat')}</span>
+        <Button size="sm" variant="ghost" onPress={copyCode}>
+          <span aria-live="polite">{t(copyLabel)}</span>
+        </Button>
       </div>
       <Button
         variant="ghost"
         onPress={joinDiscord}
-        className={`h-auto min-w-0 flex-col gap-1 p-0 ${english ? 'order-first' : ''}`}
+        className={`h-auto min-w-0 self-start flex-col gap-1 p-0 ${english ? 'order-first' : ''}`}
       >
         <img className={image} src={discord} alt="" />
         <span className="mt-1 flex items-center gap-1 text-sm font-medium">

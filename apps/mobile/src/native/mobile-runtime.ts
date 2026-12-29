@@ -259,6 +259,7 @@ interface PressayNativeModule {
   updateKeyboardVoiceTiming(requestId: string, remainingMs: number): Promise<void>;
   updateKeyboardVoiceLive(requestId: string, payloadJson: string): Promise<void>;
   countWords(text: string): Promise<number>;
+  saveCommunityCode(png: string): Promise<void>;
   copyText(text: string): Promise<void>;
   shareText(title: string, text: string): Promise<void>;
   createOAuthSecrets(): Promise<OAuthSecrets>;
@@ -698,6 +699,9 @@ export const mobileRuntime = {
   },
   countWords(text: string): Promise<number> {
     return requireNative().countWords(text);
+  },
+  saveCommunityCode(png: string): Promise<void> {
+    return requireNative().saveCommunityCode(png);
   },
   copyText(text: string): Promise<void> {
     return requireNative().copyText(text);
