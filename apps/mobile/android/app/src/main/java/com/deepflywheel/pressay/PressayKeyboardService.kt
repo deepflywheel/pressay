@@ -843,7 +843,6 @@ class PressayKeyboardService :
   }
 
   private fun prepareRecording(mode: PressayRunMode) {
-    if (voiceClient?.retryReady == true) abortActiveRun()
     if (secureInput) return
     if (PressayVersionPolicy.blocked(this)) {
       showVersionNotice(true)
@@ -2071,6 +2070,7 @@ class PressayKeyboardService :
    * The candidate constant for the capsule is oral, without reading the electoral district; hold down to cross the threshold to enter the translation target selection.
    */
   override fun voicePressIn(timestampMs: Long) {
+    if (voiceClient?.retryReady == true) abortActiveRun()
     // The candidates for the "Help me write" button are still selected: the second finger touches the capsule without changing the T_press.
     if (commandCandidate()) return
     pressStartedAt = touchClock(timestampMs)
@@ -2129,6 +2129,7 @@ class PressayKeyboardService :
    * The "run" phase does nothing during execution—stopping still results in a point capsule.
    */
   override fun commandPressIn(timestampMs: Long) {
+    if (voiceClient?.retryReady == true) abortActiveRun()
     if (recording || editApplying || activationPending) return
     pressStartedAt = touchClock(timestampMs)
     beginCandidate(PressayRunMode.COMMAND)

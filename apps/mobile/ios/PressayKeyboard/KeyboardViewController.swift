@@ -488,6 +488,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private var levelToken: Int32?
 
   /// Read-only prompt at the top of the keyboard: Only one item can be selected at a time; actions are returned with the ID, and clicks after expiration will be discarded.
+  private var retryOrigin: (app: String, document: UUID)?
   private var retryState: String?
   private var speechFallbackShownFor: String?
 
@@ -1020,6 +1021,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * "Run" in the running mode has only one meaning: stop—the run in any mode will stop the capsule. The capsule always defaults to the spoken candidate, without reading the selected candidate.
    */
   func surfaceVoicePressIn(_ timestampMs: Double) {
+    if retryState == "ready" { abortActiveRun() }
     traceKeyPath("voice in t=\(timestampMs) \(keyPathState())")
     let ticks = Self.machTicks(fromUptimeMs: timestampMs)
     if voiceLockActive, activeRequestId != nil {
@@ -1119,6 +1121,10 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     // A new run replaces the latest dictation: what was undoable before it no longer is.
     dropDictationUndo()
+    retryOrigin = nil
+    if let app = hostAppBundleIdentifier(expiring: false), let document = currentDocumentIdentifier {
+      retryOrigin = (app, document)
+    }
     voicePressedAtTicks = ticks
     voiceConfirmedAtTicks = 0
     voiceStoppedAtTicks = 0
@@ -1241,6 +1247,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
    * The "run" phase does nothing during operation—it simply stops and returns to the capsule state.
    */
   func surfaceCommandPressIn(_ timestampMs: Double) {
+    if retryState == "ready" { abortActiveRun() }
     traceKeyPath("command in t=\(timestampMs) \(keyPathState())")
     guard activeRequestId == nil else { return }
     beginVoiceCandidate(entry: .commandKey, atTicks: Self.machTicks(fromUptimeMs: timestampMs))
@@ -2570,7 +2577,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       if let text = resultText, !text.isEmpty {
         if self.keyboardVisible { self.refreshSecureInputState() }
         let canInsert = PressayKeyboardRunResultPolicy.canInsert(
-          visible: self.keyboardVisible,
+          visible: self.keyboardVisible && (self.retryState == nil || self.retryOriginMatches()),
           completedBeforeAttachment: self.completedBeforeAttachment,
           secure: self.secureInputState
         )
@@ -2796,7 +2803,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
                  action: localized(running ? "asr_cancel" : "asr_retry"), seconds: nil, tone: running ? "info" : "warning") { [weak self] in
         guard let self, self.activeRequestId == requestId, self.retryState == retry else { return }
         guard !running, self.keyboardVisible, !self.secureInput,
-              self.voiceMode != .command || (self.currentDocumentIdentifier != nil &&
+              self.voiceMode != .command || (self.retryOriginMatches() && self.currentDocumentIdentifier != nil &&
                 self.currentDocumentIdentifier == self.lastDocument && !self.writingContext.isEmpty &&
                 self.writingContext == self.readWritingContext() &&
                 (self.frozenSelection ?? "") == (self.textDocumentProxy.selectedText ?? "")) else {
@@ -2818,6 +2825,11 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     partialText = (payload["partialText"] as? String) ?? ""
   }
 
+  private func retryOriginMatches() -> Bool {
+    guard let origin = retryOrigin else { return false }
+    return hostAppBundleIdentifier(expiring: false) == origin.app && currentDocumentIdentifier == origin.document
+  }
+
   private func resetVoiceControls(feedback: VoicePanelState, resetAfter delay: TimeInterval? = nil) {
     let terminalRequestId = activeRequestId
     pendingPressAuth = nil
@@ -2832,6 +2844,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     completedBeforeAttachment = false
     historyRunAuth = nil
     retryState = nil
+    retryOrigin = nil
     speechFallbackShownFor = nil
     dropNotice(.quotaBackup)
     // This run ends here (deliverables, obsolescence, failure, cancellation, timeout all pass through here): The context from the initiation is not retained for the next round.

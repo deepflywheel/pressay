@@ -302,6 +302,8 @@ class VoiceRunController {
       )
         return;
       this.asrDiagnostics.reportFile(...args);
+      if (args[1] === 'recording_invalid' || args[1] === 'recording_empty')
+        this.invalidRecordingRun = runId;
       if (args[0] === 'prepare' && args[1])
         latestAttempt(runId, 'file_prepare')?.end(
           args[1] === 'cancelled' ? 'cancelled' : 'invalid_input',
@@ -1572,6 +1574,7 @@ class VoiceRunController {
     await fileRecovery.abandon(runId).catch(() => undefined);
   }
 
+  private invalidRecordingRun: string | null = null;
   private retryDecision: ((accepted: boolean) => void) | null = null;
   private manualRun: string | null = null;
 
@@ -1585,7 +1588,7 @@ class VoiceRunController {
       this.suppressedRunId !== runId &&
       !this.activeDelivery &&
       !this.currentTextRecovery();
-    if (!valid() || this.retryDecision) return false;
+    if (!valid() || this.retryDecision || this.invalidRecordingRun === runId) return false;
     const manifest = recordingStore.get(runId);
     if (
       !manifest ||

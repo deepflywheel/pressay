@@ -1702,6 +1702,7 @@ export class ImeController implements KeyboardActions {
    * translation targets, and otherwise hints how to add them (Android `showHoldHint`).
    */
   voicePressIn(_timestampMs: number): void {
+    if (this.session?.retryReady) this.abortRun();
     if (this.pressing === 'command' || this.runActive() || this.session?.running) return;
     this.pressing = 'capsule';
     this.startHold(() => {
@@ -1760,6 +1761,7 @@ export class ImeController implements KeyboardActions {
    * (Android `showHoldHint`).
    */
   commandPressIn(_timestampMs: number): void {
+    if (this.session?.retryReady) this.abortRun();
     if (this.pressing !== null || this.runActive() || this.session?.running || this.secureInput)
       return;
     const selection = this.readSelection();

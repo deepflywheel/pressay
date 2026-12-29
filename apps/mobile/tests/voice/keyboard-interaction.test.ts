@@ -302,7 +302,8 @@ describe('移动端语音键与宿主编辑', () => {
     );
     const destroy = keyboard.split('override fun onDestroy() {')[1]?.split('\n  }\n')[0] ?? '';
 
-    expect(destroy).toContain('voiceClient?.stop()');
+    expect(destroy).toContain('abortActiveRun()');
+    expect(destroy).not.toContain('voiceClient?.stop()');
     expect(keyboard).toContain('ACTION_SCREEN_OFF');
     // Same rules for Android: IME only adds its own logs, and the host app module only adds its own logs.
     expectSourceToContain(runtime, 'it.write(JSONObject(line), policy)');
