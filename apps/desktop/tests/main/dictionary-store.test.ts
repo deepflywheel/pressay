@@ -377,7 +377,27 @@ describe('容器与未知字段', () => {
 });
 
 describe('观察窗学词', () => {
-  it('学到的词来源为 learned、带上被替换掉的误听形；已有的词只静默补误听形', () => {
+  it('undoes a committed batch without touching manual entries or later edits', () => {
+    dictionaryStore.add('Pressay');
+    let undo: () => boolean = () => false;
+    dictionaryStore.once('learned', (_changes, action) => {
+      undo = action;
+    });
+    dictionaryStore.learn([
+      { word: 'Pressay', heardAs: 'Press say' },
+      { word: 'Soniox', heardAs: 'Sonics' },
+    ]);
+    expect(undo()).toBe(true);
+    expect(dictionaryStore.list()).toMatchObject([{ word: 'Pressay', heardAs: [] }]);
+    expect(undo()).toBe(false);
+    dictionaryStore.once('learned', (_changes, action) => {
+      undo = action;
+    });
+    dictionaryStore.learn([{ word: 'Pressay', heardAs: 'Press say' }]);
+    dictionaryStore.learn([{ word: 'Pressay', heardAs: 'Press way' }]);
+    expect(undo()).toBe(false);
+  });
+  it('学到的词来源为 learned、带上被替换掉的误听形；已有的词只补误听形', () => {
     dictionaryStore.add('普瑞赛');
     const learned = dictionaryStore.learn([
       { word: '共和国', heardAs: '共和过' },

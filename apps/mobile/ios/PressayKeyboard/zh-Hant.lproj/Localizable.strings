@@ -42,3 +42,12 @@
 
 "error_sign_in_required" = "請先開啟 Pressay 並登入";
 "error_data_sending_consent_required" = "使用語音前，請在 Pressay 確認資料傳送";
+
+"learn_one" = "「{word}」已加入詞典";
+"learn_reading" = "已為「{word}」記住新讀法";
+"learn_many" = "已加入 {count} 個詞到詞典";
+"learn_changes" = "已更新 {count} 個詞條";
+"learn_undo" = "復原";
+"learn_all" = "全部復原";
+"learn_done" = "已復原詞典變更";
+"learn_failed" = "未能復原，請到詞典查看";

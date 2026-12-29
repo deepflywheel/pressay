@@ -59,4 +59,12 @@
     <string name="update_recommended">有新版本可更新</string>
     <string name="update_action">前往更新</string>
     <string name="version_remind_later">稍后提醒</string>
+    <string name="learn_one">「{word}」已添加到词典</string>
+    <string name="learn_reading">已为「{word}」记住新读法</string>
+    <string name="learn_many">已添加 {count} 个词到词典</string>
+    <string name="learn_changes">已更新 {count} 个词条</string>
+    <string name="learn_undo">撤销</string>
+    <string name="learn_all">全部撤销</string>
+    <string name="learn_done">已撤销词典更改</string>
+    <string name="learn_failed">未能撤销，请到词典查看</string>
 </resources>

@@ -923,6 +923,7 @@ export interface DesktopBridge {
   };
 
   readonly alerts: {
+    hold(instanceId: string, held: boolean): Promise<void>;
     get(): Promise<FloatingBarAlert | null>;
     runAction(action: AlertAction, alertId: AlertId, instanceId: string): Promise<void>;
     /** Closed by the user. Note the blocking prompt as "He knows" until he actually uses the blocked ability next time. */

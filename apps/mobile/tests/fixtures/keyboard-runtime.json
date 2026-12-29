@@ -57,6 +57,7 @@
     "log",
     "markSwitchTutorialSeen",
     "noticeAction",
+    "noticeVisibility",
     "openKeyboardSettings",
     "openTranslationSettings",
     "performReturn",

@@ -1479,6 +1479,7 @@ class PressayKeyboardService :
     PressayDevLog.w(OBSERVATION_TAG) { "settled: $outcome" }
     if (outcome != PressayDictionaryObservation.Outcome.UPLOAD) return
     val owner = observationOwnerId
+    val generation = observationGeneration
     val hostPackage = observationHostPackage
     lexemeClient.judge(
       expectedOwnerId = owner,
@@ -1487,7 +1488,7 @@ class PressayKeyboardService :
       applicationIdentifier = hostPackage,
       onSuccess = { candidates ->
         PressayDevLog.w(OBSERVATION_TAG) { "judged: ${candidates.size} candidate(s)" }
-        learnCandidates(owner, candidates)
+        learnCandidates(owner, candidates, generation)
       },
       onFailure = { PressayDevLog.w(OBSERVATION_TAG) { "judge failed" } }
     )
@@ -1501,24 +1502,38 @@ class PressayKeyboardService :
     }
   }
 
-  /**
-   * The learned words are first stored in the IME's own learning log (storage dictionary.keyboard.jsonl). The host app then performs idempotent merging into the dictionary.
-   * No receipt is provided upon entry into the dictionary; users can see and delete it on the host app dictionary page.
-   */
-  private fun learnCandidates(owner: String?, candidates: List<PressayLexemeClient.Candidate>) {
-    if (owner == null || owner != store.ownerId()) return
+  private fun learnCandidates(owner: String?, candidates: List<PressayLexemeClient.Candidate>, generation: Long) {
+    if (owner == null || owner != store.ownerId() || candidates.isEmpty()) return
+    val file = store.keyboardDictionaryLogFile(owner)
+    val entries = store.learningEntries(owner)
+    val changes = mutableListOf<JSONObject>()
     for (candidate in candidates) {
-      val id = UUID.randomUUID().toString()
-      store.appendLine(
-        store.keyboardDictionaryLogFile(owner),
-        JSONObject()
-          .put("op", "learn")
-          .put("id", id)
-          .put("word", candidate.word)
-          .put("heardAs", candidate.heardAs)
-          .put("createdAt", PressayStore.nowIso())
-          .toString()
-      )
+      val line = PressayLearning.prepare(entries, candidate.word, candidate.heardAs) ?: continue
+      if (store.appendLine(file, line.toString())) changes.add(line)
+    }
+    if (changes.isEmpty() || secureInput || generation != hostSessionGeneration) return
+    val first = changes.first()
+    val many = changes.size > 1
+    val summary = if (many) {
+      tr(if (changes.any { it.has("previous") }) R.string.learn_changes else R.string.learn_many)
+        .replace("{count}", changes.size.toString())
+    } else {
+      tr(if (first.has("previous")) R.string.learn_reading else R.string.learn_one)
+        .replace("{word}", PressayLearning.short(first.getString("word")))
+    }
+    val detail = if (many || first.has("previous")) "\n" + changes.joinToString(" · ") {
+      val word = PressayLearning.short(it.getString("word"))
+      if (it.has("previous")) PressayLearning.short(it.getString("heardAs")) + " → " + word else word
+    } else ""
+    val key = "learn:" + first.getString("id")
+    showNotice(NoticeKind.LEARNING, summary + detail, tr(if (many) R.string.learn_all else R.string.learn_undo), 5000L, key = key) {
+      if (secureInput || owner != store.ownerId()) return@showNotice
+      val undo = JSONObject().put("op", "undo").put("id", UUID.randomUUID().toString())
+        .put("createdAt", PressayStore.nowIso()).put("targets", JSONArray(changes.map { it.getString("id") }))
+      val current = store.learningEntries(owner)
+      val ok = changes.all { PressayLearning.matches(current, it) } && store.appendLine(file, undo.toString())
+      showNotice(NoticeKind.LEARNING, tr(if (ok) R.string.learn_done else R.string.learn_failed), null,
+        if (ok) 2400L else 5000L, key = key)
     }
   }
 
@@ -1595,7 +1610,7 @@ class PressayKeyboardService :
   private var surface: PressayKeyboardSurface? = null
 
   /** Read-only prompt at the top of the keyboard: Only one item can be selected at a time; actions are returned with the ID, and clicks after expiration will be discarded. */
-  private enum class NoticeKind { QUOTA_BACKUP, QUOTA, LANDING, SECURE_DISCARD, FAILURE, TRUNCATED, VERSION_RECOMMENDED, VERSION_REQUIRED }
+  private enum class NoticeKind { LEARNING, QUOTA_BACKUP, QUOTA, LANDING, SECURE_DISCARD, FAILURE, TRUNCATED, VERSION_RECOMMENDED, VERSION_REQUIRED }
   private class Notice(val id: Int, val kind: NoticeKind, val text: String, val action: String?, val perform: () -> Unit, val tone: String)
   private val noticeScheduler = PressayNotificationScheduler<Notice>()
   private val notice: Notice? get() = noticeScheduler.current?.content
@@ -1606,6 +1621,14 @@ class PressayKeyboardService :
   /** Has the voice prompt been viewed for the first time? */
   private var voiceKeyHintSeen = true
 
+  private var coveredLearning: Int? = null
+
+  override fun noticeVisibility(id: Int, visible: Boolean) {
+    if (notice?.id != id || notice?.kind != NoticeKind.LEARNING) return
+    coveredLearning = if (visible) null else id
+    commitNotice()
+  }
+
   private fun commitNotice() {
     noticeDismiss?.let(activationHandler::removeCallbacks)
     noticeDismiss = null
@@ -1613,8 +1636,11 @@ class PressayKeyboardService :
       noticeScheduler.clear(SystemClock.uptimeMillis())
       noticeOwner = store.ownerId()
     }
-    noticeScheduler.advance(SystemClock.uptimeMillis())
-    noticeScheduler.current?.remainingMs?.let { remaining ->
+    val now = SystemClock.uptimeMillis()
+    noticeScheduler.advance(now)
+    val covered = coveredLearning != null && notice?.id == coveredLearning
+    noticeScheduler.setVisible(!covered, now)
+    if (!covered) noticeScheduler.current?.remainingMs?.let { remaining ->
       val dismiss = Runnable { commitNotice() }
       noticeDismiss = dismiss
       activationHandler.postDelayed(dismiss, remaining)
@@ -1623,6 +1649,7 @@ class PressayKeyboardService :
   }
 
   private fun clearNotices() {
+    coveredLearning = null
     noticeDismiss?.let(activationHandler::removeCallbacks)
     noticeDismiss = null
     noticeScheduler.clear(SystemClock.uptimeMillis())
@@ -1661,6 +1688,7 @@ class PressayKeyboardService :
       return
     }
     val priority = when (kind) {
+      NoticeKind.LEARNING -> 5
       NoticeKind.LANDING -> 0
       NoticeKind.FAILURE, NoticeKind.VERSION_REQUIRED -> 0
       NoticeKind.VERSION_RECOMMENDED -> 2

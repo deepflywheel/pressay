@@ -490,6 +490,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private var speechFallbackShownFor: String?
 
   private enum NoticeKind {
+    case learning
     case quotaBackup
     case quota
     case landing
@@ -516,6 +517,14 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   private var noticeOwner: String?
   private var noticeDismissWorkItem: DispatchWorkItem?
 
+  private var coveredLearning: Int?
+
+  func surfaceNoticeVisibility(_ identifier: Int, visible: Bool) {
+    guard notice?.id == identifier, notice?.kind == .learning else { return }
+    coveredLearning = visible ? nil : identifier
+    commitNotice()
+  }
+
   private func commitNotice() {
     noticeDismissWorkItem?.cancel()
     noticeDismissWorkItem = nil
@@ -525,7 +534,9 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       noticeOwner = ownerId()
     }
     noticeScheduler.advance(now)
-    if let entry = noticeScheduler.current, let remaining = entry.remainingMs {
+    let covered = coveredLearning != nil && notice?.id == coveredLearning
+    noticeScheduler.setVisible(!covered, now: now)
+    if !covered, let entry = noticeScheduler.current, let remaining = entry.remainingMs {
       let work = DispatchWorkItem { [weak self] in self?.commitNotice() }
       noticeDismissWorkItem = work
       DispatchQueue.main.asyncAfter(deadline: .now() + remaining / 1000, execute: work)
@@ -534,6 +545,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
   }
 
   private func clearNotices() {
+    coveredLearning = nil
     noticeDismissWorkItem?.cancel()
     noticeDismissWorkItem = nil
     noticeScheduler.clear(now: PressayNotificationScheduler<Notice>.now)
@@ -564,6 +576,7 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     }
     let priority: Int
     switch kind {
+    case .learning: priority = 5
     case .landing: priority = 0
     case .failure: priority = 0
     case .secureDiscard: priority = 1
@@ -3323,11 +3336,12 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
     judgeDictionaryCandidates(session, ownerId: owner)
   }
 
-  /// Once `POST /api/v1/dictionary/candidates`: No retry, no prompt.
+  /// Request once. Only committed changes produce a receipt.
   private func judgeDictionaryCandidates(_ session: PressayDictionaryObservation, ownerId owner: String) {
     guard rebindOwnerIfNeeded(), let auth = PressayStore.authSnapshot(), auth.ownerId == owner,
           PressayStore.hasDataSendingConsent(ownerId: owner) else { return }
     let accessToken = auth.accessToken
+    let generation = observationGeneration
     let body = PressayWirePayloads.dictionaryCandidates(
       requestId: UUID().uuidString.lowercased(),
       insertedText: session.insertedText,
@@ -3365,23 +3379,37 @@ final class KeyboardViewController: UIInputViewController, UITextViewDelegate, P
       }
       DispatchQueue.main.async {
         guard PressayStore.authSnapshot() == auth else { return }
-        self?.learnCandidates(candidates, ownerId: owner)
+        self?.learnCandidates(candidates, ownerId: owner, generation: generation)
       }
     }.resume()
   }
 
-  /**
-   * The learned words are first recorded in the own learning log dictionary (storage dictionary.keyboard.jsonl), and the host app merges them into the dictionary in an idempotent manner.
-   * No receipt is provided upon entry into the dictionary; users can see and delete it on the host app dictionary page.
-   */
-  private func learnCandidates(_ candidates: [(word: String, heardAs: String)], ownerId owner: String) {
-    guard owner == ownerId() else { return }
+  private func learnCandidates(_ candidates: [(word: String, heardAs: String)], ownerId owner: String, generation: Int) {
+    guard owner == ownerId(), !candidates.isEmpty else { return }
+    let url = PressayStore.keyboardDictionaryLogURL(ownerId: owner)
+    var entries = KeyboardLearning.snapshot(owner)
+    var changes: [KeyboardLearning.Change] = []
     for candidate in candidates {
-      let id = UUID().uuidString.lowercased()
-      PressayStore.appendLine(
-        ["op": "learn", "id": id, "word": candidate.word, "heardAs": candidate.heardAs, "createdAt": PressayRunStore.isoNow()],
-        to: PressayStore.keyboardDictionaryLogURL(ownerId: owner)
-      )
+      guard let change = KeyboardLearning.prepare(candidate.word, candidate.heardAs, entries: &entries),
+            PressayStore.appendLine(change.line, to: url) else { continue }
+      changes.append(change)
+    }
+    guard let first = changes.first, !secureInput, generation == hostSessionGeneration else { return }
+    let many = changes.count > 1
+    let values = ["count": String(changes.count), "word": KeyboardLearning.short(first.word)]
+    let title = many
+      ? localized(changes.contains { $0.previous != nil } ? "learn_changes" : "learn_many", values: values)
+      : localized(first.previous == nil ? "learn_one" : "learn_reading", values: values)
+    let detail = many || first.previous != nil ? "\n" + changes.map { $0.label }.joined(separator: " · ") : ""
+    let key = "learn:" + first.id
+    showNotice(.learning, text: title + detail, action: localized(many ? "learn_all" : "learn_undo"), seconds: 5, key: key) { [weak self] in
+      guard let self, !self.secureInput, owner == self.ownerId() else { return }
+      let current = KeyboardLearning.snapshot(owner)
+      let ok = changes.allSatisfy { $0.matches(current) } && PressayStore.appendLine(
+        ["op": "undo", "id": UUID().uuidString.lowercased(), "targets": changes.map { $0.id },
+         "createdAt": PressayRunStore.isoNow()], to: url)
+      self.showNotice(.learning, text: self.localized(ok ? "learn_done" : "learn_failed"),
+                      action: nil, seconds: ok ? 2.4 : 5, key: key)
     }
   }
 

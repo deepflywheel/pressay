@@ -243,6 +243,7 @@ const bridge: DesktopBridge = {
   },
 
   alerts: {
+    hold: (id, held) => ipcRenderer.invoke('alerts:hold', id, held),
     get: () => ipcRenderer.invoke('alerts:get'),
     runAction: (action, alertId, instanceId) =>
       ipcRenderer.invoke('alerts:run-action', action, alertId, instanceId),

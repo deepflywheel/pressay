@@ -46,6 +46,7 @@ internal interface PressayKeyboardActions {
   fun undoDictation()
   fun redoDictation()
   fun dismissVersionNotice(id: Int)
+  fun noticeVisibility(id: Int, visible: Boolean)
   fun noticeAction(id: Int)
   fun haptic()
   fun log(message: String)
@@ -108,6 +109,7 @@ internal class PressayKeyboardHostModule(
 
   @ReactMethod fun dismissVersionNotice(id: Double) = onMain { actions.dismissVersionNotice(id.toInt()) }
 
+  @ReactMethod fun noticeVisibility(id: Double, visible: Boolean) = onMain { actions.noticeVisibility(id.toInt(), visible) }
   @ReactMethod fun noticeAction(id: Double) = onMain { actions.noticeAction(id.toInt()) }
 
   @ReactMethod fun haptic() = onMain(actions::haptic)

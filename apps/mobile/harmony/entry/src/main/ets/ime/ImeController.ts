@@ -157,6 +157,39 @@ const LEVEL_THROTTLE_MS = 50;
 
 /** Capsule and notice copy: same sentences as Android strings.xml (values / zh-rCN / zh-rTW). */
 const TEXT: Record<string, Record<string, string>> = {
+  learn_one: {
+    'en-US': '“{word}” added to dictionary',
+    'zh-CN': '「{word}」已添加到词典',
+    'zh-TW': '「{word}」已加入詞典',
+  },
+  learn_reading: {
+    'en-US': 'New pronunciation for “{word}”',
+    'zh-CN': '已为「{word}」记住新读法',
+    'zh-TW': '已為「{word}」記住新讀法',
+  },
+  learn_many: {
+    'en-US': 'Added {count} words to dictionary',
+    'zh-CN': '已添加 {count} 个词到词典',
+    'zh-TW': '已加入 {count} 個詞到詞典',
+  },
+  learn_changes: {
+    'en-US': 'Updated {count} dictionary entries',
+    'zh-CN': '已更新 {count} 个词条',
+    'zh-TW': '已更新 {count} 個詞條',
+  },
+  learn_undo: { 'en-US': 'Undo', 'zh-CN': '撤销', 'zh-TW': '復原' },
+  learn_all: { 'en-US': 'Undo all', 'zh-CN': '全部撤销', 'zh-TW': '全部復原' },
+  learn_done: {
+    'en-US': 'Dictionary change undone',
+    'zh-CN': '已撤销词典更改',
+    'zh-TW': '已復原詞典變更',
+  },
+  learn_failed: {
+    'en-US': 'Could not undo. Check dictionary.',
+    'zh-CN': '未能撤销，请到词典查看',
+    'zh-TW': '未能復原，請到詞典查看',
+  },
+
   capsuleIdle: { 'en-US': 'Tap to speak', 'zh-CN': '点击说话', 'zh-TW': '點擊開始說話' },
   connecting: { 'en-US': 'Preparing to record…', 'zh-CN': '准备录音…', 'zh-TW': '準備錄音中…' },
   tapToFinish: {
@@ -357,6 +390,7 @@ const HOLD_HINT_MS = 400;
  * waits underneath and comes back after it (Android `PressayNotificationScheduler`, reduced to these two layers).
  */
 type NoticeKind =
+  | 'learning'
   | 'delivery'
   | 'file-asr'
   | 'message'
@@ -365,6 +399,8 @@ type NoticeKind =
   | 'version-recommended';
 
 interface Notice {
+  remaining?: number;
+  owner?: string;
   id: number;
   kind: NoticeKind;
   text: string;
@@ -556,6 +592,9 @@ export class ImeController implements KeyboardActions {
   // Notices
   private notice: Notice | null = null;
   private noticeSeq = 0;
+  private learningSession = 0;
+  private waitingLearning: Notice[] = [];
+  private learningUntil = 0;
   private noticeTimer: number | null = null;
 
   private surfaceReady_ = false;
@@ -626,7 +665,7 @@ export class ImeController implements KeyboardActions {
     });
     this.ability.on('keyboardHide', () => {
       this.keyboardVisible = false;
-      if (this.notice?.kind === 'delivery') this.clearNotice();
+      this.clearAllNotices();
       this.warmAccount = null;
       this.stopCoachPolling();
       this.coach = null;
@@ -813,7 +852,7 @@ export class ImeController implements KeyboardActions {
 
   readonly handleInputStop = (): void => {
     this.keyboardVisible = false;
-    if (this.notice?.kind === 'delivery') this.clearNotice();
+    this.clearAllNotices();
     this.warmAccount = null;
     this.stopCoachPolling();
     this.coach = null;
@@ -1266,6 +1305,7 @@ export class ImeController implements KeyboardActions {
     tone: 'info' | 'warning' | 'error' = 'error',
     kind: NoticeKind = 'message',
     action: { label: string; perform: () => void } | null = null,
+    duration = NOTICE_VISIBLE_MS,
   ): void {
     this.noticeSeq += 1;
     const id = this.noticeSeq;
@@ -1283,6 +1323,20 @@ export class ImeController implements KeyboardActions {
           }
         : null,
     };
+    if (kind === 'learning') {
+      notice.remaining = duration;
+      notice.owner = this.store.authSnapshot().ownerId ?? undefined;
+      if (this.notice && action) {
+        this.waitingLearning.push(notice);
+        return;
+      }
+    } else if (this.notice?.kind === 'learning') {
+      if (this.noticeTimer !== null)
+        this.notice.remaining = Math.max(1, this.learningUntil - Date.now());
+      this.waitingLearning.unshift(this.notice);
+      this.notice = null;
+      if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    }
     if (kind === 'version-required' || kind === 'version-recommended') {
       this.versionNotice = notice;
       // A read-once notice on screen keeps its place; the version notice shows when it goes.
@@ -1305,24 +1359,32 @@ export class ImeController implements KeyboardActions {
 
   private armNoticeTimer(id: number): void {
     if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    const duration = this.notice?.remaining ?? NOTICE_VISIBLE_MS;
+    this.learningUntil = Date.now() + duration;
     this.noticeTimer = setTimeout(() => {
       if (this.notice?.id === id) this.clearNotice();
-    }, NOTICE_VISIBLE_MS);
+    }, duration);
   }
 
   /** Drop the read-once notice; a waiting version notice takes its place. */
   private clearNotice(): void {
     if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
     this.noticeTimer = null;
-    const next = this.versionNotice;
+    this.waitingLearning = this.waitingLearning.filter(
+      (item) => item.owner === this.store.authSnapshot().ownerId,
+    );
+    const next = this.versionNotice ?? this.waitingLearning.shift() ?? null;
     if (this.notice === next) return;
     this.notice = next;
+    if (next?.kind === 'learning') this.armNoticeTimer(next.id);
     this.publishModel();
   }
 
   /** Drop everything, the version notice included (new host session, sign-out); reflectVersionPolicy() brings
    * a still-current version notice back. */
   private clearAllNotices(): void {
+    this.learningSession += 1;
+    this.waitingLearning = [];
     this.versionNotice = null;
     this.clearNotice();
   }
@@ -1347,8 +1409,7 @@ export class ImeController implements KeyboardActions {
       const visible = this.notice === this.versionNotice;
       this.versionNotice = null;
       if (visible) {
-        this.notice = null;
-        this.publishModel();
+        this.clearNotice();
       }
     }
   }
@@ -1883,10 +1944,24 @@ export class ImeController implements KeyboardActions {
     this.publishModel();
   }
 
+  noticeVisibility(id: number, visible: boolean): void {
+    const current = this.notice;
+    if (current?.id !== id || current.kind !== 'learning') return;
+    if (!visible && this.noticeTimer !== null) {
+      clearTimeout(this.noticeTimer);
+      this.noticeTimer = null;
+      current.remaining = Math.max(1, this.learningUntil - Date.now());
+    } else if (visible && this.noticeTimer === null) this.armNoticeTimer(id);
+  }
+
   noticeAction(id: number): void {
     const current = this.notice;
     if (!current || current.id !== id) return;
     const perform = current.perform;
+    if (current.kind === 'learning') {
+      perform?.();
+      return;
+    }
     // A version notice stays (the update has not happened yet); a read-once notice goes with its click.
     if (current.kind !== 'version-required' && current.kind !== 'version-recommended')
       this.clearNotice();
@@ -2632,6 +2707,8 @@ export class ImeController implements KeyboardActions {
     hilog.info(0x5052, 'PressayIme', 'dictionary window settled: %{public}s', outcome);
     if (outcome !== 'upload') return;
     const owner = this.observationOwnerId;
+    const generation = this.observationGeneration;
+    const sessionId = this.learningSession;
     void judgeDictionaryCandidates(
       this.store,
       this.clientHeader,
@@ -2648,13 +2725,51 @@ export class ImeController implements KeyboardActions {
         candidates.length,
       );
       if (!owner || owner !== this.store.authSnapshot().ownerId || candidates.length === 0) return;
-      if (this.store.appendLearned(owner, candidates))
-        hilog.info(
-          0x5052,
-          'PressayIme',
-          'dictionary learned %{public}d word(s)',
-          candidates.length,
-        );
+      const changes = this.store.appendLearned(owner, candidates);
+      if (
+        !changes.length ||
+        sessionId !== this.learningSession ||
+        generation !== this.hostGeneration ||
+        this.secureInput ||
+        !this.keyboardVisible
+      )
+        return;
+      const first = changes[0]!;
+      const short = (word: string): string =>
+        word.length > 14 ? word.slice(0, 7) + '…' + word.slice(-7) : word;
+      const many = changes.length > 1;
+      const title = many
+        ? this.tr(changes.some((row) => row.previous) ? 'learn_changes' : 'learn_many').replace(
+            '{count}',
+            String(changes.length),
+          )
+        : this.tr(first.previous ? 'learn_reading' : 'learn_one').replace(
+            '{word}',
+            short(first.word),
+          );
+      const detail =
+        many || first.previous
+          ? '\n' +
+            changes
+              .map((row) =>
+                row.previous ? short(row.heardAs) + ' → ' + short(row.word) : short(row.word),
+              )
+              .join(' · ')
+          : '';
+      this.showNotice(title + detail, 'info', 'learning', {
+        label: this.tr(many ? 'learn_all' : 'learn_undo'),
+        perform: () => {
+          if (owner !== this.store.authSnapshot().ownerId || this.secureInput) return;
+          const ok = this.store.undoLearning(owner, changes);
+          this.showNotice(
+            this.tr(ok ? 'learn_done' : 'learn_failed'),
+            'info',
+            'learning',
+            null,
+            ok ? 2400 : NOTICE_VISIBLE_MS,
+          );
+        },
+      });
     });
   }
 

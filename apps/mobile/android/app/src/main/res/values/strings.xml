@@ -59,4 +59,12 @@
     <string name="update_recommended">Update available</string>
     <string name="update_action">Update</string>
     <string name="version_remind_later">Remind me later</string>
+    <string name="learn_one">“{word}” added to dictionary</string>
+    <string name="learn_reading">New pronunciation for “{word}”</string>
+    <string name="learn_many">Added {count} words to dictionary</string>
+    <string name="learn_changes">Updated {count} dictionary entries</string>
+    <string name="learn_undo">Undo</string>
+    <string name="learn_all">Undo all</string>
+    <string name="learn_done">Dictionary change undone</string>
+    <string name="learn_failed">Could not undo. Check dictionary.</string>
 </resources>

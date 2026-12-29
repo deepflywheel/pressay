@@ -28,6 +28,7 @@ export interface KeyboardActions {
   undoDictation(): void;
   redoDictation(): void;
   dismissVersionNotice(id: number): void;
+  noticeVisibility(id: number, visible: boolean): void;
   noticeAction(id: number): void;
   haptic(): void;
   log(message: string): void;

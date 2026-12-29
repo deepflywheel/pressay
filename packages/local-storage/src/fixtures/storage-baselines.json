@@ -74,11 +74,19 @@
     "deletedAt",
     "id"
   ],
+  "undoLearning": [
+    "createdAt",
+    "id",
+    "op",
+    "targets"
+  ],
   "learned": [
     "createdAt",
+    "entryId",
     "heardAs",
     "id",
     "op",
+    "previous",
     "word"
   ],
   "recordingFiles": [

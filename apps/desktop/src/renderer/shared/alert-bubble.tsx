@@ -66,6 +66,11 @@ export function AlertBubble({
   const description = alert.description ? localizeAlertMessage(locale, t, alert.description) : null;
 
   const spec = alertSpec(alert.id);
+  const learning = alert.id === 'dictionary.learned';
+  const hold = (el: HTMLElement) => {
+    if (learning && alert.actions.length)
+      void bridge().alerts.hold(alert.instanceId, el.matches(':hover,:focus-within'));
+  };
   const result = alert.presentation === 'result';
   const receipt =
     !result &&
@@ -115,8 +120,18 @@ export function AlertBubble({
       tabIndex={0}
       className="cmp-notice rounded-2xl focus-visible:outline-offset-[-2px]"
       style={{
-        width:
-          result || alert.body ? 'var(--size-notice-width)' : 'var(--size-notice-status-width)',
+        width: learning
+          ? 'max-content'
+          : result || alert.body
+            ? 'var(--size-notice-width)'
+            : 'var(--size-notice-status-width)',
+      }}
+      onMouseEnter={(e) => hold(e.currentTarget)}
+      onMouseLeave={(e) => hold(e.currentTarget)}
+      onFocus={(e) => hold(e.currentTarget)}
+      onBlur={(e) => {
+        const el = e.currentTarget;
+        queueMicrotask(() => hold(el));
       }}
       onKeyDown={(event) => {
         // Only handle Esc within the current notification focus chain; the occurrence of the notification itself will not take focus.
@@ -127,7 +142,34 @@ export function AlertBubble({
         }
       }}
     >
-      {result ? (
+      {learning ? (
+        <div className="flex items-center gap-4" style={{ maxWidth: 'var(--size-notice-width)' }}>
+          <div className="min-w-0 wrap-anywhere">
+            <div id={titleId} className="cmp-notice-title" data-no-localize>
+              {title}
+            </div>
+            {description ? (
+              <div id={descriptionId} className="text-small opacity-80" data-no-localize>
+                {description}
+              </div>
+            ) : null}
+          </div>
+          {alert.actions.map((item) => (
+            <Button
+              key={item.action}
+              variant="tertiary"
+              size="sm"
+              className="dark cmp-notice-primary shrink-0"
+              data-testid="surface-alert-primary"
+              onPress={() =>
+                void bridge().alerts.runAction(item.action, alert.id, alert.instanceId)
+              }
+            >
+              {t(item.labelKey as MessageKey)}
+            </Button>
+          ))}
+        </div>
+      ) : result ? (
         <div className="cmp-notice-result-header">
           {brand}
           <span id={titleId} className="sr-only" data-no-localize>
@@ -150,7 +192,7 @@ export function AlertBubble({
           {close}
         </div>
       )}
-      {description ? (
+      {!learning && description ? (
         <div id={descriptionId} className="cmp-notice-description" data-no-localize>
           {description}
         </div>
@@ -186,7 +228,7 @@ export function AlertBubble({
           {t('alert.copy_failed')}
         </div>
       ) : null}
-      {alert.actions.length > 0 || (!receipt && !result) ? (
+      {!learning && (alert.actions.length > 0 || (!receipt && !result)) ? (
         <div className="cmp-notice-footer">
           {result
             ? !alert.copyFailed && (

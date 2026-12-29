@@ -252,3 +252,45 @@ describe('键盘使用日志', () => {
     expect(applied.rows[0]).toMatchObject({ word: '共和国', frequencyUsed: 1, lastUsedAt: T1 });
   });
 });
+
+describe('keyboard dictionary undo', () => {
+  const learn = line({
+    op: 'learn',
+    id: 'k',
+    word: 'Pressay',
+    heardAs: 'Press say',
+    createdAt: T1,
+  });
+  const undo = line({ op: 'undo', targets: ['k'], id: 'u', createdAt: T2 });
+  it('cancels before merge and tombstones after merge exactly once', () => {
+    const log = [learn, undo].join('\n');
+    expect(applyDictionaryLog([], log).rows).toEqual([]);
+    const first = applyDictionaryLog([], learn);
+    const reverted = applyDictionaryLog(first.rows, log, first.consumed);
+    expect(reverted.rows[0]?.deletedAt).toBe(T2);
+    expect(applyDictionaryLog(reverted.rows, log, reverted.consumed).changed).toBe(false);
+    expect(
+      applyDictionaryLog(
+        first.rows.map((row) => ({ ...row, word: 'Edited' })),
+        log,
+        first.consumed,
+      ).changed,
+    ).toBe(false);
+  });
+  it('restores displaced readings without deleting the manual entry', () => {
+    const seed = upsertDictionaryWord([], {
+      id: 'a',
+      source: 'manual',
+      word: 'Pressay',
+      nowIso: T0,
+    });
+    if (seed.status !== 'created') throw Error();
+    const previous = ['one', 'two', 'three'];
+    const reading = line({ ...JSON.parse(learn), entryId: 'a', previous });
+    const first = applyDictionaryLog([{ ...seed.entry, heardAs: previous }], reading);
+    expect(first.rows[0]?.heardAs).toEqual(['two', 'three', 'Press say']);
+    expect(
+      applyDictionaryLog(first.rows, reading + '\n' + undo, first.consumed).rows[0],
+    ).toMatchObject({ heardAs: previous, source: 'manual', deletedAt: null, revision: null });
+  });
+});

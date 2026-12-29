@@ -87,6 +87,7 @@ export const ALERT_ACTION_SCHEMA = z.enum([
   'copy-to-clipboard',
   // Abrupt deletion of the step reachable on the acknowledgment. The deletion applies to the line frozen on this acknowledgment, not to the opened history page.
   'delete-run',
+  'undo-learning',
   'view-recording',
 ]);
 export type AlertAction = z.infer<typeof ALERT_ACTION_SCHEMA>;
@@ -132,6 +133,8 @@ export const ALERT_IDS = {
   // Website reminder: A confirmation receipt indicating successful redemption and the account is in the Pro tier, along with a receipt for the ticket expiration.
   proActivated: 'account.pro-activated',
   handoffExpired: 'account.handoff-expired',
+
+  learning: 'dictionary.learned',
 
   // teaching
   idleTip: 'teach.idle',
@@ -214,6 +217,7 @@ export const ALERT_SPECS = {
   },
 
   // —— This reply: response to the user's just-completed action ——
+  [ALERT_IDS.learning]: { tier: 'receipt', scope: 'ambient', duration: 'read', level: 'success' },
   [ALERT_IDS.injectFallback]: {
     // Resident: Users need to switch windows to find the cursor, and it's entirely possible to lose the clipboard in the process. "Recopy" must always be available.
     tier: 'receipt',

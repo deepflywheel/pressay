@@ -1162,6 +1162,56 @@ describe('DesktopNotifications 模型', () => {
     expect(center.currentPassiveStatus()).toBeNull();
   });
 
+  it('holds learning while hovered, defers to delivery and accepts the active undo only once', async () => {
+    const center = createCenter();
+    const undo = vi.fn(() => true);
+    center.showLearning([{ word: 'Pressay' }, { word: 'Soniox', reading: 'Sonics' }], undo);
+    const entry = center.current()!;
+    expect(entry.actions[0]?.labelKey).toBe('action.learn_all');
+    vi.advanceTimersByTime(1000);
+    center.holdLearning(entry.instanceId, true);
+    vi.advanceTimersByTime(9000);
+    center.holdLearning(entry.instanceId, false);
+    center.showRunFailed('error.speech_unavailable', true);
+    expect(center.current()?.id).not.toBe(entry.id);
+    await center.runAction('undo-learning', entry.id, entry.instanceId);
+    expect(undo).not.toHaveBeenCalled();
+    center.dismissInstance(center.current()!.instanceId);
+    vi.advanceTimersByTime(3999);
+    expect(center.current()?.instanceId).toBe(entry.instanceId);
+    await center.runAction('undo-learning', entry.id, entry.instanceId);
+    await center.runAction('undo-learning', entry.id, entry.instanceId);
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(center.current()?.title.key).toBe('alert.learn_done');
+    vi.advanceTimersByTime(2400);
+    expect(center.current()).toBeNull();
+  });
+
+  it('clears all learning callbacks on account change and expires after five seconds', () => {
+    const center = createCenter();
+    center.showLearning([{ word: 'DeepFlywheelWorkspace' }], () => true);
+    expect(center.current()?.title.values?.word).toBe('DeepFly…rkspace');
+    vi.advanceTimersByTime(5000);
+    expect(center.current()).toBeNull();
+    center.showLearning([{ word: 'First' }], () => true);
+    center.showLearning([{ word: 'Next' }], () => true);
+    center.clearLearning();
+    expect(center.current()).toBeNull();
+  });
+
+  it('reports a failed undo without a false success or a persistent blocker', async () => {
+    const center = createCenter();
+    center.showLearning([{ word: 'Pressay', reading: 'Press say' }], () => {
+      throw Error('disk');
+    });
+    const entry = center.current()!;
+    expect(entry.title.key).toBe('alert.learn_reading');
+    await center.runAction('undo-learning', entry.id, entry.instanceId);
+    expect(center.current()?.title.key).toBe('alert.learn_conflict');
+    vi.advanceTimersByTime(5000);
+    expect(center.current()).toBeNull();
+  });
+
   it('每个契约动作都有 producer 和主进程 handler', () => {
     const source = readFileSync(
       new URL('../../src/main/notifications/desktop-notifications.ts', import.meta.url),
